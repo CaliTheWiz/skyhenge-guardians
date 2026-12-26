@@ -46,7 +46,7 @@ export function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1:
   );
 }
 /** A drive: rune stones turning round a gold throat, with aether running out of the middle. */
-function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number) {
+export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number) {
   const spin = y.hinge(k * x, h, z);
   spin.scale.setScalar(size);
   y.piece(spin, b => {

@@ -1,17 +1,19 @@
 /* SKYHENGE WARRIORS / drafts.ts
    Three ships that are not in the game yet, built as shapes to look at before anyone decides how they fly:
-     Squid        a fluted bell that trails six lantern chains and two whip arms
-     Bat          a stub hull with sounding slabs for ears, under fans of gold spars that fold
-     Hummingbird  a tiny racer behind a gold needle, with wings drawn as the blur they make
-   Each comes as the craft and as the creature that would be its relic skin. Nothing here can be picked or flown: only test
+     Squid        an arrowhead: fins at the point, and a bell behind whose mouth is a crown of petals that pulses
+     Bat          a gull wing that climbs to a knuckle and droops from it, sawtoothed behind, and folds
+     Hummingbird  a tiny racer behind a gold needle, on short wings swept forward that shiver
+   Each comes as the craft and as the creature that would be its relic skin. The craft is a ship first: the owner asked
+   for normal spacecraft that only hint at the animal. Ears, limbs, feathers and tentacles belong to the skins. Nothing here can be picked or flown: only test
    builds can see these, through `window.drafts`, and `tests/drafts.mjs` takes their pictures.
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
 import { GeoBatch, M, box, loft } from './world';
 import { Yard, blade, facets, mottled, panel, sides } from './yard';
-import { canopy } from './crafts';
+import { canopy, ringDrive } from './crafts';
 import type { Hull, HullMaterials, RGB } from './types';
+import type { Chord } from './yard';
 
 type Batches = Record<keyof HullMaterials, GeoBatch>;
 type Shade = readonly (keyof HullMaterials)[];
@@ -74,7 +76,7 @@ const WINE = 0x8c2f4e,
 function squidCraft(mats: HullMaterials): Hull {
   const y = new Yard(mats);
   y.piece(y.group, b => {
-    // the bell: a fluted stone lantern, open at the back
+    // the hull is one fluted bell, point first, and the whole back of it is the engine
     loft(
       b.paint,
       [
@@ -102,21 +104,21 @@ function squidCraft(mats: HullMaterials): Hull {
     }
     for (const k of sides) {
       b.glow.add(box(0.05, 0.05, 1.5), M(k * 0.62, 0.42, -1.7, 0.02, k * -0.17), WHITE);
-      y.vent(k, 0.17, 0.1, 0.5, 0.7);
+      y.vent(k, 0.04, 0.1, 0.62, 0.95);
     }
-    // the core sits in the throat of the bell, where the arms can shut over it
+    // the core sits in the throat of the bell
     b.gem.add(new THREE.OctahedronGeometry(0.26, 0), M(0, 0.1, 0.5, 0, 0, 0, 1, 1, 1.7), WHITE);
     b.gold.add(new THREE.TorusGeometry(0.58, 0.05, 5, 16), M(0, 0.1, 0.6), WHITE);
   });
-  // two fins at the point, as a squid has
+  // its only wings are at the point: two fins that make an arrowhead of it
   const fins = sides.map(k => {
     const g = y.hinge(k * 0.22, 0.1, -2.9);
     y.piece(g, b => {
-      panel(b.paint, k, [0, -0.8, 1.1, 0.13, 0], [1.1, -0.1, 1.0, 0.07, 0.03], WINE, BLUSH);
-      panel(b.paint, k, [1.1, -0.1, 1.0, 0.07, 0.03], [2.05, 0.85, 1.12, 0.02, 0.07], INK, BLUSH);
-      rod(b.gold, V(0, 0.03, -0.8), V(k * 1.1, 0.06, -0.1), 0.045, 0.04, WHITE, 5);
-      rod(b.gold, V(k * 1.1, 0.06, -0.1), V(k * 2.05, 0.09, 0.85), 0.04, 0.025, WHITE, 5);
-      b.glow.add(box(0.9, 0.04, 0.06), M(k * 0.7, 0.12, 0.55, 0, k * -0.12), WHITE);
+      panel(b.paint, k, [0, -0.9, 1.35, 0.14, 0], [1.3, 0.0, 1.2, 0.08, 0.03], WINE, BLUSH);
+      panel(b.paint, k, [1.3, 0.0, 1.2, 0.08, 0.03], [2.45, 1.15, 1.42, 0.02, 0.07], INK, BLUSH);
+      rod(b.gold, V(0, 0.03, -0.9), V(k * 1.3, 0.06, 0.0), 0.05, 0.04, WHITE, 5);
+      rod(b.gold, V(k * 1.3, 0.06, 0.0), V(k * 2.45, 0.09, 1.15), 0.04, 0.025, WHITE, 5);
+      b.glow.add(box(1.1, 0.04, 0.06), M(k * 0.8, 0.13, 0.7, 0, k * -0.1), WHITE);
     });
     return { k, g };
   });
@@ -130,68 +132,30 @@ function squidCraft(mats: HullMaterials): Hull {
       b.glow.add(box(0.03, 0.3, 0.07), at(1.21, 0), WHITE);
     }
   });
-  // six chains of stone links hang out of the bell like the clappers of a chime, each ending in a lantern
-  const arms = Array.from({ length: 6 }, (_, i) => {
-    const a = ((i + 0.5) / 6) * TAU,
-      root = spoke(y, a, 0.56, 0.54, 0.1, 0.62),
-      links = chain(y, root, 4, n => 0.84 - n * 0.06, (b, n, L) => {
-        const s = 0.24 - n * 0.03;
-        b.gold.add(new THREE.TorusGeometry(s * 0.72, 0.05, 5, 10), M(0, 0, 0.03), WHITE);
-        b.paint.add(box(s, s, L * 0.78), M(0, 0, L * 0.52), n % 2 ? WINE : STONE, { jitter: 0.05 });
-        b.glow.add(box(0.045, 0.03, L * 0.46), M(0, s * 0.52, L * 0.52), WHITE);
-        if (n < 3) return;
-        b.gem.add(new THREE.OctahedronGeometry(0.2, 0), M(0, 0, L + 0.2, 0, 0, 0, 0.85, 0.85, 1.6), WHITE);
-        b.gold.add(new THREE.TorusGeometry(0.21, 0.03, 4, 10), M(0, 0, L + 0.2, Math.PI / 2), WHITE);
-        b.gold.add(new THREE.TorusGeometry(0.21, 0.03, 4, 10), M(0, 0, L + 0.2, 0, Math.PI / 2), WHITE);
-        b.glow.add(new THREE.OctahedronGeometry(0.07, 0), M(0, 0, L + 0.56, 0, 0, 0, 1, 1, 1.8), WHITE);
-      });
-    return { a, links };
-  });
-  // and two long whips, hooked at the end, to catch things with
-  const whips = sides.map(k => {
-    const root = spoke(y, k > 0 ? 0 : Math.PI, 1.0, 0.9, 0.1, 0.78),
-      links = chain(y, root, 5, () => 0.8, (b, n, L) => {
-        rod(b.paint, V(0, 0, 0.04), V(0, 0, L - 0.04), 0.085 - n * 0.008, 0.078 - n * 0.008, n % 2 ? INK : WINE);
-        b.gold.add(new THREE.OctahedronGeometry(0.11, 0), M(0, 0, 0), WHITE);
-        if (n < 4) return;
-        b.gold.add(new THREE.OctahedronGeometry(0.15, 0), M(0, 0, L, 0, 0, 0, 1, 1, 1.4), WHITE);
-        for (let q = 0; q < 3; q++) {
-          const t = (q / 3) * TAU + 0.5;
-          blade(b.gold, 0.8, 0.15, 0.09, WHITE, toward(V(0, 0, L), V(Math.cos(t) * 0.55, Math.sin(t) * 0.55, 1)), -0.3, 0.3);
-        }
-        b.glow.add(new THREE.OctahedronGeometry(0.08, 0), M(0, 0, L + 0.3), WHITE);
-      });
-    return { k, links };
+  // the mouth of the bell is a crown of eight stone petals, which open and shut as the engine pulses
+  const petals = Array.from({ length: 8 }, (_, i) => {
+    const a = ((i + 0.5) / 8) * TAU,
+      g = y.hinge(0, 0, 0, spoke(y, a, 1.03, 0.99, 0.1, 0.72));
+    y.piece(g, b => {
+      blade(b.paint, 1.6, 0.78, 0.1, i % 2 ? WINE : STONE, M(), 0, 0.34);
+      blade(b.gold, 1.66, 0.17, 0.14, WHITE, M(0, 0.02, -0.05), 0, 0.25);
+      b.glow.add(box(0.06, 0.03, 0.7), M(0, -0.07, 0.62), WHITE);
+    });
+    return g;
   });
   let w = 0,
     wound = 0;
   return y.done([0.3, 0.05, -3.5], m => {
     w += m.dt * (1.5 + m.pace * 3 + m.boost * 4);
     wound += m.dt * (0.4 + m.pace * 1.6 + m.boost * 4);
-    // the stroke: the arms snap shut, then drift open again
+    // the stroke: the crown snaps shut, then drifts open again
     const s = Math.sin(w),
       shut = s > 0 ? s * s : 0,
-      open = 0.46 * (1 - shut * 0.85) * (1 - clamp(m.boost, 0, 1) * 0.6);
+      open = lerp(0.36 - shut * 0.52, -0.2, clamp(m.boost, 0, 1) * 0.7);
     collar.rotation.z = wound;
     collar.scale.setScalar(1 - shut * 0.04);
-    arms.forEach((arm, i) =>
-      arm.links.forEach((j, n) =>
-        j.rotation.set(
-          (n ? open * (0.1 + n * 0.22) : -open) + Math.sin(w - n * 0.9 + i * 1.7) * 0.05,
-          Math.sin(m.t * 1.3 + i * 2.1 + n) * 0.05 - (n ? m.steer * 0.12 * Math.sin(arm.a) : 0),
-          0,
-        ),
-      ),
-    );
-    for (const h of whips)
-      h.links.forEach((j, n) =>
-        j.rotation.set(
-          (n ? open * 0.2 : -open * 0.7) + Math.sin(w * 0.8 - n * 0.8 + h.k) * 0.09,
-          Math.sin(m.t * 1.1 - n * 0.7 + h.k * 2) * 0.1,
-          0,
-        ),
-      );
-    for (const f of fins) f.g.rotation.z = f.k * (0.05 + Math.sin(w * 0.5 + 1) * 0.06 + m.steer * f.k * 0.16 - m.rise * 0.1);
+    petals.forEach((g, i) => (g.rotation.x = -open + Math.sin(w - i * 0.8) * 0.02));
+    for (const f of fins) f.g.rotation.z = f.k * (0.05 + Math.sin(w * 0.5 + 1) * 0.04 + m.steer * f.k * 0.16 - m.rise * 0.1);
   });
 }
 
@@ -318,8 +282,9 @@ function squidRelic(mats: HullMaterials): Hull {
 
 /* =====================================================================
    BAT
-   The Manta is flat, smooth and dark. This is tall, ribbed and ragged: two ears stand up in front, the wings arch up to a
-   wrist and droop to their tips, and every finger of the wing is its own hinge, so the wing closes like a fan.
+   The Manta is flat, smooth and dark. This arches: the wings climb to a wrist and droop to their tips. On the craft that
+   is a gull wing with an engine at the knuckle. On the creature every finger of the wing is its own hinge, so the wing
+   closes like a fan.
    ===================================================================== */
 const UMBER = 0x5b4238,
   SOOT = 0x2c2329,
@@ -330,7 +295,7 @@ const PHI = [-0.1, 0.42, 0.95, 1.5],
   REACH = [1.3, 2.4, 2.1, 1.8],
   DROOP = 0.42;
 
-function batWing(y: Yard, k: number, at: readonly [number, number, number], relic: boolean) {
+function batWing(y: Yard, k: number, at: readonly [number, number, number]) {
   const shoulder = y.hinge(k * at[0], at[1], at[2]),
     W = V(k * 1.7, 0.56, -0.45),
     wrist = y.hinge(W.x, W.y, W.z, shoulder),
@@ -342,47 +307,35 @@ function batWing(y: Yard, k: number, at: readonly [number, number, number], reli
       W.z + REACH[3] * Math.sin(PHI[3]),
     ),
     web = (b: Batches, p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, n: number) =>
-      sheet(b.paint, p, q, r, relic ? (n % 2 ? SOOT : 0x3a2c33) : n % 2 ? RUST : 0x8a3524, relic ? 0.022 : 0.03);
+      sheet(b.paint, p, q, r, n % 2 ? SOOT : 0x3a2c33);
   y.piece(shoulder, b => {
     const o = V(0, 0, 0);
-    if (relic) {
-      // upper arm back to an elbow, forearm out to the wrist
-      const elbow = V(k * 0.8, 0.12, 0.4);
-      rod(b.paint, o, elbow, 0.13, 0.09, UMBER);
-      rod(b.paint, elbow, W, 0.09, 0.06, UMBER);
-      b.gold.add(new THREE.OctahedronGeometry(0.1, 0), M(elbow.x, elbow.y, elbow.z), WHITE);
-      web(b, o, elbow, W, 1);
-      web(b, o, elbow, rear, 0);
-      web(b, elbow, W, rear, 1);
-    } else {
-      rod(b.gold, o, W, 0.1, 0.07, WHITE);
-      rod(b.paint, V(0, 0, 0), W.clone().multiplyScalar(0.45), 0.16, 0.12, UMBER);
-      web(b, o, W, rear, 0);
-    }
+    // upper arm back to an elbow, forearm out to the wrist
+    const elbow = V(k * 0.8, 0.12, 0.4);
+    rod(b.paint, o, elbow, 0.13, 0.09, UMBER);
+    rod(b.paint, elbow, W, 0.09, 0.06, UMBER);
+    b.gold.add(new THREE.OctahedronGeometry(0.1, 0), M(elbow.x, elbow.y, elbow.z), WHITE);
+    web(b, o, elbow, W, 1);
+    web(b, o, elbow, rear, 0);
+    web(b, elbow, W, rear, 1);
     // the last stretch of sail, from the wrist and the hindmost finger back to the body
     const mid = last.clone().lerp(rear, 0.5).lerp(W, 0.22);
     web(b, W, last, mid, 0);
     web(b, W, mid, rear, 1);
-  }, relic ? BODY_ONLY : ['paint', 'gold']);
+  }, BODY_ONLY);
   y.piece(wrist, b => {
     b.gold.add(new THREE.OctahedronGeometry(0.14, 0), M(0, 0, 0), WHITE);
     blade(b.gold, 0.7, 0.14, 0.08, WHITE, toward(V(0, 0.02, 0), V(k * 0.25, 0.35, -1)), -0.2, 0.3); // the thumb, a hook
-    if (!relic) b.glow.add(new THREE.OctahedronGeometry(0.07, 0), M(0, 0.14, 0), WHITE);
   }, NONE);
   const fingers = PHI.map((phi, i) => {
     const g = y.hinge(0, 0, 0, wrist),
       L = REACH[i];
     y.piece(g, b => {
       const tip = V(k * L, 0, 0);
-      if (relic) {
-        rod(b.paint, V(0, 0, 0), tip.clone().multiplyScalar(0.55), 0.06, 0.045, i % 2 ? TAN : BONE, 5);
-        rod(b.paint, tip.clone().multiplyScalar(0.55), tip, 0.045, 0.02, i % 2 ? TAN : BONE, 5);
-        b.gold.add(new THREE.OctahedronGeometry(0.06, 0), M(tip.x * 0.55, 0, 0), WHITE);
-        blade(b.gold, 0.3, 0.07, 0.05, WHITE, toward(tip, V(k, -0.5, 0.2)), -0.1);
-      } else {
-        rod(b.gold, V(0, 0, 0), tip, 0.06, 0.022, WHITE, 5);
-        b.glow.add(new THREE.OctahedronGeometry(0.06, 0), M(tip.x, 0, 0, 0, 0, 0, 1.8, 1, 1), WHITE);
-      }
+      rod(b.paint, V(0, 0, 0), tip.clone().multiplyScalar(0.55), 0.06, 0.045, i % 2 ? TAN : BONE, 5);
+      rod(b.paint, tip.clone().multiplyScalar(0.55), tip, 0.045, 0.02, i % 2 ? TAN : BONE, 5);
+      b.gold.add(new THREE.OctahedronGeometry(0.06, 0), M(tip.x * 0.55, 0, 0), WHITE);
+      blade(b.gold, 0.3, 0.07, 0.05, WHITE, toward(tip, V(k, -0.5, 0.2)), -0.1);
       if (i === 3) return;
       // the sail between this finger and the next goes with this one, so a closing wing lays its sails over each other
       const d = PHI[i + 1] - phi,
@@ -404,50 +357,72 @@ function batWing(y: Yard, k: number, at: readonly [number, number, number], reli
 }
 
 function batCraft(mats: HullMaterials): Hull {
-  const y = new Yard(mats);
+  const y = new Yard(mats),
+    KNUCKLE = [2.1, 0.78, -0.6] as const;
   y.piece(y.group, b => {
     loft(
       b.paint,
       [
-        { z: -2.9, w: 0.1, h: 0.1, y: 0.0 },
-        { z: -2.5, w: 0.4, h: 0.34, y: 0.04, p: 2.4 },
-        { z: -1.5, w: 0.7, h: 0.56, y: 0.1, p: 2.5, drop: 0.85 },
-        { z: -0.2, w: 0.72, h: 0.56, y: 0.1, p: 2.5, drop: 0.85 },
-        { z: 1.2, w: 0.46, h: 0.38, y: 0.08, p: 2.3 },
-        { z: 2.3, w: 0.2, h: 0.2, y: 0.06 },
-        { z: 2.75, w: 0.05, h: 0.06, y: 0.06 },
+        { z: -3.7, w: 0.05, h: 0.05, y: 0.0 },
+        { z: -2.9, w: 0.32, h: 0.25, y: 0.03, p: 2.3 },
+        { z: -1.5, w: 0.64, h: 0.45, y: 0.08, p: 2.5, drop: 0.8 },
+        { z: 0.0, w: 0.72, h: 0.5, y: 0.1, p: 2.5, drop: 0.8 },
+        { z: 1.4, w: 0.48, h: 0.36, y: 0.1, p: 2.3 },
+        { z: 2.4, w: 0.2, h: 0.18, y: 0.1 },
+        { z: 2.85, w: 0.05, h: 0.06, y: 0.1 },
       ],
       16,
-      mottled((i, a) => (a > 0.56 && a < 0.96 ? BONE : i === 0 || i === 4 ? RUST : i % 2 ? UMBER : SOOT)),
+      mottled((i, a) => (a > 0.56 && a < 0.96 ? BONE : i === 0 || (a > 0.2 && a < 0.3) ? RUST : i % 2 ? UMBER : SOOT)),
     );
-    canopy(b.gem, b.gold, 0.52, -2.4, -0.7, 0.36, 0.3);
-    // a gold leaf stands on the nose
-    blade(b.gold, 0.85, 0.42, 0.06, WHITE, toward(V(0, 0.2, -2.72), V(0, 1, -0.5)), 0, 0.5);
-    b.gold.add(box(0.07, 0.07, 3.4), M(0, 0.64, 0.35, -0.05), WHITE);
+    canopy(b.gem, b.gold, 0.46, -2.6, -0.8, 0.34, 0.28);
+    b.gold.add(box(0.07, 0.07, 3.0), M(0, 0.6, 0.6, -0.03), WHITE);
     for (const k of sides) {
-      // the ears: two sounding slabs of rune stone, each in a gold frame
-      const foot = V(k * 0.46, 0.4, -1.55),
-        up = V(k * 0.4, 1, -0.1);
-      blade(b.paint, 1.6, 0.74, 0.14, STONE, toward(foot, up), 0, 0.46);
-      blade(b.gold, 1.8, 0.2, 0.1, WHITE, toward(V(foot.x + k * 0.04, foot.y - 0.05, foot.z + 0.14), up), 0, 0.3);
-      blade(b.glow, 0.95, 0.12, 0.03, WHITE, toward(V(foot.x - k * 0.02, foot.y + 0.25, foot.z - 0.14), up), 0, 0.5);
-      // gold fangs under the nose, and hooks at the back to hang by
-      blade(b.gold, 0.95, 0.2, 0.11, WHITE, toward(V(k * 0.22, -0.16, -2.5), V(k * 0.12, -0.55, -1)), 0.1);
-      rod(b.gold, V(k * 0.3, 0.0, 1.9), V(k * 0.46, -0.3, 2.9), 0.08, 0.05, WHITE);
-      blade(b.gold, 0.8, 0.16, 0.09, WHITE, toward(V(k * 0.46, -0.3, 2.9), V(k * 0.1, -1, -0.2)), -0.34, 0.3);
-      b.glow.add(box(0.05, 0.05, 1.5), M(k * 0.7, 0.3, -0.7, 0, k * -0.03), WHITE);
-      b.gold.add(new THREE.TorusGeometry(0.24, 0.05, 5, 12), M(k * 0.27, 0.06, 2.2), WHITE);
-      y.vent(k, 0.27, 0.06, 2.24, 0.72);
+      // the inner wing climbs forward from the hull to a knuckle, where the engine hangs
+      const root: Chord = [0.5, -1.5, 1.6, 0.2, 0.1],
+        knee: Chord = [KNUCKLE[0], -1.9, 0.7, 0.15, KNUCKLE[1]];
+      panel(b.paint, k, root, knee, UMBER, BONE);
+      rod(b.gold, V(k * root[0], root[4] + 0.03, root[1]), V(k * knee[0], knee[4] + 0.03, knee[1]), 0.06, 0.05, WHITE, 5);
+      b.glow.add(box(1.2, 0.04, 0.06), M(k * 1.3, 0.56, -0.4, 0, k * 0.2, k * 0.4), WHITE);
+      blade(b.paint, 1.25, 0.6, 0.06, RUST, M(k * 1.3, 0.42, 0.85, 0.1, k * 0.2, k * 0.4), -0.05, 0.4); // one tooth on the trailing edge
+      // two fins lean out over the tail
+      blade(b.paint, 1.9, 0.8, 0.08, SOOT, toward(V(k * 0.26, 0.3, 1.35), V(k * 0.62, 0.8, 0.62)), 0, 0.42);
+      blade(b.gold, 2.0, 0.15, 0.08, WHITE, toward(V(k * 0.24, 0.3, 1.25), V(k * 0.62, 0.8, 0.62)), 0, 0.3);
+      b.glow.add(box(0.05, 0.05, 1.6), M(k * 0.66, 0.3, -1.0, 0, k * -0.06), WHITE);
     }
   });
-  const wings = sides.map(k => batWing(y, k, [0.6, 0.3, -0.9], false));
+  const drives = sides.map(k => ringDrive(y, k, KNUCKLE[0], KNUCKLE[1] - 0.06, 0.62, 0.8, RUST)),
+    // the outer wing hangs from the knuckle on a hinge, so the whole wing folds
+    hands = sides.map(k => {
+      const g = y.hinge(k * KNUCKLE[0], KNUCKLE[1], KNUCKLE[2]);
+      y.piece(g, b => {
+        const A: Chord = [0, -1.3, 1.3, 0.15, 0],
+          B: Chord = [1.25, -0.55, 1.0, 0.09, 0],
+          C: Chord = [2.55, 0.95, 1.5, 0.02, 0];
+        panel(b.paint, k, A, B, SOOT, BONE);
+        panel(b.paint, k, B, C, UMBER, BONE);
+        rod(b.gold, V(0, 0.03, A[1]), V(k * B[0], 0.03, B[1]), 0.05, 0.04, WHITE, 5);
+        rod(b.gold, V(k * B[0], 0.03, B[1]), V(k * C[0], 0.03, C[1]), 0.04, 0.02, WHITE, 5);
+        // a sawtooth trailing edge: three long teeth, each tipped in gold
+        for (let i = 0; i < 3; i++) {
+          const x = 0.45 + i * 0.75,
+            z = lerp(1.2, 1.3, i / 2) - 0.45,
+            len = 1.35 - i * 0.12;
+          blade(b.paint, len, 0.62, 0.06, i % 2 ? SOOT : RUST, M(k * x, -0.01, z, 0, k * (0.12 + i * 0.14)), -0.04, 0.4);
+          blade(b.gold, 0.5, 0.14, 0.05, WHITE, M(k * (x + Math.sin(0.12 + i * 0.14) * (len - 0.45)), 0, z + len - 0.48, 0, k * (0.12 + i * 0.14)), -0.03);
+        }
+        b.glow.add(box(1.5, 0.04, 0.06), M(k * 1.0, 0.1, 0.25, 0, k * -0.55), WHITE);
+      });
+      return { k, g };
+    });
   let w = 0;
-  return y.done([0.46, 1.1, -1.7], m => {
+  return y.done([KNUCKLE[0], KNUCKLE[1], -2.5], m => {
     w += m.dt * (1.3 + m.pace * 1.1);
-    const fold = clamp(m.boost, 0, 1) * 0.85;
-    for (const g of wings) {
-      const lean = m.steer * g.k;
-      g.set(0.14 + Math.sin(w) * 0.07 * (1 - fold) + lean * 0.13 - m.rise * 0.08, Math.sin(w - 0.9) * 0.08 + fold * 0.25, fold, fold * 0.5 + m.pace * 0.08 + m.drift * 0.1);
+    const fold = clamp(m.boost, 0, 1);
+    drives.forEach((d, i) => (d.rotation.z = (i ? 1 : -1) * m.t * (1.2 + m.boost * 5)));
+    for (const h of hands) {
+      const lean = m.steer * h.k;
+      // the outer wings droop, and tuck down and back when it surges
+      h.g.rotation.set(0, -h.k * (fold * 0.5 + m.drift * 0.12), -h.k * (0.4 + Math.sin(w) * 0.05 + fold * 0.8 - lean * 0.14 + m.rise * 0.08));
     }
   });
 }
@@ -522,7 +497,7 @@ function batRelic(mats: HullMaterials): Hull {
       b.paint.add(new THREE.ConeGeometry(0.03, 0.14, 4), M(k * 0.2, -0.2, -0.8, Math.PI), BONE);
     }
   }, ['paint', 'gold']);
-  const wings = sides.map(k => batWing(y, k, [0.5, 0.36, -0.85], true));
+  const wings = sides.map(k => batWing(y, k, [0.5, 0.36, -0.85]));
   let w = 0;
   return y.done([0.3, 0.1, -2.5], m => {
     w += m.dt * (3.2 + m.pace * 2.2 + m.boost * 3);
@@ -544,8 +519,9 @@ function batRelic(mats: HullMaterials): Hull {
 
 /* =====================================================================
    HUMMINGBIRD
-   The Dragonfly is four flat fans round a pod. This is a fraction of the size, hangs nose up when it hovers, carries a
-   needle longer than itself, and its wings sweep up and down so fast they are drawn as a spread of ghosts.
+   The Dragonfly is four flat fans round a pod. This is a fraction of the size and carries a needle longer than itself.
+   The craft's wings sweep forward and shiver. The creature hangs nose up when it hovers, and its wings sweep up and down
+   so fast they are drawn as a spread of ghosts.
    ===================================================================== */
 const TURQ = 0x18a4b6,
   DEEP = 0x124a70,
@@ -594,27 +570,27 @@ function fanTail(y: Yard, parent: THREE.Object3D, at: readonly [number, number, 
 
 function hummerCraft(mats: HullMaterials): Hull {
   const y = new Yard(mats),
-    core = y.hinge(0, 0, 0);
-  y.piece(core, b => {
+    SHOULDER = [0.66, 0.2, -0.3] as const;
+  y.piece(y.group, b => {
     loft(
       b.paint,
       [
         { z: -1.9, w: 0.08, h: 0.08, y: 0.12 },
         { z: -1.5, w: 0.3, h: 0.28, y: 0.12, p: 2.2 },
         { z: -0.6, w: 0.5, h: 0.46, y: 0.08, p: 2.3, drop: 0.9 },
-        { z: 0.3, w: 0.46, h: 0.4, y: 0.04, p: 2.3 },
-        { z: 1.1, w: 0.26, h: 0.22, y: 0.04 },
-        { z: 1.6, w: 0.08, h: 0.08, y: 0.06 },
+        { z: 0.3, w: 0.46, h: 0.4, y: 0.06, p: 2.3 },
+        { z: 1.2, w: 0.28, h: 0.24, y: 0.08 },
+        { z: 1.9, w: 0.08, h: 0.08, y: 0.1 },
       ],
       16,
       mottled((i, a) => (a > 0.56 && a < 0.96 ? PEARL : i === 0 || i === 3 ? DEEP : TURQ)),
     );
     canopy(b.gem, b.gold, 0.44, -1.75, -0.45, 0.3, 0.3);
     // the needle: longer than the rest of the ship
-    rod(b.gold, V(0, 0.11, -1.8), V(0, 0.04, -4.7), 0.085, 0.012, WHITE);
+    rod(b.gold, V(0, 0.11, -1.8), V(0, 0.06, -4.7), 0.085, 0.012, WHITE);
     rod(b.paint, V(0, 0.12, -1.7), V(0, 0.1, -2.5), 0.14, 0.085, DEEP);
     for (const z of [-1.85, -2.5]) b.gold.add(new THREE.TorusGeometry(z < -2 ? 0.09 : 0.14, 0.03, 4, 10), M(0, 0.11, z), WHITE);
-    // a throat of ruby glass under the nose
+    // a lens of ruby glass under the nose
     loft(
       b.gem,
       [
@@ -627,42 +603,50 @@ function hummerCraft(mats: HullMaterials): Hull {
       c => c.setHex(WHITE),
     );
     b.gold.add(new THREE.TorusGeometry(0.5, 0.035, 4, 16), M(0, -0.2, -0.85, Math.PI / 2 - 0.16, 0, 0, 0.62, 1.6, 1), WHITE);
-    // a collar of small rune stones, where the wings are hung
-    for (let i = 0; i < 6; i++) {
-      const a = ((i + 0.5) / 6) * TAU;
-      if (Math.sin(a) < -0.6) continue;
-      b.paint.add(box(0.12, 0.3, 0.42), M(Math.cos(a) * 0.55, 0.06 + Math.sin(a) * 0.5, -0.2, 0, 0, a), i % 2 ? STONE : STONE2, { jitter: 0.05 });
-      b.glow.add(box(0.03, 0.16, 0.06), M(Math.cos(a) * 0.62, 0.06 + Math.sin(a) * 0.57, -0.2, 0, 0, a), WHITE);
-    }
+    b.gold.add(box(0.06, 0.06, 1.9), M(0, 0.5, 0.75, 0.1), WHITE);
     for (const k of sides) {
-      b.glow.add(box(0.04, 0.04, 0.8), M(k * 0.4, 0.26, 0.55, 0, k * 0.16), WHITE);
-      b.gold.add(new THREE.TorusGeometry(0.17, 0.04, 5, 10), M(k * 0.15, 0.0, 1.45), WHITE);
-      y.vent(k, 0.15, 0.0, 1.48, 0.5, core);
+      b.glow.add(box(0.04, 0.04, 0.9), M(k * 0.4, 0.28, 0.6, 0, k * 0.14), WHITE);
+      // a small swept tailplane, and two fins leaning out above it
+      panel(b.paint, k, [0.1, 0.95, 1.95, 0.07, 0.1], [1.0, 1.75, 2.25, 0.02, 0.13], TURQ, PEARL);
+      rod(b.gold, V(k * 0.1, 0.12, 0.95), V(k * 1.0, 0.15, 1.75), 0.035, 0.02, WHITE, 5);
+      blade(b.paint, 1.15, 0.5, 0.06, DEEP, toward(V(k * 0.16, 0.2, 1.0), V(k * 0.5, 0.75, 0.7)), 0, 0.42);
+      blade(b.gold, 1.2, 0.1, 0.06, WHITE, toward(V(k * 0.15, 0.2, 0.94), V(k * 0.5, 0.75, 0.7)), 0, 0.3);
     }
   });
-  const wings = sides.map(k =>
-    hummerWing(y, k, core, [0.46, 0.3, -0.4], b => {
-      // one stone sabre, a gold edge, and slotted flaps of aether behind it
-      blade(b.paint, 2.6, 0.46, 0.06, TURQ, M(), 0.06, 0.3);
-      blade(b.gold, 2.45, 0.13, 0.07, WHITE, M(k * 0.14, 0.03, 0), 0.06, 0.25);
-      for (let i = 0; i < 3; i++) blade(b.film, 1.9 - i * 0.4, 0.44, 0.02, WHITE, M(-k * (0.16 + i * 0.08), -0.02, 0.12, 0, -k * (0.1 + i * 0.13)), 0.03, 0.45);
-      b.glow.add(box(0.04, 0.03, 0.9), M(0, 0.08, 0.9), WHITE);
-    }),
-  );
-  const tail = fanTail(y, core, [0, 0.08, 1.2], 5, (b, i, off) => {
-    const L = 1.9 - off * 0.14;
-    blade(b.paint, L, 0.46, 0.05, i % 2 ? DEEP : TURQ, M(), 0, 0.6);
-    blade(b.paint, 0.5, 0.36, 0.045, PEARL, M(0, 0.015, L - 0.42), 0, 0.5);
-    blade(b.gold, L * 0.62, 0.07, 0.06, WHITE, M(0, 0.02, 0.05), 0, 0.2);
-  });
+  // a small drive at each shoulder, and the wing is hung on it
+  const drives = sides.map(k => ringDrive(y, k, SHOULDER[0], SHOULDER[1], SHOULDER[2] + 0.35, 0.5, RUBY)),
+    wings = sides.map(k => {
+      const mount = y.hinge(k * SHOULDER[0], SHOULDER[1], SHOULDER[2]),
+        g = y.hinge(0, 0, 0, mount),
+        A: Chord = [0.2, -0.35, 0.6, 0.12, 0],
+        B: Chord = [1.35, -1.15, -0.15, 0.07, 0],
+        C: Chord = [2.4, -2.1, -1.55, 0.02, 0];
+      // the wings sweep forward. They are made to shiver, and the air is drawn where they have just been
+      y.piece(mount, b => {
+        for (const up of [-0.2, 0.2]) {
+          const far = V(k * C[0] * Math.cos(up), C[0] * Math.sin(up), (C[1] + C[2]) / 2 + 0.1),
+            near = V(k * 0.5, 0, 0.05);
+          blade(b.film, far.clone().sub(near).length(), 0.7, 0.012, WHITE, toward(near, far.clone().sub(near)), 0, 0.42);
+        }
+      }, NONE);
+      y.piece(g, b => {
+        panel(b.paint, k, A, B, TURQ, PEARL);
+        panel(b.paint, k, B, C, DEEP, PEARL);
+        rod(b.gold, V(k * A[0], 0.03, A[1]), V(k * B[0], 0.03, B[1]), 0.045, 0.035, WHITE, 5);
+        rod(b.gold, V(k * B[0], 0.03, B[1]), V(k * C[0], 0.03, C[1]), 0.035, 0.015, WHITE, 5);
+        b.glow.add(box(1.0, 0.04, 0.05), M(k * 0.95, 0.09, -0.3, 0, k * 0.62), WHITE);
+        b.gem.add(new THREE.OctahedronGeometry(0.09, 0), M(k * C[0], 0.02, (C[1] + C[2]) / 2, 0, 0, 0, 1, 0.7, 2), WHITE);
+      });
+      return { k, g };
+    });
   let w = 0;
-  return y.done([0.0, 0.05, -4.6], m => {
+  return y.done([0.0, 0.07, -4.6], m => {
     w += m.dt * (34 + m.pace * 12 + m.boost * 22);
-    const pace = clamp(m.pace + m.boost, 0, 1);
-    core.rotation.x = 0.32 * (1 - pace) + m.rise * 0.14; // hangs nose up to hover, lies flat to go
-    core.rotation.z = m.steer * -0.12;
-    for (const g of wings) g.set(0.25 + Math.sin(w + g.k * 0.2) * 0.72, pace * 0.3);
-    tail(0.3 - pace * 0.14 + Math.abs(m.steer) * 0.1 + m.drift * 0.1, 0.16 + (1 - pace) * 0.22 - m.rise * 0.2, m.steer * 0.3);
+    drives.forEach((d, i) => (d.rotation.z = (i ? 1 : -1) * m.t * (3 + m.boost * 8)));
+    for (const s of wings) {
+      const lean = m.steer * s.k;
+      s.g.rotation.set(0, -s.k * m.boost * 0.3, s.k * (0.04 + Math.sin(w + s.k * 0.3) * 0.17 + lean * 0.12 - m.rise * 0.06));
+    }
   });
 }
 
