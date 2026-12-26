@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { BARRELS, CHARGES, SHELLS } from './layout';
-import { surfaceMaterial } from './textures';
+import { carveGeometry } from './bake';
+import { PLATE, patinaMaterial } from './patina';
 import { GeoBatch, M, ObjectPool, PropBatch, cyl } from './world';
 import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Bomb, Charge, ChassisConfig, Missile, Shell, Target } from './types';
@@ -112,11 +113,11 @@ export class BombBay {
         );
       }
     }
-    const cages = new PropBatch(scene, cage.build(), surfaceMaterial('metal', { vertexColors: true, metalness: 0.7 }), total, {
+    const cages = new PropBatch(scene, carveGeometry(cage.build(), 0.08), patinaMaterial('metal', { metalness: 0.7 }, PLATE, null, 'prop'), total, {
         shadow: true,
       }),
       ether = new PropBatch(scene, cyl(0.6, 0.6, 1.9, 9), new THREE.MeshBasicMaterial({ fog: false }), total, { tint: true }),
-      husks = new PropBatch(scene, husk.build(), surfaceMaterial('stone', { vertexColors: true }), SHELLS.length, {
+      husks = new PropBatch(scene, carveGeometry(husk.build(), 0.2), patinaMaterial('stone', {}, { wear: 1, dirt: 1, moss: 0.4 }, null, 'prop'), SHELLS.length, {
         shadow: true,
       });
     for (const [x, z, under, n] of BARRELS)

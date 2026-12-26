@@ -6,7 +6,9 @@
    last     it climbs back over the altar and throws its rings wide */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { TIME, beamMaterial, beamPathMaterial, surfaceMaterial } from './textures';
+import { TIME, beamMaterial, beamPathMaterial } from './textures';
+import { carveGeometry } from './bake';
+import { OBSIDIAN, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
 import { GeoBatch, M, PropBatch, box, spinQuat } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
@@ -118,8 +120,8 @@ export class AetherWarden {
     this.aimV = new THREE.Vector3();
     this.muzzle = new THREE.Vector3();
     const rng = seeded(4242);
-    this.obs = surfaceMaterial('obsidian', { vertexColors: true, metalness: 0.5, envMapIntensity: 1.7 });
-    this.obsProp = surfaceMaterial('obsidian', { vertexColors: true, metalness: 0.5, envMapIntensity: 1.7 }); // same look for instanced parts, so neither kind forces shader re-checks
+    this.obs = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'mesh');
+    this.obsProp = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'prop'); // same look for instanced parts, so neither kind forces shader re-checks
     this.runeM = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const runeProp = new THREE.MeshBasicMaterial();
     runeProp.color = this.runeM.color; // one colour drives both
@@ -164,7 +166,7 @@ export class AetherWarden {
           }
         }
       }
-      mesh(b.build(), this.obs, g);
+      mesh(carveGeometry(b.build(), 0.3), this.obs, g);
       mesh(u.build(), this.runeM, g, false);
       return { g, ...R, a: [R.tilt[0], R.tilt[1], 0], k };
     });
@@ -193,7 +195,7 @@ export class AetherWarden {
         );
       }
       b.add(new THREE.OctahedronGeometry(1, 0), M(0, 27, 0, 0, 0.4, 0, 2.1, 11, 2.1), 0x4a3a72, { rough: 0.2, jitter: 0.25 });
-      mesh(b.build(), this.obs, this.crown);
+      mesh(carveGeometry(b.build(), 0.3), this.obs, this.crown);
       mesh(u.build(), this.runeM, this.crown, false);
     }
     // core: burning heart inside eight shell plates that swing open in phase 2
@@ -216,8 +218,8 @@ export class AetherWarden {
       T(q[2], q[1], c, col);
       T(q[0], q[2], c, hi);
     }
-    const plate = sg.build(),
-      shellM = surfaceMaterial('obsidian', { vertexColors: true, metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide });
+    const plate = carveGeometry(sg.build(), 0.3),
+      shellM = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, OBSIDIAN, null, 'prop');
     const plates = new PropBatch(scene, plate, shellM, 8, { shadow: true });
     for (let i = 0; i < 8; i++) {
       const d = new THREE.Vector3(i & 1 ? -1 : 1, i & 2 ? -1 : 1, i & 4 ? -1 : 1),
@@ -242,7 +244,7 @@ export class AetherWarden {
     }
     pu.add(new THREE.TorusGeometry(1.5, 0.1, 5, 20), M(0, 0, 0, Math.PI / 2), 0xffffff);
     pu.add(new THREE.OctahedronGeometry(0.75, 0), M(0, 0, 0, 0, 0.78), 0xffffff);
-    const pG = pg.build(),
+    const pG = carveGeometry(pg.build(), 0.3),
       pU = pu.build();
     const cg = new GeoBatch(rng, 0.14);
     for (let i = 0; i < 6; i++) {
@@ -255,7 +257,7 @@ export class AetherWarden {
         { rough: 0.16, jitter: 0.25 },
       );
     }
-    const pC = cg.build(),
+    const pC = carveGeometry(cg.build(), 0.3),
       hG = new THREE.OctahedronGeometry(0.95, 0),
       hM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 0.8, 1.5) }); // cracked pylons splay apart around a bare, spinning core
     const beamG = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
@@ -356,8 +358,8 @@ export class AetherWarden {
     const db = new GeoBatch(rng, 0.14);
     db.add(new THREE.BoxGeometry(1, 1, 1, 2, 1, 2), null, 0xffffff, { rough: 0.16, jitter: 0.2 });
     this.wreck = new THREE.InstancedMesh(
-      db.build(),
-      surfaceMaterial('obsidian', { vertexColors: true, metalness: 0.5, envMapIntensity: 1.7 }),
+      carveGeometry(db.build(), 0.12),
+      patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'prop'),
       this.plates.length,
     );
     this.wreck.castShadow = true;

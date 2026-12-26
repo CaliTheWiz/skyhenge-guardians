@@ -17,9 +17,11 @@ import {
   skyMaterial,
   draftMaterial,
   lavaMaterial,
-  surfaceMaterial,
   waterfallMaterial,
 } from './textures';
+import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
+import type { IsleMap } from './bake';
+import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
 import { BARRELS, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LINKS, RIVER_RINGS, SHELLS, TURRETS, riverA, riverB } from './layout';
 import type {
   BatchOptions,
@@ -101,6 +103,10 @@ export class GeoBatch {
   col: number[];
   rng: Random;
   scale: number;
+  /** Set for meshes drawn with the patina shader: shade and moss then come from the bake, not from these vertex colours,
+      and `gold` records which corners are gold. Random numbers are still drawn exactly as before, so the map doesn't shift. */
+  patina = false;
+  gold: number[] = [];
 
   constructor(rng: Random | null, scale = SURFACE.stone.scale) {
     this.pos = [];
@@ -108,16 +114,18 @@ export class GeoBatch {
     this.rng = rng || Math.random;
     this.scale = scale;
   }
-  tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, color: THREE.Color) {
+  tri(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, color: THREE.Color, gold = 0) {
     this.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
     for (let i = 0; i < 3; i++) this.col.push(color.r, color.g, color.b);
+    if (this.patina) this.gold.push(gold, gold, gold);
   }
   add(
     geo: THREE.BufferGeometry,
     mat: THREE.Matrix4 | null,
     color: THREE.ColorRepresentation,
-    { rough = 0, ao = 0, jitter = 0.07, moss = 0 }: BatchOptions = {},
+    { rough = 0, ao = 0, jitter = 0.07, moss = 0, gold = 0 }: BatchOptions = {},
   ) {
+    if (this.patina) ao = 0;
     const g = geo.index ? geo.toNonIndexed() : geo,
       p = g.attributes.position;
     g.computeBoundingBox();
@@ -147,11 +155,15 @@ export class GeoBatch {
       n.crossVectors(_v1.subVectors(V[1], V[0]), _v2.subVectors(V[2], V[0])).normalize();
       const t = 1 + (this.rng() - 0.5) * 2 * jitter;
       _c1.copy(base);
-      if (moss && n.y > 0.55) _c1.lerp(mossC, moss * (0.5 + this.rng() * 0.5));
+      if (moss && n.y > 0.55) {
+        const m = moss * (0.5 + this.rng() * 0.5);
+        if (!this.patina) _c1.lerp(mossC, m);
+      }
       for (let k = 0; k < 3; k++) {
         this.pos.push(V[k].x, V[k].y, V[k].z);
         this.col.push(_c1.r * t * K[k], _c1.g * t * K[k], _c1.b * t * K[k]);
       }
+      if (this.patina) this.gold.push(gold, gold, gold);
     }
     return this;
   }
@@ -167,7 +179,8 @@ export class GeoBatch {
     planarUV(g, this.scale);
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    this.pos.length = this.col.length = 0;
+    if (this.patina) g.userData.gold = Float32Array.from(this.gold);
+    this.pos.length = this.col.length = this.gold.length = 0;
     return g;
   }
 }
@@ -195,6 +208,9 @@ export function weld(parts: readonly Part[], names = ['position', 'normal']) {
 /* =====================================================================
    BATCHING
    ===================================================================== */
+/** Says which island a piece of scenery stands on (-1 for none), so the patina shader reads that island's baked map. */
+export const isleOf = (g: THREE.BufferGeometry, i: number) =>
+  g.setAttribute('aIsle', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1));
 /** Fixed scenery sharing one material: a single multi-draw that still skips whatever is off screen. */
 export function staticBatch(scene: THREE.Scene, geos: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean) {
   const m = new THREE.BatchedMesh(
@@ -431,6 +447,13 @@ export class WorldBuilder {
   glyphMat: THREE.MeshBasicMaterial;
   ruinMat: THREE.MeshStandardMaterial;
   still: Record<ScenerySlot, THREE.BufferGeometry[]>;
+  /** Each island's baked light, in the order of `islands`, and all of them packed into one texture. */
+  readonly maps: IsleMap[] = [];
+  lightMap!: THREE.Texture;
+  /** Milliseconds the baking took, for the loading-time check. */
+  bakeMs = 0;
+  /** What every patina material shares. Here so the look test can switch one layer off and show what it adds. */
+  readonly patina = PATINA;
   skyMat!: THREE.ShaderMaterial;
   dome!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   envTargets!: THREE.WebGLRenderTarget[];
@@ -488,20 +511,32 @@ export class WorldBuilder {
       [0, -17, 21],
     ])
       this.keep(x, z, r, 40);
-    this.stoneMat = surfaceMaterial('stone', { vertexColors: true });
-    this.turfMat = surfaceMaterial('turf', { vertexColors: true });
-    this.cliffMat = surfaceMaterial('cliff', { vertexColors: true });
-    this.leafMat = surfaceMaterial('turf', { vertexColors: true }, lensFade, 'fade');
+    // every island and the canyon wear the same patina materials: three compiled shaders between them
+    const ground = { dirt: 0.55, bare: true };
+    this.stoneMat = patinaMaterial('stone', {}, ground, null, 'still');
+    this.turfMat = patinaMaterial('turf', {}, ground, null, 'still');
+    this.cliffMat = patinaMaterial('cliff', {}, ground, null, 'still');
+    this.leafMat = patinaMaterial('turf', {}, { dirt: 0.3, bare: true }, lensFade, 'fade');
     this.glyphMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.1, 1.85) });
     this.leafMat.name = 'leaf';
-    this.ruinMat = surfaceMaterial('stone', { vertexColors: true }, lensFade, 'fade'); // ruins dissolve when they get between the lens and the skiff
+    this.ruinMat = patinaMaterial('stone', {}, { wear: 1, moss: 1, dirt: 1 }, lensFade, 'fade'); // ruins dissolve when they get between the lens and the skiff
     this.still = { turf: [], cliff: [], ruin: [], leaf: [], glyph: [] }; // finished scenery, waiting to be batched by material
     this.islands.forEach((isl, i) => {
       this.on = isl;
+      const from = { turf: this.still.turf.length, cliff: this.still.cliff.length, ruin: this.still.ruin.length, leaf: this.still.leaf.length, glyph: this.still.glyph.length };
       this.terrain(isl);
       this.ruins(isl, i);
+      const t0 = performance.now();
+      this.maps.push(this.bakeIsland(isl, i, from));
+      this.bakeMs += performance.now() - t0;
     });
     this.on = null;
+    const t0 = performance.now();
+    this.maps.push(bakeFloor(this.bed, FLOOR.n, FLOOR.size, CFG.middle, CFG.lavaY, FLOOR.rim + 6)); // the canyon floor is the last map
+    const packed = packIsles(this.maps);
+    this.lightMap = packed.texture;
+    lightIsles(this.maps, packed.texture, packed.rects);
+    this.bakeMs += performance.now() - t0;
     this.canyon();
     this.grass();
     this.backdrop();
@@ -509,6 +544,9 @@ export class WorldBuilder {
     this.waterfalls();
     this.banners();
     this.wind();
+    // whatever belongs to no island is the canyon's, and reads the canyon floor's map
+    for (const k of ['turf', 'cliff', 'ruin', 'leaf'] as const) for (const g of this.still[k]) if (!g.attributes.aIsle) isleOf(g, this.islands.length);
+    for (const g of this.still.ruin) if (!g.attributes.aLook) dressGeometry(g, { edge: 0.3, gold: g.userData.gold }); // banner poles
     staticBatch(scene, this.still.turf, this.turfMat, true);
     staticBatch(scene, this.still.cliff, this.cliffMat, true);
     staticBatch(scene, this.still.ruin, this.ruinMat, true);
@@ -842,6 +880,9 @@ export class WorldBuilder {
     this.rim.intensity = n('rimPower');
     if (this.glyphMat)
       this.glyphMat.color.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e));
+    // the baked light is colourless: what the ground throws back and what the runes shed follow the mood
+    PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.5, 0.42, 0.25)).multiplyScalar(this.sun.intensity * 0.6); // sunlight, as turf sends it back
+    PATINA.uPatRune.value.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e)).multiplyScalar(lerp(1.7, 0.95, e)); // eclipse runes are already fierce: at full strength they paint whole obelisks pink
     const map = this.env[e > 0.5 ? 1 : 0];
     if (this.scene.environment !== map) this.scene.environment = map;
     this.scene.environmentIntensity = n('reflect') * (1 - 0.75 * Math.exp(-(((e - 0.5) * 8) ** 2))); // dips while the reflection map swaps
@@ -936,14 +977,7 @@ export class WorldBuilder {
       }),
     );
     if (isl.hole) for (let k = 1; k <= 5; k++) bot.push(bot[under].map((p, j) => p.clone().lerp(top[0][j], k / 5))); // the shaft wall, back up to the rim
-    const [ga, gb, sa, ro, de] = {
-        mid: [0x9aa04a, 0x5f8a4c, 0xd9b27c, 0x9c7768, 0x54456b],
-        sky: [0xb9b26a, 0x7fa07a, 0xe6d3b4, 0xb09aa8, 0x6d6396],
-        shelf: [0x8d6e74, 0x745a6c, 0x9a7470, 0x7d6272, 0x5a4058],
-      }[isl.kind],
-      grassA = new THREE.Color(ga),
-      grassB = new THREE.Color(gb),
-      sand = new THREE.Color(sa),
+    const [, , , ro, de] = WorldBuilder.TURF[isl.kind],
       rock = new THREE.Color(ro),
       deep = new THREE.Color(de);
     const c = new THREE.Color(),
@@ -955,13 +989,8 @@ export class WorldBuilder {
         .add(q)
         .add(r)
         .multiplyScalar(1 / 3);
-      if (isTop) {
-        c.copy(grassA).lerp(grassB, smooth(0.32, 0.68, fbm(m.x * 0.045 + 9, m.z * 0.045)));
-        c.lerp(
-          sand,
-          Math.max(smooth(isl.base + 3.9, isl.base + 1.3, m.y) * (isl.kind === 'mid' ? 1 : 0.6), smooth(0.93, 0.82, n.y)),
-        );
-      } else c.copy(rock).lerp(deep, smooth(isl.base - 1.5, isl.base - 1.5 - depth * 0.75, m.y));
+      if (isTop) this.turfColour(isl, m.x, m.y, m.z, n.y, c);
+      else c.copy(rock).lerp(deep, smooth(isl.base - 1.5, isl.base - 1.5 - depth * 0.75, m.y));
       c.multiplyScalar(1 + (rng() - 0.5) * 0.16);
       (isTop ? b : u).tri(p, q, r, c);
     };
@@ -985,10 +1014,68 @@ export class WorldBuilder {
     this.still[isl.kind === 'shelf' ? 'cliff' : 'turf'].push(b.build());
     this.still.cliff.push(u.build());
   }
+  /** Colour of an island's top at a point, as terrain() paints it. `up` is how level the ground is there. */
+  private turfColour(isl: Island, x: number, y: number, z: number, up: number, c: THREE.Color) {
+    const [ga, gb, sa] = WorldBuilder.TURF[isl.kind];
+    c.setHex(ga).lerp(_c2.setHex(gb), smooth(0.32, 0.68, fbm(x * 0.045 + 9, z * 0.045)));
+    return c.lerp(
+      _c2.setHex(sa),
+      Math.max(smooth(isl.base + 3.9, isl.base + 1.3, y) * (isl.kind === 'mid' ? 1 : 0.6), smooth(0.93, 0.82, up)),
+    );
+  }
+  /** Grass, grass, sand, rock and deep rock for each kind of island. */
+  private static readonly TURF = {
+    mid: [0x9aa04a, 0x5f8a4c, 0xd9b27c, 0x9c7768, 0x54456b],
+    sky: [0xb9b26a, 0x7fa07a, 0xe6d3b4, 0xb09aa8, 0x6d6396],
+    shelf: [0x8d6e74, 0x745a6c, 0x9a7470, 0x7d6272, 0x5a4058],
+  };
+  /** Bakes one island's light from the scenery just built on it (everything in `still` from `from` on), and marks that
+      scenery as belonging to island `i`. */
+  private bakeIsland(isl: Island, i: number, from: Record<'turf' | 'cliff' | 'ruin' | 'leaf' | 'glyph', number>) {
+    const since = (k: keyof typeof from) => this.still[k].slice(from[k]),
+      ruin = since('ruin'),
+      solids = [...ruin, ...since('leaf')].map(g => g.attributes.position.array as Float32Array),
+      top = (x: number, z: number) => {
+        const dx = x - isl.x,
+          dz = z - isl.z,
+          d2 = dx * dx + dz * dz;
+        if (d2 >= isl.reach || d2 < isl.hole * isl.hole) return -Infinity;
+        const out = this.outAt(isl, dx, dz, d2);
+        return out < 1 ? this.topAt(isl, x, z, out, Math.sqrt(d2)) : -Infinity;
+      },
+      map = bakeIsle({
+        x: isl.x,
+        z: isl.z,
+        half: Math.sqrt(isl.reach) + 4,
+        ground: [isl.base - 2, isl.rise + 8],
+        top,
+        solids,
+        runes: since('glyph').flatMap(g => Array.from(g.attributes.position.array)),
+      });
+    if (ruin.length) {
+      // creases and joints: a block model of what stands here, with the ground under it
+      const all = new Float32Array(solids.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of solids) {
+        all.set(p, o);
+        o += p.length;
+      }
+      const blocks = Voxels.around(all, 0.6);
+      blocks.floor((x, z) => heightAt(map, x, z));
+      blocks.addTriangles(all);
+      for (const g of ruin) dressGeometry(g, { edge: 0.6, shade: blocks.shadeMesh(g.attributes.position.array, undefined, 5), gold: g.userData.gold });
+    }
+    for (const k of ['turf', 'cliff', 'ruin', 'leaf'] as const) for (const g of since(k)) isleOf(g, i);
+    return map;
+  }
+  /** Points everything that moves at the island under the player. Called every frame. */
+  lightAt(p: THREE.Vector3) {
+    lightNear(p.x, p.y, p.z);
+  }
 
   /* ---- ruin kit ---- */
   stone() {
-    return STONE[(this.rng() * STONE.length) | 0];
+    return CARVED.stone[(this.rng() * STONE.length) | 0];
   }
   column(b: GeoBatch, x: number, z: number, h: number, r: number, broken: boolean) {
     const y = this.lay(x, z) - 0.5,
@@ -1017,7 +1104,7 @@ export class WorldBuilder {
       at += dh;
     }
     if (!broken) {
-      b.add(cyl(r * 1.45, r * 0.84, 0.9, 10), M(x, at + 0.4, z), this.stone(), o);
+      b.add(cyl(r * 1.45, r * 0.84, 0.9, 10), M(x, at + 0.4, z), this.stone(), { ...o, gold: 1 }); // a gilded capital, where the patina shader draws it
       b.add(box(r * 3.1, 0.55, r * 3.1), M(x, at + 1.05, z), this.stone(), o);
     } else {
       const a = this.rng() * TAU,
@@ -1043,7 +1130,7 @@ export class WorldBuilder {
     }
     const lean = (this.rng() - 0.5) * 0.07,
       mat = M(x, y + 2.1 + h / 2, z, lean, spin, lean);
-    b.add(cyl(r * 0.78, r * 1.12, h, 4), mat.clone().multiply(M(0, 0, 0, 0, Math.PI / 4)), dark ? 0x4a3d6b : 0xbfa58c, {
+    b.add(cyl(r * 0.78, r * 1.12, h, 4), mat.clone().multiply(M(0, 0, 0, 0, Math.PI / 4)), dark ? 0x2b2c50 : 0xbfa58c, {
       rough: 0.3,
       ao: 0.35,
     });
@@ -1053,6 +1140,7 @@ export class WorldBuilder {
       dark ? 0x5a4a80 : 0xcab096,
       {
         rough: 0.1,
+        gold: 1, // and a gilded tip
       },
     );
     for (let s = 0; s < 4; s++) {
@@ -1131,6 +1219,7 @@ export class WorldBuilder {
       sky = isl.kind === 'sky',
       shelf = isl.kind === 'shelf',
       big = i === 0;
+    b.patina = true;
     if (big) {
       this.sunGate(b, g);
       this.shaftRim(b, g, isl);
@@ -1389,8 +1478,8 @@ export class WorldBuilder {
     const n1 = this.rings.length,
       stone = (this.ringStones = new PropBatch(
         this.scene,
-        b.build(),
-        surfaceMaterial('stone', { vertexColors: true }, lensFade, 'fade'),
+        carveGeometry(b.build(), 0.3),
+        patinaMaterial('stone', {}, { wear: 1, moss: 0.6, dirt: 1 }, lensFade, 'fade'),
         n1 + this.gates.length,
         { shadow: true, tint: true },
       )),
@@ -1482,7 +1571,7 @@ export class WorldBuilder {
       s.uniforms.uTime = TIME;
       Object.assign(s.uniforms, this.grassU);
       s.vertexShader =
-        'uniform float uTime; uniform vec4 uSk, uWave; varying float vTip;\n' +
+        `uniform float uTime; uniform vec4 uSk, uWave; varying float vTip;\n` +
         s.vertexShader.replace(
           '#include <begin_vertex>',
           `
@@ -1503,7 +1592,7 @@ export class WorldBuilder {
       s.fragmentShader =
         'varying float vTip;\n' +
         s.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= .62 + vTip*.75;`)
+          .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= (.62 + vTip*.75);`)
           .replace(
             '#include <normal_fragment_begin>',
             'vec3 normal = normalize((viewMatrix * vec4(0.,1.,0.,0.)).xyz); vec3 nonPerturbedNormal = normal;',
@@ -1526,7 +1615,11 @@ export class WorldBuilder {
       if (y < isl.base + 3.2) continue;
       const s = 0.5 + rng() * 0.42;
       mesh.setMatrixAt(n, M(x, y - 0.06, z, 0, rng() * TAU, 0, s, s * (0.8 + rng() * 0.5), s));
-      mesh.setColorAt(n++, _c1.setHex(rng() < 0.09 ? bloom[(rng() * 3) | 0] : tones[(rng() * 5) | 0]));
+      // grass in a contact shadow is as dark as the ground it grows from
+      mesh.setColorAt(
+        n++,
+        _c1.setHex(rng() < 0.09 ? bloom[(rng() * 3) | 0] : tones[(rng() * 5) | 0]).multiplyScalar(0.25 + 0.75 * openAt(this.maps[this.islands.indexOf(isl)], x, z)),
+      );
     }
     mesh.count = n;
     mesh.frustumCulled = false;
@@ -1697,9 +1790,10 @@ export class WorldBuilder {
     const H = 4.8,
       geo = new THREE.PlaneGeometry(1.7, H, 6, 14);
     geo.translate(0.98, -H / 2, 0);
-    const mat = surfaceMaterial(
+    const mat = patinaMaterial(
       'cloth',
-      { side: THREE.DoubleSide, flatShading: false },
+      { side: THREE.DoubleSide, flatShading: false, vertexColors: false },
+      { wear: 0, dirt: 0.5 },
       s => {
         s.uniforms.uTime = TIME;
         s.vertexShader =

@@ -2,7 +2,7 @@
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
 import { CFG, PALETTE, clamp, hash2, seeded, smooth } from './config';
-import type { Uniforms, SurfaceKind, ShaderPatch, SurfaceSpec } from './types';
+import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
 
 /* ---------- uniforms shared by every shader ---------- */
 export const TIME = { value: 0 }; // simulation clock: freezes with the game
@@ -170,37 +170,6 @@ export function surfaceTexture(kind: SurfaceKind): THREE.CanvasTexture {
   t.anisotropy = 8;
   t.colorSpace = THREE.NoColorSpace;
   return (atlas[kind] = t);
-}
-/** MeshStandardMaterial wearing one of the procedural surfaces. `patch` may edit the shader further; `key` must name that edit. */
-export function surfaceMaterial(
-  kind: SurfaceKind,
-  params: THREE.MeshStandardMaterialParameters = {},
-  patch: ShaderPatch | null = null,
-  key = '',
-) {
-  const s = SURFACE[kind],
-    t = surfaceTexture(kind),
-    m = new THREE.MeshStandardMaterial({
-      roughness: 1,
-      metalness: s.metalness,
-      flatShading: true,
-      bumpMap: t,
-      roughnessMap: t,
-      bumpScale: s.bump,
-      ...params,
-    });
-  m.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <color_fragment>',
-      `
-        #include <color_fragment>
-        diffuseColor.rgb *= mix(${s.tone[0].toFixed(3)}, ${s.tone[1].toFixed(3)}, texture2D(bumpMap, vBumpMapUv).r);
-      `,
-    );
-    if (patch) patch(sh);
-  };
-  m.customProgramCacheKey = () => `surface-${kind}-${key}`;
-  return m;
 }
 /** Screen-door dissolve for anything that crowds the lens. */
 export const lensFade = (sh: THREE.WebGLProgramParametersWithUniforms) => {
@@ -866,7 +835,7 @@ export const lavaMaterial = () => {
         vec2 p=vW*.045+vec2(uTime*.02,-uTime*.03);
         vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
         float n=fbm(q*1.6), crust=smoothstep(.40,.62,n), seam=1.-smoothstep(0.,.085,abs(n-.42));
-        vec3 hot=mix(vec3(2.6,.62,.10), vec3(4.2,1.9,.45), seam);
+        vec3 hot=mix(vec3(2.7,.82,.12), vec3(4.3,2.4,.58), seam);
         hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), fogColor.r*.8);
         gl_FragColor=vec4(mix(hot, vec3(.11,.035,.045)+hot*seam*.5, crust), 1.);
       #include <fog_fragment>

@@ -531,7 +531,7 @@ export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
 export type GhostMeta = { ship: ChassisId; flow: number; score: number };
 export type PanelElements = { list: HTMLElement; note: HTMLElement };
-export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number };
+export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number };
 export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number> };
 /** One cross-section of a lofted hull. `p` is the superellipse exponent, `drop` stretches the lower half. */
 export type Section = { z: number; w: number; h: number; x?: number; y?: number; p?: number; drop?: number };
@@ -554,6 +554,8 @@ export type Hull = {
   readonly holo: readonly Part[];
   readonly gun: RGB;
   readonly flex: (m: HullMotion) => void;
+  /** Bakes the hull's creases, worn edges and glow the first time it is flown. Safe to call again. */
+  readonly dress: () => void;
 };
 export type RigAxis = 'y' | 'arm' | 'lag' | 'lead' | 'dip' | 'roll' | 'fov';
 export type BlockHome = { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; lx: number };

@@ -36,6 +36,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, bombs and barrels |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
+| `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
+| `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
 | `src/main.ts` | The game loop, HUD and menus |
 | `src/touch.ts` | Thumb controls for phones |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

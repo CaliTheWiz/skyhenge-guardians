@@ -1,0 +1,300 @@
+/* SKYHENGE WARRIORS / patina.ts
+   One shader for everything carved: stone, gold and painted hulls all answer to the same light and wear the same way.
+   It adds four things to the standard lit material, the way big games do:
+     shade    creases and contact points go dark, from light baked while the game loads (bake.ts)
+     wear     sharp outside edges are chipped pale, or rubbed back to bright gold
+     dirt     grime sits in the hollows of the surface and wherever the sky can't reach; moss takes the sheltered tops
+     bounce   sunlit ground throws its colour back up, rune strokes light the stone around them, lava lights from below
+   A mesh opts in with two attributes, aLook (shade, gold, glow) and aEdge (see bake.ts). Without them it still takes the
+   baked light, and simply has no creases or worn edges. Open ground is drawn `bare`, with the baked light and nothing else,
+   because it fills most of the screen and must stay cheap.
+   Every lit thing in the game is drawn with this: islands, canyon, ruins, ships, enemies and both bosses. */
+import * as THREE from 'three';
+import { CFG } from './config';
+import { SURFACE, surfaceTexture } from './textures';
+import { ISLANDS } from './layout';
+import type { IsleMap } from './bake';
+import type { ShaderPatch, SurfaceKind } from './types';
+
+/** The carved stone the ruins are cut from, palest first, and the dark stone of the sky spires. */
+export const CARVED = { stone: [0xd9c6a4, 0xcdb793, 0xc2aa88, 0xb89f80], warm: 0xb9997c, belly: 0xe2d2b8, dark: 0x4a3d6b };
+/** How strongly each kind of surface takes each layer. `under` is what wear exposes: 0 paler stone, 1 the gold beneath paint. */
+export interface PatinaSpec {
+  wear?: number;
+  moss?: number;
+  dirt?: number;
+  /** 1 makes the whole material gold; otherwise the mesh marks its gold parts in aLook. */
+  gold?: number;
+  under?: number;
+  /** 0 wears every edge evenly, as on old stone; 1 breaks the wear into chips, as on paint. */
+  chip?: number;
+  /** How far the surface's own relief darkens and lifts its colour, in place of the surface's usual range. */
+  tone?: [number, number];
+  /** For open ground: baked light and grime only, in a shorter shader. The mesh needs no aLook or aEdge. */
+  bare?: boolean;
+}
+
+/** Dark carved obsidian, for enemies and the Warden: grime in the hollows, and gold where the edges have rubbed through. */
+export const OBSIDIAN: PatinaSpec = { wear: 1, dirt: 0.7, under: 0.7, chip: 0.3 };
+/** Riveted metal over gold: cages and armour plates. */
+export const PLATE: PatinaSpec = { wear: 1, dirt: 0.9, under: 1, chip: 0.6 };
+
+const blank = new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+blank.needsUpdate = true;
+/** How many islands the scenery shader can tell apart. */
+const ISLES = ISLANDS.length + 1; // and the canyon floor
+/** Shared by every patina material. `lightIsles` plugs the baked maps in. */
+export const PATINA = {
+  /** Every island's baked map, side by side (see bake.ts for what the channels hold). */
+  uPatMap: { value: blank as THREE.Texture },
+  /** For each island: x0, z0 and 1 / width of its square of ground, and its lowest ground. */
+  uPatWhere: { value: Array.from({ length: ISLES }, () => new THREE.Vector4()) },
+  /** For each island: where its map sits in the texture (corner and side), and how far its ground rises. The last entry is
+      the canyon floor, marked by a negative rise: its map's glow is lava, not runes. */
+  uPatRect: { value: Array.from({ length: ISLES }, () => new THREE.Vector4()) },
+  /** The same two for the island the player is at, for everything that moves. Zero when there is none. */
+  uPatHere: { value: new THREE.Vector4() },
+  uPatHereRect: { value: new THREE.Vector4() },
+  /** Sunlight as open ground returns it. */
+  uPatSun: { value: new THREE.Color(0, 0, 0) },
+  /** The colour runes burn in the current mood. */
+  uPatRune: { value: new THREE.Color(0, 0, 0) },
+};
+let baked: readonly IsleMap[] = [];
+export function lightIsles(maps: readonly IsleMap[], texture: THREE.Texture, rects: readonly (readonly [number, number, number])[]) {
+  baked = maps;
+  PATINA.uPatMap.value = texture;
+  maps.forEach((m, i) => {
+    PATINA.uPatWhere.value[i].set(m.x0, m.z0, 1 / m.width, m.ground[0]);
+    PATINA.uPatRect.value[i].set(rects[i][0], rects[i][1], rects[i][2], m.lava ? -m.ground[1] : m.ground[1]); // negative marks the canyon
+  });
+}
+/** Points everything that moves at the island under a spot, so ships and creatures take its shade, bounce and rune glow. */
+export function lightNear(x: number, y: number, z: number) {
+  let best = -1,
+    gap = 90;
+  const under = y < CFG.seaY + 4; // below the clouds only the canyon floor counts, and above them it never does
+  baked.forEach((m, i) => {
+    if (!m.lava !== !under || x < m.x0 || z < m.z0 || x > m.x0 + m.width || z > m.z0 + m.width) return;
+    const d = m.lava ? 0 : Math.abs(y - (m.ground[0] + m.ground[1] * 0.5));
+    if (d < gap) {
+      gap = d;
+      best = i;
+    }
+  });
+  if (best < 0) {
+    PATINA.uPatHere.value.set(0, 0, 0, 0);
+    PATINA.uPatHereRect.value.set(0, 0, 0, 0);
+  } else {
+    PATINA.uPatHere.value.copy(PATINA.uPatWhere.value[best]);
+    PATINA.uPatHereRect.value.copy(PATINA.uPatRect.value[best]);
+  }
+}
+
+const VERT_PARS = /* glsl */ `
+  varying vec3 vPatW;
+  // which island's map to read: its corner in the texture, the side of its square there, and its lowest ground; then where
+  // this point is on that square, and how far that island's ground rises
+  varying vec4 vPatIsle;
+  varying vec3 vPatAt;
+  #ifdef USE_BATCHING
+    attribute float aIsle;
+    uniform vec4 uPatWhere[${ISLES}], uPatRect[${ISLES}];
+  #else
+    uniform vec4 uPatHere, uPatHereRect;
+  #endif
+  #ifndef PAT_BARE
+    attribute vec3 aEdge, aLook;
+    varying vec3 vEdge, vLook, vRune;
+    #ifdef USE_INSTANCING
+      attribute vec3 aRune;
+    #else
+      uniform vec3 uPatGlow;
+    #endif
+  #endif
+`;
+const VERT = /* glsl */ `
+  #include <project_vertex>
+  vec4 patW = vec4(transformed, 1.);
+  #ifdef USE_BATCHING
+    patW = batchingMatrix * patW;
+  #endif
+  #ifdef USE_INSTANCING
+    patW = instanceMatrix * patW;
+  #endif
+  vPatW = (modelMatrix * patW).xyz;
+  #ifdef USE_BATCHING
+    int patI = int(max(aIsle, 0.) + .5);
+    vec4 patWhere = uPatWhere[patI], patRect = uPatRect[patI] * step(0., aIsle);
+  #else
+    vec4 patWhere = uPatHere, patRect = uPatHereRect;
+  #endif
+  vPatIsle = vec4(patRect.xyz, patWhere.w);
+  vPatAt = vec3((vPatW.xz - patWhere.xy) * patWhere.z, patRect.w);
+  #ifndef PAT_BARE
+    #ifdef USE_INSTANCING
+      vRune = aRune;
+    #else
+      vRune = uPatGlow;
+    #endif
+    vEdge = aEdge;
+    vLook = aLook;
+  #endif
+`;
+const FRAG_PARS = /* glsl */ `
+  uniform sampler2D uPatMap;
+  uniform vec3 uPatSun, uPatRune;
+  varying vec4 vPatIsle;
+  varying vec3 vPatAt;
+  uniform vec4 uPatSurf; // tone low, tone high, gold, wear
+  uniform vec4 uPatMix; // moss, dirt, what wear exposes, how chipped the wear is
+  varying vec3 vPatW;
+  #ifdef PAT_BARE
+    const vec3 vLook = vec3(0.);
+    const vec3 vRune = vec3(0.);
+  #else
+    varying vec3 vEdge, vLook, vRune;
+  #endif
+  const vec3 PAT_GOLD = vec3(.95, .52, .13);
+  float patHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float patNoise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3. - 2. * f);
+    return mix(mix(patHash(i), patHash(i + vec2(1., 0.)), f.x), mix(patHash(i + vec2(0., 1.)), patHash(i + vec2(1.)), f.x), f.y);
+  }
+`;
+/** Runs where the base colour is settled: works out the layers and paints them into the colour. */
+const FRAG_COLOUR = /* glsl */ `
+  #include <color_fragment>
+  float patH = texture2D(bumpMap, vBumpMapUv).r;
+  diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH);
+  vec3 patN = normalize(cross(dFdx(vPatW), dFdy(vPatW)));
+  // --- baked light: this island's map, where there is one under this point ---
+  vec2 patUv = clamp(vPatAt.xy, 0., 1.);
+  float patIn = step(.0001, vPatIsle.z) * step(abs(vPatAt.x - .5), .5) * step(abs(vPatAt.y - .5), .5);
+  vec4 patG = mix(vec4(1., 0., 0., 0.), texture2D(uPatMap, vPatIsle.xy + patUv * vPatIsle.z), patIn);
+  float patOn = smoothstep(.004, .03, patG.g);
+  float patLava = step(vPatAt.z, -.001);
+  float patUp = vPatW.y - (vPatIsle.w + max(patG.g * 255. - 8., 0.) / 247. * abs(vPatAt.z));
+  patOn *= smoothstep(-7., -3., patUp); // nothing from an island reaches what hangs far beneath it
+  #ifdef PAT_BARE
+    float patFoot = (1. - patG.r) * patOn * exp(-max(patUp, 0.) * .15); // this is the ground
+  #else
+    // the ground's own shade climbs a little way up whatever stands on it
+    float patFoot = (1. - patG.r) * patOn * exp(-max(patUp, 0.) * .7);
+    patFoot *= mix(.3, 1., smoothstep(.3, .05, patUp) * smoothstep(.45, .85, patN.y)); // in full only on the ground itself
+  #endif
+  float patOcc = 1. - (1. - vLook.x) * (1. - patFoot);
+  // --- layers ---
+  #ifdef PAT_BARE
+    // open ground has no edges to wear and nothing to gild: it takes the baked light and a little grime, and that is all
+    float patWear = 0., patGold = 0., patMoss = 0.;
+    float patDirt = clamp(patOcc * 1.1 + (1. - patH) * .6 - .62, 0., .8) * uPatMix.y;
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.58, .45, .36), patDirt);
+  #else
+  float patWide = texture2D(bumpMap, vBumpMapUv * .23 + .37).r;
+  float patNear = max(vEdge.x, max(vEdge.y, vEdge.z));
+  // wear starts at the edges and breaks up into chips; on paint a few chips reach the open panels too
+  float patGrit = patNoise(vBumpMapUv * 21.);
+  float patChip = (patH - .5) * .5 + (patWide - .5) * .3 + (patGrit - .5) * (.5 + uPatMix.w * 1.3) - uPatMix.w * .34;
+  float patWear = smoothstep(.5, .8, patNear * 1.15 + patChip) * uPatSurf.w;
+  // grime and moss climb a little way up whatever stands on the island
+  float patClimb = patOn * exp(-max(patUp, 0.) * .9) * uPatMix.x;
+  float patGold = max(vLook.y, uPatSurf.z);
+  float patStreak = texture2D(bumpMap, vec2((vPatW.x + vPatW.z) * .31, vPatW.y * .017)).g;
+  float patDirt = clamp(patOcc * 1.1 + patClimb * .55 + (1. - patH) * .6 + (patStreak - .86) * 2.2 * (1. - abs(patN.y)) - .62, 0., .8) * uPatMix.y * (1. - patWear);
+  float patMoss = smoothstep(.62, .86, patWide * .5 + max(patN.y, 0.) * .35 + patOcc * .55 + patClimb * .3 + (1. - patH) * .12) * uPatMix.x * (1. - patGold) * (1. - patWear);
+  vec3 patBase = diffuseColor.rgb;
+  patBase *= mix(vec3(1.), vec3(.58, .45, .36), patDirt);
+  patBase = mix(patBase, patBase * 1.45 + .07 * smoothstep(.0, .25, patBase.g), patWear * (1. - uPatMix.z)); // dark stone chips dark
+  patBase = mix(patBase, vec3(.30, .32, .10) * (.75 + patH * .6), patMoss * .8);
+  patGold = max(patGold, patWear * uPatMix.z);
+  vec3 patMetal = PAT_GOLD * (.78 + patH * .3);
+  patMetal = mix(patMetal, patMetal * vec3(.50, .40, .30), patDirt * .9);
+  patMetal = mix(patMetal, vec3(1., .66, .24), patWear * .5);
+  diffuseColor.rgb = mix(patBase, patMetal, patGold);
+  #endif
+`;
+const FRAG_ROUGH = /* glsl */ `
+  #include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, .40 + patH * .2, patGold);
+  roughnessFactor = clamp(roughnessFactor + patDirt * .3 + patMoss * .25 - patWear * patGold * .12, .06, 1.);
+`;
+const FRAG_METAL = /* glsl */ `
+  #include <metalnessmap_fragment>
+  metalnessFactor = mix(metalnessFactor, 1., patGold) * (1. - patMoss);
+`;
+/** Runs after the lights: shade takes the sky light out of shut-in places, then the baked bounce and glow go in. */
+const FRAG_LIGHT = /* glsl */ `
+  float patVis = 1. - patOcc * .92;
+  reflectedLight.indirectDiffuse *= patVis;
+  reflectedLight.indirectSpecular *= patVis * patVis;
+  // tight creases lose some sun as well, which is what plants an object on the ground
+  float patSun = (1. - vLook.x * .6) * (1. - patFoot * .75);
+  reflectedLight.directDiffuse *= patSun;
+  // gold may glint, but a glint is small: left alone, one facet catching the low sun blooms across the whole screen
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular * patSun, vec3(1.8));
+  // On the island the light from below is the baked bounce, so the flat fill the sky light gives every underside comes out
+  // first. Shadowed corners go cooler and darker; anything beside sunlit ground is warmed by that ground's own colour.
+  float patBelow = .5 - .5 * patN.y;
+  float patBack = patG.b * patOn * exp(-max(patUp, 0.) * .11);
+  reflectedLight.indirectDiffuse *= 1. - .55 * patBelow * patBack;
+  vec3 patLight = uPatSun * (patBack * patBelow * patVis);
+  // rune strokes light the ground and whatever stands over it, as high as the tallest gate; in the canyon the same channel
+  // is the lava, which lights the rock beside the rivers and fades as the walls climb
+  float patGlow = patG.a * patG.a * patOn;
+  patLight += mix(uPatRune * smoothstep(64., 46., patUp), vec3(8., 3., .62) * exp(-max(patUp, 0.) * .05) * (.6 - .4 * patN.y), patLava) * patGlow;
+  patLight += vRune * vLook.z;
+  // under the clouds the rivers light everything from beneath
+  float patDeep = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, vPatW.y);
+  patLight += vec3(2.6, .62, .12) * patDeep * (.5 - .5 * patN.y) * (.35 + .65 * smoothstep(-70., ${CFG.lavaY.toFixed(1)}, vPatW.y)) * patVis;
+  reflectedLight.indirectDiffuse += patLight * BRDF_Lambert(material.diffuseContribution);
+  reflectedLight.indirectSpecular += patLight * RECIPROCAL_PI * material.specularColorBlended * (.35 + .65 * material.roughness);
+`;
+
+/** A lit material wearing one of the procedural surfaces, with the patina layers. Materials that differ only in their
+    numbers share one compiled shader, so the look costs four programs however widely it is used. */
+export function patinaMaterial(
+  kind: SurfaceKind,
+  params: THREE.MeshStandardMaterialParameters = {},
+  spec: PatinaSpec = {},
+  patch: ShaderPatch | null = null,
+  key = '',
+) {
+  const s = SURFACE[kind],
+    t = surfaceTexture(kind),
+    m = new THREE.MeshStandardMaterial({
+      roughness: 1,
+      metalness: s.metalness,
+      flatShading: true,
+      bumpMap: t,
+      roughnessMap: t,
+      bumpScale: s.bump,
+      vertexColors: true,
+      ...params,
+    }),
+    own = {
+      uPatSurf: { value: new THREE.Vector4(...(spec.tone ?? s.tone), spec.gold ?? 0, spec.wear ?? 1) },
+      uPatMix: { value: new THREE.Vector4(spec.moss ?? 0, spec.dirt ?? 1, spec.under ?? 0, spec.chip ?? 0) },
+      uPatGlow: { value: new THREE.Color(0, 0, 0) },
+    };
+  m.userData.patina = own;
+  m.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(sh.uniforms, PATINA, own);
+    const bare = spec.bare ? '#define PAT_BARE\n' : '';
+    sh.vertexShader = bare + VERT_PARS + sh.vertexShader.replace('#include <project_vertex>', VERT);
+    sh.fragmentShader =
+      bare +
+      FRAG_PARS +
+      sh.fragmentShader
+        .replace('#include <color_fragment>', FRAG_COLOUR)
+        .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
+        .replace('#include <metalnessmap_fragment>', FRAG_METAL)
+        .replace('#include <aomap_fragment>', FRAG_LIGHT);
+    if (patch) patch(sh);
+  };
+  m.customProgramCacheKey = () => `patina-${key}${spec.bare ? '-bare' : ''}`;
+  return m;
+}
+/** The colour a patina material's own glowing parts throw on it (aLook.z says where). */
+export const patinaGlow = (m: THREE.Material): THREE.Color => (m.userData.patina as { uPatGlow: { value: THREE.Color } }).uPatGlow.value;

@@ -1,0 +1,162 @@
+/* Poses the showcase scene and takes pictures of it, for judging lighting and materials by eye.
+
+   node tests/look.mjs                 every view, into shots/look/
+   LOOK_OUT=before node tests/look.mjs  into shots/before/, to compare two versions of the game side by side
+   LOOK_VIEWS=gate,ship                only the views named
+   LOOK_SCALE=2                        sharper pictures (slower)
+   LOOK_SIZE=844x390                   every view at this size, as a phone held sideways; 390x844 is upright
+   LOOK_SHIP=vanguard                  fly another ship; add :relic for its skin
+   LOOK_EVAL='game.world.setEclipse(1)' runs a line in the page first, to try a mood or switch one effect off
+
+   Nothing here checks anything: look at the pictures. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { SHOTS, build, openBrowser, openGame, serve } from './lib.mjs';
+
+/** ship: x, z, yaw and height above the ground. eye and at: where the camera is and what it looks at (rel: measured
+    from the ship).
+    chase: the game's own camera, as in play. near: a height close to the ground meant, where islands sit over one another.
+    keeper: head position and heading, to bring the Gatekeeper into the picture. deep: the fight in the canyon. */
+export const VIEWS = {
+  gate: { ship: [6, 62, 0.1, 5], eye: [15, 9.5, 84], at: [0, 13, 3], fov: 52 },
+  ruins: { ship: [-33, 30, 2.2, 2.2], eye: [-22, 4.6, 34], at: [-39, 5.5, 14], fov: 50 },
+  ship: { ship: [22, 36, 2.97, 2.6], rel: true, eye: [-8.2, 2.3, 4.9], at: [0, 0.3, 0], fov: 38 },
+  chase: { ship: [5, 44, 0.12, 5.5], chase: true },
+  monolith: { ship: [30, 40, -0.6, 3], eye: [24, 4, 44], at: [36, 7, 28], fov: 50 },
+  keeper: { ship: [34, 62, 0.5, 8], eye: [44, 16, 78], at: [4, 22, 20], fov: 50, keeper: [20, 22, 36, -1, 0.12, 0.25] },
+  canyon: { ship: [-52, -40, 2.4, 9], eye: [-62, -96, -30], at: [-30, -90, -66], fov: 50, deep: [-30, -86, -66, 0.9, 0.05, 0.5] },
+  phone: { ship: [6, 62, 0.1, 5], eye: [11, 8.5, 80], at: [0, 12, 3], fov: 78, w: 390, h: 844 },
+  // the rest of the game, through its own camera
+  isle: { ship: [150, 132, 0.05, 5], chase: true },
+  sky: { ship: [2, -96, 0.1, 4], chase: true, near: 170 },
+  shelf: { ship: [-118, 44, 0.1, 5], chase: true, near: -60, sealed: true },
+  // play: a run picked up at a checkpoint ('' for a fresh one in the canyon) and left to run for so many frames
+  floor: { play: ['', 150] },
+  keeperFight: { play: ['keeper', 420] },
+  wardenFight: { play: ['warden', 520] },
+  // look: after playing, the camera goes to an offset from something in the game and looks at it
+  serpent: { play: ['keeper', 420], look: ['game.keeper.pos', [13, 4, 20], 50] },
+  warden: { play: ['warden', 300], look: ['game.warden.root.position', [24, 4, 36], 55] },
+  foe: { play: ['islands', 240], look: ['(game.foes.list.find(f => f.alive && f.kind !== "turret") ?? game.foes.list.find(f => f.alive)).pos', [4.5, 1.6, 6.5], 50] },
+  turret: { play: ['islands', 240], look: ['game.foes.list.find(f => f.alive && f.kind === "turret").pos', [4.5, 2.4, 6.5], 50] },
+  crystal: { play: ['islands', 120], look: ['game.crystals.list.find(c => c.alive !== false).pos', [5, 1.5, 8], 50] },
+};
+
+const setup = () => {
+  game.checkpoint = { score: 0, at: 'islands' };
+  game.start(true);
+  game.drones.dismiss();
+  game.crystals.reset();
+  for (let i = 0; i < 90; i++) game.tick(1 / 60);
+};
+const pose = v => {
+  if (v.play) {
+    const [at, frames] = v.play;
+    game.checkpoint = at ? { score: 0, at } : null;
+    game.start(!!at);
+    for (let i = 0; i < frames; i++) game.tick(1 / 60);
+    game.grade.uniforms.uVeil.value = 0;
+    if (v.look) {
+      const [what, off, fov] = v.look,
+        p = new Function('return ' + what)(),
+        c = game.camera;
+      c.clearViewOffset();
+      c.fov = fov;
+      c.position.set(p.x + off[0], p.y + off[1], p.z + off[2]);
+      c.up.set(0, 1, 0);
+      c.lookAt(p.x, p.y, p.z);
+      c.updateProjectionMatrix();
+      c.updateMatrixWorld();
+      game.world.lightAt?.(p);
+      game.world.followRim(c);
+      game.world.dive(c.position.y);
+      game.grade.uniforms.uFast.value = 0;
+    }
+    return game.draw();
+  }
+  const s = game.skiff,
+    k = game.keeper,
+    [x, z, yaw, up] = v.ship;
+  if (v.deep) {
+    game.world.seal(true, true);
+    game.keeper.summon(s);
+    k.phase = 'fight';
+    k.mode = 'swim';
+    k.lay(...v.deep);
+    for (const p of k.plates) p.hp = 1;
+  } else {
+    game.world.seal(!!v.sealed, true);
+    if (v.keeper) k.lay(...v.keeper);
+    else k.lay(0, 110, 400, 1, 0, 0);
+  }
+  s.reset(x, z, yaw, v.deep ? -60 : (v.near ?? 60));
+  s.pos.y = s.mark.y = (v.deep ? -137 : game.world.ground(x, z, v.near ?? 60)) + up;
+  const keep = [k.pos.clone(), k.dir.clone(), k.trail.slice(), k.first];
+  for (let i = 0; i < (v.chase ? 90 : 3); i++) {
+    game.tick(1 / 60);
+    k.pos.copy(keep[0]);
+    k.dir.copy(keep[1]);
+    k.trail.set(keep[2]);
+    k.first = keep[3];
+    s.pos.set(x, s.mark.y, z);
+    s.vel.set(0, 0, 0);
+  }
+  k.pose(0);
+  const c = game.camera;
+  if (v.chase) {
+    game.world.lightAt?.(s.pos);
+    return game.draw();
+  }
+  c.clearViewOffset();
+  c.fov = v.fov;
+  const o = v.rel ? [x, s.mark.y, z] : [0, 0, 0],
+    at = v.at.map((n, i) => n + o[i]);
+  c.position.set(...v.eye.map((n, i) => n + o[i]));
+  c.up.set(0, 1, 0);
+  c.lookAt(...at);
+  c.updateProjectionMatrix();
+  c.updateMatrixWorld();
+  game.world.followSun(s.view, c.position.x < at[0] ? 0.5 : -0.5, c.position.z < at[2] ? 0.5 : -0.5);
+  game.world.lightAt?.(s.pos);
+  game.world.followRim(c);
+  game.world.dive(c.position.y);
+  game.grade.uniforms.uVeil.value = 0;
+  game.grade.uniforms.uFast.value = 0;
+  game.draw();
+};
+
+const out = path.join(SHOTS, process.env.LOOK_OUT ?? 'look'),
+  names = process.env.LOOK_VIEWS?.split(',') ?? Object.keys(VIEWS),
+  scale = Number(process.env.LOOK_SCALE) || 1,
+  [W, H] = (process.env.LOOK_SIZE ?? '1280x720').split('x').map(Number),
+  [craft, skin] = (process.env.LOOK_SHIP ?? '').split(':'),
+  sizeOf = n => `${VIEWS[n].w ?? W}x${VIEWS[n].h ?? H}`;
+if (!process.env.LOOK_KEEP) build();
+fs.mkdirSync(out, { recursive: true });
+const browser = await openBrowser(),
+  site = await serve();
+for (const size of new Set(names.map(sizeOf))) {
+  const [w, h] = size.split('x').map(Number),
+    { page, context, errors } = await openGame(browser, site.url, { w, h, phone: Math.min(w, h) < 500, seed: 3, scale });
+  await page.addStyleTag({ content: 'body > *:not(#view){display:none !important}' });
+  if (craft) await page.evaluate(k => (game.toTitle(), game.pick(k)), craft);
+  let fresh = false;
+  for (const n of names) {
+    if (sizeOf(n) !== size) continue;
+    if (!fresh && !VIEWS[n].play) {
+      await page.evaluate(setup);
+      if (skin) await page.evaluate(([k, sk]) => game.skiff.setChassis(k, sk), [craft, skin]);
+      if (process.env.LOOK_EVAL) await page.evaluate(process.env.LOOK_EVAL);
+    }
+    fresh = !VIEWS[n].play;
+    await page.evaluate(pose, VIEWS[n]);
+    await page.evaluate(() => game.draw()); // again, so that moving the camera into place is not taken for a turn and blurred
+    await page.screenshot({ path: path.join(out, n + '.png') });
+    console.log('  ' + n);
+  }
+  if (errors.length) console.log('  errors: ' + errors.join(' | '));
+  await context.close();
+}
+await browser.close();
+site.stop();
+process.exit();
