@@ -109,6 +109,25 @@ export default async ({ browser, url }) => {
     c = await read(page);
     check(b.speed < 8 && c.fwd > -1 && c.speed < 1.5, `Kestrel: pulling back brakes hard (${b.speed.toFixed(1)} m/s within a second) and never backs up`);
     await let_go(1);
+    // banking must not cost it speed: the owner lost momentum whenever the thumb went from forward to the side
+    const at = (x, y) => touch('touchMove', [[1, box[0] + x * 58, box[1] - y * 58]]);
+    await fresh(page, 'interceptor');
+    await page.evaluate(() => (game.skiff.pos.y += 40)); // up into clear air
+    await stick(0, 1, 150);
+    a = await read(page);
+    await at(1, 0);
+    await run(page, 75);
+    b = await read(page);
+    await at(0, -0.12); // across the middle, a little behind it, the way a thumb goes
+    await run(page, 3);
+    await at(-1, 0);
+    await run(page, 50);
+    c = await read(page);
+    check(
+      b.speed > a.speed * 0.9 && c.speed > a.speed * 0.9 && Math.abs(c.yaw - a.yaw) > 0.3,
+      `Kestrel: keeps its speed through a bank (${a.speed.toFixed(0)} m/s flying straight, ${b.speed.toFixed(0)} after 1.25 s with the stick hard right, ${c.speed.toFixed(0)} after swinging it hard left)`,
+    );
+    await let_go(1);
 
     // Dragonfly: free in every direction
     await fresh(page, 'dragonfly');
@@ -172,6 +191,28 @@ export default async ({ browser, url }) => {
     await stick(0, -1, 40);
     c = await read(page);
     check(c.fwd < 12, `Manta: pulling back brakes the glide (${c.fwd.toFixed(0)} m/s forward after 0.7 s)`);
+    await let_go(1);
+    // the stick bends its course round and never costs it speed, even pushed from one side straight to the other
+    await fresh(page, 'phantom');
+    await page.evaluate(() => (game.skiff.pos.y += 40)); // up into clear air: it covers a lot of ground sideways now
+    await stick(0, 1, 150);
+    a = await read(page);
+    await at(1, 0);
+    await run(page, 60);
+    b = await read(page);
+    await at(0, -0.12);
+    await run(page, 3);
+    await at(-1, 0);
+    let low = 99;
+    for (let i = 0; i < 12; i++) {
+      await run(page, 10);
+      low = Math.min(low, (await read(page)).speed);
+    }
+    c = await read(page);
+    check(
+      b.speed > a.speed * 0.9 && b.side > 25 && low > a.speed * 0.9 && c.side < -25,
+      `Manta: the stick carves its course round at full speed (${a.speed.toFixed(0)} m/s flying straight, ${b.side.toFixed(0)} to the right a second after the stick goes right, never under ${low.toFixed(0)} while swinging it hard left, then ${(-c.side).toFixed(0)} to the left)`,
+    );
     await let_go(1);
 
     // Orrery: circles what is in its sights

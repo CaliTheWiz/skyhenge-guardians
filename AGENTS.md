@@ -47,6 +47,7 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
   2026-12-26, with each ship flying its own way and its numbers spread apart, it finished 10 of 10 runs in 133 to 200
   seconds, with over 490 seconds left on the clock. It flies the Kestrel by looking where it wants to go, because the Kestrel can't slide sideways.
+- `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
 - Enemies wake 2.5 seconds into a run, and one stray shot knocks a coasting ship about. `flight` keeps them asleep while it
@@ -116,9 +117,9 @@ small on purpose:
   | Ship | How it flies |
   | --- | --- |
   | Dragonfly | Free: the same in every direction, stops on the spot. This is how every ship flew before |
-  | Kestrel | A jet: forward is thrust, sideways banks the view round, back brakes. It never slides sideways or backs up |
+  | Kestrel | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Scarab | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
-  | Manta | A glider: slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Push against it to brake |
+  | Manta | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
   | Orrery | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight spins its speed up |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Scarab, Manta and
@@ -127,6 +128,18 @@ small on purpose:
   Scarab creeps before it goes, the Manta keeps sliding, the Orrery's view swings round as it sidesteps.
 - The Kestrel's left stick turns the view, which sounds like the "steers its nose" scheme that was thrown out. The difference
   is that it only moves while you push, so you can always stop.
+- **Steering must not cost the Kestrel or the Manta their speed.** The owner flew both on a phone and said that moving the
+  stick left and right stopped them. Measured, with the stick swung from forward to hard over: the Kestrel fell from 55 m/s to
+  19 in half a second, and the Manta from 45 to 30, then to 2 when the stick went to the other side. Three causes:
+  - The Kestrel took only the forward part of the stick as thrust, so a sideways stick was no engine at all. It now holds the
+    speed it has while the stick is pushed any way but back, and still only gains speed from a push forward.
+  - The Manta chased the stick one direction at a time, so forward speed died while sideways speed grew, and a push from one
+    side to the other counted as flying against itself and put the airbrake on. Now the way it is going swings toward the
+    stick (`carve`) at the speed it has. Straight across, it comes round by the nose.
+  - A thumb crossing from side to side passes the middle, often a little behind it. That used to be read as letting go, or as
+    braking. Now braking needs the stick clearly back and further back than sideways, and how far the stick was pushed is
+    remembered for a fifth of a second.
+  Letting go is as it was. How far the stick is pushed still sets how much speed a ship may keep, so easing it slows down.
 - The Scarab only eases off when the stick is eased back, and brakes hard only when it is let go or reversed. Braking hard on
   any drop made it crawl under an unsteady thumb; the pilot lost three runs in a row that way.
 - **No two ships should share a number either.** After the handling was settled the owner reviewed all five side by side

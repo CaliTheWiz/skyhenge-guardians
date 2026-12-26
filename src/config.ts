@@ -55,8 +55,9 @@ export const FLIGHT = {
   windDown: 0.35, // seconds of letting go before it has to wind up from nothing again
   lug: [0.1, 1.9], // share of its thrust it has with the engine cold and with it wound up
   // Manta, a glider: it slides wide through turns, keeps going the way it was flying whatever you look at, and only
-  // fades out slowly when you let go
-  airbrake: 3.2, // pushing against the way it is flying
+  // fades out slowly when you let go. The stick bends its course round and never costs it speed, unless it is pulled back
+  airbrake: 3.2, // pulling back
+  carve: 1.7, // radians a second the way it is going swings toward the stick, with the stick right over
   slip: 1.7, // how much further than other ships it slides off the middle of the screen, so the glide can be seen
   // Orrery: a sideways push always circles. With something in its sights it circles that; with nothing, the point ahead
   orbitFree: 42, // metres ahead of the ship that point is
