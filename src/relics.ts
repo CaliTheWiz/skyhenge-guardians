@@ -351,9 +351,13 @@ function manta(mats: HullMaterials): Hull {
     tail.push(j);
     hold = j;
   }
+  // The beat is counted up frame by frame. It used to be the clock times a rate that follows speed, so any change of speed
+  // threw the wings to a new place in their stroke, further the longer the game had been open. That showed as a flutter
+  // once the Manta began to glide, because a glide is eight seconds of speed changing.
+  let w = 0;
   return y.done([0.34, -0.06, -3.9], m => {
-    const deep = 0.16 + m.pace * 0.1 + m.boost * 0.08,
-      w = m.t * (2.1 + m.pace * 1.3 + m.boost * 2);
+    const deep = 0.16 + m.pace * 0.1 + m.boost * 0.08;
+    w += m.dt * (2.1 + m.pace * 1.3 + m.boost * 2);
     for (const s of wings)
       s.joints.forEach((j, i) => {
         j.rotation.z =
