@@ -230,11 +230,16 @@ export const CAMERA = {
   shakeDecay: 1.5,
 };
 
-/** The five skiffs. Everything that differs between them, in flight and in combat, lives here. */
+/** What players call the two bosses. In the code and its comments they are still the Gatekeeper (`keeper`) and the Aether
+    Warden (`warden`), the names they were built under. */
+export const BOSS = { keeper: 'Stone Serpent', warden: 'Sky Titan' } as const;
+
+/** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
+    players read; comments and identifiers keep the names the ships were built under (see Names in AGENTS.md). */
 export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
   interceptor: {
-    name: 'Kestrel',
-    relic: 'Stone Falcon',
+    name: 'Arrow',
+    relic: 'Redtail',
     glyph: {
       craft: 'M24 1L26 11L31 16L46 34L30 27L28 31L25 39H23L20 31L18 27L2 34L17 16L22 11Z',
       relic: 'M24 3L27 10L46 22L33 20L38 29L28 23L30 37L24 31L18 37L20 23L10 29L15 20L2 22L21 10Z',
@@ -247,7 +252,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     glow: [0.35, 2.3, 2.1],
     driveName: 'Stoop',
     say: 'A jet with sabre wings. It banks into turns, brakes when you pull back, and dives fast',
-    tip: ['Kestrel: stick forward flies, sideways banks, back brakes', 'Kestrel: W flies, A and D bank into a turn, S brakes'],
+    tip: ['Arrow: stick forward flies, sideways banks, back brakes', 'Arrow: W flies, A and D bank into a turn, S brakes'],
     bars: [1, 0.32, 0.7],
     kit: [
       ['Pulse cannon', 'Rapid bolts that curve toward your target'],
@@ -282,8 +287,8 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tint: [1.3, 3.6, 3.2],
   },
   vanguard: {
-    name: 'Scarab',
-    relic: 'World Turtle',
+    name: 'Hammer',
+    relic: 'Ringback',
     glyph: {
       craft: 'M16 5L24 1L32 5V12H35V16H42V34H34V29H31V37H17V29H14V34H6V16H13V12H16Z',
       relic:
@@ -297,7 +302,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     glow: [2.3, 1.35, 0.32],
     driveName: 'Ram',
     say: 'An armoured hovercraft. It creeps while its engine winds up, then charges, and skids to a stop',
-    tip: ['Scarab: hold the stick and it winds up. Let go and it skids to a stop', 'Scarab: hold a key and it winds up. Let go and it skids to a stop'],
+    tip: ['Hammer: hold the stick and it winds up. Let go and it skids to a stop', 'Hammer: hold a key and it winds up. Let go and it skids to a stop'],
     bars: [0.41, 1, 0.3],
     kit: [
       ['Scatter cannon', 'Seven pellets; brutal up close, weak at range'],
@@ -332,8 +337,8 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tint: [3.4, 2.5, 0.8],
   },
   phantom: {
-    name: 'Manta',
-    relic: 'Obsidian Ray',
+    name: 'Shadow',
+    relic: 'Nightfin',
     glyph: {
       craft: 'M24 1L30 17L38 29L31 30L28 28L26 38H22L20 28L17 30L10 29L18 17ZM40 26L46 35L40 34ZM8 26V34L2 35Z',
       relic: 'M18 6L21 10H27L30 6L31 12L47 27L31 25L25 29L24 39L23 29L17 25L1 27L17 12Z',
@@ -346,7 +351,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     glow: [1.35, 0.8, 3.1],
     driveName: 'Phase',
     say: 'A dark glider. It slides wide through turns and sails on when you let go',
-    tip: ['Manta: it slides, and glides on when you let go. Pull back to brake', 'Manta: it slides, and glides on when you let go. Push back to brake'],
+    tip: ['Shadow: it slides, and glides on when you let go. Pull back to brake', 'Shadow: it slides, and glides on when you let go. Push back to brake'],
     bars: [0.8, 0.25, 0.55],
     kit: [
       ['Lance', 'Hold to charge, let go to pierce everything in line'],
@@ -381,8 +386,8 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tint: [2.6, 1.3, 4.2],
   },
   orrery: {
-    name: 'Orrery',
-    relic: 'Star Dragon',
+    name: 'Halo',
+    relic: 'Starscale',
     glyph: {
       craft:
         'M24 0L27 9V11A17 11 0 0 1 27 32V36L24 40L21 36V32A17 11 0 0 1 21 11V9ZM21 15A12.5 7.4 0 0 0 21 28ZM27 15V28A12.5 7.4 0 0 0 27 15Z',
@@ -390,7 +395,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
         'M21.6 4.4L21 6.2L15.1 2.7L17.2 5.7L13.9 7.3L18.5 8.2L21 9L24.2 14.2L17 19.3L23.8 17.8L18.3 23.2L16.7 25.6L16.3 28.4L17.5 30.9L19.4 32.8L25.8 37L24.1 39.5L27 38.4L29.8 39.5L27 35.2L26.4 36L21.1 30.9L19.8 29.2L19.6 28L21.2 26L27.8 20.8L29.7 18.5L30.6 15.6L37.6 17.2L29.6 11.5L28.3 8.8L34.8 7.4L31.5 5.7L33.5 2.7L27.6 6.2L27 4.4L24.3 0.2Z',
     },
     say: 'A hull in a stone ring. Sideways it circles what is ahead; straight flight spins it up',
-    tip: ['Orrery: sideways circles what is ahead. Fly straight to spin up', 'Orrery: A and D circle what is ahead. Fly straight to spin up'],
+    tip: ['Halo: sideways circles what is ahead. Fly straight to spin up', 'Halo: A and D circle what is ahead. Fly straight to spin up'],
     bars: [0.85, 0.64, 0.4],
     kit: [
       ['Sunbeam', 'A steady ray that burns hotter the longer it stays on one target'],
@@ -432,7 +437,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tint: [3.6, 2.5, 1],
   },
   dragonfly: {
-    name: 'Dragonfly',
+    name: 'Spark',
     relic: 'Glasswing',
     glyph: {
       craft:
@@ -440,7 +445,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       relic: 'M24 2L28 6L26 11L46 7L45 13L27 16L44 23L41 27L26 21L25 39H23L22 21L7 27L4 23L21 16L3 13L2 7L22 11L20 6Z',
     },
     say: 'A light pod between four ring fans. Same speed in every direction, and stops on the spot',
-    tip: ['Dragonfly: flies any way you push, and stops on the spot', 'Dragonfly: flies any way you push, and stops on the spot'],
+    tip: ['Spark: flies any way you push, and stops on the spot', 'Spark: flies any way you push, and stops on the spot'],
     bars: [0.6, 0.45, 1],
     kit: [
       ['Stingers', 'Quick darts that stick; the fifth in one target bursts them all'],

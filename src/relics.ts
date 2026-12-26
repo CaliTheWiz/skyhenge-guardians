@@ -1,10 +1,11 @@
 /* SKYHENGE WARRIORS / relics.ts
    The second skin of each skiff, earned by beating the Aether Warden in it: relics of whoever raised the islands.
-     Kestrel    Stone Falcon    a falcon of layered stone feathers
-     Scarab     World Turtle    a stone sea turtle that rows with its flippers and carries a henge on its shell
-     Manta      Obsidian Ray    ripples through the air
-     Orrery     Star Dragon     a jointed dragon of the night sky that swims, with a pearl and a moon in orbit
-     Dragonfly  Glasswing       four aether wings on a jointed body
+     Arrow   (Kestrel)    Redtail    a falcon of layered stone feathers
+     Hammer  (Scarab)     Ringback   a stone sea turtle that rows with its flippers and carries a henge on its shell
+     Shadow  (Manta)      Nightfin   a ray that ripples through the air
+     Halo    (Orrery)     Starscale  a jointed dragon of the night sky that swims, with a pearl and a moon in orbit
+     Spark   (Dragonfly)  Glasswing  four aether wings on a jointed body
+   The names in brackets are the ones the ships were built under, and the ones the comments below still use.
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
