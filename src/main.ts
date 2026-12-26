@@ -42,6 +42,7 @@ import { BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } fro
 import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import { SkinLocker } from './skins';
+import { DRAFTS } from './drafts';
 import { AetherWarden } from './warden';
 import { BOMBS, BombBay } from './ordnance';
 import { FoePack } from './foes';
@@ -82,6 +83,7 @@ declare global {
   interface Window {
     /** Test handle. Only test builds set it. */
     game?: GameManager;
+    drafts?: typeof DRAFTS;
   }
 }
 /** Phone-sized windows, where the title screen folds its panel away. The same query is in style.css. */
@@ -4341,7 +4343,10 @@ const boot = async () => {
     bar.style.transform = `scaleX(${0.5 + k * 0.5})`;
   });
   document.body.classList.add('ready');
-  if (DEBUG) window.game = game;
+  if (DEBUG) {
+    window.game = game;
+    window.drafts = DRAFTS; // ships still being drawn up; see drafts.ts
+  }
   // on a real host, keep a copy for offline play from the home screen (the single-file build has no manifest and skips this)
   if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]'))
     navigator.serviceWorker.register('./sw.js').catch(() => {});

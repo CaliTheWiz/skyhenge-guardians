@@ -18,7 +18,7 @@ const STONE = 0xe4d8ca,
   STONE2 = 0xcfc0b0;
 
 /** A sealed teardrop of aether glass, framed in gold. */
-function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1: number, w: number, h: number) {
+export function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1: number, w: number, h: number) {
   const L = z1 - z0,
     at = (q: number) => z0 + L * q;
   loft(
