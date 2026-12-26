@@ -38,24 +38,99 @@ const sheet = (to: GeoBatch, p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector
     pts = [p, q, r].flatMap(v => [v.clone().add(n), v.clone().sub(n)]);
   facets(to, pts, [[0, 2, 4], [1, 3, 5], [0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 5], [4, 5, 0], [5, 0, 1]], hex, 0.05); // prettier-ignore
 };
-/** A run of hinges, each at the far end of the one before, all lying along +z. */
-function chain(
-  y: Yard,
-  root: THREE.Object3D,
-  n: number,
-  len: (i: number) => number,
-  fill: (b: Batches, i: number, L: number) => void,
-  shade: Shade = BODY_ONLY,
-) {
-  const links: THREE.Group[] = [];
-  let hold = root;
-  for (let i = 0; i < n; i++) {
-    const j = y.hinge(0, 0, i ? len(i - 1) : 0, hold);
-    y.piece(j, b => fill(b, i, len(i)), shade);
-    links.push(j);
-    hold = j;
-  }
-  return links;
+const SOFT = ['paint', 'gold', 'glow'] as const;
+/** Where a limb grows from: `a` is which way round the middle it sits, `L` its length and `K` how finely it bends. */
+type Root = { readonly a: number; readonly at: THREE.Vector3; readonly L: number; readonly K: number };
+/** How a limb is bent at `u` along it (0 at the root, 1 at the tip): `to[0]` leans it away from the middle, `to[1]` round it. */
+type Bend = (i: number, u: number, to: [number, number]) => void;
+/** Limbs with no joints in them. Each is `fill`ed lying straight along +z from nothing, as any piece is, and from then on
+    `bend` lays it along a curve afresh every frame. However many limbs there are they make three meshes, one per material,
+    where a chain of hinges makes three per link. Only where the corners are is rewritten: the stone's shading works the
+    faces out from that for itself. */
+function limbs(y: Yard, mats: HullMaterials, roots: readonly Root[], fill: (b: Batches, i: number) => void) {
+  const hold = y.hinge(),
+    spans: number[][] = [],
+    rest: Float32Array[] = [];
+  y.piece(hold, b => {
+    roots.forEach((_, i) => {
+      const from = SOFT.map(k => b[k].pos.length);
+      fill(b, i);
+      spans.push(SOFT.flatMap((k, q) => [from[q], b[k].pos.length]));
+    });
+    for (const k of SOFT) rest.push(Float32Array.from(b[k].pos));
+  }, BODY_ONLY);
+  const live = SOFT.map(k => {
+      const m = hold.children.find(c => (c as THREE.Mesh).material === mats[k]) as THREE.Mesh | undefined;
+      if (m) m.frustumCulled = false; // it no longer knows how far it reaches
+      return m ? (m.geometry.attributes.position as THREE.BufferAttribute) : null;
+    }),
+    // the curve, as places along it with the way it runs (T) and the limb's own right (X) and back (Y) at each
+    spine = new Float32Array((Math.max(...roots.map(r => r.K)) + 1) * 9),
+    to: [number, number] = [0, 0];
+  return (bend: Bend) => {
+    roots.forEach((r, i) => {
+      const { K, L } = r,
+        ds = L / K,
+        ca = Math.cos(r.a),
+        sa = Math.sin(r.a);
+      let px = r.at.x,
+        py = r.at.y,
+        pz = r.at.z;
+      for (let n = 0; n <= K; n++) {
+        bend(i, n / K, to);
+        const cp = Math.cos(to[0]),
+          sp = Math.sin(to[0]),
+          cy = Math.cos(to[1]),
+          sy = Math.sin(to[1]),
+          tx = ca * sp * cy - sa * sy,
+          ty = sa * sp * cy + ca * sy,
+          tz = cp * cy,
+          // straight out from the middle, leant with the limb, then squared up against the way the limb runs
+          ox = ca * cp,
+          oy = sa * cp,
+          oz = -sp;
+        let xx = oy * tz - oz * ty,
+          xy = oz * tx - ox * tz,
+          xz = ox * ty - oy * tx;
+        const len = Math.hypot(xx, xy, xz) || 1;
+        xx /= len;
+        xy /= len;
+        xz /= len;
+        const o = n * 9;
+        spine[o] = px;
+        spine[o + 1] = py;
+        spine[o + 2] = pz;
+        spine[o + 3] = xx;
+        spine[o + 4] = xy;
+        spine[o + 5] = xz;
+        spine[o + 6] = ty * xz - tz * xy;
+        spine[o + 7] = tz * xx - tx * xz;
+        spine[o + 8] = tx * xy - ty * xx;
+        px += tx * ds;
+        py += ty * ds;
+        pz += tz * ds;
+      }
+      live.forEach((p, q) => {
+        if (!p) return;
+        const src = rest[q],
+          out = p.array as Float32Array;
+        for (let v = spans[i][q * 2]; v < spans[i][q * 2 + 1]; v += 3) {
+          const f = src[v + 2] / ds,
+            n = Math.min(K - 1, Math.max(0, Math.floor(f))),
+            t = f - n,
+            o = n * 9,
+            x = src[v],
+            yy = src[v + 1];
+          for (let c = 0; c < 3; c++)
+            out[v + c] =
+              lerp(spine[o + c], spine[o + 9 + c], t) +
+              lerp(spine[o + 3 + c], spine[o + 12 + c], t) * x +
+              lerp(spine[o + 6 + c], spine[o + 15 + c], t) * yy;
+        }
+        p.needsUpdate = true;
+      });
+    });
+  };
 }
 /** A hinge on the rim of a circle whose +y points away from the middle, so that turning it about x splays what it holds. */
 const spoke = (y: Yard, a: number, rx: number, ry: number, h: number, z: number, parent?: THREE.Object3D) => {
@@ -225,57 +300,87 @@ function squidRelic(mats: HullMaterials): Hull {
     y.piece(tip, b => panel(b.paint, k, [0, -0.5, 0.95, 0.06, 0], [0.75, 0.15, 0.6, 0.015, 0.0], ROSE, BLUSH), BODY_ONLY);
     return { k, g, tip };
   });
-  // eight arms that taper and curl
-  const taper = (n: number, of: number, thick: number) => thick * (1 - (n / of) * 0.86),
-    arms = Array.from({ length: 8 }, (_, i) => {
-      const a = ((i + 0.5) / 8) * TAU,
-        root = spoke(y, a, 0.2, 0.17, 0.06, 1.6),
-        links = chain(y, root, 4, n => 0.84 - n * 0.06, (b, n, L) => {
-          rod(b.paint, V(0, 0, -0.03), V(0, 0, L + 0.03), taper(n, 4, 0.15), taper(n + 1, 4, 0.15), (n + i) % 2 ? WINE : ROSE, 7);
-          // suckers down the inside, in gold
-          for (let q = 0; q < 3; q++)
-            b.gold.add(new THREE.OctahedronGeometry(0.045 - n * 0.007, 0), M(0, -taper(n + q / 3, 4, 0.15) * 0.92, L * (0.18 + q * 0.32)), WHITE);
-          if (n === 3) b.glow.add(new THREE.OctahedronGeometry(0.06, 0), M(0, 0, L + 0.06, 0, 0, 0, 1, 1, 2), WHITE);
-        });
-      return { a, links };
-    }),
-    // and two tentacles, twice as long, with a club at the end
-    whips = sides.map(k => {
-      const root = spoke(y, k > 0 ? 0 : Math.PI, 0.3, 0.17, 0.06, 1.5),
-        links = chain(y, root, 6, () => 0.64, (b, n, L) => {
-          rod(b.paint, V(0, 0, -0.02), V(0, 0, L + 0.02), 0.075 - n * 0.006, 0.069 - n * 0.006, n % 2 ? INK : WINE);
-          if (n < 5) return;
-          blade(b.paint, 1.05, 0.42, 0.09, ROSE, M(0, 0, L - 0.05), 0, 0.42);
-          for (let q = 0; q < 4; q++) b.glow.add(new THREE.OctahedronGeometry(0.05, 0), M(0, -0.06, L + 0.2 + q * 0.17), WHITE);
-        });
-      return { k, links };
-    });
-  let w = 0;
-  return y.done([0.3, 0.05, -3.5], m => {
-    w += m.dt * (1.5 + m.pace * 3 + m.boost * 4);
-    const s = Math.sin(w),
-      shut = s > 0 ? s * s : 0,
-      open = 0.62 * (1 - shut * 0.8) * (1 - clamp(m.boost, 0, 1) * 0.6);
-    arms.forEach((arm, i) =>
-      arm.links.forEach((j, n) =>
-        j.rotation.set(
-          (n ? open * (0.08 + n * 0.26) : -open) + Math.sin(w - n * 1.0 + i * 0.8) * (0.05 + n * 0.04),
-          Math.sin(m.t * 1.3 + i * 2.1 + n * 0.9) * (0.05 + n * 0.03) - (n ? m.steer * 0.14 * Math.sin(arm.a) : 0),
-          0,
-        ),
-      ),
-    );
-    for (const h of whips)
-      h.links.forEach((j, n) =>
-        j.rotation.set(
-          (n ? open * 0.16 : -open * 0.5) + Math.sin(w * 0.8 - n * 0.8 + h.k) * 0.12,
-          Math.sin(m.t * 1.1 - n * 0.7 + h.k * 2) * 0.12,
-          0,
-        ),
+  // Eight arms and two tentacles with no joints in them: see `limbs`.
+  const ARM = 2.7,
+    WHIP = 4.4,
+    thick = (u: number) => 0.155 * (1 - u * 0.86),
+    roots: Root[] = [
+      ...Array.from({ length: 8 }, (_, i) => {
+        const a = ((i + 0.5) / 8) * TAU;
+        return { a, at: V(Math.cos(a) * 0.2, 0.06 + Math.sin(a) * 0.17, 1.6), L: ARM, K: 18 };
+      }),
+      ...sides.map(k => ({ a: k > 0 ? 0 : Math.PI, at: V(k * 0.3, 0.06, 1.5), L: WHIP, K: 28 })),
+    ],
+    soft = limbs(y, mats, roots, (b, i) => {
+      if (i < 8) {
+        loft(
+          b.paint,
+          Array.from({ length: 15 }, (_, n) => ({ z: (ARM * n) / 14 - (n ? 0 : 0.05), w: thick(n / 14), h: thick(n / 14) * 0.9 })),
+          7,
+          // pale down the inside, banded down the back
+          (c, n, j) => c.setHex(j > 3 ? BLUSH : (n + i) % 2 ? WINE : ROSE).multiplyScalar(0.94 + hash2(n + i * 7, j) * 0.12),
+        );
+        // suckers down the inside, in gold
+        for (let q = 0; q < 10; q++) {
+          const u = (q + 0.6) / 10.6;
+          b.gold.add(new THREE.OctahedronGeometry(0.052 * (1 - u * 0.55), 0), M(0, -thick(u) * 0.86, ARM * u), WHITE);
+        }
+        b.glow.add(new THREE.OctahedronGeometry(0.06, 0), M(0, 0, ARM + 0.04, 0, 0, 0, 1, 1, 2), WHITE);
+        return;
+      }
+      // a tentacle: a long thin stalk, then a flat club
+      const stalk = Array.from({ length: 19 }, (_, n) => ({ z: (WHIP * 0.78 * n) / 18, w: 0.078 - n * 0.0012, h: 0.074 - n * 0.0012 })),
+        club = [
+          { z: WHIP * 0.83, w: 0.2, h: 0.06 },
+          { z: WHIP * 0.88, w: 0.25, h: 0.055 },
+          { z: WHIP * 0.93, w: 0.21, h: 0.045 },
+          { z: WHIP * 0.97, w: 0.12, h: 0.035 },
+          { z: WHIP, w: 0.025, h: 0.02 },
+        ];
+      loft(b.paint, [...stalk, ...club], 6, (c, n, j) =>
+        c.setHex(n > 17 ? (j > 2 ? BLUSH : ROSE) : n % 2 ? INK : WINE).multiplyScalar(0.94 + hash2(n, j + i) * 0.12),
       );
+      for (let q = 0; q < 5; q++) {
+        const z = WHIP * (0.82 + q * 0.034);
+        b.glow.add(new THREE.OctahedronGeometry(0.05, 0), M(0, -0.07, z), WHITE);
+        for (const k of sides) b.gold.add(new THREE.OctahedronGeometry(0.035, 0), M(k * 0.1, -0.06, z + 0.07), WHITE);
+      }
+    }),
+    ease = (t: number) => t * t * (3 - 2 * t),
+    /** How shut the arms are at this point in the beat: they snap shut in a fifth of it and take the rest to drift open. */
+    squeeze = (phase: number) => {
+      const s = phase / TAU - Math.floor(phase / TAU);
+      return s < 0.2 ? ease(s / 0.2) : s < 0.28 ? 1 : 1 - ease((s - 0.28) / 0.72);
+    },
+    kink = roots.map((_, i) => Math.sin(i * 2.4) * 0.3);
+  // What trails behind a ship hangs toward the camera and off the foot of the screen, and here that is the part worth
+  // watching. So the whole animal sits well forward of where the ship is.
+  y.group.position.z = -1.5;
+  let w = 0;
+  return y.done([0.3, 0.05, -5], m => {
+    w += m.dt * (1.5 + m.pace * 3 + m.boost * 4);
+    const tuck = clamp(m.boost, 0, 1) * 0.85;
+    // Everything below is told by `w` and never by the clock, in whole multiples, so the motion comes round to exactly where
+    // it began. Each point along a limb does what the point before it did a moment earlier, which is what makes it flow.
+    soft((i, u, to) => {
+      const r = roots[i],
+        lean = -m.steer * 0.35 * u,
+        nod = -m.rise * 0.2 * u;
+      if (i < 8) {
+        const c = lerp(squeeze(w - 1.9 * u + kink[i]), 1, tuck);
+        to[0] = lerp(1.2 - 2.0 * u, 0.1 - 0.26 * u, c) + Math.sin(2 * w - 6 * u + i * 0.8) * 0.17 * u;
+        to[1] = Math.sin(w - 4.5 * u + i * 2.1) * 0.24 * u + Math.sin(3 * w - 7 * u + i * 1.3) * 0.07 * u;
+      } else {
+        const c = lerp(squeeze(w - 2.6 * u), 1, tuck);
+        to[0] = lerp(0.6 - 0.95 * u, 0.05, c) + Math.sin(2 * w - 7 * u + i) * 0.22 * (0.2 + u);
+        to[1] = Math.sin(w - 5 * u + i * 1.5) * 0.3 * (0.15 + u * 0.85);
+      }
+      to[0] += lean * Math.cos(r.a) + nod * Math.sin(r.a);
+      to[1] += -lean * Math.sin(r.a) + nod * Math.cos(r.a);
+    });
     for (const f of fins) {
-      f.g.rotation.z = f.k * (Math.sin(w * 1.4) * 0.2 + m.steer * f.k * 0.16 - m.rise * 0.1);
-      f.tip.rotation.z = f.k * Math.sin(w * 1.4 - 1.1) * 0.36;
+      f.g.rotation.z = f.k * (Math.sin(w * 2) * 0.2 + m.steer * f.k * 0.16 - m.rise * 0.1);
+      f.tip.rotation.z = f.k * Math.sin(w * 2 - 1.1) * 0.36;
     }
   });
 }
@@ -347,11 +452,12 @@ function batWing(y: Yard, k: number, at: readonly [number, number, number]) {
     }, BODY_ONLY);
     return g;
   });
-  /** `up` lifts the arm, `sag` lets the hand hang, `fold` closes the fan and `sweep` lays the whole wing back. */
-  const set = (up: number, sag: number, fold: number, sweep: number) => {
+  /** `up` lifts the arm, `sag` lets the hand hang, `fold` closes the fan, `sweep` lays the whole wing back, and `billow`
+      lifts each finger a little more than the one in front of it, as the sail fills. */
+  const set = (up: number, sag: number, fold: number, sweep: number, billow = 0) => {
     shoulder.rotation.set(0, -k * sweep, k * up);
     wrist.rotation.set(0, -k * fold * 0.3, -k * (DROOP + sag));
-    fingers.forEach((g, i) => (g.rotation.y = -k * lerp(PHI[i], PHI[3] - (3 - i) * 0.07, fold)));
+    fingers.forEach((g, i) => g.rotation.set(0, -k * lerp(PHI[i], PHI[3] - (3 - i) * 0.07, fold), k * billow * i));
   };
   return { k, set };
 }
@@ -500,20 +606,33 @@ function batRelic(mats: HullMaterials): Hull {
   const wings = sides.map(k => batWing(y, k, [0.5, 0.36, -0.85]));
   let w = 0;
   return y.done([0.3, 0.1, -2.5], m => {
-    w += m.dt * (3.2 + m.pace * 2.2 + m.boost * 3);
+    w += m.dt * (3.8 + m.pace * 2.5 + m.boost * 3);
+    // A bat never beats twice alike. The beat runs early and late, deep and shallow, over a phrase of six, and all of it
+    // is told by `w` so that the phrase comes round to where it began.
     const fold = clamp(m.boost, 0, 1) * 0.8,
-      deep = 0.36 * (1 - fold * 0.7);
+      beat = w + 0.55 * Math.sin(w / 3 + 0.4) + 0.3 * Math.sin(w / 2 + 1.3),
+      reach = (0.8 + 0.2 * Math.sin(w / 3 + 2.2) + 0.13 * Math.sin(w / 2)) * (1 - fold * 0.7);
     for (const g of wings) {
-      const lean = m.steer * g.k;
-      // the hand trails the arm, and the fan half closes on the way up
+      // the two wings a hair apart, and the down stroke quicker than the way back up
+      const t = beat + g.k * 0.1 * Math.sin(w / 3),
+        a = t - 0.3 * Math.sin(t),
+        up = Math.sin(a),
+        rising = Math.cos(a),
+        lean = m.steer * g.k;
+      // Down: arm first, hand trailing above it, fan wide, reaching forward. Up: hand hanging, fan half shut, drawn back.
       g.set(
-        0.12 + Math.sin(w) * deep + lean * 0.14 - m.rise * 0.08,
-        -Math.sin(w - 0.9) * deep * 0.8,
-        Math.max(fold, Math.max(0, Math.cos(w)) * 0.3),
-        fold * 0.5 + m.pace * 0.1 + m.drift * 0.1,
+        0.14 + up * 0.8 * reach + lean * 0.14 - m.rise * 0.08,
+        rising * 0.55 * reach,
+        Math.max(fold, Math.max(0, rising) ** 0.8 * 0.62 * reach) + Math.min(0, rising) * 0.12 * reach,
+        fold * 0.5 + m.pace * 0.1 + m.drift * 0.1 + rising * 0.24 * reach,
+        -Math.cos(a - 0.5) * 0.09 * reach,
       );
     }
-    head.rotation.set(-0.12 + m.rise * 0.2 + Math.sin(w) * 0.03, m.steer * -0.3 - m.turn * 0.06, m.steer * 0.12);
+    // the body is thrown up by each stroke and sinks between them
+    const lift = Math.sin(beat - 0.3 * Math.sin(beat) + 0.5) * reach;
+    y.group.position.y = -lift * 0.16;
+    y.group.rotation.x = Math.cos(beat) * 0.05 * reach;
+    head.rotation.set(-0.12 + m.rise * 0.2 - Math.cos(beat) * 0.06 * reach, m.steer * -0.3 - m.turn * 0.06, m.steer * 0.12);
   });
 }
 
@@ -738,7 +857,7 @@ export const DRAFTS: Record<string, Draft> = {
   squid: { name: 'Squid', glow: [2.7, 0.5, 1.9], beat: 1.5, make: squidCraft },
   squidRelic: { name: 'Squid, creature skin', glow: [2.7, 0.5, 1.9], beat: 1.5, make: squidRelic },
   bat: { name: 'Bat', glow: [3.1, 0.42, 0.26], beat: 1.3, make: batCraft },
-  batRelic: { name: 'Bat, creature skin', glow: [3.1, 0.42, 0.26], beat: 3.2, make: batRelic },
+  batRelic: { name: 'Bat, creature skin', glow: [3.1, 0.42, 0.26], beat: 3.8, make: batRelic },
   hummer: { name: 'Hummingbird', glow: [2.9, 2.2, 0.55], beat: 34, make: hummerCraft },
   hummerRelic: { name: 'Hummingbird, creature skin', glow: [2.9, 2.2, 0.55], beat: 34, make: hummerRelic },
 };

@@ -6,6 +6,7 @@
    DRAFT_SIZE=640x480  DRAFT_SCALE=2        picture size and sharpness
    DRAFT_POSE=fly                           as it looks at speed, rather than hovering (also: boost)
    DRAFT_CLIP=36                            so many frames of each moving, twelve to the second, into shots/drafts/clip/
+   DRAFT_FPS=20  DRAFT_PACE=0.37            a clip's frames to the second, and how hard the ship is flown in it
 
    Nothing here checks anything: look at the pictures. */
 import fs from 'node:fs';
@@ -119,11 +120,11 @@ const pose = ([v, p, spot, frames, stroke]) => {
 
 /** How hard each draft is flown for a clip, chosen so that its rhythm comes round as the clip ends. */
 const CLIP_PACE = { squid: 0.9, squidRelic: 0.9, bat: 0.72, batRelic: 0.45, hummer: 0.5, hummerRelic: 0.5 };
-const step = pace => {
+const step = ([pace, fps]) => {
   const s = game.skiff,
     m = (window.clipM ??= { ...s.motion, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0 });
   m.pace = pace;
-  m.dt = 1 / 12;
+  m.dt = 1 / fps;
   m.t += m.dt;
   s.body.flex(m);
   game.draw();
@@ -154,7 +155,7 @@ for (const w of who) {
     await page.screenshot({ path: path.join(out, `${w.replace(':', '-')}-${v}${poseName === 'hover' ? '' : '-' + poseName}.png`) });
     for (let f = 0; f < clip; f++) {
       if (!f) await page.evaluate(() => (window.clipM = null));
-      await page.evaluate(step, CLIP_PACE[w] ?? 0.5);
+      await page.evaluate(step, [Number(process.env.DRAFT_PACE ?? CLIP_PACE[w] ?? 0.5), Number(process.env.DRAFT_FPS ?? 12)]);
       await page.screenshot({ path: path.join(out, 'clip', `${w.replace(':', '-')}-${v}-${String(f).padStart(3, '0')}.png`) });
     }
   }
