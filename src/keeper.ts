@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { riverA, riverB } from './layout';
-import { SURFACE, TIME, surfaceMaterial } from './textures';
-import { Voxels, dressGeometry, glowOn } from './bake';
-import { CARVED, patinaMaterial } from './patina';
+import { SURFACE, TIME } from './textures';
+import { Voxels, carveGeometry, dressGeometry, glowOn } from './bake';
+import { CARVED, OBSIDIAN, patinaMaterial } from './patina';
 import { GeoBatch, M, PropBatch, box } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
@@ -154,7 +154,7 @@ export class Gatekeeper {
     // the showcase boss: carved stone and gold in the patina shader, with its creases, edges and rune light baked here
     const stone = patinaMaterial('stone', { emissive: 0x4a3452, emissiveIntensity: 0.16 }, { wear: 1, dirt: 1 }, null, 'prop'),
       glow = () => new THREE.MeshBasicMaterial(),
-      shiny = surfaceMaterial('obsidian', { vertexColors: true, metalness: 0.5, envMapIntensity: 1.7 }),
+      shiny = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'prop'),
       carve = (g: THREE.BufferGeometry, lamps: THREE.BufferGeometry, reach: number, beside: readonly number[]) => {
         // neighbours along the spine count too: the gaps between vertebrae are the deepest creases it has
         const pos = g.attributes.position.array,
@@ -177,7 +177,7 @@ export class Gatekeeper {
       masks = new PropBatch(scene, carve(mask.build(), eyeG, 4.5, [-GAP - 1.1]), stone, 1, lit),
       glyphs = new PropBatch(scene, glyphG, glow(), SEGS, { tint: true }),
       eyes = new PropBatch(scene, eyeG, glow(), 1, { tint: true }),
-      bands = new PropBatch(scene, band.build(), shiny, 4),
+      bands = new PropBatch(scene, carveGeometry(band.build(), 0.2), shiny, 4),
       thorns = new PropBatch(scene, thorn.build(), new THREE.MeshBasicMaterial({ vertexColors: true }), 5, { tint: true }),
       fins = new PropBatch(
         scene,

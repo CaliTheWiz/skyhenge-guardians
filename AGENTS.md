@@ -31,7 +31,7 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
 - Pictures land in `shots/`. **Look at them.** Tests can't see ugly or confusing.
-- `node tests/look.mjs` poses the showcase scene and saves pictures for judging lighting and materials. It checks nothing. Run it
+- `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
   shrunken picture looks hazy.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
@@ -86,20 +86,29 @@ target; that is aim help, not auto-fire.
 
 ### Lighting and materials
 
-- The owner asked what big games do to make lighting and textures sit together, and chose to see it on **one showcase scene
-  first**: the Sun Gate island, the Kestrel and the Gatekeeper. Everything else still uses the older materials on purpose, until
-  the owner has judged the look.
-- The showcase gets four things, all from `src/bake.ts` and `src/patina.ts`: shade baked into creases and under whatever stands
-  on the ground, one shared stone, gold and rune material, worn edges with grime in the hollows, and light that travels (warm
-  bounce off sunlit ground, rune glow on the stone around it, lava light from below in the canyon).
+- The owner asked what big games do to make lighting and textures sit together, saw it on one showcase scene first, and then
+  asked for the whole game. Every lit thing now goes through one shader (`src/patina.ts`): islands, canyon, ruins, ships,
+  enemies and both bosses.
+- What it adds, all from `src/bake.ts` and `src/patina.ts`: shade baked into creases and under whatever stands on the ground,
+  one shared stone, gold and rune material, worn edges with grime in the hollows, and light that travels (warm bounce off
+  sunlit ground, rune glow on the stone around it, lava light on the canyon rock).
 - It is worked out once while the game loads, not every frame, because phones can't afford it live. That is why the sun doesn't
-  move.
-- What it costs, measured in the test browser on 2026-12-26 (software drawing, so only a rough guide): about 0.2 s of baking
-  at load, four more shaders (82 instead of 78), and the busiest view of the island draws about 13% slower. Open ground is
-  drawn with a shorter version of the shader (`bare`) because it fills most of the screen. None of this has been measured on
-  a real phone.
-- A change to the look has to be obvious in before and after pictures taken from the same spot. Recolouring alone has been
-  turned down before.
+  move. Each island gets one small flat map (shade, ground height, bounce, rune glow), all packed into a single texture; the
+  canyon floor is one more map whose glow is the lava. A ship's own creases are baked the first time it is flown, so loading
+  pays for one ship.
+- The picture after the 3D is drawn: sun shafts (`src/post.ts`), glow, then one grade pass in `src/main.ts` (speed blur, the
+  blur of a turning camera, sharpening, colour and a film curve), then Khronos Neutral tone mapping. Neutral replaced the
+  filmic curve because that one washed colours out near white; lava was made yellower to keep it looking hot.
+- **Lighter on phones, on purpose:** sun shafts use fewer samples in a smaller buffer and switch off at the first quality step
+  down; turn blur is shorter with fewer samples and switches off at the second; edges are smoothed with 2 samples, not 4.
+- **Left out, on purpose:** screen-space reflections, a temporal anti-aliasing pass, and blur for each moving object. All
+  three need a depth or motion buffer drawn beside the picture, which could not be checked on a real iPhone and costs most
+  there. Reflections come from the game's own sky instead, and edges from multisampling plus sharpening.
+- Enemies and the Warden are dark stone with gold showing where edges have rubbed through. The owner did not ask for the gold
+  and may veto it; it is one number (`under`) in `OBSIDIAN` in `src/patina.ts`.
+- What it costs is in the pull request that added it. None of it has been measured on a real phone.
+- A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
+  alone has been turned down before, and so have changes too subtle to see on a phone.
 
 ### Menus
 
@@ -122,8 +131,9 @@ target; that is aim help, not auto-fire.
 - **The map depends on the order random numbers are drawn.** `WorldBuilder` places everything from one seeded generator, so one
   extra or missing draw while building scenery moves every island after it. The patina path keeps drawing the numbers it no
   longer uses for exactly this reason.
-- **Patina shaders are shared by key.** `patinaMaterial` compiles one program per key (`still`, `fade`, `mesh`, `prop`), not per
-  material. A new key is a new program on every phone.
+- **Patina shaders are shared by key.** `patinaMaterial` compiles one program per key (`still`, `fade`, `mesh`, `prop`,
+  `crystal`), not per material. A new key is a new program on every phone.
+- **A patina material expects vertex colours.** Pass `vertexColors: false` for a mesh that has none, or it draws black.
 - **Drawing is batched.** Repeated objects go through `PropBatch` in `src/world.ts`, and shots, sparks and pickups are pooled.
   Create objects once and reuse them, or phones stutter.
 - **GitHub Pages ignores `public/_headers`.** It only does something on hosts such as Netlify or Cloudflare Pages.

@@ -539,6 +539,8 @@ export type Hull = {
   readonly holo: readonly Part[];
   readonly gun: RGB;
   readonly flex: (m: HullMotion) => void;
+  /** Bakes the hull's creases, worn edges and glow the first time it is flown. Safe to call again. */
+  readonly dress: () => void;
 };
 export type RigAxis = 'y' | 'arm' | 'lag' | 'lead' | 'dip' | 'roll' | 'fov';
 export type BlockHome = { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; lx: number };

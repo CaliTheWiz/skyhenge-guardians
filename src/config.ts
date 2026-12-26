@@ -39,10 +39,12 @@ export const MOBILE_GPU = {
   slowMs: 22, // an average frame longer than this (under 45 fps)...
   slowFor: 3000, // ...for this many milliseconds steps quality down once
   levels: [
-    { res: 0.82, bloom: 0.6, particles: 1 },
-    { res: 0.82, bloom: 0.42, particles: 0.65 },
-    { res: 0.7, bloom: 0.32, particles: 0.45 },
-    { res: 0.58, bloom: 0.28, particles: 0.35 },
+    // `turn` is how long the blur of a turning camera is, and `shafts` whether light streams past things toward the sun:
+    // both are extra passes over the screen, so they are the first looks a struggling phone gives up
+    { res: 0.82, bloom: 0.6, particles: 1, turn: 0.7, shafts: true },
+    { res: 0.82, bloom: 0.42, particles: 0.65, turn: 0.7, shafts: false },
+    { res: 0.7, bloom: 0.32, particles: 0.45, turn: 0, shafts: false },
+    { res: 0.58, bloom: 0.28, particles: 0.35, turn: 0, shafts: false },
   ],
 };
 
@@ -450,11 +452,11 @@ export const PALETTE: { golden: Mood; eclipse: Mood } = {
     sunPower: 4.1,
     sky: 0x8fa8ff,
     ground: 0xb07a6a,
-    bounce: 1.15,
+    bounce: 0.6,
     rim: 0x86b4ff,
-    rimPower: 1.5,
+    rimPower: 1.15,
     fog: 0.0016,
-    reflect: 0.55,
+    reflect: 0.9,
     rune: [0.55, 2.1, 1.85],
   },
   eclipse: {
@@ -467,11 +469,11 @@ export const PALETTE: { golden: Mood; eclipse: Mood } = {
     sunPower: 2.1,
     sky: 0x6a5ce0,
     ground: 0x7a2747,
-    bounce: 1.35,
+    bounce: 0.8,
     rim: 0x5fd8ff,
-    rimPower: 1.7,
+    rimPower: 1.4,
     fog: 0.0021,
-    reflect: 1.8,
+    reflect: 2.1,
     rune: [2.7, 0.42, 1.25],
   },
 };

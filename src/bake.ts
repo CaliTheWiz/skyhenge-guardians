@@ -2,7 +2,9 @@
    Light that is worked out once, while the game loads, so that nothing here costs a frame.
      Voxels       a coarse block model of some geometry, used to ask "how much sky can this point see?"
      bakeEdges    finds the sharp outside edges of a mesh, so the shader can wear them
-     IslandLight  the showcase island: a top-down map of ground shade and a small 3D grid of bounced light and rune glow
+     bakeIsle     one island seen from above: where the ground is shut in, how high it is, how much light it throws back
+                  up, and how much rune glow reaches each spot
+     packIsles    every island's map side by side in one texture
    Everything is plain arithmetic on typed arrays. patina.ts holds the shader that reads the results. */
 import * as THREE from 'three';
 import { clamp, hash2 } from './config';
@@ -68,12 +70,12 @@ export class Voxels {
     this.data[i + j * this.nx + k * this.nxy] = 1;
     this.foot[i + k * this.nx] = 1;
   }
-  /** Fills each column from three metres under its ground up to it. `height` has one value per column, -Infinity for none. */
-  fill(height: Float32Array) {
+  /** Fills each column from three metres under the ground up to it. `top` gives the ground, or -Infinity where there is none. */
+  floor(top: (x: number, z: number) => number) {
     const { nx, ny, nz, cell } = this;
-    for (let k = 0, o = 0; k < nz; k++)
-      for (let i = 0; i < nx; i++, o++) {
-        const t = height[o];
+    for (let k = 0; k < nz; k++)
+      for (let i = 0; i < nx; i++) {
+        const t = top(this.x0 + (i + 0.5) * cell, this.z0 + (k + 0.5) * cell);
         if (!(t > -1e8)) continue;
         const j1 = Math.min(ny - 1, Math.floor((t - this.y0) / cell - 0.5)),
           j0 = Math.max(0, Math.floor((t - 3 - this.y0) / cell));
@@ -285,6 +287,17 @@ export function dressGeometry(
   if (edge) g.setAttribute('aEdge', new THREE.BufferAttribute(bakeEdges(pos, edge), 3));
   return g;
 }
+/** Creases and worn edges for one small model, from its own shape alone: what enemies, shells and props get. `edge` is how
+    far wear reaches into a face, in the model's own units. */
+export function carveGeometry<T extends THREE.BufferGeometry>(g: T, edge: number, fine = 34): T {
+  const pos = g.attributes.position.array;
+  g.computeBoundingBox();
+  const size = g.boundingBox!.getSize(new THREE.Vector3()),
+    v = Voxels.around(pos, Math.max(size.x, size.y, size.z) / fine);
+  v.addTriangles(pos);
+  dressGeometry(g, { edge, shade: v.shadeMesh(pos), gold: g.userData.gold as ArrayLike<number> | undefined });
+  return g;
+}
 /** How much light each corner of `pos` gets from a set of small glowing pieces, by distance alone. */
 export function glowOn(pos: ArrayLike<number>, lamps: ArrayLike<number>, reach: number) {
   const out = new Float32Array(pos.length / 3);
@@ -330,217 +343,245 @@ function blur(d: Float32Array, tmp: Float32Array, n: number, step: number, start
 }
 const range = (n: number, f: (i: number) => number) => Int32Array.from({ length: n }, (_, i) => f(i));
 
-export interface IslandLightInput {
-  /** Centre and half width of the square of ground to cover, and the heights it spans. */
+export interface IsleInput {
+  /** Centre and half width of the square of ground to cover. */
   x: number;
   z: number;
   half: number;
-  low: number;
-  high: number;
   /** The lowest ground and how far it rises, which is what the map's height channel spans. */
   ground: readonly [low: number, range: number];
   /** Top of the ground, or -Infinity past the island's edge. */
   top: (x: number, z: number) => number;
-  /** Ground colour, linear, written into `out`. */
-  tint: (x: number, z: number, out: number[]) => void;
   /** Everything standing on the island, as triangle soups. */
   solids: ArrayLike<number>[];
   /** Glowing rune strokes, as a triangle soup. */
   runes: ArrayLike<number>;
-  /** Direction to the sun. */
-  sun: THREE.Vector3;
 }
-/** The showcase island's baked light. `ground` is a square map seen from above: red is how open to the sky the ground is,
-    green its height, blue how much sun reaches it. `air` is a coarse 3D grid: the colour of light bounced up off sunlit
-    ground, and in alpha how much rune glow reaches that spot. */
-export class IslandLight {
-  /** Texels across the ground map. The block model has one column per texel. */
-  static readonly MAP = 192;
-  /** Metres per cell of the air grid. */
-  static readonly AIR = 1.6;
-  /** The block model, kept only until everything standing on the island has been shaded from it. */
-  voxels: Voxels | null;
-  readonly ground: THREE.DataTexture;
-  readonly air: THREE.Data3DTexture;
-  /** x0, z0 and 1 / width of the square; then the heights green spans, and the heights the air grid spans. */
-  readonly box: THREE.Vector4;
-  readonly span: THREE.Vector4;
-  /** Milliseconds the bake took, for the loading-time check. */
-  ms: number;
+/** One island's baked map, `n` texels a side, four bytes a texel:
+    red    how open the ground is to the sky (255 in the open, low under and beside whatever stands on it)
+    green  ground height across `ground`, from 8 up; 0 means no island here
+    blue   how much open ground lies around, which is how much light comes back up off it
+    alpha  rune glow reaching this spot, square-rooted so the faint end keeps its detail */
+export interface IsleMap {
+  n: number;
+  x0: number;
+  z0: number;
+  width: number;
+  ground: readonly [low: number, range: number];
+  data: Uint8Array;
+  /** The canyon floor: here alpha is the glow of the lava rivers, not of runes. */
+  lava?: boolean;
+}
+/** Metres a texel. Contact shadows are soft, so this can be coarse. */
+const TEXEL = 0.8;
 
-  constructor(spec: IslandLightInput) {
-    const t0 = performance.now(),
-      { x, z, low, high, top } = spec,
-      A = IslandLight.AIR,
-      N = IslandLight.MAP,
-      half = (Math.ceil((spec.half * 2) / A) * A) / 2, // a whole number of air cells across
-      px = (half * 2) / N,
-      x0 = x - half,
-      z0 = z - half,
-      v = (this.voxels = new Voxels(x0, low, z0, px, N, Math.ceil((high - low) / px), N)),
-      [g0, gh] = spec.ground,
-      height = new Float32Array(N * N);
-    for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++) height[o] = top(x0 + (i + 0.5) * px, z0 + (j + 0.5) * px);
-    v.fill(height);
-    for (const s of spec.solids) v.addTriangles(s);
-    this.box = new THREE.Vector4(x0, z0, 1 / (half * 2), 0);
-    this.span = new THREE.Vector4(g0, gh, low, Math.ceil((high - low) / A) * A);
+/** Walks points spread over each triangle of a soup, about `gap` apart. */
+function overTriangles(pos: ArrayLike<number>, gap: number, visit: (x: number, y: number, z: number) => void) {
+  for (let i = 0; i + 8 < pos.length; i += 9) {
+    const ax = pos[i],
+      ay = pos[i + 1],
+      az = pos[i + 2],
+      ux = pos[i + 3] - ax,
+      uy = pos[i + 4] - ay,
+      uz = pos[i + 5] - az,
+      vx = pos[i + 6] - ax,
+      vy = pos[i + 7] - ay,
+      vz = pos[i + 8] - az,
+      n = Math.max(1, Math.ceil(Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz)) / gap));
+    for (let a = 0; a <= n; a++)
+      for (let b = 0; a + b <= n; b++) visit(ax + (ux * a + vx * b) / n, ay + (uy * a + vy * b) / n, az + (uz * a + vz * b) / n);
+  }
+}
+/** Spreads a square map of numbers wide and soft, working at a quarter of its size because nothing that soft needs more. */
+function spread(src: Float32Array, n: number, passes: number, tmp: Float32Array) {
+  const Q = Math.max(2, n >> 2),
+    k = n / Q,
+    wide = new Float32Array(Q * Q),
+    hits = new Float32Array(Q * Q),
+    rows = range(Q, j => j * Q),
+    cols = range(Q, i => i),
+    out = new Float32Array(n * n);
+  for (let j = 0, o = 0; j < n; j++)
+    for (let i = 0; i < n; i++, o++) {
+      const q = Math.min(Q - 1, (j / k) | 0) * Q + Math.min(Q - 1, (i / k) | 0);
+      wide[q] += src[o];
+      hits[q]++;
+    }
+  for (let q = 0; q < Q * Q; q++) wide[q] /= hits[q] || 1;
+  for (let pass = 0; pass < passes; pass++) {
+    blur(wide, tmp, Q, 1, rows);
+    blur(wide, tmp, Q, Q, cols);
+  }
+  for (let j = 0, o = 0; j < n; j++)
+    for (let i = 0; i < n; i++, o++) {
+      const u = clamp((i + 0.5) / k - 0.5, 0, Q - 1.001),
+        w = clamp((j + 0.5) / k - 0.5, 0, Q - 1.001),
+        a = (w | 0) * Q + (u | 0),
+        fu = u - (u | 0),
+        fw = w - (w | 0);
+      out[o] = (wide[a] * (1 - fu) + wide[a + 1] * fu) * (1 - fw) + (wide[a + Q] * (1 - fu) + wide[a + Q + 1] * fu) * fw;
+    }
+  return out;
+}
 
-    // --- the ground map ---
-    // contact shade: the footprint of whatever stands on the ground, spread outward. What touches the ground near its foot
-    // gives a tight dark ring; anything overhead, however high, adds a wide faint one.
-    const shade = new Float32Array(N * N),
-      loom = new Float32Array(N * N),
-      sunlit = new Float32Array(N * N),
-      S = spec.sun,
-      step = px * 2,
-      far = Math.ceil(72 / step);
-    for (let j = 0, o = 0; j < N; j++)
-      for (let i = 0; i < N; i++, o++) {
-        const y = height[o];
-        if (!(y > -1e8)) continue;
-        const wx = x0 + (i + 0.5) * px,
-          wz = z0 + (j + 0.5) * px;
-        if (v.foot[o]) {
-          loom[o] = 1;
-          for (let q = 1; q < 5; q++)
-            if (v.at(wx, y + q * px, wz) > 0) {
-              shade[o] = 1;
-              break;
-            }
-        }
-        if ((i | j) & 1) continue;
-        // every other texel sends one ray toward the sun: it is low, so shadows are long and the ray has far to go
-        let lit = 1;
-        for (let q = 1; q < far; q++) {
-          const d = q * step,
-            hit = v.at(wx + S.x * d, y + 0.4 + S.y * d, wz + S.z * d);
-          if (hit < 0) break;
-          if (hit) {
-            lit = 0;
-            break;
-          }
-        }
-        sunlit[o] = lit;
+/** Bakes one island's map. Nothing here casts a ray: contact shade is the footprint of whatever stands on the ground,
+    spread outward, which is all a soft shadow under a column or a tree needs. */
+export function bakeIsle(spec: IsleInput): IsleMap {
+  const n = Math.min(224, Math.max(24, Math.ceil((spec.half * 2) / TEXEL))),
+    width = spec.half * 2,
+    px = width / n,
+    x0 = spec.x - spec.half,
+    z0 = spec.z - spec.half,
+    [g0, gh] = spec.ground,
+    height = new Float32Array(n * n).fill(-Infinity),
+    near = new Float32Array(n * n),
+    over = new Float32Array(n * n),
+    glow = new Float32Array(n * n),
+    tmp = new Float32Array(Math.max(n, 64)),
+    rows = range(n, j => j * n),
+    cols = range(n, i => i);
+  // the ground is smooth, so its height is read at every other texel and shared with the three beside it
+  for (let j = 0; j < n; j += 2)
+    for (let i = 0; i < n; i += 2) {
+      const y = spec.top(x0 + Math.min(i + 1, n - 0.5) * px, z0 + Math.min(j + 1, n - 0.5) * px),
+        o = j * n + i;
+      height[o] = y;
+      if (i + 1 < n) height[o + 1] = y;
+      if (j + 1 < n) {
+        height[o + n] = y;
+        if (i + 1 < n) height[o + n + 1] = y;
       }
-    for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++) sunlit[o] = sunlit[(j & ~1) * N + (i & ~1)];
-    const tmp = new Float32Array(Math.max(N, 128)),
-      rows = range(N, j => j * N),
-      cols = range(N, i => i);
-    for (let pass = 0; pass < 3; pass++) {
-      if (pass < 2) {
-        blur(shade, tmp, N, 1, rows);
-        blur(shade, tmp, N, N, cols);
-      }
-      blur(sunlit, tmp, N, 1, rows);
-      blur(sunlit, tmp, N, N, cols);
     }
-    // the wide ring is too soft to need full detail: spread it at a quarter of the size
-    const Q = N >> 2,
-      wide = new Float32Array(Q * Q),
-      qRows = range(Q, j => j * Q),
-      qCols = range(Q, i => i);
-    for (let o = 0; o < N * N; o++) wide[((o / N) >> 2) * Q + ((o % N) >> 2)] += loom[o] / 16;
-    for (let pass = 0; pass < 4; pass++) {
-      blur(wide, tmp, Q, 1, qRows);
-      blur(wide, tmp, Q, Q, qCols);
-    }
-    for (let j = 0, o = 0; j < N; j++)
-      for (let i = 0; i < N; i++, o++) {
-        const u = clamp((i - 1.5) / 4, 0, Q - 1.001),
-          w = clamp((j - 1.5) / 4, 0, Q - 1.001),
-          a = (w | 0) * Q + (u | 0),
-          fu = u - (u | 0),
-          fw = w - (w | 0);
-        loom[o] = (wide[a] * (1 - fu) + wide[a + 1] * fu) * (1 - fw) + (wide[a + Q] * (1 - fu) + wide[a + Q + 1] * fu) * fw;
-      }
-    const g = new Uint8Array(N * N * 4);
-    for (let o = 0; o < N * N; o++) {
-      const on = height[o] > -1e8;
-      shade[o] = clamp(shade[o] * 0.7 + loom[o] * 1.1, 0, 0.92);
-      g[o * 4] = (1 - shade[o]) * 255;
-      g[o * 4 + 1] = on ? clamp((height[o] - g0) / gh, 0, 1) * 255 : 0;
-      g[o * 4 + 2] = clamp(sunlit[o], 0, 1) * 255;
-      g[o * 4 + 3] = on ? 255 : 0;
-    }
-    this.ground = new THREE.DataTexture(g, N, N, THREE.RGBAFormat);
-    this.ground.magFilter = this.ground.minFilter = THREE.LinearFilter;
-    this.ground.needsUpdate = true;
-
-    // --- the air grid ---
-    const ax = Math.round((half * 2) / A),
-      ay = Math.ceil((high - low) / A),
-      layer = ax * ay,
-      cells = layer * ax,
-      lum = [new Float32Array(cells), new Float32Array(cells), new Float32Array(cells), new Float32Array(cells)],
-      c = [0, 0, 0],
-      per = N / ax;
-    // sunlit ground throws its own colour upward: one sample of colour per column of air, weighted by how much of it is lit
-    let roof = 0;
-    for (let k = 0; k < ax; k++)
-      for (let i = 0; i < ax; i++) {
-        const wx = x0 + (i + 0.5) * A,
-          wz = z0 + (k + 0.5) * A,
-          o = Math.floor((k + 0.5) * per) * N + Math.floor((i + 0.5) * per);
-        if (!(height[o] > -1e8) || sunlit[o] < 0.02) continue;
-        const j = Math.floor((height[o] + A * 0.6 - low) / A);
-        if (j < 0 || j >= ay) continue;
-        spec.tint(wx, wz, c);
-        const q = i + j * ax + k * layer;
-        lum[0][q] = c[0] * sunlit[o];
-        lum[1][q] = c[1] * sunlit[o];
-        lum[2][q] = c[2] * sunlit[o];
-        roof = Math.max(roof, j);
-      }
-    // every rune stroke is a small lamp
-    const R = spec.runes;
-    let runeTop = 0;
-    for (let i = 0; i + 8 < R.length; i += 9) {
-      const ux = R[i + 3] - R[i],
-        uy = R[i + 4] - R[i + 1],
-        uz = R[i + 5] - R[i + 2],
-        vx = R[i + 6] - R[i],
-        vy = R[i + 7] - R[i + 1],
-        vz = R[i + 8] - R[i + 2],
-        ci = Math.floor(((R[i] + R[i + 3] + R[i + 6]) / 3 - x0) / A),
-        cj = Math.floor(((R[i + 1] + R[i + 4] + R[i + 7]) / 3 - low) / A),
-        ck = Math.floor(((R[i + 2] + R[i + 5] + R[i + 8]) / 3 - z0) / A);
-      if (ci < 0 || cj < 0 || ck < 0 || ci >= ax || cj >= ay || ck >= ax) continue;
-      lum[3][ci + cj * ax + ck * layer] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
-      runeTop = Math.max(runeTop, cj);
-    }
-    // bounce spreads wide and soft but never climbs far, so only the lowest layers are worked on; rune glow stays close
-    const lowAy = Math.min(ay, roof + 8),
-      alongX = (h: number) => range(h * ax, q => (q % h) * ax + Math.floor(q / h) * layer),
-      alongY = range(ax * ax, q => (q % ax) + Math.floor(q / ax) * layer),
-      alongZ = (h: number) => range(h * ax, q => q);
-    lum.forEach((d, ch) => {
-      const h = ch < 3 ? lowAy : Math.min(ay, runeTop + 4),
-        xs = alongX(h),
-        zs = alongZ(h);
-      for (let pass = 0; pass < (ch < 3 ? 3 : 2); pass++) {
-        blur(d, tmp, ax, 1, xs);
-        blur(d, tmp, h, ax, alongY);
-        blur(d, tmp, ax, layer, zs);
-      }
+  // footprints: what touches the ground near its foot gives a tight dark ring; anything overhead adds a wide faint one
+  for (const s of spec.solids)
+    overTriangles(s, px * 0.9, (x, y, z) => {
+      const i = Math.floor((x - x0) / px),
+        j = Math.floor((z - z0) / px);
+      if (i < 0 || j < 0 || i >= n || j >= n) return;
+      const o = j * n + i,
+        up = y - height[o];
+      if (!(up > -2)) return;
+      over[o] = 1;
+      if (up < 3.4) near[o] = 1;
     });
-    const a = new Uint8Array(cells * 4);
-    for (let q = 0; q < cells; q++) {
-      a[q * 4] = clamp(lum[0][q] * 4, 0, 1) * 255;
-      a[q * 4 + 1] = clamp(lum[1][q] * 4, 0, 1) * 255;
-      a[q * 4 + 2] = clamp(lum[2][q] * 4, 0, 1) * 255;
-      a[q * 4 + 3] = clamp(Math.sqrt(lum[3][q] * 3), 0, 1) * 255;
+  for (let pass = 0; pass < 2; pass++) {
+    blur(near, tmp, n, 1, rows);
+    blur(near, tmp, n, n, cols);
+  }
+  const loom = spread(over, n, 4, tmp),
+    open = new Float32Array(n * n);
+  for (let o = 0; o < n * n; o++) {
+    near[o] = clamp(near[o] * 0.7 + loom[o] * 1.1, 0, 0.92);
+    open[o] = height[o] > -1e8 ? 1 - near[o] : 0;
+  }
+  const back = spread(open, n, 2, tmp);
+  // every rune stroke is a small lamp, as strong as its area
+  const R = spec.runes;
+  for (let i = 0; i + 8 < R.length; i += 9) {
+    const ux = R[i + 3] - R[i],
+      uy = R[i + 4] - R[i + 1],
+      uz = R[i + 5] - R[i + 2],
+      vx = R[i + 6] - R[i],
+      vy = R[i + 7] - R[i + 1],
+      vz = R[i + 8] - R[i + 2],
+      ci = Math.floor(((R[i] + R[i + 3] + R[i + 6]) / 3 - x0) / px),
+      cj = Math.floor(((R[i + 2] + R[i + 5] + R[i + 8]) / 3 - z0) / px);
+    if (ci < 0 || cj < 0 || ci >= n || cj >= n) continue;
+    glow[cj * n + ci] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+  }
+  if (R.length)
+    for (let pass = 0; pass < 4; pass++) {
+      blur(glow, tmp, n, 1, rows);
+      blur(glow, tmp, n, n, cols);
     }
-    this.air = new THREE.Data3DTexture(a, ax, ay, ax);
-    this.air.format = THREE.RGBAFormat;
-    this.air.magFilter = this.air.minFilter = THREE.LinearFilter;
-    this.air.wrapS = this.air.wrapT = this.air.wrapR = THREE.ClampToEdgeWrapping;
-    this.air.unpackAlignment = 1;
-    this.air.needsUpdate = true;
-    this.ms = performance.now() - t0;
+  const data = new Uint8Array(n * n * 4);
+  for (let o = 0; o < n * n; o++) {
+    const on = height[o] > -1e8;
+    data[o * 4] = (1 - near[o]) * 255;
+    data[o * 4 + 1] = on ? 8 + clamp((height[o] - g0) / gh, 0, 1) * 247 : 0;
+    data[o * 4 + 2] = clamp(back[o], 0, 1) * 255;
+    data[o * 4 + 3] = clamp(Math.sqrt(glow[o] * 0.5), 0, 1) * 255;
   }
-  dispose() {
-    this.ground.dispose();
-    this.air.dispose();
+  return { n, x0, z0, width, ground: spec.ground, data };
+}
+/** The canyon floor as one more map, straight from its grid of heights (`n` a side, `width` metres across, centred on x 0 and
+    z `midZ`). Hollows are shaded by how far they sit below the ground around them, and alpha holds the glow of the lava. */
+export function bakeFloor(bed: ArrayLike<number>, n: number, width: number, midZ: number, lava: number, top: number): IsleMap {
+  const cell = width / (n - 1),
+    h = Float32Array.from(bed, y => Math.max(y, lava)),
+    around = Float32Array.from(h),
+    glow = Float32Array.from(bed, y => (y < lava + 0.5 ? 1 : 0)),
+    tmp = new Float32Array(n),
+    rows = range(n, j => j * n),
+    cols = range(n, i => i),
+    data = new Uint8Array(n * n * 4);
+  for (let pass = 0; pass < 3; pass++) {
+    blur(around, tmp, n, 1, rows);
+    blur(around, tmp, n, n, cols);
+    blur(glow, tmp, n, 1, rows);
+    blur(glow, tmp, n, n, cols);
   }
+  for (let o = 0; o < n * n; o++) {
+    data[o * 4] = (1 - clamp((around[o] - h[o]) / 16, 0, 0.8)) * 255;
+    data[o * 4 + 1] = 8 + clamp((h[o] - lava) / (top - lava), 0, 1) * 247;
+    data[o * 4 + 3] = Math.sqrt(Math.min(glow[o] * 1.6, 1)) * 255;
+  }
+  // a texel is centred on each point of the grid
+  return { n, x0: -width / 2 - cell / 2, z0: midZ - width / 2 - cell / 2, width: width + cell, ground: [lava, top - lava], data, lava: true };
+}
+/** Ground height at a spot on a baked island, to the nearest step of its height channel, or -Infinity off the island. */
+export function heightAt(m: IsleMap, x: number, z: number) {
+  const i = Math.floor(((x - m.x0) / m.width) * m.n),
+    j = Math.floor(((z - m.z0) / m.width) * m.n);
+  if (i < 0 || j < 0 || i >= m.n || j >= m.n) return -Infinity;
+  const g = m.data[(j * m.n + i) * 4 + 1];
+  return g ? m.ground[0] + ((g - 8) / 247) * m.ground[1] : -Infinity;
+}
+/** How open the ground is at a spot on a baked island, 0 to 1: for things that are placed, like grass, not drawn with the
+    patina shader. */
+export function openAt(m: IsleMap, x: number, z: number) {
+  const i = Math.floor(((x - m.x0) / m.width) * m.n),
+    j = Math.floor(((z - m.z0) / m.width) * m.n);
+  return i < 0 || j < 0 || i >= m.n || j >= m.n ? 1 : m.data[(j * m.n + i) * 4] / 255;
+}
+
+/** Every island's map in one square texture, and where each one went: `rects[i]` is the corner and the side of island i's
+    map, as fractions of the texture. */
+export function packIsles(maps: readonly IsleMap[]) {
+  const order = maps.map((_, i) => i).sort((a, b) => maps[b].n - maps[a].n),
+    place = new Array<[number, number]>(maps.length);
+  let size = 256;
+  for (; ; size += 128) {
+    let x = 0,
+      y = 0,
+      row = 0,
+      fits = true;
+    for (const i of order) {
+      const n = maps[i].n;
+      if (x + n > size) {
+        x = 0;
+        y += row;
+        row = 0;
+      }
+      if (y + n > size) {
+        fits = false;
+        break;
+      }
+      place[i] = [x, y];
+      x += n;
+      row = Math.max(row, n);
+    }
+    if (fits) break;
+  }
+  // empty space reads as open ground with no island under it
+  const data = new Uint8Array(size * size * 4);
+  for (let o = 0; o < data.length; o += 4) data[o] = 255;
+  maps.forEach((m, i) => {
+    const [px, py] = place[i];
+    for (let j = 0; j < m.n; j++) data.set(m.data.subarray(j * m.n * 4, (j + 1) * m.n * 4), ((py + j) * size + px) * 4);
+  });
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return { texture, rects: maps.map((m, i) => [place[i][0] / size, place[i][1] / size, m.n / size] as const) };
 }

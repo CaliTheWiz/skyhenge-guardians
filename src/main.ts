@@ -7,6 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SunShafts } from './post';
+import { SUN } from './textures';
 import {
   CAMERA,
   CFG,
@@ -540,6 +542,11 @@ export class GameManager {
   composer!: EffectComposer;
   bloom!: UnrealBloomPass;
   grade!: ShaderPass;
+  shafts!: SunShafts;
+  /** Where the lens pointed last frame, and how long a turn's blur is on this device right now (0 for none). */
+  private readonly turnWas = new THREE.Vector3(0, 0, -1);
+  private readonly turnAt = new THREE.Vector3();
+  private turnBlur = 1;
   W = 0;
   H = 0;
   dirty = false;
@@ -584,8 +591,8 @@ export class GameManager {
     const r = this.renderer;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was folded into this type in current three.js; this is the soft filter
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.0;
+    r.toneMapping = THREE.NeutralToneMapping; // keeps colours rich right up to white, where the filmic curve washed them out
+    r.toneMappingExposure = 0.94;
     r.info.autoReset = false;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 1800);
@@ -888,7 +895,7 @@ export class GameManager {
     for (const c of [...this.scene.children]) disposeObject(c);
     PropBatch.all.clear();
     for (const t of this.world.envTargets) t.dispose();
-    this.world.light.dispose();
+    this.world.lightMap.dispose();
     for (const p of this.composer.passes) p.dispose();
     this.composer.dispose();
     this.renderer.renderLists.dispose();
@@ -924,6 +931,8 @@ export class GameManager {
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: TOUCH_DEVICE ? MOBILE_GPU.samples : 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.shafts = new SunShafts(TOUCH_DEVICE ? 10 : 18, TOUCH_DEVICE ? 4 : 2.5);
+    this.composer.addPass(this.shafts);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 1.15);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -936,12 +945,16 @@ export class GameManager {
         uVeil: { value: 0 },
         uAsp: { value: 1 },
         uRip: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uPx: { value: new THREE.Vector2(0.001, 0.001) },
+        uSharp: { value: 0.5 },
+        uTurn: { value: new THREE.Vector2() },
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader: `
         uniform sampler2D tDiffuse;
-        uniform float uFast,uHurt,uAsp,uEcl,uVeil;
+        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp;
         uniform vec4 uRip;
+        uniform vec2 uPx,uTurn;
         varying vec2 vUv;
         void main(){
           vec2 d=vUv-.5;
@@ -961,9 +974,21 @@ export class GameManager {
             for(int i=0;i<8;i++) b+=texture2D(tDiffuse,.5+d*(1.-(float(i)+j)*.0052*uFast)).rgb;
             c=mix(c,b/8.,smoothstep(.05,.30,r)*uFast);
           }
+          float turn=dot(uTurn,uTurn);
+          if(turn>2e-7){ // the camera turned: the world smears along the turn, and the ship in the middle stays sharp
+            vec3 b=c;
+            float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+            for(int i=0;i<${TOUCH_DEVICE ? 5 : 8};i++) b+=texture2D(tDiffuse,uv+uTurn*((float(i)+j)/${TOUCH_DEVICE ? 5 : 8}.-.5)).rgb;
+            vec2 q=(vUv-vec2(.5,.42))*vec2(uAsp,1.);
+            c=mix(c,b/${TOUCH_DEVICE ? 6 : 9}.,smoothstep(2e-7,8e-6,turn)*(1.-exp(-dot(q,q)*9.)));
+          }
+          if(uSharp>.01){ // crisper detail: each point is pushed away from the average of its neighbours, a little
+            vec3 n=texture2D(tDiffuse,uv+vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,uv-vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,uv+vec2(0.,uPx.y)).rgb+texture2D(tDiffuse,uv-vec2(0.,uPx.y)).rgb;
+            c=max(c+clamp(c-n*.25,-.12,.12)*uSharp*(1.-uFast)*(1.-smoothstep(2e-7,8e-6,turn)),0.);
+          }
           float l=dot(c,vec3(.3,.59,.11));
           c=mix(c*vec3(.97,.98,1.06), c*vec3(1.03,1.0,.96), smoothstep(.15,.75,l));
-          c=mix(vec3(l),c,1.08);
+          c=mix(c,c*c*(3.-2.*c),.38); // a gentle film curve: deeper shade, cleaner light
           c=mix(c, clamp((c-.40)*1.22+.385, 0., 1.)*vec3(1.02,.97,1.05), uEcl); // eclipse: deeper blacks, hotter highlights
           c*=1.-smoothstep(.16,.62,r)*.42;
           c=mix(c,vec3(.85,.08,.22),smoothstep(.10,.5,r)*uHurt*.6);
@@ -987,9 +1012,12 @@ export class GameManager {
     this.composer.setPixelRatio(dpr * k);
     this.composer.setSize(w, h);
     if (low) this.bloom.setSize(w * dpr * k * low.bloom, h * dpr * k * low.bloom); // glow is soft anyway; phones render it smaller
+    this.turnBlur = low ? low.turn : 1;
+    this.shafts.power = low && !low.shafts ? 0 : 0.45;
     this.W = w;
     this.H = h;
     this.grade.uniforms.uAsp.value = w / h;
+    this.grade.uniforms.uPx.value.set(1 / (w * dpr * k), 1 / (h * dpr * k));
     this.dirty = true;
     this.rig.uprightFov = w / h < 1.15 ? Math.min(92, (2 * Math.atan(Math.tan(0.44) / (w / h)) * 180) / Math.PI) : 0;
     this.stageTitle();
@@ -4038,6 +4066,7 @@ export class GameManager {
     }
     this.skiff.trail(sdt, this.camera.position);
     this.world.followSun(this.skiff.view, -Math.sin(this.rig.yaw), -Math.cos(this.rig.yaw));
+    this.world.lightAt(this.skiff.pos);
     this.world.followRim(this.camera);
     this.world.dive(this.camera.position.y);
     this.grade.uniforms.uVeil.value = Math.max(this.world.veil(this.camera.position), this.haze);
@@ -4076,7 +4105,21 @@ export class GameManager {
     }
     a.falls(0.16 * smooth(75, 8, bd), a.panOf(best.x, best.z));
   }
+  /** How far the picture slid across the screen since the last frame because the camera turned, for the blur of a turn.
+      Only the turn counts: the ship sits still in front of the lens, and the lens moving forward is the speed blur's job. */
+  private turned() {
+    const e = this.camera.matrixWorld.elements,
+      u = this.grade.uniforms.uTurn.value as THREE.Vector2,
+      p = this.turnAt.copy(this.turnWas).multiplyScalar(500).add(this.camera.position).project(this.camera),
+      cut = Math.abs(p.z) > 1 || Math.hypot(p.x, p.y) > 0.5, // a jump to somewhere else is a cut, not a turn
+      k = cut || CALM || !this.flying ? 0 : 0.5 * this.turnBlur;
+    u.set(clamp(p.x * k, -0.02, 0.02), clamp(p.y * k, -0.02, 0.02));
+    this.turnWas.set(-e[8], -e[9], -e[10]);
+  }
   draw() {
+    this.camera.updateMatrixWorld();
+    this.turned();
+    this.shafts.aim(this.camera, SUN, (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse));
     PropBatch.syncAll();
     this.renderer.info.reset();
     this.composer.render();

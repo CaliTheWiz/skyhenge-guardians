@@ -28,7 +28,6 @@ import {
   shieldMaterial,
   plasmaMaterial,
   sightlineMaterial,
-  surfaceMaterial,
 } from './textures';
 import {
   GeoBatch,
@@ -72,7 +71,8 @@ import type {
   WardenNode,
 } from './types';
 import { CRAFTS } from './crafts';
-import { patinaGlow, patinaMaterial } from './patina';
+import { OBSIDIAN, patinaGlow, patinaMaterial } from './patina';
+import { carveGeometry } from './bake';
 import { RELICS } from './relics';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
@@ -99,9 +99,6 @@ export class PlayerSkiff {
   root!: THREE.Group;
   paint!: THREE.MeshStandardMaterial;
   brass!: THREE.MeshStandardMaterial;
-  /** The Kestrel's paint and gold, in the patina shader. */
-  lacquer!: THREE.MeshStandardMaterial;
-  gilt!: THREE.MeshStandardMaterial;
   gem!: THREE.MeshStandardMaterial;
   film!: THREE.MeshStandardMaterial;
   glow!: THREE.MeshBasicMaterial;
@@ -231,14 +228,15 @@ export class PlayerSkiff {
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
     this.scene.add(this.root);
-    this.paint = surfaceMaterial('metal', {
-      vertexColors: true,
-      metalness: 0.16,
-      emissive: 0xffffff,
-      emissiveIntensity: 0,
-      envMapIntensity: 1.15,
-    });
-    this.brass = surfaceMaterial('metal', { color: 0xe0a356, metalness: 1, envMapIntensity: 1.7 });
+    // every hull is lacquer over gold, in the patina shader the islands and the bosses use: chips in the paint show the gold
+    this.paint = patinaMaterial(
+      'metal',
+      { metalness: 0.16, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.15 },
+      { wear: 1, dirt: 1, under: 1, chip: 1, tone: [0.66, 0.94] },
+      null,
+      'mesh',
+    );
+    this.brass = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh');
     this.gem = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.72, flatShading: true, envMapIntensity: 3 });
     this.film = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -252,17 +250,8 @@ export class PlayerSkiff {
     });
     this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const mats = (this.mats = { paint: this.paint, gold: this.brass, gem: this.gem, film: this.film, glow: this.glow });
-    // the Kestrel is the showcase ship: the same lacquer and gold, in the patina shader the island and the Gatekeeper use
-    this.lacquer = patinaMaterial(
-      'metal',
-      { metalness: 0.16, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.15 },
-      { wear: 1, dirt: 1, under: 1, chip: 1, tone: [0.66, 0.94] },
-      null,
-      'mesh',
-    );
-    this.gilt = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh');
     this.bodies = {
-      interceptor: CRAFTS.interceptor({ ...mats, paint: this.lacquer, gold: this.gilt }),
+      interceptor: CRAFTS.interceptor(mats),
       vanguard: CRAFTS.vanguard(mats),
       phantom: CRAFTS.phantom(mats),
       orrery: CRAFTS.orrery(mats),
@@ -426,6 +415,7 @@ export class PlayerSkiff {
     this.st = CHASSIS_CONFIGS[kind];
     const b = (this.body = skin === 'relic' ? this.relic(kind) : this.bodies[kind]);
     for (const h of [...Object.values(this.bodies), ...this.relics.values()]) h.group.visible = h === b;
+    b.dress();
     if (kind === 'phantom') {
       // the decoy a blink leaves behind looks like whatever is being flown
       this.decoy.geometry.dispose();
@@ -933,8 +923,6 @@ export class PlayerSkiff {
     this.decoyU.uA.value = damp(this.decoyU.uA.value, this.lureT > 0 ? 1.3 : 0, 9, dt);
     this.paint.emissive.setRGB(1 - ph * 0.45, 1 - ph * 0.75, 1);
     this.paint.emissiveIntensity = Math.max(this.flash * 0.9, ph * 0.55);
-    this.lacquer.emissive.copy(this.paint.emissive);
-    this.lacquer.emissiveIntensity = this.paint.emissiveIntensity;
     const pw = clamp(this.speed / this.st.cruise, 0, 1);
     // colour story: the ship's own aether at cruise, white-gold as drift charge fills, coral-gold on burst
     const h = this.burst > 0 ? 1 : this.charge,
@@ -944,8 +932,8 @@ export class PlayerSkiff {
       b = lerp(gb, 0.5, h),
       k = 0.55 + pw * 0.35 + this.boostVis * 0.55;
     this.glow.color.setRGB(r * k * 0.72 + 0.1, g * k * 0.72 + 0.1, b * k * 0.72 + 0.1);
-    patinaGlow(this.lacquer).copy(this.glow.color).multiplyScalar(1.8); // the glowing strips light the hull around them
-    patinaGlow(this.gilt).copy(patinaGlow(this.lacquer));
+    patinaGlow(this.paint).copy(this.glow.color).multiplyScalar(1.8); // the glowing strips light the hull around them
+    patinaGlow(this.brass).copy(patinaGlow(this.paint));
     for (const p of this.pods) {
       p.grp.rotation.set(-this.accel * 0.004 - this.boostVis * 0.05, this.steer * 0.42, 0);
       p.fm.uniforms.uL.value = 0.9 + pw * 1.8 + this.boostVis * 3 + this.driftVis * 0.7;
@@ -1165,17 +1153,25 @@ export class CrystalField {
     g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3));
     planarUV(g, SURFACE.obsidian.scale);
     g.computeVertexNormals();
+    carveGeometry(g, 0.12);
     const core = new THREE.IcosahedronGeometry(1.25, 0);
     core.scale(1, 1.75, 1);
     const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
     beamG.translate(0, 35, 0); // reaches down as well, so the high ones can be seen from below
     const sat = new THREE.OctahedronGeometry(0.8, 0);
     sat.scale(0.7, 1.6, 0.7);
-    const satM = surfaceMaterial('obsidian', { color: 0x1b1030, emissive: 0xff2a66, emissiveIntensity: 0.5, envMapIntensity: 2 });
-    // cracked shells lose plates and splay open; every crystal carries its own open / crack / hit values
-    const shellM = surfaceMaterial(
+    const satM = patinaMaterial(
       'obsidian',
-      { color: 0x1a1030, envMapIntensity: 2.3 },
+      { color: 0x1b1030, emissive: 0xff2a66, emissiveIntensity: 0.5, envMapIntensity: 2, vertexColors: false },
+      OBSIDIAN,
+      null,
+      'prop',
+    );
+    // cracked shells lose plates and splay open; every crystal carries its own open / crack / hit values
+    const shellM = patinaMaterial(
+      'obsidian',
+      { color: 0x1a1030, envMapIntensity: 2.3, vertexColors: false },
+      OBSIDIAN,
       s => {
         s.vertexShader =
           'attribute vec3 aDir, aState; varying float vIn, vHit;\n' +
@@ -1637,7 +1633,7 @@ export class SentinelSquad {
     this.audio = audio;
     this.kills = 0;
     this.deflects = 0;
-    const obs = surfaceMaterial('obsidian', { vertexColors: true, envMapIntensity: 2.3 });
+    const obs = patinaMaterial('obsidian', { envMapIntensity: 2.3 }, OBSIDIAN, null, 'prop');
     const body = new GeoBatch(seeded(31), SURFACE.obsidian.scale);
     body.add(new THREE.IcosahedronGeometry(1, 0), M(0, 0, 0, 0, 0.3, 0, 0.95, 1.15, 1.05), 0x1c1430, { jitter: 0.25 });
     body.add(new THREE.ConeGeometry(0.42, 1.7, 5), M(0, 1.55, -0.2, -0.25), 0x241a3c, { jitter: 0.2 });
@@ -1663,8 +1659,8 @@ export class SentinelSquad {
     laserG.translate(0, 0, 0.5);
     const n = POSTS.length,
       kit = {
-        hulls: new PropBatch(scene, bg, obs, n, { shadow: true }),
-        blades: new PropBatch(scene, kg, obs, n * 4, { shadow: true }),
+        hulls: new PropBatch(scene, carveGeometry(bg, 0.1), obs, n, { shadow: true }),
+        blades: new PropBatch(scene, carveGeometry(kg, 0.05), obs, n * 4, { shadow: true }),
         eyes: new PropBatch(scene, eyeG, new THREE.MeshBasicMaterial(), n, { tint: true }),
         laserG,
         shields,

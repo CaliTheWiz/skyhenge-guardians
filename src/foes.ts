@@ -4,7 +4,9 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, rand, seeded, smooth } from './config';
 import { CANYON, CRYSTALS, TURRETS } from './layout';
-import { SURFACE, TIME, rayMaterial, surfaceMaterial } from './textures';
+import { SURFACE, TIME, rayMaterial } from './textures';
+import { carveGeometry } from './bake';
+import { OBSIDIAN, PLATE, patinaMaterial } from './patina';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
@@ -96,7 +98,7 @@ export class FoePack {
     this.fx = fx;
     this.audio = audio;
     const rng = seeded(77),
-      obs = surfaceMaterial('obsidian', { vertexColors: true, envMapIntensity: 2.3 }),
+      obs = patinaMaterial('obsidian', { envMapIntensity: 2.3 }, OBSIDIAN, null, 'prop'),
       batch = () => new GeoBatch(rng, SURFACE.obsidian.scale);
     // flanker: a forward-swept knife of a thing
     const wing = batch();
@@ -141,14 +143,14 @@ export class FoePack {
       }
     const eye = new THREE.IcosahedronGeometry(0.4, 1),
       n = COUNT.flanker + COUNT.turret + COUNT.brute;
-    const wings = new PropBatch(scene, wing.build(), obs, COUNT.flanker, { shadow: true }),
-      plinths = new PropBatch(scene, plinth.build(), obs, COUNT.turret, { shadow: true }),
-      heads = new PropBatch(scene, head.build(), obs, COUNT.turret, { shadow: true }),
-      hulks = new PropBatch(scene, hulk.build(), obs, COUNT.brute, { shadow: true }),
+    const wings = new PropBatch(scene, carveGeometry(wing.build(), 0.12), obs, COUNT.flanker, { shadow: true }),
+      plinths = new PropBatch(scene, carveGeometry(plinth.build(), 0.16), obs, COUNT.turret, { shadow: true }),
+      heads = new PropBatch(scene, carveGeometry(head.build(), 0.14), obs, COUNT.turret, { shadow: true }),
+      hulks = new PropBatch(scene, carveGeometry(hulk.build(), 0.22), obs, COUNT.brute, { shadow: true }),
       plates = new PropBatch(
         scene,
-        slab.build(),
-        surfaceMaterial('metal', { vertexColors: true, metalness: 0.75, envMapIntensity: 1.6 }),
+        carveGeometry(slab.build(), 0.14),
+        patinaMaterial('metal', { metalness: 0.75, envMapIntensity: 1.6 }, PLATE, null, 'prop'),
         COUNT.brute,
         {
           shadow: true,

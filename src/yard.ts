@@ -105,11 +105,7 @@ export class Yard {
   private readonly lamps: THREE.Mesh[] = [];
   private readonly mats: HullMaterials;
   private seed = 5;
-  /** `patina` is for a hull whose paint and gold are patina materials: its creases, edges and glow are baked in done(). */
-  constructor(
-    mats: HullMaterials,
-    private readonly patina = false,
-  ) {
+  constructor(mats: HullMaterials) {
     this.mats = mats;
   }
   hinge(x = 0, y = 0, z = 0, parent: THREE.Object3D = this.group) {
@@ -175,34 +171,40 @@ export class Yard {
     grp.add(new THREE.Mesh(geo, fm));
     this.pods.push({ grp, fm, s: k });
   }
-  /** Shade where parts meet, sharp edges to wear, and the reach of the hull's own glowing strips, all at rest pose. */
+  /** Shade where parts meet, sharp edges to wear, and the reach of the hull's own glowing strips, all at rest pose. The pose
+      is noted now; the work waits until the hull is first flown, so loading pays for one ship and not for all of them. */
   private bake() {
     const solid = this.skin.filter(m => m.material !== this.mats.film),
       soups = solid.map(placed),
-      all = new Float32Array(soups.reduce((n, s) => n + s.length, 0)),
       lamps = this.lamps.flatMap(m => Array.from(placed(m)));
-    let o = 0;
-    for (const s of soups) {
-      all.set(s, o);
-      o += s.length;
-    }
-    const v = Voxels.around(all, 0.08);
-    v.addTriangles(all);
-    solid.forEach((m, i) => {
-      if (m.material !== this.mats.paint && m.material !== this.mats.gold) return;
-      dressGeometry(m.geometry, {
-        edge: m.material === this.mats.gold ? 0.05 : 0.1,
-        shade: v.shadeMesh(soups[i], undefined, 7),
-        glow: glowOn(soups[i], lamps, 1.6),
+    let todo = true;
+    return () => {
+      if (!todo) return;
+      todo = false;
+      const all = new Float32Array(soups.reduce((n, s) => n + s.length, 0));
+      let o = 0;
+      for (const s of soups) {
+        all.set(s, o);
+        o += s.length;
+      }
+      const v = Voxels.around(all, 0.08);
+      v.addTriangles(all);
+      solid.forEach((m, i) => {
+        if (m.material !== this.mats.paint && m.material !== this.mats.gold) return;
+        dressGeometry(m.geometry, {
+          edge: m.material === this.mats.gold ? 0.05 : 0.1,
+          shade: v.shadeMesh(soups[i], undefined, 7),
+          glow: glowOn(soups[i], lamps, 1.6),
+        });
       });
-    });
+      soups.length = lamps.length = 0;
+    };
   }
   done(gun: RGB, flex: (m: HullMotion) => void): Hull {
     flex({ t: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, dt: 0 });
     this.group.updateMatrixWorld(true);
-    if (this.patina) this.bake();
     const holo: Part[] = this.skin.map(m => [m.geometry, m.matrixWorld.clone()] as const);
-    return { group: this.group, pods: this.pods, holo, gun, flex };
+    return { group: this.group, pods: this.pods, holo, gun, flex, dress: this.bake() };
   }
 }
 /** Every corner of a mesh where it sits in the finished hull, as one flat list. */
