@@ -11,6 +11,7 @@ import { SunShafts } from './post';
 import { SUN } from './textures';
 import {
   CAMERA,
+  BOSS,
   CFG,
   CHASSIS_CONFIGS,
   FACE,
@@ -1680,7 +1681,7 @@ export class GameManager {
     getEl('skinRelic').setAttribute('aria-checked', String(relic));
     getEl('skinRelic').classList.toggle('locked', !open);
     getEl('skinName').textContent = st.relic;
-    getEl('say').textContent = relic && !open ? `Preview. Beat the Aether Warden in the ${st.name} to unlock this skin` : st.say;
+    getEl('say').textContent = relic && !open ? `Preview. Beat the ${BOSS.warden} in the ${st.name} to unlock this skin` : st.say;
     getEl('ships')
       .querySelector(`[data-k="${k}"] path`)
       ?.setAttribute('d', st.glyph[relic && open ? 'relic' : 'craft']);
@@ -1984,10 +1985,10 @@ export class GameManager {
     this.audio.dread = true;
     this.rig.shake(1);
     this.lastTick = 99;
-    getEl('bossName').textContent = 'The Gatekeeper';
+    getEl('bossName').textContent = `The ${BOSS.keeper}`;
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.keeperTime + ' s');
-    this.hud.toast('The Gatekeeper wakes. Break the four crystal shackles on its body', 3600);
+    this.hud.toast(`The ${BOSS.keeper} wakes. Break the four crystal shackles on its body`, 3600);
   }
   /** The first time it goes under, say what the boiling lava means. */
   warnLeap() {
@@ -2029,7 +2030,7 @@ export class GameManager {
       this.earn(2500);
       this.lock = null;
       getEl('boss').classList.remove('on');
-      this.hud.toast('The Gatekeeper is free. Watch it go', 2600);
+      this.hud.toast(`The ${BOSS.keeper} is free. Watch it go`, 2600);
     }
   }
   /** The freed serpent is gone up through the cloud layer: the clouds tear open, the wind columns come up, and the second half begins. */
@@ -2056,7 +2057,7 @@ export class GameManager {
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
     this.stage = 'warden';
-    getEl('bossName').textContent = 'The Aether Warden';
+    getEl('bossName').textContent = `The ${BOSS.warden}`;
     this.time += CFG.bossTime;
     this.eclipseTo = 1;
     this.fsm.to(STATE.BOSS_INTRO);
@@ -2070,7 +2071,7 @@ export class GameManager {
     this.fx.shock(h.x, 9, h.z, 80, 1.6, 1.3, 0.35, 0.75);
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
-    this.hud.toast('The Aether Warden wakes', 3000);
+    this.hud.toast(`The ${BOSS.warden} wakes`, 3000);
     this.checkpoint = { score: this.score, at: 'warden' };
   }
   /** The Warden moves the fight on: say where, and hand over some time for the trip. */
@@ -2092,7 +2093,7 @@ export class GameManager {
       dive: 'It is falling into the canyon. Follow it down',
       deep: 'It feeds on the lava. Break its three pylons',
       rise: 'It is climbing back to the altar. Finish it there',
-      last: 'Last stand. The Gatekeeper came back to help you',
+      last: `Last stand. The ${BOSS.keeper} came back to help you`,
     };
     const line = say[phase];
     if (line) this.hud.toast(line, 3600);
@@ -2202,7 +2203,7 @@ export class GameManager {
       old = won ? this.oldBest : this.ghost.best ? this.ghost.best.time : null,
       fmt = fmtTime,
       boss = this.stage === 'warden';
-    getEl('sHead').textContent = won ? 'Warden defeated' : why === 'time' ? 'Out of time' : 'Skiff lost';
+    getEl('sHead').textContent = won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
     const m = won && this.medal,
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
     getEl('sSay').textContent = won
@@ -2219,8 +2220,8 @@ export class GameManager {
         ? `The brow crystal had ${Math.ceil(this.keeper.health * 100)}% left. Send its shots back to stagger it, and stay clear of the boiling lava.`
         : boss
           ? this.warden.core.alive || this.warden.moving
-            ? `The Warden had ${Math.ceil(this.warden.health * 100)}% of its core left. Rolling a shot back hits far harder than the cannon.`
-            : `${this.warden.nodesLeft} ${this.warden.phase === 'deep' ? 'pylon' : 'anchor'}${this.warden.nodesLeft > 1 ? 's' : ''} still fed the Warden. Follow the tethers to find them, and stay off the marked paths.`
+            ? `The ${BOSS.warden} had ${Math.ceil(this.warden.health * 100)}% of its core left. Rolling a shot back hits far harder than the cannon.`
+            : `${this.warden.nodesLeft} ${this.warden.phase === 'deep' ? 'pylon' : 'anchor'}${this.warden.nodesLeft > 1 ? 's' : ''} still fed the ${BOSS.warden}. Follow the tethers to find them, and stay off the marked paths.`
           : why === 'time'
             ? `${left} crystal${left > 1 ? 's' : ''} left standing. Every crystal you break adds ${CFG.soulTime} seconds, and speed rings save plenty more.`
             : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
@@ -2254,9 +2255,9 @@ export class GameManager {
     getEl('wear').textContent = `Wear the ${this.skiff.st.relic}`;
     getEl('carry').hidden = !this.checkpoint || won;
     getEl('carry').textContent = {
-      keeper: 'Continue from the Gatekeeper',
+      keeper: `Continue from the ${BOSS.keeper}`,
       islands: 'Continue from the islands',
-      warden: 'Continue from the Warden',
+      warden: `Continue from the ${BOSS.warden}`,
     }[this.checkpoint?.at ?? 'islands'];
     getEl('again2').classList.toggle('main', !this.checkpoint || won);
     this.offerPost({ id: runId(), score: this.score, time: won ? used : null, chassis: this.ship });

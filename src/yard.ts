@@ -89,14 +89,6 @@ export function panel(b: GeoBatch, k: number, a: Chord, c: Chord, top: number, u
   facets(b, pts, [[0, 1, 4], [1, 5, 4], [1, 2, 5], [2, 6, 5]], top); // prettier-ignore
   facets(b, pts, [[0, 4, 3], [3, 4, 7], [3, 7, 2], [2, 7, 6], [0, 3, 1], [1, 3, 2], [4, 5, 7], [5, 6, 7]], under); // prettier-ignore
 }
-/** The same skin facing the other way, for shells you can see the inside of. */
-export function inside(g: THREE.BufferGeometry) {
-  const f = g.toNonIndexed(),
-    p = f.attributes.position.array;
-  for (let i = 0; i < p.length; i += 9) for (let q = 0; q < 3; q++) [p[i + q], p[i + 3 + q]] = [p[i + 3 + q], p[i + q]];
-  return f;
-}
-
 /** Collects one hull: `on(parent)` opens batches for a moving piece, `seal` turns them into meshes. */
 export class Yard {
   readonly group = new THREE.Group();
