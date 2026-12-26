@@ -125,7 +125,8 @@ small on purpose:
 - A name players read lives in one place: `name`, `relic` and `tip` in `CHASSIS_CONFIGS`, and `BOSS`, both in
   `src/config.ts`. `index.html`, the manifest and the README repeat the boss names in plain text. Nothing saved holds a
   name, so a rename never touches saves.
-- Enemies, moves, bombs and the target scores kept their names. The Arrow's boost is still called Stoop.
+- Enemies, moves, bombs and the target scores kept their names, with one exception: the Arrow's boost was Stoop, a falcon's
+  word, and is now Dive. Its handling is still `trait: 'stoop'` in the code.
 
 ### Ships
 
