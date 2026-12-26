@@ -40,7 +40,7 @@ export class SunShafts extends Pass {
           float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
           vec3 sum = vec3(0.);
           for (int i = 0; i < ${taps}; i++) {
-            float t = (float(i) + jit) / ${taps}.;
+            float t = (float(i) + jit * .35) / ${taps}.; // a little jitter hides the steps; much of it shows as grain once the small buffer is stretched
             vec2 uv = vUv + d * t;
             vec3 c = texture2D(tDiffuse, clamp(uv, .002, .998)).rgb;
             float open = smoothstep(uCut, uCut * 1.7, max(c.r, max(c.g, c.b)));
