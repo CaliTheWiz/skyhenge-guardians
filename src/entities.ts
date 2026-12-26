@@ -160,6 +160,9 @@ export class PlayerSkiff {
   veer = 0;
   /** The Scarab's engine, 0 cold to 1 wound up. */
   revs = 0;
+  /** How far the stick was last pushed, 0 to 1, kept for a moment after it comes back: see `step`. */
+  private reach = 0;
+  private reachT = 0;
   private look = 0;
   /** The last two seconds, ten samples each: x, y, z, hull. Lets the Orrery step back into them. */
   private readonly past = new Float32Array(20 * 4);
@@ -464,6 +467,7 @@ export class PlayerSkiff {
     this.spool = 0;
     this.veer = 0;
     this.revs = 0;
+    this.reach = this.reachT = 0;
     this.pastN = 0;
     this.smoke = 0;
     this.flow = 1;
@@ -676,8 +680,19 @@ export class PlayerSkiff {
     let top = this.burst > 0 ? st.boost + 24 * this.burstPow : this.boosting ? st.boost : st.cruise;
     // the Orrery circles at its full speed for as long as the stick is pushed sideways
     const circling = st.trait === 'flywheel' && Math.abs(inp.steer) > 0.12,
-      braking = jet && inp.throttle < 0;
-    let wf = braking ? 0 : inp.throttle * (inp.throttle < 0 ? st.ways[0] : 1),
+      // pulling back means the stick is further back than it is sideways. A thumb sweeping from one side to the other
+      // dips a little behind the middle on the way, and that must not count as braking
+      back = inp.throttle < -0.15 && -inp.throttle >= Math.abs(inp.steer),
+      braking = jet && back,
+      // how far the stick is pushed, whichever way: the share of its top speed a ship may keep while it is steered. It is
+      // remembered for a moment, so that crossing the middle on the way from one side to the other is not letting go
+      far = Math.min(1, 1.3 * len(inp.throttle, inp.steer));
+    if (far >= this.reach || far > 0.5) {
+      this.reach = far;
+      this.reachT = 0.2;
+    } else if ((this.reachT -= dt) <= 0) this.reach = far;
+    const reach = this.reach;
+    let wf = braking ? 0 : jet ? Math.max(0, inp.throttle) : inp.throttle * (inp.throttle < 0 ? st.ways[0] : 1),
       ws = jet ? 0 : -inp.steer * (circling ? 1 : st.ways[1]),
       wu = inp.lift * st.ways[2];
     if (push && Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05 && !braking) wf = 1; // boost alone means go
@@ -688,6 +703,10 @@ export class PlayerSkiff {
       if (lean > FLIGHT.bankDead)
         this.veer +=
           Math.sign(this.steer) * ((lean - FLIGHT.bankDead) / (1 - FLIGHT.bankDead)) * FLIGHT.bank * (this.boosting && !this.drift ? FLIGHT.bankBoost : 1) * dt;
+      // banking never costs speed. Only the forward part of the stick is thrust, so a thumb that swings from forward to
+      // sideways used to take the thrust away and the jet sank to a stop in the middle of its turn. Now it holds the
+      // speed it has for as long as the stick is pushed any way but back; it still only gains speed from a push forward
+      if (!braking) wf = Math.max(wf, Math.min(reach, clamp(len(f, s) / top, 0, 1)));
     } else if (st.trait === 'flywheel') {
       // straight flight winds it up; turning, stopping and being hit let it run down
       const turn = Math.abs(wrapAngle(yaw - this.look)) / dt;
@@ -714,22 +733,30 @@ export class PlayerSkiff {
       u0 = u,
       grip = this.drift ? st.driftGrip : st.grip;
     if (st.trait === 'glide') {
-      // the Manta: one pace for every direction, so it keeps the course it had whatever you look at
-      const k =
-        this.burst > 0
-          ? 5
-          : this.drift
-            ? st.driftGrip
-            : this.boosting
-              ? st.surge
-              : !wf && !ws
-                ? st.coast
-                : wf * f + ws * s < 0
-                  ? FLIGHT.airbrake
-                  : st.thrust;
-      f = damp(f, wf, k, dt);
-      s = damp(s, ws, k, dt);
-      u = damp(u, 0, k, dt);
+      // the Manta: it keeps the course it had whatever you look at, and the stick bends that course round rather than
+      // replacing it. It used to chase the stick one direction at a time, so a push to the side let its forward speed die
+      // away, and a push from one side to the other counted as flying against itself and put the airbrake on. Now a push
+      // carves: the way it is going swings toward the stick and it keeps its speed. Only pulling back brakes
+      const want = len(wf, ws),
+        has = len(f, s),
+        quick = this.burst > 0 ? 5 : this.drift ? st.driftGrip : this.boosting ? st.surge : 0;
+      if (!want || back || has < 4 || this.drift || this.burst > 0) {
+        const k = quick || (!want ? st.coast : back && wf * f + ws * s <= 0.01 ? FLIGHT.airbrake : st.thrust);
+        f = damp(f, wf, k, dt);
+        s = damp(s, ws, k, dt);
+      } else {
+        const a = Math.atan2(s, f),
+          to = Math.atan2(ws, wf);
+        let d = wrapAngle(to - a);
+        if (Math.abs(d) > 2.6 && a * to < 0) d = -Math.sign(a) * (Math.abs(a) + Math.abs(to)); // straight across: it comes round by the nose
+        const turn = FLIGHT.carve * (quick ? 1.3 : 1) * clamp(want / top, 0.35, 1) * dt,
+          round = a + clamp(d, -turn, turn),
+          aim = Math.max(want, Math.min(has, top * reach)),
+          pace = damp(has, aim, quick || (has < aim ? st.thrust : st.coast), dt);
+        f = Math.cos(round) * pace;
+        s = Math.sin(round) * pace;
+      }
+      u = damp(u, 0, quick || (want ? st.thrust : st.coast), dt);
     } else if (st.trait === 'planted') {
       // the Scarab: its engine winds up while the stick is held, so it creeps and then charges, along or across, and it skids
       // to a stop when the stick is let go. Boost has it wound up at once
