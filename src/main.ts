@@ -1003,13 +1003,14 @@ export class GameManager {
         uPx: { value: new THREE.Vector2(0.001, 0.001) },
         uSharp: { value: 0.5 },
         uTurn: { value: new THREE.Vector2() },
+        uKeep: { value: new THREE.Vector2(0.5, 0.42) },
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader: `
         uniform sampler2D tDiffuse;
         uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp;
         uniform vec4 uRip;
-        uniform vec2 uPx,uTurn;
+        uniform vec2 uPx,uTurn,uKeep;
         varying vec2 vUv;
         void main(){
           vec2 d=vUv-.5;
@@ -1034,8 +1035,8 @@ export class GameManager {
             vec3 b=c;
             float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
             for(int i=0;i<${TOUCH_DEVICE ? 5 : 8};i++) b+=texture2D(tDiffuse,uv+uTurn*((float(i)+j)/${TOUCH_DEVICE ? 5 : 8}.-.5)).rgb;
-            vec2 q=(vUv-vec2(.5,.42))*vec2(uAsp,1.);
-            c=mix(c,b/${TOUCH_DEVICE ? 6 : 9}.,smoothstep(2e-7,8e-6,turn)*(1.-exp(-dot(q,q)*9.)));
+            vec2 q=(vUv-uKeep)*vec2(uAsp,1.); // uKeep is where the ship is on screen: wide wings and a sliding Manta stay sharp too
+            c=mix(c,b/${TOUCH_DEVICE ? 6 : 9}.,smoothstep(2e-7,8e-6,turn)*(1.-exp(-dot(q,q)*5.)));
           }
           if(uSharp>.01){ // crisper detail: each point is pushed away from the average of its neighbours, a little
             vec3 n=texture2D(tDiffuse,uv+vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,uv-vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,uv+vec2(0.,uPx.y)).rgb+texture2D(tDiffuse,uv-vec2(0.,uPx.y)).rgb;
@@ -4297,6 +4298,10 @@ export class GameManager {
       k = cut || CALM || !this.flying ? 0 : 0.5 * this.turnBlur;
     u.set(clamp(p.x * k, -0.02, 0.02), clamp(p.y * k, -0.02, 0.02));
     this.turnWas.set(-e[8], -e[9], -e[10]);
+    if (k) {
+      p.copy(this.skiff.view).project(this.camera);
+      (this.grade.uniforms.uKeep.value as THREE.Vector2).set(clamp(p.x * 0.5 + 0.5, 0.2, 0.8), clamp(p.y * 0.5 + 0.5, 0.2, 0.8));
+    }
   }
   draw() {
     this.camera.updateMatrixWorld();

@@ -242,6 +242,9 @@ small on purpose:
 - **A patina material expects vertex colours.** Pass `vertexColors: false` for a mesh that has none, or it draws black.
 - **A spark with no speed was not drawn.** Sparks are stretched along the way they move, and one standing still had no
   direction, so it vanished. That hid the flankers' wing threads from the day they were written. Fixed in `VFXPool.update`.
+- **A rhythm is counted up, never the clock times a rate that changes.** The ray skin's wing beat was `time * (rate that
+  follows speed)`, so every change of speed threw the wings to a new place in their stroke, worse the longer the game had
+  been open. It showed as a flutter once the Manta began to glide. Add `dt * rate` to a counter each frame instead.
 - **Drawing is batched.** Repeated objects go through `PropBatch` in `src/world.ts`, and shots, sparks and pickups are pooled.
   Create objects once and reuse them, or phones stutter.
 - **GitHub Pages ignores `public/_headers`.** It only does something on hosts such as Netlify or Cloudflare Pages.
