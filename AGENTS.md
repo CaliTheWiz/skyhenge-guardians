@@ -195,6 +195,9 @@ small on purpose:
 - **Judge a skin from behind first.** Pose it through the game's own camera (`LOOK_SHIP=vanguard:relic LOOK_VIEWS=chase
   node tests/look.mjs`) before polishing the side that only the menu shows. A skin that is still from there will read as
   stiff however good it looks side on.
+- **Every skin is open for now.** `SKINS_OPEN` in `src/skins.ts` lets everyone wear every skin. The owner asked for it on
+  2026-12-26, while testing. Real wins are still recorded and saves are untouched, so setting it to `false` brings back
+  earning a skin by beating the Sky Titan in its ship, with every lock where it would have been. Ask before turning it off.
 - **A skin belongs to its ship, not to its name.** Saves record which ships have earned and are wearing a skin
   (`src/skins.ts`), so replacing a skin hands the new one to everyone who had the old one, with no change to saves.
 
