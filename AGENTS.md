@@ -161,9 +161,21 @@ small on purpose:
   owner asked for a cosmic, celestial dragon instead, and said in the same message that the Horned Beetle feels too stiff.
   So this one is built to move: a chain of carved plates, each a hinge on the one before, that swims as it flies. The head
   looks into a turn at once and the turn runs down the body a plate at a time. It keeps the Orrery's orbits as a pearl and a
-  moon circling its chest, and the beam comes from its mouth. The Horned Beetle has not been changed.
+  moon circling its chest, and the beam comes from its mouth.
 - The Star Dragon is about sixty moving pieces, several times any other hull, so only its body plates throw a shadow
   (`shade` in `Yard.piece`). Count the pieces before building another hull like it.
+- **The Scarab's skin is the World Turtle.** It was the Horned Beetle. The owner found the beetle stiff and, after seeing
+  the others, a weaker design. The reason is where the camera sits: you see your ship from behind and a little above, and
+  from there the beetle was a closed dome whose wings only came out during a boost. The turtle is a stone sea turtle with
+  a henge on its shell, and it always has something moving on the side you look at: the fore flippers row in long strokes
+  that run out to their tips, the hind ones paddle and swing over to steer, the tail sways, and five trilithons ride round
+  a crystal on its back. Charging, it pulls its head in under the shell, lays its flippers back, and the stones lean out
+  as their ring spins up. It is 24 moving pieces.
+- **Judge a skin from behind first.** Pose it through the game's own camera (`LOOK_SHIP=vanguard:relic LOOK_VIEWS=chase
+  node tests/look.mjs`) before polishing the side that only the menu shows. A skin that is still from there will read as
+  stiff however good it looks side on.
+- **A skin belongs to its ship, not to its name.** Saves record which ships have earned and are wearing a skin
+  (`src/skins.ts`), so replacing a skin hands the new one to everyone who had the old one, with no change to saves.
 
 ### Effects
 
