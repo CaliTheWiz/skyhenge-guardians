@@ -32,6 +32,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/config.ts` | Tuning: ships, timers, damage, medals |
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
+| `src/tide.ts` | The Tide and its skin, the Inkfin, and the limbs that bend without joints |
+| `src/drafts.ts` | Ships still being drawn up. Only test builds see them; `node tests/drafts.mjs` takes their pictures |
 | `src/entities.ts` | Flight, crystals, drones, the ghost racer |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, bombs and barrels |

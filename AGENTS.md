@@ -72,7 +72,7 @@ shooting. The cost is that one thumb can't hold FIRE and BOOST together. While F
 target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all five, picking each
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks every ship, picking each
 from the menu with a real tap.
 
 ### Keeping your bearings
@@ -109,7 +109,8 @@ small on purpose:
 
 ### Ships
 
-- Five ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+- Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+  The sixth, the Tide, was added on 2026-12-26; a bat and a hummingbird are drawn up in `src/drafts.ts` and not built yet.
 - **Each ship answers the stick its own way**, because the owner wanted the ships to feel more unlike each other. The numbers
   are in `FLIGHT` in `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same
   handling as thumbs.
@@ -121,6 +122,7 @@ small on purpose:
   | Scarab | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Manta | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
   | Orrery | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight spins its speed up |
+  | Tide | In squirts: its engine beats about every 0.7 s. Each beat throws it the way the stick points, faster than it cruises, and then it coasts, slowing and barely steering, until the next. Let go and the beats stop |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Scarab, Manta and
   Orrery sped up and slowed down, and the Orrery circled only with a target locked. The owner flew it and said only the
@@ -147,6 +149,21 @@ small on purpose:
   54, hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
   Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
   follow cruise speed and hull.
+- **The Tide is a squid, and everything about it comes in beats.** The owner asked for a squid, a bat and a hummingbird
+  "without reusing ideas", then said the first models were too much like animals: a regular ship is a real spacecraft that
+  only hints at the creature, and ears, limbs and tentacles belong to the skin. So the Tide is a stone bell flying point
+  first, with a crown of petals for an engine mouth, and the squid itself is its skin, the Inkfin.
+  - The ship tells its hull where the engine is in its beat (`beat` in `HullMotion`), so the petals snap shut on the very
+    frame it squirts. A hull that kept its own time would drift out of step with what the stick feels.
+  - Its boost is the other way round from every other ship's: holding it draws the bell full and all but stops the ship, and
+    letting go launches it, harder the longer the draw. Held past full it goes by itself after a moment, so holding BOOST
+    down still boosts, and the test pilot, which only knows how to hold it, can fly it. A tap is too short a draw to
+    launch, so a tap on BOOST is still only the Space move.
+  - Its whips reach 46 m, the shortest gun in the game, and each crack hauls an enemy 5 m closer (not turrets, which are
+    bolted down). The ink is thrown to match: it bursts 0.42 s out, about 50 m, where the whips can work under it.
+  - The Space move holds what it catches. Every other ship sends a shot back the moment it parries; the net keeps them
+    until it shuts and throws them back together (`held` on a shot, in `DroneSquad.step`).
+  - Its cruising speed of 44 is the middle of the squirt: it runs from about 35 to 55 within each beat.
 - The Scarab used to stop dead, like the Dragonfly. The heaviest ship should not stop like the lightest, so it skids.
 - The Orrery's boost is slow (50) because its spin adds up to 26 on top, and at 60 a spun-up Orrery out-boosted the Kestrel.
   Its build-up is called spinning up, so that it is not confused with the Scarab's engine winding up.
@@ -162,6 +179,12 @@ small on purpose:
   So this one is built to move: a chain of carved plates, each a hinge on the one before, that swims as it flies. The head
   looks into a turn at once and the turn runs down the body a plate at a time. It keeps the Orrery's orbits as a pearl and a
   moon circling its chest, and the beam comes from its mouth. The Horned Beetle has not been changed.
+- **A limb that should flow has no joints.** The owner said the Inkfin's tentacles "need to be more fluid" when they were
+  chains of four rigid links. `limbs` in `src/tide.ts` builds each one straight and lays it along a curve afresh every
+  frame, so it bends all the way down, and ten limbs cost three meshes instead of forty-eight pieces. Use it for the next
+  tail, tentacle or whisker. The stone shader works its faces out from where the corners are, so only those are rewritten.
+- The Inkfin sits 1.5 m forward of where the ship is. What trails behind a ship hangs toward the camera and off the foot of a
+  phone's screen, and on a squid that is the part worth watching.
 - The Star Dragon is about sixty moving pieces, several times any other hull, so only its body plates throw a shadow
   (`shade` in `Yard.piece`). Count the pieces before building another hull like it.
 
@@ -183,6 +206,7 @@ small on purpose:
   | Manta | A ray, `lance` | A black speck in a flat spinning disc, which widens as it pulls (`well`) | Falls in to a point, then two thin jets | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
   | Orrery | A beam, `sear` | A bright ball in two slow orbits, throwing spikes (`sunHum`) | Straight rays inside one flat ring | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Dragonfly | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of arcs | A bolt down from the sky, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
+  | Tide | Two cords twined round each other, cracking in turn, `lash` | A black drop that wobbles and drips, no light | A black cloud that hangs (`ink`), then comes down as rain | A spider's web that springs open, holds what it catches and snaps shut, `snare` then `snag` | Draws the air in (`gulp`), then three hoops blown out behind down a streak of ink, `jet` |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
@@ -200,6 +224,8 @@ small on purpose:
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
+- There are only 110 puffs of smoke too, shared by everything that makes dust. The Tide's ink cloud is built from about
+  fifty big slow ones, and its edge is marked with motes of light, because dark smoke can't be seen against dark rock.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
 

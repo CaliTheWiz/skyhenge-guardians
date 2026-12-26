@@ -66,6 +66,20 @@ export const FLIGHT = {
   orbitKeep: 0.4, // how far off the crosshair a target can slip and still be circled, in radians
   orbitHold: 3, // how eagerly the view is kept on the middle of the circle, per second...
   orbitHoldMost: 0.5, // ...and no faster than this, in radians a second, so aiming away always wins
+  // Tide: its engine beats. Each beat is a squirt that throws it the way the stick points, faster than it cruises, and
+  // then it coasts, slowing and answering the stick only a little, until the next. Let go and the beats stop
+  beat: 0.72, // seconds from one squirt to the next
+  squirt: 0.15, // seconds a squirt pushes for
+  peak: 1.3, // share of its cruising speed a squirt throws it to
+  ebb: 0.5, // share it sinks toward while it coasts...
+  ebbRate: 1.7, // ...this fast, which is also all the say the stick has between squirts
+  idle: 1.5, // how fast the engine turns over with the stick let go, in radians a second, for the hull to show
+  // and its boost: holding it draws the bell full and holds the ship back; letting go launches it
+  draw: 0.85, // seconds to draw full
+  drawSpeed: 0.3, // share of cruising speed it can make while drawing
+  brim: 0.3, // seconds it can hold a full bell before it goes by itself
+  least: 0.3, // a draw shorter than this share does nothing, so a tap on BOOST is still only the Space move
+  launch: [0.45, 1.15], // seconds a launch carries, from the shortest draw that counts to a full one
 };
 /** Turning to face the next target: a double tap on the right, or T. */
 export const FACE = {
@@ -135,6 +149,12 @@ export const CFG = {
   killFuel: 0.34, // Kestrel: share of the cell each kill gives back
   sunTime: 4.5, // seconds a little sun burns
   sunReach: 110, // the sunbeam's length
+  whipReach: 46, // the Tide's whips: the shortest reach of any gun
+  whipHaul: 5, // metres a lash hauls an enemy toward the ship
+  whipKeep: 11, // and it hauls no closer than this
+  inkTime: 6.5, // seconds the Tide's ink hangs
+  inkFuse: 0.42, // seconds the drop flies before it bursts, if it meets nothing first: about as far as the whips reach
+  inkWide: 15, // how far across it spreads, in metres from its middle
   slow: 0.42, // how fast everything else runs while the Orrery slows time
   blink: 30, // Manta: metres jumped
   decoy: 2.6, // seconds the decoy lasts
@@ -479,6 +499,57 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     rollWindow: 0.45,
     parry: 7.5,
     tint: [1.7, 3.6, 0.9],
+  },
+  tide: {
+    name: 'Tide',
+    relic: 'Inkfin',
+    glyph: {
+      craft:
+        'M24 0L27 7L40 13V16L28.5 14L32 24L35 26L33 38L29.5 30L27.5 39L24 31L20.5 39L18.5 30L15 38L13 26L16 24L19.5 14L8 16V13L21 7ZM24 9L22 16L24 19L26 16Z',
+      relic:
+        'M24 0L27.5 4L34 5.5L36 10.5H29.5L30 20L28.5 22L30 25L29 28L33 33L32 38L29.5 33.5L27.5 30L27.8 36L26 40L25 34L24 30L23 34L22 40L20.2 36L20.5 30L18.5 33.5L16 38L15 33L19 28L18 25L19.5 22L18 20L18.5 10.5H12L14 5.5L20.5 4ZM20.3 23.4H22.5V25.6H20.3ZM25.5 23.4H27.7V25.6H25.5Z',
+    },
+    say: 'A stone bell that swims in squirts. Each squirt throws it the way you push, then it coasts until the next',
+    tip: ['Tide: swims in squirts. Each one throws it the way you push', 'Tide: swims in squirts. Each one throws it the way you push'],
+    bars: [0.7, 0.39, 0.48],
+    kit: [
+      ['Whips', 'Two cords of light that lash whatever is close and haul it in'],
+      ['Ink', 'A black cloud that hangs. Enemies in it cannot see to shoot, and shots die in it'],
+      ['Net', 'A web that catches every shot that comes, then throws them all back at once'],
+      ['Jet', 'Hold to draw in, let go to launch. The longer the draw, the harder it goes'],
+    ],
+    trait: 'pulse',
+    thrust: 3.4,
+    surge: 3.4,
+    coast: 3.1,
+    ways: [0.8, 0.9, 0.75],
+    glow: [2.7, 0.5, 1.9],
+    cruise: 44,
+    boost: 82,
+    drain: 0.4,
+    grip: 7.5,
+    driftGrip: 4.4,
+    hull: 85,
+    cell: 1.3,
+    gun: 'whip',
+    fireGap: 0.3,
+    overGap: 0.2,
+    reach: 0,
+    dmg: 2.6,
+    bolt: [1, 1],
+    bomb: 'ink',
+    bombName: 'Ink',
+    bombCool: 18,
+    trick: 'snare',
+    trickName: 'Net',
+    tricks: 1,
+    trickCool: 5.5,
+    drive: 'jet',
+    driveName: 'Jet',
+    rollSafe: 0.75,
+    rollWindow: 0.7,
+    parry: 13,
+    tint: [3.4, 0.9, 2.5],
   },
 };
 

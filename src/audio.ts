@@ -680,6 +680,11 @@ export class AudioEngine {
       this.tone('triangle', 330, 495, 0.42, 0.2, { attack: 0.05, wet: 0.6 });
       this.tone('sine', 165, 110, 0.5, 0.4);
       this.hiss('bandpass', 900, 2400, 0.4, 0.16, 1, 0.4);
+    } else if (kind === 'ink') {
+      // a wet cough: something spat out
+      this.tone('sine', 190, 70, 0.16, 0.5, { attack: 0.004 });
+      this.hiss('lowpass', 1400, 240, 0.2, 0.5, 2.4, 0.1);
+      this.tone('sine', 520, 260, 0.07, 0.12, { at: 0.11 });
     } else {
       // storm: a spark jumping a gap
       this.tone('square', 240, 980, 0.1, 0.1);
@@ -706,6 +711,10 @@ export class AudioEngine {
       this.hiss('highpass', 8000, 700, 0.18, 0.8 * vol, 0.9, wet, pan);
       this.tone('square', 170, 38, 0.5, 0.2 * vol, { pan });
       this.hiss('lowpass', 700, 50, 1.4, 0.7 * vol, 0.7, wet + 0.2, pan, 0.08);
+    } else if (kind === 'ink') {
+      // rain: no bang at all, only drops, a few at first and then the rest
+      for (let i = 0; i < 16; i++) this.tone('sine', rand(900, 2600), rand(500, 900), 0.04, 0.07 * vol, { at: i * 0.04 + rand(0, 0.05), pan, attack: 0.002 });
+      this.hiss('bandpass', 5200, 2600, 0.9, 0.16 * vol, 0.7, wet, pan);
     } else if (kind === 'siege') {
       // the big one: longest and lowest
       this.tone('sine', 70, 17, 2, 1 * vol, { attack: 0.003, pan: pan * 0.3 });
@@ -807,7 +816,7 @@ export class AudioEngine {
     this.tone('sine', 420 + heat * 420, 424 + heat * 424, 0.18, 0.06, { attack: 0.03, wet: 0.4 });
   }
   /** Each ship's boost has its own voice. */
-  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake') {
+  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'jet') {
     if (!this.ctx) return;
     if (kind === 'afterburner') {
       this.tone('triangle', 1500, 2300, 0.16, 0.1, { wet: 0.5 }); // a falcon's cry
@@ -825,6 +834,49 @@ export class AudioEngine {
       for (let i = 0; i < 5; i++) this.tone('square', 190 + i * 60, 260 + i * 90, 0.06, 0.05, { at: i * 0.035, wet: 0.2 });
       this.hiss('highpass', 5200, 7600, 0.4, 0.14, 1, 0.3);
     }
+  }
+  /** The Tide lets go: a bell struck under water, and the water it throws out behind. `k` is how full it was. */
+  jet(k: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 150 + k * 60, 62, 0.5 + k * 0.4, 0.5 + k * 0.3, { attack: 0.004, wet: 0.3 });
+    this.tone('triangle', 620, 300, 0.3, 0.1 * k, { wet: 0.6 });
+    this.hiss('lowpass', 2600, 300, 0.4 + k * 0.5, 0.5, 0.8, 0.3);
+  }
+  /** And draws itself full first: a long gulp that climbs. */
+  gulp() {
+    if (!this.ctx) return;
+    this.tone('sine', 70, 230, 0.8, 0.3, { attack: 0.1 });
+    this.hiss('bandpass', 300, 1500, 0.8, 0.22, 3, 0.1);
+  }
+  /** One beat of its engine: a soft thump, small enough to hear a hundred of in a run. */
+  squirt() {
+    if (!this.ctx) return;
+    this.tone('sine', 128, 66, 0.15, 0.2, { attack: 0.006 });
+    this.hiss('lowpass', 900, 240, 0.14, 0.14, 1.2);
+  }
+  /** A whip: the cord whistles out, then cracks. */
+  lash() {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 700, 5200, 0.09, 0.16, 5);
+    this.hiss('highpass', 6500, 2400, 0.035, 0.5, 0.8, 0.15, 0, 0.085);
+    this.tone('square', 2100, 520, 0.03, 0.07, { at: 0.085, attack: 0.001 });
+  }
+  /** The net goes up: plucked strings, each higher than the last. */
+  snare() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 5; i++) this.tone('triangle', 392 * 1.26 ** i, 388 * 1.26 ** i, 0.36, 0.11, { at: i * 0.045, attack: 0.002, wet: 0.5 });
+  }
+  /** A shot sticks in it: one dull string. */
+  snag() {
+    if (!this.ctx) return;
+    this.tone('triangle', 196, 180, 0.22, 0.2, { attack: 0.002, wet: 0.3 });
+  }
+  /** The ink spreads: a low breath that sinks, for as long as the cloud will hang. */
+  ink(x: number, z: number, dur: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('lowpass', 700, 160, dur, 0.3 * vol, 0.6, wet + 0.2, pan);
+    this.tone('sine', 96, 48, dur * 0.6, 0.3 * vol, { attack: 0.2, pan });
   }
   /** Lightning, one leap at a time. */
   leap(x: number, z: number) {

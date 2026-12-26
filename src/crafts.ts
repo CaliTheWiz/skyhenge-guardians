@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from './config';
 import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides } from './yard';
+import { tideCraft } from './tide';
 import type { GeoBatch } from './world';
 import type { ChassisId, Hull, HullMaterials } from './types';
 
@@ -445,4 +446,5 @@ export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   phantom: manta,
   orrery,
   dragonfly,
+  tide: tideCraft,
 };
