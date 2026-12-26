@@ -520,20 +520,22 @@ export class WorldBuilder {
     this.leafMat.name = 'leaf';
     this.ruinMat = patinaMaterial('stone', {}, { wear: 1, moss: 1, dirt: 1 }, lensFade, 'fade'); // ruins dissolve when they get between the lens and the skiff
     this.still = { turf: [], cliff: [], ruin: [], leaf: [], glyph: [] }; // finished scenery, waiting to be batched by material
-    const t0 = performance.now();
     this.islands.forEach((isl, i) => {
       this.on = isl;
       const from = { turf: this.still.turf.length, cliff: this.still.cliff.length, ruin: this.still.ruin.length, leaf: this.still.leaf.length, glyph: this.still.glyph.length };
       this.terrain(isl);
       this.ruins(isl, i);
+      const t0 = performance.now();
       this.maps.push(this.bakeIsland(isl, i, from));
+      this.bakeMs += performance.now() - t0;
     });
     this.on = null;
+    const t0 = performance.now();
     this.maps.push(bakeFloor(this.bed, FLOOR.n, FLOOR.size, CFG.middle, CFG.lavaY, FLOOR.rim + 6)); // the canyon floor is the last map
     const packed = packIsles(this.maps);
     this.lightMap = packed.texture;
     lightIsles(this.maps, packed.texture, packed.rects);
-    this.bakeMs = performance.now() - t0;
+    this.bakeMs += performance.now() - t0;
     this.canyon();
     this.grass();
     this.backdrop();
@@ -879,7 +881,7 @@ export class WorldBuilder {
       this.glyphMat.color.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e));
     // the baked light is colourless: what the ground throws back and what the runes shed follow the mood
     PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.5, 0.42, 0.25)).multiplyScalar(this.sun.intensity * 0.6); // sunlight, as turf sends it back
-    PATINA.uPatRune.value.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e)).multiplyScalar(1.7);
+    PATINA.uPatRune.value.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e)).multiplyScalar(lerp(1.7, 0.95, e)); // eclipse runes are already fierce: at full strength they paint whole obelisks pink
     const map = this.env[e > 0.5 ? 1 : 0];
     if (this.scene.environment !== map) this.scene.environment = map;
     this.scene.environmentIntensity = n('reflect') * (1 - 0.75 * Math.exp(-(((e - 0.5) * 8) ** 2))); // dips while the reflection map swaps
@@ -1026,8 +1028,6 @@ export class WorldBuilder {
     sky: [0xb9b26a, 0x7fa07a, 0xe6d3b4, 0xb09aa8, 0x6d6396],
     shelf: [0x8d6e74, 0x745a6c, 0x9a7470, 0x7d6272, 0x5a4058],
   };
-  /** Works out the showcase island's light once its scenery exists: shade for every corner of its ruins and trees, a map
-      of how open the ground is, and the grid of bounced light. About a tenth of a second on a desktop. */
   /** Bakes one island's light from the scenery just built on it (everything in `still` from `from` on), and marks that
       scenery as belonging to island `i`. */
   private bakeIsland(isl: Island, i: number, from: Record<'turf' | 'cliff' | 'ruin' | 'leaf' | 'glyph', number>) {
@@ -1062,7 +1062,7 @@ export class WorldBuilder {
       const blocks = Voxels.around(all, 0.6);
       blocks.floor((x, z) => heightAt(map, x, z));
       blocks.addTriangles(all);
-      for (const g of ruin) dressGeometry(g, { edge: 0.6, shade: blocks.shadeMesh(g.attributes.position.array), gold: g.userData.gold });
+      for (const g of ruin) dressGeometry(g, { edge: 0.6, shade: blocks.shadeMesh(g.attributes.position.array, undefined, 5), gold: g.userData.gold });
     }
     for (const k of ['turf', 'cliff', 'ruin', 'leaf'] as const) for (const g of since(k)) isleOf(g, i);
     return map;

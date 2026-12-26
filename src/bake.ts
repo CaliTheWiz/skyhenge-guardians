@@ -159,7 +159,11 @@ export class Voxels {
   shadeMesh(pos: ArrayLike<number>, at?: THREE.Matrix4, reach = STEPS.length) {
     const out = new Float32Array(pos.length / 3),
       e = at?.elements,
-      p = new Float64Array(9);
+      p = new Float64Array(9),
+      // the two triangles of a flat face meet at two corners, and each of those would be measured twice: a corner already
+      // measured for a face pointing the same way hands its answer on. A third of the work, for carved blocks.
+      seen = new Map<number, number>(),
+      grain = 16 / this.cell;
     for (let i = 0; i + 8 < pos.length; i += 9) {
       for (let q = 0; q < 9; q += 3) {
         const x = pos[i + q],
@@ -197,7 +201,17 @@ export class Voxels {
         const x = p[q * 3] + (cx - p[q * 3]) * 0.14 + nx * lift,
           y = p[q * 3 + 1] + (cy - p[q * 3 + 1]) * 0.14 + ny * lift,
           z = p[q * 3 + 2] + (cz - p[q * 3 + 2]) * 0.14 + nz * lift;
-        out[i / 3 + q] = this.shade(x, y, z, nx, ny, nz, hash2(x * 7.1 + z * 3.3, y * 5.7) * 6.283, reach);
+        const k =
+            ((Math.round((p[q * 3] - this.x0) * grain) * 16384 + Math.round((p[q * 3 + 1] - this.y0) * grain)) * 16384 + Math.round((p[q * 3 + 2] - this.z0) * grain)) * 128 +
+            Math.round(nx * 2 + 2) * 25 +
+            Math.round(ny * 2 + 2) * 5 +
+            Math.round(nz * 2 + 2),
+          known = seen.get(k);
+        if (known !== undefined) {
+          out[i / 3 + q] = known;
+          continue;
+        }
+        seen.set(k, (out[i / 3 + q] = this.shade(x, y, z, nx, ny, nz, hash2(x * 7.1 + z * 3.3, y * 5.7) * 6.283, reach)));
       }
     }
     return out;
@@ -212,9 +226,28 @@ export function bakeEdges(pos: ArrayLike<number>, width: number, sharp = 40) {
     out = new Float32Array(tris * 9),
     nrm = new Float32Array(tris * 3),
     mid = new Float32Array(tris * 3),
-    edges = new Map<string, number>(),
-    key = (i: number) => `${Math.round(pos[i] * 500)},${Math.round(pos[i + 1] * 500)},${Math.round(pos[i + 2] * 500)}`,
+    edges = new Map<number, number>(),
+    ids = new Map<number, number>(),
+    id = new Uint32Array(tris * 3),
     limit = Math.cos((sharp * Math.PI) / 180);
+  // corners that sit on the same spot get the same number: positions are rounded to 2 mm (coarser for something huge) and
+  // packed into one number, because building a string for every corner was a third of the whole bake
+  const low = [Infinity, Infinity, Infinity],
+    high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pos.length; i++) {
+    const k = i % 3;
+    if (pos[i] < low[k]) low[k] = pos[i];
+    if (pos[i] > high[k]) high[k] = pos[i];
+  }
+  const grain = 1 / Math.max(0.002, Math.max(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 65000);
+  for (let v = 0; v < tris * 3; v++) {
+    const k =
+        Math.round((pos[v * 3] - low[0]) * grain) + Math.round((pos[v * 3 + 1] - low[1]) * grain) * 65536 + Math.round((pos[v * 3 + 2] - low[2]) * grain) * 4294967296,
+      known = ids.get(k);
+    if (known === undefined) ids.set(k, (id[v] = ids.size));
+    else id[v] = known;
+  }
+  const many = ids.size;
   const flag = (t: number, e: number) => {
     // distance from the opposite corner to this edge is the triangle's height over it
     const a = t * 9 + ((e + 1) % 3) * 3,
@@ -247,9 +280,9 @@ export function bakeEdges(pos: ArrayLike<number>, width: number, sharp = 40) {
   }
   for (let t = 0; t < tris; t++)
     for (let e = 0; e < 3; e++) {
-      const a = key(t * 9 + ((e + 1) % 3) * 3),
-        b = key(t * 9 + ((e + 2) % 3) * 3),
-        k = a < b ? a + '|' + b : b + '|' + a,
+      const a = id[t * 3 + ((e + 1) % 3)],
+        b = id[t * 3 + ((e + 2) % 3)],
+        k = a < b ? a * many + b : b * many + a,
         other = edges.get(k);
       if (other === undefined) {
         edges.set(k, t * 3 + e);

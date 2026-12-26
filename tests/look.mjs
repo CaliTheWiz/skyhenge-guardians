@@ -150,6 +150,7 @@ for (const size of new Set(names.map(sizeOf))) {
     }
     fresh = !VIEWS[n].play;
     await page.evaluate(pose, VIEWS[n]);
+    await page.evaluate(() => game.draw()); // again, so that moving the camera into place is not taken for a turn and blurred
     await page.screenshot({ path: path.join(out, n + '.png') });
     console.log('  ' + n);
   }
