@@ -14,7 +14,7 @@ const run = (page, frames) =>
     game.draw();
   }, frames);
 
-const SHIPS = { interceptor: 'Kestrel', vanguard: 'Scarab', phantom: 'Manta', orrery: 'Orrery', dragonfly: 'Dragonfly' };
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark' };
 
 /** Speed along the view, across it (right is positive) and in total, plus where the view points. */
 const read = page =>
@@ -94,11 +94,11 @@ export default async ({ browser, url }) => {
     let a = await read(page);
     await stick(0, 1, 90);
     let b = await read(page);
-    check(Math.abs(b.yaw - a.yaw) < 0.01, 'Kestrel: a push straight ahead flies straight');
+    check(Math.abs(b.yaw - a.yaw) < 0.01, 'Arrow: a push straight ahead flies straight');
     await let_go(1);
     await stick(1, 0.6, 60);
     let c = await read(page);
-    check(c.yaw < b.yaw - 0.5 && Math.abs(c.side) < 12, `Kestrel: the stick to the right banks it round to the right (${(b.yaw - c.yaw).toFixed(2)} rad in a second) without sliding sideways`);
+    check(c.yaw < b.yaw - 0.5 && Math.abs(c.side) < 12, `Arrow: the stick to the right banks it round to the right (${(b.yaw - c.yaw).toFixed(2)} rad in a second) without sliding sideways`);
     await shot(page, 'flight-kestrel-bank');
     await let_go(1);
     await stick(0, 1, 120);
@@ -107,7 +107,7 @@ export default async ({ browser, url }) => {
     b = await read(page);
     await run(page, 120);
     c = await read(page);
-    check(b.speed < 8 && c.fwd > -1 && c.speed < 1.5, `Kestrel: pulling back brakes hard (${b.speed.toFixed(1)} m/s within a second) and never backs up`);
+    check(b.speed < 8 && c.fwd > -1 && c.speed < 1.5, `Arrow: pulling back brakes hard (${b.speed.toFixed(1)} m/s within a second) and never backs up`);
     await let_go(1);
     // banking must not cost it speed: the owner lost momentum whenever the thumb went from forward to the side
     const at = (x, y) => touch('touchMove', [[1, box[0] + x * 58, box[1] - y * 58]]);
@@ -125,7 +125,7 @@ export default async ({ browser, url }) => {
     c = await read(page);
     check(
       b.speed > a.speed * 0.9 && c.speed > a.speed * 0.9 && Math.abs(c.yaw - a.yaw) > 0.3,
-      `Kestrel: keeps its speed through a bank (${a.speed.toFixed(0)} m/s flying straight, ${b.speed.toFixed(0)} after 1.25 s with the stick hard right, ${c.speed.toFixed(0)} after swinging it hard left)`,
+      `Arrow: keeps its speed through a bank (${a.speed.toFixed(0)} m/s flying straight, ${b.speed.toFixed(0)} after 1.25 s with the stick hard right, ${c.speed.toFixed(0)} after swinging it hard left)`,
     );
     await let_go(1);
 
@@ -134,7 +134,7 @@ export default async ({ browser, url }) => {
     a = await read(page);
     await stick(1, 0, 60);
     b = await read(page);
-    check(b.side > 25 && Math.abs(b.yaw - a.yaw) < 0.01, `Dragonfly: the stick to the right slides it right (${b.side.toFixed(0)} m/s) and leaves the view alone`);
+    check(b.side > 25 && Math.abs(b.yaw - a.yaw) < 0.01, `Spark: the stick to the right slides it right (${b.side.toFixed(0)} m/s) and leaves the view alone`);
     await let_go(1);
 
     // Scarab: its engine winds up, so it creeps and then charges, and it skids to a stop
@@ -152,14 +152,14 @@ export default async ({ browser, url }) => {
     const d = await read(page);
     check(
       a.fwd < top * 0.15 && b.fwd > top * 0.8 && c.speed > top * 0.35 && d.speed < 3,
-      `Scarab: creeps while its engine winds up (${a.fwd.toFixed(0)} of ${top} m/s after half a second), then charges (${b.fwd.toFixed(0)} m/s after two and a half) and skids to a stop (${c.speed.toFixed(0)} m/s a quarter second after letting go, ${d.speed.toFixed(1)} a second after that)`,
+      `Hammer: creeps while its engine winds up (${a.fwd.toFixed(0)} of ${top} m/s after half a second), then charges (${b.fwd.toFixed(0)} m/s after two and a half) and skids to a stop (${c.speed.toFixed(0)} m/s a quarter second after letting go, ${d.speed.toFixed(1)} a second after that)`,
     );
     await run(page, 60); // long enough for the engine to go cold
     await stick(1, 0, 30);
     a = await read(page);
     await run(page, 120);
     b = await read(page);
-    check(a.side < 6 && b.side > top * 0.5, `Scarab: sideways is heavy too (${a.side.toFixed(0)} m/s after half a second, ${b.side.toFixed(0)} after two and a half)`);
+    check(a.side < 6 && b.side > top * 0.5, `Hammer: sideways is heavy too (${a.side.toFixed(0)} m/s after half a second, ${b.side.toFixed(0)} after two and a half)`);
     await let_go(1);
 
     // Manta: keeps its course while you look elsewhere
@@ -171,7 +171,7 @@ export default async ({ browser, url }) => {
     await run(page, 45);
     b = await read(page);
     const course = Math.atan2(-(b.x - a.x), -(b.z - a.z)); // the way it actually went, as a view angle
-    check(Math.abs(Math.atan2(Math.sin(course - a.yaw), Math.cos(course - a.yaw))) < 0.25 && b.speed > 18, `Manta: let go and it glides on the way it was going while you look elsewhere (still ${b.speed.toFixed(0)} m/s after 0.75 s)`);
+    check(Math.abs(Math.atan2(Math.sin(course - a.yaw), Math.cos(course - a.yaw))) < 0.25 && b.speed > 18, `Shadow: let go and it glides on the way it was going while you look elsewhere (still ${b.speed.toFixed(0)} m/s after 0.75 s)`);
     // and with the stick still pushed it slides wide through a turn, where the Dragonfly just goes the new way
     const slide = async ship => {
       await fresh(page, ship);
@@ -184,13 +184,13 @@ export default async ({ browser, url }) => {
     };
     const manta = await slide('phantom'),
       fly = await slide('dragonfly');
-    check(manta > 18 && fly < 3, `Manta: slides wide through a turn (${manta.toFixed(0)} m/s still on its old course half a second after turning; the Dragonfly ${fly.toFixed(0)})`);
+    check(manta > 18 && fly < 3, `Shadow: slides wide through a turn (${manta.toFixed(0)} m/s still on its old course half a second after turning; the Spark ${fly.toFixed(0)})`);
     await fresh(page, 'phantom');
     await stick(0, 1, 150);
     await let_go(1);
     await stick(0, -1, 40);
     c = await read(page);
-    check(c.fwd < 12, `Manta: pulling back brakes the glide (${c.fwd.toFixed(0)} m/s forward after 0.7 s)`);
+    check(c.fwd < 12, `Shadow: pulling back brakes the glide (${c.fwd.toFixed(0)} m/s forward after 0.7 s)`);
     await let_go(1);
     // the stick bends its course round and never costs it speed, even pushed from one side straight to the other
     await fresh(page, 'phantom');
@@ -211,7 +211,7 @@ export default async ({ browser, url }) => {
     c = await read(page);
     check(
       b.speed > a.speed * 0.9 && b.side > 25 && low > a.speed * 0.9 && c.side < -25,
-      `Manta: the stick carves its course round at full speed (${a.speed.toFixed(0)} m/s flying straight, ${b.side.toFixed(0)} to the right a second after the stick goes right, never under ${low.toFixed(0)} while swinging it hard left, then ${(-c.side).toFixed(0)} to the left)`,
+      `Shadow: the stick carves its course round at full speed (${a.speed.toFixed(0)} m/s flying straight, ${b.side.toFixed(0)} to the right a second after the stick goes right, never under ${low.toFixed(0)} while swinging it hard left, then ${(-c.side).toFixed(0)} to the left)`,
     );
     await let_go(1);
 
@@ -245,7 +245,7 @@ export default async ({ browser, url }) => {
         return { lock: game.lock === c, d: c.pos.distanceTo(s.pos) };
       });
     const set = await ring();
-    check(set?.lock, 'Orrery: found a crystal with room to circle it, and locked on');
+    check(set?.lock, 'Halo: found a crystal with room to circle it, and locked on');
     const where = () =>
       page.evaluate(() => {
         const s = game.skiff.pos,
@@ -259,11 +259,11 @@ export default async ({ browser, url }) => {
     await stick(1, 0, 180);
     b = await where();
     const swept = Math.abs(Math.atan2(Math.sin(b.at - a.at), Math.cos(b.at - a.at)));
-    check(swept > 1.2 && Math.abs(b.d - a.d) < 6 && b.off < 0.12, `Orrery: the stick to the side circles its target (${swept.toFixed(1)} rad round in three seconds, range ${a.d.toFixed(0)} to ${b.d.toFixed(0)} m, target ${b.off.toFixed(2)} rad off the crosshair)`);
+    check(swept > 1.2 && Math.abs(b.d - a.d) < 6 && b.off < 0.12, `Halo: the stick to the side circles its target (${swept.toFixed(1)} rad round in three seconds, range ${a.d.toFixed(0)} to ${b.d.toFixed(0)} m, target ${b.off.toFixed(2)} rad off the crosshair)`);
     await shot(page, 'flight-orrery-circle');
     await let_go(200);
     c = await read(page);
-    check(c.speed < 3, `Orrery: stops circling when the stick is let go (${c.speed.toFixed(1)} m/s)`);
+    check(c.speed < 3, `Halo: stops circling when the stick is let go (${c.speed.toFixed(1)} m/s)`);
     await fresh(page, 'orrery');
     await page.evaluate(() => {
       // looking over the middle of the map, a little up, with nothing in its sights
@@ -279,7 +279,7 @@ export default async ({ browser, url }) => {
     const round = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)),
       // the middle of the circle it flew, from where it is now: straight ahead, as far as it travelled per radian turned
       ahead = Math.hypot(b.x - a.x, b.z - a.z) / (2 * Math.sin(Math.abs(round) / 2));
-    check(free && round > 0.8 && b.side > 20 && Math.abs(b.fwd) < 6 && ahead > 30 && ahead < 55, `Orrery: with nothing in its sights the stick to the side circles the point ahead (${round.toFixed(1)} rad round in two seconds, ${ahead.toFixed(0)} m away, ${b.side.toFixed(0)} m/s across and ${b.fwd.toFixed(0)} along${free ? '' : ', but something was in its sights'})`);
+    check(free && round > 0.8 && b.side > 20 && Math.abs(b.fwd) < 6 && ahead > 30 && ahead < 55, `Halo: with nothing in its sights the stick to the side circles the point ahead (${round.toFixed(1)} rad round in two seconds, ${ahead.toFixed(0)} m away, ${b.side.toFixed(0)} m/s across and ${b.fwd.toFixed(0)} along${free ? '' : ', but something was in its sights'})`);
     await let_go(1);
 
     // double tap on the empty space to the right
@@ -395,19 +395,19 @@ export default async ({ browser, url }) => {
     let a = await read(page);
     await hold('KeyA', 60);
     let b = await read(page);
-    check(b.yaw > a.yaw + 0.8 && Math.abs(b.side) < 5, `Kestrel, keys: A banks it round to the left (${(b.yaw - a.yaw).toFixed(2)} rad in a second)`);
+    check(b.yaw > a.yaw + 0.8 && Math.abs(b.side) < 5, `Arrow, keys: A banks it round to the left (${(b.yaw - a.yaw).toFixed(2)} rad in a second)`);
     await hold('KeyD', 60);
     a = await read(page);
-    check(a.yaw < b.yaw - 0.8, 'Kestrel, keys: D banks it round to the right');
+    check(a.yaw < b.yaw - 0.8, 'Arrow, keys: D banks it round to the right');
     await hold('KeyW', 120);
     await hold('KeyS', 150);
     a = await read(page);
-    check(a.speed < 1.5 && a.fwd > -1, 'Kestrel, keys: S brakes to a stop and never backs up');
+    check(a.speed < 1.5 && a.fwd > -1, 'Arrow, keys: S brakes to a stop and never backs up');
     await fresh(page, 'dragonfly');
     a = await read(page);
     await hold('KeyA', 60);
     b = await read(page);
-    check(Math.abs(b.yaw - a.yaw) < 0.01 && b.side < -25, 'Dragonfly, keys: A slides left and leaves the view alone');
+    check(Math.abs(b.yaw - a.yaw) < 0.01 && b.side < -25, 'Spark, keys: A slides left and leaves the view alone');
     // T turns to the next target, and the level line follows the view
     await page.evaluate(() => game.rig.gaze(2.4, 0.5));
     await run(page, 20);
