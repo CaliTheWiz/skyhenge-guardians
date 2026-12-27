@@ -189,6 +189,8 @@ export class PlayerSkiff {
   flash = 0;
   /** How hot the hull still is from the lava: 1 as it burns, cooling to 0 over a couple of seconds. */
   scald = 0;
+  /** How wet the hull is from a waterfall: 1 as it comes out, dry again in a couple of seconds. */
+  wet = 0;
   fireT = 0;
   gun = 0;
   rollT = 0;
@@ -515,7 +517,7 @@ export class PlayerSkiff {
     this.driftVis = 0;
     this.hurt = 0;
     this.flash = 0;
-    this.scald = 0;
+    this.scald = this.wet = 0;
     this.fireT = 0;
     this.gun = 0;
     this.rollT = 0;
@@ -1067,6 +1069,8 @@ export class PlayerSkiff {
     this.recoil = damp(this.recoil, 0, 16, dt);
     this.flash = damp(this.flash, 0, 9, dt);
     this.scald = damp(this.scald, 0, 1.5, dt);
+    this.wet = damp(this.wet, 0, 1.1, dt);
+    this.paint.roughness = 1 - this.wet * 0.6; // wet paint shines
     this.settle();
     this.root.position.copy(this.view);
     this.root.rotation.set(
