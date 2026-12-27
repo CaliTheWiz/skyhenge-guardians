@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
-| `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
+| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, intro, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
@@ -127,6 +127,13 @@ together. While FIRE is held, the view drifts gently onto a target; that is aim 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
 Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
 from the menu with a real tap.
+
+**Fingers are read from touch events, not pointer events.** A phone's browser sometimes never reports that a finger lifted. With
+pointer events, which tell of one finger at a time, that left the left stick frozen and FIRE shooting, new touches were ignored,
+and even a pause only cured it until the next tap on FIRE. Every touch event lists all the fingers on the glass, so
+`bindFingers` in `src/touch.ts` checks what is held against that list each time, and whatever is missing has lifted. If the lift
+itself goes unreported, the next touch anywhere puts it right. FIRE and BOOST have no memory of their own: they are held while a
+finger in `held` is on them. Pointer events still work the same controls for a mouse or a pen. `touch` loses events on purpose, in every ship.
 
 ### Controllers
 

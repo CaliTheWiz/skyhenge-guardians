@@ -1,7 +1,9 @@
 /* SKYHENGE GUARDIANS / touch.ts
    Thumb controls for phones and tablets. The left stick moves the ship. The right
    thumb aims with a second stick, which starts wherever it lands: on FIRE, on BOOST or in the space around them.
-   While no thumb is down, both sticks wait where a thumb would find them. */
+   While no thumb is down, both sticks wait where a thumb would find them.
+   Fingers are read from touch events, because each one lists every finger that is on the glass at that moment. A lift the
+   browser never reported shows up as a finger missing from the next list, so nothing can stay held down by mistake. */
 import { Vector2, type Vector3 } from 'three';
 import { INPUT_BUFFER, TOUCH, clamp, damp, len, wrapAngle } from './config';
 import { VIEW } from './state';
@@ -11,6 +13,23 @@ import type { GameManager } from './main';
 /** True on phones and tablets. Laptops that merely have a touchscreen keep desktop quality and controls. */
 export const TOUCH_DEVICE = 'ontouchstart' in window && matchMedia('(pointer: coarse)').matches;
 
+/** Whether this browser sends touch events. Where it does, pointer events are left to the mouse and the pen. */
+const LISTS_FINGERS = 'ontouchstart' in window;
+/** One finger on the controls, or a held mouse button. */
+interface Finger {
+  id: string;
+  x: number;
+  y: number;
+}
+interface Held {
+  /** The button or empty half it came down on, which it belongs to until it lifts. */
+  on: HTMLElement;
+  /** When it came down, in milliseconds. */
+  began: number;
+  /** Where it came down, and the furthest it has been from there. */
+  at: Vector2;
+  far: number;
+}
 const MODE = 'skyhenge-touch';
 const read = (key: string) => {
   try {
@@ -67,7 +86,7 @@ const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number
     answers at once. */
 export class ThumbStick {
   /** Finger that owns the stick, or null while no thumb is down. */
-  pointer: number | null = null;
+  finger: string | null = null;
   /** Deflection, -1 to 1 on both axes. */
   readonly tilt = new Vector2();
   private readonly origin = new Vector2();
@@ -75,31 +94,31 @@ export class ThumbStick {
   constructor(private readonly el: HTMLElement) {
     this.nub = el.querySelector('i');
   }
-  down(e: PointerEvent) {
-    if (this.pointer !== null) return;
-    this.pointer = e.pointerId;
-    this.origin.set(e.clientX, e.clientY);
+  down(f: Finger) {
+    if (this.finger !== null) return;
+    this.finger = f.id;
+    this.origin.set(f.x, f.y);
     this.tilt.set(0, 0);
     this.el.classList.add('on', 'used');
     this.place();
   }
-  move(e: PointerEvent) {
-    if (e.pointerId !== this.pointer) return;
+  move(f: Finger) {
+    if (f.id !== this.finger) return;
     const o = this.origin,
-      over = len(e.clientX - o.x, e.clientY - o.y) - TOUCH.radius;
+      over = len(f.x - o.x, f.y - o.y) - TOUCH.radius;
     if (over > 0) {
       const k = over / (over + TOUCH.radius);
-      o.x += (e.clientX - o.x) * k;
-      o.y += (e.clientY - o.y) * k;
+      o.x += (f.x - o.x) * k;
+      o.y += (f.y - o.y) * k;
     }
-    this.tilt.set(clamp((e.clientX - o.x) / TOUCH.radius, -1, 1), clamp((e.clientY - o.y) / TOUCH.radius, -1, 1));
+    this.tilt.set(clamp((f.x - o.x) / TOUCH.radius, -1, 1), clamp((f.y - o.y) / TOUCH.radius, -1, 1));
     this.place();
   }
-  up(e: PointerEvent) {
-    if (e.pointerId === this.pointer) this.release();
+  up(id: string) {
+    if (id === this.finger) this.release();
   }
   release() {
-    this.pointer = null;
+    this.finger = null;
     this.tilt.set(0, 0);
     this.el.classList.remove('on');
   }
@@ -119,7 +138,10 @@ export class TouchController {
   /** Right thumb: aim. Starts on FIRE, on BOOST or in the space around them. */
   readonly aim: ThumbStick;
   private readonly swing = new Vector2();
-  pressed: number;
+  /** Every finger the controls are answering, by its id. */
+  private readonly held = new Map<string, Held>();
+  /** The first tap of a possible pair: when it lifted and where it was. */
+  private readonly pat = { t: -Infinity, at: new Vector2() };
   shown: boolean | null;
   now = false;
 
@@ -129,12 +151,10 @@ export class TouchController {
     this.fly = new ThumbStick(el.stick);
     this.aim = new ThumbStick(el.aim);
     this.on = false;
-    this.pressed = 0;
     this.shown = null;
-    this.bindStick(el.zone, this.fly);
-    this.bindStick(el.aimZone, this.aim);
-    this.bindPat(el.aimZone);
-    this.bindButtons();
+    this.bindFingers();
+    this.bindPointers();
+    this.bindRest();
     this.restore();
     // a finger on the glass turns the controls on for hybrid laptops, unless they were switched off by hand
     this.game.listenTo(window, 'pointerdown', e => {
@@ -177,11 +197,11 @@ export class TouchController {
     }
   }
   release() {
-    this.state.boost = this.state.fire = false;
+    this.held.clear();
     this.fly.release();
     this.aim.release();
     this.swing.set(0, 0);
-    for (const b of [this.el.boost, this.el.fire, this.el.bomb]) b.classList.remove('down');
+    this.press();
   }
 
   /** Folds the thumbs into this frame's input and swings the view. */
@@ -193,97 +213,115 @@ export class TouchController {
   }
 
   /* ---------- sticks and buttons ---------- */
-  /** Lets a finger that lands on `on` drive a stick for as long as it is down. */
-  bindStick(on: HTMLElement, stick: ThumbStick) {
-    this.game.listenTo(on, 'pointerdown', e => {
-      e.preventDefault();
-      on.setPointerCapture(e.pointerId);
-      stick.down(e);
-    });
-    this.game.listenTo(on, 'pointermove', e => stick.move(e));
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-      this.game.listenTo(on, type, e => stick.up(e));
-  }
-  /** Two quick taps on the empty space to the right turn the view to the next target. Only touches that begin on that empty
-      space count, so the buttons keep their own taps, and a touch that slides or lingers is aiming, not tapping. */
-  private bindPat(on: HTMLElement) {
-    let finger: number | null = null,
-      began = 0,
-      far = 0,
-      last = -Infinity; // when the first tap of a pair lifted
-    const at = new Vector2(),
-      first = new Vector2();
-    this.game.listenTo(on, 'pointerdown', e => {
-      if (finger !== null) return;
-      finger = e.pointerId;
-      began = e.timeStamp;
-      far = 0;
-      at.set(e.clientX, e.clientY);
-    });
-    this.game.listenTo(on, 'pointermove', e => {
-      if (e.pointerId === finger) far = Math.max(far, len(e.clientX - at.x, e.clientY - at.y));
-    });
-    for (const type of ['pointerup', 'pointercancel'] as const)
-      this.game.listenTo(on, type, e => {
-        if (e.pointerId !== finger) return;
-        finger = null;
-        if (type !== 'pointerup' || e.timeStamp - began > TOUCH.pat * 1000 || far > TOUCH.patMove) {
-          last = -Infinity;
-        } else if (began - last < TOUCH.patGap * 1000 && at.distanceTo(first) < TOUCH.patNear) {
-          last = -Infinity;
-          this.game.faceNext();
-        } else {
-          last = e.timeStamp;
-          first.copy(at);
+  /** Follows the list of fingers that comes with every touch event. The window hears the ones that miss the controls too, so
+      a tap anywhere puts right whatever was missed. */
+  private bindFingers() {
+    if (!LISTS_FINGERS) return;
+    const { layer } = this.el,
+      read = (e: TouchEvent) => {
+        const now = new Set<string>();
+        for (const t of e.touches) now.add(`t${t.identifier}`);
+        const lifted = new Set<string>();
+        if (e.type === 'touchend') for (const t of e.changedTouches) lifted.add(`t${t.identifier}`);
+        for (const id of [...this.held.keys()]) if (id[0] === 't' && !now.has(id)) this.lift(id, e.timeStamp, lifted.has(id));
+        if (!this.shown) return;
+        for (const t of e.touches) {
+          const f = { id: `t${t.identifier}`, x: t.clientX, y: t.clientY };
+          if (this.held.has(f.id)) this.slide(f);
+          else {
+            const on = this.under(t.target);
+            if (on) this.land(f, on, e.timeStamp, e.type === 'touchstart' && [...e.changedTouches].some(c => c.identifier === t.identifier));
+          }
         }
-      });
-  }
-  /** FIRE and BOOST: held down they do their job, and sliding the same thumb aims. */
-  private bindHold(which: 'fire' | 'boost', down?: () => void, up?: () => void) {
-    const b = this.el[which],
-      fingers = new Set<number>(),
-      set = () => {
-        this.state[which] = fingers.size > 0;
-        b.classList.toggle('down', fingers.size > 0);
       };
-    this.bindStick(b, this.aim);
-    this.game.listenTo(b, 'pointerdown', e => {
-      fingers.add(e.pointerId);
-      set();
-      down?.();
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-      this.game.listenTo(b, type, e => {
-        if (!fingers.delete(e.pointerId)) return;
-        set();
-        if (type === 'pointerup') up?.();
-      });
+    for (const type of ['touchstart', 'touchend', 'touchcancel'] as const)
+      this.game.listenTo(window, type, read, { capture: true, passive: true });
+    this.game.listenTo(layer, 'touchmove', read, { passive: true });
+    // keeps the phone from taking a finger away for a gesture of its own, and stops the mouse click a tap also sends
+    for (const type of ['touchstart', 'touchmove'] as const)
+      this.game.listenTo(layer, type, e => e.cancelable && e.preventDefault(), { passive: false });
   }
-  bindButtons() {
-    const { bomb, toggle, layer } = this.el;
-    this.bindHold('fire');
-    this.bindHold(
-      'boost',
-      () => {
-        this.pressed = performance.now();
-        this.game.rollBuffer = INPUT_BUFFER.roll; // same buffered parry as the Space key
-      },
-      () => {
-        if (performance.now() - this.pressed < TOUCH.tap * 1000) this.game.freeRoll();
-      },
-    );
-    this.game.listenTo(bomb, 'pointerdown', e => {
-      e.preventDefault();
-      bomb.classList.add('down');
-      this.game.bombBuffer = INPUT_BUFFER.bomb;
+  /** A mouse or a pen on the same controls, and fingers in a browser without touch events. */
+  private bindPointers() {
+    const { layer } = this.el,
+      mine = (e: PointerEvent) => !LISTS_FINGERS || e.pointerType !== 'touch',
+      finger = (e: PointerEvent) => ({ id: `p${e.pointerId}`, x: e.clientX, y: e.clientY });
+    this.game.listenTo(layer, 'pointerdown', e => {
+      e.preventDefault(); // stops the mouse click a tap also sends from firing the cannon
+      const on = mine(e) && this.under(e.target);
+      if (!on) return;
+      on.setPointerCapture(e.pointerId);
+      this.land(finger(e), on, e.timeStamp, true);
     });
-    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const)
-      this.game.listenTo(bomb, type, () => bomb.classList.remove('down'));
+    this.game.listenTo(layer, 'pointermove', e => this.slide(finger(e)));
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      this.game.listenTo(layer, type, e => this.lift(`p${e.pointerId}`, e.timeStamp, type === 'pointerup'));
+  }
+  private bindRest() {
+    const { toggle, layer } = this.el;
     this.game.listenTo(toggle, 'click', () => {
       this.setMode(!this.on);
       toggle.blur();
     });
     this.game.listenTo(layer, 'contextmenu', e => e.preventDefault()); // long-press menu
-    this.game.listenTo(layer, 'pointerdown', e => e.preventDefault()); // stops the mouse click a tap also sends from firing the cannon
+  }
+  /** The control a touch began on. */
+  private under(at: EventTarget | null) {
+    const { fire, boost, bomb, zone, aimZone } = this.el;
+    return [fire, boost, bomb, zone, aimZone].find(on => on.contains(at as Node | null)) ?? null;
+  }
+  /** The stick a finger there drives, if any. */
+  private stickOf(on: HTMLElement) {
+    return on === this.el.zone ? this.fly : on === this.el.bomb ? null : this.aim;
+  }
+  /** A finger came down. `fresh` is false for one that was already down when the controls first heard of it, such as a thumb
+      held through a pause: it steers and shoots, but it is not a new tap. */
+  private land(f: Finger, on: HTMLElement, t: number, fresh: boolean) {
+    this.held.set(f.id, { on, began: fresh ? t : -Infinity, at: new Vector2(f.x, f.y), far: 0 });
+    this.stickOf(on)?.down(f);
+    this.press();
+    if (!fresh) return;
+    if (on === this.el.boost) this.game.rollBuffer = INPUT_BUFFER.roll; // same buffered parry as the Space key
+    if (on === this.el.bomb) this.game.bombBuffer = INPUT_BUFFER.bomb;
+  }
+  private slide(f: Finger) {
+    const h = this.held.get(f.id);
+    if (!h) return;
+    h.far = Math.max(h.far, len(f.x - h.at.x, f.y - h.at.y));
+    const stick = this.stickOf(h.on);
+    stick?.down(f); // takes the stick over if the finger that had it has gone
+    stick?.move(f);
+  }
+  /** A finger went. `clean` is false when the phone took it away or its lift was never reported, which is no tap. */
+  private lift(id: string, t: number, clean: boolean) {
+    const h = this.held.get(id);
+    if (!h) return;
+    this.held.delete(id);
+    this.stickOf(h.on)?.up(id);
+    this.press();
+    if (h.on === this.el.boost && clean && t - h.began < TOUCH.tap * 1000) this.game.freeRoll();
+    if (h.on === this.el.aimZone) this.tapped(h, t, clean);
+  }
+  /** Two quick taps on the empty space to the right turn the view to the next target. Only touches that begin on that empty
+      space count, so the buttons keep their own taps, and a touch that slides or lingers is aiming, not tapping. */
+  private tapped(h: Held, t: number, clean: boolean) {
+    const p = this.pat;
+    if (!clean || t - h.began > TOUCH.pat * 1000 || h.far > TOUCH.patMove) p.t = -Infinity;
+    else if (h.began - p.t < TOUCH.patGap * 1000 && h.at.distanceTo(p.at) < TOUCH.patNear) {
+      p.t = -Infinity;
+      this.game.faceNext();
+    } else {
+      p.t = t;
+      p.at.copy(h.at);
+    }
+  }
+  /** FIRE and BOOST do their job for exactly as long as a finger is on them, and sliding the same finger aims. */
+  private press() {
+    const { fire, boost, bomb } = this.el,
+      on = new Set<HTMLElement>();
+    for (const h of this.held.values()) on.add(h.on);
+    this.state.fire = on.has(fire);
+    this.state.boost = on.has(boost);
+    for (const b of [fire, boost, bomb]) b.classList.toggle('down', on.has(b));
   }
 }
