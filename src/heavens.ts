@@ -9,10 +9,14 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, rand, smooth } from './config';
 import type { Prop, PropBatch, VFXPool } from './world';
 
-/** Metres across the middle of each, hanging at full size. They are sized to be read on a phone from 60 m away, which
-    is where a bomb usually ends up, and to sit well inside the reach of what they do (21 m of burn, 34 m of pull). */
-export const SUN_R = 7,
-  HOLE_R = 3.3;
+/** Radius of each, in metres, hanging at full size. The rule for both is that you can see the fight behind them, so the glow
+    round them is kept as tight as the thing itself. */
+export const SUN_R = 4.2,
+  HOLE_R = 2.2;
+/** Nor may either take over the screen when it goes off close by: nearer than about 30 m it is drawn smaller, so that it
+    never looks bigger than this. Radius over distance; the hole's is less because its lens swells the dark by half again. */
+const SUN_LOOKS = 0.13,
+  HOLE_LOOKS = 0.08;
 
 const NOISE = `
   float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -23,7 +27,7 @@ const NOISE = `
   }`;
 const BALL = new THREE.SphereGeometry(1, 40, 26),
   CARD = new THREE.PlaneGeometry(2, 2),
-  DISC = new THREE.RingGeometry(1.22, 5, 72, 1);
+  DISC = new THREE.RingGeometry(1.22, 3.7, 64, 1);
 
 /** The sun's surface: cells of white-hot plasma welling up between darker lanes, drifting spots, a burning edge. The
     surface itself heaves, so the outline boils too. */
@@ -131,7 +135,7 @@ const accretion = () =>
       varying float vD;
       ${NOISE}
       void main(){
-        float r=length(vP), k=clamp((r-1.22)/3.78,0.,1.);
+        float r=length(vP), k=clamp((r-1.22)/2.48,0.,1.);
         float a=atan(vP.y,vP.x)-uT*6.*pow(r,-1.5);
         vec2 d=vec2(cos(a),sin(a));
         float n=vn(vec3(d*2.2,r*1.5))*.55+vn(vec3(d*5.5,r*4.)+5.)*.3+vn(vec3(d*12.,r*9.)+9.)*.15;
@@ -204,7 +208,7 @@ export class LittleSun {
     this.gloom = mesh(scene, CARD, card(2), 1);
     this.ball = mesh(scene, BALL, plasma());
     this.corona = mesh(scene, CARD, card(0), 2);
-    this.corona.material.uniforms.uA.value = 1 / 4.2;
+    this.corona.material.uniforms.uA.value = 1 / 2.7;
     this.loops = Array.from({ length: 4 }, () => {
       const arc = arcs.add();
       arc.visible = false;
@@ -225,8 +229,9 @@ export class LittleSun {
       last = left > 0 ? 1 - smooth(0, 0.5, left) : 0; // the half second before it goes: it draws in and turns white
     this.pos.copy(p);
     this.r = left > 0 ? (0.9 + (SUN_R - 0.9) * spring(hung / 0.5)) * (1 - last * 0.45) : 0.9 * smooth(0, 0.12, age);
+    this.r = Math.min(this.r, p.distanceTo(this.fx.eye) * SUN_LOOKS);
     this.haze = left > 0 ? smooth(0, 0.4, hung) : 0.5;
-    this.reach = this.r * 3.2;
+    this.reach = this.r * 2.6;
     this.ball.material.uniforms.uHeat.value = last * 0.85;
     this.corona.material.uniforms.uC.value.setRGB(1.5, 0.5, 0.06).multiplyScalar(1 + last * 1.4);
     this.place(1);
@@ -258,11 +263,11 @@ export class LittleSun {
     this.ball.scale.setScalar(this.r);
     this.ball.rotation.y = this.t * 0.12;
     this.corona.position.copy(this.pos);
-    this.corona.scale.setScalar(this.r * 4.2 * glow);
+    this.corona.scale.setScalar(this.r * 2.7 * glow);
     this.gloom.visible = true;
     this.gloom.position.copy(this.pos);
-    this.gloom.scale.setScalar(this.r * 10);
-    this.gloom.material.uniforms.uC.value.r = this.gone < 0 ? 0.62 * smooth(0.5, 3, this.r) : 0.62 * (1 - smooth(0, 0.2, this.gone));
+    this.gloom.scale.setScalar(this.r * 5);
+    this.gloom.material.uniforms.uC.value.r = this.gone < 0 ? 0.3 * smooth(0.5, 2.5, this.r) : 0.3 * (1 - smooth(0, 0.2, this.gone));
     const [o0, o1] = this.orbits,
       a = this.t,
       k = this.gone < 0 ? 1 : 1 + (this.gone / 0.75) * 1.5; // thrown wide as it goes out
@@ -271,8 +276,8 @@ export class LittleSun {
     o1.position.copy(this.pos);
     o0.rotation.set(Math.PI / 2 + 0.35, a * 1.3, 0);
     o1.rotation.set(Math.PI / 2 - 0.5, -a * 0.9, 0.6);
-    o0.scale.setScalar(1.75 * this.r * k);
-    o1.scale.setScalar(2.3 * this.r * k);
+    o0.scale.setScalar(1.4 * this.r * k);
+    o1.scale.setScalar(1.75 * this.r * k);
     o0.tint.setRGB(1.2, 0.7, 0.2).multiplyScalar(this.gone < 0 ? 1 : (1 - this.gone / 0.75) ** 2);
     o1.tint.copy(o0.tint);
   }
@@ -308,9 +313,9 @@ export class LittleSun {
       const k = this.gone / 0.75;
       if (k >= 1) return this.hide();
       this.haze = (1 - k) ** 2;
-      this.reach = this.r * (3.2 + k * 9);
-      this.corona.material.uniforms.uC.value.setRGB(1.5, 0.75, 0.18).multiplyScalar(1.8 * (1 - k) ** 2);
-      this.place(1 + k * 2.2);
+      this.reach = this.r * (2.6 + k * 4);
+      this.corona.material.uniforms.uC.value.setRGB(1.5, 0.75, 0.18).multiplyScalar(1.3 * (1 - k) ** 2);
+      this.place(1 + k * 1.2);
     }
     for (const l of this.loops) {
       if (l.t >= l.dur) {
@@ -413,10 +418,11 @@ export class BlackHole {
     if (!this.settled) this.lay();
     this.settled = left > 0;
     this.r = left > 0 ? (0.45 + (HOLE_R - 0.45) * open) * (1 + (0.22 * hung) / CFG.wellTime) * (1 + last * 0.16) : 0.45 * smooth(0, 0.12, age);
+    this.r = Math.min(this.r, p.distanceTo(this.fx.eye) * HOLE_LOOKS);
     this.wide = left > 0 ? (0.55 + 0.45 * open) * (1 - last * 0.42) : 0.55;
     this.lens = left > 0 ? clamp(open, 0, 1) : 0.7 * smooth(0, 0.2, age);
     this.disc.material.uniforms.uHot.value = last;
-    this.gloom.material.uniforms.uC.value.r = left > 0 ? 0.62 * clamp(open, 0, 1) : 0.3;
+    this.gloom.material.uniforms.uC.value.r = left > 0 ? 0.35 * clamp(open, 0, 1) : 0.2;
     this.place(1, 1);
   }
   /** A point on the disc, `turn` round it and `far` times the dark's radius out, and the way matter there is heading:
@@ -444,9 +450,14 @@ export class BlackHole {
     this.dark.visible = dark > 0.01;
     this.ring.visible = this.gloom.visible = this.disc.visible = true;
     for (const m of [this.dark, this.ring, this.gloom, this.disc]) m.position.copy(this.pos);
-    this.dark.scale.setScalar(r * dark);
+    // what it has dragged in is wider than it is: the dark is drawn a little nearer to you, and that much smaller, to cover it
+    _a.copy(this.fx.eye).sub(this.pos);
+    const D = _a.length(),
+      near = this.settled ? Math.min(3.2, D * 0.3) : 0;
+    this.dark.position.addScaledVector(_a, near / Math.max(D, 0.01));
+    this.dark.scale.setScalar(r * dark * (1 - near / Math.max(D, 0.01)));
     this.ring.scale.setScalar(r * 2.1 * ring); // its bright line sits at half the card: just outside the dark
-    this.gloom.scale.setScalar(r * 9);
+    this.gloom.scale.setScalar(r * 5);
     this.disc.scale.setScalar(r * this.wide * dark);
     this.disc.visible = dark > 0.01;
   }
@@ -459,10 +470,10 @@ export class BlackHole {
     const k = this.gone / 0.6;
     if (k >= 1) return this.hide();
     const fall = 1 - smooth(0, 0.11, this.gone);
-    this.lens = fall > 0 ? fall : -0.7 * (1 - smooth(0.11, 0.6, this.gone)); // the bend lets go and the picture springs back out
+    this.lens = fall > 0 ? fall : -0.4 * (1 - smooth(0.11, 0.6, this.gone)); // the bend lets go and the picture springs back out
     this.disc.material.uniforms.uHot.value = 1.3;
-    this.gloom.material.uniforms.uC.value.r = 0.62 * fall;
-    this.ring.material.uniforms.uC.value.setRGB(1.7, 1.35, 2.2).multiplyScalar((1 - k) ** 2 * 1.5);
-    this.place(fall, 1 + smooth(0.08, 0.6, this.gone) * 5);
+    this.gloom.material.uniforms.uC.value.r = 0.35 * fall;
+    this.ring.material.uniforms.uC.value.setRGB(1.7, 1.35, 2.2).multiplyScalar((1 - k) ** 2);
+    this.place(fall, 1 + smooth(0.08, 0.6, this.gone) * 2.5);
   }
 }

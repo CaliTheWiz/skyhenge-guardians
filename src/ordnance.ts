@@ -428,9 +428,9 @@ export class BombBay {
     fx.light(p.x, p.y + 1, p.z, BOMBS[kind].light, kind === 'swarm' ? 300 : 620, kind === 'sun' ? 0.9 : 0.6);
     if (kind === 'well') {
       // first everything falls in, while the dark itself shrinks to a point (heavens.ts)...
-      for (let i = 0; i < 110; i++) {
+      for (let i = 0; i < 70; i++) {
         const d = ball(_to),
-          far = rand(0.5, 1.1) * R;
+          far = rand(0.4, 0.8) * R;
         fx.spark(p.x + d.x * far, p.y + d.y * far, p.z + d.z * far, -d.x * far * 3.2, -d.y * far * 3.2, -d.z * far * 3.2, 0.3, rand(0.12, 0.26), r, g, b, 0, 0);
       }
       // ...and a beat later what it swallowed comes back out as two thin jets, and the disc it was is let go as one flat ring
@@ -438,12 +438,12 @@ export class BombBay {
       this.due.push({
         t: 0.11,
         go: () => {
-          fx.flash(at.x, at.y, at.z, 11 * big, 0.2, 3, 2.4, 4);
-          fx.shock(at.x, at.y, at.z, R * 1.5, 0.5, r * 1.4, g * 1.4, b * 1.4);
-          for (let i = 0; i < 110; i++) {
+          fx.flash(at.x, at.y, at.z, 6 * big, 0.16, 2, 1.6, 2.8);
+          fx.shock(at.x, at.y, at.z, R * 1.1, 0.4, r * 0.8, g * 0.8, b * 0.8);
+          for (let i = 0; i < 70; i++) {
             const e = i % 2 ? 1 : -1,
-              v = rand(30, 230);
-            fx.spark(at.x + rand(-0.6, 0.6), at.y, at.z + rand(-0.6, 0.6), rand(-2.5, 2.5), e * v, rand(-2.5, 2.5), rand(0.45, 0.9), rand(0.22, 0.5), r + 1.2, g + 1.4, b, 0, 1.2);
+              v = rand(25, 150);
+            fx.spark(at.x + rand(-0.6, 0.6), at.y, at.z + rand(-0.6, 0.6), rand(-2.5, 2.5), e * v, rand(-2.5, 2.5), rand(0.35, 0.65), rand(0.14, 0.32), r + 0.6, g + 0.7, b * 0.8, 0, 1.2);
           }
           for (let i = 0; i < 30; i++) {
             // what is left: slow violet cinders, drifting outward and going out one by one
@@ -456,12 +456,12 @@ export class BombBay {
       return;
     }
     if (kind === 'sun') {
-      fx.flash(p.x, p.y, p.z, 17 * big, 0.4, 3, 2.6, 1.6);
-      fx.shock(p.x, p.y, p.z, R * 1.7, 0.7, r, g * 0.7, b * 0.4); // flat
-      for (let n = 0; n < 16; n++) {
+      fx.flash(p.x, p.y, p.z, 8 * big, 0.25, 2.4, 2, 1.1);
+      fx.shock(p.x, p.y, p.z, R * 1.2, 0.5, r * 0.6, g * 0.42, b * 0.24); // flat
+      for (let n = 0; n < 12; n++) {
         const d = ball(_to);
         for (let i = 1; i <= 12; i++)
-          fx.spark(p.x, p.y, p.z, d.x * i * 13 * big, d.y * i * 13 * big, d.z * i * 13 * big, 0.8, 0.34 - i * 0.016, r, g, b * (1 + i * 0.1), 0, 0.5);
+          fx.spark(p.x, p.y, p.z, d.x * i * 7 * big, d.y * i * 7 * big, d.z * i * 7 * big, 0.5, 0.24 - i * 0.012, r, g, b * (1 + i * 0.1), 0, 0.5);
       }
       for (let i = 0; i < 36; i++) {
         // what is left: embers that drift up and cool from gold to red

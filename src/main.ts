@@ -1033,7 +1033,7 @@ export class GameManager {
           if(uLens.w!=0.){ // a black hole: what you see at each point really lies closer in behind it, so the picture is
             vec2 q=(vUv-uLens.xy)*vec2(uAsp,1.); // pushed outward into arcs, and the hole's own dark and disc swell with it
             float L=max(length(q),1e-4), E=uLens.z;
-            float a=min(L,E*E/L)*(1.-smoothstep(E*2.5,E*7.,L));
+            float a=min(L,E*E/L)*(1.-smoothstep(E*2.,E*4.5,L));
             uv-=q/L/vec2(uAsp,1.)*a*uLens.w;
             pit=(1.-smoothstep(E*1.45,E*1.7,L))*clamp(uLens.w,0.,1.);
           }
@@ -3148,8 +3148,8 @@ export class GameManager {
     );
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceToSquared(p) < 170) this.drones.fizz(o);
     if (Math.floor(was / 0.3) !== Math.floor(b.well / 0.3)) {
-      this.fx.shock(p.x, p.y, p.z, R, 0.5, 1, 0.45, 0.1, false);
-      this.fx.light(p.x, p.y, p.z, 0xffb45a, 380, 0.45); // each burn lights the stone round it
+      this.fx.shock(p.x, p.y, p.z, R * 0.6, 0.4, 0.5, 0.22, 0.05, false); // faint and well inside its reach: it comes three times a second
+      this.fx.light(p.x, p.y, p.z, 0xffb45a, 240, 0.45); // each burn lights the stone round it
       b.sun?.flare();
       for (const c of this.targets) {
         if (!c.alive || c.pos.distanceTo(p) - (c.kind === 'core' ? c.rad : 0) > R) continue;

@@ -239,6 +239,10 @@ small on purpose:
   The little sun and the black hole are drawn in `src/heavens.ts`.
 - **The sun and the black hole were rebuilt first, as a test of style** for the other attacks. Only the look changed: reach,
   damage and timing are as they were. What was learned on the way:
+  - **You must be able to see the fight behind an attack.** The first rebuild was nearly twice this size with wide glow, and
+    the hanging sun changed 11 to 16% of a phone's screen from 52 m, its burst a third. Now the hanging sun is about 1 to 4%, the
+    hole about 1%, and the bursts stay under 7%. The glow, rays and bending count as much as the ball. Close by, both are drawn smaller so
+    they never fill the view (`SUN_LOOKS` and `HOLE_LOOKS` in `src/heavens.ts`).
   - **Keep big bright things just under the glow threshold.** The sun was first drawn far brighter, and the glow pass
     flooded the whole view: up close there was only white, and from 60 m no ball at all. Dimmer, it looks hotter.
   - A thing that glows needs a darker edge than its own halo, or it melts into this game's bright sky. The sun reddens toward its
