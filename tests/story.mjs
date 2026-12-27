@@ -18,13 +18,14 @@ export default async ({ browser, url }) => {
     await press('#launch');
     check((await state(page)) === 'STORY', `${name}: a first launch tells the story`);
     const lines = [];
-    let sec = 0;
+    let sec = 0,
+      moved = 0;
     for (let i = 0; i < 5; i++) {
       const [text, long] = await page.evaluate(() => {
         const shot = game.story.shot;
         let n = 0;
         // near the end of this shot
-        while (game.story.shot === shot && game.story.t < 1.5 && n < 600) (game.tick(1 / 60), n++);
+        while (game.story.shot === shot && game.story.t < 2.5 && n < 600) (game.tick(1 / 60), n++);
         return [document.getElementById('tale').textContent, n];
       });
       lines.push(text);
@@ -38,14 +39,19 @@ export default async ({ browser, url }) => {
       }, [size.insets?.left ?? 0, size.insets?.bottom ?? 0]);
       check(fits, `${name}: "${text}" sits under the picture, and the way out in the corner`);
       await shot(page, `story-${name}-${i + 1}`);
-      sec += await page.evaluate(() => {
-        const was = game.story.shot;
+      const [rest, jump] = await page.evaluate(() => {
+        const was = game.story.shot,
+          at = game.camera.position.clone();
         let n = 0;
-        while (game.state === 'STORY' && game.story.shot === was && n < 600) (game.tick(1 / 60), n++);
-        return n / 60;
+        while (game.state === 'STORY' && game.story.shot === was && n < 600) (at.copy(game.camera.position), game.tick(1 / 60), n++);
+        return [n / 60, at.distanceTo(game.camera.position)];
       });
+      sec += rest;
+      moved = jump;
     }
-    check(new Set(lines).size === 3 && !lines[0] && lines.length === 5 && sec < 12, `${name}: five shots, two lines, ${sec.toFixed(1)} seconds`);
+    check(new Set(lines).size === 3 && !lines[0] && lines.length === 5 && sec > 20 && sec < 25, `${name}: five shots, two lines, ${sec.toFixed(1)} seconds`);
+    // the first frame of the run picks up where the last one of the story left the lens
+    check(moved < 0.6, `${name}: and no jump into the run (${moved.toFixed(2)} m)`);
     const ready = await page.evaluate(() => ({ s: game.state, t: game.time, e: game.elapsed, k: game.keeper.active, w: game.warden.active, dark: game.eclipse, shut: game.world.open < 0.5, left: game.crystals.left, ship: game.skiff.body.group.visible }));
     check(ready.s === 'PLAYING' && ready.e < 0.1 && !ready.k && !ready.w && !ready.dark && ready.shut && ready.left === 4 && ready.ship, `${name}: then the run begins, with nothing left over from the story ${JSON.stringify(ready)}`);
     await frames(page, 60);
