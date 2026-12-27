@@ -1,6 +1,7 @@
 /* SKYHENGE WARRIORS / touch.ts
    Thumb controls for phones and tablets. The left stick moves the ship. The right
-   thumb aims with a second stick, which starts wherever it lands: on FIRE, on BOOST or in the space around them. */
+   thumb aims with a second stick, which starts wherever it lands: on FIRE, on BOOST or in the space around them.
+   While no thumb is down, both sticks wait where a thumb would find them. */
 import { Vector2, type Vector3 } from 'three';
 import { INPUT_BUFFER, TOUCH, clamp, damp, len, wrapAngle } from './config';
 import { VIEW } from './state';

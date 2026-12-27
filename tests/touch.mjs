@@ -54,6 +54,21 @@ export default async ({ browser, url }) => {
     await run(page, 300);
     r = await read();
     check(r.speed < 3, say(`the ship coasts to a stop by itself (${r.speed.toFixed(1)} m/s after five seconds)`));
+    // the faint stick on the right is where it says it is: it aims, shoots nothing, and goes back to its place
+    const ring = page.locator('#aim .ring'),
+      rest = await ring.boundingBox(),
+      A = [rest.x + rest.width / 2, rest.y + rest.height / 2],
+      at = await page.evaluate(() => game.rig.yaw),
+      hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, A);
+    check(hit === 'aimZone' && (await page.evaluate(() => +getComputedStyle(document.getElementById('aim')).opacity)) > 0.2, say('a faint aiming stick shows on the right, clear of the buttons'));
+    await touch('touchStart', [[5, ...A]]);
+    await touch('touchMove', [[5, A[0] - 40, A[1]]]);
+    r = await read();
+    check((await page.evaluate(() => game.rig.yaw)) > at + 0.03 && !r.fire, say('dragging it turns the view without shooting'));
+    await touch('touchEnd', []);
+    await page.waitForTimeout(250);
+    const back = await ring.boundingBox();
+    check(Math.hypot(back.x - rest.x, back.y - rest.y) < 1, say('letting go puts it back in its place'));
     await page.tap('#btnBomb');
     await run(page, 3);
     check((await page.evaluate(() => game.bombT)) > 0, say('BOMB throws a bomb'));
