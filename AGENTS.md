@@ -30,10 +30,10 @@ decision, never who asked for it or what they said, here and in code comments, c
 | Test | What it checks |
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
-| `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
+| `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
-| `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, intro, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
+| `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order. Nobody loses the ship there, the run then starts afresh, and it can be skipped by tap, key and controller and flown again from the menu |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
@@ -86,26 +86,15 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
 - **The players are the guardians**, Skyhenge's own. The word means them and nobody else, so no boss, enemy or place is called
   one. They are the ones breaking in, and the crystals call enemies to protect themselves.
 - The bosses' names tell half the story, so use them. Lines in play shorten them to the Dragon and the Titan (`NICK`).
-- **Told in about 23 seconds, once** (`src/story.ts`), before a first run: five shots of the real world and two lines. The
-  first shot, the Dragon flying free, has no words: the picture says it. It used to take eleven, which left no time to look at
-  a picture and read its line too.
-  Any tap, click or key ends all of it. The Controls panel can play it again, which ends back at the menu.
+- **No film before the first run.** There was one, up to 23 seconds of the bosses posing for the lens. Whoever opens a game wants to
+  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](#the-way-out)): one line in the
+  dark, and three pictures on the way.
 - The ending is one line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
   about 68 letters, or they don't fit the smallest phone.
 - Plain, everyday words, and no invented names.
 - The crystal on the Dragon's brow is what makes it fight you. That is why you shoot at something you came to free.
-- **A longer shot needs something to happen in it**, or it only feels slow. The Dragon flies past, the Titan climbs up and roars,
-  the held Dragon opens its wings against its chains, and the lens travels in every shot: in on the crystal, right round your ship.
-- **The bosses act for the lens** (`parade` in `src/warden.ts` and `src/keeper.ts`): the Titan arrives and starts no fight, and its
-  crystals keep off its face. The Dragon stands on a roost, because coming up out of the lava showed mostly its belly.
-- Each shot comes up out of black and goes back into it, timed by the story's own clock. A new line waits half a second for its picture.
-- The last shot ends in the pose the launch swoops out of (`titleAng`, `titleR`), so a run begins without a cut.
-- `node tests/opening.mjs` films the whole of it, or makes a sheet of stills (`OPEN_EVERY=30`), at any screen size. Look at it upright,
-  sideways and on a wide screen after changing a boss, a ship or the canyon.
-- The mouse is taken when the story starts, not when it ends: by then a browser no longer counts the click and would refuse.
-- Tests skip it unless they ask for it (`story` in `openGame`).
 
 ### Phone controls
 
@@ -197,8 +186,12 @@ A device's first flight starts asleep in a vault under the volcano and comes out
 tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
 told is out in about a minute.
 
-- **It stands by itself as the start of the game.** Who chained the Dragon is said while the ship still lies in the dark, unless the
-  film has only just said it, and what to do about it at the mouth, with the Dragon in its chains in front of you.
+- **It stands by itself as the start of the game.** Who chained the Dragon is said while the ship still lies in the dark, and what to do
+  about it at the mouth, with the Dragon in its chains in front of you.
+- **Pictures of light say who is who** (`src/murals.ts`): the Dragon round its ring of stones, the Titan holding it in chains, the
+  Dragon loose. Each is cut line by line in a stone arch as you come near and bursts into sparks as you fly through, so nobody waits
+  for one. They hang clear of the thumb controls, of the rings and of whatever there is to shoot, and dim close to, or they would fill
+  the screen. Move a ring or an arch and look at them again. Three is enough: a fourth had to share its place with a ring.
 - **One thing at a time, by using it.** Bends and a ring, a crystal to shoot, a fall of rock with green jars at its foot, a shell
   with a bomb charge in it, a crystal only a bomb breaks, a vent up a chimney, and last a collapse to outrun with boost. They are the
   same jars, shell, charge, rings and vent as in the canyon, made by the same code, so what is learnt here is true there.
@@ -401,7 +394,7 @@ materials and the shapes they share.
 - **Only the Titan has hands.** A brute's arms end in blocks of stone, and nothing holds a crystal in a fist.
 - Hit areas, health and timing are not tied to the models. The enemies are drawn a little larger than their carving so that
   they show at phone size.
-- `node tests/titan.mjs` takes pictures of all of it, in every mood, into `shots/titan/`. The story's opening films the same models.
+- `node tests/titan.mjs` takes pictures of all of it, in every mood, into `shots/titan/`.
 
 ### Names
 

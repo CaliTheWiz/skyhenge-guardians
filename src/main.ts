@@ -1702,7 +1702,7 @@ export class GameManager {
       if (!kept) this.crystals.wake(1);
       this.world.seal(true);
       if (deep) {
-        this.tunnel.begin(this.skiff, !told);
+        this.tunnel.begin(this.skiff);
         this.bay.pickups.deepen(true);
         this.rig.yaw = this.inp.yaw = this.skiff.yaw;
         this.rig.titleAng = this.skiff.yaw + 1.9;

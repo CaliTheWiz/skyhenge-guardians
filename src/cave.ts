@@ -177,7 +177,7 @@ export class Cave {
   private rumbleT = 0;
   private told = 0;
   private again = 0;
-  /** The story is still to be said: it is not when the film has only just told it. */
+  /** The story is still to be said. */
   private tale = false;
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
@@ -731,8 +731,8 @@ export class Cave {
     } else for (const o of this.away) o.visible = true;
   }
   /** Puts the ship to sleep in the vault. */
-  begin(k: PlayerSkiff, tale: boolean) {
-    this.tale = tale;
+  begin(k: PlayerSkiff) {
+    this.tale = true;
     this.on = true;
     this.out = this.open = false;
     this.s = START;

@@ -13,11 +13,10 @@ interface Line {
   w: number;
   ink: number;
 }
-/** Gold for the Dragon and its ring, violet for the void, the ships' own light for the guardians. */
+/** Gold for the Dragon and its ring, violet for the void. */
 const INK: readonly (readonly [number, number, number])[] = [
   [1.9, 1.0, 0.3],
   [1.7, 0.32, 1.5],
-  [0.35, 1.6, 1.5],
 ];
 
 /** A pen that remembers. */
@@ -136,12 +135,6 @@ const titan = (d: Pen, x: number, y: number, k: number) => {
   }
   d.line(m([[0, 30], [26, 66], [0, 108], [-26, 66], [0, 30]])); // heart
 };
-const ship = (d: Pen, x: number, y: number, k: number, a = 0) => {
-  const m = put(x, y, k, a);
-  d.line(m([[0, -70], [13, -22], [16, 34], [0, 50], [-16, 34], [-13, -22], [0, -70]]), 8);
-  for (const f of [1, -1]) d.line(put(x, y, k, a, f)([[14, -10], [40, 4], [96, 44], [58, 40], [50, 54], [36, 40], [16, 34]]), 8);
-  d.line(m([[0, -34], [6, -12], [0, 0], [-6, -12], [0, -34]]), 5);
-};
 const rays = (d: Pen, x: number, y: number, r: number, far: number, n: number, open: number) => {
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + ((i / (n - 1)) * 2 - 1) * open;
@@ -150,7 +143,7 @@ const rays = (d: Pen, x: number, y: number, r: number, far: number, n: number, o
 };
 /** What each shows, how tall its sheet is, and where: metres along the tunnel, how wide it hangs, and how far above the middle. The
     distances keep clear of the lines the tunnel says, of its rings, and of anything there is to shoot. */
-const PICTURES: readonly { s: number; wide: number; up: number; tall: number; draw: (d: Pen) => void }[] = [
+const PICTURES: readonly { s: number; right?: number; wide: number; up: number; tall: number; draw: (d: Pen) => void }[] = [
   {
     // the Dragon holds the ring of stones shut
     s: 146, wide: 23, up: 3.5, tall: 800,
@@ -161,7 +154,7 @@ const PICTURES: readonly { s: number; wide: number; up: number; tall: number; dr
   },
   {
     // the Titan has it in chains
-    s: 212, wide: 27, up: 5, tall: 600,
+    s: 212, right: -5, wide: 25, up: 6, tall: 600,
     draw: d => {
       dragon(d, 262, 372, 122);
       d.ink = 1;
@@ -172,27 +165,11 @@ const PICTURES: readonly { s: number; wide: number; up: number; tall: number; dr
     },
   },
   {
-    // the ships are cut from the standing stones, and wake
-    s: 300, wide: 23, up: 3.5, tall: 760,
-    draw: d => {
-      d.line([[40, 640], [960, 640]], 7);
-      for (const [x, h] of [[120, 300], [270, 380], [730, 380], [880, 300]]) d.line([[x - 46, 640], [x - 38, 640 - h], [x, 600 - h], [x + 38, 640 - h], [x + 46, 640]]);
-      d.ink = 2;
-      ship(d, 500, 250, 2.1);
-      ship(d, 270, 470, 0.72);
-      ship(d, 730, 470, 0.72);
-      rays(d, 500, 250, 210, 250, 9, 1.2);
-    },
-  },
-  {
     // and then the Dragon is loose
-    s: 1100, wide: 24, up: 3, tall: 960,
+    s: 1100, wide: 24, up: 7, tall: 960,
     draw: d => {
       dragon(d, 500, 560, 200);
       rays(d, 500, 470, 420, 475, 11, 1.5);
-      d.ink = 2;
-      ship(d, 300, 860, 0.9, 0.3);
-      ship(d, 700, 860, 0.9, -0.3);
     },
   },
 ];
@@ -204,7 +181,6 @@ export class Murals {
   readonly mesh: THREE.Mesh;
   /** For each picture, how much of it is cut (a little over 1 is all) and how bright it is. */
   private readonly state = PICTURES.map(() => new THREE.Vector2(0, 0));
-
   private readonly gone = PICTURES.map(() => false);
 
   constructor(place: (s: number, a: number, b: number, out: THREE.Vector3) => THREE.Vector3) {
@@ -240,7 +216,7 @@ export class Murals {
             out = w * 2.2 * bend;
           if (j) gone += Math.hypot(b[0] - p[j - 1][0], b[1] - p[j - 1][1]);
           for (const s of [-1, 1]) {
-            place(q.s, (b[0] - dy * out * s - 500) * k, q.up - (b[1] + dx * out * s - q.tall / 2) * k, v);
+            place(q.s, (q.right ?? 0) + (b[0] - dy * out * s - 500) * k, q.up - (b[1] + dx * out * s - q.tall / 2) * k, v);
             pos.push(v.x, v.y, v.z);
             ink.push(...INK[c]);
             cut.push(gone / all, s, i);
@@ -305,7 +281,7 @@ export class Murals {
         if (!this.gone[i])
           for (let n = 0; n < 34; n++) {
             // it goes with the ship, as light off its hull
-            const [r, g, b] = INK[i === 1 ? n % 2 : i === 2 ? 2 : 0];
+            const [r, g, b] = INK[i === 1 ? n % 2 : 0];
             fx.spark(at.x + rand(-6, 6), at.y + rand(-5, 6), at.z + rand(-6, 6), vel.x * 0.9 + rand(-16, 16), rand(-9, 16), vel.z * 0.9 + rand(-16, 16), rand(0.35, 0.9), rand(0.08, 0.2), r * 1.6, g * 1.6, b * 1.6, -4, 1.4);
           }
         this.gone[i] = true;
