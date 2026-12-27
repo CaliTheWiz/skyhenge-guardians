@@ -519,10 +519,10 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     name: 'Needle',
     relic: 'Rubythroat',
     glyph: {
-      craft: 'M24 0L25 14L27 18L40 11L42 13L31 24L28 34L24 40L20 34L17 24L6 13L8 11L21 18L23 14Z',
+      craft: 'M24 0L25 11L28 14L36 18L42 26L45 38L37 29L30 25Q34 34 24 45Q14 34 18 25L11 29L3 38L6 26L12 18L20 14L23 11ZM24 23Q18 32 24 39Q30 32 24 23Z',
       relic: 'M24 0L25 11L28 14L44 6L46 10L31 23L29 31L34 40L24 36L14 40L19 31L17 23L2 10L4 6L20 14L23 11Z',
     },
-    say: 'A tiny skiff behind a long gold needle. It goes where your thumb is: a flick darts it out, letting go snaps it back',
+    say: 'A slim skiff behind a long gold needle, with its eye standing at the back. It goes where your thumb is: a flick darts it out, letting go snaps it back',
     tip: ['Needle: goes where your thumb is. Flick to dodge, hold to fly', 'Needle: tap a key to dodge, hold it to fly'],
     bars: [0.68, 0.27, 0.9],
     kit: [
