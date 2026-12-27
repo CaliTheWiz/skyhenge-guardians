@@ -59,6 +59,19 @@ export const LINKS: readonly (readonly [number, number])[] = [
 /** The canyon's two rivers, as curves: one runs north to south, the other east to west. */
 export const riverA = (z: number) => 70 * Math.sin(z * 0.0135 + 0.4) + 4;
 export const riverB = (x: number) => -104 + 62 * Math.sin(x * 0.0125 + 1.1);
+/** Lava lakes: x, z, radius. The first is the heart of the canyon, where the rivers meet and the Gatekeeper wakes. The next
+    three lie where the ring of lava below crosses a river, and the last fills the widest stretch of dry ground, so there is
+    deep lava in every quarter for it to dive into. */
+export const LAKES: readonly (readonly [x: number, z: number, r: number])[] = [
+  [-8, -48, 68],
+  [178, -136, 48],
+  [-10, 155, 48],
+  [-168, -154, 48],
+  [196, 116, 42],
+];
+/** A channel of lava right round the canyon: how far out it runs on each bearing from the middle. It swings wide behind the
+    three shelves and comes in close between them, which is where it meets the rivers. */
+export const moat = (ang: number) => 222 + 22 * Math.sin(3 * ang - 0.153);
 /** Rings over the rivers, each turned to face along the flow: distance along river A (z) or river B (x). */
 export const RIVER_RINGS = { a: [186, 118, 46, -190], b: [-205, -92, 78, 196] };
 /** Where a run begins: over the southern end of river A. */
@@ -130,7 +143,7 @@ export const BARRELS: readonly (readonly [x: number, z: number, under: number, n
   [-134, 44, -88, 4],
   [146, -20, -90, 4],
   [22, -196, -50, 4],
-  [-24, 150, -50, 3],
+  [-66, 108, -50, 3],
 ];
 /** Cracked shells with a bomb charge sealed inside: x, z, under. */
 export const SHELLS: readonly (readonly [x: number, z: number, under: number])[] = [

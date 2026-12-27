@@ -42,6 +42,7 @@ import { CrystalField, EnergyShield, GhostRacer, PlayerSkiff, SentinelSquad } fr
 import { BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
+import type { SerpentMove } from './keeper';
 import { SkinLocker } from './skins';
 import { AetherWarden } from './warden';
 import { BOMBS, BombBay } from './ordnance';
@@ -442,6 +443,14 @@ const showFail = (text: string) => {
 const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly'];
 const isChassis = (k: string | null | undefined): k is ChassisId => CHASSIS_IDS.some(id => id === k);
 type Hud = ReturnType<GameManager['makeHud']>;
+/** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
+const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
+  breath: 'Fire breath. Fly sideways out of it',
+  lob: 'Lava incoming. Stay out of the rings',
+  lunge: 'It is going to lunge. Dodge sideways',
+  hunt: 'It is hunting you from below. Keep moving',
+  storm: 'Rain of fire. Stay out of the rings',
+};
 export class GameManager {
   canvas: HTMLCanvasElement;
   fsm: StateMachine;
@@ -493,6 +502,8 @@ export class GameManager {
   carried = false;
   private lidTold = false;
   private leapTold = false;
+  private windTold = false;
+  private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
   /** The lance's visible flash, and how charged it is. */
   ray: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
@@ -1465,7 +1476,7 @@ export class GameManager {
         .sort((a, b) => a.distanceToSquared(from) - b.distanceToSquared(from));
     if (!list.length) {
       if (this.warden.active) list.push(this.warden.home);
-      else if (this.keeper.active) list.push(this.keeper.pos); // between places: the boss itself
+      else if (this.keeper.active) list.push(this.keeper.focus); // between places: the boss itself, or the lava it is under
     }
     if (!list.length) return false;
     const f = this.face,
@@ -1709,7 +1720,8 @@ export class GameManager {
     this.warden.reset();
     this.keeper.reset();
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = false;
+    this.carried = this.lidTold = this.leapTold = this.windTold = false;
+    this.tipsTold.clear();
     this.haze = 0;
     this.world.seal(false, true); // the title shows the sky open
     this.eclipse = this.eclipseTo = 0;
@@ -1868,13 +1880,25 @@ export class GameManager {
     if (!this.leapTold) this.hud.toast('It went under. Keep away from the boiling lava', 2400);
     this.leapTold = true;
   }
-  /** Caught as it bursts out of the lava. */
-  scorch(from: THREE.Vector3, dmg: number) {
+  /** The first time it does each thing, say how to get out of the way. */
+  serpentTip(move: SerpentMove) {
+    if (this.tipsTold.has(move)) return;
+    this.tipsTold.add(move);
+    const tip = SERPENT_TIPS[move];
+    if (tip) this.hud.toast(tip, 2600);
+  }
+  /** The first time it stops for breath, say so: this is when it is easiest to hurt. */
+  serpentWinded() {
+    if (!this.windTold) this.hud.toast('It is out of breath. Strike now', 2600);
+    this.windTold = true;
+  }
+  /** Burned by the serpent: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
+  scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {
     const s = this.skiff,
       d = _nose.copy(s.pos).sub(from).setY(0).normalize();
     if (!s.damage(dmg, d.x, d.z)) return;
-    s.vel.addScaledVector(d, 30);
-    s.vel.y += 26;
+    s.vel.addScaledVector(d, push);
+    s.vel.y += lift;
     this.audio.zap();
   }
   keeperHit(c: BossPart, dmg: number) {
@@ -1899,7 +1923,7 @@ export class GameManager {
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
       this.rig.shake(1);
-      this.addFlow(2, 'GATEKEEPER FREED');
+      this.addFlow(2, 'SERPENT FREED');
       this.earn(2500);
       this.lock = null;
       getEl('boss').classList.remove('on');
@@ -1976,7 +2000,7 @@ export class GameManager {
     this.warden.stun();
     this.audio.stagger();
     this.rig.shake(0.3);
-    this.addFlow(0.5, 'THE GATEKEEPER STRIKES');
+    this.addFlow(0.5, 'THE SERPENT STRIKES');
     this.coreHit(8);
   }
   nodeDown(n: WardenNode) {
@@ -2469,7 +2493,7 @@ export class GameManager {
       this.fx.flash(o.p.x, o.p.y, o.p.z, 12, 0.18, 0.8, 2.4, 2.1);
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
-      this.addFlow(1, 'GATEKEEPER STAGGERED');
+      this.addFlow(1, 'SERPENT STAGGERED');
       this.earn(400);
       this.keeperHit(t, 26);
       return;
@@ -4225,7 +4249,7 @@ export class GameManager {
             }
           }
         if (!near && (w.active || keeper.active)) {
-          near = w.active ? w.home : keeper.pos; // between places: point at the boss itself
+          near = w.active ? w.home : keeper.focus; // between places: point at the boss itself
           nd = near.distanceTo(s.pos);
         }
         if (near && !T) {
