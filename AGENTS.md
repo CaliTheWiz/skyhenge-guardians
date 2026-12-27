@@ -3,7 +3,8 @@
 A 3D flying action game for the browser: strict TypeScript, Three.js, Vite. Read `README.md` for how to run it and where things
 are. This file holds what the code can't tell you: the rules, how to test, and why things are the way they are.
 
-This repo is public. Keep names, email addresses, local paths, keys and private links out of it.
+This repo is public. Keep names, email addresses, local paths, keys and private links out of it. Give the reason for a
+decision, never who asked for it or what they said, here and in code comments, commit messages and pull requests.
 
 ## Rules
 
@@ -41,6 +42,8 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
   shrunken picture looks hazy.
+- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
+  to show a change moving.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
@@ -64,7 +67,7 @@ What works now came from trying three other schemes. Don't bring these back:
 | --- | --- |
 | Dragging the screen to look, with auto-fire | The right thumb was busy with the camera, so it couldn't fight |
 | The ship flies itself and the left stick steers its nose | There was no way to stop or control speed |
-| A STOP button added to that | The owner didn't like it |
+| A STOP button added to that | Dropped after a try. Letting go of the stick now stops the ship instead |
 
 Now the left stick moves the ship: push further to go faster, let go to stop. FIRE shoots while held and aims when the same thumb
 slides. BOOST aims the same way, and a quick tap does the ship's special move. Empty space on the right turns the view without
@@ -77,8 +80,8 @@ from the menu with a real tap.
 
 ### Keeping your bearings
 
-The owner enjoys the controls but loses track of which way is up and where to go next, mostly on the phone. Two aids, both
-small on purpose:
+In free flight it is easy to lose track of which way is up and where to go next, mostly on a phone. Two aids, both small on
+purpose:
 
 - **A faint level line beside the crosshair.** It sinks as you look up and climbs as you look down. It is a gauge, not a true
   horizon: a true one leaves the screen after about ten degrees. It stops short of the messages above the crosshair and the
@@ -90,13 +93,13 @@ small on purpose:
 
 ### Shape of a run
 
-- **Two halves.** The first version put everything in one run, and the owner ran out of time with too much to do. Now it is four
+- **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
   canyon crystals and the Stone Serpent, then six crystals on the islands and the Sky Titan. A lost run can continue from
   either boss or from the islands.
 - **The clouds stay sealed** and the wind columns stay off until the Stone Serpent goes free.
 - **The clock pushes you along, it isn't meant to beat you.**
-- **Few flying enemies.** The owner found the first ones too many, too fast and impossible to aim at. At most two are out at
-  once, they stop before they shoot, and shots lead their targets.
+- **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
+  stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
@@ -109,7 +112,7 @@ small on purpose:
 
 ### Names
 
-- The owner renamed the ships, their skins and both bosses on 2026-12-26. This guide uses the new names. **Comments and
+- The ships, their skins and both bosses were renamed on 2026-12-26. This guide uses the new names. **Comments and
   identifiers in the code still use the old ones**, and the ids in saves are older again, so look a name up here:
 
   | Players read | Skin | In code comments | Id in code and saves | Skin was |
@@ -132,9 +135,8 @@ small on purpose:
 ### Ships
 
 - Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
-- **Each ship answers the stick its own way**, because the owner wanted the ships to feel more unlike each other. The numbers
-  are in `FLIGHT` in `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same
-  handling as thumbs.
+- **Each ship answers the stick its own way**, so that no two feel alike to fly. The numbers are in `FLIGHT` in
+  `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same handling as thumbs.
 
   | Ship | How it flies |
   | --- | --- |
@@ -146,14 +148,14 @@ small on purpose:
   | Halo | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight spins its speed up |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Hammer, Shadow and
-  Halo sped up and slowed down, and the Halo circled only with a target locked. The owner flew it and said only the
-  Arrow felt different. So each ship now does something the others don't do at all: the Arrow turns instead of sliding, the
-  Hammer creeps before it goes, the Shadow keeps sliding, the Halo's view swings round as it sidesteps.
+  Halo sped up and slowed down, and the Halo circled only with a target locked. In the hand, only the Arrow
+  felt different. So each ship now does something the others don't do at all: the Arrow turns instead of sliding, the Hammer
+  creeps before it goes, the Shadow keeps sliding, the Halo's view swings round as it sidesteps.
 - The Arrow's left stick turns the view, which sounds like the "steers its nose" scheme that was thrown out. The difference
   is that it only moves while you push, so you can always stop.
-- **Steering must not cost the Arrow or the Shadow their speed.** The owner flew both on a phone and said that moving the
-  stick left and right stopped them. Measured, with the stick swung from forward to hard over: the Arrow fell from 55 m/s to
-  19 in half a second, and the Shadow from 45 to 30, then to 2 when the stick went to the other side. Three causes:
+- **Steering must not cost the Arrow or the Shadow their speed.** On a phone, moving the stick left and right
+  used to stop them. Measured, with the stick swung from forward to hard over: the Arrow fell from 55 m/s to 19 in half a second,
+  and the Shadow from 45 to 30, then to 2 when the stick went to the other side. Three causes:
   - The Arrow took only the forward part of the stick as thrust, so a sideways stick was no engine at all. It now holds the
     speed it has while the stick is pushed any way but back, and still only gains speed from a push forward.
   - The Shadow chased the stick one direction at a time, so forward speed died while sideways speed grew, and a push from one
@@ -165,9 +167,9 @@ small on purpose:
   Letting go is as it was. How far the stick is pushed still sets how much speed a ship may keep, so easing it slows down.
 - The Hammer only eases off when the stick is eased back, and brakes hard only when it is let go or reversed. Braking hard on
   any drop made it crawl under an unsteady thumb; the pilot lost three runs in a row that way.
-- **No two ships should share a number either.** After the handling was settled the owner reviewed all five side by side
-  and asked for the overlaps to go. So the numbers are spread on purpose, with gaps big enough to feel: cruise speed 34 to
-  54, hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
+- **No two ships should share a number either.** Side by side, ships that shared a speed, a hull or a reach blurred together
+  even once they handled differently. So the numbers are spread on purpose, with gaps big enough to feel: cruise speed 34 to 54,
+  hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
   Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
   follow cruise speed and hull.
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
@@ -177,8 +179,8 @@ small on purpose:
 - The Shadow fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a
   glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the
   other ships, so the glide can be seen.
-- The owner liked the five creature designs but not as the main ships. They are skins, unlocked by beating the Sky Titan in that
-  ship, and they change only the look.
+- The five creature designs are skins, not the main ships: a regular ship should look like a craft. They are
+  unlocked by beating the Sky Titan in that ship, and they change only the look.
 - No open cockpits or pilots sticking out.
 - **A ship is a craft first. Its creature is only a skin.** First decide what kind of vehicle a new ship is, as the Arrow is
   a jet and the Hammer a hovercraft, and give it a gun, bomb, Space move and boost that make sense with no animal in mind.
@@ -198,15 +200,14 @@ small on purpose:
 - **Every Space move has to send shots back.** One build of the Tide swallowed shots instead, and the test pilot lost
   every fight with the Sky Titan, which is built round staggering it with its own shots returned.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
-- **The Halo's skin is Starscale, a star dragon.** It was Star Rings, a core hung inside turning rune rings. On 2026-12-26 the
-  owner asked for a cosmic, celestial dragon instead, and said in the same message that the Horned Beetle feels too stiff.
-  So this one is built to move: a chain of carved plates, each a hinge on the one before, that swims as it flies. The head
-  looks into a turn at once and the turn runs down the body a plate at a time. It keeps the Halo's orbits as a pearl and a
-  moon circling its chest, and the beam comes from its mouth.
+- **The Halo's skin is Starscale, a star dragon.** It was Star Rings, a core hung inside turning rune rings. A skin that
+  holds still in flight reads as stiff, so this one is built to move: a chain of carved plates, each a hinge on the one before,
+  that swims as it flies. The head looks into a turn at once and the turn runs down the body a plate at a time. It keeps the
+  Halo's orbits as a pearl and a moon circling its chest, and the beam comes from its mouth.
 - Starscale is about sixty moving pieces, several times any other hull, so only its body plates throw a shadow
   (`shade` in `Yard.piece`). Count the pieces before building another hull like it.
-- **The Hammer's skin is Ringback, a world turtle.** It was the Horned Beetle. The owner found the beetle stiff and, after seeing
-  the others, a weaker design. The reason is where the camera sits: you see your ship from behind and a little above, and
+- **The Hammer's skin is Ringback, a world turtle.** It was the Horned Beetle. The beetle looked stiff, and weaker than the
+  others, because of where the camera sits: you see your ship from behind and a little above, and
   from there the beetle was a closed dome whose wings only came out during a boost. The turtle is a stone sea turtle with
   a henge on its shell, and it always has something moving on the side you look at: the fore flippers row in long strokes
   that run out to their tips, the hind ones paddle and swing over to steer, the tail sways, and five trilithons ride round
@@ -215,19 +216,24 @@ small on purpose:
 - **Judge a skin from behind first.** Pose it through the game's own camera (`LOOK_SHIP=vanguard:relic LOOK_VIEWS=chase
   node tests/look.mjs`) before polishing the side that only the menu shows. A skin that is still from there will read as
   stiff however good it looks side on.
-- **Every skin is open for now.** `SKINS_OPEN` in `src/skins.ts` lets everyone wear every skin. The owner asked for it on
-  2026-12-26, while testing. Real wins are still recorded and saves are untouched, so setting it to `false` brings back
-  earning a skin by beating the Sky Titan in its ship, with every lock where it would have been. Ask before turning it off.
+- **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
+  dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
+  wrist, and beat eight to eleven times a second. That is near the limit: at 30 frames a second it leaves three poses to a
+  beat, and with two or fewer a wing flickers or seems to stop.
+- **Every skin is open for now.** `SKINS_OPEN` in `src/skins.ts` lets everyone wear every skin, so they can all be tried
+  without beating the Sky Titan five times first. It is temporary. Real wins are still recorded and saves
+  are untouched, so setting it to `false` brings back earning a skin by beating the Sky Titan in its ship, with every lock
+  where it would have been. Ask before turning it off.
 - **A skin belongs to its ship, not to its name.** Saves record which ships have earned and are wearing a skin
   (`src/skins.ts`), so replacing a skin hands the new one to everyone who had the old one, with no change to saves.
 
 ### Effects
 
-- **The owner asked for this on 2026-12-25**, after the ships' numbers were spread apart: the effects for each craft's attacks
-  and abilities need to be unique, and the same goes for the enemies. Before that, every enemy fired the same orange ball
+- **Every craft's attacks and abilities have effects of their own, and so do the enemies'.** Spreading the ships' numbers
+  apart was not enough while they looked and sounded alike. Before that, every enemy fired the same orange ball
   with the same sound, all five bombs were the same ball in the same hoops, and three Space moves shared a shield or a sound.
-- **Recolouring does not count.** The first attempt gave each one its own colour and little else, and the owner said so in
-  plain words. An effect of its own is a different shape, a different motion and a different kind of ending, as well as a
+- **Recolouring does not count.** The first attempt gave each one its own colour and little else, and in play they still
+  looked the same. An effect of its own is a different shape, a different motion and a different kind of ending, as well as a
   different sound. The check is to look at it in black and white: `npm test -- effects` stages every one of them and saves
   the pictures, already grey, as `shots/effects-*.png`. If two can only be told apart in colour, they are the same effect.
 - Who owns what. Sounds are functions in `src/audio.ts`.
@@ -236,8 +242,8 @@ small on purpose:
   | --- | --- | --- | --- | --- | --- |
   | Arrow | Long bolts, `pew` | A small pod that opens (`fan`) into eight corkscrewing seekers | Each seeker pops (`seeker`) | The hex shell, `roll` | Fire out the back |
   | Hammer | Tumbling lumps of shot shedding embers, `scatter` | A dark rock in two glowing bands, smoking | A fireball, thrown rock and dust | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
-  | Shadow | A ray, `lance` | A black speck in a flat spinning disc, which widens as it pulls (`well`) | Falls in to a point, then two thin jets | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
-  | Halo | A beam, `sear` | A bright ball in two slow orbits, throwing spikes (`sunHum`) | Straight rays inside one flat ring | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
+  | Shadow | A ray, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
+  | Halo | A beam, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of arcs | A bolt down from the sky, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
 
@@ -255,6 +261,19 @@ small on purpose:
 
 - Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/entities.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
+  The little sun and the black hole are drawn in `src/heavens.ts`.
+- **The sun and the black hole were rebuilt first, as a test of style** for the other attacks. Only the look changed: reach,
+  damage and timing are as they were. What was learned on the way:
+  - **You must be able to see the fight behind an attack.** The first rebuild was nearly twice this size with wide glow, and
+    the hanging sun changed 11 to 16% of a phone's screen from 52 m, its burst a third. Now the hanging sun is about 1 to 4%, the
+    hole about 1%, and the bursts stay under 7%. The glow, rays and bending count as much as the ball. Close by, both are drawn smaller so
+    they never fill the view (`SUN_LOOKS` and `HOLE_LOOKS` in `src/heavens.ts`).
+  - **Keep big bright things just under the glow threshold.** The sun was first drawn far brighter, and the glow pass
+    flooded the whole view: up close there was only white, and from 60 m no ball at all. Dimmer, it looks hotter.
+  - A thing that glows needs a darker edge than its own halo, or it melts into this game's bright sky. The sun reddens toward its
+    edge, and the sky dims a little round both.
+  - The bending and the shimmer are a few lines in the grade pass, worked out from where the thing is on screen. They cost
+    nothing when neither is in view, and are hidden when rock is in the way. With reduced motion on, the shimmer is off.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
@@ -262,9 +281,8 @@ small on purpose:
 
 ### Lighting and materials
 
-- The owner asked what big games do to make lighting and textures sit together, saw it on one showcase scene first, and then
-  asked for the whole game. Every lit thing now goes through one shader (`src/patina.ts`): islands, canyon, ruins, ships,
-  enemies and both bosses.
+- Big games make lighting and textures sit together by treating every surface the same way, so every lit thing goes through
+  one shader (`src/patina.ts`): islands, canyon, ruins, ships, enemies and both bosses.
 - What it adds, all from `src/bake.ts` and `src/patina.ts`: shade baked into creases and under whatever stands on the ground,
   one shared stone, gold and rune material, worn edges with grime in the hollows, and light that travels (warm bounce off
   sunlit ground, rune glow on the stone around it, lava light on the canyon rock).
@@ -280,11 +298,11 @@ small on purpose:
 - **Left out, on purpose:** screen-space reflections, a temporal anti-aliasing pass, and blur for each moving object. All
   three need a depth or motion buffer drawn beside the picture, which could not be checked on a real iPhone and costs most
   there. Reflections come from the game's own sky instead, and edges from multisampling plus sharpening.
-- Enemies and the Sky Titan are dark stone with gold showing where edges have rubbed through. The owner did not ask for the gold
-  and may veto it; it is one number (`under`) in `OBSIDIAN` in `src/patina.ts`.
+- Enemies and the Sky Titan are dark stone with gold showing where edges have rubbed through. How much gold
+  is one number (`under`) in `OBSIDIAN` in `src/patina.ts`.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
-  alone has been turned down before, and so have changes too subtle to see on a phone.
+  alone is not enough, and nor are changes too subtle to see on a phone.
 
 ### Menus
 

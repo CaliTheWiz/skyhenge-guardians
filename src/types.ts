@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
 import type { Foe } from './foes';
+import type { BlackHole, LittleSun } from './heavens';
 import type { Prop, PropBatch } from './world';
 
 /* ---------- game flow ---------- */
@@ -234,6 +235,9 @@ export interface Bomb extends PoolableEntity {
   blown: number;
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
+  /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
+  sun: LittleSun | null;
+  hole: BlackHole | null;
 }
 /** A bomb charge waiting to be picked up. */
 export interface Charge {

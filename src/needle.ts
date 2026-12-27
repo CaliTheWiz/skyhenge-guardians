@@ -1,11 +1,11 @@
 /* SKYHENGE WARRIORS / needle.ts
    The Needle and its relic skin, the Rubythroat.
-     Needle      a tiny skiff behind a gold needle longer than itself, on short wings swept forward that shiver
-     Rubythroat  only a skin: a hummingbird, which hangs nose up when it hovers, with wings that sweep up and down so
-                 fast they are drawn as a spread of ghosts
+     Needle      a tiny skiff behind a gold needle longer than itself, on short wings swept forward
+     Rubythroat  only a skin: a hummingbird, which hangs nose up when it hovers and beats its wings fast but plainly:
+                 solid feathers, never streaks or a blur
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
-import { clamp, hash2, lerp } from './config';
+import { clamp, hash2 } from './config';
 import { M, box, loft } from './world';
 import { Yard, blade, mottled, panel, sides } from './yard';
 import { canopy, ringDrive } from './crafts';
@@ -14,9 +14,7 @@ import type { Hull, HullMaterials } from './types';
 import type { Chord } from './yard';
 
 type Batches = Record<keyof HullMaterials, GeoBatch>;
-type Shade = readonly (keyof HullMaterials)[];
 const WHITE = 0xffffff,
-  NONE: Shade = [],
   _Z = new THREE.Vector3(0, 0, 1);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** A place, with +z turned to point along `d`. */
@@ -32,31 +30,32 @@ const TURQ = 0x18a4b6,
   DEEP = 0x124a70,
   PEARL = 0xf4eee3,
   RUBY = 0xc7284a;
-/** The lowest and highest the wing goes, in radians above level. */
-const GHOSTS = [-0.55, 1.05];
-
-/** A shoulder with one wing that beats under it and the ghosts of where that wing has just been. */
-function hummerWing(y: Yard, k: number, parent: THREE.Object3D, at: readonly [number, number, number], feather: (b: Batches) => void) {
+/** One wing in two parts, both solid: an arm that beats at the shoulder, and a hand of long feathers hinged at the wrist, which
+    trails the arm so the whole wing bends through its stroke. Its root is buried in the body, so no joint shows. */
+function hummerWing(y: Yard, k: number, parent: THREE.Object3D, at: readonly [number, number, number]) {
   const SWEEP = 0.3,
-    shoulder = y.hinge(k * at[0], at[1], at[2], parent),
-    beat = y.hinge(0, 0, 0, shoulder);
-  beat.rotation.order = 'YXZ';
-  y.piece(shoulder, b => {
-    const ry = k * (Math.PI / 2 - SWEEP);
-    // streaks where the wing has just been, and the arc its tip draws
-    for (let i = 0; i < 9; i++) {
-      const g = lerp(GHOSTS[0], GHOSTS[1], i / 8);
-      blade(b.film, 2.0 + hash2(i, 3) * 0.6, 0.15 + hash2(i, 7) * 0.12, 0.012, WHITE, M(0, 0, 0, -g, ry), 0, 0.6);
-    }
-    for (let i = 0; i < 14; i++) {
-      const g = lerp(GHOSTS[0], GHOSTS[1], (i + 0.5) / 14);
-      b.glow.add(box(0.025, 2.62 * ((GHOSTS[1] - GHOSTS[0]) / 14) * 0.7, 0.025), M(0, 0, 0, -g, ry).multiply(M(0, 0, 2.62)), WHITE);
-    }
-    b.gold.add(new THREE.OctahedronGeometry(0.14, 0), M(0, 0, 0), WHITE);
-  }, NONE);
-  y.piece(beat, feather, ['paint']);
-  /** `g` is how far above level the wing is, in radians. */
-  return { k, set: (g: number, back: number) => beat.rotation.set(-g, k * (Math.PI / 2 - SWEEP - back), 0) };
+    WRIST = 1.0,
+    arm = y.hinge(k * at[0], at[1], at[2], parent),
+    hand = y.hinge(0, 0, WRIST, arm);
+  arm.rotation.order = 'YXZ';
+  y.piece(arm, b => {
+    blade(b.paint, 1.3, 0.6, 0.12, DEEP, M(0, 0, -0.15), 0, 0.5);
+    for (let i = 0; i < 4; i++) blade(b.paint, 0.95 - i * 0.04, 0.36, 0.05, i % 2 ? DEEP : TURQ, M(0, -0.012 * i, 0.12 + i * 0.27, 0, -k * (1.15 - i * 0.1)), 0.04, 0.5);
+    blade(b.gold, 1.15, 0.1, 0.08, WHITE, M(k * 0.14, 0.05, 0), 0.02, 0.4);
+  }, ['paint']);
+  y.piece(hand, b => {
+    for (let i = 0; i < 6; i++)
+      blade(b.paint, 1.75 - i * 0.14, 0.36, 0.05, i % 2 ? DEEP : TURQ, M(-k * i * 0.05, -0.012 * i, -0.1, 0, -k * (0.02 + i * 0.16)), 0.06, 0.5);
+    blade(b.gold, 0.9, 0.08, 0.06, WHITE, M(k * 0.12, 0.04, -0.05), 0.02, 0.25);
+  }, ['paint']);
+  return {
+    k,
+    /** `up` is how far above level the arm is and `bend` how far the hand lifts past it, in radians; `twist` turns the leading edge down. */
+    set: (up: number, bend: number, back: number, twist: number) => {
+      arm.rotation.set(-up, k * (Math.PI / 2 - SWEEP - back), k * twist);
+      hand.rotation.set(-bend, 0, k * twist * 0.6);
+    },
+  };
 }
 /** A tail of feathers that opens and shuts like a hand of cards. */
 function fanTail(y: Yard, parent: THREE.Object3D, at: readonly [number, number, number], n: number, fill: (b: Batches, i: number, off: number) => void) {
@@ -126,14 +125,7 @@ export function needleCraft(mats: HullMaterials): Hull {
         A: Chord = [0.2, -0.35, 0.6, 0.12, 0],
         B: Chord = [1.35, -1.15, -0.15, 0.07, 0],
         C: Chord = [2.4, -2.1, -1.55, 0.02, 0];
-      // the wings sweep forward. They are made to shiver, and the air is drawn where they have just been
-      y.piece(mount, b => {
-        for (const up of [-0.2, 0.2]) {
-          const far = V(k * C[0] * Math.cos(up), C[0] * Math.sin(up), (C[1] + C[2]) / 2 + 0.1),
-            near = V(k * 0.5, 0, 0.05);
-          blade(b.film, far.clone().sub(near).length(), 0.7, 0.012, WHITE, toward(near, far.clone().sub(near)), 0, 0.42);
-        }
-      }, NONE);
+      // the wings sweep forward, and flex a little as it flies
       y.piece(g, b => {
         panel(b.paint, k, A, B, TURQ, PEARL);
         panel(b.paint, k, B, C, DEEP, PEARL);
@@ -146,11 +138,11 @@ export function needleCraft(mats: HullMaterials): Hull {
     });
   let w = 0;
   return y.done([0.0, 0.07, -4.6], m => {
-    w += m.dt * (34 + m.pace * 12 + m.boost * 22);
+    w += m.dt * (12 + m.pace * 4 + m.boost * 8);
     drives.forEach((d, i) => (d.rotation.z = (i ? 1 : -1) * m.t * (3 + m.boost * 8)));
     for (const s of wings) {
       const lean = m.steer * s.k;
-      s.g.rotation.set(0, -s.k * m.boost * 0.3, s.k * (0.04 + Math.sin(w + s.k * 0.3) * 0.17 + lean * 0.12 - m.rise * 0.06));
+      s.g.rotation.set(0, -s.k * m.boost * 0.3, s.k * (0.04 + Math.sin(w) * 0.05 + lean * 0.12 - m.rise * 0.06));
     }
   });
 }
@@ -209,15 +201,7 @@ export function needleRelic(mats: HullMaterials): Hull {
       b.glow.add(new THREE.OctahedronGeometry(0.035, 0), M(k * 0.3, 0.2, -0.05, 0, 0, 0, 1, 0.6, 2.4), WHITE);
     }
   }, ['paint', 'gold']);
-  const wings = sides.map(k =>
-    hummerWing(y, k, core, [0.44, 0.32, -0.45], b => {
-      // a short arm, then long feathers that fan back from it
-      blade(b.paint, 1.0, 0.5, 0.09, DEEP, M(), 0, 0.5);
-      for (let i = 0; i < 5; i++)
-        blade(b.paint, 2.5 - i * 0.32, 0.36, 0.045, i % 2 ? DEEP : TURQ, M(-k * i * 0.07, -0.012 * i, 0.12, 0, -k * (0.03 + i * 0.12)), 0.08, 0.5);
-      blade(b.gold, 1.3, 0.1, 0.06, WHITE, M(k * 0.1, 0.04, 0), 0.02, 0.25);
-    }),
-  );
+  const wings = sides.map(k => hummerWing(y, k, core, [0.34, 0.3, -0.45]));
   const tail = fanTail(y, core, [0, 0.02, 1.25], 7, (b, i, off) => {
     const L = 1.25 + off * 0.2; // forked: the outer feathers are the long ones
     blade(b.paint, L, 0.34, 0.045, i % 2 ? DEEP : TURQ, M(), 0, 0.62);
@@ -225,13 +209,16 @@ export function needleRelic(mats: HullMaterials): Hull {
   });
   let w = 0;
   return y.done([0.0, 0.2, -4.2], m => {
-    w += m.dt * (34 + m.pace * 12 + m.boost * 22);
+    // eight to eleven beats a second. Any faster and a screen shows too few poses of each beat, so the wings look slow, or
+    // frozen. On a slow frame it steps at most a third of a beat, which keeps them going up and down at any frame rate
+    w += Math.min(m.dt * (52 + m.pace * 8 + m.boost * 10), 2.2);
     const pace = clamp(m.pace + m.boost, 0, 1),
       tip = 0.42 * (1 - pace) + m.rise * 0.14;
     core.rotation.x = tip;
     core.rotation.z = m.steer * -0.12;
     head.rotation.set(-tip * 0.85 + Math.sin(m.t * 0.9) * 0.02, m.steer * -0.3 - m.turn * 0.05, 0); // the head stays level, as a bird's does
-    for (const g of wings) g.set(0.25 + Math.sin(w + g.k * 0.2) * 0.72, pace * 0.3);
+    // the hand follows a third of a beat behind the arm, and the leading edge dips on the way down and lifts on the way up
+    for (const g of wings) g.set(0.22 + Math.sin(w) * 0.62, Math.sin(w - 1.1) * 0.42, pace * 0.3, Math.cos(w) * 0.32);
     tail(0.2 - pace * 0.09 + Math.abs(m.steer) * 0.07 + m.drift * 0.07, 0.12 + (1 - pace) * 0.25 - m.rise * 0.2, m.steer * 0.3);
   });
 }
