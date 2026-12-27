@@ -3,6 +3,7 @@
      Kestrel    eight seekers, each drawing a ribbon behind it, that burst forward in a cone of splinters
      Scarab     a cracked, burning rock that goes up in fire, which cools to smoke, and throws out lumps of lava
      Dragonfly  forked lightning, in flight, out of the sky and from enemy to enemy
+   and what the guns draw with the same ribbons: the Manta's ray, the Orrery's sunbeam, and what follows each bolt.
    When each of them happens is in ordnance.ts and GameManager. The two bombs that hang in the air are in heavens.ts.
 
    Every line on screen is one draw, and so is every tongue of fire. Both are laid over the picture so that they darken
@@ -13,7 +14,9 @@ import type { VFXPool } from './world';
 
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
-  _c = new THREE.Vector3();
+  _c = new THREE.Vector3(),
+  _u = new THREE.Vector3(),
+  _v = new THREE.Vector3();
 /** A direction picked evenly from all of them. */
 const ball = (out: THREE.Vector3) => {
   const a = rand(TAU),
@@ -32,7 +35,7 @@ const LAID = {
 
 /** Lines with a width that always turn to face you, rebuilt every frame: `start`, `to` for each point, `end`. */
 class Ribbons {
-  private static readonly MAX = 1500;
+  private static readonly MAX = 2600;
   private readonly at: THREE.BufferAttribute;
   private readonly dir: THREE.BufferAttribute;
   private readonly edge: THREE.BufferAttribute;
@@ -40,6 +43,7 @@ class Ribbons {
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private n = 0;
   private from = 0;
+  private cap = 1;
 
   constructor(scene: THREE.Scene) {
     const N = Ribbons.MAX,
@@ -54,7 +58,7 @@ class Ribbons {
     g.setIndex(new THREE.BufferAttribute(index, 1));
     this.at = attr('position', 3);
     this.dir = attr('aDir', 3);
-    this.edge = attr('aEdge', 4); // which side, half its width, how hot its core is, how solid it is
+    this.edge = attr('aEdge', 4); // which side (and how much wider than usual it may look close by), half its width, how hot its core is, how solid it is
     this.tint = attr('aTint', 3);
     this.mesh = new THREE.Mesh(
       g,
@@ -69,10 +73,11 @@ class Ribbons {
           void main(){
             vec4 mv=viewMatrix*vec4(position,1.);
             vec3 s=cross((viewMatrix*vec4(aDir,0.)).xyz,mv.xyz);
-            float w=aEdge.y>0.?clamp(aEdge.y,-mv.z*.004,-mv.z*.016):0.; // never thinner than a line you can see, nor so wide close by that it hides the fight
-            mv.xyz+=s/max(length(s),1e-5)*w*aEdge.x;
+            float side=sign(aEdge.x);
+            float w=aEdge.y>0.?clamp(aEdge.y,-mv.z*.004,-mv.z*.016*abs(aEdge.x)):0.; // never thinner than a line you can see, nor so wide close by that it hides the fight
+            mv.xyz+=s/max(length(s),1e-5)*w*side;
             vC=aTint;
-            vE=aEdge.xzw;
+            vE=vec3(side,aEdge.zw);
             gl_Position=projectionMatrix*mv;
           }`,
         fragmentShader: `
@@ -94,15 +99,17 @@ class Ribbons {
   begin() {
     this.n = this.from = 0;
   }
-  start() {
+  /** `cap` lets a line that starts at your own ship look wider close by than the others may. */
+  start(cap = 1) {
     this.from = this.n;
+    this.cap = cap;
   }
   to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number) {
     if (this.n >= Ribbons.MAX) return;
     const i = this.n++ * 2;
     for (let k = 0; k < 2; k++) {
       this.at.setXYZ(i + k, x, y, z);
-      this.edge.setXYZW(i + k, k * 2 - 1, wide, hot, solid);
+      this.edge.setXYZW(i + k, (k * 2 - 1) * this.cap, wide, hot, solid);
       this.tint.setXYZ(i + k, r, g, b);
     }
   }
@@ -329,6 +336,13 @@ interface Lump {
   dur: number;
   floor: number;
 }
+/** The Manta's ray, from the shot until its last threads are gone. */
+interface Ray {
+  readonly from: THREE.Vector3;
+  readonly to: THREE.Vector3;
+  k: number;
+  t: number;
+}
 /** A splinter of light that flies out of a point and thins to nothing. */
 interface Splinter {
   readonly p: THREE.Vector3;
@@ -348,6 +362,12 @@ export class Salvo {
   private readonly spare: Arc[] = [];
   private lumps: Lump[] = [];
   private splinters: Splinter[] = [];
+  private rays: Ray[] = [];
+  private t = 0;
+  /** The Orrery's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
+  readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0 };
+  /** Draws lines that live elsewhere: what follows the cannons' bolts. */
+  also: (r: Ribbons) => void = () => {};
 
   constructor(
     scene: THREE.Scene,
@@ -361,6 +381,8 @@ export class Salvo {
     this.spare.push(...this.arcs.splice(0));
     this.lumps = [];
     this.splinters = [];
+    this.rays = [];
+    this.beam.on = false;
   }
 
   /* lightning */
@@ -446,6 +468,86 @@ export class Salvo {
     this.crackle(to, 2.6, 5, 0.4, false);
   }
 
+  /** Short arcs straight out of a point, for the Dragonfly's darts going off all at once. */
+  shed(p: THREE.Vector3, r: number, count: number) {
+    for (let i = 0; i < count; i++) this.arc(p, ball(_a).multiplyScalar(r * rand(0.7, 1.2)).add(p), 8, 0.4, rand(0.16, 0.28), 0.2);
+  }
+
+  /* the two guns that fire a line */
+  /** The Manta's ray. `k` is how far it was charged. */
+  ray(from: THREE.Vector3, to: THREE.Vector3, k: number) {
+    this.rays.push({ from: from.clone(), to: to.clone(), k, t: 0 });
+  }
+  /** Two threads twisted round the line from `a` to `b`. `at(i)` gives each point's radius and turn. */
+  private twist(a: THREE.Vector3, b: THREE.Vector3, n: number, draw: (i: number, side: number, out: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3) => void) {
+    _c.copy(b).sub(a).normalize();
+    _u.set(_c.z, 0, -_c.x);
+    if (_u.lengthSq() < 1e-4) _u.set(1, 0, 0);
+    _u.normalize();
+    _v.crossVectors(_c, _u);
+    for (const side of [0, Math.PI]) {
+      this.ribbons.start();
+      for (let i = 0; i <= n; i++) draw(i, side, _a.copy(a).lerp(b, i / n), _u, _v);
+      this.ribbons.end();
+    }
+  }
+  /** A straight line from `a` to `b` at full width almost to both ends. `draw` finds each point in `_a`. */
+  private rod(a: THREE.Vector3, b: THREE.Vector3, n: number, cap: number, draw: (f: number) => void) {
+    this.ribbons.start(cap);
+    for (let i = 0; i <= n; i++) {
+      const f = i === 0 ? 0 : i === n ? 1 : 0.004 + ((i - 1) / (n - 2)) * 0.992;
+      _a.copy(a).lerp(b, f);
+      draw(f);
+    }
+    this.ribbons.end();
+  }
+  private lines(dt: number) {
+    const R = this.ribbons;
+    this.rays = this.rays.filter(q => (q.t += dt) < 0.5);
+    for (const q of this.rays) {
+      // a dark line in a violet sheath. It closes at once, and what is left are two threads that drift apart and fray
+      const shut = q.t / (0.12 + q.k * 0.12),
+        w = 0.16 + q.k * 0.5;
+      if (shut < 1) {
+        const lit = 1 - shut * shut;
+        this.rod(q.from, q.to, 6, 3.4, () => R.to(_a.x, _a.y, _a.z, w * 3.6 * (1 - shut * 0.5), 2.3, 0.7, 4.2, 0.2, lit));
+        this.rod(q.from, q.to, 6, 1.1, () => R.to(_a.x, _a.y, _a.z, w * 1.25 * (1 - shut), 0.03, 0, 0.07, 0, 1));
+      }
+      const k = q.t / 0.5,
+        n = 40,
+        far = q.from.distanceTo(q.to);
+      this.twist(q.from, q.to, n, (i, side, p, u, v) => {
+        const a = side + (i / n) * far * 0.16 + q.t * 3,
+          out = (0.12 + k * 1.1) * q.k * (0.6 + 0.4 * Math.sin(i * 2.3 + side));
+        p.addScaledVector(u, Math.cos(a) * out).addScaledVector(v, Math.sin(a) * out);
+        R.to(p.x, p.y, p.z, 0.1 + 0.22 * q.k * (1 - k), 1.7, 0.5, 3.2, 0.3, (1 - k) ** 1.5 * (0.35 + 0.65 * q.k));
+      });
+    }
+    const b = this.beam;
+    if (!b.on) return;
+    // white gold, with pulses running down it, and two strands of flame wound round it that tighten as it gets hotter
+    const far = Math.max(1, b.from.distanceTo(b.to)),
+      n = 22,
+      w = 0.17 + b.heat * 0.26,
+      r = 2.3 + b.heat * 0.9;
+    this.rod(b.from, b.to, n, 3, f => {
+      const beat = 0.85 + 0.4 * Math.max(0, Math.sin(f * far * 0.42 - this.t * 34)) ** 3;
+      R.to(_a.x, _a.y, _a.z, w * beat * 2.8, r, r * 0.6, 0.16 + b.heat * 0.4, 0.9, 1);
+    });
+    const m = Math.min(56, Math.round(far * 1.1) + 6);
+    this.twist(b.from, b.to, m, (i, side, p, u, v) => {
+      const f = i / m,
+        a = side + f * far * (0.24 + b.heat * 0.16) - this.t * 13,
+        out = (w * 2 + 0.3) * Math.sin(Math.min(1, f * 9) * 1.57) * (1 - f * 0.7); // they close on what it burns
+      p.addScaledVector(u, Math.cos(a) * out).addScaledVector(v, Math.sin(a) * out);
+      R.to(p.x, p.y, p.z, 0.22 + b.heat * 0.08, 2.3, 0.33, 0, 0.1, Math.min(1, 0.25 + f * 5));
+    });
+  }
+  /** Where the sunbeam lands: it burns, and the hotter it is the higher. */
+  scald(p: THREE.Vector3, heat: number) {
+    this.fire.add(p.x + rand(-0.4, 0.4), p.y + rand(-0.3, 0.3), p.z + rand(-0.4, 0.4), rand(-3, 3), rand(3, 9), rand(-3, 3), rand(0.2, 0.42), 0.3 + heat * 0.4, 0.8 + heat * 1.1, 1.05);
+  }
+
   /* lava */
   /** The Scarab's bomb going up: a ball of fire that rolls outward and cools to smoke, and lumps of lava on long arcs. */
   erupt(p: THREE.Vector3, floor: number, R: number) {
@@ -488,9 +590,12 @@ export class Salvo {
   /** Everything here that is a line. `trails` is called in the middle, for the seekers to draw theirs. */
   update(dt: number, trails: (r: Ribbons) => void) {
     const R = this.ribbons;
+    this.t += dt;
     this.fire.update(dt);
     R.begin();
     trails(R);
+    this.also(R);
+    this.lines(dt);
     for (let i = this.arcs.length - 1; i >= 0; i--) if ((this.arcs[i].t += dt) >= this.arcs[i].dur) this.spare.push(...this.arcs.splice(i, 1));
     for (const a of this.arcs) {
       const t = a.t,
