@@ -272,9 +272,17 @@ purpose:
   - It climbs only where all of it has something to stand on (`climbs`): broad pillars, tall enough, with level, open, dry
     ground in front for the length of its body. There are few of those. Do not add others by relaxing the test.
   - The wings stay half folded, and the tail lies on the ground until it is drawn up.
+- **You see a landing and a take-off coming, and both have weight** (`drop`, `strike`, `spring` and `push` in `src/keeper.ts`).
+  Gliding down on to the ground and off the pillar again gave no sign of either.
+  - Landing: over the spot the wings are thrown up to brake, the head looks down and the legs reach (`BRAKE`). Then the whole
+    body falls at once, front feet and hind feet hit one after the other, and it sinks and recovers on a spring (`squat`)
+    before it walks. Where the shore is too narrow for that it glides in with its wings up, and lands more softly.
+  - Take-off: it crouches for a second with its wings opening and rock giving way under its claws (`SPRING`), then leaps up and
+    out on one downstroke, and the edge comes away.
+  - Dust and chips are lighter than the rock (`DUST`, `CHIP`), or they can't be seen against it. The shake fades with distance.
 - A climb takes the place of a flight and is your time to chase and shoot: it does not attack from the rock,
   except that in the last phase it spits once from the top, as it does when it flies past. A pilot that aims a third of the time and
-  never dodges frees it in about 165 s, against 178 s before it could climb, for a little less damage. The shackles were
+  never dodges frees it in about 170 s, against 178 s before it could climb, for a little less damage. The shackles were
   made tougher (`keeperPlate`) to stay that close, because they are easier to hit on a body that holds still. Every fight has
   at least one climb.
 - Its shackles are the Titan's void and its crystals the Titan's crystal (`GL_VOID` and `gemMaterial` in `src/titan.ts`), so a
