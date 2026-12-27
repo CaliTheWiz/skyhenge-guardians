@@ -109,7 +109,7 @@ export default async ({ browser, url }) => {
     c = await read(page);
     check(b.speed < 8 && c.fwd > -1 && c.speed < 1.5, `Arrow: pulling back brakes hard (${b.speed.toFixed(1)} m/s within a second) and never backs up`);
     await let_go(1);
-    // banking must not cost it speed: the owner lost momentum whenever the thumb went from forward to the side
+    // banking must not cost it speed: momentum used to die whenever the thumb went from forward to the side
     const at = (x, y) => touch('touchMove', [[1, box[0] + x * 58, box[1] - y * 58]]);
     await fresh(page, 'interceptor');
     await page.evaluate(() => (game.skiff.pos.y += 40)); // up into clear air
