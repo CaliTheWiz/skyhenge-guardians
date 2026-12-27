@@ -2070,6 +2070,8 @@ export class VFXPool {
   world: WorldBuilder;
   density: number;
   owed: number;
+  /** Where the camera was last frame, for effects that have to turn toward it. */
+  readonly eye = new THREE.Vector3();
   sparks: { n: number; head: number; d: Float32Array<ArrayBuffer>; k: number };
   sparkM: THREE.InstancedMesh;
   puffs: { n: number; head: number; d: Float32Array<ArrayBuffer>; k: number };
@@ -2592,6 +2594,7 @@ export class VFXPool {
   }
 
   update(dt: number, cam: THREE.Camera) {
+    this.eye.copy(cam.position);
     {
       const { d, n } = this.sparks,
         m = this.sparkM.instanceMatrix.array;
