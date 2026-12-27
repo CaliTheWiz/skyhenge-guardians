@@ -1075,10 +1075,17 @@ body.pad :is(.keys, .mouse, .hand, .key, #btnTouch),
 body:not(.pad) :is(.pads, .padded) {
   display: none;
 }
-#retell {
+#retell,
+#ghost {
   height: 44px;
   margin: 14px 0 2px -6px;
   font-size: 15px;
+}
+#title #ghostSay {
+  padding: 4px 0 6px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: rgb(var(--soft));
 }
 
 /* ---------- pause and touch-mode buttons ---------- */
@@ -1923,7 +1930,8 @@ body.ready #fail.on {
     inset: 0 5px;
   }
   #skip,
-  #retell {
+  #retell,
+  #ghost {
     height: 44px;
     font-size: 14px;
   }
