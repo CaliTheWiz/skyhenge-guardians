@@ -841,6 +841,7 @@ export class WorldBuilder {
       tower = (x: number, z: number, r: number, foot: number, top: number, waist: number) => {
         // three rough drums, narrowest in the middle
         const h = top - foot,
+          from = b.pos.length,
           rs = [r * 1.35, r, r * waist, r * 1.12];
         for (let k = 0; k < 3; k++)
           b.add(cyl(rs[k + 1], rs[k], h / 3 + 0.4, 9), M(x, foot + (h * (k + 0.5)) / 3, z, 0, rng() * 6), rock[(rng() * 3) | 0], {
@@ -848,7 +849,7 @@ export class WorldBuilder {
             jitter: 0.12,
             ao: k ? 0 : 0.35,
           });
-        this.collide(x, z, r * 1.08, top, foot - 6);
+        this.collide(x, z, r * 1.08, top, foot - 6).faces = b.pos.slice(from);
       };
     for (const isl of this.islands) {
       if (isl.kind !== 'shelf') continue;
