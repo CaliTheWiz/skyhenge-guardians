@@ -22,7 +22,7 @@ export type Outcome = 'win' | 'time' | 'hull';
 
 /* ---------- ships and medals ---------- */
 /** These are what players' saved scores and ghosts carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
-export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'tide';
+export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly';
 /** The regular craft, or the relic earned with it. */
 export type Skin = 'craft' | 'relic';
 export type RGB = readonly [number, number, number];
@@ -47,9 +47,8 @@ export interface ChassisConfig {
   readonly coast: number;
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
-  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
-      or in beats of its engine with a coast between them. */
-  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'pulse';
+  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, or free in every direction. */
+  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover';
   /** One line shown as a run starts in it, for thumbs and for keys. */
   readonly tip: readonly [thumbs: string, keys: string];
   /** Aether colour at cruise. */
@@ -58,7 +57,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'thump';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -66,15 +65,15 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'surge';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm';
   readonly bombName: string;
   readonly bombCool: number;
-  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'intake';
+  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart';
   readonly trickName: string;
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
   readonly trickCool: number;
-  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'launch';
+  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake';
   readonly driveName: string;
   readonly rollSafe: number;
   readonly rollWindow: number;
@@ -281,8 +280,6 @@ export interface PlasmaOrb extends PoolableEntity {
   /** Seconds to impact. */
   tti: number;
   passed: boolean;
-  /** Caught by the Tide's intake, and on its way in to be swallowed. */
-  held: boolean;
   puff: number;
   /** What it looks like, which says who fired it. */
   look: ShotLook;
@@ -527,10 +524,6 @@ export interface HullMotion {
   drift: number;
   turn: number;
   rise: number;
-  /** For a ship whose engine beats: where it is in its beat, in radians, with the stroke at nought. */
-  beat?: number;
-  /** And how full it has drawn itself for a launch, 0 to 1. */
-  fill?: number;
 }
 export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: number };
 export type DroneKit = { hulls: PropBatch; blades: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };

@@ -3,7 +3,7 @@
    they are the same effect. The pictures are staged close to the lens and slowed down so the shapes can be seen. */
 import { check, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'tide'];
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly'];
 // a point `d` metres ahead of the lens, `s` to the right and `u` up
 const AT = `(d, s, u) => { const F = game.rig.sight(), e = game.rig.eye.clone(); return e.addScaledVector(F, d).add({ x: F.z * -s, y: u, z: F.x * s }); }`;
 
@@ -46,7 +46,7 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     await fresh(ship);
     const gun = await page.evaluate(() => game.skiff.st.gun);
-    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'thump') {
+    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting') {
       await page.evaluate(at => {
         const AT = eval(at),
           F = game.rig.sight();
@@ -74,21 +74,9 @@ export default async ({ browser, url }) => {
       await run(page, 12);
       await shot(page, `effects-${ship}-3-bomb-hanging`);
     }
-    if (ship === 'tide') {
-      // its wall is drawn by whoever tends the bomb, so tend it by hand, turned to roll away from the camera
-      for (let i = 0; i < 16; i++) {
-        await page.evaluate(() => {
-          game.wallN = 0;
-          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = 1.5), b.v.copy(game.rig.sight()), game.surge(b, 1 / 240));
-        });
-        await run(page, 1);
-      }
-      await shot(page, `effects-${ship}-3-bomb-hanging`);
-    }
     await page.evaluate(at => {
       const AT = eval(at);
       for (const b of game.bay.bombs.items) if (b.life > 0) (b.p.copy(AT(48, 0, 6)), (b.well = 0), game.explode(b));
-      for (const m of game.walls) m.visible = false;
     }, AT);
     await run(page, 4);
     await shot(page, `effects-${ship}-4-burst`);
@@ -101,7 +89,7 @@ export default async ({ browser, url }) => {
     await run(page, 5);
     await shot(page, `effects-${ship}-6-space-move`);
     await run(page, 200);
-    await page.evaluate(() => (game.skiff.st.drive === 'launch' ? game.skiff.onLaunch(1) : game.skiff.onBoost()));
+    await page.evaluate(() => game.skiff.onBoost());
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }

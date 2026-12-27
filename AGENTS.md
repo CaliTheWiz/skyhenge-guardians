@@ -72,7 +72,7 @@ shooting. The cost is that one thumb can't hold FIRE and BOOST together. While F
 target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks every ship, picking each
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all five, picking each
 from the menu with a real tap.
 
 ### Keeping your bearings
@@ -119,7 +119,6 @@ small on purpose:
   | Shadow | Nightfin | Manta | `phantom` | Obsidian Ray |
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing |
-  | Tide | Inkfin | Tide | `tide` | |
   | Stone Serpent | | Gatekeeper | `keeper` | |
   | Sky Titan | | Aether Warden, Warden | `warden` | |
 
@@ -131,8 +130,7 @@ small on purpose:
 
 ### Ships
 
-- Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
-  The sixth, the Tide, was added on 2026-12-26 and rebuilt as a pressure ship the same day; a bat and a hummingbird are drawn up in `src/drafts.ts` and not built yet.
+- Five ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
 - **Each ship answers the stick its own way**, because the owner wanted the ships to feel more unlike each other. The numbers
   are in `FLIGHT` in `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same
   handling as thumbs.
@@ -144,7 +142,6 @@ small on purpose:
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
   | Halo | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight spins its speed up |
-  | Tide | In beats: its engine thumps about every 0.7 s. Each stroke throws it the way the stick points, faster than it cruises, and then it coasts, slowing and barely steering, until the next. Let go and the beats stop |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Hammer, Shadow and
   Halo sped up and slowed down, and the Halo circled only with a target locked. The owner flew it and said only the
@@ -171,36 +168,6 @@ small on purpose:
   54, hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
   Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
   follow cruise speed and hull.
-- **A ship is a craft first. Its creature is only a skin.** The Tide was first built as a squid all the way through: it
-  swam in squirts, lashed with two whip arms, threw a cloud of ink and caught shots in a web. The owner flew it and
-  turned it down: "I want a spacecraft that stands on its own as a craft and just has a skin of what it is. Like the
-  other vehicles we have are not centered around the skin with their mechanics. It's just a fun skin." So first decide
-  what kind of vehicle a new ship is, as the Arrow is a jet and the Hammer a hovercraft, and give it a gun, bomb, Space
-  move and boost that make sense with no animal in mind. The animal comes last and changes only the look. This goes for
-  the bat and the hummingbird in `src/drafts.ts` as well. An earlier round had already settled the same thing for looks:
-  a regular ship is a real spacecraft, and ears, limbs and tentacles belong to the skin.
-- **The Tide is a pressure ship**: it builds pressure and lets it go. The owner picked that from three kinds of craft. It
-  is a stone bell flying point first, with a pusher plate behind it for an engine, and the squid is only its skin, the
-  Inkfin.
-  - The ship tells its hull where the engine is in its beat (`beat` in `HullMotion`), so the plate is slammed back on the
-    very stroke that pushes the ship. A hull that kept its own time would drift out of step with what the stick feels.
-  - Its boost is the other way round from every other ship's: holding it builds pressure and all but stops the ship, and
-    letting go launches it, harder the longer the hold. Held at full it goes by itself after a moment, so holding BOOST
-    down still boosts, and the test pilot, which only knows how to hold it, can fly it. A tap is too short a hold to
-    launch, so a tap on BOOST is still only the Space move.
-  - Its air cannon knocks what it hits 7 m back along the shot (not turrets, which are bolted down), and an enemy driven
-    into rock is hurt again. The card the owner picked from described a shot that grows while FIRE is held; the Shadow's
-    lance is already hold and let go, so the gun was changed and the owner was told.
-  - Its bomb is a wall of force that rolls ahead for 2.3 s, about 125 m, carrying enemies on its face and swallowing
-    their shots, and then breaks over them. What is bolted down (crystals, turrets, pylons, the bosses) it goes over,
-    and that lands once, as hard as any other bomb's blast. It keeps the height and heading it opened with and rock does
-    not stop it, or it would end at once in the canyon. It is drawn as a faint sheet under a bright curling lip. Drawn
-    as ribs and rails it looked like a net.
-  - Its Space move swallows shots, each worth a fifth of the boost tank, and fires them all back out of the nose when
-    it shuts (`held` on a shot, in `DroneSquad.step`). **Every Space move has to send shots back.** The first build
-    only swallowed them, and the pilot lost every fight with the Sky Titan, which is built round staggering it with its
-    own shots.
-  - Its cruising speed of 44 is the middle of the stroke: it runs from about 35 to 55 within each beat.
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
 - The Halo's boost is slow (50) because its spin adds up to 26 on top, and at 60 a spun-up Halo out-boosted the Arrow.
   Its build-up is called spinning up, so that it is not confused with the Hammer's engine winding up.
@@ -211,17 +178,26 @@ small on purpose:
 - The owner liked the five creature designs but not as the main ships. They are skins, unlocked by beating the Sky Titan in that
   ship, and they change only the look.
 - No open cockpits or pilots sticking out.
+- **A ship is a craft first. Its creature is only a skin.** On 2026-12-26 a sixth ship, the Tide, was built as a squid
+  all the way through: it swam in squirts, lashed with two whip arms, threw a cloud of ink and caught shots in a web.
+  The owner flew it and turned it down: "I want a spacecraft that stands on its own as a craft and just has a skin of
+  what it is. Like the other vehicles we have are not centered around the skin with their mechanics. It's just a fun
+  skin." So first decide what kind of vehicle a new ship is, as the Arrow is a jet and the Hammer a hovercraft, and give
+  it a gun, bomb, Space move and boost that make sense with no animal in mind. The animal comes last and changes only
+  the look. An earlier round had settled the same thing for looks: a regular ship is a real spacecraft, and ears, limbs
+  and tentacles belong to the skin.
+- The Tide was rebuilt once as a pressure ship (an engine that beat, a boost that launched on letting go, an air cannon,
+  a rolling wall of force) and the owner dropped it altogether, along with a bat. Both are in the history of pull
+  request 10 and nowhere in the game. What is left of that work: the ship picker takes any number of ships in one row,
+  and `src/drafts.ts` holds hulls that only test builds can see (`node tests/drafts.mjs` takes their pictures).
+- **Every Space move has to send shots back.** One build of the Tide swallowed shots instead, and the test pilot lost
+  every fight with the Sky Titan, which is built round staggering it with its own shots returned.
+- The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
 - **The Halo's skin is Starscale, a star dragon.** It was Star Rings, a core hung inside turning rune rings. On 2026-12-26 the
   owner asked for a cosmic, celestial dragon instead, and said in the same message that the Horned Beetle feels too stiff.
   So this one is built to move: a chain of carved plates, each a hinge on the one before, that swims as it flies. The head
   looks into a turn at once and the turn runs down the body a plate at a time. It keeps the Halo's orbits as a pearl and a
   moon circling its chest, and the beam comes from its mouth.
-- **A limb that should flow has no joints.** The owner said the Inkfin's tentacles "need to be more fluid" when they were
-  chains of four rigid links. `limbs` in `src/tide.ts` builds each one straight and lays it along a curve afresh every
-  frame, so it bends all the way down, and ten limbs cost three meshes instead of forty-eight pieces. Use it for the next
-  tail, tentacle or whisker. The stone shader works its faces out from where the corners are, so only those are rewritten.
-- The Inkfin sits 1.5 m forward of where the ship is. What trails behind a ship hangs toward the camera and off the foot of a
-  phone's screen, and on a squid that is the part worth watching.
 - Starscale is about sixty moving pieces, several times any other hull, so only its body plates throw a shadow
   (`shade` in `Yard.piece`). Count the pieces before building another hull like it.
 - **The Hammer's skin is Ringback, a world turtle.** It was the Horned Beetle. The owner found the beetle stiff and, after seeing
@@ -258,7 +234,6 @@ small on purpose:
   | Shadow | A ray, `lance` | A black speck in a flat spinning disc, which widens as it pulls (`well`) | Falls in to a point, then two thin jets | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
   | Halo | A beam, `sear` | A bright ball in two slow orbits, throwing spikes (`sunHum`) | Straight rays inside one flat ring | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of arcs | A bolt down from the sky, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
-  | Tide | Two hollow caps of air, one behind the other, that open out as they fly, `thump`; a flat ring where one lands, `whump` | A flat bar across its path, for a blink | A wall rolling ahead, a faint sheet under a bright curling lip (`surge`), which breaks forward all along its length | Hoops drawn in to its nose from ahead, like a funnel, `intake`, then `swallow` for each shot | Two rings close on its pusher plate (`build`), then three hoops blown out behind round one streak, `launch` |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
@@ -276,7 +251,6 @@ small on purpose:
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
-- There are only 110 puffs of smoke too, shared by everything that makes dust.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
 

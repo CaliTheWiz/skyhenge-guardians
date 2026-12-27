@@ -861,10 +861,6 @@ button:focus-visible {
   background: rgba(176, 226, 92, 0.24);
   color: #ebfac4;
 }
-.badge.tide {
-  background: rgba(255, 120, 200, 0.26);
-  color: #ffd9ef;
-}
 #pilots li.mine {
   background: rgba(255, 198, 107, 0.2);
 }

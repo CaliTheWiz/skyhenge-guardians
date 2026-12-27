@@ -19,7 +19,6 @@ export const BOMBS: Record<BombKind, { core: THREE.Color; hoop: THREE.Color; spa
   well: { core: new THREE.Color(2.2, 0.8, 4.2), hoop: new THREE.Color(1, 0.3, 2.6), spark: [1.8, 0.8, 4.2], light: 0xa070ff }, // Manta: violet
   sun: { core: new THREE.Color(4.4, 3.6, 1.5), hoop: new THREE.Color(4.2, 2.3, 0.6), spark: [4.2, 3, 1], light: 0xffe08a }, // Orrery: white gold
   storm: { core: new THREE.Color(1.3, 3.6, 0.7), hoop: new THREE.Color(0.6, 2.4, 0.3), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Dragonfly: green
-  surge: { core: new THREE.Color(4, 2.4, 3.6), hoop: new THREE.Color(1.6, 0.3, 1.1), spark: [2.6, 0.6, 1.9], light: 0xff6ad0 }, // Tide: magenta
 };
 const _q = new THREE.Quaternion(),
   _z = new THREE.Vector3(0, 0, 1),
@@ -309,8 +308,7 @@ export class BombBay {
       siege  a lump of dark rock bound with two glowing bands, turning end over end and smoking
       well   a black speck inside a flat spinning disc of two rings, which widens as it pulls
       sun    a bright ball inside two slow tilted orbits, throwing off spikes of light
-      storm  no body at all: a knot of arcs that never holds still
-      surge  a flat bar lying across its path, for the blink before it opens into a wall. The wall is drawn by main.ts */
+      storm  no body at all: a knot of arcs that never holds still */
   private shape(b: Bomb, ahead: number) {
     const p = b.core.position.copy(b.p).addScaledVector(b.v, ahead),
       [r, g, bl] = BOMBS[b.kind].spark,
@@ -352,16 +350,6 @@ export class BombBay {
           d = rand(1.2, 2.6) * wide;
         fx.spark(p.x + Math.cos(t) * d, p.y + Math.sin(t) * d * 0.42, p.z + Math.sin(t) * d * 0.9, -Math.sin(t) * 14, 0, Math.cos(t) * 14, 0.3, 0.09, r, g, bl, 0, 3);
       }
-    } else if (b.kind === 'surge') {
-      // the wall is drawn by whoever tends it; in flight it is a bar across its own path, throwing light off both ends
-      const L = Math.hypot(b.v.x, b.v.z) || 1,
-        sx = -b.v.z / L,
-        sz = b.v.x / L;
-      b.core.visible = !(b.well > 0);
-      b.core.rotation.set(0, Math.atan2(b.v.x, b.v.z), 0);
-      b.core.scale.set(2.6, 0.3 + Math.sin(a * 40) * 0.05, 0.45).multiplyScalar(born);
-      if (!(b.well > 0))
-        for (const k of [-1, 1]) fx.spark(p.x + sx * k * 2, p.y, p.z + sz * k * 2, sx * k * 26, rand(-2, 2), sz * k * 26, 0.14, 0.09, r, g, bl, 0, 0);
     } else if (b.kind === 'sun') {
       const big = b.well > 0 ? 2.5 * smooth(0, 0.5, b.well) : 1;
       b.core.visible = h0.visible = h1.visible = true;
@@ -401,8 +389,7 @@ export class BombBay {
       well   nothing flies out. Everything falls in to a point, then two thin jets shoot up and down from it
       sun    no fireball: it goes out in straight rays, inside one flat ring
       storm  a bolt comes down out of the sky onto the spot, and it crackles
-      swarm  if it hits before it opens, a small pop
-      surge  not here: the wall breaks along its whole length, which is `breaker` in main.ts */
+      swarm  if it hits before it opens, a small pop */
   burst(p: THREE.Vector3, floor: number, R: number = CFG.bombBlast, kind: BombKind = 'siege') {
     const fx = this.fx,
       big = R / CFG.bombBlast,
@@ -413,7 +400,6 @@ export class BombBay {
           h = Math.sqrt(1 - y * y);
         return out.set(Math.cos(a) * h, y, Math.sin(a) * h);
       };
-    if (kind === 'surge') return;
     fx.light(p.x, p.y + 1, p.z, BOMBS[kind].light, kind === 'swarm' ? 300 : 620, kind === 'sun' ? 0.9 : 0.6);
     if (kind === 'well') {
       fx.flash(p.x, p.y, p.z, 7 * big, 0.3, r, g, b);

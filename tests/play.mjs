@@ -1,7 +1,7 @@
 /* The automated pilot flies whole runs, then the game restarts over and over to catch leaks.
 
    npm run pilots                     every ship, with keys and with thumbs
-   PILOT_SHIPS=orrery npm run pilots  only the ships named (interceptor, vanguard, phantom, orrery, dragonfly, tide)
+   PILOT_SHIPS=orrery npm run pilots  only the ships named (interceptor, vanguard, phantom, orrery, dragonfly)
    PILOT_HANDS=thumbs                 only one set of controls (keys or thumbs)
    PILOT_SEED=7                       other luck. The same seed and code always give the same runs
 
@@ -11,7 +11,7 @@ import path from 'node:path';
 import { ROOT, check, openGame, run, shot } from './lib.mjs';
 
 const list = (name, all) => process.env[name]?.split(',') ?? all,
-  SHIPS = list('PILOT_SHIPS', ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'tide']),
+  SHIPS = list('PILOT_SHIPS', ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly']),
   HANDS = list('PILOT_HANDS', ['keys', 'thumbs']),
   SEED = Number(process.env.PILOT_SEED) || 1,
   CONTINUES = 3;

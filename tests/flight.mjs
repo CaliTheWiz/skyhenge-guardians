@@ -14,7 +14,7 @@ const run = (page, frames) =>
     game.draw();
   }, frames);
 
-const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', tide: 'Tide' };
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark' };
 
 /** Speed along the view, across it (right is positive) and in total, plus where the view points. */
 const read = page =>

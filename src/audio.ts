@@ -680,11 +680,6 @@ export class AudioEngine {
       this.tone('triangle', 330, 495, 0.42, 0.2, { attack: 0.05, wet: 0.6 });
       this.tone('sine', 165, 110, 0.5, 0.4);
       this.hiss('bandpass', 900, 2400, 0.4, 0.16, 1, 0.4);
-    } else if (kind === 'surge') {
-      // a valve thrown open: a hard knock, then air let go all at once
-      this.tone('square', 96, 60, 0.07, 0.2, { attack: 0.002 });
-      this.tone('sine', 140, 52, 0.34, 0.5, { attack: 0.004 });
-      this.hiss('bandpass', 2600, 500, 0.36, 0.4, 0.9, 0.2, 0, 0.03);
     } else {
       // storm: a spark jumping a gap
       this.tone('square', 240, 980, 0.1, 0.1);
@@ -711,11 +706,6 @@ export class AudioEngine {
       this.hiss('highpass', 8000, 700, 0.18, 0.8 * vol, 0.9, wet, pan);
       this.tone('square', 170, 38, 0.5, 0.2 * vol, { pan });
       this.hiss('lowpass', 700, 50, 1.4, 0.7 * vol, 0.7, wet + 0.2, pan, 0.08);
-    } else if (kind === 'surge') {
-      // a wave breaking: the crest comes down with a boom, and the spray hisses out after it
-      this.tone('sine', 84, 30, 0.7, 0.7 * vol, { attack: 0.004, pan });
-      this.hiss('lowpass', 1200, 90, 0.8, 0.6 * vol, 0.7, wet, pan);
-      this.hiss('highpass', 1800, 6400, 1.1, 0.3 * vol, 0.7, wet + 0.2, pan, 0.12);
     } else if (kind === 'siege') {
       // the big one: longest and lowest
       this.tone('sine', 70, 17, 2, 1 * vol, { attack: 0.003, pan: pan * 0.3 });
@@ -817,7 +807,7 @@ export class AudioEngine {
     this.tone('sine', 420 + heat * 420, 424 + heat * 424, 0.18, 0.06, { attack: 0.03, wet: 0.4 });
   }
   /** Each ship's boost has its own voice. */
-  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'launch') {
+  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake') {
     if (!this.ctx) return;
     if (kind === 'afterburner') {
       this.tone('triangle', 1500, 2300, 0.16, 0.1, { wet: 0.5 }); // a falcon's cry
@@ -835,59 +825,6 @@ export class AudioEngine {
       for (let i = 0; i < 5; i++) this.tone('square', 190 + i * 60, 260 + i * 90, 0.06, 0.05, { at: i * 0.035, wet: 0.2 });
       this.hiss('highpass', 5200, 7600, 0.4, 0.14, 1, 0.3);
     }
-  }
-  /** The Tide lets go of its pressure: a deep bang, and the air it throws out behind. `k` is how much it had built. */
-  launch(k: number) {
-    if (!this.ctx) return;
-    this.tone('sine', 150 + k * 60, 62, 0.5 + k * 0.4, 0.5 + k * 0.3, { attack: 0.004, wet: 0.3 });
-    this.tone('triangle', 620, 300, 0.3, 0.1 * k, { wet: 0.6 });
-    this.hiss('lowpass', 2600, 300, 0.4 + k * 0.5, 0.5, 0.8, 0.3);
-  }
-  /** And builds it first: a pump that climbs, with a thin whine on top. */
-  build() {
-    if (!this.ctx) return;
-    this.tone('sine', 70, 230, 0.8, 0.3, { attack: 0.1 });
-    this.tone('sawtooth', 220, 660, 0.8, 0.035, { attack: 0.2 });
-    this.hiss('bandpass', 300, 1500, 0.8, 0.2, 3, 0.1);
-  }
-  /** One stroke of its engine: a soft thump, small enough to hear a hundred of in a run. */
-  beat() {
-    if (!this.ctx) return;
-    this.tone('sine', 128, 66, 0.15, 0.2, { attack: 0.006 });
-    this.hiss('lowpass', 900, 240, 0.14, 0.14, 1.2);
-  }
-  /** Its air cannon: a cork out of a bottle. Hollow, short, and nothing like a gunshot. */
-  thump() {
-    if (!this.ctx) return;
-    this.tone('sine', 260, 96, 0.1, 0.4, { attack: 0.002 });
-    this.tone('triangle', 520, 250, 0.05, 0.12, { attack: 0.001 });
-    this.hiss('bandpass', 900, 380, 0.09, 0.26, 3.2, 0.1);
-  }
-  /** And a slug landing: a flat slap, where it landed. */
-  whump(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.tone('sine', 120, 52, 0.12, 0.34 * vol, { attack: 0.002, pan });
-    this.hiss('lowpass', 1600, 300, 0.08, 0.3 * vol, 0.8, wet, pan);
-  }
-  /** The intake opens: air rushing in, rising as the funnel narrows. */
-  intake() {
-    if (!this.ctx) return;
-    this.hiss('bandpass', 380, 2800, 0.6, 0.3, 2.6, 0.2);
-    this.tone('sine', 110, 300, 0.6, 0.12, { attack: 0.08 });
-  }
-  /** And swallows a shot: one quick gulp, falling. */
-  swallow() {
-    if (!this.ctx) return;
-    this.tone('sine', 760, 220, 0.1, 0.26, { attack: 0.002 });
-    this.tone('triangle', 1500, 1100, 0.05, 0.08, { at: 0.07, wet: 0.5 });
-  }
-  /** The wall of force rolls: a roar that climbs for as long as it will run. */
-  surge(x: number, z: number, dur: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.hiss('lowpass', 260, 1500, dur, 0.4 * vol, 0.7, wet + 0.1, pan);
-    this.tone('sawtooth', 46, 92, dur, 0.1 * vol, { attack: 0.15, pan });
   }
   /** Lightning, one leap at a time. */
   leap(x: number, z: number) {

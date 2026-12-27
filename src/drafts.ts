@@ -5,17 +5,38 @@
    Each comes as the craft and as the creature that would be its relic skin. The craft is a ship first: the owner asked
    for normal spacecraft that only hint at the animal. Ears, limbs, feathers and tentacles belong to the skins. Nothing
    here can be picked or flown: only test builds can see these, through `window.drafts`, and `tests/drafts.mjs` takes
-   their pictures. The squid that began here is now the Tide, in tide.ts, and is listed so it can still be pictured.
+   their pictures.
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { clamp, hash2, lerp } from './config';
 import { M, box, loft } from './world';
-import { Yard, blade, mottled, panel, sides } from './yard';
+import { Yard, blade, facets, mottled, panel, sides } from './yard';
 import { canopy, ringDrive } from './crafts';
-import { BODY_ONLY, NONE, V, WHITE, rod, sheet, tideCraft, tideRelic, toward } from './tide';
-import type { Batches } from './tide';
+import type { GeoBatch } from './world';
 import type { Hull, HullMaterials, RGB } from './types';
 import type { Chord } from './yard';
+
+type Batches = Record<keyof HullMaterials, GeoBatch>;
+type Shade = readonly (keyof HullMaterials)[];
+const WHITE = 0xffffff,
+  BODY_ONLY: Shade = ['paint'],
+  NONE: Shade = [],
+  _Z = new THREE.Vector3(0, 0, 1);
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** A place, with +z turned to point along `d`. */
+const toward = (p: THREE.Vector3, d: THREE.Vector3) =>
+  new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(_Z, d.clone().normalize())).setPosition(p);
+/** A bar from `a` to `c`, `r0` thick at `a` and `r1` at `c`. */
+const rod = (to: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, r0: number, r1: number, hex: number, n = 6) => {
+  const d = c.clone().sub(a);
+  to.add(new THREE.CylinderGeometry(r1, r0, d.length(), n).rotateX(Math.PI / 2), toward(a.clone().add(c).multiplyScalar(0.5), d), hex);
+};
+/** A thin sheet between three corners, solid on both faces. */
+const sheet = (to: GeoBatch, p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, hex: number, thick = 0.022) => {
+  const n = new THREE.Vector3().crossVectors(q.clone().sub(p), r.clone().sub(p)).normalize().multiplyScalar(thick),
+    pts = [p, q, r].flatMap(v => [v.clone().add(n), v.clone().sub(n)]);
+  facets(to, pts, [[0, 2, 4], [1, 3, 5], [0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 5], [4, 5, 0], [5, 0, 1]], hex, 0.05); // prettier-ignore
+};
 
 /* =====================================================================
    BAT
@@ -486,8 +507,6 @@ function hummerRelic(mats: HullMaterials): Hull {
     hovers, in radians a second, so that a picture can be taken at a chosen point in its stroke. */
 export type Draft = { readonly name: string; readonly glow: RGB; readonly beat: number; readonly make: (m: HullMaterials) => Hull };
 export const DRAFTS: Record<string, Draft> = {
-  squid: { name: 'Squid', glow: [2.7, 0.5, 1.9], beat: 1.5, make: tideCraft },
-  squidRelic: { name: 'Squid, creature skin', glow: [2.7, 0.5, 1.9], beat: 1.5, make: tideRelic },
   bat: { name: 'Bat', glow: [3.1, 0.42, 0.26], beat: 1.3, make: batCraft },
   batRelic: { name: 'Bat, creature skin', glow: [3.1, 0.42, 0.26], beat: 3.8, make: batRelic },
   hummer: { name: 'Hummingbird', glow: [2.9, 2.2, 0.55], beat: 34, make: hummerCraft },

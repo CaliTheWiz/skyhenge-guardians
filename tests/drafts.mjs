@@ -1,7 +1,7 @@
 /* Takes pictures of the ships in src/drafts.ts, which are not in the game yet, beside the ships that are.
 
    node tests/drafts.mjs                    every subject from every side, into shots/drafts/
-   DRAFT_WHO=squid,phantom:relic            only these: a draft's key, or a ship's id with :relic for its skin
+   DRAFT_WHO=hummer,phantom:relic            only these: a draft's key, or a ship's id with :relic for its skin
    DRAFT_VIEWS=behind,front                 only these views
    DRAFT_SIZE=640x480  DRAFT_SCALE=2        picture size and sharpness
    DRAFT_POSE=fly                           as it looks at speed, rather than hovering (also: boost)
@@ -38,7 +38,7 @@ const setup = () => {
   game.keeper.lay(0, 110, 400, 1, 0, 0);
 };
 /** Where in its stroke each draft is caught, in radians: arms part open, wings spread. */
-const STROKE = { squid: 2.45, squidRelic: 2.45, bat: 1.6, batRelic: 3.6, hummer: 0.5, hummerRelic: 0.5 };
+const STROKE = { bat: 1.6, batRelic: 3.6, hummer: 0.5, hummerRelic: 0.5 };
 /** Puts a hull on the player's ship. A draft is built afresh each time, so that its rhythm starts from nothing. */
 const wear = who => {
   const s = game.skiff,
@@ -119,7 +119,7 @@ const pose = ([v, p, spot, frames, stroke]) => {
 };
 
 /** How hard each draft is flown for a clip, chosen so that its rhythm comes round as the clip ends. */
-const CLIP_PACE = { squid: 0.9, squidRelic: 0.9, bat: 0.72, batRelic: 0.45, hummer: 0.5, hummerRelic: 0.5 };
+const CLIP_PACE = { bat: 0.72, batRelic: 0.45, hummer: 0.5, hummerRelic: 0.5 };
 const step = ([pace, fps]) => {
   const s = game.skiff,
     m = (window.clipM ??= { ...s.motion, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0 });
