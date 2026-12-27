@@ -46,7 +46,6 @@ body {
 b,
 i,
 em,
-s,
 strong,
 h1,
 h2 {
@@ -102,30 +101,14 @@ canvas#view {
   line-height: 1;
 }
 .logo i {
-  display: inline-block;
-  vertical-align: top;
-  margin-top: 0.42em;
-  font-size: 0.34em;
+  display: block;
+  margin-top: 0.36em;
+  font-size: 0.46em;
   line-height: 1;
-  letter-spacing: 0.62em;
+  letter-spacing: 0.88em; /* spreads it to the width of the word above */
 }
-/* three gold dashes */
-.logo s {
-  display: inline-block;
-  vertical-align: top;
-  width: 0.4em;
-  height: 0.24em;
-  margin: 0.143em 0.08em 0 0.04em;
-  transform: skewX(-30deg);
-  background: linear-gradient(
-    90deg,
-    rgb(var(--gold)) 0.05em,
-    transparent 0.05em 0.14em,
-    rgb(var(--gold)) 0.14em 0.19em,
-    transparent 0.19em 0.28em,
-    rgb(var(--gold)) 0.28em 0.33em,
-    transparent 0
-  );
+.logo em {
+  letter-spacing: 0; /* no gap after the last letter */
 }
 
 /* ---------- gauges drawn as outlines ----------
