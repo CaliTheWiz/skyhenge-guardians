@@ -162,8 +162,9 @@ purpose:
 - Enemies and the Sky Guardian are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
   and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
 - **It must not make the Sky Guardian's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
-  it is safe. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
-  freed it 15 times out of 15, taking 0 to 3 burns each time. Try the same again after changing either one.
+  it is safe, but on foot it goes low. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
+  freed it 15 times out of 15, taking 0 to 3 burns each time. Now that it also
+  goes on foot, a pilot that ignores the lava takes about two more a fight than it did. Try the same again after changing either one.
 - **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
 
 ### Water, steam and the heat of the canyon
@@ -214,13 +215,22 @@ purpose:
 
 ### Bosses
 
-- The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky serpent that you free from
+- The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky dragon that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
 - **The Sky Guardian has to look regal and captive at the same time.** The guardian is white
   marble, gold and turquoise feathers, with runes of cool light running down it. What holds it belongs to the last boss and
   is its opposite: spiked collars and chains cut out of the void, which are near black with stars showing through,
   and carry the pink crystals you shoot. `src/serpent.ts` is the look, `src/serpentfire.ts` its breath and lava, and
   `src/keeper.ts` decides what it does and where it can be hit.
+- **Its build is a dragon's** (`BUILD`): a slim neck, deep shoulders and chest, a waist, hips and a long thin
+  tail, with legs at the shoulders and hips. An even tube read as a snake however it was dressed.
+- **Nothing on it may move at a constant rate or stop dead.** Its course and its gaze gather into a turn and ease out of it
+  (`swing`). The spine (`drape` in `src/keeper.ts`) does follow the head, but corners are rounded off, a wave runs back along
+  it, each part leans where the head leaned, each wingbeat lifts the chest, and weight carries the tail wide. The joints of a
+  wing swing one after another and fold on the way up, and it beats a few times and then glides. Following the head's path
+  exactly looked like a train on rails.
+- Looking straight up along its own crown leaves the head no roll to keep, and it starts every fight that way, coming up out
+  of the lava. `face` has to handle that case, or the head stays skewed for good.
 - Each collar pins down one part, so breaking it gives something back you can see: the crest of its neck, the great wings,
   the lesser wings, the tail fan. The last target is the tight collar at its neck,
   whose crystal stands up behind the head, between the horns, so that it shows over the brow when it faces you. A shackle
@@ -232,9 +242,22 @@ purpose:
   away. When a collar breaks, its chains drop at both ends, so none is left hanging. Chains that ran out from the collars
   to something in the arena were tried too, and were clutter: linking ring to ring already says it is held.
   Shackles shaped like stone hands were tried and dropped: they read as part of the serpent, not as something holding it.
-- **Being set free has a beat of its own** (`AWAKE`): it draws itself up while the ruff unfolds feather by feather, then
-  climbs away in one long curve, slowly at first. Sent off at full pace at once it folded in half, since the body follows
-  the head's exact path and a fast turn at low speed is a corner. It must still pass over the first vent on its way.
+- **Being set free has a beat of its own** (`AWAKE`): it draws itself up while the ruff unfolds feather by feather, the bends
+  ease out of its body (`uncoil`), and then it springs away over your head and comes round to its way out in one wide, level
+  sweep. The body is 117 m long and goes wherever the head went, so any way out that dips, loops or turns back lays it over
+  itself in a knot. It always turns to the side, gathers pace slowly, and turns no tighter than its speed allows. It must
+  still pass over the first vent on its way.
+- **Rock is solid to it** (`rock` in `src/keeper.ts`): the head keeps clear of the canyon floor, the shelves and the pillars,
+  and every part of the body that would pass through one is pushed out. Its wings are not, because folding them round rock
+  looked worse than letting a feather through.
+- **It goes on foot as well as by air** (the `crawl` mode). Between attacks, about half its journeys go over the rock to a tall
+  pillar, up it in a coil, and end with a look round from the top. A foot stays where it was put down until the body has gone
+  past it (`tread` in `src/serpent.ts`), because feet that slide give the whole thing away. Its back faces out of whatever it
+  is on. The part of the body still hanging in the air sinks onto the ground behind it (`sink`).
+- A climb takes the place of a flight and follows the same rule: it is your time to chase and shoot, with no attacks before
+  the last phase. A pilot that aims a third of the time and never dodges frees it in about 171 s, against 181 s before it
+  could climb, for the same damage. Every fight has at least one climb. It only climbs pillars with room all round and
+  nothing overhead (`towers`).
 - Its shackles are the Titan's void and its crystals the Titan's crystal (`GL_VOID` and `gemMaterial` in `src/titan.ts`), so a
   change to those changes both bosses. The violet edge is there so a black chain can be read against black rock.
 - **In the last fight the freed serpent helps from about 200 m out**, circling and sending a stream of pale light into the

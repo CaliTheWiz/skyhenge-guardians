@@ -1,7 +1,7 @@
 /* SKYHENGE WARRIORS / serpent.ts
-   What the Gatekeeper looks like: a feathered serpent carved from white marble, with gold at
-   the rims of its scales, turquoise feathers and runes of its own light. keeper.ts decides where it goes and what it does;
-   this file dresses that in scales, feathers and wings, and moves them.
+   What the Gatekeeper looks like: a feathered sky dragon carved from white marble, with a deep chest, four clawed legs and
+   two pairs of wings, gold at the rims of its scales, turquoise feathers and runes of its own light. keeper.ts decides where
+   it goes and how its spine lies; this file dresses that in scales, feathers, wings and legs, and moves them.
    The Warden's work is what holds it: four spiked collars bolted round its body, each pinning something down, a
    tight one round its neck with a great crystal standing up behind its head, and long chains from each to the next. Every collar that breaks gives a
    part of the guardian back:
@@ -16,18 +16,22 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { GL_NOISE, SURFACE, TIME } from './textures';
 import { Voxels, carveGeometry, dressGeometry, glowOn } from './bake';
-import { CARVED, REGAL, patinaMaterial } from './patina';
+import { REGAL, patinaMaterial } from './patina';
 import { GL_VOID, gemMaterial } from './titan';
 import { GeoBatch, M, PropBatch, box, loft } from './world';
 import type { Prop, VFXPool } from './world';
 
 export const SEGS = 26,
   GAP = 4.5,
-  HEAD = 1.75,
+  HEAD = 1.45,
   /** Which vertebrae a collar holds. */
   HELD = [3, 8, 13, 18];
-/** Body thickness along its length: slim neck, deep chest, long tail. */
-export const girth = (i: number) => lerp(0.82, 1.18, smooth(0, 5, i)) * lerp(1, 0.24, smooth(8, SEGS, i));
+/** Its build, vertebra by vertebra: a slim neck, deep shoulders and chest, a waist, hips, and a long tail that thins to
+    nothing. `girth` is how wide it is there and `depth` how much deeper than wide. */
+const BUILD = [0.86, 0.82, 0.9, 1.16, 1.58, 1.88, 1.84, 1.58, 1.28, 1.08, 1.14, 1.34, 1.24, 0.98, 0.85, 0.78, 0.72, 0.66, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25],
+  DEPTH = [1.04, 1.04, 1.06, 1.1, 1.18, 1.26, 1.24, 1.14, 1.04, 1, 1.02, 1.06, 1.04];
+export const girth = (i: number) => BUILD[i];
+const depth = (i: number) => DEPTH[i] ?? 1;
 
 const IVORY = 0xf4ecdc,
   CREAM = 0xe4d6bd,
@@ -43,6 +47,7 @@ const _a = new THREE.Vector3(),
   _d = new THREE.Vector3(),
   _n = new THREE.Vector3(),
   _x = new THREE.Vector3(),
+  X_AXIS = new THREE.Vector3(1, 0, 0),
   _y = new THREE.Vector3(),
   _z = new THREE.Vector3(),
   _m = new THREE.Matrix4(),
@@ -266,7 +271,7 @@ function vertebra(rng: () => number) {
   const b = new GeoBatch(rng, SURFACE.stone.scale * 2),
     lamp = new GeoBatch(rng);
   b.patina = true;
-  b.add(new THREE.CylinderGeometry(2.6, 2.45, 5.2, 10).rotateX(Math.PI / 2), null, CARVED.warm, { jitter: 0.1 });
+  b.add(new THREE.CylinderGeometry(2.6, 2.5, 5.4, 10).rotateX(Math.PI / 2), null, CREAM, { jitter: 0.1 });
   for (const row of [1, 0]) {
     const n = row ? 9 : 8,
       z = row ? 2.5 : 0.35;
@@ -291,10 +296,10 @@ function vertebra(rng: () => number) {
         s = at(k, 3.12, z0),
         t = at(k + 1, 2.6, z0 - 0.05),
         u = at(k, 2.6, z0 - 0.05);
-      b.tri(p, q, r, c);
-      b.tri(p, r, s, c);
-      b.tri(s, r, t, c, 1);
-      b.tri(s, t, u, c, 1);
+      b.tri(p, r, q, c);
+      b.tri(p, s, r, c);
+      b.tri(s, t, r, c, 1);
+      b.tri(s, u, t, c, 1);
     }
   }
   for (const s of sides) {
@@ -441,6 +446,43 @@ function plume(rng: () => number) {
   return [b, lamp] as const;
 }
 
+/** The upper half of a leg, ten metres long down +z: a heavy muscle under lapping scales, and a gold band at the knee. */
+function thigh(rng: () => number) {
+  const b = new GeoBatch(rng, SURFACE.stone.scale * 2);
+  b.patina = true;
+  b.add(limb([[0, 0, -2], [0, 0.5, 0], [0, 0.7, 2.6], [0, 0.35, 5.6], [0, 0, 8.4], [0, 0, 10.3]], [1.3, 2.5, 2.7, 1.9, 1.15, 1.05], 9), null, IVORY, worn);
+  for (const s of sides)
+    for (let k = 0; k < 4; k++) {
+      const at = M(s * (2.35 - k * 0.36), 1.1 - k * 0.2, 0.6 + k * 2, 0, 0, s * -1.2).multiply(M(0, 0, 0, 0, Math.PI));
+      b.add(scale(1.35 - k * 0.16, 3.7, 0.4), at, GOLD, gilt);
+      b.add(scale(1.18 - k * 0.16, 3.3, 0.62), at, k % 2 ? IVORY : TURQ, worn);
+    }
+  b.add(limb([[0, 0, 9.1], [0, 0, 10.5]], [1.42, 1.36], 9), null, GOLD, gilt);
+  return b;
+}
+/** The lower half: lean, plated down the front. */
+function shin(rng: () => number) {
+  const b = new GeoBatch(rng, SURFACE.stone.scale * 2);
+  b.patina = true;
+  b.add(limb([[0, 0, -0.6], [0, -0.35, 2.4], [0, -0.1, 6], [0, 0, 10]], [1.1, 1.4, 0.88, 0.72], 8), null, IVORY, worn);
+  for (let k = 0; k < 4; k++) b.add(scale(0.95 - k * 0.09, 3.2, 0.45), M(0, 1 - k * 0.12, 0.4 + k * 2.2, 0.08, Math.PI), k % 2 ? IVORY : TURQ, worn);
+  b.add(limb([[0, 0, 8.7], [0, 0, 9.9]], [1.06, 1], 8), null, GOLD, gilt);
+  return b;
+}
+/** A foot: three long toes spread forward and one behind, each knuckled in ivory with a hooked gold talon. */
+function talon(rng: () => number) {
+  const b = new GeoBatch(rng, SURFACE.stone.scale * 2);
+  b.patina = true;
+  b.add(limb([[0, 0, -0.7], [0, 0.1, 1], [0, 0, 2.8]], [0.8, 1.3, 1], 7), null, IVORY, worn);
+  for (const [a, l] of [[-0.62, 1], [-0.12, 1.14], [0.42, 1], [2.75, 0.8]] as const) {
+    const at = M(0, 0, a > 2 ? 0.6 : 1.6, 0, a);
+    b.add(limb([[0, 0, 0.4], [0, 0.75 * l, 2.2 * l], [0, 0.25, 4.2 * l]], [0.72, 0.62, 0.5], 6), at, IVORY, worn);
+    b.add(scale(0.55, 2, 0.4), at.clone().multiply(M(0, 0.95 * l, 1.3 * l, -0.1, Math.PI)), TURQ, worn);
+    b.add(limb([[0, 0.3, 3.8 * l], [0, 0.25, 5 * l], [0, -0.75, 6.3 * l], [0, -2, 6.7 * l]], [0.56, 0.5, 0.3, 0.02], 6), at, GOLD, gilt);
+  }
+  return b;
+}
+
 /** The light the marble holds takes the colour of whatever is painted there, so gold stays gold and its mouth stays dark. */
 const cool = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb * (1. - patGold * .6);');
@@ -467,7 +509,7 @@ const hollow = (sh: THREE.WebGLProgramParametersWithUniforms) => {
 
 /** What keeper.ts tells the body each frame. */
 export interface Bearing {
-  mode: 'under' | 'rise' | 'rear' | 'lunge' | 'cross' | 'dive' | 'exit' | 'roam';
+  mode: 'under' | 'rise' | 'rear' | 'lunge' | 'cross' | 'crawl' | 'dive' | 'exit' | 'roam';
   /** Jaw, throat and drawn-back head, 0 to 1. */
   gape: number;
   heat: number;
@@ -481,6 +523,9 @@ export interface Bearing {
   rage: number;
   /** How freshly its brow was hit, 0 to 1. */
   hurt: number;
+  /** How firmly it has hold of the rock, 0 to 1, and whether it has got to the top of a pillar. */
+  grip: number;
+  top: boolean;
 }
 /** A number that swings toward its target and a little past it, the way a feather settles. */
 class Spring {
@@ -535,16 +580,64 @@ const LINK = 2.45,
 interface Wing {
   side: number;
   seg: number;
-  /** Length of the arm, and the feathers' shortest and longest. */
-  span: number;
+  /** Lengths of its three bones, and of its shortest and longest feathers. */
+  bones: readonly [number, number, number];
   from: number;
   to: number;
-  arms: [Prop, Prop];
-  feathers: { p: Prop; u: number; row: number }[];
+  arms: Prop[];
+  /** Each feather: how far along the arm it grows, which row it is in, and its share of the full length. */
+  feathers: { p: Prop; u: number; row: number; long: number }[];
+  /** How far behind the great wings it beats. */
+  late: number;
   open: Spring;
   lift: Spring;
   raise: Spring;
 }
+/** How each bone of a wing lies, shoulder to hand: its angle forward of straight out when the wing is open and when it is
+    folded, how high it is held in a glide, how far it swings in a beat, and how long after the shoulder. The lag is what
+    makes the beat run out along the wing. */
+const JOINTS = [
+  { open: 0.2, shut: -1.42, high: 0.3, swing: 0.6, lag: 0 },
+  { open: 0.34, shut: 1.44, high: 0.1, swing: 0.74, lag: 0.55 },
+  { open: -0.3, shut: -1.5, high: -0.02, swing: 0.95, lag: 1.15 },
+] as const;
+interface Leg {
+  side: number;
+  seg: number;
+  fore: boolean;
+  size: number;
+  parts: [Prop, Prop, Prop];
+  /** Which way each part points, across, up and along the body, easing toward where it wants to be. */
+  way: Spring[];
+  /** Where its foot has hold, where it stepped from, which way is out of the rock there, how far through a step it is (1 when
+      it is down), and how much of the leg goes by that rather than by its pose in the air. */
+  readonly foot: THREE.Vector3;
+  readonly from: THREE.Vector3;
+  readonly out: THREE.Vector3;
+  readonly set: THREE.Vector3[];
+  air: number;
+  on: number;
+}
+/** How far the body goes over a foot before it steps. */
+const STRIDE = 13;
+/** How a leg is held, as directions for thigh, shin and foot: [out, up, along the body]. */
+type Stance = readonly [number, number, number, number, number, number, number, number, number];
+const STANCE: Record<'fore' | 'hind', Record<'reach' | 'push' | 'tuck' | 'rear' | 'limp', Stance>> = {
+  fore: {
+    reach: [0.5, -0.75, 0.55, 0.05, -0.75, 0.75, 0, -0.1, 1],
+    push: [0.55, -0.7, -0.35, 0.1, -0.75, -0.5, 0, -0.75, -0.55],
+    tuck: [0.45, -0.55, -0.8, 0, -0.25, 1, 0, -0.5, -0.8],
+    rear: [0.8, -0.75, 0.2, 0.1, -0.85, 0.65, -0.1, -0.9, 0.05],
+    limp: [0.45, -0.8, -0.5, 0.1, -0.7, -0.6, 0, -0.5, -0.8],
+  },
+  hind: {
+    reach: [0.5, -0.7, 0.5, 0.05, -0.85, -0.45, 0, -0.75, 0.6],
+    push: [0.45, -0.55, -0.6, 0.05, -0.4, -0.95, 0, -0.35, -0.95],
+    tuck: [0.45, -0.4, 0.75, 0, -0.25, -1, 0, -0.1, -1],
+    rear: [0.8, -0.55, 0.1, 0.1, -0.6, -0.7, 0, -0.9, 0.2],
+    limp: [0.45, -0.7, -0.5, 0, -0.5, -0.85, 0, -0.3, -1],
+  },
+};
 
 export class SerpentLook {
   readonly head: Prop;
@@ -557,6 +650,8 @@ export class SerpentLook {
   private readonly jewel: Prop;
   private readonly collars: Collar[];
   private readonly choker: { hub: THREE.Object3D; spire: THREE.Object3D; halves: Prop[]; gems: Prop[]; held: boolean };
+  /** How far a point is from rock, with the way out of it. Set by the fight, which knows the canyon. */
+  rock: (p: THREE.Vector3, n: THREE.Vector3) => number = () => 99;
   /** The middle of the crystal behind its head: what to shoot at the end. */
   readonly nape = new THREE.Vector3();
   /** Where the ruff grows from: behind the collar while that is on, round the face when it is off. */
@@ -567,6 +662,7 @@ export class SerpentLook {
   private readonly goldUp = new Spring(60, 8);
   private readonly ropes: Rope[] = [];
   private readonly wings: Wing[] = [];
+  private readonly legs: Leg[] = [];
   private readonly ruff: { p: Prop; a: number; row: number; k: number }[] = [];
   private readonly spine: Prop[] = [];
   private readonly beard: Prop[] = [];
@@ -577,6 +673,10 @@ export class SerpentLook {
   private readonly tailOpen = new Spring(30, 6);
   /** Wing beat, counted up so that a change of pace never makes it jump. */
   private beat = 0;
+  /** How hard the wings are working, 0 gliding to 1; and seconds until it changes between beating and gliding. */
+  private readonly effort = new Spring(5, 4.2);
+  private work = 1;
+  private workT = 2;
   /** How hot each vertebra still is from the lava, 0 to 1. */
   private readonly glaze = new Float32Array(SEGS + 1);
   /** Seconds since each collar broke: a wave of its own light runs out along the body from there. */
@@ -619,13 +719,14 @@ export class SerpentLook {
       jaws = new PropBatch(scene, carve(jawbone(rng).build(), eyeG, 3, []), marble, 1, lit),
       eyes = new PropBatch(scene, eye.build(), glow(), 3, { tint: true });
     const [vane, quill] = plume(rng),
-      feathers = new PropBatch(scene, carve(vane.build(), quill.build(), 1.5, []), marble, 170, lit);
+      feathers = new PropBatch(scene, carve(vane.build(), quill.build(), 1.5, []), marble, 260, lit),
+      limbs = [thigh, shin, talon].map(f => new PropBatch(scene, carveGeometry(f(rng).build(), 0.3), marble, 4, lit));
     const arm = new GeoBatch(rng, SURFACE.stone.scale * 2);
     arm.patina = true;
     arm.add(limb([[0, 0, -0.6], [0, 0.2, 2], [0, 0.1, 6], [0, 0, 10]], [0.9, 1.25, 0.85, 0.7], 7), null, IVORY, worn);
     for (const z of [0.9, 4.2, 7.4]) arm.add(scale(1.05, 3.4, 0.4), M(0, 0.75, z + 1.6, 0.06), z > 4 ? TURQ : IVORY, worn);
     for (const z of [0.2, 9.3]) arm.add(new THREE.CylinderGeometry(1.12, 1.12, 0.6, 7).rotateX(Math.PI / 2), M(0, 0, z), GOLD, gilt);
-    const arms = new PropBatch(scene, carveGeometry(arm.build(), 0.3), marble, 8, lit);
+    const arms = new PropBatch(scene, carveGeometry(arm.build(), 0.3), marble, 12, lit);
 
     /* the Warden's work: near-black violet stone with gold lips and spikes, and pink light where to shoot */
     const link = new GeoBatch(rng, SURFACE.obsidian.scale);
@@ -660,27 +761,49 @@ export class SerpentLook {
     for (let i = 0; i < 5; i++) this.beard.push(feathers.add());
     for (let i = 0; i < SEGS - 1; i++) this.spine.push(feathers.add());
     for (let i = 0; i < 9; i++) this.fan.push(feathers.add());
-    for (const [seg, span, from, to, n] of [
-      [4, 11.5, 8.5, 17, 13],
-      [11, 5.5, 5.5, 10, 8],
-    ])
+    for (const [seg, bones, from, to, n] of [
+      [5, [9, 12, 10], 13, 25, 24],
+      [11, [3.2, 4.2, 3.6], 7, 13.5, 10],
+    ] as const)
       for (const side of sides) {
         const w: Wing = {
           side,
           seg,
-          span,
+          bones,
           from,
           to,
-          arms: [arms.add(), arms.add()],
+          arms: bones.map(() => arms.add()),
           feathers: [],
-          open: new Spring(26, 7),
-          lift: new Spring(22, 7),
-          raise: new Spring(26, 7),
+          late: seg > 8 ? 1.5 : 0,
+          open: new Spring(20, 6.5),
+          lift: new Spring(16, 6.5),
+          raise: new Spring(16, 6.5),
         };
-        for (let k = 0; k < n; k++) w.feathers.push({ p: feathers.add(), u: k / (n - 1), row: 0 });
-        for (let k = 0; k < n - 3; k++) w.feathers.push({ p: feathers.add(), u: (k + 0.5) / (n - 2), row: 1 });
+        // the flight feathers, then one or two rows of shorter ones over their roots
+        for (let k = 0; k < n; k++) w.feathers.push({ p: feathers.add(), u: k / (n - 1), row: 0, long: 1 });
+        for (let k = 0; k < n - 5; k++) w.feathers.push({ p: feathers.add(), u: (k + 0.5) / (n - 4), row: 1, long: 0.55 });
+        if (seg < 8) for (let k = 0; k < n - 9; k++) w.feathers.push({ p: feathers.add(), u: (k + 0.3) / (n - 9), row: 2, long: 0.3 });
         this.wings.push(w);
       }
+    for (const [seg, size] of [
+      [5, 1],
+      [11, 0.92],
+    ] as const)
+      for (const side of sides)
+        this.legs.push({
+          side,
+          seg,
+          fore: seg < 8,
+          size,
+          parts: [limbs[0].add(), limbs[1].add(), limbs[2].add()],
+          way: STANCE[seg < 8 ? 'fore' : 'hind'].tuck.map(x => Object.assign(new Spring(26, 7), { x })),
+          foot: new THREE.Vector3(),
+          from: new THREE.Vector3(),
+          out: new THREE.Vector3(0, 1, 0),
+          set: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
+          air: 1,
+          on: 0,
+        });
 
     this.collars = HELD.map((_, h) => {
       const hub = new THREE.Object3D(),
@@ -727,7 +850,7 @@ export class SerpentLook {
   /** Everything on or off. Loose stone goes with it. */
   show(on: boolean) {
     this.head.visible = on;
-    const all = [this.segs, this.spine, this.beard, this.fan, this.ruff.map(r => r.p), ...this.wings.map(w => [...w.arms, ...w.feathers.map(f => f.p)])];
+    const all = [this.segs, this.spine, this.beard, this.fan, this.ruff.map(r => r.p), ...this.wings.map(w => [...w.arms, ...w.feathers.map(f => f.p)]), ...this.legs.map(l => l.parts)];
     for (const g of all) for (const p of g) p.visible = on;
     if (!on) this.bind(false);
   }
@@ -822,22 +945,28 @@ export class SerpentLook {
     }
   }
 
-  /** Sets the vertebrae's turn, given where keeper.ts has put them: each takes its twist from the one before, so the body never
-      flips over when the neck stands straight up, and eases back toward level further down. `ahead(i)` is a point just in front. */
-  frame(i: number, ahead: THREE.Vector3, up: THREE.Vector3) {
-    const s = this.segs[i],
-      g = girth(i);
-    _z.copy(ahead).sub(s.position).normalize();
-    up.addScaledVector(UP, 0.16 * (1 - Math.abs(_z.y)));
-    _x.crossVectors(up, _z).normalize();
-    up.crossVectors(_z, _x).normalize();
-    s.quaternion.setFromRotationMatrix(_m.makeBasis(_x, up, _z));
-    s.scale.set(g, g, Math.max(g, 0.98));
+  /** How far the wingbeat lifts the body, part by part: the chest is thrown up by each downstroke, and neck and tail follow late. */
+  bob(i: number) {
+    const e = this.wings[0].open.x * this.effort.x,
+      away = Math.abs(i - 5);
+    return -Math.cos(this.beat - away * 0.16) * 1.9 * e * Math.exp(-away * 0.09);
   }
-  /** Turns the head to look along `f`, rolled by `bank`. */
-  face(f: THREE.Vector3, bank: number, dt: number) {
+  /** Sets one vertebra: `z` is the way the body runs there, `up` its back, and `long` how far apart its neighbours are. */
+  frame(i: number, z: THREE.Vector3, up: THREE.Vector3, long: number) {
+    const s = this.segs[i],
+      g = girth(i),
+      h = g * depth(i);
+    _x.crossVectors(up, z).normalize();
+    _y.crossVectors(z, _x);
+    s.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, z));
+    s.scale.set(g, h, clamp(long / GAP, 0.7, 1.5) * 1.03);
+    // the back runs level: a deep chest hangs below it
+    s.position.addScaledVector(_y, (g - h) * 2.4);
+  }
+  /** Turns the head to look along `f`, rolled by `bank` from where `up` is up. */
+  face(f: THREE.Vector3, bank: number, dt: number, up = UP) {
     const u = this.crown;
-    _x.crossVectors(UP, f);
+    _x.crossVectors(up, f);
     const flat = _x.length(); // near zero when it looks straight up or down: then it keeps the roll it had
     if (flat > 0.05) {
       _y.crossVectors(f, _x.multiplyScalar(1 / flat)).addScaledVector(_x, bank);
@@ -848,7 +977,10 @@ export class SerpentLook {
         u.applyAxisAngle(f, clamp(a * (1 - Math.exp(-7 * flat * dt)), -3.4 * dt, 3.4 * dt));
       }
     }
-    _x.crossVectors(u, f).normalize();
+    _x.crossVectors(u, f);
+    // looking exactly along its own crown leaves no roll to keep: without this it would lose its bearings for good
+    if (_x.lengthSq() < 1e-4) _x.set(f.z, 0, -f.x).addScaledVector(X_AXIS, 1e-3 + Math.abs(f.y));
+    _x.addScaledVector(f, -_x.dot(f)).normalize();
     u.crossVectors(f, _x).normalize();
     this.head.quaternion.setFromRotationMatrix(_m.makeBasis(_x, u, f));
   }
@@ -928,6 +1060,7 @@ export class SerpentLook {
     this.yoke(dt);
     this.crest(dt, T, k, threat, sleek);
     this.fly(dt, T, k, threat, sleek);
+    this.walk(dt, T, k);
     this.hold(dt, T, k);
     this.fall(dt);
     this.laid = true;
@@ -944,7 +1077,7 @@ export class SerpentLook {
     const n = this.choker,
       H = this.head,
       N = this.segs[0];
-    n.hub.position.copy(N.position).lerp(_a.set(0, 0, -5.4).applyQuaternion(H.quaternion).add(H.position), 0.3);
+    n.hub.position.copy(N.position).lerp(_a.set(0, 0, -4.9).applyQuaternion(H.quaternion).add(H.position), 0.3);
     n.hub.quaternion.copy(N.quaternion).slerp(H.quaternion, 0.45);
     n.spire.position.set(0, 4.4, 0).applyQuaternion(n.hub.quaternion).add(n.hub.position);
     n.spire.quaternion.copy(H.quaternion).multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), -0.2));
@@ -1019,10 +1152,10 @@ export class SerpentLook {
       _x.set(1, 0, 0).applyQuaternion(s.quaternion);
       _y.set(0, 1, 0).applyQuaternion(s.quaternion);
       _z.set(0, 0, 1).applyQuaternion(s.quaternion);
-      _d.copy(s.position).addScaledVector(_y, 2.95 * g).addScaledVector(_z, 1.2);
+      _d.copy(s.position).addScaledVector(_y, 2.95 * g * depth(i)).addScaledVector(_z, 1.2);
       _a.copy(_z).multiplyScalar(-Math.cos(pitch)).addScaledVector(_y, Math.sin(pitch));
       _b.copy(_y).multiplyScalar(Math.cos(pitch)).addScaledVector(_z, Math.sin(pitch));
-      this.lay(p, _d, _a, _b, 8.4 * g ** 0.7, 1.25 * g ** 0.6);
+      this.lay(p, _d, _a, _b, (i < 5 ? 9.5 : 8.4) * g ** 0.6, 1.3 * g ** 0.5);
       this.tone(p, own(h), this.glaze[i]);
     });
     // the tail: a fan, bound shut until the last collar lets go of it
@@ -1039,24 +1172,32 @@ export class SerpentLook {
         a = e * 0.24 * f + Math.sin(T * 2.2 + i * 0.4) * 0.05 * f;
       _d.copy(end.position).addScaledVector(Z, -1.5).addScaledVector(Y, 0.05 * Math.abs(e));
       _a.copy(Z).multiplyScalar(-Math.cos(a)).addScaledVector(X, Math.sin(a)).addScaledVector(Y, 0.12 * Math.sin(T * 1.8));
-      this.lay(p, _d, _a, Y, 15 - Math.abs(e) * 1.3, 1.5);
+      this.lay(p, _d, _a, Y, 21 - Math.abs(e) * 2.1, 1.9);
       this.tone(p, own(3), this.glaze[SEGS - 1]);
     });
   }
-  /** The wings: folded along the body while a collar pins them, and after that part of everything it does. */
+  /** The wings: folded along its back while a collar pins them, and after that what drives it along. It beats them a few
+      times and then glides; every joint swings a little after the one before, and folds in on the way up. */
   private fly(dt: number, T: number, k: Bearing, threat: number, sleek: boolean) {
-    const rear = k.mode === 'rear' || k.mode === 'rise',
-      limp = k.stunned || k.winded;
-    this.beat += dt * (rear ? 1.5 : k.mode === 'roam' ? 1.9 : k.mode === 'exit' ? 4.6 : 2.4);
-    this.wings.forEach((w, n) => {
-      const h = n < 2 ? 1 : 2,
+    const rear = k.mode === 'rear' || k.mode === 'rise' || k.top,
+      limp = k.stunned || k.winded,
+      // on foot they are carried half open over its back
+      foot = rear ? 0 : k.grip;
+    if ((this.workT -= dt) < 0) {
+      this.work = this.work ? 0 : 1;
+      this.workT = this.work ? rand(3.6, 5.6) : rand(2.2, 3.8);
+    }
+    const work = this.effort.to(rear ? 0.34 + threat * 0.2 : limp ? 0.12 : sleek ? 0.05 : k.mode === 'exit' ? 1.05 : (this.work ? 0.85 : 0.1) * (1 - foot * 0.95), dt);
+    this.beat += dt * (rear ? 1.7 : k.mode === 'exit' ? 4.2 : 1.7 + 1.7 * work);
+    for (const w of this.wings) {
+      const h = w.seg < 8 ? 1 : 2,
         bound = this.collars[h].held,
-        strain = bound ? Math.max(0, Math.sin(T * 0.9 + n)) ** 8 * Math.sin(T * 24) * 0.03 : 0,
-        o = clamp(w.open.to(bound ? 0.04 + threat * 0.05 : sleek ? 0.16 : limp ? 0.4 : rear ? 0.86 + threat * 0.14 : 1, dt) + strain, 0, 1.15),
-        // reared, the arm lifts toward the head, so the feathers stand up either side of the face
-        lift = w.lift.to(bound ? 0 : sleek ? -0.5 : limp ? -0.35 : rear ? 0.55 + threat * 0.4 + (k.storm ? 0.25 : 0) : 0.12, dt),
-        stroke = bound ? 0 : Math.sin(this.beat - n * 0.35 * (n > 1 ? 1 : 0)) * (rear ? 0.1 : sleek ? 0.04 : 0.42),
-        raise = w.raise.to(bound ? -0.12 : limp ? -0.25 : rear ? -0.28 : 0.14, dt),
+        strain = bound ? Math.max(0, Math.sin(T * 0.9 + w.seg)) ** 8 * Math.sin(T * 24) * 0.02 : 0,
+        o = clamp(w.open.to(bound ? 0.02 + threat * 0.04 : sleek ? 0.3 : limp ? 0.55 : 1 - 0.55 * foot, dt) + strain, 0, 1.12),
+        // reared, the wings sweep up toward the head and stand either side of it
+        lift = w.lift.to(bound ? 0 : sleek ? -0.35 : limp ? -0.4 : rear ? 0.42 + threat * 0.25 + (k.storm ? 0.25 : 0) : -0.15 * foot, dt),
+        raise = w.raise.to(bound ? 0.75 : limp ? -0.3 : rear ? -0.12 : sleek ? 0.1 : 0.06 + 0.5 * foot, dt),
+        amp = bound ? 0 : work,
         s = this.segs[w.seg],
         g = girth(w.seg);
       _x.set(1, 0, 0).applyQuaternion(s.quaternion);
@@ -1065,53 +1206,145 @@ export class SerpentLook {
       const X = V[0].copy(_x).multiplyScalar(w.side),
         Y = V[1].copy(_y),
         Z = V[2].copy(_z),
-        root = V[3].copy(s.position).addScaledVector(X, 2.5 * g).addScaledVector(Y, 1.5 * g),
-        // the arm leans from back along the body to straight out, and bends up at the elbow and down again at the wrist
-        lean = (u: number) => lerp(-1.42, lift + 0.5 - u * 0.75, Math.min(1, o)),
-        // the stroke reaches the tip later than the shoulder
-        dihedral = (u: number) => raise + stroke * (0.55 + 0.9 * u) + (bound ? 0.2 : 0) - Math.cos(this.beat - 0.9) * (bound || rear ? 0 : 0.22) * u,
-        out = (u: number, t: THREE.Vector3) => t.copy(X).multiplyScalar(Math.cos(dihedral(u))).addScaledVector(Y, Math.sin(dihedral(u))),
-        reach = w.span * (0.62 + 0.38 * Math.min(1, o)),
-        spot = (u: number, t: THREE.Vector3) => {
-          t.copy(root);
-          for (let q = 0; q < 4; q++) {
-            const v = Math.min(u, (q + 1) / 4) - q / 4;
-            if (v <= 0) break;
-            const l = lean(q / 3);
-            t.addScaledVector(out(q / 3, V[4]), Math.cos(l) * v * reach).addScaledVector(Z, Math.sin(l) * v * reach);
-          }
-          return t;
-        },
-        own = (bound ? 0.1 : 1 + 2.5 * Math.exp(-this.surge[h] * 1.3)) * (0.85 + 0.15 * Math.sin(T * 2 - n)),
-        hot = this.glaze[w.seg + 1];
-      w.arms.forEach((p, q) => {
-        spot(q * 0.5, V[5]);
-        spot(q * 0.5 + 0.5, V[6]).sub(V[5]);
-        const L = V[6].length();
-        this.lay(p, V[5], V[6], Y, L, (w.span / 11.5) ** 0.7 * (q ? 0.8 : 1.05));
+        big = w.bones[0] + w.bones[1] + w.bones[2],
+        ends = this.reach;
+      ends[0].copy(s.position).addScaledVector(X, 2.2 * g).addScaledVector(Y, 1.9 * g);
+      for (let j = 0; j < 3; j++) {
+        const J = JOINTS[j],
+          at = this.beat - w.late - J.lag,
+          // it folds in as it comes up and opens to push down
+          fold = clamp(1 - o + amp * Math.max(0, Math.cos(at)) * [0.06, 0.2, 0.34][j], 0, 1.05);
+        this.plan[j] = lerp(J.open + lift * (1 - j * 0.25), J.shut, fold);
+        this.rise[j] = J.high * o + raise * (bound ? 1 : 1 + j * 0.2) + amp * J.swing * Math.sin(at);
+        const a = this.plan[j],
+          e = this.rise[j];
+        ends[j + 1]
+          .copy(ends[j])
+          .addScaledVector(X, Math.cos(a) * Math.cos(e) * w.bones[j])
+          .addScaledVector(Y, Math.cos(a) * Math.sin(e) * w.bones[j])
+          .addScaledVector(Z, Math.sin(a) * w.bones[j]);
+      }
+      const own = (bound ? 0.1 : 1 + 2.5 * Math.exp(-this.surge[h] * 1.3)) * (0.85 + 0.15 * Math.sin(T * 2 - w.seg)),
+        hot = this.glaze[w.seg + 1],
+        size = (big / 25) ** 0.7;
+      w.arms.forEach((p, j) => {
+        V[6].subVectors(ends[j + 1], ends[j]);
+        this.lay(p, ends[j], V[6], Y, w.bones[j] * 1.04, size * [1.5, 1.2, 0.85][j]);
         this.tone(p, own, hot);
       });
+      const tip = this.plan[2];
       for (const f of w.feathers) {
-        // from straight back at the shoulder to straight out at the tip
-        const l = lean(f.u),
-          a = lerp(-1.5 - f.u * 0.06, lerp(-1.45, l + 0.08, f.u ** 0.85), Math.min(1, o)) + Math.sin(T * 2.7 - f.u * 3) * 0.015,
-          len = lerp(w.from, w.to, Math.sin(Math.min(1, f.u * 1.15) * 1.5)) * (f.row ? 0.52 : 1);
-        spot(f.u, V[5]);
-        out(Math.min(1, f.u + 0.25), V[6]);
-        V[7].copy(V[6]).multiplyScalar(Math.cos(a)).addScaledVector(Z, Math.sin(a));
+        // where on the arm it grows, and how high the arm is held just there, eased from bone to bone
+        const far = f.u * big,
+          j = far < w.bones[0] ? 0 : far < w.bones[0] + w.bones[1] ? 1 : 2,
+          v = (far - (j > 0 ? w.bones[0] : 0) - (j > 1 ? w.bones[1] : 0)) / w.bones[j],
+          q = v < 0.5 ? Math.max(0, j - 1) : Math.min(2, j + 1),
+          high = lerp(this.rise[j], this.rise[q], Math.abs(v - 0.5)),
+          // the air bends it the other way from the stroke, most at the tip
+          drag = -amp * Math.cos(this.beat - w.late - 0.5 - f.u * 1.1) * 0.34 * f.u,
+          e = high + drag + (f.row ? 0.03 : 0),
+          // straight back by the body, fanned round to straight out at the hand
+          a = lerp(-1.52, lerp(-1.5, tip + 0.16, smooth(0.36, 1.02, f.u) ** 0.9), Math.min(1, o)) + Math.sin(T * 2.3 - f.u * 4) * 0.02,
+          len = lerp(w.from, w.to, smooth(0, 0.86, f.u)) * f.long * (f.row ? 1 : 1 - 0.16 * smooth(0.9, 1, f.u));
+        V[5].copy(ends[j]).lerp(ends[j + 1], v);
+        V[7].copy(X).multiplyScalar(Math.cos(e)).addScaledVector(Y, Math.sin(e));
         // the face of the wing, leaning a little more for each feather so they lie one over the next
-        V[4].copy(Y).multiplyScalar(Math.cos(dihedral(f.u))).addScaledVector(X, -Math.sin(dihedral(f.u)));
-        V[5].addScaledVector(V[4], f.row * 0.35 + f.u * 0.25);
-        V[4].addScaledVector(V[6], 0.12);
+        V[4].copy(Y).multiplyScalar(Math.cos(e)).addScaledVector(X, -Math.sin(e));
+        V[6].copy(V[7]).multiplyScalar(Math.cos(a)).addScaledVector(Z, Math.sin(a));
+        V[5].addScaledVector(V[4], size * (f.row * 0.55 + f.u * 0.3));
+        V[4].addScaledVector(V[7], 0.14);
         // light, or torn air, streams off the tips when it moves fast
         if (dt && !bound && f.u === 1 && !f.row && (k.mode === 'exit' || k.mode === 'roam' || k.mode === 'lunge') && Math.random() < 0.6) {
-          V[3].copy(V[5]).addScaledVector(V[7], len);
-          this.fx.spark(V[3].x, V[3].y, V[3].z, -Z.x * 4, -Z.y * 4, -Z.z * 4, k.mode === 'roam' ? 1.6 : 0.8, w.span > 8 ? 0.34 : 0.22, 0.6, 2.7, 2.4, 0, 0.4);
+          V[3].copy(V[5]).addScaledVector(V[6], len);
+          this.fx.spark(V[3].x, V[3].y, V[3].z, -Z.x * 4, -Z.y * 4, -Z.z * 4, k.mode === 'roam' ? 1.6 : 0.8, big > 15 ? 0.34 : 0.22, 0.6, 2.7, 2.4, 0, 0.4);
         }
-        this.lay(f.p, V[5], V[7], V[4], len, (f.row ? 1.25 : 1.35) * (w.span / 11.5) ** 0.6);
+        this.lay(f.p, V[5], V[6], V[4], len, size * (f.row ? 1.5 : lerp(1.75, 1.45, f.u)));
         this.tone(f.p, own, hot);
       }
+    }
+  }
+  private readonly reach = Array.from({ length: 4 }, () => new THREE.Vector3());
+  private readonly plan = [0, 0, 0];
+  private readonly rise = [0, 0, 0];
+  /** The legs. In the air they reach and push in turn, as if it swam or ran on the wind; reared, the claws come up at you; and
+      on rock each foot stays where it was put down until the body has gone past it, and then steps forward to a new hold. */
+  private walk(dt: number, T: number, k: Bearing) {
+    const rear = k.mode === 'rear' || k.mode === 'rise',
+      limp = k.stunned || k.winded;
+    this.legs.forEach((l, n) => {
+      const S = STANCE[l.fore ? 'fore' : 'hind'],
+        s = this.segs[l.seg],
+        g = girth(l.seg),
+        step = 0.5 + 0.5 * Math.sin(T * 1.5 + (l.side > 0 ? 0 : 2.6) + (l.fore ? 0 : 2)),
+        A = limp ? S.limp : k.mode === 'lunge' ? S.reach : rear ? S.rear : k.mode === 'dive' || k.mode === 'under' ? S.tuck : S.reach,
+        B = limp || k.mode === 'lunge' || rear || k.mode === 'dive' || k.mode === 'under' ? A : S.push,
+        W = l.way.map((w, q) => w.to(lerp(A[q], B[q], step) + (rear ? Math.sin(T * 1.3 + n * 1.9 + q) * 0.12 + (q === 5 || q === 2 ? k.pull * 0.6 : 0) : 0), dt));
+      _x.set(l.side, 0, 0).applyQuaternion(s.quaternion);
+      _y.set(0, 1, 0).applyQuaternion(s.quaternion);
+      _z.set(0, 0, 1).applyQuaternion(s.quaternion);
+      const X = V[0].copy(_x),
+        Y = V[1].copy(_y),
+        Z = V[2].copy(_z),
+        at = V[3].copy(s.position).addScaledVector(X, 2.1 * g).addScaledVector(Y, -1.5 * g),
+        long = [9 * l.size, 7.6 * l.size, 11 * l.size];
+      this.tread(l, n, at, X, Y, Z, dt, k);
+      l.parts.forEach((p, j) => {
+        const d = V[4].copy(X).multiplyScalar(W[j * 3]).addScaledVector(Y, W[j * 3 + 1]).addScaledVector(Z, W[j * 3 + 2]).normalize();
+        if (l.on > 0.01) d.lerp(l.set[j], l.on).normalize();
+        // the front of a leg faces forward and up
+        V[5].copy(Z).multiplyScalar(j === 2 ? 0.3 : 1).addScaledVector(Y, j === 2 ? 1 : 0.4).addScaledVector(X, 0.2);
+        if (j === 2 && l.on > 0.01) V[5].lerp(l.out, l.on);
+        this.lay(p, at, d, V[5], long[j], l.size * [1.45, 1.4, 1.25][j]);
+        this.tone(p, 0.12, this.glaze[l.seg]);
+        at.addScaledVector(d, long[j] * 0.97);
+      });
     });
+  }
+  /** Finds a foot its hold on the rock, and bends the leg to reach it. */
+  private tread(l: Leg, n: number, hip: THREE.Vector3, X: THREE.Vector3, Y: THREE.Vector3, Z: THREE.Vector3, dt: number, k: Bearing) {
+    const a = 8.7 * l.size,
+      b = 7.4 * l.size,
+      far = (a + b) * 0.97,
+      hold = (lead: number, out: THREE.Vector3) => {
+        // the place on the rock nearest to where the foot would like to be
+        out.copy(hip).addScaledVector(X, 5.5 * l.size).addScaledVector(Y, -6 * l.size).addScaledVector(Z, lead);
+        for (let i = 0; i < 2; i++) out.addScaledVector(l.out, -this.rock(out, l.out));
+        return out.addScaledVector(l.out, 1.7 * l.size).distanceTo(hip) < far * 1.12;
+      };
+    let near = false;
+    if (k.grip > 0.25) {
+      if (l.air >= 1) {
+        near = l.foot.distanceTo(hip) < far * 1.25;
+        const behind = V[6].subVectors(l.foot, hip).dot(Z),
+          // one foot of a pair at a time, and the pairs in turn, unless it would be dragged
+          busy = this.legs[n ^ 1].air < 1 || this.legs[(n + 2) % 4].air < 0.5;
+        if (l.on < 0.05 || behind < -STRIDE * 0.95 || ((behind < -STRIDE / 2 || l.foot.distanceTo(hip) > far) && !busy)) {
+          l.air = 0;
+          l.from.copy(l.on < 0.05 ? hip : l.foot);
+        }
+      }
+      if (l.air < 1) {
+        l.air = Math.min(1, l.air + dt / 0.27);
+        near = hold(STRIDE / 2, V[6]);
+        const e = l.air * l.air * (3 - 2 * l.air);
+        l.foot.copy(l.from).lerp(V[6], e).addScaledVector(l.out, Math.sin(l.air * Math.PI) * 3.4 * l.size);
+        if (l.air >= 1 && near && dt)
+          for (let i = 0; i < 2; i++) this.fx.puff(l.foot.x, l.foot.y, l.foot.z, rand(-3, 3) + l.out.x * 4, rand(1, 4), rand(-3, 3) + l.out.z * 4, rand(0.4, 0.8), rand(1, 1.9), 0.3, 0.17, 0.12);
+      }
+    }
+    l.on = dt ? damp(l.on, near ? k.grip : 0, near ? 14 : 7, dt) : 0;
+    if (l.on < 0.01) return;
+    // two bones: the elbow goes out and back, the knee out and forward
+    const d = V[6].subVectors(l.foot, hip),
+      r = clamp(d.length(), Math.abs(a - b) + 0.5, far);
+    d.normalize();
+    const c = clamp((a * a + r * r - b * b) / (2 * a * r), -1, 1),
+      pole = V[7].copy(Z).multiplyScalar(l.fore ? -0.75 : 0.8).addScaledVector(X, 0.7).addScaledVector(Y, 0.7);
+    pole.addScaledVector(d, -pole.dot(d)).normalize();
+    l.set[0].copy(d).multiplyScalar(c).addScaledVector(pole, Math.sqrt(1 - c * c));
+    l.set[1].copy(d).multiplyScalar(r).addScaledVector(l.set[0], -a).normalize();
+    // the claws lie along the rock, and point down as the foot swings
+    l.set[2].copy(Z).addScaledVector(X, 0.25).addScaledVector(l.out, -Z.dot(l.out) - 0.1 - (l.air < 1 ? 0.9 * Math.sin(l.air * Math.PI) : 0)).normalize();
   }
   /** The collars that hold it, and their chains. */
   private hold(dt: number, T: number, k: Bearing) {
@@ -1122,7 +1355,7 @@ export class SerpentLook {
       c.hit = damp(c.hit, 0, 9, dt);
       c.hub.position.copy(s.position);
       c.hub.quaternion.copy(s.quaternion);
-      c.hub.scale.setScalar(girth(HELD[i]) * (1.06 + c.hit * 0.05));
+      c.hub.scale.set(1, depth(HELD[i]), 1).multiplyScalar(girth(HELD[i]) * (1.06 + c.hit * 0.05));
       const P = pulse + c.hit * 1.8;
       for (const g of c.gems) {
         g.p.tint.setRGB(2.3 * P, 0.28 * P, 0.95 * P);

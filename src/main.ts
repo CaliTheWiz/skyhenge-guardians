@@ -4079,7 +4079,7 @@ export class GameManager {
     }
     if (alive && !s.dead) this.nearMiss();
     const loose = this.keeper.phase === 'leaving';
-    if (loose && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
+    if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
     this.world.airways?.update(dt, loose, s.pos);
     this.world.update(dt);
     if (!s.dead) s.pose(dt);
