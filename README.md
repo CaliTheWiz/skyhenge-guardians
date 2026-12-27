@@ -1,7 +1,7 @@
 # Skyhenge Warriors
 
-A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
-clouds, break the crystals, free the Sky Guardian, then fight the Void Titan that chained it.
+A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Wake under a volcano, race out
+through its lava tunnels into a molten canyon under sealed clouds, break the crystals, free the Sky Guardian, then fight the Void Titan that chained it.
 Don't fly too low over the lava: it burns.
 
 **Play:** https://calithewiz.github.io/skyhenge-warriors/
@@ -74,6 +74,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/story.ts` | The short intro before a first run |
+| `src/cave.ts` | The lava tunnel a flight from the menu starts in: its shape, walls, crystals and collapse |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 

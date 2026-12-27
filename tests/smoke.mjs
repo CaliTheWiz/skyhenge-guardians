@@ -71,9 +71,11 @@ export default async ({ browser, url }) => {
   await old.context.close();
 
   // the same build without the test handle: the game's own frame loop has to run
-  const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
+  const live = await openGame(browser, url, { w: 480, h: 270, debug: false, before: () => localStorage.setItem('skyhenge-tunnel', '1') });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
   await live.page.click('#launch', { force: true });
+  await live.page.waitForFunction(() => document.body.classList.contains('below'));
+  await live.page.keyboard.press('Enter'); // past the tunnel, where no clock runs
   await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '3:00.0');
   check(!live.errors.length, 'the clock runs by itself ' + live.errors.join(' | '));
   await live.context.close();

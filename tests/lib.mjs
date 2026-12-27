@@ -77,8 +77,8 @@ export const openBrowser = async () => {
 
 /** Opens the game and waits until it is ready. With `debug`, `window.game` exists and nothing moves until a test calls
     game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. The intro counts as
-    already seen unless `story` is set. `before` runs in the page ahead of the game, to leave saves for it to find. */
-export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, story = false, before = null } = {}) => {
+    already seen unless `story` is set, and with `debug` runs begin in the canyon unless `tunnel` is set. `before` runs in the page ahead of the game, to leave saves for it to find. */
+export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, story = false, tunnel = false, before = null } = {}) => {
   const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
     page = await context.newPage(),
     errors = [];
@@ -104,6 +104,11 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
   await page.goto(url + (debug ? '#debug' : ''));
   await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0);
   if (debug) await page.waitForFunction(() => window.game);
+  if (debug && !tunnel)
+    await page.evaluate(() => {
+      const start = game.start.bind(game);
+      game.start = (carry = false) => start(carry, true);
+    });
   return { page, context, errors };
 };
 /** Plugs in a make-believe Xbox controller. `set` says what is held down: { b: [button numbers], l: [x, y], r: [x, y] }, with

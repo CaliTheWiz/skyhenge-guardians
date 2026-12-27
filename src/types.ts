@@ -489,7 +489,23 @@ export interface WardenCore {
   hit: number;
   sh: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore;
+/** A crystal grown across the lava tunnel. */
+export interface CaveSeal {
+  readonly kind: 'seal';
+  readonly i: number;
+  /** How far along the tunnel it is, and which way the tunnel runs there. */
+  readonly s: number;
+  readonly yaw: number;
+  readonly pos: THREE.Vector3;
+  readonly r2: number;
+  alive: boolean;
+  sh: number;
+  hp: number;
+  hit: number;
+  /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
+  age: number;
+}
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal;
 /** A piece of the Gatekeeper that can be shot. */
 export interface BossPart {
   readonly kind: 'part';

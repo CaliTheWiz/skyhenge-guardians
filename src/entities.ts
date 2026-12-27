@@ -902,6 +902,12 @@ export class PlayerSkiff {
     this.nose = damp(this.nose, inp.pitch * 0.85, 12, dt);
     p.x += v.x * dt;
     p.z += v.z * dt;
+    if (w.cave?.has(p.z)) {
+      p.y += v.y * dt;
+      this.g = w.cave.hold(this, dt);
+      this.slope = damp(this.slope, 0, 7, dt);
+      return this.after(dt, S, C, sp, cp);
+    }
     // soft wall at the edge of the archipelago
     const cz = p.z - CFG.middle,
       R = len(p.x, cz);
@@ -974,6 +980,13 @@ export class PlayerSkiff {
       }
     }
     if (!this.phased) this.sunGate();
+    this.after(dt, S, C, sp, cp);
+  }
+  /** The end of every step, wherever it was flown: what the ship's speed is in its own view, and its timers. */
+  private after(dt: number, S: number, C: number, sp: number, cp: number) {
+    const v = this.vel,
+      p = this.pos,
+      st = this.st;
     this.fwd = -v.x * S * cp + v.y * sp - v.z * C * cp;
     this.side = v.x * C - v.z * S;
     this.rise = v.x * S * sp + v.y * cp + v.z * C * sp;

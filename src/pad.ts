@@ -10,7 +10,7 @@ import type { FlightInput, GameState } from './types';
 import type { GameManager } from './main';
 
 /** Button numbers in the browser's standard layout. */
-const B = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, menu: 9, rs: 11, up: 12, down: 13, left: 14, right: 15 } as const;
+const B = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, menu: 9, rs: 11, up: 12, down: 13, left: 14, right: 15 } as const;
 type Way = readonly [x: number, y: number];
 type Choice = HTMLButtonElement | HTMLInputElement;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -197,6 +197,7 @@ export class PadController {
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
     if (hit(B.rb)) g.bombBuffer = INPUT_BUFFER.bomb;
     if (hit(B.y) || hit(B.rs)) g.faceNext();
+    if (hit(B.view)) g.skipTunnel();
     if (hit(B.menu)) {
       this.use();
       g.pause();

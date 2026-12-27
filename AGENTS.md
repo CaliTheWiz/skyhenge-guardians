@@ -34,6 +34,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, and none flashes at any of a spread of angles |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, intro, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
+| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward and with clumsy hands, nobody loses the ship there, the run then starts afresh, and it can be skipped by tap, key and controller once it has been flown |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
@@ -179,6 +180,25 @@ purpose:
 - What lies more than 3 m under the lava is not drawn.
 - **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
+
+### The way out
+
+A flight from the menu starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It takes 30 to
+50 seconds, teaches both thumbs before anything shoots back, and says where the ships come from without a slide.
+
+- **Nobody can fail it.** The clock and the score start at the mouth, with a whole ship. The hull never drops under 42% inside, a crystal
+  nobody shoots breaks by itself after 8.5 seconds, and a ship that turns back is thrown forward with its view brought round.
+- **The shape teaches, not the text.** Bends teach turning, a crystal across the way teaches firing, a second one off to one side
+  teaches aiming, and the long straight at the end teaches boost. Two lines of text, both at the place they are needed.
+- **A wall is never a stop.** Speed into the rock becomes speed along it, and the view is eased toward the way on only while the
+  hull is on the rock. That is what lets someone who only holds the stick forward get through; it is not a ship that flies itself.
+- **One line is everything.** The drawn rock, what the ship slides along, what stops a shot and where the lens may go all come from
+  `LINE`. The drawn rock is rough only outward from it, so nothing you can see is closer than what you can hit.
+- **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
+  from the same triangles, without drawing a random number more or less, so nothing else on the map moved.
+- **Skippable once flown**, by the button, Enter or a controller's View button. Restarting in the canyon stays in the canyon.
+- The world outside isn't drawn until 330 m from the mouth, and the sun is off, so the tunnel costs less to draw than the canyon.
+- In tests runs begin in the canyon unless `tunnel` is set in `openGame`.
 
 ### Lava
 

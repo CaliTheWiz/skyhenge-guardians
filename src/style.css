@@ -1059,6 +1059,30 @@ body:not(.pad) :is(.pads, .padded) {
   font-size: 15px;
 }
 
+/* ---------- the tunnel before a run ---------- */
+/* there is no run yet, so nothing about one is shown */
+body.below :is(#top, #goal, #score, #plus, #split) {
+  visibility: hidden;
+}
+#dark {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+#past {
+  position: fixed;
+  z-index: 2; /* above the steering areas */
+  left: 50%;
+  top: calc(20px + var(--t));
+  translate: -50% 0;
+  display: none;
+}
+body.below.again.flying #past {
+  display: grid;
+}
+
 /* ---------- pause and touch-mode buttons ---------- */
 #sys {
   z-index: 1; /* above the steering area, which covers the whole left half */

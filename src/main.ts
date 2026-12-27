@@ -41,7 +41,7 @@ import { AudioEngine } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { BestRun, BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
+import { CANYON, CRYSTALS, MOUTH, POSTS, SIGHT, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { SkinLocker } from './skins';
@@ -124,6 +124,8 @@ export class CameraRig {
   kick: number;
   clock: number;
   blend: number;
+  /** Seconds the launch takes to bring the lens round behind the ship. */
+  swoop = 0.85;
   endT: number;
   titleAng: number;
   /** Where the title screen has room for the ship: the middle of it, how far off the lens stands, and half its size in pixels. */
@@ -270,7 +272,7 @@ export class CameraRig {
       ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
-      this.blend = Math.min(1, this.blend + rdt / 0.85);
+      this.blend = Math.min(1, this.blend + rdt / this.swoop);
       o = 1 - smooth(0, 1, this.blend);
       ang = this.titleAng;
       R = 12.5;
@@ -325,7 +327,7 @@ export class CameraRig {
       this.s.fov.x = cam.fov = g.story.fov(g.W / g.H); // each shot is a cut
       this.s.fov.v = 0;
     }
-    if (title && orbit > 0.001) {
+    if (title && orbit > 0.001 && !g.below) {
       const s = this.stage;
       cam.setViewOffset(g.W, g.H, (0.5 - s.x) * g.W * orbit, (0.5 - s.y) * g.H * orbit, g.W, g.H); // slides the skiff into the free part of the title screen
     } else if (cam.view && cam.view.enabled) cam.clearViewOffset();
@@ -359,11 +361,13 @@ const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _from = new THREE.Vector3(),
   _dir = new THREE.Vector3();
+/** Where it is kept that the tunnel has been flown once. */
+const TUNNEL = 'skyhenge-tunnel';
 const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turret' || c.kind === 'brute';
 /** What has to be broken to win, as opposed to what is only in the way. */
 /** The Warden's phases in order, for the line under its health bar. */
 const WARDEN_STEPS: readonly WardenPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
-const isGoal = (c: Target) => c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core';
+const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core';
 /** Squared hit radius: shields are wider than what they protect. */
 const reachOf = (c: Target) =>
   c.kind === 'crystal'
@@ -374,7 +378,7 @@ const reachOf = (c: Target) =>
       ? c.sh > 0
         ? 9
         : 4.6
-      : isFoe(c) || c.kind === 'part'
+      : isFoe(c) || c.kind === 'part' || c.kind === 'seal'
         ? c.r2
         : c.r2[c.sh > 0 ? 0 : 1];
 const blurActive = () => {
@@ -491,6 +495,11 @@ export class GameManager {
   charges = 0;
   bombBuffer = 0;
   greeted = false;
+  /** The tunnel has been flown to its end on this device, so it may be skipped. */
+  private flewTunnel = false;
+  /** Seconds since the dragon in its chains showed itself at the end of the tunnel, or 0. */
+  private sighted = 0;
+  private readonly wayOn = new THREE.Vector3();
   /** Ships whose way of flying has been explained this visit, and the seconds until the next explanation shows. */
   private readonly tipped = new Set<ChassisId>();
   private tipT = 0;
@@ -664,7 +673,7 @@ export class GameManager {
     this.keeper = new Gatekeeper(this.scene, this.world, this.fx, this.audio, this.drones);
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
-    this.targets.push(...this.warden.targets);
+    this.targets.push(...this.warden.targets, ...this.tunnel.seals);
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
@@ -806,6 +815,12 @@ export class GameManager {
     this.acc = 0;
     this.pulse = 0;
     this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
+    try {
+      this.flewTunnel = localStorage.getItem(TUNNEL) === '1';
+    } catch {
+      /* storage blocked */
+    }
+    this.listenTo(getEl('past'), 'click', () => this.skipTunnel());
     this.story = new Story(this, { screen: getEl('story'), text: getEl('tale'), cut: getEl('cut') });
     this.reset();
     this.touch = new TouchController(this, {
@@ -1197,6 +1212,7 @@ export class GameManager {
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
       if (e.code === 'KeyT') this.faceNext();
+      if (e.code === 'Enter' && !btn) this.skipTunnel();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.fsm.inControl) this.pause();
@@ -1403,6 +1419,13 @@ export class GameManager {
       them all. Returns whether there was anything to face. */
   faceNext() {
     if (!this.fsm.inControl) return false;
+    if (this.below) {
+      this.face.at = this.tunnel.ahead(this.wayOn);
+      this.face.last = null;
+      this.face.t = FACE.time;
+      this.audio.tick();
+      return true;
+    }
     const from = this.skiff.pos,
       list = this.targets
         .filter(c => c.alive && isGoal(c))
@@ -1586,6 +1609,8 @@ export class GameManager {
   reset() {
     this.warden.reset();
     this.keeper.reset();
+    this.tunnel.end();
+    this.sighted = 0;
     this.stage = 'canyon';
     this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
@@ -1652,14 +1677,23 @@ export class GameManager {
       r.pulse = 0;
     }
   }
-  /** Starts a run in the canyon, or picks one up at the last checkpoint. */
-  start(carry = false) {
+  get tunnel() {
+    return this.world.cave!;
+  }
+  /** Still in the tunnel: the run itself has not begun, so nothing is timed or counted. */
+  get below() {
+    return this.tunnel.on && !this.tunnel.out;
+  }
+  /** Starts a run, or picks one up at the last checkpoint. A flight from the menu begins in the vault under the volcano;
+      every other run, and one whose player skips the tunnel, begins in the canyon. */
+  start(carry = false, skip = false) {
     if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
     if (this.phase === STATE.TITLE && !carry && this.story.due) return this.tell();
     const told = this.phase === STATE.STORY,
       fresh = told || this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
+      deep = !carry && !skip && (fresh || this.below),
       spent = this.elapsed;
     this.audio.unlock();
     this.audio.suspend(false);
@@ -1678,14 +1712,23 @@ export class GameManager {
       this.crystals.reset();
       if (!kept) this.crystals.wake(1);
       this.world.seal(true);
-      this.skiff.reset(riverA(START_Z), START_Z, 0, -50);
-      this.skiff.pos.y = this.skiff.mark.y = CFG.lavaY + 17;
-      this.haze = told && this.story.through ? 0 : 1; // drops you out of the clouds, unless the story has just shown you there
+      if (deep) {
+        this.tunnel.begin(this.skiff);
+        this.rig.yaw = this.inp.yaw = this.skiff.yaw;
+        this.rig.titleAng = this.skiff.yaw + 1.9;
+        getEl('dark').animate([{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 1900, easing: 'ease-out' });
+      } else {
+        this.skiff.reset(riverA(START_Z), START_Z, 0, -50);
+        this.skiff.pos.y = this.skiff.mark.y = CFG.lavaY + 17;
+        this.haze = 1; // drops you out of the clouds
+      }
     }
     this.drones.wake();
     this.fsm.leave(STATE.PLAYING);
     this.best.begin();
-    this.rig.blend = fresh ? 0 : 1;
+    this.rig.blend = fresh || deep ? 0 : 1;
+    this.rig.swoop = deep ? 2.6 : 0.85;
+    this.belowSigns();
     this.rig.snap = true;
     this.hud.reset();
     this.hud.count(this.crystals.left);
@@ -1702,10 +1745,10 @@ export class GameManager {
       this.time = CFG.time / 2;
       this.wakeKeeper();
     }
-    if (fresh) this.audio.whoosh(0.4);
+    if (fresh && !deep) this.audio.whoosh(0.4);
     // every ship answers the stick its own way, so each one says how the first time it is flown
-    this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
-    this.tipped.add(this.ship);
+    if (!deep) this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
+    if (!deep) this.tipped.add(this.ship);
     this.face.at = this.face.last = null;
     if (!this.greeted) {
       this.greeted = true;
@@ -1718,6 +1761,77 @@ export class GameManager {
         3600,
       );
     }
+  }
+  /** Skips the rest of the tunnel, for anyone who has flown it before. */
+  skipTunnel() {
+    if (this.fsm.inControl && this.below && this.flewTunnel) this.start(false, true);
+  }
+  /** Out of the mountain: the run begins here, with a whole ship and nothing on the clock or the score. */
+  private surfaced() {
+    const s = this.skiff;
+    this.tunnel.out = true;
+    this.flewTunnel = true;
+    try {
+      localStorage.setItem(TUNNEL, '1');
+    } catch {
+      /* storage blocked: it can be skipped until the page closes */
+    }
+    this.score = this.elapsed = this.shots = this.hits = this.ringsHit = this.ringChain = this.streak = 0;
+    this.flowPts = this.flowT = 0;
+    this.flowPeak = this.flowVis = 1;
+    this.toastT = 0;
+    this.lavaToll = 0;
+    this.time = CFG.time;
+    s.hull = s.st.hull;
+    s.boost = s.st.cell;
+    this.tipT = this.tipped.has(this.ship) ? 0 : 5;
+    this.tipped.add(this.ship);
+    this.belowSigns();
+    this.rig.punch(9);
+    this.rig.shake(0.5);
+    this.audio.whoosh(0.8);
+    this.audio.crumble();
+    const c = this.tunnel.at(this.tunnel.long);
+    for (let i = 0; i < 60; i++) {
+      const a = rand(TAU),
+        r = Math.sqrt(Math.random());
+      this.fx.puff(c.x + Math.cos(a) * r * 18, c.y + Math.sin(a) * r * 16, c.z - rand(2, 8), rand(-9, 9), rand(-3, 9), rand(-34, -8), rand(1.2, 2.6), rand(3, 7), 0.42, 0.29, 0.25);
+    }
+    this.fx.shock(c.x, c.y, c.z - 4, 34, 0.7, 2.6, 1.2, 0.5, false);
+  }
+  /** What the screen shows of a run is hidden while there is none yet, and the way past the tunnel stands in its place. */
+  private belowSigns() {
+    document.body.classList.toggle('below', this.below);
+    document.body.classList.toggle('again', this.flewTunnel);
+  }
+  /** Once a frame in the tunnel, and just after it. */
+  private inTunnel(dt: number) {
+    const c = this.tunnel,
+      s = this.skiff,
+      k = this.keeper;
+    if (!c.on) return;
+    c.update(dt, this);
+    if (c.nod) {
+      this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + c.nod, LOOK.down, LOOK.up);
+      c.nod = 0;
+    }
+    if (!c.out) {
+      s.hull = Math.max(s.hull, s.st.hull * 0.42); // nobody is lost down here
+      if (!this.sighted && c.long - c.s < 70) {
+        this.sighted = 1;
+        k.vision(s, SIGHT[0], SIGHT[1]);
+      }
+      if (c.s >= c.long - 0.5) this.surfaced();
+    }
+    if (this.sighted) {
+      this.sighted += dt;
+      if (this.sighted > 5.2) k.sink();
+      if (k.gone || this.sighted > 9) {
+        k.reset();
+        this.sighted = 0;
+      }
+    }
+    if (c.out && s.pos.z < MOUTH.z - 60 && !this.sighted) c.end();
   }
   /** The story, before a first run or again from the menu. */
   tell(again = false) {
@@ -2221,6 +2335,7 @@ export class GameManager {
     return this.flow >= CFG.overdrive;
   }
   addFlow(n: number, label = '') {
+    if (this.below) return;
     const was = this.flow;
     this.flowPts = Math.min(CFG.flowMax - 1 + 0.99, this.flowPts + n);
     this.flowT = CFG.flowHold;
@@ -2368,6 +2483,11 @@ export class GameManager {
       this.audio.tick();
       this.score += 25;
       this.coreHit(dmg);
+      return;
+    }
+    if (c.kind === 'seal') {
+      this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
+      this.tunnel.hurt(c, dmg, this);
       return;
     }
     if (c.kind === 'part') {
@@ -2776,7 +2896,7 @@ export class GameManager {
       const d = _aim.length();
       if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q < bs) {
         bs = q;
@@ -3470,6 +3590,11 @@ export class GameManager {
       this.coreHit(coreDamage * (full ? 1 : 0.6));
       return false;
     }
+    if (c.kind === 'seal') {
+      this.hud.mark('kill');
+      this.tunnel.hurt(c, full ? 24 : 12, this);
+      return !c.alive;
+    }
     if (c.kind === 'part') {
       this.hud.mark('kill');
       const was = c.alive;
@@ -3764,7 +3889,7 @@ export class GameManager {
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
       this.readInput(dt);
-      if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
+      if (!this.below && this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
     } else {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
@@ -3773,8 +3898,10 @@ export class GameManager {
       this.inp.throttle = alive ? 1 : 0;
     }
     if (playing) {
-      this.time -= dt;
-      this.elapsed += dt;
+      if (!this.below) {
+        this.time -= dt;
+        this.elapsed += dt;
+      }
       this.ringT -= dt;
       this.bombT = Math.max(0, this.bombT - dt);
       this.bombGap -= dt;
@@ -3825,7 +3952,8 @@ export class GameManager {
     this.foes.update(them, s, playing && this.elapsed > 2.5, this);
     this.hazards.update(them);
     this.warden.update(them, s, this, playing);
-    this.keeper.update(them, s, this, playing);
+    this.inTunnel(dt);
+    this.keeper.update(them, s, this, playing && !this.sighted);
     this.souls.update(dt, s, this.onTake || (this.onTake = (o: Soul) => this.take(o)));
     this.bay.update(dt, this.acc, TIME.value, this.skiff.pos);
     this.bay.pickups.hush(this.phase === STATE.TITLE ? this.camera.position : null);

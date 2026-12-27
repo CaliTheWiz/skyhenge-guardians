@@ -413,6 +413,27 @@ export class Gatekeeper {
     this.course.s = 12;
     this.speed = 40;
   }
+  /** For the way out of the tunnel: the same, somewhere else, until `sink` drags it back under. Nothing about it can be shot. */
+  vision(skiff: PlayerSkiff, x: number, z: number) {
+    this.summon(skiff);
+    for (const p of this.targets) p.alive = false;
+    this.spot.set(x, CFG.lavaY, z);
+    this.emerge(skiff);
+    this.course.s = 8;
+    this.speed = 40;
+  }
+  sink() {
+    if (this.mode === 'dive' || this.mode === 'under') return;
+    const p = this.pos,
+      f = flat(this.stance, _b);
+    this.course.lay([V(p.x, p.y - 6, p.z), V(p.x, p.y, p.z), V(p.x + f.x * 14, p.y + 7, p.z + f.z * 14), V(p.x + f.x * 32, p.y - 4, p.z + f.z * 32), V(p.x + f.x * 38, CFG.lavaY - 20, p.z + f.z * 38), V(p.x + f.x * 38, CFG.lavaY - 60, p.z + f.z * 38), V(p.x + f.x * 38, CFG.lavaY - 90, p.z + f.z * 38)]);
+    this.audio.roar();
+    this.to('dive');
+  }
+  /** Out of sight again. */
+  get gone() {
+    return this.mode === 'under';
+  }
   /** For the story: as it was before the chains, already on its way round the islands. */
   glide() {
     this.roam();
