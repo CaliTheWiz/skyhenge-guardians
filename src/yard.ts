@@ -72,6 +72,12 @@ export function blade(
     hex,
   );
 }
+const _Z = new THREE.Vector3(0, 0, 1);
+/** A place, with +z turned to point along `x, y, z`: for horns, legs and anything else that points somewhere. */
+export const toward = (px: number, py: number, pz: number, x: number, y: number, z: number) =>
+  new THREE.Matrix4()
+    .makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(_Z, new THREE.Vector3(x, y, z).normalize()))
+    .setPosition(px, py, pz);
 /** One stretch of a flat wing between two chords: x, leading z, trailing z, thickness and height at each end. */
 export type Chord = readonly [x: number, lead: number, trail: number, thick: number, y: number];
 export function panel(b: GeoBatch, k: number, a: Chord, c: Chord, top: number, under: number) {
@@ -89,6 +95,8 @@ export function panel(b: GeoBatch, k: number, a: Chord, c: Chord, top: number, u
   facets(b, pts, [[0, 1, 4], [1, 5, 4], [1, 2, 5], [2, 6, 5]], top); // prettier-ignore
   facets(b, pts, [[0, 4, 3], [3, 4, 7], [3, 7, 2], [2, 7, 6], [0, 3, 1], [1, 3, 2], [4, 5, 7], [5, 6, 7]], under); // prettier-ignore
 }
+/** What one corner of a bending piece hangs on: a bone, the next one, and how far it is from the first to the second. */
+export type Hold = (p: THREE.Vector3) => readonly [bone: number, next: number, share: number];
 /** Collects one hull: `on(parent)` opens batches for a moving piece, `seal` turns them into meshes. */
 export class Yard {
   readonly group = new THREE.Group();
@@ -126,6 +134,53 @@ export class Yard {
       if (k !== 'glow') this.skin.push(m);
       else this.lamps.push(m);
     }
+  }
+  /** One piece that bends: a skin over `bones`, which must stand in their rest pose. `fill` builds it in that pose. Everything
+      it adds follows whatever it last told `bind`: for each corner, the bone it hangs on, the next one along, and how far it
+      is from the first to the second. However many bones there are, it is drawn once for each material. */
+  pelt(
+    bones: THREE.Bone[],
+    fill: (b: Record<keyof HullMaterials, GeoBatch>, bind: (to: Hold) => void) => void,
+    shade: readonly (keyof HullMaterials)[] = ['paint'],
+  ) {
+    const batch = () => new GeoBatch(seeded(this.seed++), SURFACE.metal.scale),
+      b = { paint: batch(), gold: batch(), gem: batch(), film: batch(), glow: batch() },
+      kinds = ['paint', 'gold', 'gem', 'film', 'glow'] as const,
+      ties = kinds.map(() => ({ at: [] as number[], share: [] as number[] })),
+      p = new THREE.Vector3();
+    let to: Hold = () => [0, 0, 0];
+    const tie = () =>
+      kinds.forEach((k, n) => {
+        const { at, share } = ties[n],
+          pos = b[k].pos;
+        for (let i = (at.length / 4) * 3; i < pos.length; i += 3) {
+          const [q, r, f] = to(p.set(pos[i], pos[i + 1], pos[i + 2]));
+          at.push(q, r, 0, 0);
+          share.push(1 - f, f, 0, 0);
+        }
+      });
+    fill(b, next => {
+      tie();
+      to = next;
+    });
+    tie();
+    this.group.updateMatrixWorld(true);
+    const frame = new THREE.Skeleton(bones);
+    kinds.forEach((k, n) => {
+      const g = b[k].build(true);
+      if (!g.attributes.position.count) return;
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ties[n].at, 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(ties[n].share, 4));
+      const m = new THREE.SkinnedMesh(g, this.mats[k]);
+      m.castShadow = shade.includes(k);
+      m.receiveShadow = k === 'paint' || k === 'gold';
+      m.frustumCulled = false; // it is the player's own ship, and its reach changes with every bend
+      if (k === 'film') m.renderOrder = 1;
+      this.group.add(m);
+      m.updateMatrixWorld(true);
+      m.bind(frame, m.matrixWorld);
+      if (k !== 'glow') this.skin.push(m); // its lights are left out of the bake: they move, and what they lit would not
+    });
   }
   /** Where aether runs out: a wisp that lengthens with speed. There are always two. */
   vent(k: number, x: number, y: number, z: number, size: number, parent: THREE.Object3D = this.group) {
@@ -197,11 +252,11 @@ export class Yard {
       soups.length = lamps.length = 0;
     };
   }
-  done(gun: RGB, flex: (m: HullMotion) => void): Hull {
-    flex({ t: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, dt: 0 });
+  done(gun: RGB, flex: (m: HullMotion) => void, mouth?: THREE.Object3D): Hull {
+    flex({ t: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, dt: 0 });
     this.group.updateMatrixWorld(true);
     const holo: Part[] = this.skin.map(m => [m.geometry, m.matrixWorld.clone()] as const);
-    return { group: this.group, pods: this.pods, holo, gun, flex, dress: this.bake() };
+    return { group: this.group, pods: this.pods, holo, gun, mouth, flex, dress: this.bake() };
   }
 }
 /** Every corner of a mesh where it sits in the finished hull, as one flat list. */

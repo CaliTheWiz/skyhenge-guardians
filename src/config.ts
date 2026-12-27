@@ -59,13 +59,17 @@ export const FLIGHT = {
   airbrake: 3.2, // pulling back
   carve: 1.7, // radians a second the way it is going swings toward the stick, with the stick right over
   slip: 1.7, // how much further than other ships it slides off the middle of the screen, so the glide can be seen
-  // Orrery: a sideways push always circles. With something in its sights it circles that; with nothing, the point ahead
-  orbitFree: 42, // metres ahead of the ship that point is
-  orbitNear: 9, // metres: closer than this it circles as if it were this far
-  orbitTurn: 2.4, // fastest the view swings round a target, in radians a second
-  orbitKeep: 0.4, // how far off the crosshair a target can slip and still be circled, in radians
-  orbitHold: 3, // how eagerly the view is kept on the middle of the circle, per second...
-  orbitHoldMost: 0.5, // ...and no faster than this, in radians a second, so aiming away always wins
+  // Orrery, a weight on a long thread: a sideways push swings it across while the view stays where it is aimed. Every change
+  // of speed eases in and eases out, it sinks into the fast middle of a swing and rises at the ends, and swinging from side
+  // to side winds it up. It never turns the view
+  swing: 7, // how eagerly it answers the stick, per second. Pushes build up and die away; nothing starts or stops at once
+  settle: 4.2, // the same once the stick is let go: it eases to a stop in about a second
+  dip: 1.7, // metres it hangs lower at full speed sideways than at the end of a swing
+  dipSeen: 0.1, // share of that the camera leaves showing: any more and the hull sinks behind the gauges
+  sweep: 1.1, // how much further than other ships it moves off the middle of the screen
+  wind: 0.1, // how much of its spin one ship's-speed of sideways change is worth: a full swing across is two
+  spin: [0.24, -0.12, -0.6], // spin gained or lost a second: flying straight, swinging, and otherwise
+  heel: 0.2, // how far its bow swings toward the way it is sliding, in radians
   // Needle: the stick places it. It keeps a station and sits as far from it as the stick is held, so a flick is a dart
   // out and letting go is a dart home. A push that is held moves the station too, and that is how it travels
   arm: 7.5, // metres from its station at a full push...
@@ -424,8 +428,8 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       relic:
         'M21.6 4.4L21 6.2L15.1 2.7L17.2 5.7L13.9 7.3L18.5 8.2L21 9L24.2 14.2L17 19.3L23.8 17.8L18.3 23.2L16.7 25.6L16.3 28.4L17.5 30.9L19.4 32.8L25.8 37L24.1 39.5L27 38.4L29.8 39.5L27 35.2L26.4 36L21.1 30.9L19.8 29.2L19.6 28L21.2 26L27.8 20.8L29.7 18.5L30.6 15.6L37.6 17.2L29.6 11.5L28.3 8.8L34.8 7.4L31.5 5.7L33.5 2.7L27.6 6.2L27 4.4L24.3 0.2Z',
     },
-    say: 'A hull in a stone ring. Sideways it circles what is ahead; straight flight spins it up',
-    tip: ['Halo: sideways circles what is ahead. Fly straight to spin up', 'Halo: A and D circle what is ahead. Fly straight to spin up'],
+    say: 'A hull in a stone ring. It swings from side to side in long smooth arcs, and swinging spins it up',
+    tip: ['Halo: it swings side to side while you aim. Keep swinging to speed up', 'Halo: A and D swing it side to side. Keep swinging to speed up'],
     bars: [0.85, 0.64, 0.4],
     kit: [
       ['Sunbeam', 'A steady ray that burns hotter the longer it stays on one target'],
@@ -437,7 +441,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     thrust: 2,
     surge: 2.6,
     coast: 1.1,
-    ways: [0.55, 0.7, 0.6],
+    ways: [0.55, 1, 0.6],
     glow: [0.55, 1.35, 3.2],
     cruise: 36,
     boost: 50,

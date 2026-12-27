@@ -204,7 +204,13 @@ export class CameraRig {
       P = this.eye,
       L = this.look,
       // the Needle darts about its station, and the lens stays nearer the station than the ship, so the darts show
-      p = k.st.trait === 'station' ? _station.copy(k.view).addScaledVector(k.lead, -FLIGHT.seen) : k.view;
+      // and the Orrery sinks and rises as it swings: the lens goes with nearly all of that, or its hull hides behind the gauges
+      p =
+        k.st.trait === 'station'
+          ? _station.copy(k.view).addScaledVector(k.lead, -FLIGHT.seen)
+          : k.st.trait === 'flywheel'
+            ? _station.copy(k.view).setY(k.view.y + k.dipAt * FLIGHT.dipSeen)
+            : k.view;
     this.clock += rdt;
     this.dt = sdt;
     const speed = Math.max(0, k.fwd),
@@ -212,7 +218,7 @@ export class CameraRig {
     this.ease(s.roll, k.roll * C.rollShare, C.rollW);
     this.ease(s.lag, clamp(k.accel * C.lag, C.lagMin, C.lagMax), C.lagW); // boost lag: thrust stretches the arm, braking squeezes it
     this.ease(s.arm, C.arm + k.boostVis * C.armBoost + k.driftVis * C.armDrift, C.armW);
-    const slip = k.st.trait === 'glide' ? FLIGHT.slip : 1; // the Manta's long slides show
+    const slip = k.st.trait === 'glide' ? FLIGHT.slip : k.st.trait === 'flywheel' ? FLIGHT.sweep : 1; // the Manta's long slides show, and the Orrery's swings
     this.ease(s.lead, clamp(k.side * C.sway * slip, -C.swayMax * slip, C.swayMax * slip), C.swayW); // the skiff leads a strafe or climb and the lens catches up
     this.ease(s.y, clamp(k.rise * C.sway, -C.swayMax * 0.7, C.swayMax * 0.7), C.swayW);
     this.ease(s.dip, smooth(C.dipFrom, C.dipTo, speed) * low * C.dip, C.dipW); // ground rush: fast and low pulls the lens toward the deck
@@ -569,8 +575,6 @@ export class GameManager {
   /** Ships whose way of flying has been explained this visit, and the seconds until the next explanation shows. */
   private readonly tipped = new Set<ChassisId>();
   private tipT = 0;
-  /** What the Orrery is circling. */
-  private hub: Target | null = null;
   /** Where the view is swinging to after a double tap or T, the seconds it has left to get there, and what it last turned to. */
   private readonly face: { at: THREE.Vector3 | null; t: number; last: THREE.Vector3 | null } = { at: null, t: 0, last: null };
   private windy = false;
@@ -891,7 +895,7 @@ export class GameManager {
       this.toggleGhost(on);
     }
     this.keys = new Set();
-    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false, orbit: null };
+    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -1543,18 +1547,6 @@ export class GameManager {
     this.swing(dt);
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
-    // the Orrery circles what is in its sights. A target that slips a little off the crosshair is still held
-    let hub: Target | null = null;
-    if (this.skiff.st.trait === 'flywheel' && Math.abs(i.steer) > 0.12) {
-      hub = this.lock ?? this.hub;
-      if (hub && hub !== this.lock) {
-        const d = _aim.copy(hub.pos).sub(this.rig.eye).length();
-        if (!hub.alive || hub.pos.distanceTo(this.skiff.pos) > CFG.lockRange * 1.15 || _aim.dot(this.rig.sight()) < d * Math.cos(FLIGHT.orbitKeep))
-          hub = null;
-      }
-    }
-    this.hub = hub;
-    i.orbit = hub ? hub.pos : null;
   }
   /** Turns the view to the nearest thing that still needs breaking: a double tap on the right of a phone, or T. Asked again
       while you are still looking at the one it gave you, it moves on to the next nearest, so asking again works through
@@ -1932,7 +1924,7 @@ export class GameManager {
     // every ship answers the stick its own way, so each one says how the first time it is flown
     this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
     this.tipped.add(this.ship);
-    this.hub = this.face.at = this.face.last = null;
+    this.face.at = this.face.last = null;
     if (!this.greeted) {
       this.greeted = true;
       this.hud.toast(
@@ -4034,7 +4026,7 @@ export class GameManager {
       if (s.dead) break;
     }
     if (s.veer) {
-      // the Kestrel banked or the Orrery circled: the view goes round with the ship
+      // the Kestrel banked: the view goes round with the ship
       this.inp.yaw = wrapAngle(this.inp.yaw + s.veer);
       if (playing && !this.photo) this.rig.yaw = this.inp.yaw;
       s.veer = 0;
