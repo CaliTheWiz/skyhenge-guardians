@@ -371,7 +371,7 @@ export class Cave {
         else if (go > 12) g.hit = 1;
         go = Math.min(go, -go * 0.35);
       }
-    const back = Math.max(7, this.front + 7);
+    const back = this.out ? this.long : Math.max(7, this.front + 7);
     if (at < back) {
       at = back;
       go = Math.max(go, 0);

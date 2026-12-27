@@ -4,7 +4,7 @@ import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
 
-/** Flies it to the end in the page. `ahead` holds the stick forward and does nothing else, `clumsy` waves it about. */
+/** Flies it to the end in the page. `ahead` holds the stick forward and does nothing else, `boost` holds boost too, `clumsy` waves the stick about. */
 const fly = ([ship, how]) => {
   game.pick(ship);
   game.start();
@@ -20,7 +20,8 @@ const fly = ([ship, how]) => {
   while (t < 90 && !c.out) {
     t += 1 / 60;
     game.keys.clear();
-    if (how === 'ahead' || k < 0.93) game.keys.add('KeyW');
+    if (how !== 'clumsy' || k < 0.93) game.keys.add('KeyW');
+    if (how === 'boost') game.keys.add('ShiftLeft');
     if (how === 'clumsy') {
       if ((wait -= 1 / 60) < 0) {
         wait = 0.3 + Math.random() * 0.9;
@@ -50,7 +51,7 @@ const fly = ([ship, how]) => {
 
 export default async ({ browser, url }) => {
   await Promise.all(
-    ['ahead', 'clumsy'].map(async how => {
+    ['ahead', 'boost', 'clumsy'].map(async how => {
       const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, seed: 11, tunnel: true });
       for (const ship of SHIPS) {
         const r = await page.evaluate(fly, [ship, how]);

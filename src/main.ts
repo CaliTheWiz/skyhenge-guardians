@@ -294,7 +294,7 @@ export class CameraRig {
     if (g.phase === STATE.TITLE) {
       _v2.y -= 1.2; // the skiff itself, not the space above it
     }
-    L.lerp(_v2, o);
+    L.lerp(_v2, g.below ? 1 - (1 - o) ** 3 : o); // waking in the vault, the ship stays in the picture all the way round
     if (g.phase === STATE.FINALE) {
       const q = 1 - smooth(3.0, 4.6, this.endT);
       L.lerp(_v2.copy(g.warden.home).lerp(p, 0.34), q * o);
@@ -1821,7 +1821,7 @@ export class GameManager {
         this.sighted = 1;
         k.vision(s, SIGHT[0], SIGHT[1]);
       }
-      if (c.s >= c.long - 0.5) this.surfaced();
+      if (s.pos.z < MOUTH.z + 1) this.surfaced();
     }
     if (this.sighted) {
       this.sighted += dt;
