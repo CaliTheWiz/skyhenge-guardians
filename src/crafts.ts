@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from './config';
 import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides } from './yard';
+import { needleCraft } from './needle';
 import type { GeoBatch } from './world';
 import type { ChassisId, Hull, HullMaterials } from './types';
 
@@ -18,7 +19,7 @@ const STONE = 0xe4d8ca,
   STONE2 = 0xcfc0b0;
 
 /** A sealed teardrop of aether glass, framed in gold. */
-function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1: number, w: number, h: number) {
+export function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1: number, w: number, h: number) {
   const L = z1 - z0,
     at = (q: number) => z0 + L * q;
   loft(
@@ -46,7 +47,7 @@ function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1: number
   );
 }
 /** A drive: rune stones turning round a gold throat, with aether running out of the middle. */
-function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number) {
+export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number) {
   const spin = y.hinge(k * x, h, z);
   spin.scale.setScalar(size);
   y.piece(spin, b => {
@@ -445,4 +446,5 @@ export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   phantom: manta,
   orrery,
   dragonfly,
+  needle: needleCraft,
 };

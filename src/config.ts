@@ -66,6 +66,17 @@ export const FLIGHT = {
   orbitKeep: 0.4, // how far off the crosshair a target can slip and still be circled, in radians
   orbitHold: 3, // how eagerly the view is kept on the middle of the circle, per second...
   orbitHoldMost: 0.5, // ...and no faster than this, in radians a second, so aiming away always wins
+  // Needle: the stick places it. It keeps a station and sits as far from it as the stick is held, so a flick is a dart
+  // out and letting go is a dart home. A push that is held moves the station too, and that is how it travels
+  arm: 7.5, // metres from its station at a full push...
+  armBoost: 1.8, // ...and this many times further while it boosts
+  armRoam: 0.5, // share of that reach it gives up while the station is moving, so stopping is not a long hop back
+  snap: 12, // how eagerly it closes on where the stick puts it, per second
+  dart: 95, // and no faster than this, in metres a second
+  bite: 28, // how hard its drive grips: nothing slides
+  roam: [0.5, 0.92], // how far the stick must be pushed before the station starts to move, and to move at full speed
+  roamHold: [0.03, 0.2], // and for how many seconds it must be held, so a quick flick is only ever a dodge
+  seen: 0.5, // share of its reach the camera does not follow, which is what shows the ship moving like the thumb
 };
 /** Turning to face the next target: a double tap on the right, or T. */
 export const FACE = {
@@ -147,6 +158,16 @@ export const CFG = {
   lance: 0.72, // seconds to full charge
   lanceReach: 150,
   wellTime: 1.4,
+  stitchRun: 5, // needles in one run of the Needle's gun...
+  stitchStep: 0.045, // ...seconds from one to the next...
+  stitchWide: 4.6, // ...and how far out along each wing the run starts
+  seamGap: 11, // metres between the stitches of the Needle's seam...
+  seamMost: 10, // ...and how many it lays before it pulls tight
+  seamWait: 0.2, // seconds between the last stitch and the first blast...
+  seamStep: 0.055, // ...and between one blast and the next
+  seamBlast: 13, // how far from its stitch each blast reaches
+  slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
+  slingLine: 6.5, // how long its two lines are
   missiles: 8,
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
@@ -491,6 +512,55 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     rollWindow: 0.45,
     parry: 7.5,
     tint: [1.7, 3.6, 0.9],
+  },
+  needle: {
+    name: 'Needle',
+    relic: 'Rubythroat',
+    glyph: {
+      craft: 'M24 0L25 14L27 18L40 11L42 13L31 24L28 34L24 40L20 34L17 24L6 13L8 11L21 18L23 14Z',
+      relic: 'M24 0L25 11L28 14L44 6L46 10L31 23L29 31L34 40L24 36L14 40L19 31L17 23L2 10L4 6L20 14L23 11Z',
+    },
+    say: 'A tiny skiff behind a long gold needle. It goes where your thumb is: a flick darts it out, letting go snaps it back',
+    tip: ['Needle: goes where your thumb is. Flick to dodge, hold to fly', 'Needle: tap a key to dodge, hold it to fly'],
+    bars: [0.68, 0.27, 0.9],
+    kit: [
+      ['Needles', 'Quick runs of five, wingtip to wingtip, that all close in on one spot'],
+      ['Seam', 'A row of stitches ahead that holds enemies, then pulls tight and blows one after another'],
+      ['Sling', 'Spin to catch shots on two lines, then sling them at what you are aiming at'],
+      ['Long reach', 'Darts nearly twice as far and travels faster'],
+    ],
+    trait: 'station',
+    thrust: 6,
+    surge: 6,
+    coast: 6,
+    ways: [1, 1, 1],
+    glow: [2.9, 2.2, 0.55],
+    cruise: 43,
+    boost: 72,
+    drain: 0.34,
+    grip: 9,
+    driftGrip: 6,
+    hull: 62,
+    cell: 1.1,
+    gun: 'stitch',
+    fireGap: 0.3,
+    overGap: 0.16,
+    reach: 0.36,
+    dmg: 0.95,
+    bolt: [1, 1],
+    bomb: 'seam',
+    bombName: 'Seam',
+    bombCool: 11.5,
+    trick: 'sling',
+    trickName: 'Sling',
+    tricks: 1,
+    trickCool: 2.1,
+    drive: 'reach',
+    driveName: 'Reach',
+    rollSafe: 0.42,
+    rollWindow: 0.55,
+    parry: 12,
+    tint: [3.4, 2.6, 0.7],
   },
 };
 

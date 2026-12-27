@@ -739,12 +739,44 @@ export class AudioEngine {
       this.tone('triangle', 330, 495, 0.42, 0.2, { attack: 0.05, wet: 0.6 });
       this.tone('sine', 165, 110, 0.5, 0.4);
       this.hiss('bandpass', 900, 2400, 0.4, 0.16, 1, 0.4);
+    } else if (kind === 'seam') {
+      // a bow drawn and let go
+      this.tone('triangle', 196, 392, 0.16, 0.22, { attack: 0.02 });
+      this.hiss('bandpass', 2600, 700, 0.12, 0.3, 3, 0.2);
     } else {
       // storm: a spark jumping a gap
       this.tone('square', 240, 980, 0.1, 0.1);
       this.tone('sine', 180, 60, 0.3, 0.4);
       this.hiss('highpass', 5200, 8200, 0.26, 0.24, 1, 0.3);
     }
+  }
+  /** One stitch of the Needle's seam going down: a wooden knock, each a step higher than the last. */
+  stitchDown(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 220 * 2 ** (n / 12);
+    this.tone('triangle', f * 2, f, 0.07, 0.3 * vol, { attack: 0.001, wet, pan });
+  }
+  /** One stitch going off: a hard clap with a string note in it, each a step lower. */
+  stitchSnap(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 330 * 2 ** (-n / 12);
+    this.tone('sawtooth', f, f * 0.5, 0.18, 0.14 * vol, { attack: 0.001, wet, pan });
+    this.tone('sine', 110, 34, 0.3, 0.6 * vol, { attack: 0.002, pan });
+    this.hiss('bandpass', 1900, 500, 0.1, 0.45 * vol, 0.8, wet, pan);
+  }
+  /** The Needle's Sling: two cords whipping round, twice, each pass higher. */
+  sling() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 4; i++) this.hiss('bandpass', 500 + i * 260, 1100 + i * 380, 0.1, 0.34, 5, 0.2, 0, i * 0.1);
+    this.tone('sine', 140, 420, 0.42, 0.2, { attack: 0.05 });
+  }
+  /** Letting go of what it caught. */
+  slung() {
+    if (!this.ctx) return;
+    this.tone('triangle', 880, 1760, 0.12, 0.2, { attack: 0.001, wet: 0.4 });
+    this.hiss('bandpass', 3200, 900, 0.16, 0.4, 2, 0.3);
   }
   bombBurst(x: number, z: number, kind: BombKind) {
     if (!this.ctx) return;
@@ -798,6 +830,13 @@ export class AudioEngine {
     this.tone('triangle', 196, 202, dur, 0.2 * vol, { attack: 0.2, wet, pan });
     this.tone('sine', 294, 290, dur, 0.12 * vol, { attack: 0.3, wet: wet + 0.3, pan });
     this.hiss('bandpass', 2400, 2000, dur, 0.07 * vol, 3, wet, pan);
+  }
+  /** The Needle's shots: a taut string plucked, short, with no hiss in it at all. Each of a run is a step higher. */
+  stitch(n: number) {
+    if (!this.ctx) return;
+    const k = rand(0.99, 1.01) * 2 ** (n / 6);
+    this.tone('sine', 660 * k, 640 * k, 0.09, 0.13, { attack: 0.001 });
+    this.tone('square', 1320 * k, 1300 * k, 0.025, 0.03, { attack: 0.001 });
   }
   /** The Dragonfly's stingers: a dry, high tick, nothing like the Kestrel's zap. */
   sting() {
@@ -866,7 +905,7 @@ export class AudioEngine {
     this.tone('sine', 420 + heat * 420, 424 + heat * 424, 0.18, 0.06, { attack: 0.03, wet: 0.4 });
   }
   /** Each ship's boost has its own voice. */
-  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake') {
+  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach') {
     if (!this.ctx) return;
     if (kind === 'afterburner') {
       this.tone('triangle', 1500, 2300, 0.16, 0.1, { wet: 0.5 }); // a falcon's cry
@@ -883,6 +922,10 @@ export class AudioEngine {
     } else if (kind === 'wake') {
       for (let i = 0; i < 5; i++) this.tone('square', 190 + i * 60, 260 + i * 90, 0.06, 0.05, { at: i * 0.035, wet: 0.2 });
       this.hiss('highpass', 5200, 7600, 0.4, 0.14, 1, 0.3);
+    } else if (kind === 'reach') {
+      // a line paid out: two plucks, the second an octave up
+      this.tone('sine', 520, 516, 0.22, 0.2, { attack: 0.001, wet: 0.5 });
+      this.tone('sine', 1040, 1034, 0.3, 0.16, { at: 0.07, attack: 0.001, wet: 0.6 });
     }
   }
   /** Lightning, one leap at a time. */

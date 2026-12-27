@@ -20,10 +20,12 @@ export const BOMBS: Record<BombKind, { core: THREE.Color; hoop: THREE.Color; spa
   well: { core: new THREE.Color(2.2, 0.8, 4.2), hoop: new THREE.Color(1, 0.3, 2.6), spark: [1.8, 0.8, 4.2], light: 0xa070ff }, // Manta: violet
   sun: { core: new THREE.Color(4.4, 3.6, 1.5), hoop: new THREE.Color(4.2, 2.3, 0.6), spark: [4.2, 3, 1], light: 0xffe08a }, // Orrery: white gold
   storm: { core: new THREE.Color(1.3, 3.6, 0.7), hoop: new THREE.Color(0.6, 2.4, 0.3), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Dragonfly: green
+  seam: { core: new THREE.Color(4.2, 0.9, 1.5), hoop: new THREE.Color(3, 0.6, 1.1), spark: [4, 0.8, 1.5], light: 0xff6a90 }, // Needle: ruby
 };
 const _q = new THREE.Quaternion(),
   _z = new THREE.Vector3(0, 0, 1),
-  _side = new THREE.Vector3();
+  _side = new THREE.Vector3(),
+  _turn = new THREE.Quaternion();
 const ROCK = new THREE.Color(0.2, 0.08, 0.05),
   CORE = new THREE.Color(0.42, 0.95, 3.6),
   HOOP = new THREE.Color(0.16, 0.5, 2.5),
@@ -57,6 +59,7 @@ export class BombBay {
       cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size + spots + seekers, { tint: true }),
       hoops = new PropBatch(scene, new THREE.TorusGeometry(1, 0.07, 5, 28), glow(), size * 2 + spots, { tint: true }),
       rocks = new PropBatch(scene, new THREE.DodecahedronGeometry(1, 0), glow(), size, { tint: true }),
+      bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * CFG.seamMost * 3, { tint: true }),
       darts = new PropBatch(scene, new THREE.ConeGeometry(0.3, 1.7, 4).rotateX(Math.PI / 2), glow(), seekers, { tint: true }),
       // light laid over the picture, so it can fade to nothing instead of to black
       light = () => new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -85,6 +88,12 @@ export class BombBay {
       core: prop(cores, CORE),
       hoops: [prop(hoops, HOOP), prop(hoops, HOOP)],
       rock: prop(rocks, ROCK),
+      row: Array.from({ length: CFG.seamMost }, () => ({ p: new THREE.Vector3(), t: 0 })),
+      laid: 0,
+      along: new THREE.Vector3(),
+      pull: -1,
+      blown: 0,
+      bars: Array.from({ length: CFG.seamMost * 3 }, () => prop(bars, BOMBS.seam.core)),
       sun: null,
       hole: null,
     }));
@@ -198,11 +207,13 @@ export class BombBay {
   launch(from: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, kind: ChassisConfig['bomb']) {
     const b = this.bombs.claim();
     b.p.copy(from);
-    b.v.copy(dir).multiplyScalar(CFG.bombSpeed * (kind === 'siege' ? 0.74 : kind === 'sun' ? 0.66 : 1) + extra);
+    b.v.copy(dir).multiplyScalar(CFG.bombSpeed * (kind === 'siege' ? 0.74 : kind === 'sun' ? 0.66 : kind === 'seam' ? 1.1 : 1) + (kind === 'seam' ? 0 : extra));
     b.kind = kind;
     b.core.tint.copy(BOMBS[kind].core);
     for (const h of b.hoops) h.tint.copy(BOMBS[kind].hoop);
-    b.well = 0;
+    b.well = b.laid = b.blown = 0;
+    b.pull = -1;
+    b.along.copy(dir);
     b.t = target;
     b.life = CFG.bombLife;
     b.age = 0;
@@ -215,8 +226,68 @@ export class BombBay {
   /** Puts a bomb out. With `burst` its sun or black hole plays out its ending; without, it is simply gone. */
   douse(b: Bomb, burst = false) {
     b.life = 0;
+    for (const p of b.bars) p.visible = false;
     b.core.visible = b.hoops[0].visible = b.hoops[1].visible = b.rock.visible = false;
     for (const o of [b.sun, b.hole]) burst ? o?.die() : o?.hide();
+  }
+  /** Puts the next stitch of a seam down where its head is. */
+  lay(b: Bomb) {
+    const s = b.row[b.laid++];
+    s.p.copy(b.p);
+    s.t = b.age;
+  }
+  /** Draws a seam: each stitch is a tall cross facing along the row, slapped down one bar after the other, and a thread
+      crosses from the foot of one to the head of the next. Pulling tight, a cross snaps shut and its thread goes straight. */
+  private sewn(b: Bomb) {
+    _q.setFromUnitVectors(_z, b.along);
+    const width = 15;
+    for (let i = 0; i < CFG.seamMost; i++) {
+      const s = b.row[i],
+        up = i < b.laid,
+        gone = b.pull - CFG.seamWait - i * CFG.seamStep, // seconds since this one went off
+        shut = clamp(gone / 0.12, 0, 1);
+      for (let k = 0; k < 2; k++) {
+        const bar = b.bars[i * 3 + k];
+        bar.visible = up && shut < 1;
+        if (!bar.visible) continue;
+        const grown = smooth(0, 0.07, b.age - s.t - k * 0.06),
+          tight = b.pull > 0 ? 1 + Math.sin(b.pull * 90 + i) * 0.03 : 1;
+        bar.position.copy(s.p);
+        bar.quaternion.copy(_q).multiply(_turn.setFromAxisAngle(_z, (k ? 1 : -1) * (Math.PI / 4) * (1 - shut * 0.9)));
+        bar.scale.set(0.3 + shut * 0.9, Math.max(0.01, width * grown * (1 - shut) * tight), 0.3);
+      }
+      const thread = b.bars[i * 3 + 2],
+        next = b.row[i + 1];
+      thread.visible = i + 1 < b.laid && gone < 0.35;
+      if (!thread.visible) continue;
+      // the thread's two ends, slack out on the crosses' feet and heads, drawn in to the middle as it tightens
+      const slack = (1 - smooth(0, CFG.seamWait, b.pull)) * width * 0.35;
+      _to.set(slack, -slack, 0).applyQuaternion(_q).add(s.p);
+      _side.set(slack, slack, 0).applyQuaternion(_q).add(next.p);
+      thread.position.copy(_to).add(_side).multiplyScalar(0.5);
+      const far = _side.sub(_to).length() || 1;
+      thread.quaternion.setFromUnitVectors(_z, _side.divideScalar(far));
+      const fat = b.pull > 0 ? 0.3 * (1 - clamp(gone / 0.35, 0, 1)) : 0.14;
+      thread.scale.set(fat, fat, far);
+    }
+  }
+  /** One stitch going off: sparks race in along all four arms, then burst out along the line. */
+  snap(p: THREE.Vector3, along: THREE.Vector3) {
+    const fx = this.fx,
+      [r, g, b] = BOMBS.seam.spark;
+    _q.setFromUnitVectors(_z, along);
+    fx.flash(p.x, p.y, p.z, 7, 0.14, r, g + 0.6, b + 0.6);
+    for (let k = 0; k < 4; k++)
+      for (let i = 0; i < 5; i++) {
+        const a = Math.PI / 4 + (k * Math.PI) / 2,
+          d = 3 + i * 1.3;
+        _to.set(Math.cos(a) * d, Math.sin(a) * d, 0).applyQuaternion(_q);
+        fx.spark(p.x + _to.x, p.y + _to.y, p.z + _to.z, -_to.x * 7, -_to.y * 7, -_to.z * 7, 0.15, 0.2, r, g, b, 0, 0);
+      }
+    for (let i = 0; i < 8; i++) {
+      const v = (i % 2 ? 1 : -1) * rand(25, 60);
+      fx.spark(p.x, p.y, p.z, along.x * v + rand(-3, 3), along.y * v + rand(-3, 3), along.z * v + rand(-3, 3), rand(0.25, 0.45), 0.16, r, g + 1, b + 0.8, 0, 2);
+    }
   }
   /** Moves one bomb. It leans toward the target it was fired at, but far less than the cannon's bolts do. */
   fly(b: Bomb, dt: number) {
@@ -339,7 +410,8 @@ export class BombBay {
       siege  a lump of dark rock bound with two glowing bands, turning end over end and smoking
       well   a black ball inside a flat spinning disc, which opens wide as it pulls (the look is in heavens.ts)
       sun    a boiling ball inside two slow tilted orbits, throwing off spikes of light and loops of fire (heavens.ts)
-      storm  no body at all: a knot of arcs that never holds still */
+      storm  no body at all: a knot of arcs that never holds still
+      seam   a row of tall crosses standing in the air, laced together (`sewn`) */
   private shape(b: Bomb, ahead: number) {
     const p = b.core.position.copy(b.p).addScaledVector(b.v, ahead),
       [r, g, bl] = BOMBS[b.kind].spark,
@@ -350,6 +422,11 @@ export class BombBay {
     h0.position.copy(p);
     h1.position.copy(p);
     b.rock.position.copy(p);
+    if (b.kind === 'seam') {
+      this.sewn(b);
+      if (b.pull < 0) fx.spark(p.x, p.y, p.z, 0, 0, 0, 0.2, 0.3, r, g, bl, 0, 0);
+      return;
+    }
     if (b.kind === 'siege') {
       b.rock.visible = h0.visible = h1.visible = true;
       b.rock.scale.setScalar(1.45 * born);

@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
 import { GeoBatch, M, box, cyl, loft } from './world';
 import { Yard, blade, facets, mottled, panel, sides } from './yard';
+import { needleRelic } from './needle';
 import type { ChassisId, Hull, HullMaterials, HullMotion } from './types';
 import type { Chord, Paint } from './yard';
 
@@ -1007,4 +1008,5 @@ export const RELICS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   phantom: manta,
   orrery,
   dragonfly,
+  needle: needleRelic,
 };

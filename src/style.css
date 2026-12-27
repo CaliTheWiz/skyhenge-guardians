@@ -857,6 +857,10 @@ button:focus-visible {
   background: rgba(120, 168, 255, 0.3);
   color: #d9e6ff;
 }
+.badge.needle {
+  background: rgba(255, 214, 110, 0.24);
+  color: #fff1c4;
+}
 .badge.dragonfly {
   background: rgba(176, 226, 92, 0.24);
   color: #ebfac4;
@@ -1196,7 +1200,9 @@ dt {
 }
 #ships {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* one row, however many ships there are */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   margin-bottom: 8px;
 }
@@ -1727,7 +1733,7 @@ body.ready #fail.on {
     gap: 6px;
   }
   .ship strong {
-    font-size: 13px;
+    font-size: clamp(10px, 2.9vw, 13px); /* six names in a row on the narrowest phones */
   }
   .stats {
     grid-template-columns: 1fr;
@@ -1984,7 +1990,7 @@ body.ready #load {
     width: 28px;
   }
   .ship strong {
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: 0;
   }
   #about {
