@@ -147,7 +147,7 @@ export default async ({ browser, url }) => {
   await shot(page, 'effects-lava-2-burn');
   await run(page, 40);
   await shot(page, 'effects-lava-3-cooling');
-  // the Stone Serpent's attacks, each caught in the act from a ship hovering over the great lake
+  // the Sky Guardian's attacks, each caught in the act from a ship hovering over the great lake
   for (const [move, at] of [['breath', 2.1], ['lob', 1.6], ['lunge', 1], ['storm', 3]]) {
     await page.evaluate(
       ([move, at]) => {

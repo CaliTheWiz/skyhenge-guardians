@@ -2141,7 +2141,7 @@ export class GameManager {
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
       this.rig.shake(1);
-      this.addFlow(2, 'SERPENT FREED');
+      this.addFlow(2, 'GUARDIAN FREED');
       this.earn(2500);
       this.lock = null;
       getEl('boss').classList.remove('on');
@@ -2218,7 +2218,7 @@ export class GameManager {
     this.warden.stun();
     this.audio.stagger();
     this.rig.shake(0.3);
-    this.addFlow(0.5, 'THE SERPENT STRIKES');
+    this.addFlow(0.5, 'THE GUARDIAN STRIKES');
     this.coreHit(8);
   }
   nodeDown(n: WardenNode) {
@@ -2713,7 +2713,7 @@ export class GameManager {
       this.fx.flash(o.p.x, o.p.y, o.p.z, 12, 0.18, 0.8, 2.4, 2.1);
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
-      this.addFlow(1, 'SERPENT STAGGERED');
+      this.addFlow(1, 'GUARDIAN STAGGERED');
       this.earn(400);
       this.keeperHit(t, 26);
       return;

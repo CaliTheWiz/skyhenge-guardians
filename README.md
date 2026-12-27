@@ -1,7 +1,7 @@
 # Skyhenge Warriors
 
 A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
-clouds, break the crystals, free the Stone Serpent that guarded the sky, then fight the Sky Titan who chained it.
+clouds, break the crystals, free the Sky Guardian, then fight the Void Titan that chained it.
 Don't fly too low over the lava: it burns.
 
 **Play:** https://calithewiz.github.io/skyhenge-warriors/

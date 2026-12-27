@@ -259,9 +259,9 @@ export const CAMERA = {
 
 /** What players call the two bosses. In the code and its comments they are still the Gatekeeper (`keeper`) and the Aether
     Warden (`warden`), the names they were built under. */
-export const BOSS = { keeper: 'Stone Serpent', warden: 'Sky Titan' } as const;
-/** What the story calls the same two. */
-export const NICK = { keeper: 'guardian', warden: 'Titan' } as const;
+export const BOSS = { keeper: 'Sky Guardian', warden: 'Void Titan' } as const;
+/** The same two in short. */
+export const NICK = { keeper: 'Guardian', warden: 'Titan' } as const;
 
 /** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
     players read; comments and identifiers keep the names the ships were built under (see Names in AGENTS.md). */

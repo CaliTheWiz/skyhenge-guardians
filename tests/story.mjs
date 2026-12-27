@@ -24,7 +24,7 @@ export default async ({ browser, url }) => {
         const shot = game.story.shot;
         let n = 0;
         // near the end of this shot
-        while (game.story.shot === shot && game.story.t < 1.6 && n < 600) (game.tick(1 / 60), n++);
+        while (game.story.shot === shot && game.story.t < 1.5 && n < 600) (game.tick(1 / 60), n++);
         return [document.getElementById('tale').textContent, n];
       });
       lines.push(text);
@@ -34,7 +34,7 @@ export default async ({ browser, url }) => {
       const fits = await page.evaluate(([side, foot]) => {
         const a = document.getElementById('tale').getBoundingClientRect(),
           b = document.getElementById('skip').getBoundingClientRect();
-        return a.left >= side && a.right <= innerWidth - side && a.bottom <= innerHeight - foot && a.top > innerHeight * 0.65 && b.top >= 0 && b.right <= innerWidth - side && b.bottom < innerHeight * 0.3;
+        return a.left >= side && a.right <= innerWidth - side && a.bottom <= innerHeight - foot && (!a.height || a.top > innerHeight * 0.65) && b.top >= 0 && b.right <= innerWidth - side && b.bottom < innerHeight * 0.3;
       }, [size.insets?.left ?? 0, size.insets?.bottom ?? 0]);
       check(fits, `${name}: "${text}" sits under the picture, and the way out in the corner`);
       await shot(page, `story-${name}-${i + 1}`);
@@ -45,7 +45,7 @@ export default async ({ browser, url }) => {
         return n / 60;
       });
     }
-    check(new Set(lines).size === 4 && lines.length === 5 && sec < 12, `${name}: four lines, ${sec.toFixed(1)} seconds`);
+    check(new Set(lines).size === 3 && !lines[0] && lines.length === 5 && sec < 12, `${name}: five shots, two lines, ${sec.toFixed(1)} seconds`);
     const ready = await page.evaluate(() => ({ s: game.state, t: game.time, e: game.elapsed, k: game.keeper.active, w: game.warden.active, dark: game.eclipse, shut: game.world.open < 0.5, left: game.crystals.left, ship: game.skiff.body.group.visible }));
     check(ready.s === 'PLAYING' && ready.e < 0.1 && !ready.k && !ready.w && !ready.dark && ready.shut && ready.left === 4 && ready.ship, `${name}: then the run begins, with nothing left over from the story ${JSON.stringify(ready)}`);
     await frames(page, 60);
@@ -83,7 +83,7 @@ export default async ({ browser, url }) => {
     await page.waitForTimeout(700);
     await run(page, 1);
     const last = await page.evaluate(() => [game.state, getComputedStyle(document.getElementById('story')).visibility, document.getElementById('tale').textContent.trim()].join(', '));
-    check(last === 'FINALE, visible, The sky has its guardian back.', `${name}: a win has its last words (${last})`);
+    check(last === 'FINALE, visible, The sky has its Guardian back.', `${name}: a win has its last words (${last})`);
     await shot(page, `story-${name}-win`);
     await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
     check(await page.evaluate(() => game.state === 'SUMMARY' && !document.getElementById('story').classList.contains('coda')), `${name}: and they are gone when the results come up`);

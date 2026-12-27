@@ -2,7 +2,7 @@
    Why you are here, told before the first run in five shots of the real world: the serpent flying free, the Titan,
    the serpent in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
 import * as THREE from 'three';
-import { CFG, NICK, lerp, smooth } from './config';
+import { BOSS, CFG, NICK, lerp, smooth } from './config';
 import { START_Z, riverA } from './layout';
 import { STATE } from './state';
 import type { GameManager } from './main';
@@ -32,9 +32,9 @@ const park = (g: GameManager, x: number, y: number, z: number) => {
 };
 const SHOTS: readonly Shot[] = [
   {
-    // the serpent as it was: no shackles, and the sky open
-    text: `The sky had a ${NICK.keeper}.`,
-    sec: 2.6,
+    // the serpent as it was: no shackles, and the sky open. Nothing to read yet
+    text: '',
+    sec: 2.2,
     set: g => {
       g.keeper.glide();
       const p = g.keeper.pos;
@@ -50,7 +50,7 @@ const SHOTS: readonly Shot[] = [
   },
   {
     // the Titan climbs into place as the sky goes dark. Its arrival takes 3.3 seconds, and the fight would begin after that
-    text: `The ${NICK.warden} put it in chains.`,
+    text: `The ${BOSS.warden} imprisoned the ${BOSS.keeper}.`,
     sec: 2.7,
     set: g => {
       g.keeper.reset();
@@ -70,7 +70,7 @@ const SHOTS: readonly Shot[] = [
   },
   {
     // the same line stays up over what it means
-    text: `The ${NICK.warden} put it in chains.`,
+    text: `The ${BOSS.warden} imprisoned the ${BOSS.keeper}.`,
     sec: 2.6,
     set: g => {
       g.warden.reset();
@@ -89,7 +89,7 @@ const SHOTS: readonly Shot[] = [
     wide: 40,
   },
   {
-    text: 'Break the crystals.',
+    text: 'Break the crystals to set it free.',
     sec: 1.7,
     set: g => {
       g.keeper.reset();
@@ -110,7 +110,7 @@ const SHOTS: readonly Shot[] = [
   },
   {
     // ends in the pose the launch swoops out of, so the run begins without a cut
-    text: `Free the ${NICK.keeper}.`,
+    text: 'Break the crystals to set it free.',
     sec: 2,
     set: g => {
       g.skiff.reset(riverA(START_Z), START_Z, 0, -50);
@@ -177,7 +177,7 @@ export class Story {
     this.t = 0;
     g.fx.clear();
     s.set(g);
-    if (!i || SHOTS[i - 1].text !== s.text) this.say(s.text);
+    if (SHOTS[i - 1]?.text !== s.text) this.say(s.text);
     // out of black, which also hides the scene being changed
     this.el.cut.getAnimations().forEach(a => a.cancel());
     this.el.cut.animate([{ opacity: 1 }, { opacity: 0 }], { duration: i ? 320 : 600, easing: 'ease-out' });

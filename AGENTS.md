@@ -54,7 +54,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-27, with the rebuilt canyon, the new Stone Serpent and lava that burns, it finished 10 of 10 runs in 147 to 225
+  2026-12-27, with the rebuilt canyon, the new Sky Guardian and lava that burns, it finished 10 of 10 runs in 147 to 225
   seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
   is measured. `flight` holds one still while it checks the Halo's circle.
@@ -71,22 +71,22 @@ decision, never who asked for it or what they said, here and in code comments, c
 
 The game had two bosses, crystals and a sealed sky, and never said why. The story now, which every line in the game should fit:
 
-> The sky had a guardian, the Stone Serpent. The Sky Titan put it in chains under the clouds. You break in, break the crystals
-> and set it free.
+> The Void Titan imprisoned the Sky Guardian. Break the crystals to set it free.
 
 - **Say less, and say it flat.** The first version had a villain stealing the sky and a hero taking it back. Big words over big
   pictures say the same thing twice. The pictures carry the drama; the words only name what you are looking at. If a line
   could be the tagline of a film, cut it.
 - **You are the one breaking in**, not a defender. The crystals call enemies to protect themselves.
-- **The story calls the Serpent "the guardian"**, because that one word says why it matters. Health bars and buttons use its name.
-- **Told in about eleven seconds, once** (`src/story.ts`), before a first run: five shots of the real world, four short lines.
+- The bosses' names tell half the story, so use them. Lines in play shorten them to the Guardian and the Titan (`NICK`).
+- **Told in about eleven seconds, once** (`src/story.ts`), before a first run: five shots of the real world and two lines. The
+  first shot, the Guardian flying free, has no words: the picture says it.
   Any tap, click or key ends all of it. The Controls panel can play it again, which ends back at the menu.
-- The ending answers the first line and adds nothing else.
+- The ending is one line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
   about 68 letters, or they don't fit the smallest phone.
 - Plain, everyday words, and no invented names.
-- The crystal on the Serpent's brow is what makes it fight you. That is why you shoot at something you came to free.
+- The crystal on the Guardian's brow is what makes it fight you. That is why you shoot at something you came to free.
 - The Titan's shot is its own arrival, which takes 3.3 seconds. A longer shot would start its fight.
 - The last shot ends in the pose the launch swoops out of, so a run begins without a cut.
 - The mouse is taken when the story starts, not when it ends: by then a browser no longer counts the click and would refuse.
@@ -127,15 +127,15 @@ purpose:
 ### Shape of a run
 
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
-  canyon crystals and the Stone Serpent, then six crystals on the islands and the Sky Titan. A lost run can continue from
+  canyon crystals and the Sky Guardian, then six crystals on the islands and the Void Titan. A lost run can continue from
   either boss or from the islands.
-- **The clouds stay sealed** and the wind columns stay off until the Stone Serpent goes free.
+- **The clouds stay sealed** and the wind columns stay off until the Sky Guardian goes free.
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
-- **The canyon floor is a third lava**, twice what it was, so that the Stone Serpent can dive and come up anywhere: a great
+- **The canyon floor is a third lava**, twice what it was, so that the Sky Guardian can dive and come up anywhere: a great
   lake in the middle, four more round the edge, and a ring of lava joining them (`LAKES` and `moat` in `src/layout.ts`).
   Rock stacks stand in the lakes as cover. Under the three shelves the floor is as it always was, because the caverns are
   built to it.
@@ -158,9 +158,9 @@ purpose:
   `lava` checks that every one of them clears the burn; raise `lavaBurn` and that check tells you.
 - A burn is not a hit: it gives no moment of safety after it and takes none from the hit before it, so a shot that lands
   on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
-- Enemies and the Stone Serpent are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
+- Enemies and the Sky Guardian are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
   and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
-- **It must not make the Stone Serpent's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
+- **It must not make the Sky Guardian's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
   it is safe. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
   freed it 15 times out of 15, taking 0 to 3 burns each time. Try the same again after changing either one.
 - **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
@@ -177,7 +177,7 @@ purpose:
 - **Water must not carry a ship off.** The push is spent in half a second, or a ship left hovering in a fall would sink by
   itself, which breaks the rule that a ship stops when the stick is let go. `water` checks it.
 - **You must be able to see through all of it.** Close up the water thins to threads. A puff of steam or smoke thins to a
-  fifth when it hangs between the lens and the ship, the target in the sights or the Stone Serpent, and all of them fade
+  fifth when it hangs between the lens and the ship, the target in the sights or the Sky Guardian, and all of them fade
   at the lens, so nothing ever turns the screen white. The drops on the lens keep to the edges and are off with reduced motion.
 - Plumes rise only from the lava's edge, clear of ring lanes, wind columns, shelves, crystals, turrets and the middle of the
   great lake (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
@@ -194,9 +194,9 @@ purpose:
 
 ### Bosses
 
-- The first mini boss didn't suit the game's look. The Stone Serpent replaced it: a carved stone sky serpent that you free from
+- The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky serpent that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
-- **The Stone Serpent has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
+- **The Sky Guardian has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
   one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
 - Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
@@ -209,11 +209,12 @@ purpose:
   try a change here with a pilot that aims badly and doesn't dodge.
 - It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
 - The test pilot frees it in 39 to 57 seconds. It took about 16 with the old serpent. A person will take a good deal longer.
-- The Sky Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
+- The Void Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
 ### Names
 
-- The ships, their skins and both bosses were renamed on 2026-12-26. This guide uses the new names. **Comments and
+- The ships, their skins and both bosses were renamed on 2026-12-26, and the bosses again on 2026-12-27: the Sky Guardian was
+  the Stone Serpent, and the Void Titan was the Sky Titan. This guide uses the new names. **Comments and
   identifiers in the code still use the old ones**, and the ids in saves are older again, so look a name up here:
 
   | Players read | Skin | In code comments | Id in code and saves | Skin was |
@@ -224,8 +225,8 @@ purpose:
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
-  | Stone Serpent | | Gatekeeper | `keeper` | |
-  | Sky Titan | | Aether Warden, Warden | `warden` | |
+  | Sky Guardian | | Gatekeeper, the serpent | `keeper` | |
+  | Void Titan | | Aether Warden, Warden | `warden` | |
 
 - A name players read lives in one place: `name`, `relic` and `tip` in `CHASSIS_CONFIGS`, and `BOSS`, both in
   `src/config.ts`. `index.html`, the manifest and the README repeat the boss names in plain text. Nothing saved holds a
@@ -276,12 +277,12 @@ purpose:
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
 - The Halo's boost is slow (50) because its spin adds up to 26 on top, and at 60 a spun-up Halo out-boosted the Arrow.
   Its build-up is called spinning up, so that it is not confused with the Hammer's engine winding up.
-- The Shadow's hull was tried at 50 and the pilot lost twice to the Sky Titan with thumbs; at 55 it finishes.
+- The Shadow's hull was tried at 50 and the pilot lost twice to the Void Titan with thumbs; at 55 it finishes.
 - The Shadow fades out over about eight seconds after letting go, close to the glide it always had. It still has to stop: a
   glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the
   other ships, so the glide can be seen.
 - The five creature designs are skins, not the main ships: a regular ship should look like a craft. They are
-  unlocked by beating the Sky Titan in that ship, and they change only the look.
+  unlocked by beating the Void Titan in that ship, and they change only the look.
 - No open cockpits or pilots sticking out.
 - **A ship is a craft first. Its creature is only a skin.** First decide what kind of vehicle a new ship is, as the Arrow is
   a jet and the Hammer a hovercraft, and give it a gun, bomb, Space move and boost that make sense with no animal in mind.
@@ -297,7 +298,7 @@ purpose:
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
 - The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
   line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
-- **Every Space move has to send shots back**, not only stop them. The Sky Titan's fight is built round staggering it with
+- **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
   its own shots returned, and the test pilot loses it every time without that.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
 - **The Halo's skin is Starscale, a star dragon.** It was Star Rings, a core hung inside turning rune rings. A skin that
@@ -330,8 +331,8 @@ purpose:
   wrist, and beat eight to eleven times a second. That is near the limit: at 30 frames a second it leaves three poses to a
   beat, and with two or fewer a wing flickers or seems to stop.
 - **Every skin is open for now.** `SKINS_OPEN` in `src/skins.ts` lets everyone wear every skin, so they can all be tried
-  without beating the Sky Titan five times first. It is temporary. Real wins are still recorded and saves
-  are untouched, so setting it to `false` brings back earning a skin by beating the Sky Titan in its ship, with every lock
+  without beating the Void Titan five times first. It is temporary. Real wins are still recorded and saves
+  are untouched, so setting it to `false` brings back earning a skin by beating the Void Titan in its ship, with every lock
   where it would have been. Ask before turning it off.
 - **A skin belongs to its ship, not to its name.** Saves record which ships have earned and are wearing a skin
   (`src/skins.ts`), so replacing a skin hands the new one to everyone who had the old one, with no change to saves.
@@ -363,13 +364,13 @@ purpose:
   | Turret | Beam | A thin line that thickens | | `lockOn`, then `railgun` |
   | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
   | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
-  | Stone Serpent | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
-  | Stone Serpent | Fire breath | A cone of tumbling faceted flames | Swells as it flies, yellow to dark red, and swings after you | `inhale`, then `breath` |
-  | Stone Serpent | Lobbed lava, and the rain of fire | Three beads in a string | Arcs up and falls on a ring drawn on the ground, then burns there | `hurl`, then `splat` |
-  | Stone Serpent | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
-  | Sky Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
-  | Sky Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
-  | Sky Titan | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |
+  | Sky Guardian | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
+  | Sky Guardian | Fire breath | A cone of tumbling faceted flames | Swells as it flies, yellow to dark red, and swings after you | `inhale`, then `breath` |
+  | Sky Guardian | Lobbed lava, and the rain of fire | Three beads in a string | Arcs up and falls on a ring drawn on the ground, then burns there | `hurl`, then `splat` |
+  | Sky Guardian | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
+  | Void Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
+  | Void Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
+  | Void Titan | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |
@@ -456,7 +457,7 @@ purpose:
 - **Left out, on purpose:** screen-space reflections, a temporal anti-aliasing pass, and blur for each moving object. All
   three need a depth or motion buffer drawn beside the picture, which could not be checked on a real iPhone and costs most
   there. Reflections come from the game's own sky instead, and edges from multisampling plus sharpening.
-- Enemies and the Sky Titan are dark stone with gold showing where edges have rubbed through. How much gold
+- Enemies and the Void Titan are dark stone with gold showing where edges have rubbed through. How much gold
   is one number (`under`) in `OBSIDIAN` in `src/patina.ts`.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
