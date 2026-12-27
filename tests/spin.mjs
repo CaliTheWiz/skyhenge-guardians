@@ -25,6 +25,41 @@ const box = page =>
     return b;
   });
 
+/** The brightest light any of a spread of angles throws at the lens, drawn with nothing but the ship. A flat facet of glass
+    catching the sun once came out too bright for the picture to hold, and one such pixel can black out a whole phone screen. */
+const glare = ships => {
+  const { renderer, camera, scene, skiff, stand } = game,
+    to = game.composer.renderTarget1,
+    w = Math.floor(to.width),
+    h = Math.floor(to.height),
+    px = new Uint16Array(w * h * 4),
+    masks = new Map();
+  scene.traverse(o => {
+    let p = o;
+    while (p && p !== skiff.root) p = p.parent;
+    if (!p && !o.isLight) (masks.set(o, o.layers.mask), (o.layers.mask = 0));
+  });
+  let top = 0;
+  for (const i of ships) {
+    game.pick(Object.keys(skiff.bodies)[i], true);
+    game.dress('craft');
+    for (let a = 0; a < 60; a++) {
+      stand.yaw = a * 2.399963;
+      stand.tip = -0.7 + (a / 60) * 1.7;
+      game.tick(1 / 60);
+      camera.updateMatrixWorld();
+      renderer.setRenderTarget(to);
+      renderer.render(scene, camera);
+      renderer.readRenderTargetPixels(to, 0, 0, w, h, px);
+      // half floats sort like whole numbers, and infinity and "not a number" come after all the rest
+      for (let n = 0; n < px.length; n++) if ((n & 3) < 3 && (px[n] & 0x7fff) > top) top = px[n] & 0x7fff;
+    }
+  }
+  renderer.setRenderTarget(null);
+  for (const [o, m] of masks) o.layers.mask = m;
+  return top >= 0x7c00 ? Infinity : 2 ** ((top >> 10) - 15) * (1 + (top & 1023) / 1024);
+};
+
 export default async ({ browser, url }) => {
   {
     const { page, context, errors } = await openGame(browser, url),
@@ -111,6 +146,10 @@ export default async ({ browser, url }) => {
           const b = await box(page);
           if (b.l < 0 || b.r > w || b.t < 0) over.push(`${i + 1} ${skin} at ${a * 45}: ${Object.values(b).map(Math.round).join(' ')}`);
         }
+    if (phone && w < h) {
+      const peak = await page.evaluate(glare, [0, 4]);
+      check(peak < 64, say(`no angle flashes too brightly for the picture to hold (brightest ${peak.toFixed(1)})`));
+    }
     check(!over.length, say('every ship and skin stays on screen all the way round' + over.map(o => '\n         ' + o).join('')));
     check(!errors.length, say('no errors ' + errors.join(' | ')));
     await context.close();
