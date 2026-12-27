@@ -104,8 +104,8 @@ small on purpose:
 
 ### Lava
 
-- **Flying too low over the lava burns the hull.** The owner asked for it on 2026-12-26. Before that a ship could skim the
-  lava for a whole run and lose nothing. The numbers are `lava…` in `CFG`, and the code is `lava` in `src/main.ts`.
+- **Flying too low over the lava burns the hull.** Before that a ship could skim the lava for a whole run and lose
+  nothing. The numbers are `lava…` in `CFG`, and the code is `lava` in `src/main.ts`.
 - **A warning first, then the burn.** From 12 m over the lava its heat shows: cinders climb past the hull, the air wavers,
   a glow comes up from the bottom of the screen and a fire roars, all growing as the ship sinks. Under 5.5 m it burns:
   8 hull, a line of text the first time in a run, and the hull stays alight and then smokes for a couple of seconds.
