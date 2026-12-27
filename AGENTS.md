@@ -39,6 +39,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
+| `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
@@ -706,6 +707,26 @@ materials and the shapes they share.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 
+### The ghost
+
+A see-through ship that flies a past win again, to race against (`src/ghost.ts`).
+
+- **It starts switched off**, and its switch is at the bottom of the Controls page, not on the pause or end screen, because those
+  are crowded on a phone. Someone who never looks for it never meets it. It adds nothing else to the screen in flight.
+- **It is only ever a flight that was flown on this device, from the canyon to the end, and won.** A run picked up from a
+  checkpoint has no beginning, so it doesn't count, and a route that is cut short, damaged or has a hole in it is thrown away,
+  never patched. No route ships with the game. The line under the switch says which win it is, by time and ship.
+- **It is the fastest win, not the latest**, so a slow run never replaces a good one.
+- **Runs are recorded even while it is off**, so that switching it on has something to show.
+- **Its time can differ from the best time.** For a while the game kept best times without routes. Such a player has a best time and
+  no ghost, and their next win becomes one even if it is slower than their best. Don't make one up from the best time.
+- It runs on the run's own clock (`elapsed`), so whatever comes before the clock starts is not part of it.
+- It fades when it is close to the ship or to the lens, so it never hides what you are aiming at. It is moon white, because
+  pink is danger and the decoy a blink leaves is cyan. It is laid over the picture, not added to it: as added light, a ship 20 m
+  ahead flared into a white ball.
+- It wears the regular hull of the ship that won, whatever skin was on.
+- **Raise `MAP` in `src/ghost.ts` when the map changes** enough that an old route would go through rock. Old ghosts are then dropped.
+
 ## Traps
 
 - **Old names in saves.** The game was first called Aether Drift, then Skyhenge Warriors until 2026-12-27, when the
@@ -714,7 +735,7 @@ materials and the shapes they share.
   before anything reads one. Ship ids (`interceptor`, `vanguard`, `phantom`) are older names still. Scores and
   unlocked skins store the ids, so don't rename them (see [Names](#names)). Saved keys start with `skyhenge-`.
 - **Best times once lived inside a recorded flight.** The game used to fly a see-through copy of your best run beside you and
-  kept the best time in the same save, `skyhenge-ghost-4`. The copy is gone. `BestRun` in `src/leaderboard.ts` moves the time
+  kept the best time in the same save, `skyhenge-ghost-4`. The ghost has a save of its own now (see [The ghost](#the-ghost)). `BestRun` in `src/leaderboard.ts` moves the time
   to `skyhenge-best` and only then deletes the old save, so leave that step in: someone may not have opened the game since.
 - **The icon opens `index.html`, not the bare folder.** After the rename, GitHub kept serving an old 404 at the folder address
   and broke home screen icons. `public/sw.js` also falls back to its saved copy when the host answers with an error.

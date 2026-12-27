@@ -694,14 +694,15 @@ export const beamPathMaterial = () =>
       }
     `,
   });
-/** Cyan wireframe hologram for the decoy a blink leaves behind. Needs an aBary attribute. */
-export const hologramMaterial = (uniforms: Uniforms) =>
+/** Wireframe hologram, for the decoy a blink leaves behind and for the ghost. The decoy is cyan light added to the picture. The ghost
+    is `laid` over it instead, so that it never flares, however many of its faces overlap. Needs an aBary attribute. */
+export const hologramMaterial = (uniforms: Uniforms, laid = false, colour = new THREE.Color(0.07, 0.6, 0.74)) =>
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    uniforms,
+    blending: laid ? THREE.NormalBlending : THREE.AdditiveBlending,
+    side: laid ? THREE.FrontSide : THREE.DoubleSide,
+    uniforms: { ...uniforms, uC: { value: colour }, uLaid: { value: laid ? 1 : 0 } },
     vertexShader: `
       attribute vec3 aBary;
       varying vec3 vB,vN,vV;
@@ -716,16 +717,18 @@ export const hologramMaterial = (uniforms: Uniforms) =>
       }
     `,
     fragmentShader: `
-      uniform float uTime,uA;
+      uniform float uTime,uA,uLaid;
+      uniform vec3 uC;
       varying vec3 vB,vN,vV;
       varying float vY;
       void main(){
         vec3 w=fwidth(vB);
         vec3 e=smoothstep(vec3(0.),w*1.3,vB);
         float line=1.-min(e.x,min(e.y,e.z));
-        float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.);
+        float f=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),2.);
         float scan=.72+.28*sin(vY*16.-uTime*7.);
-        gl_FragColor=vec4(vec3(.07,.60,.74)*(f*.62+line*.60+.05)*scan*uA,1.);
+        float k=(f*.62+line*.60+.05)*scan*uA;
+        gl_FragColor=vec4(uC*mix(k,1.,uLaid),mix(1.,min(k,1.),uLaid));
       }
     `,
   });

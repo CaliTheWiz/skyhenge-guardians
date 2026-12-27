@@ -529,6 +529,12 @@ export interface BestTimes {
   time: number;
   splits: number[];
 }
+/** The flight the ghost replays: ten samples a second, each a place and a rotation. */
+export interface GhostRun {
+  time: number;
+  ship: ChassisId;
+  path: Int16Array;
+}
 /** A sound that can be cut short. */
 export interface Cue {
   stop(): void;
