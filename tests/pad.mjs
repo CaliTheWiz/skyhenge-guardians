@@ -41,11 +41,17 @@ const stranded = page =>
     for (const from of seen)
       for (const way of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (from.type === 'range' && way[0]) continue;
-        const ship = game.ship;
+        const ship = game.ship,
+          tab = document.querySelector('.tabs [aria-selected="true"]'),
+          open = document.getElementById('title').classList.contains('info');
         pad.select(from);
         pad.go(from, way);
         seen.add(document.activeElement);
-        if (game.ship !== ship) game.pick(ship);
+        if (game.ship === ship) continue;
+        // coming to a ship puts it on and turns the panel to it: put both back, or what was in the panel looks out of reach
+        game.pick(ship);
+        game.showTab(tab.id);
+        game.openPanel(open);
       }
     pad.select(pad.first());
     return all.filter(e => !seen.has(e)).map(id);

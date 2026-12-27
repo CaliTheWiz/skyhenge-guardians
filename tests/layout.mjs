@@ -44,13 +44,24 @@ const audit = (page, size) =>
           const r = e.getBoundingClientRect();
           return r.width > 1 && r.height > 1 ? r : null;
         },
+        /** Whether any of its words end outside it. Slanted shapes reach past their boxes on purpose, so only words count. */
+        spills = (e, r) => {
+          const words = document.createTreeWalker(e, NodeFilter.SHOW_TEXT),
+            range = document.createRange();
+          while (words.nextNode()) {
+            if (!words.currentNode.data.trim() || !seen(words.currentNode.parentElement)) continue;
+            range.selectNodeContents(words.currentNode);
+            for (const w of range.getClientRects()) if (w.left < r.left - 1 || w.right > r.right + 2) return true;
+          }
+          return false;
+        },
         /** The box it scrolls in, if any: things may run past the screen there, because you can reach them. */
         scroller = e => {
           for (let n = e.parentElement; n; n = n.parentElement)
             if (/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1) return n;
           return null;
         };
-      for (const e of document.querySelectorAll('button,p,h2,dt,dd,li,label,input,.glass,#mark,#clock')) {
+      for (const e of document.querySelectorAll(['button,p,h2,dt,dd,li,label,input,.glass,.rows > *,.speed,#clock,#touch .ring', ...BLOCKS.flat()].join())) {
         const r = seen(e);
         if (!r || e.closest('#load')) continue;
         const name = (e.id ? '#' + e.id : e.matches('.card') ? '.card' : e.tagName.toLowerCase()) + ' "' + (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 18) + '"',
@@ -58,14 +69,13 @@ const audit = (page, size) =>
         if (r.left < safe.l - 1 || r.right > safe.r + 1) out.push('off the side: ' + name);
         if (!scroller(e) && over > 1) out.push(`off the top or bottom by ${over} px: ${name}`);
         const s = getComputedStyle(e);
-        if (e.scrollWidth > e.clientWidth + 2 && s.display !== 'inline' && s.textOverflow !== 'ellipsis' && !/auto|scroll/.test(s.overflowX))
+        if (spills(e, r) && s.display !== 'inline' && s.textOverflow !== 'ellipsis' && !/auto|scroll/.test(s.overflowX))
           out.push('text spills out: ' + name);
       }
       for (const group of BLOCKS) {
         const boxes = group.flatMap(q => {
           const e = document.querySelector(q);
-          let r = e && seen(q === '#stick' ? e.querySelector('i') : e);
-          if (r && q === '#stick') r = new DOMRect(r.x + r.width / 2 - 66, r.y + r.height / 2 - 66, 132, 132); // the ring round it is drawn in CSS
+          let r = e && seen(q === '#stick' ? e.querySelector('.ring') : e); // the stick is only a point with a ring round it
           if (r && q === '#reticle') r = new DOMRect(r.x + 5, r.y + 5, r.width - 10, r.height - 10); // its corners are empty
           return r ? [[q, r]] : [];
         });
@@ -90,7 +100,8 @@ const audit = (page, size) =>
   );
 
 export default async ({ browser, url }) => {
-  const left = [...PHONES, ...DESKTOPS],
+  // SIZES=upright npm test -- layout looks at some of the sizes only, for a re-run
+  const left = [...PHONES, ...DESKTOPS].filter(([name]) => name.includes(process.env.SIZES ?? '')),
     one = async size => {
     const [name, w, h, side, top, bottom] = size,
       phone = PHONES.includes(size),
@@ -144,7 +155,10 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => game.pause());
     await look('paused');
     // a message moves as it fades out, so look at the end of it too, not only when a slow computer happens to
-    await page.evaluate(() => document.getElementById('toast').getAnimations().forEach(a => (a.pause(), (a.currentTime = a.effect.getTiming().duration * 0.9))));
+    await page.evaluate(() => {
+      // the goal steps aside for as long as the message lasts, so both are held at the same moment
+      for (const id of ['toast', 'goal']) for (const a of document.getElementById(id).getAnimations()) (a.pause(), (a.currentTime = a.effect.getTiming().duration * 0.9));
+    });
     await look('fading');
     await page.evaluate(() => {
       game.resume();

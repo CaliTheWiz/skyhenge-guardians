@@ -12,7 +12,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - **Don't rename the repo.** Shared links and home screen icons point at its address.
 - **Every change must work with mouse and keyboard and on an iPhone**, upright and sideways, with nothing overlapping or off
   screen. **Everything must also work with a controller alone**, menus included.
-- **Keep loading fast.** Everything is generated in code: no image, model or sound files, and nothing loaded from other sites.
+- **Keep loading fast.** Everything is generated in code: no image, model, font or sound files from elsewhere, and
+  nothing loaded from other sites.
 - **Scores stay on the player's device.** No accounts, no server, no online leaderboard.
 - **New ships, enemies and bosses are carved stone, gold and runes.** Generic spaceships and plain machines don't fit.
 - **Every attack and ability has a look and a sound of its own.** No two ships share an effect for a gun, a bomb, a Space
@@ -52,6 +53,7 @@ decision, never who asked for it or what they said, here and in code comments, c
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
   to show a change moving.
+- `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
@@ -647,6 +649,33 @@ materials and the shapes they share.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
   alone is not enough, and nor are changes too subtle to see on a phone.
+
+### Screens, gauges and lettering
+
+- **One set of colours, and one tint per ship.** Every screen is dusk glass with pale stone lines and a little gold (`--ink`,
+  `--line`, `--gold` in `src/style.css`). Each ship has a `hue` in `src/config.ts` that `pick()` puts in `--tint`, and it
+  colours only what is about that ship: its button, stats, skin and LAUNCH on the menu, and the thumb controls, gauges and
+  crosshair corners in flight. The clock, score, goal, messages, pause and end screens stay neutral. If everything changed
+  colour the game would look like six different games.
+- **Pink means danger or a target, on every ship** (`--foe`): crystals left, the boss's bar, the crosshair when it is on
+  something, a hull about to go. No ship may have a tint near it.
+- **A skin keeps its ship's tint**, because its shots and engines keep the ship's colour too.
+- **The gauges are the outlines of things already on screen.** On a phone the ring round the left stick is the hull, BOOST's
+  outline is the boost, and the bomb button's is the next bomb. A bar along the bottom sat right where the thumbs and the ship are.
+  So the left stick's ring waits in its corner when no thumb is on it, and the stick still starts wherever the thumb
+  lands. When the hull is low the whole ring fills with pink and the words change, since a thin pink line is lost over lava.
+  - A computer has no thumb controls, so there the four gauges sit in one line along the bottom, over a little dusk.
+  - Gauges read `--v`, from 0 to 1, along `#fin` or `#disc` in `index.html`. Both start at the top and run clockwise.
+- **Buttons are see-through and slanted**, one round corner and one sharp, like a fin. The slant is on a shape behind the words, so
+  it reaches a few pixels past the button's box. Leave that much room at the safe area.
+- **The lettering is the game's own**: `Glide` leans and is for names, numbers and buttons; `Glide Text` stands up and is for
+  reading. `python3 tools/lettering.py` draws both and writes `src/lettering.css`, 11 KB in all. They hold
+  capitals, small letters, digits and ` !"#%'()+,-./:;?×–’→−`, nothing else. Draw any other sign in that script before using it, or
+  the browser fills it in from another typeface. All digits are the same width, so the clock doesn't shake.
+- **What a controller has selected gets a thick gold outline** round the button's own shape. Nothing else on screen is outlined in
+  gold, so the eye finds it from a sofa.
+- The button that switches thumb controls on by hand shows only on a machine with both a touchscreen and a mouse. A phone turns them on by
+  itself.
 
 ### Menus
 
