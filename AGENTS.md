@@ -40,6 +40,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
+| `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
@@ -49,6 +50,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
   shrunken picture looks hazy.
+- `node tests/speed.mjs` prints what each part of a run asks of a phone: triangles, draws and kilobytes sent. Run it before and after
+  anything that adds scenery or effects.
 - `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, speed rings and wind columns, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
@@ -650,8 +653,8 @@ materials and the shapes they share.
 - The picture after the 3D is drawn: sun shafts (`src/post.ts`), glow, then one grade pass in `src/main.ts` (speed blur, the
   blur of a turning camera, sharpening, colour and a film curve), then Khronos Neutral tone mapping. Neutral replaced the
   filmic curve because that one washed colours out near white; lava was made yellower to keep it looking hot.
-- **Lighter on phones, on purpose:** sun shafts use fewer samples in a smaller buffer and switch off at the first quality step
-  down; turn blur is shorter with fewer samples and switches off at the second; edges are smoothed with 2 samples, not 4.
+- **Lighter on phones, on purpose:** sun shafts use fewer samples in a smaller buffer, turn blur is shorter with fewer samples, and
+  edges are smoothed with 2 samples, not 4 (see [Speed and the graphics setting](#speed-and-the-graphics-setting)).
 - **Left out, on purpose:** screen-space reflections, a temporal anti-aliasing pass, and blur for each moving object. All
   three need a depth or motion buffer drawn beside the picture, which could not be checked on a real iPhone and costs most
   there. Reflections come from the game's own sky instead, and edges from multisampling plus sharpening.
@@ -662,6 +665,29 @@ materials and the shapes they share.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
   alone is not enough, and nor are changes too subtle to see on a phone.
+
+### Speed and the graphics setting
+
+- **Skip what can't be seen before making anything look worse.** The whole world used to be sent to the graphics chip for every
+  picture, some 840,000 triangles, most of them behind the player or on the far side of the clouds. `src/sight.ts` now decides
+  what the lens can see, and between a third and four fifths of the triangles are skipped with no change to the picture.
+  - Things are skipped in pieces: scenery is cut into blocks (`quarry`), grass, banners and billows into patches, the cloud sea into
+    tiles, and props are checked one by one (`PropBatch.sync`). Smaller pieces skip more but cost more draws, which
+    phones are slow at too. Don't cut finer without checking both in `tests/speed.mjs`.
+  - **The clouds hide a lot.** While they are shut nothing above shows from below, and once open only what lines up with an
+    opening does (`clear`).
+  - Something out of the picture may still throw a shadow into it, so shadows are checked on their own.
+  - Err toward drawing. `graphics` draws the same moments with nothing skipped and fails if a point differs.
+  - A prop whose shader moves its corners is always drawn. If yours only colours, `userData.holds` on its material lets it be skipped.
+- **Costly things that others hide are drawn last**: the cloud sea and then the sky, so only what shows of them is worked out.
+- **Glow and sun shafts are added in the last pass** (`Finish` in `src/post.ts`), not blended back over the picture one at a time.
+- Blasts and muzzle flashes are lights that are dark most of the time. Surfaces skip a light that doesn't reach them.
+- **Four settings: Auto, Low, Medium and High** (`GRAPHICS` in `src/config.ts`), on the pause screen and at the top of the Controls panel.
+  Auto is what a new player gets. On a phone it starts at Medium and steps down to Low if the game runs slowly for three
+  seconds at a time. It never steps up to High by itself, because a browser can't tell how much a phone has to spare.
+  **A setting the player picked is never changed for them.**
+- Low halves the points drawn and thins grass, sparks and smoke. It never removes anything you fight, steer by or are warned by.
+- Speed on a real phone has to be judged on one: heat and battery saving slow it down, and no test here can show that.
 
 ### Screens, gauges and lettering
 

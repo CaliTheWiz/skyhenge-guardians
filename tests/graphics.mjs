@@ -1,0 +1,116 @@
+/* The graphics setting, and the skipping of whatever is out of sight.
+   The second half draws the same moment twice, once as a player gets it and once with nothing skipped. Any difference is a hole in
+   the world. */
+import { check, openGame, run } from './lib.mjs';
+
+const now = page =>
+    page.evaluate(() => ({
+      on: game.graphics,
+      wide: game.canvas.width,
+      tier: game.tier,
+      ticked: [...document.querySelectorAll('.gfx button[aria-checked="true"]')].map(e => e.dataset.k).join(),
+      saved: localStorage.getItem('skyhenge-graphics'),
+    })),
+  slow = (page, ms, frames) =>
+    page.evaluate(([ms, n]) => {
+      for (let i = 0; i < n; i++) game.adapt(ms);
+    }, [ms, frames]);
+
+/** Where to look from: checkpoint, frames to play first, then how far to turn, where to look up or down, and a place to stand. */
+const VIEWS = {
+  'the start menu': null,
+  canyon: ['', 90],
+  'canyon, looking back': ['', 5, 2.6, 0.1],
+  'canyon, looking up': ['', 5, 1, 1.2],
+  'just under the clouds': ['', 5, 1.5, 0.4, [60, -44, 40]],
+  'the dragon': ['keeper', 420],
+  islands: ['islands', 60],
+  'islands, looking down': ['islands', 5, 2, -1.1, [40, 90, 60]],
+  'down an opening': ['islands', 5, 0.4, -1.35, 'well'],
+  'canyon, up through the openings': ['islands', 5, 0.8, 0.9, [30, -85, -20]],
+  'the Titan': ['warden', 400],
+};
+
+export default async ({ browser, url }) => {
+  const { page, context, errors } = await openGame(browser, url, { w: 390, h: 844, phone: true, seed: 3 });
+  let s = await now(page);
+  const auto = s.wide;
+  check(s.on === 'auto' && s.ticked === 'auto,auto', 'it starts on Auto, in both places it can be set');
+  await slow(page, 34, 100);
+  s = await now(page);
+  check(s.tier === 1, 'on Auto, three slow seconds step it down once');
+
+  await page.evaluate(() => game.start());
+  await run(page, 5);
+  await page.evaluate(() => game.pause());
+  await page.waitForTimeout(400);
+  const wide = {};
+  for (const k of ['low', 'medium', 'high']) {
+    await page.tap(`#pause [data-k="${k}"]`);
+    await run(page, 1);
+    s = await now(page);
+    wide[k] = s.wide;
+    check(s.on === k && s.ticked === `${k},${k}` && s.saved === k, `${k} can be tapped on the pause screen, and is kept`);
+  }
+  check(wide.low < wide.medium && wide.medium < wide.high, `each draws finer than the last: ${Object.values(wide).join(', ')} points across`);
+  await page.evaluate(() => game.resume());
+  await slow(page, 60, 400);
+  check((await now(page)).wide === wide.high, 'a setting the player chose is left alone, however slow it gets');
+  await page.reload();
+  await page.waitForFunction(() => window.game);
+  s = await now(page);
+  check(s.on === 'high' && s.wide === wide.high && s.ticked === 'high,high', 'it is still on after closing the game');
+  await page.tap('#tabHelp');
+  await page.tap('#help [data-k="auto"]');
+  s = await now(page);
+  check(s.on === 'auto' && s.wide === auto && s.tier === 0, 'Auto can be tapped on the start menu, and starts afresh');
+
+  // small pictures are enough to find something missing, and quick to draw
+  await page.setViewportSize({ width: 240, height: 420 });
+  await page.evaluate(() => (game.toTitle(), game.openPanel(false), game.resize()));
+  for (const [name, view] of Object.entries(VIEWS)) {
+    const r = await page.evaluate(view => {
+      if (view) {
+        const [at, frames, turn = 0, pitch = null, spot = null] = view;
+        game.checkpoint = at ? { score: 0, at } : null;
+        game.start(!!at);
+        for (let i = 0; i < frames; i++) game.tick(1 / 60);
+        const well = game.world.wells[0];
+        if (spot) game.skiff.pos.set(...(spot === 'well' ? [well.x + 6, 12, well.y + 6] : spot));
+        game.rig.yaw += turn;
+        for (let i = 0; i < 12; i++) {
+          if (pitch !== null) game.rig.pitch = pitch;
+          game.tick(1 / 60);
+        }
+      }
+      const gl = game.renderer.getContext(),
+        { width: w, height: h } = game.canvas,
+        take = () => {
+          game.draw();
+          const px = new Uint8Array(w * h * 4);
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          return [px, game.renderer.info.render.triangles];
+        },
+        [some, few] = (take(), take()), // twice, because the first picture after a jump is blurred by the turn
+        was = [];
+      game.sight.all = true;
+      game.scene.traverse(o => {
+        was.push([o, o.frustumCulled, o.perObjectFrustumCulled]);
+        o.frustumCulled = false;
+        if (o.isBatchedMesh) o.perObjectFrustumCulled = false;
+      });
+      const [all, many] = take();
+      game.sight.all = false;
+      for (const [o, a, b] of was) {
+        o.frustumCulled = a;
+        if (o.isBatchedMesh) o.perObjectFrustumCulled = b;
+      }
+      let off = 0;
+      for (let i = 0; i < all.length; i += 4) if (Math.max(Math.abs(all[i] - some[i]), Math.abs(all[i + 1] - some[i + 1]), Math.abs(all[i + 2] - some[i + 2])) > 12) off++;
+      return { off, of: w * h, few, many };
+    }, view);
+    check(r.off <= r.of * 0.0005, `${name}: nothing missing with ${Math.round(100 - (r.few / r.many) * 100)}% of the triangles skipped (${r.off} of ${r.of} points differ)`);
+  }
+  check(!errors.length, 'no errors ' + errors.join(' | '));
+  await context.close();
+};

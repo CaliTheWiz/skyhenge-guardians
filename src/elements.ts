@@ -149,6 +149,8 @@ export class Falls {
   private readonly shut: number[] = new Array(CUTS).fill(0);
   private readonly cuts: Cut[] = Array.from({ length: CUTS }, () => ({ held: false, topV: 0, bottomV: 0 }));
   private next = 0;
+  /** The water itself, which is out of sight from under shut clouds. */
+  readonly sheets: THREE.Object3D;
 
   /** `top` is the height of an island's surface. */
   constructor(scene: THREE.Scene, list: readonly Waterfall[], top: (isl: Island, x: number, z: number) => number) {
@@ -196,6 +198,7 @@ export class Falls {
     water.frustumCulled = false;
     water.renderOrder = 1;
     scene.add(water);
+    this.sheets = water;
     const rng = seeded(611),
       at: number[] = [],
       foot: number[] = [];

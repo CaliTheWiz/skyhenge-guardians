@@ -19,6 +19,7 @@ import { TIME } from './textures';
 import { BONES, CROWN, DIGITS, FACE, FINGERS, FRILL, FRILL_ANGLE, HIDE, KNUCKLES, LAMPS, NECK, REST, TAIL, TAIL_BLADE, TOES, build, dragonSkin, sides } from './dragonskin';
 import { Drift, Spring, pull, swing } from './follow';
 import { Shackles } from './shackles';
+import { sees, shades } from './sight';
 import type { LegBones, WingBones } from './dragonskin';
 import type { Swing } from './follow';
 import type { VFXPool } from './world';
@@ -53,6 +54,9 @@ const basis = (d: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion) => {
   _y.crossVectors(_z, _x);
   return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 };
+
+/** Further than any of it can be from its chest: every joint laid out straight, and the blades and wingtips past the last. */
+const SPAN = Math.max(...REST.map(p => p.length())) + 14;
 
 /** What its legs are doing when they aren't on rock. */
 export type Legs = 'trail' | 'hang' | 'reach' | 'strike' | 'tuck' | 'limp';
@@ -316,6 +320,13 @@ export class Dragon {
   get skullTurn() {
     return this.bones[BONES.head].quaternion;
   }
+  /** It is drawn only where it can be seen or throws a shadow. Nothing on it reaches further than this from its chest. */
+  hide() {
+    const c = this.group.visible && this.bones[0].getWorldPosition(this.mid),
+      on = c && (sees(c, SPAN) || shades(c, SPAN));
+    for (const m of this.meshes) m.visible = !!on;
+  }
+  private readonly mid = V();
   show(on: boolean) {
     this.group.visible = on;
     if (!on) this.shackles.bind(false);

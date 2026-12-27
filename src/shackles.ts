@@ -281,7 +281,7 @@ export class Shackles {
   ) {
     const rng = seeded(4141),
       iron = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, hollow, 'void'),
-      lit = { shadow: true, data: { aRune: 3 } },
+      lit = { shadow: true, data: { aRune: 3 }, still: true },
       link = new GeoBatch(rng, SURFACE.obsidian.scale);
     link.patina = true;
     link.add(new THREE.TorusGeometry(1, 0.32, 5, 9).scale(0.74, 1.2, 1).rotateX(Math.PI / 2), null, PLATE, hard);

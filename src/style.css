@@ -800,11 +800,13 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 /* choices as plain words: the chosen one is underlined */
 #skins,
+.gfx div,
 .tabs {
   display: flex;
   align-items: center;
 }
 #skins button,
+.gfx button,
 .tabs button {
   position: relative;
   height: 44px;
@@ -815,10 +817,12 @@ body.pad :is(.btn, .ship.on):focus::before {
   white-space: nowrap;
 }
 #skins button[aria-checked='true'],
+.gfx button[aria-checked='true'],
 .tabs button[aria-selected='true'] {
   color: rgb(var(--line));
 }
 #skins button[aria-checked='true']::after,
+.gfx button[aria-checked='true']::after,
 .tabs button[aria-selected='true']::after {
   content: '';
   position: absolute;
@@ -1528,6 +1532,16 @@ body:not(.pad) :is(.pads, .padded) {
 .speed input:focus-visible {
   outline: 2px solid rgb(var(--line));
   outline-offset: 3px;
+}
+.gfx {
+  margin-bottom: 20px;
+  font-size: 17px;
+}
+.gfx div {
+  margin: 0 -14px;
+}
+#help .gfx {
+  margin-bottom: 12px;
 }
 .acts {
   display: flex;
@@ -2254,6 +2268,17 @@ body.ready #fail.on {
     align-items: center;
     gap: 24px;
     margin-bottom: 12px;
+  }
+  .paused .gfx {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+  .gfx button {
+    height: 40px;
+    font-size: 15px;
   }
   #post {
     margin-bottom: 4px;
