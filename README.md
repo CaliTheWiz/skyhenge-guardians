@@ -40,6 +40,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/heavens.ts` | How the little sun and the black hole look |
 | `src/salvo.ts` | How the seekers' ribbons, the burning rock and the lightning look |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
+| `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
 | `src/main.ts` | The game loop, HUD and menus |

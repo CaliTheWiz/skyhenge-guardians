@@ -1,11 +1,14 @@
 /* SKYHENGE WARRIORS / world.ts
    The archipelago and everything ambient in it, plus the pre-allocated effect pools. */
 import * as THREE from 'three';
-import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
+import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, heatAt, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
 import {
   DEEP,
+  HEAT,
+  RISE,
   ECL,
   GL_NOISE,
+  GL_DEEP,
   GL_SKY,
   SUN,
   SURFACE,
@@ -13,16 +16,16 @@ import {
   billowMaterial,
   cloudSeaMaterial,
   lensFade,
-  mistMaterial,
   skyMaterial,
   draftMaterial,
   lavaMaterial,
-  waterfallMaterial,
 } from './textures';
+import { Falls, Plumes } from './elements';
+import type { Plume } from './elements';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LAKES, LINKS, RIVER_RINGS, SHELLS, TURRETS, moat, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LAKES, LINKS, RIVER_RINGS, SHELLS, TURRETS, moat, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -422,6 +425,10 @@ export class WorldBuilder {
   colliders: Collider[];
   trees: Tree[];
   falls: Waterfall[];
+  /** Where the waterfalls land on the clouds. */
+  private readonly feet: THREE.Vector2[] = [];
+  water!: Falls;
+  plumes!: Plumes;
   rings: EnergyRing[];
   /** Spots to leave clear: x, z, radius, and the height of the surface they are on. */
   keepouts: [number, number, number, number][];
@@ -468,7 +475,7 @@ export class WorldBuilder {
   gates!: LaserGate[];
   ringStones!: PropBatch;
   grassU!: { uSk: { value: THREE.Vector4 }; uWave: { value: THREE.Vector4 } };
-  dustU!: { uTime: { value: number }; uEcl: { value: number }; uCam: { value: THREE.Vector3 }; uVel: { value: THREE.Vector3 } };
+  dustU!: { uTime: { value: number }; uRise: { value: number }; uDeep: { value: number }; uEcl: { value: number }; uCam: { value: THREE.Vector3 }; uVel: { value: THREE.Vector3 } };
 
   readonly fog = new THREE.FogExp2(0x000000, 0.002);
   constructor(scene: THREE.Scene) {
@@ -543,6 +550,7 @@ export class WorldBuilder {
     this.backdrop();
     this.cloudSea();
     this.waterfalls();
+    this.vents();
     this.banners();
     this.wind();
     // whatever belongs to no island is the canyon's, and reads the canyon floor's map
@@ -978,6 +986,7 @@ export class WorldBuilder {
     const k = smooth(CFG.seaY + 9, CFG.seaY - 9, y);
     DEEP.value = this.fog.color.g = k;
     this.fog.density = lerp(this.haze, 0.0042, k);
+    HEAT.value = heatAt(y);
   }
   /** How thick the vapour is right at the lens, for the moment you punch through the layer. */
   veil(p: THREE.Vector3) {
@@ -1540,8 +1549,9 @@ export class WorldBuilder {
         const R = this.radiusAt(isl, a),
           c = Math.cos(a),
           s = Math.sin(a);
-        const drop = isl.kind === 'sky' ? 58 : isl.base - CFG.seaY + 2; // the high ones blow away as spray before they land
-        this.falls.push({ isl, a, R, c, s, x: isl.x + c * (R + 5), y: isl.base - drop, z: isl.z + s * (R + 5), drop });
+        const drop = isl.base - CFG.seaY + 4; // every one of them reaches the clouds, and ends just under the top of them
+        this.falls.push({ isl, a, R, c, s, x: isl.x + c * (R + 5), y: CFG.seaY, z: isl.z + s * (R + 5), drop });
+        this.feet.push(new THREE.Vector2());
         for (let k = 0.55; k < 1; k += 0.14) this.keep(isl.x + c * R * k, isl.z + s * R * k, 3.2, isl.base + 20);
       }
     });
@@ -1757,7 +1767,7 @@ export class WorldBuilder {
         const t = clamp(((isl.base - 0.6 - CFG.seaY) / isl.depth) ** (1 / 1.15), 0, 0.97);
         return new THREE.Vector3(isl.x, isl.z, isl.R * 0.98 * (1 - t) ** 0.62 * 1.01);
       });
-    const sea = new THREE.Mesh(g, cloudSeaMaterial(roots, this.wells));
+    const sea = new THREE.Mesh(g, cloudSeaMaterial(roots, this.wells, this.feet));
     sea.position.y = CFG.seaY;
     sea.renderOrder = -1;
     sea.frustumCulled = false;
@@ -1799,66 +1809,58 @@ export class WorldBuilder {
     this.scene.add(puff);
   }
   waterfalls() {
-    // streams that run to the rim and pour into the cloud sea, merged into one ribbon mesh
-    const pos = [],
-      uv = [],
-      len = [],
-      idx = [],
-      rows = 34;
-    for (const f of this.falls) {
-      const base = pos.length / 3,
-        start = 0.56,
-        drop = f.drop,
-        run = f.R * (1 - start),
-        total = run + drop * 1.15;
-      for (let i = 0; i <= rows; i++) {
-        const t = (i / rows) * total;
-        let r, y;
-        if (t < run) {
-          r = f.R * start + t;
-          const x = f.isl.x + f.c * r,
-            z = f.isl.z + f.s * r;
-          y = this.islandHeight(f.isl, x, z) + 0.16;
-        } else {
-          const k = (t - run) / (drop * 1.15);
-          r = f.R + 1.0 + Math.sqrt(k) * 4.2;
-          y = f.isl.base + 0.2 - drop * k ** 1.25;
+    // the sheets of water are drawn in elements.ts. These draws are what the old spray took from the shared generator
+    for (let k = this.falls.length * 18; k > 0; k--) this.rng();
+    // a stream that would come down inside a wind column runs off its island on another side, the nearest that is clear. It is
+    // turned here, not in planFalls, because the keepouts there decide where everything else on the map goes
+    this.falls = this.falls.map(f => {
+      const clear = (a: number) => {
+        const c = Math.cos(a),
+          s = Math.sin(a),
+          R = this.radiusAt(f.isl, a),
+          x = f.isl.x + c * (R + 5),
+          z = f.isl.z + s * (R + 5);
+        if (this.wells.some(w => w.z > 0 && len(w.x - x, w.y - z) < w.z + 9)) return null;
+        for (let k = 0.5; k < 1.02; k += 0.06) {
+          const px = f.isl.x + c * R * k,
+            pz = f.isl.z + s * R * k,
+            near = (low: number) => Math.abs(low - f.isl.base) < 14;
+          if (this.colliders.some(q => near(q.low) && len(q.x - px, q.z - pz) < q.r + 3) || this.trees.some(t => near(t.low) && len(t.x - px, t.z - pz) < 3.5)) return null;
         }
-        const w = lerp(1.1, 3.0, smooth(0, 0.5, t / total)) * (1 + 0.1 * Math.sin(i * 1.7 + f.a * 5));
-        for (let e = 0; e < 3; e++) {
-          const o = (e - 1) * w;
-          let py = y;
-          const px = f.isl.x + f.c * r - f.s * o,
-            pz = f.isl.z + f.s * r + f.c * o;
-          if (t < run) py = this.islandHeight(f.isl, px, pz) + 0.16;
-          pos.push(px, py, pz);
-          uv.push(e / 2, i / rows);
-          len.push(total);
-        }
-        if (i < rows)
-          for (let e = 0; e < 2; e++) {
-            const q = base + i * 3 + e;
-            idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3);
-          }
+        return { ...f, a, R, c, s, x, z };
+      };
+      if (!this.drafts.some(d => len(d.x - f.x, d.z - f.z) < d.r + 5)) return f;
+      for (let k = 1; k < 60; k++) for (const way of [1, -1]) {
+        const g = clear(f.a + (way * k * Math.PI) / 60);
+        if (g) return g;
       }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('aLen', new THREE.Float32BufferAttribute(len, 1));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, waterfallMaterial());
-    m.frustumCulled = false;
-    m.renderOrder = 1;
-    this.scene.add(m);
-    const per = 18,
-      mist = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), mistMaterial(), this.falls.length * per);
-    this.falls.forEach((f, i) => {
-      for (let k = 0; k < per; k++) mist.setMatrixAt(i * per + k, _m1.makeScale(this.rng(), 1, 1).setPosition(f.x, f.y - 2, f.z));
+      return f;
     });
-    mist.frustumCulled = false;
-    mist.renderOrder = 2;
-    this.scene.add(mist);
+    this.falls.forEach((f, i) => this.feet[i].set(f.x, f.z));
+    this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
+  }
+  /** Vents along the lava's edge, clear of the ring lanes, the wind columns, the shelves and everything there is to fight. */
+  vents() {
+    const rng = seeded(5150),
+      list: Plume[] = [],
+      put = (kind: 0 | 1, want: number, apart: number, clear: number) => {
+        for (let k = 0, made = 0; k < 2600 && made < want; k++) {
+          const a = rng() * TAU,
+            d = Math.sqrt(rng()) * (CFG.bounds - 30),
+            x = Math.cos(a) * d,
+            z = Math.sin(a) * d + CFG.middle,
+            deep = this.lavaDepth(x, z);
+          if (deep < -2.5 || deep > 2.5 || this.roof(x, z, -112) < Infinity) continue;
+          if (this.lanes.some(q => this.inLane(q, x, z, clear * 0.5) > 0) || this.drafts.some(q => len(q.x - x, q.z - z) < q.r + clear + 6)) continue;
+          if (CRYSTALS.slice(0, CANYON).some(q => len(q[0] - x, q[1] - z) < 30 + clear) || TURRETS.some(q => q[2] < 0 && len(q[0] - x, q[1] - z) < 14 + clear)) continue;
+          if (len(KEEPER[0] - x, KEEPER[2] - z) < 40 || list.some(q => len(q.x - x, q.z - z) < (q.kind === kind ? apart : 24))) continue;
+          made++;
+          list.push({ x, y: this.floor(x, z) - 0.5, z, kind, tall: kind ? 62 + rng() * 14 : 24 + rng() * 14, wide: kind ? 7 + rng() * 2.5 : 4.4 + rng() * 2 });
+        }
+      };
+    put(1, 9, 95, 12);
+    put(0, 26, 40, 5);
+    this.plumes = new Plumes(this.scene, list);
   }
   banners() {
     // cloth on poles, rippled by the same wind as the grass
@@ -1935,50 +1937,55 @@ export class WorldBuilder {
     this.scene.add(m);
   }
   dust() {
-    // pollen: wraps around the camera in the vertex shader, zero CPU cost
+    // pollen above the clouds; below them ash, and embers climbing off the lava, thicker, brighter and bigger the lower you
+    // are. It wraps around the camera in the vertex shader, zero CPU cost
     const N = 620,
       geo = new THREE.OctahedronGeometry(1, 0),
       seed = new Float32Array(N * 4);
     for (let i = 0; i < N * 4; i++) seed[i] = this.rng();
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
-    this.dustU = { uTime: TIME, uEcl: ECL, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() } };
+    this.dustU = { uTime: TIME, uRise: RISE, uDeep: DEEP, uEcl: ECL, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() } };
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: this.dustU,
       vertexShader: `
-        uniform float uTime;
+        uniform float uTime,uRise,uDeep;
         uniform vec3 uCam,uVel;
         attribute vec4 aSeed;
-        varying float vA;
+        varying float vA,vHot;
+        ${GL_DEEP}
         varying vec3 vDir;
         void main(){
           vec3 B = vec3(96.,34.,96.);
-          vec3 p = aSeed.xyz*B + vec3(uTime*(1.4+aSeed.w*1.6), sin(uTime*.6+aSeed.w*40.)*1.3, -uTime*.9);
+          vec3 p = aSeed.xyz*B + vec3(uTime*(1.4+aSeed.w*1.6), sin(uTime*.6+aSeed.w*40.)*1.3 + uRise*(.5+aSeed.w)*step(.5,uDeep), -uTime*.9);
           p = mod(p-uCam, B) - B*.5;
           float d = length(p);
           float sp = length(uVel);
-          float sz = (.028+.06*aSeed.w*aSeed.w);
+          float hot = heatAt(uCam.y+p.y);
+          vHot = hot*uDeep;
+          float sz = (.028+.06*aSeed.w*aSeed.w)*(1.+vHot*.9);
           vec3 q = position*sz;
           if (sp > 1.) {
             vec3 n = uVel/sp;
             float st = clamp((sp-38.)*.07, 0., 2.2);
             q += n*dot(position,n)*st;
           }
-          vA = smoothstep(48.,26.,length(p.xz))*smoothstep(1.5,5.,d)*(.5+.5*sin(uTime*(1.+aSeed.w*2.)+aSeed.x*50.));
+          vA = smoothstep(48.,26.,length(p.xz))*smoothstep(mix(1.5,7.,uDeep),mix(5.,15.,uDeep),d)*(.5+.5*sin(uTime*(1.+aSeed.w*2.)+aSeed.x*50.))*mix(1., .12+hot*hot*1.6, uDeep);
           vDir = p;
           gl_Position = projectionMatrix*viewMatrix*vec4(uCam+p+q, 1.);
         }
       `,
       fragmentShader: `
         ${GL_SKY}
-        uniform float uEcl;
-        varying float vA;
+        uniform float uEcl,uDeep;
+        varying float vA,vHot;
         varying vec3 vDir;
         void main(){
           float s = max(dot(normalize(vDir),SUN_DIR),0.);
           gl_FragColor = vec4(mix(vec3(1.5,1.02,.55), vec3(1.1,.45,1.5), uEcl)*vA*(.35+s*s*1.3), 1.);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(.55,.42,.55), vec3(3.2,.95,.16), vHot)*vA, uDeep);
         }
       `,
     });
@@ -2021,6 +2028,7 @@ export class WorldBuilder {
   }
 
   update(dt: number) {
+    RISE.value += dt * 4.5;
     if (this.open !== this.opening) this.part(Math.min(1, this.open + dt / 2.6));
     const hole = this.wells[this.wells.length - 1];
     hole.z = this.tear ? damp(hole.z, 46, 2.2, dt) : -60;
