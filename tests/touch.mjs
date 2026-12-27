@@ -83,4 +83,122 @@ export default async ({ browser, url }) => {
     check(!errors.length, say('no errors ' + errors.join(' | ')));
     await context.close();
   }
+  await lost(browser, url);
+  await mouse(browser, url);
+};
+
+/** Phones sometimes fail to report that a finger lifted. Whatever goes missing, nothing may stay held down. `window.eat` lists
+    the events that get lost. */
+const lost = async (browser, url) => {
+  const { page, context, errors } = await openGame(browser, url, {
+      w: 852,
+      h: 393,
+      phone: true,
+      before: () => {
+        window.eat = [];
+        for (const type of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchstart', 'touchend', 'touchcancel'])
+          addEventListener(type, e => window.eat.includes(type) && e.stopImmediatePropagation(), true);
+      },
+    }),
+    touch = await fingers(page),
+    lose = (...types) => page.evaluate(t => (window.eat = t), types),
+    middle = async id => {
+      const b = await page.locator(id).boundingBox();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    },
+    read = async () => {
+      await run(page, 6);
+      return page.evaluate(() => ({ ...game.inp, shots: game.shots, lit: document.querySelectorAll('#touch button.down').length }));
+    };
+  for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle']) {
+    const say = text => `${ship}, lost lifts: ${text}`;
+    await page.evaluate(k => (game.toTitle(), game.pick(k)), ship);
+    await page.tap('#launch');
+    await run(page, 40);
+    const L = await middle('#stickZone'),
+      F = await middle('#btnFire'),
+      B = await middle('#btnBoost'),
+      side = [1, L[0] + 50, L[1]],
+      hold = async () => {
+        await touch('touchStart', [[1, ...L]]);
+        await touch('touchMove', [side]);
+        await touch('touchStart', [side, [2, ...F]]);
+      },
+      still = r => !r.fire && !r.boost && !r.steer && !r.throttle && !r.lit;
+    // the browser goes quiet about a finger it had been following
+    await hold();
+    await lose('pointermove', 'pointerup', 'pointercancel', 'lostpointercapture');
+    await touch('touchMove', [[1, L[0], L[1] - 58], [2, ...F]]);
+    let r = await read();
+    check(r.throttle > 0.9 && r.fire, say('the stick still follows a thumb the browser stopped reporting'));
+    await touch('touchEnd', []);
+    check(still(await read()), say('and lets go when it lifts'));
+    // nothing at all is said about the lift
+    await lose();
+    await hold();
+    await lose('pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel');
+    await touch('touchEnd', []);
+    await lose();
+    await touch('touchStart', [[3, ...L]]);
+    await touch('touchMove', [[3, L[0], L[1] - 58]]);
+    r = await read();
+    check(r.throttle > 0.9 && Math.abs(r.steer) < 0.05 && !r.fire, say('the next touch has the stick, and FIRE stops'));
+    await touch('touchEnd', []);
+    // a new thumb is missed as it lands, and noticed as it moves
+    await lose('touchstart');
+    await touch('touchStart', [[4, ...L]]);
+    await lose();
+    await touch('touchMove', [[4, L[0], L[1] - 20]]);
+    await touch('touchMove', [[4, L[0], L[1] - 80]]);
+    check((await read()).throttle > 0.9, say('a thumb whose landing was missed still steers'));
+    await touch('touchEnd', []);
+    // paused with both thumbs down, lifted meanwhile without a word, then tapped
+    await hold();
+    await lose('pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel');
+    await page.evaluate(() => game.pause());
+    await touch('touchEnd', []);
+    await lose();
+    await page.evaluate(() => game.resume());
+    await touch('touchStart', [[5, ...F]]);
+    await touch('touchEnd', []);
+    await touch('touchStart', [[6, ...B]]);
+    await touch('touchEnd', []);
+    r = await read();
+    check(still(r), say('a pause and a tap on FIRE and BOOST leave nothing held'));
+    await run(page, 60);
+    const { shots } = await read();
+    await run(page, 120);
+    check((await read()).shots === shots, say('no shot goes off by itself'));
+  }
+  check(!errors.length, 'lost lifts: no errors ' + errors.join(' | '));
+  await context.close();
+};
+
+/** The thumb controls can be switched on by hand on a laptop, and then the mouse works them. */
+const mouse = async (browser, url) => {
+  const { page, context, errors } = await openGame(browser, url, { before: () => localStorage.setItem('skyhenge-touch', '1') }),
+    read = async () => {
+      await run(page, 6);
+      return page.evaluate(() => ({ ...game.inp }));
+    };
+  await page.click('#launch');
+  await run(page, 40);
+  const f = await page.locator('#btnFire').boundingBox(),
+    x = f.x + f.width / 2,
+    y = f.y + f.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, y);
+  const r = await read();
+  check(r.fire, 'mouse on the thumb controls: FIRE shoots while held');
+  await page.mouse.up();
+  check(!(await read()).fire, 'mouse on the thumb controls: and stops when let go');
+  await page.mouse.move(300, 400);
+  await page.mouse.down();
+  await page.mouse.move(300, 340);
+  check((await read()).throttle > 0.9, 'mouse on the thumb controls: a drag on the left flies');
+  await page.mouse.up();
+  check(!(await read()).throttle, 'mouse on the thumb controls: letting go stops');
+  check(!errors.length, 'mouse on the thumb controls: no errors ' + errors.join(' | '));
+  await context.close();
 };
