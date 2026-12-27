@@ -1,6 +1,6 @@
 /* Keeps the last version that loaded, so the installed game opens offline. The page itself is always fetched fresh when
    there is a connection, which is how updates arrive; the files it points to carry a hash and never change. */
-const CACHE = 'skyhenge-warriors';
+const CACHE = 'skyhenge-guardians';
 
 /** On first visit, stores the page and everything it links to, so even the second launch can be offline. */
 const stock = async () => {
@@ -18,8 +18,9 @@ self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(stock());
 });
-// The game was first called Aether Drift: clear what it stored under that name.
-self.addEventListener('activate', e => e.waitUntil(Promise.all([caches.delete('aether-drift'), self.clients.claim()])));
+// What the game stored under its earlier names. By now this version has stored its own copy.
+const OLD = ['aether-drift', 'skyhenge-warriors'];
+self.addEventListener('activate', e => e.waitUntil(Promise.all([...OLD.map(n => caches.delete(n)), self.clients.claim()])));
 
 const keep = async (req, res) => {
   if (res.ok) await (await caches.open(CACHE)).put(req, res.clone());

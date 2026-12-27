@@ -1,4 +1,4 @@
-# Working on Skyhenge Warriors
+# Working on Skyhenge Guardians
 
 A 3D flying action game for the browser: strict TypeScript, Three.js, Vite. Read `README.md` for how to run it and where things
 are. This file holds what the code can't tell you: the rules, how to test, and why things are the way they are.
@@ -9,7 +9,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 ## Rules
 
 - **Pushing to `main` updates the live game.** Run `npm test` and `npm run build` first.
-- **Don't rename the repo.** Shared links and home screen icons point at its address.
+- **Don't rename the repo again.** Shared links and home screen icons point at its address, and all break.
 - **Every change must work with mouse and keyboard and on an iPhone**, upright and sideways, with nothing overlapping or off
   screen. **Everything must also work with a controller alone**, menus included.
 - **Keep loading fast.** Everything is generated in code: no image, model, font or sound files from elsewhere, and
@@ -37,7 +37,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
-| `vents` | All six vents are plugged and still until the Sky Guardian goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
+| `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
@@ -58,7 +58,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-27, with the rebuilt canyon, the new Sky Guardian and lava that burns, it finished 10 of 10 runs in 147 to 225
+  2026-12-27, with the rebuilt canyon, the new Sky Dragon and lava that burns, it finished 10 of 10 runs in 147 to 225
   seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
   is measured.
@@ -77,22 +77,23 @@ decision, never who asked for it or what they said, here and in code comments, c
 
 The game had two bosses, crystals and a sealed sky, and never said why. The story now, which every line in the game should fit:
 
-> The Void Titan imprisoned the Sky Guardian. Break the crystals to set it free.
+> The Void Titan imprisoned the Sky Dragon. Break the crystals to set it free.
 
 - **Say less, and say it flat.** The first version had a villain stealing the sky and a hero taking it back. Big words over big
   pictures say the same thing twice. The pictures carry the drama; the words only name what you are looking at. If a line
   could be the tagline of a film, cut it.
-- **You are the one breaking in**, not a defender. The crystals call enemies to protect themselves.
-- The bosses' names tell half the story, so use them. Lines in play shorten them to the Guardian and the Titan (`NICK`).
+- **The players are the guardians**, Skyhenge's own. The word means them and nobody else, so no boss, enemy or place is called
+  one. They are the ones breaking in, and the crystals call enemies to protect themselves.
+- The bosses' names tell half the story, so use them. Lines in play shorten them to the Dragon and the Titan (`NICK`).
 - **Told in about eleven seconds, once** (`src/story.ts`), before a first run: five shots of the real world and two lines. The
-  first shot, the Guardian flying free, has no words: the picture says it.
+  first shot, the Dragon flying free, has no words: the picture says it.
   Any tap, click or key ends all of it. The Controls panel can play it again, which ends back at the menu.
 - The ending is one line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
   about 68 letters, or they don't fit the smallest phone.
 - Plain, everyday words, and no invented names.
-- The crystal on the Guardian's brow is what makes it fight you. That is why you shoot at something you came to free.
+- The crystal on the Dragon's brow is what makes it fight you. That is why you shoot at something you came to free.
 - The Titan's shot is its own arrival, which takes 3.3 seconds. A longer shot would start its fight.
 - The last shot ends in the pose the launch swoops out of, so a run begins without a cut.
 - The mouse is taken when the story starts, not when it ends: by then a browser no longer counts the click and would refuse.
@@ -166,15 +167,15 @@ purpose:
 ### Shape of a run
 
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
-  canyon crystals and the Sky Guardian, then six crystals on the islands and the Void Titan. A lost run can continue from
+  canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
   either boss or from the islands.
-- **The clouds stay sealed** and the ways up stay shut until the Sky Guardian goes free (see [Volcanic vents](#volcanic-vents)).
+- **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [Volcanic vents](#volcanic-vents)).
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
-- **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Guardian came up against the shore,
+- **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Dragon came up against the shore,
   or through whatever stood near it. Dry ground is left only under the three shelves, whose caverns are built to it, on two islets
   that carry something (`ISLETS` in `src/layout.ts`), on the roosts (`ROOSTS`, see [Bosses](#bosses)) and along the foot of the walls.
   Ten slender stacks stand in it for cover, never within 60 m of each other. Don't fill it up again: the open view is the point.
@@ -198,9 +199,9 @@ purpose:
   `lava` checks that every one of them clears the burn; raise `lavaBurn` and that check tells you.
 - A burn is not a hit: it gives no moment of safety after it and takes none from the hit before it, so a shot that lands
   on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
-- Enemies and the Sky Guardian are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
+- Enemies and the Sky Dragon are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
   and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
-- **It must not make the Sky Guardian's fight a wall.** It flies no lower than about 20 m over the lava, so chasing
+- **It must not make the Sky Dragon's fight a wall.** It flies no lower than about 20 m over the lava, so chasing
   it is safe, but on foot it goes low. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava,
   keeps below its target) freed it 12 times out of 12, taking about one burn a fight and never more than four. Try the same
   again after changing either one.
@@ -218,7 +219,7 @@ purpose:
 - **Water must not carry a ship off.** The push is spent in half a second, or a ship left hovering in a fall would sink by
   itself, which breaks the rule that a ship stops when the stick is let go. `water` checks it.
 - **You must be able to see through all of it.** Close up the water thins to threads. A puff of steam or smoke thins to a
-  fifth when it hangs between the lens and the ship, the target in the sights or the Sky Guardian, and all of them fade
+  fifth when it hangs between the lens and the ship, the target in the sights or the Sky Dragon, and all of them fade
   at the lens, so nothing ever turns the screen white. The drops on the lens keep to the edges and are off with reduced motion.
 - Plumes rise from the lava, clear of the roosts, ring lanes, wind columns, shelves, crystals, turrets and the middle of the
   canyon (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
@@ -235,12 +236,12 @@ purpose:
 
 ### Volcanic vents
 
-- **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the Guardian was free came out of
+- **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the Dragon was free came out of
   nowhere, and pale green air didn't belong over lava. Now each one has a stone chimney that is there from the start, stopped
   with a plug, so you see early on that something is shut and learn later what opened it. All of it is in `src/vents.ts`.
 - **What you see says what it does.** Plugged: dark slabs with fire in the cracks, embers spat out of them, runes that smoulder
-  orange. Freeing the Guardian makes the plugs shake and groan; the vent it leaves over blows as it passes, and the rest follow, the
-  nearest first. Open: runes in the Guardian's green and a column of fire that cools to the same green where the wind takes over.
+  orange. Freeing the Dragon makes the plugs shake and groan; the vent it leaves over blows as it passes, and the rest follow, the
+  nearest first. Open: runes in the Dragon's green and a column of fire that cools to the same green where the wind takes over.
 - **They must not be taken for the steam and smoke**, which are only scenery. Those are soft puffs that drift. A vent has a stone
   mouth, a straight column with threads winding up it, and reaches the clouds.
 - The column is laid over the picture as well as added to it. Light alone was lost against the lava behind it.
@@ -254,9 +255,9 @@ purpose:
 
 ### Bosses
 
-- The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky dragon that you free from
+- The first mini boss didn't suit the game's look. The Sky Dragon replaced it: a carved stone sky dragon that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
-- **The Sky Guardian has to look regal and captive at the same time.** The guardian is white
+- **The Sky Dragon has to look regal and captive at the same time.** The dragon is white
   marble, gold and turquoise, with runes of cool light running down it. What holds it belongs to the last boss and
   is its opposite: spiked collars and chains cut out of the void, which are near black with stars showing through,
   and carry the pink crystals you shoot. `src/dragonskin.ts` is its body, `src/dragon.ts` how the body moves,
@@ -285,7 +286,7 @@ purpose:
   The same goes for its fire: one wall of the cone is drawn, not both.
 - Each collar pins down one part, so breaking it gives something back you can see. The last target is the tight collar at its neck,
   whose crystal stands up behind the head, between the horns, so that it shows over the brow when it faces you. A shackle
-  round the face was tried and hid the face. When it bursts, the guardian's own gold crown stands up again
+  round the face was tried and hid the face. When it bursts, the dragon's own gold crown stands up again
   and the ruff opens round its face. **The ruff stays clamped shut until then, even in attacks, and rests wide open ever
   after**: that is what fills the place of the crystal and shows it was held.
 - **The chains are simulated, not animated** (`src/shackles.ts`). They hang from each collar to the next,
@@ -321,9 +322,9 @@ purpose:
   one downstroke. Dust and chips are lighter than the rock, or they can't be seen against it.
 - Its shackles are the Titan's void and its crystals the Titan's crystal (`GL_VOID` and `gemMaterial` in `src/titan.ts`), so a
   change to those changes both bosses. The violet edge is there so a black chain can be read against black rock.
-- **In the last fight the freed Guardian helps from about 200 m out**, circling and sending a stream of pale light into the
+- **In the last fight the freed Dragon helps from about 200 m out**, circling and sending a stream of pale light into the
   boss. Close in, it hid the boss and got in the way of shots. The help itself (`allyStrike`) is worth what it was.
-- **The Sky Guardian has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
+- **The Sky Dragon has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
   one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
 - Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
@@ -340,7 +341,7 @@ purpose:
 
 ### The void
 
-The Void Titan, its enemies and its crystals are one family, and its opposite is the Sky Guardian. `src/titan.ts` holds the
+The Void Titan, its enemies and its crystals are one family, and its opposite is the Sky Dragon. `src/titan.ts` holds the
 materials and the shapes they share.
 
 - **Void is what they are made of.** Stone and gold are armour strapped round a dark full of stars, with nobody inside. The stars
@@ -364,8 +365,8 @@ materials and the shapes they share.
 
 ### Names
 
-- The ships, their skins and both bosses were renamed on 2026-12-26, and the bosses again on 2026-12-27: the Sky Guardian was
-  the Stone Serpent, and the Void Titan was the Sky Titan. This guide uses the new names. **Comments and
+- The ships, their skins and both bosses were renamed on 2026-12-26, and the bosses again on 2026-12-27: the Sky Dragon was
+  the Stone Serpent and then, for a day, the Sky Guardian. The Void Titan was the Sky Titan. This guide uses the new names. **Comments and
   identifiers in the code still use the old ones**, and the ids in saves are older again, so look a name up here:
 
   | Players read | Skin | In code comments | Id in code and saves | Skin was |
@@ -376,7 +377,7 @@ materials and the shapes they share.
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
-  | Sky Guardian | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
+  | Sky Dragon | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
 
 - A name players read lives in one place: `name`, `relic` and `tip` in `CHASSIS_CONFIGS`, and `BOSS`, both in
@@ -554,10 +555,10 @@ materials and the shapes they share.
   | Turret | Beam | A thin line that thickens | | `lockOn`, then `railgun` |
   | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
   | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
-  | Sky Guardian | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
-  | Sky Guardian | Fire breath | One long stream, white inside and ragged at its edges, with loose flames thrown off it | Bends behind the head as it swings after you, yellow to dark red | `inhale`, then `breath` |
-  | Sky Guardian | Lobbed lava, and the rain of fire | Three lumps of lava in a string, cooling as they fly | Arcs up and falls on a wheel of runes drawn on the ground, which closes in as it comes. Splashes up in a crown, then burns there | `hurl`, then `splat` |
-  | Sky Guardian | Lunge | Its own head, jaw open | Draws back, then straight at you, light streaming off its wingtips | `shriek`, then `roar()` |
+  | Sky Dragon | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
+  | Sky Dragon | Fire breath | One long stream, white inside and ragged at its edges, with loose flames thrown off it | Bends behind the head as it swings after you, yellow to dark red | `inhale`, then `breath` |
+  | Sky Dragon | Lobbed lava, and the rain of fire | Three lumps of lava in a string, cooling as they fly | Arcs up and falls on a wheel of runes drawn on the ground, which closes in as it comes. Splashes up in a crown, then burns there | `hurl`, then `splat` |
+  | Sky Dragon | Lunge | Its own head, jaw open | Draws back, then straight at you, light streaming off its wingtips | `shriek`, then `roar()` |
   | Void Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
   | Void Titan | Sweeping beams, falling lances | As they were, but its hands point the beams and call the lances down | | `beamWarn`, `beamFire` |
@@ -700,7 +701,9 @@ materials and the shapes they share.
 
 ## Traps
 
-- **Old names in saves.** The game was first called Aether Drift. `src/carry.ts` moves old saves over, and must be imported
+- **Old names in saves.** The game was first called Aether Drift, then Skyhenge Warriors until 2026-12-27, when the
+  repo and the address changed too. The old address is gone for good and has no forwarding page. Browsers keep saves for the whole of
+  the host, so they carried over; an iPhone home screen icon has its own and starts afresh. `src/carry.ts` moves old saves over, and must be imported
   before anything reads one. Ship ids (`interceptor`, `vanguard`, `phantom`) are older names still. Scores and
   unlocked skins store the ids, so don't rename them (see [Names](#names)). Saved keys start with `skyhenge-`.
 - **Best times once lived inside a recorded flight.** The game used to fly a see-through copy of your best run beside you and

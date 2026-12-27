@@ -1,6 +1,6 @@
-/* SKYHENGE WARRIORS / vents.ts
+/* SKYHENGE GUARDIANS / vents.ts
    The volcanic vents: six stone chimneys on the canyon floor, one under every wind column. While the clouds are sealed each is
-   stopped with a carved plug that strains over the fire below. When the Sky Guardian goes free they blow open, and what comes
+   stopped with a carved plug that strains over the fire below. When the Sky Dragon goes free they blow open, and what comes
    out of them carries a ship up to the clouds, where the wind column takes over. world.ts decides how hard they lift. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, hash2, len, lerp, rand, seeded, smooth } from './config';
@@ -177,7 +177,7 @@ export class Vents {
     }
     stone.push(s.build());
   }
-  /** Runes cut in the collar: embers while the vent is plugged, the Guardian's own green once it is free. */
+  /** Runes cut in the collar: embers while the vent is plugged, the Dragon's own green once it is free. */
   private runes(scene: THREE.Scene, head: string) {
     const parts: Part[] = [],
       own: number[] = [];
@@ -472,7 +472,7 @@ export class Vents {
       this.u.uSince.value[i] = v.since;
     });
   }
-  /** `push`: whether the Guardian is loose and the plugs are about to go. `ship`: flying slabs shrink away from it. */
+  /** `push`: whether the Dragon is loose and the plugs are about to go. `ship`: flying slabs shrink away from it. */
   update(dt: number, push: boolean, ship: THREE.Vector3) {
     if (!this.shut) return;
     this.strain = clamp(this.strain + (push ? dt / 1.6 : -dt), 0, 1);

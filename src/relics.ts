@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / relics.ts
+/* SKYHENGE GUARDIANS / relics.ts
    The second skin of each skiff, earned by beating the Aether Warden in it: relics of whoever raised the islands.
      Arrow   (Kestrel)    Redtail    a hawk whose carved feathers are spikes (redtail.ts)
      Hammer  (Scarab)     Ringback   a stone sea turtle that rows with its flippers and carries a henge on its shell

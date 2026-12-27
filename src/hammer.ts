@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / hammer.ts
+/* SKYHENGE GUARDIANS / hammer.ts
    The Hammer: a hovercraft built like the tool. A stone hammerhead lies across the bow, wider than anything behind it, and a
    short lacquered haft runs back to one square furnace under a lintel. It is drawn for the camera behind it: no wings and no
    ring drives, only corners, with six trip-hammers on the deck that pound faster as it picks up speed.

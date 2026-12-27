@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / needle.ts
+/* SKYHENGE GUARDIANS / needle.ts
    The Needle and its relic skin, the Rubythroat.
      Needle      a sewing needle that flies: a slim hull behind a gold point, an eye of carved stone standing at the stern
                  with a spindle of light in it, and stone wings that sweep back

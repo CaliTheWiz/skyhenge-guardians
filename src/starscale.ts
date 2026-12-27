@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / starscale.ts
+/* SKYHENGE GUARDIANS / starscale.ts
    Starscale, the Halo's relic skin: a dragon of the night sky. Only a skin: nothing here changes how the ship flies.
 
    It is built to flow, so nothing on it is a hinge you can see. The whole animal is one skin over a chain of bones, and four

@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / follow.ts
+/* SKYHENGE GUARDIANS / follow.ts
    Springs, for bodies that have to move like something alive: whatever is on one gathers into a move, swings a little past
    the end of it and settles. */
 import * as THREE from 'three';

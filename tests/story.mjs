@@ -83,7 +83,7 @@ export default async ({ browser, url }) => {
     await page.waitForTimeout(700);
     await run(page, 1);
     const last = await page.evaluate(() => [game.state, getComputedStyle(document.getElementById('story')).visibility, document.getElementById('tale').textContent.trim()].join(', '));
-    check(last === 'FINALE, visible, The sky has its Guardian back.', `${name}: a win has its last words (${last})`);
+    check(last === 'FINALE, visible, The sky has its Dragon back.', `${name}: a win has its last words (${last})`);
     await shot(page, `story-${name}-win`);
     await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
     check(await page.evaluate(() => game.state === 'SUMMARY' && !document.getElementById('story').classList.contains('coda')), `${name}: and they are gone when the results come up`);

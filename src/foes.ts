@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / foes.ts
+/* SKYHENGE GUARDIANS / foes.ts
    What the crystals call up, all in the Void Titan's image: its mask on wings (flanker), its head on a column (turret), and a
    walking breastplate with its face for a shield (brute).
    Every foe belongs to a crystal. While it stands it keeps replacing them; when it breaks, they fall with it. */
