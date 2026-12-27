@@ -20,16 +20,17 @@ const out = path.join(SHOTS, process.env.CLIP_OUT ?? 'clips'),
   ships = (process.env.CLIP_SHIPS ?? 'orrery,phantom').split(','),
   [W, H] = (process.env.CLIP_SIZE ?? '844x390').split('x').map(Number),
   takes = process.env.CLIP_CLOSE ? ['far', 'close'] : ['far'],
-  SECONDS = { orrery: 8.2, phantom: 5.2 };
+  SECONDS = { orrery: 8.2, phantom: 5.2, interceptor: 3.2, vanguard: 3.4, dragonfly: 2.6 };
 /** The close take: the camera leaves the ship, goes part of the way and watches the bomb from there. */
 const closeUp = () => {
   const c = game.camera,
     b = game.bay.bombs.items.find(q => q.life > 0),
     F = game.rig.sight();
-  if (b) window.clip.look = b.p.clone();
+  if (b && b.kind !== 'swarm') window.clip.look = b.p.clone(); // the swarm opens at once: watch what its seekers are after
+  window.clip.look ??= window.clip.foe.pos.clone();
   c.position.copy(window.clip.at).addScaledVector(F, 16).add({ x: 0, y: 5, z: 0 });
   c.up.set(0, 1, 0);
-  c.lookAt(window.clip.look ?? window.clip.foe.pos);
+  c.lookAt(window.clip.look);
   c.updateMatrixWorld();
   game.bend?.(1 / 30); // older versions have no bending
   game.turned(); // the jump from the ship's camera is a cut, not a turn: without this it would smear
