@@ -171,10 +171,11 @@ purpose:
   stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
-- **The canyon floor is a third lava**, twice what it was, so that the Sky Guardian can dive and come up anywhere: a great
-  lake in the middle, four more round the edge, and a ring of lava joining them (`LAKES` and `moat` in `src/layout.ts`).
-  Rock stacks stand in the lakes as cover. Under the three shelves the floor is as it always was, because the caverns are
-  built to it.
+- **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Guardian came up against the shore,
+  or through whatever stood near it. Dry ground is left only under the three shelves, whose caverns are built to it, on two islets
+  that carry something (`ISLETS` in `src/layout.ts`), on the roosts (`ROOSTS`, see [Bosses](#bosses)) and along the foot of the walls.
+  Ten slender stacks stand in it for cover, never within 60 m of each other. Don't fill it up again: the open view is the point.
+- What lies more than 3 m under the lava is not drawn.
 - **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
 
@@ -216,8 +217,8 @@ purpose:
 - **You must be able to see through all of it.** Close up the water thins to threads. A puff of steam or smoke thins to a
   fifth when it hangs between the lens and the ship, the target in the sights or the Sky Guardian, and all of them fade
   at the lens, so nothing ever turns the screen white. The drops on the lens keep to the edges and are off with reduced motion.
-- Plumes rise only from the lava's edge, clear of ring lanes, wind columns, shelves, crystals, turrets and the middle of the
-  great lake (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
+- Plumes rise from the lava, clear of the roosts, ring lanes, wind columns, shelves, crystals, turrets and the middle of the
+  canyon (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
 - **The wake is ten points.** Each puff looks for the nearest stretch of it, moves aside, curls round it, and has a hole cut
   where the ship went. All of it is worked out on the GPU; the ship only writes its position.
 - **The air shows how low you are.** Cool violet under the clouds, orange beside the lava: haze, falling ash that turns into
@@ -295,9 +296,16 @@ purpose:
   kept out of them. `near` measures to the pillars as they are drawn (`Collider.faces`), because the round shape used for
   hits stands a metre or two off, and a claw has to be seen to touch. Its wings are not kept out, because folding them round rock
   looked worse than letting a tip through.
-- **It goes on foot as well as by air.** Some of its flights end on level ground, on top of a pillar, or on the side of one, which it
-  climbs straight up in profile to you and then stands on. There are few pillars broad and low enough (`tops`); do not add others by
-  relaxing the test. A foot stays where it was put down until the body has gone past it.
+- **It lands only on its own roosts** (`ROOSTS` in `src/layout.ts`, `roost` in `src/world.ts`), nine crags of basalt columns capped
+  with cut stone, gold and runes. Landing wherever the ground allowed it gave some fine pictures and some poor ones. Each roost is
+  set by hand with open lava to come in over, nothing low overhead and a clear view of it from all round. The five tall ones it climbs
+  straight up in profile to you, so their upper half stands sheer: a stair of columns there kept its claws off the rock. The four
+  broad ones it lands on at the edge and crosses on foot. It likes one you are already looking at, and not the one it was on last.
+  A foot stays where it was put down until the body has gone past it.
+- **It comes up a long way from where it went in** (`SWIM` in `src/keeper.ts`: 110 m, or 85 when it hunts), with a line of sparks
+  running there over its back, so it reads as having swum. Nearer than that it looked as if it had only turned round.
+- **It goes in and comes up only through open lava** (`open` in `src/crags.ts`): 26 m clear all round of shore, stacks, vents, rings
+  and shelves, which is room for all of it with its wings opening. If you add something to the canyon that is not a collider, add it there.
 - **You see a landing and a take-off coming, and both have weight.** Landing, the wings are thrown up to brake, the legs reach, and the
   whole body falls the last of the way at once and sinks on its legs. Taking off, it crouches with its wings opening, then leaps on
   one downstroke. Dust and chips are lighter than the rock, or they can't be seen against it.
@@ -309,7 +317,7 @@ purpose:
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
   one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
 - Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
-  from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another lake with a special owed.
+  from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another reach of the lava with a special owed.
 - Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
   The breath turns more slowly than any ship can fly across it.
 - **It is a calm fight on purpose.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes

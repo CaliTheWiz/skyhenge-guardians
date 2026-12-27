@@ -2,8 +2,8 @@
    The Gatekeeper: the old dragon that guards the sky, older than the islands, shackled in corrupted crystal and made to hold the
    clouds shut. This file is its mind: where it goes and what it does there. dragon.ts turns that into a moving body.
 
-   It is always either at a place or on its way to one. A place is the air over the lava it came up through, the top of a pillar,
-   or level ground; there it faces you and attacks from its mouth, gets its breath back, and leaves. A way is one smooth course
+   It is always either at a place or on its way to one. A place is the air over the lava it came up through, or one of its
+   roosts; there it faces you and attacks from its mouth, gets its breath back, and leaves. A way is one smooth course
    settled before it sets off (course.ts) and always flown to its end, so it is never caught between two minds. What it does and
    where it goes next are drawn at random, so no two fights run alike. Break its four shackles, then the crystal at its nape, and
    it goes free: it tears the clouds open, circles the islands, and comes back for the last fight. */
@@ -13,7 +13,7 @@ import { Course, judge } from './course';
 import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { Drift, Spring, Turn } from './follow';
-import { KEEPER, LAKES } from './layout';
+import { KEEPER, REACHES } from './layout';
 import { Drops, Jet, Seals } from './serpentfire';
 import { HELD } from './shackles';
 import { TIME } from './textures';
@@ -47,6 +47,8 @@ const lick = () => {
     and up through them there. */
 const AWAKE = 2.3,
   WAY_OUT = [92, -100] as const;
+/** How far from where it went under it comes up again, at the least. */
+const SWIM = 110;
 /** On its feet: half of how far its hips are behind its chest, how far up the ladder its chest is when it takes hold of a wall,
     how fast it walks, and how long it crouches before it springs off. */
 const HALF = 9.5,
@@ -72,7 +74,7 @@ const MOVES: Record<SerpentMove, { want: number; high: number; reach: number }> 
   storm: { want: 100, high: 42, reach: 999 },
 };
 /** Somewhere to end a flight. */
-type Site = { kind: 'lava'; pool: Pool } | { kind: 'top'; top: Top } | { kind: 'wall'; top: Top; side: THREE.Vector3; ladder: Course } | { kind: 'field'; at: THREE.Vector3 };
+type Site = { kind: 'lava'; pool: Pool } | { kind: 'top'; top: Top } | { kind: 'wall'; top: Top; side: THREE.Vector3; ladder: Course };
 /** Lobbed lava: how many gobs can be in the air, how hard they fall, how wide each lands and how long it burns there. */
 const GOBS = 12,
   FALL = 30,
@@ -153,6 +155,8 @@ export class Gatekeeper {
   private flameHead = 0;
   /** The lava it is making for, or boiling under. */
   readonly spot = V();
+  /** Where it last went under. */
+  private readonly went = V();
 
   phase: 'off' | 'rise' | 'fight' | 'leaving' | 'free' = 'off';
   mode: Mode = 'under';
@@ -187,6 +191,8 @@ export class Gatekeeper {
   private fell = 0;
   private stamp = 0;
   /** It has landed at least once in this fight, and what kind of place it went to last. */
+  /** The roost it was on last. */
+  private before: Top | null = null;
   private lastSite = '';
   private landed = false;
 
@@ -204,7 +210,7 @@ export class Gatekeeper {
   private hunts = 0;
   /** A special it will open its next appearance with. */
   private owed: SerpentMove | null = null;
-  /** The lake it has fled to, and how many more times it will come up there before it comes looking for you. */
+  /** The reach of the lava it has fled to, and how many more times it will come up there before it comes looking for you. */
   private lair = -1;
   private hold = 0;
   private flee = false;
@@ -397,7 +403,7 @@ export class Gatekeeper {
     this.audio.song(false);
     this.audio.roar();
   }
-  /** For the story: it bursts out of the great lake in its shackles, turns to `skiff`, and does nothing more. */
+  /** For the story: it bursts out of the lava in its shackles, turns to `skiff`, and does nothing more. */
   parade(skiff: PlayerSkiff) {
     this.summon(skiff);
     this.spot.set(KEEPER[0], CFG.lavaY, KEEPER[2]);
@@ -435,7 +441,7 @@ export class Gatekeeper {
       this.body.snap(this.plates.indexOf(p));
       this.audio.song(true);
       // losing a shackle enrages it. One and three left: it goes under and hunts you from below, then makes for another
-      // lake. Two and none: it flees to another lake at once and rains fire from there
+      // reach. Two and none: it flees to another at once and rains fire from there
       this.flee = true;
       this.move = null;
       this.rest();
@@ -499,12 +505,13 @@ export class Gatekeeper {
 
   /* ---------------------------------------------------------------- where to go */
   /** Picks the lava to come up through: about `want` metres from a point, preferring somewhere you are looking, somewhere
-      it can see you from, its lair while it is holding one, and never the place it has just been. Chance settles the rest. */
+      it can see you from, its lair while it is holding one, and always well away from where
+      it went in: what comes up has swum there out of sight, and must not look as if it had only turned round. Chance settles the rest. */
   private choose(skiff: PlayerSkiff, from: THREE.Vector3, want: number, high: number) {
     let best = 1e9;
     const fx = -Math.sin(skiff.yaw),
       fz = -Math.cos(skiff.yaw),
-      was = _d.copy(this.spot);
+      was = this.went;
     for (const q of this.crags.pools) {
       const dx = q.p.x - from.x,
         dz = q.p.z - from.z,
@@ -512,8 +519,9 @@ export class Gatekeeper {
       let c = Math.abs(d - want) + rand(want ? 24 : 6);
       if (want) c -= ((dx * fx + dz * fz) / d) * 24;
       if (want && d < 38) c += 50;
-      if (this.hold > 0 && q.lake !== this.lair) c += 220;
-      if (Math.hypot(q.p.x - was.x, q.p.z - was.z) < 34) c += want ? 45 : 12;
+      if (this.hold > 0 && q.reach !== this.lair) c += 220;
+      const swum = Math.hypot(q.p.x - was.x, q.p.z - was.z);
+      if (swum < (want ? SWIM : 85)) c += 400 - swum;
       if (c >= best) continue;
       if (want) {
         const y = CFG.lavaY + high;
@@ -526,29 +534,29 @@ export class Gatekeeper {
     }
     return this.spot;
   }
-  /** A few places worth flying to, of one kind. */
+  /** A few places worth flying to, of one kind. A roost is best where you are already looking. */
   private sites(kind: Site['kind'], skiff: PlayerSkiff): Site[] {
     const s = skiff.mark,
       p = this.pos,
+      fx = -Math.sin(skiff.yaw),
+      fz = -Math.cos(skiff.yaw),
       out: { site: () => Site; c: number }[] = [],
       // not so near that it has to turn on the spot, and near enough to you to be seen
       rate = (x: number, z: number, near: number, y = -999) => {
         const far = Math.hypot(x - p.x, z - p.z);
         const blind = kind !== 'lava' && !this.world.sight(_a.set(x, Math.max(this.world.floor(x, z) + 34, y), z), s) ? 70 : 0;
-        return Math.max(0, 75 - far) * 4 + Math.max(0, far - 190) + Math.abs(Math.hypot(x - s.x, z - s.z) - near) + blind + rand(50);
+        return Math.max(0, 75 - far) * 4 + Math.max(0, far - 190) + Math.abs(Math.hypot(x - s.x, z - s.z) - near) + blind + rand(50) - (((x - s.x) * fx + (z - s.z) * fz) / (Math.hypot(x - s.x, z - s.z) || 1)) * 35;
       };
     if (kind === 'lava')
       for (const q of this.crags.pools) {
         let c = rate(q.p.x, q.p.z, 95);
-        if (this.hold > 0 && q.lake !== this.lair) c += 160;
+        if (this.hold > 0 && q.reach !== this.lair) c += 160;
         if (c < 260) out.push({ c, site: () => ({ kind, pool: q }) });
       }
-    else if (kind === 'field')
-      for (const q of this.crags.fields) out.push({ c: rate(q.x, q.z, 75), site: () => ({ kind, at: q }) });
     else
       for (const top of this.crags.tops) {
         const { c } = top,
-          near = rate(c.x, c.z, 80, c.top + 34);
+          near = rate(c.x, c.z, 80, c.top + 34) + (top === this.before ? 60 : 0);
         if (top === this.top) continue;
         if (kind === 'top') out.push({ c: near, site: () => ({ kind, top }) });
         else
@@ -556,13 +564,17 @@ export class Gatekeeper {
             // up a side you can see, best of all from beside it, and one it doesn't have to fly round to
             const seen = ((s.x - c.x) * side.x + (s.z - c.z) * side.z) / (Math.hypot(s.x - c.x, s.z - c.z) || 1),
               round = ((c.x - p.x) * side.x + (c.z - p.z) * side.z) / (Math.hypot(c.x - p.x, c.z - p.z) || 1);
-            out.push({ c: near + Math.abs(seen - 0.35) * 60 + (round + 1) * 25, site: () => ({ kind, top, side, ladder: new Course().lay(this.crags.ladder(top, side)) }) });
+            out.push({ c: near + Math.abs(seen - 0.35) * 60 + (round + 1) * 25, site: () => ({ kind, top, side, ladder: this.crags.rail(top, side) }) });
           }
       }
     return out
       .sort((a, b) => a.c - b.c)
       .slice(0, kind === 'wall' ? 3 : 5)
       .map(o => o.site());
+  }
+  /** Where the middle of it comes down on a roost: near the edge it comes in over if there is room to walk on from there. */
+  private touchdown({ c, broad }: Top, way: THREE.Vector3, out: THREE.Vector3) {
+    return out.set(c.x, c.top, c.z).addScaledVector(way, broad ? 18.5 - c.r : 0);
   }
   /** Control points for the end of a flight, from its last approach on, for a place and the way it comes in. */
   private arrive(site: Site, way: THREE.Vector3, out: THREE.Vector3[]) {
@@ -585,7 +597,7 @@ export class Gatekeeper {
       put(W, -13, W.y + 1);
       put(W, 10, W.y - 3);
     } else {
-      const at = site.kind === 'top' ? _b.set(site.top.c.x, site.top.c.top, site.top.c.z) : site.at,
+      const at = this.touchdown(site.top, way, _b),
         S = V().copy(at).addScaledVector(way, HALF),
         y = at.y + STAND;
       put(S, -62, y + 14);
@@ -630,7 +642,7 @@ export class Gatekeeper {
       let to: Idea;
       if (i < 70 || !idea) {
         const site = sites[(Math.random() * sites.length) | 0],
-          end = site.kind === 'lava' ? site.pool.p : site.kind === 'field' ? site.at : _b.set(site.top.c.x, 0, site.top.c.z),
+          end = site.kind === 'lava' ? site.pool.p : _b.set(site.top.c.x, 0, site.top.c.z),
           turn = i & 1 ? 1 : -1,
           by: THREE.Vector3[] = [],
           w = Math.hypot(end.x - p.x, end.z - p.z) || 1,
@@ -686,10 +698,14 @@ export class Gatekeeper {
     // and never the same kind of place twice running. A rain of fire it likes to call down from high up
     if (storm || (cross && !this.flee && !this.owed)) {
       if (!this.landed) kind = 'wall';
-      else if (storm) kind = r < 0.4 ? 'top' : r < 0.7 ? 'wall' : 'field';
-      else if (this.mode === 'stand') kind = r < 0.65 ? 'lava' : r < 0.8 ? 'top' : 'field';
-      else kind = r < 0.3 ? 'lava' : r < 0.52 ? 'wall' : r < 0.74 ? 'top' : 'field';
-      if (kind === this.lastSite) kind = storm ? 'field' : 'lava';
+      else if (storm) kind = r < 0.5 ? 'top' : 'wall';
+      else if (this.mode === 'stand') kind = r < 0.65 ? 'lava' : 'top';
+      else kind = r < 0.3 ? 'lava' : r < 0.6 ? 'wall' : 'top';
+      if (kind === this.lastSite) kind = !storm ? 'lava' : kind === 'top' ? 'wall' : 'top';
+    } else if (r < 0.4) {
+      // hurt, it may drag itself on to a roost instead of going under
+      kind = r < 0.2 ? 'wall' : 'top';
+      if (kind === this.lastSite) kind = 'lava';
     }
     let sites = this.sites(kind, skiff);
     if (!sites.length) sites = this.sites((kind = 'lava'), skiff);
@@ -732,6 +748,7 @@ export class Gatekeeper {
   }
   /** Under the lava and out of sight: decides what it will do next and where it will come up to do it. */
   private surface(skiff: PlayerSkiff) {
+    this.went.copy(this.spot);
     const rage = this.rage,
       s = skiff.mark;
     if (this.hunts > 0) {
@@ -743,10 +760,10 @@ export class Gatekeeper {
       this.hunts = rage > 1 ? 1 : 0;
     } else {
       if (this.flee) {
-        // hurt, it makes for another lake, a long way from you if there is one
+        // hurt, it makes for another reach, a long way from you if there is one
         this.flee = false;
-        const far = LAKES.map((_, i) => i).filter(i => i !== this.lair && Math.hypot(LAKES[i][0] - s.x, LAKES[i][1] - s.z) > 150),
-          any = LAKES.map((_, i) => i).filter(i => i !== this.lair),
+        const far = REACHES.map((_, i) => i).filter(i => i !== this.lair && Math.hypot(REACHES[i][0] - s.x, REACHES[i][1] - s.z) > 150),
+          any = REACHES.map((_, i) => i).filter(i => i !== this.lair),
           from = far.length ? far : any;
         this.lair = from[(Math.random() * from.length) | 0];
         this.hold = 3;
@@ -980,6 +997,11 @@ export class Gatekeeper {
         if (Math.floor(T / 0.28) !== Math.floor((T - dt) / 0.28)) this.fx.shock(s.x, L + 1.5, s.z, 26 - Math.min(1, T / boil) * 14, 0.5, 0.7, 2.6, 2.4);
         this.fx.spark(s.x + rand(-9, 9), L + 1, s.z + rand(-9, 9), rand(-4, 4), rand(12, 36), rand(-4, 4), rand(0.5, 1.1), rand(0.12, 0.3), 0.8, 2.6, 2.4, 24, 1);
         this.drops.swell(s, clamp(T / boil, 0, 1));
+        // and a line of sparks runs there from where it went in, over its back
+        const run = T / (boil * 0.75);
+        if (run < 1)
+          for (let i = 0; i < 2; i++)
+            this.fx.spark(lerp(this.went.x, s.x, run) + rand(-5, 5), L + 1, lerp(this.went.z, s.z, run) + rand(-5, 5), rand(-5, 5), rand(9, 22), rand(-5, 5), rand(0.5, 1), rand(0.14, 0.3), 0.8, 2.6, 2.4, 24, 1);
         if (T > boil && c.left <= 0) this.emerge(skiff);
         break;
       }
@@ -1301,10 +1323,9 @@ export class Gatekeeper {
       return this.to('climb');
     }
     if (s.kind === 'lava') return;
-    this.top = s.kind === 'top' ? s.top : null;
+    this.top = s.top;
     this.stance = bearing(this.course.way(this.course.long, _a));
-    if (s.kind === 'top') this.mid.set(s.top.c.x, s.top.c.top, s.top.c.z);
-    else this.mid.copy(s.at);
+    this.touchdown(s.top, _a.setY(0).normalize(), this.mid);
     this.fell = 4;
     this.to('land');
   }
@@ -1324,7 +1345,7 @@ export class Gatekeeper {
     this.k.foot = 0.8;
     this.upright(skiff);
   }
-  /** On its feet: sees where you are, and on open ground walks a few steps that way first. */
+  /** On its feet: sees where you are, and where there is room walks a few steps that way first. */
   private upright(skiff: PlayerSkiff) {
     this.to('stand');
     this.plant(0, true);
@@ -1337,21 +1358,12 @@ export class Gatekeeper {
     this.plan = [this.owed === 'storm' ? 'storm' : this.draw(['spit', 'breath', 'lob', 'lunge'])];
     if (this.owed === 'storm') this.owed = null;
     this.flee = this.reeled = false;
-    if (this.top || this.plan[0] === 'storm') return;
-    let best = 0;
-    for (let i = 0; i < 14; i++) {
-      const to = this.stance + rand(-1.3, 1.3);
-      flat(to, _a);
-      let far = 0;
-      while (far < 42 && this.crags.even(this.mid.x + _a.x * (far + 7), this.mid.z + _a.z * (far + 7))) far += 7;
-      // toward you, but not under you
-      _b.copy(this.mid).addScaledVector(_a, far);
-      const c = far * (0.6 + Math.cos(apart(to, bearing(_c.subVectors(skiff.mark, this.mid))))) - Math.max(0, 40 - Math.hypot(_b.x - skiff.mark.x, _b.z - skiff.mark.z));
-      if (far < 14 || c <= best) continue;
-      best = c;
-      this.stroll.copy(_b);
-      this.walking = true;
-    }
+    if (!this.top?.broad || this.plan[0] === 'storm') return;
+    // across to the side you are on
+    const c = this.top.c;
+    _a.set(skiff.mark.x - c.x, 0, skiff.mark.z - c.z).setLength(c.r - 19);
+    this.stroll.set(c.x + _a.x, c.top, c.z + _a.z);
+    this.walking = this.stroll.distanceTo(this.mid) > 7;
   }
   /** Walking, or turning round where it stands to keep you in front of it. */
   private footwork(dt: number, skiff: PlayerSkiff) {
@@ -1388,6 +1400,7 @@ export class Gatekeeper {
     for (const l of this.body.legs) this.crumble(l.foot, l.fore ? 10 : 14, 18);
     this.burstOff(this.mid.setY(p.y - STAND), UP, 0.7);
     this.jolt(p, 0.8, game);
+    this.before = this.top;
     this.top = null;
     this.to(this.away ? 'exit' : 'cross');
   }

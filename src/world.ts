@@ -26,7 +26,7 @@ import { Vents } from './vents';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LAKES, LINKS, RIVER_RINGS, SHELLS, TURRETS, moat, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, ISLETS, KEEPER, LINKS, RIVER_RINGS, ROOSTS, SHELLS, TURRETS, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -438,6 +438,8 @@ export class WorldBuilder {
   keepouts: [number, number, number, number][];
   readonly islands: Island[];
   readonly drafts: Draft[];
+  /** Where the Guardian lands and climbs. */
+  readonly roosts: Collider[] = [];
   /** Openings in the cloud layer: x, z, radius. */
   readonly wells: THREE.Vector3[];
   private readonly wellR: number[];
@@ -610,7 +612,7 @@ export class WorldBuilder {
   lavaDepth(x: number, z: number) {
     return CFG.lavaY - this.bedAt(x, z);
   }
-  /** The rock itself, which lies under the lava in the rivers and lakes. */
+  /** The rock itself, which lies under the lava where there is some. */
   private bedAt(x: number, z: number) {
     const { n, size } = FLOOR,
       u = clamp((x / size + 0.5) * (n - 1), 0, n - 1.001),
@@ -762,9 +764,8 @@ export class WorldBuilder {
       C = Math.cos(yaw);
     return smooth(25 + pad, 13 + pad, Math.abs(dx * C - dz * S)) * smooth(62 + pad, 46 + pad, Math.abs(dx * S + dz * C));
   }
-  /** Shapes the canyon: stepped ledges and mesas, two winding rivers, a ring of lava with a lake wherever it meets a river,
-      a great lake in the middle, and walls that close it all in under the clouds. Under the three shelves the floor is left
-      as it always was, because the caverns there are built to it. */
+  /** Shapes the canyon: a sea of lava from wall to wall, with the ground under the three shelves standing out of it, because the
+      caverns there are built to it, a couple of islets, and walls that close it all in under the clouds. */
   carve() {
     const { n, size, bed, river, rim } = FLOOR,
       shelves = this.islands.filter(i => i.kind === 'shelf');
@@ -773,20 +774,14 @@ export class WorldBuilder {
         const x = (i / (n - 1) - 0.5) * size,
           z = (j / (n - 1) - 0.5) * size + CFG.middle;
         let open = 1;
-        for (const s of shelves) open = Math.min(open, smooth(s.R * 0.92, s.R * 1.24, len(x - s.x, z - s.z)));
+        for (const s of shelves) open = Math.min(open, smooth(s.R * 0.84, s.R * 1.04, len(x - s.x, z - s.z) + (fbm(x * 0.05 + 11, z * 0.05 + 2) - 0.5) * 16));
         let h = bed + (fbm(x * 0.013 + 5, z * 0.013) - 0.5) * 30 + (fbm(x * 0.05 + 7, z * 0.05) - 0.5) * 9;
-        // tables of high ground and shallow basins between them, so the floor has places to climb over and drop into
-        const lift = fbm(x * 0.0075 + 31, z * 0.0075 + 17);
-        h += (smooth(0.54, 0.6, lift) * 15 - smooth(0.46, 0.38, lift) * 5) * open;
         h = lerp(h, Math.round(h / 7) * 7, lerp(0.6, 0.82, open));
         const a = Math.abs(x - riverA(z)) * 0.9,
           b = Math.abs(z - riverB(x)) * 0.9,
-          out = len(x, z - CFG.middle),
-          ragged = (fbm(x * 0.028 + 11, z * 0.028 + 2) - 0.5) * 2;
-        let wet = smooth(27, 9, Math.abs(out - moat(Math.atan2(z - CFG.middle, x))) + ragged * 7);
-        for (const [lx, lz, lr] of LAKES) wet = Math.max(wet, smooth(lr + 9, lr - 9, len(x - lx, z - lz) + ragged * 15));
-        wet *= open;
-        h = lerp(h, river, Math.max(smooth(34, 13, a), smooth(30, 11, b), wet));
+          out = len(x, z - CFG.middle);
+        h = lerp(h, river, Math.max(smooth(34, 13, a), smooth(30, 11, b), open));
+        for (const [ix, iz, r] of ISLETS) h = lerp(h, CFG.lavaY + 4, smooth(r + 7, r - 2, len(x - ix, z - iz) + (fbm(x * 0.09, z * 0.09 + 3) - 0.5) * 9));
         for (const l of this.lanes) h = lerp(h, l[3], this.inLane(l, x, z));
         const r = out + (fbm(x * 0.02, z * 0.02 + 8) - 0.5) * 90;
         this.bed[j * n + i] = Math.min(lerp(h, rim, smooth(CFG.bounds - 25, CFG.bounds + 85, r)), rim);
@@ -822,6 +817,7 @@ export class WorldBuilder {
               [p, r, q],
               [q, r, s],
             ]) {
+              if (Math.max(u.y, v.y, w.y) < CFG.lavaY - 3) continue; // nobody can see it down there
               nrm.crossVectors(_v1.subVectors(v, u), _v2.subVectors(w, u)).normalize();
               const y = (u.y + v.y + w.y) / 3;
               c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
@@ -868,79 +864,116 @@ export class WorldBuilder {
         tower(x, z, 4 + rng() * 2.5, this.floor(x, z) - 3, this.bellyAt(isl, out) + 2, 0.72);
       }
     }
-    for (let k = 0, made = 0; k < 400 && made < 30; k++) {
-      const a = rng() * TAU,
-        d = Math.sqrt(rng()) * (CFG.bounds - 10),
-        x = Math.cos(a) * d,
-        z = Math.sin(a) * d + CFG.middle,
-        y = this.floor(x, z),
-        r = 6 + rng() * 8;
-      if (y < CFG.lavaY + 4 || y > -92 || this.lanes.some(q => this.inLane(q, x, z, r + 2) > 0) || !this.free(x, z, r + 6))
-        continue;
-      if (this.islands.some(i => i.kind === 'shelf' && len(i.x - x, i.z - z) < i.R + r + 8)) continue;
-      made++;
-      tower(x, z, r, y - 4, y + 22 + rng() * 40, 0.8);
-    }
-    // rock stacks standing in the lakes: cover in the middle of open lava
-    LAKES.forEach(([lx, lz, lr], i) => {
-      for (let k = 0, made = 0; k < 60 && made < (i ? 3 : 7); k++) {
-        const a = rng() * TAU,
-          d = lerp(0.3, 0.86, rng()) * lr,
-          x = lx + Math.cos(a) * d,
-          z = lz + Math.sin(a) * d,
-          r = 3.6 + rng() * 3.6;
-        if (
-          this.bed[Math.round(((z - CFG.middle) / size + 0.5) * (n - 1)) * n + Math.round((x / size + 0.5) * (n - 1))] > CFG.lavaY - 4 ||
-          this.lanes.some(q => this.inLane(q, x, z, r + 6) > 0) ||
-          this.drafts.some(q => len(q.x - x, q.z - z) < q.r + r + 12) ||
-          !this.free(x, z, r + 13)
-        )
-          continue;
-        made++;
-        tower(x, z, r, CFG.lavaY - 7, CFG.lavaY + 13 + rng() * 30, 0.7);
-      }
-    });
-    this.still.cliff.push(b.build());
-    // what was built down here: tall rune stones standing guard round the great lake, and a broken colonnade on the shore
-    // of each of the others
     const ruin = new GeoBatch(rng),
       glyph = new GeoBatch(rng),
-      [hx, hz, hr] = LAKES[0],
-      dry = (x: number, z: number, pad: number) =>
-        this.roof(x, z, -112) === Infinity &&
+      /** Open lava, this far clear of everything that matters: what there is to fight, the ways up, the rings and the roosts. */
+      clear = (x: number, z: number, pad: number) =>
+        this.floor(x, z) <= CFG.lavaY &&
+        this.lavaDepth(x, z) > 4 &&
+        this.roof(x, z, -112) > -50 &&
         !this.lanes.some(q => this.inLane(q, x, z, pad) > 0) &&
-        !this.drafts.some(q => len(q.x - x, q.z - z) < q.r + pad + 4) &&
+        !this.drafts.some(q => len(q.x - x, q.z - z) < q.r + pad + 22) &&
+        !ROOSTS.some(q => len(q[0] - x, q[1] - z) < q[2] + pad + 38) &&
         this.free(x, z, pad);
     ruin.patina = true;
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * TAU + 0.2;
-      for (let out = hr + 2; out < hr + 40; out += 4) {
-        const x = hx + Math.cos(a) * out,
-          z = hz + Math.sin(a) * out;
-        if (this.floor(x, z) < CFG.lavaY + 2 || !dry(x, z, 7)) continue;
-        this.monolith(ruin, glyph, x, z, 24 + rng() * 12, 3.3 + rng() * 0.8, true);
+    for (const q of ROOSTS) this.roost(b, ruin, glyph, q);
+    // a few slender stacks for cover, far enough apart that you always see lava between them
+    for (let k = 0, made: [number, number][] = []; k < 900 && made.length < 10; k++) {
+      const a = rng() * TAU,
+        d = 70 + rng() * 200,
+        x = Math.cos(a) * d,
+        z = Math.sin(a) * d + CFG.middle,
+        r = 3.8 + rng() * 2.6;
+      if (!clear(x, z, r + 5) || len(KEEPER[0] - x, KEEPER[2] - z) < 72 || made.some(q => len(q[0] - x, q[1] - z) < 62)) continue;
+      made.push([x, z]);
+      tower(x, z, r, CFG.lavaY - 7, CFG.lavaY + 18 + rng() * 26, 0.7);
+    }
+    // crags along the foot of the walls, behind everything
+    for (let k = 0; k < 20; k++) {
+      const a = ((k + rng() * 0.7) / 20) * TAU,
+        d = CFG.bounds - 6 + rng() * 26,
+        x = Math.cos(a) * d,
+        z = Math.sin(a) * d + CFG.middle,
+        y = Math.max(this.floor(x, z), CFG.lavaY);
+      if (y < -92) tower(x, z, 9 + rng() * 9, y - 7, y + 26 + rng() * 38, 0.8);
+    }
+    this.still.cliff.push(b.build());
+    // what was built down here, before the lava rose: a ring of rune stones, standing in it now
+    for (let k = 0; k < 9; k++)
+      for (let d = 268; d < 312; d += 6) {
+        const a = (k / 9) * TAU + 0.15,
+          x = Math.cos(a) * d,
+          z = Math.sin(a) * d + CFG.middle;
+        if (!clear(x, z, 5)) continue;
+        this.monolith(ruin, glyph, x, z, 26 + rng() * 12, 3.3 + rng() * 0.8, true);
         break;
       }
-    }
-    for (const [lx, lz, lr] of LAKES.slice(1)) {
-      const a0 = Math.atan2(lz - CFG.middle, lx) + (rng() - 0.5),
-        N = 7;
-      for (let k = 0; k < N; k++) {
-        const a = a0 + (k - (N - 1) / 2) * 0.24;
-        for (let out = lr + 4; out < lr + 34; out += 4) {
-          const x = lx + Math.cos(a) * out,
-            z = lz + Math.sin(a) * out;
-          if (this.floor(x, z) < CFG.lavaY + 2 || !dry(x, z, 4)) continue;
-          const broken = rng() < 0.45;
-          this.column(ruin, x, z, broken ? 5 + rng() * 7 : 17, 1.7, broken);
-          break;
-        }
-      }
-    }
     this.still.ruin.push(ruin.build());
     this.still.glyph.push(glyph.build());
     this.rng = shared;
     for (let k = 0; k < 42480; k++) shared();
+  }
+
+  /** One of the Guardian's roosts: a crag of basalt columns standing in the lava, capped with a great disc of cut stone, gold round its
+      edge and runes under that. The top is flat, so that every claw has something to stand on. */
+  private roost(b: GeoBatch, ruin: GeoBatch, glyph: GeoBatch, [x, z, r, tall]: (typeof ROOSTS)[number]) {
+    const rng = this.rng,
+      top = CFG.lavaY + tall,
+      foot = CFG.lavaY - 7,
+      cap = top - 4.6,
+      broad = tall < 30,
+      from = b.pos.length,
+      cut = ruin.pos.length,
+      rock = [0x7d6272, 0x8d6e74, 0x6a5266],
+      // the core, out from the middle at each height
+      rows: [y: number, r: number][] = broad
+        ? [[foot, r * 1.05], [cap + 0.4, r * 0.95]]
+        : [[foot, r * 1.1], [CFG.lavaY + tall * 0.45, r * 0.96], [cap + 0.4, r * 1.02]];
+    for (let k = 0; k < rows.length - 1; k++) {
+      const [y0, r0] = rows[k],
+        [y1, r1] = rows[k + 1];
+      b.add(cyl(r1, r0, y1 - y0 + 0.4, 13), M(x, (y0 + y1) / 2, z, 0, rng() * 6), rock[k], { rough: 1.4, jitter: 0.12 });
+    }
+    // columns of basalt packed round it, as lava leaves when it cools slowly: broken off at different heights. The tall
+    // ones stand up sheer, because it climbs with its belly to the rock
+    const prism = new THREE.CylinderGeometry(1, 1.04, 1, 6, 1, true).toNonIndexed(),
+      lid = new THREE.CircleGeometry(1, 6, Math.PI / 2).rotateX(-Math.PI / 2).translate(0, 0.5, 0).toNonIndexed();
+    for (const [ring, n] of (broad ? [[1.03, 19], [1.2, 13]] : [[0.98, 17], [1.26, 13], [1.52, 8]]).entries()) {
+      const [out, many] = n,
+        turn = rng() * 6;
+      for (let k = 0; k < many; k++) {
+        const a = turn + ((k + rng() * 0.35) / many) * TAU,
+          d = out * r,
+          w = broad ? 3.6 + rng() * 1.6 : (ring ? 3.8 : 3.1) + rng() * 0.9,
+          up = broad ? (ring ? 0.12 + rng() * 0.3 : 0.4 + rng() * 0.32) : [0.8 + rng() * 0.12, 0.08 + rng() * 0.16, 0.03 + rng() * 0.08][ring],
+          h = tall * up - (foot - CFG.lavaY),
+          at = M(x + Math.sin(a) * d, foot + h / 2, z + Math.cos(a) * d, (rng() - 0.5) * 0.05, a, (rng() - 0.5) * 0.05, w, h, w),
+          tone = rock[(rng() * 3) | 0];
+        b.add(prism, at, tone, { jitter: 0.1 });
+        b.add(lid, at, tone, { jitter: 0.05 });
+      }
+    }
+    const spin = rng() * 6;
+    ruin.add(cyl(r * 1.07, r * 0.98, 2.5, 16), M(x, cap + 1.2, z, 0, spin), 0xcdb394, { rough: 0.25, moss: 0.3 });
+    ruin.add(cyl(r * 1.1, r * 1.1, 0.8, 16), M(x, cap + 2.8, z, 0, spin), 0xe0a356, { gold: 1 });
+    ruin.add(cyl(r * 1.03, r * 1.07, 1.4, 16), M(x, cap + 3.9, z, 0, spin), 0xd9bf9c, { rough: 0.12, moss: 0.2 });
+    const c = this.collide(x, z, r * 1.08, top, foot - 6);
+    c.faces = [...b.pos.slice(from), ...ruin.pos.slice(cut)];
+    this.roosts.push(c);
+    // inlaid in the top: a ring of gold, and a ring of runes inside it
+    ruin.add(new THREE.RingGeometry(r * 0.8, r * 0.87, 16).rotateX(-Math.PI / 2), M(x, top + 0.05, z, 0, spin), 0xe0a356, { gold: 1 });
+    ruin.add(new THREE.RingGeometry(r * 0.3, r * 0.34, 16).rotateX(-Math.PI / 2), M(x, top + 0.05, z, 0, spin), 0xe0a356, { gold: 1 });
+    for (let k = 0; k < 16; k++) {
+      const f = M(x, top + 0.02, z, 0, spin + (k / 16) * TAU).multiply(M(0, 0, r * 0.57));
+      glyph.add(box(0.36, 0.12, r * 0.2), f, 0xffffff, { jitter: 0.3 });
+      glyph.add(box(r * 0.12, 0.12, 0.34), f.clone().multiply(M(k % 2 ? r * 0.05 : -r * 0.05, 0, k % 3 ? r * 0.06 : -r * 0.05)), 0xffffff, { jitter: 0.3 });
+    }
+    for (let k = 0; k < 16; k++) {
+      const a = spin + ((k + 0.5) / 16) * TAU,
+        f = M(x, cap + 1.3, z, 0, a).multiply(M(0, 0, r * 1.035 * Math.cos(Math.PI / 16), 0.07));
+      glyph.add(box(0.26, 1.5, 0.14), f.clone().multiply(M(0, 0, 0)), 0xffffff, { jitter: 0.3 });
+      glyph.add(box(1.2, 0.24, 0.14), f.clone().multiply(M(k % 2 ? 0.45 : -0.45, k % 3 ? 0.35 : -0.35, 0)), 0xffffff, { jitter: 0.3 });
+    }
   }
 
   sky() {
@@ -1883,7 +1916,7 @@ export class WorldBuilder {
     this.falls.forEach((f, i) => this.feet[i].set(f.x, f.z));
     this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
   }
-  /** Vents along the lava's edge, clear of the ring lanes, the wind columns, the shelves and everything there is to fight. */
+  /** Vents out in the lava and along its edge, clear of the roosts, the ring lanes, the wind columns, the shelves and everything there is to fight. */
   vents() {
     const rng = seeded(5150),
       list: Plume[] = [],
@@ -1894,7 +1927,7 @@ export class WorldBuilder {
             x = Math.cos(a) * d,
             z = Math.sin(a) * d + CFG.middle,
             deep = this.lavaDepth(x, z);
-          if (deep < -2.5 || deep > 2.5 || this.roof(x, z, -112) < Infinity) continue;
+          if (deep < -2.5 || this.roof(x, z, -112) < Infinity || ROOSTS.some(q => len(q[0] - x, q[1] - z) < q[2] + 34)) continue;
           if (this.lanes.some(q => this.inLane(q, x, z, clear * 0.5) > 0) || this.drafts.some(q => len(q.x - x, q.z - z) < q.r + clear + 6)) continue;
           if (CRYSTALS.slice(0, CANYON).some(q => len(q[0] - x, q[1] - z) < 30 + clear) || TURRETS.some(q => q[2] < 0 && len(q[0] - x, q[1] - z) < 14 + clear)) continue;
           if (len(KEEPER[0] - x, KEEPER[2] - z) < 40 || list.some(q => len(q.x - x, q.z - z) < (q.kind === kind ? apart : 24))) continue;
