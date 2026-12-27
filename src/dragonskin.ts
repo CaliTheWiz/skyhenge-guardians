@@ -8,7 +8,7 @@
    Its head and jaw are made the same way, finer. What stands on the skin, the horns, claws, crest, frill, wings and the
    blade at the end of its tail, is added to the same mesh and moves with the skin under it. */
 import * as THREE from 'three';
-import { TAU, clamp, hash2, lerp, smooth } from './config';
+import { TAU, clamp, lerp, smooth } from './config';
 import { ECL, TIME } from './textures';
 import { patinaMaterial } from './patina';
 
@@ -419,7 +419,7 @@ export const zone = (z: number) => (z > 3 ? 0 : z > -15 ? 1 : z > -37 ? 2 : 3);
 export const CROWN = 4;
 
 const ROUND = 26; // scales round the trunk
-const VERY = 0.62; // the size of a cell of the block, across the body
+const VERY = 0.78; // the size of a cell of the block, across the body
 
 /** The trunk and legs. */
 function body(m: Mesher) {
@@ -431,9 +431,9 @@ function body(m: Mesher) {
     zs: number[] = [];
   for (let z = 34; z > -77; z -= VERY * 1.15 * Math.max(0.28, tight(z))) zs.push(z);
   const nz = zs.length,
-    half = 17,
+    half = Math.ceil(10.6 / VERY),
     nx = half * 2,
-    ny = 48,
+    ny = Math.ceil(29.8 / VERY),
     low = -20.6,
     f = new Float32Array(nx * ny * nz),
     X = (i: number) => (i - half + 0.5) * VERY,
@@ -447,9 +447,15 @@ function body(m: Mesher) {
     for (let j = 0; j < ny; j++) {
       const y = Y(j) * s,
         far = !legs && Math.abs(y - _b[2]) > reach;
+      let d = 9,
+        skip = 0;
       for (let i = half; i < nx; i++) {
-        const x = X(i) * s,
+        const x = X(i) * s;
+        // well away from the surface, the next few along can't be near it either
+        if (skip-- <= 0) {
           d = far || (!legs && x > reach) ? 9 : hide(x, y, z);
+          skip = Math.floor(Math.abs(d) / (VERY * s * 1.5)) - 2;
+        }
         f[i + (j + k * ny) * nx] = f[nx - 1 - i + (j + k * ny) * nx] = d;
       }
     }
@@ -579,15 +585,21 @@ function skull(m: Mesher, lower: boolean) {
       return Math.max(d, y - top);
     },
     F = lower ? under : upper,
-    cell = 0.27,
-    lo: P3 = [-4.6, lower ? -4.6 : -3.4, -3.4],
-    nx = 35,
-    ny = lower ? 18 : 30,
-    nz = 67,
+    cell = 0.32,
+    nx = 30,
+    lo: P3 = [((1 - nx) / 2) * cell, lower ? -4.6 : -3.4, -3.4],
+    ny = lower ? 16 : 26,
+    nz = 57,
     f = new Float32Array(nx * ny * nz);
   for (let k = 0; k < nz; k++)
     for (let j = 0; j < ny; j++)
-      for (let i = 0; i <= nx >> 1; i++) f[i + (j + k * ny) * nx] = f[nx - 1 - i + (j + k * ny) * nx] = F(Math.abs(lo[0] + (i + 0.0) * cell), lo[1] + j * cell, lo[2] + k * cell);
+      for (let i = nx >> 1, d = 0, skip = 0; i < nx; i++) {
+        if (skip-- <= 0) {
+          d = F(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+          skip = Math.floor(Math.abs(d) / (cell * 1.5)) - 2;
+        }
+        f[i + (j + k * ny) * nx] = f[nx - 1 - i + (j + k * ny) * nx] = d;
+      }
   const { pts, quads } = nets(nx, ny, nz, f, (i, j, k) => V3(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell)),
     A = (x: number, y: number, z: number) => F(Math.abs(x), y, z),
     bone = lower ? BONES.jaw : BONES.head,
@@ -1116,5 +1128,3 @@ export function dragonSkin() {
     skin: patinaMaterial('cloth', { flatShading: false, side: THREE.DoubleSide, roughness: 0.75 }, { wear: 0, dirt: 0 }, webbed, 'dragonweb'),
   };
 }
-/** Unused by the game itself: a stable random number for a place, for whoever wants to mark the hide. */
-export const mottle = (a: number, b: number) => hash2(a, b);

@@ -596,7 +596,12 @@ export class Gatekeeper {
   }
   /** Open air round a point on its way. Close over the lava only counts against it where it doesn't mean to go in, and it only
       comes that low to do that. */
-  private readonly space = (x: number, y: number, z: number) => (y < CFG.lavaY + 28 ? 40 : this.crags.room(x, y, z));
+  private readonly space = (x: number, y: number, z: number) => {
+    if (y >= CFG.lavaY + 28) return this.crags.room(x, y, z);
+    // on its way in or out of the lava only the shore and the pillars count, not the lava itself
+    const shore = this.world.ground(x, z, y + 12);
+    return Math.min(shore > CFG.lavaY ? Math.max(0, y - shore) : 40, this.crags.room(x, CFG.lavaY + 40, z));
+  };
   /** Settles a flight from here: past you or round you on the way if there is time for it, to the best of some places. */
   private chart(skiff: PlayerSkiff, sites: readonly Site[], tour: boolean) {
     const p = V().copy(this.pos),
@@ -725,7 +730,6 @@ export class Gatekeeper {
     }
     return (this.last = 'spit');
   }
-  /** Under the lava and out of sight: decides what it will do next and where it will come up to do it. */
   /** Under the lava and out of sight: decides what it will do next and where it will come up to do it. */
   private surface(skiff: PlayerSkiff) {
     const rage = this.rage,
