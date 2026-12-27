@@ -425,8 +425,6 @@ export class GameManager {
   /** Cursor position from the middle of the window, -1 to 1. Steers the view when the browser won't capture the mouse. */
   readonly cursor = { x: 0, y: 0 };
   lookSpeed = 1;
-  /** 1, or -1 when the player likes pulling back to climb. */
-  lookUp = 1;
   private lockTries = 0;
   freedAt = 0;
   bay: BombBay;
@@ -1230,7 +1228,7 @@ export class GameManager {
       if (!this.fsm.inControl || this.touch.on) return;
       const k = LOOK.sens * this.lookSpeed;
       if (Math.abs(e.movementX) < LOOK.jump && Math.abs(e.movementY) < LOOK.jump)
-        this.rig.gaze(e.movementX * k, -e.movementY * k * this.lookUp);
+        this.rig.gaze(e.movementX * k, -e.movementY * k);
       if (len(e.movementX, e.movementY) > 12) this.face.at = null; // a firm hand on the mouse takes the view back
     });
     this.listenTo(document, 'mouseleave', () => (this.cursor.x = this.cursor.y = 0));
@@ -1297,22 +1295,6 @@ export class GameManager {
     } catch {
       /* storage blocked */
     }
-    const flip = getEl<HTMLInputElement>('invertY');
-    try {
-      if (localStorage.getItem('skyhenge-invert') === '1') this.lookUp = -1;
-    } catch {
-      /* storage blocked */
-    }
-    flip.checked = this.lookUp < 0;
-    this.listenTo(flip, 'change', () => {
-      this.lookUp = flip.checked ? -1 : 1;
-      flip.blur();
-      try {
-        localStorage.setItem('skyhenge-invert', flip.checked ? '1' : '0');
-      } catch {
-        /* storage blocked */
-      }
-    });
     speed.value = String(this.lookSpeed);
     const fill = () => speed.style.setProperty('--v', String((this.lookSpeed - 0.2) / 2.8)); // how much of the line is lit
     fill();
@@ -1398,7 +1380,7 @@ export class GameManager {
         turn = LOOK.edgeTurn * this.lookSpeed * dt;
       this.rig.gaze(
         Math.sign(x) * smooth(LOOK.edge, 1, Math.abs(x)) * turn,
-        -Math.sign(y) * smooth(LOOK.edge + 0.1, 1, Math.abs(y)) * turn * 0.6 * this.lookUp,
+        -Math.sign(y) * smooth(LOOK.edge + 0.1, 1, Math.abs(y)) * turn * 0.6,
       );
     }
     this.touch.merge(i, dt);
