@@ -50,7 +50,7 @@ export const drive = (g: GameManager, inp: FlightInput, { fly, aim, swing: w, fi
   if (!inp.throttle) inp.throttle = -shape(fly.y, dead);
   w.set(damp(w.x, shape(aim.x, dead, TOUCH.aimCurve), 18, dt), damp(w.y, shape(aim.y, dead, TOUCH.aimCurve), 18, dt));
   const k = g.lookSpeed * (g.lock ? TOUCH.hold : 1) * dt;
-  g.rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k * g.lookUp);
+  g.rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k);
   if (g.lock && fire) track(g.rig, g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * len(w.x, w.y)) * dt, 1 - Math.exp(-8 * dt));
 };
 /** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
