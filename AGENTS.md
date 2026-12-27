@@ -260,6 +260,15 @@ purpose:
 - **Judge a skin from behind first.** Pose it through the game's own camera (`LOOK_SHIP=vanguard:relic LOOK_VIEWS=chase
   node tests/look.mjs`) before polishing the side that only the menu shows. A skin that is still from there will read as
   stiff however good it looks side on.
+- **The regular Hammer is built like the tool** (`src/hammer.ts`): a stone hammerhead across the bow with a striking face at
+  each end, a short haft, and one low square furnace at the stern. It used to be a body between two turning ring drives,
+  and from behind, where the player always sees it, that is the Arrow and the Needle too. So it has no ring drives: leave
+  round engines on the sides to those two. What moves is six trip-hammers that pound faster with speed, furnace slats that
+  open, and a head that is thrust forward in a charge. Stay low at the stern, or it hides the head, which is what makes the
+  ship readable. It is 12 moving pieces.
+- **From behind, every ship needs an outline no other ship has.** Wings over two rings, a crossbar and a square, a flat
+  delta, a ring, four discs, and a small bird on swept wings are taken. Check a new one in black and white through the
+  `chase` view of `tests/look.mjs`, next to the others.
 - **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
   wrist, and beat eight to eleven times a second. That is near the limit: at 30 frames a second it leaves three poses to a
