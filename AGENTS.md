@@ -34,6 +34,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
+| `vents` | All six vents are plugged and still until the Stone Serpent goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
@@ -103,7 +104,7 @@ purpose:
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
   canyon crystals and the Stone Serpent, then six crystals on the islands and the Sky Titan. A lost run can continue from
   either boss or from the islands.
-- **The clouds stay sealed** and the wind columns stay off until the Stone Serpent goes free.
+- **The clouds stay sealed** and the ways up stay shut until the Stone Serpent goes free (see [Volcanic vents](#volcanic-vents)).
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
@@ -165,6 +166,25 @@ purpose:
 - **Pink has to stay pink.** The first version of the hot light took most of the blue out, and the crystals and shackles you are
   meant to shoot went the colour of the rock. Check them after any change to that light.
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
+
+### Volcanic vents
+
+- **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the serpent was free came out of
+  nowhere, and pale green air didn't belong over lava. Now each one has a stone chimney that is there from the start, stopped
+  with a plug, so you see early on that something is shut and learn later what opened it. All of it is in `src/vents.ts`.
+- **What you see says what it does.** Plugged: dark slabs with fire in the cracks, embers spat out of them, runes that smoulder
+  orange. Freeing the serpent makes the plugs shake and groan; the vent it leaves over blows as it passes, and the rest follow, the
+  nearest first. Open: runes in the serpent's green and a column of fire that cools to the same green where the wind takes over.
+- **They must not be taken for the steam and smoke**, which are only scenery. Those are soft puffs that drift. A vent has a stone
+  mouth, a straight column with threads winding up it, and reaches the clouds.
+- The column is laid over the picture as well as added to it. Light alone was lost against the lava behind it.
+- **Let go inside a vent and it holds you.** At full speed a ship crosses one in under half a second, which is too short to be
+  carried, so with the stick at rest a vent draws the ship to its middle (`ventAt`). Touch the stick and it is yours again. It is
+  the only thing that moves a ship with the stick at rest, and it never does so away from a vent.
+- The chimneys count as ground (`floor` in `src/world.ts`), so a ship rides up and over them instead of crashing into a wall. They are
+  added after the rest of the map is laid out, or everything on it would move.
+- Above the clouds the wind columns are as they were.
+- `vent` and `strain` in `src/audio.ts` have not been heard by anyone yet.
 
 ### Bosses
 

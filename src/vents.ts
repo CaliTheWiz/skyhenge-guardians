@@ -385,7 +385,7 @@ export class Vents {
             float r=mix((.25+.75*aSeed.w)*aAt.w, aAt.w*(.15+.8*sqrt(aSeed.w)), open);
             float a=mix(-ca, aSeed.y*6.28318+up*.045, open);
             vec3 o=aAt.xyz+vec3(cos(a)*r, up+mix(${DOME.toFixed(1)}*(1.-aSeed.w*aSeed.w),0.,open), sin(a)*r);
-            float size=mix(.13,.17+aSeed.w*.16,open), a1=smoothstep(0.,.08,t)*smoothstep(1.,.6,t)*step(t*tall,b*tall*1.05+99.*(1.-open));
+            float size=mix(.16,.14+aSeed.w*.14,open), a1=smoothstep(0.,.08,t)*smoothstep(1.,.6,t)*step(t*tall,b*tall*1.05+99.*(1.-open));
             vec4 p=viewMatrix*vec4(o,1.);
             float d=-p.z;
             vec2 v=(viewMatrix*vec4(0.,1.,0.,0.)).xy; // stretched along the way it flies
@@ -399,7 +399,9 @@ export class Vents {
           varying vec2 vP;
           varying vec3 vC;
           void main(){
-            float k=max(1.-vP.x*vP.x,0.)*max(1.-vP.y*vP.y,0.);
+            // a hot head with a tail that thins out below it
+            float along=vP.y*.5+.5, x=abs(vP.x)/max(along,.08);
+            float k=max(1.-x*x,0.)*along*along*smoothstep(1.,.8,along)*1.7;
             gl_FragColor=vec4(vC*k,1.);
           }
         `,

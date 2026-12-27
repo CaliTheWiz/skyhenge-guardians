@@ -720,6 +720,11 @@ export class WorldBuilder {
     }
     return 0;
   }
+  /** The open vent whose rising air a point is in or right beside, below the clouds. */
+  ventAt(x: number, y: number, z: number) {
+    if (!this.airways || y > CFG.seaY) return null;
+    return this.airways.list.find(v => v.blow > 0.35 && y > v.y - 2 && len(x - v.x, z - v.z) < v.r * 1.5) ?? null;
+  }
   /** Height to build at: the island in hand, or the canyon floor. */
   private lay(x: number, z: number) {
     return this.on ? this.islandHeight(this.on, x, z) : this.floor(x, z);
