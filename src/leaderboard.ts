@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / leaderboard.ts
+/* SKYHENGE GUARDIANS / leaderboard.ts
    Top pilots, kept in this device's own storage. Nothing is sent anywhere.
    Leaderboard holds the scores. BoardPanel draws them. BestRun holds the fastest full clear. */
 import { BOARD, CHASSIS_CONFIGS, DEV_TARGETS, fmtTime } from './config';

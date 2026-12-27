@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / crags.ts
+/* SKYHENGE GUARDIANS / crags.ts
    The canyon as something forty metres long has to know it: how far any point is from rock, where the lava is deep enough to
    come up through, and the roosts it lands on and climbs. */
 import * as THREE from 'three';

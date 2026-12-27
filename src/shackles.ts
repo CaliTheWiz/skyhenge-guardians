@@ -1,5 +1,5 @@
-/* SKYHENGE WARRIORS / shackles.ts
-   What holds the Sky Guardian, and all of it is the Void Titan's work: four spiked collars bolted round its body, a tight one round
+/* SKYHENGE GUARDIANS / shackles.ts
+   What holds the Sky Dragon, and all of it is the Void Titan's work: four spiked collars bolted round its body, a tight one round
    its neck with a great crystal standing up behind its head, and long chains from each to the next. It goes where the dragon's body
    goes (dragon.ts). Each collar that breaks bursts in half, and its chains let go at both ends and fall. */
 import * as THREE from 'three';
@@ -264,7 +264,7 @@ const TURNS = [0, 0.5, -0.4, 0.3];
 export class Shackles {
   /** The middle of the crystal behind its head: what to shoot at the end. */
   readonly nape = new THREE.Vector3();
-  /** The tip of it, the highest point of the whole Guardian. */
+  /** The tip of it, the highest point of the whole Dragon. */
   readonly crown = new THREE.Vector3();
   private readonly collars: Collar[];
   private readonly choker: { hub: THREE.Object3D; spire: THREE.Object3D; halves: Prop[]; gems: Prop[]; held: boolean };

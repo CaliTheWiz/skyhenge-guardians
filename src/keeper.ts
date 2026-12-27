@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / keeper.ts
+/* SKYHENGE GUARDIANS / keeper.ts
    The Gatekeeper: the old dragon that guards the sky, older than the islands, shackled in corrupted crystal and made to hold the
    clouds shut. This file is its mind: where it goes and what it does there. dragon.ts turns that into a moving body.
 

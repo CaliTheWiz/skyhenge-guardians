@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / glasswing.ts
+/* SKYHENGE GUARDIANS / glasswing.ts
    Glasswing, the Spark's relic skin: a dragonfly with wings of stained glass. Only a skin: nothing here changes how the ship
    flies, shoots or gets hit.
    Each wing is a net of gold veins with a pane of coloured glass in every cell, cut in three lengths so it bends as it

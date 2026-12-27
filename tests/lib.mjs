@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT = path.join(ROOT, '.test-build');
 export const SHOTS = path.join(ROOT, 'shots');
-const BASE = '/skyhenge-warriors/';
+const BASE = '/skyhenge-guardians/';
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',

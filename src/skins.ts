@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / skins.ts
+/* SKYHENGE GUARDIANS / skins.ts
    Which skins have been earned and which are worn, kept on this device. Every ship starts with its own craft; its relic
    comes with beating the Aether Warden in it. */
 import type { ChassisId, Skin } from './types';

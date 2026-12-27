@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / titan.ts
+/* SKYHENGE GUARDIANS / titan.ts
    The house style of the Void Titan (the Aether Warden in the code), and the shapes that everything of its is carved from: the
    Titan itself (warden.ts), the enemies that serve it (foes.ts, the sentinels in entities.ts) and its crystals.
      void    a dark full of stars, edged in cold violet light. It is what wears the armour: there is nobody inside. It is also

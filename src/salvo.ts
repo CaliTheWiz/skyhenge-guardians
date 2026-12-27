@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / salvo.ts
+/* SKYHENGE GUARDIANS / salvo.ts
    What the three bombs that strike at once are drawn with: ribbons of light, tongues of fire and a molten rock.
      Kestrel    eight seekers, each drawing a ribbon behind it, that burst forward in a cone of splinters
      Scarab     a cracked, burning rock that goes up in fire, which cools to smoke, and throws out lumps of lava

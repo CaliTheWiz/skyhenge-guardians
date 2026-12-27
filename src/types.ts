@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / types.ts
+/* SKYHENGE GUARDIANS / types.ts
    Shapes shared between modules. Types only: nothing here reaches the build. */
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
