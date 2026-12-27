@@ -1560,6 +1560,7 @@ export class WorldBuilder {
   buildRings() {
     const b = new GeoBatch(this.rng),
       n = 16;
+    b.patina = true;
     for (let i = 0; i < n; i++) {
       if (i === 6) continue;
       const a = ((i + 0.5) / n) * TAU,
@@ -1571,6 +1572,31 @@ export class WorldBuilder {
         { rough: 0.16, moss: 0.3 },
       );
     }
+    // gold bands round the big stones and a gold line round the inside of the rest; a rune on both faces of each small one.
+    // These draw their numbers from elsewhere, so that they don't move the map
+    const seed = b.rng,
+      runes: Part[] = [];
+    b.rng = seeded(88);
+    for (let i = 0; i < n; i++) {
+      if (i === 6) continue;
+      const a = ((i + 0.5) / n) * TAU,
+        big = i % 4 === 0,
+        at = M(Math.cos(a) * 8.6, Math.sin(a) * 8.6, 0, 0, 0, a - Math.PI / 2 + ((i % 3) - 1) * 0.04),
+        wide = ((TAU * 8.6) / n) * 0.88;
+      if (big) for (const s of [-1, 1]) b.add(box(0.34, 2.36, 2.36), at.clone().multiply(M(s * 0.86, 0, 0)), 0xe0a356, { gold: 1 });
+      else b.add(box(wide * 0.96, 0.16, 1.76), at.clone().multiply(M(0, -0.62, 0)), 0xe0a356, { gold: 1 });
+      if (big) b.add(cyl(0.3, 0.5, 0.3, 4), at.clone().multiply(M(0, 0, 1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 }).add(cyl(0.5, 0.3, 0.3, 4), at.clone().multiply(M(0, 0, -1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 });
+      else
+        for (const s of [-1, 1])
+          for (const [x, y, w, h, r] of [
+            [-0.5, 0.12, 0.13, 0.86, 0],
+            [0.5, 0.12, 0.13, 0.86, 0],
+            [0, 0.12, 0.13, 0.98, i % 2 ? 0.8 : -0.8],
+            i % 3 ? [0, 0.12, 0.13, 0.98, i % 2 ? -0.8 : 0.8] : [0, 0.5, 0.7, 0.12, 0],
+          ])
+            runes.push([box(w, h, 0.1), at.clone().multiply(M(x, y, s * 0.84, 0, 0, r))]);
+    }
+    b.rng = seed;
     const n1 = this.rings.length,
       stone = (this.ringStones = new PropBatch(
         this.scene,
@@ -1579,7 +1605,7 @@ export class WorldBuilder {
         n1 + this.gates.length,
         { shadow: true, tint: true },
       )),
-      glow = new PropBatch(this.scene, new THREE.TorusGeometry(7.35, 0.13, 6, 56), new THREE.MeshBasicMaterial(), n1, {
+      glow = new PropBatch(this.scene, weld([[new THREE.TorusGeometry(7.35, 0.13, 6, 56)], ...runes]), new THREE.MeshBasicMaterial(), n1, {
         tint: true,
       }),
       disc = new PropBatch(
@@ -1594,12 +1620,13 @@ export class WorldBuilder {
           vertexShader: `
           attribute vec2 aState;
           varying vec2 vP,vS;
-          varying float vF;
+          varying float vF,vN;
           void main(){
             vP = uv*2.-1.;
             vS = aState;
             vec4 m = modelViewMatrix*instanceMatrix*vec4(position,1.);
             vF = exp(-dot(m.xyz,m.xyz)*.000012);
+            vN = mix(.12, 1., smoothstep(5., 24., -m.z)); // you fly through it as it flares, and must see where you come out
             gl_Position = projectionMatrix*m;
           }
         `,
@@ -1608,7 +1635,7 @@ export class WorldBuilder {
           uniform float uTime;
           varying vec2 vS;
           varying vec2 vP;
-          varying float vF;
+          varying float vF,vN;
           void main(){
             float uOn = vS.x, uPulse = vS.y, r = length(vP), a = atan(vP.y,vP.x);
             float w = fbm(vec2(a*1.6+uTime*.5, r*4.-uTime*1.4)) ;
@@ -1616,7 +1643,7 @@ export class WorldBuilder {
             float v = rim*rim*(.20+w*.65) + smoothstep(.62,.8,w)*.10*r;
             v += uPulse*(1.-abs(r-(1.-uPulse))*3.)*.9*step(0.,1.-abs(r-(1.-uPulse))*3.);
             vec3 c = mix(vec3(.25,1.25,1.1), vec3(1.9,1.35,.6), uPulse);
-            gl_FragColor = vec4(c*v*uOn*vF, 1.);
+            gl_FragColor = vec4(c*v*uOn*vF*mix(1.,vN,uPulse), 1.);
           }
         `,
         }),
@@ -2042,8 +2069,8 @@ export class WorldBuilder {
       const s = r.disc.data.aState,
         k = (s[0] = damp(s[0], Math.max(on, r.pulse), 6, dt));
       s[1] = r.pulse;
-      if (r.glow) r.glow.tint.setRGB(lerp(0.5 * k, 3.4, r.pulse), lerp(2.3 * k, 2.3, r.pulse), lerp(2 * k, 0.9, r.pulse));
-      if (r.stone) r.stone.rotation.z += dt * (0.12 + r.pulse * 2.6);
+      if (r.glow) r.glow.tint.setRGB(lerp(0.5 * k, 2.2, r.pulse), lerp(2.3 * k, 1.4, r.pulse), lerp(2 * k, 0.5, r.pulse));
+      if (r.stone && r.glow) r.glow.rotation.z = r.stone.rotation.z += dt * (0.12 + r.pulse * 2.6); // the runes are part of the glow
     }
   }
 }

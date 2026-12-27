@@ -1,14 +1,13 @@
 /* SKYHENGE WARRIORS / ordnance.ts
-   The energy bomb and the charges that refill it: what they look like and how they move. The rules live in GameManager. */
+   The energy bombs: what they look like and how they move. The rules live in GameManager, and the charges that refill them
+   are in pickups.ts. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, damp, rand, seeded, smooth } from './config';
-import { BARRELS, CHARGES, SHELLS } from './layout';
-import { carveGeometry } from './bake';
+import { CFG, TAU, clamp, rand, smooth } from './config';
 import { BlackHole, LittleSun } from './heavens';
-import { PLATE, patinaMaterial } from './patina';
+import { Pickups } from './pickups';
 import { Meteor, Salvo } from './salvo';
 import type { Ribbons } from './salvo';
-import { GeoBatch, M, ObjectPool, PropBatch, cyl } from './world';
+import { ObjectPool, PropBatch } from './world';
 import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Bomb, Charge, ChassisConfig, Missile, Shell, Target } from './types';
 
@@ -29,9 +28,7 @@ const _q = new THREE.Quaternion(),
   _side = new THREE.Vector3(),
   _turn = new THREE.Quaternion();
 const CORE = new THREE.Color(0.42, 0.95, 3.6),
-  HOOP = new THREE.Color(0.16, 0.5, 2.5),
-  SEEK = new THREE.Color(1, 2.6, 2.4),
-  ETHER = new THREE.Color(1.5, 3, 0.35);
+  SEEK = new THREE.Color(1, 2.6, 2.4);
 
 /** A seeker: a thin dart with swept wings, nose along +z. */
 const DART = () => {
@@ -51,10 +48,12 @@ export class BombBay {
   readonly fx: VFXPool;
   readonly world: WorldBuilder;
   readonly bombs: ObjectPool<Bomb>;
+  /** Charges, shells and jars of ether. */
+  readonly pickups: Pickups;
   readonly charges: Charge[];
   readonly missiles: ObjectPool<Missile>;
-  readonly barrels: Barrel[] = [];
-  readonly shells: Shell[] = [];
+  readonly barrels: Barrel[];
+  readonly shells: Shell[];
   /** One little sun and one black hole are built while the game loads, so their shaders are ready. A second one in the
       air at once is made when it is thrown, which costs nothing new: it shares the first one's shapes and shaders. */
   private readonly suns: LittleSun[];
@@ -72,11 +71,9 @@ export class BombBay {
     this.fx = fx;
     this.world = world;
     const size = 4,
-      spots = CHARGES.length + SHELLS.length + 1,
       glow = () => new THREE.MeshBasicMaterial({ fog: false }),
       seekers = CFG.missiles * 3,
-      cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size + spots, { tint: true }),
-      hoops = new PropBatch(scene, new THREE.TorusGeometry(1, 0.07, 5, 28), glow(), spots, { tint: true }),
+      cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size, { tint: true }),
       bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * CFG.seamMost * 3, { tint: true }),
       darts = new PropBatch(scene, DART(), glow(), seekers, { tint: true }),
       // light laid over the picture, so it can fade to nothing instead of to black
@@ -117,8 +114,6 @@ export class BombBay {
       sun: null,
       hole: null,
     }));
-    const at = CHARGES.map(([x, z, under, up]) => new THREE.Vector3(x, world.ground(x, z, under) + up, z));
-    at.push(new THREE.Vector3(world.gate.x, world.gate.y + 20, world.gate.z)); // the gap in the Sun Gate's crown
     this.missiles = new ObjectPool<Missile>(seekers, () => ({
       p: new THREE.Vector3(),
       v: new THREE.Vector3(),
@@ -128,70 +123,8 @@ export class BombBay {
       trail: new Float32Array(TRAIL * 3),
       n: 0,
     }));
-    this.stock(scene, world);
-    for (const s of this.shells) at.push(s.p.clone());
-    this.charges = at.map((p, i) => {
-      const shell = this.shells[i - (at.length - this.shells.length)] ?? null,
-        c = { p, shell, away: 0, core: prop(cores, CORE), hoop: prop(hoops, HOOP) };
-      c.core.position.copy(p);
-      c.hoop.position.copy(p);
-      return c;
-    });
-  }
-  /** Ether barrels in loose clusters, and the cracked shells. */
-  private stock(scene: THREE.Scene, world: WorldBuilder) {
-    const rng = seeded(515),
-      cage = new GeoBatch(rng, 0.42),
-      husk = new GeoBatch(rng),
-      total = BARRELS.reduce((n, b) => n + b[3], 0);
-    for (const y of [-1.05, 0, 1.05])
-      cage.add(new THREE.TorusGeometry(0.78, 0.11, 5, 12), M(0, y, 0, Math.PI / 2), 0xb98242, { jitter: 0.1 });
-    for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * TAU;
-      cage.add(cyl(0.08, 0.08, 2.3, 5), M(Math.cos(a) * 0.78, 0, Math.sin(a) * 0.78), 0x6d4a34);
-    }
-    // a hollow dome of blocks with gaps, so the glow inside leaks out
-    for (let r = 0; r < 4; r++) {
-      const el = [-0.35, 0.18, 0.66, 1.15][r],
-        n = [9, 9, 7, 3][r];
-      for (let k = 0; k < n; k++) {
-        const a = ((k + (r % 2) * 0.5) / n) * TAU,
-          w = ((TAU * Math.cos(el) * 2.9) / n) * 0.84;
-        husk.add(
-          new THREE.BoxGeometry(w, 1.42, 0.8),
-          M(Math.sin(a) * Math.cos(el) * 2.9, Math.sin(el) * 2.9, Math.cos(a) * Math.cos(el) * 2.9, -el, a),
-          [0xbfa58c, 0xa88f7c, 0xcab096][(rng() * 3) | 0],
-          { rough: 0.24, ao: 0.2, moss: 0.4, jitter: 0.1 },
-        );
-      }
-    }
-    const cages = new PropBatch(scene, carveGeometry(cage.build(), 0.08), patinaMaterial('metal', { metalness: 0.7 }, PLATE, null, 'prop'), total, {
-        shadow: true,
-      }),
-      ether = new PropBatch(scene, cyl(0.6, 0.6, 1.9, 9), new THREE.MeshBasicMaterial({ fog: false }), total, { tint: true }),
-      husks = new PropBatch(scene, carveGeometry(husk.build(), 0.2), patinaMaterial('stone', {}, { wear: 1, dirt: 1, moss: 0.4 }, null, 'prop'), SHELLS.length, {
-        shadow: true,
-      });
-    for (const [x, z, under, n] of BARRELS)
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * TAU + rng(),
-          r = 2.2 + rng() * 1.2,
-          px = x + Math.cos(a) * r,
-          pz = z + Math.sin(a) * r,
-          p = new THREE.Vector3(px, world.ground(px, pz, under) + 1.15, pz),
-          b = { p, alive: true, fuse: -1, cage: cages.add(), core: ether.add() };
-        b.cage.position.copy(p);
-        b.cage.rotation.set((rng() - 0.5) * 0.16, rng() * TAU, (rng() - 0.5) * 0.16);
-        b.core.position.copy(p);
-        b.core.quaternion.copy(b.cage.quaternion);
-        this.barrels.push(b);
-      }
-    for (const [x, z, under] of SHELLS) {
-      const s = { p: new THREE.Vector3(x, world.ground(x, z, under) + 1.4, z), hp: CFG.shellHP, hit: 0, body: husks.add() };
-      s.body.position.copy(s.p);
-      s.body.rotation.y = rng() * TAU;
-      this.shells.push(s);
-    }
+    this.pickups = new Pickups(scene, world, fx);
+    ({ barrels: this.barrels, shells: this.shells, charges: this.charges } = this.pickups);
   }
   reset() {
     this.due.length = 0;
@@ -201,16 +134,7 @@ export class BombBay {
       this.spend(m);
       m.n = 0;
     }
-    for (const c of this.charges) c.away = 0;
-    for (const b of this.barrels) {
-      b.alive = b.cage.visible = b.core.visible = true;
-      b.fuse = -1;
-    }
-    for (const s of this.shells) {
-      s.hp = CFG.shellHP;
-      s.hit = 0;
-      s.body.visible = true;
-    }
+    this.pickups.reset();
   }
   spend(m: Missile) {
     m.life = 0;
@@ -329,11 +253,7 @@ export class BombBay {
     }
     b.p.addScaledVector(b.v, dt);
   }
-  take(c: Charge) {
-    c.away = CFG.chargeBack;
-    c.core.visible = c.hoop.visible = false;
-  }
-  update(dt: number, ahead: number, t: number) {
+  update(dt: number, ahead: number, t: number, ship: THREE.Vector3) {
     for (let i = this.due.length - 1; i >= 0; i--) if ((this.due[i].t -= dt) <= 0) this.due.splice(i, 1)[0].go();
     for (const b of this.bombs.items) {
       b.sun?.update(dt); // also after its bomb is spent: the ending outlives it
@@ -362,53 +282,7 @@ export class BombBay {
       }
     });
     this.salvo.update(dt, r => this.trails(r));
-    const throb = 0.75 + 0.25 * Math.sin(t * 3.2);
-    for (const b of this.barrels) {
-      if (!b.alive) continue;
-      const k = b.fuse >= 0 ? 3 : throb;
-      b.core.tint.copy(ETHER).multiplyScalar(k);
-      b.core.scale.setScalar(b.fuse >= 0 ? 1.25 : 1);
-    }
-    for (const s of this.shells) {
-      if (s.hp <= 0) continue;
-      s.hit = damp(s.hit, 0, 12, dt);
-      s.body.scale.setScalar(1 + s.hit * 0.07);
-    }
-    this.charges.forEach((c, i) => {
-      if (c.away > 0) {
-        c.away -= dt;
-        if (c.away > 0) return;
-        this.fx.shock(c.p.x, c.p.y, c.p.z, 6, 0.4, 0.5, 1.1, 3, false);
-      }
-      c.away = 0;
-      c.core.visible = c.hoop.visible = true;
-      const bob = Math.sin(t * 1.8 + i * 2) * 0.5;
-      c.core.position.y = c.hoop.position.y = c.p.y + bob;
-      const sealed = c.shell !== null && c.shell.hp > 0;
-      c.hoop.visible = !sealed;
-      c.core.scale.setScalar((sealed ? 1.9 : 1.05) + Math.sin(t * 5 + i) * 0.12);
-      c.core.rotation.set(t * 1.1 + i, t * 1.6, 0);
-      c.hoop.scale.setScalar(2.5);
-      c.hoop.rotation.set(Math.sin(t * 0.9 + i) * 0.5, t * 1.4 + i, 0);
-      if (Math.random() < dt * 9) {
-        const a = rand(TAU);
-        this.fx.spark(
-          c.p.x + Math.cos(a) * 2.4,
-          c.p.y + bob + rand(-1, 1),
-          c.p.z + Math.sin(a) * 2.4,
-          0,
-          rand(1, 4),
-          0,
-          rand(0.5, 1.1),
-          rand(0.07, 0.14),
-          0.6,
-          1.3,
-          3.8,
-          -1,
-          0.5,
-        );
-      }
-    });
+    this.pickups.update(dt, t, ship);
   }
   /** The seekers' ribbons. One that has gone off is still reeled in from its far end. */
   private trails(r: Ribbons) {
@@ -423,38 +297,6 @@ export class BombBay {
       }
       r.end();
     }
-  }
-  /** A barrel going up: a green-gold gout, meant to be seen from across the arena. */
-  gout(p: THREE.Vector3, floor: number) {
-    const fx = this.fx,
-      R = CFG.barrelBlast;
-    fx.flash(p.x, p.y, p.z, 17, 0.22, 3, 3.4, 1);
-    fx.shock(p.x, p.y, p.z, R * 1.4, 0.42, 1.6, 2.6, 0.5, false);
-    if (p.y - floor < R) fx.shock(p.x, floor + 0.6, p.z, R * 1.6, 0.5, 1.8, 2.4, 0.5);
-    fx.light(p.x, p.y + 1, p.z, 0xd8ff6a, 420, 0.5);
-    for (let i = 0; i < 60; i++) {
-      const a = rand(TAU),
-        y = rand(-0.3, 1),
-        h = Math.sqrt(1 - y * y),
-        v = rand(14, 52);
-      fx.spark(
-        p.x,
-        p.y,
-        p.z,
-        Math.cos(a) * h * v,
-        y * v,
-        Math.sin(a) * h * v,
-        rand(0.3, 0.9),
-        rand(0.1, 0.24),
-        2.2 + rand(1.6),
-        3,
-        0.5,
-        14,
-        2.4,
-      );
-    }
-    for (let i = 0; i < 8; i++)
-      fx.puff(p.x, p.y, p.z, rand(-13, 13), rand(0, 12), rand(-13, 13), rand(0.6, 1.2), rand(1, 2.2), 0.5, 0.52, 0.3);
   }
   /** What each bomb is while it flies and while it hangs. None is another one recoloured:
       swarm  a small bright pod, gone in a blink as it opens

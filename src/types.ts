@@ -246,8 +246,20 @@ export interface Charge {
   away: number;
   /** The shell it is sealed in, if any. */
   readonly shell: Shell | null;
-  readonly core: Prop;
-  readonly hoop: Prop;
+  /** Seconds since it was last collected. */
+  since: number;
+  /** How far the claws are open, how far it has risen out of its shell, and how far its stones have gone round. */
+  open: number;
+  lift: number;
+  turn: number;
+  readonly root: THREE.Object3D;
+  readonly ring: THREE.Object3D;
+  readonly gem: Prop;
+  readonly halo: Prop;
+  readonly caps: Prop[];
+  readonly claws: Prop[];
+  readonly tablets: Prop[];
+  readonly runes: Prop[];
 }
 /** One of the Kestrel's seekers. */
 export interface Missile extends PoolableEntity {
@@ -273,7 +285,10 @@ export interface Shell {
   readonly p: THREE.Vector3;
   hp: number;
   hit: number;
-  readonly body: Prop;
+  readonly body: THREE.Object3D;
+  /** In the order they come off, and how many are still on. */
+  readonly plates: Prop[];
+  left: number;
 }
 export interface Soul extends PoolableEntity {
   readonly p: THREE.Vector3;
