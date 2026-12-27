@@ -303,6 +303,11 @@ purpose:
   straight up in profile to you, so their upper half stands sheer: a stair of columns there kept its claws off the rock. The four
   broad ones it lands on at the edge and crosses on foot. It likes one you are already looking at, and not the one it was on last.
   A foot stays where it was put down until the body has gone past it.
+- **Its head and the crystal stay under the clouds** (`ROOF` in `src/keeper.ts`), or its face, and the thing to shoot, would be hidden
+  when it matters most. The tall roosts are 43 m for that reason, the neck stoops as it nears the roof, and for the rain of
+  fire, which it calls down with its head thrown right back, it goes to a broad roost.
+- **You can never see into it.** Its hide is drawn from outside only, which is cheaper, so every part has to be wound outward (the `vents`
+  test checks) and the lens is moved out of its body when you fly right up to it (`clear` in `src/dragon.ts`).
 - **It comes up a long way from where it went in** (`SWIM` in `src/keeper.ts`: 110 m, or 85 when it hunts), with a line of sparks
   running there over its back, so it reads as having swum. Nearer than that it looked as if it had only turned round.
 - **It goes in and comes up only through open lava** (`open` in `src/crags.ts`): 26 m clear all round of shore, stacks, vents, rings

@@ -574,7 +574,7 @@ function body(m: Mesher) {
         made.set(key, i2);
         return i2;
       });
-    m.quad(c[0], c[1], c[2], c[3]);
+    m.quad(c[3], c[2], c[1], c[0]); // the slices run from nose to tail, against z, which would leave every face looking inward
   }
 }
 

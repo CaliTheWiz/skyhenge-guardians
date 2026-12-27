@@ -52,7 +52,7 @@ const SWIM = 110;
 /** On its feet: half of how far its hips are behind its chest, how far up the ladder its chest is when it takes hold of a wall,
     how fast it walks, and how long it crouches before it springs off. */
 const HALF = 9.5,
-  HOLD_AT = 23,
+  HOLD_AT = 26,
   WALK = 10,
   CROUCH = 0.95;
 /** Dust and broken rock off the canyon's pillars and floor: lighter than the rock itself, or it can't be seen against it. */
@@ -73,6 +73,8 @@ const MOVES: Record<SerpentMove, { want: number; high: number; reach: number }> 
   hunt: { want: 0, high: 46, reach: 999 },
   storm: { want: 100, high: 42, reach: 999 },
 };
+/** As high as the tip of its crystal and the top of its head may come in the fight: the clouds hang in rags to a little above this. */
+const ROOF = CFG.seaY - 13;
 /** Somewhere to end a flight. */
 type Site = { kind: 'lava'; pool: Pool } | { kind: 'top'; top: Top } | { kind: 'wall'; top: Top; side: THREE.Vector3; ladder: Course };
 /** Lobbed lava: how many gobs can be in the air, how hard they fall, how wide each lands and how long it burns there. */
@@ -558,6 +560,7 @@ export class Gatekeeper {
         const { c } = top,
           near = rate(c.x, c.z, 80, c.top + 34) + (top === this.before ? 60 : 0);
         if (top === this.top) continue;
+        if (kind === 'top' && this.owed === 'storm' && !top.broad) continue;
         if (kind === 'top') out.push({ c: near, site: () => ({ kind, top }) });
         else
           for (const side of top.sides) {
@@ -599,10 +602,11 @@ export class Gatekeeper {
     } else {
       const at = this.touchdown(site.top, way, _b),
         S = V().copy(at).addScaledVector(way, HALF),
-        y = at.y + STAND;
-      put(S, -62, y + 14);
-      put(S, -30, y + 12);
-      put(S, -7, y + 9);
+        y = at.y + STAND,
+        low = site.top.broad ? 1 : 0.6; // on to a tall one it comes in flatter: the clouds are just above it
+      put(S, -62, y + 14 * low);
+      put(S, -30, y + 12 * low);
+      put(S, -7, y + 9 * low);
       put(S, 16, y + 4);
     }
   }
@@ -695,13 +699,14 @@ export class Gatekeeper {
       r = Math.random();
     let kind: Site['kind'] = 'lava';
     // the first time it leaves by air it goes to climb, so that every fight has that in it. After that, rock as often as not,
-    // and never the same kind of place twice running. A rain of fire it likes to call down from high up
+    // and never the same kind of place twice running. For a rain of fire it throws its head right back, so it takes a broad
+    // roost for that: on a tall one its head would be up in the clouds
     if (storm || (cross && !this.flee && !this.owed)) {
-      if (!this.landed) kind = 'wall';
-      else if (storm) kind = r < 0.5 ? 'top' : 'wall';
+      if (storm) kind = 'top';
+      else if (!this.landed) kind = 'wall';
       else if (this.mode === 'stand') kind = r < 0.65 ? 'lava' : 'top';
       else kind = r < 0.3 ? 'lava' : r < 0.6 ? 'wall' : 'top';
-      if (kind === this.lastSite) kind = !storm ? 'lava' : kind === 'top' ? 'wall' : 'top';
+      if (kind === this.lastSite && !storm) kind = 'lava';
     } else if (r < 0.4) {
       // hurt, it may drag itself on to a roost instead of going under
       kind = r < 0.2 ? 'wall' : 'top';
@@ -1052,7 +1057,7 @@ export class Gatekeeper {
           hover = near * 0.8;
           effort = Math.max(effort, near);
           arch = lerp(0.42, 0.7, near);
-          a.pitch = lerp(a.pitch, 0.6, near);
+          a.pitch = lerp(a.pitch, s.kind === 'top' && !s.top.broad ? 0.32 : 0.6, near);
           a.roll *= 1 - near;
           if (c.left < 30) k.legs = 'reach';
           if (end) this.arriveOn(s);
@@ -1127,7 +1132,7 @@ export class Gatekeeper {
         p.set(this.float.x.x, p.y - this.fell * dt, this.float.x.z);
         k.v.set(this.float.v.x, -this.fell, this.float.v.z);
         k.hipsAt.copy(p).addScaledVector(d, -HALF * 2);
-        a.pitch = 0.4;
+        a.pitch = this.top?.broad ? 0.4 : 0.3;
         a.roll = 0;
         a.yaw = this.stance;
         hover = 0.7;
@@ -1200,7 +1205,7 @@ export class Gatekeeper {
         spread = this.stun > 0 ? 0.5 : proud || this.phase === 'leaving' ? 1 : this.move ? 0.62 : this.stamp > 0 ? 0.9 : 0.12;
         raise = proud || this.move || this.phase === 'leaving' ? 0.75 : 0;
         effort = 0;
-        arch = lerp(0.95, 0.35, spent);
+        arch = lerp(this.top?.broad ? 0.95 : 0.4, 0.35, spent);
         limp = Math.max(limp, spent * 0.5);
         k.legs = 'hang';
         k.threat = this.move ? 1 : proud * 0.6;
@@ -1355,8 +1360,9 @@ export class Gatekeeper {
     this.walking = this.turning = false;
     this.plan.length = 0;
     if (this.phase === 'leaving') return;
-    this.plan = [this.owed === 'storm' ? 'storm' : this.draw(['spit', 'breath', 'lob', 'lunge'])];
-    if (this.owed === 'storm') this.owed = null;
+    const storm = this.owed === 'storm' && this.top?.broad;
+    this.plan = [storm ? 'storm' : this.draw(['spit', 'breath', 'lob', 'lunge'])];
+    if (storm) this.owed = null;
     this.flee = this.reeled = false;
     if (!this.top?.broad || this.plan[0] === 'storm') return;
     // across to the side you are on
@@ -1854,7 +1860,7 @@ export class Gatekeeper {
     let rate = 3.2;
     if (here) {
       _a.copy(s).sub(this.mouth).normalize();
-      if (this.move === 'lob') _a.setY(_a.y + 0.9).normalize();
+      if (this.move === 'lob') _a.setY(_a.y + (m === 'stand' && !this.top?.broad ? 0.3 : 0.9)).normalize();
       else if (this.move === 'storm') _a.multiplyScalar(0.3).setY(1).normalize();
       if (this.stun > 0 || this.winded > 0) _a.setY(_a.y - (this.stun > 0 ? 0.8 : 0.35)).normalize();
       if (this.walking && m === 'stand') _a.lerp(flat(this.stance, _b), 0.5).normalize();
@@ -1872,6 +1878,10 @@ export class Gatekeeper {
     else if (m === 'climb') {
       _b.copy(k.v).normalize();
       _a.copy(s).sub(this.pos).normalize().multiplyScalar(0.45).add(_b).normalize();
+      // its head goes over the edge first, and in across the top: straight on up is into the clouds
+      const { top, side } = this.site as Extract<Site, { kind: 'wall' }>,
+        over = smooth(2, 9, this.mouth.y - top.c.top);
+      _a.lerp(_b.copy(side).multiplyScalar(-1).setY(lerp(0.1, -0.6, k.stoop)), over).normalize();
     } else {
       // it looks into its turns, and now and then across at you as it goes by
       this.course.way(this.course.s + 16 + this.speed * 0.5, _a);
@@ -1884,6 +1894,14 @@ export class Gatekeeper {
       if (m === 'spring') _a.setY(_a.y - 0.1).normalize();
       rate = m === 'lunge' ? 5 : 2.6;
     }
+    // under the clouds it keeps its head and the crystal out of them, or it would be fighting with its face hidden
+    let stoop = 0;
+    if (this.phase === 'fight' && m !== 'under' && m !== 'dive') {
+      const peak = Math.max(this.mouth.y + 3, this.body.shackles.crown.y);
+      stoop = clamp((peak - ROOF + 10) / 8, 0, 1);
+    }
+    k.stoop = damp(k.stoop, stoop, stoop > k.stoop ? 7 : 1.2, dt);
+    if (k.stoop > 0.01 && m !== 'climb') _a.setY(lerp(_a.y, Math.min(_a.y, -0.1), k.stoop)).normalize();
     // its eyes are on you whenever they can be
     if (this.active) k.eye.copy(s);
     else k.eye.copy(this.mouth).addScaledVector(_a, 60);

@@ -95,6 +95,8 @@ export interface Drive {
   /** Neck: how far it is drawn up into its S, and how far it is drawn back to strike (below 0, thrown forward). */
   arch: number;
   pull: number;
+  /** How far it keeps its neck down because of the clouds just above it. */
+  stoop: number;
   gape: number;
   heat: number;
   /** How far its body sinks between its legs, or gathers to spring. */
@@ -129,6 +131,7 @@ export const drive = (): Drive => ({
   legs: 'trail',
   arch: 0.4,
   pull: 0,
+  stoop: 0,
   gape: 0,
   heat: 0,
   crouch: 0,
@@ -437,7 +440,8 @@ export class Dragon {
     if (off > most) look.copy(slew(fwd, look, most, up));
     // looking back over its shoulder, there is no room left to draw its neck up as well
     drawn *= 1 - 0.75 * smooth(0.7, 1.5, off);
-    arch *= 1 - 0.3 * smooth(0.9, 1.6, off);
+    arch = lerp(arch * (1 - 0.3 * smooth(0.9, 1.6, off)), -0.3, k.stoop);
+    drawn *= 1 - 0.8 * k.stoop;
     // its crown stays up, leaning with the body, whatever it looks at; looking straight along that, it keeps its own
     const top = _d.copy(Y).lerp(up, lerp(0.35, 0.75, k.foot)).normalize(),
       steep = Math.abs(top.dot(look));
@@ -907,6 +911,26 @@ export class Dragon {
     }
     return deep;
   }
+  /** Moves the lens out of its body, neck, legs and wing arms: from in there its hide is all backs of faces, which are not drawn. */
+  clear(p: THREE.Vector3) {
+    if (p.distanceToSquared(this.bones[BONES.chest].position) > 120 * 120) return;
+    for (let k = 0; k < 4; k++) {
+      let deep = 0;
+      for (const [a, b, ra, rb] of BULK) {
+        const A = this.bones[a].position,
+          d = _a.subVectors(this.bones[b].position, A),
+          t = clamp(_b.subVectors(p, A).dot(d) / (d.lengthSq() || 1), 0, 1);
+        _b.addScaledVector(d, -t);
+        const far = _b.length(),
+          q = lerp(ra, rb, t) + 0.8 - far;
+        if (q <= deep || far < 0.01) continue;
+        deep = q;
+        _c.copy(_b).multiplyScalar(1 / far);
+      }
+      if (!deep) return;
+      p.addScaledVector(_c, deep);
+    }
+  }
 }
 /** The bones down the middle of it, from head to tail. */
 const LINE = [BONES.head, ...[...BONES.neck].reverse(), BONES.chest, BONES.loin, BONES.hips, ...BONES.tail];
@@ -921,6 +945,13 @@ const FLESH: (readonly [bone: number, r: number])[] = [
   [BONES.loin, 7],
   [BONES.hips, 6.6],
   ...BONES.tail.map(b => [b, build(REST[b].z)[1] + 1.4] as const),
+];
+const THICK = new Map(FLESH);
+/** All of it that has an inside, as lengths from bone to bone, and how thick it is at either end. */
+const BULK: (readonly [from: number, to: number, r0: number, r1: number])[] = [
+  ...LINE.slice(1).map((b, i) => [LINE[i], b, THICK.get(LINE[i])!, THICK.get(b)!] as const),
+  ...BONES.legs.flatMap(({ joints: j }) => j.slice(1).map((b, i) => [j[i], b, [3.6, 2.6, 1.8, 1.8][i], [2.6, 1.8, 1.8, 1.8][i]] as const)),
+  ...BONES.wings.flatMap(({ arm: [a, b, c] }) => [[a, b, 2.6, 2] as const, [b, c, 2, 1.6] as const]),
 ];
 export const LONG = REST[BONES.head].z + 13 - REST[BONES.tail[TAIL]].z + TAIL_BLADE;
 /** Swings one direction toward another, by no more than an angle. */

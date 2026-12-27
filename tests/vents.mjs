@@ -124,6 +124,23 @@ export default async ({ browser, url }) => {
     await begin(page, 'keeper');
     await run(page, 500);
     check((await vents(page)).every(v => v.blow === 0), 'they stay plugged while the Guardian fights');
+    // a part whose faces are wound the wrong way still looks right from afar: only the light on it says which way is out
+    const inward = await page.evaluate(() => {
+      const { position: p, normal: n } = game.keeper.body.meshes[0].geometry.attributes,
+        ix = game.keeper.body.meshes[0].geometry.index.array,
+        V = game.skiff.pos.constructor,
+        [a, b, c, m] = [new V(), new V(), new V(), new V()];
+      let bad = 0;
+      for (let i = 0; i < ix.length; i += 3) {
+        a.fromBufferAttribute(p, ix[i]);
+        b.fromBufferAttribute(p, ix[i + 1]).sub(a);
+        c.fromBufferAttribute(p, ix[i + 2]).sub(a);
+        m.fromBufferAttribute(n, ix[i]);
+        if (b.cross(c).dot(m) < 0) bad++;
+      }
+      return bad / (ix.length / 3);
+    });
+    check(inward < 0.01, `every part of the Guardian faces outward (${(inward * 100).toFixed(2)}% does not)`);
     await hang(page, 4, 70, 22, await wayIn(page, 4, 70, 22));
     const log = await page.evaluate(() => {
       const k = game.keeper,

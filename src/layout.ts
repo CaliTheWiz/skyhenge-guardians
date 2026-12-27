@@ -75,15 +75,16 @@ export const ISLETS: readonly (readonly [x: number, z: number, r: number])[] = [
   [214, 44, 10],
 ];
 /** The Guardian's roosts: x, z, radius of the top, and its height over the lava. The only rock it lands on, each set where it has
-    open lava all round to come in over, nothing low overhead, and a clear view of it from every side. The tall ones it climbs;
+    open lava all round to come in over, nothing low overhead, and a clear view of it from every side. The tall ones it climbs, and they are as
+    tall as they can be with its head and the crystal behind it still under the clouds;
     the broad ones it lands on and crosses on foot. Between them there is always one a good distance from wherever you are. */
 export const ROOSTS: readonly (readonly [x: number, z: number, r: number, tall: number])[] = [
   // tall
-  [100, 182, 17, 51],
-  [242, -28, 17.5, 54],
-  [-218, -72, 17.5, 55],
-  [-168, 172, 17, 51],
-  [70, -266, 17, 52],
+  [100, 182, 17, 43],
+  [242, -28, 17.5, 43],
+  [-218, -72, 17.5, 43],
+  [-168, 172, 17, 43],
+  [70, -266, 17, 43],
   // broad
   [160, 72, 25, 13],
   [-22, 66, 24, 12],

@@ -118,6 +118,8 @@ export class CameraRig {
   s: Record<RigAxis, SpringState>;
   eye: THREE.Vector3;
   look: THREE.Vector3;
+  /** How far the Guardian's body has pushed the lens aside. */
+  readonly shove = new THREE.Vector3();
   trauma: number;
   kick: number;
   clock: number;
@@ -168,6 +170,7 @@ export class CameraRig {
   }
   reset() {
     this.trauma = this.kick = 0;
+    this.shove.set(0, 0, 0);
     this.endT = 0;
     this.snap = true;
     this.yaw = 0;
@@ -235,6 +238,12 @@ export class CameraRig {
       if (!W.solid(P.x, P.y - 0.6, P.z) && P.y < W.roof(P.x, P.z, p.y) - 0.7) break;
     }
     const floor = W.ground(P.x, P.z, p.y) + 1.5;
+    if (P.y < floor) P.y = floor;
+    // and stays outside the Guardian: moved over quickly, but never in one jump
+    const out = _v1.copy(P);
+    g.keeper.body.clear(out);
+    this.shove.lerp(out.sub(P), 1 - Math.exp(-16 * sdt));
+    P.add(this.shove);
     if (P.y < floor) P.y = floor;
     L.copy(P).addScaledVector(F, 30); // the crosshair is always dead ahead of the lens
     this.snap = false;
