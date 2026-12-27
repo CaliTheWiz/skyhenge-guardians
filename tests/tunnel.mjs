@@ -106,7 +106,7 @@ export default async ({ browser, url }) => {
         check(r.lift > 20, `${ship}, ${how}: the vent carries it up`);
         if (how !== 'learner') continue;
         check(r.broke.every(a => a < 8) && r.took, `${ship}: guns break the crystal, a jar the rock, a bomb the great crystal, after ${r.broke.map(a => a.toFixed(1))} s, and the charge is taken: ${r.took}`);
-        const words = ['fly', 'rings', 'crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'falling in'],
+        const words = ['imprisoned', 'fly', 'rings', 'crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'falling in'],
           order = words.map(w => r.said.findIndex(q => q.includes(w)));
         check(r.said.length === words.length && order.every((q, i) => q === i), `${ship}: every line is said once, in order ${order}`);
       }
@@ -132,7 +132,13 @@ export default async ({ browser, url }) => {
             game.openPanel(true);
             game.showTab('tabHelp');
           });
-          await page.waitForTimeout(500); // it slides in
+          // the menu fades in over the flight, which takes a while here
+          await page.waitForFunction(() => {
+            const e = document.getElementById('retrain');
+            e.scrollIntoView();
+            const b = e.getBoundingClientRect();
+            return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+          }, null, { timeout: 9000 }).catch(() => {});
           const box = await page.evaluate(() => {
             const e = document.getElementById('retrain');
             e.scrollIntoView();
