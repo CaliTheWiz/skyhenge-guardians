@@ -235,6 +235,9 @@ purpose:
 - **The Needle has to be seen to dart.** The camera stays nearer its station than the ship (`seen` in `FLIGHT`), so a flick
   crosses about a quarter of an upright phone's screen. With the camera glued to the ship, the world jumps instead. Small
   pushes are answered more than the stick's soft middle would give, because this ship is about placing it exactly.
+- **The Needle's wings sweep back and bend.** Swept forward, they looked as if they were on the wrong way round. Swept back
+  but flat, they would be the Arrow's, so they rise from the shoulder, bend, and drop to the tip. From behind that bend is
+  what tells the two apart.
 - **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
   coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.

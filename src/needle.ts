@@ -1,6 +1,6 @@
 /* SKYHENGE WARRIORS / needle.ts
    The Needle and its relic skin, the Rubythroat.
-     Needle      a tiny skiff behind a gold needle longer than itself, on short wings swept forward
+     Needle      a tiny skiff behind a gold needle longer than itself, on short thin wings swept back like a scythe
      Rubythroat  only a skin: a hummingbird, which hangs nose up when it hovers and beats its wings fast but plainly:
                  solid feathers, never streaks or a blur
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
@@ -122,17 +122,23 @@ export function needleCraft(mats: HullMaterials): Hull {
     wings = sides.map(k => {
       const mount = y.hinge(k * SHOULDER[0], SHOULDER[1], SHOULDER[2]),
         g = y.hinge(0, 0, 0, mount),
-        A: Chord = [0.2, -0.35, 0.6, 0.12, 0],
-        B: Chord = [1.35, -1.15, -0.15, 0.07, 0],
-        C: Chord = [2.4, -2.1, -1.55, 0.02, 0];
-      // the wings sweep forward, and flex a little as it flies
+        // thin blades swept back like a scythe: up from the shoulder, over a bend, and down again to the tip
+        A: Chord = [0.16, -0.62, 0.5, 0.13, 0],
+        B: Chord = [0.95, -0.28, 0.66, 0.08, 0.34],
+        C: Chord = [1.8, 0.46, 1.12, 0.05, 0.4],
+        D: Chord = [2.5, 1.62, 1.78, 0.02, 0.16],
+        edge = (c: Chord) => V(k * c[0], c[4] + 0.03, c[1]);
       y.piece(g, b => {
         panel(b.paint, k, A, B, TURQ, PEARL);
-        panel(b.paint, k, B, C, DEEP, PEARL);
-        rod(b.gold, V(k * A[0], 0.03, A[1]), V(k * B[0], 0.03, B[1]), 0.045, 0.035, WHITE, 5);
-        rod(b.gold, V(k * B[0], 0.03, B[1]), V(k * C[0], 0.03, C[1]), 0.035, 0.015, WHITE, 5);
-        b.glow.add(box(1.0, 0.04, 0.05), M(k * 0.95, 0.09, -0.3, 0, k * 0.62), WHITE);
-        b.gem.add(new THREE.OctahedronGeometry(0.09, 0), M(k * C[0], 0.02, (C[1] + C[2]) / 2, 0, 0, 0, 1, 0.7, 2), WHITE);
+        panel(b.paint, k, B, C, TURQ, PEARL);
+        panel(b.paint, k, C, D, DEEP, PEARL);
+        rod(b.gold, edge(A), edge(B), 0.05, 0.045, WHITE, 5);
+        rod(b.gold, edge(B), edge(C), 0.045, 0.035, WHITE, 5);
+        rod(b.gold, edge(C), edge(D), 0.035, 0.012, WHITE, 5);
+        const from = V(k * 1.0, 0.45, 0.12),
+          to = V(k * 1.75, 0.47, 0.76);
+        rod(b.glow, from, to, 0.028, 0.02, WHITE, 4);
+        b.gem.add(new THREE.OctahedronGeometry(0.1, 0), M(k * B[0], B[4] + 0.07, 0.0, 0, 0, 0, 1, 0.7, 1.8), WHITE);
       });
       return { k, g };
     });
@@ -142,7 +148,7 @@ export function needleCraft(mats: HullMaterials): Hull {
     drives.forEach((d, i) => (d.rotation.z = (i ? 1 : -1) * m.t * (3 + m.boost * 8)));
     for (const s of wings) {
       const lean = m.steer * s.k;
-      s.g.rotation.set(0, -s.k * m.boost * 0.3, s.k * (0.04 + Math.sin(w) * 0.05 + lean * 0.12 - m.rise * 0.06));
+      s.g.rotation.set(0, -s.k * m.boost * 0.18, s.k * (0.04 + Math.sin(w) * 0.05 + lean * 0.12 - m.rise * 0.06));
     }
   });
 }
