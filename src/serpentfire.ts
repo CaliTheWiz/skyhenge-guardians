@@ -55,7 +55,7 @@ export class Jet {
     this.dirs = Array.from({ length: NODES }, () => new THREE.Vector3(0, 0, 1));
     this.mat = new THREE.ShaderMaterial({
       ...LAID,
-      side: THREE.DoubleSide,
+      side: THREE.BackSide, // one wall of it is enough, and it can fill the screen: the far one shows from inside as well
       uniforms: {
         uTime: TIME,
         uMouth: { value: new THREE.Vector3() },
@@ -128,6 +128,10 @@ export class Jet {
     this.mat.uniforms.uSpan.value.set(0, 0, reach, wide);
     this.mat.uniforms.uSky.value = sky ? 1 : 0;
     this.mesh.visible = true;
+  }
+  /** Still pouring out of the mouth. */
+  get live() {
+    return this.on;
   }
   /** The mouth shuts, and what has left it flies on. */
   stop() {

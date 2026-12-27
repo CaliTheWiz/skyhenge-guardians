@@ -8,9 +8,8 @@
    Its head and jaw are made the same way, finer. What stands on the skin, the horns, claws, crest, frill, wings and the
    blade at the end of its tail, is added to the same mesh and moves with the skin under it. */
 import * as THREE from 'three';
-import { TAU, clamp, lerp, smooth } from './config';
+import { CFG, TAU, clamp, lerp, smooth } from './config';
 import { ECL, TIME } from './textures';
-import { patinaMaterial } from './patina';
 
 type P3 = readonly [number, number, number];
 export const sides = [1, -1] as const;
@@ -74,6 +73,38 @@ export const BONES = {
     const a = FRILL_AT(i);
     return [side * Math.cos(a) * 2.5, 0.4 + Math.sin(a) * 2.6, 6 + NECK * NECK_GAP + 0.2];
   })),
+};
+/** The four toes of a paw, from the inside out: which way each points, and how long it is. */
+export const DIGITS: readonly (readonly [yaw: number, long: number])[] = [
+  [-0.55, 0.92],
+  [-0.16, 1.1],
+  [0.24, 1.08],
+  [0.66, 0.88],
+];
+const SOLE = -19.6; // the ground under it at rest
+/** A place on a toe, at rest: how far along it, and how high. */
+const onToe = ({ joints, side, fore }: LegBones, d: number, f: number, h: number): P3 => {
+  const a = REST[joints[fore ? 2 : 3]],
+    k = fore ? 1 : 1.12,
+    [yaw, long] = DIGITS[d],
+    L = long * k * 1.15;
+  return [a.x + Math.sin(yaw) * side * (0.6 + f * L), SOLE + h, a.z + 1.3 * k + Math.cos(yaw) * f * L];
+};
+/** Where a toe bends: at the paw, in the middle, and at the root of the claw. */
+const BENDS: readonly (readonly [number, number])[] = [
+  [0.1, 1.3],
+  [1.9, 1.5],
+  [3.4, 0.95],
+];
+/** The joints of every toe of every paw, and of the claw behind it. */
+export const TOES = BONES.legs.map(l => ({
+  digits: DIGITS.map((_, d) => BENDS.map(([f, h]) => joint(...onToe(l, d, f, h)))),
+  spur: joint(REST[l.joints[l.fore ? 2 : 3]].x, SOLE + 1.5, REST[l.joints[l.fore ? 2 : 3]].z - 0.6),
+}));
+/** What its face moves with, besides its jaw: a brow over each eye, and the lip under it. */
+export const FACE = {
+  brows: sides.map(s => joint(s * 2.3, 2.1, REST[BONES.head].z + 4)),
+  lips: sides.map(s => joint(s * 1.7, -0.6, REST[BONES.head].z + 6)),
 };
 /** Where round the head each spine of the frill grows: from beside the jaw to nearly the crown. */
 function FRILL_AT(i: number) {
@@ -261,20 +292,19 @@ class Mesher {
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
-  private readonly look: number[] = [];
+  private readonly made: number[] = [];
   private readonly skin: number[] = [];
   private readonly lamp: number[] = [];
   private readonly lay: number[] = [];
   private readonly at: number[] = [];
   private readonly share: number[] = [];
   readonly faces: number[] = [];
-  constructor(private readonly grain: number) {}
   add(v: Corner) {
     this.pos.push(v.p.x, v.p.y, v.p.z);
     this.nor.push(v.n.x, v.n.y, v.n.z);
     _c.set(v.colour ?? 0xffffff);
     this.col.push(_c.r, _c.g, _c.b);
-    this.look.push(v.shade ?? 0, v.gold ?? 0, 0);
+    this.made.push(v.shade ?? 0, v.gold ?? 0);
     this.skin.push(...(v.skin ?? [v.p.x + v.p.y, v.p.z, 0, 0]));
     this.lamp.push(...(v.lamp ?? [0, 0]));
     this.lay.push(...(v.lay ?? [0, 0, 0, 0]));
@@ -291,19 +321,11 @@ class Mesher {
   }
   done() {
     const g = new THREE.BufferGeometry(),
-      set = (k: string, a: number[], n: number) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)),
-      uv: number[] = [];
-    for (let i = 0; i < this.pos.length; i += 3) {
-      // the grain of the stone, laid on from whichever side it faces most
-      const [x, y, z] = [this.pos[i], this.pos[i + 1], this.pos[i + 2]],
-        side = Math.abs(this.nor[i]) > Math.abs(this.nor[i + 1]);
-      uv.push((side ? y : x) * this.grain, z * this.grain);
-    }
+      set = (k: string, a: number[], n: number) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
     set('position', this.pos, 3);
     set('normal', this.nor, 3);
     set('color', this.col, 3);
-    set('uv', uv, 2);
-    set('aLook', this.look, 3);
+    set('aMade', this.made, 2);
     set('aSkin', this.skin, 4);
     set('aLamp', this.lamp, 2);
     set('aLay', this.lay, 4);
@@ -556,6 +578,8 @@ function body(m: Mesher) {
   }
 }
 
+/** Marks the surface of an eye, for the shader. */
+const EYED = 6;
 /** Where its left eye is set into the head, and the hollow round it. */
 const EYE: P3 = [2.72, 0.95, 4.5],
   SOCKET: P3 = [0.75, 0.55, 1.25];
@@ -610,13 +634,17 @@ function skull(m: Mesher, lower: boolean) {
       let shut = 0;
       for (const d of [0.4, 1, 2]) shut += Math.max(0, d - A(x + n.x * d, y + n.y * d, z + n.z * d)) * (0.5 / d);
       const inside = lower ? n.y > 0.55 && y > LIP(z) - 1.1 : n.y < -0.4 && y < LIP(z) + 1.1 && z > 1,
-        hole = !lower && egg(Math.abs(x), y, z, EYE, SOCKET) < 0.14;
+        hole = !lower && egg(Math.abs(x), y, z, EYE, SOCKET) < 0.14,
+        s = x < 0 ? 1 : 0,
+        soft = (at: P3, r: P3) => 1 - smooth(0.35, 1.25, Math.hypot((Math.abs(x) - at[0]) / r[0], (y - at[1]) / r[1], (z - at[2]) / r[2])),
+        brow = lower || inside ? 0 : 0.9 * soft([2.4, 2.1, 4.4], [1.7, 1.2, 3.6]),
+        lip = lower || inside ? 0 : 0.9 * (1 - brow) * soft([1.7, -0.7, 8], [1.3, 1.1, 4]);
       p.z += HEAD_Z;
       // small scales over the cheeks and crown, bare stone down to the lips
       return m.add({
         p,
         n,
-        tie: lower ? [[bone, 1]] : z < -1 ? [[bone, smooth(-3.6, -1, z)], [BONES.neck[NECK - 1], 1 - smooth(-3.6, -1, z)]] : [[bone, 1]],
+        tie: lower ? [[bone, 1]] : z < -1 ? [[bone, smooth(-3.6, -1, z)], [BONES.neck[NECK - 1], 1 - smooth(-3.6, -1, z)]] : [[bone, 1 - brow - lip], [FACE.brows[s], brow], [FACE.lips[s], lip]],
         colour: inside ? MAW : hole ? 0x1c1a2a : IVORY,
         shade: clamp(shut, 0, 0.8),
         lamp: inside ? [LAMPS.maw, 0.5] : [0, 0],
@@ -648,13 +676,13 @@ function headgear(m: Mesher) {
     // spikes along the jaw
     for (let i = 0; i < 3; i++) rod(m, { pts: [[s * (2.6 - i * 0.35), -1.7 - i * 0.1, Z + 2.2 + i * 2.1], [s * (3.5 - i * 0.4), -2.5, Z + 0.9 + i * 2.1], [s * (3.9 - i * 0.45), -2.7, Z - 1 + i * 2.2]], r: [0.45 - i * 0.07, 0.3 - i * 0.05, 0.02], n: 6, steps: 7, tie: stuck(J), colour: () => IVORY, gold: t => (t < 0.3 ? 0 : 1) });
     // gold along the brow and the lip
-    rod(m, { pts: [[s * 0.95, 1.85, Z + 8.6], [s * 1.9, 2.45, Z + 6.2], [s * 3, 3.3, Z + 3.4], [s * 4.1, 4.3, Z + 0.4], [s * 4.8, 5.5, Z - 2.6]], r: [0.05, 0.3, 0.42, 0.34, 0.02], n: 6, steps: 16, tie: stuck(H), gold: () => 1, colour: () => GOLD });
+    rod(m, { pts: [[s * 0.95, 1.85, Z + 8.6], [s * 1.9, 2.45, Z + 6.2], [s * 3, 3.3, Z + 3.4], [s * 4.1, 4.3, Z + 0.4], [s * 4.8, 5.5, Z - 2.6]], r: [0.05, 0.3, 0.42, 0.34, 0.02], n: 6, steps: 16, tie: p => { const w = 0.9 * (1 - smooth(1.5, 5, Math.abs(p.z - Z - 4.4))); return [[H, 1 - w], [FACE.brows[s > 0 ? 0 : 1], w]]; }, gold: () => 1, colour: () => GOLD });
     // eyes
     const eye = new THREE.IcosahedronGeometry(1, 2),
       p = eye.attributes.position,
       base = Array.from({ length: p.count }, (_, i) => {
         const n = V3(p.getX(i), p.getY(i), p.getZ(i));
-        return m.add({ p: V3(s * (n.x * 0.42 + n.z * -0.2 + EYE[0] - 0.42), n.y * 0.48 - n.z * 0.22 + EYE[1], n.z * 1.12 + Z + EYE[2]), n, tie: [[H, 1]], lamp: [LAMPS.eyes, 1], colour: 0x222233 });
+        return m.add({ p: V3(s * (n.x * 0.42 + n.z * -0.2 + EYE[0] - 0.42), n.y * 0.48 - n.z * 0.22 + EYE[1], n.z * 1.12 + Z + EYE[2]), n, tie: [[H, 1]], lamp: [LAMPS.eyes, 1], skin: [n.z, n.y, 0, EYED] });
       });
     for (let i = 0; i < base.length; i += 3) m.faces.push(base[i], base[s > 0 ? i + 1 : i + 2], base[s > 0 ? i + 2 : i + 1]);
     // teeth: two long fangs and rows behind them
@@ -701,8 +729,10 @@ function headgear(m: Mesher) {
 
 /** Paws and claws. */
 function paws(m: Mesher) {
-  for (const { joints, side, fore } of BONES.legs) {
-    const ankle = joints[fore ? 2 : 3],
+  BONES.legs.forEach((leg, at) => {
+    const { joints, side, fore } = leg,
+      toe = TOES[at],
+      ankle = joints[fore ? 2 : 3],
       toes = joints[fore ? 3 : 4],
       a = REST[ankle],
       k = fore ? 1 : 1.12,
@@ -713,25 +743,30 @@ function paws(m: Mesher) {
           [toes, w],
         ];
       },
-      y0 = -19.6; // the ground under it
+      y0 = SOLE;
     // the pad
     rod(m, { pts: [[a.x, a.y + 0.7, a.z - 0.6], [a.x, y0 + 1.25, a.z + 0.7], [a.x, y0 + 1, a.z + 2.8 * k]], r: [1.05, 1.35, 1.05], wide: 1.3, n: 9, steps: 8, tie: foot, colour: () => IVORY });
-    for (const [yaw, long] of [
-      [-0.55, 0.92],
-      [-0.16, 1.1],
-      [0.24, 1.08],
-      [0.66, 0.88],
-    ]) {
-      const L = long * k * 1.15,
-        dx = Math.sin(yaw) * side,
-        dz = Math.cos(yaw),
-        q = (f: number, h: number): P3 => [a.x + dx * (0.6 + f * L), y0 + h, a.z + 1.3 * k + dz * f * L];
-      rod(m, { pts: [q(0, 1.15), q(1.5, 1.75), q(3, 0.95), q(4, 0.75)], r: [0.85, 0.82, 0.68, 0.5], n: 7, steps: 9, tie: foot, colour: t => (t > 0.55 ? IVORY : BONE) });
-      rod(m, { pts: [q(3.3, 0.95), q(4.5, 1.15), q(5.6, 0.5), q(6.1, -0.5)], r: [0.6, 0.5, 0.3, 0.01], n: 7, steps: 9, tie: foot, gold: () => 1 });
-    }
+    DIGITS.forEach((_, d) => {
+      const q = (f: number, h: number) => onToe(leg, d, f, h),
+        bones = toe.digits[d],
+        [o, e] = [V3(...q(0, 0)), V3(...q(1, 0))],
+        way = e.sub(o),
+        tie: Rod['tie'] = p => {
+          const f = V3(0, 0, 0).subVectors(p, o).setY(0).dot(way) / way.lengthSq(),
+            [w0, w1, w2] = [smooth(-0.6, 0.6, f), smooth(1.3, 2.5, f), smooth(2.9, 3.7, f)];
+          return [
+            [toes, 1 - w0],
+            [bones[0], w0 - w1],
+            [bones[1], w1 - w2],
+            [bones[2], w2],
+          ];
+        };
+      rod(m, { pts: [q(0, 1.15), q(1.5, 1.75), q(3, 0.95), q(4, 0.75)], r: [0.85, 0.82, 0.68, 0.5], n: 7, steps: 10, tie, colour: t => (t > 0.55 ? IVORY : BONE) });
+      rod(m, { pts: [q(3.3, 0.95), q(4.5, 1.15), q(5.6, 0.5), q(6.1, -0.5)], r: [0.6, 0.5, 0.3, 0.01], n: 7, steps: 8, tie, gold: () => 1 });
+    });
     // and one behind
     const b = (f: number, h: number): P3 => [a.x - side * f * 0.35, y0 + h, a.z - 0.4 - f];
-    rod(m, { pts: [b(0, 1.5), b(1.2, 1.5), b(2.2, 1), b(3, -0.3)], r: [0.75, 0.55, 0.38, 0.01], n: 6, steps: 8, tie: stuck(ankle), gold: t => (t > 0.4 ? 1 : 0), colour: () => IVORY });
+    rod(m, { pts: [b(0, 1.5), b(1.2, 1.5), b(2.2, 1), b(3, -0.3)], r: [0.75, 0.55, 0.38, 0.01], n: 6, steps: 8, tie: stuck(toe.spur), gold: t => (t > 0.4 ? 1 : 0), colour: () => IVORY });
     // a gold band above the paw, and a spur at the elbow or knee
     const up = REST[joints[fore ? 1 : 2]],
       band = (t: number, r: number) => {
@@ -743,7 +778,7 @@ function paws(m: Mesher) {
     const e = REST[joints[1]],
       dir = fore ? -1 : 1;
     rod(m, { pts: [[e.x + side * 0.3, e.y + 0.4, e.z + dir * 0.6], [e.x + side * 0.7, e.y + 0.7, e.z + dir * 2.4], [e.x + side * 0.9, e.y + 1.9, e.z + dir * 4]], r: [0.95, 0.62, 0.02], n: 7, steps: 8, tie: p => chain(p, joints.slice(0, 4), 2.4), colour: () => IVORY, gold: t => (t > 0.45 ? 1 : 0) });
-  }
+  });
 }
 
 /** The crest: one line of blades down its back, tall on the neck and shoulders, small on the tail. */
@@ -968,6 +1003,10 @@ export const HIDE = {
   uHot: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** How awake the light in its wings is: 0 bound, 1 its own. */
   uWake: { value: 0 },
+  /** Its eyes: which way they look, forward and up, and how wide the slit is. */
+  uGaze: { value: new THREE.Vector3(0.5, 0, 0.3) },
+  /** How far down the upper lid is, how far up the lower one is, and how far the upper one slants down to the front. */
+  uLid: { value: new THREE.Vector3(0, 0, 0) },
 };
 const VERT = /* glsl */ `
   attribute vec4 aSkin, aLay;
@@ -994,6 +1033,7 @@ const FRAG = /* glsl */ `
   varying vec2 vAlong;
   uniform vec4 uFire;
   uniform float uScaleTime;
+  uniform vec3 uGaze, uLid;
   float skHash(vec2 p){ return fract(sin(dot(mod(p, 97.), vec2(41.3, 289.1))) * 43758.5453); }
   // One scale over the next, like tiles: each is a shield with a keel, rooted under the one in front of it.
   // Gives its height, how near the point is to its rim, how near to the shadow under the one in front, and which it is.
@@ -1020,7 +1060,17 @@ const FRAG_SCALES = /* glsl */ `
   #include <color_fragment>
   float skH = .5, skGold = 0., skGap = 0.;
   float skShow = vSkin.z * (1. - smoothstep(.3, .75, max(fwidth(vSkin.x), fwidth(vSkin.y))));
-  if (vSkin.z > .001) {
+  float skEye = 1.;
+  if (vSkin.w > 5.) {
+    // an eye: a slit in a bright ring, on a dark ball, behind lids that close over it
+    vec2 e = vSkin.xy, at = vec2(e.x * 1.12, e.y * .48) - uGaze.xy * vec2(.5, .16);
+    float ring = length(at) / .5;
+    skEye = .05 + 2.3 * smoothstep(1.05, .8, ring) * (.35 + .65 * smoothstep(.25, .9, ring));
+    skEye *= smoothstep(.75, 1.25, length(at / vec2(mix(.05, .17, uGaze.z), .5)));
+    float open = smoothstep(0., .16, 1.05 - uLid.x * 2.1 - uLid.z * e.x - e.y) * smoothstep(0., .16, e.y + 1.05 - uLid.y * 2.1);
+    skEye *= open;
+    diffuseColor.rgb = mix(vec3(.035, .19, .24), vec3(.02, .02, .04), open);
+  } else if (vSkin.z > .001) {
     vec4 s = scaleAt(vSkin.xy);
     float tone = vSkin.w, belly = smoothstep(.25, .6, -tone);
     // broad plates under it, one across the whole belly to every row and a half
@@ -1050,35 +1100,77 @@ const FRAG_LIT = /* glsl */ `
     float every = abs(fract(vSkin.y / 5.) - .5) * 5.;
     float thread = smoothstep(.17, .06, side) * step(.55, every);
     float mark = smoothstep(.12, .0, abs(length(vec2(side * 1.1, every)) - .62)) + smoothstep(.3, .12, side + every * .8);
-    float rune = vSkin.z > .001 ? max(thread, mark) * vSkin.z : 1.;
+    float rune = vSkin.z > .001 ? max(thread, mark) * vSkin.z : skEye;
     totalEmissiveRadiance += vLampC * rune * (.75 + .25 * sin(uScaleTime * 2.4 + vAlong.x * .28));
     if (vSkin.z > .001) {
       // fire shows between the scales on its way up the neck, and lava runs out from under them
-      float up = smoothstep(-9., 4., vAlong.x) * uFire.x * (.6 + .4 * sin(vAlong.x * .5 - uScaleTime * 13.));
+      float up = smoothstep(3., 11., vAlong.x) * uFire.x * (.6 + .4 * sin(vAlong.x * .5 - uScaleTime * 13.));
       totalEmissiveRadiance += uFire.yzw * up * (skGap * 3. + .12);
       float hot = vAlong.y * vAlong.y;
       totalEmissiveRadiance += vec3(5.5, 1.35, .12) * hot * (skGap * 1.2 + .22);
     }
   }
 `;
+/** What the hide and the webs share: gold, shade in the folds, and the light under the clouds. The patina every other stone thing
+    in the game wears does a great deal for things that stand on islands, and none of it shows on this. As close as it comes
+    when it attacks it can fill half the screen, so whatever is worked out for each point of it has to earn its place. */
+const LIT_PARS = /* glsl */ `
+  uniform float uWebEcl;
+  varying vec2 vMade; // how shut in it is, and how much of it is gold
+  varying vec3 vOut; // which way it faces, across and up, and how high up in the world it is
+`;
+const LIT_GOLD = /* glsl */ `
+  float dkDirt = clamp(vMade.x * 1.1 - .32, 0., .8) * .5;
+  vec3 dkMetal = vec3(.89, .49, .122) * mix(vec3(1.), vColor.rgb, .35) * mix(vec3(1.), vec3(.55, .46, .37), dkDirt);
+  diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.58, .45, .36), dkDirt), dkMetal, dkGold);
+`;
+const LIT_AFTER = /* glsl */ `
+  float dkOpen = 1. - vMade.x * .92, dkSun = 1. - vMade.x * .6, dkUp = clamp(vOut.y, -1., 1.) * faceDirection;
+  reflectedLight.indirectDiffuse *= dkOpen;
+  reflectedLight.indirectSpecular *= dkOpen * dkOpen;
+  reflectedLight.directDiffuse *= dkSun;
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular * dkSun, vec3(1.8));
+  // its gold keeps a light of its own where the sky's is gone, and under the clouds the rivers light all of it from beneath
+  vec3 dkLight = vec3(.525, .735, .525) * dkGold * dkOpen * (.34 + .66 * max(uWebEcl, smoothstep(-34., -50., vOut.z) * .6)) * (.42 + .58 * smoothstep(-.6, .9, dkUp + .35 * vOut.x));
+  dkLight += vec3(2.6, .62, .12) * smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, vOut.z) * (.5 - .5 * dkUp) * (.14 + .92 * (1. - smoothstep(${CFG.lavaY.toFixed(1)}, -62., vOut.z))) * dkOpen;
+  reflectedLight.indirectDiffuse += dkLight * BRDF_Lambert(material.diffuseContribution);
+  reflectedLight.indirectSpecular += dkLight * RECIPROCAL_PI * material.specularColorBlended * (.35 + .65 * material.roughness);
+`;
+const lit = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+  Object.assign(sh.uniforms, HIDE, { uScaleTime: TIME, uWebEcl: ECL });
+  sh.vertexShader =
+    'attribute vec2 aMade; varying vec2 vMade; varying vec3 vOut;\n' +
+    VERT +
+    sh.vertexShader
+      .replace('#include <begin_vertex>', VERT_AT)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vMade = aMade;\n  vOut = vec3(normalize(objectNormal).xy, transformed.y);');
+  sh.fragmentShader =
+    LIT_PARS +
+    sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, .44, dkGold) + dkDirt * .3;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = dkGold;')
+      .replace('#include <aomap_fragment>', LIT_AFTER);
+};
 const skinned = (sh: THREE.WebGLProgramParametersWithUniforms) => {
-  Object.assign(sh.uniforms, HIDE, { uScaleTime: TIME });
-  sh.vertexShader = VERT + sh.vertexShader.replace('#include <begin_vertex>', VERT_AT);
+  lit(sh);
   sh.fragmentShader = FRAG + sh.fragmentShader
-    .replace('#include <color_fragment>', FRAG_SCALES)
-    .replace('float patGold = max(vLook.y, uPatSurf.z);', 'float patGold = max(max(vLook.y, uPatSurf.z), skGold);')
-    .replace('vec3 patPlain = normal;', `vec3 patPlain = normal;
-      if (vSkin.z > .001) {
-        vec2 skD = clamp(vec2(dFdx(skH), dFdy(skH)), -.5, .5) * skShow * .62;
-        normal = perturbNormalArb(-vViewPosition, normal, skD, faceDirection);
-        patPlain = normal;
-      }`)
+    .replace('#include <color_fragment>', `${FRAG_SCALES}\n  float dkGold = max(vMade.y, skGold);\n${LIT_GOLD}`)
+    .replace('#include <normal_fragment_maps>', `
+      if (skShow > .01) normal = perturbNormalArb(-vViewPosition, normal, clamp(vec2(dFdx(skH), dFdy(skH)), -.5, .5) * skShow * .62, faceDirection);`)
+    .replace('#include <bumpmap_pars_fragment>', PERTURB)
     .replace('#include <emissivemap_fragment>', FRAG_LIT);
 };
+/** Tilts the face of a point by how steeply a height changes across the screen there (three.js has it, but only along with a map). */
+const PERTURB = /* glsl */ `
+  vec3 perturbNormalArb(vec3 at, vec3 n, vec2 d, float side) {
+    vec3 x = normalize(dFdx(at)), y = normalize(dFdy(at)), a = cross(y, n), b = cross(n, x);
+    float det = dot(x, a) * side;
+    return normalize(abs(det) * n - sign(det) * (d.x * a + d.y * b));
+  }
+`;
 /** The webs: thin enough for the light behind them to come through, with veins that carry its own. */
 const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
-  Object.assign(sh.uniforms, HIDE, { uScaleTime: TIME, uWebEcl: ECL });
-  sh.vertexShader = VERT + sh.vertexShader.replace('#include <begin_vertex>', VERT_AT);
+  lit(sh);
   sh.fragmentShader = `varying vec4 vSkin; varying vec3 vLampC; varying vec2 vAlong; uniform float uWake, uScaleTime;\n` + sh.fragmentShader
     .replace('#include <color_fragment>', /* glsl */ `
       #include <color_fragment>
@@ -1094,7 +1186,9 @@ const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       web = mix(web, rim, smoothstep(.09, .03, vSkin.z));
       web *= .86 + .2 * fold;
       web = mix(web, vec3(.95, .74, .36), vein * .75);
-      diffuseColor.rgb *= web;`)
+      diffuseColor.rgb *= web;
+      float dkGold = 0.;
+      ${LIT_GOLD}`)
     .replace('#include <emissivemap_fragment>', /* glsl */ `
       #include <emissivemap_fragment>
       // light from behind it, most where it is thin
@@ -1106,8 +1200,8 @@ const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
 
 /** The whole of it, ready to be hung on its bones: the hide and the webs. */
 export function dragonSkin() {
-  const m = new Mesher(0.13),
-    w = new Mesher(0.2);
+  const m = new Mesher(),
+    w = new Mesher();
   body(m);
   skull(m, false);
   skull(m, true);
@@ -1120,11 +1214,16 @@ export function dragonSkin() {
   const hideG = m.done(),
     webG = w.done();
   webG.computeVertexNormals();
-  const smoothStone = { flatShading: false, emissive: 0x8fd0ea, emissiveIntensity: 0 };
+  const made = (params: THREE.MeshStandardMaterialParameters, patch: typeof lit, key: string) => {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...params });
+    mat.onBeforeCompile = patch;
+    mat.customProgramCacheKey = () => key;
+    return mat;
+  };
   return {
     hide: hideG,
     web: webG,
-    stone: patinaMaterial('stone', { ...smoothStone, bumpScale: 0.1 }, { wear: 0, dirt: 0.5, tone: [0.9, 1.06], gild: 0.35 }, skinned, 'dragon'),
-    skin: patinaMaterial('cloth', { flatShading: false, side: THREE.DoubleSide, roughness: 0.75 }, { wear: 0, dirt: 0 }, webbed, 'dragonweb'),
+    stone: made({ emissive: 0x8fd0ea, emissiveIntensity: 0, roughness: 0.8 }, skinned, 'dragon'),
+    skin: made({ side: THREE.DoubleSide, roughness: 0.75 }, webbed, 'dragonweb'),
   };
 }

@@ -9,12 +9,14 @@
              No joint bends far, so all of them together can never close a loop
      wings   one stroke that runs out from the shoulder: each joint, and then each finger, answers a little after the last
      legs    held as the moment asks in the air; on rock each foot stays where it was put down until the body has gone past
+     claws   every toe bends in three places on a spring of its own, so a paw opens and closes finger after finger
+     face    eyes that find you before the head does, lids, a brow, a lip that lifts off the teeth, and a jaw that breathes
 
    Nothing is played back. There are no poses to snap between, only things to aim for, and everything aims through a spring. */
 import * as THREE from 'three';
 import { CFG, clamp, damp, lerp, rand, smooth } from './config';
 import { TIME } from './textures';
-import { BONES, CROWN, FINGERS, FRILL, FRILL_ANGLE, HIDE, KNUCKLES, LAMPS, NECK, REST, TAIL, TAIL_BLADE, build, dragonSkin, sides } from './dragonskin';
+import { BONES, CROWN, DIGITS, FACE, FINGERS, FRILL, FRILL_ANGLE, HIDE, KNUCKLES, LAMPS, NECK, REST, TAIL, TAIL_BLADE, TOES, build, dragonSkin, sides } from './dragonskin';
 import { Drift, Spring, pull, swing } from './follow';
 import { Shackles } from './shackles';
 import type { LegBones, WingBones } from './dragonskin';
@@ -64,6 +66,9 @@ const HELD_LEGS: Record<Legs, { fore: readonly [number, number, number]; hind: r
   limp: { fore: [0.8, -15, -4], hind: [1, -20, -7], hock: [0, -0.8, -0.5], curl: 0.8 },
 };
 
+/** How far its toes are closed, at rest, in each of those. */
+const GRIP: Record<Legs, number> = { trail: 0.5, hang: 0.25, reach: -0.75, strike: -0.9, tuck: 0.95, limp: 0.25 };
+
 /** What keeper.ts asks of the body each frame. All but the first few run from 0 to 1. */
 export interface Drive {
   /** Where its chest is, how that is moving, and how it is turned. */
@@ -97,6 +102,11 @@ export interface Drive {
   /** How freely it is hanging: hurt, or out of breath. */
   limp: number;
   threat: number;
+  /** What its eyes are on, wherever its head is turned. */
+  readonly eye: THREE.Vector3;
+  /** Winding up to attack; and letting go, which fades by itself. */
+  tense: number;
+  snap: number;
   /** How freshly its crystal was hit. */
   hurt: number;
   free: boolean;
@@ -124,6 +134,9 @@ export const drive = (): Drive => ({
   crouch: 0,
   limp: 0,
   threat: 0,
+  eye: V(0, 0, 60),
+  tense: 0,
+  snap: 0,
   hurt: 0,
   free: false,
 });
@@ -134,6 +147,8 @@ export interface Leg extends LegBones {
   readonly held: Drift;
   readonly hock: Drift;
   curl: number;
+  /** How far each toe is closed: 1 is a fist, below 0 is spread wide. */
+  readonly grip: readonly Spring[];
   /** The foot itself, where it stepped from, where it is going, and which way is out of the rock under it. */
   readonly foot: THREE.Vector3;
   readonly from: THREE.Vector3;
@@ -204,6 +219,19 @@ export class Dragon {
   private blink = 3;
   private lids = 1;
   private fresh = true;
+  /** How its weight is thrown about by changes of speed, which its legs feel. */
+  private readonly was = V();
+  private readonly heave = V();
+  /** What its face is up to: a tilt of the head, where the eyes dart, and when the next of each comes. */
+  private readonly tilt = new Spring(3.4, 0.75);
+  private readonly brow = new Spring(7, 0.8);
+  private lean = 0;
+  private leanT = 1;
+  private readonly dart = new THREE.Vector2();
+  private dartT = 1;
+  private readonly gaze = new THREE.Vector2(0.5, 0);
+  private breath = 0;
+  private blew = false;
   /** Moved by its own wing beats. */
   readonly bob = V();
 
@@ -242,6 +270,8 @@ export class Dragon {
         held: new Drift(5.5, 0.75),
         hock: new Drift(6, 0.8),
         curl: 1,
+        // no two answer alike, so the paw closes like a hand and not like a trap
+        grip: DIGITS.map((_, d) => new Spring(8.5 + d * 1.7, 0.62)),
         foot: V(),
         from: V(),
         to: V(),
@@ -341,11 +371,20 @@ export class Dragon {
     // a big wing beats slowly, a little faster standing in the air than flying along; and it hurries down and floats up
     this.beat += dt * lerp(3.1, 4.1, hover) * (0.55 + 0.45 * smooth(0, 0.5, effort)) * (1 - 0.28 * Math.cos(this.beat + 0.5)) * (1 - 0.3 * limp);
     this.swim += dt * (0.9 + pace * 0.035);
+    this.breath += dt * (1.5 + limp * 2.6 + k.tense * 1.2);
+    if (dt) {
+      _a.subVectors(k.v, this.was).multiplyScalar(-1 / dt).clampLength(0, 90);
+      this.heave.lerp(_a, 1 - Math.exp(-7 * dt));
+    }
+    this.was.copy(k.v);
     this.bob.set(0, Math.cos(this.beat - 0.35) * effort * lerp(1.5, 2.6, hover), 0);
     const C = this.bones[BONES.chest],
       chestQ = C.quaternion.copy(k.turn);
     // each stroke tips the chest a little, and it breathes
-    chestQ.multiply(_q.setFromAxisAngle(X, Math.sin(this.beat - 0.4) * 0.055 * effort + Math.sin(T * 1.1) * 0.012));
+    chestQ.multiply(_q.setFromAxisAngle(X, Math.sin(this.beat - 0.4) * 0.055 * effort + Math.sin(this.breath) * 0.014));
+    // its ribs fill and empty, deeper when it is spent and before it breathes fire
+    const full = 1 + (Math.sin(this.breath) * 0.5 + 0.5) * lerp(0.025, 0.06, limp) + k.tense * 0.05;
+    C.scale.set(full, full, 1);
     const chest = C.position.copy(k.at).add(this.bob);
     if (crouch) chest.addScaledVector(k.out, -crouch * 4.4);
 
@@ -403,7 +442,7 @@ export class Dragon {
       steep = Math.abs(top.dot(look));
     if (steep > 0.8) top.lerp(_e.copy(Y).applyQuaternion(this.skull.q), smooth(0.8, 0.97, steep));
     basis(look, top, _q);
-    _q.multiply(turned(Math.sin(T * 0.9) * 0.03, Math.sin(T * 1.27) * 0.025 - limp * 0.25, Math.sin(T * 0.7) * 0.04, _r));
+    _q.multiply(turned(Math.sin(T * 0.9) * 0.03, Math.sin(T * 1.27) * 0.025 - limp * 0.25 + k.tense * 0.1 - k.snap * 0.22, this.cock(dt, cut, k) + Math.sin(T * 0.7) * 0.04, _r));
     if (cut) (this.skull.q.copy(_q), this.skull.w.set(0, 0, 0));
     else for (let i = 0; i < n; i++) pull(this.skull, _q, k.lookRate, 0.95, h);
     const headQ = this.bones[BONES.head].quaternion.copy(this.skull.q),
@@ -420,6 +459,9 @@ export class Dragon {
       if (cut) (N.q.copy(_q), N.w.set(0, 0, 0));
       else for (let j = 0; j < n; j++) pull(N, _q, 15 - i * 0.5, 0.8, h, 0.5);
       b.quaternion.copy(N.q);
+      // fire on its way up swells the throat as it passes, as far as the collar
+      const bulge = 1 + 0.17 * Math.min(1, k.heat * 2) * Math.exp(-(((i / (NECK - 1) - k.heat * 1.1) * 3) ** 2)) * (1 - smooth(0.6, 0.95, f));
+      b.scale.set(bulge, bulge, 1);
       _a.copy(Z).applyQuaternion(N.q);
       if (i) at.addScaledVector(was, 1.65).addScaledVector(_a, 1.65);
       b.position.copy(at);
@@ -429,6 +471,16 @@ export class Dragon {
     const head = this.bones[BONES.head];
     head.position.copy(at).addScaledVector(was, 1.65).addScaledVector(_a, 1.65);
     this.face.copy(_a);
+  }
+  /** Now and then it tips its head to one side to look at something, holds it there, and lets it go. */
+  private cock(dt: number, cut: boolean, k: Drive) {
+    if ((this.leanT -= dt) < 0) {
+      this.lean = this.lean ? 0 : rand(0.16, 0.34) * (Math.random() < 0.5 ? -1 : 1);
+      this.leanT = this.lean ? rand(0.7, 1.6) : rand(0.8, 2.6);
+    }
+    const want = this.lean * (1 - k.tense) * (1 - k.snap) + Math.sin(TIME.value * 27) * 0.03 * k.hurt;
+    if (cut) this.tilt.set(0);
+    return cut ? 0 : this.tilt.to(want, dt);
   }
   /** Each length of the tail is pulled into line with the one before. Moving, the air streams it out behind; still, it hangs and
       sways; and where there is rock it lies on it. */
@@ -577,11 +629,24 @@ export class Dragon {
       idle = (1 - k.foot) * (k.legs === 'hang' || k.legs === 'trail' ? 1 : 0.3),
       T = TIME.value;
     /* in the air */
-    _a.set(want[0], want[1] + Math.sin(this.beat - 0.8 - i * 0.7) * 0.9 * idle, want[2] + Math.sin(T * 1.5 + i * 1.9) * 1.3 * idle);
+    // they are never just carried: each stroke of the wings goes through them, one side after the other, and standing in the
+    // air the front ones paw at it. Drawing back to strike it gathers them in, and lets fly with them
+    const swimming = this.beat - (l.fore ? 0.5 : 1.5) - (l.side > 0 ? 0.55 : 0),
+      pawing = T * 1.7 + (l.side > 0 ? 0 : 2.3) + (l.fore ? 0 : 1.2),
+      rear = k.hover * (l.fore ? 1 : 0.45),
+      drag = V2[3].copy(this.heave).applyQuaternion(_q.copy(q).invert()).multiplyScalar(0.05),
+      tense = l.fore ? k.tense : k.tense * 0.4,
+      snap = l.fore ? k.snap : k.snap * 0.4;
+    _a.set(
+      want[0] + (Math.sin(T * 0.9 + i * 2) * 0.7 + rear * Math.sin(pawing * 0.6) * 0.9) * idle + tense * 1.6 + snap * 2,
+      want[1] + (Math.sin(swimming) * 1.5 + rear * Math.cos(pawing) * 2) * idle + tense * 4 + snap * 2.5 + clamp(drag.y, -3.5, 3.5),
+      want[2] + (Math.cos(swimming) * 2 * (1 - rear) + rear * Math.sin(pawing) * 2.8) * idle - tense * 2.5 + snap * 5 + clamp(drag.z, -4, 4),
+    );
     _b.set(...pose.hock).normalize();
     if (cut) {
       l.held.set(_a);
       l.hock.set(_b);
+      for (const g of l.grip) g.set(0.4);
       l.on = 0;
       l.step = 1;
     } else {
@@ -646,7 +711,7 @@ export class Dragon {
     if (!l.fore) end.addScaledVector(hock, -R[2]);
     const d = V2[9].subVectors(end, hip),
       far = d.length(),
-      r = clamp(far, Math.abs(R[0] - R[1]) + 1.2, (R[0] + R[1]) * 0.985);
+      r = clamp(far, (R[0] + R[1]) * 0.44, (R[0] + R[1]) * 0.985); // folded any tighter, the flesh of it would fold up too
     d.multiplyScalar(1 / (far || 1));
     const c = clamp((R[0] * R[0] + r * r - R[1] * R[1]) / (2 * R[0] * r), -1, 1),
       // elbows go back, knees go forward, and both a little out
@@ -662,6 +727,10 @@ export class Dragon {
       this.bones[a].position.copy(at);
       this.bones[a].quaternion.copy(_r).multiply(_q);
     };
+    // it is flesh: folded up or working, the muscle bunches
+    const bunch = 1 + 0.16 * smooth(0.85, 0.4, far / (R[0] + R[1])) + 0.07 * tense + 0.05 * Math.sin(swimming) * idle;
+    this.bones[l.joints[0]].scale.set(bunch, 1, bunch);
+    this.bones[l.joints[1]].scale.set((1 + bunch) / 2, 1, (1 + bunch) / 2);
     // the front of a leg is the side its joint bends toward, or away from
     const front = V2[12].copy(bend).multiplyScalar(l.fore ? -1 : 1);
     bone(0, hip, knee, front);
@@ -686,7 +755,36 @@ export class Dragon {
     this.bones[paw].quaternion.copy(_q);
     const toes = l.fore ? l.joints[3] : l.joints[4];
     this.bones[toes].position.copy(_a.subVectors(REST[toes], REST[paw]).applyQuaternion(_q)).add(ankle);
-    this.bones[toes].quaternion.copy(_q).multiply(_r.setFromAxisAngle(X, curl * 0.75));
+    this.bones[toes].quaternion.copy(_q).multiply(_r.setFromAxisAngle(X, curl * 0.4));
+    /* the toes: they open wide and shake as it winds up, close hard as it lets go, dig into rock, and are never still */
+    const { digits, spur } = TOES[i],
+      root = this.bones[toes],
+      loose = GRIP[k.legs],
+      air = 1 - l.on,
+      wring = Math.max(0, Math.sin(T * 1.15 + i * 1.7)) ** 2,
+      shake = Math.sin(T * 33 + i) * 0.07 * tense;
+    for (let j = 0; j < 4; j++) {
+      const wave = Math.max(0, Math.sin(T * 1.15 + i * 1.7 - j * 0.4)) ** 2,
+        inAir = lerp(loose + wave * 0.55 * idle - tense * 1.5, 1.15, smooth(0.15, 0.6, snap)) + shake,
+        g = cut ? l.grip[j].x : l.grip[j].to(inAir * air + (l.step < 1 ? 0.5 * Math.sin(l.step * Math.PI) : 0) * l.on, dt),
+        // on rock the knuckles stand up and the points dig in
+        dig = l.on * (l.step < 1 ? 0 : 0.75 + 0.35 * wring + tense * 0.4),
+        [yaw] = DIGITS[j],
+        shut = Math.max(0, g),
+        wide = Math.min(0, g);
+      _x.set(Math.cos(yaw), 0, -Math.sin(yaw) * l.side); // across the toe
+      this.bend(digits[j][0], toes, root, _q.setFromAxisAngle(Y, -yaw * l.side * (0.4 * shut + 0.45 * wide)).multiply(_r.setFromAxisAngle(_x, shut * 0.7 + wide * 0.4 - dig * 0.16)));
+      this.bend(digits[j][1], digits[j][0], this.bones[digits[j][0]], _q.setFromAxisAngle(_x, shut * 1.05 + wide * 0.25 + dig * 0.1));
+      this.bend(digits[j][2], digits[j][1], this.bones[digits[j][1]], _q.setFromAxisAngle(_x, shut * 0.7 - wide * 0.45 + dig * 0.3));
+    }
+    const p = this.bones[paw];
+    this.bend(spur, paw, p, _q.setFromAxisAngle(X, -clamp(l.grip[1].x, -0.6, 1) * 0.75));
+  }
+  /** Hangs one bone from another, turned a little from how it lies at rest. */
+  private bend(i: number, on: number, from: THREE.Bone, turn: THREE.Quaternion) {
+    const b = this.bones[i];
+    b.position.copy(REST[i]).sub(REST[on]).applyQuaternion(from.quaternion).add(from.position);
+    b.quaternion.copy(from.quaternion).multiply(turn);
   }
 
   /** Jaw, frill, crown and crest, and everything that glows. */
@@ -697,9 +795,40 @@ export class Dragon {
       fast = smooth(26, 60, k.v.length()),
       s = this.s;
     this.freeT += dt;
-    jaw.quaternion.copy(head.quaternion).multiply(_q.setFromAxisAngle(X, 0.03 + gape * 0.62 + Math.max(0, Math.sin(T * 1.1)) * 0.02));
+    const inhale = Math.sin(this.breath) * 0.5 + 0.5,
+      // it works its jaw between breaths, and it quivers with the strain of holding fire
+      chew = Math.max(0, Math.sin(T * 0.83) - 0.7) * Math.sin(T * 7) * 0.22;
+    jaw.quaternion.copy(head.quaternion).multiply(_q.setFromAxisAngle(X, 0.03 + gape * 0.62 + (inhale * lerp(0.06, 0.12, k.limp) + Math.max(0, chew)) * (1 - gape) + Math.sin(T * 37) * 0.018 * k.tense + k.snap * 0.1));
     jaw.position.copy(REST[BONES.jaw]).sub(REST[BONES.head]).applyQuaternion(head.quaternion).add(head.position);
     this.mouth.set(0, -1.2, 9.6).applyQuaternion(head.quaternion).add(head.position);
+    /* brows and lips: down and up when it means it, and the brows up in the middle when it hurts */
+    const anger = Math.max(k.tense, k.threat * 0.55, k.snap),
+      pain = Math.max(k.limp, k.hurt * 0.8),
+      frown = cut ? 0 : this.brow.to(anger - pain * 0.9 + (k.free ? -0.35 : 0.15) + Math.sin(T * 0.6) * 0.12, dt);
+    for (let i = 0; i < 2; i++) {
+      this.bend(FACE.brows[i], BONES.head, head, _q.setFromAxisAngle(X, frown * 0.13));
+      this.bones[FACE.brows[i]].position.addScaledVector(_a.set(0, 1, 0).applyQuaternion(head.quaternion), -frown * 0.42);
+      this.bend(FACE.lips[i], BONES.head, head, _q.setFromAxisAngle(X, -anger * 0.05));
+      this.bones[FACE.lips[i]].position.addScaledVector(_a, Math.max(0, anger) * 0.42 + Math.sin(T * 23 + i) * 0.04 * k.tense);
+    }
+    /* eyes: they go to what they want at once, in small jumps, and the head comes after */
+    if ((this.dartT -= dt) < 0) {
+      this.dartT = rand(0.35, 1.7);
+      this.dart.set(rand(-0.22, 0.22), rand(-0.3, 0.3)).multiplyScalar(k.tense > 0.3 ? 0.2 : 1);
+    }
+    _a.subVectors(k.eye, head.position).applyQuaternion(_q.copy(head.quaternion).invert()).normalize();
+    const g = this.gaze,
+      e = cut ? 1 : 1 - Math.exp(-22 * dt);
+    g.x += (clamp(_a.z * 0.75 + this.dart.x, -0.9, 0.95) - g.x) * e;
+    g.y += (clamp(_a.y * 1.3 + this.dart.y, -1, 1) - g.y) * e;
+    HIDE.uGaze.value.set(g.x, g.y, clamp(0.45 - k.tense * 0.45 + k.limp * 0.4 + k.hurt * 0.4, 0, 1));
+    if (Math.sin(this.breath) > 0 !== this.blew && (this.blew = !this.blew) && dt && !k.gape && k.at.y > CFG.lavaY + 8)
+      // a breath out through the nose
+      for (const s of sides) {
+        _a.set(s * 1.4, 0.4, 13).applyQuaternion(head.quaternion).add(head.position);
+        _b.set(s * 3, -1.5, 9).applyQuaternion(head.quaternion);
+        this.fx.puff(_a.x, _a.y, _a.z, _b.x + k.v.x * 0.8, _b.y + 1, _b.z + k.v.z * 0.8, 0.8, 0.9, 0.62, 0.52, 0.54);
+      }
     /* the frill can't open under the collar. Free, it unfolds from the top down each side and never shuts again */
     const wide = cut ? (held ? 0 : 1) : s.frill.to(held ? 0.03 + k.threat * 0.04 : this.freeT < 0.45 ? 0 : 0.86 - fast * 0.34 + k.threat * 0.16, dt);
     if (cut) s.frill.set(wide);
@@ -740,9 +869,12 @@ export class Dragon {
     HIDE.uWake.value = wake;
     this.blink = this.blink < -0.13 ? rand(2, 6) : this.blink - dt;
     this.lids = damp(this.lids, k.limp > 0.5 ? 0.35 : this.blink < 0 ? 0.05 : 1, 20, dt);
-    const glare = (0.85 + 0.15 * Math.sin(T * 5) + k.hurt * 1.6 + k.heat) * this.lids;
+    const glare = 1.25 * (0.9 + 0.1 * Math.sin(T * 5) + k.hurt * 1.6 + k.heat * 0.6),
+      shut = 1 - this.lids;
+    // narrowed and slanting when it is angry
+    HIDE.uLid.value.set(Math.max(shut, 0.1 + Math.max(0, frown) * 0.16), shut * 0.4 + Math.max(0, frown) * 0.12, frown * 0.42);
     // the void looks out of it until it is free: pink is only ever something to shoot
-    if (k.free) L[LAMPS.eyes].set(0.7, 2.8, 2.6).multiplyScalar(this.lids);
+    if (k.free) L[LAMPS.eyes].set(0.7, 2.8, 2.6);
     else L[LAMPS.eyes].set(1.25, 0.8, 2.7).multiplyScalar(glare);
     L[LAMPS.brow].set(0.8, 3, 2.7).multiplyScalar(k.free ? 1 : 0.02);
     const fire = clamp(k.heat, 0, 1.6);

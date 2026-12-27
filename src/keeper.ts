@@ -1498,6 +1498,7 @@ export class Gatekeeper {
   /** Crescents from the mouth, fanned out and led onto your course. */
   private volley(skiff: PlayerSkiff, n: number) {
     const from = this.mouth;
+    this.k.snap = 1;
     this.squad.intercept(from, skiff, 0, _a);
     _a.sub(from);
     for (let i = 0; i < n; i++) {
@@ -1656,6 +1657,7 @@ export class Gatekeeper {
       w.heat = 0.4;
       this.lookRate = 4;
       if (T < W) return;
+      this.k.snap = 1;
       this.move = null;
       this.plan.length = 0;
       if (!this.pounce(skiff)) {
@@ -1714,6 +1716,7 @@ export class Gatekeeper {
   private hurl(x: number, z: number, near: number) {
     const g = this.gobs.find(q => q.t < 0 && q.burn <= 0) ?? this.gobs.find(q => q.t < 0);
     if (!g) return;
+    this.k.snap = 0.8;
     const from = this.mouth,
       y = this.world.ground(x, z, near + 6),
       flat = Math.hypot(x - from.x, z - from.z),
@@ -1868,6 +1871,9 @@ export class Gatekeeper {
       if (m === 'spring') _a.setY(_a.y - 0.1).normalize();
       rate = m === 'lunge' ? 5 : 2.6;
     }
+    // its eyes are on you whenever they can be
+    if (this.active) k.eye.copy(s);
+    else k.eye.copy(this.mouth).addScaledVector(_a, 60);
     swing(this.gaze, _a, rate, this.glance, dt);
     k.look.copy(this.gaze);
     k.lookRate = 11;
@@ -1881,6 +1887,9 @@ export class Gatekeeper {
     k.gape = Math.max(aid, w.gape);
     k.heat = this.heat = damp(this.heat, Math.max(aid, w.heat), 7, dt);
     k.pull = w.pull;
+    // winding up shows in all of it, from the brow to the claws, and so does letting go
+    k.tense = damp(k.tense, this.move && this.k.snap < 0.3 ? Math.max(w.gape * 0.6, w.heat, w.pull) : 0, 8, dt);
+    k.snap = this.jet.live ? 1 : damp(k.snap, 0, 2.6, dt);
     k.hurt = this.heart.hit;
     k.free = free;
     this.body.update(dt, k);

@@ -1,6 +1,6 @@
 /* SKYHENGE WARRIORS / story.ts
-   Why you are here, told before the first run in five shots of the real world: the serpent flying free, the Titan,
-   the serpent in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
+   Why you are here, told before the first run in five shots of the real world: the Guardian flying free, the Titan,
+   the Guardian in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
 import * as THREE from 'three';
 import { BOSS, CFG, NICK, lerp, smooth } from './config';
 import { START_Z, riverA } from './layout';

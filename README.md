@@ -54,7 +54,10 @@ Every push to `main` builds the game and updates the playable link.
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
-| `src/serpent.ts`, `src/serpentfire.ts` | The Sky Guardian's body, shackles and chains, and its fire |
+| `src/dragonskin.ts`, `src/dragon.ts` | The Sky Guardian's body, and how it moves |
+| `src/shackles.ts`, `src/serpentfire.ts` | Its shackles and chains, and its fire |
+| `src/crags.ts`, `src/course.ts` | The rocks it lands on and climbs, and the ways it flies |
+| `src/follow.ts` | The springs that living things move on |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
 | `src/titan.ts` | The void, stone and gold that the Void Titan, its enemies and its crystals are made of |
 | `src/heavens.ts` | How the little sun and the black hole look |
