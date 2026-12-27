@@ -11,6 +11,7 @@ import { CARVED } from './patina';
 import { carveGeometry, dressGeometry } from './bake';
 import { gem, gemMaterial } from './titan';
 import { MOUTH } from './layout';
+import { Murals } from './murals';
 import { Vents } from './vents';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf, staticBatch } from './world';
 import type { Prop, WorldBuilder } from './world';
@@ -110,11 +111,11 @@ enum Step {
 const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
   { s: 0, wait: 14, say: ['Push the left stick to fly', 'Push the left stick to fly', 'Hold W to fly'] },
   { s: 0, wait: 14, say: ['Slide the right stick to look around', 'Use the right stick to look around', 'Move the mouse to look around'] },
-  { s: 150, wait: 32, say: ['Fly through a ring', 'Fly through a ring', 'Fly through a ring'] },
-  { s: 392, wait: 26, say: ['Hold FIRE to break the crystal', 'Hold RT to break the crystal', 'Hold the mouse button to break the crystal'] },
-  { s: 626, wait: 26, say: ['Green jars blow up. Shoot one', 'Green jars blow up. Shoot one', 'Green jars blow up. Shoot one'] },
-  { s: 736, wait: 26, say: ['Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside'] },
-  { s: 800, wait: 26, say: ['This crystal needs a bomb. Tap BOMB', 'This crystal needs a bomb. Press RB', 'This crystal needs a bomb. Right click'] },
+  { s: 150, wait: 26, say: ['Fly through a ring', 'Fly through a ring', 'Fly through a ring'] },
+  { s: 392, wait: 20, say: ['Hold FIRE to break the crystal', 'Hold RT to break the crystal', 'Hold the mouse button to break the crystal'] },
+  { s: 626, wait: 20, say: ['Green jars blow up. Shoot one', 'Green jars blow up. Shoot one', 'Green jars blow up. Shoot one'] },
+  { s: 736, wait: 20, say: ['Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside'] },
+  { s: 800, wait: 20, say: ['This crystal needs a bomb. Tap BOMB', 'This crystal needs a bomb. Press RB', 'This crystal needs a bomb. Right click'] },
   { s: 968, wait: 40, say: ['Fly over the vent and it lifts you', 'Fly over the vent and it lifts you', 'Fly over the vent and it lifts you'] },
   { s: 1118, wait: 20, say: ['Hold BOOST to open the door', 'Hold LT to open the door', 'Hold Shift to open the door'] },
 ];
@@ -167,6 +168,7 @@ export class Cave {
   readonly jars: THREE.Vector3[] = [];
   readonly shell: THREE.Vector3;
   private readonly airway: Vents;
+  private readonly murals: Murals;
   private readonly draft: Draft;
   /** How much the walls are turning the view this step, for the pitch: the yaw goes through the ship's own `veer`. */
   nod = 0;
@@ -202,7 +204,7 @@ export class Cave {
   private wasPitch = 0;
   /** The stone doors, two halves each, and how far each is open. */
   private readonly gates: { s: number; after: Step; wide: number; open: number; halves: Prop[] }[];
-  /** The story is still to be said: it is not when the film has only just told it. */
+  /** The story is still to be said. */
   private tale = false;
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
@@ -300,6 +302,9 @@ export class Cave {
     }
     this.gates = this.slabs(world.scene);
     this.crystals(world.scene);
+    this.murals = new Murals((s, a, b, out) => this.place(s, a, b, out));
+    world.scene.add(this.murals.mesh);
+    this.inside.push(this.murals.mesh);
     for (const s of HOPS) {
       const c = this.at(s);
       world.addRing(c.x, Math.max(c.y, CFG.lavaY + 13), c.z, c.yaw, 7.4);
@@ -383,7 +388,7 @@ export class Cave {
   /** Keeps the ship inside, after each step has moved it. A wall never stops it: what was speed into the rock becomes speed along
       it, and for as long as the hull is on the rock the view is eased round toward the way out. */
   hold(k: PlayerSkiff, dt: number) {
-    k.ease = this.calm ? Math.min(1, 19 / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0))) : 1;
+    k.ease = this.calm ? Math.min(1, 21 / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0))) : 1;
     const p = k.pos,
       v = k.vel,
       s = this.along(p.x, p.z, this.s),
@@ -392,7 +397,7 @@ export class Cave {
       C = Math.cos(c.yaw),
       W = c.w - HULL,
       H = c.h - HULL,
-      pace = v.length();
+      pace = this.calm ? Math.min(v.length(), 32) : v.length(); // the vent's lift must not turn into a rush at the last door
     let a = this.side(p.x, p.z, c),
       b = p.y - c.y,
       go = -v.x * S - v.z * C,
@@ -451,7 +456,7 @@ export class Cave {
       if (into < 0) {
         va -= n * into;
         go = Math.max(go - ns * into, Math.min(pace, 14) * (ns < 0 ? 0.4 : 1));
-        va += (n < 0 ? -1 : 1) * 16; // and round it rather than against it
+        va = n < 0 ? Math.min(va, -16) : Math.max(va, 16); // and round it rather than against it
       }
     }
     // it lies still while it wakes, then lifts off the dais
@@ -792,8 +797,8 @@ export class Cave {
     } else for (const o of this.away) o.visible = true;
   }
   /** Puts the ship to sleep in the vault. */
-  begin(k: PlayerSkiff, tale: boolean) {
-    this.tale = tale;
+  begin(k: PlayerSkiff) {
+    this.tale = true;
     this.on = true;
     this.out = this.open = false;
     this.s = START;
@@ -831,6 +836,7 @@ export class Cave {
       d.o.rotation.set(i, i * 2, i * 3);
       d.v.set(0, 0, 0);
     }
+    this.murals.reset();
     this.show(true);
     this.hide(true);
     this.bright = this.world.sun.intensity;
@@ -930,6 +936,7 @@ export class Cave {
       if (this.s > g.s - 90) g.age += dt;
       if (g.hp <= 0 || (this.s > g.s + 3 && !k.phased)) this.shatter(g, game);
     }
+    this.murals.update(dt, this.s, k.pos, k.vel, fx);
     this.pose(this.t);
     this.bumpT = Math.max(0, this.bumpT - dt);
     if (this.bumpT > 0 && Math.random() < dt * 60) {

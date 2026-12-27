@@ -99,7 +99,7 @@ export class PadController {
     if (stirred && !this.on) {
       this.take();
       // on a menu the first press only shows what is selected
-      if (!flying && g.state !== STATE.STORY) {
+      if (!flying) {
         this.use();
         this.way = this.pointed();
         this.again = PAD.repeat[0];
@@ -111,12 +111,7 @@ export class PadController {
     if (this.hit.size && !g.fsm.is(STATE.PAUSED)) g.audio.unlock();
     this.hush(flying ? dt : 0);
     if (flying) this.flight();
-    else if (g.state === STATE.STORY) {
-      if (this.hit.size) {
-        this.use();
-        g.story.skip();
-      }
-    } else if (g.state !== STATE.FINALE) this.menu(dt);
+    else if (g.state !== STATE.FINALE) this.menu(dt);
   }
   private hush(dt: number) {
     const a = this.game.audio,

@@ -54,7 +54,6 @@ import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
-import { Story } from './story';
 import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -113,7 +112,7 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
    ===================================================================== */
 /** Smooth noise between -1 and 1, one independent track per axis. */
 const wobble = (t: number, i: number) => noise2(t + i * 31.7, i * 9.1) * 2 - 1;
-/** How far from the ship the launch swoops in from, unless the story left the lens further off. */
+/** How far from the ship the launch swoops in from. */
 const LAUNCH_R = 12.5;
 export class CameraRig {
   cam: THREE.PerspectiveCamera;
@@ -132,7 +131,6 @@ export class CameraRig {
   endT: number;
   titleAng: number;
   /** How far off the launch swoops in from. */
-  titleR = LAUNCH_R;
   /** Where the title screen has room for the ship: the middle of it, how far off the lens stands, and half its size in pixels. */
   stage: { x: number; y: number; R: number; w: number; h: number };
   uprightFov: number;
@@ -266,13 +264,8 @@ export class CameraRig {
       ang = 0,
       R = 13,
       up = 3;
-    if (g.phase === STATE.STORY) {
-      g.story.frame(P, L);
-      return 1;
-    }
     if (g.phase === STATE.TITLE) {
       o = 1;
-      this.titleR = LAUNCH_R;
       R = g.stand.room(this.stage, g.H);
       // a banner stands 20 m off at one end of the sway, so from further back the lens stops short of it
       ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
@@ -281,7 +274,7 @@ export class CameraRig {
       this.blend = Math.min(1, this.blend + rdt / this.swoop);
       o = 1 - smooth(0, 1, this.blend);
       ang = this.titleAng;
-      R = this.titleR;
+      R = LAUNCH_R;
       up = 2.1;
     } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && g.medal)) {
       this.endT += rdt;
@@ -329,10 +322,6 @@ export class CameraRig {
       title = g.phase === STATE.TITLE || this.blend < 1,
       near = title ? 1 : 0.55;
     cam.fov = spring(this.s.fov, lerp(chase, 46, orbit * near), C.fovW, rdt);
-    if (g.phase === STATE.STORY) {
-      this.s.fov.x = cam.fov = g.story.fov(g.W / g.H); // each shot is a cut
-      this.s.fov.v = 0;
-    }
     if (title && orbit > 0.001 && !g.below) {
       const s = this.stage;
       cam.setViewOffset(g.W, g.H, (0.5 - s.x) * g.W * orbit, (0.5 - s.y) * g.H * orbit, g.W, g.H); // slides the skiff into the free part of the title screen
@@ -527,7 +516,6 @@ export class GameManager {
   pad: PadController;
   board: LeaderboardService;
   locker!: SkinLocker;
-  story!: Story;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
@@ -834,7 +822,7 @@ export class GameManager {
       /* storage blocked */
     }
     this.listenTo(getEl('past'), 'click', () => this.skipTunnel());
-    this.story = new Story(this, { screen: getEl('story'), text: getEl('tale'), cut: getEl('cut') });
+    getEl('coda').textContent = `The sky has its ${NICK.keeper} back.`;
     this.reset();
     this.touch = new TouchController(this, {
       layer: getEl('touch'),
@@ -915,15 +903,14 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'story', 'pause', 'summary']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'pause', 'summary']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     if (this.touch) this.touch.sync();
-    this.story.coda(false);
-    // the story keeps the mouse the launch took: by the time it ends, a browser would refuse to hand it over
-    if (view.screen && now !== STATE.STORY) this.freeMouse();
+    getEl('coda').classList.remove('on');
+    if (view.screen) this.freeMouse();
     document.body.classList.toggle('flying', view.controls);
     if (!view.controls) getEl('lockHint').classList.remove('on');
-    if (view.screen && now !== STATE.STORY) return;
+    if (view.screen) return;
     blurActive();
     this.canvas.focus({ preventScroll: true });
   }
@@ -1209,13 +1196,6 @@ export class GameManager {
       if (game.includes(e.code) && (live || !btn)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
-      if (this.phase === STATE.STORY) {
-        // any key ends the story, and does nothing else
-        e.preventDefault();
-        if (e.code === 'KeyM') this.toggleMute();
-        else this.story.skip();
-        return;
-      }
       if (this.state === STATE.TITLE) {
         const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
           step = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
@@ -1279,7 +1259,6 @@ export class GameManager {
       }
       this.cursor.x = this.cursor.y = 0;
       this.freedAt = performance.now();
-      if (this.phase === STATE.STORY) this.story.skip(); // Esc again
       if (this.fsm.inControl) this.pause(); // Esc gives the mouse back, so the game waits
     });
     this.listenTo(window, 'mouseup', e => {
@@ -1350,7 +1329,6 @@ export class GameManager {
     });
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
-    this.listenTo(getEl('retell'), 'click', () => this.tell(true));
     this.listenTo(getEl('retrain'), 'click', () => this.train());
     this.listenTo(getEl('ghost'), 'click', () => {
       this.ghost.toggle();
@@ -1717,9 +1695,7 @@ export class GameManager {
   start(carry = false, skip = false) {
     if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
-    if (this.phase === STATE.TITLE && !carry && this.story.due) return this.tell();
-    const told = this.phase === STATE.STORY,
-      fresh = told || this.phase === STATE.TITLE,
+    const fresh = this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
       deep = !carry && !skip && ((fresh && !this.flewTunnel) || this.drill || this.below),
       spent = this.elapsed;
@@ -1742,7 +1718,7 @@ export class GameManager {
       if (!kept) this.crystals.wake(1);
       this.world.seal(true);
       if (deep) {
-        this.tunnel.begin(this.skiff, !told);
+        this.tunnel.begin(this.skiff);
         this.bay.pickups.deepen(true);
         this.rig.yaw = this.inp.yaw = this.skiff.yaw;
         this.rig.titleAng = this.skiff.yaw + 1.9;
@@ -1887,17 +1863,6 @@ export class GameManager {
       c.end();
       this.bay.pickups.deepen(false);
     }
-  }
-  /** The story, before a first run or again from the menu. */
-  tell(again = false) {
-    if (!this.primed || this.phase !== STATE.TITLE) return;
-    this.audio.unlock();
-    this.audio.suspend(false);
-    this.reset();
-    this.fsm.leave(STATE.STORY);
-    this.story.begin(again);
-    this.last = performance.now();
-    if (!again) this.holdMouse();
   }
   pause(why = '') {
     if (!this.fsm.pause()) return;
@@ -4562,7 +4527,6 @@ export class GameManager {
   /* ---- loop ---- */
   tick(rdt: number) {
     this.stand.step(rdt);
-    this.story.step(rdt);
     const frozen = Math.min(this.hitstop, rdt);
     this.hitstop -= frozen;
     const sdt = (rdt - frozen) * this.scale; // hitstop eats exactly 35 ms of real time
@@ -4584,7 +4548,7 @@ export class GameManager {
       if (this.winT > 2.4) {
         this.scale = damp(this.scale, 0.5, 1.3, rdt);
         this.audio.slow(false);
-        this.story.coda(true);
+        getEl('coda').classList.add('on');
       }
       if (this.winT > 5.4) {
         this.scale = 0.4;
@@ -4616,7 +4580,7 @@ export class GameManager {
       s.boostVis,
       s.driftVis,
       s.charge,
-      s.dead ? 0 : this.phase === STATE.TITLE || this.phase === STATE.STORY ? 0.5 : this.phase === STATE.SUMMARY ? 0.3 : 1,
+      s.dead ? 0 : this.phase === STATE.TITLE ? 0.5 : this.phase === STATE.SUMMARY ? 0.3 : 1,
       this.flowVis,
       live,
     );
@@ -4672,8 +4636,7 @@ export class GameManager {
     const ms = now - this.last;
     this.last = now;
     this.pad.poll(clamp(ms / 1000, 0, MAX_DT));
-    if (this.phase === STATE.STORY && this.story.away) this.touch.sync();
-    else if (!this.fsm.is(STATE.PAUSED)) {
+    if (!this.fsm.is(STATE.PAUSED)) {
       this.tick(clamp(ms / 1000, 0, MAX_DT));
       this.touch.sync();
       this.adapt(ms);
