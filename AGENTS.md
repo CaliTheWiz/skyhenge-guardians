@@ -140,6 +140,7 @@ pull onto a target while firing.
 - **A controller alone can't switch sound on** in most browsers: only a key, click or tap counts. A run that starts silent says so for a
   few seconds. `unlock` in `src/audio.ts` tries first with an empty audio context, because sounds sent to one that is still
   waiting would all play at once when it starts.
+- **There is no setting that flips up and down.** Up is up on every way of playing, so the pause screen has one less thing on it.
 - Only the browser's `standard` layout is read. Other controllers number their buttons and sticks at random.
 - The tests can't say how it feels in the hand, or whether a particular controller and browser agree.
 

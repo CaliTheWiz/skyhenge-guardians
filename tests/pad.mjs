@@ -196,10 +196,6 @@ export default async ({ browser, url }) => {
     await tap(RIGHT);
     check(Math.abs((await page.evaluate(() => game.lookSpeed)) - 1.1) < 0.01 && (await page.evaluate(() => localStorage.getItem('skyhenge-look'))) === '1.1' && (await at(page)) === 'lookSpeed', say('left and right set the turning speed'));
     await tap(LEFT);
-    await tap(DOWN);
-    await tap(A);
-    check((await page.evaluate(() => game.lookUp)) === -1 && (await at(page)) === 'invertY', say('A ticks the box that flips up and down'));
-    await tap(A);
     await tap(B);
     check((await state(page)) === 'PLAYING', say('B goes on'));
     await tap(MENU);
