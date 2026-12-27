@@ -150,8 +150,8 @@
               <dd>Turn to face the next target</dd>
               <dt>1 to 6</dt>
               <dd>Choose a ship; drag it, or hold Q or E, to spin it</dd>
-              <dt>Esc, R, M, P</dt>
-              <dd>Pause, restart, mute, photo</dd>
+              <dt>Esc, R, M</dt>
+              <dd>Pause, restart, mute</dd>
             </dl>
             <dl class="thumbs">
               <dt>Left stick</dt>
@@ -198,7 +198,7 @@
         <label class="speed" for="invertY">Flip up and down<input id="invertY" type="checkbox" /></label>
         <div class="acts">
           <button class="btn main" id="resume">Resume</button><button class="btn glass" id="again1">Restart</button
-          ><button class="btn glass" id="shoot2">Photo mode</button><button class="btn glass" id="mute">Mute sound</button
+          ><button class="btn glass" id="mute">Mute sound</button
           ><button class="btn glass" id="quit">Main menu</button>
         </div>
       </div>
@@ -238,8 +238,7 @@
         <div class="acts">
           <button class="btn main" id="wear" hidden>Wear the new skin</button>
           <button class="btn main" id="carry" hidden>Continue from the islands</button>
-          <button class="btn glass" id="again2">Fly again<span class="key"> (R)</span></button><button class="btn glass" id="shoot">Photo mode</button
-          ><button class="btn glass" id="hangar">Main menu</button><button class="btn glass" id="ghost" aria-pressed="true">Ghost: on</button>
+          <button class="btn glass" id="again2">Fly again<span class="key"> (R)</span></button><button class="btn glass" id="hangar">Main menu</button>
         </div>
       </div>
     </section>
@@ -252,7 +251,7 @@
       <div class="track"><i id="loadBar"></i></div>
     </div>
 
-    <!-- system buttons, thumb controls, photo buttons, rotate hint -->
+    <!-- system buttons, thumb controls, rotate hint -->
     <div id="sys">
       <button id="btnPause" class="glass" aria-label="Pause">
         <svg viewBox="0 0 24 24"><path d="M9 5V19M15 5V19" /></svg>
@@ -276,22 +275,7 @@
       <div id="stick" class="stick"><i></i></div>
       <div id="aim" class="stick"><i></i></div>
     </div>
-    <div id="photoBar">
-      <button id="photoSlow" class="btn glass">0.2×</button><button id="photoSave" class="btn glass">Save</button
-      ><button id="photoDone" class="btn main">Done</button>
-    </div>
-    <div id="shot" hidden>
-      <img id="shotImg" alt="Your photo" />
-      <p id="shotHelp"></p>
-      <button id="shotClose" class="btn main">Close</button>
-    </div>
     <button id="rotate" class="glass" aria-label="Dismiss hint">Rotate to Landscape for Best Flight View <span aria-hidden="true">✕</span></button>
-    <div id="lens" class="glass">
-      <b id="lensState"></b>
-      <div id="lensHelp">
-        WASD to move, Q and E for height, drag to orbit, right-drag to pan, scroll to zoom. T slow motion, C save image, H hide this, P return.
-      </div>
-    </div>
     <!-- shown if the game never starts, for example when the page is opened as a file -->
     <div id="fail" role="alert">The game didn't start. Open it from a web address rather than as a file, and make sure JavaScript is on.</div>
 

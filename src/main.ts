@@ -39,8 +39,8 @@ import {
 import { TIME, shieldGeometry } from './textures';
 import { AudioEngine } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } from './world';
-import { CrystalField, EnergyShield, GhostRacer, PlayerSkiff, SentinelSquad } from './entities';
-import { BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
+import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
+import { BestRun, BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
@@ -81,7 +81,6 @@ import type {
   Target,
   Waterfall,
   WardenPhase,
-  FreeCamera,
   RigAxis,
 } from './types';
 import type { SentinelDrone } from './entities';
@@ -128,7 +127,6 @@ export class CameraRig {
   stage: { x: number; y: number; R: number; w: number; h: number };
   uprightFov: number;
   snap: boolean;
-  free: FreeCamera | null;
   dt = 0;
   /** Where the player is looking, in radians. */
   yaw = 0;
@@ -160,7 +158,6 @@ export class CameraRig {
     this.stage = { x: 0.5, y: 0.5, R: 13.2, w: 400, h: 200 };
     this.uprightFov = 0;
     this.snap = true;
-    this.free = null;
   }
   shake(k: number) {
     this.trauma = Math.min(1, k + this.trauma);
@@ -325,91 +322,6 @@ export class CameraRig {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }
-
-  /* ---- free camera for photo mode ---- */
-  /** The photo camera, which exists only while photo mode is open. */
-  private get view(): FreeCamera {
-    if (!this.free) throw new Error('Photo camera is not active');
-    return this.free;
-  }
-  detach() {
-    const cam = this.cam,
-      p = this.game.skiff.view,
-      f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion),
-      dist = clamp(cam.position.distanceTo(p), 6, 40),
-      pivot = cam.position.clone().addScaledVector(f, dist),
-      pose = { yaw: Math.atan2(-f.x, -f.z), pitch: Math.asin(clamp(-f.y, -1, 1)), dist, fov: cam.fov };
-    this.free = { ...pose, pivot, now: { ...pose, pivot: pivot.clone() }, last: p.clone(), drag: null };
-    return this.free;
-  }
-  attach(cut: boolean) {
-    this.free = null;
-    this.s.fov.x = this.cam.fov;
-    this.s.fov.v = 0;
-    if (cut) this.snap = true;
-  }
-  turn(dx: number, dy: number) {
-    const c = this.view;
-    if (c.drag === 'orbit') {
-      c.yaw -= dx * 0.0052;
-      c.pitch = clamp(c.pitch + dy * 0.0044, -1.25, 1.5);
-    } else {
-      const k = c.dist * 0.0016;
-      this.slide(-dx * k, dy * k, 0);
-    }
-  }
-  zoom(d: number) {
-    this.view.fov = clamp(this.view.fov + d * 0.025, 12, 100);
-  }
-  slide(right: number, up: number, ahead: number) {
-    const c = this.view,
-      cy = Math.cos(c.yaw),
-      sy = Math.sin(c.yaw),
-      cp = Math.cos(c.pitch),
-      sp = Math.sin(c.pitch);
-    c.pivot.x += cy * right - sy * cp * ahead - sy * sp * up;
-    c.pivot.y += cp * up - sp * ahead;
-    c.pivot.z += -sy * right - cy * cp * ahead - cy * sp * up;
-  }
-  roam(rdt: number, keys: Set<string>, follow: boolean) {
-    const c = this.view,
-      n = c.now,
-      on = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0),
-      v = (on('ShiftLeft', 'ShiftRight') ? 42 : 17) * rdt,
-      p = this.game.skiff.view,
-      cam = this.cam,
-      w = this.game.world;
-    this.slide(
-      (on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft')) * v,
-      (on('KeyE', 'Space') - on('KeyQ', 'KeyZ')) * v,
-      (on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')) * v,
-    );
-    if (follow) {
-      c.pivot.add(p).sub(c.last);
-      n.pivot.add(p).sub(c.last);
-    }
-    c.last.copy(p);
-    c.pivot.y = clamp(c.pivot.y, CFG.lavaY, 230); // rides along with the skiff in slow motion
-    const e = 1 - Math.exp(-7 * rdt);
-    n.yaw += (c.yaw - n.yaw) * e;
-    n.pitch += (c.pitch - n.pitch) * e;
-    n.fov += (c.fov - n.fov) * e;
-    n.dist += (c.dist - n.dist) * e;
-    n.pivot.lerp(c.pivot, 1 - Math.exp(-6 * rdt));
-    const cp = Math.cos(n.pitch);
-    cam.position.set(
-      n.pivot.x + Math.sin(n.yaw) * cp * n.dist,
-      n.pivot.y + Math.sin(n.pitch) * n.dist,
-      n.pivot.z + Math.cos(n.yaw) * cp * n.dist,
-    );
-    const low = w.ground(cam.position.x, cam.position.z, cam.position.y + 2) + 0.5;
-    if (cam.position.y < low) cam.position.y = low;
-    cam.up.set(0, 1, 0);
-    cam.lookAt(n.pivot);
-    cam.fov = n.fov;
-    cam.updateProjectionMatrix();
-    cam.updateMatrixWorld();
-  }
 }
 
 /* =====================================================================
@@ -480,7 +392,6 @@ export class GameManager {
   canvas: HTMLCanvasElement;
   fsm: StateMachine;
   life: AbortController;
-  slowmo: boolean;
   /** Set once loading is over. */
   primed = false;
   renderer: THREE.WebGLRenderer;
@@ -498,7 +409,7 @@ export class GameManager {
   drones: SentinelSquad;
   targets: Target[];
   warden: AetherWarden;
-  ghost: GhostRacer;
+  readonly best = new BestRun();
   taught = false;
   cue: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   hitstop = 0;
@@ -523,7 +434,7 @@ export class GameManager {
   stage: Stage = 'canyon';
   /** Set at each boss and when the clouds open: losing after that lets you carry on from there. */
   checkpoint: { score: number; at: 'keeper' | 'islands' | 'warden' } | null = null;
-  /** This run was picked up from the checkpoint, so it can't set a ghost. */
+  /** This run was picked up from the checkpoint, so it can't set a best time. */
   carried = false;
   private lidTold = false;
   private leapTold = false;
@@ -598,8 +509,6 @@ export class GameManager {
   ema: number;
   last: number;
   raf = 0;
-  /** Address of the photo on show, if any. */
-  shotUrl = '';
   readonly field = getEl<HTMLInputElement>('callsign');
   readonly postBtn = getEl<HTMLButtonElement>('postBtn');
   gone = false;
@@ -650,9 +559,8 @@ export class GameManager {
 
   constructor() {
     const canvas = (this.canvas = getEl<HTMLCanvasElement>('view'));
-    this.fsm = new StateMachine((now, was) => this.entered(now, was));
+    this.fsm = new StateMachine(now => this.entered(now));
     this.life = new AbortController(); // every listener hangs off this, so one abort() removes them all
-    this.slowmo = false;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     const r = this.renderer;
     r.shadowMap.enabled = true;
@@ -748,7 +656,6 @@ export class GameManager {
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets);
-    this.ghost = new GhostRacer(this.scene, this.skiff);
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
@@ -881,15 +788,6 @@ export class GameManager {
       /* storage blocked */
     }
     this.cards();
-    {
-      let on = true;
-      try {
-        on = localStorage.getItem('skyhenge-ghost-on') !== '0';
-      } catch {
-        /* storage blocked */
-      }
-      this.toggleGhost(on);
-    }
     this.keys = new Set();
     this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
     this.mouse = false;
@@ -953,9 +851,6 @@ export class GameManager {
   get flying() {
     return this.fsm.flying;
   }
-  get photo() {
-    return this.fsm.is(STATE.PHOTO_MODE);
-  }
   /** Adds a listener that dies with the game. */
   listenTo<K extends keyof WindowEventMap>(
     on: Window,
@@ -980,19 +875,17 @@ export class GameManager {
     on.addEventListener(type, fn, { ...options, signal: this.life.signal });
   }
   /** The only code that changes what is on screen. Runs on every state change. */
-  entered(now: GameState, was: GameState) {
+  entered(now: GameState) {
     const view = VIEW[now];
     for (const s of ['title', 'story', 'pause', 'summary']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
-    document.body.classList.toggle('photo', now === STATE.PHOTO_MODE);
-    if (was === STATE.PHOTO_MODE) document.body.classList.remove('bare');
     if (this.touch) this.touch.sync();
     this.story.coda(false);
     // the story keeps the mouse the launch took: by the time it ends, a browser would refuse to hand it over
-    if ((view.screen && now !== STATE.STORY) || now === STATE.PHOTO_MODE) this.freeMouse();
+    if (view.screen && now !== STATE.STORY) this.freeMouse();
     document.body.classList.toggle('flying', view.controls);
     if (!view.controls) getEl('lockHint').classList.remove('on');
-    if ((view.screen && now !== STATE.STORY) || now === STATE.PHOTO_MODE) return;
+    if (view.screen && now !== STATE.STORY) return;
     blurActive();
     this.canvas.focus({ preventScroll: true });
   }
@@ -1273,7 +1166,7 @@ export class GameManager {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
       const btn = /^(BUTTON|INPUT)$/.test(document.activeElement?.tagName ?? ''),
         live = this.fsm.inControl || this.phase === STATE.FINALE;
-      if (game.includes(e.code) && (live || this.photo || !btn)) e.preventDefault();
+      if (game.includes(e.code) && (live || !btn)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
       if (this.phase === STATE.STORY) {
@@ -1283,12 +1176,6 @@ export class GameManager {
         else this.story.skip();
         return;
       }
-      if (e.code === 'KeyP') {
-        if (this.photo) this.leavePhoto();
-        else this.enterPhoto();
-        return;
-      }
-      if (this.photo && this.photoKey(e.code)) return;
       if (this.state === STATE.TITLE) {
         const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
           kinds = CHASSIS_IDS,
@@ -1313,7 +1200,7 @@ export class GameManager {
     // browsers only start audio inside a real gesture, and which event counts differs between iOS and Android: listen to all until one works
     const gestures: (keyof WindowEventMap)[] = ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click', 'keydown'],
       unlock = () => {
-        if (!this.fsm.is(STATE.PAUSED) && !(this.photo && !this.slowmo)) this.audio.unlock();
+        if (!this.fsm.is(STATE.PAUSED)) this.audio.unlock();
         if (this.audio.ctx && this.audio.ctx.state === 'running')
           for (const type of gestures) removeEventListener(type, unlock, true);
       };
@@ -1328,20 +1215,12 @@ export class GameManager {
       if (!document.hidden && this.fsm.is(STATE.TITLE)) this.audio.suspend(false); // phones stop audio when you switch apps
     });
     this.listenTo(window, 'mousedown', e => {
-      if (this.rig.free) {
-        this.rig.free.drag = e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
-        return;
-      }
       if (!this.fsm.inControl || inside(e, 'button')) return;
       this.holdMouse();
       if (e.button === 0) this.mouse = true;
       if (e.button === 2) this.bombBuffer = INPUT_BUFFER.bomb;
     });
     this.listenTo(window, 'mousemove', e => {
-      if (this.rig.free) {
-        if (this.rig.free.drag) this.rig.turn(e.movementX, e.movementY);
-        return;
-      }
       this.cursor.x = (e.clientX / this.W) * 2 - 1;
       this.cursor.y = (e.clientY / this.H) * 2 - 1;
       if (!this.fsm.inControl || this.touch.on) return;
@@ -1363,19 +1242,7 @@ export class GameManager {
       if (this.phase === STATE.STORY) this.story.skip(); // Esc again
       if (this.fsm.inControl) this.pause(); // Esc gives the mouse back, so the game waits
     });
-    this.listenTo(
-      window,
-      'wheel',
-      e => {
-        if (this.photo) {
-          e.preventDefault();
-          this.rig.zoom(e.deltaY);
-        }
-      },
-      { passive: false },
-    );
     this.listenTo(window, 'mouseup', e => {
-      if (this.rig.free) this.rig.free.drag = null;
       if (e.button === 0) this.mouse = false;
     });
     this.listenTo(window, 'contextmenu', e => {
@@ -1391,10 +1258,6 @@ export class GameManager {
     });
     this.listenTo(window, 'orientationchange', () => setTimeout(() => this.resize(), 250)); // iOS reports the old size for a moment
     this.listenTo(getEl('btnPause'), 'click', () => this.pause());
-    this.listenTo(getEl('photoSlow'), 'click', () => this.photoKey('KeyT'));
-    this.listenTo(getEl('photoSave'), 'click', () => this.photoKey('KeyC'));
-    this.listenTo(getEl('photoDone'), 'click', () => this.leavePhoto());
-    this.listenTo(getEl('shotClose'), 'click', () => this.closeShot());
     this.listenTo(getEl('rotate'), 'click', () => {
       document.body.classList.add('norotate');
       this.stageTitle();
@@ -1456,28 +1319,13 @@ export class GameManager {
         /* storage blocked */
       }
     });
-    for (const id of ['shoot', 'shoot2']) this.listenTo(getEl(id), 'click', () => this.enterPhoto());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(getEl('retell'), 'click', () => this.tell(true));
-    this.listenTo(getEl('ghost'), 'click', () => this.toggleGhost());
     this.listenTo(this.canvas, 'webglcontextlost', e => {
       e.preventDefault();
       showFail('The graphics context was lost. Reload the page to keep flying.');
     });
-  }
-  toggleGhost(set?: boolean) {
-    const g = this.ghost,
-      on = (g.enabled = set === undefined ? !g.enabled : set);
-    getEl('ghost').textContent = on ? 'Ghost: on' : 'Ghost: off';
-    getEl('ghost').setAttribute('aria-pressed', String(on));
-    if (!on) g.stop();
-    if (set === undefined)
-      try {
-        localStorage.setItem('skyhenge-ghost-on', on ? '1' : '0');
-      } catch {
-        /* storage blocked */
-      }
   }
   toggleMute() {
     this.audio.setMuted(!this.audio.muted);
@@ -1548,7 +1396,7 @@ export class GameManager {
       while you are still looking at the one it gave you, it moves on to the next nearest, so asking again works through
       them all. Returns whether there was anything to face. */
   faceNext() {
-    if (!this.fsm.inControl || this.photo) return false;
+    if (!this.fsm.inControl) return false;
     const from = this.skiff.pos,
       list = this.targets
         .filter(c => c.alive && isGoal(c))
@@ -1713,8 +1561,6 @@ export class GameManager {
   }
   toTitle() {
     this.reset();
-    this.ghost.stop();
-    this.rig.free = null;
     this.rig.blend = 1;
     this.fsm.leave(STATE.TITLE);
     this.keys.clear();
@@ -1722,78 +1568,6 @@ export class GameManager {
     this.last = performance.now();
     this.openPanel(false);
     getEl('launch').focus({ preventScroll: true });
-  }
-
-  /* ---- photo mode: the simulation stops (or crawls at 0.2x) while a free camera takes over ---- */
-  enterPhoto() {
-    if (!this.fsm.cover(STATE.PHOTO_MODE)) return;
-    this.slowmo = false;
-    this.rig.detach();
-    this.mouse = false;
-    blurActive();
-    this.lens('Photo mode: time is frozen');
-    this.audio.suspend(true);
-  }
-  leavePhoto() {
-    this.closeShot();
-    if (!this.fsm.uncover(STATE.PHOTO_MODE)) return;
-    this.slowmo = false;
-    this.last = performance.now();
-    this.audio.slow(false);
-    this.rig.attach(this.flying || this.phase === STATE.FINALE);
-    if (this.fsm.is(STATE.PAUSED)) getEl('resume').focus({ preventScroll: true });
-    else {
-      this.audio.suspend(false);
-      if (this.fsm.inControl) this.holdMouse();
-    }
-  }
-  photoKey(code: string) {
-    if (code === 'KeyT') {
-      this.slowmo = !this.slowmo;
-      this.audio.suspend(!this.slowmo);
-      this.audio.slow(this.slowmo);
-      this.lens(this.slowmo ? 'Photo mode: slow motion, 0.2×' : 'Photo mode: time is frozen');
-    } else if (code === 'KeyH') document.body.classList.toggle('bare');
-    else if (code === 'KeyC') this.snapPhoto();
-    else if (code === 'Escape') this.leavePhoto();
-    else if (code === 'KeyR' || code === 'KeyM') return false;
-    return true;
-  }
-  lens(t: string) {
-    getEl('lensState').textContent = t;
-    const l = getEl('lensHelp');
-    l.getAnimations().forEach(a => a.cancel());
-    l.animate([{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: 5200 });
-  }
-  closeShot() {
-    getEl('shot').hidden = true;
-    getEl('shotImg').removeAttribute('src');
-    if (this.shotUrl) URL.revokeObjectURL(this.shotUrl);
-    this.shotUrl = '';
-  }
-  snapPhoto() {
-    this.draw();
-    this.canvas.toBlob(b => {
-      if (!b) return;
-      const u = URL.createObjectURL(b);
-      if (this.touch.on || window.self !== window.top) {
-        // phones save pictures by pressing on them, and embedded pages aren't allowed to start downloads
-        this.closeShot();
-        this.shotUrl = u;
-        getEl<HTMLImageElement>('shotImg').src = u;
-        getEl('shotHelp').textContent = this.touch.on
-          ? 'Press and hold the photo to save it'
-          : 'Right-click the photo to save it';
-        getEl('shot').hidden = false;
-        return;
-      }
-      const a = document.createElement('a');
-      a.href = u;
-      a.download = 'skyhenge-warriors.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(u), 4000);
-    }, 'image/png');
-    this.audio.shutter();
   }
 
   reset() {
@@ -1870,7 +1644,6 @@ export class GameManager {
     if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
     if (this.phase === STATE.TITLE && !carry && this.story.due) return this.tell();
-    if (this.photo) this.rig.attach(true);
     const told = this.phase === STATE.STORY,
       fresh = told || this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
@@ -1898,7 +1671,7 @@ export class GameManager {
     }
     this.drones.wake();
     this.fsm.leave(STATE.PLAYING);
-    this.ghost.begin(this.skiff);
+    this.best.begin();
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
     this.hud.reset();
@@ -1937,21 +1710,20 @@ export class GameManager {
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
-    this.ghost.stop();
     this.fsm.leave(STATE.STORY);
     this.story.begin(again);
     this.last = performance.now();
     if (!again) this.holdMouse();
   }
   pause() {
-    if (!this.fsm.cover(STATE.PAUSED)) return;
+    if (!this.fsm.pause()) return;
     this.audio.suspend(true);
     this.keys.clear();
     this.mouse = false;
     getEl('resume').focus({ preventScroll: true });
   }
   resume() {
-    if (!this.fsm.uncover(STATE.PAUSED)) return;
+    if (!this.fsm.resume()) return;
     this.audio.suspend(false);
     this.last = performance.now();
     this.holdMouse();
@@ -2304,8 +2076,7 @@ export class GameManager {
     this.score += Math.round(this.time * 50) + Math.round(this.skiff.hull * 10);
     this.checkpoint = null;
     this.earned = this.locker.earn(this.ship);
-    if (this.carried) this.oldBest = this.ghost.best?.time ?? null;
-    else this.oldBest = this.ghost.finish(used, { ship: this.ship, flow: peak, score: this.score });
+    this.oldBest = this.carried ? this.best.time : this.best.finish(used);
   }
   lose(why: Outcome) {
     this.scale = 0.35;
@@ -2326,7 +2097,7 @@ export class GameManager {
       total = CRYSTALS.length,
       n = this.stage === 'canyon' ? CANYON - left : this.stage === 'keeper' ? CANYON : total - left,
       won = why === 'win',
-      old = won ? this.oldBest : this.ghost.best ? this.ghost.best.time : null,
+      old = won ? this.oldBest : this.best.time,
       fmt = fmtTime,
       boss = this.stage === 'warden';
     getEl('sHead').textContent = won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
@@ -2335,7 +2106,7 @@ export class GameManager {
     getEl('sSay').textContent = won
       ? [
           old === null
-            ? 'First full clear. Your ghost flies with you next run.'
+            ? 'First full clear. That is the time to beat.'
             : used < old
               ? `New personal best by ${(old - used).toFixed(1)} s.`
               : `${(used - old).toFixed(1)} s behind your best.`,
@@ -2363,7 +2134,7 @@ export class GameManager {
       ['Accuracy', this.shots ? Math.round(Math.min(1, this.hits / this.shots) * 100) + '%' : '0%'],
       ['Hull', Math.round((this.skiff.hull / this.skiff.st.hull) * 100) + '%'],
     ];
-    if (this.ghost.best) rows.splice(1, 0, ['Best clear', fmt(this.ghost.best.time)]);
+    if (this.best.time !== null) rows.splice(1, 0, ['Best clear', fmt(this.best.time)]);
     getEl('sRows').replaceChildren(
       ...rows.concat([['Score', this.score.toLocaleString('en-US'), true]]).flatMap(([a, b, big]) => {
         const x = document.createElement('span'),
@@ -2515,7 +2286,7 @@ export class GameManager {
     this.hud.call('+' + (500 * this.flow).toLocaleString('en-US'), 'gain', c.pos);
     this.earn(500);
     this.hud.pop(this.crystals.left);
-    const gap = this.carried ? null : this.ghost.split(this.elapsed);
+    const gap = this.carried ? null : this.best.split(this.elapsed);
     if (gap !== null) this.hud.split(gap);
     this.souls.spawn(c.pos, CFG.soulTime);
     this.fuel();
@@ -3972,7 +3743,7 @@ export class GameManager {
       playing = this.flying,
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
-      if (!this.photo) this.readInput(dt);
+      this.readInput(dt);
       if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on ? 0 : 1], 4200);
     } else {
       this.inp.steer = this.inp.lift = 0;
@@ -4024,7 +3795,7 @@ export class GameManager {
     if (s.veer) {
       // the Kestrel banked: the view goes round with the ship
       this.inp.yaw = wrapAngle(this.inp.yaw + s.veer);
-      if (playing && !this.photo) this.rig.yaw = this.inp.yaw;
+      if (playing) this.rig.yaw = this.inp.yaw;
       s.veer = 0;
     }
     s.ahead = this.acc;
@@ -4087,8 +3858,6 @@ export class GameManager {
     this.water(dt);
     this.vapour(dt);
     s.flow = this.flowVis;
-    if (playing && !s.dead) this.ghost.record(this.elapsed, s);
-    if (alive) this.ghost.update(this.elapsed, s, dt);
     if (this.phase === STATE.FINALE && this.winT > 2.2) {
       const a = rand(TAU),
         R = rand(4, 16);
@@ -4564,16 +4333,13 @@ export class GameManager {
   tick(rdt: number) {
     this.stand.step(rdt);
     this.story.step(rdt);
-    // pdt is presentation time: real seconds in play, frozen or 0.2x in photo mode
-    const ph = this.photo,
-      pdt = ph ? (this.slowmo ? rdt * 0.2 : 0) : rdt,
-      frozen = Math.min(this.hitstop, pdt);
+    const frozen = Math.min(this.hitstop, rdt);
     this.hitstop -= frozen;
-    const sdt = (pdt - frozen) * (ph && this.scale < 1 ? Math.max(this.scale, 0.5) : this.scale); // hitstop eats exactly 35 ms of real time
+    const sdt = (rdt - frozen) * this.scale; // hitstop eats exactly 35 ms of real time
     const live = this.flying || this.phase === STATE.FINALE,
       calm = this.phase === STATE.FINALE || this.phase === STATE.SUMMARY;
     if (this.eclipse !== this.eclipseTo) {
-      const d = (calm ? pdt : sdt) / 3;
+      const d = (calm ? rdt : sdt) / 3;
       this.eclipse = this.eclipseTo > this.eclipse ? Math.min(1, this.eclipse + d) : Math.max(0, this.eclipse - d);
       this.world.setEclipse(smooth(0, 1, this.eclipse));
     }
@@ -4584,33 +4350,19 @@ export class GameManager {
     this.bolts.draw(this.acc);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {
-      this.winT += pdt;
+      this.winT += rdt;
       if (this.winT > 2.4) {
-        this.scale = damp(this.scale, 0.5, 1.3, pdt);
-        if (!ph) {
-          this.audio.slow(false);
-          this.story.coda(true);
-        }
+        this.scale = damp(this.scale, 0.5, 1.3, rdt);
+        this.audio.slow(false);
+        this.story.coda(true);
       }
-      if (this.winT > 5.4 && !ph) {
+      if (this.winT > 5.4) {
         this.scale = 0.4;
         this.summary('win');
       }
     }
-    if (ph) {
-      this.rig.roam(rdt, this.keys, this.slowmo);
-      this.cue.visible = false;
-      const f = this.grade.uniforms;
-      f.uFast.value = damp(f.uFast.value, 0, 6, rdt);
-      f.uHurt.value = 0;
-      (f.uHeat.value as THREE.Vector2).x = 0;
-      f.uRip.value.w = 0;
-      this.fx.wind(0, 0, 1);
-      this.bend(rdt);
-    } else {
-      this.rig.chase(rdt, sdt);
-      this.present(rdt, sdt);
-    }
+    this.rig.chase(rdt, sdt);
+    this.present(rdt, sdt);
     this.skiff.trail(sdt, this.camera.position);
     this.world.followSun(this.skiff.view, -Math.sin(this.rig.yaw), -Math.cos(this.rig.yaw));
     this.world.lightAt(this.skiff.pos);
@@ -4638,7 +4390,7 @@ export class GameManager {
       this.flowVis,
       live,
     );
-    if (live && !ph) this.hud.update();
+    if (live) this.hud.update();
   }
   /** Moves the listener and finds the loudest waterfall. */
   listen() {

@@ -1,7 +1,7 @@
 /* SKYHENGE WARRIORS / state.ts
-   The one place that knows what the game is doing. A run moves through phases; PAUSED and PHOTO_MODE
-   sit on top of whichever phase is underway and hand back to it when they close. */
-import type { GameState, Overlay, RunPhase, StateView } from './types';
+   The one place that knows what the game is doing. A run moves through phases; PAUSED sits on top
+   of whichever phase is underway and hands back to it when it closes. */
+import type { GameState, RunPhase, StateView } from './types';
 export const STATE = {
   TITLE: 'TITLE',
   STORY: 'STORY', // the short intro before a first run
@@ -10,9 +10,8 @@ export const STATE = {
   FINALE: 'FINALE', // slow-motion victory shot before the results
   SUMMARY: 'SUMMARY',
   PAUSED: 'PAUSED',
-  PHOTO_MODE: 'PHOTO_MODE',
 } as const satisfies Record<GameState, GameState>;
-const { TITLE, STORY, PLAYING, BOSS_INTRO, FINALE, SUMMARY, PAUSED, PHOTO_MODE } = STATE;
+const { TITLE, STORY, PLAYING, BOSS_INTRO, FINALE, SUMMARY, PAUSED } = STATE;
 
 /** Which phase may follow which. Anything else is a bug and is refused. */
 const NEXT: Record<RunPhase, readonly RunPhase[]> = {
@@ -32,59 +31,54 @@ export const VIEW: Record<GameState, StateView> = {
   FINALE: { screen: null, hud: false, controls: false },
   SUMMARY: { screen: 'summary', hud: false, controls: false },
   PAUSED: { screen: 'pause', hud: true, controls: false },
-  PHOTO_MODE: { screen: null, hud: false, controls: false },
 };
 
 export class StateMachine {
-  private readonly onChange: (now: GameState, was: GameState) => void;
+  private readonly onChange: (now: GameState) => void;
   phase: RunPhase;
-  private readonly covers: Overlay[];
+  private paused = false;
 
-  constructor(onChange: (now: GameState, was: GameState) => void) {
+  constructor(onChange: (now: GameState) => void) {
     this.onChange = onChange;
     this.phase = TITLE;
-    this.covers = []; // PAUSED and PHOTO_MODE, most recent last
   }
   /** What the player sees right now. */
   get now(): GameState {
-    return this.covers.at(-1) ?? this.phase;
+    return this.paused ? PAUSED : this.phase;
   }
-  /** A run is underway, whether or not something is laid over it. */
+  /** A run is underway, paused or not. */
   get flying() {
     return this.phase === PLAYING || this.phase === BOSS_INTRO;
   }
   /** The player has the controls. */
   get inControl() {
-    return this.flying && !this.covers.length;
+    return this.flying && !this.paused;
   }
   is(state: GameState) {
     return this.now === state;
   }
-  /** Moves the run on. An open overlay stays open: photo mode in slow motion can outlive the run it is filming. */
+  /** Moves the run on. */
   to(phase: RunPhase) {
     if (!NEXT[this.phase].includes(phase)) return false;
-    const was = this.now;
     this.phase = phase;
-    this.onChange(this.now, was);
+    this.onChange(this.now);
     return true;
   }
-  /** Leaves every overlay and moves on: restart and back to title. */
+  /** Ends a pause and moves on: restart and back to title. */
   leave(phase: RunPhase) {
-    this.covers.length = 0;
+    this.paused = false;
     return this.to(phase);
   }
-  cover(state: Overlay) {
-    if ((state !== PAUSED && state !== PHOTO_MODE) || this.covers.includes(state)) return false;
-    if (state === PAUSED && !this.inControl) return false;
-    const was = this.now;
-    this.covers.push(state);
-    this.onChange(this.now, was);
+  pause() {
+    if (!this.inControl) return false;
+    this.paused = true;
+    this.onChange(this.now);
     return true;
   }
-  uncover(state: Overlay) {
-    if (this.now !== state || !this.covers.length) return false;
-    this.covers.pop();
-    this.onChange(this.now, state);
+  resume() {
+    if (!this.paused) return false;
+    this.paused = false;
+    this.onChange(this.now);
     return true;
   }
 }

@@ -11,8 +11,7 @@ import type { Prop, PropBatch } from './world';
 /** Stages of a run. FINALE is the slow-motion victory shot before the results. */
 export type RunPhase = 'TITLE' | 'STORY' | 'PLAYING' | 'BOSS_INTRO' | 'FINALE' | 'SUMMARY';
 /** Things that can be laid over a run without ending it. */
-export type Overlay = 'PAUSED' | 'PHOTO_MODE';
-export type GameState = RunPhase | Overlay;
+export type GameState = RunPhase | 'PAUSED';
 export type ScreenId = 'title' | 'story' | 'pause' | 'summary';
 export interface StateView {
   screen: ScreenId | null;
@@ -23,7 +22,7 @@ export interface StateView {
 export type Outcome = 'win' | 'time' | 'hull';
 
 /* ---------- ships and medals ---------- */
-/** These are what players' saved scores and ghosts carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
+/** These are what players' saved scores carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
 export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle';
 /** The regular craft, or the relic earned with it. */
 export type Skin = 'craft' | 'relic';
@@ -521,16 +520,10 @@ export interface WardenBeam {
 }
 export type WardenPhase = 'off' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
 
-/* ---------- ghost racer ---------- */
-export interface GhostRun {
-  v: number;
+/** The fastest full clear on this device: its time, and the clock at each crystal along the way. */
+export interface BestTimes {
   time: number;
   splits: number[];
-  ship: ChassisId;
-  flow: number;
-  score: number;
-  /** Base64 of the recorded path: position and rotation, ten samples a second. */
-  path: string;
 }
 /** A sound that can be cut short. */
 export interface Cue {
@@ -564,23 +557,12 @@ export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: nu
 export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };
 export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
-export type GhostMeta = { ship: ChassisId; flow: number; score: number };
 export type PanelElements = { list: HTMLElement; note: HTMLElement };
 export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number };
 export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number> };
 /** One cross-section of a lofted hull. `p` is the superellipse exponent, `drop` stretches the lower half. */
 export type Section = { z: number; w: number; h: number; x?: number; y?: number; p?: number; drop?: number };
 export type ParticlePool = { n: number; head: number; d: Float32Array; k: number };
-export type FreeCamera = {
-  yaw: number;
-  pitch: number;
-  dist: number;
-  fov: number;
-  pivot: THREE.Vector3;
-  now: { yaw: number; pitch: number; dist: number; fov: number; pivot: THREE.Vector3 };
-  last: THREE.Vector3;
-  drag: 'orbit' | 'pan' | null;
-};
 export type ScenerySlot = 'turf' | 'cliff' | 'ruin' | 'leaf' | 'glyph';
 export type Pod = { grp: THREE.Group; fm: THREE.ShaderMaterial; s: number };
 export type Hull = {

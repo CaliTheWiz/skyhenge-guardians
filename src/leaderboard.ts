@@ -1,8 +1,8 @@
 /* SKYHENGE WARRIORS / leaderboard.ts
    Top pilots, kept in this device's own storage. Nothing is sent anywhere.
-   Leaderboard holds the scores. BoardPanel draws them. */
+   Leaderboard holds the scores. BoardPanel draws them. BestRun holds the fastest full clear. */
 import { BOARD, CHASSIS_CONFIGS, DEV_TARGETS, fmtTime } from './config';
-import type { StoredRun, LeaderboardEntry, RunResult, PanelElements, SubmitResult } from './types';
+import type { BestTimes, StoredRun, LeaderboardEntry, RunResult, PanelElements, SubmitResult } from './types';
 
 const STORE = 'skyhenge-board',
   CALLSIGN = 'skyhenge-callsign';
@@ -105,6 +105,61 @@ export class LeaderboardService {
     for (const fn of this.listeners) fn();
     this.fresh = null;
     return { ok: true, rank, kept };
+  }
+}
+
+const BEST = 'skyhenge-best',
+  /** Where the best time was kept while its flight was recorded with it, and the switch that went with that. */
+  OLD_BEST = 'skyhenge-ghost-4',
+  OLD_SWITCH = 'skyhenge-ghost-on';
+/** Storage can hold anything, so look before trusting it. */
+const isBest = (d: unknown): d is BestTimes => {
+  const b = d as Partial<BestTimes> | null;
+  return (
+    typeof b === 'object' &&
+    b !== null &&
+    Number.isFinite(b.time) &&
+    b.time! > 0 &&
+    Array.isArray(b.splits) &&
+    b.splits.every(Number.isFinite)
+  );
+};
+/** The fastest full clear, and how the run underway compares with it at each crystal. */
+export class BestRun {
+  private best: BestTimes | null = null;
+  private splits: number[] = [];
+
+  constructor() {
+    const [b] = [load(BEST, null), load(OLD_BEST, null)].filter(isBest).sort((x, y) => x.time - y.time);
+    if (b) this.best = { time: b.time, splits: b.splits };
+    try {
+      // the old record goes only once its time is safe in the new place
+      if (localStorage.getItem(OLD_BEST) !== null && (!this.best || save(BEST, this.best))) localStorage.removeItem(OLD_BEST);
+      localStorage.removeItem(OLD_SWITCH);
+    } catch {
+      /* storage blocked: there is nothing to move */
+    }
+  }
+  /** Its time in seconds, or null before the first full clear. */
+  get time() {
+    return this.best?.time ?? null;
+  }
+  begin() {
+    this.splits = [];
+  }
+  /** Notes the clock at a crystal. Returns how far behind the best run that is, or null with nothing to compare. */
+  split(t: number) {
+    this.splits.push(+t.toFixed(2));
+    const was = this.best?.splits[this.splits.length - 1];
+    return was === undefined ? null : t - was;
+  }
+  /** Keeps the run if it is the fastest. Returns the best time before it, or null. */
+  finish(time: number) {
+    const old = this.time;
+    if (old !== null && time >= old) return old;
+    this.best = { time: +time.toFixed(2), splits: this.splits };
+    save(BEST, this.best);
+    return old;
   }
 }
 

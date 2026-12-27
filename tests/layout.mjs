@@ -25,7 +25,6 @@ const BLOCKS = [
     ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate', '#spinHint'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#level', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
-    ['#photoBar', '#lens'],
     ['#tale', '#skip'],
   ],
   ROUND = ['#reticle', '#stick', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
@@ -149,11 +148,6 @@ export default async ({ browser, url }) => {
     await look('fading');
     await page.evaluate(() => {
       game.resume();
-      game.enterPhoto();
-    });
-    await look('photo');
-    await page.evaluate(() => {
-      game.leavePhoto();
       game.score = 123456;
       game.lose('hull');
       for (let i = 0; i < 400 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);

@@ -1,5 +1,5 @@
 /* SKYHENGE WARRIORS / touch.ts
-   Thumb controls for phones and tablets, plus drag and pinch for the photo camera. The left stick moves the ship. The right
+   Thumb controls for phones and tablets. The left stick moves the ship. The right
    thumb aims with a second stick, which starts wherever it lands: on FIRE, on BOOST or in the space around them. */
 import { Vector2, type Vector3 } from 'three';
 import { INPUT_BUFFER, TOUCH, clamp, damp, len, wrapAngle } from './config';
@@ -88,7 +88,6 @@ export class TouchController {
   readonly aim: ThumbStick;
   /** The aiming stick after a little smoothing, so the view swings rather than snaps. */
   private readonly swing = new Vector2();
-  private readonly fingers = new Map<number, Vector2>();
   pressed: number;
   shown: boolean | null;
   now = false;
@@ -105,7 +104,6 @@ export class TouchController {
     this.bindStick(el.aimZone, this.aim);
     this.bindPat(el.aimZone);
     this.bindButtons();
-    this.bindPhoto(game.canvas);
     const saved = read(MODE);
     this.setMode(saved === null ? TOUCH_DEVICE : saved === '1', false);
     // a finger on the glass turns the controls on for hybrid laptops, unless they were switched off by hand
@@ -274,43 +272,6 @@ export class TouchController {
       toggle.blur();
     });
     this.game.listenTo(layer, 'contextmenu', e => e.preventDefault()); // long-press menu
-    this.game.listenTo(layer, 'pointerdown', e => e.preventDefault()); // stops ghost mouse clicks from firing the cannon
-  }
-
-  /* ---------- photo mode: one finger orbits, two pinch to zoom and drag to pan ---------- */
-  bindPhoto(canvas: HTMLCanvasElement) {
-    const fingers = this.fingers;
-    this.game.listenTo(canvas, 'pointerdown', e => {
-      if (e.pointerType !== 'touch' || !this.game.photo) return;
-      e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
-      fingers.set(e.pointerId, new Vector2(e.clientX, e.clientY));
-    });
-    this.game.listenTo(canvas, 'pointermove', e => {
-      const f = fingers.get(e.pointerId),
-        rig = this.game.rig;
-      if (!f || !rig.free) return;
-      const dx = e.clientX - f.x,
-        dy = e.clientY - f.y;
-      if (fingers.size === 1) {
-        rig.free.drag = 'orbit';
-        rig.turn(dx, dy);
-      } else {
-        let other = f;
-        for (const [id, at] of fingers) if (id !== e.pointerId) other = at;
-        const was = len(f.x - other.x, f.y - other.y),
-          is = len(e.clientX - other.x, e.clientY - other.y);
-        rig.zoom((was - is) * 6);
-        rig.free.drag = 'pan';
-        rig.turn(dx * 0.5, dy * 0.5);
-      }
-      f.x = e.clientX;
-      f.y = e.clientY;
-    });
-    const end = (e: PointerEvent) => {
-      if (fingers.delete(e.pointerId) && this.game.rig.free) this.game.rig.free.drag = null;
-    };
-    this.game.listenTo(canvas, 'pointerup', end);
-    this.game.listenTo(canvas, 'pointercancel', end);
+    this.game.listenTo(layer, 'pointerdown', e => e.preventDefault()); // stops the mouse click a tap also sends from firing the cannon
   }
 }
