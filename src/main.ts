@@ -708,7 +708,7 @@ export class GameManager {
     this.foes.onCall = () => {
       if (this.warned) return;
       this.warned = true;
-      this.hud.toast(`The ${NICK.warden}'s crystals call enemies. Break one and they fall with it`, 3200);
+      this.hud.toast('Crystals call enemies. Break one and they fall with it', 3200);
     };
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
@@ -1978,7 +1978,7 @@ export class GameManager {
     getEl('bossName').textContent = `The ${BOSS.keeper}`;
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.keeperTime + ' s');
-    this.hud.toast(`The ${NICK.warden} chained the ${NICK.keeper}. Break the four shackles on its body`, 3600);
+    this.hud.toast(`The ${NICK.keeper} is in chains. Break the four shackles on its body`, 3600);
   }
   /** The first time it goes under, say what the boiling lava means. */
   warnLeap() {
@@ -2134,7 +2134,7 @@ export class GameManager {
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.12);
       const left = this.keeper.platesLeft;
       this.addFlow(1, left ? `${left} SHACKLE${left > 1 ? 'S' : ''} LEFT` : 'NOW THE BROW CRYSTAL');
-      if (!left) this.hud.toast('The crystal on its brow controls it. Break that to free it', 3200);
+      if (!left) this.hud.toast('The crystal on its brow controls it. Break it', 3200);
     }
     if (over) {
       this.audio.dread = false;
@@ -2145,7 +2145,7 @@ export class GameManager {
       this.earn(2500);
       this.lock = null;
       getEl('boss').classList.remove('on');
-      this.hud.toast(`The ${NICK.keeper} is free. Watch it break the ${NICK.warden}'s seal`, 2600);
+      this.hud.toast(`The ${NICK.keeper} is free. Watch it go`, 2600);
     }
   }
   /** The freed serpent is gone up through the cloud layer: the clouds tear open, the wind columns come up, and the second half begins. */
@@ -2186,7 +2186,7 @@ export class GameManager {
     this.fx.shock(h.x, 9, h.z, 80, 1.6, 1.3, 0.35, 0.75);
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
-    this.hud.toast(`The crystals are gone. The ${BOSS.warden} comes for you`, 3000);
+    this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`, 3000);
     this.checkpoint = { score: this.score, at: 'warden' };
   }
   /** The Warden moves the fight on: say where, and hand over some time for the trip. */
@@ -2203,12 +2203,12 @@ export class GameManager {
       this.audio.roar(true);
     }
     const say: Partial<Record<WardenPhase, string>> = {
-      anchors: 'Four anchors feed it now. Follow the red tethers and cut them',
-      climb: 'It is running to the sky it stole. Chase it',
+      anchors: 'Four anchors hold it here. Follow the red tethers and cut them',
+      climb: 'It broke loose. Chase it round the sky',
       dive: 'It is falling into the canyon. Follow it down',
       deep: 'It feeds on the lava. Break its three pylons',
       rise: 'It is climbing back to the altar. Finish it there',
-      last: `The ${NICK.keeper} you freed is back to help. Finish the ${NICK.warden}`,
+      last: `The ${NICK.keeper} came back to help. Finish the ${NICK.warden}`,
     };
     const line = say[phase];
     if (line) this.hud.toast(line, 3600);
@@ -2318,12 +2318,11 @@ export class GameManager {
       old = won ? this.oldBest : this.ghost.best ? this.ghost.best.time : null,
       fmt = fmtTime,
       boss = this.stage === 'warden';
-    getEl('sHead').textContent = won ? 'The sky is free' : why === 'time' ? 'Out of time' : 'Skiff lost';
+    getEl('sHead').textContent = won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
     const m = won && this.medal,
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
     getEl('sSay').textContent = won
       ? [
-          `You beat the ${BOSS.warden}, and the ${NICK.keeper} guards the clouds again.`,
           old === null
             ? 'First full clear. Your ghost flies with you next run.'
             : used < old
@@ -4091,7 +4090,7 @@ export class GameManager {
     }
     if (playing && !this.lidTold && this.world.open < 0.5 && s.pos.y > CFG.lid - 1.5) {
       this.lidTold = true;
-      this.hud.toast(`The ${NICK.warden} sealed the clouds. Break the canyon crystals first`, 3000);
+      this.hud.toast('The clouds are sealed. Break the canyon crystals first', 3000);
     }
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {

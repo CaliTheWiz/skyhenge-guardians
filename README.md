@@ -1,9 +1,8 @@
 # Skyhenge Warriors
 
-A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. The Sky Titan stole the sky: it sealed
-the clouds, chained the Stone Serpent that guarded them, and draws its power from the crystals. Start in a molten canyon,
-break the crystals, free the Serpent to open the clouds, then fight the Titan across the whole map. Don't fly too low over
-the lava: it burns.
+A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
+clouds, break the crystals, free the Stone Serpent that guarded the sky, then fight the Sky Titan who chained it.
+Don't fly too low over the lava: it burns.
 
 **Play:** https://calithewiz.github.io/skyhenge-warriors/
 

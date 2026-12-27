@@ -71,18 +71,23 @@ decision, never who asked for it or what they said, here and in code comments, c
 
 The game had two bosses, crystals and a sealed sky, and never said why. The story now, which every line in the game should fit:
 
-> The Sky Titan stole the sky. It sealed the clouds, chained the Stone Serpent that guarded them, and draws its power from the
-> crystals. You break in, free the Serpent and take the sky back.
+> The sky had a guardian, the Stone Serpent. The Sky Titan put it in chains under the clouds. You break in, break the crystals
+> and set it free.
 
+- **Say less, and say it flat.** The first version had a villain stealing the sky and a hero taking it back. Big words over big
+  pictures say the same thing twice. The pictures carry the drama; the words only name what you are looking at. If a line
+  could be the tagline of a film, cut it.
 - **You are the one breaking in**, not a defender. The crystals call enemies to protect themselves.
-- **Told in about eleven seconds, once** (`src/story.ts`), before a first run: four shots of the real world with one plain line
-  each. Any tap, click or key ends all of it. The Controls panel can play it again, which ends back at the menu.
+- **The story calls the Serpent "the guardian"**, because that one word says why it matters. Health bars and buttons use its name.
+- **Told in about eleven seconds, once** (`src/story.ts`), before a first run: five shots of the real world, four short lines.
+  Any tap, click or key ends all of it. The Controls panel can play it again, which ends back at the menu.
+- The ending answers the first line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
   about 68 letters, or they don't fit the smallest phone.
 - Plain, everyday words, and no invented names.
 - The crystal on the Serpent's brow is what makes it fight you. That is why you shoot at something you came to free.
-- The first shot is the Titan's own arrival, which takes 3.3 seconds. A longer shot would start its fight.
+- The Titan's shot is its own arrival, which takes 3.3 seconds. A longer shot would start its fight.
 - The last shot ends in the pose the launch swoops out of, so a run begins without a cut.
 - The mouse is taken when the story starts, not when it ends: by then a browser no longer counts the click and would refuse.
 - Tests skip it unless they ask for it (`story` in `openGame`).

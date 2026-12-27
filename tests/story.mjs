@@ -19,12 +19,12 @@ export default async ({ browser, url }) => {
     check((await state(page)) === 'STORY', `${name}: a first launch tells the story`);
     const lines = [];
     let sec = 0;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const [text, long] = await page.evaluate(() => {
         const shot = game.story.shot;
         let n = 0;
         // near the end of this shot
-        while (game.story.shot === shot && game.story.t < 1.8 && n < 600) (game.tick(1 / 60), n++);
+        while (game.story.shot === shot && game.story.t < 1.6 && n < 600) (game.tick(1 / 60), n++);
         return [document.getElementById('tale').textContent, n];
       });
       lines.push(text);
@@ -45,7 +45,7 @@ export default async ({ browser, url }) => {
         return n / 60;
       });
     }
-    check(new Set(lines).size === 4 && sec < 12, `${name}: four lines, ${sec.toFixed(1)} seconds`);
+    check(new Set(lines).size === 4 && lines.length === 5 && sec < 12, `${name}: four lines, ${sec.toFixed(1)} seconds`);
     const ready = await page.evaluate(() => ({ s: game.state, t: game.time, e: game.elapsed, k: game.keeper.active, w: game.warden.active, dark: game.eclipse, shut: game.world.open < 0.5, left: game.crystals.left, ship: game.skiff.body.group.visible }));
     check(ready.s === 'PLAYING' && ready.e < 0.1 && !ready.k && !ready.w && !ready.dark && ready.shut && ready.left === 4 && ready.ship, `${name}: then the run begins, with nothing left over from the story ${JSON.stringify(ready)}`);
     await frames(page, 60);
@@ -83,7 +83,7 @@ export default async ({ browser, url }) => {
     await page.waitForTimeout(700);
     await run(page, 1);
     const last = await page.evaluate(() => [game.state, getComputedStyle(document.getElementById('story')).visibility, document.getElementById('tale').textContent.trim()].join(', '));
-    check(last === 'FINALE, visible, The Titan has fallen. The sky is free.', `${name}: a win has its last words (${last})`);
+    check(last === 'FINALE, visible, The sky has its guardian back.', `${name}: a win has its last words (${last})`);
     await shot(page, `story-${name}-win`);
     await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
     check(await page.evaluate(() => game.state === 'SUMMARY' && !document.getElementById('story').classList.contains('coda')), `${name}: and they are gone when the results come up`);

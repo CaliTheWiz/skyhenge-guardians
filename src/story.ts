@@ -1,8 +1,8 @@
 /* SKYHENGE WARRIORS / story.ts
-   Why you are here, told before the first run in four shots of the real world: the Titan, the chained serpent, a crystal,
-   your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
+   Why you are here, told before the first run in five shots of the real world: the serpent flying free, the Titan,
+   the serpent in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
 import * as THREE from 'three';
-import { BOSS, CFG, NICK, lerp, smooth } from './config';
+import { CFG, NICK, lerp, smooth } from './config';
 import { START_Z, riverA } from './layout';
 import { STATE } from './state';
 import type { GameManager } from './main';
@@ -32,12 +32,31 @@ const park = (g: GameManager, x: number, y: number, z: number) => {
 };
 const SHOTS: readonly Shot[] = [
   {
-    // it climbs into place as the sky goes dark. Its arrival takes 3.3 seconds, and the fight would begin after that
-    text: `The ${BOSS.warden} stole the sky.`,
-    sec: 3,
+    // the serpent as it was: no shackles, and the sky open
+    text: `The sky had a ${NICK.keeper}.`,
+    sec: 2.6,
     set: g => {
+      g.keeper.glide();
+      const p = g.keeper.pos;
+      park(g, p.x, p.y - 30, p.z + 40);
+    },
+    lens: (g, k, eye, at) => {
+      const p = g.keeper.pos;
+      eye.set(lerp(-34, -44, k), 98, 300);
+      at.set(p.x + 6, p.y - 5, p.z);
+    },
+    fov: 50,
+    wide: 44,
+  },
+  {
+    // the Titan climbs into place as the sky goes dark. Its arrival takes 3.3 seconds, and the fight would begin after that
+    text: `The ${NICK.warden} put it in chains.`,
+    sec: 2.7,
+    set: g => {
+      g.keeper.reset();
       park(g, 0, 30, 60);
       g.warden.summon();
+      g.warden.t = 0.5;
       g.eclipseTo = 1;
       g.audio.dread = true;
     },
@@ -50,8 +69,9 @@ const SHOTS: readonly Shot[] = [
     wide: 40,
   },
   {
-    text: `It sealed the clouds and chained the ${BOSS.keeper} that guarded them.`,
-    sec: 3.4,
+    // the same line stays up over what it means
+    text: `The ${NICK.warden} put it in chains.`,
+    sec: 2.6,
     set: g => {
       g.warden.reset();
       g.eclipse = g.eclipseTo = 0;
@@ -69,8 +89,8 @@ const SHOTS: readonly Shot[] = [
     wide: 40,
   },
   {
-    text: 'The crystals feed its power.',
-    sec: 1.9,
+    text: 'Break the crystals.',
+    sec: 1.7,
     set: g => {
       g.keeper.reset();
       g.audio.dread = false;
@@ -90,8 +110,8 @@ const SHOTS: readonly Shot[] = [
   },
   {
     // ends in the pose the launch swoops out of, so the run begins without a cut
-    text: `Break them. Free the ${NICK.keeper}. Take back the sky.`,
-    sec: 2.8,
+    text: `Free the ${NICK.keeper}.`,
+    sec: 2,
     set: g => {
       g.skiff.reset(riverA(START_Z), START_Z, 0, -50);
       g.skiff.pos.y = g.skiff.mark.y = CFG.lavaY + 17;
@@ -99,7 +119,7 @@ const SHOTS: readonly Shot[] = [
     },
     lens: (g, k, eye, at) => {
       const p = g.skiff.view,
-        a = (g.rig.titleAng = lerp(0.95, 0.6, k));
+        a = (g.rig.titleAng = lerp(0.85, 0.6, k));
       eye.set(p.x + Math.sin(a) * 12.5, p.y + 2.1, p.z + Math.cos(a) * 12.5);
       at.set(p.x, p.y + 1.6, p.z);
     },
@@ -157,7 +177,7 @@ export class Story {
     this.t = 0;
     g.fx.clear();
     s.set(g);
-    this.say(s.text);
+    if (!i || SHOTS[i - 1].text !== s.text) this.say(s.text);
     // out of black, which also hides the scene being changed
     this.el.cut.getAnimations().forEach(a => a.cancel());
     this.el.cut.animate([{ opacity: 1 }, { opacity: 0 }], { duration: i ? 320 : 600, easing: 'ease-out' });
@@ -218,6 +238,6 @@ export class Story {
     const c = this.el.screen.classList;
     if (c.contains('coda') === on) return;
     c.toggle('coda', on);
-    if (on) this.say(`The ${NICK.warden} has fallen. The sky is free.`);
+    if (on) this.say(`The sky has its ${NICK.keeper} back.`);
   }
 }

@@ -592,6 +592,11 @@ export class Gatekeeper {
     this.lay(KEEPER[0], CFG.lavaY - 22, KEEPER[2], 0, 1, 0);
     this.to('rise');
   }
+  /** For the story: as it was before the chains, already on its way round the islands. */
+  glide() {
+    this.roam();
+    this.lay(34, 104, 262, -1, 0, 0);
+  }
   /** For a run picked up after it was freed. */
   roam() {
     this.reset();
