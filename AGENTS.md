@@ -30,8 +30,10 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
+| `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
@@ -43,6 +45,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
   shrunken picture looks hazy.
+- `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, speed rings and wind columns, close up and
+  through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
   to show a change moving.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
@@ -134,6 +138,33 @@ purpose:
   it is safe. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
   freed it 15 times out of 15, taking 0 to 3 burns each time. Try the same again after changing either one.
 - **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
+
+### Water, steam and the heat of the canyon
+
+- **Every waterfall falls all the way to the clouds.** The ones on the sky islands used to be 58 m long
+  whatever the island's height, so most ended well above them. None passes through an island on the way. One came down inside a wind column, so `waterfalls` in
+  `src/world.ts` turns a stream like that to the nearest clear side of its island. It does it there, not in `planFalls`,
+  because the keepouts in `planFalls` decide where the rest of the map goes.
+- The pattern on the water is laid out by how long it has been falling, not how far, so threads stretch as they speed up.
+- **A ship shelters the water under it.** That is what the gap is: it opens round the hull, drops away at the speed the water
+  falls, and closes. The water also presses the hull down and takes about a tenth of its speed, once, on the way in.
+- **Water must not carry a ship off.** The push is spent in half a second, or a ship left hovering in a fall would sink by
+  itself, which breaks the rule that a ship stops when the stick is let go. `water` checks it.
+- **You must be able to see through all of it.** Close up the water thins to threads. A puff of steam or smoke thins to a
+  fifth when it hangs between the lens and the ship, the target in the sights or the Stone Serpent, and all of them fade
+  at the lens, so nothing ever turns the screen white. The drops on the lens keep to the edges and are off with reduced motion.
+- Plumes rise only from the lava's edge, clear of ring lanes, wind columns, shelves, crystals, turrets and the middle of the
+  great lake (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
+- **The wake is ten points.** Each puff looks for the nearest stretch of it, moves aside, curls round it, and has a hole cut
+  where the ship went. All of it is worked out on the GPU; the ship only writes its position.
+- **The air shows how low you are.** Cool violet under the clouds, orange beside the lava: haze, falling ash that turns into
+  climbing embers, the light on everything, and rock that glows where it stands in the lava. It all runs off `heatAt` in
+  `src/config.ts` and its twin in `GL_DEEP`. Change `HEAT_AT` and both follow.
+- **The wavering air belongs to the burn warning alone.** The slow heat never uses it, nor the glow at the bottom of the
+  screen, so that when they start they still mean "too low".
+- **Pink has to stay pink.** The first version of the hot light took most of the blue out, and the crystals and shackles you are
+  meant to shoot went the colour of the rock. Check them after any change to that light.
+- `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
 
 ### Bosses
 
@@ -268,8 +299,15 @@ purpose:
   round engines on the sides to those two. What moves is six trip-hammers that pound faster with speed, furnace slats that
   open, and a head that is thrust forward in a charge. Stay low at the stern, or it hides the head, which is what makes the
   ship readable. It is 12 moving pieces.
+- **The regular Spark is a lightning rod that flies** (`src/spark.ts`): a slim hull cut like a gem, a crystal set in the stern,
+  and four cornered vanes in an X, stone to the corner and crystal past it. Lightning jumps the gap between the tips on each
+  side. It used to be a pod between four ring fans, which is a hobby drone: a plain machine with nothing of its name in it.
+  The first vanes were curved and feathered and made a bird of it, which is the skin's job, so they are straight and turn one
+  hard corner. The corners also keep it from being the usual fighter with four flat wings. The bolts follow the tips as the
+  vanes move, and with reduced motion on they change only every second or two. Eleven pieces move: the crystal, the vanes, and three
+  bolts a side that take turns.
 - **From behind, every ship needs an outline no other ship has.** Wings over two rings, a crossbar and a square, a flat
-  delta, a ring, four discs, and a small bird on swept wings are taken. Check a new one in black and white through the
+  delta, a ring, an X closed by lightning, and a small bird on swept wings are taken. Check a new one in black and white through the
   `chase` view of `tests/look.mjs`, next to the others.
 - **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
@@ -295,11 +333,11 @@ purpose:
 
   | Ship | Gun | Bomb in flight | Bomb's end | Space move | Boost starts with |
   | --- | --- | --- | --- | --- | --- |
-  | Arrow | Long bolts, `pew` | A small pod that opens (`fan`) into eight winged darts, each drawing a ribbon of light as it corkscrews in | Each splits forward into a cone of splinters (`seeker`) | The hex shell, `roll` | Fire out the back |
-  | Hammer | Tumbling lumps of shot shedding embers, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
-  | Shadow | A ray, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
-  | Halo | A beam, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
-  | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
+  | Arrow | Long bolts, each with a tail and two strands of light wound round it, `pew` | A small pod that opens (`fan`) into eight winged darts, each drawing a ribbon of light as it corkscrews in | Each splits forward into a cone of splinters (`seeker`) | The hex shell, `roll` | Fire out the back |
+  | Hammer | Tongues of fire out of the barrels and lumps of shot that leave white hot and cool to dull red, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
+  | Shadow | A black line in a violet sheath that shuts at once and leaves two threads fraying apart, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
+  | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
+  | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
 
   | Enemy | Attack | Shape | Moves | Sound |
@@ -346,10 +384,42 @@ purpose:
   - A ribbon has a least and a greatest width on screen. Without the first it breaks up far off; without the second one that
     passes the camera covers everything.
   - Lightning flares three times in a fifth of a second. With reduced motion on it strikes once and fades.
+- **The guns came last**, drawn with the same ribbons and fire (`BoltPool.trails` in `src/world.ts` for what follows a bolt, `ray` and
+  `beam` in `src/salvo.ts`).
+  - The Shadow's ray and the Halo's beam were solid cylinders bright enough that the glow pass laid a haze over most of the
+    screen on every shot. Now they are lines with a shape: you can see what you are shooting at.
+  - **Judge a gun from behind the ship first.** A line fired away from the camera is seen almost end on, so an effect that is
+    bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
+    narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
+  - The Needle's gun has no ribbons on purpose: its needles are its look.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
+
+### Pickups, rings and wind
+
+- Bomb charges, sealed shells and jars of ether are in `src/pickups.ts`. **They have to belong to the ruins and still stand
+  out from them.** They used to be plain glowing shapes (a flat blue ball in a hoop, a green cylinder in a cage), which
+  looked unfinished beside carved ships and stonework. Now each is stone and gold round a light, and its light falls on the
+  stone.
+
+  | Thing | Shape | What it tells you by moving |
+  | --- | --- | --- |
+  | Bomb charge | A tall crystal between six gold claws, five rune stones circling it | The claws open as you come near. Taken, the crystal flies into the ship and the stones scatter; they come home and their runes light one by one as a new crystal grows, so you can see how soon it is back |
+  | Sealed shell | A dome of 28 fitted plates | Loses plates with every hit, so you can see how much is left |
+  | Jar of ether (`Barrel` in the code) | A jar with two handles, green ether bubbling in its belly | Lit, it boils and swells. It goes up as a crown of eight tongues that fall where the blast reaches |
+  | Speed ring | Stone blocks banded in gold, runes on both faces | Turns gold as you pass through |
+  | Wind column | Ribbons winding upward | Which way it carries you |
+
+- **None of them may hide the fight.** A jar going up close by used to turn the whole screen yellow-green, because it was one big
+  ball of light, and jars stand in clusters that go off together. Now its light is in thin streams under the glow threshold. For
+  the same reason a charge no longer throws a bubble round the ship when it is collected, its scattering stones shrink as they
+  fly, because the camera is right behind the ship, and a speed ring's flare fades close to the lens.
+- A charge has to be found from across the map. Its halo never gets smaller than a set size on screen, and it is partly laid over
+  the picture instead of only added: added light turns white against this game's bright sky, and a white spark there is lost.
+- The wind columns were a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
+  the near side's ribbons are drawn, because both sides together cross into a lattice.
 
 ### Lighting and materials
 
@@ -378,6 +448,17 @@ purpose:
 
 ### Menus
 
+- **The ship on the start menu can be turned** (`src/turntable.ts`): drag anywhere on the scene, or hold Q or E. Down and up
+  tip it to show its back and its belly. The ship turns, not the camera, so the scene behind it stays as it was composed and the
+  camera never swings into a pillar.
+  - The next ship picked is shown from the same side, so two backs or two skins can be compared.
+  - On a computer a click anywhere on the menu launches. A press that slides or is held is looking, and must not launch.
+  - Once it has been turned the camera steps back as far as that hull needs (`room`), because long hulls ran off an upright
+    phone when they were side on. Until then the menu looks as it always did.
+  - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
+    the screen, because on a phone the menu is meant to show the scene.
+  - A banner stands 20 m from the ship at one end of the camera's slow sway. From further back than that the sway stops
+    short of it.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 
@@ -405,6 +486,9 @@ purpose:
 - **A rhythm is counted up, never the clock times a rate that changes.** The ray skin's wing beat was `time * (rate that
   follows speed)`, so every change of speed threw the wings to a new place in their stroke, worse the longer the game had
   been open. It showed as a flutter once the Shadow began to glide. Add `dt * rate` to a counter each frame instead.
+- **An angle worked out per corner breaks where it wraps.** `atan` jumps from one end of its range to the other inside one
+  strip of a cylinder, and the whole pattern gets squeezed into that strip as a hard vertical line. Pass the direction
+  along and take the angle in the fragment shader, as `draftMaterial` does.
 - **Drawing is batched.** Repeated objects go through `PropBatch` in `src/world.ts`, and shots, sparks and pickups are pooled.
   Create objects once and reuse them, or phones stutter.
 - **GitHub Pages ignores `public/_headers`.** It only does something on hosts such as Netlify or Cloudflare Pages.

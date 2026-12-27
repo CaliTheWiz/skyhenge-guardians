@@ -1,13 +1,15 @@
 /* SKYHENGE WARRIORS / textures.ts
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
-import { CFG, PALETTE, clamp, hash2, seeded, smooth } from './config';
+import { CFG, HEAT_AT, PALETTE, clamp, hash2, seeded, smooth } from './config';
 import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
 
 /* ---------- uniforms shared by every shader ---------- */
 export const TIME = { value: 0 }; // simulation clock: freezes with the game
 export const ECL = { value: 0 }; // 0 golden hour, 1 eclipse
 export const DEEP = { value: 0 }; // 0 above the clouds, 1 in the canyon
+export const HEAT = { value: 0 }; // how hot the air is at the lens: 0 just under the clouds, 1 over the lava
+export const RISE = { value: 0 }; // metres the canyon's ash and embers have climbed so far
 export const SUN = new THREE.Vector3(-0.52, 0.27, -0.81).normalize();
 
 /* =====================================================================
@@ -207,11 +209,13 @@ export const GL_SKY = /* glsl */ `
     return mix(c, k, e);
   }
 `;
-/** Haze under the clouds: ember light low down, bruised violet above. */
+/** Haze under the clouds. It is cool violet up where the air is clear of the lava, and burns orange down beside it: `h` is
+    how hot the air is, and `heatAt` says so for a height (the same as `heatAt` in config.ts). */
 export const GL_DEEP = /* glsl */ `
-  vec3 deepBase(vec3 d, float e){
-    vec3 c = mix(vec3(.30,.085,.055), vec3(.155,.066,.12), smoothstep(-.35,.05,d.y));
-    c = mix(c, vec3(.075,.05,.13), smoothstep(.05,.6,d.y));
+  float heatAt(float y){ return 1. - smoothstep(${HEAT_AT[1].toFixed(1)}, ${HEAT_AT[0].toFixed(1)}, y); }
+  vec3 deepBase(vec3 d, float e, float h){
+    vec3 c = mix(mix(vec3(.15,.070,.115), vec3(.62,.190,.045), h), mix(vec3(.105,.074,.185), vec3(.66,.215,.055), h), smoothstep(-.35,.05,d.y));
+    c = mix(c, mix(vec3(.060,.052,.145), vec3(.30,.095,.085), h), smoothstep(.05,.6+h*.2,d.y));
     return mix(c, c*vec3(.75,.5,.9), e);
   }
 `;
@@ -249,11 +253,11 @@ Object.assign(THREE.ShaderChunk, {
     float fogFactor = 1.0 - exp(-fogDensity * fogDensity * fogD * fogD);
     // everything under the clouds sits in their shade, warmed from below by the rivers. fogColor.g is how deep the lens is.
     float fogY = vFogRay.y + cameraPosition.y, shade = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, fogY);
-    gl_FragColor.rgb *= mix(vec3(1.), vec3(.40,.30,.46) + vec3(.62,.20,.05)*smoothstep(-84., ${CFG.lavaY.toFixed(1)}, fogY), shade);
+    gl_FragColor.rgb *= mix(vec3(1.), mix(vec3(.38,.32,.52), vec3(1.02,.50,.53), heatAt(fogY)), shade);
     vec3 fogDir = vFogRay / max(fogD, 1e-4);
     vec3 fogTone = skyBase(fogDir, fogColor.r);
     float fogDeep = max(fogColor.g, shade*.75);
-    if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r), fogDeep);
+    if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r, (heatAt(cameraPosition.y) + heatAt(fogY)) * .5), fogDeep);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTone, fogFactor);
     #endif
   `,
@@ -264,7 +268,7 @@ export const skyMaterial = () =>
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uSun: { value: 1 } },
+    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 } },
     vertexShader: `
       varying vec3 vD;
       void main(){
@@ -277,7 +281,7 @@ export const skyMaterial = () =>
       ${GL_SKY}
       ${GL_DEEP}
       ${GL_NOISE}
-      uniform float uTime, uSun, uEcl, uDeep;
+      uniform float uTime, uSun, uEcl, uDeep, uHot;
       varying vec3 vD;
       void main(){
         vec3 d = normalize(vD);
@@ -319,7 +323,7 @@ export const skyMaterial = () =>
           float st = h21(gi.xy + gi.z*7.13);
           c += vec3(.85,.88,1.1)*step(.9955, st)*smoothstep(.42,.05,length(fract(g)-.5))*uEcl*(.7+.5*sin(uTime*2.3+st*999.))*smoothstep(.03,.35,d.y)*1.3;
         }
-        c = mix(c, deepBase(d, uEcl), uDeep*smoothstep(.75,.3,d.y)); // under the clouds only the light straight up gets through
+        c = mix(c, deepBase(d, uEcl, uHot), uDeep*smoothstep(.75,.3,d.y)); // under the clouds only the light straight up gets through
         gl_FragColor = vec4(c, 1.);
       }
     `,
@@ -328,9 +332,9 @@ export const skyMaterial = () =>
 /* =====================================================================
    CLOUD SEA
    ===================================================================== */
-/** Displaced vapour layer, seen from both sides. `roots` are vec3(x, z, radius) where an island pierces it: those rings get swell and
+/** Displaced vapour layer, seen from both sides. `feet` are where the waterfalls land: rings run out from them. `roots` are vec3(x, z, radius) where an island pierces it: those rings get swell and
     foam. `wells` are openings over the wind columns, where the layer funnels down and tears away. */
-export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[]) {
+export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[], feet: THREE.Vector2[]) {
   const holes = `
     float well(vec2 q){
       float e = 1e3;
@@ -372,12 +376,14 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[])
     s.uniforms.uTime = TIME;
     s.uniforms.uIsl = { value: roots };
     s.uniforms.uWell = { value: wells };
+    s.uniforms.uFoot = { value: feet };
     s.vertexShader =
       `
         uniform float uTime;
         uniform vec3 uIsl[${roots.length}];
         uniform vec3 uWell[${wells.length}];
-        varying float vH;
+        uniform vec2 uFoot[${feet.length}];
+        varying float vH,vFoot;
         varying vec2 vW;
         ${GL_NOISE}
         ${wave}
@@ -391,6 +397,12 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[])
           float lp;
           float sh = shore(position.xz, lp);
           vH = sea(position.xz) + sh*(2.2 + sin(lp*.6+uTime*1.4)*1.1);
+          vFoot = 0.;
+          for (int i = 0; i < ${feet.length}; i++) { // water lands here: the swell is beaten flat and rings run outward
+            float e = length(position.xz-uFoot[i]), k = smoothstep(26.,5.,e);
+            vH = mix(vH, sin(e*.52-uTime*4.2)*1.5*smoothstep(0.,8.,e) + .6, k*.85);
+            vFoot = max(vFoot, k);
+          }
           float we = well(position.xz);
           transformed.y += vH * smoothstep(0.,16.,we) - 7.*smoothstep(15.,-3.,we);
         `,
@@ -400,7 +412,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[])
         uniform float uTime;
         uniform vec3 uIsl[${roots.length}];
         uniform vec3 uWell[${wells.length}];
-        varying float vH;
+        varying float vH,vFoot;
         varying vec2 vW;
         ${GL_NOISE}
         ${wave}
@@ -420,6 +432,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[])
             float lace = vn(vW*.42+vec2(uTime*.22,-uTime*.15))*.6 + vn(vW*1.05-uTime*.2)*.4;
             float foam = sh*smoothstep(.50,.62, lace*.55 + (.5+.5*sin(lap*.95+uTime*1.7))*.38 + sh*.22); // breakers lapping outward from the rock
             foam = max(foam, smoothstep(1.6,4.6,vH)*smoothstep(.50,.60,lace)*.85);
+            foam = max(foam, vFoot*smoothstep(.62,.40, lace + (1.-vFoot)*.35)); // churned white under the falls
             foam = clamp(foam + torn*.7, 0., 1.); // whitecaps on the tallest waves
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.97,.93), foam);
           `,
@@ -479,96 +492,6 @@ export function billowMaterial() {
   mat.customProgramCacheKey = () => 'billow';
   return mat;
 }
-/** Falling water: two noise layers scroll down the ribbon's UVs and tear into threads near the bottom. */
-export function waterfallMaterial() {
-  const m = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-    vertexShader: `
-      uniform float uTime;
-      attribute float aLen;
-      varying vec2 vUv;
-      varying float vLen;
-      #include <fog_pars_vertex>
-      void main(){
-        vUv=uv;
-        vLen=aLen;
-        vec3 p=position;
-        float sway=smoothstep(.25,1.,uv.y);
-        p.x+=sin(uTime*1.3+uv.y*9.+position.z)*.22*sway;
-        p.z+=cos(uTime*1.1+uv.y*7.+position.x)*.22*sway;
-        vec4 mvPosition=modelViewMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*mvPosition;
-      #include <fog_vertex>
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec2 vUv;
-      varying float vLen;
-      ${GL_NOISE}
-      #include <fog_pars_fragment>
-      void main(){
-        float e=fogColor.r, y=vUv.y*vLen;
-        float a=vn(vec2(vUv.x*7., y*.16-uTime*1.9)), b=vn(vec2(vUv.x*19.+3., y*.42-uTime*3.3));
-        float n=a*.55+b*.45;
-        float side=smoothstep(0.,.14,vUv.x)*smoothstep(1.,.86,vUv.x), torn=smoothstep(.30,.95,vUv.y);
-        float body=mix(.62, smoothstep(.34,.66,n), .35+torn*.65);
-        float al=side*body*smoothstep(1.,.86,vUv.y)*.88;
-        vec3 c=mix(mix(vec3(.46,.62,.78),vec3(.20,.20,.52),e), mix(vec3(1.05,.97,.92),vec3(.80,.58,.98),e), smoothstep(.38,.74,n));
-        c+=mix(vec3(.55,.30,.12),vec3(.25,.08,.25),e)*pow(b,4.);
-        gl_FragColor=vec4(c,al);
-      #include <fog_fragment>
-      }
-    `,
-  });
-  m.uniforms.uTime = TIME;
-  return m;
-}
-/** Spray at the foot of a waterfall: instanced puffs that rise, swell and thin out entirely on the GPU. */
-export function mistMaterial() {
-  const m = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-    vertexShader: `
-      uniform float uTime;
-      varying vec2 vP;
-      varying float vA;
-      #include <fog_pars_vertex>
-      void main(){
-        vec3 o=instanceMatrix[3].xyz;
-        float seed=instanceMatrix[0].x, t=fract(uTime*(.16+seed*.10)+seed*7.3);
-        float ang=seed*43.;
-        o+=vec3(cos(ang),0.,sin(ang))*(1.2+seed*3.4+t*8.);
-        o.y+=t*(5.+seed*7.);
-        vA=smoothstep(0.,.18,t)*smoothstep(1.,.45,t);
-        vP=position.xy;
-        vec4 mvPosition=viewMatrix*vec4(o,1.);
-        mvPosition.xy+=position.xy*(2.+t*4.6);
-        gl_Position=projectionMatrix*mvPosition;
-      #include <fog_vertex>
-      }
-    `,
-    fragmentShader: `
-      varying vec2 vP;
-      varying float vA;
-      #include <fog_pars_fragment>
-      void main(){
-        float g=max(1.-length(vP),0.);
-        gl_FragColor=vec4(mix(vec3(1.02,.94,.92),vec3(.62,.44,.86),fogColor.r), g*g*vA*.30);
-      #include <fog_fragment>
-      }
-    `,
-  });
-  m.uniforms.uTime = TIME;
-  return m;
-}
-
 /* =====================================================================
    ENERGY SHIELDS, BEAMS, PLASMA, HOLOGRAM
    ===================================================================== */
@@ -857,12 +780,11 @@ export const draftMaterial = (blow: { value: number }) =>
     uniforms: { uTime: TIME, uEcl: ECL, uBlow: blow },
     vertexShader: `
       varying vec3 vW,vN,vV;
-      varying float vK,vA;
+      varying float vK;
       void main(){
         vec4 w=instanceMatrix*vec4(position,1.);
         vW=w.xyz;
         vK=position.y;
-        vA=atan(position.z,position.x);
         vN=normalize(vec3(position.x,0.,position.z));
         vV=cameraPosition-w.xyz;
         gl_Position=projectionMatrix*viewMatrix*w;
@@ -871,17 +793,28 @@ export const draftMaterial = (blow: { value: number }) =>
     fragmentShader: `
       uniform float uTime,uEcl,uBlow;
       varying vec3 vW,vN,vV;
-      varying float vK,vA;
+      varying float vK;
       ${GL_NOISE}
       void main(){
-        float d=length(vV), a=vA/6.28318;
-        float twist=a*7.+vW.y*.022;
-        float t1=vn(vec2(twist*2., vW.y*.035-uTime*2.1)), t2=vn(vec2(twist*5.+3., vW.y*.07-uTime*3.4));
-        float thread=smoothstep(.55,.95,t1)*.8+smoothstep(.62,.98,t2)*.7;
-        float seam=smoothstep(0.,.04,a+.5)*smoothstep(.5,.46,a); // hides where the angle wraps
-        float pulse=pow(.5+.5*sin(vW.y*.12-uTime*5.),10.)*.35;
-        float edge=1.-abs(dot(vN, normalize(vec3(vV.x,0.,vV.z))));
-        float k=(thread*seam+pulse)*(.16+edge*edge*.9);
+        float d=length(vV), a=atan(vN.z,vN.x)/6.28318+.5;
+        // Ribbons of wind winding up the column: so many round it, each with a comet or two climbing it at its own pace. They
+        // are counted in whole numbers round the column, so nothing shows where the angle wraps.
+        float k=0.;
+        for(int i=0;i<3;i++){
+          float n=i==0?3.:i==1?5.:7., f=float(i);
+          float s=a*n+vW.y*(i==0?.062:i==1?.085:.15)+sin(vW.y*.06+uTime*.6+f*2.)*.25;
+          float id=mod(floor(s),n), r=h21(vec2(id,f*7.+3.));
+          float w=(i==0?.26:i==1?.12:.06)*(.6+.4*sin(vW.y*.11+r*40.))+d*n*.00004;
+          float up=fract(vW.y*(.013+r*.006)-uTime*(.34+f*.12+r*.16)+r*9.);
+          float tail=up*up*smoothstep(1.,.86,up);
+          k+=smoothstep(w,0.,abs(fract(s)-.5))*tail*(i==0?.26:i==1?.4:.5);
+        }
+        // seen edge on a tube shows a hard bright line. Air has no edge, so it thins out there instead
+        float face=abs(dot(vN, normalize(vec3(vV.x,0.,vV.z))));
+        // from far off the ribbons on the near and far side would cross into a lattice, so only the near ones are drawn there
+        float far=smoothstep(40.,110.,d);
+        if(!gl_FrontFacing) k*=1.-far;
+        k=k*smoothstep(0.,.45,face)*(1.+far*.5)+face*face*mix(.035,.075,far);
         k*=smoothstep(0.,.06,vK)*smoothstep(1.,.82,vK)*smoothstep(3.,16.,d)*exp(-d*.0026)*uBlow*step(vK, uBlow*1.02);
         gl_FragColor=vec4(mix(vec3(.55,1.5,1.45), vec3(1.2,.75,1.9), uEcl)*k, 1.);
       }

@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate'],
+    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate', '#spinHint'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#level', '#up', '#down', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#photoBar', '#lens'],
@@ -143,6 +143,9 @@ export default async ({ browser, url }) => {
     await look('warden');
     await page.evaluate(() => game.pause());
     await look('paused');
+    // a message moves as it fades out, so look at the end of it too, not only when a slow computer happens to
+    await page.evaluate(() => document.getElementById('toast').getAnimations().forEach(a => (a.pause(), (a.currentTime = a.effect.getTiming().duration * 0.9))));
+    await look('fading');
     await page.evaluate(() => {
       game.resume();
       game.enterPhoto();

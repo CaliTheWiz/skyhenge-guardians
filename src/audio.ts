@@ -1009,6 +1009,22 @@ export class AudioEngine {
       for (let i = 0; i < 7; i++) this.tone('triangle', rand(90, 220), rand(40, 70), 0.12, 0.2, { at: rand(0.05, 0.9) });
     }
   }
+  /** Through a waterfall: a heavy slap, the roar of it on the hull, then drips running off. */
+  splash() {
+    if (!this.ctx) return;
+    this.tone('sine', 130, 46, 0.22, 0.26);
+    this.hiss('lowpass', 5200, 700, 0.5, 0.42, 0.7, 0.2);
+    for (let i = 0; i < 7; i++) {
+      const f = rand(900, 2300);
+      this.tone('sine', f, f * 1.7, 0.05, 0.035, { at: rand(0.3, 1.1), pan: rand(-0.6, 0.6), wet: 0.4 });
+    }
+  }
+  /** Through a plume. Steam is a breathy rush that opens out; smoke is a low, muffled one. */
+  vapour(smoke: boolean) {
+    if (!this.ctx) return;
+    if (smoke) this.hiss('lowpass', 520, 150, 0.7, 0.3, 0.8, 0.2);
+    else this.hiss('bandpass', 1500, 5200, 0.6, 0.15, 0.5, 0.25);
+  }
   /** The hull catching in the lava's heat: steam that climbs, a soft whump under it, then spitting. */
   sizzle() {
     if (!this.ctx) return;

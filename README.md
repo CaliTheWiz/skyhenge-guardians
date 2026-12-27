@@ -34,17 +34,21 @@ Every push to `main` builds the game and updates the playable link.
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
 | `src/hammer.ts` | The regular Hammer's hull |
+| `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones, the ghost racer |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
-| `src/foes.ts`, `src/ordnance.ts` | Other enemies, bombs and barrels |
+| `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
 | `src/heavens.ts` | How the little sun and the black hole look |
+| `src/pickups.ts` | Bomb charges, sealed shells and jars of ether |
 | `src/salvo.ts` | How the seekers' ribbons, the burning rock and the lightning look |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
+| `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
 | `src/main.ts` | The game loop, HUD and menus |
 | `src/touch.ts` | Thumb controls for phones |
+| `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 
 Models, textures and sound are all generated in code. Scores, skins and the ghost are saved only on the player's own device.

@@ -1,11 +1,14 @@
 /* SKYHENGE WARRIORS / world.ts
    The archipelago and everything ambient in it, plus the pre-allocated effect pools. */
 import * as THREE from 'three';
-import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
+import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, heatAt, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
 import {
   DEEP,
+  HEAT,
+  RISE,
   ECL,
   GL_NOISE,
+  GL_DEEP,
   GL_SKY,
   SUN,
   SURFACE,
@@ -13,16 +16,16 @@ import {
   billowMaterial,
   cloudSeaMaterial,
   lensFade,
-  mistMaterial,
   skyMaterial,
   draftMaterial,
   lavaMaterial,
-  waterfallMaterial,
 } from './textures';
+import { Falls, Plumes } from './elements';
+import type { Plume } from './elements';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LAKES, LINKS, RIVER_RINGS, SHELLS, TURRETS, moat, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LAKES, LINKS, RIVER_RINGS, SHELLS, TURRETS, moat, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -45,6 +48,7 @@ import type {
   Tree,
   Waterfall,
 } from './types';
+import type { Ribbons } from './salvo';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { GameManager } from './main';
@@ -422,6 +426,10 @@ export class WorldBuilder {
   colliders: Collider[];
   trees: Tree[];
   falls: Waterfall[];
+  /** Where the waterfalls land on the clouds. */
+  private readonly feet: THREE.Vector2[] = [];
+  water!: Falls;
+  plumes!: Plumes;
   rings: EnergyRing[];
   /** Spots to leave clear: x, z, radius, and the height of the surface they are on. */
   keepouts: [number, number, number, number][];
@@ -468,7 +476,7 @@ export class WorldBuilder {
   gates!: LaserGate[];
   ringStones!: PropBatch;
   grassU!: { uSk: { value: THREE.Vector4 }; uWave: { value: THREE.Vector4 } };
-  dustU!: { uTime: { value: number }; uEcl: { value: number }; uCam: { value: THREE.Vector3 }; uVel: { value: THREE.Vector3 } };
+  dustU!: { uTime: { value: number }; uRise: { value: number }; uDeep: { value: number }; uEcl: { value: number }; uCam: { value: THREE.Vector3 }; uVel: { value: THREE.Vector3 } };
 
   readonly fog = new THREE.FogExp2(0x000000, 0.002);
   constructor(scene: THREE.Scene) {
@@ -543,6 +551,7 @@ export class WorldBuilder {
     this.backdrop();
     this.cloudSea();
     this.waterfalls();
+    this.vents();
     this.banners();
     this.wind();
     // whatever belongs to no island is the canyon's, and reads the canyon floor's map
@@ -978,6 +987,7 @@ export class WorldBuilder {
     const k = smooth(CFG.seaY + 9, CFG.seaY - 9, y);
     DEEP.value = this.fog.color.g = k;
     this.fog.density = lerp(this.haze, 0.0042, k);
+    HEAT.value = heatAt(y);
   }
   /** How thick the vapour is right at the lens, for the moment you punch through the layer. */
   veil(p: THREE.Vector3) {
@@ -1540,8 +1550,9 @@ export class WorldBuilder {
         const R = this.radiusAt(isl, a),
           c = Math.cos(a),
           s = Math.sin(a);
-        const drop = isl.kind === 'sky' ? 58 : isl.base - CFG.seaY + 2; // the high ones blow away as spray before they land
-        this.falls.push({ isl, a, R, c, s, x: isl.x + c * (R + 5), y: isl.base - drop, z: isl.z + s * (R + 5), drop });
+        const drop = isl.base - CFG.seaY + 4; // every one of them reaches the clouds, and ends just under the top of them
+        this.falls.push({ isl, a, R, c, s, x: isl.x + c * (R + 5), y: CFG.seaY, z: isl.z + s * (R + 5), drop });
+        this.feet.push(new THREE.Vector2());
         for (let k = 0.55; k < 1; k += 0.14) this.keep(isl.x + c * R * k, isl.z + s * R * k, 3.2, isl.base + 20);
       }
     });
@@ -1549,6 +1560,7 @@ export class WorldBuilder {
   buildRings() {
     const b = new GeoBatch(this.rng),
       n = 16;
+    b.patina = true;
     for (let i = 0; i < n; i++) {
       if (i === 6) continue;
       const a = ((i + 0.5) / n) * TAU,
@@ -1560,6 +1572,31 @@ export class WorldBuilder {
         { rough: 0.16, moss: 0.3 },
       );
     }
+    // gold bands round the big stones and a gold line round the inside of the rest; a rune on both faces of each small one.
+    // These draw their numbers from elsewhere, so that they don't move the map
+    const seed = b.rng,
+      runes: Part[] = [];
+    b.rng = seeded(88);
+    for (let i = 0; i < n; i++) {
+      if (i === 6) continue;
+      const a = ((i + 0.5) / n) * TAU,
+        big = i % 4 === 0,
+        at = M(Math.cos(a) * 8.6, Math.sin(a) * 8.6, 0, 0, 0, a - Math.PI / 2 + ((i % 3) - 1) * 0.04),
+        wide = ((TAU * 8.6) / n) * 0.88;
+      if (big) for (const s of [-1, 1]) b.add(box(0.34, 2.36, 2.36), at.clone().multiply(M(s * 0.86, 0, 0)), 0xe0a356, { gold: 1 });
+      else b.add(box(wide * 0.96, 0.16, 1.76), at.clone().multiply(M(0, -0.62, 0)), 0xe0a356, { gold: 1 });
+      if (big) b.add(cyl(0.3, 0.5, 0.3, 4), at.clone().multiply(M(0, 0, 1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 }).add(cyl(0.5, 0.3, 0.3, 4), at.clone().multiply(M(0, 0, -1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 });
+      else
+        for (const s of [-1, 1])
+          for (const [x, y, w, h, r] of [
+            [-0.5, 0.12, 0.13, 0.86, 0],
+            [0.5, 0.12, 0.13, 0.86, 0],
+            [0, 0.12, 0.13, 0.98, i % 2 ? 0.8 : -0.8],
+            i % 3 ? [0, 0.12, 0.13, 0.98, i % 2 ? -0.8 : 0.8] : [0, 0.5, 0.7, 0.12, 0],
+          ])
+            runes.push([box(w, h, 0.1), at.clone().multiply(M(x, y, s * 0.84, 0, 0, r))]);
+    }
+    b.rng = seed;
     const n1 = this.rings.length,
       stone = (this.ringStones = new PropBatch(
         this.scene,
@@ -1568,7 +1605,7 @@ export class WorldBuilder {
         n1 + this.gates.length,
         { shadow: true, tint: true },
       )),
-      glow = new PropBatch(this.scene, new THREE.TorusGeometry(7.35, 0.13, 6, 56), new THREE.MeshBasicMaterial(), n1, {
+      glow = new PropBatch(this.scene, weld([[new THREE.TorusGeometry(7.35, 0.13, 6, 56)], ...runes]), new THREE.MeshBasicMaterial(), n1, {
         tint: true,
       }),
       disc = new PropBatch(
@@ -1583,12 +1620,13 @@ export class WorldBuilder {
           vertexShader: `
           attribute vec2 aState;
           varying vec2 vP,vS;
-          varying float vF;
+          varying float vF,vN;
           void main(){
             vP = uv*2.-1.;
             vS = aState;
             vec4 m = modelViewMatrix*instanceMatrix*vec4(position,1.);
             vF = exp(-dot(m.xyz,m.xyz)*.000012);
+            vN = mix(.12, 1., smoothstep(5., 24., -m.z)); // you fly through it as it flares, and must see where you come out
             gl_Position = projectionMatrix*m;
           }
         `,
@@ -1597,7 +1635,7 @@ export class WorldBuilder {
           uniform float uTime;
           varying vec2 vS;
           varying vec2 vP;
-          varying float vF;
+          varying float vF,vN;
           void main(){
             float uOn = vS.x, uPulse = vS.y, r = length(vP), a = atan(vP.y,vP.x);
             float w = fbm(vec2(a*1.6+uTime*.5, r*4.-uTime*1.4)) ;
@@ -1605,7 +1643,7 @@ export class WorldBuilder {
             float v = rim*rim*(.20+w*.65) + smoothstep(.62,.8,w)*.10*r;
             v += uPulse*(1.-abs(r-(1.-uPulse))*3.)*.9*step(0.,1.-abs(r-(1.-uPulse))*3.);
             vec3 c = mix(vec3(.25,1.25,1.1), vec3(1.9,1.35,.6), uPulse);
-            gl_FragColor = vec4(c*v*uOn*vF, 1.);
+            gl_FragColor = vec4(c*v*uOn*vF*mix(1.,vN,uPulse), 1.);
           }
         `,
         }),
@@ -1757,7 +1795,7 @@ export class WorldBuilder {
         const t = clamp(((isl.base - 0.6 - CFG.seaY) / isl.depth) ** (1 / 1.15), 0, 0.97);
         return new THREE.Vector3(isl.x, isl.z, isl.R * 0.98 * (1 - t) ** 0.62 * 1.01);
       });
-    const sea = new THREE.Mesh(g, cloudSeaMaterial(roots, this.wells));
+    const sea = new THREE.Mesh(g, cloudSeaMaterial(roots, this.wells, this.feet));
     sea.position.y = CFG.seaY;
     sea.renderOrder = -1;
     sea.frustumCulled = false;
@@ -1799,66 +1837,58 @@ export class WorldBuilder {
     this.scene.add(puff);
   }
   waterfalls() {
-    // streams that run to the rim and pour into the cloud sea, merged into one ribbon mesh
-    const pos = [],
-      uv = [],
-      len = [],
-      idx = [],
-      rows = 34;
-    for (const f of this.falls) {
-      const base = pos.length / 3,
-        start = 0.56,
-        drop = f.drop,
-        run = f.R * (1 - start),
-        total = run + drop * 1.15;
-      for (let i = 0; i <= rows; i++) {
-        const t = (i / rows) * total;
-        let r, y;
-        if (t < run) {
-          r = f.R * start + t;
-          const x = f.isl.x + f.c * r,
-            z = f.isl.z + f.s * r;
-          y = this.islandHeight(f.isl, x, z) + 0.16;
-        } else {
-          const k = (t - run) / (drop * 1.15);
-          r = f.R + 1.0 + Math.sqrt(k) * 4.2;
-          y = f.isl.base + 0.2 - drop * k ** 1.25;
+    // the sheets of water are drawn in elements.ts. These draws are what the old spray took from the shared generator
+    for (let k = this.falls.length * 18; k > 0; k--) this.rng();
+    // a stream that would come down inside a wind column runs off its island on another side, the nearest that is clear. It is
+    // turned here, not in planFalls, because the keepouts there decide where everything else on the map goes
+    this.falls = this.falls.map(f => {
+      const clear = (a: number) => {
+        const c = Math.cos(a),
+          s = Math.sin(a),
+          R = this.radiusAt(f.isl, a),
+          x = f.isl.x + c * (R + 5),
+          z = f.isl.z + s * (R + 5);
+        if (this.wells.some(w => w.z > 0 && len(w.x - x, w.y - z) < w.z + 9)) return null;
+        for (let k = 0.5; k < 1.02; k += 0.06) {
+          const px = f.isl.x + c * R * k,
+            pz = f.isl.z + s * R * k,
+            near = (low: number) => Math.abs(low - f.isl.base) < 14;
+          if (this.colliders.some(q => near(q.low) && len(q.x - px, q.z - pz) < q.r + 3) || this.trees.some(t => near(t.low) && len(t.x - px, t.z - pz) < 3.5)) return null;
         }
-        const w = lerp(1.1, 3.0, smooth(0, 0.5, t / total)) * (1 + 0.1 * Math.sin(i * 1.7 + f.a * 5));
-        for (let e = 0; e < 3; e++) {
-          const o = (e - 1) * w;
-          let py = y;
-          const px = f.isl.x + f.c * r - f.s * o,
-            pz = f.isl.z + f.s * r + f.c * o;
-          if (t < run) py = this.islandHeight(f.isl, px, pz) + 0.16;
-          pos.push(px, py, pz);
-          uv.push(e / 2, i / rows);
-          len.push(total);
-        }
-        if (i < rows)
-          for (let e = 0; e < 2; e++) {
-            const q = base + i * 3 + e;
-            idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3);
-          }
+        return { ...f, a, R, c, s, x, z };
+      };
+      if (!this.drafts.some(d => len(d.x - f.x, d.z - f.z) < d.r + 5)) return f;
+      for (let k = 1; k < 60; k++) for (const way of [1, -1]) {
+        const g = clear(f.a + (way * k * Math.PI) / 60);
+        if (g) return g;
       }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('aLen', new THREE.Float32BufferAttribute(len, 1));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, waterfallMaterial());
-    m.frustumCulled = false;
-    m.renderOrder = 1;
-    this.scene.add(m);
-    const per = 18,
-      mist = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), mistMaterial(), this.falls.length * per);
-    this.falls.forEach((f, i) => {
-      for (let k = 0; k < per; k++) mist.setMatrixAt(i * per + k, _m1.makeScale(this.rng(), 1, 1).setPosition(f.x, f.y - 2, f.z));
+      return f;
     });
-    mist.frustumCulled = false;
-    mist.renderOrder = 2;
-    this.scene.add(mist);
+    this.falls.forEach((f, i) => this.feet[i].set(f.x, f.z));
+    this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
+  }
+  /** Vents along the lava's edge, clear of the ring lanes, the wind columns, the shelves and everything there is to fight. */
+  vents() {
+    const rng = seeded(5150),
+      list: Plume[] = [],
+      put = (kind: 0 | 1, want: number, apart: number, clear: number) => {
+        for (let k = 0, made = 0; k < 2600 && made < want; k++) {
+          const a = rng() * TAU,
+            d = Math.sqrt(rng()) * (CFG.bounds - 30),
+            x = Math.cos(a) * d,
+            z = Math.sin(a) * d + CFG.middle,
+            deep = this.lavaDepth(x, z);
+          if (deep < -2.5 || deep > 2.5 || this.roof(x, z, -112) < Infinity) continue;
+          if (this.lanes.some(q => this.inLane(q, x, z, clear * 0.5) > 0) || this.drafts.some(q => len(q.x - x, q.z - z) < q.r + clear + 6)) continue;
+          if (CRYSTALS.slice(0, CANYON).some(q => len(q[0] - x, q[1] - z) < 30 + clear) || TURRETS.some(q => q[2] < 0 && len(q[0] - x, q[1] - z) < 14 + clear)) continue;
+          if (len(KEEPER[0] - x, KEEPER[2] - z) < 40 || list.some(q => len(q.x - x, q.z - z) < (q.kind === kind ? apart : 24))) continue;
+          made++;
+          list.push({ x, y: this.floor(x, z) - 0.5, z, kind, tall: kind ? 62 + rng() * 14 : 24 + rng() * 14, wide: kind ? 7 + rng() * 2.5 : 4.4 + rng() * 2 });
+        }
+      };
+    put(1, 9, 95, 12);
+    put(0, 26, 40, 5);
+    this.plumes = new Plumes(this.scene, list);
   }
   banners() {
     // cloth on poles, rippled by the same wind as the grass
@@ -1935,50 +1965,55 @@ export class WorldBuilder {
     this.scene.add(m);
   }
   dust() {
-    // pollen: wraps around the camera in the vertex shader, zero CPU cost
+    // pollen above the clouds; below them ash, and embers climbing off the lava, thicker, brighter and bigger the lower you
+    // are. It wraps around the camera in the vertex shader, zero CPU cost
     const N = 620,
       geo = new THREE.OctahedronGeometry(1, 0),
       seed = new Float32Array(N * 4);
     for (let i = 0; i < N * 4; i++) seed[i] = this.rng();
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
-    this.dustU = { uTime: TIME, uEcl: ECL, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() } };
+    this.dustU = { uTime: TIME, uRise: RISE, uDeep: DEEP, uEcl: ECL, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() } };
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: this.dustU,
       vertexShader: `
-        uniform float uTime;
+        uniform float uTime,uRise,uDeep;
         uniform vec3 uCam,uVel;
         attribute vec4 aSeed;
-        varying float vA;
+        varying float vA,vHot;
+        ${GL_DEEP}
         varying vec3 vDir;
         void main(){
           vec3 B = vec3(96.,34.,96.);
-          vec3 p = aSeed.xyz*B + vec3(uTime*(1.4+aSeed.w*1.6), sin(uTime*.6+aSeed.w*40.)*1.3, -uTime*.9);
+          vec3 p = aSeed.xyz*B + vec3(uTime*(1.4+aSeed.w*1.6), sin(uTime*.6+aSeed.w*40.)*1.3 + uRise*(.5+aSeed.w)*step(.5,uDeep), -uTime*.9);
           p = mod(p-uCam, B) - B*.5;
           float d = length(p);
           float sp = length(uVel);
-          float sz = (.028+.06*aSeed.w*aSeed.w);
+          float hot = heatAt(uCam.y+p.y);
+          vHot = hot*uDeep;
+          float sz = (.028+.06*aSeed.w*aSeed.w)*(1.+vHot*.9);
           vec3 q = position*sz;
           if (sp > 1.) {
             vec3 n = uVel/sp;
             float st = clamp((sp-38.)*.07, 0., 2.2);
             q += n*dot(position,n)*st;
           }
-          vA = smoothstep(48.,26.,length(p.xz))*smoothstep(1.5,5.,d)*(.5+.5*sin(uTime*(1.+aSeed.w*2.)+aSeed.x*50.));
+          vA = smoothstep(48.,26.,length(p.xz))*smoothstep(mix(1.5,7.,uDeep),mix(5.,15.,uDeep),d)*(.5+.5*sin(uTime*(1.+aSeed.w*2.)+aSeed.x*50.))*mix(1., .12+hot*hot*1.6, uDeep);
           vDir = p;
           gl_Position = projectionMatrix*viewMatrix*vec4(uCam+p+q, 1.);
         }
       `,
       fragmentShader: `
         ${GL_SKY}
-        uniform float uEcl;
-        varying float vA;
+        uniform float uEcl,uDeep;
+        varying float vA,vHot;
         varying vec3 vDir;
         void main(){
           float s = max(dot(normalize(vDir),SUN_DIR),0.);
           gl_FragColor = vec4(mix(vec3(1.5,1.02,.55), vec3(1.1,.45,1.5), uEcl)*vA*(.35+s*s*1.3), 1.);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(.55,.42,.55), vec3(3.2,.95,.16), vHot)*vA, uDeep);
         }
       `,
     });
@@ -2021,6 +2056,7 @@ export class WorldBuilder {
   }
 
   update(dt: number) {
+    RISE.value += dt * 4.5;
     if (this.open !== this.opening) this.part(Math.min(1, this.open + dt / 2.6));
     const hole = this.wells[this.wells.length - 1];
     hole.z = this.tear ? damp(hole.z, 46, 2.2, dt) : -60;
@@ -2033,8 +2069,8 @@ export class WorldBuilder {
       const s = r.disc.data.aState,
         k = (s[0] = damp(s[0], Math.max(on, r.pulse), 6, dt));
       s[1] = r.pulse;
-      if (r.glow) r.glow.tint.setRGB(lerp(0.5 * k, 3.4, r.pulse), lerp(2.3 * k, 2.3, r.pulse), lerp(2 * k, 0.9, r.pulse));
-      if (r.stone) r.stone.rotation.z += dt * (0.12 + r.pulse * 2.6);
+      if (r.glow) r.glow.tint.setRGB(lerp(0.5 * k, 2.2, r.pulse), lerp(2.3 * k, 1.4, r.pulse), lerp(2 * k, 0.5, r.pulse));
+      if (r.stone && r.glow) r.glow.rotation.z = r.stone.rotation.z += dt * (0.12 + r.pulse * 2.6); // the runes are part of the glow
     }
   }
 }
@@ -3043,6 +3079,57 @@ export class BoltPool {
   }
   clear() {
     this.pool.clear();
+  }
+  /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Kestrel's, a flame behind the
+      Scarab's shot that cools as it goes, a crooked little spark behind the Dragonfly's darts. */
+  trails(r: Ribbons, ahead: number) {
+    for (let at = 0; at < this.pool.items.length; at++) {
+      const b = this.pool.items[at];
+      if (b.life <= 0 || b.gun === 'stitch') continue;
+      const p = _v3.copy(b.p).addScaledVector(b.v, ahead),
+        d = _v1.copy(b.v).normalize();
+      if (b.gun === 'scatter') {
+        const hot = clamp(b.life / 0.24, 0, 1); // white hot at the muzzle, dull red by the time it is spent
+        r.start(1.7);
+        for (let i = 0; i <= 3; i++) {
+          const k = i * 2.1 * (0.5 + hot * 0.5);
+          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 1.05 - i * 0.2, 1.7 + hot * 0.7, 0.14 + hot * 0.7, 0.01 + hot * 0.1, hot * 0.6, 1 - i * 0.12);
+        }
+        r.end();
+      } else if (b.gun === 'sting') {
+        r.start(1.7);
+        for (let i = 0; i <= 5; i++) {
+          const k = 0.4 + i * 0.75,
+            j = i ? 0.55 : 0;
+          r.to(p.x - d.x * k + rand(-j, j), p.y - d.y * k + rand(-j, j), p.z - d.z * k + rand(-j, j), 0.42 - i * 0.04, 0.6, 2.6, 0.35, 0.8, 1 - i * 0.15);
+        }
+        r.end();
+      } else {
+        const l = this.ms.pulse!.instanceColor!.array,
+          o = at * 3,
+          R = l[o] * 0.4,
+          G = l[o + 1] * 0.4,
+          B = l[o + 2] * 0.4;
+        r.start(1.7);
+        for (let i = 0; i <= 3; i++) {
+          const k = i * 2 - 1.7;
+          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 0.6 - i * 0.08, R, G, B, 1 - i * 0.3, 1 - i * 0.25);
+        }
+        r.end();
+        const u = _v2.set(d.z, 0, -d.x).normalize(),
+          v = _v4.crossVectors(d, u);
+        for (const side of [0, Math.PI]) {
+          r.start(1.7);
+          for (let i = 0; i <= 7; i++) {
+            const k = i * 0.75 - 0.6,
+              a = side + b.roll + i * 0.8 - b.life * 40,
+              w = 0.75 * Math.sin(((i + 0.6) / 7.6) * Math.PI);
+            r.to(p.x - d.x * k + (u.x * Math.cos(a) + v.x * Math.sin(a)) * w, p.y - d.y * k + (u.y * Math.cos(a) + v.y * Math.sin(a)) * w, p.z - d.z * k + (u.z * Math.cos(a) + v.z * Math.sin(a)) * w, 0.15, R * 0.3, G * 0.75, B, 0.4, 0.95);
+          }
+          r.end();
+        }
+      }
+    }
   }
   /** `ahead` is the unspent part of a physics step, so bolts glide between fixed ticks. */
   draw(ahead = 0) {
