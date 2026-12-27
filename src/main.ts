@@ -44,6 +44,7 @@ import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { SkinLocker } from './skins';
+import { Turntable } from './turntable';
 import { AetherWarden } from './warden';
 import { BOMBS, BombBay } from './ordnance';
 import { FoePack } from './foes';
@@ -118,7 +119,8 @@ export class CameraRig {
   blend: number;
   endT: number;
   titleAng: number;
-  stage: { x: number; y: number; R: number };
+  /** Where the title screen has room for the ship: the middle of it, how far off the lens stands, and half its size in pixels. */
+  stage: { x: number; y: number; R: number; w: number; h: number };
   uprightFov: number;
   snap: boolean;
   free: FreeCamera | null;
@@ -150,7 +152,7 @@ export class CameraRig {
     this.blend = 1;
     this.endT = 0;
     this.titleAng = 0.6;
-    this.stage = { x: 0.5, y: 0.5, R: 13.2 };
+    this.stage = { x: 0.5, y: 0.5, R: 13.2, w: 400, h: 200 };
     this.uprightFov = 0;
     this.snap = true;
     this.free = null;
@@ -241,8 +243,9 @@ export class CameraRig {
       up = 3;
     if (g.phase === STATE.TITLE) {
       o = 1;
-      ang = this.titleAng = 0.6 + Math.sin(t * 0.16) * 0.42;
-      R = this.stage.R;
+      R = g.stand.room(this.stage, g.H);
+      // a banner stands 20 m off at one end of the sway, so from further back the lens stops short of it
+      ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + rdt / 0.85);
@@ -560,6 +563,8 @@ export class GameManager {
   touch: TouchController;
   board: LeaderboardService;
   locker!: SkinLocker;
+  /** Turns the ship round on the start menu. */
+  stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
   private skinOn: Skin = 'craft';
   /** This run unlocked a skin. */
@@ -652,6 +657,7 @@ export class GameManager {
     this.bolts = this.fx.bolts;
     this.souls = this.fx.souls;
     this.bay = new BombBay(this.scene, this.world, this.fx);
+    this.bay.salvo.calm = CALM;
     this.hazards = new Hazards(this.scene, this.world, this.fx, this.audio);
     this.drones = new SentinelSquad(this.scene, this.world, this.crystals, this.fx, this.audio, smallShields);
     this.skiff.onScrape = (nx: number, nz: number, speed: number, force: number) => {
@@ -888,6 +894,7 @@ export class GameManager {
     this.rollBuffer = 0;
     this.acc = 0;
     this.pulse = 0;
+    this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
     this.reset();
     this.touch = new TouchController(this, {
       layer: getEl('touch'),
@@ -1165,6 +1172,9 @@ export class GameManager {
       s.x = wide / 2 / this.W;
       s.y = (top + room * 0.5) / this.H;
       s.R = clamp(Math.max(6.6 / (per * wide * 0.8), 6.2 / (per * room * 0.8)), 9.5, 27);
+      s.w = wide / 2;
+      s.h = room / 2;
+      this.seatHint(s.x * this.W, top + room);
       return;
     }
     const beside = side.top < mark.bottom && side.left > mark.left + 40,
@@ -1175,6 +1185,13 @@ export class GameManager {
     s.x = freeW / 2 / this.W;
     s.y = (freeH * 0.56) / this.H;
     s.R = clamp(Math.max(6.6 / (unit * freeW * 0.8), 6.2 / (unit * freeH * 0.8)), 9.5, 27); // room for the tallest of them, the Orrery
+    s.w = freeW / 2;
+    s.h = freeH * 0.44;
+    this.seatHint(s.x * this.W, mark.top - 6);
+  }
+  /** The line that says the ship can be turned sits under it, on the edge of the free space. */
+  private seatHint(x: number, bottom: number) {
+    getEl('spinHint').style.cssText = `left:${Math.round(x)}px;top:${Math.round(bottom)}px`;
   }
   /** Watches the average frame time and lowers quality one step when it stays bad. Phones trade bloom detail and
       particle counts first; desktop trades internal resolution. */
@@ -1334,7 +1351,7 @@ export class GameManager {
       this.start();
     });
     this.listenTo(getEl('title'), 'click', e => {
-      if (!this.touch.on && !inside(e, '#board, #ships')) this.start(); // on a phone only the button launches, so scrolling is safe
+      if (!this.touch.on && !inside(e, '#board, #ships') && !this.stand.wasDrag(e)) this.start(); // on a phone only the button launches, so scrolling is safe
     });
     this.listenTo(window, 'orientationchange', () => setTimeout(() => this.resize(), 250)); // iOS reports the old size for a moment
     this.listenTo(getEl('btnPause'), 'click', () => this.pause());
@@ -1787,6 +1804,7 @@ export class GameManager {
     this.shots = 0;
     this.hits = 0;
     this.rig.reset();
+    this.stand.reset();
     this.hitstop = 0;
     this.rollBuffer = 0;
     this.acc = 0;
@@ -3296,8 +3314,8 @@ export class GameManager {
           .addScaledVector(up, Math.sin(a) * 38);
       this.bay.seek(b.p, v, prey.length ? prey[i % Math.min(prey.length, 5)] : null);
     }
-    this.fx.flash(b.p.x, b.p.y, b.p.z, 8, 0.18, 0.9, 2.8, 2.5);
-    this.fx.shock(b.p.x, b.p.y, b.p.z, 8, 0.3, 0.7, 2.4, 2.2, false);
+    this.fx.flash(b.p.x, b.p.y, b.p.z, 4, 0.14, 0.6, 2, 1.8);
+    this.fx.shock(b.p.x, b.p.y, b.p.z, 4, 0.22, 0.4, 1.4, 1.3, false);
     this.audio.fan();
     this.bay.douse(b);
   }
@@ -3323,8 +3341,8 @@ export class GameManager {
   popMissile(m: Missile) {
     const p = m.p;
     this.bay.spend(m);
-    this.fx.flash(p.x, p.y, p.z, 6, 0.15, 0.9, 2.6, 2.3);
-    this.fx.shock(p.x, p.y, p.z, 5, 0.25, 0.7, 2.3, 2.1, false);
+    this.fx.flash(p.x, p.y, p.z, 3.4, 0.13, 0.6, 2, 1.8);
+    this.bay.salvo.split(p, m.v);
     this.audio.seeker(p.x, p.z);
     this.shotDir.copy(m.v).normalize();
     for (const c of this.targets)
@@ -3436,36 +3454,9 @@ export class GameManager {
       }
       if (!next) break;
       done.add(next);
-      const to = next.pos,
-        steps = Math.max(6, Math.round(Math.sqrt(nd) * 1.6));
-      let jx = 0,
-        jy = 0,
-        jz = 0;
-      for (let i = 0; i <= steps; i++) {
-        const k = i / steps;
-        if (i % 3 === 0) {
-          const amp = 2.6 * Math.sin(k * Math.PI);
-          jx = rand(-amp, amp);
-          jy = rand(-amp, amp);
-          jz = rand(-amp, amp);
-        }
-        this.fx.spark(
-          lerp(at.x, to.x, k) + jx,
-          lerp(at.y, to.y, k) + jy,
-          lerp(at.z, to.z, k) + jz,
-          rand(-2, 2),
-          rand(-2, 2),
-          rand(-2, 2),
-          rand(0.3, 0.6),
-          rand(0.2, 0.36),
-          1.6,
-          4,
-          0.9,
-          0,
-          1,
-        );
-      }
-      this.fx.flash(to.x, to.y, to.z, 8, 0.2, 1.4, 3.6, 0.8);
+      const to = next.pos;
+      this.bay.salvo.leap(at, to);
+      this.fx.flash(to.x, to.y, to.z, 4, 0.16, 1, 2.6, 0.6);
       this.audio.leap(to.x, to.z);
       this.shotDir.copy(to).sub(at).normalize();
       at.copy(to);
@@ -4527,6 +4518,7 @@ export class GameManager {
 
   /* ---- loop ---- */
   tick(rdt: number) {
+    this.stand.step(rdt);
     // pdt is presentation time: real seconds in play, frozen or 0.2x in photo mode
     const ph = this.photo,
       pdt = ph ? (this.slowmo ? rdt * 0.2 : 0) : rdt,
