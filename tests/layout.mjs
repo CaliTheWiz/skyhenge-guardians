@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate'],
+    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate', '#spinHint'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#level', '#up', '#down', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#photoBar', '#lens'],
