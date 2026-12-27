@@ -309,6 +309,8 @@ purpose:
   fire, which it calls down with its head thrown right back, it goes to a broad roost.
 - **You can never see into it.** Its hide is drawn from outside only, which is cheaper, so every part has to be wound outward (the `vents`
   test checks) and the lens is moved out of its body when you fly right up to it (`clear` in `src/dragon.ts`).
+- **A foot follows its shin** (`POINT` in `src/dragon.ts`), as far as an ankle bends. Aimed on its own it came out turned half round when the
+  legs trailed in flight. In flight the back shins hang, so all four feet curl the same way; stretched straight out behind, the claws point at the sky.
 - **It comes up a long way from where it went in** (`SWIM` in `src/keeper.ts`: 110 m, or 85 when it hunts), with a line of sparks
   running there over its back, so it reads as having swum. Nearer than that it looked as if it had only turned round.
 - **It goes in and comes up only through open lava** (`open` in `src/crags.ts`): 26 m clear all round of shore, stacks, vents, rings

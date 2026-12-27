@@ -58,14 +58,16 @@ const basis = (d: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion) => {
 export type Legs = 'trail' | 'hang' | 'reach' | 'strike' | 'tuck' | 'limp';
 /** Where each foot is held, from its shoulder or hip: out to the side, up, and forward; and which way the last bone of the hind leg points. */
 const HELD_LEGS: Record<Legs, { fore: readonly [number, number, number]; hind: readonly [number, number, number]; hock: readonly [number, number, number]; curl: number }> = {
-  trail: { fore: [0.6, -6.5, -6.5], hind: [1.2, -5.5, -16.5], hock: [0, -0.2, -1], curl: 1 },
+  trail: { fore: [0.6, -6.5, -6.5], hind: [1.6, -10.5, -12], hock: [0, -0.86, -0.5], curl: 1 },
   hang: { fore: [1.6, -9.5, 6.5], hind: [2.4, -16.5, 1], hock: [0, -0.8, 0.55], curl: 0.45 },
   reach: { fore: [2.4, -11.5, 9], hind: [3, -15, 9.5], hock: [0, -0.35, 0.95], curl: -0.35 },
   strike: { fore: [2.6, -7, 13.5], hind: [2.4, -12, 12], hock: [0, 0.1, 1], curl: -0.5 },
-  tuck: { fore: [0.4, -5.2, -4.5], hind: [0.8, -6, -10], hock: [0, 0.3, -1], curl: 1.1 },
+  tuck: { fore: [0.4, -5.2, -4.5], hind: [0.8, -8, -11], hock: [0, -0.55, -0.83], curl: 1.1 },
   limp: { fore: [0.8, -15, -4], hind: [1, -20, -7], hock: [0, -0.8, -0.5], curl: 0.8 },
 };
 
+/** How far each foot is stretched out from its shin in those: 0 at a right angle, as it stands, and a quarter turn in line with it. */
+const POINT: Record<Legs, number> = { trail: 0.6, hang: 0.55, reach: 0.7, strike: 0.5, tuck: 0.8, limp: 0.9 };
 /** How far its toes are closed, at rest, in each of those. */
 const GRIP: Record<Legs, number> = { trail: 0.5, hang: 0.25, reach: -0.75, strike: -0.9, tuck: 0.95, limp: 0.25 };
 
@@ -150,6 +152,8 @@ export interface Leg extends LegBones {
   readonly held: Drift;
   readonly hock: Drift;
   curl: number;
+  /** How far the foot is stretched out from the shin. */
+  point: number;
   /** How far each toe is closed: 1 is a fist, below 0 is spread wide. */
   readonly grip: readonly Spring[];
   /** The foot itself, where it stepped from, where it is going, and which way is out of the rock under it. */
@@ -157,6 +161,8 @@ export interface Leg extends LegBones {
   readonly from: THREE.Vector3;
   readonly to: THREE.Vector3;
   readonly out: THREE.Vector3;
+  /** The way out again, as the foot turns to it. */
+  readonly lie: THREE.Vector3;
   /** How far through a step it is: 1 is down. And how much of the leg goes by the rock rather than by its pose in the air. */
   step: number;
   on: number;
@@ -274,12 +280,14 @@ export class Dragon {
         held: new Drift(5.5, 0.75),
         hock: new Drift(6, 0.8),
         curl: 1,
+        point: POINT.trail,
         // no two answer alike, so the paw closes like a hand and not like a trap
         grip: DIGITS.map((_, d) => new Spring(8.5 + d * 1.7, 0.62)),
         foot: V(),
         from: V(),
         to: V(),
         out: V(0, 1, 0),
+        lie: V(0, 1, 0),
         step: 1,
         on: 0,
         long: l.fore ? [gap(h, k), gap(k, a)] : [gap(h, k), gap(k, a), gap(a, t)],
@@ -676,7 +684,15 @@ export class Dragon {
         down = l.fore ? k.out : k.outHips;
       home.addScaledVector(down, -(l.fore ? 13.5 : 14.5));
       _n.copy(l.out);
-      for (let j = 0; j < 3; j++) home.addScaledVector(_n, clamp(l.sole - this.rock(home, _n), -9, 9));
+      for (let j = 0, tries = 0; j < 3; j++) {
+        const d = this.rock(home, _n);
+        // begun too deep, the nearest way out can be the underside of a slab or the back of a column: look again from further out
+        if (_n.dot(down) < (d < 0 || l.on < 0.1 ? 0.35 : -0.1) && tries++ < 4) {
+          home.addScaledVector(down, 3);
+          _n.copy(down);
+          j--;
+        } else home.addScaledVector(_n, clamp(l.sole - d, -9, 9));
+      }
       const near = home.distanceTo(hip) < reach * 1.16,
         off = _a.subVectors(l.foot, home).length(),
         pair = this.legs[i ^ 1],
@@ -696,6 +712,7 @@ export class Dragon {
         if (near) {
           l.to.copy(home);
           l.out.copy(_n);
+          if (first) l.lie.copy(_n);
         }
         const e = smooth(0, 1, l.step);
         l.foot.copy(l.from).lerp(l.to, e).addScaledVector(l.out, Math.sin(l.step * Math.PI) * (first ? 0 : 3.2));
@@ -705,11 +722,13 @@ export class Dragon {
     }
     l.on = cut ? 0 : damp(l.on, holds ? 1 : 0, holds ? 16 : 7, dt);
     if (l.on > 0.002) {
+      l.lie.lerp(l.out, 1 - Math.exp(-10 * dt)).normalize();
       ankle.lerp(l.foot, l.on);
-      const f = V2[7].copy(ahead).addScaledVector(l.out, -ahead.dot(l.out)).normalize();
-      _a.copy(f).multiplyScalar(0.42).addScaledVector(l.out, -0.9).normalize();
+      // onward along the rock, square to its own width: that still holds going over an edge, where ahead is straight out of the rock
+      const f = V2[7].crossVectors(_a.crossVectors(up, ahead), l.lie).normalize();
+      _a.copy(f).multiplyScalar(0.42).addScaledVector(l.lie, -0.9).normalize();
       hock.lerp(_a, l.on).normalize();
-      sole.copy(up).negate().lerp(_a.copy(l.out).negate(), l.on);
+      sole.copy(up).negate().lerp(_a.copy(l.lie).negate(), l.on);
     }
     /* two bones from the hip to the ankle, or in a hind leg to the hock */
     const end = V2[8].copy(ankle);
@@ -743,19 +762,24 @@ export class Dragon {
     let paw = l.joints[2];
     if (!l.fore) {
       ankle.copy(end).addScaledVector(hock, R[2]);
-      bone(2, end, ankle, ahead);
+      bone(2, end, ankle, _c.crossVectors(hock, _d.crossVectors(up, ahead))); // the front of it, whichever way it points
       paw = l.joints[3];
     } else ankle.copy(end);
-    // the paw: flat on what it stands on; in the air it hangs from the leg with the claws drawn in, or opens to meet something
+    /* the paw: flat on what it stands on. In the air it goes where its shin goes, as far as an ankle bends: aimed by itself it
+       came out turned right round whenever the leg trailed behind */
     const way = V2[13],
       curl = (l.curl = cut ? pose.curl : damp(l.curl, l.step < 1 && l.on > 0.3 ? 0.55 * Math.sin(l.step * Math.PI) : pose.curl * (1 - l.on), 9, dt));
     way.copy(ankle).sub(l.fore ? knee : V2[8]).normalize();
-    way.multiplyScalar(0.62).addScaledVector(ahead, 0.75 - Math.max(0, curl) * 0.35).addScaledVector(up, -Math.min(0, curl) * 1.4);
-    if (l.on > 0.002) way.lerp(_a.copy(ahead).addScaledVector(l.out, -ahead.dot(l.out)).addScaledVector(out, 0.14), l.on);
-    const top = V2[14].copy(sole).negate();
-    top.addScaledVector(way, -top.dot(way) / way.lengthSq());
-    if (top.lengthSq() < 0.01) top.copy(up);
+    const shin = _d.copy(way),
+      front2 = _c.crossVectors(shin, _a.crossVectors(up, ahead)).normalize(),
+      point = (l.point = cut ? POINT[k.legs] : damp(l.point, POINT[k.legs], 6, dt)),
+      top = V2[14].copy(front2).multiplyScalar(Math.sin(point)).addScaledVector(shin, -Math.cos(point));
+    way.copy(front2).multiplyScalar(Math.cos(point)).addScaledVector(shin, Math.sin(point));
     basis(way, top, _q);
+    if (l.on > 0.002) {
+      way.copy(V2[7]).addScaledVector(out, 0.14);
+      _q.slerp(basis(way, top.copy(sole).negate(), _r), l.on);
+    }
     this.bones[paw].position.copy(ankle);
     this.bones[paw].quaternion.copy(_q);
     const toes = l.fore ? l.joints[3] : l.joints[4];
