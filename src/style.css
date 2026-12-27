@@ -152,6 +152,28 @@ canvas#view {
   height: 9px;
   border-width: 1px;
 }
+/* the bomb's bars climb, like steps: the more are lit, the bigger the next bomb */
+#bomb .cells,
+#btnBomb .cells {
+  align-items: flex-end;
+}
+#bomb .cells i,
+#btnBomb .cells i {
+  width: 6px;
+  height: calc(5px + var(--i, 0) * 3px);
+}
+.nuke .cells i:nth-child(2) {
+  --i: 1;
+}
+.nuke .cells i:nth-child(3) {
+  --i: 2;
+}
+.nuke .cells i:nth-child(4) {
+  --i: 3;
+}
+.nuke .cells i:nth-child(5) {
+  --i: 4;
+}
 .cells i.on {
   background: rgb(var(--tint));
   border-color: rgb(var(--tint));
@@ -1258,10 +1280,34 @@ body:not(.pad) :is(.pads, .padded) {
   width: 76px;
   height: 76px;
   gap: 5px;
+  /* it grows with the bomb, up and to the left, where there is room */
+  transform: scale(calc(1 + var(--n, 0) * var(--most, 0.2)));
+  transform-origin: 100% 100%;
+  transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 #btnBomb b {
   font-size: 13px;
   text-transform: uppercase;
+}
+/* and fills with the ship's colour, over the dusk that keeps its words readable: full is a max bomb */
+#btnBomb .tr,
+#bomb .tr {
+  fill: rgb(var(--tint) / calc(var(--n, 0) * 0.45));
+}
+.nuke.max .cells i.on {
+  border-color: #fff;
+  background: #fff;
+}
+.nuke.max b {
+  color: #fff;
+}
+.nuke.max .fl {
+  animation: brim 1.1s ease-in-out infinite;
+}
+@keyframes brim {
+  50% {
+    stroke: #fff;
+  }
 }
 #btnBomb:not(.ready) b {
   opacity: 0.6;
@@ -2291,6 +2337,9 @@ body.ready #fail.on {
   }
 }
 @media (max-height: 600px) and (max-width: 768px) and (orientation: portrait) {
+  #btnBomb {
+    --most: 0.12; /* any bigger and it would touch the crosshair */
+  }
   .card,
   .card.paused {
     padding: 16px 20px 18px;

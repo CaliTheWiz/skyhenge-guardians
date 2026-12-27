@@ -439,12 +439,14 @@ export class Salvo {
       a.hug = r;
     }
   }
-  /** Out of the sky onto a spot: one crooked stroke with forks that lead nowhere, and roots that run out where it lands. */
-  strike(top: THREE.Vector3, p: THREE.Vector3, reach: number, flat: boolean) {
-    const main = this.arc(top, p, 32, 1, this.calm ? 0.4 : 0.48, 0.13),
-      tall = top.distanceTo(p);
-    main.sky = true;
-    for (const seat of [6, 11, 15, 20, 24]) {
+  /** Out of the sky onto a spot: one crooked stroke with forks that lead nowhere, and roots that run out where it lands.
+      `lesser` ones come after a big one: thinner, with less to them, and they fade instead of flaring. */
+  strike(top: THREE.Vector3, p: THREE.Vector3, reach: number, flat: boolean, lesser = false) {
+    const main = this.arc(top, p, 32, lesser ? 0.7 : 1, this.calm ? 0.4 : lesser ? 0.34 : 0.48, 0.13),
+      tall = top.distanceTo(p),
+      roots = lesser ? 4 : 7;
+    main.sky = !lesser;
+    for (const seat of lesser ? [9, 18] : [6, 11, 15, 20, 24]) {
       const side = rand(TAU),
         far = tall * rand(0.12, 0.26);
       _a.set(Math.cos(side) * far, -far * rand(0.5, 1), Math.sin(side) * far); // from its seat, not from the world's middle
@@ -452,10 +454,10 @@ export class Salvo {
       f.stem = main;
       f.seat = seat;
       f.power = 0.85;
-      f.sky = true;
+      f.sky = !lesser;
     }
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * TAU + rand(-0.3, 0.3),
+    for (let i = 0; i < roots; i++) {
+      const a = (i / roots) * TAU + rand(-0.3, 0.3),
         far = reach * rand(0.45, 0.85);
       _a.set(p.x + Math.cos(a) * far, p.y + (flat ? rand(-0.5, 1.5) : rand(-0.6, 0.6) * far), p.z + Math.sin(a) * far);
       this.arc(p, _a, 16, 0.55, rand(0.22, 0.42), 0.16);
@@ -549,20 +551,22 @@ export class Salvo {
   }
 
   /* lava */
-  /** The Scarab's bomb going up: a ball of fire that rolls outward and cools to smoke, and lumps of lava on long arcs. */
-  erupt(p: THREE.Vector3, floor: number, R: number) {
-    for (let i = 0; i < 16; i++) {
+  /** The Scarab's bomb going up: a ball of fire that rolls outward and cools to smoke, and lumps of lava on long arcs. The
+      `lesser` ones that follow a big one are a few flames and a fountain of lava, without the dust. */
+  erupt(p: THREE.Vector3, floor: number, R: number, lesser = false) {
+    const lumps = lesser ? 5 : 11;
+    for (let i = 0; i < (lesser ? 7 : 16); i++) {
       const d = ball(_a),
         v = rand(0.5, 1) * R * 1.05;
       if (p.y - floor < 4) d.y = Math.abs(d.y);
       this.fire.add(p.x + d.x, p.y + d.y, p.z + d.z, d.x * v, d.y * v + 3, d.z * v, rand(0.45, 0.85), R * 0.1, R * rand(0.2, 0.32), rand(0.85, 1.15));
     }
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * TAU + rand(-0.25, 0.25),
+    for (let i = 0; i < lumps; i++) {
+      const a = (i / lumps) * TAU + rand(-0.25, 0.25),
         v = rand(0.8, 1.35) * R;
       this.lumps.push({ p: p.clone(), v: new THREE.Vector3(Math.cos(a) * v, rand(10, 27), Math.sin(a) * v), t: 0, dur: rand(0.9, 1.6), floor });
     }
-    if (p.y - floor < R * 0.8)
+    if (!lesser && p.y - floor < R * 0.8)
       for (let i = 0; i < 14; i++) {
         // the dust it knocks out along the ground
         const a = (i / 14) * TAU,
