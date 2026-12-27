@@ -99,9 +99,10 @@ small on purpose:
   once, they stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
-- **The canyon floor is a third lava**, twice what it was, at the owner's request on 2026-12-27: a great lake in the middle, four
-  more round the edge, and a ring of lava joining them (`LAKES` and `moat` in `src/layout.ts`). Rock stacks stand in the
-  lakes as cover. Under the three shelves the floor is as it always was, because the caverns are built to it.
+- **The canyon floor is a third lava**, twice what it was, so that the Stone Serpent can dive and come up anywhere: a great
+  lake in the middle, four more round the edge, and a ring of lava joining them (`LAKES` and `moat` in `src/layout.ts`).
+  Rock stacks stand in the lakes as cover. Under the three shelves the floor is as it always was, because the caverns are
+  built to it.
 - **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
 
@@ -109,10 +110,9 @@ small on purpose:
 
 - The first mini boss didn't suit the game's look. The Stone Serpent replaced it: a carved stone sky serpent that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
-- **The Stone Serpent has no path.** It used to swim one fixed oval and fire from its brow. On 2026-12-27 the owner asked for
-  something closer to a souls-like fight: it faces you when it attacks, attacks from its mouth, dives and comes up somewhere
-  else, uses the whole arena, runs longer and is different every time. So it lives in the lava. Each time it comes up it rears,
-  turns its head to you, does one or two things, then goes under or flies off to other lava.
+- **The Stone Serpent has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
+  and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
+  one or two things from its mouth, then goes under or flies off to other lava.
 - Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
   from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another lake with a special owed.
 - Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
