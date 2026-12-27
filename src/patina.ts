@@ -43,6 +43,11 @@ export const REGAL: PatinaSpec = { wear: 0.9, dirt: 0.55, under: 0.7, chip: 0.3,
 /** Riveted metal over gold: cages and armour plates. */
 export const PLATE: PatinaSpec = { wear: 1, dirt: 0.9, under: 1, chip: 0.6 };
 
+/** The brightest the sun or rim light may flash off any lit surface. A polished facet that catches the sun squarely works out
+    tens of thousands of times brighter than the sky: enough to flood the screen, and past what the picture can hold. */
+const GLINT = 6;
+THREE.ShaderChunk.lights_fragment_end += `\n  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${GLINT.toFixed(1)}));\n`;
+
 const blank = new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
 blank.needsUpdate = true;
 /** How many islands the scenery shader can tell apart. */

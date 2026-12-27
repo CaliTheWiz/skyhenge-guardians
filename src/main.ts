@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SunShafts } from './post';
+import { SANE, SunShafts } from './post';
 import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
@@ -939,6 +939,8 @@ export class GameManager {
     this.shafts = new SunShafts(TOUCH_DEVICE ? 10 : 18, TOUCH_DEVICE ? 4 : 2.5);
     this.composer.addPass(this.shafts);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 1.15);
+    const pick = this.bloom.materialHighPassFilter; // the glow spreads whatever it is given over the whole screen
+    pick.fragmentShader = SANE + pick.fragmentShader.replace(/vec4 texel = .*/, 'vec4 texel = vec4(sane(texture2D(tDiffuse, vUv).rgb), 1.);');
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass({
