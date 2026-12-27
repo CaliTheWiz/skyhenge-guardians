@@ -4,6 +4,7 @@ import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
 import type { Foe } from './foes';
 import type { BlackHole, LittleSun } from './heavens';
+import type { Meteor } from './salvo';
 import type { Prop, PropBatch } from './world';
 
 /* ---------- game flow ---------- */
@@ -222,9 +223,8 @@ export interface Bomb extends PoolableEntity {
   /** Seconds left of a singularity's pull or a small sun's burn; 0 while the bomb is still flying. */
   well: number;
   readonly core: Prop;
-  readonly hoops: readonly Prop[];
-  /** The Scarab's siege bomb is a lump of rock, not a ball of light. */
-  readonly rock: Prop;
+  /** The Scarab's siege bomb is a burning rock, not a ball of light. Made the first time this bomb is one. */
+  rock: Meteor | null;
   /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
   sun: LittleSun | null;
   hole: BlackHole | null;
@@ -245,6 +245,9 @@ export interface Missile extends PoolableEntity {
   readonly v: THREE.Vector3;
   t: Target | null;
   readonly body: Prop;
+  /** Where it has been, newest first, and how many of those points are real: the ribbon it draws. */
+  readonly trail: Float32Array;
+  n: number;
 }
 /** A canister of raw ether. Anything that hits it sets it off, and it sets off its neighbours. */
 export interface Barrel {

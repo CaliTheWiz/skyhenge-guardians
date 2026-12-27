@@ -626,6 +626,7 @@ export class GameManager {
     this.bolts = this.fx.bolts;
     this.souls = this.fx.souls;
     this.bay = new BombBay(this.scene, this.world, this.fx);
+    this.bay.salvo.calm = CALM;
     this.hazards = new Hazards(this.scene, this.world, this.fx, this.audio);
     this.drones = new SentinelSquad(this.scene, this.world, this.crystals, this.fx, this.audio, smallShields);
     this.skiff.onScrape = (nx: number, nz: number, speed: number, force: number) => {
@@ -3039,8 +3040,8 @@ export class GameManager {
           .addScaledVector(up, Math.sin(a) * 38);
       this.bay.seek(b.p, v, prey.length ? prey[i % Math.min(prey.length, 5)] : null);
     }
-    this.fx.flash(b.p.x, b.p.y, b.p.z, 8, 0.18, 0.9, 2.8, 2.5);
-    this.fx.shock(b.p.x, b.p.y, b.p.z, 8, 0.3, 0.7, 2.4, 2.2, false);
+    this.fx.flash(b.p.x, b.p.y, b.p.z, 4, 0.14, 0.6, 2, 1.8);
+    this.fx.shock(b.p.x, b.p.y, b.p.z, 4, 0.22, 0.4, 1.4, 1.3, false);
     this.audio.fan();
     this.bay.douse(b);
   }
@@ -3066,8 +3067,8 @@ export class GameManager {
   popMissile(m: Missile) {
     const p = m.p;
     this.bay.spend(m);
-    this.fx.flash(p.x, p.y, p.z, 6, 0.15, 0.9, 2.6, 2.3);
-    this.fx.shock(p.x, p.y, p.z, 5, 0.25, 0.7, 2.3, 2.1, false);
+    this.fx.flash(p.x, p.y, p.z, 3.4, 0.13, 0.6, 2, 1.8);
+    this.bay.salvo.split(p, m.v);
     this.audio.seeker(p.x, p.z);
     this.shotDir.copy(m.v).normalize();
     for (const c of this.targets)
@@ -3179,36 +3180,9 @@ export class GameManager {
       }
       if (!next) break;
       done.add(next);
-      const to = next.pos,
-        steps = Math.max(6, Math.round(Math.sqrt(nd) * 1.6));
-      let jx = 0,
-        jy = 0,
-        jz = 0;
-      for (let i = 0; i <= steps; i++) {
-        const k = i / steps;
-        if (i % 3 === 0) {
-          const amp = 2.6 * Math.sin(k * Math.PI);
-          jx = rand(-amp, amp);
-          jy = rand(-amp, amp);
-          jz = rand(-amp, amp);
-        }
-        this.fx.spark(
-          lerp(at.x, to.x, k) + jx,
-          lerp(at.y, to.y, k) + jy,
-          lerp(at.z, to.z, k) + jz,
-          rand(-2, 2),
-          rand(-2, 2),
-          rand(-2, 2),
-          rand(0.3, 0.6),
-          rand(0.2, 0.36),
-          1.6,
-          4,
-          0.9,
-          0,
-          1,
-        );
-      }
-      this.fx.flash(to.x, to.y, to.z, 8, 0.2, 1.4, 3.6, 0.8);
+      const to = next.pos;
+      this.bay.salvo.leap(at, to);
+      this.fx.flash(to.x, to.y, to.z, 4, 0.16, 1, 2.6, 0.6);
       this.audio.leap(to.x, to.z);
       this.shotDir.copy(to).sub(at).normalize();
       at.copy(to);

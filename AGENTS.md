@@ -216,11 +216,11 @@ purpose:
 
   | Ship | Gun | Bomb in flight | Bomb's end | Space move | Boost starts with |
   | --- | --- | --- | --- | --- | --- |
-  | Arrow | Long bolts, `pew` | A small pod that opens (`fan`) into eight corkscrewing seekers | Each seeker pops (`seeker`) | The hex shell, `roll` | Fire out the back |
-  | Hammer | Tumbling lumps of shot shedding embers, `scatter` | A dark rock in two glowing bands, smoking | A fireball, thrown rock and dust | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
+  | Arrow | Long bolts, `pew` | A small pod that opens (`fan`) into eight winged darts, each drawing a ribbon of light as it corkscrews in | Each splits forward into a cone of splinters (`seeker`) | The hex shell, `roll` | Fire out the back |
+  | Hammer | Tumbling lumps of shot shedding embers, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
   | Shadow | A ray, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
   | Halo | A beam, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
-  | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of arcs | A bolt down from the sky, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
+  | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
@@ -236,7 +236,8 @@ purpose:
 
 - Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/entities.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
-  The little sun and the black hole are drawn in `src/heavens.ts`.
+  The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
+  in `src/salvo.ts`.
 - **The sun and the black hole were rebuilt first, as a test of style** for the other attacks. Only the look changed: reach,
   damage and timing are as they were. What was learned on the way:
   - **You must be able to see the fight behind an attack.** The first rebuild was nearly twice this size with wide glow, and
@@ -249,6 +250,15 @@ purpose:
     edge, and the sky dims a little round both.
   - The bending and the shimmer are a few lines in the grade pass, worked out from where the thing is on screen. They cost
     nothing when neither is in view, and are hidden when rock is in the way. With reduced motion on, the shimmer is off.
+- **The other three bombs followed in the same style**, under the same rule about seeing the fight behind them. They used to end in
+  glowing spheres as wide as their reach; the Hammer's changed 23% of a phone's screen from 52 m and now changes 3%.
+  - **Light alone vanishes against this game's bright sky.** Ribbons and fire are laid over the picture so that they darken it a
+    little as well as adding to it (`LAID` in `src/salvo.ts`). That is what makes teal and green lines readable at sunset.
+  - Every line on screen is one draw and every tongue of fire is another. A new effect made of lines should go through
+    `Salvo` rather than add a mesh of its own.
+  - A ribbon has a least and a greatest width on screen. Without the first it breaks up far off; without the second one that
+    passes the camera covers everything.
+  - Lightning flares three times in a fifth of a second. With reduced motion on it strikes once and fades.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
