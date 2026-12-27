@@ -48,6 +48,7 @@ import type {
   Tree,
   Waterfall,
 } from './types';
+import type { Ribbons } from './salvo';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { GameManager } from './main';
@@ -3078,6 +3079,57 @@ export class BoltPool {
   }
   clear() {
     this.pool.clear();
+  }
+  /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Kestrel's, a flame behind the
+      Scarab's shot that cools as it goes, a crooked little spark behind the Dragonfly's darts. */
+  trails(r: Ribbons, ahead: number) {
+    for (let at = 0; at < this.pool.items.length; at++) {
+      const b = this.pool.items[at];
+      if (b.life <= 0 || b.gun === 'stitch') continue;
+      const p = _v3.copy(b.p).addScaledVector(b.v, ahead),
+        d = _v1.copy(b.v).normalize();
+      if (b.gun === 'scatter') {
+        const hot = clamp(b.life / 0.24, 0, 1); // white hot at the muzzle, dull red by the time it is spent
+        r.start(1.7);
+        for (let i = 0; i <= 3; i++) {
+          const k = i * 2.1 * (0.5 + hot * 0.5);
+          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 1.05 - i * 0.2, 1.7 + hot * 0.7, 0.14 + hot * 0.7, 0.01 + hot * 0.1, hot * 0.6, 1 - i * 0.12);
+        }
+        r.end();
+      } else if (b.gun === 'sting') {
+        r.start(1.7);
+        for (let i = 0; i <= 5; i++) {
+          const k = 0.4 + i * 0.75,
+            j = i ? 0.55 : 0;
+          r.to(p.x - d.x * k + rand(-j, j), p.y - d.y * k + rand(-j, j), p.z - d.z * k + rand(-j, j), 0.42 - i * 0.04, 0.6, 2.6, 0.35, 0.8, 1 - i * 0.15);
+        }
+        r.end();
+      } else {
+        const l = this.ms.pulse!.instanceColor!.array,
+          o = at * 3,
+          R = l[o] * 0.4,
+          G = l[o + 1] * 0.4,
+          B = l[o + 2] * 0.4;
+        r.start(1.7);
+        for (let i = 0; i <= 3; i++) {
+          const k = i * 2 - 1.7;
+          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 0.6 - i * 0.08, R, G, B, 1 - i * 0.3, 1 - i * 0.25);
+        }
+        r.end();
+        const u = _v2.set(d.z, 0, -d.x).normalize(),
+          v = _v4.crossVectors(d, u);
+        for (const side of [0, Math.PI]) {
+          r.start(1.7);
+          for (let i = 0; i <= 7; i++) {
+            const k = i * 0.75 - 0.6,
+              a = side + b.roll + i * 0.8 - b.life * 40,
+              w = 0.75 * Math.sin(((i + 0.6) / 7.6) * Math.PI);
+            r.to(p.x - d.x * k + (u.x * Math.cos(a) + v.x * Math.sin(a)) * w, p.y - d.y * k + (u.y * Math.cos(a) + v.y * Math.sin(a)) * w, p.z - d.z * k + (u.z * Math.cos(a) + v.z * Math.sin(a)) * w, 0.15, R * 0.3, G * 0.75, B, 0.4, 0.95);
+          }
+          r.end();
+        }
+      }
+    }
   }
   /** `ahead` is the unspent part of a physics step, so bolts glide between fixed ticks. */
   draw(ahead = 0) {

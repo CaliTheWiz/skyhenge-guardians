@@ -56,6 +56,31 @@ export default async ({ browser, url }) => {
       await run(page, 3);
       await shot(page, `effects-${ship}-1-gun`);
       await page.evaluate(() => game.bolts.clear());
+    } else {
+      // the ray and the beam are lines, so each is laid across the view
+      await page.evaluate(
+        ([at, gun]) => {
+          const AT = eval(at),
+            salvo = game.bay.salvo,
+            from = AT(16, -9, 3),
+            to = AT(16, 9, 4);
+          if (gun === 'lance') return salvo.ray(from, to, 1);
+          game.sear = () => {}; // or it goes out, because nobody is holding fire
+          salvo.beam.from.copy(from);
+          salvo.beam.to.copy(to);
+          salvo.beam.heat = 0.6;
+          salvo.beam.on = true;
+        },
+        [AT, gun],
+      );
+      await run(page, 5);
+      await shot(page, `effects-${ship}-1-gun`);
+      await run(page, 9);
+      await shot(page, `effects-${ship}-1-gun-later`);
+      await page.evaluate(() => {
+        delete game.sear;
+        game.bay.salvo.beam.on = false;
+      });
     }
     // the Needle's bomb is a row, so it is laid across the view from far enough off to see it whole
     const seam = await page.evaluate(() => game.skiff.st.bomb === 'seam');

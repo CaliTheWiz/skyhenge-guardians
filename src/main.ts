@@ -533,10 +533,7 @@ export class GameManager {
   private windTold = false;
   private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
-  /** The lance's visible flash, and how charged it is. */
-  ray: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
-  /** The sunbeam, its heat, and what it is on. */
-  beam!: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
+  /** The sunbeam's heat, and what it is on. */
   heat = 0;
   heatOn: Target | null = null;
   /** Darts stuck in each target. */
@@ -668,6 +665,7 @@ export class GameManager {
     this.souls = this.fx.souls;
     this.bay = new BombBay(this.scene, this.world, this.fx);
     this.bay.salvo.calm = CALM;
+    this.bay.salvo.also = r => this.bolts.trails(r, this.acc);
     this.hazards = new Hazards(this.scene, this.world, this.fx, this.audio);
     this.drones = new SentinelSquad(this.scene, this.world, this.crystals, this.fx, this.audio, smallShields);
     this.skiff.onScrape = (nx: number, nz: number, speed: number, force: number) => {
@@ -701,22 +699,6 @@ export class GameManager {
       this.warned = true;
       this.hud.toast('Crystals call for help. Break one and its enemies fall with it', 3200);
     };
-    const rayG = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
-    rayG.rotateX(Math.PI / 2);
-    rayG.translate(0, 0, 0.5);
-    this.ray = new THREE.Mesh(
-      rayG,
-      new THREE.MeshBasicMaterial({
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
-    this.ray.frustumCulled = false;
-    this.ray.visible = false;
-    this.scene.add(this.ray);
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
@@ -746,10 +728,6 @@ export class GameManager {
         }
       }
     };
-    this.beam = new THREE.Mesh(rayG, this.ray.material.clone());
-    this.beam.frustumCulled = false;
-    this.beam.visible = false;
-    this.scene.add(this.beam);
     this.keeper = new Gatekeeper(this.scene, this.world, this.fx, this.audio, this.drones);
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
@@ -1862,7 +1840,6 @@ export class GameManager {
     this.tempo = 1;
     this.stings = new WeakMap();
     for (const w of this.wakes) w.life = 0;
-    this.ray.visible = this.beam.visible = false;
     this.hazards.reset();
     this.toastT = 0;
     this.fx.clear();
@@ -2998,7 +2975,12 @@ export class GameManager {
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
       this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
       this.shots++;
-      if (k < 2) this.fx.flash(m.x, m.y, m.z, scatter ? 3 : 1.5, scatter ? 0.1 : 0.07, t[0] * 0.6, t[1] * 0.6, t[2] * 0.6);
+      if (scatter) {
+        // tongues of fire out of the barrels, thrown far enough to be seen past the hull
+        const v = rand(35, 85);
+        this.bay.salvo.fire.add(m.x, m.y, m.z, _aim.x * v + s.vel.x, _aim.y * v + s.vel.y, _aim.z * v + s.vel.z, rand(0.2, 0.34), 0.4, rand(1, 1.7), 1.25);
+      }
+      if (k < 2) this.fx.flash(m.x, m.y, m.z, scatter ? 2 : 1.5, scatter ? 0.1 : 0.07, t[0] * 0.6, t[1] * 0.6, t[2] * 0.6);
       for (let i = 0; i < 3; i++)
         this.fx.spark(
           m.x,
@@ -3026,10 +3008,10 @@ export class GameManager {
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
     const s = this.skiff,
-      b = this.beam;
+      b = this.bay.salvo.beam;
     if (!this.inp.fire || s.dead) {
       this.heat = Math.max(0, this.heat - dt * 1.6);
-      b.visible = false;
+      b.on = false;
       return;
     }
     if (this.lock !== this.heatOn) {
@@ -3050,14 +3032,12 @@ export class GameManager {
     }
     const x = from.x + dir.x * L,
       y = from.y + dir.y * L,
-      z = from.z + dir.z * L,
-      w = 0.13 + this.heat * 0.24;
-    b.visible = true;
-    b.position.copy(from);
-    b.quaternion.setFromUnitVectors(_v1.set(0, 0, 1), dir);
-    b.scale.set(w, w, L).multiplyScalar(1);
-    b.scale.x = b.scale.y = w * (0.85 + 0.15 * Math.sin(TIME.value * 60));
-    b.material.color.setRGB(2.6 + this.heat * 1.8, 1.5 + this.heat * 1.1, 0.45 + this.heat * 0.9);
+      z = from.z + dir.z * L;
+    b.on = true;
+    b.heat = this.heat;
+    b.from.copy(from);
+    b.to.set(x, y, z);
+    if ((hit || L < CFG.sunReach - 1) && Math.random() < dt * (14 + this.heat * 26)) this.bay.salvo.scald(b.to, this.heat);
     if (s.fireT > 0) return;
     s.fireT = this.over ? s.st.overGap : s.st.fireGap;
     this.shots++;
@@ -3080,9 +3060,9 @@ export class GameManager {
     if (!c.alive) return;
     const n = (this.stings.get(c) ?? 0) + 1;
     this.stings.set(c, n % 5);
-    if (n < 5) return;
-    this.fx.flash(x, y, z, 7, 0.16, 1.3, 3.4, 0.6);
-    this.fx.shock(x, y, z, 6, 0.26, 1.2, 3, 0.6, false);
+    if (n < 5) return this.bay.salvo.crackle(c.pos, 2.1, n + 1, 0.24); // more arcs cling to it with each dart that sticks
+    this.fx.flash(x, y, z, 4, 0.14, 1, 2.6, 0.5);
+    this.bay.salvo.shed(_v1.set(x, y, z), 5, 9);
     for (let i = 0; i < 14; i++) {
       // the darts themselves, thrown out as splinters
       const a = rand(TAU),
@@ -3202,14 +3182,8 @@ export class GameManager {
     if (hit) this.hits++;
     for (const b of this.bay.barrels) if (b.alive && off(b.p) < 1.3 + wide) this.bay.light(b, 0.04);
     for (const h of this.bay.shells) if (h.hp > 0 && off(h.p) < 3 + wide) this.chip(h, 1 + k * 5);
-    const r = this.ray;
-    r.position.copy(from);
-    r.quaternion.setFromUnitVectors(_v1.set(0, 0, 1), dir);
-    r.scale.set(0.12 + k * 0.5, 0.12 + k * 0.5, L);
-    r.userData.k = k;
-    r.userData.t = 0;
-    r.visible = true;
-    for (let i = 0; i < 10 + k * 34; i++) {
+    this.bay.salvo.ray(from, _v1.copy(from).addScaledVector(dir, L), k);
+    for (let i = 0; i < 6 + k * 16; i++) {
       const q = rand(L);
       this.fx.spark(
         from.x + dir.x * q,
@@ -3227,7 +3201,7 @@ export class GameManager {
         1.5,
       );
     }
-    this.fx.flash(from.x, from.y, from.z, 3 + k * 5, 0.12, 1.4, 0.8, 2.6);
+    this.fx.flash(from.x, from.y, from.z, 2 + k * 3, 0.12, 1.2, 0.6, 2.2);
     if (L < CFG.lanceReach - 1)
       this.fx.hit(from.x + dir.x * L, from.y + dir.y * L, from.z + dir.z * L, -dir.x, -dir.z, 2, 1.2, 3.6);
     s.recoil = 1 + k * 3;
@@ -4010,14 +3984,6 @@ export class GameManager {
     this.souls.update(dt, s, this.onTake || (this.onTake = (o: Soul) => this.take(o)));
     this.bay.update(dt, this.acc, TIME.value, this.skiff.pos);
     this.bay.pickups.hush(this.phase === STATE.TITLE ? this.camera.position : null);
-    if (this.ray.visible) {
-      const u = this.ray.userData as { t: number; k: number };
-      u.t += dt;
-      const q = 1 - u.t / (0.16 + u.k * 0.16);
-      this.ray.visible = q > 0;
-      this.ray.material.color.setRGB(3.4 * q, 1.9 * q, 6 * q);
-      this.ray.scale.x = this.ray.scale.y = (0.12 + u.k * 0.5) * (0.4 + q * 0.6);
-    }
     const windy = s.lift > 12;
     if (windy !== this.windy && playing) {
       if (windy) this.audio.whoosh(0.5);
@@ -4052,7 +4018,7 @@ export class GameManager {
       else if (s.st.gun === 'sun') this.sear(dt);
       else if (this.inp.fire) this.shoot();
       this.bomb();
-    } else this.beam.visible = false;
+    } else this.bay.salvo.beam.on = false;
     this.liveWake(dt);
     if (alive && !s.dead) {
       this.wake(dt);
@@ -4455,18 +4421,19 @@ export class GameManager {
         if (!t) return;
         el.toast.textContent = t;
         if (toastA) toastA.cancel();
+        const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar
         toastA = el.toast.animate(
           [
             { opacity: 0, transform: 'translate(-50%,10px) scale(.9)' },
             { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.12 },
             { opacity: 1, transform: 'translate(-50%,0)', offset: 0.72 },
-            { opacity: 0, transform: 'translate(-50%,-10px)' },
+            { opacity: 0, transform: `translate(-50%,${under ? 0 : -10}px)` },
           ],
           { duration: ms, easing: 'ease-out' },
         );
         // on the shortest screens a boss message takes the goal's line, so the goal steps aside for it
         goalA?.cancel();
-        if (tight.matches && getEl('boss').classList.contains('on'))
+        if (tight.matches && under)
           goalA = getEl('goal').animate([{ opacity: 0 }, { opacity: 0, offset: 0.92 }, { opacity: 1 }], ms);
       },
       update() {
