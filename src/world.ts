@@ -3422,7 +3422,8 @@ export class SoulPool {
       s.p.addScaledVector(s.v, dt);
       _e1.set(s.t * 5, s.t * 7, 0);
       _q1.setFromEuler(_e1);
-      const k = Math.min(1, s.t * 6) * (1 + Math.sin(s.t * 16) * 0.14);
+      // one that passes right by the camera is drawn smaller, or its glow floods the whole picture
+      const k = Math.min(1, s.t * 6) * (1 + Math.sin(s.t * 16) * 0.14) * (0.12 + 0.88 * smooth(3, 22, s.p.distanceTo(this.fx.eye)));
       _m1.compose(s.p, _q1, _v2.set(k, k, k)).toArray(m, j);
       s.e += dt * 75;
       while (s.e > 1) {

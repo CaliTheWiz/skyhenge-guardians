@@ -184,10 +184,14 @@ export const CFG = {
   // energy bomb
   bombSpeed: 120,
   bombLife: 1.9,
-  bombGap: 0.4, // shortest pause between two bombs when spending charges
+  bombGap: 0.4, // shortest pause between two bombs
   bombBlast: 16, // everything within this many metres is hit...
   bombCore: 9, // ...and takes the full force inside this
   bombCoreDamage: 44, // to the Warden's core
+  // a throw puts every stored charge into one bomb. What each of them adds:
+  bombWider: 0.12, // to its size and to how far it reaches...
+  bombHarder: 0.5, // ...and to what it does to whatever it hits
+  bombMost: 190, // the most one blast can take from the Warden's core. Doubled while it is stunned, this is still short of a whole phase
   // ship abilities
   ramSpeed: 44, // Vanguard: fast enough to break things with the nose
   hitSpeed: 56, // everyone else, and it costs them hull
@@ -200,17 +204,20 @@ export const CFG = {
   lance: 0.72, // seconds to full charge
   lanceReach: 150,
   wellTime: 1.4,
+  wellLonger: 0.2, // seconds each charge adds to that
   stitchRun: 5, // needles in one run of the Needle's gun...
   stitchStep: 0.045, // ...seconds from one to the next...
   stitchWide: 4.6, // ...and how far out along each wing the run starts
   seamGap: 11, // metres between the stitches of the Needle's seam...
-  seamMost: 10, // ...and how many it lays before it pulls tight
+  seamMost: 10, // ...and how many it lays before it pulls tight...
+  seamMore: 2, // ...with this many more for each charge
   seamWait: 0.2, // seconds between the last stitch and the first blast...
   seamStep: 0.055, // ...and between one blast and the next
   seamBlast: 13, // how far from its stitch each blast reaches
   slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
   slingLine: 6.5, // how long its two lines are
   missiles: 8,
+  missilesMore: 4, // seekers added by each charge
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
   keeperHP: 230,
@@ -262,6 +269,10 @@ export const CFG = {
   soulTime: 6,
   soulBoost: 0.35,
 };
+
+/** How much bigger a bomb is, and how much harder it hits, with `n` charges in it. */
+export const wider = (n: number) => 1 + CFG.bombWider * n;
+export const harder = (n: number) => 1 + CFG.bombHarder * n;
 
 /** Presses are remembered this long, so a roll tapped a hair early still parries. */
 export const INPUT_BUFFER: Record<InputBufferAction, number> = { roll: 0.08, bomb: 0.15 };

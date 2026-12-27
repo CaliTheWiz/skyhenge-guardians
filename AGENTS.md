@@ -38,6 +38,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
+| `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
@@ -55,7 +56,7 @@ decision, never who asked for it or what they said, here and in code comments, c
   anything that adds scenery or effects.
 - `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, speed rings and wind columns, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
-- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
+- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
   to show a change moving.
 - `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
@@ -622,6 +623,32 @@ materials and the shapes they share.
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
+
+### Stored charges
+
+- **A throw puts every stored charge into one bomb**, up to five for a max bomb. Each charge used to buy one more bomb of the same
+  size, which meant holding a key down; now there is a reason to save up. With none stored the bomb is the old one, free on
+  its cooldown. With any stored there is no wait. What a charge adds is `bombWider` and `bombHarder` in `src/config.ts`: at five,
+  1.6 times the size and reach and 3.5 times the force. Five single bombs used to add up to more, but had to be aimed five times.
+- **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
+
+  | Bomb | Each charge adds |
+  | --- | --- |
+  | Swarm | Four more seekers, in rings that open wider. When a target is gone they go after the next one |
+  | Siege | A bigger boulder, and one more eruption in a ring round the crater |
+  | Vortex | A bright stream winding into the hole, longer pulling, and one more ring let go along taller jets |
+  | Sun | A planet circling it, which goes out as a small star |
+  | Storm | One more bolt from the sky round the first, and two more jumps |
+  | Seam | Two more stitches, and crosses that open out like a horn |
+
+- **Boss fights must keep their parts.** One blast takes at most `bombMost` from the Void Titan's core, so even while it is stunned
+  a max bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels the charges: a blast that wide
+  would reach all four, and each is a chapter of the fight. `bombs` checks both.
+- **The bomb button is the gauge.** Its five bars climb like steps, it grows and fills with the ship's colour, and at five it says MAX.
+  Nothing was added to the middle of the screen, which is kept clear. The computer's gauge does the same without growing.
+- A big bomb still has to leave the fight visible. The first crosses of a max Seam stood across the whole view, and a max Swarm
+  that ran out of targets burst all at once beside the ship and turned the screen teal. So the horn starts narrow, and a
+  seeker that burns out only falls apart.
 
 ### Pickups, rings and wind
 
