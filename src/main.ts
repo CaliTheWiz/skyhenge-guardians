@@ -52,6 +52,7 @@ import { FoePack } from './foes';
 import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
+import type { Vent } from './vents';
 import { Story } from './story';
 import { STATE, StateMachine, VIEW } from './state';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -541,6 +542,7 @@ export class GameManager {
   private lavaLast = false;
   private lavaTold = false;
   private windTold = false;
+  private ventTold = false;
   private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
   /** The sunbeam's heat, and what it is on. */
@@ -635,6 +637,7 @@ export class GameManager {
   scale = 0;
   lock!: Target | null;
   lastTick = 0;
+  /** When in the run the line now in the middle of the screen will be gone. */
   toastT = 0;
   winT = 0;
   oldBest!: number | null;
@@ -712,6 +715,7 @@ export class GameManager {
     };
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
+    if (this.world.airways) this.world.airways.onBlow = v => this.ventBlown(v);
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
     this.skiff.onDart = () => {
@@ -1808,7 +1812,7 @@ export class GameManager {
     this.warden.reset();
     this.keeper.reset();
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = this.windTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
@@ -2147,9 +2151,26 @@ export class GameManager {
       this.lock = null;
       getEl('boss').classList.remove('on');
       this.hud.toast(`The ${NICK.keeper} is free. Watch it go`, 2600);
+      this.audio.strain();
     }
   }
-  /** The freed serpent is gone up through the cloud layer: the clouds tear open, the wind columns come up, and the second half begins. */
+  /** A plug goes: slabs of it fly (vents.ts), with a burst of fire, a ring over the ground and a shake that fades with distance. */
+  ventBlown(v: Vent) {
+    const { x, y, z, r } = v,
+      far = this.skiff.pos.distanceTo(_nose.set(x, y, z));
+    this.audio.vent(x, z);
+    this.rig.shake(clamp(1.1 - far / 170, 0.12, 0.8));
+    this.fx.flash(x, y + 6, z, 26, 0.35, 3.2, 1.3, 0.3);
+    this.fx.shock(x, y + 2, z, r * 3.2, 0.9, 2.4, 0.9, 0.25);
+    const n = far < 220 ? 46 : 16;
+    for (let i = 0; i < n; i++) {
+      const a = rand(TAU),
+        s = rand(4, 26);
+      this.fx.spark(x + Math.cos(a) * r * 0.7, y + 1, z + Math.sin(a) * r * 0.7, Math.cos(a) * s, rand(26, 74), Math.sin(a) * s, rand(0.7, 1.7), rand(0.2, 0.5), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
+      if (i % 4 === 0) this.fx.puff(x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 13, rand(4, 12), Math.sin(a) * 13, rand(1, 1.9), rand(3, 5.5), 0.16, 0.1, 0.1);
+    }
+  }
+  /** The freed serpent is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
   keeperDown() {
     const h = this.keeper.pos,
       s = this.skiff;
@@ -2159,6 +2180,7 @@ export class GameManager {
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
     s.boost = s.st.cell;
     this.world.seal(false);
+    this.world.airways?.release(h);
     this.crystals.wake(2);
     this.drones.wake();
     this.hud.count(this.crystals.left);
@@ -2168,7 +2190,7 @@ export class GameManager {
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('The clouds are open. Ride a wind column up to the last crystals', 4200);
+    this.hud.toast('The clouds are open. Ride a vent up to the last crystals', 4200);
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -4033,7 +4055,8 @@ export class GameManager {
       if (windy) this.audio.whoosh(0.5);
       this.windy = windy;
     }
-    if (windy)
+    if (windy) {
+      const [r, g, b] = s.pos.y < CFG.seaY - 14 ? [3, 1.5, 0.35] : [0.9, 2.2, 2.1]; // embers in a vent, wind above it
       for (let i = 0; i < 2; i++) {
         const a = rand(TAU),
           R = rand(2, 8);
@@ -4046,14 +4069,18 @@ export class GameManager {
           0,
           rand(0.3, 0.7),
           rand(0.05, 0.1),
-          0.9,
-          2.2,
-          2.1,
+          r,
+          g,
+          b,
           0,
           0.6,
         );
       }
+    }
     if (alive && !s.dead) this.nearMiss();
+    const loose = this.keeper.phase === 'leaving';
+    if (loose && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
+    this.world.airways?.update(dt, loose, s.pos);
     this.world.update(dt);
     if (!s.dead) s.pose(dt);
     if (playing) {
@@ -4097,6 +4124,10 @@ export class GameManager {
     if (playing && !this.lidTold && this.world.open < 0.5 && s.pos.y > CFG.lid - 1.5) {
       this.lidTold = true;
       this.hud.toast('The clouds are sealed. Break the canyon crystals first', 3000);
+    }
+    if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
+      this.ventTold = true;
+      this.hud.toast(`This vent is blocked. Free the ${BOSS.keeper} to open it`, 3000);
     }
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
@@ -4464,6 +4495,7 @@ export class GameManager {
       toast(t: string, ms = 1150) {
         if (!t) return;
         el.toast.textContent = t;
+        self.toastT = self.elapsed + ms / 1000;
         if (toastA) toastA.cancel();
         const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar
         toastA = el.toast.animate(

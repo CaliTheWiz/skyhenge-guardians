@@ -22,6 +22,7 @@ import {
 } from './textures';
 import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
+import { Vents } from './vents';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
@@ -430,6 +431,8 @@ export class WorldBuilder {
   private readonly feet: THREE.Vector2[] = [];
   water!: Falls;
   plumes!: Plumes;
+  /** The volcanic chimneys under the wind columns. Unset while the map is laid out, so that nothing else on it moves. */
+  airways: Vents | null = null;
   rings: EnergyRing[];
   /** Spots to leave clear: x, z, radius, and the height of the surface they are on. */
   keepouts: [number, number, number, number][];
@@ -554,6 +557,7 @@ export class WorldBuilder {
     this.vents();
     this.banners();
     this.wind();
+    const airways = new Vents(this.scene, this.drafts, (x, z) => this.floor(x, z), this.still.cliff, this.still.ruin);
     // whatever belongs to no island is the canyon's, and reads the canyon floor's map
     for (const k of ['turf', 'cliff', 'ruin', 'leaf'] as const) for (const g of this.still[k]) if (!g.attributes.aIsle) isleOf(g, this.islands.length);
     for (const g of this.still.ruin) if (!g.attributes.aLook) dressGeometry(g, { edge: 0.3, gold: g.userData.gold }); // banner poles
@@ -565,6 +569,7 @@ export class WorldBuilder {
     this.still = { turf: [], cliff: [], ruin: [], leaf: [], glyph: [] };
     this.dust();
     this.birds();
+    this.airways = airways;
   }
 
   /* ---- the solid shape of the world, shared by the meshes and the physics ---- */
@@ -597,9 +602,9 @@ export class WorldBuilder {
       d2 = dx * dx + dz * dz;
     return this.topAt(isl, x, z, Math.min(this.outAt(isl, dx, dz, d2), 1), Math.sqrt(d2));
   }
-  /** Height of the canyon floor, on the same triangles that are drawn. */
+  /** Height of the canyon floor, on the same triangles that are drawn, and of the chimneys on it. */
   floor(x: number, z: number) {
-    return Math.max(this.bedAt(x, z), CFG.lavaY);
+    return Math.max(this.bedAt(x, z), CFG.lavaY, this.airways ? this.airways.height(x, z) : -Infinity);
   }
   /** How deep the lava is at a point: zero or less on dry rock, and deeper the further it is from any shore. */
   lavaDepth(x: number, z: number) {
@@ -690,7 +695,10 @@ export class WorldBuilder {
   /** Shuts the clouds at once, or starts them opening. */
   seal(shut: boolean, now = false) {
     this.opening = shut ? 0 : 1;
-    if (shut || now) this.part(this.opening);
+    if (shut || now) {
+      this.part(this.opening);
+      this.airways?.set(!shut);
+    }
   }
   private part(k: number) {
     this.open = this.windU.value = k;
@@ -700,15 +708,22 @@ export class WorldBuilder {
   get lid() {
     return this.open > 0.5 ? CFG.ceiling : CFG.lid;
   }
-  /** Strength of the rising air at a point, 0 to 1, fading at the column's edge and top. */
+  /** Strength of the rising air at a point, 0 to 1, fading at the column's edge and top. Below the clouds it is a vent's, and
+      blows once that vent is open; above them it is wind, and waits for the clouds. */
   draftAt(x: number, y: number, z: number) {
-    if (this.open < 0.6) return 0;
-    for (const d of this.drafts) {
+    for (let i = 0; i < this.drafts.length; i++) {
+      const d = this.drafts[i];
       if (y < d.y0 || y > d.y1) continue;
+      if (y < CFG.seaY && this.airways ? this.airways.list[i].blow < 0.35 : this.open < 0.6) continue;
       const q = len(x - d.x, z - d.z);
       if (q < d.r) return smooth(d.r, d.r * 0.7, q) * smooth(d.y1, d.y1 - 18, y);
     }
     return 0;
+  }
+  /** The open vent whose rising air a point is in or right beside, below the clouds. */
+  ventAt(x: number, y: number, z: number) {
+    if (!this.airways || y > CFG.seaY) return null;
+    return this.airways.list.find(v => v.blow > 0.35 && y > v.y - 2 && len(x - v.x, z - v.z) < v.r * 1.5) ?? null;
   }
   /** Height to build at: the island in hand, or the canyon floor. */
   private lay(x: number, z: number) {
@@ -1959,7 +1974,9 @@ export class WorldBuilder {
     const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true);
     geo.translate(0, 0.5, 0);
     const m = new THREE.InstancedMesh(geo, draftMaterial(this.windU), this.drafts.length);
-    this.drafts.forEach((d, i) => m.setMatrixAt(i, M(d.x, d.y0, d.z, 0, 0, 0, d.r, d.y1 - d.y0, d.r)));
+    // from just under the clouds: what rises in the canyon is drawn by vents.ts
+    const y0 = CFG.seaY - 16;
+    this.drafts.forEach((d, i) => m.setMatrixAt(i, M(d.x, y0, d.z, 0, 0, 0, d.r, d.y1 - y0, d.r)));
     m.frustumCulled = false;
     m.renderOrder = 2;
     this.scene.add(m);

@@ -857,6 +857,16 @@ export class PlayerSkiff {
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift;
     v.z = -C * cp * f - S * s + C * sp * u;
+    // an open vent holds a ship that lets go in it: at full speed it is crossed in under half a second, too little to be carried
+    const vent = far < 0.05 && !push && !braking ? w.ventAt(p.x, p.y, p.z) : null;
+    if (vent) {
+      const x = vent.x - p.x,
+        z = vent.z - p.z,
+        d = len(x, z) || 1,
+        pull = Math.min(d * 1.6, 16) / d;
+      v.x = damp(v.x, x * pull, 7, dt);
+      v.z = damp(v.z, z * pull, 7, dt);
+    }
     // the hull swings round to follow the view
     this.yawRate = clamp(wrapAngle(yaw - this.yaw) * 13, -9, 9);
     this.yaw += this.yawRate * dt;
