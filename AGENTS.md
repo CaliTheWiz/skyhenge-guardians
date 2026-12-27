@@ -51,6 +51,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
   2026-12-27, with the rebuilt canyon, the new Stone Serpent and lava that burns, it finished 10 of 10 runs in 147 to 225
   seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+- Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
+  is measured. `flight` holds one still while it checks the Halo's circle.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.

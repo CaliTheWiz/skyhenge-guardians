@@ -222,6 +222,11 @@ export default async ({ browser, url }) => {
         // hang in clear air 40 m from the nearest crystal, looking at it
         const s = game.skiff,
           c = game.crystals.list.filter(c => c.alive).sort((a, b) => a.pos.distanceTo(s.pos) - b.pos.distanceTo(s.pos))[0];
+        // crystals drift slowly round their own spots, which reads as the ship's circle opening or closing, by more or less
+        // depending on when this runs. So this one is held where it is while the circle is measured
+        window.freed = { c, home: c.home, roam: c.roam };
+        c.home = [c.pos.x, c.pos.z];
+        c.roam = 0;
         let best = null;
         for (let a = 0; a < 6.28 && !best; a += 0.2) {
           const at = s.pos.clone().set(c.pos.x + Math.sin(a) * 40, c.pos.y + 6, c.pos.z + Math.cos(a) * 40);
@@ -259,7 +264,8 @@ export default async ({ browser, url }) => {
     await stick(1, 0, 180);
     b = await where();
     const swept = Math.abs(Math.atan2(Math.sin(b.at - a.at), Math.cos(b.at - a.at)));
-    check(swept > 1.2 && Math.abs(b.d - a.d) < 6 && b.off < 0.12, `Halo: the stick to the side circles its target (${swept.toFixed(1)} rad round in three seconds, range ${a.d.toFixed(0)} to ${b.d.toFixed(0)} m, target ${b.off.toFixed(2)} rad off the crosshair)`);
+    check(swept > 1.2 && Math.abs(b.d - a.d) < 4 && b.off < 0.12, `Halo: the stick to the side circles its target (${swept.toFixed(1)} rad round in three seconds, range ${a.d.toFixed(0)} to ${b.d.toFixed(0)} m, target ${b.off.toFixed(2)} rad off the crosshair)`);
+    await page.evaluate(() => Object.assign(freed.c, { home: freed.home, roam: freed.roam }));
     await shot(page, 'flight-orrery-circle');
     await let_go(200);
     c = await read(page);
