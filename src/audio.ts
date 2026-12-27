@@ -734,36 +734,49 @@ export class AudioEngine {
     this.tone('square', 1050, 320, 0.09, 0.07 * vol, { pan });
     this.hiss('highpass', 7000, 4200, 0.08, 0.16 * vol, 2, wet, pan);
   }
+  /** A bomb with `n` charges in it has the voice it always had, only lower, longer and louder. */
+  private bigger(n: number): Pick<AudioEngine, 'tone' | 'hiss'> {
+    const low = 1 - n * 0.055,
+      long = 1 + n * 0.11,
+      loud = 1 + n * 0.05;
+    return {
+      tone: (type, f0, f1, dur, vol, o) => this.tone(type, f0 * low, f1 * low, dur * long, vol * loud, o),
+      hiss: (type, f0, f1, dur, vol, ...rest) => this.hiss(type, f0 * low, f1 * low, dur * long, vol * loud, ...rest),
+    };
+  }
   /* Every ship's bomb leaves, hangs and bursts with a voice of its own. */
-  bombAway(kind: BombKind) {
+  bombAway(kind: BombKind, n = 0) {
     if (!this.ctx) return;
+    const v = this.bigger(n);
+    // the more there is in it, the more it weighs as it goes
+    if (n) this.tone('sine', 96 - n * 8, 30, 0.24 + n * 0.09, 0.14 + n * 0.09, { attack: 0.004 });
     if (kind === 'swarm') {
       // light and quick: a clutch of seekers
-      this.tone('sine', 330, 96, 0.2, 0.42);
-      this.hiss('bandpass', 1500, 5600, 0.22, 0.26, 1.4, 0.3);
+      v.tone('sine', 330, 96, 0.2, 0.42);
+      v.hiss('bandpass', 1500, 5600, 0.22, 0.26, 1.4, 0.3);
     } else if (kind === 'siege') {
       // a heavy shell leaving a short barrel
-      this.tone('sine', 120, 30, 0.6, 0.8);
-      this.tone('square', 60, 44, 0.3, 0.12);
-      this.hiss('lowpass', 900, 110, 0.5, 0.5, 0.8, 0.2);
+      v.tone('sine', 120, 30, 0.6, 0.8);
+      v.tone('square', 60, 44, 0.3, 0.12);
+      v.hiss('lowpass', 900, 110, 0.5, 0.5, 0.8, 0.2);
     } else if (kind === 'well') {
       // falls away instead of rising: something being swallowed
-      this.tone('sine', 280, 52, 0.5, 0.5, { wet: 0.5 });
-      this.tone('sawtooth', 640, 120, 0.34, 0.07, { wet: 0.6 });
+      v.tone('sine', 280, 52, 0.5, 0.5, { wet: 0.5 });
+      v.tone('sawtooth', 640, 120, 0.34, 0.07, { wet: 0.6 });
     } else if (kind === 'sun') {
       // a warm fifth opening up
-      this.tone('triangle', 330, 495, 0.42, 0.2, { attack: 0.05, wet: 0.6 });
-      this.tone('sine', 165, 110, 0.5, 0.4);
-      this.hiss('bandpass', 900, 2400, 0.4, 0.16, 1, 0.4);
+      v.tone('triangle', 330, 495, 0.42, 0.2, { attack: 0.05, wet: 0.6 });
+      v.tone('sine', 165, 110, 0.5, 0.4);
+      v.hiss('bandpass', 900, 2400, 0.4, 0.16, 1, 0.4);
     } else if (kind === 'seam') {
       // a bow drawn and let go
-      this.tone('triangle', 196, 392, 0.16, 0.22, { attack: 0.02 });
-      this.hiss('bandpass', 2600, 700, 0.12, 0.3, 3, 0.2);
+      v.tone('triangle', 196, 392, 0.16, 0.22, { attack: 0.02 });
+      v.hiss('bandpass', 2600, 700, 0.12, 0.3, 3, 0.2);
     } else {
       // storm: a spark jumping a gap
-      this.tone('square', 240, 980, 0.1, 0.1);
-      this.tone('sine', 180, 60, 0.3, 0.4);
-      this.hiss('highpass', 5200, 8200, 0.26, 0.24, 1, 0.3);
+      v.tone('square', 240, 980, 0.1, 0.1);
+      v.tone('sine', 180, 60, 0.3, 0.4);
+      v.hiss('highpass', 5200, 8200, 0.26, 0.24, 1, 0.3);
     }
   }
   /** One stitch of the Needle's seam going down: a wooden knock, each a step higher than the last. */
@@ -794,41 +807,55 @@ export class AudioEngine {
     this.tone('triangle', 880, 1760, 0.12, 0.2, { attack: 0.001, wet: 0.4 });
     this.hiss('bandpass', 3200, 900, 0.16, 0.4, 2, 0.3);
   }
-  bombBurst(x: number, z: number, kind: BombKind) {
+  /** A big bomb going off again beside where it landed: a thud of falling rock, or the crack of another bolt. */
+  bombAfter(x: number, z: number, kind: BombKind) {
     if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    if (kind === 'well') {
-      // an implosion: everything rushes in, then one dull thump
-      this.hiss('bandpass', 300, 4200, 0.24, 0.5 * vol, 1.2, wet, pan);
-      this.tone('sawtooth', 110, 880, 0.24, 0.1 * vol, { pan });
-      this.tone('sine', 74, 20, 1.2, 0.95 * vol, { at: 0.22, attack: 0.003, pan: pan * 0.3 });
-      this.hiss('lowpass', 900, 50, 0.9, 0.5 * vol, 0.7, wet, pan, 0.22);
-    } else if (kind === 'sun') {
-      // a flare going out: a bright fall with a sizzle that climbs away
-      this.tone('sawtooth', 660, 55, 0.9, 0.2 * vol, { wet: wet + 0.3, pan });
-      this.tone('sine', 110, 30, 1.1, 0.7 * vol, { pan: pan * 0.3 });
-      this.hiss('highpass', 2200, 7600, 0.9, 0.4 * vol, 0.8, wet + 0.2, pan);
-    } else if (kind === 'storm') {
-      // a thunderclap: the crack first, the rumble after
-      this.hiss('highpass', 8000, 700, 0.18, 0.8 * vol, 0.9, wet, pan);
-      this.tone('square', 170, 38, 0.5, 0.2 * vol, { pan });
-      this.hiss('lowpass', 700, 50, 1.4, 0.7 * vol, 0.7, wet + 0.2, pan, 0.08);
-    } else if (kind === 'siege') {
-      // the big one: longest and lowest
-      this.tone('sine', 70, 17, 2, 1 * vol, { attack: 0.003, pan: pan * 0.3 });
-      this.tone('square', 220, 36, 0.4, 0.16 * vol, { pan });
-      this.hiss('lowpass', 2600, 45, 1.7, 0.85 * vol, 0.7, wet, pan);
-      for (let i = 0; i < 6; i++) this.tone('triangle', rand(140, 320), rand(50, 90), 0.12, 0.14 * vol, { at: rand(0.3, 1.3), pan });
+    const { pan, vol, wet } = this.place(x, z),
+      k = rand(0.8, 1.2);
+    if (kind === 'storm') {
+      this.hiss('highpass', 6400 * k, 900, 0.12, 0.42 * vol, 0.9, wet, pan);
+      this.tone('square', 210 * k, 46, 0.24, 0.1 * vol, { pan });
     } else {
-      // swarm, when it hits something before it can open
-      this.tone('sine', 150, 40, 0.6, 0.7 * vol, { attack: 0.003, pan: pan * 0.3 });
-      this.hiss('bandpass', 2600, 500, 0.5, 0.5 * vol, 1, wet, pan);
+      this.tone('sine', 92 * k, 26, 0.6, 0.6 * vol, { attack: 0.003, pan });
+      this.hiss('lowpass', 1500 * k, 90, 0.5, 0.4 * vol, 0.7, wet, pan);
     }
   }
-  /** The Kestrel's bomb opening into seekers: eight quick releases. */
-  fan() {
+  bombBurst(x: number, z: number, kind: BombKind, n = 0) {
     if (!this.ctx) return;
-    for (let i = 0; i < 8; i++) this.tone('triangle', 700 + i * 110, 1100 + i * 140, 0.05, 0.07, { at: i * 0.014, wet: 0.3 });
+    const { pan, vol, wet } = this.place(x, z),
+      v = this.bigger(n);
+    if (kind === 'well') {
+      // an implosion: everything rushes in, then one dull thump
+      v.hiss('bandpass', 300, 4200, 0.24, 0.5 * vol, 1.2, wet, pan);
+      v.tone('sawtooth', 110, 880, 0.24, 0.1 * vol, { pan });
+      v.tone('sine', 74, 20, 1.2, 0.95 * vol, { at: 0.22, attack: 0.003, pan: pan * 0.3 });
+      v.hiss('lowpass', 900, 50, 0.9, 0.5 * vol, 0.7, wet, pan, 0.22);
+    } else if (kind === 'sun') {
+      // a flare going out: a bright fall with a sizzle that climbs away
+      v.tone('sawtooth', 660, 55, 0.9, 0.2 * vol, { wet: wet + 0.3, pan });
+      v.tone('sine', 110, 30, 1.1, 0.7 * vol, { pan: pan * 0.3 });
+      v.hiss('highpass', 2200, 7600, 0.9, 0.4 * vol, 0.8, wet + 0.2, pan);
+    } else if (kind === 'storm') {
+      // a thunderclap: the crack first, the rumble after
+      v.hiss('highpass', 8000, 700, 0.18, 0.8 * vol, 0.9, wet, pan);
+      v.tone('square', 170, 38, 0.5, 0.2 * vol, { pan });
+      v.hiss('lowpass', 700, 50, 1.4, 0.7 * vol, 0.7, wet + 0.2, pan, 0.08);
+    } else if (kind === 'siege') {
+      // the big one: longest and lowest
+      v.tone('sine', 70, 17, 2, 1 * vol, { attack: 0.003, pan: pan * 0.3 });
+      v.tone('square', 220, 36, 0.4, 0.16 * vol, { pan });
+      v.hiss('lowpass', 2600, 45, 1.7, 0.85 * vol, 0.7, wet, pan);
+      for (let i = 0; i < 6; i++) v.tone('triangle', rand(140, 320), rand(50, 90), 0.12, 0.14 * vol, { at: rand(0.3, 1.3), pan });
+    } else {
+      // swarm, when it hits something before it can open
+      v.tone('sine', 150, 40, 0.6, 0.7 * vol, { attack: 0.003, pan: pan * 0.3 });
+      v.hiss('bandpass', 2600, 500, 0.5, 0.5 * vol, 1, wet, pan);
+    }
+  }
+  /** The Kestrel's bomb opening into seekers: a quick release for each, up to sixteen. */
+  fan(count = 8) {
+    if (!this.ctx) return;
+    for (let i = 0; i < Math.min(16, count); i++) this.tone('triangle', 700 + i * 110, 1100 + i * 140, 0.05, 0.07, { at: i * 0.014, wet: 0.3 });
     this.hiss('bandpass', 1800, 5200, 0.2, 0.2, 1.5, 0.3);
   }
   /** One seeker going off: a short flat pop. */

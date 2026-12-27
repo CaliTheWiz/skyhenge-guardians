@@ -223,13 +223,14 @@ export class LittleSun {
     this.r = 0;
     for (const l of this.loops) l.t = l.dur;
   }
-  /** Where it is and how far along: `age` since it was thrown, `left` seconds of burning to go (0 while it still flies). */
-  set(p: THREE.Vector3, age: number, left: number) {
+  /** Where it is and how far along: `age` since it was thrown, `left` seconds of burning to go (0 while it still flies),
+      and `big`, how many times its plain size it is. */
+  set(p: THREE.Vector3, age: number, left: number, big = 1) {
     const hung = left > 0 ? CFG.sunTime - left : 0,
       last = left > 0 ? 1 - smooth(0, 0.5, left) : 0; // the half second before it goes: it draws in and turns white
     this.pos.copy(p);
-    this.r = left > 0 ? (0.9 + (SUN_R - 0.9) * spring(hung / 0.5)) * (1 - last * 0.45) : 0.9 * smooth(0, 0.12, age);
-    this.r = Math.min(this.r, p.distanceTo(this.fx.eye) * SUN_LOOKS);
+    this.r = big * (left > 0 ? (0.9 + (SUN_R - 0.9) * spring(hung / 0.5)) * (1 - last * 0.45) : 0.9 * smooth(0, 0.12, age));
+    this.r = Math.min(this.r, p.distanceTo(this.fx.eye) * SUN_LOOKS * (0.5 + big / 2));
     this.haze = left > 0 ? smooth(0, 0.4, hung) : 0.5;
     this.reach = this.r * 2.6;
     this.ball.material.uniforms.uHeat.value = last * 0.85;
@@ -409,16 +410,17 @@ export class BlackHole {
     _c.crossVectors(_a, _b).multiplyScalar(Math.cos(0.3)).addScaledVector(_a, Math.sin(0.3)); // the disc's axis
     this.disc.quaternion.setFromRotationMatrix(_m.makeBasis(_b, _a.crossVectors(_c, _b), _c));
   }
-  /** `age` since it was thrown, `left` seconds of pulling to go (0 while it still flies). */
-  set(p: THREE.Vector3, age: number, left: number) {
-    const hung = left > 0 ? CFG.wellTime - left : 0,
+  /** `age` since it was thrown, `left` seconds of pulling to go out of `whole` (0 while it still flies), and `big`, how many
+      times its plain size it is. */
+  set(p: THREE.Vector3, age: number, left: number, big = 1, whole: number = CFG.wellTime) {
+    const hung = left > 0 ? whole - left : 0,
       open = left > 0 ? spring(hung / 0.3) : 0,
       last = left > 0 ? 1 - smooth(0, 0.24, left) : 0; // the breath before it collapses
     this.pos.copy(p);
     if (!this.settled) this.lay();
     this.settled = left > 0;
-    this.r = left > 0 ? (0.45 + (HOLE_R - 0.45) * open) * (1 + (0.22 * hung) / CFG.wellTime) * (1 + last * 0.16) : 0.45 * smooth(0, 0.12, age);
-    this.r = Math.min(this.r, p.distanceTo(this.fx.eye) * HOLE_LOOKS);
+    this.r = big * (left > 0 ? (0.45 + (HOLE_R - 0.45) * open) * (1 + (0.22 * hung) / whole) * (1 + last * 0.16) : 0.45 * smooth(0, 0.12, age));
+    this.r = Math.min(this.r, p.distanceTo(this.fx.eye) * HOLE_LOOKS * (0.5 + big / 2));
     this.wide = left > 0 ? (0.55 + 0.45 * open) * (1 - last * 0.42) : 0.55;
     this.lens = left > 0 ? clamp(open, 0, 1) : 0.7 * smooth(0, 0.2, age);
     this.disc.material.uniforms.uHot.value = last;

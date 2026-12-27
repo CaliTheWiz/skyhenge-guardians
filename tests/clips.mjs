@@ -7,6 +7,7 @@
    CLIP_SIZE=390x844                             upright; 844x390 (sideways) is the default
    CLIP_CLOSE=1                                  a second take from close by with the ship and the buttons out of the
                                                  picture, where the detail shows
+   CLIP_CHARGES=5                                how many charges the bomb has in it, 0 by default
    CLIP_KEEP=1                                   don't rebuild the game first
 
    It saves numbered frames, 30 a second, and joins them into a film when ffmpeg is installed. Nothing here checks
@@ -20,7 +21,8 @@ const out = path.join(SHOTS, process.env.CLIP_OUT ?? 'clips'),
   ships = (process.env.CLIP_SHIPS ?? 'orrery,phantom').split(','),
   [W, H] = (process.env.CLIP_SIZE ?? '844x390').split('x').map(Number),
   takes = process.env.CLIP_CLOSE ? ['far', 'close'] : ['far'],
-  SECONDS = { orrery: 8.2, phantom: 5.2, interceptor: 3.2, vanguard: 3.4, dragonfly: 2.6 };
+  CHARGES = Number(process.env.CLIP_CHARGES) || 0,
+  SECONDS = { orrery: 8.2, phantom: 5.2, interceptor: 3.2, vanguard: 3.4, dragonfly: 2.6, needle: 3.6 };
 /** The close take: the camera leaves the ship, goes part of the way and watches the bomb from there. */
 const closeUp = () => {
   const c = game.camera,
@@ -82,6 +84,7 @@ const step = () => {
   game.touch?.sync();
   game.draw();
 };
+const load = n => (game.charges = n);
 const throwIt = () => {
   game.bombT = 0;
   game.bombGap = 0;
@@ -97,7 +100,7 @@ const browser = await openBrowser(),
 await page.evaluate(`hold = ${hold}; step = ${step}; closeUp = ${closeUp}`);
 for (const ship of ships)
   for (const take of takes) {
-    const name = `${ship}-${take}${W < H ? '-upright' : ''}`,
+    const name = `${ship}-${take}${W < H ? '-upright' : ''}${CHARGES ? '-' + CHARGES : ''}`,
       dir = path.join(out, name);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -105,6 +108,7 @@ for (const ship of ships)
     await page.waitForTimeout(50);
     await page.evaluate(() => game.state === 'PAUSED' && game.resume());
     await page.addStyleTag({ content: take === 'close' ? '#hud, #touch { visibility: hidden !important }' : '#hud, #touch { visibility: visible }' });
+    await page.evaluate(load, CHARGES);
     const frames = Math.round((SECONDS[ship] ?? 5) * 30);
     for (let i = 0; i < frames; i++) {
       if (i === 12) await page.evaluate(throwIt);

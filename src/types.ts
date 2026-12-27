@@ -220,6 +220,8 @@ export interface Bomb extends PoolableEntity {
   t: Target | null;
   age: number;
   kind: ChassisConfig['bomb'];
+  /** Charges put into it, 0 to `chargeMax`: how big it is. */
+  n: number;
   /** Seconds left of a singularity's pull or a small sun's burn; 0 while the bomb is still flying. */
   well: number;
   readonly core: Prop;
@@ -232,6 +234,8 @@ export interface Bomb extends PoolableEntity {
   readonly along: THREE.Vector3;
   pull: number;
   blown: number;
+  /** The Orrery's planets: one for each charge in its sun. */
+  readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
   /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
