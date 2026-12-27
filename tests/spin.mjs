@@ -4,7 +4,8 @@ import { check, fingers, openGame, run, shot } from './lib.mjs';
 
 const yaw = page => page.evaluate(() => game.stand.yaw),
   state = page => page.evaluate(() => game.state);
-/** The box of the hull on show, in pixels, against the space the menu leaves it. */
+/** The box of the hull on show, in pixels, against the space the menu leaves it. A creature is measured in the pose its bones
+    have it in, not stretched out straight as it was built. */
 const box = page =>
   page.evaluate(() => {
     const p = game.skiff.pos.clone(),
@@ -13,7 +14,7 @@ const box = page =>
       if (!o.isMesh || !o.visible || !o.geometry.attributes.position) return;
       const at = o.geometry.attributes.position;
       for (let i = 0; i < at.count; i += 3) {
-        p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(game.camera);
+        o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld).project(game.camera);
         const x = (p.x * 0.5 + 0.5) * innerWidth,
           y = (0.5 - p.y * 0.5) * innerHeight;
         b.l = Math.min(b.l, x);
