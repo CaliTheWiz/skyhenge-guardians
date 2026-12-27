@@ -1291,6 +1291,12 @@ export class SerpentLook {
       l.parts.forEach((p, j) => {
         const d = V[4].copy(X).multiplyScalar(W[j * 3]).addScaledVector(Y, W[j * 3 + 1]).addScaledVector(Z, W[j * 3 + 2]).normalize();
         if (l.on > 0.01) d.lerp(l.set[j], l.on).normalize();
+        // no part of a leg goes through rock, whether it has a hold on it or not: it folds up against it instead
+        const keep = [1.6, 1.3, -1.3][j] * l.size;
+        for (let i = 0; i < 2; i++) {
+          const off = this.rock(V[5].copy(at).addScaledVector(d, long[j]), V[6]);
+          if (off < keep) d.addScaledVector(V[6], Math.min(1.5, (keep - off) / long[j])).normalize();
+        }
         // the front of a leg faces forward and up
         V[5].copy(Z).multiplyScalar(j === 2 ? 0.3 : 1).addScaledVector(Y, j === 2 ? 1 : 0.4).addScaledVector(X, 0.2);
         if (j === 2 && l.on > 0.01) V[5].lerp(l.out, l.on);
@@ -1343,8 +1349,17 @@ export class SerpentLook {
     pole.addScaledVector(d, -pole.dot(d)).normalize();
     l.set[0].copy(d).multiplyScalar(c).addScaledVector(pole, Math.sqrt(1 - c * c));
     l.set[1].copy(d).multiplyScalar(r).addScaledVector(l.set[0], -a).normalize();
-    // the claws lie along the rock, and point down as the foot swings
-    l.set[2].copy(Z).addScaledVector(X, 0.25).addScaledVector(l.out, -Z.dot(l.out) - 0.1 - (l.air < 1 ? 0.9 * Math.sin(l.air * Math.PI) : 0)).normalize();
+    // the paw lies along the rock with its claws dug in, bent over an edge if there is one; as the foot swings, it hangs
+    const down = l.air < 1 ? Math.sin(l.air * Math.PI) : 0,
+      paw = V[6].copy(Z).addScaledVector(X, 0.25).addScaledVector(l.out, -Z.dot(l.out) - 0.2 - 0.8 * down).normalize(),
+      long = 11 * l.size;
+    if (down < 0.5)
+      for (let i = 0; i < 3; i++) {
+        const tip = V[7].copy(l.foot).addScaledVector(paw, long),
+          off = this.rock(tip, V[5]) + 0.9 * l.size;
+        paw.addScaledVector(V[5], (-clamp(off, -6, 14) / long) * (1 - 2 * down)).normalize();
+      }
+    l.set[2].lerp(paw, l.on < 0.05 ? 1 : 1 - Math.exp(-16 * dt)).normalize();
   }
   /** The collars that hold it, and their chains. */
   private hold(dt: number, T: number, k: Bearing) {

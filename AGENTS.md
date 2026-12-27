@@ -162,9 +162,9 @@ purpose:
 - Enemies and the Sky Guardian are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
   and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
 - **It must not make the Sky Guardian's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
-  it is safe, but on foot it goes low. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
-  freed it 15 times out of 15, taking 0 to 3 burns each time. Now that it also
-  goes on foot, a pilot that ignores the lava takes about two more a fight than it did. Try the same again after changing either one.
+  it is safe, but on foot it goes low. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava,
+  keeps below its target) freed it 12 times out of 12, taking about one burn a fight and never more than four. Try the same
+  again after changing either one.
 - **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
 
 ### Water, steam and the heat of the canyon
@@ -250,14 +250,27 @@ purpose:
 - **Rock is solid to it** (`rock` in `src/keeper.ts`): the head keeps clear of the canyon floor, the shelves and the pillars,
   and every part of the body that would pass through one is pushed out. Its wings are not, because folding them round rock
   looked worse than letting a feather through.
-- **It goes on foot as well as by air** (the `crawl` mode). Between attacks, about half its journeys go over the rock to a tall
-  pillar, up it in a coil, and end with a look round from the top. A foot stays where it was put down until the body has gone
-  past it (`tread` in `src/serpent.ts`), because feet that slide give the whole thing away. Its back faces out of whatever it
-  is on. The part of the body still hanging in the air sinks onto the ground behind it (`sink`).
-- A climb takes the place of a flight and follows the same rule: it is your time to chase and shoot, with no attacks before
-  the last phase. A pilot that aims a third of the time and never dodges frees it in about 171 s, against 181 s before it
-  could climb, for the same damage. Every fight has at least one climb. It only climbs pillars with room all round and
-  nothing overhead (`towers`).
+- **It goes on foot as well as by air** (the `crawl` mode). About half its journeys between attacks go like this: it flies in
+  and lands, walks to the foot of a pillar, climbs straight up with its belly to the rock, holds the edge with its front claws
+  while it roars and looks round, and springs back into the air for a short flight.
+- **Its weight must show from where you fly.** These are what made a climb read as one, and each was wrong at first:
+  - A foot stays where it was put down until the body has gone past it (`tread` in `src/serpent.ts`), and the paw bends to the
+    rock, over an edge too. Claws are set on the pillar as it is drawn (`Collider.faces`), because the round shape used for
+    hits stands a metre or two off it.
+  - No part of a leg goes through rock, with or without a hold on it (`walk`): on its way out of the lava the legs hung
+    through the bank.
+  - It bends up on to the pillar in one wide curve, from neck to hips (`slope`, `CURVE` in `src/keeper.ts`). Following the
+    ground and then the wall put the whole turn in one joint.
+  - It goes straight up. Wound round the pillar, its legs and wings were a tangle and half of it was always hidden.
+  - You see it from the side: `scale` picks the side of the pillar that puts it in profile and you in front of it.
+  - It climbs only where all of it has something to stand on (`climbs`): broad pillars, tall enough, with level, open, dry
+    ground in front for the length of its body. There are few of those. Do not add others by relaxing the test.
+  - The wings stay half folded, and the tail lies on the ground until it is drawn up.
+- A climb takes the place of a flight and is your time to chase and shoot: it does not attack from the rock,
+  except that in the last phase it spits once from the top, as it does when it flies past. A pilot that aims a third of the time and
+  never dodges frees it in about 165 s, against 178 s before it could climb, for a little less damage. The shackles were
+  made tougher (`keeperPlate`) to stay that close, because they are easier to hit on a body that holds still. Every fight has
+  at least one climb.
 - Its shackles are the Titan's void and its crystals the Titan's crystal (`GL_VOID` and `gemMaterial` in `src/titan.ts`), so a
   change to those changes both bosses. The violet edge is there so a black chain can be read against black rock.
 - **In the last fight the freed serpent helps from about 200 m out**, circling and sending a stream of pale light into the

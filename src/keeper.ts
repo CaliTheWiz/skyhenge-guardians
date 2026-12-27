@@ -23,6 +23,12 @@ const _a = new THREE.Vector3(),
   _c = new THREE.Vector3(),
   _d = new THREE.Vector3(),
   _up = new THREE.Vector3(),
+  _e = new THREE.Vector3(),
+  _f = new THREE.Vector3(),
+  _g = new THREE.Vector3(),
+  _h = new THREE.Vector3(),
+  _k = new THREE.Vector3(),
+  _t = new THREE.Triangle(),
   _q = new THREE.Quaternion(),
   UP = new THREE.Vector3(0, 1, 0);
 const STEP = 1.5,
@@ -39,11 +45,15 @@ const lick = () => {
     first, and up through them there. */
 const AWAKE = 1.7,
   WAY_OUT = [92, -100] as const;
-/** On foot: how high its head goes over the ground, how far it keeps from a pillar it is winding round, and how long it holds
-    on at the top. */
-const STALK = 8.5,
-  HUG = 6.6,
-  CLING = 2.6;
+/** On foot: how far its head and its back keep off the rock, how much higher it stands on level ground than on a wall,
+    how much level ground it wants in front of a pillar, how wide a curve it takes from one to the other, and how long it stays
+    at the top. */
+const STALK = 9.5,
+  BACK = 8,
+  STAND = 2.4,
+  RUN = 42,
+  CURVE = 28,
+  CLING = 3;
 
 type Mode = 'under' | 'rise' | 'rear' | 'lunge' | 'cross' | 'crawl' | 'dive' | 'exit' | 'roam';
 /** What it can do once it is up. 'hunt' and 'storm' are the specials. */
@@ -152,8 +162,8 @@ export class Gatekeeper {
   private readonly pools: { p: THREE.Vector3; lake: number }[] = [];
   /** Pillars and rock stacks under the clouds, to fly round. */
   private readonly rocks: Collider[];
-  /** The ones it can climb. */
-  private readonly towers: Collider[];
+  /** The ones it can climb, and the sides of each that have open ground in front to come up to it over. */
+  private readonly climbs: { c: Collider; sides: THREE.Vector3[] }[] = [];
   private readonly gobs: Gob[];
   private readonly flames: Flame[];
   private readonly jet: Jet;
@@ -173,14 +183,14 @@ export class Gatekeeper {
   private readonly outs = new Float32Array(TRAIL * 3);
   /** How far each part is pushed off rock it would have passed through. */
   private readonly shove = Array.from({ length: SEGS + 1 }, () => new THREE.Vector3());
-  /** On foot: the pillar it means to climb, which way round, how far it has got, how long it has held on at the top, and how
-      firmly it has hold of the rock, 0 to 1. */
+  /** On foot: the pillar it means to climb, which side of it it goes up, how far it has got, how long it has been at that, how
+      firmly it has hold of the rock, 0 to 1, and whether it has climbed yet in this fight. */
   private tower: Collider | null = null;
-  private round = 1;
-  private climbed = false;
-  private climb: 'walk' | 'wind' | 'top' = 'walk';
-  private topT = 0;
+  private readonly flank = new THREE.Vector3();
+  private climb: 'land' | 'walk' | 'up' | 'top' = 'land';
+  private climbT = 0;
   private grip = 0;
+  private climbed = false;
   /** How far it leaned at each mark of the path, so that the lean runs back along the body as each part gets there. */
   private readonly leans = new Float32Array(TRAIL);
   /** How fast, and about which axis, its course and its gaze are turning now. */
@@ -291,17 +301,33 @@ export class Gatekeeper {
     });
     // lava it can come up through: deep, well clear of the shore and of anything standing in it, with nothing low overhead
     this.rocks = world.colliders.filter(c => c.low < CFG.seaY - 20);
-    // it climbs the ones that would bear it, with nothing over them and room to go right round
-    this.towers = this.rocks.filter(
-      c =>
-        c.r > 7.5 &&
-        c.r < 15 &&
-        c.top > CFG.lavaY + 46 &&
-        c.top < CFG.seaY - 2 &&
-        Math.hypot(c.x, c.z - CFG.middle) < CFG.bounds - 38 &&
-        world.roof(c.x, c.z, c.top) > 0 &&
-        !this.rocks.some(o => o !== c && Math.hypot(o.x - c.x, o.z - c.z) < c.r + o.r + HUG * 2 + 1),
-    );
+    // it climbs only the broad, tall ones, with nothing over them, and from sides where the ground in front is dry, open and
+    // even: anywhere else its feet would find nothing to hold
+    for (const c of this.rocks) {
+      if (c.r < 10.5 || !c.faces || c.top < CFG.lavaY + 48 || c.top > this.world.lid - 10 || world.roof(c.x, c.z, c.top) < c.top + 40) continue;
+      const sides: THREE.Vector3[] = [];
+      for (let a = 0; a < TAU - 0.1; a += TAU / 16) {
+        const x = Math.cos(a),
+          z = Math.sin(a);
+        let was = world.floor(c.x + x * (c.r + 3), c.z + z * (c.r + 3)),
+          // enough of a wall to climb
+          ok = c.top - was > 38;
+        for (let q = c.r + 3; ok && q < c.r + RUN + 34; q += 5) {
+          const X = c.x + x * q,
+            Z = c.z + z * q,
+            h = world.floor(X, Z),
+            on = q < c.r + RUN;
+          ok =
+            (!on || (h > CFG.lavaY + 1 && Math.abs(h - was) < 7)) &&
+            world.roof(X, Z, h + 3) > h + (on ? 24 : 34) &&
+            Math.hypot(X, Z - CFG.middle) < CFG.bounds - 12 &&
+            !this.rocks.some(o => o !== c && o.top > h + 3 && Math.hypot(o.x - X, o.z - Z) < o.r + 9);
+          was = h;
+        }
+        if (ok) sides.push(new THREE.Vector3(x, 0, z));
+      }
+      if (sides.length) this.climbs.push({ c, sides });
+    }
     const sunk = (x: number, z: number) => world.lavaDepth(x, z) > 3;
     for (let x = -330; x <= 330; x += 12)
       for (let z = CFG.middle - 330; z <= CFG.middle + 330; z += 12) {
@@ -645,12 +671,13 @@ export class Gatekeeper {
   }
 
   /** How far a point is from the nearest rock under the clouds, below zero inside it, with the way out in `n`: the ground where
-      it is dry, the three shelves, and the pillars. */
-  private rock(p: THREE.Vector3, n: THREE.Vector3) {
+      it is dry, the three shelves, and the pillars. `only` leaves out everything but one pillar,
+      or but the ground. */
+  private rock(p: THREE.Vector3, n: THREE.Vector3, only?: Collider | 'ground') {
     const w = this.world,
       { x, y, z } = p,
-      h = w.ground(x, z, y),
-      over = w.roof(x, z, y) - y;
+      h = only && only !== 'ground' ? -999 : w.ground(x, z, y),
+      over = only ? 999 : w.roof(x, z, y) - y;
     let near = 99;
     n.set(0, 1, 0);
     if (h > CFG.lavaY + 0.4) {
@@ -663,10 +690,36 @@ export class Gatekeeper {
       n.set(0, -1, 0);
     }
     for (const c of this.rocks) {
+      if (only && c !== only) continue;
       const dx = x - c.x,
         dz = z - c.z,
         q = dx * dx + dz * dz;
       if (q > (c.r + 24) ** 2 || y > c.top + 24 || y < c.low - 2) continue;
+      if (c.faces) {
+        // the nearest point on the rock as it is drawn, so that a claw set down there is seen to touch it
+        const f = c.faces;
+        let best = near * near,
+          sure = 0;
+        for (let i = 0; i < f.length; i += 9) {
+          _t.a.fromArray(f, i);
+          _t.b.fromArray(f, i + 3);
+          _t.c.fromArray(f, i + 6);
+          _t.closestPointToPoint(p, _e);
+          const d2 = _e.distanceToSquared(p);
+          if (d2 > best + 1e-3) continue;
+          // nearest to an edge or a corner, several faces are as near: the one most square on to the point knows which side it is
+          const d = Math.sqrt(d2),
+            lean = _t.getNormal(_f).dot(_g.subVectors(p, _e)) / (d || 1),
+            inside = lean < 0;
+          if (d2 > best - 1e-3 && Math.abs(lean) <= sure) continue;
+          best = Math.min(best, d2);
+          sure = Math.abs(lean);
+          near = inside ? -d : d;
+          if (d > 0.05) n.copy(_g).multiplyScalar((inside ? -1 : 1) / d);
+          else n.copy(_f);
+        }
+        continue;
+      }
       const flat = Math.sqrt(q) || 0.01,
         side = flat - c.r,
         above = y - c.top,
@@ -679,47 +732,49 @@ export class Gatekeeper {
     }
     return near;
   }
-  /** Looks for a pillar worth climbing, near you and not far from here. Returns false if there is none. */
+  /** The same, as its body sees it on foot: the corner where the ground meets the pillar it climbs is filled in with a wide
+      curve, so its neck and its back bend up on to the pillar a little at a time and not all in one place. */
+  private slope(p: THREE.Vector3, n: THREE.Vector3) {
+    const d = this.rock(p, n),
+      c = this.tower;
+    if (!c || p.y > c.top) return d;
+    const wall = this.rock(p, _h, c),
+      flat = this.rock(p, _k, 'ground'),
+      near = Math.max(0, 1 - Math.abs(wall - flat) / CURVE);
+    if (!near || Math.min(wall, flat) > d + 0.5) return d;
+    n.copy(wall < flat ? _h : _k).lerp(wall < flat ? _k : _h, near / 2).normalize();
+    return Math.min(wall, flat) - (near * near * CURVE) / 4;
+  }
+  /** Looks for a pillar worth climbing, near you and not far from here, and for the side of it that you will see it climb in
+      profile. Returns false if there is none. */
   private scale(skiff: PlayerSkiff) {
     const s = skiff.mark,
       p = this.pos;
     let best = 1e9;
     this.tower = null;
-    for (const c of this.towers) {
-      const far = Math.hypot(c.x - p.x, c.z - p.z),
-        off = Math.hypot(c.x - s.x, c.z - s.z);
-      if (far < 45 || far > 190 || off > 170) continue;
-      // the taller the better, with some ground to cross on the way
-      let k = Math.abs(far - 110) * 0.5 + Math.abs(off - 75) * 0.8 + rand(45) - Math.min(56, c.top - CFG.lavaY) * 1.6;
-      if (!this.world.sight(_a.set(c.x, c.top + 8, c.z), s)) k += 60;
-      if (k < best) {
+    for (const { c, sides } of this.climbs) {
+      const off = Math.hypot(c.x - s.x, c.z - s.z) || 1;
+      if (off > 230) continue;
+      for (const f of sides) {
+        const x = c.x + f.x * (c.r + RUN + 14) - p.x,
+          z = c.z + f.z * (c.r + RUN + 14) - p.z,
+          far = Math.hypot(x, z) || 1,
+          seen = ((s.x - c.x) * f.x + (s.z - c.z) * f.z) / off;
+        if (far < 30 || far > 260) continue;
+        // it should not have to turn right round to land, nor go up the far side
+        let k = far * 0.6 + Math.abs(off - 90) * 0.5 + Math.abs(seen - 0.25) * 60 + ((x * f.x + z * f.z) / far + 1) * 45 + rand(40);
+        if (!this.world.sight(_a.set(c.x + f.x * (c.r + 12), c.top - 12, c.z + f.z * (c.r + 12)), s)) k += 60;
+        if (k >= best) continue;
         best = k;
         this.tower = c;
+        this.flank.copy(f);
       }
     }
     if (!this.tower) return false;
-    this.round = Math.random() < 0.5 ? 1 : -1;
-    this.climb = 'walk';
-    this.topT = 0;
+    this.climb = 'land';
+    this.climbT = 0;
     this.crossShot = 0;
     return true;
-  }
-  /** A heading along the ground, bent round any pillar in the way. */
-  private pick(yaw: number) {
-    const p = this.pos;
-    for (const off of [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.3, -1.3]) {
-      const x = Math.sin(yaw + off),
-        z = Math.cos(yaw + off);
-      if (
-        !this.rocks.some(c => {
-          if (c === this.tower || c.top < p.y - 8 || c.low > p.y + 8) return false;
-          const a = clamp((c.x - p.x) * x + (c.z - p.z) * z, 0, 46);
-          return a > 0 && (p.x + x * a - c.x) ** 2 + (p.z + z * a - c.z) ** 2 < (c.r + 8) ** 2;
-        })
-      )
-        return yaw + off;
-    }
-    return yaw;
   }
   /** True if the head can pass `far` metres along a heading without meeting rock, a pillar, the clouds or the lava. */
   private clear(d: THREE.Vector3, far: number) {
@@ -729,7 +784,7 @@ export class Gatekeeper {
       const x = p.x + d.x * s,
         y = p.y + d.y * s,
         z = p.z + d.z * s;
-      if (y > w.lid - 4 || y < CFG.lavaY + 5 || w.solid(x, y - 4.5, z) || w.solid(x, y + 4.5, z)) return false;
+      if (y > Math.max(w.lid - 4, p.y + 1) || y < CFG.lavaY + 5 || w.solid(x, y - 4.5, z) || w.solid(x, y + 4.5, z)) return false;
       for (const c of this.rocks) if (y < c.top + 5 && y > c.low - 5 && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 6.5) ** 2) return false;
     }
     return true;
@@ -833,74 +888,68 @@ export class Gatekeeper {
       if ((this.stop >= this.tourN && end < 44) || this.modeT > 24) this.to('dive');
       else if (this.phase === 'fight' && live && this.stun <= 0 && rage > 1) this.strafe(dt, skiff);
     } else if (this.mode === 'crawl') {
-      // over the rock on foot to a pillar, up it in a coil, and a look round from the top before it springs off. Like a
-      // flight, it is your time to chase it and shoot
+      // it flies in and lands in front of a pillar, walks up to it, climbs it, and looks round at you from the top before it
+      // springs back into the air. Like a flight, it is your time to chase it and shoot
       const c = this.tower!,
-        ex = p.x - c.x,
-        ez = p.z - c.z,
-        off = Math.hypot(ex, ez) || 1,
-        R = c.r + HUG,
-        tx = (-ez / off) * this.round,
-        tz = (ex / off) * this.round;
-      if (this.climb === 'walk') {
-        // it makes for the side of the pillar, and not the middle, so that it comes round onto it
-        const side = Math.asin(Math.min(1, R / off)),
-          yaw = this.pick(Math.atan2(-ex, -ez) + side * this.round),
-          x = Math.sin(yaw),
-          z = Math.cos(yaw),
-          h = (q: number) => {
-            const y = this.world.floor(p.x + x * q, p.z + z * q);
-            return y > CFG.lavaY + 0.4 ? y : y + 4; // higher over the lava
-          };
-        g.set(p.x + x * 15, Math.max(h(0) - 3, h(8), h(16), h(24) - 4) + STALK, p.z + z * 15);
-        pace = 23 + rage * 2;
-        turn = 1.7;
-        if (off < R + 9) {
-          this.climb = 'wind';
-          this.topT = 0;
-        } else if (this.modeT > 15) {
-          this.ahead(this.dir);
-          this.to('dive');
-        }
-      } else if (this.climb === 'wind') {
-        this.topT += dt;
-        // one that reaches up toward the clouds it climbs only so far, and then on round to the side that faces you
-        const tall = c.top > this.world.lid - 15,
-          s = skiff.mark,
-          seen = ((s.x - c.x) * ex + (s.z - c.z) * ez) / (off * (Math.hypot(s.x - c.x, s.z - c.z) || 1)),
-          up = 0.72 * smooth(0, 1.1, this.topT) * (tall ? smooth(this.world.lid - 14, this.world.lid - 24, p.y) : 1),
-          e = clamp((R - off) * 0.14, -0.7, 0.7);
-        g.copy(p).add(_a.set(tx * Math.cos(up) + (ex / off) * e, Math.sin(up), tz * Math.cos(up) + (ez / off) * e).multiplyScalar(20));
-        pace = 17 + rage;
-        turn = 2.3;
-        if (tall ? p.y > this.world.lid - 24 && (seen > 0.35 || this.topT > 9) : p.y > c.top + 1) {
-          this.climb = 'top';
-          this.topT = 0;
+        f = this.flank,
+        out = (p.x - c.x) * f.x + (p.z - c.z) * f.z,
+        aside = (p.x - c.x) * f.z - (p.z - c.z) * f.x,
+        floor = this.world.floor(p.x, p.z);
+      this.climbT += dt;
+      const next = (to: 'walk' | 'up' | 'top') => {
+        this.climb = to;
+        this.climbT = 0;
+      };
+      if (this.climb === 'land') {
+        const far = c.r + RUN + 14;
+        g.set(c.x + f.x * far, this.world.floor(c.x + f.x * far, c.z + f.z * far) + 26, c.z + f.z * far);
+        pace = 28;
+        turn = 1.6;
+        weave = true;
+        const d = Math.hypot(g.x - p.x, g.z - p.z);
+        if (d < 24) next('walk');
+        else if (this.climbT > 14) return this.lift(skiff);
+      } else if (this.climb === 'walk') {
+        // down onto the ground, and straight for the foot of the pillar
+        const h = (q: number) => this.world.floor(p.x - f.x * q, p.z - f.z * q),
+          up = p.y - floor - STALK - STAND;
+        g.set(p.x - f.x * 14 - f.z * aside * 0.6, Math.max(h(0), h(7) - 1, h(14) - 2) + STALK + STAND, p.z - f.z * 14 + f.x * aside * 0.6);
+        pace = up > 7 ? 24 : 15;
+        turn = 1.9;
+        if (out < c.r + STALK + CURVE) next('up');
+        else if (this.climbT > 12) return this.lift(skiff);
+      } else if (this.climb === 'up') {
+        // along the ground, round the corner in one wide curve, and straight up, with its belly to the rock
+        const d = this.slope(p, _b),
+          wall = 1 - Math.max(0, _b.y);
+        _a.copy(f).multiplyScalar(-Math.max(0, _b.y)).addScaledVector(UP, Math.max(0.15, _b.x * f.x + _b.z * f.z));
+        _a.addScaledVector(_b, clamp((STALK + STAND * _b.y - d) * 0.14, -0.7, 0.7) - _a.dot(_b)).addScaledVector(_d.set(-f.z, 0, f.x), clamp(aside * 0.06, -0.3, 0.3));
+        g.copy(p).addScaledVector(_a, 20);
+        // it heaves itself up, a pull at a time
+        pace = lerp(15, 11 + 5 * Math.sin(this.climbT * 5), wall);
+        turn = 2.2;
+        if (p.y > Math.min(c.top - 1, this.world.lid - 12)) {
+          next('top');
           this.audio.roar();
-        }
+        } else if (this.climbT > 16) return this.lift(skiff);
       } else {
-        // the head goes up over the edge and turns to you, while the rest of it holds on round the rock
-        this.topT += dt;
-        const s = skiff.mark,
-          far = Math.hypot(s.x - c.x, s.z - c.z) || 1;
-        if (c.top > this.world.lid - 15) g.set(p.x + (ex / off) * (R + 6 - off) + tx * 2, this.world.lid - 12, p.z + (ez / off) * (R + 6 - off) + tz * 2);
-        else g.set(c.x + ((s.x - c.x) / far) * c.r * 0.3, Math.min(c.top + 13, this.world.lid - 8), c.z + ((s.z - c.z) / far) * c.r * 0.3);
+        // it hauls its shoulders over the edge, plants its front claws on the top, and raises its head to look round at you
+        g.set(c.x + f.x * c.r * 0.15, Math.min(c.top + 19, this.world.lid + 2), c.z + f.z * c.r * 0.15);
+        if (p.y < c.top + 5) g.set(p.x - f.x * 3, p.y + 20, p.z - f.z * 3);
         const d = p.distanceTo(g);
-        pace = Math.min(17, 5 + d * 1.6);
-        turn = 2.6;
-        settle = d < 6;
-        this.want.gape = 0.85 * smooth(0.2, 0.6, this.topT) * (1 - smooth(1.2, 1.7, this.topT));
-        // it will spring off the way its neck already leans, and never back over its own body
-        this.aim.copy(p).sub(this.segs[7].position).setY(0).normalize().addScaledVector(this.face, 0.4).setY(0);
-        if (c.top > this.world.lid - 15) this.aim.addScaledVector(_a.set(ex / off, 0, ez / off), 1.5);
-        this.aim.normalize();
-        if (this.topT > CLING + 0.8) {
-          this.want.gape = 0;
-          this.ahead(this.aim);
-          this.to('dive');
+        pace = Math.min(12, 3 + d * 1.3);
+        turn = 2.4;
+        settle = d < 5;
+        const T = this.climbT;
+        this.want.gape = 0.85 * smooth(0.5, 0.9, T) * (1 - smooth(1.9, 2.4, T));
+        this.aim.copy(this.face).setY(0).normalize();
+        // near its end it spits from up there as well, once
+        if (T > 1.5 && this.crossShot >= 0 && this.phase === 'fight' && live && rage > 1) {
+          this.crossShot = -1;
+          if (this.world.sight(this.mouth, skiff.mark)) this.volley(skiff, 3);
         }
+        if (T > CLING + 1) return this.lift(skiff);
       }
-      if (this.phase === 'fight' && live && this.stun <= 0 && rage > 1 && this.climb === 'walk') this.strafe(dt, skiff);
     } else if (this.mode === 'dive') {
       const d = Math.hypot(this.spot.x - p.x, this.spot.z - p.z);
       // nose over early enough to go in steeply, and tighter the closer it is, so it never circles the place
@@ -929,6 +978,8 @@ export class Gatekeeper {
           settle = true;
           g.copy(this.perch);
           g.y += 9 * smooth(0, AWAKE, this.t);
+          // but not into the clouds, if it was on top of a pillar: it leaves through those over its vent
+          g.y = Math.min(g.y, this.world.lid + 2);
         } else {
           pace = 18;
           turn = 0.7;
@@ -976,9 +1027,9 @@ export class Gatekeeper {
       // close enough: ease onto the spot and turn to you, instead of circling it
       this.speed = Math.min(this.speed, 12);
       p.lerp(g, 1 - Math.exp(-2.4 * dt));
-      // freed, it gets ready to go straight on up, the way its neck already points
-      if (this.mode === 'exit') swing(this.dir, _a.copy(this.face).setY(0).normalize().setY(0.75).normalize(), 1.2, this.swerve, dt);
-      else if (this.mode === 'crawl') swing(this.dir, _a.copy(this.aim).setY(0.7).normalize(), 2, this.swerve, dt);
+      // freed, it gets ready to go straight on up, the way its neck already points, as far as there is room under the clouds
+      if (this.mode === 'exit') swing(this.dir, _a.copy(this.face).setY(0).normalize().setY(0.75 * smooth(0, 28, this.world.lid - p.y)).normalize(), 1.2, this.swerve, dt);
+      else if (this.mode === 'crawl') swing(this.dir, _a.copy(this.aim).setY(0.8).normalize(), 1.6, this.swerve, dt);
       else swing(this.dir, _a.copy(this.face).setY(this.face.y * 0.4).normalize(), 2, this.swerve, dt);
     } else {
       _a.copy(g).sub(p).normalize();
@@ -998,9 +1049,9 @@ export class Gatekeeper {
       const d = this.rock(p, _b),
         room = this.mode === 'dive' ? 4 : 5.5;
       if (d < room) p.addScaledVector(_b, (room - d) * (1 - Math.exp(-9 * dt)));
-      if (foot && this.climb !== 'walk') _b.set(p.x - this.tower!.x, 0, p.z - this.tower!.z).normalize();
-      this.grip = damp(this.grip, foot && (d < 13 || this.climb !== 'walk') ? 1 : 0, 3, dt);
-      if (this.climb !== 'top' || !foot) this.out.lerp(foot && d < 16 ? _b : UP, 1 - Math.exp(-3.2 * dt)).normalize();
+      const held = foot && (d < 14 || this.climb === 'up' || this.climb === 'top');
+      this.grip = damp(this.grip, held ? 1 : 0, 3, dt);
+      this.out.lerp(held && this.climb !== 'top' ? _b : UP, 1 - Math.exp(-3.2 * dt)).normalize();
     } else {
       this.grip = damp(this.grip, 0, 3, dt);
       this.out.lerp(UP, 1 - Math.exp(-3.2 * dt)).normalize();
@@ -1029,7 +1080,7 @@ export class Gatekeeper {
       this.out.toArray(this.outs, this.first * 3);
     }
     if (this.mode === 'exit' && this.loose && this.t < AWAKE + 1.6) this.uncoil();
-    else if (foot) this.sink(dt);
+    else if (foot && this.climb !== 'land') this.sink(dt);
   }
   /** Eases the bends out of the path the body lies on, a little each frame, so that a neck arched over to strike opens into
       one long line instead of keeping its kink. */
@@ -1043,16 +1094,15 @@ export class Gatekeeper {
     this.space();
   }
   /** On foot the body comes down after the head: whatever part of its path hangs in the air sinks until it lies on the rock, or
-      goes under the lava. Lying on top of the lava, its shackles would lure you down to where it burns. What is wound round a pillar stays there. */
+      goes under the lava. Lying on top of the lava, its shackles would lure you down to where it burns. What is on a pillar stays there. */
   private sink(dt: number) {
-    const q = this.slack,
-      c = this.tower!,
-      held = (c.r + HUG + 9) ** 2;
+    const q = this.slack;
     for (let i = 0; i < TRAIL; i++) {
       this.mark(i, _a);
       const h = this.world.floor(_a.x, _a.z),
-        low = h > CFG.lavaY + 0.4 ? h + STALK - 1.5 : CFG.lavaY - 2;
-      if (_a.y > low && (this.climb === 'walk' || (_a.x - c.x) ** 2 + (_a.z - c.z) ** 2 > held)) _a.y -= Math.min(_a.y - low, 22 * smooth(0, 16, _a.y - low) + 1) * Math.min(1, dt * smooth(0, 14, i));
+        low = BACK + STAND - 1,
+        high = h > CFG.lavaY + 0.4 ? Math.min(_a.y - h, this.slope(_a, _b) * 1.4) - low : _a.y - CFG.lavaY + 2;
+      if (high > 0) _a.y -= Math.min(high, 22 * smooth(0, 16, high) + 1) * Math.min(1, dt * smooth(0, 14, i));
       _a.toArray(q, i * 3);
     }
     this.space();
@@ -1132,6 +1182,14 @@ export class Gatekeeper {
     for (let i = 1; i <= (loop ? 4 : 3); i++) add(cx + Math.cos(from + i * turn * (loop ? 1.15 : 0.8)) * R, cz + Math.sin(from + i * turn * (loop ? 1.15 : 0.8)) * R);
     this.choose(skiff, _c.copy(this.tour[this.tourN - 1]), 0, 0);
     this.crossShot = 0;
+  }
+  /** Off the rock and back into the air, for a short flight past you to the lava. */
+  private lift(skiff: PlayerSkiff) {
+    this.want.gape = 0;
+    this.chart(skiff);
+    this.tourN = 1;
+    this.choose(skiff, _c.copy(this.tour[0]), 60, 34);
+    this.to('cross');
   }
   /** Done up here: it dives back in close by, or flies off across the canyon to other lava. */
   private leave(skiff: PlayerSkiff, cross: boolean) {
@@ -1574,7 +1632,7 @@ export class Gatekeeper {
     const L = this.line,
       mode = this.mode,
       calm = mode === 'rear' || mode === 'rise';
-    this.flow = damp(this.flow, calm ? 0.25 : mode === 'crawl' ? 0.4 : mode === 'lunge' ? 0.3 : mode === 'dive' ? 0.6 : this.stun > 0 ? 0.3 : 1, 1.4, dt);
+    this.flow = damp(this.flow, calm ? 0.25 : mode === 'crawl' ? lerp(1, 0.3, this.grip) : mode === 'lunge' ? 0.3 : mode === 'dive' ? 0.6 : this.stun > 0 ? 0.3 : 1, 1.4, dt);
     this.swum += dt * (0.8 + this.speed * 0.088);
     L[0].copy(this.head.position);
     for (let i = 0; i <= SEGS; i++) {
@@ -1616,8 +1674,9 @@ export class Gatekeeper {
       _c.crossVectors(n, z);
       sway(i + 1, p);
       p.addScaledVector(this.out, 3.2 * this.grip * Math.max(0, 1 - (i + 1) / 6) ** 2);
-      p.addScaledVector(_c, Math.sin(at) * a).addScaledVector(n, Math.sin(at + 1.2) * a * 0.6 + arch + this.body.bob(i));
+      p.addScaledVector(_c, Math.sin(at) * a).addScaledVector(n, Math.sin(at + 1.2) * a * 0.6 + arch * (1 - this.grip) + this.body.bob(i));
     }
+    const foot = mode === 'crawl' && this.climb !== 'land' ? this.grip : 0;
     // its weight: what is thrown off the line swings back to it, loosely at the tail
     for (let i = 0; i <= SEGS; i++) {
       const p = L[i + 1],
@@ -1639,12 +1698,17 @@ export class Gatekeeper {
       }
       this.was[i].copy(p);
       p.add(o);
-      // and it is solid: no part of it goes through rock
+      // and rock is solid: no part of it goes through. On foot its back is carried level over the rock, close to it, and its
+      // tail lies along it
       const push = this.shove[i],
-        d = p.y > CFG.lavaY - 1 && p.y < this.world.lid + 10 ? this.rock(p, _a) : 99,
-        room = 3.1 * girth(i);
+        // near a shore it keeps clear of the bank even while it is still in the lava, or it would come up through the ground
+        wade = mode === 'crawl' ? smooth(CFG.lavaY - 12, CFG.lavaY - 4, p.y) : 1,
+        d = p.y > CFG.lavaY - (mode === 'crawl' ? 12 : 1) && p.y < this.world.lid + 10 ? (foot ? this.slope(p, _a) : this.rock(p, _a)) : 99,
+        room = 3.1 * girth(i),
+        walk = i < 3 ? 0 : lerp(BACK + STAND * smooth(0.5, 0.85, _a.y), 2.2 * girth(i) + 0.4, smooth(12, 17, i)),
+        hold = foot * smooth(walk + 12, walk + 5, d) * smooth(2, 5, i);
       if (!this.settled) push.set(0, 0, 0);
-      push.lerp(_a.multiplyScalar(d < room ? (room - d) * smooth(-14, -6, d) : 0), dt ? 1 - Math.exp(-14 * dt) : 1);
+      push.lerp(_a.multiplyScalar(((d < room ? room - d : 0) * (1 - hold) + (walk - d) * hold) * smooth(-14, -6, d) * wade), dt ? 1 - Math.exp(-14 * dt) : 1);
       p.add(push);
     }
     this.settled = true;
