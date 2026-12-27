@@ -189,23 +189,6 @@ canvas#view {
 #boss.on ~ #goal {
   top: calc(150px + var(--t));
 }
-#warn {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
-  opacity: 0;
-  transition: opacity 0.1s;
-}
-#warn svg {
-  position: absolute;
-  left: -17px;
-  top: -17px;
-  width: 34px;
-  height: 34px;
-  overflow: visible;
-}
 #dash {
   position: absolute;
   bottom: 20px;
@@ -361,13 +344,6 @@ body.touch #trick {
   filter: drop-shadow(0 0 2px rgba(36, 18, 60, 0.85));
   overflow: visible;
 }
-#distWrap {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
-}
 #reticle circle:not(.dot),
 #reticle path {
   fill: none;
@@ -401,44 +377,10 @@ body.touch #trick {
   opacity: 1;
   transform: scale(1);
 }
-#reticle .lift {
-  stroke: #ffd3e0;
-  stroke-width: 4;
-  stroke-linejoin: round;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
 #reticle #level path {
   stroke: rgba(255, 250, 238, 0.5);
   stroke-width: 1.6;
   stroke-linejoin: round;
-}
-#point {
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-#point path {
-  stroke: #ff86ad;
-  stroke-width: 3;
-}
-#point .tip {
-  fill: #ff86ad;
-  stroke: none;
-}
-#dist {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 64px;
-  margin: 48px 0 0 -32px;
-  white-space: pre-line;
-  line-height: 1.25;
-  text-align: center;
-  font-size: 15px;
-  color: #ffd3e0;
-  opacity: 0;
-  transition: opacity 0.2s;
-  text-shadow: 0 1px 6px rgba(36, 20, 60, 0.9);
 }
 #mark4 {
   opacity: 0;
@@ -2146,10 +2088,6 @@ body.ready #load {
     top: calc(182px + var(--t));
     font-size: 18px;
     line-height: 1.2;
-  }
-  #dist {
-    margin: -19px 0 0 -136px; /* beside the crosshair, because the thumb buttons reach up under it, and clear of the level line */
-    text-align: right;
   }
 }
 
