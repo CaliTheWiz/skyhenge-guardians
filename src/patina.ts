@@ -232,7 +232,7 @@ const FRAG_NORMAL = /* glsl */ `
 const FRAG_ROUGH = /* glsl */ `
   #include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, .40 + patH * .2 - uPatGild * .16, patGold);
-  roughnessFactor = clamp(roughnessFactor + patDirt * .3 + patMoss * .25 - patWear * patGold * .12, .06, 1.);
+  roughnessFactor = clamp(roughnessFactor + patDirt * .3 + patMoss * .25 - patWear * patGold * .12, mix(.06, .34, uPatGild), 1.); // big flat faces flash like mirrors if they are any smoother
 `;
 const FRAG_METAL = /* glsl */ `
   #include <metalnessmap_fragment>
