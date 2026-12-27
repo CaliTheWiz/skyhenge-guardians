@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / pad.ts
+/* SKYHENGE GUARDIANS / pad.ts
    Game controllers, laid out for an Xbox one. In flight the sticks do what the two thumbs do on a phone: the left one moves,
    the right one aims. In menus it moves between whatever buttons are on the screen, wherever they happen to be, so a new menu
    needs nothing from this file as long as it is made of real buttons and inputs. */

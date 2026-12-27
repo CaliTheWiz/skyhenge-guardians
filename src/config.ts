@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / config.ts
+/* SKYHENGE GUARDIANS / config.ts
    Every tuning constant in one place, plus the dependency-free math the other modules share. */
 import type { ChassisConfig, ChassisId, InputBufferAction, MedalRule, Mood, Random, SpringState, StoredRun } from './types';
 
@@ -275,9 +275,9 @@ export const CAMERA = {
 
 /** What players call the two bosses. In the code and its comments they are still the Gatekeeper (`keeper`) and the Aether
     Warden (`warden`), the names they were built under. */
-export const BOSS = { keeper: 'Sky Guardian', warden: 'Void Titan' } as const;
+export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan' } as const;
 /** The same two in short. */
-export const NICK = { keeper: 'Guardian', warden: 'Titan' } as const;
+export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 
 /** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
     players read; comments and identifiers keep the names the ships were built under (see Names in AGENTS.md). */

@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / warden.ts
+/* SKYHENGE GUARDIANS / warden.ts
    The Aether Warden, which players know as the Void Titan: a giant's crown, mask and armour with nobody inside but a dark full
    of stars, hands as big as ships, and a cloak torn out of the void. Its heart is the core. The fight crosses the whole map.
    anchors  it hangs over the altar, tied to four pylons in four corners of the world

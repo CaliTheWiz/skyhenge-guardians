@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / textures.ts
+/* SKYHENGE GUARDIANS / textures.ts
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
 import { CFG, HEAT_AT, PALETTE, clamp, hash2, seeded, smooth } from './config';

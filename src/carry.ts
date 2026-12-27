@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / carry.ts
+/* SKYHENGE GUARDIANS / carry.ts
    The game was first called Aether Drift. This moves scores, skins and settings saved under that name to the new one.
    main.ts imports it before anything that reads a save. */
 const OLD = 'aether-drift-',

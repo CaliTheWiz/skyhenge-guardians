@@ -1,5 +1,5 @@
-/* SKYHENGE WARRIORS / dragonskin.ts
-   The Sky Guardian's body, in its rest pose: standing, neck and tail out straight, wings spread flat.
+/* SKYHENGE GUARDIANS / dragonskin.ts
+   The Sky Dragon's body, in its rest pose: standing, neck and tail out straight, wings spread flat.
 
    It is one animal and not an assembly of parts. The trunk, neck, tail, shoulders, haunches and legs are described as one
    solid of soft shapes that melt into each other (`hide`), and a single closed skin is stretched over it when the game
@@ -284,7 +284,7 @@ interface Corner {
   skin?: readonly [number, number, number, number];
   /** Which of its lights this carries, and how brightly. */
   lamp?: readonly [number, number];
-  /** How far from here it lies while it is held down, and by which part of the guardian it is raised. */
+  /** How far from here it lies while it is held down, and by which part of the dragon it is raised. */
   lay?: readonly [number, number, number, number];
 }
 const _c = new THREE.Color();

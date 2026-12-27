@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / post.ts
+/* SKYHENGE GUARDIANS / post.ts
    Screen effects that need a pass of their own. The colour grade, speed blur and sharpening live in main.ts with the rest of
    the picture; this file holds what draws into a buffer first.
      SunShafts  light streaming past whatever stands between the lens and the sun */

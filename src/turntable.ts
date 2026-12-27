@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / turntable.ts
+/* SKYHENGE GUARDIANS / turntable.ts
    Turns the ship round on the start menu, by finger, mouse or keyboard, so it can be seen from every side before a run. */
 import { Quaternion, Vector3 } from 'three';
 import { clamp, damp, len } from './config';

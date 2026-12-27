@@ -1,4 +1,4 @@
-/* The volcanic vents: plugged and still until the Sky Guardian goes free, then blown open, and a way up to the clouds for
+/* The volcanic vents: plugged and still until the Sky Dragon goes free, then blown open, and a way up to the clouds for
    anyone who flies into one, with keys and with thumbs, upright and sideways. The pictures (shots/vents-*.png) show a plugged
    vent, the moment they go, and the ride: look at them, at phone size. */
 import { check, fingers, openGame, shot } from './lib.mjs';
@@ -112,7 +112,7 @@ export default async ({ browser, url }) => {
     await hang(page, 2, 30, 12, await wayIn(page, 2, 30, 12));
     await page.evaluate(() => (game.elapsed = 30));
     await page.evaluate(() => (game.tick(1 / 60), game.draw()));
-    check((await page.evaluate(() => document.getElementById('toast').textContent)).includes('vent is blocked. Free the Sky Guardian'), 'coming close to one says it is blocked');
+    check((await page.evaluate(() => document.getElementById('toast').textContent)).includes('vent is blocked. Free the Sky Dragon'), 'coming close to one says it is blocked');
     await run(page, 40);
     await shot(page, 'vents-1-plugged');
     await hang(page, 2, 0, 9);
@@ -120,10 +120,10 @@ export default async ({ browser, url }) => {
     let s = await ship(page);
     check(s.y > list[2].y + 2 && s.y < list[2].y + 14, `a ship over a plug stays there, ${(s.y - list[2].y).toFixed(1)} m over the mouth`);
 
-    // the Guardian, set free
+    // the Dragon, set free
     await begin(page, 'keeper');
     await run(page, 500);
-    check((await vents(page)).every(v => v.blow === 0), 'they stay plugged while the Guardian fights');
+    check((await vents(page)).every(v => v.blow === 0), 'they stay plugged while the Dragon fights');
     // a part whose faces are wound the wrong way still looks right from afar: only the light on it says which way is out
     const inward = await page.evaluate(() => {
       const { position: p, normal: n } = game.keeper.body.meshes[0].geometry.attributes,
@@ -140,7 +140,7 @@ export default async ({ browser, url }) => {
       }
       return bad / (ix.length / 3);
     });
-    check(inward < 0.01, `every part of the Guardian faces outward (${(inward * 100).toFixed(2)}% does not)`);
+    check(inward < 0.01, `every part of the Dragon faces outward (${(inward * 100).toFixed(2)}% does not)`);
     await hang(page, 4, 70, 22, await wayIn(page, 4, 70, 22));
     const log = await page.evaluate(() => {
       const k = game.keeper,
@@ -152,7 +152,7 @@ export default async ({ browser, url }) => {
       window.order = order;
       return k.phase;
     });
-    check(log === 'leaving', 'the Guardian is set free');
+    check(log === 'leaving', 'the Dragon is set free');
     let shots = 0,
       f = 0;
     for (; f < 900; f += 3) {

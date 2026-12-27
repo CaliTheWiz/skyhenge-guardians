@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / audio.ts
+/* SKYHENGE GUARDIANS / audio.ts
    Every sound is synthesised here. Signal flow:
 
      engine, wind, foley, one-shots ─┬─► master ─► slow-motion filter ─► compressor ─► speakers
@@ -675,7 +675,7 @@ export class AudioEngine {
     this.hiss('lowpass', 1500, 80, 0.55, 0.7 * vol, 0.8, wet, pan);
     for (let i = 0; i < 6; i++) this.tone('triangle', rand(120, 300), rand(50, 90), 0.1, 0.16 * vol, { at: rand(0.08, 0.6), pan });
   }
-  /** The Guardian's volley: a hiss with a rattle in it. */
+  /** The Dragon's volley: a hiss with a rattle in it. */
   spit() {
     if (!this.ctx) return;
     this.hiss('highpass', 2600, 6800, 0.55, 0.42, 1, 0.5);
@@ -1079,7 +1079,7 @@ export class AudioEngine {
   flowDown() {
     if (this.ctx) this.tone('sawtooth', 330, 82, 0.4, 0.09, { wet: 0.3 });
   }
-  /** The Guardian's voice: low and bent out of tune while it is shackled, open fifths once it is free. */
+  /** The Dragon's voice: low and bent out of tune while it is shackled, open fifths once it is free. */
   song(free: boolean) {
     if (!this.ctx) return;
     const notes = free ? [196, 294, 392, 587] : [98, 139, 185];

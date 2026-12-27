@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / serpentfire.ts
+/* SKYHENGE GUARDIANS / serpentfire.ts
    What the Gatekeeper breathes, throws and splashes:
      Jet    one stream from its mouth that bends as the head swings: fire while it is held, sky light once it is free
      Seals  the mark on the ground where a gob of lava will land, and the pool that burns there afterwards

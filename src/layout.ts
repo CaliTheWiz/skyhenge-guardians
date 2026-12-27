@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / layout.ts
+/* SKYHENGE GUARDIANS / layout.ts
    The map as plain data. Three tiers share one sky: the canyon under the clouds, the main islands, and the sky islands.
    Heights are metres; the cloud layer sits at CFG.seaY. Every `under` value is a height to look down from, so a spot can
    name the surface it means where several are stacked (90 finds the main islands, -40 the canyon). */
@@ -59,7 +59,7 @@ export const LINKS: readonly (readonly [number, number])[] = [
 /** The canyon's two rivers, as curves: one runs north to south, the other east to west. */
 export const riverA = (z: number) => 70 * Math.sin(z * 0.0135 + 0.4) + 4;
 export const riverB = (x: number) => -104 + 62 * Math.sin(x * 0.0125 + 1.1);
-/** The canyon floor is one sea of lava. These are its reaches, x and z of their middles: when it is hurt, the Guardian makes
+/** The canyon floor is one sea of lava. These are its reaches, x and z of their middles: when it is hurt, the Dragon makes
     for another one. The first is where it wakes. */
 export const REACHES: readonly (readonly [x: number, z: number])[] = [
   [-8, -48],
@@ -74,7 +74,7 @@ export const ISLETS: readonly (readonly [x: number, z: number, r: number])[] = [
   [-66, 108, 12],
   [214, 44, 10],
 ];
-/** The Guardian's roosts: x, z, radius of the top, and its height over the lava. The only rock it lands on, each set where it has
+/** The Dragon's roosts: x, z, radius of the top, and its height over the lava. The only rock it lands on, each set where it has
     open lava all round to come in over, nothing low overhead, and a clear view of it from every side. The tall ones it climbs, and they are as
     tall as they can be with its head and the crystal behind it still under the clouds;
     the broad ones it lands on and crosses on foot. Between them there is always one a good distance from wherever you are. */

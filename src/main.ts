@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / main.ts
+/* SKYHENGE GUARDIANS / main.ts
    GameManager runs the rules, input, HUD and loop. CameraRig owns the lens. */
 import './carry';
 import * as THREE from 'three';
@@ -120,7 +120,7 @@ export class CameraRig {
   s: Record<RigAxis, SpringState>;
   eye: THREE.Vector3;
   look: THREE.Vector3;
-  /** How far the Guardian's body has pushed the lens aside. */
+  /** How far the Dragon's body has pushed the lens aside. */
   readonly shove = new THREE.Vector3();
   trauma: number;
   kick: number;
@@ -243,7 +243,7 @@ export class CameraRig {
     }
     const floor = W.ground(P.x, P.z, p.y) + 1.5;
     if (P.y < floor) P.y = floor;
-    // and stays outside the Guardian: moved over quickly, but never in one jump
+    // and stays outside the Dragon: moved over quickly, but never in one jump
     const out = _v1.copy(P);
     g.keeper.body.clear(out);
     this.shove.lerp(out.sub(P), 1 - Math.exp(-16 * sdt));
@@ -1895,7 +1895,7 @@ export class GameManager {
     if (!this.windTold) this.hud.toast('It is out of breath. Strike now', 2600);
     this.windTold = true;
   }
-  /** Burned by the Guardian: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
+  /** Burned by the Dragon: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
   scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {
     const s = this.skiff,
       d = _nose.copy(s.pos).sub(from).setY(0).normalize();
@@ -1927,7 +1927,7 @@ export class GameManager {
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
       this.rig.shake(1);
-      this.addFlow(2, 'GUARDIAN FREED');
+      this.addFlow(2, 'DRAGON FREED');
       this.earn(2500);
       this.lock = null;
       getEl('boss').classList.remove('on');
@@ -1951,7 +1951,7 @@ export class GameManager {
       if (i % 4 === 0) this.fx.puff(x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 13, rand(4, 12), Math.sin(a) * 13, rand(1, 1.9), rand(3, 5.5), 0.16, 0.1, 0.1);
     }
   }
-  /** The freed Guardian is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
+  /** The freed Dragon is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
   keeperDown() {
     const h = this.keeper.pos,
       s = this.skiff;
@@ -2017,12 +2017,12 @@ export class GameManager {
     const line = say[phase];
     if (line) this.hud.toast(line, 3600);
   }
-  /** The freed Guardian struck the core: a short opening for you. */
+  /** The freed Dragon struck the core: a short opening for you. */
   allyStrike() {
     this.warden.stun();
     this.audio.stagger();
     this.rig.shake(0.3);
-    this.addFlow(0.5, 'THE GUARDIAN STRIKES');
+    this.addFlow(0.5, 'THE DRAGON STRIKES');
     this.coreHit(8);
   }
   nodeDown(n: WardenNode) {
@@ -2525,7 +2525,7 @@ export class GameManager {
       this.fx.flash(o.p.x, o.p.y, o.p.z, 12, 0.18, 0.8, 2.4, 2.1);
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
-      this.addFlow(1, 'GUARDIAN STAGGERED');
+      this.addFlow(1, 'DRAGON STAGGERED');
       this.earn(400);
       this.keeperHit(t, 26);
       return;

@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / entities.ts
+/* SKYHENGE GUARDIANS / entities.ts
    Everything that flies, shoots or gets shot: PlayerSkiff, SentinelDrone, AetherWarden and their targets. */
 import * as THREE from 'three';
 import {

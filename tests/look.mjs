@@ -16,7 +16,7 @@ import { SHOTS, build, openBrowser, openGame, serve } from './lib.mjs';
 /** ship: x, z, yaw and height above the ground. eye and at: where the camera is and what it looks at (rel: measured
     from the ship).
     chase: the game's own camera, as in play. near: a height close to the ground meant, where islands sit over one another.
-    keeper: head position and heading, to bring the Sky Guardian into the picture. deep: the fight in the canyon. */
+    keeper: head position and heading, to bring the Sky Dragon into the picture. deep: the fight in the canyon. */
 export const VIEWS = {
   gate: { ship: [6, 62, 0.1, 5], eye: [15, 9.5, 84], at: [0, 13, 3], fov: 52 },
   ruins: { ship: [-33, 30, 2.2, 2.2], eye: [-22, 4.6, 34], at: [-39, 5.5, 14], fov: 50 },
@@ -35,7 +35,7 @@ export const VIEWS = {
   keeperFight: { play: ['keeper', 420] },
   wardenFight: { play: ['warden', 520] },
   // look: after playing, the camera goes to an offset from something in the game and looks at it
-  guardian: { play: ['keeper', 420], look: ['game.keeper.pos', [13, 4, 20], 50] },
+  dragon: { play: ['keeper', 420], look: ['game.keeper.pos', [13, 4, 20], 50] },
   warden: { play: ['warden', 300], look: ['game.warden.root.position', [24, 4, 36], 55] },
   foe: { play: ['islands', 240], look: ['(game.foes.list.find(f => f.alive && f.kind !== "turret") ?? game.foes.list.find(f => f.alive)).pos', [4.5, 1.6, 6.5], 50] },
   turret: { play: ['islands', 240], look: ['game.foes.list.find(f => f.alive && f.kind === "turret").pos', [4.5, 2.4, 6.5], 50] },

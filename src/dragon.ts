@@ -1,5 +1,5 @@
-/* SKYHENGE WARRIORS / dragon.ts
-   How the Sky Guardian's body moves. keeper.ts says where its chest is going, how it is turned, what it looks at and what it
+/* SKYHENGE GUARDIANS / dragon.ts
+   How the Sky Dragon's body moves. keeper.ts says where its chest is going, how it is turned, what it looks at and what it
    is up to (`Drive`); this file works out the whole animal from that, every frame, on one skeleton:
 
      chest   goes where it is told. Everything else hangs from it, so it can't be folded up by the way it came

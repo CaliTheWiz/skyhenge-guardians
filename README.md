@@ -1,10 +1,10 @@
-# Skyhenge Warriors
+# Skyhenge Guardians
 
 A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
-clouds, break the crystals, free the Sky Guardian, then fight the Void Titan that chained it.
+clouds, break the crystals, free the Sky Dragon, then fight the Void Titan that chained it.
 Don't fly too low over the lava: it burns.
 
-**Play:** https://calithewiz.github.io/skyhenge-warriors/
+**Play:** https://calithewiz.github.io/skyhenge-guardians/
 
 ## Put it on an iPhone home screen
 
@@ -54,7 +54,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
-| `src/dragonskin.ts`, `src/dragon.ts` | The Sky Guardian's body, and how it moves |
+| `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
 | `src/shackles.ts`, `src/serpentfire.ts` | Its shackles and chains, and its fire |
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
 | `src/follow.ts` | The springs that living things move on |

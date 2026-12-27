@@ -1,6 +1,6 @@
-/* SKYHENGE WARRIORS / story.ts
-   Why you are here, told before the first run in five shots of the real world: the Guardian flying free, the Titan,
-   the Guardian in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
+/* SKYHENGE GUARDIANS / story.ts
+   Why you are here, told before the first run in five shots of the real world: the Dragon flying free, the Titan,
+   the Dragon in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
 import * as THREE from 'three';
 import { BOSS, CFG, NICK, lerp, smooth } from './config';
 import { START_Z, riverA } from './layout';
@@ -39,12 +39,12 @@ const park = (g: GameManager, x: number, y: number, z: number) => {
 /** Puts the lens `far` from a point, `a` radians round it and `up` over it. */
 const orbit = (eye: THREE.Vector3, p: THREE.Vector3, a: number, far: number, up: number) => eye.set(p.x + Math.sin(a) * far, p.y + up, p.z + Math.cos(a) * far);
 
-/** The roost the Guardian is held on, and the way it faces there. */
+/** The roost the Dragon is held on, and the way it faces there. */
 const HELD_ON = 6,
   FACING = 0.35;
 const SHOTS: readonly Shot[] = [
   {
-    // the Guardian as it was: no shackles, and the sky open. It comes toward you and goes by. Nothing to read yet
+    // the Dragon as it was: no shackles, and the sky open. It comes toward you and goes by. Nothing to read yet
     text: '',
     sec: 4.8,
     set: g => {

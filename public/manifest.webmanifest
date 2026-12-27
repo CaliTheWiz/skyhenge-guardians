@@ -1,7 +1,7 @@
 {
-  "name": "Skyhenge Warriors",
+  "name": "Skyhenge Guardians",
   "short_name": "Skyhenge",
-  "description": "Fly from a molten canyon up to the sky islands, free the Sky Guardian and face the Void Titan.",
+  "description": "Fly from a molten canyon up to the sky islands, free the Sky Dragon and face the Void Titan.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",

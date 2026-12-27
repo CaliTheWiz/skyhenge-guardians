@@ -105,7 +105,7 @@ canvas#view {
   margin-top: 0.36em;
   font-size: 0.46em;
   line-height: 1;
-  letter-spacing: 0.88em; /* spreads it to the width of the word above */
+  letter-spacing: 0.73em; /* spreads it to the width of the word above */
 }
 .logo em {
   letter-spacing: 0; /* no gap after the last letter */
