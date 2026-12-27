@@ -1075,6 +1075,16 @@ body:not(.pad) :is(.pads, .padded) {
 body.below :is(#top, #goal, #score, #plus, #split) {
   visibility: hidden;
 }
+/* a button that is not taught yet does nothing yet */
+#btnBoost,
+#btnBomb,
+#bomb {
+  transition: opacity 0.4s;
+}
+body.no-boost #btnBoost,
+body.no-bomb :is(#btnBomb, #bomb) {
+  opacity: 0.25;
+}
 #dark {
   position: fixed;
   inset: 0;

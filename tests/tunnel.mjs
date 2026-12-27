@@ -3,7 +3,15 @@
    shows, and that the canyon is the same with and without it. */
 import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'],
+  // who does nothing it is told waits for every lesson to give way by itself, which is long: half the ships each
+  FLIGHTS = [
+    ['ahead', SHIPS.slice(0, 2)],
+    ['boost', SHIPS.slice(2, 4)],
+    ['clumsy', SHIPS.slice(0, 3)],
+    ['clumsy', SHIPS.slice(3)],
+    ['learner', SHIPS],
+  ];
 
 /** Flies it to the end in the page. `ahead` holds the stick forward and does nothing else, `boost` holds boost too, `clumsy` waves
     the stick about, and `learner` does what it is told. */
@@ -12,7 +20,7 @@ const fly = ([ship, how]) => {
   game.train();
   const c = game.tunnel,
     s = game.skiff,
-    toast = game.hud.toast,
+    { toast, hold } = game.hud,
     said = [],
     broke = [],
     shell = game.bay.shells.find(q => q.deep),
@@ -27,10 +35,9 @@ const fly = ([ship, how]) => {
       game.rig.gaze(-cap(y), cap(p));
       return Math.abs(y) + Math.abs(p);
     };
-  game.hud.toast = (text, ms) => {
-    if (c.on && !c.out && !said.includes(text)) said.push(text);
-    toast(text, ms);
-  };
+  const note = text => text && c.on && !c.out && !said.includes(text) && said.push(text);
+  game.hud.toast = (text, ms) => (note(text), toast(text, ms));
+  game.hud.hold = text => (note(text), hold(text));
   let t = 0,
     low = 1,
     wait = 0,
@@ -39,8 +46,12 @@ const fly = ([ship, how]) => {
     k = 0,
     lift = 0,
     took = false,
-    lost = '';
-  while (t < 150 && !c.out) {
+    lost = '',
+    fast = 0, // the most it flies while there is something to learn, leaving out rings and the vent
+    flung = 0,
+    early = 0, // boosts and bombs let through before their lesson
+    slid = [];
+  while (t < 320 && !c.out) {
     t += 1 / 60;
     game.keys.clear();
     game.mouse = false;
@@ -59,6 +70,7 @@ const fly = ([ship, how]) => {
       else if (k < 0.55) game.keys.add('ShiftLeft');
       game.mouse = k > 0.5;
     }
+    if (how === 'learner' && !c.open && t > 5) game.rig.gaze(0.02 * Math.sign(Math.sin(t * 3)), 0);
     if (how === 'learner' && c.open) {
       const gate = c.seals.find(q => q.alive && q.s > c.s && q.s - c.s < 75),
         jar = game.bay.barrels.find(q => q.deep && q.alive),
@@ -74,13 +86,17 @@ const fly = ([ship, how]) => {
         else if (off < 0.15 && gate.s - c.s < 45) game.bombBuffer = 0.15;
       } else {
         face(c.ahead(s.pos.clone(), game), 0.02);
-        if (c.s > 1120) game.keys.add('ShiftLeft');
+        if (c.step >= 8) game.keys.add('ShiftLeft');
       }
     }
     game.tick(1 / 60);
     low = Math.min(low, s.hull / s.st.hull);
     lift = Math.max(lift, s.lift);
     took ||= charge.away > 0;
+    if (s.burst > 0) flung = t;
+    if (c.calm && t - flung > 2.5 && c.s < 1000) fast = Math.max(fast, Math.hypot(s.vel.x, s.vel.z));
+    if ((c.step < 8 && s.boosting) || (c.step < 6 && game.bombT > 0)) early++;
+    c.gates.forEach((q, i) => { if (!slid[i] && c.s > q.s) slid[i] = c.step > q.after ? 'open' : 'shut'; });
     for (const q of c.seals) if (!q.alive && !broke[q.i]) broke[q.i] = q.age;
     const q = c.at(c.s);
     if (!c.out && !lost && !(Math.hypot(s.pos.x - q.x, s.pos.z - q.z) <= q.w + 1 && Math.abs(s.pos.y - q.y) <= q.h + 1)) lost = `outside at ${c.s | 0}`;
@@ -89,24 +105,26 @@ const fly = ([ship, how]) => {
   game.keys.clear();
   game.mouse = false;
   for (let i = 0; i < 90; i++) game.tick(1 / 60);
-  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z, said, broke, lift, took };
-  game.hud.toast = toast;
+  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z, said, broke, lift, took, fast, early, slid };
+  Object.assign(game.hud, { toast, hold });
   game.toTitle();
   return { ...r, gone: !c.on && !game.bay.barrels.some(q => q.deep && q.alive), sun: game.world.sun.intensity };
 };
 
 export default async ({ browser, url }) => {
   await Promise.all(
-    ['ahead', 'boost', 'clumsy', 'learner'].map(async how => {
+    FLIGHTS.map(async ([how, ships]) => {
       const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, seed: 11, tunnel: true });
-      for (const ship of SHIPS) {
+      for (const ship of ships) {
         const r = await page.evaluate(fly, [ship, how]);
-        check(r.out && !r.lost && r.t < (how === 'learner' ? 60 : 145) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
+        check(r.out && !r.lost && r.t < (how === 'learner' ? 100 : 300) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
         check(r.after.score === 0 && r.after.time > 179.9 && r.after.hull === 1 && r.after.charges === 0 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
         check(r.lift > 20, `${ship}, ${how}: the vent carries it up`);
+        check(!r.early && r.slid.join() === 'open,open', `${ship}, ${how}: boost and bombs wait for their lesson, and so do the stone doors ${r.early} ${r.slid}`);
         if (how !== 'learner') continue;
+        check(r.t > 50 && r.fast < 40, `${ship}: the lessons take their time, at ${Math.round(r.fast)} m/s at most`);
         check(r.broke.every(a => a < 8) && r.took, `${ship}: guns break the crystal, a jar the rock, a bomb the great crystal, after ${r.broke.map(a => a.toFixed(1))} s, and the charge is taken: ${r.took}`);
-        const words = ['imprisoned', 'fly', 'rings', 'crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'falling in'],
+        const words = ['imprisoned', 'to fly', 'look around', 'a ring', 'break the crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'open the door', 'falling in'],
           order = words.map(w => r.said.findIndex(q => q.includes(w)));
         check(r.said.length === words.length && order.every((q, i) => q === i), `${ship}: every line is said once, in order ${order}`);
       }

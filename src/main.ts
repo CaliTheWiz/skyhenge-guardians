@@ -1435,6 +1435,7 @@ export class GameManager {
     }
     this.touch.merge(i, dt);
     this.pad.merge(i, dt);
+    if (!this.tunnel.may('boost')) i.boost = false;
     this.swing(dt);
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
@@ -1847,6 +1848,12 @@ export class GameManager {
   /** What the screen shows of a run is hidden while there is none yet, and the way past the tunnel stands in its place. */
   private belowSigns() {
     document.body.classList.toggle('below', this.below);
+    if (!this.below) this.hud.hold('');
+    this.lessonSigns();
+  }
+  /** The buttons whose lesson is still to come are there, but unlit. */
+  private lessonSigns() {
+    for (const what of ['boost', 'bomb'] as const) document.body.classList.toggle(`no-${what}`, !this.tunnel.may(what));
   }
   /** Once a frame in the tunnel, and just after it. */
   private inTunnel(dt: number) {
@@ -1855,6 +1862,7 @@ export class GameManager {
       k = this.keeper;
     if (!c.on) return;
     c.update(dt, this);
+    this.lessonSigns();
     if (c.nod) {
       this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + c.nod, LOOK.down, LOOK.up);
       c.nod = 0;
@@ -3226,6 +3234,7 @@ export class GameManager {
   bomb() {
     if (this.bombBuffer <= 0 || this.bombGap > 0) return;
     this.bombBuffer = 0;
+    if (!this.tunnel.may('bomb')) return;
     const s = this.skiff;
     if (this.bombT <= 0) this.bombT = s.st.bombCool;
     else if (this.charges > 0) this.charges--;
@@ -4310,7 +4319,8 @@ export class GameManager {
       show(v as never);
     };
     const tight = matchMedia('(max-height: 420px) and (orientation: landscape)'); // the same screens as that rule in style.css
-    let toastA: Animation | null = null,
+    let held = '', // the line that stays up, if there is one
+      toastA: Animation | null = null,
       flowA: Animation | null = null,
       plusA: Animation | null = null,
       goalA: Animation | null = null,
@@ -4337,6 +4347,7 @@ export class GameManager {
       reset() {
         self.shown = 0;
         if (toastA) toastA.cancel();
+        held = '';
         goalA?.cancel();
         for (const c of calls) {
           c.t = 9;
@@ -4432,8 +4443,22 @@ export class GameManager {
         e.getAnimations().forEach(a => a.cancel());
         e.animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 2600);
       },
+      /** A line that stays until it is taken down with an empty one. A line that comes and goes in between goes first. */
+      hold(t: string) {
+        if (t === held) return;
+        if (!t) toastA?.cancel();
+        if (!t) toastA = el.toast.animate([{ opacity: 1, transform: 'translate(-50%,0)' }, { opacity: 0, transform: 'translate(-50%,-10px)' }], { duration: 260, easing: 'ease-out' });
+        else {
+          if (!held && toastA?.playState === 'running') return;
+          el.toast.textContent = t;
+          toastA?.cancel();
+          toastA = el.toast.animate([{ opacity: 0, transform: 'translate(-50%,10px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1)' }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+        }
+        held = t;
+      },
       toast(t: string, ms = 1150) {
         if (!t) return;
+        held = '';
         el.toast.textContent = t;
         self.toastT = self.elapsed + ms / 1000;
         if (toastA) toastA.cancel();

@@ -50,12 +50,11 @@ const STEP = 4,
 /** Where things are, in metres along the line. */
 const START = 22,
   DOOR = 66,
-  /** What bars the way: where, its middle, what breaks it, how much it takes, how wide a hit counts, how near the ship gets, and
-      how long before it goes by itself, so that nobody is ever stuck. */
-  SEALS: readonly { s: number; a: number; b: number; by: CaveSeal['by']; hp: number; r: number; near: number; wait: number }[] = [
-    { s: 470, a: 0, b: 0, by: 'gun', hp: 9, r: 5.4, near: 4, wait: 12 },
-    { s: 712, a: 0, b: 0, by: 'jar', hp: 9, r: 1, near: 16, wait: 12 },
-    { s: 876, a: 0, b: 1, by: 'bomb', hp: 9, r: 5.4, near: 5, wait: 16 },
+  /** What bars the way: where, its middle, what breaks it, how much it takes, how wide a hit counts, and how near the ship gets. */
+  SEALS: readonly { s: number; a: number; b: number; by: CaveSeal['by']; hp: number; r: number; near: number }[] = [
+    { s: 470, a: 0, b: 0, by: 'gun', hp: 9, r: 5.4, near: 7 },
+    { s: 712, a: 0, b: 0, by: 'jar', hp: 9, r: 1, near: 16 },
+    { s: 876, a: 0, b: 1, by: 'bomb', hp: 9, r: 5.4, near: 7 },
   ],
   /** The jars at the foot of the fallen rock, three on a pier on either side, and the shell on its pedestal: where, side, height. */
   PIERS: readonly (readonly [s: number, a: number, b: number])[] = [
@@ -65,9 +64,8 @@ const START = 22,
   SHELL = { s: 812, a: 0, b: -3.6 },
   /** Where the vent is, its radius, how far up and down its air reaches, and the height it has to carry a ship to before the way on. */
   VENT = { s: 1044, r: 8, y0: -126, y1: -68, up: -84 },
-  CHASE = 1118, // where the roof starts to come down behind
-  HOPS = [300, 380, 932, 1176, 1262, 1348, 1438], // speed rings
-  ARCHES = [112, 152, 205, 262, 318, 372, 430, 508, 664, 698, 740, 776, 900, 936, 976, 1110, 1156, 1202, 1248, 1294, 1340, 1386, 1432, 1478, 1524],
+  HOPS = [258, 306, 932, 1218, 1286, 1362, 1438], // speed rings
+  ARCHES = [112, 152, 205, 262, 304, 346, 430, 508, 664, 698, 740, 776, 900, 936, 976, 1110, 1172, 1210, 1248, 1294, 1340, 1386, 1432, 1478, 1524],
   PILLARS: readonly (readonly [s: number, a: number, r: number])[] = [
     [540, -13, 3.4],
     [566, 14, 4],
@@ -93,17 +91,37 @@ const START = 22,
     [1494, 11, 78, 3],
     [1536, -11, 78, 3.4],
   ];
-/** What is said, and where along the way: with thumbs, with a controller, with keys and a mouse. BOMB is the name on the ship's
-    own bomb button. A line that belongs to a seal is said again if the ship is still held up by it a while later. */
-const LESSONS: readonly { s: number; seal?: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
-  { s: 0, say: ['Left stick flies, right stick turns', 'Left stick flies, right stick turns', 'Hold W to fly. The mouse turns you'] },
-  { s: 165, say: ['Fly through rings for speed', 'Fly through rings for speed', 'Fly through rings for speed'] },
-  { s: 372, seal: 0, say: ['Hold FIRE to break the crystal', 'Hold RT to break the crystal', 'Hold the mouse button to break the crystal'] },
-  { s: 612, seal: 1, say: ['Green jars blow up. Shoot one', 'Green jars blow up. Shoot one', 'Green jars blow up. Shoot one'] },
-  { s: 724, say: ['Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside'] },
-  { s: 800, seal: 2, say: ['This crystal needs a bomb. Tap BOMB', 'This crystal needs a bomb. Press RB', 'This crystal needs a bomb. Right click'] },
-  { s: 956, say: ['Fly over a vent and it lifts you', 'Fly over a vent and it lifts you', 'Fly over a vent and it lifts you'] },
-  { s: CHASE, say: ['The tunnel is falling in. Hold BOOST', 'The tunnel is falling in. Hold LT to boost', 'The tunnel is falling in. Hold Shift to boost'] },
+/** The lessons, one after the other. Each has a line that stays up until the player has done what it says, and the way on is shut
+    until then: `s` is how far along the line comes up, and `wait` the seconds after which it is taken as done all the same, so that
+    nobody is ever stuck. The words are for thumbs, for a controller, and for keys and a mouse. BOMB is the name on the ship's own bomb button. */
+enum Step {
+  fly,
+  look,
+  ring,
+  gun,
+  jar,
+  shell,
+  bomb,
+  vent,
+  boost,
+  /** Nothing left to learn: out. */
+  run,
+}
+const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
+  { s: 0, wait: 14, say: ['Push the left stick to fly', 'Push the left stick to fly', 'Hold W to fly'] },
+  { s: 0, wait: 14, say: ['Slide the right stick to look around', 'Use the right stick to look around', 'Move the mouse to look around'] },
+  { s: 150, wait: 32, say: ['Fly through a ring', 'Fly through a ring', 'Fly through a ring'] },
+  { s: 392, wait: 26, say: ['Hold FIRE to break the crystal', 'Hold RT to break the crystal', 'Hold the mouse button to break the crystal'] },
+  { s: 626, wait: 26, say: ['Green jars blow up. Shoot one', 'Green jars blow up. Shoot one', 'Green jars blow up. Shoot one'] },
+  { s: 736, wait: 26, say: ['Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside'] },
+  { s: 800, wait: 26, say: ['This crystal needs a bomb. Tap BOMB', 'This crystal needs a bomb. Press RB', 'This crystal needs a bomb. Right click'] },
+  { s: 968, wait: 40, say: ['Fly over the vent and it lifts you', 'Fly over the vent and it lifts you', 'Fly over the vent and it lifts you'] },
+  { s: 1118, wait: 20, say: ['Hold BOOST to open the door', 'Hold LT to open the door', 'Hold Shift to open the door'] },
+];
+/** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. */
+const GATES: readonly { s: number; after: Step }[] = [
+  { s: 348, after: Step.ring },
+  { s: 1174, after: Step.boost },
 ];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _p = V(),
@@ -173,8 +191,17 @@ export class Cave {
   private bumpT = 0;
   private dustT = 0;
   private rumbleT = 0;
-  private told = 0;
-  private again = 0;
+  /** Which lesson it is, seconds since its line went up (below 0 while it has not), the breath before the next one, how much of what
+      it asks has been done, and the line itself. */
+  step: Step = Step.fly;
+  line = '';
+  private since = -1;
+  private rest = 0;
+  private effort = 0;
+  private wasYaw = 0;
+  private wasPitch = 0;
+  /** The stone doors, two halves each, and how far each is open. */
+  private readonly gates: { s: number; after: Step; wide: number; open: number; halves: Prop[] }[];
   /** The story is still to be said: it is not when the film has only just told it. */
   private tale = false;
   /** The furthest they have been, and how long ago they last got any further. */
@@ -271,6 +298,7 @@ export class Cave {
       o.visible = false;
       this.door.push({ o, v: V(), at: this.place(SEALS[1].s + rng() * 5, Math.cos(i * 2.4) * r * c.w, Math.sin(i * 2.4) * r * c.h, V()), pile: 1, size: 4.4 + rng() * 2.2 });
     }
+    this.gates = this.slabs(world.scene);
     this.crystals(world.scene);
     for (const s of HOPS) {
       const c = this.at(s);
@@ -335,7 +363,7 @@ export class Cave {
       c = this.at(s),
       a = this.side(x, z, c);
     if (y < CFG.lavaY || Math.abs(y - c.y) > this.half(c, a)) return true;
-    if (s < 1 || (!this.open && s > DOOR) || (this.seals[1].alive && s > SEALS[1].s - 2)) return true;
+    if (s < 1 || (!this.open && s > DOOR) || this.gates.some(g => g.open < 0.7 && s > g.s && s < g.s + 3) || (this.seals[1].alive && s > SEALS[1].s - 2)) return true;
     if (y < this.airway.height(x, z)) return true;
     return PILLARS.some(q => Math.abs(q[0] - s) < q[2] && (q[0] - s) ** 2 + (q[1] - a) ** 2 < q[2] ** 2);
   }
@@ -355,6 +383,7 @@ export class Cave {
   /** Keeps the ship inside, after each step has moved it. A wall never stops it: what was speed into the rock becomes speed along
       it, and for as long as the hull is on the rock the view is eased round toward the way out. */
   hold(k: PlayerSkiff, dt: number) {
+    k.ease = this.calm ? Math.min(1, 19 / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0))) : 1;
     const p = k.pos,
       v = k.vel,
       s = this.along(p.x, p.z, this.s),
@@ -431,8 +460,9 @@ export class Cave {
       vb = smooth(0.7, 1.7, this.t) * 5;
     }
     // what bars the way
-    const stop = !this.open ? DOOR - 6 : Infinity;
-    if (at > stop) {
+    let stop = !this.open ? DOOR - 6 : Infinity;
+    for (const g of this.gates) if (g.open < 0.7 && at < g.s + 3) stop = Math.min(stop, g.s - 7);
+    if (at > stop && !k.phased) {
       at = stop;
       go = Math.min(go, 0);
     }
@@ -678,6 +708,42 @@ export class Cave {
     fill.col = this.world.doorway.col;
     return staticBatch(this.world.scene, [isleOf(fill.build(), this.world.islands.length)], this.world.cliffMat, true);
   }
+  /** The stone doors: courses of cut block out to the shape of the tunnel, gold down the edge where the halves meet. */
+  private slabs(scene: THREE.Scene) {
+    const rng = seeded(411),
+      b = new GeoBatch(rng, SURFACE.stone.scale),
+      rows = 9;
+    b.patina = true;
+    for (let i = 0; i < rows; i++) {
+      const v = ((i + 0.5) / rows) * 2 - 1,
+        wide = (1 - Math.min(1, Math.abs(v)) ** E) ** (1 / E) * 1.04 + 0.06,
+        cut = 0.34 + rng() * 0.32;
+      // one unit wide and high, two and a half metres deep: each door stretches it to its own place
+      for (const [from, to] of [
+        [0.012, cut * wide],
+        [cut * wide, wide],
+      ])
+        b.add(box((to - from) * 0.985, (2 / rows) * 0.97, 2.4 + rng() * 0.3), M((from + to) / 2, v, 0), CARVED.stone[(rng() * 4) | 0], { rough: 0 });
+    }
+    b.add(box(0.05, 1.9, 2.9), M(0.03, 0, 0), 0xe0a356, { gold: 1 });
+    for (const v of [-0.42, 0.42]) b.add(box(0.92, 0.035, 2.8), M(0.47, v, 0), 0xe0a356, { gold: 1 });
+    const geo = b.build();
+    dressGeometry(geo, { edge: 0.3, gold: geo.userData.gold });
+    const batch = new PropBatch(scene, isleOf(geo, -1), this.world.ruinMat, GATES.length * 2, { tint: true });
+    return GATES.map(q => ({ ...q, wide: this.at(q.s).w, open: 0, halves: [batch.add(), batch.add()] }));
+  }
+  private slide(i: number) {
+    const g = this.gates[i],
+      c = { ...this.at(g.s) },
+      off = smooth(0, 1, g.open) * c.w * 1.15;
+    for (const [k, h] of g.halves.entries()) {
+      const e = k ? -1 : 1;
+      this.place(g.s + 1.4, e * off, 0, h.position);
+      h.rotation.y = c.yaw + (k ? Math.PI : 0);
+      h.scale.set(c.w, c.h, 1);
+      h.visible = g.open < 1;
+    }
+  }
   /** The crystals grown across the way: a heart to break, and spikes from every side that go with it. The great one is twice as thick. */
   private crystals(scene: THREE.Scene) {
     const batch = new PropBatch(scene, gem(1.9, 6, 12, 3), gemMaterial(), 60, { tint: true }),
@@ -733,7 +799,16 @@ export class Cave {
     this.s = START;
     this.front = -1;
     this.far = this.lost = 0;
-    this.t = this.nod = this.bumpT = this.dustT = this.told = this.again = 0;
+    this.t = this.nod = this.bumpT = this.dustT = this.effort = this.rest = 0;
+    this.step = Step.fly;
+    this.since = -1;
+    this.line = '';
+    for (const g of this.gates) {
+      g.open = 0;
+      for (const h of g.halves) h.visible = true;
+    }
+    this.wasYaw = k.yaw;
+    this.wasPitch = 0;
     this.rumbleT = 0.9;
     const c = this.at(START);
     k.reset(c.x, c.z, c.yaw, c.y - 30);
@@ -775,6 +850,7 @@ export class Cave {
     this.world.sun.shadow.autoUpdate = true;
     for (const q of this.seals) q.alive = false;
     for (const list of [this.falls, this.rubble, this.door]) for (const f of list) f.o.visible = false;
+    for (const g of this.gates) for (const h of g.halves) h.visible = false;
     this.pose(0);
     this.hide(false);
     this.show(false);
@@ -787,9 +863,8 @@ export class Cave {
       const jar = barrels.find(b => b.deep && b.alive);
       if (jar) return out.copy(jar.p);
     }
-    if (g?.by === 'bomb' && !game.charges && g.age < 7) {
-      if (shells.some(h => h.deep && h.hp > 0) || charges.some(c => c.deep && !c.away)) return out.copy(this.shell);
-    }
+    if (this.step === Step.shell && this.s > 740 && (shells.some(h => h.deep && h.hp > 0) || charges.some(c => c.deep && !c.away))) return out.copy(this.shell);
+    if (this.step === Step.ring && this.s > 200) return this.place(HOPS[this.s > HOPS[0] ? 1 : 0], 0, 0, out);
     return g ? out.copy(g.pos) : this.place(Math.min(this.s + 45, this.long), 0, 0, out);
   }
   /** What a shot fired along `dir` was probably meant for, if that is a jar or the shell: down here they draw fire a little, so
@@ -805,7 +880,7 @@ export class Cave {
   }
   /** Whether the crosshair may settle on it: only where shooting at it is the thing to do. */
   fair(g: CaveSeal) {
-    return g.by === 'gun' || (g.by === 'bomb' && (this.told & 32) > 0);
+    return g.by === 'gun' || (g.by === 'bomb' && this.step >= Step.bomb);
   }
   get rings(): EnergyRing[] {
     return this.world.rings.slice(-HOPS.length);
@@ -821,15 +896,6 @@ export class Cave {
     if (this.long - this.s < 330) this.hide(false);
     // the vault: the stones light, the ground shakes, and what bars the door comes down
     this.rumbleT -= dt;
-    if (!this.open && this.t > 2.7) {
-      this.open = true;
-      const c = { ...this.at(DOOR) };
-      this.burst(0, game);
-      audio.crumble();
-      fx.shock(c.x, c.y, c.z, 26, 0.5, 2.6, 1.1, 0.4, false);
-      rig.shake(0.7);
-      this.rumbleT = 2;
-    }
     if (this.rumbleT < 0) {
       this.rumbleT = rand(2.2, 3.6);
       rig.shake(this.open ? 0.3 : 0.42);
@@ -844,17 +910,25 @@ export class Cave {
         d.o.scale.multiplyScalar(1 - 0.9 * dt);
         if (d.o.scale.x < 0.5) d.o.visible = false;
       }
+    for (const [i, g] of this.gates.entries()) {
+      if (this.step > g.after && g.open < 1) {
+        g.open = Math.min(1, g.open + dt / 1.3);
+        // grit runs down the edges as they part
+        const c = this.at(g.s);
+        for (const e of [-1, 1]) if (Math.random() < dt * 40) {
+          this.place(g.s, e * g.wide * g.open, rand(-0.6, 0.9) * c.h, _p);
+          fx.puff(_p.x, _p.y, _p.z, rand(-3, 3), rand(-6, 0), rand(-3, 3), rand(0.5, 1), rand(1, 2.2), 0.42, 0.3, 0.25);
+        }
+      }
+      this.slide(i);
+    }
     this.crush(dt, game);
     this.drop(dt, game);
     for (const g of this.seals) {
       if (!g.alive) continue;
       g.hit = Math.max(0, g.hit - dt * 5);
       if (this.s > g.s - 90) g.age += dt;
-      const jar = g.by === 'jar' && g.age > SEALS[g.i].wait && game.bay.barrels.find(b => b.deep && b.alive && b.fuse < 0);
-      if (jar) {
-        // nobody shot one: a stone does it for them, so what a jar is for is seen all the same
-        if (game.bay.barrels.every(b => !b.deep || b.fuse < 0)) game.bay.light(jar, 0.3);
-      } else if (g.hp <= 0 || g.age > SEALS[g.i].wait + 3 || (this.s > g.s + 3 && !k.phased)) this.shatter(g, game);
+      if (g.hp <= 0 || (this.s > g.s + 3 && !k.phased)) this.shatter(g, game);
     }
     this.pose(this.t);
     this.bumpT = Math.max(0, this.bumpT - dt);
@@ -899,46 +973,123 @@ export class Cave {
     if (this.s > this.far + 4) {
       this.far = this.s;
       this.lost = 0;
-    } else if (this.lost > 8 && this.open && !this.out) {
+    } else if (this.lost > 14 && this.open && !this.out) {
       this.lost = 0;
       game.faceNext();
     }
     this.teach(dt, game);
   }
-  /** The lines, each where it is needed. */
+  /** One lesson after the other: its line goes up where it is needed, and comes down when it is done. */
   private teach(dt: number, game: GameManager) {
-    const how = game.pad.on ? 1 : game.touch.on ? 0 : 2,
-      say = (i: number) => {
-        this.told |= 1 << i;
-        this.again = 0;
-        game.hud.toast(LESSONS[i].say[how].replace('BOMB', game.skiff.st.bombName.toUpperCase()), 3000);
-      };
-    this.again += dt;
+    const { hud, rig, inp } = game;
     if (this.tale && this.t > 0.7) {
       // who did what, while the ship still lies in the dark. What to do about it is said where the canyon opens (`surfaced`)
       this.tale = false;
-      game.hud.toast(`The ${BOSS.warden} imprisoned the ${BOSS.keeper}`, 3000);
+      hud.toast(`The ${BOSS.warden} imprisoned the ${BOSS.keeper}`, 3000);
     }
-    if (this.t < 3.6) return; // the vault's door is down by now, and they are off
-    const shut = (i?: number) => i === undefined || this.seals[i].alive;
-    // the last one they have come to. The bomb waits for the shell, unless they have flown past that
-    for (let i = LESSONS.length - 1; i >= 0; i--) {
-      const l = LESSONS[i];
-      if (this.s < l.s) continue;
-      if (i === 5 && !(this.told & 32) && !game.charges && this.seals[2].age < 7) continue;
-      if (!(this.told & (1 << i))) {
-        if (shut(l.seal) && (this.again > 2.2 || i !== 1)) say(i); // time to read how to fly first
-      } else if (l.seal !== undefined && shut(l.seal) && this.again > 8) say(i);
-      break;
+    const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
+    this.wasYaw = rig.yaw;
+    this.wasPitch = rig.pitch;
+    if (this.t < 3.6 || this.step === Step.run) return;
+    const l = LESSONS[this.step];
+    if (this.since < 0) {
+      this.rest -= dt;
+      if (this.s >= l.s && this.rest <= 0) {
+        this.since = this.effort = 0;
+        this.line = l.say[game.pad.on ? 1 : game.touch.on ? 0 : 2].replace('BOMB', game.skiff.st.bombName.toUpperCase());
+      }
+    } else this.since += dt;
+    hud.hold(this.line);
+    if (this.since >= 0) {
+      if (this.step === Step.fly && Math.abs(inp.throttle) + Math.abs(inp.steer) > 0.3) this.effort += dt;
+      if (this.step === Step.look) this.effort += turned;
+      if (this.step === Step.boost && game.skiff.boosting && this.s > GATES[1].s - 70) this.effort += dt;
+    }
+    if (this.did(game) || this.since > l.wait) this.next(game);
+  }
+  private did(game: GameManager) {
+    // whatever was done before its line came up counts, but a line that is up stays long enough to be read
+    const read = this.since > 1.2;
+    switch (this.step) {
+      case Step.fly:
+        return read && this.effort > 0.9;
+      case Step.look:
+        return read && this.effort > 0.9;
+      case Step.ring:
+        return this.rings.some((r, i) => i < 2 && r.cool > 0);
+      case Step.gun:
+        return !this.seals[0].alive;
+      case Step.jar:
+        return !this.seals[1].alive;
+      case Step.shell:
+        return game.bay.charges.some(c => c.deep && c.away > 0);
+      case Step.bomb:
+        return !this.seals[2].alive;
+      case Step.vent:
+        return this.s > VENT.s + 22;
+      case Step.boost:
+        return this.effort > 0.25;
+      default:
+        return false;
     }
   }
-  /** The roof coming down behind. While there is something to learn it only shuts the way back, a good way behind the ship. From
-      `CHASE` on it comes after it: it keeps to a distance it can be heard from, gains on a ship that dawdles, and shoves it on. */
+  private next(game: GameManager) {
+    const { audio, rig, bay } = game,
+      late = this.since > LESSONS[this.step].wait;
+    if (late && this.step === Step.gun) this.shatter(this.seals[0], game);
+    if (late && this.step === Step.jar) {
+      // nobody shot one: a stone does it for them, so what a jar is for is seen all the same
+      const jar = bay.barrels.find(b => b.deep && b.alive);
+      if (jar && this.since < LESSONS[Step.jar].wait + 3) {
+        if (jar.fuse < 0) bay.light(jar, 0.3);
+        return;
+      }
+      this.shatter(this.seals[1], game);
+    }
+    if (late && this.step === Step.shell) {
+      // nobody took it, so it is handed over
+      for (const h of bay.shells) if (h.deep && h.hp > 0) game.chip(h, h.hp);
+      for (const c of bay.charges) if (c.deep && !c.away) game.stow(c);
+    }
+    if (late && this.step === Step.bomb) this.shatter(this.seals[2], game);
+    audio.chime(this.step % 5);
+    if (this.step === Step.look) this.unbar(game);
+    if (this.step === Step.ring || this.step === Step.boost) {
+      audio.crumble();
+      rig.shake(0.35);
+    }
+    this.step++;
+    this.since = -1;
+    this.rest = 1.1;
+    this.lost = Math.max(this.lost, 9); // if it is not found soon, the view is brought round to it
+    this.line = '';
+    game.hud.hold('');
+    if (this.step === Step.run) game.hud.toast('The tunnel is falling in. Get out', 2600);
+  }
+  /** What bars the vault comes down. */
+  private unbar(game: GameManager) {
+    this.open = true;
+    const c = { ...this.at(DOOR) };
+    this.burst(0, game);
+    game.audio.crumble();
+    game.fx.shock(c.x, c.y, c.z, 26, 0.5, 2.6, 1.1, 0.4, false);
+    game.rig.shake(0.7);
+    this.rumbleT = 2;
+  }
+  /** Still learning: the ship is held to a gentle pace, and boost and bombs wait for their own lesson. */
+  get calm() {
+    return this.on && !this.out && this.step < Step.run;
+  }
+  may(what: 'boost' | 'bomb') {
+    return !this.calm || this.step >= Step[what];
+  }
+  /** The roof coming down behind. While there is something to learn it only shuts the way back, a good way behind the ship. After
+      the last lesson it comes after it: it keeps to a distance it can be heard from, gains on a ship that dawdles, and shoves it on. */
   private crush(dt: number, game: GameManager) {
     const k = game.skiff,
       { fx, rig } = game,
-      hunt = this.s > CHASE || this.front > SEALS[2].s,
-      shut = [DOOR, ...SEALS.map(q => q.s)].filter(s => this.s > s + 46).pop();
+      hunt = this.step === Step.run,
+      shut = [DOOR, GATES[0].s, ...SEALS.map(q => q.s)].filter(s => this.s > s + 46).pop();
     if (shut === undefined) return;
     if (this.front < 0) this.front = shut - 40;
     const gap = this.s - this.front,

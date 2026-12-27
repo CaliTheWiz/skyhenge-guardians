@@ -188,6 +188,8 @@ export class PlayerSkiff {
   drift = false;
   charge = 0;
   burst = 0;
+  /** The share of its speed it is held to: less while the tunnel is teaching, otherwise all of it. */
+  ease = 1;
   burstPow = 0;
   boosting = false;
   boostVis = 0;
@@ -521,6 +523,7 @@ export class PlayerSkiff {
     this.drift = false;
     this.charge = 0;
     this.burst = 0;
+    this.ease = 1;
     this.burstPow = 0;
     this.boosting = false;
     this.boostVis = 0;
@@ -569,7 +572,7 @@ export class PlayerSkiff {
   kick(k: number) {
     this.burst = Math.max(this.burst, 0.45 + 0.85 * k);
     this.burstPow = k;
-    this.shove = 50 + 26 * k;
+    this.shove = (50 + 26 * k) * Math.sqrt(this.ease);
     this.onBurst(k);
   }
 
@@ -776,6 +779,7 @@ export class PlayerSkiff {
       top += this.spool * 26;
     }
     this.look = yaw;
+    top *= this.ease;
     const over = Math.max(1, len(wf, ws, wu));
     wf *= top / over;
     ws *= top / over;
