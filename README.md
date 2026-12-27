@@ -1,8 +1,8 @@
 # Skyhenge Warriors
 
 A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
-clouds, free the Stone Serpent to open the sky, then fight the Sky Titan across the whole map. Don't fly too low over the
-lava: it burns.
+clouds, break the crystals, free the Sky Guardian, then fight the Void Titan that chained it.
+Don't fly too low over the lava: it burns.
 
 **Play:** https://calithewiz.github.io/skyhenge-warriors/
 
@@ -34,6 +34,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
 | `src/hammer.ts` | The regular Hammer's hull |
+| `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones, the ghost racer |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
@@ -48,6 +49,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
 | `src/main.ts` | The game loop, HUD and menus |
 | `src/touch.ts` | Thumb controls for phones |
+| `src/story.ts` | The short intro before a first run |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 

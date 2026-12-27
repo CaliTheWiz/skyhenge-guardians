@@ -6,7 +6,7 @@
    circles the islands, and comes back for the last fight. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
-import { LAKES } from './layout';
+import { KEEPER, LAKES } from './layout';
 import { SURFACE, TIME } from './textures';
 import { Voxels, carveGeometry, dressGeometry, glowOn } from './bake';
 import { CARVED, OBSIDIAN, patinaMaterial } from './patina';
@@ -584,6 +584,18 @@ export class Gatekeeper {
     this.brow.visible = true;
     this.audio.song(false);
     this.audio.roar();
+  }
+  /** For the story: it bursts out of the great lake in its shackles, turns to `skiff`, and does nothing more. */
+  parade(skiff: PlayerSkiff) {
+    this.summon(skiff);
+    this.spot.set(KEEPER[0], CFG.lavaY, KEEPER[2]);
+    this.lay(KEEPER[0], CFG.lavaY - 22, KEEPER[2], 0, 1, 0);
+    this.to('rise');
+  }
+  /** For the story: as it was before the chains, already on its way round the islands. */
+  glide() {
+    this.roam();
+    this.lay(34, 104, 262, -1, 0, 0);
   }
   /** For a run picked up after it was freed. */
   roam() {

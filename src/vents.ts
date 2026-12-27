@@ -1,6 +1,6 @@
 /* SKYHENGE WARRIORS / vents.ts
    The volcanic vents: six stone chimneys on the canyon floor, one under every wind column. While the clouds are sealed each is
-   stopped with a carved plug that strains over the fire below. When the Stone Serpent goes free they blow open, and what comes
+   stopped with a carved plug that strains over the fire below. When the Sky Guardian goes free they blow open, and what comes
    out of them carries a ship up to the clouds, where the wind column takes over. world.ts decides how hard they lift. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, hash2, len, lerp, rand, seeded, smooth } from './config';

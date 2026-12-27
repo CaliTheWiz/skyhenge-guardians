@@ -1,4 +1,4 @@
-/* The volcanic vents: plugged and still until the Stone Serpent goes free, then blown open, and a way up to the clouds for
+/* The volcanic vents: plugged and still until the Sky Guardian goes free, then blown open, and a way up to the clouds for
    anyone who flies into one, with keys and with thumbs, upright and sideways. The pictures (shots/vents-*.png) show a plugged
    vent, the moment they go, and the ride: look at them, at phone size. */
 import { check, fingers, openGame, shot } from './lib.mjs';
@@ -112,7 +112,7 @@ export default async ({ browser, url }) => {
     await hang(page, 2, 30, 12, await wayIn(page, 2, 30, 12));
     await page.evaluate(() => (game.elapsed = 30));
     await page.evaluate(() => (game.tick(1 / 60), game.draw()));
-    check((await page.evaluate(() => document.getElementById('toast').textContent)).includes('vent is blocked'), 'coming close to one says it is blocked');
+    check((await page.evaluate(() => document.getElementById('toast').textContent)).includes('vent is blocked. Free the Sky Guardian'), 'coming close to one says it is blocked');
     await run(page, 40);
     await shot(page, 'vents-1-plugged');
     await hang(page, 2, 0, 9);
