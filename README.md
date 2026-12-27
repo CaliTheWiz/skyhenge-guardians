@@ -53,6 +53,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones |
+| `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
 | `src/shackles.ts`, `src/serpentfire.ts` | Its shackles and chains, and its fire |
@@ -77,4 +78,4 @@ Every push to `main` builds the game and updates the playable link.
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 
-Models, textures, lettering and sound are all generated in code. Scores, skins and best times are saved only on the player's own device.
+Models, textures, lettering and sound are all generated in code. Scores, skins, best times and the ghost are saved only on the player's own device.
