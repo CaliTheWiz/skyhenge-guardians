@@ -215,78 +215,56 @@ export default async ({ browser, url }) => {
     );
     await let_go(1);
 
-    // Orrery: circles what is in its sights
-    await fresh(page, 'orrery');
-    const ring = async () =>
-      page.evaluate(() => {
-        // hang in clear air 40 m from the nearest crystal, looking at it
-        const s = game.skiff,
-          c = game.crystals.list.filter(c => c.alive).sort((a, b) => a.pos.distanceTo(s.pos) - b.pos.distanceTo(s.pos))[0];
-        // crystals drift slowly round their own spots, which reads as the ship's circle opening or closing, by more or less
-        // depending on when this runs. So this one is held where it is while the circle is measured
-        window.freed = { c, home: c.home, roam: c.roam };
-        c.home = [c.pos.x, c.pos.z];
-        c.roam = 0;
-        let best = null;
-        for (let a = 0; a < 6.28 && !best; a += 0.2) {
-          const at = s.pos.clone().set(c.pos.x + Math.sin(a) * 40, c.pos.y + 6, c.pos.z + Math.cos(a) * 40);
-          let ok = game.world.sight(at, c.pos) && !game.world.solid(at.x, at.y, at.z);
-          for (let q = a - 2.4; q <= a + 0.01 && ok; q += 0.15) {
-            const on = s.pos.clone().set(c.pos.x + Math.sin(q) * 40, at.y, c.pos.z + Math.cos(q) * 40);
-            ok = !game.world.solid(on.x, on.y, on.z) && !game.world.solid(on.x, on.y - 3, on.z) && game.world.sight(on, c.pos);
-          }
-          if (ok) best = at;
-        }
-        if (!best) return null;
-        s.pos.set(best.x, best.y, best.z);
-        s.vel.set(0, 0, 0);
-        const look = () => {
-          const e = game.rig.eye;
-          game.rig.yaw = Math.atan2(-(c.pos.x - e.x), -(c.pos.z - e.z));
-          game.rig.pitch = Math.atan2(c.pos.y - e.y, Math.hypot(c.pos.x - e.x, c.pos.z - e.z));
-        };
-        for (let i = 0; i < 30; i++) (look(), game.tick(1 / 60)); // the lens swings in behind the ship
-        window.hub = c;
-        return { lock: game.lock === c, d: c.pos.distanceTo(s.pos) };
+    // Orrery: a weight on a long thread. It swings across while the view stays put, and every change of speed is eased
+    {
+      await fresh(page, 'orrery');
+      await page.evaluate(() => {
+        const s = game.skiff;
+        s.pos.y += 40;
+        game.drones.dismiss();
+        game.rig.yaw = Math.atan2(s.pos.x, s.pos.z); // along the canyon's middle, with room on both sides
       });
-    const set = await ring();
-    check(set?.lock, 'Halo: found a crystal with room to circle it, and locked on');
-    const where = () =>
-      page.evaluate(() => {
-        const s = game.skiff.pos,
-          c = hub.pos,
-          e = game.rig.eye,
-          F = game.rig.sight(),
-          d = c.clone().sub(e);
-        return { d: Math.hypot(c.x - s.x, c.z - s.z), at: Math.atan2(s.x - c.x, s.z - c.z), off: Math.acos(Math.min(1, d.dot(F) / d.length())), hp: hub.sh + (hub.alive ? 1 : 0) };
-      });
-    a = await where();
-    await stick(1, 0, 180);
-    b = await where();
-    const swept = Math.abs(Math.atan2(Math.sin(b.at - a.at), Math.cos(b.at - a.at)));
-    check(swept > 1.2 && Math.abs(b.d - a.d) < 4 && b.off < 0.12, `Halo: the stick to the side circles its target (${swept.toFixed(1)} rad round in three seconds, range ${a.d.toFixed(0)} to ${b.d.toFixed(0)} m, target ${b.off.toFixed(2)} rad off the crosshair)`);
-    await page.evaluate(() => Object.assign(freed.c, { home: freed.home, roam: freed.roam }));
-    await shot(page, 'flight-orrery-circle');
-    await let_go(200);
-    c = await read(page);
-    check(c.speed < 3, `Halo: stops circling when the stick is let go (${c.speed.toFixed(1)} m/s)`);
-    await fresh(page, 'orrery');
-    await page.evaluate(() => {
-      // looking over the middle of the map, a little up, with nothing in its sights
-      const p = game.skiff.pos;
-      game.rig.yaw = Math.atan2(p.x, p.z + 45);
-      game.rig.pitch = 0.45;
-    });
-    await run(page, 20);
-    a = await read(page);
-    const free = await page.evaluate(() => game.lock === null);
-    await stick(1, 0, 120);
-    b = await read(page);
-    const round = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)),
-      // the middle of the circle it flew, from where it is now: straight ahead, as far as it travelled per radian turned
-      ahead = Math.hypot(b.x - a.x, b.z - a.z) / (2 * Math.sin(Math.abs(round) / 2));
-    check(free && round > 0.8 && b.side > 20 && Math.abs(b.fwd) < 6 && ahead > 30 && ahead < 55, `Halo: with nothing in its sights the stick to the side circles the point ahead (${round.toFixed(1)} rad round in two seconds, ${ahead.toFixed(0)} m away, ${b.side.toFixed(0)} m/s across and ${b.fwd.toFixed(0)} along${free ? '' : ', but something was in its sights'})`);
-    await let_go(1);
+      await run(page, 30);
+      /** Flies on with the stick as it is and notes, for every frame, how fast it goes sideways and its height. */
+      const watch = frames =>
+          page.evaluate(n => {
+            const log = [];
+            for (let i = 0; i < n; i++) {
+              game.elapsed = 0; // the enemies stay asleep
+              game.tick(1 / 60);
+              const s = game.skiff;
+              log.push({ side: s.side, dip: s.dip, speed: s.speed, spool: s.spool, yaw: game.rig.yaw });
+            }
+            game.draw();
+            return log;
+          }, frames),
+        // the hardest the speed changes from one frame to the next, and the hardest that change itself changes: a jolt
+        jolt = log => Math.max(...log.slice(2).map((q, i) => Math.abs(q.side - 2 * log[i + 1].side + log[i].side)));
+      await stick(1, 0, 0);
+      const right = await watch(90);
+      await shot(page, 'flight-orrery-swing');
+      await let_go(0);
+      await stick(-1, 0, 0);
+      const left = await watch(90),
+        all = [...right, ...left],
+        turned = Math.max(...all.map(q => Math.abs(q.yaw - all[0].yaw))),
+        back = left.findIndex(q => q.side < 0);
+      check(right.at(-1).side > 30 && left.at(-1).side < -30, `Halo: the stick swings it across at full speed, both ways (${right.at(-1).side.toFixed(0)} m/s right, then ${(-left.at(-1).side).toFixed(0)} left)`);
+      check(turned < 0.01, `Halo: the view stays where it is aimed all the while (${turned.toFixed(3)} rad)`);
+      check(right[5].side < 9 && jolt(right) < 1.2 && jolt(left) < 1.2, `Halo: it eases into a swing and out of it (${right[5].side.toFixed(0)} m/s after a tenth of a second, never a jolt over ${Math.max(jolt(right), jolt(left)).toFixed(1)})`);
+      check(right.at(-1).dip > 1.2 && back > 5 && left[back].dip < 0.8, `Halo: it hangs lowest in the fast middle of a swing (${right.at(-1).dip.toFixed(1)} m) and rises where it turns back (${left[back].dip.toFixed(1)} m)`);
+      const spun = left.at(-1).spool;
+      let end;
+      for (const x of [1, -1, 1, -1]) {
+        await let_go(0);
+        await stick(x, 0, 0);
+        end = (await watch(45)).at(-1);
+      }
+      check(end.spool > spun + 0.1, `Halo: swinging from side to side winds it up (${spun.toFixed(2)} to ${end.spool.toFixed(2)} in four swings)`);
+      await let_go(0);
+      const stop = await watch(120);
+      check(stop.at(-1).speed < 3, `Halo: eases to a stop when the stick is let go (${stop.at(-1).speed.toFixed(1)} m/s after two seconds)`);
+    }
 
     // Needle: the stick places it. How far right of where it was is measured in metres, in clear air
     {

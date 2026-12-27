@@ -58,7 +58,9 @@ decision, never who asked for it or what they said, here and in code comments, c
   2026-12-27, with the rebuilt canyon, the new Sky Guardian and lava that burns, it finished 10 of 10 runs in 147 to 225
   seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
-  is measured. `flight` holds one still while it checks the Halo's circle.
+  is measured.
+- `node tests/fly.mjs` films a ship flown through one fixed routine, from the game's camera or from beside or above it. How a
+  hull moves can't be judged from a still picture.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
@@ -118,12 +120,16 @@ In free flight it is easy to lose track of which way is up and where to go next,
 purpose:
 
 - **A faint level line beside the crosshair.** It sinks as you look up and climbs as you look down. It is a gauge, not a true
-  horizon: a true one leaves the screen after about ten degrees. It stops short of the messages above the crosshair and the
-  range below it.
-- **Two quick taps on the empty space to the right, or T, turn the view to the nearest thing that still needs breaking**, the
-  same thing the pink pointer round the crosshair leans toward. Again while still looking at it moves on to the next nearest.
-  Only taps that start on empty space count, so FIRE, BOOST and BOMB keep theirs, and a touch that slides or lingers is aiming.
+  horizon: a true one leaves the screen after about ten degrees. It stops short of the messages above the crosshair.
+- **Two quick taps on the empty space to the right, or T, turn the view to the nearest thing that still needs breaking**.
+  Again while still looking at it moves on to the next nearest. Only taps that start on empty space count, so FIRE, BOOST and
+  BOMB keep theirs, and a touch that slides or lingers is aiming.
   It turns the view and nothing else: it never moves the ship or fires.
+- **No distances and no arrows on the screen.** There used to be a pink pointer round the crosshair with the range in meters
+  and arrows for higher and lower, and an orange arrow for a shot coming from out of view. They crowded the one part of
+  a small screen that has to stay clear. What to break next is found with the double tap or T, and a shot on its way still
+  has its ring round the ship and its sound. Don't add a marker, a range or a compass to solve a problem of finding things;
+  make the thing itself easier to see.
 
 ### Shape of a run
 
@@ -350,12 +356,12 @@ materials and the shapes they share.
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
-  | Halo | Sideways always circles: round whatever is in its sights at a steady range, or round the point 42 m ahead when nothing is. Flying straight spins its speed up |
+  | Halo | A weight on a long thread: sideways swings it across while the view stays where it is aimed. Its speed is on a spring, so nothing starts, stops or turns back sharply, and it sinks into the fast middle of a swing and rises at the ends. Swinging, or flying straight, spins its speed up |
 
 - **A difference has to be one of kind to be felt on a phone.** The first try changed only how quickly the Hammer, Shadow and
   Halo sped up and slowed down, and the Halo circled only with a target locked. In the hand, only the Arrow
   felt different. So each ship now does something the others don't do at all: the Arrow turns instead of sliding, the Hammer
-  creeps before it goes, the Shadow keeps sliding, the Halo's view swings round as it sidesteps.
+  creeps before it goes, the Shadow keeps sliding, the Halo swings like a pendulum.
 - The Arrow's left stick turns the view, which sounds like the "steers its nose" scheme that was thrown out. The difference
   is that it only moves while you push, so you can always stop.
 - **Steering must not cost the Arrow or the Shadow their speed.** On a phone, moving the stick left and right
@@ -378,6 +384,13 @@ materials and the shapes they share.
   Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
   follow cruise speed and hull.
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
+- **The Halo's sideways push used to circle**: round its target, or the point ahead, with the view turning as it went. That
+  made left and right a rotation, and took the aim out of the player's hands. Now only the player turns the view. It is not the
+  Shadow again: the Shadow bends its course round and keeps its speed, where the Halo gives its speed up at the end of each
+  swing and gets it back in the middle.
+- The camera goes down with the Halo as it sinks, all but a tenth (`dipSeen` in `FLIGHT`). With more of the sinking showing,
+  the regular hull spent its swings behind the gauges at the bottom of the screen. The swing shows in how the ship slides
+  across the view instead. Close to the ground it doesn't sink at all.
 - The Halo's boost is slow (50) because its spin adds up to 26 on top, and at 60 a spun-up Halo out-boosted the Arrow.
   Its build-up is called spinning up, so that it is not confused with the Hammer's engine winding up.
 - The Shadow's hull was tried at 50 and the pilot lost twice to the Void Titan with thumbs; at 55 it finishes.
@@ -409,12 +422,20 @@ materials and the shapes they share.
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
   its own shots returned, and the test pilot loses it every time without that.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
-- **The Halo's skin is Starscale, a star dragon.** It was Star Rings, a core hung inside turning rune rings. A skin that
-  holds still in flight reads as stiff, so this one is built to move: a chain of carved plates, each a hinge on the one before,
-  that swims as it flies. The head looks into a turn at once and the turn runs down the body a plate at a time. It keeps the
-  Halo's orbits as a pearl and a moon circling its chest, and the beam comes from its mouth.
-- Starscale is about sixty moving pieces, several times any other hull, so only its body plates throw a shadow
-  (`shade` in `Yard.piece`). Count the pieces before building another hull like it.
+- **The Halo's skin is Starscale, a star dragon** (`src/starscale.ts`). It was Star Rings, a core hung inside turning rune
+  rings, and then a dragon of some fifteen stiff plates on hinges, each bending a set amount to a steady beat. That still read
+  as a machine. What makes it flow now, and would for any long creature:
+  - **One skin over many bones** (`Yard.pelt`), so there are no plates to see turning.
+  - **The turn is a spring running down the body**, not a delay. Each bone chases the one before and swings a little past.
+    The bones remember which way they pointed in the world, so when the ship turns or rolls the tail is truly left behind.
+  - **It faces where it is going.** Swinging sideways, its chest comes round to the way it slides and its head leads, so you
+    see the whole length of it from the side. Sliding across while pointing ahead looked like a toy on a stick.
+  - **The wave goes up and down as well as sideways**, grows toward the tail, and its beat and width drift, so no two strokes match.
+  - It coils when it brakes, draws out long in a boost, and rears and curls its tail when it hangs still.
+  - Mane, whiskers, fins, tail and legs are short chains of the same springs, and stream out straighter the faster it flies.
+- Starscale keeps the Halo's orbits as a pearl and a moon circling its chest. The beam comes from its mouth (`mouth` on the
+  hull), which moves. It has about a hundred bones and is drawn in five calls, where the old one took about sixty.
+- It must fit an upright phone when it swings right across, which is what sets its length and how far its chest turns.
 - **The Hammer's skin is Ringback, a world turtle.** It was the Horned Beetle. The beetle looked stiff, and weaker than the
   others, because of where the camera sits: you see your ship from behind and a little above, and
   from there the beetle was a closed dome whose wings only came out during a boost. The turtle is a stone sea turtle with
