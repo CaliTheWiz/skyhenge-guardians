@@ -13,9 +13,11 @@ import * as THREE from 'three';
 import { TAU, clamp, damp, hash2, lerp, smooth } from './config';
 import { M, box, loft } from './world';
 import type { GeoBatch } from './world';
+import { pull, swing } from './follow';
 import { Yard, blade, sides, toward } from './yard';
 import type { Hull, HullMaterials, HullMotion } from './types';
 import type { Hold } from './yard';
+import type { Swing } from './follow';
 
 const Z = new THREE.Vector3(0, 0, 1),
   // the bones of the neck in front of the chest and of the body behind it, and how far apart they are
@@ -47,33 +49,12 @@ const NIGHT = new THREE.Color(0x151a4a),
   PALE = 0xd8e4ff,
   LILAC = 0xcbb4ff;
 
-/** A direction on a spring. */
-interface Swing {
-  q: THREE.Quaternion;
-  w: THREE.Vector3;
-}
-const swing = (): Swing => ({ q: new THREE.Quaternion(), w: new THREE.Vector3() });
 const _e = new THREE.Quaternion(),
-  _d = new THREE.Quaternion(),
   _root = new THREE.Quaternion(),
   _back = new THREE.Quaternion(),
   _want = new THREE.Quaternion(),
   _eu = new THREE.Euler(0, 0, 0, 'YXZ'),
-  _r = new THREE.Vector3(),
   _p = new THREE.Vector3();
-/** Pulls a direction toward another for one short step. `most` is the furthest it may ever be left behind. */
-const pull = (s: Swing, to: THREE.Quaternion, k: number, ease: number, h: number, most = 9) => {
-  _e.copy(s.q).invert().premultiply(to);
-  if (_e.w < 0) _e.set(-_e.x, -_e.y, -_e.z, -_e.w);
-  const half = Math.acos(Math.min(1, _e.w)),
-    sin = Math.sin(half);
-  _r.set(_e.x, _e.y, _e.z).multiplyScalar(sin > 1e-5 ? (2 * half) / sin : 2);
-  s.w.addScaledVector(_r, k * k * h).multiplyScalar(1 / (1 + 2 * ease * k * h));
-  const turn = s.w.length() * h;
-  if (turn > 1e-7) s.q.premultiply(_d.setFromAxisAngle(_r.copy(s.w).normalize(), turn)).normalize();
-  const gap = s.q.angleTo(to);
-  if (gap > most) s.q.slerp(to, 1 - most / gap);
-};
 const turned = (x: number, y: number, z: number) => _want.setFromEuler(_eu.set(x, y, z, 'YXZ'));
 
 /** Something that hangs on the body and trails: a ribbon, a whisker, a lock of mane or a leg. */
