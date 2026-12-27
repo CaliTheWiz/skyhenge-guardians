@@ -679,7 +679,8 @@ button:focus-visible {
   background: #fff;
 }
 #title {
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none; /* a drag on the scene turns the ship */
   background: linear-gradient(0deg, rgba(42, 26, 74, 0.66), rgba(42, 26, 74, 0.18) 44%, rgba(42, 26, 74, 0) 64%);
 }
 #title .in {
@@ -728,6 +729,45 @@ button:focus-visible {
 }
 #launch {
   letter-spacing: 0.09em;
+}
+
+#title.held {
+  cursor: grabbing;
+}
+/* says once that the ship can be turned, and goes for good when it has been. Placed by stageTitle(). */
+#spinHint {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--ivory);
+  text-shadow: 0 1px 6px rgba(42, 26, 74, 0.9);
+  transition: opacity 0.6s;
+}
+#spinHint.off {
+  opacity: 0;
+}
+#spinHint svg {
+  width: 24px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 3px rgba(42, 26, 74, 0.9));
+}
+#spinHint b {
+  font-weight: inherit;
+}
+body.touch #spinHint b {
+  display: none;
 }
 
 /* ---------- top pilots ---------- */
@@ -1707,7 +1747,6 @@ body.ready #fail.on {
 @media (max-width: 768px) and (orientation: portrait) {
   #title {
     overflow-y: auto;
-    touch-action: pan-y;
     overscroll-behavior: contain;
     background: linear-gradient(0deg, rgba(42, 26, 74, 0.72), rgba(42, 26, 74, 0.42) 55%, rgba(42, 26, 74, 0) 78%);
   }
@@ -1954,7 +1993,6 @@ body.ready #load {
   }
   #title {
     overflow-y: auto;
-    touch-action: pan-y;
     overscroll-behavior: contain;
   }
   #title .in {
@@ -2197,6 +2235,9 @@ body.ready #load {
   }
   #title .feed {
     display: none;
+  }
+  #title.info #spinHint {
+    display: none; /* an open panel leaves no room for it */
   }
   #title.info #tabClose {
     display: grid;
