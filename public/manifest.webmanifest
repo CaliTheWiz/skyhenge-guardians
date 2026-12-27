@@ -1,7 +1,7 @@
 {
   "name": "Skyhenge Warriors",
   "short_name": "Skyhenge",
-  "description": "Fly a skiff from a molten canyon up to the sky islands and face the Sky Titan.",
+  "description": "The Sky Titan stole the sky. Fly from a molten canyon up to the sky islands and take it back.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",

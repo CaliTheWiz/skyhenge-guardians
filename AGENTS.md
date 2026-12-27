@@ -29,6 +29,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | Test | What it checks |
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
+| `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
@@ -63,6 +64,26 @@ decision, never who asked for it or what they said, here and in code comments, c
 - Tests draw in software, so they say nothing about frame rate, heat, sound or how steering feels in the hand.
 
 ## Decisions, and why
+
+### Story
+
+The game had two bosses, crystals and a sealed sky, and never said why. The story now, which every line in the game should fit:
+
+> The Sky Titan stole the sky. It sealed the clouds, chained the Stone Serpent that guarded them, and draws its power from the
+> crystals. You break in, free the Serpent and take the sky back.
+
+- **You are the one breaking in**, not a defender. The crystals call enemies to protect themselves.
+- **Told in about eleven seconds, once** (`src/story.ts`), before a first run: four shots of the real world with one plain line
+  each. Any tap, click or key ends all of it. The Controls panel can play it again, which ends back at the menu.
+- **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
+  what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
+  about 68 letters, or they don't fit the smallest phone.
+- Plain, everyday words, and no invented names.
+- The crystal on the Serpent's brow is what makes it fight you. That is why you shoot at something you came to free.
+- The first shot is the Titan's own arrival, which takes 3.3 seconds. A longer shot would start its fight.
+- The last shot ends in the pose the launch swoops out of, so a run begins without a cut.
+- The mouse is taken when the story starts, not when it ends: by then a browser no longer counts the click and would refuse.
+- Tests skip it unless they ask for it (`story` in `openGame`).
 
 ### Phone controls
 
