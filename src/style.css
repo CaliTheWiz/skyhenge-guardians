@@ -1974,6 +1974,7 @@ body.ready #fail.on {
 #story.coda {
   opacity: 1;
   visibility: visible;
+  transition: opacity 0.5s;
   pointer-events: none;
 }
 #story.coda #skip {

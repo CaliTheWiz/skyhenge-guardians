@@ -114,6 +114,8 @@ export class Story {
   /** Seconds into the shot, and into the whole story. */
   private t = 0;
   private age = 0;
+  /** When it began, by the real clock, in ms. */
+  private began = 0;
   private known = false;
   /** Asked for from the menu, so it ends there instead of starting a run. */
   private again = false;
@@ -144,6 +146,7 @@ export class Story {
   begin(again: boolean) {
     this.again = again;
     this.age = 0;
+    this.began = performance.now();
     this.away = this.through = false;
     this.cut(0);
   }
@@ -185,7 +188,8 @@ export class Story {
     }
   }
   skip() {
-    if (this.age > DEAF) this.end();
+    // by the real clock too: a slow device's frames count for less than they take
+    if (this.age > DEAF || performance.now() - this.began > DEAF * 1000) this.end();
   }
   private end() {
     this.shot = -1;
