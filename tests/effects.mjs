@@ -3,7 +3,7 @@
    they are the same effect. The pictures are staged close to the lens and slowed down so the shapes can be seen. */
 import { check, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly'];
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
 // a point `d` metres ahead of the lens, `s` to the right and `u` up
 const AT = `(d, s, u) => { const F = game.rig.sight(), e = game.rig.eye.clone(); return e.addScaledVector(F, d).add({ x: F.z * -s, y: u, z: F.x * s }); }`;
 
@@ -46,7 +46,7 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     await fresh(ship);
     const gun = await page.evaluate(() => game.skiff.st.gun);
-    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting') {
+    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch') {
       await page.evaluate(at => {
         const AT = eval(at),
           F = game.rig.sight();
@@ -57,31 +57,49 @@ export default async ({ browser, url }) => {
       await shot(page, `effects-${ship}-1-gun`);
       await page.evaluate(() => game.bolts.clear());
     }
-    // the bomb in flight, drifting across, then hanging if it is one that hangs
-    await page.evaluate(at => {
-      const AT = eval(at),
-        F = game.rig.sight();
-      game.bay.launch(AT(15, -3, 3), F.clone().set(-F.z, 0, F.x), 0, null, game.skiff.st.bomb);
-      for (const b of game.bay.bombs.items) if (b.life > 0) (b.v.multiplyScalar(0.06), (b.age = 0.2));
-      game.stepBombs = () => {}; // it stays where it is put
-    }, AT);
-    await run(page, 26);
-    await shot(page, `effects-${ship}-2-bomb`);
-    if (ship === 'phantom' || ship === 'orrery') {
-      await page.evaluate(() => {
-        for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : 0.7), b.v.set(0, 0, 0));
-      });
-      await run(page, 12);
-      await shot(page, `effects-${ship}-3-bomb-hanging`);
+    // the Needle's bomb is a row, so it is laid across the view from far enough off to see it whole
+    const seam = await page.evaluate(() => game.skiff.st.bomb === 'seam');
+    if (seam) {
+      await page.evaluate(at => {
+        delete game.stepBombs; // the last ship's was held still
+        const AT = eval(at),
+          F = game.rig.sight();
+        game.bay.launch(AT(62, -46, 14), F.clone().set(-F.z, 0, F.x).addScaledVector(F, 0.25).normalize(), 0, null, 'seam');
+      }, AT);
+      await run(page, 40);
+      await shot(page, `effects-${ship}-2-bomb`);
+      for (let i = 0; i < 90 && (await page.evaluate(() => !game.bay.bombs.items.some(b => b.blown > 3))); i++) await run(page, 1);
+      check(await page.evaluate(() => game.bay.bombs.items.some(b => b.blown > 3)), 'the Needle: its row of stitches goes off in turn');
+      await shot(page, `effects-${ship}-4-burst`);
+      await run(page, 9);
+      await shot(page, `effects-${ship}-5-burst-later`);
+    } else {
+      // the bomb in flight, drifting across, then hanging if it is one that hangs
+      await page.evaluate(at => {
+        const AT = eval(at),
+          F = game.rig.sight();
+        game.bay.launch(AT(15, -3, 3), F.clone().set(-F.z, 0, F.x), 0, null, game.skiff.st.bomb);
+        for (const b of game.bay.bombs.items) if (b.life > 0) (b.v.multiplyScalar(0.06), (b.age = 0.2));
+        game.stepBombs = () => {}; // it stays where it is put
+      }, AT);
+      await run(page, 26);
+      await shot(page, `effects-${ship}-2-bomb`);
+      if (ship === 'phantom' || ship === 'orrery') {
+        await page.evaluate(() => {
+          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : 0.7), b.v.set(0, 0, 0));
+        });
+        await run(page, 12);
+        await shot(page, `effects-${ship}-3-bomb-hanging`);
+      }
+      await page.evaluate(at => {
+        const AT = eval(at);
+        for (const b of game.bay.bombs.items) if (b.life > 0) (b.p.copy(AT(48, 0, 6)), (b.well = 0), game.explode(b));
+      }, AT);
+      await run(page, 4);
+      await shot(page, `effects-${ship}-4-burst`);
+      await run(page, 9);
+      await shot(page, `effects-${ship}-5-burst-later`);
     }
-    await page.evaluate(at => {
-      const AT = eval(at);
-      for (const b of game.bay.bombs.items) if (b.life > 0) (b.p.copy(AT(48, 0, 6)), (b.well = 0), game.explode(b));
-    }, AT);
-    await run(page, 4);
-    await shot(page, `effects-${ship}-4-burst`);
-    await run(page, 9);
-    await shot(page, `effects-${ship}-5-burst-later`);
     await run(page, 150);
     await page.evaluate(() => game.skiff.vel.addScaledVector(game.rig.sight(), 30));
     await run(page, 150);

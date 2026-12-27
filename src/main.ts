@@ -196,7 +196,8 @@ export class CameraRig {
       s = this.s,
       P = this.eye,
       L = this.look,
-      p = k.view;
+      // the Needle darts about its station, and the lens stays nearer the station than the ship, so the darts show
+      p = k.st.trait === 'station' ? _station.copy(k.view).addScaledVector(k.lead, -FLIGHT.seen) : k.view;
     this.clock += rdt;
     this.dt = sdt;
     const speed = Math.max(0, k.fwd),
@@ -410,6 +411,8 @@ function fillOf(id: string): HTMLElement {
   if (!(e instanceof HTMLElement)) throw new Error(`Empty meter #${id}`);
   return e;
 }
+const _station = new THREE.Vector3(),
+  _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _from = new THREE.Vector3(),
   _dir = new THREE.Vector3();
 const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turret' || c.kind === 'brute';
@@ -440,7 +443,7 @@ const showFail = (text: string) => {
   e.textContent = text;
   e.classList.add('on');
 };
-const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly'];
+const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
 const isChassis = (k: string | null | undefined): k is ChassisId => CHASSIS_IDS.some(id => id === k);
 type Hud = ReturnType<GameManager['makeHud']>;
 /** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
@@ -702,6 +705,7 @@ export class GameManager {
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
+    this.skiff.onSling = () => this.sling();
     this.skiff.onDart = () => {
       // no shell and no ring. Each of the four fans leaves a pinwheel spinning where it was, and a hard dashed line is
       // drawn down the hop at once, so the pod flies along it
@@ -769,6 +773,17 @@ export class GameManager {
           // time slows inside a great sphere, and the air ripples
           this.fx.shock(p.x, p.y, p.z, 44, 0.9, r, g, b, false);
           this.wave(p, 0.9);
+        } else if (st.drive === 'reach') {
+          // its reach opens: four short strokes of light out to where it can now dart, left, right, ahead and behind
+          const fl = Math.hypot(d.x, d.z) || 1,
+            fx = d.x / fl,
+            fz = d.z / fl,
+            far = FLIGHT.arm * FLIGHT.armBoost;
+          for (const [ox, oz] of [[fx, fz], [-fx, -fz], [-fz, fx], [fz, -fx]])
+            for (let i = 0; i < 9; i++) {
+              const sp = (far * (i + 1)) / 9 / 0.22;
+              this.fx.spark(p.x, p.y, p.z, ox * sp + v.x, v.y, oz * sp + v.z, 0.22, 0.12, r + 0.8, g + 0.6, b + 0.3, 0, 4);
+            }
         } else {
           // wake: four thin jets, one straight back from each fan, and the trail does the rest
           const fl = Math.hypot(d.x, d.z) || 1,
@@ -1224,7 +1239,7 @@ export class GameManager {
       }
       if (this.photo && this.photoKey(e.code)) return;
       if (this.state === STATE.TITLE) {
-        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code),
+        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
           kinds = CHASSIS_IDS,
           step = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
         if (i >= 0) this.pick(kinds[i]);
@@ -2658,6 +2673,54 @@ export class GameManager {
       this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, 5);
     }
   }
+  /** A place on the circle the Needle's lines sweep, `far` out: a plane across the view, tipped so it reads as a wheel from
+      behind the ship. */
+  whirl(angle: number, far: number, out: THREE.Vector3) {
+    const S = Math.sin(this.rig.yaw),
+      C = Math.cos(this.rig.yaw),
+      x = Math.cos(angle) * far,
+      y = Math.sin(angle) * far;
+    return out.set(C * x - S * y * 0.75, y * 0.66, -S * x - C * y * 0.75).add(this.skiff.pos);
+  }
+  /** Which way round that circle something is. */
+  whirlAngle(p: THREE.Vector3) {
+    const S = Math.sin(this.rig.yaw),
+      C = Math.cos(this.rig.yaw);
+    _v1.copy(p).sub(this.skiff.pos);
+    return Math.atan2((-S * _v1.x - C * _v1.z) * 0.75 + _v1.y * 0.66, C * _v1.x - S * _v1.z);
+  }
+  /** The Needle's Space move: it spins on the spot with a line out to each side. Shots near it are caught and whirl round
+      with it, and when the lines let go they all fly at whatever is in the crosshair (`slung`). */
+  sling() {
+    const s = this.skiff,
+      R = CFG.slingLine + 3;
+    this.audio.sling();
+    this.rig.shake(0.12);
+    for (const c of this.targets) {
+      if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.pos.distanceTo(s.pos) > R) continue;
+      this.shotDir.copy(c.pos).sub(s.pos).normalize();
+      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, 4);
+    }
+  }
+  /** The two lines, where they are now, with a bright arc behind each end. */
+  lines() {
+    const s = this.skiff,
+      k = 1 - s.slingT / CFG.slingTime,
+      far = CFG.slingLine * smooth(0, 0.18, k);
+    this.bolts.hub.copy(s.pos);
+    for (let i = 0; i < 2; i++) {
+      this.whirl(s.slingA + i * Math.PI, far, this.bolts.ends[i]);
+      for (let n = 0; n < 5; n++) {
+        this.whirl(s.slingA + i * Math.PI - n * 0.1, far, _v2);
+        this.fx.spark(_v2.x, _v2.y, _v2.z, 0, 0, 0, 0.12, 0.16, 3, 2.1, 0.6, 0, 0);
+      }
+    }
+  }
+  /** One caught shot let go. */
+  slung(o: PlasmaOrb) {
+    this.audio.slung();
+    this.fx.flash(o.p.x, o.p.y, o.p.z, 4, 0.12, 1, 3, 2.4);
+  }
   /** The Orrery's Space move. Where the Manta's blink draws a straight line, this lights the path it really flew, and
       lands on a clock face: flat rings, one inside the next. */
   rewound(path: Float32Array, n: number) {
@@ -2808,11 +2871,23 @@ export class GameManager {
     const s = this.skiff,
       st = s.st;
     if (s.fireT > 0) return;
+    const stitch = st.gun === 'stitch';
+    if (stitch && s.fireT < -0.2) s.run = 0; // a fresh press starts a fresh run
     s.fireT = this.over ? st.overGap : st.fireGap;
+    if (stitch && ++s.run % CFG.stitchRun) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
       t = st.tint;
     for (let k = 0; k < (scatter ? 7 : 1); k++) {
-      const m = s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
+      const m = stitch ? _wing : s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
+      if (stitch) {
+        // the Needle fires in runs, one needle after another along its wings and the next run back the other way. They
+        // start wide and all close in on the same spot
+        const n = (s.run - 1) % (CFG.stitchRun * 2),
+          a = ((n < CFG.stitchRun ? n : CFG.stitchRun * 2 - 1 - n) / (CFG.stitchRun - 1)) * 2 - 1,
+          S = Math.sin(s.yaw),
+          C = Math.cos(s.yaw);
+        m.copy(s.pos).add(_v1.set(C * a * CFG.stitchWide - S * 1.5, 0.3 + (1 - a * a) * 1.6, -S * a * CFG.stitchWide - C * 1.5));
+      }
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
@@ -2840,6 +2915,7 @@ export class GameManager {
       s.vel.addScaledVector(this.rig.aim, -3);
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
+    else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % CFG.stitchRun);
     else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
@@ -3085,6 +3161,8 @@ export class GameManager {
         this.fx.spark(x + Math.cos(a) * 5, y + rand(-3, 3), z + Math.sin(a) * 5, -Math.cos(a) * 22 + _aim.x * 30, 0, -Math.sin(a) * 22 + _aim.z * 30, 0.25, 0.1, r, g, b, 0, 0);
       }
     else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
+    else if (kind === 'seam')
+      for (let i = 0; i < 12; i++) this.fx.spark(x, y, z, _aim.x * i * 9, _aim.y * i * 9, _aim.z * i * 9, 0.16, 0.14, r, g, b, 0, 0);
     else if (kind === 'storm')
       for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
     else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
@@ -3097,6 +3175,10 @@ export class GameManager {
     const w = this.world;
     for (const b of this.bay.bombs.items) {
       if (b.life <= 0) continue;
+      if (b.kind === 'seam') {
+        this.sew(b, dt);
+        continue;
+      }
       if (b.well > 0) {
         if (b.kind === 'sun') this.shine(b, dt);
         else this.drag(b, dt);
@@ -3129,6 +3211,73 @@ export class GameManager {
         else this.audio.well(x, z, b.well);
       } else if (hit) this.explode(b);
     }
+  }
+  /** The Needle's bomb: a line charge. Its head runs straight ahead through everything but rock and gates, laying a stitch
+      every few metres. Enemies beside a stitch are held. Then the thread pulls tight and the stitches go off in turn. */
+  sew(b: Bomb, dt: number) {
+    const w = this.world,
+      R = CFG.seamBlast;
+    if (b.pull < 0) {
+      this.bay.fly(b, dt);
+      if (b.t && (!b.t.alive || b.t.pos.distanceTo(b.p) < 14)) b.t = null; // past what it was aimed at it holds its line
+      const { x, y, z } = b.p,
+        gap = b.laid ? b.row[b.laid - 1].p.distanceTo(b.p) : 99,
+        end =
+          b.life <= 0 ||
+          w.solid(x, y - 0.8, z) ||
+          w.inGate(x, y, z, 0.6) ||
+          w.colliders.some(c => y < c.top && y > c.low && (x - c.x) ** 2 + (z - c.z) ** 2 < c.r ** 2);
+      if (b.age > 0.05 && (gap >= CFG.seamGap || (end && gap > 4))) {
+        b.along.copy(b.v).normalize();
+        this.bay.lay(b);
+        this.audio.stitchDown(x, z, b.laid);
+      }
+      b.life = Math.max(b.life, 0.01);
+      if (end || b.laid === CFG.seamMost) {
+        b.pull = 0;
+        b.v.set(0, 0, 0);
+      }
+    } else {
+      b.age += dt;
+      b.pull += dt;
+      while (b.blown < b.laid && b.pull >= CFG.seamWait + b.blown * CFG.seamStep) this.unpick(b, b.blown++);
+      if (b.pull > CFG.seamWait + b.laid * CFG.seamStep + 0.4) this.bay.douse(b);
+    }
+    for (const c of this.targets) {
+      if (!c.alive || !isFoe(c)) continue;
+      for (let i = b.blown; i < b.laid; i++)
+        if (b.row[i].p.distanceToSquared(c.pos) < R * R) {
+          c.vel.multiplyScalar(Math.exp(-14 * dt));
+          break;
+        }
+    }
+  }
+  /** Stitch `n` goes off. Each target answers to the stitch it is nearest, so the row hits everything along it once. */
+  unpick(b: Bomb, n: number) {
+    const p = b.row[n].p,
+      R = CFG.seamBlast,
+      near = (c: THREE.Vector3) => {
+        for (let i = 0; i < b.laid; i++) if (i !== n && b.row[i].p.distanceToSquared(c) < p.distanceToSquared(c)) return false;
+        return true;
+      };
+    this.bay.snap(p, b.along);
+    this.audio.stitchSnap(p.x, p.z, n);
+    if (n === 0) {
+      this.wave(p, 0.7);
+      this.rig.punch(4);
+    }
+    this.rig.shake(clamp(0.5 - p.distanceTo(this.skiff.pos) / 220, 0.12, 0.4));
+    for (const c of this.targets) {
+      if (!c.alive || !near(c.pos)) continue;
+      const d = c.pos.distanceTo(p) - (c.kind === 'core' ? c.rad : 0);
+      if (d > R) continue;
+      this.shotDir.copy(b.along);
+      this.blastHit(c, d < CFG.bombCore, p, CFG.bombCoreDamage);
+      this.hitstop = Math.max(this.hitstop, CFG.hitstop * 0.6);
+    }
+    for (const q of this.bay.barrels) if (q.alive && q.p.distanceTo(p) < R) this.bay.light(q, 0.1);
+    for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < R) this.chip(h, 99);
+    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && o.p.distanceTo(p) < R) this.drones.fizz(o);
   }
   /** The Kestrel's bomb opens into seekers, each after a different target where there are enough to go round. */
   scatterSwarm(b: Bomb) {
@@ -4369,6 +4518,8 @@ export class GameManager {
     }
     if (sdt > 0) this.simulate(sdt);
     this.fx.update(sdt, this.camera);
+    this.bolts.sling = this.skiff.slingT;
+    if (this.skiff.slingT > 0) this.lines();
     this.bolts.draw(this.acc);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {

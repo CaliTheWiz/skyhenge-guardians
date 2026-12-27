@@ -24,7 +24,7 @@ export type Outcome = 'win' | 'time' | 'hull';
 
 /* ---------- ships and medals ---------- */
 /** These are what players' saved scores and ghosts carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
-export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly';
+export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle';
 /** The regular craft, or the relic earned with it. */
 export type Skin = 'craft' | 'relic';
 export type RGB = readonly [number, number, number];
@@ -49,8 +49,9 @@ export interface ChassisConfig {
   readonly coast: number;
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
-  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, or free in every direction. */
-  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover';
+  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
+      or by going where the stick is rather than the way it points. */
+  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station';
   /** One line shown as a run starts in it, for thumbs and for keys. */
   readonly tip: readonly [thumbs: string, keys: string];
   /** Aether colour at cruise. */
@@ -59,7 +60,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -67,15 +68,15 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam';
   readonly bombName: string;
   readonly bombCool: number;
-  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart';
+  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling';
   readonly trickName: string;
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
   readonly trickCool: number;
-  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake';
+  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach';
   readonly driveName: string;
   readonly rollSafe: number;
   readonly rollWindow: number;
@@ -225,6 +226,15 @@ export interface Bomb extends PoolableEntity {
   readonly core: Prop;
   /** The Scarab's siege bomb is a burning rock, not a ball of light. Made the first time this bomb is one. */
   rock: Meteor | null;
+  /** The Needle's seam: where each stitch is and when it was laid, how many there are, the way the row runs, seconds since
+      it began to pull tight (below 0 while it is still being laid), and how many stitches have gone off. */
+  readonly row: readonly { p: THREE.Vector3; t: number }[];
+  laid: number;
+  readonly along: THREE.Vector3;
+  pull: number;
+  blown: number;
+  /** Two crossed bars for each stitch, then the thread from it to the next. */
+  readonly bars: readonly Prop[];
   /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
   sun: LittleSun | null;
   hole: BlackHole | null;
@@ -288,6 +298,8 @@ export interface PlasmaOrb extends PoolableEntity {
   tti: number;
   passed: boolean;
   puff: number;
+  /** Caught on the Needle's lines and whirling round it, at this angle. */
+  held: number | null;
   /** What it looks like, which says who fired it. */
   look: ShotLook;
 }

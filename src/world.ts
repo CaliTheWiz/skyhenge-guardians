@@ -52,7 +52,8 @@ import type { GameManager } from './main';
 /* ---------- scratch objects, reused so the frame loop allocates nothing ---------- */
 export const _v1 = new THREE.Vector3(),
   _v2 = new THREE.Vector3(),
-  _v3 = new THREE.Vector3();
+  _v3 = new THREE.Vector3(),
+  _v4 = new THREE.Vector3();
 export const _q1 = new THREE.Quaternion(),
   _q2 = new THREE.Quaternion(),
   _m1 = new THREE.Matrix4(),
@@ -2957,6 +2958,15 @@ const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
 const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeometry>> = {
   pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
   scatter: () => new THREE.DodecahedronGeometry(0.3, 0),
+  // a needle: a long thin spike with an open eye at its tail
+  stitch: () =>
+    weld(
+      [
+        [new THREE.OctahedronGeometry(1, 0).scale(0.075, 0.075, 1.9)],
+        [new THREE.TorusGeometry(0.3, 0.06, 4, 12).rotateY(Math.PI / 2).scale(1, 0.75, 1.5).translate(0, 0, -2.1)],
+      ],
+      ['position'],
+    ),
   sting: () => {
     // a flat arrowhead with two barbs swept back from the point
     const g = new THREE.BufferGeometry(),
@@ -2970,6 +2980,11 @@ export class BoltPool {
   /** One batch for each shape. They share the pool, so slot `i` is drawn in one of them and empty in the rest. */
   readonly ms: Partial<Record<ChassisConfig['gun'], THREE.InstancedMesh>> = {};
   fx: VFXPool | null = null;
+  /** The two lines the Needle whirls in its Space move: above 0 while they are out, their middle and their ends. */
+  readonly thread: THREE.InstancedMesh;
+  sling = 0;
+  readonly hub = new THREE.Vector3();
+  readonly ends = [new THREE.Vector3(), new THREE.Vector3()];
 
   constructor(scene: THREE.Scene) {
     this.pool = new ObjectPool<Bolt>(110, () => ({
@@ -2988,7 +3003,7 @@ export class BoltPool {
       const m = (this.ms[k] = new THREE.InstancedMesh(
         BOLT_SHAPES[k]!(),
         new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide }),
-        this.pool.size,
+        this.pool.size + 2, // two over, for the ends of the Needle's lines
       ));
       tintsOf(m);
       m.instanceMatrix.array.fill(0);
@@ -2997,6 +3012,14 @@ export class BoltPool {
       m.visible = false;
       scene.add(m);
     }
+    this.thread = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.15, 0.4), fog: false, transparent: true, opacity: 0.7, depthWrite: false }),
+      2,
+    );
+    this.thread.frustumCulled = false;
+    this.thread.visible = false;
+    scene.add(this.thread);
   }
   fire(p: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, st: ChassisConfig, hot: boolean) {
     const i = this.pool.next,
@@ -3038,15 +3061,34 @@ export class BoltPool {
       } else {
         _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
         if (b.gun === 'sting') _v2.setScalar(1.25), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
+        else if (b.gun === 'stitch') {
+          _v2.setScalar(1.8);
+          const n = b.v.length() * 0.012;
+          if (this.fx) for (let k = 1; k < 4; k++) this.fx.spark(_v3.x - _v1.x * n * k, _v3.y - _v1.y * n * k, _v3.z - _v1.z * n * k, 0, 0, 0, 0.09, 0.13, 3, 2, 0.45, 0, 0);
+        }
         else _v2.set(b.w, b.w, b.l);
       }
       _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.gun]!.instanceMatrix.array, i * 16);
+    }
+    if (this.sling > 0) {
+      const m = this.ms.stitch!;
+      live.stitch = 1;
+      this.ends.forEach((e, i) => {
+        const far = _v1.copy(e).sub(this.hub).length() || 1;
+        _q1.setFromUnitVectors(_v4.set(0, 0, 1), _v1.divideScalar(far));
+        _m1.compose(this.hub, _q1, _v4.set(0.12, 0.12, far)).toArray(this.thread.instanceMatrix.array, i * 16);
+        _m1.compose(e, _q1, _v4.setScalar(1.3)).toArray(m.instanceMatrix.array, (this.pool.size + i) * 16);
+        m.instanceColor!.setXYZ(this.pool.size + i, 3.4, 2.6, 0.7);
+      });
+      m.instanceColor!.needsUpdate = true;
     }
     for (const k in this.ms) {
       const m = this.ms[k as ChassisConfig['gun']]!;
       m.visible = !!live[k as ChassisConfig['gun']];
       m.instanceMatrix.needsUpdate = true;
     }
+    this.thread.visible = this.sling > 0;
+    this.thread.instanceMatrix.needsUpdate = true;
   }
 }
 

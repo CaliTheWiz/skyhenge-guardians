@@ -51,6 +51,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
   2026-12-27, with the rebuilt canyon, the new Stone Serpent and lava that burns, it finished 10 of 10 runs in 147 to 225
   seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+- Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
+  is measured. `flight` holds one still while it checks the Halo's circle.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
@@ -76,7 +78,7 @@ shooting. The cost is that one thumb can't hold FIRE and BOOST together. While F
 target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all five, picking each
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
 from the menu with a real tap.
 
 ### Keeping your bearings
@@ -164,6 +166,7 @@ purpose:
   | Shadow | Nightfin | Manta | `phantom` | Obsidian Ray |
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing |
+  | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
   | Stone Serpent | | Gatekeeper | `keeper` | |
   | Sky Titan | | Aether Warden, Warden | `warden` | |
 
@@ -175,13 +178,14 @@ purpose:
 
 ### Ships
 
-- Five ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+- Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
 - **Each ship answers the stick its own way**, so that no two feel alike to fly. The numbers are in `FLIGHT` in
   `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same handling as thumbs.
 
   | Ship | How it flies |
   | --- | --- |
   | Spark | Free: the same in every direction, stops on the spot. This is how every ship flew before |
+  | Needle | The stick places it instead of pushing it: it sits as far from its station as the stick is held, so a flick is a dart out and letting go is a dart home. A push that is held moves the station too, which is how it travels |
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
@@ -222,6 +226,23 @@ purpose:
 - The five creature designs are skins, not the main ships: a regular ship should look like a craft. They are
   unlocked by beating the Sky Titan in that ship, and they change only the look.
 - No open cockpits or pilots sticking out.
+- **A ship is a craft first. Its creature is only a skin.** First decide what kind of vehicle a new ship is, as the Arrow is
+  a jet and the Hammer a hovercraft, and give it a gun, bomb, Space move and boost that make sense with no animal in mind.
+  The animal comes last and changes only the look: a regular ship is a real spacecraft, and ears, limbs and tentacles
+  belong to the skin. A ship built the other way round, with every move borrowed from one animal, plays as a costume
+  beside the others.
+- The ship picker takes any number of ships in one row.
+- **The Needle has to be seen to dart.** The camera stays nearer its station than the ship (`seen` in `FLIGHT`), so a flick
+  crosses about a quarter of an upright phone's screen. With the camera glued to the ship, the world jumps instead. Small
+  pushes are answered more than the stick's soft middle would give, because this ship is about placing it exactly.
+- **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
+  coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
+  caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
+- The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
+  line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
+- **Every Space move has to send shots back**, not only stop them. The Sky Titan's fight is built round staggering it with
+  its own shots returned, and the test pilot loses it every time without that.
+- The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
 - **The Halo's skin is Starscale, a star dragon.** It was Star Rings, a core hung inside turning rune rings. A skin that
   holds still in flight reads as stiff, so this one is built to move: a chain of carved plates, each a hinge on the one before,
   that swims as it flies. The head looks into a turn at once and the turn runs down the body a plate at a time. It keeps the
@@ -238,6 +259,10 @@ purpose:
 - **Judge a skin from behind first.** Pose it through the game's own camera (`LOOK_SHIP=vanguard:relic LOOK_VIEWS=chase
   node tests/look.mjs`) before polishing the side that only the menu shows. A skin that is still from there will read as
   stiff however good it looks side on.
+- **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
+  dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
+  wrist, and beat eight to eleven times a second. That is near the limit: at 30 frames a second it leaves three poses to a
+  beat, and with two or fewer a wing flickers or seems to stop.
 - **Every skin is open for now.** `SKINS_OPEN` in `src/skins.ts` lets everyone wear every skin, so they can all be tried
   without beating the Sky Titan five times first. It is temporary. Real wins are still recorded and saves
   are untouched, so setting it to `false` brings back earning a skin by beating the Sky Titan in its ship, with every lock
@@ -263,6 +288,7 @@ purpose:
   | Shadow | A ray, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
   | Halo | A beam, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
+  | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
