@@ -231,8 +231,7 @@ purpose:
   The animal comes last and changes only the look: a regular ship is a real spacecraft, and ears, limbs and tentacles
   belong to the skin. A ship built the other way round, with every move borrowed from one animal, plays as a costume
   beside the others.
-- An earlier sixth ship, the Tide, was tried that way as a squid and then as a pressure ship, and was dropped. Both are in
-  the history of pull request 10 and nowhere in the game. The ship picker now takes any number of ships in one row.
+- The ship picker takes any number of ships in one row.
 - **The Needle has to be seen to dart.** The camera stays nearer its station than the ship (`seen` in `FLIGHT`), so a flick
   crosses about a quarter of an upright phone's screen. With the camera glued to the ship, the world jumps instead. Small
   pushes are answered more than the stick's soft middle would give, because this ship is about placing it exactly.
@@ -241,8 +240,8 @@ purpose:
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
 - The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
   line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
-- **Every Space move has to send shots back.** One build of the Tide swallowed shots instead, and the test pilot lost
-  every fight with the Sky Titan, which is built round staggering it with its own shots returned.
+- **Every Space move has to send shots back**, not only stop them. The Sky Titan's fight is built round staggering it with
+  its own shots returned, and the test pilot loses it every time without that.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
 - **The Halo's skin is Starscale, a star dragon.** It was Star Rings, a core hung inside turning rune rings. A skin that
   holds still in flight reads as stiff, so this one is built to move: a chain of carved plates, each a hinge on the one before,
