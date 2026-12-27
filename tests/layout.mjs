@@ -26,6 +26,7 @@ const BLOCKS = [
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#level', '#up', '#down', '#dist', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#photoBar', '#lens'],
+    ['#tale', '#skip'],
   ],
   ROUND = ['#reticle', '#stick', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
@@ -120,14 +121,14 @@ export default async ({ browser, url }) => {
       game.openPanel(false);
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
-      game.hud.toast('The Stone Serpent wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
     });
     await page.waitForTimeout(1200); // messages fade in on the real clock
     await look('canyon');
     await page.evaluate(() => {
       game.wakeKeeper();
       for (let i = 0; i < 30; i++) game.tick(1 / 60);
-      game.hud.toast('The Stone Serpent wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
     });
     await page.waitForTimeout(1200);
     await look('gatekeeper');
@@ -137,7 +138,7 @@ export default async ({ browser, url }) => {
       for (const c of game.crystals.list) c.alive = false;
       game.summon();
       for (let i = 0; i < 260; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
-      game.hud.toast('The Stone Serpent wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
     });
     await page.waitForTimeout(1200);
     await look('warden');
