@@ -154,8 +154,6 @@ export interface FlightInput {
   fire: boolean;
   /** Strafing came from a stick, so small values are deliberate. */
   analog: boolean;
-  /** The Orrery: what a sideways push circles, or null to slide sideways like the others. */
-  orbit: THREE.Vector3 | null;
 }
 /** Actions that are remembered for a moment when pressed slightly early. */
 export type InputBufferAction = 'roll' | 'bomb';
@@ -558,6 +556,9 @@ export interface HullMotion {
   drift: number;
   turn: number;
   rise: number;
+  /** How fast it slides to the right, in cruise speeds, and how hard it is speeding up (or braking, below 0). */
+  side: number;
+  push: number;
 }
 export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: number };
 export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };
@@ -587,6 +588,8 @@ export type Hull = {
   readonly pods: readonly Pod[];
   readonly holo: readonly Part[];
   readonly gun: RGB;
+  /** For a hull whose gun moves about: shots leave from here instead of from `gun`. */
+  readonly mouth?: THREE.Object3D;
   readonly flex: (m: HullMotion) => void;
   /** Bakes the hull's creases, worn edges and glow the first time it is flown. Safe to call again. */
   readonly dress: () => void;

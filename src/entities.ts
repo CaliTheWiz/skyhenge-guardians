@@ -15,6 +15,7 @@ import {
   rand,
   seeded,
   smooth,
+  spring,
   wrapAngle,
   len,
 } from './config';
@@ -67,6 +68,7 @@ import type {
   RGB,
   ShotLook,
   Skin,
+  SpringState,
   Target,
   WardenCore,
   WardenNode,
@@ -127,7 +129,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0 };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -157,8 +159,15 @@ export class PlayerSkiff {
   boostCd = 0;
   /** The Orrery's flywheel, 0 to 1. */
   spool = 0;
-  /** How far the ship itself has turned the view since it was last collected, in radians: the Kestrel banking, the Orrery
-      circling. Left is positive. */
+  /** The Orrery: the two halves of its velocity, forward and to the right, each on a spring, and how far it hangs below its
+      own height at this point of the swing: in the last tick, as drawn, and how fast that is changing. */
+  private readonly swingF: SpringState = { x: 0, v: 0 };
+  private readonly swingS: SpringState = { x: 0, v: 0 };
+  dip = 0;
+  dipAt = 0;
+  private dipV = 0;
+  /** How far the ship itself has turned the view since it was last collected, in radians: the Kestrel banking. Left
+      is positive. */
   veer = 0;
   /** The Scarab's engine, 0 cold to 1 wound up. */
   revs = 0;
@@ -438,7 +447,7 @@ export class PlayerSkiff {
     b.group.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !o.visible) return;
       const at = (o.geometry as THREE.BufferGeometry).attributes.position;
-      for (let i = 0; i < at.count; i += 2) r = Math.max(r, _v1.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).distanceToSquared(this.root.position));
+      for (let i = 0; i < at.count; i += 2) r = Math.max(r, o.getVertexPosition(i, _v1).applyMatrix4(o.matrixWorld).distanceToSquared(this.root.position));
     });
     return (seen.r = Math.max(seen.r, Math.sqrt(r)));
   }
@@ -504,6 +513,7 @@ export class PlayerSkiff {
     this.spool = 0;
     this.veer = 0;
     this.revs = 0;
+    this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
     this.leadF = this.leadS = this.roamT = 0;
     this.lead.set(0, 0, 0);
     this.reach = this.reachT = 0;
@@ -671,7 +681,7 @@ export class PlayerSkiff {
       C = Math.cos(yaw),
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch);
-    v.y -= this.climb + this.lift; // the height keys and the wind act on the world, everything else on the view
+    v.y -= this.climb + this.lift - this.dipV; // the height keys and the wind act on the world, everything else on the view
     // forward (-S cp, sp, -C cp), right (C, 0, -S), up (S sp, cp, C sp)
     let f = -v.x * S * cp + v.y * sp - v.z * C * cp,
       s = v.x * C - v.z * S,
@@ -730,11 +740,9 @@ export class PlayerSkiff {
     // the velocity being asked for, in view space, with height keys always meaning straight up
     const push = this.boosting || this.burst > 0;
     let top = this.burst > 0 ? st.boost + 24 * this.burstPow : this.boosting ? st.boost : st.cruise;
-    // the Orrery circles at its full speed for as long as the stick is pushed sideways
-    const circling = st.trait === 'flywheel' && Math.abs(inp.steer) > 0.12,
-      // pulling back means the stick is further back than it is sideways. A thumb sweeping from one side to the other
-      // dips a little behind the middle on the way, and that must not count as braking
-      back = inp.throttle < -0.15 && -inp.throttle >= Math.abs(inp.steer),
+    // pulling back means the stick is further back than it is sideways. A thumb sweeping from one side to the other dips a
+    // little behind the middle on the way, and that must not count as braking
+    const back = inp.throttle < -0.15 && -inp.throttle >= Math.abs(inp.steer),
       braking = jet && back,
       // how far the stick is pushed, whichever way: the share of its top speed a ship may keep while it is steered. It is
       // remembered for a moment, so that crossing the middle on the way from one side to the other is not letting go
@@ -748,7 +756,7 @@ export class PlayerSkiff {
     } else if ((this.reachT -= dt) <= 0) this.reach = far;
     const reach = this.reach;
     let wf = braking ? 0 : jet ? Math.max(0, inp.throttle) : inp.throttle * (inp.throttle < 0 ? st.ways[0] : 1),
-      ws = jet ? 0 : -inp.steer * (circling ? 1 : st.ways[1]),
+      ws = jet ? 0 : -inp.steer * st.ways[1],
       wu = inp.lift * st.ways[2];
     if (push && Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05 && !braking) wf = 1; // boost alone means go
     if (jet) {
@@ -763,20 +771,11 @@ export class PlayerSkiff {
       // speed it has for as long as the stick is pushed any way but back; it still only gains speed from a push forward
       if (!braking) wf = Math.max(wf, Math.min(reach, clamp(len(f, s) / top, 0, 1)));
     } else if (st.trait === 'flywheel') {
-      // straight flight winds it up; turning, stopping and being hit let it run down
-      const turn = Math.abs(wrapAngle(yaw - this.look)) / dt;
-      this.spool = clamp(this.spool + dt * ((wf > 0.5 && this.speed > 18 ? 0.24 : -0.6) - Math.min(turn, 4) * 0.22), 0, 1);
+      // straight flight winds it up, and so does every swing from side to side; turning, stopping and being hit let it run down
+      const turn = Math.abs(wrapAngle(yaw - this.look)) / dt,
+        [ahead, across, slow] = FLIGHT.spin;
+      this.spool = clamp(this.spool + dt * ((wf > 0.5 && this.speed > 18 ? ahead : ws ? across : slow) - Math.min(turn, 4) * 0.22), 0, 1);
       top += this.spool * 26;
-      if (circling) {
-        // round whatever is in its sights, or the point ahead when nothing is. The view swings round with the ship, and a
-        // pull toward the middle keeps the circle from opening out
-        const hub = inp.orbit,
-          turn = clamp(s / (hub ? Math.max(len(hub.x - p.x, hub.z - p.z), FLIGHT.orbitNear) : FLIGHT.orbitFree), -FLIGHT.orbitTurn, FLIGHT.orbitTurn),
-          off = hub ? wrapAngle(Math.atan2(p.x - hub.x, p.z - hub.z) - yaw) : 0;
-        this.veer += (turn + clamp(off * FLIGHT.orbitHold, -FLIGHT.orbitHoldMost, FLIGHT.orbitHoldMost)) * dt;
-        f += s * turn * cp * dt;
-        u -= s * turn * sp * dt;
-      }
     }
     this.look = yaw;
     const over = Math.max(1, len(wf, ws, wu));
@@ -839,6 +838,29 @@ export class PlayerSkiff {
       s = damp(s, ws * roam + ds, FLIGHT.bite, dt);
       u = damp(u, 0, grip, dt);
       this.lead.set(-S * cp * this.leadF + C * this.leadS, sp * this.leadF, -C * cp * this.leadF - S * this.leadS);
+    } else if (st.trait === 'flywheel') {
+      // the Orrery: a weight on a long thread. Its speed is on a spring and not on a brake, so a push builds, leans over and
+      // dies away, and there is no moment where it starts, stops or turns back sharply. The view is left alone
+      const F = this.swingF,
+        Q = this.swingS,
+        want = len(wf, ws),
+        has = len(f, s),
+        k = this.burst > 0 ? 9 : want ? FLIGHT.swing * (this.drift ? 0.7 : 1) : FLIGHT.settle;
+      F.x = f;
+      Q.x = s;
+      f = spring(F, wf, k, dt);
+      s = spring(Q, ws, k, dt);
+      // swinging from ahead to sideways takes the long way round and not the short cut, which would cost it speed. Straight
+      // across is left to slow and turn back, as a pendulum does
+      const now = len(f, s),
+        keep = Math.min(has, want);
+      if (now > 1 && now < keep) {
+        const q = lerp(1, keep / now, smooth(-0.1, 0.4, (f * wf + s * ws) / (now * want)));
+        f *= q;
+        s *= q;
+      }
+      this.spool = Math.min(1, this.spool + (Math.abs(s - s0) / st.cruise) * FLIGHT.wind * (want ? 1 : 0));
+      u = damp(u, 0, grip, dt);
     } else {
       f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : braking ? FLIGHT.brake : wf > 0 ? st.thrust : wf < 0 ? st.thrust * 1.2 : st.coast, dt);
       s = damp(s, ws, grip, dt);
@@ -849,15 +871,22 @@ export class PlayerSkiff {
       sinking = wf * sp + wu < -6; // point down or hold the down key and the wind lets go
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
+    if (st.trait === 'flywheel') {
+      // lowest in the fast middle of a swing and highest where it turns back. It keeps its height close to the ground
+      const was = this.dip,
+        deep = FLIGHT.dip * smooth(5, 14, p.y - this.g) * smooth(0, 1, Math.min(1, Math.abs(s) / st.cruise));
+      this.dip = damp(this.dip, deep, 9, dt);
+      this.dipV = (this.dip - was) / dt;
+    }
     this.accel = damp(this.accel, (f - f0) / dt, 8, dt);
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
-    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station') {
+    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
       f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80));
     }
     f = Math.min(f, 98);
     v.x = -S * cp * f + C * s + S * sp * u;
-    v.y = sp * f + cp * u + this.climb + this.lift;
+    v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
     v.z = -C * cp * f - S * s + C * sp * u;
     // an open vent holds a ship that lets go in it: at full speed it is crossed in under half a second, too little to be carried
     const vent = far < 0.05 && !push && !braking ? w.ventAt(p.x, p.y, p.z) : null;
@@ -1064,14 +1093,17 @@ export class PlayerSkiff {
   /** Where to draw the hull: the last physics tick plus the unspent slice of time. */
   settle() {
     this.view.copy(this.pos).addScaledVector(this.vel, this.ahead);
+    this.dipAt = this.dip + this.dipV * this.ahead;
     this.viewYaw = this.yaw + this.yawRate * this.ahead + (this.stand?.yaw ?? 0);
   }
   /** Visual pose, thrusters, trail. dt = sim time, so hitstop freezes it too. */
   pose(dt: number) {
-    const lat = clamp(this.yawRate, -2.6, 2.6) * clamp(this.fwd / 40, 0.15, 1.4);
+    const lat = clamp(this.yawRate, -2.6, 2.6) * clamp(this.fwd / 40, 0.15, 1.4),
+      heel = this.st.trait === 'flywheel', // the Orrery leans with how fast it swings, not with the stick, so it is never jerked over
+      slide = clamp(this.side / this.st.cruise, -1.4, 1.4);
     this.roll = damp(
       this.roll,
-      lat * 0.19 + this.steer * (this.st.trait === 'stoop' ? FLIGHT.roll : 0.26) + (this.drift ? Math.sign(this.steer) * 0.12 : 0),
+      lat * 0.19 + (heel ? -slide * 0.34 : this.steer * (this.st.trait === 'stoop' ? FLIGHT.roll : 0.26)) + (this.drift ? Math.sign(this.steer) * 0.12 : 0),
       8,
       dt,
     );
@@ -1087,7 +1119,7 @@ export class PlayerSkiff {
     this.root.position.copy(this.view);
     this.root.rotation.set(
       this.pitch + Math.sin(TIME.value * 1.3) * 0.012 + this.recoil * 0.02,
-      this.viewYaw + this.driftVis * Math.sign(this.steer) * 0.1 + (this.slingT > 0 ? TAU * smooth(0, 1, 1 - this.slingT / CFG.slingTime) : 0),
+      this.viewYaw + (heel ? -slide * FLIGHT.heel : this.driftVis * Math.sign(this.steer) * 0.1) + (this.slingT > 0 ? TAU * smooth(0, 1, 1 - this.slingT / CFG.slingTime) : 0),
       this.roll +
         Math.sin(TIME.value * 1.7) * 0.015 +
         (this.rollT > 0 ? this.rollDir * TAU * smooth(0, 1, 1 - this.rollT / CFG.rollTime) : 0),
@@ -1132,6 +1164,8 @@ export class PlayerSkiff {
     m.drift = this.driftVis;
     m.turn = damp(m.turn, clamp(this.yawRate, -3, 3), 6, dt);
     m.rise = damp(m.rise, clamp(this.vel.y / 38, -1, 1), 5, dt);
+    m.side = slide;
+    m.push = damp(m.push, clamp(this.accel / 60, -1, 1), 6, dt);
     this.body.flex(m);
     const g0 = this.g;
     this.project();
@@ -1142,6 +1176,7 @@ export class PlayerSkiff {
     for (let i = 0; i < 2; i++) this.vent[i].set(0, 0, 0.25).applyMatrix4(this.pods[i].grp.matrixWorld);
     this.muzzle[0].set(-this.gunAt[0], this.gunAt[1], this.gunAt[2]).applyMatrix4(this.root.matrixWorld);
     this.muzzle[1].set(this.gunAt[0], this.gunAt[1], this.gunAt[2]).applyMatrix4(this.root.matrixWorld);
+    if (this.body.mouth) for (const q of this.muzzle) this.body.mouth.getWorldPosition(q);
     const fill = this.boost / this.st.cell,
       au = this.arcU;
     au.uFill.value = damp(au.uFill.value, fill, 14, dt);
