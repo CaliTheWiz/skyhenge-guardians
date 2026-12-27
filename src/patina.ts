@@ -247,7 +247,12 @@ const FRAG_LIGHT = /* glsl */ `
   patLight += vRune * vLook.z;
   // under the clouds the rivers light everything from beneath
   float patDeep = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, vPatW.y);
-  patLight += vec3(2.6, .62, .12) * patDeep * (.5 - .5 * patN.y) * (.35 + .65 * smoothstep(-70., ${CFG.lavaY.toFixed(1)}, vPatW.y)) * patVis;
+  patLight += vec3(2.6, .62, .12) * patDeep * (.5 - .5 * patN.y) * (.14 + .92 * (1. - smoothstep(${CFG.lavaY.toFixed(1)}, -62., vPatW.y))) * patVis;
+  #ifdef PAT_BARE
+    // rock standing in the lava is hot itself: its cracks glow, brightest at the foot
+    float patHot = patDeep * (1. - smoothstep(0., 11., vPatW.y - ${CFG.lavaY.toFixed(1)}));
+    totalEmissiveRadiance += vec3(1.15, .17, .015) * patHot * patHot * (.25 + .75 * smoothstep(.62, .34, patH));
+  #endif
   reflectedLight.indirectDiffuse += patLight * BRDF_Lambert(material.diffuseContribution);
   reflectedLight.indirectSpecular += patLight * RECIPROCAL_PI * material.specularColorBlended * (.35 + .65 * material.roughness);
 `;
