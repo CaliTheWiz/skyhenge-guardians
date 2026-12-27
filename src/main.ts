@@ -499,6 +499,7 @@ export class GameManager {
   carried = false;
   private lidTold = false;
   private leapTold = false;
+  private windTold = false;
   private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
   /** The lance's visible flash, and how charged it is. */
@@ -1698,7 +1699,7 @@ export class GameManager {
     this.warden.reset();
     this.keeper.reset();
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = false;
+    this.carried = this.lidTold = this.leapTold = this.windTold = false;
     this.tipsTold.clear();
     this.haze = 0;
     this.world.seal(false, true); // the title shows the sky open
@@ -1864,6 +1865,11 @@ export class GameManager {
     this.tipsTold.add(move);
     const tip = SERPENT_TIPS[move];
     if (tip) this.hud.toast(tip, 2600);
+  }
+  /** The first time it stops for breath, say so: this is when it is easiest to hurt. */
+  serpentWinded() {
+    if (!this.windTold) this.hud.toast('It is out of breath. Strike now', 2600);
+    this.windTold = true;
   }
   /** Burned by the serpent: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
   scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {

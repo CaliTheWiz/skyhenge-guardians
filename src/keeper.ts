@@ -152,7 +152,6 @@ export class Gatekeeper {
   readonly spot = new THREE.Vector3();
   private readonly perch = new THREE.Vector3();
   private readonly aim = new THREE.Vector3();
-  private readonly via = new THREE.Vector3();
   private first = 0;
   phase: 'off' | 'rise' | 'fight' | 'leaving' | 'free' = 'off';
   mode: Mode = 'under';
@@ -180,8 +179,13 @@ export class Gatekeeper {
   private flee = false;
   private reeled = false;
   private bit = false;
-  private passed = false;
   private crossShot = 0;
+  /** The points it flies through on its way round the arena, and which one is next. */
+  private readonly tour = Array.from({ length: 5 }, () => new THREE.Vector3());
+  private tourN = 0;
+  private stop = 0;
+  /** Seconds of rest left after its attacks: head low, out of breath, and easier to hurt. */
+  winded = 0;
   private puffT = 0;
   /** How far the jaw hangs open, how hot the throat glows, how far the head is drawn back, and how much it sways: 0 to 1. */
   private gape = 0;
@@ -431,6 +435,7 @@ export class Gatekeeper {
   /** Drops whatever it was doing. */
   private calm() {
     this.move = null;
+    this.winded = 0;
     this.plan.length = 0;
     this.hunts = 0;
     this.owed = null;
@@ -521,7 +526,7 @@ export class Gatekeeper {
     } else if (this.owed === 'hunt') {
       this.owed = null;
       this.plan = ['hunt'];
-      this.hunts = 1 + rage;
+      this.hunts = rage > 1 ? 1 : 0;
     } else {
       if (this.flee) {
         // hurt, it makes for another lake, a long way from you if there is one
@@ -537,10 +542,10 @@ export class Gatekeeper {
         this.owed = null;
       } else {
         this.plan = [this.draw()];
-        // a hunt is a run of breaches, one after another
-        if (this.plan[0] === 'hunt') this.hunts = 1 + rage;
-        // often two things in one appearance, and more often the angrier it is. A lunge carries it away, so it comes last
-        else if (this.plan[0] !== 'storm' && Math.random() < 0.3 + rage * 0.22) {
+        // a hunt is one breach right under you, or two at the end
+        if (this.plan[0] === 'hunt') this.hunts = rage > 1 ? 1 : 0;
+        // one thing at a time, until it is angry: then sometimes two. A lunge carries it away, so it comes last
+        else if (this.plan[0] !== 'storm' && Math.random() < rage * 0.2) {
           const more = this.draw(['spit', 'breath', 'lob', 'lunge']);
           if (this.plan[0] === 'lunge') this.plan.unshift(more);
           else this.plan.push(more);
@@ -595,7 +600,7 @@ export class Gatekeeper {
   hurt(p: BossPart, dmg: number) {
     p.hit = 1;
     if (p.role === 'plate') {
-      p.hp -= dmg;
+      p.hp -= dmg * (this.winded > 0 ? 1.5 : 1);
       if (p.hp > 0) return false;
       p.alive = false;
       const i = this.plates.indexOf(p);
@@ -612,7 +617,7 @@ export class Gatekeeper {
       return false;
     }
     // the shackles feed the brow crystal: full damage only lands once they are gone
-    p.hp -= dmg * (this.platesLeft ? 0.35 : 1) * (this.stun > 0 ? 1.5 : 1);
+    p.hp -= dmg * (this.platesLeft ? 0.35 : 1) * (this.stun > 0 || this.winded > 0 ? 1.5 : 1);
     if (p.hp > 0 || !p.alive) return false;
     this.phase = 'leaving';
     this.parted = false;
@@ -699,7 +704,7 @@ export class Gatekeeper {
     if (this.mode === 'under') {
       // out of sight, so it can cut straight to where it will come up; the lava boils there to warn you
       const hunt = this.plan[0] === 'hunt',
-        boil = hunt ? 1.05 - rage * 0.1 : 1.7 - rage * 0.2;
+        boil = hunt ? 1.7 : 1.5;
       g.copy(this.spot).setY(CFG.lavaY - 34);
       _a.copy(g).sub(p);
       const d = _a.length();
@@ -731,7 +736,7 @@ export class Gatekeeper {
       const high = MOVES[this.plan[0] ?? 'spit'].high;
       g.set(this.spot.x, CFG.lavaY + high + 14, this.spot.z);
       if (p.y < CFG.lavaY - 30) g.set(this.spot.x, CFG.lavaY + 4, this.spot.z);
-      pace = 50;
+      pace = 44;
       turn = 2.2;
       if (p.y > CFG.lavaY + high - 3 || this.modeT > 2.6) this.risen(skiff);
     } else if (this.mode === 'rear') {
@@ -741,31 +746,34 @@ export class Gatekeeper {
       pace = Math.min(40, 6 + d * 2.4);
       turn = 3.2;
       settle = d < 7;
-      if (this.modeT > 16 && !this.move) this.leave(skiff, false); // never stuck up there
+      if (this.modeT > 20 && !this.move) this.leave(skiff, false); // never stuck up there
     } else if (this.mode === 'lunge') {
       g.copy(this.aim);
-      pace = 96 + rage * 6;
+      pace = 74 + rage * 4;
       turn = this.modeT < 0.4 ? 1.1 : 0.25;
       if (!this.bit && live && !skiff.phased && this.mouth.distanceTo(skiff.pos) < 8.5) {
         this.bit = true;
-        game.scorch(p, 16, 46, 14);
+        game.scorch(p, 11, 46, 14);
       }
       if (_a.copy(g).sub(p).dot(this.dir) < 6 || this.modeT > 2.4 || !this.clear(this.dir, 18)) {
         this.ahead(this.dir);
         this.to('dive');
       }
     } else if (this.mode === 'cross') {
-      // through the air to other lava, by way of a point beside you, so its whole length goes past
-      const end = Math.hypot(this.spot.x - p.x, this.spot.z - p.z);
-      if (!this.passed && (Math.hypot(this.via.x - p.x, this.via.z - p.z) < 26 || this.modeT > 4)) this.passed = true;
-      if (this.passed) g.set(this.spot.x, CFG.lavaY + 30, this.spot.z);
-      else g.copy(this.via);
-      g.y += Math.sin(this.modeT * 1.5) * 9;
-      pace = 36 + rage * 4;
-      turn = 1.7;
+      // round the arena through the points of its tour, slowly and on show, then into the lava at the end of it. It only
+      // spits on the way in the last phase: flying is your time to chase it and shoot
+      const end = Math.hypot(this.spot.x - p.x, this.spot.z - p.z),
+        q = this.tour[this.stop];
+      if (this.stop < this.tourN && Math.hypot(q.x - p.x, q.z - p.z) < 24) this.stop++;
+      if (this.modeT > 17) this.stop = this.tourN;
+      if (this.stop < this.tourN) g.copy(this.tour[this.stop]);
+      else g.set(this.spot.x, CFG.lavaY + 34, this.spot.z);
+      g.y += Math.sin(this.modeT * 0.9) * 7;
+      pace = 27 + rage * 2;
+      turn = 1.25;
       weave = true;
-      if ((this.passed && end < 44) || this.modeT > 10) this.to('dive');
-      else if (this.phase === 'fight' && live && this.stun <= 0) this.strafe(dt, skiff);
+      if ((this.stop >= this.tourN && end < 44) || this.modeT > 24) this.to('dive');
+      else if (this.phase === 'fight' && live && this.stun <= 0 && rage > 1) this.strafe(dt, skiff);
     } else if (this.mode === 'dive') {
       const d = Math.hypot(this.spot.x - p.x, this.spot.z - p.z);
       // nose over early enough to go in steeply, and tighter the closer it is, so it never circles the place
@@ -821,7 +829,7 @@ export class Gatekeeper {
       if (!wet && live) {
         game.rig.shake(0.45);
         const q = skiff.pos;
-        if (this.phase === 'fight' && Math.hypot(q.x - p.x, q.z - p.z) < 23 && q.y < CFG.lavaY + 48) game.scorch(p, 9);
+        if (this.phase === 'fight' && Math.hypot(q.x - p.x, q.z - p.z) < 23 && q.y < CFG.lavaY + 48) game.scorch(p, 7);
       }
     }
     // the body follows the exact path, one mark every step
@@ -847,7 +855,7 @@ export class Gatekeeper {
       this.plan.shift();
       this.face.copy(_a.copy(s).sub(this.pos).normalize());
       this.mouth.copy(this.pos).addScaledVector(this.face, 14);
-      if (this.pos.distanceTo(s) < 140 && this.world.sight(this.pos, s)) this.volley(skiff, 3);
+      if (this.pos.distanceTo(s) < 140 && this.world.sight(this.pos, s)) this.volley(skiff, this.rage ? 3 : 1);
       this.ahead(_a.copy(s).sub(this.pos).setY(0).normalize());
       this.to('dive');
       return;
@@ -855,33 +863,52 @@ export class Gatekeeper {
     // the head comes to rest high and forward, so the neck curves up behind it
     _a.set(s.x - this.spot.x, 0, s.z - this.spot.z).setLength(17);
     this.perch.set(this.spot.x + _a.x, Math.min(this.pos.y + 9, this.world.lid - 9), this.spot.z + _a.z);
-    this.gap = 0.25;
+    this.gap = 1.1;
     this.move = null;
     this.to('rear');
+  }
+  /** Plans a flight: either a wide loop round you, or a longer one round the arena that passes beside you on the way. */
+  private chart(skiff: PlayerSkiff) {
+    const s = skiff.mark,
+      p = this.pos,
+      turn = Math.random() < 0.5 ? 1 : -1,
+      loop = Math.random() < 0.55,
+      cx = loop ? s.x : 0,
+      cz = loop ? s.z : CFG.middle,
+      from = Math.atan2(p.z - cz, p.x - cx),
+      R = loop ? rand(50, 62) : rand(125, 165),
+      add = (x: number, z: number) => {
+        // kept inside the walls, and level with where you fly
+        const out = Math.hypot(x, z - CFG.middle),
+          k = Math.min(1, (CFG.bounds - 60) / (out || 1));
+        this.tour[this.tourN++].set(x * k, clamp(s.y + rand(2, 14), CFG.lavaY + 26, this.world.lid - 16), CFG.middle + (z - CFG.middle) * k);
+      };
+    this.tourN = this.stop = 0;
+    if (!loop) {
+      const L = Math.hypot(s.x - p.x, s.z - p.z) || 1;
+      add(s.x - ((s.z - p.z) / L) * turn * 32, s.z + ((s.x - p.x) / L) * turn * 32);
+    }
+    for (let i = 1; i <= (loop ? 4 : 3); i++) add(cx + Math.cos(from + i * turn * (loop ? 1.15 : 0.8)) * R, cz + Math.sin(from + i * turn * (loop ? 1.15 : 0.8)) * R);
+    this.choose(skiff, _c.copy(this.tour[this.tourN - 1]), 0, 0);
+    this.crossShot = 0;
   }
   /** Done up here: it dives back in close by, or flies off across the canyon to other lava. */
   private leave(skiff: PlayerSkiff, cross: boolean) {
     this.move = null;
     this.reeled = false;
+    this.winded = 0;
     this.plan.length = 0;
     this.want.gape = this.want.heat = this.want.pull = 0;
     this.lookRate = 6;
-    const s = skiff.mark;
     if (cross) {
-      // past you on one side or the other, and into lava beyond
-      const side = Math.random() < 0.5 ? 1 : -1;
-      _a.set(s.x - this.pos.x, 0, s.z - this.pos.z).normalize();
-      this.via.set(s.x - _a.z * side * 30, clamp(s.y + 10, CFG.lavaY + 24, this.world.lid - 14), s.z + _a.x * side * 30);
-      this.choose(skiff, _c.copy(s).addScaledVector(_a, 70), 0, 0);
-      this.passed = false;
-      this.crossShot = 0;
+      this.chart(skiff);
       this.to('cross');
       return;
     }
     this.ahead(_a.copy(this.face).setY(0).normalize());
     this.to('dive');
   }
-  /** Three or five crescents from the mouth, fanned out and led onto your course. */
+  /** Crescents from the mouth, fanned out and led onto your course. */
   private volley(skiff: PlayerSkiff, n: number) {
     const from = this.mouth;
     this.squad.intercept(from, skiff, 0, _a);
@@ -890,7 +917,7 @@ export class Gatekeeper {
       _b.copy(_a)
         .applyAxisAngle(UP, (i - (n - 1) / 2) * 0.2)
         .add(from);
-      this.squad.launch(from, _b, this.heart, 7, 'fang').v.multiplyScalar(0.72);
+      this.squad.launch(from, _b, this.heart, 5, 'fang').v.multiplyScalar(0.6);
     }
     this.audio.spit();
     this.fx.flash(from.x, from.y, from.z, 12, 0.2, 3, 2.7, 2.2);
@@ -908,7 +935,7 @@ export class Gatekeeper {
     }
     this.crossShot += dt;
     this.want.gape = this.want.heat = 1;
-    if (this.crossShot < 0.55) return;
+    if (this.crossShot < 0.9) return;
     this.volley(skiff, 3);
     this.crossShot = -1;
     this.want.gape = this.want.heat = 0;
@@ -932,12 +959,27 @@ export class Gatekeeper {
       return;
     }
     if (this.reeled || (this.flee && !this.move)) return this.leave(skiff, false);
+    if (this.winded > 0) {
+      // out of breath: the head sinks, the jaw hangs, and it turns after you only slowly. This is your opening
+      this.winded -= dt;
+      w.gape = 0.45 + 0.2 * Math.sin(this.modeT * 7);
+      w.heat = 0;
+      w.pull = 0.15;
+      this.lookRate = 0.7;
+      if (Math.random() < 0.3) this.fx.puff(from.x, from.y, from.z, this.face.x * 5, 3, this.face.z * 5, rand(0.7, 1.1), rand(1, 1.8), 0.4, 0.34, 0.36);
+      if (this.winded <= 0) this.leave(skiff, Math.random() < 0.85);
+      return;
+    }
     if (!this.move) {
       w.gape = w.heat = w.pull = 0;
       this.lookRate = 3;
       if ((this.gap -= dt) > 0) return;
       let m = this.plan.shift();
-      if (!m) return this.leave(skiff, Math.random() < 0.45);
+      if (!m) {
+        this.winded = 3 - rage * 0.4;
+        game.serpentWinded();
+        return;
+      }
       // no room to lunge: rock stands between you
       if (m === 'lunge' && !this.clear(_d.copy(s).sub(this.pos).normalize(), Math.min(45, this.pos.distanceTo(s)))) m = 'spit';
       const d = from.distanceTo(s),
@@ -952,26 +994,26 @@ export class Gatekeeper {
       this.moveT = 0;
       this.shots = 0;
       game.serpentTip(m);
-      if (m === 'breath') this.audio.inhale(1.25);
+      if (m === 'breath') this.audio.inhale(1.7);
       if (m === 'lunge') this.audio.shriek();
       if (m === 'storm') this.audio.roar();
       return;
     }
     const T = (this.moveT += dt);
     if (this.move === 'spit') {
-      // the jaw drops and the throat lights, then a fan of crescents; twice, or three times when it is angry
-      const each = 1.2 - rage * 0.12,
+      // the jaw drops and the throat lights, then a fan of crescents: once, or twice when it is angry
+      const each = 1.8 - rage * 0.1,
         k = T - this.shots * each;
-      w.gape = smooth(0, 0.5, k);
-      w.heat = smooth(0.1, 0.8, k);
-      if (k < 0.8) return;
-      this.volley(skiff, rage ? 5 : 3);
-      if (++this.shots >= (rage > 1 ? 3 : 2)) this.done(0.7);
+      w.gape = smooth(0, 0.8, k);
+      w.heat = smooth(0.1, 1.15, k);
+      if (k < 1.15) return;
+      this.volley(skiff, rage > 1 ? 5 : 3);
+      if (++this.shots >= (rage ? 2 : 1)) this.done(1.3);
     } else if (this.move === 'breath') {
       // a long breath in, with the air streaming into its mouth, and then fire: a ragged cone that swings after you
       // slower than you can fly across it
-      const IN = 1.25,
-        OUT = 2.3 + rage * 0.35;
+      const IN = 1.7,
+        OUT = 1.9 + rage * 0.25;
       w.gape = 1;
       if (T < IN) {
         w.pull = smooth(0, IN, T) * 0.6;
@@ -987,7 +1029,7 @@ export class Gatekeeper {
       const B = T - IN;
       w.pull = -0.25;
       w.heat = 1.5;
-      this.lookRate = 0.42 + rage * 0.09;
+      this.lookRate = 0.24 + rage * 0.05;
       const F = this.face,
         reach = Math.min(MOVES.breath.reach, B * 120);
       for (this.puffT += dt * 78; this.puffT > 1; this.puffT--) {
@@ -1008,15 +1050,15 @@ export class Gatekeeper {
       _a.copy(skiff.pos).sub(from);
       const along = _a.dot(F),
         off = Math.sqrt(Math.max(0, _a.lengthSq() - along * along));
-      if (along > 3 && along < reach && off < 2.4 + along * 0.11 && !skiff.phased && this.world.sight(from, skiff.pos)) game.scorch(from, 8, 16, 6);
-      if (B > OUT) this.done(0.8);
+      if (along > 3 && along < reach && off < 2.4 + along * 0.11 && !skiff.phased && this.world.sight(from, skiff.pos)) game.scorch(from, 6, 22, 8);
+      if (B > OUT) this.done(1.4);
     } else if (this.move === 'lob' || this.move === 'storm') {
       // head back, and gobs of lava coughed up into the air to fall where you are going. A storm is the same thrown wide:
-      // a dozen of them, all round you
+      // half a dozen or more, all round you
       const storm = this.move === 'storm',
-        W = storm ? 1.5 : 0.8,
-        each = storm ? 0.3 : 0.5,
-        n = storm ? 9 + rage : 3 + rage,
+        W = storm ? 1.8 : 1.2,
+        each = storm ? 0.5 : 0.75,
+        n = storm ? 6 + rage : 2 + rage,
         k = (T - W) / each - this.shots;
       w.pull = 0.35;
       w.gape = T < W ? smooth(0, W, T) : 0.45 + 0.55 * smooth(-0.6, 0, k);
@@ -1027,16 +1069,16 @@ export class Gatekeeper {
         r = direct ? 0 : storm ? rand(12, 48) : rand(9, 20),
         lead = clamp(from.distanceTo(s) / 60, 0.8, 2.2);
       this.hurl(s.x + skiff.markV.x * lead + Math.cos(a) * r, s.z + skiff.markV.z * lead + Math.sin(a) * r, s.y);
-      if (++this.shots >= n) this.done(storm ? 1 : 0.6);
+      if (++this.shots >= n) this.done(1.4);
     } else if (this.move === 'lunge') {
       // the head draws back, jaw wide, and then it comes straight for where you are
-      const W = 1.15 - rage * 0.12;
+      const W = 1.7 - rage * 0.1;
       w.gape = 1;
       w.pull = smooth(0, W * 0.8, T);
       w.heat = 0.4;
       this.lookRate = 4;
       if (T < W) return;
-      _a.copy(s).addScaledVector(skiff.markV, 0.4).sub(this.pos);
+      _a.copy(s).addScaledVector(skiff.markV, 0.15).sub(this.pos);
       const d = _a.length();
       _a.multiplyScalar(1 / d);
       this.aim.copy(this.pos).addScaledVector(_a, d + 46);
@@ -1062,7 +1104,7 @@ export class Gatekeeper {
     const from = this.mouth,
       y = this.world.ground(x, z, near + 6),
       flat = Math.hypot(x - from.x, z - from.z),
-      time = clamp(flat / 42, 1.7, 3.6);
+      time = clamp(flat / 36, 2.2, 4);
     g.p.copy(from);
     g.to.set(x, y, z);
     g.v.set((x - from.x) / time, (y - from.y) / time + 0.5 * FALL * time, (z - from.z) / time);
@@ -1104,7 +1146,7 @@ export class Gatekeeper {
             r = Math.sqrt(Math.random()) * SPLASH;
           this.fx.spark(g.to.x + Math.cos(a) * r, g.to.y + 0.4, g.to.z + Math.sin(a) * r, 0, rand(9, 20), 0, rand(0.35, 0.6), rand(0.3, 0.6), 3.2, 1.3, 0.3, -6, 1.2);
         }
-        if (live && !skiff.phased && Math.hypot(s.x - g.to.x, s.z - g.to.z) < SPLASH && s.y > g.to.y - 3 && s.y < g.to.y + 11) game.scorch(g.to, 6, 12, 14);
+        if (live && !skiff.phased && Math.hypot(s.x - g.to.x, s.z - g.to.z) < SPLASH && s.y > g.to.y - 3 && s.y < g.to.y + 11) game.scorch(g.to, 4, 12, 14);
       }
       if (g.t < 0) continue;
       g.t += dt;
@@ -1139,7 +1181,7 @@ export class Gatekeeper {
             v = rand(5, 22);
           this.fx.spark(g.to.x, g.to.y + 1, g.to.z, Math.cos(q) * v, rand(10, 34), Math.sin(q) * v, rand(0.5, 1.1), rand(0.16, 0.4), 3.4, 1.4, 0.3, 30, 0.8);
         }
-        if (live && !skiff.phased && s.distanceTo(g.to) < SPLASH + 1.5) game.scorch(g.to, 12, 26, 20);
+        if (live && !skiff.phased && s.distanceTo(g.to) < SPLASH + 1.5) game.scorch(g.to, 8, 26, 20);
       }
     }
   }

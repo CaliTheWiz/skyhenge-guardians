@@ -109,7 +109,7 @@ export const MAX_DT = 0.05; // longest frame the simulation will accept
 export const CFG = {
   // the clock is there to push you along, not to beat you
   time: 180, // the canyon
-  keeperTime: 150, // added when the Gatekeeper rises
+  keeperTime: 180, // added when the Gatekeeper rises
   islandsTime: 180, // added when the clouds open
   bounds: 335,
   middle: -45, // z of the arena's centre
@@ -144,8 +144,8 @@ export const CFG = {
   missiles: 8,
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
-  keeperHP: 340,
-  keeperPlate: 48,
+  keeperHP: 230,
+  keeperPlate: 32,
   flankHP: 3,
   turretHP: 9,
   turretRange: 125,

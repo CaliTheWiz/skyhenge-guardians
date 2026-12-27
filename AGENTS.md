@@ -45,8 +45,8 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-27, with the rebuilt canyon and Stone Serpent, it finished 10 of 10 runs in 157 to 270 seconds, with at least
-  450 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+  2026-12-27, with the rebuilt canyon and Stone Serpent, it finished 10 of 10 runs in 152 to 287 seconds, with at least
+  340 seconds left on the clock. One run lost its hull once, at the islands. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
@@ -112,13 +112,17 @@ small on purpose:
   its shackles rather than kill, and that comes back to help in the last fight.
 - **The Stone Serpent has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
-  one or two things from its mouth, then goes under or flies off to other lava.
+  one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
 - Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
   from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another lake with a special owed.
 - Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
   The breath turns more slowly than any ship can fly across it.
+- **It is a calm fight on purpose.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes
+  half as much again. Its flights (`chart`) pass near you, last 10 to 20 seconds, and carry no attack until the shackles are
+  all gone: they are the time to chase it. Quicker, denser attacks made it a wall for anyone slower than the test pilot, so
+  try a change here with a pilot that aims badly and doesn't dodge.
 - It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
-- The test pilot frees it in 36 to 68 seconds. It took about 16 before. A person will take a good deal longer.
+- The test pilot frees it in 39 to 57 seconds. It took about 16 with the old serpent. A person will take a good deal longer.
 - The Sky Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
 ### Names
