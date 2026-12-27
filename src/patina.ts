@@ -38,7 +38,7 @@ export interface PatinaSpec {
 
 /** Dark carved obsidian, for enemies and the Warden: grime in the hollows, and gold where the edges have rubbed through. */
 export const OBSIDIAN: PatinaSpec = { wear: 1, dirt: 0.7, under: 0.7, chip: 0.3 };
-/** The Sky Titan's stone: the same, but its gold stays gold under a violet sky, or its mask and crown turn red. */
+/** The Void Titan's stone: the same, but its gold stays gold under a violet sky, or its mask and crown turn red. */
 export const REGAL: PatinaSpec = { wear: 0.9, dirt: 0.55, under: 0.7, chip: 0.3, gild: 1 };
 /** Riveted metal over gold: cages and armour plates. */
 export const PLATE: PatinaSpec = { wear: 1, dirt: 0.9, under: 1, chip: 0.6 };

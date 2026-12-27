@@ -1,4 +1,4 @@
-/* Takes pictures of everything carved in the Sky Titan's image: the Titan in each of its moods, its servants, its crystals.
+/* Takes pictures of everything carved in the Void Titan's image: the Titan in each of its moods, its servants, its crystals.
 
    node tests/titan.mjs                   all of them, into shots/titan/
    TITAN_OUT=before node tests/titan.mjs  into shots/before/, to compare two versions of the game
@@ -40,7 +40,7 @@ const SMALL = {
   bruteSlam: { who: 'brute', do: 'slam', off: [4, 0, 14] },
   crystal: { who: 'crystal', off: [2, 1.5, 15] },
   crystalCracked: { who: 'crystal', do: 'crack', off: [2, 1.5, 15] },
-  crystalSky: { who: 'crystal', n: 7, off: [3, 2, 60] },
+  crystalHigh: { who: 'crystal', n: 7, off: [3, 2, 60] },
   anchor: { who: 'node', off: [4, 2, 20] },
 };
 const poseSmall = v => {

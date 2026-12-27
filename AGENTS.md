@@ -211,6 +211,30 @@ purpose:
 - The test pilot frees it in 39 to 57 seconds. It took about 16 with the old serpent. A person will take a good deal longer.
 - The Void Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
+### The void
+
+The Void Titan, its enemies and its crystals are one family, and its opposite is the Sky Guardian. `src/titan.ts` holds the
+materials and the shapes they share.
+
+- **Void is what they are made of.** Stone and gold are armour strapped round a dark full of stars, with nobody inside. The stars
+  stay put as you fly past, so it looks like a hole into somewhere else and not a pattern on a surface. The Titan's cloak is
+  void too, every crystal has some shut inside, and the ground round a crystal has worn through to it.
+- **Void needs a bright edge.** Most of the last fight is a dark boss on a dark sky. The cold violet light along its rim and the
+  burning hem of the cloak are what keep its outline readable, so check both before dimming either.
+- **It must not look like the Shadow's bomb.** That is a small, true black ball with a bright spinning disc that bends the
+  picture. This has stars, never spins, and never bends anything.
+- **Pink means shoot here.** On the Titan only the heart is a big bright pink. Its eyes and mouth are cold white for that
+  reason. Closed doors and folded hands mean it can't be hurt; an open chest and open hands mean it can.
+- **Its hands say what comes next:** folded over the heart while it is shielded, pointing along a beam, raised to call lances,
+  drawn in before a volley, limp when it is stunned.
+- **Three signs tie the family together:** the mask, the crown of horns, and the broken wheel. The sentinel is an eye in the wheel,
+  the flanker the mask with wings, the turret a crowned head whose jaw drops to fire, and the brute carries the mask as a shield. A
+  crystal sits in the crown.
+- **Only the Titan has hands.** A brute's arms end in blocks of stone, and nothing holds a crystal in a fist.
+- Hit areas, health and timing are not tied to the models. The enemies are drawn a little larger than their carving so that
+  they show at phone size.
+- `node tests/titan.mjs` takes pictures of all of it, in every mood, into `shots/titan/`. The story's opening films the same models.
+
 ### Names
 
 - The ships, their skins and both bosses were renamed on 2026-12-26, and the bosses again on 2026-12-27: the Sky Guardian was
@@ -377,7 +401,7 @@ purpose:
   | Sky Guardian | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
   | Void Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
-  | Void Titan | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |
+  | Void Titan | Sweeping beams, falling lances | As they were, but its hands point the beams and call the lances down | | `beamWarn`, `beamFire` |
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |
@@ -464,8 +488,10 @@ purpose:
 - **Left out, on purpose:** screen-space reflections, a temporal anti-aliasing pass, and blur for each moving object. All
   three need a depth or motion buffer drawn beside the picture, which could not be checked on a real iPhone and costs most
   there. Reflections come from the game's own sky instead, and edges from multisampling plus sharpening.
-- Enemies and the Void Titan are dark stone with gold showing where edges have rubbed through. How much gold
-  is one number (`under`) in `OBSIDIAN` in `src/patina.ts`.
+- Enemies and the Void Titan wear dark stone with gold showing where edges have rubbed through. How much gold
+  is one number (`under`) in `src/patina.ts`: `REGAL` for them, `OBSIDIAN` for other dark stone. `REGAL` also has `gild`, which
+  keeps gold gold under the violet sky of the last fight, where it otherwise turns red, and stops big flat faces from
+  flashing like mirrors.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
   alone is not enough, and nor are changes too subtle to see on a phone.

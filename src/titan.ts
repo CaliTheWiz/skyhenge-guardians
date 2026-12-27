@@ -1,13 +1,13 @@
 /* SKYHENGE WARRIORS / titan.ts
-   The house style of the Void Titan (the Aether Warden in the code), and the shapes everything of its is carved from: the Titan itself (warden.ts), the enemies
-   that serve it (foes.ts, the sentinels in entities.ts) and the crystals it feeds on.
+   The house style of the Void Titan (the Aether Warden in the code), and the shapes that everything of its is carved from: the
+   Titan itself (warden.ts), the enemies that serve it (foes.ts, the sentinels in entities.ts) and its crystals.
+     void    a dark full of stars, edged in cold violet light. It is what wears the armour: there is nobody inside. It is also
+             the Titan's cloak, and what is shut in the heart of every crystal
      stone   near-black violet, in plates with a broad gold bevel
-     gold    its regalia: masks, crowns, knuckle bands and claws
+     gold    its regalia: masks, crowns, bands and claws
      pink    light from inside, and always the place to shoot
-     void    a dark full of stars, edged in cold violet light. It is what wears the armour: there is nobody inside. It is also its
-             cloak, and what is shut in the heart of every crystal
-     its signs are the mask, the crown of horns and the broken wheel: something of its always has one of them. Only the Titan
-     itself has hands
+   Its signs are the mask, the crown of horns and the broken wheel: something of its always has one of them. Only the Titan
+   itself has hands.
    Everything here faces +z. Hands point their fingers up +y with the palm toward +z. */
 import * as THREE from 'three';
 import { TAU, lerp, seeded } from './config';
