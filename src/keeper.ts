@@ -674,15 +674,17 @@ export class Gatekeeper {
     this.winded = 0;
     this.plan.length = 0;
     this.rest();
-    const fled = this.flee || !!this.owed,
-      land = this.mode === 'stand';
+    const storm = this.owed === 'storm',
+      r = Math.random();
     let kind: Site['kind'] = 'lava';
-    if (cross && !fled) {
-      // on to rock as often as into the lava, and never the same kind of place twice running. The first time it climbs, so that
-      // every fight has that in it
-      const r = Math.random();
-      kind = !this.landed ? 'wall' : land ? (r < 0.65 ? 'lava' : r < 0.8 ? 'top' : 'field') : r < 0.3 ? 'lava' : r < 0.52 ? 'wall' : r < 0.74 ? 'top' : 'field';
-      if (kind === this.lastSite) kind = 'lava';
+    // the first time it leaves by air it goes to climb, so that every fight has that in it. After that, rock as often as not,
+    // and never the same kind of place twice running. A rain of fire it likes to call down from high up
+    if (storm || (cross && !this.flee && !this.owed)) {
+      if (!this.landed) kind = 'wall';
+      else if (storm) kind = r < 0.4 ? 'top' : r < 0.7 ? 'wall' : 'field';
+      else if (this.mode === 'stand') kind = r < 0.65 ? 'lava' : r < 0.8 ? 'top' : 'field';
+      else kind = r < 0.3 ? 'lava' : r < 0.52 ? 'wall' : r < 0.74 ? 'top' : 'field';
+      if (kind === this.lastSite) kind = storm ? 'field' : 'lava';
     }
     let sites = this.sites(kind, skiff);
     if (!sites.length) sites = this.sites((kind = 'lava'), skiff);
@@ -1328,8 +1330,10 @@ export class Gatekeeper {
     this.walking = this.turning = false;
     this.plan.length = 0;
     if (this.phase === 'leaving') return;
-    this.plan = [this.draw(['spit', 'breath', 'lob', 'lunge'])];
-    if (this.top) return;
+    this.plan = [this.owed === 'storm' ? 'storm' : this.draw(['spit', 'breath', 'lob', 'lunge'])];
+    if (this.owed === 'storm') this.owed = null;
+    this.flee = this.reeled = false;
+    if (this.top || this.plan[0] === 'storm') return;
     let best = 0;
     for (let i = 0; i < 14; i++) {
       const to = this.stance + rand(-1.3, 1.3);

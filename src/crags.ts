@@ -164,7 +164,7 @@ export class Crags {
       n = _f;
     // how far out the rock is at each height, met from outside
     let last = c.r;
-    for (let y = c.top - CLIMB - 22; y < c.top - 6; y += 7) {
+    for (let y = c.top - CLIMB - 22; y < c.top - 9; y += 7) {
       let r = c.r + 13;
       for (let k = 0; k < 14; k++) {
         const d = this.near(_p.set(c.x + f.x * r, Math.max(y, c.low + 2), c.z + f.z * r), n, c);
@@ -174,10 +174,11 @@ export class Crags {
       last = Math.max(r, last * 0.72);
       at(last + WALL, y);
     }
-    at(last + WALL + 0.5, c.top);
-    at(last + WALL - 1.5, c.top + 9);
-    at(last + 4, c.top + STAND - 0.5);
-    for (let r = last - 5; r > -44; r -= 9) at(r, c.top + STAND);
+    // over the edge as close as its elbows let it, so that its claws are on the top while its hips are still on the wall
+    at(last + WALL - 0.5, c.top - 3);
+    at(last + 8.6, c.top + 6);
+    at(last + 2, c.top + STAND - 2.5);
+    for (let r = last - 6; r > -44; r -= 9) at(r, c.top + STAND);
     return out;
   }
 }

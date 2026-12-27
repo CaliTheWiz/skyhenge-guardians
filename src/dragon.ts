@@ -393,8 +393,11 @@ export class Dragon {
       look = _c.copy(k.look).normalize(),
       // it can look well over its shoulder, but not through its own back
       off = look.angleTo(fwd),
-      most = 1.95;
+      most = 1.7;
     if (off > most) look.copy(slew(fwd, look, most, up));
+    // looking back over its shoulder, there is no room left to draw its neck up as well
+    drawn *= 1 - 0.75 * smooth(0.7, 1.5, off);
+    arch *= 1 - 0.3 * smooth(0.9, 1.6, off);
     // its crown stays up, leaning with the body, whatever it looks at; looking straight along that, it keeps its own
     const top = _d.copy(Y).lerp(up, lerp(0.35, 0.75, k.foot)).normalize(),
       steep = Math.abs(top.dot(look));
@@ -468,6 +471,10 @@ export class Dragon {
         gap = S.q.angleTo(prev),
         most = 0.21;
       if (gap > most) S.q.slerp(prev, 1 - most / gap);
+      // nor all of them together so far that it comes round to its own side
+      const round = S.q.angleTo(hipsQ),
+        full = 0.35 + 1.15 * f;
+      if (round > full) S.q.slerp(hipsQ, 1 - full / round);
       if (i) {
         _a.copy(Z).applyQuaternion(prev).add(_b.copy(Z).applyQuaternion(S.q)).multiplyScalar(TAIL_GAP / 2);
         _y.copy(at).sub(_a);
