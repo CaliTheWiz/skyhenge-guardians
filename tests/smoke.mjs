@@ -48,6 +48,28 @@ export default async ({ browser, url }) => {
   check(!errors.length, 'no errors ' + errors.join(' | '));
   await context.close();
 
+  // a best time saved by an older version, together with a recording of the flight, has to survive
+  const old = await openGame(browser, url, { w: 480, h: 270, before: () => {
+      if (localStorage.getItem('skyhenge-best')) return;
+      localStorage.setItem('skyhenge-ghost-4', JSON.stringify({ v: 1, time: 171.25, splits: [20.5, 41], ship: 'phantom', flow: 4, score: 9000, path: 'AAAA' }));
+      localStorage.setItem('skyhenge-ghost-on', '0');
+    } }),
+    saves = () => old.page.evaluate(() => ({ time: game.best.time, keys: Object.keys(localStorage).filter(k => /ghost/.test(k)).length }));
+  let kept = await saves();
+  check(kept.time === 171.25 && !kept.keys, 'a best time from an older save carries over, and the recording goes');
+  await old.page.reload();
+  await old.page.waitForFunction(() => window.game);
+  kept = await saves();
+  check(kept.time === 171.25 && !kept.keys, 'and is still there the next time');
+  const beat = await old.page.evaluate(() => {
+    game.start();
+    const gap = game.best.split(21.5);
+    return [gap, game.best.finish(180), game.best.time, game.best.finish(160), game.best.time];
+  });
+  check(JSON.stringify(beat) === '[1,171.25,171.25,171.25,160]', 'only a faster run replaces it ' + JSON.stringify(beat));
+  check(!old.errors.length, 'no errors ' + old.errors.join(' | '));
+  await old.context.close();
+
   // the same build without the test handle: the game's own frame loop has to run
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');

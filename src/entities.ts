@@ -1,5 +1,5 @@
 /* SKYHENGE WARRIORS / entities.ts
-   Everything that flies, shoots or gets shot: PlayerSkiff, SentinelDrone, AetherWarden, GhostRacer and their targets. */
+   Everything that flies, shoots or gets shot: PlayerSkiff, SentinelDrone, AetherWarden and their targets. */
 import * as THREE from 'three';
 import {
   CFG,
@@ -57,8 +57,6 @@ import type {
   Cue,
   DroneKit,
   FlightInput,
-  GhostMeta,
-  GhostRun,
   Hull,
   HullMaterials,
   HullMotion,
@@ -2275,171 +2273,5 @@ export class SentinelSquad {
       m.visible = !!live[k];
       m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
     }
-  }
-}
-
-/* =====================================================================
-   GHOST RACER (10 Hz path of the best full clear, kept in localStorage)
-   ===================================================================== */
-/** Checks a saved ghost before trusting it: storage can hold anything. */
-function isGhostRun(d: unknown): d is GhostRun {
-  if (typeof d !== 'object' || d === null) return false;
-  const g = d as Partial<Record<keyof GhostRun, unknown>>;
-  return (
-    typeof g.time === 'number' &&
-    g.time > 0 &&
-    typeof g.path === 'string' &&
-    typeof g.ship === 'string' &&
-    Array.isArray(g.splits)
-  );
-}
-export class GhostRacer {
-  key: string;
-  enabled: boolean;
-  max: number;
-  rec: Int16Array<ArrayBuffer>;
-  n: number;
-  splits: number[];
-  best: (GhostRun & { data: Int16Array }) | null;
-  pp: THREE.Vector3;
-  pq: THREE.Quaternion;
-  pt: number;
-  q0: THREE.Quaternion;
-  q1: THREE.Quaternion;
-  u: { uTime: { value: number }; uA: { value: number } };
-  root: THREE.Group;
-  kinds: Record<ChassisId, THREE.Mesh>;
-
-  constructor(scene: THREE.Scene, skiff: PlayerSkiff) {
-    this.key = 'skyhenge-ghost-4';
-    this.enabled = true;
-    this.max = 4000;
-    this.rec = new Int16Array(this.max * 7);
-    this.n = 0;
-    this.splits = [];
-    this.best = null;
-    this.pp = new THREE.Vector3();
-    this.pq = new THREE.Quaternion();
-    this.pt = 0;
-    this.q0 = new THREE.Quaternion();
-    this.q1 = new THREE.Quaternion();
-    this.u = { uTime: TIME, uA: { value: 0 } };
-    const mat = hologramMaterial(this.u);
-    this.root = new THREE.Group();
-    this.root.visible = false;
-    scene.add(this.root);
-    const hologram = (k: ChassisId) => {
-      const g = new THREE.Mesh(weld(skiff.bodies[k].holo, ['position', 'normal', 'aBary']), mat);
-      g.renderOrder = 2;
-      g.visible = false;
-      this.root.add(g);
-      return g;
-    };
-    this.kinds = {
-      interceptor: hologram('interceptor'),
-      vanguard: hologram('vanguard'),
-      phantom: hologram('phantom'),
-      orrery: hologram('orrery'),
-      dragonfly: hologram('dragonfly'),
-      needle: hologram('needle'),
-    };
-    this.load();
-  }
-  load() {
-    try {
-      const d: unknown = JSON.parse(localStorage.getItem(this.key) ?? 'null');
-      if (!isGhostRun(d) || !(d.ship in this.kinds)) return;
-      const s = atob(d.path),
-        u = new Uint8Array(s.length);
-      for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i);
-      if (u.length < 280 || u.length % 14) return;
-      this.best = { ...d, data: new Int16Array(u.buffer) };
-    } catch {
-      /* storage blocked or damaged: race without a ghost */
-    }
-  }
-  begin(skiff: PlayerSkiff) {
-    this.n = 0;
-    this.pt = 0;
-    this.splits.length = 0;
-    this.pp.copy(skiff.view);
-    this.pq.copy(skiff.root.quaternion);
-    const best = this.enabled ? this.best : null;
-    this.root.visible = best !== null;
-    for (const [k, m] of Object.entries(this.kinds)) m.visible = k === best?.ship;
-    this.u.uA.value = 0;
-  }
-  stop() {
-    this.root.visible = false;
-  }
-  /** Samples land on exact tenths of a second, interpolated between frames, so playback never stutters. */
-  record(t: number, skiff: PlayerSkiff) {
-    const p = skiff.view,
-      q = skiff.root.quaternion;
-    while (this.n * 0.1 <= t && this.n < this.max) {
-      const k = clamp((this.n * 0.1 - this.pt) / Math.max(t - this.pt, 1e-6), 0, 1),
-        o = this.n * 7,
-        r = this.rec;
-      r[o] = lerp(this.pp.x, p.x, k) * 50;
-      r[o + 1] = lerp(this.pp.y, p.y, k) * 50;
-      r[o + 2] = lerp(this.pp.z, p.z, k) * 50;
-      _q1.copy(this.pq).slerp(q, k);
-      r[o + 3] = _q1.x * 32767;
-      r[o + 4] = _q1.y * 32767;
-      r[o + 5] = _q1.z * 32767;
-      r[o + 6] = _q1.w * 32767;
-      this.n++;
-    }
-    this.pp.copy(p);
-    this.pq.copy(q);
-    this.pt = t;
-  }
-  split(t: number) {
-    this.splits.push(+t.toFixed(2));
-    const b = this.best && this.best.splits;
-    return b && b[this.splits.length - 1] !== undefined ? t - b[this.splits.length - 1] : null;
-  }
-  /** Keeps the run if it is the fastest. Returns the previous best time, or null. */
-  finish(time: number, meta: GhostMeta) {
-    const old = this.best ? this.best.time : null;
-    if (old !== null && time >= old) return old;
-    const data = this.rec.slice(0, this.n * 7),
-      u = new Uint8Array(data.buffer);
-    let s = '';
-    for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
-    const d: GhostRun = { v: 1, time: +time.toFixed(2), splits: this.splits.slice(), ...meta, path: btoa(s) };
-    this.best = { ...d, data };
-    try {
-      localStorage.setItem(this.key, JSON.stringify(d));
-    } catch {
-      /* keep it for this session only */
-    }
-    return old;
-  }
-  /** Catmull-Rom through four recorded samples of one coordinate. */
-  curve(d: Int16Array, N: number, i: number, k: number, c: number) {
-    const a = d[Math.max(i - 1, 0) * 7 + c] / 50,
-      b = d[i * 7 + c] / 50,
-      e = d[Math.min(i + 1, N - 1) * 7 + c] / 50,
-      g = d[Math.min(i + 2, N - 1) * 7 + c] / 50;
-    return b + 0.5 * k * (e - a + k * (2 * a - 5 * b + 4 * e - g + k * (3 * (b - e) + g - a)));
-  }
-  update(t: number, skiff: PlayerSkiff, dt: number) {
-    if (!this.root.visible || !this.best) return;
-    const d = this.best.data,
-      N = d.length / 7,
-      f = Math.min(t * 10, N - 1.001),
-      i = Math.floor(f),
-      k = f - i;
-    this.root.position.set(this.curve(d, N, i, k, 0), this.curve(d, N, i, k, 1), this.curve(d, N, i, k, 2));
-    const o = i * 7,
-      m = Math.min(i + 1, N - 1) * 7;
-    this.q0.set(d[o + 3], d[o + 4], d[o + 5], d[o + 6]).normalize();
-    this.q1.set(d[m + 3], d[m + 4], d[m + 5], d[m + 6]).normalize();
-    this.root.quaternion.copy(this.q0.slerp(this.q1, k));
-    const done = t * 10 > N - 1,
-      near = smooth(2, 7, this.root.position.distanceTo(skiff.pos));
-    this.u.uA.value = damp(this.u.uA.value, done ? 0 : near, 4, dt);
-    if (done && this.u.uA.value < 0.02) this.root.visible = false;
   }
 }

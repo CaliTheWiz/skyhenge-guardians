@@ -1116,12 +1116,6 @@ export class AudioEngine {
       this.hiss('bandpass', 900, 5200, 0.3, 0.16, 2, 0.5);
     }
   }
-  shutter() {
-    if (this.ctx) {
-      this.hiss('highpass', 4200, 6000, 0.035, 0.3);
-      this.tone('square', 210, 120, 0.04, 0.12, { at: 0.05 });
-    }
-  }
   medal() {
     if (this.ctx)
       [0, 7, 12, 16, 19].forEach((n, i) => {
