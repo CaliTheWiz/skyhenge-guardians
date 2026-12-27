@@ -45,6 +45,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
   shrunken picture looks hazy.
+- `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, speed rings and wind columns, close up and
+  through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
   to show a change moving.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
@@ -385,6 +387,30 @@ purpose:
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
 
+### Pickups, rings and wind
+
+- Bomb charges, sealed shells and jars of ether are in `src/pickups.ts`. **They have to belong to the ruins and still stand
+  out from them.** They used to be plain glowing shapes (a flat blue ball in a hoop, a green cylinder in a cage), which
+  looked unfinished beside carved ships and stonework. Now each is stone and gold round a light, and its light falls on the
+  stone.
+
+  | Thing | Shape | What it tells you by moving |
+  | --- | --- | --- |
+  | Bomb charge | A tall crystal between six gold claws, five rune stones circling it | The claws open as you come near. Taken, the crystal flies into the ship and the stones scatter; they come home and their runes light one by one as a new crystal grows, so you can see how soon it is back |
+  | Sealed shell | A dome of 28 fitted plates | Loses plates with every hit, so you can see how much is left |
+  | Jar of ether (`Barrel` in the code) | A jar with two handles, green ether bubbling in its belly | Lit, it boils and swells. It goes up as a crown of eight tongues that fall where the blast reaches |
+  | Speed ring | Stone blocks banded in gold, runes on both faces | Turns gold as you pass through |
+  | Wind column | Ribbons winding upward | Which way it carries you |
+
+- **None of them may hide the fight.** A jar going up close by used to turn the whole screen yellow-green, because it was one big
+  ball of light, and jars stand in clusters that go off together. Now its light is in thin streams under the glow threshold. For
+  the same reason a charge no longer throws a bubble round the ship when it is collected, its scattering stones shrink as they
+  fly, because the camera is right behind the ship, and a speed ring's flare fades close to the lens.
+- A charge has to be found from across the map. Its halo never gets smaller than a set size on screen, and it is partly laid over
+  the picture instead of only added: added light turns white against this game's bright sky, and a white spark there is lost.
+- The wind columns were a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
+  the near side's ribbons are drawn, because both sides together cross into a lattice.
+
 ### Lighting and materials
 
 - Big games make lighting and textures sit together by treating every surface the same way, so every lit thing goes through
@@ -450,6 +476,9 @@ purpose:
 - **A rhythm is counted up, never the clock times a rate that changes.** The ray skin's wing beat was `time * (rate that
   follows speed)`, so every change of speed threw the wings to a new place in their stroke, worse the longer the game had
   been open. It showed as a flutter once the Shadow began to glide. Add `dt * rate` to a counter each frame instead.
+- **An angle worked out per corner breaks where it wraps.** `atan` jumps from one end of its range to the other inside one
+  strip of a cylinder, and the whole pattern gets squeezed into that strip as a hard vertical line. Pass the direction
+  along and take the angle in the fragment shader, as `draftMaterial` does.
 - **Drawing is batched.** Repeated objects go through `PropBatch` in `src/world.ts`, and shots, sparks and pickups are pooled.
   Create objects once and reuse them, or phones stutter.
 - **GitHub Pages ignores `public/_headers`.** It only does something on hosts such as Netlify or Cloudflare Pages.

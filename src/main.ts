@@ -3596,7 +3596,7 @@ export class GameManager {
     const s = this.skiff,
       p = b.p,
       d = p.distanceTo(s.pos);
-    this.bay.gout(p, p.y - 1.1);
+    this.bay.pickups.gout(p, p.y - 1.1);
     this.audio.boom(p.x, p.z);
     this.earn(50);
     this.detonate(p, UPWARD, CFG.barrelBlast, CFG.barrelCore, 12);
@@ -3637,7 +3637,7 @@ export class GameManager {
       );
     for (let i = 0; i < 10; i++)
       this.fx.puff(x, y, z, rand(-9, 9), rand(0, 8), rand(-9, 9), rand(0.5, 1.1), rand(0.9, 1.9), 0.8, 0.68, 0.55);
-    this.fx.flash(x, y, z, 9, 0.2, 0.7, 1.4, 3.4);
+    this.fx.flash(x, y, z, 5, 0.18, 0.7, 1.4, 3.4);
   }
   /** One target's share of a blast. True if it broke. */
   blastHit(c: Target, full: boolean, p: THREE.Vector3, coreDamage: number) {
@@ -3694,11 +3694,8 @@ export class GameManager {
   stow(c: Charge) {
     if (this.charges >= CFG.chargeMax) return;
     this.charges++;
-    this.bay.take(c);
-    const { x, y, z } = c.p;
+    this.bay.pickups.take(c);
     this.audio.cell(this.charges);
-    this.fx.flash(x, y, z, 8, 0.2, 0.9, 1.8, 4.4);
-    this.fx.shock(x, y, z, 7, 0.3, 0.6, 1.3, 3.8, false);
     this.hud.call(this.charges >= CFG.chargeMax ? 'CHARGES FULL' : '+BOMB CHARGE', 'flow');
     this.earn(100);
   }
@@ -4007,7 +4004,8 @@ export class GameManager {
     this.warden.update(them, s, this, playing);
     this.keeper.update(them, s, this, playing);
     this.souls.update(dt, s, this.onTake || (this.onTake = (o: Soul) => this.take(o)));
-    this.bay.update(dt, this.acc, TIME.value);
+    this.bay.update(dt, this.acc, TIME.value, this.skiff.pos);
+    this.bay.pickups.hush(this.phase === STATE.TITLE ? this.camera.position : null);
     const windy = s.lift > 12;
     if (windy !== this.windy && playing) {
       if (windy) this.audio.whoosh(0.5);
