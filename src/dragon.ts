@@ -640,8 +640,8 @@ export class Dragon {
       snap = l.fore ? k.snap : k.snap * 0.4;
     _a.set(
       want[0] + (Math.sin(T * 0.9 + i * 2) * 0.7 + rear * Math.sin(pawing * 0.6) * 0.9) * idle + tense * 1.6 + snap * 2,
-      want[1] + (Math.sin(swimming) * 1.5 + rear * Math.cos(pawing) * 2) * idle + tense * 4 + snap * 2.5 + clamp(drag.y, -3.5, 3.5),
-      want[2] + (Math.cos(swimming) * 2 * (1 - rear) + rear * Math.sin(pawing) * 2.8) * idle - tense * 2.5 + snap * 5 + clamp(drag.z, -4, 4),
+      want[1] + (Math.sin(swimming) * 1.5 + rear * Math.cos(pawing) * 2) * idle + tense * 2.6 + snap * 2 + clamp(drag.y, -3.5, 3.5),
+      want[2] + (Math.cos(swimming) * 2 * (1 - rear) + rear * Math.sin(pawing) * 2.8) * idle + tense * 1.5 + snap * 4.5 + clamp(drag.z, -4, 4),
     );
     _b.set(...pose.hock).normalize();
     if (cut) {
@@ -712,7 +712,7 @@ export class Dragon {
     if (!l.fore) end.addScaledVector(hock, -R[2]);
     const d = V2[9].subVectors(end, hip),
       far = d.length(),
-      r = clamp(far, (R[0] + R[1]) * 0.44, (R[0] + R[1]) * 0.985); // folded any tighter, the flesh of it would fold up too
+      r = clamp(far, (R[0] + R[1]) * 0.58, (R[0] + R[1]) * 0.985); // folded any tighter, the flesh of it would fold up too
     d.multiplyScalar(1 / (far || 1));
     const c = clamp((R[0] * R[0] + r * r - R[1] * R[1]) / (2 * R[0] * r), -1, 1),
       // elbows go back, knees go forward, and both a little out

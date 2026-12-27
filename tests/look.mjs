@@ -35,7 +35,7 @@ export const VIEWS = {
   keeperFight: { play: ['keeper', 420] },
   wardenFight: { play: ['warden', 520] },
   // look: after playing, the camera goes to an offset from something in the game and looks at it
-  serpent: { play: ['keeper', 420], look: ['game.keeper.pos', [13, 4, 20], 50] },
+  guardian: { play: ['keeper', 420], look: ['game.keeper.pos', [13, 4, 20], 50] },
   warden: { play: ['warden', 300], look: ['game.warden.root.position', [24, 4, 36], 55] },
   foe: { play: ['islands', 240], look: ['(game.foes.list.find(f => f.alive && f.kind !== "turret") ?? game.foes.list.find(f => f.alive)).pos', [4.5, 1.6, 6.5], 50] },
   turret: { play: ['islands', 240], look: ['game.foes.list.find(f => f.alive && f.kind === "turret").pos', [4.5, 2.4, 6.5], 50] },
