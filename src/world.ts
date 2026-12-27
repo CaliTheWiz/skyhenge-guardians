@@ -26,7 +26,7 @@ import { Vents } from './vents';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, ISLETS, KEEPER, LINKS, RIVER_RINGS, ROOSTS, SHELLS, TURRETS, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, ISLETS, KEEPER, LINKS, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -1928,9 +1928,10 @@ export class WorldBuilder {
             z = Math.sin(a) * d + CFG.middle,
             deep = this.lavaDepth(x, z);
           if (deep < -2.5 || this.roof(x, z, -112) < Infinity || ROOSTS.some(q => len(q[0] - x, q[1] - z) < q[2] + 34)) continue;
+          if (this.colliders.some(c => c.low < CFG.seaY - 20 && len(c.x - x, c.z - z) < c.r + 11)) continue;
           if (this.lanes.some(q => this.inLane(q, x, z, clear * 0.5) > 0) || this.drafts.some(q => len(q.x - x, q.z - z) < q.r + clear + 6)) continue;
           if (CRYSTALS.slice(0, CANYON).some(q => len(q[0] - x, q[1] - z) < 30 + clear) || TURRETS.some(q => q[2] < 0 && len(q[0] - x, q[1] - z) < 14 + clear)) continue;
-          if (len(KEEPER[0] - x, KEEPER[2] - z) < 40 || list.some(q => len(q.x - x, q.z - z) < (q.kind === kind ? apart : 24))) continue;
+          if (len(riverA(START_Z) - x, START_Z - z) < 80 || len(KEEPER[0] - x, KEEPER[2] - z) < 125 || list.some(q => len(q.x - x, q.z - z) < (q.kind === kind ? apart : 24))) continue;
           made++;
           list.push({ x, y: this.floor(x, z) - 0.5, z, kind, tall: kind ? 62 + rng() * 14 : 24 + rng() * 14, wide: kind ? 7 + rng() * 2.5 : 4.4 + rng() * 2 });
         }
