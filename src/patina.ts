@@ -176,6 +176,7 @@ const FRAG_PARS = /* glsl */ `
 /** Runs where the base colour is settled: works out the layers and paints them into the colour. */
 const FRAG_COLOUR = /* glsl */ `
   #include <color_fragment>
+  vec3 patLook = clamp(vLook, 0., 1.); // along the rim of a facet seen edge on it can come in far outside its range
   float patH = texture2D(bumpMap, vBumpMapUv).r;
   diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH);
   vec3 patN = normalize(cross(dFdx(vPatW), dFdy(vPatW)));
@@ -194,7 +195,7 @@ const FRAG_COLOUR = /* glsl */ `
     float patFoot = (1. - patG.r) * patOn * exp(-max(patUp, 0.) * .7);
     patFoot *= mix(.3, 1., smoothstep(.3, .05, patUp) * smoothstep(.45, .85, patN.y)); // in full only on the ground itself
   #endif
-  float patOcc = 1. - (1. - vLook.x) * (1. - patFoot);
+  float patOcc = 1. - (1. - patLook.x) * (1. - patFoot);
   // --- layers ---
   #ifdef PAT_BARE
     // open ground has no edges to wear and nothing to gild: it takes the baked light and a little grime, and that is all
@@ -210,7 +211,7 @@ const FRAG_COLOUR = /* glsl */ `
   float patWear = smoothstep(.5, .8, patNear * 1.15 + patChip) * uPatSurf.w;
   // grime and moss climb a little way up whatever stands on the island
   float patClimb = patOn * exp(-max(patUp, 0.) * .9) * uPatMix.x;
-  float patGold = max(vLook.y, uPatSurf.z);
+  float patGold = max(patLook.y, uPatSurf.z);
   float patStreak = texture2D(bumpMap, vec2((vPatW.x + vPatW.z) * .31, vPatW.y * .017)).g;
   float patDirt = clamp(patOcc * 1.1 + patClimb * .55 + (1. - patH) * .6 + (patStreak - .86) * 2.2 * (1. - abs(patN.y)) - .62, 0., .8) * uPatMix.y * (1. - patWear);
   float patMoss = smoothstep(.62, .86, patWide * .5 + max(patN.y, 0.) * .35 + patOcc * .55 + patClimb * .3 + (1. - patH) * .12) * uPatMix.x * (1. - patGold) * (1. - patWear);
@@ -249,7 +250,7 @@ const FRAG_LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse *= patVis;
   reflectedLight.indirectSpecular *= patVis * patVis;
   // tight creases lose some sun as well, which is what plants an object on the ground
-  float patSun = (1. - vLook.x * .6) * (1. - patFoot * .75);
+  float patSun = (1. - patLook.x * .6) * (1. - patFoot * .75);
   reflectedLight.directDiffuse *= patSun;
   // gold may glint, but a glint is small: left alone, one facet catching the low sun blooms across the whole screen
   reflectedLight.directSpecular = min(reflectedLight.directSpecular * patSun, vec3(1.8));
@@ -263,7 +264,7 @@ const FRAG_LIGHT = /* glsl */ `
   // is the lava, which lights the rock beside the rivers and fades as the walls climb
   float patGlow = patG.a * patG.a * patOn;
   patLight += mix(uPatRune * smoothstep(64., 46., patUp), vec3(8., 3., .62) * exp(-max(patUp, 0.) * .05) * (.6 - .4 * patN.y), patLava) * patGlow;
-  patLight += vRune * vLook.z;
+  patLight += vRune * patLook.z;
   #ifndef PAT_BARE
     patLight += vec3(1.5, 2.1, 1.5) * uPatGild * patGold * patVis * (.34 + .66 * max(uPatEcl, smoothstep(-34., -50., vPatW.y) * .6)) * (.42 + .58 * smoothstep(-.6, .9, patN.y + .35 * patN.x));
   #endif
