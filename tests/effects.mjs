@@ -111,6 +111,37 @@ export default async ({ browser, url }) => {
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }
+  // the Stone Serpent's attacks, each caught in the act from a ship hovering over the great lake
+  for (const [move, at] of [['breath', 2.1], ['lob', 1.6], ['lunge', 1], ['storm', 3]]) {
+    await page.evaluate(
+      ([move, at]) => {
+        game.checkpoint = { score: 0, at: 'keeper' };
+        game.start(true);
+        const k = game.keeper,
+          s = game.skiff,
+          wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
+          step = () => {
+            s.hull = s.st.hull;
+            s.pos.set(-8, -100, 2);
+            s.vel.set(0, 0, 0);
+            const e = game.rig.eye,
+              f = k.head.position,
+              x = f.x - e.x,
+              z = f.z - e.z;
+            game.rig.gaze(-wrap(Math.atan2(-x, -z) - game.rig.yaw) * 0.3, (Math.atan2(Math.max(f.y, -112) - e.y, Math.hypot(x, z)) - 0.08 - game.rig.pitch) * 0.3);
+            game.tick(1 / 60);
+          };
+        k.spot.set(-14, -128, -62);
+        k.lay(-14, -188, -62, 0, 1, 0);
+        k.plan = [move];
+        for (let i = 0; i < 600 && k.move !== move; i++) step();
+        for (let i = 0; i < at * 60; i++) step();
+        game.draw();
+      },
+      [move, at],
+    );
+    await shot(page, `effects-serpent-${move}`);
+  }
   check(!errors.length, 'effects: every shot, bomb, Space move and boost was set off with no errors ' + errors.join(' | '));
   await context.close();
 };

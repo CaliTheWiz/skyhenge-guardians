@@ -22,7 +22,7 @@ import {
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LINKS, RIVER_RINGS, SHELLS, TURRETS, riverA, riverB } from './layout';
+import { BARRELS, CRYSTALS, DRAFTS, ISLANDS, KEEPER, LAKES, LINKS, RIVER_RINGS, SHELLS, TURRETS, moat, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -499,7 +499,7 @@ export class WorldBuilder {
     for (const [x, z, , roam, under, fly] of CRYSTALS) if (fly === undefined) this.keep(x, z, roam + 9, under);
     for (const d of this.drafts) for (const isl of this.islands) this.keep(d.x, d.z, d.r + 4, isl.base + 30);
     for (const d of this.drafts) this.keep(d.x, d.z, d.r + 5, -90);
-    this.keep(KEEPER[0], KEEPER[2], 48, -60);
+    this.keep(KEEPER[0], KEEPER[2], 24, -60);
     for (const [x, z, under] of TURRETS) this.keep(x, z, 4, under);
     for (const [x, z, under] of BARRELS) this.keep(x, z, 6, under);
     for (const [x, z, under] of SHELLS) this.keep(x, z, 5, under);
@@ -590,6 +590,14 @@ export class WorldBuilder {
   }
   /** Height of the canyon floor, on the same triangles that are drawn. */
   floor(x: number, z: number) {
+    return Math.max(this.bedAt(x, z), CFG.lavaY);
+  }
+  /** How deep the lava is at a point: zero or less on dry rock, and deeper the further it is from any shore. */
+  lavaDepth(x: number, z: number) {
+    return CFG.lavaY - this.bedAt(x, z);
+  }
+  /** The rock itself, which lies under the lava in the rivers and lakes. */
+  private bedAt(x: number, z: number) {
     const { n, size } = FLOOR,
       u = clamp((x / size + 0.5) * (n - 1), 0, n - 1.001),
       v = clamp(((z - CFG.middle) / size + 0.5) * (n - 1), 0, n - 1.001),
@@ -603,7 +611,7 @@ export class WorldBuilder {
         fu + fv < 1
           ? b[o] + (b[o + 1] - b[o]) * fu + (b[o + n] - b[o]) * fv
           : b[o + n + 1] + (b[o + n] - b[o + n + 1]) * (1 - fu) + (b[o + 1] - b[o + n + 1]) * (1 - fv);
-    return Math.max(h, CFG.lavaY);
+    return h;
   }
   /** The surface below a point: the highest one it is above, or has only just sunk into. Several can be stacked over the same spot. */
   ground(x: number, z: number, y: number) {
@@ -730,25 +738,42 @@ export class WorldBuilder {
       C = Math.cos(yaw);
     return smooth(25 + pad, 13 + pad, Math.abs(dx * C - dz * S)) * smooth(62 + pad, 46 + pad, Math.abs(dx * S + dz * C));
   }
-  /** Shapes the canyon: broken ledges, two winding rivers, and walls that close it in under the clouds. */
+  /** Shapes the canyon: stepped ledges and mesas, two winding rivers, a ring of lava with a lake wherever it meets a river,
+      a great lake in the middle, and walls that close it all in under the clouds. Under the three shelves the floor is left
+      as it always was, because the caverns there are built to it. */
   carve() {
-    const { n, size, bed, river, rim } = FLOOR;
+    const { n, size, bed, river, rim } = FLOOR,
+      shelves = this.islands.filter(i => i.kind === 'shelf');
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
         const x = (i / (n - 1) - 0.5) * size,
           z = (j / (n - 1) - 0.5) * size + CFG.middle;
+        let open = 1;
+        for (const s of shelves) open = Math.min(open, smooth(s.R * 0.92, s.R * 1.24, len(x - s.x, z - s.z)));
         let h = bed + (fbm(x * 0.013 + 5, z * 0.013) - 0.5) * 30 + (fbm(x * 0.05 + 7, z * 0.05) - 0.5) * 9;
-        h = lerp(h, Math.round(h / 7) * 7, 0.6);
+        // tables of high ground and shallow basins between them, so the floor has places to climb over and drop into
+        const lift = fbm(x * 0.0075 + 31, z * 0.0075 + 17);
+        h += (smooth(0.54, 0.6, lift) * 15 - smooth(0.46, 0.38, lift) * 5) * open;
+        h = lerp(h, Math.round(h / 7) * 7, lerp(0.6, 0.82, open));
         const a = Math.abs(x - riverA(z)) * 0.9,
-          b = Math.abs(z - riverB(x)) * 0.9;
-        h = lerp(h, river, Math.max(smooth(34, 13, a), smooth(30, 11, b)));
+          b = Math.abs(z - riverB(x)) * 0.9,
+          out = len(x, z - CFG.middle),
+          ragged = (fbm(x * 0.028 + 11, z * 0.028 + 2) - 0.5) * 2;
+        let wet = smooth(27, 9, Math.abs(out - moat(Math.atan2(z - CFG.middle, x))) + ragged * 7);
+        for (const [lx, lz, lr] of LAKES) wet = Math.max(wet, smooth(lr + 9, lr - 9, len(x - lx, z - lz) + ragged * 15));
+        wet *= open;
+        h = lerp(h, river, Math.max(smooth(34, 13, a), smooth(30, 11, b), wet));
         for (const l of this.lanes) h = lerp(h, l[3], this.inLane(l, x, z));
-        const r = len(x, z - CFG.middle) + (fbm(x * 0.02, z * 0.02 + 8) - 0.5) * 90;
+        const r = out + (fbm(x * 0.02, z * 0.02 + 8) - 0.5) * 90;
         this.bed[j * n + i] = Math.min(lerp(h, rim, smooth(CFG.bounds - 25, CFG.bounds + 85, r)), rim);
       }
   }
   /** The canyon floor, its rivers, freestanding rock towers, and the pillars that hold up the shelves. */
   canyon() {
+    // the canyon draws from a generator of its own, and the shared one is moved on by as many numbers as the canyon used
+    // to take from it, so that reshaping the floor leaves every island's grass, clouds and birds where they were
+    const shared = this.rng;
+    this.rng = seeded(9041);
     const { n, size } = FLOOR,
       rng = this.rng,
       cell = size / (n - 1),
@@ -831,7 +856,66 @@ export class WorldBuilder {
       made++;
       tower(x, z, r, y - 4, y + 22 + rng() * 40, 0.8);
     }
+    // rock stacks standing in the lakes: cover in the middle of open lava
+    LAKES.forEach(([lx, lz, lr], i) => {
+      for (let k = 0, made = 0; k < 60 && made < (i ? 3 : 7); k++) {
+        const a = rng() * TAU,
+          d = lerp(0.3, 0.86, rng()) * lr,
+          x = lx + Math.cos(a) * d,
+          z = lz + Math.sin(a) * d,
+          r = 3.6 + rng() * 3.6;
+        if (
+          this.bed[Math.round(((z - CFG.middle) / size + 0.5) * (n - 1)) * n + Math.round((x / size + 0.5) * (n - 1))] > CFG.lavaY - 4 ||
+          this.lanes.some(q => this.inLane(q, x, z, r + 6) > 0) ||
+          this.drafts.some(q => len(q.x - x, q.z - z) < q.r + r + 12) ||
+          !this.free(x, z, r + 13)
+        )
+          continue;
+        made++;
+        tower(x, z, r, CFG.lavaY - 7, CFG.lavaY + 13 + rng() * 30, 0.7);
+      }
+    });
     this.still.cliff.push(b.build());
+    // what was built down here: tall rune stones standing guard round the great lake, and a broken colonnade on the shore
+    // of each of the others
+    const ruin = new GeoBatch(rng),
+      glyph = new GeoBatch(rng),
+      [hx, hz, hr] = LAKES[0],
+      dry = (x: number, z: number, pad: number) =>
+        this.roof(x, z, -112) === Infinity &&
+        !this.lanes.some(q => this.inLane(q, x, z, pad) > 0) &&
+        !this.drafts.some(q => len(q.x - x, q.z - z) < q.r + pad + 4) &&
+        this.free(x, z, pad);
+    ruin.patina = true;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU + 0.2;
+      for (let out = hr + 2; out < hr + 40; out += 4) {
+        const x = hx + Math.cos(a) * out,
+          z = hz + Math.sin(a) * out;
+        if (this.floor(x, z) < CFG.lavaY + 2 || !dry(x, z, 7)) continue;
+        this.monolith(ruin, glyph, x, z, 24 + rng() * 12, 3.3 + rng() * 0.8, true);
+        break;
+      }
+    }
+    for (const [lx, lz, lr] of LAKES.slice(1)) {
+      const a0 = Math.atan2(lz - CFG.middle, lx) + (rng() - 0.5),
+        N = 7;
+      for (let k = 0; k < N; k++) {
+        const a = a0 + (k - (N - 1) / 2) * 0.24;
+        for (let out = lr + 4; out < lr + 34; out += 4) {
+          const x = lx + Math.cos(a) * out,
+            z = lz + Math.sin(a) * out;
+          if (this.floor(x, z) < CFG.lavaY + 2 || !dry(x, z, 4)) continue;
+          const broken = rng() < 0.45;
+          this.column(ruin, x, z, broken ? 5 + rng() * 7 : 17, 1.7, broken);
+          break;
+        }
+      }
+    }
+    this.still.ruin.push(ruin.build());
+    this.still.glyph.push(glyph.build());
+    this.rng = shared;
+    for (let k = 0; k < 42480; k++) shared();
   }
 
   sky() {

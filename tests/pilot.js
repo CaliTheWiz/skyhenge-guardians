@@ -143,7 +143,7 @@
   const objective = (g, was) => {
     const p = g.skiff.pos,
       nearest = list => list.reduce((b, c) => (!b || dist(c.pos, p) - (c === was ? 25 : 0) < dist(b.pos, p) - (b === was ? 25 : 0) ? c : b), null);
-    if (g.stage === 'keeper') return nearest(g.keeper.plates.filter(c => c.alive)) ?? (g.keeper.heart.alive ? g.keeper.heart : { pos: { x: -30, y: -78, z: -70 }, wait: true });
+    if (g.stage === 'keeper') return nearest(g.keeper.plates.filter(c => c.alive)) ?? (g.keeper.heart.alive ? g.keeper.heart : { pos: { x: g.keeper.focus.x, y: -84, z: g.keeper.focus.z }, wait: true });
     if (g.stage === 'warden') {
       const w = g.warden;
       return nearest(w.nodes.filter(n => n.alive)) ?? (w.core.alive ? w.core : { pos: w.home, wait: true });
