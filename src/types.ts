@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
 import type { Foe } from './foes';
+import type { BlackHole, LittleSun } from './heavens';
 import type { Prop, PropBatch } from './world';
 
 /* ---------- game flow ---------- */
@@ -224,6 +225,9 @@ export interface Bomb extends PoolableEntity {
   readonly hoops: readonly Prop[];
   /** The Scarab's siege bomb is a lump of rock, not a ball of light. */
   readonly rock: Prop;
+  /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
+  sun: LittleSun | null;
+  hole: BlackHole | null;
 }
 /** A bomb charge waiting to be picked up. */
 export interface Charge {

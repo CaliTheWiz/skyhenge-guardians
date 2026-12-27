@@ -42,6 +42,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
   shrunken picture looks hazy.
+- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
+  to show a change moving.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
@@ -216,8 +218,8 @@ purpose:
   | --- | --- | --- | --- | --- | --- |
   | Arrow | Long bolts, `pew` | A small pod that opens (`fan`) into eight corkscrewing seekers | Each seeker pops (`seeker`) | The hex shell, `roll` | Fire out the back |
   | Hammer | Tumbling lumps of shot shedding embers, `scatter` | A dark rock in two glowing bands, smoking | A fireball, thrown rock and dust | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
-  | Shadow | A ray, `lance` | A black speck in a flat spinning disc, which widens as it pulls (`well`) | Falls in to a point, then two thin jets | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
-  | Halo | A beam, `sear` | A bright ball in two slow orbits, throwing spikes (`sunHum`) | Straight rays inside one flat ring | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
+  | Shadow | A ray, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
+  | Halo | A beam, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of arcs | A bolt down from the sky, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
 
   | Enemy | Attack | Shape | Moves | Sound |
@@ -234,6 +236,19 @@ purpose:
 
 - Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/entities.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
+  The little sun and the black hole are drawn in `src/heavens.ts`.
+- **The sun and the black hole were rebuilt first, as a test of style** for the other attacks. Only the look changed: reach,
+  damage and timing are as they were. What was learned on the way:
+  - **You must be able to see the fight behind an attack.** The first rebuild was nearly twice this size with wide glow, and
+    the hanging sun changed 11 to 16% of a phone's screen from 52 m, its burst a third. Now the hanging sun is about 1 to 4%, the
+    hole about 1%, and the bursts stay under 7%. The glow, rays and bending count as much as the ball. Close by, both are drawn smaller so
+    they never fill the view (`SUN_LOOKS` and `HOLE_LOOKS` in `src/heavens.ts`).
+  - **Keep big bright things just under the glow threshold.** The sun was first drawn far brighter, and the glow pass
+    flooded the whole view: up close there was only white, and from 60 m no ball at all. Dimmer, it looks hotter.
+  - A thing that glows needs a darker edge than its own halo, or it melts into this game's bright sky. The sun reddens toward its
+    edge, and the sky dims a little round both.
+  - The bending and the shimmer are a few lines in the grade pass, worked out from where the thing is on screen. They cost
+    nothing when neither is in view, and are hidden when rock is in the way. With reduced motion on, the shimmer is off.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
