@@ -1,0 +1,430 @@
+/* SKYHENGE WARRIORS / titan.ts
+   The house style of the Sky Titan, and the shapes everything of its is carved from: the Titan itself (warden.ts), the enemies
+   that serve it (foes.ts, the sentinels in entities.ts) and the crystals it feeds on.
+     stone   near-black violet, in plates with a broad gold bevel
+     gold    its regalia: masks, crowns, knuckle bands and claws
+     pink    light from inside, and always the place to shoot
+     blue    the daylight sky it stole: worn as a cloak, and caught in the heart of every crystal
+     the grip and the mask are its two signs: something of its always has one or the other
+   Everything here faces +z. Hands point their fingers up +y with the palm toward +z. */
+import * as THREE from 'three';
+import { TAU, lerp, seeded } from './config';
+import { GL_NOISE, SURFACE, TIME } from './textures';
+import { GeoBatch, M, box, cyl, loft } from './world';
+import type { Section } from './types';
+
+export const REGALIA = {
+  /** Its stone, from the hollows to the plates that catch the light. */
+  deep: 0x171026,
+  stone: 0x2c2148,
+  plate: 0x4a3a72,
+  lit: 0x6a559e,
+  /** Its light. Hot pink means shoot here. */
+  pink: [2.3, 0.28, 0.95] as const,
+};
+const GOLD = { gold: 1, jitter: 0.1 };
+const _k = new THREE.Color();
+const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
+const oct = () => new THREE.OctahedronGeometry(1, 0);
+
+/** A batch whose parts can be marked as solid gold. */
+export function carving(seed: number, scale = SURFACE.obsidian.scale) {
+  const b = new GeoBatch(seeded(seed), scale);
+  b.patina = true;
+  return b;
+}
+type Outline = readonly (readonly [x: number, y: number])[];
+/** A stone plate with a gold bevel all round: the outline runs anticlockwise, seen from the front. `bend` can curve it. */
+export function plate(
+  b: GeoBatch,
+  outline: Outline,
+  mat: THREE.Matrix4 | null,
+  { deep = 0.3, rim = 0.16, colour = REGALIA.stone, gold = 1, bend = null as ((v: THREE.Vector3) => void) | null } = {},
+) {
+  const n = outline.length,
+    cx = outline.reduce((s, p) => s + p[0], 0) / n,
+    cy = outline.reduce((s, p) => s + p[1], 0) / n,
+    put = (x: number, y: number, z: number) => {
+      const v = V(x, y, z);
+      if (bend) bend(v);
+      return mat ? v.applyMatrix4(mat) : v;
+    },
+    inset = outline.map(([x, y]) => {
+      const L = Math.hypot(x - cx, y - cy) || 1,
+        k = Math.max(0, 1 - (rim * 1.4) / L);
+      return put(cx + (x - cx) * k, cy + (y - cy) * k, deep);
+    }),
+    edge = outline.map(([x, y]) => put(x, y, deep * 0.45)),
+    back = outline.map(([x, y]) => put(cx + (x - cx) * 0.96, cy + (y - cy) * 0.96, -deep * 0.5)),
+    mid = put(cx, cy, deep * 1.25),
+    rear = put(cx, cy, -deep * 0.5),
+    face = new THREE.Color(colour),
+    dark = new THREE.Color(REGALIA.deep);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    b.tri(mid, inset[i], inset[j], _k.copy(face).multiplyScalar(0.9 + 0.2 * b.rng()));
+    b.tri(inset[i], edge[i], edge[j], face, gold);
+    b.tri(inset[i], edge[j], inset[j], face, gold);
+    b.tri(edge[i], back[i], back[j], dark);
+    b.tri(edge[i], back[j], edge[j], dark);
+    b.tri(rear, back[j], back[i], dark);
+  }
+}
+/** A flat curved bar round the z axis, from angle a0 to a1, coming to a point at both ends when `taper` is 1. */
+export function arc(
+  b: GeoBatch,
+  R: number,
+  w: number,
+  d: number,
+  a0: number,
+  a1: number,
+  colour: number,
+  { gold = 0, taper = 1, mat = null as THREE.Matrix4 | null, n = 10 } = {},
+) {
+  const c = new THREE.Color(colour),
+    ring = (i: number) => {
+      const u = i / n,
+        a = lerp(a0, a1, u),
+        k = lerp(1, Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, u))) ** 0.7, taper),
+        r = [R - w * 0.35 * k, R + w * 0.1 * k, R + w * 0.65 * k];
+      return [V(r[0], 0, 0), V(r[1], 0, d * k), V(r[2], 0, 0), V(r[1], 0, -d * k)].map(p => {
+        const q = V(Math.cos(a) * p.x, Math.sin(a) * p.x, p.z);
+        return mat ? q.applyMatrix4(mat) : q;
+      });
+    };
+  let p = ring(0);
+  for (let i = 1; i <= n; i++) {
+    const q = ring(i);
+    for (let k = 0; k < 4; k++) {
+      const j = (k + 1) % 4;
+      _k.copy(c).multiplyScalar(0.9 + 0.2 * b.rng());
+      b.tri(p[k], q[k], p[j], _k, gold);
+      b.tri(q[k], q[j], p[j], _k, gold);
+    }
+    p = q;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   THE MASK
+   --------------------------------------------------------------------- */
+/** One half of its face, brow to beard. The other half is the mirror image. */
+const FACE = {
+  t0: [0, 1.42, 0.55],
+  t1: [0.52, 1.34, 0.42],
+  t2: [1.0, 1.12, -0.1],
+  b0: [0, 0.62, 1.0],
+  b1: [0.24, 0.46, 0.98],
+  b2: [0.92, 0.86, 0.5],
+  e0: [0.2, 0.34, 0.72],
+  e1: [0.86, 0.68, 0.34],
+  l0: [0.24, 0.16, 0.74],
+  l1: [0.84, 0.36, 0.4],
+  n0: [0, -0.24, 1.32],
+  n1: [0.19, -0.26, 0.86],
+  c0: [0.62, -0.02, 0.72],
+  c1: [1.02, 0.2, 0.02],
+  j0: [0.8, -0.78, 0.2],
+  u0: [0, -0.5, 0.98],
+  u1: [0.4, -0.56, 0.7],
+} as const;
+type Point = keyof typeof FACE;
+const MASK: readonly (readonly [Point, Point, Point])[] = [
+  ['t0', 'b0', 't1'], ['b0', 'b1', 't1'], ['t1', 'b1', 'b2'], ['t1', 'b2', 't2'], // brow
+  ['b1', 'e0', 'b2'], ['e0', 'e1', 'b2'], // the brow's underside
+  ['b2', 'c1', 't2'], ['b2', 'e1', 'l1'], ['b2', 'l1', 'c1'], // temple
+  ['b0', 'n0', 'b1'], ['b1', 'n0', 'n1'], ['b1', 'n1', 'l0'], ['b1', 'l0', 'e0'], // nose
+  ['l0', 'c0', 'l1'], ['l0', 'n1', 'c0'], ['l1', 'c0', 'c1'], // cheek
+  ['c0', 'j0', 'c1'], ['n1', 'u1', 'c0'], ['c0', 'u1', 'j0'],
+  ['n0', 'u0', 'n1'], ['n1', 'u0', 'u1'],
+];
+const at = (p: readonly number[], s: number, m: THREE.Matrix4) => V(p[0] * s, p[1], p[2]).applyMatrix4(m);
+/** Its face, from the brow to the upper lip, in gold. About 2 across. */
+export function mask(b: GeoBatch, m: THREE.Matrix4) {
+  const c = new THREE.Color(0xffffff);
+  for (const s of [1, -1])
+    for (const [p, q, r] of MASK) {
+      const A = at(FACE[p], s, m),
+        B = at(FACE[q], s, m),
+        C = at(FACE[r], s, m);
+      if (s > 0) b.tri(A, B, C, c, 1);
+      else b.tri(A, C, B, c, 1);
+    }
+}
+/** Its jaw and long plaited beard, hung from (0, -0.45, 0.2) so that it can drop open. */
+export function jaw(b: GeoBatch, m: THREE.Matrix4) {
+  const c = new THREE.Color(0xffffff),
+    dark = new THREE.Color(REGALIA.stone),
+    P = {
+      a: [0, -0.62, 0.94], b: [0.38, -0.66, 0.72], c: [0.78, -0.72, 0.16], d: [0, -1.02, 1.04], e: [0.36, -1.12, 0.7],
+      f: [0.6, -1.22, 0.14], g: [0, -1.3, 0.94], h: [0.26, -1.5, 0.56], i: [0, -2.35, 0.78], j: [0, -1.5, 0.2],
+    } as const,
+    T: readonly (readonly [keyof typeof P, keyof typeof P, keyof typeof P])[] = [
+      ['a', 'd', 'b'], ['b', 'd', 'e'], ['b', 'e', 'c'], ['c', 'e', 'f'], ['d', 'g', 'e'], ['e', 'g', 'h'], ['e', 'h', 'f'], ['g', 'i', 'h'], ['h', 'i', 'j'], ['f', 'h', 'j'],
+    ];
+  for (const s of [1, -1])
+    for (const [p, q, r] of T) {
+      const A = at(P[p], s, m),
+        B = at(P[q], s, m),
+        C = at(P[r], s, m),
+        gold = r === 'j' ? 0 : 1;
+      if (s > 0) b.tri(A, B, C, gold ? c : dark, gold);
+      else b.tri(A, C, B, gold ? c : dark, gold);
+    }
+}
+/** The light behind the mask: two slits for eyes, and the mouth when `mouth` is set. */
+export function gaze(u: GeoBatch, m: THREE.Matrix4, mouth = false) {
+  const c = new THREE.Color(0xffffff);
+  for (const s of [1, -1]) {
+    const q = [FACE.e0, FACE.l0, FACE.l1, FACE.e1].map(p => at([p[0], p[1], p[2] - 0.02], s, m));
+    if (s < 0) q.reverse();
+    u.tri(q[0], q[1], q[2], c);
+    u.tri(q[0], q[2], q[3], c);
+  }
+  if (mouth) u.add(box(0.72, 0.62, 0.5), m.clone().multiply(M(0, -0.74, 0.24)), 0xffffff);
+}
+/** Spires standing round the brow, tallest in the middle, from a gold band. */
+export function crown(b: GeoBatch, m: THREE.Matrix4, count = 7, tall = 2.6, sweep = 1.25) {
+  for (let i = 0; i < count; i++) {
+    const k = (i / (count - 1)) * 2 - 1,
+      a = k * sweep,
+      h = tall * (1 - 0.62 * Math.abs(k)) * (i % 2 === (count >> 1) % 2 ? 1 : 0.72),
+      at = m.clone().multiply(M(Math.sin(a) * 1.02, 1.25 - Math.abs(k) * 0.1, Math.cos(a) * 0.72 - 0.35, -0.12 * Math.cos(a), a, -k * 0.42));
+    b.add(new THREE.ConeGeometry(0.21, h, 4), at.clone().multiply(M(0, h * 0.5, 0, 0, Math.PI / 4)), 0xffffff, GOLD);
+    b.add(oct(), at.clone().multiply(M(0, 0.05, 0.1, 0, 0, 0, 0.2, 0.3, 0.2)), REGALIA.plate, { jitter: 0.2 });
+  }
+}
+
+/* ---------------------------------------------------------------------
+   THE GRIP
+   --------------------------------------------------------------------- */
+const tube = (b: GeoBatch, s: readonly Section[], m: THREE.Matrix4, colour: number, n = 6) =>
+  loft(b, s, n, (c, _i, j) => c.setHex(colour).multiplyScalar(j % 2 ? 1.12 : 0.9), m.clone().multiply(M(0, 0, 0, -Math.PI / 2)));
+/** One bone of a finger, from its joint at the origin up to y = 1, with a gold band over the knuckle. */
+export function bone(b: GeoBatch, m: THREE.Matrix4, w = 0.4, len = 1) {
+  tube(b, [{ z: 0.02 * len, w: w * 0.8, h: w * 0.8 }, { z: 0.2 * len, w, h: w }, { z: 0.72 * len, w: w * 0.82, h: w * 0.86 }, { z: 0.96 * len, w: w * 0.6, h: w * 0.64 }], m, REGALIA.stone);
+  b.add(cyl(w * 1.1, w * 1.14, len * 0.17, 6), m.clone().multiply(M(0, len * 0.24, 0, 0, Math.PI / 6)), 0xffffff, GOLD);
+  plate(b, [[-w * 0.62, 0], [w * 0.62, 0], [w * 0.5, len * 0.42], [0, len * 0.55], [-w * 0.5, len * 0.42]], m.clone().multiply(M(0, len * 0.34, -w * 0.82, 0.08, Math.PI)), { deep: 0.1, rim: 0.05, colour: REGALIA.plate, gold: 0 });
+}
+/** The last bone, which ends in a gold claw. */
+export function claw(b: GeoBatch, m: THREE.Matrix4, w = 0.36, len = 1.1) {
+  tube(b, [{ z: 0, w: w * 0.75, h: w * 0.75 }, { z: 0.18 * len, w, h: w }, { z: 0.55 * len, w: w * 0.84, h: w * 0.84 }], m, REGALIA.stone);
+  tube(b, [{ z: 0.44 * len, w: w * 0.98, h: w * 0.98 }, { z: 0.56 * len, w: w * 0.94, h: w * 0.94 }, { z: 1.3 * len, w: 0.02, h: 0.02, y: -w * 0.5 }], m, 0xffffff);
+  goldLast(b, 6 * 2 * 2 + 12);
+}
+/** Marks the last `n` triangles added to a batch as gold. */
+function goldLast(b: GeoBatch, n: number) {
+  b.gold.fill(1, b.gold.length - n * 3);
+}
+/** The palm, from the wrist's cuff to the knuckles. `seal` takes the glowing sign on the back of the hand. */
+export function palm(b: GeoBatch, seal: GeoBatch | null, m: THREE.Matrix4) {
+  tube(b, [{ z: -1.7, w: 1.05, h: 0.75 }, { z: -0.9, w: 1.45, h: 0.72 }, { z: 0.7, w: 1.72, h: 0.62 }, { z: 1.35, w: 1.6, h: 0.5 }], m, REGALIA.stone, 8);
+  // the back of the hand: one great plate, and a boss over each knuckle
+  plate(b, [[-1.35, -1.3], [1.35, -1.3], [1.6, 0.6], [0.7, 1.25], [-0.7, 1.25], [-1.6, 0.6]], m.clone().multiply(M(0, 0, -0.62, 0, Math.PI)), { deep: 0.32, rim: 0.2, colour: REGALIA.plate });
+  for (let i = 0; i < 4; i++) b.add(oct(), m.clone().multiply(M((i - 1.5) * 0.82, 1.35, -0.42, 0, 0, 0, 0.36, 0.42, 0.42)), 0xffffff, GOLD);
+  // the cuff: a flared collar with a gold lip and three fins
+  b.add(cyl(1.55, 1.1, 1.5, 8), m.clone().multiply(M(0, -2.35, 0, 0, Math.PI / 8)), REGALIA.plate, { jitter: 0.2 });
+  b.add(cyl(1.68, 1.6, 0.3, 8), m.clone().multiply(M(0, -1.6, 0, 0, Math.PI / 8)), 0xffffff, GOLD);
+  b.add(cyl(1.2, 1.24, 0.26, 8), m.clone().multiply(M(0, -3, 0, 0, Math.PI / 8)), 0xffffff, GOLD);
+  for (const a of [-1.1, 0, 1.1])
+    plate(b, [[-0.3, 0], [0.3, 0], [0.12, -2.1], [0, -2.4], [-0.12, -2.1]], m.clone().multiply(M(Math.sin(a) * 1.45, -1.7, -Math.cos(a) * 1.45, -0.28, Math.PI - a)), { deep: 0.16, rim: 0.09 });
+  if (seal) {
+    const at = m.clone().multiply(M(0, -0.05, -1.06, 0, Math.PI));
+    seal.add(new THREE.TorusGeometry(0.62, 0.075, 4, 16), at, 0xffffff);
+    seal.add(oct(), at.clone().multiply(M(0, 0, 0, 0, 0, 0, 0.2, 0.42, 0.1)), 0xffffff);
+    for (const s of [-1, 1]) seal.add(box(0.09, 0.62, 0.08), at.clone().multiply(M(s * 0.95, 0.1, 0, 0, 0, s * -0.2)), 0xffffff);
+  }
+}
+/** Where each finger is rooted on the palm and how long it is; the last is the thumb. */
+export const FINGERS = [
+  { x: -1.23, y: 1.25, len: 0.92 },
+  { x: -0.41, y: 1.42, len: 1.06 },
+  { x: 0.41, y: 1.42, len: 1 },
+  { x: 1.23, y: 1.22, len: 0.84 },
+] as const;
+/** Bone lengths of a finger, joint to joint. */
+export const BONES = [1.5, 1.2, 1] as const;
+
+/** A whole hand in one piece, for things that never open: fingers curled by `curl` at each joint. */
+export function hand(b: GeoBatch, seal: GeoBatch | null, m: THREE.Matrix4, curl: number, thumb: 1 | -1 = 1, spread = 0.09) {
+  palm(b, seal, m);
+  for (const [i, f] of FINGERS.entries()) {
+    let at = m.clone().multiply(M(f.x, f.y, 0, 0, 0, -(i - 1.5) * spread));
+    for (let k = 0; k < 3; k++) {
+      at.multiply(M(0, 0, 0, curl * [0.8, 1, 0.75][k]));
+      const L = BONES[k] * f.len;
+      if (k < 2) bone(b, at, 0.42 - k * 0.04, L);
+      else claw(b, at, 0.34, L);
+      at = at.clone().multiply(M(0, L, 0));
+    }
+  }
+  const at = m.clone().multiply(M(thumb * 1.35, -0.6, 0.15, 0.25, 0, thumb * -0.85));
+  at.multiply(M(0, 0, 0, curl * 0.4));
+  bone(b, at, 0.46, 1.35);
+  claw(b, at.clone().multiply(M(0, 1.35, 0, curl * 0.7, 0, thumb * 0.35)), 0.4, 1.15);
+}
+
+/* ---------------------------------------------------------------------
+   WHAT IT STOLE
+   --------------------------------------------------------------------- */
+/** Daylight, looked up by the way you are looking, so whatever wears it is a window rather than a painted surface. */
+const GL_DAY = /* glsl */ `
+  vec3 daylight(vec3 d, float t){
+    float h = d.y * .5 + .5;
+    vec3 c = mix(vec3(.24,.58,.95), vec3(.03,.17,.68), smoothstep(.2, .8, h));
+    vec2 p = vec2(atan(d.x, d.z) * 2.2, d.y * 3.6);
+    float n = fbm(p * 1.7 + vec2(t * .035, 0.)) + .5 * fbm(p * 4.1 - vec2(t * .05, 1.7)) - .25;
+    float cloud = smoothstep(.55, .84, n);
+    return mix(c, vec3(.86, .84, .82) * (.7 + .4 * smoothstep(.55, 1., n)), cloud);
+  }
+`;
+/** Pink crystal with a piece of the daylight sky shut inside it. Instanced, or a single mesh coloured by `uTint`. */
+export function gemMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: TIME, uTint: { value: new THREE.Color(1, 1, 1) } },
+    vertexShader: /* glsl */ `
+      uniform vec3 uTint;
+      varying vec3 vW, vT;
+      void main(){
+        vec4 p = vec4(position, 1.);
+        vT = uTint;
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+        #endif
+        #ifdef USE_INSTANCING_COLOR
+          vT *= instanceColor;
+        #endif
+        vec4 w = modelMatrix * p;
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${GL_NOISE}
+      ${GL_DAY}
+      uniform float uTime;
+      varying vec3 vW, vT;
+      void main(){
+        vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(vW - cameraPosition);
+        float f = abs(dot(n, v)), rim = pow(1. - f, 1.6);
+        // each facet bends the view its own way, so the sky inside breaks up into pieces
+        vec3 in1 = daylight(normalize(v + n * .55), uTime * 6.);
+        float facet = .55 + .45 * dot(n, normalize(vec3(.4, .8, .3)));
+        float vein = smoothstep(.09, 0., abs(fbm(vW.xy * .55 + vW.z * .4 + n.xy * 3.) - .5));
+        vec3 c = vT * (.16 + .34 * facet * facet + .8 * rim + .5 * vein);
+        c += in1 * smoothstep(.4, .95, f) * .55 * (.5 + .5 * facet);
+        gl_FragColor = vec4(c, 1.);
+      }
+    `,
+  });
+}
+/** A cut crystal, pointed at both ends, standing on y. Sized 1 across and `tall` high from the middle. */
+export function gem(tall = 1.9, sides = 6, seed = 5, splinters = 3) {
+  const b = new GeoBatch(seeded(seed)),
+    rng = seeded(seed + 1),
+    c = new THREE.Color(0xffffff),
+    shaft = (m: THREE.Matrix4, w: number, h: number) => {
+      const lo = Array.from({ length: sides }, (_, i) => V(Math.cos((i / sides) * TAU) * w * 0.86, -h * (0.34 + rng() * 0.12), Math.sin((i / sides) * TAU) * w * 0.86)),
+        hi = lo.map((_, i) => V(Math.cos(((i + 0.1) / sides) * TAU) * w, h * (0.34 + rng() * 0.2), Math.sin(((i + 0.1) / sides) * TAU) * w)),
+        top = V((rng() - 0.5) * w * 0.4, h, (rng() - 0.5) * w * 0.4),
+        end = V(0, -h, 0);
+      for (const v of [...lo, ...hi, top, end]) v.applyMatrix4(m);
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        b.tri(lo[i], hi[i], hi[j], c);
+        b.tri(lo[i], hi[j], lo[j], c);
+        b.tri(hi[i], top, hi[j], c);
+        b.tri(lo[i], lo[j], end, c);
+      }
+    };
+  shaft(M(), 1, tall);
+  for (let i = 0; i < splinters; i++) {
+    const a = (i / splinters) * TAU + 0.6;
+    shaft(M(Math.cos(a) * 0.72, -tall * 0.3, Math.sin(a) * 0.72, Math.sin(a) * 0.42, 0, -Math.cos(a) * 0.42), 0.4, tall * (0.5 + 0.12 * i));
+  }
+  return b.build();
+}
+/** The cloak: the sky it took, hung from its shoulders and torn along the hem. Opaque, so it costs one plain draw.
+    `uWind` leans it (in the wearer's own frame), `uLoose` lets it go: it lifts away, spreads and comes apart into air. */
+export function cloak() {
+  const across = 44,
+    down = 26,
+    p: number[] = [],
+    id: number[] = [];
+  for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) p.push(i / across, j / down, 0);
+  for (let j = 0; j < down; j++)
+    for (let i = 0; i < across; i++) {
+      const a = j * (across + 1) + i,
+        q = a + across + 1;
+      id.push(a, q, a + 1, q, q + 1, a + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setIndex(id);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: TIME,
+      uWind: { value: new THREE.Vector3() },
+      uFlow: { value: 0 },
+      uLoose: { value: 0 },
+      uHurt: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform vec3 uWind;
+      uniform float uFlow, uLoose;
+      varying vec3 vW;
+      varying vec2 vC;
+      void main(){
+        vec2 c = position.xy;
+        vC = c;
+        float s = c.x * 2. - 1., v = c.y, a = s * 2.05, side = abs(s);
+        // hung over both shoulders and round the back, narrow at the collar and wide at the hem
+        float R = mix(5.6, 17., pow(v, .85)), D = mix(2.6, 11., pow(v, .9));
+        vec3 q = vec3(sin(a) * R, 5.6 - side * side * 1.6 - v * (25. - 6. * side * side), -cos(a) * D - 1.2);
+        // folds that run down it, and swell travelling from collar to hem
+        float fold = sin(a * 9. + v * 2.2 + sin(uFlow * .7 + v * 3.) * .8), roll = sin(uFlow * 1.6 - v * 6. + a * 1.7);
+        vec2 outw = normalize(vec2(sin(a), -cos(a)));
+        q.xz += outw * (fold * (.25 + 1.15 * v) + roll * 1.5 * v * v);
+        q.y += roll * .9 * v * v;
+        q += uWind * v * v;
+        // let go: it opens out and rises like a sheet in an updraught
+        float l = uLoose * uLoose * (3. - 2. * uLoose);
+        q.xz *= 1. + l * 2.6;
+        q.y = mix(q.y, 16. + v * 20. + roll * 3. + (1. - side) * 6., l) + uLoose * 26.;
+        vec4 w = modelMatrix * vec4(q, 1.);
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${GL_NOISE}
+      ${GL_DAY}
+      uniform float uTime, uLoose, uHurt;
+      varying vec3 vW;
+      varying vec2 vC;
+      void main(){
+        float side = abs(vC.x * 2. - 1.);
+        float rag = fbm(vec2(vC.x * 26., vC.y * 7.)) * .30 + fbm(vec2(vC.x * 7. + 4., 2.)) * .26;
+        float left = min(1.12 - rag - vC.y, (1.03 - side) * 1.7 - rag * .22 * vC.y); // how far this point is from the torn edge
+        left -= uLoose * (1.25 - .5 * fbm(vC * 9.)) * 1.05;
+        if (left < 0.) discard;
+        vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(vW - cameraPosition);
+        n *= -sign(dot(n, v));
+        vec3 c = daylight(v, uTime);
+        float fold = .5 + .5 * dot(n, normalize(vec3(.35, .75, .25)));
+        c *= .42 + .75 * fold;
+        c = mix(c, c * vec3(.42, .34, .75), .55 * smoothstep(.35, .0, vC.y)); // in its shadow at the collar
+        // a gold hem where it is still whole, and a bright thread where it is tearing
+        float hem = smoothstep(.075, .05, left) * smoothstep(.016, .03, left);
+        c = mix(c, vec3(1.15, .66, .17) * (.55 + .9 * fold), hem * .9);
+        c += vec3(.55, .9, 1.25) * smoothstep(.02, 0., left);
+        c += vec3(1.2, .35, .7) * uHurt * .25;
+        gl_FragColor = vec4(c, 1.);
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.frustumCulled = false;
+  return { mesh, u: m.uniforms as Record<'uWind' | 'uFlow' | 'uLoose' | 'uHurt', THREE.IUniform> };
+}

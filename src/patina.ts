@@ -28,6 +28,8 @@ export interface PatinaSpec {
   under?: number;
   /** 0 wears every edge evenly, as on old stone; 1 breaks the wear into chips, as on paint. */
   chip?: number;
+  /** How far gold keeps its own warm colour when the light round it has none, as in the eclipse. */
+  gild?: number;
   /** How far the surface's own relief darkens and lifts its colour, in place of the surface's usual range. */
   tone?: [number, number];
   /** For open ground: baked light and grime only, in a shorter shader. The mesh needs no aLook or aEdge. */
@@ -36,6 +38,8 @@ export interface PatinaSpec {
 
 /** Dark carved obsidian, for enemies and the Warden: grime in the hollows, and gold where the edges have rubbed through. */
 export const OBSIDIAN: PatinaSpec = { wear: 1, dirt: 0.7, under: 0.7, chip: 0.3 };
+/** The Sky Titan's stone: the same, but its gold stays gold under a violet sky, or its mask and crown turn red. */
+export const REGAL: PatinaSpec = { wear: 0.9, dirt: 0.55, under: 0.7, chip: 0.3, gild: 1 };
 /** Riveted metal over gold: cages and armour plates. */
 export const PLATE: PatinaSpec = { wear: 1, dirt: 0.9, under: 1, chip: 0.6 };
 
@@ -148,6 +152,7 @@ const FRAG_PARS = /* glsl */ `
   varying vec3 vPatAt;
   uniform vec4 uPatSurf; // tone low, tone high, gold, wear
   uniform vec4 uPatMix; // moss, dirt, what wear exposes, how chipped the wear is
+  uniform float uPatGild;
   varying vec3 vPatW;
   #ifdef PAT_BARE
     const vec3 vLook = vec3(0.);
@@ -245,6 +250,9 @@ const FRAG_LIGHT = /* glsl */ `
   float patGlow = patG.a * patG.a * patOn;
   patLight += mix(uPatRune * smoothstep(64., 46., patUp), vec3(8., 3., .62) * exp(-max(patUp, 0.) * .05) * (.6 - .4 * patN.y), patLava) * patGlow;
   patLight += vRune * vLook.z;
+  #ifndef PAT_BARE
+    patLight += vec3(1.5, 2.1, 1.5) * uPatGild * patGold * patVis * (.42 + .58 * smoothstep(-.6, .9, patN.y + .35 * patN.x));
+  #endif
   // under the clouds the rivers light everything from beneath
   float patDeep = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, vPatW.y);
   patLight += vec3(2.6, .62, .12) * patDeep * (.5 - .5 * patN.y) * (.14 + .92 * (1. - smoothstep(${CFG.lavaY.toFixed(1)}, -62., vPatW.y))) * patVis;
@@ -281,6 +289,7 @@ export function patinaMaterial(
     own = {
       uPatSurf: { value: new THREE.Vector4(...(spec.tone ?? s.tone), spec.gold ?? 0, spec.wear ?? 1) },
       uPatMix: { value: new THREE.Vector4(spec.moss ?? 0, spec.dirt ?? 1, spec.under ?? 0, spec.chip ?? 0) },
+      uPatGild: { value: spec.gild ?? 0 },
       uPatGlow: { value: new THREE.Color(0, 0, 0) },
     };
   m.userData.patina = own;
