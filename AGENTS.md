@@ -30,6 +30,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
@@ -375,6 +376,17 @@ purpose:
 
 ### Menus
 
+- **The ship on the start menu can be turned** (`src/turntable.ts`): drag anywhere on the scene, or hold Q or E. Down and up
+  tip it to show its back and its belly. The ship turns, not the camera, so the scene behind it stays as it was composed and the
+  camera never swings into a pillar.
+  - The next ship picked is shown from the same side, so two backs or two skins can be compared.
+  - On a computer a click anywhere on the menu launches. A press that slides or is held is looking, and must not launch.
+  - Once it has been turned the camera steps back as far as that hull needs (`room`), because long hulls ran off an upright
+    phone when they were side on. Until then the menu looks as it always did.
+  - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
+    the screen, because on a phone the menu is meant to show the scene.
+  - A banner stands 20 m from the ship at one end of the camera's slow sway. From further back than that the sway stops
+    short of it.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 
