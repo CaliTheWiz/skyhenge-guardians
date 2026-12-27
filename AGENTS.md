@@ -31,6 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
@@ -48,8 +49,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-26, with each ship flying its own way and its numbers spread apart, it finished 10 of 10 runs in 133 to 200
-  seconds, with over 490 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+  2026-12-27, with the rebuilt canyon, the new Stone Serpent and lava that burns, it finished 10 of 10 runs in 147 to 225
+  seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
@@ -102,12 +103,53 @@ purpose:
   stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
+- **The canyon floor is a third lava**, twice what it was, so that the Stone Serpent can dive and come up anywhere: a great
+  lake in the middle, four more round the edge, and a ring of lava joining them (`LAKES` and `moat` in `src/layout.ts`).
+  Rock stacks stand in the lakes as cover. Under the three shelves the floor is as it always was, because the caverns are
+  built to it.
+- **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
+
+### Lava
+
+- **Flying too low over the lava burns the hull.** Before that a ship could skim the lava for a whole run and lose
+  nothing. The numbers are `lava…` in `CFG`, and the code is `lava` in `src/main.ts`.
+- **A warning first, then the burn.** From 12 m over the lava its heat shows: cinders climb past the hull, the air wavers,
+  a glow comes up from the bottom of the screen and a fire roars, all growing as the ship sinks. Under 5.5 m it burns:
+  8 hull, a line of text the first time in a run, and the hull stays alight and then smokes for a couple of seconds.
+- **Each burn throws the ship back up**, so one touch costs one burn and a player who has lost track of which way is up
+  (see [Keeping your bearings](#keeping-your-bearings)) is lifted clear without doing anything. Push down again, or hold
+  the stick down, and it burns again every 0.55 seconds until the hull is gone. The end screen then says it was the lava.
+- **Only lava burns.** Rock beside a river is safe at any height, so the test is the surface under the ship, not how deep
+  in the canyon it is.
+- **The burn line must stay under the speed rings.** The rings over the rivers hang 15 m up with their lower edge at 7.6 m.
+  `lava` checks that every one of them clears the burn; raise `lavaBurn` and that check tells you.
+- A burn is not a hit: it gives no moment of safety after it and takes none from the hit before it, so a shot that lands
+  on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
+- Enemies and the Stone Serpent are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
+  and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
+- **It must not make the Stone Serpent's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
+  it is safe. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
+  freed it 15 times out of 15, taking 0 to 3 burns each time. Try the same again after changing either one.
+- **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
 
 ### Bosses
 
 - The first mini boss didn't suit the game's look. The Stone Serpent replaced it: a carved stone sky serpent that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
+- **The Stone Serpent has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
+  and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
+  one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
+- Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
+  from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another lake with a special owed.
+- Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
+  The breath turns more slowly than any ship can fly across it.
+- **It is a calm fight on purpose.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes
+  half as much again. Its flights (`chart`) pass near you, last 10 to 20 seconds, and carry no attack until the shackles are
+  all gone: they are the time to chase it. Quicker, denser attacks made it a wall for anyone slower than the test pilot, so
+  try a change here with a pilot that aims badly and doesn't dodge.
+- It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
+- The test pilot frees it in 39 to 57 seconds. It took about 16 with the old serpent. A person will take a good deal longer.
 - The Sky Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
 ### Names
@@ -230,9 +272,16 @@ purpose:
   | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
   | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
   | Stone Serpent | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
+  | Stone Serpent | Fire breath | A cone of tumbling faceted flames | Swells as it flies, yellow to dark red, and swings after you | `inhale`, then `breath` |
+  | Stone Serpent | Lobbed lava, and the rain of fire | Three beads in a string | Arcs up and falls on a ring drawn on the ground, then burns there | `hurl`, then `splat` |
+  | Stone Serpent | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
   | Sky Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Sky Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
   | Sky Titan | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |
+
+  | Hazard | Warning | Hit | Ends as | Sound |
+  | --- | --- | --- | --- | --- |
+  | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
 - Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/entities.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.

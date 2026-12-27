@@ -64,6 +64,8 @@ export class AudioEngine {
   scrapeP!: Panner;
   scrapeF!: [BiquadFilterNode, number][];
   fallsG!: GainNode;
+  simmerG!: GainNode;
+  simmerF!: BiquadFilterNode;
   fallsP!: Panner;
   music!: GainNode;
   duck!: GainNode;
@@ -219,6 +221,21 @@ export class AudioEngine {
     this.fallsG = this.gain(0);
     this.fallsP = this.panner();
     src.connect(lp).connect(this.fallsG).connect(this.fallsP).connect(this.master);
+    // the lava's heat: low noise that flutters unevenly, the way a fire roars. Two slow wobbles that never line up do the fluttering
+    this.simmerF = c.createBiquadFilter();
+    this.simmerF.type = 'bandpass';
+    this.simmerF.frequency.value = 260;
+    this.simmerF.Q.value = 0.7;
+    const flutter = this.gain(0.5);
+    for (const f of [7.3, 12.7]) {
+      const o = c.createOscillator(),
+        a = this.gain(0.24);
+      o.frequency.value = f;
+      o.connect(a).connect(flutter.gain);
+      o.start();
+    }
+    this.simmerG = this.gain(0);
+    src.connect(this.simmerF).connect(flutter).connect(this.simmerG).connect(this.master);
   }
   /** Grinding metal for glancing hits. Pitch follows speed; the gain falls away by itself when contact ends. */
   scrape(speed: number, force: number, pan: number) {
@@ -235,6 +252,12 @@ export class AudioEngine {
     if (!this.ctx) return;
     this.fallsG.gain.setTargetAtTime(vol, this.now, 0.25);
     if ('pan' in this.fallsP) this.fallsP.pan.setTargetAtTime(pan, this.now, 0.15);
+  }
+  /** The roar of the lava's heat under the hull, 0 to 1. It brightens as it grows. */
+  simmer(k: number) {
+    if (!this.ctx) return;
+    this.simmerG.gain.setTargetAtTime(k * 0.34, this.now, 0.08);
+    this.simmerF.frequency.setTargetAtTime(240 + k * 620, this.now, 0.1);
   }
   /** Where a sound sits for the listener: stereo position, loudness, and how much echo distance adds. */
   place(x: number, z: number) {
@@ -643,6 +666,42 @@ export class AudioEngine {
     this.tone('sine', 300, 140, 0.45, 0.28, { wet: 0.5 });
     for (let i = 0; i < 5; i++) this.tone('square', 900, 700, 0.03, 0.06, { at: i * 0.05, wet: 0.3 });
   }
+  /** The Gatekeeper drawing breath: air rushing in, rising, before the fire. */
+  inhale(D: number) {
+    if (!this.ctx) return;
+    for (let i = 0; i < 3; i++) this.hiss('bandpass', 380 + i * 500, 900 + i * 900, D / 3 + 0.12, 0.12 + i * 0.09, 2.2, 0.5, 0, (i * D) / 3);
+    this.tone('sine', 70, 150, D, 0.16, { attack: D * 0.8, wet: 0.5 });
+  }
+  /** Its fire breath: a long tearing roar that sinks as it runs out. */
+  breath(D: number) {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 2600, 420, D, 0.55, 0.7, 0.5);
+    this.hiss('bandpass', 190, 110, D, 0.4, 1.4, 0.3);
+    this.tone('sawtooth', 58, 44, D, 0.2, { attack: 0.08, wet: 0.4 });
+    this.tone('square', 87.5, 60, D * 0.8, 0.08, { attack: 0.1, wet: 0.4 });
+  }
+  /** A gob of lava coughed up into the air: a wet thump. */
+  hurl() {
+    if (!this.ctx) return;
+    const k = rand(0.9, 1.1);
+    this.tone('sine', 230 * k, 62, 0.34, 0.42, { attack: 0.01, wet: 0.3 });
+    this.hiss('lowpass', 1100, 180, 0.3, 0.32, 0.8, 0.3);
+    this.tone('triangle', 520 * k, 180, 0.1, 0.12);
+  }
+  /** And landing: a slap, then it sizzles where it lies. */
+  splat() {
+    if (!this.ctx) return;
+    this.tone('triangle', 120, 40, 0.4, 0.4, { wet: 0.4 });
+    this.hiss('lowpass', 2000, 160, 0.45, 0.4, 0.8, 0.4);
+    this.hiss('highpass', 5200, 7400, 1.3, 0.1, 1, 0.3, 0, 0.08);
+  }
+  /** The Gatekeeper's scream as it draws back to lunge, or when a shackle breaks: a rising screech. */
+  shriek() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 380, 1320, 0.95, 0.16, { attack: 0.3, wet: 0.7 });
+    this.tone('square', 571, 1975, 0.95, 0.07, { attack: 0.4, wet: 0.7 });
+    this.hiss('bandpass', 1800, 5200, 0.95, 0.2, 3, 0.6);
+  }
   /** One shot from the Warden's core: a struck bell over a low drone. */
   toll() {
     if (!this.ctx) return;
@@ -906,6 +965,13 @@ export class AudioEngine {
       this.tone('sine', 70, 30, 0.8, 0.5);
       for (let i = 0; i < 7; i++) this.tone('triangle', rand(90, 220), rand(40, 70), 0.12, 0.2, { at: rand(0.05, 0.9) });
     }
+  }
+  /** The hull catching in the lava's heat: steam that climbs, a soft whump under it, then spitting. */
+  sizzle() {
+    if (!this.ctx) return;
+    this.hiss('highpass', 1700, 7600, 0.6, 0.3, 0.8, 0.15);
+    this.tone('sine', 170, 52, 0.32, 0.3);
+    for (let i = 0; i < 6; i++) this.hiss('bandpass', rand(1600, 4400), rand(800, 1300), 0.035, 0.24, 6, 0, rand(-0.6, 0.6), rand(0.05, 0.6));
   }
   zap() {
     if (this.ctx) {

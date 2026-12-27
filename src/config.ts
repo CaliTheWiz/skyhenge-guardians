@@ -109,7 +109,7 @@ export const MAX_DT = 0.05; // longest frame the simulation will accept
 export const CFG = {
   // the clock is there to push you along, not to beat you
   time: 180, // the canyon
-  keeperTime: 60, // added when the Gatekeeper rises
+  keeperTime: 180, // added when the Gatekeeper rises
   islandsTime: 180, // added when the clouds open
   bounds: 335,
   middle: -45, // z of the arena's centre
@@ -117,6 +117,12 @@ export const CFG = {
   hover: 2.3,
   seaY: -32, // the cloud layer, which you can fly straight through
   lavaY: -128,
+  // lava is too hot to skim. The speed rings over the rivers hang with their lowest edge 7.6 m up, clear of where it burns
+  lavaWarn: 12, // metres over the lava where its heat starts to show
+  lavaBurn: 5.5, // and where it burns
+  lavaHurt: 8, // hull lost to each burn
+  lavaEvery: 0.55, // seconds between burns for a ship that stays down
+  lavaKick: 12, // each burn lifts the ship back up at this speed, fading over a second, so one touch is one burn
   lid: -47, // the highest you can fly while the clouds are sealed
   draft: 46, // climb speed inside a wind column
   hitstop: 0.035,
@@ -144,8 +150,8 @@ export const CFG = {
   missiles: 8,
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
-  keeperHP: 170,
-  keeperPlate: 17,
+  keeperHP: 230,
+  keeperPlate: 32,
   flankHP: 3,
   turretHP: 9,
   turretRange: 125,

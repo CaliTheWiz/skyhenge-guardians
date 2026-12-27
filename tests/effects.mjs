@@ -1,4 +1,4 @@
-/* Pictures of every attack and ability, in black and white, for the rule that no two may look alike.
+/* Pictures of every attack and ability, and of the lava's burn, in black and white, for the rule that no two may look alike.
    Nothing here can judge that for you: open shots/effects-*.png and compare them. If two can only be told apart in colour,
    they are the same effect. The pictures are staged close to the lens and slowed down so the shapes can be seen. */
 import { check, openGame, run, shot } from './lib.mjs';
@@ -93,6 +93,48 @@ export default async ({ browser, url }) => {
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }
-  check(!errors.length, 'effects: every shot, bomb, Space move and boost was set off with no errors ' + errors.join(' | '));
+  // the lava: its heat from 8 m up, then a burn and what it leaves on the hull. Every run starts over the river
+  await fresh('vanguard');
+  const over = up => page.evaluate(up => ((game.skiff.pos.y = -128 + up), game.skiff.vel.set(0, 0, 0)), up);
+  await over(8);
+  await run(page, 70);
+  await shot(page, 'effects-lava-1-heat');
+  await over(4);
+  await run(page, 5);
+  await shot(page, 'effects-lava-2-burn');
+  await run(page, 40);
+  await shot(page, 'effects-lava-3-cooling');
+  // the Stone Serpent's attacks, each caught in the act from a ship hovering over the great lake
+  for (const [move, at] of [['breath', 2.1], ['lob', 1.6], ['lunge', 1], ['storm', 3]]) {
+    await page.evaluate(
+      ([move, at]) => {
+        game.checkpoint = { score: 0, at: 'keeper' };
+        game.start(true);
+        const k = game.keeper,
+          s = game.skiff,
+          wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
+          step = () => {
+            s.hull = s.st.hull;
+            s.pos.set(-8, -100, 2);
+            s.vel.set(0, 0, 0);
+            const e = game.rig.eye,
+              f = k.head.position,
+              x = f.x - e.x,
+              z = f.z - e.z;
+            game.rig.gaze(-wrap(Math.atan2(-x, -z) - game.rig.yaw) * 0.3, (Math.atan2(Math.max(f.y, -112) - e.y, Math.hypot(x, z)) - 0.08 - game.rig.pitch) * 0.3);
+            game.tick(1 / 60);
+          };
+        k.spot.set(-14, -128, -62);
+        k.lay(-14, -188, -62, 0, 1, 0);
+        k.plan = [move];
+        for (let i = 0; i < 600 && k.move !== move; i++) step();
+        for (let i = 0; i < at * 60; i++) step();
+        game.draw();
+      },
+      [move, at],
+    );
+    await shot(page, `effects-serpent-${move}`);
+  }
+  check(!errors.length, 'effects: every shot, bomb, Space move, boost and serpent attack, and the lava, was set off with no errors ' + errors.join(' | '));
   await context.close();
 };

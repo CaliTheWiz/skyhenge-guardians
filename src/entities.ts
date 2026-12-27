@@ -179,6 +179,8 @@ export class PlayerSkiff {
   driftVis = 0;
   hurt = 0;
   flash = 0;
+  /** How hot the hull still is from the lava: 1 as it burns, cooling to 0 over a couple of seconds. */
+  scald = 0;
   fireT = 0;
   gun = 0;
   rollT = 0;
@@ -480,6 +482,7 @@ export class PlayerSkiff {
     this.driftVis = 0;
     this.hurt = 0;
     this.flash = 0;
+    this.scald = 0;
     this.fireT = 0;
     this.gun = 0;
     this.rollT = 0;
@@ -508,6 +511,14 @@ export class PlayerSkiff {
     this.flash = 1;
     this.spool *= 0.4;
     this.onDamage(n, nx, nz);
+    return true;
+  }
+  /** Lava. Unlike a hit it gives no moment of safety afterwards and takes none from the last hit: a shot that lands while
+      the hull is burning still lands. The Space moves and the Shadow's phase keep it off, as they keep everything off. */
+  burn(n: number) {
+    if (this.safe > 0 || this.dead) return false;
+    this.hull = Math.max(0, this.hull - n);
+    this.scald = 1;
     return true;
   }
   kick(k: number) {
@@ -1001,6 +1012,7 @@ export class PlayerSkiff {
     this.driftVis = damp(this.driftVis, this.drift ? 1 : 0, 8, dt);
     this.recoil = damp(this.recoil, 0, 16, dt);
     this.flash = damp(this.flash, 0, 9, dt);
+    this.scald = damp(this.scald, 0, 1.5, dt);
     this.settle();
     this.root.position.copy(this.view);
     this.root.rotation.set(
@@ -1017,8 +1029,11 @@ export class PlayerSkiff {
     this.plate.visible = this.plated && !this.dead;
     this.plate.material.opacity = 0.3 + 0.12 * Math.sin(TIME.value * 30) + this.flash * 0.6;
     this.decoyU.uA.value = damp(this.decoyU.uA.value, this.lureT > 0 ? 1.3 : 0, 9, dt);
-    this.paint.emissive.setRGB(1 - ph * 0.45, 1 - ph * 0.75, 1);
-    this.paint.emissiveIntensity = Math.max(this.flash * 0.9, ph * 0.55);
+    // a hit flashes the hull white; a burn leaves it glowing orange and it cools slowly, through red
+    const hot = this.scald > 0.02 && this.scald * 1.5 > Math.max(this.flash * 0.9, ph * 0.55);
+    if (hot) this.paint.emissive.setRGB(1, 0.16 + this.scald * 0.3, 0.02);
+    else this.paint.emissive.setRGB(1 - ph * 0.45, 1 - ph * 0.75, 1);
+    this.paint.emissiveIntensity = Math.max(this.flash * 0.9, ph * 0.55, this.scald * 1.5);
     const pw = clamp(this.speed / this.st.cruise, 0, 1);
     // colour story: the ship's own aether at cruise, white-gold as drift charge fills, coral-gold on burst
     const h = this.burst > 0 ? 1 : this.charge,
