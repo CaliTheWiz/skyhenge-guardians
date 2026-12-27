@@ -30,8 +30,10 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
+| `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
@@ -134,6 +136,33 @@ purpose:
   it is safe. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
   freed it 15 times out of 15, taking 0 to 3 burns each time. Try the same again after changing either one.
 - **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
+
+### Water, steam and the heat of the canyon
+
+- **Every waterfall falls all the way to the clouds.** The ones on the sky islands used to be 58 m long
+  whatever the island's height, so most ended well above them. None passes through an island on the way. One came down inside a wind column, so `waterfalls` in
+  `src/world.ts` turns a stream like that to the nearest clear side of its island. It does it there, not in `planFalls`,
+  because the keepouts in `planFalls` decide where the rest of the map goes.
+- The pattern on the water is laid out by how long it has been falling, not how far, so threads stretch as they speed up.
+- **A ship shelters the water under it.** That is what the gap is: it opens round the hull, drops away at the speed the water
+  falls, and closes. The water also presses the hull down and takes about a tenth of its speed, once, on the way in.
+- **Water must not carry a ship off.** The push is spent in half a second, or a ship left hovering in a fall would sink by
+  itself, which breaks the rule that a ship stops when the stick is let go. `water` checks it.
+- **You must be able to see through all of it.** Close up the water thins to threads. A puff of steam or smoke thins to a
+  fifth when it hangs between the lens and the ship, the target in the sights or the Stone Serpent, and all of them fade
+  at the lens, so nothing ever turns the screen white. The drops on the lens keep to the edges and are off with reduced motion.
+- Plumes rise only from the lava's edge, clear of ring lanes, wind columns, shelves, crystals, turrets and the middle of the
+  great lake (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
+- **The wake is ten points.** Each puff looks for the nearest stretch of it, moves aside, curls round it, and has a hole cut
+  where the ship went. All of it is worked out on the GPU; the ship only writes its position.
+- **The air shows how low you are.** Cool violet under the clouds, orange beside the lava: haze, falling ash that turns into
+  climbing embers, the light on everything, and rock that glows where it stands in the lava. It all runs off `heatAt` in
+  `src/config.ts` and its twin in `GL_DEEP`. Change `HEAT_AT` and both follow.
+- **The wavering air belongs to the burn warning alone.** The slow heat never uses it, nor the glow at the bottom of the
+  screen, so that when they start they still mean "too low".
+- **Pink has to stay pink.** The first version of the hot light took most of the blue out, and the crystals and shackles you are
+  meant to shoot went the colour of the rock. Check them after any change to that light.
+- `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
 
 ### Bosses
 
@@ -382,6 +411,17 @@ purpose:
 
 ### Menus
 
+- **The ship on the start menu can be turned** (`src/turntable.ts`): drag anywhere on the scene, or hold Q or E. Down and up
+  tip it to show its back and its belly. The ship turns, not the camera, so the scene behind it stays as it was composed and the
+  camera never swings into a pillar.
+  - The next ship picked is shown from the same side, so two backs or two skins can be compared.
+  - On a computer a click anywhere on the menu launches. A press that slides or is held is looking, and must not launch.
+  - Once it has been turned the camera steps back as far as that hull needs (`room`), because long hulls ran off an upright
+    phone when they were side on. Until then the menu looks as it always did.
+  - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
+    the screen, because on a phone the menu is meant to show the scene.
+  - A banner stands 20 m from the ship at one end of the camera's slow sway. From further back than that the sway stops
+    short of it.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 

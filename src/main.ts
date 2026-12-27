@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SunShafts } from './post';
-import { SUN } from './textures';
+import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
   BOSS,
@@ -44,11 +44,13 @@ import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { SkinLocker } from './skins';
+import { Turntable } from './turntable';
 import { AetherWarden } from './warden';
 import { BOMBS, BombBay } from './ordnance';
 import { FoePack } from './foes';
 import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
+import type { Plume } from './elements';
 import { STATE, StateMachine, VIEW } from './state';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type {
@@ -74,6 +76,7 @@ import type {
   Crystal,
   WardenNode,
   Target,
+  Waterfall,
   WardenPhase,
   FreeCamera,
   RigAxis,
@@ -118,7 +121,8 @@ export class CameraRig {
   blend: number;
   endT: number;
   titleAng: number;
-  stage: { x: number; y: number; R: number };
+  /** Where the title screen has room for the ship: the middle of it, how far off the lens stands, and half its size in pixels. */
+  stage: { x: number; y: number; R: number; w: number; h: number };
   uprightFov: number;
   snap: boolean;
   free: FreeCamera | null;
@@ -150,7 +154,7 @@ export class CameraRig {
     this.blend = 1;
     this.endT = 0;
     this.titleAng = 0.6;
-    this.stage = { x: 0.5, y: 0.5, R: 13.2 };
+    this.stage = { x: 0.5, y: 0.5, R: 13.2, w: 400, h: 200 };
     this.uprightFov = 0;
     this.snap = true;
     this.free = null;
@@ -241,8 +245,9 @@ export class CameraRig {
       up = 3;
     if (g.phase === STATE.TITLE) {
       o = 1;
-      ang = this.titleAng = 0.6 + Math.sin(t * 0.16) * 0.42;
-      R = this.stage.R;
+      R = g.stand.room(this.stage, g.H);
+      // a banner stands 20 m off at one end of the sway, so from further back the lens stops short of it
+      ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + rdt / 0.85);
@@ -513,6 +518,14 @@ export class GameManager {
   private burnT = 0;
   private emberT = 0;
   private flameT = 0;
+  /** The waterfall and the plume the ship is in now, and how wet the lens is. */
+  private under: Waterfall | null = null;
+  private inPlume: Plume | null = null;
+  private lensWet = 0;
+  private lensIn = false;
+  private dripT = 0;
+  /** What is left of the push the water gave the ship. */
+  private press = 0;
   /** Hull the lava has taken this run, and whether it was the lava that took the last of it. */
   lavaToll = 0;
   private lavaLast = false;
@@ -560,6 +573,8 @@ export class GameManager {
   touch: TouchController;
   board: LeaderboardService;
   locker!: SkinLocker;
+  /** Turns the ship round on the start menu. */
+  stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
   private skinOn: Skin = 'craft';
   /** This run unlocked a skin. */
@@ -890,6 +905,7 @@ export class GameManager {
     this.rollBuffer = 0;
     this.acc = 0;
     this.pulse = 0;
+    this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
     this.reset();
     this.touch = new TouchController(this, {
       layer: getEl('touch'),
@@ -1044,6 +1060,8 @@ export class GameManager {
         uHurt: { value: 0 },
         uHeat: { value: new THREE.Vector2() },
         uVeil: { value: 0 },
+        uAir: { value: new THREE.Vector2() },
+        uWet: { value: new THREE.Vector2() },
         uAsp: { value: 1 },
         uRip: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
         uLens: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
@@ -1059,13 +1077,29 @@ export class GameManager {
         uniform sampler2D tDiffuse;
         uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
         uniform vec4 uRip,uLens,uHaze;
-        uniform vec2 uPx,uTurn,uKeep,uHeat;
+        uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet;
+        vec3 drop(vec2 g){ return fract(sin(vec3(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3)),dot(g,vec2(419.2,371.9))))*43758.5453); }
         varying vec2 vUv;
         void main(){
           vec2 d=vUv-.5;
           float r=dot(d,d);
           vec2 uv=vUv;
-          float pit=0.;
+          float pit=0.,bead=0.;
+          if(uWet.x>.01){ // the lens went through a waterfall: a film runs down it, then a few drops are left round the edge
+            uv.x+=sin(vUv.x*31.+sin(vUv.y*9.+uWet.y*11.)*1.6)*.007*smoothstep(.72,1.,uWet.x);
+            vec2 g=vec2(vUv.x*uAsp,vUv.y*.8)*6.;
+            g.y+=uWet.y*.35;
+            vec2 id=floor(g);
+            vec3 h=drop(id);
+            float R=(.10+.24*h.z)*smoothstep(h.x*.55,h.x*.55+.3,uWet.x)*step(.70,fract(h.y*7.3))*.8;
+            vec2 q=(fract(g)-.5-(h.xy-.5)*.7)/max(R,.001);
+            float L=dot(q,q);
+            if(L<1.&&R>.01){
+              float k=smoothstep(.05,.16,r); // the middle of the picture, where the fight is, stays dry
+              uv-=q*(1.-L)*R*.22*k;
+              bead=(smoothstep(.2,1.,L)*smoothstep(1.,.8,L)*.05+smoothstep(.10,.0,dot(q-vec2(-.3,.4),q-vec2(-.3,.4)))*.3)*k;
+            }
+          }
           if(uRip.w>.001){
             vec2 q=(vUv-uRip.xy)*vec2(uAsp,1.);
             float L=length(q);
@@ -1121,6 +1155,8 @@ export class GameManager {
             float lick=.5+.5*sin(vUv.x*19.+uHeat.y*3.1+sin(vUv.x*7.3-uHeat.y*1.7)*2.);
             c+=vec3(1.,.3,.03)*uHeat.x*.34*smoothstep(.30+.16*lick,0.,vUv.y);
           }
+          c*=mix(vec3(1.),mix(vec3(.96,.99,1.05),vec3(1.05,1.01,.95),uAir.y),uAir.x); // cool light high in the canyon, hot light low, and never so hot that the pink crystals stop being pink
+          c+=bead*vec3(.9,.95,1.);
           c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // punching through the clouds
           gl_FragColor=vec4(c,1.);
         }
@@ -1167,6 +1203,9 @@ export class GameManager {
       s.x = wide / 2 / this.W;
       s.y = (top + room * 0.5) / this.H;
       s.R = clamp(Math.max(6.6 / (per * wide * 0.8), 6.2 / (per * room * 0.8)), 9.5, 27);
+      s.w = wide / 2;
+      s.h = room / 2;
+      this.seatHint(s.x * this.W, top + room);
       return;
     }
     const beside = side.top < mark.bottom && side.left > mark.left + 40,
@@ -1177,6 +1216,13 @@ export class GameManager {
     s.x = freeW / 2 / this.W;
     s.y = (freeH * 0.56) / this.H;
     s.R = clamp(Math.max(6.6 / (unit * freeW * 0.8), 6.2 / (unit * freeH * 0.8)), 9.5, 27); // room for the tallest of them, the Orrery
+    s.w = freeW / 2;
+    s.h = freeH * 0.44;
+    this.seatHint(s.x * this.W, mark.top - 6);
+  }
+  /** The line that says the ship can be turned sits under it, on the edge of the free space. */
+  private seatHint(x: number, bottom: number) {
+    getEl('spinHint').style.cssText = `left:${Math.round(x)}px;top:${Math.round(bottom)}px`;
   }
   /** Watches the average frame time and lowers quality one step when it stays bad. Phones trade bloom detail and
       particle counts first; desktop trades internal resolution. */
@@ -1203,6 +1249,7 @@ export class GameManager {
     this.tier = tier;
     this.slow = this.ema = 0;
     this.fx.density = TOUCH_DEVICE ? MOBILE_GPU.levels[tier].particles : 1;
+    this.world.plumes.density = Math.min(1, this.fx.density * (TOUCH_DEVICE ? 1 : 1 - tier * 0.2) + 0.1);
     this.resize();
   }
 
@@ -1336,7 +1383,7 @@ export class GameManager {
       this.start();
     });
     this.listenTo(getEl('title'), 'click', e => {
-      if (!this.touch.on && !inside(e, '#board, #ships')) this.start(); // on a phone only the button launches, so scrolling is safe
+      if (!this.touch.on && !inside(e, '#board, #ships') && !this.stand.wasDrag(e)) this.start(); // on a phone only the button launches, so scrolling is safe
     });
     this.listenTo(window, 'orientationchange', () => setTimeout(() => this.resize(), 250)); // iOS reports the old size for a moment
     this.listenTo(getEl('btnPause'), 'click', () => this.pause());
@@ -1762,6 +1809,9 @@ export class GameManager {
     this.stage = 'canyon';
     this.carried = this.lidTold = this.leapTold = this.windTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
+    this.under = this.inPlume = null;
+    this.lensWet = this.press = 0;
+    this.world.plumes.clear();
     this.tipsTold.clear();
     this.haze = 0;
     this.world.seal(false, true); // the title shows the sky open
@@ -1789,6 +1839,7 @@ export class GameManager {
     this.shots = 0;
     this.hits = 0;
     this.rig.reset();
+    this.stand.reset();
     this.hitstop = 0;
     this.rollBuffer = 0;
     this.acc = 0;
@@ -1978,6 +2029,60 @@ export class GameManager {
     }
     if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull', 2600);
     this.lavaTold = true;
+  }
+  /** Flying through a waterfall: it slaps the hull down and takes a little speed, the ship shelters the water below it so a gap
+      opens and drops away, spray is flung ahead, and the hull comes out shining and dripping. It never carries a ship off:
+      the push is spent in half a second, so one that hovers in the water stays where it is. */
+  water(dt: number) {
+    const s = this.skiff,
+      p = s.pos,
+      f = s.dead ? null : this.world.water.at(p),
+      v = s.vel;
+    if (f && f !== this.under) {
+      this.world.water.open(p);
+      const hard = clamp(s.speed / 45, 0.25, 1.4);
+      this.press = 1;
+      if (this.flying) {
+        v.multiplyScalar(0.93);
+        this.rig.shake(0.16 * hard);
+      }
+      this.audio.splash();
+      this.fx.flash(p.x, p.y + 0.5, p.z, 2.4, 0.12, 0.3, 0.37, 0.44);
+      // a crown of drops: along the sheet, up over the hull, and on with it the way it was going
+      for (let i = 0; i < 44; i++) {
+        const a = rand(TAU),
+          k = rand(4, 13) * hard;
+        this.fx.spark(p.x + rand(-1, 1), p.y + rand(-0.6, 1), p.z + rand(-1, 1), v.x * rand(0.55, 1.05) - f.s * Math.cos(a) * k, v.y * 0.4 + Math.sin(a) * k + 4, v.z * rand(0.55, 1.05) + f.c * Math.cos(a) * k, rand(0.45, 1), rand(0.035, 0.09), 0.78, 0.92, 1.08, 24, 0.7);
+      }
+      for (let i = 0; i < 4; i++) this.fx.puff(p.x + rand(-1.5, 1.5), p.y + rand(-1, 1.5), p.z + rand(-1.5, 1.5), v.x * 0.35 + rand(-4, 4), rand(1, 5), v.z * 0.35 + rand(-4, 4), rand(0.3, 0.5), rand(0.3, 0.55), 0.95, 0.96, 1);
+    }
+    this.under = f;
+    this.world.water.update(dt, f ? p : null);
+    this.press = Math.max(0, this.press - dt * 2);
+    if (f) {
+      s.wet = 1;
+      if (this.flying) v.y -= 34 * this.press * dt;
+    }
+    // drops streaming back off a wet hull
+    if (s.wet > 0.06 && !s.dead) {
+      this.dripT += dt * (f ? 120 : 50 * s.wet);
+      while (this.dripT > 1) {
+        this.dripT--;
+        const w = s.vent[(Math.random() * 2) | 0],
+          k = rand();
+        this.fx.spark(lerp(w.x, p.x, k), lerp(w.y, p.y, k) + (f ? rand(0.2, 0.9) : rand(-0.3, 0.2)), lerp(w.z, p.z, k), v.x * 0.72 + rand(-2, 2) * (f ? 3 : 1), v.y * 0.7 + (f ? rand(2, 8) : rand(-1, 1)), v.z * 0.72 + rand(-2, 2) * (f ? 3 : 1), rand(0.3, 0.7), rand(0.03, 0.065), 0.72, 0.88, 1.06, 22, 0.6);
+      }
+    }
+  }
+  /** Steam and smoke part round the ship. The plumes do the drawing; this lays the wake they part along, and is what you hear. */
+  vapour(dt: number) {
+    const s = this.skiff,
+      deep = s.pos.y < CFG.seaY,
+      q = deep && !s.dead ? this.world.plumes.at(s.pos) : null;
+    if (q && q !== this.inPlume && s.speed > 8) this.audio.vapour(q.kind === 1);
+    this.inPlume = q;
+    const t = this.lock;
+    this.world.plumes.update(dt, s.pos, s.vel, deep && !s.dead, t ? t.pos : this.keeper.active ? this.keeper.focus : null);
   }
   /** The first time it does each thing, say how to get out of the way. */
   serpentTip(move: SerpentMove) {
@@ -3957,6 +4062,8 @@ export class GameManager {
       s.distress(dt);
     }
     this.lava(dt, playing);
+    this.water(dt);
+    this.vapour(dt);
     s.flow = this.flowVis;
     if (playing && !s.dead) this.ghost.record(this.elapsed, s);
     if (alive) this.ghost.update(this.elapsed, s, dt);
@@ -4504,6 +4611,7 @@ export class GameManager {
 
   /* ---- loop ---- */
   tick(rdt: number) {
+    this.stand.step(rdt);
     // pdt is presentation time: real seconds in play, frozen or 0.2x in photo mode
     const ph = this.photo,
       pdt = ph ? (this.slowmo ? rdt * 0.2 : 0) : rdt,
@@ -4555,6 +4663,13 @@ export class GameManager {
     this.world.dive(this.camera.position.y);
     this.grade.uniforms.uVeil.value = Math.max(this.world.veil(this.camera.position), this.haze);
     this.haze = Math.max(0, this.haze - rdt * 1.1);
+    (this.grade.uniforms.uAir.value as THREE.Vector2).set(DEEP.value, HEAT.value);
+    // the lens itself can go through the water
+    const soaked = !!this.world.water.at(this.camera.position);
+    if (soaked && !this.lensIn && !CALM) this.lensWet = 1;
+    this.lensIn = soaked;
+    this.lensWet = Math.max(0, this.lensWet - sdt / 1.5);
+    (this.grade.uniforms.uWet.value as THREE.Vector2).set(this.lensWet, 1 - this.lensWet);
     this.world.dustU.uCam.value.copy(this.camera.position);
     this.world.dustU.uVel.value.copy(this.skiff.vel).setY(0);
     const s = this.skiff;

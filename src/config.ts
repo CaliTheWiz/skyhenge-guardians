@@ -610,6 +610,9 @@ export const PALETTE: { golden: Mood; eclipse: Mood } = {
   },
 };
 
+/** The air under the clouds: at the first height it is cool, at the second as hot as it gets. */
+export const HEAT_AT = [-50, -122] as const;
+
 /** 84.3 -> '1:24.3' */
 export const fmtTime = (t: number) =>
   t >= 60 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}` : t.toFixed(1) + ' s';
@@ -635,6 +638,8 @@ export const spring = (s: SpringState, target: number, w: number, dt: number) =>
   s.x = target + (d + t) * e;
   return s.x;
 };
+/** How hot the air is at a height under the clouds, 0 to 1. The shaders have the same function, in GL_DEEP. */
+export const heatAt = (y: number) => smooth(HEAT_AT[0], HEAT_AT[1], y);
 export const wrapAngle = (a: number) => {
   a = (a + Math.PI) % TAU;
   return (a < 0 ? a + TAU : a) - Math.PI;
