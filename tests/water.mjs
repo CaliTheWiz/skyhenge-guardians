@@ -10,7 +10,7 @@ export default async ({ browser, url }) => {
   await page.evaluate(() => {
     game.toTitle();
     game.pick('dragonfly');
-    game.checkpoint = { score: 0, at: 'islands' };
+    game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
     game.start(true);
     /** Moves on with the enemies asleep, so that nothing but the water can touch the ship. */
     window.calm = n => {

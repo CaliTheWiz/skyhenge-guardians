@@ -820,6 +820,48 @@ body.pad :is(.btn, .ship.on):focus::before {
   height: 62px;
   font-size: 30px;
 }
+/* the save in use, where its run is, and the way to the other saves */
+.go {
+  flex-wrap: wrap;
+}
+#save {
+  order: -1;
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 0 14px;
+  font-size: 15.5px;
+}
+#save button {
+  position: relative;
+  flex: none;
+  isolation: isolate;
+  height: 40px;
+  padding: 0 16px;
+  font-family: var(--names);
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* slanted like the big buttons, but thinner: these two are the way round the menu, not the way out of it */
+#save button::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  transform: skewX(-12deg);
+  border: 1.5px solid var(--edge);
+  border-radius: 10px 3px;
+  background: var(--fog);
+}
+#save button:hover::before {
+  background: rgb(var(--line) / 0.24);
+}
+#saveSay {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* choices as plain words: the chosen one is underlined */
 #skins,
 .gfx div,
@@ -872,6 +914,28 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 #skins .locked svg {
   display: block;
+}
+/* with the width for it, the save sits beside the big button, over the skins: a row of its own would push the name up into
+   the ship's part of the picture */
+@media (min-width: 1241px) and (min-height: 621px) {
+  .go {
+    display: grid;
+    grid-template: 'launch save' 36px 'launch skins' 36px / auto minmax(0, 1fr);
+    gap: 0 24px;
+  }
+  #launch {
+    grid-area: launch;
+  }
+  #save {
+    grid-area: save;
+  }
+  #save button,
+  #skins button {
+    height: 36px;
+  }
+  #skins button[aria-checked='true']::after {
+    bottom: 2px;
+  }
 }
 /* says once that the ship can be turned, and goes for good when it has been. Placed by stageTitle(). */
 #spinHint {
@@ -1107,6 +1171,8 @@ body:not(.pad) :is(.pads, .padded) {
   display: flex;
 }
 #title.on ~ #sys #btnPause,
+#saves.on ~ #sys,
+#saves.on ~ #rotate,
 #pause.on ~ #sys,
 #summary.on ~ #sys,
 #story.on ~ #sys,
@@ -1612,6 +1678,65 @@ body:not(.pad) :is(.pads, .padded) {
   order: -1;
 }
 
+/* ---------- pick a save ---------- */
+#saves .card {
+  width: min(760px, 94vw, 100vw - 2 * max(var(--l), var(--r)) - 16px); /* clear of the notch */
+}
+#slotList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0 22px;
+}
+.slot {
+  --c: var(--line);
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 5px;
+  min-height: 210px;
+  padding: 20px 18px;
+  border: 1.5px solid var(--hair);
+  border-radius: 26px 7px;
+  background: rgb(var(--ink) / 0.36);
+  text-align: left;
+  line-height: 1.3;
+}
+.slot svg {
+  width: 74px;
+  height: 62px;
+  margin-bottom: 10px;
+  overflow: visible;
+  fill: rgb(var(--tint) / 0.4);
+  stroke: rgb(var(--tint));
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.slot strong {
+  font-family: var(--names);
+  font-weight: 400;
+  font-size: 23px;
+}
+.slot span {
+  font-size: 16px;
+  color: rgb(var(--soft));
+}
+.slot.on {
+  border: 2.5px solid rgb(var(--gold));
+}
+.slot.fresh {
+  justify-items: center;
+  align-content: center;
+  border-style: dashed;
+  text-align: center;
+}
+.slot:hover {
+  background: rgb(var(--line) / 0.16);
+}
+body.pad .slot:focus {
+  border-radius: 26px 7px;
+}
+
 /* ---------- the story ----------
    The middle of the screen belongs to the picture: a line along the bottom, a way out in the corner. */
 #story {
@@ -1831,9 +1956,20 @@ body.ready #fail.on {
   }
   .go {
     grid-area: go;
-    flex-direction: column-reverse;
+    flex-flow: column-reverse nowrap;
     align-items: stretch;
     gap: 4px;
+  }
+  #save {
+    order: 0;
+    flex: none;
+    justify-content: space-between;
+    gap: 0 8px;
+    font-size: 14px;
+  }
+  #save button {
+    padding: 0 13px;
+    font-size: 14px;
   }
   #launch {
     flex: none;
@@ -1888,8 +2024,9 @@ body.ready #fail.on {
   #title:not(.info) .tabs button::after {
     display: none;
   }
-  #title.info #spinHint {
-    display: none; /* an open panel leaves no room for it */
+  #title.info #spinHint,
+  #title.info #save {
+    display: none; /* an open panel leaves no room for them */
   }
   #title.info #tabClose {
     display: grid;
@@ -1988,6 +2125,29 @@ body.ready #fail.on {
 
 /* ---------- phone held upright ---------- */
 @media (max-width: 768px) and (orientation: portrait) {
+  #slotList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin: 8px 0 14px;
+  }
+  /* a save is a row here: the ship on the left, the words beside it */
+  .slot {
+    grid-template-columns: 62px minmax(0, 1fr);
+    align-content: center;
+    column-gap: 16px;
+    min-height: 104px;
+    padding: 12px 18px;
+  }
+  .slot svg {
+    grid-row: 1 / 4;
+    align-self: center;
+    width: 58px;
+    height: 48px;
+    margin: 0;
+  }
+  .slot.fresh {
+    grid-template-columns: minmax(0, 1fr);
+  }
   #title .in {
     grid-template: 'mark' auto '.' minmax(0, 1fr) 'ships' auto 'go' auto 'board' auto / minmax(0, 1fr);
     align-content: stretch;
@@ -2144,6 +2304,35 @@ body.ready #fail.on {
    As little as 285 px of height is left between Safari's bar and the home indicator, and the notch takes 59 px off each
    side. Anything that still does not fit scrolls. */
 @media (max-height: 520px) and (orientation: landscape) {
+  #slotList {
+    gap: 10px;
+    margin: 6px 0 12px;
+  }
+  /* the column is too narrow for a place between two buttons */
+  #save:has(#other:not([hidden])) {
+    flex-wrap: wrap;
+  }
+  #save:has(#other:not([hidden])) #saveSay {
+    order: -1;
+    flex: 0 0 100%;
+    text-align: center;
+  }
+  .slot {
+    min-height: 128px;
+    padding: 12px 14px;
+    gap: 2px;
+  }
+  .slot svg {
+    width: 44px;
+    height: 36px;
+    margin-bottom: 5px;
+  }
+  .slot strong {
+    font-size: 19px;
+  }
+  .slot span {
+    font-size: 14px;
+  }
   body {
     --pl: max(14px, var(--l));
     --pr: max(14px, var(--r));
@@ -2370,6 +2559,17 @@ body.ready #fail.on {
   }
 }
 @media (max-height: 600px) and (max-width: 768px) and (orientation: portrait) {
+  /* the shortest phones: a little off each row, so that the scene keeps its share */
+  .ship {
+    height: 54px;
+  }
+  #launch {
+    height: 50px;
+  }
+  #save button,
+  #skins button {
+    height: 36px;
+  }
   #btnBomb {
     --most: 0.12; /* any bigger and it would touch the crosshair */
   }

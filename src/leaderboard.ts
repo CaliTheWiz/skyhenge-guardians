@@ -2,27 +2,11 @@
    Top pilots, kept in this device's own storage. Nothing is sent anywhere.
    Leaderboard holds the scores. BoardPanel draws them. BestRun holds the fastest full clear. */
 import { BOARD, CHASSIS_CONFIGS, DEV_TARGETS, fmtTime } from './config';
+import { keyOf, load, save, saveSlot } from './saves';
 import type { BestTimes, StoredRun, LeaderboardEntry, RunResult, PanelElements, SubmitResult } from './types';
 
 const STORE = 'skyhenge-board',
   CALLSIGN = 'skyhenge-callsign';
-
-/* ---------- storage that never throws (private windows can block it) ---------- */
-const load = (key: string, fallback: unknown): unknown => {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
-  } catch {
-    return fallback;
-  }
-};
-const save = (key: string, value: unknown) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false; // storage blocked or full: scores last until the page closes
-  }
-};
 
 /** Shown whenever a callsign doesn't fit. */
 const CALLSIGN_RULE = 'Use 3 to 12 letters or numbers.';
@@ -108,9 +92,8 @@ export class LeaderboardService {
   }
 }
 
-const BEST = 'skyhenge-best',
-  /** Where the best time was kept while its flight was recorded with it, and the switch that went with that. */
-  OLD_BEST = 'skyhenge-ghost-4',
+/** Where the best time was kept while its flight was recorded with it, and the switch that went with that. */
+const OLD_BEST = 'skyhenge-ghost-4',
   OLD_SWITCH = 'skyhenge-ghost-on';
 /** Storage can hold anything, so look before trusting it. */
 const isBest = (d: unknown): d is BestTimes => {
@@ -124,17 +107,19 @@ const isBest = (d: unknown): d is BestTimes => {
     b.splits.every(Number.isFinite)
   );
 };
-/** The fastest full clear, and how the run underway compares with it at each crystal. */
+/** A save's fastest full clear, and how the run underway compares with it at each crystal. */
 export class BestRun {
   private best: BestTimes | null = null;
   private splits: number[] = [];
+  private readonly key = keyOf('best');
 
   constructor() {
-    const [b] = [load(BEST, null), load(OLD_BEST, null)].filter(isBest).sort((x, y) => x.time - y.time);
+    const [b] = [load(this.key, null), saveSlot() === 1 ? load(OLD_BEST, null) : null].filter(isBest).sort((x, y) => x.time - y.time);
     if (b) this.best = { time: b.time, splits: b.splits };
+    if (saveSlot() !== 1) return; // an old record belongs to Save 1
     try {
       // the old record goes only once its time is safe in the new place
-      if (localStorage.getItem(OLD_BEST) !== null && (!this.best || save(BEST, this.best))) localStorage.removeItem(OLD_BEST);
+      if (localStorage.getItem(OLD_BEST) !== null && (!this.best || save(this.key, this.best))) localStorage.removeItem(OLD_BEST);
       localStorage.removeItem(OLD_SWITCH);
     } catch {
       /* storage blocked: there is nothing to move */
@@ -158,7 +143,7 @@ export class BestRun {
     const old = this.time;
     if (old !== null && time >= old) return old;
     this.best = { time: +time.toFixed(2), splits: this.splits };
-    save(BEST, this.best);
+    save(this.key, this.best);
     return old;
   }
 }

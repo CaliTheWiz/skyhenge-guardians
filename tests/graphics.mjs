@@ -72,7 +72,7 @@ export default async ({ browser, url }) => {
     const r = await page.evaluate(view => {
       if (view) {
         const [at, frames, turn = 0, pitch = null, spot = null] = view;
-        game.checkpoint = at ? { score: 0, at } : null;
+        game.checkpoint = at ? { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at } : null;
         game.start(!!at);
         for (let i = 0; i < frames; i++) game.tick(1 / 60);
         const well = game.world.wells[0];

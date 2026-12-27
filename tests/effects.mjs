@@ -151,7 +151,7 @@ export default async ({ browser, url }) => {
   for (const [move, at] of [['breath', 2.1], ['lob', 1.6], ['lunge', 1], ['storm', 3]]) {
     await page.evaluate(
       ([move, at]) => {
-        game.checkpoint = { score: 0, at: 'keeper' };
+        game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'keeper' };
         game.start(true);
         const k = game.keeper,
           s = game.skiff,

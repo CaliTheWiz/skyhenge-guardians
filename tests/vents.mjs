@@ -19,7 +19,7 @@ const run = (page, frames, draw = true) =>
 const begin = async (page, at) => {
   await page.evaluate(at => {
     game.toTitle();
-    game.checkpoint = at ? { score: 0, at } : null;
+    game.checkpoint = at ? { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at } : null;
     game.start(!!at);
   }, at);
   await page.waitForTimeout(30);

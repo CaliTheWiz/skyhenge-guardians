@@ -45,7 +45,7 @@ const SMALL = {
 };
 const poseSmall = v => {
   Math.random = () => 0.5;
-  game.checkpoint = { score: 0, at: v.who === 'node' ? 'warden' : 'islands' };
+  game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: v.who === 'node' ? 'warden' : 'islands' };
   game.start(true);
   const s = game.skiff,
     c = game.camera,
@@ -99,7 +99,7 @@ const poseSmall = v => {
 };
 const pose = ([v, chase]) => {
   Math.random = () => 0.5;
-  game.checkpoint = { score: 0, at: 'warden' };
+  game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'warden' };
   game.start(true);
   const w = game.warden,
     s = game.skiff,

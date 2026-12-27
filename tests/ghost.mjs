@@ -34,7 +34,7 @@ export default async ({ browser, url }) => {
   check(!(await seen()), 'before the first win no ghost flies');
   await dash(3, 'lose');
   check(!(await saved()), 'a lost run leaves no ghost');
-  await page.evaluate(() => (game.checkpoint = { score: 100, at: 'islands' }));
+  await page.evaluate(() => (game.checkpoint = { ship: game.ship, at: 'islands', broken: [], score: 100, left: 200, spent: 90, flow: 1 }));
   await dash(3, 'win', true);
   check(!(await saved()), 'a win picked up from a checkpoint leaves no ghost');
   await page.evaluate(() => {

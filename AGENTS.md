@@ -30,6 +30,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | Test | What it checks |
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
+| `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
@@ -187,7 +188,7 @@ purpose:
 
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
   canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
-  either boss or from the islands.
+  the last crystal or boss (see [Saves](#saves)).
 - **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [Volcanic vents](#volcanic-vents)).
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
@@ -201,6 +202,28 @@ purpose:
 - What lies more than 3 m under the lava is not drawn.
 - **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
+
+### Saves
+
+`src/saves.ts` keeps them, and the part of `src/main.ts` under `saves` uses them.
+
+- **The game saves by itself**, at every crystal, before each boss and after the Sky Dragon. Nobody has to remember to, and a phone
+  that closes the game loses nothing but the flight since the last crystal. "Save and quit" is the same thing said out loud: the button
+  is the old Main menu button, renamed once there is a place to come back to, and the line above it names that place.
+- **You come back to a place, not to a moment.** A run picked up starts where that stage starts, with a full hull and the broken
+  crystals gone. Saving every enemy and shot would be far more to keep right, and could trap a player in a moment they can't survive.
+- **The clock is what it was, or a fair share for what is left to do, whichever is more** (`start` in `src/main.ts`). Without the
+  second part, a run saved with seconds to go could never be finished.
+- **A run goes on in the ship it was flown in.** With another ship picked, the big button starts a new run and the small one
+  continues, so choosing a ship always does what it seems to. A new run replaces the saved one only when it has a place of its own to keep.
+- A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
+- **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time.
+  The score board, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
+- **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
+  had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
+- Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
+  wrong ones broken.
+- New things to keep: per save through `keyOf`, for the device under a plain `skyhenge-` name.
 
 ### Lava
 

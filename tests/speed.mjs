@@ -18,7 +18,7 @@ if (level) await page.evaluate(k => game.setGraphics(k), level);
 for (const [name, part] of Object.entries(PARTS)) {
   const r = await page.evaluate(part => {
     if (part) {
-      game.checkpoint = part[0] ? { score: 0, at: part[0] } : null;
+      game.checkpoint = part[0] ? { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: part[0] } : null;
       game.start(!!part[0]);
       for (let i = 0; i < part[1]; i++) game.tick(1 / 60);
     }

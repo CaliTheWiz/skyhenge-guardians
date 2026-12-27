@@ -8,7 +8,7 @@ const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orr
 const strike = ([ship, n, stunned]) => {
   game.toTitle();
   game.pick(ship);
-  game.checkpoint = { score: 0, at: 'warden' };
+  game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'warden' };
   game.start(true);
   const w = game.warden,
     s = game.skiff,
