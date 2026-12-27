@@ -45,8 +45,8 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-26, with each ship flying its own way and its numbers spread apart, it finished 10 of 10 runs in 133 to 200
-  seconds, with over 490 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+  2026-12-27, with the rebuilt canyon and Stone Serpent, it finished 10 of 10 runs in 157 to 270 seconds, with at least
+  450 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.

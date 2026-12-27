@@ -109,7 +109,7 @@ export const MAX_DT = 0.05; // longest frame the simulation will accept
 export const CFG = {
   // the clock is there to push you along, not to beat you
   time: 180, // the canyon
-  keeperTime: 90, // added when the Gatekeeper rises
+  keeperTime: 150, // added when the Gatekeeper rises
   islandsTime: 180, // added when the clouds open
   bounds: 335,
   middle: -45, // z of the arena's centre
