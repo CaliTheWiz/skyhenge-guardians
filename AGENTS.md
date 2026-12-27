@@ -49,8 +49,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-27, with the rebuilt canyon and Stone Serpent, it finished 10 of 10 runs in 152 to 287 seconds, with at least
-  340 seconds left on the clock. One run lost its hull once, at the islands. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+  2026-12-27, with the rebuilt canyon, the new Stone Serpent and lava that burns, it finished 10 of 10 runs in 147 to 225
+  seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
@@ -128,6 +128,9 @@ purpose:
   on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
 - Enemies and the Stone Serpent are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
   and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
+- **It must not make the Stone Serpent's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
+  it is safe. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
+  freed it 15 times out of 15, taking 0 to 3 burns each time. Try the same again after changing either one.
 - **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
 
 ### Bosses
