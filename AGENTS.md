@@ -632,8 +632,11 @@ materials and the shapes they share.
 ## Traps
 
 - **Old names in saves.** The game was first called Aether Drift. `src/carry.ts` moves old saves over, and must be imported
-  before anything reads one. Ship ids (`interceptor`, `vanguard`, `phantom`) are older names still. Scores, ghosts and
+  before anything reads one. Ship ids (`interceptor`, `vanguard`, `phantom`) are older names still. Scores and
   unlocked skins store the ids, so don't rename them (see [Names](#names)). Saved keys start with `skyhenge-`.
+- **Best times once lived inside a recorded flight.** The game used to fly a see-through copy of your best run beside you and
+  kept the best time in the same save, `skyhenge-ghost-4`. The copy is gone. `BestRun` in `src/leaderboard.ts` moves the time
+  to `skyhenge-best` and only then deletes the old save, so leave that step in: someone may not have opened the game since.
 - **The icon opens `index.html`, not the bare folder.** After the rename, GitHub kept serving an old 404 at the folder address
   and broke home screen icons. `public/sw.js` also falls back to its saved copy when the host answers with an error.
 - **Shaders can be built twice.** `prepare()` compiles them for the off-screen target the game draws into. Compiling for the

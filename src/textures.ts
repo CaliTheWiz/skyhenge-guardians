@@ -694,7 +694,7 @@ export const beamPathMaterial = () =>
       }
     `,
   });
-/** Cyan wireframe hologram for the ghost racer. Needs an aBary attribute. */
+/** Cyan wireframe hologram for the decoy a blink leaves behind. Needs an aBary attribute. */
 export const hologramMaterial = (uniforms: Uniforms) =>
   new THREE.ShaderMaterial({
     transparent: true,

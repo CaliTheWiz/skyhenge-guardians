@@ -36,7 +36,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/hammer.ts` | The regular Hammer's hull |
 | `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
-| `src/entities.ts` | Flight, crystals, drones, the ghost racer |
+| `src/entities.ts` | Flight, crystals, drones |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/serpent.ts`, `src/serpentfire.ts` | The Sky Guardian's body, shackles and chains, and its fire |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
@@ -55,4 +55,4 @@ Every push to `main` builds the game and updates the playable link.
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 
-Models, textures and sound are all generated in code. Scores, skins and the ghost are saved only on the player's own device.
+Models, textures and sound are all generated in code. Scores, skins and best times are saved only on the player's own device.

@@ -526,51 +526,6 @@ body.touch #trick {
   background: #fff;
 }
 
-/* ---------- photo mode ---------- */
-body.photo #sys,
-body.photo #rotate,
-body.photo #hud,
-body.photo .screen,
-body:not(.photo) #lens,
-body.bare #lens {
-  display: none;
-}
-body.photo canvas {
-  cursor: grab;
-}
-body.photo canvas:active {
-  cursor: grabbing;
-}
-#lens {
-  position: fixed;
-  left: calc(24px + var(--l));
-  top: calc(22px + var(--t));
-  padding: 9px 18px 10px;
-  border-radius: 22px;
-  font-size: 15px;
-  line-height: 1.45;
-  pointer-events: none;
-  max-width: min(430px, 88vw);
-}
-#lens b {
-  font-weight: 400;
-  font-size: 17px;
-  color: var(--sun);
-}
-#lens b::before {
-  content: '';
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 9px;
-  border-radius: 50%;
-  background: var(--corrupt);
-}
-#lensHelp {
-  opacity: 0;
-  margin-top: 3px;
-}
-
 /* ---------- overlays ---------- */
 .screen {
   position: fixed;
@@ -1107,44 +1062,9 @@ body:not(.touch) .thumbs {
   scale: 0.95;
 }
 
-/* ---------- photo buttons and rotate hint ---------- */
-#photoBar {
-  position: fixed;
-  left: 50%;
-  bottom: calc(20px + var(--b));
-  transform: translateX(-50%);
-  display: none;
-  gap: 9px;
-}
-body.photo.touch #photoBar {
-  display: flex;
-}
-body.touch #lensHelp,
+/* ---------- rotate hint ---------- */
 body.touch .key {
   display: none;
-}
-#shot {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: calc(14px + var(--t)) 14px calc(14px + var(--b));
-  background: rgba(36, 31, 69, 0.88);
-}
-#shotImg {
-  min-height: 0;
-  max-width: 100%;
-  flex: 0 1 auto;
-  object-fit: contain;
-  border-radius: 14px;
-  touch-action: auto;
-  -webkit-touch-callout: default;
-  -webkit-user-select: auto;
-  user-select: auto;
 }
 #rotate {
   position: fixed;
@@ -1858,10 +1778,6 @@ body.ready #fail.on {
     height: 90px;
     right: 20px;
     top: 20px;
-  }
-  #lens {
-    left: 12px;
-    top: calc(12px + var(--t));
   }
 }
 @media (prefers-reduced-motion: reduce) {
