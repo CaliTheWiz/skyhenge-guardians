@@ -1,6 +1,6 @@
 /* SKYHENGE WARRIORS / warden.ts
-   The Aether Warden, which players know as the Sky Titan: a crowned stone giant with a gold mask, hands as big as ships and
-   the daylight sky it stole for a cloak. Its heart is the core. The fight crosses the whole map.
+   The Aether Warden, which players know as the Void Titan: a giant's crown, mask and armour with nobody inside but a dark full
+   of stars, hands as big as ships, and a cloak torn out of the void. Its heart is the core. The fight crosses the whole map.
    anchors  it hangs over the altar, tied to four pylons in four corners of the world
    sky      cut loose, it flies the rim of the sky islands with its core open
    deep     it falls through the clouds into the canyon and feeds from three pylons there
@@ -12,7 +12,8 @@ import { TIME, beamMaterial, beamPathMaterial } from './textures';
 import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
-import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate } from './titan';
+
+import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate, smoothed, lump, voidMaterial } from './titan';
 import { GeoBatch, M, PropBatch, cyl, loft, spinQuat } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
@@ -121,8 +122,9 @@ export class AetherWarden {
   torso: THREE.Mesh;
   head: THREE.Group;
   jaw: THREE.Mesh;
-  /** The light behind the mask. */
+  /** The light behind the mask, and the dark inside the armour. */
   gazeM: THREE.MeshBasicMaterial;
+  voidM!: THREE.ShaderMaterial;
   heartM: THREE.ShaderMaterial;
   heart: THREE.Mesh;
   shell: { m: Prop; side: number; row: number }[];
@@ -257,10 +259,11 @@ export class AetherWarden {
     // the body: a hollow chest of ribs round the heart, a collar, and below the waist a hanging spire like an island's root
     {
       const b = carving(4250, 0.14),
+        dark = new GeoBatch(rng, 0.14),
         u = new GeoBatch(rng, 0.14);
       // spine and back
       loft(
-        b,
+        dark,
         [
           { z: -15, w: 0.1, h: 0.1, y: 1.5 },
           { z: -10.5, w: 1.5, h: 1.1, y: 0.9 },
@@ -271,8 +274,8 @@ export class AetherWarden {
           { z: 5.4, w: 5.4, h: 2.2, y: 1.0 },
           { z: 6.6, w: 2.4, h: 1.7, y: 0.4 },
         ],
-        9,
-        (c, i, j) => c.setHex((i + j) % 3 ? REGALIA.stone : REGALIA.deep),
+        14,
+        c => c.setHex(0),
         M(0, 0, 0, -Math.PI / 2),
       );
       // ribs that close round the heart from behind
@@ -299,7 +302,9 @@ export class AetherWarden {
         const a = (i / 8 - 0.5) * 3.7 + Math.PI;
         plate(b, [[-0.75, 0], [0.75, 0], [0.5, 2.2], [0, 4.2 - Math.abs(i - 4) * 0.35], [-0.5, 2.2]], M(Math.sin(a) * 3.6, 4.8, Math.cos(a) * 2.5 - 0.6, -0.5, a), { deep: 0.4, rim: 0.24, colour: REGALIA.plate });
       }
-      b.add(cyl(1.5, 2, 2.6, 7), M(0, 6.6, 0), REGALIA.stone, { jitter: 0.2 });
+      dark.add(lump(1.9, 3.2, 1.7), M(0, 6.6, 0), 0);
+      this.voidM = voidMaterial();
+      mesh(smoothed(dark), this.voidM, this.root);
       b.add(cyl(1.9, 1.9, 0.5, 7), M(0, 6.7, 0), 0xffffff, { gold: 1 });
       // its sign, cut into the belt and the hanging plates
       u.add(new THREE.TorusGeometry(0.8, 0.12, 4, 16), M(0, -5.6, 3.35, 0.18), 0xffffff);
@@ -318,9 +323,11 @@ export class AetherWarden {
         j = carving(4261, 0.14),
         u = new GeoBatch(rng, 0.14),
         m = M(0, 0, 0, 0, 0, 0, HEAD);
-      b.add(new THREE.IcosahedronGeometry(1, 1), m.clone().multiply(M(0, 0.35, -0.42, 0, 0, 0, 1.12, 1.35, 0.95)), REGALIA.stone, { jitter: 0.2 });
+      const skull = new GeoBatch(rng, 0.14);
+      skull.add(lump(1.08, 1.42, 0.98, 3), m.clone().multiply(M(0, 0.24, -0.34)), 0);
+      mesh(smoothed(skull), this.voidM, this.head);
       b.add(cyl(1.13, 1.1, 0.26, 10), m.clone().multiply(M(0, 1.22, -0.36, -0.1, 0, 0, 1, 1, 0.92)), 0xffffff, { gold: 1 });
-      mask(b, m);
+      mask(b, m, true);
       crown(b, m, 9, 3.1, 1.75);
       for (const s of [-1, 1]) {
         // cheek guards swept back like a helmet's wings
@@ -357,10 +364,15 @@ export class AetherWarden {
       const pads = new PropBatch(scene, carveGeometry(b.build(), 0.25), two, 2, { shadow: true });
       this.pads = [-1, 1].map(() => pads.add(this.root));
       const stone = carving(4272, 0.14);
-      stone.add(new THREE.DodecahedronGeometry(1, 0), M(0, 0, 0, 0.2, 0.3, 0, 0.92, 1.5, 0.92), REGALIA.stone, { jitter: 0.2 });
-      stone.add(cyl(1.0, 1.04, 0.34, 7), M(0, 0.55, 0), 0xffffff, { gold: 1 });
+      // a band and two plates riding on the void of the arm
+      stone.add(cyl(1.02, 1.06, 0.34, 9), M(0, 0.55, 0), 0xffffff, { gold: 1 });
+      stone.add(cyl(0.96, 1.0, 0.24, 9), M(0, -0.7, 0), 0xffffff, { gold: 1 });
+      plate(stone, [[-0.45, -0.9], [0.45, -0.9], [0.55, 0.3], [0, 1.2], [-0.55, 0.3]], M(0, -0.1, -0.72, 0, Math.PI), { deep: 0.25, rim: 0.1, colour: REGALIA.stone });
       plate(stone, [[-0.45, -0.9], [0.45, -0.9], [0.55, 0.3], [0, 1.2], [-0.55, 0.3]], M(0, -0.1, 0.72), { deep: 0.25, rim: 0.1, colour: REGALIA.plate });
-      const arms = new PropBatch(scene, carveGeometry(stone.build(), 0.2), this.obsProp, 6, { shadow: true }),
+      const flesh = new GeoBatch(rng, 0.14);
+      flesh.add(lump(0.82, 1.9, 0.82), null, 0);
+      const limbs = new PropBatch(scene, smoothed(flesh), voidMaterial(), 6),
+        arms = new PropBatch(scene, carveGeometry(stone.build(), 0.2), this.obsProp, 6, { shadow: true }),
         pb = carving(4273, 0.14),
         ps = new GeoBatch(rng, 0.14),
         bb = carving(4274, 0.14),
@@ -404,12 +416,16 @@ export class AetherWarden {
           pos: new THREE.Vector3(side * 12, 0, 3),
           rot: new THREE.Quaternion(),
           curl: [0.3, 0.3, 0.3, 0.3, 0.3],
-          arm: [0, 1, 2].map(() => arms.add(this.root)),
+          arm: [0, 1, 2].map(() => {
+            const a = arms.add(this.root);
+            limbs.add(a);
+            return a;
+          }),
         };
       });
     }
     this.relics = [this.head, ...this.hands.map(d => d.g)].map(g => ({ g, v: new THREE.Vector3(), w: new THREE.Vector3() }));
-    // the sky it stole
+    // the cloak it tore out of the void
     const { mesh: robe, u: robeU } = cloak();
     this.robe = robe;
     this.robeU = robeU;
@@ -795,7 +811,7 @@ export class AetherWarden {
     this.stagger = Math.max(0, this.stagger - dt);
     if (this.phase === 'dying') {
       this.debris(dt);
-      // the sky goes free: its cloak lifts off, opens out and comes apart into the clearing air
+      // nothing is left to wear the armour: the cloak lifts off, opens out and burns away as the light comes back
       const l = clamp(this.t / 3.6, 0, 1);
       this.robeU.uLoose.value = l;
       this.robeU.uFlow.value += dt * 2;
@@ -1007,8 +1023,9 @@ export class AetherWarden {
     }
     const ru = 1.0 + Math.sin(T * 2.2) * 0.25 + this.core.hit;
     this.runeM.color.setRGB(2.3 * ru, (dazed ? 1.2 : 0.28) * ru, 0.95 * ru);
+    this.voidM.uniforms.uFlare.value = this.core.hit + ch + (dazed ? 0.8 : 0);
     const ey = (dazed ? 0.35 + 0.65 * Math.abs(Math.sin(T * 23)) : 0.8 + Math.sin(T * 1.3) * 0.1) * (1 + (roar + ch) * 0.6);
-    this.gazeM.color.setRGB(2.5 * ey, 0.34 * ey, 1.0 * ey);
+    this.gazeM.color.setRGB(1.0 * ey, 0.78 * ey, 1.75 * ey); // cold, so that the only pink on it is where to shoot
     this.pose(dt, inn, over, last, dazed, roar);
     // the cloak hangs from its shoulders and streams from the way it is going
     this.root.updateMatrixWorld(true);

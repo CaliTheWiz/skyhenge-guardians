@@ -1,10 +1,11 @@
 /* SKYHENGE WARRIORS / titan.ts
-   The house style of the Sky Titan, and the shapes everything of its is carved from: the Titan itself (warden.ts), the enemies
+   The house style of the Void Titan (the Aether Warden in the code), and the shapes everything of its is carved from: the Titan itself (warden.ts), the enemies
    that serve it (foes.ts, the sentinels in entities.ts) and the crystals it feeds on.
      stone   near-black violet, in plates with a broad gold bevel
      gold    its regalia: masks, crowns, knuckle bands and claws
      pink    light from inside, and always the place to shoot
-     blue    the daylight sky it stole: worn as a cloak, and caught in the heart of every crystal
+     void    a dark full of stars, edged in cold violet light. It is what wears the armour: there is nobody inside. It is also its
+             cloak, and what is shut in the heart of every crystal
      its signs are the mask, the crown of horns and the broken wheel: something of its always has one of them. Only the Titan
      itself has hands
    Everything here faces +z. Hands point their fingers up +y with the palm toward +z. */
@@ -140,21 +141,32 @@ const MASK: readonly (readonly [Point, Point, Point])[] = [
   ['c0', 'j0', 'c1'], ['n1', 'u1', 'c0'], ['c0', 'u1', 'j0'],
   ['n0', 'u0', 'n1'], ['n1', 'u0', 'u1'],
 ];
+/** The triangles above that have broken off one side of the Titan's own mask. */
+const SHARDS = [2, 3, 6, 8];
 const at = (p: readonly number[], s: number, m: THREE.Matrix4) => V(p[0] * s, p[1], p[2]).applyMatrix4(m);
 /** Its face, from the brow to the upper lip, in gold. About 2 across. */
-export function mask(b: GeoBatch, m: THREE.Matrix4, gold = 1, colour = 0xffffff) {
-  const c = new THREE.Color(colour);
+export function mask(b: GeoBatch, m: THREE.Matrix4, broken = false) {
+  const c = new THREE.Color(0xffffff),
+    gold = 1;
   for (const s of [1, -1])
-    for (const [p, q, r] of MASK) {
+    for (const [n, [p, q, r]] of MASK.entries()) {
       const A = at(FACE[p], s, m),
         B = at(FACE[q], s, m),
         C = at(FACE[r], s, m);
+      if (broken && s < 0 && SHARDS.includes(n)) {
+        // this piece has come away and hangs beside the hole it left
+        const mid = A.clone().add(B).add(C).divideScalar(3),
+          far = mid.clone().sub(V(0, 0.3, -0.4).applyMatrix4(m)).multiplyScalar(0.32 + (n % 3) * 0.1);
+        for (const v of [A, B, C]) v.lerp(mid, 0.28).add(far);
+        const back = [A, C, B].map(v => v.clone().addScaledVector(far, -0.12));
+        b.tri(back[0], back[2], back[1], new THREE.Color(REGALIA.stone));
+      }
       if (s > 0) b.tri(A, B, C, c, gold);
       else b.tri(A, C, B, c, gold);
     }
   // inlay: a dark tear down each cheek, a ridge of stone up the brow
   const ink = new THREE.Color(REGALIA.deep);
-  for (const s of [1, -1]) {
+  for (const s of broken ? [1] : [1, -1]) {
     const q = [[0.44, 0.13, 0.76], [0.64, 0.1, 0.74], [0.5, -0.74, 0.62]].map(p => at(p, s, m)),
       r = [[0.3, 0.72, 1.0], [0.88, 1.02, 0.42], [0.62, 1.22, 0.52]].map(p => at(p, s, m));
     for (const t of [q, r]) s > 0 ? b.tri(t[0], t[2], t[1], ink) : b.tri(t[0], t[1], t[2], ink);
@@ -277,9 +289,6 @@ export function hand(b: GeoBatch, seal: GeoBatch | null, m: THREE.Matrix4, curl:
   claw(b, at.clone().multiply(M(0, 1.35, 0, curl * 0.7, 0, thumb * 0.35)), 0.4, 1.15);
 }
 
-/* ---------------------------------------------------------------------
-   WHAT IT STOLE
-   --------------------------------------------------------------------- */
 /** One horn of its crown, standing on y and curling in over whatever it guards. About 3.8 tall. */
 export const HORN: Outline = [[-0.42, -0.5], [0.42, -0.5], [0.62, 0.6], [0.3, 2.3], [0, 3.3], [-0.3, 2.3], [-0.62, 0.6]];
 export const hornCurl = (v: THREE.Vector3) => void (v.z += 0.5 - (v.y - 0.7) ** 2 * 0.17);
@@ -331,18 +340,92 @@ export function setting() {
   return g;
 }
 
-/** Daylight, looked up by the way you are looking, so whatever wears it is a window rather than a painted surface. */
-const GL_DAY = /* glsl */ `
-  vec3 daylight(vec3 d, float t){
-    float h = d.y * .5 + .5;
-    vec3 c = mix(vec3(.24,.58,.95), vec3(.03,.17,.68), smoothstep(.2, .8, h));
-    vec2 p = vec2(atan(d.x, d.z) * 2.2, d.y * 3.6);
-    float n = fbm(p * 1.7 + vec2(t * .035, 0.)) + .5 * fbm(p * 4.1 - vec2(t * .05, 1.7)) - .25;
-    float cloud = smoothstep(.55, .84, n);
-    return mix(c, vec3(.86, .84, .82) * (.7 + .4 * smoothstep(.55, 1., n)), cloud);
+/* ---------------------------------------------------------------------
+   THE VOID
+   --------------------------------------------------------------------- */
+/** The void: darkness with drifts of cold cloud and stars in it, looked up by the way you are looking, so whatever is made of
+    it is a hole into somewhere else rather than a painted surface. `at` slides it along as the thing itself moves. */
+const GL_VOID = /* glsl */ `
+  float star(vec2 p, float size, float t){
+    vec2 g = floor(p), f = fract(p) - .5;
+    float h = h21(g);
+    vec2 o = (vec2(h21(g + 7.3), h21(g + 13.7)) - .5) * .7;
+    return smoothstep(size, size * .25, length(f - o)) * step(.62, h) * (.45 + .55 * sin(t * (1.5 + h * 3.) + h * 40.));
+  }
+  vec3 voidSky(vec3 d, vec2 at, float t){
+    vec2 p = d.xy / (1.2 + abs(d.z)) * 3. + at;
+    float a = fbm(p * 1.3 + vec2(t * .03, -t * .05)), b = fbm(p * 2.6 + a * 2.2 + vec2(9., t * .04));
+    float drift = smoothstep(.40, .78, a * .55 + b * .55);
+    vec3 c = vec3(.006, .004, .020);
+    c += mix(vec3(.03, .02, .24), vec3(.26, .03, .36), smoothstep(.35, .7, b)) * drift;
+    c += vec3(.10, .34, .62) * pow(drift, 4.) * smoothstep(.5, .7, a) * .9;
+    c += vec3(.85, .80, 1.25) * star(p * 15., .13, t);
+    c += vec3(1.7, 1.55, 2.1) * star(p * 6.3 + 4., .085, t * .6);
+    return c;
   }
 `;
-/** Pink crystal with a piece of the daylight sky shut inside it. Instanced, or a single mesh coloured by `uTint`. */
+/** What is inside its armour. Instanced, or a single mesh. The edge burns cold, or a dark body would be lost against a dark sky. */
+export function voidMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: TIME, uFlare: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vW, vN;
+      varying vec2 vAt;
+      void main(){
+        vec4 p = vec4(position, 1.);
+        vec3 n = normal;
+        // it never quite holds its shape
+        p.xyz += n * (sin(position.y * 2.1 + uTime * 1.7) + sin(position.x * 2.7 - uTime * 1.3 + position.z * 1.9)) * .035;
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p;
+          n = mat3(instanceMatrix) * n;
+        #endif
+        vec4 w = modelMatrix * p;
+        vN = mat3(modelMatrix) * n;
+        vW = w.xyz;
+        vAt = position.xy * .06;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${GL_NOISE}
+      ${GL_VOID}
+      uniform float uTime, uFlare;
+      varying vec3 vW, vN;
+      varying vec2 vAt;
+      void main(){
+        vec3 v = normalize(vW - cameraPosition), n = normalize(vN);
+        float rim = pow(1. - clamp(abs(dot(n, v)), 0., 1.), 2.6);
+        vec3 c = voidSky(v, vAt, uTime);
+        c += vec3(.36, .22, 1.25) * rim * (1. + uFlare * 1.5) + vec3(.8, .7, 1.2) * pow(rim, 5.);
+        gl_FragColor = vec4(c, 1.);
+      }
+    `,
+  });
+}
+/** Builds a batch with corners that share a place sharing a normal as well, so that the void has no facets. */
+export function smoothed(b: GeoBatch) {
+  const g = b.build(),
+    p = g.attributes.position,
+    n = g.attributes.normal,
+    sum = new Map<string, THREE.Vector3>(),
+    key = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 50)).join();
+  for (let i = 0; i < p.count; i++) {
+    const k = key(i),
+      v = sum.get(k) ?? new THREE.Vector3();
+    sum.set(k, v.add(V(n.getX(i), n.getY(i), n.getZ(i))));
+  }
+  for (const v of sum.values()) v.normalize();
+  for (let i = 0; i < p.count; i++) {
+    const v = sum.get(key(i))!;
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+}
+/** A rounded lump of the void. */
+export const lump = (x: number, y: number, z: number, detail = 2) => new THREE.IcosahedronGeometry(1, detail).scale(x, y, z);
+/** Pink crystal with a piece of the void shut inside it: bright at every edge, and deep when you look straight in. Instanced, or a single mesh coloured by `uTint`. */
 export function gemMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { uTime: TIME, uTint: { value: new THREE.Color(1, 1, 1) } },
@@ -365,18 +448,19 @@ export function gemMaterial() {
     `,
     fragmentShader: /* glsl */ `
       ${GL_NOISE}
-      ${GL_DAY}
+      ${GL_VOID}
       uniform float uTime;
       varying vec3 vW, vT;
       void main(){
         vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(vW - cameraPosition);
         float f = abs(dot(n, v)), rim = pow(1. - f, 1.6);
-        // each facet bends the view its own way, so the sky inside breaks up into pieces
-        vec3 in1 = daylight(normalize(v + n * .55), uTime * 6.);
+        // each facet bends the view its own way, so the void inside breaks up into pieces
+        vec3 in1 = voidSky(normalize(v + n * .55), vec2(0.), uTime * 2.);
         float facet = .55 + .45 * dot(n, normalize(vec3(.4, .8, .3)));
         float vein = smoothstep(.09, 0., abs(fbm(vW.xy * .55 + vW.z * .4 + n.xy * 3.) - .5));
-        vec3 c = vT * (.16 + .34 * facet * facet + .8 * rim + .5 * vein);
-        c += in1 * smoothstep(.4, .95, f) * .55 * (.5 + .5 * facet);
+        float deep = smoothstep(.62, .97, f);
+        vec3 c = vT * (.2 + .4 * facet * facet + .85 * rim + .55 * vein) * (1. - deep * .72);
+        c += in1 * deep * 1.2;
         gl_FragColor = vec4(c, 1.);
       }
     `,
@@ -408,8 +492,8 @@ export function gem(tall = 1.9, sides = 6, seed = 5, splinters = 3) {
   }
   return b.build();
 }
-/** The cloak: the sky it took, hung from its shoulders and torn along the hem. Opaque, so it costs one plain draw.
-    `uWind` leans it (in the wearer's own frame), `uLoose` lets it go: it lifts away, spreads and comes apart into air. */
+/** The cloak: a piece torn out of the void, hung from its shoulders and still burning away at the hem. Opaque, so it costs one
+    plain draw. `uWind` leans it (in the wearer's own frame), `uLoose` lets it go: it lifts away, spreads and burns out. */
 export function cloak() {
   const across = 44,
     down = 26,
@@ -463,7 +547,7 @@ export function cloak() {
     `,
     fragmentShader: /* glsl */ `
       ${GL_NOISE}
-      ${GL_DAY}
+      ${GL_VOID}
       uniform float uTime, uLoose, uHurt;
       varying vec3 vW;
       varying vec2 vC;
@@ -475,15 +559,16 @@ export function cloak() {
         if (left < 0.) discard;
         vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(vW - cameraPosition);
         n *= -sign(dot(n, v));
-        vec3 c = daylight(v, uTime);
+        vec3 c = voidSky(v, vC * vec2(.3, .22) - vec2(0., uTime * .02), uTime);
         float fold = .5 + .5 * dot(n, normalize(vec3(.35, .75, .25)));
-        c *= .42 + .75 * fold;
-        c = mix(c, c * vec3(.42, .34, .75), .55 * smoothstep(.35, .0, vC.y)); // in its shadow at the collar
-        // a gold hem where it is still whole, and a bright thread where it is tearing
-        float hem = smoothstep(.075, .05, left) * smoothstep(.016, .03, left);
-        c = mix(c, vec3(1.15, .66, .17) * (.55 + .9 * fold), hem * .9);
-        c += vec3(.55, .9, 1.25) * smoothstep(.02, 0., left);
-        c += vec3(1.2, .35, .7) * uHurt * .25;
+        c *= .55 + .9 * fold;
+        // folds seen edge on catch a cold light, which is what draws its shape against the sky
+        c += vec3(.16, .10, .62) * pow(1. - abs(dot(n, v)), 3.2);
+        // the hem burns: white at the very edge, violet behind it, and embers of it eating inward
+        float ember = smoothstep(.62, .8, fbm(vec2(vC.x * 40., vC.y * 22. + uTime * .5)));
+        c += vec3(1.5, 1.35, 2.2) * smoothstep(.022, .004, left);
+        c += vec3(.62, .22, 1.7) * smoothstep(.13, 0., left) * (.45 + .9 * ember);
+        c += vec3(1.2, .35, .9) * uHurt * .22;
         gl_FragColor = vec4(c, 1.);
       }
     `,
