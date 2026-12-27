@@ -30,6 +30,7 @@ This repo is public. Keep names, email addresses, local paths, keys and private 
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
@@ -100,6 +101,26 @@ small on purpose:
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
+
+### Lava
+
+- **Flying too low over the lava burns the hull.** The owner asked for it on 2026-12-26. Before that a ship could skim the
+  lava for a whole run and lose nothing. The numbers are `lava…` in `CFG`, and the code is `lava` in `src/main.ts`.
+- **A warning first, then the burn.** From 12 m over the lava its heat shows: cinders climb past the hull, the air wavers,
+  a glow comes up from the bottom of the screen and a fire roars, all growing as the ship sinks. Under 5.5 m it burns:
+  8 hull, a line of text the first time in a run, and the hull stays alight and then smokes for a couple of seconds.
+- **Each burn throws the ship back up**, so one touch costs one burn and a player who has lost track of which way is up
+  (see [Keeping your bearings](#keeping-your-bearings)) is lifted clear without doing anything. Push down again, or hold
+  the stick down, and it burns again every 0.55 seconds until the hull is gone. The end screen then says it was the lava.
+- **Only lava burns.** Rock beside a river is safe at any height, so the test is the surface under the ship, not how deep
+  in the canyon it is.
+- **The burn line must stay under the speed rings.** The rings over the rivers hang 15 m up with their lower edge at 7.6 m.
+  `lava` checks that every one of them clears the burn; raise `lavaBurn` and that check tells you.
+- A burn is not a hit: it gives no moment of safety after it and takes none from the hit before it, so a shot that lands
+  on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
+- Enemies and the Stone Serpent are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
+  and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
+- **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
 
 ### Bosses
 
@@ -231,6 +252,10 @@ small on purpose:
   | Sky Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Sky Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
   | Sky Titan | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |
+
+  | Hazard | Warning | Hit | Ends as | Sound |
+  | --- | --- | --- | --- | --- |
+  | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
 - Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/entities.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.

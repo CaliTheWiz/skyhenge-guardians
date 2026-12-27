@@ -117,6 +117,12 @@ export const CFG = {
   hover: 2.3,
   seaY: -32, // the cloud layer, which you can fly straight through
   lavaY: -128,
+  // lava is too hot to skim. The speed rings over the rivers hang with their lowest edge 7.6 m up, clear of where it burns
+  lavaWarn: 12, // metres over the lava where its heat starts to show
+  lavaBurn: 5.5, // and where it burns
+  lavaHurt: 8, // hull lost to each burn
+  lavaEvery: 0.55, // seconds between burns for a ship that stays down
+  lavaKick: 12, // each burn lifts the ship back up at this speed, fading over a second, so one touch is one burn
   lid: -47, // the highest you can fly while the clouds are sealed
   draft: 46, // climb speed inside a wind column
   hitstop: 0.035,

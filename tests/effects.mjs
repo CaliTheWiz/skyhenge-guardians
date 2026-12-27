@@ -1,4 +1,4 @@
-/* Pictures of every attack and ability, in black and white, for the rule that no two may look alike.
+/* Pictures of every attack and ability, and of the lava's burn, in black and white, for the rule that no two may look alike.
    Nothing here can judge that for you: open shots/effects-*.png and compare them. If two can only be told apart in colour,
    they are the same effect. The pictures are staged close to the lens and slowed down so the shapes can be seen. */
 import { check, openGame, run, shot } from './lib.mjs';
@@ -93,6 +93,17 @@ export default async ({ browser, url }) => {
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }
-  check(!errors.length, 'effects: every shot, bomb, Space move and boost was set off with no errors ' + errors.join(' | '));
+  // the lava: its heat from 8 m up, then a burn and what it leaves on the hull. Every run starts over the river
+  await fresh('vanguard');
+  const over = up => page.evaluate(up => ((game.skiff.pos.y = -128 + up), game.skiff.vel.set(0, 0, 0)), up);
+  await over(8);
+  await run(page, 70);
+  await shot(page, 'effects-lava-1-heat');
+  await over(4);
+  await run(page, 5);
+  await shot(page, 'effects-lava-2-burn');
+  await run(page, 40);
+  await shot(page, 'effects-lava-3-cooling');
+  check(!errors.length, 'effects: every shot, bomb, Space move, boost and the lava was set off with no errors ' + errors.join(' | '));
   await context.close();
 };

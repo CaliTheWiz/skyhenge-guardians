@@ -490,6 +490,18 @@ export class GameManager {
   carried = false;
   private lidTold = false;
   private leapTold = false;
+  /** How far into the lava's heat the ship is: 0 clear of it, 1 where it burns. */
+  lavaHeat = 0;
+  /** The same, eased, with a jump at each burn: what the picture and the sound follow. */
+  private heatVis = 0;
+  private heatT = 0;
+  private burnT = 0;
+  private emberT = 0;
+  private flameT = 0;
+  /** Hull the lava has taken this run, and whether it was the lava that took the last of it. */
+  lavaToll = 0;
+  private lavaLast = false;
+  private lavaTold = false;
   private haze = 0;
   /** The lance's visible flash, and how charged it is. */
   ray: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
@@ -792,6 +804,7 @@ export class GameManager {
       this.rig.shake(0.35 + n * 0.014);
       this.hitstop = CFG.hitstop;
       this.hurtFx = 1;
+      this.lavaLast = false;
       this.breakFlow();
       this.audio.thud(clamp(n / 25, 0.2, 1));
       const p = this.skiff.pos;
@@ -998,6 +1011,7 @@ export class GameManager {
         uFast: { value: 0 },
         uEcl: { value: 0 },
         uHurt: { value: 0 },
+        uHeat: { value: new THREE.Vector2() },
         uVeil: { value: 0 },
         uAsp: { value: 1 },
         uRip: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
@@ -1011,7 +1025,7 @@ export class GameManager {
         uniform sampler2D tDiffuse;
         uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp;
         uniform vec4 uRip;
-        uniform vec2 uPx,uTurn,uKeep;
+        uniform vec2 uPx,uTurn,uKeep,uHeat;
         varying vec2 vUv;
         void main(){
           vec2 d=vUv-.5;
@@ -1023,6 +1037,11 @@ export class GameManager {
             float w=(L-uRip.z)*13.;
             uv-=q/max(L,.001)/vec2(uAsp,1.)*exp(-w*w)*uRip.w;
           } // shockwave bends the picture
+          if(uHeat.x>.004){ // over lava the air wavers in bands that climb the picture, most at the bottom, where the heat comes from
+            float k=uHeat.x*(1.-vUv.y*.8);
+            uv.x+=sin(vUv.y*52.-uHeat.y*8.+sin(vUv.x*11.+uHeat.y*2.3)*2.2)*.0042*k;
+            uv.y+=sin(vUv.x*37.+uHeat.y*5.1)*.0022*k;
+          }
           vec2 o=d*r*(.012*uFast+.03*uHurt);
           vec3 c=vec3(texture2D(tDiffuse,uv-o).r, texture2D(tDiffuse,uv).g, texture2D(tDiffuse,uv+o).b);
           if(uFast>.02){
@@ -1049,6 +1068,10 @@ export class GameManager {
           c=mix(c, clamp((c-.40)*1.22+.385, 0., 1.)*vec3(1.02,.97,1.05), uEcl); // eclipse: deeper blacks, hotter highlights
           c*=1.-smoothstep(.16,.62,r)*.42;
           c=mix(c,vec3(.85,.08,.22),smoothstep(.10,.5,r)*uHurt*.6);
+          if(uHeat.x>.004){ // and its glow comes up from below in tongues, where a hit closes in from every side
+            float lick=.5+.5*sin(vUv.x*19.+uHeat.y*3.1+sin(vUv.x*7.3-uHeat.y*1.7)*2.);
+            c+=vec3(1.,.3,.03)*uHeat.x*.34*smoothstep(.30+.16*lick,0.,vUv.y);
+          }
           c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // punching through the clouds
           gl_FragColor=vec4(c,1.);
         }
@@ -1688,7 +1711,8 @@ export class GameManager {
     this.warden.reset();
     this.keeper.reset();
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = false;
+    this.carried = this.lidTold = this.leapTold = this.lavaTold = this.lavaLast = false;
+    this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.haze = 0;
     this.world.seal(false, true); // the title shows the sky open
     this.eclipse = this.eclipseTo = 0;
@@ -1846,6 +1870,64 @@ export class GameManager {
   warnLeap() {
     if (!this.leapTold) this.hud.toast('It went under. Keep away from the boiling lava', 2400);
     this.leapTold = true;
+  }
+  /** Lava is too hot to skim. From `lavaWarn` metres over it the heat shows and is heard: cinders climb past the hull, the
+      air wavers, a fire roars. Under `lavaBurn` the hull burns, again and again for as long as it stays down, and each burn
+      throws the ship back up. Rock beside the lava is safe at any height. */
+  lava(dt: number, playing: boolean) {
+    const s = this.skiff,
+      p = s.pos,
+      up = p.y - CFG.lavaY,
+      over = s.g < CFG.lavaY + 0.3 && !s.dead;
+    this.lavaHeat = over ? smooth(CFG.lavaWarn, CFG.lavaBurn, up) : 0;
+    this.burnT -= dt;
+    // the hull stays alight for a moment after a burn: fat flames that lag behind it, then smoke as it cools
+    if (s.scald > 0.08 && !s.dead) {
+      this.flameT += dt * (s.scald > 0.45 ? 70 : 26);
+      while (this.flameT > 1) {
+        this.flameT--;
+        const x = p.x + rand(-1.3, 1.3),
+          z = p.z + rand(-1.3, 1.3);
+        if (s.scald > 0.45) this.fx.spark(x, p.y + rand(-0.2, 0.7), z, s.vel.x * 0.55 + rand(-2, 2), rand(4, 9), s.vel.z * 0.55 + rand(-2, 2), rand(0.18, 0.4), rand(0.24, 0.42), 3.6, rand(0.9, 2), 0.16, -9, 2.4);
+        else {
+          const d = rand(0.03, 0.09);
+          this.fx.puff(x, p.y + 0.5, z, s.vel.x * 0.3 + rand(-1, 1), rand(2.5, 5), s.vel.z * 0.3 + rand(-1, 1), rand(0.6, 1.1), rand(0.35, 0.7), d, d, d);
+        }
+      }
+    }
+    if (!this.lavaHeat) return;
+    // cinders drift up off the lava all round the ship, slow and wandering, thicker the lower it flies
+    this.emberT += dt * this.lavaHeat * 55;
+    while (this.emberT > 1) {
+      this.emberT--;
+      const a = rand(TAU),
+        R = rand(1, 9);
+      this.fx.spark(p.x + s.vel.x * 0.25 + Math.cos(a) * R, CFG.lavaY + rand(0.2, 1.2), p.z + s.vel.z * 0.25 + Math.sin(a) * R, rand(-2.5, 2.5), rand(3, 8), rand(-2.5, 2.5), rand(0.9, 1.8), rand(0.09, 0.2), 3.4, rand(0.8, 1.9), 0.2, -1.5, 0.5);
+    }
+    if (!playing || up >= CFG.lavaBurn || this.burnT > 0 || !s.burn(CFG.lavaHurt)) return;
+    this.burnT = CFG.lavaEvery;
+    this.lavaToll += CFG.lavaHurt;
+    this.lavaLast = true;
+    this.heatVis = 1.5;
+    // thrown back up the way a wind column lifts, straight up whichever way the view points: first whatever was taking it
+    // down is stopped, then the lift is added. Lift fades by itself, so a ship that is still being pushed down comes back
+    const sink = s.vel.y - s.climb - s.lift;
+    if (sink < 0) s.vel.y -= sink;
+    if (s.climb < 0) ((s.vel.y -= s.climb), (s.climb = 0));
+    if (s.lift < CFG.lavaKick) ((s.vel.y += CFG.lavaKick - s.lift), (s.lift = CFG.lavaKick));
+    this.breakFlow();
+    this.rig.shake(0.3);
+    this.audio.sizzle();
+    // a tongue of fire jumps from the lava to the hull and folds round it
+    this.fx.flash(p.x, p.y - 0.6, p.z, 7, 0.22, 3.6, 1.3, 0.2);
+    for (let i = 0; i < 26; i++) {
+      const k = i / 26,
+        a = k * 9 + rand(0.5),
+        R = 0.4 + k * 1.5;
+      this.fx.spark(p.x + Math.cos(a) * R, lerp(CFG.lavaY + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
+    }
+    if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull', 2600);
+    this.lavaTold = true;
   }
   /** Caught as it bursts out of the lava. */
   scorch(from: THREE.Vector3, dmg: number) {
@@ -2076,7 +2158,9 @@ export class GameManager {
             : `${this.warden.nodesLeft} ${this.warden.phase === 'deep' ? 'pylon' : 'anchor'}${this.warden.nodesLeft > 1 ? 's' : ''} still fed the ${BOSS.warden}. Follow the tethers to find them, and stay off the marked paths.`
           : why === 'time'
             ? `${left} crystal${left > 1 ? 's' : ''} left standing. Every crystal you break adds ${CFG.soulTime} seconds, and speed rings save plenty more.`
-            : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
+            : this.lavaLast
+              ? 'The lava burned through the hull. When the air starts to waver you are too low: climb, and fly through rings to patch it up.'
+              : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
     const rows: [string, string | number, boolean?][] = [
       ['Time', fmt(used)],
       ['Crystals', `${n} of ${total}`],
@@ -3666,6 +3750,7 @@ export class GameManager {
       this.wake(dt);
       s.distress(dt);
     }
+    this.lava(dt, playing);
     s.flow = this.flowVis;
     if (playing && !s.dead) this.ghost.record(this.elapsed, s);
     if (alive) this.ghost.update(this.elapsed, s, dt);
@@ -3799,6 +3884,10 @@ export class GameManager {
     );
     this.hurtFx = damp(this.hurtFx, 0, 4.5, rdt);
     f.uHurt.value = Math.max(this.hurtFx, this.flying && s.hull < s.st.hull * 0.3 ? 0.16 + Math.sin(this.clock * 5) * 0.07 : 0);
+    this.heatVis = damp(this.heatVis, this.flying ? this.lavaHeat : 0, this.heatVis > 1 ? 2.2 : 5, rdt);
+    this.heatT += rdt * (0.6 + this.heatVis); // counted up, never the clock times a rate that changes
+    (f.uHeat.value as THREE.Vector2).set(CALM ? this.heatVis * 0.3 : this.heatVis, this.heatT % 1000);
+    this.audio.simmer(clamp(this.heatVis, 0, 1));
   }
 
   /* ---- HUD ---- */
@@ -4242,6 +4331,7 @@ export class GameManager {
       const f = this.grade.uniforms;
       f.uFast.value = damp(f.uFast.value, 0, 6, rdt);
       f.uHurt.value = 0;
+      (f.uHeat.value as THREE.Vector2).x = 0;
       f.uRip.value.w = 0;
       this.fx.wind(0, 0, 1);
     } else {
