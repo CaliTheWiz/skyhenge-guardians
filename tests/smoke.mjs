@@ -54,7 +54,7 @@ export default async ({ browser, url }) => {
       localStorage.setItem('skyhenge-ghost-4', JSON.stringify({ v: 1, time: 171.25, splits: [20.5, 41], ship: 'phantom', flow: 4, score: 9000, path: 'AAAA' }));
       localStorage.setItem('skyhenge-ghost-on', '0');
     } }),
-    saves = () => old.page.evaluate(() => ({ time: game.best.time, keys: Object.keys(localStorage).filter(k => /ghost/.test(k)).length }));
+    saves = () => old.page.evaluate(() => ({ time: game.best.time, keys: Object.keys(localStorage).filter(k => /ghost-(4|on)$/.test(k)).length }));
   let kept = await saves();
   check(kept.time === 171.25 && !kept.keys, 'a best time from an older save carries over, and the recording goes');
   await old.page.reload();

@@ -40,6 +40,7 @@ import { TIME, shieldGeometry } from './textures';
 import { AudioEngine } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
+import { Ghost } from './ghost';
 import { BestRun, BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { CANYON, CRYSTALS, MOUTH, POSTS, SIGHT, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
@@ -430,6 +431,7 @@ export class GameManager {
   targets: Target[];
   warden: AetherWarden;
   readonly best = new BestRun();
+  ghost: Ghost;
   taught = false;
   cue: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   hitstop = 0;
@@ -452,7 +454,7 @@ export class GameManager {
   stage: Stage = 'canyon';
   /** Set at each boss and when the clouds open: losing after that lets you carry on from there. */
   checkpoint: { score: number; at: 'keeper' | 'islands' | 'warden' } | null = null;
-  /** This run was picked up from the checkpoint, so it can't set a best time. */
+  /** This run was picked up from the checkpoint, so it can't set a best time or a ghost. */
   carried = false;
   private lidTold = false;
   private leapTold = false;
@@ -684,6 +686,7 @@ export class GameManager {
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
+    this.ghost = new Ghost(this.scene, this.skiff);
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
@@ -1349,10 +1352,21 @@ export class GameManager {
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(getEl('retell'), 'click', () => this.tell(true));
     this.listenTo(getEl('retrain'), 'click', () => this.train());
+    this.listenTo(getEl('ghost'), 'click', () => {
+      this.ghost.toggle();
+      this.ghostSays();
+    });
+    this.ghostSays();
     this.listenTo(this.canvas, 'webglcontextlost', e => {
       e.preventDefault();
       showFail('The graphics context was lost. Reload the page to keep flying.');
     });
+  }
+  /** The ghost's switch, and the line that says whose flight it is. */
+  ghostSays() {
+    getEl('ghost').textContent = this.ghost.on ? 'Ghost: on' : 'Ghost: off';
+    getEl('ghost').setAttribute('aria-pressed', String(this.ghost.on));
+    getEl('ghostSay').textContent = this.ghost.story;
   }
   toggleMute() {
     this.audio.setMuted(!this.audio.muted);
@@ -1682,6 +1696,7 @@ export class GameManager {
     for (const w of this.wakes) w.life = 0;
     this.hazards.reset();
     this.toastT = 0;
+    this.ghost.hide();
     this.fx.clear();
     for (const r of this.world.rings) {
       r.cool = 0;
@@ -1740,6 +1755,7 @@ export class GameManager {
     this.drones.wake();
     this.fsm.leave(STATE.PLAYING);
     this.best.begin();
+    this.ghost.begin(!kept);
     this.rig.blend = fresh || deep ? 0 : 1;
     this.rig.swoop = deep ? 2.6 : 0.85;
     this.belowSigns();
@@ -1801,6 +1817,7 @@ export class GameManager {
     const s = this.skiff;
     this.tunnel.out = true;
     this.knowTunnel();
+    this.ghost.begin(true); // its route starts where the run does
     this.charges = this.bombT = 0;
     this.score = this.elapsed = this.shots = this.hits = this.ringsHit = this.ringChain = this.streak = 0;
     this.flowPts = this.flowT = 0;
@@ -2237,6 +2254,7 @@ export class GameManager {
     this.checkpoint = null;
     this.earned = this.locker.earn(this.ship);
     this.oldBest = this.carried ? this.best.time : this.best.finish(used);
+    if (this.ghost.finish(used, this.ship)) this.ghostSays();
   }
   lose(why: Outcome) {
     this.scale = 0.35;
@@ -4038,6 +4056,8 @@ export class GameManager {
     this.water(dt);
     this.vapour(dt);
     s.flow = this.flowVis;
+    if (playing && !s.dead && !this.below) this.ghost.record(this.elapsed);
+    this.ghost.fly(this.elapsed, dt, this.camera.position, playing && !this.below);
     if (this.phase === STATE.FINALE && this.winT > 2.2) {
       const a = rand(TAU),
         R = rand(4, 16);
