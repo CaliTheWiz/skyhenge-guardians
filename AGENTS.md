@@ -266,9 +266,11 @@ purpose:
 - **The Needle has to be seen to dart.** The camera stays nearer its station than the ship (`seen` in `FLIGHT`), so a flick
   crosses about a quarter of an upright phone's screen. With the camera glued to the ship, the world jumps instead. Small
   pushes are answered more than the stick's soft middle would give, because this ship is about placing it exactly.
-- **The Needle's wings sweep back and bend.** The sweep follows the line of the hull and the
-  tail. Flat wings with that sweep would be the Arrow's, so these rise from the shoulder, bend, and drop to the tip. From
-  behind, that bend is what tells the two apart.
+- **The regular Needle is built like a sewing needle** (`src/needle.ts`): a gold point at the bow, and at the stern a tall
+  almond-shaped eye of carved stone with a spindle of light turning in it, where another ship has engines. The eye is what
+  tells it apart from behind: narrow and upright, where the Halo's ring is wide and round. The wings sweep back at every
+  chord and curve up. Threads of light from the eye to the wings were tried and dropped: from behind they were wires
+  stretched across the ship, and the eye says "needle" without them. It has no ring drives now: only the Arrow does.
 - **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
   coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
@@ -295,8 +297,8 @@ purpose:
   stiff however good it looks side on.
 - **The regular Hammer is built like the tool** (`src/hammer.ts`): a stone hammerhead across the bow with a striking face at
   each end, a short haft, and one low square furnace at the stern. It used to be a body between two turning ring drives,
-  and from behind, where the player always sees it, that is the Arrow and the Needle too. So it has no ring drives: leave
-  round engines on the sides to those two. What moves is six trip-hammers that pound faster with speed, furnace slats that
+  and from behind, where the player always sees it, that is the Arrow. So it has no ring drives: leave round engines on
+  the sides to the Arrow. What moves is six trip-hammers that pound faster with speed, furnace slats that
   open, and a head that is thrust forward in a charge. Stay low at the stern, or it hides the head, which is what makes the
   ship readable. It is 12 moving pieces.
 - **The regular Spark is a lightning rod that flies** (`src/spark.ts`): a slim hull cut like a gem, a crystal set in the stern,
