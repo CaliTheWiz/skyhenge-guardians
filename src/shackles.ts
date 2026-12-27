@@ -264,6 +264,8 @@ const TURNS = [0, 0.5, -0.4, 0.3];
 export class Shackles {
   /** The middle of the crystal behind its head: what to shoot at the end. */
   readonly nape = new THREE.Vector3();
+  /** The tip of it, the highest point of the whole Guardian. */
+  readonly crown = new THREE.Vector3();
   private readonly collars: Collar[];
   private readonly choker: { hub: THREE.Object3D; spire: THREE.Object3D; halves: Prop[]; gems: Prop[]; held: boolean };
   private readonly ropes: Rope[] = [];
@@ -455,6 +457,7 @@ export class Shackles {
     w.frame(29.1, _b, n.spire.quaternion);
     n.spire.position.set(0, 4.1, 0).applyQuaternion(n.hub.quaternion).add(n.hub.position);
     this.nape.set(0, 5.6, 0).applyQuaternion(n.spire.quaternion).add(n.spire.position);
+    this.crown.set(0, n.held ? 12.4 : 0, 0).applyQuaternion(n.spire.quaternion).add(n.spire.position);
     if (n.held) {
       const P = pulse + k.hurt * 1.6 + k.heat * 0.6 + Math.max(0, k.pull);
       n.gems.forEach((g, i) => {

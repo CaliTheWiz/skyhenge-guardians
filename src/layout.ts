@@ -59,19 +59,38 @@ export const LINKS: readonly (readonly [number, number])[] = [
 /** The canyon's two rivers, as curves: one runs north to south, the other east to west. */
 export const riverA = (z: number) => 70 * Math.sin(z * 0.0135 + 0.4) + 4;
 export const riverB = (x: number) => -104 + 62 * Math.sin(x * 0.0125 + 1.1);
-/** Lava lakes: x, z, radius. The first is the heart of the canyon, where the rivers meet and the Gatekeeper wakes. The next
-    three lie where the ring of lava below crosses a river, and the last fills the widest stretch of dry ground, so there is
-    deep lava in every quarter for it to dive into. */
-export const LAKES: readonly (readonly [x: number, z: number, r: number])[] = [
-  [-8, -48, 68],
-  [178, -136, 48],
-  [-10, 155, 48],
-  [-168, -154, 48],
-  [196, 116, 42],
+/** The canyon floor is one sea of lava. These are its reaches, x and z of their middles: when it is hurt, the Guardian makes
+    for another one. The first is where it wakes. */
+export const REACHES: readonly (readonly [x: number, z: number])[] = [
+  [-8, -48],
+  [215, -125],
+  [175, 165],
+  [-110, 195],
+  [-225, -60],
+  [-60, -270],
 ];
-/** A channel of lava right round the canyon: how far out it runs on each bearing from the middle. It swings wide behind the
-    three shelves and comes in close between them, which is where it meets the rivers. */
-export const moat = (ang: number) => 222 + 22 * Math.sin(3 * ang - 0.153);
+/** What little dry ground there is out in it, for things that have to stand on something: x, z, radius. */
+export const ISLETS: readonly (readonly [x: number, z: number, r: number])[] = [
+  [-66, 108, 12],
+  [214, 44, 10],
+];
+/** The Guardian's roosts: x, z, radius of the top, and its height over the lava. The only rock it lands on, each set where it has
+    open lava all round to come in over, nothing low overhead, and a clear view of it from every side. The tall ones it climbs, and they are as
+    tall as they can be with its head and the crystal behind it still under the clouds;
+    the broad ones it lands on and crosses on foot. Between them there is always one a good distance from wherever you are. */
+export const ROOSTS: readonly (readonly [x: number, z: number, r: number, tall: number])[] = [
+  // tall
+  [100, 182, 17, 43],
+  [242, -28, 17.5, 43],
+  [-218, -72, 17.5, 43],
+  [-168, 172, 17, 43],
+  [70, -266, 17, 43],
+  // broad
+  [160, 72, 25, 13],
+  [-22, 66, 24, 12],
+  [-128, -214, 25, 14],
+  [146, -186, 25, 13],
+];
 /** Rings over the rivers, each turned to face along the flow: distance along river A (z) or river B (x). */
 export const RIVER_RINGS = { a: [186, 118, 46, -190], b: [-205, -92, 78, 196] };
 /** Where a run begins: over the southern end of river A. */
@@ -109,7 +128,7 @@ export const CHARGES: readonly (readonly [x: number, z: number, under: number, u
   [-104, 4, -88, 12],
   [120, -8, -90, 12],
   [-8, -190, -90, 11],
-  [58, 118, -50, 10],
+  [58, 118, -50, 14],
 ];
 /** Wind columns that carry the skiff between tiers: x, z, radius, top. The first runs through the shaft in the main island. */
 export const DRAFTS: readonly (readonly [x: number, z: number, r: number, top: number])[] = [

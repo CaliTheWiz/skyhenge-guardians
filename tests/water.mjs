@@ -109,7 +109,7 @@ export default async ({ browser, url }) => {
     const p = game.world.plumes.list.find(q => !q.kind),
       s = game.skiff,
       fly = clear => {
-        aimAt(p.x + 1, p.y + 10, p.z, 0, 9, 40);
+        aimAt(p.x + 1, p.y + 10, p.z, 0, 4, 40);
         const at = game.world.plumes.at;
         if (clear) game.world.plumes.at = () => null;
         let inside = false;
