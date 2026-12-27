@@ -42,7 +42,6 @@ import {
   _v1,
   _v2,
   _v3,
-  loft,
   planarUV,
   weld,
   tintsOf,
@@ -73,7 +72,8 @@ import type {
   WardenNode,
 } from './types';
 import { CRAFTS } from './crafts';
-import { OBSIDIAN, patinaGlow, patinaMaterial } from './patina';
+import { REGAL, patinaGlow, patinaMaterial } from './patina';
+import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
 import { RELICS } from './relics';
 import type { AudioEngine } from './audio';
@@ -1294,66 +1294,32 @@ export class CrystalField {
   constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool, shields: PropBatch) {
     this.world = world;
     this.list = [];
-    // shell: 20 faceted obsidian plates pulled apart around a glowing core
-    const ico = new THREE.IcosahedronGeometry(1, 0),
-      P = ico.attributes.position,
-      pos: number[] = [],
-      dir: number[] = [],
-      a = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
-      rng = seeded(77);
-    for (let i = 0; i < P.count; i += 3) {
-      for (let k = 0; k < 3; k++) {
-        a[k].fromBufferAttribute(P, i + k);
-        a[k].y *= 1.75;
-        a[k].multiplyScalar(2.15);
-      }
-      const c = a[0]
-          .clone()
-          .add(a[1])
-          .add(a[2])
-          .multiplyScalar(1 / 3),
-        n = c.clone().normalize(),
-        out = a.map(v => c.clone().lerp(v, 0.93)),
-        inn = a.map(v => c.clone().lerp(v, 0.62).multiplyScalar(0.66)),
-        tip = c.clone().addScaledVector(n, 0.22 + rng() * 0.5);
-      const T = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3) => {
-        for (const v of [p, q, r]) {
-          pos.push(v.x, v.y, v.z);
-          dir.push(n.x, n.y, n.z);
-        }
-      };
-      for (let k = 0; k < 3; k++) {
-        const m = (k + 1) % 3;
-        T(out[k], out[m], tip);
-        T(out[m], out[k], inn[k]);
-        T(out[m], inn[k], inn[m]);
-      }
-      T(inn[0], inn[2], inn[1]);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3));
+    // shell: a crown of horns round a cut crystal, with the wheel's broken arcs about it
+    const g = setting();
     planarUV(g, SURFACE.obsidian.scale);
     g.computeVertexNormals();
-    carveGeometry(g, 0.12);
-    const core = new THREE.IcosahedronGeometry(1.25, 0);
-    core.scale(1, 1.75, 1);
+    carveGeometry(g, 0.12, 44);
+    const core = gem(1.9);
+    core.scale(1.72, 1.72, 1.72);
     const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
     beamG.translate(0, 35, 0); // reaches down as well, so the high ones can be seen from below
-    const sat = new THREE.OctahedronGeometry(0.8, 0);
-    sat.scale(0.7, 1.6, 0.7);
+    // the blades that circle it: a spearhead of the same stone, gold at the point
+    const spear = carving(78);
+    for (const y of [0, Math.PI])
+      plate(spear, [[0, -1.5], [0.5, -0.5], [0.42, 0.5], [0, 1.7], [-0.42, 0.5], [-0.5, -0.5]], M(0, 0, 0, 0, y), { deep: 0.34, rim: 0.17, colour: REGALIA.plate });
+    const sat = carveGeometry(spear.build(), 0.08);
     const satM = patinaMaterial(
       'obsidian',
-      { color: 0x1b1030, emissive: 0xff2a66, emissiveIntensity: 0.5, envMapIntensity: 2, vertexColors: false },
-      OBSIDIAN,
+      { envMapIntensity: 2 },
+      REGAL,
       null,
       'prop',
     );
     // cracked shells lose plates and splay open; every crystal carries its own open / crack / hit values
     const shellM = patinaMaterial(
       'obsidian',
-      { color: 0x1a1030, envMapIntensity: 2.3, vertexColors: false },
-      OBSIDIAN,
+      { envMapIntensity: 2 },
+      REGAL,
       s => {
         s.vertexShader =
           'attribute vec3 aDir, aState; varying float vIn, vHit;\n' +
@@ -1363,7 +1329,7 @@ export class CrystalField {
               float plate = fract(sin(dot(aDir, vec3(12.99,78.23,37.72)))*43758.5);
               float gone = step(plate, aState.y*.42);
               vec3 transformed = position*(1.-gone) + aDir*(aState.x + aState.y*(.35+plate*1.5));
-              vIn = 1.-smoothstep(1.45,2.05,length(position/vec3(1.,1.75,1.)));
+              vIn = max(0., -dot(normal, normalize(vec3(position.x, .001, position.z)))) * smoothstep(3.4, 1.4, length(position - vec3(0.,.3,0.)))*smoothstep(2.9,2.2,length(position.xz));
               vHit = aState.z;
             `,
           );
@@ -1371,7 +1337,7 @@ export class CrystalField {
           'varying float vIn, vHit;\n' +
           s.fragmentShader.replace(
             '#include <emissivemap_fragment>',
-            'totalEmissiveRadiance += vec3(2.4,.16,.62)*vIn*vIn*1.3 + vec3(1.6,.8,1.)*vHit;',
+            'totalEmissiveRadiance += vec3(2.3,.28,.95)*vIn*.55 + vec3(1.6,.8,1.)*vHit*.6;',
           );
       },
       'crystal',
@@ -1408,7 +1374,7 @@ export class CrystalField {
     });
     const max = CRYSTALS.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
-      cores = new PropBatch(scene, core, new THREE.MeshBasicMaterial(), max, { tint: true }),
+      cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
       beams = new PropBatch(scene, beamG, beamM, max),
       guardsAll = CRYSTALS.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
@@ -1493,23 +1459,29 @@ export class CrystalField {
           attribute float aWho;
           varying vec2 v;
           varying float uA;
+          varying vec3 vW;
           void main(){
             v=uv;
+            vW=(modelMatrix*vec4(position,1.)).xyz;
             uA=uHeal[int(aWho+.5)];
             gl_Position=uA<=-.6 ? vec4(2.,2.,2.,1.) : projectionMatrix*modelViewMatrix*vec4(position,1.); // healed patches fold away
           }
         `,
         fragmentShader: `
           ${GL_NOISE}
+          ${GL_VOID}
           uniform float uTime;
           varying vec2 v;
           varying float uA;
+          varying vec3 vW;
           void main(){
             float r=length(v), n=fbm(v*5.+3.);
             float m=smoothstep(uA, uA-.35, r+(n-.5)*.7);
             float cr=1.-smoothstep(0.,.05,abs(fbm(v*6.5+9.)-.5));
-            vec3 c=mix(vec3(.05,.02,.09), vec3(2.2,.14,.55)*(.7+.3*sin(uTime*2.6-r*6.)), cr*(1.-r));
-            gl_FragColor=vec4(c, m*.86);
+            // the ground has worn through to the void, and burns violet where it is still wearing away
+            vec3 c=mix(voidSky(normalize(vW-cameraPosition), v*.8, uTime), vec3(2.2,.14,.55)*(.7+.3*sin(uTime*2.6-r*6.)), cr*pow(1.-r,1.5));
+            c+=vec3(.75,.42,2.1)*smoothstep(.02,.4,m)*smoothstep(1.,.6,m);
+            gl_FragColor=vec4(c, m*.95);
           }
         `,
       }),
@@ -1577,11 +1549,11 @@ export class CrystalField {
       c.shell.rotation.y = t * 0.55 + c.phase;
       c.core.rotation.set(wound * c.spin * 0.35, c.spin + c.phase, 0);
       const state = c.shell.data.aState;
-      state[0] = 0.05 + beat * 0.14 + wound * 0.18 + c.hit * 0.35;
+      state[0] = beat * 0.1 + wound * 0.18 + c.hit * 0.3;
       state[1] = c.crack;
       state[2] = c.hit;
-      const k = 1.5 + beat * 1.5 + wound * 1.4 + c.hit * 4;
-      c.core.tint.setRGB(1.25 * k, 0.12 * k + c.hit * 2, 0.36 * k + c.hit * 2);
+      const k = 1.0 + beat * 0.45 + wound * 0.7 + c.hit * 1.6;
+      c.core.tint.setRGB(2.3 * k, 0.28 * k + c.hit * 1.4, 0.95 * k + c.hit * 1.4);
       c.core.scale.setScalar(0.86 + beat * 0.1 + c.crack * 0.34);
       c.shell.scale.setScalar(1 + c.hit * 0.07);
       for (let i = 0; i < c.sats.length; i++) {
@@ -1639,8 +1611,11 @@ export class SentinelDrone {
     this.grp = new THREE.Object3D();
     this.rotor = new THREE.Object3D();
     this.grp.add(this.rotor);
+    this.grp.scale.setScalar(1.2);
     this.hull = kit.hulls.add(this.grp);
     this.blades = Array.from({ length: 4 }, () => kit.blades.add(this.rotor));
+    for (const b of this.blades) b.rotation.order = 'ZYX'; // turned round its place on the ring, then tipped open
+    kit.voids.add(this.grp);
     this.eye = kit.eyes.add(this.grp);
     this.eye.position.z = 0.86;
     this.lm = sightlineMaterial();
@@ -1743,13 +1718,15 @@ export class SentinelDrone {
         a = (i * Math.PI) / 2,
         R = 1.25 + this.open * 0.55;
       b.position.set(Math.cos(a) * R, Math.sin(a) * R, -0.25 + this.open * 0.5);
-      b.rotation.set(0, 0, a);
+      b.rotation.set(0, this.open * 0.55, a);
     }
-    const glow = 1.1 + Math.sin(t * 3 + this.i) * 0.25 + k * 3.4 + this.hit * 3;
-    this.eye.tint.setRGB(1.5 * glow, 0.42 * glow, 0.12 * glow);
-    this.eye.scale.setScalar(1 + k * 0.55);
+    // pink while it only watches, heating to the colour of its shot as it aims
+    const glow = 1.15 + Math.sin(t * 3 + this.i) * 0.15 + k * 1.3 + this.hit * 1.6;
+    this.eye.tint.setRGB(2.3 * glow, lerp(0.28, 0.95, k) * glow, lerp(0.95, 0.22, k) * glow);
+    this.eye.scale.setScalar(1 + k * 0.45);
+    this.eye.rotation.z = -this.rotor.rotation.z;
     this.grp.updateMatrixWorld(true);
-    this.eyeW.set(0, 0, 1.3).applyMatrix4(this.grp.matrixWorld);
+    this.eyeW.set(0, 0, 1.08).applyMatrix4(this.grp.matrixWorld);
     if (this.state === 'charge') {
       _v2.copy(this.aim).sub(this.eyeW);
       const L = _v2.length() + (this.locked ? 12 : 0),
@@ -1846,27 +1823,32 @@ export class SentinelSquad {
     this.audio = audio;
     this.kills = 0;
     this.deflects = 0;
-    const obs = patinaMaterial('obsidian', { envMapIntensity: 2.3 }, OBSIDIAN, null, 'prop');
-    const body = new GeoBatch(seeded(31), SURFACE.obsidian.scale);
-    body.add(new THREE.IcosahedronGeometry(1, 0), M(0, 0, 0, 0, 0.3, 0, 0.95, 1.15, 1.05), 0x1c1430, { jitter: 0.25 });
-    body.add(new THREE.ConeGeometry(0.42, 1.7, 5), M(0, 1.55, -0.2, -0.25), 0x241a3c, { jitter: 0.2 });
-    body.add(new THREE.ConeGeometry(0.42, 2.1, 5), M(0, -1.7, -0.2, Math.PI + 0.25), 0x241a3c, { jitter: 0.2 });
-    body.add(new THREE.TorusGeometry(0.58, 0.13, 5, 9), M(0, 0, 0.82), 0xb98242, { jitter: 0.1 });
-    const blade = new GeoBatch(seeded(32), SURFACE.obsidian.scale);
-    loft(
+    // the Titan's eye: a crystal pupil in a gold ring, under a small crown, with four horns that open as it takes aim
+    const obs = patinaMaterial('obsidian', { envMapIntensity: 2 }, REGAL, null, 'prop');
+    const body = carving(31),
+      gilt = { gold: 1, jitter: 0.1 };
+    // the ball itself is void, and trails off below in rags
+    const dark = new GeoBatch(seeded(33), 0);
+    dark.add(lump(1.04, 1.04, 1.04), M(0, 0, -0.12), 0);
+    for (const k of [-1, 0, 1]) dark.add(rag(0.5, 3.3 - Math.abs(k) * 1.1, 41 + k), M(k * 0.4, -0.45, -0.25, Math.PI + 0.25, 0, k * 0.2), 0);
+    body.add(new THREE.TorusGeometry(0.68, 0.17, 5, 12), M(0, 0, 0.72), 0xffffff, gilt);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU;
+      plate(body, [[-0.2, 0], [0.2, 0], [0, 0.55]], M(Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0.62, 0, 0, a - Math.PI / 2), { deep: 0.14, rim: 0.06, colour: REGALIA.lit });
+    }
+    crown(body, M(0, -0.55, -0.25, -0.18), 5, 1.5, 0.95);
+    // the broken wheel behind it
+    for (let i = 0; i < 3; i++) arc(body, 1.75, 0.3, 0.12, (i / 3) * TAU + 0.35, (i / 3) * TAU + 2.05, 0xffffff, { gold: 1, n: 8, mat: M(0, 0, -0.75) });
+    const blade = carving(32);
+    plate(
       blade,
-      [
-        { z: -0.8, w: 0.06, h: 0.06 },
-        { z: -0.3, w: 0.16, h: 0.42 },
-        { z: 0.5, w: 0.14, h: 0.34 },
-        { z: 1.9, w: 0.03, h: 0.04 },
-      ],
-      6,
-      (c, i, j) => c.setHex(j % 2 ? 0x2a1f46 : 0x171026),
+      [[-0.2, -0.85], [0.2, -0.85], [0.4, 0.1], [0.24, 1.2], [0, 2], [-0.24, 1.2], [-0.4, 0.1]],
+      new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)),
+      { deep: 0.2, rim: 0.12, colour: REGALIA.plate, bend: v => void (v.z -= (v.y - 0.2) ** 2 * 0.24) },
     );
     const bg = body.build(),
       kg = blade.build();
-    const eyeG = new THREE.IcosahedronGeometry(0.44, 1),
+    const eyeG = gem(0.95, 8, 3, 0).rotateX(Math.PI / 2).scale(0.5, 0.5, 0.5),
       laserG = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
     laserG.rotateX(Math.PI / 2);
     laserG.translate(0, 0, 0.5);
@@ -1874,7 +1856,8 @@ export class SentinelSquad {
       kit = {
         hulls: new PropBatch(scene, carveGeometry(bg, 0.1), obs, n, { shadow: true }),
         blades: new PropBatch(scene, carveGeometry(kg, 0.05), obs, n * 4, { shadow: true }),
-        eyes: new PropBatch(scene, eyeG, new THREE.MeshBasicMaterial(), n, { tint: true }),
+        voids: new PropBatch(scene, smoothed(dark), voidMaterial(), n),
+        eyes: new PropBatch(scene, eyeG, gemMaterial(), n, { tint: true }),
         laserG,
         shields,
       };

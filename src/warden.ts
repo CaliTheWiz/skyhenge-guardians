@@ -1,16 +1,20 @@
 /* SKYHENGE WARRIORS / warden.ts
-   The Aether Warden: a gyroscope of obsidian rune plates round a burning core. The fight crosses the whole map.
+   The Aether Warden, which players know as the Void Titan: a giant's crown, mask and armour with nobody inside but a dark full
+   of stars, hands as big as ships, and a cloak torn out of the void. Its heart is the core. The fight crosses the whole map.
    anchors  it hangs over the altar, tied to four pylons in four corners of the world
    sky      cut loose, it flies the rim of the sky islands with its core open
    deep     it falls through the clouds into the canyon and feeds from three pylons there
-   last     it climbs back over the altar and throws its rings wide */
+   last     it climbs back over the altar and throws its wheel wide
+   Everything it is about to do shows in its hands first: folded over the heart they mean it can't be hurt, open means shoot. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { TIME, beamMaterial, beamPathMaterial } from './textures';
 import { carveGeometry } from './bake';
-import { OBSIDIAN, patinaMaterial } from './patina';
+import { REGAL, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
-import { GeoBatch, M, PropBatch, box, spinQuat } from './world';
+
+import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate, smoothed, lump, voidMaterial } from './titan';
+import { GeoBatch, M, PropBatch, cyl, loft, spinQuat } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff, SentinelSquad } from './entities';
@@ -22,6 +26,7 @@ const _v1 = new THREE.Vector3(),
   _v3 = new THREE.Vector3(),
   _m1 = new THREE.Matrix4(),
   _c1 = new THREE.Color();
+const oct = () => new THREE.OctahedronGeometry(1, 0);
 type Spot = readonly [x: number, y: number, z: number];
 /** Over the main island: where it rises, and where it makes its last stand. */
 const ALTAR: Spot = [0, 72, -17];
@@ -40,6 +45,53 @@ const PIT: Spot = [-225, -86, -168];
 const SKY_ENDS = 0.74,
   DEEP_ENDS = 0.48;
 const FAN = [0, -0.9, 0.9, -0.35, 0.35]; // sideways spread of each orb in a volley
+/** How big its head is, in its own units, where the chest is about ten across. */
+const HEAD = 2.75;
+/** How its hands are held. Written for the hand on its left (+x) and mirrored for the other: where the palm is, which way it
+    is turned (x, then y, then z), and how far the fingers and thumb curl at each joint. */
+interface Pose {
+  readonly p: Spot;
+  readonly r: Spot;
+  readonly c: number;
+  readonly t: number;
+}
+const POSES = {
+  /** Open at its sides, slowly breathing: the heart is bare. */
+  open: { p: [13, -2.4, 3.6], r: [-0.45, -0.45, -0.4], c: 0.36, t: 0.3 },
+  /** Folded over the heart. */
+  guard: { p: [2.9, -0.9, 6.4], r: [0.1, Math.PI, -0.85], c: 0.34, t: 0.3 },
+  /** Either side of the heart, squeezing the light together. */
+  gather: { p: [7.2, -0.6, 7], r: [0.35, -1.75, 0], c: 0.42, t: 0.4 },
+  /** Thrown wide by a blow. */
+  reel: { p: [16, 6.5, -3.5], r: [-0.7, 0.2, -1.05], c: 0.12, t: 0.1 },
+  /** Lifted to call something down, then brought down with it. */
+  raise: { p: [11, 15.5, 3.5], r: [-0.25, -0.2, -0.12], c: 0.18, t: 0.2 },
+  slam: { p: [10.5, -8.5, 8], r: [1.45, 0, -0.1], c: 0.14, t: 0.2 },
+  /** Climbing: reaching for the sky. */
+  reach: { p: [7.5, 17, 1], r: [0.1, -0.2, 0.12], c: 0.5, t: 0.5 },
+  /** Falling fists first. */
+  dive: { p: [7.5, -11, 6], r: [2.5, -0.3, 0], c: 1.45, t: 1.1 },
+  /** On the move round the sky: trailed behind like wings. */
+  trail: { p: [14.5, 0.5, -1.5], r: [-0.7, -0.15, -0.95], c: 0.28, t: 0.25 },
+  /** The last stand: high and clawed. */
+  loom: { p: [15, 5.5, 5], r: [0.35, -0.5, -0.45], c: 0.62, t: 0.6 },
+} satisfies Record<string, Pose>;
+interface TitanHand {
+  readonly side: number;
+  readonly g: THREE.Object3D;
+  /** Joints of the four fingers and then the thumb, each from the palm outward. */
+  readonly joints: THREE.Object3D[][];
+  readonly pos: THREE.Vector3;
+  readonly rot: THREE.Quaternion;
+  readonly curl: number[];
+  readonly arm: Prop[];
+}
+const _e = new THREE.Euler(0, 0, 0, 'YXZ'),
+  _q = new THREE.Quaternion(),
+  _p = new THREE.Vector3(),
+  _w = new THREE.Vector3(),
+  _u = new THREE.Vector3(),
+  _s = new THREE.Vector3();
 /** A column of light. */
 interface Lance {
   readonly mesh: THREE.Mesh;
@@ -66,11 +118,29 @@ export class AetherWarden {
   runeM: THREE.MeshBasicMaterial;
   root: THREE.Group;
   plates: { ring: THREE.Group; m: THREE.Matrix4; s: THREE.Vector3 }[];
-  rings: { a: number[]; k: number; R: number; n: number; w: number; d: number; tilt: number[]; v: number[]; g: THREE.Group }[];
-  crown: THREE.Group;
-  heartM: THREE.MeshBasicMaterial;
+  rings: { a: number[]; k: number; R: number; v: number[]; g: THREE.Group }[];
+  torso: THREE.Mesh;
+  head: THREE.Group;
+  jaw: THREE.Mesh;
+  /** The light behind the mask, and the dark inside the armour. */
+  gazeM: THREE.MeshBasicMaterial;
+  voidM!: THREE.ShaderMaterial;
+  heartM: THREE.ShaderMaterial;
   heart: THREE.Mesh;
-  shell: { m: Prop; d: THREE.Vector3 }[];
+  shell: { m: Prop; side: number; row: number }[];
+  pads: Prop[];
+  hands: TitanHand[];
+  robe: THREE.Mesh;
+  /** What falls whole when it dies: its head, then its hands. */
+  relics: { g: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3 }[];
+  robeU: ReturnType<typeof cloak>['u'];
+  /** The way it faces, how wide its jaw hangs, and how hard it is roaring. */
+  private yaw = 0;
+  private gape = 0;
+  private howl = 0;
+  private readonly gust = new THREE.Vector3();
+  private readonly was = new THREE.Vector3();
+  private flow = 0;
   shield: EnergyShield;
   nodes: WardenNode[];
   core: WardenCore;
@@ -82,9 +152,8 @@ export class AetherWarden {
   stagger = 0;
   open = 0;
   fury = 0;
-  /** Rings thrown wide for the last stand, 0 to 1, and the crown folded away for travel. */
+  /** The wheel thrown wide for the last stand, 0 to 1. */
   spread = 0;
-  crownK = 1;
   volley = 0;
   shotN = 0;
   shotT = 0;
@@ -120,9 +189,10 @@ export class AetherWarden {
     this.aimV = new THREE.Vector3();
     this.muzzle = new THREE.Vector3();
     const rng = seeded(4242);
-    this.obs = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'mesh');
-    this.obsProp = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'prop'); // same look for instanced parts, so neither kind forces shader re-checks
+    this.obs = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, null, 'mesh');
+    this.obsProp = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, null, 'prop'); // same look for instanced parts, so neither kind forces shader re-checks
     this.runeM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.gazeM = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const runeProp = new THREE.MeshBasicMaterial();
     runeProp.color = this.runeM.color; // one colour drives both
     this.root = new THREE.Group();
@@ -136,130 +206,252 @@ export class AetherWarden {
       parent.add(m);
       return m;
     };
-    // three counter-rotating gyro rings of obsidian plates, each carrying glowing rune slabs
+    // the wheel behind its shoulders: a sunburst and a broken ring inside it, which swing out round it for the last stand
     this.rings = [
-      { R: 14, n: 24, w: 2.5, d: 3.6, tilt: [0.25, 0], v: [0.05, 0.22, 0.34] },
-      { R: 10.3, n: 18, w: 2.0, d: 2.9, tilt: [1.25, 0.4], v: [-0.13, -0.17, -0.52] },
-      { R: 7.1, n: 13, w: 1.5, d: 2.2, tilt: [0.7, 1.3], v: [0.24, 0.19, 0.82] },
+      { R: 14, v: [0.21, 0.34, 0.07] },
+      { R: 9.6, v: [-0.34, -0.42, -0.16] },
     ].map((R, k) => {
       const g = new THREE.Group(),
-        b = new GeoBatch(rng, 0.14),
-        u = new GeoBatch(rng, 0.14);
+        b = carving(4242 + k, 0.14),
+        u = new GeoBatch(rng, 0.14),
+        piece = (m: THREE.Matrix4, x: number, y: number, z: number) => this.plates.push({ ring: g, m, s: new THREE.Vector3(x, y, z) });
       this.root.add(g);
-      for (let i = 0; i < R.n; i++) {
-        const a = ((i + 0.5) / R.n) * TAU,
-          big = i % 3 === 0,
-          len = ((TAU * R.R) / R.n) * 0.9,
-          w = R.w * (big ? 1.35 : 0.85),
-          d = R.d * (big ? 1.2 : 0.9),
-          m = M(Math.cos(a) * R.R, Math.sin(a) * R.R, 0, 0, 0, a - Math.PI / 2);
-        b.add(new THREE.BoxGeometry(len, w, d), m, big ? 0x4a3a72 : 0x2c2148, { rough: 0.22, jitter: 0.22 });
-        if (big) b.add(new THREE.ConeGeometry(0.62, 2.4, 4), m.clone().multiply(M(0, w / 2 + 1, 0)), 0x584684, { jitter: 0.2 });
-        this.plates.push({ ring: g, m, s: new THREE.Vector3(len, w, d) });
-        for (const z of [-1, 1]) {
-          const f = m.clone().multiply(M(0, 0, z * (d / 2 + 0.06)));
-          u.add(box(len * 0.55, 0.16, 0.08), f, 0xffffff, { jitter: 0.2 });
-          if (big) {
-            u.add(box(0.18, w * 0.7, 0.08), f, 0xffffff);
-            u.add(box(0.18, w * 0.4, 0.08), f.clone().multiply(M(len * 0.28, 0, 0)), 0xffffff);
-            u.add(box(0.18, w * 0.4, 0.08), f.clone().multiply(M(-len * 0.28, 0, 0)), 0xffffff);
+      if (!k) {
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * TAU + 0.16;
+          arc(b, R.R, 2.5, 0.75, a, a + 1.24, REGALIA.plate, { n: 12 });
+          arc(b, R.R - 1.1, 0.5, 0.95, a + 0.1, a + 1.14, 0xffffff, { gold: 1, n: 12 });
+          for (let q = 0; q < 5; q++) {
+            const e = a + 0.3 + q * 0.16;
+            u.add(oct(), M(Math.cos(e) * (R.R + 0.35), Math.sin(e) * (R.R + 0.35), 0, 0, 0, e - Math.PI / 2, q % 2 ? 0.5 : 0.2, q % 2 ? 0.14 : 0.62, 0.78), 0xffffff);
           }
+          for (let q = 0; q < 3; q++) piece(M(Math.cos(a + 0.2 + q * 0.42) * R.R, Math.sin(a + 0.2 + q * 0.42) * R.R, 0, 0, 0, a + 0.2 + q * 0.42 - Math.PI / 2), 5.4, 2.4, 1.4);
+        }
+        // rays: a great blade in each gap, and three lesser ones along each crescent
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * TAU + 0.0,
+            big = i % 4 === 0,
+            L = big ? 8.5 : i % 2 ? 2.6 : 4.2,
+            at = M(Math.cos(a) * (R.R + (big ? -2.4 : 1.5)), Math.sin(a) * (R.R + (big ? -2.4 : 1.5)), 0, 0, 0, a - Math.PI / 2);
+          plate(b, big ? [[-0.5, 0], [0.5, 0], [0.95, 3.1], [0, L], [-0.95, 3.1]] : [[-0.42, 0], [0.42, 0], [0.5, 0.8], [0, L], [-0.5, 0.8]], at, { deep: 0.42, rim: big ? 0.26 : 0.16, colour: REGALIA.lit });
+          plate(b, big ? [[-0.5, 0], [0.5, 0], [0.95, 3.1], [0, L], [-0.95, 3.1]] : [[-0.42, 0], [0.42, 0], [0.5, 0.8], [0, L], [-0.5, 0.8]], at.clone().multiply(M(0, 0, 0, 0, Math.PI)), { deep: 0.42, rim: big ? 0.26 : 0.16, colour: REGALIA.lit });
+          if (big) {
+            u.add(oct(), at.clone().multiply(M(0, 3.2, 0, 0, 0, 0, 0.26, 1.5, 0.72)), 0xffffff);
+            piece(at.clone().multiply(M(0, 3, 0)), 1.8, 7.5, 0.9);
+          }
+        }
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * TAU + 0.9;
+          arc(b, R.R, 1.3, 0.5, a, a + 1.75, 0xffffff, { gold: 1, n: 14 });
+          for (let q = 0; q < 5; q++) {
+            const e = a + 0.3 + q * 0.29;
+            plate(b, [[-0.3, 0], [0.3, 0], [0, 1.5]], M(Math.cos(e) * (R.R - 0.4), Math.sin(e) * (R.R - 0.4), 0, 0, 0, e + Math.PI / 2), { deep: 0.3, rim: 0.1, colour: REGALIA.lit });
+          }
+          piece(M(Math.cos(a + 0.5) * R.R, Math.sin(a + 0.5) * R.R, 0, 0, 0, a + 0.5 - Math.PI / 2), 5, 1.2, 0.8);
+          piece(M(Math.cos(a + 1.2) * R.R, Math.sin(a + 1.2) * R.R, 0, 0, 0, a + 1.2 - Math.PI / 2), 5, 1.2, 0.8);
         }
       }
       mesh(carveGeometry(b.build(), 0.3), this.obs, g);
-      mesh(u.build(), this.runeM, g, false);
-      return { g, ...R, a: [R.tilt[0], R.tilt[1], 0], k };
+      if (!k) mesh(u.build(), this.runeM, g, false);
+      return { g, ...R, a: [0, 0, 0], k };
     });
-    // crown: a slow halo of hanging spires that makes the silhouette tower
-    this.crown = new THREE.Group();
-    this.root.add(this.crown);
+    // the body: a hollow chest of ribs round the heart, a collar, and below the waist a hanging spire like an island's root
     {
-      const b = new GeoBatch(rng, 0.14),
+      const b = carving(4250, 0.14),
+        dark = new GeoBatch(rng, 0.14),
         u = new GeoBatch(rng, 0.14);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * TAU,
-          big = i % 3 === 0,
-          R = big ? 5.5 : 9.5,
-          h = big ? 13 : 7,
-          y = big ? 24 : 19.5;
-        b.add(
-          new THREE.OctahedronGeometry(1, 0),
-          M(Math.cos(a) * R, y, Math.sin(a) * R, 0.1, -a, 0, big ? 1.35 : 0.85, h / 2, big ? 1.35 : 0.85),
-          big ? 0x4a3a72 : 0x2c2148,
-          { rough: 0.1, jitter: 0.25 },
-        );
-        u.add(
-          box(0.2, h * 0.4, 0.2),
-          M(Math.cos(a) * (R + (big ? 1 : 0.62)), y, Math.sin(a) * (R + (big ? 1 : 0.62)), 0, -a),
-          0xffffff,
-        );
+      // spine and back
+      loft(
+        dark,
+        [
+          { z: -15, w: 0.1, h: 0.1, y: 1.5 },
+          { z: -10.5, w: 1.5, h: 1.1, y: 0.9 },
+          { z: -6.4, w: 2.7, h: 1.7, y: 0.9 },
+          { z: -4.4, w: 3.3, h: 1.7, y: 1.6 },
+          { z: 0, w: 4.9, h: 1.5, y: 2.6 },
+          { z: 3.4, w: 6.3, h: 1.7, y: 2.2 },
+          { z: 5.4, w: 5.4, h: 2.2, y: 1.0 },
+          { z: 6.6, w: 2.4, h: 1.7, y: 0.4 },
+        ],
+        14,
+        c => c.setHex(0),
+        M(0, 0, 0, -Math.PI / 2),
+      );
+      // ribs that close round the heart from behind
+      for (const s of [-1, 1])
+        for (let i = 0; i < 4; i++) {
+          const y = 3.1 - i * 1.95,
+            w = 4.5 - i * 0.42;
+          arc(b, w, 1.05, 0.55, s > 0 ? -2.2 : Math.PI + 0.35, s > 0 ? -0.35 : Math.PI + 2.2, i % 2 ? REGALIA.plate : 0xffffff, {
+            gold: i % 2 ? 0 : 1,
+            n: 9,
+            taper: 0.8,
+            mat: M(0, y, -0.1, Math.PI / 2 + 0.12, 0, 0, 1, 0.92, 1),
+          });
+        }
+      // the floor and lintel of the chest
+      plate(b, [[-3.4, 0], [3.4, 0], [4.6, 1.5], [2.2, 2.3], [0, 1.6], [-2.2, 2.3], [-4.6, 1.5]], M(0, 4.2, 2.4, 0.5), { deep: 0.7, rim: 0.34, colour: REGALIA.plate });
+      plate(b, [[0, -5.4], [1.9, -1.9], [2.9, 0.5], [0, 1.2], [-2.9, 0.5], [-1.9, -1.9]], M(0, -5.4, 2.3, 0.18), { deep: 0.8, rim: 0.36, colour: REGALIA.plate });
+      for (const s of [-1, 1]) {
+        plate(b, [[-1.1, 0], [1.1, 0], [1.3, -2.4], [0, -6.6], [-1.2, -2.6]], M(s * 2.9, -4.6, 1.5, 0.16, s * 0.75, s * 0.12), { deep: 0.6, rim: 0.28 });
+        plate(b, [[-1, 0], [1, 0], [1.1, -2], [0, -5], [-1.1, -2]], M(s * 3.9, -4, -0.6, 0, s * 1.5, s * 0.2), { deep: 0.6, rim: 0.26, colour: REGALIA.plate });
       }
-      b.add(new THREE.OctahedronGeometry(1, 0), M(0, 27, 0, 0, 0.4, 0, 2.1, 11, 2.1), 0x4a3a72, { rough: 0.2, jitter: 0.25 });
-      mesh(carveGeometry(b.build(), 0.3), this.obs, this.crown);
-      mesh(u.build(), this.runeM, this.crown, false);
+      // a collar of gold spikes round the neck
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 8 - 0.5) * 3.7 + Math.PI;
+        plate(b, [[-0.75, 0], [0.75, 0], [0.5, 2.2], [0, 4.2 - Math.abs(i - 4) * 0.35], [-0.5, 2.2]], M(Math.sin(a) * 3.6, 4.8, Math.cos(a) * 2.5 - 0.6, -0.5, a), { deep: 0.4, rim: 0.24, colour: REGALIA.plate });
+      }
+      dark.add(lump(1.9, 3.2, 1.7), M(0, 6.6, 0), 0);
+      this.voidM = voidMaterial();
+      mesh(smoothed(dark), this.voidM, this.root);
+      b.add(cyl(1.9, 1.9, 0.5, 7), M(0, 6.7, 0), 0xffffff, { gold: 1 });
+      // its sign, cut into the belt and the hanging plates
+      u.add(new THREE.TorusGeometry(0.8, 0.12, 4, 16), M(0, -5.6, 3.35, 0.18), 0xffffff);
+      u.add(oct(), M(0, -5.6, 3.35, 0.18, 0, 0, 0.26, 0.55, 0.14), 0xffffff);
+      u.add(oct(), M(0, -8.2, 2.85, 0.18, 0, 0, 0.16, 1.3, 0.12), 0xffffff);
+      for (const s of [-1, 1]) u.add(oct(), M(s * 3.35, -7.1, 2.1, 0.16, s * 0.75, 0, 0.17, 1.4, 0.16), 0xffffff);
+      this.torso = mesh(carveGeometry(b.build(), 0.3, 44), this.obs, this.root);
+      mesh(u.build(), this.runeM, this.root, false);
     }
-    // core: burning heart inside eight shell plates that swing open in phase 2
-    this.heartM = new THREE.MeshBasicMaterial();
-    this.heart = mesh(new THREE.IcosahedronGeometry(2.5, 1), this.heartM, this.root, false);
-    this.shell = [];
-    const sg = new GeoBatch(rng, 0.14);
+    for (let i = 0; i < 14; i++) this.plates.push({ ring: this.root, m: M(rand(-4, 4), rand(-9, 5), rand(-2, 3), rand(3), rand(3), rand(3)), s: new THREE.Vector3(rand(1.6, 3.6), rand(1.6, 3.6), rand(0.9, 1.6)) });
+    // the head: a gold mask on dark stone under a crown of spires. The jaw is its own piece, so that it can roar
+    this.head = new THREE.Group();
+    this.root.add(this.head);
     {
-      const o = [new THREE.Vector3(3.9, 0, 0), new THREE.Vector3(0, 3.9, 0), new THREE.Vector3(0, 0, 3.9)],
-        c = new THREE.Vector3(1, 1, 1).multiplyScalar(0.95),
-        tip = new THREE.Vector3(1, 1, 1).multiplyScalar(2.15),
-        col = new THREE.Color(0x30244e),
-        hi = new THREE.Color(0x57448a);
-      const q = o.map(v => v.clone().lerp(c, 0.1)),
-        T = (a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, k: THREE.Color) => sg.tri(a, b, d, k);
-      T(q[0], q[1], tip, col);
-      T(q[1], q[2], tip, hi);
-      T(q[2], q[0], tip, col);
-      T(q[1], q[0], c, hi);
-      T(q[2], q[1], c, col);
-      T(q[0], q[2], c, hi);
+      const b = carving(4260, 0.14),
+        j = carving(4261, 0.14),
+        u = new GeoBatch(rng, 0.14),
+        m = M(0, 0, 0, 0, 0, 0, HEAD);
+      const skull = new GeoBatch(rng, 0.14);
+      skull.add(lump(1.08, 1.42, 0.98, 3), m.clone().multiply(M(0, 0.24, -0.34)), 0);
+      mesh(smoothed(skull), this.voidM, this.head);
+      b.add(cyl(1.13, 1.1, 0.26, 10), m.clone().multiply(M(0, 1.22, -0.36, -0.1, 0, 0, 1, 1, 0.92)), 0xffffff, { gold: 1 });
+      mask(b, m, true);
+      crown(b, m, 9, 3.1, 1.75);
+      for (const s of [-1, 1]) {
+        // cheek guards swept back like a helmet's wings
+        plate(b, [[0, -1.1], [0.5, -0.5], [0.75, 1.1], [0.25, 2.1], [-0.3, 0.9], [-0.35, -0.5]], m.clone().multiply(M(s * 1.12, -0.1, -0.35, -0.2, s * 1.35, 0)), { deep: 0.16, rim: 0.09, colour: REGALIA.plate });
+        plate(b, [[-0.2, -0.9], [0.35, -0.6], [0.3, 0.6], [-0.3, 0.8]], m.clone().multiply(M(s * 1.0, -0.6, 0.05, 0, s * 1.0, 0)), { deep: 0.14, rim: 0.08 });
+      }
+      jaw(j, m);
+      gaze(u, m, true);
+      mesh(carveGeometry(b.build(), 0.2, 44), this.obs, this.head);
+      this.jaw = mesh(carveGeometry(j.build(), 0.2), this.obs, this.head);
+      mesh(u.build(), this.gazeM, this.head, false);
     }
-    const plate = carveGeometry(sg.build(), 0.3),
-      shellM = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, OBSIDIAN, null, 'prop');
-    const plates = new PropBatch(scene, plate, shellM, 8, { shadow: true });
-    for (let i = 0; i < 8; i++) {
-      const d = new THREE.Vector3(i & 1 ? -1 : 1, i & 2 ? -1 : 1, i & 4 ? -1 : 1),
-        m = plates.add(this.root);
-      m.scale.copy(d);
-      this.shell.push({ m, d: d.clone().normalize() });
+    // the heart is the greatest of the crystals, behind six doors that swing back like gates
+    this.heartM = gemMaterial();
+    this.heart = mesh(gem(1.32, 7, 9, 0), this.heartM, this.root, false);
+    this.shell = [];
+    {
+      const doors = new PropBatch(scene, this.door(), patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, REGAL, null, 'prop'), 6, { shadow: true });
+      for (let i = 0; i < 6; i++) this.shell.push({ m: doors.add(this.root), side: i & 1 ? -1 : 1, row: i >> 1 });
     }
+    // pauldrons, the stones of its arms, and two hands with every joint of every finger its own piece
+    {
+      const b = carving(4270, 0.14),
+        two = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, REGAL, null, 'prop');
+      for (let i = 0; i < 3; i++) {
+        const w = 3.9 - i * 0.55;
+        plate(b, [[-w * 0.5, -1.6], [w * 0.5, -1.6], [w * 0.62, 0.8], [w * 0.2, 2.3], [-w * 0.2, 2.3], [-w * 0.62, 0.8]].map(([x, y]) => [x, y * 1.15] as const), M(2.2 + i * 0.75, 0.4 - i * 1.25, 0, 0, Math.PI / 2, 0).multiply(M(0, 0, 0, -0.75 + i * 0.32)), { deep: 0.9, rim: 0.4, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: v => void (v.z -= v.x * v.x * 0.16) });
+      }
+      b.add(new THREE.DodecahedronGeometry(2.1, 0), M(0.6, -0.4, 0, 0.3, 0.2, 0, 1.1, 1, 1.1), REGALIA.stone, { jitter: 0.2 });
+      for (const [x, z, h] of [[1.7, 0, 5.4], [2.7, 1.3, 3.2], [2.7, -1.3, 3.2]]) {
+        b.add(new THREE.ConeGeometry(0.55, h, 4), M(x, 1.2 + h * 0.36, z, z * 0.18, 0, -0.36), 0xffffff, { gold: 1 });
+        b.add(cyl(0.7, 0.85, 0.7, 6), M(x - 0.4, 1.0, z, z * 0.18, 0, -0.36), REGALIA.plate);
+      }
+      const pads = new PropBatch(scene, carveGeometry(b.build(), 0.25), two, 2, { shadow: true });
+      this.pads = [-1, 1].map(() => pads.add(this.root));
+      const stone = carving(4272, 0.14);
+      // a band and two plates riding on the void of the arm
+      stone.add(cyl(1.02, 1.06, 0.34, 9), M(0, 0.55, 0), 0xffffff, { gold: 1 });
+      stone.add(cyl(0.96, 1.0, 0.24, 9), M(0, -0.7, 0), 0xffffff, { gold: 1 });
+      plate(stone, [[-0.45, -0.9], [0.45, -0.9], [0.55, 0.3], [0, 1.2], [-0.55, 0.3]], M(0, -0.1, -0.72, 0, Math.PI), { deep: 0.25, rim: 0.1, colour: REGALIA.stone });
+      plate(stone, [[-0.45, -0.9], [0.45, -0.9], [0.55, 0.3], [0, 1.2], [-0.55, 0.3]], M(0, -0.1, 0.72), { deep: 0.25, rim: 0.1, colour: REGALIA.plate });
+      const flesh = new GeoBatch(rng, 0.14);
+      flesh.add(lump(0.82, 1.9, 0.82), null, 0);
+      const limbs = new PropBatch(scene, smoothed(flesh), voidMaterial(), 6),
+        arms = new PropBatch(scene, carveGeometry(stone.build(), 0.2), this.obsProp, 6, { shadow: true }),
+        pb = carving(4273, 0.14),
+        ps = new GeoBatch(rng, 0.14),
+        bb = carving(4274, 0.14),
+        cb = carving(4275, 0.14);
+      palm(pb, ps, M());
+      bone(bb, M(), 0.42, 1);
+      claw(cb, M(), 0.36, 1);
+      const palms = new PropBatch(scene, carveGeometry(pb.build(), 0.2, 40), this.obsProp, 2, { shadow: true }),
+        seals = new PropBatch(scene, ps.build(), runeProp, 2),
+        bones = new PropBatch(scene, carveGeometry(bb.build(), 0.08), this.obsProp, 18, { shadow: true }),
+        claws = new PropBatch(scene, carveGeometry(cb.build(), 0.08), this.obsProp, 10, { shadow: true });
+      this.hands = [-1, 1].map((side): TitanHand => {
+        const g = new THREE.Object3D(),
+          joints: THREE.Object3D[][] = [];
+        this.root.add(g);
+        g.rotation.order = 'YXZ';
+        palms.add(g);
+        seals.add(g);
+        const roots = [...FINGERS.map((f, i) => ({ x: f.x, y: f.y, z: 0, tilt: -(i - 1.5) * 0.1, bones: BONES.map(l => l * f.len) })), { x: -side * 1.35, y: -0.6, z: 0.15, tilt: side * 0.8, bones: [1.4, 1.15] }];
+        for (const r of roots) {
+          const chain: THREE.Object3D[] = [];
+          let on: THREE.Object3D = g;
+          r.bones.forEach((L, k) => {
+            const j = new THREE.Object3D();
+            on.add(j);
+            if (k) j.position.y = r.bones[k - 1];
+            else {
+              j.position.set(r.x, r.y, r.z);
+              j.rotation.z = r.tilt;
+            }
+            (k < r.bones.length - 1 ? bones : claws).add(j).scale.set(1.05 - k * 0.08, L, 1.05 - k * 0.08);
+            chain.push(j);
+            on = j;
+          });
+          joints.push(chain);
+        }
+        return {
+          side,
+          g,
+          joints,
+          pos: new THREE.Vector3(side * 12, 0, 3),
+          rot: new THREE.Quaternion(),
+          curl: [0.3, 0.3, 0.3, 0.3, 0.3],
+          arm: [0, 1, 2].map(() => {
+            const a = arms.add(this.root);
+            limbs.add(a);
+            return a;
+          }),
+        };
+      });
+    }
+    this.relics = [this.head, ...this.hands.map(d => d.g)].map(g => ({ g, v: new THREE.Vector3(), w: new THREE.Vector3() }));
+    // the cloak it tore out of the void
+    const { mesh: robe, u: robeU } = cloak();
+    this.robe = robe;
+    this.robeU = robeU;
+    scene.add(robe);
     this.shield = new EnergyShield(bigShields, [0.85, 0.16, 0.5], 12.4);
     this.shield.hide();
     // targets the player can lock: four pylons, then the core
-    const pg = new GeoBatch(rng, 0.14),
+    const pg = carving(4280, 0.14),
+      cg = carving(4281, 0.14),
       pu = new GeoBatch(rng, 0.14);
-    pg.add(new THREE.OctahedronGeometry(1, 0), M(0, 0, 0, 0, 0, 0, 1.1, 2.9, 1.1), 0x2c2148, { jitter: 0.25 });
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      pg.add(
-        new THREE.OctahedronGeometry(1, 0),
-        M(Math.cos(a) * 1.75, -0.2, Math.sin(a) * 1.75, 0, -a, 0.25, 0.3, 1.7, 0.5),
-        0x4a3a72,
-        { jitter: 0.2 },
-      );
-    }
-    pu.add(new THREE.TorusGeometry(1.5, 0.1, 5, 20), M(0, 0, 0, Math.PI / 2), 0xffffff);
-    pu.add(new THREE.OctahedronGeometry(0.75, 0), M(0, 0, 0, 0, 0.78), 0xffffff);
-    const pG = carveGeometry(pg.build(), 0.3),
-      pU = pu.build();
-    const cg = new GeoBatch(rng, 0.14);
+    // an anchor is a crown of its own closed over a crystal: three horns above, three below. Cracked, they burst apart
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * TAU,
-        up = i % 2 ? 1 : -1;
-      cg.add(
-        new THREE.OctahedronGeometry(1, 0),
-        M(Math.cos(a) * 1.55, up * 1.5, Math.sin(a) * 1.55, up * 0.5, -a, 0.5, 0.42, 1.5, 0.6),
-        i % 2 ? 0x2c2148 : 0x4a3a72,
-        { rough: 0.16, jitter: 0.25 },
-      );
+      const up = i < 3 ? 1 : -1,
+        a = ((i % 3) / 3) * TAU + (up > 0 ? 0 : Math.PI / 3),
+        turn = M(0, 0, 0, up > 0 ? 0 : Math.PI, a);
+      plate(pg, HORN, turn.clone().multiply(M(0, 0.1, 0.95)), { deep: 0.3, rim: 0.15, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: hornCurl });
+      if (i % 5) plate(cg, HORN, turn.clone().multiply(M(0, 0.7, 1.75, 0.5, 0, (i % 2 ? 1 : -1) * 0.3)), { deep: 0.3, rim: 0.15, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: hornCurl });
     }
-    const pC = carveGeometry(cg.build(), 0.3),
-      hG = new THREE.OctahedronGeometry(0.95, 0),
-      hM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 0.8, 1.5) }); // cracked pylons splay apart around a bare, spinning core
+    pg.add(new THREE.TorusGeometry(1.62, 0.2, 4, 12), M(0, 0, 0, Math.PI / 2), 0xffffff, { gold: 1 });
+    pu.add(new THREE.TorusGeometry(2.05, 0.07, 4, 24), M(0, 0, 0, Math.PI / 2), 0xffffff);
+    const pG = carveGeometry(pg.build(), 0.14),
+      pU = pu.build(),
+      pC = carveGeometry(cg.build(), 0.14),
+      hG = gem(1.75, 6, 21, 0).scale(1.12, 1.12, 1.12),
+      hM = gemMaterial();
+    hM.uniforms.uTint.value.setRGB(3.2, 0.45, 1.35);
     const beamG = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
     beamG.rotateX(Math.PI / 2);
     beamG.translate(0, 0, 0.5);
@@ -356,10 +548,11 @@ export class AetherWarden {
     });
     // the finale: every ring plate becomes a tumbling body from this pre-allocated pool
     const db = new GeoBatch(rng, 0.14);
-    db.add(new THREE.BoxGeometry(1, 1, 1, 2, 1, 2), null, 0xffffff, { rough: 0.16, jitter: 0.2 });
+    db.patina = true;
+    for (const y of [0, Math.PI]) plate(db, [[-0.5, -0.3], [-0.2, -0.5], [0.34, -0.42], [0.5, 0.05], [0.28, 0.5], [-0.34, 0.42]], M(0, 0, 0, 0, y), { deep: 0.4, rim: 0.12, colour: 0xffffff });
     this.wreck = new THREE.InstancedMesh(
-      carveGeometry(db.build(), 0.12),
-      patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'prop'),
+      carveGeometry(db.build(), 0.08),
+      patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, null, 'prop'),
       this.plates.length,
     );
     this.wreck.castShadow = true;
@@ -376,6 +569,14 @@ export class AetherWarden {
       k: 1,
     }));
     this.reset();
+  }
+  /** One door of its chest, hinged at x = 0 and reaching out along +x. Six of them close over the heart. */
+  private door() {
+    const b = carving(4265, 0.14);
+    plate(b, [[0, -0.95], [2.6, -1.05], [3.9, -0.3], [3.9, 0.55], [2.4, 1.0], [0, 0.95]], M(0, 0, 0), { deep: 0.45, rim: 0.24, colour: REGALIA.plate, bend: v => void (v.z += 0.9 - (v.x - 2.2) ** 2 * 0.16) });
+    for (const x of [0.9, 1.8]) b.add(oct(), M(x, 0, 1.25, 0, 0, 0, 0.2, 0.46, 0.2), 0xffffff, { gold: 1 });
+    b.add(cyl(0.42, 0.42, 1.7, 6), M(0, 0, 0.15), 0xffffff, { gold: 1 });
+    return carveGeometry(b.build(), 0.2);
   }
   get active() {
     return this.phase !== 'off' && this.phase !== 'dying';
@@ -404,7 +605,15 @@ export class AetherWarden {
     this.route = [];
     this.below = false;
     this.world.tear = 0;
-    this.crownK = 1;
+    this.yaw = this.gape = this.howl = this.flow = 0;
+    this.gust.set(0, 0, 0);
+    this.was.set(...ALTAR);
+    this.robe.visible = false;
+    this.robeU.uLoose.value = 0;
+    for (const r of this.relics) {
+      this.root.add(r.g);
+      r.g.scale.setScalar(1);
+    }
     this.t = this.stagger = this.open = this.fury = this.spread = this.volley = 0;
     this.shotN = this.shotT = this.beamCd = this.booms = this.lanceT = 0;
     this.hush();
@@ -430,12 +639,14 @@ export class AetherWarden {
     this.wreck.instanceMatrix.array.fill(0);
     this.wreck.instanceMatrix.needsUpdate = true;
     this.wreck.visible = false;
-    for (const r of this.rings) ((r.a[0] = r.tilt[0]), (r.a[1] = r.tilt[1]), (r.a[2] = 0));
+    for (const r of this.rings) r.a[0] = r.a[1] = r.a[2] = 0;
+    this.bearing = null;
   }
   summon() {
     this.reset();
     this.phase = 'arrive';
-    this.root.visible = true;
+    this.root.visible = this.robe.visible = true;
+    this.howl = 1;
     this.raise(4, CFG.nodeShield);
     this.audio.roar(true);
   }
@@ -449,14 +660,17 @@ export class AetherWarden {
       n.cool = 1.5 + n.i * 0.7;
       n.cracked = false;
       n.whole.visible = true;
-      n.split.visible = n.heart.visible = false;
+      n.split.visible = false;
+      n.heart.visible = true;
+      n.heart.scale.setScalar(0.9);
+      n.heart.rotation.set(0, 0, 0);
       n.g.visible = true;
     }
   }
   crackNode(n: WardenNode) {
     n.cracked = true;
     n.whole.visible = false;
-    n.split.visible = n.heart.visible = true;
+    n.split.visible = true;
   }
   /** Returns true when that was the last one. */
   loseNode(n: WardenNode) {
@@ -485,6 +699,7 @@ export class AetherWarden {
     this.hush();
     for (const b of this.beams) this.douse(b);
     this.core.alive = phase === 'sky' || phase === 'last';
+    this.howl = 1.5;
     game.wardenTurn(phase);
   }
   /** Damage to the core. Each phase ends at its own mark, so none can be skipped. Returns true when it dies. */
@@ -518,6 +733,13 @@ export class AetherWarden {
     this.root.updateMatrixWorld(true);
     this.wreck.visible = true;
     const h = this.home;
+    // its head and hands come down whole
+    this.relics.forEach((r, i) => {
+      this.scene.attach(r.g);
+      r.v.set(i ? (i > 1 ? 1 : -1) * 13 : 0, i ? 9 : 17, 5).applyAxisAngle(_v2.set(0, 1, 0), this.yaw);
+      r.w.set(rand(0.4, 1.1), rand(-0.6, 0.6), i ? rand(-1.6, 1.6) : 0.5);
+    });
+    this.gazeM.color.setRGB(0.05, 0.03, 0.06);
     this.plates.forEach((pl, i) => {
       const b = this.bits[i];
       _m1.multiplyMatrices(pl.ring.matrixWorld, pl.m).decompose(b.p, b.q, _v3);
@@ -531,6 +753,7 @@ export class AetherWarden {
       b.on = true;
     });
     this.root.visible = false;
+    this.howl = 0;
     for (let i = 0; i < 90; i++) {
       const a = rand(TAU),
         u = rand(-1, 1),
@@ -588,6 +811,11 @@ export class AetherWarden {
     this.stagger = Math.max(0, this.stagger - dt);
     if (this.phase === 'dying') {
       this.debris(dt);
+      // nothing is left to wear the armour: the cloak lifts off, opens out and burns away as the light comes back
+      const l = clamp(this.t / 3.6, 0, 1);
+      this.robeU.uLoose.value = l;
+      this.robeU.uFlow.value += dt * 2;
+      if (l >= 1) this.robe.visible = false;
       if (this.booms < 14 && this.t > this.booms * 0.085) {
         this.booms++;
         const a = rand(TAU),
@@ -609,38 +837,9 @@ export class AetherWarden {
       last = this.phase === 'last',
       want = this.stagger > 0 ? 0.08 : last ? 2.2 : over ? 3 : 1;
     this.spread = damp(this.spread, last ? 1 : 0, 1.4, dt);
-    this.crownK = damp(this.crownK, last || this.phase === 'arrive' || this.phase === 'anchors' ? 1 : 0, 2.4, dt);
     this.fury = damp(this.fury, want, this.stagger > 0 ? 7 : 2.2, dt);
     this.open = damp(this.open, over ? (this.stagger > 0 ? 1.7 : 1) : 0, 5, dt);
-    for (const r of this.rings) {
-      for (let i = 0; i < 3; i++) r.a[i] += r.v[i] * this.fury * dt;
-      r.g.rotation.set(r.a[0], r.a[1], r.a[2]);
-      const q = smooth(r.k * 0.16, 0.62 + r.k * 0.16, inn);
-      r.g.scale.setScalar(Math.max(0.001, q) * (1 + (1 - q) * 1.4) * (1 + this.spread * [1.15, 0.85, 0.5][r.k])); // for the last stand they swing out wide enough to fly through
-      r.g.position.y = (1 - q) * 55;
-    }
-    this.crown.rotation.y += dt * 0.22 * this.fury;
-    this.crown.position.y = (1 - smooth(0.3, 1, inn)) * 60 + Math.sin(T * 0.7) * 0.5 - (1 - this.crownK) * 5;
-    this.crown.scale.setScalar(lerp(0.5, 1, this.crownK));
-    this.root.position.set(
-      h.x + (this.stagger > 0 ? Math.sin(T * 41) * 0.22 * this.stagger : 0),
-      h.y - (1 - smooth(0, 1, inn)) * 130,
-      h.z,
-    ); // climbs out of the shaft
-    const beat = 0.5 + 0.5 * Math.sin(T * (over ? 9 : 3)),
-      ch = this.charge,
-      k = (over ? 1.6 : 0.9) + beat * 0.5 + ch * 2.6 + this.core.hit * 2.4 + (this.stagger > 0 ? 1.8 : 0);
-    this.heartM.color.setRGB((over ? 2.0 : 1.4) * k, (this.stagger > 0 ? 1.0 : over ? 0.52 : 0.16) * k, (over ? 0.22 : 0.55) * k);
-    this.heart.scale.setScalar(smooth(0.35, 0.95, inn) * (0.9 + beat * 0.06 + ch * 0.3 + this.open * 0.12) + 0.001);
-    this.heart.rotation.y += dt * 1.4 * this.fury;
-    const ru = 1.0 + Math.sin(T * 2.2) * 0.25 + this.core.hit;
-    over
-      ? this.runeM.color.setRGB(3.0 * ru, (this.stagger > 0 ? 1.7 : 0.75) * ru, 0.3 * ru)
-      : this.runeM.color.setRGB(2.3 * ru, 0.28 * ru, 0.95 * ru);
-    for (const p of this.shell) {
-      p.m.position.copy(p.d).multiplyScalar(0.15 + this.open * 2.4 + this.core.hit * 0.4);
-      p.m.scale.set(Math.sign(p.d.x), Math.sign(p.d.y), Math.sign(p.d.z)).multiplyScalar(smooth(0.35, 0.95, inn) + 0.001);
-    }
+    this.act(dt, skiff, inn, over, last);
     this.shield.mesh.position.copy(h);
     this.shield.power = 0.8;
     // pylons: anchored far across the map at first, then close about it in the canyon
@@ -755,6 +954,163 @@ export class AetherWarden {
       }
     }
   }
+  /** Moves its body: everything here is look only. Aim, reach and damage are settled in `update` and never read any of it. */
+  private act(dt: number, skiff: PlayerSkiff, inn: number, over: boolean, last: boolean) {
+    const h = this.home,
+      T = TIME.value,
+      dazed = this.stagger > 0,
+      rise = 1 - smooth(0, 0.86, inn);
+    // it turns to keep its face, and its heart, toward you
+    if (this.bearing === null) this.yaw = Math.atan2(skiff.pos.x - h.x, skiff.pos.z - h.z);
+    this.bearing = Math.atan2(skiff.pos.x - h.x, skiff.pos.z - h.z);
+    this.yaw += clamp(wrapAngle(this.bearing - this.yaw), -1.5 * dt, 1.5 * dt) * (dazed ? 0.25 : 1);
+    const away = Math.hypot(skiff.pos.x - h.x, skiff.pos.z - h.z),
+      nod = clamp(Math.atan2(h.y - skiff.pos.y, away + 14), -0.5, 0.5);
+    // how it is moving, in its own frame, for the lean of the body and the pull on the cloak
+    _w.copy(h).sub(this.was).multiplyScalar(1 / Math.max(dt, 1e-3));
+    this.was.copy(h);
+    if (_w.lengthSq() > 200 * 200) _w.set(0, 0, 0); // moved there, not flown
+    const c = Math.cos(this.yaw),
+      s = Math.sin(this.yaw),
+      vx = _w.x * c - _w.z * s,
+      vz = _w.x * s + _w.z * c;
+    this.gust.x = damp(this.gust.x, clamp(-vx * 0.2, -11, 11), 1.8, dt);
+    this.gust.y = damp(this.gust.y, clamp(-_w.y * 0.24, -9, 17) + (rise > 0 ? 6 * rise : 0), 1.8, dt);
+    this.gust.z = damp(this.gust.z, clamp(-vz * 0.2, -11, 5) - 1.5, 1.8, dt);
+    this.howl = Math.max(0, this.howl - dt * 0.8);
+    const roar = smooth(0, 0.35, this.howl);
+    this.root.position.set(
+      h.x + (dazed ? Math.sin(T * 41) * 0.22 * this.stagger : 0),
+      h.y - rise * 130 + Math.sin(T * 0.8) * 0.5,
+      h.z,
+    ); // climbs out of the shaft
+    this.root.rotation.set(nod * 0.55 - this.gust.z * 0.012 - (dazed ? 0.18 : 0) - roar * 0.12, this.yaw, this.gust.x * 0.022, 'YXZ');
+    // the head finds you first, and is thrown back by a blow or a roar
+    const look = clamp(wrapAngle(this.bearing - this.yaw), -0.7, 0.7);
+    this.head.position.set(0, 9.6 + Math.sin(T * 0.8 - 0.5) * 0.14, 1.1);
+    this.head.rotation.set(
+      damp(this.head.rotation.x, dazed ? -0.5 : nod * 0.5 - roar * 0.42 + this.charge * 0.16, 5, dt),
+      damp(this.head.rotation.y, look, 5, dt),
+      dazed ? Math.sin(T * 9) * 0.1 : Math.sin(T * 0.5) * 0.04,
+    );
+    this.gape = damp(this.gape, Math.max(roar, this.charge * 0.7, dazed ? 0.5 : 0), 9, dt);
+    this.jaw.rotation.x = this.gape * 0.42;
+    this.jaw.position.y = 0.12 - this.gape;
+    // the wheel: upright behind its shoulders, until the last stand swings it out wide enough to fly through
+    for (const r of this.rings) {
+      const q = smooth(0.45 + r.k * 0.12, 0.92 + r.k * 0.08, inn);
+      r.a[2] += r.v[2] * this.fury * dt;
+      for (let i = 0; i < 2; i++) r.a[i] += r.v[i] * this.fury * dt;
+      // it swings, but never right round: it must not come between you and the heart
+      const sway = 0.05 + 0.5 * this.spread;
+      r.g.rotation.set(Math.sin(r.a[0] * 1.6 + r.k) * sway, Math.sin(r.a[1] * 1.3 + r.k * 2) * sway, r.a[2]);
+      r.g.scale.setScalar(Math.max(0.001, q) * (1 + (1 - q) * 1.4) * (1 + this.spread * [0.62, 0.45][r.k]));
+      r.g.position.set(0, (1 - q) * 40 + 4.5 * (1 - this.spread), (-4.6 - r.k * 0.5) * (1 - this.spread));
+    }
+    // the heart and the doors over it
+    const beat = 0.5 + 0.5 * Math.sin(T * (over ? 9 : 3)),
+      ch = this.charge,
+      k = (over ? 0.95 : 0.6) + beat * 0.2 + ch * 0.8 + this.core.hit * 1.2 + (dazed ? 0.5 : 0);
+    this.heartM.uniforms.uTint.value.setRGB(2.3 * k, (dazed ? 0.8 : 0.28 + ch * 0.5) * k, 0.95 * k);
+    this.heart.scale.setScalar((smooth(0.35, 0.95, inn) * (0.9 + beat * 0.06 + ch * 0.24 + this.open * 0.1) + 0.001) * 2.35);
+    this.heart.position.z = 0.9;
+    this.heart.rotation.y += dt * 1.4 * this.fury;
+    for (const p of this.shell) {
+      const swing = clamp(this.open, 0, 1.7) * (1.55 + p.row * 0.1) + this.core.hit * 0.12;
+      p.m.position.set(p.side * 4.35, 2.1 - p.row * 2.15, 1.9);
+      p.m.rotation.set(0, p.side * swing, 0);
+      p.m.scale.set(-p.side, 1, 1);
+    }
+    const ru = 1.0 + Math.sin(T * 2.2) * 0.25 + this.core.hit;
+    this.runeM.color.setRGB(2.3 * ru, (dazed ? 1.2 : 0.28) * ru, 0.95 * ru);
+    this.voidM.uniforms.uFlare.value = this.core.hit + ch + (dazed ? 0.8 : 0);
+    const ey = (dazed ? 0.35 + 0.65 * Math.abs(Math.sin(T * 23)) : 0.8 + Math.sin(T * 1.3) * 0.1) * (1 + (roar + ch) * 0.6);
+    this.gazeM.color.setRGB(1.0 * ey, 0.78 * ey, 1.75 * ey); // cold, so that the only pink on it is where to shoot
+    this.pose(dt, inn, over, last, dazed, roar);
+    // the cloak hangs from its shoulders and streams from the way it is going
+    this.root.updateMatrixWorld(true);
+    this.robe.position.copy(this.root.position);
+    this.robe.quaternion.copy(this.root.quaternion);
+    this.robe.scale.copy(this.root.scale);
+    this.flow += dt * (1 + this.gust.length() * 0.16);
+    this.robeU.uFlow.value = this.flow;
+    this.robeU.uHurt.value = this.core.hit + (dazed ? 0.4 : 0);
+    (this.robeU.uWind.value as THREE.Vector3).copy(this.gust);
+  }
+  /** Chooses how the hands are held, and carries every joint toward it. */
+  private pose(dt: number, inn: number, over: boolean, last: boolean, dazed: boolean, roar: number) {
+    const T = TIME.value,
+      b = this.beams[0],
+      calling = this.lances.some(l => l.state === 'warn'),
+      falling = this.lances.some(l => l.state === 'fire');
+    for (const [i, hd] of this.hands.entries()) {
+      const s = hd.side,
+        pointing = b.state === 'warn' || b.state === 'fire' ? (b.way > 0 ? s > 0 : s < 0) : this.beams[1].state === 'fire' || this.beams[1].state === 'warn';
+      let P: Pose = last ? POSES.loom : over ? POSES.open : POSES.guard,
+        rate = 4.5;
+      if (this.phase === 'arrive') P = inn < 0.62 ? POSES.reach : inn < 0.95 ? POSES.reel : POSES.guard;
+      else if (this.phase === 'climb' || this.phase === 'rise') P = POSES.reach;
+      else if (this.phase === 'dive') P = this.route.length ? POSES.dive : POSES.trail;
+      else if (dazed) ((P = POSES.reel), (rate = 11));
+      else if (falling) ((P = POSES.slam), (rate = 13));
+      else if (calling) P = POSES.raise;
+      else if (this.charge > 0 || this.shotN > 0) ((P = POSES.gather), (rate = 7));
+      else if (roar > 0.5) P = POSES.reel;
+      else if (this.phase === 'sky') P = POSES.open;
+      _p.set(P.p[0] * s, P.p[1], P.p[2]);
+      _q.setFromEuler(_e.set(P.r[0], P.r[1] * s, P.r[2] * s));
+      let curl: number = P.c,
+        point = false;
+      if (P === POSES.guard) {
+        _p.z += i * 1.3; // one folded over the other
+        _p.y += i * 1.1;
+      }
+      if (pointing && !dazed && P !== POSES.reach && P !== POSES.dive) {
+        // it points along the beam, one finger out, and follows it round
+        _w.copy(b.tip).sub(this.root.position).applyQuaternion(_q.copy(this.root.quaternion).invert()).normalize();
+        _p.set(s * 6.4, 0.6, 2).addScaledVector(_w, 9);
+        _u.set(0, -1, 0).addScaledVector(_w, _w.y).normalize();
+        _s.crossVectors(_w, _u);
+        _q.setFromRotationMatrix(_m1.makeBasis(_s, _w, _u));
+        rate = 8;
+        point = true;
+      }
+      const f = 1 - Math.exp(-rate * dt),
+        shake = this.charge * 0.16;
+      _p.x += Math.sin(T * 0.9 + i * 2.1) * 0.35 + Math.sin(T * 47 + i) * shake;
+      _p.y += Math.sin(T * 1.15 + i * 1.3) * 0.5 + Math.cos(T * 53 + i) * shake;
+      if (this.shotT > 0.12) _p.z += 2.4; // shoves each shot out
+      hd.pos.lerp(_p, f);
+      hd.rot.slerp(_q, f);
+      hd.g.position.copy(hd.pos);
+      hd.g.quaternion.copy(hd.rot);
+      hd.g.scale.setScalar(1.3);
+      for (let n = 0; n < 5; n++) {
+        curl = n === 4 ? P.t : P.c;
+        if (point) curl = n === (s > 0 ? 1 : 2) ? 0.04 : n === 4 ? 0.7 : 1.25;
+        hd.curl[n] = lerp(hd.curl[n], curl + Math.sin(T * 1.4 + n * 0.7 + i) * 0.05, f);
+        hd.joints[n].forEach((j, q) => (j.rotation.x = hd.curl[n] * (n === 4 ? 0.7 : [0.8, 1, 0.75][q])));
+      }
+      // the arm: three stones strung from the shoulder to the wrist, the middle one hanging like an elbow
+      _s.set(s * 9.2, 3.4, -0.4);
+      _w.set(0, -3.4, 0).applyQuaternion(hd.rot).multiplyScalar(1.3).add(hd.pos);
+      for (const [n, a] of hd.arm.entries()) {
+        const u = [0.22, 0.54, 0.86][n];
+        a.position.lerpVectors(_s, _w, u);
+        a.position.y -= [0.5, 1.5, 0.6][n];
+        a.position.x += s * [0.5, 1.2, 0.4][n];
+        _u.copy(_w).sub(_s).normalize();
+        a.quaternion.setFromUnitVectors(_v2.set(0, 1, 0), _u);
+        a.scale.setScalar([1.75, 1.55, 1.35][n]);
+      }
+      const pad = this.pads[i],
+        lift = clamp((hd.pos.y - 2) * 0.03, -0.25, 0.42);
+      pad.position.set(s * 6.3, 4 + lift * 3, -0.2);
+      pad.rotation.set(0, 0, s * (lift - roar * 0.1));
+      pad.scale.set(s, 1, 1);
+    }
+  }
+  private bearing: number | null = null;
   /** First orb of a volley is dead-on; the rest fan around it so running wide is punished and rolling is rewarded. */
   shoot(skiff: PlayerSkiff) {
     const h = this.home,
@@ -1073,6 +1429,19 @@ export class AetherWarden {
     }
   }
   debris(dt: number) {
+    for (const r of this.relics) {
+      const p = r.g.position;
+      if (p.y < CFG.lavaY - 30) continue;
+      r.v.y -= 16 * dt;
+      p.addScaledVector(r.v, dt);
+      spinQuat(r.g.quaternion, r.w.x, r.w.y, r.w.z, dt);
+      const g = this.world.ground(p.x, p.z, p.y + 1) + 4;
+      if (p.y < g && p.y > g - 9) {
+        p.y = g;
+        r.v.set(r.v.x * 0.5, r.v.y < -5 ? -r.v.y * 0.22 : 0, r.v.z * 0.5);
+        r.w.multiplyScalar(0.4);
+      }
+    }
     const a = this.wreck.instanceMatrix.array;
     for (let i = 0; i < this.bits.length; i++) {
       const b = this.bits[i];
