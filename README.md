@@ -36,8 +36,9 @@ Every push to `main` builds the game and updates the playable link.
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones, the ghost racer |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
-| `src/foes.ts`, `src/ordnance.ts` | Other enemies, bombs and barrels |
+| `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
 | `src/heavens.ts` | How the little sun and the black hole look |
+| `src/pickups.ts` | Bomb charges, sealed shells and jars of ether |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
