@@ -138,6 +138,8 @@ export class AetherWarden {
   private yaw = 0;
   private gape = 0;
   private howl = 0;
+  /** The story is showing it: it stays as it arrived. */
+  private posing = false;
   private readonly gust = new THREE.Vector3();
   private readonly was = new THREE.Vector3();
   private flow = 0;
@@ -600,6 +602,7 @@ export class AetherWarden {
   }
   reset() {
     this.phase = 'off';
+    this.posing = false;
     this.home.set(...ALTAR);
     this.drift.set(0, 0, 0);
     this.route = [];
@@ -649,6 +652,11 @@ export class AetherWarden {
     this.howl = 1;
     this.raise(4, CFG.nodeShield);
     this.audio.roar(true);
+  }
+  /** For the story: it arrives, roars, and starts nothing. */
+  parade() {
+    this.summon();
+    this.posing = true;
   }
   /** Brings up its pylons around it. */
   private raise(count: number, shield: number) {
@@ -827,7 +835,12 @@ export class AetherWarden {
     }
     // arrival: rings spiral in from above over the same three seconds as the eclipse
     const inn = this.phase === 'arrive' ? clamp(this.t / 3.2, 0, 1) : 1;
-    if (this.phase === 'arrive' && this.t >= 3.3) {
+    if (this.posing) {
+      if (this.t > 3.4 && this.t - dt <= 3.4) {
+        this.howl = 1.5;
+        this.audio.roar(true);
+      }
+    } else if (this.phase === 'arrive' && this.t >= 3.3) {
       this.shield.raise();
       for (const n of this.nodes) n.from.copy(n.pos);
       this.go('anchors', game);
@@ -847,7 +860,8 @@ export class AetherWarden {
     for (const n of this.nodes) {
       n.shield.update(dt);
       if (!n.up) continue;
-      const a = T * 0.34 + (n.i * TAU) / (far ? 4 : 3);
+      // in the story they start from its corners, so that none drifts across its face
+      const a = (this.posing ? 0.6 + this.t * 0.05 : T * 0.34) + (n.i * TAU) / (far ? 4 : 3);
       if (this.phase === 'anchors') {
         const k = smooth(0, 1, clamp((this.t - n.i * 0.25) / 2.4, 0, 1)),
           [x, y, z] = ANCHORS[n.i];

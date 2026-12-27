@@ -13,7 +13,7 @@ import { Course, judge } from './course';
 import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { Drift, Spring, Turn } from './follow';
-import { KEEPER, REACHES } from './layout';
+import { REACHES, ROOSTS } from './layout';
 import { Drops, Jet, Seals } from './serpentfire';
 import { HELD } from './shackles';
 import { TIME } from './textures';
@@ -197,6 +197,8 @@ export class Gatekeeper {
   private before: Top | null = null;
   private lastSite = '';
   private landed = false;
+  /** The story is showing it, so it roars for that and means nothing by it. */
+  private posing = false;
 
   /** What it means to do before it next leaves, in order. */
   private plan: SerpentMove[] = [];
@@ -321,6 +323,7 @@ export class Gatekeeper {
   /* ---------------------------------------------------------------- setting it up */
   reset() {
     this.phase = 'off';
+    this.posing = false;
     this.body.show(false);
     this.throat.visible = false;
     for (const p of this.targets) {
@@ -405,13 +408,27 @@ export class Gatekeeper {
     this.audio.song(false);
     this.audio.roar();
   }
-  /** For the story: it bursts out of the lava in its shackles, turns to `skiff`, and does nothing more. */
-  parade(skiff: PlayerSkiff) {
-    this.summon(skiff);
-    this.spot.set(KEEPER[0], CFG.lavaY, KEEPER[2]);
-    this.emerge(skiff);
-    this.course.s = 12;
-    this.speed = 40;
+  /** For the story: held in its shackles on a roost, turned `face`. It opens its wings and roars `wait` seconds in, and does
+      nothing more. */
+  parade(roost: number, face: number, wait: number) {
+    const [x, z] = ROOSTS[roost];
+    this.reset();
+    this.phase = 'fight';
+    this.top = this.crags.tops.find(t => t.c.x === x && t.c.z === z) ?? this.crags.tops[0];
+    this.stance = face;
+    this.mid.set(x, this.top.c.top, z);
+    const d = flat(face, V());
+    this.lay(x + d.x * HALF, this.top.c.top + STAND, z + d.z * HALF, d.x, 0, d.z);
+    this.k.foot = 1;
+    this.wet = this.wetHips = this.walking = this.turning = false;
+    this.stamp = 0;
+    this.body.show(true);
+    this.body.bind(true);
+    for (const q of this.plates) q.hp = CFG.keeperPlate;
+    this.to('stand');
+    this.plant(0, true);
+    this.posing = true;
+    this.modeT = 0.5 - wait;
   }
   /** For the way out of the tunnel: the same, somewhere else, until `sink` drags it back under. Nothing about it can be shot. */
   vision(skiff: PlayerSkiff, x: number, z: number) {
@@ -1224,6 +1241,10 @@ export class Gatekeeper {
         // its first moment there it opens its wings and roars; attacking, it holds them half up
         const proud = this.modeT > 0.5 && this.modeT < 2.1 ? 1 : 0;
         spread = this.stun > 0 ? 0.5 : proud || this.phase === 'leaving' ? 1 : this.move ? 0.62 : this.stamp > 0 ? 0.9 : 0.12;
+        if (this.posing) {
+          W.gape = smooth(0.45, 0.85, T) * (1 - smooth(1.7, 2.2, T));
+          if (T > 0.5 && T - dt <= 0.5) this.audio.roar();
+        }
         raise = proud || this.move || this.phase === 'leaving' ? 0.75 : 0;
         effort = 0;
         arch = lerp(this.top?.broad ? 0.95 : 0.4, 0.35, spent);

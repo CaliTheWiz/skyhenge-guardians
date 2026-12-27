@@ -32,7 +32,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
-| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, and none flashes at any of a spread of angles |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, intro, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | All six ships get out of the lava tunnel with the stick only held forward and with clumsy hands, nobody loses the ship there, the run then starts afresh, and it can be skipped by tap, key and controller once it has been flown |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
@@ -86,8 +86,9 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
 - **The players are the guardians**, Skyhenge's own. The word means them and nobody else, so no boss, enemy or place is called
   one. They are the ones breaking in, and the crystals call enemies to protect themselves.
 - The bosses' names tell half the story, so use them. Lines in play shorten them to the Dragon and the Titan (`NICK`).
-- **Told in about eleven seconds, once** (`src/story.ts`), before a first run: five shots of the real world and two lines. The
-  first shot, the Dragon flying free, has no words: the picture says it.
+- **Told in about 23 seconds, once** (`src/story.ts`), before a first run: five shots of the real world and two lines. The
+  first shot, the Dragon flying free, has no words: the picture says it. It used to take eleven, which left no time to look at
+  a picture and read its line too.
   Any tap, click or key ends all of it. The Controls panel can play it again, which ends back at the menu.
 - The ending is one line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
@@ -95,8 +96,14 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   about 68 letters, or they don't fit the smallest phone.
 - Plain, everyday words, and no invented names.
 - The crystal on the Dragon's brow is what makes it fight you. That is why you shoot at something you came to free.
-- The Titan's shot is its own arrival, which takes 3.3 seconds. A longer shot would start its fight.
-- The last shot ends in the pose the launch swoops out of, so a run begins without a cut.
+- **A longer shot needs something to happen in it**, or it only feels slow. The Dragon flies past, the Titan climbs up and roars,
+  the held Dragon opens its wings against its chains, and the lens travels in every shot: in on the crystal, right round your ship.
+- **The bosses act for the lens** (`parade` in `src/warden.ts` and `src/keeper.ts`): the Titan arrives and starts no fight, and its
+  crystals keep off its face. The Dragon stands on a roost, because coming up out of the lava showed mostly its belly.
+- Each shot comes up out of black and goes back into it, timed by the story's own clock. A new line waits half a second for its picture.
+- The last shot ends in the pose the launch swoops out of (`titleAng`, `titleR`), so a run begins without a cut.
+- `node tests/opening.mjs` films the whole of it, or makes a sheet of stills (`OPEN_EVERY=30`), at any screen size. Look at it upright,
+  sideways and on a wide screen after changing a boss, a ship or the canyon.
 - The mouse is taken when the story starts, not when it ends: by then a browser no longer counts the click and would refuse.
 - Tests skip it unless they ask for it (`story` in `openGame`).
 
@@ -751,6 +758,11 @@ materials and the shapes they share.
   - **Values run past their ends along a facet's rim.** Edges are smoothed by drawing partly outside the triangle, so a value
     that is 0 to 1 at the corners can arrive far outside that range when the facet is nearly edge on. Clamp it before raising
     it to a power: the engine flames flashed for want of it.
+- **One bad corner in a shape can black out the menu.** The last ring of the star dragon's tail sat a hair past the tip, where
+  its thickness was a power of a number below zero, which is no number at all. The skin drew almost as it should, but the menu
+  measures a ship before it lets it turn, so the camera was sent nowhere and only the buttons were left. Keep what goes
+  into a power at zero or above. `spin` checks every corner of every shape, and a comparison with "not a number" is always
+  false, so write tests to pass on a good value, not to fail on a bad one.
 - **A spark with no speed was not drawn.** Sparks are stretched along the way they move, and one standing still had no
   direction, so it vanished. That hid the flankers' wing threads from the day they were written. Fixed in `VFXPool.update`.
 - **A rhythm is counted up, never the clock times a rate that changes.** The ray skin's wing beat was `time * (rate that

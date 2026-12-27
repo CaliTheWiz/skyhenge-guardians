@@ -4,7 +4,8 @@ import { check, fingers, openGame, run, shot } from './lib.mjs';
 
 const yaw = page => page.evaluate(() => game.stand.yaw),
   state = page => page.evaluate(() => game.state);
-/** The box of the hull on show, in pixels, against the space the menu leaves it. */
+/** The box of the hull on show, in pixels, against the space the menu leaves it. A creature is measured in the pose its bones
+    have it in, not stretched out straight as it was built. */
 const box = page =>
   page.evaluate(() => {
     const p = game.skiff.pos.clone(),
@@ -13,7 +14,7 @@ const box = page =>
       if (!o.isMesh || !o.visible || !o.geometry.attributes.position) return;
       const at = o.geometry.attributes.position;
       for (let i = 0; i < at.count; i += 3) {
-        p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(game.camera);
+        o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld).project(game.camera);
         const x = (p.x * 0.5 + 0.5) * innerWidth,
           y = (0.5 - p.y * 0.5) * innerHeight;
         b.l = Math.min(b.l, x);
@@ -144,12 +145,21 @@ export default async ({ browser, url }) => {
             [i, skin, a],
           );
           const b = await box(page);
-          if (b.l < 0 || b.r > w || b.t < 0) over.push(`${i + 1} ${skin} at ${a * 45}: ${Object.values(b).map(Math.round).join(' ')}`);
+          if (!(b.l >= 0 && b.r <= w && b.t >= 0)) over.push(`${i + 1} ${skin} at ${a * 45}: ${Object.values(b).map(Math.round).join(' ')}`);
         }
     if (phone && w < h) {
       const peak = await page.evaluate(glare, [0, 4]);
       check(peak < 64, say(`no angle flashes too brightly for the picture to hold (brightest ${peak.toFixed(1)})`));
     }
+    const broken = await page.evaluate(() => {
+      const bad = new Set();
+      game.scene.traverse(o => {
+        const at = o.geometry?.attributes.position;
+        if (at && !at.array.every(Number.isFinite)) bad.add(`${o.type} ${o.geometry.type} ${at.count}`);
+      });
+      return [...bad];
+    });
+    check(!broken.length, say('no shape has a corner that is nowhere ' + broken.join(' | ')));
     check(!over.length, say('every ship and skin stays on screen all the way round' + over.map(o => '\n         ' + o).join('')));
     check(!errors.length, say('no errors ' + errors.join(' | ')));
     await context.close();
