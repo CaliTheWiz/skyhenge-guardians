@@ -834,10 +834,12 @@ export const lavaMaterial = () => {
       void main(){
         vec2 p=vW*.045+vec2(uTime*.02,-uTime*.03);
         vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
-        float n=fbm(q*1.6), crust=smoothstep(.40,.62,n), seam=1.-smoothstep(0.,.085,abs(n-.42));
-        vec3 hot=mix(vec3(2.7,.82,.12), vec3(4.3,2.4,.58), seam);
+        // mostly dark crust, broken by glowing channels: with lakes of it on screen, more than this drowns the ships in glare
+        float n=fbm(q*1.6), crust=smoothstep(.33,.49,n), seam=1.-smoothstep(0.,.05,abs(n-.37)),
+          crack=(1.-smoothstep(0.,.022,abs(fbm(q*3.1+4.)-.5)))*smoothstep(.62,.44,n);
+        vec3 hot=mix(vec3(1.75,.4,.05), vec3(3.1,1.35,.24), seam);
         hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), fogColor.r*.8);
-        gl_FragColor=vec4(mix(hot, vec3(.11,.035,.045)+hot*seam*.5, crust), 1.);
+        gl_FragColor=vec4(mix(hot, vec3(.13,.04,.045)+hot*(seam*.5+crack*.55), crust), 1.);
       #include <fog_fragment>
       }
     `,

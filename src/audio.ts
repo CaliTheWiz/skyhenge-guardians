@@ -666,6 +666,42 @@ export class AudioEngine {
     this.tone('sine', 300, 140, 0.45, 0.28, { wet: 0.5 });
     for (let i = 0; i < 5; i++) this.tone('square', 900, 700, 0.03, 0.06, { at: i * 0.05, wet: 0.3 });
   }
+  /** The Gatekeeper drawing breath: air rushing in, rising, before the fire. */
+  inhale(D: number) {
+    if (!this.ctx) return;
+    for (let i = 0; i < 3; i++) this.hiss('bandpass', 380 + i * 500, 900 + i * 900, D / 3 + 0.12, 0.12 + i * 0.09, 2.2, 0.5, 0, (i * D) / 3);
+    this.tone('sine', 70, 150, D, 0.16, { attack: D * 0.8, wet: 0.5 });
+  }
+  /** Its fire breath: a long tearing roar that sinks as it runs out. */
+  breath(D: number) {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 2600, 420, D, 0.55, 0.7, 0.5);
+    this.hiss('bandpass', 190, 110, D, 0.4, 1.4, 0.3);
+    this.tone('sawtooth', 58, 44, D, 0.2, { attack: 0.08, wet: 0.4 });
+    this.tone('square', 87.5, 60, D * 0.8, 0.08, { attack: 0.1, wet: 0.4 });
+  }
+  /** A gob of lava coughed up into the air: a wet thump. */
+  hurl() {
+    if (!this.ctx) return;
+    const k = rand(0.9, 1.1);
+    this.tone('sine', 230 * k, 62, 0.34, 0.42, { attack: 0.01, wet: 0.3 });
+    this.hiss('lowpass', 1100, 180, 0.3, 0.32, 0.8, 0.3);
+    this.tone('triangle', 520 * k, 180, 0.1, 0.12);
+  }
+  /** And landing: a slap, then it sizzles where it lies. */
+  splat() {
+    if (!this.ctx) return;
+    this.tone('triangle', 120, 40, 0.4, 0.4, { wet: 0.4 });
+    this.hiss('lowpass', 2000, 160, 0.45, 0.4, 0.8, 0.4);
+    this.hiss('highpass', 5200, 7400, 1.3, 0.1, 1, 0.3, 0, 0.08);
+  }
+  /** The Gatekeeper's scream as it draws back to lunge, or when a shackle breaks: a rising screech. */
+  shriek() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 380, 1320, 0.95, 0.16, { attack: 0.3, wet: 0.7 });
+    this.tone('square', 571, 1975, 0.95, 0.07, { attack: 0.4, wet: 0.7 });
+    this.hiss('bandpass', 1800, 5200, 0.95, 0.2, 3, 0.6);
+  }
   /** One shot from the Warden's core: a struck bell over a low drone. */
   toll() {
     if (!this.ctx) return;

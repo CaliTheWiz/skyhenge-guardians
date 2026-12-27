@@ -49,8 +49,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
   a test calls `game.tick(1 / 60)`.
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
-  2026-12-26, with each ship flying its own way and its numbers spread apart, it finished 10 of 10 runs in 133 to 200
-  seconds, with over 490 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+  2026-12-27, with the rebuilt canyon and Stone Serpent, it finished 10 of 10 runs in 152 to 287 seconds, with at least
+  340 seconds left on the clock. One run lost its hull once, at the islands. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
 - `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
@@ -103,6 +103,11 @@ purpose:
   stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
+- **The canyon floor is a third lava**, twice what it was, so that the Stone Serpent can dive and come up anywhere: a great
+  lake in the middle, four more round the edge, and a ring of lava joining them (`LAKES` and `moat` in `src/layout.ts`).
+  Rock stacks stand in the lakes as cover. Under the three shelves the floor is as it always was, because the caverns are
+  built to it.
+- **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
 
 ### Lava
@@ -129,6 +134,19 @@ purpose:
 
 - The first mini boss didn't suit the game's look. The Stone Serpent replaced it: a carved stone sky serpent that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
+- **The Stone Serpent has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
+  and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
+  one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
+- Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
+  from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another lake with a special owed.
+- Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
+  The breath turns more slowly than any ship can fly across it.
+- **It is a calm fight on purpose.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes
+  half as much again. Its flights (`chart`) pass near you, last 10 to 20 seconds, and carry no attack until the shackles are
+  all gone: they are the time to chase it. Quicker, denser attacks made it a wall for anyone slower than the test pilot, so
+  try a change here with a pilot that aims badly and doesn't dodge.
+- It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
+- The test pilot frees it in 39 to 57 seconds. It took about 16 with the old serpent. A person will take a good deal longer.
 - The Sky Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
 ### Names
@@ -251,6 +269,9 @@ purpose:
   | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
   | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
   | Stone Serpent | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
+  | Stone Serpent | Fire breath | A cone of tumbling faceted flames | Swells as it flies, yellow to dark red, and swings after you | `inhale`, then `breath` |
+  | Stone Serpent | Lobbed lava, and the rain of fire | Three beads in a string | Arcs up and falls on a ring drawn on the ground, then burns there | `hurl`, then `splat` |
+  | Stone Serpent | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
   | Sky Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Sky Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
   | Sky Titan | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |
