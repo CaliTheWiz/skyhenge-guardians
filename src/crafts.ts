@@ -1,16 +1,16 @@
 /* SKYHENGE WARRIORS / crafts.ts
-   The five skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
+   Four of the skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
    from rune stone where another ship would have engines.
      Kestrel    a sloop with sabre wings that sweep back
-     Scarab     an armoured ram behind a stone shield
      Manta      a dark delta with wingtips that float free
      Orrery     a long hull through a turning stone ring
      Dragonfly  a light pod slung between four ring fans
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
-import { TAU, clamp } from './config';
+import { TAU } from './config';
 import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides } from './yard';
+import { hammerCraft } from './hammer';
 import { needleCraft } from './needle';
 import type { GeoBatch } from './world';
 import type { ChassisId, Hull, HullMaterials } from './types';
@@ -145,81 +145,6 @@ function kestrel(mats: HullMaterials): Hull {
       w.g.rotation.y = w.k * (0.1 - m.boost * 0.42 + m.drift * 0.12); // sweeps back into a dart
       w.g.rotation.z = w.k * (0.07 + lean * 0.1 - m.rise * 0.05 + Math.sin(m.t * 1.7) * 0.012);
     }
-  });
-}
-
-/* ---------- Scarab ---------- */
-function scarab(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
-    OCHRE = 0xd8a95e,
-    GREEN = 0x2f7460,
-    DARK = 0x3a3340;
-  y.piece(y.group, b => {
-    loft(
-      b.paint,
-      [
-        { z: -3.0, w: 0.8, h: 0.46, y: 0.05, p: 3.6 },
-        { z: -2.4, w: 1.12, h: 0.66, y: 0.08, p: 3.8 },
-        { z: -0.6, w: 1.2, h: 0.78, y: 0.1, p: 3.8, drop: 0.8 },
-        { z: 1.3, w: 1.12, h: 0.7, y: 0.1, p: 3.6, drop: 0.8 },
-        { z: 2.4, w: 0.72, h: 0.44, y: 0.12, p: 3 },
-      ],
-      16,
-      mottled((i, a) => (a > 0.56 && a < 0.96 ? DARK : i === 1 ? GREEN : i === 0 ? DARK : OCHRE)),
-    );
-    canopy(b.gem, b.gold, 0.72, -2.1, -0.2, 0.5, 0.3);
-    // the shield: two slabs of rune stone meeting at a gold ram
-    for (const k of sides) {
-      const face = (x: number, h: number, z: number) => M(k * 0.76, 0.02, -3.5, 0, k * -0.5, 0).multiply(M(x, h, z));
-      b.paint.add(box(1.7, 1.7, 0.34), face(0, 0, 0), STONE, { jitter: 0.04 });
-      b.paint.add(box(1.2, 0.36, 0.3), face(k * -0.1, 1.0, 0.03), STONE2);
-      b.paint.add(box(1.2, 0.36, 0.3), face(k * -0.1, -1.0, 0.03), STONE2);
-      for (const h of [-0.8, 0.8]) b.gold.add(box(1.72, 0.09, 0.4), face(0, h, 0), 0xffffff);
-      b.gold.add(box(0.1, 1.75, 0.42), face(k * 0.82, 0, 0), 0xffffff);
-      b.glow.add(box(0.72, 0.08, 0.04), face(0, 0.34, -0.18), 0xffffff);
-      b.glow.add(box(0.08, 0.86, 0.04), face(k * -0.2, 0, -0.18), 0xffffff);
-      b.glow.add(box(0.08, 0.5, 0.04), face(k * 0.24, 0.12, -0.18), 0xffffff);
-      // drive arms, tail fins, keel skids
-      b.paint.add(box(1.3, 0.34, 0.9), M(k * 1.5, 0.12, 1.05, 0, k * -0.16, k * 0.06), DARK);
-      b.gold.add(box(1.3, 0.08, 0.14), M(k * 1.5, 0.32, 0.72, 0, k * -0.16, k * 0.06), 0xffffff);
-      b.paint.add(box(0.18, 0.95, 1.2), M(k * 0.86, 0.92, 1.9, -0.34, 0, k * -0.2), GREEN);
-      b.gold.add(box(0.22, 0.12, 1.0), M(k * 0.97, 1.38, 2.05, -0.34, 0, k * -0.2), 0xffffff);
-      b.gold.add(box(0.14, 0.14, 3.6), M(k * 0.8, -0.56, -0.5), 0xffffff);
-    }
-    b.gold.add(new THREE.ConeGeometry(0.3, 1.3, 4), M(0, 0.02, -4.55, -Math.PI / 2, 0, 0), 0xffffff);
-    b.gold.add(box(0.26, 2.2, 0.36), M(0, 0.02, -3.98), 0xffffff);
-    // stern: a dark panel in a gold frame, with the core showing through
-    b.paint.add(box(1.36, 0.8, 0.12), M(0, 0.12, 2.42), DARK);
-    for (const s of sides) {
-      b.gold.add(box(1.44, 0.09, 0.2), M(0, 0.12 + s * 0.42, 2.44), 0xffffff);
-      b.gold.add(box(0.09, 0.92, 0.2), M(s * 0.68, 0.12, 2.44), 0xffffff);
-      b.glow.add(box(0.07, 0.42, 0.04), M(s * 0.4, 0.12, 2.5), 0xffffff);
-    }
-    b.gem.add(new THREE.OctahedronGeometry(0.3, 0), M(0, 0.12, 2.44, 0, 0, 0, 0.9, 0.9, 0.7), 0xffffff);
-    // a stub of obelisk over the core
-    b.paint.add(new THREE.CylinderGeometry(0.16, 0.34, 1.0, 4), M(0, 1.16, 1.0, 0, Math.PI / 4), STONE);
-    b.gold.add(new THREE.ConeGeometry(0.23, 0.34, 4), M(0, 1.82, 1.0, 0, Math.PI / 4), 0xffffff);
-    for (const q of [0, 1]) b.glow.add(box(q ? 0.5 : 0.07, q ? 0.07 : 0.5, q ? 0.07 : 0.52), M(0, 1.14, 1.0), 0xffffff);
-  });
-  const drives = sides.map(k => ringDrive(y, k, 2.2, 0.12, 1.15, 1.28, GREEN)),
-    plates = sides.flatMap(k =>
-      [0, 1, 2].map(i => {
-        // three overlapping slabs down each flank; they lift like louvres as it charges
-        const g = y.hinge(k * 1.16, 0.5, -1.95 + i * 1.02);
-        y.piece(g, b => {
-          b.paint.add(box(0.2, 1.05, 1.16), M(k * 0.12, -0.5, 0.45, 0, k * 0.09, k * 0.1), i % 2 ? STONE2 : STONE, {
-            jitter: 0.04,
-          });
-          b.gold.add(box(0.24, 0.09, 1.18), M(k * 0.08, 0.04, 0.45, 0, k * 0.09, k * 0.1), 0xffffff);
-          b.glow.add(box(0.03, 0.44, 0.08), M(k * 0.25, -0.46, 0.45, 0, k * 0.09, k * 0.1), 0xffffff);
-        });
-        return { k, i, g };
-      }),
-    );
-  return y.done([1.15, 0.1, -3.2], m => {
-    const open = clamp(m.boost, 0, 1.2);
-    drives.forEach((d, i) => (d.rotation.z = (i ? 1 : -1) * m.t * (0.8 + m.boost * 4)));
-    for (const p of plates) p.g.rotation.set(0, p.k * open * 0.26, p.k * open * (0.5 - p.i * 0.08));
   });
 }
 
@@ -442,7 +367,7 @@ function dragonfly(mats: HullMaterials): Hull {
 
 export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   interceptor: kestrel,
-  vanguard: scarab,
+  vanguard: hammerCraft,
   phantom: manta,
   orrery,
   dragonfly,
