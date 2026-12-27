@@ -34,6 +34,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
 | `src/hammer.ts` | The regular Hammer's hull |
+| `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones, the ghost racer |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |

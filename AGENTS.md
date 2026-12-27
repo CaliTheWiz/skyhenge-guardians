@@ -323,8 +323,15 @@ purpose:
   round engines on the sides to those two. What moves is six trip-hammers that pound faster with speed, furnace slats that
   open, and a head that is thrust forward in a charge. Stay low at the stern, or it hides the head, which is what makes the
   ship readable. It is 12 moving pieces.
+- **The regular Spark is a lightning rod that flies** (`src/spark.ts`): a slim hull cut like a gem, a crystal set in the stern,
+  and four cornered vanes in an X, stone to the corner and crystal past it. Lightning jumps the gap between the tips on each
+  side. It used to be a pod between four ring fans, which is a hobby drone: a plain machine with nothing of its name in it.
+  The first vanes were curved and feathered and made a bird of it, which is the skin's job, so they are straight and turn one
+  hard corner. The corners also keep it from being the usual fighter with four flat wings. The bolts follow the tips as the
+  vanes move, and with reduced motion on they change only every second or two. Eleven pieces move: the crystal, the vanes, and three
+  bolts a side that take turns.
 - **From behind, every ship needs an outline no other ship has.** Wings over two rings, a crossbar and a square, a flat
-  delta, a ring, four discs, and a small bird on swept wings are taken. Check a new one in black and white through the
+  delta, a ring, an X closed by lightning, and a small bird on swept wings are taken. Check a new one in black and white through the
   `chase` view of `tests/look.mjs`, next to the others.
 - **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
@@ -354,7 +361,7 @@ purpose:
   | Hammer | Tongues of fire out of the barrels and lumps of shot that leave white hot and cool to dull red, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
   | Shadow | A black line in a violet sheath that shuts at once and leaves two threads fraying apart, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
   | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
-  | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
+  | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
 
   | Enemy | Attack | Shape | Moves | Sound |

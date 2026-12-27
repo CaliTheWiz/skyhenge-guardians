@@ -470,10 +470,10 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     relic: 'Glasswing',
     glyph: {
       craft:
-        'M24 2L28 10L33 9A6.5 6.5 0 1 1 33 13L29 16V23L33 26A6.5 6.5 0 1 1 32 30L27 28L25 39H23L21 28L16 30A6.5 6.5 0 1 1 15 26L19 23V16L15 13A6.5 6.5 0 1 1 15 9L20 10Z',
+        'M24 1L28 14L29 23L24 39L19 23L20 14ZM29 14L41 5L47 12L45 14L40.5 10.5L30 19.5ZM30 20.5L40.5 29.5L45 26L47 28L41 35L29 26ZM19 14L7 5L1 12L3 14L7.5 10.5L18 19.5ZM18 20.5L7.5 29.5L3 26L1 28L7 35L19 26Z',
       relic: 'M24 2L28 6L26 11L46 7L45 13L27 16L44 23L41 27L26 21L25 39H23L22 21L7 27L4 23L21 16L3 13L2 7L22 11L20 6Z',
     },
-    say: 'A light pod between four ring fans. Same speed in every direction, and stops on the spot',
+    say: 'Four crystal vanes with lightning between the tips. Same speed in every direction, and stops on the spot',
     tip: ['Spark: flies any way you push, and stops on the spot', 'Spark: flies any way you push, and stops on the spot'],
     bars: [0.6, 0.45, 1],
     kit: [
