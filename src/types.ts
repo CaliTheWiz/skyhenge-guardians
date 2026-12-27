@@ -365,6 +365,8 @@ export interface Collider {
   readonly r: number;
   readonly low: number;
   top: number;
+  /** The rock as it is drawn, nine numbers to a face, for what has to touch it. */
+  faces?: readonly number[];
   /** Near-miss progress: 1 skimmed, 2 touched. */
   nm: number;
   mono: boolean;
