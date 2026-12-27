@@ -328,11 +328,11 @@ purpose:
 
   | Ship | Gun | Bomb in flight | Bomb's end | Space move | Boost starts with |
   | --- | --- | --- | --- | --- | --- |
-  | Arrow | Long bolts, `pew` | A small pod that opens (`fan`) into eight winged darts, each drawing a ribbon of light as it corkscrews in | Each splits forward into a cone of splinters (`seeker`) | The hex shell, `roll` | Fire out the back |
-  | Hammer | Tumbling lumps of shot shedding embers, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
-  | Shadow | A ray, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
-  | Halo | A beam, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
-  | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
+  | Arrow | Long bolts, each with a tail and two strands of light wound round it, `pew` | A small pod that opens (`fan`) into eight winged darts, each drawing a ribbon of light as it corkscrews in | Each splits forward into a cone of splinters (`seeker`) | The hex shell, `roll` | Fire out the back |
+  | Hammer | Tongues of fire out of the barrels and lumps of shot that leave white hot and cool to dull red, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
+  | Shadow | A black line in a violet sheath that shuts at once and leaves two threads fraying apart, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
+  | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
+  | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
 
   | Enemy | Attack | Shape | Moves | Sound |
@@ -379,6 +379,14 @@ purpose:
   - A ribbon has a least and a greatest width on screen. Without the first it breaks up far off; without the second one that
     passes the camera covers everything.
   - Lightning flares three times in a fifth of a second. With reduced motion on it strikes once and fades.
+- **The guns came last**, drawn with the same ribbons and fire (`BoltPool.trails` in `src/world.ts` for what follows a bolt, `ray` and
+  `beam` in `src/salvo.ts`).
+  - The Shadow's ray and the Halo's beam were solid cylinders bright enough that the glow pass laid a haze over most of the
+    screen on every shot. Now they are lines with a shape: you can see what you are shooting at.
+  - **Judge a gun from behind the ship first.** A line fired away from the camera is seen almost end on, so an effect that is
+    bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
+    narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
+  - The Needle's gun has no ribbons on purpose: its needles are its look.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
