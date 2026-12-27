@@ -243,7 +243,7 @@ purpose:
   | Hammer | Ringback | Scarab | `vanguard` | World Turtle, and Horned Beetle before that |
   | Shadow | Nightfin | Manta | `phantom` | Obsidian Ray |
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
-  | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing |
+  | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
   | Sky Guardian | | Gatekeeper, the serpent | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
@@ -334,6 +334,18 @@ purpose:
   that run out to their tips, the hind ones paddle and swing over to steer, the tail sways, and five trilithons ride round
   a crystal on its back. Charging, it pulls its head in under the shell, lays its flippers back, and the stones lean out
   as their ring spins up. It is 24 moving pieces.
+- **The Arrow's skin is Redtail, a hawk of carved spikes** (`src/redtail.ts`). It used to be a hull with a canopy, a flat pair
+  of wings and rings at the stern, so from behind it was a jet with feathers on, and it held nearly still. Now a wide tail edged
+  in coral faces the player: it opens to hover, shuts to dive and tilts into turns. Each wing is three joints and seven loose
+  fingers, and a stroke runs from the shoulder to the tips. It rows a few strokes and then sails, and always rows when it hangs
+  still or climbs. The wake starts at the end of the tail: started at the body, it hid the tail. The feathers are spikes, widest
+  near the root and each standing clear of the next, in ivory, coral and teal. Rounded, barred ones in brown were tried and lost
+  the sharp outline that tells this ship from the others. It is some 55 meshes.
+- **The Spark's skin is Glasswing, a dragonfly with stained-glass wings** (`src/glasswing.ts`). The wings used to be flat blades
+  seen edge-on from behind, so they were four thin lines. They are now held with the leading edge high, which turns the glass
+  to the player. The panes are cells grown round scattered points, because rows of square panes read as a brick wall. The two
+  pairs beat against each other, about seven strokes a second, and each wing bends in three lengths. A film's colour is
+  multiplied by its ship's glow, so `TINT` divides that out to let blue and rose through. It is some 65 meshes.
 - **Judge a skin from behind first.** Pose it through the game's own camera (`LOOK_SHIP=vanguard:relic LOOK_VIEWS=chase
   node tests/look.mjs`) before polishing the side that only the menu shows. A skin that is still from there will read as
   stiff however good it looks side on.
