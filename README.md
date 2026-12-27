@@ -10,6 +10,12 @@ Don't fly too low over the lava: it burns.
 
 Open the link in Safari, tap Share, then Add to Home Screen. It opens full screen and works offline after the first launch.
 
+## Saves
+
+The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the start menu picks
+the run up again. There are three saves, so people can share a device. They stay on that device, and clearing the browser's data
+clears them.
+
 ## Play with a controller
 
 Plug in or pair an Xbox controller and press any button. It works on a computer and on a phone, menus included.
@@ -73,6 +79,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
+| `src/saves.ts` | The three saves, and what each one keeps |
 | `src/story.ts` | The short intro before a first run |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

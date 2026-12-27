@@ -206,7 +206,8 @@ export class PadController {
   /* ---------- menus ---------- */
   private menu(dt: number) {
     const g = this.game,
-      title = g.state === STATE.TITLE,
+      saves = g.choosing,
+      title = g.state === STATE.TITLE && !saves,
       paused = g.state === STATE.PAUSED,
       hit = (i: number) => this.hit.has(i);
     if ((this.wait -= dt) > 0) return this.use();
@@ -215,11 +216,16 @@ export class PadController {
     if (this.caret >= 0 && cur instanceof HTMLInputElement) return this.type(cur, dt);
     if (hit(B.menu) && (title || paused)) {
       this.use();
-      return title ? g.start() : g.resume();
+      return title ? g.launch() : g.resume();
     }
     if (hit(B.b) && paused) {
       this.use();
       return g.resume();
+    }
+    if (hit(B.b) && saves) {
+      this.use();
+      g.openSaves(false);
+      return this.select(this.first());
     }
     if (hit(B.b) && title) {
       g.openPanel(false);
@@ -259,7 +265,7 @@ export class PadController {
   /** The button a menu opens on: the one that carries on. */
   private first() {
     const all = this.choices();
-    return all.find(e => e.id === 'launch') ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
+    return all.find(e => e.id === 'launch' || e.matches('.slot.on')) ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
   }
   private current() {
     const all = this.choices(),

@@ -1548,6 +1548,18 @@ export class CrystalField {
     }
     this.update(0);
   }
+  /** Takes away the ones a saved run had already broken, and heals the ground round them. */
+  clear(which: readonly number[]) {
+    for (const c of this.list) {
+      if (!which.includes(c.i)) continue;
+      this.kill(c);
+      this.heal[c.i] = -0.6;
+    }
+  }
+  /** The ones broken so far in one half of the run. */
+  broken(half: 1 | 2) {
+    return this.list.filter(c => c.i < CANYON === (half === 1) && !c.alive && !c.dormant).map(c => c.i);
+  }
   get left() {
     let n = 0;
     for (const c of this.list) if (c.alive) n++;

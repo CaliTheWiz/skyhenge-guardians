@@ -504,6 +504,28 @@ export interface BossPart {
 }
 /** Where a run has got to. */
 export type Stage = 'canyon' | 'keeper' | 'islands' | 'warden';
+export type SaveSlot = 1 | 2 | 3;
+/** A run's place: enough to pick it up again at the last crystal or boss. */
+export interface RunSave {
+  readonly ship: ChassisId;
+  readonly at: Stage;
+  /** The crystals already broken in this half of the run. */
+  readonly broken: readonly number[];
+  readonly score: number;
+  /** Seconds that were left on the clock there. */
+  readonly left: number;
+  /** Seconds flown so far, including any after the place was kept. */
+  readonly spent: number;
+  /** The best Flow so far. */
+  readonly flow: number;
+}
+/** One save, as the Pick a save screen shows it. */
+export interface SaveCard {
+  readonly run: RunSave | null;
+  readonly ship: ChassisId | null;
+  readonly best: number | null;
+  readonly skins: number;
+}
 export type FoeKind = 'flanker' | 'turret' | 'brute';
 export interface WardenBeam {
   readonly beam: THREE.Mesh;

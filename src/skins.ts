@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / skins.ts
-   Which skins have been earned and which are worn, kept on this device. Every ship starts with its own craft; its relic
+   Which skins have been earned and which are worn, kept in the save in use. Every ship starts with its own craft; its relic
    comes with beating the Aether Warden in it. */
+import { keyOf } from './saves';
 import type { ChassisId, Skin } from './types';
 
-const STORE = 'skyhenge-skins';
 /** While this is on, every skin can be worn by everyone, earned or not. It is temporary, for trying skins
     without first beating the Void Titan in each ship. What a player has really earned is still recorded, and nothing saved
     is changed, so turning it off puts every lock back exactly where it was. A skin on a ship added later is open too. */
@@ -14,10 +14,12 @@ export class SkinLocker {
   private readonly earned = new Set<string>();
   private readonly worn = new Set<string>();
 
+  private readonly key = keyOf('skins');
+
   /** `cleared` lists ships already seen winning, so older clears on the score board count. */
-  constructor(cleared: readonly ChassisId[]) {
+  constructor(cleared: readonly ChassisId[] = []) {
     try {
-      const d: unknown = JSON.parse(localStorage.getItem(STORE) ?? 'null');
+      const d: unknown = JSON.parse(localStorage.getItem(this.key) ?? 'null');
       if (typeof d === 'object' && d !== null) {
         if ('earned' in d) for (const k of names(d.earned)) this.earned.add(k);
         if ('worn' in d) for (const k of names(d.worn)) this.worn.add(k);
@@ -26,6 +28,7 @@ export class SkinLocker {
       /* storage blocked or damaged: start with none */
     }
     for (const k of cleared) this.earned.add(k);
+    if (cleared.length) this.save(); // the board is shared by every save, so it is only asked once
   }
   /** Whether this ship's skin may be worn. */
   has(k: ChassisId) {
@@ -48,7 +51,7 @@ export class SkinLocker {
   }
   private save() {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ earned: [...this.earned], worn: [...this.worn] }));
+      localStorage.setItem(this.key, JSON.stringify({ earned: [...this.earned], worn: [...this.worn] }));
     } catch {
       /* storage blocked: lasts for this session */
     }
