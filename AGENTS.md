@@ -99,12 +99,26 @@ small on purpose:
   once, they stop before they shoot, and shots lead their targets.
 - **No archways.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
+- **The canyon floor is a third lava**, twice what it was, at the owner's request on 2026-12-27: a great lake in the middle, four
+  more round the edge, and a ring of lava joining them (`LAKES` and `moat` in `src/layout.ts`). Rock stacks stand in the
+  lakes as cover. Under the three shelves the floor is as it always was, because the caverns are built to it.
+- **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
 
 ### Bosses
 
 - The first mini boss didn't suit the game's look. The Stone Serpent replaced it: a carved stone sky serpent that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
+- **The Stone Serpent has no path.** It used to swim one fixed oval and fire from its brow. On 2026-12-27 the owner asked for
+  something closer to a souls-like fight: it faces you when it attacks, attacks from its mouth, dives and comes up somewhere
+  else, uses the whole arena, runs longer and is different every time. So it lives in the lava. Each time it comes up it rears,
+  turns its head to you, does one or two things, then goes under or flies off to other lava.
+- Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
+  from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another lake with a special owed.
+- Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
+  The breath turns more slowly than any ship can fly across it.
+- It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
+- The test pilot frees it in 36 to 68 seconds. It took about 16 before. A person will take a good deal longer.
 - The Sky Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
 ### Names
@@ -228,6 +242,9 @@ small on purpose:
   | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
   | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
   | Stone Serpent | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
+  | Stone Serpent | Fire breath | A cone of tumbling faceted flames | Swells as it flies, yellow to dark red, and swings after you | `inhale`, then `breath` |
+  | Stone Serpent | Lobbed lava, and the rain of fire | Three beads in a string | Arcs up and falls on a ring drawn on the ground, then burns there | `hurl`, then `splat` |
+  | Stone Serpent | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
   | Sky Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Sky Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
   | Sky Titan | Sweeping beams, falling lances | As they were | | `beamWarn`, `beamFire` |

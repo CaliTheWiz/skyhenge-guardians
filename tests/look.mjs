@@ -81,7 +81,7 @@ const pose = v => {
     game.world.seal(true, true);
     game.keeper.summon(s);
     k.phase = 'fight';
-    k.mode = 'swim';
+    k.mode = 'cross';
     k.lay(...v.deep);
     for (const p of k.plates) p.hp = 1;
   } else {
