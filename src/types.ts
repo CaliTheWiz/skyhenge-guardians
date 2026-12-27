@@ -66,10 +66,10 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam';
   readonly bombName: string;
   readonly bombCool: number;
-  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart';
+  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling';
   readonly trickName: string;
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
@@ -212,8 +212,6 @@ export interface Bolt extends PoolableEntity {
   gun: ChassisConfig['gun'];
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
-  /** The Needle's shots come home: true once one has turned round. */
-  back: boolean;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
@@ -227,6 +225,15 @@ export interface Bomb extends PoolableEntity {
   readonly hoops: readonly Prop[];
   /** The Scarab's siege bomb is a lump of rock, not a ball of light. */
   readonly rock: Prop;
+  /** The Needle's seam: where each stitch is and when it was laid, how many there are, the way the row runs, seconds since
+      it began to pull tight (below 0 while it is still being laid), and how many stitches have gone off. */
+  readonly row: readonly { p: THREE.Vector3; t: number }[];
+  laid: number;
+  readonly along: THREE.Vector3;
+  pull: number;
+  blown: number;
+  /** Two crossed bars for each stitch, then the thread from it to the next. */
+  readonly bars: readonly Prop[];
 }
 /** A bomb charge waiting to be picked up. */
 export interface Charge {
@@ -284,6 +291,8 @@ export interface PlasmaOrb extends PoolableEntity {
   tti: number;
   passed: boolean;
   puff: number;
+  /** Caught on the Needle's lines and whirling round it, at this angle. */
+  held: number | null;
   /** What it looks like, which says who fired it. */
   look: ShotLook;
 }

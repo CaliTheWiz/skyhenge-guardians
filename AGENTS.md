@@ -72,7 +72,7 @@ shooting. The cost is that one thumb can't hold FIRE and BOOST together. While F
 target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all five, picking each
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
 from the menu with a real tap.
 
 ### Keeping your bearings
@@ -119,6 +119,7 @@ small on purpose:
   | Shadow | Nightfin | Manta | `phantom` | Obsidian Ray |
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing |
+  | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
   | Stone Serpent | | Gatekeeper | `keeper` | |
   | Sky Titan | | Aether Warden, Warden | `warden` | |
 
@@ -130,7 +131,7 @@ small on purpose:
 
 ### Ships
 
-- Five ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+- Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
 - **Each ship answers the stick its own way**, because the owner wanted the ships to feel more unlike each other. The numbers
   are in `FLIGHT` in `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same
   handling as thumbs.
@@ -138,6 +139,7 @@ small on purpose:
   | Ship | How it flies |
   | --- | --- |
   | Spark | Free: the same in every direction, stops on the spot. This is how every ship flew before |
+  | Needle | The stick places it instead of pushing it: it sits as far from its station as the stick is held, so a flick is a dart out and letting go is a dart home. A push that is held moves the station too, which is how it travels |
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
@@ -185,6 +187,14 @@ small on purpose:
   beside the others.
 - An earlier sixth ship, the Tide, was tried that way as a squid and then as a pressure ship, and was dropped. Both are in
   the history of pull request 10 and nowhere in the game. The ship picker now takes any number of ships in one row.
+- **The Needle has to be seen to dart.** The camera stays nearer its station than the ship (`seen` in `FLIGHT`), so a flick
+  crosses about a quarter of an upright phone's screen. With the camera glued to the ship, the world jumps instead. Small
+  pushes are answered more than the stick's soft middle would give, because this ship is about placing it exactly.
+- **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
+  coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
+  caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
+- The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
+  line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
 - **Every Space move has to send shots back.** One build of the Tide swallowed shots instead, and the test pilot lost
   every fight with the Sky Titan, which is built round staggering it with its own shots returned.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.
@@ -229,6 +239,7 @@ small on purpose:
   | Shadow | A ray, `lance` | A black speck in a flat spinning disc, which widens as it pulls (`well`) | Falls in to a point, then two thin jets | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
   | Halo | A beam, `sear` | A bright ball in two slow orbits, throwing spikes (`sunHum`) | Straight rays inside one flat ring | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts, `sting`, bursting with `stingBurst` | No body: a knot of arcs | A bolt down from the sky, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each fan, `hop` | Four thin jets, one from each fan, then its trail |
+  | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |

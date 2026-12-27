@@ -152,6 +152,16 @@ export const CFG = {
   lance: 0.72, // seconds to full charge
   lanceReach: 150,
   wellTime: 1.4,
+  stitchRun: 5, // needles in one run of the Needle's gun...
+  stitchStep: 0.045, // ...seconds from one to the next...
+  stitchWide: 4.6, // ...and how far out along each wing the run starts
+  seamGap: 11, // metres between the stitches of the Needle's seam...
+  seamMost: 10, // ...and how many it lays before it pulls tight
+  seamWait: 0.2, // seconds between the last stitch and the first blast...
+  seamStep: 0.055, // ...and between one blast and the next
+  seamBlast: 13, // how far from its stitch each blast reaches
+  slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
+  slingLine: 6.5, // how long its two lines are
   missiles: 8,
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
@@ -508,9 +518,9 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tip: ['Needle: goes where your thumb is. Flick to dodge, hold to fly', 'Needle: tap a key to dodge, hold it to fly'],
     bars: [0.68, 0.27, 0.9],
     kit: [
-      ['Needles', 'Thin shots that fly out and come home to you, cutting through everything both ways'],
-      ['Swarm', 'Stand-in'],
-      ['Bulwark', 'Stand-in'],
+      ['Needles', 'Quick runs of five, wingtip to wingtip, that all close in on one spot'],
+      ['Seam', 'A row of stitches ahead that holds enemies, then pulls tight and blows one after another'],
+      ['Sling', 'Spin to catch shots on two lines, then sling them at what you are aiming at'],
       ['Long reach', 'Darts nearly twice as far and travels faster'],
     ],
     trait: 'station',
@@ -527,23 +537,23 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     hull: 62,
     cell: 1.1,
     gun: 'stitch',
-    fireGap: 0.17,
-    overGap: 0.11,
+    fireGap: 0.3,
+    overGap: 0.16,
     reach: 0.36,
-    dmg: 0.9,
+    dmg: 0.95,
     bolt: [1, 1],
-    bomb: 'swarm',
-    bombName: 'Swarm',
-    bombCool: 9,
-    trick: 'bulwark',
-    trickName: 'Bulwark',
+    bomb: 'seam',
+    bombName: 'Seam',
+    bombCool: 11.5,
+    trick: 'sling',
+    trickName: 'Sling',
     tricks: 1,
-    trickCool: 3,
+    trickCool: 2.1,
     drive: 'reach',
     driveName: 'Reach',
-    rollSafe: 0.4,
+    rollSafe: 0.42,
     rollWindow: 0.55,
-    parry: 11,
+    parry: 12,
     tint: [3.4, 2.6, 0.7],
   },
 };

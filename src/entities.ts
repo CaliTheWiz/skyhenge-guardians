@@ -240,6 +240,12 @@ export class PlayerSkiff {
   onBlink: () => void = () => {};
   onRewind: (path: Float32Array, n: number) => void = () => {};
   onDart: () => void = () => {};
+  onSling: () => void = () => {};
+  /** The Needle's Space move: seconds of whirl left, and how far round its lines have come. */
+  slingT = 0;
+  slingA = 0;
+  /** The Needle's gun: needles fired since the trigger was last pulled. */
+  run = 0;
   onScrape: (nx: number, nz: number, speed: number, force: number) => void = () => {};
   mesh() {
     this.root = new THREE.Group();
@@ -469,6 +475,7 @@ export class PlayerSkiff {
     this.boost = this.st.cell;
     this.hull = this.st.hull;
     this.parryT = 0;
+    this.slingT = 0;
     this.phaseT = 0;
     this.boostCd = 0;
     this.spool = 0;
@@ -556,6 +563,10 @@ export class PlayerSkiff {
       this.audio.roll();
     } else if (st.trick === 'bulwark') {
       this.onBulwark();
+    } else if (st.trick === 'sling') {
+      this.slingT = CFG.slingTime;
+      this.slingA = 0;
+      this.onSling();
     } else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
       // a short hop the way you are steering, up and down included
@@ -901,6 +912,8 @@ export class PlayerSkiff {
     this.hurt = Math.max(0, this.hurt - dt);
     this.safe = Math.max(0, this.safe - dt);
     this.parryT = Math.max(0, this.parryT - dt);
+    this.slingT = Math.max(0, this.slingT - dt);
+    this.slingA += dt * ((TAU * 2) / CFG.slingTime);
     this.phaseT = Math.max(0, this.phaseT - dt);
     this.boostCd -= dt;
     this.rollT = Math.max(0, this.rollT - dt);
@@ -1029,7 +1042,7 @@ export class PlayerSkiff {
     this.root.position.copy(this.view);
     this.root.rotation.set(
       this.pitch + Math.sin(TIME.value * 1.3) * 0.012 + this.recoil * 0.02,
-      this.viewYaw + this.driftVis * Math.sign(this.steer) * 0.1,
+      this.viewYaw + this.driftVis * Math.sign(this.steer) * 0.1 + (this.slingT > 0 ? TAU * smooth(0, 1, 1 - this.slingT / CFG.slingTime) : 0),
       this.roll +
         Math.sin(TIME.value * 1.7) * 0.015 +
         (this.rollT > 0 ? this.rollDir * TAU * smooth(0, 1, 1 - this.rollT / CFG.rollTime) : 0),
@@ -1830,6 +1843,7 @@ export class SentinelSquad {
       t: 0,
       tti: 99,
       passed: false,
+      held: null,
       puff: 0,
       look: 'orb',
     }));
@@ -1921,6 +1935,7 @@ export class SentinelSquad {
     o.dst = null;
     o.near = 999;
     o.passed = false;
+    o.held = null;
     o.t = 0;
     return o;
   }
@@ -1948,10 +1963,10 @@ export class SentinelSquad {
     this.fx.flash(o.p.x, o.p.y, o.p.z, 5, 0.16, 2.6, 1, 0.3);
     this.fx.shock(o.p.x, o.p.y, o.p.z, 5, 0.25, 2.4, 0.8, 0.25, false);
   }
-  deflect(o: PlasmaOrb, skiff: PlayerSkiff) {
+  deflect(o: PlasmaOrb, skiff: PlayerSkiff, at: Target | null = null) {
     o.back = true;
     o.life = 4;
-    let t: Target | null = o.src && o.src.alive ? o.src : null,
+    let t: Target | null = at?.alive ? at : o.src && o.src.alive ? o.src : null,
       b = 1e9;
     if (!t) {
       for (const q of this.list)
@@ -1985,6 +2000,23 @@ export class SentinelSquad {
       if (o.life <= 0) continue;
       o.life -= dt;
       o.t += dt;
+      if (o.held !== null) {
+        // caught by the Needle: it whirls on the end of a line, drawn in or out to the line's length, until the lines let go
+        if (skiff && !skiff.dead && skiff.slingT > 0) {
+          o.life = 2;
+          o.near = damp(o.near, CFG.slingLine, 14, dt);
+          game.whirl(o.held + skiff.slingA, o.near, o.p);
+          continue;
+        }
+        o.held = null;
+        if (!skiff || skiff.dead) {
+          this.fizz(o);
+          continue;
+        }
+        this.deflect(o, skiff, game.lock);
+        game.slung(o);
+        continue;
+      }
       if (o.back) {
         if (o.dst && o.dst.alive) {
           _v1.copy(o.dst.pos).sub(o.p);
@@ -2050,7 +2082,10 @@ export class SentinelSquad {
         continue;
       }
       if (skiff.parryT > 0 && (D < skiff.st.parry || o.p.distanceTo(skiff.guard) < skiff.st.parry)) {
-        this.deflect(o, skiff);
+        if (skiff.slingT > 0) {
+          o.held = game.whirlAngle(o.p) - skiff.slingA;
+          o.near = D;
+        } else this.deflect(o, skiff);
         game.parried(o);
         continue;
       }

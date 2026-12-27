@@ -2871,7 +2871,7 @@ const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
 const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeometry>> = {
   pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
   scatter: () => new THREE.DodecahedronGeometry(0.3, 0),
-  // a needle: a long thin spike with an open eye at its tail, which its thread runs through (`thread` below)
+  // a needle: a long thin spike with an open eye at its tail
   stitch: () =>
     weld(
       [
@@ -2893,9 +2893,11 @@ export class BoltPool {
   /** One batch for each shape. They share the pool, so slot `i` is drawn in one of them and empty in the rest. */
   readonly ms: Partial<Record<ChassisConfig['gun'], THREE.InstancedMesh>> = {};
   fx: VFXPool | null = null;
-  /** The Needle's threads, one to each needle in the air, and where they all lead: its nose. */
+  /** The two lines the Needle whirls in its Space move: above 0 while they are out, their middle and their ends. */
   readonly thread: THREE.InstancedMesh;
-  readonly home = new THREE.Vector3();
+  sling = 0;
+  readonly hub = new THREE.Vector3();
+  readonly ends = [new THREE.Vector3(), new THREE.Vector3()];
 
   constructor(scene: THREE.Scene) {
     this.pool = new ObjectPool<Bolt>(110, () => ({
@@ -2909,13 +2911,12 @@ export class BoltPool {
       l: 1,
       gun: 'pulse',
       roll: 0,
-      back: false,
     }));
     for (const k of Object.keys(BOLT_SHAPES) as ChassisConfig['gun'][]) {
       const m = (this.ms[k] = new THREE.InstancedMesh(
         BOLT_SHAPES[k]!(),
         new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide }),
-        this.pool.size,
+        this.pool.size + 2, // two over, for the ends of the Needle's lines
       ));
       tintsOf(m);
       m.instanceMatrix.array.fill(0);
@@ -2927,7 +2928,7 @@ export class BoltPool {
     this.thread = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.15, 0.4), fog: false, transparent: true, opacity: 0.7, depthWrite: false }),
-      this.pool.size,
+      2,
     );
     this.thread.frustumCulled = false;
     this.thread.visible = false;
@@ -2946,7 +2947,6 @@ export class BoltPool {
     b.l = st.bolt[1];
     b.gun = this.ms[st.gun] ? st.gun : 'pulse';
     b.roll = rand(TAU);
-    b.back = false;
     const c = this.ms[b.gun]!.instanceColor!.array,
       t = hot ? HOT : st.tint;
     c[i * 3] = t[0];
@@ -2960,7 +2960,6 @@ export class BoltPool {
   /** `ahead` is the unspent part of a physics step, so bolts glide between fixed ticks. */
   draw(ahead = 0) {
     const live: Partial<Record<ChassisConfig['gun'], number>> = {};
-    let threads = 0;
     for (const k in this.ms) this.ms[k as ChassisConfig['gun']]!.instanceMatrix.array.fill(0);
     for (let i = 0; i < this.pool.size; i++) {
       const b = this.pool.items[i];
@@ -2976,28 +2975,32 @@ export class BoltPool {
         _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
         if (b.gun === 'sting') _v2.setScalar(1.25), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
         else if (b.gun === 'stitch') {
-          // its thread runs from the eye to the ship, wherever the ship is now, and it comes home tail first along it
-          if (b.back) _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 1, 0), Math.PI));
-          _v2.set(0, 0, -2.6).applyQuaternion(_q1).add(_v3);
-          const far = _v1.copy(this.home).sub(_v2).length();
-          if (far > 0.5) {
-            _q2.setFromUnitVectors(_v4.set(0, 0, 1), _v1.divideScalar(far));
-            const w = 0.035 + far * 0.0004;
-            _m1.compose(_v2, _q2, _v4.set(w, w, far)).toArray(this.thread.instanceMatrix.array, threads++ * 16);
-          }
-          _v2.setScalar(1);
+          _v2.setScalar(1.8);
+          const n = b.v.length() * 0.012;
+          if (this.fx) for (let k = 1; k < 4; k++) this.fx.spark(_v3.x - _v1.x * n * k, _v3.y - _v1.y * n * k, _v3.z - _v1.z * n * k, 0, 0, 0, 0.09, 0.13, 3, 2, 0.45, 0, 0);
         }
         else _v2.set(b.w, b.w, b.l);
       }
       _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.gun]!.instanceMatrix.array, i * 16);
+    }
+    if (this.sling > 0) {
+      const m = this.ms.stitch!;
+      live.stitch = 1;
+      this.ends.forEach((e, i) => {
+        const far = _v1.copy(e).sub(this.hub).length() || 1;
+        _q1.setFromUnitVectors(_v4.set(0, 0, 1), _v1.divideScalar(far));
+        _m1.compose(this.hub, _q1, _v4.set(0.12, 0.12, far)).toArray(this.thread.instanceMatrix.array, i * 16);
+        _m1.compose(e, _q1, _v4.setScalar(1.3)).toArray(m.instanceMatrix.array, (this.pool.size + i) * 16);
+        m.instanceColor!.setXYZ(this.pool.size + i, 3.4, 2.6, 0.7);
+      });
+      m.instanceColor!.needsUpdate = true;
     }
     for (const k in this.ms) {
       const m = this.ms[k as ChassisConfig['gun']]!;
       m.visible = !!live[k as ChassisConfig['gun']];
       m.instanceMatrix.needsUpdate = true;
     }
-    this.thread.count = threads;
-    this.thread.visible = threads > 0;
+    this.thread.visible = this.sling > 0;
     this.thread.instanceMatrix.needsUpdate = true;
   }
 }
