@@ -112,6 +112,8 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
    ===================================================================== */
 /** Smooth noise between -1 and 1, one independent track per axis. */
 const wobble = (t: number, i: number) => noise2(t + i * 31.7, i * 9.1) * 2 - 1;
+/** How far from the ship the launch swoops in from, unless the story left the lens further off. */
+const LAUNCH_R = 12.5;
 export class CameraRig {
   cam: THREE.PerspectiveCamera;
   game: GameManager;
@@ -126,6 +128,8 @@ export class CameraRig {
   blend: number;
   endT: number;
   titleAng: number;
+  /** How far off the launch swoops in from. */
+  titleR = LAUNCH_R;
   /** Where the title screen has room for the ship: the middle of it, how far off the lens stands, and half its size in pixels. */
   stage: { x: number; y: number; R: number; w: number; h: number };
   uprightFov: number;
@@ -265,6 +269,7 @@ export class CameraRig {
     }
     if (g.phase === STATE.TITLE) {
       o = 1;
+      this.titleR = LAUNCH_R;
       R = g.stand.room(this.stage, g.H);
       // a banner stands 20 m off at one end of the sway, so from further back the lens stops short of it
       ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
@@ -273,7 +278,7 @@ export class CameraRig {
       this.blend = Math.min(1, this.blend + rdt / 0.85);
       o = 1 - smooth(0, 1, this.blend);
       ang = this.titleAng;
-      R = 12.5;
+      R = this.titleR;
       up = 2.1;
     } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && g.medal)) {
       this.endT += rdt;
