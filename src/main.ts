@@ -1713,7 +1713,7 @@ export class GameManager {
         this.pad.on
           ? 'Left stick flies, right stick turns. Hold RT to fire'
           : this.touch.on
-            ? 'Left stick flies. Slide your thumb on FIRE to turn'
+            ? 'Left stick flies, right stick turns. Hold FIRE to shoot'
             : 'You fly where you look. Fly through rings for speed',
         3600,
       );
