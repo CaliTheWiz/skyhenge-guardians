@@ -55,6 +55,8 @@ export interface ChassisConfig {
   readonly tip: readonly [thumbs: string, keys: string];
   /** Aether colour at cruise. */
   readonly glow: RGB;
+  /** The ship's colour on screen, for its buttons, gauges and stats, as bare red, green and blue for CSS. */
+  readonly hue: string;
   readonly hull: number;
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */

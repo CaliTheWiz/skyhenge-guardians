@@ -49,9 +49,11 @@ Every push to `main` builds the game and updates the playable link.
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
 | `src/main.ts` | The game loop, HUD and menus |
+| `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
+| `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
 | `src/story.ts` | The short intro before a first run |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 
-Models, textures and sound are all generated in code. Scores, skins and best times are saved only on the player's own device.
+Models, textures, lettering and sound are all generated in code. Scores, skins and best times are saved only on the player's own device.

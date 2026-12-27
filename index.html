@@ -16,20 +16,27 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/lettering.css" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="Skyhenge Warriors game view"></canvas>
 
+    <!-- the outlines every gauge is drawn along; they start at the top and run clockwise -->
+    <svg id="shapes" width="0" height="0" aria-hidden="true">
+      <path id="fin" pathLength="100" d="M0 -46H33Q46 -46 46 -33V0A46 46 0 0 1 0 46H-33Q-46 46 -46 33V0A46 46 0 0 1 0 -46Z" />
+      <path id="disc" pathLength="100" d="M0 -47A47 47 0 0 1 0 47A47 47 0 0 1 0 -47Z" />
+    </svg>
+
     <div id="hud" aria-hidden="true">
-      <div id="top" class="glass">
+      <div id="top">
         <div class="pips" id="pipsL"></div>
-        <div id="clock">180.0</div>
+        <div id="clock">3:00.0</div>
         <div class="pips" id="pipsR"></div>
       </div>
       <div id="plus"></div>
       <div id="split"></div>
-      <div id="boss" class="glass">
+      <div id="boss">
         <span id="bossName">The Void Titan</span>
         <div id="bossPips">
           <div class="pip live"></div>
@@ -40,71 +47,49 @@
         <div class="bar"><i id="bossBar"></i></div>
       </div>
       <div id="goal"></div>
-      <div id="score" class="glass">
+      <div id="score">
         <span id="flow">1×</span><span id="points">0</span>
         <div id="meter"><i></i></div>
       </div>
       <svg id="reticle" viewBox="0 0 64 64">
         <g id="level"><path d="M-34 37V32H-6M70 32H98V37" /></g>
-        <circle class="base" cx="32" cy="32" r="13" stroke-dasharray="14.4 6.02" stroke-dashoffset="-3" />
+        <path class="base" d="M9 24.6L24.6 9M39.4 55L55 39.4" />
+        <path class="corner" d="M3.5 45.8V55H12.7M60.5 18.2V9H51.3" />
         <circle class="dot" cx="32" cy="32" r="1.9" />
         <circle class="charge" id="charge" cx="32" cy="32" r="21" pathLength="1" stroke-dasharray="0 1" transform="rotate(-90 32 32)" />
         <g id="mark4"><path d="M10 10L19 19M54 10L45 19M10 54L19 45M54 54L45 45" /></g>
-        <path class="lock" d="M32 4 L41 13 M32 4 L23 13 M60 32 L51 41 M60 32 L51 23 M32 60 L23 51 M32 60 L41 51 M4 32 L13 23 M4 32 L13 41" />
+        <path class="lock" d="M3.5 45.8V55H12.7M60.5 18.2V9H51.3M3.5 18.2V9H12.7M60.5 45.8V55H51.3" />
       </svg>
       <div id="lockHint" class="glass"></div>
       <div id="calls"></div>
       <div id="toast"></div>
-      <div id="dash" class="glass">
+      <div id="dash">
         <span id="boostName">Boost</span>
         <div class="bar" id="boost"><i></i></div>
-        <span>Hull</span>
+        <span id="hullName">Hull</span>
         <div class="bar" id="hull"><i></i></div>
       </div>
-      <div id="trick" class="nuke glass">
-        <b id="trickName">Roll</b><span class="cells"><i></i><i></i><i></i></span>
+      <div id="trick" class="nuke">
+        <b id="trickName">Roll</b><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><span class="cells"><i></i><i></i><i></i></span>
       </div>
-      <div id="bomb" class="nuke glass">
-        <b id="bombName">Bomb</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
+      <div id="bomb" class="nuke">
+        <b id="bombName">Bomb</b><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
       </div>
     </div>
 
     <section id="title" class="screen on">
       <div class="in">
         <div class="hero">
-          <div id="mark" role="img" aria-label="Skyhenge Warriors">
-            <svg id="word1" viewBox="-4 -4 808 108">
-              <path d="M54 17C49 6 41 0 29 0C14 0 4 9 4 23C4 39 16 44 30 49C46 54 56 61 56 76C56 91 45 100 29 100C15 100 5 93 0 81" />
-              <path d="M94.1 0V100M151.1 0L94.1 60M116.1 37L154.1 100" />
-              <path d="M176.3 0L209.3 50V100M242.3 0L209.3 50" />
-              <path d="M276.4 0V100M338.4 0V100M276.4 50H338.4" />
-              <path d="M459.6 14.3A50 50 0 1 0 459.6 85.7M374.6 50H448.6" />
-              <path d="M491.7 100V0L555.7 100V0" />
-              <path d="M678.9 14.3A50 50 0 1 0 678.9 85.7V56H649.9" />
-              <path d="M800 14.3A50 50 0 1 0 800 85.7M715 50H789" />
-            </svg>
-            <svg id="word2" viewBox="-4 -4 808 54">
-              <path d="M0 0L12.9 46L25.8 6.4L38.6 46L51.5 0" />
-              <path d="M121.5 46L137.2 0L152.8 46M127.5 29.4H146.8" />
-              <path d="M230.8 46V0H243.7A12.4 12.4 0 0 1 243.7 24.8H230.8M243.7 24.8L257.9 46" />
-              <path d="M339.9 46V0H352.8A12.4 12.4 0 0 1 352.8 24.8H339.9M352.8 24.8L367.1 46" />
-              <path d="M453.1 0V46" />
-              <path d="M562.1 0A23 23 0 1 0 562.1 46A23 23 0 1 0 562.1 0Z" />
-              <path d="M667.1 46V0H680A12.4 12.4 0 0 1 680 24.8H667.1M680 24.8L694.2 46" />
-              <path
-                d="M799.1 7.8C796.8 2.8 793.1 0 787.6 0C780.7 0 776.1 4.1 776.1 10.6C776.1 17.9 781.6 20.2 788 22.5C795.4 24.8 800 28.1 800 35C800 41.9 794.9 46 787.6 46C781.1 46 776.5 42.8 774.2 37.3"
-              />
-            </svg>
-          </div>
+          <h1 id="mark" class="logo" aria-label="Skyhenge Warriors"><b>SKYHENGE</b><i>WARRIORS</i><s></s></h1>
           <p>Break the crystals, free the Sky Guardian, then face the Void Titan.</p>
           <div id="ships" role="radiogroup" aria-label="Choose a ship"></div>
-          <div id="about" class="glass" aria-live="polite">
+          <div id="about" aria-live="polite">
             <span id="say"></span>
             <div class="stats"><em>Speed</em><i id="barSpeed"></i><em>Armor</em><i id="barArmor"></i><em>Agility</em><i id="barAgility"></i></div>
           </div>
           <div class="go">
-            <button id="launch" class="btn main">CLICK TO LAUNCH</button>
-            <div id="skins" class="glass" role="radiogroup" aria-label="Skin">
+            <button id="launch" class="btn main">Launch</button>
+            <div id="skins" role="radiogroup" aria-label="Skin">
               <button id="skinCraft" role="radio" aria-checked="true">Regular</button>
               <button id="skinRelic" role="radio" aria-checked="false">
                 <svg viewBox="0 0 16 16" aria-label="Locked">
@@ -114,9 +99,9 @@
             </div>
           </div>
         </div>
-        <aside id="board" class="glass" aria-label="Top pilots and controls">
+        <aside id="board" aria-label="Top pilots and controls">
           <div class="tabs" role="tablist">
-            <button id="tabPilots" role="tab" aria-selected="true" aria-controls="pilots">TOP PILOTS</button>
+            <button id="tabPilots" role="tab" aria-selected="true" aria-controls="pilots">Top pilots</button>
             <button id="tabShip" role="tab" aria-selected="false" aria-controls="kit">Arrow</button>
             <button id="tabHelp" role="tab" aria-selected="false" aria-controls="help">Controls</button>
             <span class="feed">This device</span>
@@ -169,7 +154,7 @@
               <dt>Wind columns</dt>
               <dd>Carry you up; dive to drop through</dd>
             </dl>
-            <button id="retell" class="btn glass">Watch the story</button>
+            <button id="retell" class="btn">Watch the story</button>
           </div>
           <p id="targets" hidden>DEV rows are target scores set by the developer.</p>
         </aside>
@@ -184,11 +169,11 @@
     <section id="story" class="screen">
       <div id="cut"></div>
       <p id="tale" aria-live="polite"></p>
-      <button id="skip" class="btn glass"><span class="mouse">Click or press any key to skip</span><span class="thumb">Tap to skip</span></button>
+      <button id="skip" class="btn"><span class="mouse">Click or press any key to skip</span><span class="thumb">Tap to skip</span></button>
     </section>
 
     <section id="pause" class="screen center">
-      <div class="card glass">
+      <div class="card paused glass">
         <h2>Paused</h2>
         <p class="say">The clock is stopped.</p>
         <label class="speed" for="lookSpeed"
@@ -197,23 +182,22 @@
         /></label>
         <label class="speed" for="invertY">Flip up and down<input id="invertY" type="checkbox" /></label>
         <div class="acts">
-          <button class="btn main" id="resume">Resume</button><button class="btn glass" id="again1">Restart</button
-          ><button class="btn glass" id="mute">Mute sound</button
-          ><button class="btn glass" id="quit">Main menu</button>
+          <button class="btn main" id="resume">Resume</button><button class="btn" id="again1">Restart</button
+          ><button class="btn" id="mute">Mute sound</button
+          ><button class="btn" id="quit">Main menu</button>
         </div>
       </div>
     </section>
 
     <section id="summary" class="screen center">
       <div class="card glass">
-        <svg id="medal" viewBox="0 0 92 112" aria-hidden="true">
-          <path
-            class="m"
-            d="M46 2 L58 12 L74 11 L78 27 L90 38 L83 52 L85 68 L70 74 L60 87 L46 80 L32 87 L22 74 L7 68 L9 52 L2 38 L14 27 L18 11 L34 12 Z"
-          />
-          <circle class="r" cx="46" cy="44" r="25" />
-          <path class="g" d="M46 26 L56 44 L46 62 L36 44 Z" />
-          <text id="medalName" x="46" y="108"></text>
+        <svg id="medal" viewBox="0 0 100 124" aria-hidden="true">
+          <g transform="translate(7 0) skewX(-8)">
+            <path class="o" d="M50 4H83Q96 4 96 17V50A46 46 0 0 1 50 96H17Q4 96 4 83V50A46 46 0 0 1 50 4Z" />
+            <path class="g" d="M50 22L70 29H86L67 38V70H57V52H43V70H33V38L14 29H30Z" />
+          </g>
+          <text class="s" x="50" y="69">S</text>
+          <text id="medalName" x="50" y="120"></text>
         </svg>
         <h2 id="sHead"></h2>
         <p class="say" id="sSay"></p>
@@ -226,37 +210,34 @@
             maxlength="12"
             minlength="3"
             pattern="[A-Za-z0-9]{3,12}"
-            placeholder="[ ENTER CALLSIGN ]"
+            placeholder="CALLSIGN"
             autocapitalize="characters"
             autocorrect="off"
             spellcheck="false"
             enterkeyhint="send"
           />
-          <button class="btn main" id="postBtn" type="submit">SAVE SCORE</button>
+          <button class="btn main" id="postBtn" type="submit">Save score</button>
           <p id="postMsg" role="status"></p>
         </form>
         <div class="acts">
-          <button class="btn main" id="wear" hidden>Wear the new skin</button>
+          <button class="btn own" id="wear" hidden>Wear the new skin</button>
           <button class="btn main" id="carry" hidden>Continue from the islands</button>
-          <button class="btn glass" id="again2">Fly again<span class="key"> (R)</span></button><button class="btn glass" id="hangar">Main menu</button>
+          <button class="btn" id="again2">Fly again<span class="key"> (R)</span></button><button class="btn" id="hangar">Main menu</button>
         </div>
       </div>
     </section>
 
     <div id="load" role="status" aria-label="Loading Skyhenge Warriors">
-      <div class="words">
-        <svg viewBox="-4 -4 808 108"><use href="#word1" x="-4" y="-4" width="808" height="108" /></svg>
-        <svg viewBox="-4 -4 808 54"><use href="#word2" x="-4" y="-4" width="808" height="54" /></svg>
-      </div>
+      <div class="logo" aria-hidden="true"><b>SKYHENGE</b><i>WARRIORS</i><s></s></div>
       <div class="track"><i id="loadBar"></i></div>
     </div>
 
     <!-- system buttons, thumb controls, rotate hint -->
     <div id="sys">
-      <button id="btnPause" class="glass" aria-label="Pause">
+      <button id="btnPause" aria-label="Pause">
         <svg viewBox="0 0 24 24"><path d="M9 5V19M15 5V19" /></svg>
       </button>
-      <button id="btnTouch" class="glass" aria-label="Touch controls" aria-pressed="false" title="Touch controls">
+      <button id="btnTouch" aria-label="Touch controls" aria-pressed="false" title="Touch controls">
         <svg viewBox="0 0 24 24">
           <circle cx="8" cy="13" r="5.5" />
           <circle cx="8" cy="13" r="1.6" />
@@ -267,15 +248,15 @@
     <div id="touch" aria-hidden="true">
       <div id="stickZone"></div>
       <div id="aimZone"></div>
-      <button id="btnFire" class="glass" tabindex="-1">FIRE<span>AIM</span></button>
-      <button id="btnBomb" class="nuke glass" tabindex="-1">
-        <b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
+      <button id="btnFire" tabindex="-1"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b>FIRE</b><span>AIM</span></button>
+      <button id="btnBomb" class="nuke" tabindex="-1">
+        <svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
       </button>
-      <button id="btnBoost" class="glass" tabindex="-1">BOOST<span id="trickTap">ROLL</span></button>
-      <div id="stick" class="stick"><i></i></div>
-      <div id="aim" class="stick"><i></i></div>
+      <button id="btnBoost" tabindex="-1"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b>BOOST</b><span id="trickTap">ROLL</span></button>
+      <div id="stick" class="stick"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#disc" class="bg" /><use href="#disc" class="tr" /><use href="#disc" class="fl" /></svg><i></i><span>Hull</span></div>
+      <div id="aim" class="stick"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#disc" class="bg" /><use href="#disc" class="tr" /><use href="#disc" class="fl" /></svg><i></i></div>
     </div>
-    <button id="rotate" class="glass" aria-label="Dismiss hint">Rotate to Landscape for Best Flight View <span aria-hidden="true">✕</span></button>
+    <button id="rotate" class="glass" aria-label="Dismiss hint">Turn your phone sideways for the best view <span aria-hidden="true">×</span></button>
     <!-- shown if the game never starts, for example when the page is opened as a file -->
     <div id="fail" role="alert">The game didn't start. Open it from a web address rather than as a file, and make sure JavaScript is on.</div>
 
