@@ -866,7 +866,7 @@ export class PlayerSkiff {
     }
     this.climb = damp(this.climb, wu, 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
-      sinking = wf * sp + wu < -6; // point down or hold the down key and the wind lets go
+      sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     if (st.trait === 'flywheel') {

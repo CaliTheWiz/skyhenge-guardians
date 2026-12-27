@@ -364,9 +364,10 @@ function fillOf(id: string): HTMLElement {
 }
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
-const _from = new THREE.Vector3(),
+const _far = new THREE.Vector3(),
+  _from = new THREE.Vector3(),
   _dir = new THREE.Vector3();
-/** Where it is kept that the tunnel has been flown once. */
+/** Where it is kept that the tunnel has been flown, or skipped, once. */
 const TUNNEL = 'skyhenge-tunnel';
 const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turret' || c.kind === 'brute';
 /** What has to be broken to win, as opposed to what is only in the way. */
@@ -500,8 +501,12 @@ export class GameManager {
   charges = 0;
   bombBuffer = 0;
   greeted = false;
-  /** The tunnel has been flown to its end on this device, so it may be skipped. */
+  /** The tunnel has been flown or skipped on this device, so a launch goes straight to the canyon. */
   private flewTunnel = false;
+  /** The next start is in the tunnel, however often it has been flown. */
+  private drill = false;
+  /** What is hitting things right now came out of a bomb. */
+  private bombing = false;
   /** Seconds since the dragon in its chains showed itself at the end of the tunnel, or 0. */
   private sighted = 0;
   private readonly wayOn = new THREE.Vector3();
@@ -1343,6 +1348,7 @@ export class GameManager {
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(getEl('retell'), 'click', () => this.tell(true));
+    this.listenTo(getEl('retrain'), 'click', () => this.train());
     this.listenTo(this.canvas, 'webglcontextlost', e => {
       e.preventDefault();
       showFail('The graphics context was lost. Reload the page to keep flying.');
@@ -1425,7 +1431,7 @@ export class GameManager {
   faceNext() {
     if (!this.fsm.inControl) return false;
     if (this.below) {
-      this.face.at = this.tunnel.ahead(this.wayOn);
+      this.face.at = this.tunnel.ahead(this.wayOn, this);
       this.face.last = null;
       this.face.t = FACE.time;
       this.audio.tick();
@@ -1689,8 +1695,8 @@ export class GameManager {
   get below() {
     return this.tunnel.on && !this.tunnel.out;
   }
-  /** Starts a run, or picks one up at the last checkpoint. A flight from the menu begins in the vault under the volcano;
-      every other run, and one whose player skips the tunnel, begins in the canyon. */
+  /** Starts a run, or picks one up at the last checkpoint. The first flight on a device, and one asked for with `train`, begins in
+      the vault under the volcano; every other run, and one whose player skips the tunnel, begins in the canyon. */
   start(carry = false, skip = false) {
     if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
@@ -1698,8 +1704,9 @@ export class GameManager {
     const told = this.phase === STATE.STORY,
       fresh = told || this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
-      deep = !carry && !skip && (fresh || this.below),
+      deep = !carry && !skip && ((fresh && !this.flewTunnel) || this.drill || this.below),
       spent = this.elapsed;
+    this.drill = false;
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
@@ -1719,6 +1726,7 @@ export class GameManager {
       this.world.seal(true);
       if (deep) {
         this.tunnel.begin(this.skiff);
+        this.bay.pickups.deepen(true);
         this.rig.yaw = this.inp.yaw = this.skiff.yaw;
         this.rig.titleAng = this.skiff.yaw + 1.9;
         getEl('dark').animate([{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 1900, easing: 'ease-out' });
@@ -1755,7 +1763,7 @@ export class GameManager {
     if (!deep) this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
     if (!deep) this.tipped.add(this.ship);
     this.face.at = this.face.last = null;
-    if (!this.greeted) {
+    if (!this.greeted && !deep) {
       this.greeted = true;
       this.hud.toast(
         this.pad.on
@@ -1767,20 +1775,32 @@ export class GameManager {
       );
     }
   }
-  /** Skips the rest of the tunnel, for anyone who has flown it before. */
+  /** Flies the tunnel again, from the menu. */
+  train() {
+    if (this.phase !== STATE.TITLE) return;
+    this.drill = true;
+    this.start();
+  }
+  /** Leaves out the rest of the tunnel. */
   skipTunnel() {
-    if (this.fsm.inControl && this.below && this.flewTunnel) this.start(false, true);
+    if (!this.fsm.inControl || !this.below || this.tunnel.t < 1) return; // not on the press that launched
+    this.knowTunnel();
+    this.start(false, true);
+  }
+  private knowTunnel() {
+    this.flewTunnel = this.greeted = true;
+    try {
+      localStorage.setItem(TUNNEL, '1');
+    } catch {
+      /* storage blocked: it is known until the page closes */
+    }
   }
   /** Out of the mountain: the run begins here, with a whole ship and nothing on the clock or the score. */
   private surfaced() {
     const s = this.skiff;
     this.tunnel.out = true;
-    this.flewTunnel = true;
-    try {
-      localStorage.setItem(TUNNEL, '1');
-    } catch {
-      /* storage blocked: it can be skipped until the page closes */
-    }
+    this.knowTunnel();
+    this.charges = this.bombT = 0;
     this.score = this.elapsed = this.shots = this.hits = this.ringsHit = this.ringChain = this.streak = 0;
     this.flowPts = this.flowT = 0;
     this.flowPeak = this.flowVis = 1;
@@ -1807,7 +1827,6 @@ export class GameManager {
   /** What the screen shows of a run is hidden while there is none yet, and the way past the tunnel stands in its place. */
   private belowSigns() {
     document.body.classList.toggle('below', this.below);
-    document.body.classList.toggle('again', this.flewTunnel);
   }
   /** Once a frame in the tunnel, and just after it. */
   private inTunnel(dt: number) {
@@ -1836,7 +1855,10 @@ export class GameManager {
         this.sighted = 0;
       }
     }
-    if (c.out && s.pos.z < MOUTH.z - 60 && !this.sighted) c.end();
+    if (c.out && s.pos.z < MOUTH.z - 60 && !this.sighted) {
+      c.end();
+      this.bay.pickups.deepen(false);
+    }
   }
   /** The story, before a first run or again from the menu. */
   tell(again = false) {
@@ -2492,7 +2514,7 @@ export class GameManager {
     }
     if (c.kind === 'seal') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
-      this.tunnel.hurt(c, dmg, this);
+      this.tunnel.hurt(c, dmg, this, this.bombing);
       return;
     }
     if (c.kind === 'part') {
@@ -2896,7 +2918,7 @@ export class GameManager {
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
-      if (!c.alive) continue;
+      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
       if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
@@ -2916,7 +2938,7 @@ export class GameManager {
     if (t) {
       out.copy(t.pos);
       if (isFoe(t)) out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
-    } else out.copy(this.rig.eye).addScaledVector(this.rig.aim, 110);
+    } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, 110));
     return out.sub(m).normalize();
   }
   shoot() {
@@ -3377,9 +3399,11 @@ export class GameManager {
     this.bay.salvo.split(p, m.v);
     this.audio.seeker(p.x, p.z);
     this.shotDir.copy(m.v).normalize();
+    this.bombing = true;
     for (const c of this.targets)
       if (c.alive && c.pos.distanceTo(p) < Math.sqrt(reachOf(c)) + 3.5)
         this.smite(c, p.x, p.y, p.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 6 : 4);
+    this.bombing = false;
     for (const b of this.bay.barrels) if (b.alive && b.p.distanceTo(p) < 5) this.bay.light(b, 0.05);
     for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < 6) this.chip(h, 3);
   }
@@ -3597,7 +3621,7 @@ export class GameManager {
     }
     if (c.kind === 'seal') {
       this.hud.mark('kill');
-      this.tunnel.hurt(c, full ? 24 : 12, this);
+      this.tunnel.hurt(c, full ? 24 : 12, this, true);
       return !c.alive;
     }
     if (c.kind === 'part') {

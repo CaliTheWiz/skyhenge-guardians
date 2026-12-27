@@ -1053,9 +1053,14 @@ body.pad :is(.keys, .mouse, .hand, .key, #btnTouch),
 body:not(.pad) :is(.pads, .padded) {
   display: none;
 }
-#retell {
-  height: 44px;
+.retold {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 14px 0 2px -6px;
+}
+.retold .btn {
+  height: 44px;
   font-size: 15px;
 }
 
@@ -1079,8 +1084,8 @@ body.below :is(#top, #goal, #score, #plus, #split) {
   translate: -50% 0;
   display: none;
 }
-body.below.again.flying #past {
-  display: grid;
+body.below.flying #past {
+  display: block;
 }
 
 /* ---------- pause and touch-mode buttons ---------- */
@@ -1901,7 +1906,7 @@ body.ready #fail.on {
     inset: 0 5px;
   }
   #skip,
-  #retell {
+  .retold .btn {
     height: 44px;
     font-size: 14px;
   }

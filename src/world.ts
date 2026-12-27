@@ -730,6 +730,7 @@ export class WorldBuilder {
   /** Strength of the rising air at a point, 0 to 1, fading at the column's edge and top. Below the clouds it is a vent's, and
       blows once that vent is open; above them it is wind, and waits for the clouds. */
   draftAt(x: number, y: number, z: number) {
+    if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i];
       if (y < d.y0 || y > d.y1) continue;
@@ -741,6 +742,7 @@ export class WorldBuilder {
   }
   /** The open vent whose rising air a point is in or right beside, below the clouds. */
   ventAt(x: number, y: number, z: number) {
+    if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
     if (!this.airways || y > CFG.seaY) return null;
     return this.airways.list.find(v => v.blow > 0.35 && y > v.y - 2 && len(x - v.x, z - v.z) < v.r * 1.5) ?? null;
   }

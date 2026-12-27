@@ -1,25 +1,49 @@
-/* The lava tunnel a first flight comes out of: every ship gets through it, however badly it is flown, and what comes after is an
-   ordinary run. Then the ways to skip it, what the screen shows, and that the canyon is the same with and without it. */
+/* The lava tunnel, which is the tutorial: every ship gets through it, however badly it is flown, and a player who does what each
+   line says is taught all of it. What comes after is an ordinary run. Then the ways to skip it and to fly it again, what the screen
+   shows, and that the canyon is the same with and without it. */
 import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
 
-/** Flies it to the end in the page. `ahead` holds the stick forward and does nothing else, `boost` holds boost too, `clumsy` waves the stick about. */
+/** Flies it to the end in the page. `ahead` holds the stick forward and does nothing else, `boost` holds boost too, `clumsy` waves
+    the stick about, and `learner` does what it is told. */
 const fly = ([ship, how]) => {
   game.pick(ship);
-  game.start();
+  game.train();
   const c = game.tunnel,
-    s = game.skiff;
+    s = game.skiff,
+    toast = game.hud.toast,
+    said = [],
+    broke = [],
+    shell = game.bay.shells.find(q => q.deep),
+    charge = game.bay.charges.find(q => q.deep),
+    wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
+    /** Turns toward a point as fast as a thumb would, and says how far off it still is. */
+    face = (to, most) => {
+      const d = to.clone().sub(game.rig.eye),
+        y = wrap(Math.atan2(-d.x, -d.z) - game.rig.yaw),
+        p = Math.atan2(d.y, Math.hypot(d.x, d.z)) - game.rig.pitch,
+        cap = v => Math.max(-most, Math.min(most, v * 0.12));
+      game.rig.gaze(-cap(y), cap(p));
+      return Math.abs(y) + Math.abs(p);
+    };
+  game.hud.toast = (text, ms) => {
+    if (c.on && !c.out && !said.includes(text)) said.push(text);
+    toast(text, ms);
+  };
   let t = 0,
     low = 1,
     wait = 0,
     yaw = 0,
     pitch = 0,
     k = 0,
+    lift = 0,
+    took = false,
     lost = '';
-  while (t < 90 && !c.out) {
+  while (t < 150 && !c.out) {
     t += 1 / 60;
     game.keys.clear();
+    game.mouse = false;
     if (how !== 'clumsy' || k < 0.93) game.keys.add('KeyW');
     if (how === 'boost') game.keys.add('ShiftLeft');
     if (how === 'clumsy') {
@@ -35,28 +59,56 @@ const fly = ([ship, how]) => {
       else if (k < 0.55) game.keys.add('ShiftLeft');
       game.mouse = k > 0.5;
     }
+    if (how === 'learner' && c.open) {
+      const gate = c.seals.find(q => q.alive && q.s > c.s && q.s - c.s < 75),
+        jar = game.bay.barrels.find(q => q.deep && q.alive),
+        near = shell.p.distanceTo(s.pos) < 70 && c.along(shell.p.x, shell.p.z, c.s) > c.s - 2;
+      if (near && shell.hp > 0) {
+        game.mouse = face(shell.p, 0.03) < 0.12;
+        if (shell.p.distanceTo(s.pos) < 26) game.keys.delete('KeyW');
+      } else if (near && !charge.away) face(charge.p, 0.03);
+      else if (gate) {
+        const off = face(gate.by === 'jar' && jar ? jar.p : gate.pos, 0.03);
+        if (gate.s - c.s < 32) game.keys.delete('KeyW');
+        if (gate.by !== 'bomb') game.mouse = off < 0.12;
+        else if (off < 0.15 && gate.s - c.s < 45) game.bombBuffer = 0.15;
+      } else {
+        face(c.ahead(s.pos.clone(), game), 0.02);
+        if (c.s > 1120) game.keys.add('ShiftLeft');
+      }
+    }
     game.tick(1 / 60);
     low = Math.min(low, s.hull / s.st.hull);
+    lift = Math.max(lift, s.lift);
+    took ||= charge.away > 0;
+    for (const q of c.seals) if (!q.alive && !broke[q.i]) broke[q.i] = q.age;
     const q = c.at(c.s);
     if (!c.out && !lost && !(Math.hypot(s.pos.x - q.x, s.pos.z - q.z) <= q.w + 1 && Math.abs(s.pos.y - q.y) <= q.h + 1)) lost = `outside at ${c.s | 0}`;
   }
-  const after = { score: game.score, time: game.time, hull: s.hull / s.st.hull };
+  const after = { score: game.score, time: game.time, hull: s.hull / s.st.hull, charges: game.charges };
   game.keys.clear();
   game.mouse = false;
   for (let i = 0; i < 90; i++) game.tick(1 / 60);
-  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z };
+  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z, said, broke, lift, took };
+  game.hud.toast = toast;
   game.toTitle();
-  return { ...r, gone: !c.on, sun: game.world.sun.intensity };
+  return { ...r, gone: !c.on && !game.bay.barrels.some(q => q.deep && q.alive), sun: game.world.sun.intensity };
 };
 
 export default async ({ browser, url }) => {
   await Promise.all(
-    ['ahead', 'boost', 'clumsy'].map(async how => {
+    ['ahead', 'boost', 'clumsy', 'learner'].map(async how => {
       const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, seed: 11, tunnel: true });
       for (const ship of SHIPS) {
         const r = await page.evaluate(fly, [ship, how]);
-        check(r.out && !r.lost && r.t < 70 && r.low >= 0.29 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
-        check(r.after.score === 0 && r.after.time > 179.9 && r.after.hull === 1 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
+        check(r.out && !r.lost && r.t < (how === 'learner' ? 60 : 145) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
+        check(r.after.score === 0 && r.after.time > 179.9 && r.after.hull === 1 && r.after.charges === 0 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
+        check(r.lift > 20, `${ship}, ${how}: the vent carries it up`);
+        if (how !== 'learner') continue;
+        check(r.broke.every(a => a < 8) && r.took, `${ship}: guns break the crystal, a jar the rock, a bomb the great crystal, after ${r.broke.map(a => a.toFixed(1))} s, and the charge is taken: ${r.took}`);
+        const words = ['fly', 'rings', 'crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'falling in'],
+          order = words.map(w => r.said.findIndex(q => q.includes(w)));
+        check(r.said.length === words.length && order.every((q, i) => q === i), `${ship}: every line is said once, in order ${order}`);
       }
       check(!errors.length, `no errors ${errors.join(' | ')}`);
       await context.close();
@@ -72,30 +124,36 @@ export default async ({ browser, url }) => {
       ['small', 667, 375, true],
     ].map(async ([name, w, h, phone]) => {
       const { page, context, errors } = await openGame(browser, url, { w, h, phone, tunnel: true }),
-        shown = () => page.evaluate(() => [getComputedStyle(document.getElementById('past')).display !== 'none', getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below]);
+        shown = () => page.evaluate(() => [getComputedStyle(document.getElementById('past')).display !== 'none', getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below]),
+        again = async () => {
+          // from the menu, by the button a player would use
+          await page.evaluate(() => {
+            game.toTitle();
+            game.openPanel(true);
+            game.showTab('tabHelp');
+          });
+          await page.waitForTimeout(500); // it slides in
+          const box = await page.evaluate(() => {
+            const e = document.getElementById('retrain');
+            e.scrollIntoView();
+            const b = e.getBoundingClientRect(),
+              on = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+            return [b.x >= 0 && b.right <= innerWidth && b.height >= 40, e.contains(on)];
+          });
+          check(box.every(Boolean), `${name}: the button to fly it again can be reached ${box}`);
+          await page.evaluate(() => document.getElementById('retrain').click());
+          await page.waitForTimeout(400); // the browser says late that it gave the mouse back, which pauses
+          await page.evaluate(() => game.resume());
+        };
       await page.evaluate(() => {
         game.start();
         for (let i = 0; i < 260; i++) game.tick(1 / 60);
       });
-      check((await shown()).join() === 'false,false,true', `${name}: the first time there is no skipping, and no clock`);
+      check((await shown()).join() === 'true,false,true', `${name}: the first launch is the tunnel, with the way past it and no clock`);
       await page.evaluate(() => {
-        game.skipTunnel();
-        game.keys.add('KeyR');
-      });
-      check((await shown())[2], `${name}: nothing skips it before it has been flown`);
-      // as if flown before
-      await page.evaluate(() => {
-        localStorage.setItem('skyhenge-tunnel', '1');
-      });
-      await page.reload();
-      await page.waitForFunction(() => window.game);
-      await page.evaluate(() => {
-        game.start();
-        for (let i = 0; i < 200; i++) game.tick(1 / 60);
         game.touch.sync();
         game.draw();
       });
-      check((await shown()).join() === 'true,false,true', `${name}: after that the way past it shows`);
       const hits = await page.evaluate(() => {
         const box = e => e.getBoundingClientRect(),
           a = box(document.getElementById('past')),
@@ -118,21 +176,27 @@ export default async ({ browser, url }) => {
       }
       await run(page, 3);
       check((await shown()).join() === 'false,true,false', `${name}: ${phone ? 'a tap' : 'Enter'} goes straight to the canyon`);
-      if (!phone) {
+      await page.evaluate(() => { game.toTitle(); game.start(); });
+      await run(page, 3);
+      check(!(await shown())[2], `${name}: the next launch goes to the canyon`);
+      if (phone) {
+        await again();
+        await run(page, 3);
+        check((await shown())[2], `${name}: and the button flies the tunnel again`);
+      } else {
         const set = await controller(page);
-        await page.evaluate(() => { game.toTitle(); game.start(); });
-        await page.waitForTimeout(400); // the browser says late that it gave the mouse back, which pauses
-        await page.evaluate(() => game.resume());
-        await run(page, 60);
+        await again();
+        await run(page, 90);
         await set({ b: [8] });
         await run(page, 3);
         await set({});
         await run(page, 3);
         check((await shown()).join() === 'false,true,false', 'so does the View button of a controller');
-        await page.evaluate(() => { game.toTitle(); game.start(); for (let i = 0; i < 200; i++) game.tick(1 / 60); game.pause(); game.resume(); game.start(); });
+        await again();
+        await page.evaluate(() => { for (let i = 0; i < 200; i++) game.tick(1 / 60); game.pause(); game.resume(); game.start(); });
         check((await shown())[2], 'restarting in the tunnel wakes the ship again');
         await page.waitForTimeout(400);
-        await page.evaluate(() => { game.resume(); game.skipTunnel(); for (let i = 0; i < 60; i++) game.tick(1 / 60); game.start(); });
+        await page.evaluate(() => { game.resume(); for (let i = 0; i < 90; i++) game.tick(1 / 60); game.skipTunnel(); for (let i = 0; i < 60; i++) game.tick(1 / 60); game.start(); });
         check(!(await shown())[2], 'restarting in the canyon stays in the canyon');
       }
       check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);

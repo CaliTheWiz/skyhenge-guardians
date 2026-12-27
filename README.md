@@ -75,7 +75,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/story.ts` | The short intro before a first run |
-| `src/cave.ts` | The lava tunnel a flight from the menu starts in: its shape, walls, crystals and collapse |
+| `src/cave.ts` | The lava tunnel a first flight starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 

@@ -176,7 +176,10 @@
               <dt>Here</dt>
               <dd>LB and RB change ship; the right stick spins it</dd>
             </dl>
-            <button id="retell" class="btn">Watch the story</button>
+            <div class="retold">
+              <button id="retell" class="btn">Watch the story</button>
+              <button id="retrain" class="btn">Fly the tutorial</button>
+            </div>
           </div>
           <p id="targets" hidden>DEV rows are target scores set by the developer.</p>
         </aside>
@@ -254,7 +257,7 @@
     </div>
 
     <!-- system buttons, thumb controls, rotate hint -->
-    <button id="past" class="btn" tabindex="-1">Skip</button>
+    <button id="past" class="btn" tabindex="-1">Skip tutorial<span class="key"> (Enter)</span></button>
     <div id="dark"></div>
     <div id="sys">
       <button id="btnPause" aria-label="Pause">
