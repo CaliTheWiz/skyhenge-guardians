@@ -174,7 +174,7 @@ export function starscale(mats: HullMaterials): Hull {
   const girth = (z: number) => {
     if (z < CHEST) return lerp(0.5, 0.3, smooth(CHEST, spineZ[0], z));
     const f = (z - CHEST) / LONG;
-    return 0.5 * (1 - smooth(0, 0.28, f) * 0.2) * (1 + 0.14 * Math.exp(-(((f - 0.4) / 0.09) ** 2))) * (1 - f) ** 0.62 + 0.035;
+    return 0.5 * (1 - smooth(0, 0.28, f) * 0.2) * (1 + 0.14 * Math.exp(-(((f - 0.4) / 0.09) ** 2))) * Math.max(0, 1 - f) ** 0.62 + 0.035; // the last ring is a hair past the tip
   };
   y.pelt(bones, (b, bind) => {
     /* ---- one skin from the back of the head to the tip of the tail, ringed like scales ---- */
