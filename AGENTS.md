@@ -120,12 +120,16 @@ In free flight it is easy to lose track of which way is up and where to go next,
 purpose:
 
 - **A faint level line beside the crosshair.** It sinks as you look up and climbs as you look down. It is a gauge, not a true
-  horizon: a true one leaves the screen after about ten degrees. It stops short of the messages above the crosshair and the
-  range below it.
-- **Two quick taps on the empty space to the right, or T, turn the view to the nearest thing that still needs breaking**, the
-  same thing the pink pointer round the crosshair leans toward. Again while still looking at it moves on to the next nearest.
-  Only taps that start on empty space count, so FIRE, BOOST and BOMB keep theirs, and a touch that slides or lingers is aiming.
+  horizon: a true one leaves the screen after about ten degrees. It stops short of the messages above the crosshair.
+- **Two quick taps on the empty space to the right, or T, turn the view to the nearest thing that still needs breaking**.
+  Again while still looking at it moves on to the next nearest. Only taps that start on empty space count, so FIRE, BOOST and
+  BOMB keep theirs, and a touch that slides or lingers is aiming.
   It turns the view and nothing else: it never moves the ship or fires.
+- **No distances and no arrows on the screen.** There used to be a pink pointer round the crosshair with the range in meters
+  and arrows for higher and lower, and an orange arrow for a shot coming from out of view. They crowded the one part of
+  a small screen that has to stay clear. What to break next is found with the double tap or T, and a shot on its way still
+  has its ring round the ship and its sound. Don't add a marker, a range or a compass to solve a problem of finding things;
+  make the thing itself easier to see.
 
 ### Shape of a run
 

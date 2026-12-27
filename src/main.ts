@@ -600,10 +600,6 @@ export class GameManager {
   raf = 0;
   /** Address of the photo on show, if any. */
   shotUrl = '';
-  /** Smoothed reticle position and pointer angle; NaN until first drawn. */
-  rx = NaN;
-  ry = NaN;
-  pa = NaN;
   readonly field = getEl<HTMLInputElement>('callsign');
   readonly postBtn = getEl<HTMLButtonElement>('postBtn');
   gone = false;
@@ -4244,18 +4240,12 @@ export class GameManager {
         flow: getEl('flow'),
         meter: fillOf('meter'),
         plus: getEl('plus'),
-        warn: getEl('warn'),
         boost: getEl('boost'),
         hull: getEl('hull'),
         bi: fillOf('boost'),
         hi: fillOf('hull'),
         ret: getSvg('reticle'),
         ch: getSvg('charge'),
-        point: getSvg('point'),
-        dist: getEl('dist'),
-        distW: getEl('distWrap'),
-        up: getSvg('up'),
-        down: getSvg('down'),
         marker: getSvg('mark4'),
         level: getSvg('level'),
         toast: getEl('toast'),
@@ -4267,7 +4257,6 @@ export class GameManager {
     const bossPips = getEl('bossPips').children,
       bombs = [getEl('bomb'), getEl('btnBomb')]; // the same gauge on the dash and on the thumb button
     const put = {
-      pa: (v: number) => el.point.setAttribute('transform', `rotate(${v} 32 32)`),
       t: (v: number) => (el.clock.textContent = (v / 10).toFixed(1)),
       low: (v: boolean) => el.clock.classList.toggle('low', v),
       sc: (v: number) => (el.score.textContent = v.toLocaleString('en-US')),
@@ -4328,7 +4317,6 @@ export class GameManager {
       fl: (v: number) => (el.flow.textContent = v + '×'),
       ov: (v: boolean) => el.pill.classList.toggle('over', v),
       fm: (v: number) => (el.meter.style.transform = `scaleX(${v / 40})`),
-      wn: (v: boolean) => (el.warn.style.opacity = v ? '1' : '0'),
       lk: (v: boolean) => el.ret.classList.toggle('locked', v),
       // the level line: how far it sits below or above the crosshair, and its tilt, packed into one number
       lv: (v: number) => el.level.setAttribute('transform', `translate(0 ${Math.floor(v / 200) - 500}) rotate(${(v % 200) - 100} 32 32)`),
@@ -4336,20 +4324,6 @@ export class GameManager {
         el.ch.setAttribute('stroke-dasharray', `${v / 60} 1`);
         el.ch.style.opacity = v ? '1' : '0';
         el.ch.classList.toggle('full', v >= 57);
-      },
-      nd: (v: number) => {
-        // distance and height packed into one number, so the label is only rebuilt when either changes
-        const far = Math.floor(v / 1000) * 5,
-          rise = ((v % 1000) - 500) * 5;
-        el.dist.textContent = far + ' m' + (Math.abs(rise) > 10 ? `\n${rise > 0 ? '▲' : '▼'} ${Math.abs(rise)}` : '');
-        el.up.style.opacity = rise > 10 ? '1' : '0';
-        el.down.style.opacity = rise < -10 ? '1' : '0';
-      },
-      sk: (v: boolean) => {
-        el.point.style.opacity = v ? '1' : '0';
-        el.dist.style.opacity = v ? '1' : '0';
-        if (!v) el.up.style.opacity = el.down.style.opacity = '0';
-        else was.nd = undefined;
       },
     };
     type Put = typeof put;
@@ -4551,75 +4525,20 @@ export class GameManager {
         set('fl', self.flow);
         set('ov', self.over);
         set('fm', self.flow >= CFG.flowMax ? 40 : Math.round((self.flowPts % 1) * 40));
-        // off-screen danger: a drone taking aim, or its shot already on the way
-        let danger = null;
-        const th = self.drones.threat;
-        if (th && th.life > 0) danger = th.p;
-        else
-          for (const d of self.drones.list)
-            if (d.alive && d.state === 'charge') {
-              danger = d.pos;
-              break;
-            }
-        let warn = false;
-        if (danger) {
-          p.copy(danger).applyMatrix4(cam.matrixWorldInverse);
-          const back = p.z > 0;
-          p.copy(danger).project(cam);
-          if (back || Math.abs(p.x) > 0.92 || Math.abs(p.y) > 0.92) {
-            warn = true;
-            const a = Math.atan2((back ? 1 : -p.y) * H, (back ? -p.x : p.x) * W),
-              R = Math.min(W, H) * 0.4;
-            el.warn.style.transform = `translate(${(W / 2 + Math.cos(a) * R * 1.3).toFixed(1)}px,${(H / 2 + Math.sin(a) * R * 0.82).toFixed(1)}px) rotate(${a.toFixed(3)}rad)`;
-          }
-        }
-        set('wn', warn);
         const T = self.lock;
-        self.rx = W / 2;
-        self.ry = H / 2; // the crosshair never leaves the middle, so what you look at is what you hit
         if (W !== seenX || H !== seenY) {
+          // the crosshair never leaves the middle, so what you look at is what you hit
           seenX = W;
           seenY = H;
-          el.ret.style.transform = el.distW.style.transform = `translate(${W / 2}px,${H / 2}px)`;
+          el.ret.style.transform = `translate(${W / 2}px,${H / 2}px)`;
         }
         set('lk', !!T);
         // a faint line beside the crosshair marks level: it sinks as you look up and climbs as you look down, further the
         // steeper the view, so a glance says which way up you are even with no skyline in sight
-        const most = Math.min(H * 0.11, 60), // short of the messages above the crosshair and the range below it
+        const most = Math.min(H * 0.11, 60), // short of the messages above the crosshair
           tilt = clamp(Math.round(self.rig.s.roll.x * 57.2958), -90, 90);
         set('lv', (Math.round((most * Math.asinh(3 * self.rig.pitch)) / Math.asinh(3 * LOOK.up)) + 500) * 200 + tilt + 100);
         set('c', Math.round(Math.max(s.charge, self.lanceK) * 60));
-        // pointer arc: rides the reticle's rim and always leans toward the nearest thing that still needs breaking
-        let near: THREE.Vector3 | null = null,
-          nd = 1e9;
-        for (const c of self.targets)
-          if (c.alive && isGoal(c)) {
-            const d = c.pos.distanceTo(s.pos);
-            if (d < nd) {
-              nd = d;
-              near = c.pos;
-            }
-          }
-        if (!near && (w.active || keeper.active)) {
-          near = w.active ? w.home : keeper.focus; // between places: point at the boss itself
-          nd = near.distanceTo(s.pos);
-        }
-        if (near && !T) {
-          p.copy(near).applyMatrix4(cam.matrixWorldInverse);
-          const back = p.z > 0;
-          p.copy(near).project(cam);
-          let x = (p.x * 0.5 + 0.5) * W - self.rx,
-            y = (-p.y * 0.5 + 0.5) * H - self.ry;
-          if (back) {
-            x = -(p.x * 0.5) * W;
-            y = Math.abs(y) * 0.4 + 60;
-          }
-          const to = Math.atan2(y, x);
-          self.pa = Number.isNaN(self.pa) ? to : self.pa + Math.atan2(Math.sin(to - self.pa), Math.cos(to - self.pa)) * 0.25;
-          set('pa', Math.round(self.pa * 57.2958));
-          set('nd', Math.round(nd / 5) * 1000 + 500 + clamp(Math.round((near.y - s.pos.y) / 5), -400, 400));
-        }
-        set('sk', !!near && !T);
         for (const c of calls) {
           if (c.t > 1.1) continue;
           c.t += 1 / 60;
