@@ -17,7 +17,7 @@ export default async ({ browser }) => {
   });
   // wait for the worker to finish storing everything the page needs
   await page.waitForFunction(async () => {
-    const c = await caches.open('skyhenge-warriors'),
+    const c = await caches.open('skyhenge-guardians'),
       need = [...document.querySelectorAll('script[src],link[rel="stylesheet"]')].map(e => e.src || e.href);
     return (await Promise.all(need.map(u => c.match(u)))).every(Boolean);
   });

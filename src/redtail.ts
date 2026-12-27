@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / redtail.ts
+/* SKYHENGE GUARDIANS / redtail.ts
    Redtail, the Arrow's relic skin: a hawk whose carved feathers are spikes. Only a skin: nothing here changes how the ship
    flies, shoots or gets hit.
    It is built to be seen from behind and above, so the tail is a wide fan edged in coral that faces the player, and

@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / course.ts
+/* SKYHENGE GUARDIANS / course.ts
    A way through the air, settled before it sets off: one curve with no corners in it, from where it is to where it means to be.
    Many are drawn at random, the one with the most room and the gentlest bends is taken, and it is flown to its end. Nothing on
    the way can change its mind, so it can't hang about between two places or turn in on itself. */

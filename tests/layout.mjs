@@ -24,10 +24,10 @@ const BLOCKS = [
     // title
     ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate', '#spinHint'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
+    ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#tale', '#skip'],
   ],
-  ROUND = ['#reticle', '#stick', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
+  ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
 const KNOWN = [];
 
@@ -75,7 +75,7 @@ const audit = (page, size) =>
       for (const group of BLOCKS) {
         const boxes = group.flatMap(q => {
           const e = document.querySelector(q);
-          let r = e && seen(q === '#stick' ? e.querySelector('.ring') : e); // the stick is only a point with a ring round it
+          let r = e && seen(e.matches('.stick') ? e.querySelector('.ring') : e); // a stick is only a point with a ring round it
           if (r && q === '#reticle') r = new DOMRect(r.x + 5, r.y + 5, r.width - 10, r.height - 10); // its corners are empty
           return r ? [[q, r]] : [];
         });
@@ -131,14 +131,14 @@ export default async ({ browser, url }) => {
       game.openPanel(false);
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
-      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
     });
     await page.waitForTimeout(1200); // messages fade in on the real clock
     await look('canyon');
     await page.evaluate(() => {
       game.wakeKeeper();
       for (let i = 0; i < 30; i++) game.tick(1 / 60);
-      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
     });
     await page.waitForTimeout(1200);
     await look('gatekeeper');
@@ -148,7 +148,7 @@ export default async ({ browser, url }) => {
       for (const c of game.crystals.list) c.alive = false;
       game.summon();
       for (let i = 0; i < 260; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
-      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
     });
     await page.waitForTimeout(1200);
     await look('warden');
@@ -198,7 +198,7 @@ export default async ({ browser, url }) => {
       game.openPanel(false);
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
-      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
       Object.defineProperty(game.pad, 'silent', { get: () => true, set() {} }); // the hint about sound stays up
       game.lockHint();
     });

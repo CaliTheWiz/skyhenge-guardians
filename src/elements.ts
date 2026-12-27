@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / elements.ts
+/* SKYHENGE GUARDIANS / elements.ts
    Water and vapour: the waterfalls, and the steam and smoke that rise in the canyon. Both are drawn entirely on the GPU, and
    both know where the ship has just been, so it can cut through them. Nothing here is solid or hurts. */
 import * as THREE from 'three';

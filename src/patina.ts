@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / patina.ts
+/* SKYHENGE GUARDIANS / patina.ts
    One shader for everything carved: stone, gold and painted hulls all answer to the same light and wear the same way.
    It adds four things to the standard lit material, the way big games do:
      shade    creases and contact points go dark, from light baked while the game loads (bake.ts)

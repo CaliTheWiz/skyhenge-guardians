@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / ordnance.ts
+/* SKYHENGE GUARDIANS / ordnance.ts
    The energy bombs: what they look like and how they move. The rules live in GameManager, and the charges that refill them
    are in pickups.ts. */
 import * as THREE from 'three';

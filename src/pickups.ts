@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / pickups.ts
+/* SKYHENGE GUARDIANS / pickups.ts
    Things you fly into or shoot for a reward: bomb charges, the sealed shells some of them are shut in, and jars of ether that
    blow up. What they look like and how they move. What they do is in GameManager, and where they stand is in layout.ts.
 

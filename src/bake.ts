@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / bake.ts
+/* SKYHENGE GUARDIANS / bake.ts
    Light that is worked out once, while the game loads, so that nothing here costs a frame.
      Voxels       a coarse block model of some geometry, used to ask "how much sky can this point see?"
      bakeEdges    finds the sharp outside edges of a mesh, so the shader can wear them

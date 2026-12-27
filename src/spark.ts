@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / spark.ts
+/* SKYHENGE GUARDIANS / spark.ts
    The Spark: a lightning rod that flies. A slim faceted hull, cut like a gem, carries four sabre vanes set in an X. The tips of
    each pair curl toward each other, and lightning jumps the gap between them. At the stern a crystal hangs in four gold claws,
    where another ship would have an engine.

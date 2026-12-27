@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / world.ts
+/* SKYHENGE GUARDIANS / world.ts
    The archipelago and everything ambient in it, plus the pre-allocated effect pools. */
 import * as THREE from 'three';
 import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, heatAt, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
@@ -445,7 +445,7 @@ export class WorldBuilder {
   keepouts: [number, number, number, number][];
   readonly islands: Island[];
   readonly drafts: Draft[];
-  /** Where the Guardian lands and climbs. */
+  /** Where the Dragon lands and climbs. */
   readonly roosts: Collider[] = [];
   /** Openings in the cloud layer: x, z, radius. */
   readonly wells: THREE.Vector3[];
@@ -955,7 +955,7 @@ export class WorldBuilder {
     for (let k = 0; k < 42480; k++) shared();
   }
 
-  /** One of the Guardian's roosts: a crag of basalt columns standing in the lava, capped with a great disc of cut stone, gold round its
+  /** One of the Dragon's roosts: a crag of basalt columns standing in the lava, capped with a great disc of cut stone, gold round its
       edge and runes under that. The top is flat, so that every claw has something to stand on. */
   private roost(b: GeoBatch, ruin: GeoBatch, glyph: GeoBatch, [x, z, r, tall]: (typeof ROOSTS)[number]) {
     const rng = this.rng,

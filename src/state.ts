@@ -1,4 +1,4 @@
-/* SKYHENGE WARRIORS / state.ts
+/* SKYHENGE GUARDIANS / state.ts
    The one place that knows what the game is doing. A run moves through phases; PAUSED sits on top
    of whichever phase is underway and hands back to it when it closes. */
 import type { GameState, RunPhase, StateView } from './types';
