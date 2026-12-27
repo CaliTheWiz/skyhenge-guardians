@@ -11,7 +11,7 @@
    Every lit thing in the game is drawn with this: islands, canyon, ruins, ships, enemies and both bosses. */
 import * as THREE from 'three';
 import { CFG } from './config';
-import { ECL, SURFACE, surfaceTexture } from './textures';
+import { ECL, SURFACE, lensFade, surfaceTexture } from './textures';
 import { ISLANDS } from './layout';
 import type { IsleMap } from './bake';
 import type { ShaderPatch, SurfaceKind } from './types';
@@ -47,6 +47,13 @@ export const PLATE: PatinaSpec = { wear: 1, dirt: 0.9, under: 1, chip: 0.6 };
     tens of thousands of times brighter than the sky: enough to flood the screen, and past what the picture can hold. */
 const GLINT = 6;
 THREE.ShaderChunk.lights_fragment_end += `\n  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${GLINT.toFixed(1)}));\n`;
+
+/* A muzzle flash or a blast is dark most of the time, and shines on little even when lit, but every point on screen used to
+   work out its light from all of them. */
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  /(getPointLightInfo[\s\S]*?)RE_Direct\(/,
+  '$1if (directLight.visible) RE_Direct(',
+);
 
 const blank = new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
 blank.needsUpdate = true;
@@ -308,6 +315,7 @@ export function patinaMaterial(
       uPatGlow: { value: new THREE.Color(0, 0, 0) },
     };
   m.userData.patina = own;
+  m.userData.holds = !patch || patch === lensFade; // no patch, so nothing moves its corners
   m.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(sh.uniforms, PATINA, own, { uPatEcl: ECL });
     const bare = spec.bare ? '#define PAT_BARE\n' : '';
