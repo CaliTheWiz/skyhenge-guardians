@@ -1,10 +1,9 @@
 /* SKYHENGE WARRIORS / crafts.ts
-   Four of the skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
+   Three of the skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
    from rune stone where another ship would have engines.
-     Kestrel    a sloop with sabre wings that sweep back
-     Manta      a dark delta with wingtips that float free
-     Orrery     a long hull through a turning stone ring
-     Dragonfly  a light pod slung between four ring fans
+     Kestrel  a sloop with sabre wings that sweep back
+     Manta    a dark delta with wingtips that float free
+     Orrery   a long hull through a turning stone ring
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU } from './config';
@@ -12,6 +11,7 @@ import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides } from './yard';
 import { hammerCraft } from './hammer';
 import { needleCraft } from './needle';
+import { sparkCraft } from './spark';
 import type { GeoBatch } from './world';
 import type { ChassisId, Hull, HullMaterials } from './types';
 
@@ -285,91 +285,11 @@ function orrery(mats: HullMaterials): Hull {
   });
 }
 
-/* ---------- Dragonfly ---------- */
-function dragonfly(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
-    CREAM = 0xf0e4c4,
-    MOSS = 0x3b8a57,
-    DARK = 0x1c4444,
-    ARMS = [
-      [2.45, 0.5, -1.75],
-      [2.25, 0.24, 1.35],
-    ] as const;
-  y.piece(y.group, b => {
-    loft(
-      b.paint,
-      [
-        { z: -3.5, w: 0.08, h: 0.08, y: 0.0 },
-        { z: -2.9, w: 0.42, h: 0.34, y: 0.03 },
-        { z: -1.7, w: 0.7, h: 0.56, y: 0.08, p: 2.3, drop: 0.85 },
-        { z: -0.2, w: 0.72, h: 0.58, y: 0.1, p: 2.3, drop: 0.8 },
-        { z: 1.2, w: 0.46, h: 0.38, y: 0.14 },
-        { z: 2.4, w: 0.2, h: 0.18, y: 0.22 },
-        { z: 3.3, w: 0.05, h: 0.05, y: 0.3 },
-      ],
-      16,
-      mottled((i, a) => (a > 0.55 && a < 0.97 ? DARK : i === 0 || i === 4 || (a > 0.2 && a < 0.3) ? MOSS : CREAM)),
-    );
-    canopy(b.gem, b.gold, 0.36, -3.0, -0.5, 0.5, 0.46);
-    // arms out to the fans, and a gold spine down to a split tail
-    for (const k of sides) {
-      for (const [x, h, z] of ARMS) {
-        const a = new THREE.Vector3(k * 0.5, 0.26, z * 0.42),
-          c = new THREE.Vector3(k * (x - 0.86), h, z - Math.sign(z) * 0.18),
-          d = c.clone().sub(a),
-          turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
-        b.gold.add(
-          cyl(0.07, 0.13, d.length(), 6),
-          new THREE.Matrix4().compose(a.clone().add(c).multiplyScalar(0.5), turn, new THREE.Vector3(1, 1, 1)),
-          0xffffff,
-        );
-      }
-      b.glow.add(box(0.05, 0.05, 1.5), M(k * 0.62, 0.34, -0.3, 0, k * -0.12), 0xffffff);
-      blade(b.paint, 1.5, 0.5, 0.06, MOSS, M(k * 0.08, 0.28, 2.3, -0.3, k * 0.5, k * -0.5));
-      b.gold.add(new THREE.TorusGeometry(0.24, 0.05, 5, 12), M(k * 0.42, 0.02, 1.35), 0xffffff);
-      y.vent(k, 0.42, 0.02, 1.35, 0.7);
-    }
-    b.gold.add(box(0.1, 0.1, 2.2), M(0, 0.54, 1.2, 0.16), 0xffffff);
-  });
-  const fans = sides.flatMap(k =>
-    ARMS.map(([x, h, z], n) => {
-      const tilt = y.hinge(k * x, h, z),
-        spin = y.hinge(0, 0, 0, tilt);
-      y.piece(tilt, b => {
-        const R = n ? 0.84 : 0.95;
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * TAU;
-          b.paint.add(box(0.17, 0.24, R * 0.62), M(Math.cos(a) * R, 0, Math.sin(a) * R, 0, -a), i % 4 ? CREAM : MOSS, {
-            jitter: 0.05,
-          });
-          if (i % 2) b.glow.add(box(0.03, 0.07, 0.3), M(Math.cos(a) * (R + 0.1), 0, Math.sin(a) * (R + 0.1), 0, -a), 0xffffff);
-        }
-        b.gold.add(new THREE.TorusGeometry(R - 0.1, 0.04, 5, 26), M(0, 0.1, 0, Math.PI / 2), 0xffffff);
-        for (const q of [0, 1]) b.gold.add(box(q ? 0.05 : R * 1.8, 0.05, q ? R * 1.8 : 0.05), M(0, -0.06, 0), 0xffffff);
-      });
-      y.piece(spin, b => {
-        b.gem.add(new THREE.OctahedronGeometry(0.17, 0), M(0, 0.06, 0), 0xffffff);
-        for (let i = 0; i < 3; i++)
-          blade(b.film, n ? 0.72 : 0.82, 0.42, 0.03, 0xffffff, M(0, 0.05, 0, 0, (i * TAU) / 3), 0.05, 0.62);
-      });
-      return { k, n, tilt, spin };
-    }),
-  );
-  return y.done([0.26, -0.12, -3.2], m => {
-    for (const f of fans) {
-      const lean = m.steer * -0.3,
-        pitch = 0.1 + m.pace * 0.24 + m.boost * 0.42;
-      f.tilt.rotation.set(-pitch + m.rise * 0.25, 0, -lean + f.k * 0.08); // the fans lean the way it is going
-      f.spin.rotation.y = f.k * (f.n ? -1 : 1) * m.t * 23;
-    }
-  });
-}
-
 export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   interceptor: kestrel,
   vanguard: hammerCraft,
   phantom: manta,
   orrery,
-  dragonfly,
+  dragonfly: sparkCraft,
   needle: needleCraft,
 };

@@ -704,8 +704,8 @@ export class GameManager {
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
     this.skiff.onDart = () => {
-      // no shell and no ring. Each of the four fans leaves a pinwheel spinning where it was, and a hard dashed line is
-      // drawn down the hop at once, so the pod flies along it
+      // no shell and no ring. Each of the four vane tips leaves a pinwheel spinning where it was, and a hard dashed line
+      // is drawn down the hop at once, so the ship flies along it
       const p = this.skiff.pos,
         d = _v1.copy(this.skiff.vel).normalize(),
         a = this.rig.aim,
@@ -717,14 +717,15 @@ export class GameManager {
         const k = 1.5 + i * 1.1;
         this.fx.spark(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k, d.x * 46, d.y * 46, d.z * 46, 0.2 + i * 0.012, 0.3 - i * 0.008, 1.2, 3.4, 0.7, 0, 9);
       }
-      for (const [sx, sf] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-        const cx = p.x + -fz * sx * 2.3 + fx * sf * 1.5,
-          cz = p.z + fx * sx * 2.3 + fz * sf * 1.5;
+      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const cx = p.x - fz * sx * 2.8 - fx * 1.9,
+          cy = p.y + 0.1 + sy * 0.7,
+          cz = p.z + fx * sx * 2.8 - fz * 1.9;
         for (let i = 0; i < 9; i++) {
           const t = (i / 9) * TAU,
             c = Math.cos(t),
             n = Math.sin(t);
-          this.fx.spark(cx + c * 0.9, p.y, cz + n * 0.9, -n * 15 * sx, 0, c * 15 * sx, 0.42, 0.2, 1.2, 3.4, 0.7, 0, 4.5);
+          this.fx.spark(cx + c * 0.9, cy, cz + n * 0.9, -n * 15 * sx, 0, c * 15 * sx, 0.42, 0.16, 1.2, 3.4, 0.7, 0, 4.5);
         }
       }
     };
@@ -778,14 +779,14 @@ export class GameManager {
               this.fx.spark(p.x, p.y, p.z, ox * sp + v.x, v.y, oz * sp + v.z, 0.22, 0.12, r + 0.8, g + 0.6, b + 0.3, 0, 4);
             }
         } else {
-          // wake: four thin jets, one straight back from each fan, and the trail does the rest
+          // wake: four thin jets, one straight back from each vane tip, and the trail does the rest
           const fl = Math.hypot(d.x, d.z) || 1,
             fx = d.x / fl,
             fz = d.z / fl;
-          for (const [sx, sf] of [[1, 1], [-1, 1], [1, -1], [-1, -1]])
+          for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]])
             for (let i = 0; i < 7; i++) {
               const sp = 14 + i * 9;
-              this.fx.spark(p.x - fz * sx * 2.3 + fx * sf * 1.5, p.y, p.z + fx * sx * 2.3 + fz * sf * 1.5, -d.x * sp, -d.y * sp - 2, -d.z * sp, 0.18 + i * 0.03, 0.16, r + 1, g + 1, b + 1, 0, 3);
+              this.fx.spark(p.x - fz * sx * 2.8 - fx * 1.9, p.y + 0.1 + sy * 0.45, p.z + fx * sx * 2.8 - fz * 1.9, -d.x * sp, -d.y * sp - 2, -d.z * sp, 0.18 + i * 0.03, 0.1, r + 1, g + 1, b + 1, 0, 3);
             }
         }
         return;
