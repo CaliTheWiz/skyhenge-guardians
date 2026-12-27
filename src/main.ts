@@ -2256,7 +2256,7 @@ export class GameManager {
     getEl('medalName').textContent = m ? m.name : '';
     if (m) this.audio.medal();
     getEl('summary').classList.toggle('won', !!m);
-    getEl('wear').hidden = !won || !this.earned;
+    getEl('wear').hidden = !won || !this.earned || this.locker.of(this.ship) === 'relic'; // nothing to offer if it is on already
     getEl('wear').textContent = `Wear the ${this.skiff.st.relic}`;
     getEl('carry').hidden = !this.checkpoint || won;
     getEl('carry').textContent = {
