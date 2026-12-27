@@ -780,12 +780,11 @@ export const draftMaterial = (blow: { value: number }) =>
     uniforms: { uTime: TIME, uEcl: ECL, uBlow: blow },
     vertexShader: `
       varying vec3 vW,vN,vV;
-      varying float vK,vA;
+      varying float vK;
       void main(){
         vec4 w=instanceMatrix*vec4(position,1.);
         vW=w.xyz;
         vK=position.y;
-        vA=atan(position.z,position.x);
         vN=normalize(vec3(position.x,0.,position.z));
         vV=cameraPosition-w.xyz;
         gl_Position=projectionMatrix*viewMatrix*w;
@@ -794,17 +793,28 @@ export const draftMaterial = (blow: { value: number }) =>
     fragmentShader: `
       uniform float uTime,uEcl,uBlow;
       varying vec3 vW,vN,vV;
-      varying float vK,vA;
+      varying float vK;
       ${GL_NOISE}
       void main(){
-        float d=length(vV), a=vA/6.28318;
-        float twist=a*7.+vW.y*.022;
-        float t1=vn(vec2(twist*2., vW.y*.035-uTime*2.1)), t2=vn(vec2(twist*5.+3., vW.y*.07-uTime*3.4));
-        float thread=smoothstep(.55,.95,t1)*.8+smoothstep(.62,.98,t2)*.7;
-        float seam=smoothstep(0.,.04,a+.5)*smoothstep(.5,.46,a); // hides where the angle wraps
-        float pulse=pow(.5+.5*sin(vW.y*.12-uTime*5.),10.)*.35;
-        float edge=1.-abs(dot(vN, normalize(vec3(vV.x,0.,vV.z))));
-        float k=(thread*seam+pulse)*(.16+edge*edge*.9);
+        float d=length(vV), a=atan(vN.z,vN.x)/6.28318+.5;
+        // Ribbons of wind winding up the column: so many round it, each with a comet or two climbing it at its own pace. They
+        // are counted in whole numbers round the column, so nothing shows where the angle wraps.
+        float k=0.;
+        for(int i=0;i<3;i++){
+          float n=i==0?3.:i==1?5.:7., f=float(i);
+          float s=a*n+vW.y*(i==0?.062:i==1?.085:.15)+sin(vW.y*.06+uTime*.6+f*2.)*.25;
+          float id=mod(floor(s),n), r=h21(vec2(id,f*7.+3.));
+          float w=(i==0?.26:i==1?.12:.06)*(.6+.4*sin(vW.y*.11+r*40.))+d*n*.00004;
+          float up=fract(vW.y*(.013+r*.006)-uTime*(.34+f*.12+r*.16)+r*9.);
+          float tail=up*up*smoothstep(1.,.86,up);
+          k+=smoothstep(w,0.,abs(fract(s)-.5))*tail*(i==0?.26:i==1?.4:.5);
+        }
+        // seen edge on a tube shows a hard bright line. Air has no edge, so it thins out there instead
+        float face=abs(dot(vN, normalize(vec3(vV.x,0.,vV.z))));
+        // from far off the ribbons on the near and far side would cross into a lattice, so only the near ones are drawn there
+        float far=smoothstep(40.,110.,d);
+        if(!gl_FrontFacing) k*=1.-far;
+        k=k*smoothstep(0.,.45,face)*(1.+far*.5)+face*face*mix(.035,.075,far);
         k*=smoothstep(0.,.06,vK)*smoothstep(1.,.82,vK)*smoothstep(3.,16.,d)*exp(-d*.0026)*uBlow*step(vK, uBlow*1.02);
         gl_FragColor=vec4(mix(vec3(.55,1.5,1.45), vec3(1.2,.75,1.9), uEcl)*k, 1.);
       }
