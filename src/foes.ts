@@ -1,13 +1,15 @@
 /* SKYHENGE WARRIORS / foes.ts
-   What the crystals call up: flankers in the sky, rune turrets on the islands, plated brutes in the canyon.
+   What the crystals call up, all in the Sky Titan's image: its mask on wings (flanker), its head on a column (turret), and a
+   walking breastplate with its face for a shield (brute).
    Every foe belongs to a crystal. While it stands it keeps replacing them; when it breaks, they fall with it. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, damp, rand, seeded, smooth } from './config';
+import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { CANYON, CRYSTALS, TURRETS } from './layout';
-import { SURFACE, TIME, rayMaterial } from './textures';
+import { TIME, rayMaterial } from './textures';
 import { carveGeometry } from './bake';
-import { OBSIDIAN, PLATE, patinaMaterial } from './patina';
-import { GeoBatch, M, PropBatch, box, cyl } from './world';
+import { REGAL, patinaMaterial } from './patina';
+import { REGALIA, arc, carving, crown, gaze, gem, gemMaterial, jaw, mask, plate } from './titan';
+import { GeoBatch, M, PropBatch, cyl } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
 import type { CrystalField, PlayerSkiff, SentinelSquad } from './entities';
@@ -19,6 +21,8 @@ const _a = new THREE.Vector3(),
   _c = new THREE.Vector3(),
   _q = new THREE.Quaternion(),
   _m = new THREE.Matrix4(),
+  _r = new THREE.Quaternion(),
+  _e = new THREE.Euler(0, 0, 0, 'YXZ'),
   UP = new THREE.Vector3(0, 1, 0),
   AHEAD = new THREE.Vector3(0, 0, 1);
 const COUNT: Record<FoeKind, number> = { flanker: 2, turret: TURRETS.length, brute: 2 }; // never more than two flankers in the air
@@ -55,6 +59,10 @@ export class Foe {
   ang = 0;
   side = 1;
   born = 0;
+  /** Counters for how it is posed: how far into an attack, its wingbeat, its arms. */
+  act = 0;
+  beat = 0;
+  lift = 0;
 
   constructor(kind: FoeKind, i: number, parts: Prop[]) {
     this.kind = kind;
@@ -97,74 +105,103 @@ export class FoePack {
     this.squad = squad;
     this.fx = fx;
     this.audio = audio;
-    const rng = seeded(77),
-      obs = patinaMaterial('obsidian', { envMapIntensity: 2.3 }, OBSIDIAN, null, 'prop'),
-      batch = () => new GeoBatch(rng, SURFACE.obsidian.scale);
-    // flanker: a forward-swept knife of a thing
-    const wing = batch();
-    wing.add(new THREE.ConeGeometry(0.5, 3.4, 5), M(0, 0, 0.5, Math.PI / 2, 0, 0, 1, 1, 0.7), 0x241a3c, { jitter: 0.2 });
-    for (const s of [-1, 1]) {
-      wing.add(box(2.2, 0.12, 0.8), M(s * 1.15, 0.05, -0.2, 0, s * -0.55, s * 0.12), 0x5a3a78, { jitter: 0.2 });
-      wing.add(new THREE.ConeGeometry(0.16, 1.7, 4), M(s * 2.05, 0.18, 0.75, Math.PI / 2), 0xb98242, { jitter: 0.1 });
+    const obs = patinaMaterial('obsidian', { envMapIntensity: 2 }, REGAL, null, 'prop'),
+      two = patinaMaterial('obsidian', { envMapIntensity: 2, side: THREE.DoubleSide }, REGAL, null, 'prop'),
+      gilt = { gold: 1, jitter: 0.1 },
+      light = () => new GeoBatch(seeded(70), 1);
+    // flanker: the Titan's mask given wings. Two blades of feathers, a tail of plates, and a crown swept back by the wind
+    const herald = carving(71),
+      heraldU = light(),
+      face = M(0, 0.12, 0.35, 0, 0, 0, 0.92);
+    herald.add(new THREE.IcosahedronGeometry(0.9, 1), M(0, 0.2, -0.05, 0, 0, 0, 1.02, 1.1, 1), REGALIA.stone, { jitter: 0.2 });
+    mask(herald, face);
+    jaw(herald, face);
+    crown(herald, M(0, 0.05, 0.1, -0.75, 0, 0, 0.92), 5, 1.9, 1.05);
+    for (let i = 0; i < 3; i++)
+      plate(herald, [[-0.42, 0], [0.42, 0], [0.3, 0.9], [0, 1.5], [-0.3, 0.9]], M(0, 0.15 - i * 0.12, -0.7 - i * 0.85, -Math.PI / 2 - 0.12, 0, 0, 1 - i * 0.2), { deep: 0.2, rim: 0.12, colour: i % 2 ? REGALIA.stone : REGALIA.plate });
+    gaze(heraldU, face);
+    const wing = carving(72);
+    for (let i = 0; i < 4; i++) {
+      const L = [3.3, 2.9, 2.3, 1.6][i];
+      plate(wing, [[-0.24, 0], [0.26, 0], [0.42, L * 0.45], [0.1, L], [-0.34, L * 0.5]], M(0.35, 0.08 - i * 0.12, 0.15 - i * 0.3, -Math.PI / 2 + 0.5, 0, -1.35 - i * 0.24), { deep: 0.13, rim: 0.1, colour: i % 2 ? REGALIA.stone : REGALIA.lit });
     }
-    wing.add(box(0.12, 1, 0.9), M(0, 0.5, -1), 0x8d3a5c);
-    // turret: a carved plinth with a turning head
-    const plinth = batch();
-    plinth.add(cyl(1.5, 2, 1.1, 6), M(0, 0.4, 0), 0x3b3058, { rough: 0.1, jitter: 0.15 });
-    plinth.add(cyl(0.8, 1.3, 1.5, 6), M(0, 1.6, 0), 0x2a2144, { jitter: 0.15 });
-    const head = batch();
-    head.add(new THREE.OctahedronGeometry(1.15, 0), M(0, 0, 0, 0, 0, 0, 1, 0.9, 1.1), 0x241a3c, { jitter: 0.2 });
-    for (const s of [-1, 1]) head.add(box(0.3, 0.5, 3), M(s * 0.72, 0, 1), 0xb98242, { jitter: 0.12 });
-    // brute: a slab-shouldered hulk behind a plate as wide as itself
-    const hulk = batch();
-    hulk.add(new THREE.DodecahedronGeometry(2.3, 0), M(0, 0, 0, 0.2, 0.3, 0, 1.1, 1, 1.1), 0x2b1a2c, { rough: 0.2, jitter: 0.2 });
-    for (const s of [-1, 1]) {
-      hulk.add(new THREE.DodecahedronGeometry(1.25, 0), M(s * 2.5, 0.9, -0.1), 0x3a2432, { rough: 0.15, jitter: 0.2 });
-      hulk.add(new THREE.ConeGeometry(0.6, 2.6, 5), M(s * 1.4, -2.2, -0.3, Math.PI), 0x1d1224, { jitter: 0.2 });
-      hulk.add(new THREE.ConeGeometry(0.4, 1.9, 5), M(s * 1.6, 2.4, -0.6, -0.5, 0, s * -0.4), 0xb98242, { jitter: 0.1 });
+    wing.add(new THREE.OctahedronGeometry(1, 0), M(0.4, 0.08, 0, 0, 0, 0, 0.36, 0.3, 0.6), 0xffffff, gilt);
+    // turret: a great carved head of the Titan on a broken column. It opens its mouth to fire
+    const plinth = carving(73);
+    plinth.add(cyl(1.75, 2.05, 0.6, 8), M(0, 0.1, 0), REGALIA.stone, { jitter: 0.15 });
+    plinth.add(cyl(1.62, 1.62, 0.2, 8), M(0, 0.5, 0), 0xffffff, gilt);
+    plinth.add(cyl(1.0, 1.25, 1.2, 8), M(0, 1.15, 0), REGALIA.deep, { jitter: 0.2 });
+    for (let i = 0; i < 6; i++) plate(plinth, [[-0.5, 0], [0.5, 0], [0.62, 0.55], [0, 1.0], [-0.62, 0.55]], M(0, 0, 0, 0, (i / 6) * TAU).multiply(M(0, 0.35, 1.6, 0.25)), { deep: 0.2, rim: 0.13, colour: i % 2 ? REGALIA.stone : REGALIA.plate });
+    const head = carving(74),
+      jaws = carving(75),
+      headU = light(),
+      big = M(0, 0.05, -0.1, 0, 0, 0, 1.12);
+    head.add(new THREE.IcosahedronGeometry(1.1, 1), M(0, 0.4, -0.5, 0, 0, 0, 1.12, 1.35, 0.95), REGALIA.stone, { jitter: 0.2 });
+    mask(head, big);
+    head.add(cyl(1.27, 1.24, 0.28, 10), M(0, 1.42, -0.5, -0.1, 0, 0, 1, 1, 0.92), 0xffffff, gilt);
+    crown(head, big, 5, 1.7, 1.3);
+    for (const k of [-1, 1]) plate(head, [[0, -1.1], [0.5, -0.5], [0.75, 1.1], [0.25, 1.9], [-0.3, 0.9], [-0.35, -0.5]], big.clone().multiply(M(k * 1.12, -0.1, -0.35, -0.2, k * 1.35, 0)), { deep: 0.16, rim: 0.1, colour: REGALIA.plate });
+    jaw(jaws, big);
+    gaze(headU, big, true);
+    // brute: a walking breastplate. Shoulders, two hammer arms and the heart, behind a mask as wide as itself
+    const hulk = carving(76),
+      maul = carving(77);
+    hulk.add(new THREE.DodecahedronGeometry(2.1, 0), M(0, 0.1, -0.6, 0.2, 0.3, 0, 1.15, 1.05, 0.85), REGALIA.stone, { jitter: 0.2 });
+    for (const k of [-1, 1]) {
+      arc(hulk, 2.0, 0.6, 0.4, k > 0 ? -1.9 : Math.PI + 0.3, k > 0 ? -0.3 : Math.PI + 1.9, 0xffffff, { gold: 1, n: 7, taper: 0.8, mat: M(0, 0.9, 0, Math.PI / 2, 0, 0, 1, 1.15, 1) });
+      arc(hulk, 1.8, 0.6, 0.4, k > 0 ? -1.9 : Math.PI + 0.3, k > 0 ? -0.3 : Math.PI + 1.9, REGALIA.lit, { n: 7, taper: 0.8, mat: M(0, -0.7, 0, Math.PI / 2, 0, 0, 1, 1.15, 1) });
+      for (let i = 0; i < 2; i++) plate(hulk, [[-1.1, -0.9], [1.1, -0.9], [1.3, 0.4], [0.4, 1.2], [-0.4, 1.2], [-1.3, 0.4]], M(k * (2.5 + i * 0.5), 1.5 - i * 0.7, -0.3, 0, k * 1.35, 0, 1.05).multiply(M(0, 0, 0, -0.55 + i * 0.35)), { deep: 0.45, rim: 0.24, colour: i ? REGALIA.stone : REGALIA.plate });
+      hulk.add(new THREE.ConeGeometry(0.34, 2.4, 4), M(k * 2.3, 2.9, -0.4, 0, 0, k * -0.32), 0xffffff, gilt);
+      plate(hulk, [[-0.7, 0], [0.7, 0], [0.6, -1.4], [0, -2.9], [-0.6, -1.4]], M(k * 1.0, -1.3, 0.2, 0.1, k * 0.35, k * 0.1), { deep: 0.3, rim: 0.18 });
     }
-    // the plate: nine riveted slabs curved round its front
-    const slab = batch();
-    for (let r = -1; r <= 1; r++)
-      for (let c = -1; c <= 1; c++) {
-        const a = c * 0.5,
-          e = r * 0.42;
-        slab.add(
-          box(r ? 1.6 : 1.85, r ? 1.45 : 1.6, 0.34),
-          M(Math.sin(a) * Math.cos(e) * 4, Math.sin(e) * 4.1, Math.cos(a) * Math.cos(e) * 4, -e, a),
-          r === 0 && c === 0 ? 0xd9a04c : 0x9a6a3a,
-          { rough: 0.05, jitter: 0.12, ao: 0.15 },
-        );
-        slab.add(
-          new THREE.OctahedronGeometry(0.2, 0),
-          M(Math.sin(a) * Math.cos(e) * 4.24, Math.sin(e) * 4.34, Math.cos(a) * Math.cos(e) * 4.24),
-          0xffd58a,
-        );
+    crown(hulk, M(0, 0.6, -0.4, -0.1, 0, 0, 1.15), 5, 1.7, 0.9);
+    // an arm ends in a block of stone, not a hand: that is the Titan's own
+    maul.add(new THREE.DodecahedronGeometry(0.62, 0), M(0, 1.5, 0), REGALIA.deep, { jitter: 0.2 });
+    maul.add(cyl(0.5, 0.66, 1.3, 6), M(0, 0.75, 0), REGALIA.stone, { jitter: 0.2 });
+    maul.add(new THREE.BoxGeometry(1.7, 1.7, 1.9), M(0, -0.6, 0, 0, 0.0), REGALIA.stone, { jitter: 0.2 });
+    for (let i = 0; i < 4; i++) plate(maul, [[-0.86, -0.9], [0.86, -0.9], [0.86, 0.7], [0.5, 0.95], [-0.5, 0.95], [-0.86, 0.7]], M(0, 0, 0, 0, (i / 4) * TAU).multiply(M(0, -0.6, i % 2 ? 0.86 : 0.96)), { deep: 0.22, rim: 0.2, colour: REGALIA.plate });
+    for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) maul.add(new THREE.ConeGeometry(0.32, 1, 4), M(x, -1.8, z, Math.PI), 0xffffff, gilt);
+    // the shield it carries: the mask again, twice life size, in a frame of worn bronze plates
+    const FLAP: [number, number][] = [[-0.95, -0.8], [0.7, -0.95], [1.5, 0], [0.7, 0.95], [-0.95, 0.8]],
+      slab = carving(79),
+      slabU = light();
+    mask(slab, M(0, 0.35, 1.75, 0, 0, 0, 2.05, 1.9, 1.7));
+    gaze(slabU, M(0, 0.35, 1.75, 0, 0, 0, 2.05, 1.9, 1.7));
+    jaw(slab, M(0, 0.45, 1.75, 0, 0, 0, 2.05, 1.6, 1.7));
+    for (const k of [-1, 1])
+      for (let i = 0; i < 3; i++) {
+        const a = 0.62 - i * 0.62;
+        plate(slab, k > 0 ? FLAP : FLAP.map(([x, y]) => [-x, y] as const).reverse(), M(k * 2.65, 0.2 + Math.sin(a) * 2.7, 2.35 - Math.abs(i - 1) * 0.25, -a * 0.5, k * 0.65, 0), { deep: 0.24, rim: 0.2, colour: i === 1 ? REGALIA.lit : REGALIA.plate });
       }
-    const eye = new THREE.IcosahedronGeometry(0.4, 1),
-      n = COUNT.flanker + COUNT.turret + COUNT.brute;
-    const wings = new PropBatch(scene, carveGeometry(wing.build(), 0.12), obs, COUNT.flanker, { shadow: true }),
-      plinths = new PropBatch(scene, carveGeometry(plinth.build(), 0.16), obs, COUNT.turret, { shadow: true }),
-      heads = new PropBatch(scene, carveGeometry(head.build(), 0.14), obs, COUNT.turret, { shadow: true }),
-      hulks = new PropBatch(scene, carveGeometry(hulk.build(), 0.22), obs, COUNT.brute, { shadow: true }),
+    const glow = () => new THREE.MeshBasicMaterial();
+    const wings = new PropBatch(scene, carveGeometry(wing.build(), 0.08), two, COUNT.flanker * 2, { shadow: true }),
+      heralds = new PropBatch(scene, carveGeometry(herald.build(), 0.08), obs, COUNT.flanker, { shadow: true }),
+      heraldEyes = new PropBatch(scene, heraldU.build(), glow(), COUNT.flanker, { tint: true }),
+      plinths = new PropBatch(scene, carveGeometry(plinth.build(), 0.12), obs, COUNT.turret, { shadow: true }),
+      heads = new PropBatch(scene, carveGeometry(head.build(), 0.09), obs, COUNT.turret, { shadow: true }),
+      jawsB = new PropBatch(scene, carveGeometry(jaws.build(), 0.09), obs, COUNT.turret, { shadow: true }),
+      headEyes = new PropBatch(scene, headU.build(), glow(), COUNT.turret, { tint: true }),
+      hulks = new PropBatch(scene, carveGeometry(hulk.build(), 0.18), obs, COUNT.brute, { shadow: true }),
+      mauls = new PropBatch(scene, carveGeometry(maul.build(), 0.14), obs, COUNT.brute * 2, { shadow: true }),
+      slabEyes = new PropBatch(scene, slabU.build(), glow(), COUNT.brute, { tint: true }),
+      hearts = new PropBatch(scene, gem(1.45, 6, 12, 0), gemMaterial(), COUNT.brute, { tint: true }),
       plates = new PropBatch(
         scene,
         carveGeometry(slab.build(), 0.14),
-        patinaMaterial('metal', { metalness: 0.75, envMapIntensity: 1.6 }, PLATE, null, 'prop'),
+        obs,
         COUNT.brute,
         {
           shadow: true,
           tint: true,
         },
       ),
-      eyes = new PropBatch(scene, eye, new THREE.MeshBasicMaterial(), n, { tint: true }),
       line = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
     line.rotateX(Math.PI / 2);
     line.translate(0, 0, 0.5);
     const lines = new PropBatch(scene, line, rayMaterial(), COUNT.turret, { order: 2, data: { aK: 3 } });
-    for (let i = 0; i < COUNT.flanker; i++) this.list.push(new Foe('flanker', i, [wings.add(), eyes.add()]));
-    for (let i = 0; i < COUNT.turret; i++) this.list.push(new Foe('turret', i, [heads.add(), eyes.add(), plinths.add()]));
-    for (let i = 0; i < COUNT.brute; i++) this.list.push(new Foe('brute', i, [hulks.add(), eyes.add(), plates.add()]));
+    for (let i = 0; i < COUNT.flanker; i++) this.list.push(new Foe('flanker', i, [heralds.add(), heraldEyes.add(), wings.add(), wings.add()]));
+    for (let i = 0; i < COUNT.turret; i++) this.list.push(new Foe('turret', i, [heads.add(), headEyes.add(), plinths.add(), jawsB.add()]));
+    for (let i = 0; i < COUNT.brute; i++) this.list.push(new Foe('brute', i, [hulks.add(), hearts.add(), plates.add(), mauls.add(), mauls.add(), slabEyes.add()]));
     this.rays = Array.from({ length: COUNT.turret }, () => lines.add());
     this.reset();
   }
@@ -218,7 +255,7 @@ export class FoePack {
     f.cool = rand(1.2, 2.4);
     f.ang = rand(TAU);
     f.side = Math.random() < 0.5 ? -1 : 1;
-    f.born = 0;
+    f.born = f.act = f.lift = 0;
     f.pos.copy(at);
     f.vel.set(rand(-12, 12), 10, rand(-12, 12));
     f.face.set(Math.sin(f.ang), 0, Math.cos(f.ang));
@@ -267,7 +304,7 @@ export class FoePack {
       if (f.kind === 'flanker') this.flank(f, dt, skiff, near);
       else if (f.kind === 'turret') this.watch(f, dt, skiff, near, game);
       else this.trudge(f, dt, skiff, near, game);
-      this.pose(f);
+      this.pose(f, dt);
     }
   }
   /** Turns `f.face` toward a direction at a limited rate. */
@@ -464,30 +501,64 @@ export class FoePack {
     f.cool = rand(2.6, 3.8);
   }
 
-  private pose(f: Foe) {
-    const [body, eye, extra] = f.parts,
+  private pose(f: Foe, dt: number) {
+    const [body, eye, extra, more, last, stare] = f.parts,
       t = TIME.value,
-      k = smooth(0, 1, f.born);
+      k = smooth(0, 1, f.born),
+      aiming = f.state === 'aim';
     _m.lookAt(_a.copy(f.pos).add(f.face), f.pos, UP);
     _q.setFromRotationMatrix(_m);
     body.position.copy(f.pos);
     body.quaternion.copy(_q);
-    body.scale.setScalar(k * (f.kind === 'brute' ? 1 : 1.25));
+    const size = k * (f.kind === 'brute' ? 1.1 : f.kind === 'turret' ? 1.35 : 1.5);
+    body.scale.setScalar(size);
     if (f.kind === 'flanker') body.rotateZ(clamp((f.vel.x * f.face.z - f.vel.z * f.face.x) * -0.02, -1.1, 1.1)); // banks into its slide
-    const glow = 1.1 + Math.sin(t * 5 + f.i) * 0.3 + f.hit * 3.5 + (f.state === 'aim' ? 2.5 : 0);
-    eye.tint.setRGB(1.5 * glow, 0.12 * glow, 0.26 * glow);
-    eye.position.copy(f.pos).addScaledVector(f.face, f.kind === 'brute' ? 2.2 : f.kind === 'turret' ? 1.2 : 1.1);
-    eye.scale.setScalar(k * (f.kind === 'brute' ? 1.9 : f.kind === 'turret' ? 1.35 : 0.85));
-    if (f.kind === 'turret') {
+    const glow = 0.85 + Math.sin(t * 5 + f.i) * 0.15 + f.hit * 1.8 + (aiming ? 0.9 : 0);
+    eye.tint.setRGB(2.3 * glow, 0.28 * glow, 0.95 * glow);
+    eye.position.copy(f.pos);
+    eye.quaternion.copy(body.quaternion);
+    eye.scale.setScalar(size);
+    // `act` is how far it has got with whatever it is about to do; it eases there and back
+    f.act = damp(f.act, aiming || f.state === 'fire' ? 1 : 0, aiming ? 5 : 9, dt);
+    if (f.kind === 'flanker') {
+      // long strokes while it circles, wings thrown up and forward while it takes aim
+      f.beat += dt * (5.5 - f.act * 3);
+      for (const [p, s] of [[extra, 1], [more, -1]] as const) {
+        const up = lerp(Math.sin(f.beat) * 0.42 + 0.1, 0.75, f.act);
+        p.position.set(s * 0.45, 0.1, 0).multiplyScalar(size).applyQuaternion(body.quaternion).add(f.pos);
+        p.quaternion.copy(body.quaternion).multiply(_r.setFromEuler(_e.set(0, -s * f.act * 0.55, s * up)));
+        p.scale.set(s * size, size, size);
+      }
+    } else if (f.kind === 'turret') {
       extra.position.set(f.pos.x, f.pos.y - 3.1, f.pos.z);
-      extra.scale.setScalar(k * 1.25);
-    } else if (f.kind === 'brute') {
-      extra.visible = f.sh > 0;
+      extra.scale.setScalar(size);
+      more.position.set(0, 0.06 - f.act * 0.62, -f.act * 0.1).multiplyScalar(size).applyQuaternion(_q).add(f.pos);
+      more.quaternion.copy(_q).multiply(_r.setFromEuler(_e.set(f.act * 0.3, 0, 0)));
+      more.scale.setScalar(size);
+    } else {
+      eye.position.addScaledVector(f.face, 1.5);
+      eye.quaternion.copy(_q).multiply(_r.setFromEuler(_e.set(0, t * 1.2, 0)));
+      eye.scale.setScalar(size * (0.95 + f.act * 0.25));
+      // both arms go up over its head for a slam; for a volley they are drawn back, then driven forward
+      const slam = f.state === 'fire' ? smooth(0, 0.5, f.t) : 0;
+      f.lift = damp(f.lift, slam, slam ? 12 : 20, dt);
+      for (const [p, s] of [[more, 1], [last, -1]] as const) {
+        const sway = Math.sin(t * 1.7 + s + f.i) * 0.12,
+          pull = aiming ? f.act : 0;
+        p.position.set(s * (3.45 - f.lift * 0.8), -0.5 + f.lift * 4.6 + sway * 2, 0.4 - pull * 1.8 + f.lift * 0.6).multiplyScalar(size).applyQuaternion(_q).add(f.pos);
+        p.quaternion.copy(_q).multiply(_r.setFromEuler(_e.set(-0.35 + pull * 0.7 - f.lift * 2.3 + sway, 0, s * 0.18)));
+        p.scale.setScalar(size);
+      }
+      extra.visible = stare.visible = f.sh > 0;
+      stare.position.copy(f.pos);
+      stare.quaternion.copy(_q);
+      stare.scale.setScalar(size);
+      stare.tint.copy(eye.tint);
       extra.position.copy(f.pos);
       extra.quaternion.copy(_q);
-      extra.scale.setScalar(k);
+      extra.scale.setScalar(size);
       const worn = f.sh / CFG.brutePlate; // darkens as it wears through, flares when struck
-      extra.tint.setRGB(0.55 + worn * 0.6 + f.hit * 2.4, 0.4 + worn * 0.7 + f.hit * 1.1, 0.35 + worn * 0.7 + f.hit * 0.3);
+      extra.tint.setRGB(0.5 + worn * 0.5 + f.hit * 1.8, 0.32 + worn * 0.68 + f.hit * 0.9, 0.3 + worn * 0.7 + f.hit * 0.9);
     }
   }
 }

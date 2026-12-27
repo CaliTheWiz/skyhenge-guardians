@@ -5,7 +5,8 @@
      gold    its regalia: masks, crowns, knuckle bands and claws
      pink    light from inside, and always the place to shoot
      blue    the daylight sky it stole: worn as a cloak, and caught in the heart of every crystal
-     the grip and the mask are its two signs: something of its always has one or the other
+     its signs are the mask, the crown of horns and the broken wheel: something of its always has one of them. Only the Titan
+     itself has hands
    Everything here faces +z. Hands point their fingers up +y with the palm toward +z. */
 import * as THREE from 'three';
 import { TAU, lerp, seeded } from './config';
@@ -59,12 +60,13 @@ export function plate(
     mid = put(cx, cy, deep * 1.25),
     rear = put(cx, cy, -deep * 0.5),
     face = new THREE.Color(colour),
-    dark = new THREE.Color(REGALIA.deep);
+    dark = new THREE.Color(REGALIA.deep),
+    bevel = gold ? new THREE.Color(0xffffff) : face;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     b.tri(mid, inset[i], inset[j], _k.copy(face).multiplyScalar(0.9 + 0.2 * b.rng()));
-    b.tri(inset[i], edge[i], edge[j], face, gold);
-    b.tri(inset[i], edge[j], inset[j], face, gold);
+    b.tri(inset[i], edge[i], edge[j], bevel, gold);
+    b.tri(inset[i], edge[j], inset[j], bevel, gold);
     b.tri(edge[i], back[i], back[j], dark);
     b.tri(edge[i], back[j], edge[j], dark);
     b.tri(rear, back[j], back[i], dark);
@@ -140,20 +142,29 @@ const MASK: readonly (readonly [Point, Point, Point])[] = [
 ];
 const at = (p: readonly number[], s: number, m: THREE.Matrix4) => V(p[0] * s, p[1], p[2]).applyMatrix4(m);
 /** Its face, from the brow to the upper lip, in gold. About 2 across. */
-export function mask(b: GeoBatch, m: THREE.Matrix4) {
-  const c = new THREE.Color(0xffffff);
+export function mask(b: GeoBatch, m: THREE.Matrix4, gold = 1, colour = 0xffffff) {
+  const c = new THREE.Color(colour);
   for (const s of [1, -1])
     for (const [p, q, r] of MASK) {
       const A = at(FACE[p], s, m),
         B = at(FACE[q], s, m),
         C = at(FACE[r], s, m);
-      if (s > 0) b.tri(A, B, C, c, 1);
-      else b.tri(A, C, B, c, 1);
+      if (s > 0) b.tri(A, B, C, c, gold);
+      else b.tri(A, C, B, c, gold);
     }
+  // inlay: a dark tear down each cheek, a ridge of stone up the brow
+  const ink = new THREE.Color(REGALIA.deep);
+  for (const s of [1, -1]) {
+    const q = [[0.44, 0.13, 0.76], [0.64, 0.1, 0.74], [0.5, -0.74, 0.62]].map(p => at(p, s, m)),
+      r = [[0.3, 0.72, 1.0], [0.88, 1.02, 0.42], [0.62, 1.22, 0.52]].map(p => at(p, s, m));
+    for (const t of [q, r]) s > 0 ? b.tri(t[0], t[2], t[1], ink) : b.tri(t[0], t[1], t[2], ink);
+    if (s > 0) b.tri(r[0], r[1], r[2], ink);
+    else b.tri(r[0], r[2], r[1], ink);
+  }
 }
 /** Its jaw and long plaited beard, hung from (0, -0.45, 0.2) so that it can drop open. */
-export function jaw(b: GeoBatch, m: THREE.Matrix4) {
-  const c = new THREE.Color(0xffffff),
+export function jaw(b: GeoBatch, m: THREE.Matrix4, metal = 1, colour = 0xffffff) {
+  const c = new THREE.Color(colour),
     dark = new THREE.Color(REGALIA.stone),
     P = {
       a: [0, -0.62, 0.94], b: [0.38, -0.66, 0.72], c: [0.78, -0.72, 0.16], d: [0, -1.02, 1.04], e: [0.36, -1.12, 0.7],
@@ -167,9 +178,10 @@ export function jaw(b: GeoBatch, m: THREE.Matrix4) {
       const A = at(P[p], s, m),
         B = at(P[q], s, m),
         C = at(P[r], s, m),
-        gold = r === 'j' ? 0 : 1;
-      if (s > 0) b.tri(A, B, C, gold ? c : dark, gold);
-      else b.tri(A, C, B, gold ? c : dark, gold);
+        gold = r === 'j' ? 0 : metal,
+        k = r === 'j' ? dark : c;
+      if (s > 0) b.tri(A, B, C, k, gold);
+      else b.tri(A, C, B, k, gold);
     }
 }
 /** The light behind the mask: two slits for eyes, and the mouth when `mouth` is set. */
@@ -181,6 +193,7 @@ export function gaze(u: GeoBatch, m: THREE.Matrix4, mouth = false) {
     u.tri(q[0], q[1], q[2], c);
     u.tri(q[0], q[2], q[3], c);
   }
+  u.add(oct(), m.clone().multiply(M(0, 1.02, 0.8, -0.35, 0, 0, 0.1, 0.27, 0.08)), 0xffffff); // and the sign on its brow
   if (mouth) u.add(box(0.72, 0.62, 0.5), m.clone().multiply(M(0, -0.74, 0.24)), 0xffffff);
 }
 /** Spires standing round the brow, tallest in the middle, from a gold band. */
@@ -267,6 +280,57 @@ export function hand(b: GeoBatch, seal: GeoBatch | null, m: THREE.Matrix4, curl:
 /* ---------------------------------------------------------------------
    WHAT IT STOLE
    --------------------------------------------------------------------- */
+/** One horn of its crown, standing on y and curling in over whatever it guards. About 3.8 tall. */
+export const HORN: Outline = [[-0.42, -0.5], [0.42, -0.5], [0.62, 0.6], [0.3, 2.3], [0, 3.3], [-0.3, 2.3], [-0.62, 0.6]];
+export const hornCurl = (v: THREE.Vector3) => void (v.z += 0.5 - (v.y - 0.7) ** 2 * 0.17);
+
+/** The setting a crystal stands in: a crown of five horns on a spiked root, and two broken arcs of the wheel round it. Every
+    corner also says which way its piece flies when the crystal cracks (`aDir`). */
+export function setting() {
+  const pos: number[] = [],
+    col: number[] = [],
+    dir: number[] = [],
+    gold: number[] = [];
+  const add = (seed: number, d: THREE.Vector3, make: (b: GeoBatch) => void) => {
+    const b = carving(seed);
+    make(b);
+    for (let i = 0; i < b.pos.length; i += 3) dir.push(d.x, d.y, d.z);
+    for (const v of b.pos) pos.push(v);
+    for (const v of b.col) col.push(v);
+    for (const v of b.gold) gold.push(v);
+  };
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU,
+      out = V(Math.sin(a), 0.15 * (i % 2 ? 1 : -1), Math.cos(a));
+    add(610 + i, out, b => {
+      const turn = M(0, 0, 0, 0, a);
+      plate(b, HORN.map(([x, y]) => [x * 1.05, y * 1.22] as const), turn.clone().multiply(M(0, -2.5, 1.45)), { deep: 0.36, rim: 0.2, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: v => void (v.z += 0.62 - (v.y - 1) ** 2 * 0.13) });
+      b.add(oct(), turn.clone().multiply(M(0, -2.75, 1.7, 0.3, 0, 0, 0.42, 0.7, 0.42)), 0xffffff, GOLD);
+    });
+  }
+  add(620, V(0.02, -0.6, 0.02), b => {
+    b.add(cyl(1.75, 1.15, 0.8, 10), M(0, -3.05, 0), REGALIA.stone, { jitter: 0.15 });
+    b.add(cyl(1.86, 1.86, 0.26, 10), M(0, -2.62, 0), 0xffffff, GOLD);
+    b.add(new THREE.ConeGeometry(1.1, 2.3, 6), M(0, -4.5, 0, Math.PI), REGALIA.deep, { jitter: 0.25 });
+    for (let i = 0; i < 5; i++) b.add(new THREE.ConeGeometry(0.24, 1.5, 4), M(Math.sin((i + 0.5) / 5 * TAU) * 1.45, -3.7, Math.cos((i + 0.5) / 5 * TAU) * 1.45, 0, ((i + 0.5) / 5) * TAU).multiply(M(0, 0, 0, Math.PI - 0.35)), 0xffffff, GOLD);
+  });
+  for (const [i, s] of [1, -1].entries())
+    add(630 + i, V(s * 0.8, 0.5, s * 0.5), b => {
+      const at = M(0, 0.1, 0, Math.PI / 2 + 0.22, 0, 0.1);
+      arc(b, 3.15, 0.42, 0.17, i * Math.PI + 0.2, i * Math.PI + 2.7, 0xffffff, { gold: 1, n: 14, mat: at });
+      for (let q = 0; q < 4; q++) {
+        const e = i * Math.PI + 0.62 + q * 0.55;
+        plate(b, [[-0.16, 0], [0.16, 0], [0, 0.85]], at.clone().multiply(M(Math.cos(e) * 3.3, Math.sin(e) * 3.3, 0, 0, 0, e - Math.PI / 2)), { deep: 0.14, rim: 0.05, colour: REGALIA.lit });
+      }
+    });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3));
+  g.userData.gold = Float32Array.from(gold);
+  return g;
+}
+
 /** Daylight, looked up by the way you are looking, so whatever wears it is a window rather than a painted surface. */
 const GL_DAY = /* glsl */ `
   vec3 daylight(vec3 d, float t){

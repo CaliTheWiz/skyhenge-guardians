@@ -2473,6 +2473,11 @@ export class GameManager {
   shatter(c: Crystal, ram?: boolean) {
     this.crystals.kill(c);
     this.fx.shatter(c.pos.x, c.pos.y, c.pos.z, this.skiff.vel.x, this.skiff.vel.z, this.shotDir);
+    // the piece of sky shut inside it goes home
+    for (let i = 0; i < 44; i++) {
+      const w = rand(0, 1);
+      this.fx.spark(c.pos.x + rand(-1.6, 1.6), c.pos.y + rand(-2, 3), c.pos.z + rand(-1.6, 1.6), rand(-5, 5), rand(24, 96), rand(-5, 5), rand(0.7, 1.7), rand(0.14, 0.36), 0.5 + w * 1.6, 1.5 + w * 0.9, 3.4, 0, 0.5);
+    }
     this.audio.boom(c.pos.x, c.pos.z);
     this.wave(c.pos, 1);
     this.hitstop = CFG.hitstop;

@@ -12,7 +12,7 @@ import { TIME, beamMaterial, beamPathMaterial } from './textures';
 import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
-import { BONES, FINGERS, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, jaw, mask, palm, plate } from './titan';
+import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate } from './titan';
 import { GeoBatch, M, PropBatch, cyl, loft, spinQuat } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
@@ -26,7 +26,6 @@ const _v1 = new THREE.Vector3(),
   _m1 = new THREE.Matrix4(),
   _c1 = new THREE.Color();
 const oct = () => new THREE.OctahedronGeometry(1, 0);
-type Outline2 = [number, number][];
 type Spot = readonly [x: number, y: number, z: number];
 /** Over the main island: where it rises, and where it makes its last stand. */
 const ALTAR: Spot = [0, 72, -17];
@@ -421,22 +420,20 @@ export class AetherWarden {
     const pg = carving(4280, 0.14),
       cg = carving(4281, 0.14),
       pu = new GeoBatch(rng, 0.14);
-    // an anchor is a crown of its own closed over a crystal: four horns above, four below. Cracked, they burst apart
-    for (let i = 0; i < 8; i++) {
-      const up = i < 4 ? 1 : -1,
-        a = ((i % 4) / 4) * TAU + (up > 0 ? 0 : Math.PI / 4),
-        horn: Outline2 = [[-0.42, -0.5], [0.42, -0.5], [0.62, 0.6], [0.3, 2.3], [0, 3.3], [-0.3, 2.3], [-0.62, 0.6]],
-        turn = M(0, 0, 0, up > 0 ? 0 : Math.PI, a),
-        curl = (v: THREE.Vector3) => void (v.z += 0.5 - (v.y - 0.7) ** 2 * 0.17);
-      plate(pg, horn, turn.clone().multiply(M(0, 0.1, 0.95)), { deep: 0.3, rim: 0.15, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: curl });
-      if (i % 3) plate(cg, horn, turn.clone().multiply(M(0, 0.7, 1.75, 0.5, 0, (i % 2 ? 1 : -1) * 0.3)), { deep: 0.3, rim: 0.15, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: curl });
+    // an anchor is a crown of its own closed over a crystal: three horns above, three below. Cracked, they burst apart
+    for (let i = 0; i < 6; i++) {
+      const up = i < 3 ? 1 : -1,
+        a = ((i % 3) / 3) * TAU + (up > 0 ? 0 : Math.PI / 3),
+        turn = M(0, 0, 0, up > 0 ? 0 : Math.PI, a);
+      plate(pg, HORN, turn.clone().multiply(M(0, 0.1, 0.95)), { deep: 0.3, rim: 0.15, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: hornCurl });
+      if (i % 5) plate(cg, HORN, turn.clone().multiply(M(0, 0.7, 1.75, 0.5, 0, (i % 2 ? 1 : -1) * 0.3)), { deep: 0.3, rim: 0.15, colour: i % 2 ? REGALIA.stone : REGALIA.plate, bend: hornCurl });
     }
     pg.add(new THREE.TorusGeometry(1.62, 0.2, 4, 12), M(0, 0, 0, Math.PI / 2), 0xffffff, { gold: 1 });
     pu.add(new THREE.TorusGeometry(2.05, 0.07, 4, 24), M(0, 0, 0, Math.PI / 2), 0xffffff);
     const pG = carveGeometry(pg.build(), 0.14),
       pU = pu.build(),
       pC = carveGeometry(cg.build(), 0.14),
-      hG = gem(2.1, 6, 21, 0),
+      hG = gem(1.75, 6, 21, 0).scale(1.12, 1.12, 1.12),
       hM = gemMaterial();
     hM.uniforms.uTint.value.setRGB(3.2, 0.45, 1.35);
     const beamG = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
@@ -647,14 +644,17 @@ export class AetherWarden {
       n.cool = 1.5 + n.i * 0.7;
       n.cracked = false;
       n.whole.visible = true;
-      n.split.visible = n.heart.visible = false;
+      n.split.visible = false;
+      n.heart.visible = true;
+      n.heart.scale.setScalar(0.9);
+      n.heart.rotation.set(0, 0, 0);
       n.g.visible = true;
     }
   }
   crackNode(n: WardenNode) {
     n.cracked = true;
     n.whole.visible = false;
-    n.split.visible = n.heart.visible = true;
+    n.split.visible = true;
   }
   /** Returns true when that was the last one. */
   loseNode(n: WardenNode) {

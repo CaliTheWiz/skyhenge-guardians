@@ -27,6 +27,76 @@ const TITAN = {
 /** The game's own camera, a set distance from the Titan. */
 const FLIGHT = { far: { go: 'anchors', wait: 60, from: 105 }, near: { go: 'last', wait: 200, from: 62 } };
 
+/** Its servants and crystals, close to. who: which one. do: what to set on it first. off: the camera, from in front of it. */
+const SMALL = {
+  sentinel: { who: 'drone', off: [2.2, 1, 7] },
+  sentinelAim: { who: 'drone', do: 'charge', off: [2.2, 1, 7] },
+  flanker: { who: 'flanker', off: [3, 1.6, 8] },
+  flankerAim: { who: 'flanker', do: 'aim', off: [-3, 1.6, 8] },
+  turret: { who: 'turret', off: [3, 0.8, 8.5] },
+  turretAim: { who: 'turret', do: 'aim', off: [-2.5, 0.4, 7] },
+  brute: { who: 'brute', off: [3.5, 1.5, 12] },
+  bruteBare: { who: 'brute', do: 'bare', off: [-3.5, 1.5, 12] },
+  bruteSlam: { who: 'brute', do: 'slam', off: [4, 0, 14] },
+  crystal: { who: 'crystal', off: [2, 1.5, 15] },
+  crystalCracked: { who: 'crystal', do: 'crack', off: [2, 1.5, 15] },
+  crystalSky: { who: 'crystal', n: 7, off: [3, 2, 60] },
+  anchor: { who: 'node', off: [4, 2, 20] },
+};
+const poseSmall = v => {
+  Math.random = () => 0.5;
+  game.checkpoint = { score: 0, at: v.who === 'node' ? 'warden' : 'islands' };
+  game.start(true);
+  const s = game.skiff,
+    c = game.camera,
+    at = { x: 0, y: 0, z: 0 },
+    [ox, oy, oz] = v.off;
+  const tick = n => {
+    for (let i = 0; i < n; i++) ((s.safe = 9), (s.hull = s.st.hull), game.tick(1 / 60));
+  };
+  let f;
+  tick(150);
+  if (v.who === 'node') ((game.warden.t = 9), tick(330), (f = game.warden.nodes[1]));
+  else if (v.who === 'crystal') f = game.crystals.list[v.n ?? 5];
+  else if (v.who === 'drone') f = game.drones.list.find(d => d.alive);
+  else {
+    f = game.foes.list.find(q => q.kind === v.who && q.alive) ?? game.foes.list.find(q => q.kind === v.who);
+    if (!f.alive) game.foes.raise(f, 7, { x: 84, y: 150, z: 42, clone() {} });
+  }
+  const spot = f.pos.clone();
+  if (v.who === 'brute' || v.who === 'flanker') spot.set(-6, 26, 72);
+  const n = v.do === 'slam' ? 34 : v.do ? 50 : 90;
+  for (let i = 0; i < n; i++) {
+    if (f.kind !== 'node' && f.kind !== 'crystal') f.pos.copy(spot);
+    s.pos.set(spot.x + ox * 0.4, spot.y + oy, spot.z + oz + 14);
+    s.vel.set(0, 0, 0);
+    s.mark.copy(s.pos);
+    if (i === n - (v.do === 'slam' ? 34 : 44)) {
+      if (v.do === 'charge') ((f.state = 'charge'), (f.t = 0), f.aim.copy(s.mark));
+      if (v.do === 'aim') ((f.state = 'aim'), (f.t = 0), (f.shots = 3));
+      if (v.do === 'slam') ((f.state = 'fire'), (f.t = 0));
+      if (v.do === 'bare') f.sh = 0;
+      if (v.do === 'crack') f.cracked = true;
+    }
+    if (f.face) (f.face.set(ox * 0.35, oy, oz).normalize(), f.vel.set(0, 0, 0));
+    if (f.kind === 'drone') f.cool = 9;
+    tick(1);
+  }
+  Object.assign(at, { x: f.pos.x, y: f.pos.y, z: f.pos.z });
+  s.reveal(false);
+  game.grade.uniforms.uVeil.value = game.grade.uniforms.uFast.value = 0;
+  c.clearViewOffset();
+  c.fov = 45;
+  c.position.set(at.x + ox, at.y + oy, at.z + oz);
+  c.up.set(0, 1, 0);
+  c.lookAt(at.x, at.y, at.z);
+  c.updateProjectionMatrix();
+  c.updateMatrixWorld();
+  game.world.lightAt?.(at);
+  game.world.followRim(c);
+  game.world.dive(c.position.y);
+  game.draw();
+};
 const pose = ([v, chase]) => {
   Math.random = () => 0.5;
   game.checkpoint = { score: 0, at: 'warden' };
@@ -96,7 +166,7 @@ const pose = ([v, chase]) => {
 };
 
 const out = path.join(SHOTS, process.env.TITAN_OUT ?? 'titan'),
-  all = { ...TITAN, ...FLIGHT },
+  all = { ...TITAN, ...FLIGHT, ...SMALL },
   names = process.env.TITAN_VIEWS?.split(',') ?? Object.keys(all),
   [W, H] = (process.env.TITAN_SIZE ?? '844x475').split('x').map(Number);
 if (!process.env.TITAN_KEEP) build();
@@ -110,7 +180,7 @@ await Promise.all(
     const { page, context, errors } = await openGame(browser, site.url, { w: W, h: H, phone: Math.min(W, H) < 450, seed: 3 });
     await page.addStyleTag({ content: 'body > *:not(#view){display:none !important}' });
     for (let n; (n = queue.shift()); ) {
-      await page.evaluate(pose, [all[n], n in FLIGHT]);
+      await (n in SMALL ? page.evaluate(poseSmall, all[n]) : page.evaluate(pose, [all[n], n in FLIGHT]));
       await page.evaluate(() => game.draw());
       await page.screenshot({ path: path.join(out, n + '.png') });
       console.log('  ' + n);
