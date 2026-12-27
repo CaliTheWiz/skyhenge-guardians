@@ -889,6 +889,28 @@ body.pad :is(.btn, .ship.on):focus::before {
 #skins .locked svg {
   display: block;
 }
+/* with the width for it, the save sits beside the big button, over the skins: a row of its own would push the name up into
+   the ship's part of the picture */
+@media (min-width: 1241px) and (min-height: 621px) {
+  .go {
+    display: grid;
+    grid-template: 'launch save' 36px 'launch skins' 36px / auto minmax(0, 1fr);
+    gap: 0 24px;
+  }
+  #launch {
+    grid-area: launch;
+  }
+  #save {
+    grid-area: save;
+  }
+  #save button,
+  #skins button {
+    height: 36px;
+  }
+  #skins button[aria-checked='true']::after {
+    bottom: 2px;
+  }
+}
 /* says once that the ship can be turned, and goes for good when it has been. Placed by stageTitle(). */
 #spinHint {
   position: absolute;
