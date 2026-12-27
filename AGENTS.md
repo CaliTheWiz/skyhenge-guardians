@@ -270,7 +270,7 @@ purpose:
   side. It used to be a pod between four ring fans, which is a hobby drone: a plain machine with nothing of its name in it.
   The first vanes were curved and feathered and made a bird of it, which is the skin's job, so they are straight and turn one
   hard corner. The corners also keep it from being the usual fighter with four flat wings. The bolts follow the tips as the
-  vanes move, and with reduced motion on they hold still. Eleven pieces move: the crystal, the vanes, and three
+  vanes move, and with reduced motion on they change only every second or two. Eleven pieces move: the crystal, the vanes, and three
   bolts a side that take turns.
 - **From behind, every ship needs an outline no other ship has.** Wings over two rings, a crossbar and a square, a flat
   delta, a ring, an X closed by lightning, and a small bird on swept wings are taken. Check a new one in black and white through the
