@@ -13,7 +13,7 @@
     wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
     dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z),
     // how close each cannon likes to fight, in metres
-    REACH = { pulse: 52, scatter: 26, lance: 56, sun: 48, sting: 46, whip: 30 };
+    REACH = { pulse: 52, scatter: 26, lance: 56, sun: 48, sting: 46, thump: 46 };
 
   /* ---------- finding a way round the rock ---------- */
   let grid = null;

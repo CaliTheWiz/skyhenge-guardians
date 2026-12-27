@@ -160,13 +160,13 @@ export class PlayerSkiff {
   veer = 0;
   /** The Scarab's engine, 0 cold to 1 wound up. */
   revs = 0;
-  /** The Tide: where its engine is in its beat (radians, the squirt at nought), how long since it last squirted, how
-      much push is left in the squirt, and whether the stick was held a moment ago. */
+  /** The Tide: where its engine is in its beat (radians, the stroke at nought), how long since its last stroke, how
+      much push is left in that stroke, and whether the stick was held a moment ago. */
   beat = 0;
-  squirtT = 9;
-  jetT = 0;
+  beatT = 9;
+  pushT = 0;
   held = false;
-  /** And its boost: how full the bell is drawn, how long it has brimmed, and what is left of the launch. */
+  /** And its boost: how much pressure it has built, how long it has brimmed, and what is left of the launch. */
   fill = 0;
   brimT = 0;
   surgeT = 0;
@@ -244,10 +244,10 @@ export class PlayerSkiff {
   onBlink: () => void = () => {};
   onRewind: (path: Float32Array, n: number) => void = () => {};
   onDart: () => void = () => {};
-  onSnare: () => void = () => {};
-  onSquirt: () => void = () => {};
+  onIntake: () => void = () => {};
+  onBeat: () => void = () => {};
   /** `k` is how full the bell was when it let go, or nothing while it is still drawing. */
-  onJet: (k?: number) => void = () => {};
+  onLaunch: (k?: number) => void = () => {};
   onScrape: (nx: number, nz: number, speed: number, force: number) => void = () => {};
   mesh() {
     this.root = new THREE.Group();
@@ -482,8 +482,8 @@ export class PlayerSkiff {
     this.spool = 0;
     this.veer = 0;
     this.revs = 0;
-    this.beat = this.jetT = this.fill = this.brimT = this.surgeT = 0;
-    this.squirtT = 9;
+    this.beat = this.pushT = this.fill = this.brimT = this.surgeT = 0;
+    this.beatT = 9;
     this.held = false;
     this.reach = this.reachT = 0;
     this.pastN = 0;
@@ -571,10 +571,10 @@ export class PlayerSkiff {
       this.vel.addScaledVector(this.heading(inp), 74);
       this.rollCd = 0.17;
       this.onDart();
-    } else if (st.trick === 'snare') {
-      // the net: nothing moves. It stays open for the whole of `rollSafe`, and what it catches goes back when it shuts
+    } else if (st.trick === 'intake') {
+      // the intake: nothing moves. It stays open for the whole of `rollSafe`, and what it catches it swallows
       this.rollCd = st.rollSafe;
-      this.onSnare();
+      this.onIntake();
     } else this.blink(inp);
     return true;
   }
@@ -654,7 +654,7 @@ export class PlayerSkiff {
     this.steer = damp(this.steer, lean, lean ? 11 : 9, dt);
     // drift state
     const leaning = Math.abs(lean) > (inp.analog ? (this.drift ? TOUCH.drift * 0.45 : TOUCH.drift) : 0.1); // a thumb leans on purpose before it drifts
-    if (!this.drift && inp.boost && leaning && this.speed > 15 && st.drive !== 'jet') {
+    if (!this.drift && inp.boost && leaning && this.speed > 15 && st.drive !== 'launch') {
       this.drift = true;
       this.charge = 0;
     }
@@ -679,13 +679,13 @@ export class PlayerSkiff {
     this.burst = Math.max(0, this.burst - dt);
     const was = this.boosting;
     this.boosting = inp.boost && this.boost > 0;
-    if (st.drive === 'jet') {
-      // the Tide: holding boost draws the bell full and holds the ship back, and letting go launches it. Held to the brim
-      // it goes by itself, so that holding the button down still boosts, as it does on every other ship
+    if (st.drive === 'launch') {
+      // the Tide: holding boost builds pressure and holds the ship back, and letting go launches it. Held at full
+      // pressure it goes by itself, so that holding the button down still boosts, as it does on every other ship
       const drawing = this.boosting && this.surgeT <= 0 && this.brimT < FLIGHT.brim;
       this.surgeT = Math.max(0, this.surgeT - dt);
       if (drawing) {
-        if (!this.fill) this.onJet();
+        if (!this.fill) this.onLaunch();
         this.fill = Math.min(1, this.fill + dt / FLIGHT.draw);
         if (this.fill >= 1) this.brimT += dt;
         this.boost = Math.max(0, this.boost - dt * st.drain);
@@ -696,9 +696,9 @@ export class PlayerSkiff {
           const far = (k - FLIGHT.least) / (1 - FLIGHT.least);
           this.surgeT = lerp(FLIGHT.launch[0], FLIGHT.launch[1], far);
           this.shove = lerp(st.cruise * FLIGHT.peak, st.boost, far);
-          this.squirtT = 0;
+          this.beatT = 0;
           this.beat = 0;
-          this.onJet(k);
+          this.onLaunch(k);
         }
       }
       if (!inp.boost) this.brimT = 0;
@@ -809,33 +809,33 @@ export class PlayerSkiff {
       }
       u = damp(u, 0, quick || (want ? st.thrust : st.coast), dt);
     } else if (st.trait === 'pulse') {
-      // the Tide: its engine beats. A squirt throws it the way the stick points, to more than its cruising speed, and
-      // then it coasts: it slows, and the stick can only nudge it, until the next squirt. Let go and the beats stop,
-      // and it stops. Drawing for a launch holds its breath; the launch itself is one long squirt
+      // the Tide: its engine beats. A stroke throws it the way the stick points, to more than its cruising speed, and
+      // then it coasts: it slows, and the stick can only nudge it, until the next stroke. Let go and the beats stop,
+      // and it stops. Building pressure for a launch stops the engine; the launch itself is one long stroke
       const want = Math.abs(wf) + Math.abs(ws) > 0.05 * top,
         beats = want && !this.fill && !this.boosting;
-      this.squirtT += dt;
+      this.beatT += dt;
       this.beat += dt * (this.boosting ? TAU / FLIGHT.beat / 2 : beats ? TAU / FLIGHT.beat : this.fill ? 0 : FLIGHT.idle);
       let go = false;
       if (this.beat >= TAU) {
         this.beat -= TAU;
         go = beats;
-      } else if (beats && !this.held && this.squirtT > FLIGHT.beat * 0.6) {
+      } else if (beats && !this.held && this.beatT > FLIGHT.beat * 0.6) {
         // the first push from rest doesn't wait for the beat to come round
         this.beat = 0;
         go = true;
       }
       this.held = want;
       if (go) {
-        this.squirtT = 0;
-        this.jetT = FLIGHT.squirt;
-        this.onSquirt();
+        this.beatT = 0;
+        this.pushT = FLIGHT.push;
+        this.onBeat();
       }
-      this.jetT = beats ? Math.max(0, this.jetT - dt) : 0;
+      this.pushT = beats ? Math.max(0, this.pushT - dt) : 0;
       if (push) {
         f = damp(f, wf, this.burst > 0 ? 5 : st.surge, dt);
         s = damp(s, ws, grip, dt);
-      } else if (this.jetT > 0) {
+      } else if (this.pushT > 0) {
         f = damp(f, wf * FLIGHT.peak, 18, dt);
         s = damp(s, ws * FLIGHT.peak, 18, dt);
       } else {
@@ -2064,17 +2064,30 @@ export class SentinelSquad {
         continue;
       }
       if (o.held) {
-        // caught in the Tide's net: it hangs where it was caught, riding along, until the net shuts and throws it back
-        o.life = Math.max(o.life, 0.5);
-        if (skiff && !skiff.dead && skiff.parryT > 0) {
-          o.p.addScaledVector(skiff.vel, dt);
+        // caught by the Tide's intake: it is drawn in to the ship and swallowed (`passed` then means it is inside), which
+        // is worth some boost. When the intake shuts, everything inside is fired back out of the nose together
+        if (!skiff || skiff.dead) {
+          o.held = false;
+          this.fizz(o);
           continue;
         }
+        o.life = Math.max(o.life, 0.5);
+        if (!o.passed) {
+          _v1.copy(skiff.pos).sub(o.p);
+          const L = _v1.length();
+          if (L > 2.2) {
+            o.p.addScaledVector(skiff.vel, dt).addScaledVector(_v1, Math.min(1, (CFG.gulpSpeed * dt) / L));
+            continue;
+          }
+          o.passed = true;
+          skiff.boost = Math.min(skiff.st.cell, skiff.boost + CFG.gulp);
+          game.swallowed(o);
+        }
+        o.p.copy(skiff.muzzle[0]).add(skiff.muzzle[1]).multiplyScalar(0.5);
+        if (skiff.parryT > 0) continue;
         o.held = false;
-        if (skiff && !skiff.dead) {
-          this.deflect(o, skiff);
-          game.parried(o);
-        } else this.fizz(o);
+        this.deflect(o, skiff);
+        game.parried(o);
         continue;
       }
       if (skiff && !skiff.dead && !o.passed && o.t < 2.2) {
@@ -2128,10 +2141,10 @@ export class SentinelSquad {
         continue;
       }
       if (skiff.parryT > 0 && (D < skiff.st.parry || o.p.distanceTo(skiff.guard) < skiff.st.parry)) {
-        if (skiff.st.trick === 'snare') {
+        if (skiff.st.trick === 'intake') {
           o.held = true;
           o.v.set(0, 0, 0);
-          game.snared(o);
+          game.caught(o);
           continue;
         }
         this.deflect(o, skiff);

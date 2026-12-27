@@ -1,15 +1,15 @@
 /* SKYHENGE WARRIORS / tide.ts
-   The Tide and its relic skin, the Inkfin: a squid. A squid swims point first with its arms behind it, so what the
-   player sees from the chase camera is what trails.
-     Tide    an arrowhead: fins at the point, and a bell behind whose mouth is a crown of stone petals. The petals snap
-             shut each time the engine squirts and drift open while it coasts.
-     Inkfin  the animal: arms and tentacles with no joints in them, which bend all the way down.
+   The Tide and its relic skin, the Inkfin.
+     Tide    a pressure ship: a stone bell flying point first, fins at the point, and behind its mouth a pusher plate
+             on three struts. Each stroke of the engine slams the plate back, and it rides home while the ship coasts.
+     Inkfin  only a skin: a squid, with arms and tentacles that have no joints in them and bend all the way down. A
+             squid swims point first with its arms behind it, so what the chase camera sees is what trails.
    Also here: the small tools for building a hull out of rods, sheets and spokes, which drafts.ts shares.
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
 import { GeoBatch, M, box, loft } from './world';
-import { Yard, blade, facets, mottled, panel, sides } from './yard';
+import { Yard, facets, mottled, panel, sides } from './yard';
 import { canopy } from './crafts';
 import type { Hull, HullMaterials } from './types';
 
@@ -138,7 +138,7 @@ export const spoke = (y: Yard, a: number, rx: number, ry: number, h: number, z: 
 };
 
 const ease = (t: number) => t * t * (3 - 2 * t),
-  /** How shut the engine's mouth is at this point in its beat: it snaps shut in the first fifth, as it squirts, and takes
+  /** How far through its stroke the engine is at this point in its beat: it goes all at once in the first fifth, and takes
       the rest to drift open. */
   squeeze = (phase: number) => {
     const s = phase / TAU - Math.floor(phase / TAU);
@@ -208,31 +208,39 @@ export function tideCraft(mats: HullMaterials): Hull {
       b.glow.add(box(0.03, 0.3, 0.07), at(1.21, 0), WHITE);
     }
   });
-  // the mouth of the bell is a crown of eight stone petals, which open and shut as the engine pulses
-  const petals = Array.from({ length: 8 }, (_, i) => {
-    const a = ((i + 0.5) / 8) * TAU,
-      g = y.hinge(0, 0, 0, spoke(y, a, 1.03, 0.99, 0.1, 0.72));
-    y.piece(g, b => {
-      blade(b.paint, 1.6, 0.78, 0.1, i % 2 ? WINE : STONE, M(), 0, 0.34);
-      blade(b.gold, 1.66, 0.17, 0.14, WHITE, M(0, 0.02, -0.05), 0, 0.25);
-      b.glow.add(box(0.06, 0.03, 0.7), M(0, -0.07, 0.62), WHITE);
-    });
-    return g;
+  // the engine: a stone pusher plate behind the mouth of the bell, on three gold struts that slide in the bell's throat.
+  // It is the widest thing on the ship and the part the chase camera looks at
+  const plate = y.hinge(0, 0.1, 0.5);
+  y.piece(plate, b => {
+    b.paint.add(new THREE.CylinderGeometry(1.16, 0.96, 0.2, 12), M(0, 0, 1.0, Math.PI / 2), STONE, { jitter: 0.04 });
+    b.paint.add(new THREE.CylinderGeometry(0.5, 0.66, 0.26, 8), M(0, 0, 0.82, Math.PI / 2), WINE);
+    b.gold.add(new THREE.TorusGeometry(1.14, 0.07, 5, 28), M(0, 0, 1.08), WHITE);
+    b.glow.add(new THREE.TorusGeometry(0.72, 0.05, 4, 22), M(0, 0, 1.12), WHITE);
+    b.gem.add(new THREE.OctahedronGeometry(0.2, 0), M(0, 0, 1.14, 0, 0, 0, 1, 1, 0.5), WHITE);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * TAU + Math.PI / 2;
+      rod(b.gold, V(Math.cos(a) * 0.46, Math.sin(a) * 0.46, -0.5), V(Math.cos(a) * 0.46, Math.sin(a) * 0.46, 0.92), 0.06, 0.06, WHITE, 6);
+    }
+    // runes cut round the face of the plate
+    for (let i = 0; i < 6; i++) {
+      const a = ((i + 0.5) / 6) * TAU;
+      b.glow.add(box(0.05, 0.22, 0.03), M(Math.cos(a) * 0.94, Math.sin(a) * 0.94, 1.11, 0, 0, a + Math.PI / 2), WHITE);
+    }
   });
   let w = 0,
     wound = 0;
   return y.done([0.3, 0.05, -3.5], m => {
-    // In flight the ship says where its engine is in its beat, so the crown shuts as it squirts. Left to itself, for a
-    // picture, it keeps its own time
+    // In flight the ship says where its engine is in its beat, so the plate is thrown back on the very stroke that
+    // pushes the ship. Left to itself, for a picture, it keeps its own time
     w = m.beat ?? w + m.dt * (1.5 + m.pace * 3 + m.boost * 4);
     wound += m.dt * (0.4 + m.pace * 1.6 + m.boost * 4);
-    // the stroke: the crown snaps shut, then drifts open again. Drawing for a launch holds it shut and swells the collar
+    // the stroke: the plate is slammed back, then rides home. Building pressure for a launch draws it in hard against the
+    // bell and swells the collar; the launch throws it right out
     const fill = m.fill ?? 0,
-      shut = Math.max(squeeze(w), fill),
-      open = lerp(0.4 - shut * 0.58, -0.2, Math.max(clamp(m.boost, 0, 1) * 0.7, fill * 0.6));
+      kick = squeeze(w) * (1 - fill);
     collar.rotation.z = wound;
-    collar.scale.setScalar(1 - shut * 0.04 + fill * 0.14);
-    petals.forEach((g, i) => (g.rotation.x = -open + Math.sin(w - i * 0.8) * 0.02));
+    collar.scale.setScalar(1 + kick * 0.04 + fill * 0.14);
+    plate.position.z = 0.5 + kick * 0.5 - fill * 0.34 + clamp(m.boost, 0, 1) * 0.45;
     for (const f of fins) f.g.rotation.z = f.k * (0.05 + Math.sin(w * 0.5 + 1) * 0.04 + m.steer * f.k * 0.16 - m.rise * 0.1);
   });
 }

@@ -48,7 +48,7 @@ export interface ChassisConfig {
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
   /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
-      or in squirts with a coast between them. */
+      or in beats of its engine with a coast between them. */
   readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'pulse';
   /** One line shown as a run starts in it, for thumbs and for keys. */
   readonly tip: readonly [thumbs: string, keys: string];
@@ -58,7 +58,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'whip';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'thump';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -66,15 +66,15 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'ink';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'surge';
   readonly bombName: string;
   readonly bombCool: number;
-  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'snare';
+  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'intake';
   readonly trickName: string;
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
   readonly trickCool: number;
-  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'jet';
+  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'launch';
   readonly driveName: string;
   readonly rollSafe: number;
   readonly rollWindow: number;
@@ -281,7 +281,7 @@ export interface PlasmaOrb extends PoolableEntity {
   /** Seconds to impact. */
   tti: number;
   passed: boolean;
-  /** Caught in the Tide's net, to be thrown back when it shuts. */
+  /** Caught by the Tide's intake, and on its way in to be swallowed. */
   held: boolean;
   puff: number;
   /** What it looks like, which says who fired it. */
@@ -527,7 +527,7 @@ export interface HullMotion {
   drift: number;
   turn: number;
   rise: number;
-  /** For a ship whose engine beats: where it is in its beat, in radians, with the squirt at nought. */
+  /** For a ship whose engine beats: where it is in its beat, in radians, with the stroke at nought. */
   beat?: number;
   /** And how full it has drawn itself for a launch, 0 to 1. */
   fill?: number;

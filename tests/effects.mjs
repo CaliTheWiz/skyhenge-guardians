@@ -46,7 +46,7 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     await fresh(ship);
     const gun = await page.evaluate(() => game.skiff.st.gun);
-    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting') {
+    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'thump') {
       await page.evaluate(at => {
         const AT = eval(at),
           F = game.rig.sight();
@@ -56,13 +56,6 @@ export default async ({ browser, url }) => {
       await run(page, 3);
       await shot(page, `effects-${ship}-1-gun`);
       await page.evaluate(() => game.bolts.clear());
-    }
-    if (gun === 'whip') {
-      await page.evaluate(() => (game.mouse = true));
-      await run(page, 14);
-      await shot(page, `effects-${ship}-1-gun`);
-      await page.evaluate(() => (game.mouse = false));
-      await run(page, 30);
     }
     // the bomb in flight, drifting across, then hanging if it is one that hangs
     await page.evaluate(at => {
@@ -82,10 +75,11 @@ export default async ({ browser, url }) => {
       await shot(page, `effects-${ship}-3-bomb-hanging`);
     }
     if (ship === 'tide') {
-      // its cloud is made of smoke that whoever tends the bomb puts out, so tend it by hand
-      for (let i = 0; i < 70; i++) {
+      // its wall is drawn by whoever tends the bomb, so tend it by hand, turned to roll away from the camera
+      for (let i = 0; i < 16; i++) {
         await page.evaluate(() => {
-          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = 4), b.v.set(0, 0, 0), game.ink(b, 1 / 60));
+          game.wallN = 0;
+          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = 1.5), b.v.copy(game.rig.sight()), game.surge(b, 1 / 240));
         });
         await run(page, 1);
       }
@@ -94,6 +88,7 @@ export default async ({ browser, url }) => {
     await page.evaluate(at => {
       const AT = eval(at);
       for (const b of game.bay.bombs.items) if (b.life > 0) (b.p.copy(AT(48, 0, 6)), (b.well = 0), game.explode(b));
+      for (const m of game.walls) m.visible = false;
     }, AT);
     await run(page, 4);
     await shot(page, `effects-${ship}-4-burst`);
@@ -106,7 +101,7 @@ export default async ({ browser, url }) => {
     await run(page, 5);
     await shot(page, `effects-${ship}-6-space-move`);
     await run(page, 200);
-    await page.evaluate(() => (game.skiff.st.drive === 'jet' ? game.skiff.onJet(1) : game.skiff.onBoost()));
+    await page.evaluate(() => (game.skiff.st.drive === 'launch' ? game.skiff.onLaunch(1) : game.skiff.onBoost()));
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }

@@ -2865,8 +2865,9 @@ export class Ribbon {
 }
 
 const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
-/** The three cannons that fire bolts each fire a different thing: the Kestrel a long bolt, the Scarab lumps of shot that
-    tumble and shed embers, the Dragonfly flat barbed darts. A new cannon gets a new shape here. */
+/** The four cannons that fire bolts each fire a different thing: the Kestrel a long bolt, the Scarab lumps of shot that
+    tumble and shed embers, the Dragonfly flat barbed darts, the Tide a hollow cap of air that swells as it flies. A new
+    cannon gets a new shape here. */
 const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeometry>> = {
   pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
   scatter: () => new THREE.DodecahedronGeometry(0.3, 0),
@@ -2876,6 +2877,17 @@ const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeomet
       v = [0, 0, 0.9, 0.42, 0, -0.5, 0, 0, -0.15, 0, 0, 0.9, 0, 0, -0.15, -0.42, 0, -0.5, 0, 0, 0.9, 0, 0.16, -0.3, 0, 0, -0.15, 0, 0, 0.9, 0, 0, -0.15, 0, -0.16, -0.3];
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     return g;
+  },
+  thump: () => {
+    // the bow of a shock wave with a smaller one close behind it: two shallow open cones, point first, nothing inside
+    const cap = (r: number, h: number, z: number) =>
+        new THREE.ConeGeometry(r, h, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, z).toNonIndexed().attributes.position.array as Float32Array,
+      a = cap(0.7, 0.44, 0.25),
+      b = cap(0.4, 0.3, -0.5),
+      v = new Float32Array(a.length + b.length);
+    v.set(a);
+    v.set(b, a.length);
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(v, 3));
   },
 };
 export class BoltPool {
@@ -2951,6 +2963,7 @@ export class BoltPool {
       } else {
         _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
         if (b.gun === 'sting') _v2.setScalar(1.25), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
+        else if (b.gun === 'thump') _v2.setScalar(1.7 - Math.min(0.37, b.life) * 2.2); // packed tight as it leaves, and opening out
         else _v2.set(b.w, b.w, b.l);
       }
       _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.gun]!.instanceMatrix.array, i * 16);

@@ -412,9 +412,8 @@ function fillOf(id: string): HTMLElement {
 }
 const _from = new THREE.Vector3(),
   _dir = new THREE.Vector3();
-/** How many rings and sides make one of the Tide's whips, and the web of its net as spokes and rounds. */
-const WHIP = { rings: 26, sides: 5 },
-  NET = { spokes: 8, rounds: [0.36, 0.68, 1] },
+/** The Tide's wall of force is drawn as a sheet this many strips across, each in this many steps from its foot to its lip. */
+const WALL = { across: 30, steps: 10 },
   _w1 = new THREE.Vector3(),
   _w2 = new THREE.Vector3(),
   _w3 = new THREE.Vector3(),
@@ -505,15 +504,16 @@ export class GameManager {
   /** The sunbeam, its heat, and what it is on. */
   beam!: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
   heat = 0;
-  /** The Tide's whips: the two cords, how far out they are, the snap left in each, and who is being hauled in how far. */
-  whips: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
-  whipOut = 0;
-  whipSnap = [0, 0];
-  hauled: Target | null = null;
-  haul = 0;
-  /** And its net: the web, and how long it has been open. */
-  net!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  netT = 0;
+  /** The Tide's air cannon: who its last slug knocked back, which way, and how far they still have to go. */
+  shoved: Target | null = null;
+  shoveLeft = 0;
+  shoveDir = new THREE.Vector3();
+  /** Its intake: the hoops it draws in, and how long it has been open. */
+  hoops: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  intakeT = 0;
+  /** And its bomb: a wall of force. Two can be rolling at once, and `wallN` counts them off each tick. */
+  walls: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  wallN = 0;
   heatOn: Target | null = null;
   /** Darts stuck in each target. */
   private stings = new WeakMap<Target, number>();
@@ -693,13 +693,13 @@ export class GameManager {
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
-    this.skiff.onSnare = () => {
-      this.netT = 1e-4;
-      this.audio.snare();
+    this.skiff.onIntake = () => {
+      this.intakeT = 1e-4;
+      this.audio.intake();
       this.rig.punch(-3);
     };
-    this.skiff.onSquirt = () => {
-      // each beat of the Tide's engine blows one small ring out of the bell's mouth
+    this.skiff.onBeat = () => {
+      // each stroke of the Tide's engine throws one flat ring of air off its pusher plate
       const s = this.skiff,
         p = s.pos,
         d = _w1.copy(s.vel).normalize(),
@@ -707,19 +707,19 @@ export class GameManager {
       if (s.vel.lengthSq() < 9) d.copy(this.rig.aim);
       const side = _w2.set(-d.z, 0, d.x).normalize(),
         up = _w3.crossVectors(side, d);
-      this.audio.squirt();
+      this.audio.beat();
       this.rig.punch(1.6);
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * TAU,
           c = Math.cos(a),
           n = Math.sin(a);
         this.fx.spark(
-          p.x + d.x * 1.4 + (side.x * c + up.x * n) * 1.1,
-          p.y + d.y * 1.4 + up.y * n * 1.1,
-          p.z + d.z * 1.4 + (side.z * c + up.z * n) * 1.1,
-          (side.x * c + up.x * n) * 7 - d.x * 6,
-          up.y * n * 7 - d.y * 6,
-          (side.z * c + up.z * n) * 7 - d.z * 6,
+          p.x - d.x * 1.6 + (side.x * c + up.x * n) * 1.1,
+          p.y - d.y * 1.6 + up.y * n * 1.1,
+          p.z - d.z * 1.6 + (side.z * c + up.z * n) * 1.1,
+          (side.x * c + up.x * n) * 9 - d.x * 6,
+          up.y * n * 9 - d.y * 6,
+          (side.z * c + up.z * n) * 9 - d.z * 6,
           0.3,
           0.1,
           r,
@@ -730,7 +730,7 @@ export class GameManager {
         );
       }
     };
-    this.skiff.onJet = (k?: number) => {
+    this.skiff.onLaunch = (k?: number) => {
       const s = this.skiff,
         p = s.pos,
         d = _w1.copy(this.rig.aim),
@@ -738,21 +738,23 @@ export class GameManager {
         up = _w3.crossVectors(side, d),
         [r, g, b] = s.st.glow;
       if (k === undefined) {
-        // drawing: the air around the bell's mouth is pulled in to it
-        this.audio.gulp();
-        for (let i = 0; i < 26; i++) {
-          const a = rand(TAU),
-            far = rand(4, 8),
-            x = side.x * Math.cos(a) + up.x * Math.sin(a),
-            y = up.y * Math.sin(a),
-            z = side.z * Math.cos(a) + up.z * Math.sin(a);
-          this.fx.spark(p.x - d.x * 3 + x * far, p.y - d.y * 3 + y * far, p.z - d.z * 3 + z * far, -x * far * 2.2 + s.vel.x, -y * far * 2.2 + s.vel.y, -z * far * 2.2 + s.vel.z, rand(0.3, 0.45), 0.09, r, g, b, 0, 0);
-        }
+        // building pressure: two rings of light close on the pusher plate, one behind the other
+        this.audio.build();
+        for (let h = 0; h < 2; h++)
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * TAU,
+              far = 4.5 + h * 3,
+              x = side.x * Math.cos(a) + up.x * Math.sin(a),
+              y = up.y * Math.sin(a),
+              z = side.z * Math.cos(a) + up.z * Math.sin(a),
+              pull = far / (0.38 + h * 0.3);
+            this.fx.spark(p.x - d.x * 2.4 + x * far, p.y - d.y * 2.4 + y * far, p.z - d.z * 2.4 + z * far, -x * pull + s.vel.x, -y * pull + s.vel.y, -z * pull + s.vel.z, 0.36 + h * 0.3, 0.1, r, g, b, 0, 0);
+          }
         return;
       }
-      // the launch: no flame and no shell. Three hoops blown out behind, each wider and slower than the one before, down
-      // a streak of ink
-      this.audio.jet(k);
+      // the launch: no flame and no shell. Three hoops blown out behind, each wider and slower than the one before, round
+      // one hard streak of light
+      this.audio.launch(k);
       this.rig.punch(4 + 7 * k);
       this.rig.shake(0.22 * k);
       for (let h = 0; h < 3; h++) {
@@ -769,8 +771,11 @@ export class GameManager {
           this.fx.spark(p.x - d.x * back + x * R, p.y - d.y * back + y * R, p.z - d.z * back + z * R, x * out - d.x * away, y * out - d.y * away, z * out - d.z * away, 0.42 + h * 0.12, 0.17, r + k, g + k, b + k, 0, 1.6);
         }
       }
-      for (let i = 0; i < 12; i++)
-        this.fx.puff(p.x - d.x * (2 + i * 0.8), p.y - d.y * (2 + i * 0.8), p.z - d.z * (2 + i * 0.8), -d.x * rand(8, 20), -d.y * rand(8, 20) + rand(-1, 1), -d.z * rand(8, 20), rand(0.5, 0.9), rand(0.7, 1.5), 0.03, 0.015, 0.05);
+      for (let i = 0; i < 14; i++) {
+        const back = 2 + i * 0.9,
+          v = rand(40, 70);
+        this.fx.spark(p.x - d.x * back, p.y - d.y * back, p.z - d.z * back, -d.x * v, -d.y * v, -d.z * v, rand(0.25, 0.5), 0.24, r + k + 1, g + k + 1, b + k + 1, 0, 0.4);
+      }
     };
     this.skiff.onDart = () => {
       // no shell and no ring. Each of the four fans leaves a pinwheel spinning where it was, and a hard dashed line is
@@ -801,61 +806,60 @@ export class GameManager {
     this.beam.frustumCulled = false;
     this.beam.visible = false;
     this.scene.add(this.beam);
-    const lit = () => {
-      const m = new THREE.Mesh(new THREE.BufferGeometry(), this.ray.material.clone() as THREE.MeshBasicMaterial);
+    const lit = (g: THREE.BufferGeometry = new THREE.BufferGeometry()) => {
+      const m = new THREE.Mesh(g, this.ray.material.clone() as THREE.MeshBasicMaterial);
       m.frustumCulled = false;
       m.visible = false;
       this.scene.add(m);
       return m;
     };
+    // the Tide's intake: four thin hoops, a unit across, face on to +z
+    const hoop = new THREE.TorusGeometry(1, 0.03, 4, 32);
+    for (let k = 0; k < 4; k++) this.hoops.push(lit(hoop));
+    // and its wall of force: a sheet that leans forward as it rises and curls over at the top, like a wave about to break.
+    // The sheet itself is faint and brightens toward a hard bright lip, with streaks running up it. A unit across, tall
+    // and deep, and swept back toward its ends
+    const at: number[] = [],
+      lit0: number[] = [],
+      quad = (a: number[], b: number[], c: number[], d: number[], lo: number, hi: number) => {
+        at.push(...a, ...b, ...c, ...a, ...c, ...d);
+        for (const k of [lo, lo, hi, lo, hi, hi]) lit0.push(k, k, k);
+      },
+      /** A point on the face of the wall: `x` across, `t` from its foot to the lip of its crest. */
+      face = (x: number, t: number, dx = 0, dy = 0) => {
+        const k = Math.min(1, t / 0.72),
+          curl = (Math.max(0, t - 0.72) / 0.28) * Math.PI * 0.85;
+        return [x + dx, -1 + k * 1.84 + Math.sin(curl) * 0.16 + dy, k * k * 0.22 + (1 - Math.cos(curl)) * 0.34 - x * x * 0.5];
+      },
+      glow = (t: number) => 0.03 + 0.2 * t * t;
+    for (let i = 0; i < WALL.across; i++) {
+      const x0 = (i / WALL.across) * 2 - 1,
+        x1 = ((i + 1) / WALL.across) * 2 - 1;
+      for (let j = 0; j < WALL.steps; j++) {
+        const a = j / WALL.steps,
+          b = (j + 1) / WALL.steps;
+        quad(face(x0, a), face(x1, a), face(x1, b), face(x0, b), glow(a), glow(b));
+        // a streak up every third strip
+        if (i % 3 === 1) quad(face(x0, a, 0.02), face(x0, a, 0.036), face(x0, b, 0.036), face(x0, b, 0.02), glow(a) * 2.5, glow(b) * 2.5);
+      }
+      // the lip, and a thinner line where the curl begins
+      quad(face(x0, 1, 0, -0.022), face(x1, 1, 0, -0.022), face(x1, 1, 0, 0.022), face(x0, 1, 0, 0.022), 1, 1);
+      quad(face(x0, 0.72, 0, -0.009), face(x1, 0.72, 0, -0.009), face(x1, 0.72, 0, 0.009), face(x0, 0.72, 0, 0.009), 0.45, 0.45);
+    }
     for (let k = 0; k < 2; k++) {
-      const m = lit(),
-        idx: number[] = [],
-        n = WHIP.sides;
-      for (let i = 0; i < WHIP.rings; i++)
-        for (let j = 0; j < n; j++) {
-          const a = i * n + j,
-            b = i * n + ((j + 1) % n);
-          idx.push(a, b, a + n, b, b + n, a + n);
-        }
-      m.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((WHIP.rings + 1) * n * 3), 3));
-      m.geometry.setIndex(idx);
-      this.whips.push(m);
+      const m = lit();
+      m.material.vertexColors = true;
+      m.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+      m.geometry.setAttribute('color', new THREE.Float32BufferAttribute(lit0, 3));
+      this.walls.push(m);
     }
-    // the net: a web drawn flat, a unit across, as thin strips. Spokes run straight; the rounds sag between them
-    this.net = lit();
-    const web: number[] = [],
-      strip = (ax: number, ay: number, bx: number, by: number, wide: number) => {
-        const L = Math.hypot(bx - ax, by - ay) || 1,
-          nx = (-(by - ay) / L) * wide,
-          ny = ((bx - ax) / L) * wide;
-        web.push(ax + nx, ay + ny, 0, bx + nx, by + ny, 0, bx - nx, by - ny, 0, ax + nx, ay + ny, 0, bx - nx, by - ny, 0, ax - nx, ay - ny, 0);
-      };
-    for (let i = 0; i < NET.spokes; i++) {
-      const a = (i / NET.spokes) * TAU,
-        b = ((i + 1) / NET.spokes) * TAU;
-      strip(0, 0, Math.cos(a) * 1.07, Math.sin(a) * 1.07, 0.006);
-      for (const R of NET.rounds)
-        for (let q = 0; q < 4; q++) {
-          const at = (t: number) => {
-            const sag = 1 - 0.09 * Math.sin(t * Math.PI),
-              c = lerp(a, b, t),
-              flat = Math.cos(Math.PI / NET.spokes) / Math.cos(c - (a + b) / 2);
-            return [Math.cos(c) * R * flat * sag, Math.sin(c) * R * flat * sag] as const;
-          };
-          const [x0, y0] = at(q / 4),
-            [x1, y1] = at((q + 1) / 4);
-          strip(x0, y0, x1, y1, 0.006);
-        }
-    }
-    this.net.geometry.setAttribute('position', new THREE.Float32BufferAttribute(web, 3));
     this.keeper = new Gatekeeper(this.scene, this.world, this.fx, this.audio, this.drones);
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets);
     this.ghost = new GhostRacer(this.scene, this.skiff);
     this.skiff.onBoost = () => {
-      if (this.skiff.st.drive === 'jet') return; // the Tide's launch shows itself: see onJet
+      if (this.skiff.st.drive === 'launch') return; // the Tide's launch shows itself: see onLaunch
       const p = this.skiff.pos,
         st = this.skiff.st,
         [r, g, b] = st.glow;
@@ -1884,9 +1888,10 @@ export class GameManager {
     this.tempo = 1;
     this.stings = new WeakMap();
     for (const w of this.wakes) w.life = 0;
-    this.ray.visible = this.beam.visible = this.whips[0].visible = this.whips[1].visible = this.net.visible = false;
-    this.whipOut = this.netT = this.haul = 0;
-    this.hauled = null;
+    this.ray.visible = this.beam.visible = false;
+    for (const m of [...this.hoops, ...this.walls]) m.visible = false;
+    this.intakeT = this.shoveLeft = 0;
+    this.shoved = null;
     this.hazards.reset();
     this.toastT = 0;
     this.fx.clear();
@@ -2831,7 +2836,10 @@ export class GameManager {
       s.vel.addScaledVector(this.rig.aim, -3);
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
-    else this.audio.pew(1);
+    else if (st.gun === 'thump') {
+      s.recoil = 1.8;
+      this.audio.thump();
+    } else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
@@ -2885,163 +2893,167 @@ export class GameManager {
     for (const q of this.bay.barrels) if (q.alive && near(q.p, 1.5)) this.bay.light(q, 0.05);
     for (const h of this.bay.shells) if (h.hp > 0 && near(h.p, 3.2)) this.chip(h, 1);
   }
-  /** The Tide's whips: two cords of light twined round each other from the fins to whatever the crosshair covers, no
-      further than a short reach. They crack in turn, and a crack hauls an enemy toward the ship. */
-  lash(dt: number) {
-    const s = this.skiff,
-      st = s.st,
-      firing = this.inp.fire && !s.dead;
-    this.whipOut = damp(this.whipOut, firing ? 1 : 0, firing ? 16 : 10, dt);
-    for (let k = 0; k < 2; k++) this.whipSnap[k] = Math.max(0, this.whipSnap[k] - dt / 0.16);
-    // whoever was caught by the last crack is still being drawn in
-    const prey = this.hauled;
-    if (prey && prey.alive && this.haul > 0) {
-      const D = _w1.copy(s.pos).sub(prey.pos).length(),
-        go = Math.min(this.haul, 46 * dt, Math.max(0, D - CFG.whipKeep));
-      prey.pos.addScaledVector(_w1, go / (D || 1));
-      this.haul -= 46 * dt;
-    } else this.hauled = null;
-    if (this.whipOut < 0.03) {
-      this.whips[0].visible = this.whips[1].visible = false;
-      return;
+  /** One of the Tide's slugs has landed. Where it struck there is a flat ring of air, face on to the shot, and whatever
+      it struck is knocked back along the shot's path. */
+  thumped(c: Target, x: number, y: number, z: number) {
+    const d = this.shotDir,
+      side = _w2.set(-d.z, 0, d.x).normalize(),
+      up = _w3.crossVectors(side, d),
+      [r, g, b] = this.skiff.st.tint;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU,
+        cx = Math.cos(a),
+        cy = Math.sin(a);
+      this.fx.spark(x, y, z, (side.x * cx + up.x * cy) * 22 + d.x * 5, up.y * cy * 22 + d.y * 5, (side.z * cx + up.z * cy) * 22 + d.z * 5, 0.2, 0.11, r, g, b, 0, 3);
     }
-    const from = _from.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5),
-      dir = this.aimFrom(from, _dir);
-    let L = Math.max(this.world.span(from, dir, CFG.whipReach), 5),
-      hit: Target | null = null;
-    for (const c of this.targets) {
-      if (!c.alive) continue;
-      const q = clamp(_v1.copy(c.pos).sub(from).dot(dir), 0, L);
-      if (_v1.copy(from).addScaledVector(dir, q).distanceToSquared(c.pos) > (Math.sqrt(reachOf(c)) + 0.6) ** 2) continue;
-      hit = c;
-      L = q;
+    this.audio.whump(x, z);
+    if (c.alive && (c.kind === 'drone' || isFoe(c)) && c.kind !== 'turret') {
+      this.shoved = c;
+      this.shoveLeft = CFG.thumpShove;
+      this.shoveDir.set(d.x, d.y * 0.35, d.z).normalize();
     }
-    const tip = _w1.copy(from).addScaledVector(dir, L),
-      side = _w2.set(-dir.z, 0, dir.x).normalize(),
-      up = _w3.crossVectors(side, dir),
-      wide = Math.min(2.4, 0.5 + L * 0.06),
-      t = st.tint,
-      n = WHIP.sides;
-    for (let k = 0; k < 2; k++) {
-      const m = this.whips[k],
-        a = m.geometry.attributes.position.array as Float32Array,
-        root = s.muzzle[k],
-        snap = this.whipSnap[k];
-      let o = 0;
-      for (let i = 0; i <= WHIP.rings; i++) {
-        const u = i / WHIP.rings,
-          v = u * this.whipOut,
-          // a wave running out along the cord, nothing at either end of it; the two cords run half a turn apart, and
-          // the one that cracks pulls straight for a moment
-          swell = Math.sin(u * Math.PI) * wide * (1 - snap * 0.85),
-          turn = u * 10 - TIME.value * 21 + k * Math.PI,
-          cx = Math.cos(turn) * swell,
-          cy = Math.sin(turn) * swell,
-          x = lerp(root.x, tip.x, v) + side.x * cx + up.x * cy,
-          y = lerp(root.y, tip.y, v) + up.y * cy,
-          z = lerp(root.z, tip.z, v) + side.z * cx + up.z * cy,
-          thick = lerp(0.2, 0.06, u) * (1 + snap * 1.3);
-        for (let j = 0; j < n; j++) {
-          const q = (j / n) * TAU,
-            c = Math.cos(q) * thick,
-            w = Math.sin(q) * thick;
-          a[o++] = x + side.x * c + up.x * w;
-          a[o++] = y + up.y * w;
-          a[o++] = z + side.z * c + up.z * w;
-        }
-      }
-      m.geometry.attributes.position.needsUpdate = true;
-      m.visible = true;
-      m.material.color.setRGB(t[0] * (0.7 + snap * 1.5), t[1] * (0.7 + snap * 1.5) + snap, t[2] * (0.7 + snap * 1.5));
-    }
-    if (!firing || s.fireT > 0) return;
-    s.fireT = this.over ? st.overGap : st.fireGap;
-    this.whipSnap[(s.gun ^= 1)] = 1;
-    this.shots++;
-    this.audio.lash();
-    s.recoil = 1.4;
-    // the crack itself: a hard point of light at the tip and a few splinters of it thrown back down the cord
-    this.fx.flash(tip.x, tip.y, tip.z, 3.2, 0.09, t[0], t[1] + 1, t[2]);
-    for (let i = 0; i < 5; i++)
-      this.fx.spark(tip.x, tip.y, tip.z, -dir.x * rand(10, 34) + rand(-12, 12), -dir.y * rand(10, 34) + rand(-12, 12), -dir.z * rand(10, 34) + rand(-12, 12), rand(0.12, 0.24), 0.07, t[0], t[1], t[2], 0, 3);
-    if (hit) {
-      this.hits++;
-      this.shotDir.copy(dir);
-      if ((hit.kind === 'drone' || isFoe(hit)) && hit.kind !== 'turret') {
-        this.hauled = hit;
-        this.haul = CFG.whipHaul;
-      }
-      this.smite(hit, tip.x, tip.y, tip.z, -dir.x, -dir.z, st.dmg);
-    } else if (L < CFG.whipReach - 1) this.fx.hit(tip.x, tip.y, tip.z, -dir.x, -dir.z, t[0], t[1], t[2]);
-    const near = (p: THREE.Vector3, r: number) => {
-      const q = clamp(_v1.copy(p).sub(from).dot(dir), 0, L);
-      return _v1.copy(from).addScaledVector(dir, q).distanceToSquared(p) < r * r;
-    };
-    for (const q of this.bay.barrels) if (q.alive && near(q.p, 1.5)) this.bay.light(q, 0.05);
-    for (const h of this.bay.shells) if (h.hp > 0 && near(h.p, 3.2)) this.chip(h, 2);
   }
-  /** The Tide's net, while it is open: a web as wide as its catch, face on to where you look. It springs open, hangs, and
-      snaps shut as the shots in it go back. */
-  web(dt: number) {
-    const s = this.skiff,
-      m = this.net;
-    if (this.netT <= 0 || s.dead) {
-      m.visible = false;
-      this.netT = 0;
+  /** Whoever the last slug hit is still on their way back. Rock stops them, and hurts. */
+  knock(dt: number) {
+    const c = this.shoved;
+    if (!c || !c.alive || this.shoveLeft <= 0) {
+      this.shoved = null;
       return;
     }
-    this.netT += dt;
+    const go = Math.min(this.shoveLeft, 62 * dt),
+      d = this.shoveDir,
+      x = c.pos.x + d.x * go,
+      y = c.pos.y + d.y * go,
+      z = c.pos.z + d.z * go;
+    this.shoveLeft -= go;
+    if (this.world.solid(x, y, z)) {
+      this.shoveLeft = 0;
+      this.fx.hit(c.pos.x, c.pos.y, c.pos.z, -d.x, -d.z, 2.4, 2, 1.6);
+      for (let i = 0; i < 3; i++) this.fx.puff(c.pos.x, c.pos.y, c.pos.z, rand(-4, 4) - d.x * 5, rand(0, 5), rand(-4, 4) - d.z * 5, rand(0.4, 0.7), rand(0.8, 1.5), 0.3, 0.24, 0.2);
+      this.shotDir.copy(d);
+      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -d.x, -d.z, CFG.thumpSlam);
+    } else c.pos.set(x, y, z);
+  }
+  /** The Tide's intake, while it is open: hoops drawn in to its nose from ahead, each smaller than the one before, so
+      that what you look down is a funnel. */
+  intake(dt: number) {
+    const s = this.skiff;
+    if (this.intakeT <= 0 || s.dead) {
+      for (const m of this.hoops) m.visible = false;
+      this.intakeT = 0;
+      return;
+    }
+    this.intakeT += dt;
     const T = s.st.rollSafe,
-      open = smooth(0, 0.1, this.netT) * (1 - smooth(T - 0.02, T + 0.1, this.netT)),
-      [r, g, b] = s.st.tint;
-    if (this.netT > T + 0.1) this.netT = 0;
-    m.visible = open > 0.01;
-    // it hangs a little ahead of the ship and is drawn smaller than its catch, or the camera would sit inside it
-    m.position.copy(s.pos).addScaledVector(this.rig.aim, 4);
-    m.quaternion.setFromUnitVectors(_w4.set(0, 0, 1), this.rig.aim);
-    m.rotateZ(this.netT * 0.5);
-    m.scale.setScalar(s.st.parry * 0.62 * open);
-    m.material.color.setRGB(r * 0.8, g * 0.8 + 0.2, b * 0.8).multiplyScalar(0.75 + 0.25 * Math.sin(this.netT * 40));
+      open = smooth(0, 0.08, this.intakeT) * (1 - smooth(T - 0.05, T + 0.1, this.intakeT)),
+      [r, g, b] = s.st.tint,
+      n = this.hoops.length;
+    if (this.intakeT > T + 0.1) this.intakeT = 0;
+    this.hoops.forEach((m, i) => {
+      const u = (this.intakeT * 2.4 + i / n) % 1;
+      m.visible = open > 0.01;
+      m.position.copy(s.pos).addScaledVector(this.rig.aim, lerp(16, 2.5, u));
+      m.quaternion.setFromUnitVectors(_w4.set(0, 0, 1), this.rig.aim);
+      m.scale.setScalar(lerp(s.st.parry * 0.46, 0.7, u) * open);
+      m.material.color.setRGB(r, g + 0.2, b).multiplyScalar((0.3 + 0.7 * u) * open);
+    });
   }
-  /** A shot has stuck in the net. */
-  snared(o: PlasmaOrb) {
-    this.audio.snag();
-    this.fx.flash(o.p.x, o.p.y, o.p.z, 3, 0.12, 3, 1.2, 2.4);
+  /** The intake has hold of a shot. */
+  caught(o: PlasmaOrb) {
+    this.fx.flash(o.p.x, o.p.y, o.p.z, 3, 0.1, 3, 1.2, 2.4);
+  }
+  /** And has swallowed it: the boost tank is fuller, and the shot waits inside to be fired back when the intake shuts. */
+  swallowed(o: PlasmaOrb) {
+    const [r, g, b] = this.skiff.st.tint;
+    this.audio.swallow();
     this.rig.shake(0.08);
+    this.fx.flash(o.p.x, o.p.y, o.p.z, 4, 0.12, r, g, b);
   }
-  /** The Tide's ink: a black cloud that hangs where the drop burst. What is inside can't see to shoot, shots that fly into
-      it die, and it eats at everything it covers. It makes no light at all. */
-  ink(b: Bomb, dt: number) {
+  /** The Tide's wall of force, rolling. It keeps the height and the heading it opened with, and rock does not stop it.
+      Enemies it reaches are carried along on its face, bitten as they go; their shots die in it. What is bolted down
+      (crystals, turrets, pylons, the bosses) it goes over, and that lands as one bomb's blast would. */
+  surge(b: Bomb, dt: number) {
     const p = b.p,
-      was = b.well;
+      was = b.well,
+      m = this.walls[this.wallN++ % this.walls.length],
+      L = Math.hypot(b.v.x, b.v.z) || 1,
+      dx = b.v.x / L,
+      dz = b.v.z / L,
+      go = CFG.surgeSpeed * dt,
+      [r, g, bl] = BOMBS.surge.spark;
     b.well -= dt;
     b.age += dt;
-    const R = CFG.inkWide * smooth(0, 0.6, CFG.inkTime - b.well),
-      [r, g, bl] = BOMBS.ink.spark;
-    // there are only so many puffs of smoke to go round, so the cloud is a few big ones, slowly turning. Smoke is hard to
-    // see against dark rock, so its skin also carries motes of the ship's light, and those are what mark its edge
-    for (let i = 0; i < 3; i++) {
-      const a = rand(TAU),
-        u = rand(-1, 1),
-        h = Math.sqrt(1 - u * u),
-        x = Math.cos(a) * h,
-        z = Math.sin(a) * h;
-      if (!i && Math.random() < 0.55) {
-        const far = R * 0.8 * Math.cbrt(Math.random());
-        this.fx.puff(p.x + x * far, p.y + u * far * 0.6, p.z + z * far, -Math.sin(a) * 2.5, rand(-0.6, 0.8), Math.cos(a) * 2.5, rand(1.3, 1.9), rand(4.5, 7.5), 0.02, 0.01, 0.035);
-      } else this.fx.spark(p.x + x * R, p.y + u * R * 0.6, p.z + z * R, -Math.sin(a) * 5, rand(-1, 1), Math.cos(a) * 5, rand(0.35, 0.6), 0.1, r, g, bl, 0, 0);
+    const open = smooth(0, 0.28, CFG.surgeTime - b.well),
+      W = CFG.surgeWide * (0.2 + 0.8 * open),
+      H = CFG.surgeTall * (0.35 + 0.65 * open),
+      D = CFG.surgeDeep;
+    p.x += dx * go;
+    p.z += dz * go;
+    m.visible = true;
+    m.position.copy(p);
+    m.rotation.set(0, Math.atan2(dx, dz), 0);
+    m.scale.set(W, H * (1 + 0.04 * Math.sin(b.age * 31)), 9);
+    m.material.color.setRGB(r + 0.6, g + 0.6, bl + 0.6).multiplyScalar(1.5 + 0.3 * Math.sin(b.age * 47));
+    // spray: thrown ahead off the crest, and left standing behind the foot
+    for (let i = 0; i < 4; i++) {
+      const k = rand(-1, 1),
+        x = p.x - dz * k * W,
+        z = p.z + dx * k * W,
+        back = k * k * 4.5;
+      if (i < 3) this.fx.spark(x + dx * (3 - back), p.y + H * 0.95, z + dz * (3 - back), dx * (CFG.surgeSpeed + rand(8, 26)), rand(-9, 4), dz * (CFG.surgeSpeed + rand(8, 26)), rand(0.2, 0.36), 0.13, r + 1, g + 1, bl + 1, 26, 0);
+      else this.fx.spark(x - dx * back, p.y - H, z - dz * back, rand(-2, 2), rand(6, 16), rand(-2, 2), rand(0.3, 0.5), 0.1, r, g, bl, 20, 0);
     }
-    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && !o.held && o.p.distanceToSquared(p) < R * R) this.drones.fizz(o);
-    const bite = Math.floor(was / 0.4) !== Math.floor(b.well / 0.4);
+    const inside = (q: THREE.Vector3, big: number) => {
+      const ox = q.x - p.x,
+        oz = q.z - p.z;
+      return Math.abs(ox * dx + oz * dz) < D + big && Math.abs(oz * dx - ox * dz) < W + big && Math.abs(q.y - p.y) < H + big;
+    };
+    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && !o.held && inside(o.p, 0)) this.drones.fizz(o);
+    const bite = Math.floor(was / 0.3) !== Math.floor(b.well / 0.3),
+      last = b.well <= 0;
     for (const c of this.targets) {
-      if (!c.alive || c.pos.distanceTo(p) - (c.kind === 'core' ? c.rad : 0) > R) continue;
-      if (c.kind === 'drone' || c.kind === 'node' || isFoe(c)) c.cool = Math.max(c.cool, 0.8); // blind
-      if (!bite) continue;
-      this.shotDir.copy(c.pos).sub(p).normalize();
-      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 4.5 : 2.4);
+      if (!c.alive) continue;
+      const big = c.kind === 'core' ? c.rad : Math.sqrt(reachOf(c)),
+        ox = c.pos.x - p.x,
+        oz = c.pos.z - p.z,
+        ahead = ox * dx + oz * dz;
+      if (Math.abs(oz * dx - ox * dz) > W + big || Math.abs(c.pos.y - p.y) > H + big) continue;
+      this.shotDir.set(dx, 0, dz);
+      if ((c.kind === 'drone' || isFoe(c)) && c.kind !== 'turret') {
+        if (Math.abs(ahead) > D + big) continue;
+        // carried: it rides the face of the wall, unless there is rock in the way
+        const x = c.pos.x + dx * go,
+          z = c.pos.z + dz * go;
+        if (!this.world.solid(x, c.pos.y, z)) c.pos.set(x, c.pos.y, z);
+        if (last && isFoe(c)) c.vel.addScaledVector(_w1.set(dx, 0.3, dz), 40);
+        if (bite || last) this.smite(c, c.pos.x, c.pos.y, c.pos.z, -dx, -dz, last ? 7 : 2.2);
+      } else if (ahead <= 0 && ahead + go > 0) this.blastHit(c, true, p, CFG.bombCoreDamage); // bolted down: the wall goes over it, and that is one bomb's worth
     }
-    if (bite) for (const q of this.bay.shells) if (q.hp > 0 && q.p.distanceTo(p) < R) this.chip(q, 1);
-    if (b.well <= 0) this.explode(b);
+    if (bite) {
+      for (const q of this.bay.shells) if (q.hp > 0 && inside(q.p, 3)) this.chip(q, 2);
+      for (const q of this.bay.barrels) if (q.alive && inside(q.p, 1.5)) this.bay.light(q, 0.05);
+    }
+    if (last) this.explode(b);
+  }
+  /** The wall breaks: its crest comes down ahead of it all along its length, and spray stands up where its foot was. */
+  breaker(b: Bomb) {
+    const p = b.p,
+      L = Math.hypot(b.v.x, b.v.z),
+      dx = L > 0.01 ? b.v.x / L : this.rig.aim.x,
+      dz = L > 0.01 ? b.v.z / L : this.rig.aim.z,
+      W = CFG.surgeWide,
+      H = CFG.surgeTall,
+      [r, g, bl] = BOMBS.surge.spark;
+    this.audio.bombBurst(p.x, p.z, 'surge');
+    this.rig.shake(0.3);
+    for (let i = 0; i < 90; i++) {
+      const k = (i / 89) * 2 - 1,
+        x = p.x - dz * k * W - dx * k * k * 4.5,
+        z = p.z + dx * k * W - dz * k * k * 4.5,
+        v = rand(26, 60);
+      if (i % 3) this.fx.spark(x + dx * 3, p.y + H * rand(0.6, 1), z + dz * 3, dx * v, rand(-30, -8), dz * v, rand(0.35, 0.6), 0.16, r + 1, g + 1, bl + 1, 30, 0);
+      else this.fx.spark(x, p.y - H, z, dx * rand(4, 14), rand(16, 34), dz * rand(4, 14), rand(0.4, 0.7), 0.13, r, g, bl, 34, 0);
+    }
   }
   /** The Dragonfly's darts stay in; the fifth sets off all of them. */
   sting(c: Target, x: number, y: number, z: number) {
@@ -3234,8 +3246,12 @@ export class GameManager {
         this.fx.spark(x + Math.cos(a) * 5, y + rand(-3, 3), z + Math.sin(a) * 5, -Math.cos(a) * 22 + _aim.x * 30, 0, -Math.sin(a) * 22 + _aim.z * 30, 0.25, 0.1, r, g, b, 0, 0);
       }
     else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
-    else if (kind === 'ink')
-      for (let i = 0; i < 9; i++) this.fx.puff(x, y, z, _aim.x * rand(6, 22) + rand(-3, 3), _aim.y * rand(6, 22) + rand(-3, 3), _aim.z * rand(6, 22) + rand(-3, 3), rand(0.4, 0.8), rand(0.5, 1.2), 0.03, 0.015, 0.05);
+    else if (kind === 'surge')
+      for (let i = 0; i < 16; i++) {
+        // it unfolds sideways: a line of light thrown out to left and right
+        const k = (i / 15) * 2 - 1;
+        this.fx.spark(x, y, z, -_aim.z * k * 60 + _aim.x * 30, rand(-2, 2), _aim.x * k * 60 + _aim.z * 30, 0.2, 0.13, r, g, b, 0, 0);
+      }
     else if (kind === 'storm')
       for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
     else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
@@ -3246,11 +3262,12 @@ export class GameManager {
   }
   stepBombs(dt: number) {
     const w = this.world;
+    this.wallN = 0;
     for (const b of this.bay.bombs.items) {
       if (b.life <= 0) continue;
       if (b.well > 0) {
         if (b.kind === 'sun') this.shine(b, dt);
-        else if (b.kind === 'ink') this.ink(b, dt);
+        else if (b.kind === 'surge') this.surge(b, dt);
         else this.drag(b, dt);
         continue;
       }
@@ -3260,7 +3277,7 @@ export class GameManager {
         continue;
       }
       const { x, y, z } = b.p;
-      let hit = b.life <= 0 || (b.kind === 'sun' && b.age > 0.9) || (b.kind === 'ink' && b.age > CFG.inkFuse) || w.solid(x, y - 0.8, z) || w.inGate(x, y, z, 0.6);
+      let hit = b.life <= 0 || (b.kind === 'sun' && b.age > 0.9) || (b.kind === 'surge' && b.age > CFG.surgeFuse) || w.solid(x, y - 0.8, z) || w.inGate(x, y, z, 0.6);
       if (!hit)
         for (const c of this.targets)
           if (c.alive && c.pos.distanceToSquared(b.p) < (Math.sqrt(reachOf(c)) + 1) ** 2) {
@@ -3273,15 +3290,22 @@ export class GameManager {
             hit = true;
             break;
           }
-      if (hit && (b.kind === 'well' || b.kind === 'sun' || b.kind === 'ink')) {
-        b.well = b.kind === 'sun' ? CFG.sunTime : b.kind === 'ink' ? CFG.inkTime : CFG.wellTime;
+      if (hit && (b.kind === 'well' || b.kind === 'sun' || b.kind === 'surge')) {
+        b.well = b.kind === 'sun' ? CFG.sunTime : b.kind === 'surge' ? CFG.surgeTime : CFG.wellTime;
         b.life = 9;
-        b.v.set(0, 0, 0);
-        if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
-        else if (b.kind === 'ink') this.audio.ink(x, z, b.well);
-        else this.audio.well(x, z, b.well);
+        if (b.kind === 'surge') {
+          // the pod opens where it is, and the wall rolls on level, the way the pod was thrown
+          if (Math.hypot(b.v.x, b.v.z) < 1) b.v.copy(this.rig.aim);
+          b.v.setY(0).setLength(CFG.surgeSpeed);
+          this.audio.surge(x, z, b.well);
+        } else {
+          b.v.set(0, 0, 0);
+          if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
+          else this.audio.well(x, z, b.well);
+        }
       } else if (hit) this.explode(b);
     }
+    for (let i = this.wallN; i < this.walls.length; i++) this.walls[i].visible = false;
   }
   /** The Kestrel's bomb opens into seekers, each after a different target where there are enough to go round. */
   scatterSwarm(b: Bomb) {
@@ -3470,10 +3494,9 @@ export class GameManager {
   }
   explode(b: Bomb) {
     this.bay.douse(b);
-    if (b.kind === 'ink') {
-      // the ink did its work while it hung. It ends without a blast
-      this.bay.burst(b.p, this.world.ground(b.p.x, b.p.z, b.p.y + 2), CFG.inkWide, 'ink');
-      this.audio.bombBurst(b.p.x, b.p.z, 'ink');
+    if (b.kind === 'surge') {
+      // the wall did its work as it rolled. It ends by breaking, not by blowing up
+      this.breaker(b);
       return;
     }
     const R = CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
@@ -3660,6 +3683,7 @@ export class GameManager {
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
+          else if (b.gun === 'thump') this.thumped(c, ax + ux * t, ay + uy * t, az + uz * t);
           break;
         }
       }
@@ -3974,11 +3998,11 @@ export class GameManager {
       this.aim();
       if (s.st.gun === 'lance') this.charge(dt);
       else if (s.st.gun === 'sun') this.sear(dt);
-      else if (s.st.gun === 'whip') this.lash(dt);
       else if (this.inp.fire) this.shoot();
       this.bomb();
-    } else this.beam.visible = this.whips[0].visible = this.whips[1].visible = false;
-    this.web(dt);
+    } else this.beam.visible = false;
+    this.knock(dt);
+    this.intake(dt);
     this.liveWake(dt);
     if (alive && !s.dead) {
       this.wake(dt);

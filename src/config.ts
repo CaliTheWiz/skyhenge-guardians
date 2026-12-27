@@ -66,20 +66,20 @@ export const FLIGHT = {
   orbitKeep: 0.4, // how far off the crosshair a target can slip and still be circled, in radians
   orbitHold: 3, // how eagerly the view is kept on the middle of the circle, per second...
   orbitHoldMost: 0.5, // ...and no faster than this, in radians a second, so aiming away always wins
-  // Tide: its engine beats. Each beat is a squirt that throws it the way the stick points, faster than it cruises, and
-  // then it coasts, slowing and answering the stick only a little, until the next. Let go and the beats stop
-  beat: 0.72, // seconds from one squirt to the next
-  squirt: 0.15, // seconds a squirt pushes for
-  peak: 1.3, // share of its cruising speed a squirt throws it to
+  // Tide: its engine beats. Each beat is one stroke that throws it the way the stick points, faster than it cruises,
+  // and then it coasts, slowing and answering the stick only a little, until the next. Let go and the beats stop
+  beat: 0.72, // seconds from one stroke to the next
+  push: 0.15, // seconds a stroke pushes for
+  peak: 1.3, // share of its cruising speed a stroke throws it to
   ebb: 0.5, // share it sinks toward while it coasts...
-  ebbRate: 1.7, // ...this fast, which is also all the say the stick has between squirts
+  ebbRate: 1.7, // ...this fast, which is also all the say the stick has between strokes
   idle: 1.5, // how fast the engine turns over with the stick let go, in radians a second, for the hull to show
-  // and its boost: holding it draws the bell full and holds the ship back; letting go launches it
-  draw: 0.85, // seconds to draw full
-  drawSpeed: 0.3, // share of cruising speed it can make while drawing
-  brim: 0.3, // seconds it can hold a full bell before it goes by itself
-  least: 0.3, // a draw shorter than this share does nothing, so a tap on BOOST is still only the Space move
-  launch: [0.45, 1.15], // seconds a launch carries, from the shortest draw that counts to a full one
+  // and its boost: holding it builds pressure and holds the ship back; letting go launches it
+  draw: 0.85, // seconds to build full pressure
+  drawSpeed: 0.3, // share of cruising speed it can make while building
+  brim: 0.3, // seconds it can hold full pressure before it goes by itself
+  least: 0.3, // a hold shorter than this share does nothing, so a tap on BOOST is still only the Space move
+  launch: [0.45, 1.15], // seconds a launch carries, from the shortest hold that counts to a full one
 };
 /** Turning to face the next target: a double tap on the right, or T. */
 export const FACE = {
@@ -149,12 +149,16 @@ export const CFG = {
   killFuel: 0.34, // Kestrel: share of the cell each kill gives back
   sunTime: 4.5, // seconds a little sun burns
   sunReach: 110, // the sunbeam's length
-  whipReach: 46, // the Tide's whips: the shortest reach of any gun
-  whipHaul: 5, // metres a lash hauls an enemy toward the ship
-  whipKeep: 11, // and it hauls no closer than this
-  inkTime: 6.5, // seconds the Tide's ink hangs
-  inkFuse: 0.42, // seconds the drop flies before it bursts, if it meets nothing first: about as far as the whips reach
-  inkWide: 15, // how far across it spreads, in metres from its middle
+  thumpShove: 7, // metres one of the Tide's slugs knocks an enemy back...
+  thumpSlam: 1.6, // ...and what it adds if that drives the enemy into rock
+  surgeFuse: 0.14, // seconds the Tide's bomb flies as a pod before it opens into a wall
+  surgeTime: 2.3, // seconds the wall rolls for
+  surgeSpeed: 54, // how fast, in metres a second: quicker than the ship cruises, slower than it launches
+  surgeWide: 19, // metres from the middle of the wall to either end
+  surgeTall: 10, // and to its top and its foot
+  surgeDeep: 4.5, // how thick it is
+  gulp: 0.26, // boost one swallowed shot is worth: a fifth of the Tide's tank
+  gulpSpeed: 70, // how fast a caught shot is drawn in
   slow: 0.42, // how fast everything else runs while the Orrery slows time
   blink: 30, // Manta: metres jumped
   decoy: 2.6, // seconds the decoy lasts
@@ -511,18 +515,18 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     relic: 'Inkfin',
     glyph: {
       craft:
-        'M24 0L27 7L40 13V16L28.5 14L32 24L35 26L33 38L29.5 30L27.5 39L24 31L20.5 39L18.5 30L15 38L13 26L16 24L19.5 14L8 16V13L21 7ZM24 9L22 16L24 19L26 16Z',
+        'M24 0L27 7L40 13V16L28.5 14L32 25L33 28H15L16 25L19.5 14L8 16V13L21 7ZM24 9L22 16L24 19L26 16ZM21 28H27V32H21ZM13 32H35V36H13Z',
       relic:
         'M24 0L27.5 4L34 5.5L36 10.5H29.5L30 20L28.5 22L30 25L29 28L33 33L32 38L29.5 33.5L27.5 30L27.8 36L26 40L25 34L24 30L23 34L22 40L20.2 36L20.5 30L18.5 33.5L16 38L15 33L19 28L18 25L19.5 22L18 20L18.5 10.5H12L14 5.5L20.5 4ZM20.3 23.4H22.5V25.6H20.3ZM25.5 23.4H27.7V25.6H25.5Z',
     },
-    say: 'A stone bell that swims in squirts. Each squirt throws it the way you push, then it coasts until the next',
-    tip: ['Tide: swims in squirts. Each one throws it the way you push', 'Tide: swims in squirts. Each one throws it the way you push'],
+    say: 'A stone pressure ship. Its engine thumps: each beat throws it the way you push, then it coasts until the next',
+    tip: ['Tide: its engine thumps. Each beat throws it the way you push', 'Tide: its engine thumps. Each beat throws it the way you push'],
     bars: [0.7, 0.39, 0.48],
     kit: [
-      ['Whips', 'Two cords of light that lash whatever is close and haul it in'],
-      ['Ink', 'A black cloud that hangs. Enemies in it cannot see to shoot, and shots die in it'],
-      ['Net', 'A web that catches every shot that comes, then throws them all back at once'],
-      ['Jet', 'Hold to draw in, let go to launch. The longer the draw, the harder it goes'],
+      ['Air cannon', 'Heavy slugs of packed air. Each hit knocks an enemy back, and hurts more against rock'],
+      ['Surge', 'A wall of force that rolls ahead, sweeping enemies along and swallowing their shots'],
+      ['Intake', 'Swallows every shot that comes near for boost, then fires them all back at once'],
+      ['Launch', 'Hold to build pressure, let go to launch. The longer the hold, the harder it goes'],
     ],
     trait: 'pulse',
     thrust: 3.4,
@@ -537,21 +541,21 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     driftGrip: 4.4,
     hull: 85,
     cell: 1.3,
-    gun: 'whip',
+    gun: 'thump',
     fireGap: 0.3,
     overGap: 0.2,
-    reach: 0,
+    reach: 0.37,
     dmg: 2.6,
     bolt: [1, 1],
-    bomb: 'ink',
-    bombName: 'Ink',
-    bombCool: 18,
-    trick: 'snare',
-    trickName: 'Net',
+    bomb: 'surge',
+    bombName: 'Surge',
+    bombCool: 12,
+    trick: 'intake',
+    trickName: 'Intake',
     tricks: 1,
-    trickCool: 5.5,
-    drive: 'jet',
-    driveName: 'Jet',
+    trickCool: 3.1,
+    drive: 'launch',
+    driveName: 'Launch',
     rollSafe: 0.75,
     rollWindow: 0.7,
     parry: 13,
