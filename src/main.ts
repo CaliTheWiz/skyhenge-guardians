@@ -1314,7 +1314,12 @@ export class GameManager {
       }
     });
     speed.value = String(this.lookSpeed);
-    this.listenTo(speed, 'input', () => (this.lookSpeed = clamp(Number(speed.value) || 1, 0.2, 3)));
+    const fill = () => speed.style.setProperty('--v', String((this.lookSpeed - 0.2) / 2.8)); // how much of the line is lit
+    fill();
+    this.listenTo(speed, 'input', () => {
+      this.lookSpeed = clamp(Number(speed.value) || 1, 0.2, 3);
+      fill();
+    });
     this.listenTo(speed, 'change', () => {
       speed.blur();
       try {
@@ -1475,7 +1480,7 @@ export class GameManager {
         n = document.createElement('strong'),
         g = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
         d = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      b.className = 'ship glass';
+      b.className = 'ship';
       b.dataset.k = k;
       b.setAttribute('role', 'radio');
       g.setAttribute('viewBox', '0 0 48 40');
@@ -1527,6 +1532,7 @@ export class GameManager {
     }
     const st = CHASSIS_CONFIGS[k],
       keys = ['cannon', 'bomb', 'space', 'boost'];
+    document.documentElement.style.setProperty('--tint', st.hue); // everything about the ship takes its colour
     getEl('bombName').textContent = getEl('bombTap').textContent = st.bombName;
     getEl('trickName').textContent = getEl('trickTap').textContent = st.trickName;
     getEl('trick')
@@ -2170,7 +2176,7 @@ export class GameManager {
     if (m) this.audio.medal();
     getEl('summary').classList.toggle('won', !!m);
     getEl('wear').hidden = !won || !this.earned || this.locker.of(this.ship) === 'relic'; // nothing to offer if it is on already
-    getEl('wear').textContent = `Wear the ${this.skiff.st.relic}`;
+    getEl('wear').textContent = `Wear ${this.skiff.st.relic}`;
     getEl('carry').hidden = !this.checkpoint || won;
     getEl('carry').textContent = {
       keeper: `Continue from the ${BOSS.keeper}`,
@@ -2189,7 +2195,7 @@ export class GameManager {
     this.field.value = suggestCallsign();
     this.field.disabled = false;
     this.postBtn.disabled = false;
-    this.postBtn.textContent = 'SAVE SCORE';
+    this.postBtn.textContent = 'Save score';
     getEl('postMsg').textContent = '';
     getEl('post').hidden = run.score <= 0;
   }
@@ -4049,14 +4055,21 @@ export class GameManager {
     const bossPips = getEl('bossPips').children,
       bombs = [getEl('bomb'), getEl('btnBomb')]; // the same gauge on the dash and on the thumb button
     const put = {
-      t: (v: number) => (el.clock.textContent = (v / 10).toFixed(1)),
+      t: (v: number) =>
+        (el.clock.textContent = `${Math.floor(v / 600)}:${String(Math.floor(v / 10) % 60).padStart(2, '0')}.${v % 10}`),
       low: (v: boolean) => el.clock.classList.toggle('low', v),
       sc: (v: number) => (el.score.textContent = v.toLocaleString('en-US')),
-      b: (v: number) => (el.bi.style.transform = `scaleX(${v / 200})`),
+      b: (v: number) => {
+        el.bi.style.transform = `scaleX(${v / 200})`;
+        getEl('btnBoost').style.setProperty('--v', String(v / 200)); // on a phone the button's own outline is the gauge
+      },
       hot: (v: boolean) => el.boost.classList.toggle('hot', v),
       h: (v: number) => {
         el.hi.style.transform = `scaleX(${v / 100})`;
-        el.hull.classList.toggle('low', v < 30);
+        const stick = getEl('stick'); // on a phone the ring round the left stick is the gauge
+        stick.style.setProperty('--v', String(v / 100));
+        for (const e of [el.hull, stick]) e.classList.toggle('low', v < 30);
+        for (const e of [getEl('hullName'), stick.querySelector('span')]) if (e) e.textContent = v < 30 ? 'Hull low' : 'Hull';
       },
       bh: (v: number) => (getEl('bossBar').style.transform = `scaleX(${v / 200})`),
       bn: (v: number) => {
@@ -4064,12 +4077,12 @@ export class GameManager {
         getEl('boss').classList.toggle('open', v === 0);
       },
       bc: (v: number) => {
-        for (const e of bombs) e.style.setProperty('--cd', String(v / 60));
+        for (const e of bombs) e.style.setProperty('--v', String(v / 60));
       },
       bg: (v: number) => {
         for (const e of bombs) e.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('on', i < v));
       },
-      tc: (v: number) => getEl('trick').style.setProperty('--cd', String(v / 60)),
+      tc: (v: number) => getEl('trick').style.setProperty('--v', String(v / 60)),
       tn: (v: number) => {
         getEl('trick').classList.toggle('ready', v > 0);
         getEl('btnBoost').classList.toggle('spent', v === 0);
@@ -4125,9 +4138,7 @@ export class GameManager {
       const show: (v: never) => unknown = put[k];
       show(v as never);
     };
-    const tight = matchMedia(
-      '(max-height: 420px) and (orientation: landscape), (max-height: 760px) and (max-width: 768px) and (orientation: portrait)',
-    ); // the same screens as the last two rules in style.css
+    const tight = matchMedia('(max-height: 420px) and (orientation: landscape)'); // the same screens as that rule in style.css
     let toastA: Animation | null = null,
       flowA: Animation | null = null,
       plusA: Animation | null = null,
@@ -4458,7 +4469,6 @@ export class GameManager {
     this.composer.render();
   }
   touchModeChanged() {
-    getEl('launch').textContent = this.pad?.on ? 'PRESS A TO LAUNCH' : this.touch?.on ? 'TAP TO LAUNCH' : 'CLICK TO LAUNCH';
     if (this.rig) this.stageTitle();
   }
   frame(now: number) {
@@ -4482,6 +4492,7 @@ const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
 const boot = async () => {
   const bar = getEl('loadBar');
   document.body.classList.add('booting');
+  await document.fonts.ready; // the menu is measured, so its letters have to be there
   await new Promise<void>(done => requestAnimationFrame(() => setTimeout(done, 0))); // the loading screen gets on screen first
   const game = new GameManager();
   await game.prepare(k => {

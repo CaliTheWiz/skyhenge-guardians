@@ -16,6 +16,20 @@ type Choice = HTMLButtonElement | HTMLInputElement;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const NONE: Way = [0, 0];
 
+/** Where a button is for someone looking at the screen. One scrolled out of its panel counts as being at that panel's edge,
+    where going on in that direction leads, not wherever it would be if the panel had no end. */
+const spot = (e: Element) => {
+  const b = e.getBoundingClientRect();
+  for (let n = e.parentElement; n; n = n.parentElement) {
+    if (n.scrollHeight <= n.clientHeight + 2 || !/auto|scroll/.test(getComputedStyle(n).overflowY)) continue;
+    const box = n.getBoundingClientRect(),
+      top = Math.min(Math.max(b.top, box.top), box.bottom - 1),
+      bottom = Math.max(Math.min(b.bottom, box.bottom), top + 1);
+    return new DOMRect(b.x, top, b.width, bottom - top);
+  }
+  return b;
+};
+
 export class PadController {
   /** The controller is what the player is using right now. A key, a mouse or a finger takes over again at once. */
   on = false;
@@ -296,12 +310,12 @@ export class PadController {
       cur.dispatchEvent(new Event('change', { bubbles: true })); // saves it
       return this.select(cur);
     }
-    const a = cur.getBoundingClientRect(),
+    const a = spot(cur),
       group = cur.closest('[role="radiogroup"]');
     let best: Choice | null = null,
       least = Infinity;
     for (const e of this.choices()) {
-      const b = e.getBoundingClientRect(),
+      const b = spot(e),
         // how far past this one it begins, and how far off to the side it is
         gap = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom,
         side = x ? Math.max(b.top - a.bottom, a.top - b.bottom, 0) : Math.max(b.left - a.right, a.left - b.right, 0),

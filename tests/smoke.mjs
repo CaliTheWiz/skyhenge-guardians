@@ -74,7 +74,7 @@ export default async ({ browser, url }) => {
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
   await live.page.click('#launch', { force: true });
-  await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '180.0');
+  await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '3:00.0');
   check(!live.errors.length, 'the clock runs by itself ' + live.errors.join(' | '));
   await live.context.close();
 
