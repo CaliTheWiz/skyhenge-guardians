@@ -12,6 +12,7 @@ import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
   BOSS,
+  NICK,
   CFG,
   CHASSIS_CONFIGS,
   FACE,
@@ -51,6 +52,8 @@ import { FoePack } from './foes';
 import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
+import type { Vent } from './vents';
+import { Story } from './story';
 import { STATE, StateMachine, VIEW } from './state';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type {
@@ -243,6 +246,10 @@ export class CameraRig {
       ang = 0,
       R = 13,
       up = 3;
+    if (g.phase === STATE.STORY) {
+      g.story.frame(P, L);
+      return 1;
+    }
     if (g.phase === STATE.TITLE) {
       o = 1;
       R = g.stand.room(this.stage, g.H);
@@ -301,6 +308,10 @@ export class CameraRig {
       title = g.phase === STATE.TITLE || this.blend < 1,
       near = title ? 1 : 0.55;
     cam.fov = spring(this.s.fov, lerp(chase, 46, orbit * near), C.fovW, rdt);
+    if (g.phase === STATE.STORY) {
+      this.s.fov.x = cam.fov = g.story.fov(g.W / g.H); // each shot is a cut
+      this.s.fov.v = 0;
+    }
     if (title && orbit > 0.001) {
       const s = this.stage;
       cam.setViewOffset(g.W, g.H, (0.5 - s.x) * g.W * orbit, (0.5 - s.y) * g.H * orbit, g.W, g.H); // slides the skiff into the free part of the title screen
@@ -531,6 +542,7 @@ export class GameManager {
   private lavaLast = false;
   private lavaTold = false;
   private windTold = false;
+  private ventTold = false;
   private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
   /** The sunbeam's heat, and what it is on. */
@@ -570,6 +582,7 @@ export class GameManager {
   touch: TouchController;
   board: LeaderboardService;
   locker!: SkinLocker;
+  story!: Story;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
@@ -624,6 +637,7 @@ export class GameManager {
   scale = 0;
   lock!: Target | null;
   lastTick = 0;
+  /** When in the run the line now in the middle of the screen will be gone. */
   toastT = 0;
   winT = 0;
   oldBest!: number | null;
@@ -697,10 +711,11 @@ export class GameManager {
     this.foes.onCall = () => {
       if (this.warned) return;
       this.warned = true;
-      this.hud.toast('Crystals call for help. Break one and its enemies fall with it', 3200);
+      this.hud.toast('Crystals call enemies. Break one and they fall with it', 3200);
     };
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
+    if (this.world.airways) this.world.airways.onBlow = v => this.ventBlown(v);
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
     this.skiff.onDart = () => {
@@ -884,6 +899,7 @@ export class GameManager {
     this.acc = 0;
     this.pulse = 0;
     this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
+    this.story = new Story(this, { screen: getEl('story'), text: getEl('tale'), cut: getEl('cut') });
     this.reset();
     this.touch = new TouchController(this, {
       layer: getEl('touch'),
@@ -966,15 +982,17 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState, was: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'pause', 'summary']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'story', 'pause', 'summary']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     document.body.classList.toggle('photo', now === STATE.PHOTO_MODE);
     if (was === STATE.PHOTO_MODE) document.body.classList.remove('bare');
     if (this.touch) this.touch.sync();
-    if (view.screen || now === STATE.PHOTO_MODE) this.freeMouse();
+    this.story.coda(false);
+    // the story keeps the mouse the launch took: by the time it ends, a browser would refuse to hand it over
+    if ((view.screen && now !== STATE.STORY) || now === STATE.PHOTO_MODE) this.freeMouse();
     document.body.classList.toggle('flying', view.controls);
     if (!view.controls) getEl('lockHint').classList.remove('on');
-    if (view.screen || now === STATE.PHOTO_MODE) return;
+    if ((view.screen && now !== STATE.STORY) || now === STATE.PHOTO_MODE) return;
     blurActive();
     this.canvas.focus({ preventScroll: true });
   }
@@ -1258,6 +1276,13 @@ export class GameManager {
       if (game.includes(e.code) && (live || this.photo || !btn)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
+      if (this.phase === STATE.STORY) {
+        // any key ends the story, and does nothing else
+        e.preventDefault();
+        if (e.code === 'KeyM') this.toggleMute();
+        else this.story.skip();
+        return;
+      }
       if (e.code === 'KeyP') {
         if (this.photo) this.leavePhoto();
         else this.enterPhoto();
@@ -1335,6 +1360,7 @@ export class GameManager {
       }
       this.cursor.x = this.cursor.y = 0;
       this.freedAt = performance.now();
+      if (this.phase === STATE.STORY) this.story.skip(); // Esc again
       if (this.fsm.inControl) this.pause(); // Esc gives the mouse back, so the game waits
     });
     this.listenTo(
@@ -1433,6 +1459,7 @@ export class GameManager {
     for (const id of ['shoot', 'shoot2']) this.listenTo(getEl(id), 'click', () => this.enterPhoto());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
+    this.listenTo(getEl('retell'), 'click', () => this.tell(true));
     this.listenTo(getEl('ghost'), 'click', () => this.toggleGhost());
     this.listenTo(this.canvas, 'webglcontextlost', e => {
       e.preventDefault();
@@ -1785,7 +1812,7 @@ export class GameManager {
     this.warden.reset();
     this.keeper.reset();
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = this.windTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
@@ -1854,8 +1881,10 @@ export class GameManager {
   start(carry = false) {
     if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
+    if (this.phase === STATE.TITLE && !carry && this.story.due) return this.tell();
     if (this.photo) this.rig.attach(true);
-    const fresh = this.phase === STATE.TITLE,
+    const told = this.phase === STATE.STORY,
+      fresh = told || this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
       spent = this.elapsed;
     this.audio.unlock();
@@ -1877,7 +1906,7 @@ export class GameManager {
       this.world.seal(true);
       this.skiff.reset(riverA(START_Z), START_Z, 0, -50);
       this.skiff.pos.y = this.skiff.mark.y = CFG.lavaY + 17;
-      this.haze = 1; // drops you out of the clouds
+      this.haze = told && this.story.through ? 0 : 1; // drops you out of the clouds, unless the story has just shown you there
     }
     this.drones.wake();
     this.fsm.leave(STATE.PLAYING);
@@ -1914,6 +1943,18 @@ export class GameManager {
       );
     }
   }
+  /** The story, before a first run or again from the menu. */
+  tell(again = false) {
+    if (!this.primed || this.phase !== STATE.TITLE) return;
+    this.audio.unlock();
+    this.audio.suspend(false);
+    this.reset();
+    this.ghost.stop();
+    this.fsm.leave(STATE.STORY);
+    this.story.begin(again);
+    this.last = performance.now();
+    if (!again) this.holdMouse();
+  }
   pause() {
     if (!this.fsm.cover(STATE.PAUSED)) return;
     this.audio.suspend(true);
@@ -1942,7 +1983,7 @@ export class GameManager {
     getEl('bossName').textContent = `The ${BOSS.keeper}`;
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.keeperTime + ' s');
-    this.hud.toast(`The ${BOSS.keeper} wakes. Break the four crystal shackles on its body`, 3600);
+    this.hud.toast(`The ${NICK.keeper} is in chains. Break the four shackles on its body`, 3600);
   }
   /** The first time it goes under, say what the boiling lava means. */
   warnLeap() {
@@ -2098,20 +2139,38 @@ export class GameManager {
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.12);
       const left = this.keeper.platesLeft;
       this.addFlow(1, left ? `${left} SHACKLE${left > 1 ? 'S' : ''} LEFT` : 'NOW THE BROW CRYSTAL');
+      if (!left) this.hud.toast('The crystal on its brow controls it. Break it', 3200);
     }
     if (over) {
       this.audio.dread = false;
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
       this.rig.shake(1);
-      this.addFlow(2, 'SERPENT FREED');
+      this.addFlow(2, 'GUARDIAN FREED');
       this.earn(2500);
       this.lock = null;
       getEl('boss').classList.remove('on');
-      this.hud.toast(`The ${BOSS.keeper} is free. Watch it go`, 2600);
+      this.hud.toast(`The ${NICK.keeper} is free. Watch it go`, 2600);
+      this.audio.strain();
     }
   }
-  /** The freed serpent is gone up through the cloud layer: the clouds tear open, the wind columns come up, and the second half begins. */
+  /** A plug goes: slabs of it fly (vents.ts), with a burst of fire, a ring over the ground and a shake that fades with distance. */
+  ventBlown(v: Vent) {
+    const { x, y, z, r } = v,
+      far = this.skiff.pos.distanceTo(_nose.set(x, y, z));
+    this.audio.vent(x, z);
+    this.rig.shake(clamp(1.1 - far / 170, 0.12, 0.8));
+    this.fx.flash(x, y + 6, z, 26, 0.35, 3.2, 1.3, 0.3);
+    this.fx.shock(x, y + 2, z, r * 3.2, 0.9, 2.4, 0.9, 0.25);
+    const n = far < 220 ? 46 : 16;
+    for (let i = 0; i < n; i++) {
+      const a = rand(TAU),
+        s = rand(4, 26);
+      this.fx.spark(x + Math.cos(a) * r * 0.7, y + 1, z + Math.sin(a) * r * 0.7, Math.cos(a) * s, rand(26, 74), Math.sin(a) * s, rand(0.7, 1.7), rand(0.2, 0.5), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
+      if (i % 4 === 0) this.fx.puff(x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 13, rand(4, 12), Math.sin(a) * 13, rand(1, 1.9), rand(3, 5.5), 0.16, 0.1, 0.1);
+    }
+  }
+  /** The freed serpent is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
   keeperDown() {
     const h = this.keeper.pos,
       s = this.skiff;
@@ -2121,6 +2180,7 @@ export class GameManager {
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
     s.boost = s.st.cell;
     this.world.seal(false);
+    this.world.airways?.release(h);
     this.crystals.wake(2);
     this.drones.wake();
     this.hud.count(this.crystals.left);
@@ -2130,7 +2190,7 @@ export class GameManager {
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('It tore the clouds open. Ride a wind column up', 4200);
+    this.hud.toast('The clouds are open. Ride a vent up to the last crystals', 4200);
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -2149,7 +2209,7 @@ export class GameManager {
     this.fx.shock(h.x, 9, h.z, 80, 1.6, 1.3, 0.35, 0.75);
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
-    this.hud.toast(`The ${BOSS.warden} wakes`, 3000);
+    this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`, 3000);
     this.checkpoint = { score: this.score, at: 'warden' };
   }
   /** The Warden moves the fight on: say where, and hand over some time for the trip. */
@@ -2171,7 +2231,7 @@ export class GameManager {
       dive: 'It is falling into the canyon. Follow it down',
       deep: 'It feeds on the lava. Break its three pylons',
       rise: 'It is climbing back to the altar. Finish it there',
-      last: `Last stand. The ${BOSS.keeper} came back to help you`,
+      last: `The ${NICK.keeper} came back to help. Finish the ${NICK.warden}`,
     };
     const line = say[phase];
     if (line) this.hud.toast(line, 3600);
@@ -2181,7 +2241,7 @@ export class GameManager {
     this.warden.stun();
     this.audio.stagger();
     this.rig.shake(0.3);
-    this.addFlow(0.5, 'THE SERPENT STRIKES');
+    this.addFlow(0.5, 'THE GUARDIAN STRIKES');
     this.coreHit(8);
   }
   nodeDown(n: WardenNode) {
@@ -2664,7 +2724,7 @@ export class GameManager {
       this.wave(w.home, 0.9);
       this.hitstop = CFG.hitstop * 2;
       this.rig.shake(0.5);
-      this.addFlow(1, fresh ? 'WARDEN STAGGERED!' : '');
+      this.addFlow(1, fresh ? `${NICK.warden.toUpperCase()} STAGGERED!` : '');
       this.earn(500);
       const dmg = CFG.returnDamage * (fresh ? 0.5 : 0.25);
       this.coreHit(dmg);
@@ -2676,7 +2736,7 @@ export class GameManager {
       this.fx.flash(o.p.x, o.p.y, o.p.z, 12, 0.18, 0.8, 2.4, 2.1);
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
-      this.addFlow(1, 'SERPENT STAGGERED');
+      this.addFlow(1, 'GUARDIAN STAGGERED');
       this.earn(400);
       this.keeperHit(t, 26);
       return;
@@ -3990,7 +4050,8 @@ export class GameManager {
       if (windy) this.audio.whoosh(0.5);
       this.windy = windy;
     }
-    if (windy)
+    if (windy) {
+      const [r, g, b] = s.pos.y < CFG.seaY - 14 ? [3, 1.5, 0.35] : [0.9, 2.2, 2.1]; // embers in a vent, wind above it
       for (let i = 0; i < 2; i++) {
         const a = rand(TAU),
           R = rand(2, 8);
@@ -4003,14 +4064,18 @@ export class GameManager {
           0,
           rand(0.3, 0.7),
           rand(0.05, 0.1),
-          0.9,
-          2.2,
-          2.1,
+          r,
+          g,
+          b,
           0,
           0.6,
         );
       }
+    }
     if (alive && !s.dead) this.nearMiss();
+    const loose = this.keeper.phase === 'leaving';
+    if (loose && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
+    this.world.airways?.update(dt, loose, s.pos);
     this.world.update(dt);
     if (!s.dead) s.pose(dt);
     if (playing) {
@@ -4054,6 +4119,10 @@ export class GameManager {
     if (playing && !this.lidTold && this.world.open < 0.5 && s.pos.y > CFG.lid - 1.5) {
       this.lidTold = true;
       this.hud.toast('The clouds are sealed. Break the canyon crystals first', 3000);
+    }
+    if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
+      this.ventTold = true;
+      this.hud.toast(`This vent is blocked. Free the ${BOSS.keeper} to open it`, 3000);
     }
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
@@ -4421,6 +4490,7 @@ export class GameManager {
       toast(t: string, ms = 1150) {
         if (!t) return;
         el.toast.textContent = t;
+        self.toastT = self.elapsed + ms / 1000;
         if (toastA) toastA.cancel();
         const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar
         toastA = el.toast.animate(
@@ -4577,6 +4647,7 @@ export class GameManager {
   /* ---- loop ---- */
   tick(rdt: number) {
     this.stand.step(rdt);
+    this.story.step(rdt);
     // pdt is presentation time: real seconds in play, frozen or 0.2x in photo mode
     const ph = this.photo,
       pdt = ph ? (this.slowmo ? rdt * 0.2 : 0) : rdt,
@@ -4600,7 +4671,10 @@ export class GameManager {
       this.winT += pdt;
       if (this.winT > 2.4) {
         this.scale = damp(this.scale, 0.5, 1.3, pdt);
-        if (!ph) this.audio.slow(false);
+        if (!ph) {
+          this.audio.slow(false);
+          this.story.coda(true);
+        }
       }
       if (this.winT > 5.4 && !ph) {
         this.scale = 0.4;
@@ -4644,7 +4718,7 @@ export class GameManager {
       s.boostVis,
       s.driftVis,
       s.charge,
-      s.dead ? 0 : this.phase === STATE.TITLE ? 0.5 : this.phase === STATE.SUMMARY ? 0.3 : 1,
+      s.dead ? 0 : this.phase === STATE.TITLE || this.phase === STATE.STORY ? 0.5 : this.phase === STATE.SUMMARY ? 0.3 : 1,
       this.flowVis,
       live,
     );
@@ -4700,7 +4774,8 @@ export class GameManager {
     this.raf = requestAnimationFrame(this.frame);
     const ms = now - this.last;
     this.last = now;
-    if (!this.fsm.is(STATE.PAUSED)) {
+    if (this.phase === STATE.STORY && this.story.away) this.touch.sync();
+    else if (!this.fsm.is(STATE.PAUSED)) {
       this.tick(clamp(ms / 1000, 0, MAX_DT));
       this.touch.sync();
       this.adapt(ms);

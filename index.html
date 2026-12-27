@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-title" content="Skyhenge" />
     <meta
       name="description"
-      content="Fly an aether skiff from a molten canyon up through the clouds to the sky islands, break the crystals, free the Stone Serpent and face the Sky Titan."
+      content="Fly from a molten canyon up through the clouds to the sky islands. Break the crystals, free the Sky Guardian and face the Void Titan."
     />
     <title>Skyhenge Warriors</title>
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -30,7 +30,7 @@
       <div id="plus"></div>
       <div id="split"></div>
       <div id="boss" class="glass">
-        <span id="bossName">The Sky Titan</span>
+        <span id="bossName">The Void Titan</span>
         <div id="bossPips">
           <div class="pip live"></div>
           <div class="pip live"></div>
@@ -106,7 +106,7 @@
               />
             </svg>
           </div>
-          <p>Break the crystals, free the Stone Serpent to open the sky, then face the Sky Titan.</p>
+          <p>Break the crystals, free the Sky Guardian, then face the Void Titan.</p>
           <div id="ships" role="radiogroup" aria-label="Choose a ship"></div>
           <div id="about" class="glass" aria-live="polite">
             <span id="say"></span>
@@ -179,6 +179,7 @@
               <dt>Wind columns</dt>
               <dd>Carry you up; dive to drop through</dd>
             </dl>
+            <button id="retell" class="btn glass">Watch the story</button>
           </div>
           <p id="targets" hidden>DEV rows are target scores set by the developer.</p>
         </aside>
@@ -187,6 +188,13 @@
         ><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M8 11.4C4.400 10.900 2 9.700 2 8C2 5.700 6.500 4 12 4S22 5.700 22 8C22 9.900 18.600 11.500 14 11.900M16.800 9L13.700 11.900L16.800 14.800" /></svg
         ><span>Drag to spin<b> or hold Q or E</b></span></span
       >
+    </section>
+
+    <!-- the intro: a few shots of the world with a plain line under each. The last words of a won run use the same line -->
+    <section id="story" class="screen">
+      <div id="cut"></div>
+      <p id="tale" aria-live="polite"></p>
+      <button id="skip" class="btn glass"><span class="mouse">Click or press any key to skip</span><span class="thumb">Tap to skip</span></button>
     </section>
 
     <section id="pause" class="screen center">
