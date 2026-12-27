@@ -411,6 +411,15 @@ export class Pickups {
     }
     for (const c of this.charges) this.charge(c, dt, t, ship);
   }
+  /** On the title screen, puts away any charge close to the camera, so that none hangs behind the game's name or the menu. */
+  hush(eye: THREE.Vector3 | null) {
+    if (!eye) return;
+    for (const c of this.charges) {
+      const near = c.p.distanceToSquared(eye) < 45 * 45;
+      if (near) c.root.visible = false;
+      c.gem.visible = c.halo.visible = !near;
+    }
+  }
   /** Knocks off the plates a shell has lost since last time. */
   private shed(s: Shell) {
     const keep = Math.ceil((PLATES * clamp(s.hp, 0, CFG.shellHP)) / CFG.shellHP);
@@ -449,6 +458,7 @@ export class Pickups {
       flung = ready ? 0 : Math.exp(-c.since * 1.6) * smooth(0, 0.12, c.since);
     c.turn += dt * (ready ? 0.55 + c.open * 1.3 : 0.25 + flung * 7);
     c.root.visible = !sealed;
+    c.gem.visible = c.halo.visible = true;
     if (!sealed) {
       c.root.rotation.y = c.turn * 0.35;
       c.ring.rotation.set(0.42 + Math.sin(t * 0.5 + c.p.z) * 0.12, c.turn, 0.16);

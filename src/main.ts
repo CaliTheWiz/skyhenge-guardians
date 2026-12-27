@@ -3930,6 +3930,7 @@ export class GameManager {
     this.keeper.update(them, s, this, playing);
     this.souls.update(dt, s, this.onTake || (this.onTake = (o: Soul) => this.take(o)));
     this.bay.update(dt, this.acc, TIME.value, this.skiff.pos);
+    this.bay.pickups.hush(this.phase === STATE.TITLE ? this.camera.position : null);
     if (this.ray.visible) {
       const u = this.ray.userData as { t: number; k: number };
       u.t += dt;
