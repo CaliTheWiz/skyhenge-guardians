@@ -93,6 +93,8 @@ export class PlayerSkiff {
   pos: THREE.Vector3;
   view: THREE.Vector3;
   viewYaw: number;
+  /** Turns the hull for looking at on the start menu. The game sets it; it is still in flight. */
+  stand: { yaw: number; lean(q: THREE.Quaternion): void } | null = null;
   ahead: number;
   vel: THREE.Vector3;
   muzzle: THREE.Vector3[];
@@ -424,6 +426,21 @@ export class PlayerSkiff {
       }
     this.pool.geometry.attributes.position.needsUpdate = this.pool.geometry.attributes.aOn.needsUpdate = true;
   }
+  /** How far the hull on show reaches from its middle, in any direction it could be turned to face. */
+  span() {
+    const b = this.body;
+    let r = this.spans.get(b) ?? 0;
+    if (r) return r;
+    this.root.updateMatrixWorld(true);
+    b.group.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || !o.visible) return;
+      const at = (o.geometry as THREE.BufferGeometry).attributes.position;
+      for (let i = 0; i < at.count; i += 2) r = Math.max(r, _v1.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).distanceToSquared(this.root.position));
+    });
+    this.spans.set(b, (r = Math.sqrt(r)));
+    return r;
+  }
+  private readonly spans = new WeakMap<Hull, number>();
   /** Hides the skiff but never its lamp: changing the light count would make every lit material recompile. */
   reveal(on: boolean) {
     this.body.group.visible = this.arc.visible = this.pool.visible = on;
@@ -1035,7 +1052,7 @@ export class PlayerSkiff {
   /** Where to draw the hull: the last physics tick plus the unspent slice of time. */
   settle() {
     this.view.copy(this.pos).addScaledVector(this.vel, this.ahead);
-    this.viewYaw = this.yaw + this.yawRate * this.ahead;
+    this.viewYaw = this.yaw + this.yawRate * this.ahead + (this.stand?.yaw ?? 0);
   }
   /** Visual pose, thrusters, trail. dt = sim time, so hitstop freezes it too. */
   pose(dt: number) {
@@ -1063,6 +1080,7 @@ export class PlayerSkiff {
         Math.sin(TIME.value * 1.7) * 0.015 +
         (this.rollT > 0 ? this.rollDir * TAU * smooth(0, 1, 1 - this.rollT / CFG.rollTime) : 0),
     );
+    this.stand?.lean(this.root.quaternion);
     this.bubble.mesh.position.copy(this.view);
     if (this.parryT <= 0 && this.bubble.up) this.bubble.drop();
     this.bubble.update(dt);

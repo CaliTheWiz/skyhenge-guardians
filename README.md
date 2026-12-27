@@ -46,6 +46,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
 | `src/main.ts` | The game loop, HUD and menus |
 | `src/touch.ts` | Thumb controls for phones |
+| `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 
 Models, textures and sound are all generated in code. Scores, skins and the ghost are saved only on the player's own device.
