@@ -1915,8 +1915,8 @@ export class GameManager {
       const s = this.skiff;
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.12);
       const left = this.keeper.platesLeft;
-      this.addFlow(1, left ? `${left} SHACKLE${left > 1 ? 'S' : ''} LEFT` : 'NOW THE BROW CRYSTAL');
-      if (!left) this.hud.toast('The crystal on its brow controls it. Break it', 3200);
+      this.addFlow(1, left ? `${left} SHACKLE${left > 1 ? 'S' : ''} LEFT` : 'NOW THE NECK CRYSTAL');
+      if (!left) this.hud.toast('The crystal behind its head controls it. Break it', 3200);
     }
     if (over) {
       this.audio.dread = false;
@@ -2133,7 +2133,7 @@ export class GameManager {
       : why === 'hull' && this.lavaLast
         ? 'The lava burned through the hull. When the air starts to waver you are too low: climb, and fly through rings to patch it up.'
         : this.stage === 'keeper'
-          ? `The brow crystal had ${Math.ceil(this.keeper.health * 100)}% left. Send its shots back to stagger it, and stay clear of the boiling lava.`
+          ? `The crystal behind its head had ${Math.ceil(this.keeper.health * 100)}% left. Send its shots back to stagger it, and stay clear of the boiling lava.`
           : boss
             ? this.warden.core.alive || this.warden.moving
               ? `The ${BOSS.warden} had ${Math.ceil(this.warden.health * 100)}% of its core left. Rolling a shot back hits far harder than the cannon.`
@@ -3859,7 +3859,7 @@ export class GameManager {
     }
     if (alive && !s.dead) this.nearMiss();
     const loose = this.keeper.phase === 'leaving';
-    if (loose && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
+    if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
     this.world.airways?.update(dt, loose, s.pos);
     this.world.update(dt);
     if (!s.dead) s.pose(dt);
@@ -4092,7 +4092,7 @@ export class GameManager {
                 : v < 300
                   ? n
                     ? `Break ${s('shackle', n)}`
-                    : 'Break the crystal on its brow'
+                    : 'Break the crystal behind its head'
                   : [
                       `Cut ${s('anchor', k)}`,
                       'Chase it into the sky',
