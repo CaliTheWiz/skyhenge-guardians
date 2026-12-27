@@ -2870,7 +2870,11 @@ export class GameManager {
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
       this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
       this.shots++;
-      if (scatter && k < 4) this.bay.salvo.fire.add(m.x, m.y, m.z, _aim.x * 38 + s.vel.x, _aim.y * 38 + s.vel.y, _aim.z * 38 + s.vel.z, rand(0.1, 0.18), 0.3, 1.1, 1.1); // tongues of fire out of the barrels
+      if (scatter) {
+        // tongues of fire out of the barrels, thrown far enough to be seen past the hull
+        const v = rand(35, 85);
+        this.bay.salvo.fire.add(m.x, m.y, m.z, _aim.x * v + s.vel.x, _aim.y * v + s.vel.y, _aim.z * v + s.vel.z, rand(0.2, 0.34), 0.4, rand(1, 1.7), 1.25);
+      }
       if (k < 2) this.fx.flash(m.x, m.y, m.z, scatter ? 2 : 1.5, scatter ? 0.1 : 0.07, t[0] * 0.6, t[1] * 0.6, t[2] * 0.6);
       for (let i = 0; i < 3; i++)
         this.fx.spark(

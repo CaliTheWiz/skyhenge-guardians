@@ -3057,8 +3057,8 @@ export class BoltPool {
         const hot = clamp(b.life / 0.24, 0, 1); // white hot at the muzzle, dull red by the time it is spent
         r.start(1.7);
         for (let i = 0; i <= 3; i++) {
-          const k = i * 1.2 * (0.5 + hot * 0.5);
-          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 0.62 - i * 0.12, 0.8 + hot * 1.3, 0.05 + hot * 0.75, 0.01 + hot * 0.12, hot, 0.9 - i * 0.2);
+          const k = i * 2.1 * (0.5 + hot * 0.5);
+          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 1.05 - i * 0.2, 1.7 + hot * 0.7, 0.14 + hot * 0.7, 0.01 + hot * 0.1, hot * 0.6, 1 - i * 0.12);
         }
         r.end();
       } else if (b.gun === 'sting') {

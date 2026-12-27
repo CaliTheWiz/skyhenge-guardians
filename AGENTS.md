@@ -349,7 +349,7 @@ purpose:
     screen on every shot. Now they are lines with a shape: you can see what you are shooting at.
   - **Judge a gun from behind the ship first.** A line fired away from the camera is seen almost end on, so an effect that is
     bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
-    narrow toward the target for that reason.
+    narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
