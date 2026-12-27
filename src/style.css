@@ -1183,6 +1183,13 @@ body:not(.pad) :is(.pads, .padded) {
   line-height: 1.2;
   text-align: center;
 }
+/* the aiming stick waits too, small and faint, in the gap above FIRE: it is there to say that the right thumb has a job */
+#aim:not(.on) {
+  left: calc(100% - var(--near) - 45px);
+  top: calc(100% - var(--low) - 167px);
+  transform: scale(0.68) !important;
+  opacity: 0.5;
+}
 /* low hull fills the whole ring with the danger colour, so it reads over red lava too */
 #stick.low .fl {
   stroke: rgb(var(--foe));
@@ -2169,7 +2176,7 @@ body.ready #fail.on {
   #toast {
     top: calc(60px + var(--t));
     max-width: calc(100vw - 2 * var(--pr));
-    padding: 8px 40px;
+    padding: 8px 26px;
     font-size: 15px;
   }
   #touch {

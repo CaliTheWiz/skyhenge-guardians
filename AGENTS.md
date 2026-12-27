@@ -115,10 +115,12 @@ What works now came from trying three other schemes. Don't bring these back:
 | The ship flies itself and the left stick steers its nose | There was no way to stop or control speed |
 | A STOP button added to that | Dropped after a try. Letting go of the stick now stops the ship instead |
 
-Now the left stick moves the ship: push further to go faster, let go to stop. FIRE shoots while held and aims when the same thumb
-slides. BOOST aims the same way, and a quick tap does the ship's special move. Empty space on the right turns the view without
-shooting. The cost is that one thumb can't hold FIRE and BOOST together. While FIRE is held, the view drifts gently onto a
-target; that is aim help, not auto-fire.
+Now the left stick moves the ship: push further to go faster, let go to stop. FIRE shoots while held and aims when the same
+thumb slides. BOOST aims the same way, and a quick tap does the ship's special move. Empty space on the right turns the view
+without shooting, and a small faint stick waits there, in the gap above FIRE, because nothing else showed a new player that
+the right thumb steers the view. It is the same stick that follows the thumb, so there is never a second one. It has no word
+on it, and it stays dimmer than everything that can be pressed. The cost is that one thumb can't hold FIRE and BOOST
+together. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
 Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
