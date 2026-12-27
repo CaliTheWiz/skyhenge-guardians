@@ -98,8 +98,9 @@ export class Crags {
     return d;
   }
   /** Exactly how far a point is from the nearest rock, below zero inside it, with the way out in `n`: the ground where it is dry,
-      the three shelves, and the pillars as they are drawn, so that a claw set down there is seen to touch. `only`: one pillar. */
-  near(p: THREE.Vector3, n: THREE.Vector3, only?: Collider) {
+      the three shelves, and the pillars as they are drawn, so that a claw set down there is seen to touch. `only`: one pillar.
+      Rock further off than `within` may be left out. */
+  near(p: THREE.Vector3, n: THREE.Vector3, only?: Collider, within = 24) {
     const w = this.world,
       { x, y, z } = p,
       h = only ? -999 : w.ground(x, z, y),
@@ -119,7 +120,7 @@ export class Crags {
       const dx = x - c.x,
         dz = z - c.z,
         q = dx * dx + dz * dz;
-      if (q > (c.r + 24) ** 2 || y > c.top + 24 || y < c.low - 2) continue;
+      if (q > (c.r + within) ** 2 || y > c.top + within || y < c.low - 2) continue;
       if (c.faces) {
         const f = c.faces;
         let best = near * near,

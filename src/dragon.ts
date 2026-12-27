@@ -181,8 +181,9 @@ export class Dragon {
   /** Where its attacks come from, and which way its face points. */
   readonly mouth = V();
   readonly face = V(0, 0, 1);
-  /** How far a point is from rock, with the way out of it. Set by the fight, which knows the canyon. */
-  rock: (p: THREE.Vector3, n: THREE.Vector3) => number = () => 99;
+  /** How far a point is from rock, with the way out of it. Set by the fight, which knows the canyon. Rock further off than `within`
+      may be left out, which is most of the work saved. */
+  rock: (p: THREE.Vector3, n: THREE.Vector3, within?: number) => number = () => 99;
   /** A foot has just been put down. */
   onStep: (l: Leg) => void = () => {};
   readonly legs: Leg[];
@@ -530,7 +531,7 @@ export class Dragon {
       if (i) {
         _a.copy(Z).applyQuaternion(prev).add(_b.copy(Z).applyQuaternion(S.q)).multiplyScalar(TAIL_GAP / 2);
         _y.copy(at).sub(_a);
-        const deep = this.rest(i) - this.rock(_y, _n);
+        const deep = this.rest(i) - this.rock(_y, _n, 9);
         if (deep > 0) {
           // rock: that length of it is turned up until it lies along the top
           _y.addScaledVector(_n, Math.min(deep, 4));
@@ -659,7 +660,7 @@ export class Dragon {
       sole = V2[5].copy(up).multiplyScalar(-1),
       R = l.long;
     // no foot in the air goes through rock either
-    const deep = l.sole + 0.4 - this.rock(ankle, _n);
+    const deep = l.sole + 0.4 - this.rock(ankle, _n, 9);
     if (deep > 0) ankle.addScaledVector(_n, Math.min(deep, 14));
     /* on rock */
     const reach = (l.fore ? R[0] + R[1] : R[0] + R[1] + R[2] * 0.8) * 0.96;

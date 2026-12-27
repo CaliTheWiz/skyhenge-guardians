@@ -240,7 +240,7 @@ export class Gatekeeper {
   ) {
     this.crags = new Crags(world);
     this.body = new Dragon(scene, fx);
-    this.body.rock = (p, n) => this.crags.near(p, n);
+    this.body.rock = (p, n, within) => this.crags.near(p, n, undefined, within);
     this.body.onStep = l => this.pad(l);
     const fires = new PropBatch(scene, ember(new THREE.OctahedronGeometry(1, 1), 7), new THREE.MeshBasicMaterial({ vertexColors: true }), 1 + GOBS * 3 + LUMPS, { tint: true });
     this.throat = fires.add();
