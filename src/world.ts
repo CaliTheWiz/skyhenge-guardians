@@ -48,6 +48,7 @@ import type {
   Tree,
   Waterfall,
 } from './types';
+import type { Ribbons } from './salvo';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { GameManager } from './main';
@@ -1559,6 +1560,7 @@ export class WorldBuilder {
   buildRings() {
     const b = new GeoBatch(this.rng),
       n = 16;
+    b.patina = true;
     for (let i = 0; i < n; i++) {
       if (i === 6) continue;
       const a = ((i + 0.5) / n) * TAU,
@@ -1570,6 +1572,31 @@ export class WorldBuilder {
         { rough: 0.16, moss: 0.3 },
       );
     }
+    // gold bands round the big stones and a gold line round the inside of the rest; a rune on both faces of each small one.
+    // These draw their numbers from elsewhere, so that they don't move the map
+    const seed = b.rng,
+      runes: Part[] = [];
+    b.rng = seeded(88);
+    for (let i = 0; i < n; i++) {
+      if (i === 6) continue;
+      const a = ((i + 0.5) / n) * TAU,
+        big = i % 4 === 0,
+        at = M(Math.cos(a) * 8.6, Math.sin(a) * 8.6, 0, 0, 0, a - Math.PI / 2 + ((i % 3) - 1) * 0.04),
+        wide = ((TAU * 8.6) / n) * 0.88;
+      if (big) for (const s of [-1, 1]) b.add(box(0.34, 2.36, 2.36), at.clone().multiply(M(s * 0.86, 0, 0)), 0xe0a356, { gold: 1 });
+      else b.add(box(wide * 0.96, 0.16, 1.76), at.clone().multiply(M(0, -0.62, 0)), 0xe0a356, { gold: 1 });
+      if (big) b.add(cyl(0.3, 0.5, 0.3, 4), at.clone().multiply(M(0, 0, 1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 }).add(cyl(0.5, 0.3, 0.3, 4), at.clone().multiply(M(0, 0, -1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 });
+      else
+        for (const s of [-1, 1])
+          for (const [x, y, w, h, r] of [
+            [-0.5, 0.12, 0.13, 0.86, 0],
+            [0.5, 0.12, 0.13, 0.86, 0],
+            [0, 0.12, 0.13, 0.98, i % 2 ? 0.8 : -0.8],
+            i % 3 ? [0, 0.12, 0.13, 0.98, i % 2 ? -0.8 : 0.8] : [0, 0.5, 0.7, 0.12, 0],
+          ])
+            runes.push([box(w, h, 0.1), at.clone().multiply(M(x, y, s * 0.84, 0, 0, r))]);
+    }
+    b.rng = seed;
     const n1 = this.rings.length,
       stone = (this.ringStones = new PropBatch(
         this.scene,
@@ -1578,7 +1605,7 @@ export class WorldBuilder {
         n1 + this.gates.length,
         { shadow: true, tint: true },
       )),
-      glow = new PropBatch(this.scene, new THREE.TorusGeometry(7.35, 0.13, 6, 56), new THREE.MeshBasicMaterial(), n1, {
+      glow = new PropBatch(this.scene, weld([[new THREE.TorusGeometry(7.35, 0.13, 6, 56)], ...runes]), new THREE.MeshBasicMaterial(), n1, {
         tint: true,
       }),
       disc = new PropBatch(
@@ -1593,12 +1620,13 @@ export class WorldBuilder {
           vertexShader: `
           attribute vec2 aState;
           varying vec2 vP,vS;
-          varying float vF;
+          varying float vF,vN;
           void main(){
             vP = uv*2.-1.;
             vS = aState;
             vec4 m = modelViewMatrix*instanceMatrix*vec4(position,1.);
             vF = exp(-dot(m.xyz,m.xyz)*.000012);
+            vN = mix(.12, 1., smoothstep(5., 24., -m.z)); // you fly through it as it flares, and must see where you come out
             gl_Position = projectionMatrix*m;
           }
         `,
@@ -1607,7 +1635,7 @@ export class WorldBuilder {
           uniform float uTime;
           varying vec2 vS;
           varying vec2 vP;
-          varying float vF;
+          varying float vF,vN;
           void main(){
             float uOn = vS.x, uPulse = vS.y, r = length(vP), a = atan(vP.y,vP.x);
             float w = fbm(vec2(a*1.6+uTime*.5, r*4.-uTime*1.4)) ;
@@ -1615,7 +1643,7 @@ export class WorldBuilder {
             float v = rim*rim*(.20+w*.65) + smoothstep(.62,.8,w)*.10*r;
             v += uPulse*(1.-abs(r-(1.-uPulse))*3.)*.9*step(0.,1.-abs(r-(1.-uPulse))*3.);
             vec3 c = mix(vec3(.25,1.25,1.1), vec3(1.9,1.35,.6), uPulse);
-            gl_FragColor = vec4(c*v*uOn*vF, 1.);
+            gl_FragColor = vec4(c*v*uOn*vF*mix(1.,vN,uPulse), 1.);
           }
         `,
         }),
@@ -2041,8 +2069,8 @@ export class WorldBuilder {
       const s = r.disc.data.aState,
         k = (s[0] = damp(s[0], Math.max(on, r.pulse), 6, dt));
       s[1] = r.pulse;
-      if (r.glow) r.glow.tint.setRGB(lerp(0.5 * k, 3.4, r.pulse), lerp(2.3 * k, 2.3, r.pulse), lerp(2 * k, 0.9, r.pulse));
-      if (r.stone) r.stone.rotation.z += dt * (0.12 + r.pulse * 2.6);
+      if (r.glow) r.glow.tint.setRGB(lerp(0.5 * k, 2.2, r.pulse), lerp(2.3 * k, 1.4, r.pulse), lerp(2 * k, 0.5, r.pulse));
+      if (r.stone && r.glow) r.glow.rotation.z = r.stone.rotation.z += dt * (0.12 + r.pulse * 2.6); // the runes are part of the glow
     }
   }
 }
@@ -3051,6 +3079,57 @@ export class BoltPool {
   }
   clear() {
     this.pool.clear();
+  }
+  /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Kestrel's, a flame behind the
+      Scarab's shot that cools as it goes, a crooked little spark behind the Dragonfly's darts. */
+  trails(r: Ribbons, ahead: number) {
+    for (let at = 0; at < this.pool.items.length; at++) {
+      const b = this.pool.items[at];
+      if (b.life <= 0 || b.gun === 'stitch') continue;
+      const p = _v3.copy(b.p).addScaledVector(b.v, ahead),
+        d = _v1.copy(b.v).normalize();
+      if (b.gun === 'scatter') {
+        const hot = clamp(b.life / 0.24, 0, 1); // white hot at the muzzle, dull red by the time it is spent
+        r.start(1.7);
+        for (let i = 0; i <= 3; i++) {
+          const k = i * 2.1 * (0.5 + hot * 0.5);
+          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 1.05 - i * 0.2, 1.7 + hot * 0.7, 0.14 + hot * 0.7, 0.01 + hot * 0.1, hot * 0.6, 1 - i * 0.12);
+        }
+        r.end();
+      } else if (b.gun === 'sting') {
+        r.start(1.7);
+        for (let i = 0; i <= 5; i++) {
+          const k = 0.4 + i * 0.75,
+            j = i ? 0.55 : 0;
+          r.to(p.x - d.x * k + rand(-j, j), p.y - d.y * k + rand(-j, j), p.z - d.z * k + rand(-j, j), 0.42 - i * 0.04, 0.6, 2.6, 0.35, 0.8, 1 - i * 0.15);
+        }
+        r.end();
+      } else {
+        const l = this.ms.pulse!.instanceColor!.array,
+          o = at * 3,
+          R = l[o] * 0.4,
+          G = l[o + 1] * 0.4,
+          B = l[o + 2] * 0.4;
+        r.start(1.7);
+        for (let i = 0; i <= 3; i++) {
+          const k = i * 2 - 1.7;
+          r.to(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, 0.6 - i * 0.08, R, G, B, 1 - i * 0.3, 1 - i * 0.25);
+        }
+        r.end();
+        const u = _v2.set(d.z, 0, -d.x).normalize(),
+          v = _v4.crossVectors(d, u);
+        for (const side of [0, Math.PI]) {
+          r.start(1.7);
+          for (let i = 0; i <= 7; i++) {
+            const k = i * 0.75 - 0.6,
+              a = side + b.roll + i * 0.8 - b.life * 40,
+              w = 0.75 * Math.sin(((i + 0.6) / 7.6) * Math.PI);
+            r.to(p.x - d.x * k + (u.x * Math.cos(a) + v.x * Math.sin(a)) * w, p.y - d.y * k + (u.y * Math.cos(a) + v.y * Math.sin(a)) * w, p.z - d.z * k + (u.z * Math.cos(a) + v.z * Math.sin(a)) * w, 0.15, R * 0.3, G * 0.75, B, 0.4, 0.95);
+          }
+          r.end();
+        }
+      }
+    }
   }
   /** `ahead` is the unspent part of a physics step, so bolts glide between fixed ticks. */
   draw(ahead = 0) {
