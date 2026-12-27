@@ -445,7 +445,7 @@ export class PlayerSkiff {
     b.group.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !o.visible) return;
       const at = (o.geometry as THREE.BufferGeometry).attributes.position;
-      for (let i = 0; i < at.count; i += 2) r = Math.max(r, o.getVertexPosition(i, _v1).applyMatrix4(o.matrixWorld).distanceToSquared(this.root.position));
+      for (let i = 0; i < at.count; i += 2) r = Math.max(r, o.getVertexPosition(i, _v1).applyMatrix4(o.matrixWorld).distanceToSquared(this.root.position) || 0); // one bad corner must not take the camera with it
     });
     return (seen.r = Math.max(seen.r, Math.sqrt(r)));
   }

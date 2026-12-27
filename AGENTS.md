@@ -32,7 +32,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
-| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, and none flashes at any of a spread of angles |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, intro, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
@@ -738,6 +738,11 @@ materials and the shapes they share.
   - **Values run past their ends along a facet's rim.** Edges are smoothed by drawing partly outside the triangle, so a value
     that is 0 to 1 at the corners can arrive far outside that range when the facet is nearly edge on. Clamp it before raising
     it to a power: the engine flames flashed for want of it.
+- **One bad corner in a shape can black out the menu.** The last ring of the star dragon's tail sat a hair past the tip, where
+  its thickness was a power of a number below zero, which is no number at all. The skin drew almost as it should, but the menu
+  measures a ship before it lets it turn, so the camera was sent nowhere and only the buttons were left. Keep what goes
+  into a power at zero or above. `spin` checks every corner of every shape, and a comparison with "not a number" is always
+  false, so write tests to pass on a good value, not to fail on a bad one.
 - **A spark with no speed was not drawn.** Sparks are stretched along the way they move, and one standing still had no
   direction, so it vanished. That hid the flankers' wing threads from the day they were written. Fixed in `VFXPool.update`.
 - **A rhythm is counted up, never the clock times a rate that changes.** The ray skin's wing beat was `time * (rate that
