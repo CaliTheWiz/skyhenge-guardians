@@ -11,6 +11,7 @@ import { CARVED } from './patina';
 import { carveGeometry, dressGeometry } from './bake';
 import { gem, gemMaterial } from './titan';
 import { MOUTH } from './layout';
+import { Murals } from './murals';
 import { Vents } from './vents';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf, staticBatch } from './world';
 import type { Prop, WorldBuilder } from './world';
@@ -149,6 +150,7 @@ export class Cave {
   readonly jars: THREE.Vector3[] = [];
   readonly shell: THREE.Vector3;
   private readonly airway: Vents;
+  private readonly murals: Murals;
   private readonly draft: Draft;
   /** How much the walls are turning the view this step, for the pitch: the yaw goes through the ship's own `veer`. */
   nod = 0;
@@ -270,6 +272,9 @@ export class Cave {
       this.door.push({ o, v: V(), at: this.place(SEALS[1].s + rng() * 5, Math.cos(i * 2.4) * r * c.w, Math.sin(i * 2.4) * r * c.h, V()), pile: 1, size: 4.4 + rng() * 2.2 });
     }
     this.crystals(world.scene);
+    this.murals = new Murals((s, a, b, out) => this.place(s, a, b, out));
+    world.scene.add(this.murals.mesh);
+    this.inside.push(this.murals.mesh);
     for (const s of HOPS) {
       const c = this.at(s);
       world.addRing(c.x, Math.max(c.y, CFG.lavaY + 13), c.z, c.yaw, 7.4);
@@ -753,6 +758,7 @@ export class Cave {
       d.o.rotation.set(i, i * 2, i * 3);
       d.v.set(0, 0, 0);
     }
+    this.murals.reset();
     this.show(true);
     this.hide(true);
     this.bright = this.world.sun.intensity;
@@ -853,6 +859,7 @@ export class Cave {
         if (game.bay.barrels.every(b => !b.deep || b.fuse < 0)) game.bay.light(jar, 0.3);
       } else if (g.hp <= 0 || g.age > SEALS[g.i].wait + 3 || (this.s > g.s + 3 && !k.phased)) this.shatter(g, game);
     }
+    this.murals.update(dt, this.s, k.pos, k.vel, fx);
     this.pose(this.t);
     this.bumpT = Math.max(0, this.bumpT - dt);
     if (this.bumpT > 0 && Math.random() < dt * 60) {

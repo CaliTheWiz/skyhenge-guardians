@@ -9,10 +9,10 @@ import type { Prop, PropBatch } from './world';
 
 /* ---------- game flow ---------- */
 /** Stages of a run. FINALE is the slow-motion victory shot before the results. */
-export type RunPhase = 'TITLE' | 'STORY' | 'PLAYING' | 'BOSS_INTRO' | 'FINALE' | 'SUMMARY';
+export type RunPhase = 'TITLE' | 'PLAYING' | 'BOSS_INTRO' | 'FINALE' | 'SUMMARY';
 /** Things that can be laid over a run without ending it. */
 export type GameState = RunPhase | 'PAUSED';
-export type ScreenId = 'title' | 'story' | 'pause' | 'summary';
+export type ScreenId = 'title' | 'pause' | 'summary';
 export interface StateView {
   screen: ScreenId | null;
   hud: boolean;
