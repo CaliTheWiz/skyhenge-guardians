@@ -51,7 +51,7 @@ const hold = () => {
 };
 const stage = v => {
   game.toTitle();
-  game.checkpoint = { score: 0, at: v.look ?? 'islands' };
+  game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: v.look ?? 'islands' };
   game.start(true);
   for (let i = 0; i < 200; i++) game.tick(1 / 60);
   if (game.state === 'PAUSED') game.resume();

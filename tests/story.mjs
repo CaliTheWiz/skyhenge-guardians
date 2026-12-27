@@ -80,7 +80,7 @@ export default async ({ browser, url }) => {
     // the last words
     await page.evaluate(() => {
       game.openPanel(false);
-      game.checkpoint = { score: 0, at: 'warden' };
+      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'warden' };
       game.start(true);
       for (let i = 0; i < 240; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
       game.win();
