@@ -1587,6 +1587,7 @@ export class GameManager {
   toTitle() {
     this.reset();
     this.rig.blend = 1;
+    this.belowSigns();
     this.fsm.leave(STATE.TITLE);
     this.keys.clear();
     this.audio.suspend(false); // the pause screen had silenced it
@@ -1701,7 +1702,7 @@ export class GameManager {
       if (!kept) this.crystals.wake(1);
       this.world.seal(true);
       if (deep) {
-        this.tunnel.begin(this.skiff);
+        this.tunnel.begin(this.skiff, !told);
         this.bay.pickups.deepen(true);
         this.rig.yaw = this.inp.yaw = this.skiff.yaw;
         this.rig.titleAng = this.skiff.yaw + 1.9;
@@ -1785,7 +1786,9 @@ export class GameManager {
     this.time = CFG.time;
     s.hull = s.st.hull;
     s.boost = s.st.cell;
-    this.tipT = this.tipped.has(this.ship) ? 0 : 5;
+    // the first sight of the dragon in its chains, and what the run is about
+    this.hud.toast('Break the crystals to set it free', 3600);
+    this.tipT = this.tipped.has(this.ship) ? 0 : 6;
     this.tipped.add(this.ship);
     this.belowSigns();
     this.rig.punch(9);

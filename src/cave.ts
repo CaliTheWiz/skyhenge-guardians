@@ -5,7 +5,7 @@
    It lies outside the canyon's south wall and is only there while someone is in it: `on` hands every question about solid ground
    south of the mouth to it. `LESSONS` is what is said on the way, and `SEALS` what has to be broken to go on. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, fbm, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
+import { BOSS, CFG, TAU, clamp, fbm, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { SURFACE, lavaMaterial } from './textures';
 import { CARVED } from './patina';
 import { carveGeometry, dressGeometry } from './bake';
@@ -67,7 +67,7 @@ const START = 22,
   /** Where the vent is, its radius, how far up and down its air reaches, and the height it has to carry a ship to before the way on. */
   VENT = { s: 1044, r: 8, y0: -126, y1: -68, up: -84 },
   CHASE = 1118, // where the roof starts to come down behind
-  HOPS = [250, 372, 932, 1176, 1262, 1348, 1438], // speed rings
+  HOPS = [300, 380, 932, 1176, 1262, 1348, 1438], // speed rings
   ARCHES = [112, 152, 205, 262, 318, 372, 430, 508, 664, 698, 740, 776, 900, 936, 976, 1110, 1156, 1202, 1248, 1294, 1340, 1386, 1432, 1478, 1524],
   PILLARS: readonly (readonly [s: number, a: number, r: number])[] = [
     [540, -13, 3.4],
@@ -177,6 +177,8 @@ export class Cave {
   private rumbleT = 0;
   private told = 0;
   private again = 0;
+  /** The story is still to be said: it is not when the film has only just told it. */
+  private tale = false;
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
   private lost = 0;
@@ -729,7 +731,8 @@ export class Cave {
     } else for (const o of this.away) o.visible = true;
   }
   /** Puts the ship to sleep in the vault. */
-  begin(k: PlayerSkiff) {
+  begin(k: PlayerSkiff, tale: boolean) {
+    this.tale = tale;
     this.on = true;
     this.out = this.open = false;
     this.s = START;
@@ -918,7 +921,12 @@ export class Cave {
         game.hud.toast(LESSONS[i].say[how].replace('BOMB', game.skiff.st.bombName.toUpperCase()), 3000);
       };
     this.again += dt;
-    if (!this.open) return;
+    if (this.tale && this.t > 0.7) {
+      // who did what, while the ship still lies in the dark. What to do about it is said where the canyon opens (`surfaced`)
+      this.tale = false;
+      game.hud.toast(`The ${BOSS.warden} imprisoned the ${BOSS.keeper}`, 3000);
+    }
+    if (this.t < 3.6) return; // the vault's door is down by now, and they are off
     const shut = (i?: number) => i === undefined || this.seals[i].alive;
     // the last one they have come to. The bomb waits for the shell, unless they have flown past that
     for (let i = LESSONS.length - 1; i >= 0; i--) {
@@ -926,7 +934,7 @@ export class Cave {
       if (this.s < l.s) continue;
       if (i === 5 && !(this.told & 32) && !game.charges && this.seals[2].age < 7) continue;
       if (!(this.told & (1 << i))) {
-        if (shut(l.seal)) say(i);
+        if (shut(l.seal) && (this.again > 2.2 || i !== 1)) say(i); // time to read how to fly first
       } else if (l.seal !== undefined && shut(l.seal) && this.again > 8) say(i);
       break;
     }

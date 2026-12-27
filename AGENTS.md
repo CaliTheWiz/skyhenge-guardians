@@ -194,9 +194,11 @@ purpose:
 ### The way out
 
 A device's first flight starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
-tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back, and it says where the ships
-come from without a slide. A player who does as they are told is out in about a minute.
+tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
+told is out in about a minute.
 
+- **It stands by itself as the start of the game.** Who chained the Dragon is said while the ship still lies in the dark, unless the
+  film has only just said it, and what to do about it at the mouth, with the Dragon in its chains in front of you.
 - **One thing at a time, by using it.** Bends and a ring, a crystal to shoot, a fall of rock with green jars at its foot, a shell
   with a bomb charge in it, a crystal only a bomb breaks, a vent up a chimney, and last a collapse to outrun with boost. They are the
   same jars, shell, charge, rings and vent as in the canyon, made by the same code, so what is learnt here is true there.
