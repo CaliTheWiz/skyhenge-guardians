@@ -1009,6 +1009,21 @@ export class AudioEngine {
       for (let i = 0; i < 7; i++) this.tone('triangle', rand(90, 220), rand(40, 70), 0.12, 0.2, { at: rand(0.05, 0.9) });
     }
   }
+  /** A volcanic vent blowing its plug: a cork, the crack of stone, then a long breath that climbs as the way up clears. */
+  vent(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 210, 34, 0.5, 0.6 * vol, { attack: 0.003, pan: pan * 0.5, wet: 0.2 });
+    this.tone('triangle', 88, 41, 1.5, 0.3 * vol, { attack: 0.02, pan: pan * 0.5 });
+    this.hiss('bandpass', 300, 2100, 1.9, 0.5 * vol, 0.8, wet, pan, 0.06);
+    for (let i = 0; i < 5; i++) this.hiss('bandpass', rand(500, 1500), rand(200, 400), 0.09, 0.3 * vol, 3, wet, pan, rand(0.02, 0.5));
+  }
+  /** The plugs straining before they go: a groan that climbs out of the ground. */
+  strain() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 31, 58, 2.6, 0.16, { attack: 1.2, wet: 0.5 });
+    this.hiss('lowpass', 90, 420, 2.6, 0.5, 0.9, 0.3);
+  }
   /** Through a waterfall: a heavy slap, the roar of it on the hull, then drips running off. */
   splash() {
     if (!this.ctx) return;
