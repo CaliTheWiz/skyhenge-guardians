@@ -36,6 +36,18 @@ export const TOUCH = {
   patGap: 0.34, // longest wait for the second tap
   patNear: 70, // and how far from the first it may land, in px
 };
+/** Game controllers. How far the sticks turn and how gently is shared with the thumb controls, in TOUCH. */
+export const PAD = {
+  dead: 0.16, // a stick at rest is never quite in the middle: this much of its travel does nothing
+  full: 0.94, // nor does every stick reach the edge, so this counts as all the way
+  trigger: 0.3, // how far a trigger has to be pulled
+  wake: 0.5, // a stick pushed this far means the player has picked the controller up
+  nudge: 12, // a mouse that moves this far in one go, in px, has been picked up in flight
+  settle: 0.8, // seconds the end screen ignores presses that were meant for the fight
+  repeat: [0.38, 0.13], // seconds before a direction held down in a menu moves on, and between steps after that
+  scroll: 900, // px a second
+  hush: 9, // seconds a silent run says how to get sound
+};
 /** How each ship answers the left stick. The thumbs never move; only the answer changes. Top speeds and how quickly each
     gets there are in CHASSIS_CONFIGS. */
 export const FLIGHT = {

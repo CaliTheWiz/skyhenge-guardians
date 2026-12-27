@@ -10,6 +10,22 @@ Don't fly too low over the lava: it burns.
 
 Open the link in Safari, tap Share, then Add to Home Screen. It opens full screen and works offline after the first launch.
 
+## Play with a controller
+
+Plug in or pair an Xbox controller and press any button. It works on a computer and on a phone, menus included.
+
+| In flight | |
+| --- | --- |
+| Left stick, right stick | Fly, aim |
+| RT, LT | Fire, boost |
+| RB, LB | Your ship's bomb, your ship's move |
+| A, B | Straight up, straight down |
+| Y, or click the right stick | Face the next target |
+| Menu | Pause |
+
+In menus the D-pad or left stick moves, A selects and B goes back. On the start menu LB and RB change ship and the right stick
+spins it.
+
 ## Work on it
 
 Needs Node 22.12 or newer.
@@ -53,6 +69,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
+| `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/story.ts` | The short intro before a first run |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

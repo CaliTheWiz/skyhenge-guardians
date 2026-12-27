@@ -1,6 +1,6 @@
 /* Opens every screen at real iPhone sizes, notch and Safari bars included, and measures: nothing may overlap, spill out of
    its box or leave the safe area. Plain width-by-height tests miss these. Desktop sizes get the same checks. */
-import { check, openGame, run, shot } from './lib.mjs';
+import { check, controller, openGame, run, shot } from './lib.mjs';
 
 // name, width, height, then safe area: sides, top, bottom
 const PHONES = [
@@ -24,7 +24,7 @@ const BLOCKS = [
     // title
     ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate', '#spinHint'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#boss', '#goal', '#toast', '#reticle', '#level', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
+    ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#tale', '#skip'],
   ],
   ROUND = ['#reticle', '#stick', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
@@ -180,6 +180,32 @@ export default async ({ browser, url }) => {
     if ((await page.evaluate(() => game.state)) !== 'SUMMARY') found.push('won: the end screen never came');
     await page.evaluate(() => game.saveScore());
     await look('saved');
+    // and again with a controller in hand, which on a phone puts the computer's gauges where the thumb controls were
+    const pad = await controller(page),
+      press = async (...b) => {
+        await pad({ b });
+        await run(page, 1);
+        await pad();
+        await run(page, 1);
+      };
+    await page.evaluate(() => game.toTitle());
+    await press(9);
+    await look('pad-title');
+    await page.click('#tabHelp');
+    await press(9);
+    await look('pad-tabHelp');
+    await page.evaluate(() => {
+      game.openPanel(false);
+      game.start();
+      for (let i = 0; i < 60; i++) game.tick(1 / 60);
+      game.hud.toast('The Sky Guardian wakes. Break the four crystal shackles on its body', 9000);
+      Object.defineProperty(game.pad, 'silent', { get: () => true, set() {} }); // the hint about sound stays up
+      game.lockHint();
+    });
+    await page.waitForTimeout(1200);
+    await look('pad-canyon');
+    await press(9);
+    await look('pad-paused');
     const known = KNOWN.filter(([test]) => found.some(f => test.test(f))),
       fresh = [...found.filter(f => !KNOWN.some(([test]) => test.test(f))), ...errors];
     check(!fresh.length, name + fresh.map(f => '\n         ' + f).join('') + known.map(([, why]) => '\n         known: ' + why).join(''));

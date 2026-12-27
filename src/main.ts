@@ -55,6 +55,7 @@ import type { Plume } from './elements';
 import type { Vent } from './vents';
 import { Story } from './story';
 import { STATE, StateMachine, VIEW } from './state';
+import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type {
   FlightInput,
@@ -495,6 +496,7 @@ export class GameManager {
   acc: number;
   pulse: number;
   touch: TouchController;
+  pad: PadController;
   board: LeaderboardService;
   locker!: SkinLocker;
   story!: Story;
@@ -727,7 +729,7 @@ export class GameManager {
     this.drones.onCharge = () => {
       if (!this.taught) {
         this.taught = true;
-        this.hud.toast(`${this.touch.on ? 'Tap BOOST' : 'Press Space'} as the shot lands to send it back`, 2600);
+        this.hud.toast(`${this.pad.on ? 'Press LB' : this.touch.on ? 'Tap BOOST' : 'Press Space'} as the shot lands to send it back`, 2600);
       }
     };
     // timing ring that closes on the skiff as a plasma orb approaches
@@ -810,6 +812,7 @@ export class GameManager {
       bomb: getEl('btnBomb'),
       toggle: getEl('btnTouch'),
     });
+    this.pad = new PadController(this);
     this.board = new LeaderboardService();
     this.locker = new SkinLocker(this.board.all.filter(r => !r.target && r.time !== null).map(r => r.ship));
     this.panel = new BoardPanel(this.board, { list: getEl('pilots'), note: getEl('targets') });
@@ -1178,10 +1181,9 @@ export class GameManager {
       }
       if (this.state === STATE.TITLE) {
         const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
-          kinds = CHASSIS_IDS,
           step = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
-        if (i >= 0) this.pick(kinds[i]);
-        else if (step) this.pick(kinds[(kinds.indexOf(this.ship) + step + kinds.length) % kinds.length]);
+        if (i >= 0) this.pick(CHASSIS_IDS[i]);
+        else if (step) this.pickBeside(step);
       }
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
@@ -1343,7 +1345,7 @@ export class GameManager {
   /** Asks for the mouse. Browsers only agree right after a click or key press, and for a second after Esc they always refuse, so a
       refusal is retried once. If the page isn't allowed to have it at all, steering by cursor position takes over. */
   holdMouse(again = true) {
-    if (this.touch.on || this.captured) return;
+    if (this.touch.on || this.pad.on || this.captured) return;
     const refused = () => {
       if (this.captured || !this.fsm.inControl) return;
       if (again) setTimeout(() => this.fsm.inControl && this.holdMouse(false), 1300);
@@ -1361,8 +1363,13 @@ export class GameManager {
   /** Says what to do while the mouse isn't held, and goes away the moment it is. */
   lockHint() {
     const e = getEl('lockHint'),
-      show = this.fsm.inControl && !this.captured && !this.touch.on;
+      pad = this.pad?.on,
+      show = this.fsm.inControl && !this.touch.on && (pad ? this.pad.silent : !this.captured);
     e.classList.toggle('on', show);
+    if (pad) {
+      if (show) e.textContent = 'For sound, press a key or click once';
+      return;
+    }
     if (show)
       e.textContent =
         this.lockTries > 1
@@ -1383,7 +1390,7 @@ export class GameManager {
     i.boost = k.has('ShiftLeft') || k.has('ShiftRight');
     i.fire = this.mouse;
     i.analog = false;
-    if (!this.captured && !this.touch.on) {
+    if (!this.captured && !this.touch.on && !this.pad.on) {
       // no captured mouse: near the edge of the window the view keeps turning by itself
       const { x, y } = this.cursor,
         turn = LOOK.edgeTurn * this.lookSpeed * dt;
@@ -1393,6 +1400,7 @@ export class GameManager {
       );
     }
     this.touch.merge(i, dt);
+    this.pad.merge(i, dt);
     this.swing(dt);
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
@@ -1437,7 +1445,8 @@ export class GameManager {
     rig.pitch += clamp(ep * share, -most, most);
     f.t -= dt;
     // a thumb that slides to aim takes the view back
-    if (f.t <= 0 || (Math.abs(ey) < FACE.done && Math.abs(ep) < FACE.done) || len(this.touch.aim.tilt.x, this.touch.aim.tilt.y) > 0.4) f.at = null;
+    if (f.t <= 0 || (Math.abs(ey) < FACE.done && Math.abs(ep) < FACE.done) || Math.max(this.touch.aim.tilt.length(), this.pad.on ? this.pad.aim.length() : 0) > 0.4)
+      f.at = null;
   }
 
   /** Opens one page of the title panel. */
@@ -1504,6 +1513,11 @@ export class GameManager {
     getEl('ships')
       .querySelector(`[data-k="${k}"] path`)
       ?.setAttribute('d', st.glyph[relic && open ? 'relic' : 'craft']);
+  }
+  /** The next ship along, going round at the ends. */
+  pickBeside(step: number) {
+    const n = CHASSIS_IDS.length;
+    this.pick(CHASSIS_IDS[(CHASSIS_IDS.indexOf(this.ship) + step + n) % n]);
   }
   pick(k: ChassisId, quiet?: boolean) {
     this.ship = k;
@@ -1703,9 +1717,11 @@ export class GameManager {
     if (!this.greeted) {
       this.greeted = true;
       this.hud.toast(
-        this.touch.on
-          ? 'Left stick flies. Slide your thumb on FIRE to turn'
-          : 'You fly where you look. Fly through rings for speed',
+        this.pad.on
+          ? 'Left stick flies, right stick turns. Hold RT to fire'
+          : this.touch.on
+            ? 'Left stick flies. Slide your thumb on FIRE to turn'
+            : 'You fly where you look. Fly through rings for speed',
         3600,
       );
     }
@@ -1721,8 +1737,9 @@ export class GameManager {
     this.last = performance.now();
     if (!again) this.holdMouse();
   }
-  pause() {
+  pause(why = '') {
     if (!this.fsm.pause()) return;
+    getEl('pauseSay').textContent = `${why} The clock is stopped.`.trim();
     this.audio.suspend(true);
     this.keys.clear();
     this.mouse = false;
@@ -2179,6 +2196,10 @@ export class GameManager {
     this.postBtn.textContent = 'Save score';
     getEl('postMsg').textContent = '';
     getEl('post').hidden = run.score <= 0;
+  }
+  /** A line under the callsign. */
+  note(text: string) {
+    getEl('postMsg').textContent = text;
   }
   saveScore() {
     const run = this.run,
@@ -2753,7 +2774,7 @@ export class GameManager {
     const from = this.rig.eye,
       F = this.rig.sight(),
       s = this.skiff,
-      wide = this.touch.on ? TOUCH.cone : 0.04;
+      wide = this.touch.on || this.pad.on ? TOUCH.cone : 0.04;
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
@@ -3750,7 +3771,7 @@ export class GameManager {
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
       this.readInput(dt);
-      if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on ? 0 : 1], 4200);
+      if (this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
     } else {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
@@ -4243,13 +4264,13 @@ export class GameManager {
         el.toast.textContent = t;
         self.toastT = self.elapsed + ms / 1000;
         if (toastA) toastA.cancel();
-        const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar
+        const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar or a line just over it
         toastA = el.toast.animate(
           [
             { opacity: 0, transform: 'translate(-50%,10px) scale(.9)' },
             { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.12 },
             { opacity: 1, transform: 'translate(-50%,0)', offset: 0.72 },
-            { opacity: 0, transform: `translate(-50%,${under ? 0 : -10}px)` },
+            { opacity: 0, transform: `translate(-50%,${under || tight.matches ? 0 : -10}px)` },
           ],
           { duration: ms, easing: 'ease-out' },
         );
@@ -4452,6 +4473,7 @@ export class GameManager {
     this.raf = requestAnimationFrame(this.frame);
     const ms = now - this.last;
     this.last = now;
+    this.pad.poll(clamp(ms / 1000, 0, MAX_DT));
     if (this.phase === STATE.STORY && this.story.away) this.touch.sync();
     else if (!this.fsm.is(STATE.PAUSED)) {
       this.tick(clamp(ms / 1000, 0, MAX_DT));

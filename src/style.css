@@ -616,6 +616,19 @@ button:focus-visible {
   outline: 2px solid rgb(var(--line)); /* round the slanted shape, not its box */
   outline-offset: 3px;
 }
+/* what a controller has selected: gold, and thicker, because it is all there is to steer by */
+body.pad :is(button, input):focus {
+  outline: 3px solid rgb(var(--gold));
+  outline-offset: 3px;
+  border-radius: 12px 4px;
+}
+body.pad :is(.btn, .ship.on):focus {
+  outline: none;
+}
+body.pad :is(.btn, .ship.on):focus::before {
+  outline: 3px solid rgb(var(--gold));
+  outline-offset: 4px;
+}
 /* a slanted outline you can see through. --c is what it lights up in */
 .btn {
   --c: var(--line);
@@ -1019,11 +1032,25 @@ body.touch #kit dt[data-k='space']::after {
 body.touch #kit dt[data-k='boost']::after {
   content: 'Hold BOOST';
 }
+body.pad #kit dt::after {
+  content: 'RT';
+}
+body.pad #kit dt[data-k='bomb']::after {
+  content: 'RB';
+}
+body.pad #kit dt[data-k='space']::after {
+  content: 'LB';
+}
+body.pad #kit dt[data-k='boost']::after {
+  content: 'LT';
+}
 body.touch .keys,
 body.touch .mouse,
 body:not(.touch) .thumb,
 body:not(.touch) .thumbs,
-body.touch .key {
+body.touch .key,
+body.pad :is(.keys, .mouse, .hand, .key, #btnTouch),
+body:not(.pad) :is(.pads, .padded) {
   display: none;
 }
 #retell {
@@ -2188,10 +2215,23 @@ body.ready #fail.on {
     left: calc(74px + var(--pl));
     top: calc(100% - 96px - var(--b));
   }
+  /* the computer's gauges, for a phone with a controller: in the corners the thumbs have left free */
   #dash {
     bottom: calc(8px + var(--b));
     width: min(400px, 46vw);
     gap: 9px;
+  }
+  #trick,
+  #bomb {
+    bottom: calc(8px + var(--b));
+  }
+  #trick {
+    left: var(--pl);
+    right: auto;
+  }
+  #bomb {
+    left: auto;
+    right: var(--pr);
   }
   .card,
   .card.paused {

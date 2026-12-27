@@ -154,6 +154,28 @@
               <dt>Wind columns</dt>
               <dd>Carry you up; dive to drop through</dd>
             </dl>
+            <dl class="pads">
+              <dt>Left stick</dt>
+              <dd>Fly. Each ship answers its own way</dd>
+              <dt>Right stick</dt>
+              <dd>Look and aim; click it to face the next target</dd>
+              <dt>RT</dt>
+              <dd>Fire</dd>
+              <dt>LT</dt>
+              <dd>Boost; push hard to the side to drift</dd>
+              <dt>RB</dt>
+              <dd>Your ship's bomb; blue charges store extras</dd>
+              <dt>LB</dt>
+              <dd>Your ship's move; timed right, it returns shots</dd>
+              <dt>A, B</dt>
+              <dd>Straight up, straight down</dd>
+              <dt>Y</dt>
+              <dd>Turn to face the next target</dd>
+              <dt>Menu</dt>
+              <dd>Pause</dd>
+              <dt>Here</dt>
+              <dd>LB and RB change ship; the right stick spins it</dd>
+            </dl>
             <button id="retell" class="btn">Watch the story</button>
           </div>
           <p id="targets" hidden>DEV rows are target scores set by the developer.</p>
@@ -161,7 +183,7 @@
       </div>
       <span id="spinHint"
         ><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M8 11.4C4.400 10.900 2 9.700 2 8C2 5.700 6.500 4 12 4S22 5.700 22 8C22 9.900 18.600 11.500 14 11.900M16.800 9L13.700 11.900L16.800 14.800" /></svg
-        ><span>Drag to spin<b> or hold Q or E</b></span></span
+        ><span><span class="padded">Right stick to spin</span><span class="hand">Drag to spin<b> or hold Q or E</b></span></span></span
       >
     </section>
 
@@ -169,15 +191,15 @@
     <section id="story" class="screen">
       <div id="cut"></div>
       <p id="tale" aria-live="polite"></p>
-      <button id="skip" class="btn"><span class="mouse">Click or press any key to skip</span><span class="thumb">Tap to skip</span></button>
+      <button id="skip" class="btn"><span class="mouse">Click or press any key to skip</span><span class="thumb">Tap to skip</span><span class="padded">Press any button to skip</span></button>
     </section>
 
     <section id="pause" class="screen center">
       <div class="card paused glass">
         <h2>Paused</h2>
-        <p class="say">The clock is stopped.</p>
+        <p class="say" id="pauseSay">The clock is stopped.</p>
         <label class="speed" for="lookSpeed"
-          ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span
+          ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span><span class="padded">Turning speed</span
           ><input id="lookSpeed" type="range" min="0.2" max="3" step="0.1" value="1"
         /></label>
         <label class="speed" for="invertY">Flip up and down<input id="invertY" type="checkbox" /></label>
