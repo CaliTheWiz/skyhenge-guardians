@@ -83,6 +83,8 @@ export class AudioEngine {
   hatV!: GainNode;
   snareV!: GainNode;
 
+  private trial: AudioContext | null = null;
+
   constructor() {
     this.ctx = null;
     this.muted = false;
@@ -93,13 +95,27 @@ export class AudioEngine {
     this.voices = new Map(); // one-shot source -> its volume
     this.ear = { x: 0, z: 0, yaw: 0 };
   }
-  unlock() {
+  unlock(sure = false) {
     if (this.ctx) {
       if (this.ctx.state !== 'running') this.ctx.resume(); // also covers iOS 'interrupted' after a call or an app switch
       return;
     }
     const AC = window.AudioContext;
     if (!AC) return;
+    // A press on a controller is not enough for most browsers. A context that has to wait would play everything it was
+    // asked for in the meantime at once, so find out with an empty one first
+    if (!sure && navigator.userActivation?.hasBeenActive === false) {
+      if (this.trial) return;
+      const t = (this.trial = new AC());
+      t.onstatechange = () => {
+        if (t.state !== 'running') return;
+        t.onstatechange = null;
+        t.close();
+        if (!this.ctx) this.unlock(true);
+      };
+      t.resume().catch(() => {});
+      return;
+    }
     const c = (this.ctx = new AC());
     this.master = this.gain(this.muted ? 0 : 0.8);
     const comp = c.createDynamicsCompressor();
