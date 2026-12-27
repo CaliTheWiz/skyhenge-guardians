@@ -8,7 +8,7 @@ import { CANYON, CRYSTALS, TURRETS } from './layout';
 import { TIME, rayMaterial } from './textures';
 import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
-import { REGALIA, arc, carving, crown, gaze, gem, gemMaterial, jaw, mask, plate } from './titan';
+import { REGALIA, arc, carving, crown, gaze, gem, gemMaterial, jaw, lump, mask, plate, rag, smoothed, voidMaterial } from './titan';
 import { GeoBatch, M, PropBatch, cyl } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
@@ -108,12 +108,15 @@ export class FoePack {
     const obs = patinaMaterial('obsidian', { envMapIntensity: 2 }, REGAL, null, 'prop'),
       two = patinaMaterial('obsidian', { envMapIntensity: 2, side: THREE.DoubleSide }, REGAL, null, 'prop'),
       gilt = { gold: 1, jitter: 0.1 },
-      light = () => new GeoBatch(seeded(70), 1);
+      light = () => new GeoBatch(seeded(70), 1),
+      dark = () => new GeoBatch(seeded(69), 0); // what each is made of: void, with the stone and gold strapped on
     // flanker: the Titan's mask given wings. Two blades of feathers, a tail of plates, and a crown swept back by the wind
     const herald = carving(71),
       heraldU = light(),
       face = M(0, 0.12, 0.35, 0, 0, 0, 0.92);
-    herald.add(new THREE.IcosahedronGeometry(0.9, 1), M(0, 0.2, -0.05, 0, 0, 0, 1.02, 1.1, 1), REGALIA.stone, { jitter: 0.2 });
+    const heraldV = dark();
+    heraldV.add(lump(0.95, 1.02, 1), M(0, 0.2, -0.1), 0);
+    for (const k of [-1, 0, 1]) heraldV.add(rag(0.42, 3.4 - Math.abs(k) * 0.9, 12 + k), M(k * 0.5, 0.15, -0.6, -Math.PI / 2 - 0.2, 0, k * -0.2), 0);
     mask(herald, face);
     jaw(herald, face);
     crown(herald, M(0, 0.05, 0.1, -0.75, 0, 0, 0.92), 5, 1.9, 1.05);
@@ -130,13 +133,14 @@ export class FoePack {
     const plinth = carving(73);
     plinth.add(cyl(1.75, 2.05, 0.6, 8), M(0, 0.1, 0), REGALIA.stone, { jitter: 0.15 });
     plinth.add(cyl(1.62, 1.62, 0.2, 8), M(0, 0.5, 0), 0xffffff, gilt);
-    plinth.add(cyl(1.0, 1.25, 1.2, 8), M(0, 1.15, 0), REGALIA.deep, { jitter: 0.2 });
     for (let i = 0; i < 6; i++) plate(plinth, [[-0.5, 0], [0.5, 0], [0.62, 0.55], [0, 1.0], [-0.62, 0.55]], M(0, 0, 0, 0, (i / 6) * TAU).multiply(M(0, 0.35, 1.6, 0.25)), { deep: 0.2, rim: 0.13, colour: i % 2 ? REGALIA.stone : REGALIA.plate });
     const head = carving(74),
       jaws = carving(75),
       headU = light(),
       big = M(0, 0.05, -0.1, 0, 0, 0, 1.12);
-    head.add(new THREE.IcosahedronGeometry(1.1, 1), M(0, 0.4, -0.5, 0, 0, 0, 1.12, 1.35, 0.95), REGALIA.stone, { jitter: 0.2 });
+    const headV = dark();
+    headV.add(lump(1.12, 1.45, 1.0), M(0, 0.4, -0.55), 0);
+    headV.add(rag(0.95, 2.6, 21, false), M(0, -0.5, -0.45, Math.PI), 0); // it pours down into the column
     mask(head, big);
     head.add(cyl(1.27, 1.24, 0.28, 10), M(0, 1.42, -0.5, -0.1, 0, 0, 1, 1, 0.92), 0xffffff, gilt);
     crown(head, big, 5, 1.7, 1.3);
@@ -146,7 +150,11 @@ export class FoePack {
     // brute: a walking breastplate. Shoulders, two hammer arms and the heart, behind a mask as wide as itself
     const hulk = carving(76),
       maul = carving(77);
-    hulk.add(new THREE.DodecahedronGeometry(2.1, 0), M(0, 0.1, -0.6, 0.2, 0.3, 0, 1.15, 1.05, 0.85), REGALIA.stone, { jitter: 0.2 });
+    const hulkV = dark();
+    hulkV.add(lump(1.95, 1.95, 1.5, 3), M(0, 0.35, -0.35), 0);
+    hulkV.add(lump(2.5, 0.85, 1.05, 3), M(0, 1.45, -0.35), 0);
+    hulkV.add(lump(0.86, 1.1, 0.86), M(0, 2.45, -0.2), 0);
+    for (const k of [-1, 0, 1]) hulkV.add(rag(1.0, 4.4 - Math.abs(k) * 1.1, 31 + k), M(k * 1.05, -1, -0.6, Math.PI, 0, k * 0.16), 0); // no legs: it hangs in rags
     for (const k of [-1, 1]) {
       arc(hulk, 2.0, 0.6, 0.4, k > 0 ? -1.9 : Math.PI + 0.3, k > 0 ? -0.3 : Math.PI + 1.9, 0xffffff, { gold: 1, n: 7, taper: 0.8, mat: M(0, 0.9, 0, Math.PI / 2, 0, 0, 1, 1.15, 1) });
       arc(hulk, 1.8, 0.6, 0.4, k > 0 ? -1.9 : Math.PI + 0.3, k > 0 ? -0.3 : Math.PI + 1.9, REGALIA.lit, { n: 7, taper: 0.8, mat: M(0, -0.7, 0, Math.PI / 2, 0, 0, 1, 1.15, 1) });
@@ -154,7 +162,8 @@ export class FoePack {
       hulk.add(new THREE.ConeGeometry(0.34, 2.4, 4), M(k * 2.3, 2.9, -0.4, 0, 0, k * -0.32), 0xffffff, gilt);
       plate(hulk, [[-0.7, 0], [0.7, 0], [0.6, -1.4], [0, -2.9], [-0.6, -1.4]], M(k * 1.0, -1.3, 0.2, 0.1, k * 0.35, k * 0.1), { deep: 0.3, rim: 0.18 });
     }
-    crown(hulk, M(0, 0.6, -0.4, -0.1, 0, 0, 1.15), 5, 1.7, 0.9);
+    crown(hulk, M(0, 1.55, -0.2, -0.1, 0, 0, 1), 5, 1.7, 0.9);
+    mask(hulk, M(0, 2.2, 0.3, 0, 0, 0, 0.78), true); // its own face, broken, once the shield is gone
     // an arm ends in a block of stone, not a hand: that is the Titan's own
     maul.add(new THREE.DodecahedronGeometry(0.62, 0), M(0, 1.5, 0), REGALIA.deep, { jitter: 0.2 });
     maul.add(cyl(0.5, 0.66, 1.3, 6), M(0, 0.75, 0), REGALIA.stone, { jitter: 0.2 });
@@ -173,7 +182,11 @@ export class FoePack {
         const a = 0.62 - i * 0.62;
         plate(slab, k > 0 ? FLAP : FLAP.map(([x, y]) => [-x, y] as const).reverse(), M(k * 2.65, 0.2 + Math.sin(a) * 2.7, 2.35 - Math.abs(i - 1) * 0.25, -a * 0.5, k * 0.65, 0), { deep: 0.24, rim: 0.2, colour: i === 1 ? REGALIA.lit : REGALIA.plate });
       }
-    const glow = () => new THREE.MeshBasicMaterial();
+    const glow = () => new THREE.MeshBasicMaterial(),
+      hollow = voidMaterial(),
+      heraldsV = new PropBatch(scene, smoothed(heraldV), hollow, COUNT.flanker),
+      headsV = new PropBatch(scene, smoothed(headV), hollow, COUNT.turret),
+      hulksV = new PropBatch(scene, smoothed(hulkV), hollow, COUNT.brute);
     const wings = new PropBatch(scene, carveGeometry(wing.build(), 0.08), two, COUNT.flanker * 2, { shadow: true }),
       heralds = new PropBatch(scene, carveGeometry(herald.build(), 0.08), obs, COUNT.flanker, { shadow: true }),
       heraldEyes = new PropBatch(scene, heraldU.build(), glow(), COUNT.flanker, { tint: true }),
@@ -199,9 +212,9 @@ export class FoePack {
     line.rotateX(Math.PI / 2);
     line.translate(0, 0, 0.5);
     const lines = new PropBatch(scene, line, rayMaterial(), COUNT.turret, { order: 2, data: { aK: 3 } });
-    for (let i = 0; i < COUNT.flanker; i++) this.list.push(new Foe('flanker', i, [heralds.add(), heraldEyes.add(), wings.add(), wings.add()]));
-    for (let i = 0; i < COUNT.turret; i++) this.list.push(new Foe('turret', i, [heads.add(), headEyes.add(), plinths.add(), jawsB.add()]));
-    for (let i = 0; i < COUNT.brute; i++) this.list.push(new Foe('brute', i, [hulks.add(), hearts.add(), plates.add(), mauls.add(), mauls.add(), slabEyes.add()]));
+    for (let i = 0; i < COUNT.flanker; i++) this.list.push(new Foe('flanker', i, [heralds.add(), heraldEyes.add(), wings.add(), wings.add(), heraldsV.add()]));
+    for (let i = 0; i < COUNT.turret; i++) this.list.push(new Foe('turret', i, [heads.add(), headEyes.add(), plinths.add(), jawsB.add(), headsV.add()]));
+    for (let i = 0; i < COUNT.brute; i++) this.list.push(new Foe('brute', i, [hulks.add(), hearts.add(), plates.add(), mauls.add(), mauls.add(), slabEyes.add(), hulksV.add()]));
     this.rays = Array.from({ length: COUNT.turret }, () => lines.add());
     this.reset();
   }
@@ -513,6 +526,10 @@ export class FoePack {
     const size = k * (f.kind === 'brute' ? 1.1 : f.kind === 'turret' ? 1.35 : 1.5);
     body.scale.setScalar(size);
     if (f.kind === 'flanker') body.rotateZ(clamp((f.vel.x * f.face.z - f.vel.z * f.face.x) * -0.02, -1.1, 1.1)); // banks into its slide
+    const hollow = f.parts[f.parts.length - 1];
+    hollow.position.copy(f.pos);
+    hollow.quaternion.copy(body.quaternion);
+    hollow.scale.setScalar(size);
     const glow = 0.85 + Math.sin(t * 5 + f.i) * 0.15 + f.hit * 1.8 + (aiming ? 0.9 : 0);
     eye.tint.setRGB(2.3 * glow, 0.28 * glow, 0.95 * glow);
     eye.position.copy(f.pos);

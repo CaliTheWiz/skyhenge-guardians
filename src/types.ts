@@ -560,7 +560,7 @@ export interface HullMotion {
   rise: number;
 }
 export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: number };
-export type DroneKit = { hulls: PropBatch; blades: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };
+export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };
 export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
 export type GhostMeta = { ship: ChassisId; flow: number; score: number };

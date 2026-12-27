@@ -345,7 +345,7 @@ export function setting() {
    --------------------------------------------------------------------- */
 /** The void: darkness with drifts of cold cloud and stars in it, looked up by the way you are looking, so whatever is made of
     it is a hole into somewhere else rather than a painted surface. `at` slides it along as the thing itself moves. */
-const GL_VOID = /* glsl */ `
+export const GL_VOID = /* glsl */ `
   float star(vec2 p, float size, float t){
     vec2 g = floor(p), f = fract(p) - .5;
     float h = h21(g);
@@ -425,6 +425,17 @@ export function smoothed(b: GeoBatch) {
 }
 /** A rounded lump of the void. */
 export const lump = (x: number, y: number, z: number, detail = 2) => new THREE.IcosahedronGeometry(1, detail).scale(x, y, z);
+/** A strip of it that trails off to a torn point: `long` along +y from its root, waving more the further out it gets. */
+export function rag(wide: number, long: number, seed: number, torn = true) {
+  const g = new THREE.CylinderGeometry(torn ? 0.02 : wide * 1.1, wide, long, 9, 7, true).translate(0, long / 2, 0),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = p.getY(i) / long,
+      w = Math.sin(k * 5 + seed) * k * wide * 0.7;
+    p.setXYZ(i, p.getX(i) * (1 + Math.sin(k * 9 + seed * 2) * 0.22) + w, p.getY(i), p.getZ(i) * 0.6 + Math.cos(k * 4 + seed) * k * wide * 0.5);
+  }
+  return g;
+}
 /** Pink crystal with a piece of the void shut inside it: bright at every edge, and deep when you look straight in. Instanced, or a single mesh coloured by `uTint`. */
 export function gemMaterial() {
   return new THREE.ShaderMaterial({

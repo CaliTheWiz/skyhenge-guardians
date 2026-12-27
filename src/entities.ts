@@ -13,6 +13,7 @@ import {
   damp,
   lerp,
   rand,
+  seeded,
   smooth,
   wrapAngle,
   len,
@@ -30,6 +31,7 @@ import {
   sightlineMaterial,
 } from './textures';
 import {
+  GeoBatch,
   M,
   PropBatch,
   Ribbon,
@@ -71,7 +73,7 @@ import type {
 } from './types';
 import { CRAFTS } from './crafts';
 import { REGAL, patinaGlow, patinaMaterial } from './patina';
-import { REGALIA, arc, carving, crown, gem, gemMaterial, plate, setting } from './titan';
+import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
 import { RELICS } from './relics';
 import type { AudioEngine } from './audio';
@@ -1445,23 +1447,29 @@ export class CrystalField {
           attribute float aWho;
           varying vec2 v;
           varying float uA;
+          varying vec3 vW;
           void main(){
             v=uv;
+            vW=(modelMatrix*vec4(position,1.)).xyz;
             uA=uHeal[int(aWho+.5)];
             gl_Position=uA<=-.6 ? vec4(2.,2.,2.,1.) : projectionMatrix*modelViewMatrix*vec4(position,1.); // healed patches fold away
           }
         `,
         fragmentShader: `
           ${GL_NOISE}
+          ${GL_VOID}
           uniform float uTime;
           varying vec2 v;
           varying float uA;
+          varying vec3 vW;
           void main(){
             float r=length(v), n=fbm(v*5.+3.);
             float m=smoothstep(uA, uA-.35, r+(n-.5)*.7);
             float cr=1.-smoothstep(0.,.05,abs(fbm(v*6.5+9.)-.5));
-            vec3 c=mix(vec3(.05,.02,.09), vec3(2.2,.14,.55)*(.7+.3*sin(uTime*2.6-r*6.)), cr*(1.-r));
-            gl_FragColor=vec4(c, m*.86);
+            // the ground has worn through to the void, and burns violet where it is still wearing away
+            vec3 c=mix(voidSky(normalize(vW-cameraPosition), v*.8, uTime), vec3(2.2,.14,.55)*(.7+.3*sin(uTime*2.6-r*6.)), cr*pow(1.-r,1.5));
+            c+=vec3(.75,.42,2.1)*smoothstep(.02,.4,m)*smoothstep(1.,.6,m);
+            gl_FragColor=vec4(c, m*.95);
           }
         `,
       }),
@@ -1595,6 +1603,7 @@ export class SentinelDrone {
     this.hull = kit.hulls.add(this.grp);
     this.blades = Array.from({ length: 4 }, () => kit.blades.add(this.rotor));
     for (const b of this.blades) b.rotation.order = 'ZYX'; // turned round its place on the ring, then tipped open
+    kit.voids.add(this.grp);
     this.eye = kit.eyes.add(this.grp);
     this.eye.position.z = 0.86;
     this.lm = sightlineMaterial();
@@ -1806,15 +1815,16 @@ export class SentinelSquad {
     const obs = patinaMaterial('obsidian', { envMapIntensity: 2 }, REGAL, null, 'prop');
     const body = carving(31),
       gilt = { gold: 1, jitter: 0.1 };
-    body.add(new THREE.IcosahedronGeometry(1.02, 1), M(0, 0, -0.12), REGALIA.stone, { jitter: 0.2 });
+    // the ball itself is void, and trails off below in rags
+    const dark = new GeoBatch(seeded(33), 0);
+    dark.add(lump(1.04, 1.04, 1.04), M(0, 0, -0.12), 0);
+    for (const k of [-1, 0, 1]) dark.add(rag(0.5, 3.3 - Math.abs(k) * 1.1, 41 + k), M(k * 0.4, -0.45, -0.25, Math.PI + 0.25, 0, k * 0.2), 0);
     body.add(new THREE.TorusGeometry(0.68, 0.17, 5, 12), M(0, 0, 0.72), 0xffffff, gilt);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU;
       plate(body, [[-0.2, 0], [0.2, 0], [0, 0.55]], M(Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0.62, 0, 0, a - Math.PI / 2), { deep: 0.14, rim: 0.06, colour: REGALIA.lit });
     }
     crown(body, M(0, -0.55, -0.25, -0.18), 5, 1.5, 0.95);
-    body.add(new THREE.ConeGeometry(0.4, 2.2, 5), M(0, -1.75, -0.25, Math.PI + 0.25), REGALIA.plate, { jitter: 0.2 });
-    body.add(new THREE.ConeGeometry(0.16, 0.9, 5), M(0, -2.75, -0.5, Math.PI + 0.25), 0xffffff, gilt);
     // the broken wheel behind it
     for (let i = 0; i < 3; i++) arc(body, 1.75, 0.3, 0.12, (i / 3) * TAU + 0.35, (i / 3) * TAU + 2.05, 0xffffff, { gold: 1, n: 8, mat: M(0, 0, -0.75) });
     const blade = carving(32);
@@ -1834,6 +1844,7 @@ export class SentinelSquad {
       kit = {
         hulls: new PropBatch(scene, carveGeometry(bg, 0.1), obs, n, { shadow: true }),
         blades: new PropBatch(scene, carveGeometry(kg, 0.05), obs, n * 4, { shadow: true }),
+        voids: new PropBatch(scene, smoothed(dark), voidMaterial(), n),
         eyes: new PropBatch(scene, eyeG, gemMaterial(), n, { tint: true }),
         laserG,
         shields,
