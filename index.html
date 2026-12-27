@@ -113,6 +113,13 @@
           <ol id="pilots" role="tabpanel"></ol>
           <dl id="kit" role="tabpanel" hidden></dl>
           <div id="help" role="tabpanel" hidden>
+            <div class="gfx">
+              <span id="gfxHelp">Graphics</span>
+              <div role="radiogroup" aria-labelledby="gfxHelp">
+                <button role="radio" data-k="auto">Auto</button><button role="radio" data-k="low">Low</button
+                ><button role="radio" data-k="medium">Medium</button><button role="radio" data-k="high">High</button>
+              </div>
+            </div>
             <dl class="keys">
               <dt>Mouse</dt>
               <dd>Look and aim</dd>
@@ -212,6 +219,13 @@
           ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span><span class="padded">Turning speed</span
           ><input id="lookSpeed" type="range" min="0.2" max="3" step="0.1" value="1"
         /></label>
+        <div class="gfx">
+          <span id="gfxPause">Graphics</span>
+          <div role="radiogroup" aria-labelledby="gfxPause">
+            <button role="radio" data-k="auto">Auto</button><button role="radio" data-k="low">Low</button
+            ><button role="radio" data-k="medium">Medium</button><button role="radio" data-k="high">High</button>
+          </div>
+        </div>
         <div class="acts">
           <button class="btn main" id="resume">Resume</button><button class="btn" id="again1">Restart</button
           ><button class="btn" id="mute">Mute sound</button

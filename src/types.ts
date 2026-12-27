@@ -595,7 +595,8 @@ export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
 export type PanelElements = { list: HTMLElement; note: HTMLElement };
 export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number };
-export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number> };
+/** `still` promises that the shader leaves the shape where it is, so that props out of sight can be skipped. */
+export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number>; still?: boolean };
 /** One cross-section of a lofted hull. `p` is the superellipse exponent, `drop` stretches the lower half. */
 export type Section = { z: number; w: number; h: number; x?: number; y?: number; p?: number; drop?: number };
 export type ParticlePool = { n: number; head: number; d: Float32Array; k: number };

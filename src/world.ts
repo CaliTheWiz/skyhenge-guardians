@@ -49,6 +49,7 @@ import type {
   Tree,
   Waterfall,
 } from './types';
+import { clear, patches, sees, shades, tiles } from './sight';
 import type { Ribbons } from './salvo';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
@@ -225,12 +226,63 @@ export function staticBatch(scene: THREE.Scene, geos: THREE.BufferGeometry[], ma
     0,
     mat,
   );
-  for (const g of geos) m.setMatrixAt(m.addInstance(m.addGeometry(g)), _m1.identity());
+  const reach = geos.map(g => {
+    m.setMatrixAt(m.addInstance(m.addGeometry(g)), _m1.identity());
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    return { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, r: len(max.x - min.x, max.z - min.z) / 2, lo: min.y, hi: max.y };
+  });
   m.castShadow = m.receiveShadow = !!shadow;
   m.frustumCulled = false; // pieces are culled one by one inside the batch
+  const own = { draw: m.onBeforeRender, shade: m.onBeforeShadow };
+  // whatever the clouds shut off is skipped in the picture, but still throws its shadow
+  m.onBeforeShadow = function (...a) {
+    reach.forEach((_, i) => m.setVisibleAt(i, true));
+    own.shade.apply(m, a);
+  };
+  m.onBeforeRender = function (...a) {
+    reach.forEach((q, i) => m.setVisibleAt(i, clear(q.x, q.z, q.r, q.lo, q.hi)));
+    own.draw.apply(m, a);
+  };
   scene.add(m);
   return m;
 }
+/** Cuts big pieces of scenery into blocks, so that the ones out of the picture can be skipped. */
+function quarry(geos: readonly THREE.BufferGeometry[], side: number) {
+  return geos.flatMap(g => {
+    g.computeBoundingSphere();
+    const n = g.attributes.position.count,
+      p = g.attributes.position;
+    if (g.index || n < 1800 || g.boundingSphere!.radius < side * 0.75) return [g];
+    const cells = new Map<string, number[]>();
+    for (let i = 0; i < n; i += 3) {
+      const at = (k: 'getX' | 'getZ') => Math.floor((p[k](i) + p[k](i + 1) + p[k](i + 2)) / 3 / side),
+        key = at('getX') + ',' + at('getZ'),
+        list = cells.get(key);
+      if (list) list.push(i);
+      else cells.set(key, [i]);
+    }
+    return [...cells.values()].map(list => {
+      const piece = new THREE.BufferGeometry();
+      for (const [k, a] of Object.entries(g.attributes)) {
+        const w = a.itemSize * 3,
+          from = a.array,
+          to = new (from.constructor as Float32ArrayConstructor)(list.length * w);
+        list.forEach((i, j) => to.set(from.subarray(i * a.itemSize, i * a.itemSize + w), j * w));
+        piece.setAttribute(k, new THREE.BufferAttribute(to, a.itemSize, a.normalized));
+      }
+      return piece;
+    });
+  });
+}
+/** Sends only the part of a list that is in use to the graphics chip. */
+const fresh = (a: THREE.InstancedBufferAttribute, n: number) => {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, n * a.itemSize);
+  a.needsUpdate = true;
+};
+/** Whether a material's shader leaves the shape it is given where it is. */
+const holds = (m: THREE.Material) => !!m.userData.holds || (m instanceof THREE.MeshBasicMaterial && m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile);
 /** One prop: moves like any Object3D, plus a colour and the shader values its batch uploads. */
 export class Prop extends THREE.Object3D {
   tint: THREE.Color;
@@ -250,6 +302,11 @@ export class PropBatch {
   sizes: Record<string, number>;
   data: [string, THREE.InstancedBufferAttribute, number][];
   mesh: THREE.InstancedMesh;
+  /** The shape's own reach, for batches whose shader leaves it where it is. Only those can be skipped when out of sight. */
+  private readonly ball: THREE.Sphere | null = null;
+  private readonly aside: Prop[] = [];
+  private seen = 0;
+  private all = 0;
 
   static readonly all = new Set<PropBatch>();
   constructor(
@@ -257,7 +314,7 @@ export class PropBatch {
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
     max: number,
-    { shadow = false, order = 0, tint = false, data = {} }: PropOptions = {},
+    { shadow = false, order = 0, tint = false, data = {}, still = holds(mat) }: PropOptions = {},
   ) {
     this.nodes = [];
     this.sizes = data;
@@ -275,6 +332,13 @@ export class PropBatch {
     m.castShadow = m.receiveShadow = shadow;
     m.frustumCulled = false;
     m.renderOrder = order;
+    if (still) {
+      g.computeBoundingSphere();
+      this.ball = g.boundingSphere;
+    }
+    // props in the picture come first in the list, then those that only throw a shadow into it
+    m.onBeforeShadow = () => void (m.count = this.all);
+    m.onBeforeRender = () => void (m.count = this.seen);
     scene.add(m);
     PropBatch.all.add(this);
   }
@@ -286,24 +350,44 @@ export class PropBatch {
     return n;
   }
   sync() {
-    const m = this.mesh;
+    const m = this.mesh,
+      ball = this.ball;
     let n = 0;
+    this.aside.length = 0;
     for (const o of this.nodes) {
       let up: THREE.Object3D | null = o;
       while (up && up.visible) up = up.parent;
       if (up) continue; // it or something it hangs from is hidden
       o.updateWorldMatrix(true, false);
-      o.matrixWorld.toArray(m.instanceMatrix.array, n * 16);
-      if (m.instanceColor) o.tint.toArray(m.instanceColor.array, n * 3);
-      for (const [k, a, size] of this.data) a.array.set(o.data[k], n * size);
-      n++;
+      if (ball) {
+        const r = ball.radius * o.matrixWorld.getMaxScaleOnAxis();
+        _v1.copy(ball.center).applyMatrix4(o.matrixWorld);
+        if (!sees(_v1, r)) {
+          if (m.castShadow && shades(_v1, r)) this.aside.push(o);
+          continue;
+        }
+      }
+      this.put(o, n++);
     }
+    this.seen = n;
+    for (const o of this.aside) this.put(o, n++);
+    this.all = n;
     m.visible = n > 0;
     if (!n) return;
     m.count = n;
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    for (const [, a] of this.data) a.needsUpdate = true;
+    fresh(m.instanceMatrix, n);
+    if (m.instanceColor) fresh(m.instanceColor, n);
+    for (const [, a] of this.data) fresh(a, n);
+  }
+  private put(o: Prop, n: number) {
+    const m = this.mesh;
+    o.matrixWorld.toArray(m.instanceMatrix.array, n * 16);
+    if (m.instanceColor) o.tint.toArray(m.instanceColor.array, n * 3);
+    for (const [k, a, size] of this.data) a.array.set(o.data[k], n * size);
+  }
+  /** Readies one copy whether or not it can be seen, so that its first real appearance costs nothing. */
+  prime() {
+    this.mesh.count = this.seen = this.all = 1;
   }
   static syncAll() {
     for (const b of PropBatch.all) b.sync();
@@ -480,6 +564,9 @@ export class WorldBuilder {
   gate!: { x: number; y: number; z: number };
   gates!: LaserGate[];
   ringStones!: PropBatch;
+  /** Grass and banners, in patches. */
+  private readonly lawns: THREE.InstancedMesh[] = [];
+  private flock!: THREE.Object3D;
   grassU!: { uSk: { value: THREE.Vector4 }; uWave: { value: THREE.Vector4 } };
   dustU!: { uTime: { value: number }; uRise: { value: number }; uDeep: { value: number }; uEcl: { value: number }; uCam: { value: THREE.Vector3 }; uVel: { value: THREE.Vector3 } };
 
@@ -563,8 +650,8 @@ export class WorldBuilder {
     // whatever belongs to no island is the canyon's, and reads the canyon floor's map
     for (const k of ['turf', 'cliff', 'ruin', 'leaf'] as const) for (const g of this.still[k]) if (!g.attributes.aIsle) isleOf(g, this.islands.length);
     for (const g of this.still.ruin) if (!g.attributes.aLook) dressGeometry(g, { edge: 0.3, gold: g.userData.gold }); // banner poles
-    staticBatch(scene, this.still.turf, this.turfMat, true);
-    staticBatch(scene, this.still.cliff, this.cliffMat, true);
+    staticBatch(scene, quarry(this.still.turf, 90), this.turfMat, true);
+    staticBatch(scene, quarry(this.still.cliff, 90), this.cliffMat, true);
     staticBatch(scene, this.still.ruin, this.ruinMat, true);
     staticBatch(scene, this.still.leaf, this.leafMat, true);
     staticBatch(scene, this.still.glyph, this.glyphMat, false);
@@ -981,7 +1068,7 @@ export class WorldBuilder {
     const geo = new THREE.SphereGeometry(10, 48, 32);
     this.dome = new THREE.Mesh(geo, this.skyMat);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -10;
+    this.dome.renderOrder = 20; // after everything solid, so it is only worked out where nothing stands in front
     this.scene.add(this.dome);
     this.scene.fog = this.fog;
   }
@@ -1037,6 +1124,18 @@ export class WorldBuilder {
     DEEP.value = this.fog.color.g = k;
     this.fog.density = lerp(this.haze, 0.0042, k);
     HEAT.value = heatAt(y);
+  }
+  /** Keeps a share of the grass. The blades were scattered at random, so any share of a patch is spread all over it. */
+  mow(share: number) {
+    for (const m of this.lawns) if (m.userData.blades) m.count = Math.ceil(m.userData.blades * share);
+  }
+  /** Skips the dressing that the clouds shut off. The rest of what is out of sight sorts itself out (see sight.ts). */
+  hide() {
+    for (const m of this.lawns) {
+      const { center: c, radius: r } = m.boundingSphere!;
+      m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);
+    }
+    this.water.sheets.visible = this.flock.visible = clear(0, CFG.middle, 400, 0, 200);
   }
   /** How thick the vapour is right at the lens, for the moment you punch through the layer. */
   veil(p: THREE.Vector3) {
@@ -1794,9 +1893,12 @@ export class WorldBuilder {
       );
     }
     mesh.count = n;
-    mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    this.scene.add(mesh);
+    // in patches 110 m across, one island's never mixed with another's above or below it
+    const lawns = patches(mesh, (x, y, z) => Math.floor(x / 110) + 100 * Math.floor(z / 110) + 1e4 * Math.floor(y / 60), 2);
+    for (const m of lawns) m.userData.blades = m.count;
+    this.lawns.push(...lawns);
+    this.scene.add(...lawns);
   }
   backdrop() {
     // far isles for depth and silhouette
@@ -1844,12 +1946,14 @@ export class WorldBuilder {
         const t = clamp(((isl.base - 0.6 - CFG.seaY) / isl.depth) ** (1 / 1.15), 0, 0.97);
         return new THREE.Vector3(isl.x, isl.z, isl.R * 0.98 * (1 - t) ** 0.62 * 1.01);
       });
-    const sea = new THREE.Mesh(g, cloudSeaMaterial(roots, this.wells, this.feet));
-    sea.position.y = CFG.seaY;
-    sea.renderOrder = -1;
-    sea.frustumCulled = false;
-    sea.receiveShadow = true;
-    this.scene.add(sea);
+    const vapour = cloudSeaMaterial(roots, this.wells, this.feet);
+    for (const tile of tiles(g, 6, 700, 12)) {
+      const sea = new THREE.Mesh(tile, vapour);
+      sea.position.y = CFG.seaY;
+      sea.renderOrder = 10; // after everything solid but the sky: it is costly, and islands and canyon hide much of it
+      sea.receiveShadow = true;
+      this.scene.add(sea);
+    }
     // billows: soft-lit low-poly puffs half sunk in the sea
     const N = 460,
       rng = this.rng,
@@ -1881,9 +1985,9 @@ export class WorldBuilder {
         );
       }
     }
-    puff.frustumCulled = false;
     puff.receiveShadow = true;
-    this.scene.add(puff);
+    puff.renderOrder = 5;
+    this.scene.add(...patches(puff, (x, _, z) => Math.floor((Math.atan2(z - CFG.middle, x) / TAU + 0.5) * 14) + (len(x, z - CFG.middle) > 428 ? 100 : 0), 4));
   }
   waterfalls() {
     // the sheets of water are drawn in elements.ts. These draws are what the old spray took from the shared generator
@@ -2000,10 +2104,11 @@ export class WorldBuilder {
       mesh.setMatrixAt(i, M(x, y + h - 0.42, z, 0, a));
       mesh.setColorAt(i, _c1.setHex(dye[i % 4]));
     });
-    mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     this.still.ruin.push(poles.build());
-    this.scene.add(mesh);
+    const flags = patches(mesh, (x, y, z) => Math.floor(x / 140) + 100 * Math.floor(z / 140) + 1e4 * Math.floor(y / 60), 3);
+    this.lawns.push(...flags);
+    this.scene.add(...flags);
   }
   wind() {
     const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true);
@@ -2104,7 +2209,7 @@ export class WorldBuilder {
     const m = new THREE.InstancedMesh(geo, mat, N);
     for (let i = 0; i < N; i++) m.setMatrixAt(i, M((this.rng() - 0.5) * 26, 27 + this.rng() * 18, (this.rng() - 0.5) * 26));
     m.frustumCulled = false;
-    this.scene.add(m);
+    this.scene.add((this.flock = m));
   }
 
   update(dt: number) {

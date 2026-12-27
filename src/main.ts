@@ -4,10 +4,9 @@ import './carry';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SANE, SunShafts } from './post';
+import { Finish, Glow, SunShafts } from './post';
+import { SIGHT, lookFrom } from './sight';
 import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
@@ -21,7 +20,8 @@ import {
   LOOK,
   MAX_DT,
   MEDALS,
-  MOBILE_GPU,
+  GRAPHICS,
+  SETTINGS,
   STEP,
   TOUCH,
   TAU,
@@ -61,6 +61,7 @@ import { SLOTS, canSave, keepRun, keepShip, saveCard, saveSlot, savedRun, useSlo
 import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
+import type { Look, Setting } from './config';
 import type {
   FlightInput,
   GameState,
@@ -107,7 +108,7 @@ const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.ty
 const UPWARD = new THREE.Vector3(0, 1, 0);
 const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whose helpers lean on _v1 and _v2
   _nose = new THREE.Vector3();
-const DESKTOP_RES = [1, 0.82, 0.66, 0.52]; // internal resolution steps
+const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* =====================================================================
@@ -445,6 +446,8 @@ export class GameManager {
   /** Cursor position from the middle of the window, -1 to 1. Steers the view when the browser won't capture the mouse. */
   readonly cursor = { x: 0, y: 0 };
   lookSpeed = 1;
+  graphics: Setting = 'auto';
+  readonly sight = SIGHT;
   private lockTries = 0;
   freedAt = 0;
   bay: BombBay;
@@ -534,7 +537,7 @@ export class GameManager {
   gone = false;
   tier = 0;
   composer!: EffectComposer;
-  bloom!: UnrealBloomPass;
+  bloom!: Glow;
   grade!: ShaderPass;
   shafts!: SunShafts;
   /** Where the lens pointed last frame, and how long a turn's blur is on this device right now (0 for none). */
@@ -581,6 +584,13 @@ export class GameManager {
     const canvas = (this.canvas = getEl<HTMLCanvasElement>('view'));
     this.fsm = new StateMachine(now => this.entered(now));
     this.life = new AbortController(); // every listener hangs off this, so one abort() removes them all
+    try {
+      const k = localStorage.getItem('skyhenge-graphics');
+      this.graphics = SETTINGS.find(v => v === k) ?? 'auto';
+    } catch {
+      /* storage blocked */
+    }
+    this.tier = 0;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     const r = this.renderer;
     r.shadowMap.enabled = true;
@@ -593,7 +603,7 @@ export class GameManager {
     this.rig = new CameraRig(this.camera, this);
     this.audio = new AudioEngine();
     this.world = new WorldBuilder(this.scene);
-    if (TOUCH_DEVICE) this.world.sun.shadow.mapSize.set(MOBILE_GPU.shadowMap, MOBILE_GPU.shadowMap);
+    this.world.sun.shadow.mapSize.setScalar(this.look.shadow);
     this.world.environment(r);
     this.world.buildRings();
     this.fx = new VFXPool(this.scene, this.world);
@@ -834,7 +844,7 @@ export class GameManager {
     this.locker = new SkinLocker(wasOne ? this.board.all.filter(r => !r.target && r.time !== null).map(r => r.ship) : []);
     useSlot(saveSlot()); // from here on, what the board says about skins has been counted
     this.panel = new BoardPanel(this.board, { list: getEl('pilots'), note: getEl('targets') });
-    this.resize();
+    this.setGraphics(this.graphics);
     this.touchModeChanged();
     this.pick(this.ship, true);
     this.slow = this.ema = this.last = 0;
@@ -844,7 +854,7 @@ export class GameManager {
       builds them side by side in the background, so the page never locks up. */
   async prepare(progress: (k: number) => void) {
     const r = this.renderer;
-    r.setRenderTarget(this.composer.renderTarget1); // shaders built for the screen itself would all have to be built again for this
+    r.setRenderTarget(this.composer.renderTarget2); // shaders built for the screen itself would all have to be built again for this
     r.compile(this.scene, this.camera);
     r.setRenderTarget(null);
     const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
@@ -943,7 +953,7 @@ export class GameManager {
         o.visible = true;
       }
     });
-    for (const b of PropBatch.all) b.mesh.count = 1;
+    for (const b of PropBatch.all) b.prime();
     this.world.setEclipse(0);
     this.renderer.info.reset();
     this.composer.render(); // not draw(), which would hide the empty batches again
@@ -953,17 +963,18 @@ export class GameManager {
 
   /* ---- rendering ---- */
   post() {
-    this.tier = 0;
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: TOUCH_DEVICE ? MOBILE_GPU.samples : 4 });
+    // the world is drawn with several samples a point, then read as a plain picture. Nothing after that needs samples or depth,
+    // and saying so spares a phone from writing out what it would never read again
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.look.samples, resolveDepthBuffer: false });
     this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.renderTarget1.samples = 0;
+    this.composer.renderTarget1.depthBuffer = false;
+    this.composer.addPass(new RenderPass(this.scene, this.camera)); // into renderTarget2
     this.shafts = new SunShafts(TOUCH_DEVICE ? 10 : 18, TOUCH_DEVICE ? 4 : 2.5);
     this.composer.addPass(this.shafts);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 1.15);
-    const pick = this.bloom.materialHighPassFilter; // the glow spreads whatever it is given over the whole screen
-    pick.fragmentShader = SANE + pick.fragmentShader.replace(/vec4 texel = .*/, 'vec4 texel = vec4(sane(texture2D(tDiffuse, vUv).rgb), 1.);');
+    this.bloom = new Glow(this.shafts, 0.3, 0.55, 1.15);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new Finish(this.shafts, this.bloom));
     this.grade = new ShaderPass({
       uniforms: {
         tDiffuse: { value: null },
@@ -1079,22 +1090,21 @@ export class GameManager {
   resize() {
     const w = innerWidth,
       h = innerHeight,
-      dpr = Math.min(window.devicePixelRatio || 1, MOBILE_GPU.maxPixelRatio),
-      low = TOUCH_DEVICE ? MOBILE_GPU.levels[this.tier] : null,
-      k = low ? low.res : DESKTOP_RES[this.tier];
+      look = this.look,
+      k = Math.min(window.devicePixelRatio || 1, GRAPHICS.maxPixelRatio) * look.res;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(dpr * k);
+    this.renderer.setPixelRatio(k);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(dpr * k);
+    this.composer.setPixelRatio(k);
     this.composer.setSize(w, h);
-    if (low) this.bloom.setSize(w * dpr * k * low.bloom, h * dpr * k * low.bloom); // glow is soft anyway; phones render it smaller
-    this.turnBlur = low ? low.turn : 1;
-    this.shafts.power = low && !low.shafts ? 0 : 0.45;
+    if (look.bloom < 1) this.bloom.setSize(w * k * look.bloom, h * k * look.bloom);
+    this.turnBlur = look.turn;
+    this.shafts.power = look.shafts ? 0.45 : 0;
     this.W = w;
     this.H = h;
     this.grade.uniforms.uAsp.value = w / h;
-    this.grade.uniforms.uPx.value.set(1 / (w * dpr * k), 1 / (h * dpr * k));
+    this.grade.uniforms.uPx.value.set(1 / (w * k), 1 / (h * k));
     this.dirty = true;
     this.rig.uprightFov = w / h < 1.15 ? Math.min(92, (2 * Math.atan(Math.tan(0.44) / (w / h)) * 180) / Math.PI) : 0;
     this.stageTitle();
@@ -1136,19 +1146,18 @@ export class GameManager {
   private seatHint(x: number, bottom: number) {
     getEl('spinHint').style.cssText = `left:${Math.round(x)}px;top:${Math.round(bottom)}px`;
   }
-  /** Watches the average frame time and lowers quality one step when it stays bad. Phones trade bloom detail and
-      particle counts first; desktop trades internal resolution. */
+  /** What is drawn now: the setting the player chose, or how far `auto` has stepped down. */
+  get look(): Look {
+    return this.graphics === 'auto' ? PLAN.auto[this.tier] : PLAN[this.graphics];
+  }
+  /** Watches the average frame time and lowers quality one step when it stays bad, unless the player has chosen a setting. */
   adapt(ms: number) {
-    if (this.locked || this.fsm.is(STATE.PAUSED)) return;
-    const { slowMs, slowFor, levels } = MOBILE_GPU,
-      limit = TOUCH_DEVICE ? slowMs : 19.5,
-      patience = TOUCH_DEVICE ? slowFor : 1400,
-      last = (TOUCH_DEVICE ? levels.length : DESKTOP_RES.length) - 1;
+    if (this.graphics !== 'auto' || this.locked || this.fsm.is(STATE.PAUSED)) return;
     if (ms > 250) return; // a tab switch, not a slow frame
     this.ema = this.ema ? lerp(this.ema, ms, 0.1) : ms;
-    this.slow = this.ema > limit ? this.slow + ms : 0;
-    if (this.slow < patience) return;
-    if (this.tier < last) {
+    this.slow = this.ema > PLAN.slowMs ? this.slow + ms : 0;
+    if (this.slow < PLAN.slowFor) return;
+    if (this.tier < PLAN.auto.length - 1) {
       if (!this.tier) this.firstSlow = this.ema;
       this.setQuality(this.tier + 1);
     } else {
@@ -1160,9 +1169,29 @@ export class GameManager {
   setQuality(tier: number) {
     this.tier = tier;
     this.slow = this.ema = 0;
-    this.fx.density = TOUCH_DEVICE ? MOBILE_GPU.levels[tier].particles : 1;
-    this.world.plumes.density = Math.min(1, this.fx.density * (TOUCH_DEVICE ? 1 : 1 - tier * 0.2) + 0.1);
+    const look = this.look,
+      { shadow } = this.world.sun,
+      picture = this.composer.renderTarget2;
+    this.fx.density = look.particles;
+    this.world.plumes.density = Math.min(1, look.particles + 0.1);
+    this.world.mow(look.grass);
+    if (picture.samples !== look.samples) {
+      picture.samples = look.samples;
+      picture.dispose(); // built again, with the new number, the next time it is drawn into
+    }
+    if (shadow.mapSize.x !== look.shadow) {
+      shadow.mapSize.setScalar(look.shadow);
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
     this.resize();
+  }
+  /** Puts a graphics setting on. */
+  setGraphics(k: Setting) {
+    this.graphics = k;
+    this.locked = false; // on auto, start from the top and look again
+    this.setQuality(0);
+    for (const e of document.querySelectorAll<HTMLElement>('.gfx button')) e.setAttribute('aria-checked', String(e.dataset.k === k));
   }
 
   /* ---- input ---- */
@@ -1335,6 +1364,17 @@ export class GameManager {
         /* storage blocked */
       }
     });
+    for (const e of document.querySelectorAll<HTMLElement>('.gfx button'))
+      this.listenTo(e, 'click', () => {
+        const k = SETTINGS.find(v => v === e.dataset.k);
+        if (!k) return;
+        this.setGraphics(k);
+        try {
+          localStorage.setItem('skyhenge-graphics', k);
+        } catch {
+          /* storage blocked: the choice lasts for this visit */
+        }
+      });
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(getEl('retell'), 'click', () => this.tell(true));
@@ -4658,6 +4698,9 @@ export class GameManager {
     this.camera.updateMatrixWorld();
     this.turned();
     this.shafts.aim(this.camera, SUN, (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse));
+    lookFrom(this.camera, this.world.sun, this.world.wells);
+    this.world.hide();
+    this.keeper.body.hide();
     PropBatch.syncAll();
     this.renderer.info.reset();
     this.composer.render();
