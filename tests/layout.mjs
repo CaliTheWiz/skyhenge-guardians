@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#board', '#rotate', '#spinHint'],
+    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#slots', '#saveSay', '#other', '#board', '#rotate', '#spinHint'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
   ],
@@ -125,6 +125,20 @@ export default async ({ browser, url }) => {
       await page.click('#' + tab);
       await look(tab);
     }
+    // the three saves: one with a run, one with only a best time, one new. The longest words each can have
+    await page.evaluate(() => {
+      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
+      localStorage.setItem('skyhenge-2-best', JSON.stringify({ time: 1171.25, splits: [] }));
+      localStorage.setItem('skyhenge-2-ship', 'dragonfly');
+      game.toTitle();
+    });
+    await look('title-saved');
+    await page.evaluate(() => game.pick('vanguard'));
+    await look('title-continue');
+    await page.click('#slots');
+    await look('saves');
+    await page.click('#savesBack');
+    await page.evaluate(() => localStorage.removeItem('skyhenge-run'));
     // in flight, with the longest message the game shows
     await page.evaluate(() => {
       game.openPanel(false);
@@ -135,6 +149,7 @@ export default async ({ browser, url }) => {
     await page.waitForTimeout(1200); // messages fade in on the real clock
     await look('canyon');
     await page.evaluate(() => {
+      game.charges = 5; // a full store: the bomb button is at its biggest
       game.wakeKeeper();
       for (let i = 0; i < 30; i++) game.tick(1 / 60);
       game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
@@ -198,6 +213,7 @@ export default async ({ browser, url }) => {
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
       game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      game.charges = 5;
       Object.defineProperty(game.pad, 'silent', { get: () => true, set() {} }); // the hint about sound stays up
       game.lockHint();
     });

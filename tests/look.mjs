@@ -43,7 +43,7 @@ export const VIEWS = {
 };
 
 const setup = () => {
-  game.checkpoint = { score: 0, at: 'islands' };
+  game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
   game.start(true);
   game.drones.dismiss();
   game.crystals.reset();
@@ -52,7 +52,7 @@ const setup = () => {
 const pose = v => {
   if (v.play) {
     const [at, frames] = v.play;
-    game.checkpoint = at ? { score: 0, at } : null;
+    game.checkpoint = at ? { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at } : null;
     game.start(!!at);
     for (let i = 0; i < frames; i++) game.tick(1 / 60);
     game.grade.uniforms.uVeil.value = 0;

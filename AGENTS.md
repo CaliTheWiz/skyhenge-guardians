@@ -30,18 +30,21 @@ decision, never who asked for it or what they said, here and in code comments, c
 | Test | What it checks |
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
+| `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
-| `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
+| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, and it can be skipped by tap, key and controller and flown again from the menu |
+| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, every new run starts there, and only a save that has flown it before can skip it, by tap, key or controller |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
+| `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
+| `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
@@ -51,9 +54,11 @@ decision, never who asked for it or what they said, here and in code comments, c
 - `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
   shrunken picture looks hazy.
+- `node tests/speed.mjs` prints what each part of a run asks of a phone: triangles, draws and kilobytes sent. Run it before and after
+  anything that adds scenery or effects.
 - `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, speed rings and wind columns, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
-- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by. Run it on two versions
+- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
   to show a change moving.
 - `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
@@ -118,6 +123,13 @@ The thumbs are in the same places on every ship. What changes from ship to ship 
 Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
 from the menu with a real tap.
 
+**Fingers are read from touch events, not pointer events.** A phone's browser sometimes never reports that a finger lifted. With
+pointer events, which tell of one finger at a time, that left the left stick frozen and FIRE shooting, new touches were ignored,
+and even a pause only cured it until the next tap on FIRE. Every touch event lists all the fingers on the glass, so
+`bindFingers` in `src/touch.ts` checks what is held against that list each time, and whatever is missing has lifted. If the lift
+itself goes unreported, the next touch anywhere puts it right. FIRE and BOOST have no memory of their own: they are held while a
+finger in `held` is on them. Pointer events still work the same controls for a mouse or a pen. `touch` loses events on purpose, in every ship.
+
 ### Controllers
 
 `src/pad.ts` holds nearly all of it. The sticks and triggers do what the thumbs do on a phone, through the same function
@@ -166,7 +178,7 @@ purpose:
 
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
   canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
-  either boss or from the islands.
+  the last crystal or boss (see [Saves](#saves)).
 - **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [Volcanic vents](#volcanic-vents)).
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
@@ -183,7 +195,7 @@ purpose:
 
 ### The way out
 
-A device's first flight starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
+Every new run starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
 tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
 told is out in about a minute and a half.
 
@@ -216,10 +228,34 @@ told is out in about a minute and a half.
 - **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
   from the same triangles, without drawing a random number more or less, so nothing else on the map moved. Its jars, shell and
   charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
-- **Seen once, then on request.** After it has been flown or skipped a launch goes straight to the canyon. Skip tutorial, Enter or a
-  controller's View button leave it at any time, and Fly the tutorial in the Controls panel brings it back.
+- **Every new run begins here, and a save flies it once before it may be skipped** (`knowsTunnel` in `src/saves.ts`). It is part of the
+  journey and not only a lesson. Once a save has come out at the far end, Skip tutorial, Enter or a controller's View button go
+  straight to the canyon. A run carried on from a saved place is past it already, and nothing is saved while in it.
 - The world outside isn't drawn until 330 m from the mouth, and the sun is off, so the tunnel costs less to draw than the canyon.
 - In tests runs begin in the canyon unless `tunnel` is set in `openGame`.
+
+### Saves
+
+`src/saves.ts` keeps them, and the part of `src/main.ts` under `saves` uses them.
+
+- **The game saves by itself**, at every crystal, before each boss and after the Sky Dragon. Nobody has to remember to, and a phone
+  that closes the game loses nothing but the flight since the last crystal. "Save and quit" is the same thing said out loud: the button
+  is the old Main menu button, renamed once there is a place to come back to, and the line above it names that place.
+- **You come back to a place, not to a moment.** A run picked up starts where that stage starts, with a full hull and the broken
+  crystals gone. Saving every enemy and shot would be far more to keep right, and could trap a player in a moment they can't survive.
+- **The clock is what it was, or a fair share for what is left to do, whichever is more** (`start` in `src/main.ts`). Without the
+  second part, a run saved with seconds to go could never be finished.
+- **A run goes on in the ship it was flown in.** With another ship picked, the big button starts a new run and the small one
+  continues, so choosing a ship always does what it seems to. A new run replaces the saved one only when it has a place of its own to keep.
+- A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
+- **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time, and its own
+  first time through the tunnel.
+  The score board, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
+- **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
+  had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
+- Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
+  wrong ones broken.
+- New things to keep: per save through `keyOf`, for the device under a plain `skyhenge-` name.
 
 ### Lava
 
@@ -643,6 +679,32 @@ materials and the shapes they share.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
 
+### Stored charges
+
+- **A throw puts every stored charge into one bomb**, up to five for a max bomb. Each charge used to buy one more bomb of the same
+  size, which meant holding a key down; now there is a reason to save up. With none stored the bomb is the old one, free on
+  its cooldown. With any stored there is no wait. What a charge adds is `bombWider` and `bombHarder` in `src/config.ts`: at five,
+  1.6 times the size and reach and 3.5 times the force. Five single bombs used to add up to more, but had to be aimed five times.
+- **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
+
+  | Bomb | Each charge adds |
+  | --- | --- |
+  | Swarm | Four more seekers, in rings that open wider. When a target is gone they go after the next one |
+  | Siege | A bigger boulder, and one more eruption in a ring round the crater |
+  | Vortex | A bright stream winding into the hole, longer pulling, and one more ring let go along taller jets |
+  | Sun | A planet circling it, which goes out as a small star |
+  | Storm | One more bolt from the sky round the first, and two more jumps |
+  | Seam | Two more stitches, and crosses that open out like a horn |
+
+- **Boss fights must keep their parts.** One blast takes at most `bombMost` from the Void Titan's core, so even while it is stunned
+  a max bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels the charges: a blast that wide
+  would reach all four, and each is a chapter of the fight. `bombs` checks both.
+- **The bomb button is the gauge.** Its five bars climb like steps, it grows and fills with the ship's colour, and at five it says MAX.
+  Nothing was added to the middle of the screen, which is kept clear. The computer's gauge does the same without growing.
+- A big bomb still has to leave the fight visible. The first crosses of a max Seam stood across the whole view, and a max Swarm
+  that ran out of targets burst all at once beside the ship and turned the screen teal. So the horn starts narrow, and a
+  seeker that burns out only falls apart.
+
 ### Pickups, rings and wind
 
 - Bomb charges, sealed shells and jars of ether are in `src/pickups.ts`. **They have to belong to the ruins and still stand
@@ -681,8 +743,8 @@ materials and the shapes they share.
 - The picture after the 3D is drawn: sun shafts (`src/post.ts`), glow, then one grade pass in `src/main.ts` (speed blur, the
   blur of a turning camera, sharpening, colour and a film curve), then Khronos Neutral tone mapping. Neutral replaced the
   filmic curve because that one washed colours out near white; lava was made yellower to keep it looking hot.
-- **Lighter on phones, on purpose:** sun shafts use fewer samples in a smaller buffer and switch off at the first quality step
-  down; turn blur is shorter with fewer samples and switches off at the second; edges are smoothed with 2 samples, not 4.
+- **Lighter on phones, on purpose:** sun shafts use fewer samples in a smaller buffer, turn blur is shorter with fewer samples, and
+  edges are smoothed with 2 samples, not 4 (see [Speed and the graphics setting](#speed-and-the-graphics-setting)).
 - **Left out, on purpose:** screen-space reflections, a temporal anti-aliasing pass, and blur for each moving object. All
   three need a depth or motion buffer drawn beside the picture, which could not be checked on a real iPhone and costs most
   there. Reflections come from the game's own sky instead, and edges from multisampling plus sharpening.
@@ -693,6 +755,29 @@ materials and the shapes they share.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
   alone is not enough, and nor are changes too subtle to see on a phone.
+
+### Speed and the graphics setting
+
+- **Skip what can't be seen before making anything look worse.** The whole world used to be sent to the graphics chip for every
+  picture, some 840,000 triangles, most of them behind the player or on the far side of the clouds. `src/sight.ts` now decides
+  what the lens can see, and between a third and four fifths of the triangles are skipped with no change to the picture.
+  - Things are skipped in pieces: scenery is cut into blocks (`quarry`), grass, banners and billows into patches, the cloud sea into
+    tiles, and props are checked one by one (`PropBatch.sync`). Smaller pieces skip more but cost more draws, which
+    phones are slow at too. Don't cut finer without checking both in `tests/speed.mjs`.
+  - **The clouds hide a lot.** While they are shut nothing above shows from below, and once open only what lines up with an
+    opening does (`clear`).
+  - Something out of the picture may still throw a shadow into it, so shadows are checked on their own.
+  - Err toward drawing. `graphics` draws the same moments with nothing skipped and fails if a point differs.
+  - A prop whose shader moves its corners is always drawn. If yours only colours, `userData.holds` on its material lets it be skipped.
+- **Costly things that others hide are drawn last**: the cloud sea and then the sky, so only what shows of them is worked out.
+- **Glow and sun shafts are added in the last pass** (`Finish` in `src/post.ts`), not blended back over the picture one at a time.
+- Blasts and muzzle flashes are lights that are dark most of the time. Surfaces skip a light that doesn't reach them.
+- **Four settings: Auto, Low, Medium and High** (`GRAPHICS` in `src/config.ts`), on the pause screen and at the top of the Controls panel.
+  Auto is what a new player gets. On a phone it starts at Medium and steps down to Low if the game runs slowly for three
+  seconds at a time. It never steps up to High by itself, because a browser can't tell how much a phone has to spare.
+  **A setting the player picked is never changed for them.**
+- Low halves the points drawn and thins grass, sparks and smoke. It never removes anything you fight, steer by or are warned by.
+- Speed on a real phone has to be judged on one: heat and battery saving slow it down, and no test here can show that.
 
 ### Screens, gauges and lettering
 

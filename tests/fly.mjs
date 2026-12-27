@@ -43,7 +43,7 @@ const stage = ([ship, skin]) => {
   localStorage.setItem('skyhenge-skins', JSON.stringify({ won: [ship], worn: { [ship]: true } }));
   game.toTitle();
   game.pick(ship);
-  game.checkpoint = { score: 0, at: 'islands' };
+  game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
   game.start(true);
   game.skiff.setChassis(ship, skin);
   for (let i = 0; i < 200; i++) game.tick(1 / 60);

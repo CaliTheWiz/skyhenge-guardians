@@ -102,22 +102,48 @@ export const FACE = {
   time: 0.9, // gives up after this long
   ahead: 0.16, // still this close to the crosshair, the last one it turned to counts as faced, and the next is picked
 };
-/** Lighter settings for phones. Desktop keeps the full-quality path. */
-export const MOBILE_GPU = {
+/** What one graphics setting draws. */
+export interface Look {
+  res: number; // share of the screen's own points that are drawn, each way
+  samples: number; // for smooth edges
+  bloom: number; // size of the buffer the glow is worked out in, against the picture's. The glow is soft anyway
+  particles: number; // share of sparks, smoke and dust
+  grass: number; // share of the grass
+  turn: number; // how long the blur of a turning camera is
+  shafts: boolean; // light streaming past things toward the sun
+  shadow: number; // points along each side of the shadow map
+}
+const DESK: Look = { res: 1, samples: 4, bloom: 1, particles: 1, grass: 1, turn: 1, shafts: true, shadow: 2048 },
+  PHONE: Look = { res: 0.82, samples: 2, bloom: 0.6, particles: 1, grass: 1, turn: 0.7, shafts: true, shadow: 1024 },
+  PHONE_LOW: Look = { res: 0.58, samples: 2, bloom: 0.28, particles: 0.35, grass: 0.45, turn: 0, shafts: false, shadow: 512 };
+/** The graphics settings, and what `auto` steps down through while the game runs slowly. */
+export const GRAPHICS = {
   maxPixelRatio: 2,
-  samples: 2,
-  shadowMap: 1024,
-  slowMs: 22, // an average frame longer than this (under 45 fps)...
-  slowFor: 3000, // ...for this many milliseconds steps quality down once
-  levels: [
-    // `turn` is how long the blur of a turning camera is, and `shafts` whether light streams past things toward the sun:
-    // both are extra passes over the screen, so they are the first looks a struggling phone gives up
-    { res: 0.82, bloom: 0.6, particles: 1, turn: 0.7, shafts: true },
-    { res: 0.82, bloom: 0.42, particles: 0.65, turn: 0.7, shafts: false },
-    { res: 0.7, bloom: 0.32, particles: 0.45, turn: 0, shafts: false },
-    { res: 0.58, bloom: 0.28, particles: 0.35, turn: 0, shafts: false },
-  ],
+  phone: {
+    high: { ...PHONE, res: 1, samples: 4, turn: 1, shadow: 2048 } as Look,
+    medium: PHONE,
+    low: PHONE_LOW,
+    // shafts and the blur of a turn are extra work over the whole screen, so they are the first looks to go
+    auto: [
+      PHONE,
+      { ...PHONE, bloom: 0.42, particles: 0.65, shafts: false },
+      { ...PHONE_LOW, res: 0.7, bloom: 0.32, particles: 0.45, grass: 0.7 },
+      PHONE_LOW,
+    ] as readonly Look[],
+    slowMs: 22, // an average frame longer than this (under 45 fps)...
+    slowFor: 3000, // ...for this many milliseconds steps down once
+  },
+  desk: {
+    high: DESK,
+    medium: { ...DESK, res: 0.75, particles: 0.8, shadow: 1024 } as Look,
+    low: { ...DESK, res: 0.5, samples: 2, bloom: 0.6, particles: 0.45, grass: 0.45, turn: 0, shafts: false, shadow: 512 } as Look,
+    auto: [DESK, { ...DESK, res: 0.82, particles: 0.9 }, { ...DESK, res: 0.66, particles: 0.7, shadow: 1024 }, { ...DESK, res: 0.52, particles: 0.5, shadow: 1024 }] as readonly Look[],
+    slowMs: 19.5,
+    slowFor: 1400,
+  },
 };
+export const SETTINGS = ['auto', 'low', 'medium', 'high'] as const;
+export type Setting = (typeof SETTINGS)[number];
 
 /** Mouse look. */
 export const LOOK = {
@@ -158,10 +184,14 @@ export const CFG = {
   // energy bomb
   bombSpeed: 120,
   bombLife: 1.9,
-  bombGap: 0.4, // shortest pause between two bombs when spending charges
+  bombGap: 0.4, // shortest pause between two bombs
   bombBlast: 16, // everything within this many metres is hit...
   bombCore: 9, // ...and takes the full force inside this
   bombCoreDamage: 44, // to the Warden's core
+  // a throw puts every stored charge into one bomb. What each of them adds:
+  bombWider: 0.12, // to its size and to how far it reaches...
+  bombHarder: 0.5, // ...and to what it does to whatever it hits
+  bombMost: 190, // the most one blast can take from the Warden's core. Doubled while it is stunned, this is still short of a whole phase
   // ship abilities
   ramSpeed: 44, // Vanguard: fast enough to break things with the nose
   hitSpeed: 56, // everyone else, and it costs them hull
@@ -174,17 +204,20 @@ export const CFG = {
   lance: 0.72, // seconds to full charge
   lanceReach: 150,
   wellTime: 1.4,
+  wellLonger: 0.2, // seconds each charge adds to that
   stitchRun: 5, // needles in one run of the Needle's gun...
   stitchStep: 0.045, // ...seconds from one to the next...
   stitchWide: 4.6, // ...and how far out along each wing the run starts
   seamGap: 11, // metres between the stitches of the Needle's seam...
-  seamMost: 10, // ...and how many it lays before it pulls tight
+  seamMost: 10, // ...and how many it lays before it pulls tight...
+  seamMore: 2, // ...with this many more for each charge
   seamWait: 0.2, // seconds between the last stitch and the first blast...
   seamStep: 0.055, // ...and between one blast and the next
   seamBlast: 13, // how far from its stitch each blast reaches
   slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
   slingLine: 6.5, // how long its two lines are
   missiles: 8,
+  missilesMore: 4, // seekers added by each charge
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
   keeperHP: 230,
@@ -236,6 +269,10 @@ export const CFG = {
   soulTime: 6,
   soulBoost: 0.35,
 };
+
+/** How much bigger a bomb is, and how much harder it hits, with `n` charges in it. */
+export const wider = (n: number) => 1 + CFG.bombWider * n;
+export const harder = (n: number) => 1 + CFG.bombHarder * n;
 
 /** Presses are remembered this long, so a roll tapped a hair early still parries. */
 export const INPUT_BUFFER: Record<InputBufferAction, number> = { roll: 0.08, bomb: 0.15 };

@@ -2,7 +2,7 @@
    The energy bombs: what they look like and how they move. The rules live in GameManager, and the charges that refill them
    are in pickups.ts. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, rand, smooth } from './config';
+import { CFG, TAU, clamp, rand, smooth, wider } from './config';
 import { BlackHole, LittleSun } from './heavens';
 import { Pickups } from './pickups';
 import { Meteor, Salvo } from './salvo';
@@ -28,6 +28,7 @@ const _q = new THREE.Quaternion(),
   _side = new THREE.Vector3(),
   _turn = new THREE.Quaternion();
 const CORE = new THREE.Color(0.42, 0.95, 3.6),
+  MOON = new THREE.Color(3.4, 1.5, 0.3),
   SEEK = new THREE.Color(1, 2.6, 2.4);
 
 /** A seeker: a thin dart with swept wings, nose along +z. */
@@ -41,6 +42,11 @@ const DART = () => {
   g.setAttribute('position', new THREE.Float32BufferAttribute([nose, left, top, nose, top, right, nose, keel, left, nose, right, keel, top, left, keel, top, keel, right].flat(), 3));
   return g;
 };
+/** The longest seam there can be: one with every charge in it. */
+const SEAM = CFG.seamMost + CFG.seamMore * CFG.chargeMax;
+/** How many stitches a seam with `n` charges lays, and seconds between two of them going off: a long one runs faster. */
+export const stitches = (n: number) => CFG.seamMost + CFG.seamMore * n;
+export const seamStep = (n: number) => (CFG.seamStep * CFG.seamMost) / stitches(n);
 /** How many points of its path a seeker's ribbon remembers. */
 const TRAIL = 24;
 
@@ -72,9 +78,9 @@ export class BombBay {
     this.world = world;
     const size = 4,
       glow = () => new THREE.MeshBasicMaterial({ fog: false }),
-      seekers = CFG.missiles * 3,
-      cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size, { tint: true }),
-      bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * CFG.seamMost * 3, { tint: true }),
+      seekers = CFG.missiles * 3 + CFG.missilesMore * CFG.chargeMax,
+      cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size * (1 + CFG.chargeMax), { tint: true }),
+      bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * SEAM * 3, { tint: true }),
       darts = new PropBatch(scene, DART(), glow(), seekers, { tint: true }),
       // light laid over the picture, so it can fade to nothing instead of to black
       light = () => new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -102,15 +108,17 @@ export class BombBay {
       life: 0,
       age: 0,
       kind: 'siege',
+      n: 0,
       well: 0,
       core: prop(cores, CORE),
       rock: null,
-      row: Array.from({ length: CFG.seamMost }, () => ({ p: new THREE.Vector3(), t: 0 })),
+      row: Array.from({ length: SEAM }, () => ({ p: new THREE.Vector3(), t: 0 })),
       laid: 0,
       along: new THREE.Vector3(),
       pull: -1,
       blown: 0,
-      bars: Array.from({ length: CFG.seamMost * 3 }, () => prop(bars, BOMBS.seam.core)),
+      moons: Array.from({ length: CFG.chargeMax }, () => prop(cores, MOON)),
+      bars: Array.from({ length: SEAM * 3 }, () => prop(bars, BOMBS.seam.core)),
       sun: null,
       hole: null,
     }));
@@ -144,19 +152,23 @@ export class BombBay {
   light(b: Barrel, fuse: number) {
     if (b.alive) b.fuse = b.fuse < 0 ? fuse : Math.min(b.fuse, fuse);
   }
-  /** One of the Kestrel's seekers. */
-  seek(from: THREE.Vector3, v: THREE.Vector3, target: Target | null) {
+  /** One of the Kestrel's seekers. `big` is how many times its plain size it is, `life` the seconds it flies. */
+  seek(from: THREE.Vector3, v: THREE.Vector3, target: Target | null, big = 1, life = 1.9) {
     const m = this.missiles.claim();
     m.p.copy(from);
     m.v.copy(v);
     m.t = target;
-    m.life = 1.9;
+    m.life = life;
     m.n = 0;
     m.body.visible = true;
+    m.body.scale.setScalar(1.3 * big);
     return m;
   }
-  launch(from: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, kind: ChassisConfig['bomb']) {
+  /** `n` is how many charges are in it. */
+  launch(from: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, kind: ChassisConfig['bomb'], n = 0) {
     const b = this.bombs.claim();
+    b.n = n;
+    for (const m of b.moons) m.visible = false;
     b.p.copy(from);
     b.v.copy(dir).multiplyScalar(CFG.bombSpeed * (kind === 'siege' ? 0.74 : kind === 'sun' ? 0.66 : kind === 'seam' ? 1.1 : 1) + (kind === 'seam' ? 0 : extra));
     b.kind = kind;
@@ -179,6 +191,17 @@ export class BombBay {
   douse(b: Bomb, burst = false) {
     b.life = 0;
     for (const p of b.bars) p.visible = false;
+    for (const m of b.moons) {
+      if (burst && m.visible)
+        for (let i = 0; i < 12; i++) {
+          // each planet goes out in a little star of its own
+          const q = m.position,
+            t = (i / 6) * TAU,
+            v = i < 6 ? 26 : 13;
+          this.fx.spark(q.x, q.y, q.z, Math.cos(t) * v, Math.sin(t) * v, rand(-4, 4), 0.45, 0.2, 4.2, 2.6, 0.8, 0, 1);
+        }
+      m.visible = false;
+    }
     b.core.visible = false;
     if (b.rock) b.rock.mesh.visible = false;
     for (const o of [b.sun, b.hole]) burst ? o?.die() : o?.hide();
@@ -193,11 +216,13 @@ export class BombBay {
       crosses from the foot of one to the head of the next. Pulling tight, a cross snaps shut and its thread goes straight. */
   private sewn(b: Bomb) {
     _q.setFromUnitVectors(_z, b.along);
-    const width = 15;
-    for (let i = 0; i < CFG.seamMost; i++) {
+    const step = seamStep(b.n);
+    for (let i = 0; i < SEAM; i++) {
       const s = b.row[i],
+        // a big one opens out like a horn: at full width from the start, its first crosses would bar the whole view
+        width = 15 * (1 + (wider(b.n) - 1) * smooth(0, 7, i)),
         up = i < b.laid,
-        gone = b.pull - CFG.seamWait - i * CFG.seamStep, // seconds since this one went off
+        gone = b.pull - CFG.seamWait - i * step, // seconds since this one went off
         shut = clamp(gone / 0.12, 0, 1);
       for (let k = 0; k < 2; k++) {
         const bar = b.bars[i * 3 + k];
@@ -225,20 +250,20 @@ export class BombBay {
     }
   }
   /** One stitch going off: sparks race in along all four arms, then burst out along the line. */
-  snap(p: THREE.Vector3, along: THREE.Vector3) {
+  snap(p: THREE.Vector3, along: THREE.Vector3, big = 1) {
     const fx = this.fx,
       [r, g, b] = BOMBS.seam.spark;
     _q.setFromUnitVectors(_z, along);
-    fx.flash(p.x, p.y, p.z, 7, 0.14, r, g + 0.6, b + 0.6);
+    fx.flash(p.x, p.y, p.z, 7 * big, 0.14, r, g + 0.6, b + 0.6);
     for (let k = 0; k < 4; k++)
       for (let i = 0; i < 5; i++) {
         const a = Math.PI / 4 + (k * Math.PI) / 2,
-          d = 3 + i * 1.3;
+          d = (3 + i * 1.3) * big;
         _to.set(Math.cos(a) * d, Math.sin(a) * d, 0).applyQuaternion(_q);
         fx.spark(p.x + _to.x, p.y + _to.y, p.z + _to.z, -_to.x * 7, -_to.y * 7, -_to.z * 7, 0.15, 0.2, r, g, b, 0, 0);
       }
     for (let i = 0; i < 8; i++) {
-      const v = (i % 2 ? 1 : -1) * rand(25, 60);
+      const v = (i % 2 ? 1 : -1) * rand(25, 60) * big;
       fx.spark(p.x, p.y, p.z, along.x * v + rand(-3, 3), along.y * v + rand(-3, 3), along.z * v + rand(-3, 3), rand(0.25, 0.45), 0.16, r, g + 1, b + 0.8, 0, 2);
     }
   }
@@ -271,7 +296,6 @@ export class BombBay {
       _side.y += Math.sin(turn) * wide;
       m.body.position.copy(m.p).addScaledVector(m.v, ahead).add(_side);
       m.body.quaternion.setFromUnitVectors(_z, _to);
-      m.body.scale.setScalar(1.3);
       // its ribbon: where it has been, newest first
       const q = m.body.position,
         l = m.trail;
@@ -304,11 +328,14 @@ export class BombBay {
       well   a black ball inside a flat spinning disc, which opens wide as it pulls (the look is in heavens.ts)
       sun    a boiling ball inside two slow tilted orbits, throwing off spikes of light and loops of fire (heavens.ts)
       storm  no body at all: a knot of lightning that never holds still (salvo.ts)
-      seam   a row of tall crosses standing in the air, laced together (`sewn`) */
+      seam   a row of tall crosses standing in the air, laced together (`sewn`)
+      Charges make each of them bigger, and each in its own way: more seekers in more rings, a boulder, a wider hole with a
+      stream falling into it for each charge, a planet round the sun for each, a wider knot, and a longer, taller row. */
   private shape(b: Bomb, ahead: number, dt: number) {
     const p = b.core.position.copy(b.p).addScaledVector(b.v, ahead),
       [r, g, bl] = BOMBS[b.kind].spark,
       a = b.age,
+      big = wider(b.n),
       born = smooth(0, 0.12, a),
       fx = this.fx;
     if (b.kind === 'seam') {
@@ -321,24 +348,33 @@ export class BombBay {
         u = m.material.uniforms;
       m.visible = true;
       m.position.copy(p);
-      m.scale.setScalar(1.65 * born);
+      const size = born * (1 + b.n * 0.24 * smooth(0, 0.4, a)); // it grows as it goes, or a boulder would fill the view on its way out
+      m.scale.setScalar(1.65 * size);
       m.rotation.set(a * 4.2, a * 2.7, 0);
       u.uT.value = a;
       u.uWind.value.copy(b.v).normalize();
       // flames peel off it and are left behind; embers fall out of them
       for (let i = 0; i < 2; i++) {
         const back = -rand(dt);
-        this.salvo.fire.add(p.x + b.v.x * back + rand(-0.6, 0.6), p.y + b.v.y * back + rand(-0.6, 0.6), p.z + b.v.z * back + rand(-0.6, 0.6), b.v.x * 0.35, b.v.y * 0.35 + 1, b.v.z * 0.35, rand(0.2, 0.36), 1.5 * born, 0.8, 0.95);
+        this.salvo.fire.add(p.x + b.v.x * back + rand(-0.6, 0.6), p.y + b.v.y * back + rand(-0.6, 0.6), p.z + b.v.z * back + rand(-0.6, 0.6), b.v.x * 0.35, b.v.y * 0.35 + 1, b.v.z * 0.35, rand(0.2, 0.36), 1.5 * size, 0.8 * size, 0.95);
       }
       fx.spark(p.x, p.y, p.z, rand(-4, 4), rand(-8, -1), rand(-4, 4), rand(0.4, 0.8), 0.18, r, g, bl, 24, 1);
     } else if (b.kind === 'swarm') {
       b.core.visible = true;
-      b.core.scale.setScalar(0.75 * born);
+      b.core.scale.setScalar(0.75 * born * (1 + b.n * 0.2));
       fx.spark(p.x, p.y, p.z, rand(-3, 3), rand(-3, 3), rand(-3, 3), 0.3, 0.12, r, g, bl, 0, 1.5);
     } else if (b.kind === 'well' && b.hole) {
       // a ball of true black in a ring of light, a disc of matter streaming round it, and the sky dimming toward it
       const hole = b.hole;
-      hole.set(p, a, b.well);
+      hole.set(p, a, b.well, big, CFG.wellTime + CFG.wellLonger * b.n);
+      // one bright stream for each charge, winding in from well outside the disc
+      if (b.well > 0)
+        for (let i = 0; i < b.n; i++) {
+          const k = (a * 1.7 + i * 0.37) % 1,
+            d = hole.ride(a * 5 + (i / b.n) * TAU + k * 4, 6.4 - 4.6 * k, _to, _side),
+            v = 40 / Math.sqrt(d);
+          for (let j = 0; j < 2; j++) fx.spark(_to.x + rand(-0.3, 0.3), _to.y + rand(-0.3, 0.3), _to.z + rand(-0.3, 0.3), _side.x * v, _side.y * v, _side.z * v, 0.4, 0.34 - j * 0.12, 2.6, 1, 3.8, 0, 0.5);
+        }
       for (let i = 0; i < (b.well > 0 ? 3 : 1); i++) {
         // motes riding the disc round and inward
         const d = hole.ride(rand(TAU), rand(1.6, 4.6), _to, _side),
@@ -348,8 +384,21 @@ export class BombBay {
     } else if (b.kind === 'sun' && b.sun) {
       // a boiling ball in its corona, inside two slow tilted orbits, throwing off spikes of light and loops of fire
       const sun = b.sun;
-      sun.set(p, a, b.well);
+      sun.set(p, a, b.well, big);
       const R = sun.r;
+      // its planets, a charge each, every one on a tilted path of its own and shedding a tail
+      for (let i = 0; i < b.n; i++) {
+        const m = b.moons[i],
+          turn = a * (2.6 - i * 0.22) + i * 2.4,
+          tilt = 0.5 + i * 1.26,
+          far = R * (1.75 + i * 0.16);
+        m.visible = b.well > 0;
+        _to.set(Math.cos(tilt), 0, Math.sin(tilt)).multiplyScalar(Math.cos(turn)); // two directions across its path, which leans 53 degrees
+        _to.addScaledVector(_side.set(-Math.sin(tilt) * 0.6, 0.8, Math.cos(tilt) * 0.6), Math.sin(turn)).multiplyScalar(far);
+        m.position.copy(p).add(_to);
+        m.scale.setScalar(R * 0.15);
+        if (m.visible) fx.spark(m.position.x, m.position.y, m.position.z, 0, 0, 0, 0.42, R * 0.07, 3.6, 1.5, 0.3, 0, 0);
+      }
       // a spike of light straight out from the surface, a few a second
       if (Math.random() < 0.5) {
         const t = rand(TAU),
@@ -366,7 +415,21 @@ export class BombBay {
       // storm: a flickering spark at the heart, and lightning crawling over a ball that isn't there, laid afresh all the time
       b.core.visible = Math.random() < 0.7;
       b.core.scale.setScalar(rand(0.2, 0.45) * born);
-      this.salvo.crackle(b.core.position, 1.7 * born, Math.random() < 0.6 ? 1 : 2);
+      this.salvo.crackle(b.core.position, 1.7 * born * (1 + b.n * 0.16), (Math.random() < 0.6 ? 1 : 2) + (b.n > 2 ? 1 : 0));
+    }
+  }
+  /** Told each time a big bomb goes off again somewhere round where it landed. */
+  onAfter: (p: THREE.Vector3, kind: BombKind) => void = () => {};
+  /** `n` spots round a burst, one after another, on the ground if that is near and level with the burst if not. */
+  private ring(p: THREE.Vector3, floor: number, far: number, n: number, gap: number, go: (at: THREE.Vector3) => void) {
+    const low = p.y - floor < far * 1.3,
+      turn = rand(TAU);
+    for (let i = 0; i < n; i++) {
+      const a = turn + i * 2 * (TAU / 5) + rand(-0.2, 0.2), // every other point of a star, so they jump about instead of going round
+        at = new THREE.Vector3(p.x + Math.cos(a) * far, p.y, p.z + Math.sin(a) * far),
+        ground = this.world.ground(at.x, at.z, p.y + 6);
+      if (low && Math.abs(ground - floor) < far) at.y = ground + 1;
+      this.due.push({ t: 0.16 + i * gap, go: () => go(at) });
     }
   }
   /** The detonation. Each bomb ends as a different event, not the same ball of light in another colour:
@@ -374,8 +437,11 @@ export class BombBay {
       well   nothing flies out. Everything falls in to a point, then two thin jets shoot up and down from it and slow cinders drift off
       sun    no fireball: it draws in, turns white and goes out in straight rays inside one flat ring, leaving embers
       storm  a forked bolt comes down out of the sky onto the spot, and its roots run out where it lands
-      swarm  if it hits before it opens, one cone of splinters */
-  burst(p: THREE.Vector3, floor: number, R: number = CFG.bombBlast, kind: BombKind = 'siege') {
+      swarm  if it hits before it opens, one cone of splinters
+      With `n` charges in it, each does more of what it does: the ground erupts again in a ring round the crater, once for each;
+      the jets go higher and a ring lets go for each; the planets go out in stars of their own; lightning strikes again round the
+      first bolt, once for each. */
+  burst(p: THREE.Vector3, floor: number, R: number = CFG.bombBlast, kind: BombKind = 'siege', n = 0) {
     const fx = this.fx,
       big = R / CFG.bombBlast,
       [r, g, b] = BOMBS[kind].spark,
@@ -400,9 +466,14 @@ export class BombBay {
         go: () => {
           fx.flash(at.x, at.y, at.z, 6 * big, 0.16, 2, 1.6, 2.8);
           fx.shock(at.x, at.y, at.z, R * 1.1, 0.4, r * 0.8, g * 0.8, b * 0.8);
-          for (let i = 0; i < 70; i++) {
+          for (let i = 1; i <= n; i++) {
+            // smaller rings let go up and down the jets, so a big one ends as a spindle
+            const h = Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 0.3;
+            this.due.push({ t: 0.07 * i, go: () => fx.shock(at.x, at.y + h * R, at.z, R * (0.85 - Math.abs(h) * 0.6), 0.35, r * 0.5, g * 0.5, b * 0.5) });
+          }
+          for (let i = 0; i < 70 + n * 14; i++) {
             const e = i % 2 ? 1 : -1,
-              v = rand(25, 150);
+              v = rand(25, 150) * (1 + n * 0.18);
             fx.spark(at.x + rand(-0.6, 0.6), at.y, at.z + rand(-0.6, 0.6), rand(-2.5, 2.5), e * v, rand(-2.5, 2.5), rand(0.35, 0.65), rand(0.14, 0.32), r + 0.6, g + 0.7, b * 0.8, 0, 1.2);
           }
           for (let i = 0; i < 30; i++) {
@@ -418,7 +489,7 @@ export class BombBay {
     if (kind === 'sun') {
       fx.flash(p.x, p.y, p.z, 8 * big, 0.25, 2.4, 2, 1.1);
       fx.shock(p.x, p.y, p.z, R * 1.2, 0.5, r * 0.6, g * 0.42, b * 0.24); // flat
-      for (let n = 0; n < 12; n++) {
+      for (let k = 0; k < 12 + n; k++) {
         const d = ball(_to);
         for (let i = 1; i <= 12; i++)
           fx.spark(p.x, p.y, p.z, d.x * i * 7 * big, d.y * i * 7 * big, d.z * i * 7 * big, 0.5, 0.24 - i * 0.012, r, g, b * (1 + i * 0.1), 0, 0.5);
@@ -437,6 +508,11 @@ export class BombBay {
       // from the sky, or from whatever is overhead
       const top = Math.min(p.y + 80, this.world.roof(p.x, p.z, p.y) - 1, this.world.lid > p.y ? this.world.lid : Infinity);
       this.salvo.strike(new THREE.Vector3(p.x + rand(-14, 14), top, p.z + rand(-14, 14)), p, R, p.y - floor < 5);
+      this.ring(p, floor, R * 0.62, n, 0.15, at => {
+        const y = Math.min(top, this.world.roof(at.x, at.z, at.y) - 1);
+        this.salvo.strike(new THREE.Vector3(at.x + rand(-9, 9), y, at.z + rand(-9, 9)), at, R * 0.4, true, true);
+        this.onAfter(at, kind);
+      });
       for (let i = 0; i < 40; i++) {
         const d = ball(_to),
           v = rand(30, 90) * big;
@@ -452,6 +528,11 @@ export class BombBay {
     fx.flash(p.x, p.y, p.z, 9 * big, 0.16, 2.6, 1.7, 0.8);
     if (p.y - floor < R) fx.shock(p.x, Math.max(floor + 0.6, p.y - 1), p.z, R * 1.3, 0.5, r * 0.35, g * 0.35, b * 0.35);
     this.salvo.erupt(p, floor, R);
+    this.ring(p, floor, R * 0.6, n, 0.12, at => {
+      this.salvo.erupt(at, at.y - 1, R * 0.42, true);
+      fx.light(at.x, at.y + 1, at.z, BOMBS[kind].light, 320, 0.4);
+      this.onAfter(at, kind);
+    });
     for (let i = 0; i < 50; i++) {
       const d = ball(_to),
         v = rand(18, 62) * big,

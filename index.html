@@ -97,6 +97,7 @@
                 ><span id="skinName">Redtail</span>
               </button>
             </div>
+            <div id="save"><button id="slots"></button><span id="saveSay"></span><button id="other" hidden></button></div>
           </div>
         </div>
         <aside id="board" aria-label="Top pilots and controls">
@@ -112,6 +113,13 @@
           <ol id="pilots" role="tabpanel"></ol>
           <dl id="kit" role="tabpanel" hidden></dl>
           <div id="help" role="tabpanel" hidden>
+            <div class="gfx">
+              <span id="gfxHelp">Graphics</span>
+              <div role="radiogroup" aria-labelledby="gfxHelp">
+                <button role="radio" data-k="auto">Auto</button><button role="radio" data-k="low">Low</button
+                ><button role="radio" data-k="medium">Medium</button><button role="radio" data-k="high">High</button>
+              </div>
+            </div>
             <dl class="keys">
               <dt>Mouse</dt>
               <dd>Look and aim</dd>
@@ -128,7 +136,7 @@
               <dt>Left click</dt>
               <dd>Fire</dd>
               <dt>Right click or F</dt>
-              <dd>Your ship's bomb; blue charges store extras</dd>
+              <dd>Your ship's bomb; blue charges make it bigger</dd>
               <dt>Space</dt>
               <dd>Your ship's move; timed right, it returns shots</dd>
               <dt>T</dt>
@@ -150,7 +158,7 @@
               <dt>Tap BOOST</dt>
               <dd>Your ship's move; timed right, it returns shots</dd>
               <dt>BOMB</dt>
-              <dd>Your ship's bomb; blue charges store extras</dd>
+              <dd>Your ship's bomb; blue charges make it bigger</dd>
               <dt>Wind columns</dt>
               <dd>Carry you up; dive to drop through</dd>
             </dl>
@@ -164,7 +172,7 @@
               <dt>LT</dt>
               <dd>Boost; push hard to the side to drift</dd>
               <dt>RB</dt>
-              <dd>Your ship's bomb; blue charges store extras</dd>
+              <dd>Your ship's bomb; blue charges make it bigger</dd>
               <dt>LB</dt>
               <dd>Your ship's move; timed right, it returns shots</dd>
               <dt>A, B</dt>
@@ -176,10 +184,7 @@
               <dt>Here</dt>
               <dd>LB and RB change ship; the right stick spins it</dd>
             </dl>
-            <div class="retold">
-              <button id="retrain" class="btn">Fly the tutorial</button>
-              <button id="ghost" class="btn" aria-pressed="false" aria-describedby="ghostSay">Ghost: off</button>
-            </div>
+            <button id="ghost" class="btn" aria-pressed="false" aria-describedby="ghostSay">Ghost: off</button>
             <p id="ghostSay"></p>
           </div>
           <p id="targets" hidden>DEV rows are target scores set by the developer.</p>
@@ -194,6 +199,13 @@
     <!-- the last words, over the last shot of a won run -->
     <p id="coda" aria-live="polite"></p>
 
+    <section id="saves" class="screen center">
+      <div class="card glass">
+        <h2>Pick a save</h2>
+        <div id="slotList"></div>
+        <div class="acts"><button class="btn" id="savesBack">Back</button></div>
+      </div>
+    </section>
     <section id="pause" class="screen center">
       <div class="card paused glass">
         <h2>Paused</h2>
@@ -202,6 +214,13 @@
           ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span><span class="padded">Turning speed</span
           ><input id="lookSpeed" type="range" min="0.2" max="3" step="0.1" value="1"
         /></label>
+        <div class="gfx">
+          <span id="gfxPause">Graphics</span>
+          <div role="radiogroup" aria-labelledby="gfxPause">
+            <button role="radio" data-k="auto">Auto</button><button role="radio" data-k="low">Low</button
+            ><button role="radio" data-k="medium">Medium</button><button role="radio" data-k="high">High</button>
+          </div>
+        </div>
         <div class="acts">
           <button class="btn main" id="resume">Resume</button><button class="btn" id="again1">Restart</button
           ><button class="btn" id="mute">Mute sound</button

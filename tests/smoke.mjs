@@ -74,7 +74,10 @@ export default async ({ browser, url }) => {
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false, before: () => localStorage.setItem('skyhenge-tunnel', '1') }); // no clock runs in the tunnel
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
   await live.page.click('#launch', { force: true });
-  await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '3:00.0');
+  await live.page.waitForFunction(() => {
+    if (document.body.classList.contains('been')) document.getElementById('past').click();
+    return document.getElementById('clock').textContent !== '3:00.0';
+  });
   check(!live.errors.length, 'the clock runs by itself ' + live.errors.join(' | '));
   await live.context.close();
 

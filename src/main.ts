@@ -4,10 +4,9 @@ import './carry';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { SANE, SunShafts } from './post';
+import { Finish, Glow, SunShafts } from './post';
+import { SIGHT, lookFrom } from './sight';
 import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
@@ -21,19 +20,22 @@ import {
   LOOK,
   MAX_DT,
   MEDALS,
-  MOBILE_GPU,
+  GRAPHICS,
+  SETTINGS,
   STEP,
   TOUCH,
   TAU,
   clamp,
   damp,
   fmtTime,
+  harder,
   lerp,
   noise2,
   rand,
   smooth,
   spring,
   wrapAngle,
+  wider,
   len,
 } from './config';
 import { TIME, shieldGeometry } from './textures';
@@ -42,21 +44,23 @@ import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } fr
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { Ghost } from './ghost';
 import { BestRun, BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, MOUTH, POSTS, SIGHT, START_Z, riverA } from './layout';
+import { CANYON, CRYSTALS, MOUTH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { SkinLocker } from './skins';
 import { Turntable } from './turntable';
 import { AetherWarden } from './warden';
-import { BOMBS, BombBay } from './ordnance';
+import { BOMBS, BombBay, seamStep, stitches } from './ordnance';
 import { FoePack } from './foes';
 import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
+import { SLOTS, canSave, keepRun, keepShip, keepTunnel, knowsTunnel, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
 import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
+import type { Look, Setting } from './config';
 import type {
   FlightInput,
   GameState,
@@ -76,6 +80,8 @@ import type {
   Charge,
   BossPart,
   Skin,
+  RunSave,
+  SaveSlot,
   Stage,
   Crystal,
   WardenNode,
@@ -101,7 +107,7 @@ const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.ty
 const UPWARD = new THREE.Vector3(0, 1, 0);
 const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whose helpers lean on _v1 and _v2
   _nose = new THREE.Vector3();
-const DESKTOP_RES = [1, 0.82, 0.66, 0.52]; // internal resolution steps
+const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* =====================================================================
@@ -357,8 +363,6 @@ const _station = new THREE.Vector3(),
 const _far = new THREE.Vector3(),
   _from = new THREE.Vector3(),
   _dir = new THREE.Vector3();
-/** Where it is kept that the tunnel has been flown, or skipped, once. */
-const TUNNEL = 'skyhenge-tunnel';
 const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turret' || c.kind === 'brute';
 /** What has to be broken to win, as opposed to what is only in the way. */
 /** The Warden's phases in order, for the line under its health bar. */
@@ -388,7 +392,6 @@ const showFail = (text: string) => {
   e.classList.add('on');
 };
 const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
-const isChassis = (k: string | null | undefined): k is ChassisId => CHASSIS_IDS.some(id => id === k);
 type Hud = ReturnType<GameManager['makeHud']>;
 /** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
 const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
@@ -419,7 +422,7 @@ export class GameManager {
   drones: SentinelSquad;
   targets: Target[];
   warden: AetherWarden;
-  readonly best = new BestRun();
+  best = new BestRun();
   ghost: Ghost;
   taught = false;
   cue: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
@@ -435,14 +438,16 @@ export class GameManager {
   /** Cursor position from the middle of the window, -1 to 1. Steers the view when the browser won't capture the mouse. */
   readonly cursor = { x: 0, y: 0 };
   lookSpeed = 1;
+  graphics: Setting = 'auto';
+  readonly sight = SIGHT;
   private lockTries = 0;
   freedAt = 0;
   bay: BombBay;
   foes: FoePack;
   keeper: Gatekeeper;
   stage: Stage = 'canyon';
-  /** Set at each boss and when the clouds open: losing after that lets you carry on from there. */
-  checkpoint: { score: number; at: 'keeper' | 'islands' | 'warden' } | null = null;
+  /** Set at every crystal, at each boss and when the clouds open: losing or leaving after that lets you carry on from there. */
+  checkpoint: RunSave | null = null;
   /** This run was picked up from the checkpoint, so it can't set a best time or a ghost. */
   carried = false;
   private lidTold = false;
@@ -492,10 +497,6 @@ export class GameManager {
   charges = 0;
   bombBuffer = 0;
   greeted = false;
-  /** The tunnel has been flown or skipped on this device, so a launch goes straight to the canyon. */
-  private flewTunnel = false;
-  /** The next start is in the tunnel, however often it has been flown. */
-  private drill = false;
   /** What is hitting things right now came out of a bomb. */
   private bombing = false;
   /** Seconds since the dragon in its chains showed itself at the end of the tunnel, or 0. */
@@ -532,7 +533,7 @@ export class GameManager {
   gone = false;
   tier = 0;
   composer!: EffectComposer;
-  bloom!: UnrealBloomPass;
+  bloom!: Glow;
   grade!: ShaderPass;
   shafts!: SunShafts;
   /** Where the lens pointed last frame, and how long a turn's blur is on this device right now (0 for none). */
@@ -579,6 +580,13 @@ export class GameManager {
     const canvas = (this.canvas = getEl<HTMLCanvasElement>('view'));
     this.fsm = new StateMachine(now => this.entered(now));
     this.life = new AbortController(); // every listener hangs off this, so one abort() removes them all
+    try {
+      const k = localStorage.getItem('skyhenge-graphics');
+      this.graphics = SETTINGS.find(v => v === k) ?? 'auto';
+    } catch {
+      /* storage blocked */
+    }
+    this.tier = 0;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     const r = this.renderer;
     r.shadowMap.enabled = true;
@@ -591,7 +599,7 @@ export class GameManager {
     this.rig = new CameraRig(this.camera, this);
     this.audio = new AudioEngine();
     this.world = new WorldBuilder(this.scene);
-    if (TOUCH_DEVICE) this.world.sun.shadow.mapSize.set(MOBILE_GPU.shadowMap, MOBILE_GPU.shadowMap);
+    this.world.sun.shadow.mapSize.setScalar(this.look.shadow);
     this.world.environment(r);
     this.world.buildRings();
     this.fx = new VFXPool(this.scene, this.world);
@@ -605,6 +613,10 @@ export class GameManager {
     this.souls = this.fx.souls;
     this.bay = new BombBay(this.scene, this.world, this.fx);
     this.bay.salvo.calm = CALM;
+    this.bay.onAfter = (p, kind) => {
+      this.audio.bombAfter(p.x, p.z, kind);
+      this.rig.shake(0.16);
+    };
     this.bay.salvo.also = r => this.bolts.trails(r, this.acc);
     this.hazards = new Hazards(this.scene, this.world, this.fx, this.audio);
     this.drones = new SentinelSquad(this.scene, this.world, this.crystals, this.fx, this.audio, smallShields);
@@ -799,13 +811,7 @@ export class GameManager {
     this.post();
     this.bind();
     this.hud = this.makeHud();
-    this.ship = 'interceptor';
-    try {
-      const k = localStorage.getItem('skyhenge-ship');
-      if (isChassis(k)) this.ship = k;
-    } catch {
-      /* storage blocked */
-    }
+    this.ship = saveCard(saveSlot()).ship ?? 'interceptor';
     this.cards();
     this.keys = new Set();
     this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
@@ -816,11 +822,6 @@ export class GameManager {
     this.acc = 0;
     this.pulse = 0;
     this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
-    try {
-      this.flewTunnel = localStorage.getItem(TUNNEL) === '1';
-    } catch {
-      /* storage blocked */
-    }
     this.listenTo(getEl('past'), 'click', () => this.skipTunnel());
     getEl('coda').textContent = `The sky has its ${NICK.keeper} back.`;
     this.reset();
@@ -837,9 +838,10 @@ export class GameManager {
     });
     this.pad = new PadController(this);
     this.board = new LeaderboardService();
-    this.locker = new SkinLocker(this.board.all.filter(r => !r.target && r.time !== null).map(r => r.ship));
+    this.locker = new SkinLocker(wasOne ? this.board.all.filter(r => !r.target && r.time !== null).map(r => r.ship) : []);
+    useSlot(saveSlot()); // from here on, what the board says about skins has been counted
     this.panel = new BoardPanel(this.board, { list: getEl('pilots'), note: getEl('targets') });
-    this.resize();
+    this.setGraphics(this.graphics);
     this.touchModeChanged();
     this.pick(this.ship, true);
     this.slow = this.ema = this.last = 0;
@@ -849,7 +851,7 @@ export class GameManager {
       builds them side by side in the background, so the page never locks up. */
   async prepare(progress: (k: number) => void) {
     const r = this.renderer;
-    r.setRenderTarget(this.composer.renderTarget1); // shaders built for the screen itself would all have to be built again for this
+    r.setRenderTarget(this.composer.renderTarget2); // shaders built for the screen itself would all have to be built again for this
     r.compile(this.scene, this.camera);
     r.setRenderTarget(null);
     const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
@@ -903,7 +905,7 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'pause', 'summary']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'saves', 'pause', 'summary']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     if (this.touch) this.touch.sync();
     getEl('coda').classList.remove('on');
@@ -947,7 +949,7 @@ export class GameManager {
         o.visible = true;
       }
     });
-    for (const b of PropBatch.all) b.mesh.count = 1;
+    for (const b of PropBatch.all) b.prime();
     this.world.setEclipse(0);
     this.renderer.info.reset();
     this.composer.render(); // not draw(), which would hide the empty batches again
@@ -957,17 +959,18 @@ export class GameManager {
 
   /* ---- rendering ---- */
   post() {
-    this.tier = 0;
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: TOUCH_DEVICE ? MOBILE_GPU.samples : 4 });
+    // the world is drawn with several samples a point, then read as a plain picture. Nothing after that needs samples or depth,
+    // and saying so spares a phone from writing out what it would never read again
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.look.samples, resolveDepthBuffer: false });
     this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.renderTarget1.samples = 0;
+    this.composer.renderTarget1.depthBuffer = false;
+    this.composer.addPass(new RenderPass(this.scene, this.camera)); // into renderTarget2
     this.shafts = new SunShafts(TOUCH_DEVICE ? 10 : 18, TOUCH_DEVICE ? 4 : 2.5);
     this.composer.addPass(this.shafts);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 1.15);
-    const pick = this.bloom.materialHighPassFilter; // the glow spreads whatever it is given over the whole screen
-    pick.fragmentShader = SANE + pick.fragmentShader.replace(/vec4 texel = .*/, 'vec4 texel = vec4(sane(texture2D(tDiffuse, vUv).rgb), 1.);');
+    this.bloom = new Glow(this.shafts, 0.3, 0.55, 1.15);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new Finish(this.shafts, this.bloom));
     this.grade = new ShaderPass({
       uniforms: {
         tDiffuse: { value: null },
@@ -1083,22 +1086,21 @@ export class GameManager {
   resize() {
     const w = innerWidth,
       h = innerHeight,
-      dpr = Math.min(window.devicePixelRatio || 1, MOBILE_GPU.maxPixelRatio),
-      low = TOUCH_DEVICE ? MOBILE_GPU.levels[this.tier] : null,
-      k = low ? low.res : DESKTOP_RES[this.tier];
+      look = this.look,
+      k = Math.min(window.devicePixelRatio || 1, GRAPHICS.maxPixelRatio) * look.res;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(dpr * k);
+    this.renderer.setPixelRatio(k);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(dpr * k);
+    this.composer.setPixelRatio(k);
     this.composer.setSize(w, h);
-    if (low) this.bloom.setSize(w * dpr * k * low.bloom, h * dpr * k * low.bloom); // glow is soft anyway; phones render it smaller
-    this.turnBlur = low ? low.turn : 1;
-    this.shafts.power = low && !low.shafts ? 0 : 0.45;
+    if (look.bloom < 1) this.bloom.setSize(w * k * look.bloom, h * k * look.bloom);
+    this.turnBlur = look.turn;
+    this.shafts.power = look.shafts ? 0.45 : 0;
     this.W = w;
     this.H = h;
     this.grade.uniforms.uAsp.value = w / h;
-    this.grade.uniforms.uPx.value.set(1 / (w * dpr * k), 1 / (h * dpr * k));
+    this.grade.uniforms.uPx.value.set(1 / (w * k), 1 / (h * k));
     this.dirty = true;
     this.rig.uprightFov = w / h < 1.15 ? Math.min(92, (2 * Math.atan(Math.tan(0.44) / (w / h)) * 180) / Math.PI) : 0;
     this.stageTitle();
@@ -1140,19 +1142,18 @@ export class GameManager {
   private seatHint(x: number, bottom: number) {
     getEl('spinHint').style.cssText = `left:${Math.round(x)}px;top:${Math.round(bottom)}px`;
   }
-  /** Watches the average frame time and lowers quality one step when it stays bad. Phones trade bloom detail and
-      particle counts first; desktop trades internal resolution. */
+  /** What is drawn now: the setting the player chose, or how far `auto` has stepped down. */
+  get look(): Look {
+    return this.graphics === 'auto' ? PLAN.auto[this.tier] : PLAN[this.graphics];
+  }
+  /** Watches the average frame time and lowers quality one step when it stays bad, unless the player has chosen a setting. */
   adapt(ms: number) {
-    if (this.locked || this.fsm.is(STATE.PAUSED)) return;
-    const { slowMs, slowFor, levels } = MOBILE_GPU,
-      limit = TOUCH_DEVICE ? slowMs : 19.5,
-      patience = TOUCH_DEVICE ? slowFor : 1400,
-      last = (TOUCH_DEVICE ? levels.length : DESKTOP_RES.length) - 1;
+    if (this.graphics !== 'auto' || this.locked || this.fsm.is(STATE.PAUSED)) return;
     if (ms > 250) return; // a tab switch, not a slow frame
     this.ema = this.ema ? lerp(this.ema, ms, 0.1) : ms;
-    this.slow = this.ema > limit ? this.slow + ms : 0;
-    if (this.slow < patience) return;
-    if (this.tier < last) {
+    this.slow = this.ema > PLAN.slowMs ? this.slow + ms : 0;
+    if (this.slow < PLAN.slowFor) return;
+    if (this.tier < PLAN.auto.length - 1) {
       if (!this.tier) this.firstSlow = this.ema;
       this.setQuality(this.tier + 1);
     } else {
@@ -1164,9 +1165,29 @@ export class GameManager {
   setQuality(tier: number) {
     this.tier = tier;
     this.slow = this.ema = 0;
-    this.fx.density = TOUCH_DEVICE ? MOBILE_GPU.levels[tier].particles : 1;
-    this.world.plumes.density = Math.min(1, this.fx.density * (TOUCH_DEVICE ? 1 : 1 - tier * 0.2) + 0.1);
+    const look = this.look,
+      { shadow } = this.world.sun,
+      picture = this.composer.renderTarget2;
+    this.fx.density = look.particles;
+    this.world.plumes.density = Math.min(1, look.particles + 0.1);
+    this.world.mow(look.grass);
+    if (picture.samples !== look.samples) {
+      picture.samples = look.samples;
+      picture.dispose(); // built again, with the new number, the next time it is drawn into
+    }
+    if (shadow.mapSize.x !== look.shadow) {
+      shadow.mapSize.setScalar(look.shadow);
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
     this.resize();
+  }
+  /** Puts a graphics setting on. */
+  setGraphics(k: Setting) {
+    this.graphics = k;
+    this.locked = false; // on auto, start from the top and look again
+    this.setQuality(0);
+    for (const e of document.querySelectorAll<HTMLElement>('.gfx button')) e.setAttribute('aria-checked', String(e.dataset.k === k));
   }
 
   /* ---- input ---- */
@@ -1196,7 +1217,7 @@ export class GameManager {
       if (game.includes(e.code) && (live || !btn)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
-      if (this.state === STATE.TITLE) {
+      if (this.state === STATE.TITLE && !this.choosing) {
         const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
           step = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
         if (i >= 0) this.pick(CHASSIS_IDS[i]);
@@ -1208,10 +1229,11 @@ export class GameManager {
       if (e.code === 'Enter' && !btn) this.skipTunnel();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
-        if (this.fsm.inControl) this.pause();
+        if (this.choosing) this.openSaves(false);
+        else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.start();
-      else if (this.state === STATE.TITLE && !btn && (e.code === 'Space' || e.code === 'Enter')) this.start();
+      else if (this.state === STATE.TITLE && !this.choosing && !btn && (e.code === 'Space' || e.code === 'Enter')) this.launch();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
@@ -1270,10 +1292,14 @@ export class GameManager {
     this.listenTo(window, 'resize', () => this.resize());
     this.listenTo(getEl('launch'), 'click', e => {
       e.stopPropagation();
-      this.start();
+      this.launch();
     });
+    this.listenTo(getEl('save'), 'click', e => e.stopPropagation());
+    this.listenTo(getEl('slots'), 'click', () => this.openSaves(true));
+    this.listenTo(getEl('other'), 'click', () => (this.goesOn ? this.start() : this.pickUp()));
+    this.listenTo(getEl('savesBack'), 'click', () => this.openSaves(false));
     this.listenTo(getEl('title'), 'click', e => {
-      if (!this.touch.on && !inside(e, '#board, #ships') && !this.stand.wasDrag(e)) this.start(); // on a phone only the button launches, so scrolling is safe
+      if (!this.touch.on && !inside(e, '#board, #ships') && !this.stand.wasDrag(e)) this.launch(); // on a phone only the button launches, so scrolling is safe
     });
     this.listenTo(window, 'orientationchange', () => setTimeout(() => this.resize(), 250)); // iOS reports the old size for a moment
     this.listenTo(getEl('btnPause'), 'click', () => this.pause());
@@ -1327,9 +1353,19 @@ export class GameManager {
         /* storage blocked */
       }
     });
+    for (const e of document.querySelectorAll<HTMLElement>('.gfx button'))
+      this.listenTo(e, 'click', () => {
+        const k = SETTINGS.find(v => v === e.dataset.k);
+        if (!k) return;
+        this.setGraphics(k);
+        try {
+          localStorage.setItem('skyhenge-graphics', k);
+        } catch {
+          /* storage blocked: the choice lasts for this visit */
+        }
+      });
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
-    this.listenTo(getEl('retrain'), 'click', () => this.train());
     this.listenTo(getEl('ghost'), 'click', () => {
       this.ghost.toggle();
       this.ghostSays();
@@ -1557,6 +1593,7 @@ export class GameManager {
       .querySelectorAll('i')
       .forEach((pip, i) => (pip.hidden = i >= st.tricks));
     getEl('boostName').textContent = st.driveName;
+    this.savesSay();
     ['barSpeed', 'barArmor', 'barAgility'].forEach((id, i) => getEl(id).style.setProperty('--v', String(st.bars[i])));
     getEl('tabShip').textContent = st.name;
     getEl('kit').replaceChildren(
@@ -1572,11 +1609,7 @@ export class GameManager {
     );
     if (quiet) return;
     this.showTab('tabShip');
-    try {
-      localStorage.setItem('skyhenge-ship', k);
-    } catch {
-      /* storage blocked */
-    }
+    keepShip(k);
     const p = this.skiff.pos;
     this.fx.shock(p.x, p.y, p.z, 8, 0.45, 0.6, 2.3, 2.1, false);
     for (let i = 0; i < 26; i++) {
@@ -1608,7 +1641,120 @@ export class GameManager {
     this.audio.suspend(false); // the pause screen had silenced it
     this.last = performance.now();
     this.openPanel(false);
+    this.savesSay();
     getEl('launch').focus({ preventScroll: true });
+  }
+
+  /* ---- saves ---- */
+  /** The Pick a save screen is up, in front of the start menu. */
+  get choosing() {
+    return getEl('saves').classList.contains('on');
+  }
+  /** The big button carries on with the saved run, unless another ship has been picked since. */
+  get goesOn() {
+    return savedRun()?.ship === this.ship;
+  }
+  /** The big button on the start menu. */
+  launch() {
+    if (this.goesOn) this.pickUp();
+    else this.start();
+  }
+  /** Goes on with the saved run, in the ship it was flown in. */
+  pickUp() {
+    this.checkpoint = savedRun();
+    if (!this.checkpoint) return this.start();
+    if (this.ship !== this.checkpoint.ship) this.pick(this.checkpoint.ship, true);
+    keepShip(this.ship);
+    this.start(true);
+  }
+  /** Keeps the run's place. */
+  private mark() {
+    this.checkpoint = {
+      ship: this.ship,
+      at: this.stage,
+      broken: this.stage === 'canyon' ? this.crystals.broken(1) : this.stage === 'islands' ? this.crystals.broken(2) : [],
+      score: this.score,
+      left: this.time,
+      spent: this.elapsed,
+      flow: this.flowPeak,
+    };
+    keepRun(this.checkpoint);
+  }
+  /** Time flown since the last place was kept still counts, wherever the run is picked up. */
+  private clockIn() {
+    if (!this.checkpoint) return;
+    this.checkpoint = { ...this.checkpoint, spent: this.elapsed, flow: this.flowPeak };
+    keepRun(this.checkpoint);
+  }
+  /** Where a kept run is, in a few words. */
+  private place({ at, broken }: RunSave) {
+    if (at === 'keeper') return `At the ${BOSS.keeper}`;
+    if (at === 'warden') return `At the ${BOSS.warden}`;
+    return `${(at === 'canyon' ? 0 : CANYON) + broken.length} of ${CRYSTALS.length} crystals`;
+  }
+  /** The start menu's line about the save in use, and what its buttons do. */
+  private savesSay() {
+    const run = savedRun(),
+      on = this.goesOn;
+    getEl('slots').textContent = `Save ${saveSlot()}`;
+    getEl('saveSay').textContent = run ? this.place(run) : canSave ? 'Saves at every crystal' : 'This browser blocks saving';
+    getEl('launch').textContent = on ? 'Continue' : 'Launch';
+    getEl('other').hidden = !run;
+    getEl('other').textContent = on ? 'New run' : 'Continue';
+  }
+  openSaves(on: boolean) {
+    if (this.state !== STATE.TITLE) return;
+    if (on) {
+      this.openPanel(false);
+      getEl('slotList').replaceChildren(...SLOTS.map(n => this.slotButton(n)));
+    }
+    getEl('title').classList.toggle('on', !on);
+    getEl('saves').classList.toggle('on', on);
+    this.keys.clear();
+    (on ? getEl('slotList').querySelector<HTMLElement>('.on') : getEl('launch'))?.focus({ preventScroll: true });
+  }
+  private slotButton(n: SaveSlot) {
+    const { run, ship, best, skins } = saveCard(n),
+      mine = n === saveSlot(),
+      fresh = !run && !best && !skins && !(mine && ship),
+      b = document.createElement('button'),
+      line = (tag: 'strong' | 'span', text: string) => {
+        const e = document.createElement(tag);
+        e.textContent = text;
+        b.append(e);
+      };
+    b.className = `slot${mine ? ' on' : ''}${fresh ? ' fresh' : ''}`;
+    if (mine) b.setAttribute('aria-current', 'true');
+    if (ship && !fresh) {
+      const st = CHASSIS_CONFIGS[ship],
+        g = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+        d = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      b.style.setProperty('--tint', st.hue);
+      g.setAttribute('viewBox', '0 0 48 40');
+      g.setAttribute('aria-hidden', 'true');
+      d.setAttribute('d', st.glyph.craft);
+      d.setAttribute('fill-rule', 'evenodd');
+      g.append(d);
+      b.append(g);
+    }
+    line('strong', `Save ${n}`);
+    line('span', fresh ? 'New game' : run ? this.place(run) : 'Ready to launch');
+    if (!fresh) line('span', best ? `Best ${fmtTime(best)}` : 'No full clear yet');
+    b.onclick = () => this.takeSave(n);
+    return b;
+  }
+  /** Changes to another save: its ship, its skins, its best time and its run. */
+  takeSave(n: SaveSlot) {
+    if (n !== saveSlot()) {
+      useSlot(n);
+      this.checkpoint = null;
+      this.best = new BestRun();
+      this.locker = new SkinLocker();
+      for (const k of CHASSIS_IDS)
+        getEl('ships').querySelector(`[data-k="${k}"] path`)?.setAttribute('d', CHASSIS_CONFIGS[k].glyph.craft);
+      this.pick(saveCard(n).ship ?? 'interceptor', true);
+    }
+    this.openSaves(false);
   }
 
   reset() {
@@ -1690,32 +1836,36 @@ export class GameManager {
   get below() {
     return this.tunnel.on && !this.tunnel.out;
   }
-  /** Starts a run, or picks one up at the last checkpoint. The first flight on a device, and one asked for with `train`, begins in
-      the vault under the volcano; every other run, and one whose player skips the tunnel, begins in the canyon. */
+  /** Starts a run, or picks one up at the last checkpoint. A new run always begins in the vault under the volcano, and
+      with `skip` where the tunnel comes out. A save that has been through the tunnel once may skip it. */
   start(carry = false, skip = false) {
     if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
     const fresh = this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
-      deep = !carry && !skip && ((fresh && !this.flewTunnel) || this.drill || this.below),
-      spent = this.elapsed;
-    this.drill = false;
+      deep = !kept && !skip;
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
     if (kept) {
       this.carried = true;
       this.score = kept.score;
-      this.elapsed = spent; // the clock on the run itself keeps counting
+      this.elapsed = kept.spent; // the clock on the run itself keeps counting
+      this.flowPeak = kept.flow;
       this.checkpoint = kept;
     } else this.checkpoint = null;
-    if (kept && kept.at !== 'keeper') {
+    if (kept?.at === 'islands' || kept?.at === 'warden') {
       this.stage = 'islands';
-      this.time = CFG.islandsTime + 30;
+      this.crystals.clear(kept.broken);
+      this.time = Math.max(kept.left, (CFG.islandsTime + 30) * (this.crystals.left / (CRYSTALS.length - CANYON)));
       this.keeper.roam();
     } else {
       this.crystals.reset();
-      if (!kept) this.crystals.wake(1);
+      if (kept?.at !== 'keeper') this.crystals.wake(1);
+      if (kept?.at === 'canyon') {
+        this.crystals.clear(kept.broken);
+        this.time = Math.max(kept.left, CFG.time * (this.crystals.left / CANYON)); // never less than a fair share for what is left
+      }
       this.world.seal(true);
       if (deep) {
         this.tunnel.begin(this.skiff);
@@ -1746,10 +1896,10 @@ export class GameManager {
     if (kept?.at === 'warden') {
       this.crystals.reset();
       this.hud.count(0);
-      this.time = CFG.islandsTime / 2;
+      this.time = Math.max(kept.left, CFG.islandsTime / 2);
       this.summon();
     } else if (kept?.at === 'keeper') {
-      this.time = CFG.time / 2;
+      this.time = Math.max(kept.left, CFG.time / 2);
       this.wakeKeeper();
     }
     if (fresh && !deep) this.audio.whoosh(0.4);
@@ -1757,7 +1907,10 @@ export class GameManager {
     if (!deep) this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
     if (!deep) this.tipped.add(this.ship);
     this.face.at = this.face.last = null;
-    if (!this.greeted && !deep) {
+    if (kept?.at === 'canyon' || kept?.at === 'islands') {
+      this.hud.toast(`Back at ${this.place(kept)}`, 2600);
+      if (this.tipT) this.tipT = Math.max(this.tipT, 3.2);
+    } else if (!this.greeted && !kept && !deep) {
       this.greeted = true;
       this.hud.toast(
         this.pad.on
@@ -1770,30 +1923,18 @@ export class GameManager {
     }
   }
   /** Flies the tunnel again, from the menu. */
-  train() {
-    if (this.phase !== STATE.TITLE) return;
-    this.drill = true;
-    this.start();
-  }
   /** Leaves out the rest of the tunnel. */
   skipTunnel() {
-    if (!this.fsm.inControl || !this.below || this.tunnel.t < 1) return; // not on the press that launched
-    this.knowTunnel();
+    if (!this.fsm.inControl || !this.below || !knowsTunnel() || this.tunnel.t < 1) return; // not on the press that launched
+    this.greeted = true;
     this.start(false, true);
-  }
-  private knowTunnel() {
-    this.flewTunnel = this.greeted = true;
-    try {
-      localStorage.setItem(TUNNEL, '1');
-    } catch {
-      /* storage blocked: it is known until the page closes */
-    }
   }
   /** Out of the mountain: the run begins here, with a whole ship and nothing on the clock or the score. */
   private surfaced() {
     const s = this.skiff;
     this.tunnel.out = true;
-    this.knowTunnel();
+    keepTunnel();
+    this.greeted = true;
     this.ghost.begin(true); // its route starts where the run does
     this.charges = this.bombT = 0;
     this.score = this.elapsed = this.shots = this.hits = this.ringsHit = this.ringChain = this.streak = 0;
@@ -1824,6 +1965,7 @@ export class GameManager {
   /** What the screen shows of a run is hidden while there is none yet, and the way past the tunnel stands in its place. */
   private belowSigns() {
     document.body.classList.toggle('below', this.below);
+    document.body.classList.toggle('been', this.below && knowsTunnel());
     if (!this.below) this.hud.hold('');
     this.lessonSigns();
   }
@@ -1847,7 +1989,7 @@ export class GameManager {
       s.hull = Math.max(s.hull, s.st.hull * 0.42); // nobody is lost down here
       if (!this.sighted && c.long - c.s < 70) {
         this.sighted = 1;
-        k.vision(s, SIGHT[0], SIGHT[1]);
+        k.vision(s, REVEAL[0], REVEAL[1]);
       }
       if (s.pos.z < MOUTH.z + 1) this.surfaced();
     }
@@ -1866,7 +2008,20 @@ export class GameManager {
   }
   pause(why = '') {
     if (!this.fsm.pause()) return;
-    getEl('pauseSay').textContent = `${why} The clock is stopped.`.trim();
+    this.clockIn();
+    const c = this.checkpoint;
+    getEl('pauseSay').textContent = `${why} The clock is stopped. ${
+      !c
+        ? savedRun()
+          ? 'Your saved run is kept until you break a crystal in this one.'
+          : 'Break a crystal to save your place.'
+        : !canSave
+          ? 'This browser blocks saving, so your place is lost when you close the page.'
+          : c.at === 'keeper' || c.at === 'warden'
+            ? `You will come back to the ${BOSS[c.at]}.`
+            : `You will come back with ${this.place(c)} broken.`
+    }`.trim();
+    getEl('quit').textContent = c ? 'Save and quit' : 'Main menu';
     this.audio.suspend(true);
     this.keys.clear();
     this.mouse = false;
@@ -1881,7 +2036,7 @@ export class GameManager {
   /** The last canyon crystal wakes what was holding the clouds shut. */
   wakeKeeper() {
     this.stage = 'keeper';
-    this.checkpoint = { score: this.score, at: 'keeper' };
+    this.mark(); // before the extra time, which a run picked up here is given again
     this.time += CFG.keeperTime;
     this.keeper.summon(this.skiff);
     this.skiff.hull = Math.min(this.skiff.st.hull, this.skiff.hull + this.skiff.st.hull * 0.4);
@@ -2094,7 +2249,7 @@ export class GameManager {
     this.crystals.wake(2);
     this.drones.wake();
     this.hud.count(this.crystals.left);
-    this.checkpoint = { score: this.score, at: 'islands' };
+    this.mark();
     this.fx.flash(h.x, h.y, h.z, 40, 0.4, 3.4, 1.8, 0.7);
     for (const d of this.world.drafts) this.fx.shock(d.x, CFG.seaY - 4, d.z, 46, 1.8, 0.9, 1.9, 1.8);
     this.rig.shake(0.8);
@@ -2105,6 +2260,7 @@ export class GameManager {
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
     this.stage = 'warden';
+    this.mark();
     getEl('bossName').textContent = `The ${BOSS.warden}`;
     this.time += CFG.bossTime;
     this.eclipseTo = 1;
@@ -2120,7 +2276,6 @@ export class GameManager {
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
     this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`, 3000);
-    this.checkpoint = { score: this.score, at: 'warden' };
   }
   /** The Warden moves the fight on: say where, and hand over some time for the trip. */
   wardenTurn(phase: WardenPhase) {
@@ -2225,6 +2380,7 @@ export class GameManager {
     this.earn(3000);
     this.score += Math.round(this.time * 50) + Math.round(this.skiff.hull * 10);
     this.checkpoint = null;
+    keepRun(null);
     this.earned = this.locker.earn(this.ship);
     this.oldBest = this.carried ? this.best.time : this.best.finish(used);
     if (this.ghost.finish(used, this.ship)) this.ghostSays();
@@ -2240,6 +2396,7 @@ export class GameManager {
       this.rig.shake(1);
     }
     this.audio.fall();
+    this.clockIn();
     this.summary(why);
   }
   summary(why: Outcome) {
@@ -2256,11 +2413,13 @@ export class GameManager {
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
     getEl('sSay').textContent = won
       ? [
-          old === null
-            ? 'First full clear. That is the time to beat.'
-            : used < old
-              ? `New personal best by ${(old - used).toFixed(1)} s.`
-              : `${(used - old).toFixed(1)} s behind your best.`,
+          this.carried
+            ? 'Fly it all in one go to set a best time.'
+            : old === null
+              ? 'First full clear. That is the time to beat.'
+              : used < old
+                ? `New personal best by ${(old - used).toFixed(1)} s.`
+                : `${(used - old).toFixed(1)} s behind your best.`,
           next ? `${next.name} needs ${fmt(next.time)} and ${next.flow}× Flow.` : '',
           this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
         ].join(' ')
@@ -2304,11 +2463,13 @@ export class GameManager {
     getEl('wear').hidden = !won || !this.earned || this.locker.of(this.ship) === 'relic'; // nothing to offer if it is on already
     getEl('wear').textContent = `Wear ${this.skiff.st.relic}`;
     getEl('carry').hidden = !this.checkpoint || won;
-    getEl('carry').textContent = {
-      keeper: `Continue from the ${BOSS.keeper}`,
-      islands: 'Continue from the islands',
-      warden: `Continue from the ${BOSS.warden}`,
-    }[this.checkpoint?.at ?? 'islands'];
+    const at = this.checkpoint?.at;
+    getEl('carry').textContent =
+      at === 'keeper' || at === 'warden'
+        ? `Continue from the ${BOSS[at]}`
+        : this.checkpoint?.broken.length
+          ? 'Continue from the last crystal'
+          : 'Continue from the islands';
     getEl('again2').classList.toggle('main', !this.checkpoint || won);
     this.offerPost({ id: runId(), score: this.score, time: won ? used : null, chassis: this.ship });
     this.fsm.to(STATE.SUMMARY);
@@ -2456,7 +2617,7 @@ export class GameManager {
     if (this.crystals.left === 0) {
       if (this.stage === 'canyon') this.wakeKeeper();
       else this.summon();
-    }
+    } else this.mark();
   }
   /** Every kill feeds the Kestrel's afterburner. */
   fuel() {
@@ -3195,28 +3356,30 @@ export class GameManager {
     this.rig.shake(0.05 + k * 0.16);
     this.audio.lance(k);
   }
-  /* energy bomb: free on a cooldown, and each stored charge buys one more in between */
+  /* energy bomb: free on a cooldown. A throw takes every stored charge with it, each making it bigger, and with a charge in
+     store there is no need to wait */
   bomb() {
     if (this.bombBuffer <= 0 || this.bombGap > 0) return;
     this.bombBuffer = 0;
     if (!this.tunnel.may('bomb')) return;
     const s = this.skiff;
-    if (this.bombT <= 0) this.bombT = s.st.bombCool;
-    else if (this.charges > 0) this.charges--;
-    else {
+    if (this.bombT > 0 && !this.charges) {
       this.audio.empty();
       this.hud.dry();
       return;
     }
+    if (this.bombT <= 0) this.bombT = s.st.bombCool;
+    const n = this.charges;
+    this.charges = 0;
     this.bombGap = CFG.bombGap;
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
-    this.bay.launch(_nose, _aim, Math.max(0, s.fwd), this.lock, s.st.bomb);
+    this.bay.launch(_nose, _aim, Math.max(0, s.fwd), this.lock, s.st.bomb, n);
     const [r, g, b] = BOMBS[s.st.bomb].spark,
       kind = s.st.bomb,
       { x, y, z } = _nose;
-    this.fx.flash(x, y, z, kind === 'siege' ? 8 : 5, 0.16, r, g, b);
+    this.fx.flash(x, y, z, (kind === 'siege' ? 8 : 5) + n * 0.3, 0.16, r, g, b);
     // each leaves the ship its own way: the siege bomb in a cloud of smoke with a real kick, the vortex pulling light in after
     // it, the sun through a flat ring, the storm spitting sparks, the swarm in a quick shell
     if (kind === 'siege')
@@ -3232,10 +3395,10 @@ export class GameManager {
     else if (kind === 'storm')
       for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
     else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
-    s.recoil = kind === 'siege' ? 7 : 4;
-    s.vel.addScaledVector(_aim, kind === 'siege' ? -14 : -7);
-    this.rig.shake(kind === 'siege' ? 0.4 : 0.22);
-    this.audio.bombAway(s.st.bomb);
+    s.recoil = (kind === 'siege' ? 7 : 4) + n * 0.6;
+    s.vel.addScaledVector(_aim, (kind === 'siege' ? -14 : -7) * wider(n));
+    this.rig.shake((kind === 'siege' ? 0.4 : 0.22) + n * 0.06);
+    this.audio.bombAway(s.st.bomb, n);
   }
   stepBombs(dt: number) {
     const w = this.world;
@@ -3270,7 +3433,7 @@ export class GameManager {
             break;
           }
       if (hit && (b.kind === 'well' || b.kind === 'sun')) {
-        b.well = b.kind === 'sun' ? CFG.sunTime : CFG.wellTime;
+        b.well = b.kind === 'sun' ? CFG.sunTime : CFG.wellTime + CFG.wellLonger * b.n;
         b.life = 9;
         b.v.set(0, 0, 0);
         if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
@@ -3282,7 +3445,8 @@ export class GameManager {
       every few metres. Enemies beside a stitch are held. Then the thread pulls tight and the stitches go off in turn. */
   sew(b: Bomb, dt: number) {
     const w = this.world,
-      R = CFG.seamBlast;
+      R = CFG.seamBlast * wider(b.n),
+      step = seamStep(b.n);
     if (b.pull < 0) {
       this.bay.fly(b, dt);
       if (b.t && (!b.t.alive || b.t.pos.distanceTo(b.p) < 14)) b.t = null; // past what it was aimed at it holds its line
@@ -3299,15 +3463,15 @@ export class GameManager {
         this.audio.stitchDown(x, z, b.laid);
       }
       b.life = Math.max(b.life, 0.01);
-      if (end || b.laid === CFG.seamMost) {
+      if (end || b.laid === stitches(b.n)) {
         b.pull = 0;
         b.v.set(0, 0, 0);
       }
     } else {
       b.age += dt;
       b.pull += dt;
-      while (b.blown < b.laid && b.pull >= CFG.seamWait + b.blown * CFG.seamStep) this.unpick(b, b.blown++);
-      if (b.pull > CFG.seamWait + b.laid * CFG.seamStep + 0.4) this.bay.douse(b);
+      while (b.blown < b.laid && b.pull >= CFG.seamWait + b.blown * step) this.unpick(b, b.blown++);
+      if (b.pull > CFG.seamWait + b.laid * step + 0.4) this.bay.douse(b);
     }
     for (const c of this.targets) {
       if (!c.alive || !isFoe(c)) continue;
@@ -3321,12 +3485,12 @@ export class GameManager {
   /** Stitch `n` goes off. Each target answers to the stitch it is nearest, so the row hits everything along it once. */
   unpick(b: Bomb, n: number) {
     const p = b.row[n].p,
-      R = CFG.seamBlast,
+      R = CFG.seamBlast * wider(b.n),
       near = (c: THREE.Vector3) => {
         for (let i = 0; i < b.laid; i++) if (i !== n && b.row[i].p.distanceToSquared(c) < p.distanceToSquared(c)) return false;
         return true;
       };
-    this.bay.snap(p, b.along);
+    this.bay.snap(p, b.along, wider(b.n));
     this.audio.stitchSnap(p.x, p.z, n);
     if (n === 0) {
       this.wave(p, 0.7);
@@ -3338,7 +3502,7 @@ export class GameManager {
       const d = c.pos.distanceTo(p) - (c.kind === 'core' ? c.rad : 0);
       if (d > R) continue;
       this.shotDir.copy(b.along);
-      this.blastHit(c, d < CFG.bombCore, p, CFG.bombCoreDamage);
+      this.blastHit(c, d < CFG.bombCore * wider(b.n), p, CFG.bombCoreDamage * harder(b.n), b.n);
       this.hitstop = Math.max(this.hitstop, CFG.hitstop * 0.6);
     }
     for (const q of this.bay.barrels) if (q.alive && q.p.distanceTo(p) < R) this.bay.light(q, 0.1);
@@ -3354,18 +3518,23 @@ export class GameManager {
         .filter(c => c.alive && c.pos.distanceTo(b.p) < 120 && _v1.copy(c.pos).sub(b.p).normalize().dot(dir) > -0.2)
         .sort((p, q) => p.pos.distanceTo(b.p) - q.pos.distanceTo(b.p));
     if (this.lock?.alive) prey.unshift(this.lock);
-    for (let i = 0; i < CFG.missiles; i++) {
-      const a = (i / CFG.missiles) * TAU,
+    const all = CFG.missiles + CFG.missilesMore * b.n,
+      apart = Math.min(prey.length, 5 + b.n * 2);
+    for (let i = 0; i < all; i++) {
+      // rings of eight, each opening wider than the one inside it
+      const ring = Math.floor(i / 8),
+        out = 38 + ring * 24,
+        a = ((i % 8) / Math.min(8, all - ring * 8)) * TAU + ring * 0.4,
         v = dir
           .clone()
           .multiplyScalar(74)
-          .addScaledVector(side, Math.cos(a) * 38)
-          .addScaledVector(up, Math.sin(a) * 38);
-      this.bay.seek(b.p, v, prey.length ? prey[i % Math.min(prey.length, 5)] : null);
+          .addScaledVector(side, Math.cos(a) * out)
+          .addScaledVector(up, Math.sin(a) * out);
+      this.bay.seek(b.p, v, prey.length ? prey[i % apart] : null, 1 + b.n * 0.07, 1.9 + (i / all) * b.n * 0.12);
     }
-    this.fx.flash(b.p.x, b.p.y, b.p.z, 4, 0.14, 0.6, 2, 1.8);
-    this.fx.shock(b.p.x, b.p.y, b.p.z, 4, 0.22, 0.4, 1.4, 1.3, false);
-    this.audio.fan();
+    this.fx.flash(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.14, 0.6, 2, 1.8);
+    this.fx.shock(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.22, 0.4, 1.4, 1.3, false);
+    this.audio.fan(all);
     this.bay.douse(b);
   }
   stepMissiles(dt: number) {
@@ -3373,19 +3542,37 @@ export class GameManager {
     for (const m of this.bay.missiles.items) {
       if (m.life <= 0) continue;
       m.life -= dt;
+      // a big swarm has more seekers than there are enemies: those whose target is gone go after the next one
+      if (m.body.scale.x > 1.3 && m.t && !m.t.alive) m.t = this.nextPrey(m.p);
       const t = m.t?.alive ? m.t : null;
       if (t) {
         _v1.copy(t.pos).sub(m.p).normalize().multiplyScalar(112);
-        m.v.lerp(_v1, 1 - Math.exp(-(2 + (1.9 - m.life) * 7) * dt));
+        m.v.lerp(_v1, 1 - Math.exp(-(2 + Math.max(0, 1.9 - m.life) * 7) * dt));
       }
       m.p.addScaledVector(m.v, dt);
-      let hit = m.life <= 0 || w.solid(m.p.x, m.p.y, m.p.z) || w.inGate(m.p.x, m.p.y, m.p.z);
+      if (m.life <= 0) {
+        // burnt out over nothing: it only falls apart, or a whole swarm doing so at once near the ship would hide everything
+        this.bay.spend(m);
+        this.bay.salvo.split(m.p, m.v, 3, 0.75, 4);
+        continue;
+      }
+      let hit = w.solid(m.p.x, m.p.y, m.p.z) || w.inGate(m.p.x, m.p.y, m.p.z);
       for (const c of this.targets) {
         if (hit) break;
         hit = c.alive && c.pos.distanceToSquared(m.p) < reachOf(c) + 3;
       }
       if (hit) this.popMissile(m);
     }
+  }
+  /** The enemy nearest to a spot, if there is one within reach of a seeker. */
+  nextPrey(p: THREE.Vector3) {
+    let best: Target | null = null,
+      d = 90 * 90;
+    for (const c of this.targets) {
+      const q = c.alive ? c.pos.distanceToSquared(p) : d;
+      if (q < d) ((d = q), (best = c));
+    }
+    return best;
   }
   popMissile(m: Missile) {
     const p = m.p;
@@ -3406,7 +3593,7 @@ export class GameManager {
   drag(b: Bomb, dt: number) {
     b.well -= dt;
     b.age += dt;
-    const R = 34;
+    const R = 34 * wider(b.n);
     for (const c of this.targets) {
       if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.kind === 'turret') continue;
       const D = _v1.copy(b.p).sub(c.pos).length();
@@ -3448,7 +3635,7 @@ export class GameManager {
   }
   /** The Orrery's little sun: burns everything close to it until it goes out with a bang. */
   shine(b: Bomb, dt: number) {
-    const R = 21,
+    const R = 21 * wider(b.n),
       p = b.p,
       was = b.well;
     b.well -= dt;
@@ -3472,7 +3659,7 @@ export class GameManager {
       0,
       1,
     );
-    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceToSquared(p) < 170) this.drones.fizz(o);
+    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < 13 * wider(b.n)) this.drones.fizz(o);
     if (Math.floor(was / 0.3) !== Math.floor(b.well / 0.3)) {
       this.fx.shock(p.x, p.y, p.z, R * 0.6, 0.4, 0.5, 0.22, 0.05, false); // faint and well inside its reach: it comes three times a second
       this.fx.light(p.x, p.y, p.z, 0xffb45a, 240, 0.45); // each burn lights the stone round it
@@ -3482,7 +3669,7 @@ export class GameManager {
         // what it burns catches: flames stand up off it
         for (let i = 0; i < 5; i++) this.fx.spark(c.pos.x + rand(-1.2, 1.2), c.pos.y + rand(-1, 1), c.pos.z + rand(-1.2, 1.2), rand(-2, 2), rand(5, 13), rand(-2, 2), rand(0.3, 0.6), rand(0.14, 0.26), 4.4, rand(1, 2.4), 0.3, -4, 1.5);
         this.shotDir.copy(c.pos).sub(p).normalize();
-        this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 5 : 2.6);
+        this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 5 * (1 + 0.1 * b.n) : 2.6 * harder(b.n));
       }
       for (const q of this.bay.barrels) if (q.alive && q.p.distanceTo(p) < R) this.bay.light(q, 0.1);
       for (const q of this.bay.shells) if (q.hp > 0 && q.p.distanceTo(p) < R) this.chip(q, 2);
@@ -3490,10 +3677,10 @@ export class GameManager {
     if (b.well <= 0) this.explode(b);
   }
   /** The Dragonfly's storm: from where it lands to the nearest enemy, then the nearest to that, and so on. */
-  chain(from: THREE.Vector3) {
+  chain(from: THREE.Vector3, charges: number) {
     const done = new Set<Target>(),
       at = from.clone();
-    for (let n = 0; n < 7; n++) {
+    for (let n = 0; n < 7 + charges * 2; n++) {
       let next: Target | null = null,
         nd = 52 * 52;
       for (const c of this.targets) {
@@ -3511,28 +3698,29 @@ export class GameManager {
       this.audio.leap(to.x, to.z);
       this.shotDir.copy(to).sub(at).normalize();
       at.copy(to);
-      this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, next.kind === 'core' ? 26 : 9);
+      this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, next.kind === 'core' ? 26 : 9 * harder(charges));
     }
     if (done.size > 1) this.hud.call(`${done.size} STRUCK`, 'hot');
   }
   explode(b: Bomb) {
     this.bay.douse(b, true);
-    const R = CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
+    const big = wider(b.n),
+      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
-    this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind);
-    this.audio.bombBurst(p.x, p.z, b.kind);
-    this.detonate(p, b.v, R, CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1));
+    this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
+    this.audio.bombBurst(p.x, p.z, b.kind, b.n);
+    this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
-    if (b.kind === 'storm') this.chain(p);
-    this.hitstop = CFG.hitstop * 1.6;
+    if (b.kind === 'storm') this.chain(p, b.n);
+    this.hitstop = CFG.hitstop * (1.6 + b.n * 0.25);
   }
   /** Everything inside a blast is hit at once: shields go, crystals and enemies break, barrels catch, and the Warden feels it. */
-  detonate(p: THREE.Vector3, push: THREE.Vector3, R: number, core: number, coreDamage: number) {
+  detonate(p: THREE.Vector3, push: THREE.Vector3, R: number, core: number, coreDamage: number, n = 0) {
     const near = p.distanceTo(this.skiff.pos);
-    this.wave(p, 1.3);
-    this.rig.shake(clamp(1.1 - near / 110, 0.3, 0.8));
-    this.rig.punch(5);
+    this.wave(p, 1.3 + n * 0.12);
+    this.rig.shake(clamp(1.1 - near / 110, 0.3, 0.8) + n * 0.05);
+    this.rig.punch(5 + n);
     let broke = 0;
     for (const c of this.targets) {
       if (!c.alive) continue;
@@ -3540,7 +3728,7 @@ export class GameManager {
       const d = _aim.length() - (c.kind === 'core' ? c.rad : 0);
       if (d > R) continue;
       this.shotDir.copy(d > 0.5 ? _aim.normalize() : _aim.copy(push).normalize());
-      if (this.blastHit(c, d < core, p, coreDamage)) broke++;
+      if (this.blastHit(c, d < core, p, coreDamage, n)) broke++;
     }
     for (const q of this.bay.barrels) {
       const d = q.p.distanceTo(p);
@@ -3606,8 +3794,8 @@ export class GameManager {
       this.fx.puff(x, y, z, rand(-9, 9), rand(0, 8), rand(-9, 9), rand(0.5, 1.1), rand(0.9, 1.9), 0.8, 0.68, 0.55);
     this.fx.flash(x, y, z, 5, 0.18, 0.7, 1.4, 3.4);
   }
-  /** One target's share of a blast. True if it broke. */
-  blastHit(c: Target, full: boolean, p: THREE.Vector3, coreDamage: number) {
+  /** One target's share of a blast with `n` charges behind it. True if it broke. */
+  blastHit(c: Target, full: boolean, p: THREE.Vector3, coreDamage: number, n = 0) {
     if (c.kind === 'core') {
       this.hud.mark('kill');
       this.score += 400;
@@ -3622,7 +3810,9 @@ export class GameManager {
     if (c.kind === 'part') {
       this.hud.mark('kill');
       const was = c.alive;
-      this.keeperHit(c, full ? 24 : 12);
+      // only the shackle nearest the blast feels its charges, or one big bomb would break all four and skip most of the fight
+      const first = !this.keeper.targets.some(q => q !== c && q.alive && q.pos.distanceToSquared(p) < c.pos.distanceToSquared(p));
+      this.keeperHit(c, (full ? 24 : 12) * (first ? harder(n) : 1));
       return was && !c.alive;
     }
     if (isFoe(c)) {
@@ -3630,7 +3820,7 @@ export class GameManager {
       this.hud.mark('kill');
       c.sh = 0;
       c.hit = 1;
-      c.hp -= full ? 12 : 6;
+      c.hp -= (full ? 12 : 6) * harder(n);
       if (c.hp > 0) return false;
       this.wreck(c);
       return true;
@@ -3649,8 +3839,8 @@ export class GameManager {
       this.wreck(c);
       return true;
     }
-    if (c.kind === 'node' ? shielded || !full : !full && !c.cracked) {
-      // a pylon always takes two bombs, a crystal on the rim is left cracked open
+    if (c.kind === 'node' ? !full || (shielded && n < 2) : !full && !c.cracked) {
+      // a pylon takes two bombs, or one with two charges in it. A crystal on the rim is left cracked open
       if (c.cracked) return false;
       c.cracked = true;
       c.hold = CFG.crackHold;
@@ -3668,7 +3858,7 @@ export class GameManager {
     this.charges++;
     this.bay.pickups.take(c);
     this.audio.cell(this.charges);
-    this.hud.call(this.charges >= CFG.chargeMax ? 'CHARGES FULL' : '+BOMB CHARGE', 'flow');
+    this.hud.call(this.charges >= CFG.chargeMax ? 'MAX BOMB' : 'BIGGER BOMB', 'flow');
     this.earn(100);
   }
   stepBolts(dt: number) {
@@ -4225,7 +4415,12 @@ export class GameManager {
         for (const e of bombs) e.style.setProperty('--v', String(v / 60));
       },
       bg: (v: number) => {
-        for (const e of bombs) e.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('on', i < v));
+        for (const e of bombs) {
+          e.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('on', i < v));
+          e.style.setProperty('--n', String(v / CFG.chargeMax));
+          e.classList.toggle('max', v >= CFG.chargeMax);
+        }
+        getEl('bombName').textContent = getEl('bombTap').textContent = v >= CFG.chargeMax ? 'MAX' : self.skiff.st.bombName;
       },
       tc: (v: number) => getEl('trick').style.setProperty('--v', String(v / 60)),
       tn: (v: number) => {
@@ -4624,6 +4819,9 @@ export class GameManager {
     this.camera.updateMatrixWorld();
     this.turned();
     this.shafts.aim(this.camera, SUN, (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse));
+    lookFrom(this.camera, this.world.sun, this.world.wells);
+    this.world.hide();
+    this.keeper.body.hide();
     PropBatch.syncAll();
     this.renderer.info.reset();
     this.composer.render();

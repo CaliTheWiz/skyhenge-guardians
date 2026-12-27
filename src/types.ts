@@ -220,6 +220,8 @@ export interface Bomb extends PoolableEntity {
   t: Target | null;
   age: number;
   kind: ChassisConfig['bomb'];
+  /** Charges put into it, 0 to `chargeMax`: how big it is. */
+  n: number;
   /** Seconds left of a singularity's pull or a small sun's burn; 0 while the bomb is still flying. */
   well: number;
   readonly core: Prop;
@@ -232,6 +234,8 @@ export interface Bomb extends PoolableEntity {
   readonly along: THREE.Vector3;
   pull: number;
   blown: number;
+  /** The Orrery's planets: one for each charge in its sun. */
+  readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
   /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
@@ -525,6 +529,28 @@ export interface BossPart {
 }
 /** Where a run has got to. */
 export type Stage = 'canyon' | 'keeper' | 'islands' | 'warden';
+export type SaveSlot = 1 | 2 | 3;
+/** A run's place: enough to pick it up again at the last crystal or boss. */
+export interface RunSave {
+  readonly ship: ChassisId;
+  readonly at: Stage;
+  /** The crystals already broken in this half of the run. */
+  readonly broken: readonly number[];
+  readonly score: number;
+  /** Seconds that were left on the clock there. */
+  readonly left: number;
+  /** Seconds flown so far, including any after the place was kept. */
+  readonly spent: number;
+  /** The best Flow so far. */
+  readonly flow: number;
+}
+/** One save, as the Pick a save screen shows it. */
+export interface SaveCard {
+  readonly run: RunSave | null;
+  readonly ship: ChassisId | null;
+  readonly best: number | null;
+  readonly skins: number;
+}
 export type FoeKind = 'flanker' | 'turret' | 'brute';
 export interface WardenBeam {
   readonly beam: THREE.Mesh;
@@ -590,7 +616,8 @@ export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
 export type PanelElements = { list: HTMLElement; note: HTMLElement };
 export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number };
-export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number> };
+/** `still` promises that the shader leaves the shape where it is, so that props out of sight can be skipped. */
+export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number>; still?: boolean };
 /** One cross-section of a lofted hull. `p` is the superellipse exponent, `drop` stretches the lower half. */
 export type Section = { z: number; w: number; h: number; x?: number; y?: number; p?: number; drop?: number };
 export type ParticlePool = { n: number; head: number; d: Float32Array; k: number };

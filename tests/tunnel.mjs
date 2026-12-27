@@ -1,6 +1,5 @@
 /* The lava tunnel, which is the tutorial: every ship gets through it, however badly it is flown, and a player who does what each
-   line says is taught all of it. What comes after is an ordinary run. Then the ways to skip it and to fly it again, what the screen
-   shows, and that the canyon is the same with and without it. */
+   line says is taught all of it. What comes after is an ordinary run. Then who may skip it and how, and what the screen shows. */
 import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'],
@@ -17,7 +16,7 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
     the stick about, and `learner` does what it is told. */
 const fly = ([ship, how]) => {
   game.pick(ship);
-  game.train();
+  game.start();
   const c = game.tunnel,
     s = game.skiff,
     { toast, hold } = game.hud,
@@ -133,7 +132,7 @@ export default async ({ browser, url }) => {
     }),
   );
 
-  // the screen on each size, and the three ways past it
+  // the screen on each size: no way past it on a save's first run, and three ways past it on every run after
   await Promise.all(
     [
       ['desktop', 1280, 720, false],
@@ -142,38 +141,43 @@ export default async ({ browser, url }) => {
       ['small', 667, 375, true],
     ].map(async ([name, w, h, phone]) => {
       const { page, context, errors } = await openGame(browser, url, { w, h, phone, tunnel: true }),
-        shown = () => page.evaluate(() => [getComputedStyle(document.getElementById('past')).display !== 'none', getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below]),
-        again = async () => {
-          // from the menu, by the button a player would use
-          await page.evaluate(() => {
+        // the way past it, the clock, and whether the ship is in the tunnel
+        shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('past')).display !== 'none', getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below])).join(),
+        launch = (n = 260) =>
+          page.evaluate(n => {
             game.toTitle();
-            game.openPanel(true);
-            game.showTab('tabHelp');
-          });
-          // the menu fades in over the flight, which takes a while here
-          await page.waitForFunction(() => {
-            const e = document.getElementById('retrain');
-            e.scrollIntoView();
-            const b = e.getBoundingClientRect();
-            return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
-          }, null, { timeout: 9000 }).catch(() => {});
-          const box = await page.evaluate(() => {
-            const e = document.getElementById('retrain');
-            e.scrollIntoView();
-            const b = e.getBoundingClientRect(),
-              on = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-            return [b.x >= 0 && b.right <= innerWidth && b.height >= 40, e.contains(on)];
-          });
-          check(box.every(Boolean), `${name}: the button to fly it again can be reached ${box}`);
-          await page.evaluate(() => document.getElementById('retrain').click());
-          await page.waitForTimeout(400); // the browser says late that it gave the mouse back, which pauses
-          await page.evaluate(() => game.resume());
+            game.start();
+            for (let i = 0; i < n; i++) game.tick(1 / 60);
+          }, n),
+        past = async () => {
+          if (!phone) return page.keyboard.press('Enter');
+          const touch = await fingers(page),
+            b = await page.evaluate(() => { const r = document.getElementById('past').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+          await touch('touchStart', [[1, ...b]]);
+          await touch('touchEnd', []);
+          await page.waitForTimeout(60);
         };
+      await launch();
+      check((await shown()) === 'false,false,true', `${name}: a save's first run starts in the tunnel, with no clock and no way past it`);
+      await page.evaluate(() => (document.getElementById('past').click(), game.skipTunnel(), game.tick(1 / 60)));
+      if (!phone) await page.keyboard.press('Enter');
+      await run(page, 3);
+      check((await shown()) === 'false,false,true', `${name}: nothing gets past it then`);
       await page.evaluate(() => {
-        game.start();
-        for (let i = 0; i < 260; i++) game.tick(1 / 60);
+        // out at the far end
+        const c = game.tunnel;
+        for (let i = 0; i < 24000 && !c.out; i++) {
+          game.keys.clear();
+          game.keys.add('KeyW');
+          if (c.step >= 8) game.keys.add('ShiftLeft');
+          game.tick(1 / 60);
+        }
+        game.keys.clear();
       });
-      check((await shown()).join() === 'true,false,true', `${name}: the first launch is the tunnel, with the way past it and no clock`);
+      check((await shown()) === 'false,true,false', `${name}: at the end of it the run begins`);
+
+      await launch();
+      check((await shown()) === 'true,false,true', `${name}: the next run starts there too, and can go past it`);
       await page.evaluate(() => {
         game.touch.sync();
         game.draw();
@@ -187,41 +191,31 @@ export default async ({ browser, url }) => {
           ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight || a.height < 40 ? ['off screen or too small'] : []),
         ];
       });
-      check(!hits.length, `${name}: it covers nothing ${hits}`);
+      check(!hits.length, `${name}: the button covers nothing ${hits}`);
       await shot(page, `tunnel-${name}`);
-      if (phone) {
-        const touch = await fingers(page),
-          b = await page.evaluate(() => { const r = document.getElementById('past').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-        await touch('touchStart', [[1, ...b]]);
-        await touch('touchEnd', []);
-        await page.waitForTimeout(60);
-      } else {
-        await page.keyboard.press('Enter');
-      }
+      await past();
       await run(page, 3);
-      check((await shown()).join() === 'false,true,false', `${name}: ${phone ? 'a tap' : 'Enter'} goes straight to the canyon`);
-      await page.evaluate(() => { game.toTitle(); game.start(); });
-      await run(page, 3);
-      check(!(await shown())[2], `${name}: the next launch goes to the canyon`);
+      check((await shown()) === 'false,true,false', `${name}: ${phone ? 'a tap' : 'Enter'} goes straight to the canyon`);
       if (phone) {
-        await again();
-        await run(page, 3);
-        check((await shown())[2], `${name}: and the button flies the tunnel again`);
+        // a run carried on from a saved place is past it already
+        await page.evaluate(() => { game.shatter(game.crystals.list[2]); game.tick(1 / 60); game.toTitle(); game.launch(); game.tick(1 / 60); });
+        check((await shown()) === 'false,true,false', `${name}: a run carried on does not go through it again`);
       } else {
         const set = await controller(page);
-        await again();
-        await run(page, 90);
+        await launch(90);
         await set({ b: [8] });
         await run(page, 3);
         await set({});
         await run(page, 3);
-        check((await shown()).join() === 'false,true,false', 'so does the View button of a controller');
-        await again();
-        await page.evaluate(() => { for (let i = 0; i < 200; i++) game.tick(1 / 60); game.pause(); game.resume(); game.start(); });
-        check((await shown())[2], 'restarting in the tunnel wakes the ship again');
-        await page.waitForTimeout(400);
-        await page.evaluate(() => { game.resume(); for (let i = 0; i < 90; i++) game.tick(1 / 60); game.skipTunnel(); for (let i = 0; i < 60; i++) game.tick(1 / 60); game.start(); });
-        check(!(await shown())[2], 'restarting in the canyon stays in the canyon');
+        check((await shown()) === 'false,true,false', 'so does the View button of a controller');
+        await page.evaluate(() => { game.pause(); game.start(); for (let i = 0; i < 90; i++) game.tick(1 / 60); });
+        check((await shown()) === 'true,false,true', 'restarting starts in the tunnel as well');
+        await page.evaluate(() => { game.toTitle(); game.takeSave(2); });
+        await launch();
+        check((await shown()) === 'false,false,true', 'another save has its own first time');
+        await page.evaluate(() => { game.toTitle(); game.takeSave(1); });
+        await launch();
+        check((await shown()) === 'true,false,true', 'and the first one still knows the way');
       }
       check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
       await context.close();

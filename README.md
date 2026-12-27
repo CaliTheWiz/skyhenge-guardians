@@ -11,6 +11,12 @@ Don't fly too low over the lava: it burns.
 
 Open the link in Safari, tap Share, then Add to Home Screen. It opens full screen and works offline after the first launch.
 
+## Saves
+
+The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the start menu picks
+the run up again. There are three saves, so people can share a device. They stay on that device, and clearing the browser's data
+clears them.
+
 ## Play with a controller
 
 Plug in or pair an Xbox controller and press any button. It works on a computer and on a phone, menus included.
@@ -26,6 +32,11 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 
 In menus the D-pad or left stick moves, A selects and B goes back. On the start menu LB and RB change ship and the right stick
 spins it.
+
+## If it stutters
+
+Pause and set Graphics to Low. It is also at the top of the Controls panel on the start menu. Auto, which is what you start with,
+lowers things by itself when the game runs slowly.
 
 ## Work on it
 
@@ -69,13 +80,15 @@ Every push to `main` builds the game and updates the playable link.
 | `src/vents.ts` | The volcanic vents: their plugs, how they blow, and what rises out of them |
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
-| `src/post.ts` | Screen effects that need a pass of their own: the sun shafts |
+| `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
+| `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
 | `src/main.ts` | The game loop, HUD and menus |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
-| `src/cave.ts` | The lava tunnel a first flight starts in, which is the tutorial: its shape, walls, lessons and collapse |
+| `src/cave.ts` | The lava tunnel every new run starts in, which is the tutorial: its shape, walls, lessons and collapse |
+| `src/saves.ts` | The three saves, and what each one keeps |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 

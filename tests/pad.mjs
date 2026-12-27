@@ -47,8 +47,8 @@ const stranded = page =>
         pad.select(from);
         pad.go(from, way);
         seen.add(document.activeElement);
-        if (game.ship === ship) continue;
-        // coming to a ship puts it on and turns the panel to it: put both back, or what was in the panel looks out of reach
+        if (game.ship === ship && !tab.matches('[aria-selected="false"]')) continue;
+        // coming to a ship, even the one that is on, turns the panel to it: put both back, or what was in the panel looks out of reach
         game.pick(ship);
         game.showTab(tab.id);
         game.openPanel(open);

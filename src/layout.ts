@@ -96,7 +96,7 @@ export const RIVER_RINGS = { a: [186, 118, 46, -190], b: [-205, -92, 78, 196] };
 /** Where a run begins: over the southern end of river A. */
 export const START_Z = 236;
 /** The open lava in front of the tunnel's mouth where the dragon first shows itself, in chains. */
-export const SIGHT = [24, 126] as const;
+export const REVEAL = [24, 126] as const;
 /** Where the lava tunnel opens in the south wall (cave.ts): the middle of the opening, and half its width and height. */
 export const MOUTH = { x: 40, y: -115, z: 331, w: 18, h: 17 } as const;
 /** The Gatekeeper rises where the two rivers meet. */
