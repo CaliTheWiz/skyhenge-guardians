@@ -216,6 +216,29 @@ purpose:
 
 - The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky serpent that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
+- **The Sky Guardian has to look regal and captive at the same time.** The guardian is white
+  marble, gold and turquoise feathers, with runes of cool light running down it. What holds it belongs to the last boss and
+  is its opposite: spiked collars and chains cut out of the void, which are near black with stars showing through,
+  and carry the pink crystals you shoot. `src/serpent.ts` is the look, `src/serpentfire.ts` its breath and lava, and
+  `src/keeper.ts` decides what it does and where it can be hit.
+- Each collar pins down one part, so breaking it gives something back you can see: the crest of its neck, the great wings,
+  the lesser wings, the tail fan. The last target is the tight collar at its neck,
+  whose crystal stands up behind the head, between the horns, so that it shows over the brow when it faces you. A shackle
+  round the face was tried and hid the face. When it bursts, the guardian's own gold crown stands up again
+  and the ruff opens round its face. **The ruff stays clamped shut until then, even in attacks, and rests wide open ever
+  after**: that is what fills the place of the crystal and shows it was held.
+- **The chains are simulated, not animated** (`Rope` and `swing`). They hang from each collar to the next,
+  lie over its body and whip when it lunges. **Every chain is fastened at both ends**: a trailing end says it already got
+  away. When a collar breaks, its chains drop at both ends, so none is left hanging. Chains that ran out from the collars
+  to something in the arena were tried too, and were clutter: linking ring to ring already says it is held.
+  Shackles shaped like stone hands were tried and dropped: they read as part of the serpent, not as something holding it.
+- **Being set free has a beat of its own** (`AWAKE`): it draws itself up while the ruff unfolds feather by feather, then
+  climbs away in one long curve, slowly at first. Sent off at full pace at once it folded in half, since the body follows
+  the head's exact path and a fast turn at low speed is a corner. It must still pass over the first vent on its way.
+- Its shackles are the Titan's void and its crystals the Titan's crystal (`GL_VOID` and `gemMaterial` in `src/titan.ts`), so a
+  change to those changes both bosses. The violet edge is there so a black chain can be read against black rock.
+- **In the last fight the freed serpent helps from about 200 m out**, circling and sending a stream of pale light into the
+  boss. Close in, it hid the boss and got in the way of shots. The help itself (`allyStrike`) is worth what it was.
 - **The Sky Guardian has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
   one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
@@ -433,9 +456,9 @@ materials and the shapes they share.
   | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
   | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
   | Sky Guardian | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
-  | Sky Guardian | Fire breath | A cone of tumbling faceted flames | Swells as it flies, yellow to dark red, and swings after you | `inhale`, then `breath` |
-  | Sky Guardian | Lobbed lava, and the rain of fire | Three beads in a string | Arcs up and falls on a ring drawn on the ground, then burns there | `hurl`, then `splat` |
-  | Sky Guardian | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
+  | Sky Guardian | Fire breath | One long stream, white inside and ragged at its edges, with loose flames thrown off it | Bends behind the head as it swings after you, yellow to dark red | `inhale`, then `breath` |
+  | Sky Guardian | Lobbed lava, and the rain of fire | Three lumps of lava in a string, cooling as they fly | Arcs up and falls on a wheel of runes drawn on the ground, which closes in as it comes. Splashes up in a crown, then burns there | `hurl`, then `splat` |
+  | Sky Guardian | Lunge | Its own head, jaw open | Draws back, then straight at you, light streaming off its wingtips | `shriek`, then `roar()` |
   | Void Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
   | Void Titan | Sweeping beams, falling lances | As they were, but its hands point the beams and call the lances down | | `beamWarn`, `beamFire` |

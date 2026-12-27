@@ -7,10 +7,11 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { KEEPER, LAKES } from './layout';
-import { SURFACE, TIME } from './textures';
-import { Voxels, carveGeometry, dressGeometry, glowOn } from './bake';
-import { CARVED, OBSIDIAN, patinaMaterial } from './patina';
-import { GeoBatch, M, PropBatch, box } from './world';
+import { TIME } from './textures';
+import { GAP, HEAD, HELD, SEGS, SerpentLook, girth } from './serpent';
+import type { Bearing } from './serpent';
+import { Drops, Jet, Seals } from './serpentfire';
+import { PropBatch } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff, SentinelSquad } from './entities';
@@ -21,22 +22,21 @@ const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
   _c = new THREE.Vector3(),
   _d = new THREE.Vector3(),
-  _c1 = new THREE.Color(),
+  _up = new THREE.Vector3(),
+  _q = new THREE.Quaternion(),
   UP = new THREE.Vector3(0, 1, 0);
-const SEGS = 26,
-  GAP = 4.5,
-  /** Which vertebrae wear a shackle, and which carry fins and how big. */
-  SHACKLED = [3, 8, 13, 18],
-  FINS: readonly (readonly [seg: number, size: number])[] = [
-    [1, 1.35],
-    [6, 0.95],
-    [14, 0.75],
-  ],
-  STEP = 1.5,
+const STEP = 1.5,
   TRAIL = Math.ceil((SEGS * GAP + 14) / STEP) + 3;
-/** Body thickness along its length: slim neck, deep chest, long tail. */
-const girth = (i: number) => lerp(0.82, 1.18, smooth(0, 5, i)) * lerp(1, 0.24, smooth(8, SEGS, i));
+/** A tongue of fire: blunt where it flies toward (+y), with a tail that curls. */
+const lick = () => {
+  const g = new THREE.LatheGeometry([[0, 1], [0.6, 0.7], [0.78, 0.15], [0.42, -0.65], [0, -1.8]].map(([x, y]) => new THREE.Vector2(x, y)), 6).toNonIndexed(),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setX(i, p.getX(i) + p.getY(i) ** 2 * 0.28);
+  g.computeVertexNormals();
+  return g;
+};
 /** Its way out: along the canyon to a shaft in the clouds, and straight up. */
+const AWAKE = 1.7; // how long it takes to shake the last collar off before it goes
 const EXIT: readonly (readonly [number, number, number])[] = [
   [92, -82, -100],
   [92, -20, -100],
@@ -71,9 +71,11 @@ const GOBS = 12,
   FALL = 30,
   SPLASH = 9,
   BURN = 4.2;
-/** Its fire: how many flames the breath is made of, and the size of the head they come out of. */
-const FLAMES = 90,
-  HEAD = 1.75;
+/** How many loose flames can tear off the breath, how many lumps of lava can be in the air, and how far its light reaches
+    in the last fight, which it joins from well outside it. */
+const FLAMES = 36,
+  LUMPS = 46,
+  FAR = 260;
 interface Flame {
   readonly v: THREE.Vector3;
   readonly p: Prop;
@@ -88,11 +90,14 @@ interface Gob {
   readonly v: THREE.Vector3;
   /** Where it will land, for the ring that warns of it. */
   readonly to: THREE.Vector3;
-  /** Seconds in the air; below zero it is not in use. */
+  /** Seconds in the air; below zero it is not in use. And how long the whole fall takes. */
   t: number;
+  air: number;
   /** Seconds its puddle has left to burn. */
   burn: number;
   readonly beads: Prop[];
+  /** Its mark on the ground. */
+  readonly seal: Prop;
 }
 
 /** A faceted lump, each face a shade of its own, so fire and lava keep their shape when they are one flat glow. */
@@ -129,22 +134,24 @@ export class Gatekeeper {
   private readonly fx: VFXPool;
   private readonly audio: AudioEngine;
   private readonly squad: SentinelSquad;
+  /** Everything about how it looks, in serpent.ts. */
+  readonly body: SerpentLook;
   private readonly head: Prop;
-  private readonly jaw: Prop;
   private readonly throat: Prop;
-  private readonly brow: Prop;
-  private readonly eyes: Prop;
   private readonly segs: Prop[];
-  private readonly runes: Prop[];
-  private readonly collars: Prop[];
-  private readonly spikes: Prop[];
-  private readonly sails: { p: Prop; side: number; seg: number; size: number }[] = [];
+  /** How far it leans into a turn. */
+  private bank = 0;
+  private readonly wasDir = new THREE.Vector3(0, 0, 1);
+  private readonly bearing: Bearing = { mode: 'under', gape: 0, heat: 0, pull: 0, storm: false, stunned: false, winded: false, free: false, rage: 0, hurt: 0 };
   /** Lava deep and open enough to come up through, and the lake each stretch belongs to. */
   private readonly pools: { p: THREE.Vector3; lake: number }[] = [];
   /** Pillars and rock stacks under the clouds, to fly round. */
   private readonly rocks: Collider[];
   private readonly gobs: Gob[];
   private readonly flames: Flame[];
+  private readonly jet: Jet;
+  private readonly seals: Seals;
+  private readonly drops: Drops;
   private flameHead = 0;
   private readonly trail = new Float32Array(TRAIL * 3);
   private readonly goal = new THREE.Vector3();
@@ -194,9 +201,15 @@ export class Gatekeeper {
   private reared = 0;
   private want = { gape: 0, heat: 0, pull: 0 };
   private lookRate = 6;
+  /** It was reared up when it was freed, so it stands there a moment before it goes. */
+  private stood = false;
   private leg = 0;
   private wet = false;
   private strikeT = 0;
+  /** Seconds into helping you with a stream of light, or below zero. */
+  private helpT = -1;
+  /** Where the Warden is. */
+  private readonly ally = new THREE.Vector3();
   /** It has gone through the clouds and torn them open. */
   private parted = false;
 
@@ -205,147 +218,28 @@ export class Gatekeeper {
     this.fx = fx;
     this.audio = audio;
     this.squad = squad;
-    const rng = seeded(4141),
-      pale = CARVED.stone[0],
-      warm = CARVED.warm,
-      gold = 0xffffff, // the patina shader paints gold itself: these parts only carry the mark
-      gilt = { jitter: 0.1, gold: 1 },
-      worn = { rough: 0.16, jitter: 0.1 },
-      drum = (t: number, b: number, h: number) => new THREE.CylinderGeometry(t, b, h, 8).rotateX(Math.PI / 2);
-    // one vertebra: a carved drum with a gold ridge, side plates and a pale belly
-    const bone = new GeoBatch(rng, SURFACE.stone.scale * 2);
-    bone.patina = true;
-    bone.add(drum(2.75, 2.35, 4), null, pale, worn);
-    bone.add(drum(3.05, 3.05, 0.9), M(0, 0, 1), warm, worn);
-    bone.add(new THREE.ConeGeometry(0.75, 3.6, 4), M(0, 3.5, -0.6, -0.62, 0.78), gold, gilt);
-    for (const s of [-1, 1]) bone.add(box(0.5, 2.5, 3), M(s * 2.6, 0.6, -0.5, 0, s * -0.16, s * 0.22), warm, worn);
-    bone.add(box(2.6, 0.5, 3.2), M(0, -2.4, 0), CARVED.belly, worn);
-    const glyph = new GeoBatch(rng);
-    for (const s of [-1, 1]) {
-      glyph.add(box(0.16, 0.24, 2.4), M(s * 2.95, 0.7, -0.4, 0, s * -0.16), 0xffffff);
-      glyph.add(box(0.16, 1.3, 0.24), M(s * 2.95, 0.7, 0.5, 0, s * -0.16), 0xffffff);
-      glyph.add(box(0.16, 0.7, 0.24), M(s * 2.95, 0.7, -0.9, 0, s * -0.16), 0xffffff);
-    }
-    // the head: a long carved mask with swept horns, and gold teeth along the upper lip
-    const mask = new GeoBatch(rng, SURFACE.stone.scale * 2);
-    mask.patina = true;
-    mask.add(new THREE.OctahedronGeometry(1, 1), M(0, 0.3, 0.4, 0, 0, 0, 3.5, 3, 5.6), pale, worn);
-    mask.add(new THREE.OctahedronGeometry(1, 0), M(0, -0.1, 5.6, 0.1, 0, 0, 1.9, 1.2, 4.6), warm, worn);
-    mask.add(new THREE.OctahedronGeometry(1, 0), M(0, 2.2, 3, 0.25, 0, 0, 0.9, 0.9, 4), gold, gilt);
-    for (const s of [-1, 1]) {
-      mask.add(new THREE.ConeGeometry(0.85, 9.5, 5), M(s * 2.5, 3.6, -5, -1.18, s * 0.3), gold, gilt);
-      mask.add(new THREE.ConeGeometry(0.6, 6, 5), M(s * 3.4, 0.6, -4, -1.4, s * 0.55), gold, gilt);
-      mask.add(box(0.5, 1.2, 3.4), M(s * 2.3, 1.5, 2.6, 0.1, s * -0.35, s * 0.4), warm, worn);
-      for (let k = 0; k < 3; k++)
-        mask.add(new THREE.ConeGeometry(0.3, 1.3 - k * 0.2, 4), M(s * (1.15 - k * 0.24), -1.15, 4.6 + k * 1.5, Math.PI), gold, gilt);
-    }
-    // the lower jaw, which drops open: everything it throws at you comes out of here. Built round its hinge
-    const chin = new GeoBatch(rng, SURFACE.stone.scale * 2);
-    chin.patina = true;
-    chin.add(box(2.5, 0.8, 5.8), M(0, -0.5, 2.9, 0.1), CARVED.belly, worn);
-    chin.add(new THREE.OctahedronGeometry(1, 0), M(0, -0.5, 6.4, 0.1, 0, 0, 1.25, 0.5, 2.4), warm, worn);
-    for (const s of [-1, 1])
-      for (let k = 0; k < 3; k++)
-        chin.add(new THREE.ConeGeometry(0.28, 1.2 - k * 0.2, 4), M(s * (1 - k * 0.22), 0.3, 4 + k * 1.5), gold, gilt);
-    const eye = new GeoBatch(rng);
-    for (const s of [-1, 1]) {
-      eye.add(new THREE.OctahedronGeometry(1, 0), M(s * 2.3, 0.95, 3.6, 0, s * -0.55, s * 0.35, 0.5, 0.62, 1.5), 0xffffff);
-      eye.add(box(0.2, 0.2, 3.4), M(s * 1.75, -0.2, 6, 0, s * -0.28), 0xffffff);
-    }
-    // the corruption: a black band with crystals growing through it
-    const band = new GeoBatch(rng, SURFACE.obsidian.scale),
-      thorn = new GeoBatch(rng);
-    band.add(drum(3.8, 3.8, 1.7), null, 0x2c2148, { rough: 0.3, jitter: 0.25 });
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU,
-        h = i % 2 ? 1.5 : 2.5;
-      thorn.add(
-        new THREE.OctahedronGeometry(1, 0),
-        M(Math.cos(a) * 4.1, Math.sin(a) * 4.1, rand(-0.4, 0.4), 0, 0, a - Math.PI / 2, 0.62, h, 0.62),
-        0xffffff,
-        { jitter: 0.3 },
-      );
-    }
-    // fins: aether stretched between gold ribs
-    const fin = new GeoBatch(rng),
-      A = new THREE.Vector3(1.8, 0, 2),
-      B = new THREE.Vector3(12.5, 1.6, -5.5),
-      C = new THREE.Vector3(7, 0.6, -5.2),
-      D = new THREE.Vector3(1.8, 0, -4),
-      teal = new THREE.Color(0x63e2d6),
-      deep = new THREE.Color(0x2f9fb4);
-    fin.tri(A, B, C, teal);
-    fin.tri(A, C, D, deep);
-    fin.add(box(12.6, 0.5, 0.5), M(7, 0.85, -1.7, 0, 0.61, 0.13), gold, { jitter: 0.1 });
-    fin.add(box(9, 0.34, 0.34), M(4.6, 0.4, -1.7, 0, 0.94, 0.05), gold, { jitter: 0.1 });
-    // the showcase boss: carved stone and gold in the patina shader, with its creases, edges and rune light baked here
-    const stone = patinaMaterial('stone', { emissive: 0x4a3452, emissiveIntensity: 0.16 }, { wear: 1, dirt: 1 }, null, 'prop'),
-      glow = () => new THREE.MeshBasicMaterial(),
-      shiny = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, OBSIDIAN, null, 'prop'),
-      carve = (g: THREE.BufferGeometry, lamps: THREE.BufferGeometry, reach: number, beside: readonly number[]) => {
-        // neighbours along the spine count too: the gaps between vertebrae are the deepest creases it has
-        const pos = g.attributes.position.array,
-          near = [pos, ...beside.map(z => g.clone().translate(0, 0, z).attributes.position.array)],
-          all = new Float32Array(pos.length * near.length);
-        near.forEach((p, i) => all.set(p, i * pos.length));
-        const v = Voxels.around(all, 0.22);
-        v.addTriangles(all);
-        return dressGeometry(g, {
-          edge: 0.42,
-          shade: v.shadeMesh(pos),
-          gold: g.userData.gold,
-          glow: glowOn(pos, lamps.attributes.position.array, reach),
-        });
-      },
-      glyphG = glyph.build(),
-      eyeG = eye.build(),
-      lit = { shadow: true, data: { aRune: 3 } };
-    const bones = new PropBatch(scene, carve(bone.build(), glyphG, 3.4, [GAP, -GAP]), stone, SEGS, lit),
-      masks = new PropBatch(scene, carve(mask.build(), eyeG, 4.5, [-GAP - 1.1]), stone, 1, lit),
-      chins = new PropBatch(scene, carve(chin.build(), eyeG, 4.5, []), stone, 1, lit),
-      glyphs = new PropBatch(scene, glyphG, glow(), SEGS, { tint: true }),
-      eyes = new PropBatch(scene, eyeG, glow(), 1, { tint: true }),
-      fires = new PropBatch(scene, ember(new THREE.OctahedronGeometry(1, 1), 7), new THREE.MeshBasicMaterial({ vertexColors: true }), 1 + GOBS * 3, { tint: true }),
-      bands = new PropBatch(scene, carveGeometry(band.build(), 0.2), shiny, 4),
-      thorns = new PropBatch(scene, thorn.build(), new THREE.MeshBasicMaterial({ vertexColors: true }), 5, { tint: true }),
-      fins = new PropBatch(
-        scene,
-        fin.build(),
-        new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          emissive: 0x1f8f94,
-          emissiveIntensity: 0.55,
-          roughness: 0.35,
-          side: THREE.DoubleSide,
-        }),
-        FINS.length * 2 + 2,
-      );
-    this.head = masks.add();
-    this.eyes = eyes.add(this.head);
-    this.jaw = chins.add(this.head);
-    this.jaw.position.set(0, -1.35, 0.2);
+    this.body = new SerpentLook(scene, fx);
+    this.head = this.body.head;
+    this.segs = this.body.segs;
+    const fires = new PropBatch(scene, ember(new THREE.OctahedronGeometry(1, 1), 7), new THREE.MeshBasicMaterial({ vertexColors: true }), 2 + GOBS * 3 + LUMPS, { tint: true });
     this.throat = fires.add(this.head);
     this.throat.position.set(0, -1.75, 3.4);
-    this.brow = thorns.add(this.head);
-    this.brow.position.set(0, 3.4, 1.4);
-    this.brow.rotation.x = Math.PI / 2;
-    this.segs = Array.from({ length: SEGS }, () => bones.add());
-    this.runes = this.segs.map(s => glyphs.add(s));
-    this.collars = SHACKLED.map(i => bands.add(this.segs[i]));
-    this.spikes = SHACKLED.map(i => thorns.add(this.segs[i]));
-    for (const [seg, size] of [...FINS, [SEGS - 1, 3.2] as const])
-      for (const side of [-1, 1]) this.sails.push({ p: fins.add(this.segs[seg]), side, seg, size });
-    this.gobs = Array.from({ length: GOBS }, () => ({
+    this.jet = new Jet(scene);
+    this.seals = new Seals(scene, GOBS);
+    this.gobs = Array.from({ length: GOBS }, (_, i) => ({
       p: new THREE.Vector3(),
       v: new THREE.Vector3(),
       to: new THREE.Vector3(),
       t: -1,
+      air: 1,
       burn: 0,
       beads: [0, 1, 2].map(() => fires.add()),
+      seal: this.seals.all[i],
     }));
+    this.drops = new Drops(fires, LUMPS);
     const licks = new PropBatch(
       scene,
-      ember(new THREE.IcosahedronGeometry(1, 0), 11),
+      ember(lick(), 11),
       new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false }),
       FLAMES,
       { tint: true, order: 3 },
@@ -380,8 +274,8 @@ export class Gatekeeper {
       hp: 0,
       hit: 0,
     });
-    this.plates = SHACKLED.map(() => part('plate', 42));
-    this.heart = part('heart', 72);
+    this.plates = HELD.map(() => part('plate', 42));
+    this.heart = part('heart', 90);
     this.targets = [...this.plates, this.heart];
     this.reset();
   }
@@ -410,8 +304,7 @@ export class Gatekeeper {
     return this.mode === 'under' ? this.spot : this.pos;
   }
   private show(on: boolean) {
-    this.head.visible = on;
-    for (const s of this.segs) s.visible = on;
+    this.body.show(on);
   }
   reset() {
     this.phase = 'off';
@@ -426,7 +319,11 @@ export class Gatekeeper {
       g.t = -1;
       g.burn = 0;
       for (const b of g.beads) b.visible = false;
+      g.seal.visible = false;
     }
+    this.jet.clear();
+    this.drops.clear();
+    this.helpT = -1;
     for (const f of this.flames) {
       f.t = 0;
       f.p.visible = false;
@@ -444,6 +341,7 @@ export class Gatekeeper {
     this.hold = 0;
     this.want.gape = this.want.heat = this.want.pull = 0;
     this.lookRate = 6;
+    this.jet.stop();
   }
   /** Lays the body out in a straight line behind the head. */
   private lay(x: number, y: number, z: number, dx: number, dy: number, dz: number) {
@@ -580,8 +478,7 @@ export class Gatekeeper {
     this.show(true);
     this.heart.hp = CFG.keeperHP;
     for (const q of this.plates) q.hp = CFG.keeperPlate;
-    for (let i = 0; i < 4; i++) this.collars[i].visible = this.spikes[i].visible = true;
-    this.brow.visible = true;
+    this.body.bind(true);
     this.audio.song(false);
     this.audio.roar();
   }
@@ -602,26 +499,26 @@ export class Gatekeeper {
     this.reset();
     this.phase = 'free';
     this.to('roam');
-    this.strikeT = 6;
+    this.strikeT = 3.85;
     this.lay(0, 110, 262, 1, 0, 0);
     this.show(true);
-    this.brow.visible = false;
-    for (let i = 0; i < 4; i++) this.collars[i].visible = this.spikes[i].visible = false;
+    this.body.bind(false);
   }
   /** Returns true when this hit frees it. */
   hurt(p: BossPart, dmg: number) {
     p.hit = 1;
     if (p.role === 'plate') {
+      this.body.hit(this.plates.indexOf(p));
       p.hp -= dmg * (this.winded > 0 ? 1.5 : 1);
       if (p.hp > 0) return false;
       p.alive = false;
-      const i = this.plates.indexOf(p);
-      this.collars[i].visible = this.spikes[i].visible = false;
+      this.body.snap(this.plates.indexOf(p));
       this.audio.song(true);
       // losing a shackle enrages it. One and three left: it goes under and hunts you from below, then makes for another
       // lake. Two and none: it flees to another lake at once and rains fire from there
       this.flee = true;
       this.move = null;
+      this.jet.stop();
       this.plan.length = 0;
       this.hunts = 0;
       this.owed = this.platesLeft % 2 ? 'hunt' : 'storm';
@@ -637,10 +534,10 @@ export class Gatekeeper {
     this.leg = 0;
     this.stun = 0;
     this.calm();
+    this.stood = this.mode === 'rear';
     this.to('exit');
     for (const q of this.targets) q.alive = false;
-    this.brow.visible = false;
-    for (let i = 0; i < 4; i++) this.collars[i].visible = this.spikes[i].visible = false;
+    this.body.release();
     this.audio.song(true);
     return true;
   }
@@ -673,6 +570,8 @@ export class Gatekeeper {
     if (this.phase === 'fight' && this.mode === 'rear') this.act(dt, skiff, game, live);
     this.look(dt, skiff);
     this.pose(dt);
+    this.jet.update(dt, this.mouth, this.face);
+    this.drops.update(dt);
     this.burn(dt, game.rig.eye);
     this.rain(dt, skiff, game, live);
     if (this.phase === 'free') this.help(dt, game, live);
@@ -739,8 +638,10 @@ export class Gatekeeper {
         24,
         1,
       );
+      this.drops.swell(this.spot, clamp(this.modeT / boil, 0, 1));
       if (this.modeT > boil && d < 16) {
         this.dir.set(0, 1, 0);
+        this.drops.swell(null);
         this.to('rise');
         this.audio.roar();
       }
@@ -801,23 +702,40 @@ export class Gatekeeper {
         if (live) game.warnLeap();
       }
     } else if (this.mode === 'exit') {
-      const [x, y, z] = EXIT[this.leg];
+      // first it draws itself up and opens out where it is; then it climbs away, gathering speed, in one long curve. The
+      // body follows the head's exact path, so any quick turn at low speed would fold it
+      const go = this.t - AWAKE,
+        [x, y, z] = EXIT[this.leg];
       g.set(x, y, z);
-      pace = 74;
-      turn = 3.4;
-      if (p.distanceTo(g) < 24 && ++this.leg >= EXIT.length) {
+      pace = lerp(24, 74, smooth(0, 2, go));
+      turn = lerp(0.9, 3.4, smooth(0.2, 2.2, go));
+      weave = go > 0 && this.leg === 0 && this.t < 7 + AWAKE && p.distanceTo(g) > 40;
+      if (go < 0) {
+        if (this.stood) {
+          settle = true;
+          g.copy(this.perch);
+          g.y += 8 * smooth(0, AWAKE, this.t);
+        } else {
+          pace = 15;
+          turn = 0.9;
+          g.copy(p).addScaledVector(this.dir, 20);
+          g.y += 10;
+        }
+      }
+      if (go > 0 && p.distanceTo(g) < 24 && ++this.leg >= EXIT.length) {
         this.phase = 'free';
-        this.strikeT = 5;
+        this.strikeT = 2.85;
         this.to('roam');
       }
-      if (this.phase === 'leaving' && this.t > 9) this.leg = Math.max(this.leg, 2); // never leave the player waiting below
+      if (this.phase === 'leaving' && this.t > 9 + AWAKE) this.leg = Math.max(this.leg, 2); // never leave the player waiting below
     } else {
-      // free: wide circles outside the islands, or close round the Warden for the last stand
+      // free: wide circles outside the islands, and a tighter one for the last stand, still well outside the fight
       const close = game.warden.phase === 'last',
-        R = close ? 104 : 306,
+        R = close ? 205 : 306,
         cz = close ? -17 : -45,
-        u = Math.atan2(p.z - cz, p.x) + (close ? 0.34 : 0.14);
-      g.set(Math.cos(u) * R, close ? 58 + Math.sin(u * 3) * 6 : 104 + Math.sin(u * 2) * 26, cz + Math.sin(u) * R);
+        u = Math.atan2(p.z - cz, p.x) + (close ? 0.2 : 0.14);
+      g.set(Math.cos(u) * R, close ? 118 + Math.sin(u * 3) * 10 : 104 + Math.sin(u * 2) * 26, cz + Math.sin(u) * R);
+      if (this.helpT >= 0) g.lerp(this.ally, 0.3); // it leans in toward the fight while it helps
       pace = p.distanceTo(g) > 90 ? 95 : close ? 34 : 30;
     }
     if (this.stun > 0) pace *= 0.22;
@@ -826,10 +744,12 @@ export class Gatekeeper {
       // close enough: ease onto the spot and turn to you, instead of circling it
       this.speed = Math.min(this.speed, 12);
       p.lerp(g, 1 - Math.exp(-2.4 * dt));
-      turnTo(this.dir, _a.copy(this.face).setY(this.face.y * 0.4).normalize(), 2 * dt);
+      // freed, it gets ready to go straight on up, the way its neck already points
+      if (this.mode === 'exit') turnTo(this.dir, UP, 2 * dt);
+      else turnTo(this.dir, _a.copy(this.face).setY(this.face.y * 0.4).normalize(), 2 * dt);
     } else {
       _a.copy(g).sub(p).normalize();
-      if (weave) this.dodge(_a, 30);
+      if (weave) this.dodge(_a, this.mode === 'exit' ? 48 : 30);
       turnTo(this.dir, _a, turn * dt);
       p.addScaledVector(this.dir, this.speed * dt);
     }
@@ -907,6 +827,7 @@ export class Gatekeeper {
   /** Done up here: it dives back in close by, or flies off across the canyon to other lava. */
   private leave(skiff: PlayerSkiff, cross: boolean) {
     this.move = null;
+    this.jet.stop();
     this.reeled = false;
     this.winded = 0;
     this.plan.length = 0;
@@ -965,6 +886,7 @@ export class Gatekeeper {
     if (this.stun > 0) {
       // staggered: whatever it was winding up is lost, and when it comes round it goes under
       this.move = null;
+      this.jet.stop();
       this.reeled = true;
       w.gape = 0.5;
       w.heat = w.pull = 0;
@@ -1037,21 +959,24 @@ export class Gatekeeper {
         }
         return;
       }
-      if (T - dt < IN) this.audio.breath(OUT);
+      if (T - dt < IN) {
+        this.audio.breath(OUT);
+        this.jet.start(this.face, MOVES.breath.reach, 120, 0.105, false);
+      }
       const B = T - IN;
       w.pull = -0.25;
       w.heat = 1.5;
       this.lookRate = 0.24 + rage * 0.05;
       const F = this.face,
         reach = Math.min(MOVES.breath.reach, B * 120);
-      for (this.puffT += dt * 78; this.puffT > 1; this.puffT--) {
+      for (this.puffT += dt * 24; this.puffT > 1; this.puffT--) {
         const f = this.flames[this.flameHead++ % FLAMES],
           v = rand(74, 96);
         f.v.set(F.x * v + rand(-10, 10), F.y * v + rand(-10, 10), F.z * v + rand(-10, 10));
         f.p.position.copy(from);
         f.p.rotation.set(rand(TAU), rand(TAU), 0);
         f.t = f.life = rand(0.85, 1.15);
-        f.size = rand(2, 4.4);
+        f.size = rand(1.4, 3);
         f.spin = rand(-7, 7);
         this.fx.spark(from.x, from.y, from.z, f.v.x * 1.1, f.v.y * 1.1, f.v.z * 1.1, 0.6, rand(0.1, 0.22), 3.4, 1.9, 0.6, -7, 0.5);
       }
@@ -1063,7 +988,10 @@ export class Gatekeeper {
       const along = _a.dot(F),
         off = Math.sqrt(Math.max(0, _a.lengthSq() - along * along));
       if (along > 3 && along < reach && off < 2.4 + along * 0.11 && !skiff.phased && this.world.sight(from, skiff.pos)) game.scorch(from, 6, 22, 8);
-      if (B > OUT) this.done(1.4);
+      if (B > OUT) {
+        this.jet.stop();
+        this.done(1.4);
+      }
     } else if (this.move === 'lob' || this.move === 'storm') {
       // head back, and gobs of lava coughed up into the air to fall where you are going. A storm is the same thrown wide:
       // half a dozen or more, all round you
@@ -1121,6 +1049,7 @@ export class Gatekeeper {
     g.to.set(x, y, z);
     g.v.set((x - from.x) / time, (y - from.y) / time + 0.5 * FALL * time, (z - from.z) / time);
     g.t = 0;
+    g.air = time;
     g.burn = 0;
     this.heat = 1.6;
     this.audio.hurl();
@@ -1138,9 +1067,9 @@ export class Gatekeeper {
       f.v.multiplyScalar(1 - 0.35 * dt);
       f.v.y += 7 * dt;
       f.p.position.addScaledVector(f.v, dt);
-      f.p.rotation.x += f.spin * dt;
-      f.p.rotation.z += f.spin * 0.7 * dt;
-      f.p.scale.set(size, size * 1.2, size);
+      // a tongue of fire lies along the way it flies, turning about its own length, and draws out as it goes
+      f.p.quaternion.setFromUnitVectors(UP, _c.copy(f.v).normalize()).multiply(_q.setFromAxisAngle(UP, f.spin * f.t));
+      f.p.scale.set(size * 0.62, size * (1.5 + 0.9 * k), size * 0.62);
       f.p.tint.setRGB(lerp(3.4, 0.9, k), lerp(2.3, 0.07, smooth(0, 0.8, k)), lerp(0.9, 0.03, smooth(0, 0.4, k)));
     }
   }
@@ -1150,6 +1079,11 @@ export class Gatekeeper {
     for (const g of this.gobs) {
       const [b0, b1, b2] = g.beads;
       b0.visible = b1.visible = b2.visible = g.t >= 0;
+      const mark = g.seal.data.aSeal;
+      g.seal.visible = g.t >= 0 || g.burn > 0;
+      g.seal.position.set(g.to.x, g.to.y + 0.7, g.to.z);
+      g.seal.scale.setScalar(SPLASH);
+      mark[1] = g.t < 0 ? clamp(g.burn / BURN, 0, 1) : 0;
       if (g.burn > 0) {
         // what is left of it burns on the ground: stay out of the flames
         g.burn -= dt;
@@ -1177,7 +1111,8 @@ export class Gatekeeper {
       b1.tint.setRGB(3, 0.9, 0.2);
       b2.tint.setRGB(2.4, 0.5, 0.12);
       if (Math.random() < 0.5) this.fx.puff(g.p.x, g.p.y, g.p.z, 0, 2, 0, rand(0.5, 0.9), rand(0.8, 1.4), 0.2, 0.1, 0.08);
-      // the ring that warns of it, closing in as it falls
+      // the ring that warns of it, closing in as it falls: the mark on the ground, and sparks for where the ground hides it
+      mark[0] = clamp(g.t / g.air, 0, 1);
       const a = rand(TAU),
         left = Math.max(0, (g.p.y - g.to.y) / 60),
         R = SPLASH * (1 + Math.min(1, left) * 0.8);
@@ -1200,7 +1135,8 @@ export class Gatekeeper {
   private splash(p: THREE.Vector3, k: number) {
     this.audio.boom(p.x, p.z);
     this.fx.shock(p.x, CFG.lavaY + 2, p.z, 40 * k, 0.9, 3.4, 1.4, 0.4);
-    for (let i = 0; i < 70 * k; i++) {
+    this.drops.crown(p.x, p.z, k);
+    for (let i = 0; i < 40 * k; i++) {
       const a = rand(TAU),
         v = rand(6, 30);
       this.fx.spark(
@@ -1241,20 +1177,30 @@ export class Gatekeeper {
       else if (this.move === 'storm') _a.multiplyScalar(0.3).setY(1).normalize();
       if (this.stun > 0) _a.setY(_a.y - 0.8).normalize();
       rate = this.lookRate;
+    } else if (this.helpT >= 0) {
+      // the head comes round onto the Warden, wherever the body is going
+      _a.copy(this.ally).sub(this.pos).normalize();
+      rate = 2.6;
+    } else if (this.mode === 'exit') {
+      // the head goes up and back as the collar bursts, and then comes round slowly onto its way
+      const go = this.t - AWAKE;
+      if (go < 0) _a.copy(this.face).setY(0).normalize().setY(0.32).normalize();
+      else _a.copy(this.dir);
+      rate = go < 0 ? 1.4 : lerp(1.2, 7, smooth(0, 1.6, go));
     } else _a.copy(this.dir);
     turnTo(this.face, _a, rate * dt);
     this.reared = damp(this.reared, rear ? 1 : 0, 2.5, dt);
     const w = this.want,
       off = !rear && this.mode !== 'cross' && this.mode !== 'lunge';
-    this.gape = damp(this.gape, off ? 0 : this.mode === 'lunge' ? 1 : w.gape, 9, dt);
-    this.heat = damp(this.heat, off ? 0 : w.heat, 7, dt);
+    const aid = this.helpT < 0 ? 0 : smooth(0, 1.2, this.helpT);
+    this.gape = damp(this.gape, aid || (off ? 0 : this.mode === 'lunge' ? 1 : w.gape), 9, dt);
+    this.heat = damp(this.heat, aid || (off ? 0 : w.heat), 7, dt);
     this.pull = damp(this.pull, rear ? w.pull : 0, 6, dt);
   }
   private pose(dt: number) {
     const T = TIME.value,
       free = this.phase === 'free' || this.phase === 'leaving',
       quake = this.stun > 0 ? Math.sin(T * 45) * 0.3 : 0,
-      beat = 0.75 + 0.25 * Math.sin(T * 5),
       F = this.face,
       // reared up, the head and neck sway from side to side, and draw back before a strike
       side = _d.set(F.z, 0, -F.x).normalize(),
@@ -1267,25 +1213,19 @@ export class Gatekeeper {
       };
     sway(0, this.head.position.copy(this.pos));
     this.head.position.y += quake;
-    this.head.lookAt(_a.copy(this.head.position).add(F));
+    // it leans into a turn, the more the harder it turns
+    this.bank = damp(this.bank, this.mode === 'rear' ? 0 : clamp(_a.crossVectors(this.wasDir, this.dir).y / Math.max(dt, 1e-3), -1, 1) * -0.7, 2.5, dt);
+    this.wasDir.copy(this.dir);
+    this.body.face(F, this.bank, dt);
     this.head.scale.setScalar(HEAD);
     this.mouth.set(0, -1.1, 8.6).multiplyScalar(HEAD).applyQuaternion(this.head.quaternion).add(this.head.position);
-    this.jaw.rotation.x = this.gape * 0.58;
     const fire = this.heat;
     this.throat.visible = fire > 0.04;
     this.throat.scale.set(1.5 * Math.min(1, fire * 2), 0.85 * Math.min(1.4, fire * 1.5), 3);
-    this.throat.tint.setRGB(3.6 * fire, 1.5 * fire, 0.4 * fire);
-    const hot = beat + this.heart.hit * 1.6 + this.heat * 1.2 + Math.max(0, this.pull) * 1.6;
-    if (free) this.eyes.tint.setRGB(0.7, 2.8, 2.6);
-    else this.eyes.tint.setRGB(3 * hot, 0.5 * hot, 1.3 * hot);
-    // its eyes light the mask around them: only a little, or the whole face goes one flat colour
-    _c1.copy(this.eyes.tint).multiplyScalar(0.16).toArray(this.head.data.aRune);
-    _c1.toArray(this.jaw.data.aRune);
-    this.brow.tint.setRGB(3 * hot, 0.34 * hot, 1.25 * hot);
-    this.brow.scale.setScalar(0.62 + this.heart.hit * 0.08 + Math.min(1, this.heat) * 0.1);
-    this.brow.rotation.y = T * 0.9;
+    if (free) this.throat.tint.setRGB(0.6 * fire, 2.6 * fire, 2.7 * fire);
+    else this.throat.tint.setRGB(3.6 * fire, 1.5 * fire, 0.4 * fire);
     this.heart.hit = damp(this.heart.hit, 0, 9, dt);
-    this.heart.pos.set(0, 2.2, 1.6).multiplyScalar(HEAD).applyQuaternion(this.head.quaternion).add(this.head.position);
+    _up.copy(this.body.crown);
     for (let i = 0; i < SEGS; i++) {
       const s = this.segs[i],
         d = 7.6 + i * GAP;
@@ -1295,61 +1235,59 @@ export class Gatekeeper {
       const w = Math.sin(T * 2.6 - i * 0.42) * 0.55 * smooth(0, 6, i);
       s.position.y += w;
       _b.y += Math.sin(T * 2.6 - (i - 0.5) * 0.42) * 0.55 * smooth(0, 6, i);
-      s.lookAt(_b);
-      s.scale.setScalar(girth(i));
-      // every shackle broken gives a quarter of the body back its own light
-      const q = Math.min(3, Math.floor(i / 5.5)),
-        own = free || this.plates[q].hp <= 0,
-        k = 0.8 + 0.35 * Math.sin(T * 3 - i * 0.5);
-      if (own) this.runes[i].tint.setRGB(0.5 * k, 2.3 * k, 2.1 * k);
-      else this.runes[i].tint.setRGB(2.3 * k, 0.3 * k, 0.95 * k);
-      this.runes[i].tint.toArray(s.data.aRune); // and each rune lights its own vertebra
-    }
-    for (const f of this.sails) {
-      const tail = f.seg === SEGS - 1;
-      f.p.scale.set(f.side * f.size, f.size, f.size);
-      f.p.rotation.z = f.side * (Math.sin(T * 2.1 - f.seg * 0.42) * (tail ? 0.2 : 0.42) + 0.12);
+      this.body.frame(i, _b, _up);
     }
     for (let i = 0; i < 4; i++) {
       const c = this.plates[i];
       c.hit = damp(c.hit, 0, 9, dt);
-      c.pos.copy(this.segs[SHACKLED[i]].position);
+      c.pos.copy(this.segs[HELD[i]].position);
       c.alive = this.phase === 'fight' && c.hp > 0 && c.pos.y > CFG.lavaY + 1;
-      const k = beat + c.hit * 2;
-      this.spikes[i].tint.setRGB(2.9 * k, 0.34 * k, 1.2 * k);
-      this.spikes[i].scale.setScalar(1 + c.hit * 0.12);
-      this.spikes[i].rotation.z = T * 0.5;
     }
+    const k = this.bearing;
+    k.mode = this.mode;
+    k.gape = this.gape;
+    k.heat = this.heat;
+    k.pull = this.pull;
+    k.storm = this.move === 'storm';
+    k.stunned = this.stun > 0;
+    k.winded = this.winded > 0;
+    k.free = free;
+    k.rage = this.rage;
+    k.hurt = this.heart.hit;
+    this.body.update(dt, k);
+    this.heart.pos.copy(this.body.nape);
     this.heart.alive = this.phase === 'fight' && this.heart.hp > 0 && this.pos.y > CFG.lavaY + 1;
   }
-  /** Free, and on your side: during the last stand it breathes aether into the Warden's core. */
+  /** Free, and on your side: during the last stand it circles far outside the fight, and every so often it turns its head,
+      draws a breath and sends a long stream of sky light across into the Warden's core. */
   private help(dt: number, game: GameManager, live: boolean) {
-    const w = game.warden;
-    if (!live || w.phase !== 'last' || !w.core.alive) return;
-    this.strikeT -= dt;
-    if (this.strikeT > 0 || this.pos.distanceTo(w.home) > 130) return;
-    this.strikeT = 9;
-    _a.copy(w.home).sub(this.pos);
-    for (let i = 0; i < 90; i++) {
-      const k = i / 90;
-      this.fx.spark(
-        this.pos.x + _a.x * k,
-        this.pos.y + _a.y * k,
-        this.pos.z + _a.z * k,
-        _a.x * 0.35 + rand(-3, 3),
-        _a.y * 0.35 + rand(-3, 3),
-        _a.z * 0.35 + rand(-3, 3),
-        rand(0.4, 0.9),
-        rand(0.2, 0.42),
-        0.7,
-        3,
-        2.8,
-        0,
-        1.4,
-      );
+    const w = game.warden,
+      on = live && w.phase === 'last' && w.core.alive;
+    this.ally.copy(w.home);
+    if (this.helpT >= 0) {
+      // a breath in, the stream, and the blow when it lands
+      const was = this.helpT,
+        IN = 1.5,
+        there = IN + this.pos.distanceTo(w.home) / 300;
+      this.helpT += dt;
+      if (was < IN && this.helpT >= IN) {
+        this.jet.start(this.face, Math.min(FAR, this.mouth.distanceTo(w.home)), 300, 0.02, true);
+        this.audio.song(true);
+      }
+      if (was < there && this.helpT >= there && on) {
+        this.fx.flash(w.home.x, w.home.y, w.home.z, 15, 0.25, 0.7, 2.6, 2.4);
+        game.allyStrike();
+      }
+      if (this.helpT > there + 1 || !on) {
+        this.jet.stop();
+        this.strikeT = 9 - this.helpT; // one blow every nine seconds
+        this.helpT = -1;
+      }
+      return;
     }
-    this.fx.flash(w.home.x, w.home.y, w.home.z, 26, 0.3, 0.7, 2.6, 2.4);
-    this.audio.song(true);
-    game.allyStrike();
+    if (!on) return;
+    this.strikeT -= dt;
+    if (this.strikeT > 0 || this.pos.distanceTo(w.home) > FAR - 10) return;
+        this.helpT = 0;
   }
 }
