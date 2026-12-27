@@ -119,7 +119,9 @@ export class Turntable {
     this.dt = dt;
     if (this.yaw || this.tip) this.wide = damp(this.wide, 1, 4, dt);
     const k = this.game.keys,
-      way = (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0);
+      pad = this.game.pad.spin,
+      way = (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0) || pad.x;
+    if (pad.y) this.turn(0, pad.y * SPIN.keys * 0.6 * dt);
     if (this.finger !== null) {
       // the speed of the last few frames, so holding still before letting go leaves it still
       this.spin = damp(this.spin, clamp(this.slid / dt, -SPIN.fling, SPIN.fling), 20, dt);

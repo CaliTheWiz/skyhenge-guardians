@@ -106,10 +106,35 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
   if (debug) await page.waitForFunction(() => window.game);
   return { page, context, errors };
 };
+/** Plugs in a make-believe Xbox controller. `set` says what is held down: { b: [button numbers], l: [x, y], r: [x, y] }, with
+    triggers 6 and 7 among the buttons. `null` unplugs it. */
+export const controller = async page => {
+  await page.evaluate(() => {
+    window.pads = [];
+    navigator.getGamepads = () => window.pads;
+  });
+  return (now = {}) =>
+    page.evaluate(s => {
+      window.pads = s && [
+        {
+          index: 0,
+          id: 'Xbox Wireless Controller (test)',
+          connected: true,
+          mapping: 'standard',
+          axes: [...(s.l ?? [0, 0]), ...(s.r ?? [0, 0])],
+          buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: !!s.b?.includes(i), touched: false, value: s.b?.includes(i) ? 1 : 0 })),
+        },
+      ];
+      window.pads ??= [];
+    }, now);
+};
 /** Moves the game on by whole frames at 60 a second, then draws the last one. */
 export const run = (page, frames) =>
   page.evaluate(n => {
-    for (let i = 0; i < n; i++) game.tick(1 / 60);
+    for (let i = 0; i < n; i++) {
+      game.pad.poll(1 / 60);
+      if (game.state !== 'PAUSED') game.tick(1 / 60);
+    }
     game.touch.sync();
     game.draw();
   }, frames);

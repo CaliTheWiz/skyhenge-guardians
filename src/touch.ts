@@ -26,9 +26,40 @@ const write = (key: string, value: string) => {
   }
 };
 /** Stick travel to answer: nothing in the dead middle, then a curve that keeps small movements gentle. */
-const shape = (v: number, curve = TOUCH.curve) => {
+const shape = (v: number, dead: number, curve = TOUCH.curve) => {
   const a = Math.abs(v);
-  return a < TOUCH.dead ? 0 : Math.sign(v) * clamp((a - TOUCH.dead) / (1 - TOUCH.dead), 0, 1) ** curve;
+  return a < dead ? 0 : Math.sign(v) * clamp((a - dead) / (1 - dead), 0, 1) ** curve;
+};
+/** Two sticks, under thumbs on glass or on a controller. Right and down are positive. */
+export interface Hands {
+  /** The left one moves, the right one aims. */
+  fly: Vector2;
+  aim: Vector2;
+  /** The aiming stick after a little smoothing, so the view swings rather than snaps. */
+  swing: Vector2;
+  fire: boolean;
+  /** Share of the travel that still has to be ignored. */
+  dead: number;
+}
+/** Folds two sticks into this frame's input and swings the view. The keyboard still works and wins where both are used. */
+export const drive = (g: GameManager, inp: FlightInput, { fly, aim, swing: w, fire, dead }: Hands, dt: number) => {
+  if (!inp.steer) {
+    inp.steer = -shape(fly.x, dead);
+    inp.analog = true;
+  }
+  if (!inp.throttle) inp.throttle = -shape(fly.y, dead);
+  w.set(damp(w.x, shape(aim.x, dead, TOUCH.aimCurve), 18, dt), damp(w.y, shape(aim.y, dead, TOUCH.aimCurve), 18, dt));
+  const k = g.lookSpeed * (g.lock ? TOUCH.hold : 1) * dt;
+  g.rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k * g.lookUp);
+  if (g.lock && fire) track(g.rig, g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * len(w.x, w.y)) * dt, 1 - Math.exp(-8 * dt));
+};
+/** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
+const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number) => {
+  const dx = at.x - rig.eye.x,
+    dy = at.y - rig.eye.y,
+    dz = at.z - rig.eye.z;
+  rig.yaw = wrapAngle(rig.yaw + clamp(wrapAngle(Math.atan2(-dx, -dz) - rig.yaw) * share, -most, most));
+  rig.pitch += clamp((Math.atan2(dy, len(dx, dz)) - rig.pitch) * share, -most, most);
 };
 
 /** A floating stick: it appears under the thumb, and its ring trails a thumb that slides too far, so reversing always
@@ -86,7 +117,6 @@ export class TouchController {
   readonly fly: ThumbStick;
   /** Right thumb: aim. Starts on FIRE, on BOOST or in the space around them. */
   readonly aim: ThumbStick;
-  /** The aiming stick after a little smoothing, so the view swings rather than snaps. */
   private readonly swing = new Vector2();
   pressed: number;
   shown: boolean | null;
@@ -104,8 +134,7 @@ export class TouchController {
     this.bindStick(el.aimZone, this.aim);
     this.bindPat(el.aimZone);
     this.bindButtons();
-    const saved = read(MODE);
-    this.setMode(saved === null ? TOUCH_DEVICE : saved === '1', false);
+    this.restore();
     // a finger on the glass turns the controls on for hybrid laptops, unless they were switched off by hand
     this.game.listenTo(window, 'pointerdown', e => {
       if (e.pointerType === 'touch' && !this.on && read(MODE) !== '0') this.setMode(true, false);
@@ -123,6 +152,11 @@ export class TouchController {
     if (!on) this.release();
     this.sync();
     this.game.touchModeChanged();
+  }
+  /** Back to what this device normally uses, or to what was chosen by hand. */
+  restore() {
+    const saved = read(MODE);
+    this.setMode(saved === null ? TOUCH_DEVICE : saved === '1', false);
   }
   /** Shows the controls only while you are flying. Called every frame; does nothing unless something changed. */
   sync() {
@@ -149,35 +183,12 @@ export class TouchController {
     for (const b of [this.el.boost, this.el.fire, this.el.bomb]) b.classList.remove('down');
   }
 
-  /** Folds the thumbs into this frame's input and swings the view. The keyboard still works and wins where both are used. */
+  /** Folds the thumbs into this frame's input and swings the view. */
   merge(inp: FlightInput, dt: number) {
     if (!this.on) return;
-    const g = this.game,
-      s = this.state,
-      f = this.fly.tilt,
-      a = this.aim.tilt,
-      w = this.swing;
-    if (!inp.steer) {
-      inp.steer = -shape(f.x);
-      inp.analog = true;
-    }
-    if (!inp.throttle) inp.throttle = -shape(f.y);
-    inp.boost ||= s.boost;
-    inp.fire ||= s.fire;
-    w.set(damp(w.x, shape(a.x, TOUCH.aimCurve), 18, dt), damp(w.y, shape(a.y, TOUCH.aimCurve), 18, dt));
-    const k = g.lookSpeed * (g.lock ? TOUCH.hold : 1) * dt;
-    g.rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k * g.lookUp);
-    if (g.lock && s.fire) this.track(g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * len(w.x, w.y)) * dt, 1 - Math.exp(-8 * dt));
-  }
-
-  /** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
-  private track(at: Vector3, most: number, share: number) {
-    const rig = this.game.rig,
-      dx = at.x - rig.eye.x,
-      dy = at.y - rig.eye.y,
-      dz = at.z - rig.eye.z;
-    rig.yaw = wrapAngle(rig.yaw + clamp(wrapAngle(Math.atan2(-dx, -dz) - rig.yaw) * share, -most, most));
-    rig.pitch += clamp((Math.atan2(dy, len(dx, dz)) - rig.pitch) * share, -most, most);
+    inp.boost ||= this.state.boost;
+    inp.fire ||= this.state.fire;
+    drive(this.game, inp, { fly: this.fly.tilt, aim: this.aim.tilt, swing: this.swing, fire: this.state.fire, dead: TOUCH.dead }, dt);
   }
 
   /* ---------- sticks and buttons ---------- */

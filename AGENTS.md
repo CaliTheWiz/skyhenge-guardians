@@ -11,7 +11,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 - **Pushing to `main` updates the live game.** Run `npm test` and `npm run build` first.
 - **Don't rename the repo.** Shared links and home screen icons point at its address.
 - **Every change must work with mouse and keyboard and on an iPhone**, upright and sideways, with nothing overlapping or off
-  screen.
+  screen. **Everything must also work with a controller alone**, menus included.
 - **Keep loading fast.** Everything is generated in code: no image, model or sound files, and nothing loaded from other sites.
 - **Scores stay on the player's device.** No accounts, no server, no online leaderboard.
 - **New ships, enemies and bosses are carved stone, gold and runes.** Generic spaceships and plain machines don't fit.
@@ -32,6 +32,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, and none flashes at any of a spread of angles |
+| `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, intro, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
@@ -113,6 +114,32 @@ target; that is aim help, not auto-fire.
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
 Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
 from the menu with a real tap.
+
+### Controllers
+
+`src/pad.ts` holds nearly all of it. The sticks and triggers do what the thumbs do on a phone, through the same function
+(`drive` in `src/touch.ts`), so a change to how thumbs steer or aim changes controllers too: the same speeds, the same gentle
+pull onto a target while firing.
+
+- **Everything done while aiming is on a trigger, a shoulder button or a stick click**, so the right thumb never has to leave the
+  stick in a fight. A and B, up and down, are for flying about.
+- **Unlike on a phone, FIRE and boost work together**, because they have a finger each. The ship's move has its own button too, so
+  it happens whenever it is pressed, as with Space, and not only when a shot is close.
+- **Whatever was touched last is in charge.** While that is the controller, `body` has the class `pad`, the thumb controls are off
+  and the mouse isn't asked for. A key, a click, a finger or a firm move of the mouse takes it back. Words that differ are in
+  spans marked `mouse`, `thumb` and `padded`.
+- **Menus are not listed anywhere.** `choices` finds the buttons on the screen that is up and `go` picks the nearest one in the
+  direction pushed. A new screen works by itself if it is made of real buttons. `pad` checks that each one can be reached.
+- **On a menu, the first press after using something else only shows what is selected.** Otherwise waking the controller with A would
+  start a run.
+- **A press is used up by whatever answered it**, so the A that launches doesn't also climb. The end screen ignores presses for most
+  of a second, because a run usually ends with buttons being hammered.
+- **Losing the controller pauses the run.** They run flat and go to sleep.
+- **A controller alone can't switch sound on** in most browsers: only a key, click or tap counts. A run that starts silent says so for a
+  few seconds. `unlock` in `src/audio.ts` tries first with an empty audio context, because sounds sent to one that is still
+  waiting would all play at once when it starts.
+- Only the browser's `standard` layout is read. Other controllers number their buttons and sticks at random.
+- The tests can't say how it feels in the hand, or whether a particular controller and browser agree.
 
 ### Keeping your bearings
 

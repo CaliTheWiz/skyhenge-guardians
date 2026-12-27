@@ -332,6 +332,7 @@ body.touch #trick {
   #trick {
     left: 7vw;
     right: auto;
+    bottom: calc(68px + var(--b));
   }
 }
 #reticle {
@@ -555,6 +556,11 @@ button {
 }
 button:focus-visible {
   outline: 2px solid var(--sun);
+  outline-offset: 4px;
+}
+/* what a controller has selected */
+body.pad :is(button, input):focus {
+  outline: 3px solid var(--sun);
   outline-offset: 4px;
 }
 .btn {
@@ -862,6 +868,18 @@ body.touch #kit dt[data-k='space']::after {
 body.touch #kit dt[data-k='boost']::after {
   content: 'Hold BOOST';
 }
+body.pad #kit dt::after {
+  content: 'RT';
+}
+body.pad #kit dt[data-k='bomb']::after {
+  content: 'RB';
+}
+body.pad #kit dt[data-k='space']::after {
+  content: 'LB';
+}
+body.pad #kit dt[data-k='boost']::after {
+  content: 'LT';
+}
 #help {
   overflow-y: auto;
   touch-action: pan-y;
@@ -870,7 +888,9 @@ body.touch #kit dt[data-k='boost']::after {
 body.touch .keys,
 body.touch .mouse,
 body:not(.touch) .thumb,
-body:not(.touch) .thumbs {
+body:not(.touch) .thumbs,
+body.pad :is(.keys, .mouse, .hand, .key, #btnTouch),
+body:not(.pad) :is(.pads, .padded) {
   display: none;
 }
 
@@ -1902,6 +1922,26 @@ body.ready #load {
    As little as 285 px of height is left between Safari's bar and the home indicator, and the notch takes 59 px off each
    side. Anything that still does not fit scrolls. */
 @media (max-height: 520px) and (orientation: landscape) {
+  /* the computer's gauges, for a phone with a controller: in the corners the thumbs have left free */
+  #trick,
+  #bomb {
+    height: 34px;
+    bottom: calc(10px + var(--b));
+  }
+  #trick {
+    left: calc(12px + var(--l));
+    right: auto;
+  }
+  #bomb {
+    left: auto;
+    right: calc(12px + var(--r));
+  }
+  :is(#trick, #bomb)::before {
+    top: 4px;
+  }
+  :is(#trick, #bomb)::after {
+    top: 11px;
+  }
   body {
     --pl: max(14px, var(--l));
     --pr: max(14px, var(--r));
