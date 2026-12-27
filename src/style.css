@@ -1929,6 +1929,63 @@ body.ready #fail.on {
 }
 /* phone on its side: launch and the skin switch share one line */
 
+/* ---------- the story ----------
+   The middle of the screen belongs to the picture: a line along the bottom, a way out in the corner. */
+#story {
+  cursor: pointer; /* iPhones only send taps from things that look clickable */
+  transform: none;
+  background: linear-gradient(0deg, rgba(18, 10, 40, 0.86), rgba(18, 10, 40, 0.5) 22%, rgba(18, 10, 40, 0) 44%);
+}
+#cut {
+  position: absolute;
+  inset: 0;
+  background: #0d0820;
+  opacity: 0;
+  pointer-events: none;
+}
+#tale {
+  position: absolute;
+  left: 50%;
+  bottom: calc(clamp(20px, 9vh, 90px) + var(--b));
+  transform: translateX(-50%);
+  width: min(860px, 100vw - 2 * max(24px, var(--l), var(--r)));
+  font-size: clamp(22px, 2.5vw, 38px);
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 2px 14px rgba(20, 8, 40, 0.9);
+}
+#tale span {
+  display: inline-block;
+}
+#skip {
+  position: absolute;
+  right: calc(clamp(12px, 2vw, 28px) + var(--r));
+  top: calc(clamp(12px, 3vh, 26px) + var(--t));
+  padding: 8px 18px 9px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+#story.on ~ #sys,
+#story.on ~ #rotate {
+  display: none;
+}
+/* the last words of a won run: only the line, and it takes no taps */
+#story.coda {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.5s;
+  pointer-events: none;
+}
+#story.coda #skip {
+  display: none;
+}
+#retell {
+  margin-top: 12px;
+  padding: 7px 16px 8px;
+  font-size: 15px;
+}
+
 /* ---------- loading ---------- */
 #load {
   position: fixed;

@@ -5,7 +5,7 @@ import type { ChassisId, Skin } from './types';
 
 const STORE = 'skyhenge-skins';
 /** While this is on, every skin can be worn by everyone, earned or not. It is temporary, for trying skins
-    without first beating the Sky Titan in each ship. What a player has really earned is still recorded, and nothing saved
+    without first beating the Void Titan in each ship. What a player has really earned is still recorded, and nothing saved
     is changed, so turning it off puts every lock back exactly where it was. A skin on a ship added later is open too. */
 export const SKINS_OPEN: boolean = true;
 const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
