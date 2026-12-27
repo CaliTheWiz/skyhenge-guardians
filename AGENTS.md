@@ -267,7 +267,7 @@ materials and the shapes they share.
   | Hammer | Ringback | Scarab | `vanguard` | World Turtle, and Horned Beetle before that |
   | Shadow | Nightfin | Manta | `phantom` | Obsidian Ray |
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
-  | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing |
+  | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
   | Sky Guardian | | Gatekeeper, the serpent | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
@@ -337,6 +337,11 @@ materials and the shapes they share.
 - **The Needle has to be seen to dart.** The camera stays nearer its station than the ship (`seen` in `FLIGHT`), so a flick
   crosses about a quarter of an upright phone's screen. With the camera glued to the ship, the world jumps instead. Small
   pushes are answered more than the stick's soft middle would give, because this ship is about placing it exactly.
+- **The regular Needle is built like a sewing needle** (`src/needle.ts`): a gold point at the bow, and at the stern a tall
+  almond-shaped eye of carved stone with a spindle of light turning in it, where another ship has engines. The eye is what
+  tells it apart from behind: narrow and upright, where the Halo's ring is wide and round. The wings sweep back at every
+  chord and curve up. Threads of light from the eye to the wings were tried and dropped: from behind they were wires
+  stretched across the ship, and the eye says "needle" without them. It has no ring drives now: only the Arrow does.
 - **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
   coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
@@ -358,13 +363,25 @@ materials and the shapes they share.
   that run out to their tips, the hind ones paddle and swing over to steer, the tail sways, and five trilithons ride round
   a crystal on its back. Charging, it pulls its head in under the shell, lays its flippers back, and the stones lean out
   as their ring spins up. It is 24 moving pieces.
+- **The Arrow's skin is Redtail, a hawk of carved spikes** (`src/redtail.ts`). It used to be a hull with a canopy, a flat pair
+  of wings and rings at the stern, so from behind it was a jet with feathers on, and it held nearly still. Now a wide tail edged
+  in coral faces the player: it opens to hover, shuts to dive and tilts into turns. Each wing is three joints and seven loose
+  fingers, and a stroke runs from the shoulder to the tips. It rows a few strokes and then sails, and always rows when it hangs
+  still or climbs. The wake starts at the end of the tail: started at the body, it hid the tail. The feathers are spikes, widest
+  near the root and each standing clear of the next, in ivory, coral and teal. Rounded, barred ones in brown were tried and lost
+  the sharp outline that tells this ship from the others. It is some 55 meshes.
+- **The Spark's skin is Glasswing, a dragonfly with stained-glass wings** (`src/glasswing.ts`). The wings used to be flat blades
+  seen edge-on from behind, so they were four thin lines. They are now held with the leading edge high, which turns the glass
+  to the player. The panes are cells grown round scattered points, because rows of square panes read as a brick wall. The two
+  pairs beat against each other, about seven strokes a second, and each wing bends in three lengths. A film's colour is
+  multiplied by its ship's glow, so `TINT` divides that out to let blue and rose through. It is some 65 meshes.
 - **Judge a skin from behind first.** Pose it through the game's own camera (`LOOK_SHIP=vanguard:relic LOOK_VIEWS=chase
   node tests/look.mjs`) before polishing the side that only the menu shows. A skin that is still from there will read as
   stiff however good it looks side on.
 - **The regular Hammer is built like the tool** (`src/hammer.ts`): a stone hammerhead across the bow with a striking face at
   each end, a short haft, and one low square furnace at the stern. It used to be a body between two turning ring drives,
-  and from behind, where the player always sees it, that is the Arrow and the Needle too. So it has no ring drives: leave
-  round engines on the sides to those two. What moves is six trip-hammers that pound faster with speed, furnace slats that
+  and from behind, where the player always sees it, that is the Arrow. So it has no ring drives: leave round engines on
+  the sides to the Arrow. What moves is six trip-hammers that pound faster with speed, furnace slats that
   open, and a head that is thrust forward in a charge. Stay low at the stern, or it hides the head, which is what makes the
   ship readable. It is 12 moving pieces.
 - **The regular Spark is a lightning rod that flies** (`src/spark.ts`): a slim hull cut like a gem, a crystal set in the stern,

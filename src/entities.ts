@@ -426,21 +426,23 @@ export class PlayerSkiff {
       }
     this.pool.geometry.attributes.position.needsUpdate = this.pool.geometry.attributes.aOn.needsUpdate = true;
   }
-  /** How far the hull on show reaches from its middle, in any direction it could be turned to face. */
+  /** How far the hull on show reaches from its middle, in any direction it could be turned to face. A creature reaches
+      furthest at one moment of its stroke, so it is measured a dozen times over the first second or so, and the most is kept. */
   span() {
-    const b = this.body;
-    let r = this.spans.get(b) ?? 0;
-    if (r) return r;
+    const b = this.body,
+      seen = this.spans.get(b) ?? { r: 0, n: 0 };
+    this.spans.set(b, seen);
+    if (seen.n > 72 || seen.n++ % 6) return seen.r;
+    let r = 0;
     this.root.updateMatrixWorld(true);
     b.group.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !o.visible) return;
       const at = (o.geometry as THREE.BufferGeometry).attributes.position;
       for (let i = 0; i < at.count; i += 2) r = Math.max(r, _v1.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).distanceToSquared(this.root.position));
     });
-    this.spans.set(b, (r = Math.sqrt(r)));
-    return r;
+    return (seen.r = Math.max(seen.r, Math.sqrt(r)));
   }
-  private readonly spans = new WeakMap<Hull, number>();
+  private readonly spans = new WeakMap<Hull, { r: number; n: number }>();
   /** Hides the skiff but never its lamp: changing the light count would make every lit material recompile. */
   reveal(on: boolean) {
     this.body.group.visible = this.arc.visible = this.pool.visible = on;
