@@ -176,7 +176,7 @@ export const CFG = {
   // enemies that crystals call up
   wake: 175, // a crystal stirs when you are this close
   keeperHP: 230,
-  keeperPlate: 32,
+  keeperPlate: 40,
   flankHP: 3,
   turretHP: 9,
   turretRange: 125,

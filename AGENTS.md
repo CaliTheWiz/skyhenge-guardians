@@ -168,8 +168,9 @@ purpose:
 - Enemies and the Sky Guardian are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
   and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
 - **It must not make the Sky Guardian's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
-  it is safe. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava, keeps below its target)
-  freed it 15 times out of 15, taking 0 to 3 burns each time. Try the same again after changing either one.
+  it is safe, but on foot it goes low. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava,
+  keeps below its target) freed it 12 times out of 12, taking about one burn a fight and never more than four. Try the same
+  again after changing either one.
 - **Not heard yet.** `simmer` and `sizzle` in `src/audio.ts` were written without anyone hearing them.
 
 ### Water, steam and the heat of the canyon
@@ -220,8 +221,74 @@ purpose:
 
 ### Bosses
 
-- The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky serpent that you free from
+- The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky dragon that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
+- **The Sky Guardian has to look regal and captive at the same time.** The guardian is white
+  marble, gold and turquoise feathers, with runes of cool light running down it. What holds it belongs to the last boss and
+  is its opposite: spiked collars and chains cut out of the void, which are near black with stars showing through,
+  and carry the pink crystals you shoot. `src/serpent.ts` is the look, `src/serpentfire.ts` its breath and lava, and
+  `src/keeper.ts` decides what it does and where it can be hit.
+- **Its build is a dragon's** (`BUILD`): a slim neck, deep shoulders and chest, a waist, hips and a long thin
+  tail, with legs at the shoulders and hips. An even tube read as a snake however it was dressed.
+- **Nothing on it may move at a constant rate or stop dead.** Its course and its gaze gather into a turn and ease out of it
+  (`swing`). The spine (`drape` in `src/keeper.ts`) does follow the head, but corners are rounded off, a wave runs back along
+  it, each part leans where the head leaned, each wingbeat lifts the chest, and weight carries the tail wide. The joints of a
+  wing swing one after another and fold on the way up, and it beats a few times and then glides. Following the head's path
+  exactly looked like a train on rails.
+- Looking straight up along its own crown leaves the head no roll to keep, and it starts every fight that way, coming up out
+  of the lava. `face` has to handle that case, or the head stays skewed for good.
+- Each collar pins down one part, so breaking it gives something back you can see: the crest of its neck, the great wings,
+  the lesser wings, the tail fan. The last target is the tight collar at its neck,
+  whose crystal stands up behind the head, between the horns, so that it shows over the brow when it faces you. A shackle
+  round the face was tried and hid the face. When it bursts, the guardian's own gold crown stands up again
+  and the ruff opens round its face. **The ruff stays clamped shut until then, even in attacks, and rests wide open ever
+  after**: that is what fills the place of the crystal and shows it was held.
+- **The chains are simulated, not animated** (`Rope` and `swing`). They hang from each collar to the next,
+  lie over its body and whip when it lunges. **Every chain is fastened at both ends**: a trailing end says it already got
+  away. When a collar breaks, its chains drop at both ends, so none is left hanging. Chains that ran out from the collars
+  to something in the arena were tried too, and were clutter: linking ring to ring already says it is held.
+  Shackles shaped like stone hands were tried and dropped: they read as part of the serpent, not as something holding it.
+- **Being set free has a beat of its own** (`AWAKE`): it draws itself up while the ruff unfolds feather by feather, the bends
+  ease out of its body (`uncoil`), and then it springs away over your head and comes round to its way out in one wide, level
+  sweep. The body is 117 m long and goes wherever the head went, so any way out that dips, loops or turns back lays it over
+  itself in a knot. It always turns to the side, gathers pace slowly, and turns no tighter than its speed allows. It must
+  still pass over the first vent on its way.
+- **Rock is solid to it** (`rock` in `src/keeper.ts`): the head keeps clear of the canyon floor, the shelves and the pillars,
+  and every part of the body that would pass through one is pushed out. Its wings are not, because folding them round rock
+  looked worse than letting a feather through.
+- **It goes on foot as well as by air** (the `crawl` mode). About half its journeys between attacks go like this: it flies in
+  and lands, walks to the foot of a pillar, climbs straight up with its belly to the rock, holds the edge with its front claws
+  while it roars and looks round, and springs back into the air for a short flight.
+- **Its weight must show from where you fly.** These are what made a climb read as one, and each was wrong at first:
+  - A foot stays where it was put down until the body has gone past it (`tread` in `src/serpent.ts`), and the paw bends to the
+    rock, over an edge too. Claws are set on the pillar as it is drawn (`Collider.faces`), because the round shape used for
+    hits stands a metre or two off it.
+  - No part of a leg goes through rock, with or without a hold on it (`walk`): on its way out of the lava the legs hung
+    through the bank.
+  - It bends up on to the pillar in one wide curve, from neck to hips (`slope`, `CURVE` in `src/keeper.ts`). Following the
+    ground and then the wall put the whole turn in one joint.
+  - It goes straight up. Wound round the pillar, its legs and wings were a tangle and half of it was always hidden.
+  - You see it from the side: `scale` picks the side of the pillar that puts it in profile and you in front of it.
+  - It climbs only where all of it has something to stand on (`climbs`): broad pillars, tall enough, with level, open, dry
+    ground in front for the length of its body. There are few of those. Do not add others by relaxing the test.
+  - The wings stay half folded, and the tail lies on the ground until it is drawn up.
+- **You see a landing and a take-off coming, and both have weight** (`drop`, `strike`, `spring` and `push` in `src/keeper.ts`).
+  Gliding down on to the ground and off the pillar again gave no sign of either.
+  - Landing: over the spot the wings are thrown up to brake, the head looks down and the legs reach (`BRAKE`). Then the whole
+    body falls at once, front feet and hind feet hit one after the other, and it sinks and recovers on a spring (`squat`)
+    before it walks. Where the shore is too narrow for that it glides in with its wings up, and lands more softly.
+  - Take-off: it crouches for a second with its wings opening and rock giving way under its claws (`SPRING`), then leaps up and
+    out on one downstroke, and the edge comes away.
+  - Dust and chips are lighter than the rock (`DUST`, `CHIP`), or they can't be seen against it. The shake fades with distance.
+- A climb takes the place of a flight and is your time to chase and shoot: it does not attack from the rock,
+  except that in the last phase it spits once from the top, as it does when it flies past. A pilot that aims a third of the time and
+  never dodges frees it in about 170 s, against 178 s before it could climb, for a little less damage. The shackles were
+  made tougher (`keeperPlate`) to stay that close, because they are easier to hit on a body that holds still. Every fight has
+  at least one climb.
+- Its shackles are the Titan's void and its crystals the Titan's crystal (`GL_VOID` and `gemMaterial` in `src/titan.ts`), so a
+  change to those changes both bosses. The violet edge is there so a black chain can be read against black rock.
+- **In the last fight the freed serpent helps from about 200 m out**, circling and sending a stream of pale light into the
+  boss. Close in, it hid the boss and got in the way of shots. The help itself (`allyStrike`) is worth what it was.
 - **The Sky Guardian has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
   one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
@@ -454,9 +521,9 @@ materials and the shapes they share.
   | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
   | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
   | Sky Guardian | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
-  | Sky Guardian | Fire breath | A cone of tumbling faceted flames | Swells as it flies, yellow to dark red, and swings after you | `inhale`, then `breath` |
-  | Sky Guardian | Lobbed lava, and the rain of fire | Three beads in a string | Arcs up and falls on a ring drawn on the ground, then burns there | `hurl`, then `splat` |
-  | Sky Guardian | Lunge | Its own head, jaw open | Draws back, then straight at you | `shriek`, then `roar()` |
+  | Sky Guardian | Fire breath | One long stream, white inside and ragged at its edges, with loose flames thrown off it | Bends behind the head as it swings after you, yellow to dark red | `inhale`, then `breath` |
+  | Sky Guardian | Lobbed lava, and the rain of fire | Three lumps of lava in a string, cooling as they fly | Arcs up and falls on a wheel of runes drawn on the ground, which closes in as it comes. Splashes up in a crown, then burns there | `hurl`, then `splat` |
+  | Sky Guardian | Lunge | Its own head, jaw open | Draws back, then straight at you, light streaming off its wingtips | `shriek`, then `roar()` |
   | Void Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
   | Void Titan | Sweeping beams, falling lances | As they were, but its hands point the beams and call the lances down | | `beamWarn`, `beamFire` |
