@@ -526,6 +526,10 @@ export interface Bearing {
   /** How firmly it has hold of the rock, 0 to 1, and whether it has got to the top of a pillar. */
   grip: number;
   top: boolean;
+  /** Wings: 1 thrown open and high, -1 swept down in one hard stroke, 0 for whatever they were doing. */
+  flare: number;
+  /** Coming down on to the ground, with its legs held out to meet it. */
+  reach: boolean;
 }
 /** A number that swings toward its target and a little past it, the way a feather settles. */
 class Spring {
@@ -622,13 +626,14 @@ interface Leg {
 const STRIDE = 13;
 /** How a leg is held, as directions for thigh, shin and foot: [out, up, along the body]. */
 type Stance = readonly [number, number, number, number, number, number, number, number, number];
-const STANCE: Record<'fore' | 'hind', Record<'reach' | 'push' | 'tuck' | 'rear' | 'limp', Stance>> = {
+const STANCE: Record<'fore' | 'hind', Record<'reach' | 'push' | 'tuck' | 'rear' | 'limp' | 'land', Stance>> = {
   fore: {
     reach: [0.5, -0.75, 0.55, 0.05, -0.75, 0.75, 0, -0.1, 1],
     push: [0.55, -0.7, -0.35, 0.1, -0.75, -0.5, 0, -0.75, -0.55],
     tuck: [0.45, -0.55, -0.8, 0, -0.25, 1, 0, -0.5, -0.8],
     rear: [0.8, -0.75, 0.2, 0.1, -0.85, 0.65, -0.1, -0.9, 0.05],
     limp: [0.45, -0.8, -0.5, 0.1, -0.7, -0.6, 0, -0.5, -0.8],
+    land: [0.7, -0.6, 0.6, 0.25, -0.75, 0.65, 0.1, 0.05, 1],
   },
   hind: {
     reach: [0.5, -0.7, 0.5, 0.05, -0.85, -0.45, 0, -0.75, 0.6],
@@ -636,6 +641,7 @@ const STANCE: Record<'fore' | 'hind', Record<'reach' | 'push' | 'tuck' | 'rear' 
     tuck: [0.45, -0.4, 0.75, 0, -0.25, -1, 0, -0.1, -1],
     rear: [0.8, -0.55, 0.1, 0.1, -0.6, -0.7, 0, -0.9, 0.2],
     limp: [0.45, -0.7, -0.5, 0, -0.5, -0.85, 0, -0.3, -1],
+    land: [0.7, -0.6, 0.65, 0.2, -0.95, 0.15, 0.1, -0.3, 0.95],
   },
 };
 
@@ -662,7 +668,7 @@ export class SerpentLook {
   private readonly goldUp = new Spring(60, 8);
   private readonly ropes: Rope[] = [];
   private readonly wings: Wing[] = [];
-  private readonly legs: Leg[] = [];
+  readonly legs: Leg[] = [];
   private readonly ruff: { p: Prop; a: number; row: number; k: number }[] = [];
   private readonly spine: Prop[] = [];
   private readonly beard: Prop[] = [];
@@ -1187,16 +1193,18 @@ export class SerpentLook {
       this.work = this.work ? 0 : 1;
       this.workT = this.work ? rand(3.6, 5.6) : rand(2.2, 3.8);
     }
-    const work = this.effort.to(rear ? 0.34 + threat * 0.2 : limp ? 0.12 : sleek ? 0.05 : k.mode === 'exit' ? 1.05 : (this.work ? 0.85 : 0.1) * (1 - foot * 0.95), dt);
+    const up = Math.max(0, k.flare),
+      down = Math.max(0, -k.flare),
+      work = this.effort.to(k.flare ? 0.05 : rear ? 0.34 + threat * 0.2 : limp ? 0.12 : sleek ? 0.05 : k.mode === 'exit' ? 1.05 : (this.work ? 0.85 : 0.1) * (1 - foot * 0.95), dt);
     this.beat += dt * (rear ? 1.7 : k.mode === 'exit' ? 4.2 : 1.7 + 1.7 * work);
     for (const w of this.wings) {
       const h = w.seg < 8 ? 1 : 2,
         bound = this.collars[h].held,
         strain = bound ? Math.max(0, Math.sin(T * 0.9 + w.seg)) ** 8 * Math.sin(T * 24) * 0.02 : 0,
-        o = clamp(w.open.to(bound ? 0.02 + threat * 0.04 : sleek ? 0.3 : limp ? 0.55 : 1 - 0.55 * foot, dt) + strain, 0, 1.12),
+        o = clamp(w.open.to(k.flare ? (bound ? 0.62 : 1.08) : bound ? 0.02 + threat * 0.04 : sleek ? 0.3 : limp ? 0.55 : 1 - 0.55 * foot, dt) + strain, 0, 1.12),
         // reared, the wings sweep up toward the head and stand either side of it
-        lift = w.lift.to(bound ? 0 : sleek ? -0.35 : limp ? -0.4 : rear ? 0.42 + threat * 0.25 + (k.storm ? 0.25 : 0) : -0.15 * foot, dt),
-        raise = w.raise.to(bound ? 0.75 : limp ? -0.3 : rear ? -0.12 : sleek ? 0.1 : 0.06 + 0.5 * foot, dt),
+        lift = w.lift.to(k.flare ? up * 0.35 - down * 0.45 : bound ? 0 : sleek ? -0.35 : limp ? -0.4 : rear ? 0.42 + threat * 0.25 + (k.storm ? 0.25 : 0) : -0.15 * foot, dt),
+        raise = w.raise.to(k.flare ? up * (k.top ? 1.25 : bound ? 1.05 : 0.8) - down * 0.75 : bound ? 0.75 : limp ? -0.3 : rear ? -0.12 : sleek ? 0.1 : 0.06 + 0.5 * foot, dt),
         amp = bound ? 0 : work,
         s = this.segs[w.seg],
         g = girth(w.seg);
@@ -1276,8 +1284,8 @@ export class SerpentLook {
         s = this.segs[l.seg],
         g = girth(l.seg),
         step = 0.5 + 0.5 * Math.sin(T * 1.5 + (l.side > 0 ? 0 : 2.6) + (l.fore ? 0 : 2)),
-        A = limp ? S.limp : k.mode === 'lunge' ? S.reach : rear ? S.rear : k.mode === 'dive' || k.mode === 'under' ? S.tuck : S.reach,
-        B = limp || k.mode === 'lunge' || rear || k.mode === 'dive' || k.mode === 'under' ? A : S.push,
+        A = limp ? S.limp : k.reach ? S.land : k.mode === 'lunge' ? S.reach : rear ? S.rear : k.mode === 'dive' || k.mode === 'under' ? S.tuck : S.reach,
+        B = limp || k.reach || k.mode === 'lunge' || rear || k.mode === 'dive' || k.mode === 'under' ? A : S.push,
         W = l.way.map((w, q) => w.to(lerp(A[q], B[q], step) + (rear ? Math.sin(T * 1.3 + n * 1.9 + q) * 0.12 + (q === 5 || q === 2 ? k.pull * 0.6 : 0) : 0), dt));
       _x.set(l.side, 0, 0).applyQuaternion(s.quaternion);
       _y.set(0, 1, 0).applyQuaternion(s.quaternion);

@@ -46,14 +46,24 @@ const lick = () => {
 const AWAKE = 1.7,
   WAY_OUT = [92, -100] as const;
 /** On foot: how far its head and its back keep off the rock, how much higher it stands on level ground than on a wall,
-    how much level ground it wants in front of a pillar, how wide a curve it takes from one to the other, and how long it stays
-    at the top. */
+    how much level ground it wants in front of a pillar, how wide a curve it takes from one to the other, how long it stays
+    at the top, how far from the pillar it lands, and how long it brakes for before that and crouches before it springs off. */
 const STALK = 9.5,
   BACK = 8,
   STAND = 2.4,
-  RUN = 42,
+  RUN = 74,
   CURVE = 28,
-  CLING = 3;
+  CLING = 3,
+  TOUCH = 48,
+  BRAKE = 0.8,
+  SPRING = 1;
+/** Which marks of its path its front and its back feet are under, and which vertebra its hips are. */
+const FORE = 19,
+  HIND = 37,
+  HIPS = 12;
+/** Dust and broken rock off the canyon's pillars and floor: lighter than the rock itself, or it can't be seen against it. */
+const DUST = [0.86, 0.66, 0.44] as const,
+  CHIP = [0.62, 0.26, 0.2] as const;
 
 type Mode = 'under' | 'rise' | 'rear' | 'lunge' | 'cross' | 'crawl' | 'dive' | 'exit' | 'roam';
 /** What it can do once it is up. 'hunt' and 'storm' are the specials. */
@@ -157,7 +167,7 @@ export class Gatekeeper {
   /** How far it leans into a turn. */
   private bank = 0;
   private readonly wasDir = new THREE.Vector3(0, 0, 1);
-  private readonly bearing: Bearing = { mode: 'under', gape: 0, heat: 0, pull: 0, storm: false, stunned: false, winded: false, free: false, rage: 0, hurt: 0, grip: 0, top: false };
+  private readonly bearing: Bearing = { mode: 'under', gape: 0, heat: 0, pull: 0, storm: false, stunned: false, winded: false, free: false, rage: 0, hurt: 0, grip: 0, top: false, flare: 0, reach: false };
   /** Lava deep and open enough to come up through, and the lake each stretch belongs to. */
   private readonly pools: { p: THREE.Vector3; lake: number }[] = [];
   /** Pillars and rock stacks under the clouds, to fly round. */
@@ -187,10 +197,22 @@ export class Gatekeeper {
       firmly it has hold of the rock, 0 to 1, and whether it has climbed yet in this fight. */
   private tower: Collider | null = null;
   private readonly flank = new THREE.Vector3();
-  private climb: 'land' | 'walk' | 'up' | 'top' = 'land';
+  private climb: 'land' | 'drop' | 'walk' | 'up' | 'top' | 'spring' = 'land';
   private climbT = 0;
   private grip = 0;
   private climbed = false;
+  /** Coming down: how fast its body is falling, how many pairs of feet have hit the ground, and how long ago the first did. */
+  private fell = 0;
+  private rested = 9;
+  private struck = 0;
+  private closing = false;
+  /** How low it crouches, how fast that is changing, and what it wants: 1 is right down, below 0 stretched out. */
+  private squat = 0;
+  private squatV = 0;
+  private squatTo = 0;
+  /** Its wings: 1 thrown open and high, to brake or before a push, and -1 swept down hard by the push. */
+  private flare = 0;
+  private flareT = 0;
   /** How far it leaned at each mark of the path, so that the lean runs back along the body as each part gets there. */
   private readonly leans = new Float32Array(TRAIL);
   /** How fast, and about which axis, its course and its gaze are turning now. */
@@ -445,6 +467,7 @@ export class Gatekeeper {
   private to(mode: Mode) {
     this.mode = mode;
     this.modeT = 0;
+    if (mode !== 'crawl') this.fell = this.squatTo = this.flare = this.flareT = 0;
   }
   /** Picks the lava to come up through: about `want` metres from a point, preferring somewhere you are looking, somewhere
       it can see you from, its lair while it is holding one, and never the place it has just been. Chance settles the rest. */
@@ -623,7 +646,7 @@ export class Gatekeeper {
     this.leg = 0;
     this.stun = 0;
     this.calm();
-    this.stood = this.mode === 'rear' || (this.mode === 'crawl' && this.climb === 'top');
+    this.stood = this.mode === 'rear' || (this.mode === 'crawl' && (this.climb === 'top' || this.climb === 'spring'));
     this.loose = this.mode === 'rear'; // wound round a pillar, it can't be drawn straight
     // it stands up from right where it is: drawn back down to its perch first, it would kink its own neck
     this.perch.copy(this.pos).addScaledVector(this.dir, Math.min(5, this.speed * 0.2));
@@ -662,6 +685,9 @@ export class Gatekeeper {
     }
     if (this.phase === 'fight' && this.mode === 'rear') this.act(dt, skiff, game, live);
     this.look(dt, skiff);
+    if (this.flareT > 0 && (this.flareT -= dt) <= 0) this.flare = 0;
+    this.squatV += ((this.squatTo - this.squat) * 95 - this.squatV * 10) * dt;
+    this.squat = clamp(this.squat + this.squatV * dt, -0.6, 1.15);
     this.pose(dt);
     this.jet.update(dt, this.mouth, this.face);
     this.drops.update(dt);
@@ -756,11 +782,12 @@ export class Gatekeeper {
       const off = Math.hypot(c.x - s.x, c.z - s.z) || 1;
       if (off > 230) continue;
       for (const f of sides) {
-        const x = c.x + f.x * (c.r + RUN + 14) - p.x,
-          z = c.z + f.z * (c.r + RUN + 14) - p.z,
+        const x = c.x + f.x * (c.r + TOUCH) - p.x,
+          z = c.z + f.z * (c.r + TOUCH) - p.z,
           far = Math.hypot(x, z) || 1,
           seen = ((s.x - c.x) * f.x + (s.z - c.z) * f.z) / off;
-        if (far < 30 || far > 260) continue;
+        // far enough off to be clear of the lava and level by the time it gets there
+        if (far < 75 || far > 280) continue;
         // it should not have to turn right round to land, nor go up the far side
         let k = far * 0.6 + Math.abs(off - 90) * 0.5 + Math.abs(seen - 0.25) * 60 + ((x * f.x + z * f.z) / far + 1) * 45 + rand(40);
         if (!this.world.sight(_a.set(c.x + f.x * (c.r + 12), c.top - 12, c.z + f.z * (c.r + 12)), s)) k += 60;
@@ -772,6 +799,7 @@ export class Gatekeeper {
     }
     if (!this.tower) return false;
     this.climb = 'land';
+    this.closing = false;
     this.climbT = 0;
     this.crossShot = 0;
     return true;
@@ -885,6 +913,12 @@ export class Gatekeeper {
       pace = 27 + rage * 2;
       turn = 1.25;
       weave = true;
+      if (this.flare < 0) {
+        // thrown clear of the pillar, up and out, before it bends round on to its way
+        g.copy(p).addScaledVector(this.aim, 30);
+        g.y = Math.min(p.y + 9, this.world.lid + 1);
+        pace = 58;
+      }
       if ((this.stop >= this.tourN && end < 44) || this.modeT > 24) this.to('dive');
       else if (this.phase === 'fight' && live && this.stun <= 0 && rage > 1) this.strafe(dt, skiff);
     } else if (this.mode === 'crawl') {
@@ -896,25 +930,58 @@ export class Gatekeeper {
         aside = (p.x - c.x) * f.z - (p.z - c.z) * f.x,
         floor = this.world.floor(p.x, p.z);
       this.climbT += dt;
-      const next = (to: 'walk' | 'up' | 'top') => {
+      this.rested += dt;
+      const next = (to: 'drop' | 'walk' | 'up' | 'top' | 'spring') => {
         this.climb = to;
         this.climbT = 0;
       };
+      // where the shore is too narrow to drop onto it glides in, wings up to brake, and still comes down with its weight
+      if ((this.climb === 'walk' || this.climb === 'up') && this.struck < 2) {
+        this.flare = this.struck ? 0 : 1;
+        this.strike(dt, game, 26);
+      }
       if (this.climb === 'land') {
-        const far = c.r + RUN + 14;
-        g.set(c.x + f.x * far, this.world.floor(c.x + f.x * far, c.z + f.z * far) + 26, c.z + f.z * far);
+        const far = c.r + TOUCH;
+        g.set(c.x + f.x * far, this.world.floor(c.x + f.x * far, c.z + f.z * far) + 27, c.z + f.z * far);
+        const d = Math.hypot(g.x - p.x, g.z - p.z);
         pace = 28;
         turn = 1.6;
         weave = true;
-        const d = Math.hypot(g.x - p.x, g.z - p.z);
-        if (d < 24) next('walk');
-        else if (this.climbT > 14) return this.lift(skiff);
+        // (once it is there, it keeps coming in)
+        if (d < 22) this.closing = true;
+        if (this.closing) {
+          // on in until its shoulders are over dry ground. If they never are, it only glides down
+          this.mark(FORE, _a);
+          const dry = this.above(_a) > 5 && this.world.floor(_a.x, _a.z) > CFG.lavaY + 0.4;
+          this.fell = this.struck = 0;
+          if (dry || out < c.r + 43) next(dry ? 'drop' : 'walk');
+          else g.set(p.x - f.x * 20 - f.z * aside * 0.4, floor + lerp(14, 27, smooth(c.r + 43, far + 12, out)), p.z - f.z * 20 + f.x * aside * 0.4);
+        } else if (this.climbT > 14) return this.lift(skiff);
+      } else if (this.climb === 'drop') {
+        // it means to land, and you can see it: over the spot its wings are thrown up to brake, its head goes down to look and
+        // its legs reach for the ground. Then it lets itself fall the last of the way, all of it at once, and hits hard
+        const T = this.climbT,
+          low = Math.max(floor, CFG.lavaY) + STALK + STAND;
+        this.flare = T < BRAKE + 0.25 ? 1 : 0;
+        g.set(p.x - f.x * 14 - f.z * aside * 0.4, T < BRAKE ? Math.max(p.y, low + 14) + 1 : p.y, p.z - f.z * 14 + f.x * aside * 0.4);
+        pace = T < BRAKE ? 11 : 6;
+        turn = 1.9;
+        if (T > BRAKE) {
+          this.fell = Math.min(56, this.fell + 95 * dt);
+          p.y = Math.max(Math.min(p.y, low), p.y - this.fell * dt);
+          this.strike(dt, game);
+          if (this.struck > 1 || T > BRAKE + 1.5) {
+            next('walk');
+            this.fell = this.flare = 0;
+          }
+        }
       } else if (this.climb === 'walk') {
         // down onto the ground, and straight for the foot of the pillar
         const h = (q: number) => this.world.floor(p.x - f.x * q, p.z - f.z * q),
           up = p.y - floor - STALK - STAND;
         g.set(p.x - f.x * 14 - f.z * aside * 0.6, Math.max(h(0), h(7) - 1, h(14) - 2) + STALK + STAND, p.z - f.z * 14 + f.x * aside * 0.6);
-        pace = up > 7 ? 24 : 15;
+        // it takes the weight of the fall first, and then walks on
+        pace = up > 7 ? 24 : lerp(2, 15, smooth(0.3, 0.9, this.rested));
         turn = 1.9;
         if (out < c.r + STALK + CURVE) next('up');
         else if (this.climbT > 12) return this.lift(skiff);
@@ -926,12 +993,22 @@ export class Gatekeeper {
         _a.addScaledVector(_b, clamp((STALK + STAND * _b.y - d) * 0.14, -0.7, 0.7) - _a.dot(_b)).addScaledVector(_d.set(-f.z, 0, f.x), clamp(aside * 0.06, -0.3, 0.3));
         g.copy(p).addScaledVector(_a, 20);
         // it heaves itself up, a pull at a time
-        pace = lerp(15, 11 + 5 * Math.sin(this.climbT * 5), wall);
+        pace = lerp(lerp(2, 15, smooth(0.3, 0.9, this.rested)), 11 + 5 * Math.sin(this.climbT * 5), wall);
         turn = 2.2;
         if (p.y > Math.min(c.top - 1, this.world.lid - 12)) {
           next('top');
           this.audio.roar();
         } else if (this.climbT > 16) return this.lift(skiff);
+      } else if (this.climb === 'spring') {
+        // off again: it looks where it is going, crouches against the rock with its wings thrown up, the rock starting to give
+        // under its claws, and then pushes off so hard that the edge comes away
+        const T = this.climbT;
+        g.copy(p);
+        pace = 0;
+        settle = true;
+        this.aim.copy(this.tour[0]).sub(p).setY(0).normalize();
+        if (T > 0.35 && Math.random() < dt * 16) this.crumble(this.body.legs[Math.random() < 0.5 ? 0 : 1].foot, 1, 5);
+        if (T > SPRING) return this.push(skiff, game);
       } else {
         // it hauls its shoulders over the edge, plants its front claws on the top, and raises its head to look round at you
         g.set(c.x + f.x * c.r * 0.15, Math.min(c.top + 19, this.world.lid + 2), c.z + f.z * c.r * 0.15);
@@ -948,7 +1025,12 @@ export class Gatekeeper {
           this.crossShot = -1;
           if (this.world.sight(this.mouth, skiff.mark)) this.volley(skiff, 3);
         }
-        if (T > CLING + 1) return this.lift(skiff);
+        if (T > CLING) {
+          next('spring');
+          this.chart(skiff);
+          this.squatTo = this.flare = 1;
+          this.audio.strain();
+        }
       }
     } else if (this.mode === 'dive') {
       const d = Math.hypot(this.spot.x - p.x, this.spot.z - p.z);
@@ -1029,7 +1111,7 @@ export class Gatekeeper {
       p.lerp(g, 1 - Math.exp(-2.4 * dt));
       // freed, it gets ready to go straight on up, the way its neck already points, as far as there is room under the clouds
       if (this.mode === 'exit') swing(this.dir, _a.copy(this.face).setY(0).normalize().setY(0.75 * smooth(0, 28, this.world.lid - p.y)).normalize(), 1.2, this.swerve, dt);
-      else if (this.mode === 'crawl') swing(this.dir, _a.copy(this.aim).setY(0.8).normalize(), 1.6, this.swerve, dt);
+      else if (this.mode === 'crawl') swing(this.dir, _a.copy(this.aim).setY(this.climb === 'spring' ? 0.45 : 0.8).normalize(), 1.6, this.swerve, dt);
       else swing(this.dir, _a.copy(this.face).setY(this.face.y * 0.4).normalize(), 2, this.swerve, dt);
     } else {
       _a.copy(g).sub(p).normalize();
@@ -1049,9 +1131,9 @@ export class Gatekeeper {
       const d = this.rock(p, _b),
         room = this.mode === 'dive' ? 4 : 5.5;
       if (d < room) p.addScaledVector(_b, (room - d) * (1 - Math.exp(-9 * dt)));
-      const held = foot && (d < 14 || this.climb === 'up' || this.climb === 'top');
+      const held = foot && (d < 14 || this.climb === 'up' || this.climb === 'top' || this.climb === 'spring');
       this.grip = damp(this.grip, held ? 1 : 0, 3, dt);
-      this.out.lerp(held && this.climb !== 'top' ? _b : UP, 1 - Math.exp(-3.2 * dt)).normalize();
+      this.out.lerp(held && this.climb !== 'top' && this.climb !== 'spring' ? _b : UP, 1 - Math.exp(-3.2 * dt)).normalize();
     } else {
       this.grip = damp(this.grip, 0, 3, dt);
       this.out.lerp(UP, 1 - Math.exp(-3.2 * dt)).normalize();
@@ -1080,7 +1162,7 @@ export class Gatekeeper {
       this.out.toArray(this.outs, this.first * 3);
     }
     if (this.mode === 'exit' && this.loose && this.t < AWAKE + 1.6) this.uncoil();
-    else if (foot && this.climb !== 'land') this.sink(dt);
+    else if (foot && this.climb !== 'land' && (this.climb !== 'drop' || this.fell)) this.sink(dt);
   }
   /** Eases the bends out of the path the body lies on, a little each frame, so that a neck arched over to strike opens into
       one long line instead of keeping its kink. */
@@ -1099,13 +1181,16 @@ export class Gatekeeper {
     const q = this.slack;
     for (let i = 0; i < TRAIL; i++) {
       this.mark(i, _a);
-      const h = this.world.floor(_a.x, _a.z),
-        low = BACK + STAND - 1,
-        high = h > CFG.lavaY + 0.4 ? Math.min(_a.y - h, this.slope(_a, _b) * 1.4) - low : _a.y - CFG.lavaY + 2;
-      if (high > 0) _a.y -= Math.min(high, 22 * smooth(0, 16, high) + 1) * Math.min(1, dt * smooth(0, 14, i));
+      const high = this.above(_a);
+      if (high > 0) _a.y -= this.fell ? Math.min(high, this.fell * dt) : Math.min(high, 22 * smooth(0, 16, high) + 1) * Math.min(1, dt * smooth(0, 14, i));
       _a.toArray(q, i * 3);
     }
     this.space();
+  }
+  /** How far a mark of its path hangs over where the body would lie: on the rock, or just under the lava. */
+  private above(p: THREE.Vector3) {
+    const h = this.world.floor(p.x, p.z);
+    return h > CFG.lavaY + 0.4 ? Math.min(p.y - h, this.slope(p, _b) * 1.4) - (BACK + STAND - 1) : p.y - CFG.lavaY + 2;
   }
   private mark(i: number, out: THREE.Vector3) {
     return out.fromArray(this.trail, ((this.first + i) % TRAIL) * 3);
@@ -1185,11 +1270,68 @@ export class Gatekeeper {
   }
   /** Off the rock and back into the air, for a short flight past you to the lava. */
   private lift(skiff: PlayerSkiff) {
-    this.want.gape = 0;
-    this.chart(skiff);
+    this.want.gape = this.fell = this.squatTo = 0;
+    if (this.climb !== 'spring') this.chart(skiff);
     this.tourN = 1;
     this.choose(skiff, _c.copy(this.tour[0]), 60, 34);
     this.to('cross');
+  }
+  /** The push off a pillar: the crouch let go all at once, the wings swept down, and loose rock left falling behind it. */
+  private push(skiff: PlayerSkiff, game: GameManager) {
+    this.lift(skiff);
+    this.speed = 62;
+    this.squatV = -9;
+    this.flare = -1;
+    this.flareT = 0.75;
+    for (const l of this.body.legs) this.crumble(l.foot, l.fore ? 16 : 9, 18);
+    this.jolt(this.pos, 0.8, game);
+  }
+  /** Landing: each pair of feet that reaches the ground hits it with the speed of the fall. */
+  private strike(dt: number, game: GameManager, v = this.fell) {
+    const at = this.struck ? HIND : FORE;
+    this.mark(at, _a);
+    const h = Math.max(this.world.floor(_a.x, _a.z), CFG.lavaY),
+      dry = h > CFG.lavaY + 0.4;
+    if (this.above(_a) > 1 + v * dt) return;
+    const k = clamp(v / 45, 0.4, 1) * (this.struck ? 0.6 : 1),
+      y = h;
+    if (!this.struck++) this.rested = 0;
+    this.squatV += 13 * k;
+    this.grip = Math.max(this.grip, 0.75);
+    if (!dry) {
+      // into the shallows: lava thrown up instead
+      for (let i = 0; i < 30 * k; i++) {
+        const a = rand(TAU),
+          v = rand(10, 30) * k;
+        this.fx.shard(_a.x + Math.cos(a) * 5, y + 1, _a.z + Math.sin(a) * 5, Math.cos(a) * v, rand(18, 44) * k, Math.sin(a) * v, rand(0.9, 1.6), rand(0.8, 2), 2.4, 0.8, 0.16);
+      }
+      return this.jolt(_a, k, game);
+    }
+    // dust thrown out low along the ground in a ring, chips of rock over the top of it
+    for (let i = 0; i < 34 * k; i++) {
+      const a = (i / (34 * k)) * TAU + rand(-0.12, 0.12),
+        v = rand(26, 52) * k;
+      this.fx.puff(_a.x + Math.cos(a) * 6, y + 2, _a.z + Math.sin(a) * 6, Math.cos(a) * v, rand(3, 13), Math.sin(a) * v, rand(1.1, 2), rand(4, 8) * k, ...DUST);
+    }
+    this.fx.shock(_a.x, y + 1, _a.z, 40 * k, 0.45, 0.55, 0.34, 0.22);
+    for (let i = 0; i < 26 * k; i++) {
+      const a = rand(TAU),
+        v = rand(8, 24) * k;
+      this.fx.shard(_a.x + Math.cos(a) * 5, y + 1, _a.z + Math.sin(a) * 5, Math.cos(a) * v, rand(16, 38) * k, Math.sin(a) * v, rand(1.2, 2.2), rand(0.8, 2.2), ...CHIP);
+    }
+    this.jolt(_a, k, game);
+  }
+  /** Rock that comes away from under a claw and falls. */
+  private crumble(at: THREE.Vector3, n: number, v: number) {
+    for (let i = 0; i < n; i++) {
+      this.fx.shard(at.x + rand(-3, 3), at.y + rand(-2, 1), at.z + rand(-3, 3), rand(-v, v) * 0.6, rand(-2, v * 0.6), rand(-v, v) * 0.6, rand(1.4, 2.4), rand(0.6, n > 1 ? 2.6 : 1.1), ...CHIP);
+      this.fx.puff(at.x + rand(-3, 3), at.y + rand(-3, 2), at.z + rand(-3, 3), rand(-v, v) * 0.6, rand(-7, 4), rand(-v, v) * 0.6, rand(0.8, 1.6), n > 1 ? rand(3.5, 6.5) : 1.6, ...DUST);
+    }
+  }
+  /** Its weight, heard, and felt through the ship if it is near. */
+  private jolt(at: THREE.Vector3, k: number, game: GameManager) {
+    this.audio.slam(at.x, at.z);
+    game.rig.shake(0.42 * k * (1 - smooth(50, 170, at.distanceTo(game.rig.eye))));
   }
   /** Done up here: it dives back in close by, or flies off across the canyon to other lava. */
   private leave(skiff: PlayerSkiff, cross: boolean) {
@@ -1552,6 +1694,12 @@ export class Gatekeeper {
     } else if (this.mode === 'crawl' && this.climb === 'top') {
       _a.copy(skiff.mark).sub(this.pos).normalize();
       rate = 2.4;
+    } else if (this.mode === 'crawl' && this.climb === 'drop') {
+      _a.set(this.dir.x, this.fell ? -0.35 : -0.75, this.dir.z).normalize();
+      rate = 4;
+    } else if (this.mode === 'crawl' && this.climb === 'spring') {
+      _a.copy(this.aim).setY(-0.1).normalize();
+      rate = 5;
     } else if (this.helpT >= 0) {
       // the head comes round onto the Warden, wherever the body is going
       _a.copy(this.ally).sub(this.pos).normalize();
@@ -1589,6 +1737,8 @@ export class Gatekeeper {
     // on foot it carries its head up off the rock
     sway(0, this.head.position.copy(this.pos)).addScaledVector(this.out, 3.2 * this.grip);
     this.head.position.y += quake;
+    // in a crouch the neck is drawn back and down
+    if (this.squat) this.head.position.addScaledVector(_a.copy(this.segs[4].position).sub(this.head.position).normalize(), this.squat * 9).y -= this.squat * (this.climb === 'spring' ? 2 : 6);
     // it leans into a turn, the more the harder it turns
     this.bank = damp(this.bank, this.mode === 'rear' || this.mode === 'crawl' ? 0 : clamp(_a.crossVectors(this.wasDir, this.dir).y / Math.max(dt, 1e-3), -1.1, 1.1) * -0.85, 2.2, dt);
     this.wasDir.copy(this.dir);
@@ -1611,7 +1761,9 @@ export class Gatekeeper {
     const k = this.bearing;
     k.mode = this.mode;
     k.grip = this.grip;
-    k.top = this.mode === 'crawl' && this.climb === 'top';
+    k.top = this.mode === 'crawl' && (this.climb === 'top' || this.climb === 'spring');
+    k.flare = this.flare;
+    k.reach = this.mode === 'crawl' && !this.struck && (this.climb === 'drop' || this.climb === 'walk' || this.climb === 'up');
     k.gape = this.gape;
     k.heat = this.heat;
     k.pull = this.pull;
@@ -1698,6 +1850,8 @@ export class Gatekeeper {
       }
       this.was[i].copy(p);
       p.add(o);
+      // a crouch draws the front of it back along itself, toward its hips
+      if (this.squat && i < HIPS) p.addScaledVector(_a.subVectors(L[HIPS + 1], p).normalize(), this.squat * 9 * (1 - i / HIPS));
       // and rock is solid: no part of it goes through. On foot its back is carried level over the rock, close to it, and its
       // tail lies along it
       const push = this.shove[i],
@@ -1705,7 +1859,7 @@ export class Gatekeeper {
         wade = mode === 'crawl' ? smooth(CFG.lavaY - 12, CFG.lavaY - 4, p.y) : 1,
         d = p.y > CFG.lavaY - (mode === 'crawl' ? 12 : 1) && p.y < this.world.lid + 10 ? (foot ? this.slope(p, _a) : this.rock(p, _a)) : 99,
         room = 3.1 * girth(i),
-        walk = i < 3 ? 0 : lerp(BACK + STAND * smooth(0.5, 0.85, _a.y), 2.2 * girth(i) + 0.4, smooth(12, 17, i)),
+        walk = i < 3 ? 0 : lerp(BACK + STAND * smooth(0.5, 0.85, _a.y) - 3.2 * this.squat, 2.2 * girth(i) + 0.4, smooth(12, 17, i)),
         hold = foot * smooth(walk + 12, walk + 5, d) * smooth(2, 5, i);
       if (!this.settled) push.set(0, 0, 0);
       push.lerp(_a.multiplyScalar(((d < room ? room - d : 0) * (1 - hold) + (walk - d) * hold) * smooth(-14, -6, d) * wade), dt ? 1 - Math.exp(-14 * dt) : 1);
