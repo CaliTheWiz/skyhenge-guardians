@@ -14,6 +14,9 @@
     dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z),
     // how close each cannon likes to fight, in metres
     REACH = { pulse: 52, scatter: 26, lance: 56, sun: 48, sting: 46, stitch: 44 };
+  // the lava and how far over it the pilot keeps: it burns under 5.5 m (CFG.lavaBurn), and the heat shows from 12
+  const LAVA = -128,
+    HOT = 9;
 
   /* ---------- finding a way round the rock ---------- */
   let grid = null;
@@ -28,7 +31,11 @@
           const x = X0 + i * CELL,
             y = Y0 + j * CELL,
             z = Z0 + k * CELL;
-          if (Math.hypot(x, z + 45) > 335 || near.some(([a, b, c]) => w.solid(x + a, y + b, z + c) || w.inGate(x + a, y + b, z + c)))
+          if (
+            Math.hypot(x, z + 45) > 335 ||
+            (y < LAVA + HOT && [0, pad, -pad].some(a => [0, pad, -pad].some(c => w.floor(x + a, z + c) < LAVA + 0.3))) || // low over lava burns
+            near.some(([a, b, c]) => w.solid(x + a, y + b, z + c) || w.inGate(x + a, y + b, z + c))
+          )
             grid[i + NX * (k + NZ * j)] = 1;
         }
     for (const c of w.colliders) {
@@ -221,6 +228,8 @@
         stuck = 0;
       }
       if ((loose -= dt) > 0) to = away; // long enough to actually get clear of whatever it was pressed against
+      // lava below, or below where it is heading: stay up out of the heat
+      if (w.floor(p.x, p.z) < LAVA + 0.3 || w.floor(to.x, to.z) < LAVA + 0.3) to = { x: to.x, y: Math.max(to.y, LAVA + HOT), z: to.z };
 
       // what to look at: the job when in range, an enemy that is aiming, otherwise the road
       let look = fight ? goal.pos : to,

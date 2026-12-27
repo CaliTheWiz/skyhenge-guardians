@@ -44,6 +44,7 @@ const fly = async (page, hands, how) => {
         score: game.score,
         hull: Math.round(game.skiff.hull),
         flow: game.flowPeak,
+        lava: game.lavaToll,
         rock,
       };
     });
@@ -60,16 +61,20 @@ export default async ({ browser, url }) => {
       await page.evaluate(k => (game.toTitle(), game.pick(k)), ship);
       const lost = [];
       let r = await fly(page, hands, 'fresh'),
-        rock = r.rock;
+        rock = r.rock,
+        lava = r.lava;
       while (!r.won && lost.length < CONTINUES) {
         lost.push(`${r.left <= 0 ? 'ran out of time' : 'hull gone'} at ${r.stage}`);
         if (!(await page.evaluate(() => game.checkpoint !== null))) await page.evaluate(() => game.toTitle());
         r = await fly(page, hands, (await page.evaluate(() => game.checkpoint !== null)) ? 'carry' : 'fresh');
         rock += r.rock;
+        lava += r.lava;
       }
       const tale = `${r.sec.toFixed(0)} s, ${Math.max(0, r.left).toFixed(0)} s to spare, score ${Math.round(r.score)}, Flow ${r.flow}x`;
       check(r.won, `${ship}, ${hands}: ${r.won ? 'finished' : `stopped at ${r.stage}`} in ${tale}${lost.length ? `. Lost ${lost.length}: ${lost.join(', ')}` : ''}`);
       check(rock < 30, `${ship}, ${hands}: never stuck inside rock (${rock} frames)`);
+      // one burn is 8 hull. The pilot knows where the lava is, so more than a few means its way through the canyon got worse
+      check(lava <= 40, `${ship}, ${hands}: kept up out of the lava's heat (${lava} hull burned away)`);
     }
     await run(page, 1);
     await shot(page, `play-over-${hands}`);

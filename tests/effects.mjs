@@ -1,4 +1,4 @@
-/* Pictures of every attack and ability, in black and white, for the rule that no two may look alike.
+/* Pictures of every attack and ability, and of the lava's burn, in black and white, for the rule that no two may look alike.
    Nothing here can judge that for you: open shots/effects-*.png and compare them. If two can only be told apart in colour,
    they are the same effect. The pictures are staged close to the lens and slowed down so the shapes can be seen. */
 import { check, openGame, run, shot } from './lib.mjs';
@@ -111,6 +111,17 @@ export default async ({ browser, url }) => {
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }
+  // the lava: its heat from 8 m up, then a burn and what it leaves on the hull. Every run starts over the river
+  await fresh('vanguard');
+  const over = up => page.evaluate(up => ((game.skiff.pos.y = -128 + up), game.skiff.vel.set(0, 0, 0)), up);
+  await over(8);
+  await run(page, 70);
+  await shot(page, 'effects-lava-1-heat');
+  await over(4);
+  await run(page, 5);
+  await shot(page, 'effects-lava-2-burn');
+  await run(page, 40);
+  await shot(page, 'effects-lava-3-cooling');
   // the Stone Serpent's attacks, each caught in the act from a ship hovering over the great lake
   for (const [move, at] of [['breath', 2.1], ['lob', 1.6], ['lunge', 1], ['storm', 3]]) {
     await page.evaluate(
@@ -142,6 +153,6 @@ export default async ({ browser, url }) => {
     );
     await shot(page, `effects-serpent-${move}`);
   }
-  check(!errors.length, 'effects: every shot, bomb, Space move and boost was set off with no errors ' + errors.join(' | '));
+  check(!errors.length, 'effects: every shot, bomb, Space move, boost and serpent attack, and the lava, was set off with no errors ' + errors.join(' | '));
   await context.close();
 };
