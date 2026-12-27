@@ -47,6 +47,7 @@ import { SkinLocker } from './skins';
 import { AetherWarden } from './warden';
 import { BOMBS, BombBay } from './ordnance';
 import { FoePack } from './foes';
+import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import { STATE, StateMachine, VIEW } from './state';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -476,6 +477,8 @@ export class GameManager {
   taught = false;
   cue: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   hitstop = 0;
+  /** How much of a black hole (x) and a little sun (y) is in view, eased so neither pops as it passes behind rock. */
+  readonly seen = new THREE.Vector2();
   hurtFx = 0;
   hud: Hud;
   ship: ChassisId;
@@ -1012,6 +1015,9 @@ export class GameManager {
         uVeil: { value: 0 },
         uAsp: { value: 1 },
         uRip: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uLens: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uHaze: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uHot: { value: 0 },
         uPx: { value: new THREE.Vector2(0.001, 0.001) },
         uSharp: { value: 0.5 },
         uTurn: { value: new THREE.Vector2() },
@@ -1020,20 +1026,34 @@ export class GameManager {
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
       fragmentShader: `
         uniform sampler2D tDiffuse;
-        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp;
-        uniform vec4 uRip;
+        uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
+        uniform vec4 uRip,uLens,uHaze;
         uniform vec2 uPx,uTurn,uKeep;
         varying vec2 vUv;
         void main(){
           vec2 d=vUv-.5;
           float r=dot(d,d);
           vec2 uv=vUv;
+          float pit=0.;
           if(uRip.w>.001){
             vec2 q=(vUv-uRip.xy)*vec2(uAsp,1.);
             float L=length(q);
             float w=(L-uRip.z)*13.;
             uv-=q/max(L,.001)/vec2(uAsp,1.)*exp(-w*w)*uRip.w;
           } // shockwave bends the picture
+          if(uLens.w!=0.){ // a black hole: what you see at each point really lies closer in behind it, so the picture is
+            vec2 q=(vUv-uLens.xy)*vec2(uAsp,1.); // pushed outward into arcs, and the hole's own dark and disc swell with it
+            float L=max(length(q),1e-4), E=uLens.z;
+            float a=min(L,E*E/L)*(1.-smoothstep(E*2.,E*4.5,L));
+            uv-=q/L/vec2(uAsp,1.)*a*uLens.w;
+            pit=(1.-smoothstep(E*1.45,E*1.7,L))*clamp(uLens.w,0.,1.);
+          }
+          if(uHaze.w>.001){ // a little sun: the hot air round it shimmers
+            vec2 q=(vUv-uHaze.xy)*vec2(uAsp,1.)/uHaze.z;
+            float L=dot(q,q), k=1.-L;
+            // strongest in the air just off its edge (the ball itself is the inner third), rising, and gone by the rim
+            if(k>0.) uv+=vec2(sin(q.y*30.-uHot*13.+sin(q.x*13.+uHot*3.)*2.),sin(q.x*26.+uHot*8.+sin(q.y*17.-uHot*6.)*2.))/vec2(uAsp,1.)*k*k*smoothstep(.03,.2,L)*uHaze.z*.02*uHaze.w;
+          }
           vec2 o=d*r*(.012*uFast+.03*uHurt);
           vec3 c=vec3(texture2D(tDiffuse,uv-o).r, texture2D(tDiffuse,uv).g, texture2D(tDiffuse,uv+o).b);
           if(uFast>.02){
@@ -1054,6 +1074,7 @@ export class GameManager {
             vec3 n=texture2D(tDiffuse,uv+vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,uv-vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,uv+vec2(0.,uPx.y)).rgb+texture2D(tDiffuse,uv-vec2(0.,uPx.y)).rgb;
             c=max(c+clamp(c-n*.25,-.12,.12)*uSharp*(1.-uFast)*(1.-smoothstep(2e-7,8e-6,turn)),0.);
           }
+          c=mix(c,c*c*c*1.7,pit); // the dark of a black hole stays black, whatever glow or blur has spilled into it
           float l=dot(c,vec3(.3,.59,.11));
           c=mix(c*vec3(.97,.98,1.06), c*vec3(1.03,1.0,.96), smoothstep(.15,.75,l));
           c=mix(c,c*c*(3.-2.*c),.38); // a gentle film curve: deeper shade, cleaner light
@@ -2208,6 +2229,33 @@ export class GameManager {
   earn(n: number) {
     this.score += n * this.flow;
   }
+  /** Tells the grade pass where a black hole or a little sun is on screen, so the picture bends round the one and the
+      air shimmers round the other. Neither shows through rock. */
+  bend(rdt: number) {
+    const f = this.grade.uniforms,
+      cam = this.camera,
+      half = 2 * Math.tan((cam.fov * Math.PI) / 360),
+      lens = f.uLens.value as THREE.Vector4,
+      haze = f.uHaze.value as THREE.Vector4;
+    let hole: BlackHole | null = null,
+      sun: LittleSun | null = null;
+    for (const b of this.bay.bombs.items) {
+      if (b.hole && b.hole.lens !== 0 && (!hole || Math.abs(b.hole.lens) > Math.abs(hole.lens))) hole = b.hole;
+      if (b.sun && b.sun.haze > 0 && (!sun || b.sun.haze > sun.haze)) sun = b.sun;
+    }
+    const see = (p: THREE.Vector3, r: number, out: THREE.Vector4) => {
+      const D = cam.position.distanceTo(p);
+      _v1.copy(p).project(cam);
+      if (_v1.z >= 1 || D < r * 1.5) return 0;
+      out.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, Math.min(r / (D * half), 0.3), 0);
+      return this.world.sight(cam.position, p) ? 1 : 0;
+    };
+    this.seen.x = hole ? damp(this.seen.x, see(hole.pos, hole.r, lens), 18, rdt) : 0;
+    lens.w = hole ? hole.lens * this.seen.x * (CALM && hole.lens < 0 ? 0 : 1) : 0;
+    this.seen.y = sun ? damp(this.seen.y, see(sun.pos, sun.reach, haze), 18, rdt) : 0;
+    haze.w = sun && !CALM ? sun.haze * this.seen.y : 0;
+    f.uHot.value = (f.uHot.value + rdt) % 600;
+  }
   wave(p: THREE.Vector3, k: number) {
     this.ripple.p.copy(p);
     this.ripple.t = 0;
@@ -3063,6 +3111,11 @@ export class GameManager {
       if (D > R || D < 1) continue;
       c.pos.addScaledVector(_v1, Math.min(1, ((38 * (1 - D / R) + 14) * dt) / D));
       if (isFoe(c)) c.vel.multiplyScalar(0.94);
+      // it is being pulled apart: a thread of its own matter runs ahead of it into the dark
+      if (Math.random() < dt * 26) {
+        const v = rand(46, 80) / D;
+        this.fx.spark(c.pos.x + rand(-1, 1), c.pos.y + rand(-1, 1), c.pos.z + rand(-1, 1), _v1.x * v, _v1.y * v, _v1.z * v, Math.min(0.45, D / 70), rand(0.14, 0.26), 3.4, 0.5, 1.3, 0, 0);
+      }
     }
     for (const o of this.drones.orbs.items) {
       if (o.life <= 0 || o.back) continue;
@@ -3073,7 +3126,7 @@ export class GameManager {
     const a = rand(TAU),
       u = rand(-1, 1),
       h = Math.sqrt(1 - u * u),
-      r = rand(9, 22);
+      r = rand(12, 30);
     this.fx.spark(
       b.p.x + Math.cos(a) * h * r,
       b.p.y + u * r,
@@ -3100,11 +3153,12 @@ export class GameManager {
     b.age += dt;
     const a = rand(TAU),
       u = rand(-1, 1),
-      h = Math.sqrt(1 - u * u);
+      h = Math.sqrt(1 - u * u),
+      r = b.sun?.r ?? 3;
     this.fx.spark(
-      p.x + Math.cos(a) * h * 3,
-      p.y + u * 3,
-      p.z + Math.sin(a) * h * 3,
+      p.x + Math.cos(a) * h * r,
+      p.y + u * r,
+      p.z + Math.sin(a) * h * r,
       Math.cos(a) * h * 26,
       u * 26,
       Math.sin(a) * h * 26,
@@ -3118,9 +3172,13 @@ export class GameManager {
     );
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceToSquared(p) < 170) this.drones.fizz(o);
     if (Math.floor(was / 0.3) !== Math.floor(b.well / 0.3)) {
-      this.fx.shock(p.x, p.y, p.z, R, 0.5, 1.5, 0.8, 0.2, false);
+      this.fx.shock(p.x, p.y, p.z, R * 0.6, 0.4, 0.5, 0.22, 0.05, false); // faint and well inside its reach: it comes three times a second
+      this.fx.light(p.x, p.y, p.z, 0xffb45a, 240, 0.45); // each burn lights the stone round it
+      b.sun?.flare();
       for (const c of this.targets) {
         if (!c.alive || c.pos.distanceTo(p) - (c.kind === 'core' ? c.rad : 0) > R) continue;
+        // what it burns catches: flames stand up off it
+        for (let i = 0; i < 5; i++) this.fx.spark(c.pos.x + rand(-1.2, 1.2), c.pos.y + rand(-1, 1), c.pos.z + rand(-1.2, 1.2), rand(-2, 2), rand(5, 13), rand(-2, 2), rand(0.3, 0.6), rand(0.14, 0.26), 4.4, rand(1, 2.4), 0.3, -4, 1.5);
         this.shotDir.copy(c.pos).sub(p).normalize();
         this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, c.kind === 'core' ? 5 : 2.6);
       }
@@ -3183,7 +3241,7 @@ export class GameManager {
     if (done.size > 1) this.hud.call(`${done.size} STRUCK`, 'hot');
   }
   explode(b: Bomb) {
-    this.bay.douse(b);
+    this.bay.douse(b, true);
     const R = CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
@@ -3801,6 +3859,7 @@ export class GameManager {
         front && !CALM ? wk * wk * 0.034 * w.k : 0,
       );
     } else rip.w = 0;
+    this.bend(rdt);
     const gu = this.world.grassU;
     gu.uWave.value.z += sdt * 46;
     gu.uWave.value.w = damp(gu.uWave.value.w, 0, 2.6, sdt);
@@ -4268,6 +4327,7 @@ export class GameManager {
       f.uHurt.value = 0;
       f.uRip.value.w = 0;
       this.fx.wind(0, 0, 1);
+      this.bend(rdt);
     } else {
       this.rig.chase(rdt, sdt);
       this.present(rdt, sdt);

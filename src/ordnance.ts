@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { BARRELS, CHARGES, SHELLS } from './layout';
 import { carveGeometry } from './bake';
+import { BlackHole, LittleSun } from './heavens';
 import { PLATE, patinaMaterial } from './patina';
 import { GeoBatch, M, ObjectPool, PropBatch, cyl } from './world';
 import type { VFXPool, WorldBuilder } from './world';
@@ -37,6 +38,14 @@ export class BombBay {
   readonly missiles: ObjectPool<Missile>;
   readonly barrels: Barrel[] = [];
   readonly shells: Shell[] = [];
+  /** One little sun and one black hole are built while the game loads, so their shaders are ready. A second one in the
+      air at once is made when it is thrown, which costs nothing new: it shares the first one's shapes and shaders. */
+  private readonly suns: LittleSun[];
+  private readonly holes: BlackHole[];
+  private readonly sun: () => LittleSun;
+  private readonly hole: () => BlackHole;
+  /** Parts of a burst that come a beat after it starts. */
+  private readonly due: { t: number; go: () => void }[] = [];
 
   constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool) {
     this.fx = fx;
@@ -48,7 +57,17 @@ export class BombBay {
       cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size + spots + seekers, { tint: true }),
       hoops = new PropBatch(scene, new THREE.TorusGeometry(1, 0.07, 5, 28), glow(), size * 2 + spots, { tint: true }),
       rocks = new PropBatch(scene, new THREE.DodecahedronGeometry(1, 0), glow(), size, { tint: true }),
-      darts = new PropBatch(scene, new THREE.ConeGeometry(0.3, 1.7, 4).rotateX(Math.PI / 2), glow(), seekers, { tint: true });
+      darts = new PropBatch(scene, new THREE.ConeGeometry(0.3, 1.7, 4).rotateX(Math.PI / 2), glow(), seekers, { tint: true }),
+      // light laid over the picture, so it can fade to nothing instead of to black
+      light = () => new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+      // the loops of fire that climb off a little sun: half a hoop each
+      arcs = new PropBatch(scene, new THREE.TorusGeometry(1, 0.05, 6, 22, Math.PI), light(), size * 4, { tint: true, order: 2 });
+    // and the two orbits it hangs inside: the bombs' own hoops, grown that big, would be as fat as tree trunks
+    const orbits = new PropBatch(scene, new THREE.TorusGeometry(1, 0.012, 5, 56), light(), size * 2, { tint: true, order: 2 });
+    this.sun = () => new LittleSun(scene, arcs, orbits, fx);
+    this.hole = () => new BlackHole(scene, fx);
+    this.suns = [this.sun()];
+    this.holes = [this.hole()];
     const prop = (batch: PropBatch, tint: THREE.Color) => {
       const p = batch.add();
       p.tint.copy(tint);
@@ -66,6 +85,8 @@ export class BombBay {
       core: prop(cores, CORE),
       hoops: [prop(hoops, HOOP), prop(hoops, HOOP)],
       rock: prop(rocks, ROCK),
+      sun: null,
+      hole: null,
     }));
     const at = CHARGES.map(([x, z, under, up]) => new THREE.Vector3(x, world.ground(x, z, under) + up, z));
     at.push(new THREE.Vector3(world.gate.x, world.gate.y + 20, world.gate.z)); // the gap in the Sun Gate's crown
@@ -142,6 +163,7 @@ export class BombBay {
     }
   }
   reset() {
+    this.due.length = 0;
     for (const b of this.bombs.items) this.douse(b);
     for (const m of this.missiles.items) this.spend(m);
     for (const c of this.charges) c.away = 0;
@@ -185,10 +207,16 @@ export class BombBay {
     b.life = CFG.bombLife;
     b.age = 0;
     b.core.visible = b.hoops[0].visible = b.hoops[1].visible = b.rock.visible = false; // `update` shows what this kind is made of
+    b.sun?.hide();
+    b.hole?.hide();
+    if (kind === 'sun') (b.sun ??= this.suns.pop() ?? this.sun()).begin();
+    else if (kind === 'well') (b.hole ??= this.holes.pop() ?? this.hole()).begin();
   }
-  douse(b: Bomb) {
+  /** Puts a bomb out. With `burst` its sun or black hole plays out its ending; without, it is simply gone. */
+  douse(b: Bomb, burst = false) {
     b.life = 0;
     b.core.visible = b.hoops[0].visible = b.hoops[1].visible = b.rock.visible = false;
+    for (const o of [b.sun, b.hole]) burst ? o?.die() : o?.hide();
   }
   /** Moves one bomb. It leans toward the target it was fired at, but far less than the cannon's bolts do. */
   fly(b: Bomb, dt: number) {
@@ -206,7 +234,10 @@ export class BombBay {
     c.core.visible = c.hoop.visible = false;
   }
   update(dt: number, ahead: number, t: number) {
+    for (let i = this.due.length - 1; i >= 0; i--) if ((this.due[i].t -= dt) <= 0) this.due.splice(i, 1)[0].go();
     for (const b of this.bombs.items) {
+      b.sun?.update(dt); // also after its bomb is spent: the ending outlives it
+      b.hole?.update(dt);
       if (b.life <= 0) continue;
       this.shape(b, ahead);
     }
@@ -306,8 +337,8 @@ export class BombBay {
   /** What each bomb is while it flies and while it hangs. None is another one recoloured:
       swarm  a small bright pod, gone in a blink as it opens
       siege  a lump of dark rock bound with two glowing bands, turning end over end and smoking
-      well   a black speck inside a flat spinning disc of two rings, which widens as it pulls
-      sun    a bright ball inside two slow tilted orbits, throwing off spikes of light
+      well   a black ball inside a flat spinning disc, which opens wide as it pulls (the look is in heavens.ts)
+      sun    a boiling ball inside two slow tilted orbits, throwing off spikes of light and loops of fire (heavens.ts)
       storm  no body at all: a knot of arcs that never holds still */
   private shape(b: Bomb, ahead: number) {
     const p = b.core.position.copy(b.p).addScaledVector(b.v, ahead),
@@ -333,39 +364,33 @@ export class BombBay {
       b.core.visible = true;
       b.core.scale.setScalar(0.75 * born);
       fx.spark(p.x, p.y, p.z, rand(-3, 3), rand(-3, 3), rand(-3, 3), 0.3, 0.12, r, g, bl, 0, 1.5);
-    } else if (b.kind === 'well') {
-      const wide = b.well > 0 ? 1 + (CFG.wellTime - b.well) * 2.4 : 1,
-        spin = a * (b.well > 0 ? 17 : 9);
-      b.core.visible = h0.visible = h1.visible = true;
-      b.core.tint.setRGB(0.08, 0.02, 0.2);
-      b.core.scale.setScalar(0.5 * born * (b.well > 0 ? 1.6 : 1));
-      // both rings in one plane, tipped toward you a little: a disc, not a cage
-      h0.rotation.set(1.15, 0, spin);
-      h1.rotation.set(1.15, 0, -spin * 0.7);
-      h0.scale.setScalar(2 * born * wide);
-      h1.scale.setScalar(1.15 * born * wide);
-      for (let i = 0; i < 2; i++) {
-        // motes riding the disc inward
-        const t = rand(TAU),
-          d = rand(1.2, 2.6) * wide;
-        fx.spark(p.x + Math.cos(t) * d, p.y + Math.sin(t) * d * 0.42, p.z + Math.sin(t) * d * 0.9, -Math.sin(t) * 14, 0, Math.cos(t) * 14, 0.3, 0.09, r, g, bl, 0, 3);
+    } else if (b.kind === 'well' && b.hole) {
+      // a ball of true black in a ring of light, a disc of matter streaming round it, and the sky dimming toward it
+      const hole = b.hole;
+      hole.set(p, a, b.well);
+      for (let i = 0; i < (b.well > 0 ? 3 : 1); i++) {
+        // motes riding the disc round and inward
+        const d = hole.ride(rand(TAU), rand(1.6, 4.6), _to, _side),
+          v = 34 / Math.sqrt(d);
+        fx.spark(_to.x, _to.y, _to.z, _side.x * v, _side.y * v, _side.z * v, rand(0.22, 0.4), rand(0.08, 0.16), r, g, bl, 0, 0);
       }
-    } else if (b.kind === 'sun') {
-      const big = b.well > 0 ? 2.5 * smooth(0, 0.5, b.well) : 1;
-      b.core.visible = h0.visible = h1.visible = true;
-      b.core.scale.setScalar((0.8 + Math.sin(a * 9) * 0.05) * born * big);
-      b.core.rotation.set(0, a * 2, 0);
-      h0.rotation.set(Math.PI / 2 + 0.35, a * 1.3, 0);
-      h1.rotation.set(Math.PI / 2 - 0.5, -a * 0.9, 0.6);
-      h0.scale.setScalar(1.7 * born * big);
-      h1.scale.setScalar(2.3 * born * big);
-      // a spike of light straight out, a few a second
+    } else if (b.kind === 'sun' && b.sun) {
+      // a boiling ball in its corona, inside two slow tilted orbits, throwing off spikes of light and loops of fire
+      const sun = b.sun;
+      sun.set(p, a, b.well);
+      const R = sun.r;
+      // a spike of light straight out from the surface, a few a second
       if (Math.random() < 0.5) {
         const t = rand(TAU),
           u = rand(-1, 1),
-          h = Math.sqrt(1 - u * u);
-        for (let i = 1; i <= 5; i++) fx.spark(p.x, p.y, p.z, Math.cos(t) * h * i * 9 * big, u * i * 9 * big, Math.sin(t) * h * i * 9 * big, 0.3, 0.16 - i * 0.02, r, g, bl, 0, 1);
+          h = Math.sqrt(1 - u * u),
+          x = Math.cos(t) * h,
+          z = Math.sin(t) * h,
+          k = Math.max(R, 2.2) * 3.6;
+        for (let i = 1; i <= 5; i++) fx.spark(p.x + x * R, p.y + u * R, p.z + z * R, x * i * k, u * i * k, z * i * k, 0.3, 0.2 - i * 0.02, r, g, bl, 0, 1);
       }
+      // and while it flies, cinders fall behind it
+      if (b.well <= 0) fx.spark(p.x, p.y, p.z, rand(-4, 4), rand(-4, 4), rand(-4, 4), rand(0.3, 0.6), rand(0.12, 0.22), 4.4, 1.8, 0.3, 6, 1.5);
     } else {
       // storm: a flickering spark at the heart, and two short arcs a frame between points picked afresh each time
       b.core.visible = Math.random() < 0.7;
@@ -386,8 +411,8 @@ export class BombBay {
   }
   /** The detonation. Each bomb ends as a different event, not the same ball of light in another colour:
       siege  the plain big blast: a fireball, a ring along the ground, lumps of rock thrown out and dust left hanging
-      well   nothing flies out. Everything falls in to a point, then two thin jets shoot up and down from it
-      sun    no fireball: it goes out in straight rays, inside one flat ring
+      well   nothing flies out. Everything falls in to a point, then two thin jets shoot up and down from it and slow cinders drift off
+      sun    no fireball: it draws in, turns white and goes out in straight rays inside one flat ring, leaving embers
       storm  a bolt comes down out of the sky onto the spot, and it crackles
       swarm  if it hits before it opens, a small pop */
   burst(p: THREE.Vector3, floor: number, R: number = CFG.bombBlast, kind: BombKind = 'siege') {
@@ -402,27 +427,48 @@ export class BombBay {
       };
     fx.light(p.x, p.y + 1, p.z, BOMBS[kind].light, kind === 'swarm' ? 300 : 620, kind === 'sun' ? 0.9 : 0.6);
     if (kind === 'well') {
-      fx.flash(p.x, p.y, p.z, 7 * big, 0.3, r, g, b);
-      fx.shock(p.x, p.y, p.z, R * 1.1, 0.4, r, g, b); // flat: the disc it was, let go
-      for (let i = 0; i < 110; i++) {
-        const d = ball(_to),
-          far = rand(0.5, 1.1) * R;
-        fx.spark(p.x + d.x * far, p.y + d.y * far, p.z + d.z * far, -d.x * far * 3.2, -d.y * far * 3.2, -d.z * far * 3.2, 0.3, rand(0.1, 0.22), r, g, b, 0, 0);
-      }
+      // first everything falls in, while the dark itself shrinks to a point (heavens.ts)...
       for (let i = 0; i < 70; i++) {
-        const e = i % 2 ? 1 : -1,
-          v = rand(40, 190);
-        fx.spark(p.x + rand(-0.4, 0.4), p.y, p.z + rand(-0.4, 0.4), rand(-2, 2), e * v, rand(-2, 2), rand(0.35, 0.6), rand(0.12, 0.26), r + 1, g + 1, b, 0, 1.2);
+        const d = ball(_to),
+          far = rand(0.4, 0.8) * R;
+        fx.spark(p.x + d.x * far, p.y + d.y * far, p.z + d.z * far, -d.x * far * 3.2, -d.y * far * 3.2, -d.z * far * 3.2, 0.3, rand(0.12, 0.26), r, g, b, 0, 0);
       }
+      // ...and a beat later what it swallowed comes back out as two thin jets, and the disc it was is let go as one flat ring
+      const at = p.clone();
+      this.due.push({
+        t: 0.11,
+        go: () => {
+          fx.flash(at.x, at.y, at.z, 6 * big, 0.16, 2, 1.6, 2.8);
+          fx.shock(at.x, at.y, at.z, R * 1.1, 0.4, r * 0.8, g * 0.8, b * 0.8);
+          for (let i = 0; i < 70; i++) {
+            const e = i % 2 ? 1 : -1,
+              v = rand(25, 150);
+            fx.spark(at.x + rand(-0.6, 0.6), at.y, at.z + rand(-0.6, 0.6), rand(-2.5, 2.5), e * v, rand(-2.5, 2.5), rand(0.35, 0.65), rand(0.14, 0.32), r + 0.6, g + 0.7, b * 0.8, 0, 1.2);
+          }
+          for (let i = 0; i < 30; i++) {
+            // what is left: slow violet cinders, drifting outward and going out one by one
+            const d = ball(_to),
+              v = rand(3, 11);
+            fx.spark(at.x + d.x * 2, at.y + d.y * 2, at.z + d.z * 2, d.x * v, d.y * v, d.z * v, rand(1, 2), rand(0.1, 0.2), r * 0.8, g * 0.6, b, -1.5, 0.8);
+          }
+        },
+      });
       return;
     }
     if (kind === 'sun') {
-      fx.flash(p.x, p.y, p.z, 12 * big, 0.7, 4.4, 4, 3);
-      fx.shock(p.x, p.y, p.z, R * 1.5, 0.7, r, g * 0.7, b * 0.4); // flat
-      for (let n = 0; n < 14; n++) {
+      fx.flash(p.x, p.y, p.z, 8 * big, 0.25, 2.4, 2, 1.1);
+      fx.shock(p.x, p.y, p.z, R * 1.2, 0.5, r * 0.6, g * 0.42, b * 0.24); // flat
+      for (let n = 0; n < 12; n++) {
         const d = ball(_to);
         for (let i = 1; i <= 12; i++)
-          fx.spark(p.x, p.y, p.z, d.x * i * 9 * big, d.y * i * 9 * big, d.z * i * 9 * big, 0.8, 0.26 - i * 0.012, r, g, b * (1 + i * 0.1), 0, 0.5);
+          fx.spark(p.x, p.y, p.z, d.x * i * 7 * big, d.y * i * 7 * big, d.z * i * 7 * big, 0.5, 0.24 - i * 0.012, r, g, b * (1 + i * 0.1), 0, 0.5);
+      }
+      for (let i = 0; i < 36; i++) {
+        // what is left: embers that drift up and cool from gold to red
+        const d = ball(_to),
+          far = rand(1, 5) * big,
+          v = rand(2, 9);
+        fx.spark(p.x + d.x * far, p.y + d.y * far, p.z + d.z * far, d.x * v, d.y * v + 2, d.z * v, rand(1.2, 2.4), rand(0.12, 0.26), 4.2, rand(0.8, 2.2), 0.25, -2.5, 0.7);
       }
       return;
     }
