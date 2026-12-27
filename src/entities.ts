@@ -160,6 +160,12 @@ export class PlayerSkiff {
   veer = 0;
   /** The Scarab's engine, 0 cold to 1 wound up. */
   revs = 0;
+  /** The Needle: how far it is from its station, along the view and across it; the same in the world, for the camera;
+      and how long the stick has been held far enough to move the station. */
+  leadF = 0;
+  leadS = 0;
+  readonly lead = new THREE.Vector3();
+  roamT = 0;
   /** How far the stick was last pushed, 0 to 1, kept for a moment after it comes back: see `step`. */
   private reach = 0;
   private reachT = 0;
@@ -267,6 +273,7 @@ export class PlayerSkiff {
       phantom: CRAFTS.phantom(mats),
       orrery: CRAFTS.orrery(mats),
       dragonfly: CRAFTS.dragonfly(mats),
+      needle: CRAFTS.needle(mats),
     };
     for (const b of Object.values(this.bodies)) this.root.add(b.group);
     this.decoy = new THREE.Mesh(weld(this.bodies.phantom.holo, ['position', 'normal', 'aBary']), hologramMaterial(this.decoyU));
@@ -467,6 +474,8 @@ export class PlayerSkiff {
     this.spool = 0;
     this.veer = 0;
     this.revs = 0;
+    this.leadF = this.leadS = this.roamT = 0;
+    this.lead.set(0, 0, 0);
     this.reach = this.reachT = 0;
     this.pastN = 0;
     this.smoke = 0;
@@ -632,7 +641,7 @@ export class PlayerSkiff {
     this.steer = damp(this.steer, lean, lean ? 11 : 9, dt);
     // drift state
     const leaning = Math.abs(lean) > (inp.analog ? (this.drift ? TOUCH.drift * 0.45 : TOUCH.drift) : 0.1); // a thumb leans on purpose before it drifts
-    if (!this.drift && inp.boost && leaning && this.speed > 15) {
+    if (!this.drift && inp.boost && leaning && this.speed > 15 && st.trait !== 'station') {
       this.drift = true;
       this.charge = 0;
     }
@@ -772,6 +781,21 @@ export class PlayerSkiff {
       f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : pace(wf, f, st.thrust, st.coast), dt);
       s = damp(s, ws, this.drift ? grip : pace(ws, s, FLIGHT.heave, FLIGHT.halt), dt);
       u = damp(u, 0, grip, dt);
+    } else if (st.trait === 'station') {
+      // the Needle: the stick places it rather than pushes it. It keeps a station and sits as far from it as the stick
+      // is held, so a flick is a dart out and letting go is a dart home. A push that is held moves the station as well,
+      // which is how it travels; then it rides closer in, so that stopping is not a long hop back
+      this.roamT = reach > FLIGHT.roam[0] ? this.roamT + dt : 0;
+      const roam = push ? 1 : smooth(FLIGHT.roam[0], FLIGHT.roam[1], reach) * smooth(FLIGHT.roamHold[0], FLIGHT.roamHold[1], this.roamT),
+        arm = (FLIGHT.arm * (this.boosting ? FLIGHT.armBoost : 1) * (1 - FLIGHT.armRoam * roam) * Math.max(reach, 0.05) ** -0.35) / top, // the stick is soft near its middle, and this ship should not be
+        df = clamp((wf * arm - this.leadF) * FLIGHT.snap, -FLIGHT.dart, FLIGHT.dart),
+        ds = clamp((ws * arm - this.leadS) * FLIGHT.snap, -FLIGHT.dart, FLIGHT.dart);
+      this.leadF += df * dt;
+      this.leadS += ds * dt;
+      f = damp(f, wf * roam + df, FLIGHT.bite, dt);
+      s = damp(s, ws * roam + ds, FLIGHT.bite, dt);
+      u = damp(u, 0, grip, dt);
+      this.lead.set(-S * cp * this.leadF + C * this.leadS, sp * this.leadF, -C * cp * this.leadF - S * this.leadS);
     } else {
       f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : braking ? FLIGHT.brake : wf > 0 ? st.thrust : wf < 0 ? st.thrust * 1.2 : st.coast, dt);
       s = damp(s, ws, grip, dt);
@@ -784,7 +808,7 @@ export class PlayerSkiff {
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     this.accel = damp(this.accel, (f - f0) / dt, 8, dt);
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
-    if (wf > 0 && f > 5 && st.trait !== 'glide') {
+    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
       f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80));
     }
@@ -2215,6 +2239,7 @@ export class GhostRacer {
       phantom: hologram('phantom'),
       orrery: hologram('orrery'),
       dragonfly: hologram('dragonfly'),
+      needle: hologram('needle'),
     };
     this.load();
   }

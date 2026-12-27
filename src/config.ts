@@ -66,6 +66,17 @@ export const FLIGHT = {
   orbitKeep: 0.4, // how far off the crosshair a target can slip and still be circled, in radians
   orbitHold: 3, // how eagerly the view is kept on the middle of the circle, per second...
   orbitHoldMost: 0.5, // ...and no faster than this, in radians a second, so aiming away always wins
+  // Needle: the stick places it. It keeps a station and sits as far from it as the stick is held, so a flick is a dart
+  // out and letting go is a dart home. A push that is held moves the station too, and that is how it travels
+  arm: 7.5, // metres from its station at a full push...
+  armBoost: 1.8, // ...and this many times further while it boosts
+  armRoam: 0.5, // share of that reach it gives up while the station is moving, so stopping is not a long hop back
+  snap: 12, // how eagerly it closes on where the stick puts it, per second
+  dart: 95, // and no faster than this, in metres a second
+  bite: 28, // how hard its drive grips: nothing slides
+  roam: [0.5, 0.92], // how far the stick must be pushed before the station starts to move, and to move at full speed
+  roamHold: [0.03, 0.2], // and for how many seconds it must be held, so a quick flick is only ever a dodge
+  seen: 0.5, // share of its reach the camera does not follow, which is what shows the ship moving like the thumb
 };
 /** Turning to face the next target: a double tap on the right, or T. */
 export const FACE = {
@@ -485,6 +496,55 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     rollWindow: 0.45,
     parry: 7.5,
     tint: [1.7, 3.6, 0.9],
+  },
+  needle: {
+    name: 'Needle',
+    relic: 'Rubythroat',
+    glyph: {
+      craft: 'M24 0L25 14L27 18L40 11L42 13L31 24L28 34L24 40L20 34L17 24L6 13L8 11L21 18L23 14Z',
+      relic: 'M24 0L25 11L28 14L44 6L46 10L31 23L29 31L34 40L24 36L14 40L19 31L17 23L2 10L4 6L20 14L23 11Z',
+    },
+    say: 'A tiny skiff behind a long gold needle. It goes where your thumb is: a flick darts it out, letting go snaps it back',
+    tip: ['Needle: goes where your thumb is. Flick to dodge, hold to fly', 'Needle: tap a key to dodge, hold it to fly'],
+    bars: [0.68, 0.27, 0.9],
+    kit: [
+      ['Needles', 'Thin shots that fly out and come home to you, cutting through everything both ways'],
+      ['Swarm', 'Stand-in'],
+      ['Bulwark', 'Stand-in'],
+      ['Long reach', 'Darts nearly twice as far and travels faster'],
+    ],
+    trait: 'station',
+    thrust: 6,
+    surge: 6,
+    coast: 6,
+    ways: [1, 1, 1],
+    glow: [2.9, 2.2, 0.55],
+    cruise: 43,
+    boost: 72,
+    drain: 0.34,
+    grip: 9,
+    driftGrip: 6,
+    hull: 62,
+    cell: 1.1,
+    gun: 'stitch',
+    fireGap: 0.17,
+    overGap: 0.11,
+    reach: 0.36,
+    dmg: 0.9,
+    bolt: [1, 1],
+    bomb: 'swarm',
+    bombName: 'Swarm',
+    bombCool: 9,
+    trick: 'bulwark',
+    trickName: 'Bulwark',
+    tricks: 1,
+    trickCool: 3,
+    drive: 'reach',
+    driveName: 'Reach',
+    rollSafe: 0.4,
+    rollWindow: 0.55,
+    parry: 11,
+    tint: [3.4, 2.6, 0.7],
   },
 };
 

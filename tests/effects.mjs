@@ -3,7 +3,7 @@
    they are the same effect. The pictures are staged close to the lens and slowed down so the shapes can be seen. */
 import { check, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly'];
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
 // a point `d` metres ahead of the lens, `s` to the right and `u` up
 const AT = `(d, s, u) => { const F = game.rig.sight(), e = game.rig.eye.clone(); return e.addScaledVector(F, d).add({ x: F.z * -s, y: u, z: F.x * s }); }`;
 
@@ -46,7 +46,7 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     await fresh(ship);
     const gun = await page.evaluate(() => game.skiff.st.gun);
-    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting') {
+    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch') {
       await page.evaluate(at => {
         const AT = eval(at),
           F = game.rig.sight();

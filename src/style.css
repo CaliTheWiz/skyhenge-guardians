@@ -857,6 +857,10 @@ button:focus-visible {
   background: rgba(120, 168, 255, 0.3);
   color: #d9e6ff;
 }
+.badge.needle {
+  background: rgba(255, 214, 110, 0.24);
+  color: #fff1c4;
+}
 .badge.dragonfly {
   background: rgba(176, 226, 92, 0.24);
   color: #ebfac4;

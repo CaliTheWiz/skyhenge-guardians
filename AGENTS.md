@@ -178,18 +178,13 @@ small on purpose:
 - The owner liked the five creature designs but not as the main ships. They are skins, unlocked by beating the Sky Titan in that
   ship, and they change only the look.
 - No open cockpits or pilots sticking out.
-- **A ship is a craft first. Its creature is only a skin.** On 2026-12-26 a sixth ship, the Tide, was built as a squid
-  all the way through: it swam in squirts, lashed with two whip arms, threw a cloud of ink and caught shots in a web.
-  The owner flew it and turned it down: "I want a spacecraft that stands on its own as a craft and just has a skin of
-  what it is. Like the other vehicles we have are not centered around the skin with their mechanics. It's just a fun
-  skin." So first decide what kind of vehicle a new ship is, as the Arrow is a jet and the Hammer a hovercraft, and give
-  it a gun, bomb, Space move and boost that make sense with no animal in mind. The animal comes last and changes only
-  the look. An earlier round had settled the same thing for looks: a regular ship is a real spacecraft, and ears, limbs
-  and tentacles belong to the skin.
-- The Tide was rebuilt once as a pressure ship (an engine that beat, a boost that launched on letting go, an air cannon,
-  a rolling wall of force) and the owner dropped it altogether, along with a bat. Both are in the history of pull
-  request 10 and nowhere in the game. What is left of that work: the ship picker takes any number of ships in one row,
-  and `src/drafts.ts` holds hulls that only test builds can see (`node tests/drafts.mjs` takes their pictures).
+- **A ship is a craft first. Its creature is only a skin.** First decide what kind of vehicle a new ship is, as the Arrow is
+  a jet and the Hammer a hovercraft, and give it a gun, bomb, Space move and boost that make sense with no animal in mind.
+  The animal comes last and changes only the look: a regular ship is a real spacecraft, and ears, limbs and tentacles
+  belong to the skin. A ship built the other way round, with every move borrowed from one animal, plays as a costume
+  beside the others.
+- An earlier sixth ship, the Tide, was tried that way as a squid and then as a pressure ship, and was dropped. Both are in
+  the history of pull request 10 and nowhere in the game. The ship picker now takes any number of ships in one row.
 - **Every Space move has to send shots back.** One build of the Tide swallowed shots instead, and the test pilot lost
   every fight with the Sky Titan, which is built round staggering it with its own shots returned.
 - The test pilot needs to know how close a new gun likes to fight (`REACH` in `tests/pilot.js`), or it loses in the canyon.

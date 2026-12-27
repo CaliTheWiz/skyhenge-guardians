@@ -740,6 +740,13 @@ export class AudioEngine {
     this.tone('sine', 294, 290, dur, 0.12 * vol, { attack: 0.3, wet: wet + 0.3, pan });
     this.hiss('bandpass', 2400, 2000, dur, 0.07 * vol, 3, wet, pan);
   }
+  /** The Needle's shots: a taut string plucked, low and short, with no hiss in it at all. */
+  stitch() {
+    if (!this.ctx) return;
+    const k = rand(0.97, 1.03);
+    this.tone('sine', 660 * k, 640 * k, 0.09, 0.13, { attack: 0.001 });
+    this.tone('square', 1320 * k, 1300 * k, 0.025, 0.03, { attack: 0.001 });
+  }
   /** The Dragonfly's stingers: a dry, high tick, nothing like the Kestrel's zap. */
   sting() {
     if (!this.ctx) return;
@@ -807,7 +814,7 @@ export class AudioEngine {
     this.tone('sine', 420 + heat * 420, 424 + heat * 424, 0.18, 0.06, { attack: 0.03, wet: 0.4 });
   }
   /** Each ship's boost has its own voice. */
-  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake') {
+  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach') {
     if (!this.ctx) return;
     if (kind === 'afterburner') {
       this.tone('triangle', 1500, 2300, 0.16, 0.1, { wet: 0.5 }); // a falcon's cry
@@ -824,6 +831,10 @@ export class AudioEngine {
     } else if (kind === 'wake') {
       for (let i = 0; i < 5; i++) this.tone('square', 190 + i * 60, 260 + i * 90, 0.06, 0.05, { at: i * 0.035, wet: 0.2 });
       this.hiss('highpass', 5200, 7600, 0.4, 0.14, 1, 0.3);
+    } else if (kind === 'reach') {
+      // a line paid out: two plucks, the second an octave up
+      this.tone('sine', 520, 516, 0.22, 0.2, { attack: 0.001, wet: 0.5 });
+      this.tone('sine', 1040, 1034, 0.3, 0.16, { at: 0.07, attack: 0.001, wet: 0.6 });
     }
   }
   /** Lightning, one leap at a time. */

@@ -43,7 +43,6 @@ import { BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } fro
 import { CANYON, CRYSTALS, POSTS, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import { SkinLocker } from './skins';
-import { DRAFTS } from './drafts';
 import { AetherWarden } from './warden';
 import { BOMBS, BombBay } from './ordnance';
 import { FoePack } from './foes';
@@ -51,6 +50,7 @@ import type { Foe } from './foes';
 import { STATE, StateMachine, VIEW } from './state';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type {
+  Bolt,
   FlightInput,
   GameState,
   Outcome,
@@ -84,7 +84,6 @@ declare global {
   interface Window {
     /** Test handle. Only test builds set it. */
     game?: GameManager;
-    drafts?: typeof DRAFTS;
   }
 }
 /** Phone-sized windows, where the title screen folds its panel away. The same query is in style.css. */
@@ -196,7 +195,8 @@ export class CameraRig {
       s = this.s,
       P = this.eye,
       L = this.look,
-      p = k.view;
+      // the Needle darts about its station, and the lens stays nearer the station than the ship, so the darts show
+      p = k.st.trait === 'station' ? _station.copy(k.view).addScaledVector(k.lead, -FLIGHT.seen) : k.view;
     this.clock += rdt;
     this.dt = sdt;
     const speed = Math.max(0, k.fwd),
@@ -410,6 +410,7 @@ function fillOf(id: string): HTMLElement {
   if (!(e instanceof HTMLElement)) throw new Error(`Empty meter #${id}`);
   return e;
 }
+const _station = new THREE.Vector3();
 const _from = new THREE.Vector3(),
   _dir = new THREE.Vector3();
 const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turret' || c.kind === 'brute';
@@ -440,7 +441,7 @@ const showFail = (text: string) => {
   e.textContent = text;
   e.classList.add('on');
 };
-const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly'];
+const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
 const isChassis = (k: string | null | undefined): k is ChassisId => CHASSIS_IDS.some(id => id === k);
 type Hud = ReturnType<GameManager['makeHud']>;
 export class GameManager {
@@ -744,6 +745,17 @@ export class GameManager {
           // time slows inside a great sphere, and the air ripples
           this.fx.shock(p.x, p.y, p.z, 44, 0.9, r, g, b, false);
           this.wave(p, 0.9);
+        } else if (st.drive === 'reach') {
+          // its reach opens: four short strokes of light out to where it can now dart, left, right, ahead and behind
+          const fl = Math.hypot(d.x, d.z) || 1,
+            fx = d.x / fl,
+            fz = d.z / fl,
+            far = FLIGHT.arm * FLIGHT.armBoost;
+          for (const [ox, oz] of [[fx, fz], [-fx, -fz], [-fz, fx], [fz, -fx]])
+            for (let i = 0; i < 9; i++) {
+              const sp = (far * (i + 1)) / 9 / 0.22;
+              this.fx.spark(p.x, p.y, p.z, ox * sp + v.x, v.y, oz * sp + v.z, 0.22, 0.12, r + 0.8, g + 0.6, b + 0.3, 0, 4);
+            }
         } else {
           // wake: four thin jets, one straight back from each fan, and the trail does the rest
           const fl = Math.hypot(d.x, d.z) || 1,
@@ -1170,7 +1182,7 @@ export class GameManager {
       }
       if (this.photo && this.photoKey(e.code)) return;
       if (this.state === STATE.TITLE) {
-        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code),
+        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
           kinds = CHASSIS_IDS,
           step = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
         if (i >= 0) this.pick(kinds[i]);
@@ -2685,6 +2697,7 @@ export class GameManager {
       s.vel.addScaledVector(this.rig.aim, -3);
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
+    else if (st.gun === 'stitch') this.audio.stitch();
     else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
@@ -3314,10 +3327,32 @@ export class GameManager {
     this.hud.call(this.charges >= CFG.chargeMax ? 'CHARGES FULL' : '+BOMB CHARGE', 'flow');
     this.earn(100);
   }
+  /** A shot that has gone as far as it can. Any other ship's ends there; the Needle's turns for home. */
+  spent(b: Bolt) {
+    if (b.gun === 'stitch' && !b.back) {
+      b.back = true;
+      b.last = null;
+      b.life = 1.5;
+    } else b.life = 0;
+  }
   stepBolts(dt: number) {
     for (const b of this.bolts.pool.items) {
       if (b.life <= 0) continue;
       b.life -= dt;
+      const stitch = b.gun === 'stitch';
+      if (stitch) {
+        // the Needle's shots come home. At the end of their reach they turn round and fly back to wherever the ship is
+        // now, cutting through everything on the way, so where you dart to after shooting is a second aim
+        if (!b.back && b.life <= 0) this.spent(b);
+        if (b.back) {
+          const d = _v1.copy(this.skiff.pos).sub(b.p).length();
+          if (d < 3.2) {
+            b.life = 0;
+            continue;
+          }
+          b.v.copy(_v1).multiplyScalar((CFG.boltSpeed * 1.1 + this.skiff.speed) / d);
+        }
+      }
       if (b.t && b.t.alive) {
         const sp = b.v.length();
         _v1.copy(b.t.pos);
@@ -3341,29 +3376,35 @@ export class GameManager {
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
           dz = az + uz * t - c.pos.z;
         if (dx * dx + dy * dy + dz * dz < reachOf(c)) {
-          b.life = 0;
-          this.hits++;
+          if (stitch) {
+            // it goes on through, and can cut the same thing again only on its way home
+            if (!b.back && !b.last) this.hits++;
+            b.last = c;
+          } else {
+            b.life = 0;
+            this.hits++;
+          }
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
           break;
         }
       }
-      if (b.life <= 0) continue;
+      if (b.life <= 0 || b.back) continue; // on its way home a needle is reeled in through anything but a target
       for (const q of this.bay.barrels)
         if (q.alive && q.p.distanceToSquared(b.p) < 4.5) {
           this.bay.light(q, 0.03);
-          b.life = 0;
+          this.spent(b);
           break;
         }
       for (const h of this.bay.shells)
         if (b.life > 0 && h.hp > 0 && h.p.distanceToSquared(b.p) < 11) {
           this.chip(h, b.dmg);
-          b.life = 0;
+          this.spent(b);
         }
-      if (b.life <= 0) continue;
+      if (b.life <= 0 || b.back) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z)) {
-        b.life = 0;
+        this.spent(b);
         this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }
@@ -3373,7 +3414,7 @@ export class GameManager {
           dx = ax + ux * t - c.x,
           dz = az + uz * t - c.z;
         if (dx * dx + dz * dz < c.r * c.r * 0.72) {
-          b.life = 0;
+          this.spent(b);
           this.fx.hit(ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz);
           break;
         }
@@ -4225,6 +4266,7 @@ export class GameManager {
     }
     if (sdt > 0) this.simulate(sdt);
     this.fx.update(sdt, this.camera);
+    this.bolts.home.copy(this.skiff.muzzle[0]);
     this.bolts.draw(this.acc);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {
@@ -4344,10 +4386,7 @@ const boot = async () => {
     bar.style.transform = `scaleX(${0.5 + k * 0.5})`;
   });
   document.body.classList.add('ready');
-  if (DEBUG) {
-    window.game = game;
-    window.drafts = DRAFTS; // ships still being drawn up; see drafts.ts
-  }
+  if (DEBUG) window.game = game;
   // on a real host, keep a copy for offline play from the home screen (the single-file build has no manifest and skips this)
   if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]'))
     navigator.serviceWorker.register('./sw.js').catch(() => {});

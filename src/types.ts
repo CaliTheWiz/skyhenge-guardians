@@ -22,7 +22,7 @@ export type Outcome = 'win' | 'time' | 'hull';
 
 /* ---------- ships and medals ---------- */
 /** These are what players' saved scores and ghosts carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
-export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly';
+export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle';
 /** The regular craft, or the relic earned with it. */
 export type Skin = 'craft' | 'relic';
 export type RGB = readonly [number, number, number];
@@ -47,8 +47,9 @@ export interface ChassisConfig {
   readonly coast: number;
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
-  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, or free in every direction. */
-  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover';
+  /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
+      or by going where the stick is rather than the way it points. */
+  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station';
   /** One line shown as a run starts in it, for thumbs and for keys. */
   readonly tip: readonly [thumbs: string, keys: string];
   /** Aether colour at cruise. */
@@ -57,7 +58,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -73,7 +74,7 @@ export interface ChassisConfig {
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
   readonly trickCool: number;
-  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake';
+  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach';
   readonly driveName: string;
   readonly rollSafe: number;
   readonly rollWindow: number;
@@ -211,6 +212,8 @@ export interface Bolt extends PoolableEntity {
   gun: ChassisConfig['gun'];
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
+  /** The Needle's shots come home: true once one has turned round. */
+  back: boolean;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;

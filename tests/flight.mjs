@@ -14,7 +14,7 @@ const run = (page, frames) =>
     game.draw();
   }, frames);
 
-const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark' };
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle' };
 
 /** Speed along the view, across it (right is positive) and in total, plus where the view points. */
 const read = page =>
@@ -282,6 +282,27 @@ export default async ({ browser, url }) => {
     check(free && round > 0.8 && b.side > 20 && Math.abs(b.fwd) < 6 && ahead > 30 && ahead < 55, `Halo: with nothing in its sights the stick to the side circles the point ahead (${round.toFixed(1)} rad round in two seconds, ${ahead.toFixed(0)} m away, ${b.side.toFixed(0)} m/s across and ${b.fwd.toFixed(0)} along${free ? '' : ', but something was in its sights'})`);
     await let_go(1);
 
+    // Needle: the stick places it. How far right of where it was is measured in metres, in clear air
+    {
+      const right = (p, q) => (q.x - p.x) * Math.cos(p.yaw) - (q.z - p.z) * Math.sin(p.yaw);
+      await fresh(page, 'needle');
+      await page.evaluate(() => (game.skiff.pos.y += 40));
+      await run(page, 30);
+      const home = await read(page);
+      await stick(1, 0, 8);
+      const out = await read(page);
+      await let_go(30);
+      const back = await read(page);
+      check(right(home, out) > 4 && right(home, back) < right(home, out) * 0.5, `Needle: a flick darts it out (${right(home, out).toFixed(1)} m in an eighth of a second) and letting go snaps it back (to ${right(home, back).toFixed(1)} m)`);
+      const near = await read(page);
+      await stick(0.4, 0, 60);
+      const half = await read(page);
+      await run(page, 60);
+      const still = await read(page);
+      check(right(near, half) > 1.5 && Math.abs(right(half, still)) < 0.3, `Needle: a small push holds it a little way out (${right(near, half).toFixed(1)} m) and it stays there`);
+      await let_go(60);
+    }
+
     // double tap on the empty space to the right
     for (const [name, w, h] of [
       ['sideways', 852, 393],
@@ -408,6 +429,14 @@ export default async ({ browser, url }) => {
     await hold('KeyA', 60);
     b = await read(page);
     check(Math.abs(b.yaw - a.yaw) < 0.01 && b.side < -25, 'Spark, keys: A slides left and leaves the view alone');
+    await fresh(page, 'needle');
+    a = await read(page);
+    await hold('KeyD', 6);
+    b = await read(page);
+    await run(page, 30);
+    const c = await read(page),
+      off_ = q => Math.hypot(q.x - a.x, q.z - a.z);
+    check(off_(b) > 3 && off_(c) < off_(b) * 0.5, `Needle, keys: a tap on D is a dodge (${off_(b).toFixed(1)} m out, then back to ${off_(c).toFixed(1)})`);
     // T turns to the next target, and the level line follows the view
     await page.evaluate(() => game.rig.gaze(2.4, 0.5));
     await run(page, 20);
