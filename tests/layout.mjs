@@ -143,6 +143,9 @@ export default async ({ browser, url }) => {
     await look('warden');
     await page.evaluate(() => game.pause());
     await look('paused');
+    // a message moves as it fades out, so look at the end of it too, not only when a slow computer happens to
+    await page.evaluate(() => document.getElementById('toast').getAnimations().forEach(a => (a.pause(), (a.currentTime = a.effect.getTiming().duration * 0.9))));
+    await look('fading');
     await page.evaluate(() => {
       game.resume();
       game.enterPhoto();

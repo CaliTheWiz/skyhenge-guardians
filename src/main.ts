@@ -4333,18 +4333,19 @@ export class GameManager {
         if (!t) return;
         el.toast.textContent = t;
         if (toastA) toastA.cancel();
+        const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar
         toastA = el.toast.animate(
           [
             { opacity: 0, transform: 'translate(-50%,10px) scale(.9)' },
             { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.12 },
             { opacity: 1, transform: 'translate(-50%,0)', offset: 0.72 },
-            { opacity: 0, transform: 'translate(-50%,-10px)' },
+            { opacity: 0, transform: `translate(-50%,${under ? 0 : -10}px)` },
           ],
           { duration: ms, easing: 'ease-out' },
         );
         // on the shortest screens a boss message takes the goal's line, so the goal steps aside for it
         goalA?.cancel();
-        if (tight.matches && getEl('boss').classList.contains('on'))
+        if (tight.matches && under)
           goalA = getEl('goal').animate([{ opacity: 0 }, { opacity: 0, offset: 0.92 }, { opacity: 1 }], ms);
       },
       update() {
