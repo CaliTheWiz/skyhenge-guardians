@@ -1899,7 +1899,7 @@ export class GameManager {
     if (!this.windTold) this.hud.toast('It is out of breath. Strike now', 2600);
     this.windTold = true;
   }
-  /** Burned by the serpent: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
+  /** Burned by the Guardian: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
   scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {
     const s = this.skiff,
       d = _nose.copy(s.pos).sub(from).setY(0).normalize();
@@ -1955,7 +1955,7 @@ export class GameManager {
       if (i % 4 === 0) this.fx.puff(x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 13, rand(4, 12), Math.sin(a) * 13, rand(1, 1.9), rand(3, 5.5), 0.16, 0.1, 0.1);
     }
   }
-  /** The freed serpent is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
+  /** The freed Guardian is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
   keeperDown() {
     const h = this.keeper.pos,
       s = this.skiff;
@@ -2021,7 +2021,7 @@ export class GameManager {
     const line = say[phase];
     if (line) this.hud.toast(line, 3600);
   }
-  /** The freed serpent struck the core: a short opening for you. */
+  /** The freed Guardian struck the core: a short opening for you. */
   allyStrike() {
     this.warden.stun();
     this.audio.stagger();

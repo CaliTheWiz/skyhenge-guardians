@@ -120,10 +120,10 @@ export default async ({ browser, url }) => {
     let s = await ship(page);
     check(s.y > list[2].y + 2 && s.y < list[2].y + 14, `a ship over a plug stays there, ${(s.y - list[2].y).toFixed(1)} m over the mouth`);
 
-    // the serpent, set free
+    // the Guardian, set free
     await begin(page, 'keeper');
     await run(page, 500);
-    check((await vents(page)).every(v => v.blow === 0), 'they stay plugged while the serpent fights');
+    check((await vents(page)).every(v => v.blow === 0), 'they stay plugged while the Guardian fights');
     await hang(page, 4, 70, 22, await wayIn(page, 4, 70, 22));
     const log = await page.evaluate(() => {
       const k = game.keeper,
@@ -135,7 +135,7 @@ export default async ({ browser, url }) => {
       window.order = order;
       return k.phase;
     });
-    check(log === 'leaving', 'the serpent is set free');
+    check(log === 'leaving', 'the Guardian is set free');
     let shots = 0,
       f = 0;
     for (; f < 900; f += 3) {

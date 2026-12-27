@@ -161,7 +161,7 @@ export default async ({ browser, url }) => {
             s.pos.set(-8, -100, 2);
             s.vel.set(0, 0, 0);
             const e = game.rig.eye,
-              f = k.head.position,
+              f = k.mouth,
               x = f.x - e.x,
               z = f.z - e.z;
             game.rig.gaze(-wrap(Math.atan2(-x, -z) - game.rig.yaw) * 0.3, (Math.atan2(Math.max(f.y, -112) - e.y, Math.hypot(x, z)) - 0.08 - game.rig.pitch) * 0.3);
@@ -176,8 +176,8 @@ export default async ({ browser, url }) => {
       },
       [move, at],
     );
-    await shot(page, `effects-serpent-${move}`);
+    await shot(page, `effects-guardian-${move}`);
   }
-  check(!errors.length, 'effects: every shot, bomb, Space move, boost and serpent attack, and the lava, was set off with no errors ' + errors.join(' | '));
+  check(!errors.length, 'effects: every shot, bomb, Space move, boost and Guardian attack, and the lava, was set off with no errors ' + errors.join(' | '));
   await context.close();
 };

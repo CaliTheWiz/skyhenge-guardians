@@ -177,7 +177,7 @@ export class Vents {
     }
     stone.push(s.build());
   }
-  /** Runes cut in the collar: embers while the vent is plugged, the serpent's own green once it is free. */
+  /** Runes cut in the collar: embers while the vent is plugged, the Guardian's own green once it is free. */
   private runes(scene: THREE.Scene, head: string) {
     const parts: Part[] = [],
       own: number[] = [];
@@ -472,7 +472,7 @@ export class Vents {
       this.u.uSince.value[i] = v.since;
     });
   }
-  /** `push`: whether the serpent is loose and the plugs are about to go. `ship`: flying slabs shrink away from it. */
+  /** `push`: whether the Guardian is loose and the plugs are about to go. `ship`: flying slabs shrink away from it. */
   update(dt: number, push: boolean, ship: THREE.Vector3) {
     if (!this.shut) return;
     this.strain = clamp(this.strain + (push ? dt / 1.6 : -dt), 0, 1);

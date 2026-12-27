@@ -1,6 +1,6 @@
 /* SKYHENGE WARRIORS / story.ts
-   Why you are here, told before the first run in five shots of the real world: the serpent flying free, the Titan,
-   the serpent in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
+   Why you are here, told before the first run in five shots of the real world: the Guardian flying free, the Titan,
+   the Guardian in chains, a crystal, your ship. One tap, click or key ends it. Also the words over the last shot of a won run. */
 import * as THREE from 'three';
 import { BOSS, CFG, NICK, lerp, smooth } from './config';
 import { START_Z, riverA } from './layout';
@@ -32,7 +32,7 @@ const park = (g: GameManager, x: number, y: number, z: number) => {
 };
 const SHOTS: readonly Shot[] = [
   {
-    // the serpent as it was: no shackles, and the sky open. Nothing to read yet
+    // the Guardian as it was: no shackles, and the sky open. Nothing to read yet
     text: '',
     sec: 2.2,
     set: g => {
@@ -42,11 +42,12 @@ const SHOTS: readonly Shot[] = [
     },
     lens: (g, k, eye, at) => {
       const p = g.keeper.pos;
-      eye.set(lerp(-34, -44, k), 98, 300);
-      at.set(p.x + 6, p.y - 5, p.z);
+      // from ahead of it and to one side, far enough off for the whole of it, wing to tail
+      eye.set(p.x - lerp(64, 52, k), p.y + lerp(4, 9, k), p.z + 74);
+      at.set(p.x - 5, p.y - 1, p.z);
     },
-    fov: 50,
-    wide: 44,
+    fov: 48,
+    wide: 54,
   },
   {
     // the Titan climbs into place as the sky goes dark. Its arrival takes 3.3 seconds, and the fight would begin after that
@@ -82,8 +83,8 @@ const SHOTS: readonly Shot[] = [
     },
     lens: (g, k, eye, at) => {
       const h = g.keeper.pos;
-      eye.set(lerp(30, 24, k), CFG.lavaY + 15, lerp(6, 0, k));
-      at.set(h.x, Math.max(h.y, CFG.lavaY + 6) - 5, h.z);
+      eye.set(lerp(50, 44, k), CFG.lavaY + 20, lerp(32, 26, k));
+      at.set(h.x, Math.max(h.y, CFG.lavaY + 10) + 7, h.z);
     },
     fov: 50,
     wide: 40,

@@ -16,7 +16,7 @@ import { SHOTS, build, openBrowser, openGame, serve } from './lib.mjs';
 /** ship: x, z, yaw and height above the ground. eye and at: where the camera is and what it looks at (rel: measured
     from the ship).
     chase: the game's own camera, as in play. near: a height close to the ground meant, where islands sit over one another.
-    keeper: head position and heading, to bring the Gatekeeper into the picture. deep: the fight in the canyon. */
+    keeper: head position and heading, to bring the Sky Guardian into the picture. deep: the fight in the canyon. */
 export const VIEWS = {
   gate: { ship: [6, 62, 0.1, 5], eye: [15, 9.5, 84], at: [0, 13, 3], fov: 52 },
   ruins: { ship: [-33, 30, 2.2, 2.2], eye: [-22, 4.6, 34], at: [-39, 5.5, 14], fov: 50 },
@@ -35,7 +35,7 @@ export const VIEWS = {
   keeperFight: { play: ['keeper', 420] },
   wardenFight: { play: ['warden', 520] },
   // look: after playing, the camera goes to an offset from something in the game and looks at it
-  serpent: { play: ['keeper', 420], look: ['game.keeper.pos', [13, 4, 20], 50] },
+  guardian: { play: ['keeper', 420], look: ['game.keeper.pos', [13, 4, 20], 50] },
   warden: { play: ['warden', 300], look: ['game.warden.root.position', [24, 4, 36], 55] },
   foe: { play: ['islands', 240], look: ['(game.foes.list.find(f => f.alive && f.kind !== "turret") ?? game.foes.list.find(f => f.alive)).pos', [4.5, 1.6, 6.5], 50] },
   turret: { play: ['islands', 240], look: ['game.foes.list.find(f => f.alive && f.kind === "turret").pos', [4.5, 2.4, 6.5], 50] },
@@ -86,22 +86,17 @@ const pose = v => {
     for (const p of k.plates) p.hp = 1;
   } else {
     game.world.seal(!!v.sealed, true);
-    if (v.keeper) k.lay(...v.keeper);
-    else k.lay(0, 110, 400, 1, 0, 0);
+    if (v.keeper) (k.roam(), k.lay(...v.keeper));
   }
   s.reset(x, z, yaw, v.deep ? -60 : (v.near ?? 60));
   s.pos.y = s.mark.y = (v.deep ? -137 : game.world.ground(x, z, v.near ?? 60)) + up;
-  const keep = [k.pos.clone(), k.dir.clone(), k.trail.slice(), k.first];
+  const keep = k.k.at.clone();
   for (let i = 0; i < (v.chase ? 90 : 3); i++) {
     game.tick(1 / 60);
-    k.pos.copy(keep[0]);
-    k.dir.copy(keep[1]);
-    k.trail.set(keep[2]);
-    k.first = keep[3];
+    k.k.at.copy(keep);
     s.pos.set(x, s.mark.y, z);
     s.vel.set(0, 0, 0);
   }
-  k.pose(0);
   const c = game.camera;
   if (v.chase) {
     game.world.lightAt?.(s.pos);

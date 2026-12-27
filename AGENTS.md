@@ -196,7 +196,7 @@ purpose:
   on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
 - Enemies and the Sky Guardian are stone and don't burn. The test pilot keeps 9 m over lava (`HOT` in `tests/pilot.js`)
   and `play` fails if it burns more than a few times, because that means its way through the canyon got worse.
-- **It must not make the Sky Guardian's fight a wall.** The serpent flies no lower than about 20 m over the lava, so chasing
+- **It must not make the Sky Guardian's fight a wall.** It flies no lower than about 20 m over the lava, so chasing
   it is safe, but on foot it goes low. A pilot made clumsy on purpose (wobbly aim, no dodging, knows nothing about lava,
   keeps below its target) freed it 12 times out of 12, taking about one burn a fight and never more than four. Try the same
   again after changing either one.
@@ -231,12 +231,12 @@ purpose:
 
 ### Volcanic vents
 
-- **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the serpent was free came out of
+- **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the Guardian was free came out of
   nowhere, and pale green air didn't belong over lava. Now each one has a stone chimney that is there from the start, stopped
   with a plug, so you see early on that something is shut and learn later what opened it. All of it is in `src/vents.ts`.
 - **What you see says what it does.** Plugged: dark slabs with fire in the cracks, embers spat out of them, runes that smoulder
-  orange. Freeing the serpent makes the plugs shake and groan; the vent it leaves over blows as it passes, and the rest follow, the
-  nearest first. Open: runes in the serpent's green and a column of fire that cools to the same green where the wind takes over.
+  orange. Freeing the Guardian makes the plugs shake and groan; the vent it leaves over blows as it passes, and the rest follow, the
+  nearest first. Open: runes in the Guardian's green and a column of fire that cools to the same green where the wind takes over.
 - **They must not be taken for the steam and smoke**, which are only scenery. Those are soft puffs that drift. A vent has a stone
   mouth, a straight column with threads winding up it, and reaches the clouds.
 - The column is laid over the picture as well as added to it. Light alone was lost against the lava behind it.
@@ -253,70 +253,57 @@ purpose:
 - The first mini boss didn't suit the game's look. The Sky Guardian replaced it: a carved stone sky dragon that you free from
   its shackles rather than kill, and that comes back to help in the last fight.
 - **The Sky Guardian has to look regal and captive at the same time.** The guardian is white
-  marble, gold and turquoise feathers, with runes of cool light running down it. What holds it belongs to the last boss and
+  marble, gold and turquoise, with runes of cool light running down it. What holds it belongs to the last boss and
   is its opposite: spiked collars and chains cut out of the void, which are near black with stars showing through,
-  and carry the pink crystals you shoot. `src/serpent.ts` is the look, `src/serpentfire.ts` its breath and lava, and
-  `src/keeper.ts` decides what it does and where it can be hit.
-- **Its build is a dragon's** (`BUILD`): a slim neck, deep shoulders and chest, a waist, hips and a long thin
-  tail, with legs at the shoulders and hips. An even tube read as a snake however it was dressed.
-- **Nothing on it may move at a constant rate or stop dead.** Its course and its gaze gather into a turn and ease out of it
-  (`swing`). The spine (`drape` in `src/keeper.ts`) does follow the head, but corners are rounded off, a wave runs back along
-  it, each part leans where the head leaned, each wingbeat lifts the chest, and weight carries the tail wide. The joints of a
-  wing swing one after another and fold on the way up, and it beats a few times and then glides. Following the head's path
-  exactly looked like a train on rails.
-- Looking straight up along its own crown leaves the head no roll to keep, and it starts every fight that way, coming up out
-  of the lava. `face` has to handle that case, or the head stays skewed for good.
-- Each collar pins down one part, so breaking it gives something back you can see: the crest of its neck, the great wings,
-  the lesser wings, the tail fan. The last target is the tight collar at its neck,
+  and carry the pink crystals you shoot. `src/dragonskin.ts` is its body, `src/dragon.ts` how the body moves,
+  `src/shackles.ts` what holds it, `src/serpentfire.ts` its breath and lava, and `src/keeper.ts` decides what it does and where it
+  can be hit.
+- **It is one body, not a chain of parts.** The hide is a single skin drawn round a solid shape (`hide`, `nets` in
+  `src/dragonskin.ts`) from nose to the blade at the tip of its tail, bent by one skeleton. A body assembled from rows of pieces
+  showed every joint between them, however well each piece was made. `BUILD` is the trunk's outline.
+- **Everything hangs from the chest.** `keeper.ts` moves and turns the chest and says what the moment calls for (`Drive`); the
+  hips, neck, tail, wings and legs are each worked out from that, every frame, through springs. No part follows the path another
+  part took: that read as a train on rails, and when the leader hesitated the rest piled up on it. No joint bends far and the neck
+  and the tail each have a limit to their whole bend, so it cannot fold up into a ball wherever it is sent.
+- **It settles a whole flight before it leaves, and then flies it** (`chart` in `src/keeper.ts`, `Course` and `judge` in
+  `src/course.ts`). It draws a couple of hundred ways to a few places it could go, throws out those that pass too near rock or turn
+  tighter than it can, and takes the best one to the end. Nothing decides again on the way. A creature steering by the moment can
+  be caught between two wishes, and then it dithers.
+- **Every move ends in another** (the modes in `src/keeper.ts`): under, rise, hold, cross, then dive back under, or land, climb,
+  stand and spring off again. Lunge and breach end in the lava. To check a change, fly long fights with nobody steering them and
+  look for a mode that outstays its welcome, the head or tail coming near the chest, and the chest inside rock.
+- **Its claws and its face carry the feeling.** Every toe has three joints on springs that don't match (`TOES`, `grip`), so a
+  paw spreads wide while it winds up, clenches as it lets go, arches on rock, and kneads the air when it has nothing to do. The legs
+  answer each stroke of the wings and every change of speed. The eyes have slits and lids, and find you before the head does;
+  the brows, the lips and the jaw show what is coming. `tense` and `snap` in `Drive` run through all of it, from brow to claw.
+- **Its material is its own, and a lean one.** Attacking, it comes close enough to fill half of an upright phone. In the patina that
+  the island stone wears it was a third of the cost of drawing the picture, for moss, wear and baked light that never showed on it.
+  The same goes for its fire: one wall of the cone is drawn, not both.
+- Each collar pins down one part, so breaking it gives something back you can see. The last target is the tight collar at its neck,
   whose crystal stands up behind the head, between the horns, so that it shows over the brow when it faces you. A shackle
   round the face was tried and hid the face. When it bursts, the guardian's own gold crown stands up again
   and the ruff opens round its face. **The ruff stays clamped shut until then, even in attacks, and rests wide open ever
   after**: that is what fills the place of the crystal and shows it was held.
-- **The chains are simulated, not animated** (`Rope` and `swing`). They hang from each collar to the next,
+- **The chains are simulated, not animated** (`src/shackles.ts`). They hang from each collar to the next,
   lie over its body and whip when it lunges. **Every chain is fastened at both ends**: a trailing end says it already got
   away. When a collar breaks, its chains drop at both ends, so none is left hanging. Chains that ran out from the collars
   to something in the arena were tried too, and were clutter: linking ring to ring already says it is held.
-  Shackles shaped like stone hands were tried and dropped: they read as part of the serpent, not as something holding it.
-- **Being set free has a beat of its own** (`AWAKE`): it draws itself up while the ruff unfolds feather by feather, the bends
-  ease out of its body (`uncoil`), and then it springs away over your head and comes round to its way out in one wide, level
-  sweep. The body is 117 m long and goes wherever the head went, so any way out that dips, loops or turns back lays it over
-  itself in a knot. It always turns to the side, gathers pace slowly, and turns no tighter than its speed allows. It must
-  still pass over the first vent on its way.
-- **Rock is solid to it** (`rock` in `src/keeper.ts`): the head keeps clear of the canyon floor, the shelves and the pillars,
-  and every part of the body that would pass through one is pushed out. Its wings are not, because folding them round rock
-  looked worse than letting a feather through.
-- **It goes on foot as well as by air** (the `crawl` mode). About half its journeys between attacks go like this: it flies in
-  and lands, walks to the foot of a pillar, climbs straight up with its belly to the rock, holds the edge with its front claws
-  while it roars and looks round, and springs back into the air for a short flight.
-- **Its weight must show from where you fly.** These are what made a climb read as one, and each was wrong at first:
-  - A foot stays where it was put down until the body has gone past it (`tread` in `src/serpent.ts`), and the paw bends to the
-    rock, over an edge too. Claws are set on the pillar as it is drawn (`Collider.faces`), because the round shape used for
-    hits stands a metre or two off it.
-  - No part of a leg goes through rock, with or without a hold on it (`walk`): on its way out of the lava the legs hung
-    through the bank.
-  - It bends up on to the pillar in one wide curve, from neck to hips (`slope`, `CURVE` in `src/keeper.ts`). Following the
-    ground and then the wall put the whole turn in one joint.
-  - It goes straight up. Wound round the pillar, its legs and wings were a tangle and half of it was always hidden.
-  - You see it from the side: `scale` picks the side of the pillar that puts it in profile and you in front of it.
-  - It climbs only where all of it has something to stand on (`climbs`): broad pillars, tall enough, with level, open, dry
-    ground in front for the length of its body. There are few of those. Do not add others by relaxing the test.
-  - The wings stay half folded, and the tail lies on the ground until it is drawn up.
-- **You see a landing and a take-off coming, and both have weight** (`drop`, `strike`, `spring` and `push` in `src/keeper.ts`).
-  Gliding down on to the ground and off the pillar again gave no sign of either.
-  - Landing: over the spot the wings are thrown up to brake, the head looks down and the legs reach (`BRAKE`). Then the whole
-    body falls at once, front feet and hind feet hit one after the other, and it sinks and recovers on a spring (`squat`)
-    before it walks. Where the shore is too narrow for that it glides in with its wings up, and lands more softly.
-  - Take-off: it crouches for a second with its wings opening and rock giving way under its claws (`SPRING`), then leaps up and
-    out on one downstroke, and the edge comes away.
-  - Dust and chips are lighter than the rock (`DUST`, `CHIP`), or they can't be seen against it. The shake fades with distance.
-- A climb takes the place of a flight and is your time to chase and shoot: it does not attack from the rock,
-  except that in the last phase it spits once from the top, as it does when it flies past. A pilot that aims a third of the time and
-  never dodges frees it in about 170 s, against 178 s before it could climb, for a little less damage. The shackles were
-  made tougher (`keeperPlate`) to stay that close, because they are easier to hit on a body that holds still. Every fight has
-  at least one climb.
+  Shackles shaped like stone hands were tried and dropped: they read as part of the animal, not as something holding it.
+- **Being set free has a beat of its own**: it draws itself up while the ruff unfolds from the top down each side, then springs away and
+  goes up through the clouds in one wide sweep (`escape`). It must still pass over the first vent on its way.
+- **Rock is solid to it** (`src/crags.ts`): flights are planned round the floor, the shelves and the pillars, and feet and tail are
+  kept out of them. `near` measures to the pillars as they are drawn (`Collider.faces`), because the round shape used for
+  hits stands a metre or two off, and a claw has to be seen to touch. Its wings are not kept out, because folding them round rock
+  looked worse than letting a tip through.
+- **It goes on foot as well as by air.** Some of its flights end on level ground, on top of a pillar, or on the side of one, which it
+  climbs straight up in profile to you and then stands on. There are few pillars broad and low enough (`tops`); do not add others by
+  relaxing the test. A foot stays where it was put down until the body has gone past it.
+- **You see a landing and a take-off coming, and both have weight.** Landing, the wings are thrown up to brake, the legs reach, and the
+  whole body falls the last of the way at once and sinks on its legs. Taking off, it crouches with its wings opening, then leaps on
+  one downstroke. Dust and chips are lighter than the rock, or they can't be seen against it.
 - Its shackles are the Titan's void and its crystals the Titan's crystal (`GL_VOID` and `gemMaterial` in `src/titan.ts`), so a
   change to those changes both bosses. The violet edge is there so a black chain can be read against black rock.
-- **In the last fight the freed serpent helps from about 200 m out**, circling and sending a stream of pale light into the
+- **In the last fight the freed Guardian helps from about 200 m out**, circling and sending a stream of pale light into the
   boss. Close in, it hid the boss and got in the way of shots. The help itself (`allyStrike`) is worth what it was.
 - **The Sky Guardian has no path.** It used to swim one fixed oval and fire from its brow, which made every fight the same
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
@@ -330,7 +317,7 @@ purpose:
   all gone: they are the time to chase it. Quicker, denser attacks made it a wall for anyone slower than the test pilot, so
   try a change here with a pilot that aims badly and doesn't dodge.
 - It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
-- The test pilot frees it in 39 to 57 seconds. It took about 16 with the old serpent. A person will take a good deal longer.
+- The test pilot frees it in 39 to 57 seconds. It took about 16 when it swam one fixed path. A person will take a good deal longer.
 - The Void Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
 ### The void
@@ -371,7 +358,7 @@ materials and the shapes they share.
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
-  | Sky Guardian | | Gatekeeper, the serpent | `keeper` | |
+  | Sky Guardian | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
 
 - A name players read lives in one place: `name`, `relic` and `tip` in `CHASSIS_CONFIGS`, and `BOSS`, both in
