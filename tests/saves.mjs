@@ -129,7 +129,9 @@ export default async ({ browser, url }) => {
   r = await now();
   check(r.kept === null && (await page.evaluate(() => game.best.time)) === 200, 'winning clears the run, and a continued one sets no best time');
   check(/one go/.test(await text('sSay')), 'and the end screen says why');
-  await page.click('#hangar');
+  await page.waitForTimeout(900); // the medal lands
+  await shot(page, 'saves-won');
+  await page.evaluate(() => document.getElementById('hangar').click());
 
   // three saves
   await page.click('#slots');
