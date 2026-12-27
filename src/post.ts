@@ -5,6 +5,15 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 
+/** For any pass that spreads one pixel over many, such as glow. A pixel that came out as no number at all is read as black and
+    the rest are held in range, or a single bad one is smeared across the whole screen and blacks it out. It looks at the
+    bits because phones are allowed to optimise away isnan(), and clamp() may hand a bad value straight through. */
+export const SANE = /* glsl */ `
+  vec3 sane(vec3 c){
+    uvec3 e = floatBitsToUint(c) & 0x7f800000u;
+    return any(equal(e, uvec3(0x7f800000u))) ? vec3(0.) : clamp(c, 0., 64.);
+  }
+`;
 const QUAD_VERT = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
 /** Shafts of light around the sun. Whatever stands toward the sun shows the lens its dark side, so "as bright as open sky"
@@ -35,6 +44,7 @@ export class SunShafts extends Pass {
         uniform vec2 uSun;
         uniform float uAsp, uCut;
         varying vec2 vUv;
+        ${SANE}
         void main(){
           vec2 d = uSun - vUv;
           float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
@@ -42,7 +52,7 @@ export class SunShafts extends Pass {
           for (int i = 0; i < ${taps}; i++) {
             float t = (float(i) + jit * .35) / ${taps}.; // a little jitter hides the steps; much of it shows as grain once the small buffer is stretched
             vec2 uv = vUv + d * t;
-            vec3 c = texture2D(tDiffuse, clamp(uv, .002, .998)).rgb;
+            vec3 c = sane(texture2D(tDiffuse, clamp(uv, .002, .998)).rgb);
             float open = smoothstep(uCut, uCut * 1.7, max(c.r, max(c.g, c.b)));
             vec2 q = (uv - uSun) * vec2(uAsp, 1.);
             sum += min(c, vec3(3.)) * open * exp(-dot(q, q) * 2.6) * (1. - t * .5);

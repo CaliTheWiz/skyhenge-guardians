@@ -215,7 +215,7 @@ export class Yard {
         varying vec3 vN,vV;
         void main(){
           float f=abs(dot(normalize(vN),normalize(vV)));
-          float q=max(1.-vZ,0.);
+          float q=clamp(1.-vZ,0.,1.); // along the rim of a cone seen edge on, vZ can come in far below zero, and q is raised to the 7th
           gl_FragColor=vec4((uC*q*q*.62+vec3(.42)*pow(q,7.))*pow(f,1.6),1.);
         }
       `,

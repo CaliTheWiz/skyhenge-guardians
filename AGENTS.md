@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways |
-| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, and none flashes at any of a spread of angles |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, intro, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
@@ -686,6 +686,14 @@ materials and the shapes they share.
 - **Patina shaders are shared by key.** `patinaMaterial` compiles one program per key (`still`, `fade`, `mesh`, `prop`,
   `crystal`), not per material. A new key is a new program on every phone.
 - **A patina material expects vertex colours.** Pass `vertexColors: false` for a mesh that has none, or it draws black.
+- **One bad pixel can black out a phone.** The glow pass spreads every pixel over the whole screen. Turned to a rare angle, a
+  ship's canopy caught the sun so squarely that the light came out tens of thousands of times too bright, then as no number
+  at all. A computer drew a flash with a dark dot in it; an iPhone's graphics may pass such a pixel on, which turns the whole
+  picture black. So the sun's reflection is capped on every lit material (`GLINT` in `src/patina.ts`), and the passes
+  that spread light read the picture through `sane` (`src/post.ts`). A new pass that blurs or gathers light needs it too.
+  - **Values run past their ends along a facet's rim.** Edges are smoothed by drawing partly outside the triangle, so a value
+    that is 0 to 1 at the corners can arrive far outside that range when the facet is nearly edge on. Clamp it before raising
+    it to a power: the engine flames flashed for want of it.
 - **A spark with no speed was not drawn.** Sparks are stretched along the way they move, and one standing still had no
   direction, so it vanished. That hid the flankers' wing threads from the day they were written. Fixed in `VFXPool.update`.
 - **A rhythm is counted up, never the clock times a rate that changes.** The ray skin's wing beat was `time * (rate that
