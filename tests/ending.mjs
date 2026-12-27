@@ -21,7 +21,7 @@ export default async ({ browser, url }) => {
         }, [size.insets?.left ?? 0, size.insets?.bottom ?? 0]);
     check(!(await words()).on, `${name}: no last words before there is an end`);
     await page.evaluate(() => {
-      game.checkpoint = { score: 0, at: 'warden' };
+      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'warden' };
       game.start(true);
       for (let i = 0; i < 240; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
       game.win();

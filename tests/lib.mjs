@@ -100,14 +100,23 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
     }, seed);
+  if (debug && !tunnel)
+    // done as the game hands itself over, so that it holds after a reload as well
+    await page.addInitScript(() => {
+      let made;
+      Object.defineProperty(window, 'game', {
+        configurable: true,
+        get: () => made,
+        set: g => {
+          const start = g.start.bind(g);
+          g.start = (carry = false) => start(carry, true);
+          made = g;
+        },
+      });
+    });
   await page.goto(url + (debug ? '#debug' : ''));
   await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0);
   if (debug) await page.waitForFunction(() => window.game);
-  if (debug && !tunnel)
-    await page.evaluate(() => {
-      const start = game.start.bind(game);
-      game.start = (carry = false) => start(carry, true);
-    });
   return { page, context, errors };
 };
 /** Plugs in a make-believe Xbox controller. `set` says what is held down: { b: [button numbers], l: [x, y], r: [x, y] }, with
