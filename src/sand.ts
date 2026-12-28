@@ -66,6 +66,9 @@ export class Sandhenge {
   /** How far along the ship was a moment ago, before the race, and whether it has gone by outside the ring. */
   private was = IN;
   private missed = false;
+  /** Four bars of light round the opening that a roll would go through now, and how bright they are. */
+  private readonly frame = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  private lit = 0;
 
   constructor(
     private readonly world: WorldBuilder,
@@ -75,6 +78,10 @@ export class Sandhenge {
     const g = this.gorge;
     g.root.visible = false;
     world.scene.add(g.root);
+    for (const o of this.frame) {
+      o.visible = false;
+      g.root.add(o);
+    }
     this.raiders = new Raiders(g, world.scene, fx, audio);
     this.sting = new Sting(g, fx, audio);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: q.drop ? 'tooth' : 'door', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: q.drop ? 30 : 42, alive: false, sh: 0, hp: 1, hit: 0 }));
@@ -133,7 +140,7 @@ export class Sandhenge {
     this.was = IN;
     this.missed = false;
     this.place = this.seen = 1;
-    this.chain = this.hitT = this.towT = this.dark = 0;
+    this.chain = this.hitT = this.towT = this.dark = this.lit = 0;
     this.fell.length = 0;
     this.shot.clear();
     g.reset();
@@ -271,6 +278,7 @@ export class Sandhenge {
     this.shade(dt);
     this.answer(dt, game);
     this.arrows(game);
+    this.thread(dt, game);
     // the hollow of air behind a raider
     const tow = this.state === 'race' ? this.raiders.tow : 0;
     g.tow = tow;
@@ -347,6 +355,52 @@ export class Sandhenge {
       p = this.gorge.place(s, (Math.random() < 0.5 ? -1 : 1) * (c.w + rand(4, 42)), rand(8, 40), _p);
     this.fx.puff(p.x, p.y, p.z, rand(-3, 3), rand(-9, -3), rand(-3, 3), rand(0.9, 1.7), rand(1.4, 3), 0.88, 0.64, 0.4);
   }
+  /** A roll. In front of an opening it goes through that, and says so by giving true. */
+  roll(game: GameManager) {
+    const g = this.gorge,
+      was = g.thread;
+    if (!g.roll(game.lean)) return false;
+    if (!was) {
+      this.lit = 0.9;
+      this.audio.whoosh(0.4);
+      game.rig.punch(3);
+    }
+    return true;
+  }
+  /** Lights the opening that is lined up, and draws the wind off the wing tips on the way through it. */
+  private thread(dt: number, game: GameManager) {
+    const g = this.gorge,
+      q = g.thread ?? g.aim(),
+      k = game.skiff,
+      near = q ? q.w.s - q.w.deep / 2 - g.along : 0;
+    // it goes out as you get there: what there is to look at then is the ship
+    this.lit = damp(this.lit, q ? (g.thread ? 0.55 : 0.32) * smooth(6, 26, near) : 0, near < 26 ? 14 : 9, dt);
+    for (const o of this.frame) {
+      o.visible = this.lit > 0.02;
+      o.material.color.setRGB(2.4 * this.lit, 1.5 * this.lit, 0.45 * this.lit);
+    }
+    if (!q) return;
+    const { h, w, lane } = q,
+      lo = Math.max(h.b0, 0),
+      s = w.s - w.deep / 2 - 1.1,
+      yaw = lane.at(w.s).yaw,
+      put = (i: number, a: number, b: number, x: number, y: number) => {
+        const o = this.frame[i];
+        lane.place(s, a, b, o.position);
+        o.position.y += lane.at(w.s).y - lane.at(s).y; // the wall stands square, whatever the floor does
+        o.rotation.y = yaw;
+        o.scale.set(x, y, 0.3);
+      };
+    put(0, h.a0 - 0.35, (lo + h.b1) / 2, 0.45, h.b1 - lo + 1.1);
+    put(1, h.a1 + 0.35, (lo + h.b1) / 2, 0.45, h.b1 - lo + 1.1);
+    put(2, (h.a0 + h.a1) / 2, h.b1 + 0.35, h.a1 - h.a0, 0.45);
+    put(3, (h.a0 + h.a1) / 2, lo - 0.35, h.a1 - h.a0, 0.45);
+    if (!g.thread || !k.weave || k.weave.mix < 0.3) return;
+    for (const m of k.vent) {
+      _p.copy(m).sub(k.pos).multiplyScalar(1.5).add(k.pos);
+      this.fx.spark(_p.x, _p.y, _p.z, k.vel.x * 0.35, k.vel.y * 0.35, k.vel.z * 0.35, 0.32, 0.13, 3, 2, 0.7, 0, 1);
+    }
+  }
   /** What the canyon says the ship has run into, or found a way through. */
   private answer(dt: number, game: GameManager) {
     const g = this.gorge,
@@ -386,7 +440,7 @@ export class Sandhenge {
         d.o.visible = false;
         return;
       }
-      d.o.visible = true;
+      d.o.visible = !(g.thread && gap < 26); // nothing in front of the ship as it goes in
       const k = 0.75 + 0.35 * Math.sin(now * 7 - i);
       d.o.tint.setRGB(3.1 * k, 1.75 * k, 0.32 * k);
       if (!mine || gap > 3) return;
@@ -398,8 +452,9 @@ export class Sandhenge {
       }
       this.chain++;
       fill(s, 0.16);
-      s.kick(clamp(0.45 + this.chain * 0.05, 0, 0.9));
       this.audio.surge(this.chain);
+      if (g.thread) return; // the way out of the opening gives the push
+      s.kick(clamp(0.45 + this.chain * 0.05, 0, 0.9));
       game.rig.punch(4);
       const p = d.o.position;
       for (let j = 0; j < 20; j++) {

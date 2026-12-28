@@ -469,6 +469,12 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   seconds: flats, mesa, needles, cavern, great hall, shaft, plateau, slot canyon, flats. Keep the turns, and keep some height in them.
 - **There is always something to use, not only to dodge**: tornadoes that whirl a ship forward, the wave over the scorpion's back,
   sand to skim for boost, the air in the shaft, teeth of the roof to shoot down on a raider. What the desert does, it does to the raiders too.
+- **A roll in front of an opening goes through it** (`aim`, `roll`, `path` and `turning` in `src/gorge.ts`), in every ship, whatever its own Space move does: a hop to
+  the side there looked wrong and hit the wall. It can begin about a second before the wall (`REACH`), if the ship is headed for the opening or
+  nearly so, and `aim` lights the frame of the one it would take. The path is a curve that ends level in the middle of the opening, the ship
+  keeps its speed, and the stick has it back as soon as it is out of the wall, so it is a move and not a scene to watch. It goes through a tall slit on its
+  edge and a low one on its back. Nothing may flare up over the ship while it is in the wall, so the reward comes behind it. The camera is kept
+  in the same opening (`lens`), or it would cut through the stone.
 - **A course is a line with a width** (`Lane`), and there are three: the main one, a shortcut behind a door anybody can see and has to
   shoot open, and a hidden one behind a sandfall. `find` says which the ship is in. Where two meet, the shader cuts each wall along
   the other's edge (`aCut`), since taking whole triangles away left saw teeth and holes. The main floor is never cut.

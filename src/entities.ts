@@ -198,6 +198,8 @@ export class PlayerSkiff {
   /** Turned on its side to fit through a slit, and the side it means to turn to: -1 to 1. */
   edge = 0;
   edgeTo = 0;
+  /** Rolling through an opening (gorge.ts): how far the hull has turned, how much of its own lean gives way to that, and where the nose points. */
+  weave: { turn: number; mix: number; yaw: number; nose: number } | null = null;
   burstPow = 0;
   boosting = false;
   boostVis = 0;
@@ -559,6 +561,7 @@ export class PlayerSkiff {
     this.burst = 0;
     this.ease = 1;
     this.edge = this.edgeTo = 0;
+    this.weave = null;
     this.burstPow = 0;
     this.boosting = false;
     this.boostVis = 0;
@@ -1182,12 +1185,15 @@ export class PlayerSkiff {
     this.paint.roughness = 1 - this.wet * 0.6; // wet paint shines
     this.settle();
     this.root.position.copy(this.view);
+    const by = this.weave,
+      own = by ? 1 - by.mix : 1;
     this.root.rotation.set(
-      this.pitch + Math.sin(TIME.value * 1.3) * 0.012 + this.recoil * 0.02,
-      this.viewYaw + (heel ? -slide * FLIGHT.heel : this.driftVis * Math.sign(this.steer) * 0.1) + (this.slingT > 0 ? TAU * smooth(0, 1, 1 - this.slingT / CFG.slingTime) : 0),
-      this.roll +
+      this.pitch * own + (by?.nose ?? 0) + Math.sin(TIME.value * 1.3) * 0.012 + this.recoil * 0.02,
+      this.viewYaw +
+        (by?.yaw ?? 0) + (heel ? -slide * FLIGHT.heel : this.driftVis * Math.sign(this.steer) * 0.1) + (this.slingT > 0 ? TAU * smooth(0, 1, 1 - this.slingT / CFG.slingTime) : 0),
+      (by?.turn ?? 0) +
+        (this.roll + this.edge * 1.35) * own +
         Math.sin(TIME.value * 1.7) * 0.015 +
-        this.edge * 1.35 +
         (this.rollT > 0 ? this.rollDir * TAU * smooth(0, 1, 1 - this.rollT / CFG.rollTime) : 0),
     );
     this.stand?.lean(this.root.quaternion);

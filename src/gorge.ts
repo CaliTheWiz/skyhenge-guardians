@@ -6,7 +6,7 @@
    over the floor (`b`), and the ship, the raiders and the swarms all fly by those three numbers. What it looks like is in strata.ts
    and wastes.ts. */
 import * as THREE from 'three';
-import { clamp, damp, hash2, lerp, noise2, seeded, smooth, wrapAngle } from './config';
+import { TAU, clamp, damp, hash2, lerp, noise2, seeded, smooth, wrapAngle } from './config';
 import { TIME } from './textures';
 import type { PlayerSkiff } from './entities';
 
@@ -68,6 +68,7 @@ const STEP = 4,
   START_Z = 9800;
 /** Where you arrive, the line, the gate, and the ring that starts the race again. */
 export const HULL = 1.7,
+  REACH = 1.1, // seconds before a wall that a roll can begin to go through it
   IN = -836,
   START = 34,
   GATE = 8700,
@@ -99,6 +100,29 @@ export interface Barrier {
   readonly arch?: number;
   /** A door that has to be shot open. */
   readonly door?: boolean;
+}
+/** A roll through an opening, from where Space was pressed: the opening, the path into it, and how many turns the ship has made by the
+    time it is in the wall and at the end. `turn` is positive to the left. */
+interface Thread {
+  readonly w: Barrier;
+  readonly h: Hole;
+  readonly lane: Lane;
+  /** Where it goes through. */
+  readonly a: number;
+  readonly b: number;
+  u0: number;
+  long: number;
+  a0: number;
+  b0: number;
+  /** Metres across and up for each metre forward, as it set out. */
+  ma: number;
+  mb: number;
+  go: number;
+  turn: number;
+  inWall: number;
+  end: number;
+  /** It is out on the other side, and only levels out. */
+  done?: boolean;
 }
 const hole = (a0: number, a1: number, b0: number, b1: number, slit = false): Hole => ({ a0, a1, b0, b1, slit });
 const over = (b: number) => hole(-999, 999, b, 999);
@@ -338,6 +362,12 @@ export class Gorge {
   toss = 0;
   onFall: (l: { x: number; y: number; z: number }, what: 'cracks' | 'column' | 'tooth', drop?: Drop) => void = () => {};
   private tipped = 0;
+  /** The roll through an opening that is going on. */
+  thread: Thread | null = null;
+  /** The opening the ship is in or has just come out of, until the camera is through it too. */
+  private gone: { w: Barrier; h: Hole; lane: Lane } | null = null;
+  /** How the ship was moving after the last step: along, across, and up from the floor. */
+  private readonly pace = { go: 0, va: 0, vb: 0 };
   /** The open parts of the line every few metres, and the parts with rock overhead. */
   private readonly rough: Mark[] = [];
   private readonly under: Mark[] = [];
@@ -721,6 +751,115 @@ export class Gorge {
     return smooth(SHAFT.s0, SHAFT.s0 + 60, s) * smooth(SHAFT.s1, SHAFT.s1 - 40, s) * smooth(30, 16, y - c.y) * 0.55;
   }
 
+  /* ---------- rolling through ---------- */
+  /** The opening a roll would go through from here: the next wall has to be about a second away or less, and the ship headed for one of
+      its openings or nearly so. */
+  aim(): Thread | null {
+    const L = this.lane,
+      { go, va, vb } = this.pace,
+      fast = Math.max(go, 50),
+      u = this.u;
+    if (this.held || go < 14) return null;
+    for (const w of L.barriers) {
+      const gap = w.s - w.deep / 2 - u;
+      if (gap < 3 || gap > fast * REACH || w.arch || w.door) continue;
+      const t = (gap / fast) * 0.7,
+        pa = this.a + va * t,
+        pb = this.b + vb * t;
+      let best: Thread | null = null,
+        least = 1e9;
+      for (const h of w.holes) {
+        if (h.b1 > 900) continue;
+        const wide = h.a1 - h.a0,
+          tall = h.b1 - h.b0,
+          a = clamp(pa, h.a0 + Math.min(wide / 2, 6), h.a1 - Math.min(wide / 2, 6)),
+          b = clamp(pb, h.b0 + Math.min(tall / 2, 6), h.b1 - Math.min(tall / 2, 6)),
+          off = Math.hypot(a - pa, b - pb) - (h.slit ? 2 : 0);
+        if (off > 3 + gap * 0.13 || Math.hypot(a - this.a, b - this.b) > 3 + gap * 0.32 || off > least) continue;
+        least = off;
+        best = { w, h, lane: L, a, b, u0: u, long: Math.max(gap - 4, gap * 0.6), a0: this.a, b0: this.b, ma: clamp(va / go, -0.5, 0.5), mb: clamp(vb / go, -0.5, 0.5), go: fast, turn: 0, inWall: 0, end: 0 };
+      }
+      if (best) {
+        const q = best;
+        for (let x = 0; x < gap; x += 3) {
+          this.path(q, x);
+          if (L.pillars.some(c => (c.s - u - x) ** 2 + (c.a - _path.a) ** 2 < (c.r + HULL + 0.4) ** 2 && _path.b < c.tall + HULL)) return null;
+        }
+      }
+      return best;
+    }
+    return null;
+  }
+  /** Starts it, if there is one to go through. `side` is the way to turn when the path itself does not say. */
+  roll(side: number) {
+    if (this.thread) return true;
+    const q = this.aim();
+    if (!q) return false;
+    const t = q.long / q.go,
+      slim = q.h.a1 - q.h.a0 < 9;
+    q.turn = Math.abs(q.a - q.a0) > 1.5 ? -Math.sign(q.a - q.a0) : side;
+    // on its edge through a tall slit, on its back through a low one, and always at about the same rate
+    q.inWall = slim ? (t > 0.85 ? 1.75 : t > 0.36 ? 0.75 : 0.25) : t > 0.75 ? 1.5 : 0.5;
+    q.end = Math.ceil(q.inWall);
+    this.thread = q;
+    return true;
+  }
+  /** Where the path is `x` metres on from where it began, and its slope there: a curve that ends level in the middle of the opening. */
+  private path(q: Thread, x: number) {
+    const D = q.long,
+      u = clamp(x / D, 0, 1),
+      h = u * u * (3 - 2 * u),
+      k = u * (1 - u) ** 2 * D,
+      dh = (6 * u * (1 - u)) / D,
+      dk = (1 - u) * (1 - 3 * u);
+    _path.a = q.a0 + (q.a - q.a0) * h + q.ma * k;
+    _path.b = q.b0 + (q.b - q.b0) * h + q.mb * k;
+    _path.da = u < 1 ? (q.a - q.a0) * dh + q.ma * dk : 0;
+    _path.db = u < 1 ? (q.b - q.b0) * dh + q.mb * dk : 0;
+    return _path;
+  }
+  /** The camera goes through the same opening as the ship, instead of through the stone round it. */
+  lens(p: THREE.Vector3) {
+    const q = this.gone;
+    if (!q) return;
+    const L = q.lane,
+      s = L.along(p.x, p.z, this.u - 12),
+      off = s - q.w.s,
+      half = q.w.deep / 2;
+    if (off > half + 12 || this.lane !== L) return void (this.gone = null);
+    const k = smooth(-half - 16, -half - 2, off) * smooth(half + 12, half + 1, off);
+    if (!k) return;
+    const c = L.at(s),
+      a = (p.x - c.x) * Math.cos(c.yaw) - (p.z - c.z) * Math.sin(c.yaw),
+      b = p.y - c.y,
+      { a0, a1, b0, b1 } = q.h,
+      da = (clamp(a, a0 + 1.2, a1 - 1.2) - a) * k;
+    p.x += Math.cos(c.yaw) * da;
+    p.z -= Math.sin(c.yaw) * da;
+    p.y += (clamp(b, Math.max(b0, 0) + 1.2, b1 - 1.2) - b) * k;
+  }
+  /** Turns the hull along with it. Gives how far the path still holds the ship, which is until it is out of the wall. */
+  private turning(q: Thread, k: PlayerSkiff, at: number) {
+    const x = at - q.u0,
+      out = q.w.s + q.w.deep / 2 + 3 - q.u0,
+      rest = q.end - q.inWall,
+      after = q.go * (0.14 + 0.44 * rest),
+      m = k.weave;
+    if (x > out + after) {
+      this.thread = null;
+      k.weave = null;
+      return false;
+    }
+    const w = m ?? (k.weave = { turn: 0, mix: 0, yaw: 0, nose: 0 }),
+      p = this.path(q, x),
+      off = smooth(out, out + after, x);
+    w.turn = q.turn * TAU * (q.inWall * (1 - (1 - clamp(x / q.long, 0, 1)) ** 1.7) + rest * off);
+    w.mix = smooth(0, q.long * 0.45, x) * (1 - off);
+    w.yaw = -Math.atan(p.da) * 0.9 * smooth(0, q.long * 0.25, x);
+    w.nose = Math.atan(p.db) * 0.9 * smooth(0, q.long * 0.25, x);
+    return x < out;
+  }
+
   /* ---------- the ship ---------- */
   /** Keeps the ship inside after each step has moved it, as the tunnel does: a wall turns speed into it into speed along it. */
   hold(k: PlayerSkiff, dt: number) {
@@ -891,6 +1030,22 @@ export class Gorge {
         }
       }
     }
+    // a roll through an opening has the ship until it is out of the wall. Something solid in the way ends it
+    let mine = false;
+    const q = this.thread;
+    if (q && (q.lane !== L || this.held || this.bump === 'stone')) this.thread = k.weave = null;
+    else if (q && !(mine = this.turning(q, k, at))) {
+      if (!q.done) this.through = q.h; // only now, so that nothing flares up over the ship while it is in the wall
+      q.done = true;
+    } else if (q) {
+      const o = this.path(q, at - q.u0);
+      go = Math.max(go, q.go);
+      a = o.a;
+      b = o.b;
+      va = o.da * go;
+      vb = (o.db + slope) * go;
+      k.safe = Math.max(k.safe, 0.12);
+    }
     // walls with openings. Near one, an opening draws the ship in a little, or a thumb would never get through
     let edge = 0;
     for (const w of L.barriers) {
@@ -920,10 +1075,11 @@ export class Gorge {
         va += clamp((ca - a) / t - va, -60, 60) * Math.min(1, 5 * dt);
         vb += clamp((cb - b) / t - vb + slope * go, -60, 60) * Math.min(1, 5 * dt);
       }
+      if (best.b1 < 900 && ahead < w.deep / 2 + 4 && ahead > 0 && off <= 0.01) this.gone = { w, h: best, lane: L };
       if (best.slit && best.a1 - best.a0 < 9 && ahead < 40 && off < 3) edge = 1;
-      if (Math.abs(ahead) > w.deep / 2 + HULL || k.phased) continue;
+      if (Math.abs(ahead) > w.deep / 2 + HULL || (k.phased && !mine)) continue;
       if (off <= 0.01) {
-        if (last < w.s && at >= w.s) this.through = best;
+        if (!mine && last < w.s && at >= w.s) this.through = best;
         continue;
       }
       if (off > 1.4 && ahead > 0 && last < w.s - w.deep / 2 - HULL + 1.5) {
@@ -942,7 +1098,7 @@ export class Gorge {
         slide(Math.sign(ca - a) || 0, 0, true);
       }
     }
-    k.edgeTo = edge * (k.steer > 0 ? 1 : -1);
+    k.edgeTo = this.thread ? 0 : edge * (k.steer > 0 ? 1 : -1);
     if (main && at < IN - 40) {
       at = IN - 40;
       go = Math.max(go, 0);
@@ -968,6 +1124,9 @@ export class Gorge {
     this.tipped += d;
     this.nod += d;
     this.u = at;
+    this.pace.go = go;
+    this.pace.va = va;
+    this.pace.vb = vb - slope * go;
     this.s = main ? at : lerp(L.from, L.to, at / L.long);
     this.a = a;
     this.b = b;
@@ -990,6 +1149,7 @@ export class Gorge {
     this.grip = 1;
     for (const m of this.mounds) m.w = 0;
     this.held = true;
+    this.thread = this.gone = null;
     this.bump = this.through = null;
     for (const l of this.logs) {
       l.t = -1;
@@ -1043,3 +1203,4 @@ let _near: Mark | null = null;
 const _h: { lane: Lane; s: number; a: number; b: number } = { lane: null as unknown as Lane, s: 0, a: 0, b: 0 };
 /** A number from 0 to 1 that is always the same for the same place. */
 export const lot = (s: number, k: number) => hash2(Math.round(s * 7) + k * 131, k * 17 + 5);
+const _path = { a: 0, b: 0, da: 0, db: 0 };

@@ -270,6 +270,7 @@ export class CameraRig {
     this.shove.lerp(out.sub(P), 1 - Math.exp(-16 * sdt));
     P.add(this.shove);
     if (P.y < floor) P.y = floor;
+    if (g.sand?.on) g.sand.gorge.lens(P);
     L.copy(P).addScaledVector(F, 30); // the crosshair is always dead ahead of the lens
     this.snap = false;
     const orbit = this.orbit(rdt, P, L);
@@ -2953,7 +2954,11 @@ export class GameManager {
   }
   /** The Space move, whenever there is one in hand. */
   freeRoll() {
-    return this.fsm.inControl && this.skiff.trick(this.lean, this.inp);
+    return this.fsm.inControl && (this.thread() || this.skiff.trick(this.lean, this.inp));
+  }
+  /** In the desert, a roll in front of an opening goes through it, whichever ship it is and whatever its own move would do. */
+  thread() {
+    return !!this.sand?.on && this.sand.roll(this);
   }
   /** The same, but only if something is about to hit: lets the thumb button share boost and the Space move. */
   tapRoll() {
@@ -2983,7 +2988,7 @@ export class GameManager {
           break;
         }
       }
-    return go ? s.trick(this.lean, this.inp) : false;
+    return go ? this.freeRoll() : false;
   }
   parried(o: PlasmaOrb) {
     const s = this.skiff;
