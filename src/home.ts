@@ -8,7 +8,7 @@ import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seede
 import { PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { Primer } from './primer';
-import { LEVELS } from './progress';
+import { WAY } from './progress';
 import { carved } from './runes';
 import { GL_NOISE, TIME, lensFade } from './textures';
 import { GL_VOID } from './titan';
@@ -45,9 +45,9 @@ const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, 
   [138, 54, -130, 0, 0, 1.2, 3],
   [124, 62, -136, 0, 0, 1.2, 3],
   [152, 64, -140, 0, 0, 1.2, 3],
-  // two that move, off the one furthest back
-  [-4, 50, -228, 22, 0, 1.2, 3],
-  [22, 42, -232, 0, 10, 1.2, 3],
+  // two that move, on the way there. The island furthest back is left empty
+  [34, 50, -176, 22, 0, 1.2, 3],
+  [60, 42, -198, 0, 10, 1.2, 3],
   // three close together, and a great one, beside the first three: what a bomb is for
   [74, 56, -138, 0, 0, 1, 5],
   [80, 60, -140, 0, 0, 1, 5],
@@ -481,12 +481,12 @@ export class Home {
     this.flying = ship;
     for (const d of this.doors) {
       // a world opens once it can be played and every one before it is won
-      const at = LEVELS.findIndex(l => l.id === d.id);
-      d.open = at >= 0 && LEVELS.slice(0, at).every(l => won.done(l.id));
+      const at = WAY.findIndex(l => l.id === d.id);
+      d.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
       d.side = 0;
       d.knock = 9;
     }
-    const lit = LEVELS.filter(l => won.done(l.id)).length;
+    const lit = WAY.filter(l => won.done(l.id)).length;
     this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
     this.away = true;
@@ -576,6 +576,11 @@ export class Home {
       }
     }
     return null;
+  }
+  /** Where you come out of a world's portal, on your way home, and which way you look. None for a level that has no portal. */
+  outOf(id: LevelId) {
+    const d = this.doors.find(q => q.id === id);
+    return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }
   /** Whether something here would be in the way of a portal, or of the tutorial's obelisk. */
   mouth(p: THREE.Vector3) {

@@ -369,10 +369,10 @@ function fillOf(id: string): HTMLElement {
 }
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
 const DRILL_END = 3.6;
-/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot over the island furthest back, too far
+/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
     below the portals to shoot at anyone looking at them. */
 const SPAR = 5,
-  SPAR_AT = new THREE.Vector3(0, 52, -288);
+  SPAR_AT = new THREE.Vector3(168, 34, -200);
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _far = new THREE.Vector3(),
@@ -547,6 +547,8 @@ export class GameManager {
   menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
+  /** The level being flown, or the last one that was. Every level sets it as it starts. */
+  level: LevelId = 'skyhenge';
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
   private going: LevelId | 'tutorial' | null = null;
   /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
@@ -1776,6 +1778,7 @@ export class GameManager {
     this.audio.suspend(false);
     this.reset();
     this.drill = drill;
+    this.level = 'skyhenge';
     if (kept) {
       this.carried = true;
       this.score = kept.score;
@@ -1858,7 +1861,9 @@ export class GameManager {
     const fresh = this.phase === STATE.TITLE,
       back = this.drill === 'home', // from the tutorial you come back to its obelisk
       done = this.drillT > 0,
-      { at } = this.home.primer;
+      { at } = this.home.primer,
+      // out of the portal of the world you were in. Skyhenge itself is seen from where you first came home to
+      out = fresh || this.stage === 'home' || this.level === 'skyhenge' ? null : this.home.outOf(this.level);
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
@@ -1869,8 +1874,8 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.keeper.roam();
-    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, pitch: 0 } : PORCH;
-    this.skiff.reset(spot.x, spot.z, 0);
+    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
+    this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
     this.home.open(this.ship, k => this.locker.of(k), this.progress);
@@ -1881,6 +1886,7 @@ export class GameManager {
     this.ghost.begin(false);
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
+    this.rig.yaw = this.inp.yaw = spot.yaw;
     this.rig.pitch = this.inp.pitch = spot.pitch;
     this.hud.reset();
     this.hud.count(0);

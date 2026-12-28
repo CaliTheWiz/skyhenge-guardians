@@ -203,6 +203,19 @@ export default async ({ browser, url }) => {
   await page.evaluate(() => (game.locker.wear('orrery', 'relic'), game.goHome()));
   await run(page, 20);
   check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands[3].hull)), 'a parked ship wears its skin');
+  const outside = await page.evaluate(() =>
+    ['sandhenge', 'icehenge', 'end', 'nowhere'].map(id => {
+      game.start();
+      game.level = id;
+      game.goHome();
+      for (let i = 0; i < 20; i++) game.tick(1 / 60);
+      const d = game.home.doors.find(q => q.id === id),
+        p = game.skiff.pos;
+      return d ? (p.x - d.x) * d.nx + (p.z - d.z) * d.nz > 10 * d.size && p.distanceTo(d.at) < 45 && game.rig.sight().dot({ x: d.nx, y: 0, z: d.nz }) > 0.9 : p.z > 170;
+    }),
+  );
+  check(outside.every(Boolean), 'home from a world is out of its portal, looking away from it ' + outside);
+  await page.evaluate(() => game.goHome());
   await place(page, ...(await door(0)), 60);
   await run(page, 2);
   const sign = (await now(page)).goal;
