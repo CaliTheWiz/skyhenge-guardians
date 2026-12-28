@@ -291,11 +291,6 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 12; i++) game.tick(1 / 60);
       if (game.score !== score) hit += ' ring';
     }
-    for (const i of [9, 14]) {
-      const o = w.islands[i];
-      if (w.solid(o.x, o.base - 3, o.z) || Math.abs(w.ground(o.x, o.z, o.base + 40) - o.base) < 6) hit += ' island ' + i;
-      for (const c of [...w.colliders, ...w.trees]) if (Math.hypot(c.x - o.x, c.z - o.z) < o.R * 0.8 && c.low > o.base - 6 && c.low < o.base + 20) hit += ' on ' + i;
-    }
     return {
       seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + w.airways.loose.seen.filter(seen).length,
       wind: Math.max(...w.drafts.map(d => w.draftAt(d.x, 60, d.z))),
@@ -353,7 +348,7 @@ export default async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(!quiet.seen && !quiet.wind && !quiet.hit, 'home puts away the rings, gates, hanging rocks, wind and the islands in front of the portals, for the eye and for the ship ' + JSON.stringify(quiet));
+  check(!quiet.seen && !quiet.wind && !quiet.hit, 'home puts away the rings, gates, hanging rocks and wind, for the eye and for the ship ' + JSON.stringify(quiet));
   check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
   // with no wind to ride, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>

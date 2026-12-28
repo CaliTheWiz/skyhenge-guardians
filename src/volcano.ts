@@ -5,7 +5,7 @@
    says what the vent is doing. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { DRAFT, ISLANDS, PORCH, PORTALS } from './layout';
+import { CRYSTALS, DRAFT, GONE, ISLANDS, LAP, PORCH, PORTALS, TURRETS } from './layout';
 import { OBSIDIAN, patinaMaterial } from './patina';
 import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
 import type { Peak } from './peak';
@@ -428,6 +428,16 @@ export class Volcano {
       put = (p: THREE.Vector3, size: number, out: THREE.Vector3) => {
         if ((Math.abs(p.x) < 34 && p.z > 0 && p.y < 72) || (Math.abs(p.x) < 26 && p.z < -30 && p.y < 60)) return; // the ways in stay clear
         if (len(p.x - DRAFT.x, p.z - DRAFT.z) < DRAFT.r + 16 + size) return; // and the way up
+        // nor where there is something to fight: they hid it, and what it fires
+        for (const [x, z, , , under, fly] of CRYSTALS) if (fly === undefined && under > 0 && len(p.x - x, p.z - z) < 58 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
+        for (const [x, z, under] of TURRETS) if (under > 0 && len(p.x - x, p.z - z) < 44 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
+        // nor on the way from one ring to the next
+        for (const [i, j] of LAP) {
+          const [ax, az, , ay] = ISLANDS[i],
+            [bx, bz, , by] = ISLANDS[j],
+            t = clamp(((p.x - ax) * (bx - ax) + (p.z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1);
+          if (len(p.x - lerp(ax, bx, t), p.z - lerp(az, bz, t)) < 15 + size && Math.abs(p.y - lerp(ay, by, t) - 8) < 30) return;
+        }
         for (const { isle, size: big } of PORTALS) {
           // nor does anything hang between where you come home to and a portal, or behind it
           const I = ISLANDS[isle],
@@ -444,11 +454,11 @@ export class Volcano {
         list.push({ m: new THREE.Matrix4().compose(p, q, _v.set(size, size * (1.1 + rng() * 0.7), size)), tint: new THREE.Color([0x8a6a68, 0x6d5563, 0x9c7768, 0x5a4658][(rng() * 4) | 0]) });
       };
     ISLANDS.forEach(([x, z, , base, , depth, kind], i) => {
-      if (!i || kind === 'shelf') return;
+      if (!i || kind === 'shelf' || GONE.includes(i)) return;
       const from = new THREE.Vector3(PEAK.x + (x - PEAK.x) * 0.12, 22, PEAK.z + (z - PEAK.z) * 0.12),
         way = new THREE.Vector3(x, base - depth * 0.45, z).sub(from);
-      for (let k = 0; k < (kind === 'sky' ? 11 : 9); k++) {
-        const t = 0.32 + 0.52 * ((k + rng()) / 11),
+      for (let k = 0; k < (kind === 'sky' ? 8 : 7); k++) {
+        const t = 0.32 + 0.52 * ((k + rng()) / 8),
           size = lerp(0.9, 4.4, t ** 2.2) * (0.6 + rng() * 0.8),
           p = from.clone().addScaledVector(way, t);
         p.y += Math.sin(t * Math.PI) * way.length() * 0.1;
@@ -456,7 +466,7 @@ export class Volcano {
         put(p, size, way);
       }
     });
-    for (let k = 0; k < 110; k++) {
+    for (let k = 0; k < 70; k++) {
       const a = rng() * TAU,
         d = 95 + rng() ** 0.8 * 170,
         p = new THREE.Vector3(PEAK.x + Math.cos(a) * d, 20 + (d - 95) * (0.15 + rng() * 0.75) + rng() * 20, PEAK.z + Math.sin(a) * d);

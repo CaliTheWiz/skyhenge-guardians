@@ -323,12 +323,15 @@ told is out in about a minute and a half.
 - The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
 - **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
-- **Home is the same place as Skyhenge, with only what is in the way taken out** (`calm` in `src/world.ts`, `CALM` in `src/layout.ts`). Its islands, old stones, trees,
-  flags, water, light and colors are what make it that place, so they stay, and nothing is added that a run does not have. What goes is what fills the open air
-  between you and the portals: the speed rings, the turning gates, the hanging rocks, and the two empty islands that hang in front of a portal from where you
-  come in. Charges, shells and jars stay only by the gongs (`idle`). What is put away is not solid and gives nothing, or you would run into things you can't see. The map
-  is not changed: a run gets all of it back, which the `home` test checks. Every ship climbs to the highest portal in a few seconds without wind. Anything new that
-  belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
+- **Home is the same place as Skyhenge, without what only a run needs** (`calm` in `src/world.ts`). Its islands, old stones, trees, flags, water, light and colors are what
+  make it that place, so home and the level have the same ones, and nothing is added at one that the other does not have. What goes at home is what fills the
+  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. Charges, shells and jars stay only by the gongs (`idle`). What is
+  put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
+  that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
+- **The level has little in the open air as well, so that what is there means something.** The speed rings between islands are one lap round the volcano and two between
+  the crystals in the sky (`LAP`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
+  there is something to fight, or on the way from ring to ring (`shards` in `src/volcano.ts`). Two empty islands that hung in front of portals are gone for good
+  (`GONE`): the map is still dealt with them, because everything else on it is dealt from the same numbers and would move.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.
