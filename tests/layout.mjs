@@ -204,6 +204,11 @@ export default async ({ browser, url }) => {
     });
     await page.waitForTimeout(1200); // messages fade in on the real clock
     await look('canyon');
+    // a message drifts as it goes, on some screens: not into the runes
+    await page.evaluate(() => {
+      for (const a of document.getElementById('toast').getAnimations()) (a.pause(), (a.currentTime = a.effect.getTiming().duration * 0.97));
+    });
+    await look('canyon-fading');
     await page.evaluate(() => {
       game.charges = 5; // a full store: the bomb button is at its biggest
       game.wakeKeeper();

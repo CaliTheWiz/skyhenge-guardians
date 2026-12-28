@@ -1137,28 +1137,35 @@ export class PlayerSkiff {
     if (this.climb > 0) this.climb = Math.min(this.climb, Math.max(v.y, 0));
     if (this.lift > 0) this.lift = Math.min(this.lift, Math.max(v.y, 0));
   }
-  /** The great ring is solid stone all the way round, apart from its broken crown. */
+  /** A great ring is solid stone all the way round, apart from its broken crown. */
   sunGate() {
-    const G = this.world.gate,
-      p = this.pos,
-      dz = p.z - G.z,
-      deep = GATE.depth - Math.abs(dz);
-    if (deep <= 0) return;
-    const dx = p.x - G.x,
-      dy = p.y - G.y,
-      r = len(dx, dy) || 1,
-      off = r - GATE.R,
-      thick = GATE.half - Math.abs(off);
-    if (thick <= 0 || (dy > 0 && Math.abs(dx) < dy * GATE.crown)) return;
-    if (deep < thick) {
-      const n = Math.sign(dz) || 1;
-      p.z = G.z + n * GATE.depth;
-      this.repel(0, 0, n, 0.3);
-    } else {
-      const n = Math.sign(off) || 1;
-      p.x += (dx / r) * n * thick;
-      p.y += (dy / r) * n * thick;
-      this.repel((dx / r) * n, (dy / r) * n, 0, 0.3);
+    const p = this.pos;
+    for (const h of this.world.hoops) {
+      const x = p.x - h.x,
+        z = p.z - h.z,
+        dz = x * h.nx + z * h.nz,
+        deep = GATE.depth * h.size - Math.abs(dz);
+      if (deep <= 0) continue;
+      const dx = x * h.nz - z * h.nx,
+        dy = p.y - h.y,
+        r = len(dx, dy) || 1,
+        off = r - GATE.R * h.size,
+        thick = GATE.half * h.size - Math.abs(off);
+      if (thick <= 0 || (dy > 0 && Math.abs(dx) < dy * GATE.crown)) continue;
+      if (deep < thick) {
+        const n = Math.sign(dz) || 1;
+        p.x += h.nx * n * deep;
+        p.z += h.nz * n * deep;
+        this.repel(h.nx * n, 0, h.nz * n, 0.3);
+      } else {
+        const n = Math.sign(off) || 1,
+          side = (dx / r) * n,
+          up = (dy / r) * n;
+        p.x += side * h.nz * thick;
+        p.z -= side * h.nx * thick;
+        p.y += up * thick;
+        this.repel(side * h.nz, up, -side * h.nx, 0.3);
+      }
     }
   }
   /** Contact with something solid; the normal points away from it. Under 45 degrees the hull slides along and scrapes, steeper is a real crash. */
@@ -1768,7 +1775,10 @@ export class SentinelDrone {
     scene.add(this.laser);
     this.shield = new EnergyShield(kit.shields, [1.9, 0.62, 0.22], 2.7);
   }
-  reset(crystal: Crystal) {
+  /** What it circles: its crystal, but for the one at home. */
+  private post: { readonly pos: THREE.Vector3 } | null = null;
+  reset(crystal: { readonly pos: THREE.Vector3 }) {
+    this.post = crystal;
     this.relax(1 + this.i * 0.35);
     this.alive = true;
     this.hp = CFG.droneHP;
@@ -1804,7 +1814,7 @@ export class SentinelDrone {
   update(dt: number, skiff: PlayerSkiff | null, live: boolean, squad: SentinelSquad) {
     this.shield.update(dt);
     if (!this.alive) return;
-    const c = squad.crystals.list[this.home],
+    const c = this.post ?? squad.crystals.list[this.home],
       busy = this.state === 'charge';
     this.ang += dt * this.dir * (busy ? 0.12 : 0.42);
     const t = TIME.value,

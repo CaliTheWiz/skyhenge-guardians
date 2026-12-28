@@ -1,5 +1,5 @@
 /* What a new save starts with, what beating the Void Titan wins, and Skyhenge as home: flying free, gongs, changing ships
-   and the doorways. With mouse and keys, thumbs and a controller. */
+   and the portals. With mouse and keys, thumbs and a controller. */
 import { check, controller, fingers, hangar, openGame, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
@@ -156,8 +156,8 @@ export default async ({ browser, url }) => {
   await run(page, 20);
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
-  // the doorways
-  const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y + 7, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
+  // the portals
+  const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
   for (const i of [1, 2, 3, 4, 5, 6]) {
     await place(page, ...(await door(i)), 60);
     let near = '';
@@ -167,10 +167,32 @@ export default async ({ browser, url }) => {
     await run(page, 70);
     await page.keyboard.up('KeyW');
     const side = await page.evaluate(n => (d => (game.skiff.pos.x - d.at.x) * d.nx + (game.skiff.pos.z - d.at.z) * d.nz)(game.home.doors[n]), i);
-    check(side > 0 && (await now(page)).stage === 'home' && /not open yet|Win every world/i.test(near), `shut doorway ${i} turns you back: "${near}"`);
+    check(side > 0 && (await now(page)).stage === 'home' && /not open yet|Win every world/i.test(near), `shut portal ${i} turns you back: "${near}"`);
   }
+  // the ways in, from the front and from behind: no stone, column or tree stands between you and a portal
+  const barred = await page.evaluate(() =>
+    game.home.doors.flatMap((d, i) =>
+      [...game.world.colliders.filter(c => !game.home.posts.includes(c)), ...game.world.trees]
+        .filter(c => i || Math.abs(c.z - d.z) > 1) // the Sun Gate's own feet
+        .filter(c => {
+          const dx = c.x - d.x,
+            dz = c.z - d.z,
+            side = Math.abs(dx * d.nx + dz * d.nz),
+            across = Math.abs(dx * d.nz - dz * d.nx);
+          return side < 50 * d.size && across < 17 * d.size + c.r && c.top > d.y - 12 * d.size && c.low < d.y + 19 * d.size;
+        })
+        .map(c => `${i}: ${(c.x - d.x).toFixed(0)},${(c.z - d.z).toFixed(0)}`),
+    ),
+  );
+  barred.push(...(await page.evaluate(() => {
+    const p = game.bay.pickups;
+    return [...p.barrels.filter(b => b.alive), ...p.shells.filter(s => s.hp > 0), ...p.charges.filter(c => c.root.visible)].filter(c => game.home.mouth(c.p)).map(c => c.p.toArray().map(Math.round));
+  })));
+  check(!barred.length, 'nothing stands in the way of a portal ' + barred);
+  const climb = await page.evaluate(() => game.home.doors.map(d => Math.round(d.y)));
+  check(climb.every((y, i) => !i || y > climb[i - 1]), 'each portal stands higher than the one before: ' + climb);
   await page.keyboard.press('Escape');
-  check(/lit doorway/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
+  check(/lit ring/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
   await shot(page, 'home-paused');
   await page.click('#resume');
   await page.keyboard.press('KeyR');
@@ -188,10 +210,10 @@ export default async ({ browser, url }) => {
   await run(page, 60);
   await page.keyboard.up('KeyW');
   s = await now(page);
-  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls && !s.parked.length, `the lit doorway starts a run ("${sign}")`);
+  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls && !s.parked.length, `the lit portal starts a run ("${sign}")`);
   check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('top')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
   check(!errors.length, 'no errors ' + errors);
-  // a controller all the way: menu, home, doorway
+  // a controller all the way: menu, home, portal
   const pad = await controller(page);
   await page.evaluate(() => game.toTitle());
   await pad({});
@@ -209,7 +231,7 @@ export default async ({ browser, url }) => {
   await pad({ l: [0, -1] });
   await run(page, 90);
   await pad({});
-  check((await now(page)).stage === 'canyon', 'and flies through the doorway');
+  check((await now(page)).stage === 'canyon', 'and flies through the portal');
   await context.close();
 
   /* ---- thumbs ---- */
@@ -247,13 +269,13 @@ export default async ({ browser, url }) => {
     await run(q, 30);
     let w = await quiet();
     check(w.stage === 'home' && (await now(q)).state === 'PLAYING' && JSON.parse((await now(q)).kept.run).broken.length === 2, 'Fly home on the pause menu leaves the level, and the run is kept');
-    await place(q, ...(await q.evaluate(() => (d => [d.at.x + d.nx * 40, d.at.y + 9, d.at.z + d.nz * 40, Math.atan2(d.nx, d.nz)])(game.home.doors[0]))), 60);
+    await place(q, ...(await q.evaluate(() => (d => [d.at.x + d.nx * 40, d.at.y, d.at.z + d.nz * 40, Math.atan2(d.nx, d.nz)])(game.home.doors[0]))), 60);
     await run(q, 2);
     const on = (await now(q)).goal;
     await q.evaluate(() => {
       for (let i = 0; i < 90 && game.stage === 'home'; i++) ((game.skiff.vel.x = -game.home.doors[0].nx * 60), (game.skiff.vel.z = -game.home.doors[0].nz * 60), game.tick(1 / 60));
     });
-    check(/go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the doorway goes on with it ("${on}")`);
+    check(/go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the portal goes on with it ("${on}")`);
     // from every other part of a level, with nothing of it left behind
     for (const [what, go] of [
       ['the dragon fight', () => game.wakeKeeper()],
