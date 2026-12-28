@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { TAU, lerp, seeded } from './config';
 import { GL_NOISE, SURFACE, TIME } from './textures';
 import { GeoBatch, M, box, cyl, loft } from './world';
+import { BOW } from './smooth';
 import type { Section } from './types';
 
 export const REGALIA = {
@@ -33,17 +34,41 @@ const oct = () => new THREE.OctahedronGeometry(1, 0);
 export function carving(seed: number, scale = SURFACE.obsidian.scale) {
   const b = new GeoBatch(seeded(seed), scale);
   b.patina = true;
+  b.round = BOW;
   return b;
 }
 type Outline = readonly (readonly [x: number, y: number])[];
+/** Draws an outline's gentle corners as a curve, by bowing out the edges between them. A corner that turns more than this many
+    degrees is a point, and stays one. Each new edge remembers which old one it came from. */
+const POINT = 55;
+function curved(line: Outline) {
+  const n = line.length,
+    way = line.map(([x, y], i) => Math.atan2(line[(i + 1) % n][1] - y, line[(i + 1) % n][0] - x)), // of the edge that starts here
+    turn = way.map((w, i) => {
+      const d = w - way[(i + n - 1) % n];
+      return Math.atan2(Math.sin(d), Math.cos(d));
+    }),
+    soft = turn.map(t => (Math.abs(t) < (POINT * Math.PI) / 180 ? t / 2 : 0)),
+    out: [x: number, y: number, edge: number][] = [];
+  line.forEach(([x, y], i) => {
+    const j = (i + 1) % n,
+      [u, v] = line[j],
+      bow = (soft[i] + soft[j]) / 8; // as a part of the edge's length
+    out.push([x, y, i]);
+    if (Math.abs(bow) > BOW) out.push([(x + u) / 2 + (v - y) * bow, (y + v) / 2 - (u - x) * bow, i]);
+  });
+  return out;
+}
 /** A stone plate with a gold bevel all round: the outline runs anticlockwise, seen from the front. `bend` can curve it. */
 export function plate(
   b: GeoBatch,
-  outline: Outline,
+  line: Outline,
   mat: THREE.Matrix4 | null,
   { deep = 0.3, rim = 0.16, colour = REGALIA.stone, gold = 1, bend = null as ((v: THREE.Vector3) => void) | null } = {},
 ) {
-  const n = outline.length,
+  const outline = curved(line),
+    tone = line.map(() => 0.9 + 0.2 * b.rng()),
+    n = outline.length,
     cx = outline.reduce((s, p) => s + p[0], 0) / n,
     cy = outline.reduce((s, p) => s + p[1], 0) / n,
     put = (x: number, y: number, z: number) => {
@@ -65,7 +90,7 @@ export function plate(
     bevel = gold ? new THREE.Color(0xffffff) : face;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    b.tri(mid, inset[i], inset[j], _k.copy(face).multiplyScalar(0.9 + 0.2 * b.rng()));
+    b.tri(mid, inset[i], inset[j], _k.copy(face).multiplyScalar(tone[outline[i][2]]));
     b.tri(inset[i], edge[i], edge[j], bevel, gold);
     b.tri(inset[i], edge[j], inset[j], bevel, gold);
     b.tri(edge[i], back[i], back[j], dark);
@@ -144,10 +169,14 @@ const MASK: readonly (readonly [Point, Point, Point])[] = [
 /** The triangles above that have broken off one side of the Titan's own mask. */
 const SHARDS = [2, 3, 6, 8];
 const at = (p: readonly number[], s: number, m: THREE.Matrix4) => V(p[0] * s, p[1], p[2]).applyMatrix4(m);
+/** A face is one worked piece of metal, so only its hardest folds stay cut. */
+const FLESH = 80;
 /** Its face, from the brow to the upper lip, in gold. About 2 across. */
 export function mask(b: GeoBatch, m: THREE.Matrix4, broken = false) {
   const c = new THREE.Color(0xffffff),
-    gold = 1;
+    gold = 1,
+    was = b.crisp;
+  b.crisp = FLESH;
   for (const s of [1, -1])
     for (const [n, [p, q, r]] of MASK.entries()) {
       const A = at(FACE[p], s, m),
@@ -173,9 +202,12 @@ export function mask(b: GeoBatch, m: THREE.Matrix4, broken = false) {
     if (s > 0) b.tri(r[0], r[1], r[2], ink);
     else b.tri(r[0], r[2], r[1], ink);
   }
+  b.crisp = was;
 }
 /** Its jaw and long plaited beard, hung from (0, -0.45, 0.2) so that it can drop open. */
 export function jaw(b: GeoBatch, m: THREE.Matrix4, metal = 1, colour = 0xffffff) {
+  const was = b.crisp;
+  b.crisp = FLESH;
   const c = new THREE.Color(colour),
     dark = new THREE.Color(REGALIA.stone),
     P = {
@@ -195,6 +227,7 @@ export function jaw(b: GeoBatch, m: THREE.Matrix4, metal = 1, colour = 0xffffff)
       if (s > 0) b.tri(A, B, C, k, gold);
       else b.tri(A, C, B, k, gold);
     }
+  b.crisp = was;
 }
 /** The light behind the mask: two slits for eyes, and the mouth when `mouth` is set. */
 export function gaze(u: GeoBatch, m: THREE.Matrix4, mouth = false) {

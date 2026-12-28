@@ -13,6 +13,7 @@ import { carveGeometry } from './bake';
 import { patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
+import { BOW } from './smooth';
 import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Charge, Shell } from './types';
 
@@ -210,6 +211,7 @@ export class Pickups {
       batch = () => {
         const b = new GeoBatch(rng, 0.42);
         b.patina = true;
+        b.round = BOW;
         return b;
       },
       jars = BARRELS.reduce((n, b) => n + b[3], 0),

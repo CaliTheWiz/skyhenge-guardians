@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / world.ts
    The archipelago and everything ambient in it, plus the pre-allocated effect pools. */
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, heatAt, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
 import {
   DEEP,
@@ -20,6 +21,8 @@ import {
   draftMaterial,
   lavaMaterial,
 } from './textures';
+import { CRISP, crisp, roundOut, soften } from './smooth';
+import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
 import { Vents } from './vents';
@@ -105,7 +108,7 @@ export function planarUV(g: THREE.BufferGeometry, scale: number) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
-/** Collects many small primitives into one flat-shaded, vertex-coloured mesh. */
+/** Collects many small primitives into one vertex-coloured mesh. Light runs smoothly over it, but for its steep edges (smooth.ts). */
 export class GeoBatch {
   pos: number[];
   col: number[];
@@ -115,6 +118,14 @@ export class GeoBatch {
       and `gold` records which corners are gold. Random numbers are still drawn exactly as before, so the map doesn't shift. */
   patina = false;
   gold: number[] = [];
+  /** How steep an edge must be to stay crisp, in degrees, for what is added from now on. */
+  crisp = CRISP;
+  /** Rounds the outline as well as the light: how far an edge must bow out to be split, as a part of its length, or 0 to leave
+      the outline alone. Not for ground, which has to stay where ships and shots expect it. */
+  round = 0;
+  /** Whether light falls on it. What only glows needs no smoothing, and there are thousands of runes. */
+  lit = true;
+  private readonly cut: number[] = [];
 
   constructor(rng: Random | null, scale = SURFACE.stone.scale) {
     this.pos = [];
@@ -126,14 +137,16 @@ export class GeoBatch {
     this.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
     for (let i = 0; i < 3; i++) this.col.push(color.r, color.g, color.b);
     if (this.patina) this.gold.push(gold, gold, gold);
+    this.cut.push(crisp(this.crisp));
   }
   add(
     geo: THREE.BufferGeometry,
     mat: THREE.Matrix4 | null,
     color: THREE.ColorRepresentation,
-    { rough = 0, ao = 0, jitter = 0.07, moss = 0, gold = 0 }: BatchOptions = {},
+    { rough = 0, ao = 0, jitter = 0.07, moss = 0, gold = 0, sharp = this.crisp }: BatchOptions = {},
   ) {
     if (this.patina) ao = 0;
+    const cut = crisp(sharp);
     const g = geo.index ? geo.toNonIndexed() : geo,
       p = g.attributes.position;
     g.computeBoundingBox();
@@ -172,23 +185,31 @@ export class GeoBatch {
         this.col.push(_c1.r * t * K[k], _c1.g * t * K[k], _c1.b * t * K[k]);
       }
       if (this.patina) this.gold.push(gold, gold, gold);
+      this.cut.push(cut);
     }
     return this;
   }
   build(wire?: boolean) {
-    const g = new THREE.BufferGeometry();
+    const g = new THREE.BufferGeometry(),
+      pos = new Float32Array(this.pos),
+      col = new Float32Array(this.col),
+      rest = [{ data: col, size: 3 }];
     if (wire) {
-      const b = new Float32Array(this.pos.length);
+      const b = new Float32Array(pos.length);
       for (let i = 0; i < b.length; i += 9) b[i] = b[i + 4] = b[i + 8] = 1;
-      g.setAttribute('aBary', new THREE.BufferAttribute(b, 3));
+      rest.push({ data: b, size: 3 });
     }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.patina) rest.push({ data: new Float32Array(this.gold), size: 1 });
+    let soup: Soup = { pos, normal: this.lit ? soften(pos, this.cut, col) : new Float32Array(pos.length), rest };
+    if (this.round) soup = roundOut(soup, this.round);
+    g.setAttribute('position', new THREE.BufferAttribute(soup.pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(soup.normal, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(soup.rest[0].data, 3));
+    if (wire) g.setAttribute('aBary', new THREE.BufferAttribute(soup.rest[1].data, 3));
     planarUV(g, this.scale);
-    g.computeVertexNormals();
     g.computeBoundingSphere();
-    if (this.patina) g.userData.gold = Float32Array.from(this.gold);
-    this.pos.length = this.col.length = this.gold.length = 0;
+    if (this.patina) g.userData.gold = soup.rest[soup.rest.length - 1].data;
+    this.pos.length = this.col.length = this.gold.length = this.cut.length = 0;
     return g;
   }
 }
@@ -963,6 +984,7 @@ export class WorldBuilder {
         !this.drafts.some(q => len(q.x - x, q.z - z) < q.r + pad + 22) &&
         !ROOSTS.some(q => len(q[0] - x, q[1] - z) < q[2] + pad + 38) &&
         this.free(x, z, pad);
+    glyph.lit = false;
     ruin.patina = true;
     for (const q of ROOSTS) this.roost(b, ruin, glyph, q);
     // a few slender stacks for cover, far enough apart that you always see lava between them
@@ -1440,7 +1462,7 @@ export class WorldBuilder {
       new THREE.LatheGeometry(pr, 7),
       M(x, y, z, (this.rng() - 0.5) * 0.08, this.rng() * 6, (this.rng() - 0.5) * 0.08),
       tint,
-      { rough: 0.34, ao: 0.45, jitter: 0.16 },
+      { rough: 0.34, ao: 0.45, jitter: 0.16, sharp: 100 },
     );
     this.trees.push({ x, z, low: y, top: y + h, r: r * 0.8, cool: 0 });
   }
@@ -1464,6 +1486,8 @@ export class WorldBuilder {
       shelf = isl.kind === 'shelf',
       big = i === 0;
     b.patina = true;
+    g.lit = false;
+    leaf.round = 0.07; // round enough from the side; there are hundreds of them
     if (big) {
       this.sunGate(b, g);
       this.shaftRim(b, g, isl);
@@ -1955,10 +1979,12 @@ export class WorldBuilder {
       sea.receiveShadow = true;
       this.scene.add(sea);
     }
-    // billows: soft-lit low-poly puffs half sunk in the sea
+    // billows: soft-lit puffs half sunk in the sea
     const N = 460,
       rng = this.rng,
-      puff = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), billowMaterial(), N);
+      // its corners are shared, because working out where each one goes and which way it faces is most of what a billow costs
+      ball = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('uv')),
+      puff = new THREE.InstancedMesh(ball, billowMaterial(), N);
     for (let c = 0, i = 0; i < N && c < 900; c++) {
       const far = c % 3 === 0,
         a = rng() * TAU,

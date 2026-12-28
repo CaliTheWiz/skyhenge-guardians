@@ -594,7 +594,8 @@ export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; 
 export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
 export type PanelElements = { list: HTMLElement; note: HTMLElement };
-export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number };
+/** `sharp` is how steep an edge must be to stay crisp, in degrees, in place of the batch's own limit. */
+export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number; sharp?: number };
 /** `still` promises that the shader leaves the shape where it is, so that props out of sight can be skipped. */
 export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number>; still?: boolean };
 /** One cross-section of a lofted hull. `p` is the superellipse exponent, `drop` stretches the lower half. */
