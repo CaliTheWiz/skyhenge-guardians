@@ -22,7 +22,7 @@ export const BOMBS: Record<BombKind, { core: THREE.Color; spark: readonly [numbe
   sun: { core: new THREE.Color(4.4, 3.6, 1.5), spark: [4.2, 3, 1], light: 0xffe08a }, // Orrery: white gold
   storm: { core: new THREE.Color(1.3, 3.6, 0.7), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Dragonfly: green
   seam: { core: new THREE.Color(4.2, 0.9, 1.5), spark: [4, 0.8, 1.5], light: 0xff6a90 }, // Needle: ruby
-  cage: { core: new THREE.Color(1.9, 1.05, 1.05), spark: [3.6, 1.9, 1.9], light: 0xffb0a8 }, // Shard: glass with rose in it
+  cage: { core: new THREE.Color(1.2, 0.72, 0.74), spark: [3.6, 1.9, 1.9], light: 0xffb0a8 }, // Shard: glass with rose in it
 };
 const _q = new THREE.Quaternion(),
   _z = new THREE.Vector3(0, 0, 1),
@@ -57,13 +57,13 @@ const PANE = () => {
     GLASS = [0.12, 0.16] as const,
     FRAME = [1, 1] as const;
   for (let i = 0; i < 5; i++) {
-    tri([0, 0, 0], corner(i, 0.93), corner(i + 1, 0.93), GLASS);
-    tri(corner(i, 1), corner(i + 1, 1), corner(i, 0.93), FRAME);
-    tri(corner(i, 0.93), corner(i + 1, 1), corner(i + 1, 0.93), FRAME);
+    tri([0, 0, 0], corner(i, 0.95), corner(i + 1, 0.95), GLASS);
+    tri(corner(i, 1), corner(i + 1, 1), corner(i, 0.95), FRAME);
+    tri(corner(i, 0.95), corner(i + 1, 1), corner(i + 1, 0.95), FRAME);
   }
   for (const [i, k, w] of [[0, 2.3, 0.012], [3, 1.2, 0.012]]) {
     // two cracks from edge to edge
-    const a = corner(i, 0.93),
+    const a = corner(i, 0.95),
       b = corner(i + k, 0.8);
     tri(a, [b[0] + w, b[1] + w, 0], [b[0] - w, b[1] - w, 0], FRAME);
   }

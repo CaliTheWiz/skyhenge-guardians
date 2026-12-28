@@ -626,18 +626,22 @@ export class Salvo {
     u.normalize();
     this.cracks.push({ at: at.clone(), u, v: new THREE.Vector3().crossVectors(n, u).normalize(), strokes, t: 0, dur, wide, runs });
   }
-  /** The air breaks like a window: crooked cracks out to `r`, with pieces of a ring between them. `n` is the way it faces. */
+  /** The air breaks like a window: cracks out to `r`, tied together by broken rings, straighter than lightning. `n` is the way it faces. */
   crack(at: THREE.Vector3, n: THREE.Vector3, r: number, count = 9, dur = 0.36) {
     const turn = rand(TAU),
       arms = Array.from({ length: count }, (_, i) => {
         const a = turn + ((i + rand(-0.25, 0.25)) / count) * TAU,
           far = r * rand(0.7, 1);
         return [0.06, 0.34, 0.62, 0.82, 1].map((k, j) => {
-          const b = a + (j ? rand(-0.13, 0.13) : 0);
+          const b = a + (j ? rand(-0.05, 0.05) : 0);
           return [Math.cos(b) * far * k, Math.sin(b) * far * k] as const;
         });
       }),
-      webs = arms.flatMap((arm, i) => [1, 3].filter(() => Math.random() < 0.62).map(j => [arm[j], arms[(i + 1) % count][j]] as const));
+      webs = arms.flatMap((arm, i) => [1, 2, 3].filter(() => Math.random() < 0.8).map(j => {
+          const p = arm[j],
+            q = arms[(i + 1) % count][j];
+          return [0, 0.05, 0.95, 1].map(k => [lerp(p[0], q[0], k), lerp(p[1], q[1], k)] as const); // a ribbon thins to nothing at its ends
+        }));
     this.pane(at, n, [...arms, ...webs], dur, clamp(r * 0.035, 0.12, 0.42), true);
   }
   /** One six-sided frame of light, for the shaft the Shard plunges down. */
@@ -710,7 +714,7 @@ export class Salvo {
       for (const s of c.strokes) {
         R.start();
         s.forEach(([x, y], i) => {
-          const thin = c.runs ? 1 - (i / s.length) * 0.6 : 1;
+          const thin = s.length === 5 ? 1 - i * 0.12 : c.runs ? 0.7 : 1;
           R.to(c.at.x + (c.u.x * x + c.v.x * y) * out, c.at.y + (c.u.y * x + c.v.y * y) * out, c.at.z + (c.u.z * x + c.v.z * y) * out, c.wide * thin, 1.9, 0.75, 0.85, 1, lit);
         });
         R.end();
