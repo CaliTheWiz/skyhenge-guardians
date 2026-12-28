@@ -378,6 +378,14 @@ body.touch #hud::after {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+/* the fox's moon is as pale as the words that cross it */
+#boss.three ~ #goal {
+  color: #fff;
+  text-shadow:
+    0 0 3px rgb(var(--ink)),
+    0 0 8px rgb(var(--ink)),
+    0 0 16px rgb(var(--ink));
+}
 #boss.on ~ #goal {
   top: calc(82px + var(--t));
 }

@@ -1972,6 +1972,7 @@ export class GameManager {
       d.reset({ pos: SPAR_AT });
       this.sparT = 6;
     }
+    if (d && this.home.stray.leading && d.state === 'patrol') d.cool = Math.max(d.cool, 2); // it lets you follow the fox in peace
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) this.trade(k);
     if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();

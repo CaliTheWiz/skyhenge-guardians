@@ -41,11 +41,11 @@ const PLAN: readonly (readonly Attack[])[] = [
   ['three', 'pounce', 'fan', 'storm', 'pounce'],
   ['fan', 'pounce', 'three', 'fan', 'storm', 'pounce'],
 ];
-/** By act: seconds of warning before a leap, how well it judges where you will be, pieces in a fan, and seconds between one attack and the next. */
+/** By act: seconds of warning before a leap, how well it judges where you will be, how much a leap that lands hurts, pieces in a fan, and seconds between one attack and the next. */
 const PACE = [
-  { warn: 0.85, lead: 0.45, fan: 4, rest: 2 },
-  { warn: 0.72, lead: 0.6, fan: 5, rest: 1.5 },
-  { warn: 0.62, lead: 0.75, fan: 7, rest: 1.1 },
+  { warn: 0.85, lead: 0.45, bite: 9, fan: 4, rest: 2 },
+  { warn: 0.72, lead: 0.6, bite: 11, fan: 5, rest: 1.5 },
+  { warn: 0.62, lead: 0.75, bite: 13, fan: 7, rest: 1.1 },
 ] as const;
 
 /** One fox: the real one or an echo of it. */
@@ -355,7 +355,7 @@ export class Ninetail {
           head = Math.atan2(-b.vel.x, -b.vel.z);
           quick = 30;
           this.near = Math.min(this.near, gap);
-          const hit = !dead && gap < HIT && this.touch(ship, 12);
+          const hit = !dead && gap < HIT && this.touch(ship, PACE[this.act].bite);
           if (hit) this.go('land');
           else if (this.t > this.lapHurt) this.near < CLOSE && !dead ? this.trip('leap', 5.2) : this.go('land');
           break;

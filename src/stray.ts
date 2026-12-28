@@ -120,6 +120,10 @@ export class Stray {
     this.root.visible = false;
     this.crack.update(0, false);
   }
+  /** It is off, and wants to be followed. */
+  get leading() {
+    return this.mood === 'run' || this.mood === 'wait' || this.mood === 'leap';
+  }
   /** Whether something here would be in the way of it, or of the hole. */
   near(p: THREE.Vector3) {
     return Math.hypot(p.x - DEN.x, p.z - DEN.z) < 26 || this.crack.group.position.distanceTo(p) < 34;

@@ -60,7 +60,8 @@ const pilot = () => {
       D = f.pos.distanceTo(g.skiff.pos),
       flee = f.mode === 'storm' && D < 60;
     if (Math.random() < dt * 1.5) ((ex = (Math.random() - 0.5) * 0.25), (ey = (Math.random() - 0.5) * 0.12));
-    if (Math.random() < dt * 0.7) side = -side;
+    if (Math.random() < dt * 0.7) side = Math.random() < 0.5 ? -1 : 1;
+    if (g.skiff.st.trait === 'stoop') side = 0; // the Arrow banks instead of sliding, so it steers by looking
     toward(f.pos, hands, flee ? -1 : D > 40 ? 1 : 0, D < 130 && f.mode !== 'sit');
     if (saw !== f.mode) ((saw = f.mode), (wait = f.mode === 'pounce' && Math.random() < 0.6 ? 0.12 + Math.random() * 0.2 : 9));
     const o = g.drones.threat;
