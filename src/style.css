@@ -242,9 +242,9 @@ body.touch #hud::after {
 /* the crystals still standing, over the words that say how many. A broken one leaves its outline */
 #gems {
   display: flex;
-  justify-content: center;
   gap: 5px;
-  margin-bottom: 6px;
+  width: max-content; /* no wider than the shards, so the hull's bar can stand beside them */
+  margin: 0 auto 6px;
 }
 .gem {
   width: 14px;
