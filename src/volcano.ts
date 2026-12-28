@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { OBSIDIAN, patinaMaterial } from './patina';
-import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
+import { DOOR, FLOWS, LEDGE, PEAK, SIDES, flowAt, flowing, gap, ledge, rimAt } from './peak';
 import type { Peak } from './peak';
 import { GL_NOISE, SURFACE, TIME, billowMaterial } from './textures';
 import type { Plume } from './elements';
@@ -319,7 +319,7 @@ export class Volcano {
         j = Math.floor(rng() * SIDES),
         p = rows[i][j],
         a = (j / SIDES) * TAU;
-      if (p.y < -14 || gap(a) > 0.3 || flowing(a, p.y) > 0.05) continue;
+      if (p.y < -14 || gap(a) > 0.3 || (ledge(a) > 0 && p.y > 14) || flowing(a, p.y) > 0.05) continue;
       _n.crossVectors(_u.subVectors(rows[i + 1][j], p), _v.subVectors(rows[i][(j + 1) % SIDES], p)).normalize();
       const level = Math.abs(_n.y),
         bush = kept.length % 3 !== 0;
@@ -355,7 +355,7 @@ export class Volcano {
     const wide = (y: number, h: number) => lerp(5, 3.3, (y + h / 2) / h) * 0.72;
     for (let k = 0; k < STONES; k++) {
       const a = ((k + 0.5) / STONES) * TAU;
-      if (gap(a) > 0.02) continue;
+      if (gap(a) > 0.02 || Math.abs(wrapAngle(a - LEDGE.a)) < 0.25) continue; // nor on the shoulder, where the Dragon opens its wings
       const broken = [0, 9, 12].includes(k),
         h = broken ? 17 : 38 + hash2(k, 4) * 8,
         foot = Math.min(rimAt(a - 0.03), rimAt(a), rimAt(a + 0.03)) - 7,
