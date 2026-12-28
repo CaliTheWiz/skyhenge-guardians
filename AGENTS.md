@@ -299,6 +299,31 @@ told is out in about a minute and a half.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
 
+### Runes and upgrades
+
+`src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
+
+- **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
+  runes only make the ones you have better.
+- **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
+  the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
+- **Each ship has three upgrades of its own, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
+  is only a bigger number for damage: each adds or stretches something that can be seen (a second bolt, a second blast, a wider plate).
+  A new ship needs three more, in `UPGRADES`; the game does not compile without them. Read each number through `up`, never from `CFG`.
+- **A little stronger, not super strong.** The bosses are meant to stay a fight: the test pilot needs 65 to 110 seconds for the Titan in a
+  finished ship, and 70 to 130 in a plain one.
+  The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
+- One clear pays about 200 runes and a ship takes about 600, so the first step is one or two runs away and a finished ship is a few clears.
+- The forge opens by flying into it, and has to be left before it will open again, or it would trap you. It hangs under the way out so
+  that nobody flies into it by accident. Its three tablets light for the ship you are in.
+- The ship page and the end screen each have a button to it. Any menu can open it with `openForge(ship)`, over the screen that is up;
+  `closeForge` goes back there. A new game's ship page has no button, as nothing has been earned yet. It is made of real buttons, so
+  a controller works it with nothing added to `src/pad.ts` but B to leave.
+- The count of runes shows beside the score only as they come in. The flight screen stays clear.
+- Runes and upgrades belong to the save (`runes`), and a new save starts with none.
+- `npm test -- forge` measures all twenty-one, plain and finished. Their sounds have not been heard by anyone yet.
+
 ### Lava
 
 - **Flying too low over the lava burns the hull.** Before that a ship could skim the lava for a whole run and lose
@@ -506,7 +531,7 @@ materials and the shapes they share.
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
-  | Shard | Moonstone, a placeholder: the same hull in white stone | Shard | `shard` | New on 2026-12-28 |
+  | Shard | Ninetail, a nine-tailed fox in pieces | Shard | `shard` | New on 2026-12-28 |
   | Sky Dragon | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
 
@@ -596,13 +621,23 @@ materials and the shapes they share.
   enemy instead of at a distance.
   - The build-up belongs to one way of falling. Swinging the stick across keeps a part of it (`kept`), turning right round
     starts again. A thumb crossing the middle for a moment is not letting go (`slack`), or it would snap shut in every turn.
-  - Apart, a shot has to come closer to hit it (`CFG.slim`), and what slips between the pieces chimes. It is never safe, only harder to hit: a
-    ship that could not be shot while moving would never need its Space move.
+  - Apart, a shot has to come closer to hit it (`CFG.slim`). It is never safe, only harder to hit: a ship that could not be shot
+    while moving would never need its Space move.
   - The snap is weaker than a bomb and reaches a few metres. Letting go after a short nudge does nothing (`CFG.snapFrom`), so placing it
     carefully isn't an attack.
-  - From behind it is a stack of four slanted cuts with gaps between, and three slabs a side. The gaps are the outline. Its glass is black because pale
-    panes vanished against a pale sky.
-  - The Mirror is the ship itself: the pieces swing forward and close round a six-sided glass.
+  - **It is simulated, not animated.** The hull is really cut up (`shatter`), and every piece is a weight on a spring of its own. Pieces
+    trade places, slices of the ship jump sideways and back, and nothing repeats. It is whole only for a third of a second after it
+    shuts, which is what makes shutting look hard. Anything new it does should come out of the same pieces and springs, not keyframes.
+  - The colour is in the breaks: every broken face is lit round its rim in one colour of the spectrum, by where on the ship it is
+    (`split`). The stone stays dark so that the light shows, and because pale stone vanishes against the sky.
+  - **Everything it does is made of itself or of cuts.** The gun throws two pieces of the hull, which are missing from it until they fly
+    home (`flung`). The Space move is the whole ship as a storm of pieces. The bomb and the snap cut straight lines across the picture
+    itself and slide the slices along them, a few lines in the grade pass (`uFlaw`), costing nothing when neither is in view. Every line it draws is white light that comes apart
+    into three colours (`SPLIT`).
+  - Its pieces do fly back at the player, which the Needle's gun was changed to avoid. They are half the size on the way home, with one
+    faint line behind them in place of three bright ones, so they aren't taken for enemy shots.
+  - The fox is judged from behind, like every skin. Its nine tails are what is seen, so they carry the colour. They fan out at rest
+    and close up with speed. The light in its middle is half the ship's, or it hides the legs.
 - The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
   line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
@@ -689,7 +724,7 @@ materials and the shapes they share.
   | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
-  | Shard | Flat plates of black glass turning edge over edge, `pane`; each breaks into six splinters that go on, `smash` | A small knot of glass that unfolds into a twelve-sided cage and hangs there, holding what is inside (`cage`), `lock` as each side is laid | The cage shuts to nothing, then straight cracks tied by broken rings, like a struck window | Its own pieces close into a mirror in front of it, `mirror` | Six-sided frames, each turned a little on the last, down a shaft ahead |
+  | Shard | Two pieces of its own hull that swing out to either side, cross at the target and tumble home, each drawing three colours that come apart, `piece`, `cut`, `caught` | Five bits of dark glass that hop from place to place round nothing | The sky itself in pieces: jagged bits that never stay put and the picture cut into sliding slices (`riven`), then all of it slams shut into straight cuts right across the ball | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
@@ -777,7 +812,7 @@ materials and the shapes they share.
   | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
   | Spark | The warm hum of a charged coil, fluttering | Pitch jumps at once, as the ship does | A soft snap, the charge climbing | The hum opens out and shivers | It fades in soft puffs, further and further apart |
   | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
-  | Shard | A note that slides down for ever and never lands, with a rare soft chink of loose glass under it | It falls a little more steeply | Two notes sliding down past each other | The pieces fall quiet, and wind flutters through the gaps | They knock home one after another, and the last one rings |
+  | Shard | A low, soft breath of air that keeps dropping out, never in a beat. No note in it, and nearly silent when slow | The gaps come and go, louder with speed | One soft drop and three gusts | The same wind, nearer, with more of it missing | The wind drops and three stones find their places |
 
 - **What tells a ship apart sits above 300 Hz.** A phone's speaker plays almost nothing lower, and the old engine was mostly
   lower. The test measures what is left after a phone's speaker, not the whole sound.

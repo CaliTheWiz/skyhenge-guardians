@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / engines.ts
    What each ship sounds like while it flies and while it boosts. Every ship is a different instrument, not one engine at seven
    pitches: a turbine, millstones, blown hollow stone, a singing bowl, a charged coil, a bowed string
-   and a note that never stops falling.
+   and wind with bits missing.
 
    A phone's speaker plays almost nothing under about 300 Hz, so what tells a ship apart always sits above that. The low notes
    are only for headphones and big speakers. */
@@ -26,19 +26,6 @@ const crush = (k: number) => {
   const c = new Float32Array(1024);
   for (let i = 0; i < c.length; i++) c[i] = Math.tanh(((i / (c.length - 1)) * 2 - 1) * k);
   return c;
-};
-
-/** One of `of` notes spread over a slide of `octaves`. The ramp drives them all, so that as one sinks out of hearing at the
-    bottom another has come in at the top. The first curve is how loud note `i` is, the second how far it has slid, in cents. */
-const slide = (i: number, of: number, octaves: number) => {
-  const loud = new Float32Array(2048),
-    cents = new Float32Array(2048);
-  for (let k = 0; k < 2048; k++) {
-    const p = (k / 2047 + i / of) % 1;
-    loud[k] = Math.sin(Math.PI * p) ** 2;
-    cents[k] = -p * octaves * 1200;
-  }
-  return [loud, cents] as const;
 };
 
 /** Everything one ship's sound is built from, so that it can all be taken apart again when another ship is chosen. */
@@ -327,38 +314,27 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
       b.to(rosin.gain, 0.004 + s.go * 0.035 + s.hold * 0.02, 0.05);
     };
   },
-  /** Shard: no engine either, because it doesn't fly, it falls. A note that slides down for ever and never lands, steeper the
-      faster it goes, with now and then a soft chink of loose glass, far under it. The boost is the drop itself, wind and all. */
+  /** Shard: no engine either. It is moving air with bits missing: a low, soft breath that keeps dropping out and coming back, never
+      in a beat, as if the sound were in pieces too. Nothing in it is a note, and it is nearly silent until it is falling fast.
+      The boost is the same wind, nearer and with more of it gone. */
   shard(b) {
-    const fall = b.gain(0, b.out),
-      ramp = b.osc('sawtooth', 0.03),
-      N = 5;
-    for (let i = 0; i < N; i++) {
-      const [loud, cents] = slide(i, N, N),
-        v = b.gain(0, fall),
-        o = b.osc('triangle', 4700, v);
-      ramp.connect(b.curve(loud, v.gain));
-      ramp.connect(b.curve(cents, o.detune));
-    }
-    const chink = b.gain(0, b.out),
-      glass = [
-        [1175, 1],
-        [1760, 0.7],
-        [2637, 0.4],
-      ].map(([f, v]) => b.filt('bandpass', f, 60, b.gain(v, chink))),
-      loose = b.hiss(glass, b.pops, 0.5),
+    const breath = b.gain(0, b.out),
+      torn = b.gain(0.5, breath),
+      air = b.filt('bandpass', 420, 0.8, torn),
+      deep = b.gain(0, b.out),
       drop = b.gain(0, b.out),
-      gale = b.filt('bandpass', 900, 0.8, drop),
-      flap = b.gain(0.5, gale);
-    b.hiss([flap]);
-    b.osc('sine', 5.5, b.gain(0.16, flap.gain)); // the wind flutters in the gaps, softly: a beat you can count wears thin
+      ripped = b.gain(0.5, drop),
+      gale = b.filt('bandpass', 560, 0.7, ripped);
+    b.hiss([air, b.filt('lowpass', 150, 0.8, deep), gale]);
+    // what tears it: noise so slow that it is only a hand on the volume
+    b.hiss([b.filt('lowpass', 3, 0.7, b.gain(14, torn.gain))], b.noise, 0.9);
+    b.hiss([b.filt('lowpass', 7, 0.7, b.gain(9, ripped.gain))], b.noise, 0.8);
     return (s, up) => {
-      b.to(ramp.frequency, 0.012 + s.go * 0.05 + s.hold * 0.16 + s.rush * 0.1 + s.wound * 0.1 + up * 0.01, 0.12);
-      b.to(fall.gain, 0.008 + s.go * 0.022 + s.hold * 0.016, 0.1);
-      b.to(loose.playbackRate, 0.16 + s.go * 0.22, 0.1);
-      b.to(chink.gain, (0.25 + s.go * 0.55) * (1 - s.hold), 0.08); // in the boost the pieces fall in line and stop knocking
-      b.to(gale.frequency, 700 + s.go * 900);
-      b.to(drop.gain, s.go * 0.03 + s.hold * 0.17, s.hold ? 0.12 : 0.08);
+      b.to(air.frequency, 340 + s.go * 330 + s.wound * 120 + up * 30, 0.12);
+      b.to(breath.gain, 0.023 + s.go * 0.25 + s.rush * 0.03, 0.12);
+      b.to(deep.gain, 0.09 + s.go * 0.24 + s.hold * 0.1);
+      b.to(gale.frequency, 480 + s.go * 380);
+      b.to(drop.gain, s.hold * 0.17, s.hold ? 0.1 : 0.12);
     };
   },
 };

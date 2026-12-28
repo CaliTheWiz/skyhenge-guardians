@@ -46,7 +46,7 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     await fresh(ship);
     const gun = await page.evaluate(() => game.skiff.st.gun);
-    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch' || gun === 'pane') {
+    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch' || gun === 'piece') {
       await page.evaluate(at => {
         const AT = eval(at),
           F = game.rig.sight();
@@ -111,7 +111,7 @@ export default async ({ browser, url }) => {
       await shot(page, `effects-${ship}-2-bomb`);
       if (ship === 'phantom' || ship === 'orrery' || ship === 'shard') {
         await page.evaluate(() => {
-          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : b.kind === 'cage' ? 0.3 : 0.7), b.v.set(0, 0, 0));
+          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : b.kind === 'rift' ? 0.45 : 0.7), b.v.set(0, 0, 0));
         });
         await run(page, 12);
         await shot(page, `effects-${ship}-3-bomb-hanging`);

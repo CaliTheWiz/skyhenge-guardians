@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, rand, smooth, wider } from './config';
 import { BlackHole, LittleSun } from './heavens';
 import { Pickups } from './pickups';
-import { Meteor, Salvo } from './salvo';
+import { Meteor, SPLIT, Salvo } from './salvo';
 import type { Ribbons } from './salvo';
 import { ObjectPool, PropBatch } from './world';
+import { most, plain } from './upgrades';
+import type { UpgradeId } from './upgrades';
 import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Bomb, Charge, ChassisConfig, Missile, Shell, Target } from './types';
 
@@ -22,11 +24,10 @@ export const BOMBS: Record<BombKind, { core: THREE.Color; spark: readonly [numbe
   sun: { core: new THREE.Color(4.4, 3.6, 1.5), spark: [4.2, 3, 1], light: 0xffe08a }, // Orrery: white gold
   storm: { core: new THREE.Color(1.3, 3.6, 0.7), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Dragonfly: green
   seam: { core: new THREE.Color(4.2, 0.9, 1.5), spark: [4, 0.8, 1.5], light: 0xff6a90 }, // Needle: ruby
-  cage: { core: new THREE.Color(1.2, 0.72, 0.74), spark: [3.6, 1.9, 1.9], light: 0xffb0a8 }, // Shard: glass with rose in it
+  rift: { core: new THREE.Color(1, 1, 1), spark: [2.5, 2.2, 2.7], light: 0xe8d8ff }, // Shard: white light, split
 };
 const _q = new THREE.Quaternion(),
   _z = new THREE.Vector3(0, 0, 1),
-  _y = new THREE.Vector3(0, 1, 0),
   _side = new THREE.Vector3(),
   _turn = new THREE.Quaternion();
 const CORE = new THREE.Color(0.42, 0.95, 3.6),
@@ -44,61 +45,38 @@ const DART = () => {
   g.setAttribute('position', new THREE.Float32BufferAttribute([nose, left, top, nose, top, right, nose, keel, left, nose, right, keel, top, left, keel, top, keel, right].flat(), 3));
   return g;
 };
-/** A pane of the Shard's cage: five even sides, a corner at +y, one across from middle to corner. Dark glass you can see through
-    in a bright frame, so it shows against the sky and does not hide what is caught inside. */
-const PANE = () => {
+/** A bit of the Shard's broken sky: five uneven sides of dark glass you can see through, its edges in split light, so that it
+    shows against the sky and does not hide what is caught inside. */
+const BIT = () => {
   const at: number[] = [],
     tint: number[] = [],
-    corner = (i: number, r: number) => [Math.sin((i / 5) * TAU) * r, Math.cos((i / 5) * TAU) * r, 0],
-    tri = (a: number[], b: number[], c: number[], [l, solid]: readonly [number, number]) => {
+    far = [1.15, 0.7, 0.95, 0.6, 1],
+    corner = (i: number, r: number) => [Math.sin(((i % 5) / 5) * TAU + (i % 2) * 0.25) * far[i % 5] * r, Math.cos(((i % 5) / 5) * TAU) * far[i % 5] * r, 0],
+    tri = (a: number[], b: number[], c: number[], col: readonly number[], solid: number) => {
       at.push(...a, ...b, ...c);
-      for (let i = 0; i < 3; i++) tint.push(l, l, l, solid);
-    },
-    GLASS = [0.12, 0.16] as const,
-    FRAME = [1, 1] as const;
+      for (let i = 0; i < 3; i++) tint.push(...col, solid);
+    };
   for (let i = 0; i < 5; i++) {
-    tri([0, 0, 0], corner(i, 0.95), corner(i + 1, 0.95), GLASS);
-    tri(corner(i, 1), corner(i + 1, 1), corner(i, 0.95), FRAME);
-    tri(corner(i, 0.95), corner(i + 1, 1), corner(i + 1, 0.95), FRAME);
-  }
-  for (const [i, k, w] of [[0, 2.3, 0.012], [3, 1.2, 0.012]]) {
-    // two cracks from edge to edge
-    const a = corner(i, 0.95),
-      b = corner(i + k, 0.8);
-    tri(a, [b[0] + w, b[1] + w, 0], [b[0] - w, b[1] - w, 0], FRAME);
+    const hue = SPLIT[i % 3];
+    tri([0, 0, 0], corner(i, 0.965), corner(i + 1, 0.965), [0.05, 0.04, 0.08], 0.2);
+    tri(corner(i, 1), corner(i + 1, 1), corner(i, 0.965), hue, 1);
+    tri(corner(i, 0.965), corner(i + 1, 1), corner(i + 1, 0.965), hue, 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 4));
   return g;
 };
-/** Where each of the twelve panes stands round the middle, and how it is turned: the faces of a dodecahedron. */
-const FACES = (() => {
-  const P = (1 + Math.sqrt(5)) / 2,
-    faces: THREE.Vector3[] = [],
-    corners: THREE.Vector3[] = [];
-  for (const a of [-1, 1])
-    for (const b of [-1, 1]) {
-      faces.push(new THREE.Vector3(0, a, b * P), new THREE.Vector3(a, b * P, 0), new THREE.Vector3(b * P, 0, a));
-      corners.push(new THREE.Vector3(0, a * P, b / P), new THREE.Vector3(a * P, b / P, 0), new THREE.Vector3(b / P, 0, a * P));
-      for (const c of [-1, 1]) corners.push(new THREE.Vector3(a, b, c));
-    }
-  return faces.map(f => {
-    const n = f.normalize(),
-      up = corners.reduce((best, c) => (c.dot(n) > best.dot(n) + 1e-6 ? c : best)).clone();
-    up.addScaledVector(n, -up.dot(n)).normalize();
-    return { n, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, n), up, n)) };
-  });
-})();
-/** How wide a pane is, corner to middle, for a cage whose panes stand one metre from its middle. */
-const FIT = 0.764;
-/** When pane `i` of a cage locks into place, in seconds from where it landed. */
-export const locks = (i: number) => 0.14 + i * 0.03;
-/** The longest seam there can be: one with every charge in it. */
-const SEAM = CFG.seamMost + CFG.seamMore * CFG.chargeMax;
-/** How many stitches a seam with `n` charges lays, and seconds between two of them going off: a long one runs faster. */
-export const stitches = (n: number) => CFG.seamMost + CFG.seamMore * n;
-export const seamStep = (n: number) => (CFG.seamStep * CFG.seamMost) / stitches(n);
+/** Which way each of the twelve bits lies from the middle: evenly all round. */
+const ROUND = Array.from({ length: 12 }, (_, i) => {
+  const y = 1 - (i + 0.5) / 6,
+    a = i * 2.39996;
+  return new THREE.Vector3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
+});
+/** The longest seam there can be: fully upgraded, with every charge in it. */
+const SEAM = most('seam') + CFG.seamMore * CFG.chargeMax;
+/** Seconds between two stitches of a seam going off: a long one runs faster. */
+export const seamStep = (b: Bomb) => (CFG.seamStep * CFG.seamMost) / b.most;
 /** How many points of its path a seeker's ribbon remembers. */
 const TRAIL = 24;
 
@@ -125,12 +103,18 @@ export class BombBay {
   /** Parts of a burst that come a beat after it starts. */
   private readonly due: { t: number; go: () => void }[] = [];
 
-  constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool) {
+  constructor(
+    scene: THREE.Scene,
+    world: WorldBuilder,
+    fx: VFXPool,
+    /** What the ship's upgrades make of a number. */
+    private readonly up: (id: UpgradeId) => number,
+  ) {
     this.fx = fx;
     this.world = world;
     const size = 4,
       glow = () => new THREE.MeshBasicMaterial({ fog: false }),
-      seekers = CFG.missiles * 3 + CFG.missilesMore * CFG.chargeMax,
+      seekers = most('flock') * 3 + CFG.missilesMore * CFG.chargeMax,
       cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size * (1 + CFG.chargeMax), { tint: true }),
       bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * SEAM * 3, { tint: true }),
       darts = new PropBatch(scene, DART(), glow(), seekers, { tint: true }),
@@ -140,7 +124,7 @@ export class BombBay {
       arcs = new PropBatch(scene, new THREE.TorusGeometry(1, 0.05, 6, 22, Math.PI), light(), size * 4, { tint: true, order: 2 });
     // and the two orbits it hangs inside: the bombs' own hoops, grown that big, would be as fat as tree trunks
     const orbits = new PropBatch(scene, new THREE.TorusGeometry(1, 0.012, 5, 56), light(), size * 2, { tint: true, order: 2 });
-    const panes = new PropBatch(scene, PANE(), new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide }), size * FACES.length, { tint: true, order: 2 });
+    const bits = new PropBatch(scene, BIT(), new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide }), size * ROUND.length, { tint: true, order: 2 });
     this.sun = () => new LittleSun(scene, arcs, orbits, fx);
     this.hole = () => new BlackHole(scene, fx);
     this.suns = [this.sun()];
@@ -165,6 +149,7 @@ export class BombBay {
       well: 0,
       core: prop(cores, CORE),
       rock: null,
+      most: CFG.seamMost,
       row: Array.from({ length: SEAM }, () => ({ p: new THREE.Vector3(), t: 0 })),
       laid: 0,
       along: new THREE.Vector3(),
@@ -172,7 +157,7 @@ export class BombBay {
       blown: 0,
       moons: Array.from({ length: CFG.chargeMax }, () => prop(cores, MOON)),
       bars: Array.from({ length: SEAM * 3 }, () => prop(bars, BOMBS.seam.core)),
-      panes: FACES.map(() => prop(panes, BOMBS.cage.core)),
+      bits: ROUND.map(() => prop(bits, BOMBS.rift.core)),
       sun: null,
       hole: null,
     }));
@@ -202,6 +187,10 @@ export class BombBay {
     m.life = 0;
     m.body.visible = false;
   }
+  /** Something that comes a beat later, unless everything is cleared away first. */
+  later(t: number, go: () => void) {
+    this.due.push({ t, go });
+  }
   /** Sets a barrel off after a moment; a shorter fuse wins. */
   light(b: Barrel, fuse: number) {
     if (b.alive) b.fuse = b.fuse < 0 ? fuse : Math.min(b.fuse, fuse);
@@ -229,6 +218,7 @@ export class BombBay {
     b.core.tint.copy(BOMBS[kind].core);
     b.well = b.laid = b.blown = 0;
     b.pull = -1;
+    b.most = this.up('seam') + CFG.seamMore * n;
     b.along.copy(dir);
     b.t = target;
     b.life = CFG.bombLife;
@@ -237,7 +227,10 @@ export class BombBay {
     if (b.rock) b.rock.mesh.visible = false;
     b.sun?.hide();
     b.hole?.hide();
-    if (kind === 'sun') (b.sun ??= this.suns.pop() ?? this.sun()).begin();
+    if (kind === 'sun') {
+      (b.sun ??= this.suns.pop() ?? this.sun()).begin();
+      b.sun.lasts = this.up('burn');
+    }
     else if (kind === 'siege') b.rock ??= this.meteors.pop() ?? this.meteor();
     else if (kind === 'well') (b.hole ??= this.holes.pop() ?? this.hole()).begin();
   }
@@ -245,7 +238,7 @@ export class BombBay {
   douse(b: Bomb, burst = false) {
     b.life = 0;
     for (const p of b.bars) p.visible = false;
-    for (const p of b.panes) p.visible = false;
+    for (const p of b.bits) p.visible = false;
     for (const m of b.moons) {
       if (burst && m.visible)
         for (let i = 0; i < 12; i++) {
@@ -271,7 +264,7 @@ export class BombBay {
       crosses from the foot of one to the head of the next. Pulling tight, a cross snaps shut and its thread goes straight. */
   private sewn(b: Bomb) {
     _q.setFromUnitVectors(_z, b.along);
-    const step = seamStep(b.n);
+    const step = seamStep(b);
     for (let i = 0; i < SEAM; i++) {
       const s = b.row[i],
         // a big one opens out like a horn: at full width from the start, its first crosses would bar the whole view
@@ -304,27 +297,29 @@ export class BombBay {
       thread.scale.set(fat, fat, far);
     }
   }
-  /** Draws the Shard's bomb. In flight it is one pane, tumbling. Where it lands, eleven more come in from far out, each from
-      its own side, and lock round it one after another. At the end the whole cage falls in to a point. */
-  private caged(b: Bomb, at: THREE.Vector3) {
-    if (b.well <= 0) {
-      const p = b.panes[0];
-      p.visible = true;
-      p.position.copy(at);
-      p.rotation.set(b.age * 7, b.age * 9, b.age * 3);
-      p.scale.setScalar(1.7 * smooth(0, 0.12, b.age) * (1 + b.n * 0.16));
-      return;
-    }
-    const t = CFG.cageTime - b.well,
-      R = CFG.cageWide * wider(b.n),
-      fall = smooth(CFG.cageShut, 0, b.well) ** 2;
-    b.panes.forEach((p, i) => {
-      const home = clamp(t / locks(i), 0, 1) ** 2,
-        far = R * (1 + (1 - home) * 2.4) * (1 - fall * 0.94) * (1 - 0.05 * Math.exp(-Math.max(0, t - locks(i)) * 22) * (home === 1 ? 1 : 0));
-      p.visible = t > i * 0.012;
-      p.position.copy(at).addScaledVector(FACES[i].n, far);
-      p.quaternion.copy(FACES[i].q).multiply(_turn.setFromAxisAngle(_y, (1 - home) * 2.6 + fall * (i % 2 ? 1.4 : -1.4)));
-      p.scale.setScalar(R * FIT * (0.35 + 0.65 * home) * (1 - fall * 0.8) * 0.985);
+  /** Draws the Shard's bomb. In flight, five bits hop from place to place round nothing. Where it lands they are twelve, thrown
+      out to stand in a ball, and none of them stays put: each jumps every few hundredths of a second. Then all of them slam
+      into the middle. The picture inside the ball is cut up too, which is done in the grade pass (`bend` in main.ts). */
+  private riven(b: Bomb, at: THREE.Vector3) {
+    const open = b.well > 0,
+      t = CFG.riftTime - b.well,
+      R = this.up('gap') * wider(b.n),
+      fall = open ? smooth(CFG.riftShut, 0, b.well) ** 2 : 0,
+      grown = open ? 1 - (1 - clamp(t / 0.16, 0, 1)) ** 3 : smooth(0, 0.1, b.age) * (1 + b.n * 0.14);
+    b.bits.forEach((p, i) => {
+      p.visible = open || i < 5;
+      if (!p.visible) return;
+      const beat = Math.floor((b.age + t) * (this.salvo.calm ? 2 : open ? 9 : 14) + i * 0.37), // no two jump at the same moment
+        h = (k: number) => (Math.sin(beat * 12.9898 + i * 78.233 + k * 37.719) * 43758.5453) % 1; // -1 to 1
+      if (open) {
+        const far = R * (0.62 + 0.3 * Math.abs(h(1))) * grown * (1 - fall);
+        p.position.set(h(2), h(3), h(4)).multiplyScalar(0.22).add(ROUND[i]).multiplyScalar(far).add(at);
+        p.scale.setScalar(R * (0.24 + 0.12 * Math.abs(h(5))) * grown * (1 - fall * 0.8));
+      } else {
+        p.position.set(h(2), h(3), h(4)).multiplyScalar(2.1 * grown).add(at);
+        p.scale.setScalar((1.1 + 0.7 * Math.abs(h(5))) * grown);
+      }
+      p.rotation.set(h(6) * 3 + b.age, h(7) * 3, h(8) * 3 + b.age * 2);
     });
   }
   /** One stitch going off: sparks race in along all four arms, then burst out along the line. */
@@ -407,7 +402,7 @@ export class BombBay {
       sun    a boiling ball inside two slow tilted orbits, throwing off spikes of light and loops of fire (heavens.ts)
       storm  no body at all: a knot of lightning that never holds still (salvo.ts)
       seam   a row of tall crosses standing in the air, laced together (`sewn`)
-      cage   one tumbling pane of glass, then twelve that lock shut round what it hit (`caged`)
+      rift   five bits of glass that keep trading places, then the sky itself in pieces round what it hit (`riven`)
       Charges make each of them bigger, and each in its own way: more seekers in more rings, a boulder, a wider hole with a
       stream falling into it for each charge, a planet round the sun for each, a wider knot, and a longer, taller row. */
   private shape(b: Bomb, ahead: number, dt: number) {
@@ -422,9 +417,8 @@ export class BombBay {
       if (b.pull < 0) fx.spark(p.x, p.y, p.z, 0, 0, 0, 0.2, 0.3, r, g, bl, 0, 0);
       return;
     }
-    if (b.kind === 'cage') {
-      this.caged(b, p);
-      if (b.well <= 0) fx.spark(p.x, p.y, p.z, rand(-3, 3), rand(-3, 3), rand(-3, 3), 0.35, 0.16, r, g, bl, 0, 1);
+    if (b.kind === 'rift') {
+      this.riven(b, p);
       return;
     }
     if (b.kind === 'siege' && b.rock) {
@@ -450,7 +444,7 @@ export class BombBay {
     } else if (b.kind === 'well' && b.hole) {
       // a ball of true black in a ring of light, a disc of matter streaming round it, and the sky dimming toward it
       const hole = b.hole;
-      hole.set(p, a, b.well, big, CFG.wellTime + CFG.wellLonger * b.n);
+      hole.set(p, a, b.well, big * (0.5 + (0.5 * this.up('pull')) / plain('pull')), CFG.wellTime + CFG.wellLonger * b.n);
       // one bright stream for each charge, winding in from well outside the disc
       if (b.well > 0)
         for (let i = 0; i < b.n; i++) {
@@ -521,7 +515,7 @@ export class BombBay {
       well   nothing flies out. Everything falls in to a point, then two thin jets shoot up and down from it and slow cinders drift off
       sun    no fireball: it draws in, turns white and goes out in straight rays inside one flat ring, leaving embers
       storm  a forked bolt comes down out of the sky onto the spot, and its roots run out where it lands
-      cage   falls in to a point and breaks: cracks run out through the air, and broken glass rains down
+      rift   slams shut to a point: straight cuts right across the sky that split into their colours, and one torn hole
       swarm  if it hits before it opens, one cone of splinters
       With `n` charges in it, each does more of what it does: the ground erupts again in a ring round the crater, once for each;
       the jets go higher and a ring lets go for each; the planets go out in stars of their own; lightning strikes again round the
@@ -605,15 +599,17 @@ export class BombBay {
       }
       return;
     }
-    if (kind === 'cage') {
-      fx.flash(p.x, p.y, p.z, 5 * big, 0.14, 2.6, 1.7, 1.7);
-      for (const [x, y, z] of [[0, 0, 1], [1, 0.3, 0.2]]) this.salvo.crack(p, _side.set(x, y, z).normalize(), R * 1.05, 10 + n, 0.5);
-      for (let i = 0; i < 46 + n * 8; i++) {
-        // the glass itself: thrown a little way, then it falls, turning and catching the light
+    if (kind === 'rift') {
+      fx.flash(p.x, p.y, p.z, 5 * big, 0.12, 2.3, 2.1, 2.5);
+      this.salvo.cleave(p, R * 0.95, 9 + n * 2, 0.5);
+      this.salvo.tear(p, _side.set(0, 0, 1), R * 0.4, 0, 0.45);
+      for (let i = 0; i < 40 + n * 8; i++) {
+        // what was flung outward hangs, turning, and is drawn back in
         const d = ball(_to),
-          v = rand(10, 34) * big;
-        if (i % 3) fx.spark(p.x + d.x * 2, p.y + d.y * 2, p.z + d.z * 2, d.x * v, d.y * v + 8, d.z * v, rand(0.6, 1.3), rand(0.1, 0.24), r, g, b, 30, 0.6);
-        else fx.shard(p.x + d.x * 2, p.y + d.y * 2, p.z + d.z * 2, d.x * v, d.y * v + 8, d.z * v, rand(0.9, 1.6), rand(0.4, 1), 0.2, 0.13, 0.15);
+          v = rand(8, 26) * big,
+          [sr, sg, sb] = SPLIT[i % 3];
+        if (i % 3) fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.4, 0.9), rand(0.1, 0.24), sr * 1.4, sg * 1.4, sb * 1.4, 0, 3);
+        else fx.shard(p.x, p.y, p.z, d.x * v, d.y * v + 5, d.z * v, rand(0.8, 1.4), rand(0.4, 1), 0.1, 0.08, 0.14);
       }
       return;
     }

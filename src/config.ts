@@ -232,17 +232,18 @@ export const CFG = {
   slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
   slingLine: 6.5, // how long its two lines are
   // the Shard
-  splinters: 6, // what a pane of glass breaks into...
-  splinterLife: 0.11, // ...how long they fly, in seconds...
-  splinterDmg: 0.8, // ...and what each does
+  pieceHome: 200, // how fast a piece it threw flies back to it
+  pieces: 8, // how many it can be seen to be missing at once
+  swirlReach: 10, // how far round it the storm of its own pieces cuts...
+  swirlDmg: 4, // ...and what it does
   snapFrom: 0.4, // how far apart it must have come before shutting is a blow
   snapReach: [5, 10], // how far that blow reaches: at the least, and what a full fall adds
   snapDmg: [3, 6], // and what it does, the same way
   snapPlunge: 1.6, // both, this many times over at the end of a plunge
   slim: 0.9, // metres a shot must come within to hit it fully apart, against 1.9 whole
-  cageTime: 0.95, // seconds from the first pane of its cage to the break
-  cageShut: 0.2, // the last of them, in which the cage falls in
-  cageWide: 15, // how far from the middle its panes stand
+  riftTime: 1.05, // seconds the sky stays broken...
+  riftShut: 0.16, // ...the last of them slamming shut
+  riftWide: 15, // how far from the middle it reaches
   missiles: 8,
   missilesMore: 4, // seekers added by each charge
   // enemies that crystals call up
@@ -654,7 +655,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
   },
   shard: {
     name: 'Shard',
-    relic: 'Moonstone',
+    relic: 'Ninetail',
     glyph: {
       craft: 'M24 0L28 10L20 13ZM19 15L29 12L29 21L19 18ZM19 21L29 24L28 31L20 28ZM21 31L27 33L26 38L22 38ZM31 14L35 17L35 28L31 27ZM37 20L41 23L41 32L37 30ZM43 26L47 29L46 36L43 35ZM17 14L13 17L13 28L17 27ZM11 20L7 23L7 32L11 30ZM5 26L1 29L2 36L5 35Z',
       relic: 'M24 0L28 10L20 13ZM19 15L29 12L29 21L19 18ZM19 21L29 24L28 31L20 28ZM21 31L27 33L26 38L22 38ZM31 14L35 17L35 28L31 27ZM37 20L41 23L41 32L37 30ZM43 26L47 29L46 36L43 35ZM17 14L13 17L13 28L17 27ZM11 20L7 23L7 32L11 30ZM5 26L1 29L2 36L5 35Z',
@@ -663,9 +664,9 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tip: ['Shard: hold one way to fall faster. Let go near enemies to snap shut', 'Shard: hold a key to fall faster. Let go near enemies to snap shut'],
     bars: [0.9, 0.38, 0.75],
     kit: [
-      ['Panes', 'Spinning panes of glass that break on what they hit, and the splinters carry on'],
-      ['Cage', 'Twelve panes lock shut around enemies, then fall in on them'],
-      ['Mirror', 'Its pieces turn into a mirror in front, and shots go back where they came from'],
+      ['Loose pieces', 'Throws two pieces of itself that cut through enemies and fly back'],
+      ['Broken sky', 'Breaks the air open and holds what is inside until it slams shut'],
+      ['Fly apart', 'Bursts into a storm of pieces that cuts what is near and sends shots back'],
       ['Plunge', 'Falls at the crosshair faster and faster, and snaps shut twice as hard'],
     ],
     trait: 'fall',
@@ -674,7 +675,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     coast: 6,
     ways: [1, 1, 1],
     glow: [2.35, 2.05, 2.5],
-    hue: '255 146 158',
+    hue: '244 212 250',
     cruise: 50,
     boost: 82,
     drain: 0.32,
@@ -682,17 +683,17 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     driftGrip: 6,
     hull: 85,
     cell: 1.3,
-    gun: 'pane',
+    gun: 'piece',
     fireGap: 0.34,
     overGap: 0.2,
     reach: 0.6,
-    dmg: 3.1,
+    dmg: 1.65,
     bolt: [1, 1],
-    bomb: 'cage',
-    bombName: 'Cage',
+    bomb: 'rift',
+    bombName: 'Broken sky',
     bombCool: 14.5,
-    trick: 'mirror',
-    trickName: 'Mirror',
+    trick: 'swirl',
+    trickName: 'Fly apart',
     tricks: 1,
     trickCool: 3.1,
     drive: 'plunge',
@@ -700,7 +701,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     rollSafe: 0.45,
     rollWindow: 0.5,
     parry: 11,
-    tint: [3.4, 1.1, 1.3],
+    tint: [1.5, 1.4, 1.65],
   },
 };
 

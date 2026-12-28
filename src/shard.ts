@@ -6,7 +6,7 @@
    twice.
    A hull faces -z. It is one skin over many bones, a bone to a piece, so all of it is drawn in five calls. */
 import * as THREE from 'three';
-import { TAU, clamp, lerp, seeded, smooth } from './config';
+import { CFG, TAU, clamp, lerp, seeded, smooth } from './config';
 import { box } from './world';
 import { Yard, facets, sides } from './yard';
 import type { GeoBatch } from './world';
@@ -193,6 +193,9 @@ interface Piece {
   a: number;
   av: number;
   seat: number;
+  /** Its turn to be thrown by the gun (-1 for never), and its size, which is nothing while it is out. */
+  lent: number;
+  size: number;
 }
 /** White light goes in and comes out of every break split, as it does from a prism: red at the bow, violet at the stern. */
 const split = (z: number, x: number) => new THREE.Color().setHSL((((z + 5.8) / 9.6) * 0.86 + Math.abs(x) * 0.05 + 1) % 1, 1, 0.56),
@@ -243,9 +246,12 @@ const broken =
           a: 0,
           av: 0,
           seat: pieces.length,
+          lent: -1,
+          size: 1,
         });
       }
     const N = pieces.length;
+    pieces.filter(s => s.kind).sort((a, b) => b.home.lengthSq() - a.home.lengthSq()).slice(0, CFG.pieces).forEach((s, i) => (s.lent = i));
     // splinters that blow through it, light that arcs across it, what is left where a slice was, and the break in the middle
     const chips = Array.from({ length: SPLINTERS }, () => ({ bone: bone(V(0, 0, 0)), r: 0.9 + q() * 2.6, a: q() * TAU, z: q(), v: 0.5 + q(), s: 0.5 + q() * 0.9, w: (q() - 0.5) * 9 })),
       arcs = Array.from({ length: ARCS }, () => ({ bone: bone(V(0, 0, 0)), a: 0, b: 1, t: 0, w: 1 })),
@@ -366,16 +372,6 @@ const broken =
       });
     });
     for (const k of sides) y.vent(k, 0.26, 0.15, 2.4, 0.9);
-    // the glass of its mirror, which is only there while the pieces hold it
-    const glass = y.hinge(0, 0, -5.3);
-    y.piece(glass, b => {
-      const rim = Array.from({ length: 6 }, (_, i) => V(Math.cos((i / 6) * TAU) * 2.2, Math.sin((i / 6) * TAU) * 2.2, 0));
-      rim.forEach((u, i) => {
-        const w = rim[(i + 1) % 6];
-        facets(b.gem, [V(0, 0, 0.16), V(0, 0, -0.16), u, w], [[0, 2, 3], [1, 3, 2]], WHITE); // prettier-ignore
-        beam(b.glow, u, w, 0.08, 0.08, FRONT);
-      });
-    }, []);
     y.group.scale.setScalar(SIZE);
     y.group.position.y = 0.15;
 
@@ -384,13 +380,13 @@ const broken =
     const slips = [0, 1, 2].map(i => ({ n: V(0, 1, 0), lo: 0, hi: 0, d: V(0, 0, 0), t: 0, wait: 0.3 + i * 0.5 })),
       to = V(0, 0, 0),
       off = V(0, 0, 0),
-      flat = new THREE.Matrix4(),
       face = new THREE.Quaternion();
     let turn = 0,
       whirl = 0,
       trade = 0.4,
       whole = 0, // while it has just slammed shut, and every piece is where it belongs
       was = 0,
+      stormed = false,
       last = 0,
       sideWas = 0;
     const R = Math.random;
@@ -398,21 +394,22 @@ const broken =
       const dt = Math.min(m.dt, 0.05),
         p = m.apart,
         b = clamp(m.boost, 0, 1),
-        shut = smooth(0, 1, m.guard),
+        burst = smooth(0, 1, m.swirl),
         t = m.t;
       if (dt > 0) last = t;
-      if (was > 0.35 && p < 0.35 && p < was) whole = 0.34;
+      if ((was > 0.35 && p < 0.35 && p < was) || (stormed && !burst)) whole = 0.34;
       was = p;
+      stormed = burst > 0.5;
       whole = Math.max(0, whole - dt);
       const tight = whole > 0 ? 1 : 0,
         // it heaves even when still: never quite shut, never the same gap for long
         heave = 0.72 + 0.3 * Math.sin(t * 1.15) + 0.2 * Math.sin(t * 2.7 + 1),
-        loose = (1 - tight) * (1 - shut) * lerp(heave, 1.75, p) * (CALM ? 0.5 : 1);
-      turn += dt * (2 + shut * 5);
+        loose = (1 - tight) * lerp(heave, 1.75, p) * (CALM ? 0.5 : 1);
+      turn += dt * (3 + burst * 9);
       whirl += dt * (p * 3.4 + b * 5) * (1 - tight);
       if (p < 0.2) whirl += (Math.round(whirl / TAU) * TAU - whirl) * Math.min(1, dt * 7);
       // pieces trade places. When it slams shut they all go home
-      if (tight || shut) pieces.forEach((s, i) => (s.seat = i));
+      if (tight) pieces.forEach((s, i) => (s.seat = i));
       else if ((trade -= dt) < 0) {
         trade = lerp(0.34, 0.12, p) * (0.5 + R()) * (CALM ? 4 : 1);
         const i = Math.floor(R() * N),
@@ -427,7 +424,7 @@ const broken =
       }
       for (const s of slips) {
         s.t -= dt;
-        if ((s.wait -= dt) > 0 || tight || shut || CALM || !dt) continue;
+        if ((s.wait -= dt) > 0 || tight || CALM || !dt) continue;
         s.wait = lerp(0.75, 0.3, p) * (0.35 + R() * 1.5);
         s.t = 0.05 + R() * 0.13;
         const a = (R() - 0.5) * 1.5 + (R() < 0.35 ? Math.PI / 2 : 0);
@@ -472,13 +469,17 @@ const broken =
         let k = lerp(95, 46, p) * s.stiff,
           ease = 0.34;
         if (tight) [k, ease] = [1500, 0.75];
-        if (shut > 0.02) {
-          // the mirror: every piece swings round to the front and lies flat, end out from the middle, like petals
-          const a = turn + (((i * 5) % N) / N) * TAU,
-            r = 2.35 + (i % 3) * 0.42;
-          to.lerp(off.set(Math.cos(a) * r, Math.sin(a) * r, -5.4 - (i % 4) * 0.13), shut);
-          [k, ease] = [900, 0.8];
+        if (burst > 0.02) {
+          // a storm of itself: every piece flies round nothing, each on a ring with a tilt of its own
+          const a = turn * (0.8 + s.stiff * 0.4) + w3,
+            r = 3.3 + (i % 5) * 0.62;
+          off.set(Math.cos(a) * r, 0, Math.sin(a) * r).applyAxisAngle(FRONT, ((i % 7) / 6 - 0.5) * 2.7).applyAxisAngle(SIDE, ((i % 4) / 3 - 0.5) * 1.5);
+          to.lerp(off, burst);
+          [k, ease] = [460, 0.75];
         }
+        const out8 = s.lent >= 0 && s.lent < m.flung; // thrown, and not back yet
+        if (!out8 && s.size < 0.02 && dt) s.at.copy(to).addScaledVector(out, 3.2); // it comes in from outside
+        s.size = out8 ? 0 : Math.min(1, s.size + dt * 9);
         if (dt) {
           s.v.x -= (shove * 2.2 + m.turn * tail * 9) * s.stray * dt;
           s.v.z += m.push * 26 * s.stray * dt;
@@ -492,16 +493,14 @@ const broken =
             s.av = (s.av + (want - s.a) * k * 0.6 * h) / (1 + damp * 0.8 * h);
             s.a += s.av * h;
           }
+          if (burst > 0.3) s.a = ((s.a + dt * (9 + w0 * 5)) % TAU) - (s.a > Math.PI ? TAU : 0);
           if (!slipping || tight) s.jump.multiplyScalar(Math.exp(-dt * (tight ? 60 : 24)));
         } else if (!last) s.at.copy(s.home);
         s.bone.position.copy(s.at).add(s.jump);
         s.bone.quaternion.setFromAxisAngle(s.axis, s.a);
         if (stride) s.bone.quaternion.premultiply(face.setFromAxisAngle(SIDE, stride));
         if (hold && whirl) s.bone.quaternion.premultiply(face.setFromAxisAngle(FRONT, whirl));
-        if (!shut) return;
-        const a = turn + (((i * 5) % N) / N) * TAU;
-        flat.makeBasis(off.set(Math.sin(a), -Math.cos(a), 0), FRONT, to.set(Math.cos(a), Math.sin(a), 0));
-        s.bone.quaternion.slerp(face.setFromRotationMatrix(flat), shut);
+        s.bone.scale.setScalar(Math.max(0.001, s.size));
       });
       // nine tails fan out behind, each a string of shards that chases the one before it
       for (const s of tails) {
@@ -513,7 +512,11 @@ const broken =
           up = Math.sin(f * 1.9) * lerp(2.5, 1.3, Math.max(p, b));
         to.set(Math.sin(a) * (up + 0.35 * f) * 1.25 + sway * Math.cos(a), 0.75 + Math.cos(a) * up + lift - sway * Math.sin(a) * 0.6, 2.3 + reach * (0.45 + 0.55 * f));
         if (tight) to.x *= 0.6;
-        if (shut) to.lerp(off.set(Math.sin(a) * 1.6 * f, 0.8, 2 + f * 2), shut);
+        if (burst) {
+          // in the storm they whip round it like the spokes of a wheel
+          const w = turn * 0.9 + (s.n / TAILS) * TAU - f * 1.7;
+          to.lerp(off.set(Math.cos(w) * f * 5.2, 0.3 + Math.sin(w) * f * 5.2, 0.6), burst);
+        }
         if (dt) {
           s.v.x -= (shove * 3 + m.turn * 16 * f) * f * dt;
           s.v.y -= m.rise * 12 * f * dt;
@@ -544,7 +547,7 @@ const broken =
         const r = s.r * (0.75 + 0.3 * Math.sin(t * s.v * 2 + s.w)) * (1 + p * 0.15) * (1 - b * 0.4);
         s.bone.position.set(Math.cos(s.a) * r * 1.25, Math.sin(s.a) * r * 0.75 + 0.2, lerp(-4.2, 4.6 + p * 3, s.z));
         s.bone.rotation.set(t * s.w, t * s.w * 0.7, s.a);
-        s.bone.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * s.z) * s.s * (tight ? 0.4 : 1.4) * (1 - shut)));
+        s.bone.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * s.z) * s.s * (tight ? 0.4 : 1.4)));
       });
       // light jumps between pieces that are near each other
       for (const s of arcs) {
@@ -563,7 +566,7 @@ const broken =
           w = pieces[s.b].bone.position;
         s.bone.position.copy(u).add(w).multiplyScalar(0.5);
         s.bone.quaternion.setFromUnitVectors(FRONT, off.subVectors(w, u).normalize());
-        const fat = Math.max(0.0001, s.w * (tight ? 0 : 1) * (1 - shut) * (0.6 + 0.8 * R()));
+        const fat = Math.max(0.0001, s.w * (tight ? 0 : 1) * (0.6 + 0.8 * R()));
         s.bone.scale.set(fat, fat, u.distanceTo(w));
       }
       // an echo stays where a piece was a moment ago
@@ -575,17 +578,15 @@ const broken =
           e.bone.position.copy(s.at).addScaledVector(s.jump, -0.5);
           e.bone.quaternion.copy(s.bone.quaternion);
         }
-        e.bone.scale.setScalar(Math.max(0.001, Math.max(e.on, p * 0.9) * (1 - tight) * (1 - shut)));
+        e.bone.scale.setScalar(Math.max(0.001, Math.max(e.on, p * 0.9, burst) * (1 - tight) * pieces[e.of].size));
       }
       rifts.forEach((r, i) => {
         const f = 0.8 + 0.3 * Math.sin(t * (13 + i * 5)) + 0.25 * Math.sin(t * (31 + i * 7));
         r.rotation.z = t * (i % 2 ? -1.7 : 1.3) + whirl;
-        r.scale.set((0.75 + loose * 0.6) * f, (0.75 + loose * 0.6) * f, 1 + b * 0.8 - shut * 0.6);
+        r.scale.set((0.75 + loose * 0.6) * f, (0.75 + loose * 0.6) * f, 1 + b * 0.8);
         if (tight) r.scale.set(1.5, 1.5, 1.2);
+        r.scale.multiplyScalar(tailed ? 0.5 : 1 + burst * 0.7); // the fox's would hide its legs
       });
-      glass.visible = shut > 0.02;
-      glass.scale.setScalar(Math.max(shut, 0.01));
-      glass.rotation.z = -turn * 0.5;
     });
   };
 export const shardCraft = broken(CRAFT, [0x1c1826, 0x2a2138, 0x16202c, 0x33202e, 0x453a52]);

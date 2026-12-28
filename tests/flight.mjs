@@ -359,6 +359,47 @@ export default async ({ browser, url }) => {
         return [fly(0), fly(1)];
       });
       check(passes[0] && !passes[1], 'Shard: a shot a metre and a half off the middle hits it whole and goes between the pieces when it is apart');
+      // its gun throws pieces of itself: each cuts what it was aimed at, comes back, and is missed from the hull till then
+      await fresh(page, 'shard');
+      const thrown = await page.evaluate(() => {
+        const s = game.skiff,
+          F = game.rig.sight(),
+          list = game.targets,
+          one = { kind: 'gong', alive: true, r2: 4, pos: s.pos.clone().addScaledVector(F, 40) };
+        let hits = 0,
+          most = 0,
+          n = 0;
+        game.ring = () => hits++;
+        game.targets = [one];
+        game.bolts.clear();
+        game.bolts.fire(s.pos, F, 0, null, s.st, false);
+        do {
+          game.stepBolts(1 / 120);
+          most = Math.max(most, s.flung);
+        } while (game.bolts.pool.items.some(b => b.life > 0) && n++ < 600);
+        game.stepBolts(1 / 120);
+        game.targets = list;
+        delete game.ring;
+        return { hits, most, left: s.flung, secs: n / 120 };
+      });
+      check(thrown.hits === 1 && thrown.most === 1 && thrown.left === 0 && thrown.secs < 1.5, `Shard: a piece it throws hits once and is home again in ${thrown.secs.toFixed(2)} s`);
+      // and its Space move cuts what is near while it lasts
+      const storm = await page.evaluate(() => {
+        const s = game.skiff,
+          list = game.targets,
+          far = d => ({ kind: 'gong', alive: true, r2: 1, pos: s.pos.clone().add({ x: d, y: 0, z: 0 }), took: 0 });
+        const near = far(7),
+          off = far(25);
+        game.ring = c => c.took++;
+        game.targets = [near, off];
+        s.tricks = 1;
+        s.rollCd = 0;
+        s.trick(1, game.inp);
+        game.targets = list;
+        delete game.ring;
+        return [near.took, off.took, s.parryT > 0.3];
+      });
+      check(storm[0] === 1 && !storm[1] && storm[2], 'Shard: flying apart cuts what is near and sends shots back');
     }
 
     // double tap on the empty space to the right

@@ -214,9 +214,14 @@ export class PadController {
     const cur = this.current();
     this.select(cur);
     if (this.caret >= 0 && cur instanceof HTMLInputElement) return this.type(cur, dt);
-    if (hit(B.menu) && (paused || (title && (m.page === 'hangar' || m.page === 'main')))) {
+    if (hit(B.menu) && !g.forge.up && (paused || (title && (m.page === 'hangar' || m.page === 'main')))) {
       this.use();
       return title ? this.first()?.click() : g.resume();
+    }
+    if (g.forge.up && (hit(B.b) || hit(B.menu))) {
+      this.use();
+      g.closeForge();
+      return this.select(this.current());
     }
     if (hit(B.b) && (paused || title)) {
       this.use();
@@ -263,7 +268,7 @@ export class PadController {
   /** The button a menu opens on: the one that carries on. */
   private first() {
     const all = this.choices(),
-      lead = this.game.state === STATE.TITLE ? this.game.menu.first() : null;
+      lead = this.game.forge.up ? all.find(e => e.matches('.up.able')) : this.game.state === STATE.TITLE ? this.game.menu.first() : null;
     return all.find(e => e === lead) ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
   }
   private current() {

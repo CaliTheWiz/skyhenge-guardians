@@ -129,7 +129,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, guard: 0 };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0 };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -212,6 +212,9 @@ export class PlayerSkiff {
   readonly mark = new THREE.Vector3();
   readonly markV = new THREE.Vector3();
   lureT = 0;
+  /** How many times its plain size the Hammer's plate is, and how much further out than plain the Needle's lines reach. */
+  plateBig = 1;
+  lineMore = 0;
   readonly lure = new THREE.Vector3();
   /** Where the Space move began. A parry covers this spot too, so jumping aside doesn't carry you out of reach of the shot. */
   readonly guard = new THREE.Vector3();
@@ -257,6 +260,8 @@ export class PlayerSkiff {
   onBoost: () => void = () => {};
   onBulwark: () => void = () => {};
   onBlink: () => void = () => {};
+  /** The decoy has run out. */
+  onFade: () => void = () => {};
   onRewind: (path: Float32Array, n: number) => void = () => {};
   onDart: () => void = () => {};
   onSling: () => void = () => {};
@@ -272,7 +277,9 @@ export class PlayerSkiff {
   readonly fall = new THREE.Vector3();
   /** It snapped shut, from how far apart, and whether it was plunging. */
   onSnap: (k: number, plunged: boolean) => void = () => {};
-  onMirror: () => void = () => {};
+  /** How many of its pieces are out, thrown at something. */
+  flung = 0;
+  onSwirl: () => void = () => {};
   /** The Needle's gun: needles fired since the trigger was last pulled. */
   run = 0;
   onScrape: (nx: number, nz: number, speed: number, force: number) => void = () => {};
@@ -610,6 +617,10 @@ export class PlayerSkiff {
   get plated() {
     return this.st.drive === 'ram' && this.boosting && this.speed > 26;
   }
+  /** How near a shot has to be for the Space move to send it back. */
+  get parry() {
+    return this.st.parry + (this.st.trick === 'sling' ? this.lineMore : 0);
+  }
   /** Slipped out of phase: nothing solid or hostile connects. */
   get phased() {
     return this.phaseT > 0;
@@ -640,7 +651,7 @@ export class PlayerSkiff {
       this.slingT = CFG.slingTime;
       this.slingA = 0;
       this.onSling();
-    } else if (st.trick === 'mirror') this.onMirror();
+    } else if (st.trick === 'swirl') this.onSwirl();
     else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
       // a short hop the way you are steering, up and down included
@@ -1070,7 +1081,9 @@ export class PlayerSkiff {
       this.past[i + 3] = this.hull;
       this.pastN++;
     }
+    const lured = this.lureT > 0;
     this.lureT = Math.max(0, this.lureT - dt);
+    if (lured && !this.lureT) this.onFade();
     if (this.lureT > 0) {
       this.mark.copy(this.lure);
       this.markV.set(0, 0, 0);
@@ -1203,6 +1216,7 @@ export class PlayerSkiff {
     this.bubble.update(dt);
     const ph = clamp(this.phaseT / 0.14, 0, 1);
     this.plate.visible = this.plated && !this.dead;
+    this.plate.scale.setScalar(0.4 + 0.6 * this.plateBig);
     this.plate.material.opacity = 0.3 + 0.12 * Math.sin(TIME.value * 30) + this.flash * 0.6;
     this.decoyU.uA.value = damp(this.decoyU.uA.value, this.lureT > 0 ? 1.3 : 0, 9, dt);
     // a hit flashes the hull white; a burn leaves it glowing orange and it cools slowly, through red
@@ -1240,7 +1254,8 @@ export class PlayerSkiff {
     m.side = slide;
     m.push = damp(m.push, clamp(this.accel / 60, -1, 1), 6, dt);
     m.apart = this.loose = damp(this.loose, this.apart, this.apart < this.loose ? 26 : 9, dt); // it drifts apart and slams shut
-    m.guard = this.st.trick === 'mirror' ? damp(m.guard, this.parryT > 0.06 ? 1 : 0, this.parryT > 0.06 ? 30 : 16, dt) : 0;
+    m.swirl = this.st.trick === 'swirl' && this.parryT > 0 ? damp(m.swirl, 1, 24, dt) : 0; // out in a burst, and back all at once
+    m.flung = this.flung;
     this.body.flex(m);
     const g0 = this.g;
     this.project();
@@ -2139,7 +2154,7 @@ export class SentinelSquad {
         // caught by the Needle: it whirls on the end of a line, drawn in or out to the line's length, until the lines let go
         if (skiff && !skiff.dead && skiff.slingT > 0) {
           o.life = 2;
-          o.near = damp(o.near, CFG.slingLine, 14, dt);
+          o.near = damp(o.near, CFG.slingLine + skiff.lineMore, 14, dt);
           game.whirl(o.held + skiff.slingA, o.near, o.p);
           continue;
         }
@@ -2216,7 +2231,7 @@ export class SentinelSquad {
         this.fizz(o); // spent itself on the decoy
         continue;
       }
-      if (skiff.parryT > 0 && (D < skiff.st.parry || o.p.distanceTo(skiff.guard) < skiff.st.parry)) {
+      if (skiff.parryT > 0 && (D < skiff.parry || o.p.distanceTo(skiff.guard) < skiff.parry)) {
         if (skiff.slingT > 0) {
           o.held = game.whirlAngle(o.p) - skiff.slingA;
           o.near = D;
