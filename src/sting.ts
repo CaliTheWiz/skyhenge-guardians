@@ -1,0 +1,355 @@
+/* SKYHENGE GUARDIANS / sting.ts
+   The Void Scorpion, under the race. All you ever see of it here is what comes up: a wave of sand that runs ahead of you with its
+   back plates standing out of it, which you can ride; its tail, which comes over and stabs at where you are; and its claws, which
+   come out of the ground on both sides and shut. It is fair to the raiders: it takes them as well. */
+import * as THREE from 'three';
+import { carveGeometry } from './bake';
+import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
+import { REGAL, patinaMaterial } from './patina';
+import { REGALIA, carving, lump, plate, smoothed, voidMaterial } from './titan';
+import { GeoBatch, M } from './world';
+import type { AudioEngine } from './audio';
+import type { Gorge } from './gorge';
+import type { GameManager } from './main';
+import type { Raiders } from './raiders';
+import type { Strata } from './strata';
+import type { VFXPool } from './world';
+
+type V3 = readonly [number, number, number];
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** Where it strikes, and how: the tail with the side it comes out on, or both claws. */
+const STRIKES: readonly (readonly [s: number, kind: 'tail' | 'claws', side: 1 | -1])[] = [
+  [1090, 'tail', 1],
+  [3190, 'tail', -1],
+  [3560, 'claws', 1],
+  [4880, 'tail', 1],
+  [7820, 'claws', 1],
+  [8160, 'tail', -1],
+  [8520, 'claws', 1],
+];
+/** Stretches where it swims just under the sand, ahead of you. */
+const SWIMS: readonly (readonly [from: number, to: number])[] = [
+  [480, 1330],
+  [3080, 3700],
+  [7560, 8440],
+];
+const LINKS = 17,
+  EARLY = 1.75, // seconds before you get there that it comes up
+  TAIL = { up: 0.95, hit: 1.2, stay: 2.1, end: 3.1 },
+  CLAWS = { up: 1.05, shut: 1.3, stay: 2.1, end: 2.9 };
+
+/** A tapering tube through points. */
+function sweep(b: GeoBatch, pts: V3[], r: number[], n: number, colour: number, gold = 0) {
+  const P = new THREE.CatmullRomCurve3(pts.map(p => V(...p))).getPoints(pts.length * 4),
+    c = new THREE.Color(colour),
+    rings = P.map((p, i) => {
+      const t = P[Math.min(i + 1, P.length - 1)].clone().sub(P[Math.max(i - 1, 0)]).normalize(),
+        x = V().crossVectors(Math.abs(t.y) > 0.95 ? V(0, 0, 1) : V(0, 1, 0), t).normalize(),
+        y = V().crossVectors(t, x),
+        f = (i / (P.length - 1)) * (r.length - 1),
+        k = Math.min(f | 0, r.length - 2),
+        q = lerp(r[k], r[k + 1], f - k);
+      return Array.from({ length: n }, (_, j) => p.clone().addScaledVector(x, Math.cos((j / n) * TAU) * q).addScaledVector(y, Math.sin((j / n) * TAU) * q));
+    });
+  for (let i = 0; i < rings.length - 1; i++)
+    for (let j = 0; j < n; j++) {
+      const k = (j + 1) % n;
+      b.tri(rings[i][j], rings[i][k], rings[i + 1][j], c, gold);
+      b.tri(rings[i][k], rings[i + 1][k], rings[i + 1][j], c, gold);
+    }
+}
+
+export class Sting {
+  private readonly tail: THREE.InstancedMesh;
+  private readonly barb: THREE.Group;
+  private readonly claws: THREE.Group[];
+  private readonly wave: THREE.Group;
+  private readonly fins: THREE.Object3D[] = [];
+  private readonly curve = new THREE.CubicBezierCurve3(V(), V(), V(), V());
+  private next = 0;
+  private now: { s: number; kind: 'tail' | 'claws'; side: number; t: number; a: number; hit: boolean; took: Set<number> } | null = null;
+  /** The wave: which stretch it is in, where it is, and how far out of the sand. */
+  private swim = 0;
+  private w = { s: 0, a: 0, up: 0, t: 0, rode: 0 };
+  private purr = 0;
+
+  constructor(
+    private readonly g: Gorge,
+    strata: Strata,
+    private readonly fx: VFXPool,
+    private readonly audio: AudioEngine,
+  ) {
+    const shell = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.6, side: THREE.DoubleSide }, REGAL, null, 'mesh'),
+      flesh = voidMaterial(),
+      hard = (b: GeoBatch) => {
+        const m = new THREE.Mesh(carveGeometry(b.build(), 0.4), shell);
+        m.castShadow = true;
+        return m;
+      };
+    // a link of the tail: a ribbed drum with a gold collar and a spine on its back
+    const l = carving(26);
+    sweep(l, [[0, 0, -0.8], [0, 0, 0], [0, 0, 0.8]], [0.92, 1.06, 0.8], 10, REGALIA.plate);
+    sweep(l, [[0, 0, -0.86], [0, 0, -0.42]], [1.16, 1.06], 10, 0xffffff, 1);
+    plate(l, [[-0.42, 0], [0.42, 0], [0, 1.15]], M(0, 0.86, 0, -0.5), { deep: 0.3, rim: 0.1, colour: REGALIA.lit });
+    this.tail = new THREE.InstancedMesh(carveGeometry(l.build(), 0.12), shell, LINKS);
+    this.tail.frustumCulled = false;
+    this.tail.castShadow = true;
+    const st = carving(27),
+      f = new GeoBatch(seeded(4));
+    sweep(st, [[0, 0, -1], [0, 0.4, 2.6], [0, -1.4, 6], [0, -6.2, 7.4]], [2.6, 3.1, 2, 0.05], 10, 0xffffff, 1);
+    f.add(lump(3.1, 2.8, 3.6, 2), M(0, 0.9, 1.2), 0xffffff);
+    this.barb = new THREE.Group();
+    this.barb.add(hard(st), new THREE.Mesh(smoothed(f), flesh));
+    // a claw stands on its wrist and closes toward the middle, which is -x for the right one
+    this.claws = [-1, 1].map(k => {
+      const c = carving(24),
+        q = new GeoBatch(seeded(5)),
+        o = new THREE.Group();
+      sweep(c, [[k * 3, -16, 0], [k * 4, -4, 0], [k * 1, 4, 0]], [2.6, 3, 3.6], 9, REGALIA.stone);
+      sweep(c, [[k * 2, 4, 0], [k * 4.6, 13, 0], [k * -1, 20.6, 0], [k * -8.6, 21, 0]], [3.9, 4.2, 2.6, 0.08], 9, REGALIA.lit);
+      sweep(c, [[k * -1.4, 4, 0], [k * -5.6, 7.6, 0], [k * -8.4, 12.6, 0], [k * -8, 16, 0]], [3, 2.5, 1.5, 0.06], 9, 0xffffff, 1);
+      for (let i = 0; i < 4; i++) plate(c, [[-1.3, 0], [1.3, 0], [0, 3]], M(k * (6.6 - i * 0.5), 5 + i * 4, 0, 0, 0, k * (-1.2 + i * 0.3)), { deep: 0.6, rim: 0.3, colour: REGALIA.plate });
+      q.add(lump(4.4, 4.2, 3.6, 2), M(0, 4.6, 0), 0xffffff);
+      o.add(hard(c), new THREE.Mesh(smoothed(q), flesh));
+      return o;
+    });
+    // the wave: a long back of sand with plates down the middle of it
+    this.wave = new THREE.Group();
+    const back = new THREE.SphereGeometry(1, 28, 10, 0, TAU, 0, Math.PI / 2),
+      p = back.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i),
+        r = 1 + 0.5 * (1 - y) ** 2;
+      p.setXYZ(i, p.getX(i) * r * 12, y * y * (3 - 2 * y) * 6.4 - 0.6, p.getZ(i) * r * 24);
+    }
+    back.computeVertexNormals();
+    this.wave.add(new THREE.Mesh(strata.plain(back), strata.rock));
+    for (let i = 0; i < 6; i++) {
+      const b = carving(60 + i),
+        k = 1 - Math.abs(i - 2.2) * 0.17;
+      plate(b, [[-3.6 * k, 0], [3.6 * k, 0], [2.2 * k, 5 * k], [0, 8.4 * k], [-2.2 * k, 5 * k]], M(0, 0, 0, 0.5), { deep: 0.9, rim: 0.4, colour: i % 2 ? REGALIA.plate : REGALIA.lit });
+      const m = hard(b);
+      m.position.set(0, 3.4 - Math.abs(i - 2.5) * 0.7, -12 + i * 5.4);
+      this.fins.push(m);
+      this.wave.add(m);
+    }
+    this.wave.rotation.order = 'YXZ';
+    for (const o of [this.tail, this.barb, this.wave, ...this.claws]) {
+      o.visible = false;
+      g.root.add(o);
+    }
+  }
+  reset() {
+    this.next = this.swim = 0;
+    this.now = null;
+    this.w.up = this.w.t = 0;
+    this.w.s = -1;
+    this.g.surf = 0;
+    for (const o of [this.tail, this.barb, this.wave, ...this.claws]) o.visible = false;
+  }
+  private dust(s: number, a: number, r: number, n: number, up: number) {
+    const p = this.g.place(s, a, 0.5, _a);
+    for (let i = 0; i < n; i++) {
+      const q = rand(TAU),
+        d = Math.sqrt(Math.random()) * r;
+      this.fx.puff(p.x + Math.cos(q) * d, p.y + rand(0, 2), p.z + Math.sin(q) * d, Math.cos(q) * rand(3, 14), rand(up * 0.3, up), Math.sin(q) * rand(3, 14), rand(0.6, 1.3), rand(1.4, 3.2), 0.86, 0.58, 0.32);
+      if (i % 3 === 0) this.fx.shard(p.x + Math.cos(q) * d, p.y + 1, p.z + Math.sin(q) * d, Math.cos(q) * rand(4, 18), rand(up * 0.5, up * 1.4), Math.sin(q) * rand(4, 18), rand(0.8, 1.6), rand(0.4, 1.2), 0.8, 0.52, 0.28);
+    }
+  }
+  update(dt: number, game: GameManager, raiders: Raiders, racing: boolean) {
+    const g = this.g;
+    this.swimming(dt, game, racing);
+    if (!this.now) {
+      const q = STRIKES[this.next];
+      if (!q || !racing) return;
+      if (g.s > q[0] - 20 || g.aside) {
+        if (g.s > q[0] - 20) this.next++;
+        return;
+      }
+      const eta = (q[0] - g.s) / Math.max(45, game.skiff.speed);
+      if (eta > EARLY) return;
+      this.next++;
+      this.now = { s: q[0], kind: q[1], side: q[2], t: 0, a: g.a, hit: false, took: new Set() };
+      const p = g.place(q[0], 0, 0, _a);
+      this.audio.lockOn(p.x, p.z);
+      this.audio.crumble();
+      game.rig.shake(0.35);
+      return;
+    }
+    const n = this.now;
+    n.t += dt;
+    if (n.kind === 'tail') this.stab(n, dt, game, raiders);
+    else this.snap(n, game, raiders);
+  }
+  /** Whatever is this near a point is hit, once. `x`, `y` and `z` are in the world. */
+  private touch(p: THREE.Vector3, r: number, game: GameManager, raiders: Raiders) {
+    const n = this.now!,
+      k = game.skiff;
+    if (!n.hit && !k.phased && p.distanceToSquared(k.pos) < (r + 1.6) ** 2) {
+      n.hit = true;
+      if (k.safe > 0 || k.plated) return;
+      const c = this.g.at(n.s),
+        d = Math.sign(this.g.a - n.a) || 1;
+      k.vel.multiplyScalar(0.55);
+      k.vel.x += Math.cos(c.yaw) * d * 26;
+      k.vel.z -= Math.sin(c.yaw) * d * 26;
+      k.damage(12, 0, 0);
+      this.audio.slam(p.x, p.z);
+      game.rig.shake(0.8);
+    }
+    for (const q of raiders.list) if (!q.wrecked && q.spinT < 0 && !n.took.has(q.i) && p.distanceToSquared(q.mark.pos) < (r + 3) ** 2) {
+      n.took.add(q.i);
+      raiders.spin(q, game, true);
+    }
+  }
+  private stab(n: NonNullable<Sting['now']>, dt: number, game: GameManager, raiders: Raiders) {
+    const g = this.g,
+      c = { ...g.at(n.s) },
+      foot = n.side * (c.w * 0.62 + 6),
+      { up, hit, stay, end } = TAIL,
+      rise = smooth(0, up, n.t) * (1 - smooth(stay, end, n.t)),
+      down = smooth(up, hit, n.t) ** 2 * (1 - smooth(stay - 0.35, stay + 0.2, n.t));
+    if (n.t < up) {
+      // it picks the spot you are making for, and then it is too late to change it
+      const k = game.skiff,
+        side = k.vel.x * Math.cos(c.yaw) - k.vel.z * Math.sin(c.yaw);
+      n.a = damp(n.a, clamp(g.a + side * 0.35, -c.w * 0.8, c.w * 0.8), 7, dt);
+      if (Math.random() < dt * 40) this.dust(n.s, foot, 7, 2, 26);
+      if (Math.random() < dt * 26) this.dust(n.s, n.a, 5, 1, 7);
+    }
+    if (n.t - dt < up * 0.35 && n.t >= up * 0.35) this.dust(n.s, foot, 9, 30, 38);
+    const q = this.curve;
+    g.place(n.s, foot, -9, q.v0);
+    g.place(n.s + 4, foot + n.side * 12 * rise, -9 + 58 * rise, q.v1);
+    g.place(n.s, lerp(foot * 0.4, n.a, 0.55 + 0.45 * down), lerp(-14 + 66 * rise, 46, down), q.v2);
+    g.place(n.s - 1, lerp(foot * 0.3 + n.a * 0.5, n.a, down), lerp(-16 + 50 * rise, 5.4, down) + (n.t < up ? 0 : 0), q.v3);
+    this.tail.visible = this.barb.visible = true;
+    for (let i = 0; i < LINKS; i++) {
+      const t = i / LINKS;
+      q.getPoint(t, _a);
+      q.getTangent(t, _b);
+      _q.setFromUnitVectors(_z, _b.normalize());
+      const s = lerp(4.6, 2.5, t);
+      this.tail.setMatrixAt(i, _m.compose(_a, _q, _s.set(s, s, 2.6)));
+      if (n.t > up * 0.8 && n.t < stay + 0.4) this.touch(_a, s, game, raiders);
+    }
+    this.tail.instanceMatrix.needsUpdate = true;
+    q.getPoint(1, _a);
+    q.getTangent(1, _b).normalize();
+    this.barb.position.copy(_a);
+    this.barb.quaternion.setFromUnitVectors(_z, _b);
+    if (n.t > up && n.t < stay + 0.2) this.touch(_a, 4.6, game, raiders);
+    if (n.t - dt < hit && n.t >= hit) {
+      this.dust(n.s, n.a, 8, 40, 34);
+      g.place(n.s, n.a, 1, _a);
+      this.audio.slam(_a.x, _a.z);
+      this.fx.shock(_a.x, _a.y, _a.z, 30, 0.5, 1.7, 1.1, 0.5);
+      game.rig.shake(Math.abs(n.s - g.s) < 90 ? 0.6 : 0.3);
+    }
+    if (n.t > end) {
+      this.now = null;
+      this.tail.visible = this.barb.visible = false;
+    }
+  }
+  private snap(n: NonNullable<Sting['now']>, game: GameManager, raiders: Raiders) {
+    const g = this.g,
+      c = { ...g.at(n.s) },
+      { up, shut, stay, end } = CLAWS,
+      rise = smooth(0, up * 0.7, n.t) * (1 - smooth(stay, end, n.t)),
+      close = smooth(up, shut, n.t) ** 2 * (1 - smooth(stay - 0.4, stay + 0.1, n.t)),
+      out = Math.min(34, c.w * 0.62);
+    if (n.t < up && Math.random() < 0.5) this.dust(n.s, (Math.random() < 0.5 ? -1 : 1) * out, 8, 1, 24);
+    this.claws.forEach((o, i) => {
+      const k = i ? 1 : -1,
+        a = k * lerp(out, 8.4, close);
+      g.place(n.s, a, lerp(-26, 0, rise), o.position);
+      _q.setFromEuler(_e.set(0, c.yaw, 0));
+      o.quaternion.setFromEuler(_e.set(0, 0, k * lerp(-0.36, 0.1, close))).premultiply(_q);
+      o.visible = true;
+      if (n.t > up * 0.5 && n.t < stay + 0.3)
+        for (const [x, y] of [[2, 1], [2.6, 8], [0.5, 15], [-6, 20]]) {
+          g.place(n.s, a + k * x, lerp(-26, 0, rise) + y, _a);
+          this.touch(_a, 4, game, raiders);
+        }
+    });
+    if (n.t - 1 / 120 < shut && n.t >= shut - 1 / 120 && close > 0.98 && !n.took.has(-1)) {
+      n.took.add(-1);
+      this.dust(n.s, 0, 10, 24, 24);
+      g.place(n.s, 0, 12, _a);
+      this.audio.slam(_a.x, _a.z);
+      this.fx.flash(_a.x, _a.y, _a.z, 12, 0.2, 3, 1.6, 2.4);
+      game.rig.shake(0.5);
+    }
+    if (n.t > end) {
+      this.now = null;
+      for (const o of this.claws) o.visible = false;
+    }
+  }
+  /** It runs ahead, slows until you are over it, and throws you when you have ridden it long enough. */
+  private swimming(dt: number, game: GameManager, racing: boolean) {
+    const g = this.g,
+      w = this.w,
+      k = game.skiff,
+      q = SWIMS[this.swim],
+      on = racing && !g.aside && q && g.s > q[0] && g.s < q[1];
+    if (q && g.s > q[1]) this.swim++;
+    if (on && w.s < 0) {
+      w.s = g.s + 190;
+      w.a = clamp(-g.a, -20, 20);
+      w.t = w.rode = 0;
+      this.audio.strain();
+    }
+    const gap = w.s - g.s,
+      over = !on || w.s < 0 || w.s > (q?.[1] ?? 0) + 60 || gap < -34 || w.rode > 2.4;
+    w.up = damp(w.up, w.s > 0 && !over ? 1 : 0, over ? 4 : 2, dt);
+    g.surf = damp(g.surf, 0, 4, dt);
+    if (w.s < 0) return;
+    g.hump.up = w.up;
+    if (over && w.up < 0.03) {
+      g.hump.up = 0;
+      w.s = -1;
+      this.wave.visible = false;
+      if (on) this.swim++; // once in each stretch
+      return;
+    }
+    w.t += dt;
+    const c = { ...g.at(w.s) };
+    w.s += (over ? 60 : Math.max(40, k.speed + clamp((w.t < 3.4 ? 46 : 0) - gap, -26, 30))) * dt;
+    w.a = damp(w.a, Math.sin(w.t * 0.9) * c.w * 0.45, 1.6, dt);
+    const o = this.wave;
+    o.visible = true;
+    g.hump.s = w.s;
+    g.hump.a = w.a;
+    g.place(w.s, w.a, lerp(-9, 0, w.up), o.position);
+    o.rotation.set(-Math.atan(c.slope), c.yaw + Math.cos(w.t * 0.9) * -0.25, 0);
+    this.fins.forEach((f, i) => (f.rotation.z = Math.sin(w.t * 5 - i * 0.8) * 0.16));
+    if (Math.random() < dt * 50) this.dust(w.s + rand(-26, 4), w.a + rand(-12, 12), 3, 1, 13);
+    if ((this.purr += dt) > 0.5 && !this.now && gap < 120) {
+      this.purr = 0;
+      this.audio.crumble();
+    }
+    // over its back: the sand it throws up carries you
+    const near = !over && Math.abs(gap) < 30 && Math.abs(w.a - g.a) < 15 && g.b < 19;
+    if (!near) return;
+    if (!w.rode) this.audio.surge(5);
+    w.rode += dt;
+    g.surf = damp(g.surf, 1, 9, dt);
+    k.boost = Math.min(k.st.cell, k.boost + dt * 0.55 * k.st.cell);
+    game.rig.shake(0.05);
+    for (let i = 0; i < 2; i++) this.fx.puff(k.pos.x + rand(-4, 4), k.pos.y - 3, k.pos.z + rand(-4, 4), k.vel.x * 0.7 + rand(-9, 9), rand(3, 12), k.vel.z * 0.7 + rand(-9, 9), rand(0.3, 0.7), rand(0.7, 1.6), 0.95, 0.68, 0.38);
+    if (w.rode > 2.4) {
+      g.toss = 30;
+      k.kick(1);
+      this.dust(w.s, w.a, 10, 40, 40);
+      this.audio.surge(8);
+      game.hud.call('RODE THE SCORPION', 'hot');
+    }
+  }
+}
+const _a = V(),
+  _b = V(),
+  _s = V(),
+  _z = V(0, 0, 1),
+  _m = new THREE.Matrix4(),
+  _q = new THREE.Quaternion(),
+  _e = new THREE.Euler();

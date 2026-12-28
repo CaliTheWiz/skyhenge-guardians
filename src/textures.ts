@@ -199,9 +199,9 @@ export const GL_SKY = /* glsl */ `
     vec3 c = mix(mix(${rgb(PALETTE.desert.horizonFar)}, ${rgb(PALETTE.desert.horizonSun)}, s), mix(${rgb(PALETTE.desert.midFar)}, ${rgb(PALETTE.desert.midSun)}, s), smoothstep(0., .26, h));
     return mix(c, ${rgb(PALETTE.desert.zenith)}, smoothstep(.12, .8, h)) + vec3(1., .72, .36) * (pow(a, 7.) * .16 + pow(a, 48.) * .2);
   }
-  // e is how far the eclipse has got, and below nothing it means the desert
+  // e is how far the eclipse has got. Below nothing it means the desert, and from -1 to -2 how far under it
   vec3 skyBase(vec3 d, float e){
-    if (e < 0.) return sandBase(d);
+    if (e < 0.) return mix(sandBase(d), mix(vec3(.030,.030,.075), vec3(.075,.105,.170), smoothstep(-.5,.5,d.y)), clamp(-1. - e, 0., 1.));
     float h = max(d.y, 0.0);
     float s = dot(normalize(d.xz + 1e-5), normalize(SUN_DIR.xz)) * .5 + .5;
     float s2 = s * s;

@@ -18,24 +18,29 @@ import type { Prop, VFXPool } from './world';
 
 /** Their own speed when level with you, what a raider can take, and how long it is out of it. A raider ahead eases off and one behind
     presses on, so that there is always somebody to race: `rubber` is how much, in metres a second for each metre, from `lead` metres in
-    front of you, where you can see it and shoot at it. */
-const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: 16, rubber: 0.3, most: [-34, 13], r2: 24 } as const;
+    front of you, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still. */
+const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: 16, rubber: 0.3, most: [-34, 21], r2: 24 } as const;
 const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
 const BURR = { n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
 const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
 export type WaveKind = 'vee' | 'ring' | 'stream' | 'wall';
 /** Where along the canyon each swarm is met. */
 const WAVES: readonly (readonly [s: number, kind: WaveKind])[] = [
-  [700, 'vee'],
-  [1290, 'stream'],
-  [1800, 'ring'],
-  [2060, 'wall'],
-  [2230, 'vee'],
-  [3260, 'stream'],
-  [3560, 'wall'],
-  [3900, 'vee'],
-  [4390, 'ring'],
-  [4600, 'wall'],
+  [330, 'vee'],
+  [980, 'wall'],
+  [1560, 'ring'],
+  [2170, 'stream'],
+  [2850, 'vee'],
+  [3240, 'wall'],
+  [4020, 'stream'],
+  [4660, 'ring'],
+  [5180, 'stream'],
+  [5880, 'vee'],
+  [6300, 'wall'],
+  [6900, 'ring'],
+  [7500, 'vee'],
+  [7900, 'wall'],
+  [8200, 'stream'],
 ];
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -260,8 +265,8 @@ export class Raiders {
   }
 
   /* ---------- the raiders ---------- */
-  /** One is out of it for a moment, or for good. `flat` when it was not shot. */
-  spin(r: Raider, game: GameManager) {
+  /** One is out of it for a moment, or for good. `luck` when it was no doing of yours. */
+  spin(r: Raider, game: GameManager, luck = false) {
     if (r.spinT >= 0 || r.wrecked) return;
     const p = r.mark.pos,
       s = game.skiff;
@@ -273,14 +278,15 @@ export class Raiders {
       this.fx.blast(p.x, p.y, p.z, r.mark.vel.x * 0.4, r.mark.vel.z * 0.4);
       this.fx.shock(p.x, p.y, p.z, 30, 0.6, 2.6, 0.9, 2.4, false);
       this.audio.boom(p.x, p.z);
-      game.hud.call('WRECKED', 'hot');
+      if (!luck) game.hud.call('WRECKED', 'hot');
     } else {
       r.spinT = 0;
       r.hp = RAIDER.hp;
       this.fx.flash(p.x, p.y, p.z, 12, 0.25, 3, 1, 2.6);
       this.audio.spinOut(p.x, p.z);
-      game.hud.call('SPUN OUT', 'parry');
+      if (!luck) game.hud.call('SPUN OUT', 'parry');
     }
+    if (luck) return;
     game.rig.shake(0.3);
     fill(s, 1);
     s.kick(0.6);
@@ -302,14 +308,14 @@ export class Raiders {
       const p = r.mark.pos;
       this.fx.puff(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), 0, rand(1, 5), 0, rand(0.5, 1), rand(0.7, 1.5), 0.2, 0.12, 0.28);
     } else {
-      const want = RAIDER.pace[r.i] + clamp((RAIDER.lead - gap) * RAIDER.rubber, RAIDER.most[0], RAIDER.most[1]) + smooth(330, 60, r.s) * 14;
+      const want = RAIDER.pace[r.i] + clamp((RAIDER.lead - gap) * RAIDER.rubber, RAIDER.most[0], RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0);
       r.v = damp(r.v, want, 2.2, dt);
       g.guide(r.s + r.v * 0.35, r.i, _g);
       let pull = 3.2;
       // beside you: it leans off, and then across
       const da = g.a - r.a;
       r.slamRest -= dt;
-      if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && !game.skiff.dead) {
+      if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && !game.skiff.dead && !g.aside) {
         r.slamT = 0;
         r.slamDir = Math.sign(da);
         this.audio.slamTell(r.mark.pos.x, r.mark.pos.z);
@@ -330,7 +336,7 @@ export class Raiders {
           _g.b = g.b;
           r.v = damp(r.v, k.speed + clamp(-gap * 3, -20, 20), 8, dt);
           for (let i = 0; i < 3; i++) this.fx.spark(p.x + rand(-2, 2), p.y + rand(-1, 1), p.z + rand(-2, 2), 0, 0, 0, 0.3, 0.2, 3.4, 1.5, 0.4, 0, 0);
-          if (Math.abs(gap) < 6 && Math.hypot(g.a - r.a, g.b - r.b) < SLAM.hit) this.met(r, game);
+          if (!g.aside && Math.abs(gap) < 6 && Math.hypot(g.a - r.a, g.b - r.b) < SLAM.hit) this.met(r, game);
           if (r.slamT > SLAM.tell + SLAM.run) r.slamT = -1;
         }
         if (r.slamT < 0) r.slamRest = rand(...SLAM.rest);
@@ -341,7 +347,7 @@ export class Raiders {
       r.b = damp(r.b, _g.b, pull, dt);
       // ahead of you: it leaves something behind
       r.dropRest -= dt;
-      if (r.dropRest <= 0 && gap > 20 && gap < 120) {
+      if (r.dropRest <= 0 && gap > 20 && gap < 120 && !g.aside) {
         r.dropRest = rand(...BURR.rest);
         const o = this.burrs.find(q => !q.o.visible);
         if (o) {
@@ -425,25 +431,26 @@ export class Raiders {
   private post(m: Mite): readonly [number, number] {
     const j = m.j,
       c = this.gorge.at(clamp(m.s, 0, this.gorge.long)),
-      t = m.wave!.t;
+      t = m.wave!.t,
+      w = Math.min(c.w, 34);
     switch (m.wave!.kind) {
       case 'vee': {
         const k = j - 4;
-        return [k * Math.min(5, (c.w - 7) / 4), 11 + Math.abs(k) * 2.6];
+        return [k * Math.min(5, (w - 7) / 4), 11 + Math.abs(k) * 2.6];
       }
       case 'ring': {
         const u = (j / 8) * TAU + t * 1.5,
-          r = Math.min(12, c.w * 0.5);
+          r = Math.min(12, w * 0.5);
         return [Math.cos(u) * r, 16 + Math.sin(u) * 9];
       }
       case 'stream':
-        return [Math.sin(t * 1.9 - j * 0.34) * (c.w * 0.62), 15 + Math.sin(t * 2.7 - j * 0.34) * 6];
+        return [Math.sin(t * 1.9 - j * 0.34) * (w * 0.62), 15 + Math.sin(t * 2.7 - j * 0.34) * 6];
       default: {
         // five across and three high, with two left out: there is always a way through
         const q = j < 6 ? j : j + 1,
           x = q % 5,
           y = (q / 5) | 0;
-        return [(x - 2) * Math.min(8.5, (c.w - 5) / 2) + Math.sin(t * 1.3) * 4, 7 + y * 7.5];
+        return [(x - 2) * Math.min(8.5, (w - 5) / 2) + Math.sin(t * 1.3) * 4, 7 + y * 7.5];
       }
     }
   }
@@ -498,6 +505,7 @@ export class Raiders {
     const at = m.mark.pos,
       c = g.at(m.s),
       yaw = c.yaw;
+    if (c.cave > 0.5) m.b = Math.min(m.b, c.h - 5);
     _a.copy(at);
     g.place(m.s, m.a, m.b, at);
     if (m.t > dt && dt > 0) m.mark.vel.copy(at).sub(_a).multiplyScalar(1 / dt);
@@ -516,7 +524,7 @@ export class Raiders {
       q.quaternion.copy(_q.setFromEuler(_e));
     });
     // contact
-    if (Math.abs(m.s - g.s) < SWARM.r && Math.hypot(m.a - g.a, m.b - g.b) < SWARM.r) {
+    if (!g.aside && Math.abs(m.s - g.s) < SWARM.r && Math.hypot(m.a - g.a, m.b - g.b) < SWARM.r) {
       const safe = k.safe > 0 || k.plated;
       this.burst(m, game, safe);
       if (!safe) {
@@ -568,6 +576,7 @@ export class Raiders {
   get tow() {
     let k = 0;
     const g = this.gorge;
+    if (g.aside) return 0;
     for (const r of this.list) if (!r.wrecked && r.spinT < 0) k = Math.max(k, smooth(4, 9, r.s - g.s) * smooth(48, 34, r.s - g.s) * smooth(6.5, 3, Math.hypot(r.a - g.a, r.b - g.b)));
     return k;
   }
@@ -576,7 +585,10 @@ export class Raiders {
     const g = this.gorge,
       k = game.skiff;
     for (const r of this.list) if (!r.wrecked) this.drive(r, dt, game, racing);
-    if (racing && !over && this.next < WAVES.length && g.s > WAVES[this.next][0]) this.call(WAVES[this.next++][1]);
+    if (racing && !over && this.next < WAVES.length && g.s > WAVES[this.next][0]) {
+      const [, kind] = WAVES[this.next++];
+      if (!g.aside) this.call(kind);
+    }
     const waves = new Set<Wave>();
     let near = 1e9;
     for (const m of this.mites) {
@@ -602,7 +614,7 @@ export class Raiders {
       const pulse = smooth(0, 0.45, b.t) * (1.05 + 0.16 * Math.sin(b.t * 11));
       b.o.scale.setScalar(pulse);
       if (Math.random() < dt * 14) this.fx.spark(b.o.position.x + rand(-2, 2), b.o.position.y + rand(-2, 2), b.o.position.z + rand(-2, 2), 0, rand(1, 5), 0, 0.5, 0.12, 2.4, 0.8, 3, -4, 1);
-      if (Math.abs(b.s - g.s) > BURR.r || Math.hypot(b.a - g.a, b.b - g.b) > BURR.r) continue;
+      if (g.aside || Math.abs(b.s - g.s) > BURR.r || Math.hypot(b.a - g.a, b.b - g.b) > BURR.r) continue;
       b.o.visible = false;
       const p = b.o.position;
       this.fx.shock(p.x, p.y, p.z, 16, 0.4, 2.4, 0.8, 3, false);

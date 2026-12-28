@@ -852,7 +852,7 @@ export class WorldBuilder {
       blows once that vent is open; above them it is wind, and waits for the clouds. */
   draftAt(x: number, y: number, z: number) {
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
-    if (this.dunes?.has(z)) return 0;
+    if (this.dunes?.has(z)) return this.dunes.gorge.air(x, y, z);
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i];
       if (y < d.y0 || y > d.y1) continue;
@@ -1199,6 +1199,19 @@ export class WorldBuilder {
     PATINA.uPatRune.value.setRGB(...m.rune);
     this.scene.environment = this.env[2];
     this.scene.environmentIntensity = m.reflect;
+  }
+  /** Under the desert, 0 to 1: the sun goes, and what light there is comes cold from the rock. */
+  cavern(k: number) {
+    const m = PALETTE.desert,
+      f = this.fog;
+    if (f.color.r === -1 - k) return;
+    f.color.r = -1 - k;
+    this.haze = lerp(m.fog, 0.0034, k);
+    this.sun.intensity = m.sunPower * (1 - 0.86 * k);
+    this.hemi.color.set(m.sky).lerp(_c1.set(0x8fc4e8), k);
+    this.hemi.groundColor.set(m.ground).lerp(_c1.set(0x6a4c86), k);
+    this.hemi.intensity = lerp(m.bounce, 1.15, k);
+    this.scene.environmentIntensity = m.reflect * (1 - 0.45 * k);
   }
   /** One dial for the whole mood: dome, fog, sun, sky bounce, rim, reflections and rune colour all come from PALETTE. */
   setEclipse(e: number) {

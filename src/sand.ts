@@ -1,27 +1,37 @@
 /* SKYHENGE GUARDIANS / sand.ts
-   Sandhenge: so far only the way in, a race through a ruined canyon against three raiders, with swarms coming down out of the storm.
+   Sandhenge: so far only the way in, a race over open desert against three raiders, on ground that the scorpion is moving under.
    It stands far to the south of everything else, like the lava tunnel, and `has` hands every question about solid ground over to it
-   while you are there. The canyon itself is in gorge.ts, and what flies in it with you is in raiders.ts. */
+   while you are there. The course is in gorge.ts, what it is made of in strata.ts, what stands in it in wastes.ts, the scorpion in
+   sting.ts, and what flies there with you in raiders.ts. */
 import * as THREE from 'three';
-import { TAU, clamp, fmtTime, rand, smooth } from './config';
-import { AGAIN, DARTS, GATE, Gorge, START } from './gorge';
+import { CFG, TAU, clamp, fmtTime, rand, smooth } from './config';
+import { AGAIN, DROP, GATE, Gorge, ROOF, START } from './gorge';
 import { Raiders, fill } from './raiders';
+import { Sting } from './sting';
+import { Strata } from './strata';
+import { Wastes } from './wastes';
 import { M, PropBatch, box, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
 import type { PlayerSkiff } from './entities';
+import type { Dart, Drop } from './gorge';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { SandMark } from './types';
 
 const SOUTH = 2000, // everything past this belongs to it
   COUNT = 3.2, // seconds before the start: a lamp a second
-  REACH = 7.2; // how near an arrow you have to pass
+  REACH = 7.2, // how near an arrow you have to pass
+  DOOR = 9, // what the door can take
+  SKIM = 5.6; // this low over the sand, the boost comes back
 const ORDER = ['1st', '2nd', '3rd', '4th'] as const;
 
 export class Sandhenge {
   on = false;
   readonly gorge = new Gorge();
+  readonly strata = new Strata(this.gorge);
+  readonly wastes = new Wastes(this.gorge, this.strata);
   readonly raiders: Raiders;
+  readonly sting: Sting;
   /** Counting down, racing, or through the gate. */
   state: 'grid' | 'race' | 'done' = 'grid';
   /** Seconds since the start, or to it while that is below 0. */
@@ -29,15 +39,23 @@ export class Sandhenge {
   place = 1;
   /** How many arrows in a row have been caught. */
   chain = 0;
-  /** The canyon's own top is what stops a ship here. */
+  /** The course's own top is what stops a ship here. */
   readonly lid = 1e4;
-  private readonly darts: { o: Prop; s: number; a: number; b: number; been: boolean }[];
+  private readonly darts: { o: Prop; d: Dart; been: boolean }[];
+  /** The pink stones that are part of the place. */
+  private readonly stones: SandMark[];
+  /** Teeth that somebody shot down, who is owed for what they land on. */
+  private readonly shot = new Set<Drop>();
   private readonly lamps: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
   private away: THREE.Object3D[] = [];
   private hitT = 0;
   private towT = 0;
   private seen = 1;
   private dustT = 0;
+  private skimT = 0;
+  /** How hard the ground is still shaking. */
+  private quake = 0;
+  private dark = 0;
 
   constructor(
     private readonly world: WorldBuilder,
@@ -48,31 +66,42 @@ export class Sandhenge {
     g.root.visible = false;
     world.scene.add(g.root);
     this.raiders = new Raiders(g, world.scene, fx, audio);
+    this.sting = new Sting(g, this.strata, fx, audio);
+    this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: q.drop ? 'tooth' : 'door', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: q.drop ? 30 : 42, alive: false, sh: 0, hp: 1, hit: 0 }));
     // an arrow: three chevrons, one behind the other
     const bar = (k: 1 | -1, z: number) => [box(4.6, 0.75, 0.9), M(k * 1.55, 0, z + 0.95, 0, k * -0.72)] as const,
-      arrows = new PropBatch(world.scene, weld([-3.4, 0, 3.4].flatMap(z => [bar(1, z), bar(-1, z)])), new THREE.MeshBasicMaterial(), DARTS.length, { tint: true });
-    this.darts = DARTS.map(([s, a, b]) => {
+      arrows = new PropBatch(world.scene, weld([-3.4, 0, 3.4].flatMap(z => [bar(1, z), bar(-1, z)])), new THREE.MeshBasicMaterial(), g.darts.length, { tint: true });
+    this.darts = g.darts.map(d => {
       const o = arrows.add();
-      g.place(s, a, b, o.position);
-      o.rotation.set(Math.atan(g.at(s).slope) + 0.85, g.at(s).yaw, 0, 'YXZ');
+      d.lane.place(d.s, d.a, d.b, o.position);
+      const c = d.lane.at(d.s);
+      o.rotation.set(Math.atan(c.slope) + 0.85, c.yaw, 0, 'YXZ');
       o.visible = false;
-      return { o, s, a, b, been: false };
+      return { o, d, been: false };
     });
+    this.strata.onPit = (x, y, z) => {
+      this.audio.roar(true);
+      this.audio.crumble();
+      this.quake = 1;
+      for (let i = 0; i < 80; i++) fx.puff(x + rand(-60, 60), y + rand(-2, 3), z + rand(-70, 70), rand(-6, 6), rand(6, 26), rand(-6, 6), rand(0.8, 2), rand(2, 5), 0.86, 0.6, 0.34);
+    };
     this.lamps = [-1, 0, 1].map(k => {
       const o = new THREE.Mesh(new THREE.OctahedronGeometry(2.1, 0), new THREE.MeshBasicMaterial());
       g.place(START + 44, k * 7.5, 15, o.position);
       g.root.add(o);
       return o;
     });
-    g.onFall = (p, down) => {
-      if (!down) return this.audio.crumble();
+    g.onFall = (p, what, drop) => {
+      if (what === 'cracks') return this.audio.crumble();
       this.audio.slam(p.x, p.z);
+      if (drop) this.fell.push(drop);
       for (let i = 0; i < 26; i++) fx.puff(p.x + rand(-7, 7), p.y + rand(-6, 6), p.z + rand(-7, 7), rand(-10, 10), rand(-4, 10), rand(-10, 10), rand(0.5, 1.1), rand(1, 2.6), 0.86, 0.58, 0.32);
       for (let i = 0; i < 12; i++) fx.shard(p.x, p.y, p.z, rand(-18, 18), rand(0, 18), rand(-18, 18), rand(0.8, 1.6), rand(0.5, 1.4), 0.7, 0.5, 0.32);
     };
   }
+  private readonly fell: Drop[] = [];
   get marks() {
-    return this.raiders.marks;
+    return [...this.raiders.marks, ...this.stones];
   }
 
   /* ---------- the questions the world hands over ---------- */
@@ -90,9 +119,15 @@ export class Sandhenge {
     this.state = 'grid';
     this.t = -COUNT;
     this.place = this.seen = 1;
-    this.chain = this.hitT = this.towT = 0;
+    this.chain = this.hitT = this.towT = this.dark = 0;
+    this.fell.length = 0;
+    this.shot.clear();
     g.reset();
-    g.again.visible = false;
+    this.strata.reset();
+    this.wastes.reset();
+    this.sting.reset();
+    this.strata.again.visible = false;
+    this.stones.forEach(m => (m.hp = m.role === 'door' ? DOOR : 1));
     this.raiders.reset(START);
     for (const d of this.darts) {
       d.o.visible = true;
@@ -111,6 +146,7 @@ export class Sandhenge {
     if (!this.on) return;
     this.on = this.gorge.root.visible = false;
     this.raiders.end();
+    for (const m of this.stones) m.alive = false;
     for (const d of this.darts) d.o.visible = false;
     for (const o of this.away) o.visible = true;
     this.away.length = 0;
@@ -123,7 +159,46 @@ export class Sandhenge {
     return `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. Fly through the ring to race again`;
   }
   strike(c: SandMark, dmg: number, game: GameManager) {
-    return this.raiders.strike(c, dmg, game);
+    const i = this.stones.indexOf(c),
+      gem = this.strata.gems[i];
+    if (!gem) return this.raiders.strike(c, dmg, game);
+    c.hit = gem.hit = 1;
+    c.hp -= dmg;
+    if (c.hp > 0) return false;
+    c.alive = false;
+    const p = c.pos,
+      s = game.skiff;
+    for (let k = 0; k < 26; k++) this.fx.spark(p.x, p.y, p.z, rand(-26, 26), rand(-20, 26), rand(-26, 26), rand(0.3, 0.8), rand(0.12, 0.3), 3.6, 0.7, 1.8, 8, 1);
+    if (gem.drop) {
+      this.shot.add(gem.drop);
+      this.gorge.drop(gem.drop);
+      this.audio.splinter(p.x, p.z);
+      fill(s, 0.4);
+      return true;
+    }
+    this.strata.open();
+    this.audio.boom(p.x, p.z);
+    this.audio.crumble();
+    this.fx.shock(p.x, p.y, p.z, 40, 0.6, 2.4, 1.5, 0.6, false);
+    for (let k = 0; k < 60; k++) this.fx.shard(p.x + rand(-14, 14), p.y + rand(-10, 12), p.z + rand(-3, 3), rand(-26, 26), rand(-4, 26), rand(-26, 26), rand(1, 2.2), rand(0.6, 2.4), 0.8, 0.62, 0.42);
+    for (let k = 0; k < 30; k++) this.fx.puff(p.x + rand(-14, 14), p.y + rand(-10, 10), p.z, rand(-14, 14), rand(-2, 8), rand(-14, 14), rand(0.6, 1.4), rand(2, 4), 0.86, 0.62, 0.36);
+    game.rig.shake(0.7);
+    game.hud.call('THE DOOR IS OPEN', 'hot');
+    fill(s, 1);
+    s.kick(0.8);
+    return true;
+  }
+  /** Which of the stones can be seen from here, and where they are. */
+  private see() {
+    const g = this.gorge;
+    this.stones.forEach((m, i) => {
+      const { o, drop } = this.strata.gems[i],
+        at = drop ? drop.s : g.ways[0].from + 128,
+        near = g.aside ? !drop && g.lane === g.ways[0] && g.along < 128 : g.s < at && g.s > at - 330;
+      m.alive = this.state !== 'grid' && near && m.hp > 0 && (drop ? drop.t < 0 : !g.door.holes.length);
+      if (m.alive) o.getWorldPosition(m.pos);
+      m.hit = this.strata.gems[i].hit;
+    });
   }
 
   /* ---------- the race ---------- */
@@ -152,8 +227,20 @@ export class Sandhenge {
       l.rotation.y += dt * 2;
       l.visible = this.t < 2.4;
     });
-    g.update(dt, s.pos);
+    g.update(dt);
+    this.strata.update(dt, this.fx.eye);
+    this.wastes.update(dt);
+    this.see();
     this.raiders.update(dt, game, this.state !== 'grid', this.state === 'done');
+    this.sting.update(dt, game, this.raiders, this.state === 'race');
+    if (this.quake > 0) {
+      this.quake -= dt * 0.6;
+      game.rig.shake(0.3 * Math.max(0, this.quake));
+    }
+    this.land(game);
+    this.whirl(dt, game);
+    this.skim(dt, game);
+    this.shade(dt);
     this.answer(dt, game);
     this.arrows(game);
     // the hollow of air behind a raider
@@ -181,10 +268,10 @@ export class Sandhenge {
     this.dustT += dt * 26;
     while (this.dustT > 1) {
       this.dustT--;
-      const at = g.s + rand(20, 130),
-        c = g.at(at),
-        low = Math.random() < 0.6,
-        p = g.place(at, rand(-0.9, 0.9) * c.w, low ? 0.6 : c.h - rand(2, 12), _p);
+      const at = g.along + rand(20, 130),
+        c = g.lane.at(at),
+        low = c.run > c.h || Math.random() < 0.6,
+        p = g.lane.place(at, rand(-0.9, 0.9) * c.w, low ? 0.6 : c.h - rand(2, 12), _p);
       this.fx.puff(p.x, p.y, p.z, rand(6, 16), rand(0, 2), rand(4, 12), rand(0.6, 1.3), rand(0.6, 1.5), 0.9, 0.64, 0.38);
     }
   }
@@ -219,17 +306,21 @@ export class Sandhenge {
       s = game.skiff,
       now = this.t;
     this.darts.forEach((d, i) => {
-      if (d.been || d.s - g.s > 420) {
+      const main = d.d.lane === g.main,
+        mine = d.d.lane === g.lane,
+        // a shortcut's arrows can be seen from where it leaves
+        gap = mine ? d.d.s - g.along : main ? 1e9 : g.aside ? 1e9 : d.d.lane.from + d.d.s - g.s;
+      if (d.been || gap > 420 || gap < -20 || (!main && !mine && d.d.s > 110)) {
         d.o.visible = false;
         return;
       }
       d.o.visible = true;
       const k = 0.75 + 0.35 * Math.sin(now * 7 - i);
       d.o.tint.setRGB(3.1 * k, 1.75 * k, 0.32 * k);
-      if (g.s < d.s - 3) return;
+      if (!mine || gap > 3) return;
       d.been = true;
-      if (this.state !== 'race' || g.s > d.s + 14) return;
-      if (Math.hypot(d.a - g.a, d.b - g.b) > REACH) {
+      if (this.state !== 'race' || gap < -14) return;
+      if (Math.hypot(d.d.a - g.a, d.d.b - g.b) > REACH) {
         this.chain = 0;
         return;
       }
@@ -245,11 +336,77 @@ export class Sandhenge {
       }
     });
   }
+  /** What a tooth of the roof comes down on. */
+  private land(game: GameManager) {
+    for (const d of this.fell) {
+      const mine = this.shot.has(d);
+      for (const r of this.raiders.list) if (Math.abs(r.s - d.s) < (mine ? 24 : 8) && Math.abs(r.a - d.a) < DROP.r + (mine ? 13 : 3)) this.raiders.spin(r, game, !mine);
+      const p = this.gorge.place(d.s, d.a, 1, _p);
+      if (mine) this.fx.shock(p.x, p.y, p.z, 26, 0.5, 2.2, 1.3, 0.7);
+      if (Math.abs(d.s - this.gorge.s) < 80) game.rig.shake(0.35);
+    }
+    this.fell.length = 0;
+  }
+  /** A dust devil spins a ship round, lifts it and throws it forward. The roll in it is as good as one of your own. */
+  private whirl(dt: number, game: GameManager) {
+    const g = this.gorge,
+      k = game.skiff;
+    for (const d of this.wastes.devils) {
+      const ds = d.s - g.s;
+      if (Math.abs(ds) < 130 && Math.random() < dt * 34) {
+        const p = g.place(d.s, d.a, 1, _p),
+          t = rand(TAU);
+        this.fx.puff(p.x + Math.cos(t) * 5, p.y, p.z + Math.sin(t) * 5, -Math.sin(t) * 22, rand(5, 20), Math.cos(t) * 22, rand(0.5, 1), rand(1, 2), 0.92, 0.66, 0.36);
+      }
+      if (d.rest > 0 || g.aside || this.state === 'grid' || Math.abs(ds) > 7 || Math.abs(d.a - g.a) > 11 || g.b > 42) continue;
+      d.rest = 3;
+      const dir = Math.sign(g.a - d.a) || 1;
+      k.rollT = CFG.rollTime;
+      k.rollDir = dir;
+      k.safe = Math.max(k.safe, 0.6);
+      g.toss = 17;
+      fill(k, 0.5);
+      k.kick(1);
+      this.audio.whoosh(0.9);
+      this.audio.surge(5);
+      game.rig.punch(6);
+      game.hud.call('WHIRLED', 'flow');
+      for (let i = 0; i < 30; i++) {
+        const t = (i / 30) * TAU;
+        this.fx.puff(k.pos.x + Math.cos(t) * 4, k.pos.y + Math.sin(t) * 4, k.pos.z, k.vel.x * 0.6 + Math.cos(t) * 20, Math.sin(t) * 20, k.vel.z * 0.6, rand(0.4, 0.8), rand(0.8, 1.6), 0.95, 0.7, 0.4);
+      }
+    }
+  }
+  /** Flying so low that the sand comes up behind the ship pays the boost back. */
+  private skim(dt: number, game: GameManager) {
+    const g = this.gorge,
+      k = game.skiff,
+      c = g.lane.at(g.along);
+    if (this.state !== 'race' || g.b > SKIM || k.speed < 40 || c.run <= c.h || Math.abs(g.a) > c.w) {
+      this.skimT = 0;
+      return;
+    }
+    if (!this.skimT) this.audio.whoosh(0.25);
+    this.skimT += dt;
+    fill(k, dt * 0.3);
+    for (const e of [-1, 1]) {
+      const x = Math.cos(k.yaw) * e * 2.6,
+        z = -Math.sin(k.yaw) * e * 2.6;
+      this.fx.puff(k.pos.x + x, k.pos.y - g.b + 0.6, k.pos.z + z, x * 4 + k.vel.x * 0.35, rand(5, 13), z * 4 + k.vel.z * 0.35, rand(0.35, 0.7), rand(0.6, 1.3), 0.95, 0.68, 0.38);
+    }
+  }
+  /** It gets dark under the desert. */
+  private shade(dt: number) {
+    const g = this.gorge,
+      deep = g.aside ? (g.lane === g.ways[1] ? 1 : 0.55 * smooth(100, 190, g.along) * smooth(g.lane.long - 90, g.lane.long - 170, g.along)) : smooth(ROOF.s0 - 40, ROOF.s0 + 90, g.s) * smooth(ROOF.s1 - 30, ROOF.s1 - 200, g.s);
+    this.dark += clamp(deep - this.dark, -1.1 * dt, 1.1 * dt);
+    this.world.cavern(this.dark < 0.002 ? 0 : this.dark);
+  }
   private arrive(game: GameManager) {
     const s = game.skiff;
     this.state = 'done';
     this.place = 1 + this.raiders.list.filter(r => r.done && !r.wrecked).length;
-    this.gorge.again.visible = true;
+    this.strata.again.visible = true;
     this.raiders.calm();
     game.hud.call(`${ORDER[this.place - 1].toUpperCase()} PLACE`, this.place === 1 ? 'hot' : 'flow');
     if (this.place === 1) this.audio.fanfare();

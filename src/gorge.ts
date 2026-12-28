@@ -1,49 +1,71 @@
 /* SKYHENGE GUARDIANS / gorge.ts
-   The way in to Sandhenge: a ruined canyon five kilometres long, with walls, gaps, columns that come down and a gate at
-   the end. It is one line with a width and a floor, like the lava tunnel, but open to the sky. Everything in it is placed by how
-   far along the line it is (`s`), how far to the right (`a`) and how far over the floor (`b`), and the ship, the raiders and the
-   swarms all fly by those three numbers. */
+   The way in to Sandhenge: nine kilometres of open desert that can't be trusted. Over the flats, round a mesa, across ground that
+   gives way into a cavern, up a shaft to the top of a plateau, down through a slot canyon and out over the flats again to the gate.
+   It is one line with a width and a floor, like the lava tunnel, and two more lines that leave it and come back: a shortcut anybody
+   can see and one that is hidden. Everything is placed by how far along a line it is (`s`), how far to the right (`a`) and how far
+   over the floor (`b`), and the ship, the raiders and the swarms all fly by those three numbers. What it looks like is in strata.ts
+   and wastes.ts. */
 import * as THREE from 'three';
-import { carveGeometry } from './bake';
-import { TAU, clamp, fbm, lerp, seeded, smooth, wrapAngle } from './config';
-import { REGAL, patinaMaterial } from './patina';
-import { GL_NOISE, TIME } from './textures';
-import { carving } from './titan';
-import { GeoBatch, M, box, cyl } from './world';
+import { clamp, damp, hash2, lerp, noise2, seeded, smooth, wrapAngle } from './config';
+import { TIME } from './textures';
 import type { PlayerSkiff } from './entities';
 
-/** Travelling from the start to the gate: metres, bend in radians (left is positive), height of the floor and half the width at the
-    end of the stretch. The tops of the walls are all at one height, so a deep floor means tall walls. */
-const LINE: readonly (readonly [long: number, bend: number, y: number, w: number])[] = [
-  [90, 0, 62, 32], // the ledge they start from
-  [150, 0, 30, 26], // over the edge
-  [260, -1.2, 28, 24],
-  [240, 1.7, 24, 22],
-  [260, -0.2, 26, 34], // the first swarm
-  [300, -0.9, 34, 40], // a ridge down the middle: two ways round
-  [280, 1.5, 22, 26], // columns
-  [200, 0, 16, 28], // two walls with gaps in them
-  [260, -1.6, 18, 26],
-  [420, 0.3, 26, 52], // wide open
-  [300, 0.8, 14, 21], // under the temple
-  [340, -0.9, 20, 26], // columns come down
-  [300, 0.9, 26, 24],
-  [240, -1.3, 70, 27], // up, nearly into the storm
-  [180, 0, 72, 40],
-  [130, 0, 10, 27], // and over the edge again, twice as far
-  [350, 1.4, 14, 23],
-  [560, 0, 30, 32], // straight for the gate
-  [220, 0, 30, 70],
+/** Travelling from the start to the gate, a stretch at a time: metres, bend in radians (left is positive), and what it has become by
+    its end: height of the floor, half the width of the floor, how high the sides rise and over how many metres outward they do it,
+    and whether there is a roof. Sides that take longer than they are high are banks of sand, which carry a ship up instead of
+    stopping it. */
+type Stretch = readonly [long: number, bend: number, y: number, w: number, h: number, run: number, cave?: 1];
+const LINE: readonly Stretch[] = [
+  [120, 0, 62, 44, 14, 26], // between the stands
+  [200, 0, 60, 60, 12, 60],
+  [420, 1.1, 64, 72, 10, 70], // the flats
+  [460, -1.7, 54, 64, 14, 60],
+  [300, 0.6, 72, 60, 10, 60],
+  [260, 0, 58, 46, 62, 12], // the mesa closes in, with a door in it straight ahead
+  [240, -1.6, 52, 28, 72, 6],
+  [260, 0.8, 40, 24, 82, 6],
+  [320, 2.1, 52, 26, 70, 6], // round the back of it
+  [240, -1.3, 56, 28, 60, 8],
+  [200, -0.1, 60, 56, 12, 50],
+  [560, 1.1, 62, 78, 10, 70], // needles of rock, and the first cracks
+  [260, -1, 60, 70, 12, 60],
+  [170, 0, -6, 44, 56, 6, 1], // the ground gives way
+  [130, 0, -14, 46, 54, 6, 1],
+  [300, 1.6, -20, 40, 52, 5, 1],
+  [280, -1.7, -8, 34, 44, 5, 1],
+  [240, 0, -28, 74, 86, 8, 1], // the great hall
+  [280, -1.6, -34, 36, 48, 5, 1],
+  [300, 1.8, -16, 30, 42, 5, 1],
+  [160, 0, -6, 34, 54, 5, 1],
+  [260, 0, 104, 32, 42, 5, 1], // the shaft
+  [240, 0.3, 108, 50, 8, 30], // the top of the plateau
+  [170, 0, 26, 26, 84, 6], // and off the edge of it
+  [260, -1.6, 20, 20, 84, 5], // the slot canyon
+  [240, 1.8, 32, 21, 76, 5],
+  [260, -1.7, 16, 22, 82, 5],
+  [260, 1.4, 34, 24, 64, 7],
+  [220, 0, 50, 60, 14, 50],
+  [500, 0.8, 54, 80, 10, 70], // everything it has left, out in the open
+  [420, -0.6, 50, 60, 12, 60],
+  [260, 0, 50, 46, 16, 30],
+  [220, 0, 50, 70, 16, 40],
 ];
-export const RIM = 100;
 const STEP = 4,
-  HULL = 1.7,
-  START_Z = 7600,
-  LEAN = 0.16; // how much wider it is at the top, as a share
-export const START = 34,
-  GATE = 4830,
-  AGAIN = 4996;
-/** A wall across the canyon and the openings in it. `slit` marks the narrow one, which is the quick way. */
+  START_Z = 9800;
+export const HULL = 1.7,
+  START = 34,
+  GATE = 8700,
+  AGAIN = 8872,
+  /** How high the desert lies, away from the line. */
+  LAND = 58;
+/** Where there is rock overhead, and where the ground that falls in begins. */
+export const ROOF = { s0: 3985, s1: 5955 } as const,
+  PIT = { s0: 3846, s1: 3988 } as const,
+  CRACKS = { s0: 3380, s1: 3860 } as const;
+/** The air that rises up the shaft. */
+export const SHAFT = { s0: 5690, s1: 6000 } as const;
+
+/** A wall across the way and the openings in it. `slit` marks a narrow one, which is the quick way. */
 export interface Hole {
   readonly a0: number;
   readonly a1: number;
@@ -54,238 +76,182 @@ export interface Hole {
 export interface Barrier {
   readonly s: number;
   readonly deep: number;
-  readonly holes: readonly Hole[];
-  /** An arch: only posts and a stone across them. */
-  readonly arch?: boolean;
+  holes: readonly Hole[];
+  /** Built only this high. */
+  readonly tall?: number;
+  /** An arch: posts this far from the middle and a stone across them. */
+  readonly arch?: number;
+  /** A door that has to be shot open. */
+  readonly door?: boolean;
 }
 const hole = (a0: number, a1: number, b0: number, b1: number, slit = false): Hole => ({ a0, a1, b0, b1, slit });
+const over = (b: number) => hole(-999, 999, b, 999);
+const UP = 999;
 const WALLS: readonly Barrier[] = [
-  { s: 1620, deep: 5, holes: [hole(-12, -5.6, 3, 36, true), hole(4, 21, 5, 30)] },
-  { s: 1722, deep: 5, holes: [hole(5, 11.4, 3, 36, true), hole(-21, -4, 13, 38)] },
-  { s: 2008, deep: 5, holes: [hole(-17, 17, 5, 11.6, true), hole(-14, 14, 23, 44)] },
-  { s: 3236, deep: 6, holes: [hole(-3.2, 3.2, 3, 38, true), hole(8, 21, 18, 42)] },
-  { s: 4176, deep: 5, holes: [hole(-10.4, -4, 3, 36, true), hole(4, 19, 12, 36)] },
-  { s: 4370, deep: 5, holes: [hole(-13.2, -6.8, 3, 36, true), hole(6.8, 13.2, 3, 36, true), hole(-14, 14, 44, 58)] },
+  { s: 610, deep: 4, tall: 22, holes: [hole(-3.4, 3.4, 0, 18, true), hole(20, 44, 0, UP), hole(-58, -34, 0, UP), over(22)] },
+  { s: 1424, deep: 4, tall: 26, holes: [hole(-15, -8.4, 0, 21, true), hole(16, 40, 0, UP), over(26)] },
+  { s: 2140, deep: 5, holes: [hole(-10, -3.6, 3, 36, true), hole(3, 18, 6, 32)] },
+  { s: 2520, deep: 5, holes: [hole(4.6, 11, 3, 36, true), hole(-19, -4, 13, 38)] },
+  { s: 4640, deep: 5, holes: [hole(-17, 17, 4, 10.4, true), hole(-14, 14, 20, 34)] },
+  { s: 5290, deep: 5, holes: [hole(-3.2, 3.2, 3, 30, true), hole(8, 24, 14, 32)] },
+  { s: 6560, deep: 5, holes: [hole(-10, -3.6, 3, 36, true), hole(3, 16, 14, 38)] },
+  { s: 6760, deep: 5, holes: [hole(4, 10.4, 3, 36, true), hole(-16, -2, 16, 40)] },
+  { s: 7140, deep: 5, holes: [hole(-3.2, 3.2, 3, 38, true), hole(-20, 20, 42, 60)] },
+  { s: 8010, deep: 4, tall: 24, holes: [hole(8, 14.4, 0, 19, true), hole(-38, -14, 0, UP), hole(40, 66, 0, UP), over(24)] },
 ];
-const ARCHES = [166, 330, 470, 610, 716, 1310, 1572, 1860, 2070, 2440, 3340, 4010, 4520, 4660];
-const UNDER = 27,
+/** Arches: where, and how far apart their posts are if not the whole width. */
+const ARCHES: readonly (readonly [s: number, half?: number])[] = [[170], [860, 26], [1700], [1960], [2350], [2850], [2960, 30], [3300, 24], [4330], [5080], [6110, 24], [6450], [6660], [6930], [7300], [7700, 30], [8380, 28]];
+export const UNDER = 27,
   BEAM = 5; // the clear height under an arch's lintel, and how thick that is
-/** The ridge: from, to, its middle, and half its thickness. */
-export const RIDGE = { s0: 1030, s1: 1284, a: -5, t: 7 } as const;
-/** Standing columns: where, to which side, how thick. */
-const PILLARS: readonly (readonly [s: number, a: number, r: number])[] = [
-  [1352, -9, 3.4],
-  [1402, 9, 3.4],
-  [1452, -8, 3.4],
-  [1502, 9, 3.4],
-  [1542, -8, 3.2],
-  [2150, -23, 5],
-  [2206, 20, 5],
-  [2272, -7, 5.4],
-  [2330, 27, 5],
-  [2392, -25, 5],
-  [3700, -17, 4],
-  [3746, 15, 4],
-  ...[2510, 2556, 2602, 2648, 2694].flatMap(s => [[s, -13.5, 1.9] as const, [s, 13.5, 1.9] as const]),
-];
-/** The stone roof of the temple: from, to, and how high over the floor. */
-const ROOF = { s0: 2484, s1: 2724, b: 25 } as const;
+
+/** `bone` is what is left of something that died here; wastes.ts draws those. */
+export type PillarKind = 'column' | 'spire' | 'tooth' | 'bone';
+export interface Pillar {
+  readonly s: number;
+  readonly a: number;
+  readonly r: number;
+  readonly tall: number;
+  readonly kind: PillarKind;
+}
 /** Columns that come down across the way: where, and the side they stand on. */
 const LOGS: readonly (readonly [s: number, side: 1 | -1])[] = [
-  [2806, -1],
-  [2872, 1],
-  [2938, -1],
-  [3012, 1],
-  [3078, -1],
-  [3150, 1],
-  [4074, -1],
+  [2215, -1],
+  [2280, 1],
+  [2420, -1],
+  [2620, 1],
+  [6810, -1],
+  [6880, 1],
+  [7030, -1],
+  [7210, 1],
 ];
-const LOG = { r: 3.1, near: 185, fall: 1.35 } as const;
-/** Sand pouring over the edge, on one side: where, which side, how wide. */
-const FALLS: readonly (readonly [s: number, side: 1 | -1, wide: number])[] = [
-  [410, 1, 26],
-  [560, -1, 30],
-  [900, 1, 40],
-  [1790, 1, 30],
-  [2120, 1, 44],
-  [2360, -1, 44],
-  [3190, -1, 28],
-  [3890, 1, 34],
-  [4460, 1, 34],
-  [4590, -1, 34],
+export const LOG = { r: 3.1, near: 185, fall: 1.35 } as const;
+/** Teeth of the cavern's roof that come down: where across, and whether they wait for somebody to shoot them. */
+const DROPS: readonly (readonly [s: number, a: number, gem?: 1])[] = [
+  [4190, -14],
+  [4246, 12],
+  [4300, 0, 1],
+  [4420, 16],
+  [4480, -12],
+  [4560, 3, 1],
+  [4800, -26],
+  [4850, 22],
+  [4900, -4, 1],
+  [5030, 12],
+  [5140, -10],
+  [5200, 8],
+  [5370, -9],
+  [5430, 10],
+  [5500, 0, 1],
 ];
-/** Gold arrows in the air. They mark the quickest line, and each one throws the ship forward. */
-export const DARTS: readonly (readonly [s: number, a: number, b: number])[] = [
-  [112, 0, 9],
-  [204, 0, 9],
-  [292, 9, 9],
-  [372, 11, 9],
-  [452, 7, 10],
-  [545, -8, 9],
-  [630, -10, 9],
-  [720, -5, 10],
-  [830, 0, 13],
-  [930, 0, 10],
-  [1020, -20, 9],
-  [1110, -23, 9],
-  [1200, -23, 9],
-  [1377, 0, 9],
-  [1477, 0, 11],
-  [1596, -8.8, 14],
-  [1696, 8.2, 15],
-  [1800, 8, 11],
-  [1900, 10, 10],
-  [1986, 2, 8.4],
-  [2100, 0, 13],
-  [2220, -4, 17],
-  [2310, 8, 15],
-  [2420, 0, 12],
-  [2532, 0, 9],
-  [2625, 0, 10],
-  [2716, 0, 9],
-  [2838, 11, 7.5],
-  [2906, -11, 7.5],
-  [2972, 11, 7.5],
-  [3046, -11, 7.5],
-  [3112, 11, 7.5],
-  [3212, 0, 15],
-  [3310, -7, 10],
-  [3490, 8, 9],
-  [3580, 10, 9],
-  [3670, 2, 9],
-  [3760, -2, 9],
-  [3846, 0, 8],
-  [3930, 0, 9],
-  [4040, -2, 8],
-  [4106, 8, 8],
-  [4152, -6, 13],
-  [4250, -9, 10],
-  [4344, -10, 13],
-  [4460, 8, 10],
-  [4550, -8, 10],
-  [4640, 6, 11],
-  [4730, 0, 15],
+/** Rib cages to fly through: from where, how many pairs, and how far apart the feet are. */
+export const RIBS: readonly { s: number; n: number; half: number; tall: number }[] = [
+  { s: 1190, n: 8, half: 27, tall: 32 },
+  { s: 3060, n: 5, half: 22, tall: 26 },
+  { s: 7880, n: 7, half: 29, tall: 34 },
+];
+export const RIB_GAP = 15;
+/** Wrecks of sky ships beside the way: where, how far out, how they are turned. */
+export const WRECKS: readonly (readonly [s: number, a: number, turn: number])[] = [
+  [780, 92, 0.5],
+  [3330, -96, -0.7],
+  [8290, 88, 2.4],
+];
+export const DROP = { r: 4.4, long: 26, near: 190, fall: 0.95 } as const;
+/** The two ways that leave the line and come back to it. */
+const WAYS: readonly { from: number; to: number; w: number; h: number; run: number; sag: number }[] = [
+  { from: 1770, to: 2810, w: 13, h: 24, run: 2, sag: 9 },
+  { from: 4210, to: 5570, w: 13, h: 22, run: 4, sag: 20 },
 ];
 
-interface Spot {
+export interface Spot {
   x: number;
   y: number;
   z: number;
   yaw: number;
   w: number;
-  /** Height of the walls over the floor. */
+  /** Height of the sides over the floor, and of the roof where there is one. */
   h: number;
+  run: number;
   slope: number;
+  /** 1 under rock, 0 in the open. */
+  cave: number;
 }
-interface Log {
+export interface Log {
+  readonly lane: Lane;
   readonly s: number;
   readonly side: 1 | -1;
   readonly long: number;
   /** Where its foot is, and the angle from upright it ends at. */
   readonly foot: number;
   readonly rest: number;
-  readonly root: THREE.Object3D;
   /** Seconds since it let go, or below 0 while it stands. */
   t: number;
   tilt: number;
 }
+export interface Drop {
+  readonly s: number;
+  readonly a: number;
+  readonly gem: boolean;
+  /** How high its point is over the floor. */
+  b: number;
+  readonly from: number;
+  t: number;
+}
+export interface Dart {
+  readonly lane: Lane;
+  readonly s: number;
+  readonly a: number;
+  readonly b: number;
+}
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const COLS = ['x', 'y', 'z', 'yaw', 'w', 'h', 'run', 'cave'] as const;
+type Column = (typeof COLS)[number];
 
-export class Gorge {
-  readonly root = new THREE.Group();
+/** The dunes away from the line, by where in the world you are. */
+export const dune = (x: number, z: number) => {
+  const crest = (u: number, v: number) => 1 - Math.abs(noise2(u, v) * 2 - 1);
+  return LAND - 5 + 11 * crest(x * 0.0061 + z * 0.0024, z * 0.0098) ** 1.6 + 4 * crest(x * 0.017 + 9, z * 0.026 + x * 0.006) - 2 * noise2(x * 0.05, z * 0.05);
+};
+
+/** One line through the desert, as rows of numbers every few metres. */
+export class Lane {
   readonly long: number;
-  /** How far along the ship is, and where across. */
-  s = START;
-  a = 0;
-  b = 0;
-  /** Held on the line until the start. */
-  held = true;
-  /** How much the floor has tipped the view, still to be handed on. */
-  nod = 0;
-  /** What the ship has just flown into or through, for sand.ts to answer. */
-  bump: 'wall' | 'stone' | null = null;
-  through: Hole | null = null;
-  /** How much of a push the raiders' slipstream gives, 0 to 1. */
-  tow = 0;
-  onFall: (l: { x: number; y: number; z: number }, down: boolean) => void = () => {};
-  private tipped = 0;
+  readonly barriers: Barrier[] = [];
+  readonly pillars: Pillar[] = [];
   private readonly n: number;
-  private readonly px: Float32Array;
-  private readonly pz: Float32Array;
-  private readonly py: Float32Array;
-  private readonly yaw: Float32Array;
-  private readonly w: Float32Array;
-  private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, slope: 0 };
-  readonly barriers: readonly Barrier[];
-  private readonly logs: Log[] = [];
-
-  constructor() {
-    const total = LINE.reduce((q, l) => q + l[0], 0),
-      n = (this.n = Math.round(total / STEP) + 1),
-      bend = new Float32Array(n),
-      raw = [new Float32Array(n), new Float32Array(n)];
-    this.long = (n - 1) * STEP;
-    for (let i = 0, k = 0, from = 0; i < n; i++) {
-      while (k < LINE.length - 1 && i * STEP > from + LINE[k][0]) from += LINE[k++][0];
-      const l = LINE[k],
-        was = LINE[Math.max(0, k - 1)],
-        u = smooth(0, 1, (i * STEP - from) / l[0]);
-      bend[i] = l[1] / l[0];
-      raw[0][i] = lerp(was[2], l[2], u);
-      raw[1][i] = lerp(was[3], l[3], u);
-    }
-    const soft = (a: Float32Array, reach: number) =>
-        a.map((_, i) => {
-          let q = 0;
-          for (let k = -reach; k <= reach; k++) q += a[clamp(i + k, 0, n - 1)];
-          return q / (reach * 2 + 1);
-        }),
-      turn = soft(bend, 8);
-    this.py = soft(raw[0], 4);
-    this.w = soft(raw[1], 3);
-    this.px = new Float32Array(n);
-    this.pz = new Float32Array(n);
-    this.yaw = new Float32Array(n);
-    this.pz[0] = START_Z;
-    for (let i = 1; i < n; i++) {
-      const a = (this.yaw[i] = this.yaw[i - 1] + turn[i] * STEP);
-      this.px[i] = this.px[i - 1] - Math.sin(a) * STEP;
-      this.pz[i] = this.pz[i - 1] - Math.cos(a) * STEP;
-    }
-    this.barriers = [
-      ...WALLS,
-      ...ARCHES.map(s => {
-        const c = this.at(s);
-        return { s, deep: 4, arch: true, holes: [hole(-c.w * 0.86, c.w * 0.86, -9, UNDER), hole(-99, 99, UNDER + BEAM, 99)] };
-      }),
-    ].sort((p, q) => p.s - q.s);
-    this.rock();
-    this.masonry();
-    this.sandfalls();
-    this.storm();
-    this.gate();
+  private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, run: 1, slope: 0, cave: 0 };
+  /** Where it leaves the main line and comes back to it, in metres along that one. */
+  constructor(
+    private readonly col: Record<Column, Float32Array>,
+    readonly from = 0,
+    readonly to = 0,
+  ) {
+    this.n = col.x.length;
+    this.long = (this.n - 1) * STEP;
   }
-
-  /* ---------- where things are ---------- */
   /** The line itself, `s` metres along. The object is reused. */
   at(s: number) {
     const f = clamp(s / STEP, 0, this.n - 1.001),
       i = f | 0,
       k = f - i,
-      o = this.spot;
-    o.x = lerp(this.px[i], this.px[i + 1], k);
-    o.y = lerp(this.py[i], this.py[i + 1], k);
-    o.z = lerp(this.pz[i], this.pz[i + 1], k);
-    o.yaw = lerp(this.yaw[i], this.yaw[i + 1], k);
-    o.w = lerp(this.w[i], this.w[i + 1], k);
-    o.h = RIM - o.y;
-    o.slope = (this.py[i + 1] - this.py[i]) / STEP;
+      o = this.spot,
+      c = this.col;
+    o.x = lerp(c.x[i], c.x[i + 1], k);
+    o.y = lerp(c.y[i], c.y[i + 1], k);
+    o.z = lerp(c.z[i], c.z[i + 1], k);
+    o.yaw = lerp(c.yaw[i], c.yaw[i + 1], k);
+    o.w = lerp(c.w[i], c.w[i + 1], k);
+    o.h = lerp(c.h[i], c.h[i + 1], k);
+    o.run = lerp(c.run[i], c.run[i + 1], k);
+    o.cave = lerp(c.cave[i], c.cave[i + 1], k);
+    o.slope = (c.y[i + 1] - c.y[i]) / STEP;
     return o;
   }
   place(s: number, a: number, b: number, out: THREE.Vector3) {
     const c = this.at(s);
     return out.set(c.x + Math.cos(c.yaw) * a, c.y + b, c.z - Math.sin(c.yaw) * a);
   }
+  /** How far along the point nearest to a spot is, looking from `s`. */
   along(x: number, z: number, s: number) {
     for (let k = 0; k < 14; k++) {
       const c = this.at(s),
@@ -298,60 +264,348 @@ export class Gorge {
   side(x: number, z: number, c: Spot) {
     return (x - c.x) * Math.cos(c.yaw) - (z - c.z) * Math.sin(c.yaw);
   }
-  /** How far either wall is from the middle, `b` over the floor. */
+  /** How far either side is from the middle, `b` over the floor. */
   wide(c: Spot, b: number) {
-    return c.w * (1 + (LEAN * clamp(b, 0, c.h)) / c.h);
+    return c.w + c.run * clamp(b / c.h, 0, 1);
+  }
+  /** Height of the sand over the floor, `a` from the middle. */
+  bank(c: Spot, a: number) {
+    return c.run > c.h ? c.h * smooth(0, 1, (Math.abs(a) - c.w) / c.run) : 0;
+  }
+  /** How high a ship can go there. */
+  lid(c: Spot, s: number, main: boolean) {
+    const open = Math.max(c.h - 9, 56);
+    if (!main) return c.h - HULL - 1;
+    return lerp(open, c.h - 4, smooth(ROOF.s0 - 70, ROOF.s0, s) * smooth(ROOF.s1 + 50, ROOF.s1, s));
+  }
+}
+
+export class Gorge {
+  readonly root = new THREE.Group();
+  readonly main: Lane;
+  /** The shortcut behind the door, and the one behind the falling sand. */
+  readonly ways: readonly Lane[];
+  readonly long: number;
+  readonly logs: Log[] = [];
+  readonly drops: Drop[] = [];
+  readonly darts: Dart[] = [];
+  /** The line the ship is on, and how far along it. */
+  lane: Lane;
+  private u = START;
+  /** How far along the whole way the ship is, and where across. On a shortcut it is what that is worth on the main line. */
+  s = START;
+  a = 0;
+  b = 0;
+  /** Held on the line until the start. */
+  held = true;
+  /** How much the floor has tipped the view, still to be handed on. */
+  nod = 0;
+  /** What the ship has just flown into or through, for sand.ts to answer. */
+  bump: 'wall' | 'stone' | null = null;
+  through: Hole | null = null;
+  /** How much of a push the raiders' slipstream gives, 0 to 1, and riding the sand that the scorpion throws up. */
+  tow = 0;
+  surf = 0;
+  /** The wave of sand over the scorpion's back: where it is, and how much of it is out. */
+  readonly hump = { s: 0, a: 0, up: 0 };
+  /** Ready to be thrown upward, metres a second. */
+  toss = 0;
+  onFall: (l: { x: number; y: number; z: number }, what: 'cracks' | 'column' | 'tooth', drop?: Drop) => void = () => {};
+  private tipped = 0;
+  private readonly rough: { x: number; z: number; r: number; s: number }[] = [];
+
+  constructor() {
+    this.main = this.survey();
+    this.lane = this.main;
+    this.long = this.main.long;
+    for (let s = 0; s <= this.long; s += 16) {
+      const c = this.main.at(s);
+      if (s < PIT.s0 + 60 || s > ROOF.s1 - 10) this.rough.push({ x: c.x, z: c.z, r: c.w + c.run, s });
+    }
+    this.ways = WAYS.map(w => this.cut(w));
+    this.main.barriers.push(
+      ...WALLS,
+      ...ARCHES.map(([s, half]) => {
+        const c = this.main.at(s),
+          x = half ?? c.w * 0.86;
+        return { s, deep: 4, arch: x, holes: [hole(-x, x, -9, UNDER), over(UNDER + BEAM), ...(half ? [hole(x + 7, 999, -9, UP), hole(-999, -x - 7, -9, UP)] : [])] };
+      }),
+    );
+    this.main.barriers.sort((p, q) => p.s - q.s);
+    const [one, two] = this.ways;
+    one.barriers.push(
+      { s: 128, deep: 4, door: true, holes: [] },
+      { s: 270, deep: 4, holes: [hole(-10, -3.6, 0, 22, true), hole(4, 12, 9, 20)] },
+      { s: 380, deep: 4, holes: [hole(-12, 12, 1, 8.4, true), hole(-12, 12, 15, 22)] },
+      { s: 490, deep: 4, holes: [hole(3.6, 10, 0, 22, true), hole(-12, -4, 9, 20)] },
+    );
+    two.barriers.push({ s: 420, deep: 4, holes: [hole(-3.2, 3.2, 0, 21, true)] }, { s: 660, deep: 4, holes: [hole(-12, 12, 1, 9, true), hole(-12, 12, 14, 20)] });
+    this.stand();
+    for (const [s, side] of LOGS) {
+      const c = this.main.at(s),
+        rest = 1.02;
+      this.logs.push({ lane: this.main, s, side, long: (c.w * 2 + 1) / Math.sin(rest), foot: side * (c.w - 1.5), rest, t: -1, tilt: 0 });
+    }
+    for (const [s, a, gem] of DROPS) {
+      const from = this.main.at(s).h - 17;
+      this.drops.push({ s, a, gem: !!gem, from, b: from, t: -1 });
+    }
+    this.arrows();
+  }
+
+  /* ---------- laying it out ---------- */
+  private survey() {
+    const total = LINE.reduce((q, l) => q + l[0], 0),
+      n = Math.round(total / STEP) + 1,
+      fresh = () => new Float32Array(n),
+      bend = fresh(),
+      raw = [fresh(), fresh(), fresh(), fresh(), fresh()];
+    for (let i = 0, k = 0, from = 0; i < n; i++) {
+      while (k < LINE.length - 1 && i * STEP > from + LINE[k][0]) from += LINE[k++][0];
+      const l = LINE[k],
+        was = LINE[Math.max(0, k - 1)],
+        u = smooth(0, 1, (i * STEP - from) / l[0]);
+      bend[i] = l[1] / l[0];
+      for (let j = 0; j < 5; j++) raw[j][i] = lerp(was[j + 2] ?? 0, l[j + 2] ?? 0, u);
+    }
+    const soft = (a: Float32Array, reach: number) =>
+        a.map((_, i) => {
+          let q = 0;
+          for (let k = -reach; k <= reach; k++) q += a[clamp(i + k, 0, n - 1)];
+          return q / (reach * 2 + 1);
+        }),
+      turn = soft(bend, 8),
+      col = { x: fresh(), y: soft(raw[0], 4), z: fresh(), yaw: fresh(), w: soft(raw[1], 3), h: soft(raw[2], 3), run: soft(raw[3], 3), cave: soft(raw[4], 3) };
+    col.z[0] = START_Z;
+    for (let i = 1; i < n; i++) {
+      const a = (col.yaw[i] = col.yaw[i - 1] + turn[i] * STEP);
+      col.x[i] = col.x[i - 1] - Math.sin(a) * STEP;
+      col.z[i] = col.z[i - 1] - Math.cos(a) * STEP;
+      // the flats roll
+      const s = i * STEP,
+        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s);
+      col.y[i] += flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1));
+    }
+    return new Lane(col);
+  }
+  /** A way of its own from one place on the line to another, leaving and arriving in the line's own direction. */
+  private cut({ from, to, w, h, run, sag }: (typeof WAYS)[number]) {
+    const m = this.main,
+      p = { ...m.at(from) },
+      q = { ...m.at(to) },
+      far = Math.hypot(q.x - p.x, q.z - p.z) * 0.36,
+      curve = new THREE.CubicBezierCurve3(V(p.x, 0, p.z), V(p.x - Math.sin(p.yaw) * far, 0, p.z - Math.cos(p.yaw) * far), V(q.x + Math.sin(q.yaw) * far, 0, q.z + Math.cos(q.yaw) * far), V(q.x, 0, q.z));
+    curve.arcLengthDivisions = 400;
+    const n = Math.round(curve.getLength() / STEP) + 1,
+      col = Object.fromEntries(COLS.map(k => [k, new Float32Array(n)])) as Record<Column, Float32Array>;
+    let was = p.yaw;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1),
+        o = curve.getPointAt(t),
+        d = curve.getTangentAt(t),
+        near = Math.min(i, n - 1 - i) * STEP;
+      was += wrapAngle(Math.atan2(-d.x, -d.z) - was);
+      col.x[i] = o.x;
+      col.z[i] = o.z;
+      col.yaw[i] = was;
+      // level with the line at both ends, and lower in between
+      const y = t < 0.5 ? m.at(from + near).y : m.at(to - near).y,
+        mid = lerp(p.y, q.y, smooth(0.15, 0.85, t)) - sag * Math.sin(Math.PI * t) ** 2;
+      col.y[i] = lerp(y, mid, smooth(70, 170, near));
+      col.w[i] = w;
+      col.h[i] = h;
+      col.run[i] = run;
+      col.cave[i] = 1;
+    }
+    return new Lane(col, from, to);
+  }
+  /** Needles of rock out on the flats, columns where there were halls, and teeth in the cavern. The quick line is kept clear. */
+  private stand() {
+    const rng = seeded(4411),
+      m = this.main,
+      _o = { a: 0, b: 0 },
+      put = (s: number, a: number, r: number, tall: number, kind: PillarKind) => {
+        if (m.barriers.some(w => Math.abs(w.s - s) < (w.arch ? 26 : 60)) || LOGS.some(l => Math.abs(l[0] - s) < 24) || DROPS.some(l => Math.abs(l[0] - s) < 22)) return;
+        this.guide(s, -1, _o);
+        if (Math.abs(_o.a - a) < r + 7) a = _o.a + (Math.sign(a - _o.a) || 1) * (r + 7);
+        if (Math.abs(a) < m.at(s).w - 2) m.pillars.push({ s, a, r, tall, kind });
+      };
+    const bare = (s: number) => RIBS.some(r => s > r.s - 40 && s < r.s + r.n * RIB_GAP + 20);
+    for (const [from, to, gap, kind] of [
+      [420, 1560, 74, 'spire'],
+      [3040, 3420, 44, 'spire'],
+      [3420, 3800, 70, 'spire'],
+      [4060, 4180, 46, 'tooth'],
+      [4340, 4620, 50, 'tooth'],
+      [5010, 5260, 52, 'tooth'],
+      [5330, 5560, 54, 'tooth'],
+      [7640, 8480, 78, 'spire'],
+    ] as const)
+      for (let s = from, k = 0; s < to; s += gap * (0.75 + rng() * 0.5), k++) {
+        const c = m.at(s),
+          a = (k % 2 ? 1 : -1) * (0.12 + rng() * 0.72) * c.w,
+          big = kind === 'spire' ? 4 + rng() * 5 : 2.6 + rng() * 2;
+        if (!bare(s)) put(s, a, big, kind === 'spire' ? 26 + rng() * 34 : 18 + rng() * 22, kind);
+      }
+    for (const r of RIBS) for (let i = 0; i < r.n; i++) for (const k of [-1, 1]) m.pillars.push({ s: r.s + i * RIB_GAP, a: k * r.half, r: 1.5, tall: r.tall * 0.55, kind: 'bone' });
+    for (const [s, a] of WRECKS) m.pillars.push({ s, a, r: 13, tall: 15, kind: 'bone' });
+    // the great hall was built, once
+    for (const s of [4752, 4806, 4860, 4914]) for (const k of [-1, 1]) m.pillars.push({ s, a: k * 44, r: 5.4, tall: 78, kind: 'column' });
+    for (const [s, a] of [[1790, -26], [1880, 24], [7560, -30], [7600, 34]] as const) m.pillars.push({ s, a, r: 4, tall: 34, kind: 'column' });
+    for (const L of this.ways.slice(0, 1)) for (let s = 170; s < L.long - 150; s += 36) if (!L.barriers.some(w => Math.abs(w.s - s) < 20)) for (const k of [-1, 1]) L.pillars.push({ s, a: k * 11.6, r: 1.5, tall: 22, kind: 'column' });
+  }
+  /** Gold arrows along the quickest line, and along both shortcuts. */
+  private arrows() {
+    const o = { a: 0, b: 0 },
+      put = (lane: Lane, s: number, a: number, b: number) => this.darts.push({ lane, s, a, b });
+    let was = 0;
+    for (let s = 112, k = 0; s < GATE - 60; s += 86, k++) {
+      if (s > SHAFT.s0 && s < SHAFT.s1 - 20) continue;
+      this.guide(s, -1, o);
+      const c = this.main.at(s),
+        lift = c.cave || c.run < c.h ? 1.5 * Math.sin(k * 1.3) : 4 * Math.sin(k * 0.9),
+        a = clamp(o.a, was - 26, was + 26);
+      was = a;
+      put(this.main, s, a, clamp(o.b + (this.main.barriers.some(w => !w.arch && Math.abs(w.s - s) < 60) ? 0 : lift), 5, 20));
+    }
+    for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += 44, k++) put(this.main, s, Math.sin(k * 1.4) * 9, 13);
+    for (const L of this.ways)
+      for (let s = L === this.ways[0] ? 34 : 150; s < L.long - 90; s += L === this.ways[0] && s < 100 ? 40 : 64) {
+        this.guide(s, -1, o, L);
+        put(L, s, o.a, o.b);
+      }
+  }
+  /** Whether a spot is clear of the open parts of the line, by `pad` metres. Parts within `near` metres of `s` don't count. */
+  clear(x: number, z: number, pad: number, s = -1e6, near = 0) {
+    for (const q of this.rough) if (Math.abs(q.s - s) > near && (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2) return false;
+    return true;
+  }
+
+  /* ---------- where things are, on the main line ---------- */
+  at(s: number) {
+    return this.main.at(s);
+  }
+  place(s: number, a: number, b: number, out: THREE.Vector3) {
+    return this.main.place(s, a, b, out);
+  }
+  wide(c: Spot, b: number) {
+    return this.main.wide(c, b);
+  }
+  /** On a shortcut, out of reach of everything on the main line. */
+  get aside() {
+    return this.lane !== this.main;
+  }
+  /** The lane a spot is in, looking from where the ship is. Leaves how far along and across it is in `_h`. */
+  private find(x: number, y: number, z: number) {
+    const m = this.main,
+      L = this.lane,
+      see = (l: Lane, s: number, slack: number) => {
+        const u = l.along(x, z, s),
+          c = l.at(u),
+          a = l.side(x, z, c),
+          b = y - c.y;
+        _h.lane = l;
+        _h.s = u;
+        _h.a = a;
+        _h.b = b;
+        return Math.abs(a) < l.wide(c, b) + slack && (l === m || (u > 3 && u < l.long - 3 && b > -4 && b < l.at(u).h + 2));
+      };
+    if (L === m) {
+      if (see(m, this.u, -HULL - 0.6)) return _h;
+      const s = _h.s,
+        a = _h.a,
+        b = _h.b;
+      for (const w of this.ways) {
+        if (s > w.from - 10 && s < w.from + 210 && see(w, s - w.from, -0.5)) return _h;
+        if (s > w.to - 210 && s < w.to + 10 && see(w, w.long - (w.to - s), -0.5)) return _h;
+      }
+      _h.lane = m;
+      _h.s = s;
+      _h.a = a;
+      _h.b = b;
+      return _h;
+    }
+    const inside = see(L, this.u, 0),
+      { s, a, b } = _h,
+      first = s < L.long / 2;
+    if (first ? s < 230 : s > L.long - 230) {
+      if (see(m, first ? L.from + s : L.to - (L.long - s), -HULL - 3) || !inside) return _h;
+    }
+    _h.lane = L;
+    _h.s = s;
+    _h.a = a;
+    _h.b = b;
+    return _h;
+  }
+  /** How far that wave lifts the ground, there. */
+  private swell(L: Lane, s: number, a: number) {
+    const h = this.hump;
+    return L === this.main && h.up > 0.05 ? 6 * h.up * smooth(1.35, 0.1, Math.hypot((s - h.s) / 24, (a - h.a) / 12)) : 0;
   }
   height(x: number, z: number) {
-    return this.at(this.along(x, z, this.s)).y;
+    const L = this.lane,
+      s = L.along(x, z, this.u),
+      c = L.at(s),
+      a = L.side(x, z, c);
+    return c.y + L.bank(c, a) + this.swell(L, s, a);
   }
   roof(x: number, z: number) {
-    const s = this.along(x, z, this.s);
-    return s > ROOF.s0 && s < ROOF.s1 ? this.at(s).y + ROOF.b : Infinity;
-  }
-  /** Half the ridge's thickness there, or nothing past its ends. */
-  ridge(s: number) {
-    return RIDGE.t * smooth(RIDGE.s0, RIDGE.s0 + 46, s) * smooth(RIDGE.s1, RIDGE.s1 - 46, s);
+    const L = this.lane,
+      s = L.along(x, z, this.u),
+      c = L.at(s);
+    return L !== this.main || (s > ROOF.s0 && s < ROOF.s1) ? c.y + c.h - 1 : Infinity;
   }
   solid(x: number, y: number, z: number) {
-    const s = this.along(x, z, this.s),
-      c = this.at(s),
-      a = this.side(x, z, c),
-      b = y - c.y;
-    if (b < 0 || Math.abs(a) > this.wide(c, b)) return true;
-    if (s > ROOF.s0 && s < ROOF.s1 && b > ROOF.b && b < ROOF.b + 6) return true;
-    if (Math.abs(a - RIDGE.a) < this.ridge(s)) return true;
-    for (const w of this.barriers) if (Math.abs(s - w.s) < w.deep / 2 && !w.holes.some(h => a > h.a0 && a < h.a1 && b > h.b0 && b < h.b1)) return true;
-    for (const [ps, pa, r] of PILLARS) if (Math.abs(ps - s) < r && (ps - s) ** 2 + (pa - a) ** 2 < r * r) return true;
+    const h = this.find(x, y, z),
+      L = h.lane,
+      c = L.at(h.s),
+      { s, a, b } = h;
+    if (b < L.bank(c, a) || (c.run <= c.h && Math.abs(a) > L.wide(c, b))) return true;
+    if ((L !== this.main || (s > ROOF.s0 && s < ROOF.s1)) && b > c.h) return true;
+    for (const w of L.barriers) if (Math.abs(s - w.s) < w.deep / 2 && !w.holes.some(q => a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1)) return true;
+    for (const p of L.pillars) if (b < p.tall && Math.abs(p.s - s) < p.r && (p.s - s) ** 2 + (p.a - a) ** 2 < p.r * p.r) return true;
     return false;
   }
   /** Where a good pilot would be there. Each of `who` takes openings and ways round of their own, and nobody (-1) takes the quick ones. */
-  guide(s: number, who: number, out: { a: number; b: number }) {
-    const c = this.at(s),
-      bend = wrapAngle(this.at(s + 30).yaw - c.yaw);
-    let a = clamp(-bend * 1.6, -0.4, 0.4) * this.at(s).w + (who < 0 ? 0 : (who - 1) * 7),
-      b = 9 + (who < 0 ? 0 : who * 1.5);
-    if (s > RIDGE.s0 - 70 && s < RIDGE.s1) a = who === 0 || who === 2 ? RIDGE.a + 22 + who * 2 : RIDGE.a - 18;
-    for (const [ps, pa, r] of PILLARS)
-      if (ps > s - r - 3 && ps < s + 34 && Math.abs(a - pa) < r + 4.5) a = pa + (a === pa ? 1 : Math.sign(a - pa)) * (r + 4.5);
-    for (const l of this.logs)
-      if (l.s > s - 6 && l.s < s + 36) {
-        a = -l.side * c.w * 0.5;
-        b = 6.5;
-      }
-    for (const w of this.barriers) {
-      if (w.s < s - 6 || w.s > s + 62) continue;
+  guide(s: number, who: number, out: { a: number; b: number }, L = this.main) {
+    const c = { ...L.at(s) },
+      bend = wrapAngle(L.at(s + 40).yaw - c.yaw);
+    let a = clamp(-bend * 1.3, -0.5, 0.5) * c.w + (who < 0 ? 0 : (who - 1) * Math.min(9, c.w * 0.3)),
+      b = (L === this.main ? 9 : 8) + (who < 0 ? 0 : who * 1.5);
+    for (const p of L.pillars)
+      if (p.s > s - p.r - 3 && p.s < s + 40 && Math.abs(a - p.a) < p.r + 5) a = p.a + (a === p.a ? 1 : Math.sign(a - p.a)) * (p.r + 5);
+    if (L === this.main) {
+      for (const l of this.logs)
+        if (l.s > s - 6 && l.s < s + 36) {
+          a = -l.side * c.w * 0.5;
+          b = 6.5;
+        }
+      for (const d of this.drops)
+        if ((!d.gem || d.t >= 0) && d.s > s - 6 && d.s < s + 40 && Math.abs(a - d.a) < DROP.r + 6) a = d.a - (Math.sign(d.a) || 1) * (DROP.r + 6);
+    }
+    for (const w of L.barriers) {
+      if (w.s < s - 6 || w.s > s + 62 || w.door) continue;
       const h = w.arch ? w.holes[0] : who < 0 ? w.holes.find(q => q.slit)! : w.holes[who % w.holes.length];
-      if (w.arch) b = Math.min(b, UNDER - 5);
-      else {
-        a = (h.a0 + h.a1) / 2;
-        b = clamp(14, h.b0 + 3.2, h.b1 - 3.2);
+      if (w.arch) {
+        b = Math.min(b, UNDER - 5);
+        a = clamp(a, -w.arch + 5, w.arch - 5);
+      } else {
+        a = clamp((h.a0 + h.a1) / 2, -c.w, c.w);
+        b = clamp(12, h.b0 + 3.2, h.b1 - 3.2);
       }
       break;
     }
     out.a = clamp(a, -c.w + 4, c.w - 4);
-    out.b = s > ROOF.s0 - 40 && s < ROOF.s1 ? Math.min(b, 12) : b;
+    out.b = b;
     return out;
+  }
+  /** The air going up the shaft, as `draftAt` has it for the wind columns. */
+  air(x: number, y: number, z: number) {
+    if (this.aside || this.held) return 0;
+    const m = this.main,
+      s = m.along(x, z, this.u),
+      c = m.at(s);
+    return smooth(SHAFT.s0, SHAFT.s0 + 60, s) * smooth(SHAFT.s1, SHAFT.s1 - 40, s) * smooth(30, 16, y - c.y) * 0.55;
   }
 
   /* ---------- the ship ---------- */
@@ -359,25 +613,37 @@ export class Gorge {
   hold(k: PlayerSkiff, dt: number) {
     const p = k.pos,
       v = k.vel,
-      was = this.s,
-      s = this.along(p.x, p.z, this.s),
-      c = this.at(s),
+      was = this.u,
+      from = this.lane;
+    let at: number, a: number;
+    {
+      const h = this.find(p.x, p.y, p.z);
+      this.lane = h.lane;
+      at = h.s;
+      a = h.a;
+    }
+    const L = this.lane,
+      main = L === this.main,
+      last = L === from ? was : at,
+      c = { ...L.at(at) },
       slope = c.slope,
       S = Math.sin(c.yaw),
       C = Math.cos(c.yaw),
       pace = v.length();
-    // everyone is quick in here: the wind between the walls carries a slow ship further than a fast one
-    k.ease = (39 + 0.32 * k.st.cruise + this.tow * 10) / k.st.cruise;
+    // everyone is quick in here: the wind over the sand carries a slow ship further than a fast one
+    k.ease = (39 + 0.32 * k.st.cruise + this.tow * 10 + this.surf * 16) / k.st.cruise;
     // and the stick steers all of them, on top of whatever else it does to each. The Arrow turns with it everywhere
     const lean = Math.abs(k.steer);
     if (k.st.trait !== 'stoop' && lean > 0.14 && !this.held) k.veer += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
-    let a = this.side(p.x, p.z, c),
-      go = -v.x * S - v.z * C,
+    let go = -v.x * S - v.z * C,
       va = v.x * C - v.z * S,
-      vb = v.y,
-      at = s;
+      vb = v.y;
     // the floor falls away and the ship goes with it: the view tips by some of the slope, and this is the rest
     let b = p.y - c.y + slope * go * 0.4 * dt;
+    if (this.toss) {
+      vb += this.toss;
+      this.toss = 0;
+    }
     if (this.held) {
       at = START;
       go = va = vb = 0;
@@ -394,19 +660,44 @@ export class Gorge {
       if (into < -9 && !soft) this.bump = 'wall';
     };
     let on = 0;
-    // the walls, with a cushion a few metres deep
-    const wide = this.wide(c, b) - HULL,
-      near = smooth(wide - 5, wide, Math.abs(a));
-    if (near) {
-      va -= Math.sign(a) * near * 34 * dt;
-      on = near * 0.4;
-      if (Math.abs(a) > wide) {
-        a = Math.sign(a) * wide;
-        slide(-Math.sign(a), 0);
-        on = 1;
+    const out = Math.sign(a) || 1;
+    if (c.run > c.h) {
+      // a bank of sand: it lifts the ship, and past its crest the wind blows it back
+      const end = c.w + c.run * 1.05,
+        near = smooth(end - 18, end, Math.abs(a)),
+        up = L.bank(c, a);
+      if (b < up + HULL) {
+        b = up + HULL;
+        const tilt = Math.atan2(c.h, c.run);
+        slide(-out * Math.sin(tilt), Math.cos(tilt), true);
+      }
+      va -= out * near * 130 * dt;
+      on = near * 0.7;
+      if (Math.abs(a) > end) {
+        a = out * end;
+        slide(-out, 0, true);
+      }
+    } else {
+      // the walls, with a cushion a few metres deep
+      const wide = L.wide(c, b) - HULL,
+        near = smooth(wide - 5, wide, Math.abs(a));
+      if (near) {
+        va -= out * near * 34 * dt;
+        on = near * 0.4;
+        if (Math.abs(a) > wide) {
+          a = out * wide;
+          slide(-out, 0);
+          on = 1;
+        }
       }
     }
-    // the floor, and the storm overhead
+    // up over the scorpion's back
+    const rise = this.swell(L, at, a);
+    if (rise && b < rise + 3.4) {
+      b = damp(b, rise + 3.4, 14, dt);
+      vb = Math.max(vb, slope * go);
+    }
+    // the floor, and whatever is overhead
     if (b < 5) {
       vb += (5 - b) * 16 * dt;
       if (b < 1.7) {
@@ -414,39 +705,28 @@ export class Gorge {
         slide(0, 1, true);
       }
     }
-    const lid = at > ROOF.s0 - 4 && at < ROOF.s1 + 4 && b < ROOF.b ? ROOF.b - HULL : c.h - 9;
+    const lid = L.lid(c, at, main);
     if (b > lid - 5) {
       vb -= (b - lid + 5) * 20 * dt;
       if (b > lid) {
-        b = lid;
+        b = Math.max(lid, b - 60 * dt);
         slide(0, -1, true);
       }
     }
-    // the ridge
-    const thick = this.ridge(at);
-    if (thick > 0.4 && !k.phased) {
-      const from = a - RIDGE.a,
-        n = Math.sign(from) || 1;
-      if (Math.abs(from) < thick + HULL + 4) va += n * 40 * dt;
-      if (Math.abs(from) < thick + HULL) {
-        a = RIDGE.a + n * (thick + HULL);
-        slide(n, 0);
-        on = Math.max(on, 0.5);
-      }
-    }
-    if (!k.phased)
-      for (const [ps, pa, r] of PILLARS) {
-        const ds = at - ps,
-          da = a - pa,
-          R = r + HULL,
+    if (!k.phased) {
+      for (const q of L.pillars) {
+        const ds = at - q.s;
+        if (Math.abs(ds) > 14 || b > q.tall + HULL) continue;
+        const da = a - q.a,
+          R = q.r + HULL,
           d2 = ds * ds + da * da;
         if (d2 > R * R) continue;
         const d = Math.sqrt(d2) || 1,
           ns = ds / d,
           n = da / d || 0.1,
           into = go * ns + va * n;
-        at = ps + ns * R;
-        a = pa + n * R;
+        at = q.s + ns * R;
+        a = q.a + n * R;
         if (into < 0) {
           if (into < -26) this.bump = 'stone';
           va -= n * into;
@@ -454,39 +734,63 @@ export class Gorge {
           va = n < 0 ? Math.min(va, -18) : Math.max(va, 18);
         }
       }
-    // fallen columns, and falling ones
-    if (!k.phased)
-      for (const l of this.logs) {
-        if (l.t < 0 || Math.abs(at - l.s) > LOG.r + HULL) continue;
-        const ua = Math.sin(l.tilt) * -l.side,
-          ub = Math.cos(l.tilt),
-          q = clamp((a - l.foot) * ua + b * ub, 0, l.long),
-          da = a - l.foot - ua * q,
-          db = b - ub * q,
-          d = Math.hypot(da, db) || 1,
-          R = LOG.r + HULL - 0.3;
-        if (d > R) continue;
-        const na = da / d,
-          nb = db / d;
-        if (was < l.s - LOG.r) {
-          go = Math.min(go, 20); // it met it nose first
-          this.bump = 'stone';
+      if (main) {
+        // fallen columns, and falling ones
+        for (const l of this.logs) {
+          if (l.t < 0 || Math.abs(at - l.s) > LOG.r + HULL) continue;
+          const ua = Math.sin(l.tilt) * -l.side,
+            ub = Math.cos(l.tilt),
+            q = clamp((a - l.foot) * ua + b * ub, 0, l.long),
+            da = a - l.foot - ua * q,
+            db = b - ub * q,
+            d = Math.hypot(da, db) || 1,
+            R = LOG.r + HULL - 0.3;
+          if (d > R) continue;
+          const na = da / d,
+            nb = db / d;
+          if (last < l.s - LOG.r) {
+            go = Math.min(go, 20); // it met it nose first
+            this.bump = 'stone';
+          }
+          a = l.foot + ua * q + na * R;
+          b = ub * q + nb * R;
+          va += na * 14;
+          vb += nb * 14;
         }
-        a = l.foot + ua * q + na * R;
-        b = ub * q + nb * R;
-        va += na * 14;
-        vb += nb * 14;
+        // teeth of the roof, on their way down or standing in the floor. They get wider toward the top
+        for (const q of this.drops) {
+          if (q.t < 0 || Math.abs(at - q.s) > 9 || b < q.b || b > q.b + DROP.long) continue;
+          const R = DROP.r * (0.35 + 0.65 * smooth(0, 12, b - q.b)) + HULL,
+            ds = at - q.s,
+            da = a - q.a,
+            d = Math.hypot(ds, da) || 1;
+          if (d > R) continue;
+          if (ds < 0 && go > 26) this.bump = 'stone';
+          a = q.a + (Math.sign(da) || 1) * Math.sqrt(Math.max(0, R * R - ds * ds));
+          va = (Math.sign(da) || 1) * 20;
+          go *= 0.8;
+        }
       }
+    }
     // walls with openings. Near one, an opening draws the ship in a little, or a thumb would never get through
     let edge = 0;
-    for (const w of this.barriers) {
+    for (const w of L.barriers) {
       const ahead = w.s - at;
       if (ahead > 46 || ahead < -8) continue;
-      let best = w.holes[0],
+      if (w.door && w.holes.length) continue;
+      let best: Hole | null = null,
         far = 1e9;
       for (const h of w.holes) {
         const d = Math.hypot(Math.max(h.a0 - a, a - h.a1, 0), Math.max(h.b0 - b, b - h.b1, 0));
         if (d < far) [best, far] = [h, d];
+      }
+      if (!best) {
+        // a shut door
+        if (Math.abs(ahead) > w.deep / 2 + HULL || k.phased) continue;
+        at = w.s - w.deep / 2 - HULL;
+        if (go > 24) this.bump = 'stone';
+        go = Math.min(go, -14);
+        continue;
       }
       const ma = Math.min(HULL * 0.7, (best.a1 - best.a0) / 2 - 0.3),
         ca = clamp(a, best.a0 + ma, best.a1 - ma),
@@ -500,10 +804,10 @@ export class Gorge {
       if (best.slit && best.a1 - best.a0 < 9 && ahead < 40 && off < 3) edge = 1;
       if (Math.abs(ahead) > w.deep / 2 + HULL || k.phased) continue;
       if (off <= 0.01) {
-        if (was < w.s && at >= w.s) this.through = best;
+        if (last < w.s && at >= w.s) this.through = best;
         continue;
       }
-      if (off > 1.4 && ahead > 0 && was < w.s - w.deep / 2 - HULL + 1.5) {
+      if (off > 1.4 && ahead > 0 && last < w.s - w.deep / 2 - HULL + 1.5) {
         // into the stone: stopped, and pushed toward the nearest way through
         at = w.s - w.deep / 2 - HULL;
         if (go > 24) this.bump = 'stone';
@@ -517,450 +821,96 @@ export class Gorge {
       }
     }
     k.edgeTo = edge * (k.steer > 0 ? 1 : -1);
-    if (at < 8) {
+    if (main && at < 8) {
       at = 8;
       go = Math.max(go, 0);
     }
-    if (at > this.long - 24) {
-      at = this.long - 24;
+    if (main && at > L.long - 24) {
+      at = L.long - 24;
       go = Math.min(go, 0);
     }
-    const o = this.at(at);
+    const o = L.at(at);
     p.set(o.x + Math.cos(o.yaw) * a, o.y + b, o.z - Math.sin(o.yaw) * a);
     v.set(-S * go + C * va, vb, -C * go - S * va);
     if (on && go > 8) {
-      const off = wrapAngle(this.at(at + 14).yaw - k.yaw);
+      const off = wrapAngle(L.at(at + 14).yaw - k.yaw);
       if (Math.abs(off) < 1.7) k.veer += clamp(off * 2.4, -1.5, 1.5) * on * dt;
     }
     // the view tips with the floor ahead
-    const tip = Math.atan(this.at(at + 20).slope) * 0.6,
+    const tip = Math.atan(L.at(at + 20).slope) * 0.6,
       d = clamp(tip - this.tipped, -0.9 * dt, 0.9 * dt);
     this.tipped += d;
     this.nod += d;
-    this.s = at;
+    this.u = at;
+    this.s = main ? at : lerp(L.from, L.to, at / L.long);
     this.a = a;
     this.b = b;
-    return this.at(at).y;
+    return L.at(at).y;
+  }
+  /** How far along the line it is on the ship is. */
+  get along() {
+    return this.u;
+  }
+  /** Puts the ship's place somewhere else, for the start and for tests. */
+  jump(s: number, lane = this.main) {
+    this.lane = lane;
+    this.u = this.s = s;
   }
 
   /* ---------- coming and going ---------- */
   reset() {
-    this.s = START;
-    this.a = this.b = this.nod = this.tipped = this.tow = 0;
+    this.jump(START);
+    this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = this.hump.up = 0;
     this.held = true;
     this.bump = this.through = null;
     for (const l of this.logs) {
       l.t = -1;
       l.tilt = 0;
-      l.root.rotation.z = 0;
     }
+    for (const d of this.drops) {
+      d.t = -1;
+      d.b = d.from;
+    }
+    const door = this.door;
+    door.holes = [];
   }
-  /** Lets the columns go as somebody comes near. */
-  update(dt: number, eye: THREE.Vector3) {
-    this.sheet.position.set(eye.x, RIM + 13, eye.z);
+  /** The door in the mesa, and whether it is open. */
+  get door() {
+    return this.ways[0].barriers[0];
+  }
+  /** Lets go of a tooth of the roof. */
+  drop(d: Drop) {
+    if (d.t >= 0) return;
+    d.t = 0;
+    this.onFall(this.main.place(d.s, d.a, d.from + 14, V()), 'cracks');
+  }
+  /** Lets things go as somebody comes near. */
+  update(dt: number) {
     for (const l of this.logs) {
       if (l.t < 0) {
-        if (this.held || l.s - this.s > LOG.near || l.s < this.s) continue;
+        if (this.held || this.aside || l.s - this.s > LOG.near || l.s < this.s) continue;
         l.t = 0;
-        this.onFall(this.place(l.s, l.foot, 3, V()), false);
+        this.onFall(this.main.place(l.s, l.foot, 3, V()), 'cracks');
       }
       const was = l.t;
       l.t += dt;
       const k = l.t / LOG.fall;
       l.tilt = k < 1 ? l.rest * k ** 2.4 : l.rest - Math.abs(Math.sin((k - 1) * 9)) * 0.05 * Math.exp(-(k - 1) * 6);
-      l.root.rotation.z = l.tilt * l.side;
-      if (was < LOG.fall && l.t >= LOG.fall) this.onFall(this.place(l.s, l.foot - l.side * Math.sin(l.rest) * l.long, Math.cos(l.rest) * l.long, V()), true);
+      if (was < LOG.fall && l.t >= LOG.fall) this.onFall(this.main.place(l.s, l.foot - l.side * Math.sin(l.rest) * l.long, Math.cos(l.rest) * l.long, V()), 'column');
     }
-  }
-
-  /* ---------- what is drawn ---------- */
-  private readonly mat = this.rockMaterial();
-  private readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, REGAL, null, 'mesh');
-  private sheet!: THREE.Mesh;
-  private rockMaterial() {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.75, vertexColors: true });
-    m.onBeforeCompile = s => {
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vAt, vUpN;')
-        .replace('#include <begin_vertex>', 'vec3 transformed = position; vAt = position; vUpN = normal;');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt, vUpN;\n${GL_NOISE}\nfloat rRough, rSand; vec2 rBump;`)
-        .replace(
-          '#include <color_fragment>',
-          `float far = length(vViewPosition), close = exp(-far * .014);
-          vec2 flat2 = vAt.xz;
-          float run = vAt.x * .7 + vAt.z, big = vn(flat2 * .045) * .6 + vn(vec2(run * .05, vAt.y * .12)) * .4, mid = vn(vec2(run * .3, vAt.y * .9)) * .6 + vn(vec2(run * .9 + 5., vAt.y * 2.3)) * .4;
-          // beds of rock, one on another, worn into each other here and there
-          float y = vAt.y + 3.4 * vn(vec2(run * .021, vAt.y * .03)) + .5 * mid, bed = vn(vec2(y * .33, 3.)) * .6 + vn(vec2(y * .95, 9.)) * .4;
-          vec3 rock = mix(vec3(.40, .125, .062), vec3(.74, .36, .15), smoothstep(.22, .62, bed));
-          rock = mix(rock, vec3(.88, .60, .34), smoothstep(.62, .80, bed));
-          rock *= 1. - .42 * smoothstep(.10, .0, abs(fract(y * .125) - .5) - .02) * (.5 + .5 * mid);
-          rock *= .74 + .5 * mid * close + .26 * (1. - close);
-          float ripple = sin(vAt.z * 1.3 + vAt.x * .7 + vn(flat2 * .09) * 9.);
-          vec3 sand = vec3(.78, .47, .205) * (.84 + .3 * big) * (1. + .12 * ripple * close + .1 * (vn(flat2 * .8) - .5));
-          rSand = smoothstep(.62, .86, vUpN.y + (mid - .5) * .16);
-          diffuseColor.rgb = mix(rock, sand, rSand) * vColor.rgb;
-          rBump = vec2(mid - .5, ripple * .12) * close;`,
-        )
-        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(rBump.x * (1. - rSand) * .9, rBump.x * (1. - rSand) * 1.1, rBump.y * rSand, 0.)).xyz);');
-    };
-    return m;
-  }
-  private rock() {
-    const every = 7,
-      rows = Math.ceil(this.long / every) + 1,
-      half: (readonly [f: number, out: number])[] = [
-        [0.02, 0.4],
-        [0.1, 0.9],
-        [0.24, 1.2],
-        [0.27, 4],
-        [0.46, 4.4],
-        [0.5, 7],
-        [0.7, 7.6],
-        [0.73, 10.4],
-        [0.92, 11],
-        [1, 13.5],
-      ],
-      floor = [-0.96, -0.72, -0.4, 0, 0.4, 0.72, 0.96],
-      wide = (half.length + 2) * 2 + floor.length,
-      pos: number[] = [],
-      col: number[] = [],
-      idx: number[] = [],
-      put = (s: number, a: number, b: number, shade: number) => {
-        const c = this.at(s);
-        pos.push(c.x + Math.cos(c.yaw) * a, c.y + b, c.z - Math.sin(c.yaw) * a);
-        col.push(shade, shade * lerp(0.94, 1, shade), shade * lerp(0.92, 1, shade));
-      };
-    for (let i = 0; i < rows; i++) {
-      const s = Math.min(this.long, i * every),
-        c = { ...this.at(s) },
-        shut = smooth(16, 0, s) + smooth(this.long - 16, this.long, s), // both ends close
-        cave = s > ROOF.s0 && s < ROOF.s1 ? 0.6 : 1,
-        side = (k: 1 | -1) => {
-          const up = half.map(([f, out], j) => {
-            const b = f * c.h,
-              rough = fbm(s * 0.045 + k * 31, b * 0.07 + 7) * 7 + fbm(s * 0.16 + k * 9, b * 0.2) * 2.2; // only outward, so that nothing you see is in the way
-            return [k * lerp(this.wide(c, b) + (out + rough) * smooth(0, 0.12, f), 1.5, shut), b, lerp(0.62, 1.08, smooth(0, 0.8, f)) * (j % 2 ? 1 : 0.9) * cave] as const;
-          });
-          const last = up[up.length - 1][0];
-          return [...up, [last + k * 24, c.h + 3 * fbm(s * 0.02, k * 4), 1.05] as const, [last + k * 62, c.h - 2 + 8 * fbm(s * 0.013 + 6, k * 8), 1.05] as const];
-        },
-        L = side(-1).reverse(),
-        F = floor.map(f => [f * c.w * (1 - shut), -0.15 - 0.75 * fbm(s * 0.05 + f * 3, f * 4 + 2) + Math.abs(f) ** 9 * 1.6, lerp(1, 0.7, Math.abs(f) ** 3) * cave] as const);
-      for (const [a, b, q] of [...L, ...F, ...side(1)]) put(s, a, b, q);
-      if (!i) continue;
-      for (let j = 0; j < wide - 1; j++) {
-        const o = (i - 1) * wide + j,
-          p = o + wide;
-        idx.push(o, o + 1, p, o + 1, p + 1, p);
+    for (const d of this.drops) {
+      if (d.t < 0) {
+        if (d.gem || this.held || this.aside || d.s - this.s > DROP.near || d.s < this.s) continue;
+        this.drop(d);
       }
-    }
-    // the ridge
-    const at0 = pos.length / 3,
-      over = [-1, -0.92, -0.8, -0.72, -0.5, 0, 0.5, 0.72, 0.8, 0.92, 1],
-      high = [-0.02, 0.2, 0.24, 0.6, 0.96, 1.02, 0.96, 0.6, 0.24, 0.2, -0.02],
-      count = 40;
-    for (let i = 0; i <= count; i++) {
-      const s = lerp(RIDGE.s0, RIDGE.s1, i / count),
-        c = { ...this.at(s) },
-        t = this.ridge(s) * 1.05;
-      over.forEach((f, j) => {
-        const top = lerp(0.35, 0.94, smooth(0, 0.22, i / count) * smooth(1, 0.78, i / count));
-        put(s, RIDGE.a + t * f * (1 - 0.18 * fbm(s * 0.09, j * 0.7)), high[j] * c.h * top, lerp(0.66, 1.08, clamp(high[j], 0, 1)));
-      });
-      if (!i) continue;
-      for (let j = 0; j < over.length - 1; j++) {
-        const o = at0 + (i - 1) * over.length + j,
-          p = o + over.length;
-        idx.push(o, o + 1, p, o + 1, p + 1, p);
-      }
-    }
-    const whole = new THREE.BufferGeometry();
-    whole.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    whole.setIndex(idx);
-    whole.computeVertexNormals();
-    whole.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    // in stretches, so that what is round a bend or behind is skipped
-    const per = 24,
-      faces = (wide - 1) * 6,
-      put2 = (from: number, to: number) => {
-        const q = new THREE.BufferGeometry(),
-          used = new Map<number, number>(),
-          order: number[] = [],
-          own = idx.slice(from, to).map(i => {
-            let k = used.get(i);
-            if (k === undefined) {
-              used.set(i, (k = order.length));
-              order.push(i);
-            }
-            return k;
-          });
-        for (const name of ['position', 'normal', 'color']) {
-          const all = whole.attributes[name].array,
-            part = new Float32Array(order.length * 3);
-          order.forEach((i, j) => part.set(all.subarray(i * 3, i * 3 + 3), j * 3));
-          q.setAttribute(name, new THREE.BufferAttribute(part, 3));
-        }
-        q.setIndex(own);
-        const m = new THREE.Mesh(q, this.mat);
-        m.receiveShadow = true;
-        this.root.add(m);
-      },
-      end = (rows - 1) * faces;
-    for (let o = 0; o < end; o += per * faces) put2(o, Math.min(end, o + per * faces));
-    put2(end, idx.length);
-  }
-  /** Axes at a point of the line: x to the right, y up from the floor, z back the way you came. */
-  private frame(s: number) {
-    const c = this.at(s);
-    return M(c.x, c.y, c.z, 0, c.yaw);
-  }
-  private masonry() {
-    const rng = seeded(808),
-      TONES = [0xcfae7c, 0xc49d6c, 0xd9bd8e, 0xb98f60],
-      tone = () => TONES[(rng() * 4) | 0],
-      own = (s: number, build: (b: GeoBatch, at: THREE.Matrix4) => void, edge = 0.4) => {
-        const b = carving(Math.round(s));
-        b.round = 0;
-        build(b, this.frame(s));
-        const m = new THREE.Mesh(carveGeometry(b.build(), edge), this.stone);
-        m.castShadow = m.receiveShadow = true;
-        this.root.add(m);
-      },
-      gold = { gold: 1, jitter: 0.1 },
-      rough = { rough: 0.45, jitter: 0.14 };
-    for (const w of this.barriers) {
-      const c = { ...this.at(w.s) };
-      own(w.s, (b, at) => {
-        const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, o: object, colour = tone(), ry = 0, rz = 0) => b.add(g, at.clone().multiply(M(x, y, z, 0, ry, rz)), colour, o);
-        if (w.arch) {
-          const x = c.w * 0.95;
-          for (const k of [-1, 1]) {
-            for (let i = 0; i < 4; i++) put(box(6.4 - i * 0.35, UNDER / 4 + 0.1, w.deep + 1.4 - i * 0.2), k * x, UNDER * (i + 0.5) / 4 - 0.5, 0, rough, tone(), rng() * 0.05);
-            put(box(6.6, 0.9, w.deep + 1.8), k * x, UNDER - 1.1, 0, gold, 0xffffff);
-          }
-          const n = Math.max(3, Math.round(c.w / 7));
-          for (let i = 0; i < n; i++) put(box((x * 2 + 8) / n - 0.12, BEAM + rng() * 0.8, w.deep + 1.2), -x - 4 + ((x * 2 + 8) * (i + 0.5)) / n, UNDER + BEAM / 2, 0, rough, tone(), rng() * 0.03, rng() * 0.02 - 0.01);
-          put(box(5, 5, w.deep + 2), 0, UNDER + BEAM / 2, 0, gold, 0xffffff, 0, Math.PI / 4);
-          return;
-        }
-        // blocks everywhere but in the openings
-        const X = this.wide(c, 50) + 7,
-          top = c.h + 2,
-          xs = [-X, X, ...w.holes.flatMap(h => [h.a0, h.a1])].sort((p, q) => p - q),
-          ys = [-2, top, ...w.holes.flatMap(h => [h.b0, h.b1])].sort((p, q) => p - q);
-        for (let i = 0; i + 1 < xs.length; i++)
-          for (let j = 0; j + 1 < ys.length; j++) {
-            const mx = (xs[i] + xs[i + 1]) / 2,
-              my = (ys[j] + ys[j + 1]) / 2,
-              dx = xs[i + 1] - xs[i],
-              dy = ys[j + 1] - ys[j];
-            if (dx < 0.05 || dy < 0.05 || w.holes.some(h => mx > h.a0 && mx < h.a1 && my > h.b0 && my < h.b1)) continue;
-            const nx = Math.max(1, Math.round(dx / 9)),
-              ny = Math.max(1, Math.round(dy / 7));
-            for (let p = 0; p < nx; p++)
-              for (let q = 0; q < ny; q++) put(box(dx / nx - 0.04, dy / ny - 0.04, w.deep + rng() * 0.8), xs[i] + (dx * (p + 0.5)) / nx, ys[j] + (dy * (q + 0.5)) / ny, 0, { rough: 0.12, jitter: 0.14 });
-          }
-        for (const h of w.holes) {
-          const t = h.slit ? 0.9 : 0.55,
-            d = w.deep + 1.7,
-            o = h.slit ? gold : rough;
-          for (const x of [h.a0 - t / 2, h.a1 + t / 2]) put(box(t, h.b1 - h.b0 + t * 2, d), x, (h.b0 + h.b1) / 2, 0, o, 0xffffff);
-          for (const y of [h.b0 - t / 2, h.b1 + t / 2]) put(box(h.a1 - h.a0, t, d), (h.a0 + h.a1) / 2, y, 0, o, 0xffffff);
-        }
-      });
-    }
-    // standing columns, a few to a mesh
-    for (let i = 0; i < PILLARS.length; i += 5) {
-      const some = PILLARS.slice(i, i + 5);
-      own(some[0][0] + 0.4, b => {
-        for (const [s, a, r] of some) {
-          const c = { ...this.at(s) },
-            at = this.place(s, a, 0, V()),
-            tall = s > ROOF.s0 && s < ROOF.s1 ? ROOF.b : c.h * (0.72 + rng() * 0.25),
-            n = Math.ceil(tall / 9);
-          for (let j = 0; j < n; j++) b.add(cyl(r * 0.96, r, tall / n, 10), M(at.x + rng() * 0.4 - 0.2, c.y + (tall * (j + 0.5)) / n, at.z, 0, rng() * 6), tone(), { rough: 0.2, jitter: 0.12 });
-          b.add(cyl(r * 1.12, r * 1.12, 1, 10), M(at.x, c.y + tall * (r < 2 ? 0.93 : 0.3), at.z), 0xffffff, gold);
-          b.add(cyl(r * 1.1, r * 1.5, 2.2, 8), M(at.x, c.y + 0.9, at.z), tone(), { rough: 0.2 });
-        }
-      });
-    }
-    // the temple's roof, and the front of it
-    for (let s = ROOF.s0; s < ROOF.s1; s += 48)
-      own(s + 0.2, b => {
-        for (let q = s; q < s + 47; q += 12) {
-          const at = this.frame(q + 6),
-            c = { ...this.at(q + 6) },
-            X = this.wide(c, 30) + 12;
-          b.add(box(X * 2, 5.5, 12.6), at.clone().multiply(M(0, ROOF.b + 3.4, 0)), tone(), { rough: 0.25, jitter: 0.12 });
-          b.add(box(X * 2, 1.6, 2.2), at.clone().multiply(M(0, ROOF.b + 0.3, 0)), tone(), { rough: 0.1 });
-          for (const k of [-1, 1]) b.add(box(0.7, 0.7, 12.4), at.clone().multiply(M(k * 6.5, ROOF.b + 0.4, 0)), 0xffffff, gold);
-        }
-      });
-    for (const s of [ROOF.s0, ROOF.s1])
-      own(s + 0.6, (b, at) => {
-        const c = { ...this.at(s) },
-          X = this.wide(c, 40) + 10,
-          put = (g: THREE.BufferGeometry, x: number, y: number, o: object, colour = tone()) => b.add(g, at.clone().multiply(M(x, y, 0)), colour, o);
-        for (let i = 0; i < 5; i++) put(box(X * 2, 5, 8 - i), 0, ROOF.b + 3 + i * 5, { rough: 0.2, jitter: 0.16 });
-        for (let i = -3; i <= 3; i++) put(new THREE.OctahedronGeometry(2.4, 0), (i * X) / 4.2, ROOF.b + 14, gold, 0xffffff);
-        put(box(X * 2, 1.1, 8.8), 0, ROOF.b + 5.6, gold, 0xffffff);
-      });
-    // fronts of old buildings cut into the walls where the canyon is wide
-    for (const [from, to] of [
-      [770, 980],
-      [2090, 2420],
-      [4420, 4780],
-    ])
-      for (let s = from; s < to; s += 54) {
-        if (this.barriers.some(w => Math.abs(w.s - s) < 16)) continue;
-        own(s + 0.8, (b, at) => {
-          for (const k of [-1, 1]) {
-            const c = { ...this.at(s) },
-              x = (y: number) => k * (this.wide(c, y) + 2.4),
-              tall = 30 + rng() * 14;
-            for (let i = -2; i <= 2; i++) {
-              b.add(cyl(1.5, 1.8, tall, 8), at.clone().multiply(M(x(tall / 2), tall / 2, i * 7.4, 0, 0, k * -0.06)), tone(), { rough: 0.15, jitter: 0.1 });
-              b.add(cyl(2.1, 1.5, 1.4, 8), at.clone().multiply(M(x(tall), tall, i * 7.4)), 0xffffff, gold);
-            }
-            for (const [y, h] of [[tall + 2.4, 3.6], [tall + 7, 5]] as const) b.add(box(7, h, 36 - (y - tall) * 1.6), at.clone().multiply(M(x(y) + k * 1.6, y, 0)), tone(), { rough: 0.2, jitter: 0.12 });
-            b.add(box(3, 15, 7), at.clone().multiply(M(x(9) + k * 1.4, 9, 0)), 0x4a2a1c, { rough: 0.1 });
-          }
-        });
-      }
-    // the columns that come down
-    for (const [s, side] of LOGS) {
-      const c = { ...this.at(s) },
-        foot = side * (c.w - 1.5),
-        reach = c.w * 2 + 1,
-        rest = 1.02,
-        long = reach / Math.sin(rest),
-        b = carving(s),
-        n = 7,
-        root = new THREE.Group();
-      b.round = 0;
-      for (let i = 0; i < n; i++) b.add(cyl(LOG.r * 0.96, LOG.r, long / n - 0.15, 10), M(0, (long * (i + 0.5)) / n, 0, 0, rng() * 6), tone(), { rough: 0.22, jitter: 0.14 });
-      for (const y of [0.16, 0.5, 0.84]) b.add(cyl(LOG.r * 1.12, LOG.r * 1.12, 1.1, 10), M(0, long * y, 0), 0xffffff, gold);
-      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), this.stone),
-        at = new THREE.Group();
-      m.castShadow = m.receiveShadow = true;
-      root.add(m);
-      at.applyMatrix4(this.frame(s).multiply(M(foot, 0, 0)));
-      at.add(root);
-      this.root.add(at);
-      this.logs.push({ s, side, long, foot, rest, root, t: -1, tilt: 0 });
+      const was = d.t;
+      d.t += dt;
+      const k = Math.max(0, d.t - 0.25) / DROP.fall; // it shivers first
+      d.b = k < 1 ? d.from * (1 - k * k) - 5 * k * k : -5;
+      if ((was - 0.25) / DROP.fall < 1 && k >= 1) this.onFall(this.main.place(d.s, d.a, 1, V()), 'tooth', d);
     }
   }
-  private sandfalls() {
-    const pos: number[] = [],
-      uv: number[] = [],
-      idx: number[] = [];
-    for (const [s, side, wide] of FALLS) {
-      const n = 6,
-        o = pos.length / 3;
-      for (let i = 0; i <= n; i++) {
-        const q = s + (i / n - 0.5) * wide,
-          c = { ...this.at(q) };
-        for (const [j, f] of [1.01, 0.96, 0.6, 0].entries()) {
-          const b = f * c.h,
-            p = this.place(q, side * (this.wide(c, b) + [9, 1, -1.6, -3][j]), b, V());
-          pos.push(p.x, p.y, p.z);
-          uv.push((i / n) * (wide / 10), f * c.h * 0.1);
-          if (i && j) {
-            const k = o + i * 4 + j;
-            idx.push(k - 5, k - 4, k - 1, k - 1, k - 4, k);
-          }
-        }
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        uniforms: { uTime: TIME },
-        vertexShader: 'varying vec2 vU; varying float vF; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vF = exp(-pow(length(p.xyz) * .0021, 2.)); gl_Position = projectionMatrix * p; }',
-        fragmentShader: `varying vec2 vU; varying float vF; uniform float uTime; ${GL_NOISE}
-          void main(){ float n = vn(vec2(vU.x * 7., vU.y * 1.1 + uTime * 2.6)) * .6 + vn(vec2(vU.x * 19., vU.y * 2.2 + uTime * 3.7)) * .4, e = smoothstep(.05, .55, n + .25 * vn(vec2(vU.x * 1.6, 4.)));
-          gl_FragColor = vec4(mix(vec3(.62, .35, .14), vec3(1.05, .74, .40), n), e * .82 * vF); }`,
-      }),
-    );
-    this.root.add(m);
-  }
-  /** The sandstorm that shuts the canyon in from above: one thin sheet of it, which streams over the walls and moves with the lens. */
-  private storm() {
-    const g = new THREE.PlaneGeometry(900, 900, 8, 8).rotateX(Math.PI / 2);
-    this.sheet = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        uniforms: { uTime: TIME },
-        vertexShader: 'varying vec3 vW; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vD = length(position.xz) / 450.; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `varying vec3 vW; varying float vD; uniform float uTime; ${GL_NOISE}
-          void main(){ vec2 q = vec2(vW.x * .9 - vW.z * .35, vW.z + vW.x * .35) * vec2(.006, .021) + vec2(-uTime * .23, uTime * .05);
-          float n = vn(q) * .55 + vn(q * 2.7 + 7.) * .3 + vn(q * 7. + 3.) * .15;
-          gl_FragColor = vec4(mix(vec3(.66, .40, .20), vec3(1.05, .76, .44), n), smoothstep(.32, .74, n) * .72 * smoothstep(1., .55, vD)); }`,
-      }),
-    );
-    this.sheet.renderOrder = -1;
-    this.root.add(this.sheet);
-  }
-  /** The gate at the end, a light over it that can be seen from far off, and past it the ring that starts the race again. */
-  private gate() {
-    const b = carving(77),
-      at = this.frame(GATE),
-      R = 25,
-      up = 23,
-      n = 22;
-    b.round = 0;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU,
-        big = i % 2 ? 1 : 1.18;
-      b.add(box(6.6 * big, (TAU * R) / n - 0.25, 7 * big), at.clone().multiply(M(Math.cos(a) * R, up + Math.sin(a) * R, 0, 0, 0, a)), i % 2 ? 0xcfae7c : 0xdcc294, { rough: 0.25, jitter: 0.12 });
-    }
-    for (const z of [-3.9, 3.9]) b.add(new THREE.TorusGeometry(R - 3, 0.7, 6, 48), at.clone().multiply(M(0, up, z)), 0xffffff, { gold: 1 });
-    for (const k of [-1, 1])
-      for (let i = 0; i < 3; i++) b.add(box(9, 56 - i * 13, 9), at.clone().multiply(M(k * (33 + i * 9.4), 28 - i * 6.5 - 2, i * -2)), 0xc49d6c, { rough: 0.3, jitter: 0.12 });
-    const m = new THREE.Mesh(carveGeometry(b.build(), 0.4), this.stone);
-    m.castShadow = m.receiveShadow = true;
-    this.root.add(m);
-    const light = (top: number, power: string) =>
-        new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          uniforms: { uTime: TIME },
-          vertexShader: 'varying vec2 vU; varying float vR; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
-          fragmentShader: `varying vec2 vU; varying float vR; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 9., vU.y * ${top.toFixed(1)} - uTime * .9)); gl_FragColor = vec4(vec3(2.2, 1.45, .55) * ${power} * (.55 + .7 * n), 1.); }`,
-        }),
-      c = this.at(GATE),
-      beam = new THREE.Mesh(new THREE.CylinderGeometry(13, 9, 460, 24, 1, true), light(14, 'vR * vR * .5 * (1. - vU.y)')),
-      veil = new THREE.Mesh(new THREE.CircleGeometry(R - 3, 48), light(3, '.13'));
-    beam.position.set(c.x, 280, c.z);
-    veil.position.set(c.x, c.y + up, c.z);
-    veil.rotation.y = c.yaw;
-    this.root.add(beam, veil);
-    const o = this.place(AGAIN, 0, 17, V()),
-      ring = carving(78),
-      q = new THREE.Group();
-    ring.round = 0;
-    for (let i = 0; i < 16; i++) ring.add(box(3, 4.1, 3.4), M(Math.cos((i / 16) * TAU) * 12, Math.sin((i / 16) * TAU) * 12, 0, 0, 0, (i / 16) * TAU), i % 2 ? 0xcfae7c : 0xffffff, { gold: i % 2 ? 0 : 1, rough: 0.15 });
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40), light(3, '.4'));
-    q.add(new THREE.Mesh(carveGeometry(ring.build(), 0.25), this.stone), lens);
-    q.position.copy(o);
-    q.rotation.y = this.at(AGAIN).yaw;
-    this.again = q;
-    q.visible = false;
-    this.root.add(q);
-  }
-  /** The ring that starts it all again. It is only there once somebody has been through the gate. */
-  again!: THREE.Group;
 }
+const _h: { lane: Lane; s: number; a: number; b: number } = { lane: null as unknown as Lane, s: 0, a: 0, b: 0 };
+/** A number from 0 to 1 that is always the same for the same place. */
+export const lot = (s: number, k: number) => hash2(Math.round(s * 7) + k * 131, k * 17 + 5);
