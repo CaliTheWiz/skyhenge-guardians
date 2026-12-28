@@ -1,11 +1,14 @@
 /* SKYHENGE GUARDIANS / wastes.ts
    What stands in the desert that the race goes through: the stands at both ends, giants of stone, banners, wrecks, bones, mesas and
-   pyramids far out, rope bridges in the canyons, palms, and light coming down into the cavern. None of it is in the way, but for
-   the bones and wrecks, which gorge.ts knows about. The dust devils are here too, which throw a ship forward. */
+   pyramids far out, rope bridges in the canyons, palms, cactus and
+   brush, and light coming down into the cavern. None of it is in the way, but for
+   the bones and wrecks, which gorge.ts knows about. The tornadoes are here too: a few on the course,
+   which throw a ship forward, and many more out in the storm. */
 import * as THREE from 'three';
 import { TAU, clamp, fbm, seeded } from './config';
-import { GATE, RIBS, RIB_GAP, ROOF, WRECKS, dune } from './gorge';
-import { GL_NOISE, TIME } from './textures';
+import { GATE, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
+import { brush, clump, leafMaterial, saguaro } from './flora';
+import { GL_NOISE, GL_SKY, GUST, TIME } from './textures';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Gorge } from './gorge';
 import type { Strata } from './strata';
@@ -13,20 +16,16 @@ import type { Strata } from './strata';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const gold = { gold: 1, jitter: 0.1 };
 const TONES = [0xcfae7c, 0xc49d6c, 0xd9bd8e, 0xb98f60];
-/** Dust devils: where, and how far to each side of the middle they wander. */
+/** Tornadoes on the course: where, and how far to each side of the middle they wander. */
 const DEVILS: readonly (readonly [s: number, a: number, swing: number])[] = [
-  [540, -20, 14],
-  [930, 26, 16],
-  [1370, -8, 20],
-  [3130, 10, 26],
-  [3450, -22, 18],
-  [6060, 0, 16],
-  [7720, 0, 24],
-  [8080, -6, 20],
-  [8430, 12, 18],
-  [-590, 46, 14], // two to try before the race
-  [-330, -44, 14],
+  [880, 4, 24],
+  [6070, 0, 18],
+  [7560, 0, 26],
+  [8130, -6, 26],
+  [-400, 40, 16], // one to try before the race
 ];
+/** How wide the sweep of one is that throws a ship, and how high up it still does. */
+export const WHIRL = { r: 17, tall: 80 } as const;
 export interface Devil {
   readonly s: number;
   a: number;
@@ -39,6 +38,8 @@ export interface Devil {
 export class Wastes {
   readonly devils: Devil[] = DEVILS.map(([s, a, swing]) => ({ s, a, mid: a, swing, rest: 0 }));
   private readonly twisters: THREE.InstancedMesh;
+  /** The ones out in the storm, which nobody gets to. */
+  private readonly far: { x: number; y: number; z: number; size: number }[] = [];
   private readonly rng = seeded(2024);
   /** Where a banner hangs, and how big it is. */
   private readonly flags: { m: THREE.Matrix4; c: number }[] = [];
@@ -64,9 +65,20 @@ export class Wastes {
     this.shafts();
     this.hoard();
     this.avenue();
+    this.scatter();
     this.twisters = this.whirl();
     this.cloth();
     this.flames();
+  }
+  /** Wherever you are on open ground, and whichever way you look, there is one somewhere. */
+  private scatter() {
+    const q = seeded(313),
+      p = V();
+    for (let s = -1000, k = 1; s < this.g.long; s += 210, k = -k)
+      for (const far of [330 + q() * 160, 560 + q() * 160]) {
+        this.g.place(s + q() * 120, k * far * (far > 520 ? -1 : 1), 0, p);
+        if (this.g.clear(p.x, p.z, 190)) this.far.push({ x: p.x, y: this.g.land(p.x, p.z) - 20, z: p.z, size: 1.3 + q() * 0.9 });
+      }
   }
   private tone() {
     return TONES[(this.rng() * 4) | 0];
@@ -264,7 +276,7 @@ export class Wastes {
       done: [number, number, number][] = [],
       make = (x: number, z: number, r: number, tall: number, s: number) => {
         const n = 26,
-          y0 = dune(x, z) - 8,
+          y0 = g.land(x, z) - 8,
           rows: [number, number][] = [[1.55, 0], [1.24, 0.12], [1.08, 0.2], [1, 0.42], [1.05, 0.44], [0.95, 0.7], [1, 0.73], [0.93, 0.95], [0.86, 1], [0.45, 1.02], [0, 1.03]],
           pos: number[] = [],
           idx: number[] = [],
@@ -316,7 +328,7 @@ export class Wastes {
       g.place(s, a, 0, p);
       if (!g.clear(p.x, p.z, 74 * size)) continue;
       const b = new GeoBatch(seeded(s)),
-        y = dune(p.x, p.z) - 5,
+        y = g.land(p.x, p.z) - 5,
         n = 11;
       for (let i = 0; i < n; i++) b.add(box((124 - i * 11) * size, 7.4 * size, (124 - i * 11) * size), M(p.x, y + (i + 0.5) * 7.3 * size, p.z, 0, 0.5), i % 2 ? 0xcaa069 : 0xb98a55, { rough: 1.2, jitter: 0.07 });
       b.add(new THREE.ConeGeometry(9 * size, 13 * size, 4), M(p.x, y + (n * 7.3 + 6) * size, p.z, 0, 0.5 + Math.PI / 4), 0xf2b640);
@@ -324,51 +336,59 @@ export class Wastes {
       this.st.add(m, s - 200, s + 100);
     }
   }
-  /** Boulders, gravel and dry tufts. Each kind is one shape, set down many times, a stretch to a mesh. */
+  /** Boulders, cactus and brush. Each kind is one shape, set down many times, a stretch to a mesh. */
   private litter() {
     const g = this.g,
       rng = seeded(606),
       stone = new GeoBatch(seeded(5)),
-      dry = new GeoBatch(seeded(6)),
-      c1 = new THREE.Color();
+      crag = new GeoBatch(seeded(15));
     stone.add(new THREE.IcosahedronGeometry(1, 1), M(0, 0.25, 0, 0, 0, 0, 1.2, 0.85, 1), 0xffffff, { rough: 0.5, jitter: 0.1 });
-    for (let j = 0; j < 9; j++) {
-      const a = rng() * TAU,
-        h = 0.9 + rng() * 1.5,
-        e = 0.4 + rng() * 1.1;
-      c1.setHSL(0.1 + rng() * 0.07, 0.5, 0.3 + rng() * 0.16);
-      dry.tri(V(-Math.sin(a) * 0.13, -0.2, Math.cos(a) * 0.13), V(Math.sin(a) * 0.13, -0.2, -Math.cos(a) * 0.13), V(Math.cos(a) * e, h, Math.sin(a) * e), c1);
-    }
-    const rock = this.st.plain(stone.build()),
-      tuft = dry.build(),
-      straw = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }),
+    // an outcrop: slabs that lean the way the beds under them do
+    for (const [x, z, h, w] of [[0, 0, 5.4, 2.6], [2.6, 0.8, 3.6, 2.1], [-2.4, -0.9, 4.2, 1.9], [0.9, 2.4, 2.4, 2], [-1.2, 2, 1.7, 1.6], [4.4, -0.6, 1.8, 1.5]]) crag.add(new THREE.IcosahedronGeometry(1, h > 4 ? 1 : 0), M(x, h * 0.3, z, 0.12, x * 0.7, 0.26, w, h, w * 0.8), 0xffffff, { rough: 0.55, jitter: 0.08 });
+    const stiff = leafMaterial(0.006),
+      soft = leafMaterial(0.13),
+      rock = this.st.rock,
+      /** Shape, how many to a stretch, how near the middle, how far out, smallest and largest, and whether it stands in a canyon as well. */
+      kinds = [
+        { q: this.st.plain(stone.build()), mat: rock, n: 64, from: 0.55, to: 2.4, small: 0.5, large: 5, tight: true, cast: false, reach: 520 },
+        { q: this.st.plain(crag.build()), mat: rock, n: 14, from: 1.05, to: 3, small: 0.7, large: 2.6, tight: false, cast: true, reach: 800 },
+        { q: saguaro(31, 3), mat: stiff, n: 13, from: 0.96, to: 2.7, small: 0.8, large: 1.5, tight: false, cast: true, reach: 640 },
+        { q: saguaro(47, 1), mat: stiff, n: 8, from: 0.96, to: 2.5, small: 0.6, large: 1.2, tight: false, cast: true, reach: 640 },
+        { q: clump(12), mat: stiff, n: 22, from: 0.75, to: 2.1, small: 0.7, large: 1.7, tight: true, cast: false, reach: 380 },
+        { q: brush(8), mat: soft, n: 90, from: 0.2, to: 2.2, small: 0.7, large: 1.7, tight: true, cast: false, reach: 330 },
+      ],
       p = V(),
-      m = new THREE.Matrix4();
-    for (const from of [...rows(0, g.long - 60, 260), ...rows(-780, 0, 260)]) {
-      if (from > ROOF.s0 - 200 && from < ROOF.s1 - 40) continue;
-      const rocks = new THREE.InstancedMesh(rock, this.st.rock, 90),
-        tufts = new THREE.InstancedMesh(tuft, straw, 170);
-      for (const [o, n] of [
-        [rocks, 90],
-        [tufts, 170],
-      ] as const) {
-        for (let i = 0; i < n; i++) {
+      m = new THREE.Matrix4(),
+      turn = new THREE.Quaternion();
+    for (const from of [...rows(0, g.long - 60, 260), ...rows(-1040, 0, 260)]) {
+      if (from > ROOF.s0 - 120 && from < ROOF.s1 - 40) continue;
+      for (const d of kinds) {
+        const o = new THREE.InstancedMesh(d.q, d.mat, d.n);
+        let k = 0;
+        for (let i = 0; i < d.n; i++) {
           const s = from + rng() * 260,
             c = { ...g.at(s) },
             open = c.run > c.h,
-            k = rng() < 0.5 ? -1 : 1,
-            a = k * (o === rocks ? (open ? c.w * (0.55 + rng() * 1.5) : c.w * (0.86 + rng() * 0.16)) : open ? c.w * (0.1 + rng() * 1.9) : c.w * (0.6 + rng() * 0.4)),
-            big = o === rocks ? 0.5 + rng() ** 4 * (open && Math.abs(a) > c.w * 0.9 ? 6 : 2.6) : 0.8 + rng() * 0.9,
-            inside = s > PIT0 && s < ROOF.s1 + 30;
-          g.place(s, a, g.main.bank(c, a) - 0.35, p);
-          if (Math.abs(a) > c.w + c.run) p.y = dune(p.x, p.z);
-          m.compose(p, new THREE.Quaternion().setFromAxisAngle(V(0, 1), rng() * TAU), V(inside ? 0 : big, inside ? 0 : big * (0.7 + rng() * 0.6), inside ? 0 : big));
-          o.setMatrixAt(i, m);
+            side = rng() < 0.5 ? -1 : 1,
+            [u, v] = [rng(), rng()],
+            a = side * c.w * (open ? d.from + (d.to - d.from) * u : 0.84 + 0.18 * u),
+            size = d.small + (d.large - d.small) * (d.n > 60 && d.mat === rock ? v ** 4 : v ** 1.6) * (open ? 1 : 0.6);
+          if ((!open && !d.tight) || (s > PIT0 && s < ROOF.s1 + 30)) continue;
+          g.place(s, a, g.main.bank(c, a) - 0.3, p);
+          if (Math.abs(a) > c.w + c.run) {
+            if (!g.clear(p.x, p.z, 4)) continue; // over the edge into another part of the course
+            p.y = Math.max(g.land(p.x, p.z), g.bed(p.x, p.z)) - 0.4;
+          }
+          turn.setFromAxisAngle(V(0, 1), rng() * TAU);
+          m.compose(p, turn, V(size, size * (0.8 + rng() * 0.4), size));
+          o.setMatrixAt(k++, m);
         }
+        if (!k) continue;
+        o.count = k;
         o.computeBoundingSphere();
         o.receiveShadow = true;
-        o.castShadow = o === rocks;
-        this.st.add(o, from, from + 260);
+        o.castShadow = d.cast;
+        this.st.add(o, from, from + 260, d.reach);
       }
     }
   }
@@ -563,13 +583,14 @@ export class Wastes {
     mat.onBeforeCompile = s => {
       s.uniforms.uTime = TIME;
       s.uniforms.uGale = this.gale;
+      s.uniforms.uGust = GUST;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime, uGale; varying vec2 vQ;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime, uGale, uGust; varying vec2 vQ;')
         .replace(
           '#include <begin_vertex>',
           `vec3 transformed = position; vQ = position.xy; float ph = instanceMatrix[3].x * .37 + instanceMatrix[3].z * .21, loose = (position.x * .16 - position.y * .13);
-          transformed.z += (sin(uTime * 5.2 + position.x * 1.3 + position.y * .7 + ph) * .55 + sin(uTime * 3.1 + position.y * .9 + ph) * .6) * loose * (1. + uGale); transformed.xz += sin(uTime * vec2(31., 37.) + ph) * uGale * .5;
-          transformed.x += -position.y * .12 * (1. + sin(uTime * 2.3 + ph));`,
+          transformed.z += (sin(uTime * 5.2 + position.x * 1.3 + position.y * .7 + ph) * .55 + sin(uTime * 3.1 + position.y * .9 + ph) * .6) * loose * (.8 + uGust + uGale); transformed.xz += sin(uTime * vec2(31., 37.) + ph) * uGale * .5;
+          transformed.x += -position.y * (.12 + .3 * uGust) * (1. + .6 * sin(uTime * 2.3 + ph));`,
         );
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vQ;')
@@ -609,27 +630,37 @@ export class Wastes {
     o.frustumCulled = false;
     this.st.add(o, 0, 1e5);
   }
+  /** A tornado: a funnel inside another, that sways and widens as it goes up into the cloud, and the sand thrown up round its foot. */
   private whirl() {
-    const n = 18,
-      rows = 14,
+    const n = 22,
       pos: number[] = [],
       uv: number[] = [],
-      idx: number[] = [];
-    for (const [layer, w] of [1, 0.62].entries())
-      for (let i = 0; i <= rows; i++) {
-        const t = i / rows,
-          r = (1.6 + 9.6 * t ** 1.7) * w;
-        for (let j = 0; j <= n; j++) {
-          pos.push(Math.cos((j / n) * TAU) * r, t * 46 - 1, Math.sin((j / n) * TAU) * r);
-          uv.push(j / n + layer * 0.37, t);
-          if (i && j) {
+      nor: number[] = [],
+      idx: number[] = [],
+      shell = (rows: number, kind: number, at: (t: number) => readonly [r: number, y: number]) => {
+        for (let i = 0; i <= rows; i++) {
+          const t = i / rows,
+            [r, y] = at(t),
+            [r1, y1] = at(t + 0.01),
+            l = Math.hypot(r1 - r, y1 - y) || 1;
+          for (let j = 0; j <= n; j++) {
+            const c = Math.cos((j / n) * TAU),
+              e = Math.sin((j / n) * TAU);
+            pos.push(c * r, y, e * r);
+            nor.push((c * (y1 - y)) / l, -(r1 - r) / l, (e * (y1 - y)) / l);
+            uv.push(j / n + kind * 0.37, t + kind * 2);
+            if (!i || !j) continue;
             const o = pos.length / 3 - 1;
             idx.push(o - n - 2, o - n - 1, o - 1, o - 1, o - n - 1, o);
           }
         }
-      }
+      };
+    shell(13, 0, t => [5 + 7 * Math.exp(-t * 16) + 46 * t ** 1.7, t * 165 - 4]);
+    shell(9, 1, t => [3 + 30 * t ** 1.6, t * 165 - 4]);
+    shell(4, 2, t => [7 + 26 * t, 17 * t ** 1.5 - 3]);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     const o = new THREE.InstancedMesh(
@@ -637,34 +668,59 @@ export class Wastes {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        side: THREE.DoubleSide,
         uniforms: { uTime: TIME },
-        vertexShader: `varying vec2 vU; varying float vD; uniform float uTime; void main(){ vU = uv; vec3 p = position; float t = uv.y, h = instanceMatrix[3].x;
-          p.x += sin(uTime * 1.7 + t * 4. + h) * 4.5 * t; p.z += cos(uTime * 1.3 + t * 3.4 + h) * 4. * t; vec4 q = modelViewMatrix * instanceMatrix * vec4(p, 1.); vD = length(q.xyz); gl_Position = projectionMatrix * q; }`,
-        fragmentShader: `varying vec2 vU; varying float vD; uniform float uTime; ${GL_NOISE}
-          void main(){ float n = vn(vec2(fract(vU.x + uTime * .9 + vU.y * 1.1) * 12., vU.y * 5. - uTime * 1.6)) * .65 + vn(vec2(fract(vU.x + uTime * 1.6 + vU.y * 1.6) * 28., vU.y * 11. - uTime * 3.)) * .35,
-          a = smoothstep(.34, .78, n) * smoothstep(1., .55, vU.y) * smoothstep(-.02, .08, vU.y) * .86 * smoothstep(4., 16., vD) * exp(-vD * .0016);
-          gl_FragColor = vec4(mix(vec3(.72, .42, .18), vec3(1.5, 1.02, .5), n * n * 1.4), a); }`,
+        vertexShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime;
+          void main(){
+            vU = uv; vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), ph = at.x * .013 + at.z * .017, h = max(0., position.y);
+            vec3 p = position; p.xz += (vec2(sin(uTime * .5 + h * .021 + ph), cos(uTime * .41 + h * .026 + ph * 2.)) * 15. + vec2(.75, .66) * 13.) * smoothstep(0., 165., h);
+            vec4 w = instanceMatrix * vec4(p, 1.);
+            vS = ph; vN = normalize(mat3(instanceMatrix) * normal); vV = w.xyz - cameraPosition; vD = length(vV);
+            vR = abs(dot(vN, vV)) / max(vD, 1e-3);
+            gl_Position = projectionMatrix * viewMatrix * w;
+          }`,
+        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; ${GL_SKY} ${GL_NOISE}
+          void main(){
+            float kind = floor(vU.y * .5 + .001), t = vU.y - kind * 2., spin = uTime * (kind > .5 ? .62 : .42) + vS;
+            // noise that meets itself where the funnel's two sides join
+            float u = fract(vU.x + spin + t * 1.4), n = mix(vn(vec2(u * 9., t * 9. - uTime * 1.1)), vn(vec2((u - 1.) * 9., t * 9. - uTime * 1.1)), smoothstep(.8, 1., u));
+            float w = fract(vU.x + spin * 1.7 + t * 2.3), f = mix(vn(vec2(w * 26., t * 22. - uTime * 2.4)), vn(vec2((w - 1.) * 26., t * 22. - uTime * 2.4)), smoothstep(.8, 1., w));
+            float d = n * .62 + f * .38, a = smoothstep(.02, .44, d + .1) * smoothstep(.03, .42, vR);
+            a *= kind > 1.5 ? smoothstep(1., .25, t) * .6 : smoothstep(1., .72, t);
+            a *= smoothstep(8., 34., vD);
+            vec3 dir = vV / vD, side = normalize(vN);
+            float sun = dot(side, SUN_DIR) * .5 + .5;
+            vec3 c = mix(vec3(.24, .135, .075), vec3(1.04, .66, .33), clamp(sun * .55 + d * .75 - .28, 0., 1.));
+            float haze = 1. - exp(-vD * vD * 1.9e-6);
+            gl_FragColor = vec4(mix(c, sandBase(dir), haze * .9), a * (1. - .35 * haze));
+          }`,
       }),
-      DEVILS.length,
+      DEVILS.length + this.far.length,
     );
     o.frustumCulled = false;
-    this.st.add(o, 0, 1e5);
+    o.renderOrder = 4;
+    this.st.add(o, -1e5, 1e5);
     return o;
   }
   reset() {
     for (const d of this.devils) d.rest = 0;
   }
-  update(dt: number) {
-    const t = TIME.value;
+  update(dt: number, eye: THREE.Vector3) {
+    const t = TIME.value,
+      seen: { x: number; y: number; z: number; size: number; d: number }[] = [],
+      see = (x: number, y: number, z: number, size: number) => {
+        const d = Math.hypot(x - eye.x, z - eye.z);
+        if (d < 900) seen.push({ x, y, z, size, d });
+      };
     this.devils.forEach((d, i) => {
       d.rest -= dt;
       d.a = d.mid + Math.sin(t * 0.55 + i * 2.1) * d.swing;
       this.g.place(d.s, d.a, 0, _p);
-      const near = d.s > this.g.s - 60 && d.s < this.g.s + 900;
-      _m.makeRotationY(t * 0.4).scale(_s.setScalar(near ? 1 : 0)).setPosition(_p);
-      this.twisters.setMatrixAt(i, _m);
+      see(_p.x, _p.y, _p.z, 1);
     });
+    this.far.forEach((d, i) => see(d.x + Math.sin(t * 0.07 + i) * 60, d.y, d.z + Math.cos(t * 0.09 + i * 2) * 60, d.size));
+    seen.sort((p, q) => q.d - p.d); // the furthest first, since each is seen through the ones in front
+    seen.forEach((q, i) => this.twisters.setMatrixAt(i, _m.makeScale(q.size, q.size, q.size).setPosition(q.x, q.y, q.z)));
+    this.twisters.count = seen.length;
     this.twisters.instanceMatrix.needsUpdate = true;
   }
 }
@@ -672,5 +728,4 @@ export class Wastes {
 const rows = (from: number, to: number, gap: number) => Array.from({ length: Math.ceil((to - from) / gap) }, (_, i) => from + i * gap);
 const PIT0 = 3780;
 const _p = V(),
-  _s = V(),
   _m = new THREE.Matrix4();

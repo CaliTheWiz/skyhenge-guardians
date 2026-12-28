@@ -6,10 +6,12 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { AGAIN, DROP, GATE, Gorge, IN, ROOF, START } from './gorge';
+import { Gale } from './gale';
 import { Raiders, fill } from './raiders';
 import { Sting } from './sting';
 import { Strata } from './strata';
-import { Wastes } from './wastes';
+import { GUST } from './textures';
+import { WHIRL, Wastes } from './wastes';
 import { M, PropBatch, box, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
@@ -23,6 +25,7 @@ const SOUTH = 2000, // everything past this belongs to it
   LINE_UP = 1.6, // and before those, to come to rest and for the raiders to come down beside you
   REACH = 7.2, // how near an arrow you have to pass
   DOOR = 6, // what the door can take
+  RING = 12.5, // how near the middle of the ring on the line you have to go through it
   SKIM = 5.6; // this low over the sand, the boost comes back
 const ORDER = ['1st', '2nd', '3rd', '4th'] as const;
 
@@ -31,6 +34,7 @@ export class Sandhenge {
   readonly gorge = new Gorge();
   readonly strata = new Strata(this.gorge);
   readonly wastes = new Wastes(this.gorge, this.strata);
+  readonly gale = new Gale(this.gorge);
   readonly raiders: Raiders;
   readonly sting: Sting;
   /** Looking round before the race, counting down, racing, or through the gate. */
@@ -59,6 +63,9 @@ export class Sandhenge {
   /** How hard the ground is still shaking. */
   private quake = 0;
   private dark = 0;
+  /** How far along the ship was a moment ago, before the race, and whether it has gone by outside the ring. */
+  private was = IN;
+  private missed = false;
 
   constructor(
     private readonly world: WorldBuilder,
@@ -69,7 +76,7 @@ export class Sandhenge {
     g.root.visible = false;
     world.scene.add(g.root);
     this.raiders = new Raiders(g, world.scene, fx, audio);
-    this.sting = new Sting(g, this.strata, fx, audio);
+    this.sting = new Sting(g, fx, audio);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: q.drop ? 'tooth' : 'door', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: q.drop ? 30 : 42, alive: false, sh: 0, hp: 1, hit: 0 }));
     // an arrow: three chevrons, one behind the other
     const bar = (k: 1 | -1, z: number) => [box(4.6, 0.75, 0.9), M(k * 1.55, 0, z + 0.95, 0, k * -0.72)] as const,
@@ -123,6 +130,8 @@ export class Sandhenge {
     this.state = again ? 'grid' : 'roam';
     this.t = -COUNT - (again ? 0 : LINE_UP);
     this.since = 0;
+    this.was = IN;
+    this.missed = false;
     this.place = this.seen = 1;
     this.chain = this.hitT = this.towT = this.dark = 0;
     this.fell.length = 0;
@@ -132,6 +141,8 @@ export class Sandhenge {
       g.jump(IN);
       g.held = false;
     }
+    g.barred = !again;
+    this.gale.reset(false);
     this.strata.reset();
     this.strata.sink(+again);
     this.wastes.reset();
@@ -227,7 +238,7 @@ export class Sandhenge {
       if (this.t >= 0) {
         this.state = 'race';
         for (const r of this.raiders.list) r.mark.alive = true;
-        g.held = false;
+        g.held = g.barred = false;
         this.audio.gong(s.pos.x, s.pos.z, 0.45, 1);
         this.audio.surge(4);
         s.kick(0.8);
@@ -243,7 +254,8 @@ export class Sandhenge {
     });
     g.update(dt);
     this.strata.update(dt, this.fx.eye);
-    this.wastes.update(dt);
+    this.wastes.update(dt, this.fx.eye);
+    this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s);
     this.see();
     this.raiders.update(dt, game, this.state === 'race' || this.state === 'done', this.state === 'done');
     if (this.state === 'roam') this.sting.roam(dt, game, this.since);
@@ -291,11 +303,15 @@ export class Sandhenge {
       this.fx.puff(p.x, p.y, p.z, rand(6, 16), rand(0, 2), rand(4, 12), rand(0.6, 1.3), rand(0.6, 1.5), 0.9, 0.64, 0.38);
     }
   }
-  /** Before the race. Nothing here is out to get anybody, and whoever flies into the ring, or past it, is in. */
+  /** Before the race. Nothing here is out to get anybody, and nothing starts until somebody flies through the ring on the line. The
+      storm stands across the course behind it, so nobody goes by it unawares. */
   private roam(dt: number, game: GameManager) {
     const g = this.gorge;
     if ((this.since += dt) > 1.2 && this.since - dt <= 1.2) game.hud.toast('*Fly into the gold ring* to start the race');
-    if (g.s < START - 3) return;
+    const from = this.was;
+    this.was = g.s;
+    if (from > START || g.s < START) return; // only over the line itself, and through the ring that stands on it
+    if (Math.hypot(g.a, g.b - 11) > RING) return void (this.missed || ((this.missed = true), game.hud.toast('*Fly through the gold ring* to start the race')));
     this.state = 'grid';
     g.held = true;
     g.grip = 0;
@@ -409,12 +425,12 @@ export class Sandhenge {
       k = game.skiff;
     for (const d of this.wastes.devils) {
       const ds = d.s - g.s;
-      if (Math.abs(ds) < 130 && Math.random() < dt * 34) {
+      if (Math.abs(ds) < 170 && Math.random() < dt * 40) {
         const p = g.place(d.s, d.a, 1, _p),
           t = rand(TAU);
-        this.fx.puff(p.x + Math.cos(t) * 5, p.y, p.z + Math.sin(t) * 5, -Math.sin(t) * 22, rand(5, 20), Math.cos(t) * 22, rand(0.5, 1), rand(1, 2), 0.92, 0.66, 0.36);
+        this.fx.puff(p.x + Math.cos(t) * 14, p.y, p.z + Math.sin(t) * 14, -Math.sin(t) * 34, rand(6, 26), Math.cos(t) * 34, rand(0.6, 1.2), rand(2, 4.5), 0.92, 0.66, 0.36);
       }
-      if (d.rest > 0 || g.aside || this.state === 'grid' || Math.abs(ds) > 7 || Math.abs(d.a - g.a) > 11 || g.b > 42) continue;
+      if (d.rest > 0 || g.aside || this.state === 'grid' || Math.abs(ds) > 9 || Math.abs(d.a - g.a) > WHIRL.r || g.b > WHIRL.tall) continue;
       d.rest = 3;
       const dir = Math.sign(g.a - d.a) || 1;
       k.rollT = CFG.rollTime;
@@ -478,7 +494,7 @@ export class Sandhenge {
   }
   /** How loud the wind is where the ship is, 0 to 1. */
   loud(s: PlayerSkiff) {
-    return smooth(20, 95, s.speed);
+    return Math.min(1, 0.7 * smooth(20, 95, s.speed) + 0.55 * GUST.value);
   }
 }
 const _p = new THREE.Vector3();

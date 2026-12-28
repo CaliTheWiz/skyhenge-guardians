@@ -12,26 +12,22 @@ import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
 import type { GameManager } from './main';
 import type { Raiders } from './raiders';
-import type { Strata } from './strata';
 import type { VFXPool } from './world';
 
 type V3 = readonly [number, number, number];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Where it strikes, and how: the tail with the side it comes out on, or both claws. */
 const STRIKES: readonly (readonly [s: number, kind: 'tail' | 'claws', side: 1 | -1])[] = [
-  [2050, 'tail', 1],
-  [3190, 'tail', -1],
-  [3560, 'claws', 1],
+  [3600, 'tail', -1],
   [4880, 'tail', 1],
-  [7820, 'claws', 1],
-  [8160, 'tail', -1],
-  [8520, 'claws', 1],
+  [7690, 'claws', 1],
+  [8330, 'tail', -1],
+  [8560, 'claws', 1],
 ];
 /** Stretches where it swims just under the sand, ahead of you. */
 const SWIMS: readonly (readonly [from: number, to: number])[] = [
-  [430, 1200],
-  [3080, 3700],
-  [7560, 8440],
+  [3010, 3470],
+  [7860, 8230],
 ];
 const BIG = 1.9, // how much larger it looks when it goes by before the race
   LINKS = 23,
@@ -64,7 +60,7 @@ export class Sting {
   private readonly tail: THREE.InstancedMesh;
   private readonly barb: THREE.Group;
   private readonly claws: THREE.Group[];
-  private readonly wave: THREE.Group;
+  /** The plates of its back, front first. */
   private readonly fins: THREE.Object3D[] = [];
   private readonly curve = new THREE.CubicBezierCurve3(V(), V(), V(), V());
   private next = 0;
@@ -80,7 +76,6 @@ export class Sting {
 
   constructor(
     private readonly g: Gorge,
-    strata: Strata,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
   ) {
@@ -118,28 +113,15 @@ export class Sting {
       o.add(hard(c), new THREE.Mesh(smoothed(q), flesh));
       return o;
     });
-    // the wave: a long back of sand with plates down the middle of it
-    this.wave = new THREE.Group();
-    const back = new THREE.SphereGeometry(1, 28, 10, 0, TAU, 0, Math.PI / 2),
-      p = back.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i),
-        r = 1 + 0.5 * (1 - y) ** 2;
-      p.setXYZ(i, p.getX(i) * r * 12, y * y * (3 - 2 * y) * 6.4 - 0.6, p.getZ(i) * r * 24);
-    }
-    back.computeVertexNormals();
-    this.wave.add(new THREE.Mesh(strata.plain(back), strata.rock));
+    // the plates that stand out of the sand over its back
     for (let i = 0; i < 6; i++) {
       const b = carving(60 + i),
         k = 1 - Math.abs(i - 2.2) * 0.17;
       plate(b, [[-3.6 * k, 0], [3.6 * k, 0], [2.2 * k, 5 * k], [0, 8.4 * k], [-2.2 * k, 5 * k]], M(0, 0, 0, 0.5), { deep: 0.9, rim: 0.4, colour: i % 2 ? REGALIA.plate : REGALIA.lit });
       const m = hard(b);
-      m.position.set(0, 3.4 - Math.abs(i - 2.5) * 0.7, -12 + i * 5.4);
       this.fins.push(m);
-      this.wave.add(m);
     }
-    this.wave.rotation.order = 'YXZ';
-    for (const o of [this.tail, this.barb, this.wave, ...this.claws]) {
+    for (const o of [this.tail, this.barb, ...this.fins, ...this.claws]) {
       o.visible = false;
       g.root.add(o);
     }
@@ -152,8 +134,7 @@ export class Sting {
     this.g.surf = this.rumble = 0;
     this.pass.t = -1;
     this.pass.been = false;
-    this.wave.scale.setScalar(1);
-    for (const o of [this.tail, this.barb, this.wave, ...this.claws]) o.visible = false;
+    for (const o of [this.tail, this.barb, ...this.fins, ...this.claws]) o.visible = false;
   }
   private dust(s: number, a: number, r: number, n: number, up: number) {
     const p = this.g.place(s, a, 0.5, _a);
@@ -192,14 +173,7 @@ export class Sting {
     p.s += run * dt;
     p.a += side * dt;
     this.w.s = -1;
-    Object.assign(g.hump, { s: p.s, a: p.a, up, big: BIG });
-    const c = { ...g.at(p.s) },
-      o = this.wave;
-    o.visible = true;
-    o.scale.setScalar(BIG);
-    g.place(p.s, p.a, lerp(-18, 0, up) + g.main.bank(c, p.a), o.position);
-    o.rotation.set(-Math.atan(c.slope), c.yaw - Math.atan2(side, run), 0);
-    this.fins.forEach((f, i) => (f.rotation.z = Math.sin(t * 5 - i * 0.8) * 0.16));
+    this.back(p.s, p.a, side / run, up, BIG, t);
     for (let i = 0; i < 3; i++) this.dust(p.s + rand(-50, 8), p.a + rand(-22, 22), 5, 1, 22);
     // the tail comes up over its back, curled, and looks round
     const tip = smooth(1, 2.1, t) * (1 - smooth(long - 1.7, long - 0.7, t)),
@@ -220,15 +194,40 @@ export class Sting {
     game.rig.shake(0.05 + 0.12 * at);
     if (t < long) return;
     p.t = -1;
-    g.hump.up = 0;
-    g.hump.big = 1;
+    this.under();
     this.rumble = 1;
-    o.scale.setScalar(1);
-    o.visible = this.tail.visible = this.barb.visible = false;
+    this.tail.visible = this.barb.visible = false;
     g.place(-10, 0, 0, _a);
     this.audio.roar(true);
     game.rig.shake(0.5);
     this.dust(-10, 0, 40, 60, 30);
+  }
+  /** Pushes the sand up at a place on the course. */
+  private heave(i: number, s: number, a: number, r: number, h: number) {
+    this.g.place(s, a, 0, _s);
+    this.g.mounds[i].set(_s.x, _s.z, r, h);
+  }
+  /** Its back, going by just under the sand: the sand stands up over it and closes behind it, and the plates cut through.
+      `drift` is how far it goes sideways for each metre forward. */
+  private back(s: number, a: number, drift: number, up: number, big: number, t: number) {
+    const g = this.g;
+    this.heave(0, s - 6 * big, a - drift * 6 * big, 25 * big, 6.8 * up * big ** 0.6);
+    this.heave(1, s - 30 * big, a - drift * 30 * big, 24 * big, 4.4 * up * big ** 0.6);
+    this.fins.forEach((f, i) => {
+      const at = s + (3 - i * 5.6) * big,
+        x = a - drift * (i * 5.6 - 3) * big + Math.sin(t * 3 - i * 0.7) * 1.6 * big,
+        c = g.at(at),
+        yaw = c.yaw + Math.atan(drift) * -1 + Math.cos(t * 3 - i * 0.7) * 0.16;
+      g.place(at, x, g.main.bank(c, x), f.position);
+      f.position.y += g.swell(f.position.x, f.position.z) - (2.6 + 9 * (1 - up)) * big;
+      f.rotation.set(0, yaw, Math.sin(t * 5 - i * 0.8) * 0.14, 'YXZ');
+      f.scale.setScalar(big);
+      f.visible = up > 0.03;
+    });
+  }
+  private under() {
+    for (const f of this.fins) f.visible = false;
+    this.g.mounds[0].w = this.g.mounds[1].w = 0;
   }
   /** Sets the links of the tail along its curve. `each` is told about every one. */
   private pose(each?: (at: THREE.Vector3, r: number) => void) {
@@ -314,6 +313,10 @@ export class Sting {
       if (Math.random() < dt * 26) this.dust(n.s, n.a, 5, 1, 7);
     }
     if (n.t - dt < up * 0.35 && n.t >= up * 0.35) this.dust(n.s, foot, 9, 30, 38);
+    // the sand stands up where it is coming, breaks open round the tail, and is beaten down where the sting lands
+    const swelling = smooth(0, up * 0.35, n.t) * (1 - 0.55 * smooth(up * 0.35, up * 0.6, n.t)) * (1 - smooth(end - 0.7, end, n.t));
+    this.heave(2, n.s, foot, 19, 8 * swelling);
+    this.heave(3, n.s, n.a, 9, n.t < hit ? 1.6 * smooth(up * 0.4, up, n.t) : -2 * (1 - smooth(stay, end, n.t)));
     const q = this.curve;
     g.place(n.s, foot, -9, q.v0);
     g.place(n.s + 4, foot + n.side * 12 * rise, -9 + 58 * rise, q.v1);
@@ -322,6 +325,8 @@ export class Sting {
     this.tail.visible = this.barb.visible = true;
     this.pose((at, r) => {
       if (n.t > up * 0.8 && n.t < stay + 0.4) this.touch(at, r, game, raiders);
+      // it comes up full of sand, which runs off it
+      if (n.t < hit + 0.5 && Math.random() < dt * 7) this.fx.puff(at.x + rand(-r, r), at.y, at.z + rand(-r, r), rand(-2, 5), rand(-16, -5), rand(-2, 5), rand(0.7, 1.4), rand(1, 2.4), 0.86, 0.6, 0.34);
     });
     if (n.t > up && n.t < stay + 0.2) this.touch(_a, 4.6, game, raiders);
     if (n.t - dt < hit && n.t >= hit) {
@@ -333,6 +338,7 @@ export class Sting {
     }
     if (n.t > end) {
       this.now = null;
+      g.mounds[2].w = g.mounds[3].w = 0;
       this.tail.visible = this.barb.visible = false;
     }
   }
@@ -351,6 +357,7 @@ export class Sting {
       _q.setFromEuler(_e.set(0, c.yaw, 0));
       o.quaternion.setFromEuler(_e.set(0, 0, k * lerp(-0.36, 0.1, close))).premultiply(_q);
       o.visible = true;
+      this.heave(4 + i, n.s, a, 17, 6.4 * smooth(0, up * 0.3, n.t) * (1 - 0.5 * smooth(up * 0.3, up * 0.7, n.t)) * (1 - smooth(end - 0.5, end, n.t)));
       if (n.t > up * 0.5 && n.t < stay + 0.3)
         for (const [x, y] of [[2, 1], [2.6, 8], [0.5, 15], [-6, 20]]) {
           g.place(n.s, a + k * x, lerp(-26, 0, rise) + y, _a);
@@ -367,6 +374,7 @@ export class Sting {
     }
     if (n.t > end) {
       this.now = null;
+      g.mounds[4].w = g.mounds[5].w = 0;
       for (const o of this.claws) o.visible = false;
     }
   }
@@ -389,11 +397,9 @@ export class Sting {
     w.up = damp(w.up, w.s > 0 && !over ? 1 : 0, over ? 4 : 2, dt);
     g.surf = damp(g.surf, 0, 4, dt);
     if (w.s < 0) return;
-    g.hump.up = w.up;
     if (over && w.up < 0.03) {
-      g.hump.up = 0;
+      this.under();
       w.s = -1;
-      this.wave.visible = false;
       if (on) this.swim++; // once in each stretch
       return;
     }
@@ -401,13 +407,7 @@ export class Sting {
     const c = { ...g.at(w.s) };
     w.s += (over ? 60 : Math.max(40, k.speed + clamp((w.t < 3.4 ? 46 : 0) - gap, -26, 30))) * dt;
     w.a = damp(w.a, lerp(Math.sin(w.t * 0.9) * c.w * 0.4, clamp(g.a, -c.w, c.w), 0.6), 1.6, dt); // it comes most of the way to you
-    const o = this.wave;
-    o.visible = true;
-    g.hump.s = w.s;
-    g.hump.a = w.a;
-    g.place(w.s, w.a, lerp(-9, 0, w.up), o.position);
-    o.rotation.set(-Math.atan(c.slope), c.yaw + Math.cos(w.t * 0.9) * -0.25, 0);
-    this.fins.forEach((f, i) => (f.rotation.z = Math.sin(w.t * 5 - i * 0.8) * 0.16));
+    this.back(w.s, w.a, Math.cos(w.t * 0.9) * 0.22, w.up, 1, w.t);
     if (Math.random() < dt * 50) this.dust(w.s + rand(-26, 4), w.a + rand(-12, 12), 3, 1, 13);
     if ((this.purr += dt) > 0.5 && !this.now && gap < 120) {
       this.purr = 0;

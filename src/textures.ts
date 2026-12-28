@@ -9,6 +9,7 @@ export const TIME = { value: 0 }; // simulation clock: freezes with the game
 export const ECL = { value: 0 }; // 0 golden hour, 1 eclipse
 export const DEEP = { value: 0 }; // 0 above the clouds, 1 in the canyon
 export const HEAT = { value: 0 }; // how hot the air is at the lens: 0 just under the clouds, 1 over the lava
+export const GUST = { value: 0 }; // how hard the desert wind blows just now, 0 to 1
 export const RISE = { value: 0 }; // metres the canyon's ash and embers have climbed so far
 export const SUN = new THREE.Vector3(-0.52, 0.27, -0.81).normalize();
 
@@ -196,8 +197,14 @@ export const GL_SKY = /* glsl */ `
   vec3 sandBase(vec3 d){
     float h = max(d.y, 0.0), s = dot(normalize(d.xz + 1e-5), normalize(SUN_DIR.xz)) * .5 + .5, a = max(dot(d, SUN_DIR), 0.);
     s *= s;
-    vec3 c = mix(mix(${rgb(PALETTE.desert.horizonFar)}, ${rgb(PALETTE.desert.horizonSun)}, s), mix(${rgb(PALETTE.desert.midFar)}, ${rgb(PALETTE.desert.midSun)}, s), smoothstep(0., .26, h));
-    return mix(c, ${rgb(PALETTE.desert.zenith)}, smoothstep(.12, .8, h)) + vec3(1., .72, .36) * (pow(a, 7.) * .16 + pow(a, 48.) * .2);
+    vec3 c = mix(mix(${rgb(PALETTE.desert.horizonFar)}, ${rgb(PALETTE.desert.horizonSun)}, s), mix(${rgb(PALETTE.desert.midFar)}, ${rgb(PALETTE.desert.midSun)}, s), smoothstep(0., .34, h));
+    return mix(c, ${rgb(PALETTE.desert.zenith)}, smoothstep(.2, .85, h)) + vec3(1., .62, .26) * (pow(a, 5.) * .16 + pow(a, 30.) * .24);
+  }
+  float sandHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float sandNoise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    return mix(mix(sandHash(i), sandHash(i+vec2(1,0)), f.x), mix(sandHash(i+vec2(0,1)), sandHash(i+vec2(1,1)), f.x), f.y);
   }
   // e is how far the eclipse has got. Below nothing it means the desert, and from -1 to -2 how far under it
   vec3 skyBase(vec3 d, float e){
@@ -265,6 +272,15 @@ Object.assign(THREE.ShaderChunk, {
     gl_FragColor.rgb *= mix(vec3(1.), mix(vec3(.38,.32,.52), vec3(1.02,.50,.53), heatAt(fogY)), shade);
     vec3 fogDir = vFogRay / max(fogD, 1e-4);
     vec3 fogTone = skyBase(fogDir, fogColor.r);
+    if (fogColor.r < 0.) {
+      // the desert's haze is sand, and comes over in clouds. fogColor.b is the time there
+      vec3 at = vFogRay + cameraPosition;
+      vec2 drift = at.xz - vec2(.75, .66) * fogColor.b * 34.;
+      float billow = sandNoise(drift * .0085 + at.y * .011) * .6 + sandNoise(drift * .027 - at.y * .02 + 7.) * .4, open = clamp(2. + fogColor.r, 0., 1.);
+      billow = mix(.5, billow, open);
+      fogFactor = 1. - exp(-fogDensity * fogDensity * fogD * fogD * (.35 + 1.5 * billow * billow * 1.6));
+      fogTone *= 1. + (billow - .5) * .5 * exp(-fogD * .003) * open;
+    }
     float fogDeep = max(fogColor.g, shade*.75);
     if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r, (heatAt(cameraPosition.y) + heatAt(fogY)) * .5), fogDeep);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTone, fogFactor);
@@ -292,19 +308,53 @@ export const skyMaterial = () =>
       ${GL_NOISE}
       uniform float uTime, uSun, uEcl, uDeep, uHot, uSand;
       varying vec3 vD;
+      float vn3(vec3 p){ float i = floor(p.z), f = p.z - i; f = f*f*(3.-2.*f); return mix(vn(p.xy + i * 37.17), vn(p.xy + (i + 1.) * 37.17), f); }
+      /** The desert's sky: a bank of sand that stands all round, dunes in front of it, and torn clouds of more sand racing over. */
+      vec3 storm(vec3 d, float a){
+        vec3 c = sandBase(d);
+        float t = uTime, h = d.y, glow = pow(a, 3.);
+        vec3 w = vec3(.75, 0., .66), round = normalize(vec3(d.x, 0., d.z) + 1e-5);
+        // overhead, along the wind, and fast
+        if (h > .02) {
+          vec2 p = d.xz / (h + .13), q = vec2(dot(p, vec2(.75, .66)), dot(p, vec2(.66, -.75)));
+          float warp = vn(q * .7 - vec2(t * .10, 0.));
+          float n = vn(vec2(q.x * .75 - t * .22, q.y * 1.9 + warp * 1.6)) * .5 + vn(vec2(q.x * 1.7 - t * .42, q.y * 4.6 + warp * 2.2)) * .3 + vn(vec2(q.x * 3.4 - t * .8, q.y * 11.)) * .2;
+          vec3 body = mix(vec3(.27, .185, .135), vec3(.92, .60, .32), smoothstep(.3, .74, n)) * (.72 + .75 * glow);
+          c = mix(c, body, smoothstep(.02, .26, h) * .86);
+          c = mix(c, vec3(.60, .62, .56) + glow * vec3(.6, .36, .1), smoothstep(.40, .22, n) * smoothstep(.3, .75, h) * .5); // a rag of clear sky
+        }
+        // the bank: heads of cloud piled on each other, lit from the sun's side
+        vec3 s = round * 3.1 - w * t * .035 + vec3(0., 0., h * 1.7);
+        float top = .13 + .30 * vn3(s) + .10 * vn3(s * 2.7 + 4.);
+        if (h < top + .06 && h > -.05) {
+          vec3 q = vec3(round.x * 5.2, round.z * 5.2, h * 9.) - vec3(w.x, w.z, .35) * t * .10;
+          float n = vn3(q) * .52 + vn3(q * 2.1 + 3.) * .29 + vn3(q * 4.6 + 9.) * .19, up = vn3(q + vec3(0., 0., .55)) * .52 + vn3(q * 2.1 + 3. + vec3(0., 0., .7)) * .29;
+          float lit = clamp((n - up) * 1.7 + .32 + glow * .5, 0., 1.);
+          vec3 body = mix(vec3(.33, .205, .125), vec3(.98, .64, .34), lit) * (.8 + .5 * glow);
+          float k = smoothstep(top + .05, top - .03, h + (n - .5) * .16) * smoothstep(-.02, .10, h);
+          c = mix(c, body, k * .85);
+        }
+        // the furthest dunes
+        for (int i = 0; i < 3; i++) {
+          float f = float(i), ridge = (.105 - f * .03) * (.35 + 1.1 * vn3(round * (2.3 + f * 1.5) + f * 11.)) + .012 * vn3(round * 17. + f * 5.);
+          vec3 tone = sandBase(normalize(vec3(d.x, .02, d.z))) * (.93 - f * .035);
+          c = mix(c, tone, smoothstep(ridge + .0035, ridge - .0035, h) * .9);
+        }
+        return c;
+      }
       void main(){
         vec3 d = normalize(vD);
         vec3 c = skyBase(d, uSand > .5 ? -1. : uEcl);
         float a = max(dot(d, SUN_DIR), 0.);
-        if (d.y > 0.) {
+        if (d.y > 0. && uSand < .5) {
           vec2 p = d.xz / (d.y + .16);
           float w = fbm(p * vec2(1.1, 2.6) + uTime * .006 + fbm(p * 2.) * .9);
           float cl = smoothstep(.50, .80, w) * smoothstep(0., .16, d.y) * smoothstep(1.1, .3, d.y);
           vec3 lit = mix(vec3(.78,.44,.48), vec3(1.25,.74,.42), pow(a, 3.) * .7 + .25);
           lit = mix(lit, mix(vec3(.07,.05,.17), vec3(.46,.11,.26), pow(a, 3.)), uEcl);
-          if (uSand > .5) lit = mix(vec3(.72,.70,.64), vec3(1.25,1.02,.70), pow(a, 3.) * .7 + .25);
           c = mix(c, lit, cl * .62);
         }
+        if (uSand > .5) c = storm(d, a);
         // sun disc: its own little shader with limb shading, drifting granulation, haze bars and a turning corona
         vec3 sx = normalize(cross(vec3(0.,1.,0.), SUN_DIR)), sy = cross(SUN_DIR, sx);
         vec2 q = vec2(dot(d, sx), dot(d, sy)) / .086;
@@ -318,6 +368,7 @@ export const skyMaterial = () =>
           body = mix(body, vec3(.92,.42,.25), bars*.8);
           float rays = .55 + .45*vn(vec2(sa*5. + uTime*.07, 3.)) * vn(vec2(sa*11. - uTime*.05, 9.));
           vec3 cor = vec3(.80,.36,.12) * exp(-max(sr-1., 0.)*1.9) * rays * .62 + vec3(1.2,.62,.22) * exp(-abs(sr-1.)*22.) * .5;
+          if (uSand > .5) { body = mix(c, vec3(1.9, 1.38, .82), .55 + .3 * limb); cor *= .5; } // all that the storm lets through
           c += uSun * mix(cor * (1.-uEcl), vec3(0.), disc);
           c = mix(c, body, disc * uSun);
           // the moon slides across; at totality only the streaming corona and one bead of light remain

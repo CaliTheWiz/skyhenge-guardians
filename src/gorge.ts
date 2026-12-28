@@ -16,23 +16,28 @@ import type { PlayerSkiff } from './entities';
     stopping it. */
 type Stretch = readonly [long: number, bend: number, y: number, w: number, h: number, run: number, cave?: 1];
 const LINE: readonly Stretch[] = [
-  [76, 0, 94, 90, 10, 80], // before the line, where nothing counts yet: over the crest of a dune
-  [320, 0, 66, 116, 10, 80],
-  [360, 0, 62, 116, 10, 80],
+  [224, 0, 96, 60, 26, 66], // behind where you arrive: only there to be looked back at
+  [76, 0, 94, 60, 26, 66], // before the line, where nothing counts yet: over the crest of a dune
+  [320, 0, 66, 64, 26, 66],
+  [360, 0, 62, 60, 26, 64],
   [140, 0, 62, 44, 14, 26],
   [120, 0, 62, 44, 14, 26], // between the stands
-  [200, 0, 60, 60, 12, 60],
-  [420, 1.1, 64, 72, 10, 70], // the flats
-  [460, -1.7, 54, 64, 14, 60],
-  [300, 0.6, 72, 60, 10, 60],
+  [200, -0.4, 60, 42, 20, 52], // the valley between the dunes
+  [210, 1.5, 72, 38, 26, 62],
+  [210, -0.7, 58, 42, 24, 58],
+  [230, -1.3, 50, 38, 26, 62],
+  [230, 1.2, 68, 42, 24, 58],
+  [300, -0.3, 74, 46, 22, 54],
   [260, 0, 58, 46, 62, 12], // the mesa closes in, with a door in it straight ahead
   [240, -1.6, 52, 28, 72, 6],
   [260, 0.8, 40, 24, 82, 6],
   [320, 2.1, 52, 26, 70, 6], // round the back of it
   [240, -1.3, 56, 28, 60, 8],
-  [200, -0.1, 60, 56, 12, 50],
-  [560, 1.1, 62, 78, 10, 70], // needles of rock, and the first cracks
-  [260, -1, 60, 70, 12, 60],
+  [200, 0.2, 60, 44, 20, 50],
+  [190, -0.9, 70, 40, 26, 62], // needles of rock, and the back of something under the sand
+  [190, 1.4, 56, 42, 26, 62],
+  [180, 0.3, 66, 46, 24, 58], // the first cracks
+  [260, -1, 60, 50, 22, 56],
   [170, 0, -6, 44, 56, 6, 1], // the ground gives way
   [130, 0, -14, 46, 54, 6, 1],
   [300, 1.6, -20, 40, 52, 5, 1],
@@ -48,14 +53,18 @@ const LINE: readonly Stretch[] = [
   [240, 1.8, 32, 21, 76, 5],
   [260, -1.7, 16, 22, 82, 5],
   [260, 1.4, 34, 24, 64, 7],
-  [220, 0, 50, 60, 14, 50],
-  [500, 0.8, 54, 80, 10, 70], // everything it has left, out in the open
-  [420, -0.6, 50, 60, 12, 60],
+  [220, 0, 50, 42, 20, 50],
+  [170, -1.1, 64, 40, 26, 62], // everything it has left, out in the open
+  [170, 1.5, 46, 42, 26, 62],
+  [160, 0.4, 60, 46, 24, 60],
+  [210, -1.3, 48, 42, 24, 58],
+  [210, 0.7, 52, 42, 22, 56],
   [260, 0, 50, 46, 16, 30],
-  [220, 0, 50, 70, 16, 40],
+  [220, 0, 50, 60, 20, 50],
+  [280, 0, 50, 60, 26, 66], // past the end: only there to be looked at
 ];
 const STEP = 4,
-  BACK = 896, // how much of it lies before the line. A whole number of strata.ts's rows as well
+  BACK = 1120, // how much of it lies before the line. A whole number of strata.ts's rows as well
   START_Z = 9800;
 /** Where you arrive, the line, the gate, and the ring that starts the race again. */
 export const HULL = 1.7,
@@ -95,7 +104,6 @@ const hole = (a0: number, a1: number, b0: number, b1: number, slit = false): Hol
 const over = (b: number) => hole(-999, 999, b, 999);
 const UP = 999;
 const WALLS: readonly Barrier[] = [
-  { s: 610, deep: 4, tall: 22, holes: [hole(-3.4, 3.4, 0, 18, true), hole(20, 44, 0, UP), hole(-58, -34, 0, UP), over(22)] },
   { s: 1424, deep: 4, tall: 26, holes: [hole(-15, -8.4, 0, 21, true), hole(16, 40, 0, UP), over(26)] },
   { s: 2140, deep: 5, holes: [hole(-10, -3.6, 3, 36, true), hole(3, 18, 6, 32)] },
   { s: 2520, deep: 5, holes: [hole(4.6, 11, 3, 36, true), hole(-19, -4, 13, 38)] },
@@ -107,7 +115,7 @@ const WALLS: readonly Barrier[] = [
   { s: 8010, deep: 4, tall: 24, holes: [hole(8, 14.4, 0, 19, true), hole(-38, -14, 0, UP), hole(40, 66, 0, UP), over(24)] },
 ];
 /** Arches: where, and how far apart their posts are if not the whole width. */
-const ARCHES: readonly (readonly [s: number, half?: number])[] = [[170], [860, 26], [1700], [1960], [2350], [2850], [2960, 30], [3300, 24], [4330], [5080], [6110, 24], [6450], [6660], [6930], [7300], [7700, 30], [8380, 28]];
+const ARCHES: readonly (readonly [s: number, half?: number])[] = [[190], [860, 26], [1700], [1960], [2350], [2850], [2960, 30], [3300, 24], [4330], [5080], [6110, 24], [6450], [6660], [6930], [7300], [7700, 30], [8380, 28]];
 export const UNDER = 27,
   BEAM = 5; // the clear height under an arch's lintel, and how thick that is
 
@@ -122,10 +130,6 @@ export interface Pillar {
 }
 /** Columns that come down across the way: where, and the side they stand on. */
 const LOGS: readonly (readonly [s: number, side: 1 | -1])[] = [
-  [2215, -1],
-  [2280, 1],
-  [2420, -1],
-  [2620, 1],
   [6810, -1],
   [6880, 1],
   [7030, -1],
@@ -135,21 +139,19 @@ export const LOG = { r: 3.1, near: 185, fall: 1.35 } as const;
 /** Teeth of the cavern's roof that come down: where across, and whether they wait for somebody to shoot them. */
 const DROPS: readonly (readonly [s: number, a: number, gem?: 1])[] = [
   [4190, -14],
-  [4246, 12],
   [4300, 0, 1],
   [4420, 16],
-  [4480, -12],
   [4560, 3, 1],
   [4800, -26],
   [4850, 22],
   [4900, -4, 1],
   [5030, 12],
-  [5140, -10],
   [5200, 8],
   [5370, -9],
-  [5430, 10],
   [5500, 0, 1],
 ];
+/** Where the storm stands across the way until the race begins. */
+export const BAR = 128;
 /** Rib cages to fly through: from where, how many pairs, and how far apart the feet are. */
 export const RIBS: readonly { s: number; n: number; half: number; tall: number }[] = [
   { s: 1190, n: 8, half: 27, tall: 32 },
@@ -163,6 +165,8 @@ export const WRECKS: readonly (readonly [s: number, a: number, turn: number])[] 
   [3330, -96, -0.7],
   [8290, 88, 2.4],
 ];
+/** How many places the sand can be pushed up in at once. */
+export const MOUNDS = 6;
 export const DROP = { r: 4.4, long: 26, near: 190, fall: 0.95 } as const;
 /** The two ways that leave the line and come back to it. */
 const WAYS: readonly { from: number; to: number; w: number; h: number; run: number; sag: number }[] = [
@@ -214,11 +218,11 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const COLS = ['x', 'y', 'z', 'yaw', 'w', 'h', 'run', 'cave'] as const;
 type Column = (typeof COLS)[number];
 
-/** The dunes away from the line, by where in the world you are. */
-export const dune = (x: number, z: number) => {
-  const crest = (u: number, v: number) => 1 - Math.abs(noise2(u, v) * 2 - 1);
-  return LAND - 5 + 11 * crest(x * 0.0061 + z * 0.0024, z * 0.0098) ** 1.6 + 4 * crest(x * 0.017 + 9, z * 0.026 + x * 0.006) - 2 * noise2(x * 0.05, z * 0.05);
-};
+/** The small dunes away from the line, by where in the world you are. */
+const dune = (x: number, z: number) => LAND - 5 + 11 * crest(x * 0.0061 + z * 0.0024, z * 0.0098) ** 1.6 + 4 * crest(x * 0.017 + 9, z * 0.026 + x * 0.006) - 2 * noise2(x * 0.05, z * 0.05);
+/** And the great ones that stand further out. They run across the wind, and shut the view in on every side. */
+const great = (x: number, z: number) => 78 * crest(x * 0.0031 + z * 0.0011 + 3 * noise2(x * 0.0012, z * 0.0016), z * 0.0021 - x * 0.0008) ** 1.8 + 26 * crest(x * 0.0074 - z * 0.003 + 5, z * 0.0062) ** 1.5;
+const crest = (u: number, v: number) => 1 - Math.abs(noise2(u, v) * 2 - 1);
 
 /** One line through the desert, as rows of numbers every few metres. */
 export class Lane {
@@ -289,6 +293,16 @@ export class Lane {
   }
 }
 
+interface Mark {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly r: number;
+  readonly s: number;
+}
+const CELL = 128,
+  WIDE = 330; // how far from the line's sides the great dunes are as high as they get
+
 export class Gorge {
   readonly root = new THREE.Group();
   readonly main: Lane;
@@ -308,6 +322,8 @@ export class Gorge {
   /** Held on the line until the start, and how firmly: a ship that has just come in is let run out and brought to its place. */
   held = true;
   grip = 1;
+  /** The storm stands across the way, and nobody gets past it. */
+  barred = false;
   /** How much the floor has tipped the view, still to be handed on. */
   nod = 0;
   /** What the ship has just flown into or through, for sand.ts to answer. */
@@ -316,13 +332,16 @@ export class Gorge {
   /** How much of a push the raiders' slipstream gives, 0 to 1, and riding the sand that the scorpion throws up. */
   tow = 0;
   surf = 0;
-  /** The wave of sand over the scorpion's back: where it is, and how much of it is out. */
-  readonly hump = { s: 0, a: 0, up: 0, big: 1 };
+  /** Where the sand itself is pushed up from below: x, z, how far out it reaches and how high. The ground's shader has the same. */
+  readonly mounds = Array.from({ length: MOUNDS }, () => new THREE.Vector4(0, 0, 1, 0));
   /** Ready to be thrown upward, metres a second. */
   toss = 0;
   onFall: (l: { x: number; y: number; z: number }, what: 'cracks' | 'column' | 'tooth', drop?: Drop) => void = () => {};
   private tipped = 0;
-  private readonly rough: { x: number; z: number; r: number; s: number }[] = [];
+  /** The open parts of the line every few metres, and the parts with rock overhead. */
+  private readonly rough: Mark[] = [];
+  private readonly under: Mark[] = [];
+  private readonly cells = new Map<number, Mark[]>();
 
   constructor() {
     this.main = this.survey();
@@ -330,9 +349,27 @@ export class Gorge {
     this.long = this.main.long;
     for (let s = this.main.s0; s <= this.long; s += 16) {
       const c = this.main.at(s);
-      if (s < PIT.s0 + 60 || s > ROOF.s1 - 10) this.rough.push({ x: c.x, z: c.z, r: c.w + c.run, s });
+      if (s < ROOF.s0 + 4 || s > ROOF.s1 - 10) this.rough.push({ x: c.x, y: c.y, z: c.z, r: c.w + c.run, s });
+      else this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 40, s });
+    }
+    for (const q of this.rough) {
+      const n = Math.ceil((q.r + WIDE) / CELL),
+        i = Math.floor(q.x / CELL),
+        j = Math.floor(q.z / CELL);
+      for (let u = -n; u <= n; u++)
+        for (let v = -n; v <= n; v++) {
+          const k = (i + u) * 4096 + j + v,
+            l = this.cells.get(k);
+          if (l) l.push(q);
+          else this.cells.set(k, [q]);
+        }
     }
     this.ways = WAYS.map(w => this.cut(w));
+    for (const w of this.ways)
+      for (let s = 40; s < w.long - 40; s += 12) {
+        const c = w.at(s);
+        this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 34, s: -1 });
+      }
     this.main.barriers.push(
       ...WALLS,
       ...ARCHES.map(([s, half]) => {
@@ -393,7 +430,7 @@ export class Gorge {
       col.z[i] = col.z[i - 1] - Math.cos(a) * STEP;
       // the flats roll
       const s = i * STEP - BACK,
-        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-800, -640, s) * smooth(-150, -320, s) : smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s));
+        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-1000, -640, s) * smooth(-150, -320, s) : smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s));
       col.y[i] += flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1));
     }
     // the line itself is where the numbers start
@@ -450,14 +487,13 @@ export class Gorge {
       };
     const bare = (s: number) => RIBS.some(r => s > r.s - 40 && s < r.s + r.n * RIB_GAP + 20);
     for (const [from, to, gap, kind] of [
-      [420, 1560, 74, 'spire'],
-      [3040, 3420, 44, 'spire'],
-      [3420, 3800, 70, 'spire'],
+      [620, 1560, 190, 'spire'],
+      [3040, 3800, 110, 'spire'],
       [4060, 4180, 46, 'tooth'],
       [4340, 4620, 50, 'tooth'],
       [5010, 5260, 52, 'tooth'],
       [5330, 5560, 54, 'tooth'],
-      [7640, 8480, 78, 'spire'],
+      [7640, 8480, 170, 'spire'],
     ] as const)
       for (let s = from, k = 0; s < to; s += gap * (0.75 + rng() * 0.5), k++) {
         const c = m.at(s),
@@ -516,10 +552,43 @@ export class Gorge {
         put(L, s, o.a, o.b);
       }
   }
-  /** Whether a spot is clear of the open parts of the line, by `pad` metres. Parts within `near` metres of `s` don't count. */
-  clear(x: number, z: number, pad: number, s = -1e6, near = 0) {
-    for (const q of this.rough) if (Math.abs(q.s - s) > near && (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2) return false;
-    return true;
+  /** How far it is from a spot to the side of the nearest open part of the line. Below 0 is in it. */
+  room(x: number, z: number) {
+    let d = WIDE;
+    _near = null;
+    for (const q of this.cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? []) {
+      const far = Math.hypot(q.x - x, q.z - z) - q.r;
+      if (far < d) [d, _near] = [far, q];
+    }
+    return d;
+  }
+  /** Whether a spot is clear of the open parts of the line, by `pad` metres. */
+  clear(x: number, z: number, pad: number) {
+    return this.room(x, z) >= pad;
+  }
+  /** Height of the desert away from the line. */
+  land(x: number, z: number) {
+    const d = this.room(x, z);
+    return dune(x, z) + great(x, z) * smooth(40, WIDE, d);
+  }
+  /** The same for the sheet that lies under everything: down out of the way beside the line, which has ground of its own there, and
+      over the top of what is hollow. */
+  bed(x: number, z: number) {
+    const d = this.room(x, z),
+      near = _near as Mark | null;
+    let y = dune(x, z) + great(x, z) * smooth(40, WIDE, d);
+    if (near) y = lerp(Math.min(y, near.y) - 16, y, smooth(64, 165, d));
+    if (d > 60) for (const q of this.under) if ((q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r) y = Math.max(y, q.y + 16);
+    return y;
+  }
+  /** Whether that sheet has to be left open there: in the line itself, and where a way under the ground comes out beside it. */
+  holed(x: number, z: number) {
+    const d = this.room(x, z);
+    return d < 0 || (d < 120 && this.under.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r));
+  }
+  /** Where the middle of the line is, every so often. */
+  get middle(): readonly { readonly x: number; readonly z: number }[] {
+    return [...this.rough, ...this.under];
   }
 
   /* ---------- where things are, on the main line ---------- */
@@ -580,17 +649,18 @@ export class Gorge {
     _h.b = b;
     return _h;
   }
-  /** How far that wave lifts the ground, there. */
-  private swell(L: Lane, s: number, a: number) {
-    const h = this.hump;
-    return L === this.main && h.up > 0.05 ? 6 * h.big * h.up * smooth(1.35, 0.1, Math.hypot((s - h.s) / 24, (a - h.a) / 12) / h.big) : 0;
+  /** How far something underneath has pushed the sand up, there. */
+  swell(x: number, z: number) {
+    let h = 0;
+    for (const m of this.mounds) if (m.w) h += m.w * Math.max(0, 1 - ((x - m.x) ** 2 + (z - m.y) ** 2) / m.z ** 2) ** 2;
+    return h;
   }
   height(x: number, z: number) {
     const L = this.lane,
       s = L.along(x, z, this.u),
       c = L.at(s),
       a = L.side(x, z, c);
-    return c.y + L.bank(c, a) + this.swell(L, s, a);
+    return c.y + L.bank(c, a) + (L === this.main ? this.swell(x, z) : 0);
   }
   roof(x: number, z: number) {
     const L = this.lane,
@@ -741,8 +811,8 @@ export class Gorge {
       }
     }
     // up over the scorpion's back
-    const rise = this.swell(L, at, a);
-    if (rise && b < rise + 3.4) {
+    const rise = main ? this.swell(p.x, p.z) : 0;
+    if (rise > 0.3 && b < rise + 3.4) {
       b = damp(b, rise + 3.4, 14, dt);
       vb = Math.max(vb, slope * go);
     }
@@ -873,13 +943,17 @@ export class Gorge {
       }
     }
     k.edgeTo = edge * (k.steer > 0 ? 1 : -1);
-    if (main && at < L.s0 + 8) {
-      at = L.s0 + 8;
+    if (main && at < IN - 40) {
+      at = IN - 40;
       go = Math.max(go, 0);
     }
-    if (main && at > L.long - 24) {
-      at = L.long - 24;
+    if (main && at > AGAIN + 60) {
+      at = AGAIN + 60;
       go = Math.min(go, 0);
+    }
+    if (main && this.barred && at > BAR - 4) {
+      at = BAR - 4;
+      go = Math.min(go, -12);
     }
     const o = L.at(at);
     p.set(o.x + Math.cos(o.yaw) * a, o.y + b, o.z - Math.sin(o.yaw) * a);
@@ -912,8 +986,9 @@ export class Gorge {
   /* ---------- coming and going ---------- */
   reset() {
     this.jump(START);
-    this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = this.hump.up = 0;
-    this.hump.big = this.grip = 1;
+    this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
+    this.grip = 1;
+    for (const m of this.mounds) m.w = 0;
     this.held = true;
     this.bump = this.through = null;
     for (const l of this.logs) {
@@ -964,6 +1039,7 @@ export class Gorge {
     }
   }
 }
+let _near: Mark | null = null;
 const _h: { lane: Lane; s: number; a: number; b: number } = { lane: null as unknown as Lane, s: 0, a: 0, b: 0 };
 /** A number from 0 to 1 that is always the same for the same place. */
 export const lot = (s: number, k: number) => hash2(Math.round(s * 7) + k * 131, k * 17 + 5);

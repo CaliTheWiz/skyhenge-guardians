@@ -5,6 +5,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, heatAt, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
 import {
   DEEP,
+  GUST,
   HEAT,
   RISE,
   ECL,
@@ -1244,7 +1245,9 @@ export class WorldBuilder {
   dive(y: number) {
     const k = smooth(CFG.seaY + 9, CFG.seaY - 9, y);
     DEEP.value = this.fog.color.g = k;
-    this.fog.density = lerp(this.haze, 0.0042, k);
+    const sand = this.fog.color.r < 0;
+    if (sand) this.fog.color.b = TIME.value % 3600;
+    this.fog.density = lerp(this.haze, 0.0042, k) * (sand ? 0.88 + 0.34 * GUST.value : 1);
     HEAT.value = heatAt(y);
   }
   /** Keeps a share of the grass. The blades were scattered at random, so any share of a patch is spread all over it. */
@@ -2606,12 +2609,22 @@ export class VFXPool {
     this.sparks = pool(720, 11);
     this.sparkM = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ fog: false }), 720);
     // puffs: x y z vx vy vz life max size
-    this.puffs = pool(110, 9);
+    this.puffs = pool(170, 9);
     this.puffM = inst(
       new THREE.IcosahedronGeometry(1, 1),
       new THREE.MeshStandardMaterial({ roughness: 1, emissive: 0x4a3440, transparent: true, opacity: 0.42, depthWrite: false }),
-      110,
+      170,
     );
+    // in the desert there are so many that they have to run into each other: there they have no edge, and none is right at the lens
+    (this.puffM.material as THREE.Material).onBeforeCompile = s => {
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>
+        #ifdef USE_FOG
+          if (fogColor.r < 0.) gl_FragColor.a *= 1.9 * pow(abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2) * smoothstep(3., 12., length(vViewPosition));
+        #endif`,
+      );
+    };
     // shards: x y z vx vy vz life max size qx qy qz qw wx wy wz
     this.shards = pool(260, 16);
     const sg = new THREE.TetrahedronGeometry(1, 0);

@@ -4,15 +4,15 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
-import { AGAIN, BEAM, CRACKS, DROP, GATE, LOG, PIT, ROOF, SHAFT, START, UNDER, dune, lot } from './gorge';
+import { AGAIN, BEAM, CRACKS, DROP, GATE, LOG, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
-import { GL_NOISE, TIME } from './textures';
+import { GL_NOISE, GUST, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Drop, Gorge, Lane, Log } from './gorge';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const SEE = { back: 260, on: 1050 } as const; // metres of the line worth drawing, behind the ship and ahead
+const SEE = { back: 760, on: 900, round: 960 } as const; // metres of the line worth drawing, behind the ship and ahead, and of the desert in every direction. The storm hides the rest
 const TONES = [0xcfae7c, 0xc49d6c, 0xd9bd8e, 0xb98f60];
 const gold = { gold: 1, jitter: 0.1 },
   rough = { rough: 0.45, jitter: 0.14 };
@@ -56,7 +56,7 @@ export class Strata {
   /** Seconds since the ground gave way, or below 0. */
   pitT = -1;
   onPit: (x: number, y: number, z: number) => void = () => {};
-  private readonly parts: { readonly o: THREE.Object3D; readonly s0: number; readonly s1: number }[] = [];
+  private readonly parts: { readonly o: THREE.Object3D; readonly s0: number; readonly s1: number; readonly reach: number }[] = [];
   private readonly glows: Glow[] = [];
   private readonly logs: { l: Log; o: THREE.Object3D }[] = [];
   private readonly teeth: { d: Drop; o: THREE.Object3D }[] = [];
@@ -64,13 +64,15 @@ export class Strata {
   private readonly plates: { at: THREE.Vector3; yaw: number; wait: number; spin: THREE.Vector3 }[] = [];
   private doorway!: THREE.Object3D;
   private readonly crackU = { uAt: { value: 0 }, uTime: TIME };
-  private sheet!: THREE.Mesh;
+  /** The desert away from the line, in squares. */
+  private readonly squares: { readonly o: THREE.Object3D; readonly x: number; readonly z: number }[] = [];
 
   constructor(private readonly g: Gorge) {
     this.crystals();
     this.ground(g.main);
     for (const w of g.ways) this.ground(w);
     this.crust();
+    this.desert();
     this.masonry(g.main);
     for (const w of g.ways) this.masonry(w);
     this.temple(g.ways[0]);
@@ -80,13 +82,13 @@ export class Strata {
     this.cracks();
     this.pit();
     this.wind();
-    this.storm();
     this.gate();
   }
   /** Adds something that is only drawn while the ship is near that part of the line. */
-  add(o: THREE.Object3D, s0: number, s1 = s0) {
+  /** `reach` is how far off it can still be made out through the storm. */
+  add(o: THREE.Object3D, s0: number, s1 = s0, reach = 1e4) {
     this.g.root.add(o);
-    this.parts.push({ o, s0, s1 });
+    this.parts.push({ o, s0, s1, reach });
     return o;
   }
   /** Axes at a point of a line: x to the right, y up from the floor, z back the way you came. */
@@ -103,17 +105,29 @@ export class Strata {
   private rockMaterial() {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.75, vertexColors: true });
     m.onBeforeCompile = s => {
+      s.uniforms.uTime = TIME;
+      s.uniforms.uGust = GUST;
+      s.uniforms.uMound = { value: this.g.mounds };
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aGlow; attribute float aCut; varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut;')
+        .replace('#include <common>', `#include <common>\nattribute vec4 aGlow; attribute float aCut; varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform vec4 uMound[${MOUNDS}];`)
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+          float heave = 0.; vHeave = 0.;
+          #ifndef USE_INSTANCING
+            for (int i = 0; i < ${MOUNDS}; i++) { vec4 m = uMound[i]; vec2 q = (position.xz - m.xy) / m.z; float k = max(0., 1. - dot(q, q)); heave += m.w * k * k; objectNormal.xz += m.w * 4. * k * q / m.z * objectNormal.y; vHeave += k * step(.2, m.w); }
+            objectNormal = normalize(objectNormal);
+          #endif`,
+        )
         .replace(
           '#include <begin_vertex>',
-          `vec3 transformed = position; vAt = position; vUpN = normal; vGlow = aGlow; vCut = aCut;
+          `vec3 transformed = position; transformed.y += heave; vAt = position; vUpN = normal; vGlow = aGlow; vCut = aCut;
           #ifdef USE_INSTANCING
             vAt = (instanceMatrix * vec4(position, 1.)).xyz; vUpN = normalize(mat3(instanceMatrix) * normal);
           #endif`,
         );
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut;\n${GL_NOISE}\nfloat rRough, rSand; vec2 rBump;`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust;\n${GL_NOISE}\nfloat rRough, rSand; vec2 rBump;`)
         .replace(
           '#include <color_fragment>',
           `if (vCut < 0.) discard; // what has none is whole
@@ -132,10 +146,17 @@ export class Strata {
           float ripple = sin(vAt.z * 1.3 + vAt.x * .7 + vn(flat2 * .09) * 9.);
           vec3 sand = vec3(.78, .47, .205) * (.84 + .3 * big) * (1. + .12 * ripple * close + .1 * (vn(flat2 * .8) - .5));
           // the wind sorts it: pale tongues of fine sand over redder ground, and gravel in the hollows
-          float tongue = vn(vec2(vAt.x * .012 + vAt.z * .021, vAt.z * .006 - vAt.x * .004) + vn(flat2 * .02) * .8), grit = smoothstep(.55, .8, vn(flat2 * .027 + 4.)) * smoothstep(.35, .7, vn(flat2 * 1.7));
+          float tongue = vn(vec2(vAt.x * .012 + vAt.z * .021, vAt.z * .006 - vAt.x * .004) + vn(flat2 * .02) * .8), grit = smoothstep(.55, .8, vn(flat2 * .027 + 4.)) * smoothstep(.3, .8, vn(mat2(.8, .6, -.6, .8) * flat2 * 1.3 + 2.5 * vn(flat2 * .7)));
           sand = mix(sand, vec3(.93, .66, .36) * (.9 + .2 * big), smoothstep(.5, .72, tongue) * .7);
           sand = mix(sand, vec3(.52, .24, .11), smoothstep(.42, .2, tongue) * .5);
-          sand *= 1. - .42 * grit * mids;
+          sand *= 1. - .3 * grit * close;
+          // sand that the wind is carrying over it just now, in long snakes
+          vec2 blow = vec2(vAt.x * .66 - vAt.z * .75, vAt.x * .75 + vAt.z * .66);
+          float bent = blow.x * .13 + 2.6 * vn(vec2(blow.x * .02, blow.y * .013 - uTime * .22)) + .9 * vn(vec2(blow.x * .07 + 3., blow.y * .04 - uTime * .9));
+          float snake = 1. - abs(vn(vec2(bent * 1.6, blow.y * .009 - uTime * .4)) * 2. - 1.), sheet = smoothstep(.3, .75, vn(vec2(blow.x * .018, blow.y * .011 - uTime * .55)));
+          sand = mix(sand, vec3(1.04, .77, .47), snake * snake * snake * sheet * (.25 + .5 * uGust) * mids * (1. - vGlow.w));
+          // and what has just been pushed up from below is darker, and all in lumps
+          sand *= 1. - min(1., vHeave * 1.6) * (.16 + .34 * smoothstep(.35, .7, vn(flat2 * .9)));
           sand = mix(sand, sand * vec3(.5, .5, .72), vGlow.w * .8);
           rSand = smoothstep(.62, .86, vUpN.y + (mid - .5) * .16);
           diffuseColor.rgb = mix(rock, sand, rSand) * vColor.rgb;
@@ -172,8 +193,8 @@ export class Strata {
         [0.92, 11],
         [1, 13.5],
       ],
-      floor = [-0.96, -0.72, -0.4, 0, 0.4, 0.72, 0.96],
-      beyond = main ? [24, 62, 130, 260, 520] : [],
+      floor = main ? [-0.96, -0.82, -0.66, -0.5, -0.33, -0.16, 0, 0.16, 0.33, 0.5, 0.66, 0.82, 0.96] : [-0.96, -0.72, -0.4, 0, 0.4, 0.72, 0.96],
+      beyond = main ? [20, 52, 104, 170] : [],
       cols = (half.length + beyond.length) * 2 + floor.length,
       over = [-1, -0.8, -0.55, -0.28, 0, 0.28, 0.55, 0.8, 1],
       wide = cols + over.length,
@@ -207,12 +228,13 @@ export class Strata {
       const s = Math.min(L.long, L.s0 + i * every),
         c = { ...L.at(s) },
         turn = main ? (L.at(s + 24).yaw - L.at(s - 24).yaw) / 48 : 0,
-        shut = main ? smooth(L.s0 + 16, L.s0, s) + smooth(L.long - 16, L.long, s) : 0, // both ends close
+        end = main ? Math.min(s - L.s0, L.long - s) : 1e3, // at both ends it climbs over a dune that shuts the view
+        lift = 66 * smooth(265, 95, end) - 96 * smooth(70, 0, end),
         steep = smooth(2.4, 1, c.run / c.h),
         dark = c.cave * smooth(ROOF.s0 - 60, ROOF.s0 + 70, main ? s : 5000) * smooth(ROOF.s1 + 10, ROOF.s1 - 120, main ? s : 5000),
         shade = lerp(1, 0.62, dark),
         put = (a: number, b: number, q: number, floor = false) => {
-          _p.set(c.x + Math.cos(c.yaw) * a, c.y + b, c.z - Math.sin(c.yaw) * a);
+          _p.set(c.x + Math.cos(c.yaw) * a, c.y + b + lift, c.z - Math.sin(c.yaw) * a);
           pos.push(_p.x, _p.y, _p.z);
           const k = q * shade;
           col.push(k, k * lerp(0.94, 1, k), k * lerp(0.92, 1, k));
@@ -225,7 +247,7 @@ export class Strata {
             const b = steep > 0.5 ? f * c.h : c.h * smooth(0, 1, f),
               bumps = fbm(s * 0.045 + k * 31, b * 0.07 + 7) * 7 + fbm(s * 0.16 + k * 9, b * 0.2) * 2.2, // only outward, so that nothing you see is in the way
               flat = lerp(c.w + c.run * f, L.wide(c, b), steep);
-            return [k * lerp(flat + (o + bumps) * smooth(0, 0.12, f) * steep * (main ? 1 : 0.4), 1.5, Math.min(1, shut)), b, lerp(0.62, 1.08, smooth(0, 0.8, f)) * lerp(1, j % 2 ? 1 : 0.9, steep) + (1 - steep) * 0.3 * (1 - f)] as const;
+            return [k * (flat + (o + bumps) * smooth(0, 0.12, f) * steep * (main ? 1 : 0.4)), b, lerp(0.62, 1.08, smooth(0, 0.8, f)) * lerp(1, j % 2 ? 1 : 0.9, steep) + (1 - steep) * 0.3 * (1 - f)] as const;
           });
           const last = up[up.length - 1][0],
             inner = Math.sign(turn) === -k ? 0.8 / Math.max(1e-4, Math.abs(turn)) - Math.abs(last) : 1e4;
@@ -236,12 +258,12 @@ export class Strata {
               const a = last + k * Math.min(d, Math.max(4 + j * 2, inner)),
                 x = c.x + Math.cos(c.yaw) * a,
                 z = c.z - Math.sin(c.yaw) * a;
-              return [a, lerp(c.h + 3 * fbm(s * 0.02, k * 4 + j), dune(x, z) - c.y, smooth(lerp(4, 50, steep), lerp(60, 150, steep), d)), 1.05] as const;
+              return [a, lerp(c.h + 3 * fbm(s * 0.02, k * 4 + j), this.g.land(x, z) - c.y - lift - (j === beyond.length - 1 ? 5 : 0), smooth(lerp(4, 50, steep), lerp(60, 150, steep), d)), 1.05] as const;
             }),
           ];
         },
         left = side(-1).reverse(),
-        mid = floor.map(f => [f * c.w * (1 - Math.min(1, shut)), -0.15 - 0.75 * fbm(s * 0.05 + f * 3, f * 4 + 2) + steep * Math.abs(f) ** 9 * 1.6, lerp(1, lerp(1, 0.7, steep), Math.abs(f) ** 3)] as const);
+        mid = floor.map(f => [f * c.w, -0.15 - 0.75 * fbm(s * 0.05 + f * 3, f * 4 + 2) + steep * Math.abs(f) ** 9 * 1.6, lerp(1, lerp(1, 0.7, steep), Math.abs(f) ** 3)] as const);
       for (const [a, b, q] of left) put(a, b, q);
       for (const [a, b, q] of mid) put(a, main ? b : b - 0.3, q, true);
       for (const [a, b, q] of side(1)) put(a, b, q);
@@ -273,7 +295,7 @@ export class Strata {
         for (let j = 0; j < cols; j++) {
           if (j >= beyond.length && j < cols - beyond.length) continue;
           const o = i * wide + j;
-          if (!this.g.clear(pos[o * 3], pos[o * 3 + 2], 5, L.s0 + i * every, 260)) cut[o] = 1;
+          if (!this.g.clear(pos[o * 3], pos[o * 3 + 2], 1.5)) cut[o] = 1;
         }
       for (const part of idx) {
         let n = 0;
@@ -335,18 +357,18 @@ export class Strata {
   private crust() {
     const { x, z, yaw } = { ...this.g.at(ROOF.s0) },
       n = 25,
-      q = new THREE.PlaneGeometry(1000, 760, n - 1, 30).rotateX(-Math.PI / 2).translate(0, 0, -380),
+      q = new THREE.PlaneGeometry(420, 240, n - 1, 30).rotateX(-Math.PI / 2).translate(0, 0, -120),
       p = q.attributes.position;
     q.applyMatrix4(M(x, 0, z, 0, yaw));
     for (let i = 0; i < p.count; i++) {
       const row = (i / n) | 0;
-      p.setY(i, lerp(60 - 0.8 * fbm(i * 0.4, 3), dune(p.getX(i), p.getZ(i)), smooth(0, 4, row)));
+      p.setY(i, lerp(60 - 0.8 * fbm(i * 0.4, 3), this.g.bed(p.getX(i), p.getZ(i)) - 0.6, smooth(0, 6, row)));
     }
     const keep: number[] = [],
       ix = q.index!;
     for (let i = 0; i < ix.count; i += 3) {
       let ok = true;
-      for (let k = 0; k < 3; k++) if (!this.g.clear(p.getX(ix.getX(i + k)), p.getZ(ix.getX(i + k)), 4, ROOF.s0 - 100, 300)) ok = false;
+      for (let k = 0; k < 3; k++) if (!this.g.clear(p.getX(ix.getX(i + k)), p.getZ(ix.getX(i + k)), 4)) ok = false;
       if (ok) for (let k = 0; k < 3; k++) keep.push(ix.getX(i + k));
     }
     q.setIndex(keep);
@@ -363,6 +385,64 @@ export class Strata {
       b.add(box(5.4, 9 + rng() * 5, 8 + rng() * 7), at.clone().multiply(M(a, 54.5 - rng() * 2, -2 - rng() * 2, rng() * 0.2 - 0.1, rng() * 0.5, rng() * 0.2 - 0.1)), 0xffffff, { rough: 1.4, jitter: 0.1 });
     }
     this.add(new THREE.Mesh(this.plain(b.build()), this.rock), ROOF.s0 - 200, ROOF.s0);
+  }
+
+  /** The desert in every direction, as far as anybody can see through the storm: one sheet under everything, in squares. */
+  private desert() {
+    const g = this.g,
+      gap = 28,
+      n = 14,
+      side = gap * n,
+      high = new Map<number, number>(),
+      y = (i: number, j: number) => {
+        const k = (i + 5000) * 16384 + j;
+        let v = high.get(k);
+        if (v === undefined) high.set(k, (v = g.bed(i * gap, j * gap)));
+        return v;
+      },
+      want = new Map<string, [number, number]>();
+    for (const q of g.middle)
+      for (let u = -2; u <= 2; u++)
+        for (let v = -2; v <= 2; v++) {
+          const i = Math.floor(q.x / side) + u,
+            j = Math.floor(q.z / side) + v;
+          want.set(`${i} ${j}`, [i, j]);
+        }
+    for (const [I, J] of want.values()) {
+      const pos: number[] = [],
+        nor: number[] = [],
+        idx: number[] = [],
+        open: boolean[] = [];
+      for (let j = 0; j <= n; j++)
+        for (let i = 0; i <= n; i++) {
+          const a = I * n + i,
+            b = J * n + j,
+            nx = (y(a - 1, b) - y(a + 1, b)) / (2 * gap),
+            nz = (y(a, b - 1) - y(a, b + 1)) / (2 * gap),
+            l = Math.hypot(nx, 1, nz);
+          pos.push(a * gap, y(a, b), b * gap);
+          nor.push(nx / l, 1 / l, nz / l);
+          open.push(g.holed(a * gap, b * gap));
+        }
+      const put = (p: number, q: number, r: number) => {
+        if (!open[p] && !open[q] && !open[r]) idx.push(p, q, r);
+      };
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const o = j * (n + 1) + i;
+          put(o, o + n + 1, o + 1);
+          put(o + 1, o + n + 1, o + n + 2);
+        }
+      if (!idx.length) continue;
+      const q = new THREE.BufferGeometry();
+      q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      q.setIndex(idx);
+      const m = new THREE.Mesh(this.plain(q), this.rock);
+      m.receiveShadow = true;
+      g.root.add(m);
+      this.squares.push({ o: m, x: (I + 0.5) * side, z: (J + 0.5) * side });
+    }
   }
 
   /* ---------- the cavern ---------- */
@@ -481,24 +561,32 @@ export class Strata {
         const X = c.run > c.h ? c.w + c.run : L.wide(c, 50) + (main ? 9 : 4),
           top = w.tall ?? c.h + (c.cave ? 6 : 2),
           cap = (v: number, lo: number, hi: number) => clamp(v, lo, hi),
-          xs = [-X, X, ...w.holes.flatMap(h => [cap(h.a0, -X, X), cap(h.a1, -X, X)])].sort((p, q) => p - q),
-          ys = [-2, top, ...w.holes.flatMap(h => [cap(h.b0, -2, top), cap(h.b1, -2, top)])].sort((p, q) => p - q);
-        for (let i = 0; i + 1 < xs.length; i++)
-          for (let j = 0; j + 1 < ys.length; j++) {
-            const mx = (xs[i] + xs[i + 1]) / 2,
-              my = (ys[j] + ys[j + 1]) / 2,
-              dx = xs[i + 1] - xs[i],
-              dy = ys[j + 1] - ys[j];
-            if (dx < 0.05 || dy < 0.05 || w.holes.some(h => mx > h.a0 && mx < h.a1 && my > h.b0 && my < h.b1)) continue;
-            const nx = Math.max(1, Math.round(dx / 9)),
-              ny = Math.max(1, Math.round(dy / 7));
-            for (let p = 0; p < nx; p++)
-              for (let q = 0; q < ny; q++) {
-                const y = ys[j] + (dy * (q + 0.5)) / ny;
-                if (w.tall && y > w.tall - 7 && rng() < 0.22 && Math.abs(mx) > 12) continue; // it has stood a long time
-                put(box(dx / nx - 0.04, dy / ny - 0.04, w.deep + rng() * 0.8), xs[i] + (dx * (p + 0.5)) / nx, y, 0, { rough: 0.12, jitter: 0.14 });
+          ys = [-2, top, ...w.holes.flatMap(h => [cap(h.b0, -2, top), cap(h.b1, -2, top)])].sort((p, q) => p - q),
+          hue = new THREE.Color(),
+          other = new THREE.Color(0xb48f61);
+        // courses of long blocks, whose joints never stand over each other. What is ruined is worn down from the top and the ends
+        for (let j = 0, n = 0; j + 1 < ys.length; j++) {
+          const dy = ys[j + 1] - ys[j];
+          if (dy < 0.05) continue;
+          for (let q = 0, ny = Math.max(1, Math.round(dy / 4.6)); q < ny; q++, n++) {
+            const y = ys[j] + (dy * (q + 0.5)) / ny,
+              gaps = w.holes.filter(h => y > h.b0 && y < h.b1 && h.a1 > -X && h.a0 < X).sort((p, r) => p.a0 - r.a0),
+              ends = [-X, ...gaps.flatMap(h => [cap(h.a0, -X, X), cap(h.a1, -X, X)]), X],
+              trim = (n % 4 === 3 || (!!w.tall && y > w.tall - 5)) && top > 18;
+            for (let k = 0; k < ends.length; k += 2)
+              for (let x = ends[k]; x < ends[k + 1] - 0.05; ) {
+                let long = x === ends[k] && n % 2 ? 4.6 : 7.6 + rng() * 2.6;
+                if (ends[k + 1] - x - long < 3) long = ends[k + 1] - x;
+                const mid = x + long / 2,
+                  worn = w.tall ? w.tall - 1 - 13 * smooth(0.5, 1, Math.abs(mid) / X) * (0.4 + fbm(mid * 0.09 + w.s, 2)) : 1e9,
+                  near = gaps.some(h => mid > h.a0 - 8 && mid < h.a1 + 8);
+                x += long;
+                if (y > worn && !near) continue;
+                hue.setHex(0xcba877).lerp(other, rng() * 0.55);
+                put(box(long - 0.12, dy / ny - 0.1, w.deep + (trim ? 1.3 : rng() * 0.35)), mid, y, 0, { rough: 0.14, jitter: 0.07 }, hue.getHex());
               }
           }
+        }
         for (const h of w.holes) {
           if (h.b1 > 900) continue;
           const t = h.slit ? 0.9 : 0.55,
@@ -512,7 +600,10 @@ export class Strata {
     }
     // standing columns, a few to a mesh, and what the wind has left of the rock
     const built = L.pillars.filter(p => p.kind === 'column'),
-      wild = L.pillars.filter(p => p.kind === 'spire' || p.kind === 'tooth');
+      wild = (['spire', 'tooth'] as const).flatMap(kind => {
+        const all = L.pillars.filter(p => p.kind === kind);
+        return Array.from({ length: Math.ceil(all.length / 3) }, (_, i) => all.slice(i * 3, i * 3 + 3));
+      });
     for (let i = 0; i < built.length; i += 4) {
       const some = built.slice(i, i + 4);
       this.own(L, some[0].s + 0.4, b => {
@@ -526,19 +617,27 @@ export class Strata {
         }
       }, 0.4, 170);
     }
-    for (let i = 0; i < wild.length; i += 3) {
-      const some = wild.slice(i, i + 3),
-        b = new GeoBatch(seeded(i + 40));
+    for (const [i, some] of wild.entries()) {
+      const b = new GeoBatch(seeded(i + 40));
       for (const { s, a, r, tall, kind } of some) {
-        const at = L.place(s, a, -1.5, V()),
-          n = 9,
-          lean = kind === 'spire' ? 0.8 : 0;
-        for (let j = 0; j < n; j++) {
+        const at = L.place(s, a, -2.5, V()),
+          n = kind === 'spire' ? 22 : 12,
+          m = 14,
           // a needle is waisted, with a cap of harder rock; a tooth only narrows
-          const w = (f: number) => (kind === 'spire' ? r * (1.12 - 0.62 * Math.sin(Math.PI * clamp(f * 1.12, 0, 1)) ** 0.8 + (f > 0.86 ? 0.16 : 0)) : r * (1.25 - 1.05 * f ** 1.3)),
-            q = (tall + 1.5) / n;
-          b.add(cyl(w((j + 1) / n), w(j / n), q + 0.05, 9), M(at.x + Math.sin(j * 1.1 + s) * lean, at.y + q * (j + 0.5), at.z + Math.cos(j * 0.9 + s) * lean, 0, j * 0.5), kind === 'spire' ? 0xffffff : 0xa99db0, { rough: r * 0.2, jitter: 0.1 });
-        }
+          wide = (f: number) => (kind === 'spire' ? r * (1.5 - 0.95 * smooth(0, 0.16, f) - 0.1 * Math.sin(f * 5) + 0.42 * smooth(0.72, 0.84, f) - 0.75 * smooth(0.93, 1, f) ** 2 + 0.07 * Math.sin(f * 41 + s)) : r * (1.25 - 1.12 * f ** 1.2)),
+          at3 = (i: number, j: number) => {
+            const f = i / n,
+              t = ((j % m) / m) * TAU,
+              w = i === n ? 0.01 : Math.max(0.05, wide(f)) * (0.86 + 0.34 * fbm(Math.cos(t) * 1.3 + s, Math.sin(t) * 1.3 + f * 4));
+            return V(at.x + Math.cos(t) * w + Math.sin(f * 5 + s) * r * 0.16, at.y + (tall + 2.5) * f, at.z + Math.sin(t) * w + Math.cos(f * 4 + s) * r * 0.16);
+          },
+          tone = new THREE.Color(kind === 'spire' ? 0xffffff : 0xa99db0);
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < m; j++) {
+            const p = [at3(i, j), at3(i + 1, j), at3(i, j + 1), at3(i + 1, j + 1)];
+            b.tri(p[0], p[1], p[2], tone);
+            b.tri(p[2], p[1], p[3], tone);
+          }
       }
       const m = new THREE.Mesh(this.plain(b.build(), some[0].kind === 'tooth' ? 0.9 : 0), this.rock);
       m.castShadow = m.receiveShadow = true;
@@ -827,26 +926,6 @@ export class Strata {
   }
 
   /* ---------- the sky's edge and the gate ---------- */
-  /** Sand blown over the desert, high up: one thin sheet of it, which moves with the lens. */
-  private storm() {
-    const g = new THREE.PlaneGeometry(1500, 1500, 8, 8).rotateX(Math.PI / 2);
-    this.sheet = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        uniforms: { uTime: TIME },
-        vertexShader: 'varying vec3 vW; varying float vD; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vD = length(position.xz) / 750.; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `varying vec3 vW; varying float vD; uniform float uTime; ${GL_NOISE}
-          void main(){ vec2 q = vec2(vW.x * .9 - vW.z * .35, vW.z + vW.x * .35) * vec2(.004, .013) + vec2(-uTime * .16, uTime * .04);
-          float n = vn(q) * .55 + vn(q * 2.7 + 7.) * .3 + vn(q * 7. + 3.) * .15;
-          gl_FragColor = vec4(mix(vec3(.66, .40, .20), vec3(1.05, .76, .44), n), smoothstep(.42, .8, n) * .5 * smoothstep(1., .45, vD)); }`,
-      }),
-    );
-    this.sheet.renderOrder = -1;
-    this.g.root.add(this.sheet);
-  }
   /** The gate at the end, a light over it that can be seen from far off, and past it the ring that starts the race again. */
   private gate() {
     const b = carving(77),
@@ -935,8 +1014,8 @@ export class Strata {
       s = g.s,
       thin = clamp((START - s) / 170, 0.12, 1);
     this.spot.children[2].scale.set(thin, 1, thin);
-    this.sheet.position.set(eye.x, 215, eye.z);
-    for (const p of this.parts) p.o.visible = p.s1 > s - (s < START - 2 ? SEE.on : SEE.back) && p.s0 < s + SEE.on;
+    for (const p of this.parts) p.o.visible = p.s1 > s - Math.min(p.reach, SEE.back) && p.s0 < s + Math.min(p.reach, SEE.on);
+    for (const q of this.squares) q.o.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < SEE.round;
     if (g.door.holes.length) this.doorway.visible = false;
     for (const { l, o } of this.logs) o.rotation.z = l.tilt * l.side;
     for (const { d, o } of this.teeth) {

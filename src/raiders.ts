@@ -19,28 +19,22 @@ import type { Prop, VFXPool } from './world';
 
 /** Their own speed when level with you, what a raider can take, and how long it is out of it. A raider ahead eases off and one behind
     presses on, so that there is always somebody to race: `rubber` is how much, in metres a second for each metre, from `lead` metres in
-    front of you, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still, and
+    front of you, each its own, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still, and
     near the gate none of them waits as much as before. */
-const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: 16, rubber: 0.45, most: [-44, 21], r2: 24 } as const;
+const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: [12, 27, 44], rubber: 0.45, most: [-44, 21], r2: 24 } as const;
 const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
-const BURR = { n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
+const BURR = { from: 6000, n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
 const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
 export type WaveKind = 'vee' | 'ring' | 'stream' | 'wall';
 /** Where along the canyon each swarm is met. The first quarter of a minute is only racing. */
 const WAVES: readonly (readonly [s: number, kind: WaveKind])[] = [
-  [1540, 'vee'],
-  [2360, 'stream'],
-  [2850, 'vee'],
-  [3240, 'wall'],
-  [4020, 'stream'],
-  [4660, 'ring'],
-  [5180, 'stream'],
-  [5880, 'vee'],
-  [6300, 'wall'],
-  [6900, 'ring'],
-  [7500, 'vee'],
-  [7900, 'wall'],
-  [8200, 'stream'],
+  [2340, 'vee'],
+  [2790, 'stream'],
+  [4500, 'ring'],
+  [5230, 'stream'],
+  [6240, 'wall'],
+  [6880, 'ring'],
+  [8400, 'stream'],
 ];
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -248,7 +242,7 @@ export class Raiders {
     const o = this.post0;
     if (this.loose) {
       const u = this.flown * 0.62 + i * 2.1 + 0.4 * Math.sin(this.flown * 0.3 + i);
-      o.s = 60 + Math.cos(u) * 150;
+      o.s = Math.cos(u) * 105 - 20;
       o.a = Math.sin(u) * 46;
       o.b = 30 + i * 5 + Math.sin(u * 2) * 8 + this.shy * 26;
     } else {
@@ -346,13 +340,21 @@ export class Raiders {
       this.fx.puff(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), 0, rand(1, 5), 0, rand(0.5, 1), rand(0.7, 1.5), 0.2, 0.12, 0.28);
     } else {
       const first = !this.bold && r.slamRest <= 0 && !g.aside && !this.list.some(q => !q.wrecked && q.spinT < 0 && q.slamRest <= 0 && Math.abs(q.s - g.s) < Math.abs(gap)),
-        want = RAIDER.pace[r.i] + clamp(((first ? 5 : RAIDER.lead) - gap) * RAIDER.rubber, RAIDER.most[0] * (1 - 0.5 * smooth(7500, 8200, r.s)), RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0) + (first && gap < 4 ? 18 : 0);
+        want = RAIDER.pace[r.i] + clamp(((first ? 5 : RAIDER.lead[r.i] * lerp(1, 0.1, smooth(7000, 8500, r.s))) - gap) * RAIDER.rubber, RAIDER.most[0] * (1 - 0.5 * smooth(7500, 8200, r.s)), RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0) + (first && gap < 4 ? 18 : 0);
       r.v = damp(r.v, want, 2.2, dt);
       g.guide(r.s + r.v * 0.35, r.i, _g);
       if (first) _g.a = g.a + (Math.sign(r.a - g.a) || 1) * 15;
       let pull = 3.2;
-      // beside you: it leans off, and then across
       const da = g.a - r.a;
+      // two hulls can't be in one place, and one between you and the lens would fill the picture: behind you, they keep well out
+      const out = 8 + 13 * smooth(4, -4, gap);
+      if (gap < 7 && gap > -38 && r.slamT < 0 && Math.abs(_g.a - g.a) < out) {
+        const k = -Math.sign(da || 1),
+          room = g.wide(c, r.b) - 3.4;
+        _g.a = Math.abs(g.a + k * out) < room ? g.a + k * out : k * room;
+        pull = 5;
+      }
+      // beside you: it leans off, and then across
       r.slamRest -= dt;
       if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && !game.skiff.dead && !g.aside) {
         r.slamT = 0;
@@ -379,7 +381,7 @@ export class Raiders {
           if (!g.aside && Math.abs(gap) < 6 && Math.hypot(g.a - r.a, g.b - r.b) < SLAM.hit) this.met(r, game);
           if (r.slamT > SLAM.tell + SLAM.run) r.slamT = -1;
         }
-        if (r.slamT < 0) r.slamRest = rand(...SLAM.rest);
+        if (r.slamT < 0) r.slamRest = this.breath(r);
       }
       const w = g.wide(c, r.b) - 3.4;
       r.lean = damp(r.lean, clamp((_g.a - r.a) * 0.13, -1.1, 1.1), 7, dt);
@@ -387,7 +389,7 @@ export class Raiders {
       r.b = damp(r.b, _g.b, pull, dt);
       // ahead of you: it leaves something behind
       r.dropRest -= dt;
-      if (r.dropRest <= 0 && gap > 20 && gap < 120 && !g.aside) {
+      if (r.dropRest <= 0 && r.s > BURR.from && gap > 20 && gap < 120 && !g.aside) {
         r.dropRest = rand(...BURR.rest);
         const o = this.burrs.find(q => !q.o.visible);
         if (o) {
@@ -399,9 +401,6 @@ export class Raiders {
           this.audio.burr(r.mark.pos.x, r.mark.pos.z);
         }
       }
-      // two hulls can't be in one place
-      // and one right behind you would fill the picture
-      if (gap < 6 && gap > -26 && Math.abs(da) < 8 && r.slamT < 0) r.a -= Math.sign(da || 1) * 30 * smooth(8, 5, Math.abs(da)) * dt;
     }
     r.s = Math.min(r.s + r.v * dt, g.long - 30 - r.i * 9);
     const at = r.mark.pos,
@@ -414,18 +413,22 @@ export class Raiders {
     const o = r.root,
       q = g.at(r.s);
     o.position.copy(at);
-    o.visible = !r.wrecked && at.distanceToSquared(this.fx.eye) > 60;
+    o.visible = !r.wrecked && at.distanceToSquared(this.fx.eye) > 90;
     o.rotation.set(-Math.atan(q.slope) * 0.7 + r.hit * 0.1, (racing ? q.yaw : r.turn) + Math.PI - r.lean * 0.45 + (r.spinT >= 0 ? r.spinT * 11 : 0), r.lean + (r.spinT >= 0 ? r.spinT * 6 : 0));
     r.flame.material.uniforms.uK.value = racing ? (r.spinT >= 0 ? 0.15 : 0.9 + r.v / 90) : 0.5 + 0.3 * Math.sin(TIME.value * 9 + r.i * 2);
     r.flame.scale.z = racing ? 0.35 + r.v / 130 : this.loose ? 1 : 0.5;
     (r.gem.uniforms.uTint.value as THREE.Color).setRGB(...REGALIA.pink).multiplyScalar(1 + r.hit * 2);
+  }
+  /** How long one waits before it slams again. They are in no hurry at first, and in more of one the nearer the gate is. */
+  private breath(r: Raider) {
+    return rand(...SLAM.rest) * lerp(1.9, 1, smooth(1500, 7500, r.s));
   }
   /** It slams into you, or into your roll. */
   private met(r: Raider, game: GameManager) {
     const s = game.skiff,
       g = this.gorge;
     r.slamT = -1;
-    r.slamRest = rand(...SLAM.rest);
+    r.slamRest = this.breath(r);
     if (s.safe > 0 || s.plated) {
       r.left = Math.min(r.left, 2);
       this.spin(r, game);

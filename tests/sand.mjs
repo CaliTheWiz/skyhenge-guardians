@@ -114,13 +114,18 @@ export default async ({ browser, url }) => {
           go = (n, f) => {
             for (let i = 0; i < n && !f?.(); i++) game.tick(1 / 60);
           };
-        // past the ring, high up and off to one side, counts as well
-        g.jump(-60);
-        g.place(-60, 34, 30, k.pos);
-        game.rig.yaw = k.yaw = g.at(-60).yaw;
-        for (let i = 0; i < 400 && s.state === 'roam'; i++) {
-          game.tick(1 / 60);
-        }
+        // past the ring, high up and off to one side, is not a start, and the storm lets nobody by
+        const from = (a, b) => {
+          g.jump(-60);
+          g.place(-60, a, b, k.pos);
+          game.rig.yaw = k.yaw = g.at(-60).yaw;
+        };
+        from(34, 30);
+        go(400);
+        const past = [s.state, g.s];
+        // through it is
+        from(0, 11);
+        go(400, () => s.state !== 'roam');
         const lined = s.state;
         go(120);
         const put = [g.s, g.a, g.b];
@@ -132,10 +137,11 @@ export default async ({ browser, url }) => {
         const again = [s.state, g.s];
         game.toTitle();
         game.goSand();
-        return { lined, put, race, rivals, again, back: s.state };
+        return { past, lined, put, race, rivals, again, back: s.state };
       });
       await key('w', false);
-      check(second.lined === 'grid' && Math.abs(second.put[0] - 34) < 1 && Math.abs(second.put[1]) < 1 && Math.abs(second.put[2] - 9) < 1 && second.race === 'race', 'whoever flies past the line is brought to it, and the race starts');
+      check(second.past[0] === 'roam' && second.past[1] > 90 && second.past[1] < 130, `flying by outside the ring starts nothing and leads nowhere ${second.past}`);
+      check(second.lined === 'grid' && Math.abs(second.put[0] - 34) < 1 && Math.abs(second.put[1]) < 1 && Math.abs(second.put[2] - 9) < 1 && second.race === 'race', 'whoever flies through the ring is put on the line, and the race starts');
       check(second.rivals.every(q => q < 12), `the raiders are on the line by then ${second.rivals.map(q => q.toFixed(1))}`);
       check(second.again[0] === 'grid' && second.again[1] === 34 && second.back === 'roam', 'starting over goes to the line, and only coming in anew does not');
 
@@ -161,9 +167,9 @@ export default async ({ browser, url }) => {
         const s = game.sand,
           list = s.raiders.mites;
         game.skiff.boost = 0;
-        s.gorge.jump(1550);
-        s.gorge.place(1550, 0, 9, game.skiff.pos);
-        game.rig.yaw = game.skiff.yaw = s.gorge.at(1550).yaw;
+        s.gorge.jump(2350);
+        s.gorge.place(2350, 0, 9, game.skiff.pos);
+        game.rig.yaw = game.skiff.yaw = s.gorge.at(2350).yaw;
         for (let i = 0; i < 60 * 40 && !list.some(m => m.mark.alive); i++) {
           game.inp.throttle = 1;
           game.tick(1 / 60);
@@ -271,7 +277,7 @@ export default async ({ browser, url }) => {
         }
         go(4);
         const left = r.left,
-          // a dust devil
+          // a tornado
           w = s.wastes.devils[3];
         k.boost = 0;
         k.rollT = 0;
@@ -280,7 +286,7 @@ export default async ({ browser, url }) => {
         const whirled = k.rollT > 0 && k.boost > 0;
         // the tail comes down where the ship is making for
         s.sting.reset();
-        put(1960);
+        put(3500);
         let tail = false;
         for (let i = 0; i < 200; i++) {
           go(1);
@@ -291,7 +297,7 @@ export default async ({ browser, url }) => {
         return { left, whirled, tail, sky: game.world.fog.color.r };
       });
       check(wild.left === 2, `a tooth of the roof that is shot down takes the raider under it ${wild.left}`);
-      check(wild.whirled, 'a dust devil spins the ship and gives it boost');
+      check(wild.whirled, 'a tornado spins the ship and gives it boost');
       check(wild.tail, 'the tail comes up out of the sand');
       check(wild.sky < -1.8, `it is dark in the cavern ${wild.sky}`);
 

@@ -435,8 +435,8 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 ### The desert (a trial, not in the game yet)
 
 - Sandhenge (`src/sand.ts`) is so far only its way in: a race over open desert that is also a dogfight. `src/gorge.ts` is the course
-  and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/sting.ts`
-  the scorpion under it, and `src/raiders.ts` what flies in it. Only `npx vite build --mode sand` opens it: that build goes straight there,
+  and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
+  what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, and `src/raiders.ts` what flies in it. Only `npx vite build --mode sand` opens it: that build goes straight there,
   with every ship. In the normal game nothing leads to it and it is never made, so it costs no loading time. It keeps no time, score,
   runes or place.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
@@ -444,13 +444,28 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
   cracks, it falls in, and the way goes through the cavern below and up again. New things here should come out of the sand or go into it.
 - **It builds up** (`state` in `src/sand.ts`). You come in over quiet desert, 870 m short of the line, where nothing attacks and there is
-  sand to skim and a dust devil to try (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
-  with its tail out. Flying into the lit ring in the empty place on the line, or past it, starts the lamps, so the race begins when the
-  player wants it to. The first quarter of a minute is only racing; then a slam, then a swarm, then the tail. Racing again goes
-  straight back to the line. The desert before the line has `s` below 0, so nothing on the course moved when it was added.
+  sand to skim and a tornado to try (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
+  with its tail out. Only flying through the lit ring in the empty place on the line starts the lamps. Going by outside it starts nothing:
+  a wall of blowing sand stands across the course behind it (`BAR`, `barred`) and blows apart with the lamps. Racing again goes straight
+  back to the line. The desert before the line has `s` below 0, so nothing on the course moved when it was added.
+- **Each new thing comes alone, with nothing else going on, before it comes together with others.** In order: only racing and a tornado;
+  a slam; a wall with a gap; the mesa, and the first swarm at the end of it; the wave over the scorpion's back; its tail; the ground
+  falling in; what hangs in the cavern; and only in the second half burrs, falling columns and claws. The raiders slam less often at first
+  (`breath`). When everything came within the first minute it was a mess to look at and nothing was learned.
+- **It has to look the same whichever way you turn.** Under the whole desert lies one sheet of ground in squares (`desert` in `src/strata.ts`),
+  with dunes that grow to 80 m away from the line (`land`, `bed` in `src/gorge.ts`), and the strips along the line only lie on top of it.
+  Both ends of the line climb over a dune, and the ship is held some way before them (`IN`, `AGAIN`). The storm hides what is not drawn,
+  so what `SEE` in `src/strata.ts` allows and the thickness of the haze (`PALETTE.desert.fog`) go together.
+- **The storm is one number**, `GUST`, which swings all the time. The haze, sand on the ground, brush, banners, what flies past the lens and
+  the sound all follow it. The haze comes over in clouds (`fog_fragment` in `src/textures.ts`), worked out from where in the world
+  each pixel is, so it lies on the ground without an edge where they meet. Sheets of cloud in the scene showed exactly that edge.
+- **What moves under the sand moves the sand itself**: `mounds` in `src/gorge.ts` push up the ground in its shader and in `swell`, which is what
+  the ship feels. A separate lump of sand on top of the ground had an outline.
+- Tornadoes are 165 m tall, drawn from their front only and faded toward their rims, or their triangles show. Most of them stand far out
+  and are only looked at. The furthest are drawn first.
 - **It must not go on in one way for long.** The first course was one straight canyon and wore thin. This one changes every 10 to 15
   seconds: flats, mesa, needles, cavern, great hall, shaft, plateau, slot canyon, flats. Keep the turns, and keep some height in them.
-- **There is always something to use, not only to dodge**: dust devils that whirl a ship forward, the wave over the scorpion's back,
+- **There is always something to use, not only to dodge**: tornadoes that whirl a ship forward, the wave over the scorpion's back,
   sand to skim for boost, the air in the shaft, teeth of the roof to shoot down on a raider. What the desert does, it does to the raiders too.
 - **A course is a line with a width** (`Lane`), and there are three: the main one, a shortcut behind a door anybody can see and has to
   shoot open, and a hidden one behind a sandfall. `find` says which the ship is in. Where two meet, the shader cuts each wall along
@@ -467,11 +482,13 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **Every quick line is also a riskier one**, and the arrows show it: the narrow gap is on the inside, the wide one costs height. There
   is an arrow at each thing in the way, so that following them never flies a ship into stone. Pillars get one beside them.
 - `fogColor.r` below 0 is the desert's sky, and from -1 to -2 how far under it the ship is (`cavern` in `src/world.ts`).
-- Parts of the course are only drawn from 260 m behind to 1050 m ahead (`Strata.add`). Without it the whole nine kilometres are drawn.
+- Parts of the course are only drawn from 760 m behind to 900 m ahead, and brush and small stones from much nearer (`reach`
+  in `Strata.add`). Without it the whole nine kilometres are drawn.
 - The raiders press on when you are ahead and ease off when you are behind (`RAIDER.rubber`), and what they aim for is a place a
   little in FRONT of you. Level with you they were never on the screen, and there was nobody to shoot at.
 - Each raider has two things it does, both seen coming: it drops burrs in your way, or leans off and slams in from the side. Rolling
-  into the slam spins the raider out instead. A raider that is close beside or behind is pushed aside and hidden near the lens, or it fills the picture.
+  into the slam spins the raider out instead. A raider close behind keeps 20 m out to the side, out of the picture, or its
+  hull fills it. Each has its own place ahead of you (`lead`), so they don't fly in a heap.
 - The Shadow gets less than half the boost of the others back, because nothing can touch it while it boosts, walls included.
 - Tune it with clumsy pilots as well as good ones. A perfect one hides both too easy and too hard.
 - A shader that doesn't compile fails without a word: the ground was simply not there. In this version of three.js `vColor` has four

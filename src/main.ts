@@ -1653,6 +1653,7 @@ export class GameManager {
   }
   /** Over from the beginning. */
   private again() {
+    if (this.stage === 'sand') return this.goSand(true);
     this.start(false, this.drill);
   }
   /** Plays the tutorial again from the settings. */
