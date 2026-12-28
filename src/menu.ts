@@ -80,6 +80,7 @@ export class Menu {
     on('newGame', () => this.newGame());
     on('loadGame', () => ((this.replacing = false), this.open('saves')));
     on('settings', () => this.open('settings'));
+    on('learn', () => g.learn());
     on('credits', () => this.open('credits'));
     on('leave', () => this.quit());
     on('stay', () => (g.audio.suspend(false), this.open('main')));
