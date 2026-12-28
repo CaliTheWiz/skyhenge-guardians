@@ -230,6 +230,8 @@ export interface Bomb extends PoolableEntity {
   /** The Needle's seam: where each stitch is and when it was laid, how many there are, the way the row runs, seconds since
       it began to pull tight (below 0 while it is still being laid), and how many stitches have gone off. */
   readonly row: readonly { p: THREE.Vector3; t: number }[];
+  /** How many it will lay. */
+  most: number;
   laid: number;
   readonly along: THREE.Vector3;
   pull: number;

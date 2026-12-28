@@ -73,7 +73,7 @@ export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
   useSlot(n);
   keepRun(null);
   keepTunnel(false, n); // its first run flies the tunnel
-  for (const k of ['skins', 'best'] as const)
+  for (const k of ['skins', 'best', 'runes'] as const)
     try {
       localStorage.removeItem(keyOf(k, n));
     } catch {

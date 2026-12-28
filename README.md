@@ -23,6 +23,11 @@ A new save starts with the Arrow. Beat the Void Titan to win more ships, and bea
 makes Skyhenge your home: no clock and nothing that hurts, gongs to practise on, your ships to swap between, and a doorway to each world. Only
 Skyhenge's own is open so far. A save from before this keeps every ship and skin.
 
+## Runes and upgrades
+
+Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
+the Upgrades button after a run. Every ship has three upgrades that only it has, with three steps each.
+
 ## Play with a controller
 
 Plug in or pair an Xbox controller and press any button. It works on a computer and on a phone, menus included.
@@ -97,7 +102,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
-| `src/home.ts` | Skyhenge as your home: the ships on their stands, the gongs and the doorways |
+| `src/home.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the doorways |
+| `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 

@@ -215,6 +215,8 @@ export class LittleSun {
       return { arc, out: new THREE.Vector3(), along: new THREE.Vector3(), t: 9, dur: 1, wide: 1, tall: 1, shed: true };
     });
   }
+  /** Seconds it burns once it hangs. */
+  lasts: number = CFG.sunTime;
   begin() {
     this.gone = -1;
     this.live = true;
@@ -226,7 +228,7 @@ export class LittleSun {
   /** Where it is and how far along: `age` since it was thrown, `left` seconds of burning to go (0 while it still flies),
       and `big`, how many times its plain size it is. */
   set(p: THREE.Vector3, age: number, left: number, big = 1) {
-    const hung = left > 0 ? CFG.sunTime - left : 0,
+    const hung = left > 0 ? this.lasts - left : 0,
       last = left > 0 ? 1 - smooth(0, 0.5, left) : 0; // the half second before it goes: it draws in and turns white
     this.pos.copy(p);
     this.r = big * (left > 0 ? (0.9 + (SUN_R - 0.9) * spring(hung / 0.5)) * (1 - last * 0.45) : 0.9 * smooth(0, 0.12, age));

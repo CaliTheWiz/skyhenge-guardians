@@ -379,7 +379,7 @@ export class Salvo {
   private rays: Ray[] = [];
   private t = 0;
   /** The Orrery's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
-  readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0 };
+  readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0, forks: Array.from({ length: 3 }, () => new THREE.Vector3()), forked: 0 };
   /** Draws lines that live elsewhere: what follows the cannons' bolts. */
   also: (r: Ribbons) => void = () => {};
 
@@ -397,6 +397,7 @@ export class Salvo {
     this.splinters = [];
     this.rays = [];
     this.beam.on = false;
+    this.beam.forked = 0;
   }
 
   /* lightning */
@@ -558,6 +559,23 @@ export class Salvo {
       p.addScaledVector(u, Math.cos(a) * out).addScaledVector(v, Math.sin(a) * out);
       R.to(p.x, p.y, p.z, 0.22 + b.heat * 0.08, 2.3, 0.33, 0, 0.1, Math.min(1, 0.25 + f * 5));
     });
+    // where it leaps on: a loop of fire climbs off what it burns and comes down on the next, as they do off the sun
+    let last = b.to;
+    for (let k = 0; k < b.forked; k++) {
+      const next = b.forks[k],
+        tall = 1.5 + last.distanceTo(next) * 0.28;
+      for (const [wide, hot] of [[1.5, 0.75], [0.5, 1]] as const) {
+        R.start();
+        for (let i = 0; i <= 14; i++) {
+          const f = i / 14,
+            shake = Math.sin(f * 19 - this.t * 26 + k) * 0.3 * Math.sin(f * Math.PI);
+          _a.copy(last).lerp(next, f);
+          R.to(_a.x + shake, _a.y + Math.sin(f * Math.PI) * tall + shake, _a.z, wide * (1 - f * 0.45) * (0.8 + 0.2 * Math.sin(f * 30 - this.t * 40)), 2.6, 0.5 + hot * 0.9, hot > 0.9 ? 0.5 : 0.04, 0.7, hot);
+        }
+        R.end();
+      }
+      last = next;
+    }
   }
   /** Where the sunbeam lands: it burns, and the hotter it is the higher. */
   scald(p: THREE.Vector3, heat: number) {

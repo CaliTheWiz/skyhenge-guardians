@@ -304,6 +304,24 @@ body.touch #hud::after {
 #meter i {
   transform: scaleX(0);
 }
+/* only there for a moment, as runes come in */
+#runes {
+  grid-column: 1 / -1;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  opacity: 0;
+}
+:is(#runes, #forge) svg {
+  width: 13px;
+  height: 20px;
+  overflow: visible;
+  fill: none;
+  stroke: #7df2e2;
+  stroke-width: 2.4;
+}
 #score.over #flow {
   color: rgb(var(--gold));
 }
@@ -1216,6 +1234,8 @@ body.no-bomb :is(#btnBomb, #bomb) {
 #title.on ~ #sys #btnPause,
 #saves.on ~ #sys,
 #saves.on ~ #rotate,
+#forge.on ~ #sys,
+#forge.on ~ #rotate,
 #pause.on ~ #sys,
 #summary.on ~ #sys {
   display: none;
@@ -1778,6 +1798,111 @@ body.pad .slot:focus {
   border-radius: 26px 7px;
 }
 
+/* ---------- the forge ---------- */
+#hud:has(~ #forge.on) {
+  visibility: hidden; /* a line still fading out would show through the glass */
+}
+#forge .card {
+  width: min(860px, 94vw, 100vw - 2 * max(var(--l), var(--r)) - 16px);
+}
+#forge header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 20px;
+}
+#forge header h2 {
+  margin: 0;
+}
+#forge header p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--names);
+  font-size: 23px;
+}
+#forgeList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 22px;
+}
+.up {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto auto;
+  justify-items: start;
+  gap: 6px;
+  min-height: 250px;
+  padding: 20px 18px;
+  border: 1.5px solid var(--hair);
+  border-radius: 26px 7px;
+  background: rgb(var(--ink) / 0.36);
+  text-align: left;
+  line-height: 1.3;
+  touch-action: manipulation;
+}
+.up strong {
+  font-family: var(--names);
+  font-weight: 400;
+  font-size: 22px;
+}
+.up .line,
+.up .now {
+  font-size: 16px;
+  color: rgb(var(--soft));
+}
+.up .next {
+  font-size: 18px;
+}
+.up .next:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border: solid rgb(var(--tint));
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.up .cost {
+  justify-self: stretch;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1.5px solid var(--hair);
+  font-family: var(--names);
+  font-size: 18px;
+  color: rgb(var(--soft));
+}
+/* three slanted cells, lit for each step that is done */
+.steps {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.steps i {
+  width: 30px;
+  height: 9px;
+  transform: skewX(-24deg);
+  border: 1.5px solid rgb(var(--tint) / 0.7);
+}
+.steps i.on {
+  background: rgb(var(--tint));
+}
+.up.able {
+  border: 2.5px solid rgb(var(--tint));
+  background: linear-gradient(rgb(var(--tint) / 0.16), rgb(var(--tint) / 0.16)), rgb(var(--ink) / 0.36);
+}
+.up.able .cost {
+  color: rgb(var(--gold));
+}
+.up:hover {
+  background: rgb(var(--line) / 0.16);
+}
+body.pad .up:focus {
+  border-radius: 26px 7px;
+}
+
 /* ---------- the last words of a won run ----------
    One line along the bottom, over the picture. It takes no taps. */
 #coda {
@@ -2143,6 +2268,50 @@ body.ready #fail.on {
     gap: 10px;
     margin: 8px 0 14px;
   }
+  #forgeList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin: 10px 0 14px;
+  }
+  /* an upgrade is a row: what it is on the left, how far it has got and the price on the right */
+  .up {
+    grid-template: 'name steps' auto 'line line' auto 'now cost' auto 'next cost' auto / minmax(0, 1fr) auto;
+    min-height: 0;
+    gap: 3px 12px;
+    padding: 11px 14px;
+  }
+  .up strong {
+    grid-area: name;
+    font-size: 19px;
+  }
+  .up .line {
+    grid-area: line;
+    font-size: 15px;
+  }
+  .up .now {
+    grid-area: now;
+    font-size: 15px;
+  }
+  .up .next {
+    grid-area: next;
+    font-size: 16px;
+  }
+  .up .cost {
+    grid-area: cost;
+    align-self: end;
+    justify-self: end;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .steps {
+    grid-area: steps;
+    align-self: center;
+    margin: 0;
+  }
+  .steps i {
+    width: 20px;
+  }
   /* a save is a row here: the ship on the left, the words beside it */
   .slot {
     grid-template-columns: 62px minmax(0, 1fr);
@@ -2320,6 +2489,40 @@ body.ready #fail.on {
   #slotList {
     gap: 10px;
     margin: 6px 0 12px;
+  }
+  #forgeList {
+    gap: 10px;
+    margin: 6px 0 12px;
+  }
+  #forge header h2 {
+    font-size: 22px;
+  }
+  #forge header p {
+    font-size: 19px;
+  }
+  .up {
+    min-height: 0;
+    gap: 2px;
+    padding: 10px 13px;
+  }
+  .up strong {
+    font-size: 17px;
+  }
+  .up .line,
+  .up .now {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .up .next,
+  .up .cost {
+    font-size: 15px;
+  }
+  .up .cost {
+    margin-top: 3px;
+    padding-top: 5px;
+  }
+  .steps i {
+    height: 7px;
   }
   /* the column is too narrow for a place between two buttons */
   #save:has(#other:not([hidden])) {

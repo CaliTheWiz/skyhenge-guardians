@@ -50,6 +50,7 @@
       <div id="score">
         <span id="flow">1×</span><span id="points">0</span>
         <div id="meter"><i></i></div>
+        <div id="runes"><svg viewBox="0 0 12 18" aria-hidden="true"><path d="M3 1V17M3 6.5L9.5 2.5M3 12L9.5 8" /></svg><span id="runeCount">0</span></div>
       </div>
       <svg id="reticle" viewBox="0 0 64 64">
         <g id="level"><path d="M-34 37V32H-6M70 32H98V37" /></g>
@@ -229,6 +230,17 @@
       </div>
     </section>
 
+    <section id="forge" class="screen center">
+      <div class="card glass">
+        <header>
+          <h2 id="forgeName"></h2>
+          <p><svg viewBox="0 0 12 18" aria-hidden="true"><path d="M3 1V17M3 6.5L9.5 2.5M3 12L9.5 8" /></svg><span id="forgeRunes" role="status"></span></p>
+        </header>
+        <div id="forgeList"></div>
+        <div class="acts"><button class="btn" id="forgeBack">Done</button></div>
+      </div>
+    </section>
+
     <section id="summary" class="screen center">
       <div class="card glass">
         <svg id="medal" viewBox="0 0 100 124" aria-hidden="true">
@@ -263,6 +275,7 @@
           <button class="btn own" id="wear" hidden>Wear the new skin</button>
           <button class="btn main" id="carry" hidden>Continue from the islands</button>
           <button class="btn main" id="fly" hidden>Fly home</button>
+          <button class="btn own" id="upgrade" hidden>Upgrades</button>
           <button class="btn" id="again2">Fly again<span class="key"> (R)</span></button><button class="btn" id="hangar">Main menu</button>
         </div>
       </div>
