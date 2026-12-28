@@ -35,6 +35,14 @@ export default async ({ browser, url }) => {
     const { page, context, errors } = await openGame(browser, url, { w, h, phone: true }),
       touch = await fingers(page),
       where = w > h ? 'sideways' : 'upright';
+    // a busy computer can take so long between landing and sliding that it isn't a swipe any more, so it has three goes
+    const swipe = async ([x, y], dx, dy, ...held) => {
+      for (let i = 0; i < 3 && !(await page.evaluate(() => game.helm.flick.t > 0)); i++) {
+        if (i) await touch('touchEnd', held);
+        await touch('touchStart', [...held, [2, x, y]]);
+        await touch('touchMove', [...held, [2, x + dx, y + dy]]);
+      }
+    };
     await calm(page);
     for (const [ship, name] of Object.entries(SHIPS)) {
       if (w < h && ship !== 'interceptor') continue;
@@ -79,8 +87,7 @@ export default async ({ browser, url }) => {
       const from = [w * 0.47, h * 0.6];
       a = await read(page);
       await touch('touchStart', [[1, ...stick]]);
-      await touch('touchStart', [[1, ...stick], [2, ...from]]);
-      await touch('touchMove', [[1, ...stick], [2, from[0] + 60, from[1]]]);
+      await swipe(from, 60, 0, [1, ...stick]);
       await run(page, 24);
       b = await read(page);
       await touch('touchEnd', []);
@@ -90,12 +97,7 @@ export default async ({ browser, url }) => {
       // upwards
       await run(page, 260);
       a = await read(page);
-      for (let i = 0; i < 3 && !(await page.evaluate(() => game.helm.flick.t > 0)); i++) {
-        // a busy computer can take so long between the two that it isn't a swipe any more
-        await touch('touchEnd', []);
-        await touch('touchStart', [[2, ...right]]);
-        await touch('touchMove', [[2, right[0], right[1] - 50]]);
-      }
+      await swipe(right, 0, -50);
       await run(page, 24);
       b = await read(page);
       await touch('touchEnd', []);
@@ -208,5 +210,7 @@ export default async ({ browser, url }) => {
     check(!errors.length, `no errors ${errors.join(' | ')}`);
     await context.close();
   };
-  await Promise.all([thumbs([852, 393]), thumbs([393, 660]), desk()]);
+  // PART=upright npm test -- plane looks at one part only, for a re-run
+  const parts = { sideways: () => thumbs([852, 393]), upright: () => thumbs([393, 660]), desk };
+  await Promise.all(Object.entries(parts).filter(([k]) => k.includes(process.env.PART ?? '')).map(([, f]) => f()));
 };
