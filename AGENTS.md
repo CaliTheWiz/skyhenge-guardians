@@ -282,6 +282,9 @@ told is out in about a minute and a half.
 - A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
+- **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
+  Going home keeps the run's place, just as quitting does, and the doorway then goes on with that run if you are in the ship it was
+  flown in. Without that, a trip to the forge would cost the run. In any other ship the doorway starts a new one, and Restart always does.
 - **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over the eastern island is there for that.
 - It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
@@ -779,6 +782,16 @@ materials and the shapes they share.
     bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
     narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
+- **What a ship leaves in the air is the colour of its hull**: the ribbons behind it, the fire in its engines, and the light its boost
+  starts with and lays down. Every ship used to draw the same cyan ribbon, gold and then pink as Flow rose, so six ships looked alike from
+  behind just when they were going fastest.
+  - Each hull names two colours, `trail` in `CHASSIS_CONFIGS`, one pair for the ship and one for its skin: the first runs down the
+    middle and the second along the edges. Take them from the paint you see from behind. A new ship or skin doesn't build without them.
+  - They are laid over the picture and not only added to it, or navy, violet and pine green all turn white against the sky.
+  - The edge melts into the middle. With a hard line between them the ribbon looked like painted tape.
+  - It thins out near the lens, where it would cover the fight. A boost makes it wider and more solid, and Flow makes it brighter.
+  - The Hammer's boost still starts with dust and no light. The gauge that curves round the tail keeps its own colours, since they
+    tell how much boost is left.
 - At home: a gong swings, then goes to pieces with its bronze flying on and its stone hoop dropping (`gong`). Changing ships is two hoops of
   light closing on the hull from either end (`boardShip`).
 - **What is thrown at you was rebuilt last.** The enemies' shots were plain solids, and the Dragon's fireball three flat orange lumps, beside
@@ -961,7 +974,7 @@ materials and the shapes they share.
   colour the game would look like six different games.
 - **Pink means danger or a target, on every ship** (`--foe`): crystals left, the boss's bar, the crosshair when it is on
   something, a hull about to go. No ship may have a tint near it.
-- **A skin keeps its ship's tint**, because its shots and engines keep the ship's colour too.
+- **A skin keeps its ship's tint**, because its shots keep the ship's colour too. What it leaves in the air is its own (see [Effects](#effects)).
 - **The thumb buttons are their own gauges.** On a phone BOOST's outline is the boost, and the bomb button's is the next bomb. A bar
   for each along the bottom sat right where the thumbs and the ship are.
   - The hull is not on a thumb control. It used to be the ring round the left stick, but a ring round a stick reads as part of the

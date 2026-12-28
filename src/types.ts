@@ -53,8 +53,11 @@ export interface ChassisConfig {
   readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station' | 'fall';
   /** One line shown as a run starts in it, for thumbs and for keys. */
   readonly tip: readonly [thumbs: string, keys: string];
-  /** Aether colour at cruise. */
+  /** Colour of the light in the ship itself and in its shots. */
   readonly glow: RGB;
+  /** The two colours of the hull each skin shows most, seen from behind: what it leaves in the air is drawn in them, the first
+      down the middle and the second along the edges. */
+  readonly trail: Readonly<Record<Skin, readonly [middle: number, edge: number]>>;
   /** The ship's colour on screen, for its buttons, gauges and stats, as bare red, green and blue for CSS. */
   readonly hue: string;
   readonly hull: number;
