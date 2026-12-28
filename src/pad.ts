@@ -232,7 +232,7 @@ export class PadController {
       if (m.page === 'hangar') {
         m.beside(step);
         if (cur?.closest('#ships')) this.select(ticked(cur));
-      } else if (m.page === 'settings') this.select(m.turnBeside(step) as Choice);
+      } else if (m.page === 'settings' || m.page === 'collection') this.select(m.turnBeside(step) as Choice);
       return;
     }
     if (hit(B.a) && cur) {

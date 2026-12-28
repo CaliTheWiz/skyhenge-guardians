@@ -820,9 +820,10 @@ body.pad :is(.btn, .ship.on):focus::before {
 #title[data-page='hangar'] #pHangar,
 #title[data-page='saves'] #pSaves,
 #title[data-page='ask'] #pAsk,
+#title[data-page='name'] #pName,
+#title[data-page='collection'] #pCollection,
 #title[data-page='settings'] #pSettings,
-#title[data-page='credits'] #pCredits,
-#title[data-page='bye'] #pBye {
+#title[data-page='credits'] #pCredits {
   display: grid;
   animation: turned 0.22s ease-out;
 }
@@ -986,6 +987,27 @@ body.pad :is(.btn, .ship.on):focus::before {
 .times .time {
   text-align: right;
 }
+/* somebody's run stands out from the times to beat */
+.times li:not(.target) {
+  background: rgb(var(--line) / 0.1);
+}
+.times .target .time {
+  font-weight: 400;
+  color: rgb(var(--soft));
+}
+.coin {
+  width: 0.72em;
+  height: 0.72em;
+  border-radius: 0.3em 0.1em;
+  transform: skewX(-12deg);
+  background: rgb(var(--gold));
+}
+.silver .coin {
+  background: #ccd3e6;
+}
+.bronze .coin {
+  background: #c5814f;
+}
 .times li.mine {
   background: rgb(var(--gold) / 0.24);
 }
@@ -994,8 +1016,8 @@ body.pad :is(.btn, .ship.on):focus::before {
   font-size: 13px;
   line-height: 1.35;
 }
-/* the menu's own copy is a glance: the first few, and the one you just set */
-#board li:nth-child(n + 4):not(.mine) {
+/* the menu's own copy is a glance: the times to beat, the fastest run, and the one you just set */
+#board li:not(.target, .best, .mine) {
   display: none;
 }
 @media (min-width: 769px) and (min-height: 521px) {
@@ -1013,7 +1035,9 @@ body.pad :is(.btn, .ship.on):focus::before {
     display: block;
     margin-bottom: 14px;
   }
-  #board section[data-k='game'] li:nth-child(-n + 5) {
+}
+@media (min-width: 769px) and (min-height: 621px) {
+  #board section[data-k='game'] li.top {
     display: grid;
   }
 }
@@ -1026,6 +1050,9 @@ body.pad :is(.btn, .ship.on):focus::before {
   gap: 18px;
 }
 .bar-top h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 38px;
 }
 .bar-top span {
@@ -1296,6 +1323,10 @@ body.pad :is(.btn, .ship.on):focus::before {
   stroke-linejoin: round;
 }
 .slot strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--names);
   font-weight: 400;
   font-size: 25px;
@@ -1337,8 +1368,8 @@ body.pad :is(.btn, .ship.on):focus::before {
   background: rgb(var(--line) / 0.16);
   color: inherit;
 }
-#book > .tabs button:focus-visible,
-body.pad #book > .tabs button:focus {
+:is(#book, #shelf) > .tabs button:focus-visible,
+body.pad :is(#book, #shelf) > .tabs button:focus {
   outline-offset: -3px;
 }
 .slot:enabled:hover {
@@ -1348,40 +1379,68 @@ body.pad .slot:focus {
   border-radius: 26px 7px;
 }
 #pAsk,
-#pBye {
+#pName {
   place-content: center;
   place-items: center;
   text-align: center;
 }
-#pAsk .card {
+#pAsk .card,
+#pName .card {
   text-align: left;
 }
-#pBye .logo {
-  font-size: min(11vw, 15vh, 92px);
+
+#saveName {
+  width: 100%;
+  margin: 14px 0 10px;
+  text-transform: none;
 }
-#byeSay {
-  margin: 14px 0;
-  font-size: 19px;
+#nameSay {
+  min-height: 1.4em;
+}
+/* the name of a save, and the pencil that says it can be changed */
+#rename {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 12px 4px;
+}
+#rename span {
+  color: inherit;
+}
+#rename:hover {
+  background: rgb(var(--line) / 0.16);
+}
+#rename svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 
 /* settings and credits: the page to read on the right, the ship beside it */
+#pCollection,
 #pSettings {
   grid-template: 'head head' auto 'view book' minmax(0, 1fr) / minmax(0, 1fr) clamp(500px, 50vw, 760px);
 }
-#book {
+:is(#book, #shelf) {
   grid-area: book;
   align-self: start;
   display: flex;
   flex-direction: column;
   max-height: 100%;
 }
-#book > .tabs {
+:is(#book, #shelf) > .tabs {
   flex: none;
   margin: -8px -14px 12px;
   overflow-x: auto;
   scrollbar-width: none;
 }
-#book > [role='tabpanel'] {
+:is(#book, #shelf) > [role='tabpanel'] {
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -2003,7 +2062,8 @@ body.no-bomb :is(#btnBomb, #bomb) {
   overflow: hidden;
   clip-path: inset(50%);
 }
-#callsign {
+#callsign,
+#saveName {
   min-width: 0;
   height: 52px;
   padding: 0 18px;
@@ -2019,10 +2079,12 @@ body.no-bomb :is(#btnBomb, #bomb) {
   -webkit-user-select: text;
   touch-action: manipulation;
 }
-#callsign::placeholder {
+#callsign::placeholder,
+#saveName::placeholder {
   color: rgb(var(--soft) / 0.7);
 }
-#callsign:focus {
+#callsign:focus,
+#saveName:focus {
   outline: 2px solid rgb(var(--line));
   outline-offset: 1px;
 }
@@ -2083,6 +2145,11 @@ body.no-bomb :is(#btnBomb, #bomb) {
 .speed input:focus-visible {
   outline: 2px solid rgb(var(--line));
   outline-offset: 3px;
+}
+.sound {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 28px;
 }
 .gfx {
   margin-bottom: 20px;
@@ -2365,11 +2432,12 @@ body.ready #fail.on {
   #pHangar {
     grid-template: 'head head' auto 'view view' minmax(0, 1fr) 'info quick' auto 'ships ships' auto 'go go' auto / minmax(0, 1fr) minmax(0, 1fr);
   }
+  #pCollection,
   #pSettings,
   #pCredits {
     grid-template: 'head' auto 'view' minmax(0, 1fr) 'book' auto / minmax(0, 1fr);
   }
-  #book {
+  :is(#book, #shelf) {
     max-height: 56dvh;
   }
   #thanks {
@@ -2546,16 +2614,16 @@ body.ready #fail.on {
   #savesSay {
     font-size: 14.5px;
   }
-  #book > .tabs {
+  :is(#book, #shelf) > .tabs {
     margin: -8px -10px 6px;
     justify-content: space-between;
   }
-  #book > .tabs button {
+  :is(#book, #shelf) > .tabs button {
     height: 40px;
     padding: 0 7px;
     font-size: 13.5px;
   }
-  #book > .tabs button[aria-selected='true']::after {
+  :is(#book, #shelf) > .tabs button[aria-selected='true']::after {
     left: 7px;
     right: 7px;
   }
@@ -2649,7 +2717,8 @@ body.ready #fail.on {
   .call.hot b {
     font-size: 21px;
   }
-  #callsign {
+  #callsign,
+  #saveName {
     height: 46px;
     font-size: 17px;
   }
@@ -2793,11 +2862,12 @@ body.ready #fail.on {
     grid-template-columns: minmax(0, 1fr);
     min-height: 90px;
   }
+  #pCollection,
   #pSettings,
   #pCredits {
     grid-template: 'head' auto 'view' minmax(0, 1fr) 'book' auto / minmax(0, 1fr);
   }
-  #book {
+  :is(#book, #shelf) {
     height: 58dvh;
     max-height: none;
   }
@@ -3016,6 +3086,9 @@ body.ready #fail.on {
     align-self: end;
     margin: 0;
   }
+  #menu .btn:not(#goOn, #newGame, #loadGame) {
+    font-size: clamp(11px, 1.6vw, 13.5px);
+  }
   #board {
     align-self: end;
   }
@@ -3040,7 +3113,7 @@ body.ready #fail.on {
     left: 4px;
     right: 4px;
   }
-  #board section li:nth-child(-n + 5):not(.none) {
+  #board section li.top {
     display: grid;
   }
   #pHangar {
@@ -3097,13 +3170,14 @@ body.ready #fail.on {
   .slot span {
     font-size: 14px;
   }
+  #pCollection,
   #pSettings {
     grid-template: 'head head' auto 'view book' minmax(0, 1fr) / minmax(0, 0.7fr) minmax(0, 1.3fr);
   }
   #pCredits {
     grid-template: 'head head' auto 'view thanks' minmax(0, 1fr) / minmax(0, 0.9fr) minmax(0, 1.1fr);
   }
-  #book {
+  :is(#book, #shelf) {
     align-self: stretch;
   }
   #sys {
@@ -3266,7 +3340,8 @@ body.ready #fail.on {
     margin-bottom: 4px;
   }
   .btn,
-  #callsign {
+  #callsign,
+  #saveName {
     height: 42px;
   }
   .acts {
@@ -3338,13 +3413,17 @@ body.ready #fail.on {
     height: 46px;
   }
   #say {
-    display: none; /* it is in the settings, under Ships */
+    display: none; /* it is in the collection */
   }
   #menu .btn {
     height: 40px;
   }
   #menu #goOn {
     height: 46px !important;
+  }
+  #board .note,
+  #board ol:has(.mine) li.best:not(.mine) {
+    display: none; /* the settings have it too */
   }
   #btnBomb {
     --most: 0.12; /* any bigger and it would touch the crosshair */
