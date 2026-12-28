@@ -99,8 +99,9 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   one. They are the ones breaking in, and the crystals call enemies to protect themselves.
 - The bosses' names tell half the story, so use them. Lines in play shorten them to the Dragon and the Titan (`NICK`).
 - **No film before the first run.** There was one, up to 23 seconds of the bosses posing for the lens. Whoever opens a game wants to
-  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](#the-way-out)): one line in
-  the dark, and one at the mouth.
+  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](#the-way-out)).
+- **The tutorial tells no story in words.** Its lines teach, and only that; a new player has enough to read. The place tells the
+  story instead: the vault, the shaking mountain, and the Dragon in its chains where the canyon opens. Words about it start with the bosses.
 - The ending is one line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
@@ -206,10 +207,10 @@ A save's first run starts asleep in a vault under the volcano and comes out thro
 tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
 told is out in about a minute and a half.
 
-- **It stands by itself as the start of the game.** Who chained the Dragon is said while the ship still lies in the dark, and what to do
-  about it at the mouth, with the Dragon in its chains in front of you.
+- **It stands by itself as the start of the game.** The first lesson comes up as soon as the picture has faded in. The mouth opens on the
+  Dragon in its chains, and the line there says only what to do next.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
-  carved stone and the real bosses, and filled the screen just as a player was learning to steer. The line in the dark is enough.
+  carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
   on is shut until then: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
@@ -1018,7 +1019,7 @@ materials and the shapes they share.
 - **Messages are the one thing in flight that asks to be read** (`hud.toast`, `hud.hold`). In a fight the eye is on the crosshair, so
   they are larger than anything near them, and a thin gold line runs out from the middle as each comes up. The movement is what gets noticed.
   There is no box round them: that would hide the sky people fly into.
-  - What stands between two stars in a message is the thing to do, and is shown in gold: `'*Break the crystals* to set it free'`. Mark
+  - What stands between two stars in a message is the thing to do, and is shown in gold: `'*Break the crystals* in the canyon'`. Mark
     one short piece, or none in a line that only tells. If all of it is gold, none of it stands out.
   - The time a message stays comes from its length, so don't give one a time of its own without a reason. A ship's first tip waits
     until the message before it is gone (`tipT`).
