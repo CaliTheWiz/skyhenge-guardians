@@ -493,7 +493,8 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 
 - Sandhenge (`src/sand.ts`) is so far only its way in: a race over open desert that is also a dogfight. `src/gorge.ts` is the course
   and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
-  what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, and `src/raiders.ts` what flies in it. Only `npx vite build --mode sand` opens it: that build goes straight there,
+  what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
+  the start, and `src/hold.ts` the crystals past the finish. Only `npx vite build --mode sand` opens it: that build goes straight there,
   with every ship. In the normal game nothing leads to it and it is never made, so it costs no loading time. It keeps no time, score,
   runes or place.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
@@ -511,9 +512,28 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   a slam; a wall with a gap; the mesa, and the first swarm at the end of it; the wave over the scorpion's back; its tail; the ground
   falling in; what hangs in the cavern; and only in the second half burrs, falling columns and claws. The raiders slam less often at first
   (`breath`). When everything came within the first minute it was a mess to look at and nothing was learned.
+- **It is an open desert, not a corridor.** Outside the mesa and the slot canyon nothing stops a ship at the sides but the wind, a long way
+  out, and there is ground to fly over behind the start (`FIRST`) and past the finish (`LAST`). At both ends the wind pushes back over the
+  last stretch; there is never a wall in the air. Going wide costs time by itself, because it is further. Everything south of `SOUTH` in
+  `src/sand.ts` is the desert's ground, so the far end of the course has to stay on that side of it, or the ship drops into Skyhenge.
+- What stands out there keeps to the sand: a mesa's foot follows the dune (`src/wastes.ts`), and nothing is strewn where something else has
+  been put by hand (`kept` and `taken` in `src/gorge.ts`).
+- **Behind the start, off the way, are two secrets**, and nothing points to them but what can be seen: smoke and a beam of light. A raider
+  sleeps in at his camp; wake him by coming close or shooting, and he is late for every race after that, a fifth racer who catches up and
+  throws it away again. The hull of the first racer lies half in a dune, and flying through it turns the trail gold (`gild`). Both last
+  until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
+- **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
+  ring back to the line light up. Restart always goes back there at once. They come after the race and not in it, so that the race stays a
+  race, and the wide ground out there is where there is room to turn and fight. Each asks for something else: the scorpions lob glass and
+  can be left alone, the scarabs' shells turn shots until they open them to charge, and the cobras' storm has to come down before the last
+  crystal can be hit. A roll breaks a scarab, and all three can be flown in any order.
+- The crystals are desert roses with a pink heart, crusted with sand, in the grip of the scorpion's pincers. In other worlds they should grow out
+  of that place and its own boss in the same way. The blight on the sand around one fades as it breaks, so it shows what has been won back.
+- `Strata.add` sets `visible` on what it is given in every frame, by distance. Anything that has to be hidden for another reason must sit in a
+  group inside that.
 - **It has to look the same whichever way you turn.** Under the whole desert lies one sheet of ground in squares (`desert` in `src/strata.ts`),
   with dunes that grow to 80 m away from the line (`land`, `bed` in `src/gorge.ts`), and the strips along the line only lie on top of it.
-  Both ends of the line climb over a dune, and the ship is held some way before them (`IN`, `AGAIN`). The storm hides what is not drawn,
+  Both ends of the line climb over a dune, and the wind turns the ship back some way before them (`FIRST`, `LAST`). The storm hides what is not drawn,
   so what `SEE` in `src/strata.ts` allows and the thickness of the haze (`PALETTE.desert.fog`) go together.
 - **The storm is one number**, `GUST`, which swings all the time. The haze, sand on the ground, brush, banners, what flies past the lens and
   the sound all follow it. The haze comes over in clouds (`fog_fragment` in `src/textures.ts`), worked out from where in the world

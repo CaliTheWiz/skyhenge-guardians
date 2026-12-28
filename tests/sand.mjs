@@ -1,6 +1,7 @@
 /* The race over the desert, which only its own build opens so far: that it can be flown from the start to the gate with one thumb,
-   with keys and with a controller, that every ship fits through it, that both shortcuts lead somewhere, that what is in it does what
-   it should, and that nothing of the desert is left behind afterwards. */
+   with keys and with a controller, that every ship fits through it, that both shortcuts lead somewhere, that a roll goes through an
+   opening, that there is room on every side with something hidden behind the start, that the crystals past the finish can be broken, that
+   what is in it does what it should, and that nothing of the desert is left behind afterwards. */
 import { check, controller, fingers, openGame, run } from './lib.mjs';
 
 /** Lines up on the grid, and leaves a small co-pilot that only says which way the stick should go. */
@@ -151,7 +152,7 @@ export default async ({ browser, url }) => {
         const put = [g.s, g.a, g.b];
         go(60 * 6, () => s.state === 'race');
         const race = s.state,
-          rivals = s.raiders.list.map(r => Math.abs(r.s - 46) + Math.abs(r.b - 8));
+          rivals = s.raiders.list.slice(0, 3).map(r => Math.abs(r.s - 46) + Math.abs(r.b - 8));
         // from here on, starting over goes to the line
         game.goSand();
         const again = [s.state, g.s];
@@ -335,6 +336,184 @@ export default async ({ browser, url }) => {
       check(after.kept, 'the desert pays nothing and saves nothing');
       check(!after.on && after.sky === 0 && after.shown > 20 && !after.marks, `Skyhenge is as it was afterwards ${JSON.stringify(after)}`);
       check(!errors.length, `no errors ${errors.slice(0, 2)}`);
+      await context.close();
+    })(),
+    (async () => {
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5 });
+      await page.evaluate(() => {
+        game.draw = () => {};
+        // full ahead, whatever keys the game thinks are down
+        game.touch.merge = i => {
+          i.throttle = 1;
+          i.steer = 0;
+        };
+        window.set = (s, a, b, turn = 0) => {
+          const g = game.sand.gorge,
+            k = game.skiff,
+            c = { ...g.at(s) };
+          g.jump(s);
+          g.a = a;
+          g.place(s, a, 0, k.pos);
+          k.pos.y = c.y + g.rise(c, s, a, k.pos.x, k.pos.z) + b;
+          k.yaw = game.rig.yaw = game.inp.yaw = c.yaw + turn;
+          game.rig.pitch = game.inp.pitch = 0;
+          k.vel.set(-Math.sin(k.yaw) * 60, 0, -Math.cos(k.yaw) * 60);
+        };
+        window.go = (n, f) => {
+          let i = 0;
+          for (; i < n && !f?.(); i++) game.tick(1 / 60);
+          return i;
+        };
+      });
+
+      // a roll started in front of an opening goes through the middle of it, and any ship can do it
+      const rolls = await page.evaluate(() => {
+        const bad = [];
+        for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle']) {
+          game.pick(ship, true);
+          game.goSand(true);
+          go(200);
+          const g = game.sand.gorge,
+            k = game.skiff,
+            w = g.main.barriers.find(q => !q.arch && !q.door && q.holes.some(h => h.slit)),
+            h = w.holes.find(h => h.slit),
+            s = w.s - w.deep / 2 - 45;
+          set(s, (h.a0 + h.a1) / 2 + 4, Math.max(h.b0 + 3, 9));
+          k.tricks = 2;
+          go(1);
+          const hull = k.hull;
+          game.freeRoll();
+          const took = !!g.thread;
+          go(150, () => took && !g.thread);
+          if (!took || g.along < w.s || k.hull < hull) bad.push(`${ship} ${took} ${(g.along - w.s) | 0}`);
+        }
+        game.pick('interceptor', true);
+        return bad;
+      });
+      check(!rolls.length, `a roll in front of a gap carries every ship through it ${rolls}`);
+
+      // room to fly on every side, and no step anywhere
+      const room = await page.evaluate(() => {
+        game.toTitle();
+        game.goSand();
+        game.sand.sting.roam = () => {};
+        const k = game.skiff,
+          g = game.sand.gorge,
+          out = {};
+        let jump = 0,
+          low = 99;
+        for (const [name, s, a, turn] of [
+          ['back', -900, 0, Math.PI],
+          ['side', -500, 0, Math.PI / 2],
+          ['end', 8950, 0, 0],
+        ]) {
+          game.sand.state = s > 0 ? 'done' : 'roam';
+          if (s > 0) g.held = g.barred = false;
+          set(s, a, 16, turn);
+          const was = k.pos.clone(),
+            from = k.pos.clone();
+          let far = 0;
+          go(60 * 14, () => {
+            jump = Math.max(jump, was.distanceTo(k.pos));
+            was.copy(k.pos);
+            low = Math.min(low, k.pos.y - game.world.floor(k.pos.x, k.pos.z));
+            far = Math.max(far, Math.hypot(k.pos.x - from.x, k.pos.z - from.z));
+          });
+          out[name] = far | 0;
+        }
+        return { ...out, jump, low };
+      });
+      check(room.back > 250 && room.side > 120 && room.end > 350, `there is room behind the start, to the side and past the finish ${JSON.stringify(room)}`);
+      check(room.jump < 4 && room.low > 0, 'and nothing out there moves the ship by a leap or lets it into the sand');
+
+      // what is hidden behind the start
+      const hid = await page.evaluate(() => {
+        game.toTitle();
+        game.goSand();
+        const s = game.sand,
+          g = s.gorge,
+          k = game.skiff,
+          h = g.hulk;
+        s.sting.roam = () => {};
+        const before = [s.raiders.many, s.secrets.gilt];
+        set(-1290, 34, 9, Math.PI);
+        go(60 * 6, () => {
+          set(-1296, 34, 9, Math.PI);
+          return s.raiders.woken;
+        });
+        const woken = s.raiders.woken;
+        // through the old hull from its open end
+        const n = Math.sin(h.yaw),
+          c = Math.cos(h.yaw);
+        g.jump(h.s - 75);
+        k.pos.set(h.x + 75 * n, h.y + 9, h.z + 75 * c);
+        k.yaw = game.rig.yaw = game.inp.yaw = h.yaw;
+        k.vel.set(-n * 50, 0, -c * 50);
+        go(200, () => s.secrets.gilt);
+        const gilt = s.secrets.gilt && k.golden;
+        game.goSand(true);
+        const kept = s.secrets.gilt && k.golden && s.raiders.many === 4;
+        go(220);
+        const sign = s.sign();
+        game.toTitle();
+        game.goSand();
+        return { before, woken, gilt, kept, sign, after: [s.raiders.many, s.secrets.gilt, k.golden] };
+      });
+      check(hid.before[0] === 3 && !hid.before[1] && hid.woken, `flying low over the camp wakes the one who sleeps there ${JSON.stringify(hid)}`);
+      check(hid.gilt, 'flying through the old hull turns the trail to gold');
+      check(hid.kept && / of 5$/.test(hid.sign), `both last from race to race ${hid.sign}`);
+      check(hid.after[0] === 3 && !hid.after[1] && !hid.after[2], 'and are to be found again by whoever comes in anew');
+
+      // the crystals past the finish
+      const rose = await page.evaluate(() => {
+        game.goSand(true);
+        go(200);
+        const s = game.sand,
+          g = s.gorge,
+          h = s.hold,
+          early = h.marks.some(m => m.alive);
+        s.gale.gone = 1;
+        set(8640, 0, 14);
+        go(60 * 4, () => s.state === 'done');
+        go(30);
+        const at = [s.state, h.left, s.strata.again.visible, s.sign()],
+          seen = [];
+        for (const [i, place, a] of [
+          [0, 8965, -112],
+          [1, 9100, 116],
+          [2, 9275, 0],
+        ]) {
+          const r = h.roses[i];
+          let up = 0;
+          for (let j = 0; j < 60 * 5; j++) {
+            set(place - 60, a, 16);
+            go(1);
+            up = Math.max(up, r.guards.filter(o => o.mark.alive).length);
+          }
+          const shut = !r.mark.alive,
+            soft = r.guards[0].mark.hp;
+          s.strike(r.guards[0].mark, 0.5, game);
+          const turned = r.guards[0].mark.hp > soft - 0.4;
+          for (const o of r.guards) if (o.mark.alive) for (let n = 0; n < 60 && o.mark.alive; n++) s.strike(o.mark, 2, game);
+          go(60 * 2);
+          const open = r.mark.alive;
+          if (open) s.strike(r.mark, 99, game);
+          go(20);
+          seen.push({ kind: r.guards[0].kind, up, shut, turned, open, left: h.left });
+        }
+        go(60);
+        const ring = s.strata.again.visible,
+          sign = s.sign();
+        game.goSand(true);
+        const back = [h.left, s.strata.again.visible];
+        return { early, at, seen, ring, sign, back };
+      });
+      check(!rose.early && rose.at[0] === 'done' && rose.at[1] === 3 && !rose.at[2] && /3 left$/.test(rose.at[3]), `past the finish the line says how many crystals are left ${rose.at}`);
+      check(rose.seen.every((q, i) => q.up >= 3 && q.open && q.left === 2 - i) && new Set(rose.seen.map(q => q.kind)).size === 3, `each has its own kind of guard, and can be broken ${JSON.stringify(rose.seen)}`);
+      check(rose.seen[2].shut && !rose.seen[0].shut, 'the last one is safe in its storm until its guards are down');
+      check(rose.ring && /ring to race again$/.test(rose.sign), 'once all are broken the ring back to the line is lit');
+      check(rose.back[0] === 3 && !rose.back[1], 'and they are back for the next race');
+      check(!errors.length, `no errors out in the open ${errors.slice(0, 2)}`);
       await context.close();
     })(),
   ]);
