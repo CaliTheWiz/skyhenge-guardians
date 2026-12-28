@@ -1668,6 +1668,7 @@ export class GameManager {
     this.skinOn = skin;
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
+    this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
     this.bay.wild = k === 'shard' && skin === 'relic';
     if (this.bay.wild) {
       this.ahead(this.bay.tame(this.scene).root);
@@ -1682,7 +1683,7 @@ export class GameManager {
     this.dress(this.locker.of(k), true);
     this.fit();
     const st = CHASSIS_CONFIGS[k];
-    document.documentElement.style.setProperty('--tint', st.hue); // everything about the ship takes its colour
+    document.documentElement.style.setProperty('--tint', this.phase === STATE.TITLE && this.menu?.hides(k) ? 'var(--soft)' : st.hue); // everything about the ship takes its colour
     getEl('bombName').textContent = getEl('bombTap').textContent = st.bombName;
     getEl('trickName').textContent = getEl('trickTap').textContent = st.trickName;
     getEl('trick')
@@ -1801,6 +1802,7 @@ export class GameManager {
   /** `stay`: the Dragon goes on with its day. */
   reset(stay = false) {
     this.home.close();
+    this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
     this.going = this.drill = null;
@@ -2119,14 +2121,14 @@ export class GameManager {
         by = LEVELS.find(l => l.wins === s.ship)?.id;
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
+      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is not won yet';
     }
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
   private unwon(k: ChassisId) {
-    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win ${CHASSIS_CONFIGS[k].relic}`;
+    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win its skin`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {

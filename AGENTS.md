@@ -293,7 +293,10 @@ told is out in about a minute and a half.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
-- A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
+- **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. All that is shown is its outline in one flat dark (`veil` in
+  `src/entities.ts`), which can be turned, and how it is won. Its name, words, numbers, skin, drawing and color are held back, for screen readers too: the
+  buttons say Locked and have a question mark. `hides` in `src/menu.ts` decides, by what the save on show has won. Dark stone was dropped because light still
+  picked out every detail in it. Anything new that names or draws a ship has to ask first. The Start button of a locked ship is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
@@ -340,9 +343,9 @@ told is out in about a minute and a half.
   the ships and the forge, but it asks before it takes you away from home.
 - **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
-  count twice. The creature of every skin that is won circles its ship as a small light. Until then it stands there in dark stone, and you are told how it is won.
-- A ship still to be won stands there in dark stone too (`idols`) and can't be taken.
-- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no stone and no line, so nothing among the ships says that something is missing.
+  count twice. The creature of every skin that is won circles its ship as a small light. Until then only its outline stands there, and you are told how it is won.
+- Of a ship still to be won there is only the outline too (`idols`), with no name and no light of its own, and it can't be taken.
+- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no outline and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
@@ -1191,7 +1194,7 @@ materials and the shapes they share.
   by time, because a time says the same thing in all three and points don't. A run that ends in the second half still
   counts for the first. A desktop shows all three at once and a phone has a tab for each. Rows from before halves were timed show only
   under the whole game, and lost runs from then not at all.
-- **The collection shows what the save in use has won**, counts it, and says how to win the rest. It has a page of its own because what
+- **The collection shows what the save in use has won**, counts it, and says how to win the rest without showing what it is. It has a page of its own because what
   there is to play for belongs on the main menu, not among switches. Looking at another ship there changes nothing.
 - **The settings hold the switches**, and the controls and all the times to read.
 - **The times to beat are Gold, Silver and Bronze** (`TARGETS` in `src/config.ts`), each with a coin where a run has its rank. They used to
