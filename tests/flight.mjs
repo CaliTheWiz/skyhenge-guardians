@@ -1,6 +1,6 @@
 /* Each ship answers the stick its own way, and none of them flies itself. Checked with real touches on a phone held
    sideways, then with keys. Also the two aids for keeping your bearings: the level line and turning to the next target. */
-import { check, fingers, openGame, shot } from './lib.mjs';
+import { check, hangar, fingers, openGame, shot } from './lib.mjs';
 
 /** Moves the game on by whole frames, like `run` in lib.mjs, but with the enemies kept asleep: they wake 2.5 seconds into a
     run, and one stray shot knocks a coasting ship about enough to spoil a measurement. */
@@ -70,7 +70,7 @@ export default async ({ browser, url }) => {
 
     // picked the way a player picks them, from the menu, because a style that only a test can switch on is no use
     for (const [ship, name] of Object.entries(SHIPS)) {
-      await page.evaluate(() => game.state !== 'TITLE' && game.toTitle());
+      await hangar(page);
       await run(page, 5);
       await page.tap(`#ships [data-k="${ship}"]`);
       await page.tap('#launch');

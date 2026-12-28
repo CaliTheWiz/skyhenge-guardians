@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / saves.ts
-   Three saves, kept in this device's own storage. Each has its own run in progress, ship, skins and best time. The score
-   board and the settings belong to the device and are shared by all three. */
+   Three saves, kept in this device's own storage. Each has its own run in progress, ship, skins and best time. The
+   leaderboard and the settings belong to the device and are shared by all three. */
 import { CHASSIS_CONFIGS } from './config';
 import { CANYON, CRYSTALS } from './layout';
-import type { ChassisId, RunSave, SaveCard, SaveSlot, Stage } from './types';
+import type { ChassisId, RunSave, RunStage, SaveCard, SaveSlot } from './types';
 
 /* ---------- storage that never throws (private windows can block it) ---------- */
 export const load = (key: string, fallback: unknown): unknown => {
@@ -45,7 +45,7 @@ export const useSlot = (n: SaveSlot) => {
   save(SLOT, n);
 };
 /** Where a save keeps something. Save 1 uses the names from before there were three, so what was there is simply in it. */
-export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
+export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
 
 /** The ship last picked in a save. It is stored as a bare word. */
 export const savedShip = (n = slot): ChassisId | null => {
@@ -65,7 +65,7 @@ export const keepShip = (k: ChassisId) => {
 };
 
 /* ---------- the run in progress ---------- */
-const STAGES: readonly Stage[] = ['canyon', 'keeper', 'islands', 'warden'],
+const STAGES: readonly RunStage[] = ['canyon', 'keeper', 'islands', 'warden'],
   positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 /** Storage can hold anything, so look before trusting it. */
 const isRun = (d: unknown): d is RunSave & { map: number } => {
@@ -87,8 +87,8 @@ export const savedRun = (n = slot): RunSave | null => {
   if (!canSave) return held.get(n) ?? null;
   const d = load(keyOf('run', n), null);
   if (!isRun(d)) return null;
-  const { ship, at, broken, score, left, spent, flow } = d;
-  return { ship, at, broken, score, left, spent, flow };
+  const { ship, at, broken, score, left, spent, flow, canyon } = d;
+  return { ship, at, broken, score, left, spent, flow, canyon: positive(canyon) && canyon > 0 ? canyon : null };
 };
 /** Keeps a run, or with null forgets the one there is. */
 export const keepRun = (run: RunSave | null) => {
@@ -101,11 +101,9 @@ export const keepRun = (run: RunSave | null) => {
   }
 };
 
-/** What the Pick a save screen says about one. */
+/** What the Load game screen says about one. */
 export const saveCard = (n: SaveSlot): SaveCard => {
   const run = savedRun(n),
-    ship = run?.ship ?? savedShip(n),
-    best = (load(keyOf('best', n), null) as { time?: unknown } | null)?.time,
-    skins = (load(keyOf('skins', n), null) as { earned?: unknown } | null)?.earned;
-  return { run, ship, best: positive(best) && best > 0 ? best : null, skins: Array.isArray(skins) ? skins.filter(isChassis).length : 0 };
+    best = (load(keyOf('best', n), null) as { time?: unknown } | null)?.time;
+  return { run, ship: run?.ship ?? savedShip(n), best: positive(best) && best > 0 ? best : null };
 };

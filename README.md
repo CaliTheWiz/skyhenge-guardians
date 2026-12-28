@@ -12,8 +12,9 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 
 ## Saves
 
-The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the start menu picks
-the run up again. There are three saves, so people can share a device. They stay on that device, and clearing the browser's data
+The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the main menu picks
+the run up again. There are three saves, so people can share a device. New game uses an empty one, and asks before it
+replaces one. A new save starts with the Arrow. Beat the Void Titan to win the other ships, and in each ship to win its skin. They stay on that device, and clearing the browser's data
 clears them.
 
 ## Play with a controller
@@ -29,12 +30,12 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 | Y, or click the right stick | Face the next target |
 | Menu | Pause |
 
-In menus the D-pad or left stick moves, A selects and B goes back. On the start menu LB and RB change ship and the right stick
+In menus the D-pad or left stick moves, A selects and B goes back. Where you pick a ship, LB and RB change it and the right stick
 spins it.
 
 ## If it stutters
 
-Pause and set Graphics to Low. It is also at the top of the Controls panel on the start menu. Auto, which is what you start with,
+Pause and set Graphics to Low. It is also in Settings on the main menu. Auto, which is what you start with,
 lowers things by itself when the game runs slowly.
 
 ## Work on it
@@ -81,12 +82,15 @@ Every push to `main` builds the game and updates the playable link.
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
-| `src/main.ts` | The game loop, HUD and menus |
+| `src/main.ts` | The game loop and HUD |
+| `src/menu.ts` | The start menu: every page of it |
+| `src/leaderboard.ts` | Best times, for the whole game and each half |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/saves.ts` | The three saves, and what each one keeps |
+| `src/progress.ts` | The ships and levels a save has won |
 | `src/story.ts` | The short intro before a first run |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

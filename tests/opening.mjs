@@ -28,7 +28,7 @@ fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 const browser = await openBrowser(),
   site = await serve(),
-  { page, errors } = await openGame(browser, site.url, { w: W, h: H, phone, insets, story: true, seed: 5, scale: Number(env.OPEN_SCALE ?? 1) });
+  { page, errors } = await openGame(browser, site.url, { w: W, h: H, phone, insets, story: true, tap: true, seed: 5, scale: Number(env.OPEN_SCALE ?? 1) });
 await page.evaluate(() => {
   // the words and the cuts fade by the real clock, and a frame here takes as long as it takes: put them on the film's clock
   const seen = new Map();
@@ -46,7 +46,7 @@ await page.evaluate(() => {
   };
 });
 await page.waitForFunction(() => getComputedStyle(document.getElementById('load')).visibility === 'hidden');
-await (phone ? page.tap('#launch') : page.click('#launch'));
+for (const id of ['#tap', '#newGame', '#launch']) await (phone ? page.tap(id) : page.click(id));
 const cuts = [];
 let n = 0,
   after = 0,

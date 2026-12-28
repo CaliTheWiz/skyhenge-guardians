@@ -1,8 +1,9 @@
 /* A run is kept at every crystal and boss and comes back after the page is closed; three saves stay apart; what was on the
-   device before there were three belongs to Save 1. With mouse and keys, a finger and a controller. */
-import { check, controller, openGame, run, shot } from './lib.mjs';
+   device before there were three belongs to Save 1. A new save starts with one ship and no skins, wins the rest, and is only
+   ever put over another after asking. With mouse and keys, a finger and a controller. */
+import { check, controller, hangar, openGame, run, shot } from './lib.mjs';
 
-export default async ({ browser, url }) => {
+const three = async (browser, url) => {
   const { page, context, errors } = await openGame(browser, url, {
       w: 960,
       h: 540,
@@ -34,13 +35,14 @@ export default async ({ browser, url }) => {
       await page.reload();
       await page.waitForFunction(() => window.game);
       await run(page, 2);
+      await page.click('#tap');
     },
     hit = i => page.evaluate(n => game.shatter(game.crystals.list[n]), i);
 
   await run(page, 10);
   let s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, phantom: game.locker.of('phantom'), skins: JSON.parse(localStorage.getItem('skyhenge-skins')).earned, rows: game.board.saved.length }));
   check(s.ship === 'phantom' && s.best === 200 && s.phantom === 'relic' && s.rows === 1 && s.skins.includes('orrery'), 'what was on the device is in Save 1 ' + JSON.stringify(s));
-  check((await text('slots')) === 'Save 1' && (await text('launch')) === 'Launch', 'the menu opens on Save 1, with nothing to continue');
+  check((await text('hangarName')) === 'Save 1' && (await text('launch')) === 'Start', 'the ships of Save 1, with nothing to continue');
 
   // a run, kept at a crystal
   await page.click('#launch');
@@ -53,15 +55,16 @@ export default async ({ browser, url }) => {
   const flown = await now();
   check(flown.kept?.at === 'canyon' && JSON.stringify(flown.kept.broken) === '[1]', 'a broken crystal saves the run by itself');
   await page.keyboard.press('Escape');
-  check((await text('quit')) === 'Save and quit' && /1 of 10 crystals/.test(await text('pauseSay')), 'the pause menu says where you will come back');
+  check((await text('quit')) === 'Save and quit' && /in the lava canyon, with the crystals you broke still gone/.test(await text('pauseSay')), 'the pause menu says where you will come back');
   await shot(page, 'saves-pause');
   await page.click('#quit');
   await run(page, 2);
-  check((await text('launch')) === 'Continue' && (await text('saveSay')) === '1 of 10 crystals', 'the menu offers to continue');
+  check((await page.isVisible('#goOn')) && (await text('goOnSay')) === 'Save 1, Shadow', 'the main menu offers to continue, and says what');
+  check(!/crystal/.test(await text('title')), 'without counting crystals');
   await reopen();
-  check((await text('launch')) === 'Continue', 'and still does after the page is closed and opened');
+  check(await page.isVisible('#goOn'), 'and still does after the page is closed and opened');
   await shot(page, 'saves-title');
-  await page.click('#launch');
+  await page.click('#goOn');
   await run(page, 1);
   let r = await now();
   check(
@@ -75,8 +78,11 @@ export default async ({ browser, url }) => {
   await page.keyboard.press('Escape');
   await page.click('#quit');
   await page.waitForTimeout(150);
+  await page.click('#loadGame');
+  await page.click('#slotList .slot:nth-child(1)');
+  check((await text('launch')) === 'Continue' && (await text('goSay')) === 'In the lava canyon.' && (await page.isVisible('#over')), 'its own page offers it too, or to start over');
   await page.keyboard.press('Digit1');
-  check((await text('launch')) === 'Launch' && (await text('other')) === 'Continue', 'with another ship picked, the big button starts a new run');
+  check((await text('launch')) === 'New run' && /saved run is in the Shadow/.test(await text('goSay')), 'with another ship picked, the big button starts a new run and says what is kept');
   await page.click('#launch');
   await run(page, 30);
   r = await now();
@@ -85,25 +91,26 @@ export default async ({ browser, url }) => {
   check(/kept until/.test(await text('pauseSay')), 'and the pause menu says so');
   await page.click('#quit');
   await page.waitForTimeout(150);
-  await page.click('#other');
+  await page.click('#goOn');
   await run(page, 1);
-  check((await now()).ship === 'phantom', 'the small Continue goes back to the ship the run was flown in');
+  check((await now()).ship === 'phantom', 'Continue goes back to the ship the run was flown in');
 
   // every other place, each time after closing the page
   for (const i of [0, 2, 3]) await hit(i);
   r = await now();
   check(r.stage === 'keeper' && r.kept.at === 'keeper', 'saved before the Sky Dragon');
   await reopen();
-  check((await text('saveSay')) === 'At the Sky Dragon', 'the menu names the boss');
   await page.keyboard.press('Enter');
   await run(page, 2);
   r = await now();
   check(r.stage === 'keeper' && (await page.evaluate(() => game.keeper.active)), 'and comes back to it, with the Enter key');
   await page.evaluate(() => (game.keeperDown(), game.keeper.roam()));
+  const half = await page.evaluate(() => [game.canyonTime, game.elapsed]);
+  check(half[0] > 0 && half[0] === half[1], 'the canyon is timed on its own ' + half);
   await hit(6);
   await hit(4);
   await reopen();
-  check((await text('saveSay')) === '6 of 10 crystals', 'saved among the islands');
+  check((await page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-run')).canyon)) === half[0], 'and its time is kept with the run');
   await page.keyboard.press('Space');
   await run(page, 30);
   r = await now();
@@ -113,7 +120,7 @@ export default async ({ browser, url }) => {
   check((await now()).kept.at === 'warden', 'saved before the Void Titan');
   const before = (await now()).kept;
   await reopen();
-  await page.click('#launch');
+  await page.click('#goOn');
   await run(page, 5);
   r = await now();
   check(r.stage === 'warden' && r.kept.left <= Math.max(before.left, 90) + 0.01, 'back at the Void Titan, with no extra time to be had by coming back');
@@ -134,35 +141,67 @@ export default async ({ browser, url }) => {
   await page.evaluate(() => document.getElementById('hangar').click());
 
   // three saves
-  await page.click('#slots');
-  check((await page.locator('#slotList .slot').count()) === 3, 'three saves to pick from');
+  check(!(await page.isVisible('#goOn')), 'nothing left to continue');
+  await page.click('#loadGame');
+  check((await page.locator('#slotList .slot').count()) === 3 && (await page.locator('#slotList .slot:disabled').count()) === 2, 'three saves, and the empty ones cannot be loaded');
+  await shot(page, 'saves-pick');
   await page.keyboard.press('Space');
   await page.waitForTimeout(50);
-  check((await now()).state === 'TITLE', 'picking a save never starts a run by itself');
-  await page.click('#slots');
-  await shot(page, 'saves-pick');
+  check((await now()).state === 'TITLE' && (await text('hangarName')) === 'Save 1', 'picking a save opens its ships and never starts a run by itself');
   await page.keyboard.press('Escape');
-  check(await page.evaluate(() => !game.choosing && document.getElementById('title').classList.contains('on')), 'Escape goes back to the menu');
-  await page.click('#slots');
-  await page.click('#slotList .slot:nth-child(2)');
-  s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, earned: [...game.locker.earned], rows: game.board.saved.length }));
-  check(s.ship === 'interceptor' && s.best === null && !s.earned.length && s.rows === 1, 'Save 2 starts new, and shares the score board ' + JSON.stringify(s));
+  check((await page.isVisible('#slotList')) && (await page.evaluate(() => document.activeElement.className)) === 'slot on', 'Escape goes back to the saves');
+  await page.keyboard.press('Escape');
+  check(await page.isVisible('#menu'), 'and again to the main menu');
+  // Save 1 has everything, so a new one may start in any ship
+  await page.click('#newGame');
+  s = await page.evaluate(() => ({ ship: game.ship, locked: document.querySelectorAll('#ships .locked').length, skin: document.getElementById('skinRelic').classList.contains('locked') }));
+  check(s.ship === 'interceptor' && !s.locked && s.skin && (await text('hangarSay')) === 'Save 2', 'with everything won once, a new game may start in any ship but wears no skin ' + JSON.stringify(s));
+  check((await page.evaluate(() => localStorage.getItem('skyhenge-slot'))) !== '2', 'nothing is begun by looking');
   await page.keyboard.press('Digit5');
   await page.click('#launch');
   await run(page, 5);
+  s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, earned: [...game.locker.earned], rows: game.board.saved.length }));
+  check(s.ship === 'dragonfly' && s.best === null && !s.earned.length && s.rows === 1, 'Save 2 starts new in the Spark, and shares the leaderboard ' + JSON.stringify(s));
   await hit(0);
   await reopen();
-  s = await page.evaluate(() => ({ ship: game.ship, slot: document.getElementById('slots').textContent, one: localStorage.getItem('skyhenge-ship'), earned: [...game.locker.earned] }));
-  check(s.slot === 'Save 2' && s.ship === 'dragonfly' && s.one === 'phantom' && !s.earned.length && (await text('launch')) === 'Continue', 'Save 2 is remembered, and Save 1 is untouched ' + JSON.stringify(s));
-  await page.click('#slots');
+  check((await text('goOnSay')) === 'Save 2, Spark', 'Save 2 is remembered');
+  await page.click('#loadGame');
+  await page.click('#slotList .slot:nth-child(2)');
+  s = await page.evaluate(() => ({ open: [...document.querySelectorAll('#ships .ship:not(.locked)')].map(e => e.dataset.k).join(), one: localStorage.getItem('skyhenge-ship') }));
+  check(s.open === 'dragonfly' && s.one === 'phantom', 'with only the ship it was begun in, and Save 1 is untouched ' + JSON.stringify(s));
+  await page.keyboard.press('Digit3');
+  check((await page.isDisabled('#launch')) && /^Locked/.test(await text('goSay')), 'a locked ship can be looked at but not flown');
+  await page.keyboard.press('Enter');
+  await run(page, 2);
+  check((await now()).state === 'TITLE', 'not with a key either');
+  await page.click('#pHangar .back');
   await page.click('#slotList .slot:nth-child(1)');
   s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, relic: game.locker.of('phantom'), launch: document.getElementById('launch').textContent }));
-  check(s.ship === 'phantom' && s.best === 200 && s.relic === 'relic' && s.launch === 'Launch', 'back to Save 1, all as it was ' + JSON.stringify(s));
+  check(s.ship === 'phantom' && s.best === 200 && s.relic === 'relic' && s.launch === 'Start', 'back to Save 1, all as it was ' + JSON.stringify(s));
+
+  // with all three in use, one has to be given up, and only after asking
+  await page.evaluate(() => (localStorage.setItem('skyhenge-3-ship', 'needle'), game.toTitle()));
+  await page.click('#newGame');
+  check(/Pick one to replace/.test(await text('savesSay')), 'with every save in use, a new game asks which to replace');
+  await page.click('#slotList .slot:nth-child(2)');
+  check((await text('askHead')) === 'Replace Save 2?' && (await page.evaluate(() => document.activeElement.id)) === 'askNo', 'and asks again, with the safe answer selected');
+  await shot(page, 'saves-replace');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(50);
+  check(await page.isVisible('#slotList'), 'which goes back');
+  await page.click('#slotList .slot:nth-child(2)');
+  await page.click('#askYes');
+  check(await page.evaluate(() => !!localStorage.getItem('skyhenge-2-run')), 'the old save is still there until the new game starts');
+  await page.click('#launch');
+  await run(page, 2);
+  s = await page.evaluate(() => ({ run: localStorage.getItem('skyhenge-2-run'), ship: localStorage.getItem('skyhenge-2-ship'), slot: localStorage.getItem('skyhenge-slot') }));
+  check(!s.run && s.ship === 'interceptor' && s.slot === '2', 'then it is replaced ' + JSON.stringify(s));
+  await page.evaluate(() => (localStorage.removeItem('skyhenge-3-ship'), game.takeSave(1), game.toTitle()));
 
   // damaged and out of date runs are dropped
   for (const bad of ['{', '[]', '{"map":1}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
     await page.evaluate(v => (localStorage.setItem('skyhenge-run', v), game.toTitle()), bad);
-    if ((await text('launch')) !== 'Launch') check(false, 'a damaged run is ignored: ' + bad);
+    if (await page.isVisible('#goOn')) check(false, 'a damaged run is ignored: ' + bad);
   }
 
   // with a controller alone
@@ -180,18 +219,16 @@ export default async ({ browser, url }) => {
       return (await focus()) === id;
     };
   await press(12);
-  check(await hunt('slots', [12, 12, 14, 12, 14, 13, 14]), 'the controller reaches the saves button ' + (await focus()));
+  check(await hunt('loadGame', [13, 13, 13, 13]), 'the controller reaches Load game ' + (await focus()));
   await press(0);
-  check(await page.evaluate(() => game.choosing), 'A opens the saves');
-  check(/slot on/.test(await focus()), 'with the save in use selected');
+  check(/slot on/.test(await focus()), 'A opens the saves, with the one in use selected ' + (await focus()));
   await press(1);
-  check(!(await page.evaluate(() => game.choosing)), 'B goes back');
-  await hunt('slots', [12, 12, 14, 12, 14, 13, 14]);
+  check((await focus()) === 'loadGame', 'B goes back to where it was');
   await press(0);
   await press(15);
   await press(15);
   await press(0);
-  check((await text('slots')) === 'Save 3' && (await text('launch')) === 'Continue', 'and picks the third');
+  check((await text('hangarName')) === 'Save 3' && (await text('launch')) === 'Continue', 'and picks the third');
   await press(9);
   await run(page, 2);
   r = await now();
@@ -204,6 +241,8 @@ export default async ({ browser, url }) => {
     w: 393,
     h: 660,
     phone: true,
+    story: true,
+    tap: true,
     before: () => {
       Storage.prototype.setItem = () => {
         throw new Error('blocked');
@@ -213,8 +252,11 @@ export default async ({ browser, url }) => {
   if (phone.failed) return check(false, 'opens with storage blocked ' + phone.failed.message);
   const p = phone.page;
   await run(p, 2);
-  check(/blocks saving/.test(await p.evaluate(() => document.getElementById('saveSay').textContent)), 'says so when the browser keeps nothing');
-  await p.evaluate(() => (game.story.known = true));
+  await p.evaluate(() => ((game.story.known = true), game.menu.open('saves')));
+  check(/blocks saving/.test(await p.evaluate(() => document.getElementById('savesSay').textContent)), 'says so when the browser keeps nothing');
+  await p.tap('#pSaves .back');
+  await p.tap('#newGame');
+  check((await p.locator('#ships .locked').count()) === 5, 'a first game starts with one ship');
   await p.tap('#launch');
   await run(p, 5);
   await p.evaluate(() => game.shatter(game.crystals.list[2]));
@@ -222,9 +264,75 @@ export default async ({ browser, url }) => {
   await p.tap('#btnPause');
   await p.tap('#quit');
   await run(p, 2);
-  await p.tap('#launch');
+  await p.tap('#goOn');
   await run(p, 2);
   check((await p.evaluate(() => game.crystals.left)) === 3, 'and Continue still works until the page is closed');
   check(!phone.errors.length, 'no errors ' + phone.errors.join(' | '));
   await phone.context.close();
+};
+
+/** A device the game has never been on: one ship, a skin and the rest to win, and three lists of times. */
+const first = async (browser, url) => {
+  const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, story: true, tap: true }),
+    text = id => page.evaluate(i => document.getElementById(i).textContent, id),
+    locked = q => page.locator(q + '.locked').count(),
+    column = (k, what) => page.locator(`#board [data-k="${k}"] .${what}`).allTextContents();
+  await run(page, 2);
+  await page.keyboard.press('Enter');
+  check((await page.isDisabled('#loadGame')) && !(await page.isVisible('#goOn')), 'first time: nothing to load or continue');
+  await page.click('#newGame');
+  check((await locked('#ships .ship')) === 5 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and five locked ships, with its skin locked too');
+  await page.click('#skinRelic');
+  check(/preview/.test(await text('say')), 'first time: a locked skin can be tried on in the menu');
+  await page.click('#launch');
+  await run(page, 2);
+  await page.keyboard.press('KeyM');
+  await page.keyboard.press('KeyP');
+  await run(page, 2);
+  check(await page.evaluate(() => game.state === 'PLAYING' && game.skinOn === 'craft' && game.ship === 'interceptor'), 'first time: but is not flown');
+  await page.evaluate(() => {
+    game.elapsed = 70;
+    game.keeperDown();
+    game.keeper.roam();
+    game.elapsed = 150;
+    game.win();
+    for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    document.getElementById('callsign').value = 'ZED';
+    game.saveScore();
+    game.toTitle();
+  });
+  const place = async k => (await column(k, 'name')).indexOf('ZED'),
+    times = await Promise.all(['game', 'canyon', 'islands'].map(async k => (await column(k, 'time'))[await place(k)]));
+  check(times[0].startsWith('2:3') && times[1] === '1:10.0' && times[2].startsWith('1:2'), 'first time: a win is on all three lists, each with its own time ' + times);
+  await shot(page, 'saves-board');
+  await hangar(page);
+  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: beating the game opens the ships and the skin of the one that did it');
+  await page.click('#pHangar .back');
+  await page.click('#newGame');
+  check((await locked('#ships .ship')) === 5, 'first time: a second save starts over with the Arrow, as not every skin is won');
+  // a run that only gets through the first half counts there alone
+  await page.evaluate(() => {
+    game.menu.hangar(1);
+    game.start();
+    game.elapsed = 50;
+    game.keeperDown();
+    game.lose('hull');
+    for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    document.getElementById('callsign').value = 'HALF';
+    game.saveScore();
+    game.toTitle();
+  });
+  check((await column('canyon', 'name')).includes('HALF') && !(await column('game', 'name')).includes('HALF'), 'first time: a lost run still counts for the half it finished');
+  // out, and in again
+  await page.evaluate(() => (window.close = () => (window.shut = true)));
+  await page.click('#leave');
+  check((await page.evaluate(() => window.shut)) && (await page.isVisible('#stay')), 'Quit closes the page, or says goodbye where it may not');
+  await page.click('#stay');
+  check(await page.isVisible('#menu'), 'and there is a way back');
+  check(!errors.length, 'first time: no errors ' + errors.join(' | '));
+  await context.close();
+};
+
+export default async ({ browser, url }) => {
+  await Promise.all([three(browser, url), first(browser, url)]);
 };

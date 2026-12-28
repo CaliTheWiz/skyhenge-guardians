@@ -1,6 +1,6 @@
 /* The intro: told once before a first run, ended by one tap, click or key, and it hands over to a run that is ready to fly.
    Saves a picture of every shot at phone and desktop sizes, and of the last words after a win. */
-import { check, openGame, run, shot } from './lib.mjs';
+import { check, hangar, openGame, run, shot } from './lib.mjs';
 
 const SIZES = [
   ['upright', { w: 393, h: 660, phone: true }],
@@ -60,16 +60,16 @@ export default async ({ browser, url }) => {
     await shot(page, `story-${name}-run`);
 
     // told once: the next launch flies at once, and so does a restart
-    await page.evaluate(() => game.toTitle());
+    await hangar(page);
     await press('#launch');
     check((await state(page)) === 'PLAYING', `${name}: the next launch goes straight to flying`);
 
     // again from the menu, ended by one tap, and back to the menu
     await page.evaluate(() => game.toTitle());
     await run(page, 30);
-    await press('#tabHelp');
+    await press('#settings');
     await press('#retell');
-    check((await state(page)) === 'STORY', `${name}: the Controls panel can tell it again`);
+    check((await state(page)) === 'STORY', `${name}: the settings can tell it again`);
     await frames(page, 90);
     if (size.phone) await page.touchscreen.tap(size.w / 2, size.h / 3);
     else await page.mouse.click(size.w / 2, size.h / 3);
@@ -79,7 +79,6 @@ export default async ({ browser, url }) => {
 
     // the last words
     await page.evaluate(() => {
-      game.openPanel(false);
       game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'warden' };
       game.start(true);
       for (let i = 0; i < 240; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
@@ -115,7 +114,7 @@ export default async ({ browser, url }) => {
   const alone = async () => {
     // and the way a player gets it, on its own clock
     const live = await openGame(browser, url, { w: 320, h: 180, debug: false, story: true });
-    await live.page.click('#launch', { force: true });
+    for (const id of ['tap', 'newGame', 'launch']) await live.page.click('#' + id, { force: true });
     await live.page.waitForFunction(() => document.getElementById('hud').classList.contains('on'), null, { timeout: 300000 });
     check(!live.errors.length, 'it ends by itself and the run begins ' + live.errors.join(' | '));
     await live.context.close();

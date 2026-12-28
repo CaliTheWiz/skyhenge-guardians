@@ -119,7 +119,12 @@ export interface StoredRun {
   time_seconds: number | null;
   chassis: ChassisId;
   created_at: string;
+  /** Seconds each leg took. Rows from older versions have none. */
+  legs?: LegTimes;
 }
+/** The parts of the game that are timed on their own. A new one goes here and into LEGS. */
+export type LegId = 'canyon' | 'islands';
+export type LegTimes = Partial<Record<LegId, number>>;
 /** A row ready to show. */
 export interface LeaderboardEntry {
   readonly id: string;
@@ -130,14 +135,17 @@ export interface LeaderboardEntry {
   readonly ship: ChassisId;
   readonly at: number;
   readonly target: boolean;
+  readonly legs: LegTimes;
 }
 export interface RunResult {
   readonly id: string;
   readonly score: number;
   readonly time: number | null;
   readonly chassis: ChassisId;
+  readonly legs: LegTimes;
 }
-export type SubmitResult = { ok: true; rank: number; kept: boolean } | { ok: false; message: string };
+/** `rank` is null when the pilot already has a better time in that ship. `board` is the part of the leaderboard it counts for. */
+export type SubmitResult = { ok: true; rank: number | null; board: string; kept: boolean } | { ok: false; message: string };
 
 /* ---------- input ---------- */
 /** One frame of intent, already merged from keyboard, mouse and thumbs. Directions are relative to where the camera looks. */
@@ -507,12 +515,14 @@ export interface BossPart {
   hit: number;
 }
 /** Where a run has got to. */
-export type Stage = 'canyon' | 'keeper' | 'islands' | 'warden';
+export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
+export type Stage = RunStage;
+export type LevelId = 'skyhenge';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
 export interface RunSave {
   readonly ship: ChassisId;
-  readonly at: Stage;
+  readonly at: RunStage;
   /** The crystals already broken in this half of the run. */
   readonly broken: readonly number[];
   readonly score: number;
@@ -522,13 +532,14 @@ export interface RunSave {
   readonly spent: number;
   /** The best Flow so far. */
   readonly flow: number;
+  /** Seconds the canyon took, once it is behind you. Runs kept by older versions don't know. */
+  readonly canyon?: number | null;
 }
-/** One save, as the Pick a save screen shows it. */
+/** One save, as the Load game screen shows it. */
 export interface SaveCard {
   readonly run: RunSave | null;
   readonly ship: ChassisId | null;
   readonly best: number | null;
-  readonly skins: number;
 }
 export type FoeKind = 'flanker' | 'turret' | 'brute';
 export interface WardenBeam {
@@ -593,7 +604,6 @@ export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: nu
 export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };
 export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
-export type PanelElements = { list: HTMLElement; note: HTMLElement };
 export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number };
 /** `still` promises that the shader leaves the shape where it is, so that props out of sight can be skipped. */
 export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number>; still?: boolean };

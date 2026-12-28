@@ -63,7 +63,7 @@ export class Turntable {
       p.y = this.y = e.clientY;
       p.at = e.timeStamp;
       p.moved = false;
-      if (e.button || (e.target instanceof Element && e.target.closest('button, input, #board, #ships, #skins'))) return;
+      if (e.button || (e.target instanceof Element && e.target.closest('button, input, .pane, .card'))) return;
       this.finger = e.pointerId;
       this.spin = this.slid = 0; // a touch stops it, as a hand would
       el.setPointerCapture(e.pointerId);

@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#slots', '#saveSay', '#other', '#board', '#rotate', '#spinHint'],
+    ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '#book', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
     ['#tale', '#skip'],
@@ -74,18 +74,18 @@ const audit = (page, size) =>
       }
       for (const group of BLOCKS) {
         const boxes = group.flatMap(q => {
-          const e = document.querySelector(q);
+          const e = [...document.querySelectorAll(q)].find(seen);
           let r = e && seen(e.matches('.stick') ? e.querySelector('.ring') : e); // a stick is only a point with a ring round it
           if (r && q === '#reticle') r = new DOMRect(r.x + 5, r.y + 5, r.width - 10, r.height - 10); // its corners are empty
-          return r ? [[q, r]] : [];
+          return r ? [[q, r, e]] : [];
         });
         for (let i = 0; i < boxes.length; i++)
           for (let j = i + 1; j < boxes.length; j++) {
-            const [p, a] = boxes[i],
-              [q, b] = boxes[j],
+            const [p, a, e] = boxes[i],
+              [q, b, f] = boxes[j],
               x = Math.min(a.right, b.right) - Math.max(a.left, b.left),
               y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
-              nested = document.querySelector(p).contains(document.querySelector(q)) || document.querySelector(q).contains(document.querySelector(p)),
+              nested = e.contains(f) || f.contains(e),
               // round buttons may share a corner of their boxes without touching
               apart =
                 ROUND.includes(p) &&
@@ -105,7 +105,7 @@ export default async ({ browser, url }) => {
     one = async size => {
     const [name, w, h, side, top, bottom] = size,
       phone = PHONES.includes(size),
-      { page, context, errors } = await openGame(browser, url, { w, h, phone, insets: { left: side, right: side, top, bottom } }),
+      { page, context, errors } = await openGame(browser, url, { w, h, phone, insets: { left: side, right: side, top, bottom }, tap: true }),
       found = [];
     await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });
     const look = async screen => {
@@ -114,35 +114,44 @@ export default async ({ browser, url }) => {
       await shot(page, `${name}-${screen}`);
     };
     await page.evaluate(() => dispatchEvent(new Event('resize')));
-    await look('title');
-    const low = await page.evaluate(b => document.getElementById('launch').getBoundingClientRect().bottom > innerHeight - b, bottom);
-    if (low) found.push('title: the launch button is below the bottom of the screen');
-    if (phone) {
-      // the start menu has to leave the scene in view
-      const open = await page.evaluate(() => (document.getElementById('ships').getBoundingClientRect().top - document.getElementById('mark').getBoundingClientRect().bottom) / innerHeight);
-      if (open < 0.35) found.push(`title: only ${Math.round(open * 100)}% of the height is left clear for the scene`);
-    }
-    for (const tab of ['tabPilots', 'tabShip', 'tabHelp']) {
-      await page.click('#' + tab);
-      await look(tab);
-    }
-    // the three saves: one with a run, one with only a best time, one new. The longest words each can have
+    /** How much of the page is left to the ship. */
+    const clear = async (screen, least) => {
+      const v = await page.evaluate(() => (({ width, height }) => [width / innerWidth, height / innerHeight])(game.menu.view));
+      if (v[0] < 0.2 || v[1] < least) found.push(`${screen}: only ${v.map(n => Math.round(n * 100) + '%').join(' by ')} is left clear for the ship`);
+    };
+    const turn = async (go, screen, least = 0) => {
+      await page.evaluate(go);
+      await look(screen);
+      if (least) await clear(screen, least);
+    };
+    await look('tap');
+    await turn(() => game.menu.begin(), 'main', 0.26);
+    await turn(() => game.menu.hangar(2, true), 'new', 0.2);
+    // three saves with the longest words each can have: one with a run, one just begun, one with only a best time
     await page.evaluate(() => {
       localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
-      localStorage.setItem('skyhenge-2-best', JSON.stringify({ time: 1171.25, splits: [] }));
-      localStorage.setItem('skyhenge-2-ship', 'dragonfly');
-      game.toTitle();
+      localStorage.setItem('skyhenge-2-ship', 'interceptor');
+      localStorage.setItem('skyhenge-2-levels', '{"all":false,"first":"interceptor"}');
+      localStorage.setItem('skyhenge-3-best', JSON.stringify({ time: 1171.25, splits: [] }));
+      game.menu.back();
     });
-    await look('title-saved');
-    await page.evaluate(() => game.pick('vanguard'));
-    await look('title-continue');
-    await page.click('#slots');
-    await look('saves');
-    await page.click('#savesBack');
-    await page.evaluate(() => localStorage.removeItem('skyhenge-run'));
+    await look('main-run');
+    await turn(() => game.menu.open('saves'), 'saves');
+    await turn(() => game.menu.hangar(1), 'hangar-run', 0.2);
+    await turn(() => game.menu.choose('interceptor'), 'hangar-other', 0.2);
+    await turn(() => (game.menu.hangar(2), game.menu.choose('phantom'), game.dress('relic', true)), 'hangar-locked', 0.2);
+    await turn(() => (game.menu.back(), game.menu.back(), document.getElementById('newGame').click()), 'replace');
+    await turn(() => document.querySelector('.slot').click(), 'ask');
+    await turn(() => (game.menu.open('main'), game.menu.open('settings')), 'options', 0.2);
+    for (const tab of ['controls', 'times', 'ships', 'skins']) {
+      await page.click(`#book > .tabs [data-k="${tab}"]`);
+      await look(tab);
+    }
+    await turn(() => (game.menu.back(), game.menu.open('credits')), 'credits', 0.2);
+    await turn(() => ((window.close = () => 0), game.menu.back(), document.getElementById('leave').click()), 'bye');
+    await page.evaluate(() => (document.getElementById('stay').click(), localStorage.removeItem('skyhenge-run'), game.takeSave(1)));
     // in flight, with the longest message the game shows
     await page.evaluate(() => {
-      game.openPanel(false);
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
       game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
@@ -205,12 +214,10 @@ export default async ({ browser, url }) => {
       };
     await page.evaluate(() => game.toTitle());
     await press(9);
-    await look('pad-title');
-    await page.click('#tabHelp');
-    await press(9);
-    await look('pad-tabHelp');
+    await look('pad-hangar');
+    await page.evaluate(() => (game.menu.back(), game.menu.open('settings'), game.menu.turn('controls')));
+    await look('pad-controls');
     await page.evaluate(() => {
-      game.openPanel(false);
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
       game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);

@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / leaderboard.ts
-   Top pilots, kept in this device's own storage. Nothing is sent anywhere.
-   Leaderboard holds the scores. BoardPanel draws them. BestRun holds the fastest full clear. */
-import { BOARD, CHASSIS_CONFIGS, DEV_TARGETS, fmtTime } from './config';
+   The fastest pilots, kept in this device's own storage. Nothing is sent anywhere.
+   LeaderboardService holds the times. BoardPanel draws them. BestRun holds a save's fastest full clear. */
+import { BOARD, CHASSIS_CONFIGS, DEV_TARGETS, LEGS, fmtTime } from './config';
 import { keyOf, load, save, saveSlot } from './saves';
-import type { BestTimes, StoredRun, LeaderboardEntry, RunResult, PanelElements, SubmitResult } from './types';
+import type { BestTimes, StoredRun, LeaderboardEntry, LegId, LegTimes, RunResult, SubmitResult } from './types';
 
 const STORE = 'skyhenge-board',
   CALLSIGN = 'skyhenge-callsign';
@@ -29,47 +29,78 @@ export const suggestCallsign = () => {
 /** One id per run, so the same run can never be saved twice. */
 export const runId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 
+const seconds = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 /** Turns a stored row into a safe one: saved data can be old, edited or damaged. */
-const tidy = (row: Partial<StoredRun>, target = false): LeaderboardEntry => ({
-  id: String(row.id),
-  name: cleanName(row.name) || 'PILOT',
-  score: Math.max(0, Math.round(Number(row.score) || 0)),
-  time: typeof row.time_seconds === 'number' && Number.isFinite(row.time_seconds) ? row.time_seconds : null,
-  ship: row.chassis && row.chassis in CHASSIS_CONFIGS ? row.chassis : 'interceptor',
-  at: Date.parse(row.created_at ?? '') || 0,
-  target,
-});
-const byRank = (a: LeaderboardEntry, b: LeaderboardEntry) =>
-  b.score - a.score || (a.time ?? 1e9) - (b.time ?? 1e9) || a.at - b.at;
+const tidy = (row: Partial<StoredRun>, target = false): LeaderboardEntry => {
+  const legs: LegTimes = {};
+  for (const { id } of LEGS) {
+    const t = seconds(row.legs?.[id]);
+    if (t !== null) legs[id] = t;
+  }
+  return {
+    id: String(row.id),
+    name: cleanName(row.name) || 'PILOT',
+    score: Math.max(0, Math.round(Number(row.score) || 0)),
+    time: seconds(row.time_seconds),
+    ship: row.chassis && Object.hasOwn(CHASSIS_CONFIGS, row.chassis) ? row.chassis : 'interceptor',
+    at: Date.parse(row.created_at ?? '') || 0,
+    target,
+    legs,
+  };
+};
+
+/** The parts of the leaderboard. */
+export type BoardId = 'game' | LegId;
+const PARTS: readonly { readonly id: BoardId; readonly name: string }[] = [{ id: 'game', name: 'Full game' }, ...LEGS];
+export interface Ranked {
+  readonly run: LeaderboardEntry;
+  readonly time: number;
+}
 
 export class LeaderboardService {
   saved: StoredRun[];
-  listeners: (() => void)[];
-  fresh: string | null;
   all!: LeaderboardEntry[];
-  rows!: LeaderboardEntry[];
+  /** The run saved last, to show it among the others, and the part of the board it was for. */
+  mine: string | null = null;
+  part: BoardId = 'game';
+  private readonly listeners: (() => void)[] = [];
 
   constructor() {
     const stored = load(STORE, []);
     this.saved = Array.isArray(stored) ? stored.filter((r): r is StoredRun => typeof r === 'object' && r !== null) : [];
-    this.listeners = [];
-    this.fresh = null;
-    this.rank();
+    this.gather();
   }
   onChange(fn: () => void) {
     this.listeners.push(fn);
   }
-  /** Merges your runs with the developer targets, best first. */
-  rank() {
-    this.all = [...DEV_TARGETS.map((r, i) => tidy({ ...r, id: 'target-' + i }, true)), ...this.saved.map(r => tidy(r))].sort(
-      byRank,
-    );
-    this.rows = this.all.slice(0, BOARD.size);
+  /** Your runs together with the developer targets. */
+  private gather() {
+    this.all = [...DEV_TARGETS.map((r, i) => tidy({ ...r, id: 'target-' + i }, true)), ...this.saved.map(r => tidy(r))];
   }
-  /** Saves a run once. Returns { ok, rank, kept } or { ok: false, message }. */
+  /** One part of the board, fastest first, with only the best time of each pilot in each ship. */
+  ranking(part: BoardId): Ranked[] {
+    const seen = new Set<string>();
+    return this.all
+      .flatMap(run => {
+        const time = part === 'game' ? run.time : run.legs[part];
+        return time ? [{ run, time }] : [];
+      })
+      .sort((a, b) => a.time - b.time || a.run.at - b.run.at)
+      .filter(({ run }) => {
+        const who = `${run.name} ${run.ship}`;
+        return !seen.has(who) && seen.add(who);
+      });
+  }
+  /** The part of the board a run counts for first: the whole game if it was finished, or else the leg it got through. */
+  partOf(run: RunResult): BoardId | null {
+    return run.time !== null ? 'game' : (LEGS.find(l => run.legs[l.id])?.id ?? null);
+  }
+  /** Saves a run once. */
   submit(run: RunResult, name: string): SubmitResult {
-    const callsign = cleanName(name);
+    const callsign = cleanName(name),
+      part = this.partOf(run);
     if (!isCallsign(callsign)) return { ok: false, message: CALLSIGN_RULE };
+    if (!part) return { ok: false, message: 'Finish a level to set a time.' };
     if (this.saved.some(r => r.id === run.id)) return { ok: false, message: 'This run is already on the board.' };
     const row: StoredRun = {
       id: run.id,
@@ -78,17 +109,19 @@ export class LeaderboardService {
       time_seconds: run.time === null ? null : +run.time.toFixed(2),
       chassis: run.chassis,
       created_at: new Date().toISOString(),
+      legs: Object.fromEntries(Object.entries(run.legs).map(([k, t]) => [k, +t.toFixed(2)])),
     };
-    this.saved = [...this.saved, row].sort((a, b) => b.score - a.score);
-    this.rank();
-    const rank = this.all.findIndex(r => r.id === row.id) + 1;
+    // when there are too many to keep, unfinished runs go first, then the slowest
+    this.saved = [...this.saved, row].sort((a, b) => (a.time_seconds ?? 1e9) - (b.time_seconds ?? 1e9) || b.score - a.score);
+    this.gather();
+    const rank = this.ranking(part).findIndex(r => r.run.id === row.id) + 1 || null;
     this.saved = this.saved.slice(0, BOARD.keep);
     const kept = save(STORE, this.saved);
     save(CALLSIGN, callsign);
-    this.fresh = row.id;
+    this.mine = row.id;
+    this.part = part;
     for (const fn of this.listeners) fn();
-    this.fresh = null;
-    return { ok: true, rank, kept };
+    return { ok: true, rank, board: PARTS.find(p => p.id === part)!.name, kept };
   }
 }
 
@@ -148,60 +181,71 @@ export class BestRun {
   }
 }
 
-/** Draws the board. Rows slide to their new rank and a new score glows. */
+const make = (tag: string, text = '', cls = '') => {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  e.className = cls;
+  return e;
+};
+/** Draws the leaderboard into `box`: a list for the whole game and one for each leg. Where there is room they stand one above
+    the other; where there isn't, a row of tabs shows one at a time. style.css decides which. */
 export class BoardPanel {
-  private readonly board: LeaderboardService;
-  private readonly list: HTMLElement;
-  private readonly note: HTMLElement;
-  mine: string | null;
+  private readonly tabs: readonly HTMLElement[];
+  private readonly lists: readonly HTMLElement[];
 
-  constructor(board: LeaderboardService, { list, note }: PanelElements) {
-    this.board = board;
-    this.list = list;
-    this.note = note;
-    this.mine = null;
-    board.onChange(() => this.draw());
+  constructor(
+    private readonly board: LeaderboardService,
+    private readonly box: HTMLElement,
+  ) {
+    const row = make('div', '', 'tabs');
+    row.setAttribute('role', 'tablist');
+    row.setAttribute('aria-label', 'Leaderboard');
+    this.tabs = PARTS.map(({ id, name }) => {
+      const t = make('button', name);
+      t.dataset.k = id;
+      t.setAttribute('role', 'tab');
+      t.onclick = () => this.show(id);
+      return t;
+    });
+    row.append(...this.tabs);
+    this.lists = PARTS.map(({ id, name }) => {
+      const part = make('section'),
+        list = make('ol');
+      part.dataset.k = id;
+      part.append(make('h3', name), list);
+      return part;
+    });
+    box.append(make('h2', 'Leaderboard'), row, ...this.lists, make('p', 'Best times on this device. DEV rows are targets.', 'note'));
+    board.onChange(() => {
+      this.draw();
+      this.show(board.part);
+    });
     this.draw();
+    this.show('game');
   }
-  draw() {
-    const b = this.board,
-      rows = () => this.list.querySelectorAll<HTMLElement>(':scope > li'),
-      before = new Map(Array.from(rows(), e => [e.dataset.id, e.offsetTop]));
-    this.note.hidden = !b.rows.some(r => r.target);
-    this.list.replaceChildren(...b.rows.map((r, i) => this.row(r, i)));
-    if (!before.size || this.list.offsetParent === null) return;
-    for (const e of rows()) {
-      const was = before.get(e.dataset.id);
-      if (was !== undefined && was !== e.offsetTop)
-        e.animate([{ transform: `translateY(${was - e.offsetTop}px)` }, { transform: 'none' }], {
-          duration: 420,
-          easing: 'cubic-bezier(.2,.8,.3,1)',
-        });
-    }
+  show(id: BoardId) {
+    for (const t of this.tabs) t.setAttribute('aria-selected', String(t.dataset.k === id));
+    for (const l of this.lists) l.classList.toggle('on', l.dataset.k === id);
+    this.box.scrollTop = 0;
   }
-  row(r: LeaderboardEntry, i: number) {
-    const li = document.createElement('li'),
-      cell = (tag: keyof HTMLElementTagNameMap, cls: string, text: string) => {
-        const e = document.createElement(tag);
-        e.className = cls;
-        e.textContent = text;
-        li.append(e);
-        return e;
-      };
-    li.dataset.id = r.id;
-    li.className = [r.id === this.board.fresh ? 'new' : '', r.id === this.mine ? 'mine' : '', r.target ? 'target' : '']
-      .join(' ')
-      .trim();
-    cell('span', 'rank', '#' + (i + 1));
-    cell('span', 'name', r.name);
-    const ship = CHASSIS_CONFIGS[r.ship].name,
-      badge = cell('span', 'badge ' + r.ship, ship.slice(0, 3)),
-      rest = document.createElement('i');
-    badge.title = ship;
-    rest.textContent = ship.slice(3);
-    badge.append(rest);
-    cell('b', 'pts', r.score.toLocaleString('en-US'));
-    cell('span', 'time', r.time === null ? '–' : fmtTime(r.time)).title = r.time === null ? 'Did not finish' : 'Completion time';
+  private draw() {
+    PARTS.forEach(({ id }, i) =>
+      this.lists[i].querySelector('ol')!.replaceChildren(
+        ...this.board
+          .ranking(id)
+          .slice(0, BOARD.size)
+          .map((r, n) => this.row(r, n)),
+      ),
+    );
+  }
+  private row({ run, time }: Ranked, i: number) {
+    const li = make('li', '', `${run.id === this.board.mine ? 'mine ' : ''}${run.target ? 'target' : ''}`.trim());
+    li.append(
+      make('span', String(i + 1), 'rank'),
+      make('span', run.name, 'name'),
+      make('span', CHASSIS_CONFIGS[run.ship].name, 'badge'),
+      make('b', fmtTime(time), 'time'),
+    );
     return li;
   }
 }
