@@ -485,19 +485,20 @@ export default async ({ browser, url }) => {
     out.fed = false;
     off('chime');
     out.chime = till(() => k.rang) && game.home.gongs.some(g => Math.abs(g.spin) > 1);
-    // it falls in with a ship that comes up to it, and rolls when that does: out in the open sky, not just off its perch
+    // it falls in with a ship that comes up to it, and rolls when that does: on a way through open sky, because where the
+    // map ends it has to turn round and leaves you
     game.goHome();
     k.top = null;
     k.perched = false;
     k.to('cross');
-    k.pos.set(-60, 74, 87);
+    k.pos.set(-90, 74, 100);
     off('soar');
     go(60, () => s.vel.set(0, 0, 0));
     k.shy = 0;
-    const a = k.yaw.x;
+    const a = 1.4;
     s.pos.set(k.pos.x - Math.sin(a) * 60, k.pos.y, k.pos.z - Math.cos(a) * 60);
     s.yaw = game.inp.yaw = game.rig.yaw = a + Math.PI;
-    s.vel.copy(k.k.v);
+    s.vel.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(28);
     game.keys.add('KeyW');
     let ahead = 0;
     go(360, i => i > 180 && k.mode === 'beside' && k.pos.distanceTo(s.pos) < 130 && ahead++);
