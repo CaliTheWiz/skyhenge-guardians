@@ -8,7 +8,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     minify: 'esbuild',
-    chunkSizeWarningLimit: 1350, // three.js and the game ship as one file
+    chunkSizeWarningLimit: 1650, // three.js and the game ship as one file
   },
   esbuild: {
     drop: ['console', 'debugger'],

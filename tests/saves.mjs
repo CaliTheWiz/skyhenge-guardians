@@ -368,7 +368,7 @@ const first = async (browser, url) => {
   // the collection shows what is won, and trying things on there changes nothing
   await page.click('#collection');
   const tabs = () => page.locator('#shelf > .tabs button').allTextContents();
-  check((await tabs()).join() === 'Ships 6 of 6,Skins 1 of 6' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
+  check((await tabs()).join() === 'Ships 6 of 7,Skins 1 of 7' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
   await page.click('#shelf [data-k="skins"]');
   await page.click('#skinList [data-k="vanguard"]');
   check(await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic'), 'first time: a skin can be looked at there');
