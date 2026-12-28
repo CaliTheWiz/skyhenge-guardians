@@ -513,6 +513,79 @@ export default async ({ browser, url }) => {
   });
   check(seen.stoke && seen.light && seen.look && seen.chime && seen.stokeAim < 0.3 && seen.lightAim < 0.3, 'it feeds the volcano, lights a portal, looks over the ships and rings the gongs ' + JSON.stringify(seen));
   check(seen.beside === 'beside' && seen.ahead > 120 && seen.twirl > 0 && seen.after !== 'beside' && seen.run === 'off', 'it flies with a ship that comes up to it, rolls when that rolls, and goes its own way again');
+  // it comes down on its feet, lies like an animal, and gets up again: on each island it uses, and on a rock in the lava
+  const lain = await page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      out = [];
+    game.goHome();
+    s.pos.set(-262, 92, -120);
+    const at = s.pos.clone(),
+      step = f => {
+        for (let i = 0; i < 6000; i++) {
+          s.pos.copy(at);
+          s.mark.copy(at);
+          s.vel.set(0, 0, 0);
+          k.update(1 / 60, s, game, false);
+          if (f()) return true;
+        }
+        return false;
+      };
+    for (const e of [0, 1, 'sleep']) {
+      if (e === 'sleep') {
+        at.y = -60;
+        k.settle();
+        k.lay(65, -76, 162, 0.3, 0, 1);
+        k.speed = 30;
+        k.site = { kind: 'air' };
+        k.day.hour = 8;
+        k.onward(s);
+      } else {
+        k.settle();
+        k.day.rested = 1 - e;
+        k.set('rest');
+        k.day.now = 'rest';
+      }
+      const b = k.body,
+        r = { e, deep: 0, near: 99, wide: 99, back: 99, low: 99, lay: 0, first: '' },
+        stones = k.day.tall.filter(c => c.r < 17);
+      r.down = step(() => k.mode === 'land' || k.mode === 'stand');
+      r.up = step(() => {
+        const x = Math.sin(k.stance),
+          z = Math.cos(k.stance),
+          over = p => p.y - k.under(p.x, p.z),
+          tall = k.day.tall;
+        for (const l of b.legs) {
+          const foot = b.bones[l.joints[l.fore ? 2 : 3]].position;
+          r.deep = Math.max(r.deep, l.sole - over(foot));
+          if (!r.first && l.on > 0.9) r.first = l.fore ? 'fore' : 'hind';
+        }
+        k.day.tall = stones;
+        if (k.top?.c.top > -40) for (const { position: p } of b.bones) r.near = Math.min(r.near, k.day.clear(p.x, p.y, p.z, 30));
+        k.day.tall = tall;
+        r.lay = Math.max(r.lay, k.k.nap);
+        if (k.k.nap > 0.98) {
+          for (const l of b.legs) {
+            const [hip, , c, d] = l.joints.map(j => b.bones[j].position),
+              foot = l.fore ? c : d,
+              dx = foot.x - k.mid.x,
+              dz = foot.z - k.mid.z;
+            // each foot on its own side, clear of the belly, and the back ones not far from under their hips
+            r.wide = Math.min(r.wide, (dx * z - dz * x) * l.side);
+            if (!l.fore) r.back = Math.min(r.back, 8 - Math.hypot(foot.x - hip.x, foot.z - hip.z));
+          }
+          r.low = Math.min(r.low, over(k.pos), over(k.k.hipsAt));
+        }
+        return k.mode !== 'land' && k.mode !== 'stand' && k.mode !== 'spring';
+      });
+      for (const q of ['deep', 'near', 'wide', 'back', 'low', 'lay']) r[q] = +r[q].toFixed(1);
+      out.push(r);
+    }
+    game.goHome();
+    return out;
+  });
+  check(lain.every(r => r.down && r.up && r.first === 'hind' && r.deep < 2 && r.near > 0.5), 'the Dragon comes down on its back feet first, with no foot in the ground and clear of the old stones ' + JSON.stringify(lain));
+  check(lain.every(r => r.lay > 0.9 && r.wide > 4 && r.back > 0 && r.low > 7), 'and lies with its legs folded under it, each on its own side, and its belly on the ground');
   // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {
@@ -606,6 +679,49 @@ export default async ({ browser, url }) => {
   await touch('touchEnd', []);
   const p1 = await phone.page.evaluate(() => game.skiff.pos.z);
   check((await now(phone.page)).stage === 'home' && p0 - p1 > 10, 'on a phone, the button and the stick work at home');
+  // held upright the picture is narrow, and the Dragon that flies with you still stays in it, bends and all
+  const along = await phone.page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      at = k.pos.clone();
+    let all = 0,
+      seen = 0,
+      rock = 0;
+    for (const start of [2, 5, 8]) {
+      game.goHome();
+      k.settle();
+      for (let i = 0; i < start * 60 || k.mode !== 'cross' || k.day.now !== 'soar' || k.pos.y < 60; i++) {
+        s.pos.set(-2, 40, 214);
+        s.vel.set(0, 0, 0);
+        k.update(1 / 60, s, game, false);
+      }
+      k.shy = 0;
+      const a = k.yaw.x;
+      s.pos.set(k.pos.x - Math.sin(a) * 60, Math.max(60, k.pos.y), k.pos.z - Math.cos(a) * 60);
+      s.yaw = game.inp.yaw = game.rig.yaw = a + Math.PI;
+      s.vel.copy(k.k.v);
+      game.keys.add('KeyW');
+      for (let i = 0; i < 60 * 14; i++) {
+        // round the volcano, in bends with straights between them
+        const { x, z } = s.pos,
+          to = Math.atan2(x, z + 17) + 1.57 + (Math.hypot(x, z + 17) > 175 ? 0.45 : 0) + Math.PI - game.inp.yaw;
+        if (i % 240 < 150) game.inp.yaw += Math.atan2(Math.sin(to), Math.cos(to)) * 0.02;
+        game.rig.yaw = game.inp.yaw;
+        game.inp.pitch = game.rig.pitch = (88 - s.pos.y) * 0.006;
+        game.tick(1 / 60);
+        if (k.mode !== 'beside' || k.modeT < 3) continue;
+        game.camera.updateMatrixWorld();
+        at.copy(k.pos).project(game.camera);
+        all++;
+        if (at.z < 1 && Math.abs(at.x) < 1 && Math.abs(at.y) < 0.9) seen++;
+        if (k.day.room(k.pos.x, k.pos.y, k.pos.z) < 3) rock++;
+      }
+      game.keys.clear();
+    }
+    game.goHome();
+    return { all, part: seen / all, rock };
+  });
+  check(along.all > 600 && along.part > 0.7 && !along.rock, 'and the Dragon that flies with you stays in the narrow picture, clear of rock ' + JSON.stringify(along));
   await shot(phone.page, 'home-phone');
   check(!phone.errors.length, 'no errors on a phone ' + phone.errors);
   /* ---- home from the middle of a level, and back ---- */
