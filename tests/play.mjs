@@ -87,14 +87,19 @@ export default async ({ browser, url }) => {
             const { geometries, textures } = game.renderer.info.memory;
             return `${geometries} geometries, ${textures} textures, ${game.renderer.info.programs.length} shaders`;
           }),
-        first = await stats();
-      await page.evaluate(() => {
-        for (let i = 0; i < 20; i++) {
-          game.start();
-          for (let k = 0; k < 20; k++) game.tick(1 / 60);
-          game.draw();
-        }
-      });
+        again = n =>
+          page.evaluate(n => {
+            for (let i = 0; i < n; i++) {
+              game.start();
+              for (let k = 0; k < 20; k++) game.tick(1 / 60);
+              game.draw();
+            }
+          }, n);
+      // the menu and the start of a run each draw a few things for the first time, which are then kept
+      await stats();
+      await again(1);
+      const first = await stats();
+      await again(20);
       const last = await stats();
       check(first === last, `20 restarts leave nothing behind: ${first === last ? last : `${first} became ${last}`}`);
     }
