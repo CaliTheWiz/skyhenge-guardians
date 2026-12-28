@@ -3,7 +3,7 @@
    and credits. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS, fmtTime } from './config';
 import { BoardPanel } from './leaderboard';
-import { FIRST, aside, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn } from './progress';
+import { FIRST, aside, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn, levelOf } from './progress';
 import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
@@ -398,7 +398,7 @@ export class Menu {
     // of a ship still to be won, only how to win it is told
     this.root.classList.toggle('mystery', !mine);
     for (const e of all('[data-bar]')) e.style.setProperty('--v', String(mine ? st.bars[Number(e.dataset.bar)] : 0));
-    const won = `Beat the ${BOSS.warden} to win it.`;
+    const won = levelOf(k) === 'sandhenge' ? `Beat the ${BOSS.scorpion} to win it.` : 'Its world is not open yet.';
     el('shipName').textContent = el('bookShip').textContent = mine ? st.name : 'Locked ship';
     el('bookSay').textContent = mine ? `${st.say}.` : won;
     el('say').textContent = !mine ? '' : relic && !open ? `Beat the ${BOSS.warden} in the ${st.name} to win this skin.` : `${st.say}.`;

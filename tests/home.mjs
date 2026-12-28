@@ -99,7 +99,9 @@ export default async ({ browser, url }) => {
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
-    check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship says how it is won');
+    check(s.off && /^Locked. Its world is not open yet/.test(await page.textContent('#goSay')), 'a locked ship whose world is not there says so');
+    await page.click('#ships [data-k="dragonfly"]');
+    check(/^Locked. Beat the Void Scorpion/.test(await page.textContent('#goSay')), 'and one that can be won says how');
     await page.keyboard.press('Enter');
     await page.evaluate(() => (game.start(), game.goHome()));
     await run(page, 2);
@@ -118,13 +120,22 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     const said = await page.textContent('#sSay');
-    check(/You won the Shadow, and Skyhenge is your home now/.test(said), 'beating the Void Titan wins the Shadow and a home: ' + said);
+    check(/Skyhenge is your home now/.test(said) && !/You won/.test(said), 'beating the Void Titan wins a home, and no ship: ' + said);
     await shot(page, 'home-won');
     check((await locks()).length === SHIPS.length - 2, 'the menu behind it is not redrawn yet');
     await page.click('#fly');
     await run(page, 30);
     s = await now(page);
-    check(s.stage === 'home' && s.parked.length === SHIPS.length - 2 && !s.parked.includes('interceptor') && !s.parked.includes('shard'), 'Fly home goes there, with the other ships in their places, and the one won off the way still in stone');
+    check(s.stage === 'home' && !s.parked.length, 'Fly home goes there, and only outlines hang where the ships belong ' + s.parked);
+    await page.evaluate(() => (game.progress.beat('sandhenge'), game.goHome()));
+    await run(page, 30);
+    s = await now(page);
+    check(s.parked.join() === 'dragonfly', 'the next world won puts its own ship in its place: ' + s.parked);
+    // the rest as in a save that had them
+    await page.evaluate(ids => ((game.progress.won = { ...game.progress.won, had: ids.filter(k => k !== 'shard') }), game.progress.beat('sandhenge'), game.goHome()), SHIPS);
+    await run(page, 30);
+    s = await now(page);
+    check(s.stage === 'home' && s.parked.length === SHIPS.length - 2 && !s.parked.includes('interceptor') && !s.parked.includes('shard'), 'with every ship won they are all in their places, and the one won off the way is still not shown');
     await page.keyboard.press('Escape');
     await page.click('#quit');
     await run(page, 2);
@@ -298,7 +309,7 @@ export default async ({ browser, url }) => {
   check(views.every((v, i) => views.every((q, k) => k <= i || Math.hypot(...v.mean.map((c, j) => c - q.mean[j])) > 12)), 'and no two are alike: ' + views.map(v => v.mean.map(Math.round)).join(' / '));
   // the portals
   const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
-  for (const i of [1, 2, 3, 4, 5, 6]) {
+  for (const i of [2, 3, 4, 5, 6]) {
     await place(page, ...(await door(i)), 60);
     let near = '';
     await run(page, 3);
@@ -1084,7 +1095,9 @@ export default async ({ browser, url }) => {
   check((await ships()) === 'needle', 'a save begun with another ship has that one only: ' + (await ships()));
   await p.evaluate(() => (game.progress.beat('skyhenge', null), game.progress.beat('skyhenge', 200.123), game.progress.beat('skyhenge', 240)));
   check((await kept()).times.skyhenge === 200.12, 'a level keeps its fastest full clear, and a continued run sets none');
-  check((await ships()) === SHIPS.filter(k => k !== 'shard').join(), 'and winning it opens the ships, but for the one won off the way');
+  check((await ships()) === 'needle', 'Skyhenge wins no ship');
+  await p.evaluate(() => game.progress.beat('sandhenge', null));
+  check((await ships()) === 'dragonfly,needle', 'and Sandhenge only its own: ' + (await ships()));
   check(!last.errors.length, 'no errors ' + last.errors);
   await last.context.close();
 };
