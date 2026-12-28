@@ -8,6 +8,8 @@ import { Pickups } from './pickups';
 import { Meteor, Salvo } from './salvo';
 import type { Ribbons } from './salvo';
 import { ObjectPool, PropBatch } from './world';
+import { most, plain } from './upgrades';
+import type { UpgradeId } from './upgrades';
 import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Bomb, Charge, ChassisConfig, Missile, Shell, Target } from './types';
 
@@ -42,11 +44,10 @@ const DART = () => {
   g.setAttribute('position', new THREE.Float32BufferAttribute([nose, left, top, nose, top, right, nose, keel, left, nose, right, keel, top, left, keel, top, keel, right].flat(), 3));
   return g;
 };
-/** The longest seam there can be: one with every charge in it. */
-const SEAM = CFG.seamMost + CFG.seamMore * CFG.chargeMax;
-/** How many stitches a seam with `n` charges lays, and seconds between two of them going off: a long one runs faster. */
-export const stitches = (n: number) => CFG.seamMost + CFG.seamMore * n;
-export const seamStep = (n: number) => (CFG.seamStep * CFG.seamMost) / stitches(n);
+/** The longest seam there can be: fully upgraded, with every charge in it. */
+const SEAM = most('seam') + CFG.seamMore * CFG.chargeMax;
+/** Seconds between two stitches of a seam going off: a long one runs faster. */
+export const seamStep = (b: Bomb) => (CFG.seamStep * CFG.seamMost) / b.most;
 /** How many points of its path a seeker's ribbon remembers. */
 const TRAIL = 24;
 
@@ -73,12 +74,18 @@ export class BombBay {
   /** Parts of a burst that come a beat after it starts. */
   private readonly due: { t: number; go: () => void }[] = [];
 
-  constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool) {
+  constructor(
+    scene: THREE.Scene,
+    world: WorldBuilder,
+    fx: VFXPool,
+    /** What the ship's upgrades make of a number. */
+    private readonly up: (id: UpgradeId) => number,
+  ) {
     this.fx = fx;
     this.world = world;
     const size = 4,
       glow = () => new THREE.MeshBasicMaterial({ fog: false }),
-      seekers = CFG.missiles * 3 + CFG.missilesMore * CFG.chargeMax,
+      seekers = most('flock') * 3 + CFG.missilesMore * CFG.chargeMax,
       cores = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 1), glow(), size * (1 + CFG.chargeMax), { tint: true }),
       bars = new PropBatch(scene, new THREE.BoxGeometry(1, 1, 1), glow(), size * SEAM * 3, { tint: true }),
       darts = new PropBatch(scene, DART(), glow(), seekers, { tint: true }),
@@ -112,6 +119,7 @@ export class BombBay {
       well: 0,
       core: prop(cores, CORE),
       rock: null,
+      most: CFG.seamMost,
       row: Array.from({ length: SEAM }, () => ({ p: new THREE.Vector3(), t: 0 })),
       laid: 0,
       along: new THREE.Vector3(),
@@ -148,6 +156,10 @@ export class BombBay {
     m.life = 0;
     m.body.visible = false;
   }
+  /** Something that comes a beat later, unless everything is cleared away first. */
+  later(t: number, go: () => void) {
+    this.due.push({ t, go });
+  }
   /** Sets a barrel off after a moment; a shorter fuse wins. */
   light(b: Barrel, fuse: number) {
     if (b.alive) b.fuse = b.fuse < 0 ? fuse : Math.min(b.fuse, fuse);
@@ -175,6 +187,7 @@ export class BombBay {
     b.core.tint.copy(BOMBS[kind].core);
     b.well = b.laid = b.blown = 0;
     b.pull = -1;
+    b.most = this.up('seam') + CFG.seamMore * n;
     b.along.copy(dir);
     b.t = target;
     b.life = CFG.bombLife;
@@ -183,7 +196,10 @@ export class BombBay {
     if (b.rock) b.rock.mesh.visible = false;
     b.sun?.hide();
     b.hole?.hide();
-    if (kind === 'sun') (b.sun ??= this.suns.pop() ?? this.sun()).begin();
+    if (kind === 'sun') {
+      (b.sun ??= this.suns.pop() ?? this.sun()).begin();
+      b.sun.lasts = this.up('burn');
+    }
     else if (kind === 'siege') b.rock ??= this.meteors.pop() ?? this.meteor();
     else if (kind === 'well') (b.hole ??= this.holes.pop() ?? this.hole()).begin();
   }
@@ -216,7 +232,7 @@ export class BombBay {
       crosses from the foot of one to the head of the next. Pulling tight, a cross snaps shut and its thread goes straight. */
   private sewn(b: Bomb) {
     _q.setFromUnitVectors(_z, b.along);
-    const step = seamStep(b.n);
+    const step = seamStep(b);
     for (let i = 0; i < SEAM; i++) {
       const s = b.row[i],
         // a big one opens out like a horn: at full width from the start, its first crosses would bar the whole view
@@ -366,7 +382,7 @@ export class BombBay {
     } else if (b.kind === 'well' && b.hole) {
       // a ball of true black in a ring of light, a disc of matter streaming round it, and the sky dimming toward it
       const hole = b.hole;
-      hole.set(p, a, b.well, big, CFG.wellTime + CFG.wellLonger * b.n);
+      hole.set(p, a, b.well, big * (0.5 + (0.5 * this.up('pull')) / plain('pull')), CFG.wellTime + CFG.wellLonger * b.n);
       // one bright stream for each charge, winding in from well outside the disc
       if (b.well > 0)
         for (let i = 0; i < b.n; i++) {

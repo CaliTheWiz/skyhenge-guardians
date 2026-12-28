@@ -1,0 +1,343 @@
+/* Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys
+   and a controller, and that every one of the eighteen upgrades changes what it says it changes. */
+import { check, controller, hangar, openGame, run, shot } from './lib.mjs';
+
+/** For each upgrade, how to measure it in a page. Each is run plain and then with all three steps done. */
+const MEASURE = {
+  interceptor: {
+    twin: () => {
+      const was = game.shots;
+      hold(120);
+      return game.shots - was;
+    },
+    flock: () => {
+      bomb(20);
+      return game.bay.missiles.items.filter(m => m.life > 0).length;
+    },
+    boom: () => {
+      const o = orbNear(12);
+      game.skiff.onBoost();
+      return o.life > 0 ? 0 : 1;
+    },
+  },
+  vanguard: {
+    pellets: () => {
+      const was = game.shots;
+      hold(1);
+      return game.shots - was;
+    },
+    shock: () => {
+      let n = 0;
+      const was = game.detonate;
+      game.detonate = (...a) => (n++, was.apply(game, a));
+      bomb(200);
+      delete game.detonate;
+      return n;
+    },
+    ram: () => {
+      const s = game.skiff,
+        d = foes(1)[0];
+      go(80);
+      s.boosting = true;
+      s.speed = 60;
+      d.pos.copy(s.pos).y += 5.5;
+      game.contacts();
+      return d.alive ? 0 : 1;
+    },
+  },
+  phantom: {
+    quick: () => {
+      let n = 0;
+      game.mouse = true;
+      while (game.lanceK < 1 && n++ < 200) game.tick(1 / 60);
+      game.mouse = false;
+      return -n;
+    },
+    pull: () => {
+      const s = game.skiff,
+        d = foes(1)[0],
+        b = { p: s.pos.clone(), n: 0, well: 1, age: 0 };
+      d.pos.copy(s.pos).x += 45;
+      const was = d.pos.distanceTo(b.p);
+      game.drag(b, 0.1);
+      return was - d.pos.distanceTo(b.p);
+    },
+    decoy: () => {
+      const s = game.skiff,
+        d = foes(1)[0];
+      d.sh = 0;
+      d.hp = 3;
+      s.lure.copy(s.pos);
+      d.pos.copy(s.pos).x += 14;
+      s.onFade();
+      return d.alive ? 0 : 1;
+    },
+  },
+  orrery: {
+    fork: () => {
+      const [a, b, c] = foes(3);
+      a.pos.copy(game.skiff.pos).y += 20;
+      b.pos.copy(a.pos).x += 12;
+      c.pos.copy(b.pos).x += 12;
+      game.heat = 1;
+      return game.leapsOn(a, game.rig.aim).length;
+    },
+    burn: () => {
+      bomb(70);
+      return Math.max(...game.bay.bombs.items.map(b => (b.life > 0 ? b.well : 0)));
+    },
+    slow: () => {
+      game.keys.add('ShiftLeft');
+      for (let i = 0; i < 40; i++) game.tick(1 / 60);
+      game.keys.clear();
+      return -game.tempo;
+    },
+  },
+  dragonfly: {
+    burst: () => {
+      const [a, b] = foes(3);
+      for (const q of [a, b]) ((q.sh = 0), (q.hp = 50));
+      a.pos.copy(game.skiff.pos).y += 20;
+      b.pos.copy(a.pos).x += 12;
+      for (let i = 0; i < 5; i++) game.sting(a, a.pos.x, a.pos.y, a.pos.z);
+      return 100 - a.hp - b.hp;
+    },
+    leaps: () => {
+      const all = game.targets.slice(0, 15);
+      let n = 0;
+      all.forEach((c, i) => (c.alive = true) && c.pos.set(game.skiff.pos.x + i * 9, game.skiff.pos.y + 20, game.skiff.pos.z));
+      const was = game.bay.salvo.leap;
+      game.bay.salvo.leap = () => n++;
+      game.smite = () => {};
+      game.chain(all[0].pos, 0);
+      game.bay.salvo.leap = was;
+      delete game.smite;
+      return n;
+    },
+    trail: () => {
+      game.keys.add('ShiftLeft').add('KeyW');
+      for (let i = 0; i < 20; i++) game.tick(1 / 60);
+      game.keys.clear();
+      return Math.max(...game.wakes.map(w => w.life));
+    },
+  },
+  needle: {
+    run: () => {
+      const was = game.shots;
+      hold(26);
+      return game.shots - was;
+    },
+    seam: () => {
+      bomb(4);
+      return Math.max(...game.bay.bombs.items.map(b => (b.life > 0 ? b.most : 0)));
+    },
+    line: () => {
+      const o = orbNear(14);
+      game.skiff.tricks = 1;
+      game.skiff.trick(1, game.inp);
+      game.drones.step(1 / 120, game.skiff, game);
+      return o.held === null ? 0 : 1;
+    },
+  },
+};
+const helpers = () => {
+  window.hold = n => {
+    game.mouse = true;
+    for (let i = 0; i < n; i++) game.tick(1 / 60);
+    game.mouse = false;
+  };
+  window.bomb = n => {
+    game.bombT = game.bombGap = 0;
+    game.bombBuffer = 1;
+    for (let i = 0; i < n; i++) game.tick(1 / 60);
+  };
+  /** The first few sentinels, up and about. */
+  window.foes = n =>
+    game.drones.list.slice(0, n).map((d, i) => {
+      if (!d.alive) d.reset(game.crystals.list[i]);
+      return d;
+    });
+  window.go = v => {
+    const s = game.skiff;
+    s.vel.set(-Math.sin(s.yaw) * v, 0, -Math.cos(s.yaw) * v);
+  };
+  window.orbNear = d => {
+    const o = game.drones.orbs.claim(),
+      s = game.skiff;
+    o.p.copy(s.pos).x += d;
+    o.v.set(0, 0, 0);
+    o.life = 5;
+    o.t = 0;
+    o.back = o.passed = false;
+    o.held = null;
+    o.near = 99;
+    return o;
+  };
+};
+
+export default async ({ browser, url }) => {
+  await Promise.all([upgrades(browser, url), runes(browser, url)]);
+};
+
+async function upgrades(browser, url) {
+  const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, seed: 5 });
+  await page.evaluate(helpers);
+  const same = [];
+  for (const [ship, list] of Object.entries(MEASURE))
+    for (const [id, how] of Object.entries(list)) {
+      const [plain, most] = await page.evaluate(
+        ([ship, id, how]) => {
+          const f = eval(how);
+          return [0, 3].map(n => {
+            game.shop.steps.clear();
+            game.shop.steps.set(id, n);
+            game.pick(ship);
+            game.start();
+            for (let i = 0; i < 25; i++) game.tick(1 / 60);
+            return f();
+          });
+        },
+        [ship, id, `(${how})`],
+      );
+      if (!(most > plain)) same.push(`${id}: ${plain} and ${most}`);
+    }
+  check(!same.length, 'each of the 18 upgrades does what it says ' + same.join(', '));
+  check(!errors.length, 'no errors while measuring them ' + errors);
+  await context.close();
+}
+
+async function runes(browser, url) {
+  const { page, context, errors } = await openGame(browser, url, {
+    w: 960,
+    h: 540,
+    before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}'),
+  });
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-runes'))),
+    up = () => page.evaluate(() => ({ forge: game.forge.up, state: game.state, on: [...document.querySelectorAll('.screen.on')].map(e => e.id).join(), at: document.activeElement?.dataset.id ?? document.activeElement?.id }));
+  await run(page, 5);
+  await page.evaluate(() => {
+    game.pick('interceptor');
+    game.start();
+    for (let i = 0; i < 30; i++) game.tick(1 / 60);
+    const d = game.drones.list[0];
+    if (!d.alive) d.reset(game.crystals.list[0]);
+    game.wreck(d);
+    game.shatter(game.crystals.list.find(c => c.alive));
+  });
+  check((await kept()).runes === 6, 'an enemy and a crystal pay 6 runes, kept at once');
+  await run(page, 25);
+  await shot(page, 'runes-out');
+  await run(page, 200);
+  check(await page.evaluate(() => game.runes.flying === 0 && document.getElementById('runeCount').textContent === '6'), 'they all reach the ship and are counted on the screen');
+  await page.evaluate(() => {
+    game.lose('time');
+    for (let i = 0; i < 300 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+  });
+  check(/Runes\+6/.test(await page.textContent('#sRows')) && (await kept()).runes === 6, 'a lost run keeps them and says so');
+  // the end screen's button: too poor, then not
+  await page.click('#upgrade');
+  check((await up()).on === 'forge', 'the end screen opens the forge');
+  await page.click('.up[data-id="twin"]');
+  check((await kept()).runes === 6 && (await page.evaluate(() => game.shop.step('twin'))) === 0, 'nothing is sold for too few runes');
+  await page.evaluate(() => game.shop.gain(200));
+  await page.click('.up[data-id="twin"]');
+  await page.click('.up[data-id="twin"]');
+  let k = await kept();
+  check(k.runes === 121 && k.steps.twin === 2, 'two steps cost 25 and 60 ' + JSON.stringify(k));
+  await page.keyboard.press('Escape');
+  check((await up()).on === 'summary', 'Escape goes back to the end screen');
+  await page.keyboard.press('KeyR');
+  await run(page, 5);
+  // at home, flying in
+  const enter = async () => {
+    await page.evaluate(() => {
+      game.skiff.pos.set(0, 3, 135);
+      for (let i = 0; i < 5; i++) game.tick(1 / 60);
+      game.skiff.pos.set(0, 3, 107);
+    });
+    await run(page, 2);
+  };
+  await page.evaluate(() => game.goHome());
+  await run(page, 30);
+  await enter();
+  let u = await up();
+  check(u.on === 'forge' && u.at === 'twin', 'flying into the forge at home opens it on what can be bought ' + JSON.stringify(u));
+  await shot(page, 'forge');
+  await page.keyboard.press('Enter');
+  k = await kept();
+  check(k.runes === 11 && k.steps.twin === 3 && /Finished/.test(await page.textContent('.up[data-id="twin"]')), 'the third costs 110 and finishes it');
+  await page.keyboard.press('Escape');
+  await run(page, 30);
+  u = await up();
+  check(u.state === 'PLAYING' && !u.forge, 'and out again, flying, without it opening at once');
+  // a controller
+  const pad = await controller(page),
+    press = async (...b) => {
+      await pad({ b });
+      await run(page, 2);
+      await pad();
+      await run(page, 2);
+    };
+  await page.evaluate(() => game.shop.gain(100));
+  await press(9);
+  await press(9);
+  await enter();
+  await run(page, 2);
+  const first = await page.evaluate(() => game.shop.runes);
+  await press(0);
+  check((await page.evaluate(() => game.shop.runes)) < first, 'A buys');
+  await press(1);
+  check((await up()).state === 'PLAYING', 'B leaves');
+  await pad(null);
+  // the rest of the game still knows it, and a new save does not
+  await page.reload();
+  await page.waitForFunction(() => window.game);
+  check(await page.evaluate(() => game.shop.step('twin') === 3), 'upgrades are there after the page is opened again');
+  await page.evaluate(() => game.takeSave(2));
+  check(await page.evaluate(() => game.shop.runes === 0 && game.shop.step('twin') === 0), 'another save has its own');
+  check(!errors.length, 'no errors ' + errors);
+  await context.close();
+
+  // thumbs
+  const t = await openGame(browser, url, {
+    w: 852,
+    h: 393,
+    phone: true,
+    before: () => {
+      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}');
+      localStorage.setItem('skyhenge-runes', '{"runes":90,"steps":{"twin":9}}');
+    },
+  });
+  await t.page.evaluate(() => {
+    game.goHome();
+    game.skiff.pos.set(0, 3, 107);
+  });
+  await run(t.page, 3);
+  await t.page.tap('.up[data-id="boom"]');
+  check(await t.page.evaluate(() => game.shop.runes === 65 && game.shop.step('boom') === 1 && game.shop.step('twin') === 0), 'a tap buys, and nonsense in a save is dropped');
+  await t.page.tap('#forgeBack');
+  await run(t.page, 3);
+  check((await t.page.evaluate(() => game.state)) === 'PLAYING' && !t.errors.length, 'and Done flies on ' + t.errors);
+  // from the menu's ship page, with a thumb and then with keys
+  const { page: m } = t,
+    up = () => m.evaluate(() => [document.getElementById('forge').classList.contains('on'), document.getElementById('title').classList.contains('on'), game.shop.runes, game.menu.page].join());
+  await hangar(m);
+  await m.tap('#toForge');
+  check((await up()) === 'true,false,65,hangar', 'the ship page has a button to it');
+  await m.tap('.up[data-id="twin"]');
+  await m.tap('#forgeBack');
+  check((await up()) === 'false,true,40,hangar', 'which buys, and comes back to the ship page');
+  await m.keyboard.press('Enter');
+  await m.keyboard.press('ArrowRight');
+  await m.keyboard.press('Escape');
+  check((await up()) === 'false,true,40,hangar', 'keys open it from there, and Escape shuts only that');
+  await m.evaluate(() => game.menu.hangar(2, true));
+  check(!(await m.isVisible('#toForge')), 'a new game has none, as it has nothing to spend');
+  await m.evaluate(() => {
+    game.menu.open('saves');
+    document.querySelector('.drop').click();
+    document.getElementById('askYes').click();
+  });
+  check((await m.evaluate(() => localStorage.getItem('skyhenge-runes') === null && game.shop.runes === 0)), 'deleting a save takes its runes with it ' + t.errors);
+  await t.context.close();
+}

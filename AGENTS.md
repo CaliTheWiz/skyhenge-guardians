@@ -299,6 +299,31 @@ told is out in about a minute and a half.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
 
+### Runes and upgrades
+
+`src/upgrades.ts` has the eighteen upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
+
+- **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
+  runes only make the ones you have better.
+- **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
+  the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
+- **Each ship has three upgrades of its own, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
+  is only a bigger number for damage: each adds or stretches something that can be seen (a second bolt, a second blast, a wider plate).
+  A new ship needs three more, in `UPGRADES`; the game does not compile without them. Read each number through `up`, never from `CFG`.
+- **A little stronger, not super strong.** The bosses are meant to stay a fight: the test pilot needs 65 to 110 seconds for the Titan in a
+  finished ship, and 70 to 130 in a plain one.
+  The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
+- One clear pays about 200 runes and a ship takes about 600, so the first step is one or two runs away and a finished ship is a few clears.
+- The forge opens by flying into it, and has to be left before it will open again, or it would trap you. It hangs under the way out so
+  that nobody flies into it by accident. Its three tablets light for the ship you are in.
+- The ship page and the end screen each have a button to it. Any menu can open it with `openForge(ship)`, over the screen that is up;
+  `closeForge` goes back there. A new game's ship page has no button, as nothing has been earned yet. It is made of real buttons, so
+  a controller works it with nothing added to `src/pad.ts` but B to leave.
+- The count of runes shows beside the score only as they come in. The flight screen stays clear.
+- Runes and upgrades belong to the save (`runes`), and a new save starts with none.
+- `npm test -- forge` measures all eighteen, plain and finished. Their sounds have not been heard by anyone yet.
+
 ### Lava
 
 - **Flying too low over the lava burns the hull.** Before that a ship could skim the lava for a whole run and lose

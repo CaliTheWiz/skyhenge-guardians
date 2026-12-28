@@ -87,6 +87,7 @@ export class Menu {
     on('askYes', () => (this.deleting ? this.drop() : this.hangar(this.slot, true)));
     on('launch', () => this.launch());
     on('over', () => this.other());
+    on('toForge', () => g.openForge());
     on('skinCraft', () => this.wear('craft'));
     on('skinRelic', () => this.wear('relic'));
     for (const t of this.tabs) g.listenTo(t, 'click', () => this.turn(t.dataset.k as Tab));
@@ -370,6 +371,7 @@ export class Menu {
       b.setAttribute('aria-label', `${CHASSIS_CONFIGS[c].relic}, for the ${CHASSIS_CONFIGS[c].name}${has ? '' : ', locked'}`);
       b.querySelector('small')!.textContent = `For the ${CHASSIS_CONFIGS[c].name}`;
     }
+    el('toForge').hidden = this.fresh || !mine;
     // the one big button always says what it does
     const goesOn = run?.ship === k,
       home = !this.fresh && mine && g.progress.home;
@@ -433,6 +435,11 @@ export class Menu {
     const c = e.code,
       at = document.activeElement,
       way = ARROWS[c];
+    if (this.game.forge.up) {
+      if (way) this.game.pad.steer(way);
+      else if (c === 'Escape') this.game.closeForge();
+      return !!way || c === 'Escape';
+    }
     if (this.page === 'tap') {
       if (e.repeat || c === 'KeyM' || c === 'Tab' || /^(Shift|Control|Alt|Meta)/.test(c)) return false;
       this.begin();

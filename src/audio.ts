@@ -861,6 +861,40 @@ export class AudioEngine {
     this.tone('sine', 220, 70, 0.2, 0.34 * vol, { pan });
     this.hiss('bandpass', 2300, 1100, 0.14, 0.12 * vol, 1, wet, pan);
   }
+  /** The Arrow going through the sound barrier: two thumps close together, then air rushing back in. */
+  sonicBoom() {
+    if (!this.ctx) return;
+    for (const at of [0, 0.07]) {
+      this.tone('sine', 150, 34, 0.28, 0.5, { at, attack: 0.002, wet: 0.2 });
+      this.hiss('lowpass', 1900, 240, 0.12, 0.5, 0.7, 0.2, 0, at);
+    }
+    this.hiss('bandpass', 500, 2600, 0.5, 0.16, 0.8, 0.4, 0, 0.1);
+  }
+  /** The Shadow's decoy going off: a breath in, a low bend down, and slivers ringing away. */
+  decoyBurst(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sawtooth', 330, 52, 0.42, 0.2 * vol, { attack: 0.004, wet: wet + 0.3, pan });
+    this.hiss('bandpass', 900, 180, 0.4, 0.4 * vol, 1.2, wet, pan);
+    for (let i = 0; i < 4; i++) this.tone('sine', 1500 * 0.8 ** i, 1100 * 0.8 ** i, 0.3, 0.05 * vol, { at: 0.05 + i * 0.05, wet: wet + 0.4, pan });
+  }
+  /** A rune reaching the ship: a tap on stone with a small clear note in it. They climb while they keep coming. */
+  rune(n: number) {
+    if (!this.ctx) return;
+    const f = 1046.5 * 2 ** ([0, 3, 5, 7, 10, 12][n % 6] / 12);
+    this.tone('triangle', f, f, 0.16, 0.07, { attack: 0.001, wet: 0.4 });
+    this.hiss('bandpass', 2400, 1500, 0.03, 0.12, 3);
+  }
+  /** An upgrade is made: two blows of a hammer on stone, then the rune lights. */
+  forged() {
+    if (!this.ctx) return;
+    for (const at of [0, 0.16]) {
+      this.tone('triangle', 310, 120, 0.12, 0.34, { at, attack: 0.001, wet: 0.2 });
+      this.tone('sine', 1870, 1840, 0.4, 0.07, { at, attack: 0.001, wet: 0.5 });
+      this.hiss('bandpass', 3000, 900, 0.07, 0.3, 1.2, 0.2, 0, at);
+    }
+    [0, 7, 12, 19].forEach((k, i) => this.tone('sine', 392 * 2 ** (k / 12), 393 * 2 ** (k / 12), 0.9, 0.1, { at: 0.34 + i * 0.05, wet: 0.7 }));
+  }
   /** The Dragonfly's dart: one beat of its wings. */
   hop() {
     if (!this.ctx) return;
