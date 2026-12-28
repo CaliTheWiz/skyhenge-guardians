@@ -126,8 +126,6 @@ const BEND = /* glsl */ `
 
 export class Rift {
   readonly group = new THREE.Group();
-  /** How far under the middle of it what stands in there has its feet. */
-  static readonly floor = -5.6;
   private readonly uniforms;
   private readonly air: THREE.Mesh;
   private readonly bits: THREE.Mesh;
@@ -178,7 +176,10 @@ export class Rift {
         uniform float uR, uGone;
         varying vec3 vW;
         void main(){
-          vW = uMid + (uAcross * position.x + uUp * position.y) * uR * (uGone < 0. ? 1.9 : 4.5);
+          // held out on the near side, where the ground it is sunk in doesn't cut across it, and that much smaller
+          vec3 to = cameraPosition - uMid;
+          float d = length(to), near = min(uR * .9, d * .6);
+          vW = uMid + to / d * near + (uAcross * position.x + uUp * position.y) * uR * (uGone < 0. ? 1.9 : 4.5) * (1. - near / d);
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
         }
       `,

@@ -28,7 +28,8 @@ const SIZE = 2,
   LOST = 120,
   FASTEST = 104,
   GONE = 14, // seconds nobody has been after it before it goes home
-  LEAP = 1.15; // seconds of the last leap, into the sky
+  LEAP = 1.15, // seconds of the last leap, into the sky
+  BURST = 0.45; // and of the first, out of the rift
 
 /** Held in the rift, running ahead of you, waiting for you, on its last leap, away in its wood, or free to go about its island. */
 type Mood = 'held' | 'run' | 'wait' | 'leap' | 'gone' | 'friend';
@@ -56,6 +57,8 @@ export class Stray {
   private look = 0;
   private heard = false;
   private readonly from = new THREE.Vector3();
+  /** Seconds since it got out of the rift: for the first half of one it is on its way from there to where it runs. */
+  private out = 9;
   /** Told once, when the sky breaks. */
   onBreak: (() => void) | null = null;
   /** Told each time the rift does. */
@@ -264,7 +267,9 @@ export class Stray {
       go = walking ? clamp((to * 3.4 - along) * 3, -1, 1) : seen ? clamp(-along, -1, 1) : 0,
       next = Math.abs(along) > 8 ? 0 : along + go * 2.6 * dt;
     let face = this.yaw; // the way it looks when it stands still: round at you, from whichever side you come
-    from.set(x + Math.cos(RIFT.yaw) * next, y + Rift.floor + TALL, z - Math.sin(RIFT.yaw) * next);
+    from.x = x + Math.cos(RIFT.yaw) * next;
+    from.z = z - Math.sin(RIFT.yaw) * next;
+    from.y = this.world.ground(from.x, from.z, y) + TALL;
     if (seen) {
       if (!this.heard) {
         this.heard = true;
@@ -283,7 +288,9 @@ export class Stray {
       _b.subVectors(this.at(14, _a), this.at(0, _b)).normalize();
       rift.smash();
       rift.hold(this.root, false);
-      this.pos.copy(rift.group.position);
+      this.pos.copy(from);
+      this.from.copy(from);
+      this.out = 0;
       this.speed = FASTEST;
       this.s = 15;
       this.yaw = this.aheadYaw();
@@ -364,6 +371,7 @@ export class Stray {
       if (f) f.leap.t = -0.02;
     }
     pos.set(_a.x, _a.y + TALL, _a.z);
+    if ((this.out += dt) < BURST) pos.lerpVectors(this.from, pos, Math.sin(((this.out / BURST) * Math.PI) / 2));
     const y = this.at(this.s + 4, _b).y - _a.y;
     act.climb = clamp(act.climb + y / 9, -1.3, 1.3);
     return this.aheadYaw();

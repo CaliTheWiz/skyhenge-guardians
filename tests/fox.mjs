@@ -174,7 +174,7 @@ const whole = async (browser, url) => {
       out = {};
     box.canvas.width = 160;
     box.canvas.height = 90;
-    for (const [k, x, y, z] of [['front', 0, 0, 34], ['back', 0, 2, -34], ['left', -34, 0, 0], ['right', 34, 4, 0], ['above', 6, 34, 4], ['far', 0, 0, 236]]) {
+    for (const [k, x, y, z] of [['front', -8, 6, 32], ['back', 0, 8, -32], ['left', -32, 8, 0], ['right', 32, 14, 0], ['above', 6, 34, 4], ['far', 0, 0, 236]]) {
       skiff.pos.copy(mid).add({ x, y, z });
       st.rift.update(0, skiff.pos, true);
       rig.cam.clearViewOffset();
@@ -194,10 +194,13 @@ const whole = async (browser, url) => {
     skiff.reveal(true);
     skiff.pos.copy(was);
     const at = (x, y, z) => st.rift.through(was.clone().copy(mid).add({ x, y, z }));
+    // skimming the arches takes you clear over it, and the grass is no way round it
+    const grass = game.world.ground(mid.x, mid.z, mid.y) - mid.y;
+    out.over = !at(0, grass + 15, 0) && at(0, grass + 1.5, 0) && at(0, grass + 9, 0);
     out.any = at(6, 0, 0) && at(0, 6, 0) && at(0, 0, -6) && at(-4, -4, 3) && !at(0, 0, 14) && !at(12, 0, 0);
     return out;
   });
-  check(['front', 'back', 'left', 'right', 'above'].every(k => seen[k] > 1 && seen[k] < 30) && !seen.far && seen.any, 'the rift bends the view from every side, and lets you in from any ' + JSON.stringify(seen));
+  check(['front', 'back', 'left', 'right', 'above'].every(k => seen[k] > 1 && seen[k] < 30) && !seen.far && seen.any && seen.over, 'the rift bends the view from every side, lets you in from any, and is flown over without a touch ' + JSON.stringify(seen));
   // let out and left alone, it goes back in and the rift closes
   const again = await page.evaluate(() => {
     const st = game.home.stray,

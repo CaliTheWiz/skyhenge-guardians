@@ -385,6 +385,8 @@ told is out in about a minute and a half.
   colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
   Only close up is there a fox in it, and none outside it. A line says to fly through once you are near and facing it.
   The menu says nothing either: until a save has won the Shard, no page of it shows that ship or its skin, names it or counts it (`known` in `src/menu.ts`).
+- **It is sunk in the grass**, inside the ring of stones. Up in the air over the island it was set off by ships that were only passing. Now you have to come down for it,
+  and the fox stands on the ground, leaping out over the arches.
 - **It looks alike from every side.** A flat sheet read as a pane hung in the sky. The pieces are two broken balls, one in the other, and each shows the view behind it
   a little aside, by how it leans to you; some have it the other way round. Rings and a slow wave go out from the middle through the same view.
 - **What is behind it is the picture so far**, copied when the rift's turn comes (`look`), so it must be drawn after everything else that can be seen through.
