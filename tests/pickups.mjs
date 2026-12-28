@@ -29,8 +29,8 @@ const SCENES = {
   barrelNear: { of: 'game.bay.barrels[3].p', back: 14, up: 5, near: 18, secs: 3, at: 0.4, act: 'game.bay.light(game.bay.barrels[3], 0.3)' },
   ring: { of: 'game.world.rings[2]', back: 20, up: 2, near: 40, secs: 2 },
   ringPass: { of: 'game.world.rings[2]', back: 50, up: 0, secs: 3, fly: 1.4 },
-  wind: { of: '({ x: game.world.drafts[1].x, y: 72, z: game.world.drafts[1].z })', back: 40, up: 0, near: 46, secs: 2 },
-  windIn: { of: '({ x: game.world.drafts[1].x, y: 72, z: game.world.drafts[1].z })', back: 40, up: 0, secs: 3, fly: 1.4 },
+  wind: { of: '({ x: game.world.drafts[0].x, y: 72, z: game.world.drafts[0].z })', back: 40, up: 0, near: 46, secs: 2 },
+  windIn: { of: '({ x: game.world.drafts[0].x, y: 72, z: game.world.drafts[0].z })', back: 40, up: 0, secs: 3, fly: 1.4 },
 };
 const out = path.join(SHOTS, process.env.PICK_OUT ?? 'pickups'),
   names = process.env.PICK_ONLY?.split(',') ?? Object.keys(SCENES),

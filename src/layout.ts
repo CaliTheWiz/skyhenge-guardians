@@ -6,7 +6,7 @@ import type { CrystalSpot, IslandSpec } from './types';
 
 /** x, z, radius, rim height, how far the top rises above the rim, how deep the root hangs, kind, hole radius. */
 export const ISLANDS: readonly IslandSpec[] = [
-  // the main islands, staggered
+  // the main islands, staggered. The first is the floor of the volcano's crater (peak.ts)
   [0, -17, 72, -2.5, 6, 45, 'mid', 14],
   [0, 170, 36, 4, 4.5, 23, 'mid', 0],
   [-138, 104, 40, 22, 6.6, 25, 'mid', 0],
@@ -28,10 +28,13 @@ export const ISLANDS: readonly IslandSpec[] = [
   [-222, 40, 19, 102, 3.6, 17, 'sky', 0],
   [212, 60, 19, 112, 3.6, 17, 'sky', 0],
   // rock shelves over the canyon floor, with caverns beneath; two have a skylight above their crystal
-  [-118, 28, 56, -72, 5, 13, 'shelf', 17],
-  [132, -34, 54, -76, 5, 13, 'shelf', 17],
+  [-167, 47, 56, -72, 5, 13, 'shelf', 17],
+  [171, -88, 54, -76, 5, 13, 'shelf', 17],
   [8, -204, 50, -80, 5, 12, 'shelf', 0],
 ];
+/** The Sun Gate stands in the break in the volcano's rim at the back, seen over the crater from where you come home to, and clear of what
+    rises out of the middle. */
+export const SUN_GATE = { x: 0, y: 9, z: -94 } as const;
 /** Where you come home to: high over the southern shore, looking across at every portal. */
 export const PORCH = { x: -2, y: 40, z: 214, pitch: -0.12 } as const;
 /** The portals at home, in the order their worlds are won: which island each stands in the middle of, and its size beside the Sun
@@ -53,9 +56,11 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
-/** Pairs of islands with a ring hanging between them. */
+/** The empty islands that hang in front of a portal from where you come in. At home they are put away, with whatever stands on them. */
+export const CALM = { gone: [9, 14] } as const;
+/** Pairs of islands with a ring hanging between them. Those of the first hang between the volcano and the other island, and
+    are turned to be flown through on the way round it. */
 export const LINKS: readonly (readonly [number, number])[] = [
-  [1, 0],
   [1, 2],
   [1, 3],
   [2, 4],
@@ -80,10 +85,10 @@ export const LINKS: readonly (readonly [number, number])[] = [
 /** The canyon's two rivers, as curves: one runs north to south, the other east to west. */
 export const riverA = (z: number) => 70 * Math.sin(z * 0.0135 + 0.4) + 4;
 export const riverB = (x: number) => -104 + 62 * Math.sin(x * 0.0125 + 1.1);
-/** The canyon floor is one sea of lava. These are its reaches, x and z of their middles: when it is hurt, the Dragon makes
-    for another one. The first is where it wakes. */
+/** The canyon floor is one sea of lava, all round the volcano. These are its reaches, x and z of their middles: when it is hurt, the
+    Dragon makes for another one. */
 export const REACHES: readonly (readonly [x: number, z: number])[] = [
-  [-8, -48],
+  [40, 190],
   [215, -125],
   [175, 165],
   [-110, 195],
@@ -108,28 +113,27 @@ export const ROOSTS: readonly (readonly [x: number, z: number, r: number, tall: 
   [70, -266, 17, 43],
   // broad
   [160, 72, 25, 13],
-  [-22, 66, 24, 12],
   [-128, -214, 25, 14],
   [146, -186, 25, 13],
 ];
 /** Rings over the rivers, each turned to face along the flow: distance along river A (z) or river B (x). */
-export const RIVER_RINGS = { a: [186, 118, 46, -190], b: [-205, -92, 78, 196] };
+export const RIVER_RINGS = { a: [186, 118, -190], b: [-205, 196] };
 /** Where a run begins: over the southern end of river A. */
 export const START_Z = 236;
 /** The open lava in front of the tunnel's mouth where the dragon first shows itself, in chains. */
-export const REVEAL = [24, 126] as const;
+export const REVEAL = [34, 152] as const;
+/** Where the Dragon goes up through the clouds when it is free. */
+export const WAY_OUT = [62, 142] as const;
 /** Where the lava tunnel opens in the south wall (cave.ts): the middle of the opening, and half its width and height. */
 export const MOUTH = { x: 40, y: -115, z: 331, w: 18, h: 17 } as const;
-/** The Gatekeeper rises where the two rivers meet. */
-export const KEEPER = [-8, -97, -48] as const;
 /** How many of the crystals below are in the canyon, and so belong to the first half of a run. */
 export const CANYON = 4;
 /** x, z, guards, roam radius, under, and a fixed height for crystals that float free. */
 export const CRYSTALS: readonly CrystalSpot[] = [
   // the canyon, in the order you meet them
   [-30, 132, 0, 8, -50, -100],
-  [-118, 28, 2, 0, -88],
-  [132, -34, 2, 0, -90],
+  [-167, 47, 2, 0, -88],
+  [171, -88, 2, 0, -90],
   [8, -208, 0, 0, -50],
   // the islands and the sky
   [0, 38, 0, 0, 60],
@@ -151,19 +155,21 @@ export const CHARGES: readonly (readonly [x: number, z: number, under: number, u
   [150, -112, 200, 9],
   [-92, -250, 200, 9],
   [209, 60, 200, 9],
-  [-104, 4, -88, 12],
-  [120, -8, -90, 12],
+  [-153, 23, -88, 12],
+  [159, -62, -90, 12],
   [-8, -190, -90, 11],
   [54, 121, -50, 14],
 ];
-/** Wind columns that carry the skiff between tiers: x, z, radius, top. The first runs through the shaft in the main island. */
-export const DRAFTS: readonly (readonly [x: number, z: number, r: number, top: number])[] = [
-  [0, -17, 11.5, 150],
-  [-72, 132, 10, 132],
-  [100, 12, 10, 158],
-  [-172, 26, 10, 128],
-  [92, -100, 10, 146],
-  [-40, -232, 10, 150],
+/** What comes up out of the volcano through the shaft in the main island, and carries a ship from the lava to the highest islands: x, z,
+    radius, top. */
+export const DRAFT = { x: 0, z: -17, r: 12.5, top: 176 } as const;
+/** Bare ground on the islands: x, z, radius. Nothing is built there. */
+export const CLEARINGS: readonly (readonly [x: number, z: number, r: number])[] = [
+  [-72, 132, 14],
+  [100, 12, 14],
+  [-172, 26, 14],
+  [92, -100, 14],
+  [-40, -232, 14],
 ];
 
 /** Rune turrets: x, z, under, and the crystal that powers them. */
@@ -185,8 +191,8 @@ export const BARRELS: readonly (readonly [x: number, z: number, under: number, n
   [96, 50, 200, 3],
   [-162, -106, 200, 3],
   [-12, -124, 200, 3],
-  [-134, 44, -88, 4],
-  [146, -20, -90, 4],
+  [-183, 63, -88, 4],
+  [185, -74, -90, 4],
   [22, -196, -50, 4],
   [-66, 108, -50, 3],
 ];
@@ -197,8 +203,8 @@ export const SHELLS: readonly (readonly [x: number, z: number, under: number])[]
   [204, -64, 90],
   [-148, -98, 200],
   [70, -240, 200],
-  [-152, 44, -88],
-  [114, -32, -90],
+  [-203, 59, -88],
+  [167, -72, -90],
   [-2, -210, -90],
   [214, 44, -50],
 ];

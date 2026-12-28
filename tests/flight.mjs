@@ -33,6 +33,14 @@ const fresh = async (page, ship) => {
   await page.waitForTimeout(30);
   await page.evaluate(() => game.state === 'PAUSED' && game.resume());
 };
+/** Moves the ship to the end of the longest open stretch of canyon, looking along it: up the middle a fast one soon meets the volcano. */
+const open = page =>
+  page.evaluate(() => {
+    game.skiff.pos.set(-100, -72, 230);
+    game.skiff.vel.set(0, 0, 0);
+    game.rig.yaw = game.inp.yaw = game.skiff.yaw = -Math.PI / 3;
+    game.rig.snap = true;
+  });
 /** How far off the crosshair the nearest thing that needs breaking is, in radians, and which one it is. */
 const facing = page =>
   page.evaluate(() => {
@@ -75,6 +83,7 @@ export default async ({ browser, url }) => {
       await page.tap(`#ships [data-k="${ship}"]`);
       await page.tap('#launch');
       await run(page, 40);
+      await open(page);
       const flown = await page.evaluate(() => game.skiff.kind);
       await stick(0, 1, 180);
       const go = await read(page);
@@ -112,7 +121,7 @@ export default async ({ browser, url }) => {
     // banking must not cost it speed: momentum used to die whenever the thumb went from forward to the side
     const at = (x, y) => touch('touchMove', [[1, box[0] + x * 58, box[1] - y * 58]]);
     await fresh(page, 'interceptor');
-    await page.evaluate(() => (game.skiff.pos.y += 40)); // up into clear air
+    await open(page);
     await stick(0, 1, 150);
     a = await read(page);
     await at(1, 0);
@@ -194,7 +203,7 @@ export default async ({ browser, url }) => {
     await let_go(1);
     // the stick bends its course round and never costs it speed, even pushed from one side straight to the other
     await fresh(page, 'phantom');
-    await page.evaluate(() => (game.skiff.pos.y += 40)); // up into clear air: it covers a lot of ground sideways now
+    await open(page);
     await stick(0, 1, 150);
     a = await read(page);
     await at(1, 0);
@@ -218,12 +227,8 @@ export default async ({ browser, url }) => {
     // Orrery: a weight on a long thread. It swings across while the view stays put, and every change of speed is eased
     {
       await fresh(page, 'orrery');
-      await page.evaluate(() => {
-        const s = game.skiff;
-        s.pos.y += 40;
-        game.drones.dismiss();
-        game.rig.yaw = Math.atan2(s.pos.x, s.pos.z); // along the canyon's middle, with room on both sides
-      });
+      await open(page);
+      await page.evaluate(() => game.drones.dismiss());
       await run(page, 30);
       /** Flies on with the stick as it is and notes, for every frame, how fast it goes sideways and its height. */
       const watch = frames =>
@@ -270,7 +275,7 @@ export default async ({ browser, url }) => {
     {
       const right = (p, q) => (q.x - p.x) * Math.cos(p.yaw) - (q.z - p.z) * Math.sin(p.yaw);
       await fresh(page, 'needle');
-      await page.evaluate(() => (game.skiff.pos.y += 40));
+      await open(page);
       await run(page, 30);
       const home = await read(page);
       await stick(1, 0, 8);

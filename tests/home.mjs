@@ -94,7 +94,7 @@ export default async ({ browser, url }) => {
     h: 540,
     before: () => {
       localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
-      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
+      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
     },
   });
   await run(page, 5);
@@ -169,6 +169,8 @@ export default async ({ browser, url }) => {
     }
     s = await now(page);
     const seen = await page.evaluate(() => game.skiff.body.group.visible && game.skiff.body.group.parent === game.skiff.root);
+    const drawn = await page.evaluate(() => game.skiff.root.children.filter(c => c.isGroup && c.visible).length);
+    check(drawn === 1, `and only its own hull is drawn (${drawn})`);
     check(s.ship === ship && seen && s.parked.length === SHIPS.length - 1 && !s.parked.includes(ship) && s.kept.ship === ship, `flying through it takes the ${ship}`);
     const broke = await page.evaluate(() => {
       const g = game.home.gongs[1],
@@ -271,11 +273,111 @@ export default async ({ browser, url }) => {
   );
   barred.push(...(await page.evaluate(() => {
     const p = game.bay.pickups;
-    return [...p.barrels.filter(b => b.alive), ...p.shells.filter(s => s.hp > 0), ...p.charges.filter(c => c.root.visible)].filter(c => game.home.mouth(c.p)).map(c => c.p.toArray().map(Math.round));
+    return [...p.barrels.filter(b => b.alive), ...p.shells.filter(s => s.hp > 0), ...p.charges.filter(c => c.root.visible)].filter(c => game.home.idle(c.p)).map(c => c.p.toArray().map(Math.round));
   })));
   check(!barred.length, 'nothing stands in the way of a portal ' + barred);
   const climb = await page.evaluate(() => game.home.doors.map(d => Math.round(d.y)));
   check(climb.every((y, i) => !i || y > climb[i - 1]), 'each portal stands higher than the one before: ' + climb);
+  // home is quiet: what a run needs is out of sight here, and what can't be seen can't be flown into, ridden or won either
+  const quiet = await page.evaluate(() => {
+    const w = game.world,
+      s = game.skiff,
+      seen = o => !!o && o.visible;
+    let hit = '';
+    for (const r of w.rings.filter(r => !r.gate).slice(0, 12)) {
+      s.pos.set(r.x + r.nx * 3, r.y, r.z + r.nz * 3);
+      s.vel.set(-r.nx * 40, 0, -r.nz * 40);
+      const score = game.score;
+      for (let i = 0; i < 12; i++) game.tick(1 / 60);
+      if (game.score !== score) hit += ' ring';
+    }
+    for (const i of [9, 14]) {
+      const o = w.islands[i];
+      if (w.solid(o.x, o.base - 3, o.z) || Math.abs(w.ground(o.x, o.z, o.base + 40) - o.base) < 6) hit += ' island ' + i;
+      for (const c of [...w.colliders, ...w.trees]) if (Math.hypot(c.x - o.x, c.z - o.z) < o.R * 0.8 && c.low > o.base - 6 && c.low < o.base + 20) hit += ' on ' + i;
+    }
+    return {
+      seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + w.airways.loose.seen.filter(seen).length,
+      wind: Math.max(...w.drafts.map(d => w.draftAt(d.x, 60, d.z))),
+      // the water, by the island it runs from, and how much of it is in line with a portal from where you come in
+      falls: w.water.list.map(f => w.islands.indexOf(f.isl)).sort((a, b) => a - b).join(),
+      wet: w.water.list.filter(f => game.home.doors.some(d => {
+        const at = (x, z) => Math.atan2(x + 2, 224 - z),
+          far = (x, z) => Math.hypot(x + 2, z - 224);
+        // its top, as high as you see it, against the foot of the ring
+        const over = (f.isl.base - 45) / far(f.x, f.z) > (d.y - 21 * d.size - 45) / far(d.x, d.z);
+        return over && far(f.x, f.z) < far(d.x, d.z) && Math.abs(at(f.x, f.z) - at(d.x, d.z)) < (21 * d.size) / far(d.x, d.z);
+      })).length,
+      // islands whose stones have their light
+      runes: (() => {
+        let lit = 0;
+        game.draw();
+        w.scene.traverse(m => {
+          if (m.isBatchedMesh && m.material === w.glyphMat) lit = Math.max(lit, m.instanceCount);
+        });
+        return lit;
+      })(),
+      // old stones stand on the islands to the sides,
+      ruins: [2, 3, 4, 5, 6, 7, 8].filter(i => w.colliders.some(c => Math.hypot(c.x - w.islands[i].x, c.z - w.islands[i].z) < w.islands[i].R && c.low > w.islands[i].base - 8)).length,
+      hit,
+    };
+  });
+  // and a run finds the map just as it was
+  const back = await page.evaluate(() => {
+    const w = game.world,
+      tell = () =>
+        JSON.stringify([
+          w.colliders.map(c => [c.x, c.z, c.r, c.low]),
+          w.trees.map(c => [c.x, c.z, c.r]),
+          w.rings.map(r => [r.stone, r.glow, r.disc].map(p => !p || p.visible)),
+          w.gates.map(g => [g.ring, g.rot].map(p => !p || p.visible)),
+          w.airways.loose.seen.map(m => m.visible),
+          w.airways.loose.hits.map(h => h.c.top),
+          w.water.list.map(f => [f.x, f.z]),
+          w.drafts.map(d => w.draftAt(d.x, 60, d.z)),
+          w.islands.map(o => [w.ground(o.x, o.z, o.base + 40), w.solid(o.x, o.base - 3, o.z)]),
+        ]),
+      home = game.home;
+    home.close();
+    const first = tell(),
+      falls = w.falls.length > 5 && w.water.list.length === w.falls.length && w.airways.loose.seen.every(m => m.visible) && !w.calmed;
+    game.goHome();
+    const here = tell();
+    home.close();
+    const again = tell();
+    game.goHome();
+    game.goHome();
+    home.close();
+    const twice = tell();
+    game.goHome();
+    return falls && first !== here && first === again && first === twice;
+  });
+  check(back, 'and a run finds all of it back in its place');
+  check(!quiet.seen && !quiet.wind && !quiet.hit, 'home puts away the rings, gates, hanging rocks, wind and the islands in front of the portals, for the eye and for the ship ' + JSON.stringify(quiet));
+  check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
+  // with no wind to ride, every ship still gets up to the highest portal quickly
+  const up = await page.evaluate(ships =>
+    ships.map(ship => {
+      game.goHome();
+      game.pick(ship, true);
+      const s = game.skiff,
+        d = game.home.doors.at(-1),
+        v = s.pos.clone();
+      game.keys.add('KeyW');
+      let n = 0;
+      for (; n < 1500; n++) {
+        v.set(d.x - s.pos.x, d.y - s.pos.y, d.z - s.pos.z);
+        const far = v.length();
+        if (far < 24) break;
+        game.inp.yaw = game.rig.yaw = Math.atan2(-v.x, -v.z);
+        game.inp.pitch = game.rig.pitch = Math.asin(v.y / far);
+        game.tick(1 / 60);
+      }
+      game.keys.clear();
+      return Math.round(n / 6) / 10;
+    }), SHIPS);
+  check(up.every(t => t < 18), 'every ship climbs to the highest portal without wind, in seconds: ' + up);
+  await page.evaluate(() => (game.goHome(), game.pick('vanguard', true)));
   await page.keyboard.press('Escape');
   check(/lit ring/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
   await shot(page, 'home-paused');
@@ -479,7 +581,7 @@ export default async ({ browser, url }) => {
         tunnel: true,
         before: () => {
           localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":["skyhenge"]}');
-          localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
+          localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
         },
       }),
       q = t.page,

@@ -147,8 +147,8 @@ export default async ({ browser, url }) => {
 
   // saves that can't be trusted, and a best time from when no route was kept
   for (const [what, save] of [
-    ['a damaged save', '{"map":1,"time":20,"ship":"phantom","path":"@@@"}'],
-    ['a route cut short', JSON.stringify({ map: 1, time: 20, ship: 'phantom', path: Buffer.alloc(14 * 90).toString('base64') })],
+    ['a damaged save', '{"map":2,"time":20,"ship":"phantom","path":"@@@"}'],
+    ['a route cut short', JSON.stringify({ map: 2, time: 20, ship: 'phantom', path: Buffer.alloc(14 * 90).toString('base64') })],
     ['a route from an older map', JSON.stringify({ map: 0, time: 8.9, ship: 'phantom', path: Buffer.alloc(14 * 90).toString('base64') })],
     ['a best time with no route', null],
   ]) {

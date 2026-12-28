@@ -421,6 +421,7 @@ export class Home {
   /* ---------- coming and going ---------- */
   open(ship: ChassisId, skins: SkinLocker, won: Progress) {
     if (!this.on) {
+      this.world.calm(true);
       for (const p of this.posts) this.world.colliders.push(p);
       this.world.hoops.push(...this.hoops);
     }
@@ -449,6 +450,7 @@ export class Home {
     if (!this.on) return;
     this.on = this.root.visible = false;
     this.world.colliders.splice(0, Infinity, ...this.world.colliders.filter(c => !this.posts.includes(c)));
+    this.world.calm(false);
     this.world.hoops.length = 1;
     this.light(true);
     this.stray.sleep();
@@ -580,9 +582,10 @@ export class Home {
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }
-  /** Whether something here would be in the way of a portal, the forge, the tutorial's obelisk or a ship. */
-  mouth(p: THREE.Vector3) {
-    return this.primer.near(p) || this.stray.near(p) || this.hearth.distanceTo(p) < 26 || this.stands.some(s => s.at.distanceTo(p) < 20) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+  /** Whether something to pick up or blow up here has no place at home: only what is by the gongs is there to practise with, and nothing sits in the
+      mouth of a portal or by the fox. */
+  idle(p: THREE.Vector3) {
+    return !this.gongs.some(g => g.from.distanceTo(p) < 60) || this.stray.near(p) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {

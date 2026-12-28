@@ -155,6 +155,8 @@ export class PlayerSkiff {
   climb = 0;
   /** And the part that comes from riding a wind column. */
   lift = 0;
+  /** What the vent in the volcano adds to its speed. */
+  private readonly gust = new THREE.Vector3();
   accel = 0;
   scrape = 0;
   boost = 0;
@@ -542,6 +544,7 @@ export class PlayerSkiff {
     this.vel.set(0, 0, 0);
     this.g = this.world.ground(x, z, under);
     this.lift = 0;
+    this.gust.set(0, 0, 0);
     this.pos.set(x, this.g + CFG.hover, z);
     this.nose = this.slope = 0;
     this.fwd = 0;
@@ -733,6 +736,7 @@ export class PlayerSkiff {
       C = Math.cos(yaw),
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch);
+    v.sub(this.gust);
     v.y -= this.climb + this.lift - this.dipV; // the height keys and the wind act on the world, everything else on the view
     // forward (-S cp, sp, -C cp), right (C, 0, -S), up (S sp, cp, C sp)
     let f = -v.x * S * cp + v.y * sp - v.z * C * cp,
@@ -949,6 +953,13 @@ export class PlayerSkiff {
     this.climb = damp(this.climb, wu, st.trait === 'fall' && !wu ? FLIGHT.halted : 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
       sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
+    // inside the volcano it carries a ship along the vent, round its bends. Flying against it is let through
+    const vents = w.airways,
+      flow = vents && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
+      strong = flow.length();
+    if (strong > 1 && (-S * cp * wf + C * ws) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws) * flow.z < -8 * strong) flow.multiplyScalar(0.12);
+    this.gust.lerp(flow, 1 - Math.exp(-(strong > 1 ? 3.4 : 2) * dt));
+    if (strong > 1) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     if (st.trait === 'flywheel') {
@@ -968,8 +979,10 @@ export class PlayerSkiff {
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
     v.z = -C * cp * f - S * s + C * sp * u;
+    v.add(this.gust);
     // an open vent holds a ship that lets go in it: at full speed it is crossed in under half a second, too little to be carried
-    const vent = far < 0.05 && !push && !braking ? w.ventAt(p.x, p.y, p.z) : null;
+    const rest = far < 0.05 && !push && !braking,
+      vent = rest ? w.ventAt(p.x, p.y, p.z) : null;
     if (vent) {
       const x = vent.x - p.x,
         z = vent.z - p.z,
@@ -987,6 +1000,13 @@ export class PlayerSkiff {
     if (w.cave?.has(p.z)) {
       p.y += v.y * dt;
       this.g = w.cave.hold(this, dt);
+      this.slope = damp(this.slope, 0, 7, dt);
+      return this.after(dt, S, C, sp, cp);
+    }
+    const way = vents ? w.peak.inside(p.x, p.y, p.z, 6) : -1;
+    if (vents && way > w.peak.door) {
+      p.y += v.y * dt;
+      this.g = vents.hold(this, way, rest, dt);
       this.slope = damp(this.slope, 0, 7, dt);
       return this.after(dt, S, C, sp, cp);
     }
@@ -1022,6 +1042,7 @@ export class PlayerSkiff {
     v.y = Math.min(v.y, Math.max((w.lid - p.y) * 4, -20));
     p.y += v.y * dt;
     this.underside();
+    this.mountain();
     if (p.y < g0 + 0.9) {
       p.y = g0 + 0.9;
       if (v.y < 0) v.y = 0;
@@ -1140,6 +1161,18 @@ export class PlayerSkiff {
     this.repel(nx / L, -1 / L, nz / L, 0.3);
     if (this.climb > 0) this.climb = Math.min(this.climb, Math.max(v.y, 0));
     if (this.lift > 0) this.lift = Math.min(this.lift, Math.max(v.y, 0));
+  }
+  /** The volcano: its flanks, the inside of its crater, and the stones round its door. */
+  private mountain() {
+    const { peak } = this.world,
+      p = this.pos;
+    if (!peak.has(p.x, p.y, p.z)) return;
+    const room = peak.gap(p.x, p.y, p.z);
+    if (room >= 1.8) return;
+    const n = peak.normal(p.x, p.y, p.z, _v3);
+    p.addScaledVector(n, Math.min(1.8 - room, 2.4));
+    this.repel(n.x, n.y, n.z, 0.3);
+    if (n.y < 0 && this.lift > 0) this.lift = Math.min(this.lift, Math.max(this.vel.y, 0));
   }
   /** A great ring is solid stone all the way round, apart from its broken crown. */
   sunGate() {
