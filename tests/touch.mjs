@@ -54,6 +54,19 @@ export default async ({ browser, url }) => {
     await run(page, 300);
     r = await read();
     check(r.speed < 3, say(`the ship coasts to a stop by itself (${r.speed.toFixed(1)} m/s after five seconds)`));
+    // the hull has a named gauge of its own, away from both thumbs, and it follows the ship
+    const hull = left =>
+      page.evaluate(k => {
+        game.skiff.hull = game.skiff.st.hull * k;
+        game.hud.update();
+        const box = q => document.querySelector(q).getBoundingClientRect();
+        return { full: new DOMMatrix(getComputedStyle(document.querySelector('#hull i')).transform).a, name: document.getElementById('hullName').innerText.trim(), low: document.getElementById('hull').classList.contains('low'), under: box('#dash').bottom, thumb: box('#stick .ring').top, wide: box('#hull').width };
+      }, left);
+    let g = await hull(0.6);
+    check(Math.abs(g.full - 0.6) < 0.05 && g.name === 'Hull' && !g.low && g.wide > 50 && g.under < g.thumb, say('the hull shows on a gauge with its name on it, clear of the thumbs'));
+    g = await hull(0.2);
+    check(Math.abs(g.full - 0.2) < 0.05 && g.low, say('and it warns when little is left'));
+    await hull(1);
     // the faint stick on the right is where it says it is: it aims, shoots nothing, and goes back to its place
     const ring = page.locator('#aim .ring'),
       rest = await ring.boundingBox(),
