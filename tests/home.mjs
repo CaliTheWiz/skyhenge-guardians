@@ -394,7 +394,7 @@ export default async ({ browser, url }) => {
     await run(q, 40);
     await stick({ b: [0] });
     await run(q, 2);
-    await stick(null);
+    await stick({}); // still plugged in: pulling it out pauses
     await run(q, 5);
     w = await where();
     check(/tutorial/.test(line) && w.below, `and A, Play it, plays the tutorial ("${line}")`);
