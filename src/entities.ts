@@ -28,9 +28,10 @@ import {
   GL_NOISE,
   hologramMaterial,
   shieldMaterial,
-  plasmaMaterial,
   sightlineMaterial,
 } from './textures';
+import { SHOTS, shed, shotMaterial, spend, trail } from './shots';
+import type { Ribbons } from './salvo';
 import {
   GeoBatch,
   M,
@@ -1824,30 +1825,9 @@ export class SentinelDrone {
 }
 /** The patrol: owns the drones, the shared orb pool, and who may aim when. */
 const ORBS = 48;
-/** How each enemy's shot is drawn, so you can tell who fired it without seeing them, and without colour: each is a different
-    solid that moves its own way and leaves its own kind of trail. A new enemy that shoots gets a new row here, and a sound of
-    its own in audio.ts. `size` is across, up and along; `wobble` is how much the surface boils.
-      move:  'fly' points along its path, 'roll' spins about its path, 'tumble' turns end over end
-      trail: 'glow' loose sparks, 'line' a hard straight thread, 'smoke' dark puffs, 'fling' sparks thrown off sideways,
-             'drip' sparks that fall away, 'rings' a fading ring left behind every few metres */
-const SHOTS: Record<
-  ShotLook,
-  { geo: () => THREE.BufferGeometry; tint: RGB; size: RGB; wobble: number; move: 'fly' | 'roll' | 'tumble'; spin: number; trail: string; rate: number }
-> = {
-  // sentinel: a boiling ball
-  orb: { geo: () => new THREE.IcosahedronGeometry(1, 2), tint: [3.4, 0.95, 0.25], size: [1.05, 1.05, 1.05], wobble: 0.16, move: 'fly', spin: 0, trail: 'glow', rate: 85 },
-  // flanker: a four-sided spike drawing a straight thread behind it
-  needle: { geo: () => new THREE.OctahedronGeometry(1, 0), tint: [3.3, 0.4, 1.5], size: [0.34, 0.34, 2.6], wobble: 0, move: 'fly', spin: 0, trail: 'line', rate: 120 },
-  // brute: a lump of rock, end over end, smoking
-  slug: { geo: () => new THREE.DodecahedronGeometry(1, 0), tint: [2.3, 0.08, 0.05], size: [1.6, 1.6, 1.6], wobble: 0.03, move: 'tumble', spin: 5, trail: 'smoke', rate: 40 },
-  // Gatekeeper: a crescent, wheeling
-  fang: { geo: () => new THREE.TorusGeometry(1, 0.2, 4, 10, Math.PI * 1.1), tint: [3, 2.7, 2.2], size: [1.5, 1.5, 1.5], wobble: 0, move: 'roll', spin: 11, trail: 'fling', rate: 45 },
-  // Warden's core: a hollow ring, face on, breathing
-  disc: { geo: () => new THREE.TorusGeometry(1, 0.17, 5, 22), tint: [1.7, 0.9, 4.2], size: [1.7, 1.7, 1.7], wobble: 0, move: 'fly', spin: 0, trail: 'rings', rate: 9 },
-  // its anchors: a caltrop, tumbling slowly, shedding glitter
-  shard: { geo: () => new THREE.TetrahedronGeometry(1, 0), tint: [3.5, 2.5, 0.6], size: [1.25, 1.25, 1.25], wobble: 0, move: 'tumble', spin: 2.6, trail: 'drip', rate: 30 },
-};
 const LOOKS = Object.keys(SHOTS) as ShotLook[];
+/** Thrown back, every shot turns the same pale green: it is yours now. */
+const RETURNED: RGB = [0.5, 2.8, 2.5];
 const _oe = new THREE.Euler(),
   _oq = new THREE.Quaternion(),
   _om = new THREE.Matrix4(),
@@ -1942,13 +1922,15 @@ export class SentinelSquad {
       look: 'orb',
     }));
     this.orbM = {} as Record<ShotLook, THREE.InstancedMesh>;
+    const skin = shotMaterial();
     for (const k of LOOKS) {
-      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), plasmaMaterial(SHOTS[k].wobble), ORBS));
+      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), skin, ORBS));
       tintsOf(m);
       m.instanceMatrix.array.fill(0);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
       m.visible = false;
+      m.renderOrder = 2;
       scene.add(m);
     }
   }
@@ -2211,7 +2193,12 @@ export class SentinelSquad {
     o.life = 0;
     const [r, g, b] = SHOTS[o.look].tint;
     this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, r, g, b);
+    spend(this.fx, o.look, o.p, r, g, b);
     this.fx.shock(o.p.x, o.p.y, o.p.z, 4, 0.25, r * 0.6, g * 0.6, b * 0.6, false);
+  }
+  /** The lines of light behind them, drawn with everything else that is a line. */
+  trails(r: Ribbons) {
+    for (const o of this.orbs.items) if (o.life > 0) trail(r, o.look, o.p, o.v, o.t, o.back ? RETURNED : SHOTS[o.look].tint);
   }
   draw(dt = 0) {
     const live: Partial<Record<ShotLook, number>> = {};
@@ -2241,60 +2228,14 @@ export class SentinelSquad {
       }
       _om.compose(o.p, _oq, _os.set(L.size[0] * grow, L.size[1] * grow, L.size[2] * grow)).toArray(mesh.instanceMatrix.array, j);
       const dim = 1 - ECL.value * 0.42,
-        r = (c[i * 3] = (o.back ? 0.5 : L.tint[0]) * dim), // thrown back, every shot turns the same pale green: it is yours now
-        g = (c[i * 3 + 1] = (o.back ? 2.8 : L.tint[1]) * dim),
-        b = (c[i * 3 + 2] = (o.back ? 2.5 : L.tint[2]) * dim),
-        { x, y, z } = o.p;
+        tint = o.back ? RETURNED : L.tint,
+        r = (c[i * 3] = tint[0] * dim),
+        g = (c[i * 3 + 1] = tint[1] * dim),
+        b = (c[i * 3 + 2] = tint[2] * dim);
       o.puff = o.puff + dt * L.rate;
       while (o.puff > 1) {
         o.puff--;
-        if (L.trail === 'line') this.fx.spark(x, y, z, 0, 0, 0, 0.3, 0.05, r, g, b, 0, 0);
-        else if (L.trail === 'smoke') {
-          this.fx.puff(x, y, z, rand(-2, 2), rand(1, 4), rand(-2, 2), rand(0.6, 1.1), rand(0.9, 1.7), 0.3, 0.1, 0.08);
-          this.fx.spark(x, y, z, rand(-3, 3), rand(-6, -1), rand(-3, 3), rand(0.3, 0.6), 0.16, r, g, b, 20, 1);
-        } else if (L.trail === 'fling') {
-          // off the two tips as it wheels
-          _os.set(Math.cos(o.t * L.spin), Math.sin(o.t * L.spin), 0).applyQuaternion(_oq.setFromRotationMatrix(_om.makeBasis(_ox, _oy, _oz)));
-          const e = Math.random() < 0.5 ? 1 : -1;
-          this.fx.spark(x + _os.x * e * 1.4, y + _os.y * e * 1.4, z + _os.z * e * 1.4, _os.x * e * 9, _os.y * e * 9, _os.z * e * 9, 0.3, 0.09, r, g, b, 0, 2);
-        } else if (L.trail === 'rings') {
-          // a hoop of motes where it was, hanging a moment
-          for (let n = 0; n < 10; n++) {
-            const a = (n / 10) * TAU;
-            this.fx.spark(
-              x + (_ox.x * Math.cos(a) + _oy.x * Math.sin(a)) * 1.7,
-              y + (_ox.y * Math.cos(a) + _oy.y * Math.sin(a)) * 1.7,
-              z + (_ox.z * Math.cos(a) + _oy.z * Math.sin(a)) * 1.7,
-              0,
-              0,
-              0,
-              0.4,
-              0.06,
-              r,
-              g,
-              b,
-              0,
-              0,
-            );
-          }
-        }
-        else if (L.trail === 'drip') this.fx.spark(x + rand(-0.6, 0.6), y + rand(-0.6, 0.6), z + rand(-0.6, 0.6), 0, 0, 0, rand(0.5, 0.9), 0.07, r, g, b, 26, 0.5);
-        else
-          this.fx.spark(
-            x + rand(-0.4, 0.4),
-            y + rand(-0.4, 0.4),
-            z + rand(-0.4, 0.4),
-            o.v.x * 0.12 + rand(-2, 2),
-            rand(-2, 2),
-            o.v.z * 0.12 + rand(-2, 2),
-            rand(0.2, 0.45),
-            rand(0.1, 0.2),
-            r,
-            g,
-            b,
-            0,
-            2,
-          );
+        shed(this.fx, o.look, o.p, o.v, o.t, r, g, b);
       }
     }
     for (const k of LOOKS) {

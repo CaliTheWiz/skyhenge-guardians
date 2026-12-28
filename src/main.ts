@@ -634,7 +634,12 @@ export class GameManager {
       this.audio.bombAfter(p.x, p.z, kind);
       this.rig.shake(0.16);
     };
-    this.bay.salvo.also = r => this.bolts.trails(r, this.acc);
+    this.bay.salvo.also = r => {
+      this.bolts.trails(r, this.acc);
+      this.drones.trails(r);
+      this.keeper?.trails(r); // these two are set up a little later
+      this.foes?.trails(r);
+    };
     this.hazards = new Hazards(this.scene, this.world, this.fx, this.audio);
     this.drones = new SentinelSquad(this.scene, this.world, this.crystals, this.fx, this.audio, smallShields);
     this.skiff.onScrape = (nx: number, nz: number, speed: number, force: number) => {
