@@ -83,7 +83,7 @@ const complete = (n: SaveSlot) => {
   return w.all || (CHASSIS_IDS.every(k => opens(w, k)) && earned(n).length === CHASSIS_IDS.length);
 };
 /** The ships a new save may start with: the Arrow, or any of them once one save on this device has everything. */
-export const starters = (): readonly ChassisId[] => (SLOTS.some(complete) ? CHASSIS_IDS : [FIRST]);
+export const starters = (): readonly ChassisId[] => (TRIAL || SLOTS.some(complete) ? CHASSIS_IDS : [FIRST]);
 /** Whether new games would be back to one ship without this save. */
 export const opensAll = (n: SaveSlot) => complete(n) && !SLOTS.some(m => m !== n && complete(m));
 /** Empties a save. If it was the one in use, another that has been played takes its place. */
