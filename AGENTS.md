@@ -56,7 +56,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
 | `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
-| `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
+| `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye; the Dragon's head never whips round |
 | `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
@@ -874,6 +874,8 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
     go before it comes out, so get out of the way and it lands on its belly and sticks (`mired`) while the crust sets round it and it
     wrenches at it. That is the best opening in the fight. If it gets you it is loose again at once. If you have run too far to reach, it leaps where you were and
     sticks all the same, or running would never pay.
+    Stuck, it hauls slowly, up and back, one long pull at a time, and hangs its head in between. It doesn't look round for you: you are behind it, where no
+    neck reaches, and trying threw its head from side to side. For the same reason it looks where you are from its chest, not its mouth, while it rises past you.
   - **The scythe**: it draws its head right back to one side and swings its fire level across. Go over it or under it. Once it is angry
     it swings back at the height you went to.
   - **The wave**: it rears, folds its wings and drops on the lava, and a ring of lava as high as a house rolls out. Climb over it. Behind rock you are safe.
