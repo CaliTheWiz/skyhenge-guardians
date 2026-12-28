@@ -26,6 +26,7 @@ import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
 import { Vents } from './vents';
+import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
@@ -538,6 +539,9 @@ export class WorldBuilder {
   private readonly feet: THREE.Vector2[] = [];
   water!: Falls;
   plumes!: Plumes;
+  private curtain!: Curtain;
+  /** The heaps of cloud that only show from one side of the cloud layer. */
+  private readonly rimmed: { mesh: THREE.Object3D; x: number; z: number; r: number; lo: number; hi: number }[] = [];
   /** The volcanic chimneys under the wind columns. Unset while the map is laid out, so that nothing else on it moves. */
   airways: Vents | null = null;
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
@@ -954,32 +958,30 @@ export class WorldBuilder {
       scorched = new THREE.Color(0xd06a3a),
       c = new THREE.Color(),
       nrm = new THREE.Vector3(),
-      part = 34; // cells per piece, so what is off screen is skipped
-    for (let J = 0; J < n - 1; J += part)
-      for (let I = 0; I < n - 1; I += part) {
-        const b = new GeoBatch(rng, SURFACE.cliff.scale);
-        for (let j = J; j < Math.min(J + part, n - 1); j++)
-          for (let i = I; i < Math.min(I + part, n - 1); i++) {
-            const p = at(i, j),
-              q = at(i + 1, j),
-              r = at(i, j + 1),
-              s = at(i + 1, j + 1);
-            for (const [u, v, w] of [
-              [p, r, q],
-              [q, r, s],
-            ]) {
-              if (Math.max(u.y, v.y, w.y) < CFG.lavaY - 3) continue; // nobody can see it down there
-              nrm.crossVectors(_v1.subVectors(v, u), _v2.subVectors(w, u)).normalize();
-              const y = (u.y + v.y + w.y) / 3;
-              c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
-              c.lerp(scorched, smooth(CFG.lavaY + 9, CFG.lavaY, y) * 0.75);
-              c.multiplyScalar(1 + (rng() - 0.5) * 0.2);
-              if (Math.abs(y + 100) < 40 && Math.max(u.z, v.z, w.z) > MOUTH.z && Math.min(u.z, v.z, w.z) < MOUTH.z && Math.abs(u.x - MOUTH.x) < MOUTH.w + 12) this.cut(b, u, v, w, c, 4);
-              else b.tri(u, v, w, c);
-            }
-          }
-        this.still.cliff.push(b.build());
+      // all of it in one piece: the light is only smoothed within a piece, and cut into squares it had a straight seam down the
+      // walls. What is off screen is still skipped, because quarry() cuts it up afterwards
+      ground = new GeoBatch(rng, SURFACE.cliff.scale);
+    for (let j = 0; j < n - 1; j++)
+      for (let i = 0; i < n - 1; i++) {
+        const p = at(i, j),
+          q = at(i + 1, j),
+          r = at(i, j + 1),
+          s = at(i + 1, j + 1);
+        for (const [u, v, w] of [
+          [p, r, q],
+          [q, r, s],
+        ]) {
+          if (Math.max(u.y, v.y, w.y) < CFG.lavaY - 3) continue; // nobody can see it down there
+          nrm.crossVectors(_v1.subVectors(v, u), _v2.subVectors(w, u)).normalize();
+          const y = (u.y + v.y + w.y) / 3;
+          c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
+          c.lerp(scorched, smooth(CFG.lavaY + 9, CFG.lavaY, y) * 0.75);
+          c.multiplyScalar(1 + (rng() - 0.5) * 0.2);
+          if (Math.abs(y + 100) < 40 && Math.max(u.z, v.z, w.z) > MOUTH.z && Math.min(u.z, v.z, w.z) < MOUTH.z && Math.abs(u.x - MOUTH.x) < MOUTH.w + 12) this.cut(ground, u, v, w, c, 4);
+          else ground.tri(u, v, w, c);
+        }
       }
+    this.still.cliff.push(ground.build());
     const lava = new THREE.Mesh(new THREE.PlaneGeometry(size - cell * 2, size - cell * 2), lavaMaterial());
     lava.rotation.x = -Math.PI / 2;
     lava.position.set(0, CFG.lavaY, CFG.middle);
@@ -1201,6 +1203,8 @@ export class WorldBuilder {
       const { center: c, radius: r } = m.boundingSphere!;
       m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);
     }
+    this.curtain.hide();
+    for (const q of this.rimmed) q.mesh.visible = clear(q.x, q.z, q.r, q.lo, q.hi);
     this.water.sheets.visible = this.flock.visible = clear(0, CFG.middle, 400, 0, 200);
   }
   /** How thick the vapour is right at the lens, for the moment you punch through the layer. */
@@ -2025,10 +2029,12 @@ export class WorldBuilder {
     // billows: soft-lit puffs half sunk in the sea
     const N = 460,
       rng = this.rng,
+      edge = [...banks(), ...sill((x, z) => this.floor(x, z))],
       // its corners are shared, because working out where each one goes and which way it faces is most of what a billow costs
       ball = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('uv')),
-      puff = new THREE.InstancedMesh(ball, billowMaterial(), N);
-    for (let c = 0, i = 0; i < N && c < 900; c++) {
+      puff = new THREE.InstancedMesh(ball, billowMaterial(), N + edge.length);
+    let i = 0;
+    for (let c = 0; i < N && c < 900; c++) {
       const far = c % 3 === 0,
         a = rng() * TAU,
         d = far ? 430 + rng() * 420 : 60 + rng() * 360,
@@ -2055,9 +2061,32 @@ export class WorldBuilder {
         );
       }
     }
+    for (const [x, y, z, wide, tall, turn] of edge) puff.setMatrixAt(i++, M(x, y, z, 0, turn, 0, wide, tall, wide));
+    puff.count = i;
     puff.receiveShadow = true;
     puff.renderOrder = 5;
-    this.scene.add(...patches(puff, (x, _, z) => Math.floor((Math.atan2(z - CFG.middle, x) / TAU + 0.5) * 14) + (len(x, z - CFG.middle) > 428 ? 100 : 0), 4));
+    const slice = (x: number, z: number) => Math.floor((Math.atan2(z - CFG.middle, x) / TAU + 0.5) * 14),
+      heaps = patches(
+        puff,
+        (x, y, z) => {
+          const d = len(x, z - CFG.middle);
+          return slice(x, z) + (y < CFG.seaY - 10 ? 200 : d > 580 ? 300 : d > 428 ? 100 : 0); // the canyon's sill, the horizon's banks, the rest far and near
+        },
+        4,
+      );
+    // under one roof, so that the lava tunnel can switch all of it off while each part still comes and goes by itself
+    const shore = new THREE.Group();
+    this.scene.add(shore);
+    shore.add(...heaps);
+    // the sill never rises out of the cloud layer. The banks do reach below it, and from right under the clouds their feet show over
+    // the canyon's walls
+    for (const mesh of heaps) {
+      const { center: c, radius } = mesh.boundingSphere!,
+        far = len(c.x, c.z - CFG.middle) > 560,
+        low = c.y < CFG.seaY - 10;
+      if (low || far) this.rimmed.push({ mesh, x: c.x, z: c.z, r: radius, lo: low ? CFG.lavaY : c.y - radius, hi: low ? CFG.seaY - 14 : CFG.ceiling });
+    }
+    this.curtain = new Curtain(shore, (x, z) => this.floor(x, z));
   }
   waterfalls() {
     // the sheets of water are drawn in elements.ts. These draws are what the old spray took from the shared generator
