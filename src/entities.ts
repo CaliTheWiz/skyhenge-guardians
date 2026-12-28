@@ -76,6 +76,7 @@ import { CRAFTS } from './crafts';
 import { REGAL, patinaGlow, patinaMaterial } from './patina';
 import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
+import { soften } from './smooth';
 import { RELICS } from './relics';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
@@ -278,7 +279,7 @@ export class PlayerSkiff {
       'mesh',
     );
     this.brass = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh');
-    this.gem = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.72, flatShading: true, envMapIntensity: 3 });
+    this.gem = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.72, envMapIntensity: 3 });
     this.film = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.18,
@@ -1365,7 +1366,7 @@ export class CrystalField {
     // shell: a crown of horns round a cut crystal, with the wheel's broken arcs about it
     const g = setting();
     planarUV(g, SURFACE.obsidian.scale);
-    g.computeVertexNormals();
+    g.setAttribute('normal', new THREE.BufferAttribute(soften(g.attributes.position.array), 3));
     carveGeometry(g, 0.12, 44);
     const core = gem(1.9);
     core.scale(1.72, 1.72, 1.72);

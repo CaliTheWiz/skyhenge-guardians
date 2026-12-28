@@ -8,6 +8,7 @@
    Everything is plain arithmetic on typed arrays. patina.ts holds the shader that reads the results. */
 import * as THREE from 'three';
 import { clamp, hash2 } from './config';
+import { CRISP, spots } from './smooth';
 
 /* ---------- a fixed fan of directions over a hemisphere, more of them near the pole ---------- */
 const RAYS = 14,
@@ -221,33 +222,14 @@ export class Voxels {
 /** Finds the sharp outside edges of a triangle soup. Returns three numbers per corner, one for each edge of its triangle
     (the edge opposite corner 0, 1, 2): 1 on a sharp edge, falling to 0 `width` metres into the face, and 0 everywhere on
     faces whose edge is not sharp. So a mesh without the attribute reads as "no edges", which is the safe default. */
-export function bakeEdges(pos: ArrayLike<number>, width: number, sharp = 40) {
+export function bakeEdges(pos: ArrayLike<number>, width: number, sharp = CRISP) {
   const tris = pos.length / 9,
     out = new Float32Array(tris * 9),
     nrm = new Float32Array(tris * 3),
     mid = new Float32Array(tris * 3),
     edges = new Map<number, number>(),
-    ids = new Map<number, number>(),
-    id = new Uint32Array(tris * 3),
+    { id, many } = spots(pos),
     limit = Math.cos((sharp * Math.PI) / 180);
-  // corners that sit on the same spot get the same number: positions are rounded to 2 mm (coarser for something huge) and
-  // packed into one number, because building a string for every corner was a third of the whole bake
-  const low = [Infinity, Infinity, Infinity],
-    high = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < pos.length; i++) {
-    const k = i % 3;
-    if (pos[i] < low[k]) low[k] = pos[i];
-    if (pos[i] > high[k]) high[k] = pos[i];
-  }
-  const grain = 1 / Math.max(0.002, Math.max(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 65000);
-  for (let v = 0; v < tris * 3; v++) {
-    const k =
-        Math.round((pos[v * 3] - low[0]) * grain) + Math.round((pos[v * 3 + 1] - low[1]) * grain) * 65536 + Math.round((pos[v * 3 + 2] - low[2]) * grain) * 4294967296,
-      known = ids.get(k);
-    if (known === undefined) ids.set(k, (id[v] = ids.size));
-    else id[v] = known;
-  }
-  const many = ids.size;
   const flag = (t: number, e: number) => {
     // distance from the opposite corner to this edge is the triangle's height over it
     const a = t * 9 + ((e + 1) % 3) * 3,
