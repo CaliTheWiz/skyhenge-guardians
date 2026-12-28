@@ -7,13 +7,15 @@ import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded } from './config';
 import { FORGE, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
+import { PANE, Portals } from './portals';
 import { Primer } from './primer';
 import { WAY } from './progress';
 import { carved } from './runes';
-import { GL_NOISE, TIME, lensFade } from './textures';
-import { GL_VOID } from './titan';
+import { TIME, lensFade } from './textures';
+import { VISTAS } from './vistas';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import type { AudioEngine } from './audio';
+import type { Sheet } from './portals';
 import type { PlayerSkiff } from './entities';
 import type { Progress } from './progress';
 import type { Prop, VFXPool, WorldBuilder } from './world';
@@ -34,11 +36,18 @@ type DoorId = 'skyhenge' | 'sandhenge' | 'icehenge' | 'end' | null;
 const LEADS: readonly DoorId[] = ['skyhenge', 'sandhenge', 'icehenge', null, null, null, 'end'];
 /** How many worlds there are to win before the last portal. */
 const WORLDS = 6;
-/** How far the light, or the stone, reaches inside a great ring, and how high its middle is over the ground. */
-const PANE = 19,
-  RISE = 13.5;
-/** The light in the runes of each: amber, frost, and hardly any for a world that is still to be made. */
-const RUNES = { skyhenge: [0.6, 1.6, 1.4], sandhenge: [2.1, 1.25, 0.4], icehenge: [0.6, 1.4, 2.1], end: [1, 0.45, 2.1], none: [0.2, 0.17, 0.28] } satisfies Record<string, [r: number, g: number, b: number]>;
+/** How high the middle of a great ring is over the ground. */
+const RISE = 13.5;
+/** The light in the runes of each, in the order of PORTALS and VISTAS: the Sun Gate's own, then amber, frost, lightning, moss, starlight and void. */
+const RUNES: readonly [r: number, g: number, b: number][] = [
+  [0.6, 1.6, 1.4],
+  [2.1, 1.25, 0.4],
+  [0.6, 1.4, 2.1],
+  [0.6, 1.05, 1.7],
+  [0.7, 1.6, 0.4],
+  [1.1, 0.95, 2],
+  [1, 0.45, 2.1],
+];
 /** The gongs to practise on hang by the islands at the back, away from where you come in: x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
 const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, bob: number, size: number, hp: number])[] = [
   // three that hang still, off the back island on the right
@@ -75,6 +84,7 @@ interface Stand {
 interface Door extends Hoop {
   readonly id: DoorId;
   readonly at: THREE.Vector3;
+  readonly sheet: Sheet;
   open: boolean;
   /** Which side of it you were on, while you are lined up with the opening. */
   side: number;
@@ -93,124 +103,6 @@ interface Hung extends Gong {
   gone: number;
 }
 
-/** What is behind each portal, painted in the ring: aDoor is which world. */
-const paneMaterial = () =>
-  new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { uTime: TIME },
-    vertexShader: /* glsl */ `
-      attribute vec2 aDoor;
-      varying vec2 vP, vD; // from the middle of the ring, in metres at the Sun Gate's size
-      varying vec3 vE;
-      void main(){
-        vP = position.xy;
-        vD = aDoor;
-        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.);
-        mat3 r = mat3(modelMatrix * instanceMatrix);
-        vE = (w.xyz - cameraPosition) * r; // the way you look through it, in the ring's own axes
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      ${GL_NOISE}
-      ${GL_VOID}
-      uniform float uTime;
-      varying vec2 vP, vD;
-      varying vec3 vE;
-      // an island: flat on top, a ragged root below
-      float isle(vec2 p, vec2 c, float r){
-        vec2 q = (p - c) / r;
-        float root = (1. - abs(q.x)) * (.75 + .5 * vn(vec2(q.x * 5. + c.x, 1.)));
-        return step(q.y, .12 * (1. - q.x * q.x)) * step(-root, q.y) * step(abs(q.x), 1.);
-      }
-      vec3 sky(vec2 p){
-        vec3 c = mix(vec3(1.5, .78, .34), vec3(.5, .34, .86), smoothstep(-.2, 1.1, p.y));
-        c += vec3(2.4, 1.5, .6) * smoothstep(.17, .15, length(p - vec2(.34, .52))) + vec3(1., .5, .2) * exp(-3. * length(p - vec2(.34, .52)));
-        c = mix(c, vec3(.52, .3, .46), isle(p, vec2(-.75, .86), .26));
-        c = mix(c, vec3(.34, .19, .34), isle(p, vec2(.62, .95), .2));
-        c = mix(c, vec3(.26, .15, .24), isle(p, vec2(-.1, .36), .5));
-        // the henge on it: two stones and a lintel, with light between them
-        vec2 q = p - vec2(-.1, .42);
-        float stones = step(abs(abs(q.x) - .13), .035) * step(0., q.y) * step(q.y, .26) + step(abs(q.x), .2) * step(abs(q.y - .28), .03);
-        c = mix(c, vec3(.2, .11, .2), min(stones, 1.));
-        c += vec3(.3, 1.5, 1.3) * step(abs(q.x), .095) * step(0., q.y) * step(q.y, .25) * .7;
-        float sea = fbm(vec2(p.x * 2.6 + uTime * .05, p.y * 7.));
-        return mix(c, mix(vec3(.8, .5, .82), vec3(1.5, 1.05, .95), sea), smoothstep(.2, -.12, p.y - (sea - .5) * .3));
-      }
-      vec3 ice(vec2 p){
-        vec3 c = mix(vec3(.1, .34, .5), vec3(.02, .05, .16), smoothstep(-.1, 1.3, p.y));
-        for (int i = 0; i < 3; i++) {
-          float f = float(i), y = .84 + f * .2 + .16 * sin(p.x * 2.2 + f * 2. + uTime * .16) + .09 * vn(vec2(p.x * 3. + uTime * .2, f));
-          c += mix(vec3(.1, 1.1, .7), vec3(.5, .35, 1.2), f * .5) * exp(-max(p.y - y, 0.) * 5.) * smoothstep(-.02, .03, p.y - y) * (.35 + .65 * vn(vec2(p.x * 16., f + uTime * .4))) * .6;
-        }
-        for (int i = 0; i < 3; i++) {
-          float f = float(i), x = p.x * (2.4 - f * .5) + f * 3.7, k = floor(x), u = fract(x) - .5, h = .62 - f * .2 + .4 * h21(vec2(k, f));
-          float peak = h - abs(u) * (1.5 + h21(vec2(k, f + 9.)));
-          c = mix(c, mix(vec3(.1, .26, .4), vec3(.55, .85, 1.), step(u, .02) * .8) * (1. - f * .2), step(p.y, peak));
-        }
-        vec2 s = vec2(p.x * 13. + sin(p.y * 4.) * .4, p.y * 13. + uTime * 1.6);
-        return c + .8 * step(.955, h21(floor(s))) * smoothstep(.3, .1, length(fract(s) - .5));
-      }
-      // dunes under a low sun, seen through sheets of falling sand
-      vec3 sand(vec2 p){
-        vec3 c = mix(vec3(1.5, .82, .3), vec3(.55, .3, .38), smoothstep(.1, 1.1, p.y));
-        c += vec3(2., 1.3, .5) * smoothstep(.13, .11, length(p - vec2(-.3, .62)));
-        for (int i = 0; i < 3; i++) {
-          float f = float(i), h = .5 - f * .13 + .09 * sin(p.x * (2.4 + f) + f * 2.3) + .05 * abs(sin(p.x * 3.1 + f * 4.));
-          c = mix(c, mix(vec3(.86, .46, .2), vec3(.4, .2, .16), f * .45) * (.8 + .3 * vn(vec2(p.x * 30., p.y * 60. + f))), smoothstep(.006, -.006, p.y - h));
-        }
-        return c;
-      }
-      void main(){
-        float r = length(vP), a = atan(vP.x, vP.y), edge = 1. - r / ${PANE.toFixed(1)}, near = exp(-max(edge, 0.) * 9.);
-        vec2 u = vP / ${PANE.toFixed(1)}, far = vE.xy / max(abs(vE.z), 1e-3) * .1;
-        // the picture hangs a little way behind the ring
-        vec2 p = vec2(u.x * .95, u.y * .62 + .46) + vec2(far.x * sign(-vE.z), far.y);
-        vec3 c;
-        if (vD.x < .5) {
-          // open: the light turns slowly inwards round the picture
-          float turn = fbm(vec2(a * 1.6 + r * .16 - uTime * .35, r * .22 + uTime * .5));
-          c = sky(p + (turn - .5) * .05) * (.55 + .2 * edge) + mix(vec3(.25, 1.3, 1.15), vec3(1.6, 1., .4), turn) * (near * 1.1 + smoothstep(.6, .85, turn) * (1. - edge) * .5);
-        } else if (vD.x < 1.5) {
-          // frozen shut: the world shows through the ice
-          vec2 g = vP * .24, b = floor(g);
-          float d1 = 9., d2 = 9.;
-          for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) {
-            vec2 o = b + vec2(i, j), q = o + .15 + .7 * vec2(h21(o), h21(o + 7.7)) - g;
-            float d = dot(q, q);
-            if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d);
-          }
-          float seam = smoothstep(.09, .0, sqrt(d2) - sqrt(d1)), rime = smoothstep(.45, .95, fbm(u * 5.) + near * .8);
-          c = mix(ice(p + (sqrt(d1) - .3) * .1) * .8, vec3(.5, .82, 1.), seam * .55 + rime * .5);
-        } else if (vD.x > 3.5) {
-          // choked with sand that never stops falling
-          float fall = fbm(vec2(vP.x * .9, vP.y * .12 + uTime * .9)), veil = smoothstep(.3, .75, fall + near * .5);
-          c = mix(sand(p) * .85, vec3(.95, .6, .27) * (.6 + .7 * fall), .25 + .6 * veil);
-          c = mix(c, vec3(.7, .42, .2) * (.7 + .5 * vn(vP * 5.)), smoothstep(.4, -.4, vP.y + 9. - 2.5 * cos(vP.x * .16) + vn(vec2(vP.x * .7, uTime * .2))));
-        } else if (vD.x > 2.5) {
-          // the void itself, behind a wheel of stone bars. Its stars stay put as you move, so it looks like a way out
-          c = voidSky(normalize(vE), vec2(0.), uTime);
-          c += vec3(.45, .22, 1.1) * near * (.8 + .25 * sin(uTime * 1.3 + vP.y * .2));
-          float bar = r * abs(sin(a * 3.)) / 3.;
-          float stone = max(max(smoothstep(.2, .0, abs(r - 11.5) - .95), smoothstep(.2, .0, r - 3.6)), smoothstep(.16, .0, bar - .75) * step(3., r));
-          float lip = max(max(smoothstep(.35, .1, abs(abs(r - 11.5) - .9)), smoothstep(.35, .1, abs(r - 3.4))), smoothstep(.26, .07, abs(bar - .7)) * step(3.6, r) * step(1.1, abs(r - 11.5)));
-          c = mix(c, vec3(.27, .22, .3) * (.55 + .7 * fbm(vP * .6)), stone);
-          c = mix(c, vec3(.75, .46, .18), lip * stone * .85);
-        } else {
-          // two leaves of dark stone, rings cut across both, and a thread of gold where they will part
-          float n = fbm(vP * .55), ring = 0.;
-          for (int i = 0; i < 3; i++) ring += smoothstep(.42, .16, abs(r - 4. - float(i) * 3.6));
-          float notch = step(.5, fract(a * 12. / 6.2832 + .25)) * step(8., r) * step(r, 10.8);
-          float border = smoothstep(.4, .12, abs(${PANE.toFixed(1)} - r - 2.6)), part = smoothstep(.36, .0, abs(vP.x));
-          c = mix(vec3(.13, .1, .17), vec3(.27, .22, .3), n) * (1. - .35 * notch) * (1. - .6 * part);
-          c = mix(c, vec3(.5, .31, .12) * (.7 + .6 * n), max(min(ring, 1.), border) * .8);
-          c += vec3(1., .55, .16) * smoothstep(.16, .0, abs(vP.x)) * (.55 + .35 * sin(uTime * 1.1 + vP.y * .17));
-        }
-        gl_FragColor = vec4(c, 1.);
-      }
-    `,
-  });
-
 export class Home {
   /** You are home. */
   on = false;
@@ -218,6 +110,7 @@ export class Home {
   private readonly root = new THREE.Group();
   private readonly stands: Stand[] = [];
   private readonly doors: Door[] = [];
+  readonly portals: Portals;
   /** The rings that only stand while you are home. */
   private readonly hoops: Hoop[] = [];
   private readonly gems: Prop[] = [];
@@ -240,9 +133,11 @@ export class Home {
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
     private readonly skiff: PlayerSkiff,
+    renderer: THREE.WebGLRenderer,
   ) {
     this.root.visible = false;
     scene.add(this.root);
+    this.portals = new Portals(scene, renderer, this.root, PORTALS.length);
     this.buildStands(scene);
     this.buildDoors(scene);
     this.buildGongs(scene);
@@ -323,7 +218,6 @@ export class Home {
       b.add(box(6.5, 3, 8), M(k * 19, -RISE + 3), STONE, { rough: 0.3, moss: 0.5 });
     }
     const frames = new PropBatch(scene, ...this.stone(b), PORTALS.length - 1, { shadow: true }),
-      panes = new PropBatch(scene, new THREE.CircleGeometry(PANE, 48), paneMaterial(), PORTALS.length, { data: { aDoor: 2 } }),
       glow = new THREE.MeshBasicMaterial(),
       runes = new PropBatch(scene, lines.build(), glow, PORTALS.length - 1, { tint: true }),
       // each world's own mark, afloat in the gap of the crown: an hourglass, a snowflake
@@ -358,13 +252,12 @@ export class Home {
       spot.rotation.y = yaw;
       spot.scale.setScalar(size);
       this.root.add(spot);
-      panes.add(spot).data.aDoor[0] = first ? 0 : id === 'icehenge' ? 1 : id === 'end' ? 3 : id === 'sandhenge' ? 4 : 2;
-      const door: Door = { id, size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9 };
+      const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9 };
       this.doors.push(door);
       if (first) return;
       this.hoops.push(door);
       frames.add(spot);
-      runes.add(spot).tint.setRGB(...RUNES[id ?? 'none']);
+      runes.add(spot).tint.setRGB(...RUNES[at]);
       for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * 18.5 * size, z: z - k * nx * 18.5 * size, r: 4.6 * size, low: y - 30, top: y - 9 * size, nm: 0, mono: false });
       if (id === 'end')
         // a stone in its ring for every world, lit once that world is won
@@ -379,7 +272,7 @@ export class Home {
         const m = marks[id].add(spot);
         m.position.set(0, R, 0);
         m.scale.setScalar(2.6);
-        m.tint.setRGB(...RUNES[id]);
+        m.tint.setRGB(...RUNES[at]);
       }
     });
   }
@@ -489,10 +382,11 @@ export class Home {
     for (const d of this.doors) {
       // a world opens once it can be played and every one before it is won
       const at = WAY.findIndex(l => l.id === d.id);
-      d.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
+      d.open = d.sheet.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
       d.side = 0;
       d.knock = 9;
     }
+    this.portals.open();
     const lit = WAY.filter(l => won.done(l.id)).length;
     this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
@@ -578,6 +472,7 @@ export class Home {
         d.side = k * 2;
         out.set(d.nx * k, 0, d.nz * k);
         const first = d.knock > 2;
+        if (first) this.portals.strike(d.sheet, p);
         d.knock = 0;
         return { deep: 2 - side * k, first, at: d.id };
       }
@@ -695,5 +590,6 @@ export class Home {
       this.fx.spark(this.hearth.x + rand(-2.3, 2.3), this.hearth.y - 4.6, this.hearth.z + rand(-2.3, 2.3), rand(-1, 1), rand(4, 10), rand(-1, 1), rand(0.6, 1.3), rand(0.1, 0.24), 3.4, rand(1, 1.9), 0.35, -2, 0.8);
     this.primer.update(dt, ship);
     for (const d of this.doors) d.knock += dt;
+    this.portals.update(dt, ship);
   }
 }
