@@ -193,6 +193,8 @@ export class Dragon {
   readonly shackles: Shackles;
   /** Where its attacks come from, and which way its face points. */
   readonly mouth = V();
+  /** The leading tip of each wing. */
+  readonly tips = [V(), V()] as const;
   readonly face = V(0, 0, 1);
   /** How far a point is from rock, with the way out of it. Set by the fight, which knows the canyon. Rock further off than `within`
       may be left out, which is most of the work saved. */
@@ -634,6 +636,7 @@ export class Dragon {
         const tip = this.bones[w.fingers[q][KNUCKLES]];
         tip.position.copy(at);
         tip.quaternion.copy(this.bones[w.fingers[q][KNUCKLES - 1]].quaternion);
+        if (!q) this.tips[w === this.wings[0] ? 0 : 1].copy(at);
         // torn air off the leading tips, when it works them hard
         if (!q && dt && !bound && k.free && effort > 0.35 && Math.random() < 0.5) this.fx.spark(at.x, at.y, at.z, 0, 0, 0, 1.3, 0.3, 0.6, 2.7, 2.4, 0, 0.4);
       }

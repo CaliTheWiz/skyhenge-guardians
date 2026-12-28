@@ -53,6 +53,7 @@ import type {
   Waterfall,
 } from './types';
 import { clear, patches, sees, shades, tiles } from './sight';
+import { Fire } from './salvo';
 import type { Ribbons } from './salvo';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
@@ -2397,6 +2398,8 @@ export class VFXPool {
   lightHead: number;
   bolts: BoltPool;
   souls: SoulPool;
+  /** Flames and smoke for everything the enemies do. The player's bombs have their own, so neither can use up the other's. */
+  readonly fire: Fire;
   windU!: { uScroll: { value: number }; uPower: { value: number } };
   windM!: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
@@ -2510,6 +2513,7 @@ export class VFXPool {
       return { l, t: 1, dur: 1, p: 0 };
     });
     this.lightHead = 0;
+    this.fire = new Fire(scene, 130, 24);
     this.windStreaks(scene);
     this.bolts = new BoltPool(scene);
     this.bolts.fx = this;
@@ -2898,6 +2902,8 @@ export class VFXPool {
   }
 
   update(dt: number, cam: THREE.Camera) {
+    this.fire.share = this.density;
+    this.fire.update(dt);
     this.eye.copy(cam.position);
     {
       const { d, n } = this.sparks,

@@ -619,62 +619,63 @@ export const sightlineMaterial = () =>
       }
     `,
   });
-/** `wobble` is how much the surface boils: a ball of plasma a lot, anything with edges hardly at all. */
-export const plasmaMaterial = (wobble = 0.16) =>
-  new THREE.ShaderMaterial({
-    uniforms: { uTime: TIME, uWobble: { value: wobble } },
-    vertexShader: `
-      uniform float uTime,uWobble;
-      varying vec3 vN,vV,vC;
-      varying float vP;
-      void main(){
-        vC=instanceColor;
-        vP=sin(position.x*5.+uTime*19.)*sin(position.y*6.-uTime*15.)*sin(position.z*5.+uTime*12.);
-        vec4 m=modelViewMatrix*instanceMatrix*vec4(position*(1.+vP*uWobble),1.);
-        vN=normalMatrix*mat3(instanceMatrix)*normal;
-        vV=-m.xyz;
-        gl_Position=projectionMatrix*m;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vN,vV,vC;
-      varying float vP;
-      void main(){
-        float f=abs(dot(normalize(vN),normalize(vV)));
-        gl_FragColor=vec4(mix(vC*.75,vC+vec3(1.6),smoothstep(.45,1.,f+vP*.25)),1.);
-      }
-    `,
-  });
-/** The Warden's sweeping beam and pylon tethers. uHot 0 is a dashed warning, 1 is the burning core. */
+/** The Titan's sweeping beam, its falling lances and the tethers to its anchors: a tear in the air with the void showing through,
+    burning violet and pink along both edges, and a thread of white light down the middle. uHot 0 is a dashed warning, 1 is the
+    tear wide open. It covers what is behind it instead of only adding light, or the glow would wash out the whole picture. */
 export const beamMaterial = () =>
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { uTime: TIME, uHot: { value: 0 }, uA: { value: 1 }, uL: { value: 1 } },
     vertexShader: `
-      varying float vZ;
-      varying vec3 vN,vV;
+      varying vec3 vP,vN,vV;
       void main(){
-        vZ=position.z;
+        vP=position;
         vec4 m=modelViewMatrix*vec4(position,1.);
         vN=normalMatrix*vec3(position.xy,0.);
-        vV=-m.xyz;
+        // seen square on to its length, wherever you look from, or a wide one near you shows its middle as a blob
+        vec3 w=normalize((modelViewMatrix*vec4(0.,0.,1.,0.)).xyz);
+        vV=-m.xyz+w*dot(m.xyz,w);
         gl_Position=projectionMatrix*m;
       }
     `,
     fragmentShader: `
       uniform float uTime,uHot,uA,uL;
-      varying float vZ;
-      varying vec3 vN,vV;
+      varying vec3 vP,vN,vV;
+      float hash(vec2 p){ p=fract(p*vec2(.3183,.3679)+.1); p*=17.; return fract(p.x*p.y*(p.x+p.y)); }
+      float vn(vec2 x){
+        vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+      }
       void main(){
-        float f=abs(dot(normalize(vN),normalize(vV)));
-        float z=vZ*uL;
-        float w=.75+.25*sin(z*.9-uTime*38.)*sin(z*.37+uTime*21.);
+        vec3 v=normalize(vV);
+        float f=abs(dot(normalize(vN),v));
+        float z=vP.z*uL;
+        // the warning: a dashed thread
         float dash=.35+.65*step(.5,fract(z*.13-uTime*2.2));
-        vec3 c=mix(vec3(1.5,.16,.42)*dash*f*.7, vec3(1.15,.12,.34)*pow(f,1.2)*w+vec3(1.9,1.5,1.7)*pow(f,9.), uHot);
-        gl_FragColor=vec4(c*uA,1.);
+        vec4 thin=vec4(vec3(1.5,.16,.42)*dash*f*.75,dash*f*.3);
+        // how far across it this is, 0 in the middle and 1 at the edge
+        float r=sqrt(max(0.,1.-f*f));
+        vec2 q=vP.xy*1.7+vec2(z*.21-uTime*8.,z*.09-uTime*3.);
+        float n=vn(q)*.6+vn(q*2.6+4.)*.4;
+        float edge=1.-smoothstep(.7,.98,r+n*.34);
+        float burn=smoothstep(.36,.78,r+n*.3)*edge;
+        // two strands wound round it, running outward
+        float a=atan(vP.y,vP.x), wind=abs(sin(a+z*.32-uTime*17.));
+        float strand=smoothstep(.13,.02,wind)*edge;
+        float white=smoothstep(.2,.02,r-.05*sin(z*.7-uTime*40.));
+        vec2 g=vec2(a*2.6,z*.55-uTime*5.), c=floor(g);
+        float star=step(.72,hash(c))*smoothstep(.3,.05,length(fract(g)-.5));
+        vec3 col=vec3(.03,.008,.07)+vec3(.8,.7,1.5)*star;
+        col=mix(col,mix(vec3(1.7,.12,.55),vec3(.75,.2,2.),n),burn);
+        col+=vec3(1.7,.45,1.1)*strand*.7+vec3(1.5,1.1,1.5)*white;
+        float solid=edge*max(max(.78,burn*.9),white);
+        vec4 full=vec4(col*edge,solid);
+        gl_FragColor=mix(thin,full,smoothstep(0.,.6,uHot))*uA;
       }
     `,
   });
@@ -839,38 +840,45 @@ export const draftMaterial = (blow: { value: number }) =>
       }
     `,
   });
-/** Turret beam, instanced: a dashed thread while it follows you, solid once it commits, a white-hot bar when it fires. aK = charge, stage, length. */
+/** Turret beam, instanced: a dashed thread while it follows you, solid once it commits, and then a bar of light with sparks running
+    round it, which breaks up into beads as it dies. aK = charge, stage, length. */
 export const rayMaterial = () =>
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { uTime: TIME },
     vertexShader: `
       attribute vec3 aK;
-      varying vec3 vK,vN,vV;
-      varying float vZ;
+      varying vec3 vK,vN,vV,vP;
       void main(){
         vK=aK;
-        vZ=position.z;
+        vP=position;
         vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.);
         vN=normalMatrix*mat3(instanceMatrix)*vec3(position.xy,0.);
-        vV=-m.xyz;
+        vec3 w=normalize((modelViewMatrix*instanceMatrix*vec4(0.,0.,1.,0.)).xyz);
+        vV=-m.xyz+w*dot(m.xyz,w);
         gl_Position=projectionMatrix*m;
       }
     `,
     fragmentShader: `
       uniform float uTime;
-      varying vec3 vK,vN,vV;
-      varying float vZ;
+      varying vec3 vK,vN,vV,vP;
       void main(){
-        float f=abs(dot(normalize(vN),normalize(vV)));
-        float dash=.4+.6*smoothstep(.2,.5,abs(fract(vZ*vK.z*.12-uTime*3.)-.5)*2.);
+        float f=abs(dot(normalize(vN),normalize(vV))), z=vP.z*vK.z;
+        float dash=.4+.6*smoothstep(.2,.5,abs(fract(z*.12-uTime*3.)-.5)*2.);
         float lock=step(.5,vK.y), hot=step(1.5,vK.y);
-        vec3 c=mix(vec3(2.2,.25,.55)*dash*(.35+vK.x*.8), vec3(4.,1.1,1.2), lock);
-        c=mix(c, vec3(6.,3.4,3.)*vK.x, hot);
-        gl_FragColor=vec4(c*pow(f,1.4),1.);
+        vec3 c=mix(vec3(2.2,.25,.55)*dash*(.35+vK.x*.8), vec3(3.4,.9,1.), lock)*pow(f,1.4);
+        // fired: white inside, red outside, barbs of light turning round it, and gaps opening as it goes out
+        float a=atan(vP.y,vP.x);
+        float barb=smoothstep(.55,.95,sin(a*3.+z*.9-uTime*60.));
+        float core=smoothstep(.62,.95,f), left=vK.x;
+        float bead=smoothstep(1.-left*1.6,1.25-left*1.6,.5+.5*sin(z*1.7));
+        vec3 bar=mix(vec3(2.1,.16,.12),vec3(2.6,1.1,.5),barb)*smoothstep(0.,.35,f)*.8+vec3(1.7,1.4,1.2)*core;
+        gl_FragColor=mix(vec4(c,.35*f*lock),vec4(bar*bead,smoothstep(0.,.35,f)*.8*bead),hot);
       }
     `,
   });
