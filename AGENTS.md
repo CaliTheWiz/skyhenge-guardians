@@ -264,6 +264,9 @@ told is out in about a minute and a half.
   The leaderboard, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
 - **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
   had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
+- **A save can have a name** (`nameOf`, `keepName`), up to 12 letters, and goes by its number until then. Only what the game's own lettering
+  can write is kept: an accent goes, its letter stays. The pencil on the ship page changes it. A new game's name waits for Start, like
+  everything else about a save that may still be somebody's.
 - **A save goes only after asking**, with the answer that keeps it selected: by deleting it on the Load game page, or by a new game
   replacing it once all three are in use, and then not until Start is pressed. Deleting (`dropSave`) leaves what belongs to the
   device alone. Anything new that is kept per save has to be cleared there and in `beginSave`.
@@ -1118,9 +1121,18 @@ materials and the shapes they share.
   by time, because a time says the same thing in all three and points don't. A run that ends in the second half still
   counts for the first. A desktop shows all three at once and a phone has a tab for each. Rows from before halves were timed show only
   under the whole game, and lost runs from then not at all.
-- **The settings hold everything there is to read**: controls, times, ships and skins. Looking at another ship there changes nothing.
+- **The collection shows what the save in use has won**, counts it, and says how to win the rest. It has a page of its own because what
+  there is to play for belongs on the main menu, not among switches. Looking at another ship there changes nothing.
+- **The settings hold the switches**, and the controls and all the times to read.
+- **The times to beat are Gold, Silver and Bronze** (`TARGETS` in `src/config.ts`), each with a coin where a run has its rank. They used to
+  be made-up pilots, who looked like real ones. Gold and Silver are what the medals of the same names ask for, so change
+  them together (`MEDALS`). Runs are ranked among themselves only. The main menu shows the three with the fastest run and the one just
+  set, and a large screen some more; the settings show every one.
 - **Back is always one step**, by the button, Escape or B, and comes back to the button that led there.
-- **Quit says goodbye.** A page may close only a window it opened itself, so mostly it can't, and then it says that all is saved.
+- **Music and effects have a volume each** (`setVolume` in `src/audio.ts`), in the settings and on the pause screen. The pause screen is
+  silent, so setting one there lets the sound through for a moment, and moving either plays a bit of what it changes. A new sound goes to
+  `master` and `wet`, never straight to `out`, or no slider reaches it.
+- **There is no Quit.** A page may close only a window it opened itself, so the button could do nothing but say goodbye.
 - **Every page leaves an empty box, `.view`, for the ship.** `stageTitle` measures it and puts the ship there, so moving things about in
   the style sheet needs no numbers changed. `layout` checks that enough of it is left.
 - **The ship on the start menu can be turned** (`src/turntable.ts`): drag anywhere on the scene, or hold Q or E. Down and up

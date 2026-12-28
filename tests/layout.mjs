@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#thanks'],
+    ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#runes', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
   ],
@@ -48,7 +48,9 @@ const audit = (page, size) =>
           const words = document.createTreeWalker(e, NodeFilter.SHOW_TEXT),
             range = document.createRange();
           while (words.nextNode()) {
-            if (!words.currentNode.data.trim() || !seen(words.currentNode.parentElement)) continue;
+            const by = words.currentNode.parentElement;
+            if (!words.currentNode.data.trim() || !seen(by)) continue;
+            if (by !== e && getComputedStyle(by).textOverflow === 'ellipsis') continue; // cut short on purpose
             range.selectNodeContents(words.currentNode);
             for (const w of range.getClientRects()) if (w.left < r.left - 1 || w.right > r.right + 2) return true;
           }
@@ -143,13 +145,26 @@ export default async ({ browser, url }) => {
     await turn(() => (game.menu.back(), game.menu.back(), document.getElementById('newGame').click()), 'replace');
     await turn(() => document.querySelector('.slot').click(), 'ask');
     await turn(() => (game.menu.open('main'), game.menu.open('settings')), 'options', 0.2);
-    for (const tab of ['controls', 'times', 'ships', 'skins']) {
+    for (const tab of ['controls', 'times']) {
       await page.click(`#book > .tabs [data-k="${tab}"]`);
       await look(tab);
     }
     await turn(() => (game.menu.back(), game.menu.open('credits')), 'credits', 0.2);
-    await turn(() => ((window.close = () => 0), game.menu.back(), document.getElementById('leave').click()), 'bye');
-    await page.evaluate(() => (document.getElementById('stay').click(), localStorage.removeItem('skyhenge-run')));
+    await turn(() => (game.menu.back(), game.menu.open('collection')), 'ships', 0.2);
+    await page.click('#shelf > .tabs [data-k="skins"]');
+    await look('skins');
+    // the widest name there can be, wherever one is shown
+    await turn(() => (localStorage.setItem('skyhenge-name', '"WWWWWWWWWWWW"'), game.menu.back(), game.menu.open('main')), 'main-named', 0.26);
+    await turn(() => document.getElementById('loadGame').click(), 'saves-named');
+    await turn(() => game.menu.hangar(1), 'hangar-named');
+    await turn(() => game.menu.open('name'), 'name');
+    // on the board, runs of somebody's own among the times to beat
+    await turn(() => {
+      for (const [i, t] of [230, 300, 420, 500].entries())
+        game.board.submit({ id: 'r' + i, score: 1, time: t, chassis: ['interceptor', 'phantom', 'vanguard', 'orrery'][i], legs: { canyon: t * 0.45, islands: t * 0.55 } }, 'WWWWWWWWWWWW');
+      game.menu.open('main');
+    }, 'main-board', 0.2);
+    await page.evaluate(() => (localStorage.removeItem('skyhenge-run'), localStorage.removeItem('skyhenge-name')));
     // and one that has a home
     await page.evaluate(() => {
       localStorage.setItem('skyhenge-3-levels', '{"all":false,"beaten":["skyhenge"]}');

@@ -137,7 +137,6 @@ export interface LeaderboardEntry {
   readonly time: number | null;
   readonly ship: ChassisId;
   readonly at: number;
-  readonly target: boolean;
   readonly legs: LegTimes;
 }
 export interface RunResult {
