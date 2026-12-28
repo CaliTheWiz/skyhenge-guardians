@@ -306,8 +306,9 @@ body.touch #hud::after {
 }
 /* only there for a moment, as runes come in */
 #runes {
-  grid-column: 1 / -1;
-  justify-self: end;
+  position: absolute; /* no room is kept for it, so nothing moves when it comes */
+  top: calc(100% + 9px);
+  right: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2389,6 +2390,11 @@ body.ready #fail.on {
   #points {
     font-size: 19px;
   }
+  #runes {
+    top: 90px; /* under the boss's bar */
+    line-height: 1;
+    font-size: 16px;
+  }
   #flow {
     order: 1;
     font-size: 18px;
@@ -2624,6 +2630,10 @@ body.ready #fail.on {
   #points {
     font-size: 21px;
   }
+  #runes {
+    top: calc(100% + 5px);
+    font-size: 16px;
+  }
   #flow {
     font-size: 18px;
   }
@@ -2772,6 +2782,19 @@ body.ready #fail.on {
 @media (max-height: 420px) and (orientation: landscape) {
   #boss.on ~ #toast {
     top: calc(45px + var(--t));
+  }
+  /* four across, so that a win's buttons need no scrolling */
+  .rows {
+    grid-template-columns: repeat(4, auto auto);
+  }
+  .rows span:nth-of-type(n):not(.big) {
+    padding-left: 18px;
+  }
+  .rows span:nth-of-type(4n + 1):not(.big) {
+    padding-left: 0;
+  }
+  .rows b.big {
+    grid-column: 2 / 9;
   }
 }
 @media (max-height: 600px) and (max-width: 768px) and (orientation: portrait) {
