@@ -43,6 +43,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
+| `clouds` | Flying through the clouds, down and up, upright, sideways and on a desk: they open round the ship so that it is never hidden, close again, the mist clears by itself, and none of it touches the hull, the speed or a ship that hovers there |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
@@ -537,6 +538,20 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **Pink has to stay pink.** The first version of the hot light took most of the blue out, and the crystals and shackles you are
   meant to shoot went the colour of the rock. Check them after any change to that light.
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
+
+### Flying through the clouds
+
+- **Going through used to be one flat pink screen,** with the ship gone from sight for a third of a second and nothing happening to it. Now
+  the clouds tear open round the ship and close behind it, soft wisps are thrown up where it goes in and comes out, mist clings to
+  the hull for a second, and more of it streams past the lens. The same both ways, and in every heap of cloud a ship can reach.
+- **The gap is what keeps the ship in sight** (`CLOUD_CUT` in `src/textures.ts`, laid by `src/mist.ts`). It runs from behind the lens to
+  just ahead of the nose, because whatever is between those two would hide the ship. Both the layer and the heaps leave it out.
+- **It stays light.** No push, no shake, no lost speed: that belongs to the waterfalls, and clouds are crossed far more often. The mist is
+  thin in the middle of the picture, where the ship and the fight are, and off the lens within about half a second.
+- **It costs next to nothing outside the clouds**: the wisps aren't drawn, and the last step of the picture skips the mist. `cloudAt` in
+  `src/world.ts` is the one answer to where cloud is, and knows about the openings. With reduced motion the mist doesn't stream.
+- `uVeil` in the last step is now only the white a run opens out of.
+- `cloud` in `src/audio.ts` has not been heard by anyone yet.
 
 ### The edges of the map
 

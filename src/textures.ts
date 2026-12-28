@@ -8,6 +8,8 @@ import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
 export const TIME = { value: 0 }; // simulation clock: freezes with the game
 export const ECL = { value: 0 }; // 0 golden hour, 1 eclipse
 export const DEEP = { value: 0 }; // 0 above the clouds, 1 in the canyon
+/** The gap a ship has torn in the clouds: a line from x, z to x, z, and how far from it the edge is. */
+export const CLOUD_CUT = { line: { value: new THREE.Vector4() }, r: { value: -9 } };
 export const HEAT = { value: 0 }; // how hot the air is at the lens: 0 just under the clouds, 1 over the lava
 export const RISE = { value: 0 }; // metres the canyon's ash and embers have climbed so far
 export const SUN = new THREE.Vector3(-0.52, 0.27, -0.81).normalize();
@@ -347,6 +349,20 @@ export const skyMaterial = () =>
     `,
   });
 
+/** Leaves out the cloud in the gap a ship has torn, and says how close to its edge a point is. */
+const GL_CUT = `
+  uniform vec4 uCut;
+  uniform float uCutR;
+  float cutAt(vec2 q){
+    if(uCutR<=-2.1) return 0.;
+    vec2 s=uCut.zw-uCut.xy, o=q-uCut.xy;
+    float e=length(o-s*clamp(dot(o,s)/max(dot(s,s),.01),0.,1.))-uCutR;
+    if(e>6.) return 0.;
+    e+=(vn(q*.45+uTime*.5)-.5)*2.6+(vn(q*1.5-uTime*.4)-.5)*1.1+(vn(q*4.5+uTime*.3)-.5)*.5; // ragged, down to threads
+    if(e<0.) discard;
+    return smoothstep(3.4,0.,e);
+  }
+`;
 /* =====================================================================
    CLOUD SEA
    ===================================================================== */
@@ -398,6 +414,8 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
     s.uniforms.uIsl = { value: roots };
     s.uniforms.uWell = { value: wells };
     s.uniforms.uFoot = { value: feet };
+    s.uniforms.uCut = CLOUD_CUT.line;
+    s.uniforms.uCutR = CLOUD_CUT.r;
     s.vertexShader =
       `
         uniform float uTime;
@@ -447,6 +465,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
         ${GL_NOISE}
         ${wave}
         ${holes}
+        ${GL_CUT}
       ` +
       s.fragmentShader
         .replace(
@@ -454,7 +473,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
           `
             float we = well(vW) + (vn(vW*.16+uTime*.12)-.5)*9. + (vn(vW*.6-uTime*.3)-.5)*3.;
             if (we < 0.) discard;
-            float torn = smoothstep(7.,0.,we);
+            float torn = max(smoothstep(7.,0.,we), cutAt(vW)*.8);
             float k = smoothstep(-5.,5.5,vH);
             diffuseColor.rgb = mix(vec3(.42,.36,.64), vec3(1.,.88,.82), k);
             float lap;
@@ -502,6 +521,8 @@ export function billowMaterial() {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.6 });
   mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uTime = TIME;
+    s.uniforms.uCut = CLOUD_CUT.line;
+    s.uniforms.uCutR = CLOUD_CUT.r;
     s.vertexShader =
       `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n` +
       s.vertexShader.replace(
@@ -524,11 +545,14 @@ export function billowMaterial() {
         `,
       );
     s.fragmentShader =
-      'varying float vK, vFar;\n' +
+      `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n${GL_CUT}\n` +
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
-          `diffuseColor.rgb = mix(vec3(.55,.45,.68), vec3(1.,.93,.88), smoothstep(-.3,.75,vK));`,
+          `
+            diffuseColor.rgb = mix(vec3(.55,.45,.68), vec3(1.,.93,.88), smoothstep(-.3,.75,vK));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.97,.93), cutAt(vFogRay.xz+cameraPosition.xz));
+          `,
         )
         .replace(
           '#include <emissivemap_fragment>',
