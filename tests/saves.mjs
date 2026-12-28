@@ -361,12 +361,82 @@ const first = async (browser, url) => {
     game.toTitle();
   });
   check((await column('canyon', 'name')).includes('HALF') && !(await column('game', 'name')).includes('HALF'), 'first time: a lost run still counts for the half it finished');
-  // out, and in again
-  await page.evaluate(() => (window.close = () => (window.shut = true)));
-  await page.click('#leave');
-  check((await page.evaluate(() => window.shut)) && (await page.isVisible('#stay')), 'Quit closes the page, or says goodbye where it may not');
-  await page.click('#stay');
-  check(await page.isVisible('#menu'), 'and there is a way back');
+  // the times to beat stand among the runs, and are nobody's
+  const list = await page.evaluate(() => [...document.querySelectorAll('#board [data-k="game"] li')].map(e => e.textContent));
+  check(list.length === 4 && /^1ZEDArrow2:3/.test(list[0]) && /^GoldBeaten4:20/.test(list[1]) && /^SilverBeaten/.test(list[2]) && /^BronzeBeaten/.test(list[3]), 'first time: the win comes first, over the three times it beat ' + list);
+
+  // the collection shows what is won, and trying things on there changes nothing
+  await page.click('#collection');
+  const tabs = () => page.locator('#shelf > .tabs button').allTextContents();
+  check((await tabs()).join() === 'Ships 6 of 6,Skins 1 of 6' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
+  await page.click('#shelf [data-k="skins"]');
+  await page.click('#skinList [data-k="vanguard"]');
+  check(await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic'), 'first time: a skin can be looked at there');
+  await page.click('#pCollection .back');
+  check(await page.evaluate(() => game.ship === 'interceptor' && game.skinOn === 'craft' && localStorage.getItem('skyhenge-ship') === 'interceptor'), 'first time: and is not put on');
+
+  // a name for a save, with whatever the lettering can't write left out
+  await page.click('#loadGame');
+  await page.click('.slot');
+  await page.click('#rename');
+  await page.keyboard.type('José_ <b>Wm 123456');
+  check((await page.inputValue('#saveName')) === 'Jose bWm 123', 'a name keeps to letters the game has, and to its length ' + (await page.inputValue('#saveName')));
+  await page.fill('#saveName', "Zoe's run");
+  await page.keyboard.press('Enter');
+  check((await text('hangarName')) === "Zoe's run" && (await page.evaluate(() => document.activeElement.id)) === 'rename', 'Enter keeps it');
+  await page.click('#rename');
+  await page.fill('#saveName', 'Nope');
+  await page.keyboard.press('Escape');
+  check((await text('hangarName')) === "Zoe's run", 'Escape does not');
+  await shot(page, 'saves-named');
+  await page.click('#pHangar .back');
+  check(/^Zoe's run/.test(await page.textContent('.slot')) && (await page.getAttribute('.drop', 'aria-label')) === "Delete Zoe's run", 'Load game shows it');
+  await page.click('.drop');
+  check((await text('askHead')) === "Delete the save Zoe's run?", 'and so does the question before deleting it');
+  await page.click('#askNo');
+  await page.click('#pSaves .back');
+  check((await text('goOnSay')).startsWith("Zoe's run, "), 'and Continue');
+  // a new game can be named before it starts, and nothing is kept until it does
+  await page.click('#newGame');
+  check((await text('hangarSay')) === 'Save 2', 'a new game goes by its number');
+  await page.click('#rename');
+  await page.fill('#saveName', 'Sam');
+  await page.click('#nameYes');
+  check((await text('hangarSay')) === 'Sam' && !(await page.evaluate(() => localStorage.getItem('skyhenge-2-name'))), 'or by a name, which waits for Start');
+  await page.click('#launch');
+  await run(page, 2);
+  check((await page.evaluate(() => localStorage.getItem('skyhenge-2-name'))) === '"Sam"', 'and is kept then');
+  await page.evaluate(() => game.toTitle());
+  await page.click('#loadGame');
+  await page.click('.drop[aria-label="Delete Sam"]');
+  await page.click('#askYes');
+  check(!(await page.evaluate(() => localStorage.getItem('skyhenge-2-name'))) && /^Save 2/.test(await page.locator('.slot').nth(1).textContent()), 'deleting a save takes its name along');
+  await page.click('#pSaves .back');
+
+  // the volumes: each moves its own half of the sound, echoes too, and is remembered
+  await page.click('#settings');
+  const vol = (k, v) => page.evaluate(([a, b]) => { const e = document.querySelector(`#tOptions .vol[data-k=${a}]`); e.value = b; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [k, v]),
+    gains = async () => (await page.waitForTimeout(400), page.evaluate(() => ['master', 'wet', 'music', 'musicWet', 'out'].map(k => +game.audio[k].gain.value.toFixed(2)).join()));
+  check((await gains()) === '0.8,0.5,0.72,0.5,1', 'the sound starts as loud as it is made ' + (await gains()));
+  await vol('music', '0.5');
+  check((await gains()) === '0.8,0.5,0.18,0.13,1', 'half the music ' + (await gains()));
+  await page.keyboard.press('KeyM');
+  check((await gains()).endsWith(',0'), 'mute silences everything, echoes too');
+  await vol('effects', '0');
+  check((await gains()) === '0,0,0.18,0.13,1', 'no effects; and moving a volume ends the mute ' + (await gains()));
+  await page.evaluate(() => (game.start(), game.pause()));
+  check(await page.evaluate(() => [...document.querySelectorAll('.vol')].map(e => e.value).join() === '0.5,0,0.5,0'), 'the pause screen has the same two');
+  const at = () => page.evaluate(() => game.audio.ctx.state);
+  await page.waitForTimeout(200);
+  const before = await at();
+  await page.evaluate(() => { const e = document.querySelector('#pause .vol'); e.value = 0.7; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(300);
+  const during = await at();
+  await page.waitForTimeout(1500);
+  check(before === 'suspended' && during === 'running' && (await at()) === 'suspended', `where it is silent but while you set one: ${before}, ${during}, ${await at()}`);
+  await page.reload();
+  await page.waitForFunction(() => window.game);
+  check(await page.evaluate(() => game.audio.volume.music === 0.7 && game.audio.volume.effects === 0), 'and they are remembered');
   check(!errors.length, 'first time: no errors ' + errors.join(' | '));
   await context.close();
 };

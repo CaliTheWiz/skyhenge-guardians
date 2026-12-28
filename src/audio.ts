@@ -1,9 +1,11 @@
 /* SKYHENGE GUARDIANS / audio.ts
    Every sound is synthesised here. Signal flow:
 
-     engine, wind, foley, one-shots ─┬─► master ─► slow-motion filter ─► compressor ─► speakers
-     music (own ducking bus) ────────┤                                      ▲
-                                     └─► echo send ─► canyon convolver ─────┘  (parallel, never dries out the direct sound) */
+     engine, wind, foley, one-shots ─► master ─┬─► out (mute) ─► slow-motion filter ─► compressor ─► speakers
+     music (own ducking bus) ──────────────────┤
+     each also has a send, wet or musicWet ────┴─ by way of the canyon convolver (parallel, never dries out the direct sound)
+
+   The two volume sliders set master with wet, and music with musicWet. */
 import { CFG, clamp, rand, smooth, len } from './config';
 import { Engines } from './engines';
 import type { ChassisConfig, ChassisId, Throttle, ToneOptions } from './types';
@@ -33,6 +35,9 @@ const DREAD = [
 const DREAD_ROOTS = [73.42, 58.27, 48.99, 55];
 /** A panner where the browser has one, otherwise a plain pass-through. */
 type Panner = StereoPannerNode | GainNode;
+/** What has a volume of its own. */
+export type Bus = 'music' | 'effects';
+const LOUD = { master: 0.8, wet: 0.5, music: 0.72, musicWet: 0.5 };
 export class AudioEngine {
   ctx: AudioContext | null;
   muted: boolean;
@@ -42,7 +47,11 @@ export class AudioEngine {
   dread: boolean;
   voices: Map<AudioScheduledSourceNode, AudioParam>;
   ear: { x: number; z: number; yaw: number };
+  /** How far up each slider is, 0 to 1. */
+  readonly volume: Record<Bus, number> = { music: 1, effects: 1 };
+  out!: GainNode;
   master!: GainNode;
+  musicWet!: GainNode;
   muffle!: BiquadFilterNode;
   noise!: AudioBuffer;
   wet!: GainNode;
@@ -105,8 +114,10 @@ export class AudioEngine {
       t.resume().catch(() => {});
       return;
     }
-    const c = (this.ctx = new AC());
-    this.master = this.gain(this.muted ? 0 : 0.8);
+    const c = (this.ctx = new AC()),
+      { music, effects } = this.volume;
+    this.out = this.gain(this.muted ? 0 : 1);
+    this.master = this.gain(LOUD.master * effects * effects);
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -18;
     comp.knee.value = 14;
@@ -117,7 +128,7 @@ export class AudioEngine {
     this.muffle = c.createBiquadFilter();
     this.muffle.type = 'lowpass';
     this.muffle.frequency.value = 20000;
-    this.master.connect(this.muffle).connect(comp).connect(trim).connect(c.destination);
+    this.master.connect(this.out).connect(this.muffle).connect(comp).connect(trim).connect(c.destination);
     const len = c.sampleRate * 2,
       nb = (this.noise = c.createBuffer(1, len, c.sampleRate)),
       nd = nb.getChannelData(0);
@@ -130,8 +141,10 @@ export class AudioEngine {
     pre.delayTime.value = 0.024;
     hp.type = 'highpass';
     hp.frequency.value = 180; // keep the low end out of the echo so it stays clear
-    this.wet = this.gain(0.5);
-    this.wet.connect(pre).connect(hp).connect(verb).connect(back).connect(this.muffle);
+    this.wet = this.gain(LOUD.wet * effects * effects);
+    this.musicWet = this.gain(LOUD.musicWet * music * music);
+    this.musicWet.connect(pre);
+    this.wet.connect(pre).connect(hp).connect(verb).connect(back).connect(this.out);
 
     // the ship you fly (src/engines.ts), over band-passed wind
     this.engines = new Engines(c, nb, this.master, kind => this.letGo(kind));
@@ -277,15 +290,15 @@ export class AudioEngine {
       b.Q.value = q;
       return b;
     };
-    this.music = this.gain(0.9);
-    this.music.connect(this.master);
+    this.music = this.gain(LOUD.music * this.volume.music ** 2);
+    this.music.connect(this.out);
     this.duck = this.gain(1);
     this.duck.connect(this.music);
     // pad: four gliding voices through the adaptive low-pass
     this.padLP = filt('lowpass', 600, 1.1);
     this.padG = this.gain(0.055);
     this.padLP.connect(this.padG).connect(this.duck);
-    this.padG.connect(this.wet);
+    this.padG.connect(this.musicWet);
     this.pad = [];
     for (let i = 0; i < 4; i++)
       for (const det of [-6, 6]) {
@@ -306,7 +319,7 @@ export class AudioEngine {
     this.arpLP = filt('lowpass', 900, 3);
     this.arpG = this.gain(0.5);
     this.arpLP.connect(this.arpG).connect(this.duck);
-    this.arpG.connect(this.wet);
+    this.arpG.connect(this.musicWet);
     this.arp = Array.from({ length: 3 }, () => {
       const a = osc('triangle', 440),
         b = osc('sawtooth', 440, 8),
@@ -331,7 +344,7 @@ export class AudioEngine {
     this.snareV = this.gain(0);
     n.connect(hp).connect(this.hatV).connect(this.music);
     n.connect(bp).connect(this.snareV).connect(this.music);
-    this.snareV.connect(this.wet);
+    this.snareV.connect(this.musicWet);
   }
   /** Look-ahead sequencer. heat (0..1) follows speed + Flow: it opens the filters and brings layers in one at a time. */
   sequence(heat: number, live: boolean) {
@@ -406,7 +419,38 @@ export class AudioEngine {
   }
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.now, 0.03);
+    if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 1, this.now, 0.03);
+  }
+  /** Turns the music or everything else up or down. Ears hear in ratios, so the slider is squared: half way sounds like half. */
+  setVolume(bus: Bus, v: number) {
+    this.volume[bus] = clamp(v, 0, 1);
+    this.level();
+  }
+  private level() {
+    if (!this.ctx) return;
+    const { music, effects } = this.volume,
+      to = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, this.now, 0.03);
+    to(this.master, LOUD.master * effects * effects);
+    to(this.wet, LOUD.wet * effects * effects);
+    to(this.music, LOUD.music * music * music);
+    to(this.musicWet, LOUD.musicWet * music * music);
+  }
+  private tasted = 0;
+  /** Lets you hear what a slider does while it moves: a bar of the music with its drums, or a ring's chime. */
+  taste(bus: Bus) {
+    if (!this.ctx || this.now < this.tasted) return;
+    const beat = 60 / 122 / 4;
+    if (bus === 'music') {
+      this.nextStep = Math.max(this.nextStep, this.now + 0.04);
+      const n = Math.ceil(this.step / 16) * 16; // from the first beat of a bar
+      for (let i = 0; i < 8; i++) this.playStep(n + i, this.nextStep + i * beat, 0.6, true);
+      this.step = n + 8;
+      this.nextStep += 8 * beat;
+      this.tasted = this.nextStep - 0.08;
+    } else {
+      this.chime(2);
+      this.tasted = this.now + 0.45;
+    }
   }
   /** Slow motion sounds like it: everything ducks behind a low-pass. */
   slow(on: boolean) {
