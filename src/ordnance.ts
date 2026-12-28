@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, rand, smooth, wider } from './config';
 import { BlackHole, LittleSun } from './heavens';
+import { Foxfire, brush } from './foxfire';
+import { GreatFox } from './greatfox';
 import { Pickups } from './pickups';
 import { Meteor, SPLIT, Salvo } from './salvo';
 import type { Ribbons } from './salvo';
@@ -98,6 +100,11 @@ export class BombBay {
   private readonly hole: () => BlackHole;
   /** Lines of light, fire and lightning, for the three bombs that strike at once. */
   readonly salvo: Salvo;
+  /** The Ninetail's: jaws of light, nine tails of fire, and the great fox, which is made the first time that skin is worn. */
+  readonly foxfire: Foxfire;
+  great: GreatFox | null = null;
+  /** Whose bomb it is: the Shard's own, or the fox's. */
+  wild = false;
   private readonly meteors: Meteor[];
   private readonly meteor: () => Meteor;
   /** Parts of a burst that come a beat after it starts. */
@@ -130,6 +137,7 @@ export class BombBay {
     this.suns = [this.sun()];
     this.holes = [this.hole()];
     this.salvo = new Salvo(scene, fx);
+    this.foxfire = new Foxfire(scene);
     this.meteor = () => new Meteor(scene);
     this.meteors = [this.meteor()];
     const prop = (batch: PropBatch, tint: THREE.Color) => {
@@ -176,6 +184,8 @@ export class BombBay {
   reset() {
     this.due.length = 0;
     this.salvo.clear();
+    this.foxfire.clear();
+    this.great?.clear();
     for (const b of this.bombs.items) this.douse(b);
     for (const m of this.missiles.items) {
       this.spend(m);
@@ -306,6 +316,13 @@ export class BombBay {
       R = this.up('gap') * wider(b.n),
       fall = open ? smooth(CFG.riftShut, 0, b.well) ** 2 : 0,
       grown = open ? 1 - (1 - clamp(t / 0.16, 0, 1)) ** 3 : smooth(0, 0.1, b.age) * (1 + b.n * 0.14);
+    if (this.wild) {
+      for (const p of b.bits) p.visible = false;
+      b.core.visible = !open;
+      b.core.position.copy(at);
+      b.core.scale.setScalar(grown * (0.85 + 0.12 * Math.sin(b.age * 40)));
+      return;
+    }
     b.bits.forEach((p, i) => {
       p.visible = open || i < 5;
       if (!p.visible) return;
@@ -378,11 +395,23 @@ export class BombBay {
         m.n = Math.min(m.n + 1, TRAIL);
       }
     });
+    this.foxfire.update(dt);
+    this.great?.update(dt);
     this.salvo.update(dt, r => this.trails(r));
     this.pickups.update(dt, t, ship);
   }
   /** The seekers' ribbons. One that has gone off is still reeled in from its far end. */
   private trails(r: Ribbons) {
+    this.foxfire.trails(r);
+    if (this.wild)
+      for (const b of this.bombs.items)
+        if (b.kind === 'rift' && b.life > 0 && b.well <= 0) {
+          // the fox's bomb in flight: a white pearl with all nine tails streaming off it
+          const p = b.core.position,
+            grown = smooth(0, 0.14, b.age) * (1 + b.n * 0.14);
+          _to.copy(b.v).normalize();
+          for (let i = 0; i < 9; i++) brush(r, p, _to, (7 + (i % 3) * 1.6) * grown, 0.95 * grown, (i / 9) * TAU + b.age * 5, b.age + i, [0.08 + (i / 8) * 1.5, 0.85 - (i / 8) * 0.65, 1.7 - (i / 8) * 0.75]);
+        }
     for (const m of this.missiles.items) {
       if (m.life <= 0) m.n = Math.max(0, m.n - 1);
       if (m.n < 2) continue;
@@ -498,6 +527,24 @@ export class BombBay {
   }
   /** Told each time a big bomb goes off again somewhere round where it landed. */
   onAfter: (p: THREE.Vector3, kind: BombKind) => void = () => {};
+  /** Gets the great fox ready. It costs as much to make as a ship, so nobody pays for it who never flies as the fox. */
+  tame(scene: THREE.Scene) {
+    if (this.great) return this.great;
+    this.great = new GreatFox(scene);
+    this.great.onCome = (at, facing, big) => {
+      this.salvo.tear(at, facing, 4.2 * big, 0, 0.55);
+      this.fx.flash(at.x, at.y, at.z, 5 * big, 0.2, 1.8, 1.1, 2.6);
+    };
+    return this.great;
+  }
+  /** The fox's bomb has landed: nine tails close round the place, and the great fox comes for what is in them. */
+  hunt(b: Bomb, eye: THREE.Vector3) {
+    const R = this.up('gap') * wider(b.n),
+      bite = CFG.riftTime - 0.04;
+    this.foxfire.bud(b.p, R, CFG.riftTime, CFG.riftShut);
+    const yaw = this.great?.call(b.p, eye, bite, R * 0.27) ?? 0;
+    this.later(bite - 0.22, () => this.foxfire.snap(b.p, yaw, R * 0.8, [1.2, 0.3, 1.9], 0.22, 0.6));
+  }
   /** `n` spots round a burst, one after another, on the ground if that is near and level with the burst if not. */
   private ring(p: THREE.Vector3, floor: number, far: number, n: number, gap: number, go: (at: THREE.Vector3) => void) {
     const low = p.y - floor < far * 1.3,
@@ -596,6 +643,20 @@ export class BombBay {
         const d = ball(_to),
           v = rand(30, 90) * big;
         fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.12, 0.3), rand(0.06, 0.14), r, g, b, 0, 7);
+      }
+      return;
+    }
+    if (kind === 'rift' && this.wild) {
+      // the jaws have shut: the tails fly open, and foxfire is thrown out and hangs there
+      fx.flash(p.x, p.y, p.z, 8 * big, 0.14, 2.1, 1.5, 2.7);
+      fx.shock(p.x, p.y, p.z, R * 1.5, 0.5, 1.5, 0.35, 1.9, false);
+      fx.light(p.x, p.y, p.z, 0xc08aff, 420, 0.6);
+      this.salvo.cleave(p, R * 0.8, 4 + n, 0.4);
+      for (let i = 0; i < 70 + n * 12; i++) {
+        const d = ball(_to),
+          v = rand(14, 62) * big,
+          k = i % 3;
+        fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.5, 1.2), rand(0.14, 0.34), k ? 0.2 + k * 1.1 : 2, k ? 1.6 - k * 0.65 : 1.8, 2.4, -3, 2.4);
       }
       return;
     }

@@ -10,6 +10,7 @@ import { CRACK, DEN, TRACK } from './layout';
 import { TIME } from './textures';
 import type { AudioEngine } from './audio';
 import type { Fox } from './fox';
+import type { Portals } from './portals';
 import type { VFXPool, WorldBuilder } from './world';
 
 const SIZE = 2,
@@ -57,8 +58,9 @@ export class Stray {
     private readonly world: WorldBuilder,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
+    portals: Portals,
   ) {
-    this.crack = new Crack(CRACK.R, [0xffc79a, 0xf6b2b8, 0xc9a4e6]);
+    this.crack = new Crack(scene, CRACK.R, portals);
     this.crack.place(CRACK.x, CRACK.y, CRACK.z, CRACK.yaw);
     scene.add(this.root, this.crack.group);
     this.root.visible = false;
@@ -106,6 +108,7 @@ export class Stray {
   /** You are home. `broken`: the sky is open already. `won`: its secret is out, and it has stopped running from you. */
   wake(broken: boolean, won: boolean) {
     if (!this.fox) this.build();
+    if (broken) this.crack.ready();
     this.crack.open = broken ? 1 : 0;
     this.mood = won ? 'friend' : broken ? 'gone' : 'home';
     this.settle();
@@ -196,7 +199,10 @@ export class Stray {
     this.mood = mood;
     this.t = 0;
     this.alone = 0;
-    if (mood === 'bow') this.audio.yip(this.pos.x, this.pos.z);
+    if (mood === 'bow') {
+      this.audio.yip(this.pos.x, this.pos.z);
+      this.crack.ready();
+    }
     if (mood === 'leap') {
       this.from.copy(this.pos);
       this.audio.yip(this.pos.x, this.pos.z);

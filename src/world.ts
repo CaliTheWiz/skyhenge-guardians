@@ -32,6 +32,7 @@ import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, op
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
 import { BARRELS, CANYON, CRYSTALS, DRAFTS, FORGE, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, WOOD, riverA, riverB } from './layout';
+import { KIT, brush, kitMaterial } from './foxfire';
 import type {
   BoltLook,
   BatchOptions,
@@ -338,7 +339,7 @@ export class PropBatch {
 
   static readonly all = new Set<PropBatch>();
   constructor(
-    scene: THREE.Scene,
+    scene: THREE.Object3D,
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
     max: number,
@@ -3326,7 +3327,10 @@ export class Ribbon {
 const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
 /** The three cannons that fire bolts each fire a different thing: the Kestrel a long bolt, the Scarab lumps of shot that
     tumble and shed embers, the Dragonfly flat barbed darts. A new cannon gets a new shape here. */
+/** The two colours the Ninetail's foxes come in: one of each. */
+const KITS = [[0.1, 1.5, 2.3], [2.3, 0.2, 1.25]] as const;
 const BOLT_SHAPES: Partial<Record<BoltLook, () => THREE.BufferGeometry>> = {
+  kit: KIT,
   pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
   scatter: () => new THREE.DodecahedronGeometry(0.3, 0),
   // a needle: a long thin spike with an open eye at its tail
@@ -3382,6 +3386,7 @@ export class BoltPool {
   /** The two lines the Needle whirls in its Space move: above 0 while they are out, their middle and their ends. */
   readonly thread: THREE.InstancedMesh;
   sling = 0;
+  private pair = 0;
   readonly hub = new THREE.Vector3();
   readonly ends = [new THREE.Vector3(), new THREE.Vector3()];
 
@@ -3396,6 +3401,7 @@ export class BoltPool {
       w: 1,
       l: 1,
       gun: 'pulse',
+      look: 'pulse',
       roll: 0,
       cuts: 0,
       back: false,
@@ -3403,7 +3409,7 @@ export class BoltPool {
     for (const k of Object.keys(BOLT_SHAPES) as BoltLook[]) {
       const m = (this.ms[k] = new THREE.InstancedMesh(
         BOLT_SHAPES[k]!(),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide, vertexColors: k === 'piece' }),
+        k === 'kit' ? kitMaterial() : new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide, vertexColors: k === 'piece' }),
         this.pool.size + 2, // two over, for the ends of the Needle's lines
       ));
       tintsOf(m);
@@ -3422,7 +3428,7 @@ export class BoltPool {
     this.thread.visible = false;
     scene.add(this.thread);
   }
-  fire(p: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, st: ChassisConfig, hot: boolean, cuts = 1) {
+  fire(p: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, st: ChassisConfig, hot: boolean, cuts = 1, look?: BoltLook) {
     const i = this.pool.next,
       b = this.pool.claim();
     b.p.copy(p);
@@ -3434,16 +3440,17 @@ export class BoltPool {
     b.w = st.bolt[0];
     b.l = st.bolt[1];
     b.gun = this.ms[st.gun] ? st.gun : 'pulse';
+    b.look = look ?? b.gun;
     b.roll = rand(TAU);
     b.cuts = cuts;
     if (b.gun === 'piece') b.l = st.reach;
     b.back = false;
-    const c = this.ms[b.gun]!.instanceColor!.array,
-      t = hot ? HOT : st.tint;
+    const c = this.ms[b.look]!.instanceColor!.array,
+      t = b.look === 'kit' ? KITS[(this.pair ^= 1)] : hot ? HOT : st.tint;
     c[i * 3] = t[0];
     c[i * 3 + 1] = t[1];
     c[i * 3 + 2] = t[2];
-    this.ms[b.gun]!.instanceColor!.needsUpdate = true;
+    this.ms[b.look]!.instanceColor!.needsUpdate = true;
     return b;
   }
   clear() {
@@ -3457,15 +3464,21 @@ export class BoltPool {
     const old = (b.back ? 3 : b.l) - b.life + ahead;
     back = Math.min(back, old); // its tail starts where it was thrown from
     const age = old - back,
-      k = Math.sin(Math.PI * clamp(age / (b.back ? 0.5 : 0.2), 0, 1)) * (b.back ? -5 : 3.4),
+      k = Math.sin(Math.PI * clamp(age / (b.back ? 0.5 : 0.2), 0, 1)) * (b.back ? -5 : b.look === 'kit' ? 5.2 : 3.4),
       L = b.v.length() || 1,
       x = -b.v.z / L,
       z = b.v.x / L;
     out.copy(b.p).addScaledVector(b.v, ahead - back);
     out.x += x * Math.cos(b.roll) * k;
     out.y += Math.abs(Math.sin(b.roll)) * k * 0.8;
+    if (b.look === 'kit') out.y += Math.abs(Math.sin((age / 0.13) * Math.PI)) * Math.min(1, age * 14) * 1.5 * (b.back ? 0.5 : 1.3); // in bounds, off the air
     out.z += z * Math.cos(b.roll) * k;
     return out;
+  }
+  /** Which way it is going, with its swing counted in. */
+  private heading(b: Bolt, ahead: number, out: THREE.Vector3) {
+    out.copy(this.swing(b, ahead + 0.006, 0, _v4)).sub(this.swing(b, ahead - 0.006, 0, _v5));
+    return out.lengthSq() > 1e-6 ? out.normalize() : out.copy(b.v).normalize();
   }
   trails(r: Ribbons, ahead: number) {
     for (let at = 0; at < this.pool.items.length; at++) {
@@ -3473,7 +3486,16 @@ export class BoltPool {
       if (b.life <= 0 || b.gun === 'stitch') continue;
       const p = _v3.copy(b.p).addScaledVector(b.v, ahead),
         d = _v1.copy(b.v).normalize();
-      if (b.gun === 'piece') {
+      if (b.look === 'kit') {
+        // three tails of fire stream off it, each going its own way
+        const l = this.ms.kit!.instanceColor!.array,
+          tint = [l[at * 3] * 0.8, l[at * 3 + 1] * 0.8, l[at * 3 + 2] * 0.8],
+          big = (b.back ? 0.5 : 1) * Math.min(1, 0.35 + (b.back ? 3 : (b.l - b.life) * 9)),
+          q = this.swing(b, ahead, 0, _v3),
+          h = this.heading(b, ahead, _v1);
+        q.addScaledVector(h, -1.8 * big);
+        for (let k = 0; k < (b.back ? 1 : 3); k++) brush(r, q, h, (7.5 - k) * big, 1.15 * big, b.roll + k * 2.1, b.life + b.roll, tint, b.back ? 0.5 : 1);
+      } else if (b.gun === 'piece') {
         // one line of white light that comes apart behind it into three, in steps, as if through a cracked lens
         const u = _v2.set(d.z, 0, -d.x);
         if (u.lengthSq() < 1e-4) u.set(1, 0, 0);
@@ -3543,7 +3565,7 @@ export class BoltPool {
     for (let i = 0; i < this.pool.size; i++) {
       const b = this.pool.items[i];
       if (b.life <= 0) continue;
-      live[b.gun] = 1;
+      live[b.look] = 1;
       _v3.copy(b.p).addScaledVector(b.v, ahead);
       if (b.gun === 'scatter') {
         // shot tumbles, and sheds an ember now and then
@@ -3553,7 +3575,12 @@ export class BoltPool {
       } else {
         _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
         if (b.gun === 'sting') _v2.setScalar(1.25), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
-        else if (b.gun === 'piece') {
+        else if (b.look === 'kit') {
+          // it runs the way it swings, nose first, and leans into the turn
+          this.swing(b, ahead, 0, _v3);
+          _q1.setFromRotationMatrix(_m1.lookAt(this.heading(b, ahead, _v1), _v2.set(0, 0, 0), _v5.set(0, 1, 0))); // feet down
+          _v2.setScalar((b.back ? 1.1 : 2.6) * Math.min(1, 0.35 + (b.back ? 3 : (b.l - b.life) * 9)));
+        } else if (b.gun === 'piece') {
           // it tumbles, faster on the way home
           this.swing(b, ahead, 0, _v3);
           _v2.setScalar((b.back ? 1.2 : 2) * Math.min(1, 0.4 + (b.back ? 3 : (b.l - b.life) * 9)));
@@ -3566,7 +3593,7 @@ export class BoltPool {
         }
         else _v2.set(b.w, b.w, b.l);
       }
-      _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.gun]!.instanceMatrix.array, i * 16);
+      _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.look]!.instanceMatrix.array, i * 16);
     }
     if (this.sling > 0) {
       const m = this.ms.stitch!;

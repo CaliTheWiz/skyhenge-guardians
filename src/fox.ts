@@ -7,6 +7,7 @@ import { TAU, clamp, damp, lerp, seeded, smooth } from './config';
 import { patinaMaterial } from './patina';
 import { beam, facetsLit, middle, rough, shatter, slice, split, wrap } from './shard';
 import { Yard, facets, sides } from './yard';
+import { ghost } from './foxfire';
 import type { Face } from './shard';
 import type { GeoBatch } from './world';
 import type { Hull, HullMaterials } from './types';
@@ -197,11 +198,13 @@ export interface FoxAct {
   /** How far its pieces have come apart, how far it has burst into a storm, and how many tail tips are thrown. */
   loose: number;
   storm: number;
+  /** Broken right open and held so, 0 to 1: every piece stands off from the rest, and light runs through the gaps. */
+  burst: number;
   flung: number;
   /** How many of its tails have gone out, from the outer ones in. */
   lost: number;
 }
-export const foxAct = (): FoxAct => ({ gait: 0, rate: 0, air: 0, climb: 0, long: 0, sit: 0, bow: 0, crouch: 0, shake: 0, yaw: 0, roll: 0, lookX: 0, lookY: 0, tuck: 0, hop: 0, flip: 0, spin: 0, over: 0, ears: 0, tail: 'fan', loose: 0, storm: 0, flung: 0, lost: 0 }); // prettier-ignore
+export const foxAct = (): FoxAct => ({ gait: 0, rate: 0, air: 0, climb: 0, long: 0, sit: 0, bow: 0, crouch: 0, shake: 0, yaw: 0, roll: 0, lookX: 0, lookY: 0, tuck: 0, hop: 0, flip: 0, spin: 0, over: 0, ears: 0, tail: 'fan', loose: 0, storm: 0, burst: 0, flung: 0, lost: 0 }); // prettier-ignore
 
 /** One way of going: how long each paw is down, how far it reaches, how high it lifts, when each lands, and what the back does. */
 interface Gait {
@@ -353,6 +356,8 @@ export interface Fox {
   /** Cracks the air under its paws. */
   readonly print: (big: number) => void;
   readonly leap: Leaper;
+  /** Gives it its two echoes of light, for when it is broken open. A fox that never is can do without. */
+  readonly cast: () => void;
   /** Its nose, in the group's own space, and the tips of its tails. */
   readonly tip: (n: number, to: THREE.Vector3) => THREE.Vector3;
 }
@@ -534,7 +539,9 @@ export const fox = (mats: HullMaterials): Fox => {
     dt = Math.min(dt, 0.05);
     // nothing it does starts or stops at once
     for (const k of ['gait', 'rate', 'yaw', 'roll', 'lookX', 'lookY', 'climb', 'ears', 'loose', 'long', 'sit', 'bow', 'crouch', 'air', 'shake', 'tuck'] as const) now[k] = dt ? damp(now[k], a[k], k === 'air' || k === 'crouch' || k === 'long' || k === 'climb' || k === 'tuck' ? 17 : k === 'sit' || k === 'bow' ? 5 : 8, dt) : now[k];
-    const storm = smooth(0, 1, a.storm),
+    now.burst = dt ? damp(now.burst, a.burst, a.burst < now.burst ? 24 : 11, dt) : now.burst; // it bursts open, and slams shut
+    const open = now.burst * (CALM ? 0.55 : 1),
+      storm = smooth(0, 1, a.storm),
       tumble = clamp(Math.abs(Math.sin(a.flip / 2)) + Math.abs(Math.sin(a.over / 2)), 0, 1); // it can't look ahead while it goes round
     phase += dt * now.rate;
     const [g0, g1, gk] = gaitAt(now.gait),
@@ -654,6 +661,23 @@ export const fox = (mats: HullMaterials): Fox => {
       }
       s.bone.position.copy(s.seat).add(s.d).applyQuaternion(on.q).add(on.p);
       s.bone.quaternion.copy(on.q).multiply(q1.setFromAxisAngle(s.axis, loose * s.part.stray * 0.09 * Math.sin(t * w0 * 0.8 + w2)));
+      if (open > 0.01) {
+        // broken open: it stands off from the line the body runs along, a wave goes down the gaps from nose to tail, and the whole
+        // of it winds and unwinds round that line. The fox is still there to be seen, and no two moments of it are the same
+        q2.copy(root.q).invert();
+        a1.copy(s.bone.position).sub(root.p).applyQuaternion(q2);
+        a2.copy(s.out).applyQuaternion(on.q).applyQuaternion(q2);
+        const wave = Math.sin(t * 8.5 + a1.z * 1.25),
+          own = Math.sin(t * w0 * 2.4 + w2),
+          away = open * (0.5 + 0.3 * wave + 0.16 * own) * (0.55 + s.part.stray),
+          r0 = Math.hypot(a1.x, a1.y) || 1,
+          wind = open * (0.2 * Math.sin(t * 4.2 + a1.z * 0.8) + 0.1 * own);
+        a1.x += (a1.x / r0) * away * 0.75 + a2.x * away;
+        a1.y += (a1.y / r0) * away * 0.6 + a2.y * away;
+        a1.z = a1.z * (1 + 0.2 * open) + open * 0.16 * Math.sin(t * w1 * 2 + w2 * 2);
+        s.bone.position.copy(a1).applyAxisAngle(Z, wind).applyQuaternion(root.q).add(root.p);
+        s.bone.quaternion.multiply(q1.setFromAxisAngle(s.axis, open * (0.35 * own + 0.25 * wave)));
+      }
       if (storm > 0.02) {
         // a storm of itself: every piece flies round nothing, each on a ring with a tilt of its own
         const b = turn * (0.8 + (w0 - 1) * 0.25) + w2,
@@ -714,7 +738,7 @@ export const fox = (mats: HullMaterials): Fox => {
         a1.set(Math.sin(sum.a) * se, Math.cos(sum.a) * se, Math.cos(sum.e)).applyAxisAngle(Y, sum.w);
         // near its root a tail goes with the hips, and further out it keeps its own idea of up
         q2.setFromAxisAngle(Y, now.yaw).slerp(J.pelvis.q, lerp((0.75 - f * 0.45) * (1 - now.sit * 0.9), 1 - f * 0.3, tumble));
-        foot.addScaledVector(a1.applyQuaternion(q2), LINK * (1 + 0.16 * now.long));
+        foot.addScaledVector(a1.applyQuaternion(q2), LINK * (1 + 0.16 * now.long + 0.42 * open));
         if (storm) {
           const w = turn * 0.9 + (n / TAILS) * TAU - f * 1.7;
           a2.copy(foot).lerp(a1.set(Math.cos(w) * f * 5.2, 0.3 + Math.sin(w) * f * 5.2, 0.6), storm);
@@ -734,10 +758,18 @@ export const fox = (mats: HullMaterials): Fox => {
         }
         // a link is as long as it is, wherever it swings
         const from = j ? tails[first + j - 1].at : a3;
-        if (!storm) L.at.sub(from).setLength(LINK * (1 + 0.16 * now.long)).add(from);
+        if (!storm) L.at.sub(from).setLength(LINK * (1 + 0.16 * now.long + 0.42 * open)).add(from);
         if (!storm && up < 0.5) L.at.y = Math.max(L.at.y, GROUND + 0.22 + a.hop); // it lies along the ground
         L.bone.position.copy(from).lerp(L.at, 0.5);
         L.bone.quaternion.setFromUnitVectors(Z, a1.subVectors(L.at, from).normalize());
+        if (open > 0.01) {
+          // its tails come undone too: link after link, on a coil that runs out to the tip
+          const w = t * 7 - j * 0.9 + n * 1.3,
+            out = open * (0.1 + 0.32 * f);
+          L.bone.position.x += Math.cos(w) * out;
+          L.bone.position.y += Math.sin(w) * out;
+          L.bone.quaternion.multiply(q1.setFromAxisAngle(Z, open * w * 0.5));
+        }
         // the tips it has thrown are gone until they come back
         const gone = (j > LINKS - 4 && a.flung > 0 && [4, 2, 6, 1, 7, 3, 5, 0, 8].indexOf(n) < a.flung) || OUTER.indexOf(n) < a.lost;
         L.size = dt ? damp(L.size, gone ? 0 : 1, gone ? 40 : 9, dt) : L.size;
@@ -757,11 +789,42 @@ export const fox = (mats: HullMaterials): Fox => {
       if (u < 1) s.bone.scale.y = Math.max(0.01, 1 - u);
     }
     chips.forEach(s => {
-      s.z = (s.z + dt * s.v * (0.16 + go * 0.3 + now.loose * 0.9 + now.long * 0.7)) % 1;
+      s.z = (s.z + dt * s.v * (0.16 + go * 0.3 + now.loose * 0.9 + now.long * 0.7 + open * 1.6)) % 1;
       s.a += dt * s.v * (0.9 + now.loose * 3);
       s.bone.position.set(Math.cos(s.a) * s.r, 0.2 + Math.sin(s.a) * s.r * 0.8, lerp(-3.6, 4.2, s.z)).applyQuaternion(root.q);
       s.bone.rotation.set(t * s.w, t * s.w * 0.7, s.a);
-      s.bone.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * s.z) * (0.8 + now.loose * 0.7)));
+      s.bone.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * s.z) * (0.8 + now.loose * 0.7 + open * 0.9)));
+    });
+    if (echoes.length) echo(open * (1 - storm), t);
+  };
+
+  /* two of light come off it while it is broken open, one to either side, and step about it out of time with one another */
+  const echoes: THREE.SkinnedMesh[] = [];
+  const twins = [ghost([0.03, 0.42, 0.62], [0.15, 1.7, 2.3]), ghost([0.6, 0.05, 0.32], [2.3, 0.25, 1.25])];
+  for (const m of twins) m.uniforms.uThin.value = N + 2 + PRINTS + CHIPS;
+  const cast = () => {
+    for (const m of [...y.group.children])
+      if (m instanceof THREE.SkinnedMesh && m.material !== mats.gold)
+        for (const mat of twins) {
+          const e = new THREE.SkinnedMesh(m.geometry, mat);
+          e.frustumCulled = false;
+          e.visible = false;
+          e.renderOrder = 2;
+          y.group.add(e);
+          e.bind(m.skeleton, m.bindMatrix);
+          echoes.push(e);
+        }
+  };
+  const echo = (k: number, t: number) => {
+    for (const e of echoes) e.visible = k > 0.03;
+    const big = a1.setFromMatrixColumn(y.group.matrixWorld, 0).length() / SIZE; // they stand off as the eye sees it, so this has to be told
+    twins.forEach((m, i) => {
+      const u = m.uniforms,
+        beat = Math.floor(t * 9 + i * 0.5),
+        h = CALM ? 0 : Math.sin(beat * 12.9898 + i * 5.1) * 0.5;
+      u.uOff.value.set((i ? 1 : -1) * k * (1.15 + 0.6 * h), k * 0.5 * h, k * (0.2 - 0.9 * Math.abs(h))).multiplyScalar(big);
+      u.uTear.value = CALM ? 0 : k;
+      u.uShow.value = k * 0.65;
     });
   };
 
@@ -828,6 +891,7 @@ export const fox = (mats: HullMaterials): Fox => {
     it.ears = clamp(pace * 0.75 + m.boost, 0, 1);
     it.loose = p;
     it.storm = m.swirl;
+    it.burst = smooth(0.12, 0.45, m.boost); // for as long as the boost is held
     it.flung = m.flung;
     it.sit = it.bow = it.shake = it.crouch = 0;
     it.tail = m.boost > 0.3 ? 'brush' : flare > 0 ? 'flare' : run > 1.6 ? 'stream' : run > 0.25 ? 'low' : 'rest';
@@ -881,7 +945,7 @@ export const fox = (mats: HullMaterials): Fox => {
     act(dt, m.t, it);
   });
   leap.onStep = push => print(push ? 1.5 : 1.05);
-  return { hull, act, print, leap, tip: (n, to) => to.copy(tails[(n % TAILS) * LINKS + LINKS - 1].at).applyMatrix4(y.group.matrixWorld) };
+  return { hull, act, print, leap, cast, tip: (n, to) => to.copy(tails[(n % TAILS) * LINKS + LINKS - 1].at).applyMatrix4(y.group.matrixWorld) };
 };
 /** What a wild one is made of: its own of everything, so that nothing done to the ship you fly shows on it. Its edges catch a
     light of their own, or dark stone would be lost against a dark sky. */
@@ -901,4 +965,8 @@ export const foxMats = (): HullMaterials & { readonly rim: { value: THREE.Color 
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.4, 1.65) }),
   };
 };
-export const foxRelic = (mats: HullMaterials) => fox(mats).hull;
+export const foxRelic = (mats: HullMaterials) => {
+  const f = fox(mats);
+  f.cast();
+  return f.hull;
+};

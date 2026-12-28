@@ -2017,7 +2017,7 @@ export class SentinelSquad {
     this.orbM = {} as Record<ShotLook, THREE.InstancedMesh>;
     const skin = shotMaterial();
     for (const k of LOOKS) {
-      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), skin, ORBS));
+      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), SHOTS[k].mat?.() ?? skin, ORBS));
       tintsOf(m);
       m.instanceMatrix.array.fill(0);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

@@ -156,7 +156,10 @@ export default async ({ browser, url }) => {
   await run(page, 20);
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
-  // the view in each ring is painted once, in the first moments at home, and none comes out blank or like another
+  // the view in each ring is painted once, in the first moments at home, and none comes out blank or like another. The one in the
+  // hole in the sky, which comes last, is painted only when somebody is about to see it
+  check(await page.evaluate(() => !game.home.portals.book.todo.includes('wood')), 'the view of the wood is left until it is wanted');
+  await page.evaluate(() => game.home.stray.crack.ready());
   for (let i = 0; i < 400; i++) {
     if (!(await page.evaluate(() => (game.tick(1 / 60), game.home.portals.book.todo.length)))) break;
     await new Promise(r => setTimeout(r, 20));
@@ -189,7 +192,7 @@ export default async ({ browser, url }) => {
     r.resetState();
     return tell;
   });
-  check(views.length === 7 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
+  check(views.length === 8 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
   check(views.every((v, i) => views.every((q, k) => k <= i || Math.hypot(...v.mean.map((c, j) => c - q.mean[j])) > 12)), 'and no two are alike: ' + views.map(v => v.mean.map(Math.round)).join(' / '));
   // the portals
   const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);

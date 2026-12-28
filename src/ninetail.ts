@@ -6,11 +6,14 @@
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
 import { FOX_GROUND, fox, foxAct, foxMats } from './fox';
+import { Foxfire, brush } from './foxfire';
 import { WOOD } from './layout';
+import { SPLIT } from './salvo';
 import { TIME } from './textures';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff, SentinelSquad } from './entities';
 import type { Fox, FoxAct } from './fox';
+import type { Ribbons } from './salvo';
 import type { FoxMark } from './types';
 import type { Wood } from './wood';
 import type { VFXPool } from './world';
@@ -61,6 +64,8 @@ class Body {
   /** In a leap of its own out of the ring of three: seconds into it, or below 0 for none. */
   dash = -1;
   struck = false;
+  /** It has closed its jaws in this leap already. */
+  bit = false;
   readonly rim: { value: THREE.Color };
   constructor(scene: THREE.Scene, readonly mark: FoxMark) {
     const mats = foxMats();
@@ -108,6 +113,8 @@ export class Ninetail {
   onOpen: (why: 'leap' | 'storm' | 'back' | 'found' | 'lap') => void = () => {};
   onTouch: (dmg: number, nx: number, ny: number, nz: number) => boolean = () => false;
   private readonly seen = new Set<FoxMove>();
+  /** Its jaws and tails of light, which are bigger than it is. */
+  readonly fire: Foxfire;
 
   constructor(
     scene: THREE.Scene,
@@ -119,6 +126,7 @@ export class Ninetail {
     this.targets = [true, false, false].map((real): FoxMark => ({ kind: 'fox', real, pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 64, alive: false, sh: 0, hp: 1, hit: 0 }));
     this.all = this.targets.map(m => new Body(scene, m));
     this.me = this.all[0];
+    this.fire = new Foxfire(scene);
     this.me.fox.leap.onStep = push => {
       this.me.fox.print(push ? 1.6 : 1.1);
       if (push) this.audio.paw(this.me.pos.x, this.me.pos.z);
@@ -179,6 +187,8 @@ export class Ninetail {
   }
   end() {
     this.on = false;
+    this.fire.clear();
+    this.fire.update(0);
     for (const b of this.all) b.root.visible = b.mark.alive = false;
   }
   private hide() {
@@ -190,6 +200,8 @@ export class Ninetail {
     const first = !this.seen.has(m);
     this.seen.add(m);
     if (this.on) this.onMove(m, first);
+    if (m === 'pounce') this.me.bit = false;
+    if (m === 'storm') this.fire.bud(this.me.pos, 17, 0.62, 0.2); // its tails close over it, and then burst
   }
   private next() {
     this.wide = 0;
@@ -290,6 +302,7 @@ export class Ninetail {
       dead = !playing || ship.dead;
     if (dt > 0) {
       this.t += dt;
+      this.fire.update(dt);
       this.wide = Math.max(0, this.wide - dt);
       this.toll = Math.max(0, this.toll - dt);
       for (const m of this.targets) m.hit = Math.max(0, m.hit - dt * 6);
@@ -355,6 +368,7 @@ export class Ninetail {
           head = Math.atan2(-b.vel.x, -b.vel.z);
           quick = 30;
           this.near = Math.min(this.near, gap);
+          this.snap(b, s);
           const hit = !dead && gap < HIT && this.touch(ship, PACE[this.act].bite);
           if (hit) this.go('land');
           else if (this.t > this.lapHurt) this.near < CLOSE && !dead ? this.trip('leap', 5.2) : this.go('land');
@@ -476,6 +490,34 @@ export class Ninetail {
     const g = this.wood.ground(p.x, p.z, p.y + 3) + TALL;
     if (p.y < g) p.y = Math.min(g, p.y + 1.4);
   }
+  /** Jaws of light as long as you are, that shut as it gets to you, or on nothing if you were quick. */
+  private snap(b: Body, s: THREE.Vector3) {
+    if (b.bit || b.pos.distanceTo(s) > 25) return;
+    b.bit = true;
+    _c.copy(b.vel).multiplyScalar(0.13).add(b.pos);
+    this.fire.snap(_c, Math.atan2(b.vel.x, b.vel.z), b.mark.real ? 9 : 6.5, SPLIT[b.mark.real ? 2 : 1], 0.15, 0.5, 0.25);
+    this.audio.nip(_c.x, _c.z);
+  }
+  /** What it does in lines of light, drawn with everything else that is one. */
+  trails(r: Ribbons) {
+    if (!this.on) return;
+    this.fire.trails(r);
+    const t = TIME.value;
+    if (this.storm > 0.02) this.fire.whirl(r, this.me.pos, STORM * (0.7 + 0.55 * this.storm), t, smooth(0, 0.6, this.storm), 9 - this.act);
+    for (const b of this.all) {
+      const go = b.mark.real && this.mode === 'pounce' ? this.t : b.dash >= 0.7 ? b.dash - 0.7 : -1;
+      if (!b.mark.alive || go < 0) continue;
+      // in a leap every tail it has left is a flame as long again as it is
+      _c.copy(b.vel).normalize();
+      const many = Math.max(3, 9 - b.act.lost),
+        long = 30 * smooth(0, 0.16, go);
+      for (let k = 0; k < many; k++) {
+        const h = k / (many - 1);
+        b.fox.tip([4, 3, 5, 2, 6, 1, 7, 0, 8][k], _a);
+        brush(r, _a, _c, long * (0.75 + 0.25 * Math.sin(k * 2.3)), 1.5, (k / many) * TAU, t + k, [lerp(0.1, 1.7, h), lerp(0.75, 0.16, h), lerp(1.7, 0.95, h)], b.mark.real ? 0.85 : 0.5);
+      }
+    }
+  }
   private touch(ship: PlayerSkiff, dmg: number, wait = 1) {
     if (this.toll > 0) return false;
     _c.copy(ship.pos).sub(this.me.pos).normalize();
@@ -549,8 +591,8 @@ export class Ninetail {
       _b.x += -_c.z * side * 7.5;
       _b.z += _c.x * side * 7.5;
       _b.y += k % 3 === 2 ? 5 : 0;
-      this.drones.launch(_a, _b, b.mark, 8, 'shard');
-      this.audio.piece();
+      this.drones.launch(_a, _b, b.mark, 8, 'kit');
+      this.audio.kits();
       this.fx.flash(_a.x, _a.y, _a.z, 6, 0.14, 1.4, 1, 2.6);
     }
     if (this.t > wind + n * 0.12 + 0.9) this.next();
@@ -602,11 +644,12 @@ export class Ninetail {
         } else {
           if (was < 0.7) {
             b.vel.copy(s).addScaledVector(ship.vel, 0.3).sub(b.pos).setLength(LEAP * 0.9);
-            b.struck = false;
+            b.struck = b.bit = false;
             this.audio.leap(b.pos.x, b.pos.z);
           }
           b.act.air = b.act.long = b.act.ears = 1;
           b.act.tail = 'brush';
+          this.snap(b, s);
           if (!b.struck && !dead && b.pos.distanceTo(s) < HIT) {
             _c.copy(s).sub(b.pos).normalize();
             b.struck = this.onTouch(b.mark.real ? 11 : 6, _c.x, _c.y, _c.z);

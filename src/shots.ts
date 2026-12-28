@@ -1,11 +1,12 @@
 /* SKYHENGE GUARDIANS / shots.ts
-   What is thrown at you: the six shots, and the shapes and the one material they are drawn with. Which enemy fires which, and when
+   What is thrown at you: the seven shots, their shapes, and the material all but one of them are drawn with. Which enemy fires which, and when
    they hit, is in entities.ts.
    Each is a solid thing with fire on it. The solid part keeps an outline you can read against a bright sky; the fire is a skirt of
    torn light on some of its edges. All of it goes through one shader: a shape says for each of its corners how hot it is, how far
    out into the skirt, and where along the noise. */
 import * as THREE from 'three';
 import { TAU, rand } from './config';
+import { KIT, brush, kitMaterial } from './foxfire';
 import { TIME } from './textures';
 import type { Ribbons } from './salvo';
 import type { RGB, ShotLook } from './types';
@@ -190,7 +191,7 @@ const caltrop = () => {
 
 export const SHOTS: Record<
   ShotLook,
-  { geo: () => THREE.BufferGeometry; tint: RGB; size: RGB; move: 'fly' | 'roll' | 'tumble'; spin: number; trail: string; rate: number }
+  { geo: () => THREE.BufferGeometry; mat?: () => THREE.Material; tint: RGB; size: RGB; move: 'fly' | 'roll' | 'tumble'; spin: number; trail: string; rate: number }
 > = {
   orb: { geo: wheel, tint: [3.3, 0.9, 0.22], size: [1.35, 1.35, 1.35], move: 'roll', spin: 7, trail: 'glow', rate: 40 },
   needle: { geo: quill, tint: [3.2, 0.4, 1.5], size: [1.35, 1.35, 2], move: 'roll', spin: 5, trail: 'line', rate: 34 },
@@ -198,6 +199,8 @@ export const SHOTS: Record<
   fang: { geo: crescent, tint: [3.1, 1.45, 0.4], size: [2.1, 2.1, 2.1], move: 'roll', spin: 11, trail: 'fling', rate: 45 },
   disc: { geo: hole, tint: [1.7, 0.85, 4.1], size: [1.75, 1.75, 1.75], move: 'fly', spin: 0, trail: 'rings', rate: 26 },
   shard: { geo: caltrop, tint: [3.3, 2.2, 0.5], size: [1.35, 1.35, 1.35], move: 'tumble', spin: 3.4, trail: 'drip', rate: 34 },
+  // the Ninetail's: little foxes of fire, running flat out. Yours are cold light, and these are embers
+  kit: { geo: KIT, mat: kitMaterial, tint: [3, 1.35, 0.3], size: [2.9, 2.9, 2.9], move: 'fly', spin: 0, trail: 'embers', rate: 26 },
 };
 
 export const shotMaterial = () =>
@@ -279,6 +282,10 @@ export const trail = (r: Ribbons, look: ShotLook, p: THREE.Vector3, v: THREE.Vec
     speed = v.length();
   if (look === 'slug' || speed < 1) return;
   frame(v);
+  if (look === 'kit') {
+    for (const s of [-1, 0, 1]) brush(r, _p.copy(p).addScaledVector(_z, -2.4).addScaledVector(_y, 0.3), _z, Math.min(9 - Math.abs(s), t * speed * 0.6), 0.95, s * 1.1, t + s, [c[0] * 0.6, c[1] * 0.45, c[2] * 0.5], 0.9);
+    return;
+  }
   const line = (n: number, long: number, wide: number, hot: number, solid: number, off: (back: number, k: number) => [number, number]) => {
     long = Math.min(long, t * speed * 0.9);
     r.start(1.4);
@@ -341,7 +348,8 @@ export const shed = (fx: VFXPool, look: ShotLook, p: THREE.Vector3, v: THREE.Vec
     const a = rand(TAU);
     _p.copy(_x).multiplyScalar(Math.cos(a)).addScaledVector(_y, Math.sin(a));
     fx.spark(x + _p.x * 2.2, y + _p.y * 2.2, z + _p.z * 2.2, _p.x * 3, _p.y * 3, _p.z * 3, 0.45, 0.09, r, g, b, 0, 0);
-  } else if (L.trail === 'drip') fx.spark(x + rand(-0.8, 0.8), y + rand(-0.8, 0.8), z + rand(-0.8, 0.8), 0, 0, 0, rand(0.5, 0.9), 0.1, r, g, b, 26, 0.5);
+  } else if (L.trail === 'embers') fx.spark(x + rand(-1, 1), y + rand(-1.6, 0), z + rand(-1, 1), v.x * 0.1, rand(-2, 1), v.z * 0.1, rand(0.3, 0.7), rand(0.1, 0.2), r, g, b, 8, 1);
+  else if (L.trail === 'drip') fx.spark(x + rand(-0.8, 0.8), y + rand(-0.8, 0.8), z + rand(-0.8, 0.8), 0, 0, 0, rand(0.5, 0.9), 0.1, r, g, b, 26, 0.5);
   else if (L.trail === 'line') fx.spark(x, y, z, v.x * 0.5 + rand(-1, 1), v.y * 0.5 + rand(-1, 1), v.z * 0.5 + rand(-1, 1), 0.3, 0.07, r, g, b, 0, 0);
   else fx.spark(x + rand(-0.5, 0.5), y + rand(-0.5, 0.5), z + rand(-0.5, 0.5), v.x * 0.12 + rand(-3, 3), rand(-3, 3), v.z * 0.12 + rand(-3, 3), rand(0.25, 0.5), rand(0.12, 0.22), r, g, b, 0, 2);
 };
@@ -351,7 +359,10 @@ export const spend = (fx: VFXPool, look: ShotLook, { x, y, z }: THREE.Vector3, r
   const flames = (n: number, v: number, big: number, heat: number) => {
     for (let i = 0; i < n; i++) fx.fire.add(x, y, z, rand(-v, v), rand(-v * 0.4, v), rand(-v, v), rand(0.25, 0.5), 0.6, rand(0.7, 1) * big, heat);
   };
-  if (look === 'fang') flames(5, 16, 2.4, 1.05);
+  if (look === 'kit') {
+    flames(2, 8, 1.6, 1);
+    for (let i = 0; i < 12; i++) fx.spark(x, y, z, rand(-16, 16), rand(-6, 16), rand(-16, 16), rand(0.3, 0.7), rand(0.12, 0.26), r, g, b, 14, 2);
+  } else if (look === 'fang') flames(5, 16, 2.4, 1.05);
   else if (look === 'orb') flames(3, 8, 1.8, 1);
   else if (look === 'slug') {
     flames(4, 9, 2.8, 0.35);

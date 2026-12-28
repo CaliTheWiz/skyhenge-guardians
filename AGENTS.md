@@ -346,6 +346,10 @@ told is out in about a minute and a half.
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
   game and never by itself.
 - In test builds the views are painted small, or every test that goes home would wait for them. Add `?fine` to the address for the real size.
+- **The hole the fox breaks is hung with the same sheet**, so that the hidden way in looks as if it belongs with the rings. Three things set it
+  apart: its edge is ragged (`RAGGED`, which `src/crack.ts` hangs its rocks round), toward that edge the picture is still in pieces like a window
+  that has been hit, and round it hangs broken rock in place of a carved ring. Its view is the one that does show its creature: the fight there
+  is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
 
 ### The fox, and its wood
 
@@ -357,6 +361,8 @@ told is out in about a minute and a half.
 - **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
   built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
 - **The hole stays** (`crack` in the save), so the run is a discovery once and not a toll each time.
+- **The rock round the hole is lit and worn like any other stone.** It was flat dark triangles with a white line down each edge, which looked
+  drawn on beside the rings. What gives it weight is thickness, facets that all face outward, and the same patina as the ruins.
 - **The wood is one place, seen from inside a broken sky**: nine flat pieces of ground with red trees, under a moon in pieces. It is dark blue and violet so that red,
   gold and the fox's edges stand out. It takes over the map's floor, roof, walls and trees while it is on (`begin`, `end` in `src/wood.ts`),
   and is only built on the first visit.
@@ -716,6 +722,12 @@ materials and the shapes they share.
   - **In flight it goes from leap to leap.** The ship flies level and the fox arcs through that line, half over it and half under, lands on
     the air, which cracks under its paws (`print`), and pushes off again. There are seven ways to jump (`LEAPS`) and never the same one
     twice running, because one good jump on repeat looks like a machine by the third time. A new way is one more entry.
+  - **For as long as it boosts it is broken open** (`FoxAct.burst`): every piece stands off the body and winds round the line it flies, with two
+    echoes of light slid out to either side (`cast`). It is held, not played once, so letting go is what closes it.
+  - **Dressed as the fox, the Shard fights as the fox** (`bay.wild`). It is the one skin that changes what an attack looks like, because it is
+    won from a hidden boss that has those attacks. Reach, timing and damage are the ship's own. The gun's two pieces are little running foxes
+    that bite, the bomb is nine tails that close over a place, and then a fox as big as a house comes through a tear and bites what is in it.
+  - Foxes made of light are in `src/foxfire.ts` (the small ones, the jaws, the flames) and `src/greatfox.ts` (the big one).
   - The cracks go along with the ship for a moment. Left where they were made, they would be behind the lens before they were seen.
   - **Nine tails, and nine ways to hold them** (`TAIL_POSES`), blended for each tail by itself with the middle one leading, on springs that
     feel the turns. They carry the colour, since a skin is mostly seen from behind.
@@ -822,13 +834,16 @@ materials and the shapes they share.
   | Sky Dragon | Lunge | Its own head, jaw open, wrapped in fire | Draws back with flame licking between its teeth, then straight at you, a line of light off each wingtip | `shriek`, then `roar()` |
   | Void Titan's core | Volley | A ring of thorns round a hole with stars in it, face on | Breathes, and leaves thin rings behind it | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A crystal caltrop, four spikes | Tumbles, drawing three threads and shedding glitter | `splinter` |
+  | Ninetail | A fan of pieces | A little fox of fire at a dead run, three flames for tails | Gallops, and jaws close where it lands | `kits`, `nip` |
+  | Ninetail | Leap | The fox itself, every tail a flame as long again as it is | Jaws of light bigger than your ship shut as it reaches you, or on nothing | `leap`, `nip` |
+  | Ninetail | Storm | Its tails close over it like a bud, burst, and then fly round it in a ring with its own pieces inside | Rolls after you | `swirl` |
   | Void Titan | Sweeping beams, falling lances | A tear in the air: void inside, both edges burning, two strands wound round it | Its hands point the beams and call the lances down. A lance breaks the ground where it lands | `beamWarn`, `beamFire` |
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
-- Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
+- Where they live: enemy shots are one pool drawn as seven shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
   ends. The Dragon's fire is `src/serpentfire.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
   The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three

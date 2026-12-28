@@ -213,7 +213,7 @@ export interface PoolableEntity {
   life: number;
 }
 /** What a shot is drawn as: one for each cannon. */
-export type BoltLook = ChassisConfig['gun'];
+export type BoltLook = ChassisConfig['gun'] | 'kit';
 export interface Bolt extends PoolableEntity {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -223,7 +223,9 @@ export interface Bolt extends PoolableEntity {
   w: number;
   l: number;
   /** Which cannon fired it; each has a shot of its own shape. */
-  gun: BoltLook;
+  gun: ChassisConfig['gun'];
+  /** What it is drawn as. The Ninetail throws foxes where the Shard throws pieces: they do the same. */
+  look: BoltLook;
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
   /** A piece the Shard threw: how many more things it cuts through before it turns round, and whether it has. */
@@ -347,7 +349,7 @@ export interface PlasmaOrb extends PoolableEntity {
 }
 /** Every enemy that shoots has a shot of its own: 'orb' the sentinels, 'needle' the flankers, 'slug' the brutes, 'fang' the
     Gatekeeper, 'disc' the Warden's core and 'shard' its anchors. */
-export type ShotLook = 'orb' | 'needle' | 'slug' | 'fang' | 'disc' | 'shard';
+export type ShotLook = 'orb' | 'needle' | 'slug' | 'fang' | 'disc' | 'shard' | 'kit';
 
 /* ---------- world ---------- */
 export type IslandKind = 'mid' | 'sky' | 'shelf';

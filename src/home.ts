@@ -141,14 +141,14 @@ export class Home {
   ) {
     this.root.visible = false;
     scene.add(this.root);
-    this.portals = new Portals(scene, renderer, this.root, PORTALS.length);
+    this.portals = new Portals(scene, renderer, this.root, VISTAS.length);
     this.buildStands(scene);
     this.buildDoors(scene);
     this.buildGongs(scene);
     this.buildForge(scene);
     this.primer = new Primer(scene, this.root, world, b => this.stone(b), fx);
     this.posts.push(this.primer.post);
-    this.stray = new Stray(this.root, world, fx, audio);
+    this.stray = new Stray(this.root, world, fx, audio, this.portals);
   }
 
   /* ---------- building it ---------- */

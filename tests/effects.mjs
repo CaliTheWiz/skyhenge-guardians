@@ -34,8 +34,8 @@ export default async ({ browser, url }) => {
   await page.evaluate(at => {
     const AT = eval(at),
       F = game.rig.sight();
-    ['orb', 'needle', 'slug', 'fang', 'disc', 'shard'].forEach((k, i) => {
-      const from = AT(24, (i - 2.5) * 6.5 - 4, 5),
+    ['orb', 'needle', 'slug', 'fang', 'disc', 'shard', 'kit'].forEach((k, i) => {
+      const from = AT(24, (i - 3) * 6.5 - 4, 5),
         aim = from.clone().add({ x: -F.z, y: 0, z: F.x }).addScaledVector(F, -0.5);
       game.drones.launch(from, aim, null, 0, k).v.multiplyScalar(0.12);
     });

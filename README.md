@@ -84,6 +84,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
 | `src/stray.ts`, `src/crack.ts` | The fox at home, the run it leads you on, and the hole it breaks in the sky |
 | `src/wood.ts`, `src/ninetail.ts` | The broken wood behind it, and the fight with the fox |
+| `src/foxfire.ts`, `src/greatfox.ts` | Foxes made of light: the ones it throws, its jaws and flames, and the great one its bomb calls |
 | `src/entities.ts` | Flight, crystals, drones |
 | `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |

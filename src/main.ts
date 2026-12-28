@@ -672,6 +672,7 @@ export class GameManager {
       this.drones.trails(r);
       this.keeper?.trails(r); // these two are set up a little later
       this.foes?.trails(r);
+      this.fox?.trails(r);
     };
     this.hazards = new Hazards(this.scene, this.world, this.fx, this.audio);
     this.drones = new SentinelSquad(this.scene, this.world, this.crystals, this.fx, this.audio, smallShields);
@@ -1009,6 +1010,15 @@ export class GameManager {
     if (!DEBUG) this.renderer.forceContextLoss(); // don't wait for the browser to get around to it
   }
 
+  /** Starts on the shaders of something made after loading, in the background, hidden parts and all. */
+  ahead(o: THREE.Object3D) {
+    if (!this.primed) return; // it is all still to be built
+    const r = this.renderer,
+      was = r.getRenderTarget();
+    r.setRenderTarget(this.composer.renderTarget2);
+    r.compile(o, this.camera, this.scene);
+    r.setRenderTarget(was);
+  }
   /** Draws every object once, culling off and hidden parts shown, so no shader compiles or buffer uploads happen mid-flight. */
   warm() {
     const culled: THREE.Object3D[] = [],
@@ -1578,6 +1588,11 @@ export class GameManager {
     this.skinOn = skin;
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
+    this.bay.wild = k === 'shard' && skin === 'relic';
+    if (this.bay.wild) {
+      this.ahead(this.bay.tame(this.scene).root);
+      this.ahead(this.skiff.root); // its echoes show only in a boost
+    }
     this.skiff.boost = this.skiff.st.cell;
     this.menu?.sync();
   }
@@ -1936,6 +1951,7 @@ export class GameManager {
       this.fox.onOpen = why => this.foxOpen(why);
       this.fox.onTouch = (dmg, nx, ny, nz) => this.foxTouch(dmg, nx, ny, nz);
       this.targets.push(...this.fox.targets);
+      this.ahead(this.scene);
     }
     this.eclipse = this.eclipseTo = 1;
     this.world.wood.begin();
@@ -2827,7 +2843,7 @@ export class GameManager {
       rift = this.bay.bombs.items.find(b => b.life > 0 && b.kind === 'rift' && b.well > 0);
     flaw.t += rdt;
     let k = 0;
-    if (rift) k = 0.12 * smooth(0, 0.12, CFG.riftTime - rift.well) * (1 + 0.9 * smooth(CFG.riftShut, 0, rift.well));
+    if (rift) k = (this.bay.wild ? 0.06 : 0.12) * smooth(0, 0.12, CFG.riftTime - rift.well) * (1 + 0.9 * smooth(CFG.riftShut, 0, rift.well));
     else if (flaw.t < flaw.dur) k = flaw.k * (1 - flaw.t / flaw.dur);
     w.w = 0;
     if (k > 0) {
@@ -3136,6 +3152,7 @@ export class GameManager {
       L = len(o.v.x, o.v.z) || 1;
     this.fx.shock(o.p.x, o.p.y, o.p.z, 8, 0.3, 2.8, 1, 0.3, false);
     this.fx.flash(o.p.x, o.p.y, o.p.z, 7, 0.16, 2.8, 1.2, 0.4);
+    if (o.look === 'kit') this.fox?.fire.bite(s.pos, o.v, 3.6, [1.7, 0.6, 0.12]);
     if (this.plated(o.v)) return;
     if (s.damage(o.dmg, o.v.x / L, o.v.z / L)) {
       s.vel.x += (o.v.x / L) * 12;
@@ -3587,6 +3604,7 @@ export class GameManager {
     const scatter = st.gun === 'scatter',
       twin = st.gun === 'pulse' ? this.up('twin') : 0,
       piece = st.gun === 'piece',
+      wild = piece && this.skinOn === 'relic', // as the fox it throws foxes
       lean = rand(-0.7, 0.7),
       t = st.tint;
     // the Shard throws two pieces of itself at once, which swing out to either side and cross at what they are thrown at
@@ -3604,7 +3622,7 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      const b = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over, piece ? this.up('cuts') : 1);
+      const b = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over, piece ? this.up('cuts') : 1, wild ? 'kit' : undefined);
       if (piece) b.roll = lean + k * Math.PI;
       this.shots++;
       if (scatter) {
@@ -3635,6 +3653,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
+    else if (wild) this.audio.kits();
     else if (st.gun === 'piece') this.audio.piece();
     else this.audio.pew(1);
   }
@@ -3949,6 +3968,10 @@ export class GameManager {
       if (hit && b.kind === 'rift') {
         b.well = CFG.riftTime;
         this.audio.riven(x, z, b.well);
+        if (this.bay.wild) {
+          this.audio.call(x, z);
+          this.bay.hunt(b, this.camera.position);
+        }
         b.life = 9;
         b.v.set(0, 0, 0);
       } else if (hit && (b.kind === 'well' || b.kind === 'sun')) {
@@ -4468,8 +4491,15 @@ export class GameManager {
           if (piece) {
             // it goes right through, and turns round once it has cut all it can
             b.last = c;
-            this.audio.cut(c.pos.x, c.pos.z);
-            this.bay.salvo.cleave(_from.set(ax + ux * t, ay + uy * t, az + uz * t), 2.2, 2, 0.17);
+            _from.set(ax + ux * t, ay + uy * t, az + uz * t);
+            if (b.look === 'kit') {
+              this.audio.nip(c.pos.x, c.pos.z);
+              this.bay.foxfire.bite(_from, this.shotDir, clamp(Math.sqrt(reachOf(c)) * 1.15, 3, 5.5), b.roll % TAU < Math.PI ? [0.15, 1.5, 2.2] : [2.2, 0.25, 1.3]);
+              for (let i = 0; i < 7; i++) this.fx.spark(_from.x, _from.y, _from.z, ux * 10 + rand(-16, 16), rand(-6, 16), uz * 10 + rand(-16, 16), rand(0.3, 0.7), rand(0.12, 0.26), i % 2 ? 2.2 : 0.3, i % 2 ? 0.4 : 1.7, 2.2, -2, 2);
+            } else {
+              this.audio.cut(c.pos.x, c.pos.z);
+              this.bay.salvo.cleave(_from, 2.2, 2, 0.17);
+            }
             if (!b.back && --b.cuts <= 0) this.homeward(b, c);
           }
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);

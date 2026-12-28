@@ -775,6 +775,33 @@ export class AudioEngine {
     this.hiss('bandpass', 700, 1000, 0.08, 0.045, 1);
   }
   private note = 0;
+  /** Two foxes of light let go: a breath of flame, with the same loose tune in it as the Shard's pieces but softer. */
+  kits() {
+    if (!this.ctx) return;
+    this.note = (this.note + 1 + Math.floor(rand(3))) % 5;
+    const f = [294, 349, 392, 440, 523][this.note];
+    this.hiss('bandpass', 420, 1250, 0.16, 0.11, 0.8, 0.2);
+    this.tone('sine', f, f * 1.12, 0.16, 0.075, { attack: 0.02, wet: 0.35 });
+    this.tone('sine', f * 0.5, f * 0.42, 0.1, 0.1, { attack: 0.005 });
+  }
+  /** Jaws shut on something: one soft wooden clap. */
+  nip(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = rand(0.88, 1.12);
+    this.tone('triangle', 420 * k, 150, 0.07, 0.2 * vol, { attack: 0.002, pan });
+    this.tone('sine', 150 * k, 62, 0.14, 0.24 * vol, { attack: 0.003, pan });
+    this.hiss('bandpass', 1700 * k, 700, 0.05, 0.1 * vol, 1, wet, pan);
+  }
+  /** The great fox is on its way: a howl from far up that falls as it comes. */
+  call(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 392, 740, 0.34, 0.14 * vol, { attack: 0.08, wet: wet + 0.4, pan });
+    this.tone('sine', 740, 330, 0.62, 0.17 * vol, { attack: 0.05, at: 0.3, wet: wet + 0.4, pan });
+    this.tone('triangle', 743, 332, 0.6, 0.05 * vol, { attack: 0.05, at: 0.31, wet: wet + 0.4, pan });
+    this.hiss('bandpass', 300, 1500, 0.6, 0.16 * vol, 1, wet, pan, 0.4);
+  }
   /** It comes home: the same note as it went out on, an octave up and barely there. */
   caught() {
     if (!this.ctx) return;
