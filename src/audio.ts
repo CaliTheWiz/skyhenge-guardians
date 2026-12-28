@@ -1093,6 +1093,19 @@ export class AudioEngine {
     this.hiss('bandpass', 700, 2400, 0.3, 0.2, 1.3, 0.3);
     [0, 7, 14].forEach((k, i) => this.tone('triangle', 196 * 2 ** (k / 12), 198 * 2 ** (k / 12), 0.5, 0.14, { at: 0.06 + i * 0.07, wet: 0.5 }));
   }
+  /** A ship's skin at home: stone splits and something breathes in underneath, or slabs slide home over it. */
+  wakeSkin(up: boolean) {
+    if (!this.ctx) return;
+    if (up) {
+      for (let i = 0; i < 5; i++) this.hiss('bandpass', 2600 - i * 380, 900, 0.07, 0.3, 2.4, 0.2, 0, i * 0.045);
+      this.tone('sine', 92, 44, 0.4, 0.3);
+      this.hiss('lowpass', 300, 1900, 0.9, 0.26, 1.1, 0.5, 0, 0.2);
+      [0, 4, 9].forEach((k, i) => this.tone('sine', 262 * 2 ** (k / 12), 294 * 2 ** (k / 12), 0.9, 0.11, { at: 0.24 + i * 0.05, wet: 0.7 }));
+    } else {
+      this.hiss('lowpass', 1300, 220, 0.42, 0.34, 1.6, 0.2);
+      [0, 0.13, 0.3].forEach((at, i) => this.tone('triangle', 150 - i * 24, 62, 0.13, 0.3, { at }));
+    }
+  }
   shieldBreak(x = this.ear.x, z = this.ear.z) {
     if (this.ctx) {
       const { pan, vol } = this.place(x, z),
