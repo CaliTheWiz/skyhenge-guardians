@@ -93,7 +93,7 @@ const START = 22,
   ];
 /** The lessons, one after the other. Each has a line that stays up until the player has done what it says, and the way on is shut
     until then: `s` is how far along the line comes up, and `wait` the seconds after which it is taken as done all the same, so that
-    nobody is ever stuck. The words are for thumbs, for a controller, and for keys and a mouse. BOMB is the name on the ship's own bomb button. */
+    nobody is ever stuck. What is between stars is shown in gold. The words are for thumbs, for a controller, and for keys and a mouse. BOMB is the name on the ship's own bomb button. */
 enum Step {
   fly,
   look,
@@ -108,15 +108,15 @@ enum Step {
   run,
 }
 const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
-  { s: 0, wait: 14, say: ['Push the left stick to fly', 'Push the left stick to fly', 'Hold W to fly'] },
-  { s: 0, wait: 14, say: ['Slide the right stick to look around', 'Use the right stick to look around', 'Move the mouse to look around'] },
-  { s: 150, wait: 26, say: ['Fly through a ring', 'Fly through a ring', 'Fly through a ring'] },
-  { s: 392, wait: 20, say: ['Hold FIRE to break the crystal', 'Hold RT to break the crystal', 'Hold the mouse button to break the crystal'] },
-  { s: 626, wait: 20, say: ['Green jars blow up. Shoot one', 'Green jars blow up. Shoot one', 'Green jars blow up. Shoot one'] },
-  { s: 736, wait: 20, say: ['Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside', 'Shoot the shell open. Take the bomb inside'] },
-  { s: 800, wait: 20, say: ['This crystal needs a bomb. Tap BOMB', 'This crystal needs a bomb. Press RB', 'This crystal needs a bomb. Right click'] },
-  { s: 968, wait: 40, say: ['Fly over the vent and it lifts you', 'Fly over the vent and it lifts you', 'Fly over the vent and it lifts you'] },
-  { s: 1118, wait: 20, say: ['Hold BOOST to open the door', 'Hold LT to open the door', 'Hold Shift to open the door'] },
+  { s: 0, wait: 14, say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'] },
+  { s: 0, wait: 14, say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'] },
+  { s: 150, wait: 26, say: ['*Fly through a ring*', '*Fly through a ring*', '*Fly through a ring*'] },
+  { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal', '*Hold RT* to break the crystal', '*Hold the mouse button* to break the crystal'] },
+  { s: 626, wait: 20, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
+  { s: 736, wait: 20, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
+  { s: 800, wait: 20, say: ['This crystal needs a bomb. *Tap BOMB*', 'This crystal needs a bomb. *Press RB*', 'This crystal needs a bomb. *Right click*'] },
+  { s: 968, wait: 40, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
+  { s: 1118, wait: 20, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
 /** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. */
 const GATES: readonly { s: number; after: Step }[] = [
@@ -985,12 +985,12 @@ export class Cave {
     if (this.tale && this.t > 0.7) {
       // who did what, while the ship still lies in the dark. What to do about it is said where the canyon opens (`surfaced`)
       this.tale = false;
-      hud.toast(`The ${BOSS.warden} imprisoned the ${BOSS.keeper}`, 3000);
+      hud.toast(`The ${BOSS.warden} imprisoned the ${BOSS.keeper}`, 3600);
     }
     const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
     this.wasYaw = rig.yaw;
     this.wasPitch = rig.pitch;
-    if (this.t < 3.6 || this.step === Step.run) return;
+    if (this.t < 4.4 || this.step === Step.run) return;
     const l = LESSONS[this.step];
     if (this.since < 0) {
       this.rest -= dt;
@@ -1009,7 +1009,7 @@ export class Cave {
   }
   private did(game: GameManager) {
     // whatever was done before its line came up counts, but a line that is up stays long enough to be read
-    const read = this.since > 1.2;
+    const read = this.since > 2;
     switch (this.step) {
       case Step.fly:
         return read && this.effort > 0.9;
@@ -1064,7 +1064,7 @@ export class Cave {
     this.lost = Math.max(this.lost, 9); // if it is not found soon, the view is brought round to it
     this.line = '';
     game.hud.hold('');
-    if (this.step === Step.run) game.hud.toast('The tunnel is falling in. Get out', 2600);
+    if (this.step === Step.run) game.hud.toast('The tunnel is falling in. *Get out*');
   }
   /** What bars the vault comes down. */
   private unbar(game: GameManager) {
