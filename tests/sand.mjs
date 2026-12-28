@@ -1,5 +1,6 @@
-/* The race through the canyon, which only its own build opens so far: that it can be flown from the start to the gate with one thumb,
-   with keys and with a controller, that every ship fits through it, and that nothing of the desert is left behind afterwards. */
+/* The race over the desert, which only its own build opens so far: that it can be flown from the start to the gate with one thumb,
+   with keys and with a controller, that every ship fits through it, that both shortcuts lead somewhere, that what is in it does what
+   it should, and that nothing of the desert is left behind afterwards. */
 import { check, controller, fingers, openGame, run } from './lib.mjs';
 
 /** Lines up on the grid, and leaves a small co-pilot that only says which way the stick should go. */
@@ -12,12 +13,12 @@ const begin = (page, ship = 'interceptor') =>
       const s = game.sand,
         g = s.gorge,
         p = game.skiff.pos,
-        w = g.barriers.find(q => !q.arch && q.s > g.s && q.s < g.s + 70);
+        w = g.main.barriers.find(q => !q.arch && q.s > g.s && q.s < g.s + 70);
       let at = g.s + 45;
       g.guide(at, 1, o);
-      if (s.state === 'done') [at, o.a] = [Math.min(g.s + 45, 4996), 0];
+      if (s.state === 'done') [at, o.a] = [Math.min(g.s + 45, 8872), 0];
       else if (w) {
-        const wide = w.holes.reduce((m, h) => (h.a1 - h.a0 > m.a1 - m.a0 ? h : m));
+        const wide = w.holes.reduce((m, h) => (h.b0 < 20 && h.a1 - h.a0 > m.a1 - m.a0 ? h : m));
         [at, o.a] = [w.s, (wide.a0 + wide.a1) / 2];
       }
       const t = g.place(at, o.a, 0, p.clone()),
@@ -33,7 +34,7 @@ const race = async (page, name, steer) => {
   let r = await now(page),
     line = 0;
   // `lean` is how far to turn left, as the view counts it
-  for (let i = 0; i < 1100 && r.state === 'race'; i++) {
+  for (let i = 0; i < 1700 && r.state === 'race'; i++) {
     await steer(-r.lean);
     await page.evaluate(() => {
       for (let i = 0; i < 8; i++) {
@@ -44,7 +45,7 @@ const race = async (page, name, steer) => {
     r = await now(page);
     line = Math.max(line, r.s);
   }
-  check(r.state === 'done' && r.t < 130, `${name}: to the gate in ${r.t.toFixed(0)} seconds, place ${r.place} (${line.toFixed(0)} m)`);
+  check(r.state === 'done' && r.t < 200, `${name}: to the gate in ${r.t.toFixed(0)} seconds, place ${r.place} (${line.toFixed(0)} m)`);
 };
 
 export default async ({ browser, url }) => {
@@ -83,6 +84,7 @@ export default async ({ browser, url }) => {
       const pad = await controller(page);
       await race(page, 'controller', lean => pad({ l: [lean, -1] }));
       await pad(null);
+      await page.evaluate(() => game.pad.poll(1 / 60));
 
       // the start, the raiders and the way out
       await begin(page);
@@ -115,6 +117,7 @@ export default async ({ browser, url }) => {
         return { many: of.length, left: of.filter(m => m.mark.alive).length, boost: game.skiff.boost / game.skiff.st.cell };
       });
       check(swarm.many > 3 && !swarm.left && swarm.boost > 0.95, `a swarm of ${swarm.many} comes down, and clearing it fills the boost`);
+      await key('w', true);
       // every way through every wall is wide enough for every ship, and stone is not
       const walls = await page.evaluate(() => {
         const bad = [];
@@ -124,21 +127,119 @@ export default async ({ browser, url }) => {
           const g = game.sand.gorge,
             k = game.skiff;
           for (let i = 0; i < 200; i++) game.tick(1 / 60);
-          for (const w of g.barriers.filter(q => !q.arch))
-            for (const h of w.holes) {
-              g.s = w.s - 30;
-              g.place(g.s, (h.a0 + h.a1) / 2, Math.min((h.b0 + h.b1) / 2, h.b0 + 8), k.pos);
-              const yaw = g.at(g.s).yaw;
+          for (const L of [g.main, ...g.ways])
+            for (const w of L.barriers.filter(q => !q.arch && !q.door))
+              for (const h of w.holes) {
+              g.jump(w.s - 30, L);
+              const side = L.at(w.s).w - 3;
+              L.place(w.s - 30, Math.max(-side, Math.min(side, (h.a0 + h.a1) / 2)), Math.min((h.b0 + h.b1) / 2, h.b0 + 8), k.pos);
+              const yaw = L.at(w.s - 30).yaw;
               game.rig.yaw = k.yaw = yaw;
               k.vel.set(-Math.sin(yaw) * 50, 0, -Math.cos(yaw) * 50);
               game.inp.throttle = 1;
-              for (let i = 0; i < 90 && g.s < w.s + 8; i++) game.tick(1 / 60);
-              if (g.s < w.s + 8) bad.push(`${ship} at ${w.s} (${h.a0}): ${g.s | 0} ${g.a | 0} ${g.b | 0}`);
-            }
+              for (let i = 0; i < 90 && g.along < w.s + 8; i++) game.tick(1 / 60);
+              if (g.lane !== L || g.along < w.s + 8) bad.push(`${ship} at ${w.s} (${h.a0}): ${g.along | 0} ${g.a | 0} ${g.b | 0}`);
+              }
         }
         return bad;
       });
       check(!walls.length, `every ship fits through every opening ${walls}`);
+
+      // the two ways that leave the course
+      const ways = await page.evaluate(() => {
+        const s = game.sand,
+          g = s.gorge,
+          k = game.skiff,
+          fly = (shoot, i) => {
+            const L = g.ways[i];
+            game.pick('interceptor', true);
+            game.goSand();
+            for (let i = 0; i < 200; i++) game.tick(1 / 60);
+            g.jump(L.from - 10);
+            g.place(L.from - 10, 0, 9, k.pos);
+            const o = { a: 0, b: 0 };
+            let been = false,
+              n = 0;
+            for (; n < 60 * 24 && !(been && !g.aside && g.s > L.to - 60); n++) {
+              been ||= g.aside;
+              const u = g.aside ? g.along : g.s - L.from;
+              g.guide(u + 34, -1, o, L);
+              const t = L.place(u + 34, o.a, o.b, k.pos.clone());
+              game.rig.yaw = Math.atan2(k.pos.x - t.x, k.pos.z - t.z);
+              game.rig.pitch = Math.atan2(t.y - k.pos.y, 34);
+              game.inp.throttle = 1;
+              const door = s.marks.find(m => m.role === 'door');
+              if (shoot && door.alive) s.strike(door, 9, game);
+              game.tick(1 / 60);
+              if (n > 60 * 9 && !shoot) break;
+            }
+            return { been, out: !g.aside && g.s > L.to - 70, u: g.along | 0, t: n / 60 };
+          };
+        return { shut: fly(false, 0), open: fly(true, 0), hidden: fly(false, 1) };
+      });
+      check(!ways.shut.out && (!ways.shut.been || ways.shut.u < 130 || ways.shut.u > 1700), `nobody gets past a shut door ${JSON.stringify(ways.shut)}`);
+      check(ways.open.out, `shot open, it leads through the mesa in ${ways.open.t.toFixed(1)} seconds`);
+      const hid = await page.evaluate(() => game.sand.gorge.ways[1].long < (game.sand.gorge.ways[1].to - game.sand.gorge.ways[1].from) * 0.75);
+      check(hid && ways.hidden.been && (ways.hidden.out || ways.hidden.u > 300), `the hidden way can be flown into, and is shorter ${JSON.stringify(ways.hidden)}`);
+
+      // what is out there does something: to the raiders too
+      const wild = await page.evaluate(() => {
+        const s = game.sand,
+          g = s.gorge,
+          k = game.skiff,
+          put = (at, a = 0, b = 9) => {
+            g.jump(at);
+            g.place(at, a, b, k.pos);
+            game.rig.yaw = k.yaw = g.at(at).yaw;
+            k.vel.set(-Math.sin(k.yaw) * 60, 0, -Math.cos(k.yaw) * 60);
+          },
+          go = n => {
+            for (let i = 0; i < n; i++) {
+              game.inp.throttle = 1;
+              game.tick(1 / 60);
+            }
+          };
+        game.goSand();
+        go(200);
+        // a tooth of the cavern's roof, let go over a raider
+        put(4100);
+        go(2);
+        const tooth = s.marks.find(m => m.role === 'tooth' && m.alive),
+          d = g.drops.find(q => q.gem && q.s > 4100),
+          r = s.raiders.list[0];
+        s.strike(tooth, 9, game);
+        for (let i = 0; i < 90 && d.t < 1.19; i++) {
+          r.s = d.s;
+          r.a = d.a;
+          game.tick(1 / 60);
+        }
+        go(4);
+        const left = r.left,
+          // a dust devil
+          w = s.wastes.devils[3];
+        k.boost = 0;
+        k.rollT = 0;
+        put(w.s - 12, w.a);
+        go(20);
+        const whirled = k.rollT > 0 && k.boost > 0;
+        // the tail comes down where the ship is making for
+        s.sting.reset();
+        put(1000);
+        let tail = false;
+        for (let i = 0; i < 200; i++) {
+          go(1);
+          tail ||= s.sting.tail.visible;
+        }
+        put(4600);
+        go(60);
+        return { left, whirled, tail, sky: game.world.fog.color.r };
+      });
+      check(wild.left === 2, `a tooth of the roof that is shot down takes the raider under it ${wild.left}`);
+      check(wild.whirled, 'a dust devil spins the ship and gives it boost');
+      check(wild.tail, 'the tail comes up out of the sand');
+      check(wild.sky < -1.8, `it is dark in the cavern ${wild.sky}`);
+
+      await key('w', false);
 
       // back to the rest of the game
       const after = await page.evaluate(() => {

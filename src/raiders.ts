@@ -18,8 +18,9 @@ import type { Prop, VFXPool } from './world';
 
 /** Their own speed when level with you, what a raider can take, and how long it is out of it. A raider ahead eases off and one behind
     presses on, so that there is always somebody to race: `rubber` is how much, in metres a second for each metre, from `lead` metres in
-    front of you, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still. */
-const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: 16, rubber: 0.3, most: [-34, 21], r2: 24 } as const;
+    front of you, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still, and
+    near the gate none of them waits as much as before. */
+const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: 16, rubber: 0.45, most: [-44, 21], r2: 24 } as const;
 const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
 const BURR = { n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
 const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
@@ -308,7 +309,7 @@ export class Raiders {
       const p = r.mark.pos;
       this.fx.puff(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), 0, rand(1, 5), 0, rand(0.5, 1), rand(0.7, 1.5), 0.2, 0.12, 0.28);
     } else {
-      const want = RAIDER.pace[r.i] + clamp((RAIDER.lead - gap) * RAIDER.rubber, RAIDER.most[0], RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0);
+      const want = RAIDER.pace[r.i] + clamp((RAIDER.lead - gap) * RAIDER.rubber, RAIDER.most[0] * (1 - 0.5 * smooth(7500, 8200, r.s)), RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0);
       r.v = damp(r.v, want, 2.2, dt);
       g.guide(r.s + r.v * 0.35, r.i, _g);
       let pull = 3.2;

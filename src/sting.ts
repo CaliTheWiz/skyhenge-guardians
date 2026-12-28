@@ -33,7 +33,7 @@ const SWIMS: readonly (readonly [from: number, to: number])[] = [
   [3080, 3700],
   [7560, 8440],
 ];
-const LINKS = 17,
+const LINKS = 23,
   EARLY = 1.75, // seconds before you get there that it comes up
   TAIL = { up: 0.95, hit: 1.2, stay: 2.1, end: 3.1 },
   CLAWS = { up: 1.05, shut: 1.3, stay: 2.1, end: 2.9 };
@@ -315,7 +315,7 @@ export class Sting {
     w.t += dt;
     const c = { ...g.at(w.s) };
     w.s += (over ? 60 : Math.max(40, k.speed + clamp((w.t < 3.4 ? 46 : 0) - gap, -26, 30))) * dt;
-    w.a = damp(w.a, Math.sin(w.t * 0.9) * c.w * 0.45, 1.6, dt);
+    w.a = damp(w.a, lerp(Math.sin(w.t * 0.9) * c.w * 0.4, clamp(g.a, -c.w, c.w), 0.6), 1.6, dt); // it comes most of the way to you
     const o = this.wave;
     o.visible = true;
     g.hump.s = w.s;
@@ -342,7 +342,7 @@ export class Sting {
       k.kick(1);
       this.dust(w.s, w.a, 10, 40, 40);
       this.audio.surge(8);
-      game.hud.call('RODE THE SCORPION', 'hot');
+      game.hud.call('RODE IT', 'hot');
     }
   }
 }

@@ -458,15 +458,36 @@ export class Gorge {
   private arrows() {
     const o = { a: 0, b: 0 },
       put = (lane: Lane, s: number, a: number, b: number) => this.darts.push({ lane, s, a, b });
+    // one at everything that has to be got past, and more to fill the open stretches between
+    const m = this.main,
+      must = [...this.logs.map(l => l.s - 3), ...this.drops.filter(d => !d.gem).map(d => d.s - 3), ...m.barriers.filter(w => !w.arch).map(w => w.s - 10)].sort((p, q) => p - q),
+      at: number[] = [];
+    for (const s of [...must, GATE - 20]) {
+      const from = at[at.length - 1] ?? 26,
+        n = Math.round((s - from) / 80);
+      for (let i = 1; i < n; i++) at.push(from + ((s - from) * i) / n);
+      if (s < GATE - 30 && s - from > 34) at.push(s);
+    }
+    // and one beside a needle that a straight line from one to the next would fly into
+    for (const p of m.pillars) {
+      if (p.kind === 'bone' || at.some(s => Math.abs(s - p.s) < 16)) continue;
+      const i = at.findIndex(s => s > p.s),
+        [s0, s1] = [at[i - 1], at[i]];
+      if (s0 === undefined || s1 === undefined) continue;
+      const a0 = this.guide(s0, -1, o).a,
+        a1 = this.guide(s1, -1, o).a;
+      if (Math.abs(lerp(a0, a1, (p.s - s0) / (s1 - s0)) - p.a) < p.r + 5) at.splice(i, 0, p.s);
+    }
     let was = 0;
-    for (let s = 112, k = 0; s < GATE - 60; s += 86, k++) {
+    for (const [k, s] of at.entries()) {
       if (s > SHAFT.s0 && s < SHAFT.s1 - 20) continue;
       this.guide(s, -1, o);
       const c = this.main.at(s),
         lift = c.cave || c.run < c.h ? 1.5 * Math.sin(k * 1.3) : 4 * Math.sin(k * 0.9),
-        a = clamp(o.a, was - 26, was + 26);
+        firm = must.some(q => Math.abs(q - s) < 45),
+        a = firm ? o.a : clamp(o.a, was - 26, was + 26);
       was = a;
-      put(this.main, s, a, clamp(o.b + (this.main.barriers.some(w => !w.arch && Math.abs(w.s - s) < 60) ? 0 : lift), 5, 20));
+      put(this.main, s, a, clamp(o.b + (firm ? 0 : lift), 5, 20));
     }
     for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += 44, k++) put(this.main, s, Math.sin(k * 1.4) * 9, 13);
     for (const L of this.ways)
@@ -514,9 +535,11 @@ export class Gorge {
       if (see(m, this.u, -HULL - 0.6)) return _h;
       const s = _h.s,
         a = _h.a,
-        b = _h.b;
+        b = _h.b,
+        door = this.door;
       for (const w of this.ways) {
-        if (s > w.from - 10 && s < w.from + 210 && see(w, s - w.from, -0.5)) return _h;
+        // nobody slips in behind a shut door
+        if (s > w.from - 10 && s < w.from + 210 && see(w, s - w.from, -0.5) && (w !== this.ways[0] || door.holes.length || _h.s < door.s - door.deep / 2 - HULL)) return _h;
         if (s > w.to - 210 && s < w.to + 10 && see(w, w.long - (w.to - s), -0.5)) return _h;
       }
       _h.lane = m;
@@ -814,6 +837,9 @@ export class Gorge {
         go = Math.min(go, 0);
         va = clamp((ca - a) * 3, -26, 26);
         vb = clamp((cb - b) * 3, -26, 26);
+        // and along it whatever the ship is doing, or one that keeps pushing would be there for good
+        a += clamp(ca - a, -13 * dt, 13 * dt);
+        b += clamp(cb - b, -13 * dt, 13 * dt);
       } else {
         a = ca;
         b = cb;

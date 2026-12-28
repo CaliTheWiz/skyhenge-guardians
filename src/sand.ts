@@ -21,7 +21,7 @@ import type { SandMark } from './types';
 const SOUTH = 2000, // everything past this belongs to it
   COUNT = 3.2, // seconds before the start: a lamp a second
   REACH = 7.2, // how near an arrow you have to pass
-  DOOR = 9, // what the door can take
+  DOOR = 6, // what the door can take
   SKIM = 5.6; // this low over the sand, the boost comes back
 const ORDER = ['1st', '2nd', '3rd', '4th'] as const;
 
@@ -183,7 +183,7 @@ export class Sandhenge {
     for (let k = 0; k < 60; k++) this.fx.shard(p.x + rand(-14, 14), p.y + rand(-10, 12), p.z + rand(-3, 3), rand(-26, 26), rand(-4, 26), rand(-26, 26), rand(1, 2.2), rand(0.6, 2.4), 0.8, 0.62, 0.42);
     for (let k = 0; k < 30; k++) this.fx.puff(p.x + rand(-14, 14), p.y + rand(-10, 10), p.z, rand(-14, 14), rand(-2, 8), rand(-14, 14), rand(0.6, 1.4), rand(2, 4), 0.86, 0.62, 0.36);
     game.rig.shake(0.7);
-    game.hud.call('THE DOOR IS OPEN', 'hot');
+    game.hud.call('DOOR OPEN', 'hot');
     fill(s, 1);
     s.kick(0.8);
     return true;
