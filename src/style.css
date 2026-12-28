@@ -1992,6 +1992,162 @@ body.skips.flying #past {
   text-shadow: none;
 }
 
+/* ---------- the Plane controls ---------- */
+/* the speed lever: a slanted slot with a handle that stays where it is put. --v is how far up it is */
+.lever {
+  position: absolute;
+  isolation: isolate;
+  width: 52px;
+  height: var(--tall);
+  --tall: 168px;
+  --knob: 30px;
+  display: none;
+}
+body.plane .lever {
+  display: block;
+}
+body.touch #thrust {
+  display: none !important; /* the thumb has the real one */
+}
+.lever::before,
+.lever::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 19px;
+  bottom: 0;
+  width: 14px;
+  border-radius: 9px 3px;
+}
+.lever::before {
+  top: 0;
+  border: 1.5px solid var(--edge);
+  background: rgb(var(--ink) / 0.4);
+}
+.lever::after {
+  height: calc(var(--knob) / 2 + var(--v, 0) * (var(--tall) - var(--knob)));
+  background: rgb(var(--tint) / 0.5);
+}
+.lever i {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--v, 0) * (var(--tall) - var(--knob)));
+  width: 52px;
+  height: var(--knob);
+  border: 2px solid rgb(var(--tint));
+  border-radius: 14px 5px;
+  background: rgb(var(--ink) / 0.6) linear-gradient(rgb(var(--tint) / 0.35), rgb(var(--tint) / 0.35));
+}
+.lever.hover i {
+  border-color: rgb(var(--gold));
+  background: rgb(var(--ink) / 0.6);
+}
+.lever b,
+.lever span {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  font: 11.5px/1 var(--text);
+  white-space: nowrap;
+}
+.lever b {
+  bottom: calc(100% + 5px);
+}
+.lever span {
+  top: calc(100% + 4px);
+  color: rgb(var(--gold));
+  opacity: 0;
+}
+.lever.hover span {
+  opacity: 1;
+}
+#lever {
+  left: calc(14px + var(--l));
+  bottom: calc(226px + var(--b)); /* over the resting stick */
+}
+/* a thumb that lands beside the handle still has it */
+#lever {
+  touch-action: none;
+}
+#lever > * {
+  pointer-events: none;
+}
+#thrust {
+  left: calc(clamp(18px, 2.3vw, 44px) + var(--l));
+  bottom: calc(48px + var(--b));
+  --tall: 128px;
+}
+/* a phone with a controller: over the gauges, which are along the bottom there */
+@media (max-width: 960px) {
+  #thrust {
+    left: calc(14px + var(--l));
+    bottom: calc(76px + var(--b));
+    --tall: 96px !important;
+  }
+}
+@media (max-width: 768px) and (orientation: portrait) {
+  #thrust {
+    bottom: calc(236px + var(--b));
+    --tall: 70px !important;
+  }
+  #lockHint.on ~ #thrust {
+    visibility: hidden; /* they share the one free place, and the line about sound goes at the first tap */
+  }
+}
+/* the shortest phones, upright: it stops under the messages */
+@media (max-height: 620px) and (orientation: portrait) {
+  #lever {
+    --tall: 106px;
+  }
+}
+/* one line of the menus is enough for two choices */
+.gfx.helm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+#tControls .gfx.helm {
+  margin-bottom: 0;
+}
+.how {
+  margin: 0 0 14px;
+  color: rgb(var(--soft));
+  font-size: 14px;
+}
+/* the empty space on the right is for swiping now, so no stick waits there */
+body.plane #aim:not(.on) {
+  display: none;
+}
+/* what a held bomb is locking on to: the corners turn and close in on it, and go solid once it has it */
+#quarry {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  overflow: visible;
+  visibility: hidden;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 1.5px rgb(var(--ink)));
+}
+#quarry.on {
+  visibility: visible;
+}
+#quarry path {
+  fill: none;
+  stroke: rgb(var(--line));
+  stroke-width: 2.4;
+}
+#quarry.sure {
+  opacity: 1;
+}
+#quarry.sure path {
+  stroke: rgb(var(--foe));
+  stroke-width: 4;
+}
+
 /* ---------- rotate hint ---------- */
 #rotate {
   position: fixed;
@@ -3353,6 +3509,17 @@ body.ready #fail.on {
   #stick:not(.on) {
     left: calc(74px + var(--pl));
     top: calc(100% - 96px - var(--b));
+  }
+  /* sideways there is no room over the stick, so the lever stands at the edge and the stick moves in */
+  .lever {
+    --tall: calc(100dvh - 142px - var(--t) - var(--b));
+  }
+  #lever {
+    left: var(--pl);
+    bottom: calc(24px + var(--b));
+  }
+  body.plane #stick:not(.on) {
+    left: calc(134px + var(--pl));
   }
   /* the computer's gauges, for a phone with a controller: in the corners the thumbs have left free */
   #dash {

@@ -69,7 +69,9 @@
         <g id="mark4"><path d="M10 10L19 19M54 10L45 19M10 54L19 45M54 54L45 45" /></g>
         <path class="lock" d="M3.5 45.8V55H12.7M60.5 18.2V9H51.3M3.5 18.2V9H12.7M60.5 45.8V55H51.3" />
       </svg>
+      <svg id="quarry" viewBox="-32 -32 64 64"><path d="M-22 -10V-22H-10M22 -10V-22H10M-22 10V22H-10M22 10V22H10" /></svg>
       <div id="lockHint" class="glass"></div>
+      <div id="thrust" class="lever"><b>SPEED</b><i></i><span>HOVER</span></div>
       <div id="calls"></div>
       <div id="toast"></div>
       <div id="dash">
@@ -129,11 +131,11 @@
           <h3>Controls</h3>
           <dl class="keys">
             <dt>Mouse</dt>
-            <dd>Look and aim</dd>
-            <dt>W A S D</dt>
-            <dd>Fly</dd>
-            <dt>E, Q</dt>
-            <dd>Up, down</dd>
+            <dd data-plane="Steer and aim">Look and aim</dd>
+            <dt data-plane="W, S">W A S D</dt>
+            <dd data-plane="Faster, slower">Fly</dd>
+            <dt data-plane="A, D">E, Q</dt>
+            <dd data-plane="Bank and turn">Up, down</dd>
             <dt>Left click</dt>
             <dd data-own="gun"></dd>
             <dt>Right click</dt>
@@ -145,9 +147,9 @@
           </dl>
           <dl class="thumbs">
             <dt>Left stick</dt>
-            <dd>Fly</dd>
-            <dt>Right stick</dt>
-            <dd>Look around</dd>
+            <dd data-plane="Steer; lever sets speed">Fly</dd>
+            <dt data-plane="Right side">Right stick</dt>
+            <dd data-plane="Swipe to dodge">Look around</dd>
             <dt>FIRE</dt>
             <dd data-own="gun" data-more="; slide to aim"></dd>
             <dt>BOMB</dt>
@@ -157,11 +159,11 @@
           </dl>
           <dl class="pads">
             <dt>Left stick</dt>
-            <dd>Fly</dd>
+            <dd data-plane="Steer">Fly</dd>
             <dt>Right stick</dt>
             <dd>Look and aim</dd>
             <dt>A, B</dt>
-            <dd>Up, down</dd>
+            <dd data-plane="Faster, slower">Up, down</dd>
             <dt>RT</dt>
             <dd data-own="gun"></dd>
             <dt>RB</dt>
@@ -242,23 +244,30 @@
             <div class="acts"><button id="learn" class="btn">Play the tutorial</button></div>
           </div>
           <div id="tControls" role="tabpanel" hidden>
+          <div class="gfx helm">
+            <span id="helmHelp">Control style</span>
+            <div role="radiogroup" aria-labelledby="helmHelp">
+              <button role="radio" data-k="classic">Classic</button><button role="radio" data-k="plane">Plane</button>
+            </div>
+          </div>
+          <p class="how" data-plane="Steer like a plane. You fly on at the speed you set, until you bring it down.">Move any way you like. Let go and you stop.</p>
           <dl class="keys">
-            <dt>Mouse</dt>
-            <dd>Look and aim</dd>
-            <dt>W A S D</dt>
-            <dd>Fly; W goes where you look. Each ship answers its own way</dd>
-            <dt>E, Q</dt>
-            <dd>Straight up, straight down</dd>
+            <dt data-plane="Mouse or arrows">Mouse</dt>
+            <dd data-plane="Steer">Look and aim</dd>
+            <dt data-plane="W, S">W A S D</dt>
+            <dd data-plane="Faster, slower; all the way down is a hover">Fly; W goes where you look. Each ship answers its own way</dd>
+            <dt data-plane="A, D">E, Q</dt>
+            <dd data-plane="Bank and turn">Straight up, straight down</dd>
             <dt>Wind columns</dt>
             <dd>Carry you up; dive to drop through</dd>
             <dt>Shift</dt>
             <dd>Boost, different on every ship</dd>
-            <dt>Shift with A or D</dt>
-            <dd>Drift, let go to burst</dd>
+            <dt data-plane="Space with an arrow">Shift with A or D</dt>
+            <dd data-plane="Dodge that way">Drift, let go to burst</dd>
             <dt>Left click</dt>
             <dd>Fire</dd>
             <dt>Right click or F</dt>
-            <dd>Hold to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
+            <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
             <dt>Space</dt>
             <dd>Your ship's move; timed right, it returns shots</dd>
             <dt>T</dt>
@@ -270,35 +279,35 @@
           </dl>
           <dl class="thumbs">
             <dt>Left stick</dt>
-            <dd>Fly; let go to stop. Each ship answers its own way</dd>
-            <dt>Right stick</dt>
-            <dd>Slide to turn without shooting; tap twice to face the next target</dd>
+            <dd data-plane="Steer: sideways banks and turns, up lifts the nose. Each ship answers its own way">Fly; let go to stop. Each ship answers its own way</dd>
+            <dt data-plane="Swipe on the right">Right stick</dt>
+            <dd data-plane="Dodge that way; tap twice to face the next target">Slide to turn without shooting; tap twice to face the next target</dd>
             <dt>FIRE</dt>
-            <dd>Hold to shoot, slide to turn and aim</dd>
+            <dd data-plane="Hold to shoot, slide to aim">Hold to shoot, slide to turn and aim</dd>
             <dt>Hold BOOST</dt>
-            <dd>Boost, and slide to steer; strafe hard to drift</dd>
+            <dd data-plane="Boost, and slide to aim">Boost, and slide to steer; strafe hard to drift</dd>
             <dt>Tap BOOST</dt>
             <dd>Your ship's move; timed right, it returns shots</dd>
             <dt>BOMB</dt>
-            <dd>Hold and slide to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
-            <dt>Wind columns</dt>
-            <dd>Carry you up; dive to drop through</dd>
+            <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold and slide to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
+            <dt data-plane="Lever">Wind columns</dt>
+            <dd data-plane="Sets your speed and stays there; all the way down is a hover">Carry you up; dive to drop through</dd>
           </dl>
           <dl class="pads">
             <dt>Left stick</dt>
-            <dd>Fly. Each ship answers its own way</dd>
+            <dd data-plane="Steer. Each ship answers its own way">Fly. Each ship answers its own way</dd>
             <dt>Right stick</dt>
             <dd>Look and aim; click it to face the next target</dd>
             <dt>RT</dt>
             <dd>Fire</dd>
             <dt>LT</dt>
-            <dd>Boost; push hard to the side to drift</dd>
+            <dd data-plane="Boost">Boost; push hard to the side to drift</dd>
             <dt>RB</dt>
-            <dd>Hold to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
+            <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
             <dt>LB</dt>
-            <dd>Your ship's move; timed right, it returns shots</dd>
+            <dd data-plane="Dodge the way the left stick points; timed right, it returns shots">Your ship's move; timed right, it returns shots</dd>
             <dt>A, B</dt>
-            <dd>Straight up, straight down</dd>
+            <dd data-plane="Faster, slower; all the way down is a hover">Straight up, straight down</dd>
             <dt>Y</dt>
             <dd>Turn to face the next target</dd>
             <dt>Menu</dt>
@@ -370,6 +379,12 @@
       <div class="card paused glass">
         <h2>Paused</h2>
         <p class="say" id="pauseSay">The clock is stopped.</p>
+        <div class="gfx helm">
+          <span id="helmPause">Control style</span>
+          <div role="radiogroup" aria-labelledby="helmPause">
+            <button role="radio" data-k="classic">Classic</button><button role="radio" data-k="plane">Plane</button>
+          </div>
+        </div>
         <label class="speed"
           ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span><span class="padded">Turning speed</span
           ><input id="lookSpeed" class="look" type="range" min="0.2" max="3" step="0.1" value="1"
@@ -477,6 +492,7 @@
     <div id="touch" aria-hidden="true">
       <div id="stickZone"></div>
       <div id="aimZone"></div>
+      <div id="lever" class="lever"><b>SPEED</b><i></i><span>HOVER</span></div>
       <button id="btnFire" tabindex="-1"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b>FIRE</b><span>AIM</span></button>
       <button id="btnBomb" class="nuke" tabindex="-1">
         <svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
