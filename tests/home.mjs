@@ -468,7 +468,7 @@ export default async ({ browser, url }) => {
       }),
       q = t.page,
       all = () => q.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k]) => /^skyhenge-(\d-)?(run|ship|levels|tunnel|runes|best|skins)$/.test(k)).sort()))),
-      where = () => q.evaluate(() => ({ stage: game.stage, state: game.state, below: game.below, on: game.tunnel.on, page: game.menu.page, tab: document.getElementById('title').dataset.tab, at: document.activeElement.id, dark: getComputedStyle(document.getElementById('dark')).opacity })),
+      where = () => q.evaluate(() => ({ stage: game.stage, state: game.state, below: game.below, on: game.tunnel.on, page: game.menu.page, tab: document.querySelector('#book > .tabs [aria-selected=true]').dataset.k, at: document.activeElement.id, dark: getComputedStyle(document.getElementById('dark')).opacity })),
       through = () =>
         q.evaluate(() => {
           const c = game.tunnel;

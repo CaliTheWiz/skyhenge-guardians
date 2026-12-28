@@ -39,7 +39,7 @@ import {
   len,
 } from './config';
 import { TIME, shieldGeometry } from './textures';
-import { AudioEngine } from './audio';
+import { AudioEngine, type Bus } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { Ghost } from './ghost';
@@ -63,7 +63,7 @@ import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
-import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
+import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
 import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -553,6 +553,8 @@ export class GameManager {
   private going: LevelId | null = null;
   /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
   private drill: 'home' | 'settings' | null = null;
+  /** The timer that silences the pause screen again after a volume was tried. */
+  private quiet = 0;
   /** Seconds since such a one came out into the open. */
   private drillT = 0;
   /** The ship this run won. */
@@ -892,7 +894,7 @@ export class GameManager {
     this.pad = new PadController(this);
     this.board = new LeaderboardService();
     this.progress = new Progress(saveSlot());
-    this.locker = new SkinLocker(this.progress.all, wasOne ? this.board.all.filter(r => !r.target && r.time !== null).map(r => r.ship) : []);
+    this.locker = new SkinLocker(this.progress.all, wasOne ? this.board.all.filter(r => r.time !== null).map(r => r.ship) : []);
     useSlot(saveSlot()); // from here on, what the board says about skins has been counted
     this.forge = new ForgeScreen({ screen: getEl('forge'), name: getEl('forgeName'), runes: getEl('forgeRunes'), list: getEl('forgeList') }, () => this.shop, (_, done) => {
       if (!done) return this.audio.empty();
@@ -1378,6 +1380,7 @@ export class GameManager {
         }
       });
     }
+    this.bindVolume();
     for (const e of document.querySelectorAll<HTMLElement>('.gfx button'))
       this.listenTo(e, 'click', () => {
         const k = SETTINGS.find(v => v === e.dataset.k);
@@ -1410,6 +1413,40 @@ export class GameManager {
     getEl('ghost').textContent = this.ghost.on ? 'Ghost: on' : 'Ghost: off';
     getEl('ghost').setAttribute('aria-pressed', String(this.ghost.on));
     getEl('ghostSay').textContent = this.ghost.story;
+  }
+  /** The volume sliders, on the pause screen and in the settings. */
+  private bindVolume() {
+    const buses: readonly Bus[] = ['music', 'effects'],
+      kept = load('skyhenge-volume', null) as Partial<Record<Bus, unknown>> | null,
+      sliders = [...document.querySelectorAll<HTMLInputElement>('.vol')],
+      fill = () => {
+        for (const e of sliders) {
+          const v = this.audio.volume[e.dataset.k as Bus];
+          e.value = String(v);
+          e.style.setProperty('--v', String(v));
+        }
+      };
+    for (const k of buses) {
+      const v = kept?.[k];
+      if (typeof v === 'number' && Number.isFinite(v)) this.audio.setVolume(k, v);
+    }
+    fill();
+    for (const e of sliders) {
+      const k = e.dataset.k as Bus;
+      this.listenTo(e, 'input', () => {
+        this.audio.setVolume(k, Number(e.value) || 0);
+        if (this.audio.muted) this.toggleMute(); // turning a volume means wanting to hear it
+        fill();
+        this.audio.suspend(false); // the pause screen is silent, except while you set this
+        this.audio.taste(k);
+        clearTimeout(this.quiet);
+        this.quiet = window.setTimeout(() => this.fsm.is(STATE.PAUSED) && this.audio.suspend(true), 1200);
+      });
+      this.listenTo(e, 'change', () => {
+        if (this.state !== STATE.TITLE) e.blur();
+        save('skyhenge-volume', this.audio.volume);
+      });
+    }
   }
   toggleMute() {
     this.audio.setMuted(!this.audio.muted);
@@ -2563,9 +2600,9 @@ export class GameManager {
     getEl('postMsg').textContent = '';
     getEl('post').hidden = !this.board.partOf(run); // nothing was finished, so there is no time to keep
   }
-  /** A line under the callsign. */
+  /** A line under the field that is up: a callsign, or on the menu the name of a save. */
   note(text: string) {
-    getEl('postMsg').textContent = text;
+    getEl(this.state === STATE.TITLE ? 'nameSay' : 'postMsg').textContent = text;
   }
   saveScore() {
     const run = this.run,

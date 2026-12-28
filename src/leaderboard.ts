@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / leaderboard.ts
    The fastest pilots, kept in this device's own storage. Nothing is sent anywhere.
    LeaderboardService holds the times. BoardPanel draws them. BestRun holds a save's fastest full clear. */
-import { BOARD, CHASSIS_CONFIGS, DEV_TARGETS, LEGS, fmtTime } from './config';
+import { BOARD, CHASSIS_CONFIGS, LEGS, TARGETS, fmtTime } from './config';
 import { keyOf, load, save, saveSlot } from './saves';
 import type { BestTimes, StoredRun, LeaderboardEntry, LegId, LegTimes, RunResult, SubmitResult } from './types';
 
@@ -31,7 +31,7 @@ export const runId = () => Date.now().toString(36) + '-' + Math.random().toStrin
 
 const seconds = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 /** Turns a stored row into a safe one: saved data can be old, edited or damaged. */
-const tidy = (row: Partial<StoredRun>, target = false): LeaderboardEntry => {
+const tidy = (row: Partial<StoredRun>): LeaderboardEntry => {
   const legs: LegTimes = {};
   for (const { id } of LEGS) {
     const t = seconds(row.legs?.[id]);
@@ -44,7 +44,6 @@ const tidy = (row: Partial<StoredRun>, target = false): LeaderboardEntry => {
     time: seconds(row.time_seconds),
     ship: row.chassis && Object.hasOwn(CHASSIS_CONFIGS, row.chassis) ? row.chassis : 'interceptor',
     at: Date.parse(row.created_at ?? '') || 0,
-    target,
     legs,
   };
 };
@@ -73,9 +72,8 @@ export class LeaderboardService {
   onChange(fn: () => void) {
     this.listeners.push(fn);
   }
-  /** Your runs together with the developer targets. */
   private gather() {
-    this.all = [...DEV_TARGETS.map((r, i) => tidy({ ...r, id: 'target-' + i }, true)), ...this.saved.map(r => tidy(r))];
+    this.all = this.saved.map(tidy);
   }
   /** One part of the board, fastest first, with only the best time of each pilot in each ship. */
   ranking(part: BoardId): Ranked[] {
@@ -215,7 +213,7 @@ export class BoardPanel {
       part.append(make('h3', name), list);
       return part;
     });
-    box.append(make('h2', 'Leaderboard'), row, ...this.lists, make('p', 'Best times on this device. DEV rows are targets.', 'note'));
+    box.append(make('h2', 'Leaderboard'), row, ...this.lists, make('p', 'Best times on this device, and the times to beat.', 'note'));
     board.onChange(() => {
       this.draw();
       this.show(board.part);
@@ -229,23 +227,37 @@ export class BoardPanel {
     this.box.scrollTop = 0;
   }
   private draw() {
-    PARTS.forEach(({ id }, i) =>
-      this.lists[i].querySelector('ol')!.replaceChildren(
-        ...this.board
-          .ranking(id)
-          .slice(0, BOARD.size)
-          .map((r, n) => this.row(r, n)),
-      ),
-    );
+    PARTS.forEach(({ id }, i) => {
+      const runs = this.board.ranking(id).slice(0, BOARD.size),
+        rows = runs.map((r, n) => ({ time: r.time, li: this.row(r, n) })),
+        // the main menu shows only the fastest of them, and the one just set
+        mine = runs.findIndex(r => r.run.id === this.board.mine);
+      rows.forEach(({ li }, n) => {
+        if (n === 0) li.classList.add('best');
+        if (n < 3) li.classList.add('top');
+        if (n === mine) li.classList.add('mine');
+      });
+      for (const t of TARGETS) rows.push({ time: id === 'game' ? t.time : t.legs[id], li: this.target(t, id, runs[0]?.time) });
+      // a run as fast as a target has beaten it, so it goes above: the sort leaves equal times in this order
+      this.lists[i].querySelector('ol')!.replaceChildren(...rows.sort((a, b) => a.time - b.time).map(r => r.li));
+    });
   }
   private row({ run, time }: Ranked, i: number) {
-    const li = make('li', '', `${run.id === this.board.mine ? 'mine ' : ''}${run.target ? 'target' : ''}`.trim());
+    const li = make('li');
     li.append(
       make('span', String(i + 1), 'rank'),
       make('span', run.name, 'name'),
       make('span', CHASSIS_CONFIGS[run.ship].name, 'badge'),
       make('b', fmtTime(time), 'time'),
     );
+    return li;
+  }
+  /** A time to beat. It has a coin in place of a rank, because it is nobody's run. */
+  private target(t: (typeof TARGETS)[number], id: BoardId, best = Infinity) {
+    const li = make('li', '', `target ${t.id}`),
+      time = id === 'game' ? t.time : t.legs[id],
+      won = best <= time;
+    li.append(make('i', '', 'coin'), make('span', t.name, 'name'), make('span', won ? 'Beaten' : 'Target', 'badge'), make('b', fmtTime(time), 'time'));
     return li;
   }
 }
