@@ -39,6 +39,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
@@ -138,6 +139,29 @@ and even a pause only cured it until the next tap on FIRE. Every touch event lis
 `bindFingers` in `src/touch.ts` checks what is held against that list each time, and whatever is missing has lifted. If the lift
 itself goes unreported, the next touch anywhere puts it right. FIRE and BOOST have no memory of their own: they are held while a
 finger in `held` is on them. Pointer events still work the same controls for a mouse or a pen. `touch` loses events on purpose, in every ship.
+
+### The Plane controls
+
+A second set of controls, off unless chosen on the pause screen or in the settings (`src/helm.ts`, numbers in `PLANE` in `src/config.ts`). It is on trial: Classic
+is what the game is built around, and none of this runs while it is on.
+
+- **One thumb flies and the other fights.** With Classic each thumb does half the flying, and on a phone the right one also has every button. Here the
+  left stick turns the ship, up is up, and the right thumb never has to steer.
+- **Sideways banks and turns together.** A stick that only rolled the ship would need a second push to turn, which is a lot to ask of a thumb.
+- **Speed is a lever that stays where it is put**, and all the way down is a hover. So the ship flies on with no thumb on the glass. The rule for Classic,
+  that a ship stops when the stick is let go, is not met here on purpose, and that is the main thing on trial. Both ends of the lever catch it.
+  A run starts at a hover, so that nobody is flown into a wall before they have found it.
+- **Sliding FIRE, BOOST or BOMB leans the view off the way the ship flies**, a little way, and it comes back afterwards. If it turned the ship, both thumbs would be steering.
+  Past the edge of that lean the ship comes round too, and in a hover it always does, which makes a hover the steady place to aim from.
+- **A swipe on the empty right side dodges that way**: the ship's own Space move, thrown to that side (`trick` with `to`). It may begin on the ship itself, even
+  left of the middle, while the other thumb flies. A slow slide there still looks round. The push of it (`hop`) is added on top of whatever the ship is doing, as the wind is,
+  because some ships would swallow it otherwise. It comes back in 55% of the usual time (`again`): with no sliding sideways or backing up it is the only way
+  out of a shot's path, and at the usual pace the test pilot lost to the Void Titan in the Shard and the Needle.
+- **A held bomb locks on** to what the crosshair has rested on for a moment, and keeps it while you look elsewhere. Stored charges still make it bigger, and a quick tap still
+  throws it straight. Only one thing is marked and only while the button is held, since the screen has to stay clear.
+- **A nose left a hair off level comes level.** Unattended, it would sink into the lava a minute later. A climb or a dive that was meant is left alone.
+- **Each ship keeps its nature in how it turns**: the Hammer is slow round and skids, the Shadow drifts wide, the Halo swings out, the Spark turns on the spot. Slides to the side and
+  backing up are gone, so the Halo and the Needle keep a part of theirs inside the turn (`slide`), and the Shard snaps shut when the lever comes down.
 
 ### Controllers
 

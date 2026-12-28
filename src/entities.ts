@@ -18,6 +18,7 @@ import {
   spring,
   wrapAngle,
   len,
+  PLANE,
 } from './config';
 import { CANYON, CRYSTALS, POSTS, WOOD } from './layout';
 import type { Foe } from './foes';
@@ -83,6 +84,8 @@ import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
+/** Which way a dodge goes. */
+const _side = new THREE.Vector3();
 const _white = new THREE.Color(1, 1, 1);
 
 /* =====================================================================
@@ -149,6 +152,8 @@ export class PlayerSkiff {
   side = 0;
   rise = 0;
   speed = 0;
+  /** Flown with the Plane controls, so the stick tips it right over. */
+  private banks = false;
   /** Forward speed a burst hands over on the next step. */
   shove = 0;
   /** The part of the vertical speed that comes from the up and down keys. */
@@ -157,6 +162,8 @@ export class PlayerSkiff {
   lift = 0;
   /** What the vent in the volcano adds to its speed. */
   private readonly gust = new THREE.Vector3();
+  /** What a dodge adds to its speed, dying away. */
+  private readonly hop = new THREE.Vector3();
   /** On its way down the volcano's vent, against what rises there; and for how long the sticks have been let go of in it. */
   diving = false;
   private idle = 0;
@@ -548,6 +555,7 @@ export class PlayerSkiff {
     this.g = this.world.ground(x, z, under);
     this.lift = 0;
     this.gust.set(0, 0, 0);
+    this.hop.set(0, 0, 0);
     this.diving = false;
     this.pos.set(x, this.g + CFG.hover, z);
     this.nose = this.slope = 0;
@@ -633,6 +641,11 @@ export class PlayerSkiff {
   get plated() {
     return this.st.drive === 'ram' && this.boosting && this.speed > 26;
   }
+  /** Seconds until the next Space move is ready. With the Plane controls it is the only way to get aside while facing something, so it
+      comes back sooner. */
+  get refit() {
+    return this.st.trickCool * (this.banks ? PLANE.again : 1);
+  }
   /** How near a shot has to be for the Space move to send it back. */
   get parry() {
     return this.st.parry + (this.st.trick === 'sling' ? this.lineMore : 0);
@@ -641,8 +654,9 @@ export class PlayerSkiff {
   get phased() {
     return this.phaseT > 0;
   }
-  /** The Space move. Each ship has its own, and all of them send a well-timed shot back. */
-  trick(dir: number, inp: FlightInput) {
+  /** The Space move. Each ship has its own, and all of them send a well-timed shot back. With `to`, right and up positive, it is a
+      dodge that way: the same move, thrown to that side. */
+  trick(dir: number, inp: FlightInput, to: { x: number; y: number } | null = null) {
     const st = this.st;
     if (this.tricks <= 0 || this.rollCd > 0 || this.dead) return false;
     this.tricks--;
@@ -652,13 +666,21 @@ export class PlayerSkiff {
     this.rollCd = 0.34;
     const C = Math.cos(this.yaw),
       S = Math.sin(this.yaw);
+    if (to) {
+      const c = Math.cos(inp.yaw),
+        n = Math.sin(inp.yaw),
+        sp = Math.sin(inp.pitch);
+      _side.set(c * to.x + n * sp * to.y, Math.cos(inp.pitch) * to.y, -n * to.x + c * sp * to.y);
+    }
     // only the Kestrel's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
     if (st.trick === 'roll') {
       // full roll with a sideways hop, shield bubble up
       this.rollT = CFG.rollTime;
       this.rollDir = dir;
-      this.vel.x -= C * dir * 66;
-      this.vel.z += S * dir * 66;
+      if (!to) {
+        this.vel.x -= C * dir * 66;
+        this.vel.z += S * dir * 66;
+      }
       this.bubble.raise();
       this.audio.roll();
     } else if (st.trick === 'bulwark') {
@@ -671,11 +693,20 @@ export class PlayerSkiff {
     else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
       // a short hop the way you are steering, up and down included
-      this.vel.addScaledVector(this.heading(inp), 74);
+      if (to) this.leap(_side);
+      else this.vel.addScaledVector(this.heading(inp), 74);
       this.rollCd = 0.17;
       this.onDart();
-    } else this.blink(inp);
+      return true;
+    } else this.blink(inp, to && _side);
+    if (to) this.leap(_side);
     return true;
+  }
+  /** Throws the ship that way for a moment, however it flies. */
+  private leap(d: THREE.Vector3) {
+    const { hop } = PLANE.ships[this.kind];
+    this.hop.addScaledVector(d, hop);
+    this.vel.addScaledVector(d, hop);
   }
   /** The way the keys are pushing, in the world. Straight ahead when they aren't. */
   private heading(inp: FlightInput) {
@@ -698,14 +729,15 @@ export class PlayerSkiff {
       this.pos.fromArray(q, i);
       this.hull = Math.max(this.hull, q[i + 3]);
     }
-    this.vel.multiplyScalar(0.6);
+    this.vel.sub(this.hop).multiplyScalar(0.6);
+    this.hop.set(0, 0, 0);
     this.climb = this.lift = 0;
     this.onRewind(q, Math.min(n, 20));
     this.pastN = 0; // those two seconds are spent
   }
   /** Jumps the way you are steering, or straight ahead, stopping short of rock. What stays behind keeps drawing fire. */
-  private blink(inp: FlightInput) {
-    const d = this.heading(inp),
+  private blink(inp: FlightInput, to: THREE.Vector3 | null) {
+    const d = to ?? this.heading(inp),
       p = this.pos,
       w = this.world;
     this.lure.copy(p);
@@ -722,7 +754,7 @@ export class PlayerSkiff {
       far = s;
     }
     p.addScaledVector(d, far);
-    this.vel.copy(d).multiplyScalar(Math.max(this.speed, 40));
+    if (!to) this.vel.copy(d).multiplyScalar(Math.max(this.speed, 40)); // dodging, it goes on the way it was flying
     this.speed = this.vel.length();
     this.climb = this.lift = 0;
     this.onBlink();
@@ -735,12 +767,14 @@ export class PlayerSkiff {
       p = this.pos,
       w = this.world,
       jet = st.trait === 'stoop',
+      plane = inp.plane, // the stick has turned the view already, and only the lever is thrust
       yaw = inp.yaw + this.veer, // turns the ship made itself count at once, before the camera has collected them
       S = Math.sin(yaw),
       C = Math.cos(yaw),
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch);
-    v.sub(this.gust);
+    v.sub(this.gust).sub(this.hop);
+    this.hop.multiplyScalar(Math.exp(-PLANE.fade * dt));
     v.y -= this.climb + this.lift - this.dipV; // the height keys and the wind act on the world, everything else on the view
     // forward (-S cp, sp, -C cp), right (C, 0, -S), up (S sp, cp, C sp)
     let f = -v.x * S * cp + v.y * sp - v.z * C * cp,
@@ -750,6 +784,7 @@ export class PlayerSkiff {
       f = Math.max(f, this.shove); // bursts lift forward speed instantly
       this.shove = 0;
     }
+    this.banks = plane;
     const lean = inp.steer;
     this.steer = damp(this.steer, lean, lean ? 11 : 9, dt);
     // drift state
@@ -792,7 +827,7 @@ export class PlayerSkiff {
     } // the Manta is out of phase for as long as the boost burns
     if (this.tricks < st.tricks) {
       this.trickT += dt;
-      if (this.trickT >= st.trickCool) {
+      if (this.trickT >= this.refit) {
         this.tricks++;
         this.trickT = 0;
       }
@@ -808,7 +843,7 @@ export class PlayerSkiff {
       // remembered for a moment, so that crossing the middle on the way from one side to the other is not letting go
       // (the thumb stick shapes each axis by itself, which makes a full push on the diagonal read as 0.83, hence the lift
       // there; straight along either axis it is exactly what the stick says)
-      push2 = inp.throttle * inp.throttle + inp.steer * inp.steer,
+      push2 = inp.throttle * inp.throttle + (plane ? 0 : inp.steer * inp.steer),
       far = push2 ? Math.min(1, Math.sqrt(push2) * (1 + 0.3 * ((2 * inp.throttle * inp.steer) / push2) ** 2)) : 0;
     if (far >= this.reach || far > 0.5) {
       this.reach = far;
@@ -816,14 +851,14 @@ export class PlayerSkiff {
     } else if ((this.reachT -= dt) <= 0) this.reach = far;
     const reach = this.reach;
     let wf = braking ? 0 : jet ? Math.max(0, inp.throttle) : inp.throttle * (inp.throttle < 0 ? st.ways[0] : 1),
-      ws = jet ? 0 : -inp.steer * st.ways[1],
+      ws = plane ? -inp.steer * st.ways[1] * PLANE.ships[this.kind].slide : jet ? 0 : -inp.steer * st.ways[1],
       wu = inp.lift * st.ways[2];
-    if (push && Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05 && !braking) wf = 1; // boost alone means go
+    if (push && (plane || Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05) && !braking) wf = 1; // boost alone means go
     if (jet) {
       top -= wf * sp * (wf * sp < 0 ? 24 : 6); // falls fast, climbs a little slower
       // the Kestrel: a sideways push banks it round instead of sliding it sideways
       const lean = Math.abs(this.steer);
-      if (lean > FLIGHT.bankDead)
+      if (lean > FLIGHT.bankDead && !plane)
         this.veer +=
           Math.sign(this.steer) * ((lean - FLIGHT.bankDead) / (1 - FLIGHT.bankDead)) * FLIGHT.bank * (this.boosting && !this.drift ? FLIGHT.bankBoost : 1) * dt;
       // banking never costs speed. Only the forward part of the stick is thrust, so a thumb that swings from forward to
@@ -911,7 +946,7 @@ export class PlayerSkiff {
       // is held, so a flick is a dart out and letting go is a dart home. A push that is held moves the station as well,
       // which is how it travels; then it rides closer in, so that stopping is not a long hop back
       this.roamT = reach > FLIGHT.roam[0] ? this.roamT + dt : 0;
-      const roam = push ? 1 : smooth(FLIGHT.roam[0], FLIGHT.roam[1], reach) * smooth(FLIGHT.roamHold[0], FLIGHT.roamHold[1], this.roamT),
+      const roam = push || (plane && reach > 0.02) ? 1 : smooth(FLIGHT.roam[0], FLIGHT.roam[1], reach) * smooth(FLIGHT.roamHold[0], FLIGHT.roamHold[1], this.roamT),
         arm = (FLIGHT.arm * (this.boosting ? FLIGHT.armBoost : 1) * (1 - FLIGHT.armRoam * roam) * Math.max(reach, 0.05) ** -0.35) / top, // the stick is soft near its middle, and this ship should not be
         df = clamp((wf * arm - this.leadF) * FLIGHT.snap, -FLIGHT.dart, FLIGHT.dart),
         ds = clamp((ws * arm - this.leadS) * FLIGHT.snap, -FLIGHT.dart, FLIGHT.dart);
@@ -991,7 +1026,7 @@ export class PlayerSkiff {
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
     v.z = -C * cp * f - S * s + C * sp * u;
-    v.add(this.gust);
+    v.add(this.gust).add(this.hop);
     // an open vent holds a ship that lets go in it: at full speed it is crossed in under half a second, too little to be carried
     const rest = far < 0.05 && !push && !braking,
       vent = rest ? w.ventAt(p.x, p.y, p.z) : null;
@@ -1264,7 +1299,7 @@ export class PlayerSkiff {
       slide = clamp(this.side / this.st.cruise, -1.4, 1.4);
     this.roll = damp(
       this.roll,
-      lat * 0.19 + (heel ? -slide * 0.34 : this.steer * (this.st.trait === 'stoop' ? FLIGHT.roll : 0.26)) + (this.drift ? Math.sign(this.steer) * 0.12 : 0),
+      lat * 0.19 + (this.banks ? this.steer * PLANE.ships[this.kind].bank : heel ? -slide * 0.34 : this.steer * (this.st.trait === 'stoop' ? FLIGHT.roll : 0.26)) + (this.drift ? Math.sign(this.steer) * 0.12 : 0),
       8,
       dt,
     );

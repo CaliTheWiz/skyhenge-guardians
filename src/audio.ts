@@ -1190,6 +1190,12 @@ export class AudioEngine {
       );
   }
   /** Bomb key with nothing to fire. */
+  /** A held bomb has locked on: two short notes, the second one ringing. */
+  locked() {
+    if (!this.ctx) return;
+    this.tone('triangle', 880, 880, 0.06, 0.12);
+    this.tone('sine', 1318, 1318, 0.28, 0.15, { at: 0.07, wet: 0.35 });
+  }
   empty() {
     if (this.ctx) this.tone('square', 150, 110, 0.09, 0.07);
   }
