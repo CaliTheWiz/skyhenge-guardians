@@ -260,7 +260,7 @@ export class Yard {
     };
   }
   done(gun: RGB, flex: (m: HullMotion) => void, mouth?: THREE.Object3D): Hull {
-    flex({ t: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, dt: 0 });
+    flex({ t: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: false, dt: 0 });
     this.group.updateMatrixWorld(true);
     const holo: Part[] = this.skin.map(m => [m.geometry, m.matrixWorld.clone()] as const);
     return { group: this.group, pods: this.pods, holo, gun, mouth, flex, dress: this.bake() };

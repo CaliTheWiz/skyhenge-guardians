@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / vents.ts
-   The volcanic vents: six stone chimneys on the canyon floor, one under every wind column. While the clouds are sealed each is
-   stopped with a carved plug that strains over the fire below. When the Sky Dragon goes free they blow open, and what comes
-   out of them carries a ship up to the clouds, where the wind column takes over. world.ts decides how hard they lift. */
+   Volcanic vents: five stone chimneys round the volcano, the one in the lava tunnel, and what comes up out of the crater. While the
+   clouds are sealed each chimney is stopped with a carved plug that strains over the fire below. volcano.ts stops the door at the
+   mountain's foot with the same slabs. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, hash2, len, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
@@ -16,8 +16,8 @@ const TALL = 10,
   FOOT = 9,
   LIP = 1.9, // width of the stone collar
   DOME = 3, // how far the plug bulges out of the mouth
-  WEDGES = 6,
   EMBERS = 46;
+export const WEDGES = 6;
 
 export interface Vent {
   readonly x: number;
@@ -31,12 +31,14 @@ export interface Vent {
   fuse: number;
   /** Seconds since the plug went. */
   since: number;
+  /** Which way it blows, if not up. */
+  readonly way?: THREE.Vector3;
   readonly plug: { p: Prop; home: THREE.Matrix4; v: THREE.Vector3; w: THREE.Vector3 }[];
 }
 
 /** One slab of the plug: a sixth of a dome with a hole in the middle for the keystone, for a mouth one metre wide. Its own
     origin is the middle of the dome, so all six are the same shape turned round. */
-const slab = () => {
+export const slab = () => {
   const b = new GeoBatch(seeded(61), SURFACE.obsidian.scale);
   b.patina = true;
   const half = Math.PI / WEDGES,
@@ -75,7 +77,7 @@ const slab = () => {
   return carveGeometry(b.build(), 0.025);
 };
 /** The keystone: a six-sided boss with a gold spike. */
-const keystone = () => {
+export const keystone = () => {
   const b = new GeoBatch(seeded(62), SURFACE.obsidian.scale);
   b.patina = true;
   b.add(cyl(0.2, 0.245, 0.2, 6), M(0, DOME / 12 - 0.02, 0, 0, Math.PI / 6), 0x3f3354);
@@ -97,17 +99,28 @@ export class Vents {
   private readonly u: Record<string, THREE.IUniform>;
   private shut = false;
 
-  /** `rock` and `stone` take the parts that never move, to be drawn with the rest of the canyon. */
-  constructor(scene: THREE.Scene, drafts: readonly Draft[], floor: (x: number, z: number) => number, rock: THREE.BufferGeometry[], stone: THREE.BufferGeometry[]) {
+  private rise: THREE.InstancedMesh | null = null;
+
+  /** `rock` and `stone` take the parts that never move, to be drawn with the rest of the canyon. Out of a crater's floor there is no
+      chimney and no plug, only what rises: `bare` says from what height, and how high. */
+  constructor(
+    scene: THREE.Scene,
+    drafts: readonly Draft[],
+    floor: (x: number, z: number) => number,
+    rock: THREE.BufferGeometry[],
+    stone: THREE.BufferGeometry[],
+    private readonly bare: { y: number; top: number } | null = null,
+  ) {
     const n = drafts.length,
       head = HEAD.replaceAll('COUNT', String(n)),
-      slabs = new PropBatch(scene, slab(), patinaMaterial('obsidian', { envMapIntensity: 1.9 }, OBSIDIAN, null, 'prop'), n * WEDGES, { shadow: true }),
-      keys = new PropBatch(scene, keystone(), slabs.mesh.material as THREE.Material, n, { shadow: true });
+      slabs = bare ? null : new PropBatch(scene, slab(), patinaMaterial('obsidian', { envMapIntensity: 1.9 }, OBSIDIAN, null, 'prop'), n * WEDGES, { shadow: true }),
+      keys = slabs && new PropBatch(scene, keystone(), slabs.mesh.material as THREE.Material, n, { shadow: true });
     this.u = { uTime: TIME, uStrain: { value: 0 }, uBlow: { value: new Array(n).fill(0) }, uSince: { value: new Array(n).fill(9) } };
     this.list = drafts.map((d, i) => {
-      const r = d.r + 1.5,
-        y = floor(d.x, d.z) + TALL,
+      const r = d.r + (bare ? 0 : 1.5),
+        y = bare ? bare.y : floor(d.x, d.z) + TALL,
         v: Vent = { x: d.x, z: d.z, r, y, blow: 0, fuse: Infinity, since: 9, plug: [] };
+      if (!slabs || !keys) return v;
       for (let k = 0; k <= WEDGES; k++) {
         const p = (k < WEDGES ? slabs : keys).add();
         v.plug.push({ p, home: M(d.x, y + 0.35, d.z, 0, (k / WEDGES) * TAU + i, 0, r, 12), v: new THREE.Vector3(), w: new THREE.Vector3() });
@@ -115,9 +128,11 @@ export class Vents {
       this.chimney(v, i, floor, rock, stone);
       return v;
     });
-    this.runes(scene, head);
-    this.throats(scene, head);
-    this.column(scene, head);
+    if (!bare) {
+      this.runes(scene, head);
+      this.throats(scene, head);
+    }
+    this.rise = this.column(scene, head);
     this.embers(scene, head);
     this.set(true);
   }
@@ -276,7 +291,7 @@ export class Vents {
   private column(scene: THREE.Scene, head: string) {
     const geo = new THREE.CylinderGeometry(1, 1, 1, 44, 14, true);
     geo.translate(0, 0.5, 0);
-    this.each(
+    return this.each(
       geo,
       new THREE.ShaderMaterial({
         transparent: true,
@@ -345,8 +360,13 @@ export class Vents {
       }),
       scene,
       2,
-      v => M(v.x, v.y - 0.8, v.z, 0, 0, 0, v.r, CFG.seaY + 7 - v.y, v.r),
+      v => M(v.x, v.y - 0.8, v.z, 0, 0, 0, v.r, (this.bare ? this.bare.top : CFG.seaY + 7) - v.y, v.r),
     );
+  }
+  /** Cuts what rises off at a height, for whatever sits on it. */
+  cap(top: number) {
+    this.list.forEach((v, i) => this.rise!.setMatrixAt(i, M(v.x, v.y - 0.8, v.z, 0, 0, 0, v.r, Math.max(top - v.y, 1), v.r)));
+    this.rise!.instanceMatrix.needsUpdate = true;
   }
   /** Embers: spat out of the cracks in fits while the vent is plugged, streaming up it once it is open. */
   private embers(scene: THREE.Scene, head: string) {
@@ -376,7 +396,7 @@ export class Vents {
           varying vec2 vP;
           varying vec3 vC;
           void main(){
-            float b=uBlow[int(aSeed.x+.5)], open=step(.02,b), tall=${CFG.seaY.toFixed(1)}-aAt.y;
+            float b=uBlow[int(aSeed.x+.5)], open=step(.02,b), tall=${(this.bare ? Math.min(this.bare.top, 90) : CFG.seaY).toFixed(1)}-aAt.y;
             // plugged: each crack spits by turns, harder as the strain grows
             float crack=floor(aSeed.y*${WEDGES}.), ca=(crack+.5)/${WEDGES}.*6.28318+aSeed.x;
             float beat=fract(uTime*(.32+uStrain*.9)+h21(vec2(crack,aSeed.x)));
@@ -429,6 +449,10 @@ export class Vents {
   /** The plugged vent within `far` metres of a point, if there is one. */
   plugged(p: THREE.Vector3, far: number) {
     return this.list.find(v => !v.blow && v.fuse === Infinity && len(v.x - p.x, v.y - p.y, v.z - p.z) < far) ?? null;
+  }
+  /** Whether a point is this close to one of them. */
+  near(p: THREE.Vector3, far: number) {
+    return this.list.some(v => len(v.x - p.x, v.y - p.y, v.z - p.z) < far);
   }
   /** Stops them all, or opens them all, at once. */
   set(open: boolean) {

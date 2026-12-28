@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / engines.ts
-   What each ship sounds like while it flies and while it boosts. Every ship is a different instrument, not one engine at six
-   pitches: a turbine, millstones, blown hollow stone, a singing bowl, a charged coil and a bowed string.
+   What each ship sounds like while it flies and while it boosts. Every ship is a different instrument, not one engine at seven
+   pitches: a turbine, millstones, blown hollow stone, a singing bowl, a charged coil, a bowed string
+   and wind with bits missing.
 
    A phone's speaker plays almost nothing under about 300 Hz, so what tells a ship apart always sits above that. The low notes
    are only for headphones and big speakers. */
@@ -314,9 +315,32 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
       b.to(rosin.gain, 0.004 + s.go * 0.035 + s.hold * 0.02, 0.05);
     };
   },
+  /** Shard: no engine either. It is moving air with bits missing: a low, soft breath that keeps dropping out and coming back, never
+      in a beat, as if the sound were in pieces too. Nothing in it is a note, and it is nearly silent until it is falling fast.
+      The boost is the same wind, nearer and with more of it gone. */
+  shard(b) {
+    const breath = b.gain(0, b.out),
+      torn = b.gain(0.5, breath),
+      air = b.filt('bandpass', 420, 0.8, torn),
+      deep = b.gain(0, b.out),
+      drop = b.gain(0, b.out),
+      ripped = b.gain(0.5, drop),
+      gale = b.filt('bandpass', 560, 0.7, ripped);
+    b.hiss([air, b.filt('lowpass', 150, 0.8, deep), gale]);
+    // what tears it: noise so slow that it is only a hand on the volume
+    b.hiss([b.filt('lowpass', 3, 0.7, b.gain(14, torn.gain))], b.noise, 0.9);
+    b.hiss([b.filt('lowpass', 7, 0.7, b.gain(9, ripped.gain))], b.noise, 0.8);
+    return (s, up) => {
+      b.to(air.frequency, 340 + s.go * 330 + s.wound * 120 + up * 30, 0.12);
+      b.to(breath.gain, 0.023 + s.go * 0.25 + s.rush * 0.03, 0.12);
+      b.to(deep.gain, 0.09 + s.go * 0.24 + s.hold * 0.1);
+      b.to(gale.frequency, 480 + s.go * 380);
+      b.to(drop.gain, s.hold * 0.17, s.hold ? 0.1 : 0.12);
+    };
+  },
 };
 /** How much of the ordinary rush of wind each ship lets you hear over itself. */
-const WIND: Record<ChassisId, number> = { interceptor: 0.1, vanguard: 0.16, phantom: 0.02, orrery: 0.12, dragonfly: 0.14, needle: 0.22 };
+const WIND: Record<ChassisId, number> = { interceptor: 0.1, vanguard: 0.16, phantom: 0.02, orrery: 0.12, dragonfly: 0.14, needle: 0.22, shard: 0.12 };
 
 /** The ship you are flying, as a sound. Only one is ever plugged in, and changing ship crossfades to the next. */
 export class Engines {

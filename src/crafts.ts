@@ -11,6 +11,7 @@ import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides } from './yard';
 import { hammerCraft } from './hammer';
 import { needleCraft } from './needle';
+import { shardCraft } from './shard';
 import { sparkCraft } from './spark';
 import type { GeoBatch } from './world';
 import type { ChassisId, Hull, HullMaterials } from './types';
@@ -292,4 +293,5 @@ export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   orrery,
   dragonfly: sparkCraft,
   needle: needleCraft,
+  shard: shardCraft,
 };

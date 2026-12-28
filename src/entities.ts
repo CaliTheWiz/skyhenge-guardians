@@ -19,7 +19,7 @@ import {
   wrapAngle,
   len,
 } from './config';
-import { CANYON, CRYSTALS, POSTS } from './layout';
+import { CANYON, CRYSTALS, POSTS, WOOD } from './layout';
 import type { Foe } from './foes';
 import {
   SURFACE,
@@ -58,6 +58,7 @@ import type {
   Cue,
   DroneKit,
   FlightInput,
+  FoxMark,
   Hull,
   HullMaterials,
   HullMotion,
@@ -96,7 +97,7 @@ export class PlayerSkiff {
   view: THREE.Vector3;
   viewYaw: number;
   /** Turns the hull for looking at on the start menu. The game sets it; it is still in flight. */
-  stand: { yaw: number; lean(q: THREE.Quaternion): void } | null = null;
+  stand: { yaw: number; readonly shown: boolean; lean(q: THREE.Quaternion): void } | null = null;
   ahead: number;
   vel: THREE.Vector3;
   muzzle: THREE.Vector3[];
@@ -132,7 +133,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: false };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -154,6 +155,11 @@ export class PlayerSkiff {
   climb = 0;
   /** And the part that comes from riding a wind column. */
   lift = 0;
+  /** What the vent in the volcano adds to its speed. */
+  private readonly gust = new THREE.Vector3();
+  /** On its way down the volcano's vent, against what rises there; and for how long the sticks have been let go of in it. */
+  diving = false;
+  private idle = 0;
   accel = 0;
   scrape = 0;
   boost = 0;
@@ -271,6 +277,18 @@ export class PlayerSkiff {
   /** The Needle's Space move: seconds of whirl left, and how far round its lines have come. */
   slingT = 0;
   slingA = 0;
+  /** The Shard: how far apart it has come, 0 to 1, which way it is falling in its own view, how long the stick has been let
+      go, and how far into a plunge it is. `loose` is `apart` as it is drawn. */
+  apart = 0;
+  loose = 0;
+  slack = 0;
+  plunge = 0;
+  readonly fall = new THREE.Vector3();
+  /** It snapped shut, from how far apart, and whether it was plunging. */
+  onSnap: (k: number, plunged: boolean) => void = () => {};
+  /** How many of its pieces are out, thrown at something. */
+  flung = 0;
+  onSwirl: () => void = () => {};
   /** The Needle's gun: needles fired since the trigger was last pulled. */
   run = 0;
   onScrape: (nx: number, nz: number, speed: number, force: number) => void = () => {};
@@ -307,6 +325,7 @@ export class PlayerSkiff {
       orrery: CRAFTS.orrery(mats),
       dragonfly: CRAFTS.dragonfly(mats),
       needle: CRAFTS.needle(mats),
+      shard: CRAFTS.shard(mats),
     };
     for (const b of Object.values(this.bodies)) this.root.add(b.group);
     this.decoy = new THREE.Mesh(weld(this.bodies.phantom.holo, ['position', 'normal', 'aBary']), hologramMaterial(this.decoyU));
@@ -474,6 +493,7 @@ export class PlayerSkiff {
     if (!h) {
       h = RELICS[kind](this.mats);
       this.relics.set(kind, h);
+      h.group.visible = false; // home asks for some only for their shape
       this.root.add(h.group);
     }
     return h;
@@ -512,7 +532,7 @@ export class PlayerSkiff {
     this.boost = this.st.cell;
     this.hull = this.st.hull;
     this.tricks = this.st.tricks;
-    this.trickT = this.phaseT = this.parryT = this.slingT = this.rollT = this.burst = this.charge = this.spool = this.revs = this.veer = 0;
+    this.trickT = this.phaseT = this.parryT = this.slingT = this.rollT = this.burst = this.charge = this.spool = this.revs = this.veer = this.apart = this.slack = this.plunge = 0;
     this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
     this.leadF = this.leadS = this.roamT = this.pastN = this.fireT = 0;
     this.lead.set(0, 0, 0);
@@ -527,6 +547,8 @@ export class PlayerSkiff {
     this.vel.set(0, 0, 0);
     this.g = this.world.ground(x, z, under);
     this.lift = 0;
+    this.gust.set(0, 0, 0);
+    this.diving = false;
     this.pos.set(x, this.g + CFG.hover, z);
     this.nose = this.slope = 0;
     this.fwd = 0;
@@ -545,7 +567,7 @@ export class PlayerSkiff {
     this.veer = 0;
     this.revs = 0;
     this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
-    this.leadF = this.leadS = this.roamT = 0;
+    this.leadF = this.leadS = this.roamT = this.apart = this.loose = this.slack = this.plunge = 0;
     this.lead.set(0, 0, 0);
     this.reach = this.reachT = 0;
     this.pastN = 0;
@@ -645,7 +667,8 @@ export class PlayerSkiff {
       this.slingT = CFG.slingTime;
       this.slingA = 0;
       this.onSling();
-    } else if (st.trick === 'rewind') this.rewind();
+    } else if (st.trick === 'swirl') this.onSwirl();
+    else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
       // a short hop the way you are steering, up and down included
       this.vel.addScaledVector(this.heading(inp), 74);
@@ -717,6 +740,7 @@ export class PlayerSkiff {
       C = Math.cos(yaw),
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch);
+    v.sub(this.gust);
     v.y -= this.climb + this.lift - this.dipV; // the height keys and the wind act on the world, everything else on the view
     // forward (-S cp, sp, -C cp), right (C, 0, -S), up (S sp, cp, C sp)
     let f = -v.x * S * cp + v.y * sp - v.z * C * cp,
@@ -730,7 +754,7 @@ export class PlayerSkiff {
     this.steer = damp(this.steer, lean, lean ? 11 : 9, dt);
     // drift state
     const leaning = Math.abs(lean) > (inp.analog ? (this.drift ? TOUCH.drift * 0.45 : TOUCH.drift) : 0.1); // a thumb leans on purpose before it drifts
-    if (!this.drift && inp.boost && leaning && this.speed > 15 && st.trait !== 'station') {
+    if (!this.drift && inp.boost && leaning && this.speed > 15 && st.trait !== 'station' && st.trait !== 'fall') {
       this.drift = true;
       this.charge = 0;
     }
@@ -812,6 +836,28 @@ export class PlayerSkiff {
         [ahead, across, slow] = FLIGHT.spin;
       this.spool = clamp(this.spool + dt * ((wf > 0.5 && this.speed > 18 ? ahead : ws ? across : slow) - Math.min(turn, 4) * 0.22), 0, 1);
       top += this.spool * 26;
+    } else if (st.trait === 'fall') {
+      // the Shard: it falls the way it is pushed, and a fall gathers. Its boost falls at the crosshair whatever the stick
+      // says, which then only bends it
+      if (this.boosting) {
+        this.plunge = Math.min(1, this.plunge + dt / FLIGHT.plunge);
+        wf = 1;
+        ws *= FLIGHT.bend;
+        wu *= FLIGHT.bend;
+        top = lerp(st.cruise, st.boost, this.plunge);
+      } else this.plunge = Math.max(0, this.plunge - dt / FLIGHT.plunge);
+      const want = len(wf, ws, wu);
+      if (want > 0.05) {
+        const same = (wf * this.fall.x + ws * this.fall.y + wu * this.fall.z) / want;
+        if (same < FLIGHT.swerve) this.apart *= lerp(1, FLIGHT.kept, Math.min(1, this.apart * 2)); // a new fall
+        this.fall.set(wf, ws, wu).divideScalar(want);
+        if (this.speed > 8) this.apart = Math.min(1, this.apart + (dt / FLIGHT.gather) * (this.boosting ? 2 : clamp(want, 0.3, 1)));
+        this.slack = 0;
+      } else if ((this.slack += dt) > FLIGHT.slack && this.apart) {
+        if (this.apart > CFG.snapFrom) this.onSnap((this.apart - CFG.snapFrom) / (1 - CFG.snapFrom), this.plunge > 0.35);
+        this.apart = this.plunge = 0;
+      }
+      if (!push) top *= lerp(FLIGHT.fall[0], FLIGHT.fall[1], this.apart);
     }
     this.look = yaw;
     top *= this.ease;
@@ -898,14 +944,34 @@ export class PlayerSkiff {
       }
       this.spool = Math.min(1, this.spool + (Math.abs(s - s0) / st.cruise) * FLIGHT.wind * (want ? 1 : 0));
       u = damp(u, 0, grip, dt);
+    } else if (st.trait === 'fall') {
+      const k = !wf && !ws ? FLIGHT.halted : this.burst > 0 ? 5 : this.boosting ? st.surge : st.thrust;
+      f = damp(f, wf, k, dt);
+      s = damp(s, ws, k, dt);
+      u = damp(u, 0, grip, dt);
     } else {
       f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : braking ? FLIGHT.brake : wf > 0 ? st.thrust : wf < 0 ? st.thrust * 1.2 : st.coast, dt);
       s = damp(s, ws, grip, dt);
       u = damp(u, 0, grip, dt);
     }
-    this.climb = damp(this.climb, wu, 5, dt);
+    this.climb = damp(this.climb, wu, st.trait === 'fall' && !wu ? FLIGHT.halted : 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
       sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
+    // Inside the volcano it carries a ship along the vent, round its bends. One that means to go down it is let down instead, all the
+    // way out at the door: once it has set off against the stream it only has to keep going, whichever way the next bend points it.
+    // Letting go, or turning to go up, puts it back in the stream
+    const vents = w.airways,
+      flow = vents && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
+      strong = flow.length();
+    if (strong > 1) {
+      const along = ((-S * cp * wf + C * ws) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws) * flow.z) / strong;
+      this.idle = Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 1 && !braking ? this.idle + dt : 0;
+      if (along < -8) this.diving = true;
+      else if (along > 8 || this.idle > 0.3) this.diving = false;
+      if (this.diving) flow.multiplyScalar(-0.45);
+    } else this.diving = false;
+    this.gust.lerp(flow, 1 - Math.exp(-(strong > 1 ? 3.4 : 2) * dt));
+    if (strong > 1) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     if (st.trait === 'flywheel') {
@@ -917,7 +983,7 @@ export class PlayerSkiff {
     }
     this.accel = damp(this.accel, (f - f0) / dt, 8, dt);
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
-    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel') {
+    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel' && st.trait !== 'fall') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
       f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80));
     }
@@ -925,8 +991,10 @@ export class PlayerSkiff {
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
     v.z = -C * cp * f - S * s + C * sp * u;
+    v.add(this.gust);
     // an open vent holds a ship that lets go in it: at full speed it is crossed in under half a second, too little to be carried
-    const vent = far < 0.05 && !push && !braking ? w.ventAt(p.x, p.y, p.z) : null;
+    const rest = far < 0.05 && !push && !braking,
+      vent = rest ? w.ventAt(p.x, p.y, p.z) : null;
     if (vent) {
       const x = vent.x - p.x,
         z = vent.z - p.z,
@@ -934,6 +1002,18 @@ export class PlayerSkiff {
         pull = Math.min(d * 1.6, 16) / d;
       v.x = damp(v.x, x * pull, 7, dt);
       v.z = damp(v.z, z * pull, 7, dt);
+    }
+    // and the crater draws in a ship that comes down at it steeply, so that the mouth need not be hit dead centre
+    const mouth = vents?.mouth;
+    if (mouth && mouth.blow > 0.35 && !w.cave?.has(p.z) && wf * sp + wu < -8 && wf * sp + wu < -0.6 * len(wf, ws, wu) && p.y > mouth.y - 8 && p.y < 32) {
+      const x = mouth.x - p.x,
+        z = mouth.z - p.z,
+        d = len(x, z) || 1,
+        pull = Math.min(d * 1.8, 20) / d;
+      if (d < 30) {
+        v.x = damp(v.x, x * pull, 5, dt);
+        v.z = damp(v.z, z * pull, 5, dt);
+      }
     }
     // the hull swings round to follow the view
     this.yawRate = clamp(wrapAngle(yaw - this.yaw) * 13, -9, 9);
@@ -947,13 +1027,22 @@ export class PlayerSkiff {
       this.slope = damp(this.slope, 0, 7, dt);
       return this.after(dt, S, C, sp, cp);
     }
+    const way = vents ? w.peak.inside(p.x, p.y, p.z, 6) : -1;
+    if (vents && way > w.peak.door) {
+      p.y += v.y * dt;
+      this.g = vents.hold(this, way, rest, dt);
+      this.slope = damp(this.slope, 0, 7, dt);
+      return this.after(dt, S, C, sp, cp);
+    }
     // soft wall at the edge of the archipelago
-    const cz = p.z - CFG.middle,
-      R = len(p.x, cz);
-    if (R > CFG.bounds) {
+    const wood = w.wood?.on,
+      cz = p.z - (wood ? WOOD.z : CFG.middle),
+      R = len(p.x, cz),
+      wall = wood ? WOOD.wall : CFG.bounds;
+    if (R > wall) {
       const nx = p.x / R,
         nz = cz / R,
-        o = R - CFG.bounds;
+        o = R - wall;
       v.x -= nx * o * 7 * dt;
       v.z -= nz * o * 7 * dt;
       const vn = v.x * nx + v.z * nz;
@@ -977,6 +1066,7 @@ export class PlayerSkiff {
     v.y = Math.min(v.y, Math.max((w.lid - p.y) * 4, -20));
     p.y += v.y * dt;
     this.underside();
+    this.mountain();
     if (p.y < g0 + 0.9) {
       p.y = g0 + 0.9;
       if (v.y < 0) v.y = 0;
@@ -1064,7 +1154,7 @@ export class PlayerSkiff {
     const w = this.world,
       p = this.pos,
       v = this.vel;
-    for (const isl of w.islands) {
+    for (const isl of w.wood?.on ? [] : w.islands) {
       if (!isl.hole) continue;
       const dx = p.x - isl.x,
         dz = p.z - isl.z,
@@ -1095,6 +1185,18 @@ export class PlayerSkiff {
     this.repel(nx / L, -1 / L, nz / L, 0.3);
     if (this.climb > 0) this.climb = Math.min(this.climb, Math.max(v.y, 0));
     if (this.lift > 0) this.lift = Math.min(this.lift, Math.max(v.y, 0));
+  }
+  /** The volcano: its flanks, the inside of its crater, and the stones round its door. */
+  private mountain() {
+    const { peak } = this.world,
+      p = this.pos;
+    if (!peak.has(p.x, p.y, p.z)) return;
+    const room = peak.gap(p.x, p.y, p.z);
+    if (room >= 1.8) return;
+    const n = peak.normal(p.x, p.y, p.z, _v3);
+    p.addScaledVector(n, Math.min(1.8 - room, 2.4));
+    this.repel(n.x, n.y, n.z, 0.3);
+    if (n.y < 0 && this.lift > 0) this.lift = Math.min(this.lift, Math.max(this.vel.y, 0));
   }
   /** A great ring is solid stone all the way round, apart from its broken crown. */
   sunGate() {
@@ -1229,6 +1331,10 @@ export class PlayerSkiff {
     m.rise = damp(m.rise, clamp(this.vel.y / 38, -1, 1), 5, dt);
     m.side = slide;
     m.push = damp(m.push, clamp(this.accel / 60, -1, 1), 6, dt);
+    m.apart = this.loose = damp(this.loose, this.apart, this.apart < this.loose ? 26 : 9, dt); // it drifts apart and slams shut
+    m.swirl = this.st.trick === 'swirl' && this.parryT > 0 ? damp(m.swirl, 1, 24, dt) : 0; // out in a burst, and back all at once
+    m.flung = this.flung;
+    m.shown = !!this.stand?.shown;
     this.body.flex(m);
     const g0 = this.g;
     this.project();
@@ -1969,7 +2075,7 @@ export class SentinelSquad {
     this.orbM = {} as Record<ShotLook, THREE.InstancedMesh>;
     const skin = shotMaterial();
     for (const k of LOOKS) {
-      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), skin, ORBS));
+      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), SHOTS[k].mat?.() ?? skin, ORBS));
       tintsOf(m);
       m.instanceMatrix.array.fill(0);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -2041,7 +2147,7 @@ export class SentinelSquad {
   launch(
     from: THREE.Vector3,
     aim: THREE.Vector3,
-    src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore,
+    src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | FoxMark,
     dmg = CFG.orbDamage,
     look: ShotLook = 'orb',
   ) {
@@ -2142,7 +2248,7 @@ export class SentinelSquad {
         if (o.dst && o.dst.alive) {
           _v1.copy(o.dst.pos).sub(o.p);
           const L = _v1.length();
-          if (L < (o.dst.kind === 'core' ? o.dst.rad : o.dst.kind === 'part' || o.dst.kind === 'node' ? 6 : 3.4)) {
+          if (L < (o.dst.kind === 'core' ? o.dst.rad : o.dst.kind === 'part' || o.dst.kind === 'node' || o.dst.kind === 'fox' ? 6 : 3.4)) {
             o.life = 0;
             game.returnHit(o.dst, o);
             continue;
@@ -2210,7 +2316,7 @@ export class SentinelSquad {
         game.parried(o);
         continue;
       }
-      if (D < 1.9 && !(skiff.safe > 0)) {
+      if (D < lerp(1.9, CFG.slim, skiff.apart) && !(skiff.safe > 0)) {
         o.life = 0;
         game.orbHit(o);
         continue;
@@ -2218,6 +2324,7 @@ export class SentinelSquad {
       if (D < o.near) o.near = D;
       else if (o.near < 6.5 && !o.passed) {
         o.passed = true;
+        if (o.near < 2.4 && skiff.apart > 0.3) game.slipped(o); // it went between the pieces
         game.closeCall();
       }
       const miss =

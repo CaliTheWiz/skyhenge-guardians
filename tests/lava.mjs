@@ -2,7 +2,7 @@
    upright. The pictures (shots/lava-*.png) show the warning and the burn: look at them, at phone size. */
 import { check, fingers, openGame, shot } from './lib.mjs';
 
-const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark' };
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' };
 // the numbers the game is meant to keep, repeated here so that a change to them is a change someone meant
 const LAVA = -128,
   WARN = 12,

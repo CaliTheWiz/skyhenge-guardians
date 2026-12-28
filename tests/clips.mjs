@@ -22,7 +22,7 @@ const out = path.join(SHOTS, process.env.CLIP_OUT ?? 'clips'),
   [W, H] = (process.env.CLIP_SIZE ?? '844x390').split('x').map(Number),
   takes = process.env.CLIP_CLOSE ? ['far', 'close'] : ['far'],
   CHARGES = Number(process.env.CLIP_CHARGES) || 0,
-  SECONDS = { orrery: 8.2, phantom: 5.2, interceptor: 3.2, vanguard: 3.4, dragonfly: 2.6, needle: 3.6 };
+  SECONDS = { orrery: 8.2, phantom: 5.2, interceptor: 3.2, vanguard: 3.4, dragonfly: 2.6, needle: 3.6, shard: 2.6 };
 /** The close take: the camera leaves the ship, goes part of the way and watches the bomb from there. */
 const closeUp = () => {
   const c = game.camera,

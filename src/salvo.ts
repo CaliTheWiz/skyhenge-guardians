@@ -365,6 +365,20 @@ interface Splinter {
   dur: number;
   far: number;
 }
+/** A cut in the air, left by the Shard: a run of points drawn in white light, which comes apart into its colours along `side`. */
+interface Cut {
+  readonly pts: readonly THREE.Vector3[];
+  readonly side: THREE.Vector3;
+  /** Seconds before it shows, how old it is, and how long it lasts. */
+  wait: number;
+  t: number;
+  dur: number;
+  wide: number;
+  /** How far apart its colours end up. */
+  gap: number;
+}
+/** White light split: one end, the middle, and the other end. What the Shard's lines are drawn in. */
+export const SPLIT = [[0.08, 1.15, 1.65], [1.3, 1.25, 1.5], [1.7, 0.18, 0.9]] as const;
 const FALL = 26;
 
 export class Salvo {
@@ -377,6 +391,7 @@ export class Salvo {
   private lumps: Lump[] = [];
   private splinters: Splinter[] = [];
   private rays: Ray[] = [];
+  private cuts: Cut[] = [];
   private t = 0;
   /** The Orrery's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
   readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0, forks: Array.from({ length: 3 }, () => new THREE.Vector3()), forked: 0 };
@@ -396,6 +411,7 @@ export class Salvo {
     this.lumps = [];
     this.splinters = [];
     this.rays = [];
+    this.cuts = [];
     this.beam.on = false;
     this.beam.forked = 0;
   }
@@ -623,6 +639,32 @@ export class Salvo {
     }
   }
 
+  /* cuts */
+  /** The air is sliced: `count` straight cuts right across a ball of radius `r`, no two at the same angle. */
+  cleave(at: THREE.Vector3, r: number, count: number, dur = 0.3) {
+    for (let i = 0; i < count; i++) {
+      _c.set(rand(-1, 1), rand(-0.6, 0.6), rand(-1, 1)).normalize();
+      _b.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).cross(_c).normalize();
+      _a.copy(at).addScaledVector(_b, rand(-0.55, 0.55) * r);
+      const far = r * rand(0.7, 1.15);
+      this.cuts.push({ pts: [-1, -0.45, 0.45, 1].map(k => _a.clone().addScaledVector(_c, far * k)), side: _b.clone(), wait: i * 0.018, t: 0, dur: dur * rand(0.8, 1.2), wide: clamp(r * 0.03, 0.1, 0.4), gap: clamp(r * 0.1, 0.25, 1.6) });
+    }
+  }
+  /** A jagged hole torn in the air, facing along `n`. */
+  tear(at: THREE.Vector3, n: THREE.Vector3, r: number, wait: number, dur: number) {
+    _b.set(n.z, 0, -n.x);
+    if (_b.lengthSq() < 1e-4) _b.set(1, 0, 0);
+    _b.normalize();
+    _a.crossVectors(n, _b);
+    const turn = rand(TAU),
+      rim = Array.from({ length: 9 }, (_, i) => {
+        const a = turn + ((i + rand(-0.3, 0.3)) / 9) * TAU,
+          k = r * (i % 2 ? rand(0.62, 0.8) : rand(1, 1.3));
+        return at.clone().addScaledVector(_b, Math.cos(a) * k).addScaledVector(_a, Math.sin(a) * k);
+      }),
+      side = new THREE.Vector3().copy(_b).multiplyScalar(Math.cos(turn)).addScaledVector(_a, Math.sin(turn));
+    this.cuts.push({ pts: [...rim, rim[0]], side, wait, t: 0, dur, wide: 0.17, gap: r * 0.16 });
+  }
   /** Everything here that is a line. `trails` is called in the middle, for the seekers to draw theirs. */
   update(dt: number, trails: (r: Ribbons) => void) {
     const R = this.ribbons;
@@ -679,6 +721,21 @@ export class Salvo {
         R.to(s.p.x + s.d.x * d, s.p.y + s.d.y * d, s.p.z + s.d.z * d, 0.6 * (1 - k), 0.12, 1.3, 1.35, 1, lit);
       }
       R.end();
+    }
+    this.cuts = this.cuts.filter(c => (c.wait -= dt) > 0 || (c.t += dt) < c.dur);
+    for (const c of this.cuts) {
+      if (c.wait > 0) continue;
+      const k = c.t / c.dur,
+        lit = 1 - smooth(0.4, 1, k),
+        out = 1 - (1 - k) ** 3, // the colours jump apart, then drift
+        end = c.pts.length - 1,
+        ring = c.pts[0] === c.pts[end];
+      SPLIT.forEach(([r, g, b], n) => {
+        const o = (n - 1) * c.gap * out;
+        R.start();
+        c.pts.forEach((p, i) => R.to(p.x + c.side.x * o, p.y + c.side.y * o, p.z + c.side.z * o, c.wide * (1 - k * 0.6) * (ring || (i && i < end) ? 1 : 0.1), r, g, b, 1, lit));
+        R.end();
+      });
     }
     R.finish();
   }
