@@ -1195,7 +1195,11 @@ body.pad :is(.btn, .ship.on):focus::before {
   font-size: 15px;
   line-height: 1.15;
 }
-/* one still to be won: its outline is faint and a padlock hangs on it */
+/* one still to be won: a question mark, and not a word about it */
+.mystery :is(.stats, #skins, #kit),
+#say:empty {
+  display: none;
+}
 .lock {
   display: none;
   flex: none;
@@ -1206,13 +1210,13 @@ body.pad :is(.btn, .ship.on):focus::before {
 .locked .lock {
   display: block;
 }
-.ship .lock {
-  position: absolute;
-  left: calc(50% + 9px);
-  top: 8px;
-}
 .ship.locked .glyph {
-  opacity: 0.45;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.ship.locked:not(.on) .glyph {
+  opacity: 0.6;
 }
 .stats {
   display: grid;
@@ -1540,7 +1544,9 @@ body.pad .slot:focus {
   stroke-linejoin: round;
 }
 .skin.locked .glyph {
-  opacity: 0.5;
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
 }
 .skin[aria-checked='true'] {
   border-color: rgb(var(--tint));
@@ -2598,12 +2604,6 @@ body.ready #fail.on {
   .ship .glyph {
     width: 27px;
     height: 23px;
-  }
-  .ship .lock {
-    left: calc(50% + 7px);
-    top: 5px;
-    width: 13px;
-    height: 13px;
   }
   .ship strong {
     font-size: clamp(9.5px, 2.8vw, 11px); /* six names in a row on the narrowest phones */
