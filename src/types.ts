@@ -589,6 +589,19 @@ export interface HullMotion {
   side: number;
   push: number;
 }
+/** What a ship is doing, for its sound. All run 0 to 1, though speed can go a little over. */
+export type Throttle = {
+  /** Speed whichever way it is going, against its speed in a boost. */
+  go: number;
+  /** 1 while the boost is held. */
+  hold: number;
+  /** The kick from a speed ring or a drift. */
+  rush: number;
+  /** A drift filling up. */
+  wound: number;
+  /** The Halo's spin. */
+  spin: number;
+};
 export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: number };
 export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };
 export type Orbit = { R: number; h: number };

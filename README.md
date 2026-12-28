@@ -81,6 +81,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
+| `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
 | `src/main.ts` | The game loop, HUD and menus |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
