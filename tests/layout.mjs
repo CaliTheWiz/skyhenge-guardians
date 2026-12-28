@@ -150,6 +150,7 @@ export default async ({ browser, url }) => {
       await look(tab);
     }
     await turn(() => (game.menu.back(), game.menu.open('credits')), 'credits', 0.2);
+    await turn(() => (game.menu.back(), game.menu.open('style')), 'style');
     await turn(() => (game.menu.back(), game.menu.open('collection')), 'ships', 0.2);
     await page.click('#shelf > .tabs [data-k="skins"]');
     await look('skins');

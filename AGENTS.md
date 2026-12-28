@@ -143,14 +143,17 @@ finger in `held` is on them. Pointer events still work the same controls for a m
 
 ### The Plane controls
 
-A second set of controls, an optional setting: on the pause screen, and under Controls in the settings (`src/helm.ts`, numbers in `PLANE` in `src/config.ts`).
-Classic is the default and what the game is built around, and none of this runs while it is on.
+A second set of controls, an optional setting (`src/helm.ts`, numbers in `PLANE` in `src/config.ts`).
+Classic is the default and what the game is built around, and none of this runs while it is on. The main menu has a row for it that names the style in use, because nobody
+looks for this in the settings before they have flown; it opens a page (`pStyle`) with a line on how each one flies. The pause screen and the settings have the same switch.
 
 - **One thumb flies and the other fights.** With Classic each thumb does half the flying, and on a phone the right one also has every button. Here the
   left stick turns the ship, up is up, and the right thumb never has to steer.
 - **Sideways banks and turns together.** A stick that only rolled the ship would need a second push to turn, which is a lot to ask of a thumb.
 - **Speed is a lever that stays where it is put**, and all the way down is a hover. So the ship flies on with no thumb on the glass. The rule for Classic,
   that a ship stops when the stick is let go, is not met here on purpose. Both ends of the lever catch it.
+  It stands over FIRE at the right edge: the left thumb is busy steering all the time, the right one only when there is something to shoot. A finger belongs to what it came
+  down on until it lifts, so pulling the lever down past FIRE doesn't shoot, and a landing just beside it (`#lever u`) takes the lever and is no dodge. Its name is on the handle, where it needs no room.
   A run starts at a hover, so that nobody is flown into a wall before they have found it.
 - **Sliding FIRE, BOOST or BOMB leans the view off the way the ship flies**, a little way, and it comes back afterwards. If it turned the ship, both thumbs would be steering.
   Past the edge of that lean the ship comes round too, and in a hover it always does, which makes a hover the steady place to aim from.
