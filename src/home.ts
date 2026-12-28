@@ -9,7 +9,7 @@ import { CRACK, FLEET, FORGE, ISLANDS, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { PANE, Portals } from './portals';
 import { Primer } from './primer';
-import { WAY } from './progress';
+import { WAY, aside } from './progress';
 import { carved } from './runes';
 import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
@@ -77,7 +77,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { crack: true } | null;
+export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { mirror: true } | { crack: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   /** The middle of it. */
@@ -93,6 +93,8 @@ interface Stand {
   readonly spirit: THREE.Sprite;
   /** It is won, so it can be flown into. */
   won: boolean;
+  /** Not to be seen at all: it is won off the way, and nothing here gives that away. */
+  secret: boolean;
   /** The one that is there now has feet, so it is on the seat and not over it. */
   stood: boolean;
   /** Dark stone in its shape: the ship until it is won, and its creature while you fly it without having that. */
@@ -213,6 +215,7 @@ export class Home {
         hull: null,
         worn: [],
         won: false,
+        secret: false,
         stood: false,
         idols: {},
         spirit: this.spirit(ship, mine),
@@ -470,9 +473,12 @@ export class Home {
       const own = s.ship === this.flying,
         look: Skin = own !== (skins.of(s.ship) === 'relic') ? 'relic' : 'craft';
       s.won = won.has(s.ship);
+      s.secret = !s.won && aside(s.ship);
+      s.spot.visible = !s.secret;
       s.stood = s.ship === 'shard' && look === 'relic';
       s.seat.scale.setScalar(s.stood ? STOOD.size : SIZE);
       s.spirit.visible = s.won && skins.has(s.ship);
+      if (s.secret) continue;
       if (!s.won || (own && !skins.has(s.ship))) {
         s.idols[look] ??= this.idol(s, look);
         s.idols[look].visible = true;
@@ -616,6 +622,7 @@ export class Home {
     this.aimed = null;
     let least = 18;
     for (const s of this.stands) {
+      if (s.secret) continue;
       const d = s.at.distanceTo(p),
         on = (s.at.x - p.x) * look.x + (s.at.y - p.y) * look.y + (s.at.z - p.z) * look.z,
         miss = Math.sqrt(Math.max(0, d * d - on * on)),
@@ -627,6 +634,7 @@ export class Home {
     if (this.aimed) return { ship: this.aimed.ship, won: this.aimed.won, own: this.aimed.ship === this.flying };
     ask(this.hearth, 0, 60, { forge: true });
     ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
+    if (this.stray.mood === 'glass') ask(this.stray.mirror.group.position, 0, 110, { mirror: true });
     if (this.stray.crack.open) ask(this.stray.crack.group.position, 0, 90, { crack: true });
     for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
