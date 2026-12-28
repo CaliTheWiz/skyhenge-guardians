@@ -665,7 +665,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     bars: [0.9, 0.38, 0.75],
     kit: [
       ['Loose pieces', 'Throws two pieces of itself that cut through enemies and fly back'],
-      ['Broken sky', 'Breaks the air open and holds what is inside until it slams shut'],
+      ['Shatter', 'Breaks the air open and holds what is inside until it slams shut'],
       ['Fly apart', 'Bursts into a storm of pieces that cuts what is near and sends shots back'],
       ['Plunge', 'Falls at the crosshair faster and faster, and snaps shut twice as hard'],
     ],
@@ -690,7 +690,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     dmg: 1.65,
     bolt: [1, 1],
     bomb: 'rift',
-    bombName: 'Broken sky',
+    bombName: 'Shatter',
     bombCool: 14.5,
     trick: 'swirl',
     trickName: 'Fly apart',

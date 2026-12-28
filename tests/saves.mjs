@@ -289,7 +289,7 @@ const three = async (browser, url) => {
   check(/blocks saving/.test(await p.evaluate(() => document.getElementById('savesSay').textContent)), 'says so when the browser keeps nothing');
   await p.tap('#pSaves .back');
   await p.tap('#newGame');
-  check((await p.locator('#ships .locked').count()) === 5, 'a first game starts with one ship');
+  check((await p.locator('#ships .locked').count()) === 6, 'a first game starts with one ship');
   await p.tap('#launch');
   await run(p, 5);
   await p.evaluate(() => game.shatter(game.crystals.list[2]));
@@ -322,7 +322,7 @@ const first = async (browser, url) => {
   await page.keyboard.press('Enter');
   check((await page.isDisabled('#loadGame')) && !(await page.isVisible('#goOn')), 'first time: nothing to load or continue');
   await page.click('#newGame');
-  check((await locked('#ships .ship')) === 5 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and five locked ships, with its skin locked too');
+  check((await locked('#ships .ship')) === 6 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and six locked ships, with its skin locked too');
   await page.click('#skinRelic');
   check(/preview/.test(await text('say')), 'first time: a locked skin can be tried on in the menu');
   await page.click('#launch');
@@ -347,7 +347,7 @@ const first = async (browser, url) => {
   check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: beating the game opens the ships and the skin of the one that did it');
   await page.click('#pHangar .back');
   await page.click('#newGame');
-  check((await locked('#ships .ship')) === 5, 'first time: a second save starts over with the Arrow, as not every skin is won');
+  check((await locked('#ships .ship')) === 6, 'first time: a second save starts over with the Arrow, as not every skin is won');
   // a run that only gets through the first half counts there alone
   await page.evaluate(() => {
     game.menu.hangar(1);
