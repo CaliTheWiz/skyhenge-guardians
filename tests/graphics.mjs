@@ -60,14 +60,14 @@ export default async ({ browser, url }) => {
   await page.waitForFunction(() => window.game);
   s = await now(page);
   check(s.on === 'high' && s.wide === wide.high && s.ticked === 'high,high', 'it is still on after closing the game');
-  await page.tap('#tabHelp');
-  await page.tap('#help [data-k="auto"]');
+  await page.evaluate(() => game.menu.open('settings'));
+  await page.tap('#tOptions [data-k="auto"]');
   s = await now(page);
-  check(s.on === 'auto' && s.wide === auto && s.tier === 0, 'Auto can be tapped on the start menu, and starts afresh');
+  check(s.on === 'auto' && s.wide === auto && s.tier === 0, 'Auto can be tapped in the settings, and starts afresh');
 
   // small pictures are enough to find something missing, and quick to draw
   await page.setViewportSize({ width: 240, height: 420 });
-  await page.evaluate(() => (game.toTitle(), game.openPanel(false), game.resize()));
+  await page.evaluate(() => (game.toTitle(), game.resize()));
   for (const [name, view] of Object.entries(VIEWS)) {
     const r = await page.evaluate(view => {
       if (view) {

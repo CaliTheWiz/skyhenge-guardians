@@ -1,7 +1,8 @@
 /* SKYHENGE GUARDIANS / progress.ts
    What a save has won: the levels beaten in it and how fast, and the ships and the home that come with them. */
 import { CHASSIS_IDS } from './config';
-import { SLOTS, keepRun, keepShip, keepTunnel, keyOf, load, save, savedRun, savedShip, useSlot } from './saves';
+import { OLD_BEST } from './leaderboard';
+import { SLOTS, canSave, keepRun, keepShip, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
 import type { ChassisId, LevelId, SaveSlot } from './types';
 
 /** The ship a new save starts with, unless another may be chosen (see `starters`). */
@@ -9,7 +10,9 @@ export const FIRST: ChassisId = 'interceptor';
 /** The levels in the order they open. Beating one wins its ship. A level goes in here once it can be played. */
 export const LEVELS: readonly { id: LevelId; wins: ChassisId }[] = [{ id: 'skyhenge', wins: 'phantom' }];
 
-const has = (key: string) => {
+/** Left by the intro there used to be. */
+const STORY = 'skyhenge-story',
+  has = (key: string) => {
     try {
       return localStorage.getItem(key) !== null;
     } catch {
@@ -28,9 +31,9 @@ const has = (key: string) => {
     const t = (load(keyOf('best', n), null) as { time?: unknown } | null)?.time;
     return isTime(t) ? { skyhenge: t } : {};
   };
-/** A save from before ships had to be won keeps every ship and skin it had. Save 1 also counts as one if this device has
+/** Whether a save has been played. One from before ships had to be won keeps every ship and skin it had. Save 1 also counts as one if this device has
     seen the intro, which is all that a player who never changed ship or broke a crystal leaves behind. */
-const older = (n: SaveSlot) => savedShip(n) !== null || savedRun(n) !== null || has(keyOf('best', n)) || earned(n).length > 0 || (n === 1 && has('skyhenge-story'));
+export const inUse = (n: SaveSlot) => savedShip(n) !== null || savedRun(n) !== null || has(keyOf('best', n)) || earned(n).length > 0 || (n === 1 && has(STORY));
 
 type Times = Partial<Record<LevelId, number>>;
 /** What is kept under `levels`. */
@@ -43,7 +46,14 @@ export interface Won {
   /** The fastest full clear of each level, in seconds. A run that was continued has none. */
   readonly times: Times;
 }
+// a browser that blocks storage still counts what is won until the page closes
+const held = new Map<SaveSlot, Won>();
+const keep = (n: SaveSlot, won: Won) => {
+  held.set(n, won);
+  save(keyOf('levels', n), won);
+};
 const read = (n: SaveSlot): Won | null => {
+  if (!canSave) return held.get(n) ?? null;
   const d = load(keyOf('levels', n), null) as { all?: unknown; first?: unknown; beaten?: unknown; times?: unknown } | null;
   if (typeof d !== 'object' || d === null) return null;
   const { beaten } = d,
@@ -56,10 +66,15 @@ const read = (n: SaveSlot): Won | null => {
   return { all: d.all === true, first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST, beaten: LEVELS.map(l => l.id).filter(id => Array.isArray(beaten) && beaten.includes(id)), times };
 };
 /** What a save has won, whether or not it has been opened since levels were first counted. */
-export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: older(n), first: FIRST, beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
+export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
 /** Whether a save with this in it can fly a ship. A ship is only held back while there is a level to win it in: until the
     others are built, theirs come along with the first. */
 const opens = (w: Won, k: ChassisId) => w.all || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
+/** The ships a save can fly. */
+export const shipsIn = (n: SaveSlot): readonly ChassisId[] => {
+  const w = wonIn(n);
+  return CHASSIS_IDS.filter(k => opens(w, k));
+};
 /** Every ship and every skin has been won in it. */
 const complete = (n: SaveSlot) => {
   const w = wonIn(n);
@@ -67,6 +82,21 @@ const complete = (n: SaveSlot) => {
 };
 /** The ships a new save may start with: the Arrow, or any of them once one save on this device has everything. */
 export const starters = (): readonly ChassisId[] => (SLOTS.some(complete) ? CHASSIS_IDS : [FIRST]);
+/** Whether new games would be back to one ship without this save. */
+export const opensAll = (n: SaveSlot) => complete(n) && !SLOTS.some(m => m !== n && complete(m));
+/** Empties a save. If it was the one in use, another that has been played takes its place. */
+export const dropSave = (n: SaveSlot) => {
+  keepRun(null, n);
+  keepTunnel(false, n);
+  held.delete(n);
+  for (const key of [...(['ship', 'skins', 'best', 'levels', 'tunnel', 'runes'] as const).map(name => keyOf(name, n)), ...(n === 1 ? [STORY, OLD_BEST] : [])])
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* storage blocked: there is nothing to remove */
+    }
+  if (n === saveSlot()) useSlot(SLOTS.find(inUse) ?? 1);
+};
 /** Begins a save again from nothing, with one ship and no skins, and makes it the save in use. What was in it is gone. */
 export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
   const first = starters().includes(ship) ? ship : FIRST;
@@ -79,18 +109,16 @@ export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
     } catch {
       /* storage blocked: there is nothing to remove */
     }
-  save(keyOf('levels', n), { all: false, first, beaten: [], times: {} } satisfies Won);
+  keep(n, { all: false, first, beaten: [], times: {} });
   keepShip(first);
 };
 
 export class Progress {
   private won: Won;
-  private readonly key: string;
 
-  constructor(slot: SaveSlot) {
-    this.key = keyOf('levels', slot);
+  constructor(private readonly slot: SaveSlot) {
     this.won = wonIn(slot);
-    if (!read(slot)) this.keep();
+    if (!read(slot)) keep(slot, this.won);
   }
   /** Every ship and every skin is open, as they were when this save was begun. */
   get all() {
@@ -118,10 +146,7 @@ export class Progress {
       was = this.time(id),
       best = time !== null && (was === null || time < was) ? { [id]: +time.toFixed(2) } : {};
     this.won = { ...won, beaten: first ? [...won.beaten, id] : won.beaten, times: { ...won.times, ...best } };
-    this.keep();
+    keep(this.slot, this.won);
     return first;
-  }
-  private keep() {
-    save(this.key, this.won);
   }
 }

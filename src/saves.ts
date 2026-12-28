@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / saves.ts
-   Three saves, kept in this device's own storage. Each has its own run in progress, ship, skins and best time. The score
-   board and the settings belong to the device and are shared by all three. */
+   Three saves, kept in this device's own storage. Each has its own run in progress, ship, skins and best time. The
+   leaderboard and the settings belong to the device and are shared by all three. */
 import { CHASSIS_CONFIGS } from './config';
 import { CANYON, CRYSTALS } from './layout';
 import type { ChassisId, RunSave, RunStage, SaveCard, SaveSlot } from './types';
@@ -98,25 +98,23 @@ export const savedRun = (n = slot): RunSave | null => {
   if (!canSave) return held.get(n) ?? null;
   const d = load(keyOf('run', n), null);
   if (!isRun(d)) return null;
-  const { ship, at, broken, score, left, spent, flow } = d;
-  return { ship, at, broken, score, left, spent, flow };
+  const { ship, at, broken, score, left, spent, flow, canyon } = d;
+  return { ship, at, broken, score, left, spent, flow, canyon: positive(canyon) && canyon > 0 ? canyon : null };
 };
 /** Keeps a run, or with null forgets the one there is. */
-export const keepRun = (run: RunSave | null) => {
-  held.set(slot, run && { ...run });
+export const keepRun = (run: RunSave | null, n = slot) => {
+  held.set(n, run && { ...run });
   try {
-    if (run) localStorage.setItem(keyOf('run'), JSON.stringify({ map: MAP, ...run }));
-    else localStorage.removeItem(keyOf('run'));
+    if (run) localStorage.setItem(keyOf('run', n), JSON.stringify({ map: MAP, ...run }));
+    else localStorage.removeItem(keyOf('run', n));
   } catch {
     /* storage blocked or full */
   }
 };
 
-/** What the Pick a save screen says about one. */
+/** What the Load game screen says about one. */
 export const saveCard = (n: SaveSlot): SaveCard => {
   const run = savedRun(n),
-    ship = run?.ship ?? savedShip(n),
-    best = (load(keyOf('best', n), null) as { time?: unknown } | null)?.time,
-    skins = (load(keyOf('skins', n), null) as { earned?: unknown } | null)?.earned;
-  return { run, ship, best: positive(best) && best > 0 ? best : null, skins: Array.isArray(skins) ? skins.filter(isChassis).length : 0 };
+    best = (load(keyOf('best', n), null) as { time?: unknown } | null)?.time;
+  return { run, ship: run?.ship ?? savedShip(n), best: positive(best) && best > 0 ? best : null };
 };

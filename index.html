@@ -78,42 +78,132 @@
       </div>
     </div>
 
-    <section id="title" class="screen on">
-      <div class="in">
-        <div class="hero">
-          <h1 id="mark" class="logo" aria-label="Skyhenge Guardians"><b>SKYHENGE</b><i>GUARDIAN<em>S</em></i></h1>
-          <p>Break the crystals, free the Sky Dragon, then face the Void Titan.</p>
-          <div id="ships" role="radiogroup" aria-label="Choose a ship"></div>
-          <div id="about" aria-live="polite">
-            <span id="say"></span>
-            <div class="stats"><em>Speed</em><i id="barSpeed"></i><em>Armor</em><i id="barArmor"></i><em>Agility</em><i id="barAgility"></i></div>
+    <!-- the start menu: one page at a time over the same scene. menu.ts turns the pages. The empty .view on a page is where the ship shows -->
+    <section id="title" class="screen on" data-page="tap">
+      <div id="pTap" class="page">
+        <h1 class="logo" aria-label="Skyhenge Guardians"><b>SKYHENGE</b><i>GUARDIAN<em>S</em></i></h1>
+        <div class="view"></div>
+        <button id="tap"><span class="mouse">Click or press any key to start</span><span class="thumb">Tap to start</span><span class="padded">Press any button to start</span></button>
+      </div>
+
+      <div id="pMain" class="page">
+        <h1 id="mark" class="logo" aria-label="Skyhenge Guardians"><b>SKYHENGE</b><i>GUARDIAN<em>S</em></i></h1>
+        <div class="view"></div>
+        <nav id="menu" aria-label="Main menu">
+          <button id="goOn" class="btn main" hidden><b>Continue</b><small id="goOnSay"></small></button>
+          <button id="newGame" class="btn">New game</button>
+          <button id="loadGame" class="btn">Load game</button>
+          <button id="settings" class="btn">Settings</button>
+          <button id="credits" class="btn">Credits</button>
+          <button id="leave" class="btn">Quit</button>
+        </nav>
+        <aside id="board" class="times pane" aria-label="Leaderboard"></aside>
+      </div>
+
+      <!-- choosing a ship, for a new game or a loaded save -->
+      <div id="pHangar" class="page">
+        <header class="bar-top">
+          <button class="back" aria-label="Back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5L5 8L10.5 13.5" /></svg>Back</button>
+          <h2 id="hangarName">New game</h2><span id="hangarSay"></span>
+        </header>
+        <div id="info" class="pane">
+          <h3 id="shipName" aria-live="polite"></h3>
+          <div id="skins" role="radiogroup" aria-label="Skin">
+            <button id="skinCraft" role="radio" aria-checked="true">Regular</button
+            ><button id="skinRelic" role="radio" aria-checked="false"><span id="skinName">Redtail</span></button>
           </div>
-          <div class="go">
-            <button id="launch" class="btn main">Launch</button>
-            <div id="skins" role="radiogroup" aria-label="Skin">
-              <button id="skinCraft" role="radio" aria-checked="true">Regular</button>
-              <button id="skinRelic" role="radio" aria-checked="false">
-                <svg id="padlock" viewBox="0 0 16 16" aria-label="Locked">
-                  <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0V7H13V14H3V7ZM6 7H10V5a2 2 0 0 0-4 0Z" fill-rule="evenodd" /></svg
-                ><span id="skinName">Redtail</span>
-              </button>
-            </div>
-            <div id="save"><button id="slots"></button><span id="saveSay"></span><button id="other" hidden></button></div>
-          </div>
+          <p id="say"></p>
+          <div class="stats"><em>Speed</em><i data-bar="0"></i><em>Armor</em><i data-bar="1"></i><em>Agility</em><i data-bar="2"></i></div>
+          <button id="toForge" class="btn">Upgrades</button>
         </div>
-        <aside id="board" aria-label="Top pilots and controls">
-          <div class="tabs" role="tablist">
-            <button id="tabPilots" role="tab" aria-selected="true" aria-controls="pilots">Top pilots</button>
-            <button id="tabShip" role="tab" aria-selected="false" aria-controls="kit">Arrow</button>
-            <button id="tabHelp" role="tab" aria-selected="false" aria-controls="help">Controls</button>
-            <span class="feed">This device</span>
-            <button id="tabClose" aria-label="Close this panel">
-              <svg viewBox="0 0 16 16"><path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" /></svg>
-            </button>
+        <div class="view"></div>
+        <div id="quick" class="pane" aria-label="Controls">
+          <h3>Controls</h3>
+          <dl class="keys">
+            <dt>Mouse</dt>
+            <dd>Look and aim</dd>
+            <dt>W A S D</dt>
+            <dd>Fly</dd>
+            <dt>E, Q</dt>
+            <dd>Up, down</dd>
+            <dt>Left click</dt>
+            <dd data-own="gun"></dd>
+            <dt>Right click</dt>
+            <dd data-own="bomb"></dd>
+            <dt>Space</dt>
+            <dd data-own="trick"></dd>
+            <dt>Shift</dt>
+            <dd data-own="drive"></dd>
+          </dl>
+          <dl class="thumbs">
+            <dt>Left stick</dt>
+            <dd>Fly</dd>
+            <dt>Right stick</dt>
+            <dd>Look around</dd>
+            <dt>FIRE</dt>
+            <dd data-own="gun" data-more="; slide to aim"></dd>
+            <dt>BOMB</dt>
+            <dd data-own="bomb"></dd>
+            <dt>BOOST</dt>
+            <dd data-own="drive" data-more="; tap for "></dd>
+          </dl>
+          <dl class="pads">
+            <dt>Left stick</dt>
+            <dd>Fly</dd>
+            <dt>Right stick</dt>
+            <dd>Look and aim</dd>
+            <dt>A, B</dt>
+            <dd>Up, down</dd>
+            <dt>RT</dt>
+            <dd data-own="gun"></dd>
+            <dt>RB</dt>
+            <dd data-own="bomb"></dd>
+            <dt>LB</dt>
+            <dd data-own="trick"></dd>
+            <dt>LT</dt>
+            <dd data-own="drive"></dd>
+          </dl>
+        </div>
+        <div id="ships" class="ships" role="radiogroup" aria-label="Ship"></div>
+        <div class="go">
+          <p id="goSay" aria-live="polite"></p>
+          <button id="launch" class="btn main">Start</button>
+          <button id="over" class="btn" hidden>Start over</button>
+        </div>
+      </div>
+
+      <div id="pSaves" class="page">
+        <header class="bar-top">
+          <button class="back" aria-label="Back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5L5 8L10.5 13.5" /></svg>Back</button>
+          <h2 id="savesName">Load game</h2>
+        </header>
+        <p id="savesSay"></p>
+        <div id="slotList"></div>
+      </div>
+
+      <div id="pAsk" class="page">
+        <div class="card glass">
+          <h2 id="askHead"></h2>
+          <p class="say" id="askSay"></p>
+          <div class="acts"><button id="askNo" class="btn main">Keep it</button><button id="askYes" class="btn">Replace it</button></div>
+        </div>
+      </div>
+
+      <div id="pSettings" class="page">
+        <header class="bar-top">
+          <button class="back" aria-label="Back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5L5 8L10.5 13.5" /></svg>Back</button>
+          <h2>Settings</h2>
+        </header>
+        <div class="view"></div>
+        <div id="book" class="pane">
+          <div class="tabs" role="tablist" aria-label="Settings">
+            <button role="tab" data-k="options" aria-controls="tOptions">Options</button>
+            <button role="tab" data-k="controls" aria-controls="tControls">Controls</button>
+            <button role="tab" data-k="times" aria-controls="tTimes">Leaderboard</button>
+            <button role="tab" data-k="ships" aria-controls="tShips">Ships</button>
+            <button role="tab" data-k="skins" aria-controls="tSkins">Skins</button>
           </div>
-          <ol id="pilots" role="tabpanel"></ol>
-          <dl id="kit" role="tabpanel" hidden></dl>
-          <div id="help" role="tabpanel" hidden>
+          <div id="tOptions" role="tabpanel">
             <div class="gfx">
               <span id="gfxHelp">Graphics</span>
               <div role="radiogroup" aria-labelledby="gfxHelp">
@@ -121,76 +211,123 @@
                 ><button role="radio" data-k="medium">Medium</button><button role="radio" data-k="high">High</button>
               </div>
             </div>
-            <dl class="keys">
-              <dt>Mouse</dt>
-              <dd>Look and aim</dd>
-              <dt>W A S D</dt>
-              <dd>Fly; W goes where you look. Each ship answers its own way</dd>
-              <dt>E, Q</dt>
-              <dd>Straight up, straight down</dd>
-              <dt>Wind columns</dt>
-              <dd>Carry you up; dive to drop through</dd>
-              <dt>Shift</dt>
-              <dd>Boost, different on every ship</dd>
-              <dt>Shift with A or D</dt>
-              <dd>Drift, let go to burst</dd>
-              <dt>Left click</dt>
-              <dd>Fire</dd>
-              <dt>Right click or F</dt>
-              <dd>Your ship's bomb; blue charges make it bigger</dd>
-              <dt>Space</dt>
-              <dd>Your ship's move; timed right, it returns shots</dd>
-              <dt>T</dt>
-              <dd>Turn to face the next target</dd>
-              <dt>1 to 6</dt>
-              <dd>Choose a ship; drag it, or hold Q or E, to spin it</dd>
-              <dt>Esc, R, M</dt>
-              <dd>Pause, restart, mute</dd>
-            </dl>
-            <dl class="thumbs">
-              <dt>Left stick</dt>
-              <dd>Fly; let go to stop. Each ship answers its own way</dd>
-              <dt>Right stick</dt>
-              <dd>Slide to turn without shooting; tap twice to face the next target</dd>
-              <dt>FIRE</dt>
-              <dd>Hold to shoot, slide to turn and aim</dd>
-              <dt>Hold BOOST</dt>
-              <dd>Boost, and slide to steer; strafe hard to drift</dd>
-              <dt>Tap BOOST</dt>
-              <dd>Your ship's move; timed right, it returns shots</dd>
-              <dt>BOMB</dt>
-              <dd>Your ship's bomb; blue charges make it bigger</dd>
-              <dt>Wind columns</dt>
-              <dd>Carry you up; dive to drop through</dd>
-            </dl>
-            <dl class="pads">
-              <dt>Left stick</dt>
-              <dd>Fly. Each ship answers its own way</dd>
-              <dt>Right stick</dt>
-              <dd>Look and aim; click it to face the next target</dd>
-              <dt>RT</dt>
-              <dd>Fire</dd>
-              <dt>LT</dt>
-              <dd>Boost; push hard to the side to drift</dd>
-              <dt>RB</dt>
-              <dd>Your ship's bomb; blue charges make it bigger</dd>
-              <dt>LB</dt>
-              <dd>Your ship's move; timed right, it returns shots</dd>
-              <dt>A, B</dt>
-              <dd>Straight up, straight down</dd>
-              <dt>Y</dt>
-              <dd>Turn to face the next target</dd>
-              <dt>Menu</dt>
-              <dd>Pause</dd>
-              <dt>Here</dt>
-              <dd>LB and RB change ship; the right stick spins it</dd>
-            </dl>
-            <button id="ghost" class="btn" aria-pressed="false" aria-describedby="ghostSay">Ghost: off</button>
+            <label class="speed"
+              ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span><span class="padded">Turning speed</span
+              ><input class="look" type="range" min="0.2" max="3" step="0.1" value="1"
+            /></label>
+            <div class="acts">
+              <button class="btn mute">Mute sound</button>
+              <button id="ghost" class="btn" aria-pressed="false" aria-describedby="ghostSay">Ghost: off</button>
+            </div>
             <p id="ghostSay"></p>
           </div>
-          <p id="targets" hidden>DEV rows are target scores set by the developer.</p>
-        </aside>
+          <div id="tControls" role="tabpanel" hidden>
+          <dl class="keys">
+            <dt>Mouse</dt>
+            <dd>Look and aim</dd>
+            <dt>W A S D</dt>
+            <dd>Fly; W goes where you look. Each ship answers its own way</dd>
+            <dt>E, Q</dt>
+            <dd>Straight up, straight down</dd>
+            <dt>Wind columns</dt>
+            <dd>Carry you up; dive to drop through</dd>
+            <dt>Shift</dt>
+            <dd>Boost, different on every ship</dd>
+            <dt>Shift with A or D</dt>
+            <dd>Drift, let go to burst</dd>
+            <dt>Left click</dt>
+            <dd>Fire</dd>
+            <dt>Right click or F</dt>
+            <dd>Your ship's bomb; blue charges make it bigger</dd>
+            <dt>Space</dt>
+            <dd>Your ship's move; timed right, it returns shots</dd>
+            <dt>T</dt>
+            <dd>Turn to face the next target</dd>
+            <dt>In menus</dt>
+            <dd>Arrows and Enter; Esc goes back. Drag a ship, or hold Q or E, to spin it</dd>
+            <dt>Esc, R, M</dt>
+            <dd>Pause, restart, mute</dd>
+          </dl>
+          <dl class="thumbs">
+            <dt>Left stick</dt>
+            <dd>Fly; let go to stop. Each ship answers its own way</dd>
+            <dt>Right stick</dt>
+            <dd>Slide to turn without shooting; tap twice to face the next target</dd>
+            <dt>FIRE</dt>
+            <dd>Hold to shoot, slide to turn and aim</dd>
+            <dt>Hold BOOST</dt>
+            <dd>Boost, and slide to steer; strafe hard to drift</dd>
+            <dt>Tap BOOST</dt>
+            <dd>Your ship's move; timed right, it returns shots</dd>
+            <dt>BOMB</dt>
+            <dd>Your ship's bomb; blue charges make it bigger</dd>
+            <dt>Wind columns</dt>
+            <dd>Carry you up; dive to drop through</dd>
+          </dl>
+          <dl class="pads">
+            <dt>Left stick</dt>
+            <dd>Fly. Each ship answers its own way</dd>
+            <dt>Right stick</dt>
+            <dd>Look and aim; click it to face the next target</dd>
+            <dt>RT</dt>
+            <dd>Fire</dd>
+            <dt>LT</dt>
+            <dd>Boost; push hard to the side to drift</dd>
+            <dt>RB</dt>
+            <dd>Your ship's bomb; blue charges make it bigger</dd>
+            <dt>LB</dt>
+            <dd>Your ship's move; timed right, it returns shots</dd>
+            <dt>A, B</dt>
+            <dd>Straight up, straight down</dd>
+            <dt>Y</dt>
+            <dd>Turn to face the next target</dd>
+            <dt>Menu</dt>
+            <dd>Pause</dd>
+            <dt>In menus</dt>
+            <dd>A picks, B goes back, LB and RB change ship or page; the right stick spins a ship</dd>
+          </dl>
+          </div>
+          <div id="tTimes" class="times" role="tabpanel" hidden></div>
+          <div id="tShips" role="tabpanel" hidden>
+            <div class="ships" role="radiogroup" aria-label="Ship"></div>
+            <h3 id="bookShip"></h3>
+            <p id="bookSay"></p>
+            <div class="stats"><em>Speed</em><i data-bar="0"></i><em>Armor</em><i data-bar="1"></i><em>Agility</em><i data-bar="2"></i></div>
+            <dl id="kit"></dl>
+          </div>
+          <div id="tSkins" role="tabpanel" hidden>
+            <p id="skinSay">Beat the Void Titan in a ship to win its skin.</p>
+            <div id="skinList" role="radiogroup" aria-label="Skin"></div>
+          </div>
+        </div>
       </div>
+
+      <div id="pCredits" class="page">
+        <header class="bar-top">
+          <button class="back" aria-label="Back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5L5 8L10.5 13.5" /></svg>Back</button>
+          <h2>Credits</h2>
+        </header>
+        <div class="view"></div>
+        <div id="thanks" class="pane">
+          <div class="logo" aria-hidden="true"><b>SKYHENGE</b><i>GUARDIAN<em>S</em></i></div>
+          <dl>
+            <dt>Created by</dt>
+            <dd>CaliTheWiz</dd>
+            <dt>Art, sound and lettering</dt>
+            <dd>Made for this game, all of it in code</dd>
+            <dt>3D engine</dt>
+            <dd>Three.js, by its authors</dd>
+          </dl>
+          <p>Thank you for playing.</p>
+        </div>
+      </div>
+
+      <div id="pBye" class="page">
+        <div class="logo" aria-hidden="true"><b>SKYHENGE</b><i>GUARDIAN<em>S</em></i></div>
+        <p id="byeSay"></p>
+        <button id="stay" class="btn">Back to the game</button>
+      </div>
+
       <span id="spinHint"
         ><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M8 11.4C4.400 10.900 2 9.700 2 8C2 5.700 6.500 4 12 4S22 5.700 22 8C22 9.900 18.600 11.500 14 11.900M16.800 9L13.700 11.900L16.800 14.800" /></svg
         ><span><span class="padded">Right stick to spin</span><span class="hand">Drag to spin<b> or hold Q or E</b></span></span></span
@@ -200,20 +337,13 @@
     <!-- the last words, over the last shot of a won run -->
     <p id="coda" aria-live="polite"></p>
 
-    <section id="saves" class="screen center">
-      <div class="card glass">
-        <h2>Pick a save</h2>
-        <div id="slotList"></div>
-        <div class="acts"><button class="btn" id="savesBack">Back</button></div>
-      </div>
-    </section>
     <section id="pause" class="screen center">
       <div class="card paused glass">
         <h2>Paused</h2>
         <p class="say" id="pauseSay">The clock is stopped.</p>
-        <label class="speed" for="lookSpeed"
+        <label class="speed"
           ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span><span class="padded">Turning speed</span
-          ><input id="lookSpeed" type="range" min="0.2" max="3" step="0.1" value="1"
+          ><input id="lookSpeed" class="look" type="range" min="0.2" max="3" step="0.1" value="1"
         /></label>
         <div class="gfx">
           <span id="gfxPause">Graphics</span>
@@ -224,7 +354,7 @@
         </div>
         <div class="acts">
           <button class="btn main" id="resume">Resume</button><button class="btn" id="again1">Restart</button
-          ><button class="btn" id="mute">Mute sound</button
+          ><button class="btn mute" id="mute">Mute sound</button
           ><button class="btn" id="quit">Main menu</button>
         </div>
       </div>
@@ -268,7 +398,7 @@
             spellcheck="false"
             enterkeyhint="send"
           />
-          <button class="btn main" id="postBtn" type="submit">Save score</button>
+          <button class="btn main" id="postBtn" type="submit">Save time</button>
           <p id="postMsg" role="status"></p>
         </form>
         <div class="acts">

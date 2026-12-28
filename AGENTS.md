@@ -29,8 +29,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 
 | Test | What it checks |
 | --- | --- |
-| `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
-| `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
+| `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
+| `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, shut doorways turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
@@ -151,7 +151,8 @@ pull onto a target while firing.
 - **Menus are not listed anywhere.** `choices` finds the buttons on the screen that is up and `go` picks the nearest one in the
   direction pushed. A new screen works by itself if it is made of real buttons. `pad` checks that each one can be reached.
 - **On a menu, the first press after using something else only shows what is selected.** Otherwise waking the controller with A would
-  start a run.
+  start a run. The first screen is the exception: it asks for any button, so any button opens the menu.
+- **The arrow keys and WASD walk the menus by the same two functions**, so a page that works with a controller works with keys.
 - **A press is used up by whatever answered it**, so the A that launches doesn't also climb. The end screen ignores presses for most
   of a second, because a run usually ends with buttons being hammered.
 - **Losing the controller pauses the run.** They run flat and go to sleep.
@@ -250,15 +251,18 @@ told is out in about a minute and a half.
   crystals gone. Saving every enemy and shot would be far more to keep right, and could trap a player in a moment they can't survive.
 - **The clock is what it was, or a fair share for what is left to do, whichever is more** (`start` in `src/main.ts`). Without the
   second part, a run saved with seconds to go could never be finished.
-- **A run goes on in the ship it was flown in.** With another ship picked, the big button starts a new run and the small one
-  continues, so choosing a ship always does what it seems to. Once there is a home, the big button flies there instead, and a run starts at
-  its doorway or with the small button. A new run replaces the saved one only when it has a place of its own to keep.
+- **A run goes on in the ship it was flown in.** With another ship picked, the button starts a new run and says so, and the line over
+  it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
+  instead, and a run starts at its doorway or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
 - A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
 - **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time, and its own
   first time through the tunnel.
-  The score board, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
+  The leaderboard, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
 - **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
   had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
+- **A save goes only after asking**, with the answer that keeps it selected: by deleting it on the Load game page, or by a new game
+  replacing it once all three are in use, and then not until Start is pressed. Deleting (`dropSave`) leaves what belongs to the
+  device alone. Anything new that is kept per save has to be cleared there and in `beginSave`.
 - Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
   wrong ones broken.
 - What a save has won is under `levels` (see [Winning ships, skins and a home](#winning-ships-skins-and-a-home)).
@@ -276,10 +280,10 @@ told is out in about a minute and a half.
 - **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
   only that ship, and no skins.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
-- **Nothing a player had is taken away.** A save from before ships had to be won (`older`) keeps every ship and skin open for good (`all`).
-- A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. The big button says Locked.
+- **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
+- A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
-  Void Titan is beaten, and the menu's big button then says Fly home.
+  Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over the eastern island is there for that.
 - It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
@@ -315,7 +319,8 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - One clear pays about 200 runes and a ship takes about 600, so the first step is one or two runs away and a finished ship is a few clears.
 - The forge opens by flying into it, and has to be left before it will open again, or it would trap you. It hangs under the way out so
   that nobody flies into it by accident. Its three tablets light for the ship you are in.
-- Any menu can open it with `openForge(ship)`, over the screen that is up; `closeForge` goes back there. It is made of real buttons, so
+- The ship page and the end screen each have a button to it. Any menu can open it with `openForge(ship)`, over the screen that is up;
+  `closeForge` goes back there. A new game's ship page has no button, as nothing has been earned yet. It is made of real buttons, so
   a controller works it with nothing added to `src/pad.ts` but B to leave.
 - The count of runes shows beside the score only as they come in. The flight screen stays clear.
 - Runes and upgrades belong to the save (`runes`), and a new save starts with none.
@@ -672,6 +677,9 @@ materials and the shapes they share.
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
   wrist, and beat eight to eleven times a second. That is near the limit: at 30 frames a second it leaves three poses to a
   beat, and with two or fewer a wing flickers or seems to stop.
+- **A skin is won by beating the Void Titan in its ship.** For a while every skin was open to everyone. A save from that time keeps
+  them all, and real wins were recorded all along. Any skin or ship can be looked at in the menu before it is won, so there is
+  something to want, but it can't be flown.
 - **A skin belongs to its ship, not to its name.** Saves record which ships have earned and are wearing a skin
   (`src/skins.ts`), so replacing a skin hands the new one to everyone who had the old one, with no change to saves.
 
@@ -910,7 +918,7 @@ materials and the shapes they share.
 - **Costly things that others hide are drawn last**: the cloud sea and then the sky, so only what shows of them is worked out.
 - **Glow and sun shafts are added in the last pass** (`Finish` in `src/post.ts`), not blended back over the picture one at a time.
 - Blasts and muzzle flashes are lights that are dark most of the time. Surfaces skip a light that doesn't reach them.
-- **Four settings: Auto, Low, Medium and High** (`GRAPHICS` in `src/config.ts`), on the pause screen and at the top of the Controls panel.
+- **Four settings: Auto, Low, Medium and High** (`GRAPHICS` in `src/config.ts`), on the pause screen and at the top of the settings.
   Auto is what a new player gets. On a phone it starts at Medium and steps down to Low if the game runs slowly for three
   seconds at a time. It never steps up to High by itself, because a browser can't tell how much a phone has to spare.
   **A setting the player picked is never changed for them.**
@@ -921,7 +929,7 @@ materials and the shapes they share.
 
 - **One set of colours, and one tint per ship.** Every screen is dusk glass with pale stone lines and a little gold (`--ink`,
   `--line`, `--gold` in `src/style.css`). Each ship has a `hue` in `src/config.ts` that `pick()` puts in `--tint`, and it
-  colours only what is about that ship: its button, stats, skin and LAUNCH on the menu, and the thumb controls, gauges and
+  colours only what is about that ship: its button, stats, skin and START on the menu, and the thumb controls, gauges and
   crosshair corners in flight. The clock, score, goal, messages, pause and end screens stay neutral. If everything changed
   colour the game would look like six different games.
 - **Pink means danger or a target, on every ship** (`--foe`): crystals left, the boss's bar, the crosshair when it is on
@@ -946,11 +954,31 @@ materials and the shapes they share.
 
 ### Menus
 
+`src/menu.ts` is the whole start menu, `index.html` holds its pages, and `data-page` on `#title` says which one is up.
+
+- **One page, one job.** Everything used to share one screen: ships, skins, scores, controls and saves. Nothing said what
+  belonged to what, least of all which save Continue meant. Now a page asks one thing, its button says what it does, and what is about a
+  ship is beside the ship.
+- **The way through is tap to start, main menu, ship, fly.** The first screen has only the name and one line. A browser lets no sound
+  start before a first tap, so that tap is worth having, and the picture gets a moment by itself.
+- **Continue comes first, but only when there is a run to go on with**, and names the save and the ship. Someone coming back to play
+  is one press away.
+- **New game takes the first empty save**, so nobody has to think about saves before their first run. The ship and the controls are on
+  the same page: that is the last quiet moment before they are needed.
+- **The leaderboard is always up on the main menu.** It has three lists, the whole game and each half of it (`LEGS` in `src/config.ts`),
+  by time, because a time says the same thing in all three and points don't. A run that ends in the second half still
+  counts for the first. A desktop shows all three at once and a phone has a tab for each. Rows from before halves were timed show only
+  under the whole game, and lost runs from then not at all.
+- **The settings hold everything there is to read**: controls, times, ships and skins. Looking at another ship there changes nothing.
+- **Back is always one step**, by the button, Escape or B, and comes back to the button that led there.
+- **Quit says goodbye.** A page may close only a window it opened itself, so mostly it can't, and then it says that all is saved.
+- **Every page leaves an empty box, `.view`, for the ship.** `stageTitle` measures it and puts the ship there, so moving things about in
+  the style sheet needs no numbers changed. `layout` checks that enough of it is left.
 - **The ship on the start menu can be turned** (`src/turntable.ts`): drag anywhere on the scene, or hold Q or E. Down and up
   tip it to show its back and its belly. The ship turns, not the camera, so the scene behind it stays as it was composed and the
   camera never swings into a pillar.
   - The next ship picked is shown from the same side, so two backs or two skins can be compared.
-  - On a computer a click anywhere on the menu launches. A press that slides or is held is looking, and must not launch.
+  - Only a drag that begins on the scene turns it, never one on a button or a panel, which may be scrolling.
   - Once it has been turned the camera steps back as far as that hull needs (`room`), because long hulls ran off an upright
     phone when they were side on. Until then the menu looks as it always did.
   - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
@@ -964,7 +992,7 @@ materials and the shapes they share.
 
 A see-through ship that flies a past win again, to race against (`src/ghost.ts`).
 
-- **It starts switched off**, and its switch is at the bottom of the Controls page, not on the pause or end screen, because those
+- **It starts switched off**, and its switch is in the settings, not on the pause or end screen, because those
   are crowded on a phone. Someone who never looks for it never meets it. It adds nothing else to the screen in flight.
 - **It is only ever a flight that was flown on this device, from the canyon to the end, and won.** A run picked up from a
   checkpoint has no beginning, so it doesn't count, and a route that is cut short, damaged or has a hole in it is thrown away,

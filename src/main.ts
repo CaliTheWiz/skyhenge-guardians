@@ -10,7 +10,6 @@ import { SIGHT, lookFrom } from './sight';
 import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
-  CHASSIS_IDS,
   BOSS,
   NICK,
   CFG,
@@ -46,11 +45,12 @@ import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entiti
 import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home, PORCH } from './home';
-import { BestRun, BoardPanel, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
+import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { CANYON, CRYSTALS, MOUTH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
-import { FIRST, LEVELS, Progress, wonIn } from './progress';
+import { Menu, placeOf } from './menu';
+import { FIRST, LEVELS, Progress } from './progress';
 import { Runes } from './runes';
 import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
@@ -63,7 +63,7 @@ import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
-import { SLOTS, canSave, keepRun, keepShip, keepTunnel, knowsTunnel, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
+import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
 import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -75,6 +75,7 @@ import type {
   ChassisId,
   MedalRule,
   RunResult,
+  LegTimes,
   SpringState,
   Soul,
   PlasmaOrb,
@@ -107,8 +108,6 @@ declare global {
     game?: GameManager;
   }
 }
-/** Phone-sized windows, where the title screen folds its panel away. The same query is in style.css. */
-const SMALL = matchMedia('(max-width: 768px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape)');
 const DEBUG = import.meta.env.MODE === 'test' && location.hash === '#debug';
 /** True while the player is typing, so letters in a callsign never reach the game. */
 const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.type !== 'range';
@@ -539,6 +538,7 @@ export class GameManager {
   private runeN = 0;
   /** Shots since the Arrow last fired two at once. */
   private twinN = 0;
+  menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
   /** Set as you fly through an open doorway: the level starts once this moment of the game has been worked out. */
@@ -548,10 +548,11 @@ export class GameManager {
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
-  private skinOn: Skin = 'craft';
+  skinOn: Skin = 'craft';
   /** This run unlocked a skin. */
   private earned = false;
-  panel: BoardPanel;
+  /** Seconds the canyon took in this run, once the Sky Dragon is free. */
+  private canyonTime: number | null = null;
   slow: number;
   ema: number;
   last: number;
@@ -850,7 +851,6 @@ export class GameManager {
     this.bind();
     this.hud = this.makeHud();
     this.ship = saveCard(saveSlot()).ship ?? 'interceptor';
-    this.cards();
     this.keys = new Set();
     this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
     this.mouse = false;
@@ -884,7 +884,7 @@ export class GameManager {
       this.fit();
       this.home.carve(this.steps());
     });
-    this.panel = new BoardPanel(this.board, { list: getEl('pilots'), note: getEl('targets') });
+    this.menu = new Menu(this);
     this.setGraphics(this.graphics);
     this.touchModeChanged();
     this.pick(this.ship, true);
@@ -949,7 +949,7 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'saves', 'pause', 'summary', 'forge']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'pause', 'summary', 'forge']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     if (this.touch) this.touch.sync();
     getEl('coda').classList.remove('on');
@@ -1149,38 +1149,20 @@ export class GameManager {
     this.rig.uprightFov = w / h < 1.15 ? Math.min(92, (2 * Math.atan(Math.tan(0.44) / (w / h)) * 180) / Math.PI) : 0;
     this.stageTitle();
   }
-  /** Measures the free space around the title panels and parks the skiff in the middle of it. */
+  /** Parks the ship in the middle of the space the page of the menu that is open leaves free. */
   stageTitle() {
-    if (this.phase !== STATE.TITLE) return;
-    const mark = getEl('mark').getBoundingClientRect(),
-      side = getEl('board').getBoundingClientRect();
-    if (!mark.width) return;
-    if (SMALL.matches) {
-      // the scene has the middle of the screen, between the name and the ships, beside the panel if that is open
-      const top = mark.bottom,
-        room = Math.max(90, getEl('ships').getBoundingClientRect().top - top),
-        wide = this.W > this.H && getEl('title').classList.contains('info') ? side.left : this.W,
-        per = 0.849 / this.H,
-        s = this.rig.stage;
-      s.x = wide / 2 / this.W;
-      s.y = (top + room * 0.5) / this.H;
-      s.R = clamp(Math.max(6.6 / (per * wide * 0.8), 6.2 / (per * room * 0.8)), 9.5, 27);
-      s.w = wide / 2;
-      s.h = room / 2;
-      this.seatHint(s.x * this.W, top + room);
-      return;
-    }
-    const beside = side.top < mark.bottom && side.left > mark.left + 40,
-      freeW = beside ? side.left : this.W,
-      freeH = Math.max(mark.top, this.H * 0.16),
-      unit = 0.849 / this.H; // world units per pixel, per unit of distance, at a 46 degree view
-    const s = this.rig.stage;
-    s.x = freeW / 2 / this.W;
-    s.y = (freeH * 0.56) / this.H;
-    s.R = clamp(Math.max(6.6 / (unit * freeW * 0.8), 6.2 / (unit * freeH * 0.8)), 9.5, 27); // room for the tallest of them, the Orrery
-    s.w = freeW / 2;
-    s.h = freeH * 0.44;
-    this.seatHint(s.x * this.W, mark.top - 6);
+    if (this.phase !== STATE.TITLE || !this.menu) return;
+    const v = this.menu.view ?? new DOMRect(0, 0, this.W, this.H),
+      w = Math.max(v.width, 120),
+      h = Math.max(v.height, 90),
+      unit = 0.849 / this.H, // world units per pixel, per unit of distance, at a 46 degree view
+      s = this.rig.stage;
+    s.x = (v.left + v.width / 2) / this.W;
+    s.y = (v.top + v.height / 2) / this.H;
+    s.R = clamp(Math.max(6.6 / (unit * w * 0.8), 6.2 / (unit * h * 0.8)), 9.5, 27); // room for the tallest of them, the Orrery
+    s.w = w / 2;
+    s.h = h / 2;
+    this.seatHint(s.x * this.W, v.bottom);
   }
   /** The line that says the ship can be turned sits under it, on the edge of the free space. */
   private seatHint(x: number, bottom: number) {
@@ -1259,26 +1241,19 @@ export class GameManager {
       const btn = /^(BUTTON|INPUT)$/.test(document.activeElement?.tagName ?? ''),
         live = this.fsm.inControl || this.phase === STATE.FINALE;
       if (game.includes(e.code) && (live || !btn)) e.preventDefault();
+      if (this.state === STATE.TITLE && this.menu.key(e)) return e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
-      if (this.state === STATE.TITLE && !this.choosing) {
-        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
-          step = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
-        if (i >= 0) this.pick(CHASSIS_IDS[i]);
-        else if (step) this.pickBeside(step);
-      }
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
       if (e.code === 'KeyT') this.faceNext();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.forge.up) this.closeForge();
-        else if (this.choosing) this.openSaves(false);
         else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
       else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.start();
-      else if (this.state === STATE.TITLE && !this.choosing && !btn && (e.code === 'Space' || e.code === 'Enter')) this.launch();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').hidden ? this.start(this.checkpoint !== null) : this.goHome();
     });
     this.listenTo(window, 'keyup', e => {
@@ -1322,6 +1297,7 @@ export class GameManager {
       this.lockHint();
       if (this.captured) {
         this.lockTries = 0;
+        if (this.state === STATE.TITLE) document.exitPointerLock(); // granted late, with the menu up again
         return;
       }
       this.cursor.x = this.cursor.y = 0;
@@ -1335,33 +1311,12 @@ export class GameManager {
       if (e.target === this.canvas || this.fsm.inControl) e.preventDefault(); // the right button is the bomb
     });
     this.listenTo(window, 'resize', () => this.resize());
-    this.listenTo(getEl('launch'), 'click', e => {
-      e.stopPropagation();
-      this.launch();
-    });
-    this.listenTo(getEl('save'), 'click', e => e.stopPropagation());
-    this.listenTo(getEl('slots'), 'click', () => this.openSaves(true));
-    this.listenTo(getEl('other'), 'click', () => (!this.goesOn && savedRun() ? this.pickUp() : this.goesOn && this.progress.home ? this.goHome() : this.start()));
-    this.listenTo(getEl('savesBack'), 'click', () => this.openSaves(false));
-    this.listenTo(getEl('title'), 'click', e => {
-      if (!this.touch.on && !inside(e, '#board, #ships') && !this.stand.wasDrag(e)) this.launch(); // on a phone only the button launches, so scrolling is safe
-    });
     this.listenTo(window, 'orientationchange', () => setTimeout(() => this.resize(), 250)); // iOS reports the old size for a moment
     this.listenTo(getEl('btnPause'), 'click', () => this.pause());
     this.listenTo(getEl('rotate'), 'click', () => {
       document.body.classList.add('norotate');
       this.stageTitle();
     });
-    for (const tab of ['tabPilots', 'tabShip', 'tabHelp'])
-      this.listenTo(getEl(tab), 'click', () => {
-        const open = getEl('title').classList.contains('info') && getEl(tab).getAttribute('aria-selected') === 'true';
-        this.showTab(tab);
-        this.openPanel(!open); // on a phone, a second tap on the same tab closes it
-      });
-    this.listenTo(getEl('tabClose'), 'click', () => this.openPanel(false));
-    const seat = () => (SMALL.matches ? getEl('kit') : getEl('title').querySelector('.go'))?.before(getEl('about'));
-    seat(); // phones read about the ship inside its tab, which leaves the scene clear
-    SMALL.addEventListener('change', seat, { signal: this.life.signal });
     this.listenTo(this.field, 'focus', () => this.field.select()); // typing replaces the suggested tag
     this.listenTo(this.field, 'input', () => (this.field.value = cleanName(this.field.value)));
     this.listenTo(getEl('post'), 'submit', e => {
@@ -1376,29 +1331,36 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
-    this.listenTo(getEl('mute'), 'click', () => this.toggleMute());
-    const speed = getEl<HTMLInputElement>('lookSpeed');
+    for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
       const v = Number(localStorage.getItem('skyhenge-look'));
       if (v >= 0.2 && v <= 3) this.lookSpeed = v;
     } catch {
       /* storage blocked */
     }
-    speed.value = String(this.lookSpeed);
-    const fill = () => speed.style.setProperty('--v', String((this.lookSpeed - 0.2) / 2.8)); // how much of the line is lit
+    // one slider on the pause screen and one in the settings, always the same
+    const looks = [...document.querySelectorAll<HTMLInputElement>('.look')],
+      fill = () => {
+        for (const e of looks) {
+          e.value = String(this.lookSpeed);
+          e.style.setProperty('--v', String((this.lookSpeed - 0.2) / 2.8)); // how much of the line is lit
+        }
+      };
     fill();
-    this.listenTo(speed, 'input', () => {
-      this.lookSpeed = clamp(Number(speed.value) || 1, 0.2, 3);
-      fill();
-    });
-    this.listenTo(speed, 'change', () => {
-      speed.blur();
-      try {
-        localStorage.setItem('skyhenge-look', String(this.lookSpeed));
-      } catch {
-        /* storage blocked */
-      }
-    });
+    for (const e of looks) {
+      this.listenTo(e, 'input', () => {
+        this.lookSpeed = clamp(Number(e.value) || 1, 0.2, 3);
+        fill();
+      });
+      this.listenTo(e, 'change', () => {
+        if (this.state !== STATE.TITLE) e.blur();
+        try {
+          localStorage.setItem('skyhenge-look', String(this.lookSpeed));
+        } catch {
+          /* storage blocked */
+        }
+      });
+    }
     for (const e of document.querySelectorAll<HTMLElement>('.gfx button'))
       this.listenTo(e, 'click', () => {
         const k = SETTINGS.find(v => v === e.dataset.k);
@@ -1432,7 +1394,7 @@ export class GameManager {
   }
   toggleMute() {
     this.audio.setMuted(!this.audio.muted);
-    getEl('mute').textContent = this.audio.muted ? 'Unmute sound' : 'Mute sound';
+    for (const b of document.querySelectorAll('.mute')) b.textContent = this.audio.muted ? 'Unmute sound' : 'Mute sound';
   }
   /** The browser has handed the mouse over, so it can move forever without leaving the window. */
   get captured() {
@@ -1553,96 +1515,23 @@ export class GameManager {
       f.at = null;
   }
 
-  /** Opens one page of the title panel. */
-  showTab(open: string) {
-    for (const [t, p] of [
-      ['tabPilots', 'pilots'],
-      ['tabShip', 'kit'],
-      ['tabHelp', 'help'],
-    ]) {
-      getEl(t).setAttribute('aria-selected', String(t === open));
-      getEl(p).hidden = t !== open;
-    }
-  }
-
-  /** Phones keep the panel shut to a row of tabs until one is tapped. Wider screens always show it. */
-  openPanel(on: boolean) {
-    getEl('title').classList.toggle('info', on);
-    this.stageTitle();
-  }
-
   /* ---- state ---- */
   /* ---- hangar ---- */
-  cards() {
-    const box = getEl('ships');
-    box.addEventListener('click', e => e.stopPropagation());
-    for (const k of CHASSIS_IDS) {
-      const c = CHASSIS_CONFIGS[k],
-        b = document.createElement('button'),
-        n = document.createElement('strong'),
-        g = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-        d = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      b.className = 'ship';
-      b.dataset.k = k;
-      b.setAttribute('role', 'radio');
-      g.setAttribute('viewBox', '0 0 48 40');
-      g.setAttribute('aria-hidden', 'true');
-      d.setAttribute('d', c.glyph.craft);
-      d.setAttribute('fill-rule', 'evenodd');
-      g.append(d);
-      n.textContent = c.name;
-      const lock = getSvg('padlock').cloneNode(true) as SVGElement;
-      lock.id = '';
-      lock.setAttribute('class', 'lock');
-      b.append(g, n, lock);
-      b.onclick = () => this.pick(k);
-      box.append(b);
-    }
-    getEl('skins').addEventListener('click', e => e.stopPropagation());
-    getEl('skinCraft').onclick = () => this.dress('craft');
-    getEl('skinRelic').onclick = () => this.dress('relic');
-  }
-  /** Puts a skin on the chosen ship. One that hasn't been earned yet is only a preview. */
-  dress(skin: Skin) {
-    const k = this.ship,
-      st = CHASSIS_CONFIGS[k],
-      open = this.locker.has(k),
-      relic = skin === 'relic';
+  /** Puts a skin on the chosen ship. One that hasn't been earned yet, or is only being looked at, isn't kept. */
+  dress(skin: Skin, look = false) {
+    const k = this.ship;
     this.skinOn = skin;
-    if (!relic || open) this.locker.wear(k, skin);
+    if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
     this.skiff.boost = this.skiff.st.cell;
-    getEl('skinCraft').setAttribute('aria-checked', String(!relic));
-    getEl('skinRelic').setAttribute('aria-checked', String(relic));
-    getEl('skinRelic').classList.toggle('locked', !open);
-    getEl('skinName').textContent = st.relic;
-    getEl('say').textContent = !this.progress.has(k)
-      ? `Beat the ${BOSS.warden} to unlock the ${st.name}`
-      : relic && !open
-        ? `Preview. Beat the ${BOSS.warden} in the ${st.name} to unlock this skin`
-        : st.say;
-    getEl('ships')
-      .querySelector(`[data-k="${k}"] path`)
-      ?.setAttribute('d', st.glyph[relic && open ? 'relic' : 'craft']);
+    this.menu?.sync();
   }
-  /** The next ship along, going round at the ends. */
-  pickBeside(step: number) {
-    const n = CHASSIS_IDS.length;
-    this.pick(CHASSIS_IDS[(CHASSIS_IDS.indexOf(this.ship) + step + n) % n]);
-  }
+  /** Brings out a ship, in the skin it wears. */
   pick(k: ChassisId, quiet?: boolean) {
     this.ship = k;
-    this.dress(this.locker.of(k));
-    this.skiff.boost = this.skiff.st.cell;
+    this.dress(this.locker.of(k), true);
     this.fit();
-    for (const b of getEl('ships').querySelectorAll('button')) {
-      const on = b.dataset.k === k;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-checked', String(on));
-      b.classList.toggle('locked', !this.progress.has(b.dataset.k as ChassisId));
-    }
-    const st = CHASSIS_CONFIGS[k],
-      keys = ['cannon', 'bomb', 'space', 'boost'];
+    const st = CHASSIS_CONFIGS[k];
     document.documentElement.style.setProperty('--tint', st.hue); // everything about the ship takes its colour
     getEl('bombName').textContent = getEl('bombTap').textContent = st.bombName;
     getEl('trickName').textContent = getEl('trickTap').textContent = st.trickName;
@@ -1650,23 +1539,7 @@ export class GameManager {
       .querySelectorAll('i')
       .forEach((pip, i) => (pip.hidden = i >= st.tricks));
     getEl('boostName').textContent = st.driveName;
-    this.savesSay();
-    ['barSpeed', 'barArmor', 'barAgility'].forEach((id, i) => getEl(id).style.setProperty('--v', String(st.bars[i])));
-    getEl('tabShip').textContent = st.name;
-    getEl('kit').replaceChildren(
-      ...st.kit.flatMap(([name, line], i) => {
-        const a = document.createElement('dt'),
-          b = document.createElement('dd'),
-          t = document.createElement('b');
-        a.dataset.k = keys[i];
-        t.textContent = name;
-        b.append(t, line);
-        return [a, b];
-      }),
-    );
     if (quiet) return;
-    this.showTab('tabShip');
-    if (this.progress.has(k)) keepShip(k); // a locked one is only being looked at
     const p = this.skiff.pos;
     this.fx.shock(p.x, p.y, p.z, 8, 0.45, 0.6, 2.3, 2.1, false);
     for (let i = 0; i < 26; i++) {
@@ -1697,33 +1570,15 @@ export class GameManager {
     this.keys.clear();
     this.audio.suspend(false); // the pause screen had silenced it
     this.last = performance.now();
-    this.openPanel(false);
-    this.pick(this.ship, true); // a run can have won something the menu shows
-    getEl('launch').focus({ preventScroll: true });
+    this.menu.home();
   }
 
   /* ---- saves ---- */
-  /** The Pick a save screen is up, in front of the start menu. */
-  get choosing() {
-    return getEl('saves').classList.contains('on');
-  }
-  /** The big button carries on with the saved run, unless another ship has been picked since. */
-  get goesOn() {
-    return savedRun()?.ship === this.ship;
-  }
-  /** The big button on the start menu. */
-  launch() {
-    if (this.goesOn) this.pickUp();
-    else if (!this.progress.has(this.ship)) return;
-    else if (this.progress.home) this.goHome();
-    else this.start();
-  }
   /** Goes on with the saved run, in the ship it was flown in. */
   pickUp() {
     this.checkpoint = savedRun();
     if (!this.checkpoint) return this.start();
     if (this.ship !== this.checkpoint.ship) this.pick(this.checkpoint.ship, true);
-    keepShip(this.ship);
     this.start(true);
   }
   /** Keeps the run's place. */
@@ -1737,6 +1592,7 @@ export class GameManager {
       left: this.time,
       spent: this.elapsed,
       flow: this.flowPeak,
+      canyon: this.canyonTime,
     };
     keepRun(this.checkpoint);
   }
@@ -1746,81 +1602,15 @@ export class GameManager {
     this.checkpoint = { ...this.checkpoint, spent: this.elapsed, flow: this.flowPeak };
     keepRun(this.checkpoint);
   }
-  /** Where a kept run is, in a few words. */
-  private place({ at, broken }: RunSave) {
-    if (at === 'keeper') return `At the ${BOSS.keeper}`;
-    if (at === 'warden') return `At the ${BOSS.warden}`;
-    return `${(at === 'canyon' ? 0 : CANYON) + broken.length} of ${CRYSTALS.length} crystals`;
-  }
-  /** The start menu's line about the save in use, and what its buttons do. */
-  private savesSay() {
-    const run = savedRun(),
-      on = this.goesOn,
-      { home } = this.progress,
-      open = this.progress.has(this.ship);
-    getEl('slots').textContent = `Save ${saveSlot()}`;
-    getEl('saveSay').textContent = !on && !open ? `Beat the ${BOSS.warden} first` : run ? this.place(run) : canSave ? 'Saves at every crystal' : 'This browser blocks saving';
-    getEl('launch').textContent = on ? 'Continue' : !open ? 'Locked' : home ? 'Fly home' : 'Launch';
-    getEl<HTMLButtonElement>('launch').disabled = !on && !open;
-    getEl('other').hidden = !run && !(home && open);
-    getEl('other').textContent = run && !on ? 'Continue' : on && home ? 'Fly home' : 'New run';
-  }
-  openSaves(on: boolean) {
-    if (this.state !== STATE.TITLE) return;
-    if (on) {
-      this.openPanel(false);
-      getEl('slotList').replaceChildren(...SLOTS.map(n => this.slotButton(n)));
-    }
-    getEl('title').classList.toggle('on', !on);
-    getEl('saves').classList.toggle('on', on);
-    this.keys.clear();
-    (on ? getEl('slotList').querySelector<HTMLElement>('.on') : getEl('launch'))?.focus({ preventScroll: true });
-  }
-  private slotButton(n: SaveSlot) {
-    const { run, ship, best, skins } = saveCard(n),
-      mine = n === saveSlot(),
-      home = wonIn(n).beaten.length > 0,
-      fresh = !run && !best && !skins && !home && !(mine && ship),
-      b = document.createElement('button'),
-      line = (tag: 'strong' | 'span', text: string) => {
-        const e = document.createElement(tag);
-        e.textContent = text;
-        b.append(e);
-      };
-    b.className = `slot${mine ? ' on' : ''}${fresh ? ' fresh' : ''}`;
-    if (mine) b.setAttribute('aria-current', 'true');
-    if (ship && !fresh) {
-      const st = CHASSIS_CONFIGS[ship],
-        g = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-        d = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      b.style.setProperty('--tint', st.hue);
-      g.setAttribute('viewBox', '0 0 48 40');
-      g.setAttribute('aria-hidden', 'true');
-      d.setAttribute('d', st.glyph.craft);
-      d.setAttribute('fill-rule', 'evenodd');
-      g.append(d);
-      b.append(g);
-    }
-    line('strong', `Save ${n}`);
-    line('span', fresh ? 'New game' : run ? this.place(run) : home ? 'Home in Skyhenge' : 'Ready to launch');
-    if (!fresh) line('span', best ? `Best ${fmtTime(best)}` : 'No full clear yet');
-    b.onclick = () => this.takeSave(n);
-    return b;
-  }
-  /** Changes to another save: its ship, its skins, its best time and its run. */
+  /** Changes to a save, or puts the one in use back as it is kept: its ship, its skins, its best time and its run. */
   takeSave(n: SaveSlot) {
-    if (n !== saveSlot()) {
-      useSlot(n);
-      this.checkpoint = null;
-      this.best = new BestRun();
-      this.progress = new Progress(n);
-      this.shop = new Workshop(n);
-      this.locker = new SkinLocker(this.progress.all);
-      for (const k of CHASSIS_IDS)
-        getEl('ships').querySelector(`[data-k="${k}"] path`)?.setAttribute('d', CHASSIS_CONFIGS[k].glyph.craft);
-      this.pick(saveCard(n).ship ?? 'interceptor', true);
-    }
-    this.openSaves(false);
+    useSlot(n);
+    this.checkpoint = null;
+    this.best = new BestRun();
+    this.progress = new Progress(n);
+    this.shop = new Workshop(n);
+    this.locker = new SkinLocker(this.progress.all);
+    this.pick(saveCard(n).ship ?? 'interceptor', true);
   }
 
   reset() {
@@ -1851,6 +1641,7 @@ export class GameManager {
     getEl('boss').classList.remove('on');
     this.time = CFG.time;
     this.elapsed = 0;
+    this.canyonTime = null;
     this.score = 0;
     this.flowPts = 0;
     this.flowT = 0;
@@ -1913,6 +1704,7 @@ export class GameManager {
   start(carry = false) {
     if (!this.primed || (!carry && !this.progress.has(this.ship))) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
+    keepShip(this.ship);
     const fresh = this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
       deep = !kept && !knowsTunnel();
@@ -1924,6 +1716,7 @@ export class GameManager {
       this.score = kept.score;
       this.elapsed = kept.spent; // the clock on the run itself keeps counting
       this.flowPeak = kept.flow;
+      this.canyonTime = kept.canyon ?? null;
       this.checkpoint = kept;
     } else this.checkpoint = null;
     if (kept?.at === 'islands' || kept?.at === 'warden') {
@@ -1980,7 +1773,7 @@ export class GameManager {
     if (!deep) this.tipped.add(this.ship);
     this.face.at = this.face.last = null;
     if (kept?.at === 'canyon' || kept?.at === 'islands') {
-      this.hud.toast(`Back at ${this.place(kept)}`, 2600);
+      this.hud.toast(placeOf(kept), 2600);
       if (this.tipT) this.tipT = Math.max(this.tipT, 3.2);
     } else if (!this.greeted && !kept && !deep) {
       this.greeted = true;
@@ -2189,7 +1982,7 @@ export class GameManager {
           ? 'This browser blocks saving, so your place is lost when you close the page.'
           : c.at === 'keeper' || c.at === 'warden'
             ? `You will come back to the ${BOSS[c.at]}.`
-            : `You will come back with ${this.place(c)} broken.`
+            : `You will come back ${placeOf(c).replace(/^\w/, l => l.toLowerCase())}, with the crystals you broke still gone.`
     }`.trim();
     getEl('quit').textContent = c ? 'Save and quit' : 'Main menu';
     this.audio.suspend(true);
@@ -2412,6 +2205,7 @@ export class GameManager {
     const h = this.keeper.pos,
       s = this.skiff;
     this.stage = 'islands';
+    this.canyonTime = this.elapsed;
     this.time += CFG.islandsTime;
     this.lastTick = 99;
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
@@ -2653,7 +2447,9 @@ export class GameManager {
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.won !== null; // the first time, there is a home to see
     getEl('again2').classList.toggle('main', !this.checkpoint && !won);
-    this.offerPost({ id: runId(), score: this.score, time: won ? used : null, chassis: this.ship });
+    const canyon = this.canyonTime,
+      legs: LegTimes = canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
+    this.offerPost({ id: runId(), score: this.score, time: won ? used : null, chassis: this.ship, legs });
     this.fsm.to(STATE.SUMMARY);
     getEl('boss').classList.remove('on');
   }
@@ -2664,9 +2460,9 @@ export class GameManager {
     this.field.value = suggestCallsign();
     this.field.disabled = false;
     this.postBtn.disabled = false;
-    this.postBtn.textContent = 'Save score';
+    this.postBtn.textContent = 'Save time';
     getEl('postMsg').textContent = '';
-    getEl('post').hidden = run.score <= 0;
+    getEl('post').hidden = !this.board.partOf(run); // nothing was finished, so there is no time to keep
   }
   /** A line under the callsign. */
   note(text: string) {
@@ -2677,7 +2473,6 @@ export class GameManager {
       btn = this.postBtn,
       msg = getEl('postMsg');
     if (!run || btn.disabled) return;
-    this.panel.mine = run.id;
     const r = this.board.submit(run, this.field.value);
     if (!r.ok) {
       msg.textContent = r.message;
@@ -2686,9 +2481,11 @@ export class GameManager {
     }
     btn.disabled = this.field.disabled = true;
     btn.textContent = 'Saved';
-    msg.textContent = r.kept
-      ? `You are #${r.rank} on this device.`
-      : `You are #${r.rank}, but this browser is blocking storage, so the score will be gone when you close the page.`;
+    msg.textContent = !r.kept
+      ? 'This browser is blocking storage, so the time will be gone when you close the page.'
+      : r.rank
+        ? `${r.board}: you are #${r.rank} on this device.`
+        : `${r.board}: you already have a faster time in this ship.`;
   }
 
   /* ---- Flow: everything stylish feeds it, damage and idling drain it ---- */
@@ -3393,7 +3190,7 @@ export class GameManager {
     if (this.flewIn) return this.resume();
     const { screen } = VIEW[this.state];
     if (screen) getEl(screen).classList.add('on');
-    if (screen === 'summary') getEl('upgrade').focus({ preventScroll: true });
+    getEl(screen === 'summary' ? 'upgrade' : 'toForge').focus({ preventScroll: true });
   }
   /** Gives the ship the upgrades it needs to know about itself. */
   private fit() {

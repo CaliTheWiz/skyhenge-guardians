@@ -1,6 +1,6 @@
 /* Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys
    and a controller, and that every one of the eighteen upgrades changes what it says it changes. */
-import { check, controller, openGame, run, shot } from './lib.mjs';
+import { check, controller, hangar, openGame, run, shot } from './lib.mjs';
 
 /** For each upgrade, how to measure it in a page. Each is run plain and then with all three steps done. */
 const MEASURE = {
@@ -318,5 +318,26 @@ async function runes(browser, url) {
   await t.page.tap('#forgeBack');
   await run(t.page, 3);
   check((await t.page.evaluate(() => game.state)) === 'PLAYING' && !t.errors.length, 'and Done flies on ' + t.errors);
+  // from the menu's ship page, with a thumb and then with keys
+  const { page: m } = t,
+    up = () => m.evaluate(() => [document.getElementById('forge').classList.contains('on'), document.getElementById('title').classList.contains('on'), game.shop.runes, game.menu.page].join());
+  await hangar(m);
+  await m.tap('#toForge');
+  check((await up()) === 'true,false,65,hangar', 'the ship page has a button to it');
+  await m.tap('.up[data-id="twin"]');
+  await m.tap('#forgeBack');
+  check((await up()) === 'false,true,40,hangar', 'which buys, and comes back to the ship page');
+  await m.keyboard.press('Enter');
+  await m.keyboard.press('ArrowRight');
+  await m.keyboard.press('Escape');
+  check((await up()) === 'false,true,40,hangar', 'keys open it from there, and Escape shuts only that');
+  await m.evaluate(() => game.menu.hangar(2, true));
+  check(!(await m.isVisible('#toForge')), 'a new game has none, as it has nothing to spend');
+  await m.evaluate(() => {
+    game.menu.open('saves');
+    document.querySelector('.drop').click();
+    document.getElementById('askYes').click();
+  });
+  check((await m.evaluate(() => localStorage.getItem('skyhenge-runes') === null && game.shop.runes === 0)), 'deleting a save takes its runes with it ' + t.errors);
   await t.context.close();
 }

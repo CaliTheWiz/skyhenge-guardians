@@ -13,8 +13,9 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 
 ## Saves
 
-The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the start menu picks
-the run up again. There are three saves, so people can share a device. They stay on that device, and clearing the browser's data
+The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the main menu picks
+the run up again. There are three saves, so people can share a device. New game uses an empty one, and asks before it
+replaces one. Load game can also delete one. They stay on that device, and clearing the browser's data
 clears them.
 
 ## Win ships, and a home
@@ -26,7 +27,7 @@ Skyhenge's own is open so far. A save from before this keeps every ship and skin
 ## Runes and upgrades
 
 Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
-the Upgrades button after a run. Every ship has three upgrades that only it has, with three steps each.
+the Upgrades button after a run or on the ship page. Every ship has three upgrades that only it has, with three steps each.
 
 ## Play with a controller
 
@@ -41,12 +42,12 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 | Y, or click the right stick | Face the next target |
 | Menu | Pause |
 
-In menus the D-pad or left stick moves, A selects and B goes back. On the start menu LB and RB change ship and the right stick
+In menus the D-pad or left stick moves, A selects and B goes back. Where you pick a ship, LB and RB change it and the right stick
 spins it.
 
 ## If it stutters
 
-Pause and set Graphics to Low. It is also at the top of the Controls panel on the start menu. Auto, which is what you start with,
+Pause and set Graphics to Low. It is also in Settings on the main menu. Auto, which is what you start with,
 lowers things by itself when the game runs slowly.
 
 ## Work on it
@@ -95,7 +96,9 @@ Every push to `main` builds the game and updates the playable link.
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
 | `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
-| `src/main.ts` | The game loop, HUD and menus |
+| `src/main.ts` | The game loop and HUD |
+| `src/menu.ts` | The start menu: every page of it |
+| `src/leaderboard.ts` | Best times, for the whole game and each half |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
