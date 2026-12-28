@@ -781,7 +781,7 @@ materials and the shapes they share.
 
   | Ship | Flying | What speed does | Boost starts, `drive` | While it lasts | Let go, `letGo` |
   | --- | --- | --- | --- | --- | --- |
-  | Arrow | A jet turbine: a thin whine over rushing air | The whine climbs, a little behind the throttle | A gulp of air, then it lights | A torn, crackling roar | Two pops and the turbine running down |
+  | Arrow | A jet turbine: a low hum over rushing air | The hum climbs, a little behind the throttle | A gulp of air, then it lights | A deep, rolling roar under the hum | Two pops and the turbine running down |
   | Hammer | Millstones turning over: one low, steady rumble | It gets heavier, with a soft push inside it | A latch and three blows closing up | Stone teeth grinding over the rumble | One last blow, and steam |
   | Shadow | No engine: air blown across hollow stone, wandering out of tune | The hollow note rises and sways faster | Two tones crossing, `phase` | The air is gone, and a chord turns inside out | A breath in |
   | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
@@ -793,6 +793,9 @@ materials and the shapes they share.
 - **Nothing that never stops may have a hard edge.** The Hammer first had trip-hammers striking an anvil two to ten times a second.
   It was the easiest ship to name with your eyes shut, and it wore thin within minutes. A sound that plays for a whole run has
   to be one you can stop noticing, so hard blows are only for a boost starting or ending.
+- **No held note goes high.** The Arrow's turbine used to whine up to 1700 Hz, with another note above that, for as long as a boost lasted, and
+  it was shrill. It now tops out near 600 Hz, with the second note near 900, and
+  the boost is told by its roar.
 - **The Spark says lightning without being sharp.** It first buzzed, spat and crackled, and its gun, bomb and Dart were square
   waves and hiss above 5 kHz. On one ship at once that was harsh. Now its engine, gun, bomb and Dart are all rounded tones with their noise kept
   under about 3 kHz. Give anything new on it the same treatment.
