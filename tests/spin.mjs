@@ -61,6 +61,63 @@ const glare = ships => {
   return top >= 0x7c00 ? Infinity : 2 ** ((top >> 10) - 15) * (1 + (top & 1023) / 1024);
 };
 
+/** How much of each hull shows its inside, over a spread of angles. A shape whose corners run the wrong way round is seen from
+    within: its near side is missing and its far side is there instead. Every face is painted green in front and red behind, and
+    the red counted. Glass is left out, since both its sides are meant to show, and so is a hull that bends its own way. */
+const insides = () => {
+  const { renderer, camera, scene, skiff, stand } = game,
+    to = game.composer.renderTarget1.clone(),
+    w = Math.floor(to.width),
+    h = Math.floor(to.height),
+    px = new Uint16Array(w * h * 4),
+    out = {};
+  to.depthBuffer = true;
+  to.samples = 0;
+  let Plain;
+  scene.traverse(o => o.material?.type === 'MeshBasicMaterial' && (Plain ??= o.material.constructor));
+  const paint = new Plain({ side: 2, fog: false, toneMapped: false });
+  paint.onBeforeCompile = p => (p.fragmentShader = p.fragmentShader.replace(/}\s*$/, 'gl_FragColor = gl_FrontFacing ? vec4(0., 1., 0., 1.) : vec4(1., 0., 0., 1.); }'));
+  const sky = scene.background;
+  for (const id of Object.keys(skiff.bodies))
+    for (const skin of ['craft', 'relic']) {
+      game.pick(id, true);
+      game.dress(skin);
+      for (let i = 0; i < 30; i++) game.tick(1 / 60);
+      const hull = skiff.body.group;
+      let red = 0,
+        green = 0;
+      for (let a = 0; a < 12; a++) {
+        stand.yaw = a * 2.399963;
+        stand.tip = -0.7 + (a / 12) * 1.7;
+        game.tick(1 / 60);
+        const masks = new Map(),
+          wore = new Map();
+        scene.traverse(o => {
+          let p = o;
+          while (p && p !== hull) p = p.parent;
+          const m = o.material;
+          if ((!p && !o.isLight) || (m && (m.side === 2 || m.type === 'ShaderMaterial'))) (masks.set(o, o.layers.mask), (o.layers.mask = 0));
+          else if (p && o.isMesh) (wore.set(o, m), (o.material = paint));
+        });
+        scene.background = null;
+        camera.updateMatrixWorld();
+        renderer.setRenderTarget(to);
+        renderer.setClearColor(0, 0);
+        renderer.clear();
+        renderer.render(scene, camera);
+        renderer.readRenderTargetPixels(to, 0, 0, w, h, px);
+        for (let n = 0; n < px.length; n += 4) px[n] > 0x3800 ? red++ : px[n + 1] > 0x3800 && green++;
+        for (const [o, m] of masks) o.layers.mask = m;
+        for (const [o, m] of wore) o.material = m;
+      }
+      if (red + green > 2000) out[`${id} ${skin}`] = red / (red + green);
+    }
+  scene.background = sky;
+  renderer.setRenderTarget(null);
+  to.dispose();
+  return out;
+};
+
 export default async ({ browser, url }) => {
   {
     const { page, context, errors } = await openGame(browser, url),
@@ -152,6 +209,11 @@ export default async ({ browser, url }) => {
     if (phone && w < h) {
       const peak = await page.evaluate(glare, [0, 4]);
       check(peak < 64, say(`no angle flashes too brightly for the picture to hold (brightest ${peak.toFixed(1)})`));
+    }
+    if (!phone) {
+      const seen = Object.entries(await page.evaluate(insides)),
+        bad = seen.filter(([, k]) => k > 0.03);
+      check(seen.length > 12 && !bad.length, say(`no ship or skin is inside out (${seen.length} looked at) ` + bad.map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' | ')));
     }
     const broken = await page.evaluate(() => {
       const bad = new Set();

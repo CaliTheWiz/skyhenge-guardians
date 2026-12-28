@@ -493,7 +493,8 @@ export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, 
   );
 export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (t: number, b: number, h: number, n = 8) => new THREE.CylinderGeometry(t, b, h, n);
-/** Skins cross-sections {z,w,h,y,p,drop} into a closed hull; p is the superellipse exponent. */
+/** Skins cross-sections {z,w,h,y,p,drop} into a closed hull; p is the superellipse exponent. The sections may run either way
+    along z, and `mat` may mirror them: the outside is always the side that shows. */
 export function loft(
   batch: GeoBatch,
   sections: readonly Section[],
@@ -515,7 +516,9 @@ export function loft(
       return mat ? v.applyMatrix4(mat) : v;
     }),
   );
-  const c = new THREE.Color();
+  const c = new THREE.Color(),
+    back = sections[sections.length - 1].z < sections[0].z !== (mat ? mat.determinant() < 0 : false),
+    tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3) => (back ? batch.tri(p, r, q, c) : batch.tri(p, q, r, c));
   for (let i = 0; i < rings.length - 1; i++)
     for (let j = 0; j < n; j++) {
       const a = rings[i][j],
@@ -523,8 +526,8 @@ export function loft(
         q = rings[i + 1][(j + 1) % n],
         d = rings[i + 1][j];
       colour(c, i, j);
-      batch.tri(a, b, d, c);
-      batch.tri(b, q, d, c);
+      tri(a, b, d);
+      tri(b, q, d);
     }
   for (const flip of [true, false]) {
     const ring = flip ? rings[0] : rings[rings.length - 1];
@@ -533,8 +536,8 @@ export function loft(
     for (let j = 0; j < n; j++) {
       const a = ring[j],
         b = ring[(j + 1) % n];
-      if (flip) batch.tri(m, b, a, c);
-      else batch.tri(m, a, b, c);
+      if (flip) tri(m, b, a);
+      else tri(m, a, b);
     }
   }
 }
