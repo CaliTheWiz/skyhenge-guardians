@@ -124,6 +124,24 @@ export default async ({ browser, url }) => {
     });
     check(!wall, `what stops a ship is where the rock is drawn (${wall} places are not)`);
 
+    // most of the hanging rocks are cleared away at home, and nothing unseen is left there to fly into
+    const rocks = await page.evaluate(() => {
+      const count = () => {
+        let seen = 0;
+        game.world.scene.traverse(m => m.isInstancedMesh && m.material === rock && m.visible && (seen += m.count));
+        return [seen, game.world.colliders.filter(c => c.top > c.low).length];
+      };
+      const rock = game.world.airways.loose.seen[0].material,
+        run = count();
+      game.progress.beat('skyhenge');
+      game.goHome();
+      const home = count();
+      game.toTitle();
+      game.start();
+      return { run, home, back: count() };
+    });
+    check(rocks.home[0] < rocks.run[0] / 5 && rocks.home[1] < rocks.run[1] && String(rocks.back) === String(rocks.run), `home has ${rocks.home[0]} hanging rocks where a run has ${rocks.run[0]}, and a run has them all again`);
+
     // the Dragon, set free
     await begin(page, 'keeper');
     await run(page, 500);

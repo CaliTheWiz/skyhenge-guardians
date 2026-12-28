@@ -297,7 +297,11 @@ told is out in about a minute and a half.
 - **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over one of the back islands is there for that.
 - It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
-- **Fly to a ship to take it**, without stopping. The ships on the stands are the real hulls, lent by the skiff (`line`, `clear`), so
+- **The ships climb in a low spiral over the grass of the western island** (`FLEET` in `src/layout.ts`, `CLIMB` in `src/home.ts`), in the order they are
+  won, and a new one goes on top. They belong to the island, so they are kept close to it: high over its stones they read as something else in the sky. Its
+  colonnade and the stones in the middle are left out for them, in runs too (`inTheWay`). A quarter turn between neighbours keeps each clear of the others from any
+  side, and the place you hit is flatter than it is wide. One pass takes one ship (`calm`). The ship you are heading for lights up its seat.
+- **Fly through a ship to take it**, without stopping. A ring under each to fly through was tried and dropped: the ship is the plainer target. They are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
 - **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
   `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. Each shows the world
@@ -315,14 +319,18 @@ told is out in about a minute and a half.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
   arrive over the southern shore, with every portal in view.
 - The island furthest back is kept empty.
-- **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
+- **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.
+- **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
+  creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
+  count twice. The creature of every skin that is won circles its ship as a small light. Until then it stands there in dark stone, and you are told how it is won.
+- A ship still to be won stands there in dark stone too (`idols`) and can't be taken.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
-- `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
+- `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
 
 ### What is behind the portals
 
@@ -462,6 +470,8 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **The flags on the rim are the six ships' own**, two colours and a mark each, facing where you start.
 - Its rock is drawn by one mesh in pieces, so what you can't see is skipped, and the cloud that lies round it hides the line where it
   comes through the cloud sea.
+- **Most of the hanging rocks are cleared away at home** (`thin`), along with what a ship would hit there. In a run they say the peak blew
+  apart. At home the sky has to show the portals.
 - The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
   stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.
 - The six vents' old parts (`src/vents.ts`) are still what the tunnel's chimney, the plug and the fire are made with.

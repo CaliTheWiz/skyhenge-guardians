@@ -111,6 +111,7 @@ declare global {
 }
 const DEBUG = import.meta.env.MODE === 'test' && location.hash === '#debug';
 /** True while the player is typing, so letters in a callsign never reach the game. */
+const title = (id: string) => id[0].toUpperCase() + id.slice(1);
 const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.type !== 'range';
 const UPWARD = new THREE.Vector3(0, 1, 0);
 const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whose helpers lean on _v1 and _v2
@@ -1691,6 +1692,7 @@ export class GameManager {
 
   reset() {
     this.home.close();
+    this.world.airways?.thin(false);
     this.skiff.whole = false;
     this.going = this.drill = null;
     this.drillT = 0;
@@ -1885,6 +1887,7 @@ export class GameManager {
     this.checkpoint = null;
     this.stage = 'home';
     this.world.airways?.set(false); // it sleeps at home, and nothing rises across the portals behind it
+    this.world.airways?.thin(true);
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.keeper.roam();
@@ -1892,7 +1895,7 @@ export class GameManager {
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
-    this.home.open(this.ship, k => this.locker.of(k), this.progress);
+    this.home.open(this.ship, this.locker, this.progress);
     this.home.carve(this.steps());
     this.bay.pickups.clear(p => this.home.mouth(p));
     this.fsm.leave(STATE.PLAYING);
@@ -1927,7 +1930,7 @@ export class GameManager {
       this.sparT = 6;
     }
     const k = this.home.boarding(s.pos);
-    if (k && !s.dead) this.trade(k);
+    if (k && !s.dead) k === this.ship ? this.reskin() : this.trade(k);
     if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
   }
@@ -1937,17 +1940,25 @@ export class GameManager {
     if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
-    if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
+    if ('ship' in s) {
+      const { name, relic } = CHASSIS_CONFIGS[s.ship],
+        by = LEVELS.find(l => l.wins === s.ship && !l.aside)?.id;
+      if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
+      if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
+      return s.won ? `Fly through the ${name} to take it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
+    }
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
-    return s.door ? `${s.door[0].toUpperCase()}${s.door.slice(1)} is not open yet` : 'Not open yet';
+    return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
+  }
+  private unwon(k: ChassisId) {
+    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win ${CHASSIS_CONFIGS[k].relic}`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
     const p = this.skiff.pos,
-      [r, g, b] = CHASSIS_CONFIGS[k].glow,
-      skins = (q: ChassisId) => this.locker.of(q);
-    this.home.trade(k, () => this.pick(k, true), skins, this.progress);
+      [r, g, b] = CHASSIS_CONFIGS[k].glow;
+    this.home.trade(k, () => this.pick(k, true), this.locker, this.progress);
     this.home.carve(this.steps());
     keepShip(k);
     this.skiff.board();
@@ -1965,6 +1976,30 @@ export class GameManager {
       this.fx.spark(p.x + f.x * 7 * end + Math.cos(a) * 3.2, p.y + Math.sin(a) * 3.2, p.z + f.z * 7 * end, this.skiff.vel.x - f.x * 24 * end, this.skiff.vel.y, this.skiff.vel.z - f.z * 24 * end, 0.32, 0.13, r + 0.5, g + 0.5, b + 0.5, 0, 0);
     }
     this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
+  }
+  /** Through the place of the ship you are in: the stone breaks off it and its creature is underneath, or it closes up again. */
+  private reskin() {
+    const k = this.ship,
+      { name, relic, glow } = CHASSIS_CONFIGS[k];
+    if (!this.locker.has(k)) return this.hud.toast(this.unwon(k));
+    const { pos: p, vel: v } = this.skiff,
+      up = this.skinOn !== 'relic';
+    this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);
+    this.audio.wakeSkin(up);
+    this.rig.punch(up ? 6 : 3);
+    for (let i = 0; i < 46; i++) {
+      const a = rand(TAU),
+        e = Math.asin(rand(-1, 1)),
+        x = Math.cos(a) * Math.cos(e),
+        y = Math.sin(e),
+        z = Math.sin(a) * Math.cos(e),
+        far = up ? 1.6 : rand(8, 11),
+        out = up ? rand(9, 26) : -far / 0.42, // the stones all arrive at once
+        grey = rand(0.42, 0.62);
+      this.fx.shard(p.x + x * far, p.y + y * far, p.z + z * far, v.x + x * out, v.y + y * out + (up ? 4 : 0), v.z + z * out, up ? rand(0.6, 1.2) : 0.42, rand(0.3, up ? 0.85 : 0.6), grey, grey * 0.88, grey * 0.8);
+      if (up) this.fx.spark(p.x + x * 2, p.y + y * 2, p.z + z * 2, v.x + x * out * 0.6, v.y + y * out * 0.6, v.z + z * out * 0.6, rand(0.4, 0.9), 0.16, glow[0] * 2 + 0.4, glow[1] * 2 + 0.4, glow[2] * 2 + 0.4, 0, 0.6);
+    }
+    this.hud.toast(up ? `${relic} is awake` : `Back to the ${name}`);
   }
   /** Through an open portal, or turned back by a shut one. */
   private portals() {

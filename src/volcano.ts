@@ -16,7 +16,7 @@ import type { Vent } from './vents';
 import { patches } from './sight';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf } from './world';
 import type { PlayerSkiff } from './entities';
-import type { ScenerySlot, ShaderPatch } from './types';
+import type { Collider, ScenerySlot, ShaderPatch } from './types';
 
 const _n = new THREE.Vector3(),
   _u = new THREE.Vector3(),
@@ -109,6 +109,8 @@ export class Volcano {
   readonly staffs: { at: THREE.Matrix4; ship: number }[] = [];
   /** Steam from behind the rim and off the shoulders, for whoever draws the rest of the steam. */
   readonly steam: Plume[] = [];
+  /** The hanging rocks that are not there at home: how they are drawn, and what a ship would hit. */
+  private readonly loose: { seen: THREE.Object3D[]; hits: { c: Collider; top: number }[] } = { seen: [], hits: [] };
   /** Called as each goes. */
   onBlow: (v: Vent) => void = () => {};
   /** The rising air over the crater goes this high. The Titan sits on it. */
@@ -134,7 +136,7 @@ export class Volcano {
     private readonly peak: Peak,
     still: Still,
     rock: THREE.BufferGeometry[],
-    collide: (x: number, z: number, r: number, top: number, low: number) => void,
+    collide: (x: number, z: number, r: number, top: number, low: number) => Collider,
   ) {
     this.rock.userData.holds = true; // it only changes colours
     this.mountain(rock);
@@ -417,9 +419,9 @@ export class Volcano {
     still.glyph.push(loose(g));
   }
   /** Pieces of the peak, still hanging in the air between the crater and the islands they were part of. */
-  private shards(scene: THREE.Scene, collide: (x: number, z: number, r: number, top: number, low: number) => void) {
+  private shards(scene: THREE.Scene, collide: (x: number, z: number, r: number, top: number, low: number) => Collider) {
     const rng = seeded(77),
-      list: { m: THREE.Matrix4; tint: THREE.Color }[] = [],
+      list: { m: THREE.Matrix4; tint: THREE.Color }[] = [], // every seventh stays out at home, the rest are cleared away there
       Y = new THREE.Vector3(0, 1, 0),
       q = new THREE.Quaternion(),
       porch = new THREE.Vector3(PORCH.x, PORCH.y, PORCH.z),
@@ -434,7 +436,10 @@ export class Volcano {
           if (_v.copy(porch).addScaledVector(to, t).distanceTo(p) < 20 * big + size) return;
         }
         for (const [x, z, R, base, , depth] of ISLANDS) if (base > -20 && len(p.x - x, p.z - z) < R + size && p.y > base - depth - size && p.y < base + 34) return;
-        if (size > 1.5) collide(p.x, p.z, size * 0.85, p.y + size, p.y - size); // the big ones stop a ship
+        if (size > 1.5) {
+          const c = collide(p.x, p.z, size * 0.85, p.y + size, p.y - size); // the big ones stop a ship
+          if (list.length % 7) this.loose.hits.push({ c, top: c.top });
+        }
         q.setFromUnitVectors(Y, _u.copy(out).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(Y, rng() * TAU));
         list.push({ m: new THREE.Matrix4().compose(p, q, _v.set(size, size * (1.1 + rng() * 0.7), size)), tint: new THREE.Color([0x8a6a68, 0x6d5563, 0x9c7768, 0x5a4658][(rng() * 4) | 0]) });
       };
@@ -463,13 +468,19 @@ export class Volcano {
         lit(sh, '', '{ float under=smoothstep(.35,-.3,patN.y); if(under>.01){ float k=crackle(vPatW,patN,.21); totalEmissiveRadiance+=vec3(3.,.8,.12)*k*k*under; } }');
         sh.uniforms.uPatHereRect = { value: new THREE.Vector4() }; // out in the open: no island's light
       }, 'shard'),
-      all = new THREE.InstancedMesh(b.build(), mat, list.length);
-    list.forEach(({ m, tint }, i) => {
-      all.setMatrixAt(i, m);
-      all.setColorAt(i, tint);
-    });
-    all.receiveShadow = true;
-    scene.add(...patches(all, (x, y, z) => Math.floor(Math.atan2(z - PEAK.z, x - PEAK.x) / (TAU / 6)) + (y > 70 ? 100 : 0), 0));
+      shape = b.build();
+    for (const few of [true, false]) {
+      const some = list.filter((_, i) => !(i % 7) === few),
+        all = new THREE.InstancedMesh(shape, mat, some.length);
+      some.forEach(({ m, tint }, i) => {
+        all.setMatrixAt(i, m);
+        all.setColorAt(i, tint);
+      });
+      all.receiveShadow = true;
+      const cut = patches(all, (x, y, z) => Math.floor(Math.atan2(z - PEAK.z, x - PEAK.x) / (TAU / 6)) + (y > 70 ? 100 : 0), 0);
+      scene.add(...cut);
+      if (!few) this.loose.seen.push(...cut);
+    }
   }
   /** Cloud heaped against the mountain where it comes through, and hanging round it under the layer. */
   private collar(scene: THREE.Scene) {
@@ -561,6 +572,11 @@ export class Volcano {
   plugged(p: THREE.Vector3, far: number) {
     const d = this.door;
     return !d.blow && d.fuse === Infinity && len(d.x - p.x, d.y - p.y, d.z - p.z) < far + d.r ? d : null;
+  }
+  /** Clears most of the hanging rocks away, or puts them back. Home is for looking round in, and there they only fill the sky. */
+  thin(on: boolean) {
+    for (const m of this.loose.seen) m.visible = !on;
+    for (const { c, top } of this.loose.hits) c.top = on ? -1e4 : top;
   }
   /** Stops it, or opens it all the way, at once. */
   set(open: boolean) {
