@@ -977,9 +977,12 @@ export class WorldBuilder {
         const a = Math.abs(x - riverA(z)) * 0.9,
           b = Math.abs(z - riverB(x)) * 0.9,
           out = len(x, z - CFG.middle);
+        const ground = h;
         h = lerp(h, river, Math.max(smooth(34, 13, a), smooth(30, 11, b), open));
         for (const [ix, iz, r] of ISLETS) h = lerp(h, CFG.lavaY + 4, smooth(r + 7, r - 2, len(x - ix, z - iz) + shore));
         for (const l of this.lanes) h = lerp(h, l[3], this.inLane(l, x, z));
+        // a crystal stands under each skylight, so neither a river nor a ring's lane may take the ground from there
+        for (const s of shelves) if (s.hole) h = lerp(h, ground, smooth(s.hole + 7, s.hole - 5, len(x - s.x, z - s.z) + shore));
         const r = out + (fbm(x * 0.02, z * 0.02 + 8) - 0.5) * 90;
         h = Math.min(lerp(h, rim, smooth(CFG.bounds - 25, CFG.bounds + 85, r)), rim);
         // lava runs out of the tunnel's mouth, and the wall stands straight up over it
