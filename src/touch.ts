@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / touch.ts
    Thumb controls for phones and tablets. The left stick moves the ship. The right
-   thumb aims with a second stick, which starts wherever it lands: on FIRE, on BOOST or in the space around them.
+   thumb aims with a second stick, which starts wherever it lands: on FIRE, BOOST or BOMB, or in the space around them.
    While no thumb is down, both sticks wait where a thumb would find them.
    Fingers are read from touch events, because each one lists every finger that is on the glass at that moment. A lift the
    browser never reported shows up as a finger missing from the next list, so nothing can stay held down by mistake. */
@@ -30,6 +30,8 @@ interface Held {
   at: Vector2;
   far: number;
 }
+/** How a finger went: the browser said it lifted, it was simply missing from the next list, or the phone took it away. */
+type Leave = 'lifted' | 'missed' | 'taken';
 const MODE = 'skyhenge-touch';
 const read = (key: string) => {
   try {
@@ -135,7 +137,7 @@ export class TouchController {
   readonly state: TouchInputState = { boost: false, fire: false };
   /** Left thumb: movement. */
   readonly fly: ThumbStick;
-  /** Right thumb: aim. Starts on FIRE, on BOOST or in the space around them. */
+  /** Right thumb: aim. Starts on FIRE, BOOST or BOMB, or in the space around them. */
   readonly aim: ThumbStick;
   private readonly swing = new Vector2();
   /** Every finger the controls are answering, by its id. */
@@ -197,6 +199,7 @@ export class TouchController {
     }
   }
   release() {
+    for (const h of this.held.values()) if (h.on === this.el.bomb) this.game.bombHeld = false;
     this.held.clear();
     this.fly.release();
     this.aim.release();
@@ -222,8 +225,8 @@ export class TouchController {
         const now = new Set<string>();
         for (const t of e.touches) now.add(`t${t.identifier}`);
         const lifted = new Set<string>();
-        if (e.type === 'touchend') for (const t of e.changedTouches) lifted.add(`t${t.identifier}`);
-        for (const id of [...this.held.keys()]) if (id[0] === 't' && !now.has(id)) this.lift(id, e.timeStamp, lifted.has(id));
+        if (e.type !== 'touchstart') for (const t of e.changedTouches) lifted.add(`t${t.identifier}`);
+        for (const id of [...this.held.keys()]) if (id[0] === 't' && !now.has(id)) this.lift(id, e.timeStamp, !lifted.has(id) ? 'missed' : e.type === 'touchend' ? 'lifted' : 'taken');
         if (!this.shown) return;
         for (const t of e.touches) {
           const f = { id: `t${t.identifier}`, x: t.clientX, y: t.clientY };
@@ -255,7 +258,7 @@ export class TouchController {
     });
     this.game.listenTo(layer, 'pointermove', e => this.slide(finger(e)));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-      this.game.listenTo(layer, type, e => this.lift(`p${e.pointerId}`, e.timeStamp, type === 'pointerup'));
+      this.game.listenTo(layer, type, e => this.lift(`p${e.pointerId}`, e.timeStamp, type === 'pointerup' ? 'lifted' : 'taken'));
   }
   private bindRest() {
     const { toggle, layer } = this.el;
@@ -270,35 +273,38 @@ export class TouchController {
     const { fire, boost, bomb, zone, aimZone } = this.el;
     return [fire, boost, bomb, zone, aimZone].find(on => on.contains(at as Node | null)) ?? null;
   }
-  /** The stick a finger there drives, if any. */
+  /** The stick a finger there drives. */
   private stickOf(on: HTMLElement) {
-    return on === this.el.zone ? this.fly : on === this.el.bomb ? null : this.aim;
+    return on === this.el.zone ? this.fly : this.aim;
   }
   /** A finger came down. `fresh` is false for one that was already down when the controls first heard of it, such as a thumb
       held through a pause: it steers and shoots, but it is not a new tap. */
   private land(f: Finger, on: HTMLElement, t: number, fresh: boolean) {
     this.held.set(f.id, { on, began: fresh ? t : -Infinity, at: new Vector2(f.x, f.y), far: 0 });
-    this.stickOf(on)?.down(f);
+    this.stickOf(on).down(f);
     this.press();
     if (!fresh) return;
     if (on === this.el.boost) this.game.rollBuffer = INPUT_BUFFER.roll; // same buffered parry as the Space key
-    if (on === this.el.bomb) this.game.bombBuffer = INPUT_BUFFER.bomb;
+    if (on === this.el.bomb) this.game.holdBomb();
   }
   private slide(f: Finger) {
     const h = this.held.get(f.id);
     if (!h) return;
     h.far = Math.max(h.far, len(f.x - h.at.x, f.y - h.at.y));
     const stick = this.stickOf(h.on);
-    stick?.down(f); // takes the stick over if the finger that had it has gone
-    stick?.move(f);
+    stick.down(f); // takes the stick over if the finger that had it has gone
+    stick.move(f);
   }
-  /** A finger went. `clean` is false when the phone took it away or its lift was never reported, which is no tap. */
-  private lift(id: string, t: number, clean: boolean) {
-    const h = this.held.get(id);
+  /** A finger went. Only a lift the browser reported can be a tap. A bomb goes on a missed lift too, or it would never go on a
+      phone that misses them, but not when the phone took the finger away for something of its own. */
+  private lift(id: string, t: number, how: Leave) {
+    const h = this.held.get(id),
+      clean = how === 'lifted';
     if (!h) return;
     this.held.delete(id);
-    this.stickOf(h.on)?.up(id);
+    this.stickOf(h.on).up(id);
     this.press();
+    if (h.on === this.el.bomb) how === 'taken' ? (this.game.bombHeld = false) : this.game.letBombGo();
     if (h.on === this.el.boost && clean && t - h.began < TOUCH.tap * 1000) this.game.freeRoll();
     if (h.on === this.el.aimZone) this.tapped(h, t, clean);
   }
@@ -315,7 +321,8 @@ export class TouchController {
       p.at.copy(h.at);
     }
   }
-  /** FIRE and BOOST do their job for exactly as long as a finger is on them, and sliding the same finger aims. */
+  /** FIRE and BOOST do their job for exactly as long as a finger is on them. BOMB waits for the finger to lift. Sliding the same
+      finger aims, on all three. */
   private press() {
     const { fire, boost, bomb } = this.el,
       on = new Set<HTMLElement>();
