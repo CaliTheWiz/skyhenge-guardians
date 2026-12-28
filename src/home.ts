@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, rand, seeded } from './config';
-import { FORGE, PORCH, PORTALS } from './layout';
+import { FLEET, FORGE, ISLANDS, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { PANE, Portals } from './portals';
 import { Primer } from './primer';
@@ -22,18 +22,16 @@ import type { SkinLocker } from './skins';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { ChassisId, Collider, Gong, Hoop, Hull, HullMotion, LevelId, Skin } from './types';
 
-/** The ships climb in a short spiral over the middle of the western island, the lowest just clear of its tallest stone: `y` is its middle, `climb` how much higher
-    each next one is, and `turn` how far round. Both keep neighbours apart from any side, so that a thumb can pick one. */
-const FLEET = { x: -138, y: 48, z: 104, r: 18, climb: 5.5, turn: TAU / 4 } as const,
+const [FX, FZ, , RIM, RISES] = ISLANDS[FLEET.isle],
   /** How near a ship you fly to take it, across and up. Flatter than it is wide, so one can't be taken for the one above it. */
-  REACH = 6.2,
-  REACH_UP = 4.2,
+  REACH = 5.8,
+  REACH_UP = 3.2,
   SIZE = 2.1;
 /** From the bottom up, in the order they are won. A new ship goes on top unless it is given a place here. */
 const CLIMB: readonly ChassisId[] = ['interceptor', 'dragonfly', 'phantom', 'vanguard', 'orrery', 'needle'];
 const STANDS = [...CLIMB, ...CHASSIS_IDS.filter(k => !CLIMB.includes(k))].map((ship, i) => {
-  const a = Math.atan2(PORCH.z - FLEET.z, PORCH.x - FLEET.x) + i * FLEET.turn; // the first is the nearest to where you come in
-  return { ship, x: FLEET.x + Math.cos(a) * FLEET.r, y: FLEET.y + i * FLEET.climb, z: FLEET.z + Math.sin(a) * FLEET.r };
+  const a = Math.atan2(PORCH.z - FZ, PORCH.x - FX) + i * FLEET.turn; // the first is the nearest to where you come in
+  return { ship, x: FX + Math.cos(a) * FLEET.r, y: RIM + RISES + FLEET.up + i * FLEET.climb, z: FZ + Math.sin(a) * FLEET.r };
 });
 /** How near its middle you fly to open the forge, and how far off you have to go before it will open again. */
 const FORGE_REACH = 9.5,
@@ -547,9 +545,9 @@ export class Home {
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }
-  /** Whether something here would be in the way of a portal, the forge or the tutorial's obelisk. */
+  /** Whether something here would be in the way of a portal, the forge, the tutorial's obelisk or a ship. */
   mouth(p: THREE.Vector3) {
-    return this.primer.near(p) || this.hearth.distanceTo(p) < 26 || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+    return this.primer.near(p) || this.hearth.distanceTo(p) < 26 || this.stands.some(s => s.at.distanceTo(p) < 20) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {

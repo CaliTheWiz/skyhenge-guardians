@@ -50,6 +50,9 @@ export const PORTALS: readonly { isle: number; size: number }[] = [
 export const PRIMER = { isle: 6, turn: 0.28 } as const;
 /** The forge where ships are upgraded: in the middle of the island to the right of where you come in. */
 export const FORGE = { isle: 3, size: 1.55 } as const;
+/** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
+    lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
+export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
 /** Pairs of islands with a ring hanging between them. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 0],

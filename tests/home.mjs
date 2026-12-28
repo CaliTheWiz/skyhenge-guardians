@@ -136,14 +136,15 @@ export default async ({ browser, url }) => {
     h.calm = 0;
     return {
       order: h.stands.map(q => q.ship).join(),
-      climbs: at.every((p, i) => !i || p.y > at[i - 1].y + 5),
+      climbs: at.every((p, i) => !i || p.y > at[i - 1].y + 3),
       tall: at.at(-1).y - at[0].y,
+      over: at[0].y - game.world.ground(at[0].x, at[0].z, 90),
       apart: Math.min(...at.flatMap((p, i) => at.slice(i + 1).map(q => p.distanceTo(q)))),
       hit: at.flatMap(p => [...game.world.colliders, ...game.world.trees].filter(c => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 7 && c.top > p.y - 5 && c.low < p.y + 8)).length,
       other: other / (at.length * 2 * 63),
     };
   });
-  check(tower.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle' && tower.climbs && tower.tall < 30 && tower.apart > 20 && !tower.hit && tower.other < 0.06, 'the ships climb in the order they are won, in a short stack that is easy to pick from ' + JSON.stringify(tower));
+  check(tower.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle' && tower.climbs && tower.tall < 18 && tower.over < 10 && tower.apart > 12 && !tower.hit && tower.other < 0.06, 'the ships climb in the order they are won, in a low stack over the grass that is easy to pick from ' + JSON.stringify(tower));
   // the line at the top names the ship right in front of you, not one that stands behind it
   const named = await page.evaluate(() =>
     game.home.stands.filter(q => {

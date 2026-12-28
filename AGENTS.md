@@ -293,10 +293,10 @@ told is out in about a minute and a half.
 - **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over one of the back islands is there for that.
 - It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
-- **The ships climb in a short spiral over the middle of the western island** (`FLEET`, `CLIMB` in `src/home.ts`), in the order they are won, and a new
-  one goes on top. It starts just over the tallest stone, so nothing on the island had to move, and is kept low: a tall stack is a long way to climb and
-  hides the sky. A quarter turn between neighbours keeps each clear of the others from any side, and the place you hit is flatter than it is wide.
-  One pass takes one ship (`calm`). The ship you are heading for lights up its seat.
+- **The ships climb in a low spiral over the grass of the western island** (`FLEET` in `src/layout.ts`, `CLIMB` in `src/home.ts`), in the order they are
+  won, and a new one goes on top. They belong to the island, so they are kept close to it: high over its stones they read as something else in the sky. Its
+  colonnade and the stones in the middle are left out for them, in runs too (`inTheWay`). A quarter turn between neighbours keeps each clear of the others from any
+  side, and the place you hit is flatter than it is wide. One pass takes one ship (`calm`). The ship you are heading for lights up its seat.
 - **Fly through a ship to take it**, without stopping. A ring under each to fly through was tried and dropped: the ship is the plainer target. They are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
 - **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
