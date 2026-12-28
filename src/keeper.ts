@@ -6,7 +6,7 @@
    roosts; there it faces you and attacks from its mouth, gets its breath back, and leaves. A way is one smooth course
    settled before it sets off (course.ts) and always flown to its end, so it is never caught between two minds. What it does and
    where it goes next are drawn at random, so no two fights run alike. Break its four shackles, then the crystal at its nape, and
-   it goes free: it tears the clouds open, circles the islands, and comes back for the last fight. */
+   it goes free: it flies up through the volcano (uprush.ts), circles the islands, and comes back for the last fight. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, smooth } from './config';
 import { Course, judge } from './course';
@@ -14,11 +14,13 @@ import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { DragonDay } from './dragonday';
 import { Drift, Spring, Turn } from './follow';
-import { LAIRS, REACHES, WAY_OUT } from './layout';
+import { BED, LAIRS, REACHES } from './layout';
+import { PEAK } from './peak';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
 import { HELD } from './shackles';
 import { Surge } from './surge';
 import { TIME } from './textures';
+import { Uprush } from './uprush';
 import { PropBatch } from './world';
 import type { AudioEngine } from './audio';
 import type { Pool, Top } from './crags';
@@ -39,7 +41,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _q = new THREE.Quaternion(),
   UP = V(0, 1, 0);
 /** Home, how long after you come it opens its wings and roars. */
-const ROAR = 2.2;
+const ROAR = 2.6;
 /** How long it opens itself out before it goes, once it is free. */
 const AWAKE = 2.3;
 /** How far from where it went under it comes up again, at the least. */
@@ -225,8 +227,8 @@ export class Gatekeeper {
   private doze = 0;
   /** How far it has lain down. It stays down with its head up when you come by. */
   private laid = 0;
-  /** On the volcano's shoulder, where its day begins; and how long ago you came home, or below 0 while it still waits for you. */
-  private perched = false;
+  /** Where its day begins, on the grass of the crater; and how long ago you came home, or below 0 while it still waits for you. */
+  private waits = false;
   private roused = -1;
   /** Which way round it curls up to sleep, and how far. */
   private curl = 0;
@@ -311,6 +313,8 @@ export class Gatekeeper {
   /** The fire its whole head is wrapped in as it comes. */
   private readonly mane: Prop;
   private parted = false;
+  /** Its way out through the volcano. */
+  private readonly rush: Uprush;
 
   constructor(
     scene: THREE.Scene,
@@ -320,6 +324,7 @@ export class Gatekeeper {
     private readonly squad: SentinelSquad,
   ) {
     this.crags = new Crags(world);
+    this.rush = new Uprush(world, this.course);
     this.day = new DragonDay(world);
     this.body = new Dragon(scene, fx);
     this.body.rock = (p, n, within) => this.crags.near(p, n, undefined, within);
@@ -382,15 +387,24 @@ export class Gatekeeper {
   }
   /** Shackled and fighting, and not at home: it moves with all its weight. */
   private get fierce() {
-    return this.active && !this.settled;
+    return this.active && !this.settled && (this.phase === 'rise' || this.phase === 'fight');
   }
   /** Quicker with every shackle that breaks: 1 with all four on, a third more with none. */
   private get tempo() {
     return 1 + 0.085 * (4 - this.platesLeft);
   }
-  /** Set free, and starting up to where it goes through the clouds, in front of the volcano's door. */
+  /** Set free, and about to go in at the volcano's door. */
   get leaving() {
-    return this.phase === 'leaving' && this.away && (this.pos.y > CFG.seaY || Math.hypot(WAY_OUT[0] - this.pos.x, WAY_OUT[1] - this.pos.z) < 50);
+    return this.phase === 'leaving' && this.away && this.mode === 'exit' && this.rush.close;
+  }
+  /** Set free and still to be seen from a point under the clouds: not in the volcano yet, nor behind it. */
+  going(from: THREE.Vector3) {
+    if (this.phase !== 'leaving' || (this.away && this.mode === 'exit' && this.rush.in) || !this.sees(from)) return false;
+    for (let t = 0.1; t < 0.95; t += 0.1) {
+      const [x, y, z] = [lerp(from.x, this.pos.x, t), lerp(from.y, this.pos.y, t), lerp(from.z, this.pos.z, t)];
+      if (this.world.peak.gap(x, y, z) < 0 || this.crags.room(x, y, z) < 0) return false;
+    }
+    return true;
   }
   /** Where to look for it: its chest, or the lava it is about to come up through. */
   get focus() {
@@ -529,25 +543,28 @@ export class Gatekeeper {
     this.wet = this.wetHips = false;
     this.shy = 8;
     this.day.begin();
-    // it waits on the volcano's shoulder, which is where you find it behind the menu too
-    const { perch, yaw } = this.day,
-      { x, z, top } = perch.c;
-    this.lay(x + Math.sin(yaw) * HALF, top + STAND, z + Math.cos(yaw) * HALF, Math.sin(yaw), 0, Math.cos(yaw));
-    this.k.hipsAt.set(x - Math.sin(yaw) * HALF, top + STAND - 0.8, z - Math.cos(yaw) * HALF);
-    this.top = perch;
+    // it lies on the grass of the crater, which is where you find it behind the menu too
+    const { bed } = this.day,
+      yaw = BED[2],
+      { x, z, top } = bed.c;
+    this.lay(x + Math.sin(yaw) * HALF, top + LYING.chest, z + Math.cos(yaw) * HALF, Math.sin(yaw), 0, Math.cos(yaw));
+    this.k.hipsAt.set(x - Math.sin(yaw) * HALF, top + LYING.hips, z - Math.cos(yaw) * HALF);
+    this.top = bed;
     this.mid.set(x, top, z);
     this.stance = yaw;
     this.k.foot = 1;
     this.land();
-    this.perched = true;
+    this.laid = 1;
+    this.waits = true;
     this.roused = -1;
   }
-  /** You have come home: it greets you from its perch, and its day begins. */
+  /** You have come home: it gets up and greets you, and its day begins. */
   rouse() {
-    if (this.perched && this.roused < 0) this.roused = 0;
+    if (this.waits && this.roused < 0) this.roused = 0;
   }
-  /** Perched: it watches you, opens its wings and roars, and leaps off across in front of you. */
+  /** It lies there; and once you have come, it gets up, opens its wings and roars, and flies off across in front of you. */
   private greet(dt: number) {
+    this.laid = damp(this.laid, this.roused < 0.5 ? 1 : 0, 2.6, dt);
     this.plant(dt);
     if (this.roused < 0) return;
     const was = this.roused,
@@ -892,7 +909,7 @@ export class Gatekeeper {
     this.shy = Math.max(0, this.shy - dt);
     if (this.phase === 'fight' && (this.mode === 'hold' || (this.mode === 'stand' && !this.walking && this.modeT > 0.7))) this.act(dt, skiff, game, live);
     this.steer(dt, skiff, game, live);
-    if (this.phase === 'leaving' && !this.parted && this.pos.y > CFG.seaY - 6) {
+    if (this.phase === 'leaving' && !this.parted && this.away && this.mode === 'exit' && this.rush.out) {
       this.parted = true;
       game.keeperDown();
     }
@@ -1125,7 +1142,7 @@ export class Gatekeeper {
   }
   /** Sets off along the course: at once in the air, and with a crouch and a leap from rock. */
   private depart() {
-    this.perched = false;
+    this.waits = false;
     this.aside.set(_a.set(0, 0, 0));
     if (this.mode === 'stand') {
       this.to('spring');
@@ -1365,13 +1382,13 @@ export class Gatekeeper {
   /* ---------------------------------------------------------------- moving */
   /** One step along the course: gathering speed, slower uphill than down, and easing to `end` by the time it gets there. True
       once it has. */
-  private follow(dt: number, pace: number, end: number, push = 26) {
+  private follow(dt: number, pace: number, end: number, push = 26, through = false) {
     const c = this.course,
       k = this.k,
       way = c.way(c.s, _a),
       hard = this.fierce,
       // in a fight it falls faster than it climbs by a good deal, and every stroke shoves it along
-      most = Math.min(pace * (1 - (hard ? 0.42 : 0.28) * way.y) * (hard ? 1 + 0.13 * this.k.effort * this.body.drive : 1) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + (hard ? FIERCE.brake : 44) * Math.max(0, c.left)));
+      most = Math.min(pace * (1 - (through ? 0 : hard ? 0.42 : 0.28) * way.y) * (hard ? 1 + 0.13 * this.k.effort * this.body.drive : 1) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + (hard ? FIERCE.brake : 44) * Math.max(0, c.left)));
     this.speed += clamp(most - this.speed, -70 * dt, (hard ? push * 1.5 : push) * dt);
     c.s += Math.max(this.speed, 1) * dt;
     c.at(c.s, k.at);
@@ -1386,7 +1403,7 @@ export class Gatekeeper {
     a.roll = clamp(Math.atan((bend * this.speed * this.speed) / 26), -1.15, 1.15);
     a.most = 3.4;
     // rock nearer than it reckoned
-    if (k.at.y < this.world.lid + 8 && this.mode !== 'rise') {
+    if (k.at.y < this.world.lid + 8 && this.mode !== 'rise' && !through) {
       const d = way.y < -0.5 || k.at.y < CFG.lavaY + 14 ? 99 : this.crags.near(k.at, _n);
       this.aside.to(d < 10 ? _n.multiplyScalar(10 - d) : _n.set(0, 0, 0), dt);
       k.at.add(this.aside.x);
@@ -1487,7 +1504,7 @@ export class Gatekeeper {
       foot = 0,
       footRate = 6;
     k.legs = 'trail';
-    k.threat = 0;
+    k.threat = k.sleek = k.held = 0;
     switch (this.mode) {
       case 'under': {
         // still going down, out of sight. The lava boils where it will come up, to warn you
@@ -1557,6 +1574,8 @@ export class Gatekeeper {
         // a few strokes and a glide, and hard work uphill
         effort = clamp(0.42 + k.v.y / 26 + (this.speed < pace * 0.75 ? 0.4 : 0) + 0.3 * Math.sin(T * 0.8 + 1), 0.08, 1);
         spread = lerp(0.62, 1, smooth(9, 26, this.crags.near(c.at(c.s + 14, _b), _n)));
+        // off its bed it goes out through the break in the rim, which is narrower than its wings
+        if (sky) spread = lerp(spread, 0.55, smooth(48, 36, p.y) * smooth(92, 74, Math.hypot(p.x - PEAK.x, p.z - PEAK.z)));
         if (lava) {
           if (c.left < 176) {
             this.to('dive');
@@ -1858,15 +1877,16 @@ export class Gatekeeper {
         break;
       }
       case 'stand': {
-        if (this.settled && this.perched) {
+        if (this.settled && this.waits) {
           this.greet(dt);
-          const proud = smooth(ROAR - 0.9, ROAR, this.roused);
+          // its wings up first, and then open: the rim stands close on either side
+          const proud = smooth(ROAR - 0.6, ROAR + 0.3, this.roused);
           foot = 1;
           footRate = 14;
-          spread = lerp(0.12, 0.8, proud); // as far as the stone beside it leaves room for
-          raise = 0.95 * proud;
+          spread = lerp(0.1, 1, proud);
+          raise = 0.9 * smooth(ROAR - 1.3, ROAR - 0.5, this.roused);
           effort = 0;
-          arch = 0.75;
+          arch = 0.9;
           k.legs = 'hang';
           break;
         }
@@ -1915,8 +1935,8 @@ export class Gatekeeper {
         footRate = 14;
         crouch = smooth(0, this.fierce ? 0.45 : 0.7, T) * (this.settled ? 0.3 : 1);
         flare = smooth(0.15, 0.8, T);
-        raise = (this.top === this.day.perch ? 0.95 : 0.4) * flare; // high, between the stones beside its perch
-        spread = smooth(0, 0.5, T);
+        raise = 0.4 * flare;
+        spread = smooth(0, 0.5, T) * (this.top === this.day.bed ? 0.55 : 1); // the rim is close there
         effort = 0;
         arch = 0.5;
         k.legs = 'hang';
@@ -1939,10 +1959,24 @@ export class Gatekeeper {
           if (T > 0.7 && T - dt <= 0.7) this.audio.roar();
           if (T > AWAKE) this.escape();
         } else {
-          // and away: under the clouds to its vent, and up through them there
-          const end = this.follow(dt, 66, 46, 34);
-          effort = clamp(0.55 + k.v.y / 40, 0.2, 1);
-          arch = 0.3;
+          // and away: round to the volcano, up through it with all of it laid back, and wide open over the crater
+          const { rush } = this,
+            { sleek, held } = rush,
+            was = c.s,
+            end = this.follow(dt, rush.pace, 46, held ? 120 : 34, held > 0),
+            burst = smooth(rush.mouth + 20, rush.mouth + 70, c.s) * smooth(rush.mouth + 190, rush.mouth + 120, c.s);
+          k.sleek = sleek;
+          k.held = held;
+          k.rail = rush.rail;
+          k.legs = sleek > 0.2 ? 'dart' : 'trail';
+          spread = 1 - sleek;
+          effort = lerp(clamp(0.55 + k.v.y / 40, 0.2, 1), 1, burst) * (1 - sleek);
+          raise = 0.4 * burst;
+          arch = 0.3 * (1 - held);
+          W.gape = burst;
+          if (was < rush.door - 112 && c.s >= rush.door - 112) this.audio.whoosh(1);
+          if (was < rush.mouth + 24 && c.s >= rush.mouth + 24) this.audio.roar();
+          if (sleek > 0.5) this.embers(dt);
           if (end) {
             this.phase = 'free';
             this.strikeT = 2.85;
@@ -1981,6 +2015,7 @@ export class Gatekeeper {
     this.roll.to(a.roll * (1 - k.foot), dt);
     if (this.twirl >= 0 && (this.twirl += dt / 1.7) >= 1) this.twirl = -1;
     turned(this.yaw.x, this.pitch.x, this.roll.x + (this.twirl < 0 ? 0 : TAU * smooth(0, 1, this.twirl) * this.flank), k.turn);
+    if (k.rail && k.held) (k.rail(0, _a, _q), k.turn.slerp(_q, k.held));
     this.breakSurface(skiff, game, live);
     if (this.pour > 0) {
       this.pour -= dt;
@@ -2142,40 +2177,10 @@ export class Gatekeeper {
     this.top = null;
     this.to(this.away ? 'exit' : 'cross');
   }
-  /** Free, and off: under the clouds to where it goes up, in front of the volcano, with room all the way. */
+  /** Free, and off: round to the volcano's door, up through it, and out of the crater (uprush.ts). */
   private escape() {
-    const p = V().copy(this.pos),
-      [X, Z] = WAY_OUT,
-      up = this.mode === 'stand',
-      room = (x: number, y: number, z: number) => (y > this.world.lid - 4 ? 99 : this.crags.room(x, y, z));
-    let best = Infinity,
-      line: THREE.Vector3[] = [];
-    for (let i = 0; i < 70; i++) {
-      const d = flat(this.yaw.x + rand(-1, 1) * (0.3 + i * 0.012), V()).setY(up ? 0.6 : 0.1),
-        c = [V().copy(p).addScaledVector(d, -24), V().copy(p), V().copy(p).addScaledVector(d, 24)],
-        w = Math.hypot(X - p.x, Z - p.z) || 1,
-        far = w < 90 ? rand(-90, 90) : rand(-0.55, 0.55) * w,
-        level = () => rand(CFG.lavaY + 40, this.world.lid - 22);
-      for (const t of w > 170 ? [0.33, 0.66] : [0.5]) c.push(V(lerp(p.x, X, t) - ((Z - p.z) / w) * far, level(), lerp(p.z, Z, t) + ((X - p.x) / w) * far));
-      const prev = c[c.length - 1],
-        h = V(X - prev.x, 0, Z - prev.z).normalize().applyAxisAngle(UP, rand(-0.8, 0.8));
-      for (const [along, y] of [
-        [-62, -84],
-        [-26, -80],
-        [-2, -58],
-        [8, -20],
-        [16, 26],
-        [28, 70],
-        [50, 100],
-        [84, 116],
-      ])
-        c.push(V(X + h.x * along, y, Z + h.z * along));
-      const cost = judge(c, room, best);
-      if (cost >= best) continue;
-      best = cost;
-      line = c;
-    }
-    this.course.lay(line);
+    const up = this.mode === 'stand';
+    this.rush.lay(this.pos, this.yaw.x, up, (x, y, z) => this.crags.room(x, y, z), (x, y, z) => this.day.room(x, y, z));
     this.site = null;
     this.away = true;
     this.aside.set(_a.set(0, 0, 0));
@@ -2187,6 +2192,14 @@ export class Gatekeeper {
     this.speed = clamp(this.k.v.dot(this.course.way(2, _a)), 4, 40);
     this.to('exit');
     this.modeT = AWAKE;
+  }
+  /** The fire it drags along with it up the vent. */
+  private embers(dt: number) {
+    const v = this.k.v;
+    for (this.puffT += dt * 90; this.puffT > 1; this.puffT--) {
+      const b = this.body.bones[(Math.random() * this.body.bones.length) | 0].position;
+      this.fx.spark(b.x + rand(-3, 3), b.y + rand(-3, 3), b.z + rand(-3, 3), v.x * 0.35 + rand(-9, 9), v.y * 0.35 + rand(-9, 9), v.z * 0.35 + rand(-9, 9), rand(0.4, 1), rand(0.14, 0.34), 3.2, 1.4, 0.35, 0, 0.8);
+    }
   }
   /** Free: wide circles outside the islands, and a tighter one for the last stand, still well outside the fight. */
   private circle(dt: number, game: GameManager) {
@@ -2789,7 +2802,7 @@ export class Gatekeeper {
       _b.copy(s).sub(this.mouth).normalize();
       if (this.modeT % 5 < 2.4) _a.lerp(_b, 0.62).normalize();
       rate = 2;
-    } else if (m === 'stand' && this.perched) {
+    } else if (m === 'stand' && this.waits) {
       // at you; and until you come, slowly about, over its islands
       _a.copy(s).sub(this.mouth).normalize();
       if (this.roused < 0) _a.applyAxisAngle(UP, 0.45 * Math.sin(this.modeT * 0.31)).setY(_a.y + 0.08 * Math.sin(this.modeT * 0.47)).normalize();

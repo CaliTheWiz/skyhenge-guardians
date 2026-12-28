@@ -46,7 +46,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
 /** A turn from how far round, how far up and how far over to its left something points. */
 export const turned = (yaw: number, up: number, over: number, out: THREE.Quaternion) => out.setFromEuler(_eu.set(-up, yaw, -over, 'YXZ'));
 /** The turn that carries a line and the side of it that faces up from one pair of directions to another. */
-const basis = (d: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion) => {
+export const basis = (d: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion) => {
   _z.copy(d).normalize();
   _x.crossVectors(up, _z);
   if (_x.lengthSq() < 1e-8) _x.crossVectors(X, _z);
@@ -59,7 +59,7 @@ const basis = (d: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion) => {
 const SPAN = Math.max(...REST.map(p => p.length())) + 14;
 
 /** What its legs are doing when they aren't on rock. */
-export type Legs = 'trail' | 'hang' | 'reach' | 'strike' | 'tuck' | 'limp';
+export type Legs = 'trail' | 'hang' | 'reach' | 'strike' | 'tuck' | 'limp' | 'dart';
 /** Where each foot is held, from its shoulder or hip: out to the side, up, and forward; and which way the last bone of the hind leg points. */
 const HELD_LEGS: Record<Legs, { fore: readonly [number, number, number]; hind: readonly [number, number, number]; hock: readonly [number, number, number]; curl: number }> = {
   trail: { fore: [0.6, -6.5, -6.5], hind: [1.6, -10.5, -12], hock: [0, -0.86, -0.5], curl: 1 },
@@ -68,12 +68,13 @@ const HELD_LEGS: Record<Legs, { fore: readonly [number, number, number]; hind: r
   strike: { fore: [2.6, -7, 13.5], hind: [2.4, -12, 12], hock: [0, 0.1, 1], curl: -0.5 },
   tuck: { fore: [0.4, -5.2, -4.5], hind: [0.8, -8, -11], hock: [0, -0.55, -0.83], curl: 1.1 },
   limp: { fore: [0.8, -15, -4], hind: [1, -20, -7], hock: [0, -0.8, -0.5], curl: 0.8 },
+  dart: { fore: [0.2, -3.8, -15.6], hind: [0.2, -2.6, -22.4], hock: [0, 0.05, -1], curl: 1.1 },
 };
 
 /** How far each foot is stretched out from its shin in those: 0 at a right angle, as it stands, and a quarter turn in line with it. */
-const POINT: Record<Legs, number> = { trail: 0.6, hang: 0.55, reach: 0.7, strike: 0.5, tuck: 0.8, limp: 0.9 };
+const POINT: Record<Legs, number> = { trail: 0.6, hang: 0.55, reach: 0.7, strike: 0.5, tuck: 0.8, limp: 0.9, dart: 1.4 };
 /** How far its toes are closed, at rest, in each of those. */
-const GRIP: Record<Legs, number> = { trail: 0.5, hang: 0.25, reach: -0.75, strike: -0.9, tuck: 0.95, limp: 0.25 };
+const GRIP: Record<Legs, number> = { trail: 0.5, hang: 0.25, reach: -0.75, strike: -0.9, tuck: 0.95, limp: 0.25, dart: 0.95 };
 
 /** What keeper.ts asks of the body each frame. All but the first few run from 0 to 1. */
 export interface Drive {
@@ -97,6 +98,11 @@ export interface Drive {
   raise: number;
   /** Wings thrown up and forward to brake. */
   flare: number;
+  /** Arms, wings and frill laid back along it, slimmer than wings are folded on the ground. */
+  sleek: number;
+  /** A line for the whole of it to lie along, by how far behind its chest a place is, and how firmly it keeps to that. */
+  rail: ((back: number, at: THREE.Vector3, turn: THREE.Quaternion) => void) | null;
+  held: number;
   legs: Legs;
   /** Neck: how far it is drawn up into its S, and how far it is drawn back to strike (below 0, thrown forward). */
   arch: number;
@@ -141,6 +147,9 @@ export const drive = (): Drive => ({
   spread: 1,
   raise: 0,
   flare: 0,
+  sleek: 0,
+  rail: null,
+  held: 0,
   legs: 'trail',
   arch: 0.4,
   pull: 0,
@@ -192,6 +201,7 @@ interface Wing extends WingBones {
   /** The way each bone runs when the wing is open and when it is folded, in the chest's own directions. */
   readonly open: THREE.Vector3[];
   readonly shut: THREE.Vector3[];
+  readonly sleek: THREE.Vector3[];
   readonly long: number[];
   readonly spread: Spring;
 }
@@ -242,6 +252,7 @@ export class Dragon {
     frill: new Spring(6, 0.5),
     crown: new Spring(7, 0.45),
     crest: new Spring(4.5, 0.6),
+    sleek: new Spring(9, 0.95),
   };
   /** How far through a wing beat it is, counted up so that a change of pace never makes it jump; and through its swim. */
   private beat = 0;
@@ -330,6 +341,8 @@ export class Dragon {
         open: [way(w.arm[0], w.arm[1]), way(w.arm[1], w.arm[2]), ...w.fingers.map(f => way(f[0], f[1]))],
         // folded: the elbow back, the wrist forward again by the shoulder, and the fingers laid together along the flank
         shut: [V(s * 0.42, 0.5, -0.76), V(s * -0.02, 0.2, 0.98), V(s * 0.12, 0.12, -1), V(s * 0.1, 0, -1), V(s * 0.06, -0.12, -1), V(s * 0, -0.26, -1)].map(v => v.normalize()),
+        // and laid right back, to go through somewhere narrow: the elbow low along the ribs, and all of it one line with the body
+        sleek: [V(s * 0.12, -0.04, -1), V(s * -0.02, -0.04, 1), V(s * 0.06, -0.02, -1), V(s * 0.03, -0.06, -1), V(s * 0, -0.1, -1), V(s * -0.04, -0.14, -1)].map(v => v.normalize()),
         long: [gap(w.arm[0], w.arm[1]), gap(w.arm[1], w.arm[2]), ...w.fingers.map(f => gap(f[0], f[1]))],
         spread: new Spring(3.4, 0.85, 1),
       };
@@ -413,6 +426,7 @@ export class Dragon {
       gape = ease(s.gape, k.gape),
       crouch = ease(s.crouch, k.crouch),
       limp = ease(s.limp, k.limp),
+      sleek = clamp(ease(s.sleek, k.sleek), 0, 1),
       pace = k.v.length();
 
     /* ---- the stroke: down with weight, up with less, and a glide whenever it isn't working ---- */
@@ -462,12 +476,13 @@ export class Dragon {
     this.reach(dt, n, h, cut, k, chestQ, arch, drawn, limp, T);
     /* ---- tail ---- */
     this.trail(n, h, cut, k, hover, limp, pace, T);
+    if (k.rail && k.held > 0.001) this.thread(k.rail, k.held);
     /* ---- wings ---- */
-    this.fly(dt, cut, k, chestQ, effort, raise, flare, hover, limp, T);
+    this.fly(dt, cut, k, chestQ, effort, raise, flare, hover, limp, sleek, T);
     /* ---- legs ---- */
     for (let i = 0; i < 4; i++) this.stand(dt, cut, this.legs[i], i, k, pace);
     /* ---- frill, jaw and light ---- */
-    this.dress(dt, cut, k, gape, T);
+    this.dress(dt, cut, k, gape, sleek, T);
     for (const b of this.bones) b.updateMatrix();
     this.group.updateMatrixWorld(true);
     this.shackles.update(dt, k);
@@ -605,12 +620,31 @@ export class Dragon {
       basis(_a, _b.copy(Y).applyQuaternion(prev).lerp(_c2.copy(Y).applyQuaternion(hipsQ), 0.12), b.quaternion);
     }
   }
+  /** Lays the whole of it, nose to tail, along a line. Where everything was going is forgotten, so that it goes on from here once it is let off. */
+  private thread(rail: NonNullable<Drive['rail']>, held: number) {
+    const [CH, HD] = [BONES.chest, BONES.head],
+      set = (bone: number, s?: Swing) => {
+        const b = this.bones[bone];
+        rail(REST[CH].z - REST[bone].z, _a, _q);
+        b.position.lerp(_a, held);
+        b.quaternion.slerp(_q, held);
+        if (s) (s.q.copy(b.quaternion), s.w.multiplyScalar(1 - held));
+      };
+    set(CH);
+    set(BONES.loin);
+    set(BONES.hips, this.hips);
+    this.loin.copy(this.bones[BONES.loin].quaternion);
+    BONES.neck.forEach((b, i) => set(b, this.neck[i]));
+    set(HD, this.skull);
+    BONES.tail.forEach((b, i) => set(b, this.tail[i]));
+    this.face.copy(Z).applyQuaternion(this.bones[HD].quaternion);
+  }
   private rest(i: number) {
     return TAIL_THICK[i];
   }
 
   /** The wings. */
-  private fly(dt: number, cut: boolean, k: Drive, chestQ: THREE.Quaternion, effort: number, raise: number, flare: number, hover: number, limp: number, T: number) {
+  private fly(dt: number, cut: boolean, k: Drive, chestQ: THREE.Quaternion, effort: number, raise: number, flare: number, hover: number, limp: number, sleek: number, T: number) {
     const bound = this.shackles.held(1),
       // chained at the waist they still carry it, but it can't stretch them
       full = k.spread * (bound ? 0.9 : 1.04);
@@ -622,7 +656,7 @@ export class Dragon {
         // which way each bone points: open and folded are blended, then the whole is lifted by the stroke and swept
         way = (j: number, fold: number, up: number, sweep: number, out: THREE.Vector3) => {
           const f = clamp(shut + fold, 0, 1);
-          out.copy(w.open[j]).lerp(w.shut[j], f * f * (3 - 2 * f)).normalize();
+          out.copy(w.open[j]).lerp(_n.copy(w.shut[j]).lerp(w.sleek[j], sleek), f * f * (3 - 2 * f)).normalize();
           out.applyAxisAngle(Y, s * sweep).applyAxisAngle(Z, s * up);
           return out;
         },
@@ -886,7 +920,7 @@ export class Dragon {
   }
 
   /** Jaw, frill, crown and crest, and everything that glows. */
-  private dress(dt: number, cut: boolean, k: Drive, gape: number, T: number) {
+  private dress(dt: number, cut: boolean, k: Drive, gape: number, sleek: number, T: number) {
     const head = this.bones[BONES.head],
       jaw = this.bones[BONES.jaw],
       held = this.shackles.collared,
@@ -928,7 +962,7 @@ export class Dragon {
         this.fx.puff(_a.x, _a.y, _a.z, _b.x + k.v.x * 0.8, _b.y + 1, _b.z + k.v.z * 0.8, 0.8, 0.9, 0.62, 0.52, 0.54);
       }
     /* the frill can't open under the collar. Free, it unfolds from the top down each side and never shuts right up again: asleep, it only sinks */
-    const wide = cut ? (held ? 0 : 1) : s.frill.to(held ? 0.03 + k.threat * 0.04 : this.freeT < 0.45 ? 0 : 0.86 - fast * 0.34 + k.threat * 0.16 - k.nap * 0.55, dt);
+    const wide = cut ? (held ? 0 : 1) : s.frill.to(held ? 0.03 + k.threat * 0.04 : this.freeT < 0.45 ? 0 : 0.86 - fast * 0.34 + k.threat * 0.16 - k.nap * 0.55 - sleek * 0.5, dt);
     if (cut) s.frill.set(wide);
     BONES.frill.forEach((row, side) => {
       const sg = sides[side];
@@ -947,7 +981,7 @@ export class Dragon {
     });
     /* the crest over each stretch rises as its collar goes, and bristles when it is angry */
     const rise = HIDE.uRise.value,
-      up = cut ? 0.7 : s.crest.to(lerp(0.72, 1, k.threat) - k.limp * 0.35 - fast * 0.25, dt);
+      up = cut ? 0.7 : s.crest.to(lerp(0.72, 1, k.threat) - k.limp * 0.35 - fast * 0.25 - sleek * 0.2, dt);
     if (cut) s.crest.set(up);
     for (let i = 0; i < 4; i++) {
       const on = this.shackles.held(i);
