@@ -909,7 +909,7 @@ export const fox = (mats: HullMaterials): Fox => {
       }
       dash = boost;
       leap.run(dt, it, boost ? 1.15 : lerp(1.1, 0.95, p), boost ? 0.7 : 1, boost ? DASHES : fight > 0 ? FIGHTS : undefined);
-      it.climb = clamp(it.climb + climb * 0.7, -1.3, 1.3);
+      it.climb = clamp(it.climb + climb * 0.1, -1.3, 1.3);
       it.hop -= 0.7; // the arc runs through the ship's own line, half over it and half under
       if (it.spin || it.over) it.yaw *= 0.4;
       it.lookX -= it.yaw * 0.5;
@@ -920,7 +920,7 @@ export const fox = (mats: HullMaterials): Fox => {
       leap.k = it.yaw < 0 ? 1 : -1;
       if (Math.abs(climb) > 0.35) {
         it.air = smooth(0.35, 0.8, Math.abs(climb));
-        it.climb = climb;
+        it.climb = climb * 0.25; // the ship's nose does the rest. Any more and its head is over the crosshair
       }
     }
     if (still > 0 && !m.shown) {

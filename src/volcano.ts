@@ -678,7 +678,7 @@ export class Volcano {
       const ahead = peak.way(clamp(i + 7 * to, 0, peak.line.length - 1), _v).multiplyScalar(to),
         flat = len(ahead.x, ahead.z),
         look = open ? 1 : on;
-      this.nod += clamp((Math.asin(clamp(ahead.y, -1, 1)) * 0.94 - k.nose / 0.85) * 3.6, -2.4, 2.4) * look * dt;
+      this.nod += clamp((Math.asin(clamp(ahead.y, -1, 1)) * 0.94 - k.nose) * 3.6, -2.4, 2.4) * look * dt;
       const turn = wrapAngle(Math.atan2(-ahead.x, -ahead.z) - k.yaw);
       if (flat > 0.35 && (k.diving || Math.abs(turn) < 1.7)) this.bend += clamp(turn * 2.2, -1.4, 1.4) * look * flat * dt;
     }

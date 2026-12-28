@@ -55,6 +55,11 @@ export const PAD = {
 /** How each ship answers the left stick. The thumbs never move; only the answer changes. Top speeds and how quickly each
     gets there are in CHASSIS_CONFIGS. */
 export const FLIGHT = {
+  // every ship: how far its nose goes past the view while that tips up or down, in radians, how soon it gets there, and how
+  // much of that stays through a steady climb or dive
+  lead: 0.3,
+  leadBy: 0.75,
+  poise: 0.22,
   // Kestrel, a jet: sideways banks into a turn, back brakes, and it never slides sideways or backs up
   bank: 1.9, // radians a second the view turns with the stick right over
   bankBoost: 0.8, // share of that while boosting: wider turns at speed
