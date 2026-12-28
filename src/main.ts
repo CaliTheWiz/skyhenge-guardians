@@ -1889,7 +1889,7 @@ export class GameManager {
     this.skiff.whole = true;
     this.home.open(this.ship, this.locker, this.progress);
     this.home.carve(this.steps());
-    this.bay.pickups.clear(p => this.home.mouth(p));
+    this.bay.pickups.clear(p => this.home.idle(p));
     this.fsm.leave(STATE.PLAYING);
     this.belowSigns();
     this.ghost.begin(false);
@@ -2896,7 +2896,7 @@ export class GameManager {
           go = true;
           break;
         }
-    if (!go)
+    if (!go && !this.world.calmed)
       for (const g of this.world.gates) {
         const dx = s.pos.x - g.x,
           dz = s.pos.z - g.z,
@@ -4334,7 +4334,7 @@ export class GameManager {
           2.6,
         );
     }
-    for (const r of this.world.rings) {
+    if (!this.world.calmed) for (const r of this.world.rings) {
       const dx = p.x - r.x,
         dz = p.z - r.z,
         side = dx * r.nx + dz * r.nz,
@@ -5118,9 +5118,9 @@ export class GameManager {
     a.ear.z = s.pos.z;
     a.ear.yaw = s.yaw;
     if (!a.ctx) return;
-    let best = this.world.falls[0],
+    let best = this.world.water.list[0],
       bd = 1e9;
-    for (const f of this.world.falls) {
+    for (const f of this.world.water.list) {
       const d = len(f.x - s.pos.x, Math.max(0, f.y - s.pos.y, s.pos.y - f.isl.base), f.z - s.pos.z);
       if (d < bd) {
         bd = d;

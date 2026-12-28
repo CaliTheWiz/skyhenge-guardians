@@ -320,6 +320,11 @@ told is out in about a minute and a half.
 - The island furthest back is kept empty.
 - **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
+- **What only a run needs is put away at home** (`calm` in `src/world.ts`, `CALM` in `src/layout.ts`), so that each island left has one thing on it and an open portal is
+  the brightest thing in view: the speed rings, the turning gates, the wind over the clouds, the flags, the ruins, all waterfalls but the middle island's, and the empty
+  islands that hang in front of the portals. Charges, shells and jars stay only by the gongs (`idle`). What is put away is not solid, blows no wind and gives nothing,
+  or you would run into things you can't see. The map is not changed: a run gets all of it back, which the `home` test checks. Every ship climbs to the highest
+  portal in a few seconds without wind. Anything new that belongs to a run and shows above the clouds should go through `calm` too.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.
@@ -346,6 +351,7 @@ told is out in about a minute and a half.
 - **It has depth.** Each view also keeps how far off things are, so near stones stay with the ring as you fly past and the sky behind follows you.
 - **It clears as you come close**, from the middle out. From far away it is a soft patch of that world's colour, which is what tells the portals apart
   from where you come in, so no two may have the same colour. The `home` test checks that.
+- **A shut one is dusky and nothing in it moves**, and its runes are faint until you come near, so the open ones stand out from where you come in.
 - **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
   leads into the void, and so do its motes.
 - **An open portal and a shut one differ in more than brightness**: things blow out of an open one, and rings run through it. A shut one is dusky and

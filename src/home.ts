@@ -98,6 +98,8 @@ interface Door extends Hoop {
   readonly at: THREE.Vector3;
   readonly sheet: Sheet;
   open: boolean;
+  /** The light in its stones, and in its world's mark over it. */
+  readonly lines: Prop[];
   /** Which side of it you were on, while you are lined up with the opening. */
   side: number;
   /** Seconds since it last turned you back. */
@@ -291,12 +293,12 @@ export class Home {
       spot.rotation.y = yaw;
       spot.scale.setScalar(size);
       this.root.add(spot);
-      const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9 };
+      const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9, lines: [] };
       this.doors.push(door);
       if (first) return;
       this.hoops.push(door);
       frames.add(spot);
-      runes.add(spot).tint.setRGB(...RUNES[at]);
+      door.lines.push(runes.add(spot));
       for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * 18.5 * size, z: z - k * nx * 18.5 * size, r: 4.6 * size, low: y - 30, top: y - 9 * size, nm: 0, mono: false });
       if (id === 'end')
         // a stone in its ring for every world, lit once that world is won
@@ -311,7 +313,7 @@ export class Home {
         const m = marks[id].add(spot);
         m.position.set(0, R, 0);
         m.scale.setScalar(2.6);
-        m.tint.setRGB(...RUNES[at]);
+        door.lines.push(m);
       }
     });
   }
@@ -412,6 +414,7 @@ export class Home {
   /* ---------- coming and going ---------- */
   open(ship: ChassisId, skins: SkinLocker, won: Progress) {
     if (!this.on) {
+      this.world.calm(true);
       for (const p of this.posts) this.world.colliders.push(p);
       this.world.hoops.push(...this.hoops);
     }
@@ -424,6 +427,10 @@ export class Home {
       d.open = d.sheet.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
       d.side = 0;
       d.knock = 9;
+      // a shut one is dark, so that the open ones are what you see
+      const [r, g, b] = RUNES[this.doors.indexOf(d)],
+        k = d.open ? 1 : 0.16;
+      for (const p of d.lines) p.tint.setRGB(r * k, g * k, b * k);
     }
     this.portals.open();
     const lit = WAY.filter(l => won.done(l.id)).length;
@@ -439,6 +446,7 @@ export class Home {
     if (!this.on) return;
     this.on = this.root.visible = false;
     this.world.colliders.splice(0, Infinity, ...this.world.colliders.filter(c => !this.posts.includes(c)));
+    this.world.calm(false);
     this.world.hoops.length = 1;
     this.light(true);
     for (const s of this.stands) this.clear(s);
@@ -545,9 +553,9 @@ export class Home {
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }
-  /** Whether something here would be in the way of a portal, the forge, the tutorial's obelisk or a ship. */
-  mouth(p: THREE.Vector3) {
-    return this.primer.near(p) || this.hearth.distanceTo(p) < 26 || this.stands.some(s => s.at.distanceTo(p) < 20) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+  /** Whether something to pick up or blow up here has no place at home: only what is by the gongs is there to practise with. */
+  idle(p: THREE.Vector3) {
+    return !this.gongs.some(g => g.from.distanceTo(p) < 60) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {

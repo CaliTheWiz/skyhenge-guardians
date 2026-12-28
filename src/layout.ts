@@ -53,6 +53,9 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
+/** What is put away at home, by island, so that each one left has a single thing on it: `gone` are the empty ones that would hang in front of the
+    portals, and from the `bare` ones the ruins are taken. The middle one keeps its own, round the Sun Gate. */
+export const CALM = { gone: [9, 10, 11, 14, 17, 18], bare: [1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 15, 16] } as const;
 /** Pairs of islands with a ring hanging between them. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 0],

@@ -473,6 +473,7 @@ export class PlayerSkiff {
     let h = this.relics.get(kind);
     if (!h) {
       h = RELICS[kind](this.mats);
+      h.group.visible = false; // home asks for one only to carve its likeness
       this.relics.set(kind, h);
       this.root.add(h.group);
     }

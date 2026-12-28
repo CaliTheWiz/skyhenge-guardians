@@ -31,7 +31,7 @@ import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CRYSTALS, DRAFTS, FLEET, FORGE, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
+import { BARRELS, CALM, CANYON, CRYSTALS, DRAFTS, FLEET, FORGE, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -243,8 +243,10 @@ export function weld(parts: readonly Part[], names = ['position', 'normal']) {
 /** Says which island a piece of scenery stands on (-1 for none), so the patina shader reads that island's baked map. */
 export const isleOf = (g: THREE.BufferGeometry, i: number) =>
   g.setAttribute('aIsle', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1));
-/** Fixed scenery sharing one material: a single multi-draw that still skips whatever is off screen. */
-export function staticBatch(scene: THREE.Scene, geos: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean) {
+/** Whether home has put away what does not belong there. */
+const HUSH = { on: false };
+/** Fixed scenery sharing one material: a single multi-draw that still skips whatever is off screen. `away` names the pieces home puts away. */
+export function staticBatch(scene: THREE.Scene, geos: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean, away: (g: THREE.BufferGeometry) => boolean = () => false) {
   const m = new THREE.BatchedMesh(
     geos.length,
     geos.reduce((s, g) => s + g.attributes.position.count, 0),
@@ -255,18 +257,18 @@ export function staticBatch(scene: THREE.Scene, geos: THREE.BufferGeometry[], ma
     m.setMatrixAt(m.addInstance(m.addGeometry(g)), _m1.identity());
     g.computeBoundingBox();
     const { min, max } = g.boundingBox!;
-    return { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, r: len(max.x - min.x, max.z - min.z) / 2, lo: min.y, hi: max.y };
+    return { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, r: len(max.x - min.x, max.z - min.z) / 2, lo: min.y, hi: max.y, away: away(g) };
   });
   m.castShadow = m.receiveShadow = !!shadow;
   m.frustumCulled = false; // pieces are culled one by one inside the batch
   const own = { draw: m.onBeforeRender, shade: m.onBeforeShadow };
   // whatever the clouds shut off is skipped in the picture, but still throws its shadow
   m.onBeforeShadow = function (...a) {
-    reach.forEach((_, i) => m.setVisibleAt(i, true));
+    reach.forEach((q, i) => m.setVisibleAt(i, !(q.away && HUSH.on)));
     own.shade.apply(m, a);
   };
   m.onBeforeRender = function (...a) {
-    reach.forEach((q, i) => m.setVisibleAt(i, clear(q.x, q.z, q.r, q.lo, q.hi)));
+    reach.forEach((q, i) => m.setVisibleAt(i, !(q.away && HUSH.on) && clear(q.x, q.z, q.r, q.lo, q.hi)));
     own.draw.apply(m, a);
   };
   scene.add(m);
@@ -555,6 +557,13 @@ export class WorldBuilder {
   /** Spots to leave clear: x, z, radius, and the height of the surface they are on. */
   keepouts: [number, number, number, number][];
   readonly islands: Island[];
+  /** The ones that are there now: home puts some away. */
+  private land: readonly Island[] = [];
+  /** What stands on each island that home puts away: its stones, and on the islands that go altogether its trees. */
+  private readonly loose = new Set<Collider | Tree>();
+  /** Everything solid, while part of it is put away. */
+  private kept: { colliders: Collider[]; trees: Tree[] } | null = null;
+  private gusts!: THREE.Object3D;
   readonly drafts: Draft[];
   /** Where the Dragon lands and climbs. */
   readonly roosts: Collider[] = [];
@@ -622,6 +631,7 @@ export class WorldBuilder {
         });
       return { x, z, R, base, rise, depth, kind, hole, seed, reach: Math.max(...rim) ** 2, rim };
     });
+    this.land = this.islands;
     this.planLanes();
     this.carve();
     this.drafts = DRAFTS.map(([x, z, r, y1]) => ({ x, z, r, y0: Math.max(this.ground(x, z, CFG.seaY - 6), CFG.lavaY) - 1, y1 }));
@@ -688,11 +698,14 @@ export class WorldBuilder {
     // whatever belongs to no island is the canyon's, and reads the canyon floor's map
     for (const k of ['turf', 'cliff', 'ruin', 'leaf'] as const) for (const g of this.still[k]) if (!g.attributes.aIsle) isleOf(g, this.islands.length);
     for (const g of this.still.ruin) if (!g.attributes.aLook) dressGeometry(g, { edge: 0.3, gold: g.userData.gold }); // banner poles
-    staticBatch(scene, quarry(this.still.turf, 90), this.turfMat, true);
-    staticBatch(scene, quarry(this.still.cliff, 90), this.cliffMat, true);
-    staticBatch(scene, this.still.ruin, this.ruinMat, true);
-    staticBatch(scene, this.still.leaf, this.leafMat, true);
-    staticBatch(scene, this.still.glyph, this.glyphMat, false);
+    const isle = (g: THREE.BufferGeometry) => g.attributes.aIsle.getX(0),
+      gone = (g: THREE.BufferGeometry) => CALM.gone.some(i => i === isle(g)),
+      loose = (g: THREE.BufferGeometry) => g.userData.loose === true;
+    staticBatch(scene, quarry(this.still.turf, 90), this.turfMat, true, gone);
+    staticBatch(scene, quarry(this.still.cliff, 90), this.cliffMat, true, gone);
+    staticBatch(scene, this.still.ruin, this.ruinMat, true, loose);
+    staticBatch(scene, this.still.leaf, this.leafMat, true, gone);
+    staticBatch(scene, this.still.glyph, this.glyphMat, false, loose);
     this.still = { turf: [], cliff: [], ruin: [], leaf: [], glyph: [] };
     this.dust();
     this.birds();
@@ -761,7 +774,7 @@ export class WorldBuilder {
   ground(x: number, z: number, y: number) {
     let h = this.floor(x, z);
     if (this.cave?.has(z)) return h;
-    for (const isl of this.islands) {
+    for (const isl of this.land) {
       const dx = x - isl.x,
         dz = z - isl.z,
         d2 = dx * dx + dz * dz;
@@ -778,7 +791,7 @@ export class WorldBuilder {
   roof(x: number, z: number, y: number) {
     if (this.cave?.has(z)) return this.cave.roof(x, z);
     let h = Infinity;
-    for (const isl of this.islands) {
+    for (const isl of this.land) {
       const dx = x - isl.x,
         dz = z - isl.z,
         d2 = dx * dx + dz * dz;
@@ -794,7 +807,7 @@ export class WorldBuilder {
   solid(x: number, y: number, z: number) {
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
-    for (const isl of this.islands) {
+    for (const isl of this.land) {
       const dx = x - isl.x,
         dz = z - isl.z,
         d2 = dx * dx + dz * dz;
@@ -845,6 +858,7 @@ export class WorldBuilder {
       blows once that vent is open; above them it is wind, and waits for the clouds. */
   draftAt(x: number, y: number, z: number) {
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
+    if (HUSH.on && y > CFG.seaY) return 0;
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i];
       if (y < d.y0 || y > d.y1) continue;
@@ -1194,6 +1208,31 @@ export class WorldBuilder {
     this.fog.density = lerp(this.haze, 0.0042, k);
     HEAT.value = heatAt(y);
   }
+  /** Home, where nothing is a course to fly: the speed rings, the turning gates, the wind over the clouds, all but the middle island's water, the flags, the ruins
+      and the empty islands are put away. What can't be seen can't be flown into either. The map itself is the same, and all of it is back for a run. */
+  calm(on: boolean) {
+    if (on === HUSH.on) return;
+    HUSH.on = on;
+    this.land = on ? this.islands.filter((_, i) => !CALM.gone.some(k => k === i)) : this.islands;
+    if (on) {
+      this.kept = { colliders: [...this.colliders], trees: [...this.trees] };
+      this.colliders.splice(0, Infinity, ...this.kept.colliders.filter(c => !this.loose.has(c)));
+      this.trees.splice(0, Infinity, ...this.kept.trees.filter(t => !this.loose.has(t)));
+    } else if (this.kept) {
+      this.colliders.splice(0, Infinity, ...this.kept.colliders);
+      this.trees.splice(0, Infinity, ...this.kept.trees);
+      this.kept = null;
+    }
+    for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
+    for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
+    this.gusts.visible = !on;
+    this.water.few(on ? this.falls.filter(f => f.isl === this.islands[0]).length : this.falls.length);
+    this.falls.forEach((f, i) => this.feet[i].set(on && i >= this.water.list.length ? 1e5 : f.x, f.z));
+  }
+  /** Home has put the rest away. */
+  get calmed() {
+    return HUSH.on;
+  }
   /** Keeps a share of the grass. The blades were scattered at random, so any share of a patch is spread all over it. */
   mow(share: number) {
     for (const m of this.lawns) if (m.userData.blades) m.count = Math.ceil(m.userData.blades * share);
@@ -1202,7 +1241,7 @@ export class WorldBuilder {
   hide() {
     for (const m of this.lawns) {
       const { center: c, radius: r } = m.boundingSphere!;
-      m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);
+      m.visible = !(HUSH.on && m.userData.loose) && clear(c.x, c.z, r, c.y - r, c.y + r);
     }
     this.curtain.hide();
     for (const q of this.rimmed) q.mesh.visible = clear(q.x, q.z, q.r, q.lo, q.hi);
@@ -1546,7 +1585,8 @@ export class WorldBuilder {
       n = big ? 9 : sky ? (isl.R > 28 ? 5 : 3) : 6;
     // what stands in the way of a portal is thrown away. It is made first all the same: the rest of the map is dealt from the
     // same numbers, and must not move with it
-    const spare = new GeoBatch(this.rng),
+    const from = { stones: this.colliders.length, trees: this.trees.length },
+      spare = new GeoBatch(this.rng),
       dark = new GeoBatch(this.rng),
       shut: Collider[] = [],
       felled: Tree[] = [];
@@ -1615,9 +1655,16 @@ export class WorldBuilder {
     for (const c of shut) this.colliders.splice(this.colliders.indexOf(c), 1);
     for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
     if (gone && i) this.flank(isl, i, b, g, gone, sky);
-    this.still.ruin.push(b.build());
+    const away = CALM.gone.some(k => k === i),
+      loose = away || CALM.bare.some(k => k === i),
+      stones = b.build(),
+      marks = g.build();
+    stones.userData.loose = marks.userData.loose = loose;
+    if (loose) for (const c of this.colliders.slice(from.stones)) this.loose.add(c);
+    if (away) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
+    this.still.ruin.push(stones);
     if (leaf.pos.length) this.still.leaf.push(leaf.build());
-    if (g.pos.length) this.still.glyph.push(g.build());
+    if (g.pos.length) this.still.glyph.push(marks);
   }
   /** Whether something this wide would stand in the way of island `i`'s portal, from either side of it, or in its ring. Round the
       forge, the tutorial's obelisk and the ships it is whatever would stand close by. */
@@ -2024,7 +2071,11 @@ export class WorldBuilder {
     mesh.receiveShadow = true;
     // in patches 110 m across, one island's never mixed with another's above or below it
     const lawns = patches(mesh, (x, y, z) => Math.floor(x / 110) + 100 * Math.floor(z / 110) + 1e4 * Math.floor(y / 60), 2);
-    for (const m of lawns) m.userData.blades = m.count;
+    for (const m of lawns) {
+      const { center: c } = m.boundingSphere!;
+      m.userData.blades = m.count;
+      m.userData.loose = CALM.gone.some(i => len(c.x - this.islands[i].x, c.z - this.islands[i].z) < this.islands[i].R && Math.abs(c.y - this.islands[i].base) < 20);
+    }
     this.lawns.push(...lawns);
     this.scene.add(...lawns);
   }
@@ -2262,8 +2313,11 @@ export class WorldBuilder {
       mesh.setColorAt(i, _c1.setHex(dye[i % 4]));
     });
     mesh.receiveShadow = true;
-    this.still.ruin.push(poles.build());
+    const staves = poles.build();
+    staves.userData.loose = true;
+    this.still.ruin.push(staves);
     const flags = patches(mesh, (x, y, z) => Math.floor(x / 140) + 100 * Math.floor(z / 140) + 1e4 * Math.floor(y / 60), 3);
+    for (const m of flags) m.userData.loose = true;
     this.lawns.push(...flags);
     this.scene.add(...flags);
   }
@@ -2276,7 +2330,7 @@ export class WorldBuilder {
     this.drafts.forEach((d, i) => m.setMatrixAt(i, M(d.x, y0, d.z, 0, 0, 0, d.r, d.y1 - y0, d.r)));
     m.frustumCulled = false;
     m.renderOrder = 2;
-    this.scene.add(m);
+    this.scene.add((this.gusts = m));
   }
   dust() {
     // pollen above the clouds; below them ash, and embers climbing off the lava, thicker, brighter and bigger the lower you
@@ -2469,6 +2523,7 @@ export class Hazards {
   }
   /** Skiff vs gates. Works on the side-of-plane sign, so nothing is missed at speed. */
   contacts(skiff: PlayerSkiff, game: GameManager) {
+    if (HUSH.on) return;
     const p = skiff.pos;
     for (const g of this.world.gates) {
       const dx = p.x - g.x,
