@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
-| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the freed Dragon has its day, lands on its back feet first, lies with no foot in the ground and stays in the picture upright; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the freed Dragon waits on its perch, crosses in front of you and has its day, lands on its back feet first, lies with no foot in the ground and stays in the picture upright; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
 | `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
@@ -538,6 +538,10 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **The freed Dragon has a day of its own at home** (`settle` in `src/keeper.ts`, its errands and ways in `src/dragonday.ts`). It was chained for the whole of the
   run, so what it does with its freedom is the thanks for it. `DAY` is the order: it goes round the islands, sees to something, rests on one of them, dives
   through the clouds, bathes in the lava, sleeps on a broad roost, keeps watch from a tall one and comes back up. One day is five to eight minutes.
+  - **Its day begins on the volcano** (`perch` and `first` in `src/dragonday.ts`, `greet` in `src/keeper.ts`). It perches on a shoulder of the rim beside the way in
+    (`LEDGE` in `src/peak.ts`), behind the menu too, so it is still there when you fly home. Then it opens its wings, roars, and leaps off across in front of you:
+    the first thing you meet at home is what you set free. The rim is too jagged to stand on, so that shoulder is made level, and no great stone stands
+    on it, for its wings need the room.
   - **It touches the place**: it feeds the volcano with light and the fire flares, sends light into a portal and the sheet ripples, sets the gongs
     ringing with its wings, and looks over your ships. Which comes next is drawn, never the same one twice running.
   - **It answers you.** Come up to it while it goes round and it flies ahead of you, on the inside of a long bend, where it can be seen. It rolls when you do and goes round you
@@ -555,6 +559,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): two islands, each with the one way round that fits between the stones. No tree is planted there.
     The islands are not level, so each end of it, and each foot, goes by the ground under it.
   - On a tall roost it never lies down: its paws would hang through the edge. It stands there, its head a little down.
+  - Its back legs give at the heel when it comes down heavily. They can't fold tighter, and without that its feet went into the ground.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
   the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
   rides the vent up comes out into a portal.
