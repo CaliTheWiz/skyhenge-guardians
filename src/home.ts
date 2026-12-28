@@ -462,7 +462,10 @@ export class Home {
     if (this.on) return;
     this.seen = won.home;
     if (this.seen) {
-      for (const s of this.stands) s.seat.visible = false; // no ships are lent out while the menu shows them
+      for (const s of this.stands) {
+        s.seat.visible = false; // no ships are lent out while the menu shows them
+        s.spot.visible = won.has(s.ship) || !aside(s.ship);
+      }
       return this.unveil(won);
     }
     this.root.visible = false;
