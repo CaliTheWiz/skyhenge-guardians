@@ -24,7 +24,7 @@ const BLOCKS = [
     // title
     ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#runes', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
+    ['#top', '#score', '#runes', '#boss', '#task', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
   ],
   ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
