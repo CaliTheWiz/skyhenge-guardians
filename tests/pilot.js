@@ -150,6 +150,8 @@
   const objective = (g, was) => {
     const p = g.skiff.pos,
       nearest = list => list.reduce((b, c) => (!b || dist(c.pos, p) - (c === was ? 25 : 0) < dist(b.pos, p) - (b === was ? 25 : 0) ? c : b), null);
+    // set free it goes into the volcano, where nobody can follow yet: wait before the door
+    if (g.stage === 'keeper' && g.keeper.phase === 'leaving') return { pos: { x: 28, y: -88, z: 186 }, wait: true };
     if (g.stage === 'keeper') return nearest(g.keeper.plates.filter(c => c.alive)) ?? (g.keeper.heart.alive ? g.keeper.heart : { pos: { x: g.keeper.focus.x, y: -84, z: g.keeper.focus.z }, wait: true });
     if (g.stage === 'warden') {
       const w = g.warden;
@@ -195,6 +197,7 @@
       let to;
       if (fight || (goal.wait && d < want)) {
         way = null;
+        plan = 0;
         if (flip <= 0) {
           side = Math.random() < 0.5 ? -1 : 1;
           flip = 1.5 + Math.random() * 2;
@@ -212,8 +215,8 @@
           to = { x: p.x + ((p.x - k.spot.x) / L) * 20, y: p.y + 6, z: p.z + ((p.z - k.spot.z) / L) * 20 };
         }
       } else {
-        if (plan <= 0 || !way) {
-          way = route(p, goal.pos, w.lid);
+        if (plan <= 0) {
+          way = route(p, goal.pos, w.lid); // none at all takes the longest to find out, so that too stands for a while
           plan = 1.2;
         }
         to = goal.pos;

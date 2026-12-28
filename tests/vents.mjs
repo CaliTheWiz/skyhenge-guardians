@@ -315,6 +315,36 @@ export default async ({ browser, url }) => {
       for (const p of k.plates) while (p.alive) game.keeperHit(p, 50);
       while (k.phase === 'fight') game.keeperHit(k.heart, 50);
       window.order = order;
+      // the way it goes: through the door and out of the crater, with none of it in the rock
+      const way = (window.way = { fast: 0, near: 99, inside: 0, out: false }),
+        V = game.skiff.pos.constructor,
+        v = new V(),
+        rock = game.world.peak,
+        tick = game.tick.bind(game);
+      let n = 0;
+      game.tick = dt => {
+        tick(dt);
+        const b = k.body,
+          { x, y, z } = k.pos,
+          r = k.rush;
+        if (!k.away || k.mode !== 'exit' || y > 20) return;
+        if (y < 2 && rock.has(x, y, z) && rock.gap(x, y, z) > 0 && Math.hypot(x, z + 17) < 100) {
+          way.inside += dt;
+          way.fast = Math.max(way.fast, k.speed);
+        }
+        if (y > 0 && Math.hypot(x, z + 17) < 12) way.out = true;
+        const s = k.course.s;
+        if (s < r.door - 40 || n++ % 4) return;
+        b.bones.forEach(q => q.updateMatrixWorld(true));
+        b.group.traverse(m => {
+          if (!m.isSkinnedMesh) return;
+          m.skeleton.update();
+          for (let i = n % 29; i < m.geometry.attributes.position.count; i += 29) {
+            m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+            if (v.y < 2 && rock.has(v.x, v.y, v.z)) way.near = Math.min(way.near, rock.gap(v.x, v.y, v.z));
+          }
+        });
+      };
       return k.phase;
     });
     check(log === 'leaving', 'the Dragon is set free');
@@ -332,6 +362,9 @@ export default async ({ browser, url }) => {
     }
     const order = await page.evaluate(() => order);
     check(order.length === 2 && order[0][0] === 'door', `its door goes as the Dragon leaves, ${order[0]?.[1].toFixed(1)} s after it is freed, and then the crater`);
+    const way = await page.evaluate(() => way);
+    check(way.out && way.inside > 1 && way.fast > 90, `it goes in at the door and out of the crater, ${way.inside.toFixed(1)} s inside at up to ${way.fast.toFixed(0)} m/s`);
+    check(way.near > 0.5, `with its wings and legs clear of the rock all the way, by ${way.near.toFixed(1)} m`);
     const sky = await page.evaluate(() => ({ stage: game.stage, open: game.world.open, say: document.getElementById('toast').textContent }));
     check(sky.stage === 'islands' && sky.say.includes('volcano'), `the second half begins and points the way: "${sky.say}"`);
     await run(page, 210);

@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
-| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the freed Dragon waits on its perch, crosses in front of you and has its day, lands on its back feet first, lies with no foot in the ground and stays in the picture upright; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the freed Dragon lies in the crater, gets up and crosses in front of you and has its day, lands on its back feet first, lies with no foot in the ground and stays in the picture upright; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
 | `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
@@ -46,7 +46,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
-| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
+| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then it flies in at the door and out of the crater without touching the rock, the door blowing before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
@@ -692,7 +692,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   a column of air pushes whatever flies through it. They also stand out of the line from where you come home to any portal, which
   the `home` test checks. Move a vent and check all of that again.
 - **You see early that it is shut, and learn later what opens it.** The door is stopped with the plug the tunnel's vent has, dark slabs with
-  fire in the cracks. Freeing the Dragon makes it groan; the Dragon sweeps over it, the door blows, then the crater does.
+  fire in the cracks. Freeing the Dragon makes it groan; the Dragon flies straight at it, the door blows in front of its nose, and the crater goes as it comes out.
 - **What you see says what it does.** Runes round an open door burn in the Dragon's green, and the fire inside cools to that green on its way up.
 - **The vent carries you along its middle** (`stream`, `hold`), bends and all, whatever the ship and with the stick let go or held forward. The line it follows never turns back on itself: where it did, ships held forward stuck in the bend.
 - **The view follows the vent by itself** (`nod`, `bend`), or you would look at a wall all the way up, and comes level over the crater. The
@@ -713,10 +713,11 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **The freed Dragon has a day of its own at home** (`settle` in `src/keeper.ts`, its errands and ways in `src/dragonday.ts`). It was chained for the whole of the
   run, so what it does with its freedom is the thanks for it. `DAY` is the order: it goes round the islands, sees to something, rests on one of them, dives
   through the clouds, bathes in the lava, sleeps on a broad roost, keeps watch from a tall one and comes back up. One day is five to eight minutes.
-  - **Its day begins on the volcano** (`perch` and `first` in `src/dragonday.ts`, `greet` in `src/keeper.ts`). It perches on a shoulder of the rim beside the way in
-    (`LEDGE` in `src/peak.ts`), behind the menu too, so it is still there when you fly home. Then it opens its wings, roars, and leaps off across in front of you:
-    the first thing you meet at home is what you set free. The rim is too jagged to stand on, so that shoulder is made level, and no great stone stands
-    on it, for its wings need the room.
+  - **Its day begins on the grass of the crater** (`BED` in `src/layout.ts`, `first` in `src/dragonday.ts`, `greet` in `src/keeper.ts`), beside the vent it left by and
+    in the middle of what you see as you arrive. It lies there behind the menu too, so it is still there when you fly home. Then it gets up, opens its wings, roars,
+    and flies out through the break in the rim and across in front of you: the first thing you meet at home is what you set free. The break is narrower than
+    its wings, so it keeps them half shut until it is out. Don't put it on the rim: a level ledge for it there spoiled the volcano's outline.
+  - **It goes through the clouds where a vent keeps them open.** They are open inside the volcano and over the five vents (`wells` in `src/world.ts`), and nowhere else.
   - **It touches the place**: it feeds the volcano with light and the fire flares, sends light into a portal and the sheet ripples, sets the gongs
     ringing with its wings, and looks over your ships. Which comes next is drawn, never the same one twice running.
   - **It answers you.** Come up to it while it goes round and it flies ahead of you, on the inside of a long bend, where it can be seen. It rolls when you do and goes round you
@@ -794,8 +795,15 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   away. When a collar breaks, its chains drop at both ends, so none is left hanging. Chains that ran out from the collars
   to something in the arena were tried too, and were clutter: linking ring to ring already says it is held.
   Shackles shaped like stone hands were tried and dropped: they read as part of the animal, not as something holding it.
-- **Being set free has a beat of its own**: it draws itself up while the ruff unfolds from the top down each side, then springs away and
-  goes up through the clouds in one wide sweep (`escape`). It must still pass over the first vent on its way.
+- **Being set free has a beat of its own**: it draws itself up while the ruff unfolds from the top down each side, then is off.
+  **It leaves through the volcano** (`escape`, laid out in `src/uprush.ts`): round to the door, in with its wings and legs held
+  back, up at nearly twice its speed with one full spin in the vent and one out of it, and its wings thrown open over the crater. So the way you
+  take next is the way you have just watched it take.
+  - In the vent every part of it is laid along the vent's own middle line (`rail`, `thread`) instead of being swung by its springs, since it is about 100 m
+    long in a tunnel that bends. `turns` works out which way its back faces, spins included, before it sets off.
+  - The door, the vent and the crater are as wide as that needs (`DOOR`, `WAY` in `src/peak.ts`, `DRAFT` in `src/layout.ts`). The `vents` test measures
+    its skin against the rock all the way.
+  - The view turns gently after it while it is in sight, unless the player is turning the view.
 - **Rock is solid to it** (`src/crags.ts`): flights are planned round the floor, the shelves and the pillars, and feet and tail are
   kept out of them. `near` measures to the pillars as they are drawn (`Collider.faces`), because the round shape used for
   hits stands a metre or two off, and a claw has to be seen to touch. Its wings are not kept out, because folding them round rock

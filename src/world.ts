@@ -35,7 +35,7 @@ import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, onLap, riverA, riverB } from './layout';
+import { BARRELS, BED, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, onLap, riverA, riverB } from './layout';
 import { KIT, brush, kitMaterial } from './foxfire';
 import type {
   BoltLook,
@@ -663,8 +663,8 @@ export class WorldBuilder {
     this.planLanes();
     this.carve();
     this.drafts = [{ x: DRAFT.x, z: DRAFT.z, r: DRAFT.r, y0: -4, y1: DRAFT.top }, ...VENTS.map(([x, z, r, y1]) => ({ x, z, r, y0: Math.max(this.floor(x, z), CFG.lavaY) - 1, y1 }))];
-    // inside the volcano, where the Dragon goes up, and over the other vents
-    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, 19), new THREE.Vector3(...WAY_OUT, 27), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
+    // the clouds are open inside the volcano and over the other vents, and nowhere else
+    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, DRAFT.r + 6.5), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
     this.wellR = this.wells.map(w => w.z);
     this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Warden falls through
     this.sky();
@@ -702,6 +702,9 @@ export class WorldBuilder {
       const from = { turf: this.still.turf.length, cliff: this.still.cliff.length, ruin: this.still.ruin.length, leaf: this.still.leaf.length, glyph: this.still.glyph.length };
       this.terrain(isl);
       this.ruins(isl, i);
+      // How many numbers the first island takes hangs on every crooked stone of it. The rest of the map is dealt from a fixed place
+      // on, so that changing the middle (its crater, its kerb) moves nothing anywhere else.
+      if (!i) this.rng = seeded(20417 + 15207 * 0x6d2b79f5);
       const t0 = performance.now();
       this.maps.push(this.bakeIsland(isl, i, from));
       this.bakeMs += performance.now() - t0;
@@ -1777,7 +1780,7 @@ export class WorldBuilder {
   }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
   private inLair(x: number, z: number, r: number) {
-    return LAIRS.some(([X, Z, yaw]) => {
+    return [...LAIRS, BED].some(([X, Z, yaw]) => {
       const dx = x - X,
         dz = z - Z,
         along = dx * Math.sin(yaw) + dz * Math.cos(yaw),
