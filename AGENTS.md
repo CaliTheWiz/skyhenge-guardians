@@ -933,10 +933,12 @@ materials and the shapes they share.
 - **Pink means danger or a target, on every ship** (`--foe`): crystals left, the boss's bar, the crosshair when it is on
   something, a hull about to go. No ship may have a tint near it.
 - **A skin keeps its ship's tint**, because its shots and engines keep the ship's colour too.
-- **The gauges are the outlines of things already on screen.** On a phone the ring round the left stick is the hull, BOOST's
-  outline is the boost, and the bomb button's is the next bomb. A bar along the bottom sat right where the thumbs and the ship are.
-  So the left stick's ring waits in its corner when no thumb is on it, and the stick still starts wherever the thumb
-  lands. When the hull is low the whole ring fills with pink and the words change, since a thin pink line is lost over lava.
+- **The thumb buttons are their own gauges.** On a phone BOOST's outline is the boost, and the bomb button's is the next bomb. A bar
+  for each along the bottom sat right where the thumbs and the ship are.
+  - The hull is not on a thumb control. It used to be the ring round the left stick, but a ring round a stick reads as part of the
+    stick, and the thumb covers it. So it is a bar with its name beside it, at the top left by the clock. Low turns bar and name pink.
+  - What a hit took off the hull stays white for a moment and then drains, on every screen, so the eye learns what the bar is.
+  - The left stick waits in its corner when no thumb is on it, as faint as the right one, and still starts wherever the thumb lands.
   - A computer has no thumb controls, so there the four gauges sit in one line along the bottom, over a little dusk.
   - Gauges read `--v`, from 0 to 1, along `#fin` or `#disc` in `index.html`. Both start at the top and run clockwise.
 - **Buttons are see-through and slanted**, one round corner and one sharp, like a fin. The slant is on a shape behind the words, so

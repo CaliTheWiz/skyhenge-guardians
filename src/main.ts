@@ -4525,7 +4525,6 @@ export class GameManager {
         boost: getEl('boost'),
         hull: getEl('hull'),
         bi: fillOf('boost'),
-        hi: fillOf('hull'),
         ret: getSvg('reticle'),
         ch: getSvg('charge'),
         marker: getSvg('mark4'),
@@ -4549,11 +4548,8 @@ export class GameManager {
       },
       hot: (v: boolean) => el.boost.classList.toggle('hot', v),
       h: (v: number) => {
-        el.hi.style.transform = `scaleX(${v / 100})`;
-        const stick = getEl('stick'); // on a phone the ring round the left stick is the gauge
-        stick.style.setProperty('--v', String(v / 100));
-        for (const e of [el.hull, stick]) e.classList.toggle('low', v < 30);
-        for (const e of [getEl('hullName'), stick.querySelector('span')]) if (e) e.textContent = v < 30 ? 'Hull low' : 'Hull';
+        el.hull.style.setProperty('--v', String(v / 100));
+        for (const e of [el.hull, getEl('hullName')]) e.classList.toggle('low', v < 30);
       },
       bh: (v: number) => (getEl('bossBar').style.transform = `scaleX(${v / 200})`),
       bn: (v: number) => {
@@ -4630,12 +4626,11 @@ export class GameManager {
       const show: (v: never) => unknown = put[k];
       show(v as never);
     };
-    const tight = matchMedia('(max-height: 420px) and (orientation: landscape)'); // the same screens as that rule in style.css
+    const tight = matchMedia('(max-height: 420px) and (orientation: landscape)'); // no room here for a message to drift
     let held = '', // the line that stays up, if there is one
       toastA: Animation | null = null,
       flowA: Animation | null = null,
       plusA: Animation | null = null,
-      goalA: Animation | null = null,
       callN = 0;
     const calls = Array.from({ length: 8 }, () => {
       const e = document.createElement('div'),
@@ -4660,7 +4655,6 @@ export class GameManager {
         self.shown = 0;
         if (toastA) toastA.cancel();
         held = '';
-        goalA?.cancel();
         for (const c of calls) {
           c.t = 9;
           c.b.getAnimations().forEach(a => a.cancel());
@@ -4791,10 +4785,6 @@ export class GameManager {
           ],
           { duration: ms, easing: 'ease-out' },
         );
-        // on the shortest screens a boss message takes the goal's line, so the goal steps aside for it
-        goalA?.cancel();
-        if (tight.matches && under)
-          goalA = getEl('goal').animate([{ opacity: 0 }, { opacity: 0, offset: 0.92 }, { opacity: 1 }], ms);
       },
       update() {
         const s = self.skiff,
