@@ -98,7 +98,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/dragonday.ts` | The day of the freed Sky Dragon at home: what it does, where, and the ways between |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
-| `src/shackles.ts`, `src/serpentfire.ts` | Its shackles and chains, and its fire |
+| `src/shackles.ts`, `src/serpentfire.ts`, `src/surge.ts` | Its shackles and chains, its fire, and the lava it swims in, leaps out of and throws up in waves |
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
 | `src/follow.ts` | The springs that living things move on |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
@@ -110,6 +110,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/peak.ts`, `src/volcano.ts` | The volcano in the middle of the map: its shape, and how it looks, erupts and carries a ship up or down |
 | `src/vents.ts` | The five vents round it, and what its own and the tunnel's are made of: the plug, how it blows, and what rises out |
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
+| `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |

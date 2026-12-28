@@ -5,7 +5,7 @@
      Tails  the coat of flame round a fireball and the long tail it drags along the way it came
      Walls  the ring of flame that leaps up round a landing, and stands round the pool for as long as that burns
      Seals  the mark on the ground where a fireball will land, and the pool that burns there afterwards
-     Drops  lumps of lava on their way up and down, and the swelling where it is about to come up
+     Drops  lumps of lava on their way up and down
    All of it is laid over the picture so that it darkens a little as well as glowing, and thins out close to the lens, so
    the fight always shows through. */
 import * as THREE from 'three';
@@ -140,6 +140,10 @@ export class Jet {
   /** Still pouring out of the mouth. */
   get live() {
     return this.on;
+  }
+  /** Which way the stream runs, this far from the mouth: behind a head that is swinging it lags. */
+  aim(d: number) {
+    return this.dirs[Math.round(clamp(d / this.reach, 0, 1) * (NODES - 1))];
   }
   /** The mouth shuts, and what has left it flies on. */
   stop() {
@@ -426,22 +430,18 @@ const _z = new THREE.Vector3(0, 0, 1),
 export class Drops {
   private readonly all: Drop[];
   private head = 0;
-  private readonly dome: Prop;
   constructor(batch: PropBatch, n: number) {
     this.all = Array.from({ length: n }, () => {
       const p = batch.add();
       p.visible = false;
       return { p, v: new THREE.Vector3(), t: 0, life: 1, size: 1 };
     });
-    this.dome = batch.add();
-    this.dome.visible = false;
   }
   clear() {
     for (const d of this.all) {
       d.t = 0;
       d.p.visible = false;
     }
-    this.dome.visible = false;
   }
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
     const d = this.all[this.head++ % this.all.length];
@@ -461,17 +461,6 @@ export class Drops {
         this.add(x + Math.cos(a) * 7, CFG.lavaY, z + Math.sin(a) * 7, Math.cos(a) * out, (ring ? 46 : 31) * k * rand(0.8, 1.15), Math.sin(a) * out, rand(1.1, 2.3) * k, 3);
       }
     }
-  }
-  /** The lava heaves up where it is about to come through. `k` runs from 0 to 1. */
-  swell(at: THREE.Vector3 | null, k = 0) {
-    this.dome.visible = !!at && k > 0.02;
-    if (!at) return;
-    const T = TIME.value,
-      w = 7 + 5 * k;
-    this.dome.position.set(at.x, CFG.lavaY - 0.5, at.z);
-    this.dome.rotation.y = T * 0.6;
-    this.dome.scale.set(w + Math.sin(T * 13) * 0.5 * k, (1 + 5.5 * k * k) * (1 + 0.12 * Math.sin(T * 17)), w + Math.cos(T * 11) * 0.5 * k);
-    this.dome.tint.setRGB(1.3 + 1.2 * k, 0.2 + 0.5 * k, 0.02 + 0.07 * k);
   }
   update(dt: number) {
     for (const d of this.all) {

@@ -38,7 +38,8 @@ import {
   wider,
   len,
 } from './config';
-import { TIME, shieldGeometry } from './textures';
+import { Mist } from './mist';
+import { GL_NOISE, TIME, shieldGeometry } from './textures';
 import { AudioEngine, type Bus } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
@@ -426,6 +427,9 @@ type Hud = ReturnType<GameManager['makeHud']>;
 /** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
 const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
   breath: 'Fire breath. *Fly sideways* out of it',
+  scythe: 'Fire from side to side. *Fly over or under* it',
+  leap: 'It is racing at you under the lava. *Get out of its way*',
+  wave: 'A wave of lava. *Climb over it*',
   lob: 'Lava incoming. *Stay out of the rings*',
   lunge: 'It is going to lunge. *Dodge sideways*',
   hunt: 'It is hunting you from below. *Keep moving*',
@@ -444,6 +448,8 @@ export class GameManager {
   audio: AudioEngine;
   world: WorldBuilder;
   fx: VFXPool;
+  /** Flying through the clouds. */
+  mist!: Mist;
   skiff: PlayerSkiff;
   crystals: CrystalField;
   bolts: BoltPool;
@@ -508,6 +514,7 @@ export class GameManager {
   private lavaLast = false;
   private lavaTold = false;
   private windTold = false;
+  private stuckTold = false;
   private ventTold = false;
   private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
@@ -674,6 +681,7 @@ export class GameManager {
     this.world.environment(r);
     this.world.buildRings();
     this.fx = new VFXPool(this.scene, this.world);
+    this.mist = new Mist(this.scene);
     const crystalShell = shieldGeometry(5),
       smallShell = shieldGeometry(3);
     const bigShields = EnergyShield.batch(this.scene, crystalShell, CRYSTALS.length + 1),
@@ -1121,6 +1129,7 @@ export class GameManager {
         uHurt: { value: 0 },
         uHeat: { value: new THREE.Vector2() },
         uVeil: { value: 0 },
+        uMist: { value: new THREE.Vector2() },
         uAir: { value: new THREE.Vector2() },
         uWet: { value: new THREE.Vector2() },
         uAsp: { value: 1 },
@@ -1140,7 +1149,8 @@ export class GameManager {
         uniform sampler2D tDiffuse;
         uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
         uniform vec4 uRip,uLens,uHaze,uFlaw;
-        uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts;
+        uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts,uMist;
+        ${GL_NOISE}
         vec3 drop(vec2 g){ return fract(sin(vec3(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3)),dot(g,vec2(419.2,371.9))))*43758.5453); }
         varying vec2 vUv;
         void main(){
@@ -1247,7 +1257,19 @@ export class GameManager {
           }
           c*=mix(vec3(1.),mix(vec3(.96,.99,1.05),vec3(1.05,1.01,.95),uAir.y),uAir.x); // cool light high in the canyon, hot light low, and never so hot that the pink crystals stop being pink
           c+=bead*vec3(.9,.95,1.)+glint*vec3(.5,.45,.6);
-          c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // punching through the clouds
+          if(uMist.x>.004){ // the lens is in the clouds: two sheets of mist stream past it by turns, thin in the middle, where the ship is
+            vec2 q=(vUv-uKeep)*vec2(uAsp,1.);
+            float w=0.;
+            for(int i=0;i<2;i++){
+              float at=uMist.y+float(i)*.5, f=fract(at), z=6.*exp2(-2.4*f);
+              vec2 g=q*z+floor(at)*5.3+float(i)*17.;
+              w+=(vn(g)*.62+vn(g*2.7+3.1)*.38)*(1.-abs(2.*f-1.));
+            }
+            float a=uMist.x*mix(.24,1.,smoothstep(.01,.34,dot(q,q)))*(.14+1.*smoothstep(.36,.66,w));
+            vec3 m=mix(mix(vec3(.74,.60,.80),vec3(.98,.87,.86),w), mix(vec3(.16,.09,.26),vec3(.44,.28,.52),w), uEcl);
+            c=mix(c, m*mix(vec3(1.),vec3(.80,.72,.92),uAir.x), min(a,.85)); // in the shade under the clouds it is violet
+          }
+          c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // a run opens out of white
           gl_FragColor=vec4(c,1.);
         }
       `,
@@ -1869,11 +1891,12 @@ export class GameManager {
     this.fox?.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.lidTold = this.leapTold = this.windTold = this.stuckTold = this.ventTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
     this.world.plumes.clear();
+    this.mist.clear();
     this.tipsTold.clear();
     this.haze = 0;
     this.world.seal(false, true); // the title shows the sky open
@@ -2546,6 +2569,12 @@ export class GameManager {
       }
     }
   }
+  /** Through the clouds, either way: they tear round the ship and close behind it, and mist clings to the hull a moment longer. */
+  clouds(dt: number) {
+    const s = this.skiff,
+      thick = s.dead || this.phase === STATE.TITLE ? -1 : Math.max(this.world.cloudAt(s.pos), this.world.cloudAt(_nose.copy(s.pos).addScaledVector(s.vel, 0.12))); // its nose is in first
+    if (this.mist.update(dt, s.pos, s.vel, this.camera.position, thick, this.fx.density * (CALM ? 0.5 : 1))) this.audio.cloud();
+  }
   /** Steam and smoke part round the ship. The plumes do the drawing; this lays the wake they part along, and is what you hear. */
   vapour(dt: number) {
     const s = this.skiff,
@@ -2567,6 +2596,11 @@ export class GameManager {
   serpentWinded() {
     if (!this.windTold) this.hud.toast('It is out of breath. *Strike now*');
     this.windTold = true;
+  }
+  /** The first time a leap leaves it stuck in the crust. */
+  serpentStuck() {
+    if (!this.stuckTold) this.hud.toast('It is stuck in the lava. *Strike now*');
+    this.stuckTold = true;
   }
   /** Burned by the Dragon: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
   scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {
@@ -2750,7 +2784,7 @@ export class GameManager {
     this.hud.count(this.crystals.left);
     this.mark();
     this.fx.flash(h.x, h.y, h.z, 40, 0.4, 3.4, 1.8, 0.7);
-    this.fx.shock(h.x, CFG.seaY - 4, h.z, 46, 1.8, 0.9, 1.9, 1.8);
+    this.fx.shock(h.x, h.y, h.z, 46, 1.8, 0.9, 1.9, 1.8);
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
@@ -5175,7 +5209,7 @@ export class GameManager {
     const loose = this.keeper.phase === 'leaving';
     const peak = this.world.airways;
     if (peak) {
-      if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) peak.release();
+      if (this.keeper.leaving) peak.release();
       peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : this.stage === 'home' ? DRAFT.low : DRAFT.top);
       this.world.chimneys?.update(dt, loose, s.pos);
       this.rig.still += dt;
@@ -5190,6 +5224,13 @@ export class GameManager {
         this.helm.glance.set(0, 0);
         this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + peak.nod * k, LOOK.down, LOOK.up);
         this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + peak.bend * k);
+        if (loose && !(this.helm.plane && this.helm.lever) && this.keeper.going(s.pos)) {
+          // it goes only once: the view comes round to it as gently, and never so far down that whoever flies on would meet the lava.
+          // Not while Plane has the ship under way, as it flies where the view goes
+          _aim.subVectors(this.keeper.pos, s.pos);
+          this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + clamp(wrapAngle(Math.atan2(-_aim.x, -_aim.z) - this.rig.yaw) * 1.8, -1.3, 1.3) * k * dt);
+          this.rig.pitch = this.inp.pitch = this.rig.pitch + clamp(clamp(Math.atan2(_aim.y, Math.hypot(_aim.x, _aim.z)), -0.08, 0.6) - this.rig.pitch, -0.5, 0.5) * k * dt;
+        }
       }
       peak.nod = peak.bend = 0;
     }
@@ -5212,6 +5253,7 @@ export class GameManager {
     this.lava(dt, playing);
     this.water(dt);
     this.vapour(dt);
+    this.clouds(dt);
     s.flow = this.flowVis;
     if (playing && !s.dead && !this.below) this.ghost.record(this.elapsed);
     this.ghost.fly(this.elapsed, dt, this.camera.position, playing && !this.below);
@@ -5809,7 +5851,9 @@ export class GameManager {
     this.world.followRim(this.camera);
     this.world.dive(this.camera.position.y);
     this.world.wood?.follow(this.camera.position);
-    this.grade.uniforms.uVeil.value = Math.max(this.world.veil(this.camera.position), this.haze);
+    this.grade.uniforms.uVeil.value = this.haze;
+    this.mist.veil(sdt, this.world.cloudAt(this.camera.position), CALM ? 0 : this.skiff.speed);
+    (this.grade.uniforms.uMist.value as THREE.Vector2).copy(this.mist.lens);
     this.haze = Math.max(0, this.haze - rdt * 1.1);
     (this.grade.uniforms.uAir.value as THREE.Vector2).set(DEEP.value, HEAT.value);
     // the lens itself can go through the water

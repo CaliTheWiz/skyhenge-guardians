@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, hash2, len, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
 import { OBSIDIAN, patinaMaterial } from './patina';
-import { GL_NOISE, SURFACE, TIME } from './textures';
+import { ECL, GL_FRAY, GL_FRAY_SHAPE, GL_NOISE, SURFACE, TIME } from './textures';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { Prop } from './world';
 import type { Draft, Part } from './types';
@@ -86,6 +86,77 @@ export const keystone = () => {
   return carveGeometry(b.build(), 0.025);
 };
 
+/** How far over the height it lifts a ship to the last wisps of a column of air are seen, for one so tall. */
+export const wisps = (tall: number) => clamp(tall * 0.2, 5, 34);
+
+/** What is left when rising air comes apart: sparks that drift outward off the top of it, flicker, and go out one by one. */
+export class Fizz {
+  private readonly span: THREE.InstancedBufferAttribute;
+  constructor(
+    scene: THREE.Scene,
+    at: readonly { x: number; z: number; r: number; from: number; to: number }[],
+    glow: THREE.IUniform,
+    private readonly each = 34,
+  ) {
+    const rng = seeded(909),
+      g = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1) as unknown as THREE.InstancedBufferGeometry),
+      n = at.length * each,
+      seed = new Float32Array(n * 4).map(() => rng());
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(Float32Array.from(at.flatMap(v => Array.from({ length: each }, () => [v.x, v.z, v.r]).flat())), 3));
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
+    this.span = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
+    g.setAttribute('aSpan', this.span);
+    g.instanceCount = n;
+    at.forEach((v, i) => this.reach(i, v.from, v.to));
+    const m = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTime: TIME, uEcl: ECL, uGlow: glow },
+        vertexShader: `
+          uniform float uTime,uEcl,uGlow;
+          attribute vec3 aAt;
+          attribute vec4 aSeed;
+          attribute vec2 aSpan;
+          varying vec2 vP;
+          varying vec3 vC;
+          void main(){
+            float t=fract(uTime*(.11+aSeed.x*.10)+aSeed.y), tall=aSpan.y-aSpan.x;
+            // it slows as it climbs, winding the way the threads do, and is let go of further out the higher it gets
+            float up=(1.-(1.-t)*(1.-t))*(.55+.55*aSeed.z), a=aSeed.w*6.28318+up*2.6+uTime*.12;
+            float r=aAt.z*(.35+.6*sqrt(aSeed.x)+up*up*(.5+aSeed.y));
+            vec4 p=viewMatrix*vec4(aAt.x+cos(a)*r+sin(uTime*.9+aSeed.y*40.)*1.1*t, aSpan.x+up*tall, aAt.y+sin(a)*r+cos(uTime*.8+aSeed.z*40.)*1.1*t, 1.);
+            float d=-p.z, wink=.45+.55*sin(uTime*(5.+aSeed.z*9.)+aSeed.w*50.);
+            float k=smoothstep(0.,.15,t)*smoothstep(1.,.55,t)*mix(1.,wink,t)*uGlow*smoothstep(3.,12.,d)*exp(-d*.0022);
+            p.xy+=position.xy*((.55+aSeed.w*.75)*(1.-t*.6)+d*.0022); // never smaller than a dot on a phone
+            vP=position.xy*2.;
+            vC=mix(mix(vec3(.8,2.3,2.1),vec3(2.6,1.7,.7),step(.72,aSeed.y)),vec3(1.9,1.1,2.8),uEcl)*k;
+            gl_Position=k>.004?projectionMatrix*p:vec4(2.,2.,2.,1.);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 vP;
+          varying vec3 vC;
+          void main(){
+            float k=max(1.-length(vP),0.);
+            gl_FragColor=vec4(vC*(k*k*.9+smoothstep(.65,.92,k)*1.4),1.);
+          }
+        `,
+      }),
+    );
+    m.frustumCulled = false;
+    m.renderOrder = 3;
+    scene.add(m);
+  }
+  /** Between which heights the sparks of one column fly. */
+  reach(i: number, from: number, to: number) {
+    for (let k = i * this.each; k < (i + 1) * this.each; k++) this.span.setXY(k, from, to);
+    this.span.needsUpdate = true;
+  }
+}
+
 const HEAD = /* glsl */ `
   uniform float uTime, uStrain, uBlow[COUNT], uSince[COUNT];
 `;
@@ -100,6 +171,8 @@ export class Vents {
   private shut = false;
 
   private rise: THREE.InstancedMesh | null = null;
+  private fizz: Fizz | null = null;
+  private readonly lit = { value: 0 };
 
   /** `rock` and `stone` take the parts that never move, to be drawn with the rest of the canyon. Out of a crater's floor there is no
       chimney and no plug, only what rises: `bare` says from what height, and how high. */
@@ -134,6 +207,7 @@ export class Vents {
     }
     this.rise = this.column(scene, head);
     this.embers(scene, head);
+    if (bare) this.fizz = new Fizz(scene, this.list.map(v => ({ x: v.x, z: v.z, r: v.r, from: lerp(v.y, bare.top, 0.55), to: bare.top + wisps(bare.top - v.y) })), this.lit, 44);
     this.set(true);
   }
 
@@ -289,7 +363,9 @@ export class Vents {
   }
   /** What rises out of an open vent: gold threads winding up through dark ash, cooling to the green of the wind they become. */
   private column(scene: THREE.Scene, head: string) {
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 44, 14, true);
+    // out in the open it opens wide and frays from halfway up. Under the clouds only its last metres do, where the wind over them takes on
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 44, this.bare ? 26 : 14, true),
+      from = this.bare ? '.60' : '.76';
     geo.translate(0, 0.5, 0);
     return this.each(
       geo,
@@ -307,12 +383,18 @@ export class Vents {
           attribute float aI;
           varying vec3 vN,vV;
           varying vec4 vK; // share of the way up, metres up, how far it has blown, seconds since
+          varying float vS; // how steeply its side leans out
+          ${GL_FRAY_SHAPE}
           void main(){
             int i=int(aI+.5);
             float up=position.y, tall=length(instanceMatrix[1].xyz), h=up*tall;
             vec3 q=position;
             float A=atan(position.z,position.x);
             q.xz*=.88+(.07*sin(h*.11-uTime*3.1+aI)+.05*sin(A*3.+h*.07-uTime*2.3))*smoothstep(0.,14.,h)+.20*up; // it breathes, and opens out as it climbs
+            float loose=(up-${from})/(1.-${from});
+            float wide=length(instanceMatrix[0].xyz), lean=min(${this.bare ? '1.' : '.2'},tall/(wide*4.)); // a low one hardly opens, or it would lie flat like petals
+            q.xz=q.xz*(1.+opened(loose)*lean)+swayed(loose,h,aI)*${this.bare ? '1.' : '0.'};
+            vS=(.20+1.9*max(loose,0.)/(1.-${from})*lean)*wide/tall;
             vec4 w=modelMatrix*instanceMatrix*vec4(q,1.);
             vN=vec3(position.x,0.,position.z);
             vV=cameraPosition-w.xyz;
@@ -324,12 +406,14 @@ export class Vents {
           uniform float uTime;
           varying vec3 vN,vV;
           varying vec4 vK;
+          varying float vS;
           ${GL_NOISE}
+          ${GL_FRAY}
           void main(){
             float up=vK.x, h=vK.y, front=vK.z*1.08;
             if(up>front) discard;
             vec3 N=normalize(vN);
-            float d=length(vV), a=atan(N.z,N.x)/6.28318+.5, face=abs(dot(N,normalize(vec3(vV.x,0.,vV.z))));
+            float d=length(vV), a=atan(N.z,N.x)/6.28318+.5, face=abs(dot(N.xz,vV.xz)-vS*vV.y)/max(length(vV.xz),.01);
             // tongues of fire torn upward, twisting as they go. The angle goes round a circle in the noise, so it never shows a seam
             float turn=h*.035-uTime*.5, warp=vn(vec2(h*.09-uTime*1.7,a*0.+3.))*.9;
             vec2 q=vec2(cos(a*6.28318+turn+warp),sin(a*6.28318+turn+warp));
@@ -349,23 +433,27 @@ export class Vents {
             float hot=1.-smoothstep(.34,.92,up+(n-.5)*.35);
             vec3 c=mix(vec3(.40,1.55,1.45), mix(vec3(2.3,.70,.10),vec3(3.2,1.75,.55),clamp(tongue*.45+smoothstep(34.,0.,h)*.6,0.,1.)), hot);
             // no hard outline: it frays at the sides, and from far off only the near side is drawn, or the two cross into a lattice
-            float soft=smoothstep(.05,.55,face+(n-.5)*.5), far=smoothstep(45.,120.,d);
+            float soft=smoothstep(.05,.55,face+(n-.5)*.5)*smoothstep(0.,.3,face), far=smoothstep(45.,120.,d);
             if(!gl_FrontFacing) soft*=1.-far*.85;
             float ash=smoothstep(.52,.34,n)*.50*soft*smoothstep(.85,.3,up);
             float light=mix(.42,1.,smoothstep(14.,60.,d))*(tongue*mix(.55,.30,up)+k*.9)*soft+exp(-h*.16)*.3*soft+smoothstep(.10,0.,front-up)*step(vK.z,.999)*.55*soft;
-            float fade=smoothstep(3.,17.,d)*exp(-d*.0016)*smoothstep(1.,.84,up);
+            float fade=smoothstep(3.,17.,d)*exp(-d*.0016)*frayed((up-${from})/(1.-${from}),a*6.28318,h);
             gl_FragColor=vec4(c*light*fade*.8+vec3(.05,.022,.03)*ash*fade, ash*fade);
           }
         `,
       }),
       scene,
       2,
-      v => M(v.x, v.y - 0.8, v.z, 0, 0, 0, v.r, (this.bare ? this.bare.top : CFG.seaY + 7) - v.y, v.r),
+      v => M(v.x, v.y - 0.8, v.z, 0, 0, 0, v.r, (this.bare ? this.bare.top + wisps(this.bare.top - v.y) : CFG.seaY + 7) - v.y, v.r),
     );
   }
-  /** Cuts what rises off at a height, for whatever sits on it. */
+  /** Holds what rises down to a height, for whatever sits on it. Its last wisps go a little over that. */
   cap(top: number) {
-    this.list.forEach((v, i) => this.rise!.setMatrixAt(i, M(v.x, v.y - 0.8, v.z, 0, 0, 0, v.r, Math.max(top - v.y, 1), v.r)));
+    this.list.forEach((v, i) => {
+      const tall = Math.max(top - v.y, 1);
+      this.rise!.setMatrixAt(i, M(v.x, v.y - 0.8, v.z, 0, 0, 0, v.r, tall + wisps(tall), v.r));
+      this.fizz?.reach(i, v.y + tall * 0.55, v.y + tall + wisps(tall));
+    });
     this.rise!.instanceMatrix.needsUpdate = true;
   }
   /** Embers: spat out of the cracks in fits while the vent is plugged, streaming up it once it is open. */
@@ -491,6 +579,7 @@ export class Vents {
   }
   private send() {
     this.u.uStrain.value = this.strain;
+    this.lit.value = smooth(0.6, 1, this.list[0].blow);
     this.list.forEach((v, i) => {
       this.u.uBlow.value[i] = v.blow;
       this.u.uSince.value[i] = v.since;

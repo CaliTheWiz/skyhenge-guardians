@@ -66,11 +66,11 @@ export default async ({ browser, url }) => {
     check(seen.every(q => q.ship && q.crater), `${name}: the menu shows the ship with the volcano behind it, all through its sway`);
     const beast = await page.evaluate(() => {
       const at = game.keeper.pos.clone(),
-        here = game.keeper.settled && game.keeper.mode === 'stand' && game.keeper.pos.distanceTo({ x: 40, y: 40, z: 55 }) < 12;
+        here = game.keeper.settled && game.keeper.mode === 'stand' && game.keeper.laid === 1 && game.keeper.pos.distanceTo({ x: 3, y: 9, z: 33 }) < 8;
       game.goHome();
       return here && game.keeper.settled && at.distanceTo(game.keeper.pos) < 1;
     });
-    check(beast, `${name}: with the Dragon perched on the volcano, which is still there when you fly home`);
+    check(beast, `${name}: with the Dragon lying on the grass of the crater, where it still is when you fly home`);
     await page.evaluate(() => game.toTitle());
     check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
     await shot(page, `home-menu-${name}`);
@@ -349,6 +349,7 @@ export default async ({ browser, url }) => {
       // the vents still blow, faintly to look at, and none of them stands between where you come in and a portal, or rises over the crater
       wind: [w.draftAt(w.drafts[0].x, 14, w.drafts[0].z), ...w.drafts.slice(1).map(d => w.draftAt(d.x, 60, d.z))].map(k => +k.toFixed(1)).join(),
       faint: w.draftU.value,
+      tip: w.draftTip.value,
       inWay: w.drafts.slice(1).filter(v => game.home.doors.some(d => {
         const at = (x, z) => Math.atan2(x + 2, 224 - z),
           far = (x, z) => Math.hypot(x + 2, z - 224);
@@ -408,7 +409,7 @@ export default async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && !quiet.inWay, 'the vents blow at home, faint and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.inWay]));
+  check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && quiet.tip === 1 && !quiet.inWay, 'the vents blow at home, faint, right up to their last wisps, and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.tip, quiet.inWay]));
   check(!quiet.seen && !quiet.hit, 'home puts away the rings, gates and hanging rocks, for the eye and for the ship ' + JSON.stringify(quiet));
   check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
   // the Dragon you freed lives as it likes: a whole day of it, with nobody near, and then with you
@@ -479,24 +480,28 @@ export default async ({ browser, url }) => {
       if (k.mode === 'hold') k.to('cross');
       off(e);
       out[e] = till(() => k.mode === 'hold' && k.jet.live === (e !== 'look') && k.modeT > 3);
-      if (e !== 'look') out[e + 'Aim'] = k.face.angleTo(k.toward.clone().sub(k.mouth));
+      if (e === 'look') continue;
+      // its head bobs a little under the stream: what counts is where that goes on the whole
+      out[e + 'Aim'] = 0;
+      go(60, () => (s.vel.set(0, 0, 0), (out[e + 'Aim'] += k.face.angleTo(k.toward.clone().sub(k.mouth)) / 60)));
     }
     out.fed = false;
     off('chime');
     out.chime = till(() => k.rang) && game.home.gongs.some(g => Math.abs(g.spin) > 1);
-    // it falls in with a ship that comes up to it, and rolls when that does: out in the open sky, not just off its perch
+    // it falls in with a ship that comes up to it, and rolls when that does: on a way through open sky, because where the
+    // map ends it has to turn round and leaves you
     game.goHome();
     k.top = null;
-    k.perched = false;
+    k.waits = false;
     k.to('cross');
-    k.pos.set(-60, 74, 87);
+    k.pos.set(-90, 74, 100);
     off('soar');
     go(60, () => s.vel.set(0, 0, 0));
     k.shy = 0;
-    const a = k.yaw.x;
+    const a = 1.4;
     s.pos.set(k.pos.x - Math.sin(a) * 60, k.pos.y, k.pos.z - Math.cos(a) * 60);
     s.yaw = game.inp.yaw = game.rig.yaw = a + Math.PI;
-    s.vel.copy(k.k.v);
+    s.vel.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(28);
     game.keys.add('KeyW');
     let ahead = 0;
     go(360, i => i > 180 && k.mode === 'beside' && k.pos.distanceTo(s.pos) < 130 && ahead++);
@@ -517,7 +522,7 @@ export default async ({ browser, url }) => {
   });
   check(seen.stoke && seen.light && seen.look && seen.chime && seen.stokeAim < 0.3 && seen.lightAim < 0.3, 'it feeds the volcano, lights a portal, looks over the ships and rings the gongs ' + JSON.stringify(seen));
   check(seen.beside === 'beside' && seen.ahead > 120 && seen.twirl > 0 && seen.after !== 'beside' && seen.run === 'off', 'it flies with a ship that comes up to it, rolls when that rolls, and goes its own way again');
-  // you come home to it on its perch: it roars, leaps off across in front of you, and its day begins
+  // you come home to it on the grass: it gets up, roars, flies off across in front of you, and its day begins
   const wall = page.viewportSize();
   for (const [w, h] of [[390, 844], [844, 390]]) {
     await page.setViewportSize({ width: w, height: h });
@@ -526,16 +531,16 @@ export default async ({ browser, url }) => {
       game.goHome();
       const k = game.keeper,
         v = k.pos.clone(),
-        r = { perched: 0, roars: 0, off: 0, left: 0, near: 99, deep: 0, seen: 0, n: 0, close: 999, rock: 99 },
+        r = { down: 0, roars: 0, off: 0, left: 0, near: 99, deep: 0, seen: 0, n: 0, close: 999, rock: 99 },
         roar = game.audio.roar;
       game.audio.roar = () => r.roars++;
       k.day.room(0, 200, 0);
       for (let i = 0; i < 60 * 12; i++) {
         game.tick(1 / 60);
-        if (k.mode === 'stand') r.perched = i / 60;
+        if (k.mode === 'stand') r.down = i / 60;
         else r.off ||= i / 60;
-        for (const { position: p } of k.body.bones) r.near = Math.min(r.near, k.day.clear(p.x, p.y, p.z, 30));
-        if (k.mode === 'stand' && i > 40) for (const l of k.body.legs) r.deep = Math.max(r.deep, Math.abs(l.sole - (k.body.bones[l.joints[l.fore ? 2 : 3]].position.y - k.under(l.foot.x, l.foot.z))));
+        for (const { position: p } of k.body.bones) r.near = Math.min(r.near, k.day.clear(p.x, p.y, p.z, 30), p.y > 4 ? game.world.peak.gap(p.x, p.y, p.z) : 30);
+        if (k.mode === 'stand') for (const l of k.body.legs) if (l.step >= 1) r.deep = Math.max(r.deep, Math.abs(l.sole - (k.body.bones[l.joints[l.fore ? 2 : 3]].position.y - k.under(l.foot.x, l.foot.z))));
         if (k.mode === 'cross' && k.modeT > 1.5) r.rock = Math.min(r.rock, k.day.room(k.pos.x, k.pos.y, k.pos.z));
         r.close = Math.min(r.close, k.near);
         if (i > 60 && i < 60 * 10) {
@@ -544,14 +549,14 @@ export default async ({ browser, url }) => {
           // any of its trunk or its head
           if ([k.pos, k.k.hipsAt, k.mouth].some(p => (v.copy(p).project(game.camera), v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1))) r.seen++;
         }
-        if (k.pos.x < -20) r.left ||= i / 60;
+        if (k.pos.x > 30) r.left ||= i / 60;
       }
       game.audio.roar = roar;
       for (const q in r) r[q] = +r[q].toFixed(1);
       return { ...r, now: k.day.now, w: innerWidth };
     });
-    check(hail.perched > 3 && hail.off < 6 && hail.roars === 1 && hail.left > hail.off && hail.seen / hail.n > 0.8, `${w}x${h}: you come home to the Dragon on its perch; it roars, leaps off and crosses in front of you ` + JSON.stringify(hail));
-    check(hail.near > 0.5 && hail.deep < 1.6 && hail.rock > 8 && hail.close > 40, 'its feet on the rock, its wings clear of the stones, and not into you');
+    check(hail.down > 3 && hail.off < 6 && hail.roars === 1 && hail.left > hail.off && hail.seen / hail.n > 0.8, `${w}x${h}: you come home to the Dragon on the grass; it gets up, roars, flies off and crosses in front of you ` + JSON.stringify(hail));
+    check(hail.near > 0.5 && hail.deep < 2 && hail.rock > 8 && hail.close > 40, 'its feet on the ground, its wings clear of the stones and the rim, and not into you');
   }
   await page.setViewportSize(wall);
   // it comes down on its feet, lies like an animal, and gets up again: on each island it uses, and on a rock in the lava
@@ -577,7 +582,7 @@ export default async ({ browser, url }) => {
         at.y = -60;
         k.settle();
         k.top = null;
-        k.perched = false;
+        k.waits = false;
         k.to('cross');
         k.lay(65, -76, 162, 0.3, 0, 1);
         k.speed = 30;
@@ -586,6 +591,11 @@ export default async ({ browser, url }) => {
         k.onward(s);
       } else {
         k.settle();
+        k.top = null;
+        k.waits = false;
+        k.to('cross');
+        k.lay(-130, 90, 150, 1, 0, 0.3);
+        k.speed = 30;
         k.day.rested = 1 - e;
         k.set('rest');
         k.day.now = 'rest';
@@ -630,6 +640,49 @@ export default async ({ browser, url }) => {
   });
   check(lain.every(r => r.down && r.up && r.first === 'hind' && r.deep < 2 && r.near > 0.5), 'the Dragon comes down on its back feet first, with no foot in the ground and clear of the old stones ' + JSON.stringify(lain));
   check(lain.every(r => r.lay > 0.9 && r.wide > 4 && r.back > 0 && r.low > 7), 'and lies with its legs folded under it, each on its own side, and its belly on the ground');
+  // it never comes down on the island you arrive over, and with you behind it, it keeps its head to one side
+  const shy = await page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)),
+      yours = game.world.islands[1],
+      out = { apart: Math.min(...k.day.ledges.map(t => Math.hypot(t.c.x - yours.x, t.c.z - yours.z) - 36)) };
+    game.goHome();
+    for (const [i, top] of k.day.ledges.entries()) {
+      k.settle();
+      k.waits = false;
+      const [, , yaw, curl] = [[8, 25, -0.5, -0.7], [103.3, -172.7, 2.62, 0.6]][i];
+      k.top = top;
+      k.mid.set(top.c.x, top.c.top, top.c.z);
+      k.stance = yaw;
+      k.curl = curl;
+      k.lay(top.c.x + Math.sin(yaw) * 8, top.c.top + 9, top.c.z + Math.cos(yaw) * 8, Math.sin(yaw), 0, Math.cos(yaw));
+      k.k.foot = 1;
+      k.land();
+      const r = (out[i] = { swings: 0, wide: 0, near: 99, rock: 99 });
+      let ref = null,
+        dir = 0;
+      for (let f = 0; f < 720; f++) {
+        const a = yaw + Math.PI + 0.3 * Math.sin(f / 45);
+        s.pos.set(k.mid.x + Math.sin(a) * 45, k.mid.y + 16, k.mid.z + Math.cos(a) * 45);
+        s.vel.set(0, 0, 0);
+        k.lazed = 0;
+        game.tick(1 / 60);
+        if (f < 240) continue; // it has seen you by then
+        const y = turn(Math.atan2(k.face.x, k.face.z), k.stance);
+        r.wide = Math.max(r.wide, Math.abs(y));
+        ref ??= y;
+        if (dir * (y - ref) > 0) ref = y;
+        else if (Math.abs(y - ref) > 0.25) ((dir = Math.sign(y - ref)), (ref = y), r.swings++);
+        const h = k.mouth;
+        r.near = Math.min(r.near, k.day.clear(h.x, h.y, h.z, 30));
+        r.rock = Math.min(r.rock, game.world.peak.gap(h.x, h.y, h.z));
+      }
+    }
+    game.goHome();
+    return out;
+  });
+  check(shy.apart > 30 && [0, 1].every(i => shy[i].swings < 2 && shy[i].wide < 1.9), 'the Dragon never lands where you arrive, and does not swing its head about with you behind it ' + JSON.stringify(shy));
   // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {

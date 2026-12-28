@@ -7,7 +7,7 @@ import type { CrystalSpot, IslandSpec } from './types';
 /** x, z, radius, rim height, how far the top rises above the rim, how deep the root hangs, kind, hole radius. */
 export const ISLANDS: readonly IslandSpec[] = [
   // the main islands, staggered. The first is the floor of the volcano's crater (peak.ts)
-  [0, -17, 72, -2.5, 6, 45, 'mid', 14],
+  [0, -17, 72, -2.5, 6, 45, 'mid', 20],
   [0, 170, 36, 4, 4.5, 23, 'mid', 0],
   [-138, 104, 40, 22, 6.6, 25, 'mid', 0],
   [148, 110, 42, -9, 5.4, 27, 'mid', 0],
@@ -58,12 +58,15 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
-/** Where the freed Dragon lies down on the islands: level ground between the old stones, which way its body points, and how far
-    round it curls its neck and tail, asleep: as far as the stones leave room for. No tree is planted there. */
-export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl: number])[] = [
-  [-2, 170, 0.26, 1.5],
-  [103.3, -172.7, 2.62, 0.6],
-];
+/** Where the freed Dragon's day begins: on the grass of the crater, beside the vent and behind the break in the rim, so that you see it over
+    the ground from where you come home to. Written like the places after it. */
+export const BED = [8, 25, -0.5, -0.7] as const;
+/** Where it lies down to rest: level ground between the old stones, which way its body points, and how far round it curls its neck and
+    tail, asleep: as far as the stones leave room for. No tree is planted there. Never on the island in front of where you come home to: that
+    one is yours, and it would fill the view. */
+export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl: number])[] = [BED, [103.3, -172.7, 2.62, 0.6]];
+/** Open grass on that island, kept as clear as if it did lie there, so that you see past it to home. */
+export const LAWN = [-2, 170, 0.26] as const;
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
@@ -156,8 +159,6 @@ export const RUNS = { a: [186, 118, -190], b: [-205, 196] };
 export const START_Z = 236;
 /** The open lava in front of the tunnel's mouth where the dragon first shows itself, in chains. */
 export const REVEAL = [34, 152] as const;
-/** Where the Dragon goes up through the clouds when it is free. */
-export const WAY_OUT = [62, 142] as const;
 /** Where the lava tunnel opens in the south wall (cave.ts): the middle of the opening, and half its width and height. */
 export const MOUTH = { x: 40, y: -115, z: 331, w: 18, h: 17 } as const;
 /** How many of the crystals below are in the canyon, and so belong to the first half of a run. */
@@ -196,7 +197,7 @@ export const CHARGES: readonly (readonly [x: number, z: number, under: number, u
 ];
 /** What comes up out of the volcano through the shaft in the main island, and carries a ship from the lava to the highest islands: x, z,
     radius, top. At home it only just comes out of the crater (`low`): the way to the first portal runs right over it. */
-export const DRAFT = { x: 0, z: -17, r: 12.5, top: 176, low: 12 } as const;
+export const DRAFT = { x: 0, z: -17, r: 18.5, top: 176, low: 12 } as const;
 /** The five vents round the volcano, all on one bed of lava with it: x, z, radius, and how high the wind they turn into carries a ship.
     Each stands clear of the mountain's foot, the islands, the roosts and the ring of speed rings, and out of the line from where you come home to any portal. */
 export const VENTS: readonly (readonly [x: number, z: number, r: number, top: number])[] = [

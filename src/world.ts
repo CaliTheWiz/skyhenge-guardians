@@ -27,13 +27,13 @@ import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
 import { Peak } from './peak';
 import { Volcano, torn } from './volcano';
-import { Vents } from './vents';
+import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, onLap, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, onLap, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -569,6 +569,8 @@ export class WorldBuilder {
   chimneys: Vents | null = null;
   /** How strong the wind over them looks. */
   readonly draftU = { value: 1 };
+  /** How far up it reaches, as a share of the whole. Not the same as how bright it is: at home it is faint, but as tall. */
+  readonly draftTip = { value: 1 };
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
   /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
@@ -588,6 +590,8 @@ export class WorldBuilder {
   readonly drafts: Draft[];
   /** Where the Dragon lands and climbs. */
   readonly roosts: Collider[] = [];
+  /** The heaps of cloud a ship can reach: x, y, z, half their width and half their height. */
+  private readonly heaps: [x: number, y: number, z: number, wide: number, tall: number][] = [];
   /** Openings in the cloud layer: x, z, radius. */
   readonly wells: THREE.Vector3[];
   private readonly wellR: number[];
@@ -655,8 +659,8 @@ export class WorldBuilder {
     this.planLanes();
     this.carve();
     this.drafts = [{ x: DRAFT.x, z: DRAFT.z, r: DRAFT.r, y0: -4, y1: DRAFT.top }, ...VENTS.map(([x, z, r, y1]) => ({ x, z, r, y0: Math.max(this.floor(x, z), CFG.lavaY) - 1, y1 }))];
-    // inside the volcano, where the Dragon goes up, and over the other vents
-    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, 19), new THREE.Vector3(...WAY_OUT, 27), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
+    // the clouds are open inside the volcano and over the other vents, and nowhere else
+    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, DRAFT.r + 6.5), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
     this.wellR = this.wells.map(w => w.z);
     this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Warden falls through
     this.sky();
@@ -694,6 +698,9 @@ export class WorldBuilder {
       const from = { turf: this.still.turf.length, cliff: this.still.cliff.length, ruin: this.still.ruin.length, leaf: this.still.leaf.length, glyph: this.still.glyph.length };
       this.terrain(isl);
       this.ruins(isl, i);
+      // How many numbers the first island takes hangs on every crooked stone of it. The rest of the map is dealt from a fixed place
+      // on, so that changing the middle (its crater, its kerb) moves nothing anywhere else.
+      if (!i) this.rng = seeded(20417 + 15207 * 0x6d2b79f5);
       const t0 = performance.now();
       this.maps.push(this.bakeIsland(isl, i, from));
       this.bakeMs += performance.now() - t0;
@@ -892,6 +899,7 @@ export class WorldBuilder {
   private part(k: number) {
     this.open = k;
     this.draftU.value = k * (HUSH.on ? 0.65 : 1); // at home they are fainter
+    this.draftTip.value = k;
     this.wellR.forEach((r, i) => (this.wells[i].z = r * k - 60 * (1 - k)));
   }
   /** The highest you can fly: just under the clouds until they open. */
@@ -1295,11 +1303,18 @@ export class WorldBuilder {
     for (const q of this.rimmed) q.mesh.visible = clear(q.x, q.z, q.r, q.lo, q.hi);
     this.water.sheets.visible = this.flock.visible = clear(0, CFG.middle, 400, 0, 200);
   }
-  /** How thick the vapour is right at the lens, for the moment you punch through the layer. */
-  veil(p: THREE.Vector3) {
-    let open = 1;
-    for (const w of this.wells) open = Math.min(open, smooth(w.z - 7, w.z + 6, len(p.x - w.x, p.z - w.y)));
-    return Math.exp(-(((p.y - CFG.seaY) / 5) ** 2)) * open;
+  /** How deep in cloud a point is, 0 to 1: in the layer, or in one of the heaps that stand out of it. */
+  cloudAt(p: THREE.Vector3) {
+    if (p.y < CFG.seaY - 40 || p.y > CFG.seaY + 45 || this.wood?.on || this.cave?.has(p.z)) return 0;
+    let k = Math.exp(-(((p.y - CFG.seaY) / 5) ** 2));
+    for (const w of this.wells) k = Math.min(k, smooth(w.z - 7, w.z + 6, len(p.x - w.x, p.z - w.y)));
+    for (const [x, y, z, wide, tall] of this.heaps) {
+      const dx = p.x - x,
+        dz = p.z - z,
+        q = (dx * dx + dz * dz) / (wide * wide);
+      if (q < 1) k = Math.max(k, smooth(1, 0.55, q + ((p.y - y) / tall) ** 2));
+    }
+    return k;
   }
   lights() {
     const s = (this.sun = new THREE.DirectionalLight(PALETTE.golden.sun, PALETTE.golden.sunPower));
@@ -1715,7 +1730,7 @@ export class WorldBuilder {
   }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
   private inLair(x: number, z: number, r: number) {
-    return LAIRS.some(([X, Z, yaw]) => {
+    return [...LAIRS, LAWN].some(([X, Z, yaw]) => {
       const dx = x - X,
         dz = z - Z,
         along = dx * Math.sin(yaw) + dz * Math.cos(yaw),
@@ -2228,6 +2243,12 @@ export class WorldBuilder {
     }
     for (const [x, y, z, wide, tall, turn] of edge) puff.setMatrixAt(i++, M(x, y, z, 0, turn, 0, wide, tall, wide));
     puff.count = i;
+    for (let k = 0; k < i; k++) {
+      puff.getMatrixAt(k, _m1);
+      const e = _m1.elements,
+        wide = Math.hypot(e[0], e[1], e[2]);
+      if (len(e[12], e[14] - CFG.middle) - wide < CFG.bounds + 15) this.heaps.push([e[12], e[13], e[14], wide, Math.abs(e[5])]);
+    }
     puff.receiveShadow = true;
     puff.renderOrder = 5;
     const slice = (x: number, z: number) => Math.floor((Math.atan2(z - CFG.middle, x) / TAU + 0.5) * 14),
@@ -2403,11 +2424,13 @@ export class WorldBuilder {
   /** The wind over the five vents, from just under the clouds. What rises in the canyon is drawn by vents.ts, and what comes out of the
       crater by volcano.ts. */
   wind() {
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true),
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 24, true),
       y0 = CFG.seaY - 16;
     geo.translate(0, 0.5, 0);
-    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU), VENTS.length);
-    VENTS.forEach(([x, z, r, top], i) => m.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, top - y0, r)));
+    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU, this.draftTip), VENTS.length),
+      tip = (top: number) => top + wisps(top - y0); // the last wisps go on over where it lets a ship go
+    VENTS.forEach(([x, z, r, top], i) => m.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, tip(top) - y0, r)));
+    new Fizz(this.scene, VENTS.map(([x, z, r, top]) => ({ x, z, r, from: lerp(y0, top, 0.6), to: tip(top) })), this.draftU);
     m.frustumCulled = false;
     m.renderOrder = 2;
     this.scene.add(m);

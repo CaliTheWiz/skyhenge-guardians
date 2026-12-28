@@ -24,6 +24,10 @@ const TAKES = {
   lob: { who: 'dragon', s: 8 },
   storm: { who: 'dragon', s: 9 },
   lunge: { who: 'dragon', s: 4.5 },
+  scythe: { who: 'dragon', s: 5 },
+  wave: { who: 'dragon', s: 5.5 },
+  leap: { who: 'dragon', s: 9 }, // from under the lava, until it has pulled itself loose
+  dive: { who: 'dragon', s: 11 }, // under the lava, across, and up again somewhere else
   volley: { who: 'titan', s: 3.6 },
   sweep: { who: 'titan', s: 4 },
   lances: { who: 'titan', s: 3 },
@@ -65,14 +69,40 @@ const stage = ([name, who, side, from]) => {
   if (who === 'dragon') {
     const k = game.keeper,
       l = V(0, 0, 0);
-    pos = V(-8, -100, 2);
+    pos = V(26, -100, 146);
     look = () => l.set(k.mouth.x, Math.max(k.mouth.y - 7, -118), k.mouth.z);
-    k.spot.set(-14, -128, -62);
-    k.lay(-14, -188, -62, 0, 1, 0);
-    k.plan = [name];
-    eye = V(48, -96, -8);
-    aim = V(-10, -104, -34);
-    for (let i = 0; i < 700 && k.move !== name; i++) tick(look(), pos);
+    k.spot.set(20, -128, 210);
+    k.lay(20, -188, 210, 0, 1, 0);
+    k.plan = [name === 'dive' ? 'spit' : name];
+    eye = V(-42, -96, 156);
+    aim = V(16, -104, 182);
+    for (let i = 0; name !== 'leap' && i < 700 && k.mode !== 'hold'; i++) tick(look(), pos);
+    if (name === 'dive') {
+      // straight to the nearest lava, and then up at a chosen place across from it
+      const pool = (x, z) => k.crags.pools.reduce((a, b) => (Math.hypot(a.p.x - x, a.p.z - z) < Math.hypot(b.p.x - x, b.p.z - z) ? a : b));
+      const from = pool(-40, 200),
+        to = pool(85, 135);
+      k.chart(s, [{ kind: 'lava', pool: from }], false);
+      k.depart();
+      k.choose = () => k.spot.copy(to.p);
+      eye = V(-6, -92, 116);
+      aim = V(42, -120, 170);
+      const L = V(0, 0, 0);
+      look = () => (k.mode === 'under' ? L.copy(k.spot).setY(-112) : L.set(k.pos.x, Math.max(k.pos.y, -112), k.pos.z));
+      pos = V(30, -96, 96);
+      for (let i = 0; i < 900 && k.mode !== 'dive'; i++) tick(look(), pos);
+    } else if (name === 'leap') {
+      pos = V(-172, -98, -148);
+      k.lay(-240, -230, -165, 0, 1, 0);
+      k.went.set(-250, -128, -60);
+      k.spot.set(-242, -128, -165);
+      k.course.s = k.course.long;
+      k.plan = ['leap'];
+      k.to('under');
+      look = () => (k.mode === 'under' ? l.copy(k.spot).setY(-112) : l.set(k.pos.x, Math.max(k.pos.y, -118), k.pos.z));
+      eye = V(-168, -94, -78);
+      aim = V(-168, -110, -150);
+    } else for (let i = 0; i < 700 && k.move !== name; i++) tick(look(), pos);
   } else if (who === 'titan') {
     const w = game.warden;
     for (let i = 0; i < 10; i++) game.tick(1 / 60);

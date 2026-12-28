@@ -37,6 +37,8 @@ const _t = new THREE.Triangle(),
 
 export class Crags {
   readonly rocks: Collider[];
+  /** The volcano, roughly, for flights under the clouds. Up in its crater there is ground to go by. */
+  private readonly mountain: Collider;
   readonly pools: Pool[] = [];
   readonly tops: Top[] = [];
   private readonly rails = new Map<THREE.Vector3, Course>();
@@ -44,7 +46,8 @@ export class Crags {
 
   constructor(private readonly world: WorldBuilder) {
     // the volcano is a pillar to it, and a great one: it never comes near enough to set a claw on its side
-    this.rocks = [...world.colliders.filter(c => c.low < CFG.seaY - 20), { x: PEAK.x, z: PEAK.z, r: 116, low: CFG.lavaY - 20, top: CFG.seaY + 40, nm: 0, mono: false }];
+    this.mountain = { x: PEAK.x, z: PEAK.z, r: 116, low: CFG.lavaY - 20, top: CFG.seaY + 40, nm: 0, mono: false };
+    this.rocks = [...world.colliders.filter(c => c.low < CFG.seaY - 20), this.mountain];
     for (const c of world.roosts) {
       const sides: THREE.Vector3[] = [],
         broad = c.top < CFG.lavaY + CLIMB;
@@ -140,6 +143,7 @@ export class Crags {
       const dx = x - c.x,
         dz = z - c.z,
         q = dx * dx + dz * dz;
+      if (c === this.mountain && y > CFG.seaY) continue;
       if (q > (c.r + within) ** 2 || y > c.top + within || y < c.low - 2) continue;
       if (c.faces) {
         const f = c.faces,
