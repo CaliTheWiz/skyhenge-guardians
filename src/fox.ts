@@ -783,7 +783,9 @@ export const fox = (mats: HullMaterials): Fox => {
       s.t += dt;
       s.at.addScaledVector(carry, dt);
       const u = s.t / 0.5;
-      s.bone.position.copy(s.at).applyMatrix4(slid);
+      // one that is over waits inside the fox: left where it was, it counts as a part of it a long way off, and the menu's lens backs away to fit that in
+      if (u < 1) s.bone.position.copy(s.at).applyMatrix4(slid);
+      else s.bone.position.set(0, 0, 0);
       s.bone.quaternion.copy(q2).multiply(s.q);
       s.bone.scale.setScalar(u < 1 ? s.big * (0.35 + 1.5 * (1 - (1 - u) ** 3)) : 0.001);
       if (u < 1) s.bone.scale.y = Math.max(0.01, 1 - u);

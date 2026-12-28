@@ -95,9 +95,35 @@ const whole = async (browser, url) => {
   const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, seed: SEED, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${HOME}')` });
   await page.evaluate(pilot);
   check((await text(page, 'shipName')) === 'Arrow', 'fox: an old save opens on its own ship');
-  await page.click('#ships [data-k="shard"]');
-  await run(page, 1);
-  check(/Locked. Let the fox out/.test(await page.textContent('#goSay')), 'and must still win the Shard, which says how');
+  // nothing on any page of the menu gives the ship or its skin away
+  const told = await page.evaluate(() => {
+    const m = game.menu,
+      seen = [],
+      say = p => {
+        const e = document.getElementById('title');
+        if (/shard|ninetail|\bfox|of 7/i.test(e.innerText + [...e.querySelectorAll('[aria-label]')].filter(b => b.offsetHeight).map(b => b.ariaLabel))) seen.push(p);
+      };
+    say('hangar');
+    for (let i = 0; i < 14; i++) (m.beside(1), game.ship === 'shard' && seen.push('beside'));
+    m.key(new KeyboardEvent('keydown', { code: 'Digit7' }));
+    if (game.ship === 'shard') seen.push('7');
+    for (const [p, tabs] of Object.entries({ main: [], saves: [], collection: ['skins', 'ships'], settings: ['controls', 'times', 'options'], credits: [] })) {
+      m.open(p);
+      say(p);
+      for (const t of tabs) (m.turn(t), say(p + ' ' + t));
+    }
+    m.hangar(2, true);
+    say('new game');
+    m.open('main');
+    const st = game.home.stray;
+    let out = false;
+    st.root.parent.traverseVisible(o => (out ||= o === st.root || o === st.mirror.group || o === st.crack.group));
+    if (out || game.home.stands.find(q => q.ship === 'shard').spot.visible) seen.push('home behind the menu');
+    game.takeSave(1);
+    m.hangar(1);
+    return seen;
+  });
+  check(!told.length, 'and nothing in the menu gives the Shard away ' + told);
   await page.click('#ships [data-k="interceptor"]');
   await page.evaluate(() => {
     game.goHome();
@@ -203,6 +229,24 @@ const whole = async (browser, url) => {
   check(out < 90, `coming out of the hole it went in by (${out.toFixed(0)} away)`);
   await shot(page, 'fox-friend');
   // the map outside the wood is as it was
+  const book = await page.evaluate(() => {
+    const m = game.menu;
+    game.toTitle();
+    m.open('collection');
+    const said = document.getElementById('shelf').innerText,
+      far = {};
+    // turned round, each ship has the lens stand back far enough for all of it, and no further
+    for (const k of ['needle', 'phantom', 'shard']) {
+      game.pick(k);
+      game.dress('relic', true);
+      game.stand.yaw = 1;
+      for (let i = 0; i < 90; i++) (game.tick(1 / 60), game.rig.chase(1 / 60, 1 / 60));
+      far[k] = Math.round(game.camera.position.distanceTo(game.skiff.pos));
+    }
+    game.stand.reset();
+    return { said: /Ships \d of 7/.test(said) && /Shard/.test(said), ...far };
+  });
+  check(book.said && book.shard < 40, 'won, it is in the collection, and the lens stands as near it as the others ' + JSON.stringify(book));
   await page.evaluate(() => (game.toTitle(), game.pick('shard'), game.start()));
   await run(page, 60);
   s = await at(page);

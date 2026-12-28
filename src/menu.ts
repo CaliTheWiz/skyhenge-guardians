@@ -52,6 +52,8 @@ const ARROWS: Readonly<Record<string, Way>> = {
   KeyD: [1, 0],
 };
 
+/** Every ship but those won off the way that aren't in `own`. Such a ship is a secret: nothing on the menu shows it, names it or counts it. */
+const known = (own: readonly ChassisId[]) => CHASSIS_IDS.filter(k => !aside(k) || own.includes(k));
 /** Where a kept run is, in a few words. */
 export const placeOf = ({ at }: RunSave) =>
   at === 'keeper' ? `At the ${BOSS.keeper}` : at === 'warden' ? `At the ${BOSS.warden}` : at === 'canyon' ? 'In the lava canyon' : 'On the sky islands';
@@ -231,7 +233,7 @@ export class Menu {
       glyph(ship, 'craft'),
       make('strong', nameOf(n)),
       make('span', run ? placeOf(run) : wonIn(n).beaten.length ? 'At home in Skyhenge' : 'Ready to start'),
-      make('span', `${shipsIn(n).length} of ${CHASSIS_IDS.length} ships`),
+      make('span', `${shipsIn(n).length} of ${known(shipsIn(n)).length} ships`),
       make('span', best ? `Best ${fmtTime(best)}` : 'Not finished yet'),
     );
     b.onclick = () => {
@@ -310,6 +312,10 @@ export class Menu {
   private owns(k: ChassisId) {
     return (this.fresh ? starters() : shipsIn(this.slot)).includes(k);
   }
+  /** The ships there are, as far as the save on show can tell. */
+  private get known() {
+    return known(this.fresh ? starters() : shipsIn(this.slot));
+  }
   private shipButton(k: ChassisId) {
     const b = make('button', '', 'ship');
     b.dataset.k = k;
@@ -325,8 +331,9 @@ export class Menu {
   }
   /** The next ship along, going round at the ends. */
   beside(step: number) {
-    const n = CHASSIS_IDS.length;
-    this.choose(CHASSIS_IDS[(CHASSIS_IDS.indexOf(this.game.ship) + step + n) % n]);
+    const all = this.known,
+      n = all.length;
+    this.choose(all[(all.indexOf(this.game.ship) + step + n) % n]);
   }
   private wear(skin: Skin) {
     this.game.dress(skin, !this.owns(this.game.ship));
@@ -364,7 +371,9 @@ export class Menu {
       open = g.locker.has(k),
       browsing = this.page === 'collection',
       mine = this.owns(k),
-      run = this.fresh ? null : savedRun(this.slot);
+      run = this.fresh ? null : savedRun(this.slot),
+      there = this.known;
+    for (const b of all('.ships .ship, #skinList .skin')) b.hidden = !there.includes(b.dataset.k as ChassisId);
     for (const b of all('.ships .ship')) {
       const on = b.dataset.k === k,
         c = b.dataset.k as ChassisId;
@@ -375,7 +384,7 @@ export class Menu {
       b.querySelector('.glyph path')?.setAttribute('d', CHASSIS_CONFIGS[c].glyph[on && relic && open ? 'relic' : g.locker.of(c)]);
     }
     for (const e of all('[data-bar]')) e.style.setProperty('--v', String(st.bars[Number(e.dataset.bar)]));
-    const won = aside(k) ? 'Let the fox out at home to find it.' : `Beat the ${BOSS.warden} to win it.`;
+    const won = `Beat the ${BOSS.warden} to win it.`;
     el('shipName').textContent = el('bookShip').textContent = st.name;
     el('bookSay').textContent = `${st.say}.${mine ? '' : ` Locked. ${won}`}`;
     el('say').textContent = relic && !open ? `This is a preview. Beat the ${BOSS.warden} in the ${st.name} to win ${st.relic}.` : `${st.say}.`;
@@ -410,9 +419,9 @@ export class Menu {
       b.setAttribute('aria-label', `${CHASSIS_CONFIGS[c].relic}, for the ${CHASSIS_CONFIGS[c].name}${has ? '' : ', locked'}`);
       b.querySelector('small')!.textContent = `For the ${CHASSIS_CONFIGS[c].name}`;
     }
-    const some = (what: string, list: readonly ChassisId[]) => `${what} ${list.length} of ${CHASSIS_IDS.length}`;
+    const some = (what: string, list: readonly ChassisId[]) => `${what} ${list.length} of ${there.length}`;
     for (const t of all('#shelf > .tabs button'))
-      t.textContent = t.dataset.k === 'ships' ? some('Ships', CHASSIS_IDS.filter(c => this.owns(c))) : some('Skins', CHASSIS_IDS.filter(c => g.locker.has(c)));
+      t.textContent = t.dataset.k === 'ships' ? some('Ships', CHASSIS_IDS.filter(c => this.owns(c))) : some('Skins', there.filter(c => g.locker.has(c)));
     el('toForge').hidden = this.fresh || !mine;
     // the one big button always says what it does
     const goesOn = run?.ship === k,
@@ -498,7 +507,8 @@ export class Menu {
     }
     const digit = /^Digit([1-7])$/.exec(c);
     if (digit && this.page === 'hangar') {
-      this.choose(CHASSIS_IDS[Number(digit[1]) - 1]);
+      const k = this.known[Number(digit[1]) - 1];
+      if (k) this.choose(k);
       return true;
     }
     if ((c === 'Enter' || c === 'Space') && !(at instanceof HTMLButtonElement)) {

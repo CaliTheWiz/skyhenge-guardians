@@ -92,11 +92,11 @@ export default async ({ browser, url }) => {
       before: () => localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":[]}'),
     });
     await run(page, 5);
-    const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked')].map(e => e.dataset.k));
+    const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked:not([hidden])')].map(e => e.dataset.k));
     const bare = await behind(page);
     check(bare.calm && !bare.portals && bare.sheet && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge without the portals still to come');
     let s = await now(page);
-    check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 1 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
+    check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
     check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship can be looked at, and says how it is won');
@@ -120,7 +120,7 @@ export default async ({ browser, url }) => {
     const said = await page.textContent('#sSay');
     check(/You won the Shadow, and Skyhenge is your home now/.test(said), 'beating the Void Titan wins the Shadow and a home: ' + said);
     await shot(page, 'home-won');
-    check((await locks()).length === SHIPS.length - 1, 'the menu behind it is not redrawn yet');
+    check((await locks()).length === SHIPS.length - 2, 'the menu behind it is not redrawn yet');
     await page.click('#fly');
     await run(page, 30);
     s = await now(page);
@@ -131,7 +131,7 @@ export default async ({ browser, url }) => {
     check((await page.textContent('#goOnSay')) === 'Save 1, at home in Skyhenge', 'Continue on the main menu goes home');
     await hangar(page);
     s = await now(page);
-    check((await locks()).join() === 'shard' && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one');
+    check(!(await locks()).length && !(await page.isVisible('#ships [data-k="shard"]')) && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one, which it does not name');
     await page.reload();
     await page.waitForFunction(() => window.game);
     await hangar(page);
