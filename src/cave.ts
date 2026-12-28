@@ -110,7 +110,7 @@ enum Step {
 const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
   { s: 0, wait: 14, say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'] },
   { s: 0, wait: 14, say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'] },
-  { s: 120, wait: 27, say: ['*Fly through rings* to refill boost and repair your hull', '*Fly through rings* to refill boost and repair your hull', '*Fly through rings* to refill boost and repair your hull'] },
+  { s: 120, wait: 27, say: ['*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull'] },
   { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal. *Slide* to aim', '*Hold RT* to break the crystal. *Aim* with the right stick', '*Hold the mouse button* to break the crystal. *Move the mouse* to aim'] },
   { s: 626, wait: 20, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
   { s: 736, wait: 20, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
