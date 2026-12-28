@@ -5330,7 +5330,7 @@ export class GameManager {
 
   /* ---- HUD ---- */
   makeHud() {
-    let pips: HTMLElement[] = [];
+    let gems: SVGSVGElement[] = [];
     const el = {
         clock: getEl('clock'),
         score: getEl('points'),
@@ -5490,7 +5490,7 @@ export class GameManager {
     const self = this;
     return {
       pop(left: number) {
-        const e = pips[pips.length - 1 - left];
+        const e = gems[gems.length - 1 - left];
         if (!e) return;
         e.classList.remove('live');
         e.classList.add('pop');
@@ -5505,15 +5505,17 @@ export class GameManager {
           c.b.getAnimations().forEach(a => a.cancel());
         }
       },
-      /** One diamond per crystal in this half of the run. */
+      /** One shard per crystal in this half of the run. */
       count(n: number) {
-        pips = Array.from({ length: n }, () => {
-          const e = document.createElement('div');
-          e.className = 'pip live';
+        gems = Array.from({ length: n }, () => {
+          const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+            use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+          e.classList.add('gem', 'live');
+          use.setAttribute('href', '#gem');
+          e.append(use);
           return e;
         });
-        getEl('pipsL').replaceChildren(...pips.slice(0, Math.ceil(n / 2)));
-        getEl('pipsR').replaceChildren(...pips.slice(Math.ceil(n / 2)));
+        getEl('gems').replaceChildren(...gems);
       },
       /** Bomb key pressed with nothing to fire. */
       dry() {

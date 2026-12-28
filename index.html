@@ -26,13 +26,18 @@
     <svg id="shapes" width="0" height="0" aria-hidden="true">
       <path id="fin" pathLength="100" d="M0 -46H33Q46 -46 46 -33V0A46 46 0 0 1 0 46H-33Q-46 46 -46 33V0A46 46 0 0 1 0 -46Z" />
       <path id="disc" pathLength="100" d="M0 -47A47 47 0 0 1 0 47A47 47 0 0 1 0 -47Z" />
+      <!-- a crystal as it stands in the world: a tall shard, lit from the left -->
+      <symbol id="gem" viewBox="0 0 14 22">
+        <path class="lit" d="M7 .8L1 7V15.5L7 21.2Z" />
+        <path class="dim" d="M7 .8L13 7V15.5L7 21.2Z" />
+        <path class="face" d="M7 .8L9.6 8.2L7 21.2L4.4 8.2Z" />
+        <path class="edge" d="M7 .8L13 7V15.5L7 21.2L1 15.5V7Z" />
+      </symbol>
     </svg>
 
     <div id="hud" aria-hidden="true">
       <div id="top">
-        <div class="pips" id="pipsL"></div>
         <div id="clock">3:00.0</div>
-        <div class="pips" id="pipsR"></div>
       </div>
       <div id="plus"></div>
       <div id="split"></div>
@@ -46,7 +51,10 @@
         </div>
         <div class="bar"><i id="bossBar"></i></div>
       </div>
-      <div id="goal"></div>
+      <div id="task">
+        <div id="gems"></div>
+        <div id="goal"></div>
+      </div>
       <div id="score">
         <span id="flow">1×</span><span id="points">0</span>
         <div id="meter"><i></i></div>
@@ -496,7 +504,7 @@
     <div id="dark"></div>
     <div id="sys">
       <button id="btnPause" aria-label="Pause">
-        <svg viewBox="0 0 24 24"><path d="M9 5V19M15 5V19" /></svg>
+        <svg viewBox="0 0 24 24"><path d="M4 6.5H20M4 12H20M4 17.5H20" /></svg>
       </button>
       <button id="btnTouch" aria-label="Touch controls" aria-pressed="false" title="Touch controls">
         <svg viewBox="0 0 24 24">
