@@ -228,7 +228,12 @@ export default async ({ browser, url }) => {
     });
     await page.waitForTimeout(1200);
     await look('warden');
-    await page.evaluate(() => game.pause());
+    // with a home to fly to, both the pause menu and the end screen have one more button
+    await page.evaluate(() => {
+      window.was = game.progress.won;
+      game.progress.won = { ...was, beaten: ['skyhenge'] };
+      game.pause();
+    });
     await look('paused');
     // a message moves as it fades out, so look at the end of it too, not only when a slow computer happens to
     await page.evaluate(() => {
@@ -243,6 +248,7 @@ export default async ({ browser, url }) => {
     });
     await look('lost');
     await page.evaluate(() => {
+      game.progress.won = was;
       game.start();
       game.warden.phase = 'dying';
       game.elapsed = 170;

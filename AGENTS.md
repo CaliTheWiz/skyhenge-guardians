@@ -282,6 +282,9 @@ told is out in about a minute and a half.
 - A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
+- **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
+  Going home keeps the run's place, just as quitting does, and the doorway then goes on with that run if you are in the ship it was
+  flown in. Without that, a trip to the forge would cost the run. In any other ship the doorway starts a new one, and Restart always does.
 - **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over the eastern island is there for that.
 - It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.

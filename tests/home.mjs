@@ -56,6 +56,9 @@ export default async ({ browser, url }) => {
     await page.click('#launch');
     await run(page, 30);
     check((await now(page)).state === 'PLAYING', 'the Arrow flies');
+    await page.keyboard.press('Escape');
+    check((await page.isVisible('#quit')) && !(await page.isVisible('#leave1')), 'without a home there is none to fly to');
+    await page.click('#resume');
     // the Titan falls
     await page.evaluate(() => {
       game.win();
@@ -225,6 +228,59 @@ export default async ({ browser, url }) => {
   check((await now(phone.page)).stage === 'home' && p0 - p1 > 10, 'on a phone, the button and the stick work at home');
   await shot(phone.page, 'home-phone');
   check(!phone.errors.length, 'no errors on a phone ' + phone.errors);
+  /* ---- home from the middle of a level, and back ---- */
+  {
+    const q = phone.page,
+      quiet = () => q.evaluate(() => ({ stage: game.stage, tunnel: game.tunnel.on, boss: game.warden.active || game.keeper.active, dark: game.eclipseTo, dead: game.skiff.dead, foes: game.foes.list.filter(f => f.alive).length }));
+    await q.evaluate(() => (game.pause(), 0));
+    check(!(await q.isVisible('#leave1')), 'at home the pause menu does not offer home');
+    await q.evaluate(() => (game.resume(), game.start()));
+    await run(q, 30);
+    await q.evaluate(() => {
+      game.crystals.clear([0, 1]);
+      game.stage = 'canyon';
+      game.mark();
+      game.pause();
+    });
+    await shot(q, 'home-leave');
+    await q.tap('#leave1');
+    await run(q, 30);
+    let w = await quiet();
+    check(w.stage === 'home' && (await now(q)).state === 'PLAYING' && JSON.parse((await now(q)).kept.run).broken.length === 2, 'Fly home on the pause menu leaves the level, and the run is kept');
+    await place(q, ...(await q.evaluate(() => (d => [d.at.x + d.nx * 40, d.at.y + 9, d.at.z + d.nz * 40, Math.atan2(d.nx, d.nz)])(game.home.doors[0]))), 60);
+    await run(q, 2);
+    const on = (await now(q)).goal;
+    await q.evaluate(() => {
+      for (let i = 0; i < 90 && game.stage === 'home'; i++) ((game.skiff.vel.x = -game.home.doors[0].nx * 60), (game.skiff.vel.z = -game.home.doors[0].nz * 60), game.tick(1 / 60));
+    });
+    check(/go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the doorway goes on with it ("${on}")`);
+    // from every other part of a level, with nothing of it left behind
+    for (const [what, go] of [
+      ['the dragon fight', () => game.wakeKeeper()],
+      ['the Titan fight', () => (game.keeperDown(), game.keeper.roam(), game.crystals.clear(game.crystals.list.map((_, i) => i)), game.summon())],
+      ['the tunnel', () => (localStorage.removeItem('skyhenge-tunnel'), localStorage.removeItem('skyhenge-run'), game.start())],
+    ]) {
+      await q.evaluate(go);
+      await run(q, 90);
+      await q.evaluate(() => game.pause());
+      await q.tap('#leave1');
+      await run(q, 60);
+      w = await quiet();
+      check(w.stage === 'home' && !w.tunnel && !w.boss && !w.dark && !w.dead && !w.foes, `home from ${what} leaves nothing of it behind ` + JSON.stringify(w));
+    }
+    // a lost run
+    await q.evaluate(() => {
+      game.start();
+      for (let i = 0; i < 30; i++) game.tick(1 / 60);
+      game.lose('hull');
+      for (let i = 0; i < 400 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    });
+    await shot(q, 'home-lost');
+    await q.tap('#fly');
+    await run(q, 30);
+    w = await quiet();
+    check(w.stage === 'home' && !w.dead && !phone.errors.length, 'and the end screen of a lost run offers home ' + phone.errors);
+  }
   await phone.context.close();
 
   /* ---- the times, and starting with another ship ---- */
