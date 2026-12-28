@@ -193,6 +193,37 @@ export default async ({ browser, url }) => {
     );
     await shot(page, `effects-dragon-${move}`);
   }
+  // its head keeps up with its body: with the ship right over where it comes up, and behind it while it is stuck, its neck once turned over in a frame
+  const whip = await page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      top = { rise: 0, leap: 0, mired: 0 };
+    for (const plan of ['spit', 'leap']) {
+      game.toTitle();
+      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'keeper' };
+      game.start(true);
+      s.pos.set(plan === 'leap' ? -172 : 20, -98, plan === 'leap' ? -148 : 206);
+      const at = s.pos.clone();
+      k.spot.set(plan === 'leap' ? -242 : 20, -128, plan === 'leap' ? -165 : 210);
+      k.phase = 'fight';
+      k.plan = [plan];
+      k.lay(k.spot.x, -230, k.spot.z, 0, 1, 0);
+      k.course.s = k.course.long;
+      k.to('under');
+      let last = null;
+      for (let i = 0; i < 660; i++) {
+        s.hull = s.st.hull;
+        s.pos.copy(at);
+        s.vel.set(0, 0, 0);
+        game.tick(1 / 60);
+        const head = k.mouth.clone().sub(k.pos);
+        if (last?.mode === k.mode && k.mode in top) top[k.mode] = Math.max(top[k.mode], Math.round(head.distanceTo(last.head) * 60));
+        last = { mode: k.mode, head };
+      }
+    }
+    return top;
+  });
+  check(Object.values(whip).every(v => v > 5 && v < 130), 'the Dragon\'s head never whips round, rising, leaping or stuck, in m/s: ' + JSON.stringify(whip));
   check(!errors.length, 'effects: every shot, bomb, Space move, boost and Dragon attack, and the lava, was set off with no errors ' + errors.join(' | '));
   await context.close();
 };

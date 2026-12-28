@@ -26,7 +26,7 @@ const TAKES = {
   lunge: { who: 'dragon', s: 4.5 },
   scythe: { who: 'dragon', s: 5 },
   wave: { who: 'dragon', s: 5.5 },
-  leap: { who: 'dragon', s: 9 }, // from under the lava, until it has pulled itself loose
+  leap: { who: 'dragon', s: 11 }, // from under the lava, until it has pulled itself loose
   dive: { who: 'dragon', s: 11 }, // under the lava, across, and up again somewhere else
   volley: { who: 'titan', s: 3.6 },
   sweep: { who: 'titan', s: 4 },
@@ -99,7 +99,11 @@ const stage = ([name, who, side, from]) => {
       k.course.s = k.course.long;
       k.plan = ['leap'];
       k.to('under');
-      look = () => (k.mode === 'under' ? l.copy(k.spot).setY(-112) : l.set(k.pos.x, Math.max(k.pos.y, -118), k.pos.z));
+      const safe = V(-164, -84, -186);
+      look = () => {
+        if (k.mode === 'leap') pos.lerp(safe, 0.035); // out of its way, so that it misses and sticks
+        return k.mode === 'under' ? l.copy(k.spot).setY(-112) : l.set(k.pos.x, Math.max(k.pos.y, -118), k.pos.z);
+      };
       eye = V(-168, -94, -78);
       aim = V(-168, -110, -150);
     } else for (let i = 0; i < 700 && k.move !== name; i++) tick(look(), pos);

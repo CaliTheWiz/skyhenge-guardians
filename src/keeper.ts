@@ -302,6 +302,8 @@ export class Gatekeeper {
   private readonly gaze = V(0, 0, 1);
   /** The side it looks round to, while you are behind it. */
   private over = 0;
+  /** Stuck in the crust, how hard it is pulling: 0 to 1. */
+  private tug = 0;
   private readonly glance = V();
   private lookRate = 6;
   /** Seconds into helping you with a stream of light, or below zero. */
@@ -1683,12 +1685,13 @@ export class Gatekeeper {
         break;
       }
       case 'mired': {
-        // held to the belly in crust: it heaves at it, one great wrench after another, and between them it hangs there
+        // held to the belly in crust: it hauls at it, slowly and with all of itself, and between two pulls it hangs there. Up and back,
+        // and only a little to one side and then the other: quick wrenches from side to side looked like a fit
         const hold = (this.bit ? STUCK.hit : STUCK.miss - rage * 0.45) + (this.stun > 0 ? 1 : 0),
           left = hold - T,
-          beat = 1.15,
+          beat = 1.9,
           n = T / beat,
-          tug = T > 0.7 && left > 0 ? Math.sin(Math.PI * smooth(0.25, 0.95, n % 1)) : 0,
+          tug = left > 0 ? smooth(0.2, 0.55, n % 1) * smooth(1, 0.68, n % 1) : 0,
           side = Math.floor(n) & 1 ? 1 : -1;
         this.float.k = 4;
         _a.copy(this.float.x).addScaledVector(this.float.v, 0.08).setY(L + STUCK.high - 1 + tug * 3.2);
@@ -1705,9 +1708,12 @@ export class Gatekeeper {
           p.copy(this.float.x);
           k.v.copy(this.float.v);
         }
-        a.pitch = left < 0 ? 0.75 : 0.26 + tug * 0.2;
-        a.yaw = this.stance + side * tug * 0.3;
-        a.roll = side * tug * 0.34;
+        // which side of it you are on, once, for the glance it gives you
+        if (T <= dt) this.over = apart(Math.atan2(skiff.mark.x - p.x, skiff.mark.z - p.z), this.stance) < 0 ? -1 : 1;
+        this.tug = tug;
+        a.pitch = left < 0 ? 0.75 : 0.2 + tug * 0.34;
+        a.yaw = this.stance + side * tug * 0.07;
+        a.roll = side * tug * 0.15;
         a.most = 4;
         hover = 0.5;
         effort = left < 0 ? 0 : 0.25 + 0.75 * tug;
@@ -1719,7 +1725,7 @@ export class Gatekeeper {
         this.winded = Math.max(0, left); // easier to hurt, as when it is out of breath
         W.gape = 0.35 + 0.6 * tug;
         W.heat = W.pull = 0;
-        if (T > 0.5 && left > 0.2 && Math.floor((T - dt) / beat + 0.75) !== Math.floor(T / beat + 0.75)) this.audio.stuck();
+        if (T > 0.5 && left > 0.2 && Math.floor((T - dt) / beat + 0.7) !== Math.floor(T / beat + 0.7)) this.audio.stuck();
         this.surge.grip(left > 0 ? p : null, smooth(0.15, 0.9, T), tug);
         if (left < 0 && (p.y < L - 30 || T > hold + 3)) {
           this.surface(skiff);
@@ -2801,7 +2807,7 @@ export class Gatekeeper {
       k = this.k,
       s = skiff.mark,
       pet = this.settled && this.sees(s) && this.near < 130, // at home it watches you when you are near
-      here = (m === 'hold' || m === 'stand' || m === 'rise' || m === 'mired' || m === 'slam') && (this.active || (pet && this.greeted));
+      here = (m === 'hold' || m === 'stand' || (m === 'rise' && this.settled) || m === 'slam') && (this.active || (pet && this.greeted));
     let rate = 3.2;
     if (this.settled && m === 'hold') {
       // at what it came for: down into the crater, into the ring, or along the ships one by one
@@ -2835,6 +2841,19 @@ export class Gatekeeper {
       // asleep, or nearly: its head goes down in front of it
       flat(this.stance + this.curl * k.nap, _a).setY(lerp(-0.45 * this.doze, -0.12, k.nap)).normalize();
       rate = 0.9;
+    } else if (m === 'rise' && !this.settled) {
+      // at you, by where you are from its chest: going up past you its head would look back over its shoulders for you, and turn right over
+      _b.copy(s).sub(this.pos);
+      const d = Math.hypot(_b.x, _b.z);
+      flat(this.yaw.x + clamp(apart(bearing(_b), this.yaw.x), -1, 1) * smooth(8, 26, d), _a)
+        .setY(clamp((s.y - this.mouth.y) / Math.max(18, d), -0.8, 2.5))
+        .normalize();
+      rate = this.lookRate;
+    } else if (m === 'mired') {
+      // it has leapt past you, so you are behind it, where no neck reaches: trying to anyway threw its head from side to side. It
+      // hangs its head between pulls and throws it up and forward with each, a little to the side you are on
+      flat(this.stance + this.over * lerp(0.5, 0.12, this.tug), _a).setY(lerp(-0.3, 0.6, this.tug)).normalize();
+      rate = 2.4;
     } else if (this.phase === 'leaving' && !this.away) {
       // up goes its head as the collar bursts
       flat(this.yaw.x, _a).setY(0.75).normalize();
@@ -2875,7 +2894,7 @@ export class Gatekeeper {
     // its eyes are on you whenever they can be
     if (this.active || pet) k.eye.copy(s);
     else k.eye.copy(this.mouth).addScaledVector(_a, 60);
-    if (m === 'stand' || (m === 'hold' && !this.settled)) this.neck(_a, this.settled && (here || this.waits) ? s : null);
+    if (m === 'stand' || m === 'slam' || (m === 'hold' && !this.settled)) this.neck(_a, this.settled && (here || this.waits) ? s : null);
     swing(this.gaze, _a, rate, this.glance, dt);
     k.look.copy(this.gaze);
     k.lookRate = 11;
