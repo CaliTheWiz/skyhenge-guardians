@@ -754,6 +754,16 @@ materials and the shapes they share.
     bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
     narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
+- **What a ship leaves in the air is the colour of its hull**: the ribbons behind it, the fire in its engines, and the light its boost
+  starts with and lays down. Every ship used to draw the same cyan ribbon, gold and then pink as Flow rose, so six ships looked alike from
+  behind just when they were going fastest.
+  - Each hull names two colours, `trail` in `CHASSIS_CONFIGS`, one pair for the ship and one for its skin: the first runs down the
+    middle and the second along the edges. Take them from the paint you see from behind. A new ship or skin doesn't build without them.
+  - They are laid over the picture and not only added to it, or navy, violet and pine green all turn white against the sky.
+  - The edge melts into the middle. With a hard line between them the ribbon looked like painted tape.
+  - It thins out near the lens, where it would cover the fight. A boost makes it wider and more solid, and Flow makes it brighter.
+  - The Hammer's boost still starts with dust and no light. The gauge that curves round the tail keeps its own colours, since they
+    tell how much boost is left.
 - At home: a gong swings, then goes to pieces with its bronze flying on and its stone hoop dropping (`gong`). Changing ships is two hoops of
   light closing on the hull from either end (`boardShip`).
 - **What is thrown at you was rebuilt last.** The enemies' shots were plain solids, and the Dragon's fireball three flat orange lumps, beside
@@ -935,7 +945,7 @@ materials and the shapes they share.
   colour the game would look like six different games.
 - **Pink means danger or a target, on every ship** (`--foe`): crystals left, the boss's bar, the crosshair when it is on
   something, a hull about to go. No ship may have a tint near it.
-- **A skin keeps its ship's tint**, because its shots and engines keep the ship's colour too.
+- **A skin keeps its ship's tint**, because its shots keep the ship's colour too. What it leaves in the air is its own (see [Effects](#effects)).
 - **The thumb buttons are their own gauges.** On a phone BOOST's outline is the boost, and the bomb button's is the next bomb. A bar
   for each along the bottom sat right where the thumbs and the ship are.
   - The hull is not on a thumb control. It used to be the ring round the left stick, but a ring round a stick reads as part of the

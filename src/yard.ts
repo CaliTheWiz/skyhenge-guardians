@@ -194,8 +194,10 @@ export class Yard {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      uniforms: { uTime: TIME, uC: { value: new THREE.Color() }, uL: { value: 1 } },
+      blending: THREE.CustomBlending, // laid over the picture, so that a dark hull's colours show against a bright sky
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uTime: TIME, uC: { value: new THREE.Color() }, uE: { value: new THREE.Color() }, uL: { value: 1 } },
       vertexShader: `
         uniform float uTime,uL;
         varying float vZ;
@@ -213,13 +215,15 @@ export class Yard {
         }
       `,
       fragmentShader: `
-        uniform vec3 uC;
+        uniform vec3 uC,uE;
         varying float vZ;
         varying vec3 vN,vV;
         void main(){
           float f=abs(dot(normalize(vN),normalize(vV)));
           float q=clamp(1.-vZ,0.,1.); // along the rim of a cone seen edge on, vZ can come in far below zero, and q is raised to the 7th
-          gl_FragColor=vec4((uC*q*q*.62+vec3(.42)*pow(q,7.))*pow(f,1.6),1.);
+          float body=q*q*pow(f,1.6);
+          vec3 c=mix(uE,uC,smoothstep(.25,.8,q));
+          gl_FragColor=vec4(c*body+vec3(.3)*pow(q,7.)*pow(f,1.6),body*.6);
         }
       `,
     });
