@@ -2131,6 +2131,8 @@ body.ready #fail.on {
   }
   .times li {
     padding: 3px 6px;
+    grid-template-columns: 1em minmax(0, 1fr) 4.2em 3.4em;
+    gap: 8px;
   }
   .ship {
     height: 66px;
