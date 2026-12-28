@@ -210,7 +210,26 @@ export default async ({ browser, url }) => {
     check(!errors.length, `no errors ${errors.join(' | ')}`);
     await context.close();
   };
+  /* ---------- the setting ---------- */
+  const setting = async () => {
+    const { page, context, errors } = await openGame(browser, url, { w: 393, h: 660, phone: true }),
+      now = () => page.evaluate(() => [game.helm.kind, localStorage.getItem('skyhenge-controls'), [...document.querySelectorAll('.helm [aria-checked="true"]')].map(e => e.dataset.k).join('+')].join());
+    check((await now()).startsWith('classic,') && (await now()).endsWith('classic+classic'), `Classic is what the game starts with (${await now()})`);
+    const words = await page.evaluate(() => document.getElementById('tControls').textContent);
+    await page.evaluate(() => (game.menu.open('settings'), game.menu.turn('controls')));
+    await page.tap('#tControls [data-k="plane"]');
+    check((await now()) === 'plane,plane,plane+plane', `Plane can be tapped in the settings, and is kept (${await now()})`);
+    await page.reload();
+    await page.waitForFunction(() => window.game);
+    check((await now()) === 'plane,plane,plane+plane', 'it is still on after closing the game');
+    await page.evaluate(() => { game.start(); for (let i = 0; i < 30; i++) game.tick(1 / 60); game.pause(); });
+    await page.tap('#pause [data-k="classic"]');
+    check((await now()) === 'classic,classic,classic+classic', `Classic can be tapped on the pause screen, and is kept (${await now()})`);
+    check((await page.evaluate(() => document.getElementById('tControls').textContent)) === words, 'and the list of controls is as it was');
+    check(!errors.length, `the setting: no errors ${errors.join(' | ')}`);
+    await context.close();
+  };
   // PART=upright npm test -- plane looks at one part only, for a re-run
-  const parts = { sideways: () => thumbs([852, 393]), upright: () => thumbs([393, 660]), desk };
+  const parts = { sideways: () => thumbs([852, 393]), upright: () => thumbs([393, 660]), desk, setting };
   await Promise.all(Object.entries(parts).filter(([k]) => k.includes(process.env.PART ?? '')).map(([, f]) => f()));
 };
