@@ -58,6 +58,12 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
+/** Where the freed Dragon lies down on the islands: level ground between the old stones, which way its body points, and how far
+    round it curls its neck and tail, asleep: as far as the stones leave room for. No tree is planted there. */
+export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl: number])[] = [
+  [-2, 170, 0.26, 1.5],
+  [103.3, -172.7, 2.62, 0.6],
+];
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
@@ -236,14 +242,14 @@ export const SHELLS: readonly (readonly [x: number, z: number, under: number])[]
 ];
 /** The fox's own ground at home, on the furthest island, once it is free: where it sits, the ring it walks and the way it faces. */
 export const DEN = { x: 0, y: 40, z: -282, r: 9, yaw: Math.PI } as const;
-/** The broken mirror it is caught in, over the middle of that island and clear of its stones. It is turned a little, so that whoever flies in from home goes on
-    round to the right, the way the fox runs, and not out over the edge of the map. */
-export const MIRROR = { x: 0, y: 60, z: -282, yaw: -0.5, R: 11 } as const;
+/** The rift it is caught in, on the grass in the middle of that island and inside its ring of stones: a ball `R` from the middle out, sunk so far that the fox
+    in it stands on the ground. `yaw` is the way it paces to and fro in there, across the way you come from home. */
+export const RIFT = { x: 0, y: 36, z: -282, yaw: -0.5, R: 11 } as const;
 /** The way it leads you when it runs: x, z, about how high, and whether it may stop there and wait. Over the islands it keeps to the ground. It only
     stops on islands that are there at home, to one side of the portal on each, and on air where it gathers for the last leap. */
 export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0 | 1])[] = [
-  [0, -282, 57, 0],
-  [24, -303, 57, 0],
+  [0, -282, 50, 0], // over the arches in one leap
+  [24, -303, 55, 0],
   [60, -298, 56, 0],
   [80, -258, 54, 0],
   [86, -216, 53, 0],

@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
-| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the freed Dragon has its day, lands on its back feet first, lies with no foot in the ground and stays in the picture upright; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
 | `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
@@ -378,18 +378,24 @@ told is out in about a minute and a half.
 
 ### The fox, and its wood
 
-`src/mirror.ts` is the glass it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/rift.ts` is the broken air it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
 `src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
 
-- **Nothing points to it from afar.** Over the island furthest back hangs a broken mirror (`src/mirror.ts`, `MIRROR` in `src/layout.ts`), which has the
-  sky in it and so nearly goes under in it. Only up close is there a fox in the glass, and none outside it. A line says to fly through once you are near and facing it.
-  The only other hint is on the Shard's page in the menu.
-- **The fox in the glass is the real one**, painted small from its own lens just before the mirror is drawn, and only when that is in the picture and within
-  260 m. It is kept on a layer of its own (`INSIDE`), which no other lens sees. Every piece hangs askew by a different bit, and that alone is what breaks up the
-  picture, so keep the lean small or the fox can't be made out. The place it was struck is up at one side, where the small pieces don't cover its face.
-- **Its cut edges take their light from the sky.** Pale lines round every piece looked drawn on.
-- **Flying through lets it out**: the pieces fly on the way you were going and the fox is out ahead of you. The mirror is turned so that this leads round to the
-  first island and not over the edge of the map. No big flash there: it hid the glass coming apart, which is the thing to see. Left alone, the fox is caught again.
+- **Nothing points to it from afar.** Over the island furthest back hangs a rift (`src/rift.ts`, `RIFT` in `src/layout.ts`): a ball of air in pieces. It has no
+  colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
+  Only close up is there a fox in it, and none outside it. A line says to fly through once you are near and facing it.
+  The menu says nothing either: until a save has won the Shard, no page of it shows that ship or its skin, names it or counts it (`known` in `src/menu.ts`).
+- **It is sunk in the grass**, inside the ring of stones. Up in the air over the island it was set off by ships that were only passing. Now you have to come down for it,
+  and the fox stands on the ground, leaping out over the arches.
+- **It looks alike from every side.** A flat sheet read as a pane hung in the sky. The pieces are two broken balls, one in the other, and each shows the view behind it
+  a little aside, by how it leans to you; some have it the other way round. Rings and a slow wave go out from the middle through the same view.
+- **What is behind it is the picture so far**, copied when the rift's turn comes (`look`), so it must be drawn after everything else that can be seen through.
+  The picture has several samples a point and three.js has no call for this halfway, so the copy is made by hand.
+- **The fox in it is the real one**, painted small from where you are just before the rift is drawn, and only when that is in the picture and near. It is kept on a
+  layer of its own (`INSIDE`), which no other lens sees. About half the pieces show it as it was a moment ago.
+- **Its cuts are barely lit**: a trace of split light, uneven, never brighter than the air there, and more only as the wave goes by. Even lines round every piece looked drawn on.
+- **Flying into it lets the fox out**, from any side: the pieces fly on the way you were going and the fox is off along its way to the first island. No big flash
+  there: it hid the rift coming apart, which is the thing to see. Left alone, the fox is caught again.
 - **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
   built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
 - **It only waits on islands that are always there at home**, beside a portal where one stands, so the run shows you round them, climbs to the highest and
@@ -536,10 +542,19 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
     ringing with its wings, and looks over your ships. Which comes next is drawn, never the same one twice running.
   - **It answers you.** Come up to it while it goes round and it flies ahead of you, on the inside of a long bend, where it can be seen. It rolls when you do and goes round you
     when you stop. After a while it goes its own way. Asleep, it wakes and watches you.
+  - **It stays in the picture.** It turns far slower than a ship, so in a quick bend it once swung out of a phone held upright. Now it slides sideways
+    to where you look, as fast as the picture sweeps and faster only out of sight, picks the clearest of six places ahead of you before an
+    island comes, and passes rock over or under rather than round it. Lose it for 2.5 s and it goes its own way, soon ready to join you again.
   - Every way is settled before it sets off, as in the fight, and `DragonDay.room` keeps it off the rock, the rings and the ships. What it sees to it hangs beside, never in front of,
     so no portal is shut in.
   - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off the way to the first portal.
-  - On a tall roost it never lies down: its paws would hang through the edge.
+  - **It lands and lies like an animal** (`lie`, `nap` and `curl` in `src/dragon.ts`, `plant` in `src/keeper.ts`). Lowering the standing body sank it into the
+    ground and folded its back legs across each other, so lying down is a pose of its own, a lion's: thighs along the belly and the shins folded back under
+    them, elbows by the ribs, front paws laid out, neck and tail curled round, chin on the ground. At home it brakes on its wings and sets its back feet down
+    first, and it is up on its feet before it springs off. In a fight it still drops, all at once.
+  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): two islands, each with the one way round that fits between the stones. No tree is planted there.
+    The islands are not level, so each end of it, and each foot, goes by the ground under it.
+  - On a tall roost it never lies down: its paws would hang through the edge. It stands there, its head a little down.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
   the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
   rides the vent up comes out into a portal.

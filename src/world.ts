@@ -33,7 +33,7 @@ import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAP, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAP, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, riverA, riverB } from './layout';
 import { KIT, brush, kitMaterial } from './foxfire';
 import type {
   BoltLook,
@@ -1681,7 +1681,7 @@ export class WorldBuilder {
     for (let k = 0, m = big ? 26 : shelf ? 0 : sky ? 4 : 13; k < m; k++) {
       const s = this.spot(isl, 0.5, 0.9, -2.6);
       if (!s) continue;
-      const off = this.inTheWay(i, s[0], s[1], 2);
+      const off = this.inTheWay(i, s[0], s[1], 2) || this.inLair(s[0], s[1], 3);
       this.cypress(off ? spare : leaf, s[0], s[1], 6 + rng() * 6.5);
       if (off) felled.push(this.trees[this.trees.length - 1]);
     }
@@ -1710,6 +1710,16 @@ export class WorldBuilder {
     this.still.ruin.push(stones);
     if (leaf.pos.length) this.still.leaf.push(leaf.build());
     if (carved && !loose) this.still.glyph.push(marks);
+  }
+  /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
+  private inLair(x: number, z: number, r: number) {
+    return LAIRS.some(([X, Z, yaw]) => {
+      const dx = x - X,
+        dz = z - Z,
+        along = dx * Math.sin(yaw) + dz * Math.cos(yaw),
+        side = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw));
+      return along > -52 - r && along < 38 + r && side < (Math.abs(along + 5) < 22 ? 14 : 4) + r;
+    });
   }
   /** Whether something this wide would stand in the way of island `i`'s portal, from either side of it, or in its ring. Round the
       forge, the tutorial's obelisk and the ships it is whatever would stand close by. */
