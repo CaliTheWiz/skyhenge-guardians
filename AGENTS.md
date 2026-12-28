@@ -46,6 +46,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
+| `clouds` | Flying through the clouds, down and up, upright, sideways and on a desk: they open round the ship so that it is never hidden, close again, the mist clears by itself, and none of it touches the hull, the speed or a ship that hovers there |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then it flies in at the door and out of the crater without touching the rock, the door blowing before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
@@ -665,6 +666,20 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - `tests/sand.mjs` flies the whole race with one thumb, both ways up, with W, A and D, and with a controller, and puts every ship
   through every opening. It also flies both shortcuts and tries the shut door.
 
+### Flying through the clouds
+
+- **Going through used to be one flat pink screen,** with the ship gone from sight for a third of a second and nothing happening to it. Now
+  the clouds tear open round the ship and close behind it, soft wisps are thrown up where it goes in and comes out, mist clings to
+  the hull for a second, and more of it streams past the lens. The same both ways, and in every heap of cloud a ship can reach.
+- **The gap is what keeps the ship in sight** (`CLOUD_CUT` in `src/textures.ts`, laid by `src/mist.ts`). It runs from behind the lens to
+  just ahead of the nose, because whatever is between those two would hide the ship. Both the layer and the heaps leave it out.
+- **It stays light.** No push, no shake, no lost speed: that belongs to the waterfalls, and clouds are crossed far more often. The mist is
+  thin in the middle of the picture, where the ship and the fight are, and off the lens within about half a second.
+- **It costs next to nothing outside the clouds**: the wisps aren't drawn, and the last step of the picture skips the mist. `cloudAt` in
+  `src/world.ts` is the one answer to where cloud is, and knows about the openings. With reduced motion the mist doesn't stream.
+- `uVeil` in the last step is now only the white a run opens out of.
+- `cloud` in `src/audio.ts` has not been heard by anyone yet.
+
 ### The edges of the map
 
 - **Nothing may end in a line.** The cloud sea used to stop at a ruled edge below the horizon, seen from anywhere high up, and the canyon
@@ -732,8 +747,13 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
     ground and folded its back legs across each other, so lying down is a pose of its own, a lion's: thighs along the belly and the shins folded back under
     them, elbows by the ribs, front paws laid out, neck and tail curled round, chin on the ground. At home it brakes on its wings and sets its back feet down
     first, and it is up on its feet before it springs off. In a fight it still drops, all at once.
-  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): two islands, each with the one way round that fits between the stones. No tree is planted there.
+  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): the crater, where its day begins, and one island at the back, each with the
+    one way round that fits between the stones. No tree is planted there. It never comes down on the island you arrive over (its grass, `LAWN`, stays
+    open): it would fill the view and be in the way. Into the crater it comes steeply over the rim, and leaves it by the break every time (`outward`).
     The islands are not level, so each end of it, and each foot, goes by the ground under it.
+  - **It looks back over one shoulder, not through itself.** With you behind it, the shorter way round changes sides with every step you take, and its
+    neck went to and fro. `neck` keeps it on the side it was looking to until you are well round on the other, no further than 1.55 rad from its body,
+    and then its head crosses in front of it. In the fight the same goes, and it turns its body round by that side.
   - On a tall roost it never lies down: its paws would hang through the edge. It stands there, its head a little down.
   - Its back legs give at the heel when it comes down heavily. They can't fold tighter, and without that its feet went into the ground.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
