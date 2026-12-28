@@ -5,9 +5,10 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded } from './config';
-import { PORCH, PORTALS } from './layout';
+import { FORGE, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
-import { LEVELS } from './progress';
+import { Primer } from './primer';
+import { WAY } from './progress';
 import { carved } from './runes';
 import { GL_NOISE, TIME, lensFade } from './textures';
 import { GL_VOID } from './titan';
@@ -25,8 +26,9 @@ const STANDS: readonly (readonly [x: number, y: number, z: number])[] = CHASSIS_
   const a = HANGAR.mid + (i - (CHASSIS_IDS.length - 1) / 2) * HANGAR.step;
   return [HANGAR.x + Math.cos(a) * HANGAR.r, HANGAR.y + Math.abs(i - 2.5) * 2, HANGAR.z + Math.sin(a) * HANGAR.r];
 });
-/** The forge floats off the near shore of the eastern island, across from the ships. */
-const FORGE = { x: 97, y: 2, z: 108, size: 0.95, reach: 6.4, clear: 16 } as const;
+/** How near its middle you fly to open the forge, and how far off you have to go before it will open again. */
+const FORGE_REACH = 9.5,
+  FORGE_CLEAR = 24;
 type DoorId = 'skyhenge' | 'sandhenge' | 'icehenge' | 'end' | null;
 /** What each of PORTALS leads to. The ones with no name are still to be made. */
 const LEADS: readonly DoorId[] = ['skyhenge', 'sandhenge', 'icehenge', null, null, null, 'end'];
@@ -39,14 +41,14 @@ const PANE = 19,
 const RUNES = { skyhenge: [0.6, 1.6, 1.4], sandhenge: [2.1, 1.25, 0.4], icehenge: [0.6, 1.4, 2.1], end: [1, 0.45, 2.1], none: [0.2, 0.17, 0.28] } satisfies Record<string, [r: number, g: number, b: number]>;
 /** The gongs to practise on hang by the islands at the back, away from where you come in: x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
 const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, bob: number, size: number, hp: number])[] = [
-  // three that hang still, off the back island on the left
-  [-92, 30, -122, 0, 0, 1.2, 3],
-  [-106, 38, -128, 0, 0, 1.2, 3],
-  [-78, 40, -132, 0, 0, 1.2, 3],
-  // two that move, off the one furthest back
-  [-4, 50, -228, 22, 0, 1.2, 3],
-  [22, 42, -232, 0, 10, 1.2, 3],
-  // three close together, and a great one, off the one on the right: what a bomb is for
+  // three that hang still, off the back island on the right
+  [138, 54, -130, 0, 0, 1.2, 3],
+  [124, 62, -136, 0, 0, 1.2, 3],
+  [152, 64, -140, 0, 0, 1.2, 3],
+  // two that move, on the way there. The island furthest back is left empty
+  [34, 50, -176, 22, 0, 1.2, 3],
+  [60, 42, -198, 0, 10, 1.2, 3],
+  // three close together, and a great one, beside the first three: what a bomb is for
   [74, 56, -138, 0, 0, 1, 5],
   [80, 60, -140, 0, 0, 1, 5],
   [73, 63, -142, 0, 0, 1, 5],
@@ -59,7 +61,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | null;
+export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   readonly at: THREE.Vector3;
@@ -223,11 +225,14 @@ export class Home {
   /** The forge's three hanging tablets, and the marks on them that light as the ship is upgraded. */
   private readonly slabs: THREE.Group[] = [];
   private readonly steps: Prop[] = [];
-  private readonly hearth = new THREE.Vector3(FORGE.x, FORGE.y + 4, FORGE.z);
+  /** The middle of the forge, over its fire. */
+  readonly hearth = new THREE.Vector3();
   /** You have flown out of the forge since it last opened. */
   private away = true;
   private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
   private flying: ChassisId = 'interceptor';
+  /** The obelisk that plays the tutorial again. */
+  readonly primer: Primer;
 
   constructor(
     scene: THREE.Scene,
@@ -242,6 +247,8 @@ export class Home {
     this.buildDoors(scene);
     this.buildGongs(scene);
     this.buildForge(scene);
+    this.primer = new Primer(scene, this.root, world, b => this.stone(b), fx);
+    this.posts.push(this.primer.post);
   }
 
   /* ---------- building it ---------- */
@@ -393,13 +400,19 @@ export class Home {
         if (i % 3 === 1) b.add(box(w * 1.08, 0.3, w * 1.24), M(k * (6.2 - i * i * 0.085), 0.8 + i * 1.75, -0.6, 0, 0, k * lean), GOLD, { gold: 1 });
       }
     }
-    spot.position.set(FORGE.x, FORGE.y, FORGE.z);
-    spot.scale.setScalar(FORGE.size);
+    const { x, z, base } = this.world.islands[FORGE.isle],
+      k = FORGE.size,
+      yaw = Math.atan2(PORCH.x - x, PORCH.z - z), // open to where you come in
+      y = this.world.ground(x, z, base + 40) + 0.7 * k;
+    this.hearth.set(x, y + 4 * k, z);
+    spot.position.set(x, y, z);
+    spot.rotation.y = yaw;
+    spot.scale.setScalar(k);
     this.root.add(spot);
     const rock = new THREE.Mesh(...this.stone(b));
     rock.castShadow = rock.receiveShadow = true;
     spot.add(rock);
-    for (const k of [-1, 1]) this.posts.push({ x: FORGE.x + k * 6 * FORGE.size, z: FORGE.z, r: 1.2, low: FORGE.y - 5, top: FORGE.y + 7, nm: 0, mono: false });
+    for (const e of [-1, 1]) this.posts.push({ x: x + e * 6 * k * Math.cos(yaw), z: z - e * 6 * k * Math.sin(yaw), r: 1.3 * k, low: y - 5, top: y + 7 * k, nm: 0, mono: false });
     const slab = new GeoBatch(seeded(67)),
       glow = new THREE.MeshBasicMaterial();
     slab.patina = true;
@@ -440,8 +453,8 @@ export class Home {
   /** True once each time you fly into the forge. You have to leave it before it will open again. */
   forging(p: THREE.Vector3) {
     const d = p.distanceToSquared(this.hearth);
-    if (d > FORGE.clear ** 2) this.away = true;
-    if (!this.away || d > FORGE.reach ** 2) return false;
+    if (d > FORGE_CLEAR ** 2) this.away = true;
+    if (!this.away || d > FORGE_REACH ** 2) return false;
     this.away = false;
     return true;
   }
@@ -475,15 +488,16 @@ export class Home {
     this.flying = ship;
     for (const d of this.doors) {
       // a world opens once it can be played and every one before it is won
-      const at = LEVELS.findIndex(l => l.id === d.id);
-      d.open = at >= 0 && LEVELS.slice(0, at).every(l => won.done(l.id));
+      const at = WAY.findIndex(l => l.id === d.id);
+      d.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
       d.side = 0;
       d.knock = 9;
     }
-    const lit = LEVELS.filter(l => won.done(l.id)).length;
+    const lit = WAY.filter(l => won.done(l.id)).length;
     this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
     this.away = true;
+    this.primer.wake();
     this.line(skins, won);
   }
   close() {
@@ -570,9 +584,14 @@ export class Home {
     }
     return null;
   }
-  /** Whether something here would be in the way of a portal. */
+  /** Where you come out of a world's portal, on your way home, and which way you look. None for a level that has no portal. */
+  outOf(id: LevelId) {
+    const d = this.doors.find(q => q.id === id);
+    return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
+  }
+  /** Whether something here would be in the way of a portal, the forge or the tutorial's obelisk. */
   mouth(p: THREE.Vector3) {
-    return this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+    return this.primer.near(p) || this.hearth.distanceTo(p) < 26 || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {
@@ -600,7 +619,8 @@ export class Home {
       }
     };
     for (const s of this.stands) if (s.hull) ask(s.at, 0, 24, { ship: s.ship });
-    ask(this.hearth, 0, 48, { forge: true });
+    ask(this.hearth, 0, 60, { forge: true });
+    ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
     for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
   }
@@ -671,8 +691,9 @@ export class Home {
       g.rotation.y = -a * 0.5 + Math.sin(t * 0.7 + i) * 0.12;
     });
     // the fire: sparks climb out of the bowl past the tablets
-    if (Math.random() < dt * 34 && this.hearth.distanceToSquared(ship) < 120 * 120)
-      this.fx.spark(FORGE.x + rand(-1.5, 1.5), FORGE.y + 1, FORGE.z + rand(-1.5, 1.5), rand(-1, 1), rand(4, 10), rand(-1, 1), rand(0.6, 1.3), rand(0.1, 0.24), 3.4, rand(1, 1.9), 0.35, -2, 0.8);
+    if (Math.random() < dt * 34 && this.hearth.distanceToSquared(ship) < 200 * 200)
+      this.fx.spark(this.hearth.x + rand(-2.3, 2.3), this.hearth.y - 4.6, this.hearth.z + rand(-2.3, 2.3), rand(-1, 1), rand(4, 10), rand(-1, 1), rand(0.6, 1.3), rand(0.1, 0.24), 3.4, rand(1, 1.9), 0.35, -2, 0.8);
+    this.primer.update(dt, ship);
     for (const d of this.doors) d.knock += dt;
   }
 }

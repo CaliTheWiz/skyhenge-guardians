@@ -367,10 +367,12 @@ function fillOf(id: string): HTMLElement {
   if (!(e instanceof HTMLElement)) throw new Error(`Empty meter #${id}`);
   return e;
 }
-/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot over the back island on the left, too far
+/** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
+const DRILL_END = 3.6;
+/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
     below the portals to shoot at anyone looking at them. */
 const SPAR = 5,
-  SPAR_AT = new THREE.Vector3(-108, 32, -178);
+  SPAR_AT = new THREE.Vector3(168, 34, -200);
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _far = new THREE.Vector3(),
@@ -407,11 +409,11 @@ const showFail = (text: string) => {
 type Hud = ReturnType<GameManager['makeHud']>;
 /** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
 const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
-  breath: 'Fire breath. Fly sideways out of it',
-  lob: 'Lava incoming. Stay out of the rings',
-  lunge: 'It is going to lunge. Dodge sideways',
-  hunt: 'It is hunting you from below. Keep moving',
-  storm: 'Rain of fire. Stay out of the rings',
+  breath: 'Fire breath. *Fly sideways* out of it',
+  lob: 'Lava incoming. *Stay out of the rings*',
+  lunge: 'It is going to lunge. *Dodge sideways*',
+  hunt: 'It is hunting you from below. *Keep moving*',
+  storm: 'Rain of fire. *Stay out of the rings*',
 };
 export class GameManager {
   canvas: HTMLCanvasElement;
@@ -545,8 +547,14 @@ export class GameManager {
   menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
+  /** The level being flown, or the last one that was. Every level sets it as it starts. */
+  level: LevelId = 'skyhenge';
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
   private going: LevelId | null = null;
+  /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
+  private drill: 'home' | 'settings' | null = null;
+  /** Seconds since such a one came out into the open. */
+  private drillT = 0;
   /** The ship this run won. */
   private won: ChassisId | null = null;
   /** Turns the ship round on the start menu. */
@@ -688,7 +696,7 @@ export class GameManager {
     this.foes.onCall = () => {
       if (this.warned) return;
       this.warned = true;
-      this.hud.toast('Crystals call enemies. Break one and they fall with it', 3200);
+      this.hud.toast('Crystals call enemies. *Break one* and they fall with it');
     };
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
@@ -806,7 +814,7 @@ export class GameManager {
     this.drones.onCharge = () => {
       if (!this.taught) {
         this.taught = true;
-        this.hud.toast(`${this.pad.on ? 'Press LB' : this.touch.on ? 'Tap BOOST' : 'Press Space'} as the shot lands to send it back`, 2600);
+        this.hud.toast(`*${this.pad.on ? 'Press LB' : this.touch.on ? 'Tap BOOST' : 'Press Space'}* as the shot lands to send it back`);
       }
     };
     // timing ring that closes on the skiff as a plasma orb approaches
@@ -958,7 +966,7 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'pause', 'summary', 'forge']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'pause', 'summary', 'forge', 'lesson']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     if (this.touch) this.touch.sync();
     getEl('coda').classList.remove('on');
@@ -1262,7 +1270,7 @@ export class GameManager {
         else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
-      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.goSand() : this.start();
+      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.goSand() : this.again();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
@@ -1332,7 +1340,7 @@ export class GameManager {
       e.preventDefault();
       this.saveScore();
     });
-    for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.start());
+    for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.start(true));
     this.listenTo(getEl('wear'), 'click', () => {
@@ -1383,6 +1391,8 @@ export class GameManager {
       });
     this.listenTo(getEl('upgrade'), 'click', () => this.openForge());
     this.listenTo(getEl('forgeBack'), 'click', () => this.closeForge());
+    this.listenTo(getEl('lessonYes'), 'click', () => this.start(false, 'home'));
+    this.listenTo(getEl('lessonNo'), 'click', () => this.resume());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(getEl('ghost'), 'click', () => {
@@ -1602,9 +1612,17 @@ export class GameManager {
   private enter(level: LevelId) {
     if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
   }
+  /** Over from the beginning. */
+  private again() {
+    this.start(false, this.drill);
+  }
+  /** Plays the tutorial again from the settings. */
+  learn() {
+    this.start(false, 'settings');
+  }
   /** Keeps the run's place. */
   private mark() {
-    if (this.stage === 'home' || this.stage === 'sand') return;
+    if (this.stage === 'home' || this.stage === 'sand' || this.drill) return;
     this.checkpoint = {
       ship: this.ship,
       at: this.stage,
@@ -1638,7 +1656,9 @@ export class GameManager {
     this.home.close();
     this.sand?.end();
     this.skiff.whole = false;
-    this.going = null;
+    this.going = this.drill = null;
+    this.drillT = 0;
+    getEl('dark').style.opacity = '';
     this.won = null;
     document.body.classList.remove('home');
     this.warden.reset();
@@ -1723,18 +1743,21 @@ export class GameManager {
     return this.tunnel.on && !this.tunnel.out;
   }
   /** Starts a run, or picks one up at the last checkpoint. A save's first run begins in the vault under the volcano, and
-      every later one where the tunnel comes out. */
-  start(carry = false) {
+      every later one where the tunnel comes out. With `drill` it is only the tutorial, which touches nothing the save keeps and
+      goes back there once the canyon opens. */
+  start(carry = false, drill: 'home' | 'settings' | null = null) {
     if (TRIAL) return this.goSand();
     if (!this.primed || (!carry && !this.progress.has(this.ship))) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
-    keepShip(this.ship);
+    if (!drill) keepShip(this.ship);
     const fresh = this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
-      deep = !kept && !knowsTunnel();
+      deep = !!drill || (!kept && !knowsTunnel() && !this.progress.home);
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
+    this.drill = drill;
+    this.level = 'skyhenge';
     if (kept) {
       this.carried = true;
       this.score = kept.score;
@@ -1797,17 +1820,16 @@ export class GameManager {
     if (!deep) this.tipped.add(this.ship);
     this.face.at = this.face.last = null;
     if (kept?.at === 'canyon' || kept?.at === 'islands') {
-      this.hud.toast(placeOf(kept), 2600);
+      this.hud.toast(placeOf(kept));
       if (this.tipT) this.tipT = Math.max(this.tipT, 3.2);
     } else if (!this.greeted && !kept && !deep) {
       this.greeted = true;
       this.hud.toast(
         this.pad.on
-          ? 'Left stick flies, right stick turns. Hold RT to fire'
+          ? 'Left stick flies, right stick turns. *Hold RT* to fire'
           : this.touch.on
-            ? 'Left stick flies, right stick turns. Hold FIRE to shoot'
-            : 'You fly where you look. Fly through rings for speed',
-        3600,
+            ? 'Left stick flies, right stick turns. *Hold FIRE* to shoot'
+            : 'You fly where you look. *Fly through rings* for speed',
       );
     }
   }
@@ -1815,7 +1837,12 @@ export class GameManager {
   goHome() {
     if (TRIAL) return this.goSand();
     if (!this.primed || !this.progress.home) return;
-    const fresh = this.phase === STATE.TITLE;
+    const fresh = this.phase === STATE.TITLE,
+      back = this.drill === 'home', // from the tutorial you come back to its obelisk
+      done = this.drillT > 0,
+      { at } = this.home.primer,
+      // out of the portal of the world you were in. Skyhenge itself is seen from where you first came home to
+      out = fresh || this.stage === 'home' || this.level === 'skyhenge' ? null : this.home.outOf(this.level);
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
@@ -1826,8 +1853,9 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.keeper.roam();
-    this.skiff.reset(PORCH.x, PORCH.z, 0);
-    this.skiff.pos.y = this.skiff.mark.y = PORCH.y;
+    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
+    this.skiff.reset(spot.x, spot.z, spot.yaw);
+    this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
     this.home.open(this.ship, k => this.locker.of(k), this.progress);
     this.home.carve(this.steps());
@@ -1837,7 +1865,8 @@ export class GameManager {
     this.ghost.begin(false);
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
-    this.rig.pitch = this.inp.pitch = PORCH.pitch;
+    this.rig.yaw = this.inp.yaw = spot.yaw;
+    this.rig.pitch = this.inp.pitch = spot.pitch;
     this.hud.reset();
     this.hud.count(0);
     this.mouse = false;
@@ -1848,7 +1877,7 @@ export class GameManager {
     this.sparT = 0;
     this.tipT = 0;
     this.face.at = this.face.last = null;
-    this.hud.toast('Welcome home. Nothing here can hurt you', 3200);
+    this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you');
   }
   /** The desert, which is only made when somebody goes there. */
   sand: Sandhenge | null = null;
@@ -1914,12 +1943,14 @@ export class GameManager {
     }
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) this.trade(k);
+    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
+    if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
@@ -1948,7 +1979,7 @@ export class GameManager {
         f = this.rig.aim;
       this.fx.spark(p.x + f.x * 7 * end + Math.cos(a) * 3.2, p.y + Math.sin(a) * 3.2, p.z + f.z * 7 * end, this.skiff.vel.x - f.x * 24 * end, this.skiff.vel.y, this.skiff.vel.z - f.z * 24 * end, 0.32, 0.13, r + 0.5, g + 0.5, b + 0.5, 0, 0);
     }
-    this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
+    this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
   }
   /** Through an open portal, or turned back by a shut one. */
   private portals() {
@@ -1971,6 +2002,7 @@ export class GameManager {
   private surfaced() {
     const s = this.skiff;
     this.tunnel.out = true;
+    if (this.drill) return this.drilled();
     keepTunnel();
     this.greeted = true;
     this.ghost.begin(true); // its route starts where the run does
@@ -1984,7 +2016,7 @@ export class GameManager {
     s.hull = s.st.hull;
     s.boost = s.st.cell;
     // the first sight of the dragon in its chains, and what the run is about
-    this.hud.toast('Break the crystals to set it free', 3600);
+    this.hud.toast('*Break the crystals* to set it free');
     this.tipT = this.tipped.has(this.ship) ? 0 : 6;
     this.tipped.add(this.ship);
     this.belowSigns();
@@ -2000,9 +2032,27 @@ export class GameManager {
     }
     this.fx.shock(c.x, c.y, c.z - 4, 34, 0.7, 2.6, 1.2, 0.5, false);
   }
+  /** The tutorial has been played again as far as the canyon: a look at it and at the dragon, and then back. */
+  private drilled() {
+    this.skiff.whole = true;
+    this.drillT = 1e-3;
+    this.hud.hold('');
+    this.rig.punch(9);
+    this.rig.shake(0.5);
+    this.audio.whoosh(0.8);
+    this.audio.crumble();
+  }
+  private drillOver() {
+    const from = this.drill;
+    getEl('dark').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+    if (from === 'home') return this.goHome();
+    this.toTitle();
+    this.menu.turn('options');
+    this.menu.open('settings', getEl('learn'));
+  }
   /** What the screen shows of a run is hidden while there is none yet. */
   private belowSigns() {
-    document.body.classList.toggle('below', this.below);
+    document.body.classList.toggle('below', this.below || !!this.drill);
     if (!this.below) this.hud.hold('');
     this.lessonSigns();
   }
@@ -2049,8 +2099,8 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('leave1').hidden = here || TRIAL || !this.progress.home;
-    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the race again.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : `${why} The clock is stopped. ${
+    getEl('leave1').hidden = here || TRIAL || !this.progress.home || this.drill === 'settings';
+    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the race again.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2088,11 +2138,11 @@ export class GameManager {
     getEl('bossName').textContent = `The ${BOSS.keeper}`;
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.keeperTime + ' s');
-    this.hud.toast(`The ${NICK.keeper} is in chains. Break the four shackles on its body`, 3600);
+    this.hud.toast(`The ${NICK.keeper} is in chains. *Break the four shackles* on its body`);
   }
   /** The first time it goes under, say what the boiling lava means. */
   warnLeap() {
-    if (!this.leapTold) this.hud.toast('It went under. Keep away from the boiling lava', 2400);
+    if (!this.leapTold) this.hud.toast('It went under. *Keep away* from the boiling lava');
     this.leapTold = true;
   }
   /** Lava is too hot to skim. From `lavaWarn` metres over it the heat shows and is heard: cinders climb past the hull, the
@@ -2150,7 +2200,7 @@ export class GameManager {
         R = 0.4 + k * 1.5;
       this.fx.spark(p.x + Math.cos(a) * R, lerp(CFG.lavaY + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
     }
-    if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull', 2600);
+    if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull');
     this.lavaTold = true;
   }
   /** Flying through a waterfall: it slaps the hull down and takes a little speed, the ship shelters the water below it so a gap
@@ -2212,11 +2262,11 @@ export class GameManager {
     if (this.tipsTold.has(move)) return;
     this.tipsTold.add(move);
     const tip = SERPENT_TIPS[move];
-    if (tip) this.hud.toast(tip, 2600);
+    if (tip) this.hud.toast(tip);
   }
   /** The first time it stops for breath, say so: this is when it is easiest to hurt. */
   serpentWinded() {
-    if (!this.windTold) this.hud.toast('It is out of breath. Strike now', 2600);
+    if (!this.windTold) this.hud.toast('It is out of breath. *Strike now*');
     this.windTold = true;
   }
   /** Burned by the Dragon: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
@@ -2245,7 +2295,7 @@ export class GameManager {
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.12);
       const left = this.keeper.platesLeft;
       this.addFlow(1, left ? `${left} SHACKLE${left > 1 ? 'S' : ''} LEFT` : 'NOW THE NECK CRYSTAL');
-      if (!left) this.hud.toast('The crystal behind its head controls it. Break it', 3200);
+      if (!left) this.hud.toast('The crystal behind its head controls it. *Break it*');
     }
     if (over) {
       this.audio.dread = false;
@@ -2257,7 +2307,7 @@ export class GameManager {
       this.pay(PAY.freed, c.pos);
       this.lock = null;
       getEl('boss').classList.remove('on');
-      this.hud.toast(`The ${NICK.keeper} is free. Watch it go`, 2600);
+      this.hud.toast(`The ${NICK.keeper} is free. Watch it go`);
       this.audio.strain();
     }
   }
@@ -2298,7 +2348,7 @@ export class GameManager {
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('The clouds are open. Ride a vent up to the last crystals', 4200);
+    this.hud.toast('The clouds are open. *Ride a vent up* to the last crystals');
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -2318,7 +2368,7 @@ export class GameManager {
     this.fx.shock(h.x, 9, h.z, 80, 1.6, 1.3, 0.35, 0.75);
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
-    this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`, 3000);
+    this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`);
   }
   /** The Warden moves the fight on: say where, and hand over some time for the trip. */
   wardenTurn(phase: WardenPhase) {
@@ -2334,15 +2384,15 @@ export class GameManager {
       this.audio.roar(true);
     }
     const say: Partial<Record<WardenPhase, string>> = {
-      anchors: 'Four anchors hold it here. Follow the red tethers and cut them',
-      climb: 'It broke loose. Chase it round the sky',
-      dive: 'It is falling into the canyon. Follow it down',
-      deep: 'It feeds on the lava. Break its three pylons',
-      rise: 'It is climbing back to the altar. Finish it there',
-      last: `The ${NICK.keeper} came back to help. Finish the ${NICK.warden}`,
+      anchors: 'Four anchors hold it here. *Follow the red tethers* and cut them',
+      climb: 'It broke loose. *Chase it* round the sky',
+      dive: 'It is falling into the canyon. *Follow it down*',
+      deep: 'It feeds on the lava. *Break its three pylons*',
+      rise: 'It is climbing back to the altar. *Finish it there*',
+      last: `The ${NICK.keeper} came back to help. *Finish the ${NICK.warden}*`,
     };
     const line = say[phase];
-    if (line) this.hud.toast(line, 3600);
+    if (line) this.hud.toast(line);
   }
   /** The freed Dragon struck the core: a short opening for you. */
   allyStrike() {
@@ -2373,7 +2423,7 @@ export class GameManager {
     if (last) {
       this.rig.shake(1);
       this.wave(this.warden.home, 1);
-      if (this.warden.phase === 'deep') this.hud.toast('Core exposed. Roll its shots back into it', 2800);
+      if (this.warden.phase === 'deep') this.hud.toast('Core exposed. *Roll its shots back* into it');
     }
   }
   coreHit(dmg: number) {
@@ -3236,12 +3286,24 @@ export class GameManager {
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
   private pay(n: number, at: THREE.Vector3) {
-    if (this.free || this.below) return;
+    if (this.free || this.below || this.drill) return;
     const new1 = !this.shop.runes && !this.runesRun;
     this.shop.gain(n);
     this.runesRun += n;
     this.runes.spawn(at, n);
-    if (new1 && this.elapsed > this.toastT) this.hud.toast('Runes. They pay for upgrades to your ship', 3000);
+    if (new1 && this.elapsed > this.toastT) this.hud.toast('Runes. They pay for upgrades to your ship');
+  }
+  /** At the tutorial's obelisk: asks first, since it is easy to fly past it too close. The game is paused, so whatever closes the pause
+      menu says no. */
+  private offer() {
+    this.skiff.vel.set(0, 0, 0);
+    this.audio.hush();
+    this.fsm.pause();
+    this.keys.clear();
+    this.mouse = false;
+    getEl('pause').classList.remove('on');
+    getEl('lesson').classList.add('on');
+    getEl('lessonYes').focus({ preventScroll: true });
   }
   /** Opens the forge's screen for a ship, over whichever screen is up, or at home while flying. */
   openForge(ship = this.ship) {
@@ -4333,7 +4395,10 @@ export class GameManager {
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
       this.readInput(dt);
-      if (!this.below && this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
+      if (!this.below && this.tipT > 0 && (this.tipT -= dt) <= 0) {
+        if (this.elapsed < this.toastT) this.tipT = 0.4; // not over a message that is still being read
+        else this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
+      }
     } else {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
@@ -4476,11 +4541,11 @@ export class GameManager {
     }
     if (playing && !this.lidTold && this.world.open < 0.5 && s.pos.y > CFG.lid - 1.5) {
       this.lidTold = true;
-      this.hud.toast('The clouds are sealed. Break the canyon crystals first', 3000);
+      this.hud.toast('The clouds are sealed. *Break the canyon crystals* first');
     }
     if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
       this.ventTold = true;
-      this.hud.toast(`This vent is blocked. Free the ${BOSS.keeper} to open it`, 3000);
+      this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
     this.inDesert(dt);
@@ -4717,6 +4782,19 @@ export class GameManager {
       flowA: Animation | null = null,
       plusA: Animation | null = null,
       callN = 0;
+    /** Puts a message up. What stands between two stars is the thing to do, and gets the gold. */
+    const word = (t: string) => {
+      el.toast.replaceChildren(
+        ...t.split('*').map((part, i) => {
+          if (i % 2 === 0) return part;
+          const b = document.createElement('b');
+          b.textContent = part;
+          return b;
+        }),
+      );
+      // the line under it runs out from the middle: that small movement is what catches the eye
+      el.toast.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)', pseudoElement: '::after' });
+    };
     const calls = Array.from({ length: 8 }, () => {
       const e = document.createElement('div'),
         b = document.createElement('b');
@@ -4848,24 +4926,25 @@ export class GameManager {
         if (!t) toastA = el.toast.animate([{ opacity: 1, transform: 'translate(-50%,0)' }, { opacity: 0, transform: `translate(-50%,${tight.matches ? 0 : -10}px)` }], { duration: 260, easing: 'ease-out' });
         else {
           if (!held && toastA?.playState === 'running') return;
-          el.toast.textContent = t;
+          word(t);
           toastA?.cancel();
           toastA = el.toast.animate([{ opacity: 0, transform: 'translate(-50%,10px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1)' }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
         }
         held = t;
       },
-      toast(t: string, ms = 1150) {
+      /** A line that comes and goes. The longer it is, the longer it stays, so that all of them can be read in the middle of a fight. */
+      toast(t: string, ms = 2900 + t.length * 42) {
         if (!t) return;
         held = '';
-        el.toast.textContent = t;
+        word(t);
         self.toastT = self.elapsed + ms / 1000;
         if (toastA) toastA.cancel();
         const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar or a line just over it
         toastA = el.toast.animate(
           [
             { opacity: 0, transform: 'translate(-50%,10px) scale(.9)' },
-            { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.12 },
-            { opacity: 1, transform: 'translate(-50%,0)', offset: 0.72 },
+            { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 240 / ms },
+            { opacity: 1, transform: 'translate(-50%,0)', offset: 1 - 460 / ms },
             { opacity: 0, transform: `translate(-50%,${under || tight.matches ? 0 : -10}px)` },
           ],
           { duration: ms, easing: 'ease-out' },
@@ -4969,6 +5048,11 @@ export class GameManager {
     }
     if (sdt > 0) this.simulate(sdt);
     if (this.going) this.enter(this.going);
+    if (this.drillT) {
+      this.drillT += sdt;
+      getEl('dark').style.opacity = String(smooth(DRILL_END - 0.8, DRILL_END, this.drillT));
+      if (this.drillT > DRILL_END) this.drillOver();
+    }
     this.fx.update(sdt, this.camera);
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();

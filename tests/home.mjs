@@ -203,6 +203,19 @@ export default async ({ browser, url }) => {
   await page.evaluate(() => (game.locker.wear('orrery', 'relic'), game.goHome()));
   await run(page, 20);
   check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands[3].hull)), 'a parked ship wears its skin');
+  const outside = await page.evaluate(() =>
+    ['sandhenge', 'icehenge', 'end', 'nowhere'].map(id => {
+      game.start();
+      game.level = id;
+      game.goHome();
+      for (let i = 0; i < 20; i++) game.tick(1 / 60);
+      const d = game.home.doors.find(q => q.id === id),
+        p = game.skiff.pos;
+      return d ? (p.x - d.x) * d.nx + (p.z - d.z) * d.nz > 10 * d.size && p.distanceTo(d.at) < 45 && game.rig.sight().dot({ x: d.nx, y: 0, z: d.nz }) > 0.9 : p.z > 170;
+    }),
+  );
+  check(outside.every(Boolean), 'home from a world is out of its portal, looking away from it ' + outside);
+  await page.evaluate(() => game.goHome());
   await place(page, ...(await door(0)), 60);
   await run(page, 2);
   const sign = (await now(page)).goal;
@@ -280,7 +293,7 @@ export default async ({ browser, url }) => {
     for (const [what, go] of [
       ['the dragon fight', () => game.wakeKeeper()],
       ['the Titan fight', () => (game.keeperDown(), game.keeper.roam(), game.crystals.clear(game.crystals.list.map((_, i) => i)), game.summon())],
-      ['the tunnel', () => (localStorage.removeItem('skyhenge-tunnel'), localStorage.removeItem('skyhenge-run'), game.start())],
+      ['the tutorial', () => game.start(false, 'home')],
     ]) {
       await q.evaluate(go);
       await run(q, 90);
@@ -304,6 +317,125 @@ export default async ({ browser, url }) => {
     check(w.stage === 'home' && !w.dead && !phone.errors.length, 'and the end screen of a lost run offers home ' + phone.errors);
   }
   await phone.context.close();
+
+  /* ---- the tutorial again ---- */
+  {
+    // a save that won Skyhenge before there was a tutorial, with a run kept
+    const t = await openGame(browser, url, {
+        w: 960,
+        h: 540,
+        tunnel: true,
+        before: () => {
+          localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":["skyhenge"]}');
+          localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
+        },
+      }),
+      q = t.page,
+      all = () => q.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k]) => /^skyhenge-(\d-)?(run|ship|levels|tunnel|runes|best|skins)$/.test(k)).sort()))),
+      where = () => q.evaluate(() => ({ stage: game.stage, state: game.state, below: game.below, on: game.tunnel.on, page: game.menu.page, tab: document.getElementById('title').dataset.tab, at: document.activeElement.id, dark: getComputedStyle(document.getElementById('dark')).opacity })),
+      through = () =>
+        q.evaluate(() => {
+          const c = game.tunnel;
+          let shown = 0;
+          for (let i = 0; i < 24000 && !c.out; i++) {
+            game.keys.clear();
+            game.keys.add('KeyW');
+            if (c.step >= 8) game.keys.add('ShiftLeft');
+            game.tick(1 / 60);
+          }
+          for (let i = 0; i < 600 && c.on; i++) {
+            shown++;
+            if (i === 90) game.draw();
+            game.tick(1 / 60);
+          }
+          game.keys.clear();
+          return shown / 60;
+        });
+    await q.evaluate(() => (game.goHome(), 0));
+    await run(q, 10);
+    const was = await all();
+    await q.evaluate(() => {
+      const { at } = game.home.primer;
+      game.skiff.pos.set(at.x, at.y + 14, at.z + 50);
+      game.rig.yaw = game.inp.yaw = game.rig.pitch = game.inp.pitch = 0;
+    });
+    await run(q, 2);
+    const line = (await now(q)).goal;
+    await q.keyboard.down('KeyW');
+    const asks = () => q.evaluate(() => document.getElementById('lesson').classList.contains('on')); // it fades out after a no
+    for (let i = 0; i < 12 && !(await asks()); i++) await run(q, 15);
+    await q.keyboard.up('KeyW');
+    let w = await where();
+    check((await asks()) && w.state === 'PAUSED' && w.stage === 'home' && w.at === 'lessonYes' && !(await q.isVisible('#resume')), 'the obelisk asks first ' + JSON.stringify(w));
+    await shot(q, 'home-lesson');
+    // no, in each way there is to say it, and it does not ask again until you have been away
+    const back = () => q.evaluate(() => { const { at } = game.home.primer; game.skiff.pos.set(at.x, at.y + 14, at.z + 50); for (let i = 0; i < 5; i++) game.tick(1 / 60); game.skiff.pos.set(at.x, at.y + 14, at.z + 9); for (let i = 0; i < 2; i++) game.tick(1 / 60); });
+    await q.click('#lessonNo');
+    await run(q, 30);
+    check(!(await asks()) && (await where()).state === 'PLAYING' && (await where()).stage === 'home', 'Not now goes on flying');
+    await back();
+    check(await asks(), 'coming back, it asks again');
+    await q.waitForTimeout(450);
+    await q.keyboard.press('Escape');
+    await run(q, 5);
+    check(!(await asks()) && (await where()).state === 'PLAYING', 'Escape is a no');
+    const stick = await controller(q);
+    await stick({ l: [0, -1] });
+    await run(q, 2);
+    await stick({});
+    await back();
+    await run(q, 40);
+    await stick({ b: [1] });
+    await run(q, 2);
+    await stick({});
+    await run(q, 2);
+    check(!(await asks()) && (await where()).state === 'PLAYING', 'and so is B on a controller');
+    await back();
+    await run(q, 40);
+    await stick({ b: [0] });
+    await run(q, 2);
+    await stick({}); // still plugged in: pulling it out pauses
+    await run(q, 5);
+    w = await where();
+    check(/tutorial/.test(line) && w.below, `and A, Play it, plays the tutorial ("${line}")`);
+    await q.keyboard.press('Escape');
+    check(/only the tutorial/.test(await q.textContent('#pauseSay')) && (await q.isVisible('#leave1')), 'the pause menu says what it is, and offers home');
+    await q.click('#again1');
+    await run(q, 30);
+    check((await where()).below, 'Restart starts the tutorial again');
+    let secs = await through();
+    w = await where();
+    check(w.stage === 'home' && w.state === 'PLAYING' && !w.on && secs > 2 && secs < 5, `it ends ${secs.toFixed(1)} s after the canyon opens, back at home ` + JSON.stringify(w));
+    check(await q.evaluate(() => game.skiff.pos.distanceTo(game.home.primer.at) < 80), 'beside the obelisk');
+    await q.keyboard.down('KeyW');
+    await run(q, 150);
+    await q.keyboard.up('KeyW');
+    check((await where()).stage === 'home', 'flying straight on does not start it once more');
+    check((await all()) === was, 'and nothing the save keeps has changed');
+    await q.evaluate(() => (localStorage.removeItem('skyhenge-run'), game.start()));
+    await run(q, 10);
+    w = await where();
+    check(w.stage === 'canyon' && !w.below, 'a run in a level that is won never starts with the tutorial');
+    // from the settings, in a save that has not begun
+    await q.evaluate(() => (game.toTitle(), game.takeSave(2), game.menu.open('settings')));
+    const none = await all();
+    await q.click('#learn');
+    await run(q, 30);
+    check((await where()).below, 'the button in the settings plays it');
+    await q.keyboard.press('Escape');
+    check(!(await q.isVisible('#leave1')) && (await q.textContent('#quit')) === 'Main menu', 'and leaving that goes to the main menu');
+    await q.click('#resume');
+    secs = await through();
+    await run(q, 5);
+    w = await where();
+    check(w.state === 'TITLE' && w.page === 'settings' && w.tab === 'options' && w.at === 'learn', 'it comes back to the settings ' + JSON.stringify(w));
+    check((await all()) === none, 'and the empty save is still empty');
+    await q.evaluate(() => game.start());
+    await run(q, 10);
+    check((await where()).below, "that save's first run still has its tutorial");
+    check(!t.errors.length, 'no errors ' + t.errors);
+    await t.context.close();
+  }
 
   /* ---- the times, and starting with another ship ---- */
   const last = await openGame(browser, url, {

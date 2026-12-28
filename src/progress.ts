@@ -7,8 +7,11 @@ import type { ChassisId, LevelId, SaveSlot } from './types';
 
 /** The ship a new save starts with, unless another may be chosen (see `starters`). */
 export const FIRST: ChassisId = 'interceptor';
-/** The levels in the order they open. Beating one wins its ship. A level goes in here once it can be played. */
-export const LEVELS: readonly { id: LevelId; wins: ChassisId }[] = [{ id: 'skyhenge', wins: 'phantom' }];
+/** The levels in the order they open. Beating one wins its ship. A level goes in here once it can be played. One marked `aside` is
+    off the way through the worlds: it wins its ship like any other, but opens no portal and has none. */
+export const LEVELS: readonly { id: LevelId; wins: ChassisId; aside?: true }[] = [{ id: 'skyhenge', wins: 'phantom' }];
+/** The worlds, each of which opens the portal to the next. */
+export const WAY = LEVELS.filter(l => !l.aside);
 
 /** Left by the intro there used to be. */
 const STORY = 'skyhenge-story',
