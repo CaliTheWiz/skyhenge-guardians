@@ -728,7 +728,7 @@ export class GameManager {
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
-        [r, g, b] = st.glow;
+        lit = this.skiff.lit; // the colours of the hull, turn and turn about
       if (st.drive !== 'phase') {
         const v = this.skiff.vel,
           d = _v1.copy(this.rig.aim);
@@ -739,8 +739,9 @@ export class GameManager {
           this.rig.punch(7);
           this.sonicBoom(d.clone());
           for (let i = 0; i < 40; i++) {
-            const out = rand(16, 60);
-            this.fx.spark(p.x - d.x * 2, p.y - d.y * 2, p.z - d.z * 2, -d.x * out + rand(-9, 9) + v.x * 0.5, -d.y * out + rand(-9, 9), -d.z * out + rand(-9, 9) + v.z * 0.5, rand(0.2, 0.5), rand(0.12, 0.3), r + 1.5, g + 0.6, b, 0, 2);
+            const out = rand(16, 60),
+              c = lit[i % 2];
+            this.fx.spark(p.x - d.x * 2, p.y - d.y * 2, p.z - d.z * 2, -d.x * out + rand(-9, 9) + v.x * 0.5, -d.y * out + rand(-9, 9), -d.z * out + rand(-9, 9) + v.z * 0.5, rand(0.2, 0.5), rand(0.12, 0.3), c.r, c.g, c.b, 0, 2);
           }
         } else if (st.drive === 'ram') {
           // it digs in and throws a bow wave: two walls of dust and grit peeling away behind it, no light at all
@@ -757,7 +758,7 @@ export class GameManager {
             }
         } else if (st.drive === 'time') {
           // time slows inside a great sphere, and the air ripples
-          this.fx.shock(p.x, p.y, p.z, 44, 0.9, r, g, b, false);
+          this.fx.shock(p.x, p.y, p.z, 44, 0.9, lit[1].r, lit[1].g, lit[1].b, false);
           this.wave(p, 0.9);
         } else if (st.drive === 'reach') {
           // its reach opens: four short strokes of light out to where it can now dart, left, right, ahead and behind
@@ -767,8 +768,9 @@ export class GameManager {
             far = FLIGHT.arm * FLIGHT.armBoost;
           for (const [ox, oz] of [[fx, fz], [-fx, -fz], [-fz, fx], [fz, -fx]])
             for (let i = 0; i < 9; i++) {
-              const sp = (far * (i + 1)) / 9 / 0.22;
-              this.fx.spark(p.x, p.y, p.z, ox * sp + v.x, v.y, oz * sp + v.z, 0.22, 0.12, r + 0.8, g + 0.6, b + 0.3, 0, 4);
+              const sp = (far * (i + 1)) / 9 / 0.22,
+                c = lit[i % 2];
+              this.fx.spark(p.x, p.y, p.z, ox * sp + v.x, v.y, oz * sp + v.z, 0.22, 0.12, c.r, c.g, c.b, 0, 4);
             }
         } else {
           // wake: four thin jets, one straight back from each vane tip, and the trail does the rest
@@ -777,8 +779,9 @@ export class GameManager {
             fz = d.z / fl;
           for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]])
             for (let i = 0; i < 7; i++) {
-              const sp = 14 + i * 9;
-              this.fx.spark(p.x - fz * sx * 2.8 - fx * 1.9, p.y + 0.1 + sy * 0.45, p.z + fx * sx * 2.8 - fz * 1.9, -d.x * sp, -d.y * sp - 2, -d.z * sp, 0.18 + i * 0.03, 0.1, r + 1, g + 1, b + 1, 0, 3);
+              const sp = 14 + i * 9,
+                c = lit[i % 2];
+              this.fx.spark(p.x - fz * sx * 2.8 - fx * 1.9, p.y + 0.1 + sy * 0.45, p.z + fx * sx * 2.8 - fz * 1.9, -d.x * sp, -d.y * sp - 2, -d.z * sp, 0.18 + i * 0.03, 0.1, c.r, c.g, c.b, 0, 3);
             }
         }
         return;
@@ -790,8 +793,9 @@ export class GameManager {
           u = rand(-1, 1),
           h = Math.sqrt(1 - u * u),
           far = rand(5, 9),
+          c = lit[i % 2],
           v = this.skiff.vel;
-        this.fx.spark(p.x + Math.cos(a) * h * far, p.y + u * far, p.z + Math.sin(a) * h * far, -Math.cos(a) * h * far * 4 + v.x, -u * far * 4 + v.y, -Math.sin(a) * h * far * 4 + v.z, 0.24, 0.13, 1.8, 0.8, 3.4, 0, 0);
+        this.fx.spark(p.x + Math.cos(a) * h * far, p.y + u * far, p.z + Math.sin(a) * h * far, -Math.cos(a) * h * far * 4 + v.x, -u * far * 4 + v.y, -Math.sin(a) * h * far * 4 + v.z, 0.24, 0.13, c.r, c.g, c.b, 0, 0);
       }
     };
     this.drones.onCharge = () => {
@@ -3371,7 +3375,8 @@ export class GameManager {
       if (w.life <= 0) continue;
       any = true;
       w.life -= dt;
-      const { x, y, z } = w.p;
+      const { x, y, z } = w.p,
+        c = s.lit[(Math.random() * 2) | 0];
       if (w.life < lasts - 0.25 && Math.random() < dt * 15)
         // not right behind the ship, where it would fill the view
         this.fx.spark(
@@ -3383,9 +3388,9 @@ export class GameManager {
           rand(-9, 9),
           rand(0.15, 0.4),
           rand(0.06, 0.15),
-          1.3,
-          3.6,
-          0.7,
+          c.r,
+          c.g,
+          c.b,
           0,
           2,
         );

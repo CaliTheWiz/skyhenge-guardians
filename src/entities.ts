@@ -102,6 +102,9 @@ export class PlayerSkiff {
   muzzle: THREE.Vector3[];
   vent: THREE.Vector3[];
   trails: Ribbon[];
+  /** The colours of the hull on show, the middle and the edge of all it leaves behind it, and the same two as bright as sparks. */
+  readonly hues = [new THREE.Color(), new THREE.Color()] as const;
+  readonly lit = [new THREE.Color(), new THREE.Color()] as const;
   root!: THREE.Group;
   paint!: THREE.MeshStandardMaterial;
   brass!: THREE.MeshStandardMaterial;
@@ -246,7 +249,7 @@ export class PlayerSkiff {
     this.vent = [new THREE.Vector3(), new THREE.Vector3()];
     this.bubble = new EnergyShield(shields, [0.22, 1.05, 0.95], 4.3, 3.0);
     this.mesh();
-    this.trails = [new Ribbon(scene, 46, 0.34), new Ribbon(scene, 46, 0.34)];
+    this.trails = [new Ribbon(scene, 46, 0.42, ...this.hues), new Ribbon(scene, 46, 0.42, ...this.hues)];
     this.reset(0, 180, 0);
   }
   /** Barrel-roll shield, shared with the other small shields. */
@@ -484,6 +487,10 @@ export class PlayerSkiff {
     const b = (this.body = this.hullOf(kind, skin));
     for (const h of [...Object.values(this.bodies), ...this.relics.values()]) h.group.visible = h === b;
     b.dress();
+    this.hues.forEach((c, i) => {
+      c.setHex(this.st.trail[skin][i]);
+      this.lit[i].copy(c).multiplyScalar(3 / Math.max(c.r, c.g, c.b));
+    });
     if (kind === 'phantom') {
       // the decoy a blink leaves behind looks like whatever is being flown
       this.decoy.geometry.dispose();
@@ -1197,9 +1204,12 @@ export class PlayerSkiff {
     for (const p of this.pods) {
       p.grp.rotation.set(-this.accel * 0.004 - this.boostVis * 0.05, this.steer * 0.42, 0);
       p.fm.uniforms.uL.value = 0.9 + pw * 1.8 + this.boostVis * 3 + this.driftVis * 0.7;
-      p.fm.uniforms.uC.value.setRGB(r * k, g * k, b * k);
+      // it burns in the hull's own colours, and a full drift charge or a burst only makes it brighter
+      p.fm.uniforms.uC.value.copy(this.hues[0]).multiplyScalar(k * (1.5 + h * 0.7));
+      p.fm.uniforms.uE.value.copy(this.hues[1]).multiplyScalar(k * (1.5 + h * 0.7));
     }
-    this.lamp.color.setRGB(clamp(r / 3, 0, 1), clamp(g / 3, 0, 1), clamp(b / 3, 0, 1));
+    const lit = this.lit[0];
+    this.lamp.color.copy(lit).multiplyScalar(1 / 3);
     this.lamp.intensity = 5 + pw * 3 + this.boostVis * 14;
     const m = this.motion;
     m.t = TIME.value;
@@ -1217,7 +1227,7 @@ export class PlayerSkiff {
     this.project();
     const pu = this.pool.material.uniforms;
     pu.uH.value = damp(pu.uH.value, clamp((this.view.y - g0 - 1.6) / 5, 0, 1), 12, dt);
-    pu.uC.value.setRGB(r, g, b).multiplyScalar(0.055 + this.boostVis * 0.13);
+    pu.uC.value.copy(lit).multiplyScalar(0.055 + this.boostVis * 0.13);
     this.root.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) this.vent[i].set(0, 0, 0.25).applyMatrix4(this.pods[i].grp.matrixWorld);
     this.muzzle[0].set(-this.gunAt[0], this.gunAt[1], this.gunAt[2]).applyMatrix4(this.root.matrixWorld);
@@ -1237,16 +1247,11 @@ export class PlayerSkiff {
     this.tb = b;
     this.pw = pw;
   }
-  /** Wingtip ribbons carry the Flow colour: cyan at 1x, gold at 5x, magenta at 8x. */
+  /** The ribbons behind it, in the colours of the hull. A boost lays them wider and more solid, and Flow makes them brighter. */
   trail(dt: number, cam: THREE.Vector3) {
-    const a = this.dead ? 0 : smooth(6, 44, this.speed) * 0.34 + this.boostVis * 0.26 + this.driftVis * 0.2,
-      f = this.flow,
-      hot = clamp((f - 5) / 3, 0, 1),
-      k = clamp((f - 1) / 4, 0, 1);
-    const r = lerp(lerp(0.28, 2.6, k), 2.7, hot),
-      g = lerp(lerp(1.85, 1.5, k), 0.3, hot),
-      b = lerp(lerp(1.75, 0.35, k), 2.1, hot);
-    for (let i = 0; i < 2; i++) this.trails[i].update(dt, this.vent[i], r, g, b, a, cam);
+    const solid = this.dead ? 0 : Math.min(0.92, smooth(6, 44, this.speed) * 0.5 + this.boostVis * 0.4 + this.driftVis * 0.25),
+      bright = 1.12 + clamp((this.flow - 1) / 7, 0, 1) * 0.6 + this.boostVis * 0.15;
+    for (let i = 0; i < 2; i++) this.trails[i].update(dt, this.vent[i], solid, bright, 1 + this.boostVis * 0.5, cam);
   }
   /** Damage you can see: smoke from the vents below 30%, with sparks jumping off the hull. */
   distress(dt: number) {
