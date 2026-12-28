@@ -110,8 +110,8 @@ enum Step {
 const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
   { s: 0, wait: 14, say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'] },
   { s: 0, wait: 14, say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'] },
-  { s: 150, wait: 26, say: ['*Fly through a ring*', '*Fly through a ring*', '*Fly through a ring*'] },
-  { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal', '*Hold RT* to break the crystal', '*Hold the mouse button* to break the crystal'] },
+  { s: 120, wait: 27, say: ['*Fly through the rings* to gain a speed boost and health', '*Fly through the rings* to gain a speed boost and health', '*Fly through the rings* to gain a speed boost and health'] },
+  { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal. *Move the button around* to aim while firing', '*Hold RT* to break the crystal. *Move the right stick* to aim while firing', '*Hold the mouse button* to break the crystal. *Move the mouse* to aim while firing'] },
   { s: 626, wait: 20, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
   { s: 736, wait: 20, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
   { s: 800, wait: 20, say: ['This crystal needs a bomb. *Tap BOMB*', 'This crystal needs a bomb. *Press RB*', 'This crystal needs a bomb. *Right click*'] },
@@ -1010,7 +1010,8 @@ export class Cave {
       case Step.ring:
         return this.rings.some((r, i) => i < 2 && r.cool > 0);
       case Step.gun:
-        return !this.seals[0].alive;
+        // it breaks in a second, and the line has two things to say: the rest of it can be tried on the way to the next
+        return this.since > 5 && !this.seals[0].alive;
       case Step.jar:
         return !this.seals[1].alive;
       case Step.shell:

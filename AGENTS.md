@@ -219,7 +219,9 @@ told is out in about a minute and a half.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
   in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
   same jars, shell, charge, rings and vent as in the canyon, made by the same code, so what is learnt here is true there.
-- **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys.
+- **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys. Two are longer: the rings' says what
+  a ring gives, and the crystal's says that you can aim while you fire, which nothing on a phone's FIRE button shows. The crystal's stays
+  up for five seconds even when the crystal is gone in one, or nobody could read it.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
   never drops under 42% inside. A lesson counts as learnt after 14 to 40 seconds (`wait`) and gives way by itself, the chimney's air
   carries every ship up, and after 14 seconds of getting no further the view is brought round to what is next.
