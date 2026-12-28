@@ -429,7 +429,7 @@ export class Volcano {
       porch = new THREE.Vector3(PORCH.x, PORCH.y, PORCH.z),
       put = (p: THREE.Vector3, size: number, out: THREE.Vector3) => {
         if ((Math.abs(p.x) < 34 && p.z > 0 && p.y < 72) || (Math.abs(p.x) < 26 && p.z < -30 && p.y < 60)) return; // the ways in stay clear
-        if (len(p.x - DRAFT.x, p.z - DRAFT.z) < DRAFT.r + 16 + size) return; // and the way up
+        if (len(p.x - DRAFT.x, p.z - DRAFT.z) < DRAFT.r + 10 + size) return; // and the way up
         // nor where there is something to fight: they hid it, and what it fires
         for (const [x, z, , , under, fly] of CRYSTALS) if (fly === undefined && under > 0 && len(p.x - x, p.z - z) < 58 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
         for (const [x, z, under] of TURRETS) if (under > 0 && len(p.x - x, p.z - z) < 44 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
@@ -717,11 +717,11 @@ export class Volcano {
         // outward, and away from the middle of the door
         _u.setFromMatrixPosition(s.home);
         const a = (k / WEDGES) * TAU,
-          flat = k < WEDGES ? rand(12, 22) : 0;
+          flat = k < WEDGES ? rand(30, 42) : 0;
         s.v.copy(d.way!).multiplyScalar(rand(34, 52));
         s.v.x += -d.way!.z * Math.cos(a) * flat;
         s.v.z += d.way!.x * Math.cos(a) * flat;
-        s.v.y += 16 + Math.sin(a) * flat;
+        s.v.y += (k < WEDGES ? 16 : 44) + Math.sin(a) * flat; // out of the way of what comes in
         s.w.set(rand(-3, 3), rand(-2, 2), rand(-3, 3));
       });
       this.onBlow(d);

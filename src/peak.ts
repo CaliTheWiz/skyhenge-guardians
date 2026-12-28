@@ -8,7 +8,7 @@ import { CFG, TAU, clamp, fbm, hash2, len, lerp, smooth, wrapAngle } from './con
 /** The middle of it, how far out its rock reaches at the most, and the height of the crater's floor. */
 export const PEAK = { x: 0, z: -17, reach: 138, floor: -7 } as const;
 /** The door at its foot: which way it faces, its height, the radius of the opening, and how far out it is set. */
-export const DOOR = { a: 1.43, y: -101, r: 19, out: 104 } as const;
+export const DOOR = { a: 1.43, y: -101, r: 25, out: 104 } as const;
 /** Lava that runs down the outside: its angle, how wide it is, and the height it starts at. */
 export const FLOWS: readonly (readonly [a: number, wide: number, top: number])[] = [
   [1.4, 0.052, -8],
@@ -37,20 +37,21 @@ const OUTLINE: readonly (readonly [y: number, r: number])[] = [
   [60, 80],
 ];
 /** The way up, from outside the door to over the crater floor: x, y, z, and how wide it is there. It winds, but never turns back on itself:
-    whoever holds the stick forward and looks along it gets through. */
+    whoever holds the stick forward and looks along it gets through. The freed Dragon goes up it too, all 98 m of it, so it bends gently
+    and is nowhere narrower than that needs. */
 const WAY: readonly (readonly [x: number, y: number, z: number, r: number])[] = [
-  [17.4, -101, 106, 19],
-  [14.6, -101, 86, 19],
-  [9, -102, 60, 18],
-  [-1, -101, 36, 17],
-  [-9, -95, 14, 16],
-  [-9, -82, -4, 15],
-  [-2, -66, -13, 14.2],
-  [4, -52, -17, 13.6],
-  [2, -39, -18, 13],
-  [0, -26, -17, 12.8],
-  [0, -10, -17, 12.8],
-  [0, 5, -17, 12.8],
+  [17.4, -101, 106, 25],
+  [14.6, -101, 86, 24],
+  [9, -102, 60, 21.5],
+  [-1, -101, 36, 20],
+  [-9, -95, 14, 19],
+  [-9, -82, -4, 19],
+  [-2, -66, -13, 19],
+  [4, -52, -17, 19],
+  [2, -39, -18, 19],
+  [0, -26, -17, 18.8],
+  [0, -10, -17, 18.8],
+  [0, 5, -17, 18.8],
 ];
 const STEP = 2,
   ROWS = 52,
@@ -266,7 +267,7 @@ export class Peak {
     if (y > PEAK.floor) open = Math.max(open, d < 56 ? 99 : Math.min(this.read(this.inner, HIGH, a, k) - d, y - PEAK.floor + 3));
     if (open < 2) open = Math.max(open, this.void(x, y, z));
     // the stones round the door stand out from the rock
-    if (y < DOOR.y + 28 && dz > 60 && Math.abs(dx) < 50) {
+    if (y < DOOR.y + DOOR.r + 9 && dz > 60 && Math.abs(dx) < 50) {
       const S = Math.sin(DOOR.a),
         C = Math.cos(DOOR.a),
         deep = dx * C + dz * S - DOOR.out,

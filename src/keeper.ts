@@ -6,7 +6,7 @@
    roosts; there it faces you and attacks from its mouth, gets its breath back, and leaves. A way is one smooth course
    settled before it sets off (course.ts) and always flown to its end, so it is never caught between two minds. What it does and
    where it goes next are drawn at random, so no two fights run alike. Break its four shackles, then the crystal at its nape, and
-   it goes free: it tears the clouds open, circles the islands, and comes back for the last fight. */
+   it goes free: it flies up through the volcano (uprush.ts), circles the islands, and comes back for the last fight. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, smooth } from './config';
 import { Course, judge } from './course';
@@ -14,10 +14,11 @@ import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { DragonDay } from './dragonday';
 import { Drift, Spring, Turn } from './follow';
-import { LAIRS, REACHES, WAY_OUT } from './layout';
+import { LAIRS, REACHES } from './layout';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
 import { HELD } from './shackles';
 import { TIME } from './textures';
+import { Uprush } from './uprush';
 import { PropBatch } from './world';
 import type { AudioEngine } from './audio';
 import type { Pool, Top } from './crags';
@@ -283,6 +284,8 @@ export class Gatekeeper {
   /** The fire its whole head is wrapped in as it comes. */
   private readonly mane: Prop;
   private parted = false;
+  /** Its way out through the volcano. */
+  private readonly rush: Uprush;
 
   constructor(
     scene: THREE.Scene,
@@ -292,6 +295,7 @@ export class Gatekeeper {
     private readonly squad: SentinelSquad,
   ) {
     this.crags = new Crags(world);
+    this.rush = new Uprush(world, this.course);
     this.day = new DragonDay(world);
     this.body = new Dragon(scene, fx);
     this.body.rock = (p, n, within) => this.crags.near(p, n, undefined, within);
@@ -351,9 +355,18 @@ export class Gatekeeper {
     const n = this.platesLeft;
     return n > 2 ? 0 : n > 0 ? 1 : 2;
   }
-  /** Set free, and starting up to where it goes through the clouds, in front of the volcano's door. */
+  /** Set free, and about to go in at the volcano's door. */
   get leaving() {
-    return this.phase === 'leaving' && this.away && (this.pos.y > CFG.seaY || Math.hypot(WAY_OUT[0] - this.pos.x, WAY_OUT[1] - this.pos.z) < 50);
+    return this.phase === 'leaving' && this.away && this.mode === 'exit' && this.rush.close;
+  }
+  /** Set free and still to be seen from a point under the clouds: not in the volcano yet, nor behind it. */
+  going(from: THREE.Vector3) {
+    if (this.phase !== 'leaving' || (this.away && this.mode === 'exit' && this.rush.in) || !this.sees(from)) return false;
+    for (let t = 0.1; t < 0.95; t += 0.1) {
+      const [x, y, z] = [lerp(from.x, this.pos.x, t), lerp(from.y, this.pos.y, t), lerp(from.z, this.pos.z, t)];
+      if (this.world.peak.gap(x, y, z) < 0 || this.crags.room(x, y, z) < 0) return false;
+    }
+    return true;
   }
   /** Where to look for it: its chest, or the lava it is about to come up through. */
   get focus() {
@@ -852,7 +865,7 @@ export class Gatekeeper {
     this.shy = Math.max(0, this.shy - dt);
     if (this.phase === 'fight' && (this.mode === 'hold' || (this.mode === 'stand' && !this.walking && this.modeT > 0.7))) this.act(dt, skiff, game, live);
     this.steer(dt, skiff, game, live);
-    if (this.phase === 'leaving' && !this.parted && this.pos.y > CFG.seaY - 6) {
+    if (this.phase === 'leaving' && !this.parted && this.away && this.mode === 'exit' && this.rush.out) {
       this.parted = true;
       game.keeperDown();
     }
@@ -1245,11 +1258,11 @@ export class Gatekeeper {
   /* ---------------------------------------------------------------- moving */
   /** One step along the course: gathering speed, slower uphill than down, and easing to `end` by the time it gets there. True
       once it has. */
-  private follow(dt: number, pace: number, end: number, push = 26) {
+  private follow(dt: number, pace: number, end: number, push = 26, through = false) {
     const c = this.course,
       k = this.k,
       way = c.way(c.s, _a),
-      most = Math.min(pace * (1 - 0.28 * way.y) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + 44 * Math.max(0, c.left)));
+      most = Math.min(pace * (1 - (through ? 0 : 0.28 * way.y)) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + 44 * Math.max(0, c.left)));
     this.speed += clamp(most - this.speed, -70 * dt, push * dt);
     c.s += Math.max(this.speed, 1) * dt;
     c.at(c.s, k.at);
@@ -1264,7 +1277,7 @@ export class Gatekeeper {
     a.roll = clamp(Math.atan((bend * this.speed * this.speed) / 26), -1.15, 1.15);
     a.most = 3.4;
     // rock nearer than it reckoned
-    if (k.at.y < this.world.lid + 8 && this.mode !== 'rise') {
+    if (k.at.y < this.world.lid + 8 && this.mode !== 'rise' && !through) {
       const d = way.y < -0.5 || k.at.y < CFG.lavaY + 14 ? 99 : this.crags.near(k.at, _n);
       this.aside.to(d < 10 ? _n.multiplyScalar(10 - d) : _n.set(0, 0, 0), dt);
       k.at.add(this.aside.x);
@@ -1363,7 +1376,7 @@ export class Gatekeeper {
       foot = 0,
       footRate = 6;
     k.legs = 'trail';
-    k.threat = 0;
+    k.threat = k.sleek = k.held = 0;
     switch (this.mode) {
       case 'under': {
         // still going down, out of sight. The lava boils where it will come up, to warn you
@@ -1685,10 +1698,24 @@ export class Gatekeeper {
           if (T > 0.7 && T - dt <= 0.7) this.audio.roar();
           if (T > AWAKE) this.escape();
         } else {
-          // and away: under the clouds to its vent, and up through them there
-          const end = this.follow(dt, 66, 46, 34);
-          effort = clamp(0.55 + k.v.y / 40, 0.2, 1);
-          arch = 0.3;
+          // and away: round to the volcano, up through it with all of it laid back, and wide open over the crater
+          const { rush } = this,
+            { sleek, held } = rush,
+            was = c.s,
+            end = this.follow(dt, rush.pace, 46, held ? 120 : 34, held > 0),
+            burst = smooth(rush.mouth + 20, rush.mouth + 70, c.s) * smooth(rush.mouth + 190, rush.mouth + 120, c.s);
+          k.sleek = sleek;
+          k.held = held;
+          k.rail = rush.rail;
+          k.legs = sleek > 0.2 ? 'dart' : 'trail';
+          spread = 1 - sleek;
+          effort = lerp(clamp(0.55 + k.v.y / 40, 0.2, 1), 1, burst) * (1 - sleek);
+          raise = 0.4 * burst;
+          arch = 0.3 * (1 - held);
+          W.gape = burst;
+          if (was < rush.door - 112 && c.s >= rush.door - 112) this.audio.whoosh(1);
+          if (was < rush.mouth + 24 && c.s >= rush.mouth + 24) this.audio.roar();
+          if (sleek > 0.5) this.embers(dt);
           if (end) {
             this.phase = 'free';
             this.strikeT = 2.85;
@@ -1726,6 +1753,7 @@ export class Gatekeeper {
     this.roll.to(a.roll * (1 - k.foot), dt);
     if (this.twirl >= 0 && (this.twirl += dt / 1.7) >= 1) this.twirl = -1;
     turned(this.yaw.x, this.pitch.x, this.roll.x + (this.twirl < 0 ? 0 : TAU * smooth(0, 1, this.twirl) * this.flank), k.turn);
+    if (k.rail && k.held) (k.rail(0, _a, _q), k.turn.slerp(_q, k.held));
     this.breakSurface(skiff, game, live);
   }
   /** Through the surface of the lava, either way: its chest, and then its hips. */
@@ -1871,40 +1899,10 @@ export class Gatekeeper {
     this.top = null;
     this.to(this.away ? 'exit' : 'cross');
   }
-  /** Free, and off: under the clouds to where it goes up, in front of the volcano, with room all the way. */
+  /** Free, and off: round to the volcano's door, up through it, and out of the crater (uprush.ts). */
   private escape() {
-    const p = V().copy(this.pos),
-      [X, Z] = WAY_OUT,
-      up = this.mode === 'stand',
-      room = (x: number, y: number, z: number) => (y > this.world.lid - 4 ? 99 : this.crags.room(x, y, z));
-    let best = Infinity,
-      line: THREE.Vector3[] = [];
-    for (let i = 0; i < 70; i++) {
-      const d = flat(this.yaw.x + rand(-1, 1) * (0.3 + i * 0.012), V()).setY(up ? 0.6 : 0.1),
-        c = [V().copy(p).addScaledVector(d, -24), V().copy(p), V().copy(p).addScaledVector(d, 24)],
-        w = Math.hypot(X - p.x, Z - p.z) || 1,
-        far = w < 90 ? rand(-90, 90) : rand(-0.55, 0.55) * w,
-        level = () => rand(CFG.lavaY + 40, this.world.lid - 22);
-      for (const t of w > 170 ? [0.33, 0.66] : [0.5]) c.push(V(lerp(p.x, X, t) - ((Z - p.z) / w) * far, level(), lerp(p.z, Z, t) + ((X - p.x) / w) * far));
-      const prev = c[c.length - 1],
-        h = V(X - prev.x, 0, Z - prev.z).normalize().applyAxisAngle(UP, rand(-0.8, 0.8));
-      for (const [along, y] of [
-        [-62, -84],
-        [-26, -80],
-        [-2, -58],
-        [8, -20],
-        [16, 26],
-        [28, 70],
-        [50, 100],
-        [84, 116],
-      ])
-        c.push(V(X + h.x * along, y, Z + h.z * along));
-      const cost = judge(c, room, best);
-      if (cost >= best) continue;
-      best = cost;
-      line = c;
-    }
-    this.course.lay(line);
+    const up = this.mode === 'stand';
+    this.rush.lay(this.pos, this.yaw.x, up, (x, y, z) => this.crags.room(x, y, z), (x, y, z) => this.day.room(x, y, z));
     this.site = null;
     this.away = true;
     this.aside.set(_a.set(0, 0, 0));
@@ -1916,6 +1914,14 @@ export class Gatekeeper {
     this.speed = clamp(this.k.v.dot(this.course.way(2, _a)), 4, 40);
     this.to('exit');
     this.modeT = AWAKE;
+  }
+  /** The fire it drags along with it up the vent. */
+  private embers(dt: number) {
+    const v = this.k.v;
+    for (this.puffT += dt * 90; this.puffT > 1; this.puffT--) {
+      const b = this.body.bones[(Math.random() * this.body.bones.length) | 0].position;
+      this.fx.spark(b.x + rand(-3, 3), b.y + rand(-3, 3), b.z + rand(-3, 3), v.x * 0.35 + rand(-9, 9), v.y * 0.35 + rand(-9, 9), v.z * 0.35 + rand(-9, 9), rand(0.4, 1), rand(0.14, 0.34), 3.2, 1.4, 0.35, 0, 0.8);
+    }
   }
   /** Free: wide circles outside the islands, and a tighter one for the last stand, still well outside the fight. */
   private circle(dt: number, game: GameManager) {
