@@ -114,7 +114,7 @@ const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string,
   { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal. *Slide* to aim', '*Hold RT* to break the crystal. *Aim* with the right stick', '*Hold the mouse button* to break the crystal. *Move the mouse* to aim'] },
   { s: 626, wait: 20, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
   { s: 736, wait: 20, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
-  { s: 800, wait: 20, say: ['This crystal needs a bomb. *Tap BOMB*', 'This crystal needs a bomb. *Press RB*', 'This crystal needs a bomb. *Right click*'] },
+  { s: 800, wait: 20, say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'] },
   { s: 968, wait: 40, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
   { s: 1118, wait: 20, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
