@@ -132,7 +132,7 @@ export default async ({ browser, url }) => {
         check(r.t > 50 && r.fast < 40, `${ship}: the lessons take their time, at ${Math.round(r.fast)} m/s at most`);
         check(r.broke.every(a => a < 12) && r.took, `${ship}: guns break the crystal, a jar the rock, a bomb the great crystal, after ${r.broke.map(a => a.toFixed(1))} s, and the charge is taken: ${r.took}`);
         check(r.up[2] > 4.5 && r.up[3] > 4.5, `${ship}: the two long lines, for rings and for shooting, can be read: ${r.up[2].toFixed(1)} s and ${r.up[3].toFixed(1)} s`);
-        const words = ['to fly', 'look around', 'the rings', 'break the crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'open the door', 'falling in'],
+        const words = ['to fly', 'look around', 'through rings', 'break the crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'open the door', 'falling in'],
           order = words.map(w => r.said.findIndex(q => q.includes(w)));
         check(r.said.length === words.length && order.every((q, i) => q === i), `${ship}: every line is said once, in order ${order}`);
       }
