@@ -14,7 +14,8 @@ import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { DragonDay } from './dragonday';
 import { Drift, Spring, Turn } from './follow';
-import { LAIRS, REACHES } from './layout';
+import { BED, LAIRS, REACHES } from './layout';
+import { PEAK } from './peak';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
 import { HELD } from './shackles';
 import { TIME } from './textures';
@@ -39,7 +40,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _q = new THREE.Quaternion(),
   UP = V(0, 1, 0);
 /** Home, how long after you come it opens its wings and roars. */
-const ROAR = 2.2;
+const ROAR = 2.6;
 /** How long it opens itself out before it goes, once it is free. */
 const AWAKE = 2.3;
 /** How far from where it went under it comes up again, at the least. */
@@ -205,8 +206,8 @@ export class Gatekeeper {
   private doze = 0;
   /** How far it has lain down. It stays down with its head up when you come by. */
   private laid = 0;
-  /** On the volcano's shoulder, where its day begins; and how long ago you came home, or below 0 while it still waits for you. */
-  private perched = false;
+  /** Where its day begins, on the grass of the crater; and how long ago you came home, or below 0 while it still waits for you. */
+  private waits = false;
   private roused = -1;
   /** Which way round it curls up to sleep, and how far. */
   private curl = 0;
@@ -502,25 +503,28 @@ export class Gatekeeper {
     this.wet = this.wetHips = false;
     this.shy = 8;
     this.day.begin();
-    // it waits on the volcano's shoulder, which is where you find it behind the menu too
-    const { perch, yaw } = this.day,
-      { x, z, top } = perch.c;
-    this.lay(x + Math.sin(yaw) * HALF, top + STAND, z + Math.cos(yaw) * HALF, Math.sin(yaw), 0, Math.cos(yaw));
-    this.k.hipsAt.set(x - Math.sin(yaw) * HALF, top + STAND - 0.8, z - Math.cos(yaw) * HALF);
-    this.top = perch;
+    // it lies on the grass of the crater, which is where you find it behind the menu too
+    const { bed } = this.day,
+      yaw = BED[2],
+      { x, z, top } = bed.c;
+    this.lay(x + Math.sin(yaw) * HALF, top + LYING.chest, z + Math.cos(yaw) * HALF, Math.sin(yaw), 0, Math.cos(yaw));
+    this.k.hipsAt.set(x - Math.sin(yaw) * HALF, top + LYING.hips, z - Math.cos(yaw) * HALF);
+    this.top = bed;
     this.mid.set(x, top, z);
     this.stance = yaw;
     this.k.foot = 1;
     this.land();
-    this.perched = true;
+    this.laid = 1;
+    this.waits = true;
     this.roused = -1;
   }
-  /** You have come home: it greets you from its perch, and its day begins. */
+  /** You have come home: it gets up and greets you, and its day begins. */
   rouse() {
-    if (this.perched && this.roused < 0) this.roused = 0;
+    if (this.waits && this.roused < 0) this.roused = 0;
   }
-  /** Perched: it watches you, opens its wings and roars, and leaps off across in front of you. */
+  /** It lies there; and once you have come, it gets up, opens its wings and roars, and flies off across in front of you. */
   private greet(dt: number) {
+    this.laid = damp(this.laid, this.roused < 0.5 ? 1 : 0, 2.6, dt);
     this.plant(dt);
     if (this.roused < 0) return;
     const was = this.roused,
@@ -1095,7 +1099,7 @@ export class Gatekeeper {
   }
   /** Sets off along the course: at once in the air, and with a crouch and a leap from rock. */
   private depart() {
-    this.perched = false;
+    this.waits = false;
     this.aside.set(_a.set(0, 0, 0));
     if (this.mode === 'stand') {
       this.to('spring');
@@ -1441,6 +1445,8 @@ export class Gatekeeper {
         // a few strokes and a glide, and hard work uphill
         effort = clamp(0.42 + k.v.y / 26 + (this.speed < pace * 0.75 ? 0.4 : 0) + 0.3 * Math.sin(T * 0.8 + 1), 0.08, 1);
         spread = lerp(0.62, 1, smooth(9, 26, this.crags.near(c.at(c.s + 14, _b), _n)));
+        // off its bed it goes out through the break in the rim, which is narrower than its wings
+        if (sky) spread = lerp(spread, 0.55, smooth(48, 36, p.y) * smooth(92, 74, Math.hypot(p.x - PEAK.x, p.z - PEAK.z)));
         if (lava) {
           if (c.left < 176) {
             this.to('dive');
@@ -1617,15 +1623,16 @@ export class Gatekeeper {
         break;
       }
       case 'stand': {
-        if (this.settled && this.perched) {
+        if (this.settled && this.waits) {
           this.greet(dt);
-          const proud = smooth(ROAR - 0.9, ROAR, this.roused);
+          // its wings up first, and then open: the rim stands close on either side
+          const proud = smooth(ROAR - 0.6, ROAR + 0.3, this.roused);
           foot = 1;
           footRate = 14;
-          spread = lerp(0.12, 0.8, proud); // as far as the stone beside it leaves room for
-          raise = 0.95 * proud;
+          spread = lerp(0.1, 1, proud);
+          raise = 0.9 * smooth(ROAR - 1.3, ROAR - 0.5, this.roused);
           effort = 0;
-          arch = 0.75;
+          arch = 0.9;
           k.legs = 'hang';
           break;
         }
@@ -1674,8 +1681,8 @@ export class Gatekeeper {
         footRate = 14;
         crouch = smooth(0, 0.7, T) * (this.settled ? 0.3 : 1);
         flare = smooth(0.15, 0.8, T);
-        raise = (this.top === this.day.perch ? 0.95 : 0.4) * flare; // high, between the stones beside its perch
-        spread = smooth(0, 0.5, T);
+        raise = 0.4 * flare;
+        spread = smooth(0, 0.5, T) * (this.top === this.day.bed ? 0.55 : 1); // the rim is close there
         effort = 0;
         arch = 0.5;
         k.legs = 'hang';
@@ -2449,7 +2456,7 @@ export class Gatekeeper {
       _b.copy(s).sub(this.mouth).normalize();
       if (this.modeT % 5 < 2.4) _a.lerp(_b, 0.62).normalize();
       rate = 2;
-    } else if (m === 'stand' && this.perched) {
+    } else if (m === 'stand' && this.waits) {
       // at you; and until you come, slowly about, over its islands
       _a.copy(s).sub(this.mouth).normalize();
       if (this.roused < 0) _a.applyAxisAngle(UP, 0.45 * Math.sin(this.modeT * 0.31)).setY(_a.y + 0.08 * Math.sin(this.modeT * 0.47)).normalize();
