@@ -5,7 +5,7 @@
    It lies outside the canyon's south wall and is only there while someone is in it: `on` hands every question about solid ground
    south of the mouth to it. `LESSONS` is what is said on the way, and `SEALS` what has to be broken to go on. */
 import * as THREE from 'three';
-import { BOSS, CFG, TAU, clamp, fbm, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
+import { CFG, TAU, clamp, fbm, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { SURFACE, lavaMaterial } from './textures';
 import { CARVED } from './patina';
 import { carveGeometry, dressGeometry } from './bake';
@@ -110,11 +110,11 @@ enum Step {
 const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
   { s: 0, wait: 14, say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'] },
   { s: 0, wait: 14, say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'] },
-  { s: 150, wait: 26, say: ['*Fly through a ring*', '*Fly through a ring*', '*Fly through a ring*'] },
-  { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal', '*Hold RT* to break the crystal', '*Hold the mouse button* to break the crystal'] },
+  { s: 120, wait: 27, say: ['*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull'] },
+  { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal. *Slide* to aim', '*Hold RT* to break the crystal. *Aim* with the right stick', '*Hold the mouse button* to break the crystal. *Move the mouse* to aim'] },
   { s: 626, wait: 20, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
   { s: 736, wait: 20, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
-  { s: 800, wait: 20, say: ['This crystal needs a bomb. *Tap BOMB*', 'This crystal needs a bomb. *Press RB*', 'This crystal needs a bomb. *Right click*'] },
+  { s: 800, wait: 20, say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'] },
   { s: 968, wait: 40, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
   { s: 1118, wait: 20, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
@@ -202,8 +202,6 @@ export class Cave {
   private wasPitch = 0;
   /** The stone doors, two halves each, and how far each is open. */
   private readonly gates: { s: number; after: Step; wide: number; open: number; halves: Prop[] }[];
-  /** The story is still to be said. */
-  private tale = false;
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
   private lost = 0;
@@ -793,7 +791,6 @@ export class Cave {
   }
   /** Puts the ship to sleep in the vault. */
   begin(k: PlayerSkiff) {
-    this.tale = true;
     this.on = true;
     this.out = this.open = false;
     this.s = START;
@@ -982,15 +979,10 @@ export class Cave {
   /** One lesson after the other: its line goes up where it is needed, and comes down when it is done. */
   private teach(dt: number, game: GameManager) {
     const { hud, rig, inp } = game;
-    if (this.tale && this.t > 0.7) {
-      // who did what, while the ship still lies in the dark. What to do about it is said where the canyon opens (`surfaced`)
-      this.tale = false;
-      hud.toast(`The ${BOSS.warden} imprisoned the ${BOSS.keeper}`, 3600);
-    }
     const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
     this.wasYaw = rig.yaw;
     this.wasPitch = rig.pitch;
-    if (this.t < 4.4 || this.step === Step.run) return;
+    if (this.t < 1.9 || this.step === Step.run) return; // not until the picture has faded in
     const l = LESSONS[this.step];
     if (this.since < 0) {
       this.rest -= dt;
@@ -1018,7 +1010,8 @@ export class Cave {
       case Step.ring:
         return this.rings.some((r, i) => i < 2 && r.cool > 0);
       case Step.gun:
-        return !this.seals[0].alive;
+        // it breaks in a second, and the line has two things to say: the rest of it can be tried on the way to the next
+        return this.since > 5 && !this.seals[0].alive;
       case Step.jar:
         return !this.seals[1].alive;
       case Step.shell:

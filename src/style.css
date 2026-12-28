@@ -378,6 +378,14 @@ body.touch #hud::after {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+/* the fox's moon is as pale as the words that cross it */
+#boss.three ~ #goal {
+  color: #fff;
+  text-shadow:
+    0 0 3px rgb(var(--ink)),
+    0 0 8px rgb(var(--ink)),
+    0 0 16px rgb(var(--ink));
+}
 #boss.on ~ #goal {
   top: calc(82px + var(--t));
 }
@@ -398,6 +406,10 @@ body.touch #hud::after {
 }
 #bossBar {
   background: rgb(var(--foe));
+}
+/* the fox has three lives, not four shackles */
+#boss.three .pip:last-child {
+  display: none;
 }
 /* its core is open: strike now */
 #boss.open #bossBar {
@@ -535,6 +547,9 @@ body.touch #hud::after {
 #bomb .ring .fl {
   stroke-width: 9;
 }
+#bomb.ready.down .bg {
+  fill: rgb(var(--tint) / 0.78);
+}
 #trick.ready .bg,
 #bomb.ready .bg {
   fill: rgb(var(--tint) / 0.4);
@@ -594,6 +609,14 @@ body.touch #hull {
 }
 #reticle .dot {
   fill: #fff;
+  transform-origin: 32px 32px;
+}
+/* a bomb is being aimed: the dot opens into a ring you can see the target through */
+#reticle.bombing .dot {
+  fill: none;
+  stroke: rgb(var(--tint));
+  stroke-width: 0.7;
+  transform: scale(3.4);
 }
 #reticle .corner {
   stroke: rgb(var(--tint));

@@ -2,7 +2,7 @@
    harder and reach further, that the button says how big the next one is, and that no bomb skips a part of a boss fight. */
 import { check, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle' };
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' };
 
 /** The first round with the Void Titan, wide open, and a bomb with `n` charges thrown straight into its core. What it lost. */
 const strike = ([ship, n, stunned]) => {

@@ -1,7 +1,7 @@
 /* The automated pilot flies whole runs, then the game restarts over and over to catch leaks.
 
    npm run pilots                     every ship, with keys and with thumbs
-   PILOT_SHIPS=orrery npm run pilots  only the ships named (interceptor, vanguard, phantom, orrery, dragonfly, needle)
+   PILOT_SHIPS=orrery npm run pilots  only the ships named (interceptor, vanguard, phantom, orrery, dragonfly, needle, shard)
    PILOT_HANDS=thumbs                 only one set of controls (keys or thumbs)
    PILOT_SEED=7                       other luck. The same seed and code always give the same runs
 
@@ -11,7 +11,7 @@ import path from 'node:path';
 import { ROOT, check, openGame, run, shot } from './lib.mjs';
 
 const list = (name, all) => process.env[name]?.split(',') ?? all,
-  SHIPS = list('PILOT_SHIPS', ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle']),
+  SHIPS = list('PILOT_SHIPS', ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard']),
   HANDS = list('PILOT_HANDS', ['keys', 'thumbs']),
   SEED = Number(process.env.PILOT_SEED) || 1,
   CONTINUES = 3;
@@ -87,14 +87,19 @@ export default async ({ browser, url }) => {
             const { geometries, textures } = game.renderer.info.memory;
             return `${geometries} geometries, ${textures} textures, ${game.renderer.info.programs.length} shaders`;
           }),
-        first = await stats();
-      await page.evaluate(() => {
-        for (let i = 0; i < 20; i++) {
-          game.start();
-          for (let k = 0; k < 20; k++) game.tick(1 / 60);
-          game.draw();
-        }
-      });
+        again = n =>
+          page.evaluate(n => {
+            for (let i = 0; i < n; i++) {
+              game.start();
+              for (let k = 0; k < 20; k++) game.tick(1 / 60);
+              game.draw();
+            }
+          }, n);
+      // the menu and the start of a run each draw a few things for the first time, which are then kept
+      await stats();
+      await again(1);
+      const first = await stats();
+      await again(20);
       const last = await stats();
       check(first === last, `20 restarts leave nothing behind: ${first === last ? last : `${first} became ${last}`}`);
     }

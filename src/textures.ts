@@ -20,8 +20,8 @@ export const SUN = new THREE.Vector3(-0.52, 0.27, -0.81).normalize();
    ===================================================================== */
 const SIZE = 256;
 
-/** Tileable gradient (Perlin) noise with a given lattice period, sampled on 0..1. */
-function perlin(period: number, seed: number) {
+/** Adds one octave of tileable gradient (Perlin) noise to a grid that covers the tile, SIZE by SIZE. */
+function perlin(grid: Float64Array, period: number, seed: number, gain: number) {
   const r = seeded(seed),
     n = period * period,
     gx = new Float32Array(n),
@@ -31,41 +31,51 @@ function perlin(period: number, seed: number) {
     gx[i] = Math.cos(a);
     gy[i] = Math.sin(a);
   }
-  return (u: number, v: number) => {
-    const x = u * period,
-      y = v * period,
-      ix = Math.floor(x),
-      iy = Math.floor(y),
-      fx = x - ix,
-      fy = y - iy,
-      x0 = ((ix % period) + period) % period,
-      x1 = x0 + 1 === period ? 0 : x0 + 1,
-      y0 = (((iy % period) + period) % period) * period,
-      y1 = y0 + period === n ? 0 : y0 + period,
-      sx = fx * fx * fx * (fx * (fx * 6 - 15) + 10),
-      sy = fy * fy * fy * (fy * (fy * 6 - 15) + 10),
-      a = gx[y0 + x0] * fx + gy[y0 + x0] * fy,
-      b = gx[y0 + x1] * (fx - 1) + gy[y0 + x1] * fy,
-      c = gx[y1 + x0] * fx + gy[y1 + x0] * (fy - 1),
-      d = gx[y1 + x1] * (fx - 1) + gy[y1 + x1] * (fy - 1),
-      top = a + (b - a) * sx;
-    return top + (c + (d - c) * sx - top) * sy;
-  };
-}
-/** Fractal sum of tileable octaves, remapped to roughly 0..1. */
-function octaves(period: number, count: number, seed: number, gain = 0.5) {
-  const n = Array.from({ length: count }, (_, i) => perlin(period << i, seed + i * 17));
-  return (u: number, v: number) => {
-    let s = 0,
-      a = 1,
-      t = 0;
-    for (const f of n) {
-      s += f(u, v) * a;
-      t += a;
-      a *= gain;
+  // what goes by the column is the same in every row, and by the row in every column
+  const low = new Uint16Array(SIZE),
+    high = new Uint16Array(SIZE),
+    part = new Float64Array(SIZE),
+    ease = new Float64Array(SIZE);
+  for (let i = 0; i < SIZE; i++) {
+    const x = (i / SIZE) * period,
+      f = x - Math.floor(x);
+    low[i] = Math.floor(x);
+    high[i] = low[i] + 1 === period ? 0 : low[i] + 1;
+    part[i] = f;
+    ease[i] = f * f * f * (f * (f * 6 - 15) + 10);
+  }
+  for (let j = 0, o = 0; j < SIZE; j++) {
+    const y0 = low[j] * period,
+      y1 = high[j] * period,
+      fy = part[j],
+      sy = ease[j];
+    for (let i = 0; i < SIZE; i++, o++) {
+      const x0 = low[i],
+        x1 = high[i],
+        fx = part[i],
+        sx = ease[i],
+        a = gx[y0 + x0] * fx + gy[y0 + x0] * fy,
+        b = gx[y0 + x1] * (fx - 1) + gy[y0 + x1] * fy,
+        c = gx[y1 + x0] * fx + gy[y1 + x0] * (fy - 1),
+        d = gx[y1 + x1] * (fx - 1) + gy[y1 + x1] * (fy - 1),
+        top = a + (b - a) * sx;
+      grid[o] += (top + (c + (d - c) * sx - top) * sy) * gain;
     }
-    return clamp((s / t) * 1.5 + 0.5, 0, 1);
-  };
+  }
+}
+/** Fractal sum of tileable octaves, remapped to roughly 0..1. It is worked out for the whole tile at once, which is many times quicker than point
+    by point, so it may only be asked for points of the tile's own grid: whole pixels, from 0 up to but not including 1. */
+function octaves(period: number, count: number, seed: number, gain = 0.5) {
+  const grid = new Float64Array(SIZE * SIZE);
+  let a = 1,
+    t = 0;
+  for (let i = 0; i < count; i++) {
+    perlin(grid, period << i, seed + i * 17, a);
+    t += a;
+    a *= gain;
+  }
+  for (let i = 0; i < grid.length; i++) grid[i] = clamp((grid[i] / t) * 1.5 + 0.5, 0, 1);
+  return (u: number, v: number) => grid[v * SIZE * SIZE + u * SIZE];
 }
 
 type Painter = (u: number, v: number) => [height: number, roughness: number];
@@ -206,6 +216,13 @@ export const GL_SKY = /* glsl */ `
     f = f*f*(3.-2.*f);
     return mix(mix(sandHash(i), sandHash(i+vec2(1,0)), f.x), mix(sandHash(i+vec2(0,1)), sandHash(i+vec2(1,1)), f.x), f.y);
   }
+  // the night over the fox's wood, which the haze there is told of by a 2
+  vec3 woodSky(vec3 d, float a){
+    float h = max(d.y, 0.);
+    vec3 c = mix(vec3(.066,.058,.185), vec3(.028,.030,.115), smoothstep(0., .3, h));
+    c = mix(c, vec3(.007,.012,.058), smoothstep(.2, .8, h));
+    return c + vec3(.15,.062,.15) * pow(a, 3.) * .55 + vec3(.34,.17,.17) * pow(a, 18.) * .5;
+  }
   // e is how far the eclipse has got. Below nothing it means the desert, and from -1 to -2 how far under it
   vec3 skyBase(vec3 d, float e){
     if (e < 0.) return mix(sandBase(d), mix(vec3(.030,.030,.075), vec3(.075,.105,.170), smoothstep(-.5,.5,d.y)), clamp(-1. - e, 0., 1.));
@@ -220,6 +237,7 @@ export const GL_SKY = /* glsl */ `
     float a = max(dot(d, SUN_DIR), 0.);
     c += vec3(1., .47, .17) * (pow(a, 7.) * .20 + pow(a, 48.) * .16);
     if (e <= 0.) return c;
+    if (e > 1.5) return woodSky(d, a);
     vec3 k = mix(mix(${rgb(PALETTE.eclipse.horizonFar)}, ${rgb(PALETTE.eclipse.horizonSun)}, s2*s2), mix(${rgb(PALETTE.eclipse.midFar)}, ${rgb(PALETTE.eclipse.midSun)}, s2), smoothstep(0., .24, h));
     k = mix(k, ${rgb(PALETTE.eclipse.zenith)}, smoothstep(.12, .70, h)) + vec3(.42,.20,.46) * (pow(a, 9.) * .10 + pow(a, 60.) * .16);
     return mix(c, k, e);

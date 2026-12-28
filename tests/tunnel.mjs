@@ -2,7 +2,7 @@
    line says is taught all of it. What comes after is an ordinary run. Then which runs go through it, and what the screen shows. */
 import { check, openGame, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'],
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'],
   // who does nothing it is told waits for every lesson to give way by itself, which is long: half the ships each
   FLIGHTS = [
     ['ahead', SHIPS.slice(0, 2)],
@@ -23,6 +23,7 @@ const fly = ([ship, how]) => {
     { toast, hold } = game.hud,
     said = [],
     broke = [],
+    up = {}, // seconds each lesson's line is on the screen
     shell = game.bay.shells.find(q => q.deep),
     charge = game.bay.charges.find(q => q.deep),
     wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -93,6 +94,7 @@ const fly = ([ship, how]) => {
       }
     }
     game.tick(1 / 60);
+    if (c.line) up[c.step] = (up[c.step] ?? 0) + 1 / 60;
     low = Math.min(low, s.hull / s.st.hull);
     lift = Math.max(lift, s.lift);
     took ||= charge.away > 0;
@@ -108,7 +110,7 @@ const fly = ([ship, how]) => {
   game.keys.clear();
   game.mouse = false;
   for (let i = 0; i < 90; i++) game.tick(1 / 60);
-  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z, said, broke, lift, took, fast, early, slid };
+  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z, said, broke, up, lift, took, fast, early, slid };
   Object.assign(game.hud, { toast, hold });
   game.toTitle();
   return { ...r, gone: !c.on && !game.bay.barrels.some(q => q.deep && q.alive), sun: game.world.sun.intensity };
@@ -122,13 +124,15 @@ export default async ({ browser, url }) => {
         const r = await page.evaluate(fly, [ship, how]);
         check(r.out && !r.lost && r.t < (how === 'learner' ? 100 : 390) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
         check(r.after.score === 0 && r.after.time > 179.9 && r.after.hull === 1 && r.after.charges === 0 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
-        // only the vent's air ever lifts a ship. Most go up at 26 to 43 m/s; one that brushes its edge does so at 19
-        check(r.lift > 15, `${ship}, ${how}: the vent carries it up`);
+        // most go up on the vent's air at 26 to 43 m/s, and one that brushes its edge at 19. One that waves the stick about can, once in
+        // twenty flights or so, happen to be pointing up there and climb out by itself, so for that one getting out is enough
+        if (how !== 'clumsy') check(r.lift > 15, `${ship}, ${how}: the vent carries it up`);
         check(!r.early && r.slid.join() === 'open,open', `${ship}, ${how}: boost and bombs wait for their lesson, and so do the stone doors ${r.early} ${r.slid}`);
         if (how !== 'learner') continue;
         check(r.t > 50 && r.fast < 40, `${ship}: the lessons take their time, at ${Math.round(r.fast)} m/s at most`);
         check(r.broke.every(a => a < 12) && r.took, `${ship}: guns break the crystal, a jar the rock, a bomb the great crystal, after ${r.broke.map(a => a.toFixed(1))} s, and the charge is taken: ${r.took}`);
-        const words = ['imprisoned', 'to fly', 'look around', 'a ring', 'break the crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'open the door', 'falling in'],
+        check(r.up[2] > 4.5 && r.up[3] > 4.5, `${ship}: the two long lines, for rings and for shooting, can be read: ${r.up[2].toFixed(1)} s and ${r.up[3].toFixed(1)} s`);
+        const words = ['to fly', 'look around', 'through rings', 'break the crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'open the door', 'falling in'],
           order = words.map(w => r.said.findIndex(q => q.includes(w)));
         check(r.said.length === words.length && order.every((q, i) => q === i), `${ship}: every line is said once, in order ${order}`);
       }

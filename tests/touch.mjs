@@ -82,9 +82,38 @@ export default async ({ browser, url }) => {
     await page.waitForTimeout(250);
     const back = await ring.boundingBox();
     check(Math.hypot(back.x - rest.x, back.y - rest.y) < 1, say('letting go puts it back in its place'));
+    // BOMB is aimed while it is held and goes when it is let go
+    const M = await middle('#btnBomb'),
+      bomb = () =>
+        page.evaluate(() => {
+          const b = game.bay.bombs.items.find(q => q.life > 0);
+          return { out: game.bombT > 0, held: document.querySelector('#reticle.bombing') !== null, yaw: game.rig.yaw, off: b ? b.v.clone().normalize().angleTo(game.rig.sight()) : null };
+        }),
+      before = await bomb();
+    await touch('touchStart', [[6, ...M]]);
+    await touch('touchMove', [[6, M[0] - 45, M[1]]]);
+    await run(page, 30);
+    const aimed = await bomb();
+    check(!aimed.out && aimed.held && aimed.yaw > before.yaw + 0.2, say('holding BOMB throws nothing yet, and sliding it turns the view'));
+    await shot(page, `touch-${name}-bomb`);
+    await touch('touchEnd', []);
+    await run(page, 3);
+    const thrown = await bomb();
+    check(thrown.out && !thrown.held && thrown.off < 0.15, say(`letting go throws it where the view points now (${thrown.off?.toFixed(2)} off)`));
+    await page.evaluate(() => (game.bombT = game.bombGap = 0));
     await page.tap('#btnBomb');
     await run(page, 3);
-    check((await page.evaluate(() => game.bombT)) > 0, say('BOMB throws a bomb'));
+    check((await bomb()).out, say('a quick tap on BOMB still throws one'));
+    await page.evaluate(() => (game.bombT = game.bombGap = 0));
+    await touch('touchStart', [[7, ...M]]);
+    await run(page, 3);
+    await page.evaluate(() => game.pause());
+    await run(page, 1);
+    await page.evaluate(() => game.resume());
+    await touch('touchMove', [[7, M[0] - 5, M[1]]]);
+    await touch('touchEnd', []);
+    await run(page, 3);
+    check(!(await bomb()).out, say('a pause while BOMB is held forgets the bomb'));
     await touch('touchStart', [[4, ...L]]);
     await touch('touchMove', [[4, L[0] + 58, L[1]]]);
     await page.evaluate(() => game.pause());
@@ -108,6 +137,7 @@ const lost = async (browser, url) => {
       h: 393,
       phone: true,
       before: () => {
+        localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["foxwood"]}'); // all seven ships
         window.eat = [];
         for (const type of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchstart', 'touchend', 'touchcancel'])
           addEventListener(type, e => window.eat.includes(type) && e.stopImmediatePropagation(), true);
@@ -123,7 +153,7 @@ const lost = async (browser, url) => {
       await run(page, 6);
       return page.evaluate(() => ({ ...game.inp, shots: game.shots, lit: document.querySelectorAll('#touch button.down').length }));
     };
-  for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle']) {
+  for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle', 'shard']) {
     const say = text => `${ship}, lost lifts: ${text}`;
     await hangar(page);
     await page.evaluate(k => game.pick(k), ship);
@@ -158,6 +188,22 @@ const lost = async (browser, url) => {
     r = await read();
     check(r.throttle > 0.9 && Math.abs(r.steer) < 0.05 && !r.fire, say('the next touch has the stick, and FIRE stops'));
     await touch('touchEnd', []);
+    // a missed lift still throws the bomb, as soon as any other finger is heard of; one the phone took away does not
+    const M = await middle('#btnBomb'),
+      thrown = async () => (await run(page, 3), page.evaluate(() => game.bombT > 0));
+    await page.evaluate(() => (game.bombT = game.bombGap = 0));
+    await touch('touchStart', [[8, ...M]]);
+    await lose('pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel');
+    await touch('touchEnd', []);
+    await lose();
+    const waits = !(await thrown());
+    await touch('touchStart', [[9, ...L]]);
+    check(waits && (await thrown()), say('a bomb whose lift was missed goes with the next touch'));
+    await touch('touchEnd', []);
+    await page.evaluate(() => (game.bombT = game.bombGap = 0));
+    await touch('touchStart', [[10, ...M]]);
+    await touch('touchCancel', []);
+    check(!(await thrown()) && (await page.evaluate(() => !game.bombHeld)), say('and one the phone took away does not'));
     // a new thumb is missed as it lands, and noticed as it moves
     await lose('touchstart');
     await touch('touchStart', [[4, ...L]]);

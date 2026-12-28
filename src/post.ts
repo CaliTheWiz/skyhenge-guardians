@@ -72,6 +72,10 @@ export class SunShafts extends Pass {
       `,
     });
   }
+  /** What it draws with, so that it can be got ready while the game loads. */
+  get inks(): THREE.Material[] {
+    return [this.march];
+  }
   setSize(w: number, h: number) {
     this.small.setSize(Math.max(2, Math.ceil(w / this.shrink)), Math.max(2, Math.ceil(h / this.shrink)));
     this.march.uniforms.uAsp.value = w / h;
@@ -121,6 +125,9 @@ export class Glow extends UnrealBloomPass {
     const pick = this.materialHighPassFilter; // the glow spreads whatever it is given over the whole screen
     Object.assign(pick.uniforms, shafts.out);
     pick.fragmentShader = SANE + SHAFTS + pick.fragmentShader.replace(/vec4 texel = .*/, 'vec4 texel = vec4(sane(texture2D(tDiffuse, vUv).rgb + shafts(vUv)), 1.);');
+  }
+  get inks(): THREE.Material[] {
+    return [this.materialHighPassFilter, ...this.separableBlurMaterials, this.compositeMaterial];
   }
   /** Where the finished glow is. */
   get texture() {

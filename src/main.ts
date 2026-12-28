@@ -40,13 +40,13 @@ import {
 } from './config';
 import { TIME, shieldGeometry } from './textures';
 import { AudioEngine, type Bus } from './audio';
-import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } from './world';
+import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
+import { BERTH, CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WOOD, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
@@ -65,12 +65,18 @@ import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
 import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
+import { Ninetail } from './ninetail';
+import { Wood } from './wood';
+import type { FoxMove } from './ninetail';
 import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type { Look, Setting } from './config';
 import type {
+  Bolt,
   FlightInput,
+  FoxMark,
+  SandMark,
   GameState,
   Outcome,
   ChassisId,
@@ -202,7 +208,10 @@ export class CameraRig {
     this.pitch = LOOK.start;
   }
   /** Turns the view, in radians: right and up are positive. */
+  /** Seconds since the player last turned the view. */
+  still = 0;
   gaze(right: number, up: number) {
+    if (Math.abs(right) + Math.abs(up) > 1e-4) this.still = 0;
     this.yaw = wrapAngle(this.yaw - right);
     this.pitch = clamp(this.pitch + up, LOOK.down, LOOK.up);
   }
@@ -288,8 +297,8 @@ export class CameraRig {
     if (g.phase === STATE.TITLE) {
       o = 1;
       R = g.stand.room(this.stage, g.H);
-      // a banner stands 20 m off at one end of the sway, so from further back the lens stops short of it
-      ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
+      // the ship is berthed askew, so that it shows its side while the volcano stays behind it. A narrow screen sways less, or it would lose it
+      ang = this.titleAng = BERTH.sway * lerp(0.6, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + rdt / this.swoop);
@@ -373,6 +382,8 @@ function fillOf(id: string): HTMLElement {
   if (!(e instanceof HTMLElement)) throw new Error(`Empty meter #${id}`);
   return e;
 }
+/** How high the volcano's air rises while the Titan sits over it. */
+const TITAN_SEAT = 46;
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
 const DRILL_END = 3.6;
 /** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
@@ -388,7 +399,9 @@ const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turre
 /** What has to be broken to win, as opposed to what is only in the way. */
 /** The Warden's phases in order, for the line under its health bar. */
 const WARDEN_STEPS: readonly WardenPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
-const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'sand';
+const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox' || c.kind === 'sand';
+/** It gets about, so it is shot at where it will be. */
+const runs = (c: Target): c is Foe | FoxMark | SandMark => isFoe(c) || c.kind === 'fox' || c.kind === 'sand';
 /** Squared hit radius: shields are wider than what they protect. */
 const reachOf = (c: Target) =>
   c.kind === 'crystal'
@@ -399,7 +412,7 @@ const reachOf = (c: Target) =>
       ? c.sh > 0
         ? 9
         : 4.6
-       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'sand'
+       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox' || c.kind === 'sand'
         ? c.r2
         : c.r2[c.sh > 0 ? 0 : 1];
 const blurActive = () => {
@@ -516,6 +529,8 @@ export class GameManager {
   bombGap = 0;
   charges = 0;
   bombBuffer = 0;
+  /** The bomb is being aimed: it goes when the button is let go. */
+  bombHeld = false;
   greeted = false;
   /** What is hitting things right now came out of a bomb. */
   private bombing = false;
@@ -569,6 +584,8 @@ export class GameManager {
   stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
   skinOn: Skin = 'craft';
+  /** The fox in its wood, once somebody has been there. */
+  fox: Ninetail | null = null;
   /** This run unlocked a skin. */
   private earned = false;
   /** Seconds the canyon took in this run, once the Sky Dragon is free. */
@@ -643,6 +660,7 @@ export class GameManager {
     r.toneMapping = THREE.NeutralToneMapping; // keeps colours rich right up to white, where the filmic curve washed them out
     r.toneMappingExposure = 0.94;
     r.info.autoReset = false;
+    r.debug.checkShaderErrors = DEBUG; // asking after every shader makes the page wait for each, and the build has nowhere to say what is wrong
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 1800);
     this.rig = new CameraRig(this.camera, this);
@@ -672,6 +690,7 @@ export class GameManager {
       this.drones.trails(r);
       this.keeper?.trails(r); // these two are set up a little later
       this.foes?.trails(r);
+      this.fox?.trails(r);
     };
     this.hazards = new Hazards(this.scene, this.world, this.fx, this.audio);
     this.drones = new SentinelSquad(this.scene, this.world, this.crystals, this.fx, this.audio, smallShields);
@@ -710,8 +729,11 @@ export class GameManager {
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onFade = () => this.decoyBurst();
     if (this.world.airways) this.world.airways.onBlow = v => this.ventBlown(v);
+    if (this.world.chimneys) this.world.chimneys.onBlow = v => this.ventBlown(v);
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
+    this.skiff.onSnap = (k, plunged) => this.snapped(k, plunged);
+    this.skiff.onSwirl = () => this.swirled();
     this.skiff.onDart = () => {
       // no shell and no ring. Each of the four vane tips leaves a pinwheel spinning where it was, and a hard dashed line
       // is drawn down the hop at once, so the ship flies along it
@@ -781,6 +803,10 @@ export class GameManager {
           // time slows inside a great sphere, and the air ripples
           this.fx.shock(p.x, p.y, p.z, 44, 0.9, lit[1].r, lit[1].g, lit[1].b, false);
           this.wave(p, 0.9);
+        } else if (st.drive === 'plunge') {
+          // the way down opens: jagged holes torn in the air one after another, and it drops through all of them
+          this.rig.punch(5);
+          for (let i = 0; i < 5; i++) this.bay.salvo.tear(_v2.copy(p).addScaledVector(d, 9 + i * 9), d, 5.2 - i * 0.5, i * 0.05, 0.42);
         } else if (st.drive === 'reach') {
           // its reach opens: four short strokes of light out to where it can now dart, left, right, ahead and behind
           const fl = Math.hypot(d.x, d.z) || 1,
@@ -885,7 +911,6 @@ export class GameManager {
     this.acc = 0;
     this.pulse = 0;
     this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
-    getEl('coda').textContent = `The sky has its ${NICK.keeper} back.`;
     this.reset();
     this.touch = new TouchController(this, {
       layer: getEl('touch'),
@@ -913,6 +938,7 @@ export class GameManager {
     this.setGraphics(this.graphics);
     this.touchModeChanged();
     this.pick(this.ship, true);
+    this.berth();
     this.slow = this.ema = this.last = 0;
     this.frame = this.frame.bind(this);
   }
@@ -922,7 +948,7 @@ export class GameManager {
     const r = this.renderer;
     r.setRenderTarget(this.composer.renderTarget2); // shaders built for the screen itself would all have to be built again for this
     r.compile(this.scene, this.camera);
-    r.setRenderTarget(null);
+    this.others();
     const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
     for (;;) {
       const done = list.filter(p => p.isReady?.() ?? true).length;
@@ -935,6 +961,36 @@ export class GameManager {
     this.last = performance.now();
     this.primed = true;
     if (!DEBUG) this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Starts on the shaders that no material in the scene asks for by itself: what things look like to the sun, for their shadows, and the steps between
+      the picture and the screen. Left to `warm`, they would be built one after the other with everything waiting. */
+  private others() {
+    const r = this.renderer,
+      sheet = new THREE.PlaneGeometry().deleteAttribute('normal'), // the passes' own has none either, and a shader is built for what is there
+      facing = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }, // the sides three.js casts shadows with
+      flats = new Map<THREE.Side, THREE.MeshDepthMaterial>(),
+      crowd = new THREE.Group(),
+      back: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    this.scene.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow || o.customDepthMaterial || Array.isArray(o.material)) return;
+      const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>,
+        side = mesh.material.shadowSide ?? facing[mesh.material.side];
+      let flat = flats.get(side);
+      if (!flat) flats.set(side, (flat = new THREE.MeshDepthMaterial({ side })));
+      back.push([mesh, mesh.material]);
+      mesh.material = flat;
+      crowd.children.push(mesh); // only listed: it stays where it is in the scene
+    });
+    const { fog } = this.scene;
+    this.scene.fog = null; // there is none in a shadow
+    r.compile(crowd, this.camera, this.scene);
+    this.scene.fog = fog;
+    for (const [mesh, was] of back) mesh.material = was;
+    crowd.children.length = 0;
+    for (const m of [...this.shafts.inks, ...this.bloom.inks]) r.compile(new THREE.Mesh(sheet, m), this.camera);
+    r.setRenderTarget(null);
+    r.compile(new THREE.Mesh(sheet, this.grade.material), this.camera); // the last step, and the only one that draws on the screen itself
   }
 
   /* ---- lifecycle ---- */
@@ -1005,6 +1061,15 @@ export class GameManager {
     if (!DEBUG) this.renderer.forceContextLoss(); // don't wait for the browser to get around to it
   }
 
+  /** Starts on the shaders of something made after loading, in the background, hidden parts and all. */
+  ahead(o: THREE.Object3D) {
+    if (!this.primed) return; // it is all still to be built
+    const r = this.renderer,
+      was = r.getRenderTarget();
+    r.setRenderTarget(this.composer.renderTarget2);
+    r.compile(o, this.camera, this.scene);
+    r.setRenderTarget(was);
+  }
   /** Draws every object once, culling off and hidden parts shown, so no shader compiles or buffer uploads happen mid-flight. */
   warm() {
     const culled: THREE.Object3D[] = [],
@@ -1055,6 +1120,8 @@ export class GameManager {
         uRip: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
         uLens: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
         uHaze: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uFlaw: { value: new THREE.Vector4(0.5, 0.5, 1, 0) },
+        uCuts: { value: new THREE.Vector2() },
         uHot: { value: 0 },
         uPx: { value: new THREE.Vector2(0.001, 0.001) },
         uSharp: { value: 0.5 },
@@ -1065,8 +1132,8 @@ export class GameManager {
       fragmentShader: `
         uniform sampler2D tDiffuse;
         uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
-        uniform vec4 uRip,uLens,uHaze;
-        uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet;
+        uniform vec4 uRip,uLens,uHaze,uFlaw;
+        uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts;
         vec3 drop(vec2 g){ return fract(sin(vec3(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3)),dot(g,vec2(419.2,371.9))))*43758.5453); }
         varying vec2 vUv;
         void main(){
@@ -1113,7 +1180,28 @@ export class GameManager {
             // strongest in the air just off its edge (the ball itself is the inner third), rising, and gone by the rim
             if(k>0.) uv+=vec2(sin(q.y*30.-uHot*13.+sin(q.x*13.+uHot*3.)*2.),sin(q.x*26.+uHot*8.+sin(q.y*17.-uHot*6.)*2.))/vec2(uAsp,1.)*k*k*smoothstep(.03,.2,L)*uHaze.z*.02*uHaze.w;
           }
-          vec2 o=d*r*(.012*uFast+.03*uHurt);
+          vec2 torn=vec2(0.);
+          float glint=0.;
+          if(uFlaw.w>.001){ // the Shard broke the sky: straight cuts across the picture, and what lies between them has slid along them
+            vec2 q=(vUv-uFlaw.xy)*vec2(uAsp,1.)/uFlaw.z;
+            float L=dot(q,q);
+            if(L<1.){
+              vec2 s=vec2(0.), w=(vUv-uKeep)*vec2(uAsp,1.);
+              float k=smoothstep(1.,.5,L)*mix(1.,smoothstep(.01,.06,dot(w,w)),uCuts.y); // the ship itself stays in one piece, unless it did this to itself
+              for(int i=0;i<4;i++){
+                vec3 h=drop(vec2(uCuts.x+float(i)*17.3,float(i)*3.1+1.));
+                vec2 n=vec2(cos(h.x*6.283),sin(h.x*6.283));
+                float e=dot(q,n)-(h.y-.5)*1.2;
+                s+=vec2(-n.y,n.x)*sign(e)*(.35+.65*h.z);
+                glint+=smoothstep(.016,.002,abs(e));
+              }
+              s*=k*uFlaw.w*uFlaw.z/vec2(uAsp,1.);
+              uv-=s;
+              torn=s*.3;
+              glint=min(glint,1.)*k*min(1.,uFlaw.w*9.);
+            }
+          }
+          vec2 o=d*r*(.012*uFast+.03*uHurt)+torn;
           vec3 c=vec3(texture2D(tDiffuse,uv-o).r, texture2D(tDiffuse,uv).g, texture2D(tDiffuse,uv+o).b);
           if(uFast>.02){
             vec3 b=vec3(0.);
@@ -1145,7 +1233,7 @@ export class GameManager {
             c+=vec3(1.,.3,.03)*uHeat.x*.34*smoothstep(.30+.16*lick,0.,vUv.y);
           }
           c*=mix(vec3(1.),mix(vec3(.96,.99,1.05),vec3(1.05,1.01,.95),uAir.y),uAir.x); // cool light high in the canyon, hot light low, and never so hot that the pink crystals stop being pink
-          c+=bead*vec3(.9,.95,1.);
+          c+=bead*vec3(.9,.95,1.)+glint*vec3(.5,.45,.6);
           c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // punching through the clouds
           gl_FragColor=vec4(c,1.);
         }
@@ -1271,7 +1359,7 @@ export class GameManager {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
-      if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.code === 'KeyF') this.holdBomb();
       if (e.code === 'KeyT') this.faceNext();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
@@ -1284,6 +1372,7 @@ export class GameManager {
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
+      if (e.code === 'KeyF') this.letBombGo();
     });
     // browsers only start audio inside a real gesture, and which event counts differs between iOS and Android: listen to all until one works
     const gestures: (keyof WindowEventMap)[] = ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click', 'keydown'],
@@ -1306,7 +1395,7 @@ export class GameManager {
       if (!this.fsm.inControl || inside(e, 'button')) return;
       this.holdMouse();
       if (e.button === 0) this.mouse = true;
-      if (e.button === 2) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.button === 2) this.holdBomb();
     });
     this.listenTo(window, 'mousemove', e => {
       this.cursor.x = (e.clientX / this.W) * 2 - 1;
@@ -1332,6 +1421,7 @@ export class GameManager {
     });
     this.listenTo(window, 'mouseup', e => {
       if (e.button === 0) this.mouse = false;
+      if (e.button === 2) this.letBombGo();
     });
     this.listenTo(window, 'contextmenu', e => {
       if (e.target === this.canvas || this.fsm.inControl) e.preventDefault(); // the right button is the bomb
@@ -1351,7 +1441,7 @@ export class GameManager {
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
-    this.listenTo(getEl('carry'), 'click', () => this.start(true));
+    this.listenTo(getEl('carry'), 'click', () => (this.level === 'foxwood' ? this.intoWood(this.fox?.act) : this.start(true)));
     this.listenTo(getEl('wear'), 'click', () => {
       this.dress('relic');
       getEl('wear').hidden = true;
@@ -1586,6 +1676,11 @@ export class GameManager {
     this.skinOn = skin;
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
+    this.bay.wild = k === 'shard' && skin === 'relic';
+    if (this.bay.wild) {
+      this.ahead(this.bay.tame(this.scene).root);
+      this.ahead(this.skiff.root); // its echoes show only in a boost
+    }
     this.skiff.boost = this.skiff.st.cell;
     this.menu?.sync();
   }
@@ -1625,8 +1720,25 @@ export class GameManager {
     }
     if (this.audio.ctx) this.audio.shield(0.6);
   }
+  /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of the volcano. */
+  private berth() {
+    this.world.calm(true);
+    this.dwell();
+    this.crystals.clear(CRYSTALS.map((_, i) => i));
+    this.bay.pickups.clear(() => true);
+    this.skiff.reset(BERTH.x, BERTH.z, (this.inp.yaw = BERTH.yaw));
+    this.skiff.pos.y = this.skiff.mark.y = BERTH.y;
+    this.skiff.settle();
+  }
+  /** The home of the save in use, if it has won one, with the Dragon it set free. */
+  private dwell() {
+    this.home.show(this.progress);
+    if (!this.home.seen) this.keeper.reset();
+    else if (!this.keeper.settled) this.keeper.settle();
+  }
   toTitle() {
     this.reset();
+    this.berth();
     this.rig.blend = 1;
     this.belowSigns();
     this.fsm.leave(STATE.TITLE);
@@ -1654,12 +1766,13 @@ export class GameManager {
   }
   /** Starts a level from its portal, or goes on with the run that was left there. */
   private enter(level: LevelId) {
-    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
+    if (level === 'foxwood') this.intoWood();
+    else this.waiting ? this.pickUp() : this.start();
   }
   /** Over from the beginning. */
   private again() {
     if (this.stage === 'sand') return this.goSand(true);
-    this.start(false, this.drill);
+    this.level === 'foxwood' ? this.intoWood() : this.start(false, this.drill);
   }
   /** Plays the tutorial again from the settings. */
   learn() {
@@ -1667,7 +1780,7 @@ export class GameManager {
   }
   /** Keeps the run's place. */
   private mark() {
-    if (this.stage === 'home' || this.stage === 'sand' || this.drill) return;
+    if (this.stage === 'home' || this.stage === 'wood' || this.stage === 'sand' || this.drill) return;
     this.checkpoint = {
       ship: this.ship,
       at: this.stage,
@@ -1695,11 +1808,14 @@ export class GameManager {
     this.shop = new Workshop(n);
     this.locker = new SkinLocker(this.progress.all);
     this.pick(saveCard(n).ship ?? 'interceptor', true);
+    if (this.phase === STATE.TITLE) this.dwell();
   }
 
-  reset() {
+  /** `stay`: the Dragon goes on with its day. */
+  reset(stay = false) {
     this.home.close();
     this.sand?.end(this.skiff);
+    this.world.calm(false);
     this.skiff.whole = false;
     this.going = this.drill = null;
     this.drillT = 0;
@@ -1707,8 +1823,10 @@ export class GameManager {
     this.won = null;
     document.body.classList.remove('home');
     this.warden.reset();
-    this.keeper.reset();
+    if (!stay) this.keeper.reset();
     this.tunnel.end();
+    this.world.wood?.end();
+    this.fox?.end();
     this.sighted = 0;
     this.stage = 'canyon';
     this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
@@ -1726,7 +1844,7 @@ export class GameManager {
     this.audio.slow(false);
     this.finale = 0;
     this.medal = null;
-    getEl('boss').classList.remove('on');
+    getEl('boss').classList.remove('on', 'three');
     this.time = CFG.time;
     this.elapsed = 0;
     this.canyonTime = null;
@@ -1759,6 +1877,7 @@ export class GameManager {
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
     this.bombT = this.bombGap = this.bombBuffer = 0;
+    this.bombHeld = false;
     this.charges = 0;
     for (const c of this.world.colliders) c.nm = 0;
     this.crystals.reset();
@@ -1890,21 +2009,29 @@ export class GameManager {
       out = fresh || this.stage === 'home' || this.level === 'skyhenge' ? null : this.home.outOf(this.level);
     this.audio.unlock();
     this.audio.suspend(false);
-    this.reset();
+    this.reset(fresh && this.keeper.settled);
     if (!this.progress.has(this.ship)) this.pick(FIRST, true);
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
     this.checkpoint = null;
     this.stage = 'home';
+    this.world.airways?.set(true, DRAFT.low); // it stays open, as you left it, and what rises stops short of the way to the portals
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
-    this.keeper.roam();
+    if (!this.keeper.settled) this.keeper.settle();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
     this.home.open(this.ship, this.locker, this.progress);
+    this.home.stray.onBreak = () => {
+      this.progress.breakSky();
+      this.rig.shake(0.5);
+    };
+    this.home.stray.onSmash = () => {
+      this.rig.shake(0.6);
+    };
     this.home.carve(this.steps());
-    this.bay.pickups.clear(p => this.home.mouth(p));
+    this.bay.pickups.clear(p => this.home.idle(p));
     this.fsm.leave(STATE.PLAYING);
     this.belowSigns();
     this.ghost.begin(false);
@@ -1975,6 +2102,52 @@ export class GameManager {
       s.gorge.nod = 0;
     }
   }
+  /** The fox's wood, through the hole in the sky at home, or on from an act it was brought to before. Nothing is timed but how long you take, and the run you may have
+      waiting in Skyhenge is left as it is. */
+  intoWood(act = 0) {
+    if (!this.primed || !this.progress.home) return;
+    this.audio.unlock();
+    this.audio.suspend(false);
+    this.reset();
+    if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
+    this.level = 'foxwood';
+    this.checkpoint = null;
+    this.stage = 'wood';
+    this.time = 0;
+    this.crystals.clear(CRYSTALS.map((_, i) => i));
+    this.bay.pickups.clear(() => true);
+    this.world.wood ??= new Wood(this.world);
+    if (!this.fox) {
+      this.fox = new Ninetail(this.scene, this.world.wood, this.fx, this.audio, this.drones);
+      this.fox.onMove = (m, first) => this.foxMoves(m, first);
+      this.fox.onOpen = why => this.foxOpen(why);
+      this.fox.onTouch = (dmg, nx, ny, nz) => this.foxTouch(dmg, nx, ny, nz);
+      this.targets.push(...this.fox.targets);
+      this.ahead(this.scene);
+    }
+    this.eclipse = this.eclipseTo = 1;
+    this.world.wood.begin();
+    this.fox.begin(act);
+    this.carried = act > 0;
+    this.skiff.reset(WOOD.x + EDGE.x, WOOD.z + EDGE.z, EDGE.yaw);
+    this.skiff.pos.y = this.skiff.mark.y = WOOD.y + EDGE.y;
+    this.fsm.leave(STATE.PLAYING);
+    this.belowSigns();
+    this.ghost.begin(false);
+    this.rig.blend = 1;
+    this.rig.snap = true;
+    this.rig.yaw = this.inp.yaw = EDGE.yaw;
+    this.rig.pitch = this.inp.pitch = -0.08;
+    this.hud.reset();
+    this.hud.count(0);
+    this.mouse = false;
+    this.last = performance.now();
+    this.cursor.x = this.cursor.y = 0;
+    this.holdMouse();
+    this.haze = 1; // out of the white of the break
+    this.tipT = 0;
+    this.face.at = this.face.last = null;
+  }
   /** Seconds until the sentinel you can practise on is back. */
   private sparT = 0;
   /** Everything that only happens at home. */
@@ -1987,6 +2160,7 @@ export class GameManager {
       d.reset({ pos: SPAR_AT });
       this.sparT = 6;
     }
+    if (d && this.home.stray.leading && d.state === 'patrol') d.cool = Math.max(d.cool, 2); // it lets you follow the fox in peace
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) k === this.ship ? this.reskin() : this.trade(k);
     if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
@@ -1994,13 +2168,22 @@ export class GameManager {
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
+    // under the clouds there are no portals to name, only the ways back up
+    const { pos } = this.skiff,
+      crater = Math.hypot(pos.x - DRAFT.x, pos.z - DRAFT.z);
+    const by = this.keeper.settled && this.keeper.pos.distanceTo(pos) < 85 && pos.y < CFG.seaY === this.keeper.pos.y < CFG.seaY ? this.keeper.news : '';
+    if (by && pos.y < CFG.seaY) return by;
+    if (pos.y < CFG.seaY) return this.world.peak.inside(pos.x, pos.y, pos.z, 6) < 0 && this.world.airways?.near(pos, 70) ? 'The volcano: fly in and it carries you up' : this.world.chimneys?.near(pos, 60) ? 'A vent: fly over it and it lifts you' : '';
+    if (crater < 50 && pos.y < 60 && this.rig.aim.y < -0.45) return 'The volcano: dive in to go down to the lava';
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
-    if (!s) return '';
+    if (!s) return by;
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
+    if ('mirror' in s) return 'Fly through the mirror to let the fox out';
+    if ('crack' in s) return 'A crack in the sky: fly in after the fox';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
       const { name, relic } = CHASSIS_CONFIGS[s.ship],
-        by = LEVELS.find(l => l.wins === s.ship && !l.aside)?.id;
+        by = LEVELS.find(l => l.wins === s.ship)?.id;
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
       return s.won ? `Fly through the ${name} to take it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
@@ -2093,8 +2276,8 @@ export class GameManager {
     this.time = CFG.time;
     s.hull = s.st.hull;
     s.boost = s.st.cell;
-    // the first sight of the dragon in its chains, and what the run is about
-    this.hud.toast('*Break the crystals* to set it free');
+    // the first sight of the dragon in its chains, which speaks for itself, and what to do next
+    this.hud.toast('*Break the crystals* in the canyon');
     this.tipT = this.tipped.has(this.ship) ? 0 : 6;
     this.tipped.add(this.ship);
     this.belowSigns();
@@ -2178,7 +2361,7 @@ export class GameManager {
       here = this.stage === 'home';
     getEl('again1').hidden = here;
     getEl('leave1').hidden = here || TRIAL || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the race again.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the race again.`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2192,7 +2375,7 @@ export class GameManager {
     getEl('quit').textContent = c ? 'Save and quit' : 'Main menu';
     this.audio.suspend(true);
     this.keys.clear();
-    this.mouse = false;
+    this.mouse = this.bombHeld = false;
     getEl('resume').focus({ preventScroll: true });
   }
   resume() {
@@ -2278,7 +2461,7 @@ export class GameManager {
         R = 0.4 + k * 1.5;
       this.fx.spark(p.x + Math.cos(a) * R, lerp(CFG.lavaY + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
     }
-    if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull');
+    if (!this.lavaTold && !s.whole) this.hud.toast('Too low. The lava burns your hull');
     this.lavaTold = true;
   }
   /** Flying through a waterfall: it slaps the hull down and takes a little speed, the ship shelters the water below it so a gap
@@ -2389,23 +2572,130 @@ export class GameManager {
       this.audio.strain();
     }
   }
-  /** A plug goes: slabs of it fly (vents.ts), with a burst of fire, a ring over the ground and a shake that fades with distance. */
+  /** The fox is hit, or one of its echoes. */
+  foxHit(c: FoxMark, dmg: number, blast = false) {
+    const fox = this.fox!,
+      was = fox.mode,
+      got = fox.hurt(c, dmg, blast);
+    this.hud.mark(got === 'glance' ? 'soft' : got === 'hit' ? '' : 'kill');
+    this.score += got === 'glance' ? 5 : 25;
+    if (got !== 'glance' || Math.random() < 0.3) this.audio.tick();
+    if (was === 'sit') return;
+    if (got === 'act') {
+      this.audio.howl();
+      this.audio.stagger();
+      this.hitstop = CFG.hitstop * 2;
+      this.rig.shake(0.7);
+      this.wave(c.pos, 1);
+      this.earn(800);
+      this.pay(PAY.part, c.pos);
+      this.fuel();
+      const s = this.skiff;
+      s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.25);
+      this.addFlow(1, `${fox.left * 3} TAILS LEFT`);
+    } else if (got === 'dead') this.caught();
+  }
+  /** What the fox does, as you hear it, and a word about each new thing the first time. */
+  private foxMoves(m: FoxMove, first: boolean) {
+    const { x, z } = this.fox!.pos;
+    if (m === 'bow') {
+      this.audio.yip(x, z);
+      this.audio.dread = true;
+      getEl('bossName').textContent = 'The Ninetail';
+      getEl('boss').classList.add('on', 'three');
+    } else if (m === 'crouch' || m === 'lap') this.audio.yip(x, z);
+    else if (m === 'pounce') this.audio.leap(x, z);
+    else if (m === 'storm') this.audio.swirl();
+    else if (m === 'three') this.audio.riven(x, z, 1.2);
+    if (!first) return;
+    const say: Partial<Record<FoxMove, string>> = {
+      crouch: 'It is about to leap. *Slip past it, close*, and it falls',
+      fan: `Here come its tails. *${this.skiff.st.trickName}* sends them back`,
+      storm: '*Get clear* of the storm. It falls when the storm is over',
+      three: 'Only one is real. *Shoot the one that leaves light behind it*',
+      lap: 'It runs. *After it*',
+    };
+    if (say[m]) this.hud.toast(say[m]);
+  }
+  private foxOpen(why: 'leap' | 'storm' | 'back' | 'found' | 'lap') {
+    this.audio.stagger();
+    this.hitstop = CFG.hitstop;
+    this.rig.shake(0.3);
+    this.wave(this.fox!.pos, 0.6);
+    this.addFlow(1, { leap: 'CLOSE CALL', storm: 'IT IS SPENT', back: 'SENT BACK', found: 'FOUND IT', lap: 'CAUGHT IT' }[why]);
+    this.earn(200);
+    const s = this.skiff;
+    s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.1); // there are no rings here to patch it up
+    // bring it into view, if it has gone by
+    this.face.at = this.fox!.pos;
+    this.face.last = this.fox!.pos;
+    this.face.t = FACE.time;
+  }
+  /** It runs into you, or you into it. */
+  private foxTouch(dmg: number, nx: number, ny: number, nz: number) {
+    const s = this.skiff;
+    if (s.phased) return false;
+    if (!dmg) {
+      this.shove(nx, ny, nz, 0.4, 0.3);
+      return false;
+    }
+    if (s.safe > 0 || this.plated(_v3.set(nx, ny, nz)) || !s.damage(dmg, nx, nz)) return false;
+    s.vel.addScaledVector(_v3.set(nx, ny, nz), 26);
+    this.audio.zap();
+    this.rig.shake(0.5);
+    return true;
+  }
+  /** It gives in: it comes over, sits down, and bows. */
+  private caught() {
+    const fox = this.fox!;
+    this.fsm.to(STATE.FINALE);
+    this.winT = 0;
+    this.rig.endT = 0;
+    this.scale = 0.3;
+    this.lock = null;
+    this.audio.stagger();
+    this.audio.howl();
+    this.audio.fanfare();
+    this.audio.slow(true);
+    this.audio.dread = false;
+    this.rig.shake(0.8);
+    this.wave(fox.pos, 1.4);
+    getEl('boss').classList.remove('on');
+    this.earn(2000);
+    this.pay(PAY.titan, fox.pos);
+    this.score += Math.round(this.skiff.hull * 10);
+    this.earned = this.locker.earn(this.ship);
+    this.oldBest = this.progress.time('foxwood');
+    if (this.progress.beat('foxwood', this.carried ? null : this.elapsed)) this.won = 'shard';
+    getEl('coda').textContent = 'The fox follows you home.';
+  }
+  /** A plug goes: slabs of it fly, with a burst of fire, a ring over the ground and a shake that fades with distance. The volcano's door
+      blows outward, and then its crater blows, up into the sky, biggest of all. */
   ventBlown(v: Vent) {
-    const { x, y, z, r } = v,
+    const { x, y, z, r, way } = v,
+      crater = v === this.world.airways?.mouth,
       far = this.skiff.pos.distanceTo(_nose.set(x, y, z));
     this.audio.vent(x, z);
-    this.rig.shake(clamp(1.1 - far / 170, 0.12, 0.8));
-    this.fx.flash(x, y + 6, z, 26, 0.35, 3.2, 1.3, 0.3);
-    this.fx.shock(x, y + 2, z, r * 3.2, 0.9, 2.4, 0.9, 0.25);
-    const n = far < 220 ? 46 : 16;
+    this.rig.shake(clamp(1.1 - far / 170, crater ? 0.6 : 0.12, 0.8));
+    this.fx.flash(x, y + 6, z, crater ? 60 : 26, crater ? 0.6 : 0.35, 3.2, 1.3, 0.3);
+    if (crater) for (const [up, R] of [[24, 130], [60, 80]]) this.fx.shock(x, y + up, z, R, 1.6, 2.4, 0.9, 0.25);
+    else this.fx.shock(x + (way?.x ?? 0) * 8, y + 2, z + (way?.z ?? 0) * 8, r * 3.2, 0.9, 2.4, 0.9, 0.25);
+    const n = crater ? 80 : far < 220 ? 46 : 16;
     for (let i = 0; i < n; i++) {
       const a = rand(TAU),
         s = rand(4, 26);
-      this.fx.spark(x + Math.cos(a) * r * 0.7, y + 1, z + Math.sin(a) * r * 0.7, Math.cos(a) * s, rand(26, 74), Math.sin(a) * s, rand(0.7, 1.7), rand(0.2, 0.5), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
+      if (way) {
+        // sideways out of the mountain
+        const q = rand(26, 74);
+        this.fx.spark(x - way.z * Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, z + way.x * Math.cos(a) * r * 0.7, way.x * q - way.z * Math.cos(a) * s, rand(0, 20) + Math.sin(a) * s, way.z * q + way.x * Math.cos(a) * s, rand(0.7, 1.7), rand(0.2, 0.5), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
+        if (i % 4 === 0) this.fx.puff(x - way.z * Math.cos(a) * r, y + Math.sin(a) * r, z + way.x * Math.cos(a) * r, way.x * 14, rand(2, 9), way.z * 14, rand(1, 1.9), rand(4, 7), 0.16, 0.1, 0.1);
+        continue;
+      }
+      this.fx.spark(x + Math.cos(a) * r * 0.7, y + 1, z + Math.sin(a) * r * 0.7, Math.cos(a) * s, rand(26, 74) * (crater ? 1.4 : 1), Math.sin(a) * s, rand(0.7, 1.7) * (crater ? 1.6 : 1), rand(0.2, 0.5) * (crater ? 2.2 : 1), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
       if (i % 4 === 0) this.fx.puff(x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 13, rand(4, 12), Math.sin(a) * 13, rand(1, 1.9), rand(3, 5.5), 0.16, 0.1, 0.1);
     }
   }
-  /** The freed Dragon is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
+  /** The freed Dragon is gone up through the cloud layer: the clouds tear open, and the second half begins. */
   keeperDown() {
     const h = this.keeper.pos,
       s = this.skiff;
@@ -2416,17 +2706,17 @@ export class GameManager {
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
     s.boost = s.st.cell;
     this.world.seal(false);
-    this.world.airways?.release(h);
+    this.world.chimneys?.release(_nose.set(DRAFT.x, 0, DRAFT.z)); // one after another, outward from the mountain
     this.crystals.wake(2);
     this.drones.wake();
     this.hud.count(this.crystals.left);
     this.mark();
     this.fx.flash(h.x, h.y, h.z, 40, 0.4, 3.4, 1.8, 0.7);
-    for (const d of this.world.drafts) this.fx.shock(d.x, CFG.seaY - 4, d.z, 46, 1.8, 0.9, 1.9, 1.8);
+    this.fx.shock(h.x, CFG.seaY - 4, h.z, 46, 1.8, 0.9, 1.9, 1.8);
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('The clouds are open. *Ride a vent up* to the last crystals');
+    this.hud.toast('The volcano is awake. *Ride a vent up* to the last crystals');
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -2531,6 +2821,7 @@ export class GameManager {
   }
   win() {
     this.fsm.to(STATE.FINALE);
+    getEl('coda').textContent = `The sky has its ${NICK.keeper} back.`;
     this.winT = 0;
     this.rig.endT = 0;
     this.scale = 0.1;
@@ -2580,12 +2871,23 @@ export class GameManager {
       n = this.stage === 'canyon' ? CANYON - left : this.stage === 'keeper' ? CANYON : total - left,
       won = why === 'win',
       old = won ? this.oldBest : this.best.time,
+      kept = this.stage === 'wood' ? this.progress.time('foxwood') : this.best.time,
       fmt = fmtTime,
-      boss = this.stage === 'warden';
-    getEl('sHead').textContent = won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
+      boss = this.stage === 'warden',
+      wood = this.stage === 'wood';
+    getEl('sHead').textContent = wood ? (won ? 'You caught the fox' : 'Skiff lost') : won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
     const m = won && this.medal,
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
-    getEl('sSay').textContent = won
+    getEl('sSay').textContent = wood
+      ? won
+        ? [
+            this.won ? 'You won the Shard. It is waiting with your other ships at home.' : this.carried ? 'Win it in one go to set a best time.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`,
+            this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : `It had ${this.fox!.left * 3} of its nine tails left. Slip past its leap, close, and hit it while it is down.`
+      : won
       ? [
           this.carried
             ? 'Fly it all in one go to set a best time.'
@@ -2613,16 +2915,15 @@ export class GameManager {
               : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
     const rows: [string, string | number, boolean?][] = [
       ['Time', fmt(used)],
-      ['Crystals', `${n} of ${total}`],
-      ['Enemies down', this.drones.kills + this.foes.kills],
+      ...(wood ? [] : ([['Crystals', `${n} of ${total}`], ['Enemies down', this.drones.kills + this.foes.kills]] as [string, string | number][])),
       ['Shots returned', this.drones.deflects],
-      ['Rings', this.ringsHit],
+      ...(wood ? [] : ([['Rings', this.ringsHit]] as [string, number][])),
       ['Peak Flow', this.flowPeak + '×'],
       ['Accuracy', this.shots ? Math.round(Math.min(1, this.hits / this.shots) * 100) + '%' : '0%'],
       ['Hull', Math.round((this.skiff.hull / this.skiff.st.hull) * 100) + '%'],
       ['Runes', '+' + this.runesRun],
     ];
-    if (this.best.time !== null) rows.splice(1, 0, ['Best clear', fmt(this.best.time)]);
+    if (kept !== null) rows.splice(1, 0, ['Best clear', fmt(kept)]);
     getEl('sRows').replaceChildren(
       ...rows.concat([['Score', this.score.toLocaleString('en-US'), true]]).flatMap(([a, b, big]) => {
         const x = document.createElement('span'),
@@ -2640,18 +2941,19 @@ export class GameManager {
     getEl('summary').classList.toggle('won', !!m);
     getEl('wear').hidden = !won || !this.earned || this.locker.of(this.ship) === 'relic'; // nothing to offer if it is on already
     getEl('wear').textContent = `Wear ${this.skiff.st.relic}`;
-    getEl('carry').hidden = !this.checkpoint || won;
+    const on = wood ? !!this.fox?.act : !!this.checkpoint;
+    getEl('carry').hidden = !on || won;
     const at = this.checkpoint?.at;
-    getEl('carry').querySelector('span')!.textContent =
+    getEl('carry').querySelector('span')!.textContent = wood ? ` with ${this.fox!.left * 3} tails left` :
       at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
     getEl('fly').hidden = !this.progress.home;
     getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.won !== null; // the first time, there is a home to see
-    getEl('again2').classList.toggle('main', !this.checkpoint && !won);
+    getEl('again2').classList.toggle('main', !on && !won);
     const canyon = this.canyonTime,
       legs: LegTimes = canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
-    this.offerPost({ id: runId(), score: this.score, time: won ? used : null, chassis: this.ship, legs });
+    this.offerPost({ id: runId(), score: this.score, time: won && !wood ? used : null, chassis: this.ship, legs });
     this.fsm.to(STATE.SUMMARY);
     getEl('boss').classList.remove('on');
   }
@@ -2729,6 +3031,8 @@ export class GameManager {
   earn(n: number) {
     this.score += n * this.flow;
   }
+  /** The last cut the Shard made in the picture: where, how far, how old, for how long and how deep. */
+  private readonly flaw = { p: new THREE.Vector3(), r: 1, t: 9, dur: 1, k: 0 };
   /** Tells the grade pass where a black hole or a little sun is on screen, so the picture bends round the one and the
       air shimmers round the other. Neither shows through rock. */
   bend(rdt: number) {
@@ -2754,6 +3058,25 @@ export class GameManager {
     lens.w = hole ? hole.lens * this.seen.x * (CALM && hole.lens < 0 ? 0 : 1) : 0;
     this.seen.y = sun ? damp(this.seen.y, see(sun.pos, sun.reach, haze), 18, rdt) : 0;
     haze.w = sun && !CALM ? sun.haze * this.seen.y : 0;
+    // the Shard's broken sky, or failing that a cut of its own that is still closing
+    const w = f.uFlaw.value as THREE.Vector4,
+      cuts = f.uCuts.value as THREE.Vector2,
+      flaw = this.flaw,
+      rift = this.bay.bombs.items.find(b => b.life > 0 && b.kind === 'rift' && b.well > 0);
+    flaw.t += rdt;
+    let k = 0;
+    if (rift) k = (this.bay.wild ? 0.06 : 0.12) * smooth(0, 0.12, CFG.riftTime - rift.well) * (1 + 0.9 * smooth(CFG.riftShut, 0, rift.well));
+    else if (flaw.t < flaw.dur) k = flaw.k * (1 - flaw.t / flaw.dur);
+    w.w = 0;
+    if (k > 0) {
+      const p = rift ? rift.p : flaw.p,
+        r = rift ? this.up('gap') * wider(rift.n) : flaw.r;
+      _v1.copy(p).project(cam);
+      if (_v1.z < 1) w.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, Math.min(r / (cam.position.distanceTo(p) * half), 0.42), rift && !this.world.sight(cam.position, p) ? 0 : k);
+      // the cuts jump about while it lasts, unless motion is to be kept down
+      cuts.set(CALM ? 3 : 3 + (Math.floor((rift ? CFG.riftTime - rift.well : flaw.t) * 11) % 9) * 0.731, rift ? 1 : 0);
+      if (CALM) w.w *= 0.3;
+    }
     f.uHot.value = (f.uHot.value + rdt) % 600;
   }
   wave(p: THREE.Vector3, k: number) {
@@ -2843,6 +3166,11 @@ export class GameManager {
   }
   strike(c: Target, x: number, y: number, z: number, nx: number, nz: number, dmg = 1) {
     if (c.kind === 'gong') return this.ring(c, x, y, z, nx, nz, dmg);
+    if (c.kind === 'fox') {
+      this.fx.hit(x, y, z, nx, nz, 1.6, 1.3, 2.8);
+      this.foxHit(c, dmg);
+      return;
+    }
     this.hud.mark(c.sh > 0 ? 'soft' : (c.kind === 'crystal' || c.kind === 'node') && c.cracked ? 'kill' : '');
     if (c.kind === 'core') {
       this.fx.hit(x, y, z, nx, nz, 4, 1.8, 0.6);
@@ -2971,7 +3299,7 @@ export class GameManager {
           go = true;
           break;
         }
-    if (!go)
+    if (!go && !this.world.calmed)
       for (const g of this.world.gates) {
         const dx = s.pos.x - g.x,
           dz = s.pos.z - g.z,
@@ -3019,6 +3347,14 @@ export class GameManager {
       this.coreHit(dmg);
       return;
     } // stagger doubles damage, so the first return lands in full
+    if (t.kind === 'fox') {
+      this.fx.blast(o.p.x, o.p.y, o.p.z, 0, 0, true);
+      this.fx.flash(o.p.x, o.p.y, o.p.z, 12, 0.18, 1.4, 1.1, 2.6);
+      this.earn(300);
+      this.fox!.returned();
+      this.foxHit(t, 12);
+      return;
+    }
     if (t.kind === 'part') {
       this.keeper.stun = 2;
       this.fx.blast(o.p.x, o.p.y, o.p.z, 0, 0, true);
@@ -3047,6 +3383,7 @@ export class GameManager {
       L = len(o.v.x, o.v.z) || 1;
     this.fx.shock(o.p.x, o.p.y, o.p.z, 8, 0.3, 2.8, 1, 0.3, false);
     this.fx.flash(o.p.x, o.p.y, o.p.z, 7, 0.16, 2.8, 1.2, 0.4);
+    if (o.look === 'kit') this.fox?.fire.bite(s.pos, o.v, 3.6, [1.7, 0.6, 0.12]);
     if (this.plated(o.v)) return;
     if (s.damage(o.dmg, o.v.x / L, o.v.z / L)) {
       s.vel.x += (o.v.x / L) * 12;
@@ -3147,6 +3484,72 @@ export class GameManager {
         this.fx.spark(_v2.x, _v2.y, _v2.z, 0, 0, 0, 0.12, 0.16, 3, 2.1, 0.6, 0, 0);
       }
     }
+  }
+  /** The Shard let go of its fall and slammed shut: a blow to everything near it. `k` is how far apart it had come. */
+  snapped(k: number, plunged: boolean) {
+    const s = this.skiff,
+      p = s.pos,
+      more = plunged ? CFG.snapPlunge : 1,
+      R = (CFG.snapReach[0] + CFG.snapReach[1] * k) * more * this.up('slam'),
+      dmg = (CFG.snapDmg[0] + CFG.snapDmg[1] * k) * more;
+    this.audio.snap(k, plunged);
+    this.rig.shake((0.1 + 0.16 * k) * more);
+    this.rig.punch(2 + 2 * k);
+    // the air it stopped in is cut right across, the picture with it, and grit jumps in after the pieces
+    this.bay.salvo.cleave(p, R * 0.7, 4 + Math.round(k * 3) + (plunged ? 3 : 0), 0.26 + 0.1 * k);
+    this.slash(p, R * 0.8, 0.24 + 0.1 * k, (0.05 + 0.06 * k) * more);
+    for (let i = 0; i < 14; i++) {
+      const a = rand(TAU),
+        u = rand(-1, 1),
+        h = Math.sqrt(1 - u * u),
+        far = rand(3, 5);
+      this.fx.spark(p.x + Math.cos(a) * h * far, p.y + u * far, p.z + Math.sin(a) * h * far, -Math.cos(a) * h * far * 9, -u * far * 9, -Math.sin(a) * h * far * 9, 0.1, 0.12, 2.4, 2, 2.6, 0, 0);
+    }
+    let struck = 0;
+    for (const c of this.targets) {
+      if (!c.alive || c.pos.distanceTo(p) - Math.sqrt(reachOf(c)) > R) continue;
+      struck++;
+      this.shotDir.copy(c.pos).sub(p).normalize();
+      if (isFoe(c) && c.kind !== 'turret') c.vel.addScaledVector(this.shotDir, 26 * more);
+      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, dmg);
+    }
+    for (const q of this.bay.barrels) if (q.alive && q.p.distanceTo(p) < R) this.bay.light(q, 0.12);
+    for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < R) this.chip(h, dmg);
+    if (struck) this.hitstop = CFG.hitstop;
+  }
+  /** The Shard's Space move: it is a storm of its own pieces for a moment (shard.ts), and they cut whatever is near. */
+  swirled() {
+    const p = this.skiff.pos,
+      R = CFG.swirlReach;
+    this.audio.swirl();
+    this.bay.salvo.cleave(p, R * 0.6, 5, 0.34);
+    this.slash(p, R * 0.75, 0.3, 0.05);
+    for (const c of this.targets) {
+      if (!c.alive || c.pos.distanceTo(p) - Math.sqrt(reachOf(c)) > R) continue;
+      this.shotDir.copy(c.pos).sub(p).normalize();
+      if (isFoe(c) && c.kind !== 'turret') c.vel.addScaledVector(this.shotDir, 18);
+      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, CFG.swirlDmg);
+    }
+  }
+  /** Cuts the picture itself up round `p` for a moment, as far as `r`. `k` is how far the slices slide. */
+  slash(p: THREE.Vector3, r: number, dur: number, k: number) {
+    const f = this.flaw;
+    f.p.copy(p);
+    f.r = r;
+    f.t = 0;
+    f.dur = dur;
+    f.k = k;
+  }
+  slipped(o: PlasmaOrb) {
+    this.audio.slip(o.p.x, o.p.z);
+    this.bay.salvo.cleave(o.p, 1.6, 2, 0.2);
+  }
+  /** A piece the Shard threw has done its work, or gone as far as it can: it turns round and flies back to the ship. */
+  private homeward(b: Bolt, last: Target | null) {
+    b.back = true;
+    b.life = 3;
+    b.t = null;
+    b.last = last;
   }
   /** One caught shot let go. */
   slung(o: PlasmaOrb) {
@@ -3340,7 +3743,7 @@ export class GameManager {
       const d = _aim.length();
       if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q < bs) {
         bs = q;
@@ -3354,7 +3757,7 @@ export class GameManager {
     const t = this.lock;
     if (t) {
       out.copy(t.pos);
-      if (isFoe(t) || t.kind === 'sand') out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
+      if (runs(t)) out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
     } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, 110));
     return out.sub(m).normalize();
   }
@@ -3431,8 +3834,12 @@ export class GameManager {
     if (stitch && ++s.run % row) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
       twin = st.gun === 'pulse' ? this.up('twin') : 0,
+      piece = st.gun === 'piece',
+      wild = piece && this.skinOn === 'relic', // as the fox it throws foxes
+      lean = rand(-0.7, 0.7),
       t = st.tint;
-    for (let k = 0, n = scatter ? this.up('pellets') : twin && ++this.twinN % twin === 0 ? 2 : 1; k < n; k++) {
+    // the Shard throws two pieces of itself at once, which swing out to either side and cross at what they are thrown at
+    for (let k = 0, n = scatter ? this.up('pellets') : piece ? 2 : twin && ++this.twinN % twin === 0 ? 2 : 1; k < n; k++) {
       const m = stitch ? _wing : s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
       if (stitch) {
         // the Needle fires in runs, one needle after another along its wings and the next run back the other way. They
@@ -3446,7 +3853,8 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
+      const b = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over, piece ? this.up('cuts') : 1, wild ? 'kit' : undefined);
+      if (piece) b.roll = lean + k * Math.PI;
       this.shots++;
       if (scatter) {
         // tongues of fire out of the barrels, thrown far enough to be seen past the hull
@@ -3476,6 +3884,8 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
+    else if (wild) this.audio.kits();
+    else if (st.gun === 'piece') this.audio.piece();
     else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
@@ -3708,6 +4118,15 @@ export class GameManager {
     this.rig.shake(0.05 + k * 0.16);
     this.audio.lance(k);
   }
+  /** The bomb button went down, on any controls. Nothing leaves the ship yet: until it comes up the player can turn the view. */
+  holdBomb() {
+    this.bombHeld = this.fsm.inControl;
+  }
+  /** And came up again, which throws it. A press that a pause or a restart came between is forgotten. */
+  letBombGo() {
+    if (this.bombHeld && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+    this.bombHeld = false;
+  }
   /* energy bomb: free on a cooldown. A throw takes every stored charge with it, each making it bigger, and with a charge in
      store there is no need to wait */
   bomb() {
@@ -3744,6 +4163,7 @@ export class GameManager {
     else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
     else if (kind === 'seam')
       for (let i = 0; i < 12; i++) this.fx.spark(x, y, z, _aim.x * i * 9, _aim.y * i * 9, _aim.z * i * 9, 0.16, 0.14, r, g, b, 0, 0);
+    else if (kind === 'rift') this.bay.salvo.tear(_nose, _aim, 2.2, 0, 0.26);
     else if (kind === 'storm')
       for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
     else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
@@ -3762,6 +4182,7 @@ export class GameManager {
       }
       if (b.well > 0) {
         if (b.kind === 'sun') this.shine(b, dt);
+        else if (b.kind === 'rift') this.broken(b, dt);
         else this.drag(b, dt);
         continue;
       }
@@ -3784,7 +4205,16 @@ export class GameManager {
             hit = true;
             break;
           }
-      if (hit && (b.kind === 'well' || b.kind === 'sun')) {
+      if (hit && b.kind === 'rift') {
+        b.well = CFG.riftTime;
+        this.audio.riven(x, z, b.well);
+        if (this.bay.wild) {
+          this.audio.call(x, z);
+          this.bay.hunt(b, this.camera.position);
+        }
+        b.life = 9;
+        b.v.set(0, 0, 0);
+      } else if (hit && (b.kind === 'well' || b.kind === 'sun')) {
         b.well = b.kind === 'sun' ? this.up('burn') : CFG.wellTime + CFG.wellLonger * b.n;
         b.life = 9;
         b.v.set(0, 0, 0);
@@ -3986,6 +4416,24 @@ export class GameManager {
     );
     if (b.well <= 0) this.explode(b);
   }
+  /** The Shard's bomb: the sky is in pieces round where it landed. Nothing inside gets away and no shot lives there. Then it
+      slams shut, dragging them all to the middle. */
+  broken(b: Bomb, dt: number) {
+    const R = this.up('gap') * wider(b.n);
+    b.well -= dt;
+    b.age += dt;
+    const shut = b.well < CFG.riftShut;
+    for (const c of this.targets) {
+      if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.kind === 'turret') continue;
+      const D = _v1.copy(c.pos).sub(b.p).length();
+      if (D > R) continue;
+      if (isFoe(c)) c.vel.multiplyScalar(Math.exp(-14 * dt));
+      if (D > R * 0.8) c.pos.addScaledVector(_v1, (R * 0.8) / D - 1);
+      else if (shut) c.pos.addScaledVector(_v1, Math.exp(-7 * dt) - 1);
+    }
+    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && o.p.distanceTo(b.p) < R) this.drones.fizz(o);
+    if (b.well <= 0) this.explode(b);
+  }
   /** The Orrery's little sun: burns everything close to it until it goes out with a bang. */
   shine(b: Bomb, dt: number) {
     const R = 21 * wider(b.n),
@@ -4058,7 +4506,7 @@ export class GameManager {
   explode(b: Bomb) {
     this.bay.douse(b, true);
     const big = wider(b.n),
-      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
+      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'rift' ? (1.28 * this.up('gap')) / CFG.bombBlast : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
@@ -4165,6 +4613,10 @@ export class GameManager {
       this.ring(c, c.pos.x, c.pos.y, c.pos.z, 0, 0, (full ? 12 : 6) * harder(n));
       return !c.alive;
     }
+    if (c.kind === 'fox') {
+      this.foxHit(c, (full ? 24 : 12) * harder(n), true);
+      return !c.alive;
+    }
     if (c.kind === 'core') {
       this.hud.mark('kill');
       this.score += 400;
@@ -4235,20 +4687,35 @@ export class GameManager {
     this.earn(100);
   }
   stepBolts(dt: number) {
+    let out = 0;
     for (const b of this.bolts.pool.items) {
       if (b.life <= 0) continue;
       b.life -= dt;
+      const piece = b.gun === 'piece';
+      if (piece) {
+        out++;
+        if (b.back) {
+          // back to the ship, through anything, and faster than the ship can run from it
+          const far = _v1.copy(this.skiff.pos).sub(b.p).length();
+          if (far < 5 || b.life <= 0) {
+            b.life = 0;
+            this.audio.caught();
+            continue;
+          }
+          b.v.lerp(_v1.multiplyScalar((CFG.pieceHome + this.skiff.speed) / far), 1 - Math.exp(-(9 + (3 - b.life) * 14) * dt));
+        } else if (b.life <= 0) this.homeward(b, null);
+      }
       if (b.t && b.t.alive) {
         const sp = b.v.length();
         _v1.copy(b.t.pos);
-        if (isFoe(b.t)) _v1.addScaledVector(b.t.vel, b.p.distanceTo(b.t.pos) / sp);
+        if (runs(b.t)) _v1.addScaledVector(b.t.vel, b.p.distanceTo(b.t.pos) / sp);
         _v1.sub(b.p).normalize().multiplyScalar(sp);
         b.v.lerp(_v1, 1 - Math.exp(-(isFoe(b.t) ? 13 : 7) * dt)).setLength(sp);
       }
       const ax = b.p.x,
         ay = b.p.y,
         az = b.p.z,
-        L = b.v.length();
+        L = b.v.length() || 1;
       b.p.addScaledVector(b.v, dt);
       const ux = b.v.x / L,
         uy = b.v.y / L,
@@ -4261,29 +4728,44 @@ export class GameManager {
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
           dz = az + uz * t - c.pos.z;
         if (dx * dx + dy * dy + dz * dz < reachOf(c)) {
-          b.life = 0;
-          this.hits++;
+          if (!piece) b.life = 0;
+          if (!b.back && !b.last) this.hits++;
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
+          if (piece) {
+            // it goes right through, and turns round once it has cut all it can
+            b.last = c;
+            _from.set(ax + ux * t, ay + uy * t, az + uz * t);
+            if (b.look === 'kit') {
+              this.audio.nip(c.pos.x, c.pos.z);
+              this.bay.foxfire.bite(_from, this.shotDir, clamp(Math.sqrt(reachOf(c)) * 1.15, 3, 5.5), b.roll % TAU < Math.PI ? [0.15, 1.5, 2.2] : [2.2, 0.25, 1.3]);
+              for (let i = 0; i < 7; i++) this.fx.spark(_from.x, _from.y, _from.z, ux * 10 + rand(-16, 16), rand(-6, 16), uz * 10 + rand(-16, 16), rand(0.3, 0.7), rand(0.12, 0.26), i % 2 ? 2.2 : 0.3, i % 2 ? 0.4 : 1.7, 2.2, -2, 2);
+            } else {
+              this.audio.cut(c.pos.x, c.pos.z);
+              this.bay.salvo.cleave(_from, 2.2, 2, 0.17);
+            }
+            if (!b.back && --b.cuts <= 0) this.homeward(b, c);
+          }
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
           break;
         }
       }
-      if (b.life <= 0) continue;
+      if (b.life <= 0 || b.back) continue;
+      const spent = () => (piece ? this.homeward(b, null) : void (b.life = 0));
       for (const q of this.bay.barrels)
         if (q.alive && q.p.distanceToSquared(b.p) < 4.5) {
           this.bay.light(q, 0.03);
-          b.life = 0;
+          spent();
           break;
         }
       for (const h of this.bay.shells)
-        if (b.life > 0 && h.hp > 0 && h.p.distanceToSquared(b.p) < 11) {
+        if (b.life > 0 && !b.back && h.hp > 0 && h.p.distanceToSquared(b.p) < 11) {
           this.chip(h, b.dmg);
-          b.life = 0;
+          spent();
         }
-      if (b.life <= 0) continue;
+      if (b.life <= 0 || b.back) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z) || this.home.blocks(b.p)) {
-        b.life = 0;
+        spent();
         this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }
@@ -4293,12 +4775,13 @@ export class GameManager {
           dx = ax + ux * t - c.x,
           dz = az + uz * t - c.z;
         if (dx * dx + dz * dz < c.r * c.r * 0.72) {
-          b.life = 0;
+          spent();
           this.fx.hit(ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz);
           break;
         }
       }
     }
+    this.skiff.flung = out;
   }
   contacts() {
     const s = this.skiff,
@@ -4353,7 +4836,7 @@ export class GameManager {
         if (!free) s.damage(8, _aim.x, _aim.z);
       } else this.shove(_aim.x, _aim.y, _aim.z, r - D, 0.4);
     }
-    if (this.keeper.active && !s.phased) {
+    if ((this.keeper.active || this.keeper.settled) && !s.phased) {
       const deep = this.keeper.touch(p, _aim);
       if (deep > 0) this.shove(_aim.x, _aim.y, _aim.z, deep, 0.5);
     }
@@ -4406,14 +4889,14 @@ export class GameManager {
           s.vel.z * 0.5 + rand(-9, 9),
           rand(0.5, 1.2),
           rand(0.12, 0.24),
-          rand(0.12, 0.3),
-          rand(0.3, 0.45),
-          rand(0.1, 0.16),
+          t.leaf?.[0] ?? rand(0.12, 0.3),
+          t.leaf ? t.leaf[1] * rand(0.5, 1.6) : rand(0.3, 0.45),
+          t.leaf?.[2] ?? rand(0.1, 0.16),
           9,
           2.6,
         );
     }
-    for (const r of this.world.rings) {
+    if (!this.world.calmed) for (const r of this.world.rings) {
       const dx = p.x - r.x,
         dz = p.z - r.z,
         side = dx * r.nx + dz * r.nz,
@@ -4438,12 +4921,12 @@ export class GameManager {
     this.ringChain = this.ringT > 0 ? this.ringChain + 1 : 1;
     this.ringT = 9;
     const s = this.skiff;
-    this.addFlow(1.5, this.ringChain > 1 ? `SPEED RING x${this.ringChain}` : 'SPEED RING');
-    this.earn(250);
+    this.addFlow(2, this.ringChain > 1 ? `SPEED RING x${this.ringChain}` : 'SPEED RING');
+    this.earn(400);
     this.rig.shake(0.18);
     this.wave(s.pos, 0.5);
-    s.boost = Math.min(s.st.cell, s.boost + 0.45);
-    s.hull = Math.min(s.st.hull, s.hull + 10);
+    s.boost = Math.min(s.st.cell, s.boost + 0.6); // there are few of them, so each is worth going for
+    s.hull = Math.min(s.st.hull, s.hull + 16);
     s.kick(0.75);
     this.audio.chime(Math.min(this.ringChain - 1, 6));
     const c = Math.cos(r.yaw),
@@ -4485,12 +4968,13 @@ export class GameManager {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
       this.inp.boost = false;
-      this.inp.fire = false;
+      this.inp.fire = this.bombHeld = false;
       this.inp.throttle = alive ? 1 : 0;
     }
     if (playing) {
       if (!this.below) {
-        if (!this.free) this.time -= dt;
+        if (this.stage === 'wood') this.time += dt; // here the clock counts up
+        else if (!this.free) this.time -= dt;
         this.elapsed += dt;
       }
       this.ringT -= dt;
@@ -4501,7 +4985,7 @@ export class GameManager {
       this.flowT -= dt;
       if (this.flowT <= 0 && this.flowPts > 0)
         this.flowPts = Math.max(0, this.flowPts - CFG.flowDrain * dt * (1 + this.flowPts * 0.12));
-      const t = Math.ceil(this.time);
+      const t = this.stage === 'wood' ? 99 : Math.ceil(this.time);
       if (t <= 10 && t < this.lastTick && t > 0) {
         this.lastTick = t;
         if (this.audio.ctx) this.audio.tone('triangle', t <= 3 ? 1174 : 880, t <= 3 ? 1174 : 880, 0.12, 0.12);
@@ -4545,6 +5029,7 @@ export class GameManager {
     this.hazards.update(them);
     this.warden.update(them, s, this, playing);
     this.inTunnel(dt);
+    this.fox?.update(them, s, playing);
     this.keeper.update(them, s, this, playing && !this.sighted);
     this.runes.update(dt, s, p => this.runeIn(p));
     this.souls.update(dt, s, this.onTake || (this.onTake = (o: Soul) => this.take(o)));
@@ -4579,8 +5064,25 @@ export class GameManager {
     }
     if (alive && !s.dead) this.nearMiss();
     const loose = this.keeper.phase === 'leaving';
-    if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
-    this.world.airways?.update(dt, loose, s.pos);
+    const peak = this.world.airways;
+    if (peak && !this.sand?.on) {
+      if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) peak.release();
+      peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : this.stage === 'home' ? DRAFT.low : DRAFT.top);
+      this.world.chimneys?.update(dt, loose, s.pos);
+      this.rig.still += dt;
+      if (peak.rode > 0 && s.pos.y > 14) {
+        // out in the open the view comes level again, and there are the islands
+        peak.rode -= dt;
+        peak.nod += (0.04 - this.rig.pitch) * 1.9 * dt;
+      }
+      if (playing && this.rig.still > 0.5) {
+        // on the way up through it the view looks where the vent goes, until the player turns it
+        const k = smooth(0.5, 1.2, this.rig.still);
+        this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + peak.nod * k, LOOK.down, LOOK.up);
+        this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + peak.bend * k);
+      }
+      peak.nod = peak.bend = 0;
+    }
     this.world.update(dt);
     if (!s.dead) s.pose(dt);
     if (playing) {
@@ -4627,14 +5129,18 @@ export class GameManager {
     }
     if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
       this.ventTold = true;
+      this.hud.toast(`The volcano is blocked. *Free the ${BOSS.keeper}* to open it`);
+    } else if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.chimneys?.plugged(s.pos, 34)) {
+      this.ventTold = true;
       this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
     this.inDesert(dt);
+    if (!this.home.on && this.home.seen) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
       if (s.hull <= 0) this.lose('hull');
-      else if (this.time <= 0) {
+      else if (this.time <= 0 && this.stage !== 'wood') {
         this.time = 0;
         if (!this.souls.pending) this.lose('time');
       }
@@ -4810,6 +5316,10 @@ export class GameManager {
       br: (v: boolean) => {
         for (const e of bombs) e.classList.toggle('ready', v);
       },
+      ba: (v: boolean) => {
+        el.ret.classList.toggle('bombing', v);
+        bombs[0].classList.toggle('down', v); // the thumb button lights up by itself
+      },
       gl: (v: number) => {
         const n = v % 100,
           k = n % 10,
@@ -4836,7 +5346,7 @@ export class GameManager {
                     ][Math.floor(n / 10)];
       },
       hs: (v: string) => {
-        if (self.free) getEl('goal').textContent = v;
+        if (self.free || self.stage === 'wood') getEl('goal').textContent = v;
       },
       bs: (v: boolean) => getEl('boss').classList.toggle('stun', v),
       fl: (v: number) => (el.flow.textContent = v + '×'),
@@ -5038,7 +5548,7 @@ export class GameManager {
           W = self.W,
           H = self.H;
         set('t', Math.round(Math.max(0, self.time) * 10));
-        set('low', self.time < 15);
+        set('low', self.time < 15 && self.stage !== 'wood');
         self.shown =
           self.shown < self.score
             ? Math.min(self.score, self.shown + Math.max(5, Math.ceil((self.score - self.shown) * 0.14)))
@@ -5050,6 +5560,7 @@ export class GameManager {
         const w = self.warden,
           keeper = self.keeper;
         const at = WARDEN_STEPS.indexOf(w.phase);
+        set('hs', self.stage === 'home' ? self.homeSign() : self.stage === 'wood' && self.fox ? self.fox.line : self.stage === 'sand' ? self.sand!.sign() : '');
         set(
           'gl',
           self.stage === 'canyon'
@@ -5062,11 +5573,14 @@ export class GameManager {
                   ? 300 + at * 10 + w.nodesLeft
                   : -1,
         );
-        set('hs', self.stage === 'home' ? self.homeSign() : self.stage === 'sand' ? self.sand!.sign() : '');
         if (keeper.active) {
           set('bh', Math.round(keeper.health * 200));
           set('bn', keeper.platesLeft);
           set('bs', keeper.stun > 0);
+        } else if (self.stage === 'wood' && self.fox) {
+          set('bh', Math.round(self.fox.health * 200));
+          set('bn', self.fox.left);
+          set('bs', self.fox.open);
         } else if (w.active) {
           set('bh', Math.round(w.health * 200));
           set('bn', w.nodesLeft);
@@ -5076,7 +5590,9 @@ export class GameManager {
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.st.trickCool) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
-        set('br', self.bombT <= 0 || self.charges > 0);
+        const ready = self.bombT <= 0 || self.charges > 0;
+        set('br', ready);
+        set('ba', self.bombHeld && ready && self.tunnel.may('bomb'));
         set('fl', self.flow);
         set('ov', self.over);
         set('fm', self.flow >= CFG.flowMax ? 40 : Math.round((self.flowPts % 1) * 40));
@@ -5159,6 +5675,7 @@ export class GameManager {
     this.world.lightAt(this.skiff.pos);
     this.world.followRim(this.camera);
     this.world.dive(this.camera.position.y);
+    this.world.wood?.follow(this.camera.position);
     this.grade.uniforms.uVeil.value = Math.max(this.world.veil(this.camera.position), this.haze);
     this.haze = Math.max(0, this.haze - rdt * 1.1);
     (this.grade.uniforms.uAir.value as THREE.Vector2).set(DEEP.value, HEAT.value);
@@ -5199,16 +5716,16 @@ export class GameManager {
     a.ear.yaw = s.yaw;
     if (!a.ctx) return;
     if (this.sand?.on) return a.falls(0.15 * this.sand.loud(s), 0);
-    let best = this.world.falls[0],
+    let best: Waterfall | undefined,
       bd = 1e9;
-    for (const f of this.world.falls) {
+    for (const f of this.world.water.list) {
       const d = len(f.x - s.pos.x, Math.max(0, f.y - s.pos.y, s.pos.y - f.isl.base), f.z - s.pos.z);
       if (d < bd) {
         bd = d;
         best = f;
       }
     }
-    a.falls(0.16 * smooth(75, 8, bd), a.panOf(best.x, best.z));
+    a.falls(best ? 0.16 * smooth(75, 8, bd) : 0, best ? a.panOf(best.x, best.z) : 0);
   }
   /** How far the picture slid across the screen since the last frame because the camera turned, for the blur of a turn.
       Only the turn counts: the ship sits still in front of the lens, and the lens moving forward is the speed blur's job. */

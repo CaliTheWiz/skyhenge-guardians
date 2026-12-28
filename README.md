@@ -26,6 +26,8 @@ Skyhenge's own is open so far. Fly through a ship to take it, and through its pl
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
 that run. A save from before this keeps every ship and skin.
 
+One ship is not won on the way through the worlds. Something at home knows where it is.
+
 ## Runes and upgrades
 
 Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
@@ -39,7 +41,8 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 | --- | --- |
 | Left stick, right stick | Fly, aim |
 | RT, LT | Fire, boost |
-| RB, LB | Your ship's bomb, your ship's move |
+| RB | Your ship's bomb: hold to aim, let go to throw |
+| LB | Your ship's move |
 | A, B | Straight up, straight down |
 | Y, or click the right stick | Face the next target |
 | Menu | Pause |
@@ -78,9 +81,15 @@ Every push to `main` builds the game and updates the playable link.
 | `src/hammer.ts` | The regular Hammer's hull |
 | `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
+| `src/shard.ts` | The Shard's hull |
+| `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
+| `src/mirror.ts`, `src/stray.ts`, `src/crack.ts` | The broken mirror at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
+| `src/wood.ts`, `src/ninetail.ts` | The broken wood behind it, and the fight with the fox |
+| `src/foxfire.ts`, `src/greatfox.ts` | Foxes made of light: the ones it throws, its jaws and flames, and the great one its bomb calls |
 | `src/entities.ts` | Flight, crystals, drones |
 | `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
+| `src/dragonday.ts` | The day of the freed Sky Dragon at home: what it does, where, and the ways between |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
 | `src/shackles.ts`, `src/serpentfire.ts` | Its shackles and chains, and its fire |
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
@@ -91,7 +100,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/pickups.ts` | Bomb charges, sealed shells and jars of ether |
 | `src/salvo.ts` | How the seekers' ribbons, the burning rock and the lightning look |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
-| `src/vents.ts` | The volcanic vents: their plugs, how they blow, and what rises out of them |
+| `src/peak.ts`, `src/volcano.ts` | The volcano in the middle of the map: its shape, and how it looks, erupts and carries a ship up or down |
+| `src/vents.ts` | The five vents round it, and what its own and the tunnel's are made of: the plug, how it blows, and what rises out |
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |

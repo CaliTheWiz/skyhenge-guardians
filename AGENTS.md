@@ -32,15 +32,16 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
-| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
+| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
+| `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
-| `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
+| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
@@ -60,7 +61,7 @@ decision, never who asked for it or what they said, here and in code comments, c
   shrunken picture looks hazy.
 - `node tests/speed.mjs` prints what each part of a run asks of a phone: triangles, draws and kilobytes sent. Run it before and after
   anything that adds scenery or effects.
-- `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, speed rings and wind columns, close up and
+- `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, and speed rings, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
   to show a change moving.
@@ -77,7 +78,8 @@ decision, never who asked for it or what they said, here and in code comments, c
   is measured.
 - `node tests/fly.mjs` films a ship flown through one fixed routine, from the game's camera or from beside or above it. How a
   hull moves can't be judged from a still picture.
-- `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
+- `flight` moves a ship to the longest open stretch of canyon (`open`) before any check that swings it about at full speed, or it meets a
+  pillar or the volcano and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
 - Enemies wake 2.5 seconds into a run, and one stray shot knocks a coasting ship about. `flight` keeps them asleep while it
@@ -99,8 +101,9 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   one. They are the ones breaking in, and the crystals call enemies to protect themselves.
 - The bosses' names tell half the story, so use them. Lines in play shorten them to the Dragon and the Titan (`NICK`).
 - **No film before the first run.** There was one, up to 23 seconds of the bosses posing for the lens. Whoever opens a game wants to
-  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](#the-way-out)): one line in
-  the dark, and one at the mouth.
+  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](#the-way-out)).
+- **The tutorial tells no story in words.** Its lines teach, and only that; a new player has enough to read. The place tells the
+  story instead: the vault, the shaking mountain, and the Dragon in its chains where the canyon opens. Words about it start with the bosses.
 - The ending is one line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
@@ -123,10 +126,10 @@ thumb slides. BOOST aims the same way, and a quick tap does the ship's special m
 without shooting, and a small faint stick waits there, in the gap above FIRE, because nothing else showed a new player that
 the right thumb steers the view. It is the same stick that follows the thumb, so there is never a second one. It has no word
 on it, and it stays dimmer than everything that can be pressed. The cost is that one thumb can't hold FIRE and BOOST
-together. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
+together. BOMB is aimed the same way, by sliding the finger that holds it. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks every ship, picking each
 from the menu with a real tap.
 
 **Fingers are read from touch events, not pointer events.** A phone's browser sometimes never reports that a finger lifted. With
@@ -186,7 +189,7 @@ purpose:
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
   canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
   the last crystal or boss (see [Saves](#saves)).
-- **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [Volcanic vents](#volcanic-vents)).
+- **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [The volcano](#the-volcano)).
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
@@ -206,10 +209,10 @@ A save's first run starts asleep in a vault under the volcano and comes out thro
 tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
 told is out in about a minute and a half.
 
-- **It stands by itself as the start of the game.** Who chained the Dragon is said while the ship still lies in the dark, and what to do
-  about it at the mouth, with the Dragon in its chains in front of you.
+- **It stands by itself as the start of the game.** The first lesson comes up as soon as the picture has faded in. The mouth opens on the
+  Dragon in its chains, and the line there says only what to do next.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
-  carved stone and the real bosses, and filled the screen just as a player was learning to steer. The line in the dark is enough.
+  carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
   on is shut until then: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
@@ -218,7 +221,9 @@ told is out in about a minute and a half.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
   in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
   same jars, shell, charge, rings and vent as in the canyon, made by the same code, so what is learnt here is true there.
-- **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys.
+- **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys. Two are longer: the rings' says what
+  a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
+  up for five seconds even when the crystal is gone in one, or nobody could read it.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
   never drops under 42% inside. A lesson counts as learnt after 14 to 40 seconds (`wait`) and gives way by itself, the chimney's air
   carries every ship up, and after 14 seconds of getting no further the view is brought round to what is next.
@@ -284,11 +289,12 @@ told is out in about a minute and a half.
   wins. With one level built, the four ships that later levels will win come along with the first win. When a level is added to the
   list, its ship is locked again only in saves that have not beaten it: think about players who already fly it before doing that.
 - **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
-  only that ship, and no skins.
+  only that ship, and no skins. The ships won off the way (`aside`) don't have to be among them.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
+  A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
-- **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
+- **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
   Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
@@ -317,9 +323,18 @@ told is out in about a minute and a half.
   (`WAY`), so nobody has to find it to go on.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
   arrive over the southern shore, with every portal in view.
-- The island furthest back is kept empty.
+- The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
 - **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
+- **Home is the same place as Skyhenge, without what only a run needs** (`calm` in `src/world.ts`). Its islands, old stones, trees, flags, water, light and colors are what
+  make it that place, so home and the level have the same ones, and nothing is added at one that the other does not have. What goes at home is what fills the
+  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. Charges, shells and jars stay only by the gongs (`idle`). What is
+  put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
+  that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
+- **The level has little in the open air as well, so that what is there means something.** The speed rings between islands are one lap round the volcano and two between
+  the crystals in the sky (`LAP`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
+  there is something to fight, or on the way from ring to ring (`shards` in `src/volcano.ts`). Two empty islands that hung in front of portals are gone for good
+  (`GONE`): the map is still dealt with them, because everything else on it is dealt from the same numbers and would move.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.
@@ -327,6 +342,7 @@ told is out in about a minute and a half.
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
   count twice. The creature of every skin that is won circles its ship as a small light. Until then it stands there in dark stone, and you are told how it is won.
 - A ship still to be won stands there in dark stone too (`idols`) and can't be taken.
+- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no stone and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
@@ -355,10 +371,51 @@ told is out in about a minute and a half.
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
   game and never by itself.
 - In test builds the views are painted small, or every test that goes home would wait for them. Add `?fine` to the address for the real size.
+- **The hole the fox breaks is hung with the same sheet**, so that the hidden way in looks as if it belongs with the rings. Three things set it
+  apart: its edge is ragged (`RAGGED`, which `src/crack.ts` hangs its rocks round), toward that edge the picture is still in pieces like a window
+  that has been hit, and round it hangs broken rock in place of a carved ring. Its view is the one that does show its creature: the fight there
+  is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
+
+### The fox, and its wood
+
+`src/mirror.ts` is the glass it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
+
+- **Nothing points to it from afar.** Over the island furthest back hangs a broken mirror (`src/mirror.ts`, `MIRROR` in `src/layout.ts`), which has the
+  sky in it and so nearly goes under in it. Only up close is there a fox in the glass, and none outside it. A line says to fly through once you are near and facing it.
+  The only other hint is on the Shard's page in the menu.
+- **The fox in the glass is the real one**, painted small from its own lens just before the mirror is drawn, and only when that is in the picture and within
+  260 m. It is kept on a layer of its own (`INSIDE`), which no other lens sees. Every piece hangs askew by a different bit, and that alone is what breaks up the
+  picture, so keep the lean small or the fox can't be made out. The place it was struck is up at one side, where the small pieces don't cover its face.
+- **Its cut edges take their light from the sky.** Pale lines round every piece looked drawn on.
+- **Flying through lets it out**: the pieces fly on the way you were going and the fox is out ahead of you. The mirror is turned so that this leads round to the
+  first island and not over the edge of the map. No big flash there: it hid the glass coming apart, which is the thing to see. Left alone, the fox is caught again.
+- **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
+  built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
+- **It only waits on islands that are always there at home**, beside a portal where one stands, so the run shows you round them, climbs to the highest and
+  drops again. `plan` in `src/stray.ts` bends its way round trees and stones and eases it onto each rim. The `fox` test looks at every step, so move an
+  island, a portal or a tree and it will tell you if the fox now runs through it.
+- **The hole stays** (`crack` in the save), so the run is a discovery once and not a toll each time.
+- **The rock round the hole is lit and worn like any other stone.** It was flat dark triangles with a white line down each edge, which looked
+  drawn on beside the rings. What gives it weight is thickness, facets that all face outward, and the same patina as the ruins.
+- **The wood is one place, seen from inside a broken sky**: nine flat pieces of ground with red trees, under a moon in pieces. It is dark blue and violet so that red,
+  gold and the fox's edges stand out. It takes over the map's floor, roof, walls and trees while it is on (`begin`, `end` in `src/wood.ts`),
+  and is only built on the first visit.
+- **An opening has to be earned.** The fox can't be hurt to speak of (`GUARD`) until one of its own moves has failed: a leap slipped past from close by, a storm waited
+  out, a tail sent back, the real one found among three, or being caught up with. So the way to win is to stay close and dodge.
+- **One opening gives only so much** (`ENOUGH`). Otherwise a strong bomb ends a third of the fight at once, and the fight is over before it has shown what it can do.
+- **It fights with the Shard's own moves**, thrown pieces, bursting into a storm, falling apart into more than one, so that winning the ship feels like learning its tricks.
+- **Three tails go out with each third of its health**, outer ones first, and each third adds a move. The number of tails is the health bar you can see on the animal.
+- **Openings mend the hull a little**, because there are no rings here, and a storm that hits doesn't hit again for two seconds. Without those the light ships were
+  dead in under a minute. Aim for two to three minutes with a pilot that aims badly and dodges about half the time, in every ship.
+- **A loss after the first three tails can go on from there.** Such a win counts but sets no time.
+- The clock counts up. There is nothing here to run out of but hull.
+- It isn't killed. It sits down and bows, and from then on it runs about at home.
+- A tree must not look like a ball: leaves are single triangles round a dark heart near the clearing, and coarse clumps far off, which is a third of the triangles.
 
 ### Runes and upgrades
 
-`src/upgrades.ts` has the eighteen upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+`src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
@@ -379,7 +436,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   a controller works it with nothing added to `src/pad.ts` but B to leave.
 - The count of runes shows beside the score only as they come in. The flight screen stays clear.
 - Runes and upgrades belong to the save (`runes`), and a new save starts with none.
-- `npm test -- forge` measures all eighteen, plain and finished. Their sounds have not been heard by anyone yet.
+- `npm test -- forge` measures all twenty-one, plain and finished. Their sounds have not been heard by anyone yet.
 
 ### Lava
 
@@ -407,9 +464,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 
 ### Water, steam and the heat of the canyon
 
-- **Every waterfall falls all the way to the clouds.** The ones on the sky islands used to be 58 m long
-  whatever the island's height, so most ended well above them. None passes through an island on the way. One came down inside a wind column, so `waterfalls` in
-  `src/world.ts` turns a stream like that to the nearest clear side of its island. It does it there, not in `planFalls`,
+- **Every waterfall falls all the way to the clouds,** or to the side of the volcano. The ones on the sky islands used to be 58 m long
+  whatever the island's height, so most ended well above them. None passes through an island on the way. `waterfalls` in
+  `src/world.ts` turns a stream that would come down in the crater or in an opening to the nearest clear side of its island. It does it there, not in `planFalls`,
   because the keepouts in `planFalls` decide where the rest of the map goes.
 - The pattern on the water is laid out by how long it has been falling, not how far, so threads stretch as they speed up.
 - **A ship shelters the water under it.** That is what the gap is: it opens round the hull, drops away at the speed the water
@@ -419,7 +476,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **You must be able to see through all of it.** Close up the water thins to threads. A puff of steam or smoke thins to a
   fifth when it hangs between the lens and the ship, the target in the sights or the Sky Dragon, and all of them fade
   at the lens, so nothing ever turns the screen white. The drops on the lens keep to the edges and are off with reduced motion.
-- Plumes rise from the lava, clear of the roosts, ring lanes, wind columns, shelves, crystals, turrets and the middle of the
+- Plumes rise from the lava, clear of the roosts, ring lanes, the volcano, shelves, crystals, turrets and the middle of the
   canyon (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
 - **The wake is ten points.** Each puff looks for the nearest stretch of it, moves aside, curls round it, and has a hole cut
   where the ship went. All of it is worked out on the GPU; the ship only writes its position.
@@ -517,23 +574,57 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - The heaps along the walls are skipped from above, where the cloud layer covers them. The banks are not skipped from below: their feet
   show over the walls from right under the clouds.
 
-### Volcanic vents
+### The volcano
 
-- **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the Dragon was free came out of
-  nowhere, and pale green air didn't belong over lava. Now each one has a stone chimney that is there from the start, stopped
-  with a plug, so you see early on that something is shut and learn later what opened it. All of it is in `src/vents.ts`.
-- **What you see says what it does.** Plugged: dark slabs with fire in the cracks, embers spat out of them, runes that smoulder
-  orange. Freeing the Dragon makes the plugs shake and groan; the vent it leaves over blows as it passes, and the rest follow, the
-  nearest first. Open: runes in the Dragon's green and a column of fire that cools to the same green where the wind takes over.
-- **They must not be taken for the steam and smoke**, which are only scenery. Those are soft puffs that drift. A vent has a stone
-  mouth, a straight column with threads winding up it, and reaches the clouds.
-- The column is laid over the picture as well as added to it. Light alone was lost against the lava behind it.
-- **Let go inside a vent and it holds you.** At full speed a ship crosses one in under half a second, which is too short to be
-  carried, so with the stick at rest a vent draws the ship to its middle (`ventAt`). Touch the stick and it is yours again. It is
-  the only thing that moves a ship with the stick at rest, and it never does so away from a vent.
-- The chimneys count as ground (`floor` in `src/world.ts`), so a ship rides up and over them instead of crashing into a wall. They are
-  added after the rest of the map is laid out, or everything on it would move.
-- Above the clouds the wind columns are as they were.
+- **One mountain says why there are islands over a lava canyon.** The two halves of the map were one above the other for no reason
+  anybody could see. Now a volcano stands in the middle and reaches from the lava to over the clouds: the islands are the top it blew off, the main
+  island is the floor of its crater, and the Sky Dragon was chained up at its foot to keep it quiet. Setting it free sets the volcano off.
+- **Its shape is plain numbers** (`src/peak.ts`), and everything asks there: what a ship hits, what a shot hits, where the Dragon may fly,
+  where the map has room. `src/volcano.ts` draws the same numbers. Never collide with anything but what is drawn.
+- **The mountain and five vents round it are one bed of fire** (`VENTS` in `src/layout.ts`, `chimneys` in `src/world.ts`). All six are stopped when a
+  run begins and all six go when the Dragon does, so freeing it changes the whole map and not just one place. The mountain goes first and
+  the others after it, outward. Its door in the south face, where a run starts, is the biggest and the one you can't miss.
+- The five stand in open lava, clear of the mountain's foot, the islands, the roosts, the Dragon's ways up and the lap of speed rings, because
+  a column of air pushes whatever flies through it. They also stand out of the line from where you come home to any portal, which
+  the `home` test checks. Move a vent and check all of that again.
+- **You see early that it is shut, and learn later what opens it.** The door is stopped with the plug the tunnel's vent has, dark slabs with
+  fire in the cracks. Freeing the Dragon makes it groan; the Dragon sweeps over it, the door blows, then the crater does.
+- **What you see says what it does.** Runes round an open door burn in the Dragon's green, and the fire inside cools to that green on its way up.
+- **The vent carries you along its middle** (`stream`, `hold`), bends and all, whatever the ship and with the stick let go or held forward. The line it follows never turns back on itself: where it did, ships held forward stuck in the bend.
+- **The view follows the vent by itself** (`nod`, `bend`), or you would look at a wall all the way up, and comes level over the crater. The
+  moment the player turns the view, that stops.
+- **You can go back down it** (`diving` in `src/entities.ts`). A ship that sets off against the stream is let down the vent instead, all the way
+  out at the door, for as long as it keeps going. Judging it anew at every bend left ships hanging halfway, where neither direction won.
+  Letting go, or turning to go up, puts it back in the stream. The view turns to look down the way too, and the crater draws in whoever
+  comes down at it steeply, since hitting a hole that size from the air with a thumb is hard.
+- **At home everything you opened stays open**: the door, the crater and the five vents, whose wind is drawn fainter there. What rises from the crater
+  stops just over its edge (`DRAFT.low`), because the way from where you come in to the first portal runs right over it.
+- **There is always a way back up from the lava at home**: the door, and any vent. Nothing down there is out to get you, and the line at the top of the screen
+  names what you are next to.
+- **The freed Dragon has a day of its own at home** (`settle` in `src/keeper.ts`, its errands and ways in `src/dragonday.ts`). It was chained for the whole of the
+  run, so what it does with its freedom is the thanks for it. `DAY` is the order: it goes round the islands, sees to something, rests on one of them, dives
+  through the clouds, bathes in the lava, sleeps on a broad roost, keeps watch from a tall one and comes back up. One day is five to eight minutes.
+  - **It touches the place**: it feeds the volcano with light and the fire flares, sends light into a portal and the sheet ripples, sets the gongs
+    ringing with its wings, and looks over your ships. Which comes next is drawn, never the same one twice running.
+  - **It answers you.** Come up to it while it goes round and it flies ahead of you, on the inside of a long bend, where it can be seen. It rolls when you do and goes round you
+    when you stop. After a while it goes its own way. Asleep, it wakes and watches you.
+  - Every way is settled before it sets off, as in the fight, and `DragonDay.room` keeps it off the rock, the rings and the ships. What it sees to it hangs beside, never in front of,
+    so no portal is shut in.
+  - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off the way to the first portal.
+  - On a tall roost it never lies down: its paws would hang through the edge.
+- **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
+  the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
+  rides the vent up comes out into a portal.
+- **Bare black rock and lava below, grass on the upper walls.** The mountain has to belong to the canyon at its foot and to the islands at its
+  top, so the change happens on the way up it.
+- **The flags on the rim are the six ships' own**, two colours and a mark each, facing where you start.
+- Its rock is drawn by one mesh in pieces, so what you can't see is skipped, and the cloud that lies round it hides the line where it
+  comes through the cloud sea.
+- **The hanging rocks are cleared away at home** (`thin`), along with what a ship would hit there. In a run they say the peak blew
+  apart. At home the sky has to show the portals.
+- The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
+  stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.
+- The five vents, the tunnel's chimney, the mountain's plug and its fire are all made with the same parts (`src/vents.ts`).
 - `vent` and `strain` in `src/audio.ts` have not been heard by anyone yet.
 
 ### Bosses
@@ -660,6 +751,7 @@ materials and the shapes they share.
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
+  | Shard | Ninetail, a nine-tailed fox | Shard | `shard` | New on 2026-12-28 |
   | Sky Dragon | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
 
@@ -671,7 +763,7 @@ materials and the shapes they share.
 
 ### Ships
 
-- Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+- Seven ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
 - **Each ship answers the stick its own way**, so that no two feel alike to fly. The numbers are in `FLIGHT` in
   `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same handling as thumbs.
 
@@ -679,6 +771,7 @@ materials and the shapes they share.
   | --- | --- |
   | Spark | Free: the same in every direction, stops on the spot. This is how every ship flew before |
   | Needle | The stick places it instead of pushing it: it sits as far from its station as the stick is held, so a flick is a dart out and letting go is a dart home. A push that is held moves the station too, which is how it travels |
+  | Shard | It falls the way the stick points: gentle at first, faster the longer that way is held, and its pieces drift apart as it speeds up. Let go and it snaps shut, stops dead and hits whatever is close |
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
@@ -707,7 +800,7 @@ materials and the shapes they share.
 - **No two ships should share a number either.** Side by side, ships that shared a speed, a hull or a reach blurred together
   even once they handled differently. So the numbers are spread on purpose, with gaps big enough to feel: cruise speed 34 to 54,
   hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
-  Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
+  Check a new number against every other ship before settling on it. The menu's Speed and Armor bars are set by hand to
   follow cruise speed and hull.
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
 - **The Halo's sideways push used to circle**: round its target, or the point ahead, with the view turning as it went. That
@@ -743,6 +836,44 @@ materials and the shapes they share.
 - **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
   coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
+- **The Shard is flown by letting go** (`src/shard.ts`, `trait: 'fall'`). Every other ship's move is in the push; its blow is in the
+  stop. Falling longer makes it faster, looser and harder hitting, so the choice is when to end it, and it ends beside the
+  enemy instead of at a distance.
+  - The build-up belongs to one way of falling. Swinging the stick across keeps a part of it (`kept`), turning right round
+    starts again. A thumb crossing the middle for a moment is not letting go (`slack`), or it would snap shut in every turn.
+  - Apart, a shot has to come closer to hit it (`CFG.slim`). It is never safe, only harder to hit: a ship that could not be shot
+    while moving would never need its Space move.
+  - The snap is weaker than a bomb and reaches a few metres. Letting go after a short nudge does nothing (`CFG.snapFrom`), so placing it
+    carefully isn't an attack.
+  - **The ship is simulated, not animated.** The hull is really cut up (`shatter`), and every piece is a weight on a spring of its own. Pieces
+    trade places, slices of the ship jump sideways and back, and nothing repeats. It is whole only for a third of a second after it
+    shuts, which is what makes shutting look hard. Anything new it does should come out of the same pieces and springs, not keyframes.
+  - The colour is in the breaks: every broken face is lit round its rim in one colour of the spectrum, by where on the ship it is
+    (`split`). The stone stays dark so that the light shows, and because pale stone vanishes against the sky.
+  - **Everything it does is made of itself or of cuts.** The gun throws two pieces of the hull, which are missing from it until they fly
+    home (`flung`). The Space move is the whole ship as a storm of pieces. The bomb and the snap cut straight lines across the picture
+    itself and slide the slices along them, a few lines in the grade pass (`uFlaw`), costing nothing when neither is in view. Every line it draws is white light that comes apart
+    into three colours (`SPLIT`).
+  - Its pieces do fly back at the player, which the Needle's gun was changed to avoid. They are half the size on the way home, with one
+    faint line behind them in place of three bright ones, so they aren't taken for enemy shots.
+- **The Shard's skin is an animal that moves like one** (`src/fox.ts`). The same broken stone, but on a fox's bones: it stands, looks
+  round, sits, bows, shakes itself, walks, trots, gallops and leaps. One rig serves wherever a fox is wanted. It is told what to do
+  through `FoxAct`, and what a ship does is turned into that in one place, at the bottom of the file.
+  - Feet are placed and the legs bent to reach them, so a stride never slides. All four gaits are one table (`GAITS`).
+  - **In flight it goes from leap to leap.** The ship flies level and the fox arcs through that line, half over it and half under, lands on
+    the air, which cracks under its paws (`print`), and pushes off again. There are seven ways to jump (`LEAPS`) and never the same one
+    twice running, because one good jump on repeat looks like a machine by the third time. A new way is one more entry.
+  - **For as long as it boosts it is broken open** (`FoxAct.burst`): every piece stands off the body and winds round the line it flies, with two
+    echoes of light slid out to either side (`cast`). It is held, not played once, so letting go is what closes it.
+  - **Dressed as the fox, the Shard fights as the fox** (`bay.wild`). It is the one skin that changes what an attack looks like, because it is
+    won from a hidden boss that has those attacks. Reach, timing and damage are the ship's own. The gun's two pieces are little running foxes
+    that bite, the bomb is nine tails that close over a place, and then a fox as big as a house comes through a tear and bites what is in it.
+  - Foxes made of light are in `src/foxfire.ts` (the small ones, the jaws, the flames) and `src/greatfox.ts` (the big one).
+  - The cracks go along with the ship for a moment. Left where they were made, they would be behind the lens before they were seen.
+  - **Nine tails, and nine ways to hold them** (`TAIL_POSES`), blended for each tail by itself with the middle one leading, on springs that
+    feel the turns. They carry the colour, since a skin is mostly seen from behind.
+  - A tall fan hides both the fox and whatever is being aimed at. So it is kept for the menu and for home (`HullMotion.shown`), in flight the
+    tails are carried low, and while the gun is in use the leaps that throw them up are left out (`FIGHTS`).
 - The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
   line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
@@ -798,7 +929,7 @@ materials and the shapes they share.
   vanes move, and with reduced motion on they change only every second or two. Eleven pieces move: the crystal, the vanes, and three
   bolts a side that take turns.
 - **From behind, every ship needs an outline no other ship has.** Wings over two rings, a crossbar and a square, a flat
-  delta, a ring, an X closed by lightning, and a small bird on swept wings are taken. Check a new one in black and white through the
+  delta, a ring, an X closed by lightning, a small bird on swept wings, and a stack of broken pieces are taken. Check a new one in black and white through the
   `chase` view of `tests/look.mjs`, next to the others.
 - **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
@@ -829,6 +960,7 @@ materials and the shapes they share.
   | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
+  | Shard | Two pieces of its own hull that swing out to either side, cross at the target and tumble home, each drawing three colours that come apart, `piece`, `cut`, `caught` | Five bits of dark glass that hop from place to place round nothing | The sky itself in pieces: jagged bits that never stay put and the picture cut into sliding slices (`riven`), then all of it slams shut into straight cuts right across the ball | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
@@ -843,13 +975,16 @@ materials and the shapes they share.
   | Sky Dragon | Lunge | Its own head, jaw open, wrapped in fire | Draws back with flame licking between its teeth, then straight at you, a line of light off each wingtip | `shriek`, then `roar()` |
   | Void Titan's core | Volley | A ring of thorns round a hole with stars in it, face on | Breathes, and leaves thin rings behind it | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A crystal caltrop, four spikes | Tumbles, drawing three threads and shedding glitter | `splinter` |
+  | Ninetail | A fan of pieces | A little fox of fire at a dead run, three flames for tails | Gallops, and jaws close where it lands | `kits`, `nip` |
+  | Ninetail | Leap | The fox itself, every tail a flame as long again as it is | Jaws of light bigger than your ship shut as it reaches you, or on nothing | `leap`, `nip` |
+  | Ninetail | Storm | Its tails close over it like a bud, burst, and then fly round it in a ring with its own pieces inside | Rolls after you | `swirl` |
   | Void Titan | Sweeping beams, falling lances | A tear in the air: void inside, both edges burning, two strands wound round it | Its hands point the beams and call the lances down. A lance breaks the ground where it lands | `beamWarn`, `beamFire` |
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
-- Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
+- Where they live: enemy shots are one pool drawn as seven shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
   ends. The Dragon's fire is `src/serpentfire.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
   The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
@@ -914,7 +1049,7 @@ materials and the shapes they share.
 
 ### What the ships sound like
 
-- **Each ship is a different instrument, not one engine at six pitches** (`src/engines.ts`). All six used to share one engine,
+- **Each ship is a different instrument, not one engine at seven pitches** (`src/engines.ts`). The first six used to share one engine,
   and only the first half second of a boost was a ship's own, so with your eyes shut they were one ship. As with the look of
   an effect, a change of pitch alone doesn't count: the sounds differ in how they are made, in rhythm and in what speed does to them.
 
@@ -926,6 +1061,7 @@ materials and the shapes they share.
   | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
   | Spark | The warm hum of a charged coil, fluttering | Pitch jumps at once, as the ship does | A soft snap, the charge climbing | The hum opens out and shivers | It fades in soft puffs, further and further apart |
   | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
+  | Shard | A low, soft breath of air that keeps dropping out, never in a beat. No note in it, and nearly silent when slow | The gaps come and go, louder with speed | One soft drop and three gusts | The same wind, nearer, with more of it missing | The wind drops and three stones find their places |
 
 - **What tells a ship apart sits above 300 Hz.** A phone's speaker plays almost nothing lower, and the old engine was mostly
   lower. The test measures what is left after a phone's speaker, not the whole sound.
@@ -954,6 +1090,11 @@ materials and the shapes they share.
   size, which meant holding a key down; now there is a reason to save up. With none stored the bomb is the old one, free on
   its cooldown. With any stored there is no wait. What a charge adds is `bombWider` and `bombHarder` in `src/config.ts`: at five,
   1.6 times the size and reach and 3.5 times the force. Five single bombs used to add up to more, but had to be aimed five times.
+- **A bomb goes when its button is let go, not when it is pressed**, on every kind of controls, so there is time to line it up. This matters
+  most on a phone, where the thumb has to leave the aiming stick to reach BOMB; sliding on BOMB now turns the view as FIRE does. A
+  quick tap still throws at once. While it is held and there is a bomb to throw, the dot in the crosshair opens into a ring. Whether one
+  is ready counts at the moment of letting go, so it can be held while the next one comes back. A pause, or the phone taking the finger
+  away for something of its own, forgets it: nothing may go off that nobody let go of. All of them go through `holdBomb` and `letBombGo`.
 - **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
 
   | Bomb | Each charge adds |
@@ -987,7 +1128,6 @@ materials and the shapes they share.
   | Sealed shell | A dome of 28 fitted plates | Loses plates with every hit, so you can see how much is left |
   | Jar of ether (`Barrel` in the code) | A jar with two handles, green ether bubbling in its belly | Lit, it boils and swells. It goes up as a crown of eight tongues that fall where the blast reaches |
   | Speed ring | Stone blocks banded in gold, runes on both faces | Turns gold as you pass through |
-  | Wind column | Ribbons winding upward | Which way it carries you |
 
 - **None of them may hide the fight.** A jar going up close by used to turn the whole screen yellow-green, because it was one big
   ball of light, and jars stand in clusters that go off together. Now its light is in thin streams under the glow threshold. For
@@ -999,7 +1139,7 @@ materials and the shapes they share.
   jars but not of charges, and rock pillars, speed rings and the lava looked at none of them. A charge ended up inside a column that way. Teaching
   the ruins to keep clear would deal every island again, so the spots in `src/layout.ts` are picked by hand and `npm test -- placing`
   measures them against the finished scenery. Run it after moving a pickup or changing what stands on the map.
-- The wind columns were a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
+- The rising air was once a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
   the near side's ribbons are drawn, because both sides together cross into a lattice.
 
 ### Lighting and materials
@@ -1090,7 +1230,7 @@ materials and the shapes they share.
 - **Messages are the one thing in flight that asks to be read** (`hud.toast`, `hud.hold`). In a fight the eye is on the crosshair, so
   they are larger than anything near them, and a thin gold line runs out from the middle as each comes up. The movement is what gets noticed.
   There is no box round them: that would hide the sky people fly into.
-  - What stands between two stars in a message is the thing to do, and is shown in gold: `'*Break the crystals* to set it free'`. Mark
+  - What stands between two stars in a message is the thing to do, and is shown in gold: `'*Break the crystals* in the canyon'`. Mark
     one short piece, or none in a line that only tells. If all of it is gold, none of it stands out.
   - The time a message stays comes from its length, so don't give one a time of its own without a reason. A ship's first tip waits
     until the message before it is gone (`tipT`).
@@ -1146,8 +1286,16 @@ materials and the shapes they share.
     phone when they were side on. Until then the menu looks as it always did.
   - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
     the screen, because on a phone the menu is meant to show the scene.
-  - A banner stands 20 m from the ship at one end of the camera's slow sway. From further back than that the sway stops
-    short of it.
+- **Behind the start menu is home** (`berth` in `src/main.ts`, `BERTH` in `src/layout.ts`). The menu shows the place the game is about, as it
+  is now, so it needs no picture of its own to be kept up to date.
+  - The ship hangs just where you come home to, with the volcano behind it, so Continue goes on from the very same view. It hangs askew,
+    because straight on from behind the wings hide the hull.
+  - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
+    has to see past it to a portal.
+  - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees none, so the menu gives away nothing of what is to come,
+    and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
+  - The Dragon that save set free goes about its day behind the menu, and goes on with it when you fly home from there.
+  - The view sways slowly to both sides of the volcano, and less on a narrow screen, where it would leave the picture.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 
@@ -1185,6 +1333,13 @@ A see-through ship that flies a past win again, to race against (`src/ghost.ts`)
   and broke home screen icons. `public/sw.js` also falls back to its saved copy when the host answers with an error.
 - **Shaders can be built twice.** `prepare()` compiles them for the off-screen target the game draws into. Compiling for the
   screen as well nearly doubled the work (140 instead of 78). The `play` test prints the count.
+- **A shader left for the first draw makes everything wait.** The browser builds shaders side by side while the loading bar runs, but one that nothing asked for by
+  then is built alone, with the page standing still. `others()` in `src/main.ts` asks for the ones no material in the scene brings along: shadows, the sun shafts and
+  the glow. A new pass should be added to it.
+- **To make loading quicker, look at what is worked out twice.** The volcano had made it a tenth slower. What won that back: noise that keeps the
+  random numbers on its whole points (`noise2`), surfaces painted a whole tile at a time (`octaves` in `src/textures.ts`), and paths that ask for the ground only where something is
+  near. Such a change must leave every shape as it was: compare the vertices of the whole scene before and after, since one number off moves things.
+  Sending off the shaders while the ships were still being made was tried and gained nothing.
 - **The loading screen can hide things.** It once covered error messages and swallowed taps while it faded. `#fail` must sit on
   top of it, and it must let taps through.
 - **iPhone height is smaller than it looks.** Sideways in Safari leaves about 330 px, and the notch takes 59 px off each side.

@@ -23,7 +23,7 @@ export type Outcome = 'win' | 'time' | 'hull';
 
 /* ---------- ships and medals ---------- */
 /** These are what players' saved scores carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
-export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle';
+export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle' | 'shard';
 /** The regular craft, or the relic earned with it. */
 export type Skin = 'craft' | 'relic';
 export type RGB = readonly [number, number, number];
@@ -49,8 +49,8 @@ export interface ChassisConfig {
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
   /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
-      or by going where the stick is rather than the way it points. */
-  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station';
+      by going where the stick is rather than the way it points, or by falling whichever way it is pushed. */
+  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station' | 'fall';
   /** One line shown as a run starts in it, for thumbs and for keys. */
   readonly tip: readonly [thumbs: string, keys: string];
   /** Colour of the light in the ship itself and in its shots. */
@@ -64,7 +64,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch' | 'piece';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -72,15 +72,15 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam' | 'rift';
   readonly bombName: string;
   readonly bombCool: number;
-  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling';
+  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling' | 'swirl';
   readonly trickName: string;
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
   readonly trickCool: number;
-  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach';
+  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach' | 'plunge';
   readonly driveName: string;
   readonly rollSafe: number;
   readonly rollWindow: number;
@@ -211,6 +211,8 @@ export interface SpringState {
 export interface PoolableEntity {
   life: number;
 }
+/** What a shot is drawn as: one for each cannon. */
+export type BoltLook = ChassisConfig['gun'] | 'kit';
 export interface Bolt extends PoolableEntity {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -221,8 +223,13 @@ export interface Bolt extends PoolableEntity {
   l: number;
   /** Which cannon fired it; each has a shot of its own shape. */
   gun: ChassisConfig['gun'];
+  /** What it is drawn as. The Ninetail throws foxes where the Shard throws pieces: they do the same. */
+  look: BoltLook;
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
+  /** A piece the Shard threw: how many more things it cuts through before it turns round, and whether it has. */
+  cuts: number;
+  back: boolean;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
@@ -250,6 +257,8 @@ export interface Bomb extends PoolableEntity {
   readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
+  /** The Shard's broken sky: the twelve jagged bits of it. The first few are also what flies there. */
+  readonly bits: readonly Prop[];
   /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
   sun: LittleSun | null;
   hole: BlackHole | null;
@@ -323,7 +332,7 @@ export interface PlasmaOrb extends PoolableEntity {
   readonly v: THREE.Vector3;
   /** Rolled back at its sender. */
   back: boolean;
-  src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | null;
+  src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | FoxMark | null;
   dmg: number;
   dst: Target | null;
   near: number;
@@ -339,7 +348,7 @@ export interface PlasmaOrb extends PoolableEntity {
 }
 /** Every enemy that shoots has a shot of its own: 'orb' the sentinels, 'needle' the flankers, 'slug' the brutes, 'fang' the
     Gatekeeper, 'disc' the Warden's core and 'shard' its anchors. */
-export type ShotLook = 'orb' | 'needle' | 'slug' | 'fang' | 'disc' | 'shard';
+export type ShotLook = 'orb' | 'needle' | 'slug' | 'fang' | 'disc' | 'shard' | 'kit';
 
 /* ---------- world ---------- */
 export type IslandKind = 'mid' | 'sky' | 'shelf';
@@ -398,6 +407,8 @@ export interface Tree {
   readonly low: number;
   readonly top: number;
   cool: number;
+  /** The colour of its leaves as they fly, if they are not green. */
+  readonly leaf?: readonly [number, number, number];
 }
 /** A great ring standing on edge: its middle, the way it faces, and its size beside the Sun Gate. */
 export interface Hoop {
@@ -535,7 +546,21 @@ export interface CaveSeal {
   /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
   age: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong | SandMark;
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong | FoxMark | SandMark;
+/** The fox in its wood, or one of its echoes. */
+export interface FoxMark {
+  readonly kind: 'fox';
+  readonly real: boolean;
+  readonly pos: THREE.Vector3;
+  readonly vel: THREE.Vector3;
+  /** Hit radius, squared. */
+  readonly r2: number;
+  alive: boolean;
+  /** It has no shield. */
+  readonly sh: 0;
+  hp: number;
+  hit: number;
+}
 /** A piece of the Gatekeeper that can be shot. */
 export interface BossPart {
   readonly kind: 'part';
@@ -580,8 +605,8 @@ export interface SandMark {
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
 /** `home` is no run at all: flying free, with no clock and nothing that can hurt you. `sand` is the desert, which is on its own too. */
-export type Stage = RunStage | 'home' | 'sand';
-export type LevelId = 'skyhenge';
+export type Stage = RunStage | 'home' | 'wood' | 'sand';
+export type LevelId = 'skyhenge' | 'foxwood';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
 export interface RunSave {
@@ -663,6 +688,13 @@ export interface HullMotion {
   /** How fast it slides to the right, in cruise speeds, and how hard it is speeding up (or braking, below 0). */
   side: number;
   push: number;
+  /** A ship in pieces: how far it has come apart, how far it has burst into a storm of itself, and how many pieces it has
+      thrown that are not back yet. 0 for every other ship. */
+  apart: number;
+  swirl: number;
+  flung: number;
+  /** On show in the menu, where a creature may do as it likes. In flight it has to keep out of the way of the crosshair. */
+  shown: boolean;
 }
 /** What a ship is doing, for its sound. All run 0 to 1, though speed can go a little over. */
 export type Throttle = {

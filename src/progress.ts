@@ -9,9 +9,14 @@ import type { ChassisId, LevelId, SaveSlot } from './types';
 export const FIRST: ChassisId = 'interceptor';
 /** The levels in the order they open. Beating one wins its ship. A level goes in here once it can be played. One marked `aside` is
     off the way through the worlds: it wins its ship like any other, but opens no portal and has none. */
-export const LEVELS: readonly { id: LevelId; wins: ChassisId; aside?: true }[] = [{ id: 'skyhenge', wins: 'phantom' }];
+export const LEVELS: readonly { id: LevelId; wins: ChassisId; aside?: true }[] = [
+  { id: 'skyhenge', wins: 'phantom' },
+  { id: 'foxwood', wins: 'shard', aside: true },
+];
 /** The worlds, each of which opens the portal to the next. */
 export const WAY = LEVELS.filter(l => !l.aside);
+/** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
+export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
 
 /** Left by the intro there used to be. */
 const STORY = 'skyhenge-story',
@@ -41,13 +46,15 @@ export const inUse = (n: SaveSlot) => savedShip(n) !== null || savedRun(n) !== n
 type Times = Partial<Record<LevelId, number>>;
 /** What is kept under `levels`. */
 export interface Won {
-  /** Every ship and every skin is open, as they were when this save was begun. */
+  /** Every ship on the way and every skin is open, as they were when this save was begun. */
   readonly all: boolean;
   /** The ship it was begun with. */
   readonly first: ChassisId;
   readonly beaten: readonly LevelId[];
   /** The fastest full clear of each level, in seconds. A run that was continued has none. */
   readonly times: Times;
+  /** The fox at home has been followed to the end, and the sky is broken where it went. */
+  readonly crack?: boolean;
 }
 // a browser that blocks storage still counts what is won until the page closes
 const held = new Map<SaveSlot, Won>();
@@ -66,7 +73,7 @@ const read = (n: SaveSlot): Won | null => {
     const v = t[id];
     if (isTime(v)) times[id] = v;
   }
-  return { all: d.all === true, first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST, beaten: LEVELS.map(l => l.id).filter(id => Array.isArray(beaten) && beaten.includes(id)), times };
+  return { all: d.all === true, crack: (d as { crack?: unknown }).crack === true, first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST, beaten: LEVELS.map(l => l.id).filter(id => Array.isArray(beaten) && beaten.includes(id)), times };
 };
 /** What a save has won, whether or not it has been opened since levels were first counted. */
 export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
@@ -74,19 +81,23 @@ export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FI
 export const TRIAL = import.meta.env.MODE === 'sand';
 /** Whether a save with this in it can fly a ship. A ship is only held back while there is a level to win it in: until the
     others are built, theirs come along with the first. */
-const opens = (w: Won, k: ChassisId) => TRIAL || w.all || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
+const opens = (w: Won, k: ChassisId) => TRIAL || (w.all && !aside(k)) || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
 /** The ships a save can fly. */
 export const shipsIn = (n: SaveSlot): readonly ChassisId[] => {
   const w = wonIn(n);
   return CHASSIS_IDS.filter(k => opens(w, k));
 };
-/** Every ship and every skin has been won in it. */
+/** Every ship on the way has been won in it, and its skin. */
 const complete = (n: SaveSlot) => {
   const w = wonIn(n);
-  return w.all || (CHASSIS_IDS.every(k => opens(w, k)) && earned(n).length === CHASSIS_IDS.length);
+  return w.all || CHASSIS_IDS.every(k => aside(k) || (opens(w, k) && earned(n).includes(k)));
 };
-/** The ships a new save may start with: the Arrow, or any of them once one save on this device has everything. */
-export const starters = (): readonly ChassisId[] => (TRIAL || SLOTS.some(complete) ? CHASSIS_IDS : [FIRST]);
+/** The ships a new save may start with: the Arrow, or once one save on this device has everything, any that such a save can fly. */
+export const starters = (): readonly ChassisId[] => {
+  const full = SLOTS.filter(complete);
+  if (TRIAL) return CHASSIS_IDS;
+  return CHASSIS_IDS.filter(k => k === FIRST || full.some(n => opens(wonIn(n), k)));
+};
 /** Whether new games would be back to one ship without this save. */
 export const opensAll = (n: SaveSlot) => complete(n) && !SLOTS.some(m => m !== n && complete(m));
 /** Empties a save. If it was the one in use, another that has been played takes its place. */
@@ -134,6 +145,14 @@ export class Progress {
   /** Skyhenge is home once the Void Titan has been driven out of it. */
   get home() {
     return this.done('skyhenge');
+  }
+  /** The sky at home is broken, and the way to the fox's wood is open. */
+  get crack() {
+    return this.won.crack === true;
+  }
+  breakSky() {
+    this.won = { ...this.won, crack: true };
+    keep(this.slot, this.won);
   }
   done(id: LevelId) {
     return this.won.beaten.includes(id);

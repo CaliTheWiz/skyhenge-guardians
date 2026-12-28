@@ -12,8 +12,9 @@ import { CFG, TAU, clamp, damp, lerp, rand, smooth } from './config';
 import { Course, judge } from './course';
 import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
+import { DragonDay } from './dragonday';
 import { Drift, Spring, Turn } from './follow';
-import { REACHES } from './layout';
+import { REACHES, WAY_OUT } from './layout';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
 import { HELD } from './shackles';
 import { TIME } from './textures';
@@ -21,6 +22,7 @@ import { PropBatch } from './world';
 import type { AudioEngine } from './audio';
 import type { Pool, Top } from './crags';
 import type { Leg } from './dragon';
+import type { End, Errand } from './dragonday';
 import type { PlayerSkiff, SentinelSquad } from './entities';
 import type { GameManager } from './main';
 import type { BossPart } from './types';
@@ -35,10 +37,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _n = V(),
   _q = new THREE.Quaternion(),
   UP = V(0, 1, 0);
-/** How long it opens itself out before it goes, once it is free, and its way out: under the clouds to the vent it sets off first,
-    and up through them there. */
-const AWAKE = 2.3,
-  WAY_OUT = [92, -100] as const;
+/** How long it opens itself out before it goes, once it is free. */
+const AWAKE = 2.3;
 /** How far from where it went under it comes up again, at the least. */
 const SWIM = 110;
 /** On its feet: half of how far its hips are behind its chest, how far up the ladder its chest is when it takes hold of a wall,
@@ -47,12 +47,23 @@ const HALF = 9.5,
   HOLD_AT = 26,
   WALK = 10,
   CROUCH = 0.95;
+/** How much lower it lies than it stands. */
+const LYING = 7;
+/** Flying with you: how far ahead of you and to one side it keeps, how near you have to come for that, how long it stays, and how long until it
+    will again. */
+const LEAD = 68,
+  ABREAST = 27,
+  JOIN = 105,
+  WITH = 24,
+  APART = 34;
+/** What it does on its wings at home, and for how long: over the volcano, before a portal, by the ships, and wet from the lava. */
+const HANG = { stoke: 8.5, light: 7.5, look: 7, shake: 3.6 } as const;
 /** Dust and broken rock off the canyon's pillars and floor: lighter than the rock itself, or it can't be seen against it. */
 const DUST = [0.86, 0.66, 0.44] as const,
   CHIP = [0.62, 0.26, 0.2] as const;
 
 /** Places: 'under' the lava, 'hold' in the air over it, 'stand' on rock. Ways between them: the rest. */
-type Mode = 'under' | 'rise' | 'hold' | 'cross' | 'lunge' | 'breach' | 'dive' | 'land' | 'climb' | 'stand' | 'spring' | 'exit' | 'roam';
+type Mode = 'under' | 'rise' | 'hold' | 'cross' | 'lunge' | 'breach' | 'dive' | 'land' | 'climb' | 'stand' | 'spring' | 'exit' | 'roam' | 'beside';
 /** What it can do once it is up. 'hunt' and 'storm' are the specials. */
 export type SerpentMove = 'spit' | 'breath' | 'lob' | 'lunge' | 'hunt' | 'storm';
 
@@ -68,7 +79,7 @@ const MOVES: Record<SerpentMove, { want: number; high: number; reach: number }> 
 /** As high as the tip of its crystal and the top of its head may come in the fight: the clouds hang in rags to a little above this. */
 const ROOF = CFG.seaY - 13;
 /** Somewhere to end a flight. */
-type Site = { kind: 'lava'; pool: Pool } | { kind: 'top'; top: Top } | { kind: 'wall'; top: Top; side: THREE.Vector3; ladder: Course };
+type Site = { kind: 'lava'; pool: Pool } | { kind: 'top'; top: Top } | { kind: 'wall'; top: Top; side: THREE.Vector3; ladder: Course } | Exclude<End, { kind: 'top' }>;
 /** Lobbed lava: how many gobs can be in the air, how hard they fall, how wide each lands and how long it burns there. */
 const GOBS = 12,
   FALL = 30,
@@ -175,6 +186,25 @@ export class Gatekeeper {
   private before: Top | null = null;
   private lastSite = '';
   private landed = false;
+  /** At home it is free and has come to live here: how sleepy it is, how long it has lain there, and whether it has greeted you. */
+  settled = false;
+  private readonly day: DragonDay;
+  private doze = 0;
+  private lazed = 0;
+  private greeted = false;
+  /** What it hangs there for, and the thing it is turned to. */
+  private hang: keyof typeof HANG = 'shake';
+  private readonly toward = V();
+  /** Which side of you it flies on, how long until it will again, and seconds into a roll after yours. */
+  private flank = 1;
+  private side = 1;
+  /** The way it takes you to be heading, and how long you have been turning. */
+  private heed = 0;
+  private bent = 0;
+  private crossed = false;
+  private shy = 0;
+  private twirl = -1;
+  private rang = false;
 
   /** What it means to do before it next leaves, in order. */
   private plan: SerpentMove[] = [];
@@ -230,6 +260,7 @@ export class Gatekeeper {
     private readonly squad: SentinelSquad,
   ) {
     this.crags = new Crags(world);
+    this.day = new DragonDay(world);
     this.body = new Dragon(scene, fx);
     this.body.rock = (p, n, within) => this.crags.near(p, n, undefined, within);
     this.body.onStep = l => this.pad(l);
@@ -288,7 +319,7 @@ export class Gatekeeper {
     const n = this.platesLeft;
     return n > 2 ? 0 : n > 0 ? 1 : 2;
   }
-  /** Set free, and starting up over the vent it leaves by. It may pass others on the way, but those stay shut. */
+  /** Set free, and starting up to where it goes through the clouds, in front of the volcano's door. */
   get leaving() {
     return this.phase === 'leaving' && this.away && (this.pos.y > CFG.seaY || Math.hypot(WAY_OUT[0] - this.pos.x, WAY_OUT[1] - this.pos.z) < 50);
   }
@@ -300,6 +331,9 @@ export class Gatekeeper {
   /* ---------------------------------------------------------------- setting it up */
   reset() {
     this.phase = 'off';
+    this.settled = false;
+    this.doze = this.shy = 0;
+    this.twirl = -1;
     this.body.show(false);
     this.throat.visible = this.coal.visible = this.mane.visible = false;
     this.lit = 0;
@@ -413,6 +447,247 @@ export class Gatekeeper {
     this.lay(0, 110, 262, 1, 0, 0);
     this.speed = 30;
   }
+  /** For home, where it is free to live as it likes: see dragonday.ts. It never attacks, and nothing hurts it. */
+  settle() {
+    this.reset();
+    this.phase = 'free';
+    this.settled = true;
+    this.body.show(true);
+    this.body.bind(false);
+    this.wet = this.wetHips = false;
+    this.shy = 8;
+    this.day.begin();
+    const { x, y, z, yaw } = this.day.start;
+    this.lay(x, y, z, Math.sin(yaw), 0, Math.cos(yaw));
+    this.speed = 30;
+    this.k.v.copy(flat(yaw, _a)).multiplyScalar(30);
+    this.set('soar');
+  }
+  /** Whether it and somebody are on the same side of the clouds. */
+  private sees(s: THREE.Vector3) {
+    return s.y < CFG.seaY === this.pos.y < CFG.seaY;
+  }
+  /** What to say about it to somebody beside it. */
+  get news() {
+    if (this.mode === 'beside') return 'The Sky Dragon flies with you';
+    if (this.mode === 'stand' && this.doze > 0.7) return 'The Sky Dragon is asleep';
+    if (this.mode === 'dive' || this.mode === 'under') return 'The Sky Dragon is bathing';
+    return 'The Sky Dragon lives here now';
+  }
+  /** Sets off on an errand through the sky, or through the clouds. */
+  private set(e: Errand): void {
+    const leap = this.mode === 'stand',
+      way = leap ? flat(this.yaw.x, V()) : V().copy(this.k.v),
+      to = this.day.plan(e, this.you, this.pos, way.lengthSq() > 1 || leap ? way.normalize() : flat(this.yaw.x, way), leap, this.space, (top, w, out) => this.arrive({ kind: 'top', top }, w, out));
+    if (!to || (to.cost > 900 && e !== 'soar')) {
+      if (e === 'soar') {
+        // nowhere clear to go: it waits on its wings
+        this.hover();
+        this.perch.copy(this.pos);
+        return;
+      }
+      this.day.soar();
+      return this.set('soar');
+    }
+    this.rest();
+    this.course.lay(to.line);
+    this.site = to.end;
+    this.rang = false;
+    if (to.end.kind === 'over') this.toward.copy(to.end.at);
+    this.depart();
+  }
+  /** On to the next thing in its day. */
+  private onward(skiff: PlayerSkiff) {
+    const e = this.day.next();
+    if (e !== 'bathe' && e !== 'sleep' && e !== 'watch') return this.set(e);
+    const p = this.pos;
+    if (e === 'bathe') {
+      const off = (q: Pool) => Math.abs(Math.hypot(q.p.x - p.x, q.p.z - p.z) - 150);
+      this.chart(
+        skiff,
+        [...this.crags.pools]
+          .sort((a, b) => off(a) - off(b))
+          .slice(0, 12)
+          .map((pool): Site => ({ kind: 'lava', pool })),
+        false,
+      );
+    } else {
+      const far = (t: Top) => Math.abs(Math.hypot(t.c.x - p.x, t.c.z - p.z) - 130);
+      this.chart(
+        skiff,
+        this.crags.tops
+          .filter(t => t !== this.before && t.broad === (e === 'sleep'))
+          .sort((a, b) => far(a) - far(b))
+          .slice(0, 3)
+          .map((top): Site => ({ kind: 'top', top })),
+        false,
+      );
+    }
+    this.depart();
+  }
+  /** Hanging before something at home, on its wings. */
+  private tend(dt: number, skiff: PlayerSkiff, game: GameManager) {
+    const T = this.modeT,
+      a = this.aim,
+      was = T - dt,
+      at = (t: number) => was < t && T >= t,
+      { hang, toward: to } = this,
+      W = this.want;
+    this.lift(dt, null);
+    if (hang === 'shake') {
+      // the lava runs off it in drops
+      const k = smooth(0.2, 0.8, T) * smooth(2.6, 2, T);
+      a.roll = Math.sin(T * 15) * 0.34 * k;
+      if (Math.random() < k) {
+        const b = this.body.bones[(Math.random() * this.body.bones.length) | 0].position;
+        this.fx.spark(b.x, b.y, b.z, rand(-22, 22), rand(-4, 16), rand(-22, 22), rand(0.7, 1.4), rand(0.18, 0.4), 3.4, 1.3, 0.3, 26, 0.6);
+      }
+      if (at(2.5)) this.call();
+    } else {
+      a.yaw = bearing(_a.subVectors(to, this.pos));
+      a.most = 0.9;
+      if (hang === 'look') {
+        // its head goes from one to another
+        if (at(2.2)) this.call();
+      } else {
+        // a breath in, and a long stream of light
+        W.gape = smooth(0.9, 1.6, T) * smooth(5.4, 5, T);
+        W.pull = smooth(0.7, 1.5, T) * (T < 1.9 ? 1 : 0) - 0.3 * smooth(1.9, 2.1, T) * smooth(5.4, 5, T);
+        W.heat = smooth(1, 1.9, T) * smooth(5.4, 5, T);
+        if (at(2)) {
+          this.jet.start(this.face, this.mouth.distanceTo(to), 150, 0.05, true);
+          this.call();
+        }
+        if (T > 2.4 && T < 5.2 && Math.floor(T / 0.55) !== Math.floor(was / 0.55)) {
+          const s = this.site;
+          if (hang === 'stoke') game.world.airways?.feed();
+          else if (s?.kind === 'over' && s.door !== undefined) game.home.lit(s.door);
+        }
+        if (at(5)) this.jet.stop();
+      }
+    }
+    if (T < HANG[hang]) return;
+    this.rest();
+    this.k.v.copy(flat(this.yaw.x, _a)).multiplyScalar(8);
+    this.onward(skiff);
+  }
+  /** Its voice at home, for whoever is near enough to hear it. */
+  private call() {
+    if (this.near < 190) this.audio.song(true);
+  }
+  /** Where you are, and how far off. */
+  private readonly you = V();
+  private near = 0;
+  /** Beside you, a little way ahead, wherever you go: round you while you wait, rolling when you do. False once it has had enough or you are gone. */
+  private accompany(dt: number, skiff: PlayerSkiff) {
+    const s = skiff.mark,
+      v = skiff.markV,
+      k = this.k,
+      p = k.at,
+      a = this.aim,
+      pace = Math.hypot(v.x, v.z),
+      fast = smooth(9, 22, pace),
+      T = TIME.value * 0.42 * this.flank;
+    // it goes by the way you have been heading for a while, not by every twitch
+    const turn = apart(pace > 1 ? bearing(v) : skiff.yaw + Math.PI, this.heed),
+      f = flat((this.heed += turn * (1 - Math.exp(-2.6 * dt))), _b),
+      round = turn * 2.6 * fast;
+    // in a long bend it crosses over to the inside, where you are looking
+    if (Math.abs(round) < 0.22) this.bent = 0;
+    else if ((this.bent += dt) > 0.8 && !this.crossed) {
+      this.flank = round > 0 ? 1 : -1;
+      this.crossed = true;
+    }
+    if (!this.bent) this.crossed = false;
+    this.side = damp(this.side, this.flank, 1.1, dt);
+    // ahead and to one side, or out on a ring round you
+    const x = f.x * LEAD + f.z * ABREAST * this.side,
+      z = f.z * LEAD - f.x * ABREAST * this.side;
+    _a.set(x, 14, z).lerp(_c.set(Math.sin(T) * 58, 12 + Math.sin(T * 1.7) * 8, Math.cos(T) * 58), 1 - fast).add(s);
+    _a.sub(p).multiplyScalar(0.75).addScaledVector(v, fast);
+    _a.x += z * round;
+    _a.z -= x * round;
+    if (fast < 0.5) _a.add(_c.set(Math.cos(T), 0, -Math.sin(T)).multiplyScalar(24 * this.flank));
+    // clear of rock: off to whichever side, over or under, is the most open, and pushed out of anything it is about to brush
+    const way = _c.copy(k.v).normalize(),
+      { day } = this,
+      room = (turn: number, up: number) => day.room(p.x + (way.x * Math.cos(turn) + way.z * Math.sin(turn)) * 46, p.y + way.y * 46 + up, p.z + (way.z * Math.cos(turn) - way.x * Math.sin(turn)) * 46),
+      here = day.room(p.x, p.y, p.z),
+      ahead = room(0, 0),
+      tight = smooth(34, 15, Math.min(ahead, here, day.room(p.x + way.x * 23, p.y + way.y * 23, p.z + way.z * 23)));
+    if (tight > 0) {
+      let most = ahead,
+        best: readonly [number, number] = [0, 0];
+      for (const q of [
+        [0.8, 0],
+        [-0.8, 0],
+        [0, 30],
+        [0, -26],
+      ] as const) {
+        const r = room(q[0], q[1]);
+        if (r <= most + 2) continue;
+        most = r;
+        best = q;
+      }
+      _d.set(way.x, 0, way.z).applyAxisAngle(UP, best[0]).setY(best[1] / 40).multiplyScalar(Math.max(24, _a.length()));
+      _a.lerp(_d, tight);
+    }
+    if (here < 20) {
+      _d.set(day.room(p.x + 5, p.y, p.z) - day.room(p.x - 5, p.y, p.z), day.room(p.x, p.y + 5, p.z) - day.room(p.x, p.y - 5, p.z), day.room(p.x, p.y, p.z + 5) - day.room(p.x, p.y, p.z - 5));
+      if (_d.lengthSq() > 0.01) p.addScaledVector(_d.normalize(), (20 - Math.max(here, 0)) * 3 * dt);
+    }
+    this.speed = damp(this.speed, clamp(_a.length(), 15, 104), 2.2, dt);
+    const off = apart(bearing(_a), this.yaw.x);
+    a.yaw = bearing(_a);
+    a.most = clamp(60 / this.speed, 0.8, 1.5);
+    a.pitch = clamp(Math.atan2(_a.y, Math.hypot(_a.x, _a.z)), -0.6, 0.6);
+    a.roll = clamp(off * 1.2, -1, 1);
+    turned(this.yaw.x, this.pitch.x, 0, _q);
+    k.v.set(0, 0, 1).applyQuaternion(_q).multiplyScalar(this.speed);
+    p.addScaledVector(k.v, dt);
+    if (skiff.rollT > 0 && this.twirl < 0) this.twirl = 0;
+    return this.modeT < WITH && this.near < 190 && this.sees(s) && !skiff.dead;
+  }
+  /** Flying free above the clouds, it falls in with whoever comes up to it. */
+  private join(skiff: PlayerSkiff, live: boolean) {
+    if (!live || skiff.dead || this.shy > 0 || this.near > JOIN || this.pos.y < CFG.seaY + 40 || skiff.mark.y < CFG.seaY + 20) return false;
+    if (this.day.now !== 'soar' || Math.hypot(skiff.markV.x, skiff.markV.z) < 12) return false;
+    const { x, z } = skiff.markV;
+    this.side = this.flank = (this.pos.x - skiff.mark.x) * z - (this.pos.z - skiff.mark.z) * x >= 0 ? 1 : -1;
+    this.heed = Math.atan2(x, z);
+    this.to('beside');
+    this.call();
+    return true;
+  }
+  /** On its feet at home, with nothing to do. */
+  private land() {
+    this.to('stand');
+    this.plant(0, true);
+    this.walking = this.turning = this.greeted = false;
+    this.lazed = 0;
+  }
+  /** How far down it settles: right down on a broad roost, and only its head on a tall one, which is too narrow to lie on. */
+  private get sleepy() {
+    return this.top?.broad ? 1 : 0.3;
+  }
+  /** Dozing with its head down, or awake and watching you. When it has lain there long enough it goes for a flight round the mountain. */
+  private idle(dt: number, skiff: PlayerSkiff) {
+    const s = skiff.mark,
+      off = s.distanceTo(this.pos),
+      here = this.sees(s),
+      up = here && off < (this.greeted ? 130 : 100);
+    this.doze = damp(this.doze, up || this.modeT < 3 ? 0 : this.sleepy, up ? 2 : 0.7, dt);
+    if (up && !this.greeted) {
+      this.greeted = true;
+      this.audio.song(true);
+    }
+    if (up) this.footwork(dt, skiff);
+    else this.plant(dt);
+    // it sleeps longer with nobody about, and takes its time before it goes from under your nose
+    this.lazed += here ? dt : dt * 0.7;
+    if (this.lazed < (this.top?.broad ? 34 : 20) + (off < 60 ? 30 : 0)) return;
+    this.onward(skiff);
+  }
 
   /* ---------------------------------------------------------------- what hits it, and what it hits */
   /** Returns true when this hit frees it. */
@@ -473,6 +748,8 @@ export class Gatekeeper {
     this.t += dt;
     this.modeT += dt;
     this.stun = Math.max(0, this.stun - dt);
+    this.near = this.pos.distanceTo(this.you.copy(skiff.mark));
+    this.shy = Math.max(0, this.shy - dt);
     if (this.phase === 'fight' && (this.mode === 'hold' || (this.mode === 'stand' && !this.walking && this.modeT > 0.7))) this.act(dt, skiff, game, live);
     this.steer(dt, skiff, game, live);
     if (this.phase === 'leaving' && !this.parted && this.pos.y > CFG.seaY - 6) {
@@ -545,7 +822,7 @@ export class Gatekeeper {
         if (top === this.top) continue;
         if (kind === 'top' && this.owed === 'storm' && !top.broad) continue;
         if (kind === 'top') out.push({ c: near, site: () => ({ kind, top }) });
-        else
+        else if (kind === 'wall')
           for (const side of top.sides) {
             // up a side you can see, best of all from beside it, and one it doesn't have to fly round to
             const seen = ((s.x - c.x) * side.x + (s.z - c.z) * side.z) / (Math.hypot(s.x - c.x, s.z - c.z) || 1),
@@ -566,6 +843,7 @@ export class Gatekeeper {
   private arrive(site: Site, way: THREE.Vector3, out: THREE.Vector3[]) {
     const L = CFG.lavaY,
       put = (o: THREE.Vector3, w: number, y: number) => out.push(V(o.x + way.x * w, y, o.z + way.z * w));
+    if (site.kind === 'air' || site.kind === 'over') return;
     if (site.kind === 'lava') {
       // level, then nose over and in steeply, and on down until its tail is under too
       const q = site.pool.p;
@@ -614,7 +892,7 @@ export class Gatekeeper {
       by: THREE.Vector3[];
       way: number;
     }
-    const level = (y: number) => clamp(y, CFG.lavaY + 38, this.world.lid - 22),
+    const level = (y: number) => clamp(y, CFG.lavaY + 38, (this.settled ? CFG.lid : this.world.lid) - 22), // at home it keeps under the clouds, open or not
       draw = ({ site, head, by, way }: Idea) => {
         const d = flat(head, _d).setY(up ? 0.62 : 0.14),
           c = [V().copy(p).addScaledVector(d, -24), V().copy(p), V().copy(p).addScaledVector(d, 24), ...by];
@@ -629,7 +907,7 @@ export class Gatekeeper {
       let to: Idea;
       if (i < 70 || !idea) {
         const site = sites[(Math.random() * sites.length) | 0],
-          end = site.kind === 'lava' ? site.pool.p : _b.set(site.top.c.x, 0, site.top.c.z),
+          end = site.kind === 'lava' ? site.pool.p : 'top' in site ? _b.set(site.top.c.x, 0, site.top.c.z) : p,
           turn = i & 1 ? 1 : -1,
           by: THREE.Vector3[] = [],
           w = Math.hypot(end.x - p.x, end.z - p.z) || 1,
@@ -737,6 +1015,7 @@ export class Gatekeeper {
   /** Under the lava and out of sight: decides what it will do next and where it will come up to do it. */
   private surface(skiff: PlayerSkiff) {
     this.went.copy(this.spot);
+    if (this.settled) return void this.choose(skiff, this.sees(skiff.mark) ? skiff.mark : this.went, 105, 34);
     const rage = this.rage,
       s = skiff.mark;
     if (this.hunts > 0) {
@@ -792,7 +1071,7 @@ export class Gatekeeper {
       room = this.space,
       up = (h: THREE.Vector3, rows: readonly (readonly [number, number])[]) => rows.map(([w, y]) => V(P.x + h.x * w, L + y, P.z + h.z * w));
     this.drops.swell(null);
-    this.audio.roar();
+    if (!this.settled || this.near < 190) this.audio.roar();
     this.site = null;
     if (this.plan[0] === 'hunt') {
       let best = Infinity,
@@ -928,7 +1207,7 @@ export class Gatekeeper {
   private plant(dt: number, cut = false) {
     const k = this.k,
       d = flat(this.stance, _d),
-      high = (x: number, z: number) => (this.top ? this.top.c.top : this.world.floor(x, z)) + STAND + Math.sin(TIME.value * 1.3) * 0.25;
+      high = (x: number, z: number) => (this.top ? this.top.c.top : this.world.floor(x, z)) + STAND - this.doze * LYING + Math.sin(TIME.value * 1.3) * 0.25;
     _a.copy(this.mid).addScaledVector(d, HALF);
     _a.y = high(_a.x, _a.z);
     _b.copy(this.mid).addScaledVector(d, -HALF);
@@ -976,7 +1255,7 @@ export class Gatekeeper {
     switch (this.mode) {
       case 'under': {
         // still going down, out of sight. The lava boils where it will come up, to warn you
-        const boil = this.plan[0] === 'hunt' ? 1.7 : 1.5,
+        const boil = this.settled ? 3 : this.plan[0] === 'hunt' ? 1.7 : 1.5,
           s = this.spot;
         if (c.left > 0) this.follow(dt, 48, 30);
         spread = 0.1;
@@ -1008,6 +1287,14 @@ export class Gatekeeper {
         break;
       }
       case 'hold': {
+        if (this.settled) {
+          this.tend(dt, skiff, game);
+          hover = 1;
+          effort = this.hang === 'shake' ? 1 : 0.8;
+          arch = 0.92;
+          k.legs = 'hang';
+          break;
+        }
         const spent = this.winded > 0 ? 1 : 0;
         this.lift(dt, skiff, spent * 7 + (this.stun > 0 ? 9 : 0));
         hover = 1;
@@ -1023,8 +1310,9 @@ export class Gatekeeper {
         // on show, and yours to chase and shoot at: it attacks from places, not on the way between them
         const s = this.site!,
           lava = s.kind === 'lava',
-          pace = this.phase === 'leaving' ? 60 : 30 + rage * 2;
-        const end = this.follow(dt, pace, lava ? 40 : s.kind === 'wall' ? 15 : 9);
+          sky = p.y > CFG.seaY,
+          pace = this.phase === 'leaving' ? 60 : this.settled ? (s.kind === 'air' ? 34 : sky ? 32 : 27) : 30 + rage * 2;
+        const end = this.follow(dt, pace, lava ? 40 : s.kind === 'air' ? pace : s.kind === 'wall' ? 15 : 9);
         // a few strokes and a glide, and hard work uphill
         effort = clamp(0.42 + k.v.y / 26 + (this.speed < pace * 0.75 ? 0.4 : 0) + 0.3 * Math.sin(T * 0.8 + 1), 0.08, 1);
         spread = lerp(0.62, 1, smooth(9, 26, this.crags.near(c.at(c.s + 14, _b), _n)));
@@ -1033,6 +1321,11 @@ export class Gatekeeper {
             this.to('dive');
             if (this.phase === 'fight' && live) game.warnLeap();
           }
+        } else if (s.kind === 'air') {
+          // it never stops, and the rest of its day goes on from there
+          if (this.day.now === 'chime' && !this.rang && game.home.chime(p)) this.rang = true;
+          if (this.join(skiff, live)) break;
+          if (end) this.day.now === 'soar' && !sky ? this.set('up') : this.onward(skiff);
         } else {
           // coming in: up go the wings to brake, and its feet reach for the rock
           const near = smooth(34, 8, c.left);
@@ -1042,7 +1335,7 @@ export class Gatekeeper {
           arch = lerp(0.42, 0.7, near);
           a.pitch = lerp(a.pitch, s.kind === 'top' && !s.top.broad ? 0.32 : 0.6, near);
           a.roll *= 1 - near;
-          if (c.left < 30) k.legs = 'reach';
+          if (c.left < 30 && s.kind !== 'over') k.legs = 'reach';
           if (end) this.arriveOn(s);
         }
         break;
@@ -1177,6 +1470,21 @@ export class Gatekeeper {
         break;
       }
       case 'stand': {
+        if (this.settled) {
+          this.idle(dt, skiff);
+          const z = this.doze,
+            stretch = smooth(0.4, 1.1, T) * smooth(3, 2, T) * (this.lazed < 4 ? 1 : 0); // it opens its wings once as it settles
+          foot = 1;
+          footRate = 14;
+          crouch = z;
+          spread = 0.1 + 0.8 * stretch;
+          raise = 0.6 * stretch;
+          effort = 0;
+          arch = lerp(this.top?.broad ? 0.9 : 0.45, 0.25, z);
+          limp = 0.56 * z; // its eyes half shut
+          k.legs = 'hang';
+          break;
+        }
         this.footwork(dt, skiff);
         const spent = this.winded > 0 ? 1 : 0;
         foot = 1;
@@ -1242,6 +1550,14 @@ export class Gatekeeper {
           }
         }
         break;
+      case 'beside':
+        if (!this.accompany(dt, skiff)) {
+          this.shy = APART;
+          this.set('soar');
+        }
+        effort = clamp(0.45 + (this.speed - 30) / 50 + k.v.y / 40 + 0.25 * Math.sin(T * 0.9), 0.1, 1);
+        arch = 0.4;
+        break;
       case 'roam':
         effort = this.circle(dt, game);
         arch = 0.4;
@@ -1261,12 +1577,13 @@ export class Gatekeeper {
     this.yaw.to(a.yaw, dt);
     this.pitch.to(a.pitch, dt);
     this.roll.to(a.roll * (1 - k.foot), dt);
-    turned(this.yaw.x, this.pitch.x, this.roll.x, k.turn);
+    if (this.twirl >= 0 && (this.twirl += dt / 1.7) >= 1) this.twirl = -1;
+    turned(this.yaw.x, this.pitch.x, this.roll.x + (this.twirl < 0 ? 0 : TAU * smooth(0, 1, this.twirl) * this.flank), k.turn);
     this.breakSurface(skiff, game, live);
   }
   /** Through the surface of the lava, either way: its chest, and then its hips. */
   private breakSurface(skiff: PlayerSkiff, game: GameManager, live: boolean) {
-    if (this.phase === 'free') return;
+    if (this.phase === 'free' && !this.settled) return;
     const p = this.pos,
       wet = p.y < CFG.lavaY,
       h = _c.set(0, 0, -HALF * 2).applyQuaternion(this.k.turn).add(p),
@@ -1275,7 +1592,7 @@ export class Gatekeeper {
       this.wet = wet;
       this.splash(p, wet ? 0.8 : 1);
       if (!wet && live) {
-        game.rig.shake(0.45);
+        if (!this.settled || this.near < 150) game.rig.shake(0.45);
         const q = skiff.pos;
         if (this.phase === 'fight' && Math.hypot(q.x - p.x, q.z - p.z) < 23 && q.y < CFG.lavaY + 48) game.scorch(p, 7);
       }
@@ -1299,6 +1616,8 @@ export class Gatekeeper {
     this.float.set(this.pos);
     this.float.v.copy(this.k.v);
     this.move = null;
+    const { now } = this.day;
+    this.hang = now === 'stoke' || now === 'light' || now === 'look' ? now : 'shake';
     this.to('hold');
   }
   /** At the end of a flight to rock. */
@@ -1310,7 +1629,8 @@ export class Gatekeeper {
       s.ladder.s = HOLD_AT;
       return this.to('climb');
     }
-    if (s.kind === 'lava') return;
+    if (s.kind === 'over') return this.hover();
+    if (!('top' in s)) return;
     this.top = s.top;
     this.stance = bearing(this.course.way(this.course.long, _a));
     this.touchdown(s.top, _a.setY(0).normalize(), this.mid);
@@ -1335,6 +1655,7 @@ export class Gatekeeper {
   }
   /** On its feet: sees where you are, and where there is room walks a few steps that way first. */
   private upright(skiff: PlayerSkiff) {
+    if (this.settled) return this.land();
     this.to('stand');
     this.plant(0, true);
     this.audio.roar();
@@ -1393,7 +1714,7 @@ export class Gatekeeper {
     this.top = null;
     this.to(this.away ? 'exit' : 'cross');
   }
-  /** Free, and off: under the clouds to the vent it leaves by, with room all the way, and up through it. */
+  /** Free, and off: under the clouds to where it goes up, in front of the volcano, with room all the way. */
   private escape() {
     const p = V().copy(this.pos),
       [X, Z] = WAY_OUT,
@@ -1948,15 +2269,34 @@ export class Gatekeeper {
     const m = this.mode,
       k = this.k,
       s = skiff.mark,
-      here = (m === 'hold' || m === 'stand' || m === 'rise') && this.active;
+      pet = this.settled && this.sees(s) && this.near < 130, // at home it watches you when you are near
+      here = (m === 'hold' || m === 'stand' || m === 'rise') && (this.active || (pet && this.greeted));
     let rate = 3.2;
-    if (here) {
+    if (this.settled && m === 'hold') {
+      // at what it came for: down into the crater, into the ring, or along the ships one by one
+      if (this.hang === 'shake') flat(this.yaw.x, _a).setY(0.1);
+      else _a.copy(this.toward).sub(this.mouth);
+      if (this.hang === 'look') _a.y += Math.sin(this.modeT * 1.1) * 13;
+      _a.normalize();
+      if (this.jet.live) _a.addScaledVector(_b.copy(_a).sub(this.face), 1.3).normalize(); // its neck gives a little under the stream, and it makes up for that
+      rate = 2;
+    } else if (m === 'beside') {
+      // where it is going, and across at you, by turns
+      _a.copy(k.v).normalize();
+      _b.copy(s).sub(this.mouth).normalize();
+      if (this.modeT % 5 < 2.4) _a.lerp(_b, 0.62).normalize();
+      rate = 2;
+    } else if (here) {
       _a.copy(s).sub(this.mouth).normalize();
       if (this.move === 'lob') _a.setY(_a.y + (m === 'stand' && !this.top?.broad ? 0.3 : 0.9)).normalize();
       else if (this.move === 'storm') _a.multiplyScalar(0.3).setY(1).normalize();
       if (this.stun > 0 || this.winded > 0) _a.setY(_a.y - (this.stun > 0 ? 0.8 : 0.35)).normalize();
       if (this.walking && m === 'stand') _a.lerp(flat(this.stance, _b), 0.5).normalize();
-      rate = this.lookRate;
+      rate = this.settled ? 1.6 : this.lookRate;
+    } else if (this.settled && m === 'stand') {
+      // asleep, or nearly: its head goes down in front of it
+      flat(this.stance, _a).setY(-0.45 * this.doze).normalize();
+      rate = 0.9;
     } else if (this.phase === 'leaving' && !this.away) {
       // up goes its head as the collar bursts
       flat(this.yaw.x, _a).setY(0.75).normalize();
@@ -1977,7 +2317,7 @@ export class Gatekeeper {
     } else {
       // it looks into its turns, and now and then across at you as it goes by
       this.course.way(this.course.s + 16 + this.speed * 0.5, _a);
-      if (m === 'cross' && this.active) {
+      if (m === 'cross' && (this.active || pet)) {
         _b.copy(s).sub(this.mouth);
         const d = _b.length();
         _b.multiplyScalar(1 / d);
@@ -1995,7 +2335,7 @@ export class Gatekeeper {
     k.stoop = damp(k.stoop, stoop, stoop > k.stoop ? 7 : 1.2, dt);
     if (k.stoop > 0.01 && m !== 'climb') _a.setY(lerp(_a.y, Math.min(_a.y, -0.1), k.stoop)).normalize();
     // its eyes are on you whenever they can be
-    if (this.active) k.eye.copy(s);
+    if (this.active || pet) k.eye.copy(s);
     else k.eye.copy(this.mouth).addScaledVector(_a, 60);
     swing(this.gaze, _a, rate, this.glance, dt);
     k.look.copy(this.gaze);

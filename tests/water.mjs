@@ -36,14 +36,15 @@ export default async ({ browser, url }) => {
   const falls = await page.evaluate(() =>
     game.world.falls.map(f => ({
       foot: f.isl.base - f.drop,
+      lands: game.world.peak.height(f.x, f.z) > f.isl.base - f.drop - 1, // on the side of the volcano
       windy: game.world.drafts.some(d => Math.hypot(d.x - f.x, d.z - f.z) < d.r + 5),
       blocked: (() => {
-        for (let y = f.isl.base - 4; y > -32; y -= 2) if (game.world.ground(f.x, f.z, y + 1) > y - 1) return true;
+        for (let y = f.isl.base - 4; y > Math.max(-32, f.isl.base - f.drop + 3); y -= 2) if (game.world.ground(f.x, f.z, y + 1) > y - 1) return true;
         return false;
       })(),
     })),
   );
-  check(falls.length > 10 && falls.every(f => f.foot < SEA), `all ${falls.length} waterfalls reach the clouds`);
+  check(falls.length > 10 && falls.every(f => f.foot < SEA || f.lands), `all ${falls.length} waterfalls reach the clouds or the volcano`);
   check(!falls.some(f => f.blocked || f.windy), 'none comes down through an island or inside a wind column');
 
   const through = await page.evaluate(() => {
@@ -97,13 +98,13 @@ export default async ({ browser, url }) => {
       steam: list.filter(p => !p.kind).length,
       smoke: list.filter(p => p.kind).length,
       rings: Math.min(...list.flatMap(p => w.rings.filter(r => r.y < -60).map(r => Math.hypot(r.x - p.x, r.z - p.z)))),
-      top: Math.max(...list.map(p => p.y + p.tall)),
+      top: Math.max(...list.filter(p => p.y < -40).map(p => p.y + p.tall)), // the volcano smokes above them too
       near: list.map((p, i) => [i, Math.hypot(p.x - game.skiff.pos.x, p.z - game.skiff.pos.z)]).sort((a, b) => a[1] - b[1])[0],
     };
   });
   check(plumes.steam > 15 && plumes.smoke > 5, `${plumes.steam} steam vents and ${plumes.smoke} smoke plumes in the canyon`);
   check(plumes.rings > 14, `none in the way of a ring (nearest ${plumes.rings.toFixed(0)} m)`);
-  check(plumes.top < SEA, 'the smoke stops under the clouds');
+  check(plumes.top < SEA, 'what rises from the lava stops under the clouds');
 
   const cut = await page.evaluate(() => {
     const p = game.world.plumes.list.find(q => !q.kind),
