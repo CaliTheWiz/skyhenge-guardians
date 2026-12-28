@@ -10,6 +10,7 @@ import { REGAL, patinaMaterial } from './patina';
 import { GL_VOID, gemMaterial } from './titan';
 import { build } from './dragonskin';
 import { GeoBatch, M, PropBatch, box } from './world';
+import { BOW } from './smooth';
 import type { Prop, VFXPool } from './world';
 
 /** Where along the dragon each collar sits, measured on its rest pose, front to back; and the one at its neck. */
@@ -119,6 +120,7 @@ const SOCKETS = [0.62, 1.57, 2.52];
 function collar(rng: () => number) {
   const b = new GeoBatch(rng, SURFACE.obsidian.scale);
   b.patina = true;
+  b.round = BOW;
   band(b, 0.07, Math.PI - 0.07, 9, a => new THREE.Vector2(Math.cos(a) * 3.55, Math.sin(a) * 3.55), 1);
   for (const a of [0.15, 1.1, 2.04, 2.99]) {
     const at = round(a, 4.3, 0);
@@ -146,6 +148,7 @@ function choker(rng: () => number, s: number) {
     q = Math.PI / 2,
     at = (a: number) => new THREE.Vector2(Math.cos(a) * 3.3, Math.sin(a) * 3.3);
   b.patina = true;
+  b.round = BOW;
   band(b, s > 0 ? -q + 0.02 : q + 0.02, s > 0 ? q - 0.02 : 3 * q - 0.02, 11, at, 1.12);
   // short studs all round, so that it can't be mistaken for an ornament
   for (const k of [0.55, 1.05, 1.98, 2.5, 2.98]) {

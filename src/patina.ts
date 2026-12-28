@@ -137,6 +137,9 @@ const VERT = /* glsl */ `
   #endif
   #ifdef USE_INSTANCING
     patW = instanceMatrix * patW;
+    #ifdef DOUBLE_SIDED
+      vNormal *= sign(determinant(mat3(instanceMatrix))); // a mirrored copy shows its fronts as backs, which turns this round again
+    #endif
   #endif
   vPatW = (modelMatrix * patW).xyz;
   #ifdef USE_BATCHING
@@ -186,7 +189,10 @@ const FRAG_COLOUR = /* glsl */ `
   vec3 patLook = clamp(vLook, 0., 1.); // along the rim of a facet seen edge on it can come in far outside its range
   float patH = texture2D(bumpMap, vBumpMapUv).r;
   diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH);
-  vec3 patN = normalize(cross(dFdx(vPatW), dFdy(vPatW)));
+  vec3 patN = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
+  #ifdef DOUBLE_SIDED
+    patN *= gl_FrontFacing ? 1. : -1.;
+  #endif
   // --- baked light: this island's map, where there is one under this point ---
   vec2 patUv = clamp(vPatAt.xy, 0., 1.);
   float patIn = step(.0001, vPatIsle.z) * step(abs(vPatAt.x - .5), .5) * step(abs(vPatAt.y - .5), .5);
@@ -301,7 +307,6 @@ export function patinaMaterial(
     m = new THREE.MeshStandardMaterial({
       roughness: 1,
       metalness: s.metalness,
-      flatShading: true,
       bumpMap: t,
       roughnessMap: t,
       bumpScale: s.bump,

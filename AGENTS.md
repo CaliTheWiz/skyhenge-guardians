@@ -721,6 +721,23 @@ materials and the shapes they share.
   keeps gold gold under the violet sky of the last fight, where it otherwise turns red, and stops big flat faces from
   flashing like mirrors.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
+- **Light runs smoothly over a shape, and only its steep edges are cut** (`src/smooth.ts`). Every model used to be lit one triangle at
+  a time, so hulls, rocks, trees and clouds showed the flat plates they are made of.
+  - `soften` averages the ways triangles face where they meet at less than 52 degrees (`CRISP`). That number lies between a
+    seven-sided column, which is meant to be round, and a six-sided one, which is a crystal or a basalt prism. Raise it for one
+    part with `sharp` in `add`, or `crisp` on the batch: trees and masks have higher ones. Worn edges use the same limit.
+  - Each triangle also has a slightly different brightness, by chance. That is evened out over the same corners, or the plates
+    would still show.
+  - `roundOut` then rounds the outline: it splits edges that belong to a curve and moves the middle out. Flat plates cost
+    nothing. Switch it on with `round` on a batch. **Never for the ground**, which ships and shots meet where it was first built.
+    The runes on ruins would sink into a rounded wall, so ruins only have their light smoothed.
+  - The Titan's armour plates are drawn from outlines, and `curved` in `src/titan.ts` rounds the gentle corners of those.
+  - **What is cut like a gem stays cut**: the pink crystals, the basalt columns, claws, spikes and blades.
+  - The clouds move in their shader, so they work out which way they face there as well.
+  - A mirrored copy in a batch drawn on both sides shows its fronts as backs. `patina.ts` turns its light round again; without that,
+    one wing of the flanker was lit from the wrong side.
+  - It costs 7 to 12% more triangles and no more draws. Rounder balls for the billows took that to 24%, so they kept
+    their outline.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
   alone is not enough, and nor are changes too subtle to see on a phone.
 
@@ -833,6 +850,9 @@ A see-through ship that flies a past win again, to race against (`src/ghost.ts`)
   longer uses for exactly this reason.
 - **Patina shaders are shared by key.** `patinaMaterial` compiles one program per key (`still`, `fade`, `mesh`, `prop`,
   `crystal`), not per material. A new key is a new program on every phone.
+- **A broken shader says nothing.** The build drops every `console` call, three.js's own included, so a shader that doesn't compile
+  just leaves its thing out of the picture. One clash of names made every billow vanish, and nothing reported it. Compare
+  pictures from before and after a change to a shader. three.js already uses short names such as `im` in its own.
 - **A patina material expects vertex colours.** Pass `vertexColors: false` for a mesh that has none, or it draws black.
 - **One bad pixel can black out a phone.** The glow pass spreads every pixel over the whole screen. Turned to a rare angle, a
   ship's canopy caught the sun so squarely that the light came out tens of thousands of times too bright, then as no number

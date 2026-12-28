@@ -368,7 +368,6 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 1,
-    flatShading: true,
     envMapIntensity: 0.6,
     side: THREE.DoubleSide,
   });
@@ -404,7 +403,16 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
             vFoot = max(vFoot, k);
           }
           float we = well(position.xz);
-          transformed.y += vH * smoothstep(0.,16.,we) - 7.*smoothstep(15.,-3.,we);
+          float calm = smoothstep(0.,16.,we), lip = 7.*smoothstep(15.,-3.,we);
+          transformed.y += vH * calm - lip;
+          // which way the swell faces here, from its height a few steps to either side
+          vec2 dx = vec2(4.,0.), dz = vec2(0.,4.);
+          float swell = calm*(1.-vFoot*.85);
+          vNormal = normalize(normalMatrix*vec3(
+            (sea(position.xz-dx) - sea(position.xz+dx))*swell + 7.*(smoothstep(15.,-3.,well(position.xz+dx)) - smoothstep(15.,-3.,well(position.xz-dx))),
+            8.,
+            (sea(position.xz-dz) - sea(position.xz+dz))*swell + 7.*(smoothstep(15.,-3.,well(position.xz+dz)) - smoothstep(15.,-3.,well(position.xz-dz)))
+          ));
         `,
       );
     s.fragmentShader =
@@ -459,7 +467,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
 }
 /** Soft-lit cumulus billows that sit half sunk in the sea. */
 export function billowMaterial() {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true, envMapIntensity: 0.6 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.6 });
   mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uTime = TIME;
     s.vertexShader =
@@ -469,7 +477,15 @@ export function billowMaterial() {
         `
           vec3 transformed = position;
           vec2 id = instanceMatrix[3].xz;
-          transformed *= .86 + .30*vn(position.xz*2.1+position.y*1.7+id*.37+uTime*.05);
+          vec2 at = position.y*1.7+id*.37+uTime*.05;
+          float puff = .86 + .30*vn(position.xz*2.1+at);
+          transformed *= puff;
+          // which way it faces: straight out, leaning away from where it swells
+          vec2 lean = .30*(vec2(vn((position.xz+vec2(.2,0.))*2.1+at), vn((position.xz+vec2(0.,.2))*2.1+at)) - vn(position.xz*2.1+at))/(.2*puff);
+          vec3 out1 = position - vec3(lean.x, 0., lean.y);
+          mat3 turn = mat3(instanceMatrix);
+          out1 /= vec3(dot(turn[0],turn[0]), dot(turn[1],turn[1]), dot(turn[2],turn[2]));
+          vNormal = normalize(normalMatrix*(turn*out1));
           transformed.y += sin(uTime*.25+id.x)*.05;
           vK = position.y;
         `,

@@ -79,6 +79,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/vents.ts` | The volcanic vents: their plugs, how they blow, and what rises out of them |
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
+| `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
 | `src/main.ts` | The game loop, HUD and menus |
