@@ -308,6 +308,15 @@ export default async ({ browser, url }) => {
         const over = (f.isl.base - 45) / far(f.x, f.z) > (d.y - 21 * d.size - 45) / far(d.x, d.z);
         return over && far(f.x, f.z) < far(d.x, d.z) && Math.abs(at(f.x, f.z) - at(d.x, d.z)) < (21 * d.size) / far(d.x, d.z);
       })).length,
+      // islands whose stones have their light
+      runes: (() => {
+        let lit = 0;
+        game.draw();
+        w.scene.traverse(m => {
+          if (m.isBatchedMesh && m.material === w.glyphMat) lit = Math.max(lit, m.instanceCount);
+        });
+        return lit;
+      })(),
       // old stones stand on the islands to the sides,
       ruins: [2, 3, 4, 5, 6, 7, 8].filter(i => w.colliders.some(c => Math.hypot(c.x - w.islands[i].x, c.z - w.islands[i].z) < w.islands[i].R && c.low > w.islands[i].base - 8)).length,
       hit,
@@ -345,7 +354,7 @@ export default async ({ browser, url }) => {
   });
   check(back, 'and a run finds all of it back in its place');
   check(!quiet.seen && !quiet.wind && !quiet.hit, 'home puts away the rings, gates, hanging rocks, wind and the islands in front of the portals, for the eye and for the ship ' + JSON.stringify(quiet));
-  check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
+  check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
   // with no wind to ride, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {

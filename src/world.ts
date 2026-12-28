@@ -1687,13 +1687,14 @@ export class WorldBuilder {
     if (gone && i) this.flank(isl, i, b, g, gone, sky);
     const loose = CALM.gone.some(k => k === i),
       stones = b.build(),
+      carved = g.pos.length > 0, // asked first, as building empties it
       marks = g.build();
     stones.userData.loose = marks.userData.loose = loose;
     if (loose) for (const c of this.colliders.slice(from.stones)) this.loose.add(c);
     if (loose) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
     this.still.ruin.push(stones);
     if (leaf.pos.length) this.still.leaf.push(leaf.build());
-    if (g.pos.length) this.still.glyph.push(marks);
+    if (carved) this.still.glyph.push(marks);
   }
   /** Whether something this wide would stand in the way of island `i`'s portal, from either side of it, or in its ring. Round the
       forge, the tutorial's obelisk and the ships it is whatever would stand close by. */
