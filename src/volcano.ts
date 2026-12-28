@@ -5,9 +5,9 @@
    says what the vent is doing. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { CRYSTALS, DRAFT, GONE, ISLANDS, LAP, PORCH, PORTALS, TURRETS } from './layout';
+import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { OBSIDIAN, patinaMaterial } from './patina';
-import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
+import { DOOR, FLOWS, LEDGE, PEAK, SIDES, flowAt, flowing, gap, ledge, rimAt } from './peak';
 import type { Peak } from './peak';
 import { GL_NOISE, SURFACE, TIME, billowMaterial } from './textures';
 import type { Plume } from './elements';
@@ -319,7 +319,7 @@ export class Volcano {
         j = Math.floor(rng() * SIDES),
         p = rows[i][j],
         a = (j / SIDES) * TAU;
-      if (p.y < -14 || gap(a) > 0.3 || flowing(a, p.y) > 0.05) continue;
+      if (p.y < -14 || gap(a) > 0.3 || (ledge(a) > 0 && p.y > 14) || flowing(a, p.y) > 0.05) continue;
       _n.crossVectors(_u.subVectors(rows[i + 1][j], p), _v.subVectors(rows[i][(j + 1) % SIDES], p)).normalize();
       const level = Math.abs(_n.y),
         bush = kept.length % 3 !== 0;
@@ -355,7 +355,7 @@ export class Volcano {
     const wide = (y: number, h: number) => lerp(5, 3.3, (y + h / 2) / h) * 0.72;
     for (let k = 0; k < STONES; k++) {
       const a = ((k + 0.5) / STONES) * TAU;
-      if (gap(a) > 0.02) continue;
+      if (gap(a) > 0.02 || Math.abs(wrapAngle(a - LEDGE.a)) < 0.25) continue; // nor on the shoulder, where the Dragon opens its wings
       const broken = [0, 9, 12].includes(k),
         h = broken ? 17 : 38 + hash2(k, 4) * 8,
         foot = Math.min(rimAt(a - 0.03), rimAt(a), rimAt(a + 0.03)) - 7,
@@ -434,12 +434,20 @@ export class Volcano {
         for (const [x, z, , , under, fly] of CRYSTALS) if (fly === undefined && under > 0 && len(p.x - x, p.z - z) < 58 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
         for (const [x, z, under] of TURRETS) if (under > 0 && len(p.x - x, p.z - z) < 44 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
         // nor on the way from one ring to the next
-        for (const [i, j] of LAP) {
+        for (const [i, j] of SPANS) {
           const [ax, az, , ay] = ISLANDS[i],
             [bx, bz, , by] = ISLANDS[j],
             t = clamp(((p.x - ax) * (bx - ax) + (p.z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1);
           if (len(p.x - lerp(ax, bx, t), p.z - lerp(az, bz, t)) < 15 + size && Math.abs(p.y - lerp(ay, by, t) - 8) < 30) return;
         }
+        for (const lap of LAPS)
+          for (const [i, j] of legsOf(lap)) {
+            const [ax, ay, az] = onLap(lap, i),
+              [bx, by, bz] = onLap(lap, j),
+              way = _u.set(bx - ax, by - ay, bz - az),
+              t = clamp(_v.set(p.x - ax, p.y - ay, p.z - az).dot(way) / way.lengthSq(), 0, 1);
+            if (_v.addScaledVector(way, -t).length() < 17 + size) return;
+          }
         for (const { isle, size: big } of PORTALS) {
           // nor does anything hang between where you come home to and a portal, or behind it
           const I = ISLANDS[isle],

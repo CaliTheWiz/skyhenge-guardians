@@ -66,11 +66,11 @@ export default async ({ browser, url }) => {
     check(seen.every(q => q.ship && q.crater), `${name}: the menu shows the ship with the volcano behind it, all through its sway`);
     const beast = await page.evaluate(() => {
       const at = game.keeper.pos.clone(),
-        here = game.keeper.settled;
+        here = game.keeper.settled && game.keeper.mode === 'stand' && game.keeper.pos.distanceTo({ x: 40, y: 40, z: 55 }) < 12;
       game.goHome();
       return here && game.keeper.settled && at.distanceTo(game.keeper.pos) < 1;
     });
-    check(beast, `${name}: with the Dragon in its sky, which goes on from there when you do`);
+    check(beast, `${name}: with the Dragon perched on the volcano, which is still there when you fly home`);
     await page.evaluate(() => game.toTitle());
     check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
     await shot(page, `home-menu-${name}`);
@@ -92,14 +92,14 @@ export default async ({ browser, url }) => {
       before: () => localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":[]}'),
     });
     await run(page, 5);
-    const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked')].map(e => e.dataset.k));
+    const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked:not([hidden])')].map(e => e.dataset.k));
     const bare = await behind(page);
     check(bare.calm && !bare.portals && bare.sheet && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge without the portals still to come');
     let s = await now(page);
-    check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 1 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
+    check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
-    check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship can be looked at, and says how it is won');
+    check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship says how it is won');
     await page.keyboard.press('Enter');
     await page.evaluate(() => (game.start(), game.goHome()));
     await run(page, 2);
@@ -120,7 +120,7 @@ export default async ({ browser, url }) => {
     const said = await page.textContent('#sSay');
     check(/You won the Shadow, and Skyhenge is your home now/.test(said), 'beating the Void Titan wins the Shadow and a home: ' + said);
     await shot(page, 'home-won');
-    check((await locks()).length === SHIPS.length - 1, 'the menu behind it is not redrawn yet');
+    check((await locks()).length === SHIPS.length - 2, 'the menu behind it is not redrawn yet');
     await page.click('#fly');
     await run(page, 30);
     s = await now(page);
@@ -131,7 +131,7 @@ export default async ({ browser, url }) => {
     check((await page.textContent('#goOnSay')) === 'Save 1, at home in Skyhenge', 'Continue on the main menu goes home');
     await hangar(page);
     s = await now(page);
-    check((await locks()).join() === 'shard' && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one');
+    check(!(await locks()).length && !(await page.isVisible('#ships [data-k="shard"]')) && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one, which it does not name');
     await page.reload();
     await page.waitForFunction(() => window.game);
     await hangar(page);
@@ -484,8 +484,12 @@ export default async ({ browser, url }) => {
     out.fed = false;
     off('chime');
     out.chime = till(() => k.rang) && game.home.gongs.some(g => Math.abs(g.spin) > 1);
-    // it falls in with a ship that comes up to it, and rolls when that does
+    // it falls in with a ship that comes up to it, and rolls when that does: out in the open sky, not just off its perch
     game.goHome();
+    k.top = null;
+    k.perched = false;
+    k.to('cross');
+    k.pos.set(-60, 74, 87);
     off('soar');
     go(60, () => s.vel.set(0, 0, 0));
     k.shy = 0;
@@ -513,6 +517,119 @@ export default async ({ browser, url }) => {
   });
   check(seen.stoke && seen.light && seen.look && seen.chime && seen.stokeAim < 0.3 && seen.lightAim < 0.3, 'it feeds the volcano, lights a portal, looks over the ships and rings the gongs ' + JSON.stringify(seen));
   check(seen.beside === 'beside' && seen.ahead > 120 && seen.twirl > 0 && seen.after !== 'beside' && seen.run === 'off', 'it flies with a ship that comes up to it, rolls when that rolls, and goes its own way again');
+  // you come home to it on its perch: it roars, leaps off across in front of you, and its day begins
+  const wall = page.viewportSize();
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const hail = await page.evaluate(() => {
+      game.resize?.();
+      game.goHome();
+      const k = game.keeper,
+        v = k.pos.clone(),
+        r = { perched: 0, roars: 0, off: 0, left: 0, near: 99, deep: 0, seen: 0, n: 0, close: 999, rock: 99 },
+        roar = game.audio.roar;
+      game.audio.roar = () => r.roars++;
+      k.day.room(0, 200, 0);
+      for (let i = 0; i < 60 * 12; i++) {
+        game.tick(1 / 60);
+        if (k.mode === 'stand') r.perched = i / 60;
+        else r.off ||= i / 60;
+        for (const { position: p } of k.body.bones) r.near = Math.min(r.near, k.day.clear(p.x, p.y, p.z, 30));
+        if (k.mode === 'stand' && i > 40) for (const l of k.body.legs) r.deep = Math.max(r.deep, Math.abs(l.sole - (k.body.bones[l.joints[l.fore ? 2 : 3]].position.y - k.under(l.foot.x, l.foot.z))));
+        if (k.mode === 'cross' && k.modeT > 1.5) r.rock = Math.min(r.rock, k.day.room(k.pos.x, k.pos.y, k.pos.z));
+        r.close = Math.min(r.close, k.near);
+        if (i > 60 && i < 60 * 10) {
+          game.camera.updateMatrixWorld();
+          r.n++;
+          // any of its trunk or its head
+          if ([k.pos, k.k.hipsAt, k.mouth].some(p => (v.copy(p).project(game.camera), v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1))) r.seen++;
+        }
+        if (k.pos.x < -20) r.left ||= i / 60;
+      }
+      game.audio.roar = roar;
+      for (const q in r) r[q] = +r[q].toFixed(1);
+      return { ...r, now: k.day.now, w: innerWidth };
+    });
+    check(hail.perched > 3 && hail.off < 6 && hail.roars === 1 && hail.left > hail.off && hail.seen / hail.n > 0.8, `${w}x${h}: you come home to the Dragon on its perch; it roars, leaps off and crosses in front of you ` + JSON.stringify(hail));
+    check(hail.near > 0.5 && hail.deep < 1.6 && hail.rock > 8 && hail.close > 40, 'its feet on the rock, its wings clear of the stones, and not into you');
+  }
+  await page.setViewportSize(wall);
+  // it comes down on its feet, lies like an animal, and gets up again: on each island it uses, and on a rock in the lava
+  const lain = await page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      out = [];
+    game.goHome();
+    s.pos.set(-262, 92, -120);
+    const at = s.pos.clone(),
+      step = f => {
+        for (let i = 0; i < 6000; i++) {
+          s.pos.copy(at);
+          s.mark.copy(at);
+          s.vel.set(0, 0, 0);
+          k.update(1 / 60, s, game, false);
+          if (f()) return true;
+        }
+        return false;
+      };
+    for (const e of [0, 1, 'sleep']) {
+      if (e === 'sleep') {
+        at.y = -60;
+        k.settle();
+        k.top = null;
+        k.perched = false;
+        k.to('cross');
+        k.lay(65, -76, 162, 0.3, 0, 1);
+        k.speed = 30;
+        k.site = { kind: 'air' };
+        k.day.hour = 8;
+        k.onward(s);
+      } else {
+        k.settle();
+        k.day.rested = 1 - e;
+        k.set('rest');
+        k.day.now = 'rest';
+      }
+      const b = k.body,
+        r = { e, deep: 0, near: 99, wide: 99, back: 99, low: 99, lay: 0, first: '' },
+        stones = k.day.tall.filter(c => c.r < 17);
+      r.down = step(() => k.mode === 'land' || k.mode === 'stand');
+      r.up = step(() => {
+        const x = Math.sin(k.stance),
+          z = Math.cos(k.stance),
+          over = p => p.y - k.under(p.x, p.z),
+          tall = k.day.tall;
+        for (const l of b.legs) {
+          const foot = b.bones[l.joints[l.fore ? 2 : 3]].position;
+          r.deep = Math.max(r.deep, l.sole - over(foot));
+          if (!r.first && l.on > 0.9) r.first = l.fore ? 'fore' : 'hind';
+        }
+        k.day.tall = stones;
+        if (k.top?.c.top > -40) for (const { position: p } of b.bones) r.near = Math.min(r.near, k.day.clear(p.x, p.y, p.z, 30));
+        k.day.tall = tall;
+        r.lay = Math.max(r.lay, k.k.nap);
+        if (k.k.nap > 0.98) {
+          for (const l of b.legs) {
+            const [hip, , c, d] = l.joints.map(j => b.bones[j].position),
+              foot = l.fore ? c : d,
+              dx = foot.x - k.mid.x,
+              dz = foot.z - k.mid.z;
+            // each foot on its own side, clear of the belly, and the back ones not far from under their hips
+            r.wide = Math.min(r.wide, (dx * z - dz * x) * l.side);
+            if (!l.fore) r.back = Math.min(r.back, 8 - Math.hypot(foot.x - hip.x, foot.z - hip.z));
+          }
+          r.low = Math.min(r.low, over(k.pos), over(k.k.hipsAt));
+        }
+        return k.mode !== 'land' && k.mode !== 'stand' && k.mode !== 'spring';
+      });
+      for (const q of ['deep', 'near', 'wide', 'back', 'low', 'lay']) r[q] = +r[q].toFixed(1);
+      out.push(r);
+    }
+    game.goHome();
+    return out;
+  });
+  check(lain.every(r => r.down && r.up && r.first === 'hind' && r.deep < 2 && r.near > 0.5), 'the Dragon comes down on its back feet first, with no foot in the ground and clear of the old stones ' + JSON.stringify(lain));
+  check(lain.every(r => r.lay > 0.9 && r.wide > 4 && r.back > 0 && r.low > 7), 'and lies with its legs folded under it, each on its own side, and its belly on the ground');
   // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {
@@ -606,6 +723,50 @@ export default async ({ browser, url }) => {
   await touch('touchEnd', []);
   const p1 = await phone.page.evaluate(() => game.skiff.pos.z);
   check((await now(phone.page)).stage === 'home' && p0 - p1 > 10, 'on a phone, the button and the stick work at home');
+  // held upright the picture is narrow, and the Dragon that flies with you still stays in it, bends and all
+  const along = await phone.page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      at = k.pos.clone();
+    let all = 0,
+      seen = 0,
+      rock = 0;
+    for (const start of [2, 5, 8]) {
+      game.goHome();
+      k.settle();
+      k.rouse();
+      for (let i = 0; i < start * 60 || k.mode !== 'cross' || k.day.now !== 'soar' || k.pos.y < 60; i++) {
+        s.pos.set(-2, 40, 214);
+        s.vel.set(0, 0, 0);
+        k.update(1 / 60, s, game, false);
+      }
+      k.shy = 0;
+      const a = k.yaw.x;
+      s.pos.set(k.pos.x - Math.sin(a) * 60, Math.max(60, k.pos.y), k.pos.z - Math.cos(a) * 60);
+      s.yaw = game.inp.yaw = game.rig.yaw = a + Math.PI;
+      s.vel.copy(k.k.v);
+      game.keys.add('KeyW');
+      for (let i = 0; i < 60 * 14; i++) {
+        // round the volcano, in bends with straights between them
+        const { x, z } = s.pos,
+          to = Math.atan2(x, z + 17) + 1.57 + (Math.hypot(x, z + 17) > 175 ? 0.45 : 0) + Math.PI - game.inp.yaw;
+        if (i % 240 < 150) game.inp.yaw += Math.atan2(Math.sin(to), Math.cos(to)) * 0.02;
+        game.rig.yaw = game.inp.yaw;
+        game.inp.pitch = game.rig.pitch = (88 - s.pos.y) * 0.006;
+        game.tick(1 / 60);
+        if (k.mode !== 'beside' || k.modeT < 3) continue;
+        game.camera.updateMatrixWorld();
+        at.copy(k.pos).project(game.camera);
+        all++;
+        if (at.z < 1 && Math.abs(at.x) < 1 && Math.abs(at.y) < 0.9) seen++;
+        if (k.day.room(k.pos.x, k.pos.y, k.pos.z) < 3) rock++;
+      }
+      game.keys.clear();
+    }
+    game.goHome();
+    return { all, part: seen / all, rock };
+  });
+  check(along.all > 600 && along.part > 0.7 && !along.rock, 'and the Dragon that flies with you stays in the narrow picture, clear of rock ' + JSON.stringify(along));
   await shot(phone.page, 'home-phone');
   check(!phone.errors.length, 'no errors on a phone ' + phone.errors);
   /* ---- home from the middle of a level, and back ---- */
@@ -725,7 +886,7 @@ export default async ({ browser, url }) => {
       game.goHome();
     });
     w = await pass('needle');
-    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => (n => n.idols.craft?.visible && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'a ship still to be won stands there in stone and can not be taken');
+    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => (n => n.idols.craft?.visible && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'a ship still to be won shows only its outline and can not be taken');
     check(!t.errors.length, 'no errors' + t.errors);
     await t.context.close();
   }
@@ -749,6 +910,10 @@ export default async ({ browser, url }) => {
         q.evaluate(() => {
           const c = game.tunnel;
           let shown = 0;
+          // no lesson goes by without being done, and doing them is what the tunnel test is for
+          c.open = true;
+          c.step = 9;
+          for (const s of c.seals) c.shatter(s, game);
           for (let i = 0; i < 24000 && !c.out; i++) {
             game.keys.clear();
             game.keys.add('KeyW');

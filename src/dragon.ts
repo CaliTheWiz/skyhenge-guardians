@@ -107,6 +107,11 @@ export interface Drive {
   heat: number;
   /** How far its body sinks between its legs, or gathers to spring. */
   crouch: number;
+  /** How far it is lying down, as a lion does: thighs along its belly and shins folded back under them, elbows by its ribs, front paws laid out. */
+  lie: number;
+  /** Asleep like that: its head goes down until its chin is on the ground, and its tail comes round by this angle, to its left above 0. */
+  nap: number;
+  curl: number;
   /** How freely it is hanging: hurt, or out of breath. */
   limp: number;
   threat: number;
@@ -141,6 +146,9 @@ export const drive = (): Drive => ({
   gape: 0,
   heat: 0,
   crouch: 0,
+  lie: 0,
+  nap: 0,
+  curl: 0,
   limp: 0,
   threat: 0,
   eye: V(0, 0, 60),
@@ -167,6 +175,8 @@ export interface Leg extends LegBones {
   readonly out: THREE.Vector3;
   /** The way out again, as the foot turns to it. */
   readonly lie: THREE.Vector3;
+  /** Coming down out of the air, and not a step along the ground: it keeps its toes open for that. */
+  fresh: boolean;
   /** How far through a step it is: 1 is down. And how much of the leg goes by the rock rather than by its pose in the air. */
   step: number;
   on: number;
@@ -183,7 +193,10 @@ interface Wing extends WingBones {
   readonly spread: Spring;
 }
 const STRIDE = 8.5, // how far the body goes over a foot before it steps
-  STEP = 0.36; // and how long the step takes
+  CHIN = 4.4, // how high its head is over the ground it has laid it on
+  STEP = 0.36, // and how long the step takes
+  /** Lying down: where each foot is from its shoulder or hip, out to the side and forward; and how thick a knee or an elbow is, which rests on the ground. */
+  LAID = { fore: [1.7, 7], hind: [3.6, 1.9], thick: 2.1 } as const;
 /** Seconds the frill takes to open when it is set free. */
 const UNFURL = 1.1;
 
@@ -207,6 +220,8 @@ export class Dragon {
   private readonly hips = swing();
   private readonly loin = Q();
   private readonly neck = Array.from({ length: NECK }, swing);
+  /** How far its neck bends down to lay its head on the ground, and up again behind the head. */
+  private bow = 0;
   private readonly skull = swing();
   private readonly tail: Swing[] = Array.from({ length: TAIL + 1 }, swing);
   private readonly wings: Wing[];
@@ -294,6 +309,7 @@ export class Dragon {
         to: V(),
         out: V(0, 1, 0),
         lie: V(0, 1, 0),
+        fresh: false,
         step: 1,
         on: 0,
         long: l.fore ? [gap(h, k), gap(k, a)] : [gap(h, k), gap(k, a), gap(a, t)],
@@ -478,7 +494,7 @@ export class Dragon {
       const f = (i + 0.6) / NECK,
         b = this.bones[BONES.neck[i]],
         // up out of the chest and over again to the head; drawn back, the S closes up, and thrown forward it opens out
-        lift = arch * (Math.sin(Math.PI * Math.min(1, f * 1.05)) * 0.95 + (0.5 - f) * 0.55) + drawn * (0.95 - f * 1.5) - limp * 0.3 * Math.sin(Math.PI * f),
+        lift = arch * (Math.sin(Math.PI * Math.min(1, f * 1.05)) * 0.95 + (0.5 - f) * 0.55) + drawn * (0.95 - f * 1.5) - limp * 0.3 * Math.sin(Math.PI * f) - this.bow * Math.sin(Math.PI * Math.min(1, f * 1.1)),
         sway = Math.sin(this.swim * 1.25 - i * 0.5) * 0.045 + Math.sin(T * 0.8 - i * 0.55) * 0.05 * k.hover;
       _q.copy(chestQ).slerp(headQ, smooth(0.05, 1.05, f)).multiply(turned(sway, lift, 0, _r));
       const N = this.neck[i];
@@ -497,6 +513,13 @@ export class Dragon {
     const head = this.bones[BONES.head];
     head.position.copy(at).addScaledVector(was, 1.65).addScaledVector(_a, 1.65);
     this.face.copy(_a);
+    // asleep, its neck lets its head down until it finds the ground, wherever that is
+    let over = -9;
+    if (k.nap > 0.05) {
+      over = this.rock(head.position, _n, 9) - CHIN;
+      for (let i = 3; i < NECK; i += 2) over = Math.min(over, this.rock(this.bones[BONES.neck[i]].position, _n, 9) - 3.4);
+    }
+    this.bow = cut ? 0 : clamp(this.bow + clamp(over * 0.25, -1.2, 0.5) * dt, 0, 0.75 * k.nap);
   }
   /** Now and then it tips its head to one side to look at something, holds it there, and lets it go. */
   private cock(dt: number, cut: boolean, k: Drive) {
@@ -528,7 +551,7 @@ export class Dragon {
       _q.copy(i ? this.tail[i - 1].q : hipsQ);
       // the lengths near the body lean back toward its own line, so whatever bends it always comes undone again
       _q.slerp(hipsQ, 0.05 * (1 - f));
-      _q.multiply(turned(wave, -hang * (f > 0.55 ? 0.35 : 1) * 1, 0, _r));
+      _q.multiply(turned(wave * (1 - k.nap) - (k.curl * k.nap * 2.4) / TAIL, -hang * (f > 0.55 ? 0.35 : 1) * 1, 0, _r));
       if (blow > 0.01 && wind.dot(back) > -0.2) {
         // (its bones point forward, so the end of it trails where they point away from)
         _s.setFromUnitVectors(_a.copy(Z).applyQuaternion(_q).negate(), wind);
@@ -686,17 +709,22 @@ export class Dragon {
       sole = V2[5].copy(up).multiplyScalar(-1),
       R = l.long;
     // no foot in the air goes through rock either
-    const deep = l.sole + 0.4 - this.rock(ankle, _n, 9);
+    const gap = this.rock(ankle, _n, 12),
+      deep = l.sole + 0.4 - gap,
+      // and coming close to it, it lays its foot flat for it, or its toes would go in first
+      brace = smooth(11.5, 5, gap);
     if (deep > 0) ankle.addScaledVector(_n, Math.min(deep, 14));
+    if (brace > 0 && l.on < 0.02) l.lie.copy(_n);
     /* on rock */
     const reach = (l.fore ? R[0] + R[1] : R[0] + R[1] + R[2] * 0.8) * 0.96;
     let holds = false;
     if (k.foot > 0.3) {
       // where the foot would like to be: under its hip, a little ahead of it when the body is moving
       const lead = Math.min(STRIDE * 0.55, pace * 0.3),
-        home = V2[6].copy(hip).addScaledVector(out, l.fore ? 1.6 : 2).addScaledVector(ahead, lead + (l.fore ? 1 : 0.4)),
+        laid = l.fore ? LAID.fore : LAID.hind,
+        home = V2[6].copy(hip).addScaledVector(out, lerp(l.fore ? 1.6 : 2, laid[0], k.lie)).addScaledVector(ahead, lerp(lead + (l.fore ? 1 : 0.4), laid[1], k.lie)),
         down = l.fore ? k.out : k.outHips;
-      home.addScaledVector(down, -(l.fore ? 13.5 : 14.5));
+      home.addScaledVector(down, -lerp(l.fore ? 13.5 : 14.5, 7, k.lie));
       _n.copy(l.out);
       for (let j = 0, tries = 0; j < 3; j++) {
         const d = this.rock(home, _n);
@@ -714,9 +742,10 @@ export class Dragon {
       if (l.step >= 1) {
         holds = l.on > 0.1 && l.foot.distanceTo(hip) < reach * 1.2;
         // one of a pair at a time, with the one across from it; unless it would be dragged
-        const due = off > STRIDE * 0.62 && pair.step >= 1 && (across.step >= 1 || across.step < 0.5);
+        const due = off > STRIDE * lerp(0.62, 0.2, k.lie) && pair.step >= 1 && (across.step >= 1 || across.step < 0.5);
         if (near && (l.on < 0.1 || due || off > STRIDE * 1.35)) {
-          l.from.copy(l.on < 0.1 ? ankle : l.foot);
+          l.fresh = l.on < 0.1;
+          l.from.copy(l.fresh ? ankle : l.foot);
           l.step = 0;
         }
       }
@@ -735,27 +764,46 @@ export class Dragon {
       }
     }
     l.on = cut ? 0 : damp(l.on, holds ? 1 : 0, holds ? 16 : 7, dt);
-    if (l.on > 0.002) {
+    const flat = Math.max(l.on, brace);
+    if (flat > 0.002) {
       l.lie.lerp(l.out, 1 - Math.exp(-10 * dt)).normalize();
       ankle.lerp(l.foot, l.on);
       // onward along the rock, square to its own width: that still holds going over an edge, where ahead is straight out of the rock
       const f = V2[7].crossVectors(_a.crossVectors(up, ahead), l.lie).normalize();
-      _a.copy(f).multiplyScalar(0.42).addScaledVector(l.lie, -0.9).normalize();
+      _a.copy(f).multiplyScalar(lerp(0.42, 0.97, k.lie)).addScaledVector(l.lie, lerp(-0.9, -0.2, k.lie)).normalize();
       hock.lerp(_a, l.on).normalize();
-      sole.copy(up).negate().lerp(_a.copy(l.lie).negate(), l.on);
+      sole.copy(up).negate().lerp(_a.copy(l.lie).negate(), flat);
     }
     /* two bones from the hip to the ankle, or in a hind leg to the hock */
-    const end = V2[8].copy(ankle);
-    if (!l.fore) end.addScaledVector(hock, -R[2]);
+    const end = V2[8].copy(ankle),
+      least = (R[0] + R[1]) * lerp(lerp(0.58, 0.47, l.on), 0.44, Math.max(k.lie, k.crouch * l.on)); // folded any tighter, the flesh of it would fold up too
+    if (!l.fore) {
+      end.addScaledVector(hock, -R[2]);
+      // no room for that under its hip, as it comes down with all its weight: its heel gives, and not the ground
+      const give = l.on * clamp((least - end.distanceTo(hip)) / 2.5, 0, 1) * (1 - k.lie);
+      if (give > 0) {
+        hock.lerp(_a.copy(V2[7]).multiplyScalar(0.97).addScaledVector(l.lie, -0.2).normalize(), give).normalize();
+        end.copy(ankle).addScaledVector(hock, -R[2]);
+      }
+    }
     const d = V2[9].subVectors(end, hip),
       far = d.length(),
-      r = clamp(far, (R[0] + R[1]) * 0.58, (R[0] + R[1]) * 0.985); // folded any tighter, the flesh of it would fold up too
+      r = clamp(far, least, (R[0] + R[1]) * 0.985);
     d.multiplyScalar(1 / (far || 1));
     const c = clamp((R[0] * R[0] + r * r - R[1] * R[1]) / (2 * R[0] * r), -1, 1),
       // elbows go back, knees go forward, and both a little out
-      bend = V2[10].copy(ahead).multiplyScalar(l.fore ? -1 : 1).addScaledVector(out, l.fore ? 0.45 : 0.4).addScaledVector(up, l.fore ? 0.1 : 0.25);
+      bend = V2[10].copy(ahead).multiplyScalar(l.fore ? -1 : 1).addScaledVector(out, lerp(l.fore ? 0.45 : 0.4, 0, k.lie)).addScaledVector(up, lerp(l.fore ? 0.1 : 0.25, 0, k.lie));
     bend.addScaledVector(d, -bend.dot(d)).normalize();
-    const knee = V2[11].copy(hip).addScaledVector(d, c * R[0]).addScaledVector(bend, Math.sqrt(1 - c * c) * R[0]);
+    const knee = V2[11],
+      fold = () => knee.copy(hip).addScaledVector(d, c * R[0]).addScaledVector(bend, Math.sqrt(1 - c * c) * R[0]);
+    fold();
+    // a joint that would go into the ground turns out to the side until it lies on it
+    if (k.lie > 0.01 && l.on > 0.01)
+      for (let i = 0; i < 9 && this.rock(knee, _n, 9) < LAID.thick * k.lie; i++) {
+        bend.addScaledVector(out, 0.22 * l.on).addScaledVector(d, -bend.dot(d)).normalize();
+        bend.addScaledVector(d, -bend.dot(d)).normalize();
+        fold();
+      }
     end.copy(hip).addScaledVector(d, r);
     const bone = (n: number, at: THREE.Vector3, to: THREE.Vector3, front: THREE.Vector3) => {
       const a = l.joints[n],
@@ -782,7 +830,7 @@ export class Dragon {
     /* the paw: flat on what it stands on. In the air it goes where its shin goes, as far as an ankle bends: aimed by itself it
        came out turned right round whenever the leg trailed behind */
     const way = V2[13],
-      curl = (l.curl = cut ? pose.curl : damp(l.curl, l.step < 1 && l.on > 0.3 ? 0.55 * Math.sin(l.step * Math.PI) : pose.curl * (1 - l.on), 9, dt));
+      curl = (l.curl = cut ? pose.curl : damp(l.curl, l.step < 1 && l.on > 0.3 && !l.fresh ? 0.55 * Math.sin(l.step * Math.PI) : pose.curl * (1 - l.on), 9, dt));
     way.copy(ankle).sub(l.fore ? knee : V2[8]).normalize();
     const shin = _d.copy(way),
       front2 = _c.crossVectors(shin, _a.crossVectors(up, ahead)).normalize(),
@@ -790,9 +838,9 @@ export class Dragon {
       top = V2[14].copy(front2).multiplyScalar(Math.sin(point)).addScaledVector(shin, -Math.cos(point));
     way.copy(front2).multiplyScalar(Math.cos(point)).addScaledVector(shin, Math.sin(point));
     basis(way, top, _q);
-    if (l.on > 0.002) {
+    if (flat > 0.002) {
       way.copy(V2[7]).addScaledVector(out, 0.14);
-      _q.slerp(basis(way, top.copy(sole).negate(), _r), l.on);
+      _q.slerp(basis(way, top.copy(sole).negate(), _r), flat);
     }
     this.bones[paw].position.copy(ankle);
     this.bones[paw].quaternion.copy(_q);
@@ -809,7 +857,7 @@ export class Dragon {
     for (let j = 0; j < 4; j++) {
       const wave = Math.max(0, Math.sin(T * 1.15 + i * 1.7 - j * 0.4)) ** 2,
         inAir = lerp(loose + wave * 0.55 * idle - tense * 1.5, 1.15, smooth(0.15, 0.6, snap)) + shake,
-        g = cut ? l.grip[j].x : l.grip[j].to(inAir * air + (l.step < 1 ? 0.5 * Math.sin(l.step * Math.PI) : 0) * l.on, dt),
+        g = cut ? l.grip[j].x : l.grip[j].to(inAir * air + (l.step < 1 && !l.fresh ? 0.5 * Math.sin(l.step * Math.PI) : 0) * l.on, dt),
         // on rock the knuckles stand up and the points dig in
         dig = l.on * (l.step < 1 ? 0 : 0.75 + 0.35 * wring + tense * 0.4),
         [yaw] = DIGITS[j],
@@ -872,8 +920,8 @@ export class Dragon {
         _b.set(s * 3, -1.5, 9).applyQuaternion(head.quaternion);
         this.fx.puff(_a.x, _a.y, _a.z, _b.x + k.v.x * 0.8, _b.y + 1, _b.z + k.v.z * 0.8, 0.8, 0.9, 0.62, 0.52, 0.54);
       }
-    /* the frill can't open under the collar. Free, it unfolds from the top down each side and never shuts again */
-    const wide = cut ? (held ? 0 : 1) : s.frill.to(held ? 0.03 + k.threat * 0.04 : this.freeT < 0.45 ? 0 : 0.86 - fast * 0.34 + k.threat * 0.16, dt);
+    /* the frill can't open under the collar. Free, it unfolds from the top down each side and never shuts right up again: asleep, it only sinks */
+    const wide = cut ? (held ? 0 : 1) : s.frill.to(held ? 0.03 + k.threat * 0.04 : this.freeT < 0.45 ? 0 : 0.86 - fast * 0.34 + k.threat * 0.16 - k.nap * 0.55, dt);
     if (cut) s.frill.set(wide);
     BONES.frill.forEach((row, side) => {
       const sg = sides[side];

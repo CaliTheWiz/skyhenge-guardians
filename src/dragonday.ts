@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { CFG, clamp, lerp, rand } from './config';
 import { judge } from './course';
-import { PORCH, PORTALS, WAY_OUT } from './layout';
-import { PEAK } from './peak';
+import { LAIRS, PORCH, PORTALS, WAY_OUT } from './layout';
+import { LEDGE, PEAK } from './peak';
 import type { Top } from './crags';
 import type { Collider } from './types';
 import type { WorldBuilder } from './world';
@@ -26,22 +26,27 @@ type Tail = { end: End; line: THREE.Vector3[] };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _p = V(),
-  /** Level places on the islands with nothing standing on them, big enough to lie down on, and clear of every portal: x, z. */
-  LEDGES = [
-    [-3, 161],
-    [104, -180],
-    [150, -116],
-  ] as const,
   /** The middle of the gongs, and the tower of ships. */
   GONGS = V(104, 62, -138),
   SHIPS = V(-138, 44, 104),
   /** It hangs this far from what it sees to: further than its wings reach. */
   OFF = 62,
-  /** The first way it goes by, as you come in: across in front of the volcano. */
-  START = { x: -92, y: 74, z: 78, yaw: 1.75 } as const;
+  /** How far out on the volcano's shoulder it perches: the middle between its feet. */
+  SEAT = 72,
+  /** The first way it goes: off its perch towards you, across in front of you, and up round the other side of the volcano. */
+  FIRST = [
+    [60, 50, 122],
+    [18, 54, 146],
+    [-44, 64, 134],
+    [-108, 84, 78],
+    [-142, 92, 0],
+    [-128, 98, -82],
+  ] as const;
 
 export class DragonDay {
-  readonly start = START;
+  /** Where it waits for you when you come home, and which way it looks from there: out over the way in. */
+  readonly perch: Top;
+  readonly yaw = Math.PI / 2 - LEDGE.a - 0.2;
   /** What it is up to. */
   now: Errand = 'soar';
   private hour = 0;
@@ -51,7 +56,10 @@ export class DragonDay {
   readonly ledges: Top[];
 
   constructor(private readonly world: WorldBuilder) {
-    this.ledges = LEDGES.map(([x, z]) => {
+    const x = PEAK.x + Math.cos(LEDGE.a) * SEAT,
+      z = PEAK.z + Math.sin(LEDGE.a) * SEAT;
+    this.perch = { c: { x, z, r: 12, top: LEDGE.y, low: LEDGE.y - 9, nm: 0, mono: false }, broad: false, sides: [] };
+    this.ledges = LAIRS.map(([x, z]) => {
       const isl = world.islands.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)),
         top = world.ground(x, z, isl.base + isl.rise + 8);
       return { c: { x, z, r: 18.5, top, low: top - 9, nm: 0, mono: false }, broad: true, sides: [] };
@@ -63,6 +71,11 @@ export class DragonDay {
     this.now = DAY[0]!;
     this.last = null;
     this.tall.length = 0;
+  }
+  /** The way off its perch, at the start of its day. */
+  first(from: THREE.Vector3) {
+    const d = V(Math.sin(this.yaw), 0.4, Math.cos(this.yaw));
+    return [V().copy(from).addScaledVector(d, -24), V().copy(from), V().copy(from).addScaledVector(d, 24), ...FIRST.map(([x, y, z]) => V(x, y, z))];
   }
   /** The next thing it does. */
   next(): Errand {
@@ -127,7 +140,7 @@ export class DragonDay {
         if (i === this.rested || Math.hypot(top.c.x - you.x, top.c.z - you.z) < 75) return; // it doesn't come down on top of you
         for (let k = 0; k < 8; k++) {
           const line: THREE.Vector3[] = [],
-            a = (k / 8) * Math.PI * 2 + rand(-0.3, 0.3);
+            a = LAIRS[i][2] + rand(-0.05, 0.05); // between the stones there is room for it one way round only
           arrive(top, way.set(Math.sin(a), 0, Math.cos(a)), line);
           out.push({ end: { kind: 'top', top }, line });
         }

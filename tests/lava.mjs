@@ -114,7 +114,7 @@ export default async ({ browser, url }) => {
     r = await read(page);
     check(!r.heat && r.hull === r.full, 'pressed down onto the rock beside the lava: no heat, nothing lost');
 
-    // the speed rings over the rivers must stay flyable all the way to their lower edge
+    // the speed rings over the lava must stay flyable all the way to their lower edge
     const rings = await page.evaluate(() => game.world.rings.filter(q => game.world.floor(q.x, q.z) < -127.7).map(q => q.y - q.R + 128));
     check(rings.length > 0 && Math.min(...rings) > BURN + 1.5, `${rings.length} speed rings hang over lava, their lowest edge ${Math.min(...rings).toFixed(1)} m up, clear of the burn`);
 

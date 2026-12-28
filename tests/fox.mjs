@@ -95,9 +95,35 @@ const whole = async (browser, url) => {
   const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, seed: SEED, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${HOME}')` });
   await page.evaluate(pilot);
   check((await text(page, 'shipName')) === 'Arrow', 'fox: an old save opens on its own ship');
-  await page.click('#ships [data-k="shard"]');
-  await run(page, 1);
-  check(/Locked. Let the fox out/.test(await page.textContent('#goSay')), 'and must still win the Shard, which says how');
+  // nothing on any page of the menu gives the ship or its skin away
+  const told = await page.evaluate(() => {
+    const m = game.menu,
+      seen = [],
+      say = p => {
+        const e = document.getElementById('title');
+        if (/shard|ninetail|\bfox|of 7/i.test(e.innerText + [...e.querySelectorAll('[aria-label]')].filter(b => b.offsetHeight).map(b => b.ariaLabel))) seen.push(p);
+      };
+    say('hangar');
+    for (let i = 0; i < 14; i++) (m.beside(1), game.ship === 'shard' && seen.push('beside'));
+    m.key(new KeyboardEvent('keydown', { code: 'Digit7' }));
+    if (game.ship === 'shard') seen.push('7');
+    for (const [p, tabs] of Object.entries({ main: [], saves: [], collection: ['skins', 'ships'], settings: ['controls', 'times', 'options'], credits: [] })) {
+      m.open(p);
+      say(p);
+      for (const t of tabs) (m.turn(t), say(p + ' ' + t));
+    }
+    m.hangar(2, true);
+    say('new game');
+    m.open('main');
+    const st = game.home.stray;
+    let out = false;
+    st.root.parent.traverseVisible(o => (out ||= o === st.root || o === st.rift.group || o === st.crack.group));
+    if (out || game.home.stands.find(q => q.ship === 'shard').spot.visible) seen.push('home behind the menu');
+    game.takeSave(1);
+    m.hangar(1);
+    return seen;
+  });
+  check(!told.length, 'and nothing in the menu gives the Shard away ' + told);
   await page.click('#ships [data-k="interceptor"]');
   await page.evaluate(() => {
     game.goHome();
@@ -115,7 +141,7 @@ const whole = async (browser, url) => {
     p.z += 16;
     return { stand: q.spot.visible, says: game.home.sign(p, way)?.ship === 'shard', takes: game.home.boarding(q.at) === 'shard', loose: seen.length };
   });
-  check(s.mood === 'glass' && !hid.loose && !(await page.evaluate(() => game.home.stray.crack.open)), 'the fox is only in its mirror, and the sky is whole');
+  check(s.mood === 'held' && !hid.loose && !(await page.evaluate(() => game.home.stray.crack.open)), 'the fox is only in its rift, and the sky is whole');
   check(!s.parked.includes('shard') && !hid.stand && !hid.says && !hid.takes, 'nothing at home gives the Shard away until it is won ' + JSON.stringify(hid));
   await shot(page, 'fox-home');
   // its way, over the islands as they are at home: it waits on grass, and goes round what stands there
@@ -133,21 +159,63 @@ const whole = async (browser, url) => {
     return { bad: [...in_], air: stops.slice(0, -2).filter(k => !way[k].firm).length, step };
   });
   check(!way.bad.length && !way.air && way.step < 5, 'its way is clear, without a jolt, and it waits on grass ' + JSON.stringify(way));
-  // let out and left alone, it goes back in and the glass closes
+  // the rift: seen from every side, but never by much, and not at all from across home
+  const seen = await page.evaluate(() => {
+    const { camera: c, skiff, rig } = game,
+      st = game.home.stray,
+      mid = st.rift.group.position,
+      box = document.createElement('canvas').getContext('2d', { willReadFrequently: true }),
+      look = () => {
+        game.draw();
+        box.drawImage(game.renderer.domElement, 0, 0, 160, 90);
+        return box.getImageData(0, 0, 160, 90).data;
+      },
+      was = skiff.pos.clone(),
+      out = {};
+    box.canvas.width = 160;
+    box.canvas.height = 90;
+    for (const [k, x, y, z] of [['front', -8, 6, 32], ['back', 0, 8, -32], ['left', -32, 8, 0], ['right', 32, 14, 0], ['above', 6, 34, 4], ['far', 0, 0, 236]]) {
+      skiff.pos.copy(mid).add({ x, y, z });
+      st.rift.update(0, skiff.pos, true);
+      rig.cam.clearViewOffset();
+      c.position.copy(skiff.pos);
+      c.lookAt(mid);
+      c.updateMatrixWorld();
+      skiff.reveal(false);
+      const on = st.rift.group.visible,
+        a = look();
+      st.rift.group.visible = false;
+      const b = look();
+      st.rift.group.visible = on;
+      let d = 0;
+      for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+      out[k] = +(d / (a.length / 4) / 3).toFixed(1);
+    }
+    skiff.reveal(true);
+    skiff.pos.copy(was);
+    const at = (x, y, z) => st.rift.through(was.clone().copy(mid).add({ x, y, z }));
+    // level with the tips of the tall stones you are clear over it, and the grass is no way round it
+    const grass = game.world.ground(mid.x, mid.z, mid.y) - mid.y;
+    out.over = !at(0, grass + 15, 0) && at(0, grass + 1.5, 0) && at(0, grass + 9, 0);
+    out.any = at(6, 0, 0) && at(0, 6, 0) && at(0, 0, -6) && at(-4, -4, 3) && !at(0, 0, 14) && !at(12, 0, 0);
+    return out;
+  });
+  check(['front', 'back', 'left', 'right', 'above'].every(k => seen[k] > 1 && seen[k] < 30) && !seen.far && seen.any && seen.over, 'the rift bends the view from every side, lets you in from any, and is flown over without a touch ' + JSON.stringify(seen));
+  // let out and left alone, it goes back in and the rift closes
   const again = await page.evaluate(() => {
     const st = game.home.stray,
       p = game.skiff.pos,
       o = [];
-    p.copy(st.mirror.group.position);
+    p.copy(st.rift.group.position);
     game.tick(1 / 60);
-    o.push(st.mood, st.mirror.whole);
-    for (let i = 0; i < 60 * 40 && st.mood !== 'glass'; i++) (p.set(0, 60, 250), game.skiff.vel.set(0, 0, 0), game.tick(1 / 60));
+    o.push(st.mood, st.rift.whole);
+    for (let i = 0; i < 60 * 40 && st.mood !== 'held'; i++) (p.set(0, 60, 250), game.skiff.vel.set(0, 0, 0), game.tick(1 / 60));
     for (let i = 0; i < 150; i++) game.tick(1 / 60);
-    o.push(st.mood, st.mirror.whole);
+    o.push(st.mood, st.rift.whole);
     p.set(6, 60, -196);
     return o.join();
   });
-  check(again === 'run,false,glass,true', 'touching the glass lets it out, and left alone it is caught again: ' + again);
+  check(again === 'run,false,held,true', 'flying into it lets it out, and left alone it is caught again: ' + again);
   // after it: it runs, and it does not lose a ship that only steers at it
   const chase = await page.evaluate(() => {
     const st = game.home.stray,
@@ -203,6 +271,24 @@ const whole = async (browser, url) => {
   check(out < 90, `coming out of the hole it went in by (${out.toFixed(0)} away)`);
   await shot(page, 'fox-friend');
   // the map outside the wood is as it was
+  const book = await page.evaluate(() => {
+    const m = game.menu;
+    game.toTitle();
+    m.open('collection');
+    const said = document.getElementById('shelf').innerText,
+      far = {};
+    // turned round, each ship has the lens stand back far enough for all of it, and no further
+    for (const k of ['needle', 'phantom', 'shard']) {
+      game.pick(k);
+      game.dress('relic', true);
+      game.stand.yaw = 1;
+      for (let i = 0; i < 90; i++) (game.tick(1 / 60), game.rig.chase(1 / 60, 1 / 60));
+      far[k] = Math.round(game.camera.position.distanceTo(game.skiff.pos));
+    }
+    game.stand.reset();
+    return { said: /Ships \d of 7/.test(said) && /Shard/.test(said), ...far };
+  });
+  check(book.said && book.shard < 40, 'won, it is in the collection, and the lens stands as near it as the others ' + JSON.stringify(book));
   await page.evaluate(() => (game.toTitle(), game.pick('shard'), game.start()));
   await run(page, 60);
   s = await at(page);

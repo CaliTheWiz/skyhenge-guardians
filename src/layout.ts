@@ -58,21 +58,38 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
+/** Where the freed Dragon lies down on the islands: level ground between the old stones, which way its body points, and how far
+    round it curls its neck and tail, asleep: as far as the stones leave room for. No tree is planted there. */
+export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl: number])[] = [
+  [-2, 170, 0.26, 1.5],
+  [103.3, -172.7, 2.62, 0.6],
+];
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
-/** The speed rings between islands: one lap round the volcano, each in sight of the last, and two between the crystals in the sky. A ring means
-    something when it leads to the next one, and every pair of islands with a ring of its own was only a sky full of them. */
-export const LAP: readonly (readonly [number, number])[] = [
-  [1, 3],
-  [3, 5],
-  [5, 7],
-  [7, 8],
-  [6, 8],
-  [4, 6],
-  [2, 4],
-  [1, 2],
-  // sky
+/** The speed rings: two ways round the volcano, an eighth of a turn from each ring to the next. The first starts low over the clouds in the south
+    and climbs once and a half round to over the highest island; the second goes round and round the mountain's foot (`loop`). `at` is how far out
+    each ring stands and how high. They rise, dip and swing in and out a little, so that a lap is something to fly, and every ring faces along the
+    way from the one before it to the one after. `npm test -- rings` flies both and measures the room round them. */
+export const LAPS: readonly { first: number; loop: boolean; at: readonly (readonly [r: number, y: number])[] }[] = [
+  {
+    first: Math.PI / 2,
+    loop: false,
+    at: [[136, 12], [130, 34], [136, 54], [133, 62], [138, 56], [132, 80], [137, 96], [131, 90], [138, 112], [132, 130], [135, 124], [138, 148], [137, 170]],
+  },
+  { first: 1.43 + Math.PI / 8, loop: true, at: [[134, -86], [133, -98], [133, -93], [136, -70], [132, -88], [133, -104], [136, -82], [135, -64]] },
+];
+/** Where ring `i` of a lap stands: x, y and z. */
+export const onLap = ({ first, loop, at }: (typeof LAPS)[number], i: number) => {
+  const n = at.length,
+    k = loop ? (i + n) % n : i,
+    a = first + (i * Math.PI) / 4;
+  return [ISLANDS[0][0] + Math.cos(a) * at[k][0], at[k][1], ISLANDS[0][1] + Math.sin(a) * at[k][0]] as const;
+};
+/** From which ring to which there is a way to fly, along a lap. */
+export const legsOf = ({ loop, at }: (typeof LAPS)[number]) => at.slice(loop ? 0 : 1).map((_, i) => [i, i + 1] as const);
+/** Two more rings, each between a pair of islands in the sky with crystals on them. */
+export const SPANS: readonly (readonly [number, number])[] = [
   [10, 13],
   [13, 12],
 ];
@@ -133,8 +150,8 @@ export const ROOSTS: readonly (readonly [x: number, z: number, r: number, tall: 
   [-128, -214, 25, 14],
   [146, -186, 25, 13],
 ];
-/** Rings over the rivers, each turned to face along the flow: distance along river A (z) or river B (x). */
-export const RIVER_RINGS = { a: [186, 118, -190], b: [-205, 196] };
+/** Stretches of the rivers that are kept clear to fly along: distance along river A (z) or river B (x). */
+export const RUNS = { a: [186, 118, -190], b: [-205, 196] };
 /** Where a run begins: over the southern end of river A. */
 export const START_Z = 236;
 /** The open lava in front of the tunnel's mouth where the dragon first shows itself, in chains. */
@@ -236,14 +253,14 @@ export const SHELLS: readonly (readonly [x: number, z: number, under: number])[]
 ];
 /** The fox's own ground at home, on the furthest island, once it is free: where it sits, the ring it walks and the way it faces. */
 export const DEN = { x: 0, y: 40, z: -282, r: 9, yaw: Math.PI } as const;
-/** The broken mirror it is caught in, over the middle of that island and clear of its stones. It is turned a little, so that whoever flies in from home goes on
-    round to the right, the way the fox runs, and not out over the edge of the map. */
-export const MIRROR = { x: 0, y: 60, z: -282, yaw: -0.5, R: 11 } as const;
+/** The rift it is caught in, on the grass in the middle of that island and inside its ring of stones: a ball `R` from the middle out, sunk so far that the fox
+    in it stands on the ground. `yaw` is the way it paces to and fro in there, across the way you come from home. */
+export const RIFT = { x: 0, y: 36, z: -282, yaw: -0.5, R: 11 } as const;
 /** The way it leads you when it runs: x, z, about how high, and whether it may stop there and wait. Over the islands it keeps to the ground. It only
     stops on islands that are there at home, to one side of the portal on each, and on air where it gathers for the last leap. */
 export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0 | 1])[] = [
-  [0, -282, 57, 0],
-  [24, -303, 57, 0],
+  [0, -282, 50, 0], // over the arches in one leap
+  [24, -303, 55, 0],
   [60, -298, 56, 0],
   [80, -258, 54, 0],
   [86, -216, 53, 0],

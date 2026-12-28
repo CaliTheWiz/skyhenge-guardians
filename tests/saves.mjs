@@ -154,8 +154,8 @@ const three = async (browser, url) => {
   check(await page.isVisible('#menu'), 'and again to the main menu');
   // Save 1 has everything, so a new one may start in any ship
   await page.click('#newGame');
-  s = await page.evaluate(() => ({ ship: game.ship, locked: document.querySelectorAll('#ships .locked').length, skin: document.getElementById('skinRelic').classList.contains('locked') }));
-  check(s.ship === 'interceptor' && s.locked === 1 && s.skin && (await text('hangarSay')) === 'Save 2', 'with everything won once, a new game may start in any ship it has but the one off the way, and wears no skin ' + JSON.stringify(s));
+  s = await page.evaluate(() => ({ ship: game.ship, locked: document.querySelectorAll('#ships .locked:not([hidden])').length, skin: document.getElementById('skinRelic').classList.contains('locked') }));
+  check(s.ship === 'interceptor' && !s.locked && s.skin && (await text('hangarSay')) === 'Save 2', 'with everything won once, a new game may start in any ship it shows, and wears no skin ' + JSON.stringify(s));
   check((await page.evaluate(() => localStorage.getItem('skyhenge-slot'))) !== '2', 'nothing is begun by looking');
   await page.keyboard.press('Digit5');
   await page.click('#launch');
@@ -289,7 +289,7 @@ const three = async (browser, url) => {
   check(/blocks saving/.test(await p.evaluate(() => document.getElementById('savesSay').textContent)), 'says so when the browser keeps nothing');
   await p.tap('#pSaves .back');
   await p.tap('#newGame');
-  check((await p.locator('#ships .locked').count()) === 6, 'a first game starts with one ship');
+  check((await p.locator('#ships .locked:not([hidden])').count()) === 5, 'a first game starts with one ship');
   await p.tap('#launch');
   await run(p, 5);
   await p.evaluate(() => game.shatter(game.crystals.list[2]));
@@ -312,22 +312,62 @@ const three = async (browser, url) => {
   await phone.context.close();
 };
 
+/** What the ships and skins that a new save has yet to win are called, and some of what they can do. */
+const WORDS = ['Hammer', 'Shadow', 'Halo', 'Spark', 'Needle', 'Shard', 'Ringback', 'Nightfin', 'Starscale', 'Glasswing', 'Rubythroat', 'Ninetail'];
+/** Which of `words` can be read on the page that is up, or are read out from it. */
+const tells = (page, words) =>
+  page.evaluate(words => {
+    const p = [...document.querySelectorAll('#title .page')].find(e => e.offsetHeight),
+      all = p.innerText + ' ' + [...p.querySelectorAll('[aria-label]')].map(e => e.ariaLabel).join(' ');
+    return words.filter(w => new RegExp(w, 'i').test(all));
+  }, words);
+/** Whether the ship on show is all one flat dark. */
+const dark = page =>
+  page.evaluate(() => {
+    const worn = new Set();
+    game.skiff.body.group.traverse(o => o.material && [o.material].flat().forEach(m => m.visible && worn.add(m)));
+    return worn.size === 1 && [...worn][0].type === 'MeshBasicMaterial' && Math.max(...[...worn][0].color.toArray()) < 0.01;
+  });
 /** A device the game has never been on: one ship, a skin and the rest to win, and three lists of times. */
 const first = async (browser, url) => {
   const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, fresh: true, tap: true }),
     text = id => page.evaluate(i => document.getElementById(i).textContent, id),
-    locked = q => page.locator(q + '.locked').count(),
+    locked = q => page.locator(q + '.locked:not([hidden])').count(),
     column = (k, what) => page.locator(`#board [data-k="${k}"] .${what}`).allTextContents();
   await run(page, 2);
   await page.keyboard.press('Enter');
   check((await page.isDisabled('#loadGame')) && !(await page.isVisible('#goOn')), 'first time: nothing to load or continue');
   await page.click('#newGame');
-  check((await locked('#ships .ship')) === 6 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and six locked ships, with its skin locked too');
+  check((await locked('#ships .ship')) === 5 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and five locked ships, with its skin locked too');
   await page.click('#skinRelic');
-  check(/preview/.test(await text('say')), 'first time: a locked skin can be tried on in the menu');
+  check(/win this skin/.test(await text('say')) && (await dark(page)) && !(await tells(page, ['Redtail'])).length, 'first time: a skin still to be won is only an outline, with no name ' + (await tells(page, ['Redtail'])));
+  // nothing on any page may tell what is still to come
+  const names = await page.evaluate(() => Object.keys(game.skiff.bodies)),
+    seen = [];
+  for (const k of names.slice(1))
+    if (await page.isVisible(`#ships [data-k="${k}"]`)) {
+      await page.click(`#ships [data-k="${k}"]`);
+      if (!(await dark(page))) seen.push(k + ' shows its hull');
+      if ((await page.isVisible('#info .stats')) || (await page.isVisible('#skins')) || (await text('say'))) seen.push(k + ' shows its stats, skin or words');
+      seen.push(...(await tells(page, WORDS)));
+    }
+  await page.click('#pHangar .back');
+  check(await page.evaluate(() => game.ship === 'interceptor') && !(await dark(page)), 'first time: going back brings out the ship that can be flown');
+  await page.click('#collection');
+  for (const tab of ['ships', 'skins']) {
+    await page.click(`#shelf [data-k="${tab}"]`);
+    for (const b of await page.locator(tab === 'ships' ? '#tShips .locked:not([hidden])' : '#skinList .locked:not([hidden])').all()) {
+      await b.click();
+      if (!(await dark(page))) seen.push(tab + ' shows a hull in the collection');
+      seen.push(...(await tells(page, [...WORDS, 'Redtail'])));
+    }
+  }
+  check(!seen.length, 'first time: no name, number, word or hull of a ship still to be won is on show ' + [...new Set(seen)]);
+  await page.click('#pCollection .back');
+  await page.click('#newGame');
   await page.click('#launch');
   await run(page, 2);
-  check(await page.evaluate(() => game.state === 'PLAYING' && game.skinOn === 'craft' && game.ship === 'interceptor'), 'first time: but is not flown');
+  check(await page.evaluate(() => game.state === 'PLAYING' && game.skinOn === 'craft' && game.ship === 'interceptor') && !(await dark(page)), 'first time: but is not flown');
   await page.evaluate(() => {
     game.elapsed = 70;
     game.keeperDown();
@@ -344,10 +384,10 @@ const first = async (browser, url) => {
   check(times[0].startsWith('2:3') && times[1] === '1:10.0' && times[2].startsWith('1:2'), 'first time: a win is on all three lists, each with its own time ' + times);
   await shot(page, 'saves-board');
   await hangar(page);
-  check((await locked('#ships .ship')) === 1 && !(await locked('#skinRelic')), 'first time: beating the game opens the ships on the way and the skin of the one that did it');
+  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: beating the game opens the ships on the way and the skin of the one that did it');
   await page.click('#pHangar .back');
   await page.click('#newGame');
-  check((await locked('#ships .ship')) === 6, 'first time: a second save starts over with the Arrow, as not every skin is won');
+  check((await locked('#ships .ship')) === 5, 'first time: a second save starts over with the Arrow, as not every skin is won');
   // a run that only gets through the first half counts there alone
   await page.evaluate(() => {
     game.menu.hangar(1);
@@ -368,10 +408,13 @@ const first = async (browser, url) => {
   // the collection shows what is won, and trying things on there changes nothing
   await page.click('#collection');
   const tabs = () => page.locator('#shelf > .tabs button').allTextContents();
-  check((await tabs()).join() === 'Ships 6 of 7,Skins 1 of 7' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
+  check((await tabs()).join() === 'Ships 6 of 6,Skins 1 of 6' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
   await page.click('#shelf [data-k="skins"]');
   await page.click('#skinList [data-k="vanguard"]');
-  check(await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic'), 'first time: a skin can be looked at there');
+  check((await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic')) && (await dark(page)), 'first time: the outline of a skin can be looked at there');
+  await page.click('#shelf [data-k="ships"]');
+  await page.click('#tShips [data-k="vanguard"]');
+  check(!(await dark(page)) && (await text('bookShip')) === 'Hammer', 'first time: and a ship that is won is shown whole');
   await page.click('#pCollection .back');
   check(await page.evaluate(() => game.ship === 'interceptor' && game.skinOn === 'craft' && localStorage.getItem('skyhenge-ship') === 'interceptor'), 'first time: and is not put on');
 

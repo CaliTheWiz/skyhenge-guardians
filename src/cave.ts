@@ -92,8 +92,7 @@ const START = 22,
     [1536, -11, 78, 3.4],
   ];
 /** The lessons, one after the other. Each has a line that stays up until the player has done what it says, and the way on is shut
-    until then: `s` is how far along the line comes up, and `wait` the seconds after which it is taken as done all the same, so that
-    nobody is ever stuck. What is between stars is shown in gold. The words are for thumbs, for a controller, and for keys and a mouse. BOMB is the name on the ship's own bomb button. */
+    until then, however long that takes: nothing here is ever done for the player. `s` is how far along the line comes up. What is between stars is shown in gold. The words are for thumbs, for a controller, and for keys and a mouse. BOMB is the name on the ship's own bomb button. */
 enum Step {
   fly,
   look,
@@ -107,22 +106,26 @@ enum Step {
   /** Nothing left to learn: out. */
   run,
 }
-const LESSONS: readonly { s: number; wait: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
-  { s: 0, wait: 14, say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'] },
-  { s: 0, wait: 14, say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'] },
-  { s: 120, wait: 27, say: ['*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull'] },
-  { s: 392, wait: 20, say: ['*Hold FIRE* to break the crystal. *Slide* to aim', '*Hold RT* to break the crystal. *Aim* with the right stick', '*Hold the mouse button* to break the crystal. *Move the mouse* to aim'] },
-  { s: 626, wait: 20, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
-  { s: 736, wait: 20, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
-  { s: 800, wait: 20, say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'] },
-  { s: 968, wait: 40, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
-  { s: 1118, wait: 20, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
+const LESSONS: readonly { s: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
+  { s: 0, say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'] },
+  { s: 0, say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'] },
+  { s: 100, say: ['*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull'] },
+  { s: 392, say: ['*Hold FIRE* to break the crystal. *Slide* to aim', '*Hold RT* to break the crystal. *Aim* with the right stick', '*Hold the mouse button* to break the crystal. *Move the mouse* to aim'] },
+  { s: 626, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
+  { s: 736, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
+  { s: 800, say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'] },
+  { s: 968, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
+  { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
 /** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. */
 const GATES: readonly { s: number; after: Step }[] = [
   { s: 348, after: Step.ring },
   { s: 1174, after: Step.boost },
 ];
+/** How long they take to part, and how far short of the last one the ship is brought to a stop: a boost begun there, or anywhere
+    before it, finds it wide open. */
+const PART = 0.45,
+  WAIT = 62;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _p = V(),
   _q = V(),
@@ -163,6 +166,7 @@ export class Cave {
   t = 0;
   open = false;
   readonly seals: CaveSeal[];
+  readonly lessons = LESSONS;
   /** Where the jars and the shell stand, for pickups.ts to make. */
   readonly jars: THREE.Vector3[] = [];
   readonly shell: THREE.Vector3;
@@ -381,7 +385,7 @@ export class Cave {
   /** Keeps the ship inside, after each step has moved it. A wall never stops it: what was speed into the rock becomes speed along
       it, and for as long as the hull is on the rock the view is eased round toward the way out. */
   hold(k: PlayerSkiff, dt: number) {
-    k.ease = this.calm ? Math.min(1, 21 / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0))) : 1;
+    k.ease = this.calm ? Math.min(1, 25 / (k.st.cruise + (k.st.trait === 'flywheel' ? 18 : 0))) : 1;
     const p = k.pos,
       v = k.vel,
       s = this.along(p.x, p.z, this.s),
@@ -460,7 +464,9 @@ export class Cave {
     // what bars the way
     let stop = !this.open ? DOOR - 6 : Infinity;
     for (const g of this.gates) if (g.open < 0.7 && at < g.s + 3) stop = Math.min(stop, g.s - 7);
-    if (at > stop && !k.phased) {
+    if (this.step === Step.boost && !k.boosting) go = Math.min(go, Math.max(0, (GATES[1].s - WAIT - at) * 1.5));
+    const thin = k.phased && !this.calm; // slipping out of phase is no way round a lesson
+    if (at > stop && !thin) {
       at = stop;
       go = Math.min(go, 0);
     }
@@ -471,7 +477,7 @@ export class Cave {
     }
     if (at > VENT.s - 20 && at < VENT.s + 60 && c.y + b > VENT.up + 6) k.lift *= Math.exp(-7 * dt); // and no higher, or the lens has no room
     for (const g of this.seals)
-      if (g.alive && at > g.s - SEALS[g.i].near && at < g.s + 3 && !k.phased) {
+      if (g.alive && at > g.s - SEALS[g.i].near && at < g.s + 3 && !thin) {
         at = g.s - SEALS[g.i].near;
         if (go > 12) g.hit = 1;
         go = Math.min(go, -go * 0.35);
@@ -909,7 +915,7 @@ export class Cave {
       }
     for (const [i, g] of this.gates.entries()) {
       if (this.step > g.after && g.open < 1) {
-        g.open = Math.min(1, g.open + dt / 1.3);
+        g.open = Math.min(1, g.open + dt / PART);
         // grit runs down the edges as they part
         const c = this.at(g.s);
         for (const e of [-1, 1]) if (Math.random() < dt * 40) {
@@ -965,8 +971,9 @@ export class Cave {
       const a = rand(TAU);
       fx.spark(nest.x + Math.cos(a) * 3, nest.y + rand(0, 2), nest.z + Math.sin(a) * 3, -Math.cos(a), rand(3, 9), -Math.sin(a), rand(0.7, 1.4), rand(0.12, 0.26), 0.5, 1.4, 3.6, 0, 0.4);
     }
-    // no further on for a good while: the view is brought round to what is next, once in a while
-    this.lost += dt;
+    // a player who is flying, yet gets no further on for a good while: the view is brought round to what is next, once in a while
+    const { inp } = game;
+    if (Math.abs(inp.throttle) + Math.abs(inp.steer) + Math.abs(inp.lift) > 0.2) this.lost += dt;
     if (this.s > this.far + 4) {
       this.far = this.s;
       this.lost = 0;
@@ -995,9 +1002,8 @@ export class Cave {
     if (this.since >= 0) {
       if (this.step === Step.fly && Math.abs(inp.throttle) + Math.abs(inp.steer) > 0.3) this.effort += dt;
       if (this.step === Step.look) this.effort += turned;
-      if (this.step === Step.boost && game.skiff.boosting && this.s > GATES[1].s - 70) this.effort += dt;
     }
-    if (this.did(game) || this.since > l.wait) this.next(game);
+    if (this.did(game)) this.next(game);
   }
   private did(game: GameManager) {
     // whatever was done before its line came up counts, but a line that is up stays long enough to be read
@@ -1013,6 +1019,8 @@ export class Cave {
         // it breaks in a second, and the line has two things to say: the rest of it can be tried on the way to the next
         return this.since > 5 && !this.seals[0].alive;
       case Step.jar:
+        // the jars break what they stand by. If every one is gone and it still stands, there would be nothing left to do it with
+        if (this.seals[1].alive && !game.bay.barrels.some(b => b.deep && b.alive)) this.shatter(this.seals[1], game);
         return !this.seals[1].alive;
       case Step.shell:
         return game.bay.charges.some(c => c.deep && c.away > 0);
@@ -1021,30 +1029,13 @@ export class Cave {
       case Step.vent:
         return this.s > VENT.s + 22;
       case Step.boost:
-        return this.effort > 0.25;
+        return game.skiff.boosting; // the door has to be gone before the ship is there, so the press itself opens it
       default:
         return false;
     }
   }
   private next(game: GameManager) {
-    const { audio, rig, bay } = game,
-      late = this.since > LESSONS[this.step].wait;
-    if (late && this.step === Step.gun) this.shatter(this.seals[0], game);
-    if (late && this.step === Step.jar) {
-      // nobody shot one: a stone does it for them, so what a jar is for is seen all the same
-      const jar = bay.barrels.find(b => b.deep && b.alive);
-      if (jar && this.since < LESSONS[Step.jar].wait + 3) {
-        if (jar.fuse < 0) bay.light(jar, 0.3);
-        return;
-      }
-      this.shatter(this.seals[1], game);
-    }
-    if (late && this.step === Step.shell) {
-      // nobody took it, so it is handed over
-      for (const h of bay.shells) if (h.deep && h.hp > 0) game.chip(h, h.hp);
-      for (const c of bay.charges) if (c.deep && !c.away) game.stow(c);
-    }
-    if (late && this.step === Step.bomb) this.shatter(this.seals[2], game);
+    const { audio, rig } = game;
     audio.chime(this.step % 5);
     if (this.step === Step.look) this.unbar(game);
     if (this.step === Step.ring || this.step === Step.boost) {

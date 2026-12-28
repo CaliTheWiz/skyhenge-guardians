@@ -31,14 +31,15 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
-| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the freed Dragon waits on its perch, crosses in front of you and has its day, lands on its back feet first, lies with no foot in the ground and stays in the picture upright; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
 | `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
-| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
+| `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
@@ -214,9 +215,13 @@ told is out in about a minute and a half.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
-  on is shut until then: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
+  on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
+  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
-- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 21 m/s, boost and bombs do nothing
+- **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
+  until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
+  doing what the line says would teach that boost is a mistake.
+- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 25 m/s, boost and bombs do nothing
   until their lesson and their buttons are unlit. After the last one the ship is itself again, just as the roof comes down.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
   in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
@@ -225,8 +230,8 @@ told is out in about a minute and a half.
   a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
   up for five seconds even when the crystal is gone in one, or nobody could read it.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
-  never drops under 42% inside. A lesson counts as learnt after 14 to 40 seconds (`wait`) and gives way by itself, the chimney's air
-  carries every ship up, and after 14 seconds of getting no further the view is brought round to what is next.
+  never drops under 42% inside. Everything a lesson needs stays within reach until it is done, the chimney's air carries every ship
+  up, and a player who flies for 14 seconds without getting any further has the view brought round to what is next.
 - **It waits for the player until the end.** The roof only shuts the way back behind each lesson. After the last lesson it really follows.
 - **The crosshair settles only on what it makes sense to shoot.** The rock never takes it, nor the great crystal before its own line,
   or it would pull shots off the jars and the shell. Those two draw fire a little here (`meant`), so a first try with a thumb works.
@@ -238,8 +243,9 @@ told is out in about a minute and a half.
 - **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
   from the same triangles, without drawing a random number more or less, so nothing else on the map moved. Its jars, shell and
   charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
-- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`), and that run can't go round it, so everyone has been
-  taught what the canyon needs. Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
+- **It can be left at any time, the first time as well** (`skipTunnel`): a button at the top, Enter, View on a controller, or the pause
+  screen, which is the way for a mouse the game is holding. For the save it is then as if it had been flown to the end.
+- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`). Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
   far end. Nothing is saved while in it, so leaving half way means starting it again. A level that is won never starts with it, not
   even in a save from before there was a tutorial.
 - **It can be played again on purpose** (`drill` in `src/main.ts`), from its obelisk at home or from the settings. That is the tutorial alone: a
@@ -293,7 +299,10 @@ told is out in about a minute and a half.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
-- A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
+- **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. All that is shown is its outline in one flat dark (`veil` in
+  `src/entities.ts`), which can be turned, and how it is won. Its name, words, numbers, skin, drawing and color are held back, for screen readers too: the
+  buttons say Locked and have a question mark. `hides` in `src/menu.ts` decides, by what the save on show has won. Dark stone was dropped because light still
+  picked out every detail in it. Anything new that names or draws a ship has to ask first. The Start button of a locked ship is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
@@ -331,18 +340,25 @@ told is out in about a minute and a half.
   open air between you and the portals: the speed rings, the turning gates and the hanging rocks. Charges, shells and jars stay only by the gongs (`idle`). What is
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
-- **The level has little in the open air as well, so that what is there means something.** The speed rings between islands are one lap round the volcano and two between
-  the crystals in the sky (`LAP`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
+- **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
+  `src/layout.ts`) and two between the crystals in the sky (`SPANS`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
   there is something to fight, or on the way from ring to ring (`shards` in `src/volcano.ts`). Two empty islands that hung in front of portals are gone for good
   (`GONE`): the map is still dealt with them, because everything else on it is dealt from the same numbers and would move.
+- **Speed rings are two ways round the volcano** (`LAPS` in `src/layout.ts`). Over the clouds they climb once and a half round it, from low in the south to over the
+  highest island, so they take you somewhere: following them is a way to the top. Round the mountain's foot they are a lap without an end. Both rise,
+  dip and swing in and out a little, because on one flat circle there is nothing to do but hold the turn. Every ring faces along the way from the one before it to
+  the one after; rings that faced along the old rivers were up to 84 degrees off and could not be flown one after another. After moving any, run `rings`: it
+  flies both, both ways, in every ship on boost, and measures the slope and the clear air from ring to ring.
+- **The mountain's foot is hollow under its bulge.** `Peak.height` reads the top of the rock over a point, and between the bulge and the foot it gives a
+  height in the open air. `World.ground` therefore asks whether there is rock just under it. Without that, ships close to the foot hit a ledge nobody could see.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.
 - **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
-  count twice. The creature of every skin that is won circles its ship as a small light. Until then it stands there in dark stone, and you are told how it is won.
-- A ship still to be won stands there in dark stone too (`idols`) and can't be taken.
-- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no stone and no line, so nothing among the ships says that something is missing.
+  count twice. The creature of every skin that is won circles its ship as a small light. Until then only its outline stands there, and you are told how it is won.
+- Of a ship still to be won there is only the outline too (`idols`), with no name and no light of its own, and it can't be taken.
+- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no outline and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
@@ -378,18 +394,24 @@ told is out in about a minute and a half.
 
 ### The fox, and its wood
 
-`src/mirror.ts` is the glass it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/rift.ts` is the broken air it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
 `src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
 
-- **Nothing points to it from afar.** Over the island furthest back hangs a broken mirror (`src/mirror.ts`, `MIRROR` in `src/layout.ts`), which has the
-  sky in it and so nearly goes under in it. Only up close is there a fox in the glass, and none outside it. A line says to fly through once you are near and facing it.
-  The only other hint is on the Shard's page in the menu.
-- **The fox in the glass is the real one**, painted small from its own lens just before the mirror is drawn, and only when that is in the picture and within
-  260 m. It is kept on a layer of its own (`INSIDE`), which no other lens sees. Every piece hangs askew by a different bit, and that alone is what breaks up the
-  picture, so keep the lean small or the fox can't be made out. The place it was struck is up at one side, where the small pieces don't cover its face.
-- **Its cut edges take their light from the sky.** Pale lines round every piece looked drawn on.
-- **Flying through lets it out**: the pieces fly on the way you were going and the fox is out ahead of you. The mirror is turned so that this leads round to the
-  first island and not over the edge of the map. No big flash there: it hid the glass coming apart, which is the thing to see. Left alone, the fox is caught again.
+- **Nothing points to it from afar.** Over the island furthest back hangs a rift (`src/rift.ts`, `RIFT` in `src/layout.ts`): a ball of air in pieces. It has no
+  colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
+  Only close up is there a fox in it, and none outside it. A line says to fly through once you are near and facing it.
+  The menu says nothing either: until a save has won the Shard, no page of it shows that ship or its skin, names it or counts it (`known` in `src/menu.ts`).
+- **It is sunk in the grass**, inside the ring of stones. Up in the air over the island it was set off by ships that were only passing. Now you have to come down for it,
+  and the fox stands on the ground, leaping out over the arches.
+- **It looks alike from every side.** A flat sheet read as a pane hung in the sky. The pieces are two broken balls, one in the other, and each shows the view behind it
+  a little aside, by how it leans to you; some have it the other way round. Rings and a slow wave go out from the middle through the same view.
+- **What is behind it is the picture so far**, copied when the rift's turn comes (`look`), so it must be drawn after everything else that can be seen through.
+  The picture has several samples a point and three.js has no call for this halfway, so the copy is made by hand.
+- **The fox in it is the real one**, painted small from where you are just before the rift is drawn, and only when that is in the picture and near. It is kept on a
+  layer of its own (`INSIDE`), which no other lens sees. About half the pieces show it as it was a moment ago.
+- **Its cuts are barely lit**: a trace of split light, uneven, never brighter than the air there, and more only as the wave goes by. Even lines round every piece looked drawn on.
+- **Flying into it lets the fox out**, from any side: the pieces fly on the way you were going and the fox is off along its way to the first island. No big flash
+  there: it hid the rift coming apart, which is the thing to see. Left alone, the fox is caught again.
 - **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
   built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
 - **It only waits on islands that are always there at home**, beside a portal where one stands, so the run shows you round them, climbs to the highest and
@@ -450,7 +472,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   the stick down, and it burns again every 0.55 seconds until the hull is gone. The end screen then says it was the lava.
 - **Only lava burns.** Rock beside a river is safe at any height, so the test is the surface under the ship, not how deep
   in the canyon it is.
-- **The burn line must stay under the speed rings.** The rings over the rivers hang 15 m up with their lower edge at 7.6 m.
+- **The burn line must stay under the speed rings.** The lowest ring round the volcano's foot hangs 24 m up, with its lower edge at 16 m.
   `lava` checks that every one of them clears the burn; raise `lavaBurn` and that check tells you.
 - A burn is not a hit: it gives no moment of safety after it and takes none from the hit before it, so a shot that lands
   on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
@@ -624,14 +646,28 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **The freed Dragon has a day of its own at home** (`settle` in `src/keeper.ts`, its errands and ways in `src/dragonday.ts`). It was chained for the whole of the
   run, so what it does with its freedom is the thanks for it. `DAY` is the order: it goes round the islands, sees to something, rests on one of them, dives
   through the clouds, bathes in the lava, sleeps on a broad roost, keeps watch from a tall one and comes back up. One day is five to eight minutes.
+  - **Its day begins on the volcano** (`perch` and `first` in `src/dragonday.ts`, `greet` in `src/keeper.ts`). It perches on a shoulder of the rim beside the way in
+    (`LEDGE` in `src/peak.ts`), behind the menu too, so it is still there when you fly home. Then it opens its wings, roars, and leaps off across in front of you:
+    the first thing you meet at home is what you set free. The rim is too jagged to stand on, so that shoulder is made level, and no great stone stands
+    on it, for its wings need the room.
   - **It touches the place**: it feeds the volcano with light and the fire flares, sends light into a portal and the sheet ripples, sets the gongs
     ringing with its wings, and looks over your ships. Which comes next is drawn, never the same one twice running.
   - **It answers you.** Come up to it while it goes round and it flies ahead of you, on the inside of a long bend, where it can be seen. It rolls when you do and goes round you
     when you stop. After a while it goes its own way. Asleep, it wakes and watches you.
+  - **It stays in the picture.** It turns far slower than a ship, so in a quick bend it once swung out of a phone held upright. Now it slides sideways
+    to where you look, as fast as the picture sweeps and faster only out of sight, picks the clearest of six places ahead of you before an
+    island comes, and passes rock over or under rather than round it. Lose it for 2.5 s and it goes its own way, soon ready to join you again.
   - Every way is settled before it sets off, as in the fight, and `DragonDay.room` keeps it off the rock, the rings and the ships. What it sees to it hangs beside, never in front of,
     so no portal is shut in.
   - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off the way to the first portal.
-  - On a tall roost it never lies down: its paws would hang through the edge.
+  - **It lands and lies like an animal** (`lie`, `nap` and `curl` in `src/dragon.ts`, `plant` in `src/keeper.ts`). Lowering the standing body sank it into the
+    ground and folded its back legs across each other, so lying down is a pose of its own, a lion's: thighs along the belly and the shins folded back under
+    them, elbows by the ribs, front paws laid out, neck and tail curled round, chin on the ground. At home it brakes on its wings and sets its back feet down
+    first, and it is up on its feet before it springs off. In a fight it still drops, all at once.
+  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): two islands, each with the one way round that fits between the stones. No tree is planted there.
+    The islands are not level, so each end of it, and each foot, goes by the ground under it.
+  - On a tall roost it never lies down: its paws would hang through the edge. It stands there, its head a little down.
+  - Its back legs give at the heel when it comes down heavily. They can't fold tighter, and without that its feet went into the ground.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
   the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
   rides the vent up comes out into a portal.
@@ -644,6 +680,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   apart. At home the sky has to show the portals.
 - The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
   stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.
+- **A canyon crystal stands on rock, never in lava.** Down in the lava you burn while you aim at it. The old
+  river beds still shape the floor under the lava, so `carve` puts the rock under each skylight back last, after the rivers and the
+  ring lanes. `npm test -- placing` checks every crystal. Run it after moving one, a shelf or a lane.
 - The five vents, the tunnel's chimney, the mountain's plug and its fire are all made with the same parts (`src/vents.ts`).
 - `vent` and `strain` in `src/audio.ts` have not been heard by anyone yet.
 
@@ -1283,7 +1322,7 @@ materials and the shapes they share.
   by time, because a time says the same thing in all three and points don't. A run that ends in the second half still
   counts for the first. A desktop shows all three at once and a phone has a tab for each. Rows from before halves were timed show only
   under the whole game, and lost runs from then not at all.
-- **The collection shows what the save in use has won**, counts it, and says how to win the rest. It has a page of its own because what
+- **The collection shows what the save in use has won**, counts it, and says how to win the rest without showing what it is. It has a page of its own because what
   there is to play for belongs on the main menu, not among switches. Looking at another ship there changes nothing.
 - **The settings hold the switches**, and the controls and all the times to read.
 - **The times to beat are Gold, Silver and Bronze** (`TARGETS` in `src/config.ts`), each with a coin where a run has its rank. They used to

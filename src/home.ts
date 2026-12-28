@@ -17,6 +17,7 @@ import { VISTAS } from './vistas';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
+import { VEIL } from './entities';
 import type { PlayerSkiff } from './entities';
 import type { Progress } from './progress';
 import type { SkinLocker } from './skins';
@@ -78,7 +79,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { mirror: true } | { crack: true } | null;
+export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { rift: true } | { crack: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   /** The middle of it. */
@@ -98,7 +99,7 @@ interface Stand {
   secret: boolean;
   /** The one that is there now has feet, so it is on the seat and not over it. */
   stood: boolean;
-  /** Dark stone in its shape: the ship until it is won, and its creature while you fly it without having that. */
+  /** Its outline and no more: the ship until it is won, and its creature while you fly it without having that. */
   readonly idols: Partial<Record<Skin, THREE.Mesh>>;
 }
 interface Door extends Hoop {
@@ -152,7 +153,6 @@ export class Home {
   private aimed: Stand | null = null;
   private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
   private flying: ChassisId = 'interceptor';
-  private readonly dark = new THREE.MeshStandardMaterial({ color: 0x2b2735, roughness: 0.82, metalness: 0.1 });
   /** The obelisk that plays the tutorial again. */
   readonly primer: Primer;
   /** The fox on the furthest island, and the hole it leaves in the sky. */
@@ -462,7 +462,10 @@ export class Home {
     if (this.on) return;
     this.seen = won.home;
     if (this.seen) {
-      for (const s of this.stands) s.seat.visible = false; // no ships are lent out while the menu shows them
+      for (const s of this.stands) {
+        s.seat.visible = false; // no ships are lent out while the menu shows them
+        s.spot.visible = won.has(s.ship) || !aside(s.ship);
+      }
       return this.unveil(won);
     }
     this.root.visible = false;
@@ -488,7 +491,7 @@ export class Home {
     const { disc } = this.world.gateRing;
     if (disc) disc.visible = on;
   }
-  /** Puts every ship in its place in the tower, and those still to be won there in stone. Where the ship you are in belongs is its other look, or that in stone
+  /** Puts every ship in its place in the tower, and of those still to be won only the outline. Where the ship you are in belongs is its other look, or the outline of that
       until it is won. The hulls are the real ones, lent by the skiff, so they wear their skins and move. */
   private line(skins: SkinLocker, won: Progress) {
     for (const s of this.stands) {
@@ -529,7 +532,7 @@ export class Home {
   }
   private idol(s: Stand, look: Skin) {
     const h = this.skiff.hullOf(s.ship, look),
-      m = new THREE.Mesh(s.stood ? this.posed(h) : weld(h.holo), this.dark);
+      m = new THREE.Mesh(s.stood ? this.posed(h) : weld(h.holo), VEIL);
     s.seat.add(m);
     return m;
   }
@@ -658,7 +661,7 @@ export class Home {
     if (this.aimed) return { ship: this.aimed.ship, won: this.aimed.won, own: this.aimed.ship === this.flying };
     ask(this.hearth, 0, 60, { forge: true });
     ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
-    if (this.stray.mood === 'glass') ask(this.stray.mirror.group.position, 0, 110, { mirror: true });
+    if (this.stray.mood === 'held') ask(this.stray.rift.group.position, 0, 110, { rift: true });
     if (this.stray.crack.open) ask(this.stray.crack.group.position, 0, 90, { crack: true });
     for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
@@ -737,7 +740,8 @@ export class Home {
       const [r, g, b] = CHASSIS_CONFIGS[s.ship].glow,
         far = s.at.distanceTo(ship),
         k = s.won ? (s === this.aimed ? 1.7 : 0.75) * (0.85 + 0.15 * Math.sin(t * 2.4)) : 0.1;
-      s.rim.tint.setRGB(r * k, g * k, b * k);
+      if (s.won) s.rim.tint.setRGB(r * k, g * k, b * k);
+      else s.rim.tint.setRGB(0.12, 0.11, 0.14); // its light would tell too
       if (s.spirit.visible) {
         const a = t * 1.1 + s.at.y,
           { x, y, z } = s.at;
