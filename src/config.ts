@@ -11,14 +11,15 @@ export const BOARD = {
 /** Times to beat, on every list of the leaderboard. Gold and Silver are the ones their medals ask for (`MEDALS`), so the board
     and the end screen agree. */
 export const TARGETS: readonly { readonly id: 'gold' | 'silver' | 'bronze'; readonly name: string; readonly time: number; readonly legs: Readonly<Record<LegId, number>> }[] = [
-  { id: 'gold', name: 'Gold', time: 260, legs: { canyon: 120, islands: 140 } },
-  { id: 'silver', name: 'Silver', time: 380, legs: { canyon: 175, islands: 205 } },
-  { id: 'bronze', name: 'Bronze', time: 480, legs: { canyon: 220, islands: 260 } },
+  { id: 'gold', name: 'Gold', time: 260, legs: { canyon: 120, islands: 140, sandhenge: 270 } },
+  { id: 'silver', name: 'Silver', time: 380, legs: { canyon: 175, islands: 205, sandhenge: 360 } },
+  { id: 'bronze', name: 'Bronze', time: 480, legs: { canyon: 220, islands: 260, sandhenge: 480 } },
 ];
-/** The parts of the game that have a leaderboard of their own, after the one for all of it. */
+/** The parts of the game that have a leaderboard of their own, after the one for all of Skyhenge. */
 export const LEGS: readonly { readonly id: LegId; readonly name: string }[] = [
   { id: 'canyon', name: 'Lava canyon' },
   { id: 'islands', name: 'Sky islands' },
+  { id: 'sandhenge', name: 'Sandhenge' },
 ];
 
 /** Phone and tablet controls. */
@@ -374,8 +375,8 @@ export const CAMERA = {
 
 /** What players call the two bosses. In the code and its comments they are still the Gatekeeper (`keeper`) and the Aether
     Warden (`warden`), the names they were built under. */
-export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan' } as const;
-/** The same two in short. */
+export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Void Scorpion' } as const;
+/** The first two in short. */
 export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 
 /** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what

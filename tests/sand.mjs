@@ -56,7 +56,7 @@ export default async ({ browser, url }) => {
         ['sideways', 844, 390, 92, 298],
         ['upright', 390, 844, 84, 712],
       ]) {
-        const { page, context, errors } = await openGame(browser, url, { w, h, phone: true, seed: 5 }),
+        const { page, context, errors } = await openGame(browser, url, { w, h, phone: true, seed: 5, desert: true }),
           t = await fingers(page);
         let down = false;
         await race(page, `left thumb only, ${name}`, async lean => {
@@ -69,7 +69,7 @@ export default async ({ browser, url }) => {
       }
     })(),
     (async () => {
-      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5 }),
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true }),
         held = {},
         key = async (k, on) => {
           if (!!held[k] === on) return;
@@ -339,7 +339,7 @@ export default async ({ browser, url }) => {
       await context.close();
     })(),
     (async () => {
-      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5 });
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true });
       await page.evaluate(() => {
         game.draw = () => {};
         // full ahead, whatever keys the game thinks are down

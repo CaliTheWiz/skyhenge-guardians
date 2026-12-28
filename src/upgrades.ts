@@ -74,7 +74,12 @@ export const PAY = {
   part: 4, // one of the Dragon's shackles
   freed: 20,
   titan: 40,
-} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan', number>>;
+  scorpion: 40,
+  rose: 4, // a crystal in the desert
+  shard: 2, // and one on the scorpion
+} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard', number>>;
+/** For coming in first, second or third in the desert race. */
+export const RACE_PAY = [20, 12, 6] as const;
 export const MEDAL_PAY: Readonly<Record<RankMedal, number>> = { BRONZE: 10, SILVER: 15, GOLD: 25, S_RANK: 40 };
 
 /** What a save has in runes, and what it has spent them on. */

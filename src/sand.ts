@@ -52,8 +52,10 @@ export class Sandhenge {
   private outT = -1;
   /** Seconds since the ship came in over the desert. */
   private since = 0;
-  /** Seconds since the start, or to it while that is below 0. */
+  /** Seconds since the start, or to it while that is below 0. It stands still from the gate on. */
   t = 0;
+  /** Seconds since the start, all the way until the scorpion is beaten. */
+  clock = 0;
   place = 1;
   /** How many rings in a row have been caught. */
   chain = 0;
@@ -162,6 +164,7 @@ export class Sandhenge {
     this.on = g.root.visible = true;
     this.state = again ? 'grid' : 'roam';
     this.t = -COUNT - (again ? 0 : LINE_UP);
+    this.clock = 0;
     this.since = 0;
     this.was = IN;
     this.missed = false;
@@ -241,7 +244,7 @@ export class Sandhenge {
     if (this.state === 'grid') return 'Race the raiders to the gate';
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     const b = this.boss;
-    if (this.state === 'won') return `Scorpion beaten in ${fmtTime(b.took)}`;
+    if (this.state === 'won') return '';
     if (this.state === 'fight') return b.mode !== 'fight' ? '' : b.goal === 'heart' && b.bare ? 'Shoot its heart' : { claws: 'Break the crystals on its claws', sting: 'Break the crystal on its stinger', heart: 'Make it hit a wall, then break its heart' }[b.goal];
     if (this.state === 'chase') return b.left ? `Chase the scorpion. Crystals on its back: ${b.left}` : 'Follow the scorpion into its den';
     return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
@@ -299,6 +302,7 @@ export class Sandhenge {
       was = this.t;
     if (this.state === 'roam') this.roam(dt, game);
     else if (!this.over) this.t += dt;
+    if (this.state !== 'roam' && this.state !== 'grid' && this.state !== 'won') this.clock += dt;
     if (this.state === 'grid') {
       if (this.t < -COUNT + 0.3) this.settle(dt, game);
       for (const i of [0, 1, 2]) if (was < i - 3 && this.t >= i - 3) this.audio.gong(s.pos.x, s.pos.z, 1.1, 1);
@@ -401,11 +405,7 @@ export class Sandhenge {
       k.whole = true;
       if (b.mode === 'dying' && b.t < 3) return;
       this.state = 'won';
-      game.boss(null);
-      game.hud.call('SCORPION BEATEN', 'hot');
-      game.hud.toast('*You drove the void out of Sandhenge*');
-      this.audio.fanfare();
-      k.hull = k.st.hull;
+      game.freed();
       return;
     }
     if (this.outT < 0) return;
@@ -653,6 +653,7 @@ export class Sandhenge {
     this.place = 1 + this.raiders.list.filter(r => r.done && !r.wrecked).length;
     this.raiders.calm();
     game.hud.call(`${ORDER[this.place - 1].toUpperCase()} PLACE`, this.place === 1 ? 'hot' : 'flow');
+    game.raced(this.place);
     if (this.place === 1) this.audio.fanfare();
     else this.audio.gong(s.pos.x, s.pos.z, 1.4, 0);
     game.rig.shake(0.4);

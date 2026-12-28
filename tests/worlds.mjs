@@ -1,0 +1,158 @@
+/* Going from world to world: through Sandhenge's portal at home and back out of it, what beating the scorpion wins and keeps, that a save from
+   when Skyhenge was the only world loses nothing, and that the desert waits to be loaded. */
+import { check, openGame, run, shot } from './lib.mjs';
+
+const ALL = 'interceptor,vanguard,phantom,orrery,dragonfly,needle',
+  say = (page, id) => page.evaluate(id => document.getElementById(id).textContent, id),
+  ships = page => page.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), [...ALL.split(','), 'shard']),
+  kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-levels'))),
+  /** Flies through the portal of a world. */
+  through = (page, id) =>
+    page.evaluate(id => {
+      const d = game.home.doors.find(q => q.id === id),
+        k = game.skiff;
+      k.pos.set(d.x + d.nx * 40, d.y, d.z + d.nz * 40);
+      k.yaw = game.rig.yaw = game.inp.yaw = Math.atan2(d.nx, d.nz);
+      k.vel.set(-d.nx * 40, 0, -d.nz * 40);
+      game.keys.add('KeyW');
+      const said = [];
+      for (let i = 0; i < 240 && game.stage === 'home'; i++) {
+        game.tick(1 / 60);
+        said.push(document.getElementById('goal').textContent, document.getElementById('toast').textContent);
+      }
+      game.keys.clear();
+      return [...new Set(said)];
+    }, id),
+  /** The scorpion's heart goes, and then the end is watched. */
+  slay = page =>
+    page.evaluate(() => {
+      const s = game.sand;
+      s.state = 'chase';
+      s.gorge.last = 1e9;
+      s.gorge.jump(s.gorge.long - 1);
+      s.gorge.den.put(-60, 30, 0, game.skiff.pos);
+      s.boss.corner();
+      for (let i = 0; i < 900 && s.boss.mode !== 'fight'; i++) game.tick(1 / 60);
+      for (let i = 0; i < 6 && s.boss.mode === 'fight'; i++) {
+        for (const m of s.boss.marks) if (m.hp > 0) ((m.alive = true), game.sandHit(m, 1e4));
+        game.tick(1 / 60);
+      }
+      const mode = s.boss.mode;
+      for (let i = 0; i < 400 && game.state !== 'FINALE'; i++) game.tick(1 / 60);
+      while (game.state === 'FINALE' && game.winT < 3.4) game.tick(1 / 60);
+      return [mode, game.state];
+    });
+
+export default async ({ browser, url }) => {
+  await Promise.all([
+    (async () => {
+      // a new save that has just won its home
+      const { page, context, errors } = await openGame(browser, url, {
+        seed: 3,
+        before: () => localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '{"all":false,"first":"interceptor","had":[],"beaten":[],"times":{}}'),
+      });
+      const early = await page.evaluate(() => (game.progress.beat('skyhenge', 300), !!performance.getEntriesByType('resource').find(r => /sand-/.test(r.name) && r.initiatorType !== 'link')));
+      check((await ships(page)) === 'interceptor', 'the Void Titan wins no ship: ' + (await ships(page)));
+      check(!early, 'the desert is not loaded until there is a home');
+      await page.evaluate(() => (localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'interceptor', at: 'islands', broken: [], score: 5, left: 60, spent: 90, flow: 1 })), game.goHome()));
+      await run(page, 5);
+      check(/way to Sandhenge is open/.test(await say(page, 'toast')), 'coming home says that there is a way on: ' + (await say(page, 'toast')));
+      check(await page.evaluate(() => game.home.doors.filter(d => d.open).map(d => d.id).join() === 'skyhenge,sandhenge'), 'and only that portal opens beside the first');
+      const locked = await page.evaluate(() => ((game.home.aimed = game.home.stands.find(s => s.ship === 'dragonfly')), game.home.aimed.won));
+      check(!locked, 'the Spark is still to be won there');
+      await page.evaluate(() => game.fetchDesert());
+      const said = await through(page, 'sandhenge');
+      check(said.includes('Sandhenge: fly through to start') && (await page.evaluate(() => game.stage === 'sand' && game.level === 'sandhenge' && game.sand.state === 'roam')), 'the portal leads into the desert ' + said);
+      await run(page, 90);
+      await shot(page, 'worlds-arrival');
+      const pay = await page.evaluate(() => {
+        const was = game.shop.runes,
+          s = game.sand;
+        game.goSand(true);
+        for (let i = 0; i < 300; i++) game.tick(1 / 60);
+        const t = s.clock;
+        s.arrive(game);
+        return { t, race: game.shop.runes - was, state: s.state };
+      });
+      check(pay.t > 0.5 && pay.race > 0 && pay.state === 'done', 'the race is timed from the start and pays runes ' + JSON.stringify(pay));
+      const end = await slay(page);
+      check(end.join() === 'dying,FINALE', 'the scorpion beaten ends the level ' + end);
+      check((await say(page, 'coda')) === 'The void is gone from Sandhenge.', 'with last words of its own');
+      await page.waitForTimeout(600);
+      await run(page, 1);
+      await shot(page, 'worlds-won');
+      await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
+      await page.waitForTimeout(500);
+      await run(page, 1);
+      await shot(page, 'worlds-end');
+      const words = await say(page, 'sSay'),
+        rows = await page.evaluate(() => [...document.querySelectorAll('#sRows span')].map(e => e.textContent).join());
+      check((await say(page, 'sHead')) === 'Void Scorpion defeated' && /^You won the Spark, and 4 more ships with it\. They are waiting at home\./.test(words) && /New skin unlocked: Redtail/.test(words), 'and says what was won: ' + words);
+      check(/^Time,Best clear,Race,/.test(rows) && !/Crystals/.test(rows), 'and how it went: ' + rows);
+      check((await page.isVisible('#fly')) && !(await page.isVisible('#carry')) && !(await page.isVisible('#again2')), 'and leads home');
+      check((await ships(page)) === ALL, 'every ship on the way is won: ' + (await ships(page)));
+      let save = await kept(page);
+      check(save.beaten.join() === 'skyhenge,sandhenge' && save.times.sandhenge > 0 && save.had.length === 6, 'the save has it ' + JSON.stringify(save));
+      await page.fill('#callsign', 'TESTER');
+      await page.click('#postBtn');
+      check(/^Sandhenge: you are #1/.test(await say(page, 'postMsg')), 'the time goes on a board of its own: ' + (await say(page, 'postMsg')));
+      await page.click('#fly');
+      await run(page, 5);
+      const out = await page.evaluate(() => {
+        const d = game.home.doors.find(q => q.id === 'sandhenge'),
+          p = game.skiff.pos;
+        return { near: p.distanceTo(d.at) < 45, stage: game.stage, sand: game.sand.on, seen: game.sand.gorge.root.visible, run: !!localStorage.getItem('skyhenge-run'), whole: game.skiff.whole };
+      });
+      check(out.near && out.stage === 'home' && !out.sand && !out.seen && out.run && out.whole, 'home is out of the same portal, with the run left in Skyhenge still there ' + JSON.stringify(out));
+      await shot(page, 'worlds-home');
+      // only the scorpion again, from the pause screen: that wins, but sets no time
+      const again = await page.evaluate(() => {
+        game.goSand(true);
+        game.sand.state = 'chase';
+        game.pause();
+        const said = document.getElementById('pauseSay').textContent;
+        document.getElementById('again1').click();
+        return { said, state: game.sand.state, carried: game.carried };
+      });
+      check(/starts the chase again/.test(again.said) && again.carried, 'starting the chase again counts as going on ' + JSON.stringify(again));
+      await page.evaluate(t => { game.progress.won.times.sandhenge = t; }, 999);
+      await slay(page);
+      await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
+      check((await kept(page)).times.sandhenge === 999 && /in one go/.test(await say(page, 'sSay')) && !(await page.isVisible('#post')) && (await page.isVisible('#again2')), 'and sets no time: ' + (await say(page, 'sSay')) + JSON.stringify([(await kept(page)).times, await page.isVisible('#post'), await page.isVisible('#again2')]));
+      await page.click('#again2');
+      check(await page.evaluate(() => game.sand.state === 'grid' && game.state === 'PLAYING'), 'from there Restart is the whole race');
+      check(!errors.length, 'no errors ' + errors);
+      await context.close();
+    })(),
+    (async () => {
+      // saves from when there was one world
+      for (const [name, was, has] of [
+        ['a save that had won every ship', '{"all":false,"first":"interceptor","beaten":["skyhenge"],"times":{"skyhenge":200}}', ALL],
+        ['a save from before ships had to be won', '{"all":true,"first":"interceptor","beaten":["skyhenge","foxwood"],"times":{}}', ALL + ',shard'],
+        ['a save that had won nothing yet', '{"all":false,"first":"interceptor","beaten":[],"times":{}}', 'interceptor'],
+      ]) {
+        const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${was}')` });
+        check((await ships(page)) === has, `${name} still has the same: ${await ships(page)}`);
+        await page.evaluate(() => game.progress.beat('skyhenge', 150));
+        await page.reload();
+        await page.waitForFunction(() => window.game && document.body.classList.contains('ready'));
+        const save = await kept(page);
+        check((await ships(page)) === has && save.times.skyhenge === 150, `and after the next win and a restart: ${await ships(page)} ${JSON.stringify(save)}`);
+        check(!errors.length, 'no errors ' + errors);
+        await context.close();
+      }
+    })(),
+    (async () => {
+      // nothing to load it from: home goes on, and it says so
+      const { page, context } = await openGame(browser, url, { w: 480, h: 270, before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}') });
+      await page.route('**/assets/sand-*', r => r.abort());
+      await page.evaluate(() => game.goHome());
+      await page.waitForTimeout(300);
+      await through(page, 'sandhenge');
+      await page.waitForTimeout(500);
+      await run(page, 5);
+      check((await page.evaluate(() => game.stage)) === 'home' && /did not load/.test(await say(page, 'toast')), 'with no way to load it you stay at home: ' + (await say(page, 'toast')));
+      await context.close();
+    })(),
+  ]);
+};

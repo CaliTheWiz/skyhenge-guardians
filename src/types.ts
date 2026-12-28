@@ -126,7 +126,7 @@ export interface StoredRun {
   legs?: LegTimes;
 }
 /** The parts of the game that are timed on their own. A new one goes here and into LEGS. */
-export type LegId = 'canyon' | 'islands';
+export type LegId = 'canyon' | 'islands' | 'sandhenge';
 export type LegTimes = Partial<Record<LegId, number>>;
 /** A row ready to show. */
 export interface LeaderboardEntry {
@@ -614,7 +614,7 @@ export interface SandMark {
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
 /** `home` is no run at all: flying free, with no clock and nothing that can hurt you. `sand` is the desert, which is on its own too. */
 export type Stage = RunStage | 'home' | 'wood' | 'sand';
-export type LevelId = 'skyhenge' | 'foxwood';
+export type LevelId = 'skyhenge' | 'sandhenge' | 'foxwood';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
 export interface RunSave {
