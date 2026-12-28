@@ -1855,7 +1855,7 @@ export class GameManager {
   private makeSand() {
     const s = (this.sand = new Sandhenge(this.world, this.fx, this.audio));
     this.world.dunes = s;
-    this.targets.push(s.well, s.boss.mark);
+    this.targets.push(...s.marks);
     this.world.desertLight(this.renderer);
     return s;
   }
@@ -1880,7 +1880,7 @@ export class GameManager {
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
     this.rig.yaw = this.inp.yaw = this.skiff.yaw;
-    this.rig.pitch = this.inp.pitch = -0.15;
+    this.rig.pitch = this.inp.pitch = -0.02; // level, so that a thumb on the left stick alone stays off the sand
     this.hud.reset();
     this.hud.count(0);
     this.mouse = false;
@@ -1890,6 +1890,15 @@ export class GameManager {
     if (fresh) this.audio.whoosh(0.4);
     this.tipT = 0;
     this.face.at = this.face.last = null;
+  }
+  private inDesert(dt: number) {
+    const s = this.sand;
+    if (!s?.on) return;
+    s.update(dt, this);
+    if (s.gorge.nod) {
+      this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + s.gorge.nod, LOOK.down, LOOK.up);
+      s.gorge.nod = 0;
+    }
   }
   /** Seconds until the sentinel you can practise on is back. */
   private sparT = 0;
@@ -2041,7 +2050,7 @@ export class GameManager {
       here = this.stage === 'home';
     getEl('again1').hidden = here;
     getEl('leave1').hidden = here || TRIAL || !this.progress.home;
-    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart fills the well again and starts from the beginning.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the race again.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2715,9 +2724,8 @@ export class GameManager {
       return;
     }
     if (c.kind === 'sand') {
-      if (c.role === 'lid') this.fx.hit(x, y, z, nx, nz, 1.6, 1.1, 0.6);
-      else this.fx.hit(x, y, z, nx, nz, ...(this.sand!.boss.state === 'stuck' ? ([3.8, 0.7, 1.5] as const) : ([1.2, 1, 2.2] as const)));
-      if (this.sand!.strike(c, dmg)) this.hud.mark('kill');
+      this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
+      if (this.sand!.strike(c, dmg, this)) this.hud.mark('kill');
       return;
     }
     if (c.kind === 'seal') {
@@ -3195,12 +3203,12 @@ export class GameManager {
     let best: Target | null = null,
       bs = 1e9;
     for (const c of this.targets) {
-      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c)) || (c.kind === 'sand' && !this.sand!.open(c))) continue;
+      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
       if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q < bs) {
         bs = q;
@@ -3214,7 +3222,7 @@ export class GameManager {
     const t = this.lock;
     if (t) {
       out.copy(t.pos);
-      if (isFoe(t)) out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
+      if (isFoe(t) || t.kind === 'sand') out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
     } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, 110));
     return out.sub(m).normalize();
   }
@@ -4021,7 +4029,7 @@ export class GameManager {
     }
     if (c.kind === 'sand') {
       this.hud.mark('kill');
-      return this.sand!.strike(c, (full ? 14 : 7) * harder(n));
+      return this.sand!.strike(c, (full ? 14 : 7) * harder(n), this);
     }
     if (c.kind === 'seal') {
       this.hud.mark('kill');
@@ -4475,7 +4483,7 @@ export class GameManager {
       this.hud.toast(`This vent is blocked. Free the ${BOSS.keeper} to open it`, 3000);
     }
     if (this.home.on) this.atHome(dt);
-    this.sand?.update(dt, this);
+    this.inDesert(dt);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
       if (s.hull <= 0) this.lose('hull');
@@ -5024,7 +5032,7 @@ export class GameManager {
     a.ear.z = s.pos.z;
     a.ear.yaw = s.yaw;
     if (!a.ctx) return;
-    if (this.sand?.on) return a.falls(0.13 * this.sand.loud(s.pos), 0);
+    if (this.sand?.on) return a.falls(0.15 * this.sand.loud(s), 0);
     let best = this.world.falls[0],
       bd = 1e9;
     for (const f of this.world.falls) {

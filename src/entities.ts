@@ -195,6 +195,9 @@ export class PlayerSkiff {
   burst = 0;
   /** The share of its speed it is held to: less while the tunnel is teaching, otherwise all of it. */
   ease = 1;
+  /** Turned on its side to fit through a slit, and the side it means to turn to: -1 to 1. */
+  edge = 0;
+  edgeTo = 0;
   burstPow = 0;
   boosting = false;
   boostVis = 0;
@@ -555,6 +558,7 @@ export class PlayerSkiff {
     this.charge = 0;
     this.burst = 0;
     this.ease = 1;
+    this.edge = this.edgeTo = 0;
     this.burstPow = 0;
     this.boosting = false;
     this.boostVis = 0;
@@ -919,7 +923,7 @@ export class PlayerSkiff {
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
     if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
-      f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80));
+      f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80, this.ease > 1 ? f : 0));
     }
     f = Math.min(f, 98);
     v.x = -S * cp * f + C * s + S * sp * u;
@@ -941,21 +945,20 @@ export class PlayerSkiff {
     this.nose = damp(this.nose, inp.pitch * 0.85, 12, dt);
     p.x += v.x * dt;
     p.z += v.z * dt;
-    if (w.cave?.has(p.z)) {
+    const own = w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null;
+    if (own) {
       p.y += v.y * dt;
-      this.g = w.cave.hold(this, dt);
+      this.g = own.hold(this, dt);
       this.slope = damp(this.slope, 0, 7, dt);
       return this.after(dt, S, C, sp, cp);
     }
-    // soft wall at the edge of the archipelago, or of the desert
-    const sand = w.dunes?.has(p.z) ? w.dunes : null,
-      cz = p.z - (sand ? sand.middle : CFG.middle),
-      edge = sand ? sand.bounds : CFG.bounds,
+    // soft wall at the edge of the archipelago
+    const cz = p.z - CFG.middle,
       R = len(p.x, cz);
-    if (R > edge) {
+    if (R > CFG.bounds) {
       const nx = p.x / R,
         nz = cz / R,
-        o = R - edge;
+        o = R - CFG.bounds;
       v.x -= nx * o * 7 * dt;
       v.z -= nz * o * 7 * dt;
       const vn = v.x * nx + v.z * nz;
@@ -1172,6 +1175,7 @@ export class PlayerSkiff {
     this.boostVis = damp(this.boostVis, this.boosting ? 1 : this.burst > 0 ? 0.8 + this.burstPow * 0.5 : 0, 9, dt);
     this.driftVis = damp(this.driftVis, this.drift ? 1 : 0, 8, dt);
     this.recoil = damp(this.recoil, 0, 16, dt);
+    this.edge = damp(this.edge, this.edgeTo, 11, dt);
     this.flash = damp(this.flash, 0, 9, dt);
     this.scald = damp(this.scald, 0, 1.5, dt);
     this.wet = damp(this.wet, 0, 1.1, dt);
@@ -1183,6 +1187,7 @@ export class PlayerSkiff {
       this.viewYaw + (heel ? -slide * FLIGHT.heel : this.driftVis * Math.sign(this.steer) * 0.1) + (this.slingT > 0 ? TAU * smooth(0, 1, 1 - this.slingT / CFG.slingTime) : 0),
       this.roll +
         Math.sin(TIME.value * 1.7) * 0.015 +
+        this.edge * 1.35 +
         (this.rollT > 0 ? this.rollDir * TAU * smooth(0, 1, 1 - this.rollT / CFG.rollTime) : 0),
     );
     this.stand?.lean(this.root.quaternion);

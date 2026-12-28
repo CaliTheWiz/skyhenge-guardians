@@ -1,0 +1,616 @@
+/* SKYHENGE GUARDIANS / raiders.ts
+   What is in the canyon with you: three raiders to race to the gate, and swarms that come down out of the storm.
+   A raider ahead of you drops burrs in your way, and one beside you leans off and then slams across. Shoot one enough, or roll as
+   it slams, and it spins out; the third time it is wrecked. A swarm flies in formation and then dives, one after another. */
+import * as THREE from 'three';
+import { carveGeometry } from './bake';
+import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
+import { REGAL, patinaMaterial } from './patina';
+import { GL_NOISE, TIME } from './textures';
+import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, voidMaterial } from './titan';
+import { GeoBatch, M, PropBatch } from './world';
+import type { AudioEngine } from './audio';
+import type { Gorge } from './gorge';
+import type { GameManager } from './main';
+import type { PlayerSkiff } from './entities';
+import type { SandMark } from './types';
+import type { Prop, VFXPool } from './world';
+
+/** Their own speed when level with you, what a raider can take, and how long it is out of it. A raider ahead eases off and one behind
+    presses on, so that there is always somebody to race: `rubber` is how much, in metres a second for each metre, from `lead` metres in
+    front of you, where you can see it and shoot at it. */
+const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: 16, rubber: 0.3, most: [-34, 13], r2: 24 } as const;
+const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
+const BURR = { n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
+const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
+export type WaveKind = 'vee' | 'ring' | 'stream' | 'wall';
+/** Where along the canyon each swarm is met. */
+const WAVES: readonly (readonly [s: number, kind: WaveKind])[] = [
+  [700, 'vee'],
+  [1290, 'stream'],
+  [1800, 'ring'],
+  [2060, 'wall'],
+  [2230, 'vee'],
+  [3260, 'stream'],
+  [3560, 'wall'],
+  [3900, 'vee'],
+  [4390, 'ring'],
+  [4600, 'wall'],
+];
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const _a = V(),
+  _g = { a: 0, b: 0 },
+  _q = new THREE.Quaternion(),
+  _e = new THREE.Euler(),
+  UP = V(0, 1, 0);
+
+/** Puts back a share of the boost. The Shadow gets less: nothing can touch it while it boosts, walls included. */
+export const fill = (s: PlayerSkiff, share: number) => void (s.boost = Math.min(s.st.cell, s.boost + s.st.cell * share * (s.st.drive === 'phase' ? 0.45 : 1)));
+
+export class Raider {
+  s = 0;
+  a = 0;
+  b = 9;
+  v = 0;
+  hp = 0;
+  left = 0;
+  /** Seconds spinning, or below 0. */
+  spinT = -1;
+  wrecked = false;
+  /** Seconds it took to the gate, once it is there. */
+  done = 0;
+  slamT = -1;
+  slamDir = 1;
+  slamRest = 0;
+  dropRest = 0;
+  lean = 0;
+  hit = 0;
+  readonly mark: SandMark = { kind: 'sand', role: 'raider', pos: V(), vel: V(), r2: RAIDER.r2, alive: false, sh: 0, hp: 0, hit: 0 };
+  constructor(
+    readonly i: number,
+    readonly root: THREE.Group,
+    readonly flame: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>,
+    readonly gem: THREE.ShaderMaterial,
+  ) {}
+}
+interface Mite {
+  readonly mark: SandMark;
+  readonly body: Prop;
+  readonly wings: readonly [Prop, Prop];
+  wave: Wave | null;
+  j: number;
+  s: number;
+  a: number;
+  b: number;
+  /** Seconds in formation, then seconds since it folded its wings to dive (below 0 before). */
+  t: number;
+  dive: number;
+  va: number;
+  vb: number;
+}
+interface Wave {
+  readonly kind: WaveKind;
+  n: number;
+  fallen: number;
+  t: number;
+}
+
+export class Raiders {
+  readonly list: Raider[];
+  readonly marks: SandMark[] = [];
+  private readonly mites: Mite[] = [];
+  private readonly burrs: { o: Prop; s: number; a: number; b: number; t: number }[] = [];
+  private next = 0;
+  private buzzT = 0;
+  /** Swarms finished off, whole. */
+  cleared = 0;
+
+  constructor(
+    private readonly gorge: Gorge,
+    scene: THREE.Scene,
+    private readonly fx: VFXPool,
+    private readonly audio: AudioEngine,
+  ) {
+    const obs = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, REGAL, null, 'mesh'),
+      flesh = voidMaterial();
+    this.list = [0, 1, 2].map(i => this.build(i, obs, flesh));
+    for (const r of this.list) {
+      gorge.root.add(r.root);
+      this.marks.push(r.mark);
+    }
+    // the swarm: a wedge of black shell, a pink eye, and two pairs of long wings
+    const shell = carving(91),
+      wing = new GeoBatch(seeded(5)),
+      glass = new THREE.Color(1.5, 0.7, 2.1);
+    plate(shell, [[-0.5, -1.4], [0.5, -1.4], [0.75, 0], [0, 1.9], [-0.75, 0]], M(0, 0.25, 0, Math.PI / 2 - 0.12), { deep: 0.5, rim: 0.2, colour: REGALIA.lit });
+    plate(shell, [[-0.4, -2.6], [0.4, -2.6], [0.55, 0], [-0.55, 0]], M(0, 0, -0.9, Math.PI / 2 + 0.25), { deep: 0.4, rim: 0.12, colour: REGALIA.plate });
+    for (const k of [-1, 1]) shell.add(new THREE.ConeGeometry(0.16, 1.7, 4), M(k * 0.35, 0.1, 2, Math.PI / 2, k * 0.3), 0xffffff, { gold: 1 });
+    wing.lit = false;
+    for (const [z, long, sweep] of [[0.4, 3.9, 0.5], [-0.5, 3.1, -0.9]] as const) {
+      wing.tri(V(0.2, 0.3, z + 0.35), V(long, 0.5, z + sweep), V(0.2, 0.3, z - 0.45), glass);
+      wing.tri(V(long, 0.5, z + sweep), V(long * 0.8, 0.45, z + sweep - 0.8), V(0.2, 0.3, z - 0.45), glass);
+    }
+    const eye = new GeoBatch(seeded(6));
+    eye.lit = false;
+    const bodies = new PropBatch(scene, carveGeometry(shell.build(), 0.08), patinaMaterial('obsidian', { envMapIntensity: 2 }, REGAL, null, 'prop'), SWARM.n, { shadow: true }),
+      wings = new PropBatch(scene, wing.build(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.62, depthWrite: false }), SWARM.n * 2),
+      eyes = new PropBatch(scene, new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.6, 1.9) }), SWARM.n);
+    for (let i = 0; i < SWARM.n; i++) {
+      const body = bodies.add(),
+        pair = [wings.add(body), wings.add(body)] as const,
+        e = eyes.add(body);
+      e.position.set(0, 0.2, 1.75);
+      pair[1].scale.x = -1;
+      body.visible = false;
+      const mark: SandMark = { kind: 'sand', role: 'mite', pos: V(), vel: V(), r2: SWARM.r2, alive: false, sh: 0, hp: 0, hit: 0 };
+      this.marks.push(mark);
+      this.mites.push({ mark, body, wings: pair, wave: null, j: 0, s: 0, a: 0, b: 0, t: 0, dive: -1, va: 0, vb: 0 });
+    }
+    // a burr: a black ball of spikes with fire inside
+    const spikes = new GeoBatch(seeded(8), 0),
+      turn = new THREE.Quaternion();
+    spikes.add(new THREE.IcosahedronGeometry(1.1, 1), null, 0x2a1838, { jitter: 0.4 });
+    const p = new THREE.IcosahedronGeometry(1, 0).attributes.position,
+      seen = new Set<string>();
+    for (let i = 0; i < p.count; i++) {
+      const d = V().fromBufferAttribute(p, i),
+        key = d.toArray().map(v => v.toFixed(1)).join();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      spikes.add(new THREE.ConeGeometry(0.34, 2.6, 4), new THREE.Matrix4().compose(d.clone().multiplyScalar(1.9), turn.setFromUnitVectors(UP, d), V(1, 1, 1)), 0xffb052, { jitter: 0.2 });
+    }
+    const burrs = new PropBatch(scene, spikes.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, emissive: 0x9a2cff, emissiveIntensity: 0.55 }), BURR.n, { shadow: true });
+    for (let i = 0; i < BURR.n; i++) {
+      const o = burrs.add();
+      o.visible = false;
+      this.burrs.push({ o, s: 0, a: 0, b: 0, t: 0 });
+    }
+  }
+
+  /** Three hulls that can't be mixed up: a jackal with tall ears, a broad horned beetle, and a hooded snake. They face along +z. */
+  private build(i: number, obs: THREE.Material, flesh: THREE.Material) {
+    const b = carving(40 + i),
+      f = new GeoBatch(seeded(9 + i), 0),
+      gilt = { gold: 1, jitter: 0.1 },
+      side = (put: (k: 1 | -1) => void) => (put(-1), put(1));
+    if (i === 0) {
+      f.add(lump(0.8, 0.75, 3), M(0, 0, 0), 0);
+      plate(b, [[-0.75, -1.5], [0.75, -1.5], [0.55, 1], [0.18, 3.4], [-0.18, 3.4], [-0.55, 1]], M(0, 0.55, 0.8, Math.PI / 2 + 0.1), { deep: 0.45, rim: 0.2, colour: REGALIA.lit });
+      side(k => {
+        plate(b, [[-0.5, 0], [0.5, 0], [0.42, 1.8], [0, 3.6], [-0.42, 1.8]], M(k * 0.7, 0.7, -0.9, -0.55, 0, k * -0.22), { deep: 0.25, rim: 0.16, colour: REGALIA.plate }); // ears
+        plate(b, [[-0.4, 0], [0.5, 0], [0.3, 3.6], [-0.1, 4.4], [-0.35, 2.4]], M(k * 0.8, -0.2, 0.3, Math.PI / 2 - 0.1, 0, k * -1.05), { deep: 0.2, rim: 0.14, colour: REGALIA.lit }); // blades swept forward
+        b.add(new THREE.ConeGeometry(0.2, 2.6, 4), M(k * 3.3, -0.3, 2.9, Math.PI / 2), 0xffffff, gilt);
+      });
+    } else if (i === 1) {
+      f.add(lump(1.8, 1, 2.3), M(0, 0, -0.2), 0);
+      for (let j = 0; j < 4; j++) side(k => plate(b, [[-0.9, -0.8], [0.9, -0.8], [1.1, 0.5], [0, 1.1], [-1.1, 0.5]], M(k * 1.15, 1 - Math.abs(j - 1.5) * 0.14, 1.5 - j * 1.1, -Math.PI / 2 + 0.1, k * 0.5, 0), { deep: 0.4, rim: 0.2, colour: j % 2 ? REGALIA.plate : REGALIA.lit }));
+      side(k => {
+        arc(b, 1.7, 0.6, 0.35, k > 0 ? -0.2 : Math.PI - 1.4, k > 0 ? 1.4 : Math.PI + 0.2, 0xffffff, { gold: 1, n: 8, taper: 0.9, mat: M(0, 0, 2, Math.PI / 2) }); // horns that nearly meet
+        plate(b, [[-0.7, 0], [0.7, 0], [0.8, 1.6], [0, 2.5], [-0.8, 1.6]], M(k * 1.6, 0.1, -0.4, Math.PI / 2, 0, k * -1.5), { deep: 0.4, rim: 0.2, colour: REGALIA.stone });
+      });
+    } else {
+      f.add(lump(0.6, 0.6, 3.4), M(0, 0, -0.4), 0);
+      for (let j = -2; j <= 2; j++) plate(b, [[-0.42, 0], [0.42, 0], [0.6, 1.4], [0, 2.7], [-0.6, 1.4]], M(j * 0.18, 0.1, 1.5, -0.35, 0, -j * 0.52), { deep: 0.22, rim: 0.15, colour: j % 2 ? REGALIA.plate : REGALIA.lit }); // the hood
+      b.add(new THREE.OctahedronGeometry(0.6, 0), M(0, 0.1, 3.2, 0, 0, 0, 0.8, 0.7, 1.9), 0xffffff, gilt);
+      for (let j = 0; j < 4; j++) plate(b, [[-0.6, -0.5], [0.6, -0.5], [0.7, 0.3], [0, 0.8], [-0.7, 0.3]], M(0, 0.5, 0.4 - j * 0.95, -Math.PI / 2 + 0.15, 0, 0, 1 - j * 0.12), { deep: 0.3, rim: 0.15, colour: j % 2 ? REGALIA.lit : REGALIA.stone });
+      side(k => plate(b, [[-0.3, 0], [0.4, 0], [0.15, 3], [-0.25, 2]], M(k * 0.4, -0.2, -1.8, Math.PI / 2 + 0.2, 0, k * -1.9), { deep: 0.18, rim: 0.12, colour: REGALIA.plate }));
+    }
+    const root = new THREE.Group(),
+      glow = gemMaterial(),
+      heart = new THREE.Mesh(gem(0.95, 6, 5 + i, 0), glow),
+      hull = new THREE.Mesh(carveGeometry(b.build(), 0.12), obs),
+      hues: [number, number, number][] = [
+        [2.6, 0.9, 0.3],
+        [0.7, 0.5, 3],
+        [0.25, 1.1, 0.6],
+      ],
+      flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.75, 6, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -3),
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: { uTime: TIME, uC: { value: new THREE.Color(...hues[i]) }, uK: { value: 1 } },
+          vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+          fragmentShader: `varying vec2 vU; uniform float uTime, uK; uniform vec3 uC; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 8., vU.y * 4. + uTime * 13.)); gl_FragColor = vec4(uC * pow(1. - vU.y, 1.4) * (.5 + n) * uK * .55, 1.); }`,
+        }),
+      );
+    (glow.uniforms.uTint.value as THREE.Color).setRGB(...REGALIA.pink);
+    hull.castShadow = true;
+    heart.rotation.x = -Math.PI / 2;
+    heart.position.set(0, 0.35, -2.5);
+    flame.position.set(0, 0, -2.6);
+    root.add(hull, new THREE.Mesh(smoothed(f), flesh), heart, flame);
+    root.scale.setScalar(1.35);
+    root.rotation.order = 'YXZ';
+    return new Raider(i, root, flame, glow);
+  }
+
+  reset(from: number) {
+    this.next = this.cleared = 0;
+    this.list.forEach((r, i) => {
+      r.s = from + 12;
+      r.a = [-13, 13, 24][i] ?? 0;
+      r.b = 8;
+      r.v = 0;
+      r.hp = RAIDER.hp;
+      r.left = RAIDER.lives;
+      r.spinT = r.slamT = -1;
+      r.done = r.lean = r.hit = 0;
+      r.wrecked = false;
+      r.slamRest = 5 + i * 1.6;
+      r.dropRest = 5 + i * 1.3;
+      r.mark.alive = false; // nobody can be shot before the start
+      r.root.visible = true;
+    });
+    for (const m of this.mites) this.drop(m);
+    for (const b of this.burrs) b.o.visible = false;
+  }
+  /** The race is over: what is left of the swarms goes back up into the storm. */
+  calm() {
+    for (const m of this.mites) this.drop(m);
+    for (const b of this.burrs) b.o.visible = false;
+  }
+  end() {
+    for (const m of this.marks) m.alive = false;
+    for (const m of this.mites) this.drop(m);
+    for (const b of this.burrs) b.o.visible = false;
+  }
+
+  /* ---------- the raiders ---------- */
+  /** One is out of it for a moment, or for good. `flat` when it was not shot. */
+  spin(r: Raider, game: GameManager) {
+    if (r.spinT >= 0 || r.wrecked) return;
+    const p = r.mark.pos,
+      s = game.skiff;
+    r.left--;
+    r.slamT = -1;
+    if (r.left <= 0) {
+      r.wrecked = true;
+      r.mark.alive = r.root.visible = false;
+      this.fx.blast(p.x, p.y, p.z, r.mark.vel.x * 0.4, r.mark.vel.z * 0.4);
+      this.fx.shock(p.x, p.y, p.z, 30, 0.6, 2.6, 0.9, 2.4, false);
+      this.audio.boom(p.x, p.z);
+      game.hud.call('WRECKED', 'hot');
+    } else {
+      r.spinT = 0;
+      r.hp = RAIDER.hp;
+      this.fx.flash(p.x, p.y, p.z, 12, 0.25, 3, 1, 2.6);
+      this.audio.spinOut(p.x, p.z);
+      game.hud.call('SPUN OUT', 'parry');
+    }
+    game.rig.shake(0.3);
+    fill(s, 1);
+    s.kick(0.6);
+  }
+  private drive(r: Raider, dt: number, game: GameManager, racing: boolean) {
+    const g = this.gorge,
+      k = game.skiff,
+      gap = r.s - g.s,
+      c = g.at(r.s);
+    r.hit = damp(r.hit, 0, 8, dt);
+    r.mark.hit = r.hit;
+    if (!racing) {
+      r.v = 0;
+      r.b = 8 + Math.sin(TIME.value * 2.3 + r.i) * 0.5;
+    } else if (r.spinT >= 0) {
+      r.spinT += dt;
+      r.v = damp(r.v, 20, 2.6, dt);
+      if (r.spinT > RAIDER.spin) r.spinT = -1;
+      const p = r.mark.pos;
+      this.fx.puff(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), 0, rand(1, 5), 0, rand(0.5, 1), rand(0.7, 1.5), 0.2, 0.12, 0.28);
+    } else {
+      const want = RAIDER.pace[r.i] + clamp((RAIDER.lead - gap) * RAIDER.rubber, RAIDER.most[0], RAIDER.most[1]) + smooth(330, 60, r.s) * 14;
+      r.v = damp(r.v, want, 2.2, dt);
+      g.guide(r.s + r.v * 0.35, r.i, _g);
+      let pull = 3.2;
+      // beside you: it leans off, and then across
+      const da = g.a - r.a;
+      r.slamRest -= dt;
+      if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && !game.skiff.dead) {
+        r.slamT = 0;
+        r.slamDir = Math.sign(da);
+        this.audio.slamTell(r.mark.pos.x, r.mark.pos.z);
+      }
+      if (r.slamT >= 0) {
+        r.slamT += dt;
+        const p = r.mark.pos;
+        if (r.slamT < SLAM.tell) {
+          _g.a = r.a - r.slamDir * 7;
+          _g.b = g.b;
+          pull = 5;
+          r.v = damp(r.v, k.speed + clamp(-gap * 3, -38, 25), 6, dt); // it keeps level with you
+          this.fx.spark(p.x, p.y, p.z, rand(-9, 9), rand(-3, 9), rand(-9, 9), 0.35, 0.14, 3.4, 1.5, 0.4, 0, 0.5);
+        } else {
+          const go = r.slamDir * 58 * dt;
+          r.a += go;
+          _g.a = r.a;
+          _g.b = g.b;
+          r.v = damp(r.v, k.speed + clamp(-gap * 3, -20, 20), 8, dt);
+          for (let i = 0; i < 3; i++) this.fx.spark(p.x + rand(-2, 2), p.y + rand(-1, 1), p.z + rand(-2, 2), 0, 0, 0, 0.3, 0.2, 3.4, 1.5, 0.4, 0, 0);
+          if (Math.abs(gap) < 6 && Math.hypot(g.a - r.a, g.b - r.b) < SLAM.hit) this.met(r, game);
+          if (r.slamT > SLAM.tell + SLAM.run) r.slamT = -1;
+        }
+        if (r.slamT < 0) r.slamRest = rand(...SLAM.rest);
+      }
+      const w = g.wide(c, r.b) - 3.4;
+      r.lean = damp(r.lean, clamp((_g.a - r.a) * 0.13, -1.1, 1.1), 7, dt);
+      r.a = clamp(damp(r.a, _g.a, pull, dt), -w, w);
+      r.b = damp(r.b, _g.b, pull, dt);
+      // ahead of you: it leaves something behind
+      r.dropRest -= dt;
+      if (r.dropRest <= 0 && gap > 20 && gap < 120) {
+        r.dropRest = rand(...BURR.rest);
+        const o = this.burrs.find(q => !q.o.visible);
+        if (o) {
+          o.o.visible = true;
+          o.t = 0;
+          o.s = r.s - 4;
+          o.a = r.a;
+          o.b = r.b;
+          this.audio.burr(r.mark.pos.x, r.mark.pos.z);
+        }
+      }
+      // two hulls can't be in one place
+      // and one right behind you would fill the picture
+      if (gap < 6 && gap > -26 && Math.abs(da) < 8 && r.slamT < 0) r.a -= Math.sign(da || 1) * 30 * smooth(8, 5, Math.abs(da)) * dt;
+    }
+    r.s = Math.min(r.s + r.v * dt, g.long - 30 - r.i * 9);
+    const at = r.mark.pos,
+      wx = at.x,
+      wy = at.y,
+      wz = at.z;
+    g.place(r.s, r.a, r.b, at);
+    if (dt > 0) r.mark.vel.set(at.x - wx, at.y - wy, at.z - wz).multiplyScalar(1 / dt);
+    if (r.mark.vel.lengthSq() > 2e4) r.mark.vel.set(0, 0, 0);
+    const o = r.root,
+      q = g.at(r.s);
+    o.position.copy(at);
+    o.visible = !r.wrecked && at.distanceToSquared(this.fx.eye) > 60;
+    o.rotation.set(-Math.atan(q.slope) * 0.7 + r.hit * 0.1, q.yaw + Math.PI - r.lean * 0.45 + (r.spinT >= 0 ? r.spinT * 11 : 0), r.lean + (r.spinT >= 0 ? r.spinT * 6 : 0));
+    r.flame.material.uniforms.uK.value = racing ? (r.spinT >= 0 ? 0.15 : 0.9 + r.v / 90) : 0.5 + 0.3 * Math.sin(TIME.value * 9 + r.i * 2);
+    r.flame.scale.z = racing ? 0.35 + r.v / 130 : 0.5;
+    (r.gem.uniforms.uTint.value as THREE.Color).setRGB(...REGALIA.pink).multiplyScalar(1 + r.hit * 2);
+  }
+  /** It slams into you, or into your roll. */
+  private met(r: Raider, game: GameManager) {
+    const s = game.skiff,
+      g = this.gorge;
+    r.slamT = -1;
+    r.slamRest = rand(...SLAM.rest);
+    if (s.safe > 0 || s.plated) {
+      r.left = Math.min(r.left, 2);
+      this.spin(r, game);
+      return;
+    }
+    const c = g.at(g.s),
+      x = Math.cos(c.yaw) * r.slamDir,
+      z = -Math.sin(c.yaw) * r.slamDir;
+    s.vel.multiplyScalar(0.72);
+    s.vel.x += x * 34;
+    s.vel.z += z * 34;
+    s.damage(8, x, z);
+    this.audio.slam(r.mark.pos.x, r.mark.pos.z);
+    r.a -= r.slamDir * 4;
+  }
+
+  /* ---------- the swarms ---------- */
+  private drop(m: Mite) {
+    m.wave = null;
+    m.mark.alive = m.body.visible = false;
+  }
+  private call(kind: WaveKind) {
+    const n = { vee: 9, ring: 8, stream: 10, wall: 13 }[kind],
+      w: Wave = { kind, n: 0, fallen: 0, t: 0 };
+    for (let j = 0; j < n; j++) {
+      const m = this.mites.find(q => !q.wave);
+      if (!m) break;
+      w.n++;
+      m.wave = w;
+      m.j = j;
+      m.t = m.va = m.vb = 0;
+      m.dive = -1;
+      m.mark.hp = SWARM.hp;
+      m.mark.alive = m.body.visible = true;
+      m.s = this.gorge.s + (kind === 'vee' ? 270 : kind === 'wall' ? 300 : kind === 'ring' ? 120 : -30 - j * 9);
+      const [a, b] = this.post(m);
+      m.a = a;
+      m.b = b + 44;
+    }
+    this.audio.swarm();
+  }
+  /** Where in the formation it belongs. */
+  private post(m: Mite): readonly [number, number] {
+    const j = m.j,
+      c = this.gorge.at(clamp(m.s, 0, this.gorge.long)),
+      t = m.wave!.t;
+    switch (m.wave!.kind) {
+      case 'vee': {
+        const k = j - 4;
+        return [k * Math.min(5, (c.w - 7) / 4), 11 + Math.abs(k) * 2.6];
+      }
+      case 'ring': {
+        const u = (j / 8) * TAU + t * 1.5,
+          r = Math.min(12, c.w * 0.5);
+        return [Math.cos(u) * r, 16 + Math.sin(u) * 9];
+      }
+      case 'stream':
+        return [Math.sin(t * 1.9 - j * 0.34) * (c.w * 0.62), 15 + Math.sin(t * 2.7 - j * 0.34) * 6];
+      default: {
+        // five across and three high, with two left out: there is always a way through
+        const q = j < 6 ? j : j + 1,
+          x = q % 5,
+          y = (q / 5) | 0;
+        return [(x - 2) * Math.min(8.5, (c.w - 5) / 2) + Math.sin(t * 1.3) * 4, 7 + y * 7.5];
+      }
+    }
+  }
+  private fly(m: Mite, dt: number, game: GameManager) {
+    const g = this.gorge,
+      k = game.skiff,
+      w = m.wave!,
+      pace = Math.max(k.fwd, 20),
+      gap = m.s - g.s;
+    m.t += dt;
+    let speed = 0;
+    if (m.dive < 0) {
+      const [a, b] = this.post(m),
+        come = w.kind === 'stream' ? 0.5 : 1.6;
+      m.a = damp(m.a, a, 6, dt);
+      m.b = damp(m.b, b, come + smooth(0, 1, m.t) * 3, dt);
+      if (w.kind === 'vee') {
+        speed = -14;
+        if (gap < 135 + m.j * 5) m.dive = 0;
+      } else if (w.kind === 'wall') {
+        speed = -10;
+        if (gap < -10) return this.drop(m);
+      } else if (w.kind === 'ring') {
+        speed = pace + clamp((74 - gap) * 2, -60, 60);
+        if (w.t > 3.4 + m.j * 0.62) m.dive = 0;
+      } else {
+        speed = pace + (gap < 70 + m.j * 5 ? 34 : -4);
+        if (w.t > 3.6 + m.j * 0.5) m.dive = 0;
+      }
+      if (m.dive === 0) this.audio.dive(m.mark.pos.x, m.mark.pos.z);
+    } else {
+      // wings fold, and then it comes straight for where you will be. It can turn a little, not enough to follow a dodge
+      const p = m.mark.pos;
+      m.dive += dt;
+      if (m.dive < SWARM.tell) {
+        speed = pace * (w.kind === 'vee' ? 0.2 : 1);
+        m.va = (g.a - m.a) * 0.9;
+        m.vb = (g.b - m.b) * 0.9;
+      } else {
+        speed = Math.min(-8, pace - 72);
+        const t = Math.max(0.25, gap / Math.max(20, pace - speed));
+        m.va = damp(m.va, clamp((g.a - m.a) / t, -34, 34), gap > 34 ? 5 : 0, dt);
+        m.vb = damp(m.vb, clamp((g.b - m.b) / t, -34, 34), gap > 34 ? 5 : 0, dt);
+        m.a += m.va * dt;
+        m.b = Math.max(2.5, m.b + m.vb * dt);
+        this.fx.spark(p.x, p.y, p.z, 0, 0, 0, 0.32, 0.16, 2, 0.6, 3.2, 0, 0);
+        if (gap < -12) return this.drop(m);
+      }
+    }
+    m.s += speed * dt;
+    if (m.s < 4 || m.s > g.long - 6) return this.drop(m);
+    const at = m.mark.pos,
+      c = g.at(m.s),
+      yaw = c.yaw;
+    _a.copy(at);
+    g.place(m.s, m.a, m.b, at);
+    if (m.t > dt && dt > 0) m.mark.vel.copy(at).sub(_a).multiplyScalar(1 / dt);
+    else m.mark.vel.set(0, 0, 0);
+    m.mark.hit = damp(m.mark.hit, 0, 9, dt);
+    // facing you, wings beating, and folded back along the body in a dive
+    const fold = m.dive < 0 ? 0 : smooth(0, SWARM.tell, m.dive),
+      beat = Math.sin(TIME.value * 34 + m.j * 1.7) * 0.75 * (1 - fold) + 0.15,
+      o = m.body;
+    o.position.copy(at);
+    _e.set(clamp(-m.vb * 0.03, -0.6, 0.6), yaw + clamp(m.va * 0.02, -0.5, 0.5), fold ? m.dive * 5 : Math.sin(TIME.value * 3 + m.j) * 0.3, 'YXZ');
+    o.quaternion.setFromEuler(_e);
+    o.scale.setScalar(1.15 + m.mark.hit * 0.3 + (m.dive >= 0 && m.dive < SWARM.tell ? 0.25 : 0));
+    m.wings.forEach((q, i) => {
+      _e.set(0, fold * (i ? -1.25 : 1.25), (i ? -1 : 1) * beat);
+      q.quaternion.copy(_q.setFromEuler(_e));
+    });
+    // contact
+    if (Math.abs(m.s - g.s) < SWARM.r && Math.hypot(m.a - g.a, m.b - g.b) < SWARM.r) {
+      const safe = k.safe > 0 || k.plated;
+      this.burst(m, game, safe);
+      if (!safe) {
+        k.vel.multiplyScalar(0.8);
+        k.damage(5, 0, 0);
+      }
+    }
+  }
+  /** One is gone. The last of a swarm pays for all of them. */
+  private burst(m: Mite, game: GameManager, won: boolean) {
+    const p = m.mark.pos,
+      v = m.mark.vel,
+      w = m.wave!,
+      s = game.skiff;
+    for (let i = 0; i < 14; i++) this.fx.spark(p.x, p.y, p.z, v.x * 0.5 + rand(-20, 20), v.y * 0.5 + rand(-16, 20), v.z * 0.5 + rand(-20, 20), rand(0.25, 0.6), rand(0.1, 0.24), 2.2, 0.7, 3, 6, 1);
+    for (let i = 0; i < 4; i++) this.fx.shard(p.x, p.y, p.z, v.x * 0.5 + rand(-14, 14), rand(2, 14), v.z * 0.5 + rand(-14, 14), rand(0.5, 1), rand(0.3, 0.7), 0.12, 0.07, 0.17);
+    this.fx.flash(p.x, p.y, p.z, 6, 0.14, 2, 0.8, 2.8);
+    this.audio.crack(p.x, p.z);
+    this.drop(m);
+    if (!won) return;
+    fill(s, 0.12);
+    if (++w.fallen < w.n) return;
+    this.cleared++;
+    game.hud.call('SWARM CLEARED', 'hot');
+    this.audio.chime(5);
+    fill(s, 1);
+    s.kick(1);
+  }
+
+  /** Something here is shot. True if that finished it. */
+  strike(c: SandMark, dmg: number, game: GameManager) {
+    c.hit = 1;
+    const r = this.list.find(q => q.mark === c);
+    if (r) {
+      r.hit = 1;
+      if (r.spinT >= 0) return false;
+      r.hp -= dmg;
+      if (r.hp > 0) return false;
+      this.spin(r, game);
+      return true;
+    }
+    c.hp -= dmg;
+    const m = this.mites.find(q => q.mark === c);
+    if (c.hp > 0 || !m?.wave) return false;
+    this.burst(m, game, true);
+    return true;
+  }
+  /** In the hollow of air behind a raider: 0 to 1. */
+  get tow() {
+    let k = 0;
+    const g = this.gorge;
+    for (const r of this.list) if (!r.wrecked && r.spinT < 0) k = Math.max(k, smooth(4, 9, r.s - g.s) * smooth(48, 34, r.s - g.s) * smooth(6.5, 3, Math.hypot(r.a - g.a, r.b - g.b)));
+    return k;
+  }
+
+  update(dt: number, game: GameManager, racing: boolean, over: boolean) {
+    const g = this.gorge,
+      k = game.skiff;
+    for (const r of this.list) if (!r.wrecked) this.drive(r, dt, game, racing);
+    if (racing && !over && this.next < WAVES.length && g.s > WAVES[this.next][0]) this.call(WAVES[this.next++][1]);
+    const waves = new Set<Wave>();
+    let near = 1e9;
+    for (const m of this.mites) {
+      if (!m.wave) continue;
+      waves.add(m.wave);
+      near = Math.min(near, Math.abs(m.s - g.s));
+      this.fly(m, dt, game);
+    }
+    for (const w of waves) w.t += dt;
+    if ((this.buzzT -= dt) < 0 && near < 110) {
+      this.buzzT = 0.16;
+      this.audio.wings(1 - near / 110);
+    }
+    for (const b of this.burrs) {
+      if (!b.o.visible) continue;
+      b.t += dt;
+      if (b.t > BURR.life || b.s < g.s - 14) {
+        b.o.visible = false;
+        continue;
+      }
+      g.place(b.s, b.a, b.b + Math.sin(b.t * 2.4) * 0.6, b.o.position);
+      b.o.rotation.set(b.t * 1.7, b.t * 2.3, 0);
+      const pulse = smooth(0, 0.45, b.t) * (1.05 + 0.16 * Math.sin(b.t * 11));
+      b.o.scale.setScalar(pulse);
+      if (Math.random() < dt * 14) this.fx.spark(b.o.position.x + rand(-2, 2), b.o.position.y + rand(-2, 2), b.o.position.z + rand(-2, 2), 0, rand(1, 5), 0, 0.5, 0.12, 2.4, 0.8, 3, -4, 1);
+      if (Math.abs(b.s - g.s) > BURR.r || Math.hypot(b.a - g.a, b.b - g.b) > BURR.r) continue;
+      b.o.visible = false;
+      const p = b.o.position;
+      this.fx.shock(p.x, p.y, p.z, 16, 0.4, 2.4, 0.8, 3, false);
+      for (let i = 0; i < 22; i++) this.fx.spark(p.x, p.y, p.z, rand(-30, 30), rand(-20, 30), rand(-30, 30), rand(0.3, 0.7), rand(0.1, 0.26), 2.4, 0.8, 3, 8, 1);
+      this.audio.burst(p.x, p.z);
+      if (k.safe > 0 || k.plated || k.phased) continue;
+      k.vel.multiplyScalar(lerp(0.45, 0.6, Math.random()));
+      k.damage(8, 0, 0);
+    }
+  }
+}

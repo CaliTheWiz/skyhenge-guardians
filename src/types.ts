@@ -562,11 +562,13 @@ export interface Gong {
   hp: number;
   hit: number;
 }
-/** What can be shot in the desert: the lid of the old well, and the scorpion, whose crystal is only open while it is stuck. */
+/** What can be shot in the desert: a raider, or one of a swarm. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'lid' | 'scorpion';
+  readonly role: 'raider' | 'mite';
   readonly pos: THREE.Vector3;
+  /** Which way it is going, so that shots can be led. */
+  readonly vel: THREE.Vector3;
   /** Hit radius, squared. */
   r2: number;
   alive: boolean;

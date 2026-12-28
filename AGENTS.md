@@ -384,23 +384,32 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
 
 ### The desert (a trial, not in the game yet)
-- Sandhenge (`src/sand.ts`, `src/scorpion.ts`) is one room, built to find out whether drawing a river with a ship is a good thing to
-  do. Only `npx vite build --mode sand` opens it: that build goes straight there, with every ship. In the normal game nothing leads
-  to it and it is never made, so it costs no loading time. It keeps no time, score, runes or place.
-- One idea does everything: water. There is no button for it. Fly low over water and it comes with you, fly high and it lets go. The
-  river also shows where you have been, in a place with few landmarks.
-- The front of the river runs about 20 m ahead of the nose, not behind the ship. Behind, it was out of sight and there was no way
-  to see what you were drawing. In front, you see it bend as you bend.
-- A ring counts when the scorpion can't get out of it, whatever its shape (`shutIn` fills the sand from the scorpion outward and
-  sees whether it stays in). If one more straight piece of up to 30 m would shut it in, the water runs across by itself, because
-  meeting your own line exactly is hard with a thumb.
-- Water is a wall to the scorpion. That makes half a ring useful, and stops it from swimming out while you close it.
-- The whole river is one 256 by 256 picture: which way the water runs, how near it is, and when it came. The ground shader, the rules
-  and the plants all read that picture, so they can't disagree. Only the water's part of the shader is dear, and dry sand skips it.
-- Nothing that grows may stand between you and the scorpion: palms go on the outside of a bend and never near it, and mud and new
-  water clear what stood there.
-- Pink still means shoot here. The scorpion's crystal is out only while it is stuck, and nothing else on it is pink.
-- `tests/sand.mjs` draws a ring with one thumb held over, both ways up, with W and A, and with a controller.
+
+- Sandhenge (`src/sand.ts`, with the canyon in `src/gorge.ts` and what flies in it in `src/raiders.ts`) is so far only its way in: a
+  race through a ruined canyon that is also a dogfight. Only `npx vite build --mode sand` opens it: that build goes straight there,
+  with every ship. In the normal game nothing leads to it and it is never made, so it costs no loading time. It keeps no time, score,
+  runes or place.
+- An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
+  and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
+- **The canyon is a line with a width.** Everything in it is placed by `s` along, `a` to the right and `b` above the floor (`LINE`,
+  `at`, `place`), and `hold` answers what the ship touches in the same three numbers. It steers nothing by itself: the ship can be
+  flown backwards or stopped. Walls, columns and floors only push away, and an opening draws a ship in by a few metres, because a
+  thumb can't hit a 6 m gap at 90 m/s without it.
+- The sideways stick turns every ship in here, not only the Arrow, so that it can be flown with the left thumb alone. The view tips
+  with the floor by itself for the same reason. The race starts with the nose level; any lower and that thumb drags along the sand.
+- `k.ease` evens the ships out: a slow one is carried further by the wind, so the same race works for all six. It is also what
+  allows more than 80 m/s, which nothing else in the game may do.
+- **Every quick line is also a riskier one**, and the arrows show it: the narrow gap is on the inside, the wide one costs height.
+- The raiders press on when you are ahead and ease off when you are behind (`RAIDER.rubber`), and what they aim for is a place a
+  little in FRONT of you. Level with you they were never on the screen, and there was nobody to shoot at.
+- Each raider has two things it does, both seen coming: it drops burrs in your way, or leans off and slams in from the side. Rolling
+  into the slam spins the raider out instead. A raider that is close beside or behind is pushed aside and hidden near the lens, or it fills the picture.
+- The Shadow gets less than half the boost of the others back, because nothing can touch it while it boosts, walls included.
+- Tune it with clumsy pilots as well as good ones. A perfect one hides both too easy and too hard.
+- A shader that doesn't compile fails without a word: the canyon was simply not there. In this version of three.js `vColor` has four
+  parts, so it needs `.rgb`.
+- `tests/sand.mjs` flies the whole race with one thumb, both ways up, with W, A and D, and with a controller, and puts every ship
+  through every opening.
 
 ### The edges of the map
 

@@ -781,7 +781,7 @@ export class WorldBuilder {
   /** The underside above a point, or Infinity under open sky. */
   roof(x: number, z: number, y: number) {
     if (this.cave?.has(z)) return this.cave.roof(x, z);
-    if (this.dunes?.has(z)) return Infinity;
+    if (this.dunes?.has(z)) return this.dunes.gorge.roof(x, z);
     let h = Infinity;
     for (const isl of this.islands) {
       const dx = x - isl.x,
@@ -798,7 +798,7 @@ export class WorldBuilder {
   /** True inside rock. */
   solid(x: number, y: number, z: number) {
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
-    if (this.dunes?.has(z)) return y < this.dunes.height(x, z);
+    if (this.dunes?.has(z)) return this.dunes.gorge.solid(x, y, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
     for (const isl of this.islands) {
       const dx = x - isl.x,

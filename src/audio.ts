@@ -1242,6 +1242,64 @@ export class AudioEngine {
       this.tone('triangle', f * 2, f * 2, 0.35, 0.03, { at: i * 0.062, wet: 0.8 });
     }
   }
+  /** An arrow in the canyon: a push of wind and one note, higher with each arrow caught in a row. */
+  surge(n: number) {
+    if (!this.ctx) return;
+    const f = 196 * 2 ** ([0, 2, 4, 7, 9][n % 5] / 12 + Math.min(3, Math.floor(n / 5)) * 0.5);
+    this.hiss('bandpass', 500, 3400, 0.4, 0.26, 0.9, 0.3);
+    this.tone('sawtooth', f, f * 1.5, 0.3, 0.07, { wet: 0.3 });
+    this.tone('triangle', f * 2, f * 3, 0.42, 0.12, { wet: 0.5 });
+  }
+  /** Past somebody: two quick notes up. */
+  overtake() {
+    if (!this.ctx) return;
+    this.tone('triangle', 392, 392, 0.22, 0.13, { wet: 0.5 });
+    this.tone('triangle', 587, 587, 0.4, 0.13, { at: 0.09, wet: 0.5 });
+  }
+  /** A raider thrown into a spin: its engine winds down round and round. */
+  spinOut(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 6; i++) this.tone('sawtooth', 420 - i * 50, 190 - i * 22, 0.2, 0.13 * vol, { at: i * 0.17, wet, pan });
+    this.hiss('lowpass', 2400, 200, 0.7, 0.5 * vol, 0.8, wet, pan);
+  }
+  /** A raider leans off before it slams: a blade drawn over stone. */
+  slamTell(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', 900, 5200, 0.55, 0.4 * vol, 7, wet, pan);
+    this.tone('square', 130, 520, 0.55, 0.07 * vol, { attack: 0.2, wet, pan });
+  }
+  /** A burr is let go: three hollow knocks. */
+  burr(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 3; i++) this.tone('sine', 300 - i * 60, 150 - i * 30, 0.12, 0.2 * vol, { at: i * 0.08, wet, pan });
+  }
+  /** And goes off: glass and a low thump. */
+  burst(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('highpass', 5200, 1800, 0.4, 0.4 * vol, 1, wet, pan);
+    this.tone('sine', 140, 44, 0.4, 0.4 * vol, { wet, pan });
+  }
+  /** A swarm comes out of the storm: many wings, rising. */
+  swarm() {
+    if (!this.ctx) return;
+    for (const f of [172, 181, 193]) this.tone('sawtooth', f, f * 1.7, 0.9, 0.05, { attack: 0.35, wet: 0.5 });
+    this.hiss('bandpass', 700, 2100, 0.9, 0.12, 3, 0.4);
+  }
+  /** Its wings, for as long as it is near. */
+  wings(k: number) {
+    if (this.ctx) this.tone('sawtooth', rand(165, 200), rand(165, 200), 0.17, 0.035 * k, { attack: 0.03 });
+  }
+  /** One of them folds its wings and comes for you. */
+  dive(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('square', 1500, 1900, 0.07, 0.07 * vol, { wet, pan });
+    this.tone('sawtooth', 1250, 260, 0.75, 0.09 * vol, { at: 0.12, wet, pan });
+  }
   whoosh(k: number) {
     if (this.ctx) {
       this.hiss('bandpass', 380, 2700, 0.45, 0.22 + 0.3 * k, 1.1, 0.3);
