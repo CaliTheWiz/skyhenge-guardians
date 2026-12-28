@@ -37,7 +37,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
+| `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
@@ -214,9 +214,10 @@ told is out in about a minute and a half.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
-  on is shut until then: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
+  on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
+  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
-- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 21 m/s, boost and bombs do nothing
+- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 25 m/s, boost and bombs do nothing
   until their lesson and their buttons are unlit. After the last one the ship is itself again, just as the roof comes down.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
   in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
@@ -225,8 +226,8 @@ told is out in about a minute and a half.
   a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
   up for five seconds even when the crystal is gone in one, or nobody could read it.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
-  never drops under 42% inside. A lesson counts as learnt after 14 to 40 seconds (`wait`) and gives way by itself, the chimney's air
-  carries every ship up, and after 14 seconds of getting no further the view is brought round to what is next.
+  never drops under 42% inside. Everything a lesson needs stays within reach until it is done, the chimney's air carries every ship
+  up, and a player who flies for 14 seconds without getting any further has the view brought round to what is next.
 - **It waits for the player until the end.** The roof only shuts the way back behind each lesson. After the last lesson it really follows.
 - **The crosshair settles only on what it makes sense to shoot.** The rock never takes it, nor the great crystal before its own line,
   or it would pull shots off the jars and the shell. Those two draw fire a little here (`meant`), so a first try with a thumb works.
@@ -238,8 +239,9 @@ told is out in about a minute and a half.
 - **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
   from the same triangles, without drawing a random number more or less, so nothing else on the map moved. Its jars, shell and
   charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
-- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`), and that run can't go round it, so everyone has been
-  taught what the canyon needs. Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
+- **It can be left at any time, the first time as well** (`skipTunnel`): a button at the top, Enter, View on a controller, or the pause
+  screen, which is the way for a mouse the game is holding. For the save it is then as if it had been flown to the end.
+- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`). Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
   far end. Nothing is saved while in it, so leaving half way means starting it again. A level that is won never starts with it, not
   even in a save from before there was a tutorial.
 - **It can be played again on purpose** (`drill` in `src/main.ts`), from its obelisk at home or from the settings. That is the tutorial alone: a

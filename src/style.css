@@ -1696,6 +1696,26 @@ body.no-bomb :is(#btnBomb, #bomb) {
   pointer-events: none;
 }
 
+/* the way past the tutorial, for as long as it lasts */
+#past {
+  position: fixed;
+  z-index: 2; /* above the steering areas */
+  left: 50%;
+  top: calc(16px + var(--t));
+  translate: -50% 0;
+  display: none;
+}
+body.skips.flying #past {
+  display: block;
+}
+@media (max-width: 768px) and (orientation: portrait) {
+  #past {
+    left: auto;
+    right: 14px; /* the hull's bar comes nearly to the middle */
+    translate: none;
+  }
+}
+
 /* ---------- pause and touch-mode buttons ---------- */
 #sys {
   z-index: 1; /* above the steering area, which covers the whole left half */

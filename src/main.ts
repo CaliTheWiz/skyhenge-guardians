@@ -1353,6 +1353,10 @@ export class GameManager {
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF') this.holdBomb();
       if (e.code === 'KeyT') this.faceNext();
+      if (e.code === 'Enter' && !btn && this.fsm.inControl && this.skippable) {
+        e.preventDefault(); // or the button that has the focus next is pressed as well
+        this.skipTunnel();
+      }
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.forge.up) this.closeForge();
@@ -1439,6 +1443,7 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
+    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
       const v = Number(localStorage.getItem('skyhenge-look'));
@@ -2244,10 +2249,22 @@ export class GameManager {
     this.menu.turn('options');
     this.menu.open('settings', getEl('learn'));
   }
+  /** The tutorial can be left at any time. It counts as done, and the next thing is what would have come after it. */
+  get skippable() {
+    return this.below && this.tunnel.t > 1; // not on the press that began it
+  }
+  skipTunnel() {
+    if (!this.skippable || (!this.fsm.inControl && !this.fsm.is(STATE.PAUSED))) return;
+    if (this.drill) return this.drillOver();
+    keepTunnel();
+    getEl('dark').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+    this.start();
+  }
   /** What the screen shows of a run is hidden while there is none yet. */
   private belowSigns() {
     document.body.classList.toggle('below', this.below || !!this.drill);
     if (!this.below) this.hud.hold('');
+    document.body.classList.toggle('skips', this.skippable);
     this.lessonSigns();
   }
   /** The buttons whose lesson is still to come are there, but unlit. */
@@ -2262,6 +2279,7 @@ export class GameManager {
     if (!c.on) return;
     c.update(dt, this);
     this.lessonSigns();
+    document.body.classList.toggle('skips', this.skippable);
     if (c.nod) {
       this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + c.nod, LOOK.down, LOOK.up);
       c.nod = 0;
@@ -2293,6 +2311,7 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
+    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
     getEl('pauseSay').textContent = this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
