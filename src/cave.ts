@@ -5,7 +5,7 @@
    It lies outside the canyon's south wall and is only there while someone is in it: `on` hands every question about solid ground
    south of the mouth to it. `LESSONS` is what is said on the way, and `SEALS` what has to be broken to go on. */
 import * as THREE from 'three';
-import { BOSS, CFG, TAU, clamp, fbm, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
+import { CFG, TAU, clamp, fbm, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { SURFACE, lavaMaterial } from './textures';
 import { CARVED } from './patina';
 import { carveGeometry, dressGeometry } from './bake';
@@ -202,8 +202,6 @@ export class Cave {
   private wasPitch = 0;
   /** The stone doors, two halves each, and how far each is open. */
   private readonly gates: { s: number; after: Step; wide: number; open: number; halves: Prop[] }[];
-  /** The story is still to be said. */
-  private tale = false;
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
   private lost = 0;
@@ -793,7 +791,6 @@ export class Cave {
   }
   /** Puts the ship to sleep in the vault. */
   begin(k: PlayerSkiff) {
-    this.tale = true;
     this.on = true;
     this.out = this.open = false;
     this.s = START;
@@ -982,15 +979,10 @@ export class Cave {
   /** One lesson after the other: its line goes up where it is needed, and comes down when it is done. */
   private teach(dt: number, game: GameManager) {
     const { hud, rig, inp } = game;
-    if (this.tale && this.t > 0.7) {
-      // who did what, while the ship still lies in the dark. What to do about it is said where the canyon opens (`surfaced`)
-      this.tale = false;
-      hud.toast(`The ${BOSS.warden} imprisoned the ${BOSS.keeper}`, 3600);
-    }
     const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
     this.wasYaw = rig.yaw;
     this.wasPitch = rig.pitch;
-    if (this.t < 4.4 || this.step === Step.run) return;
+    if (this.t < 1.9 || this.step === Step.run) return; // not until the picture has faded in
     const l = LESSONS[this.step];
     if (this.since < 0) {
       this.rest -= dt;
