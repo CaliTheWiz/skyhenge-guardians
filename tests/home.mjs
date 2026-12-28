@@ -66,11 +66,11 @@ export default async ({ browser, url }) => {
     check(seen.every(q => q.ship && q.crater), `${name}: the menu shows the ship with the volcano behind it, all through its sway`);
     const beast = await page.evaluate(() => {
       const at = game.keeper.pos.clone(),
-        here = game.keeper.settled && game.keeper.mode === 'stand' && game.keeper.pos.distanceTo({ x: 40, y: 40, z: 55 }) < 12;
+        here = game.keeper.settled && game.keeper.mode === 'stand' && game.keeper.laid === 1 && game.keeper.pos.distanceTo({ x: 3, y: 9, z: 33 }) < 8;
       game.goHome();
       return here && game.keeper.settled && at.distanceTo(game.keeper.pos) < 1;
     });
-    check(beast, `${name}: with the Dragon perched on the volcano, which is still there when you fly home`);
+    check(beast, `${name}: with the Dragon lying on the grass of the crater, where it still is when you fly home`);
     await page.evaluate(() => game.toTitle());
     check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
     await shot(page, `home-menu-${name}`);
@@ -485,19 +485,20 @@ export default async ({ browser, url }) => {
     out.fed = false;
     off('chime');
     out.chime = till(() => k.rang) && game.home.gongs.some(g => Math.abs(g.spin) > 1);
-    // it falls in with a ship that comes up to it, and rolls when that does: out in the open sky, not just off its perch
+    // it falls in with a ship that comes up to it, and rolls when that does: on a way through open sky, because where the
+    // map ends it has to turn round and leaves you
     game.goHome();
     k.top = null;
-    k.perched = false;
+    k.waits = false;
     k.to('cross');
-    k.pos.set(-60, 74, 87);
+    k.pos.set(-90, 74, 100);
     off('soar');
     go(60, () => s.vel.set(0, 0, 0));
     k.shy = 0;
-    const a = k.yaw.x;
+    const a = 1.4;
     s.pos.set(k.pos.x - Math.sin(a) * 60, k.pos.y, k.pos.z - Math.cos(a) * 60);
     s.yaw = game.inp.yaw = game.rig.yaw = a + Math.PI;
-    s.vel.copy(k.k.v);
+    s.vel.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(28);
     game.keys.add('KeyW');
     let ahead = 0;
     go(360, i => i > 180 && k.mode === 'beside' && k.pos.distanceTo(s.pos) < 130 && ahead++);
@@ -518,7 +519,7 @@ export default async ({ browser, url }) => {
   });
   check(seen.stoke && seen.light && seen.look && seen.chime && seen.stokeAim < 0.3 && seen.lightAim < 0.3, 'it feeds the volcano, lights a portal, looks over the ships and rings the gongs ' + JSON.stringify(seen));
   check(seen.beside === 'beside' && seen.ahead > 120 && seen.twirl > 0 && seen.after !== 'beside' && seen.run === 'off', 'it flies with a ship that comes up to it, rolls when that rolls, and goes its own way again');
-  // you come home to it on its perch: it roars, leaps off across in front of you, and its day begins
+  // you come home to it on the grass: it gets up, roars, flies off across in front of you, and its day begins
   const wall = page.viewportSize();
   for (const [w, h] of [[390, 844], [844, 390]]) {
     await page.setViewportSize({ width: w, height: h });
@@ -527,16 +528,16 @@ export default async ({ browser, url }) => {
       game.goHome();
       const k = game.keeper,
         v = k.pos.clone(),
-        r = { perched: 0, roars: 0, off: 0, left: 0, near: 99, deep: 0, seen: 0, n: 0, close: 999, rock: 99 },
+        r = { down: 0, roars: 0, off: 0, left: 0, near: 99, deep: 0, seen: 0, n: 0, close: 999, rock: 99 },
         roar = game.audio.roar;
       game.audio.roar = () => r.roars++;
       k.day.room(0, 200, 0);
       for (let i = 0; i < 60 * 12; i++) {
         game.tick(1 / 60);
-        if (k.mode === 'stand') r.perched = i / 60;
+        if (k.mode === 'stand') r.down = i / 60;
         else r.off ||= i / 60;
-        for (const { position: p } of k.body.bones) r.near = Math.min(r.near, k.day.clear(p.x, p.y, p.z, 30));
-        if (k.mode === 'stand' && i > 40) for (const l of k.body.legs) r.deep = Math.max(r.deep, Math.abs(l.sole - (k.body.bones[l.joints[l.fore ? 2 : 3]].position.y - k.under(l.foot.x, l.foot.z))));
+        for (const { position: p } of k.body.bones) r.near = Math.min(r.near, k.day.clear(p.x, p.y, p.z, 30), p.y > 4 ? game.world.peak.gap(p.x, p.y, p.z) : 30);
+        if (k.mode === 'stand') for (const l of k.body.legs) if (l.step >= 1) r.deep = Math.max(r.deep, Math.abs(l.sole - (k.body.bones[l.joints[l.fore ? 2 : 3]].position.y - k.under(l.foot.x, l.foot.z))));
         if (k.mode === 'cross' && k.modeT > 1.5) r.rock = Math.min(r.rock, k.day.room(k.pos.x, k.pos.y, k.pos.z));
         r.close = Math.min(r.close, k.near);
         if (i > 60 && i < 60 * 10) {
@@ -545,14 +546,14 @@ export default async ({ browser, url }) => {
           // any of its trunk or its head
           if ([k.pos, k.k.hipsAt, k.mouth].some(p => (v.copy(p).project(game.camera), v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1))) r.seen++;
         }
-        if (k.pos.x < -20) r.left ||= i / 60;
+        if (k.pos.x > 30) r.left ||= i / 60;
       }
       game.audio.roar = roar;
       for (const q in r) r[q] = +r[q].toFixed(1);
       return { ...r, now: k.day.now, w: innerWidth };
     });
-    check(hail.perched > 3 && hail.off < 6 && hail.roars === 1 && hail.left > hail.off && hail.seen / hail.n > 0.8, `${w}x${h}: you come home to the Dragon on its perch; it roars, leaps off and crosses in front of you ` + JSON.stringify(hail));
-    check(hail.near > 0.5 && hail.deep < 1.6 && hail.rock > 8 && hail.close > 40, 'its feet on the rock, its wings clear of the stones, and not into you');
+    check(hail.down > 3 && hail.off < 6 && hail.roars === 1 && hail.left > hail.off && hail.seen / hail.n > 0.8, `${w}x${h}: you come home to the Dragon on the grass; it gets up, roars, flies off and crosses in front of you ` + JSON.stringify(hail));
+    check(hail.near > 0.5 && hail.deep < 2 && hail.rock > 8 && hail.close > 40, 'its feet on the ground, its wings clear of the stones and the rim, and not into you');
   }
   await page.setViewportSize(wall);
   // it comes down on its feet, lies like an animal, and gets up again: on each island it uses, and on a rock in the lava
@@ -578,7 +579,7 @@ export default async ({ browser, url }) => {
         at.y = -60;
         k.settle();
         k.top = null;
-        k.perched = false;
+        k.waits = false;
         k.to('cross');
         k.lay(65, -76, 162, 0.3, 0, 1);
         k.speed = 30;
