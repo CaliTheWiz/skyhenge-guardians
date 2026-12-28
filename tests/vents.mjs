@@ -83,6 +83,7 @@ const face = (page, out, side = 0) =>
         turn = Math.atan2(way.x, way.z);
       s.pos.set(x + way.x * out + way.z * side, y, z + way.z * out - way.x * side);
       s.vel.set(0, 0, 0);
+      s.gust.set(0, 0, 0); // still: what is left of the vent's wind would carry it backward, and the Shadow turns that into a wide sweep
       s.climb = s.lift = 0;
       game.rig.yaw = game.inp.yaw = s.yaw = turn + Math.atan2(side, Math.abs(out));
       game.rig.pitch = game.inp.pitch = 0;

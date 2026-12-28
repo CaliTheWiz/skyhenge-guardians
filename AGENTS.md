@@ -37,8 +37,9 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
+| `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
@@ -214,9 +215,13 @@ told is out in about a minute and a half.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
-  on is shut until then: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
+  on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
+  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
-- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 21 m/s, boost and bombs do nothing
+- **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
+  until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
+  doing what the line says would teach that boost is a mistake.
+- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 25 m/s, boost and bombs do nothing
   until their lesson and their buttons are unlit. After the last one the ship is itself again, just as the roof comes down.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
   in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
@@ -225,8 +230,8 @@ told is out in about a minute and a half.
   a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
   up for five seconds even when the crystal is gone in one, or nobody could read it.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
-  never drops under 42% inside. A lesson counts as learnt after 14 to 40 seconds (`wait`) and gives way by itself, the chimney's air
-  carries every ship up, and after 14 seconds of getting no further the view is brought round to what is next.
+  never drops under 42% inside. Everything a lesson needs stays within reach until it is done, the chimney's air carries every ship
+  up, and a player who flies for 14 seconds without getting any further has the view brought round to what is next.
 - **It waits for the player until the end.** The roof only shuts the way back behind each lesson. After the last lesson it really follows.
 - **The crosshair settles only on what it makes sense to shoot.** The rock never takes it, nor the great crystal before its own line,
   or it would pull shots off the jars and the shell. Those two draw fire a little here (`meant`), so a first try with a thumb works.
@@ -238,8 +243,9 @@ told is out in about a minute and a half.
 - **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
   from the same triangles, without drawing a random number more or less, so nothing else on the map moved. Its jars, shell and
   charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
-- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`), and that run can't go round it, so everyone has been
-  taught what the canyon needs. Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
+- **It can be left at any time, the first time as well** (`skipTunnel`): a button at the top, Enter, View on a controller, or the pause
+  screen, which is the way for a mouse the game is holding. For the save it is then as if it had been flown to the end.
+- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`). Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
   far end. Nothing is saved while in it, so leaving half way means starting it again. A level that is won never starts with it, not
   even in a save from before there was a tutorial.
 - **It can be played again on purpose** (`drill` in `src/main.ts`), from its obelisk at home or from the settings. That is the tutorial alone: a
@@ -334,10 +340,17 @@ told is out in about a minute and a half.
   open air between you and the portals: the speed rings, the turning gates and the hanging rocks. Charges, shells and jars stay only by the gongs (`idle`). What is
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
-- **The level has little in the open air as well, so that what is there means something.** The speed rings between islands are one lap round the volcano and two between
-  the crystals in the sky (`LAP`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
+- **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
+  `src/layout.ts`) and two between the crystals in the sky (`SPANS`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
   there is something to fight, or on the way from ring to ring (`shards` in `src/volcano.ts`). Two empty islands that hung in front of portals are gone for good
   (`GONE`): the map is still dealt with them, because everything else on it is dealt from the same numbers and would move.
+- **Speed rings are two ways round the volcano** (`LAPS` in `src/layout.ts`). Over the clouds they climb once and a half round it, from low in the south to over the
+  highest island, so they take you somewhere: following them is a way to the top. Round the mountain's foot they are a lap without an end. Both rise,
+  dip and swing in and out a little, because on one flat circle there is nothing to do but hold the turn. Every ring faces along the way from the one before it to
+  the one after; rings that faced along the old rivers were up to 84 degrees off and could not be flown one after another. After moving any, run `rings`: it
+  flies both, both ways, in every ship on boost, and measures the slope and the clear air from ring to ring.
+- **The mountain's foot is hollow under its bulge.** `Peak.height` reads the top of the rock over a point, and between the bulge and the foot it gives a
+  height in the open air. `World.ground` therefore asks whether there is rock just under it. Without that, ships close to the foot hit a ledge nobody could see.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.
@@ -459,7 +472,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   the stick down, and it burns again every 0.55 seconds until the hull is gone. The end screen then says it was the lava.
 - **Only lava burns.** Rock beside a river is safe at any height, so the test is the surface under the ship, not how deep
   in the canyon it is.
-- **The burn line must stay under the speed rings.** The rings over the rivers hang 15 m up with their lower edge at 7.6 m.
+- **The burn line must stay under the speed rings.** The lowest ring round the volcano's foot hangs 24 m up, with its lower edge at 16 m.
   `lava` checks that every one of them clears the burn; raise `lavaBurn` and that check tells you.
 - A burn is not a hit: it gives no moment of safety after it and takes none from the hit before it, so a shot that lands
   on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
