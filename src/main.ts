@@ -415,11 +415,11 @@ const showFail = (text: string) => {
 type Hud = ReturnType<GameManager['makeHud']>;
 /** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
 const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
-  breath: 'Fire breath. Fly sideways out of it',
-  lob: 'Lava incoming. Stay out of the rings',
-  lunge: 'It is going to lunge. Dodge sideways',
-  hunt: 'It is hunting you from below. Keep moving',
-  storm: 'Rain of fire. Stay out of the rings',
+  breath: 'Fire breath. *Fly sideways* out of it',
+  lob: 'Lava incoming. *Stay out of the rings*',
+  lunge: 'It is going to lunge. *Dodge sideways*',
+  hunt: 'It is hunting you from below. *Keep moving*',
+  storm: 'Rain of fire. *Stay out of the rings*',
 };
 export class GameManager {
   canvas: HTMLCanvasElement;
@@ -704,7 +704,7 @@ export class GameManager {
     this.foes.onCall = () => {
       if (this.warned) return;
       this.warned = true;
-      this.hud.toast('Crystals call enemies. Break one and they fall with it', 3200);
+      this.hud.toast('Crystals call enemies. *Break one* and they fall with it');
     };
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
@@ -744,7 +744,7 @@ export class GameManager {
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
-    this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff);
+    this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.targets.push(...this.home.gongs);
     this.ghost = new Ghost(this.scene, this.skiff);
     this.skiff.onBoost = () => {
@@ -827,7 +827,7 @@ export class GameManager {
     this.drones.onCharge = () => {
       if (!this.taught) {
         this.taught = true;
-        this.hud.toast(`${this.pad.on ? 'Press LB' : this.touch.on ? 'Tap BOOST' : 'Press Space'} as the shot lands to send it back`, 2600);
+        this.hud.toast(`*${this.pad.on ? 'Press LB' : this.touch.on ? 'Tap BOOST' : 'Press Space'}* as the shot lands to send it back`);
       }
     };
     // timing ring that closes on the skiff as a plasma orb approaches
@@ -1001,6 +1001,7 @@ export class GameManager {
     PropBatch.all.clear();
     for (const t of this.world.envTargets) t.dispose();
     this.world.lightMap.dispose();
+    this.home.portals.dispose();
     for (const p of this.composer.passes) p.dispose();
     this.composer.dispose();
     this.renderer.renderLists.dispose();
@@ -1852,17 +1853,16 @@ export class GameManager {
     if (!deep) this.tipped.add(this.ship);
     this.face.at = this.face.last = null;
     if (kept?.at === 'canyon' || kept?.at === 'islands') {
-      this.hud.toast(placeOf(kept), 2600);
+      this.hud.toast(placeOf(kept));
       if (this.tipT) this.tipT = Math.max(this.tipT, 3.2);
     } else if (!this.greeted && !kept && !deep) {
       this.greeted = true;
       this.hud.toast(
         this.pad.on
-          ? 'Left stick flies, right stick turns. Hold RT to fire'
+          ? 'Left stick flies, right stick turns. *Hold RT* to fire'
           : this.touch.on
-            ? 'Left stick flies, right stick turns. Hold FIRE to shoot'
-            : 'You fly where you look. Fly through rings for speed',
-        3600,
+            ? 'Left stick flies, right stick turns. *Hold FIRE* to shoot'
+            : 'You fly where you look. *Fly through rings* for speed',
       );
     }
   }
@@ -1913,7 +1913,7 @@ export class GameManager {
     this.sparT = 0;
     this.tipT = 0;
     this.face.at = this.face.last = null;
-    this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you', 3200);
+    this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you');
   }
   /** The fox's wood, through the hole in the sky at home, or on from an act it was brought to before. Nothing is timed but how long you take, and the run you may have
       waiting in Skyhenge is left as it is. */
@@ -1987,7 +1987,7 @@ export class GameManager {
     if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
-    return s.door === 'sandhenge' ? 'Sandhenge is not open yet' : s.door === 'icehenge' ? 'Icehenge is not open yet' : 'Not open yet';
+    return s.door ? `${s.door[0].toUpperCase()}${s.door.slice(1)} is not open yet` : 'Not open yet';
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -2011,7 +2011,7 @@ export class GameManager {
         f = this.rig.aim;
       this.fx.spark(p.x + f.x * 7 * end + Math.cos(a) * 3.2, p.y + Math.sin(a) * 3.2, p.z + f.z * 7 * end, this.skiff.vel.x - f.x * 24 * end, this.skiff.vel.y, this.skiff.vel.z - f.z * 24 * end, 0.32, 0.13, r + 0.5, g + 0.5, b + 0.5, 0, 0);
     }
-    this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
+    this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
   }
   /** Through an open portal, or turned back by a shut one. */
   private portals() {
@@ -2026,7 +2026,7 @@ export class GameManager {
     if (!met.first) return;
     this.audio.thud(0.5);
     this.rig.shake(0.2);
-    const [r, g, b] = met.at === 'icehenge' ? [0.7, 0.85, 1] : met.at === 'sandhenge' ? [0.95, 0.68, 0.36] : [0.55, 0.48, 0.42]; // frost, sand, or dust
+    const [r, g, b] = met.at === 'icehenge' ? [0.7, 0.85, 1] : met.at === 'starhenge' ? [0.78, 0.68, 1] : met.at === 'sandhenge' ? [0.95, 0.68, 0.36] : [0.55, 0.48, 0.42]; // frost, stardust, sand, or dust
     for (let i = 0; i < 12; i++)
       this.fx.puff(s.pos.x - _aim.x * 2 + rand(-2, 2), s.pos.y + rand(-2, 2), s.pos.z - _aim.z * 2 + rand(-2, 2), _aim.x * rand(3, 9), rand(-1, 3), _aim.z * rand(3, 9), rand(0.4, 0.8), rand(0.3, 0.7), r, g, b);
   }
@@ -2048,7 +2048,7 @@ export class GameManager {
     s.hull = s.st.hull;
     s.boost = s.st.cell;
     // the first sight of the dragon in its chains, and what the run is about
-    this.hud.toast('Break the crystals to set it free', 3600);
+    this.hud.toast('*Break the crystals* to set it free');
     this.tipT = this.tipped.has(this.ship) ? 0 : 6;
     this.tipped.add(this.ship);
     this.belowSigns();
@@ -2170,11 +2170,11 @@ export class GameManager {
     getEl('bossName').textContent = `The ${BOSS.keeper}`;
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.keeperTime + ' s');
-    this.hud.toast(`The ${NICK.keeper} is in chains. Break the four shackles on its body`, 3600);
+    this.hud.toast(`The ${NICK.keeper} is in chains. *Break the four shackles* on its body`);
   }
   /** The first time it goes under, say what the boiling lava means. */
   warnLeap() {
-    if (!this.leapTold) this.hud.toast('It went under. Keep away from the boiling lava', 2400);
+    if (!this.leapTold) this.hud.toast('It went under. *Keep away* from the boiling lava');
     this.leapTold = true;
   }
   /** Lava is too hot to skim. From `lavaWarn` metres over it the heat shows and is heard: cinders climb past the hull, the
@@ -2232,7 +2232,7 @@ export class GameManager {
         R = 0.4 + k * 1.5;
       this.fx.spark(p.x + Math.cos(a) * R, lerp(CFG.lavaY + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
     }
-    if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull', 2600);
+    if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull');
     this.lavaTold = true;
   }
   /** Flying through a waterfall: it slaps the hull down and takes a little speed, the ship shelters the water below it so a gap
@@ -2294,11 +2294,11 @@ export class GameManager {
     if (this.tipsTold.has(move)) return;
     this.tipsTold.add(move);
     const tip = SERPENT_TIPS[move];
-    if (tip) this.hud.toast(tip, 2600);
+    if (tip) this.hud.toast(tip);
   }
   /** The first time it stops for breath, say so: this is when it is easiest to hurt. */
   serpentWinded() {
-    if (!this.windTold) this.hud.toast('It is out of breath. Strike now', 2600);
+    if (!this.windTold) this.hud.toast('It is out of breath. *Strike now*');
     this.windTold = true;
   }
   /** Burned by the Dragon: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
@@ -2327,7 +2327,7 @@ export class GameManager {
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.12);
       const left = this.keeper.platesLeft;
       this.addFlow(1, left ? `${left} SHACKLE${left > 1 ? 'S' : ''} LEFT` : 'NOW THE NECK CRYSTAL');
-      if (!left) this.hud.toast('The crystal behind its head controls it. Break it', 3200);
+      if (!left) this.hud.toast('The crystal behind its head controls it. *Break it*');
     }
     if (over) {
       this.audio.dread = false;
@@ -2339,7 +2339,7 @@ export class GameManager {
       this.pay(PAY.freed, c.pos);
       this.lock = null;
       getEl('boss').classList.remove('on');
-      this.hud.toast(`The ${NICK.keeper} is free. Watch it go`, 2600);
+      this.hud.toast(`The ${NICK.keeper} is free. Watch it go`);
       this.audio.strain();
     }
   }
@@ -2380,13 +2380,13 @@ export class GameManager {
     else if (m === 'three') this.audio.riven(x, z, 1.2);
     if (!first) return;
     const say: Partial<Record<FoxMove, string>> = {
-      crouch: 'It is about to leap. Slip past it, close, and it falls',
-      fan: `Here come its tails. ${this.skiff.st.trickName} sends them back`,
-      storm: 'Get clear of the storm. It falls when the storm is over',
-      three: 'Only one is real. It leaves light behind it',
-      lap: 'It runs. After it',
+      crouch: 'It is about to leap. *Slip past it, close*, and it falls',
+      fan: `Here come its tails. *${this.skiff.st.trickName}* sends them back`,
+      storm: '*Get clear* of the storm. It falls when the storm is over',
+      three: 'Only one is real. *Shoot the one that leaves light behind it*',
+      lap: 'It runs. *After it*',
     };
-    if (say[m]) this.hud.toast(say[m], 3400);
+    if (say[m]) this.hud.toast(say[m]);
   }
   private foxOpen(why: 'leap' | 'storm' | 'back' | 'found' | 'lap') {
     this.audio.stagger();
@@ -2477,7 +2477,7 @@ export class GameManager {
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('The clouds are open. Ride a vent up to the last crystals', 4200);
+    this.hud.toast('The clouds are open. *Ride a vent up* to the last crystals');
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -2497,7 +2497,7 @@ export class GameManager {
     this.fx.shock(h.x, 9, h.z, 80, 1.6, 1.3, 0.35, 0.75);
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
-    this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`, 3000);
+    this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`);
   }
   /** The Warden moves the fight on: say where, and hand over some time for the trip. */
   wardenTurn(phase: WardenPhase) {
@@ -2513,15 +2513,15 @@ export class GameManager {
       this.audio.roar(true);
     }
     const say: Partial<Record<WardenPhase, string>> = {
-      anchors: 'Four anchors hold it here. Follow the red tethers and cut them',
-      climb: 'It broke loose. Chase it round the sky',
-      dive: 'It is falling into the canyon. Follow it down',
-      deep: 'It feeds on the lava. Break its three pylons',
-      rise: 'It is climbing back to the altar. Finish it there',
-      last: `The ${NICK.keeper} came back to help. Finish the ${NICK.warden}`,
+      anchors: 'Four anchors hold it here. *Follow the red tethers* and cut them',
+      climb: 'It broke loose. *Chase it* round the sky',
+      dive: 'It is falling into the canyon. *Follow it down*',
+      deep: 'It feeds on the lava. *Break its three pylons*',
+      rise: 'It is climbing back to the altar. *Finish it there*',
+      last: `The ${NICK.keeper} came back to help. *Finish the ${NICK.warden}*`,
     };
     const line = say[phase];
-    if (line) this.hud.toast(line, 3600);
+    if (line) this.hud.toast(line);
   }
   /** The freed Dragon struck the core: a short opening for you. */
   allyStrike() {
@@ -2552,7 +2552,7 @@ export class GameManager {
     if (last) {
       this.rig.shake(1);
       this.wave(this.warden.home, 1);
-      if (this.warden.phase === 'deep') this.hud.toast('Core exposed. Roll its shots back into it', 2800);
+      if (this.warden.phase === 'deep') this.hud.toast('Core exposed. *Roll its shots back* into it');
     }
   }
   coreHit(dmg: number) {
@@ -3527,7 +3527,7 @@ export class GameManager {
     this.shop.gain(n);
     this.runesRun += n;
     this.runes.spawn(at, n);
-    if (new1 && this.elapsed > this.toastT) this.hud.toast('Runes. They pay for upgrades to your ship', 3000);
+    if (new1 && this.elapsed > this.toastT) this.hud.toast('Runes. They pay for upgrades to your ship');
   }
   /** At the tutorial's obelisk: asks first, since it is easy to fly past it too close. The game is paused, so whatever closes the pause
       menu says no. */
@@ -4685,7 +4685,10 @@ export class GameManager {
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
       this.readInput(dt);
-      if (!this.below && this.tipT > 0 && (this.tipT -= dt) <= 0) this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
+      if (!this.below && this.tipT > 0 && (this.tipT -= dt) <= 0) {
+        if (this.elapsed < this.toastT) this.tipT = 0.4; // not over a message that is still being read
+        else this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
+      }
     } else {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
@@ -4830,11 +4833,11 @@ export class GameManager {
     }
     if (playing && !this.lidTold && this.world.open < 0.5 && s.pos.y > CFG.lid - 1.5) {
       this.lidTold = true;
-      this.hud.toast('The clouds are sealed. Break the canyon crystals first', 3000);
+      this.hud.toast('The clouds are sealed. *Break the canyon crystals* first');
     }
     if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
       this.ventTold = true;
-      this.hud.toast(`This vent is blocked. Free the ${BOSS.keeper} to open it`, 3000);
+      this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
@@ -5070,6 +5073,19 @@ export class GameManager {
       flowA: Animation | null = null,
       plusA: Animation | null = null,
       callN = 0;
+    /** Puts a message up. What stands between two stars is the thing to do, and gets the gold. */
+    const word = (t: string) => {
+      el.toast.replaceChildren(
+        ...t.split('*').map((part, i) => {
+          if (i % 2 === 0) return part;
+          const b = document.createElement('b');
+          b.textContent = part;
+          return b;
+        }),
+      );
+      // the line under it runs out from the middle: that small movement is what catches the eye
+      el.toast.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)', pseudoElement: '::after' });
+    };
     const calls = Array.from({ length: 8 }, () => {
       const e = document.createElement('div'),
         b = document.createElement('b');
@@ -5201,24 +5217,25 @@ export class GameManager {
         if (!t) toastA = el.toast.animate([{ opacity: 1, transform: 'translate(-50%,0)' }, { opacity: 0, transform: `translate(-50%,${tight.matches ? 0 : -10}px)` }], { duration: 260, easing: 'ease-out' });
         else {
           if (!held && toastA?.playState === 'running') return;
-          el.toast.textContent = t;
+          word(t);
           toastA?.cancel();
           toastA = el.toast.animate([{ opacity: 0, transform: 'translate(-50%,10px) scale(.9)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1)' }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
         }
         held = t;
       },
-      toast(t: string, ms = 1150) {
+      /** A line that comes and goes. The longer it is, the longer it stays, so that all of them can be read in the middle of a fight. */
+      toast(t: string, ms = 2900 + t.length * 42) {
         if (!t) return;
         held = '';
-        el.toast.textContent = t;
+        word(t);
         self.toastT = self.elapsed + ms / 1000;
         if (toastA) toastA.cancel();
         const under = getEl('boss').classList.contains('on'); // it drifts up as it fades, but not into a boss's health bar or a line just over it
         toastA = el.toast.animate(
           [
             { opacity: 0, transform: 'translate(-50%,10px) scale(.9)' },
-            { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.12 },
-            { opacity: 1, transform: 'translate(-50%,0)', offset: 0.72 },
+            { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 240 / ms },
+            { opacity: 1, transform: 'translate(-50%,0)', offset: 1 - 460 / ms },
             { opacity: 0, transform: `translate(-50%,${under || tight.matches ? 0 : -10}px)` },
           ],
           { duration: ms, easing: 'ease-out' },

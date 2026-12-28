@@ -417,13 +417,27 @@ body.touch #hud::after {
   transform: translate(-50%, 0);
   width: max-content;
   max-width: 88vw;
-  padding: 14px 44px;
-  background: radial-gradient(closest-side, rgb(var(--ink) / 0.55), rgb(var(--ink) / 0));
-  font-size: 21px;
+  padding: 12px 64px 15px;
+  background: radial-gradient(closest-side, rgb(var(--ink) / 0.62), rgb(var(--ink) / 0.4) 55%, rgb(var(--ink) / 0));
+  font-family: var(--names);
+  font-size: 28px;
   line-height: 1.2;
   text-align: center;
   text-wrap: balance;
   opacity: 0;
+}
+/* the thing to do */
+#toast b {
+  color: rgb(var(--gold));
+}
+#toast::after {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 4px;
+  height: 2px;
+  background: linear-gradient(90deg, rgb(var(--gold) / 0), rgb(var(--gold)) 30% 70%, rgb(var(--gold) / 0));
 }
 #lockHint {
   position: absolute;
@@ -2819,7 +2833,7 @@ body.ready #fail.on {
   }
   #goal {
     top: calc(68px + var(--t));
-    font-size: 14.5px;
+    font-size: 16px;
   }
   #score {
     right: calc(16px + var(--r));
@@ -2870,8 +2884,8 @@ body.ready #fail.on {
     top: calc(123px + var(--t));
     width: 100vw;
     max-width: none;
-    padding: 12px 26px;
-    font-size: 16px;
+    padding: 9px 22px 12px;
+    font-size: 21px;
   }
   #boss.on ~ #toast {
     top: calc(130px + var(--t));
@@ -3113,7 +3127,7 @@ body.ready #fail.on {
   }
   #goal {
     top: calc(12px + var(--t));
-    font-size: 14.5px;
+    font-size: 16px;
   }
   #score {
     right: calc(var(--pr) + 4px);
@@ -3152,9 +3166,10 @@ body.ready #fail.on {
   }
   #toast {
     top: calc(76px + var(--t));
-    max-width: calc(100vw - 2 * var(--pr));
-    padding: 8px 14px;
-    font-size: 15px;
+    max-width: 400px; /* long ones take two lines, between the hull and the aiming thumb */
+    padding: 4px 16px 9px;
+    font-size: 19px;
+    line-height: 1.15;
   }
   #touch {
     --near: calc(var(--pr) + 6px); /* its slant leans out by that much */
@@ -3280,7 +3295,7 @@ body.ready #fail.on {
     padding-right: 64px;
   }
 }
-/* the shortest screens: a message has one line's height between the hull and the thumb buttons */
+/* the shortest screens: a message has two lines' height between the hull and the crosshair */
 @media (max-height: 420px) and (orientation: landscape) {
   /* all five buttons of a lost run fit in one row, and the line above already says where you were */
   #carry span {
@@ -3288,7 +3303,8 @@ body.ready #fail.on {
   }
   #toast {
     top: calc(74px + var(--t));
-    padding-block: 2px;
+    max-width: 372px;
+    padding: 0 10px 5px;
   }
   /* four across, so that a win's buttons need no scrolling */
   .rows {
@@ -3302,6 +3318,18 @@ body.ready #fail.on {
   }
   .rows b.big {
     grid-column: 2 / 9;
+  }
+}
+/* and where there is width to pass the end of the hull's bar, it sits a little higher, off the bomb button */
+@media (max-height: 420px) and (min-width: 740px) and (orientation: landscape) {
+  #toast {
+    top: calc(66px + var(--t));
+  }
+}
+/* on the narrowest of those it fits only between the end of that bar and a full bomb button, which is not quite the middle */
+@media (max-height: 420px) and (min-width: 740px) and (max-width: 840px) and (orientation: landscape) {
+  #toast {
+    margin-left: -27px;
   }
 }
 @media (max-height: 600px) and (max-width: 768px) and (orientation: portrait) {
