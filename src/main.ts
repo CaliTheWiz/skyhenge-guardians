@@ -1258,7 +1258,7 @@ export class GameManager {
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
       else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.start();
-      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').hidden ? this.start(this.checkpoint !== null) : this.goHome();
+      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -1328,7 +1328,7 @@ export class GameManager {
       this.saveScore();
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.start());
-    this.listenTo(getEl('fly'), 'click', () => this.goHome());
+    for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.start(true));
     this.listenTo(getEl('wear'), 'click', () => {
       this.dress('relic');
@@ -1584,6 +1584,10 @@ export class GameManager {
     if (!this.checkpoint) return this.start();
     if (this.ship !== this.checkpoint.ship) this.pick(this.checkpoint.ship, true);
     this.start(true);
+  }
+  /** A kept run in this very ship, which the doorway at home then goes on with. */
+  private get waiting() {
+    return savedRun()?.ship === this.ship;
   }
   /** Keeps the run's place. */
   private mark() {
@@ -1850,7 +1854,7 @@ export class GameManager {
     if (!s) return '';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
-    if (s.open) return 'Skyhenge: fly through to start';
+    if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door === 'icehenge' ? 'Icehenge is not open yet' : 'Not open yet';
   }
@@ -1977,7 +1981,8 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('pauseSay').textContent = here ? `${why} Fly through the lit doorway to start a run.`.trim() : `${why} The clock is stopped. ${
+    getEl('leave1').hidden = here || !this.progress.home;
+    getEl('pauseSay').textContent = here ? `${why} Fly through the lit doorway to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2441,13 +2446,10 @@ export class GameManager {
     getEl('wear').textContent = `Wear ${this.skiff.st.relic}`;
     getEl('carry').hidden = !this.checkpoint || won;
     const at = this.checkpoint?.at;
-    getEl('carry').textContent =
-      at === 'keeper' || at === 'warden'
-        ? `Continue from the ${BOSS[at]}`
-        : this.checkpoint?.broken.length
-          ? 'Continue from the last crystal'
-          : 'Continue from the islands';
-    getEl('fly').hidden = !won;
+    getEl('carry').querySelector('span')!.textContent =
+      at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
+    getEl('fly').hidden = !this.progress.home;
+    getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.won !== null; // the first time, there is a home to see
     getEl('again2').classList.toggle('main', !this.checkpoint && !won);
@@ -4888,7 +4890,7 @@ export class GameManager {
       this.world.setEclipse(smooth(0, 1, this.eclipse));
     }
     if (sdt > 0) this.simulate(sdt);
-    if (this.going) this.start();
+    if (this.going) this.waiting ? this.pickUp() : this.start();
     this.fx.update(sdt, this.camera);
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
