@@ -2004,6 +2004,7 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     if (!this.keeper.settled) this.keeper.settle();
+    this.keeper.rouse();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;

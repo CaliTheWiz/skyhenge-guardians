@@ -1,5 +1,5 @@
-/* Nothing you collect or shoot for a reward may stand inside a stone. The map is dealt from a seed, so this measures the finished
-   scenery itself, triangle by triangle, around every bomb charge, sealed shell and jar of ether. */
+/* Nothing you collect or shoot for a reward may stand inside a stone, and no crystal in the lava. The map is dealt from a seed, so
+   this measures the finished scenery itself, triangle by triangle, around every bomb charge, sealed shell and jar of ether. */
 import { check, openGame } from './lib.mjs';
 
 /** What each needs, in metres: how far its middle must be from anything solid, and how far above where it stands that middle is
@@ -85,6 +85,14 @@ export default async ({ browser, url }) => {
       triangles,
       // proof that the ruler works: the middle of a column has to come out as solid
       inside: room({ x: column.x, y: (Math.max(column.low, column.top - 9) + column.top) / 2 - 1, z: column.z }),
+      // a crystal that stands on something needs dry rock out to the blades that circle it; one that floats free does not
+      drowned: game.crystals.list
+        .filter(c => c.blight && [0, 1, 2, 3, 4, 5, 6, 7, 8].some(k => {
+          const x = c.home[0] + (k && 7.4 * Math.cos(k * 0.785)),
+            z = c.home[1] + (k && 7.4 * Math.sin(k * 0.785));
+          return game.world.ground(x, z, c.base + 6) < game.world.floor(x, z) + 0.1 && game.world.lavaDepth(x, z) > -2;
+        }))
+        .map(c => c.home.join(', ')),
       list: all.map(([kind, p]) => ({
         kind,
         at: [p.x, p.y, p.z].map(Math.round).join(', '),
@@ -101,6 +109,7 @@ export default async ({ browser, url }) => {
   }
   const wet = found.list.filter(q => q.lava && q.kind !== 'charge').map(q => q.at);
   check(!wet.length, 'none stands in the lava' + (wet.length ? ': ' + wet.join('; ') : ''));
+  check(!found.drowned.length, 'every crystal has dry rock round it' + (found.drowned.length ? ', but not the ones at ' + found.drowned.join('; ') : ''));
   check(!errors.length, 'no errors ' + errors);
   await context.close();
 };
