@@ -916,31 +916,29 @@ export class WorldBuilder {
       scorched = new THREE.Color(0xd06a3a),
       c = new THREE.Color(),
       nrm = new THREE.Vector3(),
-      part = 34; // cells per piece, so what is off screen is skipped
-    for (let J = 0; J < n - 1; J += part)
-      for (let I = 0; I < n - 1; I += part) {
-        const b = new GeoBatch(rng, SURFACE.cliff.scale);
-        for (let j = J; j < Math.min(J + part, n - 1); j++)
-          for (let i = I; i < Math.min(I + part, n - 1); i++) {
-            const p = at(i, j),
-              q = at(i + 1, j),
-              r = at(i, j + 1),
-              s = at(i + 1, j + 1);
-            for (const [u, v, w] of [
-              [p, r, q],
-              [q, r, s],
-            ]) {
-              if (Math.max(u.y, v.y, w.y) < CFG.lavaY - 3) continue; // nobody can see it down there
-              nrm.crossVectors(_v1.subVectors(v, u), _v2.subVectors(w, u)).normalize();
-              const y = (u.y + v.y + w.y) / 3;
-              c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
-              c.lerp(scorched, smooth(CFG.lavaY + 9, CFG.lavaY, y) * 0.75);
-              c.multiplyScalar(1 + (rng() - 0.5) * 0.2);
-              b.tri(u, v, w, c);
-            }
-          }
-        this.still.cliff.push(b.build());
+      // all of it in one piece: the light is only smoothed within a piece, and cut into squares it had a straight seam down the
+      // walls. What is off screen is still skipped, because quarry() cuts it up afterwards
+      ground = new GeoBatch(rng, SURFACE.cliff.scale);
+    for (let j = 0; j < n - 1; j++)
+      for (let i = 0; i < n - 1; i++) {
+        const p = at(i, j),
+          q = at(i + 1, j),
+          r = at(i, j + 1),
+          s = at(i + 1, j + 1);
+        for (const [u, v, w] of [
+          [p, r, q],
+          [q, r, s],
+        ]) {
+          if (Math.max(u.y, v.y, w.y) < CFG.lavaY - 3) continue; // nobody can see it down there
+          nrm.crossVectors(_v1.subVectors(v, u), _v2.subVectors(w, u)).normalize();
+          const y = (u.y + v.y + w.y) / 3;
+          c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
+          c.lerp(scorched, smooth(CFG.lavaY + 9, CFG.lavaY, y) * 0.75);
+          c.multiplyScalar(1 + (rng() - 0.5) * 0.2);
+          ground.tri(u, v, w, c);
+        }
       }
+    this.still.cliff.push(ground.build());
     const lava = new THREE.Mesh(new THREE.PlaneGeometry(size - cell * 2, size - cell * 2), lavaMaterial());
     lava.rotation.x = -Math.PI / 2;
     lava.position.set(0, CFG.lavaY, CFG.middle);

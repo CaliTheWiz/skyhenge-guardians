@@ -347,7 +347,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
       float t = uTime;
       vec2 w = q + vec2(sin(q.y*.021+t*.12), cos(q.x*.019-t*.1))*9.;
       // the grid is coarse far out, and short waves on it turn into spikes and ruled strips: out there the swell is long and low
-      float far = smoothstep(270., 470., length(q-vec2(0.,${CFG.middle.toFixed(1)}))), roll = 0.;
+      float far = smoothstep(380., 640., length(q-vec2(0.,${CFG.middle.toFixed(1)}))), roll = 0.;
       if (far > 0.) roll = vn(q*.0065+vec2(t*.012,-t*.009))*6. + vn(q*.013-t*.015)*2.5 - 4.5;
       if (far >= 1.) return roll;
       float n = vn(w*.030+vec2(t*.05,-t*.03));
