@@ -378,6 +378,25 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   meant to shoot went the colour of the rock. Check them after any change to that light.
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
 
+### The desert (a trial, not in the game yet)
+- Sandhenge (`src/sand.ts`, `src/scorpion.ts`) is one room, built to find out whether drawing a river with a ship is a good thing to
+  do. Only `npx vite build --mode sand` opens it: that build goes straight there, with every ship. In the normal game nothing leads
+  to it and it is never made, so it costs no loading time. It keeps no time, score, runes or place.
+- One idea does everything: water. There is no button for it. Fly low over water and it comes with you, fly high and it lets go. The
+  river also shows where you have been, in a place with few landmarks.
+- The front of the river runs about 20 m ahead of the nose, not behind the ship. Behind, it was out of sight and there was no way
+  to see what you were drawing. In front, you see it bend as you bend.
+- A ring counts when the scorpion can't get out of it, whatever its shape (`shutIn` fills the sand from the scorpion outward and
+  sees whether it stays in). If one more straight piece of up to 30 m would shut it in, the water runs across by itself, because
+  meeting your own line exactly is hard with a thumb.
+- Water is a wall to the scorpion. That makes half a ring useful, and stops it from swimming out while you close it.
+- The whole river is one 256 by 256 picture: which way the water runs, how near it is, and when it came. The ground shader, the rules
+  and the plants all read that picture, so they can't disagree. Only the water's part of the shader is dear, and dry sand skips it.
+- Nothing that grows may stand between you and the scorpion: palms go on the outside of a bend and never near it, and mud and new
+  water clear what stood there.
+- Pink still means shoot here. The scorpion's crystal is out only while it is stuck, and nothing else on it is pink.
+- `tests/sand.mjs` draws a ring with one thumb held over, both ways up, with W and A, and with a controller.
+
 ### The edges of the map
 
 - **Nothing may end in a line.** The cloud sea used to stop at a ruled edge below the horizon, seen from anywhere high up, and the canyon

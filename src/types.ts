@@ -527,7 +527,7 @@ export interface CaveSeal {
   /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
   age: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong;
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong | SandMark;
 /** A piece of the Gatekeeper that can be shot. */
 export interface BossPart {
   readonly kind: 'part';
@@ -553,10 +553,23 @@ export interface Gong {
   hp: number;
   hit: number;
 }
+/** What can be shot in the desert: the lid of the old well, and the scorpion, whose crystal is only open while it is stuck. */
+export interface SandMark {
+  readonly kind: 'sand';
+  readonly role: 'lid' | 'scorpion';
+  readonly pos: THREE.Vector3;
+  /** Hit radius, squared. */
+  r2: number;
+  alive: boolean;
+  /** It has no shield. */
+  readonly sh: 0;
+  hp: number;
+  hit: number;
+}
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
-/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. */
-export type Stage = RunStage | 'home';
+/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. `sand` is the desert, which is on its own too. */
+export type Stage = RunStage | 'home' | 'sand';
 export type LevelId = 'skyhenge';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */

@@ -646,8 +646,8 @@ export const MEDALS: readonly MedalRule[] = [
   { id: 'BRONZE', name: 'Bronze', time: Infinity, flow: 1 },
 ];
 
-/** Both moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
-export const PALETTE: { golden: Mood; eclipse: Mood } = {
+/** All three moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
+export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood } = {
   golden: {
     horizonFar: [0.5, 0.36, 0.52],
     horizonSun: [1.02, 0.5, 0.21],
@@ -681,6 +681,23 @@ export const PALETTE: { golden: Mood; eclipse: Mood } = {
     fog: 0.0021,
     reflect: 2.1,
     rune: [2.7, 0.42, 1.25],
+  },
+  desert: {
+    horizonFar: [0.62, 0.5, 0.36],
+    horizonSun: [1.05, 0.68, 0.32],
+    midFar: [0.12, 0.38, 0.47],
+    midSun: [0.44, 0.47, 0.42],
+    zenith: [0.02, 0.15, 0.31],
+    sun: 0xffdca6,
+    sunPower: 4.3,
+    sky: 0xd0b4dc,
+    ground: 0xc87a4c,
+    bounce: 0.95,
+    rim: 0xfff0c8,
+    rimPower: 0.9,
+    fog: 0.0021,
+    reflect: 0.5,
+    rune: [2.4, 1.7, 0.55],
   },
 };
 

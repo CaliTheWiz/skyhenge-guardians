@@ -28,6 +28,7 @@ import type { Plume } from './elements';
 import { Vents } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
+import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
@@ -546,6 +547,8 @@ export class WorldBuilder {
   airways: Vents | null = null;
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
+  /** The desert, once it has been made. */
+  dunes: Sandhenge | null = null;
   /** The part of the canyon's rock that fills the tunnel's mouth while nobody is in it, as corners and colours. */
   readonly doorway: { pos: number[]; col: number[] } = { pos: [], col: [] };
   /** Everything drawn that belongs to the world above and the canyon. */
@@ -732,6 +735,7 @@ export class WorldBuilder {
   }
   /** Height of the canyon floor, on the same triangles that are drawn, and of the chimneys on it. */
   floor(x: number, z: number) {
+    if (this.dunes?.has(z)) return this.dunes.height(x, z);
     if (this.cave?.has(z)) return this.cave.floor(x, z);
     return Math.max(this.bedAt(x, z), CFG.lavaY, this.airways ? this.airways.height(x, z) : -Infinity);
   }
@@ -759,7 +763,7 @@ export class WorldBuilder {
   /** The surface below a point: the highest one it is above, or has only just sunk into. Several can be stacked over the same spot. */
   ground(x: number, z: number, y: number) {
     let h = this.floor(x, z);
-    if (this.cave?.has(z)) return h;
+    if (this.cave?.has(z) || this.dunes?.has(z)) return h;
     for (const isl of this.islands) {
       const dx = x - isl.x,
         dz = z - isl.z,
@@ -776,6 +780,7 @@ export class WorldBuilder {
   /** The underside above a point, or Infinity under open sky. */
   roof(x: number, z: number, y: number) {
     if (this.cave?.has(z)) return this.cave.roof(x, z);
+    if (this.dunes?.has(z)) return Infinity;
     let h = Infinity;
     for (const isl of this.islands) {
       const dx = x - isl.x,
@@ -792,6 +797,7 @@ export class WorldBuilder {
   /** True inside rock. */
   solid(x: number, y: number, z: number) {
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
+    if (this.dunes?.has(z)) return y < this.dunes.height(x, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
     for (const isl of this.islands) {
       const dx = x - isl.x,
@@ -838,12 +844,14 @@ export class WorldBuilder {
   }
   /** The highest you can fly: just under the clouds until they open. */
   get lid() {
+    if (this.dunes?.on) return this.dunes.lid;
     return this.open > 0.5 ? CFG.ceiling : CFG.lid;
   }
   /** Strength of the rising air at a point, 0 to 1, fading at the column's edge and top. Below the clouds it is a vent's, and
       blows once that vent is open; above them it is wind, and waits for the clouds. */
   draftAt(x: number, y: number, z: number) {
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
+    if (this.dunes?.has(z)) return 0;
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i];
       if (y < d.y0 || y > d.y1) continue;
@@ -856,6 +864,7 @@ export class WorldBuilder {
   /** The open vent whose rising air a point is in or right beside, below the clouds. */
   ventAt(x: number, y: number, z: number) {
     if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
+    if (this.dunes?.has(z)) return null;
     if (!this.airways || y > CFG.seaY) return null;
     return this.airways.list.find(v => v.blow > 0.35 && y > v.y - 2 && len(x - v.x, z - v.z) < v.r * 1.5) ?? null;
   }
@@ -1142,22 +1151,53 @@ export class WorldBuilder {
   }
   environment(renderer: THREE.WebGLRenderer) {
     // image-based light from our own sky, one map per mood
+    this.envTargets = [];
+    this.env = [];
+    for (const e of [0, 1]) {
+      ECL.value = e;
+      this.reflect(renderer);
+    }
+    this.setEclipse(0);
+  }
+  /** Adds the desert's reflections, the first time it is needed. */
+  desertLight(renderer: THREE.WebGLRenderer) {
+    this.skyMat.uniforms.uSand.value = 1;
+    this.reflect(renderer);
+    this.skyMat.uniforms.uSand.value = 0;
+  }
+  /** Keeps a map of the light the dome sheds as it is now. */
+  private reflect(renderer: THREE.WebGLRenderer) {
     const pm = new THREE.PMREMGenerator(renderer),
       sc = new THREE.Scene(),
       d = new THREE.Mesh(this.dome.geometry, this.skyMat);
     d.frustumCulled = false;
     sc.add(d);
     this.skyMat.uniforms.uSun.value = 0;
-    this.envTargets = [];
-    this.env = [0, 1].map(e => {
-      ECL.value = e;
-      const rt = pm.fromScene(sc, 0.02, 0.1, 100);
-      this.envTargets.push(rt);
-      return rt.texture;
-    });
+    const rt = pm.fromScene(sc, 0.02, 0.1, 100);
+    this.envTargets.push(rt);
+    this.env.push(rt.texture);
     this.skyMat.uniforms.uSun.value = 1;
     pm.dispose();
-    this.setEclipse(0);
+  }
+  /** The desert's light and sky, or Skyhenge's again. */
+  desert(on: boolean) {
+    this.skyMat.uniforms.uSand.value = +on;
+    if (!on) return this.setEclipse(0);
+    const m = PALETTE.desert;
+    ECL.value = 0;
+    this.fog.color.r = -1;
+    this.haze = m.fog;
+    this.sun.color.set(m.sun);
+    this.sun.intensity = m.sunPower;
+    this.hemi.color.set(m.sky);
+    this.hemi.groundColor.set(m.ground);
+    this.hemi.intensity = m.bounce;
+    this.rim.color.set(m.rim);
+    this.rim.intensity = m.rimPower;
+    PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.6, 0.42, 0.24)).multiplyScalar(this.sun.intensity * 0.6); // sunlight, as sand sends it back
+    PATINA.uPatRune.value.setRGB(...m.rune);
+    this.scene.environment = this.env[2];
+    this.scene.environmentIntensity = m.reflect;
   }
   /** One dial for the whole mood: dome, fog, sun, sky bounce, rim, reflections and rune colour all come from PALETTE. */
   setEclipse(e: number) {
@@ -1199,6 +1239,7 @@ export class WorldBuilder {
   }
   /** Skips the dressing that the clouds shut off. The rest of what is out of sight sorts itself out (see sight.ts). */
   hide() {
+    if (this.dunes?.on) return; // none of it is there
     for (const m of this.lawns) {
       const { center: c, radius: r } = m.boundingSphere!;
       m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);

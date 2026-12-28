@@ -947,13 +947,15 @@ export class PlayerSkiff {
       this.slope = damp(this.slope, 0, 7, dt);
       return this.after(dt, S, C, sp, cp);
     }
-    // soft wall at the edge of the archipelago
-    const cz = p.z - CFG.middle,
+    // soft wall at the edge of the archipelago, or of the desert
+    const sand = w.dunes?.has(p.z) ? w.dunes : null,
+      cz = p.z - (sand ? sand.middle : CFG.middle),
+      edge = sand ? sand.bounds : CFG.bounds,
       R = len(p.x, cz);
-    if (R > CFG.bounds) {
+    if (R > edge) {
       const nx = p.x / R,
         nz = cz / R,
-        o = R - CFG.bounds;
+        o = R - edge;
       v.x -= nx * o * 7 * dt;
       v.z -= nz * o * 7 * dt;
       const vn = v.x * nx + v.z * nz;

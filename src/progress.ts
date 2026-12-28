@@ -67,9 +67,11 @@ const read = (n: SaveSlot): Won | null => {
 };
 /** What a save has won, whether or not it has been opened since levels were first counted. */
 export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
+/** The build that is only the desert, to try it out: every ship can be flown there. */
+export const TRIAL = import.meta.env.MODE === 'sand';
 /** Whether a save with this in it can fly a ship. A ship is only held back while there is a level to win it in: until the
     others are built, theirs come along with the first. */
-const opens = (w: Won, k: ChassisId) => w.all || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
+const opens = (w: Won, k: ChassisId) => TRIAL || w.all || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
 /** The ships a save can fly. */
 export const shipsIn = (n: SaveSlot): readonly ChassisId[] => {
   const w = wonIn(n);

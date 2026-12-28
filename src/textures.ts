@@ -192,7 +192,16 @@ export const lensFade = (sh: THREE.WebGLProgramParametersWithUniforms) => {
 const rgb = (c: readonly number[]) => `vec3(${c.map(v => v.toFixed(4)).join(',')})`;
 export const GL_SKY = /* glsl */ `
   const vec3 SUN_DIR = ${rgb(SUN.toArray())};
+  // the desert's: the same sky in its own colours
+  vec3 sandBase(vec3 d){
+    float h = max(d.y, 0.0), s = dot(normalize(d.xz + 1e-5), normalize(SUN_DIR.xz)) * .5 + .5, a = max(dot(d, SUN_DIR), 0.);
+    s *= s;
+    vec3 c = mix(mix(${rgb(PALETTE.desert.horizonFar)}, ${rgb(PALETTE.desert.horizonSun)}, s), mix(${rgb(PALETTE.desert.midFar)}, ${rgb(PALETTE.desert.midSun)}, s), smoothstep(0., .26, h));
+    return mix(c, ${rgb(PALETTE.desert.zenith)}, smoothstep(.12, .8, h)) + vec3(1., .72, .36) * (pow(a, 7.) * .16 + pow(a, 48.) * .2);
+  }
+  // e is how far the eclipse has got, and below nothing it means the desert
   vec3 skyBase(vec3 d, float e){
+    if (e < 0.) return sandBase(d);
     float h = max(d.y, 0.0);
     float s = dot(normalize(d.xz + 1e-5), normalize(SUN_DIR.xz)) * .5 + .5;
     float s2 = s * s;
@@ -268,7 +277,7 @@ export const skyMaterial = () =>
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 } },
+    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 } },
     vertexShader: `
       varying vec3 vD;
       void main(){
@@ -281,11 +290,11 @@ export const skyMaterial = () =>
       ${GL_SKY}
       ${GL_DEEP}
       ${GL_NOISE}
-      uniform float uTime, uSun, uEcl, uDeep, uHot;
+      uniform float uTime, uSun, uEcl, uDeep, uHot, uSand;
       varying vec3 vD;
       void main(){
         vec3 d = normalize(vD);
-        vec3 c = skyBase(d, uEcl);
+        vec3 c = skyBase(d, uSand > .5 ? -1. : uEcl);
         float a = max(dot(d, SUN_DIR), 0.);
         if (d.y > 0.) {
           vec2 p = d.xz / (d.y + .16);
@@ -293,6 +302,7 @@ export const skyMaterial = () =>
           float cl = smoothstep(.50, .80, w) * smoothstep(0., .16, d.y) * smoothstep(1.1, .3, d.y);
           vec3 lit = mix(vec3(.78,.44,.48), vec3(1.25,.74,.42), pow(a, 3.) * .7 + .25);
           lit = mix(lit, mix(vec3(.07,.05,.17), vec3(.46,.11,.26), pow(a, 3.)), uEcl);
+          if (uSand > .5) lit = mix(vec3(.72,.70,.64), vec3(1.25,1.02,.70), pow(a, 3.) * .7 + .25);
           c = mix(c, lit, cl * .62);
         }
         // sun disc: its own little shader with limb shading, drifting granulation, haze bars and a turning corona
