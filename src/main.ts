@@ -50,7 +50,7 @@ import { CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WO
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
-import { FIRST, LEVELS, Progress, aside } from './progress';
+import { FIRST, LEVELS, Progress } from './progress';
 import { Runes } from './runes';
 import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
@@ -1953,6 +1953,9 @@ export class GameManager {
       this.progress.breakSky();
       this.rig.shake(0.5);
     };
+    this.home.stray.onSmash = () => {
+      this.rig.shake(0.6);
+    };
     this.home.carve(this.steps());
     this.bay.pickups.clear(p => this.home.idle(p));
     this.fsm.leave(STATE.PLAYING);
@@ -2043,6 +2046,7 @@ export class GameManager {
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
+    if ('mirror' in s) return 'A fox in a broken mirror: fly through to let it out';
     if ('crack' in s) return 'A crack in the sky: fly in after the fox';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
@@ -2050,7 +2054,7 @@ export class GameManager {
         by = LEVELS.find(l => l.wins === s.ship)?.id;
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : aside(s.ship) ? `The ${name}: follow the fox to find it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
+      return s.won ? `Fly through the ${name} to take it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
     }
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';

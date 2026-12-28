@@ -335,8 +335,8 @@ told is out in about a minute and a half.
 - **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
   count twice. The creature of every skin that is won circles its ship as a small light. Until then it stands there in dark stone, and you are told how it is won.
-- A ship still to be won stands there in dark stone too (`idols`) and can't be taken. The Shard does as well, on top, and its line says to
-  follow the fox: a shape nobody has told you about is a better reason to go looking than a gap would be.
+- A ship still to be won stands there in dark stone too (`idols`) and can't be taken.
+- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no stone and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
@@ -372,11 +372,18 @@ told is out in about a minute and a half.
 
 ### The fox, and its wood
 
-`src/stray.ts` is the fox at home and the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/mirror.ts` is the glass it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
 `src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
 
-- **Nothing points to it.** A fox sits on the island furthest back. Come near and it bows, looks at you and runs. There is no sign and no line on
-  the screen until the sky breaks. The only hints are on the Shard's page in the menu and at its place at home.
+- **Nothing points to it from afar.** Over the island furthest back hangs a broken mirror (`src/mirror.ts`, `MIRROR` in `src/layout.ts`), which has the
+  sky in it and so nearly goes under in it. Only up close is there a fox in the glass, and none outside it. A line says to fly through once you are near and facing it.
+  The only other hint is on the Shard's page in the menu.
+- **The fox in the glass is the real one**, painted small from its own lens just before the mirror is drawn, and only when that is in the picture and within
+  260 m. It is kept on a layer of its own (`INSIDE`), which no other lens sees. Every piece hangs askew by a different bit, and that alone is what breaks up the
+  picture, so keep the lean small or the fox can't be made out. The place it was struck is up at one side, where the small pieces don't cover its face.
+- **Its cut edges take their light from the sky.** Pale lines round every piece looked drawn on.
+- **Flying through lets it out**: the pieces fly on the way you were going and the fox is out ahead of you. The mirror is turned so that this leads round to the
+  first island and not over the edge of the map. No big flash there: it hid the glass coming apart, which is the thing to see. Left alone, the fox is caught again.
 - **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
   built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
 - **It only waits on islands that are always there at home**, beside a portal where one stands, so the run shows you round them, climbs to the highest and
