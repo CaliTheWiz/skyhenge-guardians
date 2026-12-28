@@ -64,6 +64,9 @@ export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl:
   [-2, 170, 0.26, 1.5],
   [103.3, -172.7, 2.62, 0.6],
 ];
+/** And where its day begins: on the grass of the crater, beside the vent and behind the break in the rim, so that you see it over the ground
+    from where you come home to. */
+export const BED = [8, 25, -0.5, 1.5] as const;
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
@@ -156,8 +159,6 @@ export const RUNS = { a: [186, 118, -190], b: [-205, 196] };
 export const START_Z = 236;
 /** The open lava in front of the tunnel's mouth where the dragon first shows itself, in chains. */
 export const REVEAL = [34, 152] as const;
-/** Where the Dragon goes up through the clouds when it is free. */
-export const WAY_OUT = [62, 142] as const;
 /** Where the lava tunnel opens in the south wall (cave.ts): the middle of the opening, and half its width and height. */
 export const MOUTH = { x: 40, y: -115, z: 331, w: 18, h: 17 } as const;
 /** How many of the crystals below are in the canyon, and so belong to the first half of a run. */
