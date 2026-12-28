@@ -106,14 +106,28 @@ enum Step {
   /** Nothing left to learn: out. */
   run,
 }
-const LESSONS: readonly { s: number; say: readonly [touch: string, pad: string, keys: string] }[] = [
-  { s: 0, say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'] },
-  { s: 0, say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'] },
+type Say = readonly [touch: string, pad: string, keys: string];
+/** `plane` is what the line says with the Plane controls, where the thing to do is another one. */
+const LESSONS: readonly { s: number; say: Say; plane?: Say }[] = [
+  {
+    s: 0,
+    say: ['*Push the left stick* to fly', '*Push the left stick* to fly', '*Hold W* to fly'],
+    plane: ['*Push the lever up* to fly. All the way down is a hover', '*Hold A* to fly faster. *Hold B* to slow to a hover', '*Hold W* to fly faster. *Hold S* to slow to a hover'],
+  },
+  {
+    s: 0,
+    say: ['*Slide the right stick* to look around', '*Use the right stick* to look around', '*Move the mouse* to look around'],
+    plane: ['*Steer with the left stick*. Up lifts the nose', '*Steer with the left stick*. Up lifts the nose', '*Move the mouse* to steer, or use the arrow keys'],
+  },
   { s: 100, say: ['*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull', '*Fly through rings* to speed up, refill boost and repair your hull'] },
   { s: 392, say: ['*Hold FIRE* to break the crystal. *Slide* to aim', '*Hold RT* to break the crystal. *Aim* with the right stick', '*Hold the mouse button* to break the crystal. *Move the mouse* to aim'] },
   { s: 626, say: ['Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*', 'Green jars blow up. *Shoot one*'] },
   { s: 736, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
-  { s: 800, say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'] },
+  {
+    s: 800,
+    say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'],
+    plane: ['This crystal needs a bomb. *Hold BOMB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to lock on, *let go* to throw'],
+  },
   { s: 968, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
   { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
@@ -972,8 +986,9 @@ export class Cave {
       fx.spark(nest.x + Math.cos(a) * 3, nest.y + rand(0, 2), nest.z + Math.sin(a) * 3, -Math.cos(a), rand(3, 9), -Math.sin(a), rand(0.7, 1.4), rand(0.12, 0.26), 0.5, 1.4, 3.6, 0, 0.4);
     }
     // a player who is flying, yet gets no further on for a good while: the view is brought round to what is next, once in a while
-    const { inp } = game;
-    if (Math.abs(inp.throttle) + Math.abs(inp.steer) + Math.abs(inp.lift) > 0.2) this.lost += dt;
+    const { inp, helm } = game;
+    // with the Plane controls the lever stays up with nobody there, so only the stick counts: turning the view would fly the ship on by itself
+    if ((helm.plane ? helm.stick.length() : Math.abs(inp.throttle) + Math.abs(inp.steer) + Math.abs(inp.lift)) > 0.2) this.lost += dt;
     if (this.s > this.far + 4) {
       this.far = this.s;
       this.lost = 0;
@@ -995,7 +1010,7 @@ export class Cave {
       this.rest -= dt;
       if (this.s >= l.s && this.rest <= 0) {
         this.since = this.effort = 0;
-        this.line = l.say[game.pad.on ? 1 : game.touch.on ? 0 : 2].replace('BOMB', game.skiff.st.bombName.toUpperCase());
+        this.word(game);
       }
     } else this.since += dt;
     hud.hold(this.line);
@@ -1004,6 +1019,12 @@ export class Cave {
       if (this.step === Step.look) this.effort += turned;
     }
     if (this.did(game)) this.next(game);
+  }
+  /** Puts the line that is up in the words for the controls in hand. */
+  word(game: GameManager) {
+    if (this.since < 0 || this.step === Step.run) return;
+    const { say, plane } = LESSONS[this.step];
+    this.line = ((game.helm.plane && plane) || say)[game.pad.on ? 1 : game.touch.on ? 0 : 2].replace('BOMB', game.skiff.st.bombName.toUpperCase());
   }
   private did(game: GameManager) {
     // whatever was done before its line came up counts, but a line that is up stays long enough to be read

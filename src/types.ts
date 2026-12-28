@@ -165,6 +165,8 @@ export interface FlightInput {
   fire: boolean;
   /** Strafing came from a stick, so small values are deliberate. */
   analog: boolean;
+  /** The Plane controls: `steer` is how far it banks, and `yaw` and `pitch` are where the ship flies, which the camera may look away from. */
+  plane: boolean;
 }
 /** Actions that are remembered for a moment when pressed slightly early. */
 export type InputBufferAction = 'roll' | 'bomb';
@@ -182,6 +184,8 @@ export interface TouchElements {
   aim: HTMLElement;
   fire: HTMLElement;
   bomb: HTMLElement;
+  /** The speed lever of the Plane controls. */
+  lever: HTMLElement;
   toggle: HTMLElement;
 }
 
@@ -235,6 +239,8 @@ export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
   t: Target | null;
+  /** It was locked on to its target, and goes after it wherever it was thrown. */
+  home: boolean;
   age: number;
   kind: ChassisConfig['bomb'];
   /** Charges put into it, 0 to `chargeMax`: how big it is. */
