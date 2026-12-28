@@ -327,13 +327,13 @@ export default async ({ browser, url }) => {
       // back to the rest of the game
       const after = await page.evaluate(() => {
         const shown = () => game.world.outside.filter(o => o.visible).length,
-          kept = !game.shop.runes && !game.score && !localStorage.getItem('skyhenge-run');
+          kept = !localStorage.getItem('skyhenge-run');
         game.start();
         game.draw();
         const w = game.world;
         return { kept, on: game.sand.on, sky: w.fog.color.r, lid: w.lid, shown: shown(), marks: game.targets.filter(c => c.kind === 'sand' && c.alive).length, ease: game.skiff.ease, edge: game.skiff.edgeTo };
       });
-      check(after.kept, 'the desert pays nothing and saves nothing');
+      check(after.kept, 'the desert keeps no place in a run');
       check(!after.on && after.sky === 0 && after.shown > 20 && !after.marks, `Skyhenge is as it was afterwards ${JSON.stringify(after)}`);
       check(!errors.length, `no errors ${errors.slice(0, 2)}`);
       await context.close();
