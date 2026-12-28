@@ -704,6 +704,37 @@ export class AudioEngine {
     this.tone('sawtooth', 58, 44, D, 0.2, { attack: 0.08, wet: 0.4 });
     this.tone('square', 87.5, 60, D * 0.8, 0.08, { attack: 0.1, wet: 0.4 });
   }
+  /** Its breath swung from side to side: the same fire, but with a howl in it that slides past you. */
+  sweep(D: number, side: number) {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 420, 1500, D * 0.55, 0.5, 1.6, 0.4, side * 0.8);
+    this.hiss('bandpass', 1500, 380, D * 0.55, 0.5, 1.6, 0.4, side * -0.8, D * 0.45);
+    this.hiss('lowpass', 1900, 500, D, 0.35, 0.7, 0.4);
+    this.tone('sawtooth', 74, 49, D, 0.16, { attack: 0.12, wet: 0.5 });
+  }
+  /** Coming at you under the lava: a rumble that climbs until it breaks through. */
+  rush(D: number) {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 26, 74, D, 0.3, { attack: D * 0.85, wet: 0.3 });
+    this.hiss('lowpass', 120, 900, D, 0.3, 1.2, 0.2);
+    for (let i = 0; i < 9; i++) this.tone('triangle', 62 + i * 7, 40, 0.13, 0.08 + i * 0.028, { at: (D * (1 - (1 - i / 9) ** 1.6)) });
+  }
+  /** Its whole weight dropped on the lava, and the wave that rolls away from it. */
+  surf(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 62, 19, 1.3, 1 * vol, { attack: 0.002, pan: pan * 0.4 });
+    this.hiss('lowpass', 700, 90, 0.7, 0.8 * vol, 0.7, wet, pan);
+    this.hiss('bandpass', 180, 620, 2.6, 0.5 * vol, 0.6, wet, pan * 0.5, 0.25);
+    this.hiss('highpass', 3400, 1700, 2.4, 0.12 * vol, 0.7, wet, 0, 0.5);
+  }
+  /** Held fast by the lava setting round it: it groans, and the crust creaks and snaps. */
+  stuck() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 88, 52, 0.8, 0.2, { attack: 0.2, wet: 0.6 });
+    this.tone('square', 131, 70, 0.7, 0.05, { attack: 0.25, wet: 0.6 });
+    for (let i = 0; i < 5; i++) this.hiss('bandpass', rand(700, 2100), rand(300, 600), 0.06, 0.3, 5, 0.3, rand(-0.4, 0.4), rand(0.1, 0.8));
+  }
   /** A gob of lava coughed up into the air: a wet thump. */
   hurl() {
     if (!this.ctx) return;

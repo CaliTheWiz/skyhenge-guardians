@@ -672,7 +672,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   tighter than it can, and takes the best one to the end. Nothing decides again on the way. A creature steering by the moment can
   be caught between two wishes, and then it dithers.
 - **Every move ends in another** (the modes in `src/keeper.ts`): under, rise, hold, cross, then dive back under, or land, climb,
-  stand and spring off again. Lunge and breach end in the lava. To check a change, fly long fights with nobody steering them and
+  stand and spring off again. Lunge and breach end in the lava, a leap ends stuck in it, and a drop on its belly throws it back up. To check a change, fly long fights with nobody steering them and
   look for a mode that outstays its welcome, the head or tail coming near the chest, and the chest inside rock.
 - **Its claws and its face carry the feeling.** Every toe has three joints on springs that don't match (`TOES`, `grip`), so a
   paw spreads wide while it winds up, clenches as it lets go, arches on rock, and kneads the air when it has nothing to do. The legs
@@ -717,8 +717,16 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   test checks) and the lens is moved out of its body when you fly right up to it (`clear` in `src/dragon.ts`).
 - **A foot follows its shin** (`POINT` in `src/dragon.ts`), as far as an ankle bends. Aimed on its own it came out turned half round when the
   legs trailed in flight. In flight the back shins hang, so all four feet curl the same way; stretched straight out behind, the claws point at the sky.
-- **It comes up a long way from where it went in** (`SWIM` in `src/keeper.ts`: 110 m, or 85 when it hunts), with a line of sparks
-  running there over its back, so it reads as having swum. Nearer than that it looked as if it had only turned round.
+- **It comes up a long way from where it went in** (`SWIM` in `src/keeper.ts`: 110 m, or 85 when it hunts), or 60 when
+  it leaps at you), and you can follow it there by the lava alone. Nearer than that it looked as if it had only turned round.
+- **It moves the lava, and the lava shows where it is** (`src/surge.ts`). Its back shoves up a hump that races along with bow waves off
+  it and leaves a wake of bare lava that crusts over again; the hump stops, swells and cracks where it will come up; then a sheet of
+  lava stands up round it and the rest pours off its wings and chin. It used to be a line of coloured sparks and rings, which marked
+  the place and disturbed nothing.
+  - **Only the lava's own colours.** Bare lava is gold and what is thrown up has dark skins on it, because gold and black are the
+    two things that show against orange. The steep faces are shaded, or a wave has no shape.
+  - It is the canyon's own lava pattern (`lavaAt` in `src/textures.ts`) carried by a mesh that lifts, so there is no seam where it starts.
+  - What washes over the camera thins out, so the ship and what comes next stay in sight.
 - **It goes in and comes up only through open lava** (`open` in `src/crags.ts`): 26 m clear all round of shore, stacks, vents, rings
   and shelves, which is room for all of it with its wings opening. If you add something to the canyon that is not a collider, add it there.
 - **You see a landing and a take-off coming, and both have weight.** Landing, the wings are thrown up to brake, the legs reach, and the
@@ -732,15 +740,30 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   and left most of the arena unused. Now it lives in the lava. Each time it comes up it rears, turns its head to you, does
   one thing from its mouth (sometimes two once it is angry), rests, then flies a long slow loop to other lava.
 - Its moves (`MOVES` in `src/keeper.ts`) are drawn from a shuffled bag, never the same one twice running. The specials, a hunt
-  from below and a rain of fire, join the bag once it is hurt. Each broken shackle sends it to another reach of the lava with a special owed.
+  from below and a rain of fire, join the bag once it is hurt. Each broken shackle brings out one special, in a set order (`owed`): the leap, the
+  rain of fire, the hunt, the wave. It makes for another reach of the lava first,
+  unless it leaps. So even a short fight shows most of what it can do.
+- **It is harder by asking for more, not by hurting more.** Its health and what a hit costs are what they were. Three moves each want
+  a different answer:
+  - **The leap** (`ambush`, `lane`, `vault`): the hump races up in front of you, stops, and it comes out of it jaws first, low and flat. It is settled where it will
+    go before it comes out, so get out of the way and it lands on its belly and sticks (`mired`) while the crust sets round it and it
+    wrenches at it. That is the best opening in the fight. If it gets you it is loose again at once. If you have run too far to reach, it leaps where you were and
+    sticks all the same, or running would never pay.
+  - **The scythe**: it draws its head right back to one side and swings its fire level across. Go over it or under it. Once it is angry
+    it swings back at the height you went to.
+  - **The wave**: it rears, folds its wings and drops on the lava, and a ring of lava as high as a house rolls out. Climb over it. Behind rock you are safe.
+- **It has weight** (`FIERCE` in `src/keeper.ts`, `heft` in `Drive`). It gathers, strikes fast, and stops hard, with the wings beating quicker and the
+  body dropping between strokes. Floating between moves at one easy speed made it look like a kite. Each broken shackle speeds it up a little (`tempo`).
+  These numbers are only for the fight: the freed Dragon's day at home flies on the old, easier ones.
 - Every attack has a wind-up you can read: a jaw dropping, a breath drawn in, the head pulled back, rings on the ground.
   The breath turns more slowly than any ship can fly across it.
-- **It is a calm fight on purpose.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes
+- **There is always room to breathe.** After its attacks it hangs out of breath for two or three seconds (`winded`) and takes
   half as much again. Its flights (`chart`) pass near you, last 10 to 20 seconds, and carry no attack until the shackles are
   all gone: they are the time to chase it. Quicker, denser attacks made it a wall for anyone slower than the test pilot, so
   try a change here with a pilot that aims badly and doesn't dodge.
 - It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
-- The test pilot frees it in 39 to 57 seconds. It took about 16 when it swam one fixed path. A person will take a good deal longer.
+- The test pilot frees it in 24 to 87 seconds in any ship and never loses one. One that aims badly, dodges nothing and ignores every
+  warning takes from 90 to over 200, and now and then loses the Arrow. A person falls between the two.
 - The Void Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
 ### The void
@@ -1003,6 +1026,9 @@ materials and the shapes they share.
   | Sky Dragon | Fire breath | One long stream that billows and winds round itself, with tongues peeling off it | Bends behind the head as it swings after you, and splashes up where it meets rock or lava | `inhale`, then `breath` |
   | Sky Dragon | Fireballs, and the rain of fire | A ball of lava in a coat of flame with a long tail | Gathers between its jaws, arcs up and falls on a wheel of runes that closes in on scorched ground. A pillar of fire and lumps of lava, then a ring of flames that stands round the pool while it burns | `hurl`, then `splat` |
   | Sky Dragon | Lunge | Its own head, jaw open, wrapped in fire | Draws back with flame licking between its teeth, then straight at you, a line of light off each wingtip | `shriek`, then `roar()` |
+  | Sky Dragon | Fire swung from side to side | The same stream, let go level and cut loose at the end like a thrown rope | Its head winds up over one shoulder, then the whole neck whips across | `sweep` |
+  | Sky Dragon | Leap from the lava | A hump of lava racing at you, then the dragon through a standing sheet of it | Stops, swells, bursts; then it lies heaving in a collar of black crust | `rush`, `shriek`, then `stuck` |
+  | Sky Dragon | Wave | A ring of lava, dark in front and alight along a torn crest | Stands up round its belly and rolls out, sinking | `surf` |
   | Void Titan's core | Volley | A ring of thorns round a hole with stars in it, face on | Breathes, and leaves thin rings behind it | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A crystal caltrop, four spikes | Tumbles, drawing three threads and shedding glitter | `splinter` |
   | Ninetail | A fan of pieces | A little fox of fire at a dead run, three flames for tails | Gallops, and jaws close where it lands | `kits`, `nip` |
@@ -1015,7 +1041,7 @@ materials and the shapes they share.
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
 - Where they live: enemy shots are one pool drawn as seven shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
-  ends. The Dragon's fire is `src/serpentfire.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
+  ends. The Dragon's fire is `src/serpentfire.ts`, what it does to the lava is `src/surge.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
   The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
   in `src/salvo.ts`.
