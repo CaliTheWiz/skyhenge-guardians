@@ -207,7 +207,7 @@ A save's first run starts asleep in a vault under the volcano and comes out thro
 tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
 told is out in about a minute and a half.
 
-- **It stands by itself as the start of the game.** The first lesson comes up about a second after the ship wakes. The mouth opens on the
+- **It stands by itself as the start of the game.** The first lesson comes up as soon as the picture has faded in. The mouth opens on the
   Dragon in its chains, and the line there says only what to do next.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.

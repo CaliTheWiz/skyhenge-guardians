@@ -982,7 +982,7 @@ export class Cave {
     const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
     this.wasYaw = rig.yaw;
     this.wasPitch = rig.pitch;
-    if (this.t < 1.2 || this.step === Step.run) return;
+    if (this.t < 1.9 || this.step === Step.run) return; // not until the picture has faded in
     const l = LESSONS[this.step];
     if (this.since < 0) {
       this.rest -= dt;
