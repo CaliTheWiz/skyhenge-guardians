@@ -97,6 +97,16 @@ export const FLIGHT = {
   roam: [0.5, 0.92], // how far the stick must be pushed before the station starts to move, and to move at full speed
   roamHold: [0.03, 0.2], // and for how many seconds it must be held, so a quick flick is only ever a dodge
   seen: 0.5, // share of its reach the camera does not follow, which is what shows the ship moving like the thumb
+  // Shard: it falls whichever way the stick is pushed, and the longer it falls the faster it goes and the further apart its
+  // pieces drift. Let go and it stops dead and snaps shut, which is a blow in itself
+  fall: [0.62, 1.24], // share of its cruise speed as it starts to fall, and after `gather` seconds
+  gather: 1.7,
+  swerve: 0.2, // a push this far round from the last one (as a cosine) is a new fall...
+  kept: 0.45, // ...which keeps this much of the last, so a thumb going side to side never loses it
+  halted: 15, // how hard it stops, per second
+  slack: 0.07, // seconds with the stick let go before it snaps, so crossing the middle is not letting go
+  plunge: 0.9, // seconds for its boost to reach full speed
+  bend: 0.4, // how much the stick still counts while it plunges at the crosshair
 };
 /** Turning to face the next target: a double tap on the right, or T. */
 export const FACE = {
@@ -220,6 +230,19 @@ export const CFG = {
   seamBlast: 13, // how far from its stitch each blast reaches
   slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
   slingLine: 6.5, // how long its two lines are
+  // the Shard
+  pieceHome: 200, // how fast a piece it threw flies back to it
+  pieces: 8, // how many it can be seen to be missing at once
+  swirlReach: 10, // how far round it the storm of its own pieces cuts...
+  swirlDmg: 4, // ...and what it does
+  snapFrom: 0.4, // how far apart it must have come before shutting is a blow
+  snapReach: [5, 10], // how far that blow reaches: at the least, and what a full fall adds
+  snapDmg: [3, 6], // and what it does, the same way
+  snapPlunge: 1.6, // both, this many times over at the end of a plunge
+  slim: 0.9, // metres a shot must come within to hit it fully apart, against 1.9 whole
+  riftTime: 1.05, // seconds the sky stays broken...
+  riftShut: 0.16, // ...the last of them slamming shut
+  riftWide: 15, // how far from the middle it reaches
   missiles: 8,
   missilesMore: 4, // seekers added by each charge
   // enemies that crystals call up
@@ -635,6 +658,57 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     parry: 12,
     tint: [3.4, 2.6, 0.7],
   },
+  shard: {
+    name: 'Shard',
+    relic: 'Ninetail',
+    glyph: {
+      craft: 'M24 0L28 10L20 13ZM19 15L29 12L29 21L19 18ZM19 21L29 24L28 31L20 28ZM21 31L27 33L26 38L22 38ZM31 14L35 17L35 28L31 27ZM37 20L41 23L41 32L37 30ZM43 26L47 29L46 36L43 35ZM17 14L13 17L13 28L17 27ZM11 20L7 23L7 32L11 30ZM5 26L1 29L2 36L5 35Z',
+      relic: 'M24 0L28 10L20 13ZM19 15L29 12L29 21L19 18ZM19 21L29 24L28 31L20 28ZM21 31L27 33L26 38L22 38ZM31 14L35 17L35 28L31 27ZM37 20L41 23L41 32L37 30ZM43 26L47 29L46 36L43 35ZM17 14L13 17L13 28L17 27ZM11 20L7 23L7 32L11 30ZM5 26L1 29L2 36L5 35Z',
+    },
+    say: 'A broken black ship held together by the light inside it. It falls whichever way you push, faster and faster, and comes apart so shots slip through. Let go and it snaps shut',
+    tip: ['Shard: hold one way to fall faster. Let go near enemies to snap shut', 'Shard: hold a key to fall faster. Let go near enemies to snap shut'],
+    bars: [0.9, 0.38, 0.75],
+    kit: [
+      ['Loose pieces', 'Throws two pieces of itself that cut through enemies and fly back'],
+      ['Shatter', 'Breaks the air open and holds what is inside until it slams shut'],
+      ['Fly apart', 'Bursts into a storm of pieces that cuts what is near and sends shots back'],
+      ['Plunge', 'Falls at the crosshair faster and faster, and snaps shut twice as hard'],
+    ],
+    trait: 'fall',
+    thrust: 6.5,
+    surge: 4.5,
+    coast: 6,
+    ways: [1, 1, 1],
+    glow: [2.35, 2.05, 2.5],
+    trail: { craft: [0x17111f, 0x8a2be0], relic: [0xe23cc8, 0x2f6fe0] },
+    hue: '244 212 250',
+    cruise: 50,
+    boost: 82,
+    drain: 0.32,
+    grip: 7,
+    driftGrip: 6,
+    hull: 85,
+    cell: 1.3,
+    gun: 'piece',
+    fireGap: 0.34,
+    overGap: 0.2,
+    reach: 0.6,
+    dmg: 1.65,
+    bolt: [1, 1],
+    bomb: 'rift',
+    bombName: 'Shatter',
+    bombCool: 14.5,
+    trick: 'swirl',
+    trickName: 'Fly apart',
+    tricks: 1,
+    trickCool: 3.1,
+    drive: 'plunge',
+    driveName: 'Plunge',
+    rollSafe: 0.45,
+    rollWindow: 0.5,
+    parry: 11,
+    tint: [1.5, 1.4, 1.65],
+  },
 };
 
 /** Medal rules, best first: finish at or under `time` seconds with at least `flow` peak multiplier. */
@@ -747,4 +821,4 @@ export const noise2 = (x: number, y: number) => {
 export const fbm = (x: number, y: number) =>
   noise2(x, y) * 0.57 + noise2(x * 2.1 + 7, y * 2.1 + 3) * 0.29 + noise2(x * 4.3 + 1, y * 4.3 + 9) * 0.14;
 /** The ships, in the order they stand on the menu. */
-export const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
+export const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];

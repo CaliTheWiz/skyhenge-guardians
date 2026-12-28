@@ -1,0 +1,275 @@
+/* The fox at home and the wood it lives in: following it to where it breaks the sky, that the hole is kept, the fight won with
+   mouse and keys, thumbs and a controller, what a win brings, and going on after a loss from the tails it has left.
+
+   FOX_SHIPS=phantom,needle npm test -- fox  fights it with those ships instead, one after the other
+   FOX_SEED=7                                other luck */
+import { check, controller, openGame, run, shot as snap } from './lib.mjs';
+
+const HOME = '{"all":true,"first":"interceptor","beaten":["skyhenge"],"times":{}}',
+  SHIPS = process.env.FOX_SHIPS?.split(','),
+  SEED = Number(process.env.FOX_SEED) || 3;
+
+/** A picture of how things are now, once what fades has faded. */
+const shot = async (page, name) => {
+  await run(page, 1);
+  await page.waitForTimeout(700);
+  await run(page, 1);
+  await snap(page, name);
+};
+/** A middling pilot, put into the page: it looks at the fox with a hand that wanders, and gets out of the way about half the time. */
+const pilot = () => {
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
+    clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  let ex = 0,
+    ey = 0,
+    side = 1,
+    wait = 9,
+    saw = '';
+  window.toward = (q, hands, go, fire = false) => {
+    const g = game,
+      dt = 1 / 60,
+      p = g.skiff.pos,
+      dx = q.x - p.x,
+      dy = q.y - p.y,
+      dz = q.z - p.z,
+      yaw = wrap(Math.atan2(-dx, -dz) + ex + (go < 0 ? Math.PI : 0) - g.rig.yaw),
+      pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)) + ey, -1.1, 1.1) - g.rig.pitch,
+      shoot = fire && Math.abs(yaw) < 0.35,
+      ahead = go === 0 ? 0 : 1;
+    if (hands === 'keys') {
+      g.rig.gaze(clamp(-yaw * 6 * dt, -0.05, 0.05), clamp(pitch * 6 * dt, -0.05, 0.05));
+      g.keys.clear();
+      if (ahead) g.keys.add('KeyW');
+      if (side && fire) g.keys.add(side > 0 ? 'KeyD' : 'KeyA');
+      g.mouse = shoot;
+    } else if (hands === 'thumbs') {
+      const T = g.touch;
+      T.fly.tilt.set(fire ? side * 0.6 : 0, -ahead);
+      T.aim.tilt.set(clamp(-yaw * 2.6, -1, 1), clamp(-pitch * 3.4, -1, 1));
+      T.state.fire = shoot;
+    } else {
+      const b = window.pads[0];
+      b.axes = [fire ? side * 0.6 : 0, -ahead, clamp(-yaw * 2.2, -1, 1), clamp(-pitch * 2.6, -1, 1)];
+      b.buttons[7] = { pressed: shoot, touched: shoot, value: shoot ? 1 : 0 };
+    }
+  };
+  window.duel = hands => {
+    const g = game,
+      f = g.fox,
+      dt = 1 / 60,
+      D = f.pos.distanceTo(g.skiff.pos),
+      flee = f.mode === 'storm' && D < 60;
+    if (Math.random() < dt * 1.5) ((ex = (Math.random() - 0.5) * 0.25), (ey = (Math.random() - 0.5) * 0.12));
+    if (Math.random() < dt * 0.7) side = Math.random() < 0.5 ? -1 : 1;
+    if (g.skiff.st.trait === 'stoop') side = 0; // the Arrow banks instead of sliding, so it steers by looking
+    toward(f.pos, hands, flee ? -1 : D > 40 ? 1 : 0, D < 130 && f.mode !== 'sit');
+    if (saw !== f.mode) ((saw = f.mode), (wait = f.mode === 'pounce' && Math.random() < 0.6 ? 0.12 + Math.random() * 0.2 : 9));
+    const o = g.drones.threat;
+    if (((wait -= dt) < 0 && (wait = 9)) || (o && o.life > 0 && !o.back && o.tti < 0.3 && Math.random() < 0.1)) g.rollBuffer = 0.08;
+    if (f.open && g.bombT <= 0 && Math.random() < dt * 2) g.bombBuffer = 0.2;
+  };
+};
+/** Fights until the run ends or `most` seconds have gone. */
+const duel = async (page, hands, most = 420) => {
+  for (;;) {
+    const r = await page.evaluate(hands => {
+      let out = 0;
+      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) {
+        if (game.flying) duel(hands);
+        if (hands === 'pad') game.pad.poll(1 / 60);
+        game.tick(1 / 60);
+        const p = game.skiff.pos;
+        if (game.flying && !game.skiff.phased && game.world.solid(p.x, p.y, p.z)) out++;
+      }
+      return { over: game.state === 'SUMMARY', won: game.fox.mode === 'yield', sec: game.elapsed, act: game.fox.act, hull: Math.round(game.skiff.hull), rock: out };
+    }, hands);
+    if (r.over || r.sec > most) return r;
+  }
+};
+const at = page =>
+  page.evaluate(() => ({ state: game.state, stage: game.stage, mood: game.home.stray.mood, parked: game.home.stands.filter(s => s.hull).map(s => s.ship), levels: JSON.parse(localStorage.getItem('skyhenge-levels')) }));
+const text = (page, id) => page.evaluate(i => (document.getElementById(i).offsetHeight ? document.getElementById(i).textContent.trim() : ''), id);
+
+/** From home, after the fox, through the sky, a win, and home again. */
+const whole = async (browser, url) => {
+  const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, seed: SEED, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${HOME}')` });
+  await page.evaluate(pilot);
+  check((await text(page, 'shipName')) === 'Arrow', 'fox: an old save opens on its own ship');
+  await page.click('#ships [data-k="shard"]');
+  await run(page, 1);
+  check(/Locked. Let the fox out/.test(await page.textContent('#goSay')), 'and must still win the Shard, which says how');
+  await page.click('#ships [data-k="interceptor"]');
+  await page.evaluate(() => {
+    game.goHome();
+    game.skiff.pos.set(6, 60, -196);
+  });
+  await run(page, 30);
+  let s = await at(page);
+  const hid = await page.evaluate(() => {
+    const st = game.home.stray,
+      q = game.home.stands.find(k => k.ship === 'shard'),
+      p = q.at.clone(),
+      way = p.clone().set(0, 0, -1),
+      seen = [];
+    st.root.traverse(o => o.isMesh && o.layers.test(game.camera.layers) && seen.push(o.type));
+    p.z += 16;
+    return { stand: q.spot.visible, says: game.home.sign(p, way)?.ship === 'shard', takes: game.home.boarding(q.at) === 'shard', loose: seen.length };
+  });
+  check(s.mood === 'glass' && !hid.loose && !(await page.evaluate(() => game.home.stray.crack.open)), 'the fox is only in its mirror, and the sky is whole');
+  check(!s.parked.includes('shard') && !hid.stand && !hid.says && !hid.takes, 'nothing at home gives the Shard away until it is won ' + JSON.stringify(hid));
+  await shot(page, 'fox-home');
+  // its way, over the islands as they are at home: it waits on grass, and goes round what stands there
+  const way = await page.evaluate(() => {
+    const { way, stops } = game.home.stray,
+      { world } = game,
+      in_ = new Set();
+    let step = 0;
+    way.forEach(({ p, firm }, i) => {
+      if (firm && Math.abs(world.ground(p.x, p.z, p.y + 9) - p.y) > 1) in_.add('no ground at ' + [p.x, p.z].map(Math.round));
+      for (const c of [...world.colliders, ...world.trees]) if (Math.hypot(c.x - p.x, c.z - p.z) < c.r + 2 && c.top > p.y + 0.5 && c.low < p.y + 5) in_.add('something at ' + [c.x, c.z].map(Math.round));
+      for (const d of game.home.doors) if (Math.abs((p.x - d.x) * d.nx + (p.z - d.z) * d.nz) < 5 && Math.hypot((p.x - d.x) * d.nz - (p.z - d.z) * d.nx, p.y + 2 - d.y) < 22 * d.size) in_.add('a portal at ' + [d.x, d.z].map(Math.round));
+      if (i) step = Math.max(step, Math.abs(p.y - way[i - 1].p.y));
+    });
+    return { bad: [...in_], air: stops.slice(0, -2).filter(k => !way[k].firm).length, step };
+  });
+  check(!way.bad.length && !way.air && way.step < 5, 'its way is clear, without a jolt, and it waits on grass ' + JSON.stringify(way));
+  // let out and left alone, it goes back in and the glass closes
+  const again = await page.evaluate(() => {
+    const st = game.home.stray,
+      p = game.skiff.pos,
+      o = [];
+    p.copy(st.mirror.group.position);
+    game.tick(1 / 60);
+    o.push(st.mood, st.mirror.whole);
+    for (let i = 0; i < 60 * 40 && st.mood !== 'glass'; i++) (p.set(0, 60, 250), game.skiff.vel.set(0, 0, 0), game.tick(1 / 60));
+    for (let i = 0; i < 150; i++) game.tick(1 / 60);
+    o.push(st.mood, st.mirror.whole);
+    p.set(6, 60, -196);
+    return o.join();
+  });
+  check(again === 'run,false,glass,true', 'touching the glass lets it out, and left alone it is caught again: ' + again);
+  // after it: it runs, and it does not lose a ship that only steers at it
+  const chase = await page.evaluate(() => {
+    const st = game.home.stray,
+      moods = [];
+    let t = 0,
+      far = 0;
+    for (; t < 180 * 60 && st.mood !== 'gone'; t++) {
+      if (moods.at(-1) !== st.mood) moods.push(st.mood);
+      toward(st.pos, 'keys', 1);
+      game.tick(1 / 60);
+      if (st.mood === 'run') far = Math.max(far, st.pos.distanceTo(game.skiff.pos));
+    }
+    return { moods: [...new Set(moods)].join(), sec: t / 60, far };
+  });
+  s = await at(page);
+  check(s.mood === 'gone' && s.levels.crack === true && chase.sec > 15 && chase.sec < 120, `following it takes ${chase.sec.toFixed(0)} s, it is never more than ${chase.far.toFixed(0)} away, and it breaks the sky (${chase.moods})`);
+  await shot(page, 'fox-crack');
+  await page.reload();
+  await page.waitForFunction(() => window.game);
+  await page.evaluate(pilot);
+  await page.evaluate(() => (game.menu.hangar(), game.goHome()));
+  await run(page, 10);
+  check(await page.evaluate(() => game.home.stray.crack.open && game.home.stray.mood === 'gone'), 'the hole is still there after the page is opened again');
+  await page.evaluate(() => {
+    const c = game.home.stray.crack.group.position;
+    game.skiff.pos.set(c.x * 0.8, c.y - 6, c.z * 0.8);
+    for (let i = 0; i < 1200 && game.stage === 'home'; i++) (toward(c, 'keys', 1), game.tick(1 / 60));
+  });
+  await run(page, 20);
+  s = await at(page);
+  check(s.stage === 'wood' && s.state === 'PLAYING' && (await text(page, 'goal')) === 'Fly to the fox in the clearing', 'and flying through it leads to the wood');
+  await shot(page, 'fox-wood');
+  await page.keyboard.press('Escape');
+  await run(page, 1);
+  check(/the fox will be waiting/.test(await text(page, 'pauseSay')) && (await page.isVisible('#leave1')), 'pausing there offers the way home');
+  await page.click('#resume');
+  let r = await duel(page, 'keys');
+  // the pilot is not a good one, so it may start over
+  for (let i = 0; i < 3 && !r.won && r.over; i++) {
+    await page.click('#again2');
+    r = await duel(page, 'keys');
+  }
+  check(r.won && r.sec > 75 && r.sec < 300 && !r.rock, `mouse and keys win in ${r.sec.toFixed(0)} s with ${r.hull} hull, and never inside the rock (${r.rock})`);
+  s = await at(page);
+  const said = await text(page, 'sSay');
+  check(/You won the Shard/.test(said) && s.levels.beaten.includes('foxwood') && s.levels.times.foxwood > 75, 'which wins the Shard and sets a time: ' + said);
+  await shot(page, 'fox-won');
+  await page.click('#fly');
+  await run(page, 40);
+  s = await at(page);
+  check(s.stage === 'home' && s.mood === 'friend' && s.parked.includes('shard') && (await page.evaluate(() => game.home.stray.crack.open && !game.world.wood.on)), `home again, the fox has come along and the Shard is on its stand (${JSON.stringify(s)})`);
+  const out = await page.evaluate(() => game.skiff.pos.distanceTo(game.home.stray.crack.group.position));
+  check(out < 90, `coming out of the hole it went in by (${out.toFixed(0)} away)`);
+  await shot(page, 'fox-friend');
+  // the map outside the wood is as it was
+  await page.evaluate(() => (game.toTitle(), game.pick('shard'), game.start()));
+  await run(page, 60);
+  s = await at(page);
+  check(s.stage === 'canyon' && (await page.evaluate(() => game.world.floor(0, 0) < 60 && game.world.trees.length > 0 && game.crystals.left > 0 && !document.getElementById('boss').classList.contains('three'))), 'and Skyhenge plays as before, in the Shard');
+  check(!errors.length, 'fox: no errors ' + errors.join(' | '));
+  await context.close();
+};
+/** Only the fight, in another pair of hands or another ship. */
+const fight = async (browser, url, hands, ship, size) => {
+  const name = `${ship} with ${hands}`,
+    { page, context, errors } = await openGame(browser, url, { ...size, phone: hands === 'thumbs', seed: SEED, before: `localStorage.setItem('skyhenge-levels', '${HOME}')` });
+  await page.evaluate(pilot);
+  const set = hands === 'pad' ? await controller(page) : null;
+  if (set) await set();
+  await page.evaluate(([k, thumbs]) => (game.touch.setMode(thumbs, false), game.pick(k), game.intoWood()), [ship, hands === 'thumbs']);
+  let r = await duel(page, hands),
+    lives = 1;
+  for (; !r.won && r.over && lives < 4; lives++) {
+    if (await page.isVisible('#carry')) await page.click('#carry');
+    else await page.click('#again2');
+    r = await duel(page, hands);
+  }
+  check(r.won && r.sec < 300, `${name}: wins in ${r.sec.toFixed(0)} s with ${r.hull} hull left, on try ${lives}`);
+  await shot(page, `fox-won-${hands}-${ship}`);
+  check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
+  await context.close();
+};
+const loss = async (browser, url) => {
+  const { page, context, errors } = await openGame(browser, url, { w: 844, h: 390, phone: true, seed: SEED, before: `localStorage.setItem('skyhenge-levels', '${HOME}')` });
+  const lose = () =>
+    page.evaluate(() => {
+      for (let i = 0; i < 30; i++) game.tick(1 / 60);
+      game.skiff.safe = 0;
+      game.skiff.damage(9999, 1, 0);
+      for (let i = 0; i < 400 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    });
+  await page.evaluate(() => game.intoWood());
+  // nothing hurts it before it has begun to play
+  const early = await page.evaluate(() => {
+    const was = game.fox.hp;
+    for (let i = 0; i < 20; i++) (game.fox.hurt(game.fox.targets[0], 50, true), game.tick(1 / 60));
+    return was - game.fox.hp;
+  });
+  check(early < 1000 / 3 / 2, `it can not be beaten before it has begun (${early.toFixed(0)} of 1000)`);
+  await lose();
+  check((await text(page, 'sHead')) === 'Skiff lost' && !(await page.isVisible('#carry')), 'a loss in the first part starts over');
+  await page.evaluate(() => game.intoWood(1));
+  await lose();
+  check(/with 6 tails left/.test(await text(page, 'carry')), 'a loss after its first three tails can go on from there: ' + (await text(page, 'carry')));
+  await shot(page, 'fox-lost');
+  await page.click('#carry');
+  await run(page, 20);
+  const s = await page.evaluate(() => ({ act: game.fox.act, left: game.fox.left, hull: game.skiff.hull === game.skiff.st.hull, on: game.state }));
+  check(s.act === 1 && s.left === 2 && s.hull && s.on === 'PLAYING', `with those tails and a whole ship ${JSON.stringify(s)}`);
+  // won that way it still wins the Shard, but no time
+  await page.evaluate(() => {
+    game.caught();
+    for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+  });
+  const l = (await at(page)).levels;
+  check(l.beaten.includes('foxwood') && !l.times.foxwood, 'a win from there counts, without a time');
+  check(!errors.length, 'loss: no errors ' + errors.join(' | '));
+  await context.close();
+};
+
+export default async ({ browser, url }) => {
+  const wide = { w: 480, h: 270 };
+  if (SHIPS) return Promise.all(SHIPS.map(k => fight(browser, url, 'keys', k, wide)));
+  await Promise.all([whole(browser, url), loss(browser, url), fight(browser, url, 'thumbs', 'phantom', { w: 390, h: 660 }), fight(browser, url, 'pad', 'orrery', wide)]);
+};
