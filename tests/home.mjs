@@ -322,7 +322,7 @@ export default async ({ browser, url }) => {
           w.gates.map(g => [g.ring, g.rot].map(p => !p || p.visible)),
           w.airways.loose.seen.map(m => m.visible),
           w.airways.loose.hits.map(h => h.c.top),
-          w.water.list.length,
+          w.water.list.map(f => [f.x, f.z]),
           w.distant.visible,
           w.drafts.map(d => w.draftAt(d.x, 60, d.z)),
           w.islands.map(o => [w.ground(o.x, o.z, o.base + 40), w.solid(o.x, o.base - 3, o.z)]),
@@ -344,7 +344,7 @@ export default async ({ browser, url }) => {
   });
   check(back, 'and a run finds all of it back in its place');
   check(!quiet.seen && !quiet.wind && !quiet.hit, 'home puts away the rings, gates, hanging rocks, wind and the islands in front of the portals, for the eye and for the ship ' + JSON.stringify(quiet));
-  check(quiet.falls === '2,3,4,5,7' && !quiet.wet && quiet.ruins > 4, 'and keeps some water, clear of the portals, and the old stones ' + JSON.stringify(quiet));
+  check(quiet.falls === '2,2,3,3,4,4,5,7' && !quiet.wet && quiet.ruins > 4, 'and has some water, clear of the portals, and old stones ' + JSON.stringify(quiet));
   // with no wind to ride, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {

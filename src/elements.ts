@@ -150,6 +150,8 @@ export class Falls {
   private readonly spray: THREE.InstancedBufferGeometry;
   /** How many puffs of spray there are up to the end of each. */
   private readonly puffs: number[] = [];
+  /** Every puff of it: where, and whether it is at the foot. */
+  private readonly mist: { at: Float32Array; foot: Float32Array };
   private readonly cut = Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, -999, -999));
   private readonly shut: number[] = new Array(CUTS).fill(0);
   private readonly cuts: Cut[] = Array.from({ length: CUTS }, () => ({ held: false, topV: 0, bottomV: 0 }));
@@ -219,21 +221,28 @@ export class Falls {
     }
     const quad = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2, 2) as unknown as THREE.InstancedBufferGeometry);
     quad.instanceCount = foot.length;
-    quad.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
-    quad.setAttribute('aFoot', new THREE.InstancedBufferAttribute(new Float32Array(foot), 1));
+    this.mist = { at: new Float32Array(at), foot: new Float32Array(foot) };
+    quad.setAttribute('aAt', new THREE.InstancedBufferAttribute(this.mist.at.slice(), 4));
+    quad.setAttribute('aFoot', new THREE.InstancedBufferAttribute(this.mist.foot.slice(), 1));
     this.spray = quad;
     const spray = new THREE.Mesh(quad, sprayMaterial());
     spray.frustumCulled = false;
     spray.renderOrder = 2;
     scene.add(spray);
   }
-  /** Lets only the first `n` of them run. */
-  few(n: number) {
-    n = Math.min(n, this.every.length);
-    this.list = this.every.slice(0, n);
-    this.sheets.geometry.setDrawRange(0, n * (RIVER.rows + DROP_ROWS) * (ACROSS - 1) * 6);
-    this.spray.instanceCount = n ? this.puffs[n - 1] : 0;
-    return n;
+  /** Lets only some of them run, those from `from` up to `to`. */
+  show(from: number, to = this.every.length) {
+    this.list = this.every.slice(from, to);
+    const each = (RIVER.rows + DROP_ROWS) * (ACROSS - 1) * 6,
+      first = from ? this.puffs[from - 1] : 0;
+    this.sheets.geometry.setDrawRange(from * each, (to - from) * each);
+    this.spray.instanceCount = (to ? this.puffs[to - 1] : 0) - first;
+    // copies are always drawn from the first on, so theirs are moved there
+    for (const [name, all, size] of [['aAt', this.mist.at, 4], ['aFoot', this.mist.foot, 1]] as const) {
+      const a = this.spray.attributes[name] as THREE.InstancedBufferAttribute;
+      (a.array as Float32Array).set(all.subarray(first * size));
+      a.needsUpdate = true;
+    }
   }
   /** The waterfall whose water is at a point, if there is one. */
   at(p: THREE.Vector3, pad = 0): Waterfall | null {

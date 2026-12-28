@@ -329,8 +329,10 @@ told is out in about a minute and a half.
   or you would run into things you can't see. The map is not changed: a run gets all of it back, which the `home` test checks. Every ship climbs to the highest
   portal in a few seconds without wind. Anything new that belongs to a run and shows above the clouds should go through `calm` too.
 - **But home is a place, not a menu.** With everything put away it was empty. What stands on an island or runs off it stays: the trees, the old stones, and
-  the falls off to the sides (`CALM.falls`), as long as nothing is in line with a portal from where you come in. A few low islands a long way off
-  (`CALM.far`) are there only at home, for depth. The island you come in over has no ruins, since they would stand right beside the ship.
+  the falls off to the sides (`CALM.falls`), as long as nothing is in line with a portal from where you come in. Most of that is out of the first view, so
+  home has some of its own that a run does not (`dressHome`): arcades and trees to either side of the portals, falls on the sides you see
+  (`CALM.more`), and a few low islands a long way off for depth (`CALM.far`). They are solid at home and gone in a run. Judge any change here from where you come in,
+  next to a picture of how it was. The island you come in over keeps none of its own ruins, since they would stand right beside the ship.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.

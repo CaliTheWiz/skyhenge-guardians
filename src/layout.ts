@@ -58,15 +58,21 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
 /** Home, by island. `gone` are the empty ones that would hang in front of the portals, and are put away. From the `bare` one, where you come in, the
     ruins are taken, or they would stand right beside the ship. `falls` are those whose water still runs:
-    off to the sides, behind or beside a portal and never across one. `far` are islands that are only there at home, low and a long way off, to
+    off to the sides, behind or beside a portal and never across one. `more` run only at home, by island and the side they run off,
+    where they can be seen from where you come in. `far` are islands that are only there at home, low and a long way off, to
     give the empty air some depth: x, z, height of the top, radius. None is in line with a portal from where you come in, and nobody can get to them. */
 export const CALM = {
   gone: [9, 10, 11, 14],
   bare: [1],
   falls: [2, 3, 4, 5, 7],
+  more: [
+    [2, -0.3],
+    [3, 3.44],
+    [4, 0.17],
+  ],
   far: [
-    [-272, -318, 6, 34],
-    [284, -306, -2, 40],
+    [-276, -336, 14, 48],
+    [292, -330, 6, 52],
     [-430, -70, 8, 40],
     [436, -90, 34, 38],
   ],

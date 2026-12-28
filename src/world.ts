@@ -250,7 +250,7 @@ export const isleOf = (g: THREE.BufferGeometry, i: number) =>
 /** Whether home has put away what does not belong there. */
 const HUSH = { on: false };
 /** Fixed scenery sharing one material: a single multi-draw that still skips whatever is off screen. `away` names the pieces home puts away. */
-export function staticBatch(scene: THREE.Scene, geos: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean, away: (g: THREE.BufferGeometry) => boolean = () => false) {
+export function staticBatch(scene: THREE.Object3D, geos: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean, away: (g: THREE.BufferGeometry) => boolean = () => false) {
   const m = new THREE.BatchedMesh(
     geos.length,
     geos.reduce((s, g) => s + g.attributes.position.count, 0),
@@ -577,8 +577,11 @@ export class WorldBuilder {
   /** What stands on each island that home puts away: its stones, and on the islands that go altogether its trees. */
   private readonly loose = new Set<Collider | Tree>();
   /** Everything solid, while part of it is put away. */
-  /** Low islands a long way off, there only at home. */
-  private distant!: THREE.Mesh;
+  /** What is there only at home: low islands a long way off, and more to see on the near ones, with what of that is solid. */
+  private readonly distant = new THREE.Group();
+  private own: { colliders: Collider[]; trees: Tree[] } = { colliders: [], trees: [] };
+  /** Which of the falls run at home: all before the second number. A run has all from the first on. */
+  private shown = [0, 0];
   private kept: { colliders: Collider[]; trees: Tree[] } | null = null;
   readonly drafts: Draft[];
   /** Where the Dragon lands and climbs. */
@@ -1243,8 +1246,8 @@ export class WorldBuilder {
     this.land = on ? this.islands.filter((_, i) => !CALM.gone.some(k => k === i)) : this.islands;
     if (on) {
       this.kept = { colliders: [...this.colliders], trees: [...this.trees] };
-      this.colliders.splice(0, Infinity, ...this.kept.colliders.filter(c => !this.loose.has(c)));
-      this.trees.splice(0, Infinity, ...this.kept.trees.filter(t => !this.loose.has(t)));
+      this.colliders.splice(0, Infinity, ...this.kept.colliders.filter(c => !this.loose.has(c)), ...this.own.colliders);
+      this.trees.splice(0, Infinity, ...this.kept.trees.filter(t => !this.loose.has(t)), ...this.own.trees);
     } else if (this.kept) {
       this.colliders.splice(0, Infinity, ...this.kept.colliders);
       this.trees.splice(0, Infinity, ...this.kept.trees);
@@ -1253,8 +1256,8 @@ export class WorldBuilder {
     for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
-    const run = this.water.few(on ? CALM.falls.length : this.falls.length);
-    this.falls.forEach((f, i) => this.feet[i].set(i < run ? f.x : 1e5, f.z));
+    this.water.show(on ? 0 : this.shown[0], on ? this.shown[1] : undefined);
+    this.feet.forEach((q, i) => q.set(this.water.list[i]?.x ?? 1e5, this.water.list[i]?.z ?? 1e5));
     this.distant.visible = on;
   }
   /** Home has put the rest away. */
@@ -2154,7 +2157,7 @@ export class WorldBuilder {
         h.add(box(2.4, up, 2.4), M(x + (k - 1.5) * 7, y + r * 0.1 + up / 2, z + (rnd() - 0.5) * 6), 0xd2b795, { ao: 0.2, rough: 0.2 });
       }
     }
-    this.distant = new THREE.Mesh(h.build(), this.stoneMat);
+    this.distant.add(new THREE.Mesh(h.build(), this.stoneMat));
     this.distant.visible = false;
     this.scene.add(this.distant);
   }
@@ -2251,8 +2254,7 @@ export class WorldBuilder {
     // none runs off the island in the crater, and one that would come down on the volcano or in an opening runs off its island on
     // another side, the nearest that is clear. It is turned here, not in planFalls, because the keepouts there decide where everything
     // else on the map goes
-    this.falls = this.falls.filter(f => f.isl !== this.islands[0]).map(f => {
-      const clear = (a: number) => {
+    const clear = (f: Waterfall, a: number): Waterfall | null => {
         const c = Math.cos(a),
           s = Math.sin(a),
           R = this.radiusAt(f.isl, a),
@@ -2266,24 +2268,101 @@ export class WorldBuilder {
           if (this.colliders.some(q => near(q.low) && len(q.x - px, q.z - pz) < q.r + 3) || this.trees.some(t => near(t.low) && len(t.x - px, t.z - pz) < 3.5)) return null;
         }
         return { ...f, a, R, c, s, x, z };
+      },
+      turned = (f: Waterfall, from = 1) => {
+        for (let k = from; k < 60; k++) for (const way of [1, -1]) {
+          const g = clear(f, f.a + (way * k * Math.PI) / 60);
+          if (g) return g;
+        }
+        return f;
       };
-      if (len(DRAFT.x - f.x, DRAFT.z - f.z) > 134 && !this.wells.some(w => w.z > 0 && len(w.x - f.x, w.y - f.z) < w.z)) return f;
-      for (let k = 1; k < 60; k++) for (const way of [1, -1]) {
-        const g = clear(f.a + (way * k * Math.PI) / 60);
-        if (g) return g;
-      }
-      return f;
-    });
+    this.falls = this.falls
+      .filter(f => f.isl !== this.islands[0])
+      .map(f => (len(DRAFT.x - f.x, DRAFT.z - f.z) > 134 && !this.wells.some(w => w.z > 0 && len(w.x - f.x, w.y - f.z) < w.z) ? f : turned(f)));
+    let more = CALM.more.map(([i, a]) => turned({ ...this.falls.find(f => f.isl === this.islands[i])!, a }, 0));
     // where the volcano is in the way whichever side it runs off, it comes down on its flank
-    this.falls = this.falls.map(f => {
+    const land = (f: Waterfall) => {
       const y = this.peak.height(f.x, f.z);
       return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
-    });
-    // those that run at home come first (Falls.few)
+    };
+    this.falls = this.falls.map(land);
+    more = more.map(land);
+    // first those that only run at home, then those that run there too, then the rest (Falls.show)
     const home = (f: Waterfall) => +!CALM.falls.some(k => f.isl === this.islands[k]);
     this.falls.sort((a, b) => home(a) - home(b));
     this.feet.forEach((q, i) => (this.falls[i] ? q.set(this.falls[i].x, this.falls[i].z) : q.set(1e4, 1e4)));
-    this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
+    this.dressHome([...more, ...this.falls]);
+    this.shown = [more.length, more.length + CALM.falls.length];
+    this.water = new Falls(this.scene, [...more, ...this.falls], (isl, x, z) => this.islandHeight(isl, x, z));
+  }
+  /** What stands on the islands only at home, where it can be seen from where you come in: worn arcades to either side of the portals, and
+      more trees. A run is measured against the clock and doesn't need them. `falls` are the streams to keep clear of. */
+  private dressHome(falls: readonly Waterfall[]) {
+    const own = this.rng,
+      rng = (this.rng = seeded(4096)),
+      from = { stones: this.colliders.length, trees: this.trees.length },
+      made: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []];
+    for (const i of [1, 2, 3, 4, 5, 6, 7, 12, 13, 15, 16]) {
+      const isl = this.islands[i],
+        front = Math.atan2(PORCH.z + 10 - isl.z, PORCH.x - isl.x),
+        b = new GeoBatch(rng, 0.03),
+        leaf = new GeoBatch(rng, 0.03),
+        ok = (x: number, z: number, r: number) =>
+          !this.inTheWay(i, x, z, r) &&
+          !this.colliders.some(c => Math.abs(c.low - isl.base) < 14 && len(c.x - x, c.z - z) < c.r + r + 1) &&
+          !this.trees.some(t => Math.abs(t.low - isl.base) < 14 && len(t.x - x, t.z - z) < r + 1.5) &&
+          !falls.some(f => f.isl === isl && (x - isl.x) * f.c + (z - isl.z) * f.s > 0 && Math.abs((z - isl.z) * f.c - (x - isl.x) * f.s) < r + 4);
+      this.on = isl;
+      b.patina = true;
+      leaf.round = 0.07;
+      for (const side of [1, -1]) {
+        let prev: [number, number, number] | null = null;
+        for (let k = 0; k < 4; k++) {
+          // where you come in they stand ahead of you, at the edges of the view
+          const a = i === 1 ? -Math.PI / 2 + side * (0.95 + k * 0.24) : front + side * (1.05 + k * (7.4 / isl.R)),
+            d = this.radiusAt(isl, a) * 0.82,
+            x = isl.x + Math.cos(a) * d,
+            z = isl.z + Math.sin(a) * d,
+            broken = rng() < 0.3;
+          if (!ok(x, z, 2.4)) {
+            prev = null;
+            continue;
+          }
+          const y = this.column(b, x, z, broken ? 4 + rng() * 3 : 10.5, 1.1, broken);
+          if (prev && !broken && Math.abs(y - prev[1]) < 2.4) {
+            const dx = x - prev[0],
+              dz = z - prev[2],
+              L = len(dx, dz);
+            b.add(box(L + 1.8, 1.5, 2.4), M((x + prev[0]) / 2, (y + prev[1]) / 2 + 0.6, (z + prev[2]) / 2, 0, -Math.atan2(dz, dx), Math.atan2(y - prev[1], L)), this.stone(), {
+              rough: 0.16,
+              moss: 0.8,
+            });
+          }
+          prev = broken ? null : [x, y, z];
+        }
+      }
+      for (let k = 0, grown = 0; k < 60 && grown < (isl.kind === 'sky' ? 7 : 14); k++) {
+        const a = front + (rng() - 0.5) * 4.6,
+          d = this.radiusAt(isl, a) * (0.5 + rng() * 0.38),
+          x = isl.x + Math.cos(a) * d,
+          z = isl.z + Math.sin(a) * d;
+        if (i === 1 && Math.abs(x - PORCH.x) < 15) continue;
+        if (!ok(x, z, 1.8)) continue;
+        this.cypress(leaf, x, z, 8 + rng() * 6.5);
+        grown++;
+      }
+      for (const [batch, mat] of [[b, this.ruinMat], [leaf, this.leafMat]] as const) {
+        if (!batch.pos.length) continue;
+        const g = batch.build();
+        isleOf(g, i);
+        made[mat === this.leafMat ? 1 : 0].push(g);
+      }
+    }
+    this.on = null;
+    staticBatch(this.distant, made[0], this.ruinMat, true);
+    staticBatch(this.distant, made[1], this.leafMat, true);
+    this.own = { colliders: this.colliders.splice(from.stones), trees: this.trees.splice(from.trees) };
+    this.rng = own;
   }
   /** Vents out in the lava and along its edge, clear of the roosts, the ring lanes, the wind columns, the shelves and everything there is to fight. */
   vents() {
