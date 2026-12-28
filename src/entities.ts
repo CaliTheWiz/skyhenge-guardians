@@ -492,10 +492,8 @@ export class PlayerSkiff {
     const b = (this.body = this.hullOf(kind, skin));
     for (const h of [...Object.values(this.bodies), ...this.relics.values()]) h.group.visible = h === b;
     b.dress();
-    this.hues.forEach((c, i) => {
-      c.setHex(this.st.trail[skin][i]);
-      this.lit[i].copy(c).multiplyScalar(3 / Math.max(c.r, c.g, c.b));
-    });
+    this.skin = skin;
+    this.gild(false);
     if (kind === 'phantom') {
       // the decoy a blink leaves behind looks like whatever is being flown
       this.decoy.geometry.dispose();
@@ -511,6 +509,16 @@ export class PlayerSkiff {
     this.film.emissive.copy(this.gem.emissive).multiplyScalar(3);
     this.arcU.uCell.value = this.st.cell;
     this.hull = this.st.hull;
+  }
+  private skin: Skin = 'craft';
+  private golden = false;
+  /** What it leaves behind it: gold, or the colours of the hull again. */
+  gild(on = true) {
+    this.golden = on;
+    this.hues.forEach((c, i) => {
+      c.setHex(on ? [0xffc13a, 0xd06a10][i] : this.st.trail[this.skin][i]);
+      this.lit[i].copy(c).multiplyScalar(3 / Math.max(c.r, c.g, c.b));
+    });
   }
   /** Changing ships in the air: the way it was going is kept, and everything that belongs to the ship starts fresh. */
   board() {
@@ -1269,9 +1277,10 @@ export class PlayerSkiff {
   }
   /** The ribbons behind it, in the colours of the hull. A boost lays them wider and more solid, and Flow makes them brighter. */
   trail(dt: number, cam: THREE.Vector3) {
-    const solid = this.dead ? 0 : Math.min(0.92, smooth(6, 44, this.speed) * 0.5 + this.boostVis * 0.4 + this.driftVis * 0.25),
-      bright = 1.12 + clamp((this.flow - 1) / 7, 0, 1) * 0.6 + this.boostVis * 0.15;
-    for (let i = 0; i < 2; i++) this.trails[i].update(dt, this.vent[i], solid, bright, 1 + this.boostVis * 0.5, cam);
+    const rich = +this.golden,
+      solid = this.dead ? 0 : Math.min(0.92, smooth(6, 44, this.speed) * (0.5 + rich * 0.4) + this.boostVis * 0.4 + this.driftVis * 0.25),
+      bright = 1.12 + rich * 0.16 + clamp((this.flow - 1) / 7, 0, 1) * 0.6 + this.boostVis * 0.15;
+    for (let i = 0; i < 2; i++) this.trails[i].update(dt, this.vent[i], solid, bright, 1 + rich * 0.9 + this.boostVis * 0.5, cam);
   }
   /** Damage you can see: smoke from the vents below 30%, with sparks jumping off the hull. */
   distress(dt: number) {

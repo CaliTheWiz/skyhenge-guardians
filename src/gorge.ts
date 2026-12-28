@@ -384,6 +384,21 @@ export class Gorge {
   private readonly cells = new Map<number, Mark[]>();
 
   /** What stands about in the desert and stops a ship: round, and so high. In the world's own numbers. */
+  /** The hull of the first racer, which can be flown through: a vault along the course, `r` wide inside. secrets.ts builds it. */
+  readonly hulk = { s: -1150, a: -40, turn: 0.12, half: 46, r: (u: number) => 15 + 5.5 * Math.cos((u / 46) * 1.45), x: 1e6, y: 0, z: 1e6, yaw: 0 };
+  /** Round places that nothing else may grow in. */
+  readonly kept: readonly (readonly [s: number, a: number, r: number])[] = [
+    [-1330, 34, 42],
+    [-1150, -40, 78],
+    [-1078, -70, 30],
+  ];
+  /** Whether a spot is in one of them. */
+  taken(x: number, z: number, pad = 0) {
+    return this.kept.some(([s, a, r]) => {
+      const o = this.place(s, a, 0, _at);
+      return (o.x - x) ** 2 + (o.z - z) ** 2 < (r + pad) ** 2;
+    });
+  }
   readonly blocks: { readonly x: number; readonly z: number; readonly r: number; readonly top: number }[] = [];
   /** How far past the banks a ship can go, to the right and to the left, along the main line. */
   private readonly out: readonly [Float32Array, Float32Array];
@@ -895,6 +910,7 @@ export class Gorge {
   }
   /** The camera goes through the same opening as the ship, instead of through the stone round it. */
   lens(p: THREE.Vector3) {
+    if (this.nave > 0) this.dome(p);
     const q = this.gone;
     if (!q) return;
     const L = q.lane,
@@ -912,6 +928,23 @@ export class Gorge {
     p.x += Math.cos(c.yaw) * da;
     p.z -= Math.sin(c.yaw) * da;
     p.y += (clamp(b, Math.max(b0, 0) + 1.2, b1 - 1.2) - b) * k;
+  }
+  /** Under the vault of the old hull, and for a moment after the ship is out of it. */
+  private nave = 0;
+  private dome(p: THREE.Vector3) {
+    const h = this.hulk,
+      dx = p.x - h.x,
+      dz = p.z - h.z,
+      u = dx * Math.sin(h.yaw) + dz * Math.cos(h.yaw),
+      d = Math.hypot(dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw), p.y - h.y),
+      k = smooth(h.half + 14, h.half + 2, Math.abs(u)) * smooth(0, 0.4, this.nave),
+      over = d - h.r(clamp(u, -h.half, h.half)) + 2.4;
+    if (over <= 0 || !k) return;
+    const w = (dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw)) / d,
+      go = -over * k;
+    p.x += w * go * Math.cos(h.yaw);
+    p.z -= w * go * Math.sin(h.yaw);
+    p.y += ((p.y - h.y) / d) * go;
   }
   /** Turns the hull along with it. Gives how far the path still holds the ship, which is until it is out of the wall. */
   private turning(q: Thread, k: PlayerSkiff, at: number) {
@@ -1216,6 +1249,8 @@ export class Gorge {
     const o = L.at(at);
     p.set(o.x + Math.cos(o.yaw) * a, o.y + b, o.z - Math.sin(o.yaw) * a);
     v.set(-S * go + C * va, vb, -C * go - S * va);
+    this.nave -= dt;
+    if (main && at < -1000 && !k.phased) this.vault(p, v, dt);
     if (main && !k.phased)
       for (const q of this.blocks) {
         const dx = p.x - q.x,
@@ -1254,6 +1289,35 @@ export class Gorge {
   /** How far along the line it is on the ship is. */
   get along() {
     return this.u;
+  }
+  /** The old hull keeps a ship on the side of its planks that it is on. */
+  private vault(p: THREE.Vector3, v: THREE.Vector3, dt: number) {
+    const h = this.hulk,
+      S = Math.sin(h.yaw),
+      C = Math.cos(h.yaw),
+      dx = p.x - h.x,
+      dz = p.z - h.z,
+      u = dx * S + dz * C;
+    if (Math.abs(u) > h.half + 9) return;
+    const w = dx * C - dz * S,
+      y = p.y - h.y,
+      d = Math.hypot(w, y) || 1,
+      r = h.r(u),
+      lo = r - HULL - 0.4,
+      hi = r + 4 + HULL;
+    if (d < lo + 1) this.nave = 0.7;
+    if (d < lo || d > hi || Math.abs(u) > h.half + 1) return;
+    const to = d < (lo + hi) / 2 ? lo : hi,
+      go = clamp(to - d, -70 * dt, 70 * dt) / d,
+      into = ((v.x * C - v.z * S) * w + v.y * y) / d;
+    p.x += w * go * C;
+    p.z -= w * go * S;
+    p.y += y * go;
+    if (into * (to - d) >= 0) return;
+    if (Math.abs(into) > 26) this.bump = 'stone';
+    v.x -= ((into * w) / d) * C;
+    v.z += ((into * w) / d) * S;
+    v.y -= (into * y) / d;
   }
   /** Puts the ship's place somewhere else, for the start and for tests. */
   jump(s: number, lane = this.main) {

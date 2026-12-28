@@ -5,11 +5,11 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { START } from './gorge';
+import { FIRST, LAST, START } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, voidMaterial } from './titan';
-import { GeoBatch, M, PropBatch } from './world';
+import { GeoBatch, M, PropBatch, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
 import type { GameManager } from './main';
@@ -21,7 +21,7 @@ import type { Prop, VFXPool } from './world';
     presses on, so that there is always somebody to race: `rubber` is how much, in metres a second for each metre, from `lead` metres in
     front of you, each its own, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still, and
     near the gate none of them waits as much as before. */
-const RAIDER = { pace: [81, 86, 91], hp: 20, spin: 2, lives: 3, lead: [12, 27, 44], rubber: 0.45, most: [-44, 21], r2: 24 } as const;
+const RAIDER = { pace: [81, 86, 91, 90], hp: 20, spin: 2, lives: 3, lead: [12, 27, 44, 20], rubber: 0.45, most: [-44, 21], r2: 24 } as const;
 const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
 const BURR = { from: 6000, n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
 const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
@@ -115,7 +115,7 @@ export class Raiders {
   ) {
     const obs = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, REGAL, null, 'mesh'),
       flesh = voidMaterial();
-    this.list = [0, 1, 2].map(i => this.build(i, obs, flesh));
+    this.list = [0, 1, 2, 3].map(i => this.build(i, obs, flesh));
     for (const r of this.list) {
       gorge.root.add(r.root);
       this.marks.push(r.mark);
@@ -190,6 +190,21 @@ export class Raiders {
         arc(b, 1.7, 0.6, 0.35, k > 0 ? -0.2 : Math.PI - 1.4, k > 0 ? 1.4 : Math.PI + 0.2, 0xffffff, { gold: 1, n: 8, taper: 0.9, mat: M(0, 0, 2, Math.PI / 2) }); // horns that nearly meet
         plate(b, [[-0.7, 0], [0.7, 0], [0.8, 1.6], [0, 2.5], [-0.8, 1.6]], M(k * 1.6, 0.1, -0.4, Math.PI / 2, 0, k * -1.5), { deep: 0.4, rim: 0.2, colour: REGALIA.stone });
       });
+    } else if (i === 3) {
+      // the one who overslept: an old vulture with a bald neck, odd wings and his bedding tied on behind
+      f.add(lump(0.95, 0.9, 2.3), M(0, 0, -0.2), 0);
+      plate(b, [[-1, -1.6], [1, -1.6], [1.15, 0.6], [0, 1.9], [-1.15, 0.6]], M(0, 0.75, -0.2, Math.PI / 2 - 0.08), { deep: 0.6, rim: 0.2, colour: REGALIA.plate });
+      for (let j = 0; j < 9; j++) plate(b, [[-0.34, 0], [0.34, 0], [0.4, 0.7], [0, 1.25], [-0.4, 0.7]], M(0, 0.35, 1.5, 0, 0, (j / 9) * TAU).multiply(M(0, 0.55, 0, -0.5)), { deep: 0.16, rim: 0.1, colour: j % 2 ? 0xd9c59a : 0xb8a27a }); // the ruff
+      b.add(cyl(0.3, 0.42, 1.9, 7), M(0, 0.35, 2.4, Math.PI / 2 + 0.25), REGALIA.stone, { jitter: 0.1 });
+      b.add(new THREE.IcosahedronGeometry(0.6, 1), M(0, 0.1, 3.4), REGALIA.lit);
+      b.add(new THREE.ConeGeometry(0.34, 1.7, 5), M(0, -0.25, 4.3, Math.PI / 2 + 0.5), 0xffffff, gilt);
+      side(k => {
+        // one wing is his own, and the other has been mended with whatever was lying about
+        for (let j = 0; j < 5; j++) if (k < 0 || j !== 2) plate(b, [[-0.42, 0], [0.42, 0], [0.5, 2.4], [0, 3.6 - j * 0.3], [-0.5, 2.4]], M(k * 0.9, 0.2, 0.9 - j * 0.62, Math.PI / 2 - 0.08, 0, k * (-1.05 - j * 0.17)), { deep: 0.2, rim: 0.12, colour: k > 0 ? [0xb06a3c, 0xcfae7c, 0, 0x8c4a2e, 0xcfae7c][j] : j % 2 ? REGALIA.plate : REGALIA.lit });
+      });
+      b.add(cyl(0.55, 0.55, 2.6, 9), M(0, 1.45, -1.4, 0, 0, Math.PI / 2), 0x9c2f26, { jitter: 0.12 });
+      for (const x of [-0.8, 0.8]) b.add(cyl(0.6, 0.6, 0.18, 9), M(x, 1.45, -1.4, 0, 0, Math.PI / 2), 0xffffff, gilt);
+      b.add(new THREE.IcosahedronGeometry(0.42, 1), M(0.95, 0.9, -2.5), 0xb5653a);
     } else {
       f.add(lump(0.6, 0.6, 3.4), M(0, 0, -0.4), 0);
       for (let j = -2; j <= 2; j++) plate(b, [[-0.42, 0], [0.42, 0], [0.6, 1.4], [0, 2.7], [-0.6, 1.4]], M(j * 0.18, 0.1, 1.5, -0.35, 0, -j * 0.52), { deep: 0.22, rim: 0.15, colour: j % 2 ? REGALIA.plate : REGALIA.lit }); // the hood
@@ -205,6 +220,7 @@ export class Raiders {
         [2.6, 0.9, 0.3],
         [0.7, 0.5, 3],
         [0.25, 1.1, 0.6],
+        [2.3, 1.7, 0.35],
       ],
       flame = new THREE.Mesh(
         new THREE.ConeGeometry(0.75, 6, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -3),
@@ -229,6 +245,21 @@ export class Raiders {
     return new Raider(i, root, flame, glow);
   }
 
+  /** The fourth, who sleeps at his camp until somebody wakes him: see secrets.ts. */
+  get late() {
+    return this.list[3];
+  }
+  woken = false;
+  camp = { s: 0, a: 0, b: 0 };
+  /** How hard his ship shakes on its way up, 0 to 1. */
+  rattle = 0;
+  /** Seconds until his engine catches again: it dies on him just as the others go. */
+  private stall = 0;
+  private proud = 0;
+  /** How many there are to race. */
+  get many() {
+    return this.woken ? 4 : 3;
+  }
   /** Out over the stands, before anybody has lined up. */
   loose = false;
   /** Startled: they climb out of the way of what has just gone by under them. */
@@ -247,7 +278,7 @@ export class Raiders {
       o.b = 30 + i * 5 + Math.sin(u * 2) * 8 + this.shy * 26;
     } else {
       o.s = START + 12;
-      o.a = [-13, 13, 24][i];
+      o.a = [-13, 13, 24, -26][i];
       o.b = 8 + Math.sin(TIME.value * 2.3 + i) * 0.5;
     }
     return o;
@@ -257,8 +288,10 @@ export class Raiders {
     this.shy = 0;
     this.bold = false;
     this.next = this.cleared = 0;
+    this.stall = 2.1;
+    this.proud = this.rattle = 0;
     this.list.forEach((r, i) => {
-      Object.assign(r, this.wait(i));
+      Object.assign(r, i < 3 ? this.wait(i) : this.woken ? { s: START - 70, a: -26, b: 3 } : this.camp);
       r.turn = this.gorge.at(START).yaw;
       r.v = 0;
       r.hp = RAIDER.hp;
@@ -266,8 +299,8 @@ export class Raiders {
       r.spinT = r.slamT = -1;
       r.done = r.lean = r.hit = 0;
       r.wrecked = false;
-      r.slamRest = 12.5 + i * 1.5;
-      r.dropRest = 16 + i * 1.8;
+      r.slamRest = i < 3 ? 12.5 + i * 1.5 : 1e9; // he has enough to do as it is
+      r.dropRest = i < 3 ? 16 + i * 1.8 : 1e9;
       r.mark.alive = false; // nobody can be shot before the start
       r.root.visible = true;
     });
@@ -312,6 +345,31 @@ export class Raiders {
     fill(s, 1);
     s.kick(0.6);
   }
+  /** Where he wants to be before the race, in a hurry and all over the place: with you, and in front of you as often as not. When the
+      others line up he is still on his way, and then his engine dies. */
+  private fuss(r: Raider, dt: number) {
+    const g = this.gorge,
+      o = this.post0,
+      t = this.flown;
+    if (this.loose) {
+      const gap = r.s - g.s;
+      o.s = clamp(g.s + 16 + 62 * Math.sin(t * 0.7), FIRST + 40, START - 70);
+      o.a = clamp(g.a * 0.6 + Math.sin(t * 1.7) * 24, -60, 60);
+      o.b = 15 + Math.sin(t * 2.9) * 6;
+      if (Math.abs(gap) < 16 && Math.abs(o.a - g.a) < 13) o.a = g.a + (r.a > g.a ? 13 : -13);
+    } else {
+      o.s = START - 70;
+      o.a = -26;
+      o.b = r.s > START - 110 ? 3 + Math.sin(t * 31) * 0.12 : 12;
+    }
+    o.s = r.s + clamp((o.s - r.s) * 2.4, -70, 165) * dt;
+    return o;
+  }
+  /** Smoke from an engine that will not start. */
+  private cough(r: Raider, dt: number) {
+    const p = r.mark.pos;
+    if (Math.random() < dt * 22) this.fx.puff(p.x + rand(-1, 1), p.y + 1, p.z + rand(-1, 1), rand(-2, 2), rand(3, 8), rand(-2, 2), rand(0.7, 1.3), rand(0.8, 1.7), 0.16, 0.13, 0.16);
+  }
   private drive(r: Raider, dt: number, game: GameManager, racing: boolean) {
     const g = this.gorge,
       k = game.skiff,
@@ -321,8 +379,10 @@ export class Raiders {
     r.mark.hit = r.hit;
     if (!racing) {
       r.v = 0;
-      const o = this.wait(r.i);
-      r.s = damp(r.s, o.s, 2.6, dt);
+      const his = r.i === 3,
+        o = his ? this.fuss(r, dt) : this.wait(r.i);
+      if (his && !this.loose && r.s > START - 90) this.cough(r, dt);
+      r.s = his ? o.s : damp(r.s, o.s, 2.6, dt);
       r.a = damp(r.a, o.a, 2.6, dt);
       r.b = damp(r.b, o.b, 2.6, dt);
       // nose the way it flies, and down the course once it is there
@@ -332,6 +392,10 @@ export class Raiders {
         off = wrapAngle(to - r.turn);
       r.turn += off * (1 - Math.exp(-6 * dt));
       r.lean = damp(r.lean, clamp(off * -5, -0.9, 0.9), 5, dt);
+    } else if (r.i === 3 && this.stall > 0) {
+      this.stall -= dt;
+      r.v = this.stall > 0 ? 0 : 60;
+      this.cough(r, dt);
     } else if (r.spinT >= 0) {
       r.spinT += dt;
       r.v = damp(r.v, 20, 2.6, dt);
@@ -340,9 +404,21 @@ export class Raiders {
       this.fx.puff(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), 0, rand(1, 5), 0, rand(0.5, 1), rand(0.7, 1.5), 0.2, 0.12, 0.28);
     } else {
       const first = !this.bold && r.slamRest <= 0 && !g.aside && !this.list.some(q => !q.wrecked && q.spinT < 0 && q.slamRest <= 0 && Math.abs(q.s - g.s) < Math.abs(gap)),
-        want = RAIDER.pace[r.i] + clamp(((first ? 5 : RAIDER.lead[r.i] * lerp(1, 0.1, smooth(7000, 8500, r.s))) - gap) * RAIDER.rubber, RAIDER.most[0] * (1 - 0.5 * smooth(7500, 8200, r.s)), RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0) + (first && gap < 4 ? 18 : 0);
+        ahead = r.i === 3 && r.s > 7300 ? -46 : RAIDER.lead[r.i] * lerp(1, 0.1, smooth(7000, 8500, r.s)),
+        want = RAIDER.pace[r.i] + clamp(((first ? 5 : ahead) - gap) * RAIDER.rubber, RAIDER.most[0] * (1 - 0.5 * smooth(7500, 8200, r.s)), RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0) + (first && gap < 4 ? 18 : 0);
       r.v = damp(r.v, want, 2.2, dt);
       g.guide(r.s + r.v * 0.35, r.i, _g);
+      if (r.i === 3) {
+        // he gets past you, looks round to see whether you noticed, and that is as long as it lasts
+        _g.a += Math.sin(this.flown * 2.7) * 7;
+        _g.b += Math.sin(this.flown * 3.9) * 2.4;
+        this.proud = gap > 8 && gap < 90 ? this.proud + dt : 0;
+        if (this.proud > 2.6) {
+          this.proud = 0;
+          r.spinT = 0;
+          this.audio.sputter(r.mark.pos.x, r.mark.pos.z);
+        }
+      }
       if (first) _g.a = g.a + (Math.sign(r.a - g.a) || 1) * 15;
       let pull = 3.2;
       const da = g.a - r.a;
@@ -402,7 +478,7 @@ export class Raiders {
         }
       }
     }
-    r.s = Math.min(r.s + r.v * dt, g.long - 30 - r.i * 9);
+    r.s = Math.min(r.s + r.v * dt, LAST - 40 - r.i * 9);
     const at = r.mark.pos,
       wx = at.x,
       wy = at.y,
@@ -628,7 +704,23 @@ export class Raiders {
     this.flown += dt;
     const g = this.gorge,
       k = game.skiff;
-    for (const r of this.list) if (!r.wrecked) this.drive(r, dt, game, racing);
+    for (const r of this.list) {
+      if (r.i < 3 || this.woken) {
+        if (!r.wrecked) this.drive(r, dt, game, racing);
+        continue;
+      }
+      // asleep, with his ship on the sand beside him
+      const o = r.root,
+        c = g.at(this.camp.s),
+        q = this.rattle;
+      g.place(this.camp.s, this.camp.a, this.camp.b + q * 9, r.mark.pos);
+      r.b = this.camp.b + q * 9;
+      o.visible = g.s < -500;
+      o.position.copy(r.mark.pos);
+      o.rotation.set(-0.05 - q * 0.2 * Math.sin(TIME.value * 13), (r.turn = c.yaw) + Math.PI, 0.12 + q * 0.4 * Math.sin(TIME.value * 17));
+      r.flame.material.uniforms.uK.value = q * (0.4 + Math.random());
+      r.flame.scale.z = 0.1 + q;
+    }
     if (racing && !over && this.next < WAVES.length && g.s > WAVES[this.next][0]) {
       const [, kind] = WAVES[this.next++];
       if (!g.aside) this.call(kind);

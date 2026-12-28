@@ -312,7 +312,7 @@ export class Wastes {
           r = 14 + rng() * 20 + far * 0.09,
           tall = 26 + rng() * 60 + far * 0.12;
         g.place(s, k * far, 0, p);
-        if (!g.clear(p.x, p.z, r * 1.6 + 8) || done.some(([x, z, q]) => (x - p.x) ** 2 + (z - p.z) ** 2 < (q + r) ** 2 * 1.3)) continue;
+        if (!g.clear(p.x, p.z, r * 1.6 + 8) || g.taken(p.x, p.z, r * 1.5) || done.some(([x, z, q]) => (x - p.x) ** 2 + (z - p.z) ** 2 < (q + r) ** 2 * 1.3)) continue;
         done.push([p.x, p.z, r]);
         make(p.x, p.z, r, tall, s);
         g.blocks.push({ x: p.x, z: p.z, r: r * 1.12, top: g.land(p.x, p.z) + tall }, { x: p.x, z: p.z, r: r * 1.3, top: g.land(p.x, p.z) + tall * 0.2 });
@@ -384,6 +384,7 @@ export class Wastes {
             size = d.small + (d.large - d.small) * (d.n > 60 && d.mat === rock ? v ** 4 : v ** 1.6) * (open ? 1 : 0.6);
           if ((!open && !d.tight) || (s > PIT0 && s < ROOF.s1 + 30)) continue;
           g.place(s, a, g.main.bank(c, a) - 0.3, p);
+          if (g.taken(p.x, p.z)) continue;
           if (Math.abs(a) > c.w + c.run) {
             if (!g.clear(p.x, p.z, 4)) continue; // over the edge into another part of the course
             p.y = Math.max(g.land(p.x, p.z), g.bed(p.x, p.z)) - 0.4;

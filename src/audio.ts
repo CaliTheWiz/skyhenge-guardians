@@ -1329,6 +1329,32 @@ export class AudioEngine {
     for (let i = 0; i < 6; i++) this.tone('sawtooth', 420 - i * 50, 190 - i * 22, 0.2, 0.13 * vol, { at: i * 0.17, wet, pan });
     this.hiss('lowpass', 2400, 200, 0.7, 0.5 * vol, 0.8, wet, pan);
   }
+  /** Somebody asleep: a breath in that catches, and a long one out. */
+  snore(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, wet } = this.place(x, z),
+      vol = smooth(330, 70, len(x - this.ear.x, z - this.ear.z));
+    if (vol < 0.02) return;
+    for (let i = 0; i < 7; i++) this.tone('sawtooth', 74 + i * 4, 66 + i * 4, 0.12, 0.09 * vol, { at: i * 0.13, wet, pan });
+    this.hiss('bandpass', 700, 1500, 1, 0.12 * vol, 2.2, wet, pan);
+    this.tone('sine', 520, 330, 0.9, 0.05 * vol, { at: 1.5, attack: 0.2, wet, pan });
+  }
+  /** And woken with a start: a yelp, and more of them on the run. */
+  startle(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('square', 420, 1250, 0.24, 0.09 * vol, { wet, pan });
+    for (let i = 0; i < 7; i++) this.tone('triangle', 620 + (i % 2) * 210, 880 + (i % 2) * 190, 0.11, 0.13 * vol, { at: 0.5 + i * 0.27, wet, pan });
+  }
+  /** An engine that coughs, and coughs, and catches. */
+  sputter(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 5; i++) {
+      this.hiss('lowpass', 900, 160, 0.12, 0.4 * vol, 1, wet, pan, i * 0.16);
+      this.tone('sawtooth', 130 + i * 22, 70, 0.13, 0.12 * vol, { at: i * 0.16, wet, pan });
+    }
+  }
   /** A raider leans off before it slams: a blade drawn over stone. */
   slamTell(x: number, z: number) {
     if (!this.ctx) return;

@@ -8,6 +8,7 @@ import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './confi
 import { AGAIN, DROP, GATE, Gorge, IN, ROOF, START } from './gorge';
 import { Gale } from './gale';
 import { Raiders, fill } from './raiders';
+import { Secrets } from './secrets';
 import { Sting } from './sting';
 import { Strata } from './strata';
 import { GUST } from './textures';
@@ -27,7 +28,7 @@ const SOUTH = 2000, // everything past this belongs to it
   DOOR = 6, // what the door can take
   RING = 12.5, // how near the middle of the ring on the line you have to go through it
   SKIM = 5.6; // this low over the sand, the boost comes back
-const ORDER = ['1st', '2nd', '3rd', '4th'] as const;
+const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
 export class Sandhenge {
   on = false;
@@ -37,6 +38,7 @@ export class Sandhenge {
   readonly gale = new Gale(this.gorge);
   readonly raiders: Raiders;
   readonly sting: Sting;
+  readonly secrets: Secrets;
   /** Looking round before the race, counting down, racing, or through the gate. */
   state: 'roam' | 'grid' | 'race' | 'done' = 'grid';
   /** Seconds since the ship came in over the desert. */
@@ -84,6 +86,7 @@ export class Sandhenge {
     }
     this.raiders = new Raiders(g, world.scene, fx, audio);
     this.sting = new Sting(g, fx, audio);
+    this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: q.drop ? 'tooth' : 'door', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: q.drop ? 30 : 42, alive: false, sh: 0, hp: 1, hit: 0 }));
     // an arrow: three chevrons, one behind the other
     const bar = (k: 1 | -1, z: number) => [box(4.6, 0.75, 0.9), M(k * 1.55, 0, z + 0.95, 0, k * -0.72)] as const,
@@ -156,7 +159,9 @@ export class Sandhenge {
     this.sting.reset();
     this.strata.again.visible = false;
     this.stones.forEach(m => (m.hp = m.role === 'door' ? DOOR : 1));
+    this.secrets.reset(again);
     this.raiders.reset(!again);
+    this.secrets.gilt ? k.gild() : k.gild(false);
     for (const d of this.darts) {
       d.o.visible = true;
       d.been = false;
@@ -171,9 +176,10 @@ export class Sandhenge {
     for (const o of this.away) o.visible = false;
     this.world.desert(true);
   }
-  end() {
+  end(k: PlayerSkiff) {
     if (!this.on) return;
     this.on = this.gorge.root.visible = false;
+    k.gild(false);
     this.raiders.end();
     for (const m of this.stones) m.alive = false;
     for (const d of this.darts) d.o.visible = false;
@@ -185,7 +191,7 @@ export class Sandhenge {
   sign() {
     if (this.state === 'roam') return this.since > 9 ? 'Fly into the gold ring to start the race' : ''; // after the message that says so
     if (this.state === 'grid') return 'Race the raiders to the gate';
-    if (this.state === 'race') return `${ORDER[this.place - 1]} of 4`;
+    if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     return `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. Fly through the ring to race again`;
   }
   strike(c: SandMark, dmg: number, game: GameManager) {
@@ -244,7 +250,7 @@ export class Sandhenge {
       for (const i of [0, 1, 2]) if (was < i - 3 && this.t >= i - 3) this.audio.gong(s.pos.x, s.pos.z, 1.1, 1);
       if (this.t >= 0) {
         this.state = 'race';
-        for (const r of this.raiders.list) r.mark.alive = true;
+        for (const r of this.raiders.list) r.mark.alive = r.i < this.raiders.many;
         g.held = g.barred = false;
         this.audio.gong(s.pos.x, s.pos.z, 0.45, 1);
         this.audio.surge(4);
@@ -265,6 +271,7 @@ export class Sandhenge {
     this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s);
     this.see();
     this.raiders.update(dt, game, this.state === 'race' || this.state === 'done', this.state === 'done');
+    this.secrets.update(dt, game, this.state === 'roam');
     if (this.state === 'roam') this.sting.roam(dt, game);
     else this.sting.update(dt, game, this.raiders, this.state === 'race');
     this.shaken(dt);

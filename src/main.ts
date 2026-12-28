@@ -1699,7 +1699,7 @@ export class GameManager {
 
   reset() {
     this.home.close();
-    this.sand?.end();
+    this.sand?.end(this.skiff);
     this.skiff.whole = false;
     this.going = this.drill = null;
     this.drillT = 0;
