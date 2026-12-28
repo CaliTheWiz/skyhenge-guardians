@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / textures.ts
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
-import { CFG, HEAT_AT, PALETTE, clamp, hash2, seeded, smooth } from './config';
+import { CFG, HEAT_AT, MELT, PALETTE, clamp, hash2, seeded, smooth } from './config';
 import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
 
 /* ---------- uniforms shared by every shader ---------- */
@@ -346,9 +346,13 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
     float sea(vec2 q){
       float t = uTime;
       vec2 w = q + vec2(sin(q.y*.021+t*.12), cos(q.x*.019-t*.1))*9.;
+      // the grid is coarse far out, and short waves on it turn into spikes and ruled strips: out there the swell is long and low
+      float far = smoothstep(380., 640., length(q-vec2(0.,${CFG.middle.toFixed(1)}))), roll = 0.;
+      if (far > 0.) roll = vn(q*.0065+vec2(t*.012,-t*.009))*6. + vn(q*.013-t*.015)*2.5 - 4.5;
+      if (far >= 1.) return roll;
       float n = vn(w*.030+vec2(t*.05,-t*.03));
       n = 1.-abs(n*2.-1.);
-      return n*n*7.5 + sin(w.x*.045+t*.5)*1.3 + sin(w.y*.06-t*.42)*1.1 + vn(w*.11+t*.12)*2.4 - 5.;
+      return mix(n*n*7.5 + sin(w.x*.045+t*.5)*1.3 + sin(w.y*.06-t*.42)*1.1 + vn(w*.11+t*.12)*2.4 - 5., roll, far);
     }
     float shore(vec2 q, out float lap){
       float f = 0.;
@@ -460,6 +464,16 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
             float path = max(dot(seaR, SUN_DIR), 0.);
             totalEmissiveRadiance += mix(vec3(1.9,.86,.30), vec3(.95,.36,.70), fogColor.r)*(pow(path, 26.)*.55 + pow(path, 160.)*1.6*step(.52, lace))*(gl_FrontFacing ? 1. : 0.); // glitter road under the sun
           `,
+        )
+        .replace(
+          '#include <fog_fragment>',
+          `
+            #include <fog_fragment>
+            // long before the sea runs out it has turned into the sky behind it, in drifts and not along a line
+            float rim = length(vW-vec2(0.,${CFG.middle.toFixed(1)})) + (vn(vW*.006+uTime*.006)-.5)*260. + (vn(vW*.021-uTime*.01)-.5)*90.;
+            vec3 beyond = mix(skyBase(fogDir, fogColor.r), deepBase(fogDir, fogColor.r, heatAt(cameraPosition.y)), fogColor.g); // the dome's own colour there
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, beyond, smoothstep(${MELT[0].toFixed(1)}, ${MELT[1].toFixed(1)}, rim));
+          `,
         );
   };
   mat.customProgramCacheKey = () => 'cloud-sea';
@@ -471,7 +485,7 @@ export function billowMaterial() {
   mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uTime = TIME;
     s.vertexShader =
-      `uniform float uTime; varying float vK;\n${GL_NOISE}\n` +
+      `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n` +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -488,10 +502,11 @@ export function billowMaterial() {
           vNormal = normalize(normalMatrix*(turn*out1));
           transformed.y += sin(uTime*.25+id.x)*.05;
           vK = position.y;
+          vFar = smoothstep(540., 700., length(id-vec2(0.,${CFG.middle.toFixed(1)}))); // one of the banks round the horizon
         `,
       );
     s.fragmentShader =
-      'varying float vK;\n' +
+      'varying float vK, vFar;\n' +
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -502,6 +517,14 @@ export function billowMaterial() {
           `
             totalEmissiveRadiance += mix(vec3(.10,.07,.16), vec3(.20,.12,.10), smoothstep(-.3,.8,vK));
             totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(.03,.015,.06), fogColor.r);
+          `,
+        )
+        .replace(
+          '#include <fog_fragment>',
+          `
+            #include <fog_fragment>
+            // the banks stand in haze: no line where they meet the sea, and thinner air toward their tops
+            if (vFar > 0.) gl_FragColor.rgb = mix(gl_FragColor.rgb, skyBase(fogDir, fogColor.r), vFar*mix(.95, .30, smoothstep(${(CFG.seaY - 4).toFixed(1)}, ${(CFG.seaY + 58).toFixed(1)}, fogY)));
           `,
         );
   };

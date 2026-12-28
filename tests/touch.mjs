@@ -1,5 +1,5 @@
 /* Drives the thumb controls with real multi-finger touches and reads what reaches the ship. */
-import { check, fingers, openGame, run, shot } from './lib.mjs';
+import { check, hangar, fingers, openGame, run, shot } from './lib.mjs';
 
 export default async ({ browser, url }) => {
   for (const [name, w, h] of [
@@ -125,7 +125,8 @@ const lost = async (browser, url) => {
     };
   for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle']) {
     const say = text => `${ship}, lost lifts: ${text}`;
-    await page.evaluate(k => (game.toTitle(), game.pick(k)), ship);
+    await hangar(page);
+    await page.evaluate(k => game.pick(k), ship);
     await page.tap('#launch');
     await run(page, 40);
     const L = await middle('#stickZone'),
