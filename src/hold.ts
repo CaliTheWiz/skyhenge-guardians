@@ -504,7 +504,7 @@ export class Hold {
     r.stone.r = 0;
     r.stone.top = -1e4;
     for (const o of r.guards) if (o.dead < 0 && o.up > 0) this.fell(o, null);
-    this.fx.flash(p.x, p.y, p.z, 40, 0.4, 3, 0.8, 2.2);
+    this.fx.flash(p.x, p.y, p.z, 26, 0.35, 2.1, 0.55, 1.5); // no brighter: it is often broken from right beside it
     this.fx.shock(p.x, p.y, p.z, 70, 1, 2.6, 0.7, 1.9, false);
     this.fx.shock(p.x, p.y - 6, p.z, 60, 1.3, 2.8, 1.8, 0.6);
     for (let i = 0; i < 70; i++) this.fx.shard(p.x + rand(-5, 5), p.y + rand(-5, 5), p.z + rand(-5, 5), rand(-34, 34), rand(4, 40), rand(-34, 34), rand(1, 2.6), rand(0.5, 2.2), 1.5, 0.3, 0.95);

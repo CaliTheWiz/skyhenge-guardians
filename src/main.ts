@@ -5624,7 +5624,8 @@ export class GameManager {
           p.project(cam);
           const x = (p.x * 0.5 + 0.5) * W + (c.pinned ? 0 : c.side * Math.min(210, W * 0.17)),
             y = (-p.y * 0.5 + 0.5) * H;
-          c.e.style.transform = `translate(${clamp(x, 90, W - 90).toFixed(1)}px,${clamp(y, 130, H - 90).toFixed(1)}px)`;
+          const half = Math.min(W / 2, Math.max(90, c.b.textContent!.length * 7.6 + 12)); // a long one stays on an upright phone
+          c.e.style.transform = `translate(${clamp(x, half, W - half).toFixed(1)}px,${clamp(y, 130, H - 90).toFixed(1)}px)`;
           c.e.style.visibility = ahead ? 'visible' : 'hidden';
         }
       },

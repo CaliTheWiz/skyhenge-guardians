@@ -986,11 +986,11 @@ export class Strata {
     this.again = q;
     q.visible = false;
     this.g.root.add(q);
-    // the same ring stands in the empty place on the line, under a light that can be seen from where you arrive
-    const spot = (this.spot = q.clone()),
-      ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
+    // under a light that can be seen from the last of the crystals, and from where you arrive: the same ring stands in the empty place on the line
+    const ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
     ray.position.y = 160;
-    spot.add(ray);
+    q.add(ray);
+    const spot = (this.spot = q.clone());
     spot.scale.setScalar(0.86);
     spot.rotation.y = this.g.at(START).yaw;
     this.g.root.add(spot);
