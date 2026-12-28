@@ -28,9 +28,10 @@ import {
   GL_NOISE,
   hologramMaterial,
   shieldMaterial,
-  plasmaMaterial,
   sightlineMaterial,
 } from './textures';
+import { SHOTS, shed, shotMaterial, spend, trail } from './shots';
+import type { Ribbons } from './salvo';
 import {
   GeoBatch,
   M,
@@ -75,6 +76,7 @@ import { CRAFTS } from './crafts';
 import { REGAL, patinaGlow, patinaMaterial } from './patina';
 import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
+import { soften } from './smooth';
 import { RELICS } from './relics';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
@@ -188,6 +190,8 @@ export class PlayerSkiff {
   drift = false;
   charge = 0;
   burst = 0;
+  /** The share of its speed it is held to: less while the tunnel is teaching, otherwise all of it. */
+  ease = 1;
   burstPow = 0;
   boosting = false;
   boostVis = 0;
@@ -217,6 +221,8 @@ export class PlayerSkiff {
   bestDrift = 0;
   recoil = 0;
   dead = false;
+  /** Hits are felt and cost nothing: flying at home. */
+  whole = false;
   nearMono = false;
   tr = 0;
   tg = 0;
@@ -273,7 +279,7 @@ export class PlayerSkiff {
       'mesh',
     );
     this.brass = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh');
-    this.gem = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.72, flatShading: true, envMapIntensity: 3 });
+    this.gem = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.72, envMapIntensity: 3 });
     this.film = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.18,
@@ -464,10 +470,13 @@ export class PlayerSkiff {
     }
     return h;
   }
+  hullOf(kind: ChassisId, skin: Skin) {
+    return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
+  }
   setChassis(kind: ChassisId, skin: Skin = 'craft') {
     this.kind = kind;
     this.st = CHASSIS_CONFIGS[kind];
-    const b = (this.body = skin === 'relic' ? this.relic(kind) : this.bodies[kind]);
+    const b = (this.body = this.hullOf(kind, skin));
     for (const h of [...Object.values(this.bodies), ...this.relics.values()]) h.group.visible = h === b;
     b.dress();
     if (kind === 'phantom') {
@@ -485,6 +494,18 @@ export class PlayerSkiff {
     this.film.emissive.copy(this.gem.emissive).multiplyScalar(3);
     this.arcU.uCell.value = this.st.cell;
     this.hull = this.st.hull;
+  }
+  /** Changing ships in the air: the way it was going is kept, and everything that belongs to the ship starts fresh. */
+  board() {
+    this.boost = this.st.cell;
+    this.hull = this.st.hull;
+    this.tricks = this.st.tricks;
+    this.trickT = this.phaseT = this.parryT = this.slingT = this.rollT = this.burst = this.charge = this.spool = this.revs = this.veer = 0;
+    this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
+    this.leadF = this.leadS = this.roamT = this.pastN = this.fireT = 0;
+    this.lead.set(0, 0, 0);
+    this.drift = this.boosting = false;
+    this.flash = 1;
   }
   reset(x: number, z: number, yaw: number, under = 60) {
     this.yaw = yaw;
@@ -521,6 +542,7 @@ export class PlayerSkiff {
     this.drift = false;
     this.charge = 0;
     this.burst = 0;
+    this.ease = 1;
     this.burstPow = 0;
     this.boosting = false;
     this.boostVis = 0;
@@ -551,7 +573,7 @@ export class PlayerSkiff {
   }
   damage(n: number, nx: number, nz: number) {
     if (this.hurt > 0 || this.safe > 0 || this.dead) return false;
-    this.hull = Math.max(0, this.hull - n);
+    if (!this.whole) this.hull = Math.max(0, this.hull - n);
     this.hurt = 0.8;
     this.flash = 1;
     this.spool *= 0.4;
@@ -562,14 +584,14 @@ export class PlayerSkiff {
       the hull is burning still lands. The Space moves and the Shadow's phase keep it off, as they keep everything off. */
   burn(n: number) {
     if (this.safe > 0 || this.dead) return false;
-    this.hull = Math.max(0, this.hull - n);
+    if (!this.whole) this.hull = Math.max(0, this.hull - n);
     this.scald = 1;
     return true;
   }
   kick(k: number) {
     this.burst = Math.max(this.burst, 0.45 + 0.85 * k);
     this.burstPow = k;
-    this.shove = 50 + 26 * k;
+    this.shove = (50 + 26 * k) * Math.sqrt(this.ease);
     this.onBurst(k);
   }
 
@@ -776,6 +798,7 @@ export class PlayerSkiff {
       top += this.spool * 26;
     }
     this.look = yaw;
+    top *= this.ease;
     const over = Math.max(1, len(wf, ws, wu));
     wf *= top / over;
     ws *= top / over;
@@ -866,7 +889,7 @@ export class PlayerSkiff {
     }
     this.climb = damp(this.climb, wu, 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
-      sinking = wf * sp + wu < -6; // point down or hold the down key and the wind lets go
+      sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     if (st.trait === 'flywheel') {
@@ -902,6 +925,12 @@ export class PlayerSkiff {
     this.nose = damp(this.nose, inp.pitch * 0.85, 12, dt);
     p.x += v.x * dt;
     p.z += v.z * dt;
+    if (w.cave?.has(p.z)) {
+      p.y += v.y * dt;
+      this.g = w.cave.hold(this, dt);
+      this.slope = damp(this.slope, 0, 7, dt);
+      return this.after(dt, S, C, sp, cp);
+    }
     // soft wall at the edge of the archipelago
     const cz = p.z - CFG.middle,
       R = len(p.x, cz);
@@ -974,6 +1003,13 @@ export class PlayerSkiff {
       }
     }
     if (!this.phased) this.sunGate();
+    this.after(dt, S, C, sp, cp);
+  }
+  /** The end of every step, wherever it was flown: what the ship's speed is in its own view, and its timers. */
+  private after(dt: number, S: number, C: number, sp: number, cp: number) {
+    const v = this.vel,
+      p = this.pos,
+      st = this.st;
     this.fwd = -v.x * S * cp + v.y * sp - v.z * C * cp;
     this.side = v.x * C - v.z * S;
     this.rise = v.x * S * sp + v.y * cp + v.z * C * sp;
@@ -1330,7 +1366,7 @@ export class CrystalField {
     // shell: a crown of horns round a cut crystal, with the wheel's broken arcs about it
     const g = setting();
     planarUV(g, SURFACE.obsidian.scale);
-    g.computeVertexNormals();
+    g.setAttribute('normal', new THREE.BufferAttribute(soften(g.attributes.position.array), 3));
     carveGeometry(g, 0.12, 44);
     const core = gem(1.9);
     core.scale(1.72, 1.72, 1.72);
@@ -1807,30 +1843,9 @@ export class SentinelDrone {
 }
 /** The patrol: owns the drones, the shared orb pool, and who may aim when. */
 const ORBS = 48;
-/** How each enemy's shot is drawn, so you can tell who fired it without seeing them, and without colour: each is a different
-    solid that moves its own way and leaves its own kind of trail. A new enemy that shoots gets a new row here, and a sound of
-    its own in audio.ts. `size` is across, up and along; `wobble` is how much the surface boils.
-      move:  'fly' points along its path, 'roll' spins about its path, 'tumble' turns end over end
-      trail: 'glow' loose sparks, 'line' a hard straight thread, 'smoke' dark puffs, 'fling' sparks thrown off sideways,
-             'drip' sparks that fall away, 'rings' a fading ring left behind every few metres */
-const SHOTS: Record<
-  ShotLook,
-  { geo: () => THREE.BufferGeometry; tint: RGB; size: RGB; wobble: number; move: 'fly' | 'roll' | 'tumble'; spin: number; trail: string; rate: number }
-> = {
-  // sentinel: a boiling ball
-  orb: { geo: () => new THREE.IcosahedronGeometry(1, 2), tint: [3.4, 0.95, 0.25], size: [1.05, 1.05, 1.05], wobble: 0.16, move: 'fly', spin: 0, trail: 'glow', rate: 85 },
-  // flanker: a four-sided spike drawing a straight thread behind it
-  needle: { geo: () => new THREE.OctahedronGeometry(1, 0), tint: [3.3, 0.4, 1.5], size: [0.34, 0.34, 2.6], wobble: 0, move: 'fly', spin: 0, trail: 'line', rate: 120 },
-  // brute: a lump of rock, end over end, smoking
-  slug: { geo: () => new THREE.DodecahedronGeometry(1, 0), tint: [2.3, 0.08, 0.05], size: [1.6, 1.6, 1.6], wobble: 0.03, move: 'tumble', spin: 5, trail: 'smoke', rate: 40 },
-  // Gatekeeper: a crescent, wheeling
-  fang: { geo: () => new THREE.TorusGeometry(1, 0.2, 4, 10, Math.PI * 1.1), tint: [3, 2.7, 2.2], size: [1.5, 1.5, 1.5], wobble: 0, move: 'roll', spin: 11, trail: 'fling', rate: 45 },
-  // Warden's core: a hollow ring, face on, breathing
-  disc: { geo: () => new THREE.TorusGeometry(1, 0.17, 5, 22), tint: [1.7, 0.9, 4.2], size: [1.7, 1.7, 1.7], wobble: 0, move: 'fly', spin: 0, trail: 'rings', rate: 9 },
-  // its anchors: a caltrop, tumbling slowly, shedding glitter
-  shard: { geo: () => new THREE.TetrahedronGeometry(1, 0), tint: [3.5, 2.5, 0.6], size: [1.25, 1.25, 1.25], wobble: 0, move: 'tumble', spin: 2.6, trail: 'drip', rate: 30 },
-};
 const LOOKS = Object.keys(SHOTS) as ShotLook[];
+/** Thrown back, every shot turns the same pale green: it is yours now. */
+const RETURNED: RGB = [0.5, 2.8, 2.5];
 const _oe = new THREE.Euler(),
   _oq = new THREE.Quaternion(),
   _om = new THREE.Matrix4(),
@@ -1925,13 +1940,15 @@ export class SentinelSquad {
       look: 'orb',
     }));
     this.orbM = {} as Record<ShotLook, THREE.InstancedMesh>;
+    const skin = shotMaterial();
     for (const k of LOOKS) {
-      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), plasmaMaterial(SHOTS[k].wobble), ORBS));
+      const m = (this.orbM[k] = new THREE.InstancedMesh(SHOTS[k].geo(), skin, ORBS));
       tintsOf(m);
       m.instanceMatrix.array.fill(0);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
       m.visible = false;
+      m.renderOrder = 2;
       scene.add(m);
     }
   }
@@ -2194,7 +2211,12 @@ export class SentinelSquad {
     o.life = 0;
     const [r, g, b] = SHOTS[o.look].tint;
     this.fx.hit(o.p.x, o.p.y, o.p.z, 0, 0, r, g, b);
+    spend(this.fx, o.look, o.p, r, g, b);
     this.fx.shock(o.p.x, o.p.y, o.p.z, 4, 0.25, r * 0.6, g * 0.6, b * 0.6, false);
+  }
+  /** The lines of light behind them, drawn with everything else that is a line. */
+  trails(r: Ribbons) {
+    for (const o of this.orbs.items) if (o.life > 0) trail(r, o.look, o.p, o.v, o.t, o.back ? RETURNED : SHOTS[o.look].tint);
   }
   draw(dt = 0) {
     const live: Partial<Record<ShotLook, number>> = {};
@@ -2224,60 +2246,14 @@ export class SentinelSquad {
       }
       _om.compose(o.p, _oq, _os.set(L.size[0] * grow, L.size[1] * grow, L.size[2] * grow)).toArray(mesh.instanceMatrix.array, j);
       const dim = 1 - ECL.value * 0.42,
-        r = (c[i * 3] = (o.back ? 0.5 : L.tint[0]) * dim), // thrown back, every shot turns the same pale green: it is yours now
-        g = (c[i * 3 + 1] = (o.back ? 2.8 : L.tint[1]) * dim),
-        b = (c[i * 3 + 2] = (o.back ? 2.5 : L.tint[2]) * dim),
-        { x, y, z } = o.p;
+        tint = o.back ? RETURNED : L.tint,
+        r = (c[i * 3] = tint[0] * dim),
+        g = (c[i * 3 + 1] = tint[1] * dim),
+        b = (c[i * 3 + 2] = tint[2] * dim);
       o.puff = o.puff + dt * L.rate;
       while (o.puff > 1) {
         o.puff--;
-        if (L.trail === 'line') this.fx.spark(x, y, z, 0, 0, 0, 0.3, 0.05, r, g, b, 0, 0);
-        else if (L.trail === 'smoke') {
-          this.fx.puff(x, y, z, rand(-2, 2), rand(1, 4), rand(-2, 2), rand(0.6, 1.1), rand(0.9, 1.7), 0.3, 0.1, 0.08);
-          this.fx.spark(x, y, z, rand(-3, 3), rand(-6, -1), rand(-3, 3), rand(0.3, 0.6), 0.16, r, g, b, 20, 1);
-        } else if (L.trail === 'fling') {
-          // off the two tips as it wheels
-          _os.set(Math.cos(o.t * L.spin), Math.sin(o.t * L.spin), 0).applyQuaternion(_oq.setFromRotationMatrix(_om.makeBasis(_ox, _oy, _oz)));
-          const e = Math.random() < 0.5 ? 1 : -1;
-          this.fx.spark(x + _os.x * e * 1.4, y + _os.y * e * 1.4, z + _os.z * e * 1.4, _os.x * e * 9, _os.y * e * 9, _os.z * e * 9, 0.3, 0.09, r, g, b, 0, 2);
-        } else if (L.trail === 'rings') {
-          // a hoop of motes where it was, hanging a moment
-          for (let n = 0; n < 10; n++) {
-            const a = (n / 10) * TAU;
-            this.fx.spark(
-              x + (_ox.x * Math.cos(a) + _oy.x * Math.sin(a)) * 1.7,
-              y + (_ox.y * Math.cos(a) + _oy.y * Math.sin(a)) * 1.7,
-              z + (_ox.z * Math.cos(a) + _oy.z * Math.sin(a)) * 1.7,
-              0,
-              0,
-              0,
-              0.4,
-              0.06,
-              r,
-              g,
-              b,
-              0,
-              0,
-            );
-          }
-        }
-        else if (L.trail === 'drip') this.fx.spark(x + rand(-0.6, 0.6), y + rand(-0.6, 0.6), z + rand(-0.6, 0.6), 0, 0, 0, rand(0.5, 0.9), 0.07, r, g, b, 26, 0.5);
-        else
-          this.fx.spark(
-            x + rand(-0.4, 0.4),
-            y + rand(-0.4, 0.4),
-            z + rand(-0.4, 0.4),
-            o.v.x * 0.12 + rand(-2, 2),
-            rand(-2, 2),
-            o.v.z * 0.12 + rand(-2, 2),
-            rand(0.2, 0.45),
-            rand(0.1, 0.2),
-            r,
-            g,
-            b,
-            0,
-            2,
-          );
+        shed(this.fx, o.look, o.p, o.v, o.t, r, g, b);
       }
     }
     for (const k of LOOKS) {

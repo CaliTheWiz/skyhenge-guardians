@@ -138,8 +138,6 @@ export class AetherWarden {
   private yaw = 0;
   private gape = 0;
   private howl = 0;
-  /** The story is showing it: it stays as it arrived. */
-  private posing = false;
   private readonly gust = new THREE.Vector3();
   private readonly was = new THREE.Vector3();
   private flow = 0;
@@ -602,7 +600,6 @@ export class AetherWarden {
   }
   reset() {
     this.phase = 'off';
-    this.posing = false;
     this.home.set(...ALTAR);
     this.drift.set(0, 0, 0);
     this.route = [];
@@ -652,11 +649,6 @@ export class AetherWarden {
     this.howl = 1;
     this.raise(4, CFG.nodeShield);
     this.audio.roar(true);
-  }
-  /** For the story: it arrives, roars, and starts nothing. */
-  parade() {
-    this.summon();
-    this.posing = true;
   }
   /** Brings up its pylons around it. */
   private raise(count: number, shield: number) {
@@ -835,12 +827,7 @@ export class AetherWarden {
     }
     // arrival: rings spiral in from above over the same three seconds as the eclipse
     const inn = this.phase === 'arrive' ? clamp(this.t / 3.2, 0, 1) : 1;
-    if (this.posing) {
-      if (this.t > 3.4 && this.t - dt <= 3.4) {
-        this.howl = 1.5;
-        this.audio.roar(true);
-      }
-    } else if (this.phase === 'arrive' && this.t >= 3.3) {
+    if (this.phase === 'arrive' && this.t >= 3.3) {
       this.shield.raise();
       for (const n of this.nodes) n.from.copy(n.pos);
       this.go('anchors', game);
@@ -860,8 +847,7 @@ export class AetherWarden {
     for (const n of this.nodes) {
       n.shield.update(dt);
       if (!n.up) continue;
-      // in the story they start from its corners, so that none drifts across its face
-      const a = (this.posing ? 0.6 + this.t * 0.05 : T * 0.34) + (n.i * TAU) / (far ? 4 : 3);
+      const a = T * 0.34 + (n.i * TAU) / (far ? 4 : 3);
       if (this.phase === 'anchors') {
         const k = smooth(0, 1, clamp((this.t - n.i * 0.25) / 2.4, 0, 1)),
           [x, y, z] = ANCHORS[n.i];
@@ -1262,7 +1248,10 @@ export class AetherWarden {
         this.audio.beamFire(0.55);
         game.rig.shake(0.2);
       }
-      for (let i = 0; i < 14; i++)
+      // the ground breaks where it comes down
+      this.fx.shock(l.from.x, l.from.y + 1.2, l.from.z, 20, 0.45, 1.9, 0.5, 1.8);
+      for (let i = 0; i < 7; i++) this.fx.shard(l.from.x, l.from.y + 1, l.from.z, rand(-20, 20), rand(12, 34), rand(-20, 20), rand(0.9, 1.5), rand(0.4, 1.1), 0.1, 0.05, 0.22);
+      for (let i = 0; i < 18; i++)
         this.fx.spark(
           l.from.x,
           l.from.y + 1,
@@ -1281,7 +1270,7 @@ export class AetherWarden {
     } else if (l.state === 'fire') {
       this.point(l.mesh, l.mat, l.from, l.to, 4.6 * smooth(0, 0.08, l.t) + Math.sin(l.t * 60) * 0.2);
       u.uHot.value = 1;
-      u.uA.value = clamp(skiff.pos.distanceTo(_v1.set(l.from.x, skiff.pos.y, l.from.z)) / 45, 0.22, 0.8); // softer up close, so it never blinds you
+      u.uA.value = clamp(skiff.pos.distanceTo(_v1.set(l.from.x, skiff.pos.y, l.from.z)) / 45, 0.45, 1); // softer up close, so the fight shows through the one you are standing in
       const p = skiff.pos;
       if (live && !skiff.dead && p.y > l.from.y - 2 && p.y < l.to.y && len(p.x - l.from.x, p.z - l.from.z) < 5.6) game.beamHit();
       if (l.t > 0.55) {

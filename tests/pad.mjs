@@ -53,14 +53,7 @@ const stranded = page =>
 
 export default async ({ browser, url }) => {
   const all = async ([name, w, h, phone]) => {
-    const { page, context, errors } = await openGame(browser, url, {
-        w,
-        h,
-        phone,
-        story: true,
-        tap: true,
-        before: () => localStorage.setItem('skyhenge-levels', '{"all":true}'),
-      }),
+    const { page, context, errors } = await openGame(browser, url, { w, h, phone, tap: true }),
       say = text => `${name}: ${text}`,
       { set, tap } = await hands(page),
       ship = () => page.evaluate(() => game.ship);
@@ -130,19 +123,15 @@ export default async ({ browser, url }) => {
     check((await page.evaluate(() => game.stand.tip)) > 0.3, say('and tips it'));
     await tap(B);
     check((await at(page)) === 'newGame', say('B goes back to New game'));
-    await tap(A);
+    await page.evaluate(() => (game.menu.hangar(1), game.pad.select(document.getElementById('launch')))); // a new game would start in the tunnel
 
-    // the intro, then the run
-    await tap(A);
-    check((await state(page)) === 'STORY', say('A launches, and the story comes first'));
-    await run(page, 40);
-    await shot(page, `pad-${name}-story`);
+    // the run
     await set({ b: [A] });
     await run(page, 2);
-    check((await state(page)) === 'PLAYING', say('any button skips the story'));
+    check((await state(page)) === 'PLAYING', say('A launches'));
     const lift = await page.evaluate(() => game.inp.lift);
     await run(page, 10);
-    check(!lift && !(await page.evaluate(() => game.inp.lift)), say('the press that skipped it does not also climb'));
+    check(!lift && !(await page.evaluate(() => game.inp.lift)), say('the press that launched does not also climb'));
     await set({});
     await run(page, 60);
     await shot(page, `pad-${name}-flying`);

@@ -3,7 +3,7 @@
    out. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS, fmtTime } from './config';
 import { BoardPanel } from './leaderboard';
-import { FIRST, beginSave, inUse, shipsIn, starters } from './progress';
+import { FIRST, beginSave, inUse, shipsIn, starters, wonIn } from './progress';
 import { SLOTS, canSave, keepShip, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
@@ -72,7 +72,7 @@ export class Menu {
       if (this.page === 'tap' && !g.stand.wasDrag(e)) this.begin();
     });
     for (const b of all('#title .back')) g.listenTo(b, 'click', () => this.back());
-    on('goOn', () => g.pickUp());
+    on('goOn', () => (savedRun() ? g.pickUp() : g.goHome()));
     on('newGame', () => this.newGame());
     on('loadGame', () => ((this.replacing = false), this.open('saves')));
     on('settings', () => this.open('settings'));
@@ -82,7 +82,7 @@ export class Menu {
     on('askNo', () => this.back());
     on('askYes', () => this.hangar(this.slot, true));
     on('launch', () => this.launch());
-    on('over', () => g.start());
+    on('over', () => this.other());
     on('skinCraft', () => this.wear('craft'));
     on('skinRelic', () => this.wear('relic'));
     for (const t of this.tabs) g.listenTo(t, 'click', () => this.turn(t.dataset.k as Tab));
@@ -159,10 +159,11 @@ export class Menu {
 
   /* ---------- the main menu ---------- */
   private drawMain() {
-    const run = savedRun();
-    el('goOn').hidden = !run;
-    el('newGame').classList.toggle('main', !run);
-    if (run) el('goOnSay').textContent = `Save ${saveSlot()}, ${CHASSIS_CONFIGS[run.ship].name}`;
+    const run = savedRun(),
+      { home } = this.game.progress;
+    el('goOn').hidden = !run && !home;
+    el('newGame').classList.toggle('main', !run && !home);
+    el('goOnSay').textContent = `Save ${saveSlot()}, ${run ? CHASSIS_CONFIGS[run.ship].name : 'at home in Skyhenge'}`;
     el<HTMLButtonElement>('loadGame').disabled = !SLOTS.some(inUse);
   }
   /** A new game goes into the first empty save. With none empty, one has to be given up, and the player says which. */
@@ -207,7 +208,7 @@ export class Menu {
     b.append(
       glyph(ship, 'craft'),
       make('strong', `Save ${n}`),
-      make('span', run ? placeOf(run) : 'Ready to start'),
+      make('span', run ? placeOf(run) : wonIn(n).beaten.length ? 'At home in Skyhenge' : 'Ready to start'),
       make('span', `${shipsIn(n).length} of ${CHASSIS_IDS.length} ships`),
       make('span', best ? `Best ${fmtTime(best)}` : 'Not finished yet'),
     );
@@ -273,6 +274,13 @@ export class Menu {
       return g.start();
     }
     if (savedRun()?.ship === k) g.pickUp();
+    else if (g.progress.home) g.goHome();
+    else g.start();
+  }
+  /** The smaller button. With a home, a run also starts at its doorway, so starting over needs no button of its own. */
+  private other() {
+    const g = this.game;
+    if (g.progress.home && savedRun()?.ship === g.ship) g.goHome();
     else g.start();
   }
 
@@ -332,10 +340,12 @@ export class Menu {
       b.querySelector('small')!.textContent = `For the ${CHASSIS_CONFIGS[c].name}`;
     }
     // the one big button always says what it does
-    const goesOn = run?.ship === k;
-    el('launch').textContent = goesOn ? 'Continue' : run ? 'New run' : 'Start';
+    const goesOn = run?.ship === k,
+      home = !this.fresh && mine && g.progress.home;
+    el('launch').textContent = goesOn ? 'Continue' : home ? 'Fly home' : run ? 'New run' : 'Start';
     el<HTMLButtonElement>('launch').disabled = !mine;
-    el('over').hidden = !goesOn;
+    el('over').hidden = !goesOn && !home;
+    el('over').textContent = !home ? 'Start over' : goesOn ? 'Fly home' : 'New run';
     el('goSay').textContent = !mine
       ? `Locked. ${won}`
       : goesOn

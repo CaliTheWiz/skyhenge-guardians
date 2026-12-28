@@ -254,6 +254,10 @@ body.touch #hud::after {
 .pip.pop {
   scale: 1.9;
 }
+/* at home there is no run: no clock, no score */
+.home #hud :is(#top, #score, #plus, #split) {
+  display: none;
+}
 #hud:has(#boss.on) .pips {
   display: none; /* the boss brings its own */
 }
@@ -1476,6 +1480,29 @@ body:not(.pad) :is(.pads, .padded) {
   display: none;
 }
 
+/* ---------- the tunnel before a run ---------- */
+/* there is no run yet, so nothing about one is shown */
+body.below :is(#top, #goal, #score, #plus, #split) {
+  visibility: hidden;
+}
+/* a button that is not taught yet does nothing yet */
+#btnBoost,
+#btnBomb,
+#bomb {
+  transition: opacity 0.4s;
+}
+body.no-boost #btnBoost,
+body.no-bomb :is(#btnBomb, #bomb) {
+  opacity: 0.25;
+}
+#dark {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ---------- pause and touch-mode buttons ---------- */
 #sys {
   z-index: 1; /* above the steering area, which covers the whole left half */
@@ -1492,9 +1519,7 @@ body:not(.pad) :is(.pads, .padded) {
 }
 #title.on ~ #sys #btnPause,
 #pause.on ~ #sys,
-#summary.on ~ #sys,
-#story.on ~ #sys,
-#story.on ~ #rotate {
+#summary.on ~ #sys {
   display: none;
 }
 #sys button {
@@ -1996,53 +2021,27 @@ body:not(.pad) :is(.pads, .padded) {
   order: -1;
 }
 
-/* ---------- the story ----------
-   The middle of the screen belongs to the picture: a line along the bottom, a way out in the corner. */
-#story {
-  cursor: pointer; /* iPhones only send taps from things that look clickable */
-  transform: none;
-  background: linear-gradient(0deg, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0.5) 22%, rgb(var(--ink) / 0) 44%);
-}
-#cut {
-  position: absolute;
-  inset: 0;
-  background: #0d0820;
-  opacity: 0;
-  pointer-events: none;
-}
-#tale {
-  position: absolute;
-  left: 50%;
-  bottom: calc(clamp(20px, 9vh, 90px) + var(--b));
-  transform: translateX(-50%);
-  width: min(900px, 100vw - 2 * max(24px, var(--l), var(--r)));
+/* ---------- the last words of a won run ----------
+   One line along the bottom, over the picture. It takes no taps. */
+#coda {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  padding: 24vh max(24px, var(--l), var(--r)) calc(clamp(20px, 9vh, 90px) + var(--b));
+  background: linear-gradient(0deg, rgb(var(--ink) / 0.88), rgb(var(--ink) / 0.5) 50%, rgb(var(--ink) / 0));
   font-family: var(--names);
   font-size: clamp(21px, 2.4vw, 37px);
   line-height: 1.25;
   text-align: center;
   text-wrap: balance;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
 }
-#tale span {
-  display: inline-block;
-}
-#skip {
-  position: absolute;
-  right: calc(clamp(10px, 2vw, 28px) + var(--r));
-  top: calc(clamp(10px, 3vh, 26px) + var(--t));
-  height: 44px;
-  font-family: var(--text);
-  font-size: 15px;
-  text-transform: none;
-}
-/* the last words of a won run: only the line, and it takes no taps */
-#story.coda {
+#coda.on {
   opacity: 1;
   visibility: visible;
   transition: opacity 0.5s;
-  pointer-events: none;
-}
-#story.coda #skip {
-  display: none;
 }
 
 /* ---------- loading, and when it fails ---------- */
@@ -2418,10 +2417,6 @@ body.ready #fail.on {
   }
   .btn::before {
     inset: 0 5px;
-  }
-  #skip {
-    height: 44px;
-    font-size: 14px;
   }
   .pip,
   #bossPips .pip {
@@ -2851,7 +2846,7 @@ body.ready #fail.on {
   #toast {
     top: calc(60px + var(--t));
     max-width: calc(100vw - 2 * var(--pr));
-    padding: 8px 26px;
+    padding: 8px 14px;
     font-size: 15px;
   }
   #touch {

@@ -10,6 +10,7 @@ import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
 import { REGALIA, arc, carving, crown, gaze, gem, gemMaterial, jaw, lump, mask, plate, rag, smoothed, voidMaterial } from './titan';
 import { GeoBatch, M, PropBatch, cyl } from './world';
+import type { Ribbons } from './salvo';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
 import type { CrystalField, PlayerSkiff, SentinelSquad } from './entities';
@@ -77,6 +78,8 @@ export class Foe {
   }
 }
 
+/** How long a slam takes to run its course, in seconds. */
+const BLOW = 0.5;
 export class FoePack {
   readonly world: WorldBuilder;
   readonly fx: VFXPool;
@@ -89,6 +92,8 @@ export class FoePack {
   private readonly next = new Float32Array(CRYSTALS.length);
   private readonly rebuild = new Float32Array(TURRETS.length);
   private aiming = 0;
+  /** Slams still spreading. */
+  private blows: { p: THREE.Vector3; t: number }[] = [];
   kills = 0;
   onCall: () => void = () => {};
 
@@ -220,6 +225,7 @@ export class FoePack {
   }
   reset() {
     this.kills = 0;
+    this.blows = [];
     this.next.forEach((_, i) => (this.next[i] = rand(4, 8)));
     this.rebuild.fill(0);
     for (const f of this.list) this.clear(f);
@@ -304,7 +310,34 @@ export class FoePack {
     }
   }
 
+  /** A slam runs out level all round as two jagged rings with splinters standing on the first, as far as it can hurt you. */
+  trails(r: Ribbons) {
+    for (const b of this.blows) {
+      const k = b.t / BLOW,
+        lit = 1 - k * k,
+        R = 3 + 16 * (1 - (1 - k) ** 2);
+      for (const q of [0, 1]) {
+        const w = R * (1 - q * 0.24),
+          n = 36;
+        r.start(1.6);
+        for (let i = 0; i <= n; i++) {
+          const a = ((i % n) / n) * TAU,
+            jag = (i % 2 ? 1 : -1) * (0.5 + 0.5 * Math.sin((i % n) * 5.1)) * (1 - q * 0.5);
+          r.to(b.p.x + Math.cos(a) * (w + jag * 0.8), b.p.y + jag * 1.1, b.p.z + Math.sin(a) * (w + jag * 0.8), (0.75 - q * 0.35) * (1.2 - k), 2.3, 0.62 - q * 0.35, 0.12 + q * 0.3, 0.9 - q * 0.6, lit);
+        }
+        r.end();
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * TAU + 0.2,
+          tall = (3.4 + 1.8 * Math.sin(i * 4.3)) * Math.sin(Math.min(1, k * 1.5 + 0.2) * Math.PI);
+        r.start(1.6);
+        for (const y of [-0.5, 0.2, 1]) r.to(b.p.x + Math.cos(a) * (R + y * 1.4), b.p.y + y * tall, b.p.z + Math.sin(a) * (R + y * 1.4), 0.5, 2.3, 0.4, 0.1, 0.7, lit);
+        r.end();
+      }
+    }
+  }
   update(dt: number, skiff: PlayerSkiff, live: boolean, game: GameManager) {
+    this.blows = this.blows.filter(b => (b.t += dt) < BLOW);
     this.aiming = 0;
     for (const f of this.list) if (f.alive && f.kind === 'turret' && f.state === 'aim') this.aiming++;
     if (live && !skiff.dead && !game.warden.active && !game.keeper.active) this.muster(dt, skiff);
@@ -421,6 +454,17 @@ export class FoePack {
         f.shots = 0;
         this.audio.railgun(f.pos.x, f.pos.z);
         this.fx.flash(f.pos.x, f.pos.y, f.pos.z, 7, 0.16, 3.4, 0.8, 0.5);
+        // a gout of fire out of its open mouth, and sparks where the beam ends
+        const far = Math.min(this.world.span(f.pos, f.face, CFG.turretRange * 1.3), CFG.turretRange * 1.3);
+        for (let i = 0; i < 4; i++) {
+          const v = rand(8, 30);
+          this.fx.fire.add(f.pos.x + f.face.x * 2.6, f.pos.y + f.face.y * 2.6, f.pos.z + f.face.z * 2.6, f.face.x * v + rand(-4, 4), f.face.y * v + rand(-2, 5), f.face.z * v + rand(-4, 4), rand(0.25, 0.45), 0.6, rand(1.2, 2), 1);
+        }
+        if (far < CFG.turretRange * 1.25) {
+          _c.copy(f.pos).addScaledVector(f.face, far - 0.8);
+          for (let i = 0; i < 14; i++) this.fx.spark(_c.x, _c.y, _c.z, rand(-16, 16) - f.face.x * 8, rand(2, 22), rand(-16, 16) - f.face.z * 8, rand(0.3, 0.7), rand(0.1, 0.2), 3.6, 1, 0.5, 24, 1);
+          this.fx.fire.add(_c.x, _c.y, _c.z, 0, 5, 0, 0.5, 0.6, 2.2, 0.9);
+        }
       }
     } else {
       k[0] = 1 - f.t / 0.3;
@@ -444,7 +488,7 @@ export class FoePack {
     ray.visible = true;
     ray.position.copy(f.pos).addScaledVector(f.face, 2.4);
     ray.quaternion.setFromUnitVectors(AHEAD, f.face);
-    const w = f.state === 'fire' ? 0.75 * k[0] : 0.09 + k[0] * 0.07;
+    const w = f.state === 'fire' ? 0.95 * (0.35 + 0.65 * k[0]) : 0.09 + k[0] * 0.07;
     ray.scale.set(w, w, Math.max(1, k[2] - 2.4));
   }
 
@@ -490,8 +534,16 @@ export class FoePack {
     f.hit = Math.max(f.hit, f.t * 0.9);
     if (f.t < 0.65) return;
     if (f.state === 'fire') {
-      this.fx.shock(f.pos.x, f.pos.y, f.pos.z, 20, 0.45, 3, 0.9, 0.3, false);
+      this.blows.push({ p: f.pos.clone(), t: 0 });
       this.fx.shock(f.pos.x, floor + 0.6, f.pos.z, 24, 0.5, 2.6, 0.8, 0.3);
+      // broken stone and fire thrown out level all round it, as far as the blow reaches
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * TAU + rand(-0.12, 0.12),
+          c = Math.cos(a),
+          s = Math.sin(a);
+        this.fx.fire.add(f.pos.x + c * 3, f.pos.y - 1, f.pos.z + s * 3, c * rand(44, 56), rand(-3, 3), s * rand(44, 56), rand(0.3, 0.6), 0.5, rand(1.3, 2.3), i % 3 ? 1.1 : 0.2);
+        if (i % 2) this.fx.shard(f.pos.x + c * 3, f.pos.y - 1, f.pos.z + s * 3, c * rand(20, 34), rand(2, 14), s * rand(20, 34), rand(0.8, 1.4), rand(0.4, 1.1), 0.08, 0.05, 0.12);
+      }
       this.audio.slam(f.pos.x, f.pos.z);
       if (dist < 18) game.slam(f);
     } else {
@@ -506,8 +558,8 @@ export class FoePack {
       }
       this.audio.mortar(clamp(1.2 - dist / 120, 0.3, 1), this.audio.panOf(f.pos.x, f.pos.z));
       this.fx.flash(_c.x, _c.y, _c.z, 9, 0.2, 3.2, 0.3, 0.12);
-      for (let i = 0; i < 5; i++)
-        this.fx.puff(_c.x, _c.y, _c.z, rand(-5, 5), rand(1, 6), rand(-5, 5), rand(0.6, 1.1), rand(1.2, 2.2), 0.3, 0.1, 0.08);
+      for (let i = 0; i < 6; i++)
+        this.fx.fire.add(_c.x, _c.y, _c.z, f.face.x * rand(6, 26) + rand(-5, 5), rand(0, 7), f.face.z * rand(6, 26) + rand(-5, 5), rand(0.45, 0.9), 1.1, rand(2, 3), i < 3 ? 1 : 0.16);
     }
     f.state = 'roam';
     f.t = 0;

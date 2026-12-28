@@ -10,7 +10,7 @@ import type { FlightInput, GameState } from './types';
 import type { GameManager } from './main';
 
 /** Button numbers in the browser's standard layout. */
-const B = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, menu: 9, rs: 11, up: 12, down: 13, left: 14, right: 15 } as const;
+const B = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, menu: 9, rs: 11, up: 12, down: 13, left: 14, right: 15 } as const;
 type Way = readonly [x: number, y: number];
 type Choice = HTMLButtonElement | HTMLInputElement;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -99,7 +99,7 @@ export class PadController {
     if (stirred && !this.on) {
       this.take();
       // on a menu the first press only shows what is selected, but where any button starts the game it does that
-      if (!flying && g.state !== STATE.STORY && !(g.state === STATE.TITLE && g.menu.page === 'tap')) {
+      if (!flying && !(g.state === STATE.TITLE && g.menu.page === 'tap')) {
         this.use();
         this.way = this.pointed();
         this.again = PAD.repeat[0];
@@ -111,12 +111,7 @@ export class PadController {
     if (this.hit.size && !g.fsm.is(STATE.PAUSED)) g.audio.unlock();
     this.hush(flying ? dt : 0);
     if (flying) this.flight();
-    else if (g.state === STATE.STORY) {
-      if (this.hit.size) {
-        this.use();
-        g.story.skip();
-      }
-    } else if (g.state !== STATE.FINALE) this.menu(dt);
+    else if (g.state !== STATE.FINALE) this.menu(dt);
   }
   private hush(dt: number) {
     const a = this.game.audio,

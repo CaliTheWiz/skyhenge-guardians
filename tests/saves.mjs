@@ -42,10 +42,10 @@ const three = async (browser, url) => {
   await run(page, 10);
   let s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, phantom: game.locker.of('phantom'), skins: JSON.parse(localStorage.getItem('skyhenge-skins')).earned, rows: game.board.saved.length }));
   check(s.ship === 'phantom' && s.best === 200 && s.phantom === 'relic' && s.rows === 1 && s.skins.includes('orrery'), 'what was on the device is in Save 1 ' + JSON.stringify(s));
-  check((await text('hangarName')) === 'Save 1' && (await text('launch')) === 'Start', 'the ships of Save 1, with nothing to continue');
+  check((await text('hangarName')) === 'Save 1' && (await text('launch')) === 'Fly home' && (await text('over')) === 'New run', 'the ships of Save 1, with nothing to continue');
 
   // a run, kept at a crystal
-  await page.click('#launch');
+  await page.click('#over');
   await run(page, 60);
   await page.keyboard.press('Escape');
   check((await text('quit')) === 'Main menu' && /Break a crystal/.test(await text('pauseSay')), 'before the first crystal there is no place to save');
@@ -80,10 +80,10 @@ const three = async (browser, url) => {
   await page.waitForTimeout(150);
   await page.click('#loadGame');
   await page.click('#slotList .slot:nth-child(1)');
-  check((await text('launch')) === 'Continue' && (await text('goSay')) === 'In the lava canyon.' && (await page.isVisible('#over')), 'its own page offers it too, or to start over');
+  check((await text('launch')) === 'Continue' && (await text('goSay')) === 'In the lava canyon.' && (await page.isVisible('#over')), 'its own page offers it too, or home');
   await page.keyboard.press('Digit1');
-  check((await text('launch')) === 'New run' && /saved run is in the Shadow/.test(await text('goSay')), 'with another ship picked, the big button starts a new run and says what is kept');
-  await page.click('#launch');
+  check((await text('launch')) === 'Fly home' && (await text('over')) === 'New run' && /saved run is in the Shadow/.test(await text('goSay')), 'with another ship picked, it says which ship the kept run is in');
+  await page.click('#over');
   await run(page, 30);
   r = await now();
   check(r.ship === 'interceptor' && r.crystals.length === 4 && r.kept.ship === 'phantom', 'a new run leaves the kept one alone at first');
@@ -141,7 +141,7 @@ const three = async (browser, url) => {
   await page.evaluate(() => document.getElementById('hangar').click());
 
   // three saves
-  check(!(await page.isVisible('#goOn')), 'nothing left to continue');
+  check((await text('goOnSay')) === 'Save 1, at home in Skyhenge', 'with no run left, Continue goes home');
   await page.click('#loadGame');
   check((await page.locator('#slotList .slot').count()) === 3 && (await page.locator('#slotList .slot:disabled').count()) === 2, 'three saves, and the empty ones cannot be loaded');
   await shot(page, 'saves-pick');
@@ -177,7 +177,7 @@ const three = async (browser, url) => {
   await page.click('#pHangar .back');
   await page.click('#slotList .slot:nth-child(1)');
   s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, relic: game.locker.of('phantom'), launch: document.getElementById('launch').textContent }));
-  check(s.ship === 'phantom' && s.best === 200 && s.relic === 'relic' && s.launch === 'Start', 'back to Save 1, all as it was ' + JSON.stringify(s));
+  check(s.ship === 'phantom' && s.best === 200 && s.relic === 'relic' && s.launch === 'Fly home', 'back to Save 1, all as it was ' + JSON.stringify(s));
 
   // with all three in use, one has to be given up, and only after asking
   await page.evaluate(() => (localStorage.setItem('skyhenge-3-ship', 'needle'), game.toTitle()));
@@ -200,9 +200,11 @@ const three = async (browser, url) => {
 
   // damaged and out of date runs are dropped
   for (const bad of ['{', '[]', '{"map":1}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
-    await page.evaluate(v => (localStorage.setItem('skyhenge-run', v), game.toTitle()), bad);
-    if (await page.isVisible('#goOn')) check(false, 'a damaged run is ignored: ' + bad);
+    await page.evaluate(v => localStorage.setItem('skyhenge-run', v), bad);
+    if ((await page.evaluate(() => (game.menu.hangar(1), document.getElementById('launch').textContent))) !== 'Fly home') check(false, 'a damaged run is ignored: ' + bad);
   }
+
+  await page.evaluate(() => (localStorage.removeItem('skyhenge-run'), game.toTitle()));
 
   // with a controller alone
   await page.evaluate(() => localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 1, ship: 'needle', at: 'islands', broken: [5], score: 700, left: 100, spent: 80, flow: 2 })));
@@ -241,7 +243,7 @@ const three = async (browser, url) => {
     w: 393,
     h: 660,
     phone: true,
-    story: true,
+    fresh: true,
     tap: true,
     before: () => {
       Storage.prototype.setItem = () => {
@@ -252,7 +254,7 @@ const three = async (browser, url) => {
   if (phone.failed) return check(false, 'opens with storage blocked ' + phone.failed.message);
   const p = phone.page;
   await run(p, 2);
-  await p.evaluate(() => ((game.story.known = true), game.menu.open('saves')));
+  await p.evaluate(() => game.menu.open('saves'));
   check(/blocks saving/.test(await p.evaluate(() => document.getElementById('savesSay').textContent)), 'says so when the browser keeps nothing');
   await p.tap('#pSaves .back');
   await p.tap('#newGame');
@@ -273,7 +275,7 @@ const three = async (browser, url) => {
 
 /** A device the game has never been on: one ship, a skin and the rest to win, and three lists of times. */
 const first = async (browser, url) => {
-  const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, story: true, tap: true }),
+  const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, fresh: true, tap: true }),
     text = id => page.evaluate(i => document.getElementById(i).textContent, id),
     locked = q => page.locator(q + '.locked').count(),
     column = (k, what) => page.locator(`#board [data-k="${k}"] .${what}`).allTextContents();
@@ -285,9 +287,6 @@ const first = async (browser, url) => {
   await page.click('#skinRelic');
   check(/preview/.test(await text('say')), 'first time: a locked skin can be tried on in the menu');
   await page.click('#launch');
-  await run(page, 2);
-  await page.keyboard.press('KeyM');
-  await page.keyboard.press('KeyP');
   await run(page, 2);
   check(await page.evaluate(() => game.state === 'PLAYING' && game.skinOn === 'craft' && game.ship === 'interceptor'), 'first time: but is not flown');
   await page.evaluate(() => {

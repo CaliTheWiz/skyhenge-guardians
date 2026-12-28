@@ -35,7 +35,7 @@ const LAID = {
 
 /** Lines with a width that always turn to face you, rebuilt every frame: `start`, `to` for each point, `end`. */
 class Ribbons {
-  private static readonly MAX = 2600;
+  private static readonly MAX = 3400;
   private readonly at: THREE.BufferAttribute;
   private readonly dir: THREE.BufferAttribute;
   private readonly edge: THREE.BufferAttribute;
@@ -141,38 +141,49 @@ class Ribbons {
   }
 }
 
-/** Tongues of fire: soft boiling cards that burn from white through orange to red and end as thin smoke. */
-class Fire {
-  private static readonly N = 90;
+/** Tongues of fire: soft boiling cards that burn from white through orange to red and end as thin smoke. The player's bombs have one
+    set and the Sky Dragon another, so neither can use up the other's. */
+export class Fire {
   private readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private readonly look: THREE.InstancedBufferAttribute;
   /** x y z, vx vy vz, age, life, size at birth, size at the end */
-  private readonly d = new Float32Array(Fire.N * 10);
+  private readonly d: Float32Array;
   private head = 0;
 
-  constructor(scene: THREE.Scene) {
+  constructor(
+    scene: THREE.Scene,
+    private readonly n = 90,
+    /** Nearer the lens than this many metres it thins away, so that fire thrown at you never hides the fight. */
+    near = 0,
+  ) {
+    this.d = new Float32Array(n * 10);
     const g = new THREE.PlaneGeometry(2, 2);
-    this.look = new THREE.InstancedBufferAttribute(new Float32Array(Fire.N * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.look = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aLook', this.look); // how far through its life, a seed, how hot
     this.mesh = new THREE.InstancedMesh(
       g,
       new THREE.ShaderMaterial({
         ...LAID,
+        uniforms: { uNear: { value: near } },
         vertexShader: `
           attribute vec3 aLook;
+          uniform float uNear;
           varying vec2 v;
           varying vec3 vL;
+          varying float vFar;
           void main(){
             v=position.xy;
             vL=aLook;
             float a=aLook.y*6.28+aLook.x*(aLook.y-.5)*2.;
             vec4 mv=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+            vFar=uNear>0.?smoothstep(uNear*.3,uNear,-mv.z):1.;
             mv.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*instanceMatrix[0].x;
             gl_Position=projectionMatrix*mv;
           }`,
         fragmentShader: `
           varying vec2 v;
           varying vec3 vL;
+          varying float vFar;
           float hash(vec2 p){ p=fract(p*vec2(.3183,.3679)+.1); p*=17.; return fract(p.x*p.y*(p.x+p.y)); }
           float vn(vec2 x){
             vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
@@ -188,11 +199,11 @@ class Fire {
             vec3 c=mix(vec3(.10,.065,.07),vec3(.75,.07,.01),smoothstep(.02,.3,heat));
             c=mix(c,vec3(1.7,.5,.04),smoothstep(.25,.55,heat));
             c=mix(c,vec3(2.1,1.5,.6),smoothstep(.55,.95,heat));
-            float solid=body*mix(.42,.92,smoothstep(0.,.3,heat))*(1.-smoothstep(.55,1.,t));
+            float solid=body*mix(.42,.92,smoothstep(0.,.3,heat))*(1.-smoothstep(.55,1.,t))*vFar;
             gl_FragColor=vec4(c*solid,solid);
           }`,
       }),
-      Fire.N,
+      this.n,
     );
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -200,9 +211,12 @@ class Fire {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
+  /** Share of what is asked for that is really made: lowered on phones that can't keep up. */
+  share = 1;
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, small: number, big: number, heat = 1) {
+    if (this.share < 1 && Math.random() > this.share) return;
     const i = this.head;
-    this.head = (i + 1) % Fire.N;
+    this.head = (i + 1) % this.n;
     this.d.set([x, y, z, vx, vy, vz, 0, life, small, big], i * 10);
     this.look.setXYZ(i, 0, Math.random(), heat);
   }
@@ -214,7 +228,7 @@ class Fire {
       m = this.mesh.instanceMatrix.array,
       slow = Math.exp(-3.2 * dt);
     let any = false;
-    for (let i = 0; i < Fire.N; i++) {
+    for (let i = 0; i < this.n; i++) {
       const o = i * 10,
         life = d[o + 7];
       m[i * 16] = 0;

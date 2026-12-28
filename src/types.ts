@@ -9,10 +9,10 @@ import type { Prop, PropBatch } from './world';
 
 /* ---------- game flow ---------- */
 /** Stages of a run. FINALE is the slow-motion victory shot before the results. */
-export type RunPhase = 'TITLE' | 'STORY' | 'PLAYING' | 'BOSS_INTRO' | 'FINALE' | 'SUMMARY';
+export type RunPhase = 'TITLE' | 'PLAYING' | 'BOSS_INTRO' | 'FINALE' | 'SUMMARY';
 /** Things that can be laid over a run without ending it. */
 export type GameState = RunPhase | 'PAUSED';
-export type ScreenId = 'title' | 'story' | 'pause' | 'summary';
+export type ScreenId = 'title' | 'pause' | 'summary';
 export interface StateView {
   screen: ScreenId | null;
   hud: boolean;
@@ -253,6 +253,8 @@ export interface Bomb extends PoolableEntity {
 /** A bomb charge waiting to be picked up. */
 export interface Charge {
   readonly p: THREE.Vector3;
+  /** In the lava tunnel, and there only while someone is. So for jars and shells. */
+  readonly deep: boolean;
   /** Seconds until it is back; 0 while it can be collected. */
   away: number;
   /** The shell it is sealed in, if any. */
@@ -285,6 +287,7 @@ export interface Missile extends PoolableEntity {
 /** A canister of raw ether. Anything that hits it sets it off, and it sets off its neighbours. */
 export interface Barrel {
   readonly p: THREE.Vector3;
+  readonly deep: boolean;
   alive: boolean;
   /** Seconds until it blows, once lit; negative while dormant. */
   fuse: number;
@@ -294,6 +297,7 @@ export interface Barrel {
 /** A cracked stone shell around a bomb charge. */
 export interface Shell {
   readonly p: THREE.Vector3;
+  readonly deep: boolean;
   hp: number;
   hit: number;
   readonly body: THREE.Object3D;
@@ -501,7 +505,24 @@ export interface WardenCore {
   hit: number;
   sh: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore;
+/** What bars the lava tunnel: a crystal guns break, a fall of rock with jars at its foot, or a crystal only a bomb breaks. */
+export interface CaveSeal {
+  readonly kind: 'seal';
+  readonly i: number;
+  readonly by: 'gun' | 'jar' | 'bomb';
+  /** How far along the tunnel it is, and which way the tunnel runs there. */
+  readonly s: number;
+  readonly yaw: number;
+  readonly pos: THREE.Vector3;
+  readonly r2: number;
+  alive: boolean;
+  sh: number;
+  hp: number;
+  hit: number;
+  /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
+  age: number;
+}
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong;
 /** A piece of the Gatekeeper that can be shot. */
 export interface BossPart {
   readonly kind: 'part';
@@ -514,9 +535,23 @@ export interface BossPart {
   hp: number;
   hit: number;
 }
+/** A practice target at home. It rings when it is hit and grows back after it breaks. */
+export interface Gong {
+  readonly kind: 'gong';
+  readonly pos: THREE.Vector3;
+  /** Hit radius, squared. */
+  readonly r2: number;
+  readonly full: number;
+  alive: boolean;
+  /** It has no shield. */
+  readonly sh: 0;
+  hp: number;
+  hit: number;
+}
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
-export type Stage = RunStage;
+/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. */
+export type Stage = RunStage | 'home';
 export type LevelId = 'skyhenge';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
@@ -604,7 +639,8 @@ export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: nu
 export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };
 export type Orbit = { R: number; h: number };
 export type CrystalSpot = readonly [x: number, z: number, guards: number, roam: number, under: number, fly?: number];
-export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number };
+/** `sharp` is how steep an edge must be to stay crisp, in degrees, in place of the batch's own limit. */
+export type BatchOptions = { rough?: number; ao?: number; jitter?: number; moss?: number; gold?: number; sharp?: number };
 /** `still` promises that the shader leaves the shape where it is, so that props out of sight can be skipped. */
 export type PropOptions = { shadow?: boolean; order?: number; tint?: boolean; data?: Record<string, number>; still?: boolean };
 /** One cross-section of a lofted hull. `p` is the superellipse exponent, `drop` stretches the lower half. */
