@@ -364,30 +364,59 @@ export default async ({ browser, url }) => {
         return [fly(0), fly(1)];
       });
       check(passes[0] && !passes[1], 'Shard: a shot a metre and a half off the middle hits it whole and goes between the pieces when it is apart');
-      // its gun throws pieces of itself: each cuts what it was aimed at, comes back, and is missed from the hull till then
+      // its gun reaches what it is aimed at whatever is between, from behind its plate, and what stands beside it is cut too
       await fresh(page, 'shard');
-      const thrown = await page.evaluate(() => {
+      const cuts = await page.evaluate(() => {
         const s = game.skiff,
           F = game.rig.sight(),
-          list = game.targets,
-          one = { kind: 'gong', alive: true, r2: 4, pos: s.pos.clone().addScaledVector(F, 40) };
-        let hits = 0,
-          most = 0,
-          n = 0;
-        game.ring = () => hits++;
-        game.targets = [one];
-        game.bolts.clear();
-        game.bolts.fire(s.pos, F, 0, null, s.st, false);
-        do {
-          game.stepBolts(1 / 120);
-          most = Math.max(most, s.flung);
-        } while (game.bolts.pool.items.some(b => b.life > 0) && n++ < 600);
-        game.stepBolts(1 / 120);
-        game.targets = list;
+          far = (d, up) => ({ kind: 'gong', alive: true, r2: 4, took: 0, pos: s.pos.clone().addScaledVector(F, d).add({ x: 0, y: up, z: 0 }) }),
+          [one, by, off] = [far(110, 0), far(110, 5), far(110, 30)],
+          was = [game.targets, game.world.sight, game.lock];
+        game.ring = (c, x, y, z, nx, nz, dmg) => (c.took += dmg);
+        game.targets = [one, by, off];
+        game.world.sight = () => false; // rock all the way
+        game.lock = one;
+        game.inp.fire = true;
+        for (let i = 0; i < 120; i++) ((s.fireT -= 1 / 120), game.reach());
+        const took = [one.took, by.took, off.took];
+        const brute = game.foes.list.find(f => f.kind === 'brute');
+        let through = null;
+        if (brute) {
+          const kept = [brute.sh, brute.hp, brute.alive];
+          brute.alive = true; // none may be out yet
+          brute.sh = 9;
+          brute.hp = 50;
+          game.targets = [brute];
+          game.lock = brute;
+          s.fireT = 0;
+          game.reach();
+          through = brute.sh === 9 && brute.hp < 50;
+          [brute.sh, brute.hp, brute.alive] = kept;
+        }
+        game.inp.fire = false;
+        [game.targets, game.world.sight, game.lock] = was;
         delete game.ring;
-        return { hits, most, left: s.flung, secs: n / 120 };
+        return { took, through };
       });
-      check(thrown.hits === 1 && thrown.most === 1 && thrown.left === 0 && thrown.secs < 1.5, `Shard: a piece it throws hits once and is home again in ${thrown.secs.toFixed(2)} s`);
+      check(cuts.took[0] > 9 && cuts.took[1] > 3 && !cuts.took[2], `Shard: its shots land at once 110 m off with rock between (${cuts.took[0].toFixed(1)} a second), and cut what is beside that`);
+      check(cuts.through, 'Shard: its shots go round the back of a plate');
+      const split = await page.evaluate(async () => {
+        const s = game.skiff,
+          F = game.rig.sight().clone(),
+          side = F.clone().set(-F.z, 0, F.x).normalize(),
+          at = (d, w, up) => ({ kind: 'gong', alive: true, r2: 4, took: 0, pos: s.pos.clone().addScaledVector(F, d).addScaledVector(side, w).add({ x: 0, y: up, z: 0 }) }),
+          list = [at(40, 0, 0), at(100, 0, 0), at(60, 14, 0), at(-40, 0, 0), at(60, 0, 45)],
+          was = game.targets;
+        game.ring = c => c.took++;
+        game.targets = list;
+        game.lock = null;
+        game.splitSky(F, 0);
+        for (let i = 0; i < 20; i++) game.bay.update(1 / 60, 0, 0, game.skiff.pos);
+        game.targets = was;
+        delete game.ring;
+        return list.map(c => c.took);
+      });
+      check(split.join() === '1,1,1,0,0', `Shard: its bomb hits everything along its line ahead, near and far, and nothing behind or well above (${split})`);
       // and its Space move cuts what is near while it lasts
       const storm = await page.evaluate(() => {
         const s = game.skiff,

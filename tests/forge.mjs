@@ -141,26 +141,35 @@ const MEASURE = {
   },
   shard: {
     cuts: () => {
-      // a row of them, dead ahead of one piece
-      const row = foes(5),
+      // a row of them, each two metres further from the one that is aimed at
+      const row = foes(6),
         s = game.skiff,
-        F = game.rig.sight(),
-        was = game.targets;
-      row.forEach((d, i) => ((d.sh = 0), (d.hp = 50), d.pos.copy(s.pos).addScaledVector(F, 25 + i * 9)));
+        was = [game.targets, game.lock],
+        at = s.pos.clone().addScaledVector(game.rig.sight(), 40);
+      row.forEach((d, i) => ((d.sh = 0), (d.hp = 50), (d.pos.copy(at).y += i * 3)));
       game.targets = row;
-      game.bolts.fire(s.pos, F, 0, null, s.st, false, game.up('cuts'));
-      const b = game.bolts.pool.items.find(b => b.life > 0);
-      let n = 0;
-      while (!b.back && n++ < 60) game.stepBolts(1 / 120);
-      game.targets = was;
+      game.lock = row[0];
+      game.inp.fire = true;
+      s.fireT = 0;
+      game.reach();
+      game.inp.fire = false;
+      [game.targets, game.lock] = was;
       return row.filter(d => d.hp < 50).length;
     },
     gap: () => {
-      const d = foes(1)[0],
-        at = game.skiff.pos.clone().add({ x: 0, y: 30, z: 0 });
-      d.pos.copy(at).x += 20;
-      game.broken({ p: at, n: 0, well: 0.5, age: 0 }, 0.02);
-      return 20 - d.pos.distanceTo(at);
+      // a column of them ahead
+      const row = foes(6),
+        s = game.skiff,
+        was = [game.targets, game.lock],
+        F = game.rig.sight().clone(),
+        up = F.clone().set(0, 1, 0).addScaledVector(F, -F.y).normalize();
+      row.forEach((d, i) => ((d.sh = 0), (d.hp = 90), d.pos.copy(s.pos).addScaledVector(F, 30).addScaledVector(up, 6 + i * 3.4)));
+      game.targets = row;
+      game.lock = null;
+      game.splitSky(F, 0);
+      for (let i = 0; i < 20; i++) game.bay.update(1 / 60, 0, 0, s.pos);
+      [game.targets, game.lock] = was;
+      return row.filter(d => d.hp < 90 || !d.alive).length;
     },
     slam: () => {
       const s = game.skiff,

@@ -66,6 +66,7 @@ import type { Plume } from './elements';
 import type { Vent } from './vents';
 import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
 import { Ninetail } from './ninetail';
+import { Cuts } from './cuts';
 import { Wood } from './wood';
 import type { FoxMove } from './ninetail';
 import { STATE, StateMachine, VIEW } from './state';
@@ -76,7 +77,6 @@ import { PLANE } from './config';
 import { HELMS, Helm } from './helm';
 import type { HelmKind } from './helm';
 import type {
-  Bolt,
   FlightInput,
   FoxMark,
   GameState,
@@ -382,7 +382,8 @@ function fillOf(id: string): HTMLElement {
 /** How high the volcano's air rises while the Titan sits over it. */
 const TITAN_SEAT = 46;
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
-const DRILL_END = 3.6;
+const SPLIT_FOR = 0.75, // seconds the picture stays cut in two
+  DRILL_END = 3.6;
 /** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
     below the portals to shoot at anyone looking at them. */
 const SPAR = 5,
@@ -452,6 +453,7 @@ export class GameManager {
   skiff: PlayerSkiff;
   crystals: CrystalField;
   bolts: BoltPool;
+  cuts: Cuts;
   souls: SoulPool;
   hazards: Hazards;
   drones: SentinelSquad;
@@ -690,6 +692,7 @@ export class GameManager {
     this.souls = this.fx.souls;
     this.runes = new Runes(this.scene, this.fx);
     this.bay = new BombBay(this.scene, this.world, this.fx, id => this.up(id));
+    this.cuts = new Cuts(this.scene, this.bay.salvo);
     this.bay.salvo.calm = CALM;
     this.bay.onAfter = (p, kind) => {
       this.audio.bombAfter(p.x, p.z, kind);
@@ -1199,9 +1202,15 @@ export class GameManager {
           if(uFlaw.w>.001){ // the Shard broke the sky: straight cuts across the picture, and what lies between them has slid along them
             vec2 q=(vUv-uFlaw.xy)*vec2(uAsp,1.)/uFlaw.z;
             float L=dot(q,q);
-            if(L<1.){
-              vec2 s=vec2(0.), w=(vUv-uKeep)*vec2(uAsp,1.);
-              float k=smoothstep(1.,.5,L)*mix(1.,smoothstep(.01,.06,dot(w,w)),uCuts.y); // the ship itself stays in one piece, unless it did this to itself
+            if(uCuts.y>1.5){ // cut in two from side to side, and the halves have slipped
+              vec2 n=vec2(cos(uCuts.x),sin(uCuts.x)), w=(vUv-uKeep)*vec2(uAsp,1.);
+              float e=dot(q,vec2(-n.y,n.x));
+              vec2 s=n*sign(e)*uFlaw.w*exp(-abs(e)*1.6)*smoothstep(.01,.07,dot(w,w))/vec2(uAsp,1.);
+              uv-=s;
+              torn=s*.22;
+            } else if(L<1.){
+              vec2 s=vec2(0.);
+              float k=smoothstep(1.,.5,L);
               for(int i=0;i<4;i++){
                 vec3 h=drop(vec2(uCuts.x+float(i)*17.3,float(i)*3.1+1.));
                 vec2 n=vec2(cos(h.x*6.283),sin(h.x*6.283));
@@ -1738,11 +1747,7 @@ export class GameManager {
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
     this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
-    this.bay.wild = k === 'shard' && skin === 'relic';
-    if (this.bay.wild) {
-      this.ahead(this.bay.tame(this.scene).root);
-      this.ahead(this.skiff.root); // its echoes show only in a boost
-    }
+    if (k === 'shard' && skin === 'relic') this.ahead(this.skiff.root); // its echoes show only in a boost
     this.skiff.boost = this.skiff.st.cell;
     this.menu?.sync();
   }
@@ -1936,6 +1941,8 @@ export class GameManager {
     this.skiff.reset(0, 180, 0);
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
+    this.cuts.clear();
+    this.sky.t = 9;
     this.bombT = this.bombGap = this.bombBuffer = 0;
     this.bombHeld = false;
     this.charges = 0;
@@ -3097,6 +3104,7 @@ export class GameManager {
     this.score += n * this.flow;
   }
   /** The last cut the Shard made in the picture: where, how far, how old, for how long and how deep. */
+  private readonly sky = { p: new THREE.Vector3(), d: new THREE.Vector3(1, 0, 0), t: 9 };
   private readonly flaw = { p: new THREE.Vector3(), r: 1, t: 9, dur: 1, k: 0 };
   /** Tells the grade pass where a black hole or a little sun is on screen, so the picture bends round the one and the
       air shimmers round the other. Neither shows through rock. */
@@ -3123,24 +3131,26 @@ export class GameManager {
     lens.w = hole ? hole.lens * this.seen.x * (CALM && hole.lens < 0 ? 0 : 1) : 0;
     this.seen.y = sun ? damp(this.seen.y, see(sun.pos, sun.reach, haze), 18, rdt) : 0;
     haze.w = sun && !CALM ? sun.haze * this.seen.y : 0;
-    // the Shard's broken sky, or failing that a cut of its own that is still closing
+    // the sky cut in two by the Shard's bomb, or failing that a smaller cut of its own that is still closing
     const w = f.uFlaw.value as THREE.Vector4,
       cuts = f.uCuts.value as THREE.Vector2,
       flaw = this.flaw,
-      rift = this.bay.bombs.items.find(b => b.life > 0 && b.kind === 'rift' && b.well > 0);
+      sky = this.sky;
     flaw.t += rdt;
-    let k = 0;
-    if (rift) k = (this.bay.wild ? 0.06 : 0.12) * smooth(0, 0.12, CFG.riftTime - rift.well) * (1 + 0.9 * smooth(CFG.riftShut, 0, rift.well));
-    else if (flaw.t < flaw.dur) k = flaw.k * (1 - flaw.t / flaw.dur);
+    sky.t += rdt;
     w.w = 0;
-    if (k > 0) {
-      const p = rift ? rift.p : flaw.p,
-        r = rift ? this.up('gap') * wider(rift.n) : flaw.r;
-      _v1.copy(p).project(cam);
-      if (_v1.z < 1) w.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, Math.min(r / (cam.position.distanceTo(p) * half), 0.42), rift && !this.world.sight(cam.position, p) ? 0 : k);
+    if (sky.t < SPLIT_FOR) {
+      _v1.copy(sky.p).project(cam);
+      _v2.copy(sky.p).addScaledVector(sky.d, 20).project(cam);
+      if (_v1.z < 1 && _v2.z < 1) {
+        w.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, 1, 0.11 * smooth(0, 0.07, sky.t) * (1 - smooth(0.3, SPLIT_FOR, sky.t)) * (CALM ? 0.2 : 1));
+        cuts.set(Math.atan2(_v2.y - _v1.y, (_v2.x - _v1.x) * cam.aspect), 2);
+      }
+    } else if (flaw.t < flaw.dur) {
+      _v1.copy(flaw.p).project(cam);
+      if (_v1.z < 1) w.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, Math.min(flaw.r / (cam.position.distanceTo(flaw.p) * half), 0.42), flaw.k * (1 - flaw.t / flaw.dur) * (CALM ? 0.3 : 1));
       // the cuts jump about while it lasts, unless motion is to be kept down
-      cuts.set(CALM ? 3 : 3 + (Math.floor((rift ? CFG.riftTime - rift.well : flaw.t) * 11) % 9) * 0.731, rift ? 1 : 0);
-      if (CALM) w.w *= 0.3;
+      cuts.set(CALM ? 3 : 3 + (Math.floor(flaw.t * 11) % 9) * 0.731, 0);
     }
     f.uHot.value = (f.uHot.value + rdt) % 600;
   }
@@ -3605,13 +3615,6 @@ export class GameManager {
     this.audio.slip(o.p.x, o.p.z);
     this.bay.salvo.cleave(o.p, 1.6, 2, 0.2);
   }
-  /** A piece the Shard threw has done its work, or gone as far as it can: it turns round and flies back to the ship. */
-  private homeward(b: Bolt, last: Target | null) {
-    b.back = true;
-    b.life = 3;
-    b.t = null;
-    b.last = last;
-  }
   /** One caught shot let go. */
   slung(o: PlasmaOrb) {
     this.audio.slung();
@@ -3802,7 +3805,7 @@ export class GameManager {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange)) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
       if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
@@ -3895,12 +3898,8 @@ export class GameManager {
     if (stitch && ++s.run % row) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
       twin = st.gun === 'pulse' ? this.up('twin') : 0,
-      piece = st.gun === 'piece',
-      wild = piece && this.skinOn === 'relic', // as the fox it throws foxes
-      lean = rand(-0.7, 0.7),
       t = st.tint;
-    // the Shard throws two pieces of itself at once, which swing out to either side and cross at what they are thrown at
-    for (let k = 0, n = scatter ? this.up('pellets') : piece ? 2 : twin && ++this.twinN % twin === 0 ? 2 : 1; k < n; k++) {
+    for (let k = 0, n = scatter ? this.up('pellets') : twin && ++this.twinN % twin === 0 ? 2 : 1; k < n; k++) {
       const m = stitch ? _wing : s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
       if (stitch) {
         // the Needle fires in runs, one needle after another along its wings and the next run back the other way. They
@@ -3914,8 +3913,7 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      const b = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over, piece ? this.up('cuts') : 1, wild ? 'kit' : undefined);
-      if (piece) b.roll = lean + k * Math.PI;
+      this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
       this.shots++;
       if (scatter) {
         // tongues of fire out of the barrels, thrown far enough to be seen past the hull
@@ -3945,8 +3943,6 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else if (wild) this.audio.kits();
-    else if (st.gun === 'piece') this.audio.piece();
     else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
@@ -4020,6 +4016,98 @@ export class GameManager {
       met.push((last = best));
     }
     return met;
+  }
+  /** The Shard's gun. Its shots do not fly: each opens on what is aimed at, however far off and whatever is between, and always
+      on the side that isn't guarded. Things standing close to that are cut as well. */
+  reach() {
+    const s = this.skiff,
+      st = s.st;
+    s.flung = this.inp.fire ? 2 : 0; // the blades are pieces of the ship
+    if (!this.inp.fire || s.dead || s.fireT > 0) return;
+    s.fireT = this.over ? st.overGap : st.fireGap;
+    this.shots++;
+    const from = s.muzzle[(s.gun ^= 1)],
+      dir = this.aimFrom(from, _dir),
+      lock = this.lock;
+    this.cuts.fox = this.skinOn === 'relic';
+    this.audio.cutAir();
+    s.recoil = 0.5;
+    let r = 1.2;
+    if (lock) {
+      _from.copy(lock.pos);
+      r = Math.min(6, Math.sqrt(reachOf(lock)));
+      this.hits++;
+    } else {
+      // nothing to aim at: it opens on the first thing there is, or a good way out in the air
+      const L = this.world.span(from, dir, CFG.cutOut);
+      _from.copy(from).addScaledVector(dir, L);
+      let near = L;
+      for (const list of [this.bay.barrels, this.bay.shells])
+        for (const q of list) {
+          const live = 'hp' in q ? q.hp > 0 : q.alive,
+            t = live ? _v1.copy(q.p).sub(from).dot(dir) : 0;
+          if (t < 4 || t > near || _v1.addScaledVector(dir, -t).lengthSq() > 9) continue;
+          near = t;
+          _from.copy(q.p);
+        }
+      if (near === L && L < CFG.cutOut - 1) this.fx.hit(_from.x, _from.y, _from.z, -dir.x * 0.3, -dir.z * 0.3);
+    }
+    const at = _from,
+      wide = this.up('cuts');
+    this.cuts.cut(from, at, r, this.camera.position);
+    this.fx.flash(at.x, at.y, at.z, 1.6 + r * 0.5, 0.07, 1.4, 1.2, 1.8);
+    this.fx.flash(from.x, from.y, from.z, 1.1, 0.06, 1.3, 1.2, 1.7);
+    for (const c of this.targets) {
+      if (!c.alive || (c !== lock && c.pos.distanceTo(at) - Math.sqrt(reachOf(c)) > (lock ? wide : 2))) continue;
+      this.shotDir.copy(isFoe(c) ? c.face : dir); // from behind its plate
+      const soft = c.sh > 0 && !isFoe(c) ? 2 : 1; // a shield all round is still in the way, and wears twice as fast
+      this.strike(c, c.pos.x + rand(-0.4, 0.4) * r, c.pos.y + rand(-0.4, 0.4) * r, c.pos.z + rand(-0.4, 0.4) * r, -dir.x, -dir.z, st.dmg * soft * (c === lock ? 1 : 0.5));
+    }
+    for (const q of this.bay.barrels) if (q.alive && q.p.distanceToSquared(at) < 6) this.bay.light(q, 0.03);
+    for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceToSquared(at) < 12) this.chip(h, st.dmg);
+  }
+  /** The Shard's bomb: one cut right across the sky ahead. All that is near the line, near or far, is hit by the whole of it. */
+  private splitSky(dir: THREE.Vector3, n: number) {
+    const s = this.skiff,
+      d = new THREE.Vector3(dir.z, 0, -dir.x).normalize(),
+      from = s.pos.clone(),
+      aim = dir.clone(),
+      thick = this.up('gap') * wider(n),
+      slant = rand(0.12, 0.34) * (Math.random() < 0.5 ? -1 : 1);
+    if (d.lengthSq() < 0.5) d.set(1, 0, 0);
+    d.applyAxisAngle(aim, slant);
+    const up = new THREE.Vector3().crossVectors(aim, d).normalize();
+    this.cuts.fox = this.skinOn === 'relic';
+    const out = this.lock ? clamp(this.lock.pos.distanceTo(from), 30, 90) : 70;
+    this.cuts.split(_v1.copy(from).addScaledVector(aim, out), d, aim, out * 1.9, out * 0.13 * wider(n));
+    this.bay.later(0.12, () => {
+      let broke = 0;
+      for (const c of [...this.targets]) {
+        if (!c.alive) continue;
+        _aim.subVectors(c.pos, from);
+        const D = _aim.length(),
+          r = c.kind === 'core' ? c.rad : Math.sqrt(reachOf(c));
+        if (D > CFG.splitFar || _aim.dot(aim) < D * CFG.splitWide || Math.abs(_aim.dot(up)) - r > thick + D * 0.1) continue;
+        this.bay.salvo.slit(c.pos, d, up, 7 + r * 2, 0.35, 0.4);
+        this.shotDir.copy(d);
+        if (isFoe(c) && c.kind !== 'turret') c.vel.addScaledVector(up, (_aim.dot(up) < 0 ? -1 : 1) * 26); // whatever lives is thrown clear of it
+        for (let i = 0; i < 10; i++) this.fx.spark(c.pos.x, c.pos.y, c.pos.z, d.x * rand(-60, 60), d.y * rand(-60, 60) + rand(-6, 6), d.z * rand(-60, 60), rand(0.3, 0.7), rand(0.14, 0.3), i % 2 ? 2.2 : 0.3, i % 2 ? 0.4 : 1.7, 2.3, 0, 2);
+        if (this.blastHit(c, true, c.pos, Math.min(CFG.bombMost, harder(n) * CFG.bombCoreDamage * 1.25), n)) broke++;
+      }
+      const inIt = (p: THREE.Vector3) => (_aim.subVectors(p, from), _aim.dot(aim) > _aim.length() * CFG.splitWide && Math.abs(_aim.dot(up)) < thick + _aim.length() * 0.1);
+      for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && inIt(o.p)) this.drones.fizz(o);
+      for (const q of this.bay.barrels) if (q.alive && inIt(q.p) && _aim.length() < CFG.splitFar) this.bay.light(q, 0.06 + _aim.length() * 0.004);
+      for (const h of this.bay.shells) if (h.hp > 0 && inIt(h.p) && _aim.length() < CFG.splitFar) this.chip(h, 99);
+      // and the two halves of the picture slip along the cut
+      this.sky.t = 0;
+      this.sky.p.copy(from).addScaledVector(aim, out);
+      this.sky.d.copy(d);
+      this.audio.bombBurst(this.sky.p.x, this.sky.p.z, 'split', n);
+      this.rig.shake(0.55 + n * 0.05);
+      this.rig.punch(5 + n);
+      this.hitstop = CFG.hitstop * (1.6 + n * 0.25);
+      if (broke > 1) this.hud.call(`${broke} IN ONE CUT`, 'hot');
+    });
   }
   /** The Dragonfly's darts stay in; the fifth sets off all of them. */
   sting(c: Target, x: number, y: number, z: number) {
@@ -4251,7 +4339,10 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
     const q = this.quarry;
-    this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
+    if (s.st.bomb === 'split') {
+      if (q.on && q.t) _aim.copy(q.t.pos).sub(_nose).normalize();
+      this.splitSky(_aim, n);
+    } else this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
     q.t = null;
     q.k = 0;
     q.on = false;
@@ -4271,7 +4362,7 @@ export class GameManager {
     else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
     else if (kind === 'seam')
       for (let i = 0; i < 12; i++) this.fx.spark(x, y, z, _aim.x * i * 9, _aim.y * i * 9, _aim.z * i * 9, 0.16, 0.14, r, g, b, 0, 0);
-    else if (kind === 'rift') this.bay.salvo.tear(_nose, _aim, 2.2, 0, 0.26);
+    else if (kind === 'split') this.bay.salvo.tear(_nose, _aim, 2.2, 0, 0.26);
     else if (kind === 'storm')
       for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
     else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
@@ -4290,7 +4381,6 @@ export class GameManager {
       }
       if (b.well > 0) {
         if (b.kind === 'sun') this.shine(b, dt);
-        else if (b.kind === 'rift') this.broken(b, dt);
         else this.drag(b, dt);
         continue;
       }
@@ -4313,16 +4403,7 @@ export class GameManager {
             hit = true;
             break;
           }
-      if (hit && b.kind === 'rift') {
-        b.well = CFG.riftTime;
-        this.audio.riven(x, z, b.well);
-        if (this.bay.wild) {
-          this.audio.call(x, z);
-          this.bay.hunt(b, this.camera.position);
-        }
-        b.life = 9;
-        b.v.set(0, 0, 0);
-      } else if (hit && (b.kind === 'well' || b.kind === 'sun')) {
+      if (hit && (b.kind === 'well' || b.kind === 'sun')) {
         b.well = b.kind === 'sun' ? this.up('burn') : CFG.wellTime + CFG.wellLonger * b.n;
         b.life = 9;
         b.v.set(0, 0, 0);
@@ -4525,24 +4606,6 @@ export class GameManager {
     );
     if (b.well <= 0) this.explode(b);
   }
-  /** The Shard's bomb: the sky is in pieces round where it landed. Nothing inside gets away and no shot lives there. Then it
-      slams shut, dragging them all to the middle. */
-  broken(b: Bomb, dt: number) {
-    const R = this.up('gap') * wider(b.n);
-    b.well -= dt;
-    b.age += dt;
-    const shut = b.well < CFG.riftShut;
-    for (const c of this.targets) {
-      if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.kind === 'turret') continue;
-      const D = _v1.copy(c.pos).sub(b.p).length();
-      if (D > R) continue;
-      if (isFoe(c)) c.vel.multiplyScalar(Math.exp(-14 * dt));
-      if (D > R * 0.8) c.pos.addScaledVector(_v1, (R * 0.8) / D - 1);
-      else if (shut) c.pos.addScaledVector(_v1, Math.exp(-7 * dt) - 1);
-    }
-    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && o.p.distanceTo(b.p) < R) this.drones.fizz(o);
-    if (b.well <= 0) this.explode(b);
-  }
   /** The Orrery's little sun: burns everything close to it until it goes out with a bang. */
   shine(b: Bomb, dt: number) {
     const R = 21 * wider(b.n),
@@ -4615,7 +4678,7 @@ export class GameManager {
   explode(b: Bomb) {
     this.bay.douse(b, true);
     const big = wider(b.n),
-      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'rift' ? (1.28 * this.up('gap')) / CFG.bombBlast : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
+      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
@@ -4792,24 +4855,9 @@ export class GameManager {
     this.earn(100);
   }
   stepBolts(dt: number) {
-    let out = 0;
     for (const b of this.bolts.pool.items) {
       if (b.life <= 0) continue;
       b.life -= dt;
-      const piece = b.gun === 'piece';
-      if (piece) {
-        out++;
-        if (b.back) {
-          // back to the ship, through anything, and faster than the ship can run from it
-          const far = _v1.copy(this.skiff.pos).sub(b.p).length();
-          if (far < 5 || b.life <= 0) {
-            b.life = 0;
-            this.audio.caught();
-            continue;
-          }
-          b.v.lerp(_v1.multiplyScalar((CFG.pieceHome + this.skiff.speed) / far), 1 - Math.exp(-(9 + (3 - b.life) * 14) * dt));
-        } else if (b.life <= 0) this.homeward(b, null);
-      }
       if (b.t && b.t.alive) {
         const sp = b.v.length();
         _v1.copy(b.t.pos);
@@ -4827,50 +4875,35 @@ export class GameManager {
         uz = b.v.z / L,
         seg = L * dt;
       for (const c of this.targets) {
-        if (!c.alive || b.last === c) continue;
+        if (!c.alive) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),
           dx = ax + ux * t - c.pos.x,
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
           dz = az + uz * t - c.pos.z;
         if (dx * dx + dy * dy + dz * dz < reachOf(c)) {
-          if (!piece) b.life = 0;
-          if (!b.back && !b.last) this.hits++;
+          b.life = 0;
+          this.hits++;
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
-          if (piece) {
-            // it goes right through, and turns round once it has cut all it can
-            b.last = c;
-            _from.set(ax + ux * t, ay + uy * t, az + uz * t);
-            if (b.look === 'kit') {
-              this.audio.nip(c.pos.x, c.pos.z);
-              this.bay.foxfire.bite(_from, this.shotDir, clamp(Math.sqrt(reachOf(c)) * 1.15, 3, 5.5), b.roll % TAU < Math.PI ? [0.15, 1.5, 2.2] : [2.2, 0.25, 1.3]);
-              for (let i = 0; i < 7; i++) this.fx.spark(_from.x, _from.y, _from.z, ux * 10 + rand(-16, 16), rand(-6, 16), uz * 10 + rand(-16, 16), rand(0.3, 0.7), rand(0.12, 0.26), i % 2 ? 2.2 : 0.3, i % 2 ? 0.4 : 1.7, 2.2, -2, 2);
-            } else {
-              this.audio.cut(c.pos.x, c.pos.z);
-              this.bay.salvo.cleave(_from, 2.2, 2, 0.17);
-            }
-            if (!b.back && --b.cuts <= 0) this.homeward(b, c);
-          }
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
           break;
         }
       }
-      if (b.life <= 0 || b.back) continue;
-      const spent = () => (piece ? this.homeward(b, null) : void (b.life = 0));
+      if (b.life <= 0) continue;
       for (const q of this.bay.barrels)
         if (q.alive && q.p.distanceToSquared(b.p) < 4.5) {
           this.bay.light(q, 0.03);
-          spent();
+          b.life = 0;
           break;
         }
       for (const h of this.bay.shells)
-        if (b.life > 0 && !b.back && h.hp > 0 && h.p.distanceToSquared(b.p) < 11) {
+        if (b.life > 0 && h.hp > 0 && h.p.distanceToSquared(b.p) < 11) {
           this.chip(h, b.dmg);
-          spent();
+          b.life = 0;
         }
-      if (b.life <= 0 || b.back) continue;
+      if (b.life <= 0) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z) || this.home.blocks(b.p)) {
-        spent();
+        b.life = 0;
         this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }
@@ -4880,13 +4913,12 @@ export class GameManager {
           dx = ax + ux * t - c.x,
           dz = az + uz * t - c.z;
         if (dx * dx + dz * dz < c.r * c.r * 0.72) {
-          spent();
+          b.life = 0;
           this.fx.hit(ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz);
           break;
         }
       }
     }
-    this.skiff.flung = out;
   }
   contacts() {
     const s = this.skiff,
@@ -5209,6 +5241,7 @@ export class GameManager {
       if (this.helm.plane) this.hunt(dt);
       if (s.st.gun === 'lance') this.charge(dt);
       else if (s.st.gun === 'sun') this.sear(dt);
+      else if (s.st.gun === 'cut') this.reach();
       else if (this.inp.fire) this.shoot();
       this.bomb();
     } else this.bay.salvo.beam.on = false;
@@ -5796,6 +5829,7 @@ export class GameManager {
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
     this.bolts.draw(this.acc);
+    this.cuts.update(sdt);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {
       this.winT += rdt;
