@@ -871,6 +871,7 @@ body.pad :is(.btn, .ship.on):focus::before {
 #title[data-page='saves'] #pSaves,
 #title[data-page='ask'] #pAsk,
 #title[data-page='name'] #pName,
+#title[data-page='style'] #pStyle,
 #title[data-page='collection'] #pCollection,
 #title[data-page='settings'] #pSettings,
 #title[data-page='credits'] #pCredits {
@@ -1433,14 +1434,67 @@ body.pad .slot:focus {
   border-radius: 26px 7px;
 }
 #pAsk,
-#pName {
+#pName,
+#pStyle {
   place-content: center;
   place-items: center;
   text-align: center;
 }
 #pAsk .card,
-#pName .card {
+#pName .card,
+#pStyle .card {
   text-align: left;
+}
+/* on the main menu it says which one is on */
+#style {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#style span {
+  font-size: 18px;
+}
+#styleNow {
+  color: rgb(var(--gold));
+  font: 400 17px/1 var(--text);
+  text-transform: none;
+}
+.ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 16px 0;
+}
+.ways button {
+  display: block;
+  padding: 14px 18px 16px;
+  border: 2px solid var(--hair);
+  border-radius: 22px 7px;
+  background: rgb(var(--ink) / 0.3);
+  text-align: left;
+  line-height: 1.35;
+}
+.ways button:hover {
+  background: rgb(var(--line) / 0.14);
+}
+.ways button[aria-checked='true'] {
+  border-color: rgb(var(--gold));
+  background: rgb(var(--gold) / 0.14);
+}
+.ways strong {
+  display: block;
+  margin-bottom: 4px;
+  font: 400 24px/1.2 var(--names);
+}
+.ways button[aria-checked='true'] strong {
+  color: rgb(var(--gold));
+}
+.ways small {
+  display: block;
+  margin-top: 6px;
+  color: rgb(var(--soft));
+  font-size: 14px;
 }
 
 #saveName {
@@ -2045,50 +2099,51 @@ body.touch #thrust {
 .lever b,
 .lever span {
   position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  font: 11.5px/1 var(--text);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 11px/1 var(--text);
   white-space: nowrap;
 }
-.lever b {
-  bottom: calc(100% + 5px);
-}
 .lever span {
-  top: calc(100% + 4px);
   color: rgb(var(--gold));
+}
+.lever.hover b,
+.lever:not(.hover) span {
   opacity: 0;
 }
-.lever.hover span {
-  opacity: 1;
-}
+/* over FIRE, in the gap beside the bomb: one thumb steers all the time, so the other one sets the speed */
 #lever {
-  left: calc(14px + var(--l));
-  bottom: calc(226px + var(--b)); /* over the resting stick */
-}
-/* a thumb that lands beside the handle still has it */
-#lever {
+  right: calc(var(--near) + 6px);
+  bottom: calc(var(--low) + 134px);
   touch-action: none;
 }
 #lever > * {
   pointer-events: none;
 }
+/* a thumb that lands beside it still has it, and doesn't dodge instead: out to the edge of the screen, and stopping short of FIRE */
+#lever u {
+  position: absolute;
+  inset: -8px calc(-6px - var(--near)) -4px -14px;
+  pointer-events: auto;
+}
 #thrust {
-  left: calc(clamp(18px, 2.3vw, 44px) + var(--l));
+  right: calc(clamp(18px, 2.3vw, 44px) + var(--r));
   bottom: calc(48px + var(--b));
   --tall: 128px;
 }
 /* a phone with a controller: over the gauges, which are along the bottom there */
 @media (max-width: 960px) {
   #thrust {
-    left: calc(14px + var(--l));
-    bottom: calc(76px + var(--b));
-    --tall: 96px !important;
+    right: calc(14px + var(--r));
+    bottom: calc(60px + var(--b));
+    --tall: 112px !important;
   }
 }
 @media (max-width: 768px) and (orientation: portrait) {
   #thrust {
     bottom: calc(236px + var(--b));
-    --tall: 70px !important;
+    --tall: 84px !important;
   }
   #lockHint.on ~ #thrust {
     visibility: hidden; /* they share the one free place, and the line about sound goes at the first tap */
@@ -2097,7 +2152,7 @@ body.touch #thrust {
 /* the shortest phones, upright: it stops under the messages */
 @media (max-height: 620px) and (orientation: portrait) {
   #lever {
-    --tall: 106px;
+    --tall: 134px;
   }
 }
 /* one line of the menus is enough for two choices */
@@ -2114,6 +2169,11 @@ body.touch #thrust {
   margin: 0 0 14px;
   color: rgb(var(--soft));
   font-size: 14px;
+}
+@media (max-width: 560px) {
+  .ways {
+    grid-template-columns: 1fr;
+  }
 }
 /* the empty space on the right is for swiping now, so no stick waits there */
 body.plane #aim:not(.on) {
@@ -2749,6 +2809,30 @@ body.ready #fail.on {
     grid-column: 1 / -1;
     height: 50px !important;
   }
+  /* one slim row, so that the scene keeps its place */
+  #menu #style {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  #style span {
+    font-size: inherit;
+  }
+  #styleNow {
+    font-size: 15px;
+  }
+  .ways {
+    margin: 12px 0;
+  }
+  .ways button {
+    padding: 10px 14px 12px;
+    font-size: 15px;
+  }
+  .ways strong {
+    font-size: 20px;
+  }
+  .ways small {
+    font-size: 13px;
+  }
   #goOn b {
     font-size: 20px;
   }
@@ -3273,6 +3357,35 @@ body.ready #fail.on {
 /* ---------- phone held sideways ----------
    As little as 285 px of height is left between Safari's bar and the home indicator, and the notch takes 59 px off each
    side. Anything that still does not fit scrolls. */
+/* phones upright: it shares a row instead of adding one, so that the scene keeps its height */
+@media (max-width: 768px) and (orientation: portrait) {
+  #menu {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
+  #menu :is(#newGame, #loadGame) {
+    grid-column: span 7;
+    font-size: 14px;
+  }
+  #menu #collection {
+    grid-column: span 6;
+    font-size: 12.5px;
+  }
+  #menu :is(#style, #settings, #credits) {
+    order: 1;
+    grid-column: span 6;
+  }
+  #menu #style {
+    grid-column: span 8;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 3px;
+  }
+  #style span {
+    font-size: 11.5px;
+    line-height: 1;
+  }
+}
 @media (max-height: 520px) and (orientation: landscape) {
   #forgeList {
     gap: 10px;
@@ -3350,6 +3463,9 @@ body.ready #fail.on {
   }
   #menu :is(#newGame, #loadGame) {
     grid-column: span 10;
+  }
+  #menu #style {
+    grid-column: 1 / -1;
   }
   #board {
     align-self: end;
@@ -3510,16 +3626,10 @@ body.ready #fail.on {
     left: calc(74px + var(--pl));
     top: calc(100% - 96px - var(--b));
   }
-  /* sideways there is no room over the stick, so the lever stands at the edge and the stick moves in */
-  .lever {
-    --tall: calc(100dvh - 142px - var(--t) - var(--b));
-  }
+  /* from FIRE up to the runes */
   #lever {
-    left: var(--pl);
-    bottom: calc(24px + var(--b));
-  }
-  body.plane #stick:not(.on) {
-    left: calc(134px + var(--pl));
+    bottom: calc(var(--low) + 126px);
+    --tall: calc(100dvh - 216px - var(--t) - var(--b));
   }
   /* the computer's gauges, for a phone with a controller: in the corners the thumbs have left free */
   #dash {

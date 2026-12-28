@@ -52,7 +52,7 @@ spins it.
 
 ## Two sets of controls
 
-Classic is what the game starts with. Plane is there for anyone who would rather steer: choose it on the pause screen, or in Settings under Controls. With Plane the left stick steers like an aircraft and a lever sets the speed, down being
+Classic is what the game starts with. Plane is there for anyone who would rather steer: choose it on the main menu under Control style, on the pause screen, or in Settings under Controls. With Plane the left stick steers like an aircraft and a lever sets the speed, down being
 a hover. Swipe on the right to dodge that way, and hold a bomb on an enemy to lock on. With keys, W and S move the lever, the arrows and the mouse steer, and Space with
 an arrow dodges. With a controller, A and B move the lever, and LB with the left stick dodges.
 

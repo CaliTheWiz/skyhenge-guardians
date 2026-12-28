@@ -126,6 +126,35 @@ export default async ({ browser, url }) => {
       b = await read(page);
       check(b.lever === 0 && b.speed < 3, `${name}, ${where}: the lever all the way down is a hover (${b.speed.toFixed(1)} m/s)`);
     }
+    // setting the speed does nothing else: every way a thumb can slip off the lever, and on to the buttons next to it
+    await fresh(page, 'interceptor');
+    const [lx, ly, top, bottom] = await mid(page, 'lever'),
+      [fx, fy] = await mid(page, 'btnFire'),
+      [bx, by] = await mid(page, 'btnBomb'),
+      slips = [];
+    await page.evaluate(() => { game.touch.sync?.(); window.shots0 = game.shots; });
+    for (const [name, from, ...to] of [
+      ['down on to FIRE', [lx, top + 10], [lx, bottom], [fx, fy]],
+      ['across to the bomb', [lx, ly], [bx, by]],
+      ['flicked up', [lx, bottom - 6], [lx, top - 40]],
+      ['begun beside it', [lx - 36, bottom - 12], [lx - 36, top]],
+      ['begun at the edge of the screen', [w - 3, bottom - 12], [w - 3, top]],
+      ['begun at its foot, over FIRE', [lx, bottom - 2], [lx, top]],
+    ]) {
+      const was = await page.evaluate(() => (game.helm.throttle(0.5), [game.shots, game.skiff.tricks].join()));
+      let bad = false;
+      await touch('touchStart', [[1, ...from]]);
+      for (const at of to) {
+        await touch('touchMove', [[1, ...at]]);
+        await run(page, 3);
+        bad ||= await page.evaluate(() => game.inp.fire || game.inp.boost || game.bombHeld || game.helm.flick.t > 0);
+      }
+      await touch('touchEnd', []);
+      await run(page, 6);
+      const now = await page.evaluate(() => [[game.shots, game.skiff.tricks].join(), game.bombT > 0, game.helm.lever]);
+      if (bad || now[1] || now[0] !== was || now[2] === 0.5) slips.push(`${name} ${[bad, was, ...now]}`);
+    }
+    check(!slips.length, `${where}: a thumb on the lever never shoots, bombs, boosts or dodges, wherever it slips to ${slips}`);
     // the lock
     await fresh(page, 'interceptor');
     for (const ship of w > h ? Object.keys(SHIPS) : ['interceptor']) {
@@ -213,18 +242,24 @@ export default async ({ browser, url }) => {
   /* ---------- the setting ---------- */
   const setting = async () => {
     const { page, context, errors } = await openGame(browser, url, { w: 393, h: 660, phone: true }),
-      now = () => page.evaluate(() => [game.helm.kind, localStorage.getItem('skyhenge-controls'), [...document.querySelectorAll('.helm [aria-checked="true"]')].map(e => e.dataset.k).join('+')].join());
-    check((await now()).startsWith('classic,') && (await now()).endsWith('classic+classic'), `Classic is what the game starts with (${await now()})`);
+      now = () => page.evaluate(() => [game.helm.kind, localStorage.getItem('skyhenge-controls'), [...document.querySelectorAll('.helm [aria-checked="true"]')].map(e => e.dataset.k).join('+'), document.getElementById('styleNow').textContent].join());
+    check((await now()).startsWith('classic,') && (await now()).endsWith('classic+classic+classic,Classic'), `Classic is what the game starts with (${await now()})`);
     const words = await page.evaluate(() => document.getElementById('tControls').textContent);
+    await page.evaluate(() => game.menu.begin());
+    await page.tap('#style');
+    await page.tap('#pStyle [data-k="plane"]');
+    await page.tap('#styleDone');
+    check((await now()) === 'plane,plane,plane+plane+plane,Plane' && (await page.evaluate(() => game.menu.page)) === 'main', `Plane can be tapped from the start menu, which then says so (${await now()})`);
     await page.evaluate(() => (game.menu.open('settings'), game.menu.turn('controls')));
+    await page.tap('#tControls [data-k="classic"]');
     await page.tap('#tControls [data-k="plane"]');
-    check((await now()) === 'plane,plane,plane+plane', `Plane can be tapped in the settings, and is kept (${await now()})`);
+    check((await now()) === 'plane,plane,plane+plane+plane,Plane', `Plane can be tapped in the settings, and is kept (${await now()})`);
     await page.reload();
     await page.waitForFunction(() => window.game);
-    check((await now()) === 'plane,plane,plane+plane', 'it is still on after closing the game');
+    check((await now()) === 'plane,plane,plane+plane+plane,Plane', 'it is still on after closing the game');
     await page.evaluate(() => { game.start(); for (let i = 0; i < 30; i++) game.tick(1 / 60); game.pause(); });
     await page.tap('#pause [data-k="classic"]');
-    check((await now()) === 'classic,classic,classic+classic', `Classic can be tapped on the pause screen, and is kept (${await now()})`);
+    check((await now()) === 'classic,classic,classic+classic+classic,Classic', `Classic can be tapped on the pause screen, and is kept (${await now()})`);
     check((await page.evaluate(() => document.getElementById('tControls').textContent)) === words, 'and the list of controls is as it was');
     check(!errors.length, `the setting: no errors ${errors.join(' | ')}`);
     await context.close();

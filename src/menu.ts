@@ -10,7 +10,7 @@ import { STATE } from './state';
 import type { ChassisId, RunSave, SaveSlot, Skin } from './types';
 import type { GameManager } from './main';
 
-export type Page = 'tap' | 'main' | 'hangar' | 'saves' | 'ask' | 'name' | 'collection' | 'settings' | 'credits';
+export type Page = 'tap' | 'main' | 'hangar' | 'saves' | 'ask' | 'name' | 'style' | 'collection' | 'settings' | 'credits';
 type Tab = 'options' | 'controls' | 'times' | 'ships' | 'skins';
 type Way = readonly [x: number, y: number];
 
@@ -85,6 +85,8 @@ export class Menu {
     on('goOn', () => (savedRun() ? g.pickUp() : g.goHome()));
     on('newGame', () => this.newGame());
     on('loadGame', () => ((this.replacing = false), this.open('saves')));
+    on('style', () => this.open('style'));
+    on('styleDone', () => this.back());
     on('collection', () => this.open('collection'));
     on('settings', () => this.open('settings'));
     on('learn', () => g.learn());
@@ -166,6 +168,8 @@ export class Menu {
         return el('askNo');
       case 'name':
         return el('saveName');
+      case 'style':
+        return on('#pStyle [aria-checked="true"]');
       case 'collection':
       case 'settings':
         return this.tabs.find(t => t.getAttribute('aria-selected') === 'true') ?? null;

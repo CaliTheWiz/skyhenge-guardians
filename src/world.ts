@@ -27,7 +27,7 @@ import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
 import { Peak } from './peak';
 import { Volcano, torn } from './volcano';
-import { Vents } from './vents';
+import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
@@ -571,6 +571,8 @@ export class WorldBuilder {
   chimneys: Vents | null = null;
   /** How strong the wind over them looks. */
   readonly draftU = { value: 1 };
+  /** How far up it reaches, as a share of the whole. Not the same as how bright it is: at home it is faint, but as tall. */
+  readonly draftTip = { value: 1 };
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
   /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
@@ -896,6 +898,7 @@ export class WorldBuilder {
   private part(k: number) {
     this.open = k;
     this.draftU.value = k * (HUSH.on ? 0.65 : 1); // at home they are fainter
+    this.draftTip.value = k;
     this.wellR.forEach((r, i) => (this.wells[i].z = r * k - 60 * (1 - k)));
   }
   /** The highest you can fly: just under the clouds until they open. */
@@ -2420,11 +2423,13 @@ export class WorldBuilder {
   /** The wind over the five vents, from just under the clouds. What rises in the canyon is drawn by vents.ts, and what comes out of the
       crater by volcano.ts. */
   wind() {
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true),
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 24, true),
       y0 = CFG.seaY - 16;
     geo.translate(0, 0.5, 0);
-    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU), VENTS.length);
-    VENTS.forEach(([x, z, r, top], i) => m.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, top - y0, r)));
+    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU, this.draftTip), VENTS.length),
+      tip = (top: number) => top + wisps(top - y0); // the last wisps go on over where it lets a ship go
+    VENTS.forEach(([x, z, r, top], i) => m.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, tip(top) - y0, r)));
+    new Fizz(this.scene, VENTS.map(([x, z, r, top]) => ({ x, z, r, from: lerp(y0, top, 0.6), to: tip(top) })), this.draftU);
     m.frustumCulled = false;
     m.renderOrder = 2;
     this.scene.add(m);

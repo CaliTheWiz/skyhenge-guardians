@@ -67,7 +67,7 @@ export default async ({ browser, url }) => {
     await shot(page, `pad-${name}-title`);
     let lost = await stranded(page);
     check(!lost.length, say('the D-pad reaches everything on the main menu ' + lost));
-    for (const id of ['collection', 'settings', 'credits']) {
+    for (const id of ['style', 'collection', 'settings', 'credits']) {
       await page.evaluate(i => game.pad.select(document.getElementById(i)), id);
       await tap(A);
       const open = await page.evaluate(() => game.menu.page);
