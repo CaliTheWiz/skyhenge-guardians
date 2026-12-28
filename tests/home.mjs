@@ -304,7 +304,9 @@ export default async ({ browser, url }) => {
       wet: w.water.list.filter(f => game.home.doors.some(d => {
         const at = (x, z) => Math.atan2(x + 2, 224 - z),
           far = (x, z) => Math.hypot(x + 2, z - 224);
-        return far(f.x, f.z) < far(d.x, d.z) && Math.abs(at(f.x, f.z) - at(d.x, d.z)) < (21 * d.size) / far(d.x, d.z);
+        // its top, as high as you see it, against the foot of the ring
+        const over = (f.isl.base - 45) / far(f.x, f.z) > (d.y - 21 * d.size - 45) / far(d.x, d.z);
+        return over && far(f.x, f.z) < far(d.x, d.z) && Math.abs(at(f.x, f.z) - at(d.x, d.z)) < (21 * d.size) / far(d.x, d.z);
       })).length,
       // old stones stand on the islands to the sides, and none beside the ship where it comes in
       ruins: [2, 3, 4, 5, 6, 7, 8].filter(i => w.colliders.some(c => Math.hypot(c.x - w.islands[i].x, c.z - w.islands[i].z) < w.islands[i].R && c.low > w.islands[i].base - 8)).length,
