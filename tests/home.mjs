@@ -349,6 +349,7 @@ export default async ({ browser, url }) => {
       // the vents still blow, faintly to look at, and none of them stands between where you come in and a portal, or rises over the crater
       wind: [w.draftAt(w.drafts[0].x, 14, w.drafts[0].z), ...w.drafts.slice(1).map(d => w.draftAt(d.x, 60, d.z))].map(k => +k.toFixed(1)).join(),
       faint: w.draftU.value,
+      tip: w.draftTip.value,
       inWay: w.drafts.slice(1).filter(v => game.home.doors.some(d => {
         const at = (x, z) => Math.atan2(x + 2, 224 - z),
           far = (x, z) => Math.hypot(x + 2, z - 224);
@@ -408,7 +409,7 @@ export default async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && !quiet.inWay, 'the vents blow at home, faint and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.inWay]));
+  check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && quiet.tip === 1 && !quiet.inWay, 'the vents blow at home, faint, right up to their last wisps, and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.tip, quiet.inWay]));
   check(!quiet.seen && !quiet.hit, 'home puts away the rings, gates and hanging rocks, for the eye and for the ship ' + JSON.stringify(quiet));
   check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
   // the Dragon you freed lives as it likes: a whole day of it, with nobody near, and then with you

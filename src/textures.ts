@@ -839,19 +839,39 @@ export const lavaMaterial = () => {
   m.uniforms.uTime = TIME;
   return m;
 };
-/** Rising air: threads winding up an open cylinder, brightest at the edges, with a pulse travelling upward. */
-export const draftMaterial = (blow: { value: number }) =>
+/** How rising air comes to its end: it opens out, sways, and tears into wisps that let go at different heights, so there is no edge
+    to see. `up` is 0 where it starts to come apart and 1 at the tip of the highest wisp, `a` the angle round it, `h` metres up. */
+export const GL_FRAY_SHAPE = /* glsl */ `
+  float opened(float up){ up=clamp(up,0.,1.2); return .95*up*up; }
+  vec2 swayed(float up, float h, float seed){ up=clamp(up,0.,1.2); return vec2(sin(uTime*.7+h*.031+seed*2.1),cos(uTime*.55+h*.027+seed*3.7))*.34*up*up; }
+`;
+export const GL_FRAY = /* glsl */ `
+  float frayed(float up, float a, float h){
+    vec2 q=vec2(cos(a),sin(a));
+    float n=vn(vec2(q.x*2.1+3.,h*.045-uTime*1.1+q.y*2.1))*.62+vn(vec2(q.x*5.+q.y*3.+11.,h*.13-uTime*2.3+q.y*4.))*.38;
+    float e=up*1.02-.34;
+    return smoothstep(e,e+.34,n)*smoothstep(1.,.55,up);
+  }
+`;
+/** Rising air: threads winding up an open cylinder, with a pulse travelling upward. `blow` is how bright it is, and `tip` how far up it
+    reaches, as a share of the whole. */
+export const draftMaterial = (blow: { value: number }, tip: { value: number }) =>
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { uTime: TIME, uEcl: ECL, uBlow: blow },
+    uniforms: { uTime: TIME, uEcl: ECL, uBlow: blow, uTip: tip },
     vertexShader: `
+      uniform float uTime,uTip;
       varying vec3 vW,vN,vV;
       varying float vK;
+      ${GL_FRAY_SHAPE}
       void main(){
-        vec4 w=instanceMatrix*vec4(position,1.);
+        vec3 q=position;
+        float up=(position.y-uTip*.64)/max(uTip*.36,.01), h=position.y*length(instanceMatrix[1].xyz);
+        q.xz=q.xz*(1.+opened(up))+swayed(up,h,instanceMatrix[3].x);
+        vec4 w=instanceMatrix*vec4(q,1.);
         vW=w.xyz;
         vK=position.y;
         vN=normalize(vec3(position.x,0.,position.z));
@@ -860,10 +880,11 @@ export const draftMaterial = (blow: { value: number }) =>
       }
     `,
     fragmentShader: `
-      uniform float uTime,uEcl,uBlow;
+      uniform float uTime,uEcl,uBlow,uTip;
       varying vec3 vW,vN,vV;
       varying float vK;
       ${GL_NOISE}
+      ${GL_FRAY}
       void main(){
         float d=length(vV), a=atan(vN.z,vN.x)/6.28318+.5;
         // Ribbons of wind winding up the column: so many round it, each with a comet or two climbing it at its own pace. They
@@ -883,8 +904,9 @@ export const draftMaterial = (blow: { value: number }) =>
         // from far off the ribbons on the near and far side would cross into a lattice, so only the near ones are drawn there
         float far=smoothstep(40.,110.,d);
         if(!gl_FrontFacing) k*=1.-far;
-        k=k*smoothstep(0.,.45,face)*(1.+far*.5)+face*face*mix(.035,.075,far);
-        k*=smoothstep(0.,.06,vK)*smoothstep(1.,.82,vK)*smoothstep(3.,16.,d)*exp(-d*.0026)*uBlow*step(vK, uBlow*1.02);
+        float haze=vn(vec2(cos(a*6.28318)*1.6+5.,vW.y*.028-uTime*.45+sin(a*6.28318)*1.6));
+        k=k*smoothstep(0.,mix(.45,.85,far),face)*(1.+far*.7)+face*face*face*mix(.035,.085,far)*(.35+1.1*haze); // and what fills it drifts, or it looks like glass
+        k*=smoothstep(0.,.06,vK)*frayed((vK-uTip*.64)/max(uTip*.36,.01),a*6.28318,vW.y)*smoothstep(3.,16.,d)*exp(-d*.0026)*uBlow;
         gl_FragColor=vec4(mix(vec3(.55,1.5,1.45), vec3(1.2,.75,1.9), uEcl)*k, 1.);
       }
     `,
