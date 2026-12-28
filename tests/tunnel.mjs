@@ -218,8 +218,8 @@ const past = async (page, name, phone) => {
 export default async ({ browser, url }) => {
   // PART=plane npm test -- tunnel looks only at the flights with the Plane controls, for a re-run
   const some = process.env.PART === 'plane';
-  await Promise.all(
-    FLIGHTS.filter(f => !some || f[2]).map(async ([how, ships, plane]) => {
+  for (const plane of some ? [true] : [false, true]) await Promise.all( // more pages than this at once and they time out while loading
+    FLIGHTS.filter(f => !!f[2] === plane).map(async ([how, ships]) => {
       const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, seed: 11, tunnel: true });
       for (const kind of ships) {
         const r = await page.evaluate(fly, [kind, how, plane]),
