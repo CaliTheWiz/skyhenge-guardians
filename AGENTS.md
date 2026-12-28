@@ -46,8 +46,9 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
+| `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
-| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
+| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
@@ -350,6 +351,19 @@ told is out in about a minute and a half.
 - **Pink has to stay pink.** The first version of the hot light took most of the blue out, and the crystals and shackles you are
   meant to shoot went the colour of the rock. Check them after any change to that light.
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
+
+### The edges of the map
+
+- **Nothing may end in a line.** The cloud sea used to stop at a ruled edge below the horizon, seen from anywhere high up, and the canyon
+  walls end in a flat top because the sealed clouds sit right on it. `src/edges.ts` hides both with cloud.
+- Above: two rings of cloud banks (`banks`) stand beyond the last islands, with haze at their feet, and between them the cloud sea
+  turns into sky in drifts (`MELT` in `src/config.ts`). It has to be sky before 1400 m, where the sea stops, and what it turns into has to
+  be worked out as the dome works it out, not as the fog does: the fog adds the shade under the clouds, which showed as a faint line.
+- Out where the sea's grid is coarse its waves are long and low. Short waves there turned into spikes and ruled strips.
+- Below: heaps of cloud lie along the top of the walls (`sill`) with mist spilling from under them (`Curtain`). The heaps stay sunk in
+  the cloud layer, because seen from above they are a string of beads round the map.
+- The heaps along the walls are skipped from above, where the cloud layer covers them. The banks are not skipped from below: their feet
+  show over the walls from right under the clouds.
 
 ### Volcanic vents
 
@@ -745,14 +759,22 @@ materials and the shapes they share.
   | Ship | Flying | What speed does | Boost starts, `drive` | While it lasts | Let go, `letGo` |
   | --- | --- | --- | --- | --- | --- |
   | Arrow | A jet turbine: a thin whine over rushing air | The whine climbs, a little behind the throttle | A gulp of air, then it lights | A torn, crackling roar | Two pops and the turbine running down |
-  | Hammer | Trip-hammers on an anvil, every other one harder | The blows come faster | A latch and three blows closing up | Stone teeth grinding in time with the blows | One last blow, and steam |
+  | Hammer | Millstones turning over: one low, steady rumble | It gets heavier, with a soft push inside it | A latch and three blows closing up | Stone teeth grinding over the rumble | One last blow, and steam |
   | Shadow | No engine: air blown across hollow stone, wandering out of tune | The hollow note rises and sways faster | Two tones crossing, `phase` | The air is gone, and a chord turns inside out | A breath in |
   | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
-  | Spark | A mains buzz that stutters and spits | Pitch and stutter jump at once, as the ship does | A switch thrown, sparks climbing | One long welding arc | It fizzles, spits further and further apart |
+  | Spark | The warm hum of a charged coil, fluttering | Pitch jumps at once, as the ship does | A soft snap, the charge climbing | The hum opens out and shivers | It fades in soft puffs, further and further apart |
   | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
 
 - **What tells a ship apart sits above 300 Hz.** A phone's speaker plays almost nothing lower, and the old engine was mostly
   lower. The test measures what is left after a phone's speaker, not the whole sound.
+- **Nothing that never stops may have a hard edge.** The Hammer first had trip-hammers striking an anvil two to ten times a second.
+  It was the easiest ship to name with your eyes shut, and it wore thin within minutes. A sound that plays for a whole run has
+  to be one you can stop noticing, so hard blows are only for a boost starting or ending.
+- **The Spark says lightning without being sharp.** It first buzzed, spat and crackled, and its gun, bomb and Dart were square
+  waves and hiss above 5 kHz. On one ship at once that was harsh. Now its engine, gun, bomb and Dart are all rounded tones with their noise kept
+  under about 3 kHz. Give anything new on it the same treatment.
+- **The Shadow is quiet on purpose.** It is the stealth ship, so its flying, its Phase and its Blink sit some 10 dB under the other
+  ships, and even the common wind is nearly gone. Don't level it with the rest. Its lance still cracks: that is the moment it gives itself away.
 - **Keep the wind under the ship.** The rush of wind is the same for all of them, and in a boost it was louder than the engine, which is
   most of why the boosts sounded alike. `WIND` sets how much of it each ship lets through.
 - The level is about what the old engine's was, so the score and the shots still come through.
