@@ -218,7 +218,7 @@ export function redtail(mats: HullMaterials): Hull {
     const A = 0.5 * work,
       up = Math.max(0, Math.cos(w)) * work; // the upstroke, when a bird half shuts its wing to slip it through the air
     core.position.y = -Math.sin(w - 0.3) * 0.13 * work;
-    core.rotation.set((1 - pace) * 0.12 - m.rise * 0.1, 0, 0);
+    core.rotation.set((1 - pace) * 0.12 + m.rise * 0.1, 0, 0);
     head.rotation.set(-core.rotation.x * 0.9 + Math.sin(w) * 0.03 * work + m.rise * 0.12, m.steer * -0.38 - m.turn * 0.06 + Math.sin(m.t * 0.7) * 0.05 * (1 - Math.abs(m.steer)), m.steer * -0.16);
     for (const { k, arm, fore, hand, fingers } of wings) {
       const lean = m.steer * k,
@@ -235,7 +235,7 @@ export function redtail(mats: HullMaterials): Hull {
     }
     // the tail is the rudder: it opens to brake and hover, shuts to dive, and tilts into every turn
     const spread = 0.2 + (1 - pace) * 0.06 + Math.abs(m.steer) * 0.05 + m.drift * 0.08 + up * 0.012 - dive * 0.11;
-    tail.rotation.set(0.2 + (1 - pace) * 0.08 - m.rise * 0.25 + Math.sin(w - 1.1) * 0.09 * work - dive * 0.14, m.steer * 0.3 + Math.sin(m.t * 1.1) * 0.04, m.steer * -0.5 + Math.sin(m.t * 0.83) * 0.06);
+    tail.rotation.set(0.2 + (1 - pace) * 0.08 + m.rise * 0.12 + Math.sin(w - 1.1) * 0.09 * work - dive * 0.14, m.steer * 0.3 + Math.sin(m.t * 1.1) * 0.04, m.steer * -0.5 + Math.sin(m.t * 0.83) * 0.06);
     fan.forEach((g, i) => (g.rotation.y = (i - MID) * Math.max(spread, 0.09)));
   });
 }
