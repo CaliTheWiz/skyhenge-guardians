@@ -95,13 +95,16 @@ export class Stray {
           b = pts[i + 1];
         p.x = lerp(p.x, (a.x + b.x) / 2, 0.3);
         p.z = lerp(p.z, (a.z + b.z) / 2, 0.3);
-        const y = top(p.x, p.z, p.y) ?? p.y;
+        const { x, z } = p;
+        let y: number | null = null; // only looked up where something is near, which is seldom
         for (const c of posts) {
           const dx = p.x - c.x,
             dz = p.z - c.z,
-            d = Math.hypot(dx, dz) || 0.01,
             need = c.r + CLEAR;
-          if (d > need || c.top < y + 0.5 || c.low > y + 5) continue;
+          if (dx * dx + dz * dz > need * need) continue;
+          const d = Math.hypot(dx, dz) || 0.01;
+          y ??= top(x, z, p.y) ?? p.y;
+          if (c.top < y + 0.5 || c.low > y + 5) continue;
           p.x += (dx / d) * (need - d);
           p.z += (dz / d) * (need - d);
         }
