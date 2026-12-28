@@ -130,7 +130,7 @@ export default async ({ browser, url }) => {
     await turn(() => game.menu.hangar(2, true), 'new', 0.2);
     // three saves with the longest words each can have: one with a run, one just begun, one with only a best time
     await page.evaluate(() => {
-      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
+      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
       localStorage.setItem('skyhenge-2-ship', 'interceptor');
       localStorage.setItem('skyhenge-2-levels', '{"all":false,"first":"interceptor"}');
       localStorage.setItem('skyhenge-3-best', JSON.stringify({ time: 1171.25, splits: [] }));
@@ -175,7 +175,7 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => game.closeForge());
     await turn(() => (game.menu.back(), game.menu.back()), 'main-home', 0.26);
     await page.evaluate(() => {
-      localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
+      localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
       game.menu.hangar(3);
       game.menu.choose('vanguard');
     });

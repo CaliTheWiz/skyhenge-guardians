@@ -91,7 +91,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/pickups.ts` | Bomb charges, sealed shells and jars of ether |
 | `src/salvo.ts` | How the seekers' ribbons, the burning rock and the lightning look |
 | `src/world.ts`, `src/textures.ts` | Scenery, shaders and generated textures |
-| `src/vents.ts` | The volcanic vents: their plugs, how they blow, and what rises out of them |
+| `src/peak.ts`, `src/volcano.ts` | The volcano in the middle of the map: its shape, and how it looks, erupts and carries a ship up |
+| `src/vents.ts` | What its vent and the tunnel's are made of: the plug, how it blows, and what rises out |
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |

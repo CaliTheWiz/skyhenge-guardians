@@ -24,7 +24,7 @@ export const save = (key: string, value: unknown) => {
 
 const SLOT = 'skyhenge-slot',
   /** Raise this when crystals are added, removed or moved, so that a run saved on the old map is dropped, not misread. */
-  MAP = 1;
+  MAP = 2;
 export const SLOTS: readonly SaveSlot[] = [1, 2, 3];
 const isSlot = (v: unknown): v is SaveSlot => SLOTS.some(n => n === v),
   isChassis = (k: unknown): k is ChassisId => typeof k === 'string' && Object.hasOwn(CHASSIS_CONFIGS, k);

@@ -94,7 +94,7 @@ export default async ({ browser, url }) => {
     h: 540,
     before: () => {
       localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}');
-      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
+      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
     },
   });
   await run(page, 5);
@@ -290,7 +290,7 @@ export default async ({ browser, url }) => {
       for (const c of [...w.colliders, ...w.trees]) if (Math.hypot(c.x - o.x, c.z - o.z) < o.R * 0.8 && c.low > o.base - 6 && c.low < o.base + 20) hit += ' on ' + i;
     }
     return {
-      seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + (seen(w.gusts) ? 1 : 0),
+      seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + w.airways.loose.seen.filter(seen).length,
       wind: Math.max(...w.drafts.map(d => w.draftAt(d.x, 60, d.z))),
       falls: w.water.list.length,
       hit,
@@ -305,7 +305,8 @@ export default async ({ browser, url }) => {
           w.trees.map(c => [c.x, c.z, c.r]),
           w.rings.map(r => [r.stone, r.glow, r.disc].map(p => !p || p.visible)),
           w.gates.map(g => [g.ring, g.rot].map(p => !p || p.visible)),
-          w.gusts.visible,
+          w.airways.loose.seen.map(m => m.visible),
+          w.airways.loose.hits.map(h => h.c.top),
           w.water.list.length,
           w.drafts.map(d => w.draftAt(d.x, 60, d.z)),
           w.islands.map(o => [w.ground(o.x, o.z, o.base + 40), w.solid(o.x, o.base - 3, o.z)]),
@@ -313,7 +314,7 @@ export default async ({ browser, url }) => {
       home = game.home;
     home.close();
     const first = tell(),
-      falls = w.water.list.length === w.falls.length && w.gusts.visible && !w.calmed;
+      falls = w.falls.length > 5 && w.water.list.length === w.falls.length && w.airways.loose.seen.every(m => m.visible) && !w.calmed;
     game.goHome();
     const here = tell();
     home.close();
@@ -326,7 +327,7 @@ export default async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(!quiet.seen && !quiet.wind && quiet.falls < 4 && !quiet.hit, 'home puts away the rings, gates, wind, falls and empty islands, for the eye and for the ship ' + JSON.stringify(quiet));
+  check(!quiet.seen && !quiet.wind && !quiet.falls && !quiet.hit, 'home puts away the rings, gates, hanging rocks, wind, falls and empty islands, for the eye and for the ship ' + JSON.stringify(quiet));
   // with no wind to ride, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {
@@ -544,7 +545,7 @@ export default async ({ browser, url }) => {
         tunnel: true,
         before: () => {
           localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":["skyhenge"]}');
-          localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
+          localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
         },
       }),
       q = t.page,

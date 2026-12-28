@@ -13,7 +13,7 @@ import { Course, judge } from './course';
 import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { Drift, Spring, Turn } from './follow';
-import { REACHES } from './layout';
+import { REACHES, WAY_OUT } from './layout';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
 import { HELD } from './shackles';
 import { TIME } from './textures';
@@ -35,10 +35,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _n = V(),
   _q = new THREE.Quaternion(),
   UP = V(0, 1, 0);
-/** How long it opens itself out before it goes, once it is free, and its way out: under the clouds to the vent it sets off first,
-    and up through them there. */
-const AWAKE = 2.3,
-  WAY_OUT = [92, -100] as const;
+/** How long it opens itself out before it goes, once it is free. */
+const AWAKE = 2.3;
 /** How far from where it went under it comes up again, at the least. */
 const SWIM = 110;
 /** On its feet: half of how far its hips are behind its chest, how far up the ladder its chest is when it takes hold of a wall,
@@ -288,7 +286,7 @@ export class Gatekeeper {
     const n = this.platesLeft;
     return n > 2 ? 0 : n > 0 ? 1 : 2;
   }
-  /** Set free, and starting up over the vent it leaves by. It may pass others on the way, but those stay shut. */
+  /** Set free, and starting up to where it goes through the clouds, in front of the volcano's door. */
   get leaving() {
     return this.phase === 'leaving' && this.away && (this.pos.y > CFG.seaY || Math.hypot(WAY_OUT[0] - this.pos.x, WAY_OUT[1] - this.pos.z) < 50);
   }
@@ -1393,7 +1391,7 @@ export class Gatekeeper {
     this.top = null;
     this.to(this.away ? 'exit' : 'cross');
   }
-  /** Free, and off: under the clouds to the vent it leaves by, with room all the way, and up through it. */
+  /** Free, and off: under the clouds to where it goes up, in front of the volcano, with room all the way. */
   private escape() {
     const p = V().copy(this.pos),
       [X, Z] = WAY_OUT,

@@ -11,7 +11,7 @@ import type { ChassisId, GhostRun } from './types';
 const ROUTE = 'skyhenge-ghost-route',
   SHOW = 'skyhenge-ghost-show',
   /** Raise this when the map changes enough that an old route would fly through rock. Older routes are then ignored. */
-  MAP = 1,
+  MAP = 2,
   RATE = 10, // samples a second
   SIZE = 7, // numbers in a sample: place, then rotation
   MOST = 30 * 60 * RATE, // a longer run is not kept at all, rather than kept without its end

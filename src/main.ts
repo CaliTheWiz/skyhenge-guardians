@@ -46,7 +46,7 @@ import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
+import { CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
@@ -197,7 +197,10 @@ export class CameraRig {
     this.pitch = LOOK.start;
   }
   /** Turns the view, in radians: right and up are positive. */
+  /** Seconds since the player last turned the view. */
+  still = 0;
   gaze(right: number, up: number) {
+    if (Math.abs(right) + Math.abs(up) > 1e-4) this.still = 0;
     this.yaw = wrapAngle(this.yaw - right);
     this.pitch = clamp(this.pitch + up, LOOK.down, LOOK.up);
   }
@@ -367,6 +370,8 @@ function fillOf(id: string): HTMLElement {
   if (!(e instanceof HTMLElement)) throw new Error(`Empty meter #${id}`);
   return e;
 }
+/** How high the volcano's air rises while the Titan sits over it. */
+const TITAN_SEAT = 46;
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
 const DRILL_END = 3.6;
 /** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
@@ -1880,6 +1885,7 @@ export class GameManager {
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
     this.checkpoint = null;
     this.stage = 'home';
+    this.world.airways?.set(false); // it sleeps at home, and nothing rises across the portals behind it
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.keeper.roam();
@@ -2323,23 +2329,33 @@ export class GameManager {
       this.audio.strain();
     }
   }
-  /** A plug goes: slabs of it fly (vents.ts), with a burst of fire, a ring over the ground and a shake that fades with distance. */
+  /** A plug goes: slabs of it fly, with a burst of fire, a ring over the ground and a shake that fades with distance. The volcano's door
+      blows outward, and then its crater blows, up into the sky, biggest of all. */
   ventBlown(v: Vent) {
-    const { x, y, z, r } = v,
+    const { x, y, z, r, way } = v,
+      crater = v === this.world.airways?.mouth,
       far = this.skiff.pos.distanceTo(_nose.set(x, y, z));
     this.audio.vent(x, z);
-    this.rig.shake(clamp(1.1 - far / 170, 0.12, 0.8));
-    this.fx.flash(x, y + 6, z, 26, 0.35, 3.2, 1.3, 0.3);
-    this.fx.shock(x, y + 2, z, r * 3.2, 0.9, 2.4, 0.9, 0.25);
-    const n = far < 220 ? 46 : 16;
+    this.rig.shake(clamp(1.1 - far / 170, crater ? 0.6 : 0.12, 0.8));
+    this.fx.flash(x, y + 6, z, crater ? 60 : 26, crater ? 0.6 : 0.35, 3.2, 1.3, 0.3);
+    if (crater) for (const [up, R] of [[24, 130], [60, 80]]) this.fx.shock(x, y + up, z, R, 1.6, 2.4, 0.9, 0.25);
+    else this.fx.shock(x + (way?.x ?? 0) * 8, y + 2, z + (way?.z ?? 0) * 8, r * 3.2, 0.9, 2.4, 0.9, 0.25);
+    const n = crater ? 80 : far < 220 ? 46 : 16;
     for (let i = 0; i < n; i++) {
       const a = rand(TAU),
         s = rand(4, 26);
-      this.fx.spark(x + Math.cos(a) * r * 0.7, y + 1, z + Math.sin(a) * r * 0.7, Math.cos(a) * s, rand(26, 74), Math.sin(a) * s, rand(0.7, 1.7), rand(0.2, 0.5), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
+      if (way) {
+        // sideways out of the mountain
+        const q = rand(26, 74);
+        this.fx.spark(x - way.z * Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7, z + way.x * Math.cos(a) * r * 0.7, way.x * q - way.z * Math.cos(a) * s, rand(0, 20) + Math.sin(a) * s, way.z * q + way.x * Math.cos(a) * s, rand(0.7, 1.7), rand(0.2, 0.5), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
+        if (i % 4 === 0) this.fx.puff(x - way.z * Math.cos(a) * r, y + Math.sin(a) * r, z + way.x * Math.cos(a) * r, way.x * 14, rand(2, 9), way.z * 14, rand(1, 1.9), rand(4, 7), 0.16, 0.1, 0.1);
+        continue;
+      }
+      this.fx.spark(x + Math.cos(a) * r * 0.7, y + 1, z + Math.sin(a) * r * 0.7, Math.cos(a) * s, rand(26, 74) * (crater ? 1.4 : 1), Math.sin(a) * s, rand(0.7, 1.7) * (crater ? 1.6 : 1), rand(0.2, 0.5) * (crater ? 2.2 : 1), 3.6, rand(0.9, 2), 0.2, 26, 0.6);
       if (i % 4 === 0) this.fx.puff(x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 13, rand(4, 12), Math.sin(a) * 13, rand(1, 1.9), rand(3, 5.5), 0.16, 0.1, 0.1);
     }
   }
-  /** The freed Dragon is gone up through the cloud layer: the clouds tear open, every vent still plugged blows, and the second half begins. */
+  /** The freed Dragon is gone up through the cloud layer: the clouds tear open, and the second half begins. */
   keeperDown() {
     const h = this.keeper.pos,
       s = this.skiff;
@@ -2350,17 +2366,16 @@ export class GameManager {
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
     s.boost = s.st.cell;
     this.world.seal(false);
-    this.world.airways?.release(h);
     this.crystals.wake(2);
     this.drones.wake();
     this.hud.count(this.crystals.left);
     this.mark();
     this.fx.flash(h.x, h.y, h.z, 40, 0.4, 3.4, 1.8, 0.7);
-    for (const d of this.world.drafts) this.fx.shock(d.x, CFG.seaY - 4, d.z, 46, 1.8, 0.9, 1.9, 1.8);
+    this.fx.shock(h.x, CFG.seaY - 4, h.z, 46, 1.8, 0.9, 1.9, 1.8);
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('The clouds are open. *Ride a vent up* to the last crystals');
+    this.hud.toast('The volcano is awake. *Ride it up* to the last crystals');
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -4500,8 +4515,24 @@ export class GameManager {
     }
     if (alive && !s.dead) this.nearMiss();
     const loose = this.keeper.phase === 'leaving';
-    if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) this.world.airways?.release(this.keeper.pos, 34); // it goes up over one of them, and that one goes first
-    this.world.airways?.update(dt, loose, s.pos);
+    const peak = this.world.airways;
+    if (peak) {
+      if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) peak.release();
+      peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : DRAFT.top);
+      this.rig.still += dt;
+      if (peak.rode > 0 && s.pos.y > 14) {
+        // out in the open the view comes level again, and there are the islands
+        peak.rode -= dt;
+        peak.nod += (0.04 - this.rig.pitch) * 1.9 * dt;
+      }
+      if (playing && this.rig.still > 0.5) {
+        // on the way up through it the view looks where the vent goes, until the player turns it
+        const k = smooth(0.5, 1.2, this.rig.still);
+        this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + peak.nod * k, LOOK.down, LOOK.up);
+        this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + peak.bend * k);
+      }
+      peak.nod = peak.bend = 0;
+    }
     this.world.update(dt);
     if (!s.dead) s.pose(dt);
     if (playing) {
@@ -4548,7 +4579,7 @@ export class GameManager {
     }
     if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
       this.ventTold = true;
-      this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
+      this.hud.toast(`The volcano is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
@@ -5118,7 +5149,7 @@ export class GameManager {
     a.ear.z = s.pos.z;
     a.ear.yaw = s.yaw;
     if (!a.ctx) return;
-    let best = this.world.water.list[0],
+    let best: Waterfall | undefined,
       bd = 1e9;
     for (const f of this.world.water.list) {
       const d = len(f.x - s.pos.x, Math.max(0, f.y - s.pos.y, s.pos.y - f.isl.base), f.z - s.pos.z);
@@ -5127,7 +5158,7 @@ export class GameManager {
         best = f;
       }
     }
-    a.falls(0.16 * smooth(75, 8, bd), a.panOf(best.x, best.z));
+    a.falls(best ? 0.16 * smooth(75, 8, bd) : 0, best ? a.panOf(best.x, best.z) : 0);
   }
   /** How far the picture slid across the screen since the last frame because the camera turned, for the blur of a turn.
       Only the turn counts: the ship sits still in front of the lens, and the lens moving forward is the speed blur's job. */

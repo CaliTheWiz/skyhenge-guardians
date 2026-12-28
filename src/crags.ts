@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CFG, TAU } from './config';
 import { Course } from './course';
 import { REACHES } from './layout';
+import { PEAK } from './peak';
 import type { Collider } from './types';
 import type { WorldBuilder } from './world';
 
@@ -42,7 +43,8 @@ export class Crags {
   private readonly round = new Map<Collider, Float32Array>();
 
   constructor(private readonly world: WorldBuilder) {
-    this.rocks = world.colliders.filter(c => c.low < CFG.seaY - 20);
+    // the volcano is a pillar to it, and a great one: it never comes near enough to set a claw on its side
+    this.rocks = [...world.colliders.filter(c => c.low < CFG.seaY - 20), { x: PEAK.x, z: PEAK.z, r: 116, low: CFG.lavaY - 20, top: CFG.seaY + 40, nm: 0, mono: false }];
     for (const c of world.roosts) {
       const sides: THREE.Vector3[] = [],
         broad = c.top < CFG.lavaY + CLIMB;
@@ -76,7 +78,6 @@ export class Crags {
     }
     return (
       !this.rocks.some(c => Math.hypot(c.x - x, c.z - z) < c.r + BERTH) &&
-      !w.drafts.some(d => Math.hypot(d.x - x, d.z - z) < d.r + 10 + BERTH) &&
       !w.rings.some(r => r.y < CFG.seaY && Math.hypot(r.x - x, r.z - z) < r.R + BERTH)
     );
   }
