@@ -1013,9 +1013,9 @@ export class AudioEngine {
     if (!this.ctx) return;
     if (kind === 'afterburner') {
       // a gulp of air, then it lights
-      this.hiss('bandpass', 500, 2600, 0.11, 0.2, 1.6);
+      this.hiss('bandpass', 400, 1300, 0.11, 0.2, 1.6);
       this.tone('sine', 150, 38, 0.45, 0.6, { at: 0.1, attack: 0.003 });
-      this.hiss('lowpass', 5200, 700, 0.6, 0.62, 0.7, 0.3, 0, 0.1);
+      this.hiss('lowpass', 1900, 420, 0.6, 0.6, 0.7, 0.3, 0, 0.1);
     } else if (kind === 'ram') {
       // a latch, then three blows closing up as it gets going
       this.tone('square', 310, 130, 0.06, 0.16);
@@ -1048,7 +1048,7 @@ export class AudioEngine {
     if (!this.ctx) return;
     if (ship === 'interceptor') {
       // the turbine running down, with two pops out of a hot pipe
-      this.tone('triangle', 1900, 560, 0.95, 0.045, { wet: 0.2 });
+      this.tone('triangle', 640, 230, 0.95, 0.08, { wet: 0.2 });
       for (const at of [0.06, 0.2]) this.hiss('bandpass', 820, 260, 0.08, 0.5, 1.2, 0.35, 0, at);
     } else if (ship === 'vanguard') {
       // one last blow, and steam let out

@@ -806,7 +806,7 @@ materials and the shapes they share.
 
   | Ship | Flying | What speed does | Boost starts, `drive` | While it lasts | Let go, `letGo` |
   | --- | --- | --- | --- | --- | --- |
-  | Arrow | A jet turbine: a thin whine over rushing air | The whine climbs, a little behind the throttle | A gulp of air, then it lights | A torn, crackling roar | Two pops and the turbine running down |
+  | Arrow | A jet turbine: a low hum over rushing air | The hum climbs, a little behind the throttle | A gulp of air, then it lights | A deep, rolling roar under the hum | Two pops and the turbine running down |
   | Hammer | Millstones turning over: one low, steady rumble | It gets heavier, with a soft push inside it | A latch and three blows closing up | Stone teeth grinding over the rumble | One last blow, and steam |
   | Shadow | No engine: air blown across hollow stone, wandering out of tune | The hollow note rises and sways faster | Two tones crossing, `phase` | The air is gone, and a chord turns inside out | A breath in |
   | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
@@ -819,6 +819,9 @@ materials and the shapes they share.
 - **Nothing that never stops may have a hard edge.** The Hammer first had trip-hammers striking an anvil two to ten times a second.
   It was the easiest ship to name with your eyes shut, and it wore thin within minutes. A sound that plays for a whole run has
   to be one you can stop noticing, so hard blows are only for a boost starting or ending.
+- **No held note goes high.** The Arrow's turbine used to whine up to 1700 Hz, with another note above that, for as long as a boost lasted, and
+  it was shrill. It now tops out near 600 Hz, with the second note near 900, and
+  the boost is told by its roar.
 - **The Spark says lightning without being sharp.** It first buzzed, spat and crackled, and its gun, bomb and Dart were square
   waves and hiss above 5 kHz. On one ship at once that was harsh. Now its engine, gun, bomb and Dart are all rounded tones with their noise kept
   under about 3 kHz. Give anything new on it the same treatment.
@@ -959,10 +962,12 @@ materials and the shapes they share.
 - **Pink means danger or a target, on every ship** (`--foe`): crystals left, the boss's bar, the crosshair when it is on
   something, a hull about to go. No ship may have a tint near it.
 - **A skin keeps its ship's tint**, because its shots and engines keep the ship's colour too.
-- **The gauges are the outlines of things already on screen.** On a phone the ring round the left stick is the hull, BOOST's
-  outline is the boost, and the bomb button's is the next bomb. A bar along the bottom sat right where the thumbs and the ship are.
-  So the left stick's ring waits in its corner when no thumb is on it, and the stick still starts wherever the thumb
-  lands. When the hull is low the whole ring fills with pink and the words change, since a thin pink line is lost over lava.
+- **The thumb buttons are their own gauges.** On a phone BOOST's outline is the boost, and the bomb button's is the next bomb. A bar
+  for each along the bottom sat right where the thumbs and the ship are.
+  - The hull is not on a thumb control. It used to be the ring round the left stick, but a ring round a stick reads as part of the
+    stick, and the thumb covers it. So it is a bar with its name beside it, at the top left by the clock. Low turns bar and name pink.
+  - What a hit took off the hull stays white for a moment and then drains, on every screen, so the eye learns what the bar is.
+  - The left stick waits in its corner when no thumb is on it, as faint as the right one, and still starts wherever the thumb lands.
   - A computer has no thumb controls, so there the four gauges sit in one line along the bottom, over a little dusk.
   - Gauges read `--v`, from 0 to 1, along `#fin` or `#disc` in `index.html`. Both start at the top and run clockwise.
 - **Buttons are see-through and slanted**, one round corner and one sharp, like a fin. The slant is on a shape behind the words, so

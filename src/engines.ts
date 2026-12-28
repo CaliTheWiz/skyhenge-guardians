@@ -118,29 +118,30 @@ class Bench {
    out in a boost; `s.hold` is the boost held; `s.rush` the kick from a ring or a drift; `s.wound` a drift filling up. `up` is how
    lively the run is going, 0 to 1. */
 const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
-  /** Arrow, a jet. A turbine's whine that climbs with speed over a rush of air; the boost is an afterburner, which tears. */
+  /** Arrow, a jet. A turbine's low hum that climbs with speed over a rush of air; in the boost it rides on
+      a deep, rough roar. It never goes high: a whine held for a whole boost is shrill. */
   interceptor(b) {
     const whine = b.gain(0, b.out),
-      fan = b.osc('triangle', 700, whine),
-      stage = b.osc('sine', 1064, b.gain(0.5, whine)),
+      fan = b.osc('triangle', 240, whine),
+      stage = b.osc('sine', 365, b.gain(0.6, whine)),
       rush = b.gain(0, b.out),
       air = b.filt('bandpass', 700, 0.7, rush),
       low = b.gain(0, b.out),
       burn = b.gain(0, b.out),
       // the tear in it: the roar's own loudness is thrown about by a slower, rougher noise
-      flame = b.gain(0.35, b.filt('bandpass', 560, 0.6, burn)),
-      jolt = b.gain(5, flame.gain);
+      flame = b.gain(0.35, b.filt('bandpass', 300, 0.6, b.filt('lowpass', 850, 0.6, burn))),
+      jolt = b.gain(7, flame.gain);
     b.hiss([air, b.filt('lowpass', 190, 0.8, low), b.curve(crush(3), flame)]);
-    b.hiss([b.filt('lowpass', 34, 0.7, jolt)], b.noise, 0.83);
+    b.hiss([b.filt('lowpass', 15, 0.7, jolt)], b.noise, 0.83);
     return (s, up) => {
-      const f = 430 + s.go * 1000 + s.hold * 260 + s.rush * 260 + s.wound * 500 + up * 120;
+      const f = 230 + s.go * 330 + s.rush * 70 + s.wound * 160 + up * 40;
       b.to(fan.frequency, f, 0.16); // a turbine is heavy: it runs up and down behind the throttle
       b.to(stage.frequency, f * 1.52, 0.16);
-      b.to(whine.gain, 0.008 + s.go * 0.017 + s.wound * 0.012, 0.12);
-      b.to(air.frequency, 480 + s.go * 900);
+      b.to(whine.gain, (0.014 + s.go * 0.028 + s.wound * 0.015) * (1 + s.hold * 0.45), 0.12);
+      b.to(air.frequency, 420 + s.go * 480);
       b.to(rush.gain, 0.012 + s.go * s.go * 0.085 + s.rush * 0.05);
       b.to(low.gain, 0.16 + s.go * 0.3 + s.hold * 0.3);
-      b.to(burn.gain, s.hold * 0.17, s.hold ? 0.05 : 0.14);
+      b.to(burn.gain, s.hold * 0.4, s.hold ? 0.05 : 0.14);
     };
   },
   /** Hammer, a heavy hovercraft: millstones turning over, one low, steady rumble. Its trip-hammers are only a soft push inside
@@ -339,7 +340,7 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
   },
 };
 /** How much of the ordinary rush of wind each ship lets you hear over itself. */
-const WIND: Record<ChassisId, number> = { interceptor: 0.3, vanguard: 0.16, phantom: 0.02, orrery: 0.12, dragonfly: 0.14, needle: 0.22, shard: 0.12 };
+const WIND: Record<ChassisId, number> = { interceptor: 0.1, vanguard: 0.16, phantom: 0.02, orrery: 0.12, dragonfly: 0.14, needle: 0.22, shard: 0.12 };
 
 /** The ship you are flying, as a sound. Only one is ever plugged in, and changing ship crossfades to the next. */
 export class Engines {
