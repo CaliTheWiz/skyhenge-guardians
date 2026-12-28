@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / engines.ts
    What each ship sounds like while it flies and while it boosts. Every ship is a different instrument, not one engine at seven
-   pitches: a turbine, a trip-hammer, blown hollow stone, a singing bowl, an electric arc, a bowed
-   string and a note that never stops falling.
+   pitches: a turbine, millstones, blown hollow stone, a singing bowl, a charged coil, a bowed string
+   and a note that never stops falling.
 
    A phone's speaker plays almost nothing under about 300 Hz, so what tells a ship apart always sits above that. The low notes
    are only for headphones and big speakers. */
@@ -19,6 +19,8 @@ const strike = (k: number) => {
   }
   return c;
 };
+/** The same ramp turned into a slow, rounded push with no edge to it, -1 to 1. */
+const swell = () => Float32Array.from({ length: 1024 }, (_, i) => -Math.cos((i / 1023) * Math.PI * 2));
 /** A curve that pushes a sound into its limits, for rasp. */
 const crush = (k: number) => {
   const c = new Float32Array(1024);
@@ -154,44 +156,36 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
       b.to(burn.gain, s.hold * 0.17, s.hold ? 0.05 : 0.14);
     };
   },
-  /** Hammer, a hovercraft with six trip-hammers. You hear the blows, slow when it creeps and fast when it charges. */
+  /** Hammer, a heavy hovercraft: millstones turning over, one low, steady rumble. Its trip-hammers are only a soft push inside
+      that, felt more than heard, and none at all while it hangs still. */
   vanguard(b) {
-    const beat = b.osc('sawtooth', 2.4),
-      pair = b.osc('sawtooth', 1.2), // every other blow lands harder
+    const beat = b.osc('sawtooth', 3),
       body = b.gain(0, b.out),
-      clank = b.gain(0, b.out),
-      thump = b.gain(0, body),
-      ring = b.gain(0, clank),
-      heavy = b.gain(0, clank),
+      heave = b.gain(1, body),
+      push = b.gain(0, heave.gain),
       grind = b.gain(0, b.out),
       jaw = b.filt('bandpass', 430, 3, grind),
-      teeth = b.gain(0.14, jaw);
-    beat.connect(b.curve(strike(5), thump.gain, b.gain(0.9, teeth.gain)));
-    beat.connect(b.curve(strike(11), ring.gain));
-    pair.connect(b.curve(strike(16), heavy.gain));
-    const deep = b.osc('triangle', 58, thump),
-      plate = b.filt('bandpass', 620, 7, ring),
-      anvil = b.filt('bandpass', 1180, 12, heavy);
-    b.hiss([plate, anvil, b.filt('lowpass', 330, 0.8, thump)]);
-    const mill = b.osc('sawtooth', 46, teeth),
-      mill2 = b.osc('square', 69.6, b.gain(0.6, teeth));
+      teeth = b.gain(0.5, jaw);
+    beat.connect(b.curve(swell(), push, b.gain(0.08, teeth.gain)));
+    const stone = b.filt('bandpass', 380, 1.6, b.gain(1.5, heave)),
+      gut = b.filt('lowpass', 420, 1.5, heave),
+      mill = b.osc('sawtooth', 46, teeth, b.gain(0.5, gut)),
+      mill2 = b.osc('square', 69.6, b.gain(0.6, teeth), b.gain(0.25, gut));
+    b.hiss([stone]);
     return (s, up) => {
-      const rate = 2.2 + s.go * 5.6 + s.hold * 2 + s.rush * 1.5 + s.wound * 3 + up * 0.8;
-      b.to(beat.frequency, rate, 0.1);
-      b.to(pair.frequency, rate / 2, 0.1);
-      b.to(deep.frequency, 54 + s.go * 26);
-      b.to(plate.frequency, 560 + s.go * 160 + s.wound * 260);
-      b.to(anvil.frequency, 1120 + s.go * 260 + s.hold * 240);
-      b.to(body.gain, 0.24 + s.go * 0.3);
-      b.to(clank.gain, 0.6 + s.go * 2.4);
-      // the Ram: stone teeth grinding in time with the blows
+      b.to(beat.frequency, 3 + s.go * 3.6 + s.hold * 2 + s.rush + s.wound * 2 + up * 0.5, 0.1);
+      b.to(push.gain, s.go * (0.24 - s.hold * 0.1), 0.2);
+      b.to(stone.frequency, 340 + s.go * 190 + s.wound * 160);
+      b.to(gut.frequency, 360 + s.go * 260 + s.wound * 200);
+      b.to(body.gain, 0.04 + s.go * 0.14 + s.rush * 0.04, 0.15);
+      // the Ram: stone teeth on top of it
       b.to(jaw.frequency, 380 + s.hold * 260 + s.go * 160);
       b.to(mill.frequency, 44 + s.go * 22 + s.hold * 14);
       b.to(mill2.frequency, 66.6 + s.go * 33 + s.hold * 21);
-      b.to(grind.gain, 0.03 + s.go * 0.07 + s.hold * 0.62, s.hold ? 0.06 : 0.2);
+      b.to(grind.gain, s.go * 0.03 + s.hold * 0.36, s.hold ? 0.06 : 0.2);
     };
   },
-  /** Shadow, a glider: no engine at all. Air blown across hollow stone, wandering. In Phase the air goes and a voice is left,
+  /** Shadow, a glider: no engine at all, and far quieter than any other ship, because it is the one that sneaks. Air blown across hollow stone, wandering. In Phase the air goes and a voice is left,
       turned inside out. */
   phantom(b) {
     const breath = b.gain(0, b.out),
@@ -205,7 +199,7 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
       ].map(([r, v]) => [b.filt('bandpass', 300 * r, 34, b.gain(v * 5, sway)), r]);
     b.osc('sine', 0.23, drift);
     for (const [h] of hollows) drift.connect(h.detune);
-    const sigh = b.filt('bandpass', 1300, 0.6, b.gain(0.16, sway));
+    const sigh = b.filt('bandpass', 1300, 0.6, b.gain(0.05, sway));
     b.hiss([...hollows.map(h => h[0]), sigh]);
     // Phase: a chord fed back through a short, sliding delay, which sweeps a hollow through it
     const under = b.gain(0, b.out),
@@ -217,14 +211,14 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
     comb.connect(b.gain(-0.9, under));
     b.osc('sine', 0.7, b.gain(0.0024, comb.delayTime));
     for (const f of [220, 221.7, 329.6, 440, 443, 659.3]) b.osc('sawtooth', f, b.gain(0.1, mix));
-    b.hiss([b.filt('bandpass', 1700, 0.5, b.gain(0.07, mix))], b.noise, 0.7);
+    b.hiss([b.filt('bandpass', 1700, 0.5, b.gain(0.03, mix))], b.noise, 0.7);
     return (s, up) => {
       const f = 270 + s.go * 250 + s.rush * 80 + s.wound * 190 + up * 30;
       for (const [h, r] of hollows) b.to(h.frequency, f * r, 0.3);
       b.to(slow.frequency, 0.31 + s.go * 0.5, 0.3);
       b.to(sigh.frequency, 900 + s.go * 900, 0.2);
-      b.to(breath.gain, (0.055 + s.go * 0.16 + s.rush * 0.06) * (1 - s.hold), s.hold ? 0.05 : 0.25);
-      b.to(under.gain, s.hold * 0.26, s.hold ? 0.09 : 0.2);
+      b.to(breath.gain, (0.014 + s.go * 0.046 + s.rush * 0.015) * (1 - s.hold), s.hold ? 0.05 : 0.25);
+      b.to(under.gain, s.hold * 0.062, s.hold ? 0.09 : 0.2);
     };
   },
   /** Halo, a hull in a stone ring: a bowl that sings one steady chord. The note never climbs; the ring's turning goes round your
@@ -272,33 +266,34 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
       b.to(clock.gain, s.hold * 0.6, 0.05);
     };
   },
-  /** Spark, a lightning rod: a mains buzz that stutters and spits. Held open in a boost it is one long welding arc. */
+  /** Spark, a lightning rod: the warm hum of a charged coil, never quite steady. Held in a boost, the hum opens out and
+      shivers. Nothing in it is sharp: raw crackle and buzz were harsh within a minute. */
   dragonfly(b) {
-    const buzz = b.gain(0, b.out),
-      stutter = b.gain(0.55, buzz),
-      tone = b.filt('bandpass', 1300, 0.9, stutter),
-      shape = b.curve(crush(4), tone),
-      hot = b.osc('sawtooth', 120, b.gain(0.5, shape)),
-      hot2 = b.osc('square', 121.4, b.gain(0.4, shape)),
-      trip = b.hiss([b.filt('lowpass', 26, 0.7, b.gain(7, stutter.gain))], b.noise, 1),
-      spit = b.gain(0, b.out),
-      snaps = b.hiss([b.filt('highpass', 1500, 0.8, spit)], b.pops, 1),
-      arc = b.gain(0, b.out),
-      weld = b.gain(0.3, arc),
-      flare = b.filt('bandpass', 2600, 1.1, weld);
-    b.hiss([flare], b.pops, 2.7);
-    b.hiss([b.filt('highpass', 2200, 0.7, b.gain(0.4, weld))]);
-    b.osc('square', 100, b.gain(0.3, weld.gain)); // the arc is struck a hundred times a second
+    const hum = b.gain(0, b.out),
+      flutter = b.gain(0.8, hum),
+      lid = b.filt('lowpass', 700, 0.9, flutter),
+      coil = b.osc('sawtooth', 110, b.gain(0.5, lid)),
+      coil2 = b.osc('triangle', 221.6, b.gain(0.8, lid)),
+      snaps = b.gain(0, b.out),
+      open = b.gain(0, b.out),
+      shiver = b.gain(0.7, b.filt('lowpass', 1500, 0.6, open)),
+      high = b.osc('triangle', 440, b.gain(0.6, shiver)),
+      high2 = b.osc('triangle', 663, b.gain(0.4, shiver)),
+      wave = b.osc('sine', 17, b.gain(0.28, shiver.gain));
+    b.hiss([b.filt('lowpass', 9, 0.7, b.gain(8, flutter.gain))]);
+    const tiny = b.hiss([b.filt('bandpass', 1300, 0.8, snaps)], b.pops, 0.35);
     return (s, up) => {
-      const f = 108 + s.go * 86 + s.hold * 60 + s.rush * 40 + s.wound * 110 + up * 14;
-      b.to(hot.frequency, f, 0.03); // no weight to it: it answers at once
-      b.to(hot2.frequency, f * 1.012, 0.03);
-      b.to(tone.frequency, 950 + s.go * 1000 + s.hold * 700, 0.04);
-      b.to(buzz.gain, 0.03 + s.go * 0.055 + s.hold * 0.03, 0.05);
-      b.to(trip.playbackRate, 0.6 + s.go * 0.9 + s.hold * 0.6, 0.05);
-      b.to(snaps.playbackRate, 0.5 + s.go * 0.8, 0.1);
-      b.to(spit.gain, 0.16 + s.go * 0.4 + s.rush * 0.2, 0.05);
-      b.to(arc.gain, s.hold * 0.3, s.hold ? 0.02 : 0.08);
+      const f = 104 + s.go * 92 + s.hold * 26 + s.rush * 30 + s.wound * 90 + up * 12;
+      b.to(coil.frequency, f, 0.03); // no weight to it: it answers at once
+      b.to(coil2.frequency, f * 2.014, 0.03);
+      b.to(high.frequency, f * 3.01, 0.03);
+      b.to(high2.frequency, f * 4.53, 0.03);
+      b.to(lid.frequency, 520 + s.go * 620 + s.hold * 300, 0.05);
+      b.to(hum.gain, 0.036 + s.go * 0.076 + s.hold * 0.01, 0.05);
+      b.to(tiny.playbackRate, 0.3 + s.go * 0.25, 0.1);
+      b.to(snaps.gain, 0.05 + s.go * 0.1, 0.05);
+      b.to(wave.frequency, 13 + s.go * 6, 0.1);
+      b.to(open.gain, s.hold * 0.078, s.hold ? 0.07 : 0.14);
     };
   },
   /** Needle: one taut string, bowed. It is nearly silent at rest, and slides up its note with every dart. The boost puts the
@@ -333,7 +328,7 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
     };
   },
   /** Shard: no engine either, because it doesn't fly, it falls. A note that slides down for ever and never lands, steeper the
-      faster it goes, with the loose pieces chinking against each other. The boost is the drop itself, wind and all. */
+      faster it goes, with now and then a soft chink of loose glass, far under it. The boost is the drop itself, wind and all. */
   shard(b) {
     const fall = b.gain(0, b.out),
       ramp = b.osc('sawtooth', 0.03),
@@ -347,28 +342,28 @@ const VOICES: Record<ChassisId, (b: Bench) => Drive> = {
     }
     const chink = b.gain(0, b.out),
       glass = [
-        [2090, 1],
-        [3410, 0.8],
-        [4630, 0.6],
-      ].map(([f, v]) => b.filt('bandpass', f, 42, b.gain(v, chink))),
+        [1175, 1],
+        [1760, 0.7],
+        [2637, 0.4],
+      ].map(([f, v]) => b.filt('bandpass', f, 60, b.gain(v, chink))),
       loose = b.hiss(glass, b.pops, 0.5),
       drop = b.gain(0, b.out),
       gale = b.filt('bandpass', 900, 0.8, drop),
       flap = b.gain(0.5, gale);
     b.hiss([flap]);
-    b.osc('sine', 9, b.gain(0.4, flap.gain)); // the wind beats against the gaps
+    b.osc('sine', 5.5, b.gain(0.16, flap.gain)); // the wind flutters in the gaps, softly: a beat you can count wears thin
     return (s, up) => {
-      b.to(ramp.frequency, 0.02 + s.go * 0.11 + s.hold * 0.3 + s.rush * 0.1 + s.wound * 0.1 + up * 0.01, 0.12);
+      b.to(ramp.frequency, 0.012 + s.go * 0.05 + s.hold * 0.16 + s.rush * 0.1 + s.wound * 0.1 + up * 0.01, 0.12);
       b.to(fall.gain, 0.008 + s.go * 0.022 + s.hold * 0.016, 0.1);
-      b.to(loose.playbackRate, 0.3 + s.go * 0.6, 0.1);
-      b.to(chink.gain, (0.4 + s.go * 1.6) * (1 - s.hold), 0.05); // in the boost the pieces fall in line and stop knocking
+      b.to(loose.playbackRate, 0.16 + s.go * 0.22, 0.1);
+      b.to(chink.gain, (0.25 + s.go * 0.55) * (1 - s.hold), 0.08); // in the boost the pieces fall in line and stop knocking
       b.to(gale.frequency, 700 + s.go * 900);
       b.to(drop.gain, s.go * 0.03 + s.hold * 0.17, s.hold ? 0.12 : 0.08);
     };
   },
 };
 /** How much of the ordinary rush of wind each ship lets you hear over itself. */
-const WIND: Record<ChassisId, number> = { interceptor: 0.3, vanguard: 0.16, phantom: 0.1, orrery: 0.12, dragonfly: 0.14, needle: 0.22, shard: 0.12 };
+const WIND: Record<ChassisId, number> = { interceptor: 0.3, vanguard: 0.16, phantom: 0.02, orrery: 0.12, dragonfly: 0.14, needle: 0.22, shard: 0.12 };
 
 /** The ship you are flying, as a sound. Only one is ever plugged in, and changing ship crossfades to the next. */
 export class Engines {

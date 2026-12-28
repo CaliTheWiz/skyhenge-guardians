@@ -1,20 +1,25 @@
 /* SKYHENGE GUARDIANS / config.ts
    Every tuning constant in one place, plus the dependency-free math the other modules share. */
-import type { ChassisConfig, ChassisId, InputBufferAction, MedalRule, Mood, Random, SpringState, StoredRun } from './types';
+import type { ChassisConfig, ChassisId, InputBufferAction, LegId, MedalRule, Mood, Random, SpringState, StoredRun } from './types';
 
-/* ---------- scoreboard, stored on the player's own device ---------- */
+/* ---------- leaderboard, stored on the player's own device ---------- */
 export const BOARD = {
-  size: 15, // rows shown
+  size: 15, // rows in each part
   keep: 50, // runs remembered
   nameMax: 12,
 };
 /** Developer target times to chase. The board always says that DEV rows are targets. */
-export const DEV_TARGETS: readonly Pick<StoredRun, 'name' | 'score' | 'time_seconds' | 'chassis'>[] = [
-  { name: 'DEVACE', score: 186400, time_seconds: 156.2, chassis: 'interceptor' },
-  { name: 'DEVGOLD', score: 158700, time_seconds: 204.6, chassis: 'phantom' },
-  { name: 'DEVSILVER', score: 129800, time_seconds: 268.1, chassis: 'vanguard' },
-  { name: 'DEVBRONZE', score: 96200, time_seconds: 351.3, chassis: 'interceptor' },
-  { name: 'DEVROOKIE', score: 61500, time_seconds: 452.7, chassis: 'vanguard' },
+export const DEV_TARGETS: readonly Pick<StoredRun, 'name' | 'score' | 'time_seconds' | 'chassis' | 'legs'>[] = [
+  { name: 'DEVACE', score: 186400, time_seconds: 156.2, chassis: 'interceptor', legs: { canyon: 71.4, islands: 84.8 } },
+  { name: 'DEVGOLD', score: 158700, time_seconds: 204.6, chassis: 'phantom', legs: { canyon: 92.3, islands: 112.3 } },
+  { name: 'DEVSILVER', score: 129800, time_seconds: 268.1, chassis: 'vanguard', legs: { canyon: 119.5, islands: 148.6 } },
+  { name: 'DEVBRONZE', score: 96200, time_seconds: 351.3, chassis: 'interceptor', legs: { canyon: 158.0, islands: 193.3 } },
+  { name: 'DEVROOKIE', score: 61500, time_seconds: 452.7, chassis: 'vanguard', legs: { canyon: 204.9, islands: 247.8 } },
+];
+/** The parts of the game that have a leaderboard of their own, after the one for all of it. */
+export const LEGS: readonly { readonly id: LegId; readonly name: string }[] = [
+  { id: 'canyon', name: 'Lava canyon' },
+  { id: 'islands', name: 'Sky islands' },
 ];
 
 /** Phone and tablet controls. */

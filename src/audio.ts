@@ -743,9 +743,9 @@ export class AudioEngine {
       v.tone('sine', 140, 60, 0.3, 0.4);
     } else {
       // storm: a spark jumping a gap
-      v.tone('square', 240, 980, 0.1, 0.1);
+      v.tone('triangle', 240, 900, 0.14, 0.16, { attack: 0.008 });
       v.tone('sine', 180, 60, 0.3, 0.4);
-      v.hiss('highpass', 5200, 8200, 0.26, 0.24, 1, 0.3);
+      v.hiss('bandpass', 1500, 2600, 0.26, 0.12, 1, 0.3);
     }
   }
   /** One stitch of the Needle's seam going down: a wooden knock, each a step higher than the last. */
@@ -770,7 +770,7 @@ export class AudioEngine {
     const { pan, vol, wet } = this.place(x, z),
       f = 392 * 2 ** ([0, 3, 7, 10][n % 4] / 12 + Math.floor(n / 4));
     this.tone('triangle', f, f * 0.99, 0.2, 0.12 * vol, { attack: 0.001, wet: wet + 0.2, pan });
-    this.tone('square', f * 2.76, f * 2.7, 0.03, 0.05 * vol, { attack: 0.001, pan });
+    this.tone('sine', f * 2.76, f * 2.7, 0.06, 0.04 * vol, { attack: 0.004, pan });
   }
   /** The Shard's gun: a plate thrown flat, a low flutter with a glassy edge to it. */
   pane() {
@@ -778,22 +778,22 @@ export class AudioEngine {
     const k = rand(0.95, 1.05);
     this.tone('triangle', 420 * k, 250 * k, 0.13, 0.17, { attack: 0.002 });
     this.tone('sine', 1860 * k, 1800 * k, 0.06, 0.05, { attack: 0.001, wet: 0.3 });
-    this.hiss('bandpass', 1300 * k, 2600, 0.1, 0.16, 3);
+    this.hiss('bandpass', 1100 * k, 1900, 0.1, 0.1, 2);
   }
   /** A pane breaking on something. */
   smash(x: number, z: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
-    this.hiss('highpass', rand(5200, 6800), 3800, 0.09, 0.3 * vol, 1, wet, pan);
-    for (let i = 0; i < 3; i++) this.tone('sine', rand(2200, 4300), rand(2000, 4000), 0.09, 0.07 * vol, { at: i * rand(0.015, 0.035), attack: 0.001, wet: wet + 0.2, pan });
+    this.hiss('bandpass', rand(2300, 2900), 1500, 0.09, 0.12 * vol, 1, wet, pan);
+    for (let i = 0; i < 3; i++) this.tone('sine', rand(1400, 2700), rand(1300, 2500), 0.12, 0.06 * vol, { at: i * rand(0.015, 0.035), attack: 0.003, wet: wet + 0.2, pan });
   }
   /** The Shard shutting: its pieces rush in, and slam. `k` is how far apart they were. */
   snap(k: number, plunged: boolean) {
     if (!this.ctx) return;
     const big = plunged ? 1.35 : 1;
-    for (let i = 0; i < 4; i++) this.tone('square', rand(700, 1300), rand(300, 500), 0.03, 0.05 * big, { at: i * 0.012, attack: 0.001 });
-    this.tone('sine', 170, 38 / big, 0.3 + 0.3 * k, (0.4 + 0.4 * k) * big, { at: 0.03, attack: 0.001, wet: 0.3 });
-    this.hiss('highpass', 4600, 7400, 0.16 + 0.12 * k, (0.2 + 0.2 * k) * big, 1, 0.3, 0, 0.04);
+    for (let i = 0; i < 4; i++) this.tone('triangle', rand(500, 900), rand(260, 420), 0.05, 0.08 * big, { at: i * 0.014, attack: 0.003 });
+    this.tone('sine', 170, 38 / big, 0.3 + 0.3 * k, (0.3 + 0.3 * k) * big, { at: 0.03, attack: 0.004, wet: 0.3 });
+    this.hiss('bandpass', 2400, 1300, 0.16 + 0.12 * k, (0.08 + 0.1 * k) * big, 0.9, 0.3, 0, 0.04);
   }
   /** A shot going between its pieces: one small wine-glass note. */
   slip(x: number, z: number) {
@@ -805,7 +805,7 @@ export class AudioEngine {
   mirror() {
     if (!this.ctx) return;
     for (const [i, f] of [784, 1175, 1568, 2349].entries()) this.tone('sine', f, f * 1.01, 0.5, 0.09 - i * 0.012, { at: i * 0.025, attack: 0.09, wet: 0.6 });
-    this.hiss('bandpass', 3200, 5200, 0.4, 0.12, 5, 0.4);
+    this.hiss('bandpass', 1800, 2800, 0.4, 0.09, 4, 0.4);
   }
   /** The Needle's Sling: two cords whipping round, twice, each pass higher. */
   sling() {
@@ -825,8 +825,8 @@ export class AudioEngine {
     const { pan, vol, wet } = this.place(x, z),
       k = rand(0.8, 1.2);
     if (kind === 'storm') {
-      this.hiss('highpass', 6400 * k, 900, 0.12, 0.42 * vol, 0.9, wet, pan);
-      this.tone('square', 210 * k, 46, 0.24, 0.1 * vol, { pan });
+      this.hiss('bandpass', 2000 * k, 600, 0.14, 0.26 * vol, 0.8, wet, pan);
+      this.tone('triangle', 210 * k, 46, 0.26, 0.22 * vol, { pan });
     } else {
       this.tone('sine', 92 * k, 26, 0.6, 0.6 * vol, { attack: 0.003, pan });
       this.hiss('lowpass', 1500 * k, 90, 0.5, 0.4 * vol, 0.7, wet, pan);
@@ -849,8 +849,8 @@ export class AudioEngine {
       v.hiss('highpass', 2200, 7600, 0.9, 0.4 * vol, 0.8, wet + 0.2, pan);
     } else if (kind === 'storm') {
       // a thunderclap: the crack first, the rumble after
-      v.hiss('highpass', 8000, 700, 0.18, 0.8 * vol, 0.9, wet, pan);
-      v.tone('square', 170, 38, 0.5, 0.2 * vol, { pan });
+      v.hiss('bandpass', 2400, 500, 0.2, 0.46 * vol, 0.7, wet, pan);
+      v.tone('triangle', 170, 38, 0.5, 0.4 * vol, { pan });
       v.hiss('lowpass', 700, 50, 1.4, 0.7 * vol, 0.7, wet + 0.2, pan, 0.08);
     } else if (kind === 'siege') {
       // the big one: longest and lowest
@@ -860,9 +860,9 @@ export class AudioEngine {
       for (let i = 0; i < 6; i++) v.tone('triangle', rand(140, 320), rand(50, 90), 0.12, 0.14 * vol, { at: rand(0.3, 1.3), pan });
     } else if (kind === 'cage') {
       // a greenhouse coming down: a crack, a heavy drop, then glass landing for a second after
-      v.hiss('highpass', 7600, 2400, 0.3, 0.7 * vol, 0.8, wet, pan);
+      v.hiss('bandpass', 2600, 700, 0.3, 0.5 * vol, 0.7, wet, pan);
       v.tone('sine', 96, 26, 0.9, 0.8 * vol, { attack: 0.002, pan: pan * 0.3 });
-      for (let i = 0; i < 12; i++) v.tone('sine', rand(1500, 4200), rand(1400, 4000), 0.12, 0.09 * vol * (1 - i / 16), { at: 0.04 + i * rand(0.05, 0.09), attack: 0.001, wet: wet + 0.3, pan });
+      for (let i = 0; i < 12; i++) v.tone('sine', rand(1100, 2700), rand(1000, 2500), 0.16, 0.08 * vol * (1 - i / 16), { at: 0.04 + i * rand(0.05, 0.09), attack: 0.001, wet: wet + 0.3, pan });
     } else {
       // swarm, when it hits something before it can open
       v.tone('sine', 150, 40, 0.6, 0.7 * vol, { attack: 0.003, pan: pan * 0.3 });
@@ -898,35 +898,35 @@ export class AudioEngine {
     this.tone('sine', 660 * k, 640 * k, 0.09, 0.13, { attack: 0.001 });
     this.tone('square', 1320 * k, 1300 * k, 0.025, 0.03, { attack: 0.001 });
   }
-  /** The Dragonfly's stingers: a dry, high tick, nothing like the Kestrel's zap. */
+  /** The Dragonfly's stingers: a small, round tick, nothing like the Kestrel's zap. */
   sting() {
     if (!this.ctx) return;
     const k = rand(0.92, 1.08);
-    this.tone('triangle', 3300 * k, 1700, 0.045, 0.09, { attack: 0.001 });
-    this.hiss('bandpass', 6400 * k, 4200, 0.04, 0.12, 4);
+    this.tone('triangle', 1480 * k, 880, 0.055, 0.09, { attack: 0.003 });
+    this.hiss('bandpass', 2500 * k, 1700, 0.035, 0.05, 2);
   }
   /** The fifth stinger setting off the rest: glass going all at once. */
   stingBurst(x: number, z: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
     for (let i = 0; i < 5; i++)
-      this.tone('triangle', 2600 - i * 330, 2500 - i * 330, 0.16, 0.08 * vol, { at: i * 0.022, attack: 0.001, wet: wet + 0.3, pan });
+      this.tone('triangle', 1560 - i * 200, 1500 - i * 200, 0.18, 0.07 * vol, { at: i * 0.022, attack: 0.004, wet: wet + 0.3, pan });
     this.tone('sine', 220, 70, 0.2, 0.34 * vol, { pan });
-    this.hiss('highpass', 6800, 2600, 0.16, 0.3 * vol, 1, wet, pan);
+    this.hiss('bandpass', 2300, 1100, 0.14, 0.12 * vol, 1, wet, pan);
   }
   /** The Dragonfly's dart: one beat of its wings. */
   hop() {
     if (!this.ctx) return;
-    this.tone('sawtooth', 220, 610, 0.1, 0.09, { attack: 0.002 });
-    this.tone('square', 440, 1220, 0.1, 0.04, { attack: 0.002 });
-    this.hiss('highpass', 4200, 7400, 0.09, 0.12, 2);
+    this.tone('triangle', 220, 610, 0.12, 0.18, { attack: 0.006 });
+    this.tone('sine', 440, 1220, 0.12, 0.06, { attack: 0.006 });
+    this.hiss('bandpass', 1500, 2600, 0.1, 0.07, 1.4);
   }
   /** The Manta's blink: gone with one soft pop, back with another. */
   blink() {
     if (!this.ctx) return;
-    this.tone('sine', 980, 300, 0.09, 0.2, { wet: 0.6 });
-    this.tone('sine', 300, 1180, 0.11, 0.2, { at: 0.1, wet: 0.6 });
-    this.hiss('bandpass', 2400, 600, 0.1, 0.1, 2, 0.4);
+    this.tone('sine', 980, 300, 0.09, 0.08, { wet: 0.6 });
+    this.tone('sine', 300, 1180, 0.11, 0.08, { at: 0.1, wet: 0.6 });
+    this.hiss('bandpass', 2400, 600, 0.1, 0.03, 2, 0.4);
   }
   /** The Orrery's rewind: its boost's clock run backwards, quickening and climbing. */
   rewind() {
@@ -986,14 +986,14 @@ export class AudioEngine {
         this.tone('triangle', 1568, 1560, 0.1, 0.1 - i * 0.015, { at: 0.08 * i * (1 + i * 0.5), wet: 0.7 }); // a clock running down
       this.tone('sine', 330, 82, 1, 0.3, { wet: 0.6 });
     } else if (kind === 'wake') {
-      // a switch thrown: one hard snap, then sparks climbing
-      this.hiss('highpass', 6800, 2400, 0.09, 0.42, 0.9, 0.2);
-      for (let i = 0; i < 5; i++) this.tone('square', 190 + i * 60, 260 + i * 90, 0.06, 0.07, { at: 0.03 + i * 0.035, wet: 0.2 });
+      // a switch thrown: one soft snap, then the charge climbing
+      this.hiss('bandpass', 2200, 1100, 0.09, 0.14, 0.9, 0.2);
+      for (let i = 0; i < 5; i++) this.tone('triangle', 220 + i * 70, 300 + i * 100, 0.09, 0.09, { at: 0.03 + i * 0.035, attack: 0.012, wet: 0.3 });
     } else if (kind === 'plunge') {
       // the floor going: two notes sliding down past each other, with the wind coming up under them
-      this.tone('sine', 620, 74, 1.2, 0.26, { attack: 0.02, wet: 0.4 });
-      this.tone('triangle', 930, 112, 1.2, 0.08, { attack: 0.05, wet: 0.5 });
-      this.hiss('bandpass', 260, 2400, 1.1, 0.26, 0.9, 0.2);
+      this.tone('sine', 620, 74, 1.2, 0.17, { attack: 0.03, wet: 0.4 });
+      this.tone('triangle', 930, 112, 1.2, 0.06, { attack: 0.05, wet: 0.5 });
+      this.hiss('bandpass', 260, 1700, 1.1, 0.18, 0.9, 0.2);
     } else if (kind === 'reach') {
       // a line paid out: two plucks, the second an octave up, and the string sliding after them
       this.tone('sine', 520, 516, 0.22, 0.2, { attack: 0.001, wet: 0.5 });
@@ -1015,8 +1015,8 @@ export class AudioEngine {
       this.hiss('highpass', 3600, 1500, 0.75, 0.13, 0.7, 0.2, 0, 0.1);
     } else if (ship === 'phantom') {
       // it comes back into the world on a breath in
-      this.tone('sine', 1320, 440, 0.3, 0.11, { wet: 0.7 });
-      this.hiss('bandpass', 380, 1250, 0.5, 0.42, 7, 0.5, 0, 0.05);
+      this.tone('sine', 1320, 440, 0.3, 0.03, { attack: 0.03, wet: 0.7 });
+      this.hiss('bandpass', 380, 1250, 0.5, 0.1, 7, 0.5, 0, 0.05);
     } else if (ship === 'orrery') {
       // the bowl struck once: time goes on
       for (const [f, v, d] of [[293.7, 0.2, 1.8], [588, 0.1, 1.3], [810, 0.08, 0.9], [1586, 0.05, 0.5]])
@@ -1024,16 +1024,16 @@ export class AudioEngine {
     } else if (ship === 'dragonfly') {
       // it fizzles: spits further and further apart
       [0, 0.05, 0.12, 0.23, 0.4].forEach((at, i) => {
-        this.hiss('bandpass', 5200 - i * 700, 2400 - i * 250, 0.03, 0.42 - i * 0.05, 3, 0.2, 0, at);
-        this.tone('square', 760 - i * 110, 300, 0.03, 0.06, { at });
+        this.hiss('bandpass', 2100 - i * 220, 1100 - i * 90, 0.04, 0.12 - i * 0.015, 2, 0.3, 0, at);
+        this.tone('triangle', 640 - i * 90, 280, 0.07, 0.09, { at, attack: 0.006, wet: 0.3 });
       });
     } else if (ship === 'shard') {
       // it lands: the pieces knock home one after another, and the last one rings
       [0, 0.05, 0.09].forEach((at, i) => {
-        this.hiss('bandpass', 1500 + i * 420, 900, 0.045, 0.5 - i * 0.08, 6, 0.2, 0, at);
-        this.tone('triangle', 330 + i * 90, 190, 0.07, 0.2, { at, attack: 0.001 });
+        this.hiss('bandpass', 1300 + i * 260, 800, 0.05, 0.24 - i * 0.04, 3, 0.2, 0, at);
+        this.tone('triangle', 330 + i * 90, 190, 0.09, 0.17, { at, attack: 0.004 });
       });
-      for (const [f, v] of [[2093, 0.07], [3410, 0.045], [5230, 0.025]]) this.tone('sine', f, f * 0.995, 0.42, v, { at: 0.1, attack: 0.001, wet: 0.5 });
+      for (const [f, v] of [[1568, 0.06], [2349, 0.03]]) this.tone('sine', f, f * 0.995, 0.42, v, { at: 0.1, attack: 0.001, wet: 0.5 });
     } else {
       // the string let go: a twang, bending down
       this.tone('sawtooth', 594, 440, 0.4, 0.07, { attack: 0.001, wet: 0.4 });
@@ -1044,8 +1044,8 @@ export class AudioEngine {
   leap(x: number, z: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
-    this.hiss('highpass', 7600, 1800, 0.16, 0.34 * vol, 0.9, wet, pan);
-    this.tone('square', 1300, 120, 0.12, 0.08 * vol, { pan });
+    this.hiss('bandpass', 2400, 1000, 0.16, 0.17 * vol, 0.8, wet, pan);
+    this.tone('triangle', 1000, 120, 0.13, 0.13 * vol, { attack: 0.004, pan });
   }
   /** The Manta's lance; `k` is how far it was charged. */
   lance(k: number) {
@@ -1247,9 +1247,9 @@ export class AudioEngine {
   }
   phase() {
     if (this.ctx) {
-      this.tone('sine', 420, 1680, 0.3, 0.1, { wet: 0.7 });
-      this.tone('triangle', 1680, 420, 0.34, 0.07, { at: 0.04, wet: 0.7 });
-      this.hiss('bandpass', 900, 5200, 0.3, 0.16, 2, 0.5);
+      this.tone('sine', 420, 1680, 0.3, 0.03, { attack: 0.03, wet: 0.7 });
+      this.tone('triangle', 1680, 420, 0.34, 0.022, { at: 0.04, attack: 0.03, wet: 0.7 });
+      this.hiss('bandpass', 900, 3200, 0.3, 0.03, 2, 0.5);
     }
   }
   medal() {

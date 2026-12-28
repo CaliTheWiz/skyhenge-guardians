@@ -198,9 +198,13 @@ export default async ({ browser, url }) => {
     const p = prints[s];
     check(apart(p.cruise, p.boost) > 0.4, `${SHIPS[s]}: its boost is a sound of its own, not its engine turned up (${apart(p.cruise, p.boost).toFixed(2)})`);
   }
+  // the Shadow is the one that sneaks, so it is held to a level of its own
+  const loud = ids.filter(s => s !== 'phantom');
   for (const part of ['cruise', 'boost']) {
-    const all = ids.map(s => prints[s][part].db);
-    check(Math.max(...all) - Math.min(...all) < 6, `no ship is much louder than another: ${part} (${ids.map((s, i) => `${SHIPS[s]} ${all[i].toFixed(1)}`).join(', ')})`);
+    const all = loud.map(s => prints[s][part].db),
+      hush = Math.min(...all) - prints.phantom[part].db;
+    check(Math.max(...all) - Math.min(...all) < 6, `no ship is much louder than another: ${part} (${loud.map((s, i) => `${SHIPS[s]} ${all[i].toFixed(1)}`).join(', ')})`);
+    check(hush > 6 && hush < 16, `the Shadow is far quieter than the rest, but there: ${part} (${hush.toFixed(1)} dB under the next quietest)`);
   }
   check(ids.every(s => prints[s].peak < 0.98), 'nothing is so loud that it breaks up');
   // changing ships again and again must not leave old ones playing

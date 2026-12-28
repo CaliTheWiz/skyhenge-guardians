@@ -1,13 +1,18 @@
 /* Loads, launches, pauses, restarts and quits with mouse and keyboard, without a single error. */
-import { check, openGame, run, shot } from './lib.mjs';
+import { check, hangar, openGame, run, shot } from './lib.mjs';
 
 export default async ({ browser, url }) => {
-  const { page, context, errors } = await openGame(browser, url),
+  const { page, context, errors } = await openGame(browser, url, { tap: true }),
     state = () => page.evaluate(() => game.state),
     at = () => page.evaluate(() => game.skiff.pos.toArray());
   await run(page, 30);
   await shot(page, 'desktop-title');
-  check((await state()) === 'TITLE', 'opens on the title screen');
+  check((await state()) === 'TITLE' && (await page.isVisible('#tap')) && !(await page.isVisible('#menu')), 'opens on a screen that only asks to start');
+  await page.mouse.click(300, 300);
+  check((await page.isVisible('#menu')) && (await page.isVisible('#board')), 'a click anywhere opens the main menu');
+  await run(page, 30);
+  await shot(page, 'desktop-menu');
+  await hangar(page);
   await page.click('#launch');
   await run(page, 60);
   check((await state()) === 'PLAYING', 'the launch button starts a run');
@@ -39,6 +44,7 @@ export default async ({ browser, url }) => {
   await page.keyboard.press('Escape');
   await page.click('#quit');
   check((await state()) === 'TITLE', 'Main menu goes back to the title');
+  await hangar(page);
   const ships = [];
   for (let i = 1; i <= 7; i++) {
     await page.keyboard.press('Digit' + i);
@@ -73,7 +79,7 @@ export default async ({ browser, url }) => {
   // the same build without the test handle: the game's own frame loop has to run
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
-  await live.page.click('#launch', { force: true });
+  for (const q of ['#tap', '#loadGame', '.slot', '#launch']) await live.page.click(q, { force: true }); // not a new game, which starts in the tunnel with no clock
   await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '3:00.0');
   check(!live.errors.length, 'the clock runs by itself ' + live.errors.join(' | '));
   await live.context.close();

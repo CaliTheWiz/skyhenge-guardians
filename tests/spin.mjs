@@ -97,7 +97,9 @@ export default async ({ browser, url }) => {
     check((await page.evaluate(() => game.stand.tip)) > 0.3, 'desktop: dragging down shows its back');
     await page.mouse.click(300, 200);
     await run(page, 2);
-    check((await state(page)) === 'PLAYING', 'desktop: a plain click still launches');
+    check((await state(page)) === 'TITLE', 'desktop: a plain click on the scene does nothing');
+    await page.click('#launch');
+    await run(page, 2);
     const straight = await page.evaluate(() => {
       const f = game.skiff.vel.clone().set(0, 0, -1).applyQuaternion(game.skiff.root.quaternion);
       return f.dot(game.rig.sight());
@@ -115,16 +117,16 @@ export default async ({ browser, url }) => {
     if (phone) {
       const touch = await fingers(page),
         y = h * 0.42;
-      await touch('touchStart', [[1, w * 0.3, y]]);
-      for (let i = 1; i <= 6; i++) await touch('touchMove', [[1, w * 0.3 + i * 15, y]]);
+      await touch('touchStart', [[1, w * 0.45, y]]);
+      for (let i = 1; i <= 6; i++) await touch('touchMove', [[1, w * 0.45 + i * 15, y]]);
       await run(page, 2);
       check((await yaw(page)) > 0.5, say('a finger turns it'));
       await touch('touchEnd', []);
       await run(page, 200);
       check((await state(page)) === 'TITLE', say('and does not launch'));
       const was = await yaw(page);
-      await page.tap('#tabHelp');
-      await page.tap('#tabHelp');
+      await page.tap('#skinRelic');
+      await page.tap('#skinCraft');
       await run(page, 2);
       check((await yaw(page)) === was, say('buttons do not turn it'));
     }

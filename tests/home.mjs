@@ -1,6 +1,6 @@
 /* What a new save starts with, what beating the Void Titan wins, and Skyhenge as home: flying free, gongs, changing ships
    and the doorways. With mouse and keys, thumbs and a controller. */
-import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
+import { check, controller, fingers, hangar, openGame, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
 /** Puts the ship somewhere, looking along `yaw`. */
@@ -28,7 +28,7 @@ const now = page =>
     goal: document.getElementById('goal').textContent,
     launch: document.getElementById('launch').textContent,
     off: document.getElementById('launch').disabled,
-    other: document.getElementById('other').hidden ? '' : document.getElementById('other').textContent,
+    other: document.getElementById('over').hidden ? '' : document.getElementById('over').textContent,
     kept: Object.fromEntries(['run', 'best', 'ghost-route', 'ship', 'levels'].map(k => [k, localStorage.getItem('skyhenge-' + k)])),
   }));
 
@@ -41,14 +41,14 @@ export default async ({ browser, url }) => {
       before: () => localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":[]}'),
     });
     await run(page, 5);
-    const locks = () => page.evaluate(() => [...document.querySelectorAll('.ship.locked')].map(e => e.dataset.k));
+    const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked')].map(e => e.dataset.k));
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 1 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
-    await page.click('.ship[data-k="phantom"]');
+    await page.click('#ships [data-k="phantom"]');
     s = await now(page);
-    check(s.off && s.launch === 'Locked' && /Beat the Void Titan/.test(await page.textContent('#say')), 'a locked ship can be looked at, and says how it is won');
+    check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship can be looked at, and says how it is won');
     await page.keyboard.press('Enter');
-    await page.evaluate(() => (game.launch(), game.start(), game.goHome()));
+    await page.evaluate(() => (game.start(), game.goHome()));
     await run(page, 2);
     check((await now(page)).state === 'TITLE' && (await now(page)).kept.ship !== 'phantom', 'and it can not be flown or kept');
     await shot(page, 'home-locked');
@@ -72,10 +72,13 @@ export default async ({ browser, url }) => {
     await page.keyboard.press('Escape');
     await page.click('#quit');
     await run(page, 2);
+    check((await page.textContent('#goOnSay')) === 'Save 1, at home in Skyhenge', 'Continue on the main menu goes home');
+    await hangar(page);
     s = await now(page);
     check((await locks()).length === 0 && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship');
     await page.reload();
     await page.waitForFunction(() => window.game);
+    await hangar(page);
     await run(page, 2);
     check((await now(page)).launch === 'Fly home' && (await page.evaluate(() => game.locker.has('interceptor') && !game.locker.has('phantom'))), 'and so it does after the page is opened again, with the one skin that was won');
     check(!errors.length, 'no errors' + errors);
@@ -94,7 +97,7 @@ export default async ({ browser, url }) => {
   await run(page, 5);
   const before = await now(page);
   check(before.launch === 'Continue' && before.other === 'Fly home', 'with a run kept, home is the small button');
-  await page.click('#other');
+  await page.click('#over');
   await run(page, 60);
   let s = await now(page);
   check(s.stage === 'home' && s.time === (await page.evaluate(() => (game.tick(1 / 60), game.time))), 'no clock runs at home');

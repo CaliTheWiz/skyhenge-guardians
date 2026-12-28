@@ -41,17 +41,11 @@ const stranded = page =>
     for (const from of seen)
       for (const way of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (from.type === 'range' && way[0]) continue;
-        const ship = game.ship,
-          tab = document.querySelector('.tabs [aria-selected="true"]'),
-          open = document.getElementById('title').classList.contains('info');
+        const ship = game.ship;
         pad.select(from);
         pad.go(from, way);
         seen.add(document.activeElement);
-        if (game.ship === ship && !tab.matches('[aria-selected="false"]')) continue;
-        // coming to a ship, even the one that is on, turns the panel to it: put both back, or what was in the panel looks out of reach
-        game.pick(ship);
-        game.showTab(tab.id);
-        game.openPanel(open);
+        if (game.ship !== ship) game.menu.choose(ship); // coming to a ship puts it on: put the other back
       }
     pad.select(pad.first());
     return all.filter(e => !seen.has(e)).map(id);
@@ -59,7 +53,7 @@ const stranded = page =>
 
 export default async ({ browser, url }) => {
   const all = async ([name, w, h, phone]) => {
-    const { page, context, errors } = await openGame(browser, url, { w, h, phone }),
+    const { page, context, errors } = await openGame(browser, url, { w, h, phone, tap: true }),
       say = text => `${name}: ${text}`,
       { set, tap } = await hands(page),
       ship = () => page.evaluate(() => game.ship);
@@ -68,11 +62,36 @@ export default async ({ browser, url }) => {
     check(!(await page.evaluate(() => game.pad.on)), say('a controller lying on the desk changes nothing'));
 
     // the start menu
-    await tap(A);
-    check((await page.evaluate(() => game.pad.on)) && (await state(page)) === 'TITLE' && (await at(page)) === 'launch', say('the first press only shows what is selected'));
+    await tap(X);
+    check((await page.evaluate(() => game.pad.on)) && (await state(page)) === 'TITLE' && (await at(page)) === 'newGame', say('any button opens the main menu, with New game selected'));
     await shot(page, `pad-${name}-title`);
     let lost = await stranded(page);
-    check(!lost.length, say('the D-pad reaches everything on the start menu ' + lost));
+    check(!lost.length, say('the D-pad reaches everything on the main menu ' + lost));
+    for (const id of ['settings', 'credits']) {
+      await page.evaluate(i => game.pad.select(document.getElementById(i)), id);
+      await tap(A);
+      const open = await page.evaluate(() => game.menu.page);
+      await tap(B);
+      check(open === id && (await at(page)) === id, say(`A opens ${id} and B comes back to it`));
+    }
+    await page.evaluate(() => game.pad.select(document.getElementById('settings')));
+    await tap(A);
+    for (const tab of ['options', 'controls', 'times', 'ships', 'skins']) {
+      lost = await stranded(page);
+      check((await page.evaluate(() => document.getElementById('title').dataset.tab)) === tab && !lost.length, say(`everything in the settings under ${tab} can be reached ` + lost));
+      if (tab === 'controls') {
+        await shot(page, `pad-${name}-controls`);
+        const pages = await page.evaluate(() => ({ pads: document.querySelector('#book .pads').offsetHeight, keys: document.querySelector('#book .keys').offsetHeight, thumbs: document.querySelector('#book .thumbs').offsetHeight }));
+        check(pages.pads > 50 && !pages.keys && !pages.thumbs, say('the controls are the controller\'s'));
+      }
+      await tap(RB); // on to the next
+    }
+    await tap(B);
+    await page.evaluate(() => game.pad.select(document.getElementById('newGame')));
+    await tap(A);
+    check((await at(page)) === 'launch', say('New game opens on Start'));
+    lost = await stranded(page);
+    check(!lost.length, say('the D-pad reaches everything beside the ship ' + lost));
     const first = await ship();
     await tap(RB);
     const second = await ship();
@@ -88,7 +107,7 @@ export default async ({ browser, url }) => {
     check((await ship()) !== second, say('and holding the left stick runs along it'));
     check(await page.evaluate(() => !!document.activeElement.closest('#ships')), say('and stops at the end of it'));
     await tap(A);
-    check((await at(page)) === 'launch', say('A on a chosen ship goes to the launch button'));
+    check((await at(page)) === 'launch', say('A on a chosen ship goes to Start'));
     await page.evaluate(() => game.pad.select(document.getElementById('skinCraft')));
     await tap(RIGHT);
     check((await page.evaluate(() => game.skinOn)) === 'relic', say('a skin can be put on'));
@@ -102,15 +121,9 @@ export default async ({ browser, url }) => {
     await run(page, 40);
     await set({});
     check((await page.evaluate(() => game.stand.tip)) > 0.3, say('and tips it'));
-    await page.evaluate(() => game.pad.select(document.getElementById('tabHelp')));
-    await tap(A);
-    await shot(page, `pad-${name}-controls`);
-    const pages = await page.evaluate(() => ({ pads: document.querySelector('.pads').offsetHeight, keys: document.querySelector('.keys').offsetHeight, thumbs: document.querySelector('.thumbs').offsetHeight }));
-    check(pages.pads > 50 && !pages.keys && !pages.thumbs, say('the Controls page is about the controller'));
-    lost = await stranded(page);
-    check(!lost.length, say('and everything can still be reached with it open ' + lost));
     await tap(B);
-    check((await at(page)) === 'launch', say('B goes back to the launch button'));
+    check((await at(page)) === 'newGame', say('B goes back to New game'));
+    await page.evaluate(() => (game.menu.hangar(1), game.pad.select(document.getElementById('launch')))); // a new game would start in the tunnel
 
     // the run
     await set({ b: [A] });
@@ -201,6 +214,7 @@ export default async ({ browser, url }) => {
     // the end of a run, with A still being hammered
     await page.evaluate(() => {
       game.score = 4321;
+      game.canyonTime = 70; // the first half is done, so there is a time to save
       game.lose('hull');
     });
     for (let i = 0; i < 90 && (await state(page)) !== 'SUMMARY'; i++) await tap(A);
@@ -232,11 +246,12 @@ export default async ({ browser, url }) => {
     check((await page.evaluate(() => game.board.all.some(r => r.name === '0DD'))) && (await page.evaluate(() => document.activeElement !== document.body)), say('and the score saved'));
     await page.evaluate(() => game.pad.select(document.getElementById('hangar')));
     await tap(A);
-    check((await state(page)) === 'TITLE' && (await at(page)) === 'launch', say('Main menu goes back, with Launch selected'));
+    check((await state(page)) === 'TITLE' && (await at(page)) === 'newGame', say('Main menu goes back'));
 
     // Menu launches too, and an unplugged controller pauses
     await tap(MENU);
-    check((await state(page)) === 'PLAYING', say('Menu launches'));
+    await tap(MENU);
+    check((await state(page)) === 'PLAYING', say('Menu presses the button that carries on'));
     await run(page, 30);
     await set(null);
     await run(page, 2);

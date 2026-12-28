@@ -98,8 +98,8 @@ export class PadController {
       stirred = this.hit.size > 0 || this.held(B.rt) || this.held(B.lt) || Math.max(this.fly.length(), this.aim.length()) > PAD.wake;
     if (stirred && !this.on) {
       this.take();
-      // on a menu the first press only shows what is selected
-      if (!flying) {
+      // on a menu the first press only shows what is selected, but where any button starts the game it does that
+      if (!flying && !(g.state === STATE.TITLE && g.menu.page === 'tap')) {
         this.use();
         this.way = this.pointed();
         this.again = PAD.repeat[0];
@@ -201,34 +201,33 @@ export class PadController {
   /* ---------- menus ---------- */
   private menu(dt: number) {
     const g = this.game,
-      saves = g.choosing,
-      title = g.state === STATE.TITLE && !saves,
+      title = g.state === STATE.TITLE,
       paused = g.state === STATE.PAUSED,
+      m = g.menu,
       hit = (i: number) => this.hit.has(i);
     if ((this.wait -= dt) > 0) return this.use();
+    if (title && m.page === 'tap') {
+      if (!this.hit.size) return;
+      this.use();
+      return m.begin();
+    }
     const cur = this.current();
     this.select(cur);
     if (this.caret >= 0 && cur instanceof HTMLInputElement) return this.type(cur, dt);
-    if (hit(B.menu) && (title || paused)) {
+    if (hit(B.menu) && (paused || (title && (m.page === 'hangar' || m.page === 'main')))) {
       this.use();
-      return title ? g.launch() : g.resume();
+      return title ? this.first()?.click() : g.resume();
     }
-    if (hit(B.b) && paused) {
+    if (hit(B.b) && (paused || title)) {
       this.use();
-      return g.resume();
-    }
-    if (hit(B.b) && saves) {
-      this.use();
-      g.openSaves(false);
-      return this.select(this.first());
-    }
-    if (hit(B.b) && title) {
-      g.openPanel(false);
-      this.select(this.first());
+      return title ? m.back() : g.resume();
     }
     if (title && (hit(B.lb) || hit(B.rb))) {
-      g.pickBeside(hit(B.rb) ? 1 : -1);
-      if (cur?.closest('#ships')) this.select(ticked(cur));
+      const step = hit(B.rb) ? 1 : -1;
+      if (m.page === 'hangar') {
+        m.beside(step);
+        if (cur?.closest('#ships')) this.select(ticked(cur));
+      } else if (m.page === 'settings') this.select(m.turnBeside(step) as Choice);
       return;
     }
     if (hit(B.a) && cur) {
@@ -240,15 +239,19 @@ export class PadController {
     if (step !== NONE) this.go(cur, step, step[0] === was[0] && step[1] === was[1]);
     this.lean(cur, dt, title);
   }
-  /** The right stick scrolls the page of text beside the selected button, if it has one, or else turns the ship. */
+  /** The right stick scrolls a page of text, if there is a long one up, or else turns the ship. */
   private lean(cur: Choice | null, dt: number, title: boolean) {
-    const box = cur?.closest('#board, .card, .screen'),
-      long =
-        box &&
-        (!title || box.id === 'board') &&
-        [box, ...box.querySelectorAll('*')].find(e => e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+    const long = this.scroller(cur);
     if (long) long.scrollTop += this.aim.y * PAD.scroll * dt;
     else if (title) this.spin.copy(this.aim);
+  }
+  private scroller(cur: Choice | null) {
+    const box = cur?.closest('.page, .card, .screen');
+    return box && [box, ...box.querySelectorAll('*')].find(e => e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+  }
+  /** One step in a direction, for the arrow keys. */
+  steer(way: Way) {
+    this.go(this.current(), way);
   }
   /** Everything that can be selected on the screen that is up. */
   private choices(): Choice[] {
@@ -259,8 +262,9 @@ export class PadController {
   }
   /** The button a menu opens on: the one that carries on. */
   private first() {
-    const all = this.choices();
-    return all.find(e => e.id === 'launch' || e.matches('.slot.on')) ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
+    const all = this.choices(),
+      lead = this.game.state === STATE.TITLE ? this.game.menu.first() : null;
+    return all.find(e => e === lead) ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
   }
   private current() {
     const all = this.choices(),
@@ -280,7 +284,7 @@ export class PadController {
       return e.setSelectionRange(0, 1);
     }
     // a ship or a skin that is on already: the next thing to do is go
-    if (e.getAttribute('aria-checked') === 'true') return this.select(this.first());
+    if (e.getAttribute('aria-checked') === 'true' && e.closest('#pHangar')) return this.select(this.first());
     if (!(e instanceof HTMLInputElement && e.type === 'range')) e.click();
   }
   /** The direction the pad or the left stick is held in, if any. */
@@ -326,7 +330,12 @@ export class PadController {
       best = e;
       least = far;
     }
-    if (!best) return;
+    if (!best) {
+      // nothing further that way, but there may be more to read
+      const long = y && this.scroller(cur);
+      if (long) long.scrollTop += y * 60;
+      return;
+    }
     const to = best.closest('[role="radiogroup"]');
     if (held && group && to !== group) return; // a held stick stops at the end of the row
     if (to && to === group) best.click(); // along a row of ships or skins, each one is put on as you come to it
