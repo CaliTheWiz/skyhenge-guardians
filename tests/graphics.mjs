@@ -8,7 +8,7 @@ const now = page =>
       on: game.graphics,
       wide: game.canvas.width,
       tier: game.tier,
-      ticked: [...document.querySelectorAll('.gfx button[aria-checked="true"]')].map(e => e.dataset.k).join(),
+      ticked: [...document.querySelectorAll('.gfx:not(.helm) button[aria-checked="true"]')].map(e => e.dataset.k).join(),
       saved: localStorage.getItem('skyhenge-graphics'),
     })),
   slow = (page, ms, frames) =>

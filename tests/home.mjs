@@ -99,7 +99,7 @@ export default async ({ browser, url }) => {
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
-    check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship can be looked at, and says how it is won');
+    check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship says how it is won');
     await page.keyboard.press('Enter');
     await page.evaluate(() => (game.start(), game.goHome()));
     await run(page, 2);
@@ -887,7 +887,7 @@ export default async ({ browser, url }) => {
       game.goHome();
     });
     w = await pass('needle');
-    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => (n => n.idols.craft?.visible && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'a ship still to be won stands there in stone and can not be taken');
+    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => (n => n.idols.craft?.visible && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'a ship still to be won shows only its outline and can not be taken');
     check(!t.errors.length, 'no errors' + t.errors);
     await t.context.close();
   }
@@ -911,6 +911,10 @@ export default async ({ browser, url }) => {
         q.evaluate(() => {
           const c = game.tunnel;
           let shown = 0;
+          // no lesson goes by without being done, and doing them is what the tunnel test is for
+          c.open = true;
+          c.step = 9;
+          for (const s of c.seals) c.shatter(s, game);
           for (let i = 0; i < 24000 && !c.out; i++) {
             game.keys.clear();
             game.keys.add('KeyW');

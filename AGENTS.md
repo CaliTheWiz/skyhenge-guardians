@@ -37,8 +37,9 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
+| `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
@@ -140,6 +141,32 @@ and even a pause only cured it until the next tap on FIRE. Every touch event lis
 itself goes unreported, the next touch anywhere puts it right. FIRE and BOOST have no memory of their own: they are held while a
 finger in `held` is on them. Pointer events still work the same controls for a mouse or a pen. `touch` loses events on purpose, in every ship.
 
+### The Plane controls
+
+A second set of controls, an optional setting: on the pause screen, and under Controls in the settings (`src/helm.ts`, numbers in `PLANE` in `src/config.ts`).
+Classic is the default and what the game is built around, and none of this runs while it is on.
+
+- **One thumb flies and the other fights.** With Classic each thumb does half the flying, and on a phone the right one also has every button. Here the
+  left stick turns the ship, up is up, and the right thumb never has to steer.
+- **Sideways banks and turns together.** A stick that only rolled the ship would need a second push to turn, which is a lot to ask of a thumb.
+- **Speed is a lever that stays where it is put**, and all the way down is a hover. So the ship flies on with no thumb on the glass. The rule for Classic,
+  that a ship stops when the stick is let go, is not met here on purpose. Both ends of the lever catch it.
+  A run starts at a hover, so that nobody is flown into a wall before they have found it.
+- **Sliding FIRE, BOOST or BOMB leans the view off the way the ship flies**, a little way, and it comes back afterwards. If it turned the ship, both thumbs would be steering.
+  Past the edge of that lean the ship comes round too, and in a hover it always does, which makes a hover the steady place to aim from.
+- **A swipe on the empty right side dodges that way**: the ship's own Space move, thrown to that side (`trick` with `to`). It may begin on the ship itself, even
+  left of the middle, while the other thumb flies. A slow slide there still looks round. The push of it (`hop`) is added on top of whatever the ship is doing, as the wind is,
+  because some ships would swallow it otherwise. It comes back in 55% of the usual time (`again`): with no sliding sideways or backing up it is the only way
+  out of a shot's path, and at the usual pace the test pilot lost to the Void Titan in the Shard and the Needle.
+- **A held bomb locks on** to what the crosshair has rested on for a moment, and keeps it while you look elsewhere. Stored charges still make it bigger, and a quick tap still
+  throws it straight. Only one thing is marked and only while the button is held, since the screen has to stay clear.
+- **A nose left a hair off level comes level.** Unattended, it would sink into the lava a minute later. A climb or a dive that was meant is left alone.
+- **Each ship keeps its nature in how it turns**: the Hammer is slow round and skids, the Shadow drifts wide, the Halo swings out, the Spark turns on the spot. Slides to the side and
+  backing up are gone, so the Halo and the Needle keep a part of theirs inside the turn (`slide`), and the Shard snaps shut when the lever comes down.
+- **The tutorial is the same one.** Only the lines for flying, looking round and bombs have other words (`plane` in `LESSONS`). The help that turns a lost player to what is
+  next waits for the stick there, because with the lever up it would fly the ship on by itself.
+- **The lists of controls** in the menus change with the setting: `data-plane` on a line in `index.html` holds its other words.
+
 ### Controllers
 
 `src/pad.ts` holds nearly all of it. The sticks and triggers do what the thumbs do on a phone, through the same function
@@ -215,9 +242,13 @@ told is out in about a minute and a half.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
-  on is shut until then: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
+  on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
+  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
-- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 21 m/s, boost and bombs do nothing
+- **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
+  until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
+  doing what the line says would teach that boost is a mistake.
+- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 25 m/s, boost and bombs do nothing
   until their lesson and their buttons are unlit. After the last one the ship is itself again, just as the roof comes down.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
   in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
@@ -226,8 +257,8 @@ told is out in about a minute and a half.
   a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
   up for five seconds even when the crystal is gone in one, or nobody could read it.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
-  never drops under 42% inside. A lesson counts as learnt after 14 to 40 seconds (`wait`) and gives way by itself, the chimney's air
-  carries every ship up, and after 14 seconds of getting no further the view is brought round to what is next.
+  never drops under 42% inside. Everything a lesson needs stays within reach until it is done, the chimney's air carries every ship
+  up, and a player who flies for 14 seconds without getting any further has the view brought round to what is next.
 - **It waits for the player until the end.** The roof only shuts the way back behind each lesson. After the last lesson it really follows.
 - **The crosshair settles only on what it makes sense to shoot.** The rock never takes it, nor the great crystal before its own line,
   or it would pull shots off the jars and the shell. Those two draw fire a little here (`meant`), so a first try with a thumb works.
@@ -239,8 +270,9 @@ told is out in about a minute and a half.
 - **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
   from the same triangles, without drawing a random number more or less, so nothing else on the map moved. Its jars, shell and
   charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
-- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`), and that run can't go round it, so everyone has been
-  taught what the canyon needs. Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
+- **It can be left at any time, the first time as well** (`skipTunnel`): a button at the top, Enter, View on a controller, or the pause
+  screen, which is the way for a mouse the game is holding. For the save it is then as if it had been flown to the end.
+- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`). Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
   far end. Nothing is saved while in it, so leaving half way means starting it again. A level that is won never starts with it, not
   even in a save from before there was a tutorial.
 - **It can be played again on purpose** (`drill` in `src/main.ts`), from its obelisk at home or from the settings. That is the tutorial alone: a
@@ -294,7 +326,10 @@ told is out in about a minute and a half.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
-- A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
+- **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. All that is shown is its outline in one flat dark (`veil` in
+  `src/entities.ts`), which can be turned, and how it is won. Its name, words, numbers, skin, drawing and color are held back, for screen readers too: the
+  buttons say Locked and have a question mark. `hides` in `src/menu.ts` decides, by what the save on show has won. Dark stone was dropped because light still
+  picked out every detail in it. Anything new that names or draws a ship has to ask first. The Start button of a locked ship is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
@@ -348,9 +383,9 @@ told is out in about a minute and a half.
   the ships and the forge, but it asks before it takes you away from home.
 - **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
-  count twice. The creature of every skin that is won circles its ship as a small light. Until then it stands there in dark stone, and you are told how it is won.
-- A ship still to be won stands there in dark stone too (`idols`) and can't be taken.
-- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no stone and no line, so nothing among the ships says that something is missing.
+  count twice. The creature of every skin that is won circles its ship as a small light. Until then only its outline stands there, and you are told how it is won.
+- Of a ship still to be won there is only the outline too (`idols`), with no name and no light of its own, and it can't be taken.
+- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no outline and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
@@ -1200,6 +1235,12 @@ materials and the shapes they share.
   reading. `python3 tools/lettering.py` draws both and writes `src/lettering.css`, 11 KB in all. They hold
   capitals, small letters, digits and ` !"#%'()+,-./:;?×–’→−`, nothing else. Draw any other sign in that script before using it, or
   the browser fills it in from another typeface. All digits are the same width, so the clock doesn't shake.
+- **The pause button is the one solid shape at the top of the flight screen**: a pale fin with three dark lines, the sign for a menu and the one
+  on a controller's Menu button. Two thin bars with nothing behind them were lost beside the clock and against the sky. It is no
+  bigger than its touch area, so it takes no more of the view, and it doesn't take the ship's tint.
+- **The crystals left are shown as small shards, right over the words that say how many** (`#gems` in `#task`). They are drawn like the
+  crystals in the world, tall and faceted, so nobody has to learn what they stand for. A broken one leaves its outline, from the left.
+  The bars by a boss's name are its shackles and stay bars. Upright there is no room beside the hull, so clock, shards and words are one column.
 - **What a controller has selected gets a thick gold outline** round the button's own shape. Nothing else on screen is outlined in
   gold, so the eye finds it from a sofa.
 - The button that switches thumb controls on by hand shows only on a machine with both a touchscreen and a mouse. A phone turns them on by
@@ -1222,7 +1263,7 @@ materials and the shapes they share.
   by time, because a time says the same thing in all three and points don't. A run that ends in the second half still
   counts for the first. A desktop shows all three at once and a phone has a tab for each. Rows from before halves were timed show only
   under the whole game, and lost runs from then not at all.
-- **The collection shows what the save in use has won**, counts it, and says how to win the rest. It has a page of its own because what
+- **The collection shows what the save in use has won**, counts it, and says how to win the rest without showing what it is. It has a page of its own because what
   there is to play for belongs on the main menu, not among switches. Looking at another ship there changes nothing.
 - **The settings hold the switches**, and the controls and all the times to read.
 - **The times to beat are Gold, Silver and Bronze** (`TARGETS` in `src/config.ts`), each with a coin where a run has its rank. They used to

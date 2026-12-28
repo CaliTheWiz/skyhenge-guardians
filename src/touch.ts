@@ -5,7 +5,7 @@
    Fingers are read from touch events, because each one lists every finger that is on the glass at that moment. A lift the
    browser never reported shows up as a finger missing from the next list, so nothing can stay held down by mistake. */
 import { Vector2, type Vector3 } from 'three';
-import { INPUT_BUFFER, TOUCH, clamp, damp, len, wrapAngle } from './config';
+import { INPUT_BUFFER, PLANE, TOUCH, clamp, damp, len, wrapAngle } from './config';
 import { VIEW } from './state';
 import type { FlightInput, TouchElements, TouchInputState } from './types';
 import type { GameManager } from './main';
@@ -15,6 +15,8 @@ export const TOUCH_DEVICE = 'ontouchstart' in window && matchMedia('(pointer: co
 
 /** Whether this browser sends touch events. Where it does, pointer events are left to the mouse and the pen. */
 const LISTS_FINGERS = 'ontouchstart' in window;
+/** How tall the lever's handle is, in px: see #lever in style.css. */
+const LEVER_KNOB = 30;
 /** One finger on the controls, or a held mouse button. */
 interface Finger {
   id: string;
@@ -29,6 +31,8 @@ interface Held {
   /** Where it came down, and the furthest it has been from there. */
   at: Vector2;
   far: number;
+  /** Plane controls: still open whether it is a swipe or a slow look round, or it was a swipe and is spent. */
+  as?: 'open' | 'swipe';
 }
 /** How a finger went: the browser said it lifted, it was simply missing from the next list, or the phone took it away. */
 type Leave = 'lifted' | 'missed' | 'taken';
@@ -52,6 +56,8 @@ const shape = (v: number, dead: number, curve = TOUCH.curve) => {
   const a = Math.abs(v);
   return a < dead ? 0 : Math.sign(v) * clamp((a - dead) / (1 - dead), 0, 1) ** curve;
 };
+/** The left stick turns the ship in the Plane controls, so it is as gentle in the middle as the one that aims. */
+const PLANE_CURVE = 1.5;
 /** Two sticks, under thumbs on glass or on a controller. Right and down are positive. */
 export interface Hands {
   /** The left one moves, the right one aims. */
@@ -65,15 +71,23 @@ export interface Hands {
 }
 /** Folds two sticks into this frame's input and swings the view. The keyboard still works and wins where both are used. */
 export const drive = (g: GameManager, inp: FlightInput, { fly, aim, swing: w, fire, dead }: Hands, dt: number) => {
-  if (!inp.steer) {
-    inp.steer = -shape(fly.x, dead);
-    inp.analog = true;
+  const { helm, rig } = g,
+    { yaw, pitch } = rig;
+  if (helm.plane) {
+    if (!helm.stick.x) helm.stick.x = shape(fly.x, dead, PLANE_CURVE);
+    if (!helm.stick.y) helm.stick.y = -shape(fly.y, dead, PLANE_CURVE);
+  } else {
+    if (!inp.steer) {
+      inp.steer = -shape(fly.x, dead);
+      inp.analog = true;
+    }
+    if (!inp.throttle) inp.throttle = -shape(fly.y, dead);
   }
-  if (!inp.throttle) inp.throttle = -shape(fly.y, dead);
   w.set(damp(w.x, shape(aim.x, dead, TOUCH.aimCurve), 18, dt), damp(w.y, shape(aim.y, dead, TOUCH.aimCurve), 18, dt));
   const k = g.lookSpeed * (g.lock ? TOUCH.hold : 1) * dt;
   g.rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k);
   if (g.lock && fire) track(g.rig, g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * len(w.x, w.y)) * dt, 1 - Math.exp(-8 * dt));
+  if (helm.plane) helm.took(wrapAngle(rig.yaw - yaw), rig.pitch - pitch);
 };
 /** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
 const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number) => {
@@ -230,7 +244,7 @@ export class TouchController {
         if (!this.shown) return;
         for (const t of e.touches) {
           const f = { id: `t${t.identifier}`, x: t.clientX, y: t.clientY };
-          if (this.held.has(f.id)) this.slide(f);
+          if (this.held.has(f.id)) this.slide(f, e.timeStamp);
           else {
             const on = this.under(t.target);
             if (on) this.land(f, on, e.timeStamp, e.type === 'touchstart' && [...e.changedTouches].some(c => c.identifier === t.identifier));
@@ -256,7 +270,7 @@ export class TouchController {
       on.setPointerCapture(e.pointerId);
       this.land(finger(e), on, e.timeStamp, true);
     });
-    this.game.listenTo(layer, 'pointermove', e => this.slide(finger(e)));
+    this.game.listenTo(layer, 'pointermove', e => this.slide(finger(e), e.timeStamp));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
       this.game.listenTo(layer, type, e => this.lift(`p${e.pointerId}`, e.timeStamp, type === 'pointerup' ? 'lifted' : 'taken'));
   }
@@ -270,30 +284,52 @@ export class TouchController {
   }
   /** The control a touch began on. */
   private under(at: EventTarget | null) {
-    const { fire, boost, bomb, zone, aimZone } = this.el;
-    return [fire, boost, bomb, zone, aimZone].find(on => on.contains(at as Node | null)) ?? null;
+    const { fire, boost, bomb, lever, zone, aimZone } = this.el;
+    return [fire, boost, bomb, lever, zone, aimZone].find(on => on.contains(at as Node | null)) ?? null;
   }
-  /** The stick a finger there drives. */
-  private stickOf(on: HTMLElement) {
-    return on === this.el.zone ? this.fly : this.aim;
+  /** The stick a finger there drives, if any. */
+  private stickOf({ on, as }: Held) {
+    return on === this.el.lever || as ? null : on === this.el.zone ? this.fly : this.aim;
+  }
+  /** The lever goes where the finger is. */
+  private haul(f: Finger) {
+    const r = this.el.lever.getBoundingClientRect(),
+      half = LEVER_KNOB / 2;
+    this.game.helm.throttle(clamp((r.bottom - half - f.y) / (r.height - LEVER_KNOB), 0, 1));
   }
   /** A finger came down. `fresh` is false for one that was already down when the controls first heard of it, such as a thumb
       held through a pause: it steers and shoots, but it is not a new tap. */
   private land(f: Finger, on: HTMLElement, t: number, fresh: boolean) {
-    this.held.set(f.id, { on, began: fresh ? t : -Infinity, at: new Vector2(f.x, f.y), far: 0 });
-    this.stickOf(on).down(f);
+    const { plane } = this.game.helm;
+    // the ship is in the middle of the screen, so a swipe that begins on it can come down on the left half: with one thumb
+    // flying already, any other finger there is the right hand's
+    if (plane && on === this.el.zone && this.fly.finger !== null) on = this.el.aimZone;
+    const h: Held = { on, began: fresh ? t : -Infinity, at: new Vector2(f.x, f.y), far: 0 };
+    if (plane && fresh && on === this.el.aimZone) h.as = 'open';
+    this.held.set(f.id, h);
+    this.stickOf(h)?.down(f);
+    if (on === this.el.lever) this.haul(f);
     this.press();
     if (!fresh) return;
     if (on === this.el.boost) this.game.rollBuffer = INPUT_BUFFER.roll; // same buffered parry as the Space key
     if (on === this.el.bomb) this.game.holdBomb();
   }
-  private slide(f: Finger) {
+  private slide(f: Finger, t: number) {
     const h = this.held.get(f.id);
     if (!h) return;
     h.far = Math.max(h.far, len(f.x - h.at.x, f.y - h.at.y));
-    const stick = this.stickOf(h.on);
-    stick.down(f); // takes the stick over if the finger that had it has gone
-    stick.move(f);
+    if (h.on === this.el.lever) return this.haul(f);
+    if (h.as === 'open') {
+      // quick is a dodge, and goes at once, without waiting for the finger to lift. Slow is looking round, from where it is now
+      if (t - h.began > PLANE.swift * 1000) h.as = undefined;
+      else if (h.far > PLANE.swipe) {
+        h.as = 'swipe';
+        this.game.helm.dodge(f.x - h.at.x, h.at.y - f.y);
+      }
+    }
+    const stick = this.stickOf(h);
+    stick?.down(f); // takes the stick over if the finger that had it has gone
+    stick?.move(f);
   }
   /** A finger went. Only a lift the browser reported can be a tap. A bomb goes on a missed lift too, or it would never go on a
       phone that misses them, but not when the phone took the finger away for something of its own. */
@@ -302,7 +338,7 @@ export class TouchController {
       clean = how === 'lifted';
     if (!h) return;
     this.held.delete(id);
-    this.stickOf(h.on).up(id);
+    (h.on === this.el.zone ? this.fly : this.aim).up(id);
     this.press();
     if (h.on === this.el.bomb) how === 'taken' ? (this.game.bombHeld = false) : this.game.letBombGo();
     if (h.on === this.el.boost && clean && t - h.began < TOUCH.tap * 1000) this.game.freeRoll();
