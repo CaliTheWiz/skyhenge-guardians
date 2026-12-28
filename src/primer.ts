@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / primer.ts
    The obelisk at home that plays the tutorial again: black stone with lava in its runes, like the tunnels it leads back to.
-   It has an island to itself. Flying up to it starts the lessons; the rules live in GameManager. */
+   It has an island to itself. Flying up to it asks whether to start the lessons; the rules live in GameManager. */
 import * as THREE from 'three';
 import { TAU, rand, seeded } from './config';
 import { PRIMER } from './layout';
@@ -12,7 +12,7 @@ import type { Collider } from './types';
 
 const TALL = 36,
   WIDE = 5, // from the middle to a corner, at the foot
-  REACH = 11, // how near you fly to start it, and how far off you have to go before it will start again
+  REACH = 11, // how near you fly for it to ask, and how far off you have to go before it will ask again
   CLEAR = 24,
   BASALT = 0x3b2f3d,
   GOLD = 0xe0a356,

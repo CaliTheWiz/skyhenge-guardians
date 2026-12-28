@@ -368,10 +368,10 @@ function fillOf(id: string): HTMLElement {
 }
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
 const DRILL_END = 3.6;
-/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot over the island furthest back, too far
+/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
     below the portals to shoot at anyone looking at them. */
 const SPAR = 5,
-  SPAR_AT = new THREE.Vector3(0, 52, -288);
+  SPAR_AT = new THREE.Vector3(168, 34, -200);
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _far = new THREE.Vector3(),
@@ -546,8 +546,10 @@ export class GameManager {
   menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
+  /** The level being flown, or the last one that was. Every level sets it as it starts. */
+  level: LevelId = 'skyhenge';
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
-  private going: LevelId | 'tutorial' | null = null;
+  private going: LevelId | null = null;
   /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
   private drill: 'home' | 'settings' | null = null;
   /** Seconds since such a one came out into the open. */
@@ -962,7 +964,7 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'pause', 'summary', 'forge']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'pause', 'summary', 'forge', 'lesson']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     if (this.touch) this.touch.sync();
     getEl('coda').classList.remove('on');
@@ -1387,6 +1389,8 @@ export class GameManager {
       });
     this.listenTo(getEl('upgrade'), 'click', () => this.openForge());
     this.listenTo(getEl('forgeBack'), 'click', () => this.closeForge());
+    this.listenTo(getEl('lessonYes'), 'click', () => this.start(false, 'home'));
+    this.listenTo(getEl('lessonNo'), 'click', () => this.resume());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(getEl('ghost'), 'click', () => {
@@ -1599,9 +1603,8 @@ export class GameManager {
     return savedRun()?.ship === this.ship;
   }
   /** Starts a level from its portal, or goes on with the run that was left there. */
-  private enter(level: LevelId | 'tutorial') {
-    if (level === 'tutorial') this.start(false, 'home');
-    else if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
+  private enter(level: LevelId) {
+    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
   }
   /** Over from the beginning. */
   private again() {
@@ -1746,6 +1749,7 @@ export class GameManager {
     this.audio.suspend(false);
     this.reset();
     this.drill = drill;
+    this.level = 'skyhenge';
     if (kept) {
       this.carried = true;
       this.score = kept.score;
@@ -1828,7 +1832,9 @@ export class GameManager {
     const fresh = this.phase === STATE.TITLE,
       back = this.drill === 'home', // from the tutorial you come back to its obelisk
       done = this.drillT > 0,
-      { at } = this.home.primer;
+      { at } = this.home.primer,
+      // out of the portal of the world you were in. Skyhenge itself is seen from where you first came home to
+      out = fresh || this.stage === 'home' || this.level === 'skyhenge' ? null : this.home.outOf(this.level);
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
@@ -1839,8 +1845,8 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.keeper.roam();
-    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, pitch: 0 } : PORCH;
-    this.skiff.reset(spot.x, spot.z, 0);
+    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
+    this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
     this.home.open(this.ship, k => this.locker.of(k), this.progress);
@@ -1851,6 +1857,7 @@ export class GameManager {
     this.ghost.begin(false);
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
+    this.rig.yaw = this.inp.yaw = spot.yaw;
     this.rig.pitch = this.inp.pitch = spot.pitch;
     this.hud.reset();
     this.hud.count(0);
@@ -1878,7 +1885,7 @@ export class GameManager {
     }
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) this.trade(k);
-    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.going = 'tutorial';
+    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
   }
   /** The line at the top of the screen at home. */
@@ -3222,6 +3229,18 @@ export class GameManager {
     this.runesRun += n;
     this.runes.spawn(at, n);
     if (new1 && this.elapsed > this.toastT) this.hud.toast('Runes. They pay for upgrades to your ship', 3000);
+  }
+  /** At the tutorial's obelisk: asks first, since it is easy to fly past it too close. The game is paused, so whatever closes the pause
+      menu says no. */
+  private offer() {
+    this.skiff.vel.set(0, 0, 0);
+    this.audio.hush();
+    this.fsm.pause();
+    this.keys.clear();
+    this.mouse = false;
+    getEl('pause').classList.remove('on');
+    getEl('lesson').classList.add('on');
+    getEl('lessonYes').focus({ preventScroll: true });
   }
   /** Opens the forge's screen for a ship, over whichever screen is up, or at home while flying. */
   openForge(ship = this.ship) {

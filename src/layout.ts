@@ -48,6 +48,8 @@ export const PORTALS: readonly { isle: number; size: number }[] = [
 /** The obelisk at home that plays the tutorial again: the island it has to itself, at the back and in plain sight between two
     portals from where you come in, and how it is turned. */
 export const PRIMER = { isle: 6, turn: 0.28 } as const;
+/** The forge where ships are upgraded: in the middle of the island to the right of where you come in. */
+export const FORGE = { isle: 3, size: 1.55 } as const;
 /** Pairs of islands with a ring hanging between them. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 0],
