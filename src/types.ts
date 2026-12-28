@@ -9,10 +9,10 @@ import type { Prop, PropBatch } from './world';
 
 /* ---------- game flow ---------- */
 /** Stages of a run. FINALE is the slow-motion victory shot before the results. */
-export type RunPhase = 'TITLE' | 'STORY' | 'PLAYING' | 'BOSS_INTRO' | 'FINALE' | 'SUMMARY';
+export type RunPhase = 'TITLE' | 'PLAYING' | 'BOSS_INTRO' | 'FINALE' | 'SUMMARY';
 /** Things that can be laid over a run without ending it. */
 export type GameState = RunPhase | 'PAUSED';
-export type ScreenId = 'title' | 'story' | 'pause' | 'summary';
+export type ScreenId = 'title' | 'pause' | 'summary';
 export interface StateView {
   screen: ScreenId | null;
   hud: boolean;
@@ -245,6 +245,8 @@ export interface Bomb extends PoolableEntity {
 /** A bomb charge waiting to be picked up. */
 export interface Charge {
   readonly p: THREE.Vector3;
+  /** In the lava tunnel, and there only while someone is. So for jars and shells. */
+  readonly deep: boolean;
   /** Seconds until it is back; 0 while it can be collected. */
   away: number;
   /** The shell it is sealed in, if any. */
@@ -277,6 +279,7 @@ export interface Missile extends PoolableEntity {
 /** A canister of raw ether. Anything that hits it sets it off, and it sets off its neighbours. */
 export interface Barrel {
   readonly p: THREE.Vector3;
+  readonly deep: boolean;
   alive: boolean;
   /** Seconds until it blows, once lit; negative while dormant. */
   fuse: number;
@@ -286,6 +289,7 @@ export interface Barrel {
 /** A cracked stone shell around a bomb charge. */
 export interface Shell {
   readonly p: THREE.Vector3;
+  readonly deep: boolean;
   hp: number;
   hit: number;
   readonly body: THREE.Object3D;
@@ -493,7 +497,24 @@ export interface WardenCore {
   hit: number;
   sh: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | Gong;
+/** What bars the lava tunnel: a crystal guns break, a fall of rock with jars at its foot, or a crystal only a bomb breaks. */
+export interface CaveSeal {
+  readonly kind: 'seal';
+  readonly i: number;
+  readonly by: 'gun' | 'jar' | 'bomb';
+  /** How far along the tunnel it is, and which way the tunnel runs there. */
+  readonly s: number;
+  readonly yaw: number;
+  readonly pos: THREE.Vector3;
+  readonly r2: number;
+  alive: boolean;
+  sh: number;
+  hp: number;
+  hit: number;
+  /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
+  age: number;
+}
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong;
 /** A piece of the Gatekeeper that can be shot. */
 export interface BossPart {
   readonly kind: 'part';

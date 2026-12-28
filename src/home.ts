@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, TAU, clamp, damp, lerp, rand, seeded } from './config';
 import { patinaMaterial } from './patina';
+import { LEVELS } from './progress';
 import { GL_NOISE, TIME, lensFade } from './textures';
+import { GL_VOID } from './titan';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
@@ -25,17 +27,23 @@ const STANDS: readonly (readonly [x: number, y: number, z: number])[] = [
   [-40, 17, 130],
   [40, 17, 130],
 ];
-/** What the doorways lead to, from the middle of the row outward. The ones with no name are worlds still to be made. */
-const DOORS: readonly { id: 'skyhenge' | 'icehenge' | null; turn: number }[] = [
-  { id: 'skyhenge', turn: -0.3 },
-  { id: 'icehenge', turn: 0.3 },
-  { id: null, turn: -0.98 },
-  { id: null, turn: 0.98 },
-  { id: null, turn: -1.55 },
-  { id: null, turn: 1.55 },
+type DoorId = 'skyhenge' | 'icehenge' | 'end' | null;
+/** The doorways, one to an island: what each leads to, which island (its number in ISLANDS), where on it from the middle, and its
+    size, since the far ones are looked at from further off. The ones with no name are worlds still to be made. The highest
+    island has the last. */
+const DOORS: readonly { id: DoorId; isle: number; x: number; z: number; size: number }[] = [
+  { id: 'skyhenge', isle: 0, x: -18, z: 58, size: 1 },
+  { id: 'icehenge', isle: 5, x: -31, z: 14, size: 1.5 },
+  { id: null, isle: 2, x: 32, z: 5, size: 1.5 },
+  { id: null, isle: 3, x: -30, z: 0, size: 1.5 },
+  { id: null, isle: 4, x: 13, z: 31, size: 1.5 },
+  { id: null, isle: 6, x: 21, z: 30, size: 1.5 },
+  { id: 'end', isle: 13, x: 11, z: 18, size: 1.6 },
 ];
-/** A doorway: how far out from the middle of the main island it stands, half its opening, the height of it, and its posts. */
-const DOOR = { out: 61, half: 6.5, tall: 15, post: 2 };
+/** How many worlds there are to win before the last doorway. */
+const WORLDS = 6;
+/** A doorway: half its opening, the height of it, and its posts, before its size. */
+const DOOR = { half: 6.5, tall: 15, post: 2 };
 /** x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
 const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, bob: number, size: number, hp: number])[] = [
   [-30, 9, 90, 0, 0, 1, 3],
@@ -57,7 +65,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the doorway you are near, or nothing. */
-export type HomeSign = { ship: ChassisId } | { door: 'skyhenge' | 'icehenge' | null; open: boolean } | null;
+export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | null;
 interface Stand {
   readonly ship: ChassisId;
   readonly at: THREE.Vector3;
@@ -69,12 +77,12 @@ interface Stand {
   worn: [THREE.Mesh, THREE.Material][];
 }
 interface Door {
-  readonly id: 'skyhenge' | 'icehenge' | null;
+  readonly id: DoorId;
+  readonly size: number;
   readonly at: THREE.Vector3;
   readonly nx: number;
   readonly nz: number;
   readonly pane: Prop;
-  readonly sign: Prop | null;
   open: boolean;
   /** Which side of it you were on, while you are lined up with the opening. */
   side: number;
@@ -93,7 +101,7 @@ interface Hung extends Gong {
   gone: number;
 }
 
-/** What is behind each doorway, painted in the opening: x is which world, y is how open it is, 0 to 1. */
+/** What is behind each doorway, painted in the opening: x is which world. */
 const paneMaterial = () =>
   new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -113,6 +121,7 @@ const paneMaterial = () =>
     `,
     fragmentShader: /* glsl */ `
       ${GL_NOISE}
+      ${GL_VOID}
       uniform float uTime;
       varying vec2 vP, vD;
       varying vec3 vE;
@@ -169,6 +178,16 @@ const paneMaterial = () =>
           }
           float seam = smoothstep(.09, .0, sqrt(d2) - sqrt(d1)), rime = smoothstep(.45, .95, fbm(u * 5.) + near * .8);
           c = mix(ice(p + (sqrt(d1) - .3) * .1) * .8, vec3(.5, .82, 1.), seam * .55 + rime * .5);
+        } else if (vD.x > 2.5) {
+          // the void itself, behind a wheel of stone bars. Its stars stay put as you move, so it looks like a way out
+          c = voidSky(normalize(vE), vec2(0.), uTime);
+          c += vec3(.45, .22, 1.1) * near * (.8 + .25 * sin(uTime * 1.3 + vP.y * .5));
+          vec2 q = vP - vec2(0., 7.4);
+          float r = length(q), a = atan(q.x, q.y), bar = r * abs(sin(a * 3.)) / 3.;
+          float stone = max(max(smoothstep(.1, .0, abs(r - 4.9) - .42), smoothstep(.1, .0, r - 1.5)), smoothstep(.08, .0, bar - .34) * step(1.3, r));
+          float lip = max(max(smoothstep(.16, .04, abs(abs(r - 4.9) - .4)), smoothstep(.16, .04, abs(r - 1.4))), smoothstep(.12, .03, abs(bar - .32)) * step(1.5, r) * step(.5, abs(r - 4.9)));
+          c = mix(c, vec3(.27, .22, .3) * (.55 + .7 * fbm(vP * 1.4)), stone);
+          c = mix(c, vec3(.75, .46, .18), lip * stone * .85);
         } else {
           // two leaves of dark stone, a ring cut across both, and a thread of gold where they will part
           float n = fbm(vP * 1.3), r = length(vP - vec2(0., 7.4)), ring = 0.;
@@ -191,6 +210,7 @@ export class Home {
   private readonly root = new THREE.Group();
   private readonly stands: Stand[] = [];
   private readonly doors: Door[] = [];
+  private readonly gems: Prop[] = [];
   private readonly posts: Collider[] = [];
   private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
   private flying: ChassisId = 'interceptor';
@@ -285,34 +305,41 @@ export class Home {
       for (const k of [-1, 1]) flake.add(box(0.12, 0.5, 0.12), arm.clone().multiply(M(k * 0.18, 0.95, 0, 0, 0, -k * 0.8)), 0xffffff);
     }
     const marks = { skyhenge: new PropBatch(scene, sun.build(), glow, 2, { tint: true }), icehenge: new PropBatch(scene, flake.build(), glow, 2, { tint: true }) },
-      isl = this.world.islands[0];
-    for (const { id, turn } of DOORS) {
-      const x = isl.x + Math.sin(turn) * DOOR.out,
-        z = isl.z + Math.cos(turn) * DOOR.out,
+      gems = new PropBatch(scene, new THREE.OctahedronGeometry(0.5), glow, WORLDS * 2, { tint: true });
+    for (const { id, isle, x: dx, z: dz, size } of DOORS) {
+      const isl = this.world.islands[isle],
+        x = isl.x + dx,
+        z = isl.z + dz,
         yaw = Math.atan2(-x, PORCH.z - z), // turned to face where you come in
         nx = Math.sin(yaw),
         nz = Math.cos(yaw),
         spot = new THREE.Group(),
-        foot = [-wide, 0, wide].map(o => this.world.ground(x + nz * o, z - nx * o, 60)),
+        foot = [-wide, 0, wide].map(o => this.world.ground(x + nz * o * size, z - nx * o * size, isl.base + 40)),
         y = Math.max(...foot) - 0.2;
       spot.position.set(x, y, z);
       spot.rotation.y = yaw;
+      spot.scale.setScalar(size);
       this.root.add(spot);
       frames.add(spot);
       const pane = panes.add(spot);
-      pane.data.aDoor[0] = id === 'skyhenge' ? 0 : id === 'icehenge' ? 1 : 2;
-      let sign: Prop | null = null;
-      if (id)
+      pane.data.aDoor[0] = id === 'skyhenge' ? 0 : id === 'icehenge' ? 1 : id ? 3 : 2;
+      if (id === 'end')
+        // a stone over it for every world, lit once that world is won
+        for (let i = 0; i < WORLDS * 2; i++) {
+          const g = gems.add(spot);
+          g.position.set(((i % WORLDS) - (WORLDS - 1) / 2) * 2.5, tall + 1.7, i < WORLDS ? 2.6 : -2.6);
+          this.gems.push(g);
+        }
+      else if (id)
         for (const k of [1, -1]) {
           const s = marks[id].add(spot);
           s.position.set(0, tall + 1.7, k * 2.55);
           s.scale.setScalar(0.8);
-          if (k > 0) sign = s;
           if (id === 'skyhenge') s.tint.setRGB(2.4, 1.5, 0.5);
           else s.tint.setRGB(0.7, 1.5, 2.1);
         }
-      for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * wide, z: z - k * nx * wide, r: post + 0.5, low: y - 5, top: y + tall + 4, nm: 0, mono: false });
-      this.doors.push({ id, at: new THREE.Vector3(x, y, z), nx, nz, pane, sign, open: false, side: 0, knock: 9 });
+      for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * wide * size, z: z - k * nx * wide * size, r: (post + 0.5) * size, low: y - 5, top: y + (tall + 4) * size, nm: 0, mono: false });
+      this.doors.push({ id, size, at: new THREE.Vector3(x, y, z), nx, nz, pane, open: false, side: 0, knock: 9 });
     }
   }
   private buildGongs(scene: THREE.Scene) {
@@ -343,8 +370,9 @@ export class Home {
       d.open = d.id === 'skyhenge' && won.home;
       d.side = 0;
       d.knock = 9;
-      d.pane.data.aDoor[1] = d.open ? 1 : 0;
     }
+    const lit = LEVELS.filter(l => won.done(l.id)).length;
+    this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
     this.line(skins, won);
   }
@@ -409,7 +437,7 @@ export class Home {
         dz = p.z - d.at.z,
         side = dx * d.nx + dz * d.nz,
         up = p.y - d.at.y,
-        lined = Math.abs(side) < 9 && Math.abs(dx * d.nz - dz * d.nx) < DOOR.half && up > -2 && up < DOOR.tall + 0.5,
+        lined = Math.abs(side) < 9 && Math.abs(dx * d.nz - dz * d.nx) < DOOR.half * d.size && up > -2 && up < DOOR.tall * d.size + 0.5,
         was = d.side;
       d.side = lined ? side || 0.01 : 0;
       if (!lined) continue;
@@ -434,9 +462,9 @@ export class Home {
         const dx = p.x - d.at.x,
           dz = p.z - d.at.z,
           side = Math.abs(dx * d.nx + dz * d.nz),
-          up = p.y - d.at.y;
-        if (side > 2.3 || up < 0 || up > DOOR.tall + 4) return false;
-        const over = Math.abs(dx * d.nz - dz * d.nx);
+          up = (p.y - d.at.y) / d.size;
+        if (side > 2.3 * d.size || up < 0 || up > DOOR.tall + 4) return false;
+        const over = Math.abs(dx * d.nz - dz * d.nx) / d.size;
         return up > DOOR.tall ? over < DOOR.half + DOOR.post * 2.3 : !d.open && side < 0.8 && over < DOOR.half;
       })
     );
@@ -456,7 +484,7 @@ export class Home {
       }
     };
     for (const s of this.stands) if (s.hull) ask(s.at, 0, 24, { ship: s.ship });
-    for (const d of this.doors) ask(d.at, 7, 62, { door: d.id, open: d.open });
+    for (const d of this.doors) ask(d.at, 7 * d.size, 62 * d.size, { door: d.id, open: d.open });
     return best;
   }
   /** A gong takes a hit from the way `d` points. Returns true when that breaks it. */

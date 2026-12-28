@@ -45,7 +45,7 @@ export const useSlot = (n: SaveSlot) => {
   save(SLOT, n);
 };
 /** Where a save keeps something. Save 1 uses the names from before there were three, so what was there is simply in it. */
-export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
+export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels' | 'tunnel', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
 
 /** The ship last picked in a save. It is stored as a bare word. */
 export const savedShip = (n = slot): ChassisId | null => {
@@ -62,6 +62,17 @@ export const keepShip = (k: ChassisId) => {
   } catch {
     /* storage blocked */
   }
+};
+
+/* ---------- the tutorial ---------- */
+const flown = new Set<SaveSlot>(); // for a browser that blocks storage
+/** Whether the save has been through the lava tunnel, and so starts where it comes out. */
+export const knowsTunnel = () => (canSave ? load(keyOf('tunnel'), 0) === 1 : flown.has(slot));
+/** Remembers that, or with false forgets it, for a save that begins again. */
+export const keepTunnel = (been = true, n = slot) => {
+  if (been) flown.add(n);
+  else flown.delete(n);
+  save(keyOf('tunnel', n), been ? 1 : 0);
 };
 
 /* ---------- the run in progress ---------- */

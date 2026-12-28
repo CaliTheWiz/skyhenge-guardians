@@ -184,7 +184,6 @@
               <dt>Here</dt>
               <dd>LB and RB change ship; the right stick spins it</dd>
             </dl>
-            <button id="retell" class="btn">Watch the story</button>
             <button id="ghost" class="btn" aria-pressed="false" aria-describedby="ghostSay">Ghost: off</button>
             <p id="ghostSay"></p>
           </div>
@@ -197,12 +196,8 @@
       >
     </section>
 
-    <!-- the intro: a few shots of the world with a plain line under each. The last words of a won run use the same line -->
-    <section id="story" class="screen">
-      <div id="cut"></div>
-      <p id="tale" aria-live="polite"></p>
-      <button id="skip" class="btn"><span class="mouse">Click or press any key to skip</span><span class="thumb">Tap to skip</span><span class="padded">Press any button to skip</span></button>
-    </section>
+    <!-- the last words, over the last shot of a won run -->
+    <p id="coda" aria-live="polite"></p>
 
     <section id="saves" class="screen center">
       <div class="card glass">
@@ -279,6 +274,7 @@
     </div>
 
     <!-- system buttons, thumb controls, rotate hint -->
+    <div id="dark"></div>
     <div id="sys">
       <button id="btnPause" aria-label="Pause">
         <svg viewBox="0 0 24 24"><path d="M9 5V19M15 5V19" /></svg>

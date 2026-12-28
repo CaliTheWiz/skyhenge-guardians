@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / progress.ts
    What a save has won: the levels beaten in it and how fast, and the ships and the home that come with them. */
 import { CHASSIS_IDS } from './config';
-import { SLOTS, keepRun, keepShip, keyOf, load, save, savedRun, savedShip, useSlot } from './saves';
+import { SLOTS, keepRun, keepShip, keepTunnel, keyOf, load, save, savedRun, savedShip, useSlot } from './saves';
 import type { ChassisId, LevelId, SaveSlot } from './types';
 
 /** The ship a new save starts with, unless another may be chosen (see `starters`). */
@@ -72,6 +72,7 @@ export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
   const first = starters().includes(ship) ? ship : FIRST;
   useSlot(n);
   keepRun(null);
+  keepTunnel(false, n); // its first run flies the tunnel
   for (const k of ['skins', 'best'] as const)
     try {
       localStorage.removeItem(keyOf(k, n));

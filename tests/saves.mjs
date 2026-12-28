@@ -217,7 +217,6 @@ export default async ({ browser, url }) => {
   const p = phone.page;
   await run(p, 2);
   check(/blocks saving/.test(await p.evaluate(() => document.getElementById('saveSay').textContent)), 'says so when the browser keeps nothing');
-  await p.evaluate(() => (game.story.known = true));
   await p.tap('#launch');
   await run(p, 5);
   await p.evaluate(() => game.shatter(game.crystals.list[2]));

@@ -189,6 +189,8 @@ export class PlayerSkiff {
   drift = false;
   charge = 0;
   burst = 0;
+  /** The share of its speed it is held to: less while the tunnel is teaching, otherwise all of it. */
+  ease = 1;
   burstPow = 0;
   boosting = false;
   boostVis = 0;
@@ -539,6 +541,7 @@ export class PlayerSkiff {
     this.drift = false;
     this.charge = 0;
     this.burst = 0;
+    this.ease = 1;
     this.burstPow = 0;
     this.boosting = false;
     this.boostVis = 0;
@@ -587,7 +590,7 @@ export class PlayerSkiff {
   kick(k: number) {
     this.burst = Math.max(this.burst, 0.45 + 0.85 * k);
     this.burstPow = k;
-    this.shove = 50 + 26 * k;
+    this.shove = (50 + 26 * k) * Math.sqrt(this.ease);
     this.onBurst(k);
   }
 
@@ -794,6 +797,7 @@ export class PlayerSkiff {
       top += this.spool * 26;
     }
     this.look = yaw;
+    top *= this.ease;
     const over = Math.max(1, len(wf, ws, wu));
     wf *= top / over;
     ws *= top / over;
@@ -884,7 +888,7 @@ export class PlayerSkiff {
     }
     this.climb = damp(this.climb, wu, 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
-      sinking = wf * sp + wu < -6; // point down or hold the down key and the wind lets go
+      sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
     if (air) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     if (st.trait === 'flywheel') {
@@ -920,6 +924,12 @@ export class PlayerSkiff {
     this.nose = damp(this.nose, inp.pitch * 0.85, 12, dt);
     p.x += v.x * dt;
     p.z += v.z * dt;
+    if (w.cave?.has(p.z)) {
+      p.y += v.y * dt;
+      this.g = w.cave.hold(this, dt);
+      this.slope = damp(this.slope, 0, 7, dt);
+      return this.after(dt, S, C, sp, cp);
+    }
     // soft wall at the edge of the archipelago
     const cz = p.z - CFG.middle,
       R = len(p.x, cz);
@@ -992,6 +1002,13 @@ export class PlayerSkiff {
       }
     }
     if (!this.phased) this.sunGate();
+    this.after(dt, S, C, sp, cp);
+  }
+  /** The end of every step, wherever it was flown: what the ship's speed is in its own view, and its timers. */
+  private after(dt: number, S: number, C: number, sp: number, cp: number) {
+    const v = this.vel,
+      p = this.pos,
+      st = this.st;
     this.fwd = -v.x * S * cp + v.y * sp - v.z * C * cp;
     this.side = v.x * C - v.z * S;
     this.rise = v.x * S * sp + v.y * cp + v.z * C * sp;

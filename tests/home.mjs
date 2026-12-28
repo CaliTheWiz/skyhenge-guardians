@@ -151,8 +151,8 @@ export default async ({ browser, url }) => {
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
   // the doorways
-  const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24, d.at.y + 7, d.at.z + d.nz * 24, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
-  for (const i of [1, 2, 4]) {
+  const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y + 7, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
+  for (const i of [1, 2, 3, 4, 5, 6]) {
     await place(page, ...(await door(i)), 60);
     let near = '';
     await run(page, 3);
@@ -161,7 +161,7 @@ export default async ({ browser, url }) => {
     await run(page, 70);
     await page.keyboard.up('KeyW');
     const side = await page.evaluate(n => (d => (game.skiff.pos.x - d.at.x) * d.nx + (game.skiff.pos.z - d.at.z) * d.nz)(game.home.doors[n]), i);
-    check(side > 0 && (await now(page)).stage === 'home' && /not open yet/i.test(near), `shut doorway ${i} turns you back: "${near}"`);
+    check(side > 0 && (await now(page)).stage === 'home' && /not open yet|Win every world/i.test(near), `shut doorway ${i} turns you back: "${near}"`);
   }
   await page.keyboard.press('Escape');
   check(/lit doorway/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');

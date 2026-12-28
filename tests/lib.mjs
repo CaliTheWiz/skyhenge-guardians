@@ -76,9 +76,9 @@ export const openBrowser = async () => {
 };
 
 /** Opens the game and waits until it is ready. With `debug`, `window.game` exists and nothing moves until a test calls
-    game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. The intro counts as
-    already seen unless `story` is set. `before` runs in the page ahead of the game, to leave saves for it to find. */
-export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, story = false, before = null } = {}) => {
+    game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. Runs
+    begin in the canyon unless `tunnel` is set. `before` runs in the page ahead of the game, to leave saves for it to find. */
+export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, tunnel = false, before = null } = {}) => {
   const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
     page = await context.newPage(),
     errors = [];
@@ -90,7 +90,12 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
     const cdp = await context.newCDPSession(page);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
   }
-  if (!story) await page.addInitScript(() => localStorage.setItem('skyhenge-story', '1'));
+  await page.addInitScript(() => localStorage.setItem('skyhenge-story', '1')); // Save 1 is from before ships had to be won, so all can be flown
+  if (!tunnel)
+    await page.addInitScript(() => {
+      // every save has been through the tunnel
+      for (const k of ['skyhenge-tunnel', 'skyhenge-2-tunnel', 'skyhenge-3-tunnel']) localStorage.setItem(k, '1');
+    });
   if (before) await page.addInitScript(before);
   if (seed)
     await page.addInitScript(s => {

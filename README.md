@@ -1,7 +1,8 @@
 # Skyhenge Guardians
 
-A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
-clouds, break the crystals, free the Sky Dragon, then fight the Void Titan that chained it.
+A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Wake under a volcano, race out
+through its lava tunnels into a molten canyon under sealed clouds, break the crystals, free the Sky Dragon, then fight the Void
+Titan that chained it.
 Don't fly too low over the lava: it burns.
 
 **Play:** https://calithewiz.github.io/skyhenge-guardians/
@@ -92,10 +93,10 @@ Every push to `main` builds the game and updates the playable link.
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
+| `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts` | Skyhenge as your home: the ships on their stands, the gongs and the doorways |
-| `src/story.ts` | The short intro before a first run |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 
