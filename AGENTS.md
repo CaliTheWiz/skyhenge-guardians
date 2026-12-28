@@ -357,7 +357,8 @@ told is out in about a minute and a half.
 - Out where the sea's grid is coarse its waves are long and low. Short waves there turned into spikes and ruled strips.
 - Below: heaps of cloud lie along the top of the walls (`sill`) with mist spilling from under them (`Curtain`). The heaps stay sunk in
   the cloud layer, because seen from above they are a string of beads round the map.
-- They are only drawn from the side of the clouds they can be seen from.
+- The heaps along the walls are skipped from above, where the cloud layer covers them. The banks are not skipped from below: their feet
+  show over the walls from right under the clouds.
 
 ### Volcanic vents
 

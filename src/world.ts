@@ -2078,12 +2078,13 @@ export class WorldBuilder {
     const shore = new THREE.Group();
     this.scene.add(shore);
     shore.add(...heaps);
-    // the sill never rises out of the cloud layer, and from the canyon its walls hide the foot of every bank
+    // the sill never rises out of the cloud layer. The banks do reach below it, and from right under the clouds their feet show over
+    // the canyon's walls
     for (const mesh of heaps) {
       const { center: c, radius } = mesh.boundingSphere!,
         far = len(c.x, c.z - CFG.middle) > 560,
         low = c.y < CFG.seaY - 10;
-      if (low || far) this.rimmed.push({ mesh, x: c.x, z: c.z, r: radius, lo: low ? CFG.lavaY : CFG.seaY + 14, hi: low ? CFG.seaY - 14 : CFG.ceiling });
+      if (low || far) this.rimmed.push({ mesh, x: c.x, z: c.z, r: radius, lo: low ? CFG.lavaY : c.y - radius, hi: low ? CFG.seaY - 14 : CFG.ceiling });
     }
     this.curtain = new Curtain(shore, (x, z) => this.floor(x, z));
   }
