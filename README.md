@@ -2,7 +2,7 @@
 
 A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Wake under a volcano, race out
 through its lava tunnels into a molten canyon under sealed clouds, break the crystals, free the Sky Dragon, then fight the Void
-Titan that chained it.
+Titan that chained it. Then fly on to other worlds.
 Don't fly too low over the lava: it burns.
 
 **Play:** https://calithewiz.github.io/skyhenge-guardians/
@@ -20,9 +20,10 @@ clears them.
 
 ## Win ships, and a home
 
-A new save starts with the Arrow. Beat the Void Titan to win more ships, and beat it in each ship to win that ship's skin. Winning also
-makes Skyhenge your home: no clock and nothing that hurts, gongs to practise on, your ships to swap between, and a great ring to each world. Only
-Skyhenge's own is open so far. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
+A new save starts with the Arrow. Beat the Void Titan and Skyhenge is your home: no clock and nothing that hurts, gongs to practise on, places for
+your ships, and a great ring to each world. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
+finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
+level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
 that run. A save from before this keeps every ship and skin.
 
@@ -118,7 +119,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
 | `src/main.ts` | The game loop and HUD |
 | `src/menu.ts` | The start menu: every page of it |
-| `src/leaderboard.ts` | Best times, for the whole game and each half |
+| `src/leaderboard.ts` | Best times, for all of Skyhenge, each half of it and Sandhenge |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
@@ -130,6 +131,10 @@ Every push to `main` builds the game and updates the playable link.
 | `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
+| `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
+| `src/strata.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts` | The desert's sand and rock, what stands and grows on it, and its storm |
+| `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
+| `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 
