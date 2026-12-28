@@ -1898,12 +1898,16 @@ export class GameManager {
     if ('ship' in s) {
       const { name, relic } = CHASSIS_CONFIGS[s.ship],
         by = LEVELS.find(l => l.wins === s.ship && !l.aside)?.id;
-      if (s.own) return this.skinOn === 'relic' ? `Fly through the ring for the regular ${name}` : `Fly through the ring to wake ${relic}`;
-      return s.won ? `Fly through the ring to take the ${name}` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
+      if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
+      if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
+      return s.won ? `Fly through the ${name} to take it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
     }
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
+  }
+  private unwon(k: ChassisId) {
+    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win ${CHASSIS_CONFIGS[k].relic}`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -1928,11 +1932,11 @@ export class GameManager {
     }
     this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
   }
-  /** Through the ring of the ship you are in: the stone breaks off it and its creature is underneath, or it closes up again. */
+  /** Through the place of the ship you are in: the stone breaks off it and its creature is underneath, or it closes up again. */
   private reskin() {
     const k = this.ship,
       { name, relic, glow } = CHASSIS_CONFIGS[k];
-    if (!this.locker.has(k)) return this.hud.toast(`Beat the ${BOSS.warden} in the ${name} to win ${relic}`);
+    if (!this.locker.has(k)) return this.hud.toast(this.unwon(k));
     const { pos: p, vel: v } = this.skiff,
       up = this.skinOn !== 'relic';
     this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);

@@ -21,8 +21,8 @@ clears them.
 ## Win ships, and a home
 
 A new save starts with the Arrow. Beat the Void Titan to win more ships, and beat it in each ship to win that ship's skin. Winning also
-makes Skyhenge your home: no clock and nothing that hurts, gongs to practise on, your ships in a tower of rings to fly through, and a great ring to each world. Only
-Skyhenge's own is open so far. Fly through a ship's ring to take it, and through it again for its skin once you have won that. An obelisk with lava in its runes
+makes Skyhenge your home: no clock and nothing that hurts, gongs to practise on, your ships to swap between, and a great ring to each world. Only
+Skyhenge's own is open so far. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
 that run. A save from before this keeps every ship and skin.
 
