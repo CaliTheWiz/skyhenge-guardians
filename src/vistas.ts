@@ -1,0 +1,788 @@
+/* SKYHENGE GUARDIANS / vistas.ts
+   What each world looks like from home: one still view of the place behind every portal. Each is worked out ray by ray, far too
+   slowly to do for every picture, so it is done once, the first time you come home, a strip at a time, and kept. The portals
+   then only have to read it (src/portals.ts).
+   To change what a world looks like, change its own piece of code in VIEWS and nothing else. */
+import * as THREE from 'three';
+import { GL_NOISE } from './textures';
+
+/** In the order their worlds are won. */
+export const VISTAS = ['sky', 'sand', 'star', 'ice', 'wild', 'storm', 'end'] as const;
+export type Vista = (typeof VISTAS)[number];
+
+/** Light is kept as a square root of a quarter, so that eight bits hold both a dark sky and a sun, and how near things are goes in
+    alpha: 1 at the ring, 0 at the horizon. */
+export const GL_UNPACK = /* glsl */ `vec3 lit(vec3 c){ return c * c * 4.; }`;
+
+const TOOLS = /* glsl */ `
+  ${GL_NOISE}
+  uniform float uSize;
+  float h31(vec3 p){
+    uvec3 q = uvec3(ivec3(floor(p))) * uvec3(1597334673u, 3812015801u, 2798796415u);
+    uint n = (q.x ^ q.y ^ q.z) * 1597334673u;
+    n = (n ^ (n >> 15)) * 2246822519u;
+    return float(n ^ (n >> 13)) / 4294967295.;
+  }
+  float n3(vec3 p){
+    vec3 i = floor(p), f = p - i;
+    f = f * f * (3. - 2. * f);
+    return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  float f3(vec3 p){ return n3(p) * .53 + n3(p * 2.03 + 3.1) * .27 + n3(p * 4.1 + 7.7) * .13 + n3(p * 8.3 + 1.9) * .07; }
+  mat2 turn(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+  float block(vec3 p, vec3 b, float r){
+    vec3 q = abs(p) - b + r;
+    return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r;
+  }
+  float melt(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+  // the marks cut in standing stones: a column of strokes, different on every stone
+  float marks(vec2 q, float seed){
+    vec2 g = vec2(q.x, q.y * 1.15);
+    float row = floor(g.y), up = fract(g.y) - .5;
+    if (abs(g.x) > .34) return 0.;
+    float k = h31(vec3(row, seed, 5.)), l = h31(vec3(row, seed, 9.));
+    float s = smoothstep(.06, .025, abs(g.x - (k > .5 ? .18 : -.18)));
+    s = max(s, smoothstep(.06, .025, abs(up - (l - .5) * .5 - g.x * (k > .3 ? .9 : -.8))) );
+    if (l > .55) s = max(s, smoothstep(.06, .025, abs(up + .22)));
+    return s * smoothstep(.42, .36, abs(up));
+  }
+  // a ring of standing stones with lintels: middle at the origin, radius R, n doorways, h high. Some lintels have fallen
+  float henge(vec3 p, float R, float n, float h, float lost){
+    float s = 6.28318 / n, r = length(p.xz);
+    if (r > R + 6. || p.y > h + 6.) return max(r - R - 4., p.y - h - 4.);
+    float a = atan(p.z, p.x), id = floor(a / s + .5), d = 1e3;
+    a -= id * s;
+    vec3 q = vec3(r * cos(a) - R, p.y, r * sin(a));
+    float k = h31(vec3(id, n, 2.)), half_ = R * s * .5, gap = half_ * .56;
+    vec3 u = vec3(q.x, q.y - h * .5, abs(q.z) - gap);
+    u.xz -= u.y * vec2(.03 * (k - .5), .025);
+    d = block(u, vec3(h * .085, h * .5, h * .1), .06);
+    if (k > lost) d = min(d, block(vec3(q.x, q.y - h * 1.075, q.z), vec3(h * .1, h * .085, gap + h * .16), .08));
+    d -= (n3(p * 1.7 / (h * .12)) - .5) * h * .018;
+    return d * .8;
+  }
+  float hengeRunes(vec3 p, float R, float n, float h){
+    float s = 6.28318 / n, a = atan(p.z, p.x), id = floor(a / s + .5), r = length(p.xz);
+    a -= id * s;
+    float z = r * sin(a), gap = R * s * .28;
+    return p.y < h * .94 && p.y > h * .1 ? marks(vec2(abs(z) - gap, p.y) * 4.6 / h * vec2(1., 1.) , id * 2. + step(0., z)) : 0.;
+  }
+`;
+/** What every view with solid ground in it goes on to do once it has said how far off things are (map). */
+const SOLID = /* glsl */ `
+  vec3 facing(vec3 p, float e){
+    vec2 k = vec2(1., -1.);
+    return normalize(k.xyy * map(p + k.xyy * e) + k.yyx * map(p + k.yyx * e) + k.yxy * map(p + k.yxy * e) + k.xxx * map(p + k.xxx * e));
+  }
+  float shade(vec3 p, vec3 l, float soft){
+    float t = .3, s = 1.;
+    for (int i = 0; i < 40; i++) {
+      float d = map(p + l * t);
+      s = min(s, soft * d / t);
+      t += clamp(d, .15, 6.);
+      if (s < .005 || t > 90.) break;
+    }
+    return clamp(s, 0., 1.);
+  }
+  float open(vec3 p, vec3 n){
+    float o = 0., k = 1.;
+    for (int i = 1; i < 6; i++) {
+      float h = float(i) * .45;
+      o += (h - map(p + n * h)) * k;
+      k *= .6;
+    }
+    return clamp(1. - .55 * o, 0., 1.);
+  }
+  float march(vec3 ro, vec3 rd, float far){
+    float t = .2;
+    for (int i = 0; i < 190; i++) {
+      float d = map(ro + rd * t);
+      if (d < .0012 * t) return t;
+      t += d;
+      if (t > far) break;
+    }
+    return -1.;
+  }
+`;
+/** Every view ends by saying where its eye is, what it looks at, and what is seen along a ray: colour, and distance in alpha. */
+const LAST = (eye: string, at: string, zoom: number, size: number) => /* glsl */ `
+  void main(){
+    vec3 ro = vec3(${eye}), f = normalize(vec3(${at}) - ro), r = normalize(cross(f, vec3(0., 1., 0.))), u = cross(r, f);
+    vec4 sum = vec4(0.);
+    for (int i = 0; i < 2; i++) {
+      vec2 v = (gl_FragCoord.xy + (i == 0 ? vec2(-.25, -.2) : vec2(.25, .2)) ) / uSize * 2. - 1.;
+      vec4 c = view(ro, normalize(r * v.x + u * v.y + f * ${zoom.toFixed(2)}));
+      sum += vec4(clamp(c.rgb, 0., 4.), ${size.toFixed(1)} / (${size.toFixed(1)} + max(c.a, 0.))) * .5;
+    }
+    gl_FragColor = vec4(sqrt(sum.rgb * .25), sum.a);
+  }
+`;
+
+const VIEWS: Record<Vista, string> = {
+  /* The canyon the first run starts in: mesas and carved obelisks over a sea of lava, violet cloud above. */
+  sky: /* glsl */ `
+    float cliffs(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 9; i++) {
+        float f = float(i), side = mod(f, 2.) * 2. - 1.;
+        vec3 q = p - vec3(side * (13. + 9. * h31(vec3(f, 1., 1.)) + f * 1.5), 0., -6. - f * 13.);
+        float r = 5.5 + 5. * h31(vec3(f, 2., 1.)), high = 9. + 12. * h31(vec3(f, 3., 1.)), a = atan(q.z, q.x);
+        float ribs = abs(fract(a * 2.55 + f * .37) - .5) * 2.2 + (vn(vec2(a * 9., q.y * .35 + f)) - .5) * .8;
+        float waist = r * (.72 + .3 * smoothstep(high * .35, high, q.y) + .5 * smoothstep(5., -1., q.y));
+        d = min(d, max(length(q.xz) - waist + ribs, q.y - high - .5 * n3(p * .4)) * .62);
+      }
+      return d;
+    }
+    float obelisk(vec3 p, float h){ return max(block(p - vec3(0., h * .5, 0.), vec3(h * .085 * (1.25 - .5 * p.y / h), h * .5, h * .085 * (1.25 - .5 * p.y / h)), .04), dot(vec2(max(abs(p.x), abs(p.z)), p.y - h), vec2(.86, .5))) * .8; }
+    float gate(vec3 p){ return henge(p - vec3(0., 6.3, -50.), 13., 9., 11., .2); }
+    float isle(vec3 p){
+      vec3 q = p - vec3(0., 6.3, -50.);
+      float r = length(q.xz), a = atan(q.z, q.x);
+      return max(r - 19. + 1.3 * abs(fract(a * 3.2) - .5) - smoothstep(0., -7., q.y) * 5. + 2.5 * n3(p * .3), q.y - .2 * n3(p)) * .6;
+    }
+    float map(vec3 p){
+      float d = min(cliffs(p), min(isle(p), gate(p)));
+      d = min(d, obelisk(p - vec3(-9.5, .5, -22.), 17.));
+      return min(d, obelisk(p - vec3(12., .5, -34.), 19.));
+    }
+    ${SOLID}
+    vec3 lava(vec2 p, float t){
+      vec2 w = p * .13 + .6 * vec2(vn(p * .16), vn(p * .16 + 9.));
+      float n = fbm(w * 1.6), crust = smoothstep(.37, .47, n), veins = smoothstep(.05, .0, abs(fbm(w * 3.1 + 4.) - .5));
+      vec3 hot = mix(vec3(2.1, .42, .04), vec3(3.6, 1.5, .22), smoothstep(.42, .24, n));
+      return mix(hot, vec3(.075, .02, .024) + vec3(1.7, .3, .03) * veins, crust);
+    }
+    vec3 air(vec3 rd){
+      vec3 c = mix(vec3(1.5, .4, .09), vec3(.3, .085, .2), smoothstep(-.04, .26, rd.y));
+      c = mix(c, vec3(.07, .035, .17), smoothstep(.22, .75, rd.y));
+      vec2 q = rd.xz / max(rd.y + .1, .05);
+      float cloud = smoothstep(.45, .75, fbm(q * .9 + 3.));
+      c = mix(c, mix(vec3(.62, .2, .24), vec3(.26, .14, .36), smoothstep(.1, .6, rd.y)), cloud * smoothstep(.08, .3, rd.y) * .85);
+      return c + vec3(2.4, 1.1, .28) * exp(-7. * length((rd.xy - vec2(0., .07)) * vec2(.8, 1.2)));
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 190.), sea = rd.y < 0. ? -ro.y / rd.y : 1e4;
+      vec3 c = air(rd), l = normalize(vec3(.35, .5, -.6));
+      float far = 400.;
+      if (t > 0. && t < sea) {
+        vec3 p = ro + rd * t, n = facing(p, .02 + t * .0008);
+        float o = open(p, n), low = exp(-max(p.y, 0.) * .16);
+        n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
+        vec3 stone = mix(vec3(.2, .09, .1), vec3(.34, .18, .17), f3(p * .7));
+        c = stone * (vec3(1.1, .62, .7) * (.35 + .65 * max(n.y, 0.)) * o + vec3(1.6, .7, .5) * max(dot(n, l), 0.) * shade(p + n * .1, l, 9.));
+        c += stone * vec3(6.5, 1.15, .12) * low * (.35 + .65 * max(-n.y + .35, 0.)) * (.4 + .6 * o); // the glow off the lava
+        float m = 0.;
+        vec3 q = p - vec3(-9.5, .5, -22.);
+        if (length(q.xz) < 3.) m = marks((abs(n.z) > abs(n.x) ? q.xy : q.zy) * .8, 1.);
+        q = p - vec3(12., .5, -34.);
+        if (length(q.xz) < 3.) m = marks((abs(n.z) > abs(n.x) ? q.xy : q.zy) * .75, 2.);
+        if (gate(p) < .1) m = hengeRunes(p - vec3(0., 6.3, -50.), 13., 9., 11.);
+        c += vec3(.35, 2.6, 2.2) * m;
+        far = t;
+      } else if (sea < 400.) {
+        c = lava((ro + rd * sea).xz, sea);
+        far = sea;
+      }
+      float haze = 1. - exp(-far * .0085);
+      c = mix(c, air(vec3(rd.x, max(rd.y, .0), rd.z)), haze * haze);
+      // embers
+      for (int i = 0; i < 3; i++) {
+        vec2 e = rd.xy / -rd.z * (9. + 7. * float(i)) + float(i) * 7.;
+        vec2 g = floor(e);
+        c += vec3(4., 1.6, .4) * smoothstep(.09, .02, length(fract(e) - .2 - .6 * vec2(h21(g), h21(g + 3.)))) * step(.88, h21(g + 9.)) * smoothstep(.35, -.1, rd.y);
+      }
+      return vec4(c, far);
+    }
+    ${LAST('0., 8., 10.', '0., 10.5, -40.', 1.32, 26)}
+  `,
+  /* Dunes under a low sun, with the stones half buried. */
+  sand: /* glsl */ `
+    float dune(vec2 p){
+      vec2 q = p * .055 + .5 * vec2(vn(p * .03), vn(p * .03 + 5.));
+      float a = abs(fract(q.x * .8 + q.y * .35 + .15 * sin(q.y * 1.7)) - .32) * 2.;
+      float h = 5.2 * smoothstep(1.15, .0, a) + 6. * vn(p * .022 + 2.) + .5 * vn(p * .2);
+      return h * smoothstep(3., 30., length(p - vec2(0., -44.)) + 6.) + .5;
+    }
+    float map(vec3 p){
+      float d = (p.y - dune(p.xz)) * .55;
+      d = min(d, henge(p - vec3(0., -.4, -40.), 13.5, 7., 15., .2));
+      vec3 q = p - vec3(19., 2., -26.);
+      q.xy *= turn(-.16);
+      return min(d, block(q - vec3(0., 4., 0.), vec3(1.5, 8., 1.3), .2) - .2 * n3(p * 1.1));
+    }
+    ${SOLID}
+    vec3 L = normalize(vec3(-.09, .285, -1.));
+    vec3 air(vec3 rd, float disc){
+      float s = max(dot(rd, L), 0.);
+      vec3 c = mix(vec3(1.75, .98, .3), vec3(.62, .56, .44), smoothstep(0., .36, rd.y));
+      c = mix(c, vec3(.05, .24, .42), smoothstep(.24, .68, rd.y));
+      c += vec3(1.3, .5, .1) * pow(s, 9.) + disc * (vec3(4., 3., 1.5) * smoothstep(.9905, .9925, s) + vec3(1.4, .8, .3) * pow(s, 90.));
+      float streak = fbm(vec2(rd.x * 2. + 3., rd.y * 13.));
+      return c + vec3(.75, .5, .28) * smoothstep(.5, .8, streak) * smoothstep(.05, .3, rd.y) * smoothstep(.9, .4, rd.y);
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 260.), far = 500.;
+      vec3 c = air(rd, 1.);
+      if (t > 0.) {
+        vec3 p = ro + rd * t, n = facing(p, .02 + t * .001);
+        bool sand = (p.y - dune(p.xz)) * .55 < .06 + t * .001;
+        float o = open(p, n), s = shade(p + n * .15, L, 12.);
+        vec3 base;
+        if (sand) {
+          float r = sin((p.z * 1.7 + p.x * .5 + 2.5 * vn(p.xz * .3)) * 4.) * exp(-t * .03);
+          n = normalize(n + vec3(.05, 0., .3) * r);
+          base = mix(vec3(.84, .5, .19), vec3(1., .66, .28), vn(p.xz * .5)) * (.94 + .12 * h21(floor(p.xz * 14.)));
+        } else {
+          n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
+          base = mix(vec3(.4, .22, .13), vec3(.66, .4, .22), f3(p * vec3(.7, 2.6, .7)));
+        }
+        float sun = max(dot(n, L), 0.);
+        c = base * (vec3(6.5, 3.3, 1.1) * sun * s + vec3(.6, .4, .62) * (.5 + .5 * n.y) * o + vec3(.7, .3, .1) * (.5 - .5 * n.y));
+        c += base * vec3(2.4, 1.2, .4) * pow(1. - max(dot(n, -rd), 0.), 4.) * s;
+        if (!sand && p.z < -32.) c += vec3(3.8, 1.9, .5) * hengeRunes(p - vec3(0., -.4, -40.), 13.5, 7., 15.);
+        far = t;
+      }
+      float haze = 1. - exp(-far * .0062);
+      if (t > 0.) c = mix(c, air(normalize(vec3(rd.x, max(rd.y, .02), rd.z)), 0.), haze * haze);
+      // sand blowing low over the crests
+      float blow = fbm(vec2(rd.x * 3. + rd.y * 5., rd.y * 34. - rd.x * 5.));
+      c += vec3(1.3, .75, .3) * smoothstep(.52, .85, blow) * smoothstep(.12, -.02, rd.y) * smoothstep(-.5, -.05, rd.y) * .4;
+      return vec4(c, far);
+    }
+    ${LAST('-1., 7.5, 9.', '0., 9.5, -40.', 1.25, 26)}
+  `,
+  /* A frozen lake at night, with the northern lights in it. */
+  ice: /* glsl */ `
+    float peaks(vec2 p){
+      float r = length(p - vec2(0., -44.)), k = 0., a = 1.;
+      vec2 q = p * .021 + 4.;
+      for (int i = 0; i < 5; i++) {
+        k += a * (1. - abs(vn(q) * 2. - 1.));
+        q = q * 2.1 * mat2(.8, .6, -.6, .8) + 2.;
+        a *= .46;
+      }
+      return (k - .75) * 34. * smoothstep(40., 105., r) - 1.;
+    }
+    float shards(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 8; i++) {
+        float f = float(i), a = f * 2.4, h = 3. + 7. * h31(vec3(f, 4., 1.));
+        vec3 q = p - vec3((mod(f, 2.) * 2. - 1.) * (11. + 13. * h31(vec3(f, 5., 1.))), -.6, -4. - f * 6.);
+        q.xy *= turn((h31(vec3(f, 6., 1.)) - .5) * .9);
+        q.xz *= turn(a);
+        vec3 b = abs(q);
+        d = min(d, max(max(b.x * .866 + b.z * .5, b.z) - h * .16, dot(vec2(max(b.x * .866 + b.z * .5, b.z), q.y - h), vec2(.93, .37))));
+      }
+      return d * .8;
+    }
+    float stones(vec3 p){ return henge(p - vec3(0., -.3, -44.), 13., 9., 12.5, .22); }
+    float map(vec3 p){ return min(min((p.y - peaks(p.xz)) * .5, shards(p)), stones(p)); }
+    ${SOLID}
+    vec3 M = normalize(vec3(-.45, .5, -.35));
+    vec3 air(vec3 rd){
+      vec3 c = mix(vec3(.16, .5, .72), vec3(.015, .05, .17), smoothstep(-.05, .6, rd.y));
+      vec2 s = rd.xy / (1. + abs(rd.z)) * 90.;
+      c += vec3(1.5, 1.8, 2.2) * smoothstep(.12, .02, length(fract(s) - .5 - .3 * (vec2(h21(floor(s)), h21(floor(s) + 4.)) - .5))) * step(.93, h21(floor(s) + 8.)) * smoothstep(.1, .4, rd.y);
+      // curtains of light, bright along their lower hem and drawn up into threads
+      for (int i = 0; i < 4; i++) {
+        float f = float(i), x = rd.x * (1.7 + f * .3) + f * 1.9;
+        float y = .3 + f * .1 + .13 * sin(x * 1.8 + f * 2.) + .07 * sin(x * 4.3 + f) + .04 * vn(vec2(x * 5., f));
+        float h = rd.y - y, thread = .35 + .65 * vn(vec2(x * 21. + 3. * sin(x * 3.), f)) * vn(vec2(x * 5., f + 3.)) * 2.;
+        c += mix(vec3(.12, 2.4, 1.2), vec3(.75, .4, 2.1), smoothstep(.0, .42, h + f * .05)) * exp(-max(h, 0.) * 6.) * smoothstep(-.035, .02, h) * thread * (1.05 - f * .18);
+      }
+      return c;
+    }
+    vec3 land(vec3 p, vec3 rd, float t){
+      vec3 n = facing(p, .02 + t * .001);
+      float o = open(p, n);
+      bool snow = (p.y - peaks(p.xz)) * .5 < .05 + t * .001;
+      vec3 base = vec3(.6, .74, .9), c;
+      if (!snow && stones(p) < .05 + t * .001) {
+        base = mix(vec3(.1, .17, .26), vec3(.24, .36, .48), f3(p * .8));
+        base = mix(base, vec3(.85, .95, 1.05), smoothstep(.5, .8, n.y + .4 * (n3(p * 1.4) - .5))); // snow lies on the lintels
+      } else if (!snow) base = vec3(.16, .5, .72);
+      else base = mix(vec3(.12, .2, .32), base, smoothstep(.45, .7, n.y + .3 * (vn(p.xz * .3) - .5)));
+      float s = shade(p + n * .1, M, 8.);
+      c = base * (vec3(1., 1.35, 1.9) * max(dot(n, M), 0.) * s + vec3(.2, .62, .72) * (.45 + .55 * n.y) * o + vec3(.06, .3, .34));
+      if (shards(p) < .05 + t * .001) c += vec3(.12, .9, 1.2) * pow(1. - abs(dot(n, rd)), 2.) + vec3(.03, .26, .4) * (1. - clamp(p.y / 9., 0., 1.));
+      c += vec3(.7, 2.4, 3.2) * hengeRunes(p - vec3(0., -.3, -44.), 13., 9., 12.5) * step(stones(p), .1 + t * .001);
+      return c;
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 240.), lake = rd.y < 0. ? -ro.y / rd.y : 1e4, far = 500.;
+      vec3 c = air(rd);
+      if (t > 0. && t < lake) {
+        c = mix(land(ro + rd * t, rd, t), vec3(.12, .42, .6), 1. - exp(-t * .0055));
+        far = t;
+      } else if (lake < 400.) {
+        // the lake gives the sky back, broken by old cracks and swept snow
+        vec3 p = ro + rd * lake, n = normalize(vec3((vn(p.xz * .7) - .5) * .05, 1., (vn(p.xz * .7 + 7.) - .5) * .05)), r = reflect(rd, n);
+        float back = march(p + n * .05, r, 160.);
+        vec3 seen = back > 0. ? mix(land(p + r * back, r, back), vec3(.12, .42, .6), 1. - exp(-back * .0055)) : air(r);
+        vec2 g = p.xz * .16 + .5 * vec2(vn(p.xz * .3), vn(p.xz * .3 + 4.));
+        float d1 = 9., d2 = 9.;
+        for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) {
+          vec2 o = floor(g) + vec2(i, j), q = o + vec2(h21(o), h21(o + 7.7)) - g;
+          float d = dot(q, q);
+          if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d);
+        }
+        float crack = smoothstep(.05, .0, sqrt(d2) - sqrt(d1)), drift = smoothstep(.5, .72, fbm(p.xz * vec2(.05, .16)));
+        c = mix(vec3(.01, .1, .17), seen, .3 + .65 * pow(1. - max(-rd.y, 0.), 4.));
+        c += vec3(.25, .85, 1.05) * crack * .55 * exp(-lake * .02);
+        c = mix(c, vec3(.42, .66, .85), drift * .6);
+        c = mix(c, vec3(.12, .42, .6), 1. - exp(-lake * .0055));
+        far = lake;
+      }
+      for (int i = 0; i < 3; i++) {
+        vec2 e = rd.xy / -rd.z * (7. + 8. * float(i)) + float(i) * 5.;
+        vec2 g = floor(e);
+        c += vec3(.9, 1.1, 1.3) * smoothstep(.1, .02, length(fract(e) - .2 - .6 * vec2(h21(g), h21(g + 3.)))) * step(.74, h21(g + 9.));
+      }
+      return vec4(c, far);
+    }
+    ${LAST('0., 5.5, 12.', '0., 11., -40.', 1.2, 26)}
+  `,
+  /* The eye of a storm that never ends: stones adrift in it, and lightning round the wall. */
+  storm: /* glsl */ `
+    float rocks(vec3 p){
+      vec3 q = p - vec3(0., -1., -40.);
+      float r = length(q.xz), a = atan(q.z, q.x);
+      float top = max(r - 16.5 + 2.4 * vn(vec2(a * 3., 1.)), q.y);
+      float root = max(top, -(q.y + 15. * pow(max(1. - r / 17., 0.), .7) * (.6 + .7 * n3(q * .35)))) ;
+      return root * .6;
+    }
+    float adrift(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 12; i++) {
+        float f = float(i), a = f * 1.9, r = 13. + 13. * h31(vec3(f, 1., 7.));
+        vec3 q = p - vec3(cos(a) * r, 9. + 20. * (h31(vec3(f, 2., 7.)) - .45), -34. + sin(a) * r * .8);
+        q.xy *= turn(f * 1.3);
+        q.yz *= turn(f * 2.1);
+        d = min(d, block(q, vec3(.9, 2.6 + 2. * h31(vec3(f, 3., 7.)), 1.) * (.5 + .5 * h31(vec3(f, 4., 7.))), .1));
+      }
+      return d - .12 * n3(p * 1.5);
+    }
+    float stones(vec3 p){ return henge(p - vec3(0., -1.2, -40.), 11.5, 8., 12., .45); }
+    float map(vec3 p){ return min(min(rocks(p), adrift(p)), stones(p)); }
+    ${SOLID}
+    vec3 eye = vec3(.0, .17, -1.);
+    // the wall of the storm: cloud wound round the bright middle, tighter toward it
+    vec3 wall(vec3 rd){
+      vec2 q = (rd.xy - eye.xy) / -rd.z;
+      float r = length(q) + .001, a = atan(q.y, q.x), w = a + 1.9 * log(r + .06);
+      vec2 s = vec2(cos(w), sin(w));
+      float n = f3(vec3(s * 2.1, log(r + .1) * 2.4)), m = f3(vec3(s * 5.5 + 9., log(r + .1) * 7.));
+      float bands = smoothstep(.3, .72, n * .72 + m * .32);
+      float lip = f3(vec3(s * 2.1 + .12, log(r + .1) * 2.4 + .12)); // the same cloud a step nearer the light
+      vec3 c = mix(vec3(.008, .035, .055), vec3(.09, .24, .31), bands);
+      c += vec3(.6, .95, 1.05) * clamp((n - lip) * 5., 0., 1.) * smoothstep(1.2, .1, r);
+      c = mix(c, vec3(2., 1.4, .9), exp(-r * r * 20.) * .85);
+      c += vec3(.8, .45, .34) * exp(-r * 4.6);
+      return c * mix(1., .35, smoothstep(.45, 1.5, r));
+    }
+    // one bolt: a line that wanders more the finer you look, with branches
+    float bolt(vec2 p, vec2 a, vec2 b, float seed){
+      vec2 d = b - a;
+      float l = length(d), t = dot(p - a, d) / (l * l), k = 0., amp = .16 * l, fr = 3.;
+      if (t < 0. || t > 1.) return 0.;
+      for (int i = 0; i < 6; i++) {
+        k += (vn(vec2(t * fr, seed + float(i) * 3.)) - .5) * amp;
+        amp *= .55;
+        fr *= 2.1;
+      }
+      float s = abs(dot(p - a, vec2(-d.y, d.x)) / l - k * smoothstep(0., .1, t) * smoothstep(1., .9, t));
+      return (.0035 / (s + .0012) * smoothstep(.12, .0, s) + .1 * exp(-s * 14.)) * (1. - .6 * t) * smoothstep(1., .8, t) * smoothstep(0., .12, t);
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 120.), far = 420.;
+      vec2 q = rd.xy / -rd.z;
+      vec3 c = wall(rd), l1 = normalize(vec3(-.7, .5, -.2)), l2 = normalize(vec3(.0, .25, -1.));
+      float z = bolt(q, vec2(-.78, 1.5), vec2(-.5, -.12), 1.) * 1.2 + bolt(q, vec2(-.62, .5), vec2(-.2, .1), 2.) * .55 + bolt(q, vec2(-.63, .33), vec2(-.92, -.1), 6.) * .5
+        + bolt(q, vec2(.86, 1.5), vec2(.6, .16), 4.) * .8 + bolt(q, vec2(.74, .6), vec2(.98, .24), 5.) * .4;
+      c += vec3(1.4, 2., 3.) * z + vec3(.25, .55, .9) * exp(-3. * length(q - vec2(-.6, .5)));
+      if (t > 0.) {
+        vec3 p = ro + rd * t, n = facing(p, .02 + t * .001);
+        float o = open(p, n);
+        n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .6);
+        vec3 stone = mix(vec3(.1, .1, .15), vec3(.3, .28, .34), f3(p * .7));
+        stone = mix(stone, vec3(.16, .22, .17), smoothstep(.6, .9, n.y) * .7);
+        c = stone * (vec3(1.9, 2.9, 3.9) * max(dot(n, l1), 0.) * shade(p + n * .1, l1, 10.) + vec3(2.2, 1.5, 1.1) * pow(max(dot(n, l2) * .5 + .5, 0.), 3.) + vec3(.1, .22, .3) * o);
+        c += vec3(1.4, 1., .9) * pow(1. - max(dot(n, -rd), 0.), 4.) * .5;
+        float m = stones(p) < .1 ? hengeRunes(p - vec3(0., -1.2, -40.), 11.5, 8., 12.) : 0.;
+        c += vec3(2.2, 1.4, .35) * m;
+        c = mix(c, wall(rd), 1. - exp(-t * .0045));
+        far = t;
+      }
+      // rain, driven across
+      vec2 e = (q * turn(.42)) * vec2(46., 5.);
+      c += vec3(.7, .75, 1.) * smoothstep(.16, .0, abs(fract(e.x) - .5)) * step(.86, h21(vec2(floor(e.x), floor(e.y + h21(vec2(floor(e.x), 3.)) * 9.)))) * .22;
+      return vec4(c, far);
+    }
+    ${LAST('0., 5., 6.', '0., 6.5, -40.', 1.05, 24)}
+  `,
+  /* Deep in a wood of giant trees, where the stones have been grown over. */
+  wild: /* glsl */ `
+    float land(vec2 p){ return 1.6 * vn(p * .13) + .5 * vn(p * .5) + 5. * smoothstep(9., 34., abs(p.x)) - .8; }
+    float trunks(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 10; i++) {
+        float f = float(i), side = mod(f, 2.) * 2. - 1.;
+        vec3 q = p - vec3(side * (10.5 + 5. * h31(vec3(f, 1., 3.)) + f * .9), 0., -4. - f * 8.5);
+        q.x += sin(q.y * .09 + f) * 1.6;
+        float a = atan(q.z, q.x), r = 2.1 + 1.7 * h31(vec3(f, 2., 3.));
+        r += 3.4 * exp(-max(q.y + .5, 0.) * .32) * (.55 + .45 * cos(a * 5. + f)) + .22 * sin(a * 11. + 3. * vn(vec2(a * 2., q.y * .2)));
+        d = min(d, length(q.xz) - r);
+      }
+      return d * .6;
+    }
+    // great roots that arch over the way in
+    float boughs(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 3; i++) {
+        float f = float(i);
+        vec3 q = p - vec3(3. * sin(f * 2.), -3. + f * 2.5, -9. - f * 20.);
+        q.xy *= turn(.12 * sin(f * 3.));
+        q.z += 2. * sin(q.x * .2 + f);
+        float r = length(q.xy * vec2(1., 1.05)) - 19. - f * 1.5;
+        d = min(d, length(vec2(r, q.z)) - 1.15 - .35 * vn(vec2(atan(q.y, q.x) * 6., f)));
+      }
+      return d * .75;
+    }
+    float stones(vec3 p){ return henge(p - vec3(0., -.4, -44.), 11.5, 8., 12., .3); }
+    float map(vec3 p){
+      float d = min((p.y - land(p.xz)) * .7, min(trunks(p), boughs(p)));
+      return min(d, stones(p) - .15 * n3(p * 1.2));
+    }
+    ${SOLID}
+    vec3 L = normalize(vec3(.28, .85, -.42));
+    vec3 deep(vec3 rd){
+      vec2 q = rd.xy / -rd.z;
+      vec3 c = mix(vec3(.2, .46, .13), vec3(.012, .06, .035), smoothstep(.0, 1., length(q - vec2(.0, .3)) * 1.05));
+      float leaf = f3(vec3(q * 9., 1.));
+      c = mix(c, vec3(1.2, 1.3, .35), smoothstep(.55, .72, leaf) * smoothstep(.05, .6, q.y) * .55);
+      return c + vec3(.9, .8, .22) * exp(-6. * length((q - vec2(0., .22)) * vec2(1., .8)));
+    }
+    float caps(vec3 p, out vec3 at){
+      float d = 1e3;
+      for (int i = 0; i < 9; i++) {
+        float f = float(i), side = mod(f, 2.) * 2. - 1., h = 1.1 + 1.6 * h31(vec3(f, 1., 9.));
+        vec3 q = vec3(side * (3.6 + 5. * h31(vec3(f, 2., 9.))), 0., -1. - f * 3.6);
+        q.y = land(q.xz) + h;
+        vec3 k = p - q;
+        k.y *= 1.7;
+        float e = min(max(length(k) - h * .62, -k.y - .06), max(length(p.xz - q.xz) - h * .12, abs(p.y - q.y + h * .6) - h * .6) );
+        if (e < d) { d = e; at = q; }
+      }
+      return d * .55;
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 130.), far = 260.;
+      vec3 c = deep(rd), at;
+      if (t > 0.) {
+        vec3 p = ro + rd * t, n = facing(p, .03 + t * .001);
+        float o = open(p, n);
+        n = normalize(n + (vec3(n3(p * 2.4), n3(p * 2.4 + 5.), n3(p * 2.4 + 9.)) - .5) * .8);
+        bool stone = stones(p) < .3;
+        float moss = smoothstep(.1, .65, n.y + .8 * (f3(p * .6) - .5));
+        vec3 base = stone ? mix(vec3(.2, .2, .17), vec3(.4, .38, .3), f3(p)) : mix(vec3(.14, .075, .035), vec3(.3, .17, .08), f3(p * vec3(1.4, .35, 1.4)));
+        base = mix(base, mix(vec3(.07, .2, .03), vec3(.22, .42, .06), n3(p * 3.)), moss * .9);
+        float dapple = smoothstep(.42, .6, vn((p.xz + p.y * .4) * .35));
+        c = base * (vec3(6.5, 5.4, 2.) * max(dot(n, L), 0.) * mix(dapple, 1., stone ? .7 : 0.) * smoothstep(-6., -30., p.z) + vec3(.16, .38, .24) * (.55 + .45 * n.y) * o + vec3(1.1, 1.3, .4) * pow(max(-n.z * .5 + .5, 0.), 2.) * .5);
+        if (stone) c += vec3(.5, 2.4, 1.1) * hengeRunes(p - vec3(0., -.4, -44.), 11.5, 8., 12.);
+        float glow = exp(-max(caps(p, at), 0.) * .9);
+        c += base * vec3(.6, 5., 3.8) * glow;
+        c = mix(c, deep(rd), 1. - exp(-pow(t * .0098, 2.2)));
+        far = t;
+      }
+      // toadstools that shine
+      float s = .2;
+      for (int i = 0; i < 60; i++) {
+        float d = caps(ro + rd * s, at);
+        if (d < .01 || s > min(far, 60.)) break;
+        s += d;
+      }
+      if (s < min(far, 60.)) {
+        vec3 p = ro + rd * s;
+        float rim = clamp((p.y - at.y) * 1.3, 0., 1.), stem = step(p.y, at.y - .05);
+        c = mix(mix(vec3(.3, 2.4, 1.8), vec3(.02, .3, .32), rim), vec3(.25, .9, .7), stem) * (.8 + 1.6 * step(.7, n3(p * 4.)) * (1. - stem));
+        far = s;
+      }
+      // light falling through the leaves
+      vec2 q = rd.xy / -rd.z;
+      float x = q.x + (1.25 - q.y) * .28, beam = smoothstep(.45, .8, vn(vec2(x * 5.5, 1.))) * .8 + smoothstep(.5, .9, vn(vec2(x * 13., 4.))) * .4;
+      c += vec3(1., 1.05, .42) * beam * smoothstep(-.55, .7, q.y) * smoothstep(1., .1, abs(q.x - .05)) * .5 * smoothstep(8., 45., far);
+      for (int i = 0; i < 3; i++) {
+        vec2 e = q * (6. + 6. * float(i)) + float(i) * 5.;
+        vec2 g = floor(e);
+        float b = length(fract(e) - .2 - .6 * vec2(h21(g), h21(g + 3.)));
+        c += vec3(2.6, 3., .8) * (smoothstep(.07, .015, b) + .12 * smoothstep(.3, .0, b)) * step(.86, h21(g + 9.)) * smoothstep(.7, -.1, q.y);
+      }
+      return vec4(c, far);
+    }
+    ${LAST('0., 5., 10.', '0., 7.8, -40.', 1.2, 24)}
+  `,
+  /* A small moon with the stones on it, among worlds and starlight. */
+  star: /* glsl */ `
+    const vec3 MOON = vec3(0., -29., -46.);
+    float stones(vec3 p){ return henge(p - vec3(0., 5.2, -46.), 11., 8., 10.5, .3); }
+    float moon(vec3 p){
+      vec3 q = p - MOON;
+      float r = length(q);
+      if (r > 38.) return r - 36.;
+      vec3 d = q / r * 5.5;
+      float pit = 0.;
+      for (int i = 0; i < 3; i++) {
+        vec3 g = floor(d), f = d - g;
+        float c = length(f - .5 - .25 * (vec3(h31(g), h31(g + 3.), h31(g + 6.)) - .5)), k = .34 * h31(g + 9.);
+        pit += (smoothstep(k, k * .55, c) * -.8 + smoothstep(.09, .0, abs(c - k)) * .35) * step(.1, k) * (i == 0 ? 1.1 : i == 1 ? .5 : .22);
+        d = d * 2.1 + 3.;
+      }
+      return (r - 34.6 - pit - .5 * f3(q * .5)) * .7;
+    }
+    float adrift(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 10; i++) {
+        float f = float(i), a = f * .63 + .2;
+        vec3 q = p - vec3(cos(a) * 26., 10. + sin(a) * 9. + 2. * h31(vec3(f, 3., 3.)), -40. + sin(a * 2.) * 9.);
+        q.xy *= turn(f * 1.7);
+        q.yz *= turn(f * 2.3);
+        d = min(d, block(q, vec3(.8, .9 + 1.4 * h31(vec3(f, 1., 3.)), .8), .12));
+      }
+      return d;
+    }
+    float map(vec3 p){ return min(min(moon(p), stones(p)), adrift(p)); }
+    ${SOLID}
+    vec3 L = normalize(vec3(.75, .42, .3));
+    vec2 ball(vec3 ro, vec3 rd, vec3 c, float r){
+      vec3 o = ro - c;
+      float b = dot(o, rd), k = b * b - dot(o, o) + r * r;
+      return k < 0. ? vec2(-1.) : vec2(-b - sqrt(k), -b + sqrt(k));
+    }
+    vec3 space(vec3 rd){
+      vec3 q = rd * 1.7;
+      float a = f3(q * 1.5 + 2.), b = f3(q * 2.6 + a * 2.4), arm = exp(-9. * pow(rd.y * .82 + rd.x * .5 - .28 + .3 * (a - .5), 2.));
+      vec3 c = vec3(.012, .012, .05) + mix(vec3(.1, .08, .5), vec3(.62, .07, .44), smoothstep(.4, .75, b)) * smoothstep(.36, .8, b) * (.16 + 1. * arm);
+      c += vec3(.2, .5, 1.1) * pow(arm * smoothstep(.35, .75, a), 2.) + vec3(1.4, .9, .8) * pow(arm * b * 1.25, 5.);
+      c *= 1. - .7 * smoothstep(.5, .72, f3(q * 3.7 + 6.)) * arm;
+      for (int i = 0; i < 3; i++) {
+        vec2 s = rd.xy / (1. - rd.z * .5) * (55. + 50. * float(i)) + float(i) * 9.;
+        vec2 g = floor(s);
+        float h = h21(g + 2.);
+        c += mix(vec3(1.2, 1.5, 2.6), vec3(2.6, 1.9, 1.3), h21(g + 8.)) * smoothstep(.16, .02, length(fract(s) - .5 - .5 * (vec2(h21(g), h21(g + 4.)) - .5))) * step(.86, h) * (.4 + 1.8 * pow(h21(g + 5.), 4.));
+      }
+      return c;
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      vec3 c = space(rd);
+      float far = 700.;
+      // a ringed giant, lit from the side, its rings passing before and behind it
+      vec3 G = vec3(-46., 66., -190.), ax = normalize(vec3(.34, .87, .36));
+      vec2 b = ball(ro, rd, G, 40.);
+      float rt = dot(G - ro, ax) / dot(rd, ax), rr = length(ro + rd * rt - G);
+      vec4 ring = vec4(0.);
+      if (rt > 0. && rr > 50. && rr < 88.) {
+        float k = (rr - 50.) / 38., band = .35 + .65 * vn(vec2(rr * .9, 1.)) * (.5 + vn(vec2(rr * 3.1, 2.)));
+        ring = vec4(mix(vec3(1.7, 1.15, .7), vec3(.8, .75, 1.5), k), band * smoothstep(0., .06, k) * smoothstep(1., .86, k) * (1. - .85 * smoothstep(.03, .0, abs(k - .62))));
+        ring.rgb *= ball(ro + rd * rt, L, G, 40.).y > 0. ? .12 : 1.;
+      }
+      if (b.x > 0.) {
+        vec3 n = normalize(ro + rd * b.x - G);
+        float day = max(dot(n, L), 0.), lat = dot(n, ax), w = f3(vec3(n.xz * 2., lat * 9.));
+        vec3 g = mix(vec3(.12, .2, .75), vec3(.45, .6, 1.35), vn(vec2(lat * 9. + w * 1.6, 3.)));
+        c = g * (day * 1.7 + .025) + vec3(.35, .6, 1.8) * pow(1. - max(dot(n, -rd), 0.), 3.) * (day + .06);
+        far = 500.;
+      } else c += vec3(.2, .35, 1.1) * exp(-max(length(cross(rd, G - ro)) - 40., 0.) * .22) * .5;
+      if (b.x < 0. || rt < b.x) c = mix(c, ring.rgb, ring.a * .92);
+      // a small red world further off
+      vec3 R = vec3(66., 42., -170.);
+      vec2 e = ball(ro, rd, R, 9.);
+      if (e.x > 0.) {
+        vec3 n = normalize(ro + rd * e.x - R);
+        c = mix(vec3(1.3, .4, .16), vec3(1.7, .85, .5), f3(n * 3.)) * max(dot(n, L), 0.02) + vec3(1.3, .5, .3) * pow(1. - max(dot(n, -rd), 0.), 3.) * max(dot(n, L), 0.);
+        far = 500.;
+      }
+      float t = march(ro, rd, 150.);
+      if (t > 0.) {
+        vec3 p = ro + rd * t, n = facing(p, .02 + t * .001);
+        float o = open(p, n), s = shade(p + n * .1, L, 14.);
+        n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
+        bool st = stones(p) < .08 || adrift(p) < .08;
+        vec3 base = st ? mix(vec3(.3, .22, .24), vec3(.6, .46, .42), f3(p)) : mix(vec3(.2, .2, .34), vec3(.42, .42, .62), f3(p * .4));
+        c = base * (vec3(3.6, 3.1, 2.8) * max(dot(n, L), 0.) * s + vec3(.22, .2, .6) * o * (.6 + .4 * n.y) + vec3(.4, .16, .5) * max(-n.x, 0.));
+        c += vec3(.35, .55, 1.5) * pow(1. - max(dot(n, -rd), 0.), 4.) * .5;
+        c += vec3(.7, 2.2, 3.6) * (stones(p) < .1 ? hengeRunes(p - vec3(0., 5.2, -46.), 11., 8., 10.5) : 0.);
+        far = t;
+      }
+      return vec4(c, far);
+    }
+    ${LAST('0., 12., 12.', '0., 14., -46.', 1.2, 26)}
+  `,
+  /* What waits past the last ring: a dead star with the light falling into it, and a broken way of stones that leads there. */
+  end: /* glsl */ `
+    float way(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 14; i++) {
+        float f = float(i);
+        vec3 q = p - vec3(sin(f * 1.1) * 1.6, -3. + f * .32 + .5 * sin(f * 2.7), 2. - f * 4.6);
+        q.xz *= turn(sin(f * 5.) * .3);
+        q.xy *= turn(sin(f * 3.) * .13);
+        d = min(d, block(q, vec3(3.1 - f * .06, .5 + .3 * h31(vec3(f, 1., 1.)), 1.7), .12));
+      }
+      return d;
+    }
+    float teeth(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 16; i++) {
+        float f = float(i), side = mod(f, 2.) * 2. - 1., k = floor(f * .5), h = 7. + 8. * h31(vec3(f, 2., 1.));
+        vec3 q = p - vec3(side * (9.5 + 2.5 * h31(vec3(f, 3., 1.)) + k * .4), 1. + 5. * (h31(vec3(f, 4., 1.)) - .5), -3. - k * 8.5);
+        q.xy *= turn(side * (.1 + .3 * h31(vec3(f, 5., 1.))));
+        q.xz *= turn(f);
+        d = min(d, block(q, vec3(1.15, h * .5, 1.05) * (1. - .1 * q.y / h), .12));
+      }
+      return d - .12 * n3(p * 1.4);
+    }
+    float map(vec3 p){ return min(way(p), teeth(p)) * .85; }
+    ${SOLID}
+    const vec3 HOLE = vec3(0., 12.5, -72.);
+    vec3 abyss(vec3 rd){
+      float a = f3(rd * 2.2 + 3.), b = f3(rd * 4.1 + a * 2.6);
+      vec3 c = vec3(.006, .003, .02) + mix(vec3(.03, .015, .22), vec3(.26, .02, .36), smoothstep(.4, .75, b)) * smoothstep(.42, .8, a * .5 + b * .5);
+      vec2 s = rd.xy / (1. - rd.z * .5) * 80.;
+      vec2 g = floor(s);
+      return c + vec3(1.3, 1.2, 2.) * smoothstep(.14, .02, length(fract(s) - .5 - .5 * (vec2(h21(g), h21(g + 4.)) - .5))) * step(.9, h21(g + 2.));
+    }
+    // light is bent toward the dead star as it passes, and whatever crosses its disc of fire picks that up on the way
+    vec3 lens(vec3 ro, vec3 rd){
+      vec3 p = ro - HOLE, v = rd, c = vec3(0.), up = normalize(vec3(.16, .95, .27));
+      float left = 1.;
+      float skip = max(dot(-p, rd) - 44., 0.);
+      p += rd * skip;
+      for (int i = 0; i < 150; i++) {
+        float r = length(p);
+        if (r < 6.) return c;
+        if (r > 60. && dot(p, v) > 0.) break;
+        float dt = clamp((r - 5.) * .11, .12, 2.);
+        vec3 h = cross(p, v);
+        v = normalize(v - p * 9. * dot(h, h) / (r * r * r * r * r) * dt);
+        vec3 q = p + v * dt;
+        float y0 = dot(p, up), y1 = dot(q, up);
+        if (y0 * y1 < 0.) {
+          vec3 m = mix(p, q, y0 / (y0 - y1));
+          float d = length(m), a = atan(dot(m, normalize(cross(up, vec3(0., 0., 1.)))), m.z);
+          if (d > 9. && d < 32.) {
+            float k = (d - 9.) / 23., w = a + 26. / d;
+            float n = f3(vec3(cos(w) * 2., sin(w) * 2., d * .55)) * .7 + vn(vec2(d * 2.6, 1.)) * .4;
+            float e = smoothstep(.0, .06, k) * pow(1. - k, 1.6) * smoothstep(.2, .85, n) * 2.2;
+            c += left * e * mix(vec3(3.6, 2.6, 4.), vec3(1.5, .16, 1.9), smoothstep(0., .45, k)) * (1. + .55 * sin(a));
+            left *= 1. - clamp(e * .5, 0., .85);
+          }
+        }
+        p = q;
+      }
+      return c + left * abyss(v);
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 76.), far = 300.;
+      vec3 c;
+      if (t > 0.) {
+        vec3 p = ro + rd * t, n = facing(p, .02 + t * .001), l = normalize(HOLE - p);
+        float o = open(p, n);
+        n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
+        vec3 stone = mix(vec3(.09, .07, .12), vec3(.24, .19, .27), f3(p * .8));
+        c = stone * (vec3(6.5, 2.6, 7.4) * max(dot(n, l), 0.) * shade(p + n * .1, l, 8.) + vec3(.2, .1, .5) * (.5 + .5 * n.y) * o);
+        c += vec3(1.5, .5, 2.1) * pow(1. - max(dot(n, -rd), 0.), 3.) * max(dot(n, l) + .5, 0.) * .6;
+        c += vec3(2.6, .5, 3.2) * (teeth(p) < .1 ? marks(vec2(abs(n.z) > abs(n.x) ? p.x - floor(p.x / 3.) * 3. - 1.5 : fract(p.z / 3.) * 3. - 1.5, p.y * .8), floor(p.z / 8.5) + step(0., p.x) * 7.) * .7 : 0.);
+        c = mix(c, vec3(.1, .02, .2), (1. - exp(-t * .012)) * .8);
+        far = t;
+      } else c = lens(ro, rd);
+      return vec4(c, far);
+    }
+    ${LAST('0., 5., 12.', '0., 9.5, -40.', 1.15, 24)}
+  `,
+};
+
+export const vistaShader = (v: Vista) => TOOLS + VIEWS[v];
+
+/** The page the views are kept on, one leaf each, and the brush. Only one view is worked on at a time, and only a strip of it for
+    each picture of the game, so coming home never stalls. */
+export class VistaBook {
+  readonly page: THREE.WebGLArrayRenderTarget;
+  private readonly scene = new THREE.Scene();
+  private readonly lens = new THREE.Camera();
+  private readonly brush: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly todo: Vista[] = [];
+  private strip = 0;
+  /** The view being worked on, once its shader is ready to draw. */
+  private busy = false;
+  private ready = false;
+  /** Gone for good, for a shader that comes back late. */
+  private shut = false;
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    readonly size: number,
+    private readonly strips: number,
+  ) {
+    this.page = new THREE.WebGLArrayRenderTarget(size, size, VISTAS.length, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+    this.page.texture.mipmapsAutoUpdate = false; // the smaller copies are made once, when a view is finished
+    this.page.texture.wrapS = this.page.texture.wrapT = THREE.MirroredRepeatWrapping;
+    this.page.scissorTest = true;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    this.brush = new THREE.Mesh(g, new THREE.ShaderMaterial());
+    this.brush.frustumCulled = false;
+    this.scene.add(this.brush);
+  }
+  /** Asks for views, the first of them first. */
+  want(list: readonly Vista[]) {
+    this.todo.push(...list);
+  }
+  /** Does the next strip. Answers with a view on the very step that finishes it. */
+  step(): Vista | null {
+    const v = this.todo[0],
+      { renderer: r, brush, page, size } = this;
+    if (!v) return null;
+    const was = r.getRenderTarget(),
+      at = VISTAS.indexOf(v);
+    if (!this.busy) {
+      this.busy = true;
+      this.ready = false;
+      this.strip = 0;
+      brush.material = new THREE.ShaderMaterial({
+        depthTest: false,
+        depthWrite: false,
+        uniforms: { uSize: { value: size } },
+        vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: vistaShader(v),
+      });
+      r.setRenderTarget(page, at); // built for the page, or it would be built again for it
+      void r.compileAsync(this.scene, this.lens).then(() => (this.ready = !this.shut));
+      r.setRenderTarget(was);
+    }
+    if (!this.ready) return null;
+    const from = Math.floor((this.strip * size) / this.strips),
+      to = Math.floor((++this.strip * size) / this.strips),
+      last = this.strip === this.strips,
+      clear = r.autoClear;
+    page.scissor.set(0, from, size, to - from);
+    page.texture.mipmapsAutoUpdate = last;
+    r.autoClear = false;
+    r.setRenderTarget(page, at);
+    r.render(this.scene, this.lens);
+    r.setRenderTarget(was);
+    r.autoClear = clear;
+    page.texture.mipmapsAutoUpdate = false;
+    if (!last) return null;
+    brush.material.dispose();
+    this.busy = false;
+    this.todo.shift();
+    return v;
+  }
+  dispose() {
+    this.shut = true;
+    this.todo.length = 0;
+    this.page.dispose();
+    this.brush.material.dispose();
+    this.brush.geometry.dispose();
+  }
+}

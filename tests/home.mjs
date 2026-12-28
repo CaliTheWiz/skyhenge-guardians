@@ -156,6 +156,41 @@ export default async ({ browser, url }) => {
   await run(page, 20);
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
+  // the view in each ring is painted once, in the first moments at home, and none comes out blank or like another
+  for (let i = 0; i < 400; i++) {
+    if (!(await page.evaluate(() => (game.tick(1 / 60), game.home.portals.book.todo.length)))) break;
+    await new Promise(r => setTimeout(r, 20));
+  }
+  const views = await page.evaluate(() => {
+    const { renderer: r, home } = game,
+      { page, size } = home.portals.book,
+      gl = r.getContext(),
+      fb = gl.createFramebuffer(),
+      px = new Uint8Array(size * size * 4),
+      tell = [];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    for (let i = 0; i < home.portals.sheets.length; i++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, r.properties.get(page.texture).__webglTexture, 0, i);
+      gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const sum = [0, 0, 0],
+        near = [255, 0];
+      let low = 255,
+        high = 0;
+      for (let k = 0; k < px.length; k += 4) {
+        for (let c = 0; c < 3; c++) sum[c] += px[k + c];
+        low = Math.min(low, px[k + 1]);
+        high = Math.max(high, px[k + 1]);
+        near[0] = Math.min(near[0], px[k + 3]);
+        near[1] = Math.max(near[1], px[k + 3]);
+      }
+      tell.push({ mean: sum.map(v => v / size / size), range: high - low, depth: near[1] - near[0] });
+    }
+    gl.deleteFramebuffer(fb);
+    r.resetState();
+    return tell;
+  });
+  check(views.length === 7 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
+  check(views.every((v, i) => views.every((q, k) => k <= i || Math.hypot(...v.mean.map((c, j) => c - q.mean[j])) > 12)), 'and no two are alike: ' + views.map(v => v.mean.map(Math.round)).join(' / '));
   // the portals
   const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
   for (const i of [1, 2, 3, 4, 5, 6]) {
@@ -204,7 +239,7 @@ export default async ({ browser, url }) => {
   await run(page, 20);
   check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands[3].hull)), 'a parked ship wears its skin');
   const outside = await page.evaluate(() =>
-    ['sandhenge', 'icehenge', 'end', 'nowhere'].map(id => {
+    ['sandhenge', 'starhenge', 'icehenge', 'end', 'nowhere'].map(id => {
       game.start();
       game.level = id;
       game.goHome();
