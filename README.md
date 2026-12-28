@@ -83,7 +83,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/shard.ts` | The Shard's hull |
 | `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
-| `src/mirror.ts`, `src/stray.ts`, `src/crack.ts` | The broken mirror at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
+| `src/rift.ts`, `src/stray.ts`, `src/crack.ts` | The rift at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
 | `src/wood.ts`, `src/ninetail.ts` | The broken wood behind it, and the fight with the fox |
 | `src/foxfire.ts`, `src/greatfox.ts` | Foxes made of light: the ones it throws, its jaws and flames, and the great one its bomb calls |
 | `src/entities.ts` | Flight, crystals, drones |
