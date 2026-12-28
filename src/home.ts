@@ -8,6 +8,7 @@ import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seede
 import { PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { PANE, Portals } from './portals';
+import { Primer } from './primer';
 import { LEVELS } from './progress';
 import { carved } from './runes';
 import { TIME, lensFade } from './textures';
@@ -48,14 +49,14 @@ const RUNES: readonly [r: number, g: number, b: number][] = [
 ];
 /** The gongs to practise on hang by the islands at the back, away from where you come in: x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
 const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, bob: number, size: number, hp: number])[] = [
-  // three that hang still, off the back island on the left
-  [-92, 30, -122, 0, 0, 1.2, 3],
-  [-106, 38, -128, 0, 0, 1.2, 3],
-  [-78, 40, -132, 0, 0, 1.2, 3],
+  // three that hang still, off the back island on the right
+  [138, 54, -130, 0, 0, 1.2, 3],
+  [124, 62, -136, 0, 0, 1.2, 3],
+  [152, 64, -140, 0, 0, 1.2, 3],
   // two that move, off the one furthest back
   [-4, 50, -228, 22, 0, 1.2, 3],
   [22, 42, -232, 0, 10, 1.2, 3],
-  // three close together, and a great one, off the one on the right: what a bomb is for
+  // three close together, and a great one, beside the first three: what a bomb is for
   [74, 56, -138, 0, 0, 1, 5],
   [80, 60, -140, 0, 0, 1, 5],
   [73, 63, -142, 0, 0, 1, 5],
@@ -68,7 +69,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | null;
+export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   readonly at: THREE.Vector3;
@@ -121,6 +122,8 @@ export class Home {
   private away = true;
   private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
   private flying: ChassisId = 'interceptor';
+  /** The obelisk that plays the tutorial again. */
+  readonly primer: Primer;
 
   constructor(
     scene: THREE.Scene,
@@ -137,6 +140,8 @@ export class Home {
     this.buildDoors(scene);
     this.buildGongs(scene);
     this.buildForge(scene);
+    this.primer = new Primer(scene, this.root, world, b => this.stone(b), fx);
+    this.posts.push(this.primer.post);
   }
 
   /* ---------- building it ---------- */
@@ -378,6 +383,7 @@ export class Home {
     this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
     this.away = true;
+    this.primer.wake();
     this.line(skins, won);
   }
   close() {
@@ -465,9 +471,9 @@ export class Home {
     }
     return null;
   }
-  /** Whether something here would be in the way of a portal. */
+  /** Whether something here would be in the way of a portal, or of the tutorial's obelisk. */
   mouth(p: THREE.Vector3) {
-    return this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+    return this.primer.near(p) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {
@@ -496,6 +502,7 @@ export class Home {
     };
     for (const s of this.stands) if (s.hull) ask(s.at, 0, 24, { ship: s.ship });
     ask(this.hearth, 0, 48, { forge: true });
+    ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
     for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
   }
@@ -568,6 +575,7 @@ export class Home {
     // the fire: sparks climb out of the bowl past the tablets
     if (Math.random() < dt * 34 && this.hearth.distanceToSquared(ship) < 120 * 120)
       this.fx.spark(FORGE.x + rand(-1.5, 1.5), FORGE.y + 1, FORGE.z + rand(-1.5, 1.5), rand(-1, 1), rand(4, 10), rand(-1, 1), rand(0.6, 1.3), rand(0.1, 0.24), 3.4, rand(1, 1.9), 0.35, -2, 0.8);
+    this.primer.update(dt, ship);
     for (const d of this.doors) d.knock += dt;
     this.portals.update(dt, ship);
   }

@@ -22,7 +22,8 @@ clears them.
 
 A new save starts with the Arrow. Beat the Void Titan to win more ships, and beat it in each ship to win that ship's skin. Winning also
 makes Skyhenge your home: no clock and nothing that hurts, gongs to practise on, your ships to swap between, and a great ring to each world. Only
-Skyhenge's own is open so far. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
+Skyhenge's own is open so far. An obelisk with lava in its runes
+plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
 that run. A save from before this keeps every ship and skin.
 
 ## Runes and upgrades
@@ -107,7 +108,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
-| `src/home.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals |
+| `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/turntable.ts` | Turning the ship round on the start menu |

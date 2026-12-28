@@ -366,10 +366,12 @@ function fillOf(id: string): HTMLElement {
   if (!(e instanceof HTMLElement)) throw new Error(`Empty meter #${id}`);
   return e;
 }
-/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot over the back island on the left, too far
+/** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
+const DRILL_END = 3.6;
+/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot over the island furthest back, too far
     below the portals to shoot at anyone looking at them. */
 const SPAR = 5,
-  SPAR_AT = new THREE.Vector3(-108, 32, -178);
+  SPAR_AT = new THREE.Vector3(0, 52, -288);
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _far = new THREE.Vector3(),
@@ -545,7 +547,11 @@ export class GameManager {
   /** Skyhenge won back. */
   home!: Home;
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
-  private going: LevelId | null = null;
+  private going: LevelId | 'tutorial' | null = null;
+  /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
+  private drill: 'home' | 'settings' | null = null;
+  /** Seconds since such a one came out into the open. */
+  private drillT = 0;
   /** The ship this run won. */
   private won: ChassisId | null = null;
   /** Turns the ship round on the start menu. */
@@ -1261,7 +1267,7 @@ export class GameManager {
         else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
-      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.start();
+      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.again();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
@@ -1331,7 +1337,7 @@ export class GameManager {
       e.preventDefault();
       this.saveScore();
     });
-    for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.start());
+    for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.start(true));
     this.listenTo(getEl('wear'), 'click', () => {
@@ -1594,12 +1600,21 @@ export class GameManager {
     return savedRun()?.ship === this.ship;
   }
   /** Starts a level from its portal, or goes on with the run that was left there. */
-  private enter(level: LevelId) {
-    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
+  private enter(level: LevelId | 'tutorial') {
+    if (level === 'tutorial') this.start(false, 'home');
+    else if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
+  }
+  /** Over from the beginning. */
+  private again() {
+    this.start(false, this.drill);
+  }
+  /** Plays the tutorial again from the settings. */
+  learn() {
+    this.start(false, 'settings');
   }
   /** Keeps the run's place. */
   private mark() {
-    if (this.stage === 'home') return;
+    if (this.stage === 'home' || this.drill) return;
     this.checkpoint = {
       ship: this.ship,
       at: this.stage,
@@ -1632,7 +1647,9 @@ export class GameManager {
   reset() {
     this.home.close();
     this.skiff.whole = false;
-    this.going = null;
+    this.going = this.drill = null;
+    this.drillT = 0;
+    getEl('dark').style.opacity = '';
     this.won = null;
     document.body.classList.remove('home');
     this.warden.reset();
@@ -1717,17 +1734,19 @@ export class GameManager {
     return this.tunnel.on && !this.tunnel.out;
   }
   /** Starts a run, or picks one up at the last checkpoint. A save's first run begins in the vault under the volcano, and
-      every later one where the tunnel comes out. */
-  start(carry = false) {
+      every later one where the tunnel comes out. With `drill` it is only the tutorial, which touches nothing the save keeps and
+      goes back there once the canyon opens. */
+  start(carry = false, drill: 'home' | 'settings' | null = null) {
     if (!this.primed || (!carry && !this.progress.has(this.ship))) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
-    keepShip(this.ship);
+    if (!drill) keepShip(this.ship);
     const fresh = this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
-      deep = !kept && !knowsTunnel();
+      deep = !!drill || (!kept && !knowsTunnel() && !this.progress.home);
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
+    this.drill = drill;
     if (kept) {
       this.carried = true;
       this.score = kept.score;
@@ -1807,7 +1826,10 @@ export class GameManager {
   /** Skyhenge itself, once it has been won back: no clock, no score, and nothing can hurt you. */
   goHome() {
     if (!this.primed || !this.progress.home) return;
-    const fresh = this.phase === STATE.TITLE;
+    const fresh = this.phase === STATE.TITLE,
+      back = this.drill === 'home', // from the tutorial you come back to its obelisk
+      done = this.drillT > 0,
+      { at } = this.home.primer;
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
@@ -1818,8 +1840,9 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.keeper.roam();
-    this.skiff.reset(PORCH.x, PORCH.z, 0);
-    this.skiff.pos.y = this.skiff.mark.y = PORCH.y;
+    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, pitch: 0 } : PORCH;
+    this.skiff.reset(spot.x, spot.z, 0);
+    this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
     this.home.open(this.ship, k => this.locker.of(k), this.progress);
     this.home.carve(this.steps());
@@ -1829,7 +1852,7 @@ export class GameManager {
     this.ghost.begin(false);
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
-    this.rig.pitch = this.inp.pitch = PORCH.pitch;
+    this.rig.pitch = this.inp.pitch = spot.pitch;
     this.hud.reset();
     this.hud.count(0);
     this.mouse = false;
@@ -1840,7 +1863,7 @@ export class GameManager {
     this.sparT = 0;
     this.tipT = 0;
     this.face.at = this.face.last = null;
-    this.hud.toast('Welcome home. Nothing here can hurt you', 3200);
+    this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you', 3200);
   }
   /** Seconds until the sentinel you can practise on is back. */
   private sparT = 0;
@@ -1856,12 +1879,14 @@ export class GameManager {
     }
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) this.trade(k);
+    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.going = 'tutorial';
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
+    if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
@@ -1913,6 +1938,7 @@ export class GameManager {
   private surfaced() {
     const s = this.skiff;
     this.tunnel.out = true;
+    if (this.drill) return this.drilled();
     keepTunnel();
     this.greeted = true;
     this.ghost.begin(true); // its route starts where the run does
@@ -1942,9 +1968,27 @@ export class GameManager {
     }
     this.fx.shock(c.x, c.y, c.z - 4, 34, 0.7, 2.6, 1.2, 0.5, false);
   }
+  /** The tutorial has been played again as far as the canyon: a look at it and at the dragon, and then back. */
+  private drilled() {
+    this.skiff.whole = true;
+    this.drillT = 1e-3;
+    this.hud.hold('');
+    this.rig.punch(9);
+    this.rig.shake(0.5);
+    this.audio.whoosh(0.8);
+    this.audio.crumble();
+  }
+  private drillOver() {
+    const from = this.drill;
+    getEl('dark').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+    if (from === 'home') return this.goHome();
+    this.toTitle();
+    this.menu.turn('options');
+    this.menu.open('settings', getEl('learn'));
+  }
   /** What the screen shows of a run is hidden while there is none yet. */
   private belowSigns() {
-    document.body.classList.toggle('below', this.below);
+    document.body.classList.toggle('below', this.below || !!this.drill);
     if (!this.below) this.hud.hold('');
     this.lessonSigns();
   }
@@ -1991,8 +2035,8 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('leave1').hidden = here || !this.progress.home;
-    getEl('pauseSay').textContent = here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : `${why} The clock is stopped. ${
+    getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
+    getEl('pauseSay').textContent = here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -3173,7 +3217,7 @@ export class GameManager {
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
   private pay(n: number, at: THREE.Vector3) {
-    if (this.stage === 'home' || this.below) return;
+    if (this.stage === 'home' || this.below || this.drill) return;
     const new1 = !this.shop.runes && !this.runesRun;
     this.shop.gain(n);
     this.runesRun += n;
@@ -4901,6 +4945,11 @@ export class GameManager {
     }
     if (sdt > 0) this.simulate(sdt);
     if (this.going) this.enter(this.going);
+    if (this.drillT) {
+      this.drillT += sdt;
+      getEl('dark').style.opacity = String(smooth(DRILL_END - 0.8, DRILL_END, this.drillT));
+      if (this.drillT > DRILL_END) this.drillOver();
+    }
     this.fx.update(sdt, this.camera);
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
