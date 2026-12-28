@@ -794,7 +794,21 @@ export const hologramMaterial = (uniforms: Uniforms, laid = false, colour = new 
 /* =====================================================================
    CANYON RIVERS AND WIND COLUMNS
    ===================================================================== */
-/** Molten rivers: dark crust plates drifting on a bright seam. */
+/** The lava itself at a place seen from above: dark crust plates drifting on a bright seam. `loose` is how far the crust is broken up: 0 as it
+    lies, 1 all of it molten, and below 0 it closes over. */
+export const GL_LAVA = /* glsl */ `
+  vec3 lavaAt(vec2 w, float loose, float ecl){
+    vec2 p=w*.045+vec2(uTime*.02,-uTime*.03);
+    vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
+    // mostly dark crust, broken by glowing channels: with lakes of it on screen, more than this drowns the ships in glare
+    float n=fbm(q*1.6)-loose, crust=smoothstep(.33,.49,n), seam=1.-smoothstep(0.,.05,abs(n-.37)),
+      crack=(1.-smoothstep(0.,.022,abs(fbm(q*3.1+4.)-.5)))*smoothstep(.62,.44,n);
+    vec3 hot=mix(vec3(1.75,.4,.05), vec3(3.1,1.35,.24), seam);
+    hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), ecl*.8);
+    return mix(hot, vec3(.13,.04,.045)+hot*(seam*.5+crack*.55), crust);
+  }
+`;
+/** Molten rivers. What the Dragon does to them is drawn over this, in surge.ts, out of the same lava. */
 export const lavaMaterial = () => {
   const m = new THREE.ShaderMaterial({
     fog: true,
@@ -815,15 +829,9 @@ export const lavaMaterial = () => {
       varying vec2 vW;
       ${GL_NOISE}
       #include <fog_pars_fragment>
+      ${GL_LAVA}
       void main(){
-        vec2 p=vW*.045+vec2(uTime*.02,-uTime*.03);
-        vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
-        // mostly dark crust, broken by glowing channels: with lakes of it on screen, more than this drowns the ships in glare
-        float n=fbm(q*1.6), crust=smoothstep(.33,.49,n), seam=1.-smoothstep(0.,.05,abs(n-.37)),
-          crack=(1.-smoothstep(0.,.022,abs(fbm(q*3.1+4.)-.5)))*smoothstep(.62,.44,n);
-        vec3 hot=mix(vec3(1.75,.4,.05), vec3(3.1,1.35,.24), seam);
-        hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), fogColor.r*.8);
-        gl_FragColor=vec4(mix(hot, vec3(.13,.04,.045)+hot*(seam*.5+crack*.55), crust), 1.);
+        gl_FragColor=vec4(lavaAt(vW,0.,fogColor.r), 1.);
       #include <fog_fragment>
       }
     `,

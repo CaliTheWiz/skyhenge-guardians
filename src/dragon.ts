@@ -115,6 +115,8 @@ export interface Drive {
   /** How freely it is hanging: hurt, or out of breath. */
   limp: number;
   threat: number;
+  /** Fighting: how much of its weight you see. Its wings beat faster, it drops between the strokes, and each one throws it up again. */
+  heft: number;
   /** What its eyes are on, wherever its head is turned. */
   readonly eye: THREE.Vector3;
   /** Winding up to attack; and letting go, which fades by itself. */
@@ -151,6 +153,7 @@ export const drive = (): Drive => ({
   curl: 0,
   limp: 0,
   threat: 0,
+  heft: 0,
   eye: V(0, 0, 60),
   tense: 0,
   snap: 0,
@@ -334,6 +337,10 @@ export class Dragon {
     this.shackles = new Shackles(scene, fx, this);
     this.show(false);
   }
+  /** How hard this moment of the stroke drives it: 1 halfway down, -1 halfway up. */
+  get drive() {
+    return -Math.cos(this.beat);
+  }
   /** Which way its head is turned. */
   get skullTurn() {
     return this.bones[BONES.head].quaternion;
@@ -410,7 +417,7 @@ export class Dragon {
 
     /* ---- the stroke: down with weight, up with less, and a glide whenever it isn't working ---- */
     // a big wing beats slowly, a little faster standing in the air than flying along; and it hurries down and floats up
-    this.beat += dt * lerp(3.1, 4.1, hover) * (0.55 + 0.45 * smooth(0, 0.5, effort)) * (1 - 0.28 * Math.cos(this.beat + 0.5)) * (1 - 0.3 * limp);
+    this.beat += dt * lerp(3.1, 4.1, hover) * (0.55 + 0.45 * smooth(0, 0.5, effort)) * (1 - 0.28 * Math.cos(this.beat + 0.5)) * (1 - 0.3 * limp) * (1 + 0.35 * k.heft);
     this.swim += dt * (0.9 + pace * 0.035);
     this.breath += dt * (1.5 + limp * 2.6 + k.tense * 1.2);
     if (dt) {
@@ -418,7 +425,7 @@ export class Dragon {
       this.heave.lerp(_a, 1 - Math.exp(-7 * dt));
     }
     this.was.copy(k.v);
-    this.bob.set(0, Math.cos(this.beat - 0.35) * effort * lerp(1.5, 2.6, hover), 0);
+    this.bob.set(0, Math.cos(this.beat - 0.35) * effort * lerp(1.5, 2.6, hover) * (1 + 0.55 * k.heft), 0);
     const C = this.bones[BONES.chest],
       chestQ = C.quaternion.copy(k.turn);
     // each stroke tips the chest a little, and it breathes
