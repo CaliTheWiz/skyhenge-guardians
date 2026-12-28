@@ -102,11 +102,11 @@ export const savedRun = (n = slot): RunSave | null => {
   return { ship, at, broken, score, left, spent, flow, canyon: positive(canyon) && canyon > 0 ? canyon : null };
 };
 /** Keeps a run, or with null forgets the one there is. */
-export const keepRun = (run: RunSave | null) => {
-  held.set(slot, run && { ...run });
+export const keepRun = (run: RunSave | null, n = slot) => {
+  held.set(n, run && { ...run });
   try {
-    if (run) localStorage.setItem(keyOf('run'), JSON.stringify({ map: MAP, ...run }));
-    else localStorage.removeItem(keyOf('run'));
+    if (run) localStorage.setItem(keyOf('run', n), JSON.stringify({ map: MAP, ...run }));
+    else localStorage.removeItem(keyOf('run', n));
   } catch {
     /* storage blocked or full */
   }

@@ -3,7 +3,7 @@
    out. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS, fmtTime } from './config';
 import { BoardPanel } from './leaderboard';
-import { FIRST, beginSave, inUse, shipsIn, starters, wonIn } from './progress';
+import { FIRST, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn } from './progress';
 import { SLOTS, canSave, keepShip, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
@@ -37,6 +37,8 @@ const drawing = (box: string, d: string, cls = '') => {
   g.append(p);
   return g;
 };
+/** A bin, for deleting. */
+const BIN = 'M6 2H10V3.5H14V5H2V3.5H6ZM3.5 6H12.5L11.8 14.5H4.2Z';
 const glyph = (k: ChassisId, skin: Skin) => drawing('0 0 48 40', CHASSIS_CONFIGS[k].glyph[skin], 'glyph'),
   padlock = () => drawing('0 0 16 16', 'M4.5 7V5a3.5 3.5 0 0 1 7 0V7H13V14H3V7ZM6 7H10V5a2 2 0 0 0-4 0Z', 'lock');
 const ARROWS: Readonly<Record<string, Way>> = {
@@ -61,6 +63,8 @@ export class Menu {
   fresh = false;
   /** The saves are up to choose one to replace, not one to load. */
   private replacing = false;
+  /** What the player is being asked about: deleting a save, or putting a new game over it. */
+  private deleting = false;
   /** The button that led to each page, to come back to. */
   private readonly via = new Map<Page, HTMLElement>();
   private readonly root = el('title');
@@ -80,7 +84,7 @@ export class Menu {
     on('leave', () => this.quit());
     on('stay', () => (g.audio.suspend(false), this.open('main')));
     on('askNo', () => this.back());
-    on('askYes', () => this.hangar(this.slot, true));
+    on('askYes', () => (this.deleting ? this.drop() : this.hangar(this.slot, true)));
     on('launch', () => this.launch());
     on('over', () => this.other());
     on('skinCraft', () => this.wear('craft'));
@@ -190,13 +194,16 @@ export class Menu {
       : canSave
         ? 'Pick a save to see its ships.'
         : 'This browser blocks saving, so these last until you close the page.';
-    el('slotList').replaceChildren(...SLOTS.map(n => this.slotButton(n)));
+    el('slotList').classList.toggle('plain', this.replacing);
+    // the ones to delete with come last, so that going through the page meets every save first
+    el('slotList').replaceChildren(...SLOTS.map(n => this.slotButton(n)), ...(this.replacing ? [] : SLOTS.filter(inUse).map(n => this.deleteButton(n))));
   }
   private slotButton(n: SaveSlot) {
     const card = saveCard(n),
       { run, best } = card,
       ship = card.ship ?? FIRST,
       b = make('button', '', 'slot') as HTMLButtonElement;
+    b.style.setProperty('--n', String(n));
     if (!inUse(n)) {
       b.classList.add('empty');
       b.disabled = true;
@@ -214,12 +221,36 @@ export class Menu {
     );
     b.onclick = () => {
       if (!this.replacing) return this.hangar(n);
-      this.slot = n;
-      el('askHead').textContent = `Replace Save ${n}?`;
-      el('askSay').textContent = 'Its run, ships, skins and best time will be gone for good. Times on the leaderboard stay.';
-      this.open('ask');
+      this.ask(n, false);
     };
     return b;
+  }
+  private deleteButton(n: SaveSlot) {
+    const b = make('button', '', 'drop');
+    b.style.setProperty('--n', String(n));
+    b.setAttribute('aria-label', `Delete Save ${n}`);
+    b.append(drawing('0 0 16 16', BIN), make('span', 'Delete'));
+    b.onclick = () => this.ask(n, true);
+    return b;
+  }
+  /** Nothing of a save goes before this has been answered, and the answer that keeps it is the one selected. */
+  private ask(n: SaveSlot, deleting: boolean) {
+    const word = deleting ? 'Delete' : 'Replace';
+    this.slot = n;
+    this.deleting = deleting;
+    el('askHead').textContent = `${word} Save ${n}?`;
+    el('askSay').textContent =
+      'Its run, ships, skins and best time will be gone for good. Times on the leaderboard stay.' +
+      (opensAll(n) ? ` New games will start with only the ${CHASSIS_CONFIGS[FIRST].name} again.` : '');
+    el('askYes').textContent = `${word} it`;
+    this.open('ask');
+  }
+  private drop() {
+    dropSave(this.slot);
+    this.slot = saveSlot();
+    this.game.takeSave(this.slot);
+    if (SLOTS.some(inUse)) this.back();
+    else this.open('main', el('newGame'));
   }
 
   /* ---------- choosing a ship ---------- */

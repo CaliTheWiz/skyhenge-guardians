@@ -198,6 +198,31 @@ const three = async (browser, url) => {
   check(!s.run && s.ship === 'interceptor' && s.slot === '2', 'then it is replaced ' + JSON.stringify(s));
   await page.evaluate(() => (localStorage.removeItem('skyhenge-3-ship'), game.takeSave(1), game.toTitle()));
 
+  // deleting one, only after asking, and nothing of the others goes with it
+  const kept = n => page.evaluate(i => Object.keys(localStorage).filter(k => (i === 1 ? /^skyhenge-(run|ship|skins|best|levels|tunnel|story)$/ : new RegExp(`^skyhenge-${i}-`)).test(k)).sort().join(' '), n),
+    ones = await kept(1);
+  await page.evaluate(() => (localStorage.setItem('skyhenge-3-ship', 'needle'), localStorage.setItem('skyhenge-3-best', '{"time":300,"splits":[]}'), game.toTitle()));
+  await page.click('#loadGame');
+  check((await page.locator('.drop').count()) === 3, 'every save can be deleted from Load game');
+  await page.click('.drop[aria-label="Delete Save 3"]');
+  check((await text('askHead')) === 'Delete Save 3?' && (await text('askYes')) === 'Delete it' && (await page.evaluate(() => document.activeElement.id)) === 'askNo', 'after asking, with the safe answer selected');
+  await page.click('#askNo');
+  check((await kept(3)) !== '', 'which keeps it');
+  await page.click('.drop[aria-label="Delete Save 3"]');
+  await shot(page, 'saves-delete');
+  await page.click('#askYes');
+  check((await kept(3)) === '' && (await kept(1)) === ones && (await page.locator('.slot.empty').count()) === 1 && (await page.locator('.drop').count()) === 2, 'a deleted save is empty, and Save 1 is untouched ' + (await kept(3)));
+  await page.click('#pSaves .back');
+  await page.click('#newGame');
+  check((await text('hangarSay')) === 'Save 3', 'and a new game goes there without asking');
+  await page.click('#pHangar .back');
+  await page.evaluate(() => (game.takeSave(2), game.toTitle()));
+  await page.click('#loadGame');
+  await page.click('.drop[aria-label="Delete Save 2"]');
+  await page.click('#askYes');
+  s = await page.evaluate(() => ({ slot: localStorage.getItem('skyhenge-slot'), ship: game.ship, best: game.best.time }));
+  check(s.slot === '1' && s.ship === 'phantom' && s.best === 200, 'deleting the one in use goes over to another ' + JSON.stringify(s));
+
   // damaged and out of date runs are dropped
   for (const bad of ['{', '[]', '{"map":1}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
     await page.evaluate(v => localStorage.setItem('skyhenge-run', v), bad);
@@ -224,6 +249,12 @@ const three = async (browser, url) => {
   check(await hunt('loadGame', [13, 13, 13, 13]), 'the controller reaches Load game ' + (await focus()));
   await press(0);
   check(/slot on/.test(await focus()), 'A opens the saves, with the one in use selected ' + (await focus()));
+  await press(13);
+  check((await focus()) === 'drop', 'down from a save is deleting it');
+  await press(0);
+  check((await focus()) === 'askNo', 'which asks first');
+  await press(1);
+  check(/slot on/.test(await focus()), 'and B keeps it ' + (await focus()));
   await press(1);
   check((await focus()) === 'loadGame', 'B goes back to where it was');
   await press(0);
@@ -269,6 +300,14 @@ const three = async (browser, url) => {
   await p.tap('#goOn');
   await run(p, 2);
   check((await p.evaluate(() => game.crystals.left)) === 3, 'and Continue still works until the page is closed');
+  await p.tap('#btnPause');
+  await p.tap('#quit');
+  await run(p, 2);
+  await p.tap('#loadGame');
+  await p.tap('.drop');
+  await shot(p, 'saves-delete-phone');
+  await p.tap('#askYes');
+  check((await p.isDisabled('#loadGame')) && !(await p.isVisible('#goOn')), 'deleting the only save leads back to the main menu, with nothing to load');
   check(!phone.errors.length, 'no errors ' + phone.errors.join(' | '));
   await phone.context.close();
 };

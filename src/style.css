@@ -1188,6 +1188,7 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 .slot {
   --c: var(--line);
+  grid-area: 1 / var(--n);
   display: grid;
   justify-items: start;
   align-content: start;
@@ -1228,6 +1229,29 @@ body.pad :is(.btn, .ship.on):focus::before {
   border-style: dashed;
   text-align: center;
   cursor: default;
+}
+/* deleting one: under its save, and quieter than it */
+.drop {
+  grid-area: 2 / var(--n);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  justify-self: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px 4px;
+  color: rgb(var(--soft));
+  font-size: 15px;
+}
+.drop svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.drop:hover {
+  background: rgb(var(--line) / 0.16);
+  color: inherit;
 }
 #book > .tabs button:focus-visible,
 body.pad #book > .tabs button:focus {
@@ -2500,11 +2524,25 @@ body.ready #fail.on {
     display: none;
   }
   #slotList {
+    grid-template-columns: minmax(0, 1fr) 56px;
+    gap: 10px 4px;
+  }
+  #slotList.plain {
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+  }
+  .drop {
+    grid-area: var(--n) / 2;
+    flex-direction: column;
+    align-self: center;
+    gap: 5px;
+    width: 56px;
+    height: 64px;
+    padding: 0;
+    font-size: 13px;
   }
   /* a save is a row here: the ship on the left, the words beside it */
   .slot {
+    grid-area: var(--n) / 1;
     grid-template-columns: 72px minmax(0, 1fr);
     align-content: center;
     column-gap: 16px;

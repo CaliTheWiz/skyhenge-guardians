@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '#book', '#thanks'],
+    ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
   ],
@@ -136,6 +136,7 @@ export default async ({ browser, url }) => {
     });
     await look('main-run');
     await turn(() => game.menu.open('saves'), 'saves');
+    await turn(() => document.querySelector('.drop').click(), 'delete');
     await turn(() => game.menu.hangar(1), 'hangar-run', 0.2);
     await turn(() => game.menu.choose('interceptor'), 'hangar-other', 0.2);
     await turn(() => (game.menu.hangar(2), game.menu.choose('phantom'), game.dress('relic', true)), 'hangar-locked', 0.2);

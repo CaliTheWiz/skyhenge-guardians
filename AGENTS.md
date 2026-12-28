@@ -259,8 +259,9 @@ told is out in about a minute and a half.
   The leaderboard, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
 - **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
   had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
-- **A save is replaced only from New game, with all three in use, after asking, and not until Start is pressed.** There is no other
-  way to lose one, and the answer that keeps it is the one selected.
+- **A save goes only after asking**, with the answer that keeps it selected: by deleting it on the Load game page, or by a new game
+  replacing it once all three are in use, and then not until Start is pressed. Deleting (`dropSave`) leaves what belongs to the
+  device alone. Anything new that is kept per save has to be cleared there and in `beginSave`.
 - Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
   wrong ones broken.
 - What a save has won is under `levels` (see [Winning ships, skins and a home](#winning-ships-skins-and-a-home)).

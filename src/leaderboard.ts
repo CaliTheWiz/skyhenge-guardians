@@ -126,8 +126,8 @@ export class LeaderboardService {
 }
 
 /** Where the best time was kept while its flight was recorded with it, and the switch that went with that. */
-const OLD_BEST = 'skyhenge-ghost-4',
-  OLD_SWITCH = 'skyhenge-ghost-on';
+export const OLD_BEST = 'skyhenge-ghost-4';
+const OLD_SWITCH = 'skyhenge-ghost-on';
 /** Storage can hold anything, so look before trusting it. */
 const isBest = (d: unknown): d is BestTimes => {
   const b = d as Partial<BestTimes> | null;
