@@ -3314,6 +3314,12 @@ body.ready #fail.on {
     top: calc(66px + var(--t));
   }
 }
+/* on the narrowest of those it fits only between the end of that bar and a full bomb button, which is not quite the middle */
+@media (max-height: 420px) and (min-width: 740px) and (max-width: 840px) and (orientation: landscape) {
+  #toast {
+    margin-left: -27px;
+  }
+}
 @media (max-height: 600px) and (max-width: 768px) and (orientation: portrait) {
   /* the shortest phones: a little off each page, so that the scene keeps its share */
   .ship {
