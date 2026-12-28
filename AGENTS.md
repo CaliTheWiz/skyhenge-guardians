@@ -734,7 +734,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   all gone: they are the time to chase it. Quicker, denser attacks made it a wall for anyone slower than the test pilot, so
   try a change here with a pilot that aims badly and doesn't dodge.
 - It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
-- The test pilot frees it in 24 to 68 seconds in any ship and never loses one. One that aims badly, dodges nothing and ignores every
+- The test pilot frees it in 24 to 87 seconds in any ship and never loses one. One that aims badly, dodges nothing and ignores every
   warning takes from 90 to over 200, and now and then loses the Arrow. A person falls between the two.
 - The Void Titan's four phases move around the whole map on purpose. A line under its health bar always says what to do next.
 
