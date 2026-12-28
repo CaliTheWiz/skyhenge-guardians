@@ -158,11 +158,15 @@
     return nearest(g.crystals.list.filter(c => c.alive && !c.dormant)) ?? { pos: { x: p.x, y: p.y, z: p.z }, wait: true };
   };
 
-  /** hands: 'keys' for mouse and keyboard, 'thumbs' for the touch controls alone. */
+  /** hands: 'keys' for mouse and keyboard, 'thumbs' for the touch controls alone, 'plane' for the same with the Plane controls. */
   window.makePilot = (g, hands) => {
     if (!grid) survey(g.world);
-    const thumbs = hands === 'thumbs',
+    const plane = hands === 'plane',
+      thumbs = hands === 'thumbs' || plane,
       w = g.world;
+    g.setHelm(plane ? 'plane' : 'classic');
+    let out = 0, // seconds left of flying clear of something it got too close to
+      hop = 0;
     let goal = null,
       way = null,
       plan = 0,
@@ -271,7 +275,34 @@
       if (o && o.life > 0 && !o.back && o.tti < Math.min(0.3, st.rollWindow * 0.6) && s.tricks > 0) g.rollBuffer = 0.08;
       if (fight && !goal.wait && on && (g.bombT <= 0 || g.charges > 0) && d < 70) g.bombBuffer = 0.15;
 
-      if (thumbs) {
+      if (plane) {
+        // one stick for the nose, one lever for the speed: it flies at what it wants to hit, hangs back at the range its gun
+        // likes, and breaks away and comes round again when it is too close, because there is no backing up
+        const T = g.touch,
+          near = goal.kind === 'core' ? 34 : Math.max(16, want * 0.45);
+        hop -= dt;
+        if (fight && d < near && out <= 0) out = 1.1;
+        out -= dt;
+        const flee = out > 0,
+          face = flee ? { x: p.x + (p.x - goal.pos.x), y: p.y + 8, z: p.z + (p.z - goal.pos.z) } : look,
+          Yaw = flee ? wrap(Math.atan2(-(face.x - p.x), -(face.z - p.z)) - g.rig.yaw) : ey,
+          Pit = flee ? 0.1 - g.rig.pitch : ep;
+        T.fly.tilt.set(clamp(-Yaw * 2.2, -1, 1), clamp(-Pit * 3, -1, 1));
+        T.aim.tilt.set(0, 0);
+        T.state.fire = fire && !flee;
+        T.state.boost = boost && !flee;
+        const turned = Math.abs(ey) > 0.7;
+        // the Shard is only hard to hit while it falls, so it makes passes and never stands still
+        const least = st.trait === 'fall' ? 0.45 : 0;
+        g.helm.throttle(flee ? 0.8 : fight ? clamp((d - want * 0.9) / 30, least, 0.6) : goal.wait && d < want ? 0 : turned ? 0.25 : clamp(L / 26, 0.3, 1));
+        // swipes aside now and then in a fight, and whenever something is about to hit
+        const danger = o && o.life > 0 && !o.back && o.tti < 0.35;
+        if ((danger || (fight && hop <= 0)) && s.tricks > 0) {
+          hop = 2 + Math.random() * 2;
+          g.rollBuffer = 0;
+          g.helm.dodge(side, Math.random() * 0.8);
+        }
+      } else if (thumbs) {
         const T = g.touch,
           stick = v => (Math.abs(v) < 0.05 ? 0 : Math.sign(v) * (0.1 + 0.9 * Math.abs(v) ** (1 / 1.35)));
         T.fly.tilt.set(clamp(-stick(left), -1, 1), clamp(-stick(ahead), -1, 1));
