@@ -144,22 +144,17 @@ interface Cut {
   bottomV: number;
 }
 export class Falls {
-  /** The ones that run now. */
-  list: readonly Waterfall[];
-  private readonly every: readonly Waterfall[];
-  private readonly spray: THREE.InstancedBufferGeometry;
-  /** How many puffs of spray there are up to the end of each. */
-  private readonly puffs: number[] = [];
+  readonly list: readonly Waterfall[];
   private readonly cut = Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, -999, -999));
   private readonly shut: number[] = new Array(CUTS).fill(0);
   private readonly cuts: Cut[] = Array.from({ length: CUTS }, () => ({ held: false, topV: 0, bottomV: 0 }));
   private next = 0;
   /** The water itself, which is out of sight from under shut clouds. */
-  readonly sheets: THREE.Mesh;
+  readonly sheets: THREE.Object3D;
 
   /** `top` is the height of an island's surface. */
   constructor(scene: THREE.Scene, list: readonly Waterfall[], top: (isl: Island, x: number, z: number) => number) {
-    this.list = this.every = list;
+    this.list = list;
     const pos: number[] = [],
       uv: number[] = [],
       fall: number[] = [],
@@ -215,23 +210,15 @@ export class Falls {
       };
       for (let k = 0; k < 16; k++) puff(f.isl.base - CFG.seaY, 1);
       for (let h = 14 + rng() * 6; h < f.drop - 8; h += 9 + rng() * 5) puff(h, 0);
-      this.puffs.push(foot.length);
     }
     const quad = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2, 2) as unknown as THREE.InstancedBufferGeometry);
     quad.instanceCount = foot.length;
     quad.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
     quad.setAttribute('aFoot', new THREE.InstancedBufferAttribute(new Float32Array(foot), 1));
-    this.spray = quad;
     const spray = new THREE.Mesh(quad, sprayMaterial());
     spray.frustumCulled = false;
     spray.renderOrder = 2;
     scene.add(spray);
-  }
-  /** Lets only the first `n` of them run. */
-  few(n: number) {
-    this.list = this.every.slice(0, n);
-    this.sheets.geometry.setDrawRange(0, n * (RIVER.rows + DROP_ROWS) * (ACROSS - 1) * 6);
-    this.spray.instanceCount = n ? this.puffs[n - 1] : 0;
   }
   /** The waterfall whose water is at a point, if there is one. */
   at(p: THREE.Vector3, pad = 0): Waterfall | null {

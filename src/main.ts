@@ -4766,12 +4766,12 @@ export class GameManager {
     this.ringChain = this.ringT > 0 ? this.ringChain + 1 : 1;
     this.ringT = 9;
     const s = this.skiff;
-    this.addFlow(1.5, this.ringChain > 1 ? `SPEED RING x${this.ringChain}` : 'SPEED RING');
-    this.earn(250);
+    this.addFlow(2, this.ringChain > 1 ? `SPEED RING x${this.ringChain}` : 'SPEED RING');
+    this.earn(400);
     this.rig.shake(0.18);
     this.wave(s.pos, 0.5);
-    s.boost = Math.min(s.st.cell, s.boost + 0.45);
-    s.hull = Math.min(s.st.hull, s.hull + 10);
+    s.boost = Math.min(s.st.cell, s.boost + 0.6); // there are few of them, so each is worth going for
+    s.hull = Math.min(s.st.hull, s.hull + 16);
     s.kick(0.75);
     this.audio.chime(Math.min(this.ringChain - 1, 6));
     const c = Math.cos(r.yaw),

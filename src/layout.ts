@@ -56,10 +56,25 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
-/** The empty islands that hang in front of a portal from where you come in. At home they are put away, with whatever stands on them. */
-export const CALM = { gone: [9, 14] } as const;
-/** Pairs of islands with a ring hanging between them. Those of the first hang between the volcano and the other island, and
-    are turned to be flown through on the way round it. */
+/** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
+    the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
+export const GONE: readonly number[] = [9, 14];
+/** The speed rings between islands: one lap round the volcano, each in sight of the last, and two between the crystals in the sky. A ring means
+    something when it leads to the next one, and every pair of islands with a ring of its own was only a sky full of them. */
+export const LAP: readonly (readonly [number, number])[] = [
+  [1, 3],
+  [3, 5],
+  [5, 7],
+  [7, 8],
+  [6, 8],
+  [4, 6],
+  [2, 4],
+  [1, 2],
+  // sky
+  [10, 13],
+  [13, 12],
+];
+/** Pairs of islands with a way to fly between them, which the waterfalls stay out of. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 2],
   [1, 3],
