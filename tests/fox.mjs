@@ -194,7 +194,7 @@ const whole = async (browser, url) => {
     skiff.reveal(true);
     skiff.pos.copy(was);
     const at = (x, y, z) => st.rift.through(was.clone().copy(mid).add({ x, y, z }));
-    // skimming the arches takes you clear over it, and the grass is no way round it
+    // level with the tips of the tall stones you are clear over it, and the grass is no way round it
     const grass = game.world.ground(mid.x, mid.z, mid.y) - mid.y;
     out.over = !at(0, grass + 15, 0) && at(0, grass + 1.5, 0) && at(0, grass + 9, 0);
     out.any = at(6, 0, 0) && at(0, 6, 0) && at(0, 0, -6) && at(-4, -4, 3) && !at(0, 0, 14) && !at(12, 0, 0);
