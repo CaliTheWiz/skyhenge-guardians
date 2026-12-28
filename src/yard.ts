@@ -5,6 +5,7 @@ import { hash2, lerp, seeded } from './config';
 import { SURFACE, TIME } from './textures';
 import { Voxels, dressGeometry, glowOn } from './bake';
 import { GeoBatch } from './world';
+import { BOW } from './smooth';
 import type { Hull, HullMaterials, HullMotion, Part, Pod, RGB } from './types';
 
 export type Paint = (c: THREE.Color, i: number, j: number) => void;
@@ -124,6 +125,8 @@ export class Yard {
       b = { paint: batch(), gold: batch(), gem: batch(), film: batch(), glow: batch() };
     fill(b);
     for (const k of ['paint', 'gold', 'gem', 'film', 'glow'] as const) {
+      b[k].lit = k !== 'glow';
+      b[k].round = b[k].lit ? BOW : 0;
       const g = b[k].build(true);
       if (!g.attributes.position.count) continue;
       const m = new THREE.Mesh(g, this.mats[k]);

@@ -13,6 +13,7 @@ import { carveGeometry } from './bake';
 import { patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
+import { BOW } from './smooth';
 import type { VFXPool, WorldBuilder } from './world';
 import type { Barrel, Charge, Shell } from './types';
 
@@ -203,6 +204,8 @@ export class Pickups {
   readonly charges: Charge[];
   readonly barrels: Barrel[] = [];
   readonly shells: Shell[] = [];
+  /** Someone is in the lava tunnel, so what stands in there is there. */
+  private below = false;
 
   constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool) {
     this.fx = fx;
@@ -210,10 +213,13 @@ export class Pickups {
       batch = () => {
         const b = new GeoBatch(rng, 0.42);
         b.patina = true;
+        b.round = BOW;
         return b;
       },
-      jars = BARRELS.reduce((n, b) => n + b[3], 0),
-      spots = CHARGES.length + SHELLS.length + 1,
+      { jars: deepJars, shell: deepShell } = world.cave!,
+      jars = BARRELS.reduce((n, b) => n + b[3], 0) + deepJars.length,
+      domes = SHELLS.length + 1,
+      spots = CHARGES.length + domes + 1,
       stone = patinaMaterial('stone', {}, { wear: 1, dirt: 0.8 }, null, 'prop'),
       ether = etherMaterial(),
       glow = new THREE.MeshBasicMaterial({ fog: false }),
@@ -263,7 +269,7 @@ export class Pickups {
     plate.add(box(0.62, 0.62, 0.1), M(0, 0, 0.33), STONES[0], { rough: 0.03 });
     plate.add(cyl(0.1, 0.17, 0.16, 4), M(0, 0, 0.42, Math.PI / 2, 0, 0), GOLD, { gold: 1 });
     for (const s of [-1, 1]) plate.add(box(0.5, 0.045, 0.06), M(0, s * 0.2, 0.38), GOLD, { gold: 1 });
-    const plates = new PropBatch(scene, carved(plate, 0.08, (x, y, z) => 0.55 - z * 1.6), stone, SHELLS.length * PLATES, lit);
+    const plates = new PropBatch(scene, carved(plate, 0.08, (x, y, z) => 0.55 - z * 1.6), stone, domes * PLATES, lit);
 
     // --- a jar: foot, shoulders, lid, ribs and handles, and the ether in its belly ---
     const jar = batch(),
@@ -287,24 +293,28 @@ export class Pickups {
     const cages = new PropBatch(scene, carved(jar, 0.05, (x, y) => 0.5 - Math.abs(y) * 0.35), stone, jars, lit),
       cores = new PropBatch(scene, spin(belly, 14), ether, jars, { data: { aEther: 3 } });
 
+    const stand = (p: THREE.Vector3, deep: boolean, r = rng) => {
+      const b: Barrel = { p, deep, alive: true, fuse: -1, cage: cages.add(), core: cores.add() };
+      b.cage.position.copy(p);
+      b.cage.rotation.set((r() - 0.5) * 0.16, r() * TAU, (r() - 0.5) * 0.16);
+      b.core.position.copy(p);
+      b.core.quaternion.copy(b.cage.quaternion);
+      b.core.data.aEther.set([1, 0.62 + r() * 0.38, 0]);
+      this.barrels.push(b);
+    };
     for (const [x, z, under, n] of BARRELS)
       for (let k = 0; k < n; k++) {
         const a = (k / n) * TAU + rng(),
           r = 2.2 + rng() * 1.2,
           px = x + Math.cos(a) * r,
-          pz = z + Math.sin(a) * r,
-          p = new THREE.Vector3(px, world.ground(px, pz, under) + 1.1, pz),
-          b: Barrel = { p, alive: true, fuse: -1, cage: cages.add(), core: cores.add() };
-        b.cage.position.copy(p);
-        b.cage.rotation.set((rng() - 0.5) * 0.16, rng() * TAU, (rng() - 0.5) * 0.16);
-        b.core.position.copy(p);
-        b.core.quaternion.copy(b.cage.quaternion);
-        b.core.data.aEther.set([1, 0.62 + rng() * 0.38, 0]);
-        this.barrels.push(b);
+          pz = z + Math.sin(a) * r;
+        stand(new THREE.Vector3(px, world.ground(px, pz, under) + 1.1, pz), false);
       }
-    for (const [x, z, under] of SHELLS) {
+    for (const p of deepJars) stand(p.clone(), true, seeded(516)); // its own numbers, so that nothing in the canyon turned when they came
+    const nests = SHELLS.map(([x, z, under]) => new THREE.Vector3(x, world.ground(x, z, under) + 1.4, z));
+    for (const p of [...nests, deepShell.clone()]) {
       const body = new THREE.Object3D(),
-        s: Shell = { p: new THREE.Vector3(x, world.ground(x, z, under) + 1.4, z), hp: CFG.shellHP, hit: 0, body, plates: [], left: PLATES };
+        s: Shell = { p, deep: !nests.includes(p), hp: CFG.shellHP, hit: 0, body, plates: [], left: PLATES };
       body.position.copy(s.p);
       body.rotation.y = rng() * TAU;
       ROWS.forEach(([n, el], r) => {
@@ -338,9 +348,11 @@ export class Pickups {
         });
       root.add(ring);
       root.position.copy(p);
+      const shell = this.shells[i - (at.length - this.shells.length)] ?? null;
       return {
         p,
-        shell: this.shells[i - (at.length - this.shells.length)] ?? null,
+        deep: shell?.deep ?? false,
+        shell,
         away: 0,
         open: 0,
         lift: 0,
@@ -383,6 +395,26 @@ export class Pickups {
       s.body.visible = true;
       for (const p of s.plates) p.visible = true;
     }
+    this.deepen(false);
+  }
+  /** Puts out what stands in the lava tunnel, whole, or takes it away. */
+  deepen(on: boolean) {
+    this.below = on;
+    for (const b of this.barrels)
+      if (b.deep) {
+        b.alive = b.cage.visible = b.core.visible = on;
+        b.fuse = -1;
+      }
+    for (const s of this.shells)
+      if (s.deep) {
+        s.hp = on ? CFG.shellHP : 0;
+        s.body.visible = on;
+      }
+    for (const c of this.charges)
+      if (c.deep) {
+        c.away = on ? 0 : 1;
+        c.root.visible = c.gem.visible = c.halo.visible = on;
+      }
   }
   /** Collected: the crystal goes to the ship, and the stones that circled it are flung wide. */
   take(c: Charge) {
@@ -409,12 +441,13 @@ export class Pickups {
         bare = 1 + (1 - s.left / PLATES) * 0.8;
       for (const p of s.plates) p.data.aRune.set([BLUE[0] * 1.3 * pulse * bare, BLUE[1] * 1.3 * pulse * bare, BLUE[2] * 1.3 * pulse * bare]);
     }
-    for (const c of this.charges) this.charge(c, dt, t, ship);
+    for (const c of this.charges) if (!c.deep || this.below) this.charge(c, dt, t, ship);
   }
   /** On the title screen, puts away any charge close to the camera, so that none hangs behind the game's name or the menu. */
   hush(eye: THREE.Vector3 | null) {
     if (!eye) return;
     for (const c of this.charges) {
+      if (c.deep) continue;
       const near = c.p.distanceToSquared(eye) < 45 * 45;
       if (near) c.root.visible = false;
       c.gem.visible = c.halo.visible = !near;
