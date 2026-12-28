@@ -2173,8 +2173,8 @@ export class GameManager {
     this.time = CFG.time;
     s.hull = s.st.hull;
     s.boost = s.st.cell;
-    // the first sight of the dragon in its chains, and what the run is about
-    this.hud.toast('*Break the crystals* to set it free');
+    // the first sight of the dragon in its chains, which speaks for itself, and what to do next
+    this.hud.toast('*Break the crystals* in the canyon');
     this.tipT = this.tipped.has(this.ship) ? 0 : 6;
     this.tipped.add(this.ship);
     this.belowSigns();
