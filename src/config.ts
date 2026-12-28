@@ -265,8 +265,10 @@ export const CFG = {
   slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
   slingLine: 6.5, // how long its two lines are
   // the Shard
-  pieceHome: 200, // how fast a piece it threw flies back to it
-  pieces: 8, // how many it can be seen to be missing at once
+  cutRange: 130, // how far off its gun finds something to aim at
+  cutOut: 60, // where a shot at nothing opens
+  cutWide: 5, // how close to what is aimed at a thing has to be to be cut as well
+  pieces: 8, // how many of its pieces are seen to be missing while it is out
   swirlReach: 10, // how far round it the storm of its own pieces cuts...
   swirlDmg: 4, // ...and what it does
   snapFrom: 0.4, // how far apart it must have come before shutting is a blow
@@ -274,9 +276,9 @@ export const CFG = {
   snapDmg: [3, 6], // and what it does, the same way
   snapPlunge: 1.6, // both, this many times over at the end of a plunge
   slim: 0.9, // metres a shot must come within to hit it fully apart, against 1.9 whole
-  riftTime: 1.05, // seconds the sky stays broken...
-  riftShut: 0.16, // ...the last of them slamming shut
-  riftWide: 15, // how far from the middle it reaches
+  splitFar: 150, // how far ahead its bomb cuts...
+  splitWide: 0.42, // ...how far round to either side, as a cosine...
+  splitTall: 9, // ...and how far above and below the line
   missiles: 8,
   missilesMore: 4, // seekers added by each charge
   // enemies that crystals call up
@@ -703,8 +705,8 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tip: ['Shard: hold one way to fall faster. Let go near enemies to snap shut', 'Shard: hold a key to fall faster. Let go near enemies to snap shut'],
     bars: [0.9, 0.38, 0.75],
     kit: [
-      ['Twin foxes', 'Throws two foxes of light that bite through enemies and run back'],
-      ['Pounce', 'Nine tails of light hold what is inside until a giant fox bites down'],
+      ['Broken air', 'Cuts that open right on what you aim at, through walls and past plates'],
+      ['Split', 'One cut across the whole sky ahead that hits everything along it'],
       ['Fly apart', 'Bursts into a storm of pieces that cuts what is near and sends shots back'],
       ['Plunge', 'Falls at the crosshair faster and faster, and snaps shut twice as hard'],
     ],
@@ -723,14 +725,14 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     driftGrip: 6,
     hull: 85,
     cell: 1.3,
-    gun: 'piece',
-    fireGap: 0.34,
-    overGap: 0.2,
-    reach: 0.6,
-    dmg: 1.65,
+    gun: 'cut',
+    fireGap: 0.09,
+    overGap: 0.055,
+    reach: 0,
+    dmg: 1.1,
     bolt: [1, 1],
-    bomb: 'rift',
-    bombName: 'Pounce',
+    bomb: 'split',
+    bombName: 'Split',
     bombCool: 14.5,
     trick: 'swirl',
     trickName: 'Fly apart',

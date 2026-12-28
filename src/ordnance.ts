@@ -4,10 +4,8 @@
 import * as THREE from 'three';
 import { CFG, PLANE, TAU, clamp, rand, smooth, wider } from './config';
 import { BlackHole, LittleSun } from './heavens';
-import { Foxfire, brush } from './foxfire';
-import { GreatFox } from './greatfox';
 import { Pickups } from './pickups';
-import { Meteor, SPLIT, Salvo } from './salvo';
+import { Meteor, Salvo } from './salvo';
 import type { Ribbons } from './salvo';
 import { ObjectPool, PropBatch } from './world';
 import { most, plain } from './upgrades';
@@ -26,7 +24,7 @@ export const BOMBS: Record<BombKind, { core: THREE.Color; spark: readonly [numbe
   sun: { core: new THREE.Color(4.4, 3.6, 1.5), spark: [4.2, 3, 1], light: 0xffe08a }, // Orrery: white gold
   storm: { core: new THREE.Color(1.3, 3.6, 0.7), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Dragonfly: green
   seam: { core: new THREE.Color(4.2, 0.9, 1.5), spark: [4, 0.8, 1.5], light: 0xff6a90 }, // Needle: ruby
-  rift: { core: new THREE.Color(1, 1, 1), spark: [2.5, 2.2, 2.7], light: 0xe8d8ff }, // Shard: white light, split
+  split: { core: new THREE.Color(1, 1, 1), spark: [2.5, 2.2, 2.7], light: 0xe8d8ff }, // Shard: white light, split
 };
 const _q = new THREE.Quaternion(),
   _z = new THREE.Vector3(0, 0, 1),
@@ -47,34 +45,6 @@ const DART = () => {
   g.setAttribute('position', new THREE.Float32BufferAttribute([nose, left, top, nose, top, right, nose, keel, left, nose, right, keel, top, left, keel, top, keel, right].flat(), 3));
   return g;
 };
-/** A bit of the Shard's broken sky: five uneven sides of dark glass you can see through, its edges in split light, so that it
-    shows against the sky and does not hide what is caught inside. */
-const BIT = () => {
-  const at: number[] = [],
-    tint: number[] = [],
-    far = [1.15, 0.7, 0.95, 0.6, 1],
-    corner = (i: number, r: number) => [Math.sin(((i % 5) / 5) * TAU + (i % 2) * 0.25) * far[i % 5] * r, Math.cos(((i % 5) / 5) * TAU) * far[i % 5] * r, 0],
-    tri = (a: number[], b: number[], c: number[], col: readonly number[], solid: number) => {
-      at.push(...a, ...b, ...c);
-      for (let i = 0; i < 3; i++) tint.push(...col, solid);
-    };
-  for (let i = 0; i < 5; i++) {
-    const hue = SPLIT[i % 3];
-    tri([0, 0, 0], corner(i, 0.965), corner(i + 1, 0.965), [0.05, 0.04, 0.08], 0.2);
-    tri(corner(i, 1), corner(i + 1, 1), corner(i, 0.965), hue, 1);
-    tri(corner(i, 0.965), corner(i + 1, 1), corner(i + 1, 0.965), hue, 1);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 4));
-  return g;
-};
-/** Which way each of the twelve bits lies from the middle: evenly all round. */
-const ROUND = Array.from({ length: 12 }, (_, i) => {
-  const y = 1 - (i + 0.5) / 6,
-    a = i * 2.39996;
-  return new THREE.Vector3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
-});
 /** The longest seam there can be: fully upgraded, with every charge in it. */
 const SEAM = most('seam') + CFG.seamMore * CFG.chargeMax;
 /** Seconds between two stitches of a seam going off: a long one runs faster. */
@@ -100,11 +70,6 @@ export class BombBay {
   private readonly hole: () => BlackHole;
   /** Lines of light, fire and lightning, for the three bombs that strike at once. */
   readonly salvo: Salvo;
-  /** The Ninetail's: jaws of light, nine tails of fire, and the great fox, which is made the first time the Shard is flown. */
-  readonly foxfire: Foxfire;
-  great: GreatFox | null = null;
-  /** Whether the bomb that breaks the air calls the great fox down. */
-  wild = false;
   private readonly meteors: Meteor[];
   private readonly meteor: () => Meteor;
   /** Parts of a burst that come a beat after it starts. */
@@ -131,13 +96,11 @@ export class BombBay {
       arcs = new PropBatch(scene, new THREE.TorusGeometry(1, 0.05, 6, 22, Math.PI), light(), size * 4, { tint: true, order: 2 });
     // and the two orbits it hangs inside: the bombs' own hoops, grown that big, would be as fat as tree trunks
     const orbits = new PropBatch(scene, new THREE.TorusGeometry(1, 0.012, 5, 56), light(), size * 2, { tint: true, order: 2 });
-    const bits = new PropBatch(scene, BIT(), new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide }), size * ROUND.length, { tint: true, order: 2 });
     this.sun = () => new LittleSun(scene, arcs, orbits, fx);
     this.hole = () => new BlackHole(scene, fx);
     this.suns = [this.sun()];
     this.holes = [this.hole()];
     this.salvo = new Salvo(scene, fx);
-    this.foxfire = new Foxfire(scene);
     this.meteor = () => new Meteor(scene);
     this.meteors = [this.meteor()];
     const prop = (batch: PropBatch, tint: THREE.Color) => {
@@ -166,7 +129,6 @@ export class BombBay {
       blown: 0,
       moons: Array.from({ length: CFG.chargeMax }, () => prop(cores, MOON)),
       bars: Array.from({ length: SEAM * 3 }, () => prop(bars, BOMBS.seam.core)),
-      bits: ROUND.map(() => prop(bits, BOMBS.rift.core)),
       sun: null,
       hole: null,
     }));
@@ -185,8 +147,6 @@ export class BombBay {
   reset() {
     this.due.length = 0;
     this.salvo.clear();
-    this.foxfire.clear();
-    this.great?.clear();
     for (const b of this.bombs.items) this.douse(b);
     for (const m of this.missiles.items) {
       this.spend(m);
@@ -250,7 +210,6 @@ export class BombBay {
   douse(b: Bomb, burst = false) {
     b.life = 0;
     for (const p of b.bars) p.visible = false;
-    for (const p of b.bits) p.visible = false;
     for (const m of b.moons) {
       if (burst && m.visible)
         for (let i = 0; i < 12; i++) {
@@ -309,38 +268,6 @@ export class BombBay {
       thread.scale.set(fat, fat, far);
     }
   }
-  /** Draws the Shard's bomb. In flight, five bits hop from place to place round nothing. Where it lands they are twelve, thrown
-      out to stand in a ball, and none of them stays put: each jumps every few hundredths of a second. Then all of them slam
-      into the middle. The picture inside the ball is cut up too, which is done in the grade pass (`bend` in main.ts). */
-  private riven(b: Bomb, at: THREE.Vector3) {
-    const open = b.well > 0,
-      t = CFG.riftTime - b.well,
-      R = this.up('gap') * wider(b.n),
-      fall = open ? smooth(CFG.riftShut, 0, b.well) ** 2 : 0,
-      grown = open ? 1 - (1 - clamp(t / 0.16, 0, 1)) ** 3 : smooth(0, 0.1, b.age) * (1 + b.n * 0.14);
-    if (this.wild) {
-      for (const p of b.bits) p.visible = false;
-      b.core.visible = !open;
-      b.core.position.copy(at);
-      b.core.scale.setScalar(grown * (0.85 + 0.12 * Math.sin(b.age * 40)));
-      return;
-    }
-    b.bits.forEach((p, i) => {
-      p.visible = open || i < 5;
-      if (!p.visible) return;
-      const beat = Math.floor((b.age + t) * (this.salvo.calm ? 2 : open ? 9 : 14) + i * 0.37), // no two jump at the same moment
-        h = (k: number) => (Math.sin(beat * 12.9898 + i * 78.233 + k * 37.719) * 43758.5453) % 1; // -1 to 1
-      if (open) {
-        const far = R * (0.62 + 0.3 * Math.abs(h(1))) * grown * (1 - fall);
-        p.position.set(h(2), h(3), h(4)).multiplyScalar(0.22).add(ROUND[i]).multiplyScalar(far).add(at);
-        p.scale.setScalar(R * (0.24 + 0.12 * Math.abs(h(5))) * grown * (1 - fall * 0.8));
-      } else {
-        p.position.set(h(2), h(3), h(4)).multiplyScalar(2.1 * grown).add(at);
-        p.scale.setScalar((1.1 + 0.7 * Math.abs(h(5))) * grown);
-      }
-      p.rotation.set(h(6) * 3 + b.age, h(7) * 3, h(8) * 3 + b.age * 2);
-    });
-  }
   /** One stitch going off: sparks race in along all four arms, then burst out along the line. */
   snap(p: THREE.Vector3, along: THREE.Vector3, big = 1) {
     const fx = this.fx,
@@ -397,23 +324,11 @@ export class BombBay {
         m.n = Math.min(m.n + 1, TRAIL);
       }
     });
-    this.foxfire.update(dt);
-    this.great?.update(dt);
     this.salvo.update(dt, r => this.trails(r));
     this.pickups.update(dt, t, ship);
   }
   /** The seekers' ribbons. One that has gone off is still reeled in from its far end. */
   private trails(r: Ribbons) {
-    this.foxfire.trails(r);
-    if (this.wild)
-      for (const b of this.bombs.items)
-        if (b.kind === 'rift' && b.life > 0 && b.well <= 0) {
-          // the fox's bomb in flight: a white pearl with all nine tails streaming off it
-          const p = b.core.position,
-            grown = smooth(0, 0.14, b.age) * (1 + b.n * 0.14);
-          _to.copy(b.v).normalize();
-          for (let i = 0; i < 9; i++) brush(r, p, _to, (7 + (i % 3) * 1.6) * grown, 0.95 * grown, (i / 9) * TAU + b.age * 5, b.age + i, [0.08 + (i / 8) * 1.5, 0.85 - (i / 8) * 0.65, 1.7 - (i / 8) * 0.75]);
-        }
     for (const m of this.missiles.items) {
       if (m.life <= 0) m.n = Math.max(0, m.n - 1);
       if (m.n < 2) continue;
@@ -433,7 +348,6 @@ export class BombBay {
       sun    a boiling ball inside two slow tilted orbits, throwing off spikes of light and loops of fire (heavens.ts)
       storm  no body at all: a knot of lightning that never holds still (salvo.ts)
       seam   a row of tall crosses standing in the air, laced together (`sewn`)
-      rift   five bits of glass that keep trading places, then the sky itself in pieces round what it hit (`riven`)
       Charges make each of them bigger, and each in its own way: more seekers in more rings, a boulder, a wider hole with a
       stream falling into it for each charge, a planet round the sun for each, a wider knot, and a longer, taller row. */
   private shape(b: Bomb, ahead: number, dt: number) {
@@ -446,10 +360,6 @@ export class BombBay {
     if (b.kind === 'seam') {
       this.sewn(b);
       if (b.pull < 0) fx.spark(p.x, p.y, p.z, 0, 0, 0, 0.2, 0.3, r, g, bl, 0, 0);
-      return;
-    }
-    if (b.kind === 'rift') {
-      this.riven(b, p);
       return;
     }
     if (b.kind === 'siege' && b.rock) {
@@ -529,24 +439,6 @@ export class BombBay {
   }
   /** Told each time a big bomb goes off again somewhere round where it landed. */
   onAfter: (p: THREE.Vector3, kind: BombKind) => void = () => {};
-  /** Gets the great fox ready. It costs as much to make as a ship, so nobody pays for it who never flies the Shard. */
-  tame(scene: THREE.Scene) {
-    if (this.great) return this.great;
-    this.great = new GreatFox(scene);
-    this.great.onCome = (at, facing, big) => {
-      this.salvo.tear(at, facing, 4.2 * big, 0, 0.55);
-      this.fx.flash(at.x, at.y, at.z, 5 * big, 0.2, 1.8, 1.1, 2.6);
-    };
-    return this.great;
-  }
-  /** The fox's bomb has landed: nine tails close round the place, and the great fox comes for what is in them. */
-  hunt(b: Bomb, eye: THREE.Vector3) {
-    const R = this.up('gap') * wider(b.n),
-      bite = CFG.riftTime - 0.04;
-    this.foxfire.bud(b.p, R, CFG.riftTime, CFG.riftShut);
-    const yaw = this.great?.call(b.p, eye, bite, R * 0.27) ?? 0;
-    this.later(bite - 0.22, () => this.foxfire.snap(b.p, yaw, R * 0.8, [1.2, 0.3, 1.9], 0.22, 0.6));
-  }
   /** `n` spots round a burst, one after another, on the ground if that is near and level with the burst if not. */
   private ring(p: THREE.Vector3, floor: number, far: number, n: number, gap: number, go: (at: THREE.Vector3) => void) {
     const low = p.y - floor < far * 1.3,
@@ -564,7 +456,6 @@ export class BombBay {
       well   nothing flies out. Everything falls in to a point, then two thin jets shoot up and down from it and slow cinders drift off
       sun    no fireball: it draws in, turns white and goes out in straight rays inside one flat ring, leaving embers
       storm  a forked bolt comes down out of the sky onto the spot, and its roots run out where it lands
-      rift   slams shut to a point: straight cuts right across the sky that split into their colours, and one torn hole
       swarm  if it hits before it opens, one cone of splinters
       With `n` charges in it, each does more of what it does: the ground erupts again in a ring round the crater, once for each;
       the jets go higher and a ring lets go for each; the planets go out in stars of their own; lightning strikes again round the
@@ -645,34 +536,6 @@ export class BombBay {
         const d = ball(_to),
           v = rand(30, 90) * big;
         fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.12, 0.3), rand(0.06, 0.14), r, g, b, 0, 7);
-      }
-      return;
-    }
-    if (kind === 'rift' && this.wild) {
-      // the jaws have shut: the tails fly open, and foxfire is thrown out and hangs there
-      fx.flash(p.x, p.y, p.z, 8 * big, 0.14, 2.1, 1.5, 2.7);
-      fx.shock(p.x, p.y, p.z, R * 1.5, 0.5, 1.5, 0.35, 1.9, false);
-      fx.light(p.x, p.y, p.z, 0xc08aff, 420, 0.6);
-      this.salvo.cleave(p, R * 0.8, 4 + n, 0.4);
-      for (let i = 0; i < 70 + n * 12; i++) {
-        const d = ball(_to),
-          v = rand(14, 62) * big,
-          k = i % 3;
-        fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.5, 1.2), rand(0.14, 0.34), k ? 0.2 + k * 1.1 : 2, k ? 1.6 - k * 0.65 : 1.8, 2.4, -3, 2.4);
-      }
-      return;
-    }
-    if (kind === 'rift') {
-      fx.flash(p.x, p.y, p.z, 5 * big, 0.12, 2.3, 2.1, 2.5);
-      this.salvo.cleave(p, R * 0.95, 9 + n * 2, 0.5);
-      this.salvo.tear(p, _side.set(0, 0, 1), R * 0.4, 0, 0.45);
-      for (let i = 0; i < 40 + n * 8; i++) {
-        // what was flung outward hangs, turning, and is drawn back in
-        const d = ball(_to),
-          v = rand(8, 26) * big,
-          [sr, sg, sb] = SPLIT[i % 3];
-        if (i % 3) fx.spark(p.x, p.y, p.z, d.x * v, d.y * v, d.z * v, rand(0.4, 0.9), rand(0.1, 0.24), sr * 1.4, sg * 1.4, sb * 1.4, 0, 3);
-        else fx.shard(p.x, p.y, p.z, d.x * v, d.y * v + 5, d.z * v, rand(0.8, 1.4), rand(0.4, 1), 0.1, 0.08, 0.14);
       }
       return;
     }

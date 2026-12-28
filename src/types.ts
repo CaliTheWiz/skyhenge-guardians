@@ -64,7 +64,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch' | 'piece';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch' | 'cut';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -72,7 +72,7 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam' | 'rift';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam' | 'split';
   readonly bombName: string;
   readonly bombCool: number;
   readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling' | 'swirl';
@@ -215,25 +215,17 @@ export interface SpringState {
 export interface PoolableEntity {
   life: number;
 }
-/** What a shot is drawn as: one for each cannon. */
-export type BoltLook = ChassisConfig['gun'] | 'kit';
 export interface Bolt extends PoolableEntity {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
   t: Target | null;
-  last: Target | null;
   dmg: number;
   w: number;
   l: number;
   /** Which cannon fired it; each has a shot of its own shape. */
   gun: ChassisConfig['gun'];
-  /** What it is drawn as. The Shard's two pieces fly as foxes. */
-  look: BoltLook;
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
-  /** A piece the Shard threw: how many more things it cuts through before it turns round, and whether it has. */
-  cuts: number;
-  back: boolean;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
@@ -263,8 +255,6 @@ export interface Bomb extends PoolableEntity {
   readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
-  /** The Shard's broken sky: the twelve jagged bits of it. The first few are also what flies there. */
-  readonly bits: readonly Prop[];
   /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
   sun: LittleSun | null;
   hole: BlackHole | null;

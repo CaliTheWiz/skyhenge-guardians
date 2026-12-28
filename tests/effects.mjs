@@ -46,7 +46,7 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     await fresh(ship);
     const gun = await page.evaluate(() => game.skiff.st.gun);
-    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch' || gun === 'piece') {
+    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch') {
       await page.evaluate(at => {
         const AT = eval(at),
           F = game.rig.sight();
@@ -56,6 +56,13 @@ export default async ({ browser, url }) => {
       await run(page, 3);
       await shot(page, `effects-${ship}-1-gun`);
       await page.evaluate(() => game.bolts.clear());
+    } else if (gun === 'cut') {
+      await page.evaluate(at => {
+        const AT = eval(at);
+        for (let i = 0; i < 5; i++) game.cuts.cut(game.skiff.muzzle[0], AT(22, (i - 2) * 4, 5), 1.5, game.camera.position);
+      }, AT);
+      await run(page, 2);
+      await shot(page, `effects-${ship}-1-gun`);
     } else {
       // the ray and the beam are lines, so each is laid across the view
       await page.evaluate(
@@ -81,6 +88,14 @@ export default async ({ browser, url }) => {
         delete game.sear;
         game.bay.salvo.beam.on = false;
       });
+    }
+    // the Shard's bomb isn't thrown: it is there at once, from side to side
+    if (await page.evaluate(() => game.skiff.st.bomb === 'split')) {
+      await page.evaluate(() => (delete game.stepBombs, game.splitSky(game.rig.sight(), 0)));
+      await run(page, 20);
+      check(await page.evaluate(() => game.sky.t < 0.6), 'the Shard: its bomb cuts the sky and the picture');
+      await shot(page, `effects-${ship}-2-bomb`);
+      continue;
     }
     // the Needle's bomb is a row, so it is laid across the view from far enough off to see it whole
     const seam = await page.evaluate(() => game.skiff.st.bomb === 'seam');
@@ -111,7 +126,7 @@ export default async ({ browser, url }) => {
       await shot(page, `effects-${ship}-2-bomb`);
       if (ship === 'phantom' || ship === 'orrery' || ship === 'shard') {
         await page.evaluate(() => {
-          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : b.kind === 'rift' ? 0.45 : 0.7), b.v.set(0, 0, 0));
+          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : 0.7), b.v.set(0, 0, 0));
         });
         await run(page, 12);
         await shot(page, `effects-${ship}-3-bomb-hanging`);
