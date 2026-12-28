@@ -1,0 +1,247 @@
+/* What a new save starts with, what beating the Void Titan wins, and Skyhenge as home: flying free, gongs, changing ships
+   and the doorways. With mouse and keys, thumbs and a controller. */
+import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
+
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
+/** Puts the ship somewhere, looking along `yaw`. */
+const place = (page, x, y, z, yaw = 0, speed = 0) =>
+  page.evaluate(
+    ([x, y, z, yaw, v]) => {
+      const { skiff: s, rig, inp } = game;
+      s.pos.set(x, y, z);
+      s.yaw = rig.yaw = inp.yaw = yaw;
+      rig.pitch = inp.pitch = 0;
+      s.vel.set(-Math.sin(yaw) * v, 0, -Math.cos(yaw) * v);
+      rig.snap = true;
+    },
+    [x, y, z, yaw, speed],
+  );
+const now = page =>
+  page.evaluate(() => ({
+    state: game.state,
+    stage: game.stage,
+    ship: game.ship,
+    home: game.home.on,
+    parked: game.home.stands.filter(s => s.hull).map(s => s.ship),
+    time: game.time,
+    walls: game.world.colliders.length,
+    goal: document.getElementById('goal').textContent,
+    launch: document.getElementById('launch').textContent,
+    off: document.getElementById('launch').disabled,
+    other: document.getElementById('other').hidden ? '' : document.getElementById('other').textContent,
+    kept: Object.fromEntries(['run', 'best', 'ghost-route', 'ship', 'levels'].map(k => [k, localStorage.getItem('skyhenge-' + k)])),
+  }));
+
+export default async ({ browser, url }) => {
+  /* ---- a new save ---- */
+  {
+    const { page, context, errors } = await openGame(browser, url, {
+      w: 960,
+      h: 540,
+      before: () => localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":[]}'),
+    });
+    await run(page, 5);
+    const locks = () => page.evaluate(() => [...document.querySelectorAll('.ship.locked')].map(e => e.dataset.k));
+    let s = await now(page);
+    check(s.ship === 'interceptor' && !s.off && (await locks()).length === 5 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
+    await page.click('.ship[data-k="phantom"]');
+    s = await now(page);
+    check(s.off && s.launch === 'Locked' && /Beat the Void Titan/.test(await page.textContent('#say')), 'a locked ship can be looked at, and says how it is won');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => (game.launch(), game.start(), game.goHome()));
+    await run(page, 2);
+    check((await now(page)).state === 'TITLE' && (await now(page)).kept.ship !== 'phantom', 'and it can not be flown or kept');
+    await shot(page, 'home-locked');
+    await page.keyboard.press('Digit1');
+    await page.click('#launch');
+    await run(page, 30);
+    check((await now(page)).state === 'PLAYING', 'the Arrow flies');
+    // the Titan falls
+    await page.evaluate(() => {
+      game.win();
+      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    });
+    const said = await page.textContent('#sSay');
+    check(/You won the Shadow, and Skyhenge is your home now/.test(said), 'beating the Void Titan wins the Shadow and a home: ' + said);
+    await shot(page, 'home-won');
+    check((await locks()).length === 5, 'the menu behind it is not redrawn yet');
+    await page.click('#fly');
+    await run(page, 30);
+    s = await now(page);
+    check(s.stage === 'home' && s.parked.length === 5 && !s.parked.includes('interceptor'), 'Fly home goes there, with every other ship on its stand');
+    await page.keyboard.press('Escape');
+    await page.click('#quit');
+    await run(page, 2);
+    s = await now(page);
+    check((await locks()).length === 0 && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship');
+    await page.reload();
+    await page.waitForFunction(() => window.game);
+    await run(page, 2);
+    check((await now(page)).launch === 'Fly home' && (await page.evaluate(() => game.locker.has('interceptor') && !game.locker.has('phantom'))), 'and so it does after the page is opened again, with the one skin that was won');
+    check(!errors.length, 'no errors' + errors);
+    await context.close();
+  }
+
+  /* ---- home ---- */
+  const { page, context, errors } = await openGame(browser, url, {
+    w: 960,
+    h: 540,
+    before: () => {
+      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}');
+      localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
+    },
+  });
+  await run(page, 5);
+  const before = await now(page);
+  check(before.launch === 'Continue' && before.other === 'Fly home', 'with a run kept, home is the small button');
+  await page.click('#other');
+  await run(page, 60);
+  let s = await now(page);
+  check(s.stage === 'home' && s.time === (await page.evaluate(() => (game.tick(1 / 60), game.time))), 'no clock runs at home');
+  check(await page.evaluate(() => ['top', 'score'].every(i => document.getElementById(i).offsetHeight === 0)), 'and none is shown');
+  const hurt = await page.evaluate(() => {
+    const k = game.skiff;
+    k.damage(9999, 1, 0);
+    game.tick(1 / 60);
+    return { hull: k.hull, of: k.st.hull, state: game.state };
+  });
+  check(hurt.hull === hurt.of && hurt.state === 'PLAYING', 'nothing hurts');
+  // gongs: guns, a bomb, and whole again
+  const guns = [];
+  for (const ship of SHIPS) {
+    if ((await now(page)).ship !== ship) {
+      const at = await page.evaluate(k => game.home.stands.find(q => q.ship === k).at.toArray(), ship);
+      await place(page, at[0], at[1], at[2] + 9, 0, 30);
+      await run(page, 45);
+    }
+    s = await now(page);
+    const seen = await page.evaluate(() => game.skiff.body.group.visible && game.skiff.body.group.parent === game.skiff.root);
+    check(s.ship === ship && seen && s.parked.length === 5 && !s.parked.includes(ship) && s.kept.ship === ship, `flying to the stand takes the ${ship}`);
+    const broke = await page.evaluate(() => {
+      const g = game.home.gongs[1],
+        k = game.skiff;
+      for (const q of game.home.gongs) game.home.hang(q);
+      let n = 0;
+      game.mouse = true;
+      while (g.alive && n++ < 240) {
+        k.pos.set(g.pos.x, g.pos.y, g.pos.z + 34);
+        k.vel.set(0, 0, 0);
+        game.rig.yaw = game.inp.yaw = game.rig.pitch = game.inp.pitch = 0;
+        game.tick(1 / 60);
+      }
+      game.mouse = false;
+      return g.alive ? 0 : n;
+    });
+    if (!broke) guns.push(ship);
+  }
+  check(!guns.length, 'every ship can break a gong with its gun ' + guns);
+  const bombed = await page.evaluate(() => {
+    const g = game.home.gongs.at(-1);
+    for (const q of game.home.gongs) game.home.hang(q);
+    game.blastHit(g, true, g.pos, 0, 0);
+    const once = g.alive;
+    game.blastHit(g, true, g.pos, 0, 4);
+    const gone = !g.alive;
+    for (let i = 0; i < 330; i++) game.tick(1 / 60);
+    return { once, gone, back: g.alive && g.hp === g.full };
+  });
+  check(bombed.once && bombed.gone && bombed.back, 'the great gong takes bombs, and grows back ' + JSON.stringify(bombed));
+  await place(page, 0, 14, 150, 0);
+  await run(page, 20);
+  await page.keyboard.press('KeyT');
+  check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
+  // the doorways
+  const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y + 7, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
+  for (const i of [1, 2, 3, 4, 5, 6]) {
+    await place(page, ...(await door(i)), 60);
+    let near = '';
+    await run(page, 3);
+    near = (await now(page)).goal;
+    await page.keyboard.down('KeyW');
+    await run(page, 70);
+    await page.keyboard.up('KeyW');
+    const side = await page.evaluate(n => (d => (game.skiff.pos.x - d.at.x) * d.nx + (game.skiff.pos.z - d.at.z) * d.nz)(game.home.doors[n]), i);
+    check(side > 0 && (await now(page)).stage === 'home' && /not open yet|Win every world/i.test(near), `shut doorway ${i} turns you back: "${near}"`);
+  }
+  await page.keyboard.press('Escape');
+  check(/lit doorway/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
+  await shot(page, 'home-paused');
+  await page.click('#resume');
+  await page.keyboard.press('KeyR');
+  await run(page, 2);
+  check((await page.evaluate(() => game.skiff.pos.z)) > 170 && (await now(page)).stage === 'home', 'R goes back to where you came in');
+  s = await now(page);
+  check(s.kept.run === before.kept.run && s.kept.best === before.kept.best && s.kept['ghost-route'] === before.kept['ghost-route'], 'the kept run, best time and ghost are left alone');
+  await page.evaluate(() => (game.locker.wear('orrery', 'relic'), game.goHome()));
+  await run(page, 20);
+  check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands[3].hull)), 'a parked ship wears its skin');
+  await place(page, ...(await door(0)), 60);
+  await run(page, 2);
+  const sign = (await now(page)).goal;
+  await page.keyboard.down('KeyW');
+  await run(page, 60);
+  await page.keyboard.up('KeyW');
+  s = await now(page);
+  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls && !s.parked.length, `the lit doorway starts a run ("${sign}")`);
+  check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('top')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
+  check(!errors.length, 'no errors ' + errors);
+  // a controller all the way: menu, home, doorway
+  const pad = await controller(page);
+  await page.evaluate(() => game.toTitle());
+  await pad({});
+  await run(page, 2);
+  await page.evaluate(() => localStorage.removeItem('skyhenge-run'));
+  await page.evaluate(() => game.toTitle());
+  for (let i = 0; i < 3 && (await now(page)).stage !== 'home'; i++) {
+    await pad({ b: [0] });
+    await run(page, 2);
+    await pad({});
+    await run(page, 40);
+  }
+  check((await now(page)).stage === 'home', 'a controller gets there from the menu');
+  await place(page, ...(await door(0)), 20);
+  await pad({ l: [0, -1] });
+  await run(page, 90);
+  await pad({});
+  check((await now(page)).stage === 'canyon', 'and flies through the doorway');
+  await context.close();
+
+  /* ---- thumbs ---- */
+  const phone = await openGame(browser, url, { w: 393, h: 660, phone: true, before: () => localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":["skyhenge"]}') }),
+    touch = await fingers(phone.page);
+  await run(phone.page, 5);
+  await phone.page.tap('#launch');
+  await run(phone.page, 60);
+  const p0 = await phone.page.evaluate(() => game.skiff.pos.z),
+    c = await phone.page.evaluate(() => (r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#stick .ring').getBoundingClientRect()));
+  await touch('touchStart', [[1, ...c]]);
+  await touch('touchMove', [[1, c[0], c[1] - 45]]);
+  await run(phone.page, 60);
+  await touch('touchEnd', []);
+  const p1 = await phone.page.evaluate(() => game.skiff.pos.z);
+  check((await now(phone.page)).stage === 'home' && p0 - p1 > 10, 'on a phone, the button and the stick work at home');
+  await shot(phone.page, 'home-phone');
+  check(!phone.errors.length, 'no errors on a phone ' + phone.errors);
+  await phone.context.close();
+
+  /* ---- the times, and starting with another ship ---- */
+  const last = await openGame(browser, url, {
+      w: 320,
+      h: 180,
+      before: () => {
+        if (localStorage.getItem('skyhenge-2-levels')) return;
+        localStorage.setItem('skyhenge-2-levels', JSON.stringify({ all: false, first: 'needle', beaten: [], times: {} }));
+        localStorage.setItem('skyhenge-slot', '2');
+      },
+    }),
+    p = last.page,
+    ships = () => p.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), SHIPS),
+    kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-2-levels')));
+  await run(p, 2);
+  check((await ships()) === 'needle', 'a save begun with another ship has that one only: ' + (await ships()));
+  await p.evaluate(() => (game.progress.beat('skyhenge', null), game.progress.beat('skyhenge', 200.123), game.progress.beat('skyhenge', 240)));
+  check((await kept()).times.skyhenge === 200.12, 'a level keeps its fastest full clear, and a continued run sets none');
+  check((await ships()) === SHIPS.join(), 'and winning it opens the ships');
+  check(!last.errors.length, 'no errors ' + last.errors);
+  await last.context.close();
+};

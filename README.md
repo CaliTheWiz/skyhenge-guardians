@@ -1,7 +1,8 @@
 # Skyhenge Guardians
 
-A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Start in a molten canyon under sealed
-clouds, break the crystals, free the Sky Dragon, then fight the Void Titan that chained it.
+A 3D arcade flying and shooting game that runs in the browser, on desktop and phones. Wake under a volcano, race out
+through its lava tunnels into a molten canyon under sealed clouds, break the crystals, free the Sky Dragon, then fight the Void
+Titan that chained it.
 Don't fly too low over the lava: it burns.
 
 **Play:** https://calithewiz.github.io/skyhenge-guardians/
@@ -15,6 +16,12 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the start menu picks
 the run up again. There are three saves, so people can share a device. They stay on that device, and clearing the browser's data
 clears them.
+
+## Win ships, and a home
+
+A new save starts with the Arrow. Beat the Void Titan to win more ships, and beat it in each ship to win that ship's skin. Winning also
+makes Skyhenge your home: no clock and nothing that hurts, gongs to practise on, your ships to swap between, and a doorway to each world. Only
+Skyhenge's own is open so far. A save from before this keeps every ship and skin.
 
 ## Play with a controller
 
@@ -87,8 +94,10 @@ Every push to `main` builds the game and updates the playable link.
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
+| `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
-| `src/story.ts` | The short intro before a first run |
+| `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
+| `src/home.ts` | Skyhenge as your home: the ships on their stands, the gongs and the doorways |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 

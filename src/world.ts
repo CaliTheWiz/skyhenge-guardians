@@ -27,10 +27,11 @@ import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
 import { Vents } from './vents';
 import { Curtain, banks, sill } from './edges';
+import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, ISLETS, KEEPER, LINKS, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -543,6 +544,12 @@ export class WorldBuilder {
   private readonly rimmed: { mesh: THREE.Object3D; x: number; z: number; r: number; lo: number; hi: number }[] = [];
   /** The volcanic chimneys under the wind columns. Unset while the map is laid out, so that nothing else on it moves. */
   airways: Vents | null = null;
+  /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
+  cave: Cave | null = null;
+  /** The part of the canyon's rock that fills the tunnel's mouth while nobody is in it, as corners and colours. */
+  readonly doorway: { pos: number[]; col: number[] } = { pos: [], col: [] };
+  /** Everything drawn that belongs to the world above and the canyon. */
+  readonly outside: THREE.Object3D[] = [];
   rings: EnergyRing[];
   /** Spots to leave clear: x, z, radius, and the height of the surface they are on. */
   keepouts: [number, number, number, number][];
@@ -599,6 +606,7 @@ export class WorldBuilder {
   readonly fog = new THREE.FogExp2(0x000000, 0.002);
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    const before = scene.children.length;
     this.rng = seeded(20417);
     this.colliders = [];
     this.trees = [];
@@ -672,7 +680,10 @@ export class WorldBuilder {
     this.vents();
     this.banners();
     this.wind();
-    const airways = new Vents(this.scene, this.drafts, (x, z) => this.floor(x, z), this.still.cliff, this.still.ruin);
+    const airways = new Vents(this.scene, this.drafts, (x, z) => this.floor(x, z), this.still.cliff, this.still.ruin),
+      mine = scene.children.length,
+      cave = new Cave(this),
+      made = new Set(scene.children.slice(mine));
     // whatever belongs to no island is the canyon's, and reads the canyon floor's map
     for (const k of ['turf', 'cliff', 'ruin', 'leaf'] as const) for (const g of this.still[k]) if (!g.attributes.aIsle) isleOf(g, this.islands.length);
     for (const g of this.still.ruin) if (!g.attributes.aLook) dressGeometry(g, { edge: 0.3, gold: g.userData.gold }); // banner poles
@@ -685,6 +696,8 @@ export class WorldBuilder {
     this.dust();
     this.birds();
     this.airways = airways;
+    this.cave = cave;
+    this.outside = scene.children.slice(before).filter(o => !made.has(o) && !(o instanceof THREE.Light));
   }
 
   /* ---- the solid shape of the world, shared by the meshes and the physics ---- */
@@ -719,6 +732,7 @@ export class WorldBuilder {
   }
   /** Height of the canyon floor, on the same triangles that are drawn, and of the chimneys on it. */
   floor(x: number, z: number) {
+    if (this.cave?.has(z)) return this.cave.floor(x, z);
     return Math.max(this.bedAt(x, z), CFG.lavaY, this.airways ? this.airways.height(x, z) : -Infinity);
   }
   /** How deep the lava is at a point: zero or less on dry rock, and deeper the further it is from any shore. */
@@ -745,6 +759,7 @@ export class WorldBuilder {
   /** The surface below a point: the highest one it is above, or has only just sunk into. Several can be stacked over the same spot. */
   ground(x: number, z: number, y: number) {
     let h = this.floor(x, z);
+    if (this.cave?.has(z)) return h;
     for (const isl of this.islands) {
       const dx = x - isl.x,
         dz = z - isl.z,
@@ -760,6 +775,7 @@ export class WorldBuilder {
   }
   /** The underside above a point, or Infinity under open sky. */
   roof(x: number, z: number, y: number) {
+    if (this.cave?.has(z)) return this.cave.roof(x, z);
     let h = Infinity;
     for (const isl of this.islands) {
       const dx = x - isl.x,
@@ -775,6 +791,7 @@ export class WorldBuilder {
   }
   /** True inside rock. */
   solid(x: number, y: number, z: number) {
+    if (this.cave?.has(z)) return this.cave.solid(x, y, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
     for (const isl of this.islands) {
       const dx = x - isl.x,
@@ -826,6 +843,7 @@ export class WorldBuilder {
   /** Strength of the rising air at a point, 0 to 1, fading at the column's edge and top. Below the clouds it is a vent's, and
       blows once that vent is open; above them it is wind, and waits for the clouds. */
   draftAt(x: number, y: number, z: number) {
+    if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i];
       if (y < d.y0 || y > d.y1) continue;
@@ -837,6 +855,7 @@ export class WorldBuilder {
   }
   /** The open vent whose rising air a point is in or right beside, below the clouds. */
   ventAt(x: number, y: number, z: number) {
+    if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
     if (!this.airways || y > CFG.seaY) return null;
     return this.airways.list.find(v => v.blow > 0.35 && y > v.y - 2 && len(x - v.x, z - v.z) < v.r * 1.5) ?? null;
   }
@@ -897,8 +916,31 @@ export class WorldBuilder {
         for (const [ix, iz, r] of ISLETS) h = lerp(h, CFG.lavaY + 4, smooth(r + 7, r - 2, len(x - ix, z - iz) + (fbm(x * 0.09, z * 0.09 + 3) - 0.5) * 9));
         for (const l of this.lanes) h = lerp(h, l[3], this.inLane(l, x, z));
         const r = out + (fbm(x * 0.02, z * 0.02 + 8) - 0.5) * 90;
-        this.bed[j * n + i] = Math.min(lerp(h, rim, smooth(CFG.bounds - 25, CFG.bounds + 85, r)), rim);
+        h = Math.min(lerp(h, rim, smooth(CFG.bounds - 25, CFG.bounds + 85, r)), rim);
+        // lava runs out of the tunnel's mouth, and the wall stands straight up over it
+        if (z < MOUTH.z) h = Math.min(h, lerp(h, CFG.lavaY - 2.5, smooth(MOUTH.w + 16, MOUTH.w + 4, Math.abs(x - MOUTH.x)) * smooth(MOUTH.z - 110, MOUTH.z - 60, z)));
+        this.bed[j * n + i] = h;
       }
+  }
+  /** Splits a piece of the wall until its parts lie inside or outside the tunnel's mouth, and keeps the two apart. */
+  private cut(b: GeoBatch, u: THREE.Vector3, v: THREE.Vector3, w: THREE.Vector3, c: THREE.Color, deep: number) {
+    if (deep) {
+      const p = u.clone().add(v).multiplyScalar(0.5),
+        q = v.clone().add(w).multiplyScalar(0.5),
+        r = w.clone().add(u).multiplyScalar(0.5);
+      this.cut(b, u, p, r, c, deep - 1);
+      this.cut(b, p, v, q, c, deep - 1);
+      this.cut(b, r, q, w, c, deep - 1);
+      this.cut(b, p, q, r, c, deep - 1);
+      return;
+    }
+    const x = (u.x + v.x + w.x) / 3 - MOUTH.x,
+      y = (u.y + v.y + w.y) / 3 - MOUTH.y;
+    if ((Math.abs(x) / (MOUTH.w + 1)) ** 2.5 + (Math.abs(y) / (MOUTH.h + 1)) ** 2.5 > 1) return b.tri(u, v, w, c);
+    for (const p of [u, v, w]) {
+      this.doorway.pos.push(p.x, p.y, p.z);
+      this.doorway.col.push(c.r, c.g, c.b);
+    }
   }
   /** The canyon floor, its rivers, freestanding rock towers, and the pillars that hold up the shelves. */
   canyon() {
@@ -935,7 +977,8 @@ export class WorldBuilder {
           c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);
           c.lerp(scorched, smooth(CFG.lavaY + 9, CFG.lavaY, y) * 0.75);
           c.multiplyScalar(1 + (rng() - 0.5) * 0.2);
-          ground.tri(u, v, w, c);
+          if (Math.abs(y + 100) < 40 && Math.max(u.z, v.z, w.z) > MOUTH.z && Math.min(u.z, v.z, w.z) < MOUTH.z && Math.abs(u.x - MOUTH.x) < MOUTH.w + 12) this.cut(ground, u, v, w, c, 4);
+          else ground.tri(u, v, w, c);
         }
       }
     this.still.cliff.push(ground.build());
@@ -2031,7 +2074,10 @@ export class WorldBuilder {
         },
         4,
       );
-    this.scene.add(...heaps);
+    // under one roof, so that the lava tunnel can switch all of it off while each part still comes and goes by itself
+    const shore = new THREE.Group();
+    this.scene.add(shore);
+    shore.add(...heaps);
     // the sill never rises out of the cloud layer, and from the canyon its walls hide the foot of every bank
     for (const mesh of heaps) {
       const { center: c, radius } = mesh.boundingSphere!,
@@ -2039,7 +2085,7 @@ export class WorldBuilder {
         low = c.y < CFG.seaY - 10;
       if (low || far) this.rimmed.push({ mesh, x: c.x, z: c.z, r: radius, lo: low ? CFG.lavaY : CFG.seaY + 14, hi: low ? CFG.seaY - 14 : CFG.ceiling });
     }
-    this.curtain = new Curtain(this.scene, (x, z) => this.floor(x, z));
+    this.curtain = new Curtain(shore, (x, z) => this.floor(x, z));
   }
   waterfalls() {
     // the sheets of water are drawn in elements.ts. These draws are what the old spray took from the shared generator

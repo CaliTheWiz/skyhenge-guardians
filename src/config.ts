@@ -736,3 +736,5 @@ export const noise2 = (x: number, y: number) => {
 };
 export const fbm = (x: number, y: number) =>
   noise2(x, y) * 0.57 + noise2(x * 2.1 + 7, y * 2.1 + 3) * 0.29 + noise2(x * 4.3 + 1, y * 4.3 + 9) * 0.14;
+/** The ships, in the order they stand on the menu. */
+export const CHASSIS_IDS: readonly ChassisId[] = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];

@@ -85,7 +85,7 @@ const ROUND = 160, // steps round the rim
 export class Curtain {
   private readonly parts: THREE.Mesh[] = [];
 
-  constructor(scene: THREE.Scene, floor: Floor) {
+  constructor(parent: THREE.Object3D, floor: Floor) {
     // how far out the wall is at each row's height, evened out round the ring so that it hangs in folds and not in spikes
     const reach = ROWS.map(([y, out]) => {
         const raw = Array.from({ length: ROUND }, (_, i) => {
@@ -124,7 +124,7 @@ export class Curtain {
       g.boundingSphere!.radius += 6;
       const m = new THREE.Mesh(g, mat);
       m.renderOrder = -1; // behind everything else that can be seen through
-      scene.add(m);
+      parent.add(m);
       this.parts.push(m);
     }
   }
