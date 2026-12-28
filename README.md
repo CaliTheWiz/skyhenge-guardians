@@ -22,7 +22,8 @@ clears them.
 
 A new save starts with the Arrow. Beat the Void Titan to win more ships, and beat it in each ship to win that ship's skin. Winning also
 makes Skyhenge your home: no clock and nothing that hurts, gongs to practise on, your ships to swap between, and a doorway to each world. Only
-Skyhenge's own is open so far. A save from before this keeps every ship and skin.
+Skyhenge's own is open so far. From then on the pause menu can fly you home from the middle of a level, and the doorway takes you back to
+that run. A save from before this keeps every ship and skin.
 
 ## Runes and upgrades
 

@@ -3270,6 +3270,10 @@ body.ready #fail.on {
 }
 /* the shortest screens: a message has one line's height between the hull and the thumb buttons */
 @media (max-height: 420px) and (orientation: landscape) {
+  /* all five buttons of a lost run fit in one row, and the line above already says where you were */
+  #carry span {
+    display: none;
+  }
   #toast {
     top: calc(74px + var(--t));
     padding-block: 2px;

@@ -320,17 +320,17 @@ async function runes(browser, url) {
   check((await t.page.evaluate(() => game.state)) === 'PLAYING' && !t.errors.length, 'and Done flies on ' + t.errors);
   // from the menu's ship page, with a thumb and then with keys
   const { page: m } = t,
-    up = () => m.evaluate(() => [document.getElementById('forge').classList.contains('on'), document.getElementById('title').classList.contains('on'), game.shop.runes, game.menu.page].join());
+    seen = () => m.evaluate(() => [document.getElementById('forge').classList.contains('on'), document.getElementById('title').classList.contains('on'), game.shop.runes, game.menu.page].join());
   await hangar(m);
   await m.tap('#toForge');
-  check((await up()) === 'true,false,65,hangar', 'the ship page has a button to it');
+  check((await seen()) === 'true,false,65,hangar', 'the ship page has a button to it');
   await m.tap('.up[data-id="twin"]');
   await m.tap('#forgeBack');
-  check((await up()) === 'false,true,40,hangar', 'which buys, and comes back to the ship page');
+  check((await seen()) === 'false,true,40,hangar', 'which buys, and comes back to the ship page');
   await m.keyboard.press('Enter');
   await m.keyboard.press('ArrowRight');
   await m.keyboard.press('Escape');
-  check((await up()) === 'false,true,40,hangar', 'keys open it from there, and Escape shuts only that');
+  check((await seen()) === 'false,true,40,hangar', 'keys open it from there, and Escape shuts only that');
   await m.evaluate(() => game.menu.hangar(2, true));
   check(!(await m.isVisible('#toForge')), 'a new game has none, as it has nothing to spend');
   await m.evaluate(() => {
