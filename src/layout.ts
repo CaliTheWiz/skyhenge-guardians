@@ -58,6 +58,12 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
+/** Where the freed Dragon lies down on the islands: level ground between the old stones, which way its body points, and how far
+    round it curls its neck and tail, asleep: as far as the stones leave room for. No tree is planted there. */
+export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl: number])[] = [
+  [-2, 170, 0.26, 1.5],
+  [103.3, -172.7, 2.62, 0.6],
+];
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
