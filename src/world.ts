@@ -31,7 +31,7 @@ import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -39,6 +39,7 @@ import type {
   Collider,
   Draft,
   EnergyRing,
+  Hoop,
   Island,
   LaserGate,
   Part,
@@ -1543,6 +1544,13 @@ export class WorldBuilder {
     const a0 = [2.45, 2.7, 2.2, 0.3, 2.9, -0.2, 1.5, 0.4, 0][i] ?? rng() * TAU,
       rad = isl.R * (big ? 0.66 : 0.56),
       n = big ? 9 : sky ? (isl.R > 28 ? 5 : 3) : 6;
+    // what stands in the way of a portal is thrown away. It is made first all the same: the rest of the map is dealt from the
+    // same numbers, and must not move with it
+    const spare = new GeoBatch(this.rng),
+      dark = new GeoBatch(this.rng),
+      shut: Collider[] = [],
+      felled: Tree[] = [];
+    let gone = 0;
     let prev = null;
     for (let k = 0; k < n; k++) {
       const a = a0 + (k - n / 2) * (big ? 0.2 : 0.3),
@@ -1553,12 +1561,14 @@ export class WorldBuilder {
         continue;
       }
       const broken = rng() < 0.42,
-        topY = this.column(b, x, z, broken ? 2.5 + rng() * 4 : 9, 0.95, broken);
+        off = this.inTheWay(i, x, z, 2.5),
+        topY = this.column(off ? spare : b, x, z, broken ? 2.5 + rng() * 4 : 9, 0.95, broken);
+      if (off) shut.push(this.colliders[this.colliders.length - 1]);
       if (prev && !broken && Math.abs(topY - prev[1]) < 2.4) {
         const dx = x - prev[0],
           dz = z - prev[2],
           L = len(dx, dz);
-        b.add(
+        (off || this.inTheWay(i, prev[0], prev[2], 2.5) ? spare : b).add(
           box(L + 1.6, 1.3, 2.1),
           M(
             (x + prev[0]) / 2,
@@ -1576,12 +1586,18 @@ export class WorldBuilder {
     }
     for (let k = 0, m = big ? 5 : i === 1 ? 1 : sky ? (isl.R > 28 ? 6 : 2) : 3; k < m; k++) {
       const s = this.spot(isl, big ? 0.42 : 0.34, 0.8, sky ? 1 : 3);
-      if (s)
-        this.monolith(b, g, s[0], s[1], sky ? 15 + rng() * (isl.R > 28 ? 22 : 11) : 9 + rng() * 7, 2 + rng() * 0.6, sky || shelf); // the sky islands carry the tall dark spires
+      if (!s) continue;
+      const off = this.inTheWay(i, s[0], s[1], 3.5);
+      this.monolith(off ? spare : b, off ? dark : g, s[0], s[1], sky ? 15 + rng() * (isl.R > 28 ? 22 : 11) : 9 + rng() * 7, 2 + rng() * 0.6, sky || shelf); // the sky islands carry the tall dark spires
+      if (off) shut.push(this.colliders[this.colliders.length - 1]);
+      if (off) gone++;
     }
     for (let k = 0, m = big ? 26 : shelf ? 0 : sky ? 4 : 13; k < m; k++) {
       const s = this.spot(isl, 0.5, 0.9, -2.6);
-      if (s) this.cypress(leaf, s[0], s[1], 6 + rng() * 6.5);
+      if (!s) continue;
+      const off = this.inTheWay(i, s[0], s[1], 2);
+      this.cypress(off ? spare : leaf, s[0], s[1], 6 + rng() * 6.5);
+      if (off) felled.push(this.trees[this.trees.length - 1]);
     }
     for (let k = 0, m = big ? 44 : sky ? 7 : 20; k < m; k++) {
       const a = rng() * TAU,
@@ -1596,9 +1612,39 @@ export class WorldBuilder {
         { rough: 0.2, ao: 0.2, moss: 0.6 },
       );
     }
+    for (const c of shut) this.colliders.splice(this.colliders.indexOf(c), 1);
+    for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
+    if (gone && i) this.flank(isl, i, b, g, gone, sky);
     this.still.ruin.push(b.build());
     if (leaf.pos.length) this.still.leaf.push(leaf.build());
     if (g.pos.length) this.still.glyph.push(g.build());
+  }
+  /** Whether something this wide would stand in the way of island `i`'s portal, from either side of it, or in its ring. */
+  private inTheWay(i: number, x: number, z: number, r: number) {
+    const p = PORTALS.find(q => q.isle === i);
+    if (!p) return false;
+    const isl = this.islands[i],
+      a = i ? Math.atan2(PORCH.x - isl.x, PORCH.z - isl.z) : 0,
+      dx = x - isl.x,
+      dz = z - (i ? isl.z : this.gate.z),
+      side = Math.abs(dx * Math.sin(a) + dz * Math.cos(a)),
+      across = Math.abs(dx * Math.cos(a) - dz * Math.sin(a));
+    return across < 17 * p.size + r || (side < 5.5 * p.size + r && across < 24 * p.size + r);
+  }
+  /** The tall stones that stood in a portal's way, set up again on either side of its back. */
+  private flank(isl: Island, i: number, b: GeoBatch, g: GeoBatch, count: number, sky: boolean) {
+    const own = [this.rng, b.rng, g.rng] as const,
+      rng = (this.rng = b.rng = g.rng = seeded(700 + i)),
+      back = Math.atan2(isl.z - PORCH.z, isl.x - PORCH.x);
+    for (const [turn, far] of [[1.1, 0.84], [-1.1, 0.84], [0.85, 0.86], [-0.85, 0.86], [1.25, 0.68], [-1.25, 0.68]]) {
+      const x = isl.x + Math.cos(back + turn) * isl.R * far,
+        z = isl.z + Math.sin(back + turn) * isl.R * far,
+        y = this.lay(x, z);
+      if (!count || this.inTheWay(i, x, z, 2.5) || this.colliders.some(c => Math.abs(c.low - y) < 26 && len(c.x - x, c.z - z) < c.r + 5)) continue;
+      this.monolith(b, g, x, z, sky ? 15 + rng() * 11 : 9 + rng() * 7, 2 + rng() * 0.4, sky);
+      count--;
+    }
+    [this.rng, b.rng, g.rng] = own;
   }
   /** A worn kerb of carved blocks around the mouth of the shaft. */
   shaftRim(b: GeoBatch, g: GeoBatch, isl: Island) {
@@ -1620,6 +1666,8 @@ export class WorldBuilder {
   }
   /** Planned with the other rings, then lifted to its height once the ground under it is known. */
   gateRing!: EnergyRing;
+  /** The great rings you can fly into, the Sun Gate first: where, which way each faces, and its size beside the Sun Gate. */
+  readonly hoops: Hoop[] = [];
   sunGate(b: GeoBatch, g: GeoBatch) {
     // the landmark: a colossal broken ring you can fly through
     const R = 21,
@@ -1627,6 +1675,7 @@ export class WorldBuilder {
       z = 3,
       n = 30;
     this.gate = { x: 0, y: cy, z };
+    this.hoops.push({ x: 0, y: cy, z, nx: 0, nz: 1, size: 1 });
     for (let i = 0; i < n; i++) {
       if (i >= 5 && i <= 9) continue; // the missing crown frames the Warden
       const a = ((i + 0.5) / n) * TAU,
@@ -1730,13 +1779,17 @@ export class WorldBuilder {
       });
     }
   }
-  /** Inside the stone of the Sun Gate's ring. `pad` narrows the test. */
+  /** Inside the stone of a great ring: the Sun Gate's, or one that stands only at home. `pad` narrows the test. */
   inGate(x: number, y: number, z: number, pad = 1.3) {
-    const G = this.gate;
-    if (Math.abs(z - G.z) > GATE.depth - pad) return false;
-    const dx = x - G.x,
-      dy = y - G.y;
-    return Math.abs(len(dx, dy) - GATE.R) < GATE.half - pad && !(dy > 0 && Math.abs(dx) < dy * GATE.crown);
+    for (const h of this.hoops) {
+      const dx = x - h.x,
+        dz = z - h.z,
+        dy = (y - h.y) / h.size,
+        across = (dx * h.nz - dz * h.nx) / h.size;
+      if (Math.abs(dx * h.nx + dz * h.nz) / h.size > GATE.depth - pad) continue;
+      if (Math.abs(len(across, dy) - GATE.R) < GATE.half - pad && !(dy > 0 && Math.abs(across) < dy * GATE.crown)) return true;
+    }
+    return false;
   }
   /** Each island gets a stream on whichever side is furthest from the flight lanes. */
   planFalls() {
@@ -2151,7 +2204,9 @@ export class WorldBuilder {
       this.on = isl;
       for (let n = 0; n < (i ? (isl.kind === 'mid' ? 2 : 1) : 4); n++) {
         const s = this.spot(isl, 0.45, 0.82, 0.4);
-        if (s) spots.push([s[0], s[1], this.rng() * TAU, this.lay(s[0], s[1])]);
+        if (!s) continue;
+        const turn = this.rng() * TAU;
+        if (!this.inTheWay(i, s[0], s[1], 2)) spots.push([s[0], s[1], turn, this.lay(s[0], s[1])]);
       }
     });
     this.on = null;

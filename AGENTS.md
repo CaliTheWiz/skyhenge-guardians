@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
-| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, shut doorways turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
@@ -251,7 +251,7 @@ told is out in about a minute and a half.
   second part, a run saved with seconds to go could never be finished.
 - **A run goes on in the ship it was flown in.** With another ship picked, the button starts a new run and says so, and the line over
   it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
-  instead, and a run starts at its doorway or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
+  instead, and a run starts at its portal or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
 - A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
 - **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time, and its own
   first time through the tunnel.
@@ -283,22 +283,27 @@ told is out in about a minute and a half.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
-  Going home keeps the run's place, just as quitting does, and the doorway then goes on with that run if you are in the ship it was
-  flown in. Without that, a trip to the forge would cost the run. In any other ship the doorway starts a new one, and Restart always does.
+  Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
+  flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
 - **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
-  felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over the eastern island is there for that.
+  felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over one of the back islands is there for that.
 - It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
 - **Fly to a ship to take it**, without stopping. The ships on the stands are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
-- **Each world has an island of its own at home, with a doorway on it** (`DOORS`): two standing stones and a lintel, with that world painted
-  in the opening. It is open, frozen over, or walled up while it is still to be made. Flying through one starts its level. Side by side
-  on one island they read as a menu; spread out, each is somewhere to fly to. The far ones are built larger, to be seen from where you come in.
-  They are only at home: archways in a run confused people. A shut one is solid. Unmade worlds have no name on screen.
-- **The highest island has the last doorway**, for the final boss: the void behind a barred wheel, with a stone over it for every world,
-  lit as each is won. So it can be seen from the start what it takes to open it.
+- **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
+  `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. What is behind each is painted in the
+  ring: an open one turns with light, the next ones are choked with sand or frozen over, and worlds still to be made are walled up
+  and have no name on screen. A shut one is solid. They are only at home: archways in a run confused people.
+- **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
+  where you come in. The highest island has the last one, for the final boss: the void behind a barred wheel, with a stone set in the ring for
+  every world, lit as each is won.
+- **Nothing stands in a portal's way, from in front or behind** (`inTheWay` in `src/world.ts`, `clear` in `src/pickups.ts`, and the `home` test).
+  Obelisks that did are set up on either side of it, in runs too, since the islands are the same ones. Columns, trees and banners there are left out. Jars,
+  shells and charges there are only put away at home.
+- A portal opens by itself once its level is in `LEVELS` and every level before it is won. `enter` in `src/main.ts` starts the level.
+- **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them by the eastern one, and what
+  there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - What you can do shows as one line at the top, only when you are near and facing it.
-- **The stands and gongs hang in the gap between the islands** so that ships, gongs and doorways are all in the first view.
-  On the lawn, trees and the obelisk hid them.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
 
