@@ -35,13 +35,13 @@ const BIG = 1.9, // how much larger it looks when it goes by before the race
   TAIL = { up: 0.95, hit: 1.2, stay: 2.1, end: 3.1 },
   CLAWS = { up: 1.05, shut: 1.3, stay: 2.1, end: 2.9 };
 
-/** A tapering tube through points. */
-function sweep(b: GeoBatch, pts: V3[], r: number[], n: number, colour: number, gold = 0) {
+/** A tapering tube through points. One that stays in a plane does not twist if it is told what stands square to that: `across`. */
+export function sweep(b: GeoBatch, pts: V3[], r: number[], n: number, colour: number, gold = 0, across: THREE.Vector3 | null = null) {
   const P = new THREE.CatmullRomCurve3(pts.map(p => V(...p))).getPoints(pts.length * 4),
     c = new THREE.Color(colour),
     rings = P.map((p, i) => {
       const t = P[Math.min(i + 1, P.length - 1)].clone().sub(P[Math.max(i - 1, 0)]).normalize(),
-        x = V().crossVectors(Math.abs(t.y) > 0.95 ? V(0, 0, 1) : V(0, 1, 0), t).normalize(),
+        x = across ?? V().crossVectors(Math.abs(t.y) > 0.95 ? V(0, 0, 1) : V(0, 1, 0), t).normalize(),
         y = V().crossVectors(t, x),
         f = (i / (P.length - 1)) * (r.length - 1),
         k = Math.min(f | 0, r.length - 2),

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { AGAIN, DROP, GATE, Gorge, IN, ROOF, START } from './gorge';
 import { Gale } from './gale';
+import { Hold } from './hold';
 import { Raiders, fill } from './raiders';
 import { Secrets } from './secrets';
 import { Sting } from './sting';
@@ -21,7 +22,7 @@ import type { Dart, Drop } from './gorge';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { SandMark } from './types';
 
-const SOUTH = 2000, // everything past this belongs to it
+const SOUTH = 900, // everything past this belongs to it, and the far end of the open ground behind the gate comes to within 500 m of it
   COUNT = 3.2, // seconds before the start: a lamp a second
   LINE_UP = 1.6, // and before those, to come to rest and for the raiders to come down beside you
   REACH = 7.2, // how near an arrow you have to pass
@@ -39,6 +40,7 @@ export class Sandhenge {
   readonly raiders: Raiders;
   readonly sting: Sting;
   readonly secrets: Secrets;
+  readonly hold: Hold;
   /** Looking round before the race, counting down, racing, or through the gate. */
   state: 'roam' | 'grid' | 'race' | 'done' = 'grid';
   /** Seconds since the ship came in over the desert. */
@@ -87,6 +89,7 @@ export class Sandhenge {
     this.raiders = new Raiders(g, world.scene, fx, audio);
     this.sting = new Sting(g, fx, audio);
     this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
+    this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: q.drop ? 'tooth' : 'door', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: q.drop ? 30 : 42, alive: false, sh: 0, hp: 1, hit: 0 }));
     // an arrow: three chevrons, one behind the other
     const bar = (k: 1 | -1, z: number) => [box(4.6, 0.75, 0.9), M(k * 1.55, 0, z + 0.95, 0, k * -0.72)] as const,
@@ -121,7 +124,7 @@ export class Sandhenge {
   }
   private readonly fell: Drop[] = [];
   get marks() {
-    return [...this.raiders.marks, ...this.stones];
+    return [...this.raiders.marks, ...this.stones, ...this.hold.marks];
   }
 
   /* ---------- the questions the world hands over ---------- */
@@ -157,6 +160,7 @@ export class Sandhenge {
     this.strata.sink(+again);
     this.wastes.reset();
     this.sting.reset();
+    this.hold.reset();
     this.strata.again.visible = false;
     this.stones.forEach(m => (m.hp = m.role === 'door' ? DOOR : 1));
     this.secrets.reset(again);
@@ -181,6 +185,7 @@ export class Sandhenge {
     this.on = this.gorge.root.visible = false;
     k.gild(false);
     this.raiders.end();
+    this.hold.end();
     for (const m of this.stones) m.alive = false;
     for (const d of this.darts) d.o.visible = false;
     for (const o of this.away) o.visible = true;
@@ -192,11 +197,12 @@ export class Sandhenge {
     if (this.state === 'roam') return this.since > 9 ? 'Fly into the gold ring to start the race' : ''; // after the message that says so
     if (this.state === 'grid') return 'Race the raiders to the gate';
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
-    return `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. Fly through the ring to race again`;
+    return `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : 'Fly through the ring to race again'}`;
   }
   strike(c: SandMark, dmg: number, game: GameManager) {
     const i = this.stones.indexOf(c),
       gem = this.strata.gems[i];
+    if (c.role === 'rose' || c.role === 'guard') return this.hold.strike(c, dmg, game);
     if (!gem) return this.raiders.strike(c, dmg, game);
     c.hit = gem.hit = 1;
     c.hp -= dmg;
@@ -270,6 +276,8 @@ export class Sandhenge {
     this.wastes.update(dt, this.fx.eye);
     this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s);
     this.see();
+    this.hold.update(dt, game, this.state === 'done');
+    if (this.state === 'done' && !this.hold.left) this.strata.again.visible = true;
     this.raiders.update(dt, game, this.state === 'race' || this.state === 'done', this.state === 'done');
     this.secrets.update(dt, game, this.state === 'roam');
     if (this.state === 'roam') this.sting.roam(dt, game);
@@ -306,7 +314,7 @@ export class Sandhenge {
       if (this.place < this.seen && this.t > 3) this.audio.overtake();
       this.seen = this.place;
       if (g.s >= GATE) this.arrive(game);
-    } else if (this.state === 'done' && Math.abs(g.s - AGAIN) < 5 && Math.hypot(g.a, g.b - 17) < 13) return game.goSand();
+    } else if (this.state === 'done' && this.strata.again.visible && Math.abs(g.s - AGAIN) < 5 && Math.hypot(g.a, g.b - 17) < 13) return game.goSand();
     // sand blowing off the walls and along the floor
     this.dustT += dt * 26;
     while (this.dustT > 1) {
@@ -540,7 +548,6 @@ export class Sandhenge {
     const s = game.skiff;
     this.state = 'done';
     this.place = 1 + this.raiders.list.filter(r => r.done && !r.wrecked).length;
-    this.strata.again.visible = true;
     this.raiders.calm();
     game.hud.call(`${ORDER[this.place - 1].toUpperCase()} PLACE`, this.place === 1 ? 'hot' : 'flow');
     if (this.place === 1) this.audio.fanfare();

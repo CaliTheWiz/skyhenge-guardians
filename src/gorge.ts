@@ -78,7 +78,7 @@ export const HULL = 1.7,
   AGAIN = 8872,
   /** As far back and as far on as anybody can go. Over the last stretch to either the wind blows against them. */
   FIRST = -1500,
-  LAST = 9350,
+  LAST = 9490,
   /** How high the desert lies, away from the line. */
   LAND = 58;
 /** Where there is rock overhead, and where the ground that falls in begins. */
@@ -391,6 +391,9 @@ export class Gorge {
     [-1330, 34, 42],
     [-1150, -40, 78],
     [-1078, -70, 30],
+    [8965, -112, 36],
+    [9100, 116, 36],
+    [9275, 0, 56],
   ];
   /** Whether a spot is in one of them. */
   taken(x: number, z: number, pad = 0) {
@@ -682,7 +685,7 @@ export class Gorge {
     return lerp(o[i], o[i + 1], f - i);
   }
   /** Height of the sand over the floor anywhere abreast of the main line: its bank, the stands there, and past them the desert, as drawn. */
-  private rise(c: Spot, s: number, a: number, x: number, z: number) {
+  rise(c: Spot, s: number, a: number, x: number, z: number) {
     const m = this.main,
       d = Math.abs(a) - c.w,
       up = m.bank(c, a);

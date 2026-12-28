@@ -561,10 +561,11 @@ export interface Gong {
   hp: number;
   hit: number;
 }
-/** What can be shot in the desert: a raider, one of a swarm, and the pink stones on a door and on teeth of the cavern's roof. */
+/** What can be shot in the desert: a raider, one of a swarm, the pink stones on a door and on teeth of the cavern's roof,
+    and a crystal and what guards it. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'raider' | 'mite' | 'door' | 'tooth';
+  readonly role: 'raider' | 'mite' | 'door' | 'tooth' | 'rose' | 'guard';
   readonly pos: THREE.Vector3;
   /** Which way it is going, so that shots can be led. */
   readonly vel: THREE.Vector3;

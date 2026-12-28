@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { FIRST, LAST, START } from './gorge';
+import { FIRST, GATE, LAST, START } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, voidMaterial } from './titan';
@@ -56,6 +56,8 @@ export class Raider {
   v = 0;
   hp = 0;
   left = 0;
+  /** How long it has been on its way up, once it is through the gate. */
+  away = 0;
   /** Seconds spinning, or below 0. */
   spinT = -1;
   wrecked = false;
@@ -297,7 +299,7 @@ export class Raiders {
       r.hp = RAIDER.hp;
       r.left = RAIDER.lives;
       r.spinT = r.slamT = -1;
-      r.done = r.lean = r.hit = 0;
+      r.done = r.lean = r.hit = r.away = 0;
       r.wrecked = false;
       r.slamRest = i < 3 ? 12.5 + i * 1.5 : 1e9; // he has enough to do as it is
       r.dropRest = i < 3 ? 16 + i * 1.8 : 1e9;
@@ -479,17 +481,20 @@ export class Raiders {
       }
     }
     r.s = Math.min(r.s + r.v * dt, LAST - 40 - r.i * 9);
+    // through the gate, and up into the storm: what is out there is not theirs to fight
+    if (r.s > GATE + 60) r.away += dt * 1.1;
     const at = r.mark.pos,
       wx = at.x,
       wy = at.y,
       wz = at.z;
-    g.place(r.s, r.a, r.b, at);
+    g.place(r.s, r.a, r.b + r.away * r.away * 22, at);
+    if (r.away > 2.6) r.mark.alive = false;
     if (dt > 0) r.mark.vel.set(at.x - wx, at.y - wy, at.z - wz).multiplyScalar(1 / dt);
     if (r.mark.vel.lengthSq() > 2e4) r.mark.vel.set(0, 0, 0);
     const o = r.root,
       q = g.at(r.s);
     o.position.copy(at);
-    o.visible = !r.wrecked && at.distanceToSquared(this.fx.eye) > 90;
+    o.visible = !r.wrecked && r.away < 2.6 && at.distanceToSquared(this.fx.eye) > 90;
     o.rotation.set(-Math.atan(q.slope) * 0.7 + r.hit * 0.1, (racing ? q.yaw : r.turn) + Math.PI - r.lean * 0.45 + (r.spinT >= 0 ? r.spinT * 11 : 0), r.lean + (r.spinT >= 0 ? r.spinT * 6 : 0));
     r.flame.material.uniforms.uK.value = racing ? (r.spinT >= 0 ? 0.15 : 0.9 + r.v / 90) : 0.5 + 0.3 * Math.sin(TIME.value * 9 + r.i * 2);
     r.flame.scale.z = racing ? 0.35 + r.v / 130 : this.loose ? 1 : 0.5;
