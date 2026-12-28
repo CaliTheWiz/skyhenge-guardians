@@ -382,11 +382,18 @@ export default async ({ browser, url }) => {
           k.tricks = 2;
           go(1);
           const hull = k.hull;
-          game.freeRoll();
+          // the last ship asks for it with a swipe on the Plane controls, which comes in by another way
+          if (ship === 'shard') {
+            game.setHelm('plane');
+            game.helm.throttle(1);
+            game.helm.dodge(1, 0);
+            go(1);
+          } else game.freeRoll();
           const took = !!g.thread;
           go(150, () => took && !g.thread);
           if (!took || g.along < w.s || k.hull < hull) bad.push(`${ship} ${took} ${(g.along - w.s) | 0}`);
         }
+        game.setHelm('classic');
         game.pick('interceptor', true);
         return bad;
       });
