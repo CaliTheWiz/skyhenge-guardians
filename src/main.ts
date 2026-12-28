@@ -522,6 +522,8 @@ export class GameManager {
   bombGap = 0;
   charges = 0;
   bombBuffer = 0;
+  /** The bomb is being aimed: it goes when the button is let go. */
+  bombHeld = false;
   greeted = false;
   /** What is hitting things right now came out of a bomb. */
   private bombing = false;
@@ -1318,7 +1320,7 @@ export class GameManager {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
-      if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.code === 'KeyF') this.holdBomb();
       if (e.code === 'KeyT') this.faceNext();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
@@ -1331,6 +1333,7 @@ export class GameManager {
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
+      if (e.code === 'KeyF') this.letBombGo();
     });
     // browsers only start audio inside a real gesture, and which event counts differs between iOS and Android: listen to all until one works
     const gestures: (keyof WindowEventMap)[] = ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click', 'keydown'],
@@ -1353,7 +1356,7 @@ export class GameManager {
       if (!this.fsm.inControl || inside(e, 'button')) return;
       this.holdMouse();
       if (e.button === 0) this.mouse = true;
-      if (e.button === 2) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.button === 2) this.holdBomb();
     });
     this.listenTo(window, 'mousemove', e => {
       this.cursor.x = (e.clientX / this.W) * 2 - 1;
@@ -1379,6 +1382,7 @@ export class GameManager {
     });
     this.listenTo(window, 'mouseup', e => {
       if (e.button === 0) this.mouse = false;
+      if (e.button === 2) this.letBombGo();
     });
     this.listenTo(window, 'contextmenu', e => {
       if (e.target === this.canvas || this.fsm.inControl) e.preventDefault(); // the right button is the bomb
@@ -1828,6 +1832,7 @@ export class GameManager {
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
     this.bombT = this.bombGap = this.bombBuffer = 0;
+    this.bombHeld = false;
     this.charges = 0;
     for (const c of this.world.colliders) c.nm = 0;
     this.crystals.reset();
@@ -2272,7 +2277,7 @@ export class GameManager {
     getEl('quit').textContent = c ? 'Save and quit' : 'Main menu';
     this.audio.suspend(true);
     this.keys.clear();
-    this.mouse = false;
+    this.mouse = this.bombHeld = false;
     getEl('resume').focus({ preventScroll: true });
   }
   resume() {
@@ -4006,6 +4011,15 @@ export class GameManager {
     this.rig.shake(0.05 + k * 0.16);
     this.audio.lance(k);
   }
+  /** The bomb button went down, on any controls. Nothing leaves the ship yet: until it comes up the player can turn the view. */
+  holdBomb() {
+    this.bombHeld = this.fsm.inControl;
+  }
+  /** And came up again, which throws it. A press that a pause or a restart came between is forgotten. */
+  letBombGo() {
+    if (this.bombHeld && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+    this.bombHeld = false;
+  }
   /* energy bomb: free on a cooldown. A throw takes every stored charge with it, each making it bigger, and with a charge in
      store there is no need to wait */
   bomb() {
@@ -4843,7 +4857,7 @@ export class GameManager {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
       this.inp.boost = false;
-      this.inp.fire = false;
+      this.inp.fire = this.bombHeld = false;
       this.inp.throttle = alive ? 1 : 0;
     }
     if (playing) {
@@ -5190,6 +5204,10 @@ export class GameManager {
       br: (v: boolean) => {
         for (const e of bombs) e.classList.toggle('ready', v);
       },
+      ba: (v: boolean) => {
+        el.ret.classList.toggle('bombing', v);
+        bombs[0].classList.toggle('down', v); // the thumb button lights up by itself
+      },
       gl: (v: number) => {
         const n = v % 100,
           k = n % 10,
@@ -5460,7 +5478,9 @@ export class GameManager {
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.st.trickCool) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
-        set('br', self.bombT <= 0 || self.charges > 0);
+        const ready = self.bombT <= 0 || self.charges > 0;
+        set('br', ready);
+        set('ba', self.bombHeld && ready && self.tunnel.may('bomb'));
         set('fl', self.flow);
         set('ov', self.over);
         set('fm', self.flow >= CFG.flowMax ? 40 : Math.round((self.flowPts % 1) * 40));
