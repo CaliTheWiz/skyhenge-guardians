@@ -40,7 +40,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
-| `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
+| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
@@ -60,7 +60,7 @@ decision, never who asked for it or what they said, here and in code comments, c
   shrunken picture looks hazy.
 - `node tests/speed.mjs` prints what each part of a run asks of a phone: triangles, draws and kilobytes sent. Run it before and after
   anything that adds scenery or effects.
-- `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, speed rings and wind columns, close up and
+- `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, and speed rings, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
   to show a change moving.
@@ -77,7 +77,8 @@ decision, never who asked for it or what they said, here and in code comments, c
   is measured.
 - `node tests/fly.mjs` films a ship flown through one fixed routine, from the game's camera or from beside or above it. How a
   hull moves can't be judged from a still picture.
-- `flight` lifts a ship 40 m before any check that swings it about at full speed, or it meets a pillar and the bounce reads as lost speed.
+- `flight` moves a ship to the longest open stretch of canyon (`open`) before any check that swings it about at full speed, or it meets a
+  pillar or the volcano and the bounce reads as lost speed.
 - Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
   paused; `fresh` in `tests/flight.mjs` shows the way round it.
 - Enemies wake 2.5 seconds into a run, and one stray shot knocks a coasting ship about. `flight` keeps them asleep while it
@@ -186,7 +187,7 @@ purpose:
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
   canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
   the last crystal or boss (see [Saves](#saves)).
-- **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [Volcanic vents](#volcanic-vents)).
+- **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [The volcano](#the-volcano)).
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
@@ -399,9 +400,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 
 ### Water, steam and the heat of the canyon
 
-- **Every waterfall falls all the way to the clouds.** The ones on the sky islands used to be 58 m long
-  whatever the island's height, so most ended well above them. None passes through an island on the way. One came down inside a wind column, so `waterfalls` in
-  `src/world.ts` turns a stream like that to the nearest clear side of its island. It does it there, not in `planFalls`,
+- **Every waterfall falls all the way to the clouds,** or to the side of the volcano. The ones on the sky islands used to be 58 m long
+  whatever the island's height, so most ended well above them. None passes through an island on the way. `waterfalls` in
+  `src/world.ts` turns a stream that would come down in the crater or in an opening to the nearest clear side of its island. It does it there, not in `planFalls`,
   because the keepouts in `planFalls` decide where the rest of the map goes.
 - The pattern on the water is laid out by how long it has been falling, not how far, so threads stretch as they speed up.
 - **A ship shelters the water under it.** That is what the gap is: it opens round the hull, drops away at the speed the water
@@ -411,7 +412,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **You must be able to see through all of it.** Close up the water thins to threads. A puff of steam or smoke thins to a
   fifth when it hangs between the lens and the ship, the target in the sights or the Sky Dragon, and all of them fade
   at the lens, so nothing ever turns the screen white. The drops on the lens keep to the edges and are off with reduced motion.
-- Plumes rise from the lava, clear of the roosts, ring lanes, wind columns, shelves, crystals, turrets and the middle of the
+- Plumes rise from the lava, clear of the roosts, ring lanes, the volcano, shelves, crystals, turrets and the middle of the
   canyon (`vents`). They do nothing to a ship: steam that hurt or pushed would be one more thing to learn next to the lava.
 - **The wake is ten points.** Each puff looks for the nearest stretch of it, moves aside, curls round it, and has a hole cut
   where the ship went. All of it is worked out on the GPU; the ship only writes its position.
@@ -437,23 +438,33 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - The heaps along the walls are skipped from above, where the cloud layer covers them. The banks are not skipped from below: their feet
   show over the walls from right under the clouds.
 
-### Volcanic vents
+### The volcano
 
-- **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the Dragon was free came out of
-  nowhere, and pale green air didn't belong over lava. Now each one has a stone chimney that is there from the start, stopped
-  with a plug, so you see early on that something is shut and learn later what opened it. All of it is in `src/vents.ts`.
-- **What you see says what it does.** Plugged: dark slabs with fire in the cracks, embers spat out of them, runes that smoulder
-  orange. Freeing the Dragon makes the plugs shake and groan; the vent it leaves over blows as it passes, and the rest follow, the
-  nearest first. Open: runes in the Dragon's green and a column of fire that cools to the same green where the wind takes over.
-- **They must not be taken for the steam and smoke**, which are only scenery. Those are soft puffs that drift. A vent has a stone
-  mouth, a straight column with threads winding up it, and reaches the clouds.
-- The column is laid over the picture as well as added to it. Light alone was lost against the lava behind it.
-- **Let go inside a vent and it holds you.** At full speed a ship crosses one in under half a second, which is too short to be
-  carried, so with the stick at rest a vent draws the ship to its middle (`ventAt`). Touch the stick and it is yours again. It is
-  the only thing that moves a ship with the stick at rest, and it never does so away from a vent.
-- The chimneys count as ground (`floor` in `src/world.ts`), so a ship rides up and over them instead of crashing into a wall. They are
-  added after the rest of the map is laid out, or everything on it would move.
-- Above the clouds the wind columns are as they were.
+- **One mountain says why there are islands over a lava canyon.** The two halves of the map were one above the other for no reason
+  anybody could see. Now a volcano stands in the middle and reaches from the lava to over the clouds: the islands are the top it blew off, the main
+  island is the floor of its crater, and the Sky Dragon was chained up at its foot to keep it quiet. Setting it free sets the volcano off.
+- **Its shape is plain numbers** (`src/peak.ts`), and everything asks there: what a ship hits, what a shot hits, where the Dragon may fly,
+  where the map has room. `src/volcano.ts` draws the same numbers. Never collide with anything but what is drawn.
+- **One way up, not six.** The middle vent replaces six vents in the lava and the wind columns over the clouds. A single big door in
+  the south face, where a run starts, is easier to remember than six chimneys, and it is the only place where the two halves meet.
+- **You see early that it is shut, and learn later what opens it.** The door is stopped with the plug the tunnel's vent has, dark slabs with
+  fire in the cracks. Freeing the Dragon makes it groan; the Dragon sweeps over it, the door blows, then the crater does.
+- **What you see says what it does.** Runes round an open door burn in the Dragon's green, and the fire inside cools to that green on its way up.
+- **The vent carries you along its middle** (`stream`, `hold`), bends and all, whatever the ship and with the stick let go or held forward. Pulling
+  back still gets you out. The line it follows never turns back on itself: where it did, ships held forward stuck in the bend.
+- **The view follows the vent by itself** (`nod`, `bend`), or you would look at a wall all the way up, and comes level over the crater. The
+  moment the player turns the view, that stops.
+- **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
+  the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
+  rides the vent up comes out into a portal.
+- **Bare black rock and lava below, grass on the upper walls.** The mountain has to belong to the canyon at its foot and to the islands at its
+  top, so the change happens on the way up it.
+- **The flags on the rim are the six ships' own**, two colours and a mark each, facing where you start.
+- Its rock is drawn by one mesh in pieces, so what you can't see is skipped, and the cloud that lies round it hides the line where it
+  comes through the cloud sea.
+- The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
+  stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.
+- The six vents' old parts (`src/vents.ts`) are still what the tunnel's chimney, the plug and the fire are made with.
 - `vent` and `strain` in `src/audio.ts` have not been heard by anyone yet.
 
 ### Bosses
@@ -907,7 +918,6 @@ materials and the shapes they share.
   | Sealed shell | A dome of 28 fitted plates | Loses plates with every hit, so you can see how much is left |
   | Jar of ether (`Barrel` in the code) | A jar with two handles, green ether bubbling in its belly | Lit, it boils and swells. It goes up as a crown of eight tongues that fall where the blast reaches |
   | Speed ring | Stone blocks banded in gold, runes on both faces | Turns gold as you pass through |
-  | Wind column | Ribbons winding upward | Which way it carries you |
 
 - **None of them may hide the fight.** A jar going up close by used to turn the whole screen yellow-green, because it was one big
   ball of light, and jars stand in clusters that go off together. Now its light is in thin streams under the glow threshold. For
@@ -919,7 +929,7 @@ materials and the shapes they share.
   jars but not of charges, and rock pillars, speed rings and the lava looked at none of them. A charge ended up inside a column that way. Teaching
   the ruins to keep clear would deal every island again, so the spots in `src/layout.ts` are picked by hand and `npm test -- placing`
   measures them against the finished scenery. Run it after moving a pickup or changing what stands on the map.
-- The wind columns were a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
+- The rising air was once a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
   the near side's ribbons are drawn, because both sides together cross into a lattice.
 
 ### Lighting and materials

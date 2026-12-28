@@ -224,7 +224,7 @@ const three = async (browser, url) => {
   check(s.slot === '1' && s.ship === 'phantom' && s.best === 200, 'deleting the one in use goes over to another ' + JSON.stringify(s));
 
   // damaged and out of date runs are dropped
-  for (const bad of ['{', '[]', '{"map":1}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
+  for (const bad of ['{', '[]', '{"map":2}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":2,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":2,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
     await page.evaluate(v => localStorage.setItem('skyhenge-run', v), bad);
     if ((await page.evaluate(() => (game.menu.hangar(1), document.getElementById('launch').textContent))) !== 'Fly home') check(false, 'a damaged run is ignored: ' + bad);
   }
@@ -232,7 +232,7 @@ const three = async (browser, url) => {
   await page.evaluate(() => (localStorage.removeItem('skyhenge-run'), game.toTitle()));
 
   // with a controller alone
-  await page.evaluate(() => localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 1, ship: 'needle', at: 'islands', broken: [5], score: 700, left: 100, spent: 80, flow: 2 })));
+  await page.evaluate(() => localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 2, ship: 'needle', at: 'islands', broken: [5], score: 700, left: 100, spent: 80, flow: 2 })));
   const pad = await controller(page),
     press = async (...b) => {
       await pad({ b });
