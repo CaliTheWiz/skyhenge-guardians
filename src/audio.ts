@@ -1309,6 +1309,13 @@ export class AudioEngine {
     this.tone('triangle', 900, 430, 0.2, 0.13 * vol, { attack: 0.012, at: 0.17, wet, pan });
   }
   /** A paw lands on nothing: glass, touched. */
+  /** Its nose to the moon: one long note that climbs, holds and falls away. */
+  howl() {
+    if (!this.ctx) return;
+    this.tone('sine', 330, 620, 0.5, 0.12, { attack: 0.12, wet: 0.8 });
+    this.tone('sine', 620, 540, 1.3, 0.16, { attack: 0.1, at: 0.42, wet: 0.9 });
+    this.tone('triangle', 622, 543, 1.2, 0.05, { attack: 0.12, at: 0.44, wet: 0.9 });
+  }
   paw(x: number, z: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z),

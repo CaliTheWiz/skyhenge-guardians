@@ -31,9 +31,9 @@ const WOOD = /* glsl */ `
       for (int n = -1; n <= 1; n++) {
         float w = id + float(n), x = (w + .5 + .5 * (h21(vec2(w, 3.)) - .5)) * cell, top = hill + .3 + .28 * h21(vec2(w, 9.));
         float lean = (q.y - hill) * .12 * (h21(vec2(w, 5.)) - .5);
-        if (abs(q.x - x - lean) < .012 && q.y < top) c = j == 0 ? vec3(.12, .08, .2) : vec3(.5, .44, .56);
+        if (abs(q.x - x - lean) < .012 && q.y < top) c = j == 0 ? vec3(.12, .08, .2) : vec3(.24, .2, .3);
         vec2 o = (q - vec2(x + lean, top)) * vec2(1., 1.3);
-        if (length(o) + .07 * fbm(q * 22.) < .13 + .04 * h21(vec2(w, 7.))) c = j == 0 ? vec3(.22, .05, .1) : mix(vec3(.5, .07, .06), vec3(1.15, .36, .1), fbm(q * 15. + w));
+        if (length(o) + .13 * fbm(q * 26.) < .15 + .04 * h21(vec2(w, 7.))) c = j == 0 ? vec3(.22, .05, .1) : mix(vec3(.2, .03, .05), vec3(.85, .24, .07), pow(fbm(q * 15. + w), 1.5));
       }
       if (q.y < hill) c = j == 0 ? vec3(.05, .045, .13) : mix(vec3(.05, .07, .12), vec3(.2, .13, .12), fbm(q * 9.));
     }

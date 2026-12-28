@@ -40,13 +40,13 @@ import {
 } from './config';
 import { TIME, shieldGeometry } from './textures';
 import { AudioEngine } from './audio';
-import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } from './world';
+import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
+import { CANYON, CRYSTALS, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WOOD, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
@@ -64,6 +64,9 @@ import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
 import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
+import { Ninetail } from './ninetail';
+import { Wood } from './wood';
+import type { FoxMove } from './ninetail';
 import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
@@ -71,6 +74,7 @@ import type { Look, Setting } from './config';
 import type {
   Bolt,
   FlightInput,
+  FoxMark,
   GameState,
   Outcome,
   ChassisId,
@@ -382,7 +386,9 @@ const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turre
 /** What has to be broken to win, as opposed to what is only in the way. */
 /** The Warden's phases in order, for the line under its health bar. */
 const WARDEN_STEPS: readonly WardenPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
-const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core';
+const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox';
+/** It gets about, so it is shot at where it will be. */
+const runs = (c: Target): c is Foe | FoxMark => isFoe(c) || c.kind === 'fox';
 /** Squared hit radius: shields are wider than what they protect. */
 const reachOf = (c: Target) =>
   c.kind === 'crystal'
@@ -393,7 +399,7 @@ const reachOf = (c: Target) =>
       ? c.sh > 0
         ? 9
         : 4.6
-       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal'
+       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox'
         ? c.r2
         : c.r2[c.sh > 0 ? 0 : 1];
 const blurActive = () => {
@@ -561,6 +567,8 @@ export class GameManager {
   stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
   skinOn: Skin = 'craft';
+  /** The fox in its wood, once somebody has been there. */
+  fox: Ninetail | null = null;
   /** This run unlocked a skin. */
   private earned = false;
   /** Seconds the canyon took in this run, once the Sky Dragon is free. */
@@ -1634,11 +1642,12 @@ export class GameManager {
   }
   /** Starts a level from its portal, or goes on with the run that was left there. */
   private enter(level: LevelId) {
-    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
+    if (level === 'foxwood') this.intoWood();
+    else this.waiting ? this.pickUp() : this.start();
   }
   /** Over from the beginning. */
   private again() {
-    this.start(false, this.drill);
+    this.level === 'foxwood' ? this.intoWood() : this.start(false, this.drill);
   }
   /** Plays the tutorial again from the settings. */
   learn() {
@@ -1646,7 +1655,7 @@ export class GameManager {
   }
   /** Keeps the run's place. */
   private mark() {
-    if (this.stage === 'home' || this.drill) return;
+    if (this.stage === 'home' || this.stage === 'wood' || this.drill) return;
     this.checkpoint = {
       ship: this.ship,
       at: this.stage,
@@ -1687,6 +1696,8 @@ export class GameManager {
     this.warden.reset();
     this.keeper.reset();
     this.tunnel.end();
+    this.world.wood?.end();
+    this.fox?.end();
     this.sighted = 0;
     this.stage = 'canyon';
     this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
@@ -1704,7 +1715,7 @@ export class GameManager {
     this.audio.slow(false);
     this.finale = 0;
     this.medal = null;
-    getEl('boss').classList.remove('on');
+    getEl('boss').classList.remove('on', 'three');
     this.time = CFG.time;
     this.elapsed = 0;
     this.canyonTime = null;
@@ -1905,6 +1916,50 @@ export class GameManager {
     this.face.at = this.face.last = null;
     this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you', 3200);
   }
+  /** The fox's wood, through the hole in the sky at home. Nothing is timed but how long you take, and the run you may have
+      waiting in Skyhenge is left as it is. */
+  intoWood() {
+    if (!this.primed || !this.progress.home) return;
+    this.audio.unlock();
+    this.audio.suspend(false);
+    this.reset();
+    if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
+    this.level = 'foxwood';
+    this.checkpoint = null;
+    this.stage = 'wood';
+    this.time = 0;
+    this.crystals.clear(CRYSTALS.map((_, i) => i));
+    this.bay.pickups.clear(() => true);
+    this.world.wood ??= new Wood(this.world);
+    if (!this.fox) {
+      this.fox = new Ninetail(this.scene, this.world.wood, this.fx, this.audio, this.drones);
+      this.fox.onMove = (m, first) => this.foxMoves(m, first);
+      this.fox.onOpen = why => this.foxOpen(why);
+      this.fox.onTouch = (dmg, nx, ny, nz) => this.foxTouch(dmg, nx, ny, nz);
+      this.targets.push(...this.fox.targets);
+    }
+    this.eclipse = this.eclipseTo = 1;
+    this.world.wood.begin();
+    this.fox.begin();
+    this.skiff.reset(WOOD.x + EDGE.x, WOOD.z + EDGE.z, EDGE.yaw);
+    this.skiff.pos.y = this.skiff.mark.y = WOOD.y + EDGE.y;
+    this.fsm.leave(STATE.PLAYING);
+    this.belowSigns();
+    this.ghost.begin(false);
+    this.rig.blend = 1;
+    this.rig.snap = true;
+    this.rig.yaw = this.inp.yaw = EDGE.yaw;
+    this.rig.pitch = this.inp.pitch = -0.08;
+    this.hud.reset();
+    this.hud.count(0);
+    this.mouse = false;
+    this.last = performance.now();
+    this.cursor.x = this.cursor.y = 0;
+    this.holdMouse();
+    this.haze = 1; // out of the white of the break
+    this.tipT = 0;
+    this.face.at = this.face.last = null;
+  }
   /** Seconds until the sentinel you can practise on is back. */
   private sparT = 0;
   /** Everything that only happens at home. */
@@ -2077,7 +2132,7 @@ export class GameManager {
       here = this.stage === 'home';
     getEl('again1').hidden = here;
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2288,6 +2343,100 @@ export class GameManager {
       this.audio.strain();
     }
   }
+  /** The fox is hit, or one of its echoes. */
+  foxHit(c: FoxMark, dmg: number, blast = false) {
+    const fox = this.fox!,
+      was = fox.mode,
+      got = fox.hurt(c, dmg, blast);
+    this.hud.mark(got === 'glance' ? 'soft' : got === 'hit' ? '' : 'kill');
+    this.score += got === 'glance' ? 5 : 25;
+    if (got !== 'glance' || Math.random() < 0.3) this.audio.tick();
+    if (was === 'sit') return;
+    if (got === 'act') {
+      this.audio.howl();
+      this.audio.stagger();
+      this.hitstop = CFG.hitstop * 2;
+      this.rig.shake(0.7);
+      this.wave(c.pos, 1);
+      this.earn(800);
+      this.pay(PAY.part, c.pos);
+      this.fuel();
+      const s = this.skiff;
+      s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.25);
+      this.addFlow(1, `${fox.left * 3} TAILS LEFT`);
+    } else if (got === 'dead') this.caught();
+  }
+  /** What the fox does, as you hear it, and a word about each new thing the first time. */
+  private foxMoves(m: FoxMove, first: boolean) {
+    const { x, z } = this.fox!.pos;
+    if (m === 'bow') {
+      this.audio.yip(x, z);
+      this.audio.dread = true;
+      getEl('bossName').textContent = 'The Ninetail';
+      getEl('boss').classList.add('on', 'three');
+    } else if (m === 'crouch' || m === 'lap') this.audio.yip(x, z);
+    else if (m === 'pounce') this.audio.leap(x, z);
+    else if (m === 'storm') this.audio.swirl();
+    else if (m === 'three') this.audio.riven(x, z, 1.2);
+    if (!first) return;
+    const say: Partial<Record<FoxMove, string>> = {
+      crouch: 'It is about to leap. Slip past it, close, and it falls',
+      fan: `Here come its tails. ${this.skiff.st.trickName} sends them back`,
+      storm: 'Get clear of the storm. It falls when the storm is over',
+      three: 'Only one is real. It leaves light behind it',
+      lap: 'It runs. After it',
+    };
+    if (say[m]) this.hud.toast(say[m], 3400);
+  }
+  private foxOpen(why: 'leap' | 'storm' | 'back' | 'found' | 'lap') {
+    this.audio.stagger();
+    this.hitstop = CFG.hitstop;
+    this.rig.shake(0.3);
+    this.wave(this.fox!.pos, 0.6);
+    this.addFlow(1, { leap: 'CLOSE CALL', storm: 'IT IS SPENT', back: 'SENT BACK', found: 'FOUND IT', lap: 'CAUGHT IT' }[why]);
+    this.earn(200);
+    // bring it into view, if it has gone by
+    this.face.at = this.fox!.pos;
+    this.face.last = this.fox!.pos;
+    this.face.t = FACE.time;
+  }
+  /** It runs into you, or you into it. */
+  private foxTouch(dmg: number, nx: number, ny: number, nz: number) {
+    const s = this.skiff;
+    if (s.phased) return false;
+    if (!dmg) {
+      this.shove(nx, ny, nz, 0.4, 0.3);
+      return false;
+    }
+    if (s.safe > 0 || this.plated(_v3.set(nx, ny, nz)) || !s.damage(dmg, nx, nz)) return false;
+    s.vel.addScaledVector(_v3.set(nx, ny, nz), 26);
+    this.audio.zap();
+    this.rig.shake(0.5);
+    return true;
+  }
+  /** It gives in: it comes over, sits down, and bows. */
+  private caught() {
+    const fox = this.fox!;
+    this.fsm.to(STATE.FINALE);
+    this.winT = 0;
+    this.rig.endT = 0;
+    this.scale = 0.3;
+    this.lock = null;
+    this.audio.stagger();
+    this.audio.howl();
+    this.audio.fanfare();
+    this.audio.slow(true);
+    this.audio.dread = false;
+    this.rig.shake(0.8);
+    this.wave(fox.pos, 1.4);
+    getEl('boss').classList.remove('on');
+    this.earn(2000);
+    this.pay(PAY.titan, fox.pos);
+    this.score += Math.round(this.skiff.hull * 10);
+    this.earned = this.locker.earn(this.ship);
+    this.oldBest = this.progress.time('foxwood');
+    if (this.progress.beat('foxwood', this.elapsed) && !this.progress.all) this.won = 'shard';
+  }
   /** A plug goes: slabs of it fly (vents.ts), with a burst of fire, a ring over the ground and a shake that fades with distance. */
   ventBlown(v: Vent) {
     const { x, y, z, r } = v,
@@ -2479,12 +2628,23 @@ export class GameManager {
       n = this.stage === 'canyon' ? CANYON - left : this.stage === 'keeper' ? CANYON : total - left,
       won = why === 'win',
       old = won ? this.oldBest : this.best.time,
+      kept = this.stage === 'wood' ? this.progress.time('foxwood') : this.best.time,
       fmt = fmtTime,
-      boss = this.stage === 'warden';
-    getEl('sHead').textContent = won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
+      boss = this.stage === 'warden',
+      wood = this.stage === 'wood';
+    getEl('sHead').textContent = wood ? (won ? 'You caught the fox' : 'Skiff lost') : won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
     const m = won && this.medal,
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
-    getEl('sSay').textContent = won
+    getEl('sSay').textContent = wood
+      ? won
+        ? [
+            this.won ? 'You won the Shard. It is waiting with your other ships at home.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`,
+            this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : `It had ${this.fox!.left * 3} of its nine tails left. Slip past its leap, close, and hit it while it is down.`
+      : won
       ? [
           this.carried
             ? 'Fly it all in one go to set a best time.'
@@ -2512,16 +2672,15 @@ export class GameManager {
               : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
     const rows: [string, string | number, boolean?][] = [
       ['Time', fmt(used)],
-      ['Crystals', `${n} of ${total}`],
-      ['Enemies down', this.drones.kills + this.foes.kills],
+      ...(wood ? [] : ([['Crystals', `${n} of ${total}`], ['Enemies down', this.drones.kills + this.foes.kills]] as [string, string | number][])),
       ['Shots returned', this.drones.deflects],
-      ['Rings', this.ringsHit],
+      ...(wood ? [] : ([['Rings', this.ringsHit]] as [string, number][])),
       ['Peak Flow', this.flowPeak + '×'],
       ['Accuracy', this.shots ? Math.round(Math.min(1, this.hits / this.shots) * 100) + '%' : '0%'],
       ['Hull', Math.round((this.skiff.hull / this.skiff.st.hull) * 100) + '%'],
       ['Runes', '+' + this.runesRun],
     ];
-    if (this.best.time !== null) rows.splice(1, 0, ['Best clear', fmt(this.best.time)]);
+    if (kept !== null) rows.splice(1, 0, ['Best clear', fmt(kept)]);
     getEl('sRows').replaceChildren(
       ...rows.concat([['Score', this.score.toLocaleString('en-US'), true]]).flatMap(([a, b, big]) => {
         const x = document.createElement('span'),
@@ -2550,7 +2709,7 @@ export class GameManager {
     getEl('again2').classList.toggle('main', !this.checkpoint && !won);
     const canyon = this.canyonTime,
       legs: LegTimes = canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
-    this.offerPost({ id: runId(), score: this.score, time: won ? used : null, chassis: this.ship, legs });
+    this.offerPost({ id: runId(), score: this.score, time: won && !wood ? used : null, chassis: this.ship, legs });
     this.fsm.to(STATE.SUMMARY);
     getEl('boss').classList.remove('on');
   }
@@ -2763,6 +2922,11 @@ export class GameManager {
   }
   strike(c: Target, x: number, y: number, z: number, nx: number, nz: number, dmg = 1) {
     if (c.kind === 'gong') return this.ring(c, x, y, z, nx, nz, dmg);
+    if (c.kind === 'fox') {
+      this.fx.hit(x, y, z, nx, nz, 1.6, 1.3, 2.8);
+      this.foxHit(c, dmg);
+      return;
+    }
     this.hud.mark(c.sh > 0 ? 'soft' : (c.kind === 'crystal' || c.kind === 'node') && c.cracked ? 'kill' : '');
     if (c.kind === 'core') {
       this.fx.hit(x, y, z, nx, nz, 4, 1.8, 0.6);
@@ -2930,6 +3094,14 @@ export class GameManager {
       this.coreHit(dmg);
       return;
     } // stagger doubles damage, so the first return lands in full
+    if (t.kind === 'fox') {
+      this.fx.blast(o.p.x, o.p.y, o.p.z, 0, 0, true);
+      this.fx.flash(o.p.x, o.p.y, o.p.z, 12, 0.18, 1.4, 1.1, 2.6);
+      this.earn(300);
+      this.fox!.returned();
+      this.foxHit(t, 12);
+      return;
+    }
     if (t.kind === 'part') {
       this.keeper.stun = 2;
       this.fx.blast(o.p.x, o.p.y, o.p.z, 0, 0, true);
@@ -3317,7 +3489,7 @@ export class GameManager {
       const d = _aim.length();
       if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q < bs) {
         bs = q;
@@ -3331,7 +3503,7 @@ export class GameManager {
     const t = this.lock;
     if (t) {
       out.copy(t.pos);
-      if (isFoe(t)) out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
+      if (runs(t)) out.addScaledVector(t.vel, t.pos.distanceTo(m) / CFG.boltSpeed); // shoots at where it will be
     } else out.copy((this.below && this.tunnel.meant(this.rig.eye, this.rig.aim, this.touch.on || this.pad.on ? TOUCH.cone : 0.04, this)) || _far.copy(this.rig.eye).addScaledVector(this.rig.aim, 110));
     return out.sub(m).normalize();
   }
@@ -4172,6 +4344,10 @@ export class GameManager {
       this.ring(c, c.pos.x, c.pos.y, c.pos.z, 0, 0, (full ? 12 : 6) * harder(n));
       return !c.alive;
     }
+    if (c.kind === 'fox') {
+      this.foxHit(c, (full ? 24 : 12) * harder(n), true);
+      return !c.alive;
+    }
     if (c.kind === 'core') {
       this.hud.mark('kill');
       this.score += 400;
@@ -4259,7 +4435,7 @@ export class GameManager {
       if (b.t && b.t.alive) {
         const sp = b.v.length();
         _v1.copy(b.t.pos);
-        if (isFoe(b.t)) _v1.addScaledVector(b.t.vel, b.p.distanceTo(b.t.pos) / sp);
+        if (runs(b.t)) _v1.addScaledVector(b.t.vel, b.p.distanceTo(b.t.pos) / sp);
         _v1.sub(b.p).normalize().multiplyScalar(sp);
         b.v.lerp(_v1, 1 - Math.exp(-(isFoe(b.t) ? 13 : 7) * dt)).setLength(sp);
       }
@@ -4433,9 +4609,9 @@ export class GameManager {
           s.vel.z * 0.5 + rand(-9, 9),
           rand(0.5, 1.2),
           rand(0.12, 0.24),
-          rand(0.12, 0.3),
-          rand(0.3, 0.45),
-          rand(0.1, 0.16),
+          t.leaf?.[0] ?? rand(0.12, 0.3),
+          t.leaf ? t.leaf[1] * rand(0.5, 1.6) : rand(0.3, 0.45),
+          t.leaf?.[2] ?? rand(0.1, 0.16),
           9,
           2.6,
         );
@@ -4514,7 +4690,8 @@ export class GameManager {
     }
     if (playing) {
       if (!this.below) {
-        if (this.stage !== 'home') this.time -= dt;
+        if (this.stage === 'wood') this.time += dt; // here the clock counts up
+        else if (this.stage !== 'home') this.time -= dt;
         this.elapsed += dt;
       }
       this.ringT -= dt;
@@ -4525,7 +4702,7 @@ export class GameManager {
       this.flowT -= dt;
       if (this.flowT <= 0 && this.flowPts > 0)
         this.flowPts = Math.max(0, this.flowPts - CFG.flowDrain * dt * (1 + this.flowPts * 0.12));
-      const t = Math.ceil(this.time);
+      const t = this.stage === 'wood' ? 99 : Math.ceil(this.time);
       if (t <= 10 && t < this.lastTick && t > 0) {
         this.lastTick = t;
         if (this.audio.ctx) this.audio.tone('triangle', t <= 3 ? 1174 : 880, t <= 3 ? 1174 : 880, 0.12, 0.12);
@@ -4569,6 +4746,7 @@ export class GameManager {
     this.hazards.update(them);
     this.warden.update(them, s, this, playing);
     this.inTunnel(dt);
+    this.fox?.update(them, s, playing);
     this.keeper.update(them, s, this, playing && !this.sighted);
     this.runes.update(dt, s, p => this.runeIn(p));
     this.souls.update(dt, s, this.onTake || (this.onTake = (o: Soul) => this.take(o)));
@@ -4657,7 +4835,7 @@ export class GameManager {
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
       if (s.hull <= 0) this.lose('hull');
-      else if (this.time <= 0) {
+      else if (this.time <= 0 && this.stage !== 'wood') {
         this.time = 0;
         if (!this.souls.pending) this.lose('time');
       }
@@ -4859,7 +5037,7 @@ export class GameManager {
                     ][Math.floor(n / 10)];
       },
       hs: (v: string) => {
-        if (self.stage === 'home') getEl('goal').textContent = v;
+        if (self.stage === 'home' || self.stage === 'wood') getEl('goal').textContent = v;
       },
       bs: (v: boolean) => getEl('boss').classList.toggle('stun', v),
       fl: (v: number) => (el.flow.textContent = v + '×'),
@@ -5047,7 +5225,7 @@ export class GameManager {
           W = self.W,
           H = self.H;
         set('t', Math.round(Math.max(0, self.time) * 10));
-        set('low', self.time < 15);
+        set('low', self.time < 15 && self.stage !== 'wood');
         self.shown =
           self.shown < self.score
             ? Math.min(self.score, self.shown + Math.max(5, Math.ceil((self.score - self.shown) * 0.14)))
@@ -5059,7 +5237,7 @@ export class GameManager {
         const w = self.warden,
           keeper = self.keeper;
         const at = WARDEN_STEPS.indexOf(w.phase);
-        set('hs', self.stage === 'home' ? self.homeSign() : '');
+        set('hs', self.stage === 'home' ? self.homeSign() : self.stage === 'wood' && self.fox ? self.fox.line : '');
         set(
           'gl',
           self.stage === 'canyon'
@@ -5076,6 +5254,10 @@ export class GameManager {
           set('bh', Math.round(keeper.health * 200));
           set('bn', keeper.platesLeft);
           set('bs', keeper.stun > 0);
+        } else if (self.stage === 'wood' && self.fox) {
+          set('bh', Math.round(self.fox.health * 200));
+          set('bn', self.fox.left);
+          set('bs', self.fox.open);
         } else if (w.active) {
           set('bh', Math.round(w.health * 200));
           set('bn', w.nodesLeft);
@@ -5168,6 +5350,7 @@ export class GameManager {
     this.world.lightAt(this.skiff.pos);
     this.world.followRim(this.camera);
     this.world.dive(this.camera.position.y);
+    this.world.wood?.follow(this.camera.position);
     this.grade.uniforms.uVeil.value = Math.max(this.world.veil(this.camera.position), this.haze);
     this.haze = Math.max(0, this.haze - rdt * 1.1);
     (this.grade.uniforms.uAir.value as THREE.Vector2).set(DEEP.value, HEAT.value);

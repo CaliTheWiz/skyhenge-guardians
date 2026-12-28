@@ -19,7 +19,7 @@ import {
   wrapAngle,
   len,
 } from './config';
-import { CANYON, CRYSTALS, POSTS } from './layout';
+import { CANYON, CRYSTALS, POSTS, WOOD } from './layout';
 import type { Foe } from './foes';
 import {
   SURFACE,
@@ -58,6 +58,7 @@ import type {
   Cue,
   DroneKit,
   FlightInput,
+  FoxMark,
   Hull,
   HullMaterials,
   HullMotion,
@@ -989,12 +990,14 @@ export class PlayerSkiff {
       return this.after(dt, S, C, sp, cp);
     }
     // soft wall at the edge of the archipelago
-    const cz = p.z - CFG.middle,
-      R = len(p.x, cz);
-    if (R > CFG.bounds) {
+    const wood = w.wood?.on,
+      cz = p.z - (wood ? WOOD.z : CFG.middle),
+      R = len(p.x, cz),
+      wall = wood ? WOOD.wall : CFG.bounds;
+    if (R > wall) {
       const nx = p.x / R,
         nz = cz / R,
-        o = R - CFG.bounds;
+        o = R - wall;
       v.x -= nx * o * 7 * dt;
       v.z -= nz * o * 7 * dt;
       const vn = v.x * nx + v.z * nz;
@@ -1105,7 +1108,7 @@ export class PlayerSkiff {
     const w = this.world,
       p = this.pos,
       v = this.vel;
-    for (const isl of w.islands) {
+    for (const isl of w.wood?.on ? [] : w.islands) {
       if (!isl.hole) continue;
       const dx = p.x - isl.x,
         dz = p.z - isl.z,
@@ -2086,7 +2089,7 @@ export class SentinelSquad {
   launch(
     from: THREE.Vector3,
     aim: THREE.Vector3,
-    src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore,
+    src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | FoxMark,
     dmg = CFG.orbDamage,
     look: ShotLook = 'orb',
   ) {
@@ -2187,7 +2190,7 @@ export class SentinelSquad {
         if (o.dst && o.dst.alive) {
           _v1.copy(o.dst.pos).sub(o.p);
           const L = _v1.length();
-          if (L < (o.dst.kind === 'core' ? o.dst.rad : o.dst.kind === 'part' || o.dst.kind === 'node' ? 6 : 3.4)) {
+          if (L < (o.dst.kind === 'core' ? o.dst.rad : o.dst.kind === 'part' || o.dst.kind === 'node' || o.dst.kind === 'fox' ? 6 : 3.4)) {
             o.life = 0;
             game.returnHit(o.dst, o);
             continue;

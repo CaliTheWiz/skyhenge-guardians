@@ -223,3 +223,9 @@ export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0
 ];
 /** Where it breaks the sky: over its own island, facing where you come in. */
 export const CRACK = { x: 0, y: 92, z: -290, yaw: 0, R: 15 } as const;
+
+/* ---- the fox's wood ---- */
+/** Where it is: the middle of the clearing, how far out you can fly, and between which heights. */
+export const WOOD = { x: 0, y: 58, z: -2400, wall: 168, low: 15, lid: 178, clearing: 45 } as const;
+/** Where you come in, over the edge, with the clearing ahead and the moon behind it. */
+export const EDGE = { x: 78, y: 26, z: 116, yaw: Math.atan2(78, 116) } as const;

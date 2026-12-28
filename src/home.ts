@@ -253,7 +253,7 @@ export class Home {
     this.buildForge(scene);
     this.primer = new Primer(scene, this.root, world, b => this.stone(b), fx);
     this.posts.push(this.primer.post);
-    this.stray = new Stray(this.root, world, fx, audio, skiff);
+    this.stray = new Stray(this.root, world, fx, audio);
   }
 
   /* ---------- building it ---------- */

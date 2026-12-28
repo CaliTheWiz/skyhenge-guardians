@@ -31,7 +31,7 @@ import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CRYSTALS, DRAFTS, FORGE, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, FORGE, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, WOOD, riverA, riverB } from './layout';
 import type {
   BoltLook,
   BatchOptions,
@@ -59,6 +59,7 @@ import type {
 import { clear, patches, sees, shades, tiles } from './sight';
 import { Fire, SPLIT } from './salvo';
 import type { Ribbons } from './salvo';
+import type { Wood } from './wood';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { GameManager } from './main';
@@ -549,6 +550,8 @@ export class WorldBuilder {
   airways: Vents | null = null;
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
+  /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
+  wood: Wood | null = null;
   /** The part of the canyon's rock that fills the tunnel's mouth while nobody is in it, as corners and colours. */
   readonly doorway: { pos: number[]; col: number[] } = { pos: [], col: [] };
   /** Everything drawn that belongs to the world above and the canyon. */
@@ -735,6 +738,7 @@ export class WorldBuilder {
   }
   /** Height of the canyon floor, on the same triangles that are drawn, and of the chimneys on it. */
   floor(x: number, z: number) {
+    if (this.wood?.on) return WOOD.low;
     if (this.cave?.has(z)) return this.cave.floor(x, z);
     return Math.max(this.bedAt(x, z), CFG.lavaY, this.airways ? this.airways.height(x, z) : -Infinity);
   }
@@ -761,6 +765,7 @@ export class WorldBuilder {
   }
   /** The surface below a point: the highest one it is above, or has only just sunk into. Several can be stacked over the same spot. */
   ground(x: number, z: number, y: number) {
+    if (this.wood?.on) return this.wood.ground(x, z, y);
     let h = this.floor(x, z);
     if (this.cave?.has(z)) return h;
     for (const isl of this.islands) {
@@ -778,6 +783,7 @@ export class WorldBuilder {
   }
   /** The underside above a point, or Infinity under open sky. */
   roof(x: number, z: number, y: number) {
+    if (this.wood?.on) return this.wood.roof(x, z, y);
     if (this.cave?.has(z)) return this.cave.roof(x, z);
     let h = Infinity;
     for (const isl of this.islands) {
@@ -794,6 +800,7 @@ export class WorldBuilder {
   }
   /** True inside rock. */
   solid(x: number, y: number, z: number) {
+    if (this.wood?.on) return this.wood.solid(x, y, z);
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
     for (const isl of this.islands) {
@@ -841,11 +848,13 @@ export class WorldBuilder {
   }
   /** The highest you can fly: just under the clouds until they open. */
   get lid() {
+    if (this.wood?.on) return WOOD.lid;
     return this.open > 0.5 ? CFG.ceiling : CFG.lid;
   }
   /** Strength of the rising air at a point, 0 to 1, fading at the column's edge and top. Below the clouds it is a vent's, and
       blows once that vent is open; above them it is wind, and waits for the clouds. */
   draftAt(x: number, y: number, z: number) {
+    if (this.wood?.on) return 0;
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i];
@@ -858,6 +867,7 @@ export class WorldBuilder {
   }
   /** The open vent whose rising air a point is in or right beside, below the clouds. */
   ventAt(x: number, y: number, z: number) {
+    if (this.wood?.on) return null;
     if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
     if (!this.airways || y > CFG.seaY) return null;
     return this.airways.list.find(v => v.blow > 0.35 && y > v.y - 2 && len(x - v.x, z - v.z) < v.r * 1.5) ?? null;
@@ -1671,7 +1681,7 @@ export class WorldBuilder {
   /** Planned with the other rings, then lifted to its height once the ground under it is known. */
   gateRing!: EnergyRing;
   /** The great rings you can fly into, the Sun Gate first: where, which way each faces, and its size beside the Sun Gate. */
-  readonly hoops: Hoop[] = [];
+  hoops: Hoop[] = [];
   sunGate(b: GeoBatch, g: GeoBatch) {
     // the landmark: a colossal broken ring you can fly through
     const R = 21,

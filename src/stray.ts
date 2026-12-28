@@ -5,15 +5,14 @@
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
 import { Crack } from './crack';
-import { FOX_GROUND, fox, foxAct } from './fox';
+import { FOX_GROUND, fox, foxAct, foxMats } from './fox';
 import { CRACK, DEN, TRACK } from './layout';
 import { TIME } from './textures';
 import type { AudioEngine } from './audio';
-import type { PlayerSkiff } from './entities';
 import type { Fox } from './fox';
 import type { VFXPool, WorldBuilder } from './world';
 
-const SIZE = 1.5,
+const SIZE = 2,
   /** The height of the middle of it over its own feet. */
   TALL = -FOX_GROUND * SIZE,
   STEP = 1.5, // metres between two points of its way
@@ -21,7 +20,7 @@ const SIZE = 1.5,
   SEEN = 110,
   NEAR = 44,
   /** Metres it likes to be ahead, and the gap at which it stops to wait. */
-  AHEAD = 44,
+  AHEAD = 36,
   LOST = 120,
   FASTEST = 104,
   GONE = 14, // seconds nobody has been after it before it goes home
@@ -58,7 +57,6 @@ export class Stray {
     private readonly world: WorldBuilder,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    private readonly skiff: PlayerSkiff,
   ) {
     this.crack = new Crack(CRACK.R, [0xffc79a, 0xf6b2b8, 0xc9a4e6]);
     this.crack.place(CRACK.x, CRACK.y, CRACK.z, CRACK.yaw);
@@ -95,8 +93,7 @@ export class Stray {
     this.stops.push(n);
   }
   private build() {
-    const { gem, film } = this.skiff;
-    this.fox = fox({ paint: this.skiff.paint, gold: this.skiff.brass, gem, film, glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.4, 1.6) }) });
+    this.fox = fox(foxMats());
     this.fox.hull.dress();
     this.fox.hull.group.visible = true;
     this.root.add(this.fox.hull.group);

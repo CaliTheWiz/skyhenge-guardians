@@ -4,6 +4,7 @@
    animal is the Shard's skin, the runaway at home and what waits in the wood. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, seeded, smooth } from './config';
+import { patinaMaterial } from './patina';
 import { beam, facetsLit, middle, rough, shatter, slice, split, wrap } from './shard';
 import { Yard, facets, sides } from './yard';
 import type { Face } from './shard';
@@ -115,7 +116,9 @@ const PARTS: readonly Part[] = [
 /* ---------- its tails ---------- */
 const TAILS = 9,
   LINKS = 9,
-  LINK = 0.53;
+  LINK = 0.53,
+  /** From the outer ones in, turn and turn about. */
+  OUTER = [0, 8, 1, 7, 2, 6, 3, 5, 4];
 /** A place a tail can be held in: which way it leans out from straight up, how far it is lifted from straight back (and it
     may go on past up, over the back), and how far it is swept aside. `s` is which tail, -1 to 1 across, and `f` how far along it. */
 interface Hold {
@@ -195,8 +198,10 @@ export interface FoxAct {
   loose: number;
   storm: number;
   flung: number;
+  /** How many of its tails have gone out, from the outer ones in. */
+  lost: number;
 }
-export const foxAct = (): FoxAct => ({ gait: 0, rate: 0, air: 0, climb: 0, long: 0, sit: 0, bow: 0, crouch: 0, shake: 0, yaw: 0, roll: 0, lookX: 0, lookY: 0, tuck: 0, hop: 0, flip: 0, spin: 0, over: 0, ears: 0, tail: 'fan', loose: 0, storm: 0, flung: 0 }); // prettier-ignore
+export const foxAct = (): FoxAct => ({ gait: 0, rate: 0, air: 0, climb: 0, long: 0, sit: 0, bow: 0, crouch: 0, shake: 0, yaw: 0, roll: 0, lookX: 0, lookY: 0, tuck: 0, hop: 0, flip: 0, spin: 0, over: 0, ears: 0, tail: 'fan', loose: 0, storm: 0, flung: 0, lost: 0 }); // prettier-ignore
 
 /** One way of going: how long each paw is down, how far it reaches, how high it lifts, when each lands, and what the back does. */
 interface Gait {
@@ -734,7 +739,7 @@ export const fox = (mats: HullMaterials): Fox => {
         L.bone.position.copy(from).lerp(L.at, 0.5);
         L.bone.quaternion.setFromUnitVectors(Z, a1.subVectors(L.at, from).normalize());
         // the tips it has thrown are gone until they come back
-        const gone = j > LINKS - 4 && a.flung > 0 && [4, 2, 6, 1, 7, 3, 5, 0, 8].indexOf(n) < a.flung;
+        const gone = (j > LINKS - 4 && a.flung > 0 && [4, 2, 6, 1, 7, 3, 5, 0, 8].indexOf(n) < a.flung) || OUTER.indexOf(n) < a.lost;
         L.size = dt ? damp(L.size, gone ? 0 : 1, gone ? 40 : 9, dt) : L.size;
         L.bone.scale.setScalar(Math.max(0.001, L.size * (1 + 0.07 * Math.sin(t * 5 + n * 3 + j))));
       }
@@ -877,5 +882,23 @@ export const fox = (mats: HullMaterials): Fox => {
   });
   leap.onStep = push => print(push ? 1.5 : 1.05);
   return { hull, act, print, leap, tip: (n, to) => to.copy(tails[(n % TAILS) * LINKS + LINKS - 1].at).applyMatrix4(y.group.matrixWorld) };
+};
+/** What a wild one is made of: its own of everything, so that nothing done to the ship you fly shows on it. Its edges catch a
+    light of their own, or dark stone would be lost against a dark sky. */
+export const foxMats = (): HullMaterials & { readonly rim: { value: THREE.Color } } => {
+  const film = new THREE.Color(0.93, 0.9, 1),
+    rim = { value: new THREE.Color(0.5, 0.34, 0.95) },
+    edge = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+      sh.uniforms.uRim = rim;
+      sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * (.10 + 1.5 * pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2));');
+    };
+  return {
+    paint: patinaMaterial('metal', { metalness: 0.16, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.6 }, { wear: 1, dirt: 1, under: 1, chip: 1, tone: [0.66, 0.94] }, edge, 'fox'),
+    gold: patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh'),
+    rim,
+    gem: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.48, 0.46, 0.54), emissive: new THREE.Color(0.064, 0.06, 0.07), roughness: 0.05, metalness: 0.72, envMapIntensity: 3 }),
+    film: new THREE.MeshStandardMaterial({ color: film, emissive: new THREE.Color(0.2, 0.18, 0.21), vertexColors: true, roughness: 0.18, metalness: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.66, depthWrite: false, envMapIntensity: 1.8 }),
+    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.4, 1.65) }),
+  };
 };
 export const foxRelic = (mats: HullMaterials) => fox(mats).hull;

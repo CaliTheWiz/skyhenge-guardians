@@ -399,6 +399,10 @@ body.touch #hud::after {
 #bossBar {
   background: rgb(var(--foe));
 }
+/* the fox has three lives, not four shackles */
+#boss.three .pip:last-child {
+  display: none;
+}
 /* its core is open: strike now */
 #boss.open #bossBar {
   background: rgb(var(--gold));

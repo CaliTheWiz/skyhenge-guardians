@@ -331,7 +331,7 @@ export interface PlasmaOrb extends PoolableEntity {
   readonly v: THREE.Vector3;
   /** Rolled back at its sender. */
   back: boolean;
-  src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | null;
+  src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | FoxMark | null;
   dmg: number;
   dst: Target | null;
   near: number;
@@ -406,6 +406,8 @@ export interface Tree {
   readonly low: number;
   readonly top: number;
   cool: number;
+  /** The colour of its leaves as they fly, if they are not green. */
+  readonly leaf?: readonly [number, number, number];
 }
 /** A great ring standing on edge: its middle, the way it faces, and its size beside the Sun Gate. */
 export interface Hoop {
@@ -543,7 +545,21 @@ export interface CaveSeal {
   /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
   age: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong;
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong | FoxMark;
+/** The fox in its wood, or one of its echoes. */
+export interface FoxMark {
+  readonly kind: 'fox';
+  readonly real: boolean;
+  readonly pos: THREE.Vector3;
+  readonly vel: THREE.Vector3;
+  /** Hit radius, squared. */
+  readonly r2: number;
+  alive: boolean;
+  /** It has no shield. */
+  readonly sh: 0;
+  hp: number;
+  hit: number;
+}
 /** A piece of the Gatekeeper that can be shot. */
 export interface BossPart {
   readonly kind: 'part';
@@ -572,7 +588,7 @@ export interface Gong {
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
 /** `home` is no run at all: flying free, with no clock and nothing that can hurt you. */
-export type Stage = RunStage | 'home';
+export type Stage = RunStage | 'home' | 'wood';
 export type LevelId = 'skyhenge' | 'foxwood';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
