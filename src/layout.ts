@@ -37,6 +37,8 @@ export const ISLANDS: readonly IslandSpec[] = [
 export const SUN_GATE = { x: 0, y: 9, z: -94 } as const;
 /** Where you come home to: high over the southern shore, looking across at every portal. */
 export const PORCH = { x: -2, y: 40, z: 214, pitch: -0.12 } as const;
+/** Where the ship hangs behind the start menu, how it is turned, and how far the view sways to each side, in radians. */
+export const BERTH = { x: -2, y: 40, z: 214, yaw: -0.6, sway: 0.3 } as const;
 /** The portals at home, in the order their worlds are won: which island each stands in the middle of, and its size beside the Sun
     Gate, which is the first of them. Each stands higher than the one before, first on one side of the sky and then on the other. */
 export const PORTALS: readonly { isle: number; size: number }[] = [

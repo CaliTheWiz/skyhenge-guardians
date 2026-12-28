@@ -16,6 +16,27 @@ const place = (page, x, y, z, yaw = 0, speed = 0) =>
     },
     [x, y, z, yaw, speed],
   );
+/** What stands behind the start menu, and whether the ship is in the picture with the volcano's crater behind it. */
+const behind = page =>
+  page.evaluate(() => {
+    const { world: w, home: h, rig, skiff: s } = game,
+      cam = rig.cam,
+      at = v => v.clone().project(cam),
+      ship = at(s.view),
+      crater = at(s.view.clone().set(0, 20, -17)),
+      free = game.menu.view;
+    return {
+      calm: w.calmed,
+      open: w.open,
+      rings: w.rings.some(r => !r.gate && r.stone.visible),
+      crystals: game.crystals.left,
+      portals: h.root.visible,
+      sheet: w.gateRing.disc.visible,
+      on: h.on,
+      ship: Math.abs((ship.x * 0.5 + 0.5) * game.W - (free.left + free.width / 2)) < free.width / 4,
+      crater: crater.z < 1 && Math.abs(crater.x) < 1 && Math.abs(crater.y) < 1,
+    };
+  });
 const now = page =>
   page.evaluate(() => ({
     state: game.state,
@@ -33,6 +54,28 @@ const now = page =>
   }));
 
 export default async ({ browser, url }) => {
+  /* ---- behind the start menu ---- */
+  for (const [name, w, h, phone] of [['desktop', 1280, 720], ['upright', 390, 844, true], ['sideways', 844, 390, true]]) {
+    const { page, context, errors } = await openGame(browser, url, { w, h, phone, before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}') });
+    const seen = [];
+    for (const k of [-1, 0, 1]) {
+      await page.evaluate(k => (game.rig.clock = Math.asin(k) / 0.16), k);
+      await run(page, 30);
+      seen.push(await behind(page));
+    }
+    check(seen.every(q => q.ship && q.crater), `${name}: the menu shows the ship with the volcano behind it, all through its sway`);
+    check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
+    await shot(page, `home-menu-${name}`);
+    await page.evaluate(() => game.start());
+    await run(page, 5);
+    const q = await behind(page).catch(() => page.evaluate(() => ({ calm: game.world.calmed, portals: game.home.root.visible, crystals: game.crystals.left })));
+    check(!q.calm && !q.portals && q.crystals > 0, `${name}: and a run has its rings and crystals back`);
+    await page.evaluate(() => (game.toTitle(), game.goHome()));
+    await run(page, 5);
+    check(await page.evaluate(() => game.home.on && game.world.calmed && game.home.stands.every(s => s.seat.visible)), `${name}: and home its ships`);
+    check(!errors.length, `${name}: no errors ${errors}`);
+    await context.close();
+  }
   /* ---- a new save ---- */
   {
     const { page, context, errors } = await openGame(browser, url, {
@@ -42,6 +85,8 @@ export default async ({ browser, url }) => {
     });
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked')].map(e => e.dataset.k));
+    const bare = await behind(page);
+    check(bare.calm && !bare.portals && bare.sheet, 'the menu of a save without a home shows Skyhenge without the portals still to come');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 1 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');

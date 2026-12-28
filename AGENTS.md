@@ -1191,8 +1191,15 @@ materials and the shapes they share.
     phone when they were side on. Until then the menu looks as it always did.
   - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
     the screen, because on a phone the menu is meant to show the scene.
-  - A banner stands 20 m from the ship at one end of the camera's slow sway. From further back than that the sway stops
-    short of it.
+- **Behind the start menu is home** (`berth` in `src/main.ts`, `BERTH` in `src/layout.ts`). The menu shows the place the game is about, as it
+  is now, so it needs no picture of its own to be kept up to date.
+  - The ship hangs just where you come home to, with the volcano behind it, so Continue goes on from the very same view. It hangs askew,
+    because straight on from behind the wings hide the hull.
+  - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
+    has to see past it to a portal.
+  - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees none, so the menu gives away nothing of what is to come,
+    and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
+  - The view sways slowly to both sides of the volcano, and less on a narrow screen, where it would leave the picture.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 

@@ -123,6 +123,8 @@ interface Hung extends Gong {
 export class Home {
   /** You are home. */
   on = false;
+  /** Home stands behind the start menu: its stone and its portals, with nobody in it. */
+  seen = false;
   readonly gongs: Hung[] = [];
   private readonly root = new THREE.Group();
   private readonly stands: Stand[] = [];
@@ -425,17 +427,9 @@ export class Home {
       for (const p of this.posts) this.world.colliders.push(p);
       this.world.hoops.push(...this.hoops);
     }
-    this.light(false);
-    this.on = this.root.visible = true;
+    this.on = true;
     this.flying = ship;
-    for (const d of this.doors) {
-      // a world opens once it can be played and every one before it is won
-      const at = WAY.findIndex(l => l.id === d.id);
-      d.open = d.sheet.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
-      d.side = 0;
-      d.knock = 9;
-    }
-    this.portals.open();
+    this.unveil(won);
     const lit = WAY.filter(l => won.done(l.id)).length;
     this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
@@ -446,8 +440,36 @@ export class Home {
     this.stray.wake(won.crack, won.done('foxwood'));
     this.line(skins, won);
   }
+  /** The rings, open or shut as this save has them. */
+  private unveil(won: Progress) {
+    this.light(false);
+    this.root.visible = true;
+    for (const d of this.doors) {
+      // a world opens once it can be played and every one before it is won
+      const at = WAY.findIndex(l => l.id === d.id);
+      d.open = d.sheet.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
+      d.side = 0;
+      d.knock = 9;
+    }
+    this.portals.open();
+  }
+  /** Behind the start menu, a save that has won its home sees it. One that has not is shown none of what is still to come. */
+  show(won: Progress) {
+    if (this.on) return;
+    this.seen = won.home;
+    if (this.seen) {
+      for (const s of this.stands) s.seat.visible = false; // no ships are lent out while the menu shows them
+      return this.unveil(won);
+    }
+    this.root.visible = false;
+    this.light(true);
+  }
   close() {
-    if (!this.on) return;
+    this.seen = false;
+    if (!this.on) {
+      this.root.visible = false;
+      return this.light(true);
+    }
     this.on = this.root.visible = false;
     this.world.colliders.splice(0, Infinity, ...this.world.colliders.filter(c => !this.posts.includes(c)));
     this.world.calm(false);
@@ -469,6 +491,7 @@ export class Home {
       this.clear(s);
       const own = s.ship === this.flying,
         look: Skin = own !== (skins.of(s.ship) === 'relic') ? 'relic' : 'craft';
+      s.seat.visible = true;
       s.won = won.has(s.ship);
       s.stood = s.ship === 'shard' && look === 'relic';
       s.seat.scale.setScalar(s.stood ? STOOD.size : SIZE);
@@ -660,6 +683,7 @@ export class Home {
     g.pos.copy(g.from);
   }
   update(dt: number, ship: THREE.Vector3) {
+    if (this.seen) return this.portals.update(dt, ship);
     if (!this.on) return;
     const t = TIME.value;
     for (const g of this.gongs) {
