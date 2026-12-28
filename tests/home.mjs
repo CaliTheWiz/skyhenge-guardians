@@ -910,6 +910,10 @@ export default async ({ browser, url }) => {
         q.evaluate(() => {
           const c = game.tunnel;
           let shown = 0;
+          // no lesson goes by without being done, and doing them is what the tunnel test is for
+          c.open = true;
+          c.step = 9;
+          for (const s of c.seals) c.shatter(s, game);
           for (let i = 0; i < 24000 && !c.out; i++) {
             game.keys.clear();
             game.keys.add('KeyW');
