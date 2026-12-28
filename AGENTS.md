@@ -31,6 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, shut doorways turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
 | `story` | The intro is told once, fits every screen, ends by itself or with one tap, click or key, and leaves nothing behind in the run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
@@ -193,7 +194,7 @@ purpose:
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
-- **No archways.** They confused people. Their bonus moved into the speed rings.
+- **No archways in a run.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
 - **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Dragon came up against the shore,
   or through whatever stood near it. Dry ground is left only under the three shelves, whose caverns are built to it, on two islets
@@ -215,7 +216,8 @@ purpose:
 - **The clock is what it was, or a fair share for what is left to do, whichever is more** (`start` in `src/main.ts`). Without the
   second part, a run saved with seconds to go could never be finished.
 - **A run goes on in the ship it was flown in.** With another ship picked, the big button starts a new run and the small one
-  continues, so choosing a ship always does what it seems to. A new run replaces the saved one only when it has a place of its own to keep.
+  continues, so choosing a ship always does what it seems to. Once there is a home, the big button flies there instead, and a run starts at
+  its doorway or with the small button. A new run replaces the saved one only when it has a place of its own to keep.
 - A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
 - **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time.
   The score board, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
@@ -223,7 +225,38 @@ purpose:
   had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
 - Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
   wrong ones broken.
+- What a save has won is under `levels` (see [Winning ships, skins and a home](#winning-ships-skins-and-a-home)).
 - New things to keep: per save through `keyOf`, for the device under a plain `skyhenge-` name.
+
+### Winning ships, skins and a home
+
+`src/progress.ts` keeps what a save has won, `src/home.ts` builds the home, and the part of `src/main.ts` from `goHome` on flies it.
+
+- **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for.
+  Beating any level in a ship wins that ship's skin.
+- **A ship is held back only while there is a level to win it in.** `LEVELS` lists the levels that can be played and the ship each one
+  wins. With one level built, the four ships that later levels will win come along with the first win. When a level is added to the
+  list, its ship is locked again only in saves that have not beaten it: think about players who already fly it before doing that.
+- **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
+  only that ship, and no skins.
+- Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
+- **Nothing a player had is taken away.** A save from before ships had to be won (`older`) keeps every ship and skin open for good (`all`).
+- A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. The big button says Locked.
+- **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
+  Void Titan is beaten, and the menu's big button then says Fly home.
+- **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
+  felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over the eastern island is there for that.
+- It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
+- **Fly to a ship to take it**, without stopping. The ships on the stands are the real hulls, lent by the skiff (`line`, `clear`), so
+  they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
+- **Each world has a doorway, two standing stones and a lintel**, with that world painted in the opening: open, frozen over, or walled up
+  while it is still to be made. Flying through one starts its level. They are only at home: archways in a run confused people.
+  A shut one is solid. Unmade worlds have no name on screen.
+- What you can do shows as one line at the top, only when you are near and facing it.
+- **The stands and gongs hang in the gap between the islands** so that ships, gongs and doorways are all in the first view.
+  On the lawn, trees and the obelisk hid them.
+- Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
+- `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
 
 ### Lava
 
@@ -483,7 +516,7 @@ materials and the shapes they share.
   glide that never ends is a ship that flies itself. The camera lets it slide further off the middle of the screen than the
   other ships, so the glide can be seen.
 - The five creature designs are skins, not the main ships: a regular ship should look like a craft. They are
-  unlocked by beating the Void Titan in that ship, and they change only the look.
+  unlocked by beating a level in that ship, and they change only the look.
 - No open cockpits or pilots sticking out.
 - **A ship is a craft first. Its creature is only a skin.** First decide what kind of vehicle a new ship is, as the Arrow is
   a jet and the Hammer a hovercraft, and give it a gun, bomb, Space move and boost that make sense with no animal in mind.
@@ -563,10 +596,6 @@ materials and the shapes they share.
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
   wrist, and beat eight to eleven times a second. That is near the limit: at 30 frames a second it leaves three poses to a
   beat, and with two or fewer a wing flickers or seems to stop.
-- **Every skin is open for now.** `SKINS_OPEN` in `src/skins.ts` lets everyone wear every skin, so they can all be tried
-  without beating the Void Titan five times first. It is temporary. Real wins are still recorded and saves
-  are untouched, so setting it to `false` brings back earning a skin by beating the Void Titan in its ship, with every lock
-  where it would have been. Ask before turning it off.
 - **A skin belongs to its ship, not to its name.** Saves record which ships have earned and are wearing a skin
   (`src/skins.ts`), so replacing a skin hands the new one to everyone who had the old one, with no change to saves.
 
@@ -642,6 +671,8 @@ materials and the shapes they share.
     bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
     narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
+- At home: a gong swings, then goes to pieces with its bronze flying on and its stone hoop dropping (`gong`). Changing ships is two hoops of
+  light closing on the hull from either end (`boardShip`).
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the

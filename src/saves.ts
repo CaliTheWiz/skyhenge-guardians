@@ -3,7 +3,7 @@
    board and the settings belong to the device and are shared by all three. */
 import { CHASSIS_CONFIGS } from './config';
 import { CANYON, CRYSTALS } from './layout';
-import type { ChassisId, RunSave, SaveCard, SaveSlot, Stage } from './types';
+import type { ChassisId, RunSave, RunStage, SaveCard, SaveSlot } from './types';
 
 /* ---------- storage that never throws (private windows can block it) ---------- */
 export const load = (key: string, fallback: unknown): unknown => {
@@ -45,7 +45,7 @@ export const useSlot = (n: SaveSlot) => {
   save(SLOT, n);
 };
 /** Where a save keeps something. Save 1 uses the names from before there were three, so what was there is simply in it. */
-export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
+export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
 
 /** The ship last picked in a save. It is stored as a bare word. */
 export const savedShip = (n = slot): ChassisId | null => {
@@ -65,7 +65,7 @@ export const keepShip = (k: ChassisId) => {
 };
 
 /* ---------- the run in progress ---------- */
-const STAGES: readonly Stage[] = ['canyon', 'keeper', 'islands', 'warden'],
+const STAGES: readonly RunStage[] = ['canyon', 'keeper', 'islands', 'warden'],
   positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 /** Storage can hold anything, so look before trusting it. */
 const isRun = (d: unknown): d is RunSave & { map: number } => {

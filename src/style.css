@@ -254,6 +254,10 @@ body.touch #hud::after {
 .pip.pop {
   scale: 1.9;
 }
+/* at home there is no run: no clock, no score */
+.home #hud :is(#top, #score, #plus, #split) {
+  display: none;
+}
 #hud:has(#boss.on) .pips {
   display: none; /* the boss brings its own */
 }
@@ -788,6 +792,23 @@ body.pad :is(.btn, .ship.on):focus::before {
 .ship strong {
   font-size: 15px;
   line-height: 1.15;
+}
+/* one still to be won: its outline is faint and a padlock hangs on it */
+.ship .lock {
+  display: none;
+  position: absolute;
+  left: calc(50% + 9px);
+  top: 8px;
+  width: 15px;
+  height: 15px;
+  fill: rgb(var(--line));
+  stroke: none;
+}
+.ship.locked .lock {
+  display: block;
+}
+.ship.locked svg:first-child {
+  opacity: 0.45;
 }
 #about {
   display: grid;

@@ -40,10 +40,10 @@ export default async ({ browser, url }) => {
   await run(page, 10);
   let s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, phantom: game.locker.of('phantom'), skins: JSON.parse(localStorage.getItem('skyhenge-skins')).earned, rows: game.board.saved.length }));
   check(s.ship === 'phantom' && s.best === 200 && s.phantom === 'relic' && s.rows === 1 && s.skins.includes('orrery'), 'what was on the device is in Save 1 ' + JSON.stringify(s));
-  check((await text('slots')) === 'Save 1' && (await text('launch')) === 'Launch', 'the menu opens on Save 1, with nothing to continue');
+  check((await text('slots')) === 'Save 1' && (await text('launch')) === 'Fly home' && (await text('other')) === 'New run', 'the menu opens on Save 1, with nothing to continue');
 
   // a run, kept at a crystal
-  await page.click('#launch');
+  await page.click('#other');
   await run(page, 60);
   await page.keyboard.press('Escape');
   check((await text('quit')) === 'Main menu' && /Break a crystal/.test(await text('pauseSay')), 'before the first crystal there is no place to save');
@@ -76,8 +76,8 @@ export default async ({ browser, url }) => {
   await page.click('#quit');
   await page.waitForTimeout(150);
   await page.keyboard.press('Digit1');
-  check((await text('launch')) === 'Launch' && (await text('other')) === 'Continue', 'with another ship picked, the big button starts a new run');
-  await page.click('#launch');
+  check((await text('launch')) === 'Fly home' && (await text('other')) === 'Continue', 'with another ship picked, the kept run is on the small button');
+  await page.evaluate(() => game.start());
   await run(page, 30);
   r = await now();
   check(r.ship === 'interceptor' && r.crystals.length === 4 && r.kept.ship === 'phantom', 'a new run leaves the kept one alone at first');
@@ -147,6 +147,9 @@ export default async ({ browser, url }) => {
   await page.click('#slotList .slot:nth-child(2)');
   s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, earned: [...game.locker.earned], rows: game.board.saved.length }));
   check(s.ship === 'interceptor' && s.best === null && !s.earned.length && s.rows === 1, 'Save 2 starts new, and shares the score board ' + JSON.stringify(s));
+  check(await page.evaluate(() => !game.progress.has('dragonfly') && !game.progress.home), 'with only the Arrow in it');
+  await page.evaluate(() => localStorage.setItem('skyhenge-2-levels', '{"all":true,"beaten":[]}'));
+  await reopen();
   await page.keyboard.press('Digit5');
   await page.click('#launch');
   await run(page, 5);
@@ -157,12 +160,12 @@ export default async ({ browser, url }) => {
   await page.click('#slots');
   await page.click('#slotList .slot:nth-child(1)');
   s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, relic: game.locker.of('phantom'), launch: document.getElementById('launch').textContent }));
-  check(s.ship === 'phantom' && s.best === 200 && s.relic === 'relic' && s.launch === 'Launch', 'back to Save 1, all as it was ' + JSON.stringify(s));
+  check(s.ship === 'phantom' && s.best === 200 && s.relic === 'relic' && s.launch === 'Fly home', 'back to Save 1, all as it was ' + JSON.stringify(s));
 
   // damaged and out of date runs are dropped
   for (const bad of ['{', '[]', '{"map":1}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
     await page.evaluate(v => (localStorage.setItem('skyhenge-run', v), game.toTitle()), bad);
-    if ((await text('launch')) !== 'Launch') check(false, 'a damaged run is ignored: ' + bad);
+    if ((await text('launch')) !== 'Fly home') check(false, 'a damaged run is ignored: ' + bad);
   }
 
   // with a controller alone

@@ -59,7 +59,13 @@ const stranded = page =>
 
 export default async ({ browser, url }) => {
   const all = async ([name, w, h, phone]) => {
-    const { page, context, errors } = await openGame(browser, url, { w, h, phone, story: true }),
+    const { page, context, errors } = await openGame(browser, url, {
+        w,
+        h,
+        phone,
+        story: true,
+        before: () => localStorage.setItem('skyhenge-levels', '{"all":true}'), // every ship can be flown
+      }),
       say = text => `${name}: ${text}`,
       { set, tap } = await hands(page),
       ship = () => page.evaluate(() => game.ship);

@@ -217,6 +217,8 @@ export class PlayerSkiff {
   bestDrift = 0;
   recoil = 0;
   dead = false;
+  /** Hits are felt and cost nothing: flying at home. */
+  whole = false;
   nearMono = false;
   tr = 0;
   tg = 0;
@@ -464,10 +466,13 @@ export class PlayerSkiff {
     }
     return h;
   }
+  hullOf(kind: ChassisId, skin: Skin) {
+    return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
+  }
   setChassis(kind: ChassisId, skin: Skin = 'craft') {
     this.kind = kind;
     this.st = CHASSIS_CONFIGS[kind];
-    const b = (this.body = skin === 'relic' ? this.relic(kind) : this.bodies[kind]);
+    const b = (this.body = this.hullOf(kind, skin));
     for (const h of [...Object.values(this.bodies), ...this.relics.values()]) h.group.visible = h === b;
     b.dress();
     if (kind === 'phantom') {
@@ -485,6 +490,18 @@ export class PlayerSkiff {
     this.film.emissive.copy(this.gem.emissive).multiplyScalar(3);
     this.arcU.uCell.value = this.st.cell;
     this.hull = this.st.hull;
+  }
+  /** Changing ships in the air: the way it was going is kept, and everything that belongs to the ship starts fresh. */
+  board() {
+    this.boost = this.st.cell;
+    this.hull = this.st.hull;
+    this.tricks = this.st.tricks;
+    this.trickT = this.phaseT = this.parryT = this.slingT = this.rollT = this.burst = this.charge = this.spool = this.revs = this.veer = 0;
+    this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
+    this.leadF = this.leadS = this.roamT = this.pastN = this.fireT = 0;
+    this.lead.set(0, 0, 0);
+    this.drift = this.boosting = false;
+    this.flash = 1;
   }
   reset(x: number, z: number, yaw: number, under = 60) {
     this.yaw = yaw;
@@ -551,7 +568,7 @@ export class PlayerSkiff {
   }
   damage(n: number, nx: number, nz: number) {
     if (this.hurt > 0 || this.safe > 0 || this.dead) return false;
-    this.hull = Math.max(0, this.hull - n);
+    if (!this.whole) this.hull = Math.max(0, this.hull - n);
     this.hurt = 0.8;
     this.flash = 1;
     this.spool *= 0.4;
@@ -562,7 +579,7 @@ export class PlayerSkiff {
       the hull is burning still lands. The Space moves and the Shadow's phase keep it off, as they keep everything off. */
   burn(n: number) {
     if (this.safe > 0 || this.dead) return false;
-    this.hull = Math.max(0, this.hull - n);
+    if (!this.whole) this.hull = Math.max(0, this.hull - n);
     this.scald = 1;
     return true;
   }

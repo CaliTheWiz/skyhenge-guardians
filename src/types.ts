@@ -493,7 +493,7 @@ export interface WardenCore {
   hit: number;
   sh: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore;
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | Gong;
 /** A piece of the Gatekeeper that can be shot. */
 export interface BossPart {
   readonly kind: 'part';
@@ -506,13 +506,29 @@ export interface BossPart {
   hp: number;
   hit: number;
 }
+/** A practice target at home. It rings when it is hit and grows back after it breaks. */
+export interface Gong {
+  readonly kind: 'gong';
+  readonly pos: THREE.Vector3;
+  /** Hit radius, squared. */
+  readonly r2: number;
+  readonly full: number;
+  alive: boolean;
+  /** It has no shield. */
+  readonly sh: 0;
+  hp: number;
+  hit: number;
+}
 /** Where a run has got to. */
-export type Stage = 'canyon' | 'keeper' | 'islands' | 'warden';
+export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
+/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. */
+export type Stage = RunStage | 'home';
+export type LevelId = 'skyhenge';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
 export interface RunSave {
   readonly ship: ChassisId;
-  readonly at: Stage;
+  readonly at: RunStage;
   /** The crystals already broken in this half of the run. */
   readonly broken: readonly number[];
   readonly score: number;

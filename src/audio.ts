@@ -1031,6 +1031,30 @@ export class AudioEngine {
       this.hiss('bandpass', 5200, 2600, 0.07, 0.12, 3);
     }
   }
+  /** A practice gong: a low bronze note and the uneven ones above it, dying slowly. It drops in pitch as it gets near
+      breaking (`left` is 1 whole, 0 broken), and a big one is deeper. */
+  gong(x: number, z: number, size: number, left: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = (210 / Math.sqrt(size)) * (0.84 + 0.16 * left),
+      last = left <= 0;
+    for (const [k, v, d] of [
+      [1, 0.2, 1.5],
+      [2.02, 0.12, 1.1],
+      [2.74, 0.09, 0.8],
+      [4.1, 0.05, 0.45],
+    ])
+      this.tone('sine', f * k, f * k * (last ? 0.7 : 0.995), d * (last ? 0.7 : 1), v * vol, { attack: 0.003, wet: wet + 0.25, pan });
+    this.hiss('bandpass', 2600, 900, 0.06, 0.16 * vol, 1.4, wet, pan);
+    if (last) this.hiss('lowpass', 1500, 160, 0.5, 0.4 * vol, 0.8, wet, pan);
+  }
+  /** Changing ships: a latch, then a rising fifth as the new one wakes. */
+  boardShip() {
+    if (!this.ctx) return;
+    this.tone('square', 420, 180, 0.05, 0.12);
+    this.hiss('bandpass', 700, 2400, 0.3, 0.2, 1.3, 0.3);
+    [0, 7, 14].forEach((k, i) => this.tone('triangle', 196 * 2 ** (k / 12), 198 * 2 ** (k / 12), 0.5, 0.14, { at: 0.06 + i * 0.07, wet: 0.5 }));
+  }
   shieldBreak(x = this.ear.x, z = this.ear.z) {
     if (this.ctx) {
       const { pan, vol } = this.place(x, z),
