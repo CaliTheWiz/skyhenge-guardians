@@ -1342,6 +1342,7 @@ export class GameManager {
     this.helm.set(k);
     document.body.classList.toggle('plane', this.helm.plane);
     for (const e of document.querySelectorAll<HTMLElement>('.helm button')) e.setAttribute('aria-checked', String(e.dataset.k === k));
+    getEl('styleNow').textContent = this.helm.plane ? 'Plane' : 'Classic';
     // the lists of controls say what is different: data-plane holds the words for Plane, and data-was keeps the others
     for (const e of document.querySelectorAll<HTMLElement>('[data-plane]')) {
       e.dataset.was ??= e.textContent!;
