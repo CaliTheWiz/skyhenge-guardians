@@ -211,24 +211,28 @@ export const SHELLS: readonly (readonly [x: number, z: number, under: number])[]
 ];
 /** The fox's own ground at home, on the furthest island: where it waits, the ring it walks and the way it faces. */
 export const DEN = { x: 0, y: 40, z: -282, r: 9, yaw: Math.PI } as const;
-/** The way it leads you when it runs: x, z, about how high, and whether it may stop there and wait. Over the islands it keeps to the ground. */
+/** The way it leads you when it runs: x, z, about how high, and whether it may stop there and wait. Over the islands it keeps to the ground. It only
+    stops on islands that are there at home, to one side of the portal on each, and on air where it gathers for the last leap. */
 export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0 | 1])[] = [
   [0, -282, 30, 0],
   [34, -262, 32, 0],
   [72, -206, 46, 0],
   [106, -178, 52, 1],
-  [136, -150, 72, 0],
-  [150, -118, 128, 1],
-  [140, -60, 142, 0],
-  [96, 30, 142, 0],
-  [80, 50, 142, 1],
-  [20, 66, 132, 0],
-  [-60, 60, 122, 1],
-  [-140, 66, 118, 0],
-  [-216, 42, 108, 1],
-  [-236, -20, 112, 0],
-  [-214, -110, 104, 0],
-  [-160, -190, 88, 0],
+  [140, -140, 58, 0],
+  [178, -84, 38, 0],
+  [212, -44, 34, 1],
+  [216, 4, 58, 0],
+  [142, 0, 116, 0],
+  [54, -66, 166, 0],
+  [14, -93, 162, 1],
+  [-40, -76, 166, 0],
+  [-122, -90, 154, 0],
+  [-138, -96, 150, 1],
+  [-172, -76, 122, 0],
+  [-184, -20, 50, 0],
+  [-214, -26, 47, 1],
+  [-214, -86, 56, 0],
+  [-160, -180, 80, 0],
   [-60, -222, 84, 1],
 ];
 /** Where it breaks the sky: over its own island, facing where you come in. */

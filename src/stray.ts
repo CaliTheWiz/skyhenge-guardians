@@ -17,6 +17,9 @@ const SIZE = 2,
   /** The height of the middle of it over its own feet. */
   TALL = -FOX_GROUND * SIZE,
   STEP = 1.5, // metres between two points of its way
+  CLEAR = 2.8, // metres it keeps from what stands on the grass
+  /** How many steps before a rim its way through the air begins to bend to it. */
+  EASE = 24,
   /** How near you come before it minds you, and before it runs. */
   SEEN = 110,
   NEAR = 44,
@@ -77,13 +80,45 @@ export class Stray {
       line = new THREE.CatmullRomCurve3(nodes, false, 'centripetal'),
       n = Math.round(line.getLength() / STEP),
       pts = line.getSpacedPoints(n);
+    // round the trees and the stones: each one near its way pushes that aside, and the bends are eased out again
+    const posts = [...world.colliders, ...world.trees].filter(c => pts.some(p => Math.hypot(p.x - c.x, p.z - c.z) < c.r + CLEAR));
+    for (let k = 0; k < 40; k++) {
+      for (let i = 1; i < n; i++) {
+        const p = pts[i],
+          a = pts[i - 1],
+          b = pts[i + 1];
+        p.x = lerp(p.x, (a.x + b.x) / 2, 0.3);
+        p.z = lerp(p.z, (a.z + b.z) / 2, 0.3);
+        const y = top(p.x, p.z, p.y) ?? p.y;
+        for (const c of posts) {
+          const dx = p.x - c.x,
+            dz = p.z - c.z,
+            d = Math.hypot(dx, dz) || 0.01,
+            need = c.r + CLEAR;
+          if (d > need || c.top < y + 0.5 || c.low > y + 5) continue;
+          p.x += (dx / d) * (need - d);
+          p.z += (dz / d) * (need - d);
+        }
+      }
+    }
     for (const p of pts) {
       const g = top(p.x, p.z, p.y);
       if (g !== null) p.y = g;
       this.way.push({ p, firm: g !== null });
     }
-    // it climbs to a rim before it gets there, and leaves one without a step down
-    for (let k = 0; k < 14; k++) for (let i = 1; i < n; i++) if (!this.way[i].firm) this.way[i].p.y = Math.max(this.way[i].p.y, (this.way[i - 1].p.y + this.way[i + 1].p.y) / 2);
+    // off a rim and on to the next one without a step: near either, its way through the air bends to where the grass ends
+    for (let i = 1, from = 0; i <= n; i++) {
+      if (this.way[i].firm === this.way[i - 1].firm && i < n) continue;
+      if (!this.way[i - 1].firm)
+        for (let j = from; j < i; j++) {
+          const { p } = this.way[j],
+            back = j - from + 1,
+            on = i - j;
+          if (from) p.y = lerp(this.way[from - 1].p.y, p.y, smooth(0, EASE, back));
+          if (i < n) p.y = lerp(this.way[i].p.y, p.y, smooth(0, EASE, on));
+        }
+      from = i;
+    }
     TRACK.forEach((k, i) => {
       if (!k[3]) return;
       let best = 0;
