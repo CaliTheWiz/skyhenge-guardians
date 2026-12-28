@@ -378,18 +378,22 @@ told is out in about a minute and a half.
 
 ### The fox, and its wood
 
-`src/mirror.ts` is the glass it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/rift.ts` is the broken air it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
 `src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
 
-- **Nothing points to it from afar.** Over the island furthest back hangs a broken mirror (`src/mirror.ts`, `MIRROR` in `src/layout.ts`), which has the
-  sky in it and so nearly goes under in it. Only up close is there a fox in the glass, and none outside it. A line says to fly through once you are near and facing it.
+- **Nothing points to it from afar.** Over the island furthest back hangs a rift (`src/rift.ts`, `RIFT` in `src/layout.ts`): a ball of air in pieces. It has no
+  colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
+  Only close up is there a fox in it, and none outside it. A line says to fly through once you are near and facing it.
   The menu says nothing either: until a save has won the Shard, no page of it shows that ship or its skin, names it or counts it (`known` in `src/menu.ts`).
-- **The fox in the glass is the real one**, painted small from its own lens just before the mirror is drawn, and only when that is in the picture and within
-  260 m. It is kept on a layer of its own (`INSIDE`), which no other lens sees. Every piece hangs askew by a different bit, and that alone is what breaks up the
-  picture, so keep the lean small or the fox can't be made out. The place it was struck is up at one side, where the small pieces don't cover its face.
-- **Its cut edges take their light from the sky.** Pale lines round every piece looked drawn on.
-- **Flying through lets it out**: the pieces fly on the way you were going and the fox is out ahead of you. The mirror is turned so that this leads round to the
-  first island and not over the edge of the map. No big flash there: it hid the glass coming apart, which is the thing to see. Left alone, the fox is caught again.
+- **It looks alike from every side.** A flat sheet read as a pane hung in the sky. The pieces are two broken balls, one in the other, and each shows the view behind it
+  a little aside, by how it leans to you; some have it the other way round. Rings and a slow wave go out from the middle through the same view.
+- **What is behind it is the picture so far**, copied when the rift's turn comes (`look`), so it must be drawn after everything else that can be seen through.
+  The picture has several samples a point and three.js has no call for this halfway, so the copy is made by hand.
+- **The fox in it is the real one**, painted small from where you are just before the rift is drawn, and only when that is in the picture and near. It is kept on a
+  layer of its own (`INSIDE`), which no other lens sees. About half the pieces show it as it was a moment ago.
+- **Its cuts are barely lit**: a trace of split light, uneven, never brighter than the air there, and more only as the wave goes by. Even lines round every piece looked drawn on.
+- **Flying into it lets the fox out**, from any side: the pieces fly on the way you were going and the fox is off along its way to the first island. No big flash
+  there: it hid the rift coming apart, which is the thing to see. Left alone, the fox is caught again.
 - **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
   built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
 - **It only waits on islands that are always there at home**, beside a portal where one stands, so the run shows you round them, climbs to the highest and
