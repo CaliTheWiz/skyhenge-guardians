@@ -577,6 +577,8 @@ export class WorldBuilder {
   /** What stands on each island that home puts away: its stones, and on the islands that go altogether its trees. */
   private readonly loose = new Set<Collider | Tree>();
   /** Everything solid, while part of it is put away. */
+  /** Low islands a long way off, there only at home. */
+  private distant!: THREE.Mesh;
   private kept: { colliders: Collider[]; trees: Tree[] } | null = null;
   readonly drafts: Draft[];
   /** Where the Dragon lands and climbs. */
@@ -1233,8 +1235,8 @@ export class WorldBuilder {
     this.fog.density = lerp(this.haze, 0.0042, k);
     HEAT.value = heatAt(y);
   }
-  /** Home, where nothing is a course to fly: the speed rings, the turning gates, the hanging rocks, the water, the flags on the islands, the ruins
-      and the empty islands are put away. What can't be seen can't be flown into either. The map itself is the same, and all of it is back for a run. */
+  /** Home, where nothing is a course to fly: the speed rings, the turning gates, the hanging rocks, most of the water, the flags on the islands, the light in
+      the ruins and the empty islands are put away. What can't be seen can't be flown into either. The map itself is the same, and all of it is back for a run. */
   calm(on: boolean) {
     if (on === HUSH.on) return;
     HUSH.on = on;
@@ -1251,8 +1253,9 @@ export class WorldBuilder {
     for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
-    this.water.few(on ? 0 : this.falls.length);
-    this.falls.forEach((f, i) => this.feet[i].set(on ? 1e5 : f.x, f.z));
+    const run = this.water.few(on ? CALM.falls.length : this.falls.length);
+    this.falls.forEach((f, i) => this.feet[i].set(i < run ? f.x : 1e5, f.z));
+    this.distant.visible = on;
   }
   /** Home has put the rest away. */
   get calmed() {
@@ -1681,10 +1684,11 @@ export class WorldBuilder {
     for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
     if (gone && i) this.flank(isl, i, b, g, gone, sky);
     const away = CALM.gone.some(k => k === i),
-      loose = away || CALM.bare.some(k => k === i),
       stones = b.build(),
       marks = g.build();
-    stones.userData.loose = marks.userData.loose = loose;
+    const loose = away || CALM.bare.some(k => k === i);
+    stones.userData.loose = loose;
+    marks.userData.loose = i > 0; // the light in the old stones is what caught the eye, more than the stones
     if (loose) for (const c of this.colliders.slice(from.stones)) this.loose.add(c);
     if (away) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
     this.still.ruin.push(stones);
@@ -2133,6 +2137,26 @@ export class WorldBuilder {
       }
     }
     this.scene.add(new THREE.Mesh(b.build(), this.stoneMat));
+    // and the few that are only there at home. They draw their numbers from elsewhere, so that they don't move the map
+    const rnd = seeded(2027),
+      h = new GeoBatch(rnd, 0.035);
+    for (const [x, z, y, r] of CALM.far) {
+      h.add(new THREE.ConeGeometry(r, r * 1.5, 13, 4), M(x, y - r * 0.75, z, Math.PI, rnd() * 6), 0x7a6070, { rough: r * 0.22, jitter: 0.1 });
+      h.add(cyl(r * 0.88, r * 1.02, r * 0.14, 13), M(x, y + r * 0.05, z, 0, rnd() * 6), 0x8f9550, { rough: r * 0.08 });
+      for (let k = 0; k < 9; k++) {
+        const a = rnd() * TAU,
+          d = r * (0.3 + rnd() * 0.45),
+          tall = 6 + rnd() * 7;
+        h.add(cyl(0.1, 1.5, tall, 6), M(x + Math.cos(a) * d, y + r * 0.1 + tall / 2, z + Math.sin(a) * d), 0x4c7050, { ao: 0.2 });
+      }
+      for (let k = 0; k < 4; k++) {
+        const up = 9 + rnd() * 7;
+        h.add(box(2.4, up, 2.4), M(x + (k - 1.5) * 7, y + r * 0.1 + up / 2, z + (rnd() - 0.5) * 6), 0xd2b795, { ao: 0.2, rough: 0.2 });
+      }
+    }
+    this.distant = new THREE.Mesh(h.build(), this.stoneMat);
+    this.distant.visible = false;
+    this.scene.add(this.distant);
   }
   cloudSea() {
     // the sea itself: a warped grid (dense near the arena) with layered wave displacement
@@ -2255,6 +2279,9 @@ export class WorldBuilder {
       const y = this.peak.height(f.x, f.z);
       return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
     });
+    // those that run at home come first (Falls.few)
+    const home = (f: Waterfall) => +!CALM.falls.some(k => f.isl === this.islands[k]);
+    this.falls.sort((a, b) => home(a) - home(b));
     this.feet.forEach((q, i) => (this.falls[i] ? q.set(this.falls[i].x, this.falls[i].z) : q.set(1e4, 1e4)));
     this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
   }

@@ -56,9 +56,21 @@ export const FORGE = { isle: 3, size: 1.55 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
-/** What is put away at home, by island, so that each one left has a single thing on it: `gone` are the empty ones that would hang in front of the
-    portals, and from the `bare` ones the ruins are taken. The middle one is the volcano's, and stays as it is. */
-export const CALM = { gone: [9, 10, 11, 14, 17, 18], bare: [1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 15, 16] } as const;
+/** Home, by island. `gone` are the empty ones that would hang in front of the portals, and are put away. From the `bare` one, where you come in, the
+    ruins are taken, or they would stand right beside the ship. `falls` are those whose water still runs:
+    off to the sides, behind or beside a portal and never across one. `far` are islands that are only there at home, low and a long way off, to
+    give the empty air some depth: x, z, height of the top, radius. None is in line with a portal from where you come in, and nobody can get to them. */
+export const CALM = {
+  gone: [9, 10, 11, 14],
+  bare: [1],
+  falls: [2, 3, 4, 5, 7],
+  far: [
+    [-272, -318, 6, 34],
+    [284, -306, -2, 40],
+    [-430, -70, 8, 40],
+    [436, -90, 34, 38],
+  ],
+} as const;
 /** Pairs of islands with a ring hanging between them. Those of the first hang between the volcano and the other island, and
     are turned to be flown through on the way round it. */
 export const LINKS: readonly (readonly [number, number])[] = [

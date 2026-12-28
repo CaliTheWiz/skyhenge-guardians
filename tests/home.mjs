@@ -291,7 +291,7 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 12; i++) game.tick(1 / 60);
       if (game.score !== score) hit += ' ring';
     }
-    for (const i of [9, 10, 11, 14, 17, 18]) {
+    for (const i of [9, 10, 11, 14]) {
       const o = w.islands[i];
       if (w.solid(o.x, o.base - 3, o.z) || Math.abs(w.ground(o.x, o.z, o.base + 40) - o.base) < 6) hit += ' island ' + i;
       for (const c of [...w.colliders, ...w.trees]) if (Math.hypot(c.x - o.x, c.z - o.z) < o.R * 0.8 && c.low > o.base - 6 && c.low < o.base + 20) hit += ' on ' + i;
@@ -299,7 +299,15 @@ export default async ({ browser, url }) => {
     return {
       seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + w.airways.loose.seen.filter(seen).length,
       wind: Math.max(...w.drafts.map(d => w.draftAt(d.x, 60, d.z))),
-      falls: w.water.list.length,
+      // the water that does run, by the island it runs from, and how much of it is in line with a portal from where you come in
+      falls: w.water.list.map(f => w.islands.indexOf(f.isl)).sort((a, b) => a - b).join(),
+      wet: w.water.list.filter(f => game.home.doors.some(d => {
+        const at = (x, z) => Math.atan2(x + 2, 224 - z),
+          far = (x, z) => Math.hypot(x + 2, z - 224);
+        return far(f.x, f.z) < far(d.x, d.z) && Math.abs(at(f.x, f.z) - at(d.x, d.z)) < (21 * d.size) / far(d.x, d.z);
+      })).length,
+      // old stones stand on the islands to the sides, and none beside the ship where it comes in
+      ruins: [2, 3, 4, 5, 6, 7, 8].filter(i => w.colliders.some(c => Math.hypot(c.x - w.islands[i].x, c.z - w.islands[i].z) < w.islands[i].R && c.low > w.islands[i].base - 8)).length,
       hit,
     };
   });
@@ -315,6 +323,7 @@ export default async ({ browser, url }) => {
           w.airways.loose.seen.map(m => m.visible),
           w.airways.loose.hits.map(h => h.c.top),
           w.water.list.length,
+          w.distant.visible,
           w.drafts.map(d => w.draftAt(d.x, 60, d.z)),
           w.islands.map(o => [w.ground(o.x, o.z, o.base + 40), w.solid(o.x, o.base - 3, o.z)]),
         ]),
@@ -334,7 +343,8 @@ export default async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(!quiet.seen && !quiet.wind && !quiet.falls && !quiet.hit, 'home puts away the rings, gates, hanging rocks, wind, falls and empty islands, for the eye and for the ship ' + JSON.stringify(quiet));
+  check(!quiet.seen && !quiet.wind && !quiet.hit, 'home puts away the rings, gates, hanging rocks, wind and the islands in front of the portals, for the eye and for the ship ' + JSON.stringify(quiet));
+  check(quiet.falls === '2,3,4,5,7' && !quiet.wet && quiet.ruins > 4, 'and keeps some water, clear of the portals, and the old stones ' + JSON.stringify(quiet));
   // with no wind to ride, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {

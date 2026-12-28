@@ -229,9 +229,11 @@ export class Falls {
   }
   /** Lets only the first `n` of them run. */
   few(n: number) {
+    n = Math.min(n, this.every.length);
     this.list = this.every.slice(0, n);
     this.sheets.geometry.setDrawRange(0, n * (RIVER.rows + DROP_ROWS) * (ACROSS - 1) * 6);
     this.spray.instanceCount = n ? this.puffs[n - 1] : 0;
+    return n;
   }
   /** The waterfall whose water is at a point, if there is one. */
   at(p: THREE.Vector3, pad = 0): Waterfall | null {

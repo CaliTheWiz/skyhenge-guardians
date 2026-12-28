@@ -119,14 +119,14 @@ const sheetMaterial = (page: THREE.Texture) =>
       }
       void main(){
         int k = int(vD.x + .5);
-        float open = vD.y, near = vD.w, r = length(vP), t = uTime * open + vD.x * 3.7; // nothing moves behind a shut one
+        float open = vD.y, near = vD.w, r = length(vP), t = uTime * mix(.35, 1., open) + vD.x * 3.7; // behind a shut one it is slow, and half asleep
         if (k == 7) {
           r /= ragged(vP); // everything that follows goes by how near the edge you are, whatever shape that has
           if (r > 1.) discard;
         }
         vec2 dir = vP / max(r, 1e-3), way = dir * (k == 6 ? -1. : 1.);
         // rings from the middle, a pair always on their way, over a finer shiver. In the last portal they fall inward
-        float wob = r * (1. + .035 * sin(vP.x * 5. + t * .6) * cos(vP.y * 4. - t * .5)), life = open;
+        float wob = r * (1. + .035 * sin(vP.x * 5. + t * .6) * cos(vP.y * 4. - t * .5)), life = mix(.3, 1., open);
         vec2 w = vec2(0.);
         for (int i = 0; i < 2; i++) {
           float p = fract(t * .16 + float(i) * .5), at = (k == 6 ? 1. - p : p) * 1.2;
@@ -194,7 +194,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         // shut: night on the other side, and a closed ring of runes
         if (open < 1.) {
           float grey = dot(c, vec3(.3, .55, .15));
-          vec3 dim = mix(vec3(grey), c, .75) * .55;
+          vec3 dim = mix(vec3(grey), c, .85) * .68;
           vec2 q = spin(t * .05) * vP, z = spin(-t * .035) * vP;
           float lines = smoothstep(.011, .004, abs(r - .925)) + smoothstep(.009, .003, abs(r - .815));
           float turnA = atan(q.y, q.x) * 24. / 6.28318, cell = floor(turnA), x = (fract(turnA) - .5) * 1.4, y = (r - .87) * 16.;
@@ -203,7 +203,7 @@ const sheetMaterial = (page: THREE.Texture) =>
           float turnB = atan(z.y, z.x) * 6. / 6.28318, sp = r * abs(sin((fract(turnB) - .5) * 3.14159 / 3.));
           // the bars of it only show for a moment, when something runs into them
           lines += (smoothstep(.009, .003, abs(sp - .015)) * step(.36, r) * step(r, .815) + smoothstep(.01, .003, abs(r - .36))) * min(hk * 1.6, 1.);
-          vec3 gold = mix(vec3(1.5, .95, .36), lip, .35) * (.16 + .7 * near + 2.2 * hk + .18 * sin(t * 1.4));
+          vec3 gold = mix(vec3(1.5, .95, .36), lip, .35) * (.26 + .6 * near + 2.2 * hk + .18 * sin(t * 1.4));
           dim = dim * (1. - .45 * min(lines, 1.)) + gold * min(lines, 1.) * .85;
           c = mix(dim, c, open);
         }
