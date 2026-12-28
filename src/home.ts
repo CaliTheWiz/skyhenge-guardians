@@ -39,6 +39,7 @@ const STANDS = [...CLIMB, ...CHASSIS_IDS.filter(k => !CLIMB.includes(k))].map((s
 /** How near its middle you fly to open the forge, and how far off you have to go before it will open again. */
 const FORGE_REACH = 9.5,
   FORGE_CLEAR = 24;
+const _lit = new THREE.Vector3();
 type DoorId = 'skyhenge' | 'sandhenge' | 'starhenge' | 'icehenge' | 'end' | null;
 /** What each of PORTALS leads to. The ones with no name are still to be made. */
 const LEADS: readonly DoorId[] = ['skyhenge', 'sandhenge', 'starhenge', 'icehenge', null, null, 'end'];
@@ -661,6 +662,24 @@ export class Home {
     if (this.stray.crack.open) ask(this.stray.crack.group.position, 0, 90, { crack: true });
     for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
+  }
+  /** The Dragon's light goes into a ring, and runs out over the sheet in it. */
+  lit(i: number) {
+    const d = this.doors[i];
+    if (!this.root.visible || !d) return;
+    this.portals.strike(d.sheet, _lit.set(d.x + rand(-5, 5) * d.size, d.y + rand(-5, 5) * d.size, d.z), 1);
+  }
+  /** Wings beat past the gongs. True once any has rung. */
+  chime(p: THREE.Vector3) {
+    let rang = false;
+    for (const g of this.gongs) {
+      if (!g.alive || g.pos.distanceTo(p) > 48 + g.size * 8) continue;
+      g.spin += 7 / g.size;
+      g.hit = 1;
+      this.audio.gong(g.pos.x, g.pos.z, g.size, 1);
+      rang = true;
+    }
+    return rang;
   }
   /** A gong takes a hit from the way `d` points. Returns true when that breaks it. */
   strike(c: Gong, dmg: number, d: THREE.Vector3) {

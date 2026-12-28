@@ -1680,12 +1680,18 @@ export class GameManager {
   /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of the volcano. */
   private berth() {
     this.world.calm(true);
-    this.home.show(this.progress);
+    this.dwell();
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.bay.pickups.clear(() => true);
     this.skiff.reset(BERTH.x, BERTH.z, (this.inp.yaw = BERTH.yaw));
     this.skiff.pos.y = this.skiff.mark.y = BERTH.y;
     this.skiff.settle();
+  }
+  /** The home of the save in use, if it has won one, with the Dragon it set free. */
+  private dwell() {
+    this.home.show(this.progress);
+    if (!this.home.seen) this.keeper.reset();
+    else if (!this.keeper.settled) this.keeper.settle();
   }
   toTitle() {
     this.reset();
@@ -1754,10 +1760,11 @@ export class GameManager {
     this.shop = new Workshop(n);
     this.locker = new SkinLocker(this.progress.all);
     this.pick(saveCard(n).ship ?? 'interceptor', true);
-    if (this.phase === STATE.TITLE) this.home.show(this.progress); // each save's own portals
+    if (this.phase === STATE.TITLE) this.dwell();
   }
 
-  reset() {
+  /** `stay`: the Dragon goes on with its day. */
+  reset(stay = false) {
     this.home.close();
     this.world.calm(false);
     this.skiff.whole = false;
@@ -1767,7 +1774,7 @@ export class GameManager {
     this.won = null;
     document.body.classList.remove('home');
     this.warden.reset();
-    this.keeper.reset();
+    if (!stay) this.keeper.reset();
     this.tunnel.end();
     this.world.wood?.end();
     this.fox?.end();
@@ -1950,7 +1957,7 @@ export class GameManager {
       out = fresh || this.stage === 'home' || this.level === 'skyhenge' ? null : this.home.outOf(this.level);
     this.audio.unlock();
     this.audio.suspend(false);
-    this.reset();
+    this.reset(fresh && this.keeper.settled);
     if (!this.progress.has(this.ship)) this.pick(FIRST, true);
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
     this.checkpoint = null;
@@ -1958,7 +1965,7 @@ export class GameManager {
     this.world.airways?.set(true, DRAFT.low); // it stays open, as you left it, and what rises stops short of the way to the portals
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
-    this.keeper.settle();
+    if (!this.keeper.settled) this.keeper.settle();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2061,11 +2068,12 @@ export class GameManager {
     // under the clouds there are no portals to name, only the ways back up
     const { pos } = this.skiff,
       crater = Math.hypot(pos.x - DRAFT.x, pos.z - DRAFT.z);
-    if (this.keeper.settled && pos.y < CFG.seaY && this.keeper.pos.distanceTo(pos) < 85) return 'The Sky Dragon lives here now';
+    const by = this.keeper.settled && this.keeper.pos.distanceTo(pos) < 85 && pos.y < CFG.seaY === this.keeper.pos.y < CFG.seaY ? this.keeper.news : '';
+    if (by && pos.y < CFG.seaY) return by;
     if (pos.y < CFG.seaY) return this.world.peak.inside(pos.x, pos.y, pos.z, 6) < 0 && this.world.airways?.near(pos, 70) ? 'The volcano: fly in and it carries you up' : this.world.chimneys?.near(pos, 60) ? 'A vent: fly over it and it lifts you' : '';
     if (crater < 50 && pos.y < 60 && this.rig.aim.y < -0.45) return 'The volcano: dive in to go down to the lava';
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
-    if (!s) return '';
+    if (!s) return by;
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('mirror' in s) return 'Fly through the mirror to let the fox out';
     if ('crack' in s) return 'A crack in the sky: fly in after the fox';

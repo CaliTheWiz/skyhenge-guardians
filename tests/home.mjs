@@ -64,6 +64,14 @@ export default async ({ browser, url }) => {
       seen.push(await behind(page));
     }
     check(seen.every(q => q.ship && q.crater), `${name}: the menu shows the ship with the volcano behind it, all through its sway`);
+    const beast = await page.evaluate(() => {
+      const at = game.keeper.pos.clone(),
+        here = game.keeper.settled;
+      game.goHome();
+      return here && game.keeper.settled && at.distanceTo(game.keeper.pos) < 1;
+    });
+    check(beast, `${name}: with the Dragon in its sky, which goes on from there when you do`);
+    await page.evaluate(() => game.toTitle());
     check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
     await shot(page, `home-menu-${name}`);
     await page.evaluate(() => game.start());
@@ -86,7 +94,7 @@ export default async ({ browser, url }) => {
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked')].map(e => e.dataset.k));
     const bare = await behind(page);
-    check(bare.calm && !bare.portals && bare.sheet, 'the menu of a save without a home shows Skyhenge without the portals still to come');
+    check(bare.calm && !bare.portals && bare.sheet && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge without the portals still to come');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 1 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
@@ -403,38 +411,108 @@ export default async ({ browser, url }) => {
   check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && !quiet.inWay, 'the vents blow at home, faint and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.inWay]));
   check(!quiet.seen && !quiet.hit, 'home puts away the rings, gates and hanging rocks, for the eye and for the ship ' + JSON.stringify(quiet));
   check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
-  // the Dragon you freed lives under the clouds: it goes from roost to roost, wakes for whoever comes near, and is no danger to anyone
-  const dragon = await page.evaluate(() => {
+  // the Dragon you freed lives as it likes: a whole day of it, with nobody near, and then with you
+  const day = await page.evaluate(() => {
     game.goHome();
     const k = game.keeper,
       s = game.skiff,
       full = s.hull,
-      modes = new Set();
-    let top = -999,
-      touched = 0;
-    for (let i = 0; i < 60 * 95; i++) {
-      s.pos.set(15, -95, 112);
-      s.vel.set(0, 0, 0);
-      game.tick(1 / 60);
-      modes.add(k.mode);
-      top = Math.max(top, k.pos.y, k.mouth.y);
-      if (k.targets.some(t => t.alive) || k.move) touched++;
+      did = new Set(),
+      was = k.pos.clone(),
+      rung = new Set();
+    // out by the edge, where there is nothing for it to come to
+    s.pos.set(-262, 92, -120);
+    s.settle();
+    s.mark.copy(s.pos);
+    let t = 0,
+      harm = 0,
+      rock = [],
+      jump = 0,
+      still = 0,
+      idle = 0,
+      hour = 0;
+    while (t < 900 && !(did.has('up:cross') && k.day.now === 'soar' && hour > 1)) {
+      t += 1 / 60;
+      k.update(1 / 60, s, game, false);
+      const now = `${k.day.now}:${k.mode}`;
+      if (!did.has(now)) did.add(now);
+      if (k.day.now === 'soar') hour += 1 / 60;
+      if (k.targets.some(q => q.alive) || k.move) harm++;
+      if (k.pos.y > -24 && k.mode === 'cross' && k.day.room(k.pos.x, k.pos.y, k.pos.z) < 3) rock.push(`${k.day.now} ${k.pos.toArray().map(Math.round)}`);
+      // it swims out of sight, and only there may it be somewhere else at once
+      if (k.mode !== 'rise') jump = Math.max(jump, k.pos.distanceTo(was) * 60);
+      idle = k.mode === 'stand' || k.mode === 'under' || k.mode === 'hold' ? 0 : k.pos.distanceTo(was) * 60 < 0.2 ? idle + 1 / 60 : 0;
+      still = Math.max(still, idle);
+      was.copy(k.pos);
+      if (k.rang) rung.add('gongs');
     }
-    // right up to it, wherever it is by now
-    s.pos.copy(k.pos).add({ x: 40, y: 8, z: 0 });
-    for (let i = 0; i < 90; i++) {
-      s.vel.set(0, 0, 0);
-      game.tick(1 / 60);
+    return { did: [...did].sort().join(' '), t: Math.round(t), harm, rock: rock.filter((_, i) => i % 9 === 0), jump: Math.round(jump), still, hurt: full - s.hull };
+  });
+  const does = q => day.did.includes(q);
+  check(['soar:cross', 'rest:stand', 'down:cross', 'bathe:dive', 'bathe:hold', 'sleep:stand', 'watch:stand', 'up:cross'].every(does) && /(stoke|light|look):hold|chime:cross/.test(day.did), 'the freed Dragon has a day: it circles, rests, dives, bathes, sleeps, keeps watch and comes back up ' + JSON.stringify(day));
+  check(!day.harm && !day.hurt && !day.rock.length && day.jump < 170 && day.still < 2, 'without harm to anyone, a way through rock, or a moment stuck');
+  const seen = await page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      out = {},
+      go = (n, f) => {
+        for (let i = 0; i < n; i++) {
+          f?.(i);
+          game.tick(1 / 60);
+        }
+      },
+      off = e => {
+        k.day.now = e;
+        k.set(e);
+      },
+      till = (f, n = 3000) => {
+        for (let i = 0; i < n; i++) {
+          s.vel.set(0, 0, 0);
+          game.tick(1 / 60);
+          if (f()) return true;
+        }
+        return false;
+      };
+    // each thing it sees to
+    game.goHome();
+    for (const e of ['stoke', 'light', 'look']) {
+      if (k.mode === 'hold') k.to('cross');
+      off(e);
+      out[e] = till(() => k.mode === 'hold' && k.jet.live === (e !== 'look') && k.modeT > 3);
+      if (e !== 'look') out[e + 'Aim'] = k.face.angleTo(k.toward.clone().sub(k.mouth));
     }
+    out.fed = false;
+    off('chime');
+    out.chime = till(() => k.rang) && game.home.gongs.some(g => Math.abs(g.spin) > 1);
+    // it falls in with a ship that comes up to it, and rolls when that does
+    game.goHome();
+    off('soar');
+    go(60, () => s.vel.set(0, 0, 0));
+    k.shy = 0;
+    const a = k.yaw.x;
+    s.pos.set(k.pos.x - Math.sin(a) * 60, k.pos.y, k.pos.z - Math.cos(a) * 60);
+    s.yaw = game.inp.yaw = game.rig.yaw = a + Math.PI;
+    s.vel.copy(k.k.v);
+    game.keys.add('KeyW');
+    let ahead = 0;
+    go(360, i => i > 180 && k.mode === 'beside' && k.pos.distanceTo(s.pos) < 130 && ahead++);
+    out.beside = k.mode;
+    out.ahead = ahead;
+    out.says = game.homeSign();
+    s.rollT = 0.6;
+    go(20);
+    out.twirl = k.twirl;
+    game.keys.clear();
+    go(60 * 30);
+    out.after = k.mode;
     game.draw();
-    const say = document.getElementById('homeSign')?.textContent ?? game.homeSign(),
-      out = { modes: [...modes].sort().join(), top, touched, hurt: full - s.hull, say };
     game.start();
     out.run = k.phase;
     game.goHome();
     return out;
   });
-  check(dragon.modes === 'cross,land,spring,stand' && dragon.top < -32 && !dragon.touched && !dragon.hurt && dragon.say.includes('Sky Dragon') && dragon.run === 'off', 'the freed Dragon lives under the clouds at home and does no harm ' + JSON.stringify(dragon));
+  check(seen.stoke && seen.light && seen.look && seen.chime && seen.stokeAim < 0.3 && seen.lightAim < 0.3, 'it feeds the volcano, lights a portal, looks over the ships and rings the gongs ' + JSON.stringify(seen));
+  check(seen.beside === 'beside' && seen.ahead > 120 && seen.twirl > 0 && seen.after !== 'beside' && seen.run === 'off', 'it flies with a ship that comes up to it, rolls when that rolls, and goes its own way again');
   // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {
