@@ -1208,6 +1208,9 @@ materials and the shapes they share.
   reading. `python3 tools/lettering.py` draws both and writes `src/lettering.css`, 11 KB in all. They hold
   capitals, small letters, digits and ` !"#%'()+,-./:;?×–’→−`, nothing else. Draw any other sign in that script before using it, or
   the browser fills it in from another typeface. All digits are the same width, so the clock doesn't shake.
+- **The pause button is the one solid shape at the top of the flight screen**: a pale fin with three dark lines, the sign for a menu and the one
+  on a controller's Menu button. Two thin bars with nothing behind them were lost among the clock, the pips and the sky. It is no
+  bigger than its touch area, so it takes no more of the view, and it doesn't take the ship's tint.
 - **What a controller has selected gets a thick gold outline** round the button's own shape. Nothing else on screen is outlined in
   gold, so the eye finds it from a sofa.
 - The button that switches thumb controls on by hand shows only on a machine with both a touchscreen and a mouse. A phone turns them on by

@@ -1761,8 +1761,29 @@ body.skips.flying #past {
   stroke-width: 2;
   filter: drop-shadow(0 0 4px rgb(var(--ink)));
 }
+/* the one solid thing at the top of the screen, so it reads as a button over bright sky and dark rock alike */
+#sys #btnPause {
+  position: relative;
+  isolation: isolate;
+  color: rgb(var(--ink));
+}
+#btnPause::before {
+  content: '';
+  position: absolute;
+  inset: 2px 4px;
+  z-index: -1;
+  transform: skewX(-12deg);
+  border-radius: 14px 5px;
+  background: rgb(var(--line) / 0.92);
+  box-shadow: 0 0 9px rgb(var(--ink) / 0.6);
+}
+#btnPause:active::before {
+  background: rgb(var(--gold));
+}
 #btnPause svg {
   transform: skewX(-12deg);
+  stroke-width: 3;
+  filter: none;
 }
 /* only a machine with both a touchscreen and a mouse has a choice to make */
 #sys #btnTouch {
