@@ -148,7 +148,9 @@ const swing = (v: THREE.Vector3, want: THREE.Vector3, max: number, spin: THREE.V
   if (w > 1e-5) v.applyAxisAngle(_b.copy(spin).multiplyScalar(1 / w), w * dt).normalize();
 };
 
-
+/** How far round it looks to either side, and from how far round you are behind it. */
+const NAPE = 1.55,
+  BEHIND = 2.5;
 const flat = (yaw: number, out: THREE.Vector3) => out.set(Math.sin(yaw), 0, Math.cos(yaw)),
   bearing = (v: THREE.Vector3) => Math.atan2(v.x, v.z),
   apart = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -298,6 +300,8 @@ export class Gatekeeper {
   private heat = 0;
   /** Where its head is meant to be facing, how that is turning, and how fast it may. */
   private readonly gaze = V(0, 0, 1);
+  /** The side it looks round to, while you are behind it. */
+  private over = 0;
   private readonly glance = V();
   private lookRate = 6;
   /** Seconds into helping you with a stream of light, or below zero. */
@@ -571,7 +575,11 @@ export class Gatekeeper {
       T = (this.roused += dt);
     if (was < ROAR && T >= ROAR) this.audio.roar();
     this.want.gape = smooth(ROAR - 0.2, ROAR + 0.2, T) * smooth(ROAR + 1.9, ROAR + 1.5, T);
-    if (T < ROAR + 2.1) return;
+    if (T > ROAR + 2.1) this.outward();
+  }
+  /** Out of the crater, which it leaves by the break in the rim every time. */
+  private outward() {
+    this.day.soar();
     this.rest();
     this.course.lay(this.day.first(this.pos));
     this.site = { kind: 'air' };
@@ -613,6 +621,7 @@ export class Gatekeeper {
   }
   /** On to the next thing in its day. */
   private onward(skiff: PlayerSkiff) {
+    if (this.mode === 'stand' && this.top === this.day.bed) return this.outward(); // and only then on to the next
     const e = this.day.next();
     if (e !== 'bathe' && e !== 'sleep' && e !== 'watch') return this.set(e);
     const p = this.pos;
@@ -823,6 +832,10 @@ export class Gatekeeper {
     const lair = LAIRS.find(([x, z]) => Math.hypot(x - this.mid.x, z - this.mid.z) < 30);
     this.curl = this.top && this.top.c.top > CFG.seaY && lair ? lair[3] : Math.random() < 0.5 ? 1.5 : -1.5;
   }
+  /** How far it can open its wings where it stands: the rim of the crater is close. */
+  private get broad() {
+    return this.top === this.day.bed ? 0.55 : 1;
+  }
   /** How far it drops off: right off to sleep on a broad roost, and only its head goes down a little on a tall one, which is too narrow to lie on. */
   private get sleepy() {
     return this.top?.broad ? 1 : 0.3;
@@ -1024,10 +1037,11 @@ export class Gatekeeper {
       const at = this.touchdown(site.top, way, _b),
         S = V().copy(at).addScaledVector(way, HALF),
         y = at.y + STAND,
-        low = site.top.broad ? 1 : 0.6; // on to a tall one it comes in flatter: the clouds are just above it
-      put(S, -62, y + 14 * low);
-      put(S, -30, y + 12 * low);
-      put(S, -7, y + 9 * low);
+        low = site.top.broad ? 1 : 0.6, // on to a tall one it comes in flatter: the clouds are just above it
+        over = site.top === this.day.bed ? 1 : 0; // into the crater, high enough over the rim
+      put(S, -62, y + 14 * low + 44 * over);
+      put(S, -30, y + 12 * low + 24 * over);
+      put(S, -7, y + 9 * low + 7 * over);
       put(S, 16, y + 4);
     }
   }
@@ -1802,6 +1816,7 @@ export class Gatekeeper {
           effort = lerp(0.5, 0.9, smooth(18, 6, h));
           k.legs = 'reach';
           arch = 0.6;
+          spread = lerp(this.broad, 1, smooth(4, 24, h));
           foot = smooth(7, 2, h);
           footRate = 12;
           if (h < 0.5) this.strike(game, skiff);
@@ -1936,7 +1951,7 @@ export class Gatekeeper {
         crouch = smooth(0, this.fierce ? 0.45 : 0.7, T) * (this.settled ? 0.3 : 1);
         flare = smooth(0.15, 0.8, T);
         raise = 0.4 * flare;
-        spread = smooth(0, 0.5, T) * (this.top === this.day.bed ? 0.55 : 1); // the rim is close there
+        spread = smooth(0, 0.5, T) * this.broad;
         effort = 0;
         arch = 0.5;
         k.legs = 'hang';
@@ -2158,7 +2173,7 @@ export class Gatekeeper {
       const off = apart(bearing(_a.subVectors(skiff.mark, this.mid)), this.stance);
       if (Math.abs(off) > 1.05) this.turning = true;
       if (Math.abs(off) < 0.25) this.turning = false;
-      if (this.turning && T > 0.8 && this.stun <= 0 && this.move !== 'breath' && this.winded <= 0) this.stance += clamp(off, -0.62 * dt, 0.62 * dt);
+      if (this.turning && T > 0.8 && this.stun <= 0 && this.move !== 'breath' && this.winded <= 0) this.stance += clamp(Math.abs(off) > BEHIND ? this.over || off : off, -0.62 * dt, 0.62 * dt);
     }
     this.plant(dt);
   }
@@ -2860,9 +2875,32 @@ export class Gatekeeper {
     // its eyes are on you whenever they can be
     if (this.active || pet) k.eye.copy(s);
     else k.eye.copy(this.mouth).addScaledVector(_a, 60);
+    if (m === 'stand' || (m === 'hold' && !this.settled)) this.neck(_a, this.settled && (here || this.waits) ? s : null);
     swing(this.gaze, _a, rate, this.glance, dt);
     k.look.copy(this.gaze);
     k.lookRate = 11;
+  }
+  /** Keeps where it looks to what its neck can do: round to one side as far as its shoulder. With you behind it, it stays on the side it was
+      looking to until you have come well round on the other, and then its head goes across in front of it. `you` is where you are, if it
+      watches you with nothing else on its mind. */
+  private neck(to: THREE.Vector3, you: THREE.Vector3 | null) {
+    const body = this.mode === 'stand' ? this.stance : this.yaw.x,
+      wide = Math.hypot(to.x, to.z);
+    let off = apart(bearing(to), body);
+    if (you) {
+      // its head is out to one side when it looks back, so what counts then is where you are from its shoulders
+      const back = apart(Math.atan2(you.x - this.pos.x, you.z - this.pos.z), body);
+      off += apart(back, off) * smooth(0.7, 1.4, Math.abs(back));
+      off = apart(off, 0);
+    }
+    if (Math.abs(off) < BEHIND || !this.over) this.over = off < 0 ? -1 : 1;
+    // right over it there is no telling which side you are on
+    off = this.over * Math.min(NAPE, off * this.over < 0 ? NAPE : Math.abs(off)) * (you ? smooth(0.08, 0.5, wide) : 1);
+    const was = apart(bearing(this.gaze), body),
+      yaw = body + clamp(off, was - 1.4, was + 1.4);
+    if (you && wide < 0.4) to.setY(0.92 * Math.sign(to.y));
+    const w = Math.max(wide, you ? 0.4 : 0.05);
+    to.set(Math.sin(yaw) * w, to.y, Math.cos(yaw) * w).normalize();
   }
   private pose(dt: number) {
     const k = this.k,

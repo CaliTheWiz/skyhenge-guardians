@@ -58,11 +58,12 @@ export class DragonDay {
         top = world.ground(x, z, isl.base + isl.rise + 8);
       return { c: { x, z, r: 18.5, top, low: top - 9, nm: 0, mono: false }, broad: true, sides: [] };
     };
-    this.bed = level(BED);
     this.ledges = LAIRS.map(level);
+    this.bed = this.ledges[LAIRS.indexOf(BED)];
   }
   /** Morning. */
   begin() {
+    this.rested = 0; // where it got up from
     this.hour = 0;
     this.now = DAY[0]!;
     this.last = null;

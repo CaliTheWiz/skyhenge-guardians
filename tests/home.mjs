@@ -480,7 +480,10 @@ export default async ({ browser, url }) => {
       if (k.mode === 'hold') k.to('cross');
       off(e);
       out[e] = till(() => k.mode === 'hold' && k.jet.live === (e !== 'look') && k.modeT > 3);
-      if (e !== 'look') out[e + 'Aim'] = k.face.angleTo(k.toward.clone().sub(k.mouth));
+      if (e === 'look') continue;
+      // its head bobs a little under the stream: what counts is where that goes on the whole
+      out[e + 'Aim'] = 0;
+      go(60, () => (s.vel.set(0, 0, 0), (out[e + 'Aim'] += k.face.angleTo(k.toward.clone().sub(k.mouth)) / 60)));
     }
     out.fed = false;
     off('chime');
@@ -588,6 +591,11 @@ export default async ({ browser, url }) => {
         k.onward(s);
       } else {
         k.settle();
+        k.top = null;
+        k.waits = false;
+        k.to('cross');
+        k.lay(-130, 90, 150, 1, 0, 0.3);
+        k.speed = 30;
         k.day.rested = 1 - e;
         k.set('rest');
         k.day.now = 'rest';
@@ -632,6 +640,49 @@ export default async ({ browser, url }) => {
   });
   check(lain.every(r => r.down && r.up && r.first === 'hind' && r.deep < 2 && r.near > 0.5), 'the Dragon comes down on its back feet first, with no foot in the ground and clear of the old stones ' + JSON.stringify(lain));
   check(lain.every(r => r.lay > 0.9 && r.wide > 4 && r.back > 0 && r.low > 7), 'and lies with its legs folded under it, each on its own side, and its belly on the ground');
+  // it never comes down on the island you arrive over, and with you behind it, it keeps its head to one side
+  const shy = await page.evaluate(() => {
+    const k = game.keeper,
+      s = game.skiff,
+      turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)),
+      yours = game.world.islands[1],
+      out = { apart: Math.min(...k.day.ledges.map(t => Math.hypot(t.c.x - yours.x, t.c.z - yours.z) - 36)) };
+    game.goHome();
+    for (const [i, top] of k.day.ledges.entries()) {
+      k.settle();
+      k.waits = false;
+      const [, , yaw, curl] = [[8, 25, -0.5, -0.7], [103.3, -172.7, 2.62, 0.6]][i];
+      k.top = top;
+      k.mid.set(top.c.x, top.c.top, top.c.z);
+      k.stance = yaw;
+      k.curl = curl;
+      k.lay(top.c.x + Math.sin(yaw) * 8, top.c.top + 9, top.c.z + Math.cos(yaw) * 8, Math.sin(yaw), 0, Math.cos(yaw));
+      k.k.foot = 1;
+      k.land();
+      const r = (out[i] = { swings: 0, wide: 0, near: 99, rock: 99 });
+      let ref = null,
+        dir = 0;
+      for (let f = 0; f < 720; f++) {
+        const a = yaw + Math.PI + 0.3 * Math.sin(f / 45);
+        s.pos.set(k.mid.x + Math.sin(a) * 45, k.mid.y + 16, k.mid.z + Math.cos(a) * 45);
+        s.vel.set(0, 0, 0);
+        k.lazed = 0;
+        game.tick(1 / 60);
+        if (f < 240) continue; // it has seen you by then
+        const y = turn(Math.atan2(k.face.x, k.face.z), k.stance);
+        r.wide = Math.max(r.wide, Math.abs(y));
+        ref ??= y;
+        if (dir * (y - ref) > 0) ref = y;
+        else if (Math.abs(y - ref) > 0.25) ((dir = Math.sign(y - ref)), (ref = y), r.swings++);
+        const h = k.mouth;
+        r.near = Math.min(r.near, k.day.clear(h.x, h.y, h.z, 30));
+        r.rock = Math.min(r.rock, game.world.peak.gap(h.x, h.y, h.z));
+      }
+    }
+    game.goHome();
+    return out;
+  });
+  check(shy.apart > 30 && [0, 1].every(i => shy[i].swings < 2 && shy[i].wide < 1.9), 'the Dragon never lands where you arrive, and does not swing its head about with you behind it ' + JSON.stringify(shy));
   // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {
