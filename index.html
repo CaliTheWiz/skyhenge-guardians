@@ -71,7 +71,7 @@
       </svg>
       <svg id="quarry" viewBox="-32 -32 64 64"><path d="M-22 -10V-22H-10M22 -10V-22H10M-22 10V22H-10M22 10V22H10" /></svg>
       <div id="lockHint" class="glass"></div>
-      <div id="thrust" class="lever"><b>SPEED</b><i></i><span>HOVER</span></div>
+      <div id="thrust" class="lever"><i><b>SPEED</b><span>HOVER</span></i></div>
       <div id="calls"></div>
       <div id="toast"></div>
       <div id="dash">
@@ -103,6 +103,7 @@
           <button id="goOn" class="btn main" hidden><b>Continue</b><small id="goOnSay"></small></button>
           <button id="newGame" class="btn">New game</button>
           <button id="loadGame" class="btn">Load game</button>
+          <button id="style" class="btn"><span>Control style</span><b id="styleNow"></b></button>
           <button id="collection" class="btn">Collection</button>
           <button id="settings" class="btn">Settings</button>
           <button id="credits" class="btn">Credits</button>
@@ -208,6 +209,30 @@
         </form>
       </div>
 
+      <!-- the two ways to fly. The settings and the pause screen have the same choice -->
+      <div id="pStyle" class="page">
+        <div class="card glass">
+          <h2 id="styleHead">Control style</h2>
+          <div class="ways helm" role="radiogroup" aria-labelledby="styleHead">
+            <button role="radio" data-k="classic">
+              <strong>Classic</strong><span>Move any way you like. Let go and you stop.</span
+              ><small
+                ><span class="mouse">W A S D moves you, the mouse looks and aims.</span><span class="thumb">The left stick moves, the right thumb turns and aims.</span
+                ><span class="padded">The left stick moves, the right stick turns and aims.</span></small
+              >
+            </button>
+            <button role="radio" data-k="plane">
+              <strong>Plane</strong><span>Steer like a plane. You fly on at the speed you set.</span
+              ><small
+                ><span class="mouse">The mouse or the arrows steer, W and S set the speed.</span><span class="thumb">The left stick steers, a lever sets the speed. Swipe to dodge.</span
+                ><span class="padded">The left stick steers, A and B set the speed.</span></small
+              >
+            </button>
+          </div>
+          <div class="acts"><button id="styleDone" class="btn main">Done</button></div>
+        </div>
+      </div>
+
       <div id="pSettings" class="page">
         <header class="bar-top">
           <button class="back" aria-label="Back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5L5 8L10.5 13.5" /></svg>Back</button>
@@ -291,7 +316,7 @@
             <dt>BOMB</dt>
             <dd data-plane="Hold on an enemy to lock on, let go to throw your ship's bomb; blue charges make it bigger">Hold and slide to aim your ship's bomb, let go to throw it; blue charges make it bigger</dd>
             <dt data-plane="Lever">Wind columns</dt>
-            <dd data-plane="Sets your speed and stays there; all the way down is a hover">Carry you up; dive to drop through</dd>
+            <dd data-plane="Above FIRE; sets your speed and stays there, all the way down is a hover">Carry you up; dive to drop through</dd>
           </dl>
           <dl class="pads">
             <dt>Left stick</dt>
@@ -492,7 +517,7 @@
     <div id="touch" aria-hidden="true">
       <div id="stickZone"></div>
       <div id="aimZone"></div>
-      <div id="lever" class="lever"><b>SPEED</b><i></i><span>HOVER</span></div>
+      <div id="lever" class="lever"><u></u><i><b>SPEED</b><span>HOVER</span></i></div>
       <button id="btnFire" tabindex="-1"><svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b>FIRE</b><span>AIM</span></button>
       <button id="btnBomb" class="nuke" tabindex="-1">
         <svg class="ring" viewBox="-50 -50 100 100" aria-hidden="true"><use href="#fin" class="bg" /><use href="#fin" class="tr" /><use href="#fin" class="fl" /></svg><b id="bombTap">BOMB</b><span class="cells"><i></i><i></i><i></i><i></i><i></i></span>
