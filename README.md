@@ -70,6 +70,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/hammer.ts` | The regular Hammer's hull |
 | `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
+| `src/shard.ts` | The Shard's hull and its skin |
 | `src/entities.ts` | Flight, crystals, drones |
 | `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
@@ -89,6 +90,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
+| `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
 | `src/main.ts` | The game loop, HUD and menus |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |

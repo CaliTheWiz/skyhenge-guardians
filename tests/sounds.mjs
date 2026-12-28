@@ -1,0 +1,232 @@
+/* Listens to every ship and checks that no two sound alike. The game's own sound code plays into a recording, faster than real
+   time, so this needs no speakers. Each ship idles, cruises, boosts and lets go.
+
+   It leaves recordings in shots/sounds/. **Play them.** Numbers can say that two sounds differ, not that either is any good.
+
+   SOUND_PRINT=1    also print the numbers behind each check */
+import fs from 'node:fs';
+import path from 'node:path';
+import { SHOTS, check, openGame } from './lib.mjs';
+
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' },
+  RATE = 32000,
+  // when each part of the recording starts and ends, in seconds, leaving out where one runs into the next
+  PARTS = { idle: [0.6, 1.9], cruise: [2.8, 4.9], start: [5, 5.45], boost: [5.7, 7.9], end: [8.02, 8.6] };
+
+/** Plays one ship into a recording and hands back both channels. Runs in the page. */
+const record = async ([ship, cruise, rate]) => {
+  const Real = window.AudioContext,
+    tape = new OfflineAudioContext(2, rate * 9.5, rate),
+    was = game.audio,
+    a = new was.constructor();
+  window.AudioContext = function () {
+    return tape;
+  };
+  a.unlock(true);
+  window.AudioContext = Real;
+  a.music.gain.value = 0;
+  const frame = t => {
+    const on = t >= 5 && t < 8,
+      go = t < 2 ? 0 : on ? cruise + (1 - cruise) * Math.min(1, (t - 5) * 3) : t < 8 ? Math.min(cruise, (t - 2) * 1.6) : Math.max(0, 1 - (t - 8) * 1.2);
+    if (on && !frame.on) kindOf === 'phase' ? a.phase() : a.drive(kindOf);
+    frame.on = on;
+    a.engine(ship, { go, hold: on ? 1 : 0, rush: 0, wound: 0, spin: 0 }, go, on ? 1 : 0, 0, 1, 1, true);
+    a.music.gain.value = 0;
+  };
+  game.pick(ship);
+  const kindOf = game.skiff.st.drive;
+  frame(0);
+  // stop the tape sixty times a second to move the controls, as the game does
+  for (let i = 1; i < 9.4 * 60; i++) tape.suspend(i / 60).then(() => (frame(i / 60), tape.resume()));
+  const b = await tape.startRendering();
+  return [0, 1].map(ch => {
+    const f = b.getChannelData(ch),
+      out = new Int16Array(f.length);
+    for (let i = 0; i < f.length; i++) out[i] = Math.max(-1, Math.min(1, f[i])) * 32767;
+    let s = '';
+    const bytes = new Uint8Array(out.buffer);
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return btoa(s);
+  });
+};
+
+const wav = ([l, r], rate) => {
+  const b = Buffer.alloc(44 + l.length * 4);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + l.length * 4, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(2, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate * 4, 28);
+  b.writeUInt16LE(4, 32);
+  b.writeUInt16LE(16, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(l.length * 4, 40);
+  for (let i = 0; i < l.length; i++) {
+    b.writeInt16LE(Math.round(l[i] * 32767), 44 + i * 4);
+    b.writeInt16LE(Math.round(r[i] * 32767), 46 + i * 4);
+  }
+  return b;
+};
+/** Loudness of each frequency, in place. */
+const fft = (re, im) => {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) [re[i], re[j], im[i], im[j]] = [re[j], re[i], im[j], im[i]];
+  }
+  for (let len = 2; len <= n; len <<= 1)
+    for (let i = 0; i < n; i += len)
+      for (let k = 0; k < len / 2; k++) {
+        const a = (-2 * Math.PI * k) / len,
+          c = Math.cos(a),
+          s = Math.sin(a),
+          p = i + k,
+          q = p + len / 2,
+          x = re[q] * c - im[q] * s,
+          y = re[q] * s + im[q] * c;
+        re[q] = re[p] - x;
+        im[q] = im[p] - y;
+        re[p] += x;
+        im[p] += y;
+      }
+  return re.map((v, i) => v * v + im[i] * im[i]);
+};
+/** What a phone's little speaker leaves of a sound: hardly anything under 300 Hz, and the ear's own dip at both ends. */
+const heard = f => {
+  const q = f * f,
+    a = (148693636 * q * q) / ((q + 424.36) * Math.sqrt((q + 11599.29) * (q + 544496.41)) * (q + 148693636));
+  return (1.2589 * a) ** 2 / (1 + (300 / Math.max(f, 1)) ** 4);
+};
+/** Three things that tell sounds apart: which pitches it is made of, how much it pulses and how fast, and how pure it is. */
+const print = x => {
+  const N = 2048,
+    bands = new Float64Array(24),
+    env = [];
+  let all = 0,
+    flat = 0,
+    n = 0;
+  for (let i = 0; i + N <= x.length; i += 256) {
+    const re = new Float64Array(N),
+      im = new Float64Array(N);
+    for (let j = 0; j < N; j++) re[j] = x[i + j] * (0.5 - 0.5 * Math.cos((2 * Math.PI * j) / N));
+    const p = fft(re, im);
+    let e = 0,
+      logs = 0,
+      m = 0;
+    for (let k = 2; k < N / 2; k++) {
+      const f = (k * RATE) / N,
+        v = p[k] * heard(f);
+      e += v;
+      bands[Math.max(0, Math.min(23, Math.floor(Math.log2(f / 100) * 3.4)))] += v;
+      if (f > 300 && f < 6000) {
+        logs += Math.log(v + 1e-12);
+        m++;
+      }
+    }
+    flat += Math.exp(logs / m) / (e / m + 1e-12);
+    env.push(Math.sqrt(e));
+    all += e;
+    n++;
+  }
+  const mean = env.reduce((a, b) => a + b, 0) / env.length,
+    M = 1024,
+    er = new Float64Array(M),
+    ei = new Float64Array(M);
+  env.slice(0, M).forEach((v, i) => (er[i] = (v / mean - 1) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / Math.min(M, env.length)))));
+  const beat = fft(er, ei),
+    pulse = [0.7, 2, 4.5, 8, 14, 30].map((f, i, a) => {
+      let s = 0;
+      for (let k = 1; k < M / 2; k++) {
+        const h = (k * RATE) / 256 / M;
+        if (h >= f && h < (a[i + 1] ?? 60)) s += beat[k];
+      }
+      return Math.sqrt(s) / env.length;
+    }),
+    sum = bands.reduce((a, b) => a + b, 0);
+  return { db: 10 * Math.log10(all / n / (N * N) + 1e-15) + 40, bands: [...bands].map(b => Math.sqrt(b / sum)), pulse: pulse.map(v => v * 4), pure: Math.log10(flat / n + 1e-6) };
+};
+const apart = (a, b) =>
+  Math.hypot(...a.bands.map((v, i) => v - b.bands[i])) + Math.hypot(...a.pulse.map((v, i) => v - b.pulse[i])) + Math.abs(a.pure - b.pure) * 0.4;
+
+export default async ({ browser, url }) => {
+  const { page, context, errors } = await openGame(browser, url, { w: 844, h: 390, seed: 5 }),
+    dir = path.join(SHOTS, 'sounds'),
+    prints = {};
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [ship, name] of Object.entries(SHIPS)) {
+    const cruise = await page.evaluate(k => (game.pick(k), game.skiff.st.cruise / game.skiff.st.boost), ship),
+      got = (await page.evaluate(record, [ship, cruise, RATE])).map(s => {
+        const b = Buffer.from(s, 'base64');
+        return Float32Array.from(new Int16Array(b.buffer, b.byteOffset, b.length / 2), v => v / 32767);
+      });
+    fs.writeFileSync(path.join(dir, `${name.toLowerCase()}.wav`), wav(got, RATE));
+    const mono = got[0].map((v, i) => (v + got[1][i]) / 2);
+    prints[ship] = Object.fromEntries(Object.entries(PARTS).map(([k, [a, b]]) => [k, print(mono.slice(a * RATE, b * RATE))]));
+    prints[ship].peak = got.reduce((m, ch) => ch.reduce((n, v) => Math.max(n, Math.abs(v)), m), 0);
+  }
+  const ids = Object.keys(SHIPS);
+  if (process.env.SOUND_PRINT) {
+    for (const s of ids)
+      console.log(
+        `    ${SHIPS[s].padEnd(7)} peak ${prints[s].peak.toFixed(2)}  ` +
+          Object.keys(PARTS)
+            .map(k => {
+              const p = prints[s][k],
+                top = p.bands.indexOf(Math.max(...p.bands));
+              return `${k} ${p.db.toFixed(0)} dB, ${Math.round(100 * 2 ** ((top + 0.5) / 3.4))} Hz, pure ${p.pure.toFixed(1)}, pulse ${p.pulse.map(v => v.toFixed(2)).join('/')}`;
+            })
+            .join('\n' + ' '.repeat(23)),
+      );
+    for (const k of Object.keys(PARTS)) for (const a of ids) console.log(`    ${k.padEnd(6)} ${SHIPS[a].padEnd(7)} ${ids.map(b => apart(prints[a][k], prints[b][k]).toFixed(2)).join('  ')}`);
+  }
+  for (const [part, least] of [['cruise', 0.55], ['start', 0.45], ['boost', 0.55], ['end', 0.45]]) {
+    let near = 9,
+      who = '';
+    for (const a of ids)
+      for (const b of ids) {
+        const d = a < b ? apart(prints[a][part], prints[b][part]) : 9;
+        if (d < near) [near, who] = [d, `${SHIPS[a]} and ${SHIPS[b]}`];
+      }
+    check(near > least, `no two ships sound alike: ${part} (nearest: ${who}, ${near.toFixed(2)})`);
+  }
+  for (const s of ids) {
+    const p = prints[s];
+    check(apart(p.cruise, p.boost) > 0.4, `${SHIPS[s]}: its boost is a sound of its own, not its engine turned up (${apart(p.cruise, p.boost).toFixed(2)})`);
+  }
+  for (const part of ['cruise', 'boost']) {
+    const all = ids.map(s => prints[s][part].db);
+    check(Math.max(...all) - Math.min(...all) < 6, `no ship is much louder than another: ${part} (${ids.map((s, i) => `${SHIPS[s]} ${all[i].toFixed(1)}`).join(', ')})`);
+  }
+  check(ids.every(s => prints[s].peak < 0.98), 'nothing is so loud that it breaks up');
+  // changing ships again and again must not leave old ones playing
+  const left = await page.evaluate(async () => {
+    const a = game.audio;
+    a.unlock(true);
+    await a.ctx.resume();
+    let made = 0,
+      ended = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...x) {
+      made++;
+      this.addEventListener('ended', () => ended++);
+      return start.apply(this, x);
+    };
+    for (const k of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard', 'interceptor']) {
+      game.pick(k);
+      game.tick(1 / 60);
+      await new Promise(r => setTimeout(r, 60));
+    }
+    const mine = made;
+    await new Promise(r => setTimeout(r, 1200));
+    OscillatorNode.prototype.start = start;
+    return { mine, ended };
+  });
+  check(left.mine > 20 && left.mine - left.ended < 4, `a ship that is put back goes quiet for good (${left.ended} of ${left.mine} parts gone)`);
+  check(!errors.length, 'no errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  await context.close();
+};

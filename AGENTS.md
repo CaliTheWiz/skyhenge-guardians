@@ -36,7 +36,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
+| `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
@@ -46,7 +46,9 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
+| `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
+| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
@@ -123,7 +125,7 @@ on it, and it stays dimmer than everything that can be pressed. The cost is that
 together. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks every ship, picking each
 from the menu with a real tap.
 
 **Fingers are read from touch events, not pointer events.** A phone's browser sometimes never reports that a finger lifted. With
@@ -346,6 +348,19 @@ told is out in about a minute and a half.
   meant to shoot went the colour of the rock. Check them after any change to that light.
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
 
+### The edges of the map
+
+- **Nothing may end in a line.** The cloud sea used to stop at a ruled edge below the horizon, seen from anywhere high up, and the canyon
+  walls end in a flat top because the sealed clouds sit right on it. `src/edges.ts` hides both with cloud.
+- Above: two rings of cloud banks (`banks`) stand beyond the last islands, with haze at their feet, and between them the cloud sea
+  turns into sky in drifts (`MELT` in `src/config.ts`). It has to be sky before 1400 m, where the sea stops, and what it turns into has to
+  be worked out as the dome works it out, not as the fog does: the fog adds the shade under the clouds, which showed as a faint line.
+- Out where the sea's grid is coarse its waves are long and low. Short waves there turned into spikes and ruled strips.
+- Below: heaps of cloud lie along the top of the walls (`sill`) with mist spilling from under them (`Curtain`). The heaps stay sunk in
+  the cloud layer, because seen from above they are a string of beads round the map.
+- The heaps along the walls are skipped from above, where the cloud layer covers them. The banks are not skipped from below: their feet
+  show over the walls from right under the clouds.
+
 ### Volcanic vents
 
 - **Under the clouds the ways up are vents, not wind.** A wind column that only appeared once the Dragon was free came out of
@@ -489,6 +504,7 @@ materials and the shapes they share.
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
+  | Shard | Moonstone, a placeholder: the same hull in white stone | Shard | `shard` | New on 2026-12-28 |
   | Sky Dragon | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
 
@@ -500,7 +516,7 @@ materials and the shapes they share.
 
 ### Ships
 
-- Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+- Seven ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
 - **Each ship answers the stick its own way**, so that no two feel alike to fly. The numbers are in `FLIGHT` in
   `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same handling as thumbs.
 
@@ -508,6 +524,7 @@ materials and the shapes they share.
   | --- | --- |
   | Spark | Free: the same in every direction, stops on the spot. This is how every ship flew before |
   | Needle | The stick places it instead of pushing it: it sits as far from its station as the stick is held, so a flick is a dart out and letting go is a dart home. A push that is held moves the station too, which is how it travels |
+  | Shard | It falls the way the stick points: gentle at first, faster the longer that way is held, and its pieces drift apart as it speeds up. Let go and it snaps shut, stops dead and hits whatever is close |
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
@@ -536,7 +553,7 @@ materials and the shapes they share.
 - **No two ships should share a number either.** Side by side, ships that shared a speed, a hull or a reach blurred together
   even once they handled differently. So the numbers are spread on purpose, with gaps big enough to feel: cruise speed 34 to 54,
   hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
-  Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
+  Check a new number against every other ship before settling on it. The menu's Speed and Armor bars are set by hand to
   follow cruise speed and hull.
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
 - **The Halo's sideways push used to circle**: round its target, or the point ahead, with the view turning as it went. That
@@ -572,6 +589,18 @@ materials and the shapes they share.
 - **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
   coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
+- **The Shard is flown by letting go** (`src/shard.ts`, `trait: 'fall'`). Every other ship's move is in the push; its blow is in the
+  stop. Falling longer makes it faster, looser and harder hitting, so the choice is when to end it, and it ends beside the
+  enemy instead of at a distance.
+  - The build-up belongs to one way of falling. Swinging the stick across keeps a part of it (`kept`), turning right round
+    starts again. A thumb crossing the middle for a moment is not letting go (`slack`), or it would snap shut in every turn.
+  - Apart, a shot has to come closer to hit it (`CFG.slim`), and what slips between the pieces chimes. It is never safe, only harder to hit: a
+    ship that could not be shot while moving would never need its Space move.
+  - The snap is weaker than a bomb and reaches a few metres. Letting go after a short nudge does nothing (`CFG.snapFrom`), so placing it
+    carefully isn't an attack.
+  - From behind it is a stack of four slanted cuts with gaps between, and three slabs a side. The gaps are the outline. Its glass is black because pale
+    panes vanished against a pale sky.
+  - The Mirror is the ship itself: the pieces swing forward and close round a six-sided glass.
 - The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
   line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
@@ -627,7 +656,7 @@ materials and the shapes they share.
   vanes move, and with reduced motion on they change only every second or two. Eleven pieces move: the crystal, the vanes, and three
   bolts a side that take turns.
 - **From behind, every ship needs an outline no other ship has.** Wings over two rings, a crossbar and a square, a flat
-  delta, a ring, an X closed by lightning, and a small bird on swept wings are taken. Check a new one in black and white through the
+  delta, a ring, an X closed by lightning, a small bird on swept wings, and a stack of broken pieces are taken. Check a new one in black and white through the
   `chase` view of `tests/look.mjs`, next to the others.
 - **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
@@ -655,6 +684,7 @@ materials and the shapes they share.
   | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
+  | Shard | Flat plates of black glass turning edge over edge, `pane`; each breaks into six splinters that go on, `smash` | A small knot of glass that unfolds into a twelve-sided cage and hangs there, holding what is inside (`cage`), `lock` as each side is laid | The cage shuts to nothing, then straight cracks tied by broken rings, like a struck window | Its own pieces close into a mirror in front of it, `mirror` | Six-sided frames, each turned a little on the last, down a shaft ahead |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
@@ -727,6 +757,32 @@ materials and the shapes they share.
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
+
+### What the ships sound like
+
+- **Each ship is a different instrument, not one engine at seven pitches** (`src/engines.ts`). The first six used to share one engine,
+  and only the first half second of a boost was a ship's own, so with your eyes shut they were one ship. As with the look of
+  an effect, a change of pitch alone doesn't count: the sounds differ in how they are made, in rhythm and in what speed does to them.
+
+  | Ship | Flying | What speed does | Boost starts, `drive` | While it lasts | Let go, `letGo` |
+  | --- | --- | --- | --- | --- | --- |
+  | Arrow | A jet turbine: a thin whine over rushing air | The whine climbs, a little behind the throttle | A gulp of air, then it lights | A torn, crackling roar | Two pops and the turbine running down |
+  | Hammer | Trip-hammers on an anvil, every other one harder | The blows come faster | A latch and three blows closing up | Stone teeth grinding in time with the blows | One last blow, and steam |
+  | Shadow | No engine: air blown across hollow stone, wandering out of tune | The hollow note rises and sways faster | Two tones crossing, `phase` | The air is gone, and a chord turns inside out | A breath in |
+  | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
+  | Spark | A mains buzz that stutters and spits | Pitch and stutter jump at once, as the ship does | A switch thrown, sparks climbing | One long welding arc | It fizzles, spits further and further apart |
+  | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
+  | Shard | A note that slides down for ever and never lands, and loose pieces chinking | It falls more steeply and the pieces knock faster | Two notes sliding down past each other | The pieces fall quiet, and wind beats through the gaps | They knock home one after another, and the last one rings |
+
+- **What tells a ship apart sits above 300 Hz.** A phone's speaker plays almost nothing lower, and the old engine was mostly
+  lower. The test measures what is left after a phone's speaker, not the whole sound.
+- **Keep the wind under the ship.** The rush of wind is the same for all of them, and in a boost it was louder than the engine, which is
+  most of why the boosts sounded alike. `WIND` sets how much of it each ship lets through.
+- The level is about what the old engine's was, so the score and the shots still come through.
+- A ship revs once when it is picked on the menu, so you hear what you chose.
+- A drift filling up is heard in the ship's own voice. A whine shared by all of them used to play it.
+- A skin changes the look only, so it sounds like its ship.
+- **Not heard yet.** These were checked by measuring and by looking at pictures of the sound, not by ear.
 
 ### Stored charges
 

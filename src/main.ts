@@ -5032,10 +5032,17 @@ export class GameManager {
     const s = this.skiff;
     this.listen();
     this.audio.engine(
+      s.kind,
+      {
+        go: clamp(s.speed / s.st.boost, 0, 1.2),
+        hold: s.boosting && !s.dead ? 1 : 0,
+        rush: s.boosting ? 0 : clamp(s.boostVis, 0, 1),
+        wound: s.driftVis * (0.2 + 0.8 * s.charge),
+        spin: s.spool,
+      },
       clamp(Math.abs(s.fwd) / s.st.boost, 0, 1.2),
       s.boostVis,
       s.driftVis,
-      s.charge,
       s.dead ? 0 : this.phase === STATE.TITLE ? 0.5 : this.phase === STATE.SUMMARY ? 0.3 : 1,
       this.flowVis,
       live,
