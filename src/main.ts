@@ -549,7 +549,7 @@ export class GameManager {
   /** The level being flown, or the last one that was. Every level sets it as it starts. */
   level: LevelId = 'skyhenge';
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
-  private going: LevelId | 'tutorial' | null = null;
+  private going: LevelId | null = null;
   /** The tutorial is being played again, and this is where it goes back to: home, or the settings. */
   private drill: 'home' | 'settings' | null = null;
   /** Seconds since such a one came out into the open. */
@@ -964,7 +964,7 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'pause', 'summary', 'forge']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'pause', 'summary', 'forge', 'lesson']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     if (this.touch) this.touch.sync();
     getEl('coda').classList.remove('on');
@@ -1389,6 +1389,8 @@ export class GameManager {
       });
     this.listenTo(getEl('upgrade'), 'click', () => this.openForge());
     this.listenTo(getEl('forgeBack'), 'click', () => this.closeForge());
+    this.listenTo(getEl('lessonYes'), 'click', () => this.start(false, 'home'));
+    this.listenTo(getEl('lessonNo'), 'click', () => this.resume());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(getEl('ghost'), 'click', () => {
@@ -1601,9 +1603,8 @@ export class GameManager {
     return savedRun()?.ship === this.ship;
   }
   /** Starts a level from its portal, or goes on with the run that was left there. */
-  private enter(level: LevelId | 'tutorial') {
-    if (level === 'tutorial') this.start(false, 'home');
-    else if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
+  private enter(level: LevelId) {
+    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
   }
   /** Over from the beginning. */
   private again() {
@@ -1884,7 +1885,7 @@ export class GameManager {
     }
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) this.trade(k);
-    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.going = 'tutorial';
+    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
   }
   /** The line at the top of the screen at home. */
@@ -3228,6 +3229,18 @@ export class GameManager {
     this.runesRun += n;
     this.runes.spawn(at, n);
     if (new1 && this.elapsed > this.toastT) this.hud.toast('Runes. They pay for upgrades to your ship', 3000);
+  }
+  /** At the tutorial's obelisk: asks first, since it is easy to fly past it too close. The game is paused, so whatever closes the pause
+      menu says no. */
+  private offer() {
+    this.skiff.vel.set(0, 0, 0);
+    this.audio.hush();
+    this.fsm.pause();
+    this.keys.clear();
+    this.mouse = false;
+    getEl('pause').classList.remove('on');
+    getEl('lesson').classList.add('on');
+    getEl('lessonYes').focus({ preventScroll: true });
   }
   /** Opens the forge's screen for a ship, over whichever screen is up, or at home while flying. */
   openForge(ship = this.ship) {

@@ -310,11 +310,11 @@ told is out in about a minute and a half.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
   arrive over the southern shore, with every portal in view.
 - The island furthest back is kept empty.
-- **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them by the eastern one, and what
+- **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
-  the ships and the forge.
+  the ships and the forge, but it asks before it takes you away from home.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
