@@ -847,7 +847,7 @@ materials and the shapes they share.
     shuts, which is what makes shutting look hard. Anything new it does should come out of the same pieces and springs, not keyframes.
   - The colour is in the breaks: every broken face is lit round its rim in one colour of the spectrum, by where on the ship it is
     (`split`). The stone stays dark so that the light shows, and because pale stone vanishes against the sky.
-  - **Everything it does is made of itself or of cuts.** The gun throws two pieces of the hull, which are missing from it until they fly
+  - **Everything it does is made of itself, of foxes or of cuts.** The gun lets two pieces of the hull go as foxes, and they are missing from it until they are
     home (`flung`). The Space move is the whole ship as a storm of pieces. The bomb and the snap cut straight lines across the picture
     itself and slide the slices along them, a few lines in the grade pass (`uFlaw`), costing nothing when neither is in view. Every line it draws is white light that comes apart
     into three colours (`SPLIT`).
@@ -862,8 +862,8 @@ materials and the shapes they share.
     twice running, because one good jump on repeat looks like a machine by the third time. A new way is one more entry.
   - **For as long as it boosts it is broken open** (`FoxAct.burst`): every piece stands off the body and winds round the line it flies, with two
     echoes of light slid out to either side (`cast`). It is held, not played once, so letting go is what closes it.
-  - **Dressed as the fox, the Shard fights as the fox** (`bay.wild`). It is the one skin that changes what an attack looks like, because it is
-    won from a hidden boss that has those attacks. Reach, timing and damage are the ship's own. The gun's two pieces are little running foxes
+  - **The Shard fights as the fox in either look** (`bay.wild`). A skin never changes an attack, here or on any other ship, and these are
+    won from a hidden boss that has them. Two pieces leave the hull, and run as little foxes
     that bite, the bomb is nine tails that close over a place, and then a fox as big as a house comes through a tear and bites what is in it.
   - Foxes made of light are in `src/foxfire.ts` (the small ones, the jaws, the flames) and `src/greatfox.ts` (the big one).
   - The cracks go along with the ship for a moment. Left where they were made, they would be behind the lens before they were seen.
@@ -957,7 +957,7 @@ materials and the shapes they share.
   | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
-  | Shard | Two pieces of its own hull that swing out to either side, cross at the target and tumble home, each drawing three colours that come apart, `piece`, `cut`, `caught` | Five bits of dark glass that hop from place to place round nothing | The sky itself in pieces: jagged bits that never stay put and the picture cut into sliding slices (`riven`), then all of it slams shut into straight cuts right across the ball | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
+  | Shard | Two pieces of its own hull that leave as little foxes of light, one pale blue and one pink, swing out to either side, meet at the target, bite and run home, `kits`, `nip`, `caught` | A white pearl with nine tails streaming off it | Nine tails of light close round the place (`riven`), a tear opens high up, and a fox of light as big as a house comes down through it and bites what they hold, `call` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |

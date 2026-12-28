@@ -1716,7 +1716,7 @@ export class GameManager {
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
     this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
-    this.bay.wild = k === 'shard' && skin === 'relic';
+    this.bay.wild = k === 'shard'; // in either look: the attacks are the ship's, not the skin's
     if (this.bay.wild) {
       this.ahead(this.bay.tame(this.scene).root);
       this.ahead(this.skiff.root); // its echoes show only in a boost
@@ -3862,7 +3862,6 @@ export class GameManager {
     const scatter = st.gun === 'scatter',
       twin = st.gun === 'pulse' ? this.up('twin') : 0,
       piece = st.gun === 'piece',
-      wild = piece && this.skinOn === 'relic', // as the fox it throws foxes
       lean = rand(-0.7, 0.7),
       t = st.tint;
     // the Shard throws two pieces of itself at once, which swing out to either side and cross at what they are thrown at
@@ -3880,7 +3879,7 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      const b = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over, piece ? this.up('cuts') : 1, wild ? 'kit' : undefined);
+      const b = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over, piece ? this.up('cuts') : 1, piece ? 'kit' : undefined);
       if (piece) b.roll = lean + k * Math.PI;
       this.shots++;
       if (scatter) {
@@ -3911,8 +3910,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else if (wild) this.audio.kits();
-    else if (st.gun === 'piece') this.audio.piece();
+    else if (piece) this.audio.kits();
     else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */

@@ -227,7 +227,7 @@ export interface Bolt extends PoolableEntity {
   l: number;
   /** Which cannon fired it; each has a shot of its own shape. */
   gun: ChassisConfig['gun'];
-  /** What it is drawn as. The Ninetail throws foxes where the Shard throws pieces: they do the same. */
+  /** What it is drawn as. The Shard's two pieces fly as foxes. */
   look: BoltLook;
   /** A turn about its own path, so no two lie the same way. */
   roll: number;

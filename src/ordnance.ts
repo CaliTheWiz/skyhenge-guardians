@@ -100,10 +100,10 @@ export class BombBay {
   private readonly hole: () => BlackHole;
   /** Lines of light, fire and lightning, for the three bombs that strike at once. */
   readonly salvo: Salvo;
-  /** The Ninetail's: jaws of light, nine tails of fire, and the great fox, which is made the first time that skin is worn. */
+  /** The Ninetail's: jaws of light, nine tails of fire, and the great fox, which is made the first time the Shard is flown. */
   readonly foxfire: Foxfire;
   great: GreatFox | null = null;
-  /** Whose bomb it is: the Shard's own, or the fox's. */
+  /** Whether the bomb that breaks the air calls the great fox down. */
   wild = false;
   private readonly meteors: Meteor[];
   private readonly meteor: () => Meteor;
@@ -529,7 +529,7 @@ export class BombBay {
   }
   /** Told each time a big bomb goes off again somewhere round where it landed. */
   onAfter: (p: THREE.Vector3, kind: BombKind) => void = () => {};
-  /** Gets the great fox ready. It costs as much to make as a ship, so nobody pays for it who never flies as the fox. */
+  /** Gets the great fox ready. It costs as much to make as a ship, so nobody pays for it who never flies the Shard. */
   tame(scene: THREE.Scene) {
     if (this.great) return this.great;
     this.great = new GreatFox(scene);

@@ -47,8 +47,8 @@ export const UPGRADES = {
     line: { name: 'Long lines', line: 'The Sling catches shots further out', ...counted([CFG.slingLine, 7.8, 9.2, 10.8], n => `${n} meters`) },
   },
   shard: {
-    cuts: { name: 'Sharper pieces', line: 'Each loose piece cuts through more enemies before it turns back', at: [1, 2, 3, 4], says: ['1 enemy', '2 enemies', '3 enemies', '4 enemies'] },
-    gap: { name: 'Wider break', line: 'The Shatter bomb breaks the air open wider', ...counted([CFG.riftWide, 17, 19, 22], n => `${n} meters`) },
+    cuts: { name: 'Sharper bites', line: 'Each fox bites through more enemies before it turns back', at: [1, 2, 3, 4], says: ['1 enemy', '2 enemies', '3 enemies', '4 enemies'] },
+    gap: { name: 'Wider pounce', line: 'The Pounce bomb holds and bites a wider space', ...counted([CFG.riftWide, 17, 19, 22], n => `${n} meters`) },
     slam: { name: 'Harder snap', line: 'Snapping shut hits enemies further away', at: [1, 1.2, 1.4, 1.7], says: ['Plain snap', '20% further', '40% further', '70% further'] },
   },
 } as const satisfies Record<ChassisId, Record<string, Upgrade>>;
