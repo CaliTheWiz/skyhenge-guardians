@@ -217,6 +217,9 @@ told is out in about a minute and a half.
   on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
   hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
+- **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
+  until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
+  doing what the line says would teach that boost is a mistake.
 - **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 25 m/s, boost and bombs do nothing
   until their lesson and their buttons are unlit. After the last one the ship is itself again, just as the roof comes down.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge

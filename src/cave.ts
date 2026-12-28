@@ -115,13 +115,17 @@ const LESSONS: readonly { s: number; say: readonly [touch: string, pad: string, 
   { s: 736, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
   { s: 800, say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'] },
   { s: 968, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
-  { s: 1118, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
+  { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
 /** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. */
 const GATES: readonly { s: number; after: Step }[] = [
   { s: 348, after: Step.ring },
   { s: 1174, after: Step.boost },
 ];
+/** How long they take to part, and how far short of the last one the ship is brought to a stop: a boost begun there, or anywhere
+    before it, finds it wide open. */
+const PART = 0.45,
+  WAIT = 62;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _p = V(),
   _q = V(),
@@ -460,6 +464,7 @@ export class Cave {
     // what bars the way
     let stop = !this.open ? DOOR - 6 : Infinity;
     for (const g of this.gates) if (g.open < 0.7 && at < g.s + 3) stop = Math.min(stop, g.s - 7);
+    if (this.step === Step.boost && !k.boosting) go = Math.min(go, Math.max(0, (GATES[1].s - WAIT - at) * 1.5));
     const thin = k.phased && !this.calm; // slipping out of phase is no way round a lesson
     if (at > stop && !thin) {
       at = stop;
@@ -910,7 +915,7 @@ export class Cave {
       }
     for (const [i, g] of this.gates.entries()) {
       if (this.step > g.after && g.open < 1) {
-        g.open = Math.min(1, g.open + dt / 1.3);
+        g.open = Math.min(1, g.open + dt / PART);
         // grit runs down the edges as they part
         const c = this.at(g.s);
         for (const e of [-1, 1]) if (Math.random() < dt * 40) {
@@ -997,7 +1002,6 @@ export class Cave {
     if (this.since >= 0) {
       if (this.step === Step.fly && Math.abs(inp.throttle) + Math.abs(inp.steer) > 0.3) this.effort += dt;
       if (this.step === Step.look) this.effort += turned;
-      if (this.step === Step.boost && game.skiff.boosting && this.s > GATES[1].s - 70) this.effort += dt;
     }
     if (this.did(game)) this.next(game);
   }
@@ -1025,7 +1029,7 @@ export class Cave {
       case Step.vent:
         return this.s > VENT.s + 22;
       case Step.boost:
-        return this.effort > 0.25;
+        return game.skiff.boosting; // the door has to be gone before the ship is there, so the press itself opens it
       default:
         return false;
     }

@@ -52,7 +52,8 @@ const fly = ([ship, how]) => {
     fast = 0, // the most it flies while there is something to learn, leaving out rings
     flung = 0,
     early = 0, // boosts and bombs let through before their lesson
-    slid = [];
+    slid = [],
+    parted = []; // how far each stone door was open, and how fast the ship was, just short of it
   const moved = [], // lessons that went on although nobody did what they say
     held = {};
   while (t < 600 && !c.out) {
@@ -97,7 +98,7 @@ const fly = ([ship, how]) => {
           else if (off < 0.15 && gate.s - c.s < 45) game.bombBuffer = 0.15;
         } else {
           face(c.ahead(s.pos.clone(), game), 0.02);
-          if (c.step >= 8) game.keys.add('ShiftLeft');
+          if (c.step > 8 || (c.step === 8 && (how !== 'learner' || c.since > 2.5))) game.keys.add('ShiftLeft'); // reads first, then boosts from where it stands
         }
       }
     }
@@ -111,6 +112,7 @@ const fly = ([ship, how]) => {
     if (s.burst > 0) flung = t;
     if (c.step < 8 && t - flung > 2.5) fast = Math.max(fast, Math.hypot(s.vel.x, s.vel.z));
     if ((c.step < 8 && s.boosting) || (c.step < 6 && game.bombT > 0)) early++;
+    c.gates.forEach((q, i) => { if (!parted[i] && c.s > q.s - 8) parted[i] = [q.open, Math.hypot(s.vel.x, s.vel.z)]; });
     c.gates.forEach((q, i) => { if (!slid[i] && c.s > q.s) slid[i] = c.step > q.after ? 'open' : 'shut'; });
     for (const q of c.seals) if (!q.alive && !broke[q.i]) broke[q.i] = q.age;
     const q = c.at(c.s);
@@ -120,7 +122,7 @@ const fly = ([ship, how]) => {
   game.keys.clear();
   game.mouse = false;
   for (let i = 0; i < 90; i++) game.tick(1 / 60);
-  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z, said, broke, up, lift, took, fast, early, slid, moved, held: Object.keys(held).length };
+  const r = { t: Math.round(t), out: c.out, low, lost, after, state: game.state, z: s.pos.z, said, broke, up, lift, took, fast, early, slid, parted, moved, held: Object.keys(held).length };
   Object.assign(game.hud, { toast, hold });
   game.toTitle();
   return { ...r, gone: !c.on && !game.bay.barrels.some(q => q.deep && q.alive), sun: game.world.sun.intensity };
@@ -220,6 +222,7 @@ export default async ({ browser, url }) => {
         // twenty flights or so, happen to be pointing up there and climb out by itself, so for that one getting out is enough
         if (how !== 'clumsy') check(r.lift > 15, `${ship}, ${how}: the vent carries it up`);
         check(!r.early && r.slid.join() === 'open,open', `${ship}, ${how}: boost and bombs wait for their lesson, and so do the stone doors ${r.early} ${r.slid}`);
+        check(r.parted[1][0] === 1 && (how === 'clumsy' || r.parted[1][1] > 28), `${ship}, ${how}: the last door is wide open before a boost is there, and takes nothing from it ${r.parted.map(q => q.map(v => v.toFixed(2)))}`);
         if (how === 'idle' || how === 'push') check(!r.moved.length && r.held > 7, `${ship}, ${how}: nothing goes on by itself in half a minute at each of ${r.held} lessons ${r.moved}`);
         if (how !== 'learner') continue;
         check(r.t > 45 && r.fast < 46, `${ship}: the lessons take their time, at ${Math.round(r.fast)} m/s at most`);
