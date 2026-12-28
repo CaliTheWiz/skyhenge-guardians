@@ -1395,6 +1395,9 @@ body.pad .slot:focus {
 #tOptions .acts .btn {
   flex: 0 1 auto;
 }
+#ghostSay + .acts {
+  margin-top: 16px;
+}
 #ghostSay {
   margin-top: 14px;
   font-size: 15px;
@@ -2561,6 +2564,9 @@ body.ready #fail.on {
   #ghostSay {
     margin-top: 8px;
     font-size: 13.5px;
+  }
+  #ghostSay + .acts {
+    margin-top: 10px;
   }
   #tShips h3 {
     margin: 8px 0 4px;

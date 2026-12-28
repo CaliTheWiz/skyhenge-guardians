@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
-| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
@@ -234,7 +234,11 @@ told is out in about a minute and a half.
   charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
 - **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`), and that run can't go round it, so everyone has been
   taught what the canyon needs. Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
-  far end. Nothing is saved while in it, so leaving half way means starting it again.
+  far end. Nothing is saved while in it, so leaving half way means starting it again. A level that is won never starts with it, not
+  even in a save from before there was a tutorial.
+- **It can be played again on purpose** (`drill` in `src/main.ts`), from its obelisk at home or from the settings. That is the tutorial alone: a
+  few seconds after the canyon opens, the screen goes dark and you are back where you started it. It is practice, so it keeps nothing: no
+  runes, no checkpoint, and it doesn't stand in for a save's first run.
 - The world outside isn't drawn until 330 m from the mouth, and the sun is off, so the tunnel costs less to draw than the canyon.
 - In tests runs begin in the canyon unless `tunnel` is set in `openGame`.
 
@@ -303,6 +307,9 @@ told is out in about a minute and a half.
 - A portal opens by itself once its level is in `LEVELS` and every level before it is won. `enter` in `src/main.ts` starts the level.
 - **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them by the eastern one, and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
+- **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
+  come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
+  the ships and the forge.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.

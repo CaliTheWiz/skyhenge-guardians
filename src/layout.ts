@@ -45,6 +45,9 @@ export const PORTALS: readonly { isle: number; size: number }[] = [
   { isle: 12, size: 0.72 },
   { isle: 13, size: 0.95 },
 ];
+/** The obelisk at home that plays the tutorial again: the island it has to itself, at the back and in plain sight between two
+    portals from where you come in, and how it is turned. */
+export const PRIMER = { isle: 6, turn: 0.28 } as const;
 /** Pairs of islands with a ring hanging between them. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 0],
