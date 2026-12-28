@@ -31,7 +31,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | --- | --- |
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
-| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
@@ -291,12 +291,11 @@ told is out in about a minute and a half.
 - **Fly to a ship to take it**, without stopping. The ships on the stands are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
 - **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
-  `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. What is behind each is painted in the
-  ring: an open one turns with light, the next ones are choked with sand or frozen over, and worlds still to be made are walled up
-  and have no name on screen. A shut one is solid. They are only at home: archways in a run confused people.
+  `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. Each shows the world
+  behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid.
+  They are only at home: archways in a run confused people.
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
-  where you come in. The highest island has the last one, for the final boss: the void behind a barred wheel, with a stone set in the ring for
-  every world, lit as each is won.
+  where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
 - **Nothing stands in a portal's way, from in front or behind** (`inTheWay` in `src/world.ts`, `clear` in `src/pickups.ts`, and the `home` test).
   Obelisks that did are set up on either side of it, in runs too, since the islands are the same ones. Columns, trees and banners there are left out. Jars,
   shells and charges there are only put away at home.
@@ -306,6 +305,31 @@ told is out in about a minute and a half.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
+
+### What is behind the portals
+
+`src/vistas.ts` paints one still view of each world, and `src/portals.ts` hangs them in the rings and does everything that moves.
+
+- **A view is a real scene, worked out ray by ray, once.** It takes far too long to do for every picture, so it is done in the first
+  second or two at home, a strip for each picture of the game, and kept on a page of the graphics chip. After that a portal only looks
+  its view up, which costs no more than the flat painted ones it replaced. A player who never comes home pays nothing.
+- **Every world has the same ring of standing stones in it**, in its own weather. That is what ties seven very different places to one game.
+- **The views show the place and nothing else**: no boss, no creature, no hint of how a level plays, since those are settled when the level is made.
+  To change one, change its piece of `VIEWS`. Nothing else depends on what is in it.
+- **How it is bent** is borrowed from how a short passage between two places is worked out to look: the far side whole in the middle, squeezed together
+  toward the rim, with a thin second image at the very edge, and only a little of it, because much more turns the picture to soup.
+- **It has depth.** Each view also keeps how far off things are, so near stones stay with the ring as you fly past and the sky behind follows you.
+- **It clears as you come close**, from the middle out. From far away it is a soft patch of that world's colour, which is what tells the portals apart
+  from where you come in, so no two may have the same colour. The `home` test checks that.
+- **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
+  leads into the void, and so do its motes.
+- **An open portal and a shut one differ in more than brightness**: things blow out of an open one, and rings run through it. A shut one is dusky and
+  still, with a closed ring of runes turning in it.
+- Each world has its own light along the stone (`band`) and its own motes (`MOVE`, `TINT`): embers, sand, snowflakes, rain, leaves, stars, splinters.
+  All the motes are one draw, worked out in the shader from a few numbers each was dealt.
+- The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
+  game and never by itself.
+- In test builds the views are painted small, or every test that goes home would wait for them. Add `?fine` to the address for the real size.
 
 ### Runes and upgrades
 

@@ -108,6 +108,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals |
+| `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

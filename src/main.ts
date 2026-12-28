@@ -725,7 +725,7 @@ export class GameManager {
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
-    this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff);
+    this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.targets.push(...this.home.gongs);
     this.ghost = new Ghost(this.scene, this.skiff);
     this.skiff.onBoost = () => {
@@ -979,6 +979,7 @@ export class GameManager {
     PropBatch.all.clear();
     for (const t of this.world.envTargets) t.dispose();
     this.world.lightMap.dispose();
+    this.home.portals.dispose();
     for (const p of this.composer.passes) p.dispose();
     this.composer.dispose();
     this.renderer.renderLists.dispose();
