@@ -234,16 +234,22 @@ export const SHELLS: readonly (readonly [x: number, z: number, under: number])[]
   [-2, -210, -90],
   [214, 44, -50],
 ];
-/** The fox's own ground at home, on the furthest island: where it waits, the ring it walks and the way it faces. */
+/** The fox's own ground at home, on the furthest island, once it is free: where it sits, the ring it walks and the way it faces. */
 export const DEN = { x: 0, y: 40, z: -282, r: 9, yaw: Math.PI } as const;
+/** The broken mirror it is caught in, over the middle of that island and clear of its stones. It is turned a little, so that whoever flies in from home goes on
+    round to the right, the way the fox runs, and not out over the edge of the map. */
+export const MIRROR = { x: 0, y: 60, z: -282, yaw: -0.5, R: 11 } as const;
 /** The way it leads you when it runs: x, z, about how high, and whether it may stop there and wait. Over the islands it keeps to the ground. It only
     stops on islands that are there at home, to one side of the portal on each, and on air where it gathers for the last leap. */
 export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0 | 1])[] = [
-  [0, -282, 30, 0],
-  [34, -262, 32, 0],
-  [72, -206, 46, 0],
+  [0, -282, 57, 0],
+  [24, -303, 57, 0],
+  [60, -298, 56, 0],
+  [80, -258, 54, 0],
+  [86, -216, 53, 0],
   [106, -178, 52, 1],
-  [140, -140, 58, 0],
+  [138, -168, 55, 0],
+  [158, -124, 54, 0],
   [178, -84, 38, 0],
   [212, -44, 34, 1],
   [216, 4, 58, 0],

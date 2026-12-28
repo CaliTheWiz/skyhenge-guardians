@@ -1,12 +1,13 @@
 /* SKYHENGE GUARDIANS / stray.ts
-   The fox that lives on the furthest island at home, and the chase it leads you on. Come near and it bows, bolts, and runs: over
-   the grass, and between the islands from leap to leap on nothing. It keeps just ahead of whoever follows and waits when they
+   The fox caught in the mirror over the furthest island at home, and the chase it leads you on. Fly through the glass and it is out
+   and off: over the grass, and between the islands from leap to leap on nothing. It keeps just ahead of whoever follows and waits when they
    fall behind, so any ship can stay with it. At the end it breaks the sky and is gone through the hole, which stays. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
 import { Crack } from './crack';
 import { FOX_GROUND, fox, foxAct, foxMats } from './fox';
-import { CRACK, DEN, TRACK } from './layout';
+import { CRACK, DEN, MIRROR, TRACK } from './layout';
+import { Mirror } from './mirror';
 import { TIME } from './textures';
 import type { AudioEngine } from './audio';
 import type { Fox } from './fox';
@@ -20,9 +21,8 @@ const SIZE = 2,
   CLEAR = 2.8, // metres it keeps from what stands on the grass
   /** How many steps before a rim its way through the air begins to bend to it. */
   EASE = 24,
-  /** How near you come before it minds you, and before it runs. */
+  /** How near you come before it minds you. */
   SEEN = 110,
-  NEAR = 44,
   /** Metres it likes to be ahead, and the gap at which it stops to wait. */
   AHEAD = 36,
   LOST = 120,
@@ -30,13 +30,15 @@ const SIZE = 2,
   GONE = 14, // seconds nobody has been after it before it goes home
   LEAP = 1.15; // seconds of the last leap, into the sky
 
-type Mood = 'home' | 'bow' | 'run' | 'wait' | 'leap' | 'gone' | 'friend';
+/** In the glass, running ahead of you, waiting for you, on its last leap, away in its wood, or free to go about its island. */
+type Mood = 'glass' | 'run' | 'wait' | 'leap' | 'gone' | 'friend';
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3();
 
 export class Stray {
   readonly pos = new THREE.Vector3();
   readonly crack: Crack;
+  readonly mirror = new Mirror(MIRROR.R);
   mood: Mood = 'gone';
   private readonly root = new THREE.Group();
   /** Made when it is first wanted. */
@@ -52,9 +54,12 @@ export class Stray {
   private yaw = 0;
   private alone = 0;
   private look = 0;
+  private heard = false;
   private readonly from = new THREE.Vector3();
   /** Told once, when the sky breaks. */
   onBreak: (() => void) | null = null;
+  /** Told each time the glass does. */
+  onSmash: (() => void) | null = null;
 
   constructor(
     scene: THREE.Group,
@@ -65,7 +70,8 @@ export class Stray {
   ) {
     this.crack = new Crack(scene, CRACK.R, portals);
     this.crack.place(CRACK.x, CRACK.y, CRACK.z, CRACK.yaw);
-    scene.add(this.root, this.crack.group);
+    this.mirror.place(MIRROR.x, MIRROR.y, MIRROR.z, MIRROR.yaw);
+    scene.add(this.root, this.crack.group, this.mirror.group);
     this.root.visible = false;
     this.plan();
   }
@@ -81,7 +87,7 @@ export class Stray {
       n = Math.round(line.getLength() / STEP),
       pts = line.getSpacedPoints(n);
     // round the trees and the stones: each one near its way pushes that aside, and the bends are eased out again
-    const posts = [...world.colliders, ...world.trees].filter(c => pts.some(p => Math.hypot(p.x - c.x, p.z - c.z) < c.r + CLEAR));
+    const posts = [...world.colliders, ...world.trees].filter(c => pts.some(p => Math.hypot(p.x - c.x, p.z - c.z) < c.r + CLEAR * 5)); // and those it may be pushed towards
     for (let k = 0; k < 40; k++) {
       for (let i = 1; i < n; i++) {
         const p = pts[i],
@@ -145,26 +151,33 @@ export class Stray {
     if (!this.fox) this.build();
     if (broken) this.crack.ready();
     this.crack.open = broken ? 1 : 0;
-    this.mood = won ? 'friend' : broken ? 'gone' : 'home';
+    this.mood = won ? 'friend' : broken ? 'gone' : 'glass';
+    this.mirror.mend(true);
     this.settle();
   }
   private settle() {
+    const caught = this.mood === 'glass';
     this.s = this.speed = this.t = this.alone = 0;
-    this.pos.set(DEN.x, this.world.ground(DEN.x, DEN.z, DEN.y) + TALL, DEN.z);
-    this.yaw = DEN.yaw;
+    this.heard = false;
+    if (caught) this.pos.copy(this.mirror.group.position);
+    else this.pos.set(DEN.x, this.world.ground(DEN.x, DEN.z, DEN.y) + TALL, DEN.z);
+    this.yaw = caught ? MIRROR.yaw + Math.PI : DEN.yaw;
+    this.root.scale.setScalar(SIZE);
+    if (this.fox) this.mirror.hold(this.root, caught);
     Object.assign(this.act, foxAct());
   }
   sleep() {
     this.root.visible = false;
     this.crack.update(0, false);
+    this.mirror.group.visible = false;
   }
   /** It is off, and wants to be followed. */
   get leading() {
     return this.mood === 'run' || this.mood === 'wait' || this.mood === 'leap';
   }
-  /** Whether something here would be in the way of it, or of the hole. */
+  /** Whether something here would be in the way of it, of the glass, or of the hole. */
   near(p: THREE.Vector3) {
-    return Math.hypot(p.x - DEN.x, p.z - DEN.z) < 26 || this.crack.group.position.distanceTo(p) < 34;
+    return Math.hypot(p.x - DEN.x, p.z - DEN.z) < 26 || this.mirror.group.position.distanceTo(p) < 34 || this.crack.group.position.distanceTo(p) < 34;
   }
   private at(s: number, out: THREE.Vector3) {
     const i = clamp(s, 0, this.way.length - 1.001),
@@ -177,6 +190,8 @@ export class Stray {
       out = this.mood === 'gone';
     this.root.visible = on && !out;
     crack.update(dt, on && (crack.open > 0 || out));
+    // the glass is still coming down when the chase is well away
+    this.mirror.update(dt, ship, on && !out && this.mood !== 'friend');
     if (!on || out || !this.fox || !dt) return;
     const { pos, fox: f } = this,
       gap = pos.distanceTo(ship),
@@ -191,23 +206,14 @@ export class Stray {
         act.lookX = clamp(wrapAngle(eye - this.yaw), -1.2, 1.2);
         act.lookY = clamp((ship.y - pos.y) / Math.max(20, gap), -0.4, 0.5);
       };
-    if (this.mood === 'home' || this.mood === 'friend') {
+    if (this.mood === 'glass') head = this.caught(dt, t, ship, gap);
+    else if (this.mood === 'friend') {
       const seen = gap < SEEN;
       head = this.idle(t, seen, dt);
       if (seen) {
         watch();
-        act.sit *= gap > 70 || this.mood === 'friend' ? 1 : 0;
         if (Math.abs(wrapAngle(eye - this.yaw)) > 1.1 && !act.gait) head = eye;
       }
-      if (this.mood === 'home' && gap < NEAR) this.go('bow');
-    } else if (this.mood === 'bow') {
-      // come and play: down on its elbows with its tails up, and off
-      watch();
-      head = this.t < 0.75 ? eye : this.aheadYaw();
-      act.bow = this.t < 0.7 ? 1 : 0;
-      act.crouch = this.t > 0.7 ? 1 : 0;
-      act.tail = 'fan';
-      if (this.t > 0.95) this.go('run');
     } else if (this.mood === 'run') head = this.run(dt, gap);
     else if (this.mood === 'wait') {
       // it has stopped to see where you are, tails up where they can be found
@@ -219,12 +225,14 @@ export class Stray {
       this.alone = gap > 230 ? this.alone + dt : 0;
       if (gap < 62 || (gap < 95 && !this.last)) this.go(this.last ? 'leap' : 'run');
       else if (this.alone > GONE && Math.hypot(ship.x - DEN.x, ship.z - DEN.z) > 120) {
-        this.mood = 'home';
+        // nobody came: back in the glass, which closes over it
+        this.mood = 'glass';
+        this.mirror.mend(false);
         this.settle();
       }
     } else head = this.jump();
     this.yaw += clamp(wrapAngle(head - this.yaw), -7 * dt, 7 * dt) * (this.mood === 'run' ? 1 : 0.6);
-    this.root.position.copy(pos);
+    if (this.mood !== 'glass') this.root.position.copy(pos);
     this.root.rotation.y = this.yaw;
     // lit like the ships on their stands, whatever is being flown
     f.act(dt, TIME.value, act);
@@ -234,14 +242,64 @@ export class Stray {
     this.mood = mood;
     this.t = 0;
     this.alone = 0;
-    if (mood === 'bow') {
-      this.audio.yip(this.pos.x, this.pos.z);
-      this.crack.ready();
-    }
     if (mood === 'leap') {
       this.from.copy(this.pos);
       this.audio.yip(this.pos.x, this.pos.z);
     }
+  }
+  /** Shut in: it walks from one side of the glass to the other, and sits down to look at whoever comes. Through the glass, and it is out ahead of you. */
+  private caught(dt: number, t: number, ship: THREE.Vector3, gap: number) {
+    const { act, mirror, fx } = this,
+      { x, y, z } = mirror.group.position,
+      seen = gap < SEEN,
+      c = t % 16,
+      walking = !seen && (c < 5 || (c > 8 && c < 13)),
+      // from side to side and back, standing for a while at each
+      to = c < 8 ? 1 : -1,
+      from = this.root.position,
+      along = (from.x - x) * Math.cos(MIRROR.yaw) - (from.z - z) * Math.sin(MIRROR.yaw),
+      go = walking ? clamp((to * 3.4 - along) * 3, -1, 1) : seen ? clamp(-along, -1, 1) : 0,
+      next = Math.abs(along) > 8 ? 0 : along + go * 2.6 * dt;
+    from.set(x + Math.cos(MIRROR.yaw) * next, y + Mirror.floor + TALL, z - Math.sin(MIRROR.yaw) * next);
+    if (seen) {
+      if (!this.heard) {
+        this.heard = true;
+        this.audio.yip(x, z);
+        this.crack.ready(); // it will be wanted in a minute
+      }
+      const eye = wrapAngle(Math.atan2(-(ship.x - x), -(ship.z - z)) - this.yaw);
+      act.lookX = clamp(Math.abs(eye) > Math.PI / 2 ? wrapAngle(Math.PI - eye) : eye, -0.9, 0.9);
+      act.tail = 'fan';
+      act.bow = c > 9 && c < 10.6 ? 1 : 0; // come and play
+      act.sit = act.bow || Math.abs(along) > 1 ? 0 : 1;
+    } else act.tail = walking ? 'stream' : 'curl';
+    if (Math.abs(go) > 0.3) ((act.gait = 1), (act.rate = 0.8), (act.sit = 0));
+    if (mirror.whole && mirror.through(ship)) {
+      _b.subVectors(this.at(14, _a), this.at(0, _b));
+      mirror.smash(_b);
+      mirror.hold(this.root, false);
+      this.pos.copy(mirror.group.position);
+      this.speed = FASTEST;
+      this.s = 15;
+      this.yaw = this.aheadYaw();
+      this.go('run');
+      this.crack.ready();
+      this.audio.mirrorBreak(x, z);
+      this.audio.yip(x, z);
+      fx.shock(x, y, z, MIRROR.R * 1.6, 0.6, 0.7, 0.65, 1, false);
+      _b.normalize();
+      for (let i = 0; i < 60; i++) {
+        const a = rand(TAU),
+          r = Math.sqrt(Math.random()) * MIRROR.R,
+          side = Math.cos(a) * r,
+          w = rand(8, 40);
+        fx.spark(x + side * Math.cos(MIRROR.yaw), y + Math.sin(a) * r, z - side * Math.sin(MIRROR.yaw), _b.x * w + rand(-7, 7), rand(-6, 10), _b.z * w + rand(-7, 7), rand(0.5, 1.5), rand(0.1, 0.3), rand(1, 2.2), rand(1, 1.8), 2.4, 7, 1);
+      }
+      this.onSmash?.();
+      return this.yaw;
+    }
+    if (Math.abs(go) < 0.3 || (seen && Math.abs(along) < 1)) return MIRROR.yaw + Math.PI;
+    return MIRROR.yaw + (go > 0 ? -Math.PI / 2 : Math.PI / 2);
   }
   /** What it does with nobody there: walks about, sits, looks round, stretches. Returns the way it would face. */
   private idle(t: number, seen: boolean, dt: number) {

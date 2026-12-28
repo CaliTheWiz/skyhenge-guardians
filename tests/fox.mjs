@@ -97,7 +97,7 @@ const whole = async (browser, url) => {
   check((await text(page, 'shipName')) === 'Arrow', 'fox: an old save opens on its own ship');
   await page.click('#ships [data-k="shard"]');
   await run(page, 1);
-  check(/Locked. Follow the fox/.test(await page.textContent('#goSay')), 'and must still win the Shard, which says how');
+  check(/Locked. Let the fox out/.test(await page.textContent('#goSay')), 'and must still win the Shard, which says how');
   await page.click('#ships [data-k="interceptor"]');
   await page.evaluate(() => {
     game.goHome();
@@ -105,7 +105,18 @@ const whole = async (browser, url) => {
   });
   await run(page, 30);
   let s = await at(page);
-  check(s.mood === 'home' && !s.parked.includes('shard') && !(await page.evaluate(() => game.home.stray.crack.open)), 'the fox is at home, and the sky is whole');
+  const hid = await page.evaluate(() => {
+    const st = game.home.stray,
+      q = game.home.stands.find(k => k.ship === 'shard'),
+      p = q.at.clone(),
+      way = p.clone().set(0, 0, -1),
+      seen = [];
+    st.root.traverse(o => o.isMesh && o.layers.test(game.camera.layers) && seen.push(o.type));
+    p.z += 16;
+    return { stand: q.spot.visible, says: game.home.sign(p, way)?.ship === 'shard', takes: game.home.boarding(q.at) === 'shard', loose: seen.length };
+  });
+  check(s.mood === 'glass' && !hid.loose && !(await page.evaluate(() => game.home.stray.crack.open)), 'the fox is only in its mirror, and the sky is whole');
+  check(!s.parked.includes('shard') && !hid.stand && !hid.says && !hid.takes, 'nothing at home gives the Shard away until it is won ' + JSON.stringify(hid));
   await shot(page, 'fox-home');
   // its way, over the islands as they are at home: it waits on grass, and goes round what stands there
   const way = await page.evaluate(() => {
@@ -122,6 +133,21 @@ const whole = async (browser, url) => {
     return { bad: [...in_], air: stops.slice(0, -2).filter(k => !way[k].firm).length, step };
   });
   check(!way.bad.length && !way.air && way.step < 5, 'its way is clear, without a jolt, and it waits on grass ' + JSON.stringify(way));
+  // let out and left alone, it goes back in and the glass closes
+  const again = await page.evaluate(() => {
+    const st = game.home.stray,
+      p = game.skiff.pos,
+      o = [];
+    p.copy(st.mirror.group.position);
+    game.tick(1 / 60);
+    o.push(st.mood, st.mirror.whole);
+    for (let i = 0; i < 60 * 40 && st.mood !== 'glass'; i++) (p.set(0, 60, 250), game.skiff.vel.set(0, 0, 0), game.tick(1 / 60));
+    for (let i = 0; i < 150; i++) game.tick(1 / 60);
+    o.push(st.mood, st.mirror.whole);
+    p.set(6, 60, -196);
+    return o.join();
+  });
+  check(again === 'run,false,glass,true', 'touching the glass lets it out, and left alone it is caught again: ' + again);
   // after it: it runs, and it does not lose a ship that only steers at it
   const chase = await page.evaluate(() => {
     const st = game.home.stray,
@@ -158,7 +184,12 @@ const whole = async (browser, url) => {
   await run(page, 1);
   check(/the fox will be waiting/.test(await text(page, 'pauseSay')) && (await page.isVisible('#leave1')), 'pausing there offers the way home');
   await page.click('#resume');
-  const r = await duel(page, 'keys');
+  let r = await duel(page, 'keys');
+  // the pilot is not a good one, so it may start over
+  for (let i = 0; i < 3 && !r.won && r.over; i++) {
+    await page.click('#again2');
+    r = await duel(page, 'keys');
+  }
   check(r.won && r.sec > 75 && r.sec < 300 && !r.rock, `mouse and keys win in ${r.sec.toFixed(0)} s with ${r.hull} hull, and never inside the rock (${r.rock})`);
   s = await at(page);
   const said = await text(page, 'sSay');

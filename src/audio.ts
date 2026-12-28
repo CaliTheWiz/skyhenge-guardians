@@ -1406,6 +1406,17 @@ export class AudioEngine {
       f = [523, 587, 698, 784, 880][Math.floor(Math.random() * 5)];
     this.tone('sine', f, f * 0.995, 0.5, 0.045 * vol, { attack: 0.008, wet, pan });
   }
+  /** A pane of glass goes all at once, and then its pieces come down. */
+  mirrorBreak(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('highpass', 5200, 2400, 0.22, 0.26 * vol, 0.8, wet, pan);
+    this.hiss('bandpass', 1500, 500, 0.3, 0.2 * vol, 0.9, wet, pan);
+    for (let i = 0; i < 16; i++) {
+      const f = 1500 + Math.random() * 2600;
+      this.tone('sine', f, f * 0.985, 0.12 + Math.random() * 0.35, 0.03 * vol * (1 - i / 22), { at: 0.02 + (i / 16) ** 1.7 * 1.1 + Math.random() * 0.03, attack: 0.003, wet, pan });
+    }
+  }
   /** The sky gives way. */
   skyBreak(x: number, z: number) {
     if (!this.ctx) return;
