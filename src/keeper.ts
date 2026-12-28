@@ -45,6 +45,10 @@ const HALF = 9.5,
   HOLD_AT = 26,
   WALK = 10,
   CROUCH = 0.95;
+/** The roost it first lies on at home, in plain sight as you come out of the volcano, and how much lower it lies
+    than it stands. */
+const LAIR = [100, 182] as const,
+  LYING = 7;
 /** Dust and broken rock off the canyon's pillars and floor: lighter than the rock itself, or it can't be seen against it. */
 const DUST = [0.86, 0.66, 0.44] as const,
   CHIP = [0.62, 0.26, 0.2] as const;
@@ -173,6 +177,11 @@ export class Gatekeeper {
   private before: Top | null = null;
   private lastSite = '';
   private landed = false;
+  /** At home it is free and has come to live here: how sleepy it is, how long it has lain there, and whether it has greeted you. */
+  settled = false;
+  private doze = 0;
+  private lazed = 0;
+  private greeted = false;
 
   /** What it means to do before it next leaves, in order. */
   private plan: SerpentMove[] = [];
@@ -298,6 +307,8 @@ export class Gatekeeper {
   /* ---------------------------------------------------------------- setting it up */
   reset() {
     this.phase = 'off';
+    this.settled = false;
+    this.doze = 0;
     this.body.show(false);
     this.throat.visible = this.coal.visible = this.mane.visible = false;
     this.lit = 0;
@@ -410,6 +421,61 @@ export class Gatekeeper {
     this.body.bind(false);
     this.lay(0, 110, 262, 1, 0, 0);
     this.speed = 30;
+  }
+  /** For home: it lives under the clouds, round the mountain it was chained to. It keeps a lookout from a tall roost, or sleeps on a broad
+      one until somebody comes near, and flies from one to the other. It never attacks, and nothing hurts it. */
+  settle() {
+    this.reset();
+    this.phase = 'free';
+    this.settled = true;
+    this.body.show(true);
+    this.body.bind(false);
+    const { tops } = this.crags,
+      far = (t: Top) => Math.hypot(t.c.x - LAIR[0], t.c.z - LAIR[1]);
+    this.top = tops.reduce((a, b) => (far(b) < far(a) ? b : a));
+    const { c } = this.top;
+    this.stance = bearing(_a.set(-c.x, 0, 86 - c.z)); // toward the way out of the volcano
+    this.mid.set(c.x, c.top, c.z);
+    flat(this.stance, _b);
+    this.lay(c.x + _b.x * HALF, c.top + STAND, c.z + _b.z * HALF, _b.x, 0, _b.z);
+    this.land();
+    this.doze = this.sleepy;
+  }
+  /** On its feet at home, with nothing to do. */
+  private land() {
+    this.to('stand');
+    this.plant(0, true);
+    this.walking = this.turning = this.greeted = false;
+    this.lazed = 0;
+  }
+  /** How far down it settles: right down on a broad roost, and only its head on a tall one, which is too narrow to lie on. */
+  private get sleepy() {
+    return this.top?.broad ? 1 : 0.3;
+  }
+  /** Dozing with its head down, or awake and watching you. When it has lain there long enough it goes for a flight round the mountain. */
+  private idle(dt: number, skiff: PlayerSkiff) {
+    const s = skiff.mark,
+      off = s.distanceTo(this.pos),
+      here = s.y < CFG.seaY,
+      up = here && off < (this.greeted ? 130 : 100);
+    this.doze = damp(this.doze, up || this.modeT < 3 ? 0 : this.sleepy, up ? 2 : 0.7, dt);
+    if (up && !this.greeted) {
+      this.greeted = true;
+      this.audio.song(true);
+    }
+    if (up) this.footwork(dt, skiff);
+    else this.plant(dt);
+    // it only grows restless while there is somebody to see it go, and never from under your nose
+    if (here) this.lazed += dt;
+    if (this.lazed < (this.top?.broad ? 50 : 22) || off < 60) return;
+    const p = this.pos,
+      sites = this.crags.tops
+        .filter(t => t !== this.before && t.broad !== this.top?.broad && Math.hypot(t.c.x - p.x, t.c.z - p.z) > 90) // to sleep, and then to look out
+        .sort((a, b) => Math.hypot(a.c.x - p.x, a.c.z - p.z) - Math.hypot(b.c.x - p.x, b.c.z - p.z))
+        .slice(0, 3)
+        .map((top): Site => ({ kind: 'top', top }));
+    this.chart(skiff, sites, false);
+    this.depart();
   }
 
   /* ---------------------------------------------------------------- what hits it, and what it hits */
@@ -612,7 +678,7 @@ export class Gatekeeper {
       by: THREE.Vector3[];
       way: number;
     }
-    const level = (y: number) => clamp(y, CFG.lavaY + 38, this.world.lid - 22),
+    const level = (y: number) => clamp(y, CFG.lavaY + 38, (this.settled ? CFG.lid : this.world.lid) - 22), // at home it keeps under the clouds, open or not
       draw = ({ site, head, by, way }: Idea) => {
         const d = flat(head, _d).setY(up ? 0.62 : 0.14),
           c = [V().copy(p).addScaledVector(d, -24), V().copy(p), V().copy(p).addScaledVector(d, 24), ...by];
@@ -926,7 +992,7 @@ export class Gatekeeper {
   private plant(dt: number, cut = false) {
     const k = this.k,
       d = flat(this.stance, _d),
-      high = (x: number, z: number) => (this.top ? this.top.c.top : this.world.floor(x, z)) + STAND + Math.sin(TIME.value * 1.3) * 0.25;
+      high = (x: number, z: number) => (this.top ? this.top.c.top : this.world.floor(x, z)) + STAND - this.doze * LYING + Math.sin(TIME.value * 1.3) * 0.25;
     _a.copy(this.mid).addScaledVector(d, HALF);
     _a.y = high(_a.x, _a.z);
     _b.copy(this.mid).addScaledVector(d, -HALF);
@@ -1021,7 +1087,7 @@ export class Gatekeeper {
         // on show, and yours to chase and shoot at: it attacks from places, not on the way between them
         const s = this.site!,
           lava = s.kind === 'lava',
-          pace = this.phase === 'leaving' ? 60 : 30 + rage * 2;
+          pace = this.phase === 'leaving' ? 60 : this.settled ? 27 : 30 + rage * 2;
         const end = this.follow(dt, pace, lava ? 40 : s.kind === 'wall' ? 15 : 9);
         // a few strokes and a glide, and hard work uphill
         effort = clamp(0.42 + k.v.y / 26 + (this.speed < pace * 0.75 ? 0.4 : 0) + 0.3 * Math.sin(T * 0.8 + 1), 0.08, 1);
@@ -1175,6 +1241,21 @@ export class Gatekeeper {
         break;
       }
       case 'stand': {
+        if (this.settled) {
+          this.idle(dt, skiff);
+          const z = this.doze,
+            stretch = smooth(0.4, 1.1, T) * smooth(3, 2, T) * (this.lazed < 4 ? 1 : 0); // it opens its wings once as it settles
+          foot = 1;
+          footRate = 14;
+          crouch = z;
+          spread = 0.1 + 0.8 * stretch;
+          raise = 0.6 * stretch;
+          effort = 0;
+          arch = lerp(this.top?.broad ? 0.9 : 0.45, 0.25, z);
+          limp = 0.56 * z; // its eyes half shut
+          k.legs = 'hang';
+          break;
+        }
         this.footwork(dt, skiff);
         const spent = this.winded > 0 ? 1 : 0;
         foot = 1;
@@ -1333,6 +1414,7 @@ export class Gatekeeper {
   }
   /** On its feet: sees where you are, and where there is room walks a few steps that way first. */
   private upright(skiff: PlayerSkiff) {
+    if (this.settled) return this.land();
     this.to('stand');
     this.plant(0, true);
     this.audio.roar();
@@ -1946,7 +2028,8 @@ export class Gatekeeper {
     const m = this.mode,
       k = this.k,
       s = skiff.mark,
-      here = (m === 'hold' || m === 'stand' || m === 'rise') && this.active;
+      pet = this.settled && s.distanceTo(this.pos) < 130, // at home it watches you when you are near
+      here = (m === 'hold' || m === 'stand' || m === 'rise') && (this.active || (pet && this.greeted));
     let rate = 3.2;
     if (here) {
       _a.copy(s).sub(this.mouth).normalize();
@@ -1954,7 +2037,11 @@ export class Gatekeeper {
       else if (this.move === 'storm') _a.multiplyScalar(0.3).setY(1).normalize();
       if (this.stun > 0 || this.winded > 0) _a.setY(_a.y - (this.stun > 0 ? 0.8 : 0.35)).normalize();
       if (this.walking && m === 'stand') _a.lerp(flat(this.stance, _b), 0.5).normalize();
-      rate = this.lookRate;
+      rate = this.settled ? 1.6 : this.lookRate;
+    } else if (this.settled && m === 'stand') {
+      // asleep, or nearly: its head goes down in front of it
+      flat(this.stance, _a).setY(-0.45 * this.doze).normalize();
+      rate = 0.9;
     } else if (this.phase === 'leaving' && !this.away) {
       // up goes its head as the collar bursts
       flat(this.yaw.x, _a).setY(0.75).normalize();
@@ -1975,7 +2062,7 @@ export class Gatekeeper {
     } else {
       // it looks into its turns, and now and then across at you as it goes by
       this.course.way(this.course.s + 16 + this.speed * 0.5, _a);
-      if (m === 'cross' && this.active) {
+      if (m === 'cross' && (this.active || pet)) {
         _b.copy(s).sub(this.mouth);
         const d = _b.length();
         _b.multiplyScalar(1 / d);
@@ -1993,7 +2080,7 @@ export class Gatekeeper {
     k.stoop = damp(k.stoop, stoop, stoop > k.stoop ? 7 : 1.2, dt);
     if (k.stoop > 0.01 && m !== 'climb') _a.setY(lerp(_a.y, Math.min(_a.y, -0.1), k.stoop)).normalize();
     // its eyes are on you whenever they can be
-    if (this.active) k.eye.copy(s);
+    if (this.active || pet) k.eye.copy(s);
     else k.eye.copy(this.mouth).addScaledVector(_a, 60);
     swing(this.gaze, _a, rate, this.glance, dt);
     k.look.copy(this.gaze);

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CFG, TAU } from './config';
 import { Course } from './course';
-import { REACHES } from './layout';
+import { REACHES, VENTS } from './layout';
 import { PEAK } from './peak';
 import type { Collider } from './types';
 import type { WorldBuilder } from './world';
@@ -78,6 +78,7 @@ export class Crags {
     }
     return (
       !this.rocks.some(c => Math.hypot(c.x - x, c.z - z) < c.r + BERTH) &&
+      !VENTS.some(([vx, vz, r]) => Math.hypot(vx - x, vz - z) < r + 10 + BERTH) &&
       !w.rings.some(r => r.y < CFG.seaY && Math.hypot(r.x - x, r.z - z) < r.R + BERTH)
     );
   }

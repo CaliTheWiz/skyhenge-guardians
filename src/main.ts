@@ -719,6 +719,7 @@ export class GameManager {
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onFade = () => this.decoyBurst();
     if (this.world.airways) this.world.airways.onBlow = v => this.ventBlown(v);
+    if (this.world.chimneys) this.world.chimneys.onBlow = v => this.ventBlown(v);
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
     this.skiff.onSnap = (k, plunged) => this.snapped(k, plunged);
@@ -1940,10 +1941,10 @@ export class GameManager {
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
     this.checkpoint = null;
     this.stage = 'home';
-    this.world.airways?.set(false); // it sleeps at home, and nothing rises across the portals behind it
+    this.world.airways?.set(true, DRAFT.low); // it stays open, as you left it, and what rises stops short of the way to the portals
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
-    this.keeper.roam();
+    this.keeper.settle();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2040,6 +2041,12 @@ export class GameManager {
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
+    // under the clouds there are no portals to name, only the ways back up
+    const { pos } = this.skiff,
+      crater = Math.hypot(pos.x - DRAFT.x, pos.z - DRAFT.z);
+    if (this.keeper.settled && pos.y < CFG.seaY && this.keeper.pos.distanceTo(pos) < 85) return 'The Sky Dragon lives here now';
+    if (pos.y < CFG.seaY) return this.world.peak.inside(pos.x, pos.y, pos.z, 6) < 0 && this.world.airways?.near(pos, 70) ? 'The volcano: fly in and it carries you up' : this.world.chimneys?.near(pos, 60) ? 'A vent: fly over it and it lifts you' : '';
+    if (crater < 50 && pos.y < 60 && this.rig.aim.y < -0.45) return 'The volcano: dive in to go down to the lava';
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
@@ -2325,7 +2332,7 @@ export class GameManager {
         R = 0.4 + k * 1.5;
       this.fx.spark(p.x + Math.cos(a) * R, lerp(CFG.lavaY + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
     }
-    if (!this.lavaTold) this.hud.toast('Too low. The lava burns your hull');
+    if (!this.lavaTold && !s.whole) this.hud.toast('Too low. The lava burns your hull');
     this.lavaTold = true;
   }
   /** Flying through a waterfall: it slaps the hull down and takes a little speed, the ship shelters the water below it so a gap
@@ -2570,6 +2577,7 @@ export class GameManager {
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
     s.boost = s.st.cell;
     this.world.seal(false);
+    this.world.chimneys?.release(_nose.set(DRAFT.x, 0, DRAFT.z)); // one after another, outward from the mountain
     this.crystals.wake(2);
     this.drones.wake();
     this.hud.count(this.crystals.left);
@@ -2579,7 +2587,7 @@ export class GameManager {
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('The volcano is awake. *Ride it up* to the last crystals');
+    this.hud.toast('The volcano is awake. *Ride a vent up* to the last crystals');
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -4677,7 +4685,7 @@ export class GameManager {
         if (!free) s.damage(8, _aim.x, _aim.z);
       } else this.shove(_aim.x, _aim.y, _aim.z, r - D, 0.4);
     }
-    if (this.keeper.active && !s.phased) {
+    if ((this.keeper.active || this.keeper.settled) && !s.phased) {
       const deep = this.keeper.touch(p, _aim);
       if (deep > 0) this.shove(_aim.x, _aim.y, _aim.z, deep, 0.5);
     }
@@ -4908,7 +4916,8 @@ export class GameManager {
     const peak = this.world.airways;
     if (peak) {
       if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) peak.release();
-      peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : DRAFT.top);
+      peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : this.stage === 'home' ? DRAFT.low : DRAFT.top);
+      this.world.chimneys?.update(dt, loose, s.pos);
       this.rig.still += dt;
       if (peak.rode > 0 && s.pos.y > 14) {
         // out in the open the view comes level again, and there are the islands
@@ -4970,6 +4979,9 @@ export class GameManager {
     if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
       this.ventTold = true;
       this.hud.toast(`The volcano is blocked. *Free the ${BOSS.keeper}* to open it`);
+    } else if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.chimneys?.plugged(s.pos, 34)) {
+      this.ventTold = true;
+      this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);

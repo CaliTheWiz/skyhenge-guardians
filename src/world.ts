@@ -17,6 +17,7 @@ import {
   billowMaterial,
   cloudSeaMaterial,
   lensFade,
+  draftMaterial,
   skyMaterial,
   lavaMaterial,
 } from './textures';
@@ -26,12 +27,13 @@ import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
 import { Peak } from './peak';
 import { Volcano, torn } from './volcano';
+import { Vents } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAP, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, WAY_OUT, WOOD, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAP, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, riverA, riverB } from './layout';
 import { KIT, brush, kitMaterial } from './foxfire';
 import type {
   BoltLook,
@@ -560,6 +562,10 @@ export class WorldBuilder {
   /** The shape of the volcano in the middle, and the volcano itself with the vent up through it. */
   readonly peak = new Peak();
   airways: Volcano | null = null;
+  /** The five vents round it. */
+  chimneys: Vents | null = null;
+  /** How strong the wind over them looks. */
+  readonly draftU = { value: 1 };
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
   /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
@@ -645,9 +651,9 @@ export class WorldBuilder {
     this.land = this.islands;
     this.planLanes();
     this.carve();
-    this.drafts = [{ x: DRAFT.x, z: DRAFT.z, r: DRAFT.r, y0: -4, y1: DRAFT.top }];
-    // inside the volcano, and where the Dragon goes up
-    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, 19), new THREE.Vector3(...WAY_OUT, 27)];
+    this.drafts = [{ x: DRAFT.x, z: DRAFT.z, r: DRAFT.r, y0: -4, y1: DRAFT.top }, ...VENTS.map(([x, z, r, y1]) => ({ x, z, r, y0: Math.max(this.floor(x, z), CFG.lavaY) - 1, y1 }))];
+    // inside the volcano, where the Dragon goes up, and over the other vents
+    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, 19), new THREE.Vector3(...WAY_OUT, 27), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
     this.wellR = this.wells.map(w => w.z);
     this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Warden falls through
     this.sky();
@@ -655,6 +661,7 @@ export class WorldBuilder {
     this.planRings();
     for (const [x, z, , roam, under, fly] of CRYSTALS) if (fly === undefined) this.keep(x, z, roam + 9, under);
     for (const [x, z, r] of [[DRAFT.x, DRAFT.z, 24] as const, ...CLEARINGS]) for (const isl of this.islands) this.keep(x, z, r, isl.base + 30);
+    for (const [x, z, r] of VENTS) this.keep(x, z, r + 5, -90);
     for (const [x, z, under] of TURRETS) this.keep(x, z, 4, under);
     for (const [x, z, under] of BARRELS) this.keep(x, z, 6, under);
     for (const [x, z, under] of SHELLS) this.keep(x, z, 5, under);
@@ -706,6 +713,8 @@ export class WorldBuilder {
     const flanks: THREE.BufferGeometry[] = [],
       airways = new Volcano(this.scene, this.peak, this.still, flanks, (x, z, r, top, low) => this.collide(x, z, r, top, low));
     this.banners(airways.staffs);
+    this.wind();
+    const chimneys = new Vents(this.scene, this.drafts.slice(1), (x, z) => this.floor(x, z), this.still.cliff, this.still.ruin);
     staticBatch(scene, flanks.flatMap(g => hew(g, (x, y, z) => Math.floor(Math.atan2(z - DRAFT.z, x - DRAFT.x) / (TAU / 8)) + (y < CFG.seaY - 2 ? 100 : 0))), airways.rock, true);
     const mine = scene.children.length,
       cave = new Cave(this),
@@ -728,6 +737,7 @@ export class WorldBuilder {
     this.colliders.splice(0, Infinity, ...this.colliders.filter(c => !this.loose.has(c)));
     this.trees.splice(0, Infinity, ...this.trees.filter(t => !this.loose.has(t)));
     this.airways = airways;
+    this.chimneys = chimneys;
     this.cave = cave;
     this.outside = scene.children.slice(before).filter(o => !made.has(o) && !(o instanceof THREE.Light));
   }
@@ -766,7 +776,7 @@ export class WorldBuilder {
   floor(x: number, z: number) {
     if (this.wood?.on) return WOOD.low;
     if (this.cave?.has(z)) return this.cave.floor(x, z);
-    return Math.max(this.bedAt(x, z), CFG.lavaY);
+    return Math.max(this.bedAt(x, z), CFG.lavaY, this.chimneys ? this.chimneys.height(x, z) : -Infinity);
   }
   /** How deep the lava is at a point: zero or less on dry rock, and deeper the further it is from any shore. */
   lavaDepth(x: number, z: number) {
@@ -872,10 +882,12 @@ export class WorldBuilder {
     if (shut || now) {
       this.part(this.opening);
       this.airways?.set(!shut);
+      this.chimneys?.set(!shut);
     }
   }
   private part(k: number) {
     this.open = k;
+    this.draftU.value = k * (HUSH.on ? 0.65 : 1); // at home they are fainter
     this.wellR.forEach((r, i) => (this.wells[i].z = r * k - 60 * (1 - k)));
   }
   /** The highest you can fly: just under the clouds until they open. */
@@ -883,23 +895,30 @@ export class WorldBuilder {
     if (this.wood?.on) return WOOD.lid;
     return this.open > 0.5 ? CFG.ceiling : CFG.lid;
   }
-  /** Strength of the rising air over the crater at a point, 0 to 1, fading at the column's edge and top. It blows once the volcano has
-      gone off. Inside the mountain it is the vent that carries a ship (Volcano.hold). */
+  /** Strength of the rising air at a point, 0 to 1, fading at a column's edge and top. Over the crater it blows once the volcano has gone
+      off; inside the mountain it is the stream that carries a ship (Volcano.hold). Over the other vents it blows once each is open, and
+      above the clouds it is wind, which waits for them. */
   draftAt(x: number, y: number, z: number) {
     if (this.wood?.on) return 0;
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
-    const d = this.drafts[0],
-      top = this.airways ? this.airways.top : d.y1,
-      q = len(x - d.x, z - d.z);
-    if (y < d.y0 || y > top || q >= d.r || (this.airways && this.airways.mouth.blow < 0.35)) return 0;
-    return smooth(d.r, d.r * 0.7, q) * smooth(top, top - 18, y);
+    for (let i = 0; i < this.drafts.length; i++) {
+      const d = this.drafts[i],
+        q = len(x - d.x, z - d.z),
+        top = !i && this.airways ? this.airways.top : d.y1;
+      if (q >= d.r || y < d.y0 || y > top) continue;
+      if (i && y > CFG.seaY ? this.open < 0.6 : (i ? this.chimneys?.list[i - 1] : this.airways?.mouth)!.blow < 0.35) return 0;
+      return smooth(d.r, d.r * 0.7, q) * smooth(top, top - 18, y);
+    }
+    return 0;
   }
-  /** The open vent whose rising air a point is in or right beside, just over the crater. */
+  /** The open vent whose rising air a point is in or right beside: just over the crater, or under the clouds. */
   ventAt(x: number, y: number, z: number) {
     if (this.wood?.on) return null;
     if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
     const v = this.airways?.mouth;
-    return v && v.blow > 0.35 && y > v.y - 6 && y < 34 && len(x - v.x, z - v.z) < v.r * 1.3 ? v : null;
+    if (v && v.blow > 0.35 && y > v.y - 6 && y < Math.min(34, this.airways!.top) && len(x - v.x, z - v.z) < v.r * 1.3) return v;
+    if (y > CFG.seaY) return null;
+    return this.chimneys?.list.find(q => q.blow > 0.35 && y > q.y - 2 && len(x - q.x, z - q.z) < q.r * 1.5) ?? null;
   }
   /** Height to build at: the island in hand, or the canyon floor. */
   private lay(x: number, z: number) {
@@ -1068,6 +1087,7 @@ export class WorldBuilder {
         this.roof(x, z, -112) > -50 &&
         !this.lanes.some(q => this.inLane(q, x, z, pad) > 0) &&
         len(x - DRAFT.x, z - DRAFT.z) > 137 + pad &&
+        !VENTS.some(q => len(q[0] - x, q[1] - z) < q[2] + pad + 22) &&
         !ROOSTS.some(q => len(q[0] - x, q[1] - z) < q[2] + pad + 38) &&
         this.free(x, z, pad);
     glyph.lit = false;
@@ -1242,6 +1262,7 @@ export class WorldBuilder {
     for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
+    this.part(this.open);
   }
   /** An island the map was dealt with that is not there. */
   private gone(isl: Island) {
@@ -2263,7 +2284,7 @@ export class WorldBuilder {
             deep = this.lavaDepth(x, z);
           if (deep < -2.5 || this.roof(x, z, -112) < Infinity || ROOSTS.some(q => len(q[0] - x, q[1] - z) < q[2] + 34)) continue;
           if (this.colliders.some(c => c.low < CFG.seaY - 20 && len(c.x - x, c.z - z) < c.r + 11)) continue;
-          if (this.lanes.some(q => this.inLane(q, x, z, clear * 0.5) > 0) || len(x - DRAFT.x, z - DRAFT.z) < 138 + clear) continue;
+          if (this.lanes.some(q => this.inLane(q, x, z, clear * 0.5) > 0) || len(x - DRAFT.x, z - DRAFT.z) < 138 + clear || VENTS.some(q => len(q[0] - x, q[1] - z) < q[2] + clear + 6)) continue;
           if (CRYSTALS.slice(0, CANYON).some(q => len(q[0] - x, q[1] - z) < 30 + clear) || TURRETS.some(q => q[2] < 0 && len(q[0] - x, q[1] - z) < 14 + clear)) continue;
           if (len(riverA(START_Z) - x, START_Z - z) < 80 || list.some(q => len(q.x - x, q.z - z) < (q.kind === kind ? apart : 24))) continue;
           made++;
@@ -2358,6 +2379,18 @@ export class WorldBuilder {
     flags.push(...patches(great, near, 3));
     this.lawns.push(...flags);
     this.scene.add(...flags);
+  }
+  /** The wind over the five vents, from just under the clouds. What rises in the canyon is drawn by vents.ts, and what comes out of the
+      crater by volcano.ts. */
+  wind() {
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true),
+      y0 = CFG.seaY - 16;
+    geo.translate(0, 0.5, 0);
+    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU), VENTS.length);
+    VENTS.forEach(([x, z, r, top], i) => m.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, top - y0, r)));
+    m.frustumCulled = false;
+    m.renderOrder = 2;
+    this.scene.add(m);
   }
   dust() {
     // pollen above the clouds; below them ash, and embers climbing off the lava, thicker, brighter and bigger the lower you

@@ -1,7 +1,11 @@
 /* The volcano: its door plugged and its crater quiet until the Sky Dragon goes free, then blown open, and a way up through the
    clouds for anyone who flies in, with keys and with thumbs, upright and sideways, let go of or held. The pictures
-   (shots/volcano-*.png) show the plugged door, the moment it goes, the crater going after it, and the ride: look at them, at phone size. */
+   (shots/volcano-*.png) show the plugged door, the moment it goes, the crater going after it, and the ride: look at them, at phone size.
+   And the five vents round it, which are plugged and go with it, and lift a ship to the clouds. At home all of it is still open:
+   you can dive down through the crater to the lava, and come back up. */
 import { check, fingers, openGame, shot } from './lib.mjs';
+
+const CLOUDS = -32;
 
 /** Moves the game on with the enemies kept asleep and the clock and hull kept full, so only the volcano is at work. */
 const run = (page, frames, draw = true) =>
@@ -31,6 +35,45 @@ const volcano = page =>
       V = door.way.constructor;
     return { door: door.blow, mouth: mouth.blow, air: w.draftAt(mouth.x, 20, mouth.z), pull: w.airways.stream(w.peak.line[60], new V()).length() };
   });
+/** Puts the ship `out` metres from the middle of a vent and `up` over its mouth, still, and looking at it. */
+const hang = (page, i, out, up, turn = 0) =>
+  page.evaluate(
+    ([i, out, up, turn]) => {
+      const s = game.skiff,
+        v = game.world.chimneys.list[i];
+      s.pos.set(v.x + Math.sin(turn) * out, v.y + up, v.z + Math.cos(turn) * out);
+      s.vel.set(0, 0, 0);
+      s.climb = s.lift = 0;
+      game.rig.yaw = game.inp.yaw = s.yaw = turn;
+      game.rig.pitch = game.inp.pitch = 0;
+      game.rig.snap = true;
+    },
+    [i, out, up, turn],
+  );
+/** The side of a vent with the clearest run at it. */
+const wayIn = (page, i, out, up) =>
+  page.evaluate(
+    ([i, out, up]) => {
+      const w = game.world,
+        v = w.chimneys.list[i];
+      let best = 0,
+        most = -1;
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        let clear = 0;
+        for (let d = v.r; d < out + 14; d += 2) {
+          const x = v.x + Math.sin(a) * d,
+            z = v.z + Math.cos(a) * d;
+          if (w.solid(x, v.y + up - 3, z) || w.colliders.some(c => c.top > v.y && c.low < v.y + up && Math.hypot(c.x - x, c.z - z) < c.r + 5)) break;
+          clear = d;
+        }
+        if (clear > most) ((most = clear), (best = a));
+      }
+      return best;
+    },
+    [i, out, up],
+  );
+const vents = page => page.evaluate(() => game.world.chimneys.list.map(v => ({ x: v.x, z: v.z, r: v.r, blow: v.blow, air: game.world.draftAt(v.x, v.y + 12, v.z), wind: game.world.draftAt(v.x, 40, v.z) })));
 /** Puts the ship in front of the door, `out` metres off and `side` to one side, still, and looking at it. */
 const face = (page, out, side = 0) =>
   page.evaluate(
@@ -90,6 +133,93 @@ const rides = async (page, how, go, crafts) => {
   check(lost <= 0, `${how}: and costs no hull`);
 };
 
+/** Flies into every vent and lets go. */
+const lifts = async (page, how, go, home = false) => {
+  await begin(page, 'islands');
+  if (home) await page.evaluate(() => (game.progress.beat('skyhenge'), game.goHome()));
+  await run(page, 30);
+  const list = await vents(page),
+    took = [],
+    lost = [];
+  for (let i = 0; i < list.length; i++) {
+    await hang(page, i, 44, 9, await wayIn(page, i, 44, 9));
+    await run(page, 2);
+    const before = await ship(page),
+      drop = await go();
+    let f = 0,
+      inside = false,
+      s = before;
+    for (; f < 420; f += 4) {
+      await run(page, 4, false);
+      s = await ship(page);
+      if (!inside && Math.hypot(s.x - list[i].x, s.z - list[i].z) < list[i].r * 0.55) {
+        inside = true;
+        await drop();
+      }
+      if (s.y > CLOUDS) break;
+    }
+    if (!inside) await drop();
+    if (s.y > CLOUDS) took.push(f / 60);
+    if (s.hull < before.hull) lost.push(i);
+  }
+  check(took.length === list.length, `${how}: flying into a vent and letting go reaches the clouds from ${took.length} of ${list.length}, in ${Math.min(...took).toFixed(1)} to ${Math.max(...took).toFixed(1)} s from 44 m away`);
+  check(!lost.length, `${how}: and costs no hull`);
+};
+/** At home: into the crater nose down, out at the door by the lava, a rest there, and back in at the door and up. */
+const dives = async (page, how, go, crafts) => {
+  const down = [],
+    up = [];
+  let hurt = 0;
+  await page.evaluate(() => (game.progress.beat('skyhenge'), game.goHome()));
+  await page.waitForTimeout(30);
+  for (const c of crafts) {
+    await page.evaluate(c => {
+      if (game.state === 'PAUSED') game.resume();
+      game.goHome();
+      game.pick(c, true);
+      const s = game.skiff;
+      s.pos.set(9, 24, 6); // not over the middle of it
+      s.vel.set(0, 0, 0);
+      game.rig.yaw = game.inp.yaw = s.yaw = 0;
+      game.rig.pitch = game.inp.pitch = -1.3;
+      game.rig.snap = true;
+    }, c);
+    await run(page, 2, false);
+    const before = await ship(page);
+    let drop = await go(),
+      f = 0,
+      s = before;
+    for (; f < 900; f += 6) {
+      await run(page, 6, false);
+      s = await ship(page);
+      if (s.y < -60 && s.deep > 14) break;
+    }
+    await drop();
+    down.push(s.y < -60 && s.deep > 14 ? f / 60 : Infinity);
+    await run(page, 60, false);
+    await face(page, 46);
+    await run(page, 2, false);
+    drop = await go();
+    let inside = false;
+    for (f = 0; f < 720; f += 6) {
+      await run(page, 6, false);
+      s = await ship(page);
+      if (!inside && s.deep < -6) {
+        inside = true;
+        await drop();
+      }
+      if (s.y > 6) break;
+    }
+    if (!inside) await drop();
+    up.push(s.y > 6 ? f / 60 : Infinity);
+    hurt += before.hull - s.hull;
+  }
+  const say = l => `${Math.min(...l).toFixed(1)} to ${Math.max(...l).toFixed(1)} s`;
+  check(down.every(t => t < 12), `${how}: at home a dive into the crater comes out by the lava, in ${say(down)}`);
+  check(up.every(t => t < 12), `${how}: and the vent carries every ship back up, in ${say(up)}`);
+  check(hurt <= 0, `${how}: and costs no hull`);
+};
+
 export default async ({ browser, url }) => {
   /* ---------- plugged, and freed ---------- */
   {
@@ -100,6 +230,8 @@ export default async ({ browser, url }) => {
     await run(page, 60);
     v = await volcano(page);
     check(!v.door && !v.mouth && !v.air && !v.pull, 'a run starts with its door plugged and no air rising');
+    let round = await vents(page);
+    check(round.length === 5 && round.every(q => !q.blow && !q.air && !q.wind), 'and so do the five vents round it');
 
     await run(page, 200); // past the line that opens a run
     await face(page, 40);
@@ -146,7 +278,7 @@ export default async ({ browser, url }) => {
     await begin(page, 'keeper');
     await run(page, 500);
     v = await volcano(page);
-    check(!v.door && !v.mouth, 'it stays plugged while the Dragon fights');
+    check(!v.door && !v.mouth && (await vents(page)).every(q => !q.blow), 'it stays plugged while the Dragon fights, and so do the vents');
     // a part whose faces are wound the wrong way still looks right from afar: only the light on it says which way is out
     const inward = await page.evaluate(() => {
       const { position: p, normal: n } = game.keeper.body.meshes[0].geometry.attributes,
@@ -201,14 +333,32 @@ export default async ({ browser, url }) => {
     check(order.length === 2 && order[0][0] === 'door', `its door goes as the Dragon leaves, ${order[0]?.[1].toFixed(1)} s after it is freed, and then the crater`);
     const sky = await page.evaluate(() => ({ stage: game.stage, open: game.world.open, say: document.getElementById('toast').textContent }));
     check(sky.stage === 'islands' && sky.say.includes('volcano'), `the second half begins and points the way: "${sky.say}"`);
-    await run(page, 150);
+    await run(page, 210);
     await shot(page, 'volcano-4-open');
     v = await volcano(page);
     check(v.air > 0.9 && v.pull > 30, 'the vent runs from the door to the sky');
+    round = await vents(page);
+    check(round.every(q => q.blow === 1 && q.air > 0.9 && q.wind > 0.9), 'and air rises over the other five, under the clouds and above them');
+    await hang(page, 1, 60, 14, await wayIn(page, 1, 60, 14));
+    await run(page, 40);
+    await shot(page, 'volcano-7-vent-open');
     await begin(page, null);
     await run(page, 10);
     v = await volcano(page);
-    check(!v.door && !v.mouth && !v.air, 'a new run finds it plugged again');
+    check(!v.door && !v.mouth && !v.air && (await vents(page)).every(q => !q.blow && !q.air), 'a new run finds them all plugged again');
+    await run(page, 200);
+    await hang(page, 1, 30, 12, await wayIn(page, 1, 30, 12));
+    await page.evaluate(() => (game.elapsed = 30));
+    await page.evaluate(() => (game.tick(1 / 60), game.draw()));
+    const stop = await page.evaluate(() => document.getElementById('toast').textContent);
+    check(stop.includes('vent is blocked. Free the Sky Dragon'), `coming close to a vent says it is blocked: "${stop}"`);
+    await run(page, 40);
+    await shot(page, 'volcano-8-vent-plugged');
+    await hang(page, 1, 0, 9);
+    await run(page, 200);
+    s = await ship(page);
+    const lid = await page.evaluate(() => game.world.chimneys.list[1].y);
+    check(s.y > lid + 2 && s.y < lid + 14, `a ship over a plug stays there, ${(s.y - lid).toFixed(1)} m over the mouth`);
     // the Titan sits over the crater, and nothing blows through it
     await page.evaluate(() => {
       game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'warden' };
@@ -237,6 +387,24 @@ export default async ({ browser, url }) => {
     check(pitch > 1, `the view looks up the vent (${pitch.toFixed(2)})`);
     await run(page, 150, false);
     check(Math.abs((await ship(page)).pitch) < 0.35, 'and comes level again over the crater');
+    const W = async () => {
+      await page.keyboard.down('KeyW');
+      return () => page.keyboard.up('KeyW');
+    };
+    await lifts(page, 'keys', W);
+    await lifts(page, 'keys, at home', W, true);
+    await dives(page, 'keys, every ship', W, ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard']);
+    // nose level, on the key that goes down
+    await dives(
+      page,
+      'keys, held down',
+      async () => {
+        const low = await page.evaluate(() => game.skiff.pos.y < -60);
+        await page.keyboard.down(low ? 'KeyW' : 'KeyQ');
+        return () => page.keyboard.up(low ? 'KeyW' : 'KeyQ');
+      },
+      ['interceptor', 'phantom'],
+    );
     // whoever turns the view keeps it
     await begin(page, 'islands');
     await face(page, 20);
@@ -264,16 +432,15 @@ export default async ({ browser, url }) => {
     const touch = await fingers(page),
       x = w * 0.2,
       y = h * 0.72;
-    await rides(
-      page,
-      `thumbs, ${name}`,
-      async () => {
-        await touch('touchStart', [[1, x, y]]);
-        await touch('touchMove', [[1, x, y - 70]]);
-        return () => touch('touchEnd', []);
-      },
-      ['interceptor', 'vanguard'],
-    );
+    const go = async () => {
+      await touch('touchStart', [[1, x, y]]);
+      await touch('touchMove', [[1, x, y - 70]]);
+      return () => touch('touchEnd', []);
+    };
+    await rides(page, `thumbs, ${name}`, go, ['interceptor', 'vanguard']);
+    await lifts(page, `thumbs, ${name}`, go);
+    await dives(page, `thumbs, ${name}`, go, ['interceptor', 'vanguard', 'phantom']);
+    await shot(page, `volcano-9-home-${name}`);
     await begin(page, 'islands');
     await face(page, 60);
     await run(page, 40);

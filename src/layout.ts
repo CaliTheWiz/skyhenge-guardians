@@ -176,8 +176,17 @@ export const CHARGES: readonly (readonly [x: number, z: number, under: number, u
   [54, 121, -50, 14],
 ];
 /** What comes up out of the volcano through the shaft in the main island, and carries a ship from the lava to the highest islands: x, z,
-    radius, top. */
-export const DRAFT = { x: 0, z: -17, r: 12.5, top: 176 } as const;
+    radius, top. At home it only just comes out of the crater (`low`): the way to the first portal runs right over it. */
+export const DRAFT = { x: 0, z: -17, r: 12.5, top: 176, low: 12 } as const;
+/** The five vents round the volcano, all on one bed of lava with it: x, z, radius, and how high the wind they turn into carries a ship.
+    Each stands clear of the mountain's foot, the islands, the roosts and the ring of speed rings, and out of the line from where you come home to any portal. */
+export const VENTS: readonly (readonly [x: number, z: number, r: number, top: number])[] = [
+  [-90, 150, 10, 132],
+  [194, 14, 10, 158],
+  [-232, 2, 10, 128],
+  [132, -248, 10, 146],
+  [-56, -268, 10, 150],
+];
 /** Bare ground on the islands: x, z, radius. Nothing is built there. */
 export const CLEARINGS: readonly (readonly [x: number, z: number, r: number])[] = [
   [-72, 132, 14],

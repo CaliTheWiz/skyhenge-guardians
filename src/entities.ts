@@ -157,6 +157,9 @@ export class PlayerSkiff {
   lift = 0;
   /** What the vent in the volcano adds to its speed. */
   private readonly gust = new THREE.Vector3();
+  /** On its way down the volcano's vent, against what rises there; and for how long the sticks have been let go of in it. */
+  diving = false;
+  private idle = 0;
   accel = 0;
   scrape = 0;
   boost = 0;
@@ -545,6 +548,7 @@ export class PlayerSkiff {
     this.g = this.world.ground(x, z, under);
     this.lift = 0;
     this.gust.set(0, 0, 0);
+    this.diving = false;
     this.pos.set(x, this.g + CFG.hover, z);
     this.nose = this.slope = 0;
     this.fwd = 0;
@@ -953,11 +957,19 @@ export class PlayerSkiff {
     this.climb = damp(this.climb, wu, st.trait === 'fall' && !wu ? FLIGHT.halted : 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
       sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
-    // inside the volcano it carries a ship along the vent, round its bends. Flying against it is let through
+    // Inside the volcano it carries a ship along the vent, round its bends. One that means to go down it is let down instead, all the
+    // way out at the door: once it has set off against the stream it only has to keep going, whichever way the next bend points it.
+    // Letting go, or turning to go up, puts it back in the stream
     const vents = w.airways,
       flow = vents && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
       strong = flow.length();
-    if (strong > 1 && (-S * cp * wf + C * ws) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws) * flow.z < -8 * strong) flow.multiplyScalar(0.12);
+    if (strong > 1) {
+      const along = ((-S * cp * wf + C * ws) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws) * flow.z) / strong;
+      this.idle = Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 1 && !braking ? this.idle + dt : 0;
+      if (along < -8) this.diving = true;
+      else if (along > 8 || this.idle > 0.3) this.diving = false;
+      if (this.diving) flow.multiplyScalar(-0.45);
+    } else this.diving = false;
     this.gust.lerp(flow, 1 - Math.exp(-(strong > 1 ? 3.4 : 2) * dt));
     if (strong > 1) this.boost = Math.min(st.cell, this.boost + dt * 0.5);
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
@@ -990,6 +1002,18 @@ export class PlayerSkiff {
         pull = Math.min(d * 1.6, 16) / d;
       v.x = damp(v.x, x * pull, 7, dt);
       v.z = damp(v.z, z * pull, 7, dt);
+    }
+    // and the crater draws in a ship that comes down at it steeply, so that the mouth need not be hit dead centre
+    const mouth = vents?.mouth;
+    if (mouth && mouth.blow > 0.35 && !w.cave?.has(p.z) && wf * sp + wu < -8 && wf * sp + wu < -0.6 * len(wf, ws, wu) && p.y > mouth.y - 8 && p.y < 32) {
+      const x = mouth.x - p.x,
+        z = mouth.z - p.z,
+        d = len(x, z) || 1,
+        pull = Math.min(d * 1.8, 20) / d;
+      if (d < 30) {
+        v.x = damp(v.x, x * pull, 5, dt);
+        v.z = damp(v.z, z * pull, 5, dt);
+      }
     }
     // the hull swings round to follow the view
     this.yawRate = clamp(wrapAngle(yaw - this.yaw) * 13, -9, 9);

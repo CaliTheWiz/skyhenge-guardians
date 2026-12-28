@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / vents.ts
-   Volcanic vents: the stone chimney in the lava tunnel, and what comes up out of the volcano's crater. A chimney can be stopped with a
-   carved plug that strains over the fire below. volcano.ts stops the door at the mountain's foot with the same slabs. */
+   Volcanic vents: five stone chimneys round the volcano, the one in the lava tunnel, and what comes up out of the crater. While the
+   clouds are sealed each chimney is stopped with a carved plug that strains over the fire below. volcano.ts stops the door at the
+   mountain's foot with the same slabs. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, hash2, len, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
@@ -448,6 +449,10 @@ export class Vents {
   /** The plugged vent within `far` metres of a point, if there is one. */
   plugged(p: THREE.Vector3, far: number) {
     return this.list.find(v => !v.blow && v.fuse === Infinity && len(v.x - p.x, v.y - p.y, v.z - p.z) < far) ?? null;
+  }
+  /** Whether a point is this close to one of them. */
+  near(p: THREE.Vector3, far: number) {
+    return this.list.some(v => len(v.x - p.x, v.y - p.y, v.z - p.z) < far);
   }
   /** Stops them all, or opens them all, at once. */
   set(open: boolean) {

@@ -293,7 +293,14 @@ export default async ({ browser, url }) => {
     }
     return {
       seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + w.airways.loose.seen.filter(seen).length,
-      wind: Math.max(...w.drafts.map(d => w.draftAt(d.x, 60, d.z))),
+      // the vents still blow, faintly to look at, and none of them stands between where you come in and a portal, or rises over the crater
+      wind: [w.draftAt(w.drafts[0].x, 14, w.drafts[0].z), ...w.drafts.slice(1).map(d => w.draftAt(d.x, 60, d.z))].map(k => +k.toFixed(1)).join(),
+      faint: w.draftU.value,
+      inWay: w.drafts.slice(1).filter(v => game.home.doors.some(d => {
+        const at = (x, z) => Math.atan2(x + 2, 224 - z),
+          far = (x, z) => Math.hypot(x + 2, z - 224);
+        return far(v.x, v.z) < far(d.x, d.z) && Math.abs(at(v.x, v.z) - at(d.x, d.z)) < (21 * d.size) / far(d.x, d.z) + (v.r * 1.1) / far(v.x, v.z);
+      })).length,
       // the water, by the island it runs from, and how much of it is in line with a portal from where you come in
       falls: w.water.list.map(f => w.islands.indexOf(f.isl)).sort((a, b) => a - b).join(),
       wet: w.water.list.filter(f => game.home.doors.some(d => {
@@ -348,9 +355,42 @@ export default async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(!quiet.seen && !quiet.wind && !quiet.hit, 'home puts away the rings, gates, hanging rocks and wind, for the eye and for the ship ' + JSON.stringify(quiet));
+  check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && !quiet.inWay, 'the vents blow at home, faint and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.inWay]));
+  check(!quiet.seen && !quiet.hit, 'home puts away the rings, gates and hanging rocks, for the eye and for the ship ' + JSON.stringify(quiet));
   check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
-  // with no wind to ride, every ship still gets up to the highest portal quickly
+  // the Dragon you freed lives under the clouds: it goes from roost to roost, wakes for whoever comes near, and is no danger to anyone
+  const dragon = await page.evaluate(() => {
+    game.goHome();
+    const k = game.keeper,
+      s = game.skiff,
+      full = s.hull,
+      modes = new Set();
+    let top = -999,
+      touched = 0;
+    for (let i = 0; i < 60 * 95; i++) {
+      s.pos.set(15, -95, 112);
+      s.vel.set(0, 0, 0);
+      game.tick(1 / 60);
+      modes.add(k.mode);
+      top = Math.max(top, k.pos.y, k.mouth.y);
+      if (k.targets.some(t => t.alive) || k.move) touched++;
+    }
+    // right up to it, wherever it is by now
+    s.pos.copy(k.pos).add({ x: 40, y: 8, z: 0 });
+    for (let i = 0; i < 90; i++) {
+      s.vel.set(0, 0, 0);
+      game.tick(1 / 60);
+    }
+    game.draw();
+    const say = document.getElementById('homeSign')?.textContent ?? game.homeSign(),
+      out = { modes: [...modes].sort().join(), top, touched, hurt: full - s.hull, say };
+    game.start();
+    out.run = k.phase;
+    game.goHome();
+    return out;
+  });
+  check(dragon.modes === 'cross,land,spring,stand' && dragon.top < -32 && !dragon.touched && !dragon.hurt && dragon.say.includes('Sky Dragon') && dragon.run === 'off', 'the freed Dragon lives under the clouds at home and does no harm ' + JSON.stringify(dragon));
+  // out of the wind, every ship still gets up to the highest portal quickly
   const up = await page.evaluate(ships =>
     ships.map(ship => {
       game.goHome();
@@ -371,7 +411,7 @@ export default async ({ browser, url }) => {
       game.keys.clear();
       return Math.round(n / 6) / 10;
     }), SHIPS);
-  check(up.every(t => t < 18), 'every ship climbs to the highest portal without wind, in seconds: ' + up);
+  check(up.every(t => t < 18), 'every ship climbs to the highest portal by itself, in seconds: ' + up);
   await page.evaluate(() => (game.goHome(), game.pick('vanguard', true)));
   await page.keyboard.press('Escape');
   check(/lit ring/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');

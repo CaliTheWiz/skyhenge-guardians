@@ -41,7 +41,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
-| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways |
+| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
@@ -499,15 +499,29 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   island is the floor of its crater, and the Sky Dragon was chained up at its foot to keep it quiet. Setting it free sets the volcano off.
 - **Its shape is plain numbers** (`src/peak.ts`), and everything asks there: what a ship hits, what a shot hits, where the Dragon may fly,
   where the map has room. `src/volcano.ts` draws the same numbers. Never collide with anything but what is drawn.
-- **One way up, not six.** The middle vent replaces six vents in the lava and the wind columns over the clouds. A single big door in
-  the south face, where a run starts, is easier to remember than six chimneys, and it is the only place where the two halves meet.
+- **The mountain and five vents round it are one bed of fire** (`VENTS` in `src/layout.ts`, `chimneys` in `src/world.ts`). All six are stopped when a
+  run begins and all six go when the Dragon does, so freeing it changes the whole map and not just one place. The mountain goes first and
+  the others after it, outward. Its door in the south face, where a run starts, is the biggest and the one you can't miss.
+- The five stand in open lava, clear of the mountain's foot, the islands, the roosts, the Dragon's ways up and the lap of speed rings, because
+  a column of air pushes whatever flies through it. They also stand out of the line from where you come home to any portal, which
+  the `home` test checks. Move a vent and check all of that again.
 - **You see early that it is shut, and learn later what opens it.** The door is stopped with the plug the tunnel's vent has, dark slabs with
   fire in the cracks. Freeing the Dragon makes it groan; the Dragon sweeps over it, the door blows, then the crater does.
 - **What you see says what it does.** Runes round an open door burn in the Dragon's green, and the fire inside cools to that green on its way up.
-- **The vent carries you along its middle** (`stream`, `hold`), bends and all, whatever the ship and with the stick let go or held forward. Pulling
-  back still gets you out. The line it follows never turns back on itself: where it did, ships held forward stuck in the bend.
+- **The vent carries you along its middle** (`stream`, `hold`), bends and all, whatever the ship and with the stick let go or held forward. The line it follows never turns back on itself: where it did, ships held forward stuck in the bend.
 - **The view follows the vent by itself** (`nod`, `bend`), or you would look at a wall all the way up, and comes level over the crater. The
   moment the player turns the view, that stops.
+- **You can go back down it** (`diving` in `src/entities.ts`). A ship that sets off against the stream is let down the vent instead, all the way
+  out at the door, for as long as it keeps going. Judging it anew at every bend left ships hanging halfway, where neither direction won.
+  Letting go, or turning to go up, puts it back in the stream. The view turns to look down the way too, and the crater draws in whoever
+  comes down at it steeply, since hitting a hole that size from the air with a thumb is hard.
+- **At home everything you opened stays open**: the door, the crater and the five vents, whose wind is drawn fainter there. What rises from the crater
+  stops just over its edge (`DRAFT.low`), because the way from where you come in to the first portal runs right over it.
+- **There is always a way back up from the lava at home**: the door, and any vent. Nothing down there is out to get you, and the line at the top of the screen
+  names what you are next to.
+- **The freed Dragon lives down there at home** (`settle` in `src/keeper.ts`), so that there is somebody to visit. It looks out from a tall
+  roost and sleeps on a broad one, by turns, and wakes and watches you when you come near. It uses the flights and landings of the fight, without a
+  single attack. On a tall roost it never lies down: its paws would hang through the edge.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
   the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
   rides the vent up comes out into a portal.
@@ -520,7 +534,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   apart. At home the sky has to show the portals.
 - The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
   stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.
-- The six vents' old parts (`src/vents.ts`) are still what the tunnel's chimney, the plug and the fire are made with.
+- The five vents, the tunnel's chimney, the mountain's plug and its fire are all made with the same parts (`src/vents.ts`).
 - `vent` and `strain` in `src/audio.ts` have not been heard by anyone yet.
 
 ### Bosses

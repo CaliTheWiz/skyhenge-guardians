@@ -573,6 +573,11 @@ export class Volcano {
   }
 
   /* ---------------------------------------------------------------- what it is doing */
+  /** Whether a point is this close to the door. */
+  near(p: THREE.Vector3, far: number) {
+    const d = this.door;
+    return len(d.x - p.x, d.y - p.y, d.z - p.z) < far;
+  }
   /** The door, if it is stopped and this close. */
   plugged(p: THREE.Vector3, far: number) {
     const d = this.door;
@@ -583,10 +588,10 @@ export class Volcano {
     for (const m of this.loose.seen) m.visible = !on;
     for (const { c, top } of this.loose.hits) c.top = on ? -1e4 : top;
   }
-  /** Stops it, or opens it all the way, at once. */
-  set(open: boolean) {
+  /** Stops it, or opens it all the way, at once. `top`: how high its air rises. */
+  set(open: boolean, top: number = DRAFT.top) {
     const d = this.door;
-    this.strain = 0;
+    this.strain = this.rode = 0;
     this.busy = !open;
     d.blow = open ? 1 : 0;
     d.fuse = Infinity;
@@ -597,7 +602,7 @@ export class Volcano {
     }
     this.air.set(open);
     this.wake = open ? 1 : 0;
-    this.top = DRAFT.top;
+    this.top = top;
     this.send();
   }
   /** The Dragon is on its way out: the door goes. */
@@ -621,7 +626,7 @@ export class Volcano {
       .setLength(CARRY * (out1 ? smooth(0, peak.door, i) * 0.6 + 0.15 : 1) * smooth(0, -5, p.y));
   }
   /** Keeps a ship inside the vent, after each step has moved it. As in the lava tunnel, a wall never stops it: what was speed into the
-      rock becomes speed along it. The view is eased round to look along the way up while the player leaves it alone. `i`: which point of
+      rock becomes speed along it. The view is eased round to look along the way, up or down, while the player leaves it alone. `i`: which point of
       the line it is at. Returns the height of the rock under it. */
   hold(k: PlayerSkiff, i: number, rest: boolean, dt: number) {
     const { peak } = this,
@@ -655,13 +660,14 @@ export class Volcano {
     }
     v.addScaledVector(t, go);
     if (open && go > 10) this.rode = 2.2;
-    if (go > 10) {
-      const ahead = peak.way(Math.min(i + 7, peak.line.length - 1), _v),
+    const to = k.diving ? -1 : 1;
+    if (go * to > 10) {
+      const ahead = peak.way(clamp(i + 7 * to, 0, peak.line.length - 1), _v).multiplyScalar(to),
         flat = len(ahead.x, ahead.z),
         look = open ? 1 : on;
       this.nod += clamp((Math.asin(clamp(ahead.y, -1, 1)) * 0.94 - k.nose / 0.85) * 3.6, -2.4, 2.4) * look * dt;
       const turn = wrapAngle(Math.atan2(-ahead.x, -ahead.z) - k.yaw);
-      if (flat > 0.35 && Math.abs(turn) < 1.7) this.bend += clamp(turn * 2.2, -1.4, 1.4) * look * flat * dt;
+      if (flat > 0.35 && (k.diving || Math.abs(turn) < 1.7)) this.bend += clamp(turn * 2.2, -1.4, 1.4) * look * flat * dt;
     }
     return c.y - peak.wide[i];
   }
