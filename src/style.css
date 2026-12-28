@@ -3357,8 +3357,8 @@ body.ready #fail.on {
 /* ---------- phone held sideways ----------
    As little as 285 px of height is left between Safari's bar and the home indicator, and the notch takes 59 px off each
    side. Anything that still does not fit scrolls. */
-/* short phones upright: it shares a row instead of adding one, so that the scene keeps its height */
-@media (max-width: 768px) and (max-height: 700px) and (orientation: portrait) {
+/* phones upright: it shares a row instead of adding one, so that the scene keeps its height */
+@media (max-width: 768px) and (orientation: portrait) {
   #menu {
     grid-template-columns: repeat(20, minmax(0, 1fr));
   }
