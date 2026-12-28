@@ -2,7 +2,7 @@
    line says is taught all of it. What comes after is an ordinary run. Then which runs go through it, and what the screen shows. */
 import { check, openGame, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'],
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'],
   // who does nothing it is told waits for every lesson to give way by itself, which is long: half the ships each
   FLIGHTS = [
     ['ahead', SHIPS.slice(0, 2)],

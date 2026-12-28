@@ -23,7 +23,7 @@ export type Outcome = 'win' | 'time' | 'hull';
 
 /* ---------- ships and medals ---------- */
 /** These are what players' saved scores carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
-export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle';
+export type ChassisId = 'interceptor' | 'vanguard' | 'phantom' | 'orrery' | 'dragonfly' | 'needle' | 'shard';
 /** The regular craft, or the relic earned with it. */
 export type Skin = 'craft' | 'relic';
 export type RGB = readonly [number, number, number];
@@ -49,8 +49,8 @@ export interface ChassisConfig {
   /** Share of forward speed it keeps going backwards, sideways, and straight up or down. */
   readonly ways: RGB;
   /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
-      or by going where the stick is rather than the way it points. */
-  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station';
+      by going where the stick is rather than the way it points, or by falling whichever way it is pushed. */
+  readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station' | 'fall';
   /** One line shown as a run starts in it, for thumbs and for keys. */
   readonly tip: readonly [thumbs: string, keys: string];
   /** Aether colour at cruise. */
@@ -61,7 +61,7 @@ export interface ChassisConfig {
   readonly cell: number;
   /** What the hangar says about its cannon, bomb, Space move and boost: name, then one line. */
   readonly kit: readonly (readonly [name: string, line: string])[];
-  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch';
+  readonly gun: 'pulse' | 'scatter' | 'lance' | 'sun' | 'sting' | 'stitch' | 'pane';
   readonly fireGap: number;
   readonly overGap: number;
   /** Seconds a shot flies before it fades. */
@@ -69,15 +69,15 @@ export interface ChassisConfig {
   readonly dmg: number;
   /** Bolt width and length. */
   readonly bolt: readonly [number, number];
-  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam';
+  readonly bomb: 'swarm' | 'siege' | 'well' | 'sun' | 'storm' | 'seam' | 'cage';
   readonly bombName: string;
   readonly bombCool: number;
-  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling';
+  readonly trick: 'roll' | 'bulwark' | 'blink' | 'rewind' | 'dart' | 'sling' | 'mirror';
   readonly trickName: string;
   /** How many can be used back to back, and the seconds each takes to come back. */
   readonly tricks: number;
   readonly trickCool: number;
-  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach';
+  readonly drive: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach' | 'plunge';
   readonly driveName: string;
   readonly rollSafe: number;
   readonly rollWindow: number;
@@ -201,6 +201,8 @@ export interface SpringState {
 export interface PoolableEntity {
   life: number;
 }
+/** What a shot is drawn as: one for each cannon, and what the Shard's panes break into. */
+export type BoltLook = ChassisConfig['gun'] | 'splinter';
 export interface Bolt extends PoolableEntity {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -210,7 +212,7 @@ export interface Bolt extends PoolableEntity {
   w: number;
   l: number;
   /** Which cannon fired it; each has a shot of its own shape. */
-  gun: ChassisConfig['gun'];
+  gun: BoltLook;
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
 }
@@ -238,6 +240,8 @@ export interface Bomb extends PoolableEntity {
   readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
+  /** The Shard's cage: the twelve panes of it. The first is also what flies there. */
+  readonly panes: readonly Prop[];
   /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
   sun: LittleSun | null;
   hole: BlackHole | null;
@@ -625,6 +629,9 @@ export interface HullMotion {
   /** How fast it slides to the right, in cruise speeds, and how hard it is speeding up (or braking, below 0). */
   side: number;
   push: number;
+  /** How far a ship in pieces has come apart, and how far it has shut into its mirror: 0 for every other ship. */
+  apart: number;
+  guard: number;
 }
 export type ToneOptions = { at?: number; attack?: number; wet?: number; pan?: number };
 export type DroneKit = { hulls: PropBatch; blades: PropBatch; voids: PropBatch; eyes: PropBatch; laserG: THREE.BufferGeometry; shields: PropBatch };

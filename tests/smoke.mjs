@@ -40,11 +40,11 @@ export default async ({ browser, url }) => {
   await page.click('#quit');
   check((await state()) === 'TITLE', 'Main menu goes back to the title');
   const ships = [];
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 7; i++) {
     await page.keyboard.press('Digit' + i);
     ships.push(await page.evaluate(() => game.ship));
   }
-  check(new Set(ships).size === 6, 'keys 1 to 6 pick six ships');
+  check(new Set(ships).size === 7, 'keys 1 to 7 pick seven ships');
   check(!errors.length, 'no errors ' + errors.join(' | '));
   await context.close();
 

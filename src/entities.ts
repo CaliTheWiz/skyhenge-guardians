@@ -129,7 +129,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, guard: 0 };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -263,6 +263,16 @@ export class PlayerSkiff {
   /** The Needle's Space move: seconds of whirl left, and how far round its lines have come. */
   slingT = 0;
   slingA = 0;
+  /** The Shard: how far apart it has come, 0 to 1, which way it is falling in its own view, how long the stick has been let
+      go, and how far into a plunge it is. `loose` is `apart` as it is drawn. */
+  apart = 0;
+  loose = 0;
+  slack = 0;
+  plunge = 0;
+  readonly fall = new THREE.Vector3();
+  /** It snapped shut, from how far apart, and whether it was plunging. */
+  onSnap: (k: number, plunged: boolean) => void = () => {};
+  onMirror: () => void = () => {};
   /** The Needle's gun: needles fired since the trigger was last pulled. */
   run = 0;
   onScrape: (nx: number, nz: number, speed: number, force: number) => void = () => {};
@@ -299,6 +309,7 @@ export class PlayerSkiff {
       orrery: CRAFTS.orrery(mats),
       dragonfly: CRAFTS.dragonfly(mats),
       needle: CRAFTS.needle(mats),
+      shard: CRAFTS.shard(mats),
     };
     for (const b of Object.values(this.bodies)) this.root.add(b.group);
     this.decoy = new THREE.Mesh(weld(this.bodies.phantom.holo, ['position', 'normal', 'aBary']), hologramMaterial(this.decoyU));
@@ -500,7 +511,7 @@ export class PlayerSkiff {
     this.boost = this.st.cell;
     this.hull = this.st.hull;
     this.tricks = this.st.tricks;
-    this.trickT = this.phaseT = this.parryT = this.slingT = this.rollT = this.burst = this.charge = this.spool = this.revs = this.veer = 0;
+    this.trickT = this.phaseT = this.parryT = this.slingT = this.rollT = this.burst = this.charge = this.spool = this.revs = this.veer = this.apart = this.slack = this.plunge = 0;
     this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
     this.leadF = this.leadS = this.roamT = this.pastN = this.fireT = 0;
     this.lead.set(0, 0, 0);
@@ -533,7 +544,7 @@ export class PlayerSkiff {
     this.veer = 0;
     this.revs = 0;
     this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
-    this.leadF = this.leadS = this.roamT = 0;
+    this.leadF = this.leadS = this.roamT = this.apart = this.loose = this.slack = this.plunge = 0;
     this.lead.set(0, 0, 0);
     this.reach = this.reachT = 0;
     this.pastN = 0;
@@ -629,7 +640,8 @@ export class PlayerSkiff {
       this.slingT = CFG.slingTime;
       this.slingA = 0;
       this.onSling();
-    } else if (st.trick === 'rewind') this.rewind();
+    } else if (st.trick === 'mirror') this.onMirror();
+    else if (st.trick === 'rewind') this.rewind();
     else if (st.trick === 'dart') {
       // a short hop the way you are steering, up and down included
       this.vel.addScaledVector(this.heading(inp), 74);
@@ -714,7 +726,7 @@ export class PlayerSkiff {
     this.steer = damp(this.steer, lean, lean ? 11 : 9, dt);
     // drift state
     const leaning = Math.abs(lean) > (inp.analog ? (this.drift ? TOUCH.drift * 0.45 : TOUCH.drift) : 0.1); // a thumb leans on purpose before it drifts
-    if (!this.drift && inp.boost && leaning && this.speed > 15 && st.trait !== 'station') {
+    if (!this.drift && inp.boost && leaning && this.speed > 15 && st.trait !== 'station' && st.trait !== 'fall') {
       this.drift = true;
       this.charge = 0;
     }
@@ -796,6 +808,28 @@ export class PlayerSkiff {
         [ahead, across, slow] = FLIGHT.spin;
       this.spool = clamp(this.spool + dt * ((wf > 0.5 && this.speed > 18 ? ahead : ws ? across : slow) - Math.min(turn, 4) * 0.22), 0, 1);
       top += this.spool * 26;
+    } else if (st.trait === 'fall') {
+      // the Shard: it falls the way it is pushed, and a fall gathers. Its boost falls at the crosshair whatever the stick
+      // says, which then only bends it
+      if (this.boosting) {
+        this.plunge = Math.min(1, this.plunge + dt / FLIGHT.plunge);
+        wf = 1;
+        ws *= FLIGHT.bend;
+        wu *= FLIGHT.bend;
+        top = lerp(st.cruise, st.boost, this.plunge);
+      } else this.plunge = Math.max(0, this.plunge - dt / FLIGHT.plunge);
+      const want = len(wf, ws, wu);
+      if (want > 0.05) {
+        const same = (wf * this.fall.x + ws * this.fall.y + wu * this.fall.z) / want;
+        if (same < FLIGHT.swerve) this.apart *= lerp(1, FLIGHT.kept, Math.min(1, this.apart * 2)); // a new fall
+        this.fall.set(wf, ws, wu).divideScalar(want);
+        if (this.speed > 8) this.apart = Math.min(1, this.apart + (dt / FLIGHT.gather) * (this.boosting ? 2 : clamp(want, 0.3, 1)));
+        this.slack = 0;
+      } else if ((this.slack += dt) > FLIGHT.slack && this.apart) {
+        if (this.apart > CFG.snapFrom) this.onSnap((this.apart - CFG.snapFrom) / (1 - CFG.snapFrom), this.plunge > 0.35);
+        this.apart = this.plunge = 0;
+      }
+      if (!push) top *= lerp(FLIGHT.fall[0], FLIGHT.fall[1], this.apart);
     }
     this.look = yaw;
     top *= this.ease;
@@ -882,12 +916,17 @@ export class PlayerSkiff {
       }
       this.spool = Math.min(1, this.spool + (Math.abs(s - s0) / st.cruise) * FLIGHT.wind * (want ? 1 : 0));
       u = damp(u, 0, grip, dt);
+    } else if (st.trait === 'fall') {
+      const k = !wf && !ws ? FLIGHT.halted : this.burst > 0 ? 5 : this.boosting ? st.surge : st.thrust;
+      f = damp(f, wf, k, dt);
+      s = damp(s, ws, k, dt);
+      u = damp(u, 0, grip, dt);
     } else {
       f = damp(f, wf, this.burst > 0 ? 5 : this.boosting ? st.surge : braking ? FLIGHT.brake : wf > 0 ? st.thrust : wf < 0 ? st.thrust * 1.2 : st.coast, dt);
       s = damp(s, ws, grip, dt);
       u = damp(u, 0, grip, dt);
     }
-    this.climb = damp(this.climb, wu, 5, dt);
+    this.climb = damp(this.climb, wu, st.trait === 'fall' && !wu ? FLIGHT.halted : 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
       sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
     this.lift = damp(this.lift, air * CFG.draft * (sinking ? 0.15 : 1), air ? 3 : 1.6, dt);
@@ -901,7 +940,7 @@ export class PlayerSkiff {
     }
     this.accel = damp(this.accel, (f - f0) / dt, 8, dt);
     // most of a scrubbed slide is fed back into forward speed, so hard turns stay fast
-    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel') {
+    if (wf > 0 && f > 5 && st.trait !== 'glide' && st.trait !== 'station' && st.trait !== 'flywheel' && st.trait !== 'fall') {
       const slide = Math.max(0, s0 * s0 - s * s) + Math.max(0, u0 * u0 - u * u);
       f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80));
     }
@@ -1200,6 +1239,8 @@ export class PlayerSkiff {
     m.rise = damp(m.rise, clamp(this.vel.y / 38, -1, 1), 5, dt);
     m.side = slide;
     m.push = damp(m.push, clamp(this.accel / 60, -1, 1), 6, dt);
+    m.apart = this.loose = damp(this.loose, this.apart, this.apart < this.loose ? 26 : 9, dt); // it drifts apart and slams shut
+    m.guard = this.st.trick === 'mirror' ? damp(m.guard, this.parryT > 0.06 ? 1 : 0, this.parryT > 0.06 ? 30 : 16, dt) : 0;
     this.body.flex(m);
     const g0 = this.g;
     this.project();
@@ -2183,7 +2224,7 @@ export class SentinelSquad {
         game.parried(o);
         continue;
       }
-      if (D < 1.9 && !(skiff.safe > 0)) {
+      if (D < lerp(1.9, CFG.slim, skiff.apart) && !(skiff.safe > 0)) {
         o.life = 0;
         game.orbHit(o);
         continue;
@@ -2191,6 +2232,7 @@ export class SentinelSquad {
       if (D < o.near) o.near = D;
       else if (o.near < 6.5 && !o.passed) {
         o.passed = true;
+        if (o.near < 2.4 && skiff.apart > 0.3) game.slipped(o); // it went between the pieces
         game.closeCall();
       }
       const miss =

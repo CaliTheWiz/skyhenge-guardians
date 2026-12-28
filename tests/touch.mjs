@@ -110,7 +110,7 @@ const lost = async (browser, url) => {
       await run(page, 6);
       return page.evaluate(() => ({ ...game.inp, shots: game.shots, lit: document.querySelectorAll('#touch button.down').length }));
     };
-  for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle']) {
+  for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle', 'shard']) {
     const say = text => `${ship}, lost lifts: ${text}`;
     await page.evaluate(k => (game.toTitle(), game.pick(k)), ship);
     await page.tap('#launch');

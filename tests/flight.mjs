@@ -14,7 +14,7 @@ const run = (page, frames) =>
     game.draw();
   }, frames);
 
-const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle' };
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' };
 
 /** Speed along the view, across it (right is positive) and in total, plus where the view points. */
 const read = page =>
@@ -285,6 +285,80 @@ export default async ({ browser, url }) => {
       const still = await read(page);
       check(right(near, half) > 1.5 && Math.abs(right(half, still)) < 0.3, `Needle: a small push holds it a little way out (${right(near, half).toFixed(1)} m) and it stays there`);
       await let_go(60);
+    }
+
+    // Shard: it falls. The longer it is held one way the faster it goes and the further apart it comes, and letting go shuts it
+    {
+      await fresh(page, 'shard');
+      await page.evaluate(() => {
+        game.skiff.pos.y += 40;
+        game.drones.dismiss();
+        window.snaps = [];
+        const was = game.skiff.onSnap;
+        game.skiff.onSnap = (k, plunged) => (snaps.push([k, plunged]), was(k, plunged));
+      });
+      await run(page, 30);
+      const apart = () => page.evaluate(() => game.skiff.apart),
+        snaps = () => page.evaluate(() => window.snaps);
+      await stick(1, 0, 24);
+      const early = await read(page);
+      await run(page, 90);
+      const late = await read(page),
+        open = await apart();
+      check(late.side > early.side * 1.4 && open > 0.9 && Math.abs(late.yaw - early.yaw) < 0.01, `Shard: a push that is held gathers speed (${early.side.toFixed(0)} m/s after 0.4 s, ${late.side.toFixed(0)} after two) while it comes apart, and leaves the view alone`);
+      await at(0, -0.12); // across the middle, the way a thumb goes
+      await run(page, 2);
+      await at(-1, 0);
+      await run(page, 30);
+      const across = await read(page);
+      check(across.side < -25 && !(await snaps()).length, `Shard: swinging straight across turns it round (${(-across.side).toFixed(0)} m/s the other way in half a second) without shutting it`);
+      await run(page, 60);
+      await let_go(15);
+      const shut = await read(page),
+        hit = await snaps();
+      check(shut.speed < 6 && hit.length === 1 && hit[0][0] > 0.8 && !hit[0][1] && !(await apart()), `Shard: letting go stops it dead (${shut.speed.toFixed(1)} m/s after a quarter second) and it snaps shut once`);
+      await stick(1, 0, 8);
+      await let_go(20);
+      check((await snaps()).length === 1, 'Shard: a short push only moves it');
+      // the blow, on something right beside it
+      const hurt = await page.evaluate(() => {
+        const s = game.skiff,
+          list = game.targets,
+          one = { kind: 'gong', alive: true, rad: 1, pos: s.pos.clone().add({ x: 6, y: 0, z: 0 }) };
+        let took = 0;
+        game.ring = (...a) => (took = a[6]);
+        game.targets = [one];
+        s.onSnap(1, false);
+        const plain = took;
+        s.onSnap(1, true);
+        game.targets = list;
+        delete game.ring;
+        return [plain, took];
+      });
+      check(hurt[0] > 5 && hurt[1] > hurt[0] * 1.4, `Shard: shutting is a blow (${hurt[0]} to what is near, ${hurt[1].toFixed(1)} after a plunge)`);
+      // shots pass between the pieces
+      const passes = await page.evaluate(() => {
+        const s = game.skiff,
+          fly = apart => {
+            game.drones.dismiss();
+            for (const o of game.drones.orbs.items) o.life = 0;
+            s.hurt = s.safe = s.parryT = 0;
+            s.vel.set(0, 0, 0);
+            const was = game.orbHit;
+            let hit = false;
+            game.orbHit = () => (hit = true);
+            const from = s.pos.clone().add({ x: 1.45, y: 0, z: -30 }),
+              o = game.drones.launch(from, { x: 0, y: 0, z: 1 }, null, 0, 'orb');
+            o.p.copy(from);
+            o.v.set(0, 0, 60);
+            o.t = 9; // too late for it to bend toward the ship
+            for (let i = 0; i < 60; i++) ((s.apart = apart), game.drones.step(1 / 60, s, game));
+            game.orbHit = was;
+            return hit;
+          };
+        return [fly(0), fly(1)];
+      });
+      check(passes[0] && !passes[1], 'Shard: a shot a metre and a half off the middle hits it whole and goes between the pieces when it is apart');
     }
 
     // double tap on the empty space to the right

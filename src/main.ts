@@ -53,7 +53,7 @@ import { FIRST, LEVELS, Progress, wonIn } from './progress';
 import { SkinLocker } from './skins';
 import { Turntable } from './turntable';
 import { AetherWarden } from './warden';
-import { BOMBS, BombBay, seamStep, stitches } from './ordnance';
+import { BOMBS, BombBay, locks, seamStep, stitches } from './ordnance';
 import { FoePack } from './foes';
 import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
@@ -674,6 +674,8 @@ export class GameManager {
     if (this.world.airways) this.world.airways.onBlow = v => this.ventBlown(v);
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
+    this.skiff.onSnap = (k, plunged) => this.snapped(k, plunged);
+    this.skiff.onMirror = () => this.mirrored();
     this.skiff.onDart = () => {
       // no shell and no ring. Each of the four vane tips leaves a pinwheel spinning where it was, and a hard dashed line
       // is drawn down the hop at once, so the ship flies along it
@@ -740,6 +742,10 @@ export class GameManager {
           // time slows inside a great sphere, and the air ripples
           this.fx.shock(p.x, p.y, p.z, 44, 0.9, r, g, b, false);
           this.wave(p, 0.9);
+        } else if (st.drive === 'plunge') {
+          // the way down opens: six-sided frames one behind another, each smaller, and it drops through the middle of them
+          this.rig.punch(5);
+          for (let i = 0; i < 6; i++) this.bay.salvo.frame(_v2.copy(p).addScaledVector(d, 9 + i * 8.5), d, 5.4 - i * 0.62, i * 0.17, 0.42 + i * 0.07);
         } else if (st.drive === 'reach') {
           // its reach opens: four short strokes of light out to where it can now dart, left, right, ahead and behind
           const fl = Math.hypot(d.x, d.z) || 1,
@@ -1238,7 +1244,7 @@ export class GameManager {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (this.state === STATE.TITLE && !this.choosing) {
-        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(e.code),
+        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].indexOf(e.code),
           step = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 0;
         if (i >= 0) this.pick(CHASSIS_IDS[i]);
         else if (step) this.pickBeside(step);
@@ -3096,6 +3102,68 @@ export class GameManager {
       }
     }
   }
+  /** The Shard let go of its fall and slammed shut: a blow to everything near it. `k` is how far apart it had come. */
+  snapped(k: number, plunged: boolean) {
+    const s = this.skiff,
+      p = s.pos,
+      more = plunged ? CFG.snapPlunge : 1,
+      R = (CFG.snapReach[0] + CFG.snapReach[1] * k) * more,
+      dmg = (CFG.snapDmg[0] + CFG.snapDmg[1] * k) * more;
+    this.audio.snap(k, plunged);
+    this.rig.shake((0.1 + 0.16 * k) * more);
+    this.rig.punch(2 + 2 * k);
+    // the air cracks like a window round where it stopped, and grit jumps in after the pieces
+    this.bay.salvo.crack(p, this.rig.aim, R * 0.6, 8 + Math.round(k * 5), 0.32 + 0.12 * k);
+    if (plunged) this.bay.salvo.crack(p, UPWARD, R * 0.8, 10, 0.5);
+    for (let i = 0; i < 14; i++) {
+      const a = rand(TAU),
+        u = rand(-1, 1),
+        h = Math.sqrt(1 - u * u),
+        far = rand(3, 5);
+      this.fx.spark(p.x + Math.cos(a) * h * far, p.y + u * far, p.z + Math.sin(a) * h * far, -Math.cos(a) * h * far * 9, -u * far * 9, -Math.sin(a) * h * far * 9, 0.1, 0.12, 3.4, 1.5, 1.6, 0, 0);
+    }
+    let struck = 0;
+    for (const c of this.targets) {
+      if (!c.alive || c.pos.distanceTo(p) - Math.sqrt(reachOf(c)) > R) continue;
+      struck++;
+      this.shotDir.copy(c.pos).sub(p).normalize();
+      if (isFoe(c) && c.kind !== 'turret') c.vel.addScaledVector(this.shotDir, 26 * more);
+      this.smite(c, c.pos.x, c.pos.y, c.pos.z, -this.shotDir.x, -this.shotDir.z, dmg);
+    }
+    for (const q of this.bay.barrels) if (q.alive && q.p.distanceTo(p) < R) this.bay.light(q, 0.12);
+    for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < R) this.chip(h, dmg);
+    if (struck) this.hitstop = CFG.hitstop;
+  }
+  /** Its Space move. The pieces make the mirror themselves (shard.ts); this is the light running round its edge. */
+  mirrored() {
+    const p = this.skiff.pos,
+      a = this.rig.aim,
+      v = this.skiff.vel;
+    this.audio.mirror();
+    this.bay.salvo.frame(_v2.copy(p).addScaledVector(a, 5.4), a, 3.2, 0, 0.42);
+    for (let i = 0; i < 24; i++) {
+      const t = (i / 24) * TAU;
+      this.fx.spark(p.x + a.x * 5 + Math.cos(t) * 3.3 * Math.cos(this.rig.yaw), p.y + a.y * 5 + Math.sin(t) * 3.3, p.z + a.z * 5 - Math.cos(t) * 3.3 * Math.sin(this.rig.yaw), v.x, v.y, v.z, 0.12 + (i / 24) * 0.3, 0.16, 3.6, 2.6, 2.7, 0, 0);
+    }
+  }
+  /** A shot went between its pieces. */
+  slipped(o: PlasmaOrb) {
+    this.audio.slip(o.p.x, o.p.z);
+    this.fx.flash(o.p.x, o.p.y, o.p.z, 2.6, 0.12, 2.8, 1.6, 1.7);
+  }
+  /** A pane breaks at `at`, going along `d`. What it is made of flies on past what it hit. */
+  smash(at: THREE.Vector3, d: THREE.Vector3, on: Target | null) {
+    this.audio.smash(at.x, at.z);
+    this.bay.salvo.crack(at, d, 2.1, 6, 0.2);
+    if (!on) return;
+    const side = _v2.set(d.z, 0, -d.x).normalize(),
+      up = _wing.crossVectors(d, side);
+    for (let i = 0; i < CFG.splinters; i++) {
+      const a = ((i + rand(0.5)) / CFG.splinters) * TAU,
+        w = rand(0.12, 0.36);
+      this.bolts.chip(at, _v1.copy(d).addScaledVector(side, Math.cos(a) * w).addScaledVector(up, Math.sin(a) * w).normalize(), on, this.skiff.st.tint);
+    }
+  }
   /** One caught shot let go. */
   slung(o: PlasmaOrb) {
     this.audio.slung();
@@ -3301,6 +3369,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % CFG.stitchRun);
+    else if (st.gun === 'pane') this.audio.pane();
     else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
@@ -3543,6 +3612,7 @@ export class GameManager {
     else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
     else if (kind === 'seam')
       for (let i = 0; i < 12; i++) this.fx.spark(x, y, z, _aim.x * i * 9, _aim.y * i * 9, _aim.z * i * 9, 0.16, 0.14, r, g, b, 0, 0);
+    else if (kind === 'cage') this.bay.salvo.frame(_nose, _aim, 2.6, 0, 0.25);
     else if (kind === 'storm')
       for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
     else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
@@ -3561,6 +3631,7 @@ export class GameManager {
       }
       if (b.well > 0) {
         if (b.kind === 'sun') this.shine(b, dt);
+        else if (b.kind === 'cage') this.cage(b, dt);
         else this.drag(b, dt);
         continue;
       }
@@ -3583,7 +3654,11 @@ export class GameManager {
             hit = true;
             break;
           }
-      if (hit && (b.kind === 'well' || b.kind === 'sun')) {
+      if (hit && b.kind === 'cage') {
+        b.well = CFG.cageTime;
+        b.life = 9;
+        b.v.set(0, 0, 0);
+      } else if (hit && (b.kind === 'well' || b.kind === 'sun')) {
         b.well = b.kind === 'sun' ? CFG.sunTime : CFG.wellTime + CFG.wellLonger * b.n;
         b.life = 9;
         b.v.set(0, 0, 0);
@@ -3784,6 +3859,27 @@ export class GameManager {
     );
     if (b.well <= 0) this.explode(b);
   }
+  /** The Shard's bomb: panes lock round where it landed. Nothing inside gets out, no shot gets in, and then it falls in on them. */
+  cage(b: Bomb, dt: number) {
+    const R = CFG.cageWide * wider(b.n),
+      t = CFG.cageTime - b.well;
+    b.well -= dt;
+    b.age += dt;
+    while (b.laid < b.panes.length && t + dt >= locks(b.laid)) {
+      const p = b.panes[b.laid].position;
+      this.audio.lock(p.x, p.z, b.laid++);
+      if (b.laid % 3 === 0) this.rig.shake(0.05);
+    }
+    for (const c of this.targets) {
+      if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.kind === 'turret') continue;
+      const D = _v1.copy(c.pos).sub(b.p).length();
+      if (D > R) continue;
+      if (isFoe(c)) c.vel.multiplyScalar(Math.exp(-14 * dt));
+      if (D > R * 0.8) c.pos.addScaledVector(_v1, (R * 0.8) / D - 1);
+    }
+    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && o.p.distanceTo(b.p) < R) this.drones.fizz(o);
+    if (b.well <= 0) this.explode(b);
+  }
   /** The Orrery's little sun: burns everything close to it until it goes out with a bang. */
   shine(b: Bomb, dt: number) {
     const R = 21 * wider(b.n),
@@ -3856,7 +3952,7 @@ export class GameManager {
   explode(b: Bomb) {
     this.bay.douse(b, true);
     const big = wider(b.n),
-      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
+      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'cage' ? 1.2 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
@@ -4044,9 +4140,10 @@ export class GameManager {
           dz = az + uz * t - c.pos.z;
         if (dx * dx + dy * dy + dz * dz < reachOf(c)) {
           b.life = 0;
-          this.hits++;
+          if (b.gun !== 'splinter') this.hits++;
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
+          if (b.gun === 'pane') this.smash(_from.set(ax + ux * t, ay + uy * t, az + uz * t), _dir.set(ux, uy, uz), c);
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
           break;
         }
@@ -4066,6 +4163,7 @@ export class GameManager {
       if (b.life <= 0) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z) || this.home.blocks(b.p)) {
         b.life = 0;
+        if (b.gun === 'pane') this.smash(_from.copy(b.p), _dir.set(ux, uy, uz), null);
         this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }
@@ -4076,6 +4174,7 @@ export class GameManager {
           dz = az + uz * t - c.z;
         if (dx * dx + dz * dz < c.r * c.r * 0.72) {
           b.life = 0;
+          if (b.gun === 'pane') this.smash(_from.set(ax + ux * t, ay + uy * t, az + uz * t), _dir.set(ux, uy, uz), null);
           this.fx.hit(ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz);
           break;
         }

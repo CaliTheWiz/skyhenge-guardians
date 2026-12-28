@@ -2,7 +2,7 @@
    and the doorways. With mouse and keys, thumbs and a controller. */
 import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
 /** Puts the ship somewhere, looking along `yaw`. */
 const place = (page, x, y, z, yaw = 0, speed = 0) =>
   page.evaluate(
@@ -43,7 +43,7 @@ export default async ({ browser, url }) => {
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('.ship.locked')].map(e => e.dataset.k));
     let s = await now(page);
-    check(s.ship === 'interceptor' && !s.off && (await locks()).length === 5 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
+    check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 1 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('.ship[data-k="phantom"]');
     s = await now(page);
     check(s.off && s.launch === 'Locked' && /Beat the Void Titan/.test(await page.textContent('#say')), 'a locked ship can be looked at, and says how it is won');
@@ -64,11 +64,11 @@ export default async ({ browser, url }) => {
     const said = await page.textContent('#sSay');
     check(/You won the Shadow, and Skyhenge is your home now/.test(said), 'beating the Void Titan wins the Shadow and a home: ' + said);
     await shot(page, 'home-won');
-    check((await locks()).length === 5, 'the menu behind it is not redrawn yet');
+    check((await locks()).length === SHIPS.length - 1, 'the menu behind it is not redrawn yet');
     await page.click('#fly');
     await run(page, 30);
     s = await now(page);
-    check(s.stage === 'home' && s.parked.length === 5 && !s.parked.includes('interceptor'), 'Fly home goes there, with every other ship on its stand');
+    check(s.stage === 'home' && s.parked.length === SHIPS.length - 1 && !s.parked.includes('interceptor'), 'Fly home goes there, with every other ship on its stand');
     await page.keyboard.press('Escape');
     await page.click('#quit');
     await run(page, 2);
@@ -111,12 +111,12 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     if ((await now(page)).ship !== ship) {
       const at = await page.evaluate(k => game.home.stands.find(q => q.ship === k).at.toArray(), ship);
-      await place(page, at[0], at[1], at[2] + 9, 0, 30);
+      await place(page, at[0], at[1], at[2] + 5, 0, 30);
       await run(page, 45);
     }
     s = await now(page);
     const seen = await page.evaluate(() => game.skiff.body.group.visible && game.skiff.body.group.parent === game.skiff.root);
-    check(s.ship === ship && seen && s.parked.length === 5 && !s.parked.includes(ship) && s.kept.ship === ship, `flying to the stand takes the ${ship}`);
+    check(s.ship === ship && seen && s.parked.length === SHIPS.length - 1 && !s.parked.includes(ship) && s.kept.ship === ship, `flying to the stand takes the ${ship}`);
     const broke = await page.evaluate(() => {
       const g = game.home.gongs[1],
         k = game.skiff;

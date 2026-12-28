@@ -13,6 +13,7 @@ import { GeoBatch, M, box, loft } from './world';
 import { Yard, blade, facets, mottled, panel, sides, toward } from './yard';
 import { glasswing } from './glasswing';
 import { needleRelic } from './needle';
+import { shardRelic } from './shard';
 import { redtail } from './redtail';
 import { starscale } from './starscale';
 import type { ChassisId, Hull, HullMaterials } from './types';
@@ -489,4 +490,5 @@ export const RELICS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   orrery: starscale,
   dragonfly: glasswing,
   needle: needleRelic,
+  shard: shardRelic,
 };

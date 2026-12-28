@@ -365,6 +365,18 @@ interface Splinter {
   dur: number;
   far: number;
 }
+/** Broken glass hanging in the air: strokes in a flat plane facing `n`, each a run of points in that plane. */
+interface Crack {
+  readonly at: THREE.Vector3;
+  readonly u: THREE.Vector3;
+  readonly v: THREE.Vector3;
+  readonly strokes: readonly (readonly (readonly [x: number, y: number])[])[];
+  t: number;
+  dur: number;
+  wide: number;
+  /** Whether it runs out from the middle, as a crack does. */
+  runs: boolean;
+}
 const FALL = 26;
 
 export class Salvo {
@@ -377,6 +389,7 @@ export class Salvo {
   private lumps: Lump[] = [];
   private splinters: Splinter[] = [];
   private rays: Ray[] = [];
+  private cracks: Crack[] = [];
   private t = 0;
   /** The Orrery's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
   readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0 };
@@ -396,6 +409,7 @@ export class Salvo {
     this.lumps = [];
     this.splinters = [];
     this.rays = [];
+    this.cracks = [];
     this.beam.on = false;
   }
 
@@ -605,6 +619,32 @@ export class Salvo {
     }
   }
 
+  /* glass */
+  private pane(at: THREE.Vector3, n: THREE.Vector3, strokes: Crack['strokes'], dur: number, wide: number, runs: boolean) {
+    const u = new THREE.Vector3(n.z, 0, -n.x);
+    if (u.lengthSq() < 1e-4) u.set(1, 0, 0);
+    u.normalize();
+    this.cracks.push({ at: at.clone(), u, v: new THREE.Vector3().crossVectors(n, u).normalize(), strokes, t: 0, dur, wide, runs });
+  }
+  /** The air breaks like a window: crooked cracks out to `r`, with pieces of a ring between them. `n` is the way it faces. */
+  crack(at: THREE.Vector3, n: THREE.Vector3, r: number, count = 9, dur = 0.36) {
+    const turn = rand(TAU),
+      arms = Array.from({ length: count }, (_, i) => {
+        const a = turn + ((i + rand(-0.25, 0.25)) / count) * TAU,
+          far = r * rand(0.7, 1);
+        return [0.06, 0.34, 0.62, 0.82, 1].map((k, j) => {
+          const b = a + (j ? rand(-0.13, 0.13) : 0);
+          return [Math.cos(b) * far * k, Math.sin(b) * far * k] as const;
+        });
+      }),
+      webs = arms.flatMap((arm, i) => [1, 3].filter(() => Math.random() < 0.62).map(j => [arm[j], arms[(i + 1) % count][j]] as const));
+    this.pane(at, n, [...arms, ...webs], dur, clamp(r * 0.035, 0.12, 0.42), true);
+  }
+  /** One six-sided frame of light, for the shaft the Shard plunges down. */
+  frame(at: THREE.Vector3, n: THREE.Vector3, r: number, turn: number, dur: number) {
+    const rim = Array.from({ length: 7 }, (_, i) => [Math.cos((i / 6) * TAU + turn) * r, Math.sin((i / 6) * TAU + turn) * r] as const);
+    this.pane(at, n, [rim], dur, 0.16, false);
+  }
   /** Everything here that is a line. `trails` is called in the middle, for the seekers to draw theirs. */
   update(dt: number, trails: (r: Ribbons) => void) {
     const R = this.ribbons;
@@ -661,6 +701,20 @@ export class Salvo {
         R.to(s.p.x + s.d.x * d, s.p.y + s.d.y * d, s.p.z + s.d.z * d, 0.6 * (1 - k), 0.12, 1.3, 1.35, 1, lit);
       }
       R.end();
+    }
+    this.cracks = this.cracks.filter(c => (c.t += dt) < c.dur);
+    for (const c of this.cracks) {
+      const k = c.t / c.dur,
+        out = c.runs ? smooth(-0.05, 0.22, k) : 1, // it runs out at once, hangs a moment, and goes
+        lit = 1 - smooth(0.35, 1, k);
+      for (const s of c.strokes) {
+        R.start();
+        s.forEach(([x, y], i) => {
+          const thin = c.runs ? 1 - (i / s.length) * 0.6 : 1;
+          R.to(c.at.x + (c.u.x * x + c.v.x * y) * out, c.at.y + (c.u.y * x + c.v.y * y) * out, c.at.z + (c.u.z * x + c.v.z * y) * out, c.wide * thin, 1.9, 0.75, 0.85, 1, lit);
+        });
+        R.end();
+      }
     }
     R.finish();
   }

@@ -26,6 +26,7 @@ const STANDS: readonly (readonly [x: number, y: number, z: number])[] = [
   [27, 13, 121],
   [-40, 17, 130],
   [40, 17, 130],
+  [-47, 25, 108],
 ];
 type DoorId = 'skyhenge' | 'icehenge' | 'end' | null;
 /** The doorways, one to an island: what each leads to, which island (its number in ISLANDS), where on it from the middle, and its
@@ -212,7 +213,7 @@ export class Home {
   private readonly doors: Door[] = [];
   private readonly gems: Prop[] = [];
   private readonly posts: Collider[] = [];
-  private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
+  private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, guard: 0 };
   private flying: ChassisId = 'interceptor';
 
   constructor(
