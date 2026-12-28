@@ -2,7 +2,7 @@
    and the portals. With mouse and keys, thumbs and a controller. */
 import { check, controller, fingers, hangar, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
 /** Puts the ship somewhere, looking along `yaw`. */
 const place = (page, x, y, z, yaw = 0, speed = 0) =>
   page.evaluate(
@@ -43,7 +43,7 @@ export default async ({ browser, url }) => {
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked')].map(e => e.dataset.k));
     let s = await now(page);
-    check(s.ship === 'interceptor' && !s.off && (await locks()).length === 5 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
+    check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 1 && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
     check(s.off && /^Locked. Beat the Void Titan/.test(await page.textContent('#goSay')), 'a locked ship can be looked at, and says how it is won');
@@ -67,18 +67,18 @@ export default async ({ browser, url }) => {
     const said = await page.textContent('#sSay');
     check(/You won the Shadow, and Skyhenge is your home now/.test(said), 'beating the Void Titan wins the Shadow and a home: ' + said);
     await shot(page, 'home-won');
-    check((await locks()).length === 5, 'the menu behind it is not redrawn yet');
+    check((await locks()).length === SHIPS.length - 1, 'the menu behind it is not redrawn yet');
     await page.click('#fly');
     await run(page, 30);
     s = await now(page);
-    check(s.stage === 'home' && s.parked.length === 5 && !s.parked.includes('interceptor'), 'Fly home goes there, with every other ship on its stand');
+    check(s.stage === 'home' && s.parked.length === SHIPS.length - 2 && !s.parked.includes('interceptor') && !s.parked.includes('shard'), 'Fly home goes there, with the other ships in their places, and the one won off the way still in stone');
     await page.keyboard.press('Escape');
     await page.click('#quit');
     await run(page, 2);
     check((await page.textContent('#goOnSay')) === 'Save 1, at home in Skyhenge', 'Continue on the main menu goes home');
     await hangar(page);
     s = await now(page);
-    check((await locks()).length === 0 && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship');
+    check((await locks()).join() === 'shard' && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one');
     await page.reload();
     await page.waitForFunction(() => window.game);
     await hangar(page);
@@ -93,7 +93,7 @@ export default async ({ browser, url }) => {
     w: 960,
     h: 540,
     before: () => {
-      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}');
+      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
       localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
     },
   });
@@ -144,7 +144,7 @@ export default async ({ browser, url }) => {
       other: other / (at.length * 2 * 63),
     };
   });
-  check(tower.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle' && tower.climbs && tower.tall < 18 && tower.over < 10 && tower.apart > 12 && !tower.hit && tower.other < 0.06, 'the ships climb in the order they are won, in a low stack over the grass that is easy to pick from ' + JSON.stringify(tower));
+  check(tower.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && tower.climbs && tower.tall < 21 && tower.over < 10 && tower.apart > 12 && !tower.hit && tower.other < 0.06, 'the ships climb in the order they are won, in a low stack over the grass that is easy to pick from ' + JSON.stringify(tower));
   // the line at the top names the ship right in front of you, not one that stands behind it
   const named = await page.evaluate(() =>
     game.home.stands.filter(q => {
@@ -161,13 +161,17 @@ export default async ({ browser, url }) => {
     if ((await now(page)).ship !== ship) {
       const at = await page.evaluate(k => game.home.stands.find(q => q.ship === k).at.toArray(), ship);
       await place(page, at[0], at[1], at[2] + 9, 0, 30);
-      await run(page, 45);
+      // the stick is held: the Needle stops dead without it
+      await page.keyboard.down('KeyW');
+      await run(page, 30);
+      await page.keyboard.up('KeyW');
+      await run(page, 15);
     }
     s = await now(page);
     const seen = await page.evaluate(() => game.skiff.body.group.visible && game.skiff.body.group.parent === game.skiff.root);
     const drawn = await page.evaluate(() => game.skiff.root.children.filter(c => c.isGroup && c.visible).length);
     check(drawn === 1, `and only its own hull is drawn (${drawn})`);
-    check(s.ship === ship && seen && s.parked.length === 5 && !s.parked.includes(ship) && s.kept.ship === ship, `flying through it takes the ${ship}`);
+    check(s.ship === ship && seen && s.parked.length === SHIPS.length - 1 && !s.parked.includes(ship) && s.kept.ship === ship, `flying through it takes the ${ship}`);
     const broke = await page.evaluate(() => {
       const g = game.home.gongs[1],
         k = game.skiff;
@@ -201,7 +205,10 @@ export default async ({ browser, url }) => {
   await run(page, 20);
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
-  // the view in each ring is painted once, in the first moments at home, and none comes out blank or like another
+  // the view in each ring is painted once, in the first moments at home, and none comes out blank or like another. The one in the
+  // hole in the sky, which comes last, is painted only when somebody is about to see it
+  check(await page.evaluate(() => !game.home.portals.book.todo.includes('wood')), 'the view of the wood is left until it is wanted');
+  await page.evaluate(() => game.home.stray.crack.ready());
   for (let i = 0; i < 400; i++) {
     if (!(await page.evaluate(() => (game.tick(1 / 60), game.home.portals.book.todo.length)))) break;
     await new Promise(r => setTimeout(r, 20));
@@ -234,7 +241,7 @@ export default async ({ browser, url }) => {
     r.resetState();
     return tell;
   });
-  check(views.length === 7 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
+  check(views.length === 8 && views.every(v => v.range > 90 && v.depth > 60), 'every portal has a view behind it, with depth: ' + JSON.stringify(views.map(v => [v.range, v.depth])));
   check(views.every((v, i) => views.every((q, k) => k <= i || Math.hypot(...v.mean.map((c, j) => c - q.mean[j])) > 12)), 'and no two are alike: ' + views.map(v => v.mean.map(Math.round)).join(' / '));
   // the portals
   const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
@@ -517,13 +524,22 @@ export default async ({ browser, url }) => {
     check(await q.evaluate(() => game.home.stands.filter(s => s.spirit.visible).map(s => s.ship).join() === 'phantom'), 'a spirit circles the one ship whose skin is won');
     w = await pass('phantom');
     check(w.ship === 'phantom' && w.skins === 'craft', 'one slow pass takes the ship and leaves its skin');
+    const lone = await q.evaluate(() => {
+      const twice = [];
+      for (const k of ['orrery', 'needle', 'phantom']) {
+        game.trade(k);
+        if (game.skiff.root.children.filter(g => g.visible && [...Object.values(game.skiff.bodies), ...game.skiff.relics.values()].some(h => h.group === g)).length !== 1) twice.push(k);
+      }
+      return twice;
+    });
+    check(!lone.length, 'a skin still in stone is not drawn on the ship as well ' + lone);
     w = await pass('phantom');
     check(w.skins === 'craft,relic' && w.kept === 'phantom' && w.parked === 6, 'the next one wakes its skin, once, and keeps it ' + JSON.stringify(w));
     await shot(q, 'home-skin');
     w = await pass('phantom');
     check(w.skins === 'relic,craft' && w.kept === '', 'and one more turns it back');
     check(await q.evaluate(() => Object.values(game.skiff.bodies).filter(h => h.group.parent === game.skiff.root && h.group.visible).length === 1), 'with one hull on the ship');
-    // no ship is held back until the world that wins it is built, so this one is made to be
+    // no other ship is held back until the world that wins it is built, so this one is made to be
     await q.evaluate(() => {
       const p = game.progress,
         has = p.has.bind(p);
@@ -531,7 +547,7 @@ export default async ({ browser, url }) => {
       game.goHome();
     });
     w = await pass('needle');
-    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => game.home.stands.at(-1).idols.craft?.visible && !game.home.stands.at(-1).spirit.visible)), 'a ship still to be won stands there in stone and can not be taken');
+    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => (n => n.idols.craft?.visible && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'a ship still to be won stands there in stone and can not be taken');
     check(!t.errors.length, 'no errors' + t.errors);
     await t.context.close();
   }
@@ -672,7 +688,7 @@ export default async ({ browser, url }) => {
   check((await ships()) === 'needle', 'a save begun with another ship has that one only: ' + (await ships()));
   await p.evaluate(() => (game.progress.beat('skyhenge', null), game.progress.beat('skyhenge', 200.123), game.progress.beat('skyhenge', 240)));
   check((await kept()).times.skyhenge === 200.12, 'a level keeps its fastest full clear, and a continued run sets none');
-  check((await ships()) === SHIPS.join(), 'and winning it opens the ships');
+  check((await ships()) === SHIPS.filter(k => k !== 'shard').join(), 'and winning it opens the ships, but for the one won off the way');
   check(!last.errors.length, 'no errors ' + last.errors);
   await last.context.close();
 };

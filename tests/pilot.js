@@ -13,7 +13,7 @@
     wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
     dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z),
     // how close each cannon likes to fight, in metres
-    REACH = { pulse: 52, scatter: 26, lance: 56, sun: 48, sting: 46, stitch: 44 };
+    REACH = { pulse: 52, scatter: 26, lance: 56, sun: 48, sting: 46, stitch: 44, piece: 50 };
   // the lava and how far over it the pilot keeps: it burns under 5.5 m (CFG.lavaBurn), and the heat shows from 12
   const LAVA = -128,
     HOT = 9;

@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, rand, seeded } from './config';
-import { FLEET, FORGE, ISLANDS, PORCH, PORTALS } from './layout';
+import { CRACK, FLEET, FORGE, ISLANDS, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { PANE, Portals } from './portals';
 import { Primer } from './primer';
 import { WAY } from './progress';
 import { carved } from './runes';
+import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
@@ -26,7 +27,9 @@ const [FX, FZ, , RIM, RISES] = ISLANDS[FLEET.isle],
   /** How near a ship you fly to take it, across and up. Flatter than it is wide, so one can't be taken for the one above it. */
   REACH = 5.8,
   REACH_UP = 3.2,
-  SIZE = 2.1;
+  SIZE = 2.1,
+  /** The fox has all four feet on its seat, so it is drawn small enough for that. */
+  STOOD = { size: 1.6, up: 0.72 };
 /** From the bottom up, in the order they are won. A new ship goes on top unless it is given a place here. */
 const CLIMB: readonly ChassisId[] = ['interceptor', 'dragonfly', 'phantom', 'vanguard', 'orrery', 'needle'];
 const STANDS = [...CLIMB, ...CHASSIS_IDS.filter(k => !CLIMB.includes(k))].map((ship, i) => {
@@ -74,10 +77,10 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | null;
+export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { crack: true } | null;
 interface Stand {
   readonly ship: ChassisId;
-  /** The middle of its ring. */
+  /** The middle of it. */
   readonly at: THREE.Vector3;
   readonly spot: THREE.Group;
   readonly seat: THREE.Group;
@@ -90,6 +93,8 @@ interface Stand {
   readonly spirit: THREE.Sprite;
   /** It is won, so it can be flown into. */
   won: boolean;
+  /** The one that is there now has feet, so it is on the seat and not over it. */
+  stood: boolean;
   /** Dark stone in its shape: the ship until it is won, and its creature while you fly it without having that. */
   readonly idols: Partial<Record<Skin, THREE.Mesh>>;
 }
@@ -142,11 +147,13 @@ export class Home {
   private calm = 0;
   /** The ship you are heading for, which lights up. */
   private aimed: Stand | null = null;
-  private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
+  private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
   private flying: ChassisId = 'interceptor';
   private readonly dark = new THREE.MeshStandardMaterial({ color: 0x2b2735, roughness: 0.82, metalness: 0.1 });
   /** The obelisk that plays the tutorial again. */
   readonly primer: Primer;
+  /** The fox on the furthest island, and the hole it leaves in the sky. */
+  readonly stray: Stray;
 
   constructor(
     scene: THREE.Scene,
@@ -158,13 +165,14 @@ export class Home {
   ) {
     this.root.visible = false;
     scene.add(this.root);
-    this.portals = new Portals(scene, renderer, this.root, PORTALS.length);
+    this.portals = new Portals(scene, renderer, this.root, VISTAS.length);
     this.buildStands(scene);
     this.buildDoors(scene);
     this.buildGongs(scene);
     this.buildForge(scene);
     this.primer = new Primer(scene, this.root, world, b => this.stone(b), fx);
     this.posts.push(this.primer.post);
+    this.stray = new Stray(this.root, world, fx, audio, this.portals);
   }
 
   /* ---------- building it ---------- */
@@ -207,6 +215,7 @@ export class Home {
         hull: null,
         worn: [],
         won: false,
+        stood: false,
         idols: {},
         spirit: this.spirit(ship, mine),
       });
@@ -440,6 +449,7 @@ export class Home {
     this.spent = null;
     this.calm = 0;
     this.primer.wake();
+    this.stray.wake(won.crack, won.done('foxwood'));
     this.line(skins, won);
   }
   close() {
@@ -449,6 +459,7 @@ export class Home {
     this.world.calm(false);
     this.world.hoops.length = 1;
     this.light(true);
+    this.stray.sleep();
     for (const s of this.stands) this.clear(s);
     for (const g of this.gongs) g.alive = false;
   }
@@ -465,6 +476,8 @@ export class Home {
       const own = s.ship === this.flying,
         look: Skin = own !== (skins.of(s.ship) === 'relic') ? 'relic' : 'craft';
       s.won = won.has(s.ship);
+      s.stood = s.ship === 'shard' && look === 'relic';
+      s.seat.scale.setScalar(s.stood ? STOOD.size : SIZE);
       s.spirit.visible = s.won && skins.has(s.ship);
       if (!s.won || (own && !skins.has(s.ship))) {
         s.idols[look] ??= this.idol(s, look);
@@ -491,9 +504,29 @@ export class Home {
     }
   }
   private idol(s: Stand, look: Skin) {
-    const m = new THREE.Mesh(weld(this.skiff.hullOf(s.ship, look).holo, ['position', 'normal']), this.dark);
+    const h = this.skiff.hullOf(s.ship, look),
+      m = new THREE.Mesh(s.stood ? this.posed(h) : weld(h.holo), this.dark);
     s.seat.add(m);
     return m;
+  }
+  /** The shape of a creature on bones as it stands. The one it was built in has its tails still folded up inside it. */
+  private posed(h: Hull) {
+    for (let i = 1; i <= 90; i++) h.flex({ ...this.still, t: i / 60, dt: 1 / 60 });
+    h.group.updateMatrixWorld(true);
+    const parts: THREE.BufferGeometry[] = [];
+    for (const m of h.group.children) {
+      if (!(m instanceof THREE.SkinnedMesh) || !m.visible || !h.holo.some(([g]) => g === m.geometry)) continue;
+      const g = new THREE.BufferGeometry(),
+        a = m.geometry.attributes.position,
+        at = new THREE.BufferAttribute(new Float32Array(a.count * 3), 3),
+        v = new THREE.Vector3();
+      for (let i = 0; i < a.count; i++) at.setXYZ(i, ...m.getVertexPosition(i, v).toArray());
+      g.setAttribute('position', at).setIndex(m.geometry.index);
+      const q = g.index ? g.toNonIndexed() : g;
+      q.computeVertexNormals(); // cut flat, like stone
+      parts.push(q);
+    }
+    return weld(parts.map(g => [g] as const));
   }
   private clear(s: Stand) {
     for (const m of Object.values(s.idols)) if (m) m.visible = false;
@@ -526,6 +559,7 @@ export class Home {
   /** Checks the portals against a move: its level as you pass through an open one. A shut one is as solid as it looks:
       it reports how far in you are, for the game to push you out. */
   cross(p: THREE.Vector3, out: THREE.Vector3): { enter: LevelId } | { deep: number; first: boolean; at: Door['id'] } | null {
+    if (this.stray.crack.through(p)) return { enter: 'foxwood' };
     for (const d of this.doors) {
       const dx = p.x - d.at.x,
         dz = p.z - d.at.z,
@@ -550,12 +584,14 @@ export class Home {
   }
   /** Where you come out of a world's portal, on your way home, and which way you look. None for a level that has no portal. */
   outOf(id: LevelId) {
+    if (id === 'foxwood') return { x: CRACK.x, y: CRACK.y - 6, z: CRACK.z + 34, yaw: Math.PI, pitch: 0 };
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }
-  /** Whether something to pick up or blow up here has no place at home: only what is by the gongs is there to practise with. */
+  /** Whether something to pick up or blow up here has no place at home: only what is by the gongs is there to practise with, and nothing sits in the
+      mouth of a portal or by the fox. */
   idle(p: THREE.Vector3) {
-    return !this.gongs.some(g => g.from.distanceTo(p) < 60) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+    return !this.gongs.some(g => g.from.distanceTo(p) < 60) || this.stray.near(p) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {
@@ -597,6 +633,7 @@ export class Home {
     if (this.aimed) return { ship: this.aimed.ship, won: this.aimed.won, own: this.aimed.ship === this.flying };
     ask(this.hearth, 0, 60, { forge: true });
     ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
+    if (this.stray.crack.open) ask(this.stray.crack.group.position, 0, 90, { crack: true });
     for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
   }
@@ -663,7 +700,7 @@ export class Home {
         if (far < 160 && Math.random() < dt * 16) this.fx.spark(s.spirit.position.x, s.spirit.position.y, s.spirit.position.z, rand(-0.6, 0.6), rand(-0.6, 0.6), rand(-0.6, 0.6), rand(0.5, 1), rand(0.1, 0.2), r * 1.6, g * 1.6, b * 1.6, 0, 0);
       }
       s.seat.rotation.y += dt * 0.35;
-      s.seat.position.y = Math.sin(t * 1.3 + s.at.x) * 0.14;
+      s.seat.position.y = s.stood ? STOOD.up : Math.sin(t * 1.3 + s.at.x) * 0.14;
       if (!s.hull) continue;
       s.hull.flex(this.still);
     }
@@ -676,6 +713,7 @@ export class Home {
     if (Math.random() < dt * 34 && this.hearth.distanceToSquared(ship) < 200 * 200)
       this.fx.spark(this.hearth.x + rand(-2.3, 2.3), this.hearth.y - 4.6, this.hearth.z + rand(-2.3, 2.3), rand(-1, 1), rand(4, 10), rand(-1, 1), rand(0.6, 1.3), rand(0.1, 0.24), 3.4, rand(1, 1.9), 0.35, -2, 0.8);
     this.primer.update(dt, ship);
+    this.stray.update(dt, ship, true);
     for (const d of this.doors) d.knock += dt;
     this.portals.update(dt, ship);
   }

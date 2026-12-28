@@ -1,5 +1,5 @@
 /* Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys
-   and a controller, and that every one of the eighteen upgrades changes what it says it changes. */
+   and a controller, and that every one of the twenty-one upgrades changes what it says it changes. */
 import { check, controller, hangar, openGame, run, shot } from './lib.mjs';
 
 /** For each upgrade, how to measure it in a page. Each is run plain and then with all three steps done. */
@@ -139,6 +139,39 @@ const MEASURE = {
       return o.held === null ? 0 : 1;
     },
   },
+  shard: {
+    cuts: () => {
+      // a row of them, dead ahead of one piece
+      const row = foes(5),
+        s = game.skiff,
+        F = game.rig.sight(),
+        was = game.targets;
+      row.forEach((d, i) => ((d.sh = 0), (d.hp = 50), d.pos.copy(s.pos).addScaledVector(F, 25 + i * 9)));
+      game.targets = row;
+      game.bolts.fire(s.pos, F, 0, null, s.st, false, game.up('cuts'));
+      const b = game.bolts.pool.items.find(b => b.life > 0);
+      let n = 0;
+      while (!b.back && n++ < 60) game.stepBolts(1 / 120);
+      game.targets = was;
+      return row.filter(d => d.hp < 50).length;
+    },
+    gap: () => {
+      const d = foes(1)[0],
+        at = game.skiff.pos.clone().add({ x: 0, y: 30, z: 0 });
+      d.pos.copy(at).x += 20;
+      game.broken({ p: at, n: 0, well: 0.5, age: 0 }, 0.02);
+      return 20 - d.pos.distanceTo(at);
+    },
+    slam: () => {
+      const s = game.skiff,
+        d = foes(1)[0];
+      d.sh = 0;
+      d.hp = 50;
+      d.pos.copy(s.pos).x += 23;
+      s.onSnap(1, false);
+      return 50 - d.hp;
+    },
+  },
 };
 const helpers = () => {
   window.hold = n => {
@@ -201,7 +234,7 @@ async function upgrades(browser, url) {
       );
       if (!(most > plain)) same.push(`${id}: ${plain} and ${most}`);
     }
-  check(!same.length, 'each of the 18 upgrades does what it says ' + same.join(', '));
+  check(!same.length, 'each of the 21 upgrades does what it says ' + same.join(', '));
   check(!errors.length, 'no errors while measuring them ' + errors);
   await context.close();
 }
@@ -210,7 +243,7 @@ async function runes(browser, url) {
   const { page, context, errors } = await openGame(browser, url, {
     w: 960,
     h: 540,
-    before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}'),
+    before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}'),
   });
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-runes'))),
     up = () => page.evaluate(() => ({ forge: game.forge.up, state: game.state, on: [...document.querySelectorAll('.screen.on')].map(e => e.id).join(), at: document.activeElement?.dataset.id ?? document.activeElement?.id }));
@@ -304,7 +337,7 @@ async function runes(browser, url) {
     h: 393,
     phone: true,
     before: () => {
-      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}');
+      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
       localStorage.setItem('skyhenge-runes', '{"runes":90,"steps":{"twin":9}}');
     },
   });

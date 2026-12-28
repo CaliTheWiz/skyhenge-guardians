@@ -209,3 +209,33 @@ export const SHELLS: readonly (readonly [x: number, z: number, under: number])[]
   [-2, -210, -90],
   [214, 44, -50],
 ];
+/** The fox's own ground at home, on the furthest island: where it waits, the ring it walks and the way it faces. */
+export const DEN = { x: 0, y: 40, z: -282, r: 9, yaw: Math.PI } as const;
+/** The way it leads you when it runs: x, z, about how high, and whether it may stop there and wait. Over the islands it keeps to the ground. */
+export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0 | 1])[] = [
+  [0, -282, 30, 0],
+  [34, -262, 32, 0],
+  [72, -206, 46, 0],
+  [106, -178, 52, 1],
+  [136, -150, 72, 0],
+  [150, -118, 128, 1],
+  [140, -60, 142, 0],
+  [96, 30, 142, 0],
+  [80, 50, 142, 1],
+  [20, 66, 132, 0],
+  [-60, 60, 122, 1],
+  [-140, 66, 118, 0],
+  [-216, 42, 108, 1],
+  [-236, -20, 112, 0],
+  [-214, -110, 104, 0],
+  [-160, -190, 88, 0],
+  [-60, -222, 84, 1],
+];
+/** Where it breaks the sky: over its own island, facing where you come in. */
+export const CRACK = { x: 0, y: 92, z: -290, yaw: 0, R: 15 } as const;
+
+/* ---- the fox's wood ---- */
+/** Where it is: the middle of the clearing, how far out you can fly, and between which heights. */
+export const WOOD = { x: 0, y: 58, z: -2400, wall: 168, low: 15, lid: 178, clearing: 45 } as const;
+/** Where you come in, over the edge, with the clearing ahead and the moon behind it. */
+export const EDGE = { x: 78, y: 26, z: 116, yaw: Math.atan2(78, 116) } as const;

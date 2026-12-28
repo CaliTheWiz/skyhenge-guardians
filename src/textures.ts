@@ -192,6 +192,13 @@ export const lensFade = (sh: THREE.WebGLProgramParametersWithUniforms) => {
 const rgb = (c: readonly number[]) => `vec3(${c.map(v => v.toFixed(4)).join(',')})`;
 export const GL_SKY = /* glsl */ `
   const vec3 SUN_DIR = ${rgb(SUN.toArray())};
+  // the night over the fox's wood, which the haze there is told of by a 2
+  vec3 woodSky(vec3 d, float a){
+    float h = max(d.y, 0.);
+    vec3 c = mix(vec3(.066,.058,.185), vec3(.028,.030,.115), smoothstep(0., .3, h));
+    c = mix(c, vec3(.007,.012,.058), smoothstep(.2, .8, h));
+    return c + vec3(.15,.062,.15) * pow(a, 3.) * .55 + vec3(.34,.17,.17) * pow(a, 18.) * .5;
+  }
   vec3 skyBase(vec3 d, float e){
     float h = max(d.y, 0.0);
     float s = dot(normalize(d.xz + 1e-5), normalize(SUN_DIR.xz)) * .5 + .5;
@@ -204,6 +211,7 @@ export const GL_SKY = /* glsl */ `
     float a = max(dot(d, SUN_DIR), 0.);
     c += vec3(1., .47, .17) * (pow(a, 7.) * .20 + pow(a, 48.) * .16);
     if (e <= 0.) return c;
+    if (e > 1.5) return woodSky(d, a);
     vec3 k = mix(mix(${rgb(PALETTE.eclipse.horizonFar)}, ${rgb(PALETTE.eclipse.horizonSun)}, s2*s2), mix(${rgb(PALETTE.eclipse.midFar)}, ${rgb(PALETTE.eclipse.midSun)}, s2), smoothstep(0., .24, h));
     k = mix(k, ${rgb(PALETTE.eclipse.zenith)}, smoothstep(.12, .70, h)) + vec3(.42,.20,.46) * (pow(a, 9.) * .10 + pow(a, 60.) * .16);
     return mix(c, k, e);

@@ -32,11 +32,12 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
+| `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
@@ -127,7 +128,7 @@ on it, and it stays dimmer than everything that can be pressed. The cost is that
 together. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
-Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
+Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks every ship, picking each
 from the menu with a real tap.
 
 **Fingers are read from touch events, not pointer events.** A phone's browser sometimes never reports that a finger lifted. With
@@ -285,9 +286,10 @@ told is out in about a minute and a half.
   wins. With one level built, the four ships that later levels will win come along with the first win. When a level is added to the
   list, its ship is locked again only in saves that have not beaten it: think about players who already fly it before doing that.
 - **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
-  only that ship, and no skins.
+  only that ship, and no skins. The ships won off the way (`aside`) don't have to be among them.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
+  A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
@@ -318,7 +320,7 @@ told is out in about a minute and a half.
   (`WAY`), so nobody has to find it to go on.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
   arrive over the southern shore, with every portal in view.
-- The island furthest back is kept empty.
+- The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
 - **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **What only a run needs is put away at home** (`calm` in `src/world.ts`, `CALM` in `src/layout.ts`), so that each island left has one thing on it and an open portal is
@@ -332,7 +334,8 @@ told is out in about a minute and a half.
 - **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
   count twice. The creature of every skin that is won circles its ship as a small light. Until then it stands there in dark stone, and you are told how it is won.
-- A ship still to be won stands there in dark stone too (`idols`) and can't be taken.
+- A ship still to be won stands there in dark stone too (`idols`) and can't be taken. The Shard does as well, on top, and its line says to
+  follow the fox: a shape nobody has told you about is a better reason to go looking than a gap would be.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
@@ -362,10 +365,41 @@ told is out in about a minute and a half.
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
   game and never by itself.
 - In test builds the views are painted small, or every test that goes home would wait for them. Add `?fine` to the address for the real size.
+- **The hole the fox breaks is hung with the same sheet**, so that the hidden way in looks as if it belongs with the rings. Three things set it
+  apart: its edge is ragged (`RAGGED`, which `src/crack.ts` hangs its rocks round), toward that edge the picture is still in pieces like a window
+  that has been hit, and round it hangs broken rock in place of a carved ring. Its view is the one that does show its creature: the fight there
+  is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
+
+### The fox, and its wood
+
+`src/stray.ts` is the fox at home and the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
+
+- **Nothing points to it.** A fox sits on the island furthest back. Come near and it bows, looks at you and runs. There is no sign and no line on
+  the screen until the sky breaks. The only hints are on the Shard's page in the menu and at its place at home.
+- **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
+  built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
+- **The hole stays** (`crack` in the save), so the run is a discovery once and not a toll each time.
+- **The rock round the hole is lit and worn like any other stone.** It was flat dark triangles with a white line down each edge, which looked
+  drawn on beside the rings. What gives it weight is thickness, facets that all face outward, and the same patina as the ruins.
+- **The wood is one place, seen from inside a broken sky**: nine flat pieces of ground with red trees, under a moon in pieces. It is dark blue and violet so that red,
+  gold and the fox's edges stand out. It takes over the map's floor, roof, walls and trees while it is on (`begin`, `end` in `src/wood.ts`),
+  and is only built on the first visit.
+- **An opening has to be earned.** The fox can't be hurt to speak of (`GUARD`) until one of its own moves has failed: a leap slipped past from close by, a storm waited
+  out, a tail sent back, the real one found among three, or being caught up with. So the way to win is to stay close and dodge.
+- **One opening gives only so much** (`ENOUGH`). Otherwise a strong bomb ends a third of the fight at once, and the fight is over before it has shown what it can do.
+- **It fights with the Shard's own moves**, thrown pieces, bursting into a storm, falling apart into more than one, so that winning the ship feels like learning its tricks.
+- **Three tails go out with each third of its health**, outer ones first, and each third adds a move. The number of tails is the health bar you can see on the animal.
+- **Openings mend the hull a little**, because there are no rings here, and a storm that hits doesn't hit again for two seconds. Without those the light ships were
+  dead in under a minute. Aim for two to three minutes with a pilot that aims badly and dodges about half the time, in every ship.
+- **A loss after the first three tails can go on from there.** Such a win counts but sets no time.
+- The clock counts up. There is nothing here to run out of but hull.
+- It isn't killed. It sits down and bows, and from then on it runs about at home.
+- A tree must not look like a ball: leaves are single triangles round a dark heart near the clearing, and coarse clumps far off, which is a third of the triangles.
 
 ### Runes and upgrades
 
-`src/upgrades.ts` has the eighteen upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+`src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
@@ -386,7 +420,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   a controller works it with nothing added to `src/pad.ts` but B to leave.
 - The count of runes shows beside the score only as they come in. The flight screen stays clear.
 - Runes and upgrades belong to the save (`runes`), and a new save starts with none.
-- `npm test -- forge` measures all eighteen, plain and finished. Their sounds have not been heard by anyone yet.
+- `npm test -- forge` measures all twenty-one, plain and finished. Their sounds have not been heard by anyone yet.
 
 ### Lava
 
@@ -607,6 +641,7 @@ materials and the shapes they share.
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
+  | Shard | Ninetail, a nine-tailed fox | Shard | `shard` | New on 2026-12-28 |
   | Sky Dragon | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
 
@@ -618,7 +653,7 @@ materials and the shapes they share.
 
 ### Ships
 
-- Six ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
+- Seven ships, each with its own handling, gun, bomb, special move and boost. Tuning is in `CHASSIS_CONFIGS` in `src/config.ts`.
 - **Each ship answers the stick its own way**, so that no two feel alike to fly. The numbers are in `FLIGHT` in
   `src/config.ts`, and the code is one block in `PlayerSkiff.step`, chosen by `trait`. Keys get the same handling as thumbs.
 
@@ -626,6 +661,7 @@ materials and the shapes they share.
   | --- | --- |
   | Spark | Free: the same in every direction, stops on the spot. This is how every ship flew before |
   | Needle | The stick places it instead of pushing it: it sits as far from its station as the stick is held, so a flick is a dart out and letting go is a dart home. A push that is held moves the station too, which is how it travels |
+  | Shard | It falls the way the stick points: gentle at first, faster the longer that way is held, and its pieces drift apart as it speeds up. Let go and it snaps shut, stops dead and hits whatever is close |
   | Arrow | A jet: forward is thrust, sideways banks the view round and keeps the speed it has, back brakes. It never slides sideways or backs up |
   | Hammer | A heavy hovercraft: its engine winds up while the stick is held, so it creeps for half a second and then charges, along or across. Skids for about a second when you let go |
   | Shadow | A glider: the stick carves its course round without costing speed, so it slides wide through turns, and when you let go it sails on the way it was going while you look and shoot anywhere. Pull back to brake |
@@ -654,7 +690,7 @@ materials and the shapes they share.
 - **No two ships should share a number either.** Side by side, ships that shared a speed, a hull or a reach blurred together
   even once they handled differently. So the numbers are spread on purpose, with gaps big enough to feel: cruise speed 34 to 54,
   hull 55 to 220, boost speed 50 to 88, gun reach 58 to 150 m, bombs back in 6 to 16 seconds by how strong they are.
-  Check a new number against the other four ships before settling on it. The menu's Speed and Armor bars are set by hand to
+  Check a new number against every other ship before settling on it. The menu's Speed and Armor bars are set by hand to
   follow cruise speed and hull.
 - The Hammer used to stop dead, like the Spark. The heaviest ship should not stop like the lightest, so it skids.
 - **The Halo's sideways push used to circle**: round its target, or the point ahead, with the view turning as it went. That
@@ -690,6 +726,44 @@ materials and the shapes they share.
 - **The Needle's shots only go forward.** An early build had needles that turned round and flew home to the ship. Shots
   coming at the player look like danger, so they went. Now each run starts wide and closes on the crosshair. Its Sling lets
   caught shots go at whatever is in the crosshair, where the other ships send them back to whoever fired.
+- **The Shard is flown by letting go** (`src/shard.ts`, `trait: 'fall'`). Every other ship's move is in the push; its blow is in the
+  stop. Falling longer makes it faster, looser and harder hitting, so the choice is when to end it, and it ends beside the
+  enemy instead of at a distance.
+  - The build-up belongs to one way of falling. Swinging the stick across keeps a part of it (`kept`), turning right round
+    starts again. A thumb crossing the middle for a moment is not letting go (`slack`), or it would snap shut in every turn.
+  - Apart, a shot has to come closer to hit it (`CFG.slim`). It is never safe, only harder to hit: a ship that could not be shot
+    while moving would never need its Space move.
+  - The snap is weaker than a bomb and reaches a few metres. Letting go after a short nudge does nothing (`CFG.snapFrom`), so placing it
+    carefully isn't an attack.
+  - **The ship is simulated, not animated.** The hull is really cut up (`shatter`), and every piece is a weight on a spring of its own. Pieces
+    trade places, slices of the ship jump sideways and back, and nothing repeats. It is whole only for a third of a second after it
+    shuts, which is what makes shutting look hard. Anything new it does should come out of the same pieces and springs, not keyframes.
+  - The colour is in the breaks: every broken face is lit round its rim in one colour of the spectrum, by where on the ship it is
+    (`split`). The stone stays dark so that the light shows, and because pale stone vanishes against the sky.
+  - **Everything it does is made of itself or of cuts.** The gun throws two pieces of the hull, which are missing from it until they fly
+    home (`flung`). The Space move is the whole ship as a storm of pieces. The bomb and the snap cut straight lines across the picture
+    itself and slide the slices along them, a few lines in the grade pass (`uFlaw`), costing nothing when neither is in view. Every line it draws is white light that comes apart
+    into three colours (`SPLIT`).
+  - Its pieces do fly back at the player, which the Needle's gun was changed to avoid. They are half the size on the way home, with one
+    faint line behind them in place of three bright ones, so they aren't taken for enemy shots.
+- **The Shard's skin is an animal that moves like one** (`src/fox.ts`). The same broken stone, but on a fox's bones: it stands, looks
+  round, sits, bows, shakes itself, walks, trots, gallops and leaps. One rig serves wherever a fox is wanted. It is told what to do
+  through `FoxAct`, and what a ship does is turned into that in one place, at the bottom of the file.
+  - Feet are placed and the legs bent to reach them, so a stride never slides. All four gaits are one table (`GAITS`).
+  - **In flight it goes from leap to leap.** The ship flies level and the fox arcs through that line, half over it and half under, lands on
+    the air, which cracks under its paws (`print`), and pushes off again. There are seven ways to jump (`LEAPS`) and never the same one
+    twice running, because one good jump on repeat looks like a machine by the third time. A new way is one more entry.
+  - **For as long as it boosts it is broken open** (`FoxAct.burst`): every piece stands off the body and winds round the line it flies, with two
+    echoes of light slid out to either side (`cast`). It is held, not played once, so letting go is what closes it.
+  - **Dressed as the fox, the Shard fights as the fox** (`bay.wild`). It is the one skin that changes what an attack looks like, because it is
+    won from a hidden boss that has those attacks. Reach, timing and damage are the ship's own. The gun's two pieces are little running foxes
+    that bite, the bomb is nine tails that close over a place, and then a fox as big as a house comes through a tear and bites what is in it.
+  - Foxes made of light are in `src/foxfire.ts` (the small ones, the jaws, the flames) and `src/greatfox.ts` (the big one).
+  - The cracks go along with the ship for a moment. Left where they were made, they would be behind the lens before they were seen.
+  - **Nine tails, and nine ways to hold them** (`TAIL_POSES`), blended for each tail by itself with the middle one leading, on springs that
+    feel the turns. They carry the colour, since a skin is mostly seen from behind.
+  - A tall fan hides both the fox and whatever is being aimed at. So it is kept for the menu and for home (`HullMotion.shown`), in flight the
+    tails are carried low, and while the gun is in use the leaps that throw them up are left out (`FIGHTS`).
 - The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
   line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with
@@ -745,7 +819,7 @@ materials and the shapes they share.
   vanes move, and with reduced motion on they change only every second or two. Eleven pieces move: the crystal, the vanes, and three
   bolts a side that take turns.
 - **From behind, every ship needs an outline no other ship has.** Wings over two rings, a crossbar and a square, a flat
-  delta, a ring, an X closed by lightning, and a small bird on swept wings are taken. Check a new one in black and white through the
+  delta, a ring, an X closed by lightning, a small bird on swept wings, and a stack of broken pieces are taken. Check a new one in black and white through the
   `chase` view of `tests/look.mjs`, next to the others.
 - **Show a fast wing as a wing, not as its blur.** The Rubythroat was first drawn with streaks where its wings had been and a
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
@@ -776,6 +850,7 @@ materials and the shapes they share.
   | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
   | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
+  | Shard | Two pieces of its own hull that swing out to either side, cross at the target and tumble home, each drawing three colours that come apart, `piece`, `cut`, `caught` | Five bits of dark glass that hop from place to place round nothing | The sky itself in pieces: jagged bits that never stay put and the picture cut into sliding slices (`riven`), then all of it slams shut into straight cuts right across the ball | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
@@ -790,13 +865,16 @@ materials and the shapes they share.
   | Sky Dragon | Lunge | Its own head, jaw open, wrapped in fire | Draws back with flame licking between its teeth, then straight at you, a line of light off each wingtip | `shriek`, then `roar()` |
   | Void Titan's core | Volley | A ring of thorns round a hole with stars in it, face on | Breathes, and leaves thin rings behind it | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
   | Void Titan's anchors | Single shot | A crystal caltrop, four spikes | Tumbles, drawing three threads and shedding glitter | `splinter` |
+  | Ninetail | A fan of pieces | A little fox of fire at a dead run, three flames for tails | Gallops, and jaws close where it lands | `kits`, `nip` |
+  | Ninetail | Leap | The fox itself, every tail a flame as long again as it is | Jaws of light bigger than your ship shut as it reaches you, or on nothing | `leap`, `nip` |
+  | Ninetail | Storm | Its tails close over it like a bud, burst, and then fly round it in a ring with its own pieces inside | Rolls after you | `swirl` |
   | Void Titan | Sweeping beams, falling lances | A tear in the air: void inside, both edges burning, two strands wound round it | Its hands point the beams and call the lances down. A lance breaks the ground where it lands | `beamWarn`, `beamFire` |
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
-- Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
+- Where they live: enemy shots are one pool drawn as seven shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
   ends. The Dragon's fire is `src/serpentfire.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
   The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
@@ -861,7 +939,7 @@ materials and the shapes they share.
 
 ### What the ships sound like
 
-- **Each ship is a different instrument, not one engine at six pitches** (`src/engines.ts`). All six used to share one engine,
+- **Each ship is a different instrument, not one engine at seven pitches** (`src/engines.ts`). The first six used to share one engine,
   and only the first half second of a boost was a ship's own, so with your eyes shut they were one ship. As with the look of
   an effect, a change of pitch alone doesn't count: the sounds differ in how they are made, in rhythm and in what speed does to them.
 
@@ -873,6 +951,7 @@ materials and the shapes they share.
   | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
   | Spark | The warm hum of a charged coil, fluttering | Pitch jumps at once, as the ship does | A soft snap, the charge climbing | The hum opens out and shivers | It fades in soft puffs, further and further apart |
   | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
+  | Shard | A low, soft breath of air that keeps dropping out, never in a beat. No note in it, and nearly silent when slow | The gaps come and go, louder with speed | One soft drop and three gusts | The same wind, nearer, with more of it missing | The wind drops and three stones find their places |
 
 - **What tells a ship apart sits above 300 Hz.** A phone's speaker plays almost nothing lower, and the old engine was mostly
   lower. The test measures what is left after a phone's speaker, not the whole sound.

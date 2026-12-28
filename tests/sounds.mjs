@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SHOTS, check, openGame } from './lib.mjs';
 
-const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle' },
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' },
   RATE = 32000,
   // when each part of the recording starts and ends, in seconds, leaving out where one runs into the next
   PARTS = { idle: [0.6, 1.9], cruise: [2.8, 4.9], start: [5, 5.45], boost: [5.7, 7.9], end: [8.02, 8.6] };
@@ -220,7 +220,7 @@ export default async ({ browser, url }) => {
       this.addEventListener('ended', () => ended++);
       return start.apply(this, x);
     };
-    for (const k of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'interceptor']) {
+    for (const k of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard', 'interceptor']) {
       game.pick(k);
       game.tick(1 / 60);
       await new Promise(r => setTimeout(r, 60));

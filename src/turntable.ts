@@ -45,6 +45,11 @@ export class Turntable {
   private turned = 0;
   private learnt = false;
 
+  /** The ship is up on the menu to be looked at. */
+  get shown() {
+    return this.game.state === STATE.TITLE;
+  }
+
   constructor(
     private readonly game: GameManager,
     private readonly el: HTMLElement,

@@ -31,8 +31,10 @@ import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CALM, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, ISLANDS, ISLETS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, WAY_OUT, riverA, riverB } from './layout';
+import { BARRELS, CALM, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, ISLANDS, ISLETS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, WAY_OUT, WOOD, riverA, riverB } from './layout';
+import { KIT, brush, kitMaterial } from './foxfire';
 import type {
+  BoltLook,
   BatchOptions,
   Bolt,
   ChassisConfig,
@@ -56,8 +58,9 @@ import type {
   Waterfall,
 } from './types';
 import { clear, patches, sees, shades, tiles } from './sight';
-import { Fire } from './salvo';
+import { Fire, SPLIT } from './salvo';
 import type { Ribbons } from './salvo';
+import type { Wood } from './wood';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { GameManager } from './main';
@@ -66,7 +69,8 @@ import type { GameManager } from './main';
 export const _v1 = new THREE.Vector3(),
   _v2 = new THREE.Vector3(),
   _v3 = new THREE.Vector3(),
-  _v4 = new THREE.Vector3();
+  _v4 = new THREE.Vector3(),
+  _v5 = new THREE.Vector3();
 export const _q1 = new THREE.Quaternion(),
   _q2 = new THREE.Quaternion(),
   _m1 = new THREE.Matrix4(),
@@ -343,7 +347,7 @@ export class PropBatch {
 
   static readonly all = new Set<PropBatch>();
   constructor(
-    scene: THREE.Scene,
+    scene: THREE.Object3D,
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
     max: number,
@@ -558,6 +562,8 @@ export class WorldBuilder {
   airways: Volcano | null = null;
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
+  /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
+  wood: Wood | null = null;
   /** The part of the canyon's rock that fills the tunnel's mouth while nobody is in it, as corners and colours. */
   readonly doorway: { pos: number[]; col: number[] } = { pos: [], col: [] };
   /** Everything drawn that belongs to the world above and the canyon. */
@@ -757,6 +763,7 @@ export class WorldBuilder {
   }
   /** Height of the canyon floor, on the same triangles that are drawn. */
   floor(x: number, z: number) {
+    if (this.wood?.on) return WOOD.low;
     if (this.cave?.has(z)) return this.cave.floor(x, z);
     return Math.max(this.bedAt(x, z), CFG.lavaY);
   }
@@ -785,6 +792,7 @@ export class WorldBuilder {
   }
   /** The surface below a point: the highest one it is above, or has only just sunk into. Several can be stacked over the same spot. */
   ground(x: number, z: number, y: number) {
+    if (this.wood?.on) return this.wood.ground(x, z, y);
     let h = this.floor(x, z);
     if (this.cave?.has(z)) return h;
     const rock = this.peak.height(x, z);
@@ -804,6 +812,7 @@ export class WorldBuilder {
   }
   /** The underside above a point, or Infinity under open sky. */
   roof(x: number, z: number, y: number) {
+    if (this.wood?.on) return this.wood.roof(x, z, y);
     if (this.cave?.has(z)) return this.cave.roof(x, z);
     let h = Infinity;
     for (const isl of this.land) {
@@ -821,6 +830,7 @@ export class WorldBuilder {
   }
   /** True inside rock. */
   solid(x: number, y: number, z: number) {
+    if (this.wood?.on) return this.wood.solid(x, y, z);
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
     if (this.peak.has(x, y, z) && this.peak.gap(x, y, z) < 0) return true;
@@ -869,11 +879,13 @@ export class WorldBuilder {
   }
   /** The highest you can fly: just under the clouds until they open. */
   get lid() {
+    if (this.wood?.on) return WOOD.lid;
     return this.open > 0.5 ? CFG.ceiling : CFG.lid;
   }
   /** Strength of the rising air over the crater at a point, 0 to 1, fading at the column's edge and top. It blows once the volcano has
       gone off. Inside the mountain it is the vent that carries a ship (Volcano.hold). */
   draftAt(x: number, y: number, z: number) {
+    if (this.wood?.on) return 0;
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
     const d = this.drafts[0],
       top = this.airways ? this.airways.top : d.y1,
@@ -883,6 +895,7 @@ export class WorldBuilder {
   }
   /** The open vent whose rising air a point is in or right beside, just over the crater. */
   ventAt(x: number, y: number, z: number) {
+    if (this.wood?.on) return null;
     if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
     const v = this.airways?.mouth;
     return v && v.blow > 0.35 && y > v.y - 6 && y < 34 && len(x - v.x, z - v.z) < v.r * 1.3 ? v : null;
@@ -1728,7 +1741,7 @@ export class WorldBuilder {
   }
   gateRing!: EnergyRing;
   /** The great rings you can fly into, the Sun Gate first: where, which way each faces, and its size beside the Sun Gate. */
-  readonly hoops: Hoop[] = [];
+  hoops: Hoop[] = [];
   sunGate(b: GeoBatch, g: GeoBatch) {
     // the landmark: a colossal broken ring you can fly through, stood in the break in the volcano's rim at the back
     const R = 21,
@@ -3392,7 +3405,10 @@ export class Ribbon {
 const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
 /** The three cannons that fire bolts each fire a different thing: the Kestrel a long bolt, the Scarab lumps of shot that
     tumble and shed embers, the Dragonfly flat barbed darts. A new cannon gets a new shape here. */
-const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeometry>> = {
+/** The two colours the Ninetail's foxes come in: one of each. */
+const KITS = [[0.1, 1.5, 2.3], [2.3, 0.2, 1.25]] as const;
+const BOLT_SHAPES: Partial<Record<BoltLook, () => THREE.BufferGeometry>> = {
+  kit: KIT,
   pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
   scatter: () => new THREE.DodecahedronGeometry(0.3, 0),
   // a needle: a long thin spike with an open eye at its tail
@@ -3404,6 +3420,34 @@ const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeomet
       ],
       ['position'],
     ),
+  // a pane of black glass: a lopsided plate of five sides with a bright edge and two bright cracks across it. The black is what
+  // shows against a pale sky
+  piece: () => {
+    // a chunk of the ship: black stone, long and crooked, with split light down every edge
+    const pts = [[0.1, 0.06, 1.15], [0.46, -0.05, 0.1], [0.05, 0.34, -0.1], [-0.4, 0.08, 0.25], [-0.08, -0.3, 0], [0.12, 0.02, -0.95]].map(p => new THREE.Vector3(...p)),
+      at: number[] = [],
+      lit: number[] = [],
+      put = (p: THREE.Vector3, c: readonly number[]) => (at.push(p.x, p.y, p.z), lit.push(...c)),
+      ENDS = [[1.9, 0.25, 1.1], [0.2, 1.5, 1.9], [0.75, 0.45, 2.1]] as const,
+      STONE = [0.035, 0.03, 0.05];
+    for (const end of [0, 5])
+      for (let i = 1; i < 5; i++) {
+        const [a, b, c] = [pts[end], pts[i], pts[(i % 4) + 1]],
+          m = a.clone().add(b).add(c).divideScalar(3),
+          inn = [a, b, c].map(p => p.clone().lerp(m, 0.2)),
+          hue = ENDS[(i + end) % 3];
+        for (const p of inn) put(p, STONE);
+        [a, b, c].forEach((p, j) => {
+          const q = [a, b, c][(j + 1) % 3];
+          put(p, hue), put(q, hue), put(inn[j], hue);
+          put(q, hue), put(inn[(j + 1) % 3], hue), put(inn[j], hue);
+        });
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(lit, 3));
+    return g;
+  },
   sting: () => {
     // a flat arrowhead with two barbs swept back from the point
     const g = new THREE.BufferGeometry(),
@@ -3415,11 +3459,12 @@ const BOLT_SHAPES: Partial<Record<ChassisConfig['gun'], () => THREE.BufferGeomet
 export class BoltPool {
   readonly pool: ObjectPool<Bolt>;
   /** One batch for each shape. They share the pool, so slot `i` is drawn in one of them and empty in the rest. */
-  readonly ms: Partial<Record<ChassisConfig['gun'], THREE.InstancedMesh>> = {};
+  readonly ms: Partial<Record<BoltLook, THREE.InstancedMesh>> = {};
   fx: VFXPool | null = null;
   /** The two lines the Needle whirls in its Space move: above 0 while they are out, their middle and their ends. */
   readonly thread: THREE.InstancedMesh;
   sling = 0;
+  private pair = 0;
   readonly hub = new THREE.Vector3();
   readonly ends = [new THREE.Vector3(), new THREE.Vector3()];
 
@@ -3434,12 +3479,15 @@ export class BoltPool {
       w: 1,
       l: 1,
       gun: 'pulse',
+      look: 'pulse',
       roll: 0,
+      cuts: 0,
+      back: false,
     }));
-    for (const k of Object.keys(BOLT_SHAPES) as ChassisConfig['gun'][]) {
+    for (const k of Object.keys(BOLT_SHAPES) as BoltLook[]) {
       const m = (this.ms[k] = new THREE.InstancedMesh(
         BOLT_SHAPES[k]!(),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide }),
+        k === 'kit' ? kitMaterial() : new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, side: THREE.DoubleSide, vertexColors: k === 'piece' }),
         this.pool.size + 2, // two over, for the ends of the Needle's lines
       ));
       tintsOf(m);
@@ -3458,7 +3506,7 @@ export class BoltPool {
     this.thread.visible = false;
     scene.add(this.thread);
   }
-  fire(p: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, st: ChassisConfig, hot: boolean) {
+  fire(p: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, st: ChassisConfig, hot: boolean, cuts = 1, look?: BoltLook) {
     const i = this.pool.next,
       b = this.pool.claim();
     b.p.copy(p);
@@ -3470,26 +3518,82 @@ export class BoltPool {
     b.w = st.bolt[0];
     b.l = st.bolt[1];
     b.gun = this.ms[st.gun] ? st.gun : 'pulse';
+    b.look = look ?? b.gun;
     b.roll = rand(TAU);
-    const c = this.ms[b.gun]!.instanceColor!.array,
-      t = hot ? HOT : st.tint;
+    b.cuts = cuts;
+    if (b.gun === 'piece') b.l = st.reach;
+    b.back = false;
+    const c = this.ms[b.look]!.instanceColor!.array,
+      t = b.look === 'kit' ? KITS[(this.pair ^= 1)] : hot ? HOT : st.tint;
     c[i * 3] = t[0];
     c[i * 3 + 1] = t[1];
     c[i * 3 + 2] = t[2];
-    this.ms[b.gun]!.instanceColor!.needsUpdate = true;
+    this.ms[b.look]!.instanceColor!.needsUpdate = true;
+    return b;
   }
   clear() {
     this.pool.clear();
   }
   /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Kestrel's, a flame behind the
       Scarab's shot that cools as it goes, a crooked little spark behind the Dragonfly's darts. */
+  /** Where a piece the Shard threw is drawn. It swings out to one side and in again, both ways, though it hits along a straight
+      line: it is back on that line by the time it has gone about as far as things are usually shot from. */
+  private swing(b: Bolt, ahead: number, back: number, out: THREE.Vector3) {
+    const old = (b.back ? 3 : b.l) - b.life + ahead;
+    back = Math.min(back, old); // its tail starts where it was thrown from
+    const age = old - back,
+      k = Math.sin(Math.PI * clamp(age / (b.back ? 0.5 : 0.2), 0, 1)) * (b.back ? -5 : b.look === 'kit' ? 5.2 : 3.4),
+      L = b.v.length() || 1,
+      x = -b.v.z / L,
+      z = b.v.x / L;
+    out.copy(b.p).addScaledVector(b.v, ahead - back);
+    out.x += x * Math.cos(b.roll) * k;
+    out.y += Math.abs(Math.sin(b.roll)) * k * 0.8;
+    if (b.look === 'kit') out.y += Math.abs(Math.sin((age / 0.13) * Math.PI)) * Math.min(1, age * 14) * 1.5 * (b.back ? 0.5 : 1.3); // in bounds, off the air
+    out.z += z * Math.cos(b.roll) * k;
+    return out;
+  }
+  /** Which way it is going, with its swing counted in. */
+  private heading(b: Bolt, ahead: number, out: THREE.Vector3) {
+    out.copy(this.swing(b, ahead + 0.006, 0, _v4)).sub(this.swing(b, ahead - 0.006, 0, _v5));
+    return out.lengthSq() > 1e-6 ? out.normalize() : out.copy(b.v).normalize();
+  }
   trails(r: Ribbons, ahead: number) {
     for (let at = 0; at < this.pool.items.length; at++) {
       const b = this.pool.items[at];
       if (b.life <= 0 || b.gun === 'stitch') continue;
       const p = _v3.copy(b.p).addScaledVector(b.v, ahead),
         d = _v1.copy(b.v).normalize();
-      if (b.gun === 'scatter') {
+      if (b.look === 'kit') {
+        // three tails of fire stream off it, each going its own way
+        const l = this.ms.kit!.instanceColor!.array,
+          tint = [l[at * 3] * 0.8, l[at * 3 + 1] * 0.8, l[at * 3 + 2] * 0.8],
+          big = (b.back ? 0.5 : 1) * Math.min(1, 0.35 + (b.back ? 3 : (b.l - b.life) * 9)),
+          q = this.swing(b, ahead, 0, _v3),
+          h = this.heading(b, ahead, _v1);
+        q.addScaledVector(h, -1.8 * big);
+        for (let k = 0; k < (b.back ? 1 : 3); k++) brush(r, q, h, (7.5 - k) * big, 1.15 * big, b.roll + k * 2.1, b.life + b.roll, tint, b.back ? 0.5 : 1);
+      } else if (b.gun === 'piece') {
+        // one line of white light that comes apart behind it into three, in steps, as if through a cracked lens
+        const u = _v2.set(d.z, 0, -d.x);
+        if (u.lengthSq() < 1e-4) u.set(1, 0, 0);
+        u.normalize();
+        const v = _v4.crossVectors(d, u),
+          x = u.x * Math.cos(b.roll) + v.x * Math.sin(b.roll),
+          y = v.y * Math.sin(b.roll),
+          z = u.z * Math.cos(b.roll) + v.z * Math.sin(b.roll);
+        // coming home it is smaller, tail end first and hardly lit: it must not be taken for something shot at you
+        SPLIT.forEach(([R, G, B], n) => {
+          if (b.back && n !== 1) return;
+          r.start(1.7);
+          for (let i = 0; i <= 7; i++) {
+            const w = (n - 1) * (0.06 + Math.floor((i + 1) / 2) * 0.34),
+              q = this.swing(b, ahead, 0.004 + i * 0.011, _v5);
+            r.to(q.x + x * w, q.y + y * w, q.z + z * w, (0.52 - i * 0.05) * (b.back ? 0.5 : 1), R, G, B, 0.9, (1 - i * 0.14) * (b.back ? 0.35 : 1));
+          }
+          r.end();
+        });
+      } else if (b.gun === 'scatter') {
         const hot = clamp(b.life / 0.24, 0, 1); // white hot at the muzzle, dull red by the time it is spent
         r.start(1.7);
         for (let i = 0; i <= 3; i++) {
@@ -3534,12 +3638,12 @@ export class BoltPool {
   }
   /** `ahead` is the unspent part of a physics step, so bolts glide between fixed ticks. */
   draw(ahead = 0) {
-    const live: Partial<Record<ChassisConfig['gun'], number>> = {};
-    for (const k in this.ms) this.ms[k as ChassisConfig['gun']]!.instanceMatrix.array.fill(0);
+    const live: Partial<Record<BoltLook, number>> = {};
+    for (const k in this.ms) this.ms[k as BoltLook]!.instanceMatrix.array.fill(0);
     for (let i = 0; i < this.pool.size; i++) {
       const b = this.pool.items[i];
       if (b.life <= 0) continue;
-      live[b.gun] = 1;
+      live[b.look] = 1;
       _v3.copy(b.p).addScaledVector(b.v, ahead);
       if (b.gun === 'scatter') {
         // shot tumbles, and sheds an ember now and then
@@ -3549,6 +3653,17 @@ export class BoltPool {
       } else {
         _q1.setFromUnitVectors(_v2.set(0, 0, 1), _v1.copy(b.v).normalize());
         if (b.gun === 'sting') _v2.setScalar(1.25), _q1.multiply(_q2.setFromAxisAngle(_v1.set(0, 0, 1), b.roll));
+        else if (b.look === 'kit') {
+          // it runs the way it swings, nose first, and leans into the turn
+          this.swing(b, ahead, 0, _v3);
+          _q1.setFromRotationMatrix(_m1.lookAt(this.heading(b, ahead, _v1), _v2.set(0, 0, 0), _v5.set(0, 1, 0))); // feet down
+          _v2.setScalar((b.back ? 1.1 : 2.6) * Math.min(1, 0.35 + (b.back ? 3 : (b.l - b.life) * 9)));
+        } else if (b.gun === 'piece') {
+          // it tumbles, faster on the way home
+          this.swing(b, ahead, 0, _v3);
+          _v2.setScalar((b.back ? 1.2 : 2) * Math.min(1, 0.4 + (b.back ? 3 : (b.l - b.life) * 9)));
+          _q1.multiply(_q2.setFromEuler(_e1.set(b.life * (b.back ? 17 : 11) + b.roll, 0.5 * Math.sin(b.life * 9 + b.roll), b.life * 14 + b.roll)));
+        }
         else if (b.gun === 'stitch') {
           _v2.setScalar(1.8);
           const n = b.v.length() * 0.012;
@@ -3556,7 +3671,7 @@ export class BoltPool {
         }
         else _v2.set(b.w, b.w, b.l);
       }
-      _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.gun]!.instanceMatrix.array, i * 16);
+      _m1.compose(_v3, _q1, _v2).toArray(this.ms[b.look]!.instanceMatrix.array, i * 16);
     }
     if (this.sling > 0) {
       const m = this.ms.stitch!;
@@ -3571,8 +3686,8 @@ export class BoltPool {
       m.instanceColor!.needsUpdate = true;
     }
     for (const k in this.ms) {
-      const m = this.ms[k as ChassisConfig['gun']]!;
-      m.visible = !!live[k as ChassisConfig['gun']];
+      const m = this.ms[k as BoltLook]!;
+      m.visible = !!live[k as BoltLook];
       m.instanceMatrix.needsUpdate = true;
     }
     this.thread.visible = this.sling > 0;
