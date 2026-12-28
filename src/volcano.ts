@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { OBSIDIAN, patinaMaterial } from './patina';
-import { DOOR, FLOWS, LEDGE, PEAK, SIDES, flowAt, flowing, gap, ledge, rimAt } from './peak';
+import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
 import type { Peak } from './peak';
 import { GL_NOISE, SURFACE, TIME, billowMaterial } from './textures';
 import type { Plume } from './elements';
@@ -319,7 +319,7 @@ export class Volcano {
         j = Math.floor(rng() * SIDES),
         p = rows[i][j],
         a = (j / SIDES) * TAU;
-      if (p.y < -14 || gap(a) > 0.3 || (ledge(a) > 0 && p.y > 14) || flowing(a, p.y) > 0.05) continue;
+      if (p.y < -14 || gap(a) > 0.3 || flowing(a, p.y) > 0.05) continue;
       _n.crossVectors(_u.subVectors(rows[i + 1][j], p), _v.subVectors(rows[i][(j + 1) % SIDES], p)).normalize();
       const level = Math.abs(_n.y),
         bush = kept.length % 3 !== 0;
@@ -355,7 +355,7 @@ export class Volcano {
     const wide = (y: number, h: number) => lerp(5, 3.3, (y + h / 2) / h) * 0.72;
     for (let k = 0; k < STONES; k++) {
       const a = ((k + 0.5) / STONES) * TAU;
-      if (gap(a) > 0.02 || Math.abs(wrapAngle(a - LEDGE.a)) < 0.25) continue; // nor on the shoulder, where the Dragon opens its wings
+      if (gap(a) > 0.02) continue;
       const broken = [0, 9, 12].includes(k),
         h = broken ? 17 : 38 + hash2(k, 4) * 8,
         foot = Math.min(rimAt(a - 0.03), rimAt(a), rimAt(a + 0.03)) - 7,
@@ -429,7 +429,7 @@ export class Volcano {
       porch = new THREE.Vector3(PORCH.x, PORCH.y, PORCH.z),
       put = (p: THREE.Vector3, size: number, out: THREE.Vector3) => {
         if ((Math.abs(p.x) < 34 && p.z > 0 && p.y < 72) || (Math.abs(p.x) < 26 && p.z < -30 && p.y < 60)) return; // the ways in stay clear
-        if (len(p.x - DRAFT.x, p.z - DRAFT.z) < DRAFT.r + 16 + size) return; // and the way up
+        if (len(p.x - DRAFT.x, p.z - DRAFT.z) < DRAFT.r + 10 + size) return; // and the way up
         // nor where there is something to fight: they hid it, and what it fires
         for (const [x, z, , , under, fly] of CRYSTALS) if (fly === undefined && under > 0 && len(p.x - x, p.z - z) < 58 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
         for (const [x, z, under] of TURRETS) if (under > 0 && len(p.x - x, p.z - z) < 44 + size && Math.abs(p.y - (under > 150 ? 150 : 30)) < 60) return;
@@ -717,11 +717,11 @@ export class Volcano {
         // outward, and away from the middle of the door
         _u.setFromMatrixPosition(s.home);
         const a = (k / WEDGES) * TAU,
-          flat = k < WEDGES ? rand(12, 22) : 0;
+          flat = k < WEDGES ? rand(30, 42) : 0;
         s.v.copy(d.way!).multiplyScalar(rand(34, 52));
         s.v.x += -d.way!.z * Math.cos(a) * flat;
         s.v.z += d.way!.x * Math.cos(a) * flat;
-        s.v.y += 16 + Math.sin(a) * flat;
+        s.v.y += (k < WEDGES ? 16 : 44) + Math.sin(a) * flat; // out of the way of what comes in
         s.w.set(rand(-3, 3), rand(-2, 2), rand(-3, 3));
       });
       this.onBlow(d);
