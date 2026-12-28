@@ -42,6 +42,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `scorpion` | The Void Scorpion can be chased, hurt only when an attack has gone wrong, and beaten; being knocked out costs little; nothing overlaps on a phone in the fight |
 | `worlds` | From home through Sandhenge's portal and back out of it; what beating the scorpion wins and keeps; saves from when Skyhenge was the only world lose nothing; with the desert's file out of reach you stay at home |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `nose` | The nose tips up the picture when the ship is pointed up and down when it is pointed down, from the first moment to a steady climb, in every ship and both sets of controls, with thumbs, mouse and keys, and a controller |
 | `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
@@ -960,6 +961,11 @@ materials and the shapes they share.
   Halo sped up and slowed down, and the Halo circled only with a target locked. In the hand, only the Arrow
   felt different. So each ship now does something the others don't do at all: the Arrow turns instead of sliding, the Hammer
   creeps before it goes, the Shadow keeps sliding, the Halo swings like a pendulum.
+- **The nose leads the view up and down, it never follows it** (`pose` in `src/entities.ts`; `lead` and `poise` in `FLIGHT`). The camera tips with the
+  ship, so all you ever see is the difference between the two. The hull used to go only 85% of the way and a moment late, which on the screen was
+  up to 25 degrees the wrong way: the nose sank as you climbed and rose as you dived. Now it goes past the view while that turns, and stays a
+  little past it through a climb or a dive. Thrust and slopes tip the nose too, and give way to this. The moving parts of a skin
+  (`rise` in `HullMotion`) must tip the same way.
 - The Arrow's left stick turns the view, which sounds like the "steers its nose" scheme that was thrown out. The difference
   is that it only moves while you push, so you can always stop.
 - **Steering must not cost the Arrow or the Shadow their speed.** On a phone, moving the stick left and right
