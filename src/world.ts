@@ -658,7 +658,7 @@ export class WorldBuilder {
     this.carve();
     this.drafts = [{ x: DRAFT.x, z: DRAFT.z, r: DRAFT.r, y0: -4, y1: DRAFT.top }, ...VENTS.map(([x, z, r, y1]) => ({ x, z, r, y0: Math.max(this.floor(x, z), CFG.lavaY) - 1, y1 }))];
     // inside the volcano, where the Dragon goes up, and over the other vents
-    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, 19), new THREE.Vector3(...WAY_OUT, 27), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
+    this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, DRAFT.r + 6.5), new THREE.Vector3(...WAY_OUT, 27), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
     this.wellR = this.wells.map(w => w.z);
     this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Warden falls through
     this.sky();
@@ -696,6 +696,9 @@ export class WorldBuilder {
       const from = { turf: this.still.turf.length, cliff: this.still.cliff.length, ruin: this.still.ruin.length, leaf: this.still.leaf.length, glyph: this.still.glyph.length };
       this.terrain(isl);
       this.ruins(isl, i);
+      // How many numbers the first island takes hangs on every crooked stone of it. The rest of the map is dealt from a fixed place
+      // on, so that changing the middle (its crater, its kerb) moves nothing anywhere else.
+      if (!i) this.rng = seeded(20417 + 15207 * 0x6d2b79f5);
       const t0 = performance.now();
       this.maps.push(this.bakeIsland(isl, i, from));
       this.bakeMs += performance.now() - t0;

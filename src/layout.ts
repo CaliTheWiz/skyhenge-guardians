@@ -7,7 +7,7 @@ import type { CrystalSpot, IslandSpec } from './types';
 /** x, z, radius, rim height, how far the top rises above the rim, how deep the root hangs, kind, hole radius. */
 export const ISLANDS: readonly IslandSpec[] = [
   // the main islands, staggered. The first is the floor of the volcano's crater (peak.ts)
-  [0, -17, 72, -2.5, 6, 45, 'mid', 14],
+  [0, -17, 72, -2.5, 6, 45, 'mid', 20],
   [0, 170, 36, 4, 4.5, 23, 'mid', 0],
   [-138, 104, 40, 22, 6.6, 25, 'mid', 0],
   [148, 110, 42, -9, 5.4, 27, 'mid', 0],
@@ -196,7 +196,7 @@ export const CHARGES: readonly (readonly [x: number, z: number, under: number, u
 ];
 /** What comes up out of the volcano through the shaft in the main island, and carries a ship from the lava to the highest islands: x, z,
     radius, top. At home it only just comes out of the crater (`low`): the way to the first portal runs right over it. */
-export const DRAFT = { x: 0, z: -17, r: 12.5, top: 176, low: 12 } as const;
+export const DRAFT = { x: 0, z: -17, r: 18.5, top: 176, low: 12 } as const;
 /** The five vents round the volcano, all on one bed of lava with it: x, z, radius, and how high the wind they turn into carries a ship.
     Each stands clear of the mountain's foot, the islands, the roosts and the ring of speed rings, and out of the line from where you come home to any portal. */
 export const VENTS: readonly (readonly [x: number, z: number, r: number, top: number])[] = [

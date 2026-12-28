@@ -2742,7 +2742,7 @@ export class GameManager {
     this.hud.count(this.crystals.left);
     this.mark();
     this.fx.flash(h.x, h.y, h.z, 40, 0.4, 3.4, 1.8, 0.7);
-    this.fx.shock(h.x, CFG.seaY - 4, h.z, 46, 1.8, 0.9, 1.9, 1.8);
+    this.fx.shock(h.x, h.y, h.z, 46, 1.8, 0.9, 1.9, 1.8);
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
@@ -5142,7 +5142,7 @@ export class GameManager {
     const loose = this.keeper.phase === 'leaving';
     const peak = this.world.airways;
     if (peak) {
-      if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) peak.release();
+      if (this.keeper.leaving) peak.release();
       peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : this.stage === 'home' ? DRAFT.low : DRAFT.top);
       this.world.chimneys?.update(dt, loose, s.pos);
       this.rig.still += dt;
@@ -5157,6 +5157,13 @@ export class GameManager {
         this.helm.glance.set(0, 0);
         this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + peak.nod * k, LOOK.down, LOOK.up);
         this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + peak.bend * k);
+        if (loose && !(this.helm.plane && this.helm.lever) && this.keeper.going(s.pos)) {
+          // it goes only once: the view comes round to it as gently, and never so far down that whoever flies on would meet the lava.
+          // Not while Plane has the ship under way, as it flies where the view goes
+          _aim.subVectors(this.keeper.pos, s.pos);
+          this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + clamp(wrapAngle(Math.atan2(-_aim.x, -_aim.z) - this.rig.yaw) * 1.8, -1.3, 1.3) * k * dt);
+          this.rig.pitch = this.inp.pitch = this.rig.pitch + clamp(clamp(Math.atan2(_aim.y, Math.hypot(_aim.x, _aim.z)), -0.08, 0.6) - this.rig.pitch, -0.5, 0.5) * k * dt;
+        }
       }
       peak.nod = peak.bend = 0;
     }

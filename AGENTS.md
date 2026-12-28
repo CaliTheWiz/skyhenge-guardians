@@ -43,7 +43,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
-| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
+| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then it flies in at the door and out of the crater without touching the rock, the door blowing before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
@@ -565,7 +565,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   a column of air pushes whatever flies through it. They also stand out of the line from where you come home to any portal, which
   the `home` test checks. Move a vent and check all of that again.
 - **You see early that it is shut, and learn later what opens it.** The door is stopped with the plug the tunnel's vent has, dark slabs with
-  fire in the cracks. Freeing the Dragon makes it groan; the Dragon sweeps over it, the door blows, then the crater does.
+  fire in the cracks. Freeing the Dragon makes it groan; the Dragon flies straight at it, the door blows in front of its nose, and the crater goes as it comes out.
 - **What you see says what it does.** Runes round an open door burn in the Dragon's green, and the fire inside cools to that green on its way up.
 - **The vent carries you along its middle** (`stream`, `hold`), bends and all, whatever the ship and with the stick let go or held forward. The line it follows never turns back on itself: where it did, ships held forward stuck in the bend.
 - **The view follows the vent by itself** (`nod`, `bend`), or you would look at a wall all the way up, and comes level over the crater. The
@@ -662,8 +662,15 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   away. When a collar breaks, its chains drop at both ends, so none is left hanging. Chains that ran out from the collars
   to something in the arena were tried too, and were clutter: linking ring to ring already says it is held.
   Shackles shaped like stone hands were tried and dropped: they read as part of the animal, not as something holding it.
-- **Being set free has a beat of its own**: it draws itself up while the ruff unfolds from the top down each side, then springs away and
-  goes up through the clouds in one wide sweep (`escape`). It must still pass over the first vent on its way.
+- **Being set free has a beat of its own**: it draws itself up while the ruff unfolds from the top down each side, then is off.
+  **It leaves through the volcano** (`escape`, laid out in `src/uprush.ts`): round to the door, in with its wings and legs held
+  back, up at nearly twice its speed with one full spin in the vent and one out of it, and its wings thrown open over the crater. So the way you
+  take next is the way you have just watched it take.
+  - In the vent every part of it is laid along the vent's own middle line (`rail`, `thread`) instead of being swung by its springs, since it is about 100 m
+    long in a tunnel that bends. `turns` works out which way its back faces, spins included, before it sets off.
+  - The door, the vent and the crater are as wide as that needs (`DOOR`, `WAY` in `src/peak.ts`, `DRAFT` in `src/layout.ts`). The `vents` test measures
+    its skin against the rock all the way.
+  - The view turns gently after it while it is in sight, unless the player is turning the view.
 - **Rock is solid to it** (`src/crags.ts`): flights are planned round the floor, the shelves and the pillars, and feet and tail are
   kept out of them. `near` measures to the pillars as they are drawn (`Collider.faces`), because the round shape used for
   hits stands a metre or two off, and a claw has to be seen to touch. Its wings are not kept out, because folding them round rock
