@@ -650,6 +650,10 @@ export class Salvo {
       this.cuts.push({ pts: [-1, -0.45, 0.45, 1].map(k => _a.clone().addScaledVector(_c, far * k)), side: _b.clone(), wait: i * 0.018, t: 0, dur: dur * rand(0.8, 1.2), wide: clamp(r * 0.03, 0.1, 0.4), gap: clamp(r * 0.1, 0.25, 1.6) });
     }
   }
+  /** One straight cut through `at`, `far` to either side of it along `d`. Its colours part along `side`. */
+  slit(at: THREE.Vector3, d: THREE.Vector3, side: THREE.Vector3, far: number, wide: number, dur: number) {
+    this.cuts.push({ pts: [-1, -0.45, 0.45, 1].map(k => at.clone().addScaledVector(d, far * k)), side: side.clone(), wait: 0, t: 0, dur, wide, gap: clamp(far * 0.07, 0.1, 0.8) });
+  }
   /** A jagged hole torn in the air, facing along `n`. */
   tear(at: THREE.Vector3, n: THREE.Vector3, r: number, wait: number, dur: number) {
     _b.set(n.z, 0, -n.x);
