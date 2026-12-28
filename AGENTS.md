@@ -39,7 +39,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
-| `rings` | Both laps of speed rings are true circles with every ring facing along them, each in sight of the last and with clear air round the way; every ship gets round both on boost, both ways, with keys and with thumbs |
+| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then the door blows before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
@@ -332,14 +332,15 @@ told is out in about a minute and a half.
   open air between you and the portals: the speed rings, the turning gates and the hanging rocks. Charges, shells and jars stay only by the gongs (`idle`). What is
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
-- **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one lap round the volcano (`LAPS` in
+- **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
   `src/layout.ts`) and two between the crystals in the sky (`SPANS`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
   there is something to fight, or on the way from ring to ring (`shards` in `src/volcano.ts`). Two empty islands that hung in front of portals are gone for good
   (`GONE`): the map is still dealt with them, because everything else on it is dealt from the same numbers and would move.
-- **Speed rings are two laps, and each lap is a true circle** round the middle of the volcano, one over the clouds and one round its foot. All
-  its rings are the same distance out, evenly spaced and turned exactly along the circle, so one steady turn goes through them all, either way round.
-  Rings that faced along the old rivers, or from one island to another, were up to 84 degrees off that and could not be flown as a lap. Change
-  a height as you like, but leave the circle whole and run `rings`, which flies both laps in every ship on boost and measures the room round them.
+- **Speed rings are two ways round the volcano** (`LAPS` in `src/layout.ts`). Over the clouds they climb once and a half round it, from low in the south to over the
+  highest island, so they take you somewhere: following them is a way to the top. Round the mountain's foot they are a lap without an end. Both rise,
+  dip and swing in and out a little, because on one flat circle there is nothing to do but hold the turn. Every ring faces along the way from the one before it to
+  the one after; rings that faced along the old rivers were up to 84 degrees off and could not be flown one after another. After moving any, run `rings`: it
+  flies both, both ways, in every ship on boost, and measures the slope and the clear air from ring to ring.
 - **The mountain's foot is hollow under its bulge.** `Peak.height` reads the top of the rock over a point, and between the bulge and the foot it gives a
   height in the open air. `World.ground` therefore asks whether there is rock just under it. Without that, ships close to the foot hit a ledge nobody could see.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
@@ -463,7 +464,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   the stick down, and it burns again every 0.55 seconds until the hull is gone. The end screen then says it was the lava.
 - **Only lava burns.** Rock beside a river is safe at any height, so the test is the surface under the ship, not how deep
   in the canyon it is.
-- **The burn line must stay under the speed rings.** The lap round the volcano's foot hangs 34 m up, with its lower edge at 27 m.
+- **The burn line must stay under the speed rings.** The lowest ring round the volcano's foot hangs 24 m up, with its lower edge at 16 m.
   `lava` checks that every one of them clears the burn; raise `lavaBurn` and that check tells you.
 - A burn is not a hit: it gives no moment of safety after it and takes none from the hit before it, so a shot that lands
   on a burning ship still lands. A Space move or the Shadow's phase keeps the lava off like everything else.
