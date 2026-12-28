@@ -143,5 +143,6 @@ export default async ({ browser, url }) => {
     check(!errors.length, `controller: no errors ${errors.join(' | ')}`);
     await context.close();
   };
-  await Promise.all([thumbs(844, 390), thumbs(390, 844), desk(), pad()]);
+  // two at a time: four games loading at once can take a busy computer past the time a page gets to open
+  await Promise.all([thumbs(844, 390).then(() => thumbs(390, 844)), desk().then(pad)]);
 };
