@@ -35,7 +35,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
-| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
@@ -569,6 +569,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   apart. At home the sky has to show the portals.
 - The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
   stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.
+- **A canyon crystal stands on rock, never in lava.** Down in the lava you burn while you aim at it. The old
+  river beds still shape the floor under the lava, so `carve` puts the rock under each skylight back last, after the rivers and the
+  ring lanes. `npm test -- placing` checks every crystal. Run it after moving one, a shelf or a lane.
 - The five vents, the tunnel's chimney, the mountain's plug and its fire are all made with the same parts (`src/vents.ts`).
 - `vent` and `strain` in `src/audio.ts` have not been heard by anyone yet.
 
