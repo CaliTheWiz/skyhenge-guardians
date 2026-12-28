@@ -438,7 +438,7 @@ export class Volcano {
         for (const [x, z, R, base, , depth] of ISLANDS) if (base > -20 && len(p.x - x, p.z - z) < R + size && p.y > base - depth - size && p.y < base + 34) return;
         if (size > 1.5) {
           const c = collide(p.x, p.z, size * 0.85, p.y + size, p.y - size); // the big ones stop a ship
-          if (list.length % 7) this.loose.hits.push({ c, top: c.top });
+          this.loose.hits.push({ c, top: c.top });
         }
         q.setFromUnitVectors(Y, _u.copy(out).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(Y, rng() * TAU));
         list.push({ m: new THREE.Matrix4().compose(p, q, _v.set(size, size * (1.1 + rng() * 0.7), size)), tint: new THREE.Color([0x8a6a68, 0x6d5563, 0x9c7768, 0x5a4658][(rng() * 4) | 0]) });
@@ -469,18 +469,15 @@ export class Volcano {
         sh.uniforms.uPatHereRect = { value: new THREE.Vector4() }; // out in the open: no island's light
       }, 'shard'),
       shape = b.build();
-    for (const few of [true, false]) {
-      const some = list.filter((_, i) => !(i % 7) === few),
-        all = new THREE.InstancedMesh(shape, mat, some.length);
-      some.forEach(({ m, tint }, i) => {
-        all.setMatrixAt(i, m);
-        all.setColorAt(i, tint);
-      });
-      all.receiveShadow = true;
-      const cut = patches(all, (x, y, z) => Math.floor(Math.atan2(z - PEAK.z, x - PEAK.x) / (TAU / 6)) + (y > 70 ? 100 : 0), 0);
-      scene.add(...cut);
-      if (!few) this.loose.seen.push(...cut);
-    }
+    const all = new THREE.InstancedMesh(shape, mat, list.length);
+    list.forEach(({ m, tint }, i) => {
+      all.setMatrixAt(i, m);
+      all.setColorAt(i, tint);
+    });
+    all.receiveShadow = true;
+    const cut = patches(all, (x, y, z) => Math.floor(Math.atan2(z - PEAK.z, x - PEAK.x) / (TAU / 6)) + (y > 70 ? 100 : 0), 0);
+    scene.add(...cut);
+    this.loose.seen.push(...cut);
   }
   /** Cloud heaped against the mountain where it comes through, and hanging round it under the layer. */
   private collar(scene: THREE.Scene) {
@@ -573,7 +570,7 @@ export class Volcano {
     const d = this.door;
     return !d.blow && d.fuse === Infinity && len(d.x - p.x, d.y - p.y, d.z - p.z) < far + d.r ? d : null;
   }
-  /** Clears most of the hanging rocks away, or puts them back. Home is for looking round in, and there they only fill the sky. */
+  /** Clears the hanging rocks away, or puts them back. Home is for looking round in, and there they only fill the sky. */
   thin(on: boolean) {
     for (const m of this.loose.seen) m.visible = !on;
     for (const { c, top } of this.loose.hits) c.top = on ? -1e4 : top;

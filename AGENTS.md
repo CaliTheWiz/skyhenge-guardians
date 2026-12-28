@@ -513,7 +513,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - **The flags on the rim are the six ships' own**, two colours and a mark each, facing where you start.
 - Its rock is drawn by one mesh in pieces, so what you can't see is skipped, and the cloud that lies round it hides the line where it
   comes through the cloud sea.
-- **Most of the hanging rocks are cleared away at home** (`thin`), along with what a ship would hit there. In a run they say the peak blew
+- **The hanging rocks are cleared away at home** (`thin`), along with what a ship would hit there. In a run they say the peak blew
   apart. At home the sky has to show the portals.
 - The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
   stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.

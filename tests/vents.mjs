@@ -124,7 +124,7 @@ export default async ({ browser, url }) => {
     });
     check(!wall, `what stops a ship is where the rock is drawn (${wall} places are not)`);
 
-    // most of the hanging rocks are cleared away at home, and nothing unseen is left there to fly into
+    // the hanging rocks are cleared away at home, and nothing unseen is left there to fly into
     const rocks = await page.evaluate(() => {
       const count = () => {
         let seen = 0;
@@ -140,7 +140,7 @@ export default async ({ browser, url }) => {
       game.start();
       return { run, home, back: count() };
     });
-    check(rocks.home[0] < rocks.run[0] / 5 && rocks.home[1] < rocks.run[1] && String(rocks.back) === String(rocks.run), `home has ${rocks.home[0]} hanging rocks where a run has ${rocks.run[0]}, and a run has them all again`);
+    check(!rocks.home[0] && rocks.run[0] > 50 && rocks.home[1] < rocks.run[1] && String(rocks.back) === String(rocks.run), `home has ${rocks.home[0]} hanging rocks where a run has ${rocks.run[0]}, and a run has them all again`);
 
     // the Dragon, set free
     await begin(page, 'keeper');
