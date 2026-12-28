@@ -4,19 +4,17 @@
 import type { GameState, RunPhase, StateView } from './types';
 export const STATE = {
   TITLE: 'TITLE',
-  STORY: 'STORY', // the short intro before a first run
   PLAYING: 'PLAYING',
   BOSS_INTRO: 'BOSS_INTRO', // the Warden is arriving; you keep flying
   FINALE: 'FINALE', // slow-motion victory shot before the results
   SUMMARY: 'SUMMARY',
   PAUSED: 'PAUSED',
 } as const satisfies Record<GameState, GameState>;
-const { TITLE, STORY, PLAYING, BOSS_INTRO, FINALE, SUMMARY, PAUSED } = STATE;
+const { TITLE, PLAYING, BOSS_INTRO, FINALE, SUMMARY, PAUSED } = STATE;
 
 /** Which phase may follow which. Anything else is a bug and is refused. */
 const NEXT: Record<RunPhase, readonly RunPhase[]> = {
-  TITLE: [STORY, PLAYING],
-  STORY: [PLAYING, TITLE],
+  TITLE: [PLAYING],
   PLAYING: [BOSS_INTRO, FINALE, SUMMARY, PLAYING, TITLE],
   BOSS_INTRO: [PLAYING, SUMMARY, TITLE],
   FINALE: [SUMMARY, PLAYING, TITLE],
@@ -25,7 +23,6 @@ const NEXT: Record<RunPhase, readonly RunPhase[]> = {
 /** What each state shows. Overlays, HUD and thumb controls read only this table, so they can't disagree. */
 export const VIEW: Record<GameState, StateView> = {
   TITLE: { screen: 'title', hud: false, controls: false },
-  STORY: { screen: 'story', hud: false, controls: false },
   PLAYING: { screen: null, hud: true, controls: true },
   BOSS_INTRO: { screen: null, hud: true, controls: true },
   FINALE: { screen: null, hud: false, controls: false },

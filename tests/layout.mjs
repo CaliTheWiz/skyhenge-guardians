@@ -25,7 +25,6 @@ const BLOCKS = [
     ['#mark', '#title .hero > p', '#ships', '#about', '#launch', '#skins', '#slots', '#saveSay', '#other', '#board', '#rotate', '#spinHint'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
-    ['#tale', '#skip'],
   ],
   ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
@@ -139,7 +138,44 @@ export default async ({ browser, url }) => {
     await page.click('#slots');
     await look('saves');
     await page.click('#savesBack');
-    await page.evaluate(() => localStorage.removeItem('skyhenge-run'));
+    // a new save: every ship but one is locked
+    const save = async levels => {
+      await page.evaluate(v => {
+        localStorage.setItem('skyhenge-3-levels', v);
+        game.takeSave(2);
+        game.takeSave(3);
+      }, levels);
+    };
+    await save('{"all":false,"beaten":[]}');
+    await page.evaluate(() => game.pick('phantom'));
+    await look('title-locked');
+    // and one that has a home
+    await save('{"all":false,"beaten":["skyhenge"]}');
+    await look('title-home');
+    await page.evaluate(() => {
+      localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
+      game.toTitle();
+      game.pick('vanguard');
+    });
+    await look('title-home-run');
+    await page.evaluate(() => {
+      game.openPanel(false);
+      game.goHome();
+      for (let i = 0; i < 40; i++) game.tick(1 / 60);
+      const s = game.home.stands[4];
+      game.skiff.pos.set(s.at.x, s.at.y, s.at.z + 16);
+      game.tick(1 / 60);
+      game.hud.toast('Halo. Swings and spins up speed. Let go and it settles on its own thread', 9000);
+    });
+    await page.waitForTimeout(1200);
+    await look('home');
+    await page.evaluate(() => game.pause());
+    await look('home-paused');
+    await page.evaluate(() => {
+      game.toTitle();
+      game.takeSave(1);
+      localStorage.removeItem('skyhenge-run');
+    });
     // in flight, with the longest message the game shows
     await page.evaluate(() => {
       game.openPanel(false);
