@@ -2046,7 +2046,7 @@ export class GameManager {
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
-    if ('mirror' in s) return 'A fox in a broken mirror: fly through to let it out';
+    if ('mirror' in s) return 'Fly through the mirror to let the fox out';
     if ('crack' in s) return 'A crack in the sky: fly in after the fox';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
