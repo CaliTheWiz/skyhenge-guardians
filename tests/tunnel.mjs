@@ -8,12 +8,16 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
     ['push', SHIPS.slice(2, 4)],
     ['clumsy', SHIPS],
     ['learner', SHIPS],
+    // the same with the Plane controls, where W raises a lever that stays up and S brings it down
+    ['learner', SHIPS, true],
+    ['push', SHIPS.slice(0, 1), true],
   ];
 
 /** Flies it to the end in the page. `learner` does what it is told. `idle` first does nothing at all for half a minute whenever a
     line comes up, `push` only holds the stick forward for as long, and `clumsy` waves the stick about every other few seconds. */
-const fly = ([ship, how]) => {
+const fly = ([ship, how, plane]) => {
   game.pick(ship);
+  game.setHelm(plane ? 'plane' : 'classic');
   localStorage.removeItem('skyhenge-tunnel'); // as on a save's first run
   game.start();
   const c = game.tunnel,
@@ -102,6 +106,7 @@ const fly = ([ship, how]) => {
         }
       }
     }
+    if (plane && !late && !game.keys.has('KeyW')) game.keys.add('KeyS');
     game.tick(1 / 60);
     // holding the stick forward is what the first lesson asks for, and it can carry a ship through a ring or over the vent
     if (late && ((c.step !== step && !(how === 'push' && [0, 2, 7].includes(step))) || c.seals.filter(q => q.alive).length !== stood)) moved.push(step);
@@ -152,7 +157,7 @@ const past = async (page, name, phone) => {
     const cross = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     for (const e of document.querySelectorAll('#btnPause, #btnTouch, #btnFire, #btnBoost, #btnBomb, #stick, #aim, #hull, #reticle, #lockHint')) if (box(e).width && getComputedStyle(e).display !== 'none' && cross(a, box(e))) out.push(e.id);
     for (const l of game.tunnel.lessons)
-      for (const text of l.say) {
+      for (const text of [...l.say, ...(l.plane ?? [])]) {
         game.hud.hold('');
         game.hud.hold(text);
         document.getElementById('toast').getAnimations().forEach(q => q.finish());
@@ -211,11 +216,14 @@ const past = async (page, name, phone) => {
 };
 
 export default async ({ browser, url }) => {
-  await Promise.all(
-    FLIGHTS.map(async ([how, ships]) => {
+  // PART=plane npm test -- tunnel looks only at the flights with the Plane controls, for a re-run
+  const some = process.env.PART === 'plane';
+  for (const plane of some ? [true] : [false, true]) await Promise.all( // more pages than this at once and they time out while loading
+    FLIGHTS.filter(f => !!f[2] === plane).map(async ([how, ships]) => {
       const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, seed: 11, tunnel: true });
-      for (const ship of ships) {
-        const r = await page.evaluate(fly, [ship, how]);
+      for (const kind of ships) {
+        const r = await page.evaluate(fly, [kind, how, plane]),
+          ship = kind + (plane ? ' with Plane' : '');
         check(r.out && !r.lost && r.t < (how === 'learner' ? 100 : 590) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
         check(r.after.score === 0 && r.after.time > 179.9 && r.after.hull === 1 && r.after.charges === 0 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
         // most go up on the vent's air at 26 to 43 m/s, and one that brushes its edge at 19. One that waves the stick about can, once in
@@ -228,7 +236,7 @@ export default async ({ browser, url }) => {
         check(r.t > 45 && r.fast < 46, `${ship}: the lessons take their time, at ${Math.round(r.fast)} m/s at most`);
         check(r.broke.every(a => a < 12) && r.took, `${ship}: guns break the crystal, a jar the rock, a bomb the great crystal, after ${r.broke.map(a => a.toFixed(1))} s, and the charge is taken: ${r.took}`);
         check(r.up[2] > 4.5 && r.up[3] > 4.5, `${ship}: the two long lines, for rings and for shooting, can be read: ${r.up[2].toFixed(1)} s and ${r.up[3].toFixed(1)} s`);
-        const words = ['to fly', 'look around', 'through rings', 'break the crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'open the door', 'falling in'],
+        const words = [plane ? 'to fly faster' : 'to fly', plane ? 'to steer' : 'look around', 'through rings', 'break the crystal', 'jars', 'shell', 'needs a bomb', 'vent', 'open the door', 'falling in'],
           order = words.map(w => r.said.findIndex(q => q.includes(w)));
         check(r.said.length === words.length && order.every((q, i) => q === i), `${ship}: every line is said once, in order ${order}`);
       }
@@ -237,6 +245,7 @@ export default async ({ browser, url }) => {
     }),
   );
 
+  if (some) return;
   // the screen on each size, and which runs go through it
   await Promise.all(
     [

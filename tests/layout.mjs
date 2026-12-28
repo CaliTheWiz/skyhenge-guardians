@@ -24,7 +24,7 @@ const BLOCKS = [
     // title
     ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#runes', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
+    ['#top', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
   ],
   ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
@@ -171,6 +171,11 @@ export default async ({ browser, url }) => {
       game.menu.hangar(3);
     });
     await look('hangar-home');
+    await page.evaluate(() => game.setHelm('plane'));
+    await look('plane-hangar');
+    await page.evaluate(() => (game.menu.open('settings'), game.menu.turn('controls')));
+    await look('plane-controls');
+    await page.evaluate(() => (game.menu.back(), game.setHelm('classic')));
     await turn(() => (game.shop.gain(400), document.getElementById('toForge').click()), 'hangar-forge');
     await page.evaluate(() => game.closeForge());
     await turn(() => (game.menu.back(), game.menu.back()), 'main-home', 0.26);
@@ -226,6 +231,17 @@ export default async ({ browser, url }) => {
       for (const a of document.getElementById('toast').getAnimations()) (a.pause(), (a.currentTime = a.effect.getTiming().duration * 0.97));
     });
     await look('canyon-fading');
+    // the Plane controls: the lever at both ends, with the longest thing they say
+    for (const v of [0, 1]) {
+      await page.evaluate(v => {
+        game.setHelm('plane');
+        game.helm.throttle(v);
+        game.hud.toast('*Hold the bomb button* on an enemy to lock on, let go to throw', 9000);
+      }, v);
+      await page.waitForTimeout(700);
+      await look(`plane-${v ? 'full' : 'hover'}`);
+    }
+    await page.evaluate(() => game.setHelm('classic'));
     await page.evaluate(() => {
       game.charges = 5; // a full store: the bomb button is at its biggest
       game.wakeKeeper();
@@ -327,6 +343,9 @@ export default async ({ browser, url }) => {
     await look('pad-hangar');
     await page.evaluate(() => (game.menu.back(), game.menu.open('settings'), game.menu.turn('controls')));
     await look('pad-controls');
+    await page.evaluate(() => game.setHelm('plane'));
+    await look('pad-plane-controls');
+    await page.evaluate(() => game.setHelm('classic'));
     await page.evaluate(() => {
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
@@ -337,6 +356,9 @@ export default async ({ browser, url }) => {
     });
     await page.waitForTimeout(1200);
     await look('pad-canyon');
+    await page.evaluate(() => game.setHelm('plane'));
+    await look('pad-plane');
+    await page.evaluate(() => game.setHelm('classic'));
     await press(9);
     await look('pad-paused');
     const known = KNOWN.filter(([test]) => found.some(f => test.test(f))),

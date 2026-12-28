@@ -218,26 +218,14 @@ body.touch #hud::after {
   position: absolute;
   left: calc(var(--side) + 64px);
   top: calc(26px + var(--t));
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 9px 6px;
 }
 #clock {
-  order: -1;
-  grid-column: 1 / -1;
   font-family: var(--names);
   font-size: clamp(44px, 3.75vw, 66px);
   line-height: 1;
 }
 #clock.low {
   color: rgb(var(--foe));
-}
-.pips {
-  display: flex;
-  gap: 6px;
-}
-#pipsL {
-  padding-left: 4px;
 }
 .pip {
   width: 10px;
@@ -251,14 +239,52 @@ body.touch #hud::after {
   background: rgb(var(--foe));
   border-color: rgb(var(--foe));
 }
-.pip.pop {
+/* the crystals still standing, over the words that say how many. A broken one leaves its outline */
+#gems {
+  display: flex;
+  gap: 5px;
+  width: max-content; /* no wider than the shards, so the hull's bar can stand beside them */
+  margin: 0 auto 6px;
+}
+.gem {
+  width: 14px;
+  height: 22px;
+  overflow: visible;
+  filter: drop-shadow(0 0 3px rgb(var(--ink) / 0.8));
+  transition: scale 0.3s;
+  --lit: none;
+  --dim: none;
+  --face: none;
+  --edge: rgb(var(--line) / 0.5);
+}
+.gem.live {
+  --lit: rgb(var(--foe));
+  --dim: #c93a78;
+  --face: #ffc4d8;
+  --edge: rgb(var(--ink) / 0.55);
+}
+.gem.pop {
   scale: 1.9;
 }
+#gem .lit {
+  fill: var(--lit);
+}
+#gem .dim {
+  fill: var(--dim);
+}
+#gem .face {
+  fill: var(--face);
+}
+#gem .edge {
+  fill: none;
+  stroke: var(--edge);
+}
 /* at home there is no run: no clock, no score */
-.home #hud :is(#top, #score, #plus, #split) {
+.home #hud :is(#top, #gems, #score, #plus, #split) {
   display: none;
 }
-#hud:has(#boss.on) .pips {
+#gems:empty,
+#hud:has(#boss.on) #gems {
   display: none; /* the boss brings its own */
 }
 #score {
@@ -346,13 +372,14 @@ body.touch #hud::after {
 #split.behind {
   color: rgb(var(--foe));
 }
-#goal {
+#task {
   position: absolute;
   left: 50%;
-  top: calc(36px + var(--t));
+  top: calc(28px + var(--t));
   transform: translateX(-50%);
   font-size: 20px;
   line-height: 1.15;
+  text-align: center;
   white-space: nowrap;
   color: rgb(var(--soft));
 }
@@ -379,14 +406,14 @@ body.touch #hud::after {
   transform: translate(-50%, 0);
 }
 /* the fox's moon is as pale as the words that cross it */
-#boss.three ~ #goal {
+#boss.three ~ #task {
   color: #fff;
   text-shadow:
     0 0 3px rgb(var(--ink)),
     0 0 8px rgb(var(--ink)),
     0 0 16px rgb(var(--ink));
 }
-#boss.on ~ #goal {
+#boss.on ~ #task {
   top: calc(82px + var(--t));
 }
 #bossPips {
@@ -560,7 +587,7 @@ body.touch.home #dash {
   display: none;
 }
 body.touch #dash {
-  --row: calc(26px + clamp(44px, 3.75vw, 66px) + 38px); /* under the clock and the crystals */
+  --row: calc(26px + clamp(44px, 3.75vw, 66px) + 14px); /* under the clock */
   left: calc(var(--side) + 64px);
   top: calc(var(--row) + var(--t));
   bottom: auto;
@@ -1681,7 +1708,7 @@ body:not(.pad) :is(.pads, .padded) {
 
 /* ---------- the tunnel before a run ---------- */
 /* there is no run yet, so nothing about one is shown */
-body.below :is(#top, #goal, #score, #plus, #split) {
+body.below :is(#top, #task, #score, #plus, #split) {
   visibility: hidden;
 }
 /* a button that is not taught yet does nothing yet */
@@ -1761,8 +1788,29 @@ body.skips.flying #past {
   stroke-width: 2;
   filter: drop-shadow(0 0 4px rgb(var(--ink)));
 }
+/* the one solid thing at the top of the screen, so it reads as a button over bright sky and dark rock alike */
+#sys #btnPause {
+  position: relative;
+  isolation: isolate;
+  color: rgb(var(--ink));
+}
+#btnPause::before {
+  content: '';
+  position: absolute;
+  inset: 2px 4px;
+  z-index: -1;
+  transform: skewX(-12deg);
+  border-radius: 14px 5px;
+  background: rgb(var(--line) / 0.92);
+  box-shadow: 0 0 9px rgb(var(--ink) / 0.6);
+}
+#btnPause:active::before {
+  background: rgb(var(--gold));
+}
 #btnPause svg {
   transform: skewX(-12deg);
+  stroke-width: 3;
+  filter: none;
 }
 /* only a machine with both a touchscreen and a mouse has a choice to make */
 #sys #btnTouch {
@@ -1942,6 +1990,162 @@ body.skips.flying #past {
 #btnBoost.now {
   color: rgb(var(--ink));
   text-shadow: none;
+}
+
+/* ---------- the Plane controls ---------- */
+/* the speed lever: a slanted slot with a handle that stays where it is put. --v is how far up it is */
+.lever {
+  position: absolute;
+  isolation: isolate;
+  width: 52px;
+  height: var(--tall);
+  --tall: 168px;
+  --knob: 30px;
+  display: none;
+}
+body.plane .lever {
+  display: block;
+}
+body.touch #thrust {
+  display: none !important; /* the thumb has the real one */
+}
+.lever::before,
+.lever::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 19px;
+  bottom: 0;
+  width: 14px;
+  border-radius: 9px 3px;
+}
+.lever::before {
+  top: 0;
+  border: 1.5px solid var(--edge);
+  background: rgb(var(--ink) / 0.4);
+}
+.lever::after {
+  height: calc(var(--knob) / 2 + var(--v, 0) * (var(--tall) - var(--knob)));
+  background: rgb(var(--tint) / 0.5);
+}
+.lever i {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--v, 0) * (var(--tall) - var(--knob)));
+  width: 52px;
+  height: var(--knob);
+  border: 2px solid rgb(var(--tint));
+  border-radius: 14px 5px;
+  background: rgb(var(--ink) / 0.6) linear-gradient(rgb(var(--tint) / 0.35), rgb(var(--tint) / 0.35));
+}
+.lever.hover i {
+  border-color: rgb(var(--gold));
+  background: rgb(var(--ink) / 0.6);
+}
+.lever b,
+.lever span {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  font: 11.5px/1 var(--text);
+  white-space: nowrap;
+}
+.lever b {
+  bottom: calc(100% + 5px);
+}
+.lever span {
+  top: calc(100% + 4px);
+  color: rgb(var(--gold));
+  opacity: 0;
+}
+.lever.hover span {
+  opacity: 1;
+}
+#lever {
+  left: calc(14px + var(--l));
+  bottom: calc(226px + var(--b)); /* over the resting stick */
+}
+/* a thumb that lands beside the handle still has it */
+#lever {
+  touch-action: none;
+}
+#lever > * {
+  pointer-events: none;
+}
+#thrust {
+  left: calc(clamp(18px, 2.3vw, 44px) + var(--l));
+  bottom: calc(48px + var(--b));
+  --tall: 128px;
+}
+/* a phone with a controller: over the gauges, which are along the bottom there */
+@media (max-width: 960px) {
+  #thrust {
+    left: calc(14px + var(--l));
+    bottom: calc(76px + var(--b));
+    --tall: 96px !important;
+  }
+}
+@media (max-width: 768px) and (orientation: portrait) {
+  #thrust {
+    bottom: calc(236px + var(--b));
+    --tall: 70px !important;
+  }
+  #lockHint.on ~ #thrust {
+    visibility: hidden; /* they share the one free place, and the line about sound goes at the first tap */
+  }
+}
+/* the shortest phones, upright: it stops under the messages */
+@media (max-height: 620px) and (orientation: portrait) {
+  #lever {
+    --tall: 106px;
+  }
+}
+/* one line of the menus is enough for two choices */
+.gfx.helm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+#tControls .gfx.helm {
+  margin-bottom: 0;
+}
+.how {
+  margin: 0 0 14px;
+  color: rgb(var(--soft));
+  font-size: 14px;
+}
+/* the empty space on the right is for swiping now, so no stick waits there */
+body.plane #aim:not(.on) {
+  display: none;
+}
+/* what a held bomb is locking on to: the corners turn and close in on it, and go solid once it has it */
+#quarry {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  overflow: visible;
+  visibility: hidden;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 1.5px rgb(var(--ink)));
+}
+#quarry.on {
+  visibility: visible;
+}
+#quarry path {
+  fill: none;
+  stroke: rgb(var(--line));
+  stroke-width: 2.4;
+}
+#quarry.sure {
+  opacity: 1;
+}
+#quarry.sure path {
+  stroke: rgb(var(--foe));
+  stroke-width: 4;
 }
 
 /* ---------- rotate hint ---------- */
@@ -2498,7 +2702,7 @@ body.ready #fail.on {
   #boss {
     font-size: 19px;
   }
-  #boss.on ~ #goal {
+  #boss.on ~ #task {
     top: calc(74px + var(--t));
   }
 }
@@ -2734,12 +2938,19 @@ body.ready #fail.on {
   .btn::before {
     inset: 0 5px;
   }
+  .gem {
+    width: 11px;
+    height: 17px;
+  }
+  #gems {
+    gap: 4px;
+    margin-bottom: 5px;
+  }
   .pip,
   #bossPips .pip {
     width: 7px;
     height: 13px;
   }
-  .pips,
   #bossPips {
     gap: 4px;
   }
@@ -2929,19 +3140,17 @@ body.ready #fail.on {
     left: 50%;
     top: calc(6px + var(--t));
     transform: translateX(-50%);
-    grid-template-columns: auto auto;
-    justify-content: center;
-    gap: 5px 4px;
   }
   #clock {
     font-size: 38px;
     text-align: center;
   }
-  #pipsL {
-    padding: 0;
-  }
-  #goal {
+  .home #task,
+  #task:has(#gems:empty) {
     top: calc(68px + var(--t));
+  }
+  #task {
+    top: calc(46px + var(--t));
     font-size: 16px;
   }
   #score {
@@ -2975,7 +3184,7 @@ body.ready #fail.on {
     gap: 7px 12px;
     font-size: 17px;
   }
-  #boss.on ~ #goal {
+  #boss.on ~ #task {
     top: calc(109px + var(--t));
   }
   #plus {
@@ -3240,16 +3449,12 @@ body.ready #fail.on {
   #top {
     left: calc(var(--pl) + 50px);
     top: calc(10px + var(--t));
-    gap: 5px 4px;
   }
   #clock {
     font-size: 30px;
   }
-  #pipsL {
-    padding-left: 1px;
-  }
-  #goal {
-    top: calc(12px + var(--t));
+  #task {
+    top: calc(10px + var(--t));
     font-size: 16px;
   }
   #score {
@@ -3274,7 +3479,7 @@ body.ready #fail.on {
     gap: 5px 10px;
     font-size: 15.5px;
   }
-  #boss.on ~ #goal {
+  #boss.on ~ #task {
     top: calc(44px + var(--t));
   }
   #plus {
@@ -3305,6 +3510,17 @@ body.ready #fail.on {
     left: calc(74px + var(--pl));
     top: calc(100% - 96px - var(--b));
   }
+  /* sideways there is no room over the stick, so the lever stands at the edge and the stick moves in */
+  .lever {
+    --tall: calc(100dvh - 142px - var(--t) - var(--b));
+  }
+  #lever {
+    left: var(--pl);
+    bottom: calc(24px + var(--b));
+  }
+  body.plane #stick:not(.on) {
+    left: calc(134px + var(--pl));
+  }
   /* the computer's gauges, for a phone with a controller: in the corners the thumbs have left free */
   #dash {
     bottom: calc(8px + var(--b));
@@ -3313,7 +3529,7 @@ body.ready #fail.on {
   }
   body.touch #dash {
     left: var(--pl);
-    top: calc(60px + var(--t));
+    top: calc(54px + var(--t));
     width: 142px;
     height: 14px;
     gap: 8px;
