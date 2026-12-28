@@ -24,7 +24,7 @@ const BLOCKS = [
     // title
     ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
+    ['#top', '#score', '#runes', '#boss', '#goal', '#toast', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb'],
   ],
   ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
@@ -156,6 +156,8 @@ export default async ({ browser, url }) => {
       game.menu.hangar(3);
     });
     await look('hangar-home');
+    await turn(() => (game.shop.gain(400), document.getElementById('toForge').click()), 'hangar-forge');
+    await page.evaluate(() => game.closeForge());
     await turn(() => (game.menu.back(), game.menu.back()), 'main-home', 0.26);
     await page.evaluate(() => {
       localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
@@ -173,7 +175,17 @@ export default async ({ browser, url }) => {
     });
     await page.waitForTimeout(1200);
     await look('home');
-    await page.evaluate(() => game.pause());
+    // the forge, with the longest words it has: each step of each ship, one done, one that costs too much
+    await page.evaluate(() => {
+      game.shop.gain(1100);
+      game.trade('vanguard');
+      for (const [id, n] of [['shock', 1], ['ram', 3]]) for (let i = 0; i < n; i++) game.shop.buy(id);
+      game.openForge();
+    });
+    await look('forge');
+    await page.evaluate(() => (game.closeForge(), game.pick('interceptor'), game.openForge()));
+    await look('forge-arrow');
+    await page.evaluate(() => (game.closeForge(), game.pause()));
     await look('home-paused');
     await page.evaluate(() => {
       game.toTitle();
@@ -184,7 +196,11 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => {
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
+      game.shop.gain(1234);
       game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      // runes show for a moment only, so they are held there
+      game.hud.runes(1234);
+      for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
     await page.waitForTimeout(1200); // messages fade in on the real clock
     await look('canyon');
@@ -193,6 +209,9 @@ export default async ({ browser, url }) => {
       game.wakeKeeper();
       for (let i = 0; i < 30; i++) game.tick(1 / 60);
       game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      // runes show for a moment only, so they are held there
+      game.hud.runes(1234);
+      for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
     await page.waitForTimeout(1200);
     await look('gatekeeper');
@@ -203,6 +222,9 @@ export default async ({ browser, url }) => {
       game.summon();
       for (let i = 0; i < 260; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
       game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      // runes show for a moment only, so they are held there
+      game.hud.runes(1234);
+      for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
     await page.waitForTimeout(1200);
     await look('warden');

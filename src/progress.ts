@@ -89,7 +89,7 @@ export const dropSave = (n: SaveSlot) => {
   keepRun(null, n);
   keepTunnel(false, n);
   held.delete(n);
-  for (const key of [...(['ship', 'skins', 'best', 'levels', 'tunnel'] as const).map(name => keyOf(name, n)), ...(n === 1 ? [STORY, OLD_BEST] : [])])
+  for (const key of [...(['ship', 'skins', 'best', 'levels', 'tunnel', 'runes'] as const).map(name => keyOf(name, n)), ...(n === 1 ? [STORY, OLD_BEST] : [])])
     try {
       localStorage.removeItem(key);
     } catch {
@@ -103,7 +103,7 @@ export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
   useSlot(n);
   keepRun(null);
   keepTunnel(false, n); // its first run flies the tunnel
-  for (const k of ['skins', 'best'] as const)
+  for (const k of ['skins', 'best', 'runes'] as const)
     try {
       localStorage.removeItem(keyOf(k, n));
     } catch {

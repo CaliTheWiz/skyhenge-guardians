@@ -7,6 +7,7 @@ import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, TAU, clamp, damp, lerp, rand, seeded } from './config';
 import { patinaMaterial } from './patina';
 import { LEVELS } from './progress';
+import { carved } from './runes';
 import { GL_NOISE, TIME, lensFade } from './textures';
 import { GL_VOID } from './titan';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
@@ -27,6 +28,9 @@ const STANDS: readonly (readonly [x: number, y: number, z: number])[] = [
   [-40, 17, 130],
   [40, 17, 130],
 ];
+/** The forge floats in the middle of the arc of stands, in view as you come in, but lower than the way out, which passes
+    over it, so nobody ends up in it by accident. */
+const FORGE = { x: 0, y: -1, z: 107, size: 0.75, reach: 5.6, clear: 14 } as const;
 type DoorId = 'skyhenge' | 'icehenge' | 'end' | null;
 /** The doorways, one to an island: what each leads to, which island (its number in ISLANDS), where on it from the middle, and its
     size, since the far ones are looked at from further off. The ones with no name are worlds still to be made. The highest
@@ -65,7 +69,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the doorway you are near, or nothing. */
-export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | null;
+export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   readonly at: THREE.Vector3;
@@ -212,6 +216,12 @@ export class Home {
   private readonly doors: Door[] = [];
   private readonly gems: Prop[] = [];
   private readonly posts: Collider[] = [];
+  /** The forge's three hanging tablets, and the marks on them that light as the ship is upgraded. */
+  private readonly slabs: THREE.Group[] = [];
+  private readonly steps: Prop[] = [];
+  private readonly hearth = new THREE.Vector3(FORGE.x, FORGE.y + 4, FORGE.z);
+  /** You have flown out of the forge since it last opened. */
+  private away = true;
   private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0 };
   private flying: ChassisId = 'interceptor';
 
@@ -227,6 +237,7 @@ export class Home {
     this.buildStands(scene);
     this.buildDoors(scene);
     this.buildGongs(scene);
+    this.buildForge(scene);
   }
 
   /* ---------- building it ---------- */
@@ -342,6 +353,75 @@ export class Home {
       this.doors.push({ id, size, at: new THREE.Vector3(x, y, z), nx, nz, pane, open: false, side: 0, knock: 9 });
     }
   }
+  /** A round floor of rock with a fire in it, two horns of stone leaning over that, and three tablets hung between them. */
+  private buildForge(scene: THREE.Scene) {
+    const b = new GeoBatch(seeded(66)),
+      spot = new THREE.Group();
+    b.patina = true;
+    b.add(cyl(7.4, 8, 1.2, 14), M(0, -0.6), STONE, { rough: 0.16, moss: 0.4 }).add(cyl(8.05, 8.05, 0.2, 14), M(0, -0.5), GOLD, { gold: 1 });
+    b.add(cyl(7.6, 5, 3.4, 11), M(0, -2.8), STONE, { rough: 0.7, moss: 0.4 }).add(cyl(5, 0.8, 5.6, 8), M(0.3, -7.2), STONE, { rough: 0.7, moss: 0.2 });
+    b.add(cyl(2.5, 2.9, 1, 10), M(0, 0.4), STONE, { rough: 0.08 }).add(cyl(2.62, 2.62, 0.2, 10), M(0, 0.75), GOLD, { gold: 1 });
+    for (const k of [-1, 1]) {
+      // each horn is cut in blocks that lean in further the higher they stand
+      for (let i = 0; i < 7; i++) {
+        const lean = i * 0.15,
+          w = 2.7 - i * 0.26;
+        b.add(box(w, 1.95, w * 1.15), M(k * (6.2 - i * i * 0.085), 0.8 + i * 1.75, -0.6, 0, 0, k * lean), STONE, { rough: 0.16, moss: 0.35 });
+        if (i % 3 === 1) b.add(box(w * 1.08, 0.3, w * 1.24), M(k * (6.2 - i * i * 0.085), 0.8 + i * 1.75, -0.6, 0, 0, k * lean), GOLD, { gold: 1 });
+      }
+    }
+    spot.position.set(FORGE.x, FORGE.y, FORGE.z);
+    spot.scale.setScalar(FORGE.size);
+    this.root.add(spot);
+    const rock = new THREE.Mesh(...this.stone(b));
+    rock.castShadow = rock.receiveShadow = true;
+    spot.add(rock);
+    for (const k of [-1, 1]) this.posts.push({ x: FORGE.x + k * 6 * FORGE.size, z: FORGE.z, r: 1.2, low: FORGE.y - 5, top: FORGE.y + 7, nm: 0, mono: false });
+    const slab = new GeoBatch(seeded(67)),
+      glow = new THREE.MeshBasicMaterial();
+    slab.patina = true;
+    slab.add(box(2.1, 3.2, 0.44), null, STONE, { rough: 0.06 }).add(box(1.7, 3.5, 0.4), null, STONE, { rough: 0.05 });
+    for (const y of [-1.72, 1.72]) slab.add(box(1.74, 0.16, 0.5), M(0, y), GOLD, { gold: 1 });
+    const slabs = new PropBatch(scene, ...this.stone(slab), 3, { shadow: true }),
+      marks = [0, 1, 2].map(i => {
+        const g = new GeoBatch(seeded(68));
+        g.lit = false;
+        for (const k of [-1, 1]) carved(g, i, M(0, 0.35, k * 0.24, 0, k < 0 ? Math.PI : 0, 0, 0.56, 0.56, 1), 0xffffff);
+        return new PropBatch(scene, g.build(), glow, 1, { tint: true });
+      }),
+      pips = new PropBatch(scene, box(0.34, 0.2, 0.56), glow, 9, { tint: true });
+    for (let i = 0; i < 3; i++) {
+      const g = new THREE.Group();
+      spot.add(g);
+      slabs.add(g);
+      this.steps.push(marks[i].add(g));
+      for (let n = 0; n < 3; n++) {
+        const pip = pips.add(g);
+        pip.position.set((n - 1) * 0.5, -1.2, 0);
+        this.steps.push(pip);
+      }
+      this.slabs.push(g);
+    }
+  }
+  /** Lights the forge's tablets for the ship being flown: how many steps of each of its three upgrades are done. */
+  carve(steps: readonly number[]) {
+    const [r, g, b] = CHASSIS_CONFIGS[this.flying].glow;
+    this.steps.forEach((p, i) => {
+      const n = steps[Math.floor(i / 4)] ?? 0,
+        at = i % 4,
+        k = at === 0 ? 0.25 + n * 0.3 : at <= n ? 1.2 : 0;
+      if (k) p.tint.setRGB(r * k, g * k, b * k);
+      else p.tint.setRGB(0.05, 0.04, 0.07);
+    });
+  }
+  /** True once each time you fly into the forge. You have to leave it before it will open again. */
+  forging(p: THREE.Vector3) {
+    const d = p.distanceToSquared(this.hearth);
+    if (d > FORGE.clear ** 2) this.away = true;
+    if (!this.away || d > FORGE.reach ** 2) return false;
+    this.away = false;
+    return true;
+  }
   private buildGongs(scene: THREE.Scene) {
     const b = new GeoBatch(seeded(65));
     b.patina = true;
@@ -374,6 +454,7 @@ export class Home {
     const lit = LEVELS.filter(l => won.done(l.id)).length;
     this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
+    this.away = true;
     this.line(skins, won);
   }
   close() {
@@ -484,6 +565,7 @@ export class Home {
       }
     };
     for (const s of this.stands) if (s.hull) ask(s.at, 0, 24, { ship: s.ship });
+    ask(this.hearth, 0, 48, { forge: true });
     for (const d of this.doors) ask(d.at, 7 * d.size, 62 * d.size, { door: d.id, open: d.open });
     return best;
   }
@@ -548,6 +630,14 @@ export class Home {
       s.seat.position.y = 3.1 + Math.sin(t * 1.3 + s.at.x) * 0.14;
       s.hull.flex(this.still);
     }
+    this.slabs.forEach((g, i) => {
+      const a = (i - 1) * 0.62;
+      g.position.set(Math.sin(a) * 4.6, 5.4 + Math.sin(t * 1.1 + i * 1.9) * 0.22, Math.cos(a) * 1.6 - 2.2);
+      g.rotation.y = -a * 0.5 + Math.sin(t * 0.7 + i) * 0.12;
+    });
+    // the fire: sparks climb out of the bowl past the tablets
+    if (Math.random() < dt * 34 && this.hearth.distanceToSquared(ship) < 120 * 120)
+      this.fx.spark(FORGE.x + rand(-1.5, 1.5), FORGE.y + 1, FORGE.z + rand(-1.5, 1.5), rand(-1, 1), rand(4, 10), rand(-1, 1), rand(0.6, 1.3), rand(0.1, 0.24), 3.4, rand(1, 1.9), 0.35, -2, 0.8);
     for (const d of this.doors) d.knock += dt;
   }
 }

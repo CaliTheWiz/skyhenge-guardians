@@ -212,6 +212,9 @@ export class PlayerSkiff {
   readonly mark = new THREE.Vector3();
   readonly markV = new THREE.Vector3();
   lureT = 0;
+  /** How many times its plain size the Hammer's plate is, and how much further out than plain the Needle's lines reach. */
+  plateBig = 1;
+  lineMore = 0;
   readonly lure = new THREE.Vector3();
   /** Where the Space move began. A parry covers this spot too, so jumping aside doesn't carry you out of reach of the shot. */
   readonly guard = new THREE.Vector3();
@@ -257,6 +260,8 @@ export class PlayerSkiff {
   onBoost: () => void = () => {};
   onBulwark: () => void = () => {};
   onBlink: () => void = () => {};
+  /** The decoy has run out. */
+  onFade: () => void = () => {};
   onRewind: (path: Float32Array, n: number) => void = () => {};
   onDart: () => void = () => {};
   onSling: () => void = () => {};
@@ -598,6 +603,10 @@ export class PlayerSkiff {
   /** The Scarab's plate is up: shots from the front are swallowed and ramming costs nothing. */
   get plated() {
     return this.st.drive === 'ram' && this.boosting && this.speed > 26;
+  }
+  /** How near a shot has to be for the Space move to send it back. */
+  get parry() {
+    return this.st.parry + (this.st.trick === 'sling' ? this.lineMore : 0);
   }
   /** Slipped out of phase: nothing solid or hostile connects. */
   get phased() {
@@ -1031,7 +1040,9 @@ export class PlayerSkiff {
       this.past[i + 3] = this.hull;
       this.pastN++;
     }
+    const lured = this.lureT > 0;
     this.lureT = Math.max(0, this.lureT - dt);
+    if (lured && !this.lureT) this.onFade();
     if (this.lureT > 0) {
       this.mark.copy(this.lure);
       this.markV.set(0, 0, 0);
@@ -1164,6 +1175,7 @@ export class PlayerSkiff {
     this.bubble.update(dt);
     const ph = clamp(this.phaseT / 0.14, 0, 1);
     this.plate.visible = this.plated && !this.dead;
+    this.plate.scale.setScalar(0.4 + 0.6 * this.plateBig);
     this.plate.material.opacity = 0.3 + 0.12 * Math.sin(TIME.value * 30) + this.flash * 0.6;
     this.decoyU.uA.value = damp(this.decoyU.uA.value, this.lureT > 0 ? 1.3 : 0, 9, dt);
     // a hit flashes the hull white; a burn leaves it glowing orange and it cools slowly, through red
@@ -2098,7 +2110,7 @@ export class SentinelSquad {
         // caught by the Needle: it whirls on the end of a line, drawn in or out to the line's length, until the lines let go
         if (skiff && !skiff.dead && skiff.slingT > 0) {
           o.life = 2;
-          o.near = damp(o.near, CFG.slingLine, 14, dt);
+          o.near = damp(o.near, CFG.slingLine + skiff.lineMore, 14, dt);
           game.whirl(o.held + skiff.slingA, o.near, o.p);
           continue;
         }
@@ -2175,7 +2187,7 @@ export class SentinelSquad {
         this.fizz(o); // spent itself on the decoy
         continue;
       }
-      if (skiff.parryT > 0 && (D < skiff.st.parry || o.p.distanceTo(skiff.guard) < skiff.st.parry)) {
+      if (skiff.parryT > 0 && (D < skiff.parry || o.p.distanceTo(skiff.guard) < skiff.parry)) {
         if (skiff.slingT > 0) {
           o.held = game.whirlAngle(o.p) - skiff.slingA;
           o.near = D;
