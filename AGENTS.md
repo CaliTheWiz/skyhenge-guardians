@@ -608,8 +608,13 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
     ground and folded its back legs across each other, so lying down is a pose of its own, a lion's: thighs along the belly and the shins folded back under
     them, elbows by the ribs, front paws laid out, neck and tail curled round, chin on the ground. At home it brakes on its wings and sets its back feet down
     first, and it is up on its feet before it springs off. In a fight it still drops, all at once.
-  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): two islands, each with the one way round that fits between the stones. No tree is planted there.
+  - **It rests only where there is room** (`LAIRS` in `src/layout.ts`): the crater, where its day begins, and one island at the back, each with the
+    one way round that fits between the stones. No tree is planted there. It never comes down on the island you arrive over (its grass, `LAWN`, stays
+    open): it would fill the view and be in the way. Into the crater it comes steeply over the rim, and leaves it by the break every time (`outward`).
     The islands are not level, so each end of it, and each foot, goes by the ground under it.
+  - **It looks back over one shoulder, not through itself.** With you behind it, the shorter way round changes sides with every step you take, and its
+    neck went to and fro. `neck` keeps it on the side it was looking to until you are well round on the other, no further than 1.55 rad from its body,
+    and then its head crosses in front of it. In the fight the same goes, and it turns its body round by that side.
   - On a tall roost it never lies down: its paws would hang through the edge. It stands there, its head a little down.
   - Its back legs give at the heel when it comes down heavily. They can't fold tighter, and without that its feet went into the ground.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
