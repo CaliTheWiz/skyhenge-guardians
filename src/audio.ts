@@ -1413,7 +1413,7 @@ export class AudioEngine {
     this.tone('sine', f, f * 0.995, 0.5, 0.045 * vol, { attack: 0.008, wet, pan });
   }
   /** A pane of glass goes all at once, and then its pieces come down. */
-  mirrorBreak(x: number, z: number) {
+  riftBreak(x: number, z: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
     this.hiss('highpass', 5200, 2400, 0.22, 0.26 * vol, 0.8, wet, pan);

@@ -52,7 +52,7 @@ spins it.
 
 ## Two sets of controls
 
-The pause screen and the settings have a choice between Classic and Plane. With Plane the left stick steers like an aircraft and a lever sets the speed, down being
+Classic is what the game starts with. Plane is there for anyone who would rather steer: choose it on the pause screen, or in Settings under Controls. With Plane the left stick steers like an aircraft and a lever sets the speed, down being
 a hover. Swipe on the right to dodge that way, and hold a bomb on an enemy to lock on. With keys, W and S move the lever, the arrows and the mouse steer, and Space with
 an arrow dodges. With a controller, A and B move the lever, and LB with the left stick dodges.
 
@@ -89,7 +89,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/shard.ts` | The Shard's hull |
 | `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
-| `src/mirror.ts`, `src/stray.ts`, `src/crack.ts` | The broken mirror at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
+| `src/rift.ts`, `src/stray.ts`, `src/crack.ts` | The rift at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
 | `src/wood.ts`, `src/ninetail.ts` | The broken wood behind it, and the fight with the fox |
 | `src/foxfire.ts`, `src/greatfox.ts` | Foxes made of light: the ones it throws, its jaws and flames, and the great one its bomb calls |
 | `src/entities.ts` | Flight, crystals, drones |

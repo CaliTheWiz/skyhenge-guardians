@@ -218,7 +218,7 @@ export const CFG = {
   hover: 2.3,
   seaY: -32, // the cloud layer, which you can fly straight through
   lavaY: -128,
-  // lava is too hot to skim. The speed rings over the rivers hang with their lowest edge 7.6 m up, clear of where it burns
+  // lava is too hot to skim. The speed rings round the foot of the volcano hang well clear of where it burns
   lavaWarn: 12, // metres over the lava where its heat starts to show
   lavaBurn: 5.5, // and where it burns
   lavaHurt: 8, // hull lost to each burn

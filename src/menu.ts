@@ -39,6 +39,8 @@ const drawing = (box: string, d: string, cls = '') => {
 };
 /** A bin, for deleting. */
 const BIN = 'M6 2H10V3.5H14V5H2V3.5H6ZM3.5 6H12.5L11.8 14.5H4.2Z';
+/** Stands in for the drawing of a ship or a skin that is still to be won. */
+const UNKNOWN = 'M16.5 13.5A7.5 7.5 0 1 1 27.5 20C25 21.4 24 23 24 26.5M24 33V33.6';
 const glyph = (k: ChassisId, skin: Skin) => drawing('0 0 48 40', CHASSIS_CONFIGS[k].glyph[skin], 'glyph'),
   padlock = () => drawing('0 0 16 16', 'M4.5 7V5a3.5 3.5 0 0 1 7 0V7H13V14H3V7ZM6 7H10V5a2 2 0 0 0-4 0Z', 'lock');
 const ARROWS: Readonly<Record<string, Way>> = {
@@ -141,8 +143,8 @@ export class Menu {
       led = this.via.get(was);
     if (was === 'tap' || was === 'main') return;
     if (was === 'name') return this.open('hangar', el('rename'));
-    if (was === 'collection' || (was === 'hangar' && this.fresh)) this.game.takeSave(saveSlot()); // whatever was only looked at is put back
     this.fresh = false;
+    if (was === 'collection' || was === 'hangar') this.game.takeSave((this.slot = saveSlot())); // whatever was only looked at is put back
     const to = was === 'ask' || (was === 'hangar' && led?.closest('#pSaves, #pAsk')) ? 'saves' : 'main';
     // the saves are drawn anew, so their buttons are not the ones that were pressed
     this.open(to, to === 'saves' ? (el('slotList').children[this.slot - 1] as HTMLElement) : (led ?? null));
@@ -316,11 +318,15 @@ export class Menu {
   private get known() {
     return known(this.fresh ? starters() : shipsIn(this.slot));
   }
+  /** Whether a look is still to be won, so that nothing may be told about it but that it is there. */
+  hides(k: ChassisId, skin: Skin = 'craft') {
+    return !this.owns(k) || (skin === 'relic' && !this.game.locker.has(k));
+  }
   private shipButton(k: ChassisId) {
     const b = make('button', '', 'ship');
     b.dataset.k = k;
     b.setAttribute('role', 'radio');
-    b.append(glyph(k, 'craft'), padlock(), make('strong', CHASSIS_CONFIGS[k].name));
+    b.append(glyph(k, 'craft'), make('strong'));
     b.onclick = () => this.choose(k);
     return b;
   }
@@ -379,25 +385,29 @@ export class Menu {
         c = b.dataset.k as ChassisId;
       b.classList.toggle('on', on);
       b.setAttribute('aria-checked', String(on));
-      b.classList.toggle('locked', !this.owns(c));
-      b.setAttribute('aria-label', CHASSIS_CONFIGS[c].name + (this.owns(c) ? '' : ', locked'));
-      b.querySelector('.glyph path')?.setAttribute('d', CHASSIS_CONFIGS[c].glyph[on && relic && open ? 'relic' : g.locker.of(c)]);
+      const has = this.owns(c);
+      b.classList.toggle('locked', !has);
+      b.querySelector('strong')!.textContent = has ? CHASSIS_CONFIGS[c].name : 'Locked';
+      b.setAttribute('aria-label', has ? CHASSIS_CONFIGS[c].name : 'Locked ship');
+      b.querySelector('.glyph path')?.setAttribute('d', has ? CHASSIS_CONFIGS[c].glyph[on && relic && open ? 'relic' : g.locker.of(c)] : UNKNOWN);
     }
-    for (const e of all('[data-bar]')) e.style.setProperty('--v', String(st.bars[Number(e.dataset.bar)]));
+    // of a ship still to be won, only how to win it is told
+    this.root.classList.toggle('mystery', !mine);
+    for (const e of all('[data-bar]')) e.style.setProperty('--v', String(mine ? st.bars[Number(e.dataset.bar)] : 0));
     const won = `Beat the ${BOSS.warden} to win it.`;
-    el('shipName').textContent = el('bookShip').textContent = st.name;
-    el('bookSay').textContent = `${st.say}.${mine ? '' : ` Locked. ${won}`}`;
-    el('say').textContent = relic && !open ? `This is a preview. Beat the ${BOSS.warden} in the ${st.name} to win ${st.relic}.` : `${st.say}.`;
+    el('shipName').textContent = el('bookShip').textContent = mine ? st.name : 'Locked ship';
+    el('bookSay').textContent = mine ? `${st.say}.` : won;
+    el('say').textContent = !mine ? '' : relic && !open ? `Beat the ${BOSS.warden} in the ${st.name} to win this skin.` : `${st.say}.`;
     // what each control does on this ship, by the names its gun, bomb and moves have
     for (const e of all('[data-own]')) {
-      const [gun, bomb, trick, drive] = st.kit.map(([name]) => name),
+      const [gun, bomb, trick, drive] = mine ? st.kit.map(([name]) => name) : ['Fire', 'Bomb', 'Special move', 'Boost'],
         own = { gun, bomb, trick, drive }[e.dataset.own as 'gun' | 'bomb' | 'trick' | 'drive'],
         tail = e.dataset.own === 'drive' && e.dataset.more ? e.dataset.more + trick.toLowerCase() : (e.dataset.more ?? '');
       e.textContent = own + tail;
     }
     const keys = ['cannon', 'bomb', 'space', 'boost'];
     el('kit').replaceChildren(
-      ...st.kit.flatMap(([name, line], i) => {
+      ...(mine ? st.kit : []).flatMap(([name, line], i) => {
         const a = make('dt'),
           b = make('dd');
         a.dataset.k = keys[i];
@@ -406,18 +416,23 @@ export class Menu {
       }),
     );
     // the skin, next to the ship it goes on
-    el('skinName').textContent = st.relic;
+    el('skinName').textContent = open ? st.relic : 'Locked skin';
     el('skinRelic').classList.toggle('locked', !open);
     if (!el('skinRelic').querySelector('.lock')) el('skinRelic').prepend(padlock());
     el('skinCraft').setAttribute('aria-checked', String(!relic));
     el('skinRelic').setAttribute('aria-checked', String(relic));
     for (const b of all('#skinList button')) {
       const c = b.dataset.k as ChassisId,
-        has = g.locker.has(c);
+        ship = this.owns(c),
+        has = !this.hides(c, 'relic'),
+        whose = ship ? `For the ${CHASSIS_CONFIGS[c].name}` : 'For a locked ship';
       b.setAttribute('aria-checked', String(browsing && relic && c === k));
       b.classList.toggle('locked', !has);
-      b.setAttribute('aria-label', `${CHASSIS_CONFIGS[c].relic}, for the ${CHASSIS_CONFIGS[c].name}${has ? '' : ', locked'}`);
-      b.querySelector('small')!.textContent = `For the ${CHASSIS_CONFIGS[c].name}`;
+      b.style.setProperty('--tint', has ? CHASSIS_CONFIGS[c].hue : 'var(--soft)');
+      b.querySelector('.glyph path')!.setAttribute('d', has ? CHASSIS_CONFIGS[c].glyph.relic : UNKNOWN);
+      b.querySelector('strong')!.textContent = has ? CHASSIS_CONFIGS[c].relic : 'Locked skin';
+      b.querySelector('small')!.textContent = whose;
+      b.setAttribute('aria-label', `${has ? CHASSIS_CONFIGS[c].relic : 'Locked skin'}, ${whose.toLowerCase()}`);
     }
     const some = (what: string, list: readonly ChassisId[]) => `${what} ${list.length} of ${there.length}`;
     for (const t of all('#shelf > .tabs button'))
@@ -468,9 +483,8 @@ export class Menu {
       say = make('span');
     b.dataset.k = k;
     b.setAttribute('role', 'radio');
-    b.style.setProperty('--tint', CHASSIS_CONFIGS[k].hue);
-    say.append(make('strong', CHASSIS_CONFIGS[k].relic), make('small'));
-    b.append(glyph(k, 'relic'), say, padlock());
+    say.append(make('strong'), make('small'));
+    b.append(glyph(k, 'relic'), say);
     b.onclick = () => {
       this.game.pick(k);
       this.game.dress('relic', true);

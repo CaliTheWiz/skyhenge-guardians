@@ -88,6 +88,10 @@ import type { Prop, WorldBuilder, VFXPool } from './world';
 const _side = new THREE.Vector3();
 const _white = new THREE.Color(1, 1, 1);
 
+/** A look that is still to be won: one flat dark all over, so that its outline shows and nothing of how it is made. */
+export const VEIL = new THREE.MeshBasicMaterial({ color: 0x0b0912, side: THREE.DoubleSide, fog: false });
+const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
+
 /* =====================================================================
    PLAYER SKIFF
    ===================================================================== */
@@ -508,7 +512,23 @@ export class PlayerSkiff {
   hullOf(kind: ChassisId, skin: Skin) {
     return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
   }
+  /** What the hull on show wears under its veil. */
+  private readonly veiled: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
+  /** Turns the hull on show into nothing but its outline, for a look that is still to be won, or gives it back what it wears. */
+  veil(on: boolean) {
+    for (const [o, m] of this.veiled) o.material = m;
+    this.veiled.length = 0;
+    if (!on) return;
+    this.body.group.traverse(o => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Sprite || o instanceof THREE.Points || o instanceof THREE.Line)) return;
+      this.veiled.push([o, o.material]);
+      // light has no outline
+      const lit = !(o instanceof THREE.Mesh) || [o.material].flat().some(m => m instanceof THREE.ShaderMaterial || m.blending === THREE.AdditiveBlending);
+      o.material = lit ? UNSEEN : VEIL;
+    });
+  }
   setChassis(kind: ChassisId, skin: Skin = 'craft') {
+    this.veil(false);
     this.kind = kind;
     this.st = CHASSIS_CONFIGS[kind];
     const b = (this.body = this.hullOf(kind, skin));

@@ -1376,6 +1376,10 @@ export class GameManager {
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF') this.holdBomb();
       if (e.code === 'KeyT') this.faceNext();
+      if (e.code === 'Enter' && !btn && this.fsm.inControl && this.skippable) {
+        e.preventDefault(); // or the button that has the focus next is pressed as well
+        this.skipTunnel();
+      }
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.forge.up) this.closeForge();
@@ -1462,6 +1466,7 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
+    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
       const v = Number(localStorage.getItem('skyhenge-look'));
@@ -1498,6 +1503,7 @@ export class GameManager {
         const k = HELMS.find(v => v === e.dataset.k);
         if (!k || k === this.helm.kind) return;
         this.setHelm(k);
+        if (this.below) this.tunnel.word(this);
         if (this.state === STATE.TITLE || this.below) return;
         this.hud.toast(this.firstWords());
         this.tipT = 0.5; // what this ship makes of them follows
@@ -1708,6 +1714,7 @@ export class GameManager {
     this.skinOn = skin;
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
+    this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
     this.bay.wild = k === 'shard' && skin === 'relic';
     if (this.bay.wild) {
       this.ahead(this.bay.tame(this.scene).root);
@@ -1722,7 +1729,7 @@ export class GameManager {
     this.dress(this.locker.of(k), true);
     this.fit();
     const st = CHASSIS_CONFIGS[k];
-    document.documentElement.style.setProperty('--tint', st.hue); // everything about the ship takes its colour
+    document.documentElement.style.setProperty('--tint', this.phase === STATE.TITLE && this.menu?.hides(k) ? 'var(--soft)' : st.hue); // everything about the ship takes its colour
     getEl('bombName').textContent = getEl('bombTap').textContent = st.bombName;
     getEl('trickName').textContent = getEl('trickTap').textContent = st.trickName;
     getEl('trick')
@@ -1841,6 +1848,7 @@ export class GameManager {
   /** `stay`: the Dragon goes on with its day. */
   reset(stay = false) {
     this.home.close();
+    this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
     this.going = this.drill = null;
@@ -2076,6 +2084,7 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     if (!this.keeper.settled) this.keeper.settle();
+    this.keeper.rouse();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2185,7 +2194,7 @@ export class GameManager {
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return by;
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
-    if ('mirror' in s) return 'Fly through the mirror to let the fox out';
+    if ('rift' in s) return 'Fly through the rift to let the fox out';
     if ('crack' in s) return 'A crack in the sky: fly in after the fox';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
@@ -2193,14 +2202,14 @@ export class GameManager {
         by = LEVELS.find(l => l.wins === s.ship)?.id;
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
+      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is not won yet';
     }
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
   private unwon(k: ChassisId) {
-    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win ${CHASSIS_CONFIGS[k].relic}`;
+    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win its skin`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -2318,10 +2327,22 @@ export class GameManager {
     this.menu.turn('options');
     this.menu.open('settings', getEl('learn'));
   }
+  /** The tutorial can be left at any time. It counts as done, and the next thing is what would have come after it. */
+  get skippable() {
+    return this.below && this.tunnel.t > 1; // not on the press that began it
+  }
+  skipTunnel() {
+    if (!this.skippable || (!this.fsm.inControl && !this.fsm.is(STATE.PAUSED))) return;
+    if (this.drill) return this.drillOver();
+    keepTunnel();
+    getEl('dark').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+    this.start();
+  }
   /** What the screen shows of a run is hidden while there is none yet. */
   private belowSigns() {
     document.body.classList.toggle('below', this.below || !!this.drill);
     if (!this.below) this.hud.hold('');
+    document.body.classList.toggle('skips', this.skippable);
     this.lessonSigns();
   }
   /** The buttons whose lesson is still to come are there, but unlit. */
@@ -2336,6 +2357,7 @@ export class GameManager {
     if (!c.on) return;
     c.update(dt, this);
     this.lessonSigns();
+    document.body.classList.toggle('skips', this.skippable);
     if (c.nod) {
       this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + c.nod, LOOK.down, LOOK.up);
       c.nod = 0;
@@ -2367,6 +2389,7 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
+    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
     getEl('pauseSay').textContent = this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c

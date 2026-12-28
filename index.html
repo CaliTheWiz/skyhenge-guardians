@@ -220,12 +220,6 @@
                 ><button role="radio" data-k="medium">Medium</button><button role="radio" data-k="high">High</button>
               </div>
             </div>
-            <div class="gfx helm">
-              <span id="helmHelp">Controls</span>
-              <div role="radiogroup" aria-labelledby="helmHelp">
-                <button role="radio" data-k="classic">Classic</button><button role="radio" data-k="plane">Plane</button>
-              </div>
-            </div>
             <label class="speed"
               ><span class="mouse">Look speed</span><span class="thumb">Turning speed</span><span class="padded">Turning speed</span
               ><input class="look" type="range" min="0.2" max="3" step="0.1" value="1"
@@ -242,6 +236,13 @@
             <div class="acts"><button id="learn" class="btn">Play the tutorial</button></div>
           </div>
           <div id="tControls" role="tabpanel" hidden>
+          <div class="gfx helm">
+            <span id="helmHelp">Control style</span>
+            <div role="radiogroup" aria-labelledby="helmHelp">
+              <button role="radio" data-k="classic">Classic</button><button role="radio" data-k="plane">Plane</button>
+            </div>
+          </div>
+          <p class="how" data-plane="Steer like a plane. You fly on at the speed you set, until you bring it down.">Move any way you like. Let go and you stop.</p>
           <dl class="keys">
             <dt data-plane="Mouse or arrows">Mouse</dt>
             <dd data-plane="Steer">Look and aim</dd>
@@ -371,7 +372,7 @@
         <h2>Paused</h2>
         <p class="say" id="pauseSay">The clock is stopped.</p>
         <div class="gfx helm">
-          <span id="helmPause">Controls</span>
+          <span id="helmPause">Control style</span>
           <div role="radiogroup" aria-labelledby="helmPause">
             <button role="radio" data-k="classic">Classic</button><button role="radio" data-k="plane">Plane</button>
           </div>
@@ -392,7 +393,8 @@
           </div>
         </div>
         <div class="acts">
-          <button class="btn main" id="resume">Resume</button><button class="btn" id="leave1" hidden>Fly home</button
+          <button class="btn main" id="resume">Resume</button><button class="btn" id="skip1" hidden>Skip tutorial</button
+          ><button class="btn" id="leave1" hidden>Fly home</button
           ><button class="btn" id="again1">Restart</button
           ><button class="btn mute" id="mute">Mute sound</button
           ><button class="btn" id="quit">Main menu</button>
@@ -465,6 +467,7 @@
     </div>
 
     <!-- system buttons, thumb controls, rotate hint -->
+    <button id="past" class="btn" tabindex="-1">Skip tutorial<span class="key"> (Enter)</span><span class="padded"> (View)</span></button>
     <div id="dark"></div>
     <div id="sys">
       <button id="btnPause" aria-label="Pause">
