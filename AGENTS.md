@@ -47,6 +47,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
+| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
@@ -733,6 +734,31 @@ materials and the shapes they share.
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
   time must be built from sparks, not rings.
+
+### What the ships sound like
+
+- **Each ship is a different instrument, not one engine at six pitches** (`src/engines.ts`). All six used to share one engine,
+  and only the first half second of a boost was a ship's own, so with your eyes shut they were one ship. As with the look of
+  an effect, a change of pitch alone doesn't count: the sounds differ in how they are made, in rhythm and in what speed does to them.
+
+  | Ship | Flying | What speed does | Boost starts, `drive` | While it lasts | Let go, `letGo` |
+  | --- | --- | --- | --- | --- | --- |
+  | Arrow | A jet turbine: a thin whine over rushing air | The whine climbs, a little behind the throttle | A gulp of air, then it lights | A torn, crackling roar | Two pops and the turbine running down |
+  | Hammer | Trip-hammers on an anvil, every other one harder | The blows come faster | A latch and three blows closing up | Stone teeth grinding in time with the blows | One last blow, and steam |
+  | Shadow | No engine: air blown across hollow stone, wandering out of tune | The hollow note rises and sways faster | Two tones crossing, `phase` | The air is gone, and a chord turns inside out | A breath in |
+  | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
+  | Spark | A mains buzz that stutters and spits | Pitch and stutter jump at once, as the ship does | A switch thrown, sparks climbing | One long welding arc | It fizzles, spits further and further apart |
+  | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
+
+- **What tells a ship apart sits above 300 Hz.** A phone's speaker plays almost nothing lower, and the old engine was mostly
+  lower. The test measures what is left after a phone's speaker, not the whole sound.
+- **Keep the wind under the ship.** The rush of wind is the same for all of them, and in a boost it was louder than the engine, which is
+  most of why the boosts sounded alike. `WIND` sets how much of it each ship lets through.
+- The level is about what the old engine's was, so the score and the shots still come through.
+- A ship revs once when it is picked on the menu, so you hear what you chose.
+- A drift filling up is heard in the ship's own voice. A whine shared by all of them used to play it.
+- A skin changes the look only, so it sounds like its ship.
+- **Not heard yet.** These were checked by measuring and by looking at pictures of the sound, not by ear.
 
 ### Stored charges
 

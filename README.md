@@ -90,6 +90,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
+| `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
 | `src/main.ts` | The game loop and HUD |
 | `src/menu.ts` | The start menu: every page of it |
 | `src/leaderboard.ts` | Best times, for the whole game and each half |
