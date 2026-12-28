@@ -372,6 +372,9 @@ told is out in about a minute and a half.
   the screen until the sky breaks. The only hints are on the Shard's page in the menu and at its place at home.
 - **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
   built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
+- **It only waits on islands that are always there at home**, beside a portal where one stands, so the run shows you round them, climbs to the highest and
+  drops again. `plan` in `src/stray.ts` bends its way round trees and stones and eases it onto each rim. The `fox` test looks at every step, so move an
+  island, a portal or a tree and it will tell you if the fox now runs through it.
 - **The hole stays** (`crack` in the save), so the run is a discovery once and not a toll each time.
 - **The rock round the hole is lit and worn like any other stone.** It was flat dark triangles with a white line down each edge, which looked
   drawn on beside the rings. What gives it weight is thickness, facets that all face outward, and the same patina as the ruins.

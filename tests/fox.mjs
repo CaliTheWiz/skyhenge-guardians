@@ -107,6 +107,21 @@ const whole = async (browser, url) => {
   let s = await at(page);
   check(s.mood === 'home' && !s.parked.includes('shard') && !(await page.evaluate(() => game.home.stray.crack.open)), 'the fox is at home, and the sky is whole');
   await shot(page, 'fox-home');
+  // its way, over the islands as they are at home: it waits on grass, and goes round what stands there
+  const way = await page.evaluate(() => {
+    const { way, stops } = game.home.stray,
+      { world } = game,
+      in_ = new Set();
+    let step = 0;
+    way.forEach(({ p, firm }, i) => {
+      if (firm && Math.abs(world.ground(p.x, p.z, p.y + 9) - p.y) > 1) in_.add('no ground at ' + [p.x, p.z].map(Math.round));
+      for (const c of [...world.colliders, ...world.trees]) if (Math.hypot(c.x - p.x, c.z - p.z) < c.r + 2 && c.top > p.y + 0.5 && c.low < p.y + 5) in_.add('something at ' + [c.x, c.z].map(Math.round));
+      for (const d of game.home.doors) if (Math.abs((p.x - d.x) * d.nx + (p.z - d.z) * d.nz) < 5 && Math.hypot((p.x - d.x) * d.nz - (p.z - d.z) * d.nx, p.y + 2 - d.y) < 22 * d.size) in_.add('a portal at ' + [d.x, d.z].map(Math.round));
+      if (i) step = Math.max(step, Math.abs(p.y - way[i - 1].p.y));
+    });
+    return { bad: [...in_], air: stops.slice(0, -2).filter(k => !way[k].firm).length, step };
+  });
+  check(!way.bad.length && !way.air && way.step < 5, 'its way is clear, without a jolt, and it waits on grass ' + JSON.stringify(way));
   // after it: it runs, and it does not lose a ship that only steers at it
   const chase = await page.evaluate(() => {
     const st = game.home.stray,
