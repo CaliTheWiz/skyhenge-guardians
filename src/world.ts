@@ -33,7 +33,7 @@ import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAP, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAPS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, onLap, riverA, riverB } from './layout';
 import { KIT, brush, kitMaterial } from './foxfire';
 import type {
   BoltLook,
@@ -595,7 +595,7 @@ export class WorldBuilder {
   opening = 1;
   /** Set to 1 when something huge falls through the clouds: tears a hole that stays open. */
   tear = 0;
-  /** Straight corridors through the canyon's rings: x, z, bearing, and the floor level inside. Nothing is built in them. */
+  /** Straight corridors along the canyon's rivers: x, z, bearing, and the floor level inside. Nothing is built in them. */
   readonly lanes: [x: number, z: number, yaw: number, level: number][] = [];
   readonly bed = new Float32Array(FLOOR.n * FLOOR.n);
   /** The island being built, so the ruin kit knows which surface it stands on. Null means the canyon floor. */
@@ -809,7 +809,8 @@ export class WorldBuilder {
     let h = this.floor(x, z);
     if (this.cave?.has(z)) return h;
     const rock = this.peak.height(x, z);
-    if (rock > h && y > rock - 3) h = rock;
+    // where the mountain bulges out over its foot, the height read between the two is in the open air, so there has to be rock just under it
+    if (rock > h && y > rock - 3 && this.peak.gap(x, rock - 1, z) < 2.5) h = rock;
     for (const isl of this.land) {
       const dx = x - isl.x,
         dz = z - isl.z,
@@ -946,9 +947,9 @@ export class WorldBuilder {
 
   planLanes() {
     const step = 4;
-    for (const z of RIVER_RINGS.a)
+    for (const z of RUNS.a)
       this.lanes.push([riverA(z), z, Math.atan2(riverA(z + step) - riverA(z - step), step * 2), FLOOR.river]);
-    for (const x of RIVER_RINGS.b)
+    for (const x of RUNS.b)
       this.lanes.push([x, riverB(x), Math.atan2(step * 2, riverB(x + step) - riverB(x - step)), FLOOR.river]);
   }
   /** 1 inside a lane, falling to 0 a few metres outside it. `pad` widens it. */
@@ -1816,24 +1817,22 @@ export class WorldBuilder {
     return ring;
   }
   planRings() {
-    for (const [i, j] of LAP) {
+    for (const lap of LAPS)
+      lap.y.forEach((_, i) => {
+        const [a, x, y, z] = onLap(lap, i);
+        this.addRing(x, y, z, -a, 7.4);
+      });
+    for (const [i, j] of SPANS) {
       const a = this.islands[i],
         b = this.islands[j],
         dx = b.x - a.x,
         dz = b.z - a.z,
         L = len(dx, dz),
-        t = Math.atan2(dz, dx);
-      // the first island is inside the volcano, whose flank is where the gap begins, and what hangs there is flown through going round
-      const round = !i || !j,
-        ra = i ? this.radiusAt(a, t) : FLANK,
-        rb = j ? this.radiusAt(b, t + Math.PI) : FLANK,
-        m = (ra + (L - rb)) / 2 / L,
-        x = a.x + dx * m,
-        z = a.z + dz * m;
+        t = Math.atan2(dz, dx),
+        m = (this.radiusAt(a, t) + (L - this.radiusAt(b, t + Math.PI))) / 2 / L;
       // between islands at very different heights it rides higher, so the line through it clears the upper one
-      this.addRing(x, lerp(a.base, b.base, 0.5) + 6 + Math.max(0, Math.abs(a.base - b.base) - 14), z, Math.atan2(dx, dz) + (round ? Math.PI / 2 : 0), 7.4);
+      this.addRing(a.x + dx * m, lerp(a.base, b.base, 0.5) + 6 + Math.max(0, Math.abs(a.base - b.base) - 14), a.z + dz * m, Math.atan2(dx, dz), 7.4);
     }
-    for (const [x, z, yaw, level] of this.lanes) if (level === FLOOR.river) this.addRing(x, CFG.lavaY + 15, z, yaw, 7.4);
     this.gateRing = this.addRing(SUN_GATE.x, SUN_GATE.y, SUN_GATE.z, 0, 18, true);
   }
   planHazards() {

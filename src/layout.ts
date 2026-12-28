@@ -61,18 +61,23 @@ export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } 
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
-/** The speed rings between islands: one lap round the volcano, each in sight of the last, and two between the crystals in the sky. A ring means
-    something when it leads to the next one, and every pair of islands with a ring of its own was only a sky full of them. */
-export const LAP: readonly (readonly [number, number])[] = [
-  [1, 3],
-  [3, 5],
-  [5, 7],
-  [7, 8],
-  [6, 8],
-  [4, 6],
-  [2, 4],
-  [1, 2],
-  // sky
+/** The speed rings: two laps round the volcano, one over the clouds and one under them. Each is a true circle round the middle of the mountain
+    with every ring facing exactly along it, evenly spaced, so that whoever keeps turning at the same rate meets them all, and each is in sight
+    of the last. `r` is how far out the circle is, `first` the angle of its first ring, and `y` the height of each, going round. The upper one
+    runs in the open air between the mountain and the islands, and rises and falls as they do; the lower one over open lava between the
+    mountain's foot and the shelves, with the volcano's door between two rings. `npm test -- rings` flies both. */
+export const LAPS: readonly { r: number; first: number; y: readonly number[] }[] = [
+  { r: 150, first: 1.17, y: [8, 26, 50, 48, 32, 46, 46, 34] },
+  { r: 132, first: 1.43 + Math.PI / 8, y: [-94, -94, -94, -94, -94, -94, -94, -94] },
+];
+/** Where ring `i` of a lap stands, round the middle of the volcano: its angle, x, y and z. */
+export const onLap = ({ r, first, y }: (typeof LAPS)[number], i: number) => {
+  const n = i % y.length,
+    a = first + (n / y.length) * Math.PI * 2;
+  return [a, ISLANDS[0][0] + Math.cos(a) * r, y[n], ISLANDS[0][1] + Math.sin(a) * r] as const;
+};
+/** Two more rings, each between a pair of islands in the sky with crystals on them. */
+export const SPANS: readonly (readonly [number, number])[] = [
   [10, 13],
   [13, 12],
 ];
@@ -133,8 +138,8 @@ export const ROOSTS: readonly (readonly [x: number, z: number, r: number, tall: 
   [-128, -214, 25, 14],
   [146, -186, 25, 13],
 ];
-/** Rings over the rivers, each turned to face along the flow: distance along river A (z) or river B (x). */
-export const RIVER_RINGS = { a: [186, 118, -190], b: [-205, 196] };
+/** Stretches of the rivers that are kept clear to fly along: distance along river A (z) or river B (x). */
+export const RUNS = { a: [186, 118, -190], b: [-205, 196] };
 /** Where a run begins: over the southern end of river A. */
 export const START_Z = 236;
 /** The open lava in front of the tunnel's mouth where the dragon first shows itself, in chains. */
