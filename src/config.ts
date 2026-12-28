@@ -673,7 +673,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     surge: 4.5,
     coast: 6,
     ways: [1, 1, 1],
-    glow: [2.9, 0.95, 1.15],
+    glow: [2.35, 2.05, 2.5],
     hue: '255 146 158',
     cruise: 50,
     boost: 82,
