@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CFG, clamp, lerp, rand } from './config';
 import { judge } from './course';
-import { PORCH, PORTALS, WAY_OUT } from './layout';
+import { LAIRS, PORCH, PORTALS, WAY_OUT } from './layout';
 import { PEAK } from './peak';
 import type { Top } from './crags';
 import type { Collider } from './types';
@@ -26,12 +26,6 @@ type Tail = { end: End; line: THREE.Vector3[] };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _p = V(),
-  /** Level places on the islands with nothing standing on them, big enough to lie down on, and clear of every portal: x, z. */
-  LEDGES = [
-    [-3, 161],
-    [104, -180],
-    [150, -116],
-  ] as const,
   /** The middle of the gongs, and the tower of ships. */
   GONGS = V(104, 62, -138),
   SHIPS = V(-138, 44, 104),
@@ -51,7 +45,7 @@ export class DragonDay {
   readonly ledges: Top[];
 
   constructor(private readonly world: WorldBuilder) {
-    this.ledges = LEDGES.map(([x, z]) => {
+    this.ledges = LAIRS.map(([x, z]) => {
       const isl = world.islands.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)),
         top = world.ground(x, z, isl.base + isl.rise + 8);
       return { c: { x, z, r: 18.5, top, low: top - 9, nm: 0, mono: false }, broad: true, sides: [] };
@@ -127,7 +121,7 @@ export class DragonDay {
         if (i === this.rested || Math.hypot(top.c.x - you.x, top.c.z - you.z) < 75) return; // it doesn't come down on top of you
         for (let k = 0; k < 8; k++) {
           const line: THREE.Vector3[] = [],
-            a = (k / 8) * Math.PI * 2 + rand(-0.3, 0.3);
+            a = LAIRS[i][2] + rand(-0.05, 0.05); // between the stones there is room for it one way round only
           arrive(top, way.set(Math.sin(a), 0, Math.cos(a)), line);
           out.push({ end: { kind: 'top', top }, line });
         }
