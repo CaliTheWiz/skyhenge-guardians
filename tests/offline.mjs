@@ -18,7 +18,7 @@ export default async ({ browser }) => {
   // wait for the worker to finish storing everything the page needs
   await page.waitForFunction(async () => {
     const c = await caches.open('skyhenge-guardians'),
-      need = [...document.querySelectorAll('script[src],link[rel="stylesheet"]')].map(e => e.src || e.href);
+      need = [...document.querySelectorAll('script[src],link[rel="stylesheet"],link[rel="prefetch"]')].map(e => e.src || e.href);
     return (await Promise.all(need.map(u => c.match(u)))).every(Boolean);
   });
   site.hide.add(site.base);
@@ -29,5 +29,7 @@ export default async ({ browser }) => {
   await page.goto(site.url + '?offline');
   await opens();
   check(true, 'opens with no connection');
+  const desert = await page.evaluate(() => import(document.querySelector('link[rel="prefetch"]').href).then(m => Object.keys(m).join(), e => e.message));
+  check(desert === 'Sandhenge', 'and has the desert too, which is loaded only on the way there: ' + desert);
   await context.close();
 };

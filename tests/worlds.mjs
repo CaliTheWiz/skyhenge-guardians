@@ -106,15 +106,15 @@ export default async ({ browser, url }) => {
       check(out.near && out.stage === 'home' && !out.sand && !out.seen && out.run && out.whole, 'home is out of the same portal, with the run left in Skyhenge still there ' + JSON.stringify(out));
       await shot(page, 'worlds-home');
       // only the scorpion again, from the pause screen: that wins, but sets no time
-      const again = await page.evaluate(() => {
-        game.goSand(true);
-        game.sand.state = 'chase';
-        game.pause();
-        const said = document.getElementById('pauseSay').textContent;
-        document.getElementById('again1').click();
-        return { said, state: game.sand.state, carried: game.carried };
-      });
-      check(/starts the chase again/.test(again.said) && again.carried, 'starting the chase again counts as going on ' + JSON.stringify(again));
+      await page.evaluate(() => (game.goSand(true), (game.sand.state = 'chase')));
+      await page.waitForTimeout(400); // the browser gives the mouse back in its own time
+      await page.evaluate(() => game.state === 'PAUSED' || game.pause());
+      await page.waitForTimeout(400);
+      const said1 = await say(page, 'pauseSay');
+      await page.click('#again1');
+      await page.waitForTimeout(400);
+      const again = await page.evaluate(said => ({ said, state: game.sand.state, carried: game.carried, on: game.state }), said1);
+      check(/starts the chase again/.test(again.said) && again.carried && again.on === 'PLAYING', 'starting the chase again counts as going on ' + JSON.stringify(again));
       await page.evaluate(t => { game.progress.won.times.sandhenge = t; }, 999);
       await slay(page);
       await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });

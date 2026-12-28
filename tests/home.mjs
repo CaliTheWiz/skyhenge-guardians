@@ -99,7 +99,7 @@ export default async ({ browser, url }) => {
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
-    check(s.off && /^Locked. It is won in a world that is not open yet/.test(await page.textContent('#goSay')), 'a locked ship whose world is not there says so');
+    check(s.off && /^Locked. Its world is not open yet/.test(await page.textContent('#goSay')), 'a locked ship whose world is not there says so');
     await page.click('#ships [data-k="dragonfly"]');
     check(/^Locked. Beat the Void Scorpion/.test(await page.textContent('#goSay')), 'and one that can be won says how');
     await page.keyboard.press('Enter');
