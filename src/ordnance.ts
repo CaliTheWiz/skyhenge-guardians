@@ -2,7 +2,7 @@
    The energy bombs: what they look like and how they move. The rules live in GameManager, and the charges that refill them
    are in pickups.ts. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, rand, smooth, wider } from './config';
+import { CFG, PLANE, TAU, clamp, rand, smooth, wider } from './config';
 import { BlackHole, LittleSun } from './heavens';
 import { Foxfire, brush } from './foxfire';
 import { GreatFox } from './greatfox';
@@ -150,6 +150,7 @@ export class BombBay {
       p: new THREE.Vector3(),
       v: new THREE.Vector3(),
       t: null,
+      home: false,
       life: 0,
       age: 0,
       kind: 'siege',
@@ -218,7 +219,7 @@ export class BombBay {
     return m;
   }
   /** `n` is how many charges are in it. */
-  launch(from: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, kind: ChassisConfig['bomb'], n = 0) {
+  launch(from: THREE.Vector3, dir: THREE.Vector3, extra: number, target: Target | null, kind: ChassisConfig['bomb'], n = 0, home = false) {
     const b = this.bombs.claim();
     b.n = n;
     for (const m of b.moons) m.visible = false;
@@ -231,7 +232,8 @@ export class BombBay {
     b.most = this.up('seam') + CFG.seamMore * n;
     b.along.copy(dir);
     b.t = target;
-    b.life = CFG.bombLife;
+    b.home = home;
+    b.life = home ? PLANE.chase : CFG.bombLife;
     b.age = 0;
     b.core.visible = false; // `update` shows what this kind is made of
     if (b.rock) b.rock.mesh.visible = false;
@@ -364,7 +366,7 @@ export class BombBay {
     if (b.t && b.t.alive) {
       const sp = b.v.length();
       _to.copy(b.t.pos).sub(b.p).normalize().multiplyScalar(sp);
-      b.v.lerp(_to, 1 - Math.exp(-3.5 * dt)).setLength(sp);
+      b.v.lerp(_to, 1 - Math.exp(-(b.home ? 5 + b.age * 16 : 3.5) * dt)).setLength(sp); // locked on, it bends harder the longer it flies, so it can't circle
     }
     b.p.addScaledVector(b.v, dt);
   }

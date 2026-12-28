@@ -127,7 +127,9 @@ export class PadController {
   /** Folds the sticks and triggers into this frame's input and swings the view. */
   merge(inp: FlightInput, dt: number) {
     if (!this.on) return;
-    inp.lift ||= (this.held(B.a) ? 1 : 0) - (this.held(B.b) ? 1 : 0);
+    const up = (this.held(B.a) ? 1 : 0) - (this.held(B.b) ? 1 : 0);
+    if (this.game.helm.plane) this.game.helm.nudge(up, dt);
+    else inp.lift ||= up;
     inp.boost ||= this.held(B.lt);
     inp.fire ||= this.held(B.rt);
     drive(this.game, inp, { fly: this.fly, aim: this.aim, swing: this.swing, fire: this.held(B.rt), dead: 0 }, dt);
@@ -196,6 +198,7 @@ export class PadController {
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
     if (hit(B.rb)) g.holdBomb();
     if (hit(B.y) || hit(B.rs)) g.faceNext();
+    if (hit(B.view)) g.skipTunnel();
     if (hit(B.menu)) {
       this.use();
       g.pause();

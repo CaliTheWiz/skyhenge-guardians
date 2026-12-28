@@ -108,6 +108,40 @@ export const FLIGHT = {
   plunge: 0.9, // seconds for its boost to reach full speed
   bend: 0.4, // how much the stick still counts while it plunges at the crosshair
 };
+/** The Plane controls: the left stick turns the ship, a lever sets its speed. What each ship makes of a turn is its own. */
+export const PLANE = {
+  catch: 0.07, // share of the lever at either end that counts as that end
+  lever: 1.1, // share of the lever a second that a key or a button moves it
+  glance: 0.42, // how far the right thumb can turn the view off the way the ship flies before the ship comes round too, in radians
+  rest: 0.3, // seconds after aiming before the view starts to come back
+  back: 3.6, // and how quickly it does, per second
+  still: 9, // slower than this with the lever down is a hover, in metres a second
+  hold: 0.72, // turning softens to this share with something in your sights
+  boosting: 0.8, // and to this while boosting
+  calm: 0.6, // seconds with nothing touched before a nose that is nearly level comes level
+  level: 0.13, // how near that is, in radians
+  flick: 0.25, // seconds a dodge still counts if the ship isn't ready for it at once
+  swipe: 34, // px a thumb has to cover for a swipe...
+  swift: 0.28, // ...and the seconds it has to do it in. Any slower is looking round
+  again: 0.55, // how long a dodge takes to come back, against the Space move of Classic
+  fade: 6.4, // how fast the push of a dodge dies away, per second
+  charge: 0.45, // seconds with a target near the crosshair for a held bomb to lock on
+  cone: 0.13, // how near, in radians
+  reach: 135, // how far away it can be, in metres
+  slip: 0.85, // how far off the crosshair a locked target can get before it is lost, in radians
+  chase: 3.2, // seconds a locked bomb goes after its target
+  // turn and rise: radians a second with the stick right over. quick: how soon it answers, per second. slide: how much it also
+  // moves the way it turns. hop: how hard a dodge throws it. bank: how far it tips over
+  ships: {
+    interceptor: { turn: 1.9, rise: 1.5, quick: 9, slide: 0, hop: 72, bank: 0.6, tip: 'turns hard and never slides' },
+    vanguard: { turn: 1.2, rise: 1, quick: 3, slide: 0, hop: 50, bank: 0.5, tip: 'slow to turn, and skids wide' },
+    phantom: { turn: 1.75, rise: 1.4, quick: 6.5, slide: 0, hop: 0, bank: 0.55, tip: 'drifts wide through every turn' },
+    orrery: { turn: 1.5, rise: 1.25, quick: 4.5, slide: 0.55, hop: 46, bank: 0.45, tip: 'swings into turns, faster when straight' },
+    dragonfly: { turn: 2.4, rise: 1.9, quick: 16, slide: 0.2, hop: 84, bank: 0.42, tip: 'turns and stops on the spot' },
+    needle: { turn: 2, rise: 1.6, quick: 22, slide: 0.6, hop: 62, bank: 0.48, tip: 'jumps to the inside of a turn' },
+    shard: { turn: 1.75, rise: 1.45, quick: 8, slide: 0, hop: 60, bank: 0.55, tip: 'gathers speed. Lever down snaps it shut' },
+  } satisfies Record<ChassisId, { turn: number; rise: number; quick: number; slide: number; hop: number; bank: number; tip: string }>,
+};
 /** Turning to face the next target: a double tap on the right, or T. */
 export const FACE = {
   turn: 9, // how eagerly the view swings round, per second
@@ -184,7 +218,7 @@ export const CFG = {
   hover: 2.3,
   seaY: -32, // the cloud layer, which you can fly straight through
   lavaY: -128,
-  // lava is too hot to skim. The speed rings over the rivers hang with their lowest edge 7.6 m up, clear of where it burns
+  // lava is too hot to skim. The speed rings round the foot of the volcano hang well clear of where it burns
   lavaWarn: 12, // metres over the lava where its heat starts to show
   lavaBurn: 5.5, // and where it burns
   lavaHurt: 8, // hull lost to each burn

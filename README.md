@@ -50,6 +50,12 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 In menus the D-pad or left stick moves, A selects and B goes back. Where you pick a ship, LB and RB change it and the right stick
 spins it.
 
+## Two sets of controls
+
+Classic is what the game starts with. Plane is there for anyone who would rather steer: choose it on the main menu under Control style, on the pause screen, or in Settings under Controls. With Plane the left stick steers like an aircraft and a lever sets the speed, down being
+a hover. Swipe on the right to dodge that way, and hold a bomb on an enemy to lock on. With keys, W and S move the lever, the arrows and the mouse steer, and Space with
+an arrow dodges. With a controller, A and B move the lever, and LB with the left stick dodges.
+
 ## If it stutters
 
 Pause and set Graphics to Low. It is also in Settings on the main menu. Auto, which is what you start with,
@@ -114,6 +120,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
+| `src/helm.ts` | The Plane controls: turning, the speed lever, looking aside and dodging |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |

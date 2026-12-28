@@ -71,6 +71,9 @@ import { STATE, StateMachine, VIEW } from './state';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type { Look, Setting } from './config';
+import { PLANE } from './config';
+import { HELMS, Helm } from './helm';
+import type { HelmKind } from './helm';
 import type {
   Bolt,
   FlightInput,
@@ -460,6 +463,10 @@ export class GameManager {
   ship: ChassisId;
   keys: Set<string>;
   inp: FlightInput;
+  /** The Plane controls. Off, unless they were chosen. */
+  helm: Helm;
+  /** What a held bomb is locking on to, how far it has got, 0 to 1, and whether it has: the Plane controls only. */
+  readonly quarry: { t: Target | null; k: number; on: boolean } = { t: null, k: 0, on: false };
   mouse: boolean;
   /** Cursor position from the middle of the window, -1 to 1. Steers the view when the browser won't capture the mouse. */
   readonly cursor = { x: 0, y: 0 };
@@ -524,6 +531,8 @@ export class GameManager {
   bombBuffer = 0;
   /** The bomb is being aimed: it goes when the button is let go. */
   bombHeld = false;
+  /** Plane controls: how many of the things worth saying about them have been said. */
+  private planeSaid = 0;
   greeted = false;
   /** What is hitting things right now came out of a bomb. */
   private bombing = false;
@@ -895,7 +904,8 @@ export class GameManager {
     this.hud = this.makeHud();
     this.ship = saveCard(saveSlot()).ship ?? 'interceptor';
     this.keys = new Set();
-    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false };
+    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false, plane: false };
+    this.helm = new Helm(this);
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
     this.ripple = { p: new THREE.Vector3(), t: 9, k: 0 };
@@ -913,6 +923,7 @@ export class GameManager {
       aim: getEl('aim'),
       fire: getEl('btnFire'),
       bomb: getEl('btnBomb'),
+      lever: getEl('lever'),
       toggle: getEl('btnTouch'),
     });
     this.pad = new PadController(this);
@@ -928,6 +939,7 @@ export class GameManager {
     });
     this.menu = new Menu(this);
     this.setGraphics(this.graphics);
+    this.setHelm(this.helm.kind);
     this.touchModeChanged();
     this.pick(this.ship, true);
     this.berth();
@@ -1319,7 +1331,19 @@ export class GameManager {
     this.graphics = k;
     this.locked = false; // on auto, start from the top and look again
     this.setQuality(0);
-    for (const e of document.querySelectorAll<HTMLElement>('.gfx button')) e.setAttribute('aria-checked', String(e.dataset.k === k));
+    for (const e of document.querySelectorAll<HTMLElement>('.gfx:not(.helm) button')) e.setAttribute('aria-checked', String(e.dataset.k === k));
+  }
+  /** Which set of controls is in use. */
+  setHelm(k: HelmKind) {
+    this.helm.set(k);
+    document.body.classList.toggle('plane', this.helm.plane);
+    for (const e of document.querySelectorAll<HTMLElement>('.helm button')) e.setAttribute('aria-checked', String(e.dataset.k === k));
+    getEl('styleNow').textContent = this.helm.plane ? 'Plane' : 'Classic';
+    // the lists of controls say what is different: data-plane holds the words for Plane, and data-was keeps the others
+    for (const e of document.querySelectorAll<HTMLElement>('[data-plane]')) {
+      e.dataset.was ??= e.textContent!;
+      e.textContent = this.helm.plane ? e.dataset.plane! : e.dataset.was;
+    }
   }
 
   /* ---- input ---- */
@@ -1353,6 +1377,10 @@ export class GameManager {
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF') this.holdBomb();
       if (e.code === 'KeyT') this.faceNext();
+      if (e.code === 'Enter' && !btn && this.fsm.inControl && this.skippable) {
+        e.preventDefault(); // or the button that has the focus next is pressed as well
+        this.skipTunnel();
+      }
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.forge.up) this.closeForge();
@@ -1439,6 +1467,7 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
+    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
       const v = Number(localStorage.getItem('skyhenge-look'));
@@ -1470,7 +1499,17 @@ export class GameManager {
       });
     }
     this.bindVolume();
-    for (const e of document.querySelectorAll<HTMLElement>('.gfx button'))
+    for (const e of document.querySelectorAll<HTMLElement>('.helm button'))
+      this.listenTo(e, 'click', () => {
+        const k = HELMS.find(v => v === e.dataset.k);
+        if (!k || k === this.helm.kind) return;
+        this.setHelm(k);
+        if (this.below) this.tunnel.word(this);
+        if (this.state === STATE.TITLE || this.below) return;
+        this.hud.toast(this.firstWords());
+        this.tipT = 0.5; // what this ship makes of them follows
+      });
+    for (const e of document.querySelectorAll<HTMLElement>('.gfx:not(.helm) button'))
       this.listenTo(e, 'click', () => {
         const k = SETTINGS.find(v => v === e.dataset.k);
         if (!k) return;
@@ -1602,10 +1641,18 @@ export class GameManager {
         -Math.sign(y) * smooth(LOOK.edge + 0.1, 1, Math.abs(y)) * turn * 0.6,
       );
     }
+    const { helm } = this;
+    if (helm.plane) {
+      // A and D bank, the arrows bank and pitch, W and S move the lever; the mouse still points the nose
+      helm.stick.set(-i.steer, on('ArrowUp', 'ArrowUp') - on('ArrowDown', 'ArrowDown'));
+      helm.nudge(on('KeyW', 'KeyW') - on('KeyS', 'KeyS'), dt);
+    }
     this.touch.merge(i, dt);
     this.pad.merge(i, dt);
     if (!this.tunnel.may('boost')) i.boost = false;
     this.swing(dt);
+    if (helm.plane) return helm.fly(i, dt);
+    i.plane = false;
     i.yaw = this.rig.yaw;
     i.pitch = this.rig.pitch;
   }
@@ -1656,7 +1703,7 @@ export class GameManager {
     rig.pitch += clamp(ep * share, -most, most);
     f.t -= dt;
     // a thumb that slides to aim takes the view back
-    if (f.t <= 0 || (Math.abs(ey) < FACE.done && Math.abs(ep) < FACE.done) || Math.max(this.touch.aim.tilt.length(), this.pad.on ? this.pad.aim.length() : 0) > 0.4)
+    if (f.t <= 0 || (Math.abs(ey) < FACE.done && Math.abs(ep) < FACE.done) || Math.max(this.touch.aim.tilt.length(), this.pad.on ? this.pad.aim.length() : 0, this.helm.plane ? this.helm.stick.length() : 0) > 0.4)
       f.at = null;
   }
 
@@ -1668,6 +1715,7 @@ export class GameManager {
     this.skinOn = skin;
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
+    this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
     this.bay.wild = k === 'shard' && skin === 'relic';
     if (this.bay.wild) {
       this.ahead(this.bay.tame(this.scene).root);
@@ -1682,7 +1730,7 @@ export class GameManager {
     this.dress(this.locker.of(k), true);
     this.fit();
     const st = CHASSIS_CONFIGS[k];
-    document.documentElement.style.setProperty('--tint', st.hue); // everything about the ship takes its colour
+    document.documentElement.style.setProperty('--tint', this.phase === STATE.TITLE && this.menu?.hides(k) ? 'var(--soft)' : st.hue); // everything about the ship takes its colour
     getEl('bombName').textContent = getEl('bombTap').textContent = st.bombName;
     getEl('trickName').textContent = getEl('trickTap').textContent = st.trickName;
     getEl('trick')
@@ -1801,6 +1849,7 @@ export class GameManager {
   /** `stay`: the Dragon goes on with its day. */
   reset(stay = false) {
     this.home.close();
+    this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
     this.going = this.drill = null;
@@ -1853,6 +1902,8 @@ export class GameManager {
     this.stand.reset();
     this.hitstop = 0;
     this.rollBuffer = 0;
+    this.helm.reset();
+    this.quarry.t = null;
     this.acc = 0;
     this.pulse = 0;
     this.scale = 1;
@@ -1973,14 +2024,46 @@ export class GameManager {
       if (this.tipT) this.tipT = Math.max(this.tipT, 3.2);
     } else if (!this.greeted && !kept && !deep) {
       this.greeted = true;
-      this.hud.toast(
-        this.pad.on
-          ? 'Left stick flies, right stick turns. *Hold RT* to fire'
-          : this.touch.on
-            ? 'Left stick flies, right stick turns. *Hold FIRE* to shoot'
-            : 'You fly where you look. *Fly through rings* for speed',
-      );
+      this.hud.toast(this.firstWords());
     }
+  }
+  /** How to get going, for whatever the player is holding. */
+  private firstWords() {
+    const { pad, touch } = this;
+    if (this.helm.plane)
+      return pad.on
+        ? 'Left stick steers. *Hold A* to speed up, B to slow down'
+        : touch.on
+          ? 'Left stick steers. *Push the lever up* to fly, down to hover'
+          : 'Mouse or arrows steer. *Hold W* to speed up, S to slow down';
+    return pad.on
+      ? 'Left stick flies, right stick turns. *Hold RT* to fire'
+      : touch.on
+        ? 'Left stick flies, right stick turns. *Hold FIRE* to shoot'
+        : 'You fly where you look. *Fly through rings* for speed';
+  }
+  /** What sets this ship apart to fly. */
+  private shipWords() {
+    const { st, kind } = this.skiff;
+    if (!this.helm.plane) return st.tip[this.touch.on || this.pad.on ? 0 : 1];
+    return `${st.name}: ${PLANE.ships[kind].tip}`;
+  }
+  /** Plane controls: what every ship can do with them, said once each, after the first ship's own words. */
+  private nextTip() {
+    const { helm, touch, pad } = this,
+      say = this.planeSaid++;
+    if (!helm.plane || say > 2) {
+      this.planeSaid = 3;
+      return this.hud.toast(this.shipWords());
+    }
+    this.hud.toast(
+      say === 0
+        ? this.shipWords()
+        : say === 1
+          ? pad.on ? '*LB with the left stick* dodges that way' : touch.on ? '*Swipe on the right* to dodge that way' : '*Space with an arrow key* dodges that way'
+          : `*Hold ${pad.on ? 'RB' : touch.on ? 'the bomb button' : 'F'}* on an enemy to lock on, let go to throw`,
+    );
+    if (say < 2) this.tipT = 1; // the next one, once this has been read
   }
   /** Skyhenge itself, once it has been won back: no clock, no score, and nothing can hurt you. */
   goHome() {
@@ -2002,6 +2085,7 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     if (!this.keeper.settled) this.keeper.settle();
+    this.keeper.rouse();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2119,14 +2203,14 @@ export class GameManager {
         by = LEVELS.find(l => l.wins === s.ship)?.id;
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : by ? `The ${name} is won in ${title(by)}` : `The ${name} is not won yet`;
+      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is not won yet';
     }
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
   private unwon(k: ChassisId) {
-    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win ${CHASSIS_CONFIGS[k].relic}`;
+    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win its skin`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -2149,7 +2233,7 @@ export class GameManager {
         f = this.rig.aim;
       this.fx.spark(p.x + f.x * 7 * end + Math.cos(a) * 3.2, p.y + Math.sin(a) * 3.2, p.z + f.z * 7 * end, this.skiff.vel.x - f.x * 24 * end, this.skiff.vel.y, this.skiff.vel.z - f.z * 24 * end, 0.32, 0.13, r + 0.5, g + 0.5, b + 0.5, 0, 0);
     }
-    this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
+    this.hud.toast(this.shipWords());
   }
   /** Through the place of the ship you are in: the stone breaks off it and its creature is underneath, or it closes up again. */
   private reskin() {
@@ -2244,10 +2328,22 @@ export class GameManager {
     this.menu.turn('options');
     this.menu.open('settings', getEl('learn'));
   }
+  /** The tutorial can be left at any time. It counts as done, and the next thing is what would have come after it. */
+  get skippable() {
+    return this.below && this.tunnel.t > 1; // not on the press that began it
+  }
+  skipTunnel() {
+    if (!this.skippable || (!this.fsm.inControl && !this.fsm.is(STATE.PAUSED))) return;
+    if (this.drill) return this.drillOver();
+    keepTunnel();
+    getEl('dark').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+    this.start();
+  }
   /** What the screen shows of a run is hidden while there is none yet. */
   private belowSigns() {
     document.body.classList.toggle('below', this.below || !!this.drill);
     if (!this.below) this.hud.hold('');
+    document.body.classList.toggle('skips', this.skippable);
     this.lessonSigns();
   }
   /** The buttons whose lesson is still to come are there, but unlit. */
@@ -2262,6 +2358,7 @@ export class GameManager {
     if (!c.on) return;
     c.update(dt, this);
     this.lessonSigns();
+    document.body.classList.toggle('skips', this.skippable);
     if (c.nod) {
       this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + c.nod, LOOK.down, LOOK.up);
       c.nod = 0;
@@ -2293,6 +2390,7 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
+    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
     getEl('pauseSay').textContent = this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
@@ -3210,6 +3308,11 @@ export class GameManager {
   }
   /** The Space move, whenever there is one in hand. */
   freeRoll() {
+    const { stick, plane } = this.helm,
+      { x, y } = stick,
+      L = len(x, y);
+    // with the Plane controls the left stick, or the keys that stand in for it, say which way to dodge
+    if (plane && !this.touch.on && L > 0.5) return this.fsm.inControl && this.skiff.trick(x < 0 ? 1 : -1, this.inp, { x: x / L, y: y / L });
     return this.fsm.inControl && this.skiff.trick(this.lean, this.inp);
   }
   /** The same, but only if something is about to hit: lets the thumb button share boost and the Space move. */
@@ -4051,6 +4154,49 @@ export class GameManager {
     if (this.bombHeld && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
     this.bombHeld = false;
   }
+  /** A bomb held near something for a moment locks on to it, and then the crosshair is free to look elsewhere. Holding it on something
+      else moves the lock. It lasts until the bomb is thrown, or the target is gone, too far off or well out of view. */
+  private hunt(dt: number) {
+    const q = this.quarry,
+      drop = () => {
+        q.t = null;
+        q.k = 0;
+        q.on = false;
+      };
+    if (this.bombBuffer > 0) return; // about to be thrown
+    if (!this.bombHeld || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return drop();
+    const F = this.rig.sight(),
+      from = this.rig.eye,
+      off = (c: Target) => {
+        const d = _aim.copy(c.pos).sub(from).length();
+        return { d, a: Math.acos(clamp(_aim.dot(F) / d, -1, 1)) };
+      };
+    let near: Target | null = null,
+      least = 1e9;
+    for (const c of this.targets) {
+      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
+      const { d, a } = off(c),
+        size = (c.kind === 'core' ? 13 : c.kind === 'fox' ? 8 : 5) / d;
+      if (d > PLANE.reach || d < 6 || a > PLANE.cone + size || a - size >= least || !this.world.sight(this.skiff.pos, c.pos)) continue;
+      near = c;
+      least = a - size;
+    }
+    if (q.t) {
+      const { d, a } = off(q.t);
+      if (!q.t.alive || d > PLANE.reach * 1.2 || a > PLANE.slip) drop();
+      else if (q.on && (!near || near === q.t || least > 0.04 || a < PLANE.cone)) return;
+    }
+    if (near !== q.t) {
+      drop();
+      q.t = near;
+    }
+    if (!near) return;
+    q.k = Math.min(1, q.k + dt / PLANE.charge);
+    if (q.k === 1 && !q.on) {
+      q.on = true;
+      this.audio.locked();
+    }
+  }
   /* energy bomb: free on a cooldown. A throw takes every stored charge with it, each making it bigger, and with a charge in
      store there is no need to wait */
   bomb() {
@@ -4070,7 +4216,11 @@ export class GameManager {
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
-    this.bay.launch(_nose, _aim, Math.max(0, s.fwd), this.lock, s.st.bomb, n);
+    const q = this.quarry;
+    this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
+    q.t = null;
+    q.k = 0;
+    q.on = false;
     const [r, g, b] = BOMBS[s.st.bomb].spark,
       kind = s.st.bomb,
       { x, y, z } = _nose;
@@ -4116,7 +4266,7 @@ export class GameManager {
         continue;
       }
       const { x, y, z } = b.p;
-      let hit = b.life <= 0 || (b.kind === 'sun' && b.age > 0.9) || w.solid(x, y - 0.8, z) || w.inGate(x, y, z, 0.6);
+      let hit = b.life <= 0 || (b.kind === 'sun' && b.age > 0.9 && !(b.home && b.t?.alive)) || w.solid(x, y - 0.8, z) || w.inGate(x, y, z, 0.6);
       if (!hit)
         for (const c of this.targets)
           if (c.alive && c.pos.distanceToSquared(b.p) < (Math.sqrt(reachOf(c)) + 1) ** 2) {
@@ -4223,7 +4373,8 @@ export class GameManager {
       prey = this.targets
         .filter(c => c.alive && c.pos.distanceTo(b.p) < 120 && _v1.copy(c.pos).sub(b.p).normalize().dot(dir) > -0.2)
         .sort((p, q) => p.pos.distanceTo(b.p) - q.pos.distanceTo(b.p));
-    if (this.lock?.alive) prey.unshift(this.lock);
+    if (b.home && b.t?.alive) prey.splice(0, prey.length, b.t); // locked on, they all go for the one
+    else if (this.lock?.alive) prey.unshift(this.lock);
     const row = this.up('flock'),
       all = row + CFG.missilesMore * b.n,
       apart = Math.min(prey.length, 5 + b.n * 2);
@@ -4882,7 +5033,7 @@ export class GameManager {
       this.readInput(dt);
       if (!this.below && this.tipT > 0 && (this.tipT -= dt) <= 0) {
         if (this.elapsed < this.toastT) this.tipT = 0.4; // not over a message that is still being read
-        else this.hud.toast(s.st.tip[this.touch.on || this.pad.on ? 0 : 1]);
+        else this.nextTip();
       }
     } else {
       this.inp.steer = this.inp.lift = 0;
@@ -4890,6 +5041,7 @@ export class GameManager {
       this.inp.boost = false;
       this.inp.fire = this.bombHeld = false;
       this.inp.throttle = alive ? 1 : 0;
+      this.inp.plane = false;
     }
     if (playing) {
       if (!this.below) {
@@ -4922,6 +5074,11 @@ export class GameManager {
         this.rollBuffer -= h;
         if (playing && (this.touch.on ? this.tapRoll() : this.freeRoll())) this.rollBuffer = 0;
       }
+      const { flick } = this.helm;
+      if (flick.t > 0) {
+        flick.t -= h;
+        if (playing && s.trick(flick.x < 0 ? 1 : -1, this.inp, flick)) flick.t = 0;
+      }
       s.step(h, this.inp);
       if (alive) {
         this.contacts();
@@ -4938,7 +5095,7 @@ export class GameManager {
     if (s.veer) {
       // the Kestrel banked: the view goes round with the ship
       this.inp.yaw = wrapAngle(this.inp.yaw + s.veer);
-      if (playing) this.rig.yaw = this.inp.yaw;
+      if (playing) this.rig.yaw = this.helm.plane ? wrapAngle(this.rig.yaw + s.veer) : this.inp.yaw;
       s.veer = 0;
     }
     s.ahead = this.acc;
@@ -4998,6 +5155,7 @@ export class GameManager {
       if (playing && this.rig.still > 0.5) {
         // on the way up through it the view looks where the vent goes, until the player turns it
         const k = smooth(0.5, 1.2, this.rig.still);
+        this.helm.glance.set(0, 0);
         this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + peak.nod * k, LOOK.down, LOOK.up);
         this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + peak.bend * k);
       }
@@ -5007,6 +5165,7 @@ export class GameManager {
     if (!s.dead) s.pose(dt);
     if (playing) {
       this.aim();
+      if (this.helm.plane) this.hunt(dt);
       if (s.st.gun === 'lance') this.charge(dt);
       else if (s.st.gun === 'sun') this.sear(dt);
       else if (this.inp.fire) this.shoot();
@@ -5171,7 +5330,7 @@ export class GameManager {
 
   /* ---- HUD ---- */
   makeHud() {
-    let pips: HTMLElement[] = [];
+    let gems: SVGSVGElement[] = [];
     const el = {
         clock: getEl('clock'),
         score: getEl('points'),
@@ -5186,6 +5345,7 @@ export class GameManager {
         ch: getSvg('charge'),
         marker: getSvg('mark4'),
         level: getSvg('level'),
+        quarry: getSvg('quarry'),
         toast: getEl('toast'),
       },
       was: Partial<Record<string, number | boolean | string>> = {};
@@ -5193,6 +5353,7 @@ export class GameManager {
       seenY = NaN;
     // how each value reaches the page; runs only when the value changed
     const bossPips = getEl('bossPips').children,
+      levers = [getEl('lever'), getEl('thrust')],
       bombs = [getEl('bomb'), getEl('btnBomb')]; // the same gauge on the dash and on the thumb button
     const put = {
       t: (v: number) =>
@@ -5272,6 +5433,16 @@ export class GameManager {
       ov: (v: boolean) => el.pill.classList.toggle('over', v),
       fm: (v: number) => (el.meter.style.transform = `scaleX(${v / 40})`),
       lk: (v: boolean) => el.ret.classList.toggle('locked', v),
+      hv: (v: number) => {
+        for (const e of levers) {
+          e.style.setProperty('--v', String(v / 100));
+          e.classList.toggle('hover', !v);
+        }
+      },
+      qk: (v: number) => {
+        el.quarry.classList.toggle('on', v > 0);
+        el.quarry.classList.toggle('sure', v > 1);
+      },
       // the level line: how far it sits below or above the crosshair, and its tilt, packed into one number
       lv: (v: number) => el.level.setAttribute('transform', `translate(0 ${Math.floor(v / 200) - 500}) rotate(${(v % 200) - 100} 32 32)`),
       c: (v: number) => {
@@ -5319,7 +5490,7 @@ export class GameManager {
     const self = this;
     return {
       pop(left: number) {
-        const e = pips[pips.length - 1 - left];
+        const e = gems[gems.length - 1 - left];
         if (!e) return;
         e.classList.remove('live');
         e.classList.add('pop');
@@ -5334,15 +5505,17 @@ export class GameManager {
           c.b.getAnimations().forEach(a => a.cancel());
         }
       },
-      /** One diamond per crystal in this half of the run. */
+      /** One shard per crystal in this half of the run. */
       count(n: number) {
-        pips = Array.from({ length: n }, () => {
-          const e = document.createElement('div');
-          e.className = 'pip live';
+        gems = Array.from({ length: n }, () => {
+          const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+            use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+          e.classList.add('gem', 'live');
+          use.setAttribute('href', '#gem');
+          e.append(use);
           return e;
         });
-        getEl('pipsL').replaceChildren(...pips.slice(0, Math.ceil(n / 2)));
-        getEl('pipsR').replaceChildren(...pips.slice(Math.ceil(n / 2)));
+        getEl('gems').replaceChildren(...gems);
       },
       /** Bomb key pressed with nothing to fire. */
       dry() {
@@ -5506,7 +5679,7 @@ export class GameManager {
           set('bs', w.stagger > 0);
         }
         set('bc', Math.round((1 - self.bombT / s.st.bombCool) * 60));
-        set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.st.trickCool) * 60));
+        set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.refit) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
         const ready = self.bombT <= 0 || self.charges > 0;
@@ -5523,6 +5696,13 @@ export class GameManager {
           el.ret.style.transform = `translate(${W / 2}px,${H / 2}px)`;
         }
         set('lk', !!T);
+        set('hv', self.helm.plane ? Math.round(self.helm.lever * 100) : 0);
+        const { t: prey, k: near, on: sure } = self.quarry;
+        set('qk', prey ? (sure ? 2 : 1) : 0);
+        if (prey) {
+          p.copy(prey.pos).project(cam);
+          el.quarry.style.transform = `translate(${((p.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-p.y * 0.5 + 0.5) * H).toFixed(1)}px) rotate(${((1 - near) * 60).toFixed(0)}deg) scale(${(2.2 - 1.2 * near).toFixed(2)})`;
+        }
         // a faint line beside the crosshair marks level: it sinks as you look up and climbs as you look down, further the
         // steeper the view, so a glance says which way up you are even with no skyline in sight
         const most = Math.min(H * 0.11, 60), // short of the messages above the crosshair

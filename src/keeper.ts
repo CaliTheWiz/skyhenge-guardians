@@ -37,6 +37,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _n = V(),
   _q = new THREE.Quaternion(),
   UP = V(0, 1, 0);
+/** Home, how long after you come it opens its wings and roars. */
+const ROAR = 2.2;
 /** How long it opens itself out before it goes, once it is free. */
 const AWAKE = 2.3;
 /** How far from where it went under it comes up again, at the least. */
@@ -44,7 +46,7 @@ const SWIM = 110;
 /** On its feet: half of how far its hips are behind its chest, how far up the ladder its chest is when it takes hold of a wall,
     how fast it walks, and how long it crouches before it springs off. */
 const HALF = 9.5,
-  HAUNCH = 6.5, // how far behind that its back legs hang, which go down when it rears
+  HAUNCH = 9, // how far behind that its back legs hang, which go down when it rears
   HOLD_AT = 26,
   WALK = 10,
   CROUCH = 0.95;
@@ -202,6 +204,9 @@ export class Gatekeeper {
   private doze = 0;
   /** How far it has lain down. It stays down with its head up when you come by. */
   private laid = 0;
+  /** On the volcano's shoulder, where its day begins; and how long ago you came home, or below 0 while it still waits for you. */
+  private perched = false;
+  private roused = -1;
   /** Which way round it curls up to sleep, and how far. */
   private curl = 0;
   private lazed = 0;
@@ -484,11 +489,37 @@ export class Gatekeeper {
     this.wet = this.wetHips = false;
     this.shy = 8;
     this.day.begin();
-    const { x, y, z, yaw } = this.day.start;
-    this.lay(x, y, z, Math.sin(yaw), 0, Math.cos(yaw));
-    this.speed = 30;
-    this.k.v.copy(flat(yaw, _a)).multiplyScalar(30);
-    this.set('soar');
+    // it waits on the volcano's shoulder, which is where you find it behind the menu too
+    const { perch, yaw } = this.day,
+      { x, z, top } = perch.c;
+    this.lay(x + Math.sin(yaw) * HALF, top + STAND, z + Math.cos(yaw) * HALF, Math.sin(yaw), 0, Math.cos(yaw));
+    this.k.hipsAt.set(x - Math.sin(yaw) * HALF, top + STAND - 0.8, z - Math.cos(yaw) * HALF);
+    this.top = perch;
+    this.mid.set(x, top, z);
+    this.stance = yaw;
+    this.k.foot = 1;
+    this.land();
+    this.perched = true;
+    this.roused = -1;
+  }
+  /** You have come home: it greets you from its perch, and its day begins. */
+  rouse() {
+    if (this.perched && this.roused < 0) this.roused = 0;
+  }
+  /** Perched: it watches you, opens its wings and roars, and leaps off across in front of you. */
+  private greet(dt: number) {
+    this.plant(dt);
+    if (this.roused < 0) return;
+    const was = this.roused,
+      T = (this.roused += dt);
+    if (was < ROAR && T >= ROAR) this.audio.roar();
+    this.want.gape = smooth(ROAR - 0.2, ROAR + 0.2, T) * smooth(ROAR + 1.9, ROAR + 1.5, T);
+    if (T < ROAR + 2.1) return;
+    this.rest();
+    this.course.lay(this.day.first(this.pos));
+    this.site = { kind: 'air' };
+    this.rang = false;
+    this.depart();
   }
   /** Whether it and somebody are on the same side of the clouds. */
   private sees(s: THREE.Vector3) {
@@ -1051,6 +1082,7 @@ export class Gatekeeper {
   }
   /** Sets off along the course: at once in the air, and with a crouch and a leap from rock. */
   private depart() {
+    this.perched = false;
     this.aside.set(_a.set(0, 0, 0));
     if (this.mode === 'stand') {
       this.to('spring');
@@ -1572,6 +1604,18 @@ export class Gatekeeper {
         break;
       }
       case 'stand': {
+        if (this.settled && this.perched) {
+          this.greet(dt);
+          const proud = smooth(ROAR - 0.9, ROAR, this.roused);
+          foot = 1;
+          footRate = 14;
+          spread = lerp(0.12, 0.8, proud); // as far as the stone beside it leaves room for
+          raise = 0.95 * proud;
+          effort = 0;
+          arch = 0.75;
+          k.legs = 'hang';
+          break;
+        }
         if (this.settled) {
           this.idle(dt, skiff);
           const z = this.doze,
@@ -1617,7 +1661,7 @@ export class Gatekeeper {
         footRate = 14;
         crouch = smooth(0, 0.7, T) * (this.settled ? 0.3 : 1);
         flare = smooth(0.15, 0.8, T);
-        raise = 0.4 * flare;
+        raise = (this.top === this.day.perch ? 0.95 : 0.4) * flare; // high, between the stones beside its perch
         spread = smooth(0, 0.5, T);
         effort = 0;
         arch = 0.5;
@@ -2399,6 +2443,11 @@ export class Gatekeeper {
       _b.copy(s).sub(this.mouth).normalize();
       if (this.modeT % 5 < 2.4) _a.lerp(_b, 0.62).normalize();
       rate = 2;
+    } else if (m === 'stand' && this.perched) {
+      // at you; and until you come, slowly about, over its islands
+      _a.copy(s).sub(this.mouth).normalize();
+      if (this.roused < 0) _a.applyAxisAngle(UP, 0.45 * Math.sin(this.modeT * 0.31)).setY(_a.y + 0.08 * Math.sin(this.modeT * 0.47)).normalize();
+      rate = 1.8;
     } else if (here) {
       _a.copy(s).sub(this.mouth).normalize();
       if (this.move === 'lob') _a.setY(_a.y + (m === 'stand' && !this.top?.broad ? 0.3 : 0.9)).normalize();

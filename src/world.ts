@@ -33,7 +33,7 @@ import { Cave } from './cave';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAP, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WAY_OUT, WOOD, onLap, riverA, riverB } from './layout';
 import { KIT, brush, kitMaterial } from './foxfire';
 import type {
   BoltLook,
@@ -493,7 +493,8 @@ export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, 
   );
 export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (t: number, b: number, h: number, n = 8) => new THREE.CylinderGeometry(t, b, h, n);
-/** Skins cross-sections {z,w,h,y,p,drop} into a closed hull; p is the superellipse exponent. */
+/** Skins cross-sections {z,w,h,y,p,drop} into a closed hull; p is the superellipse exponent. The sections may run either way
+    along z, and `mat` may mirror them: the outside is always the side that shows. */
 export function loft(
   batch: GeoBatch,
   sections: readonly Section[],
@@ -515,7 +516,9 @@ export function loft(
       return mat ? v.applyMatrix4(mat) : v;
     }),
   );
-  const c = new THREE.Color();
+  const c = new THREE.Color(),
+    back = sections[sections.length - 1].z < sections[0].z !== (mat ? mat.determinant() < 0 : false),
+    tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3) => (back ? batch.tri(p, r, q, c) : batch.tri(p, q, r, c));
   for (let i = 0; i < rings.length - 1; i++)
     for (let j = 0; j < n; j++) {
       const a = rings[i][j],
@@ -523,8 +526,8 @@ export function loft(
         q = rings[i + 1][(j + 1) % n],
         d = rings[i + 1][j];
       colour(c, i, j);
-      batch.tri(a, b, d, c);
-      batch.tri(b, q, d, c);
+      tri(a, b, d);
+      tri(b, q, d);
     }
   for (const flip of [true, false]) {
     const ring = flip ? rings[0] : rings[rings.length - 1];
@@ -533,8 +536,8 @@ export function loft(
     for (let j = 0; j < n; j++) {
       const a = ring[j],
         b = ring[(j + 1) % n];
-      if (flip) batch.tri(m, b, a, c);
-      else batch.tri(m, a, b, c);
+      if (flip) tri(m, b, a);
+      else tri(m, a, b);
     }
   }
 }
@@ -595,7 +598,7 @@ export class WorldBuilder {
   opening = 1;
   /** Set to 1 when something huge falls through the clouds: tears a hole that stays open. */
   tear = 0;
-  /** Straight corridors through the canyon's rings: x, z, bearing, and the floor level inside. Nothing is built in them. */
+  /** Straight corridors along the canyon's rivers: x, z, bearing, and the floor level inside. Nothing is built in them. */
   readonly lanes: [x: number, z: number, yaw: number, level: number][] = [];
   readonly bed = new Float32Array(FLOOR.n * FLOOR.n);
   /** The island being built, so the ruin kit knows which surface it stands on. Null means the canyon floor. */
@@ -809,7 +812,8 @@ export class WorldBuilder {
     let h = this.floor(x, z);
     if (this.cave?.has(z)) return h;
     const rock = this.peak.height(x, z);
-    if (rock > h && y > rock - 3) h = rock;
+    // where the mountain bulges out over its foot, the height read between the two is in the open air, so there has to be rock just under it
+    if (rock > h && y > rock - 3 && this.peak.gap(x, rock - 1, z) < 2.5) h = rock;
     for (const isl of this.land) {
       const dx = x - isl.x,
         dz = z - isl.z,
@@ -946,9 +950,9 @@ export class WorldBuilder {
 
   planLanes() {
     const step = 4;
-    for (const z of RIVER_RINGS.a)
+    for (const z of RUNS.a)
       this.lanes.push([riverA(z), z, Math.atan2(riverA(z + step) - riverA(z - step), step * 2), FLOOR.river]);
-    for (const x of RIVER_RINGS.b)
+    for (const x of RUNS.b)
       this.lanes.push([x, riverB(x), Math.atan2(step * 2, riverB(x + step) - riverB(x - step)), FLOOR.river]);
   }
   /** 1 inside a lane, falling to 0 a few metres outside it. `pad` widens it. */
@@ -977,9 +981,12 @@ export class WorldBuilder {
         const a = Math.abs(x - riverA(z)) * 0.9,
           b = Math.abs(z - riverB(x)) * 0.9,
           out = len(x, z - CFG.middle);
+        const ground = h;
         h = lerp(h, river, Math.max(smooth(34, 13, a), smooth(30, 11, b), open));
         for (const [ix, iz, r] of ISLETS) h = lerp(h, CFG.lavaY + 4, smooth(r + 7, r - 2, len(x - ix, z - iz) + shore));
         for (const l of this.lanes) h = lerp(h, l[3], this.inLane(l, x, z));
+        // a crystal stands under each skylight, so neither a river nor a ring's lane may take the ground from there
+        for (const s of shelves) if (s.hole) h = lerp(h, ground, smooth(s.hole + 7, s.hole - 5, len(x - s.x, z - s.z) + shore));
         const r = out + (fbm(x * 0.02, z * 0.02 + 8) - 0.5) * 90;
         h = Math.min(lerp(h, rim, smooth(CFG.bounds - 25, CFG.bounds + 85, r)), rim);
         // lava runs out of the tunnel's mouth, and the wall stands straight up over it
@@ -1826,24 +1833,25 @@ export class WorldBuilder {
     return ring;
   }
   planRings() {
-    for (const [i, j] of LAP) {
+    for (const lap of LAPS)
+      lap.at.forEach((_, i) => {
+        const [x, y, z] = onLap(lap, i),
+          end = lap.at.length - 1,
+          [ax, , az] = onLap(lap, lap.loop ? i - 1 : Math.max(0, i - 1)),
+          [bx, , bz] = onLap(lap, lap.loop ? i + 1 : Math.min(end, i + 1));
+        this.addRing(x, y, z, Math.atan2(bx - ax, bz - az), 7.4);
+      });
+    for (const [i, j] of SPANS) {
       const a = this.islands[i],
         b = this.islands[j],
         dx = b.x - a.x,
         dz = b.z - a.z,
         L = len(dx, dz),
-        t = Math.atan2(dz, dx);
-      // the first island is inside the volcano, whose flank is where the gap begins, and what hangs there is flown through going round
-      const round = !i || !j,
-        ra = i ? this.radiusAt(a, t) : FLANK,
-        rb = j ? this.radiusAt(b, t + Math.PI) : FLANK,
-        m = (ra + (L - rb)) / 2 / L,
-        x = a.x + dx * m,
-        z = a.z + dz * m;
+        t = Math.atan2(dz, dx),
+        m = (this.radiusAt(a, t) + (L - this.radiusAt(b, t + Math.PI))) / 2 / L;
       // between islands at very different heights it rides higher, so the line through it clears the upper one
-      this.addRing(x, lerp(a.base, b.base, 0.5) + 6 + Math.max(0, Math.abs(a.base - b.base) - 14), z, Math.atan2(dx, dz) + (round ? Math.PI / 2 : 0), 7.4);
+      this.addRing(a.x + dx * m, lerp(a.base, b.base, 0.5) + 6 + Math.max(0, Math.abs(a.base - b.base) - 14), a.z + dz * m, Math.atan2(dx, dz), 7.4);
     }
-    for (const [x, z, yaw, level] of this.lanes) if (level === FLOOR.river) this.addRing(x, CFG.lavaY + 15, z, yaw, 7.4);
     this.gateRing = this.addRing(SUN_GATE.x, SUN_GATE.y, SUN_GATE.z, 0, 18, true);
   }
   planHazards() {
