@@ -103,8 +103,6 @@ interface Door extends Hoop {
   readonly at: THREE.Vector3;
   readonly sheet: Sheet;
   open: boolean;
-  /** The light in its stones, and in its world's mark over it. */
-  readonly lines: Prop[];
   /** Which side of it you were on, while you are lined up with the opening. */
   side: number;
   /** Seconds since it last turned you back. */
@@ -302,12 +300,12 @@ export class Home {
       spot.rotation.y = yaw;
       spot.scale.setScalar(size);
       this.root.add(spot);
-      const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9, lines: [] };
+      const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9 };
       this.doors.push(door);
       if (first) return;
       this.hoops.push(door);
       frames.add(spot);
-      door.lines.push(runes.add(spot));
+      runes.add(spot).tint.setRGB(...RUNES[at]);
       for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * 18.5 * size, z: z - k * nx * 18.5 * size, r: 4.6 * size, low: y - 30, top: y - 9 * size, nm: 0, mono: false });
       if (id === 'end')
         // a stone in its ring for every world, lit once that world is won
@@ -322,7 +320,7 @@ export class Home {
         const m = marks[id].add(spot);
         m.position.set(0, R, 0);
         m.scale.setScalar(2.6);
-        door.lines.push(m);
+        m.tint.setRGB(...RUNES[at]);
       }
     });
   }
@@ -436,10 +434,6 @@ export class Home {
       d.open = d.sheet.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
       d.side = 0;
       d.knock = 9;
-      // a shut one is dark, so that the open ones are what you see
-      const [r, g, b] = RUNES[this.doors.indexOf(d)],
-        k = d.open ? 1 : 0.16;
-      for (const p of d.lines) p.tint.setRGB(r * k, g * k, b * k);
     }
     this.portals.open();
     const lit = WAY.filter(l => won.done(l.id)).length;

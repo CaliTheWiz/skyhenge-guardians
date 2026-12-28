@@ -250,7 +250,7 @@ export const isleOf = (g: THREE.BufferGeometry, i: number) =>
 /** Whether home has put away what does not belong there. */
 const HUSH = { on: false };
 /** Fixed scenery sharing one material: a single multi-draw that still skips whatever is off screen. `away` names the pieces home puts away. */
-export function staticBatch(scene: THREE.Object3D, geos: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean, away: (g: THREE.BufferGeometry) => boolean = () => false) {
+export function staticBatch(scene: THREE.Scene, geos: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean, away: (g: THREE.BufferGeometry) => boolean = () => false) {
   const m = new THREE.BatchedMesh(
     geos.length,
     geos.reduce((s, g) => s + g.attributes.position.count, 0),
@@ -577,11 +577,6 @@ export class WorldBuilder {
   /** What stands on each island that home puts away: its stones, and on the islands that go altogether its trees. */
   private readonly loose = new Set<Collider | Tree>();
   /** Everything solid, while part of it is put away. */
-  /** What is there only at home: low islands a long way off, and more to see on the near ones, with what of that is solid. */
-  private readonly distant = new THREE.Group();
-  private own: { colliders: Collider[]; trees: Tree[] } = { colliders: [], trees: [] };
-  /** Which of the falls run at home: all before the second number. A run has all from the first on. */
-  private shown = [0, 0];
   private kept: { colliders: Collider[]; trees: Tree[] } | null = null;
   readonly drafts: Draft[];
   /** Where the Dragon lands and climbs. */
@@ -1238,16 +1233,16 @@ export class WorldBuilder {
     this.fog.density = lerp(this.haze, 0.0042, k);
     HEAT.value = heatAt(y);
   }
-  /** Home, where nothing is a course to fly: the speed rings, the turning gates, the hanging rocks, most of the water, the flags on the islands, the light in
-      the ruins and the empty islands are put away. What can't be seen can't be flown into either. The map itself is the same, and all of it is back for a run. */
+  /** Home, where nothing is a course to fly: the speed rings, the turning gates, the hanging rocks, and the islands that hang
+      in front of a portal are put away. What can't be seen can't be flown into either. The map itself is the same, and all of it is back for a run. */
   calm(on: boolean) {
     if (on === HUSH.on) return;
     HUSH.on = on;
     this.land = on ? this.islands.filter((_, i) => !CALM.gone.some(k => k === i)) : this.islands;
     if (on) {
       this.kept = { colliders: [...this.colliders], trees: [...this.trees] };
-      this.colliders.splice(0, Infinity, ...this.kept.colliders.filter(c => !this.loose.has(c)), ...this.own.colliders);
-      this.trees.splice(0, Infinity, ...this.kept.trees.filter(t => !this.loose.has(t)), ...this.own.trees);
+      this.colliders.splice(0, Infinity, ...this.kept.colliders.filter(c => !this.loose.has(c)));
+      this.trees.splice(0, Infinity, ...this.kept.trees.filter(t => !this.loose.has(t)));
     } else if (this.kept) {
       this.colliders.splice(0, Infinity, ...this.kept.colliders);
       this.trees.splice(0, Infinity, ...this.kept.trees);
@@ -1256,9 +1251,13 @@ export class WorldBuilder {
     for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
-    this.water.show(on ? 0 : this.shown[0], on ? this.shown[1] : undefined);
-    this.feet.forEach((q, i) => q.set(this.water.list[i]?.x ?? 1e5, this.water.list[i]?.z ?? 1e5));
-    this.distant.visible = on;
+    const run = this.falls.filter(f => !on || !this.gone(f.isl)).length;
+    this.water.few(run);
+    this.falls.forEach((f, i) => this.feet[i].set(i < run ? f.x : 1e5, f.z));
+  }
+  /** An island that is not there at home. */
+  private gone(isl: Island) {
+    return CALM.gone.some(k => isl === this.islands[k]);
   }
   /** Home has put the rest away. */
   get calmed() {
@@ -1686,14 +1685,12 @@ export class WorldBuilder {
     for (const c of shut) this.colliders.splice(this.colliders.indexOf(c), 1);
     for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
     if (gone && i) this.flank(isl, i, b, g, gone, sky);
-    const away = CALM.gone.some(k => k === i),
+    const loose = CALM.gone.some(k => k === i),
       stones = b.build(),
       marks = g.build();
-    const loose = away || CALM.bare.some(k => k === i);
-    stones.userData.loose = loose;
-    marks.userData.loose = i > 0; // the light in the old stones is what caught the eye, more than the stones
+    stones.userData.loose = marks.userData.loose = loose;
     if (loose) for (const c of this.colliders.slice(from.stones)) this.loose.add(c);
-    if (away) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
+    if (loose) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
     this.still.ruin.push(stones);
     if (leaf.pos.length) this.still.leaf.push(leaf.build());
     if (g.pos.length) this.still.glyph.push(marks);
@@ -2140,26 +2137,6 @@ export class WorldBuilder {
       }
     }
     this.scene.add(new THREE.Mesh(b.build(), this.stoneMat));
-    // and the few that are only there at home. They draw their numbers from elsewhere, so that they don't move the map
-    const rnd = seeded(2027),
-      h = new GeoBatch(rnd, 0.035);
-    for (const [x, z, y, r] of CALM.far) {
-      h.add(new THREE.ConeGeometry(r, r * 1.5, 13, 4), M(x, y - r * 0.75, z, Math.PI, rnd() * 6), 0x7a6070, { rough: r * 0.22, jitter: 0.1 });
-      h.add(cyl(r * 0.88, r * 1.02, r * 0.14, 13), M(x, y + r * 0.05, z, 0, rnd() * 6), 0x8f9550, { rough: r * 0.08 });
-      for (let k = 0; k < 9; k++) {
-        const a = rnd() * TAU,
-          d = r * (0.3 + rnd() * 0.45),
-          tall = 6 + rnd() * 7;
-        h.add(cyl(0.1, 1.5, tall, 6), M(x + Math.cos(a) * d, y + r * 0.1 + tall / 2, z + Math.sin(a) * d), 0x4c7050, { ao: 0.2 });
-      }
-      for (let k = 0; k < 4; k++) {
-        const up = 9 + rnd() * 7;
-        h.add(box(2.4, up, 2.4), M(x + (k - 1.5) * 7, y + r * 0.1 + up / 2, z + (rnd() - 0.5) * 6), 0xd2b795, { ao: 0.2, rough: 0.2 });
-      }
-    }
-    this.distant.add(new THREE.Mesh(h.build(), this.stoneMat));
-    this.distant.visible = false;
-    this.scene.add(this.distant);
   }
   cloudSea() {
     // the sea itself: a warped grid (dense near the arena) with layered wave displacement
@@ -2254,7 +2231,8 @@ export class WorldBuilder {
     // none runs off the island in the crater, and one that would come down on the volcano or in an opening runs off its island on
     // another side, the nearest that is clear. It is turned here, not in planFalls, because the keepouts there decide where everything
     // else on the map goes
-    const clear = (f: Waterfall, a: number): Waterfall | null => {
+    this.falls = this.falls.filter(f => f.isl !== this.islands[0]).map(f => {
+      const clear = (a: number) => {
         const c = Math.cos(a),
           s = Math.sin(a),
           R = this.radiusAt(f.isl, a),
@@ -2268,101 +2246,23 @@ export class WorldBuilder {
           if (this.colliders.some(q => near(q.low) && len(q.x - px, q.z - pz) < q.r + 3) || this.trees.some(t => near(t.low) && len(t.x - px, t.z - pz) < 3.5)) return null;
         }
         return { ...f, a, R, c, s, x, z };
-      },
-      turned = (f: Waterfall, from = 1) => {
-        for (let k = from; k < 60; k++) for (const way of [1, -1]) {
-          const g = clear(f, f.a + (way * k * Math.PI) / 60);
-          if (g) return g;
-        }
-        return f;
       };
-    this.falls = this.falls
-      .filter(f => f.isl !== this.islands[0])
-      .map(f => (len(DRAFT.x - f.x, DRAFT.z - f.z) > 134 && !this.wells.some(w => w.z > 0 && len(w.x - f.x, w.y - f.z) < w.z) ? f : turned(f)));
-    let more = CALM.more.map(([i, a]) => turned({ ...this.falls.find(f => f.isl === this.islands[i])!, a }, 0));
+      if (len(DRAFT.x - f.x, DRAFT.z - f.z) > 134 && !this.wells.some(w => w.z > 0 && len(w.x - f.x, w.y - f.z) < w.z)) return f;
+      for (let k = 1; k < 60; k++) for (const way of [1, -1]) {
+        const g = clear(f.a + (way * k * Math.PI) / 60);
+        if (g) return g;
+      }
+      return f;
+    });
     // where the volcano is in the way whichever side it runs off, it comes down on its flank
-    const land = (f: Waterfall) => {
+    this.falls = this.falls.map(f => {
       const y = this.peak.height(f.x, f.z);
       return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
-    };
-    this.falls = this.falls.map(land);
-    more = more.map(land);
-    // first those that only run at home, then those that run there too, then the rest (Falls.show)
-    const home = (f: Waterfall) => +!CALM.falls.some(k => f.isl === this.islands[k]);
-    this.falls.sort((a, b) => home(a) - home(b));
+    });
+    // last those that are put away at home (Falls.few)
+    this.falls.sort((a, b) => +this.gone(a.isl) - +this.gone(b.isl));
     this.feet.forEach((q, i) => (this.falls[i] ? q.set(this.falls[i].x, this.falls[i].z) : q.set(1e4, 1e4)));
-    this.dressHome([...more, ...this.falls]);
-    this.shown = [more.length, more.length + CALM.falls.length];
-    this.water = new Falls(this.scene, [...more, ...this.falls], (isl, x, z) => this.islandHeight(isl, x, z));
-  }
-  /** What stands on the islands only at home, where it can be seen from where you come in: worn arcades to either side of the portals, and
-      more trees. A run is measured against the clock and doesn't need them. `falls` are the streams to keep clear of. */
-  private dressHome(falls: readonly Waterfall[]) {
-    const own = this.rng,
-      rng = (this.rng = seeded(4096)),
-      from = { stones: this.colliders.length, trees: this.trees.length },
-      made: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []];
-    for (const i of [1, 2, 3, 4, 5, 6, 7, 12, 13, 15, 16]) {
-      const isl = this.islands[i],
-        front = Math.atan2(PORCH.z + 10 - isl.z, PORCH.x - isl.x),
-        b = new GeoBatch(rng, 0.03),
-        leaf = new GeoBatch(rng, 0.03),
-        ok = (x: number, z: number, r: number) =>
-          !this.inTheWay(i, x, z, r) &&
-          !this.colliders.some(c => Math.abs(c.low - isl.base) < 14 && len(c.x - x, c.z - z) < c.r + r + 1) &&
-          !this.trees.some(t => Math.abs(t.low - isl.base) < 14 && len(t.x - x, t.z - z) < r + 1.5) &&
-          !falls.some(f => f.isl === isl && (x - isl.x) * f.c + (z - isl.z) * f.s > 0 && Math.abs((z - isl.z) * f.c - (x - isl.x) * f.s) < r + 4);
-      this.on = isl;
-      b.patina = true;
-      leaf.round = 0.07;
-      for (const side of [1, -1]) {
-        let prev: [number, number, number] | null = null;
-        for (let k = 0; k < 4; k++) {
-          // where you come in they stand ahead of you, at the edges of the view
-          const a = i === 1 ? -Math.PI / 2 + side * (0.95 + k * 0.24) : front + side * (1.05 + k * (7.4 / isl.R)),
-            d = this.radiusAt(isl, a) * 0.82,
-            x = isl.x + Math.cos(a) * d,
-            z = isl.z + Math.sin(a) * d,
-            broken = rng() < 0.3;
-          if (!ok(x, z, 2.4)) {
-            prev = null;
-            continue;
-          }
-          const y = this.column(b, x, z, broken ? 4 + rng() * 3 : 10.5, 1.1, broken);
-          if (prev && !broken && Math.abs(y - prev[1]) < 2.4) {
-            const dx = x - prev[0],
-              dz = z - prev[2],
-              L = len(dx, dz);
-            b.add(box(L + 1.8, 1.5, 2.4), M((x + prev[0]) / 2, (y + prev[1]) / 2 + 0.6, (z + prev[2]) / 2, 0, -Math.atan2(dz, dx), Math.atan2(y - prev[1], L)), this.stone(), {
-              rough: 0.16,
-              moss: 0.8,
-            });
-          }
-          prev = broken ? null : [x, y, z];
-        }
-      }
-      for (let k = 0, grown = 0; k < 60 && grown < (isl.kind === 'sky' ? 7 : 14); k++) {
-        const a = front + (rng() - 0.5) * 4.6,
-          d = this.radiusAt(isl, a) * (0.5 + rng() * 0.38),
-          x = isl.x + Math.cos(a) * d,
-          z = isl.z + Math.sin(a) * d;
-        if (i === 1 && Math.abs(x - PORCH.x) < 15) continue;
-        if (!ok(x, z, 1.8)) continue;
-        this.cypress(leaf, x, z, 8 + rng() * 6.5);
-        grown++;
-      }
-      for (const [batch, mat] of [[b, this.ruinMat], [leaf, this.leafMat]] as const) {
-        if (!batch.pos.length) continue;
-        const g = batch.build();
-        isleOf(g, i);
-        made[mat === this.leafMat ? 1 : 0].push(g);
-      }
-    }
-    this.on = null;
-    staticBatch(this.distant, made[0], this.ruinMat, true);
-    staticBatch(this.distant, made[1], this.leafMat, true);
-    this.own = { colliders: this.colliders.splice(from.stones), trees: this.trees.splice(from.trees) };
-    this.rng = own;
+    this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
   }
   /** Vents out in the lava and along its edge, clear of the roosts, the ring lanes, the wind columns, the shelves and everything there is to fight. */
   vents() {
@@ -2391,7 +2291,7 @@ export class WorldBuilder {
   /** Cloth on poles, rippled by the same wind as the grass, each in the two colours of one of the ships. The great ones hang on stones round
       the volcano's rim. */
   banners(staffs: Volcano['staffs']) {
-    const poles = new GeoBatch(this.rng, SURFACE.metal.scale),
+    const staves = [0, 1].map(() => new GeoBatch(this.rng, SURFACE.metal.scale)), // the second on islands that are not there at home
       spots: [x: number, z: number, turn: number, ground: number][] = [];
     this.islands.forEach((isl, i) => {
       this.on = isl;
@@ -2443,11 +2343,13 @@ export class WorldBuilder {
       },
       'banner',
     );
-    const mesh = new THREE.InstancedMesh(geo, mat, spots.length),
+    const away = (x: number, y: number, z: number) => CALM.gone.some(k => len(x - this.islands[k].x, z - this.islands[k].z) < this.islands[k].R && Math.abs(y - this.islands[k].base) < 20),
+      mesh = new THREE.InstancedMesh(geo, mat, spots.length),
       great = new THREE.InstancedMesh(geo, mat, staffs.length); // on the volcano's rim, and there at home too
     spots.forEach(([x, z, a, ground], i) => {
       const y = ground - 0.3,
-        h = 8.2;
+        h = 8.2,
+        poles = staves[+away(x, y, z)];
       poles.add(cyl(0.1, 0.16, h, 6), M(x, y + h / 2, z), 0x8d6a4a);
       poles.add(
         cyl(0.07, 0.07, 2.3, 6),
@@ -2463,12 +2365,15 @@ export class WorldBuilder {
       great.setColorAt(i, _c1.setRGB(ship % ships, 0, 0));
     });
     mesh.receiveShadow = great.receiveShadow = true;
-    const staves = poles.build();
-    staves.userData.loose = true;
-    this.still.ruin.push(staves);
-    const near = (x: number, y: number, z: number) => Math.floor(x / 140) + 100 * Math.floor(z / 140) + 1e4 * Math.floor(y / 60),
+    staves.forEach((batch, i) => {
+      if (!batch.pos.length) return;
+      const g = batch.build();
+      g.userData.loose = i > 0;
+      this.still.ruin.push(g);
+    });
+    const near = (x: number, y: number, z: number) => Math.floor(x / 140) + 100 * Math.floor(z / 140) + 1e4 * Math.floor(y / 60) + (away(x, y, z) ? 1e7 : 0),
       flags = patches(mesh, near, 3);
-    for (const m of flags) m.userData.loose = true;
+    for (const m of flags) m.userData.loose = away(m.boundingSphere!.center.x, m.boundingSphere!.center.y, m.boundingSphere!.center.z);
     flags.push(...patches(great, near, 3));
     this.lawns.push(...flags);
     this.scene.add(...flags);

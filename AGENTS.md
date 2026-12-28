@@ -323,16 +323,12 @@ told is out in about a minute and a half.
 - The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
 - **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
-- **What only a run needs is put away at home** (`calm` in `src/world.ts`, `CALM` in `src/layout.ts`), so that an open portal is the brightest thing in view: the speed
-  rings, the turning gates and the hanging rocks, which fill the open air and read as portals, the flags on the islands, the light in the old stones, and the empty
-  islands that hang in front of the portals. Charges, shells and jars stay only by the gongs (`idle`). What is put away is not solid, blows no wind and gives nothing,
-  or you would run into things you can't see. The map is not changed: a run gets all of it back, which the `home` test checks. Every ship climbs to the highest
-  portal in a few seconds without wind. Anything new that belongs to a run and shows above the clouds should go through `calm` too.
-- **But home is a place, not a menu.** With everything put away it was empty. What stands on an island or runs off it stays: the trees, the old stones, and
-  the falls off to the sides (`CALM.falls`), as long as nothing is in line with a portal from where you come in. Most of that is out of the first view, so
-  home has some of its own that a run does not (`dressHome`): arcades and trees to either side of the portals, falls on the sides you see
-  (`CALM.more`), and a few low islands a long way off for depth (`CALM.far`). They are solid at home and gone in a run. Judge any change here from where you come in,
-  next to a picture of how it was. The island you come in over keeps none of its own ruins, since they would stand right beside the ship.
+- **Home is the same place as Skyhenge, with only what is in the way taken out** (`calm` in `src/world.ts`, `CALM` in `src/layout.ts`). Its islands, old stones, trees,
+  flags, water, light and colors are what make it that place, so they stay, and nothing is added that a run does not have. What goes is what fills the open air
+  between you and the portals: the speed rings, the turning gates, the hanging rocks, and the two empty islands that hang in front of a portal from where you
+  come in. Charges, shells and jars stay only by the gongs (`idle`). What is put away is not solid and gives nothing, or you would run into things you can't see. The map
+  is not changed: a run gets all of it back, which the `home` test checks. Every ship climbs to the highest portal in a few seconds without wind. Anything new that
+  belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
   the ships and the forge, but it asks before it takes you away from home.
@@ -360,11 +356,10 @@ told is out in about a minute and a half.
 - **It has depth.** Each view also keeps how far off things are, so near stones stay with the ring as you fly past and the sky behind follows you.
 - **It clears as you come close**, from the middle out. From far away it is a soft patch of that world's colour, which is what tells the portals apart
   from where you come in, so no two may have the same colour. The `home` test checks that.
-- **A shut one is dusky and what is in it moves slowly**, and its runes are faint until you come near, so the open ones stand out from where you come in.
 - **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
   leads into the void, and so do its motes.
 - **An open portal and a shut one differ in more than brightness**: things blow out of an open one, and rings run through it. A shut one is dusky and
-  half asleep, nothing comes out of it, and a closed ring of runes turns in it. It keeps some of its color, or it looks dead instead of shut.
+  still, with a closed ring of runes turning in it.
 - Each world has its own light along the stone (`band`) and its own motes (`MOVE`, `TINT`): embers, sand, snowflakes, rain, leaves, stars, splinters.
   All the motes are one draw, worked out in the shader from a few numbers each was dealt.
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
