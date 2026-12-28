@@ -1617,6 +1617,8 @@ body.no-bomb :is(#btnBomb, #bomb) {
 #title.on ~ #sys #btnPause,
 #forge.on ~ #sys,
 #forge.on ~ #rotate,
+#lesson.on ~ #sys,
+#lesson.on ~ #rotate,
 #pause.on ~ #sys,
 #summary.on ~ #sys {
   display: none;
@@ -2095,7 +2097,7 @@ body.no-bomb :is(#btnBomb, #bomb) {
 }
 
 /* ---------- the forge ---------- */
-#hud:has(~ #forge.on) {
+#hud:has(~ :is(#forge, #lesson).on) {
   visibility: hidden; /* a line still fading out would show through the glass */
 }
 #forge .card {

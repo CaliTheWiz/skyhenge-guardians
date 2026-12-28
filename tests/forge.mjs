@@ -284,9 +284,9 @@ async function runes(browser, url) {
   // at home, flying in
   const enter = async () => {
     await page.evaluate(() => {
-      game.skiff.pos.set(97, 6, 136);
+      game.skiff.pos.copy(game.home.hearth).x -= 34;
       for (let i = 0; i < 5; i++) game.tick(1 / 60);
-      game.skiff.pos.set(97, 6, 108);
+      game.skiff.pos.copy(game.home.hearth);
     });
     await run(page, 2);
   };
@@ -343,7 +343,7 @@ async function runes(browser, url) {
   });
   await t.page.evaluate(() => {
     game.goHome();
-    game.skiff.pos.set(97, 6, 108);
+    game.skiff.pos.copy(game.home.hearth);
   });
   await run(t.page, 3);
   await t.page.tap('.up[data-id="boom"]');
