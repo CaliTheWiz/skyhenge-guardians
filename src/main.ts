@@ -5236,7 +5236,7 @@ export class GameManager {
       const { flick } = this.helm;
       if (flick.t > 0) {
         flick.t -= h;
-        if (playing && s.trick(flick.x < 0 ? 1 : -1, this.inp, flick)) flick.t = 0;
+        if (playing && (this.thread() || s.trick(flick.x < 0 ? 1 : -1, this.inp, flick))) flick.t = 0;
       }
       s.step(h, this.inp);
       if (alive) {
