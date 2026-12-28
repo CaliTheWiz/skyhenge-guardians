@@ -132,7 +132,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0 };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: false };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -1273,6 +1273,7 @@ export class PlayerSkiff {
     m.apart = this.loose = damp(this.loose, this.apart, this.apart < this.loose ? 26 : 9, dt); // it drifts apart and slams shut
     m.swirl = this.st.trick === 'swirl' && this.parryT > 0 ? damp(m.swirl, 1, 24, dt) : 0; // out in a burst, and back all at once
     m.flung = this.flung;
+    m.shown = !!this.stand;
     this.body.flex(m);
     const g0 = this.g;
     this.project();

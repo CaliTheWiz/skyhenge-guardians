@@ -660,6 +660,8 @@ export interface HullMotion {
   apart: number;
   swirl: number;
   flung: number;
+  /** On show in the menu, where a creature may do as it likes. In flight it has to keep out of the way of the crosshair. */
+  shown: boolean;
 }
 /** What a ship is doing, for its sound. All run 0 to 1, though speed can go a little over. */
 export type Throttle = {

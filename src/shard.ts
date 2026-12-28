@@ -22,7 +22,7 @@ const WHITE = 0xffffff,
   SIDE = new THREE.Vector3(1, 0, 0);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** A square bar from `a` to `c`, `w` across and `h` tall, standing along `up`. */
-const beam = (to: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, w: number, h: number, up = V(0, 1, 0), col: THREE.ColorRepresentation = WHITE) => {
+export const beam = (to: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, w: number, h: number, up = V(0, 1, 0), col: THREE.ColorRepresentation = WHITE) => {
   const z = c.clone().sub(a),
     L = z.length();
   z.divideScalar(L);
@@ -32,9 +32,9 @@ const beam = (to: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, w: number, h: nu
 
 /* ---------- breaking a solid ---------- */
 /** A convex solid. `cut` marks the faces that breaking made. */
-type Face = { readonly pts: THREE.Vector3[]; readonly cut: boolean };
+export type Face = { readonly pts: THREE.Vector3[]; readonly cut: boolean };
 /** The smallest convex solid round some points. No four of them may lie in one plane. */
-const wrap = (pts: readonly THREE.Vector3[]): Face[] => {
+export const wrap = (pts: readonly THREE.Vector3[]): Face[] => {
   const out: Face[] = [],
     n = new THREE.Vector3();
   for (let i = 0; i < pts.length; i++)
@@ -52,7 +52,7 @@ const wrap = (pts: readonly THREE.Vector3[]): Face[] => {
   return out;
 };
 /** What is left of a solid behind a plane, with the new face closed over. */
-const slice = (faces: readonly Face[], n: THREE.Vector3, d: number): Face[] => {
+export const slice = (faces: readonly Face[], n: THREE.Vector3, d: number): Face[] => {
   const out: Face[] = [],
     rim: THREE.Vector3[] = [];
   for (const f of faces) {
@@ -80,9 +80,9 @@ const slice = (faces: readonly Face[], n: THREE.Vector3, d: number): Face[] => {
   }
   return out;
 };
-const middle = (pts: readonly THREE.Vector3[]) => pts.reduce((t, p) => t.addScaledVector(p, 1 / pts.length), V(0, 0, 0));
+export const middle = (pts: readonly THREE.Vector3[]) => pts.reduce((t, p) => t.addScaledVector(p, 1 / pts.length), V(0, 0, 0));
 /** Breaks a solid into about `count` pieces: each keeps what lies nearest to its own point. `grain` below 1 makes them longer that way. */
-const shatter = (solid: readonly Face[], count: number, grain: THREE.Vector3, q: () => number): Face[][] => {
+export const shatter = (solid: readonly Face[], count: number, grain: THREE.Vector3, q: () => number): Face[][] => {
   const all = solid.flatMap(f => f.pts),
     size = new THREE.Box3().setFromPoints(all),
     c = middle(all),
@@ -113,7 +113,7 @@ const shatter = (solid: readonly Face[], count: number, grain: THREE.Vector3, q:
 
 /* ---------- the parts, whole ---------- */
 /** Points with a little unevenness, so that it looks struck from stone and no four lie flat. */
-const rough = (pts: readonly (readonly [number, number, number])[], q: () => number, by = 0.05) => pts.map(([x, y, z]) => V(x + (q() - 0.5) * by, y + (q() - 0.5) * by, z + (q() - 0.5) * by));
+export const rough = (pts: readonly (readonly [number, number, number])[], q: () => number, by = 0.05) => pts.map(([x, y, z]) => V(x + (q() - 0.5) * by, y + (q() - 0.5) * by, z + (q() - 0.5) * by));
 const hull = (q: () => number) => {
   const ring = (z: number, w: number, h: number, y = 0) => Array.from({ length: 6 }, (_, i) => [Math.cos((i / 6) * TAU) * w, y + Math.sin((i / 6) * TAU) * h, z] as const);
   return wrap(rough([[0, -0.1, -5.8], ...ring(-2.2, 0.62, 0.42), ...ring(0.9, 1.08, 0.8, 0.08), ...ring(2.9, 0.62, 0.5, 0.2)], q));
@@ -198,11 +198,11 @@ interface Piece {
   size: number;
 }
 /** White light goes in and comes out of every break split, as it does from a prism: red at the bow, violet at the stern. */
-const split = (z: number, x: number) => new THREE.Color().setHSL((((z + 5.8) / 9.6) * 0.86 + Math.abs(x) * 0.05 + 1) % 1, 1, 0.56),
+export const split = (z: number, x: number) => new THREE.Color().setHSL((((z + 5.8) / 9.6) * 0.86 + Math.abs(x) * 0.05 + 1) % 1, 1, 0.56),
   HUES = [new THREE.Color(1, 1, 1), new THREE.Color(0.06, 0.8, 1), new THREE.Color(1, 0.08, 0.45)];
 
 /** One face of a solid round the origin, turned outward. */
-const facetsLit = (to: GeoBatch, pts: readonly THREE.Vector3[], a: number, c: number, d: number, col: THREE.Color) => {
+export const facetsLit = (to: GeoBatch, pts: readonly THREE.Vector3[], a: number, c: number, d: number, col: THREE.Color) => {
   const n = pts[c].clone().sub(pts[a]).cross(pts[d].clone().sub(pts[a]));
   n.dot(pts[a].clone().add(pts[c]).add(pts[d])) > 0 ? to.tri(pts[a], pts[c], pts[d], col) : to.tri(pts[a], pts[d], pts[c], col);
 };
