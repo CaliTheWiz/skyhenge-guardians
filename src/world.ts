@@ -32,7 +32,7 @@ import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CRYSTALS, DRAFTS, FORGE, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CRYSTALS, DRAFTS, FLEET, FORGE, ISLANDS, ISLETS, KEEPER, LINKS, MOUTH, PORCH, PORTALS, PRIMER, RIVER_RINGS, ROOSTS, SHELLS, START_Z, TURRETS, riverA, riverB } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -1674,10 +1674,11 @@ export class WorldBuilder {
     if (g.pos.length) this.still.glyph.push(g.build());
   }
   /** Whether something this wide would stand in the way of island `i`'s portal, from either side of it, or in its ring. Round the
-      forge and the tutorial's obelisk it is whatever would stand close by. */
+      forge, the tutorial's obelisk and the ships it is whatever would stand close by. */
   private inTheWay(i: number, x: number, z: number, r: number) {
     const p = PORTALS.find(q => q.isle === i),
       isl = this.islands[i];
+    if (i === FLEET.isle) return len(x - isl.x, z - isl.z) < FLEET.r + 6 + r;
     if (i === PRIMER.isle || i === FORGE.isle) return len(x - isl.x, z - isl.z) < 17 + r;
     if (!p) return false;
     const a = i ? Math.atan2(PORCH.x - isl.x, PORCH.z - isl.z) : 0,

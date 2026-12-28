@@ -67,26 +67,32 @@ export default async ({ browser, url }) => {
     await shot(page, `pad-${name}-title`);
     let lost = await stranded(page);
     check(!lost.length, say('the D-pad reaches everything on the main menu ' + lost));
-    for (const id of ['settings', 'credits']) {
+    for (const id of ['collection', 'settings', 'credits']) {
       await page.evaluate(i => game.pad.select(document.getElementById(i)), id);
       await tap(A);
       const open = await page.evaluate(() => game.menu.page);
       await tap(B);
       check(open === id && (await at(page)) === id, say(`A opens ${id} and B comes back to it`));
     }
-    await page.evaluate(() => game.pad.select(document.getElementById('settings')));
-    await tap(A);
-    for (const tab of ['options', 'controls', 'times', 'ships', 'skins']) {
-      lost = await stranded(page);
-      check((await page.evaluate(() => document.getElementById('title').dataset.tab)) === tab && !lost.length, say(`everything in the settings under ${tab} can be reached ` + lost));
+    const tabs = async (id, list, each = async () => {}) => {
+      await page.evaluate(i => game.pad.select(document.getElementById(i)), id);
+      await tap(A);
+      for (const tab of list) {
+        lost = await stranded(page);
+        check((await page.evaluate(() => document.activeElement.dataset.k)) === tab && !lost.length, say(`everything in the ${id} under ${tab} can be reached ` + lost));
+        await each(tab);
+        await tap(RB); // on to the next
+      }
+      await tap(B);
+    };
+    await tabs('collection', ['ships', 'skins']);
+    await tabs('settings', ['options', 'controls', 'times'], async tab => {
       if (tab === 'controls') {
         await shot(page, `pad-${name}-controls`);
         const pages = await page.evaluate(() => ({ pads: document.querySelector('#book .pads').offsetHeight, keys: document.querySelector('#book .keys').offsetHeight, thumbs: document.querySelector('#book .thumbs').offsetHeight }));
         check(pages.pads > 50 && !pages.keys && !pages.thumbs, say('the controls are the controller\'s'));
       }
-      await tap(RB); // on to the next
-    }
-    await tap(B);
+    });
     await page.evaluate(() => game.pad.select(document.getElementById('newGame')));
     await tap(A);
     check((await at(page)) === 'launch', say('New game opens on Start'));

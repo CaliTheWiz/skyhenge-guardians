@@ -45,7 +45,7 @@ export const useSlot = (n: SaveSlot) => {
   save(SLOT, n);
 };
 /** Where a save keeps something. Save 1 uses the names from before there were three, so what was there is simply in it. */
-export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels' | 'tunnel' | 'runes', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
+export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels' | 'tunnel' | 'runes' | 'name', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
 
 /** The ship last picked in a save. It is stored as a bare word. */
 export const savedShip = (n = slot): ChassisId | null => {
@@ -59,6 +59,31 @@ export const savedShip = (n = slot): ChassisId | null => {
 export const keepShip = (k: ChassisId) => {
   try {
     localStorage.setItem(keyOf('ship'), k);
+  } catch {
+    /* storage blocked */
+  }
+};
+
+/* ---------- names ---------- */
+/** The longest name a save can have. */
+const LABEL = 12;
+/** What a player typed, made into something the game's own lettering can write. An accent goes, its letter stays. */
+export const cleanLabel = (text: unknown) =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[^A-Za-z0-9 '-]/g, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, LABEL);
+const named = new Map<SaveSlot, string>(); // for a browser that blocks storage
+/** What a save is called: the name it was given, or else its number. */
+export const nameOf = (n: SaveSlot) => cleanLabel(canSave ? load(keyOf('name', n), '') : named.get(n)).trim() || `Save ${n}`;
+/** Names a save. With nothing in it, the save goes by its number again. */
+export const keepName = (text: string, n = slot) => {
+  const name = cleanLabel(text).trim();
+  named.set(n, name);
+  try {
+    if (name) save(keyOf('name', n), name);
+    else localStorage.removeItem(keyOf('name', n));
   } catch {
     /* storage blocked */
   }

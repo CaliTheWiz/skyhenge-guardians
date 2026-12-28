@@ -1,16 +1,16 @@
 /* SKYHENGE GUARDIANS / menu.ts
-   The start menu: tap to start, the main menu, choosing a ship for a new game or a loaded save, settings, credits and the way
-   out. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
+   The start menu: tap to start, the main menu, choosing a ship for a new game or a loaded save, what has been won, settings
+   and credits. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS, fmtTime } from './config';
 import { BoardPanel } from './leaderboard';
 import { FIRST, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn } from './progress';
-import { SLOTS, canSave, keepShip, saveCard, saveSlot, savedRun } from './saves';
+import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
 import type { ChassisId, RunSave, SaveSlot, Skin } from './types';
 import type { GameManager } from './main';
 
-export type Page = 'tap' | 'main' | 'hangar' | 'saves' | 'ask' | 'settings' | 'credits' | 'bye';
+export type Page = 'tap' | 'main' | 'hangar' | 'saves' | 'ask' | 'name' | 'collection' | 'settings' | 'credits';
 type Tab = 'options' | 'controls' | 'times' | 'ships' | 'skins';
 type Way = readonly [x: number, y: number];
 
@@ -65,6 +65,8 @@ export class Menu {
   private replacing = false;
   /** What the player is being asked about: deleting a save, or putting a new game over it. */
   private deleting = false;
+  /** The name for a save that has not begun. */
+  private naming = '';
   /** The button that led to each page, to come back to. */
   private readonly via = new Map<Page, HTMLElement>();
   private readonly root = el('title');
@@ -79,23 +81,36 @@ export class Menu {
     on('goOn', () => (savedRun() ? g.pickUp() : g.goHome()));
     on('newGame', () => this.newGame());
     on('loadGame', () => ((this.replacing = false), this.open('saves')));
+    on('collection', () => this.open('collection'));
     on('settings', () => this.open('settings'));
     on('learn', () => g.learn());
     on('credits', () => this.open('credits'));
-    on('leave', () => this.quit());
-    on('stay', () => (g.audio.suspend(false), this.open('main')));
     on('askNo', () => this.back());
     on('askYes', () => (this.deleting ? this.drop() : this.hangar(this.slot, true)));
+    on('rename', () => this.open('name'));
+    on('nameNo', () => this.back());
+    const field = el<HTMLInputElement>('saveName');
+    g.listenTo(field, 'input', () => {
+      const at = field.selectionStart,
+        text = cleanLabel(field.value);
+      if (text === field.value) return;
+      field.value = text;
+      field.setSelectionRange(at, at);
+    });
+    // the field keeps every key to itself, so the way back is listened for here
+    g.listenTo(field, 'keydown', e => (e as KeyboardEvent).code === 'Escape' && this.back());
+    g.listenTo(el('nameForm'), 'submit', e => (e.preventDefault(), this.rename(field.value)));
     on('launch', () => this.launch());
     on('over', () => this.other());
     on('toForge', () => g.openForge());
     on('skinCraft', () => this.wear('craft'));
     on('skinRelic', () => this.wear('relic'));
-    for (const t of this.tabs) g.listenTo(t, 'click', () => this.turn(t.dataset.k as Tab));
+    for (const t of all('#title [aria-controls]')) g.listenTo(t, 'click', () => this.turn(t.dataset.k as Tab));
     for (const row of all('.ships')) row.append(...CHASSIS_IDS.map(k => this.shipButton(k)));
     el('skinList').append(...CHASSIS_IDS.map(k => this.skinButton(k)));
     new BoardPanel(g.board, el('board'));
     new BoardPanel(g.board, el('tTimes'));
+    this.turn('ships');
     this.turn('options');
   }
 
@@ -123,8 +138,8 @@ export class Menu {
     const was = this.page,
       led = this.via.get(was);
     if (was === 'tap' || was === 'main') return;
-    if (was === 'bye') return this.open('main');
-    if (was === 'settings' || (was === 'hangar' && this.fresh)) this.game.takeSave(saveSlot()); // whatever was only looked at is put back
+    if (was === 'name') return this.open('hangar', el('rename'));
+    if (was === 'collection' || (was === 'hangar' && this.fresh)) this.game.takeSave(saveSlot()); // whatever was only looked at is put back
     this.fresh = false;
     const to = was === 'ask' || (was === 'hangar' && led?.closest('#pSaves, #pAsk')) ? 'saves' : 'main';
     // the saves are drawn anew, so their buttons are not the ones that were pressed
@@ -145,12 +160,13 @@ export class Menu {
         return on('.slot.on:enabled') ?? on('.slot:enabled') ?? on('#pSaves .back');
       case 'ask':
         return el('askNo');
+      case 'name':
+        return el('saveName');
+      case 'collection':
       case 'settings':
-        return on('#book [role="tab"][aria-selected="true"]');
+        return this.tabs.find(t => t.getAttribute('aria-selected') === 'true') ?? null;
       case 'credits':
         return on('#pCredits .back');
-      case 'bye':
-        return el('stay');
     }
   }
   /** The free part of the page, where the ship goes. */
@@ -160,7 +176,12 @@ export class Menu {
   private draw() {
     if (this.page === 'main') this.drawMain();
     if (this.page === 'saves') this.drawSaves();
-    if (this.page === 'hangar' || this.page === 'settings') this.sync();
+    if (this.page === 'name') this.drawName();
+    if (this.page === 'collection') {
+      this.slot = saveSlot();
+      el('shelfSay').textContent = nameOf(this.slot);
+    }
+    if (this.page === 'hangar' || this.page === 'collection') this.sync();
   }
 
   /* ---------- the main menu ---------- */
@@ -169,7 +190,7 @@ export class Menu {
       { home } = this.game.progress;
     el('goOn').hidden = !run && !home;
     el('newGame').classList.toggle('main', !run && !home);
-    el('goOnSay').textContent = `Save ${saveSlot()}, ${run ? CHASSIS_CONFIGS[run.ship].name : 'at home in Skyhenge'}`;
+    el('goOnSay').textContent = `${nameOf(saveSlot())}, ${run ? CHASSIS_CONFIGS[run.ship].name : 'at home in Skyhenge'}`;
     el<HTMLButtonElement>('loadGame').disabled = !SLOTS.some(inUse);
   }
   /** A new game goes into the first empty save. With none empty, one has to be given up, and the player says which. */
@@ -178,14 +199,6 @@ export class Menu {
     if (free) return this.hangar(free, true);
     this.replacing = true;
     this.open('saves');
-  }
-  /** A page may only close a window it opened itself, so most of the time all it can do is say goodbye. */
-  private quit() {
-    this.game.audio.suspend(true);
-    const kept = canSave ? 'Your game is saved. ' : '';
-    el('byeSay').textContent = kept + (matchMedia('(display-mode: standalone)').matches ? 'You can close the game now.' : 'You can close this tab now.');
-    this.open('bye');
-    window.close();
   }
 
   /* ---------- the saves ---------- */
@@ -209,14 +222,14 @@ export class Menu {
     if (!inUse(n)) {
       b.classList.add('empty');
       b.disabled = true;
-      b.append(make('strong', `Save ${n}`), make('span', 'Empty'));
+      b.append(make('strong', nameOf(n)), make('span', 'Empty'));
       return b;
     }
     if (n === saveSlot()) b.classList.add('on');
     b.style.setProperty('--tint', CHASSIS_CONFIGS[ship].hue);
     b.append(
       glyph(ship, 'craft'),
-      make('strong', `Save ${n}`),
+      make('strong', nameOf(n)),
       make('span', run ? placeOf(run) : wonIn(n).beaten.length ? 'At home in Skyhenge' : 'Ready to start'),
       make('span', `${shipsIn(n).length} of ${CHASSIS_IDS.length} ships`),
       make('span', best ? `Best ${fmtTime(best)}` : 'Not finished yet'),
@@ -230,17 +243,18 @@ export class Menu {
   private deleteButton(n: SaveSlot) {
     const b = make('button', '', 'drop');
     b.style.setProperty('--n', String(n));
-    b.setAttribute('aria-label', `Delete Save ${n}`);
+    b.setAttribute('aria-label', `Delete ${nameOf(n)}`);
     b.append(drawing('0 0 16 16', BIN), make('span', 'Delete'));
     b.onclick = () => this.ask(n, true);
     return b;
   }
   /** Nothing of a save goes before this has been answered, and the answer that keeps it is the one selected. */
   private ask(n: SaveSlot, deleting: boolean) {
-    const word = deleting ? 'Delete' : 'Replace';
+    const word = deleting ? 'Delete' : 'Replace',
+      name = nameOf(n);
     this.slot = n;
     this.deleting = deleting;
-    el('askHead').textContent = `${word} Save ${n}?`;
+    el('askHead').textContent = name === `Save ${n}` ? `${word} ${name}?` : `${word} the save ${name}?`;
     el('askSay').textContent =
       'Its run, ships, skins and best time will be gone for good. Times on the leaderboard stay.' +
       (opensAll(n) ? ` New games will start with only the ${CHASSIS_CONFIGS[FIRST].name} again.` : '');
@@ -261,13 +275,36 @@ export class Menu {
     const g = this.game;
     this.slot = n;
     this.fresh = fresh;
+    this.naming = '';
     if (fresh) {
       g.locker = new SkinLocker(false, [], true);
       g.pick(FIRST, true);
     } else g.takeSave(n);
-    el('hangarName').textContent = fresh ? 'New game' : `Save ${n}`;
-    el('hangarSay').textContent = fresh ? `Save ${n}` : '';
+    this.title();
     this.open('hangar');
+  }
+  /** What the ship page is about: a new game and the save it goes into, or a save. */
+  private title() {
+    const { fresh, slot } = this;
+    el('hangarName').textContent = fresh ? 'New game' : nameOf(slot);
+    el('hangarSay').textContent = fresh ? this.naming || `Save ${slot}` : 'Rename';
+    el('rename').setAttribute('aria-label', fresh ? `Name this save, now ${this.naming || `Save ${slot}`}` : 'Rename this save');
+  }
+
+  /* ---------- naming a save ---------- */
+  private drawName() {
+    const now = this.fresh ? this.naming : nameOf(this.slot),
+      f = el<HTMLInputElement>('saveName');
+    f.placeholder = `Save ${this.slot}`;
+    f.value = now === f.placeholder ? '' : now;
+    this.game.note('');
+  }
+  /** A new game's name waits with everything else about it until Start, because the save may still be somebody's. */
+  private rename(text: string) {
+    if (this.fresh) this.naming = cleanLabel(text).trim();
+    else keepName(text, this.slot);
+    this.title();
+    this.back();
   }
   /** Whether the save on show may fly a ship. */
   private owns(k: ChassisId) {
@@ -301,6 +338,7 @@ export class Menu {
     if (this.fresh) {
       const worn = g.locker.of(k);
       beginSave(this.slot, k);
+      keepName(this.naming);
       g.takeSave(this.slot);
       g.dress(worn);
       this.fresh = false;
@@ -324,7 +362,7 @@ export class Menu {
       st = CHASSIS_CONFIGS[k],
       relic = g.skinOn === 'relic',
       open = g.locker.has(k),
-      browsing = this.page === 'settings',
+      browsing = this.page === 'collection',
       mine = this.owns(k),
       run = this.fresh ? null : savedRun(this.slot);
     for (const b of all('.ships .ship')) {
@@ -372,6 +410,9 @@ export class Menu {
       b.setAttribute('aria-label', `${CHASSIS_CONFIGS[c].relic}, for the ${CHASSIS_CONFIGS[c].name}${has ? '' : ', locked'}`);
       b.querySelector('small')!.textContent = `For the ${CHASSIS_CONFIGS[c].name}`;
     }
+    const some = (what: string, list: readonly ChassisId[]) => `${what} ${list.length} of ${CHASSIS_IDS.length}`;
+    for (const t of all('#shelf > .tabs button'))
+      t.textContent = t.dataset.k === 'ships' ? some('Ships', CHASSIS_IDS.filter(c => this.owns(c))) : some('Skins', CHASSIS_IDS.filter(c => g.locker.has(c)));
     el('toForge').hidden = this.fresh || !mine;
     // the one big button always says what it does
     const goesOn = run?.ship === k,
@@ -389,24 +430,23 @@ export class Menu {
           : '';
   }
 
-  /* ---------- settings ---------- */
+  /* ---------- pages with tabs: the collection and the settings ---------- */
   private get tabs() {
-    return all('#book > .tabs [role="tab"]');
+    return all(`${this.page === 'collection' ? '#shelf' : '#book'} > .tabs button`);
   }
   turn(tab: Tab) {
-    for (const t of this.tabs) {
+    for (const t of all(`.tabs:has(> [data-k="${tab}"][aria-controls]) > button`)) {
       const on = t.dataset.k === tab;
       t.setAttribute('aria-selected', String(on));
       el(t.getAttribute('aria-controls')!).hidden = !on;
       if (on) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    this.root.dataset.tab = tab;
-    if (this.page !== 'settings') return;
-    this.slot = saveSlot();
+    if (this.page !== 'collection') return;
     this.game.takeSave(this.slot); // the ship in use, until another is looked at
+    this.sync();
     this.game.stageTitle();
   }
-  /** The next page of settings, going round at the ends. */
+  /** The next tab along, going round at the ends. */
   turnBeside(step: number) {
     const t = this.tabs,
       i = t.findIndex(e => e.getAttribute('aria-selected') === 'true'),
