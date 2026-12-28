@@ -2821,7 +2821,7 @@ body.ready #fail.on {
     font-size: 19px;
   }
   #runes {
-    top: 90px; /* under the boss's bar */
+    top: 95px; /* under the boss's bar */
     line-height: 1;
     font-size: 16px;
   }
@@ -2855,7 +2855,7 @@ body.ready #fail.on {
     font-size: 18px;
   }
   #toast {
-    top: calc(118px + var(--t));
+    top: calc(123px + var(--t));
     width: 100vw;
     max-width: none;
     padding: 12px 26px;
