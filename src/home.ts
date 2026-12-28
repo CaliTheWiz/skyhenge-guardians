@@ -1,10 +1,11 @@
 /* SKYHENGE GUARDIANS / home.ts
-   Skyhenge once it has been won back: the ships you own on their stands, gongs to practise on, and a stone doorway to each
+   Skyhenge once it has been won back: the ships you own on their stands, gongs to practise on, and a great ring to each
    world. It stands on the same islands a run is flown over, and is only there while you are home. The rules live in
    GameManager. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
-import { CHASSIS_CONFIGS, CHASSIS_IDS, TAU, clamp, damp, lerp, rand, seeded } from './config';
+import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded } from './config';
+import { PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { LEVELS } from './progress';
 import { carved } from './runes';
@@ -15,52 +16,41 @@ import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
 import type { Progress } from './progress';
 import type { Prop, VFXPool, WorldBuilder } from './world';
-import type { ChassisId, Collider, Gong, Hull, HullMotion, Skin } from './types';
+import type { ChassisId, Collider, Gong, Hoop, Hull, HullMotion, LevelId, Skin } from './types';
 
-/** Where you come in: high over the southern island, clear of its trees, looking across at the doorways. */
-export const PORCH = { x: -2, y: 24, z: 175, pitch: -0.17 } as const;
-/** The stands float in a wide arc over the gap between the islands, in view as you come in, with the way out open between them: x, y, z. */
-const STANDS: readonly (readonly [x: number, y: number, z: number])[] = [
-  [-14, 9, 116],
-  [14, 9, 116],
-  [-27, 13, 121],
-  [27, 13, 121],
-  [-40, 17, 130],
-  [40, 17, 130],
-];
-/** The forge floats in the middle of the arc of stands, in view as you come in, but lower than the way out, which passes
-    over it, so nobody ends up in it by accident. */
-const FORGE = { x: 0, y: -1, z: 107, size: 0.75, reach: 5.6, clear: 14 } as const;
-type DoorId = 'skyhenge' | 'icehenge' | 'end' | null;
-/** The doorways, one to an island: what each leads to, which island (its number in ISLANDS), where on it from the middle, and its
-    size, since the far ones are looked at from further off. The ones with no name are worlds still to be made. The highest
-    island has the last. */
-const DOORS: readonly { id: DoorId; isle: number; x: number; z: number; size: number }[] = [
-  { id: 'skyhenge', isle: 0, x: -18, z: 58, size: 1 },
-  { id: 'icehenge', isle: 5, x: -31, z: 14, size: 1.5 },
-  { id: null, isle: 2, x: 32, z: 5, size: 1.5 },
-  { id: null, isle: 3, x: -30, z: 0, size: 1.5 },
-  { id: null, isle: 4, x: 13, z: 31, size: 1.5 },
-  { id: null, isle: 6, x: 21, z: 30, size: 1.5 },
-  { id: 'end', isle: 13, x: 11, z: 18, size: 1.6 },
-];
-/** How many worlds there are to win before the last doorway. */
+/** The ships float over the near shore of the western island, spread out in an arc that faces the middle, and leave the place where
+    you come in clear: the arc's middle, how far out it is, and the height. */
+const HANGAR = { x: -138, z: 104, r: 51, y: 30, mid: 0.12, step: 0.42 } as const;
+const STANDS: readonly (readonly [x: number, y: number, z: number])[] = CHASSIS_IDS.map((_, i) => {
+  const a = HANGAR.mid + (i - (CHASSIS_IDS.length - 1) / 2) * HANGAR.step;
+  return [HANGAR.x + Math.cos(a) * HANGAR.r, HANGAR.y + Math.abs(i - 2.5) * 2, HANGAR.z + Math.sin(a) * HANGAR.r];
+});
+/** The forge floats off the near shore of the eastern island, across from the ships. */
+const FORGE = { x: 97, y: 2, z: 108, size: 0.95, reach: 6.4, clear: 16 } as const;
+type DoorId = 'skyhenge' | 'sandhenge' | 'icehenge' | 'end' | null;
+/** What each of PORTALS leads to. The ones with no name are still to be made. */
+const LEADS: readonly DoorId[] = ['skyhenge', 'sandhenge', 'icehenge', null, null, null, 'end'];
+/** How many worlds there are to win before the last portal. */
 const WORLDS = 6;
-/** A doorway: half its opening, the height of it, and its posts, before its size. */
-const DOOR = { half: 6.5, tall: 15, post: 2 };
-/** x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
+/** How far the light, or the stone, reaches inside a great ring, and how high its middle is over the ground. */
+const PANE = 19,
+  RISE = 13.5;
+/** The light in the runes of each: amber, frost, and hardly any for a world that is still to be made. */
+const RUNES = { skyhenge: [0.6, 1.6, 1.4], sandhenge: [2.1, 1.25, 0.4], icehenge: [0.6, 1.4, 2.1], end: [1, 0.45, 2.1], none: [0.2, 0.17, 0.28] } satisfies Record<string, [r: number, g: number, b: number]>;
+/** The gongs to practise on hang by the islands at the back, away from where you come in: x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
 const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, bob: number, size: number, hp: number])[] = [
-  [-30, 9, 90, 0, 0, 1, 3],
-  [-42, 18, 84, 0, 0, 1, 3],
-  [-27, 22, 78, 0, 0, 1, 3],
-  // two that move
-  [0, 30, 84, 20, 0, 1, 3],
-  [23, 13, 80, 0, 9, 1, 3],
-  // three close together, and a great one: what a bomb is for
-  [37, 8, 92, 0, 0, 0.8, 5],
-  [42, 12, 90, 0, 0, 0.8, 5],
-  [36, 14, 88, 0, 0, 0.8, 5],
-  [58, 16, 74, 0, 0, 2.1, 24],
+  // three that hang still, off the back island on the left
+  [-92, 30, -122, 0, 0, 1.2, 3],
+  [-106, 38, -128, 0, 0, 1.2, 3],
+  [-78, 40, -132, 0, 0, 1.2, 3],
+  // two that move, off the one furthest back
+  [-4, 50, -228, 22, 0, 1.2, 3],
+  [22, 42, -232, 0, 10, 1.2, 3],
+  // three close together, and a great one, off the one on the right: what a bomb is for
+  [74, 56, -138, 0, 0, 1, 5],
+  [80, 60, -140, 0, 0, 1, 5],
+  [73, 63, -142, 0, 0, 1, 5],
+  [104, 64, -132, 0, 0, 2.6, 24],
 ];
 const BACK = 5, // seconds until a broken gong is whole again
   REACH = 5.2, // how near a ship on its stand you fly to take it
@@ -68,7 +58,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   GOLD = 0xe0a356,
   WHITE = new THREE.Color(1, 1, 1);
 
-/** What the line at the top of the screen should say: about the ship or the doorway you are near, or nothing. */
+/** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
 export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | null;
 interface Stand {
   readonly ship: ChassisId;
@@ -80,13 +70,9 @@ interface Stand {
   hull: Hull | null;
   worn: [THREE.Mesh, THREE.Material][];
 }
-interface Door {
+interface Door extends Hoop {
   readonly id: DoorId;
-  readonly size: number;
   readonly at: THREE.Vector3;
-  readonly nx: number;
-  readonly nz: number;
-  readonly pane: Prop;
   open: boolean;
   /** Which side of it you were on, while you are lined up with the opening. */
   side: number;
@@ -105,21 +91,21 @@ interface Hung extends Gong {
   gone: number;
 }
 
-/** What is behind each doorway, painted in the opening: x is which world. */
+/** What is behind each portal, painted in the ring: aDoor is which world. */
 const paneMaterial = () =>
   new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: { uTime: TIME },
     vertexShader: /* glsl */ `
       attribute vec2 aDoor;
-      varying vec2 vP, vD;
+      varying vec2 vP, vD; // from the middle of the ring, in metres at the Sun Gate's size
       varying vec3 vE;
       void main(){
         vP = position.xy;
         vD = aDoor;
         vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.);
         mat3 r = mat3(modelMatrix * instanceMatrix);
-        vE = (w.xyz - cameraPosition) * r; // the way you look through it, in the doorway's own axes
+        vE = (w.xyz - cameraPosition) * r; // the way you look through it, in the ring's own axes
         gl_Position = projectionMatrix * viewMatrix * w;
       }
     `,
@@ -163,17 +149,29 @@ const paneMaterial = () =>
         vec2 s = vec2(p.x * 13. + sin(p.y * 4.) * .4, p.y * 13. + uTime * 1.6);
         return c + .8 * step(.955, h21(floor(s))) * smoothstep(.3, .1, length(fract(s) - .5));
       }
+      // dunes under a low sun, seen through sheets of falling sand
+      vec3 sand(vec2 p){
+        vec3 c = mix(vec3(1.5, .82, .3), vec3(.55, .3, .38), smoothstep(.1, 1.1, p.y));
+        c += vec3(2., 1.3, .5) * smoothstep(.13, .11, length(p - vec2(-.3, .62)));
+        for (int i = 0; i < 3; i++) {
+          float f = float(i), h = .5 - f * .13 + .09 * sin(p.x * (2.4 + f) + f * 2.3) + .05 * abs(sin(p.x * 3.1 + f * 4.));
+          c = mix(c, mix(vec3(.86, .46, .2), vec3(.4, .2, .16), f * .45) * (.8 + .3 * vn(vec2(p.x * 30., p.y * 60. + f))), smoothstep(.006, -.006, p.y - h));
+        }
+        return c;
+      }
       void main(){
-        vec2 u = vec2(vP.x / ${DOOR.half.toFixed(1)}, vP.y / ${DOOR.tall.toFixed(1)}); // -1 to 1 across, 0 to 1 up
-        vec2 far = vE.xy / max(abs(vE.z), 1.) * .55; // what is far off slides against the frame
-        vec2 p = vec2(u.x * .9, u.y * 1.3 - .16) + vec2(far.x * sign(-vE.z), far.y);
-        float edge = min(1. - abs(u.x), min(u.y, 1. - u.y) * 2.), near = exp(-edge * 9.);
+        float r = length(vP), a = atan(vP.x, vP.y), edge = 1. - r / ${PANE.toFixed(1)}, near = exp(-max(edge, 0.) * 9.);
+        vec2 u = vP / ${PANE.toFixed(1)}, far = vE.xy / max(abs(vE.z), 1e-3) * .1;
+        // the picture hangs a little way behind the ring
+        vec2 p = vec2(u.x * .95, u.y * .62 + .46) + vec2(far.x * sign(-vE.z), far.y);
         vec3 c;
         if (vD.x < .5) {
-          c = sky(p) * .62 + vec3(1.5, .95, .35) * near * (.7 + .3 * sin(uTime * 1.8));
+          // open: the light turns slowly inwards round the picture
+          float turn = fbm(vec2(a * 1.6 + r * .16 - uTime * .35, r * .22 + uTime * .5));
+          c = sky(p + (turn - .5) * .05) * (.55 + .2 * edge) + mix(vec3(.25, 1.3, 1.15), vec3(1.6, 1., .4), turn) * (near * 1.1 + smoothstep(.6, .85, turn) * (1. - edge) * .5);
         } else if (vD.x < 1.5) {
           // frozen shut: the world shows through the ice
-          vec2 g = u * vec2(3.2, 3.6), b = floor(g);
+          vec2 g = vP * .24, b = floor(g);
           float d1 = 9., d2 = 9.;
           for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) {
             vec2 o = b + vec2(i, j), q = o + .15 + .7 * vec2(h21(o), h21(o + 7.7)) - g;
@@ -182,25 +180,29 @@ const paneMaterial = () =>
           }
           float seam = smoothstep(.09, .0, sqrt(d2) - sqrt(d1)), rime = smoothstep(.45, .95, fbm(u * 5.) + near * .8);
           c = mix(ice(p + (sqrt(d1) - .3) * .1) * .8, vec3(.5, .82, 1.), seam * .55 + rime * .5);
+        } else if (vD.x > 3.5) {
+          // choked with sand that never stops falling
+          float fall = fbm(vec2(vP.x * .9, vP.y * .12 + uTime * .9)), veil = smoothstep(.3, .75, fall + near * .5);
+          c = mix(sand(p) * .85, vec3(.95, .6, .27) * (.6 + .7 * fall), .25 + .6 * veil);
+          c = mix(c, vec3(.7, .42, .2) * (.7 + .5 * vn(vP * 5.)), smoothstep(.4, -.4, vP.y + 9. - 2.5 * cos(vP.x * .16) + vn(vec2(vP.x * .7, uTime * .2))));
         } else if (vD.x > 2.5) {
           // the void itself, behind a wheel of stone bars. Its stars stay put as you move, so it looks like a way out
           c = voidSky(normalize(vE), vec2(0.), uTime);
-          c += vec3(.45, .22, 1.1) * near * (.8 + .25 * sin(uTime * 1.3 + vP.y * .5));
-          vec2 q = vP - vec2(0., 7.4);
-          float r = length(q), a = atan(q.x, q.y), bar = r * abs(sin(a * 3.)) / 3.;
-          float stone = max(max(smoothstep(.1, .0, abs(r - 4.9) - .42), smoothstep(.1, .0, r - 1.5)), smoothstep(.08, .0, bar - .34) * step(1.3, r));
-          float lip = max(max(smoothstep(.16, .04, abs(abs(r - 4.9) - .4)), smoothstep(.16, .04, abs(r - 1.4))), smoothstep(.12, .03, abs(bar - .32)) * step(1.5, r) * step(.5, abs(r - 4.9)));
-          c = mix(c, vec3(.27, .22, .3) * (.55 + .7 * fbm(vP * 1.4)), stone);
+          c += vec3(.45, .22, 1.1) * near * (.8 + .25 * sin(uTime * 1.3 + vP.y * .2));
+          float bar = r * abs(sin(a * 3.)) / 3.;
+          float stone = max(max(smoothstep(.2, .0, abs(r - 11.5) - .95), smoothstep(.2, .0, r - 3.6)), smoothstep(.16, .0, bar - .75) * step(3., r));
+          float lip = max(max(smoothstep(.35, .1, abs(abs(r - 11.5) - .9)), smoothstep(.35, .1, abs(r - 3.4))), smoothstep(.26, .07, abs(bar - .7)) * step(3.6, r) * step(1.1, abs(r - 11.5)));
+          c = mix(c, vec3(.27, .22, .3) * (.55 + .7 * fbm(vP * .6)), stone);
           c = mix(c, vec3(.75, .46, .18), lip * stone * .85);
         } else {
-          // two leaves of dark stone, a ring cut across both, and a thread of gold where they will part
-          float n = fbm(vP * 1.3), r = length(vP - vec2(0., 7.4)), ring = 0.;
-          for (int i = 0; i < 3; i++) ring += smoothstep(.2, .08, abs(r - 1.7 - float(i) * 1.45));
-          float notch = step(.5, fract(atan(vP.x, vP.y - 7.4) * 12. / 6.2832 + .25)) * step(3.35, r) * step(r, 4.4);
-          float border = smoothstep(.16, .05, abs(min(${DOOR.half.toFixed(1)} - abs(vP.x), min(vP.y, ${DOOR.tall.toFixed(1)} - vP.y)) - .9)), part = smoothstep(.16, .0, abs(vP.x));
+          // two leaves of dark stone, rings cut across both, and a thread of gold where they will part
+          float n = fbm(vP * .55), ring = 0.;
+          for (int i = 0; i < 3; i++) ring += smoothstep(.42, .16, abs(r - 4. - float(i) * 3.6));
+          float notch = step(.5, fract(a * 12. / 6.2832 + .25)) * step(8., r) * step(r, 10.8);
+          float border = smoothstep(.4, .12, abs(${PANE.toFixed(1)} - r - 2.6)), part = smoothstep(.36, .0, abs(vP.x));
           c = mix(vec3(.13, .1, .17), vec3(.27, .22, .3), n) * (1. - .35 * notch) * (1. - .6 * part);
           c = mix(c, vec3(.5, .31, .12) * (.7 + .6 * n), max(min(ring, 1.), border) * .8);
-          c += vec3(1., .55, .16) * smoothstep(.07, .0, abs(vP.x)) * (.55 + .35 * sin(uTime * 1.1 + vP.y * .4));
+          c += vec3(1., .55, .16) * smoothstep(.16, .0, abs(vP.x)) * (.55 + .35 * sin(uTime * 1.1 + vP.y * .17));
         }
         gl_FragColor = vec4(c, 1.);
       }
@@ -214,6 +216,8 @@ export class Home {
   private readonly root = new THREE.Group();
   private readonly stands: Stand[] = [];
   private readonly doors: Door[] = [];
+  /** The rings that only stand while you are home. */
+  private readonly hoops: Hoop[] = [];
   private readonly gems: Prop[] = [];
   private readonly posts: Collider[] = [];
   /** The forge's three hanging tablets, and the marks on them that light as the ship is upgraded. */
@@ -287,71 +291,90 @@ export class Home {
       });
     });
   }
+  /** Skyhenge's portal is the Sun Gate itself. The others are rings cut like it, broken crown and all, with their world's own light. */
   private buildDoors(scene: THREE.Scene) {
-    // two standing stones and a lintel, the shape the place is named for
     const b = new GeoBatch(seeded(62)),
-      { half, tall, post } = DOOR,
-      wide = half + post;
+      lines = new GeoBatch(seeded(63)),
+      { R } = GATE,
+      n = 30;
     b.patina = true;
-    for (const k of [-1, 1]) {
-      for (let i = 0; i < 4; i++) b.add(box(post * 2 - i * 0.18, tall / 4 - 0.12, 4.2 - i * 0.2), M(k * wide, tall * (i + 0.5) * 0.25, 0, 0, 0, k * 0.012), STONE, { rough: 0.2, moss: 0.35 });
-      b.add(box(post * 2.7, 6, 5.4), M(k * wide, -2.4), STONE, { rough: 0.3, moss: 0.6 });
-      for (const y of [0.9, tall - 0.8]) b.add(box(post * 2.16, 0.42, 4.5), M(k * wide, y), GOLD, { gold: 1 });
-      b.add(box(0.2, tall, 0.5), M(k * (half + 0.05), tall / 2), GOLD, { gold: 1 });
+    lines.lit = false;
+    for (let i = 0; i < n; i++) {
+      if (i >= 5 && i <= 9) continue; // the missing crown
+      const a = ((i + 0.5) / n) * TAU,
+        big = i % 5 === 0,
+        w = ((TAU * R) / n) * 0.95,
+        d = big ? 6.4 : 5.2,
+        tall = big ? 5.6 : 4.6,
+        at = M(Math.cos(a) * R, Math.sin(a) * R, 0, 0, 0, a - Math.PI / 2 + (i === 4 ? -0.12 : i === 10 ? 0.12 : 0));
+      b.add(box(w, tall, d), at, STONE, { rough: 0.28, moss: 0.35 });
+      if (big) for (const k of [-1, 1]) b.add(box(0.5, tall + 0.3, d + 0.3), at.clone().multiply(M(k * w * 0.36)), GOLD, { gold: 1 });
+      for (const k of [-1, 1]) lines.add(box(w * 0.62, 0.3, 0.12), at.clone().multiply(M(0, -0.6, k * (d / 2 + 0.05))), 0xffffff);
     }
-    b.add(box(wide * 2 + post * 2.9, 3.1, 4.9), M(0, tall + 1.55), STONE, { rough: 0.22, moss: 0.5 });
-    b.add(box(wide * 2 + post * 2.2, 1.1, 4), M(0, tall + 3.6), STONE, { rough: 0.2, moss: 0.7 });
-    b.add(box(wide * 2 + post * 3, 0.3, 5.05), M(0, tall + 0.5), GOLD, { gold: 1 });
-    const frames = new PropBatch(scene, ...this.stone(b), DOORS.length, { shadow: true }),
-      panes = new PropBatch(scene, new THREE.PlaneGeometry(half * 2, tall).translate(0, tall / 2, 0), paneMaterial(), DOORS.length, { data: { aDoor: 2 } }),
+    for (const k of [-1, 1]) {
+      b.add(box(9, 11, 10), M(k * 18.5, -RISE - 3.4), STONE, { rough: 0.3, moss: 0.6 });
+      b.add(box(6.5, 3, 8), M(k * 19, -RISE + 3), STONE, { rough: 0.3, moss: 0.5 });
+    }
+    const frames = new PropBatch(scene, ...this.stone(b), PORTALS.length - 1, { shadow: true }),
+      panes = new PropBatch(scene, new THREE.CircleGeometry(PANE, 48), paneMaterial(), PORTALS.length, { data: { aDoor: 2 } }),
       glow = new THREE.MeshBasicMaterial(),
-      // each world's own mark over its door: a sun with eight rays, a snowflake
-      sun = new GeoBatch(seeded(63)),
+      runes = new PropBatch(scene, lines.build(), glow, PORTALS.length - 1, { tint: true }),
+      // each world's own mark, afloat in the gap of the crown: an hourglass, a snowflake
+      glass = new GeoBatch(seeded(64)),
       flake = new GeoBatch(seeded(64));
-    sun.add(new THREE.TorusGeometry(0.72, 0.14, 4, 20), null, 0xffffff);
-    for (let i = 0; i < 8; i++) sun.add(box(0.16, 0.5, 0.16), M(0, 0, 0, 0, 0, (i / 8) * TAU).multiply(M(0, 1.2)), 0xffffff);
+    for (const k of [-1, 1]) {
+      glass.add(box(1.5, 0.16, 0.16), M(0, k * 1.1), 0xffffff);
+      glass.add(box(0.14, 2.5, 0.14), M(0, 0, 0, 0, 0, k * 0.52), 0xffffff);
+    }
+    glass.add(cyl(0.02, 0.42, 0.62, 4), M(0, -0.72), 0xffffff);
     for (let i = 0; i < 6; i++) {
       const arm = M(0, 0, 0, 0, 0, (i / 6) * TAU);
       flake.add(box(0.14, 1.4, 0.14), arm.clone().multiply(M(0, 0.72)), 0xffffff);
       for (const k of [-1, 1]) flake.add(box(0.12, 0.5, 0.12), arm.clone().multiply(M(k * 0.18, 0.95, 0, 0, 0, -k * 0.8)), 0xffffff);
     }
-    const marks = { skyhenge: new PropBatch(scene, sun.build(), glow, 2, { tint: true }), icehenge: new PropBatch(scene, flake.build(), glow, 2, { tint: true }) },
-      gems = new PropBatch(scene, new THREE.OctahedronGeometry(0.5), glow, WORLDS * 2, { tint: true });
-    for (const { id, isle, x: dx, z: dz, size } of DOORS) {
-      const isl = this.world.islands[isle],
-        x = isl.x + dx,
-        z = isl.z + dz,
-        yaw = Math.atan2(-x, PORCH.z - z), // turned to face where you come in
+    const marks = { sandhenge: new PropBatch(scene, glass.build(), glow, 1, { tint: true }), icehenge: new PropBatch(scene, flake.build(), glow, 1, { tint: true }) },
+      gems = new PropBatch(scene, new THREE.OctahedronGeometry(1), glow, WORLDS * 2, { tint: true });
+    PORTALS.forEach(({ isle, size }, at) => {
+      const id = LEADS[at],
+        isl = this.world.islands[isle],
+        first = id === 'skyhenge',
+        sun = this.world.gate,
+        x = first ? sun.x : isl.x,
+        z = first ? sun.z : isl.z,
+        yaw = first ? 0 : Math.atan2(PORCH.x - x, PORCH.z - z), // turned to face where you come in
         nx = Math.sin(yaw),
         nz = Math.cos(yaw),
-        spot = new THREE.Group(),
-        foot = [-wide, 0, wide].map(o => this.world.ground(x + nz * o * size, z - nx * o * size, isl.base + 40)),
-        y = Math.max(...foot) - 0.2;
+        feet = [-18.5, 0, 18.5].map(o => this.world.ground(x + nz * o * size, z - nx * o * size, isl.base + 40)),
+        y = first ? sun.y : Math.max(feet[1], feet[0] - 1.5, feet[2] - 1.5) + RISE * size,
+        spot = new THREE.Group();
       spot.position.set(x, y, z);
       spot.rotation.y = yaw;
       spot.scale.setScalar(size);
       this.root.add(spot);
+      panes.add(spot).data.aDoor[0] = first ? 0 : id === 'icehenge' ? 1 : id === 'end' ? 3 : id === 'sandhenge' ? 4 : 2;
+      const door: Door = { id, size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9 };
+      this.doors.push(door);
+      if (first) return;
+      this.hoops.push(door);
       frames.add(spot);
-      const pane = panes.add(spot);
-      pane.data.aDoor[0] = id === 'skyhenge' ? 0 : id === 'icehenge' ? 1 : id ? 3 : 2;
+      runes.add(spot).tint.setRGB(...RUNES[id ?? 'none']);
+      for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * 18.5 * size, z: z - k * nx * 18.5 * size, r: 4.6 * size, low: y - 30, top: y - 9 * size, nm: 0, mono: false });
       if (id === 'end')
-        // a stone over it for every world, lit once that world is won
+        // a stone in its ring for every world, lit once that world is won
         for (let i = 0; i < WORLDS * 2; i++) {
-          const g = gems.add(spot);
-          g.position.set(((i % WORLDS) - (WORLDS - 1) / 2) * 2.5, tall + 1.7, i < WORLDS ? 2.6 : -2.6);
+          const g = gems.add(spot),
+            k = i % WORLDS,
+            a = ((k < 3 ? 174 - k * 24 : 54 - (k - 3) * 24) * Math.PI) / 180;
+          g.position.set(Math.cos(a) * R, Math.sin(a) * R, i < WORLDS ? 3.2 : -3.2);
           this.gems.push(g);
         }
-      else if (id)
-        for (const k of [1, -1]) {
-          const s = marks[id].add(spot);
-          s.position.set(0, tall + 1.7, k * 2.55);
-          s.scale.setScalar(0.8);
-          if (id === 'skyhenge') s.tint.setRGB(2.4, 1.5, 0.5);
-          else s.tint.setRGB(0.7, 1.5, 2.1);
-        }
-      for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * wide * size, z: z - k * nx * wide * size, r: (post + 0.5) * size, low: y - 5, top: y + (tall + 4) * size, nm: 0, mono: false });
-      this.doors.push({ id, size, at: new THREE.Vector3(x, y, z), nx, nz, pane, open: false, side: 0, knock: 9 });
-    }
+      else if (id) {
+        const m = marks[id].add(spot);
+        m.position.set(0, R, 0);
+        m.scale.setScalar(2.6);
+        m.tint.setRGB(...RUNES[id]);
+      }
+    });
   }
   /** A round floor of rock with a fire in it, two horns of stone leaning over that, and three tablets hung between them. */
   private buildForge(scene: THREE.Scene) {
@@ -443,11 +466,17 @@ export class Home {
 
   /* ---------- coming and going ---------- */
   open(ship: ChassisId, skins: (k: ChassisId) => Skin, won: Progress) {
-    if (!this.on) for (const p of this.posts) this.world.colliders.push(p);
+    if (!this.on) {
+      for (const p of this.posts) this.world.colliders.push(p);
+      this.world.hoops.push(...this.hoops);
+    }
+    this.light(false);
     this.on = this.root.visible = true;
     this.flying = ship;
     for (const d of this.doors) {
-      d.open = d.id === 'skyhenge' && won.home;
+      // a world opens once it can be played and every one before it is won
+      const at = LEVELS.findIndex(l => l.id === d.id);
+      d.open = at >= 0 && LEVELS.slice(0, at).every(l => won.done(l.id));
       d.side = 0;
       d.knock = 9;
     }
@@ -461,8 +490,15 @@ export class Home {
     if (!this.on) return;
     this.on = this.root.visible = false;
     this.world.colliders.splice(0, Infinity, ...this.world.colliders.filter(c => !this.posts.includes(c)));
+    this.world.hoops.length = 1;
+    this.light(true);
     for (const s of this.stands) this.clear(s);
     for (const g of this.gongs) g.alive = false;
+  }
+  /** The Sun Gate's own sheet of light, which its portal takes the place of. */
+  private light(on: boolean) {
+    const { disc } = this.world.gateRing;
+    if (disc) disc.visible = on;
   }
   /** Puts every ship but the one being flown on its stand. The hulls are the real ones, lent by the skiff, so they wear
       their skins and move. */
@@ -510,20 +546,19 @@ export class Home {
   boarding(p: THREE.Vector3): ChassisId | null {
     return this.stands.find(s => s.hull && s.at.distanceToSquared(p) < REACH * REACH)?.ship ?? null;
   }
-  /** Checks the doorways against a move: 'skyhenge' as you pass through an open one. A shut one is as solid as it looks:
+  /** Checks the portals against a move: its level as you pass through an open one. A shut one is as solid as it looks:
       it reports how far in you are, for the game to push you out. */
-  cross(p: THREE.Vector3, out: THREE.Vector3): { enter: 'skyhenge' } | { deep: number; first: boolean; at: Door['id'] } | null {
+  cross(p: THREE.Vector3, out: THREE.Vector3): { enter: LevelId } | { deep: number; first: boolean; at: Door['id'] } | null {
     for (const d of this.doors) {
       const dx = p.x - d.at.x,
         dz = p.z - d.at.z,
         side = dx * d.nx + dz * d.nz,
-        up = p.y - d.at.y,
-        lined = Math.abs(side) < 9 && Math.abs(dx * d.nz - dz * d.nx) < DOOR.half * d.size && up > -2 && up < DOOR.tall * d.size + 0.5,
+        lined = Math.abs(side) < 9 && Math.hypot(dx * d.nz - dz * d.nx, p.y - d.at.y) < PANE * d.size,
         was = d.side;
       d.side = lined ? side || 0.01 : 0;
       if (!lined) continue;
       if (d.open) {
-        if (was && Math.sign(was) !== Math.sign(side) && d.id === 'skyhenge') return { enter: d.id };
+        if (was && Math.sign(was) !== Math.sign(side)) return { enter: d.id as LevelId };
       } else if (Math.abs(side) < 2 || (was && Math.sign(was) !== Math.sign(side))) {
         const k = Math.sign(was || side);
         d.side = k * 2;
@@ -535,18 +570,18 @@ export class Home {
     }
     return null;
   }
-  /** Whether a shot stops here: in a shut doorway, or in any lintel. */
+  /** Whether something here would be in the way of a portal. */
+  mouth(p: THREE.Vector3) {
+    return this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+  }
+  /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {
     return (
       this.on &&
       this.doors.some(d => {
         const dx = p.x - d.at.x,
-          dz = p.z - d.at.z,
-          side = Math.abs(dx * d.nx + dz * d.nz),
-          up = (p.y - d.at.y) / d.size;
-        if (side > 2.3 * d.size || up < 0 || up > DOOR.tall + 4) return false;
-        const over = Math.abs(dx * d.nz - dz * d.nx) / d.size;
-        return up > DOOR.tall ? over < DOOR.half + DOOR.post * 2.3 : !d.open && side < 0.8 && over < DOOR.half;
+          dz = p.z - d.at.z;
+        return !d.open && Math.abs(dx * d.nx + dz * d.nz) < 0.8 && Math.hypot(dx * d.nz - dz * d.nx, p.y - d.at.y) < PANE * d.size;
       })
     );
   }
@@ -566,7 +601,7 @@ export class Home {
     };
     for (const s of this.stands) if (s.hull) ask(s.at, 0, 24, { ship: s.ship });
     ask(this.hearth, 0, 48, { forge: true });
-    for (const d of this.doors) ask(d.at, 7 * d.size, 62 * d.size, { door: d.id, open: d.open });
+    for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
   }
   /** A gong takes a hit from the way `d` points. Returns true when that breaks it. */

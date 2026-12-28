@@ -206,6 +206,8 @@ export class Pickups {
   readonly shells: Shell[] = [];
   /** Someone is in the lava tunnel, so what stands in there is there. */
   private below = false;
+  /** Charges that `clear` took away. */
+  private readonly gone = new Set<Charge>();
 
   constructor(scene: THREE.Scene, world: WorldBuilder, fx: VFXPool) {
     this.fx = fx;
@@ -380,6 +382,7 @@ export class Pickups {
     });
   }
   reset() {
+    this.gone.clear();
     for (const c of this.charges) {
       c.away = c.open = c.lift = 0;
       c.since = 9;
@@ -416,6 +419,22 @@ export class Pickups {
         c.root.visible = c.gem.visible = c.halo.visible = on;
       }
   }
+  /** Takes away what stands somewhere, until the next reset: at home, whatever is in front of a portal. */
+  clear(here: (p: THREE.Vector3) => boolean) {
+    for (const b of this.barrels) if (here(b.p)) b.alive = b.cage.visible = b.core.visible = false;
+    for (const s of this.shells)
+      if (here(s.p)) {
+        s.hp = 0;
+        s.body.visible = false;
+      }
+    this.gone.clear();
+    for (const c of this.charges)
+      if (here(c.p)) {
+        this.gone.add(c);
+        c.away = 1;
+        c.root.visible = c.gem.visible = c.halo.visible = false;
+      }
+  }
   /** Collected: the crystal goes to the ship, and the stones that circled it are flung wide. */
   take(c: Charge) {
     c.away = CFG.chargeBack;
@@ -441,7 +460,7 @@ export class Pickups {
         bare = 1 + (1 - s.left / PLATES) * 0.8;
       for (const p of s.plates) p.data.aRune.set([BLUE[0] * 1.3 * pulse * bare, BLUE[1] * 1.3 * pulse * bare, BLUE[2] * 1.3 * pulse * bare]);
     }
-    for (const c of this.charges) if (!c.deep || this.below) this.charge(c, dt, t, ship);
+    for (const c of this.charges) if ((!c.deep || this.below) && !this.gone.has(c)) this.charge(c, dt, t, ship);
   }
   /** On the title screen, puts away any charge close to the camera, so that none hangs behind the game's name or the menu. */
   hush(eye: THREE.Vector3 | null) {

@@ -400,6 +400,15 @@ export interface Tree {
   readonly top: number;
   cool: number;
 }
+/** A great ring standing on edge: its middle, the way it faces, and its size beside the Sun Gate. */
+export interface Hoop {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly nx: number;
+  readonly nz: number;
+  readonly size: number;
+}
 export interface EnergyRing {
   readonly x: number;
   y: number;

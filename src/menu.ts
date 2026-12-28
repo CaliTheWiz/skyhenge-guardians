@@ -309,7 +309,7 @@ export class Menu {
     else if (g.progress.home) g.goHome();
     else g.start();
   }
-  /** The smaller button. With a home, a run also starts at its doorway, so starting over needs no button of its own. */
+  /** The smaller button. With a home, a run also starts at its portal, so starting over needs no button of its own. */
   private other() {
     const g = this.game;
     if (g.progress.home && savedRun()?.ship === g.ship) g.goHome();
