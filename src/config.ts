@@ -229,6 +229,7 @@ export const CFG = {
   hitstop: 0.035,
   boltSpeed: 215,
   lockRange: 84,
+  lockFar: 125, // the same for a guardian as big as a hall
   // energy bomb
   bombSpeed: 120,
   bombLife: 1.9,
@@ -753,8 +754,8 @@ export const MEDALS: readonly MedalRule[] = [
   { id: 'BRONZE', name: 'Bronze', time: Infinity, flow: 1 },
 ];
 
-/** Both moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
-export const PALETTE: { golden: Mood; eclipse: Mood } = {
+/** All three moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
+export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood } = {
   golden: {
     horizonFar: [0.5, 0.36, 0.52],
     horizonSun: [1.02, 0.5, 0.21],
@@ -788,6 +789,23 @@ export const PALETTE: { golden: Mood; eclipse: Mood } = {
     fog: 0.0021,
     reflect: 2.1,
     rune: [2.7, 0.42, 1.25],
+  },
+  desert: {
+    horizonFar: [0.66, 0.44, 0.25],
+    horizonSun: [1.12, 0.7, 0.33],
+    midFar: [0.42, 0.28, 0.18],
+    midSun: [0.8, 0.49, 0.25],
+    zenith: [0.3, 0.22, 0.18],
+    sun: 0xffcf94,
+    sunPower: 3.9,
+    sky: 0xd6ab94,
+    ground: 0xb9693c,
+    bounce: 1.05,
+    rim: 0xffe0b0,
+    rimPower: 0.9,
+    fog: 0.0027,
+    reflect: 0.55,
+    rune: [2.4, 1.7, 0.55],
   },
 };
 

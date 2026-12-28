@@ -274,6 +274,8 @@ export interface Charge {
   readonly p: THREE.Vector3;
   /** In the lava tunnel, and there only while someone is. So for jars and shells. */
   readonly deep: boolean;
+  /** One of those along the desert race: larger, because it is met at full speed, and nowhere to be seen anywhere else. */
+  readonly dry: boolean;
   /** Seconds until it is back; 0 while it can be collected. */
   away: number;
   /** The shell it is sealed in, if any. */
@@ -552,7 +554,7 @@ export interface CaveSeal {
   /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
   age: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong | FoxMark;
+export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong | FoxMark | SandMark;
 /** The fox in its wood, or one of its echoes. */
 export interface FoxMark {
   readonly kind: 'fox';
@@ -592,10 +594,26 @@ export interface Gong {
   hp: number;
   hit: number;
 }
+/** What can be shot in the desert: a raider, one of a swarm, the pink stones on a door and on teeth of the cavern's roof,
+    and a crystal and what guards it. */
+export interface SandMark {
+  readonly kind: 'sand';
+  readonly role: 'raider' | 'mite' | 'door' | 'tooth' | 'rose' | 'guard' | 'boss';
+  readonly pos: THREE.Vector3;
+  /** Which way it is going, so that shots can be led. */
+  readonly vel: THREE.Vector3;
+  /** Hit radius, squared. */
+  r2: number;
+  alive: boolean;
+  /** It has no shield. */
+  readonly sh: 0;
+  hp: number;
+  hit: number;
+}
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
-/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. */
-export type Stage = RunStage | 'home' | 'wood';
+/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. `sand` is the desert, which is on its own too. */
+export type Stage = RunStage | 'home' | 'wood' | 'sand';
 export type LevelId = 'skyhenge' | 'foxwood';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */

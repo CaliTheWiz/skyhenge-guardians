@@ -50,7 +50,8 @@ import { BERTH, CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, STAR
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
-import { FIRST, LEVELS, Progress } from './progress';
+import { FIRST, LEVELS, Progress, TRIAL } from './progress';
+import { Sandhenge } from './sand';
 import { Runes } from './runes';
 import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
@@ -78,6 +79,7 @@ import type {
   Bolt,
   FlightInput,
   FoxMark,
+  SandMark,
   GameState,
   Outcome,
   ChassisId,
@@ -193,6 +195,10 @@ export class CameraRig {
   shake(k: number) {
     this.trauma = Math.min(1, k + this.trauma);
   }
+  /** A shake that lasts, told every frame. `shake` adds up, so calling that every frame ends at full strength within a second. */
+  hold(k: number) {
+    this.trauma = Math.max(this.trauma, k);
+  }
   punch(deg: number) {
     this.kick = Math.max(this.kick, deg);
   }
@@ -276,6 +282,7 @@ export class CameraRig {
     this.shove.lerp(out.sub(P), 1 - Math.exp(-16 * sdt));
     P.add(this.shove);
     if (P.y < floor) P.y = floor;
+    if (g.sand?.on) g.sand.gorge.lens(P);
     L.copy(P).addScaledVector(F, 30); // the crosshair is always dead ahead of the lens
     this.snap = false;
     const orbit = this.orbit(rdt, P, L);
@@ -395,9 +402,9 @@ const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turre
 /** What has to be broken to win, as opposed to what is only in the way. */
 /** The Warden's phases in order, for the line under its health bar. */
 const WARDEN_STEPS: readonly WardenPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
-const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox';
+const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox' || c.kind === 'sand';
 /** It gets about, so it is shot at where it will be. */
-const runs = (c: Target): c is Foe | FoxMark => isFoe(c) || c.kind === 'fox';
+const runs = (c: Target): c is Foe | FoxMark | SandMark => isFoe(c) || c.kind === 'fox' || c.kind === 'sand';
 /** Squared hit radius: shields are wider than what they protect. */
 const reachOf = (c: Target) =>
   c.kind === 'crystal'
@@ -408,7 +415,7 @@ const reachOf = (c: Target) =>
       ? c.sh > 0
         ? 9
         : 4.6
-       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox'
+       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox' || c.kind === 'sand'
         ? c.r2
         : c.r2[c.sh > 0 ? 0 : 1];
 const blurActive = () => {
@@ -769,6 +776,7 @@ export class GameManager {
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.targets.push(...this.home.gongs);
     this.ghost = new Ghost(this.scene, this.skiff);
+    if (TRIAL) this.makeSand();
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
@@ -1386,7 +1394,7 @@ export class GameManager {
         else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
-      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.again();
+      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.goSand(undefined, this.sand!.hunting) : this.again();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
@@ -1466,7 +1474,7 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
-    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
+    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => (TRIAL ? this.goSand(true, true) : this.skipTunnel()));
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
       const v = Number(localStorage.getItem('skyhenge-look'));
@@ -1799,6 +1807,10 @@ export class GameManager {
   private get waiting() {
     return savedRun()?.ship === this.ship;
   }
+  /** Flying free: there is no run, so nothing is timed, scored or paid for. */
+  get free() {
+    return this.stage === 'home' || this.stage === 'sand';
+  }
   /** Starts a level from its portal, or goes on with the run that was left there. */
   private enter(level: LevelId) {
     if (level === 'foxwood') this.intoWood();
@@ -1806,6 +1818,7 @@ export class GameManager {
   }
   /** Over from the beginning. */
   private again() {
+    if (this.stage === 'sand') return this.goSand(true, this.sand!.hunting);
     this.level === 'foxwood' ? this.intoWood() : this.start(false, this.drill);
   }
   /** Plays the tutorial again from the settings. */
@@ -1814,7 +1827,7 @@ export class GameManager {
   }
   /** Keeps the run's place. */
   private mark() {
-    if (this.stage === 'home' || this.stage === 'wood' || this.drill) return;
+    if (this.stage === 'home' || this.stage === 'wood' || this.stage === 'sand' || this.drill) return;
     this.checkpoint = {
       ship: this.ship,
       at: this.stage,
@@ -1848,6 +1861,7 @@ export class GameManager {
   /** `stay`: the Dragon goes on with its day. */
   reset(stay = false) {
     this.home.close();
+    this.sand?.end(this.skiff);
     this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
@@ -1855,7 +1869,7 @@ export class GameManager {
     this.drillT = 0;
     getEl('dark').style.opacity = '';
     this.won = null;
-    document.body.classList.remove('home');
+    document.body.classList.remove('home', 'fight');
     this.warden.reset();
     if (!stay) this.keeper.reset();
     this.tunnel.end();
@@ -1946,6 +1960,7 @@ export class GameManager {
       every later one where the tunnel comes out. With `drill` it is only the tutorial, which touches nothing the save keeps and
       goes back there once the canyon opens. */
   start(carry = false, drill: 'home' | 'settings' | null = null) {
+    if (TRIAL) return this.goSand();
     if (!this.primed || (!carry && !this.progress.has(this.ship))) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
     if (!drill) keepShip(this.ship);
@@ -2066,6 +2081,7 @@ export class GameManager {
   }
   /** Skyhenge itself, once it has been won back: no clock, no score, and nothing can hurt you. */
   goHome() {
+    if (TRIAL) return this.goSand();
     if (!this.primed || !this.progress.home) return;
     const fresh = this.phase === STATE.TITLE,
       back = this.drill === 'home', // from the tutorial you come back to its obelisk
@@ -2117,6 +2133,65 @@ export class GameManager {
     this.tipT = 0;
     this.face.at = this.face.last = null;
     this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you');
+  }
+  /** The desert, which is only made when somebody goes there. */
+  sand: Sandhenge | null = null;
+  private makeSand() {
+    const s = (this.sand = new Sandhenge(this.world, this.fx, this.audio));
+    this.world.dunes = s;
+    this.targets.push(...s.marks);
+    this.world.desertLight(this.renderer);
+    return s;
+  }
+  /** Into Sandhenge. It keeps no time or score, and a ship can't be lost there. Whoever has already lined up goes straight back
+      to the line. */
+  goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam', late = false) {
+    if (!this.primed) return;
+    const fresh = this.phase === STATE.TITLE;
+    this.audio.unlock();
+    this.audio.suspend(false);
+    this.reset();
+    if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
+    this.checkpoint = null;
+    this.stage = 'sand';
+    document.body.classList.add('home');
+    this.crystals.clear(CRYSTALS.map((_, i) => i));
+    this.world.seal(false, true);
+    const desert = this.sand ?? this.makeSand();
+    desert.begin(this.skiff, again, late);
+    this.bay.pickups.strew(desert.loot);
+    this.skiff.whole = true;
+    this.fsm.leave(STATE.PLAYING);
+    this.belowSigns();
+    this.ghost.begin(false);
+    this.rig.blend = fresh ? 0 : 1;
+    this.rig.snap = true;
+    this.rig.yaw = this.inp.yaw = this.skiff.yaw;
+    this.rig.pitch = this.inp.pitch = -0.02; // level, so that a thumb on the left stick alone stays off the sand
+    this.hud.reset();
+    this.hud.count(0);
+    this.mouse = false;
+    this.last = performance.now();
+    this.cursor.x = this.cursor.y = 0;
+    this.holdMouse();
+    if (fresh) this.audio.whoosh(0.4);
+    this.tipT = 0;
+    this.face.at = this.face.last = null;
+  }
+  /** Puts up a boss's name and what it has left, or takes that down. */
+  boss(name: string | null) {
+    if (name) getEl('bossName').textContent = name;
+    getEl('boss').classList.toggle('on', !!name);
+    document.body.classList.toggle('fight', !!name);
+  }
+  private inDesert(dt: number) {
+    const s = this.sand;
+    if (!s?.on) return;
+    s.update(dt, this);
+    if (s.gorge.nod) {
+      this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + s.gorge.nod, LOOK.down, LOOK.up);
+      s.gorge.nod = 0;
+    }
   }
   /** The fox's wood, through the hole in the sky at home, or on from an act it was brought to before. Nothing is timed but how long you take, and the run you may have
       waiting in Skyhenge is left as it is. */
@@ -2389,9 +2464,10 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
-    getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('skip1').hidden = !TRIAL && (!this.skippable || this.drill === 'home'); // there, Fly home is the same
+    if (TRIAL) getEl('skip1').textContent = 'Skip to the scorpion'; // for trying it out without the race before it
+    getEl('leave1').hidden = here || TRIAL || !this.progress.home || this.drill === 'settings';
+    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} ${this.sand?.hunting ? 'Restart starts the chase again.' : 'Restart starts the race again.'}`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -3209,6 +3285,11 @@ export class GameManager {
       this.coreHit(dmg);
       return;
     }
+    if (c.kind === 'sand') {
+      this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
+      if (this.sand!.strike(c, dmg, this)) this.hud.mark('kill');
+      return;
+    }
     if (c.kind === 'seal') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
       this.tunnel.hurt(c, dmg, this, this.bombing);
@@ -3307,12 +3388,18 @@ export class GameManager {
   }
   /** The Space move, whenever there is one in hand. */
   freeRoll() {
+    if (!this.fsm.inControl) return false;
+    if (this.thread()) return true;
     const { stick, plane } = this.helm,
       { x, y } = stick,
       L = len(x, y);
     // with the Plane controls the left stick, or the keys that stand in for it, say which way to dodge
-    if (plane && !this.touch.on && L > 0.5) return this.fsm.inControl && this.skiff.trick(x < 0 ? 1 : -1, this.inp, { x: x / L, y: y / L });
-    return this.fsm.inControl && this.skiff.trick(this.lean, this.inp);
+    if (plane && !this.touch.on && L > 0.5) return this.skiff.trick(x < 0 ? 1 : -1, this.inp, { x: x / L, y: y / L });
+    return this.skiff.trick(this.lean, this.inp);
+  }
+  /** In the desert, a roll in front of an opening goes through it, whichever ship it is and whatever its own move would do. */
+  thread() {
+    return !!this.sand?.on && this.sand.roll(this);
   }
   /** The same, but only if something is about to hit: lets the thumb button share boost and the Space move. */
   tapRoll() {
@@ -3342,7 +3429,7 @@ export class GameManager {
           break;
         }
       }
-    return go ? s.trick(this.lean, this.inp) : false;
+    return go ? this.freeRoll() : false;
   }
   parried(o: PlasmaOrb) {
     const s = this.skiff;
@@ -3767,9 +3854,9 @@ export class GameManager {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : CFG.lockRange)) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q < bs) {
         bs = q;
@@ -3797,7 +3884,7 @@ export class GameManager {
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
   private pay(n: number, at: THREE.Vector3) {
-    if (this.stage === 'home' || this.below || this.drill) return;
+    if (this.free || this.below || this.drill) return;
     const new1 = !this.shop.runes && !this.runesRun;
     this.shop.gain(n);
     this.runesRun += n;
@@ -3976,7 +4063,7 @@ export class GameManager {
       let best: Target | null = null,
         near = 26 * 26;
       for (const c of this.targets) {
-        const d = c.alive && c.kind !== 'seal' && c !== from && !met.includes(c) ? c.pos.distanceToSquared(last.pos) : near;
+        const d = c.alive && c.kind !== 'seal' && c.kind !== 'sand' && c !== from && !met.includes(c) ? c.pos.distanceToSquared(last.pos) : near;
         if (d < near) ((near = d), (best = c));
       }
       if (!best || !this.world.sight(last.pos, best.pos)) break;
@@ -4697,6 +4784,10 @@ export class GameManager {
       this.coreHit(coreDamage * (full ? 1 : 0.6));
       return false;
     }
+    if (c.kind === 'sand') {
+      this.hud.mark('kill');
+      return this.sand!.strike(c, (full ? 14 : 7) * harder(n), this);
+    }
     if (c.kind === 'seal') {
       this.hud.mark('kill');
       this.tunnel.hurt(c, full ? 24 : 12, this, true);
@@ -4937,7 +5028,7 @@ export class GameManager {
         _aim.multiplyScalar(1 / D);
         this.shove(_aim.x, _aim.y, _aim.z, r - D, 0.6);
       }
-    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < 24) this.stow(c);
+    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < (c.dry ? 95 : 24)) this.stow(c);
     for (const t of this.world.trees) {
       // cypresses burst into leaves instead of stopping you
       if (t.cool > 0 || p.y > t.top || p.y < t.low) continue;
@@ -5045,7 +5136,7 @@ export class GameManager {
     if (playing) {
       if (!this.below) {
         if (this.stage === 'wood') this.time += dt; // here the clock counts up
-        else if (this.stage !== 'home') this.time -= dt;
+        else if (!this.free) this.time -= dt;
         this.elapsed += dt;
       }
       this.ringT -= dt;
@@ -5141,7 +5232,7 @@ export class GameManager {
     if (alive && !s.dead) this.nearMiss();
     const loose = this.keeper.phase === 'leaving';
     const peak = this.world.airways;
-    if (peak) {
+    if (peak && !this.sand?.on) {
       if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) peak.release();
       peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : this.stage === 'home' ? DRAFT.low : DRAFT.top);
       this.world.chimneys?.update(dt, loose, s.pos);
@@ -5213,10 +5304,11 @@ export class GameManager {
       this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
-    else if (this.home.seen) this.home.update(dt, s.pos);
+    this.inDesert(dt);
+    if (!this.home.on && this.home.seen) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
-      if (s.hull <= 0) this.lose('hull');
+      if (s.hull <= 0) this.stage === 'sand' ? this.sand!.down(this) : this.lose('hull');
       else if (this.time <= 0 && this.stage !== 'wood') {
         this.time = 0;
         if (!this.souls.pending) this.lose('time');
@@ -5425,7 +5517,7 @@ export class GameManager {
                     ][Math.floor(n / 10)];
       },
       hs: (v: string) => {
-        if (self.stage === 'home' || self.stage === 'wood') getEl('goal').textContent = v;
+        if (self.free || self.stage === 'wood') getEl('goal').textContent = v;
       },
       bs: (v: boolean) => getEl('boss').classList.toggle('stun', v),
       fl: (v: number) => (el.flow.textContent = v + '×'),
@@ -5651,7 +5743,7 @@ export class GameManager {
         const w = self.warden,
           keeper = self.keeper;
         const at = WARDEN_STEPS.indexOf(w.phase);
-        set('hs', self.stage === 'home' ? self.homeSign() : self.stage === 'wood' && self.fox ? self.fox.line : '');
+        set('hs', self.stage === 'home' ? self.homeSign() : self.stage === 'wood' && self.fox ? self.fox.line : self.stage === 'sand' ? self.sand!.sign() : '');
         set(
           'gl',
           self.stage === 'canyon'
@@ -5672,6 +5764,11 @@ export class GameManager {
           set('bh', Math.round(self.fox.health * 200));
           set('bn', self.fox.left);
           set('bs', self.fox.open);
+        } else if (self.stage === 'sand' && self.sand) {
+          const b = self.sand.boss;
+          set('bh', Math.round(b.health * 200));
+          set('bn', b.parts);
+          set('bs', b.bare);
         } else if (w.active) {
           set('bh', Math.round(w.health * 200));
           set('bn', w.nodesLeft);
@@ -5722,7 +5819,8 @@ export class GameManager {
           p.project(cam);
           const x = (p.x * 0.5 + 0.5) * W + (c.pinned ? 0 : c.side * Math.min(210, W * 0.17)),
             y = (-p.y * 0.5 + 0.5) * H;
-          c.e.style.transform = `translate(${clamp(x, 90, W - 90).toFixed(1)}px,${clamp(y, 130, H - 90).toFixed(1)}px)`;
+          const half = Math.min(W / 2, Math.max(90, c.b.textContent!.length * 7.6 + 12)); // a long one stays on an upright phone
+          c.e.style.transform = `translate(${clamp(x, half, W - half).toFixed(1)}px,${clamp(y, 130, H - 90).toFixed(1)}px)`;
           c.e.style.visibility = ahead ? 'visible' : 'hidden';
         }
       },
@@ -5813,6 +5911,7 @@ export class GameManager {
     a.ear.z = s.pos.z;
     a.ear.yaw = s.yaw;
     if (!a.ctx) return;
+    if (this.sand?.on) return a.falls(0.15 * this.sand.loud(s), 0);
     let best: Waterfall | undefined,
       bd = 1e9;
     for (const f of this.world.water.list) {

@@ -5,6 +5,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG, CHASSIS_CONFIGS, GATE, PALETTE, TAU, clamp, damp, fbm, hash2, lerp, heatAt, noise2, rand, seeded, smooth, wrapAngle, len } from './config';
 import {
   DEEP,
+  GUST,
   HEAT,
   RISE,
   ECL,
@@ -30,6 +31,7 @@ import { Volcano, torn } from './volcano';
 import { Vents } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
+import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
@@ -573,6 +575,8 @@ export class WorldBuilder {
   readonly draftU = { value: 1 };
   /** The lava tunnel a first flight comes out of. Nothing while the map is laid out, like the vents. */
   cave: Cave | null = null;
+  /** The desert, once it has been made. */
+  dunes: Sandhenge | null = null;
   /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
   wood: Wood | null = null;
   /** The part of the canyon's rock that fills the tunnel's mouth while nobody is in it, as corners and colours. */
@@ -779,6 +783,7 @@ export class WorldBuilder {
   }
   /** Height of the canyon floor, on the same triangles that are drawn. */
   floor(x: number, z: number) {
+    if (this.dunes?.has(z)) return this.dunes.height(x, z);
     if (this.wood?.on) return WOOD.low;
     if (this.cave?.has(z)) return this.cave.floor(x, z);
     return Math.max(this.bedAt(x, z), CFG.lavaY, this.chimneys ? this.chimneys.height(x, z) : -Infinity);
@@ -810,7 +815,7 @@ export class WorldBuilder {
   ground(x: number, z: number, y: number) {
     if (this.wood?.on) return this.wood.ground(x, z, y);
     let h = this.floor(x, z);
-    if (this.cave?.has(z)) return h;
+    if (this.cave?.has(z) || this.dunes?.has(z)) return h;
     const rock = this.peak.height(x, z);
     // where the mountain bulges out over its foot, the height read between the two is in the open air, so there has to be rock just under it
     if (rock > h && y > rock - 3 && this.peak.gap(x, rock - 1, z) < 2.5) h = rock;
@@ -831,6 +836,7 @@ export class WorldBuilder {
   roof(x: number, z: number, y: number) {
     if (this.wood?.on) return this.wood.roof(x, z, y);
     if (this.cave?.has(z)) return this.cave.roof(x, z);
+    if (this.dunes?.has(z)) return this.dunes.gorge.roof(x, z);
     let h = Infinity;
     for (const isl of this.land) {
       if (isl.hole && isl.kind === 'mid') continue; // the volcano is under that one
@@ -849,6 +855,7 @@ export class WorldBuilder {
   solid(x: number, y: number, z: number) {
     if (this.wood?.on) return this.wood.solid(x, y, z);
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
+    if (this.dunes?.has(z)) return this.dunes.gorge.solid(x, y, z);
     if (y < CFG.seaY && y < this.floor(x, z)) return true;
     if (this.peak.has(x, y, z) && this.peak.gap(x, y, z) < 0) return true;
     for (const isl of this.land) {
@@ -898,6 +905,7 @@ export class WorldBuilder {
   }
   /** The highest you can fly: just under the clouds until they open. */
   get lid() {
+    if (this.dunes?.on) return this.dunes.lid;
     if (this.wood?.on) return WOOD.lid;
     return this.open > 0.5 ? CFG.ceiling : CFG.lid;
   }
@@ -907,6 +915,7 @@ export class WorldBuilder {
   draftAt(x: number, y: number, z: number) {
     if (this.wood?.on) return 0;
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
+    if (this.dunes?.has(z)) return this.dunes.gorge.air(x, y, z);
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i],
         q = len(x - d.x, z - d.z),
@@ -921,6 +930,7 @@ export class WorldBuilder {
   ventAt(x: number, y: number, z: number) {
     if (this.wood?.on) return null;
     if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
+    if (this.dunes?.has(z)) return null;
     const v = this.airways?.mouth;
     if (v && v.blow > 0.35 && y > v.y - 6 && y < Math.min(34, this.airways!.top) && len(x - v.x, z - v.z) < v.r * 1.3) return v;
     if (y > CFG.seaY) return null;
@@ -1214,22 +1224,66 @@ export class WorldBuilder {
   }
   environment(renderer: THREE.WebGLRenderer) {
     // image-based light from our own sky, one map per mood
+    this.envTargets = [];
+    this.env = [];
+    for (const e of [0, 1]) {
+      ECL.value = e;
+      this.reflect(renderer);
+    }
+    this.setEclipse(0);
+  }
+  /** Adds the desert's reflections, the first time it is needed. */
+  desertLight(renderer: THREE.WebGLRenderer) {
+    this.skyMat.uniforms.uSand.value = 1;
+    this.reflect(renderer);
+    this.skyMat.uniforms.uSand.value = 0;
+  }
+  /** Keeps a map of the light the dome sheds as it is now. */
+  private reflect(renderer: THREE.WebGLRenderer) {
     const pm = new THREE.PMREMGenerator(renderer),
       sc = new THREE.Scene(),
       d = new THREE.Mesh(this.dome.geometry, this.skyMat);
     d.frustumCulled = false;
     sc.add(d);
     this.skyMat.uniforms.uSun.value = 0;
-    this.envTargets = [];
-    this.env = [0, 1].map(e => {
-      ECL.value = e;
-      const rt = pm.fromScene(sc, 0.02, 0.1, 100);
-      this.envTargets.push(rt);
-      return rt.texture;
-    });
+    const rt = pm.fromScene(sc, 0.02, 0.1, 100);
+    this.envTargets.push(rt);
+    this.env.push(rt.texture);
     this.skyMat.uniforms.uSun.value = 1;
     pm.dispose();
-    this.setEclipse(0);
+  }
+  /** The desert's light and sky, or Skyhenge's again. */
+  desert(on: boolean) {
+    this.skyMat.uniforms.uSand.value = +on;
+    if (!on) return this.setEclipse(0);
+    const m = PALETTE.desert;
+    ECL.value = 0;
+    this.fog.color.r = -1;
+    this.haze = m.fog;
+    this.sun.color.set(m.sun);
+    this.sun.intensity = m.sunPower;
+    this.hemi.color.set(m.sky);
+    this.hemi.groundColor.set(m.ground);
+    this.hemi.intensity = m.bounce;
+    this.rim.color.set(m.rim);
+    this.rim.intensity = m.rimPower;
+    PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.6, 0.42, 0.24)).multiplyScalar(this.sun.intensity * 0.6); // sunlight, as sand sends it back
+    PATINA.uPatRune.value.setRGB(...m.rune);
+    this.scene.environment = this.env[2];
+    this.scene.environmentIntensity = m.reflect;
+  }
+  /** Under the desert, 0 to 1: the sun goes, and what light there is comes cold from the rock. */
+  cavern(k: number) {
+    const m = PALETTE.desert,
+      f = this.fog;
+    if (f.color.r === -1 - k) return;
+    f.color.r = -1 - k;
+    this.haze = lerp(m.fog, 0.0034, k);
+    this.sun.intensity = m.sunPower * (1 - 0.86 * k);
+    this.hemi.color.set(m.sky).lerp(_c1.set(0x8fc4e8), k);
+    this.hemi.groundColor.set(m.ground).lerp(_c1.set(0x6a4c86), k);
+    this.hemi.intensity = lerp(m.bounce, 1.15, k);
+    this.scene.environmentIntensity = m.reflect * (1 - 0.45 * k);
   }
   /** One dial for the whole mood: dome, fog, sun, sky bounce, rim, reflections and rune colour all come from PALETTE. */
   setEclipse(e: number) {
@@ -1262,7 +1316,9 @@ export class WorldBuilder {
   dive(y: number) {
     const k = smooth(CFG.seaY + 9, CFG.seaY - 9, y);
     DEEP.value = this.fog.color.g = k;
-    this.fog.density = lerp(this.haze, 0.0042, k);
+    const sand = this.fog.color.r < 0;
+    if (sand) this.fog.color.b = TIME.value % 3600;
+    this.fog.density = lerp(this.haze, 0.0042, k) * (sand ? 0.88 + 0.34 * GUST.value : 1);
     HEAT.value = heatAt(y);
   }
   /** Home, where nothing is a course to fly: the speed rings, the turning gates and the hanging rocks are put away. What can't be
@@ -1289,6 +1345,7 @@ export class WorldBuilder {
   }
   /** Skips the dressing that the clouds shut off. The rest of what is out of sight sorts itself out (see sight.ts). */
   hide() {
+    if (this.dunes?.on) return; // none of it is there
     for (const m of this.lawns) {
       const { center: c, radius: r } = m.boundingSphere!;
       m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);
@@ -2689,12 +2746,22 @@ export class VFXPool {
     this.sparks = pool(720, 11);
     this.sparkM = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ fog: false }), 720);
     // puffs: x y z vx vy vz life max size
-    this.puffs = pool(110, 9);
+    this.puffs = pool(170, 9);
     this.puffM = inst(
       new THREE.IcosahedronGeometry(1, 1),
       new THREE.MeshStandardMaterial({ roughness: 1, emissive: 0x4a3440, transparent: true, opacity: 0.42, depthWrite: false }),
-      110,
+      170,
     );
+    // in the desert there are so many that they have to run into each other: there they have no edge, and none is right at the lens
+    (this.puffM.material as THREE.Material).onBeforeCompile = s => {
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `#include <fog_fragment>
+        #ifdef USE_FOG
+          if (fogColor.r < 0.) gl_FragColor.a *= 1.9 * pow(abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2) * smoothstep(3., 12., length(vViewPosition));
+        #endif`,
+      );
+    };
     // shards: x y z vx vy vz life max size qx qy qz qw wx wy wz
     this.shards = pool(260, 16);
     const sg = new THREE.TetrahedronGeometry(1, 0);

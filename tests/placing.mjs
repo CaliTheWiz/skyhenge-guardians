@@ -76,7 +76,7 @@ export default async ({ browser, url }) => {
   const found = await page.evaluate(ROOM => {
     const { charges, shells, barrels } = game.bay,
       all = [
-        ...charges.filter(c => !c.shell).map(c => ['charge', c.p]),
+        ...charges.filter(c => !c.shell && !c.dry).map(c => ['charge', c.p]),
         ...shells.filter(s => !s.deep).map(s => ['shell', s.p]),
         ...barrels.filter(b => !b.deep).map(b => ['jar', b.p]),
       ],

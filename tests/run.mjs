@@ -3,7 +3,7 @@
    npm run pilots                 flies full runs with every ship (slow); see play.mjs for its options */
 import { build, openBrowser, serve } from './lib.mjs';
 
-const ALL = ['smoke', 'saves', 'home', 'fox', 'forge', 'ending', 'touch', 'spin', 'pad', 'tunnel', 'flight', 'plane', 'rings', 'lava', 'water', 'vents', 'placing', 'bombs', 'layout', 'graphics', 'edges', 'effects', 'sounds', 'ghost', 'offline', 'play'],
+const ALL = ['smoke', 'saves', 'home', 'fox', 'forge', 'ending', 'touch', 'spin', 'pad', 'tunnel', 'sand', 'scorpion', 'flight', 'plane', 'rings', 'lava', 'water', 'vents', 'placing', 'bombs', 'layout', 'graphics', 'edges', 'effects', 'sounds', 'ghost', 'offline', 'play'],
   asked = process.argv.slice(2),
   names = asked.length ? asked : ALL;
 for (const n of names) if (!ALL.includes(n)) throw new Error(`No test called ${n}. Choose from: ${ALL.join(', ')}`);
