@@ -175,7 +175,7 @@ const curtainMaterial = () => {
       void main(){
         vec2 q=vec2(vHang.x*80., vHang.y*2.4+uTime*.03); // cells of about 30 m, sinking slowly down the rock
         float n=ring(q,80.)*.56+ring(q*vec2(2.,1.7)+vec2(0.,uTime*.03),160.)*.29+ring(q*vec2(5.,3.9)+vec2(0.,uTime*.05),400.)*.15;
-        float a=smoothstep(.22,1.,vHang.y*1.1-.30+n)*smoothstep(0.,.2,vHang.y);
+        float a=smoothstep(.22,1.,vHang.y*1.1-.30+n)*smoothstep(0.,.2,vHang.y)*smoothstep(1.,.76,vHang.y); // thin at both ends, or its top is a line of its own along the ceiling
         vec3 c=mix(vec3(.62,.42,.44),vec3(.37,.20,.29),smoothstep(.45,1.,vHang.y)*.8)*(.72+n*.5);
         gl_FragColor=vec4(mix(c,c*vec3(.45,.35,.75),fogColor.r), a*vNear);
       #include <fog_fragment>
