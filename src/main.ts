@@ -44,9 +44,9 @@ import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2 } fr
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
-import { Home, PORCH } from './home';
+import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, MOUTH, POSTS, REVEAL, START_Z, riverA } from './layout';
+import { CANYON, CRYSTALS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
@@ -98,6 +98,7 @@ import type {
   Waterfall,
   WardenPhase,
   RigAxis,
+  LevelId,
 } from './types';
 import type { SentinelDrone } from './entities';
 import type { BoltPool, SoulPool } from './world';
@@ -365,8 +366,10 @@ function fillOf(id: string): HTMLElement {
   if (!(e instanceof HTMLElement)) throw new Error(`Empty meter #${id}`);
   return e;
 }
-/** The crystal whose sentinel patrols at home, for practice: over the island to the east. */
-const SPAR = 5;
+/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot over the back island on the left, too far
+    below the portals to shoot at anyone looking at them. */
+const SPAR = 5,
+  SPAR_AT = new THREE.Vector3(-108, 32, -178);
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _far = new THREE.Vector3(),
@@ -541,8 +544,8 @@ export class GameManager {
   menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
-  /** Set as you fly through an open doorway: the level starts once this moment of the game has been worked out. */
-  private going = false;
+  /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
+  private going: LevelId | null = null;
   /** The ship this run won. */
   private won: ChassisId | null = null;
   /** Turns the ship round on the start menu. */
@@ -1585,9 +1588,13 @@ export class GameManager {
     if (this.ship !== this.checkpoint.ship) this.pick(this.checkpoint.ship, true);
     this.start(true);
   }
-  /** A kept run in this very ship, which the doorway at home then goes on with. */
+  /** A kept run in this very ship, which the portal at home then goes on with. */
   private get waiting() {
     return savedRun()?.ship === this.ship;
+  }
+  /** Starts a level from its portal, or goes on with the run that was left there. */
+  private enter(level: LevelId) {
+    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
   }
   /** Keeps the run's place. */
   private mark() {
@@ -1623,7 +1630,8 @@ export class GameManager {
 
   reset() {
     this.home.close();
-    this.skiff.whole = this.going = false;
+    this.skiff.whole = false;
+    this.going = null;
     this.won = null;
     document.body.classList.remove('home');
     this.warden.reset();
@@ -1814,6 +1822,7 @@ export class GameManager {
     this.skiff.whole = true;
     this.home.open(this.ship, k => this.locker.of(k), this.progress);
     this.home.carve(this.steps());
+    this.bay.pickups.clear(p => this.home.mouth(p));
     this.fsm.leave(STATE.PLAYING);
     this.belowSigns();
     this.ghost.begin(false);
@@ -1838,10 +1847,10 @@ export class GameManager {
   private atHome(dt: number) {
     const s = this.skiff;
     this.home.update(dt, s.pos);
-    // one sentinel patrols the eastern island, to practise sending shots back at
+    // one sentinel patrols the back island on the left, over the gongs, to practise sending shots back at
     const d = this.drones.list.find(q => q.home === SPAR);
     if (d && !d.alive && (this.sparT -= dt) <= 0) {
-      d.reset(this.crystals.list[SPAR]);
+      d.reset({ pos: SPAR_AT });
       this.sparT = 6;
     }
     const k = this.home.boarding(s.pos);
@@ -1856,7 +1865,7 @@ export class GameManager {
     if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
-    return s.door === 'icehenge' ? 'Icehenge is not open yet' : 'Not open yet';
+    return s.door === 'sandhenge' ? 'Sandhenge is not open yet' : s.door === 'icehenge' ? 'Icehenge is not open yet' : 'Not open yet';
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -1882,20 +1891,20 @@ export class GameManager {
     }
     this.hud.toast(this.skiff.st.tip[this.touch.on || this.pad.on ? 0 : 1], 4200);
   }
-  /** Through an open doorway, or turned back by a shut one. */
-  private doorways() {
+  /** Through an open portal, or turned back by a shut one. */
+  private portals() {
     const s = this.skiff,
       met = this.home.cross(s.pos, _aim);
     if (!met) return;
     if ('enter' in met) {
-      this.going = true;
+      this.going = met.enter;
       return;
     }
     this.shove(_aim.x, 0, _aim.z, met.deep, 0.6);
     if (!met.first) return;
     this.audio.thud(0.5);
     this.rig.shake(0.2);
-    const [r, g, b] = met.at === 'icehenge' ? [0.7, 0.85, 1] : [0.55, 0.48, 0.42]; // frost, or dust
+    const [r, g, b] = met.at === 'icehenge' ? [0.7, 0.85, 1] : met.at === 'sandhenge' ? [0.95, 0.68, 0.36] : [0.55, 0.48, 0.42]; // frost, sand, or dust
     for (let i = 0; i < 12; i++)
       this.fx.puff(s.pos.x - _aim.x * 2 + rand(-2, 2), s.pos.y + rand(-2, 2), s.pos.z - _aim.z * 2 + rand(-2, 2), _aim.x * rand(3, 9), rand(-1, 3), _aim.z * rand(3, 9), rand(0.4, 0.8), rand(0.3, 0.7), r, g, b);
   }
@@ -1982,7 +1991,7 @@ export class GameManager {
       here = this.stage === 'home';
     getEl('again1').hidden = here;
     getEl('leave1').hidden = here || !this.progress.home;
-    getEl('pauseSay').textContent = here ? `${why} Fly through the lit doorway to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -4298,7 +4307,7 @@ export class GameManager {
       if (alive) {
         this.contacts();
         this.hazards.contacts(s, this);
-        if (this.home.on && playing) this.doorways();
+        if (this.home.on && playing) this.portals();
       }
       this.drones.step(h * this.tempo, playing ? s : null, this);
       this.stepBolts(h);
@@ -4633,7 +4642,7 @@ export class GameManager {
       const show: (v: never) => unknown = put[k];
       show(v as never);
     };
-    const tight = matchMedia('(max-height: 420px) and (orientation: landscape)'); // no room here for a message to drift
+    const tight = matchMedia('(max-height: 420px) and (orientation: landscape), (max-width: 768px) and (orientation: portrait)'); // no room here for a message to drift: upright, the runes are just over it
     let held = '', // the line that stays up, if there is one
       toastA: Animation | null = null,
       flowA: Animation | null = null,
@@ -4767,7 +4776,7 @@ export class GameManager {
       hold(t: string) {
         if (t === held) return;
         if (!t) toastA?.cancel();
-        if (!t) toastA = el.toast.animate([{ opacity: 1, transform: 'translate(-50%,0)' }, { opacity: 0, transform: 'translate(-50%,-10px)' }], { duration: 260, easing: 'ease-out' });
+        if (!t) toastA = el.toast.animate([{ opacity: 1, transform: 'translate(-50%,0)' }, { opacity: 0, transform: `translate(-50%,${tight.matches ? 0 : -10}px)` }], { duration: 260, easing: 'ease-out' });
         else {
           if (!held && toastA?.playState === 'running') return;
           el.toast.textContent = t;
@@ -4890,7 +4899,7 @@ export class GameManager {
       this.world.setEclipse(smooth(0, 1, this.eclipse));
     }
     if (sdt > 0) this.simulate(sdt);
-    if (this.going) this.waiting ? this.pickUp() : this.start();
+    if (this.going) this.enter(this.going);
     this.fx.update(sdt, this.camera);
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
