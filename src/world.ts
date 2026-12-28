@@ -592,6 +592,8 @@ export class WorldBuilder {
   readonly drafts: Draft[];
   /** Where the Dragon lands and climbs. */
   readonly roosts: Collider[] = [];
+  /** The heaps of cloud a ship can reach: x, y, z, half their width and half their height. */
+  private readonly heaps: [x: number, y: number, z: number, wide: number, tall: number][] = [];
   /** Openings in the cloud layer: x, z, radius. */
   readonly wells: THREE.Vector3[];
   private readonly wellR: number[];
@@ -1303,11 +1305,18 @@ export class WorldBuilder {
     for (const q of this.rimmed) q.mesh.visible = clear(q.x, q.z, q.r, q.lo, q.hi);
     this.water.sheets.visible = this.flock.visible = clear(0, CFG.middle, 400, 0, 200);
   }
-  /** How thick the vapour is right at the lens, for the moment you punch through the layer. */
-  veil(p: THREE.Vector3) {
-    let open = 1;
-    for (const w of this.wells) open = Math.min(open, smooth(w.z - 7, w.z + 6, len(p.x - w.x, p.z - w.y)));
-    return Math.exp(-(((p.y - CFG.seaY) / 5) ** 2)) * open;
+  /** How deep in cloud a point is, 0 to 1: in the layer, or in one of the heaps that stand out of it. */
+  cloudAt(p: THREE.Vector3) {
+    if (p.y < CFG.seaY - 40 || p.y > CFG.seaY + 45 || this.wood?.on || this.cave?.has(p.z)) return 0;
+    let k = Math.exp(-(((p.y - CFG.seaY) / 5) ** 2));
+    for (const w of this.wells) k = Math.min(k, smooth(w.z - 7, w.z + 6, len(p.x - w.x, p.z - w.y)));
+    for (const [x, y, z, wide, tall] of this.heaps) {
+      const dx = p.x - x,
+        dz = p.z - z,
+        q = (dx * dx + dz * dz) / (wide * wide);
+      if (q < 1) k = Math.max(k, smooth(1, 0.55, q + ((p.y - y) / tall) ** 2));
+    }
+    return k;
   }
   lights() {
     const s = (this.sun = new THREE.DirectionalLight(PALETTE.golden.sun, PALETTE.golden.sunPower));
@@ -2236,6 +2245,12 @@ export class WorldBuilder {
     }
     for (const [x, y, z, wide, tall, turn] of edge) puff.setMatrixAt(i++, M(x, y, z, 0, turn, 0, wide, tall, wide));
     puff.count = i;
+    for (let k = 0; k < i; k++) {
+      puff.getMatrixAt(k, _m1);
+      const e = _m1.elements,
+        wide = Math.hypot(e[0], e[1], e[2]);
+      if (len(e[12], e[14] - CFG.middle) - wide < CFG.bounds + 15) this.heaps.push([e[12], e[13], e[14], wide, Math.abs(e[5])]);
+    }
     puff.receiveShadow = true;
     puff.renderOrder = 5;
     const slice = (x: number, z: number) => Math.floor((Math.atan2(z - CFG.middle, x) / TAU + 0.5) * 14),

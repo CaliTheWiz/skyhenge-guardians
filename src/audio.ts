@@ -1299,6 +1299,12 @@ export class AudioEngine {
       this.tone('sine', f, f * 1.7, 0.05, 0.035, { at: rand(0.3, 1.1), pan: rand(-0.6, 0.6), wet: 0.4 });
     }
   }
+  /** Into the clouds: one soft breath of air that swells and is gone, with nothing hard in it. */
+  cloud() {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 420, 1500, 0.32, 0.1, 0.5, 0.3);
+    this.hiss('lowpass', 1500, 260, 0.9, 0.2, 0.5, 0.45, 0, 0.12);
+  }
   /** Through a plume. Steam is a breathy rush that opens out; smoke is a low, muffled one. */
   vapour(smoke: boolean) {
     if (!this.ctx) return;
