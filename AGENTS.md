@@ -567,6 +567,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   apart. At home the sky has to show the portals.
 - The clear ground inside the canyon is a ring now. Nothing to fight stands on the mountain, and shelves, stacks, crystals and pickups
   stand clear of it. The Dragon's flights go round it (`src/crags.ts`), and the Titan crosses over the rim.
+- **A canyon crystal stands on rock, never in lava.** Down in the lava you burn while you aim at it. The old
+  river beds still shape the floor under the lava, so `carve` puts the rock under each skylight back last, after the rivers and the
+  ring lanes. `npm test -- placing` checks every crystal. Run it after moving one, a shelf or a lane.
 - The five vents, the tunnel's chimney, the mountain's plug and its fire are all made with the same parts (`src/vents.ts`).
 - `vent` and `strain` in `src/audio.ts` have not been heard by anyone yet.
 
