@@ -186,6 +186,10 @@ export class CameraRig {
   shake(k: number) {
     this.trauma = Math.min(1, k + this.trauma);
   }
+  /** A shake that lasts, told every frame. `shake` adds up, so calling that every frame ends at full strength within a second. */
+  hold(k: number) {
+    this.trauma = Math.max(this.trauma, k);
+  }
   punch(deg: number) {
     this.kick = Math.max(this.kick, deg);
   }

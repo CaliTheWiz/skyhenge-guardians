@@ -145,17 +145,21 @@ export class Sting {
       if (i % 3 === 0) this.fx.shard(p.x + Math.cos(q) * d, p.y + 1, p.z + Math.sin(q) * d, Math.cos(q) * rand(4, 18), rand(up * 0.5, up * 1.4), Math.sin(q) * rand(4, 18), rand(0.8, 1.6), rand(0.4, 1.2), 0.8, 0.52, 0.28);
     }
   }
-  /** Before the race: it comes up beside whoever has just arrived, runs across to the line with its tail out, and goes under it. */
-  roam(dt: number, game: GameManager, since: number) {
+  /** Before the race: it comes up ahead of whoever has just arrived, runs across to the line with its tail out, and goes under it. It waits
+      until that part of the desert is on screen and near enough to make out, and stays away if it never is: a sound without a sight is only odd. */
+  roam(dt: number, game: GameManager) {
     const g = this.g,
       p = this.pass;
-    if (!p.been && (g.s > -640 || since > 11)) {
-      p.been = true;
-      p.t = 0;
-      p.s = clamp(g.s + 170, -470, -300);
-      p.a = 84;
-      this.audio.strain();
-      this.audio.crumble();
+    if (!p.been && g.s > -700 && g.s < -330) {
+      const s = g.s + 165,
+        a = clamp(g.a + 42, -60, 80);
+      g.place(s, a, 6, _a).project(game.rig.cam);
+      if (_a.z < 1 && Math.abs(_a.x) < 0.75 && Math.abs(_a.y) < 0.8) {
+        p.been = true;
+        p.t = 0;
+        p.s = s;
+        p.a = a;
+      }
     }
     this.going(dt, game);
   }
@@ -185,22 +189,26 @@ export class Sting {
     g.place(p.s + 2, p.a + sway, -14 + 50 * tip, q.v3);
     this.tail.visible = this.barb.visible = tip > 0.02;
     this.pose();
-    if ((this.purr += dt) > 0.45) {
-      this.purr = 0;
-      this.audio.crumble();
-    }
-    const at = smooth(-200, -40, p.s);
-    this.rumble = Math.max(this.rumble, at);
-    game.rig.shake(0.05 + 0.12 * at);
+    g.place(p.s, p.a, 0, _a);
+    this.slide(dt, up, 0.32);
+    this.rumble = Math.max(this.rumble, smooth(-200, -40, p.s));
+    const near = smooth(120, 30, _a.distanceTo(game.skiff.pos));
+    game.rig.hold(0.3 * near * up);
     if (t < long) return;
     p.t = -1;
     this.under();
     this.rumble = 1;
     this.tail.visible = this.barb.visible = false;
     g.place(-10, 0, 0, _a);
-    this.audio.roar(true);
-    game.rig.shake(0.5);
+    this.audio.burrow(_a.x, _a.z, 1.6);
+    game.rig.hold(0.35 * near);
     this.dust(-10, 0, 40, 60, 30);
+  }
+  /** What it sounds like at `_a`: only as loud as the sand over it stands high. */
+  private slide(dt: number, up: number, every: number) {
+    if ((this.purr += dt) < every || up < 0.2) return;
+    this.purr = 0;
+    this.audio.burrow(_a.x, _a.z, up);
   }
   /** Pushes the sand up at a place on the course. */
   private heave(i: number, s: number, a: number, r: number, h: number) {
@@ -390,7 +398,6 @@ export class Sting {
       w.s = g.s + 190;
       w.a = clamp(-g.a, -20, 20);
       w.t = w.rode = 0;
-      this.audio.strain();
     }
     const gap = w.s - g.s,
       over = !on || w.s < 0 || w.s > (q?.[1] ?? 0) + 60 || gap < -34 || w.rode > 2.4;
@@ -409,10 +416,8 @@ export class Sting {
     w.a = damp(w.a, lerp(Math.sin(w.t * 0.9) * c.w * 0.4, clamp(g.a, -c.w, c.w), 0.6), 1.6, dt); // it comes most of the way to you
     this.back(w.s, w.a, Math.cos(w.t * 0.9) * 0.22, w.up, 1, w.t);
     if (Math.random() < dt * 50) this.dust(w.s + rand(-26, 4), w.a + rand(-12, 12), 3, 1, 13);
-    if ((this.purr += dt) > 0.5 && !this.now && gap < 120) {
-      this.purr = 0;
-      this.audio.crumble();
-    }
+    g.place(w.s, w.a, 0, _a);
+    this.slide(dt, w.up, 0.32);
     // over its back: the sand it throws up carries you
     const near = !over && Math.abs(gap) < 30 && Math.abs(w.a - g.a) < 15 && g.b < 19;
     if (!near) return;
@@ -420,7 +425,7 @@ export class Sting {
     w.rode += dt;
     g.surf = damp(g.surf, 1, 9, dt);
     k.boost = Math.min(k.st.cell, k.boost + dt * 0.55 * k.st.cell);
-    game.rig.shake(0.05);
+    game.rig.hold(0.24);
     for (let i = 0; i < 2; i++) this.fx.puff(k.pos.x + rand(-4, 4), k.pos.y - 3, k.pos.z + rand(-4, 4), k.vel.x * 0.7 + rand(-9, 9), rand(3, 12), k.vel.z * 0.7 + rand(-9, 9), rand(0.3, 0.7), rand(0.7, 1.6), 0.95, 0.68, 0.38);
     if (w.rode > 2.4) {
       g.toss = 30;

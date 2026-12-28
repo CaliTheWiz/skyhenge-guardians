@@ -445,7 +445,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   cracks, it falls in, and the way goes through the cavern below and up again. New things here should come out of the sand or go into it.
 - **It builds up** (`state` in `src/sand.ts`). You come in over quiet desert, 870 m short of the line, where nothing attacks and there is
   sand to skim and a tornado to try (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
-  with its tail out. Only flying through the lit ring in the empty place on the line starts the lamps. Going by outside it starts nothing:
+  with its tail out. It comes up only once that spot is on screen (`Sting.roam`), and its sound (`burrow`) comes from where it is and fades
+  with distance: a rumble with nothing to see is only puzzling. The view hardly shakes there. A shake that lasts uses `CameraRig.hold`:
+  `shake` adds up, so calling it every frame ends at full strength. Only flying through the lit ring in the empty place on the line starts the lamps. Going by outside it starts nothing:
   a wall of blowing sand stands across the course behind it (`BAR`, `barred`) and blows apart with the lamps. Racing again goes straight
   back to the line. The desert before the line has `s` below 0, so nothing on the course moved when it was added.
 - **Each new thing comes alone, with nothing else going on, before it comes together with others.** In order: only racing and a tornado;

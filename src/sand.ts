@@ -258,12 +258,12 @@ export class Sandhenge {
     this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s);
     this.see();
     this.raiders.update(dt, game, this.state === 'race' || this.state === 'done', this.state === 'done');
-    if (this.state === 'roam') this.sting.roam(dt, game, this.since);
+    if (this.state === 'roam') this.sting.roam(dt, game);
     else this.sting.update(dt, game, this.raiders, this.state === 'race');
     this.shaken(dt);
     if (this.quake > 0) {
       this.quake -= dt * 0.6;
-      game.rig.shake(0.3 * Math.max(0, this.quake));
+      game.rig.hold(0.6 * Math.max(0, this.quake));
     }
     this.land(game);
     this.whirl(dt, game);

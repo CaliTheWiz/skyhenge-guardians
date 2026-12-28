@@ -101,12 +101,32 @@ export default async ({ browser, url }) => {
         let hurt = 0;
         k.damage = (...a) => (hurt++, hit.apply(k, a));
         game.inp.throttle = 0;
-        go(60 * 14);
+        go(60 * 12);
         k.damage = hit;
-        return { came, hurt, calm: s.state === 'roam' && !game.targets.some(c => c.kind === 'sand' && c.alive), seen: s.sting.pass.been };
+        return { came, hurt, calm: s.state === 'roam' && !game.targets.some(c => c.kind === 'sand' && c.alive), early: s.sting.pass.been };
       });
-      check(first.came === 'roam' && first.calm && first.seen && first.hurt === 0, `coming in, nothing attacks, and something goes by under the sand ${JSON.stringify(first)}`);
       await key('w', true);
+      const passing = await page.evaluate(() => {
+        const s = game.sand,
+          g = s.gorge,
+          p = s.sting.pass,
+          at = game.skiff.pos.clone();
+        let shake = 0,
+          off = 0;
+        for (let i = 0; i < 60 * 9; i++) {
+          game.tick(1 / 60);
+          shake = Math.max(shake, game.rig.trauma);
+          if (p.t < 0 && p.been) break;
+          if (p.t < 0) continue;
+          game.rig.cam.updateMatrixWorld();
+          g.place(p.s, p.a, 4, at).project(game.rig.cam);
+          if (at.z > 1 || Math.abs(at.x) > 1) off++;
+        }
+        return { seen: p.been, off, shake, s: g.s };
+      });
+      check(first.came === 'roam' && first.calm && first.hurt === 0, `coming in, nothing attacks ${JSON.stringify(first)}`);
+      check(!first.early && passing.seen && passing.off === 0, `something goes by under the sand once it can be seen, and stays on screen ${JSON.stringify(passing)}`);
+      check(passing.shake < 0.4, `and the view hardly shakes (${passing.shake.toFixed(2)} of 1)`);
       const second = await page.evaluate(() => {
         const s = game.sand,
           g = s.gorge,

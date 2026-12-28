@@ -1171,6 +1171,15 @@ export class AudioEngine {
       for (let i = 0; i < 7; i++) this.tone('triangle', rand(90, 220), rand(40, 70), 0.12, 0.2, { at: rand(0.05, 0.9) });
     }
   }
+  /** Sand sliding off something that moves under it: dry and soft, from where it is, and gone when that is far away. */
+  burrow(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const vol = k * smooth(320, 60, len(x - this.ear.x, z - this.ear.z)),
+      { pan, wet } = this.place(x, z);
+    if (vol < 0.02) return;
+    this.hiss('bandpass', rand(1500, 2100), rand(500, 800), 0.62, 0.34 * vol, 0.7, wet, pan);
+    this.hiss('lowpass', 420, 160, 0.55, 0.3 * vol, 0.8, 0.1, pan);
+  }
   /** A volcanic vent blowing its plug: a cork, the crack of stone, then a long breath that climbs as the way up clears. */
   vent(x: number, z: number) {
     if (!this.ctx) return;
