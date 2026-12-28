@@ -191,13 +191,13 @@ export default async ({ browser, url }) => {
     await tap(LB);
     check((await page.evaluate(() => game.tricks)) > tricks, say("LB does the ship's move"));
     await set({ b: [RB], r: [0.8, 0] });
-    const from = await look();
+    const start = await look();
     await run(page, 20);
     const early = await page.evaluate(() => game.bombT > 0),
-      to = await look();
+      turned = await look();
     await set({});
     await run(page, 2);
-    check(!early && to[0] !== from[0] && (await page.evaluate(() => game.bombT)) > 0, say('RB is held while the right stick aims, and throws a bomb when it is let go'));
+    check(!early && Math.abs(turned[0] - start[0]) > 0.05 && (await page.evaluate(() => game.bombT)) > 0, say('RB is held while the right stick aims, and throws a bomb when it is let go'));
     for (const [b, n] of [[Y, 'Y'], [RS, 'clicking the right stick']]) {
       await page.evaluate(() => (game.face.at = null));
       await set({ b: [b] });
