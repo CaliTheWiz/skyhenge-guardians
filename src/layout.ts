@@ -67,21 +67,27 @@ export const LAIRS: readonly (readonly [x: number, z: number, yaw: number, curl:
 /** Two empty islands that are not there. They hung in front of portals from where you come home to, and nothing in a run was on them. The rest of
     the map is dealt from the same numbers, so they are still made, and thrown away at the end. */
 export const GONE: readonly number[] = [9, 14];
-/** The speed rings: two laps round the volcano, one over the clouds and one under them. Each is a true circle round the middle of the mountain
-    with every ring facing exactly along it, evenly spaced, so that whoever keeps turning at the same rate meets them all, and each is in sight
-    of the last. `r` is how far out the circle is, `first` the angle of its first ring, and `y` the height of each, going round. The upper one
-    runs in the open air between the mountain and the islands, and rises and falls as they do; the lower one over open lava between the
-    mountain's foot and the shelves, with the volcano's door between two rings. `npm test -- rings` flies both. */
-export const LAPS: readonly { r: number; first: number; y: readonly number[] }[] = [
-  { r: 150, first: 1.17, y: [8, 26, 50, 48, 32, 46, 46, 34] },
-  { r: 132, first: 1.43 + Math.PI / 8, y: [-94, -94, -94, -94, -94, -94, -94, -94] },
+/** The speed rings: two ways round the volcano, an eighth of a turn from each ring to the next. The first starts low over the clouds in the south
+    and climbs once and a half round to over the highest island; the second goes round and round the mountain's foot (`loop`). `at` is how far out
+    each ring stands and how high. They rise, dip and swing in and out a little, so that a lap is something to fly, and every ring faces along the
+    way from the one before it to the one after. `npm test -- rings` flies both and measures the room round them. */
+export const LAPS: readonly { first: number; loop: boolean; at: readonly (readonly [r: number, y: number])[] }[] = [
+  {
+    first: Math.PI / 2,
+    loop: false,
+    at: [[136, 12], [130, 34], [136, 54], [133, 62], [138, 56], [132, 80], [137, 96], [131, 90], [138, 112], [132, 130], [135, 124], [138, 148], [137, 170]],
+  },
+  { first: 1.43 + Math.PI / 8, loop: true, at: [[134, -86], [133, -98], [133, -93], [136, -70], [132, -88], [133, -104], [136, -82], [135, -64]] },
 ];
-/** Where ring `i` of a lap stands, round the middle of the volcano: its angle, x, y and z. */
-export const onLap = ({ r, first, y }: (typeof LAPS)[number], i: number) => {
-  const n = i % y.length,
-    a = first + (n / y.length) * Math.PI * 2;
-  return [a, ISLANDS[0][0] + Math.cos(a) * r, y[n], ISLANDS[0][1] + Math.sin(a) * r] as const;
+/** Where ring `i` of a lap stands: x, y and z. */
+export const onLap = ({ first, loop, at }: (typeof LAPS)[number], i: number) => {
+  const n = at.length,
+    k = loop ? (i + n) % n : i,
+    a = first + (i * Math.PI) / 4;
+  return [ISLANDS[0][0] + Math.cos(a) * at[k][0], at[k][1], ISLANDS[0][1] + Math.sin(a) * at[k][0]] as const;
 };
+/** From which ring to which there is a way to fly, along a lap. */
+export const legsOf = ({ loop, at }: (typeof LAPS)[number]) => at.slice(loop ? 0 : 1).map((_, i) => [i, i + 1] as const);
 /** Two more rings, each between a pair of islands in the sky with crystals on them. */
 export const SPANS: readonly (readonly [number, number])[] = [
   [10, 13],

@@ -5,7 +5,7 @@
    says what the vent is doing. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, onLap } from './layout';
+import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { OBSIDIAN, patinaMaterial } from './patina';
 import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
 import type { Peak } from './peak';
@@ -441,9 +441,9 @@ export class Volcano {
           if (len(p.x - lerp(ax, bx, t), p.z - lerp(az, bz, t)) < 15 + size && Math.abs(p.y - lerp(ay, by, t) - 8) < 30) return;
         }
         for (const lap of LAPS)
-          for (let i = 0; i < lap.y.length; i++) {
-            const [, ax, ay, az] = onLap(lap, i),
-              [, bx, by, bz] = onLap(lap, i + 1),
+          for (const [i, j] of legsOf(lap)) {
+            const [ax, ay, az] = onLap(lap, i),
+              [bx, by, bz] = onLap(lap, j),
               way = _u.set(bx - ax, by - ay, bz - az),
               t = clamp(_v.set(p.x - ax, p.y - ay, p.z - az).dot(way) / way.lengthSq(), 0, 1);
             if (_v.addScaledVector(way, -t).length() < 17 + size) return;

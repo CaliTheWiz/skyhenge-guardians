@@ -1828,9 +1828,12 @@ export class WorldBuilder {
   }
   planRings() {
     for (const lap of LAPS)
-      lap.y.forEach((_, i) => {
-        const [a, x, y, z] = onLap(lap, i);
-        this.addRing(x, y, z, -a, 7.4);
+      lap.at.forEach((_, i) => {
+        const [x, y, z] = onLap(lap, i),
+          end = lap.at.length - 1,
+          [ax, , az] = onLap(lap, lap.loop ? i - 1 : Math.max(0, i - 1)),
+          [bx, , bz] = onLap(lap, lap.loop ? i + 1 : Math.min(end, i + 1));
+        this.addRing(x, y, z, Math.atan2(bx - ax, bz - az), 7.4);
       });
     for (const [i, j] of SPANS) {
       const a = this.islands[i],

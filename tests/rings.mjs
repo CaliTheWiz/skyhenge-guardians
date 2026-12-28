@@ -1,11 +1,16 @@
-/* The two laps of speed rings round the volcano: every ring faces exactly along its circle, the next one can be seen from the last,
-   nothing stands in the way, and every ship gets round both on boost, either way round, before and after the volcano's door is open.
+/* The two ways of speed rings round the volcano, the climb to the highest island and the lap round the mountain's foot: every ring faces along
+   the way through it, the next one can be seen from the last, nothing stands in between, and every ship gets through all of them on boost,
+   either way, before and after the volcano's door is open.
    With keys, and with real thumbs' controls. The pictures (shots/rings-*.png) are what you see coming out of a ring: look at them. */
 import { check, openGame, shot } from './lib.mjs';
 
 const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' },
-  LAPS = ['over the clouds', 'round the foot of the volcano'],
-  ROOM = 7; // metres of clear air on every side, along the circle and on the straight line from ring to ring alike
+  LAPS = [
+    { name: 'the climb', from: 0, n: 13, loop: false },
+    { name: "round the volcano's foot", from: 13, n: 8, loop: true },
+  ],
+  ROOM = 7, // metres of clear air on every side, on the straight line from ring to ring and on the rounder one a ship flies
+  STEEP = 16; // degrees up or down from one ring to the next, at the most
 
 const begin = async (page, ship, at = null) => {
   await page.evaluate(([ship, at]) => {
@@ -20,22 +25,21 @@ const begin = async (page, ship, at = null) => {
 /** Flies one lap the way a person does: forward and boost held, looking at the next ring, turning no faster than a thumb can. */
 const lap = (page, which, way, thumbs) =>
   page.evaluate(
-    ([which, way, thumbs]) => {
+    ([{ from, n }, way, thumbs]) => {
       const g = game,
         s = g.skiff,
-        all = g.world.rings.filter(r => !r.gate && Math.hypot(r.x, r.z + 17) < 155 && r.y < 60 && r.y < -32 === !!which),
-        round = r => Math.atan2(r.z + 17, r.x) * way,
-        list = all.sort((p, q) => round(p) - round(q)),
-        a = Math.atan2(list[0].z + 17, list[0].x) - way * 0.3,
-        r = Math.hypot(list[0].x, list[0].z + 17),
+        part = g.world.rings.slice(from, from + n),
+        list = way > 0 ? part : [...part].reverse(),
+        [p, q] = list,
+        u = [p.nx, p.nz].map(v => v * Math.sign(p.nx * (q.x - p.x) + p.nz * (q.z - p.z))),
         wrap = v => Math.atan2(Math.sin(v), Math.cos(v)),
         clamp = (v, m) => Math.max(-m, Math.min(m, v)),
         dt = 1 / 60;
-      s.pos.set(Math.cos(a) * r, list[0].y, -17 + Math.sin(a) * r);
+      s.pos.set(p.x - u[0] * 40, p.y, p.z - u[1] * 40); // a run-up along the way through the first
       s.vel.set(0, 0, 0);
       s.climb = s.lift = 0;
       s.boost = s.st.cell;
-      g.rig.yaw = g.inp.yaw = s.yaw = Math.atan2(Math.sin(a) * way, -Math.cos(a) * way);
+      g.rig.yaw = g.inp.yaw = s.yaw = Math.atan2(-u[0], -u[1]);
       g.rig.pitch = g.inp.pitch = 0;
       g.rig.snap = true;
       let i = 0,
@@ -45,7 +49,7 @@ const lap = (page, which, way, thumbs) =>
         miss = 0;
       const lost = [];
       for (const q of g.world.rings) q.cool = q.side = 0;
-      for (; i < list.length && t < 45; t += dt) {
+      for (; i < list.length && t < 70; t += dt) {
         g.elapsed = Math.min(g.elapsed, 2);
         g.time = Math.max(g.time, 60);
         const q = list[i],
@@ -72,7 +76,7 @@ const lap = (page, which, way, thumbs) =>
         path += Math.hypot(s.pos.x - x, s.pos.z - z);
         hurt += Math.max(0, hull - s.hull);
         if (q.cool > 0) i++;
-        else if ((dx * q.nx + dz * q.nz) * way < -12) (i++, miss++, lost.push([i - 1, dx, dy, dz].map(Math.round))); // gone by outside it
+        else if (-(dx * q.nx + dz * q.nz) * Math.sign(s.vel.x * q.nx + s.vel.z * q.nz) > 12) (i++, miss++, lost.push([i - 1, dx, dy, dz].map(Math.round))); // gone by outside it
       }
       if (thumbs) {
         g.touch.fly.tilt.set(0, 0);
@@ -81,15 +85,14 @@ const lap = (page, which, way, thumbs) =>
       } else g.keys.clear();
       return { rings: list.length, hit: i - miss, t, hurt, pace: path / t, lost };
     },
-    [which, way, thumbs],
+    [LAPS[which], way, thumbs],
   );
 
-const TANGENT = page =>
-  page.evaluate(() => {
+const measure = page =>
+  page.evaluate(laps => {
     const w = game.world,
       D = 180 / Math.PI,
-      fold = a => ((a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))), Math.min(a, Math.PI - a) * D),
-      all = w.rings.filter(r => !r.gate && Math.hypot(r.x, r.z + 17) < 155 && r.y < 60);
+      fold = a => ((a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))), Math.min(a, Math.PI - a) * D);
     /** How far a point is from the nearest thing a ship can hit. */
     const room = (x, y, z) => {
       let d = w.peak.has(x, y, z) ? w.peak.gap(x, y, z) : 99;
@@ -105,37 +108,49 @@ const TANGENT = page =>
       for (const [u, v] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) d = Math.min(d, y - w.ground(x + u, z + v, y), w.roof(x + u, z + v, y) - y);
       return d;
     };
-    return [r => r.y > -32, r => r.y < -32].map(of => {
-      const l = all.filter(of).sort((p, q) => Math.atan2(p.z + 17, p.x) - Math.atan2(q.z + 17, q.x));
+    return laps.map(({ from, n, loop }) => {
+      const l = w.rings.slice(from, from + n),
+        along = (p, q) => Math.atan2(q.x - p.x, q.z - p.z),
+        legs = l.slice(loop ? 0 : 1).map((q, k) => (loop ? [q, l[(k + 1) % n]] : [l[k], q])),
+        out = r => Math.hypot(r.x, r.z + 17);
       let least = 99;
-      l.forEach((p, k) => {
-        const q = l[(k + 1) % l.length];
+      const tight = [];
+      for (const [p, q] of legs)
         for (let t = 0; t <= 1; t += 0.02) {
           const x = p.x + (q.x - p.x) * t,
             y = p.y + (q.y - p.y) * t,
             z = p.z + (q.z - p.z) * t,
-            k = Math.hypot(p.x, p.z + 17) / Math.hypot(x, z + 17);
-          least = Math.min(least, room(x, y, z), room(x * k, y, (z + 17) * k - 17));
+            k = (out(p) + (out(q) - out(p)) * t) / Math.hypot(x, z + 17);
+          const free = Math.min(room(x, y, z), room(x * k, y, (z + 17) * k - 17));
+          least = Math.min(least, free);
+          if (free < 7) tight.push([x, y, z, free].map(Math.round).join('/'));
         }
-      });
       return {
-        n: l.length,
-        turned: Math.max(...l.map(r => fold(r.yaw - Math.atan2(-(r.z + 17), r.x)))),
-        out: [Math.min, Math.max].map(f => f(...l.map(r => Math.hypot(r.x, r.z + 17)))),
         least,
-        apart: Math.max(...l.map((p, k) => Math.hypot(p.x - l[(k + 1) % l.length].x, p.z - l[(k + 1) % l.length].z))),
+        tight,
+        low: Math.min(...l.map(r => r.y)),
+        high: Math.max(...l.map(r => r.y)),
+        end: l[n - 1].y,
+        top: Math.max(...w.islands.map(i => i.base + i.rise)),
+        flat: l.filter(r => r.R !== 7.4 || r.gate).length,
+        apart: Math.max(...legs.map(([p, q]) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z))),
+        steep: Math.max(...legs.map(([p, q]) => (Math.atan2(Math.abs(p.y - q.y), Math.hypot(p.x - q.x, p.z - q.z)) * 180) / Math.PI)),
+        turned: Math.max(...legs.map(([p, q]) => Math.max(fold(p.yaw - along(p, q)), fold(q.yaw - along(p, q))))),
+        dips: legs.filter(([p, q]) => q.y < p.y).length,
       };
     });
-  });
+  }, LAPS);
 
 export default async ({ browser, url }) => {
   for (const phone of [false, true]) {
     const { page, context, errors } = await openGame(browser, url, phone ? { w: 852, h: 393, phone } : {});
     if (!phone) {
       await begin(page, 'interceptor');
-      (await TANGENT(page)).forEach((l, k) => {
-        check(l.n === 8 && l.turned < 0.5 && l.out[1] - l.out[0] < 0.5, `${LAPS[k]}: ${l.n} rings on one circle ${l.out[0].toFixed(0)} m out, none turned more than ${l.turned.toFixed(1)} degrees away from it`);
-        check(l.least > ROOM && l.apart < 140, `the next is always in sight, at most ${l.apart.toFixed(0)} m on, with ${l.least.toFixed(0)} m or more of clear air all the way`);
+      (await measure(page)).forEach((l, k) => {
+        const { name, n, loop } = LAPS[k];
+        check(!l.flat && l.turned < 28, `${name}: ${n} rings from ${l.low} to ${l.high} m, none turned more than ${l.turned.toFixed(0)} degrees from the way to its neighbours`);
+        check(l.least > ROOM && l.apart < 125 && l.steep < STEEP, `${name}: each is in sight of the last, at most ${l.apart.toFixed(0)} m on and ${l.steep.toFixed(0)} degrees up or down, with ${l.least.toFixed(0)} m or more of clear air all the way ${l.tight.join(' ')}`);
+        check(loop ? l.dips > 1 && l.dips < n - 1 : l.end === l.high && l.end > l.top, loop ? `${name}: it rises and dips` : `${name}: it ends at the top, ${(l.end - l.top).toFixed(0)} m over the highest island`);
       });
     }
     for (const [ship, name] of Object.entries(SHIPS)) {
@@ -151,14 +166,13 @@ export default async ({ browser, url }) => {
       check(!bad.length, `${name}, ${phone ? 'thumbs' : 'keys'}: ${seen.map(q => `${q.hit}/${q.rings} in ${q.t.toFixed(0)} s`).join(', ')}${bad.length ? ' ' + JSON.stringify(bad) : ''}`);
     }
     if (phone) {
-      for (const [i, name] of [[8, 'low'], [0, 'high']]) {
-        await begin(page, 'interceptor', i ? null : 'islands');
+      for (const [i, name] of [[13, 'low'], [1, 'climb'], [10, 'high']]) {
+        await begin(page, 'interceptor', i === 13 ? null : 'islands');
         await page.evaluate(i => {
           const r = game.world.rings[i],
             s = game.skiff,
-            a = Math.atan2(r.z + 17, r.x) - 0.24,
-            R = Math.hypot(r.x, r.z + 17);
-          s.pos.set(Math.cos(a) * R, r.y, -17 + Math.sin(a) * R);
+            k = i === 13 ? 1 : Math.sign(r.nx * (game.world.rings[i + 1].x - r.x) + r.nz * (game.world.rings[i + 1].z - r.z));
+          s.pos.set(r.x - r.nx * k * 34, r.y, r.z - r.nz * k * 34);
           s.vel.set(0, 0, 0);
           game.rig.yaw = game.inp.yaw = s.yaw = Math.atan2(-(r.x - s.pos.x), -(r.z - s.pos.z));
           game.rig.pitch = game.inp.pitch = 0;
