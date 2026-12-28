@@ -294,7 +294,7 @@ told is out in about a minute and a half.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
-- **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
+- **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
   Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
@@ -529,9 +529,17 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   stops just over its edge (`DRAFT.low`), because the way from where you come in to the first portal runs right over it.
 - **There is always a way back up from the lava at home**: the door, and any vent. Nothing down there is out to get you, and the line at the top of the screen
   names what you are next to.
-- **The freed Dragon lives down there at home** (`settle` in `src/keeper.ts`), so that there is somebody to visit. It looks out from a tall
-  roost and sleeps on a broad one, by turns, and wakes and watches you when you come near. It uses the flights and landings of the fight, without a
-  single attack. On a tall roost it never lies down: its paws would hang through the edge.
+- **The freed Dragon has a day of its own at home** (`settle` in `src/keeper.ts`, its errands and ways in `src/dragonday.ts`). It was chained for the whole of the
+  run, so what it does with its freedom is the thanks for it. `DAY` is the order: it goes round the islands, sees to something, rests on one of them, dives
+  through the clouds, bathes in the lava, sleeps on a broad roost, keeps watch from a tall one and comes back up. One day is five to eight minutes.
+  - **It touches the place**: it feeds the volcano with light and the fire flares, sends light into a portal and the sheet ripples, sets the gongs
+    ringing with its wings, and looks over your ships. Which comes next is drawn, never the same one twice running.
+  - **It answers you.** Come up to it while it goes round and it flies ahead of you, on the inside of a long bend, where it can be seen. It rolls when you do and goes round you
+    when you stop. After a while it goes its own way. Asleep, it wakes and watches you.
+  - Every way is settled before it sets off, as in the fight, and `DragonDay.room` keeps it off the rock, the rings and the ships. What it sees to it hangs beside, never in front of,
+    so no portal is shut in.
+  - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off the way to the first portal.
+  - On a tall roost it never lies down: its paws would hang through the edge.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
   the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
   rides the vent up comes out into a portal.
@@ -1206,8 +1214,16 @@ materials and the shapes they share.
     phone when they were side on. Until then the menu looks as it always did.
   - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
     the screen, because on a phone the menu is meant to show the scene.
-  - A banner stands 20 m from the ship at one end of the camera's slow sway. From further back than that the sway stops
-    short of it.
+- **Behind the start menu is home** (`berth` in `src/main.ts`, `BERTH` in `src/layout.ts`). The menu shows the place the game is about, as it
+  is now, so it needs no picture of its own to be kept up to date.
+  - The ship hangs just where you come home to, with the volcano behind it, so Continue goes on from the very same view. It hangs askew,
+    because straight on from behind the wings hide the hull.
+  - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
+    has to see past it to a portal.
+  - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees none, so the menu gives away nothing of what is to come,
+    and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
+  - The Dragon that save set free goes about its day behind the menu, and goes on with it when you fly home from there.
+  - The view sways slowly to both sides of the volcano, and less on a narrow screen, where it would leave the picture.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 

@@ -46,7 +46,7 @@ import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WOOD, riverA } from './layout';
+import { BERTH, CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WOOD, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
@@ -290,8 +290,8 @@ export class CameraRig {
     if (g.phase === STATE.TITLE) {
       o = 1;
       R = g.stand.room(this.stage, g.H);
-      // a banner stands 20 m off at one end of the sway, so from further back the lens stops short of it
-      ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
+      // the ship is berthed askew, so that it shows its side while the volcano stays behind it. A narrow screen sways less, or it would lose it
+      ang = this.titleAng = BERTH.sway * lerp(0.6, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + rdt / this.swoop);
@@ -929,6 +929,7 @@ export class GameManager {
     this.setGraphics(this.graphics);
     this.touchModeChanged();
     this.pick(this.ship, true);
+    this.berth();
     this.slow = this.ema = this.last = 0;
     this.frame = this.frame.bind(this);
   }
@@ -1680,8 +1681,25 @@ export class GameManager {
     }
     if (this.audio.ctx) this.audio.shield(0.6);
   }
+  /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of the volcano. */
+  private berth() {
+    this.world.calm(true);
+    this.dwell();
+    this.crystals.clear(CRYSTALS.map((_, i) => i));
+    this.bay.pickups.clear(() => true);
+    this.skiff.reset(BERTH.x, BERTH.z, (this.inp.yaw = BERTH.yaw));
+    this.skiff.pos.y = this.skiff.mark.y = BERTH.y;
+    this.skiff.settle();
+  }
+  /** The home of the save in use, if it has won one, with the Dragon it set free. */
+  private dwell() {
+    this.home.show(this.progress);
+    if (!this.home.seen) this.keeper.reset();
+    else if (!this.keeper.settled) this.keeper.settle();
+  }
   toTitle() {
     this.reset();
+    this.berth();
     this.rig.blend = 1;
     this.belowSigns();
     this.fsm.leave(STATE.TITLE);
@@ -1746,10 +1764,13 @@ export class GameManager {
     this.shop = new Workshop(n);
     this.locker = new SkinLocker(this.progress.all);
     this.pick(saveCard(n).ship ?? 'interceptor', true);
+    if (this.phase === STATE.TITLE) this.dwell();
   }
 
-  reset() {
+  /** `stay`: the Dragon goes on with its day. */
+  reset(stay = false) {
     this.home.close();
+    this.world.calm(false);
     this.skiff.whole = false;
     this.going = this.drill = null;
     this.drillT = 0;
@@ -1757,7 +1778,7 @@ export class GameManager {
     this.won = null;
     document.body.classList.remove('home');
     this.warden.reset();
-    this.keeper.reset();
+    if (!stay) this.keeper.reset();
     this.tunnel.end();
     this.world.wood?.end();
     this.fox?.end();
@@ -1941,7 +1962,7 @@ export class GameManager {
       out = fresh || this.stage === 'home' || this.level === 'skyhenge' ? null : this.home.outOf(this.level);
     this.audio.unlock();
     this.audio.suspend(false);
-    this.reset();
+    this.reset(fresh && this.keeper.settled);
     if (!this.progress.has(this.ship)) this.pick(FIRST, true);
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
     this.checkpoint = null;
@@ -1949,7 +1970,7 @@ export class GameManager {
     this.world.airways?.set(true, DRAFT.low); // it stays open, as you left it, and what rises stops short of the way to the portals
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
-    this.keeper.settle();
+    if (!this.keeper.settled) this.keeper.settle();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2052,11 +2073,12 @@ export class GameManager {
     // under the clouds there are no portals to name, only the ways back up
     const { pos } = this.skiff,
       crater = Math.hypot(pos.x - DRAFT.x, pos.z - DRAFT.z);
-    if (this.keeper.settled && pos.y < CFG.seaY && this.keeper.pos.distanceTo(pos) < 85) return 'The Sky Dragon lives here now';
+    const by = this.keeper.settled && this.keeper.pos.distanceTo(pos) < 85 && pos.y < CFG.seaY === this.keeper.pos.y < CFG.seaY ? this.keeper.news : '';
+    if (by && pos.y < CFG.seaY) return by;
     if (pos.y < CFG.seaY) return this.world.peak.inside(pos.x, pos.y, pos.z, 6) < 0 && this.world.airways?.near(pos, 70) ? 'The volcano: fly in and it carries you up' : this.world.chimneys?.near(pos, 60) ? 'A vent: fly over it and it lifts you' : '';
     if (crater < 50 && pos.y < 60 && this.rig.aim.y < -0.45) return 'The volcano: dive in to go down to the lava';
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
-    if (!s) return '';
+    if (!s) return by;
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('mirror' in s) return 'Fly through the mirror to let the fox out';
     if ('crack' in s) return 'A crack in the sky: fly in after the fox';
@@ -5002,6 +5024,7 @@ export class GameManager {
       this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
+    else if (this.home.seen) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
       if (s.hull <= 0) this.lose('hull');

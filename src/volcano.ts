@@ -130,6 +130,8 @@ export class Volcano {
   private readonly u = { uTime: TIME, uBlow: { value: 1 } };
   private busy = false;
   private wake = 1;
+  /** Fed with the Dragon's light: the fire in the crater flares up. Only to look at: the air over it rises no higher. */
+  private fed = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -591,7 +593,7 @@ export class Volcano {
   /** Stops it, or opens it all the way, at once. `top`: how high its air rises. */
   set(open: boolean, top: number = DRAFT.top) {
     const d = this.door;
-    this.strain = this.rode = 0;
+    this.strain = this.rode = this.fed = 0;
     this.busy = !open;
     d.blow = open ? 1 : 0;
     d.fuse = Infinity;
@@ -609,6 +611,9 @@ export class Volcano {
   release() {
     const d = this.door;
     if (!d.blow) d.fuse = 0;
+  }
+  feed() {
+    this.fed = Math.min(1, this.fed + 0.3);
   }
   /** What the vent does to a ship at a point, in metres a second: along the way up, and gently toward the middle of it. Just outside the
       door it draws a ship in. */
@@ -686,6 +691,12 @@ export class Volcano {
     if (this.top !== lid) {
       this.top += clamp(lid - this.top, -dt * 90, dt * 90);
       this.air.cap(this.top);
+    }
+    if (this.fed > 0) {
+      this.fed = Math.max(0, this.fed - dt / 4.5);
+      const k = smooth(0, 0.8, this.fed);
+      FIRE.value = this.wake + k * 0.9;
+      this.air.cap(this.top + k * 64);
     }
     if (!this.busy) return;
     const d = this.door;
