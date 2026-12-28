@@ -708,49 +708,317 @@ body.pad :is(.btn, .ship.on):focus::before {
   cursor: default;
 }
 
-/* ---------- start menu ---------- */
+/* ---------- start menu ----------
+   One page at a time over the same scene. Each page is a grid with an empty .view where the ship shows; menu.ts measures it. */
 #title {
+  --px: clamp(18px, 4.4vw, 84px);
   cursor: grab;
   touch-action: none; /* a drag on the scene turns the ship */
   background:
-    linear-gradient(72deg, rgb(var(--ink) / 0.8), rgb(var(--ink) / 0) 56%),
-    linear-gradient(0deg, rgb(var(--ink) / 0.58), rgb(var(--ink) / 0) 50%);
+    linear-gradient(90deg, rgb(var(--ink) / 0.72), rgb(var(--ink) / 0) 46%),
+    linear-gradient(0deg, rgb(var(--ink) / 0.5), rgb(var(--ink) / 0) 50%);
 }
 #title.held {
   cursor: grabbing;
 }
-#title .in {
+#title[data-page='tap'] {
+  cursor: pointer; /* iPhones only send taps from things that look clickable */
+  background: linear-gradient(rgb(var(--ink) / 0.5), rgb(var(--ink) / 0.06) 50%, rgb(var(--ink) / 0.62));
+}
+#title:is([data-page='saves'], [data-page='ask'], [data-page='bye']) {
+  cursor: default;
+  background: rgb(var(--ink) / 0.62);
+}
+.page {
   position: absolute;
   inset: 0;
-  padding: calc(18px + var(--t)) calc(clamp(18px, 4.4vw, 84px) + var(--r)) calc(clamp(18px, 5.6vh, 56px) + var(--b))
-    calc(clamp(18px, 4.4vw, 84px) + var(--l));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(330px, 32.6vw, 560px);
-  gap: 24px clamp(24px, 4vw, 64px);
-  align-items: end;
+  display: none;
+  padding: calc(clamp(18px, 4vh, 40px) + var(--t)) calc(var(--px) + var(--r)) calc(clamp(18px, 5vh, 48px) + var(--b)) calc(var(--px) + var(--l));
+  gap: 18px 24px;
 }
-.hero {
-  max-width: 700px;
+#title[data-page='tap'] #pTap,
+#title[data-page='main'] #pMain,
+#title[data-page='hangar'] #pHangar,
+#title[data-page='saves'] #pSaves,
+#title[data-page='ask'] #pAsk,
+#title[data-page='settings'] #pSettings,
+#title[data-page='credits'] #pCredits,
+#title[data-page='bye'] #pBye {
+  display: grid;
+  animation: turned 0.22s ease-out;
+}
+@keyframes turned {
+  from {
+    opacity: 0;
+  }
+}
+.view {
+  grid-area: view;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+/* a sheet of dusk glass to read from */
+.pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 18px 22px;
+  border: 1.5px solid var(--hair);
+  border-radius: 30px 8px;
+  background: var(--pane);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  cursor: default;
+  touch-action: pan-y;
+}
+.page h2,
+.page h3 {
+  font-family: var(--names);
+  font-weight: 400;
+  line-height: 1.1;
+}
+.page h3 {
+  font-size: 20px;
+}
+
+/* tap to start */
+#pTap {
+  grid-template: 'logo' auto 'view' minmax(0, 1fr) 'tap' auto / minmax(0, 1fr);
+  justify-items: center;
+}
+#pTap .logo {
+  margin-top: 5vh;
+  font-size: min(13vw, 19vh, 128px);
+}
+#pTap .view {
+  justify-self: stretch;
+}
+#tap {
+  margin-bottom: 5vh;
+  padding: 14px 28px;
+  font-family: var(--names);
+  font-size: clamp(20px, 2.2vw, 30px);
+  animation: beckon 2.4s ease-in-out infinite;
+}
+@keyframes beckon {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* the main menu */
+#pMain {
+  grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / auto minmax(0, 1fr) clamp(300px, 28vw, 440px);
 }
 #mark {
-  font-size: min(7.2vw, 12.8vh, 128px);
-  margin: 0 0 22px -4px;
+  grid-area: mark;
+  margin: 0 0 6px -4px;
+  font-size: min(5.6vw, 11.5vh, 104px);
 }
-#title p {
-  text-wrap: balance;
+#menu {
+  grid-area: menu;
+  align-self: start;
+  display: grid;
+  gap: 8px;
+  width: 310px;
 }
-.hero > p {
-  font-size: clamp(17px, 1.32vw, 24px);
+#menu .btn {
+  height: clamp(42px, 7vh, 56px);
+  padding: 0 28px;
+  font-size: 20px;
+  text-align: left;
+}
+#goOn {
+  height: clamp(56px, 9.6vh, 74px) !important;
+}
+#goOn b {
+  display: block;
+  font-weight: 400;
+  font-size: 26px;
+}
+#goOn[hidden] {
+  display: none;
+}
+#goOn small {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--text);
+  font-size: 14px;
+  text-transform: none;
+}
+.btn.main {
+  --c: var(--tint);
+}
+.card .btn.main {
+  --c: var(--line);
+}
+
+/* the leaderboard: the whole game, then each leg of it */
+#board {
+  grid-area: board;
+  align-self: center;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.times section {
+  display: none;
+}
+.times section.on {
+  display: block;
+}
+.times h2 {
+  display: none;
+  margin-bottom: 14px;
+  font-size: 27px;
+}
+.times h3 {
+  display: none; /* where there are tabs, they say it */
+  margin-bottom: 4px;
+  color: rgb(var(--gold));
+}
+.times ol {
+  padding: 0;
+  list-style: none;
+  font-size: 15.5px;
+}
+.times li {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr) 4.6em 4.2em;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 10px 3px;
+}
+.times .rank {
+  color: rgb(var(--gold));
+}
+.times .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.times .badge,
+.times .target .name,
+.times .note {
+  color: rgb(var(--soft));
+}
+.times .time {
+  text-align: right;
+}
+.times li.mine {
+  background: rgb(var(--gold) / 0.24);
+}
+.times .note {
+  padding: 8px 6px 0;
+  font-size: 13px;
   line-height: 1.35;
-  margin-bottom: 20px;
 }
-#ships {
+/* the menu's own copy is a glance: the first few, and the one you just set */
+#board li:nth-child(n + 4):not(.mine) {
+  display: none;
+}
+@media (min-width: 769px) and (min-height: 521px) {
+  /* room for all of it at once */
+  #board .tabs {
+    display: none;
+  }
+  #board h2 {
+    display: block;
+  }
+  #board h3 {
+    display: block;
+  }
+  #board section {
+    display: block;
+    margin-bottom: 14px;
+  }
+  #board section[data-k='game'] li:nth-child(-n + 5) {
+    display: grid;
+  }
+}
+
+/* the line over every other page: the way back, and where you are */
+.bar-top {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.bar-top h2 {
+  font-size: 38px;
+}
+.bar-top span {
+  color: rgb(var(--soft));
+  font-size: 18px;
+}
+.back {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px 0 16px;
+  font-family: var(--names);
+  font-size: 16px;
+}
+.back::before {
+  content: '';
+  position: absolute;
+  inset: 2px 0;
+  z-index: -1;
+  transform: skewX(-12deg);
+  border: 1.5px solid var(--edge);
+  border-radius: 12px 4px;
+  background: var(--fog);
+}
+.back:hover::before {
+  background: rgb(var(--line) / 0.24);
+}
+.back svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+/* choosing a ship */
+#pHangar {
+  grid-template: 'head head head' auto 'info view quick' minmax(0, 1fr) 'ships ships go' auto / clamp(280px, 25vw, 400px) minmax(0, 1fr) clamp(290px, 25vw, 400px);
+}
+#info {
+  grid-area: info;
+  align-self: end;
+}
+#quick {
+  grid-area: quick;
+  align-self: end;
+}
+#info h3 {
+  font-size: 34px;
+  color: rgb(var(--tint));
+}
+#quick h3 {
+  margin-bottom: 10px;
+}
+#say {
+  margin: 6px 0 14px;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+#pHangar .ships {
+  grid-area: ships;
+  align-self: end;
+}
+.ships {
   display: grid;
   /* one row, however many ships there are */
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
-  margin-bottom: 16px;
 }
 .ship {
   position: relative;
@@ -776,7 +1044,7 @@ body.pad :is(.btn, .ship.on):focus::before {
   border-radius: 15px 5px;
   background: linear-gradient(rgb(var(--tint) / 0.34), rgb(var(--tint) / 0.34)), var(--fog);
 }
-.ship svg {
+.ship .glyph {
   width: 36px;
   height: 30px;
   overflow: visible;
@@ -786,7 +1054,7 @@ body.pad :is(.btn, .ship.on):focus::before {
   stroke-linejoin: round;
   filter: drop-shadow(0 0 3px rgb(var(--ink)));
 }
-.ship.on svg {
+.ship.on .glyph {
   fill: currentColor;
 }
 .ship strong {
@@ -794,101 +1062,74 @@ body.pad :is(.btn, .ship.on):focus::before {
   line-height: 1.15;
 }
 /* one still to be won: its outline is faint and a padlock hangs on it */
-.ship .lock {
+.lock {
   display: none;
-  position: absolute;
-  left: calc(50% + 9px);
-  top: 8px;
+  flex: none;
   width: 15px;
   height: 15px;
   fill: rgb(var(--line));
-  stroke: none;
 }
-.ship.locked .lock {
+.locked .lock {
   display: block;
 }
-.ship.locked svg:first-child {
-  opacity: 0.45;
+.ship .lock {
+  position: absolute;
+  left: calc(50% + 9px);
+  top: 8px;
 }
-#about {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 28px;
-  align-items: center;
-  min-height: 66px;
-  margin-bottom: 16px;
-  font-size: 15.5px;
-  line-height: 1.35;
+.ship.locked .glyph {
+  opacity: 0.45;
 }
 .stats {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 5px 14px;
   align-items: center;
+  font-size: 15px;
 }
 .stats i {
   height: 4px;
   background: linear-gradient(90deg, rgb(var(--tint)) calc(var(--v) * 100%), rgb(var(--line) / 0.3) 0);
 }
 .go {
+  grid-area: go;
+  align-self: end;
   display: flex;
-  align-items: center;
-  gap: 10px 24px;
+  flex-wrap: wrap;
+  gap: 8px 2px;
+}
+#goSay {
+  flex: 0 0 100%;
+  padding: 0 8px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+#goSay:empty {
+  display: none;
 }
 #launch {
-  --c: var(--tint);
-  width: 270px;
+  flex: 1 1 0;
   height: 62px;
-  font-size: 30px;
+  padding: 0 14px;
+  font-size: 26px;
 }
-/* the save in use, where its run is, and the way to the other saves */
-.go {
-  flex-wrap: wrap;
+#over {
+  height: 62px;
+  padding: 0 20px;
 }
-#save {
-  order: -1;
-  flex: 0 0 100%;
-  display: flex;
-  align-items: center;
-  gap: 0 14px;
-  font-size: 15.5px;
+#over[hidden] {
+  display: none;
 }
-#save button {
-  position: relative;
-  flex: none;
-  isolation: isolate;
-  height: 40px;
-  padding: 0 16px;
-  font-family: var(--names);
-  font-size: 16px;
-  line-height: 1;
-  white-space: nowrap;
-}
-/* slanted like the big buttons, but thinner: these two are the way round the menu, not the way out of it */
-#save button::before {
-  content: '';
-  position: absolute;
-  inset: 4px 0;
-  z-index: -1;
-  transform: skewX(-12deg);
-  border: 1.5px solid var(--edge);
-  border-radius: 10px 3px;
-  background: var(--fog);
-}
-#save button:hover::before {
-  background: rgb(var(--line) / 0.24);
-}
-#saveSay {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+
 /* choices as plain words: the chosen one is underlined */
 #skins,
 .gfx div,
 .tabs {
   display: flex;
   align-items: center;
+}
+#skins {
+  margin-left: -14px;
 }
 #skins button,
 .gfx button,
@@ -900,6 +1141,11 @@ body.pad :is(.btn, .ship.on):focus::before {
   font-size: 17px;
   line-height: 1;
   white-space: nowrap;
+}
+#skins button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 #skins button[aria-checked='true'],
 .gfx button[aria-checked='true'],
@@ -918,51 +1164,247 @@ body.pad :is(.btn, .ship.on):focus::before {
   transform: skewX(-40deg);
   background: rgb(var(--gold));
 }
-#skins button[aria-checked='true']::after,
-.tabs #tabShip[aria-selected='true']::after {
+#skins button[aria-checked='true']::after {
   background: rgb(var(--tint));
 }
-#skins button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+
+/* the saves */
+#pSaves {
+  grid-template: 'head' auto 'say' auto 'list' minmax(0, 1fr) / minmax(0, 960px);
+  justify-content: center;
 }
-#skins svg {
-  display: none;
-  flex: none;
-  width: 14px;
+#savesSay {
+  font-size: 18px;
+}
+#slotList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 16px;
+  margin: -6px;
+  padding: 6px; /* room for the outline of the one selected, which scrolling would cut off */
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.slot {
+  --c: var(--line);
+  grid-area: 1 / var(--n);
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 6px;
+  min-height: 250px;
+  padding: 22px 20px;
+  border: 1.5px solid var(--hair);
+  border-radius: 26px 7px;
+  background: var(--pane);
+  text-align: left;
+  line-height: 1.3;
+}
+.slot svg {
+  width: 84px;
+  height: 70px;
+  margin-bottom: 10px;
+  overflow: visible;
+  fill: rgb(var(--tint) / 0.4);
+  stroke: rgb(var(--tint));
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.slot strong {
+  font-family: var(--names);
+  font-weight: 400;
+  font-size: 25px;
+}
+.slot span {
+  font-size: 16px;
+  color: rgb(var(--soft));
+}
+.slot.on {
+  border: 2.5px solid rgb(var(--gold));
+}
+.slot.empty {
+  justify-items: center;
+  align-content: center;
+  border-style: dashed;
+  text-align: center;
+  cursor: default;
+}
+/* deleting one: under its save, and quieter than it */
+.drop {
+  grid-area: 2 / var(--n);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  justify-self: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px 4px;
+  color: rgb(var(--soft));
+  font-size: 15px;
+}
+.drop svg {
+  width: 16px;
+  height: 16px;
   fill: currentColor;
 }
-#skins .locked svg {
+.drop:hover {
+  background: rgb(var(--line) / 0.16);
+  color: inherit;
+}
+#book > .tabs button:focus-visible,
+body.pad #book > .tabs button:focus {
+  outline-offset: -3px;
+}
+.slot:enabled:hover {
+  background: rgb(var(--line) / 0.16);
+}
+body.pad .slot:focus {
+  border-radius: 26px 7px;
+}
+#pAsk,
+#pBye {
+  place-content: center;
+  place-items: center;
+  text-align: center;
+}
+#pAsk .card {
+  text-align: left;
+}
+#pBye .logo {
+  font-size: min(11vw, 15vh, 92px);
+}
+#byeSay {
+  margin: 14px 0;
+  font-size: 19px;
+}
+
+/* settings and credits: the page to read on the right, the ship beside it */
+#pSettings {
+  grid-template: 'head head' auto 'view book' minmax(0, 1fr) / minmax(0, 1fr) clamp(500px, 50vw, 760px);
+}
+#book {
+  grid-area: book;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+#book > .tabs {
+  flex: none;
+  margin: -8px -14px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#book > [role='tabpanel'] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 4px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+}
+#tOptions .acts {
+  margin-left: -6px;
+}
+#tOptions .acts .btn {
+  flex: 0 1 auto;
+}
+#ghostSay {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgb(var(--soft));
+}
+#tShips h3 {
+  margin: 14px 0 6px;
+  font-size: 26px;
+  color: rgb(var(--tint));
+}
+#bookSay,
+#skinSay {
+  margin-bottom: 12px;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+#tShips .stats {
+  margin-bottom: 16px;
+}
+#skinList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.skin {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 78px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--hair);
+  border-radius: 18px 5px;
+  text-align: left;
+  line-height: 1.3;
+}
+.skin span {
+  flex: 1;
+}
+.skin strong {
   display: block;
+  font-family: var(--names);
+  font-weight: 400;
+  font-size: 18px;
 }
-/* with the width for it, the save sits beside the big button, over the skins: a row of its own would push the name up into
-   the ship's part of the picture */
-@media (min-width: 1241px) and (min-height: 621px) {
-  .go {
-    display: grid;
-    grid-template: 'launch save' 36px 'launch skins' 36px / auto minmax(0, 1fr);
-    gap: 0 24px;
-  }
-  #launch {
-    grid-area: launch;
-  }
-  #save {
-    grid-area: save;
-  }
-  #save button,
-  #skins button {
-    height: 36px;
-  }
-  #skins button[aria-checked='true']::after {
-    bottom: 2px;
-  }
+.skin small {
+  font-size: 13.5px;
+  color: rgb(var(--soft));
 }
+.skin .glyph {
+  flex: none;
+  width: 48px;
+  height: 40px;
+  overflow: visible;
+  fill: rgb(var(--tint) / 0.4);
+  stroke: rgb(var(--tint));
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.skin.locked .glyph {
+  opacity: 0.5;
+}
+.skin[aria-checked='true'] {
+  border-color: rgb(var(--tint));
+  background: rgb(var(--tint) / 0.2);
+}
+#pCredits {
+  grid-template: 'head head' auto 'view thanks' minmax(0, 1fr) / minmax(0, 1fr) clamp(320px, 38vw, 520px);
+}
+#thanks {
+  grid-area: thanks;
+  align-self: center;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 30px 34px;
+}
+#thanks .logo {
+  margin-bottom: 24px;
+  font-size: min(5.4vw, 60px);
+}
+#thanks dl {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+#thanks dd {
+  margin-bottom: 12px;
+  color: rgb(var(--line));
+}
+
 /* says once that the ship can be turned, and goes for good when it has been. Placed by stageTitle(). */
 #spinHint {
   position: absolute;
   transform: translate(-50%, -100%);
-  display: flex;
+  display: none;
   align-items: center;
   gap: 8px;
   padding: 3px 0;
@@ -971,6 +1413,9 @@ body.pad :is(.btn, .ship.on):focus::before {
   white-space: nowrap;
   pointer-events: none;
   transition: opacity 0.6s;
+}
+#title[data-page='hangar'] #spinHint {
+  display: flex;
 }
 #spinHint.off {
   opacity: 0;
@@ -987,107 +1432,7 @@ body.touch #spinHint b {
   display: none;
 }
 
-/* ---------- top pilots, the ship, the controls ---------- */
-#board {
-  align-self: end;
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: min(82dvh, 640px);
-  padding: 0 24px 18px;
-  cursor: default;
-}
-#board::before {
-  content: '';
-  position: absolute;
-  inset: 48px 0 0;
-  z-index: -1;
-  border: 1.5px solid var(--hair);
-  border-radius: 34px 8px;
-  background: var(--pane);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-}
-.tabs {
-  flex: none;
-  margin: 0 -10px 22px;
-}
-.feed {
-  margin-left: auto;
-  padding-right: 10px;
-  font-size: 14px;
-  color: rgb(var(--soft));
-  white-space: nowrap;
-}
-#tabClose {
-  display: none;
-}
-#pilots {
-  list-style: none;
-  padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  scrollbar-width: thin;
-  scrollbar-color: var(--hair) transparent;
-  font-size: 15.5px;
-}
-#pilots li {
-  display: grid;
-  grid-template-columns: 2.1em minmax(0, 1fr) 4.4em 4.4em 4.1em;
-  gap: 10px;
-  align-items: center;
-  padding: 8px 4px;
-  border-radius: 10px 3px;
-}
-#pilots .rank {
-  color: rgb(var(--gold));
-}
-#pilots .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#pilots .badge,
-#pilots .target .name {
-  color: rgb(var(--soft));
-}
-#pilots .pts,
-#pilots .time {
-  text-align: right;
-}
-#pilots li.mine {
-  background: rgb(var(--gold) / 0.22);
-}
-#pilots li.new {
-  animation: arrive 2.6s ease-out;
-}
-@keyframes arrive {
-  0% {
-    background: rgb(var(--gold) / 0.8);
-    transform: translateX(26px);
-    opacity: 0;
-  }
-  14% {
-    transform: none;
-    opacity: 1;
-  }
-  100% {
-    background: rgb(var(--gold) / 0);
-  }
-}
-#title #targets {
-  padding: 8px 4px 0;
-  font-size: 13px;
-  line-height: 1.35;
-  color: rgb(var(--soft));
-}
-#help:not([hidden]) ~ #targets,
-#kit:not([hidden]) ~ #targets {
-  display: none;
-}
+/* ---------- what the controls do ---------- */
 dl {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1101,12 +1446,6 @@ dt {
 }
 dd {
   color: rgb(var(--soft));
-}
-#kit,
-#help {
-  overflow-y: auto;
-  touch-action: pan-y;
-  padding: 2px 4px;
 }
 #kit {
   gap: 11px 18px;
@@ -1164,17 +1503,6 @@ body.pad :is(.keys, .mouse, .hand, .key, #btnTouch),
 body:not(.pad) :is(.pads, .padded) {
   display: none;
 }
-#ghost {
-  height: 44px;
-  margin: 14px 0 2px -6px;
-  font-size: 15px;
-}
-#title #ghostSay {
-  padding: 4px 0 6px;
-  font-size: 14px;
-  line-height: 1.35;
-  color: rgb(var(--soft));
-}
 
 /* ---------- the tunnel before a run ---------- */
 /* there is no run yet, so nothing about one is shown */
@@ -1214,8 +1542,6 @@ body.no-bomb :is(#btnBomb, #bomb) {
   display: flex;
 }
 #title.on ~ #sys #btnPause,
-#saves.on ~ #sys,
-#saves.on ~ #rotate,
 #pause.on ~ #sys,
 #summary.on ~ #sys {
   display: none;
@@ -1449,7 +1775,7 @@ body.no-bomb :is(#btnBomb, #bomb) {
 #rotate {
   position: fixed;
   left: 50%;
-  top: calc(118px + var(--t));
+  bottom: calc(16px + var(--b));
   transform: translateX(-50%);
   display: none;
   align-items: center;
@@ -1464,7 +1790,7 @@ body.no-bomb :is(#btnBomb, #bomb) {
   font-size: 20px;
 }
 @media (orientation: portrait) {
-  body.touch:not(.norotate) #title.on ~ #rotate {
+  body.touch:not(.norotate) #title.on[data-page='tap'] ~ #rotate {
     display: flex;
   }
 }
@@ -1719,65 +2045,6 @@ body.no-bomb :is(#btnBomb, #bomb) {
   order: -1;
 }
 
-/* ---------- pick a save ---------- */
-#saves .card {
-  width: min(760px, 94vw, 100vw - 2 * max(var(--l), var(--r)) - 16px); /* clear of the notch */
-}
-#slotList {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin: 14px 0 22px;
-}
-.slot {
-  --c: var(--line);
-  display: grid;
-  justify-items: start;
-  align-content: start;
-  gap: 5px;
-  min-height: 210px;
-  padding: 20px 18px;
-  border: 1.5px solid var(--hair);
-  border-radius: 26px 7px;
-  background: rgb(var(--ink) / 0.36);
-  text-align: left;
-  line-height: 1.3;
-}
-.slot svg {
-  width: 74px;
-  height: 62px;
-  margin-bottom: 10px;
-  overflow: visible;
-  fill: rgb(var(--tint) / 0.4);
-  stroke: rgb(var(--tint));
-  stroke-width: 1.4;
-  stroke-linejoin: round;
-}
-.slot strong {
-  font-family: var(--names);
-  font-weight: 400;
-  font-size: 23px;
-}
-.slot span {
-  font-size: 16px;
-  color: rgb(var(--soft));
-}
-.slot.on {
-  border: 2.5px solid rgb(var(--gold));
-}
-.slot.fresh {
-  justify-items: center;
-  align-content: center;
-  border-style: dashed;
-  text-align: center;
-}
-.slot:hover {
-  background: rgb(var(--line) / 0.16);
-}
-body.pad .slot:focus {
-  border-radius: 26px 7px;
-}
-
 /* ---------- the last words of a won run ----------
    One line along the bottom, over the picture. It takes no taps. */
 #coda {
@@ -1877,20 +2144,19 @@ body.ready #fail.on {
 
 /* ---------- smaller windows and tablets ---------- */
 @media (max-width: 1100px), (max-height: 620px) {
-  #title .in {
-    grid-template-columns: minmax(0, 1fr) clamp(320px, 43vw, 440px);
-    gap: 16px 22px;
+  .page {
+    gap: 12px 16px;
   }
-  #mark {
-    margin-bottom: 14px;
+  #menu {
+    width: 250px;
   }
-  .hero > p {
-    font-size: 16px;
-    margin-bottom: 12px;
+  .times ol {
+    font-size: 14px;
   }
-  #ships {
-    gap: 2px;
-    margin-bottom: 10px;
+  .times li {
+    padding: 3px 6px;
+    grid-template-columns: 1em minmax(0, 1fr) 4.2em 3.4em;
+    gap: 8px;
   }
   .ship {
     height: 66px;
@@ -1898,28 +2164,47 @@ body.ready #fail.on {
   .ship strong {
     font-size: 13px;
   }
-  #about {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 9px;
-    margin-bottom: 12px;
+  .bar-top h2 {
+    font-size: 28px;
+  }
+  #info h3 {
+    font-size: 26px;
+  }
+  #say {
     font-size: 14px;
   }
-  .go {
-    gap: 6px;
+  #launch,
+  #over {
+    height: 52px;
   }
   #launch {
-    flex: 1;
-    width: auto;
-    max-width: 240px;
-    height: 54px;
-    font-size: 24px;
+    font-size: 21px;
   }
-  #skins button {
-    padding: 0 10px;
-    font-size: 15px;
+  .slot {
+    min-height: 210px;
   }
-  #pilots {
-    font-size: 14px;
+}
+/* a tall narrow window, such as a tablet held upright */
+@media (max-width: 960px) and (min-height: 521px) and (max-aspect-ratio: 5/4) {
+  #pMain {
+    grid-template: 'mark mark' auto 'view view' minmax(0, 1fr) 'menu board' auto / auto minmax(0, 1fr);
+  }
+  #mark {
+    font-size: min(9vw, 11vh);
+  }
+  #pHangar {
+    grid-template: 'head head' auto 'view view' minmax(0, 1fr) 'info quick' auto 'ships ships' auto 'go go' auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #pSettings,
+  #pCredits {
+    grid-template: 'head' auto 'view' minmax(0, 1fr) 'book' auto / minmax(0, 1fr);
+  }
+  #book {
+    max-height: 56dvh;
+  }
+  #thanks {
+    grid-area: book;
+    justify-self: center;
   }
 }
 @media (max-width: 960px) {
@@ -1932,160 +2217,224 @@ body.ready #fail.on {
 }
 
 /* ---------- start menu on phones ----------
-   The scene is the picture, so the menu keeps to the edges: the name on top, the ships and the launch button along the
-   bottom. The panel is only a row of words until one is tapped. */
+   The scene is the picture, so the ship keeps the middle of the screen and everything else keeps to the edges. */
 @media (max-width: 768px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
   #title {
     background:
       linear-gradient(rgb(var(--ink) / 0.34), rgb(var(--ink) / 0) 28%),
-      linear-gradient(0deg, rgb(var(--ink) / 0.76), rgb(var(--ink) / 0) 44%);
+      linear-gradient(0deg, rgb(var(--ink) / 0.76), rgb(var(--ink) / 0) 54%);
   }
-  .hero {
-    display: contents;
+  .page {
+    gap: 8px 14px;
   }
-  #title .hero > p {
-    display: none;
+  .page h3 {
+    font-size: 16px;
+  }
+  .pane {
+    padding: 10px 14px;
+    border-radius: 22px 7px;
   }
   #mark {
-    grid-area: mark;
-    align-self: start;
     margin: 0;
   }
-  #ships {
-    grid-area: ships;
-    margin: 0;
+  #menu {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px 0;
+    width: auto;
+    margin: 0 -5px;
+  }
+  #menu .btn {
+    grid-column: span 2;
+    height: 44px;
+    padding: 0 4px;
+    font-size: 13.5px;
+    text-align: center;
+  }
+  #menu :is(#newGame, #loadGame) {
+    grid-column: span 3;
+    font-size: 16px;
+  }
+  #menu #goOn {
+    grid-column: 1 / -1;
+    height: 50px !important;
+  }
+  #goOn b {
+    font-size: 20px;
+  }
+  #goOn small {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+  .times .tabs {
+    margin: -8px -8px 2px;
+    justify-content: space-between;
+  }
+  .times .tabs button {
+    height: 40px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .times .tabs button[aria-selected='true']::after {
+    left: 8px;
+    right: 8px;
+  }
+  .times ol {
+    font-size: 13.5px;
+  }
+  .times li {
+    grid-template-columns: 1.4em minmax(0, 1fr) 4.4em 3.8em;
+    gap: 8px;
+    padding: 3px 4px;
+  }
+  .times .note {
+    padding: 3px 4px 0;
+    font-size: 11.5px;
+  }
+  .bar-top {
+    gap: 12px;
+  }
+  .bar-top h2 {
+    font-size: 22px;
+  }
+  .bar-top span {
+    font-size: 14px;
+  }
+  .back {
+    height: 40px;
+    padding: 0 16px 0 12px;
+    font-size: 14px;
+  }
+  .ships {
+    gap: 2px;
   }
   .ship {
-    height: 60px;
+    height: 58px;
     gap: 4px;
   }
   .ship.on::before {
     inset: 0 5px;
   }
-  .ship svg {
+  .ship .glyph {
     width: 27px;
     height: 23px;
+  }
+  .ship .lock {
+    left: calc(50% + 7px);
+    top: 5px;
+    width: 13px;
+    height: 13px;
   }
   .ship strong {
     font-size: clamp(9.5px, 2.8vw, 11px); /* six names in a row on the narrowest phones */
   }
-  .go {
-    grid-area: go;
-    flex-flow: column-reverse nowrap;
-    align-items: stretch;
-    gap: 4px;
+  #info .stats {
+    display: none; /* they are in the settings, under Ships */
   }
-  #save {
-    order: 0;
-    flex: none;
-    justify-content: space-between;
-    gap: 0 8px;
-    font-size: 14px;
-  }
-  #save button {
-    padding: 0 13px;
-    font-size: 14px;
-  }
-  #launch {
-    flex: none;
-    width: 100%;
-    max-width: none;
-    height: 58px;
-    font-size: 27px;
+  #info h3 {
+    font-size: 21px;
   }
   #skins button {
-    flex: 1;
-    justify-content: center;
-    height: 40px;
-    font-size: 14px;
+    height: 36px;
+    font-size: 14.5px;
   }
   #skins button[aria-checked='true']::after {
-    left: 24%;
-    right: 24%;
-    bottom: 4px;
+    bottom: 3px;
   }
-  .tabs button {
-    font-size: 14px;
-  }
-  #title .feed {
-    display: none;
-  }
-  #title #board {
-    grid-area: board;
-    min-width: 0;
-    padding: 0 14px 12px;
-  }
-  #board::before {
-    inset: 0;
-    border-radius: 26px 8px;
-  }
-  #title .tabs {
-    margin: 0 -8px 6px;
-  }
-  #title:not(.info) #board {
-    padding: 0;
-  }
-  #title:not(.info) #board::before,
-  #title:not(.info) #board > :not(.tabs) {
-    display: none;
-  }
-  #title:not(.info) .tabs {
-    margin: 0;
-    justify-content: space-between;
-  }
-  #title:not(.info) .tabs button[aria-selected='true'] {
-    color: rgb(var(--soft));
-  }
-  #title:not(.info) .tabs button::after {
-    display: none;
-  }
-  #title.info #spinHint,
-  #title.info #save {
-    display: none; /* an open panel leaves no room for them */
-  }
-  #title.info #tabClose {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    padding: 0;
-    margin-left: auto;
-  }
-  #tabClose svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-  }
-  #title.on ~ #sys {
-    display: none; /* thumb controls turn themselves on here */
-  }
-  #title #about {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    flex: none;
-    gap: 16px;
-    min-height: 0;
-    margin: 0 4px 10px;
+  #say {
+    margin: 2px 0 0;
     font-size: 13px;
-  }
-  #title #about:has(+ #kit[hidden]) {
-    display: none;
-  }
-  .stats {
-    gap: 3px 8px;
-    font-size: 12px;
-  }
-  #pilots li {
-    grid-template-columns: 2em minmax(0, 1fr) auto 4.2em 3.8em;
-    gap: 8px;
-    padding: 6px 4px;
+    line-height: 1.3;
   }
   dl {
     font-size: 13.5px;
     gap: 5px 12px;
   }
+  #quick dl {
+    gap: 2px 14px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
   #kit {
     gap: 6px 14px;
+  }
+  #goSay {
+    font-size: 13px;
+  }
+  #launch,
+  #over {
+    height: 50px;
+  }
+  #launch {
+    font-size: 23px;
+  }
+  #savesSay {
+    font-size: 14.5px;
+  }
+  #book > .tabs {
+    margin: -8px -10px 6px;
+    justify-content: space-between;
+  }
+  #book > .tabs button {
+    height: 40px;
+    padding: 0 7px;
+    font-size: 13.5px;
+  }
+  #book > .tabs button[aria-selected='true']::after {
+    left: 7px;
+    right: 7px;
+  }
+  .page :is(.gfx, .speed) {
+    margin-bottom: 10px;
+    font-size: 15px;
+  }
+  #ghostSay {
+    margin-top: 8px;
+    font-size: 13.5px;
+  }
+  #tShips h3 {
+    margin: 8px 0 4px;
+    font-size: 20px;
+  }
+  #bookSay,
+  #skinSay {
+    margin-bottom: 8px;
+    font-size: 13.5px;
+  }
+  .stats {
+    gap: 3px 10px;
+    font-size: 13px;
+  }
+  #tShips .stats {
+    margin-bottom: 10px;
+  }
+  .skin {
+    gap: 10px;
+    min-height: 58px;
+    padding: 7px 10px;
+  }
+  .skin .glyph {
+    width: 36px;
+    height: 30px;
+  }
+  .skin strong {
+    font-size: 15px;
+  }
+  .skin small {
+    display: block;
+    font-size: 12px;
+  }
+  #thanks {
+    padding: 18px 22px;
+  }
+  #thanks .logo {
+    margin-bottom: 14px;
+    font-size: 38px;
+  }
+  #thanks dd {
+    margin-bottom: 7px;
+  }
+  #title.on ~ #sys {
+    display: none; /* thumb controls turn themselves on here */
   }
   .btn {
     height: 46px;
@@ -2094,10 +2443,6 @@ body.ready #fail.on {
   }
   .btn::before {
     inset: 0 5px;
-  }
-  #ghost {
-    height: 44px;
-    font-size: 14px;
   }
   .pip,
   #bossPips .pip {
@@ -2138,53 +2483,104 @@ body.ready #fail.on {
 
 /* ---------- phone held upright ---------- */
 @media (max-width: 768px) and (orientation: portrait) {
-  #slotList {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    margin: 8px 0 14px;
+  .page {
+    padding: calc(12px + var(--t)) calc(12px + var(--r)) calc(10px + var(--b)) calc(12px + var(--l));
   }
-  /* a save is a row here: the ship on the left, the words beside it */
-  .slot {
-    grid-template-columns: 62px minmax(0, 1fr);
-    align-content: center;
-    column-gap: 16px;
-    min-height: 104px;
-    padding: 12px 18px;
-  }
-  .slot svg {
-    grid-row: 1 / 4;
-    align-self: center;
-    width: 58px;
-    height: 48px;
-    margin: 0;
-  }
-  .slot.fresh {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  #title .in {
-    grid-template: 'mark' auto '.' minmax(0, 1fr) 'ships' auto 'go' auto 'board' auto / minmax(0, 1fr);
-    align-content: stretch;
-    gap: 6px;
-    padding: calc(18px + var(--t)) calc(12px + var(--r)) calc(6px + var(--b)) calc(12px + var(--l));
+  #pMain {
+    grid-template: 'mark' auto 'view' minmax(0, 1fr) 'board' auto 'menu' auto / minmax(0, 1fr);
   }
   #mark {
     justify-self: center;
-    font-size: min(14.2vw, 68px);
+    font-size: min(13vw, 9.6dvh, 64px);
   }
-  .go {
-    margin-top: 2px;
+  #tap {
+    margin-bottom: 64px; /* the tip about turning the phone sits under it */
   }
-  #title:not(.info) .tabs {
-    padding: 0 2px;
+  #pHangar {
+    grid-template: 'head' auto 'view' minmax(0, 1fr) 'ships' auto 'info' auto 'quick' auto 'go' auto / minmax(0, 1fr);
   }
-  #title #board {
-    max-height: calc(100dvh - 316px - var(--t) - var(--b));
+  /* the skins stand on the same line as the ship they are for */
+  #info {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding-block: 4px 8px;
   }
-  #title.info #board {
-    margin: 4px 0 8px;
+  #skins {
+    justify-self: end;
+    margin: 0 -10px 0 0;
   }
-  body.touch #title.on.info ~ #rotate {
+  #skins button {
+    padding: 0 10px;
+  }
+  #skins button[aria-checked='true']::after {
+    left: 10px;
+    right: 10px;
+  }
+  #say {
+    grid-column: 1 / -1;
+  }
+  #quick h3 {
     display: none;
+  }
+  #slotList {
+    grid-template-columns: minmax(0, 1fr) 56px;
+    gap: 10px 4px;
+  }
+  #slotList.plain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drop {
+    grid-area: var(--n) / 2;
+    flex-direction: column;
+    align-self: center;
+    gap: 5px;
+    width: 56px;
+    height: 64px;
+    padding: 0;
+    font-size: 13px;
+  }
+  /* a save is a row here: the ship on the left, the words beside it */
+  .slot {
+    grid-area: var(--n) / 1;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-content: center;
+    column-gap: 16px;
+    gap: 2px 16px;
+    min-height: 122px;
+    padding: 12px 18px;
+  }
+  .slot svg {
+    grid-row: 1 / 5;
+    align-self: center;
+    width: 66px;
+    height: 55px;
+    margin: 0;
+  }
+  .slot span {
+    font-size: 14.5px;
+  }
+  .slot strong {
+    font-size: 21px;
+  }
+  .slot.empty {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 90px;
+  }
+  #pSettings,
+  #pCredits {
+    grid-template: 'head' auto 'view' minmax(0, 1fr) 'book' auto / minmax(0, 1fr);
+  }
+  #book {
+    height: 58dvh;
+    max-height: none;
+  }
+  #thanks {
+    grid-area: book;
+  }
+  #skinList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
   }
   #sys {
     left: calc(8px + var(--l));
@@ -2317,81 +2713,125 @@ body.ready #fail.on {
    As little as 285 px of height is left between Safari's bar and the home indicator, and the notch takes 59 px off each
    side. Anything that still does not fit scrolls. */
 @media (max-height: 520px) and (orientation: landscape) {
-  #slotList {
-    gap: 10px;
-    margin: 6px 0 12px;
-  }
-  /* the column is too narrow for a place between two buttons */
-  #save:has(#other:not([hidden])) {
-    flex-wrap: wrap;
-  }
-  #save:has(#other:not([hidden])) #saveSay {
-    order: -1;
-    flex: 0 0 100%;
-    text-align: center;
-  }
-  .slot {
-    min-height: 128px;
-    padding: 12px 14px;
-    gap: 2px;
-  }
-  .slot svg {
-    width: 44px;
-    height: 36px;
-    margin-bottom: 5px;
-  }
-  .slot strong {
-    font-size: 19px;
-  }
-  .slot span {
-    font-size: 14px;
-  }
   body {
     --pl: max(14px, var(--l));
     --pr: max(14px, var(--r));
   }
-  #title .in {
-    grid-template: 'mark board' auto '. board' minmax(0, 1fr) 'ships go' auto / minmax(0, 1.85fr) minmax(0, 1fr);
-    gap: 8px 18px;
-    padding: calc(12px + var(--t)) var(--pr) calc(10px + var(--b)) var(--pl);
+  .page {
+    padding: calc(10px + var(--t)) var(--pr) calc(8px + var(--b)) var(--pl);
+  }
+  #title {
+    background:
+      linear-gradient(90deg, rgb(var(--ink) / 0.66), rgb(var(--ink) / 0) 44%),
+      linear-gradient(0deg, rgb(var(--ink) / 0.6), rgb(var(--ink) / 0) 50%);
+  }
+  #pTap .logo {
+    margin-top: 0;
+    font-size: 66px;
+  }
+  #tap {
+    margin-bottom: 0;
+    padding: 8px 24px;
+  }
+  #pMain {
+    grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 0.8fr) minmax(0, 1.08fr);
   }
   #mark {
-    font-size: 39px;
+    font-size: 42px;
   }
-  #ships {
+  #menu {
     align-self: end;
+    margin: 0;
+  }
+  #board {
+    align-self: end;
+  }
+  #board {
+    padding-inline: 10px;
+  }
+  #board .tabs {
+    margin-inline: -4px;
+  }
+  #board .tabs button {
+    padding: 0 4px;
+    font-size: clamp(10.5px, 1.52vw, 13.5px);
+  }
+  #board ol {
+    font-size: clamp(12px, 1.6vw, 13.5px);
+  }
+  #board li {
+    grid-template-columns: 1em minmax(0, 1fr) 4.1em 3.5em;
+    gap: 5px;
+  }
+  #board .tabs button[aria-selected='true']::after {
+    left: 4px;
+    right: 4px;
+  }
+  #board section li:nth-child(-n + 5):not(.none) {
+    display: grid;
+  }
+  #pHangar {
+    grid-template: 'head head head' auto 'info view quick' minmax(0, 1fr) 'ships ships go' auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 6px 12px;
+  }
+  #info,
+  #quick {
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  #quick h3 {
+    margin-bottom: 3px;
   }
   .ship {
-    height: 56px;
+    height: 54px;
+  }
+  #launch,
+  #over {
+    height: 48px;
   }
   .go {
-    align-self: end;
+    flex-wrap: nowrap;
+    position: relative;
+    padding-top: 20px;
+  }
+  #goSay {
+    position: absolute;
+    inset: 0 0 auto;
+    white-space: nowrap;
+    font-size: clamp(11px, 1.55vw, 13px);
   }
   #launch {
-    height: 54px;
-    font-size: 24px;
+    padding: 0 6px;
+    font-size: clamp(16px, 2.3vw, 20px);
   }
-  #skins button {
-    height: 36px;
-    min-width: 0;
+  #over {
+    padding: 0 clamp(7px, 1.4vw, 14px);
+    font-size: clamp(11.5px, 1.65vw, 14.5px);
   }
-  #title #board {
-    align-self: start;
-    justify-self: end;
-    max-height: 100%;
+  .slot {
+    min-height: 160px;
+    padding: 12px 16px;
+    gap: 2px;
   }
-  #title:not(.info) .tabs {
-    margin-top: -6px;
+  .slot svg {
+    width: 50px;
+    height: 42px;
+    margin-bottom: 4px;
   }
-  #title:not(.info) .tabs button {
-    padding: 0 10px;
+  .slot strong {
+    font-size: 20px;
   }
-  #title.info #board {
-    grid-column: 1 / -1;
-    width: min(400px, 56vw);
+  .slot span {
+    font-size: 14px;
   }
-  .tabs button {
-    height: 40px;
+  #pSettings {
+    grid-template: 'head head' auto 'view book' minmax(0, 1fr) / minmax(0, 0.7fr) minmax(0, 1.3fr);
+  }
+  #pCredits {
+    grid-template: 'head head' auto 'view thanks' minmax(0, 1fr) / minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+  #book {
+    align-self: stretch;
   }
   #sys {
     left: var(--pl);
@@ -2572,16 +3012,22 @@ body.ready #fail.on {
   }
 }
 @media (max-height: 600px) and (max-width: 768px) and (orientation: portrait) {
-  /* the shortest phones: a little off each row, so that the scene keeps its share */
+  /* the shortest phones: a little off each page, so that the scene keeps its share */
   .ship {
-    height: 54px;
+    height: 52px;
   }
-  #launch {
-    height: 50px;
+  #launch,
+  #over {
+    height: 46px;
   }
-  #save button,
-  #skins button {
-    height: 36px;
+  #say {
+    display: none; /* it is in the settings, under Ships */
+  }
+  #menu .btn {
+    height: 40px;
+  }
+  #menu #goOn {
+    height: 46px !important;
   }
   #btnBomb {
     --most: 0.12; /* any bigger and it would touch the crosshair */
@@ -2604,7 +3050,6 @@ body.ready #fail.on {
 }
 @media (prefers-reduced-motion: reduce) {
   #medal.on,
-  #pilots li.new,
   #stick.low span {
     animation: none;
   }

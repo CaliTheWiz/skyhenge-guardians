@@ -13,11 +13,14 @@ export class SkinLocker {
   private readonly key = keyOf('skins');
 
   /** `open` is set for a save begun while every skin could be worn by everyone: there they all stay open, and what has really
-      been earned is still recorded. `cleared` lists ships already seen winning, so older clears on the score board count. */
+      been earned is still recorded. `cleared` lists ships already seen winning, so older clears on the leaderboard count. `blank`
+      is the locker of a save that hasn't begun: empty, and nothing done to it is kept. */
   constructor(
     private readonly open: boolean,
     cleared: readonly ChassisId[] = [],
+    private readonly blank = false,
   ) {
+    if (blank) return;
     try {
       const d: unknown = JSON.parse(localStorage.getItem(this.key) ?? 'null');
       if (typeof d === 'object' && d !== null) {
@@ -50,6 +53,7 @@ export class SkinLocker {
     this.save();
   }
   private save() {
+    if (this.blank) return;
     try {
       localStorage.setItem(this.key, JSON.stringify({ earned: [...this.earned], worn: [...this.worn] }));
     } catch {
