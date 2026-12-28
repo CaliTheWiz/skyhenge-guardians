@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { GL_NOISE } from './textures';
 
-/** In the order their worlds are won. */
-export const VISTAS = ['sky', 'sand', 'star', 'ice', 'wild', 'storm', 'end'] as const;
+/** In the order their worlds are won, and then the fox's wood, which has no ring. */
+export const VISTAS = ['sky', 'sand', 'star', 'ice', 'wild', 'storm', 'end', 'wood'] as const;
 export type Vista = (typeof VISTAS)[number];
 
 /** Light is kept as a square root of a quarter, so that eight bits hold both a dark sky and a sun, and how near things are goes in
@@ -699,6 +699,165 @@ const VIEWS: Record<Vista, string> = {
       return vec4(c, far);
     }
     ${LAST('0., 5., 12.', '0., 9.5, -40.', 1.15, 24)}
+  `,
+  /* The fox's wood: pieces of a red forest at night, hung under a broken moon, with the fox itself sat in front of it. */
+  wood: /* glsl */ `
+    // where each piece is, how wide, and how far it is tipped over
+    const vec4 AT[6] = vec4[](vec4(0., 0., -42., 13.), vec4(-17., 2.5, -21., 7.5), vec4(17.5, -1.5, -19., 7.), vec4(25., 19., -62., 10.), vec4(-27., 21., -66., 11.), vec4(-8., -19., -14., 6.));
+    const float TIP[6] = float[](0., -.22, .3, 2.75, -2.6, .1);
+    float corner(vec2 p, float r, float f){
+      float a = atan(p.y, p.x) + f, w = 6.28318 / 7.;
+      return length(p) * cos(mod(a, w) - w * .5) - r * .93;
+    }
+    vec3 into(vec3 p, int i){ vec3 q = p - AT[i].xyz; q.xy *= turn(TIP[i]); return q; }
+    float slab(vec3 q, float r, float f){
+      float rim = corner(q.xz, r * (1. + .1 * min(q.y, 0.)), f);
+      float d = max(rim * .8, q.y - .7 * vn(q.xz * .35 + f) * smoothstep(0., -3., rim)) - .1;
+      if (d > 1.6) return d - .8;
+      // split and layered down its sides, and left alone on top
+      vec3 k = q * vec3(.55, 1.1, .55) + f;
+      return (d + (1.3 * abs(n3(k) - .5) + .7 * abs(n3(k * 2.7) - .5) - .3) * smoothstep(-.2, -1.6, q.y)) * .75;
+    }
+    vec4 tree(int i, int j){ float f = float(i * 7 + j), a = f * 2.4, k = sqrt(h31(vec3(f, 2., 7.))) * .55 + .36; return vec4(cos(a) * k * AT[i].w, sin(a) * k * AT[i].w, 5.5 + 3.5 * h31(vec3(f, 4., 7.)), f); }
+    // x how far to the leaves, y to the trunks
+    vec2 trees(vec3 p){
+      vec2 d = vec2(1e3);
+      for (int i = 0; i < 6; i++) {
+        vec3 q = into(p, i);
+        float r = AT[i].w, far = length(q - vec3(0., 5., 0.)) - r * 1.1 - 8.;
+        if (far > 2.) { d = min(d, vec2(far)); continue; }
+        for (int j = 0; j < 7; j++) {
+          vec4 t = tree(i, j);
+          if (i == 0 && abs(t.x) < 7.) t.x = sign(t.x + .01) * (7. + .5 * abs(t.x)); // the fox has the middle to itself
+          vec3 o = q - vec3(t.x + .35 * sin(q.y * .4 + t.w), 0., t.y);
+          d.y = min(d.y, max(length(o.xz) - .3 + .018 * o.y, max(o.y - t.z, -o.y)));
+          float c = length((o - vec3(0., t.z, 0.)) * vec3(1., 1.15, 1.)) - 2.1;
+          c = min(c, length(o - vec3(1.7 * cos(t.w), t.z - 1.3, 1.5 * sin(t.w))) - 1.45);
+          c = min(c, length(o - vec3(-1.6 * cos(t.w * 1.3), t.z - .5, -1.6 * sin(t.w))) - 1.35);
+          d.x = min(d.x, c);
+        }
+      }
+      if (d.x < 1.5) d.x += 1.5 * (n3(p * 1.15) - .55) + .9 * (n3(p * 2.9) - .5) + .5 * (n3(p * 6.5) - .5);
+      return d * vec2(.5, .8);
+    }
+    float line(vec3 p, vec3 a, vec3 b, float r, float s){ vec3 q = p - a, e = b - a; float h = clamp(dot(q, e) / dot(e, e), 0., 1.); return length(q - e * h) - mix(r, s, h); }
+    // it sits and looks at you, nine tails up behind it
+    float fox(vec3 p){
+      vec3 q = (p - vec3(0., .5, -35.)) / 1.7;
+      float far = length(q - vec3(0., 4.5, 0.)) - 8.;
+      if (far > 2.) return far * 1.7;
+      float d = line(q, vec3(0., 1.1, -.6), vec3(0., 2.9, .5), 1.05, .62);
+      d = melt(d, line(q, vec3(0., 3., .5), vec3(0., 4.1, .8), .5, .42), .5);
+      d = melt(d, line(q, vec3(0., 4.35, .8), vec3(0., 4., 2.1), .56, .1), .25);
+      vec3 m = vec3(abs(q.x), q.yz);
+      d = min(d, line(m, vec3(.3, 4.7, .7), vec3(.56, 5.75, .6), .26, .02));
+      d = min(d, line(m, vec3(.36, 2.4, .9), vec3(.36, 0., 1.2), .22, .16));
+      for (int i = 0; i < 9; i++) {
+        float a = (float(i) - 4.) * .3, c = cos(a), s = sin(a);
+        vec3 k = vec3(s * 2.6, 1.2 + c * 2.6, -1.7), e = vec3(s * 6.4, 1.2 + c * 6.2, -2.4 + .5 * sin(float(i) * 2.));
+        d = min(d, min(line(q, vec3(0., .9, -1.2), k, .2, .42), line(q, k, e, .42, .03)));
+      }
+      return d * 1.2;
+    }
+    float ground(vec3 p){
+      float d = 1e3;
+      for (int i = 0; i < 6; i++) d = min(d, slab(into(p, i), AT[i].w, float(i) * 1.7));
+      return d;
+    }
+    float stones(vec3 p){ return henge(p - vec3(0., .3, -45.), 11., 4., 5., .35); }
+    float map(vec3 p){ vec2 t = trees(p); return min(min(min(t.x, t.y), ground(p)), min(fox(p), stones(p))); }
+    ${SOLID}
+    const vec3 MOON = vec3(.015, .235, -1.);
+    vec3 night(vec3 rd){
+      vec2 m = rd.xy / -rd.z - MOON.xy;
+      float r = length(m), a = f3(rd * 2.4 + 5.), b = f3(rd * 3.1 + a * 1.6);
+      vec3 c = mix(vec3(.09, .03, .2), vec3(.012, .012, .07), smoothstep(-.3, .7, rd.y));
+      // cloud, lit by the moon where it comes near it
+      float veil = smoothstep(.42, .75, b), lit_ = exp(-r * 1.9);
+      c = mix(c, mix(vec3(.2, .05, .36), vec3(.95, .34, .5), lit_), veil * (.35 + .6 * lit_));
+      c += vec3(.75, .28, .42) * exp(-max(r - .31, 0.) * 6.) * .55;
+      for (int i = 0; i < 3; i++) {
+        vec2 s = rd.xy / -rd.z * (34. + 34. * float(i)), w = floor(s);
+        float big = h21(w + 5.);
+        c += mix(vec3(1.5, 1.6, 2.6), vec3(2.6, 1.7, 1.5), h21(w + 7.)) * smoothstep(.05 + .14 * big * big, .0, length(fract(s) - .5 - .6 * (vec2(h21(w), h21(w + 4.)) - .5))) * step(.86, h21(w + 2.)) * (1. - .8 * veil);
+      }
+      // the sky is cracked from the moon outward, finely, the way a window goes
+      vec2 u = m + .05 * (vec2(vn(m * 9.), vn(m * 9. + 7.)) - .5) + .014 * (vec2(vn(m * 38.), vn(m * 38. + 7.)) - .5);
+      float th = atan(u.y, u.x) * 11. / 6.28318, ray = floor(th), off = fract(th) - .5 - .5 * (h21(vec2(ray, 3.)) - .5);
+      float reach = .55 + .8 * h21(vec2(ray, 9.)), fade = smoothstep(reach, .34, r) * smoothstep(.3, .33, r), wide = abs(off) * r * .57;
+      c += (vec3(1.3, .9, 1.8) * smoothstep(.0035, .0, wide) * 1.6 + vec3(.55, .16, .8) * exp(-wide * 60.) * .5) * fade;
+      if (r < .5) {
+        // the moon, broken into pieces that have slid apart a little
+        float cut = 9.;
+        vec2 slip = vec2(0.), k = m + .03 * (vec2(vn(m * 8.), vn(m * 8. + 9.)) - .5) + .012 * (vec2(vn(m * 31.), vn(m * 31. + 9.)) - .5);
+        for (int i = 0; i < 4; i++) {
+          float f = float(i), w = f * .83 + .35;
+          vec2 n = vec2(cos(w), sin(w));
+          float d = dot(k, n) - .22 * (h31(vec3(f, 1., 5.)) - .5);
+          cut = min(cut, abs(d));
+          slip += n * sign(d) * (.004 + .009 * h31(vec3(f, 6., 2.)));
+        }
+        vec2 q = (m - slip) / .31;
+        float l = dot(q, q);
+        if (l < 1.) {
+          vec3 n = vec3(q, sqrt(1. - l)), t = n * 2.3 + 3.;
+          float sea = smoothstep(.42, .62, f3(t * .9)), rough_ = f3(t * 4.);
+          // craters, by the light on their walls
+          vec2 dent = vec2(0.);
+          for (int i = 0; i < 3; i++) {
+            float z = 4. + 4.5 * float(i);
+            vec2 g = q * (1. + .35 * l) * z + 3. * float(i), w = floor(g), o = fract(g) - .5 - .4 * (vec2(h21(w + 1.), h21(w + 6.)) - .5);
+            float R = .12 + .2 * h21(w + 2.), e = length(o) / R;
+            dent += o / R * (smoothstep(.55, .95, e) * smoothstep(1.35, 1., e)) * step(.45, h21(w + 8.));
+          }
+          float sun = clamp(dot(normalize(n + vec3(dent * .9, 0.) + .5 * vec3(vn(q * 26.) - .5, vn(q * 26. + 5.) - .5, 0.)), normalize(vec3(-.55, .5, .75))), 0., 1.);
+          vec3 face = mix(vec3(1.15, .84, .64), vec3(.5, .3, .32), sea * .8) * (.7 + .5 * rough_) * (.12 + 1.05 * sun);
+          float gap = smoothstep(.012, .004, cut);
+          face = mix(face, vec3(.05, .012, .1), gap) + vec3(1.5, .5, 1.1) * exp(-cut * 90.) * .15;
+          c = mix(c, face, smoothstep(1., .985, l));
+        }
+      }
+      return c;
+    }
+    vec4 view(vec3 ro, vec3 rd){
+      float t = march(ro, rd, 120.), far = 400.;
+      vec3 c = night(rd), L = normalize(vec3(.05, .42, -.8)), S = normalize(vec3(-.45, .65, .6));
+      if (t > 0.) {
+        vec3 p = ro + rd * t, n = facing(p, .02 + t * .001);
+        float o = open(p, n), sh = shade(p + n * .15, L, 7.);
+        vec2 w = trees(p);
+        float g = ground(p), f = fox(p), s = stones(p), all = min(min(min(w.x, w.y), g), min(f, s));
+        n = normalize(n + (vec3(n3(p * 2.4), n3(p * 2.4 + 5.), n3(p * 2.4 + 9.)) - .5) * .5);
+        vec3 moon = vec3(3.4, 2.5, 2.2) * max(dot(n, L), 0.) * sh, fill = vec3(.62, .42, 1.05) * (.45 + .55 * max(dot(n, S), 0.)) * o;
+        float edge = pow(1. - max(dot(n, -rd), 0.), 3.);
+        if (all == w.x) {
+          // leaves, lit through from behind
+          vec3 leaf = mix(vec3(.75, .07, .05), vec3(1.15, .36, .05), smoothstep(.35, .7, n3(p * .55 + 4.) * .6 + n3(p * 5.) * .4));
+          c = leaf * (moon * .75 + fill * 1.5 + vec3(1., .5, .4) * .42 * o + vec3(1.6, .9, .6) * edge * .7) * (.65 + .7 * n3(p * 7.));
+        } else if (all == w.y) c = vec3(.62, .5, .62) * (moon + fill) * (.75 + .5 * vn(vec2(p.y * 5., p.x * 3.)));
+        else if (all == f) c = vec3(.05, .035, .1) * (moon + fill * 1.5) + mix(vec3(.25, 1.1, 2.2), vec3(2.2, .4, 1.6), smoothstep(-5., 5., p.x)) * edge * 2.4 + vec3(1.6, 1.2, 1.7) * smoothstep(.62, .75, n3(p * 1.7 + 8.)) * .12;
+        else if (all == s) c = mix(vec3(.2, .17, .3), vec3(.42, .36, .52), f3(p)) * (moon + fill) + vec3(.2, .95, 1.25) * hengeRunes(p - vec3(0., .3, -45.), 11., 4., 5.);
+        else {
+          vec3 q; float rim = 9.;
+          for (int i = 0; i < 6; i++) { vec3 e = into(p, i); if (slab(e, AT[i].w, float(i) * 1.7) < .25) { q = e; rim = corner(e.xz, AT[i].w * (1. + .1 * min(e.y, 0.)), float(i) * 1.7); } }
+          vec3 turf = mix(vec3(.2, .08, .1), vec3(.55, .2, .1), f3(p * 1.4)), rock = mix(vec3(.1, .08, .17), vec3(.24, .18, .32), f3(p * .8));
+          c = mix(rock, turf, smoothstep(-.5, -.1, q.y) * smoothstep(.3, .7, abs(n.y))) * (moon + fill);
+          c += mix(vec3(.2, 1.7, 2.5), vec3(2.4, .35, 1.5), step(.5, h31(vec3(floor(atan(q.z, q.x) * 1.2), AT[0].w, 2.)))) * smoothstep(.22, .02, abs(rim) + abs(q.y + .1) * .6) * .8;
+        }
+        c = mix(c, vec3(.2, .09, .34), 1. - exp(-pow(t * .0085, 2.)));
+        far = t;
+      }
+      // leaves on the wind
+      vec2 q = rd.xy / -rd.z;
+      for (int i = 0; i < 3; i++) {
+        float z = 5. + 4. * float(i);
+        vec2 e = q * turn(.4 + float(i)) * z + float(i) * 7., h = floor(e), u = (fract(e) - .3 - .4 * vec2(h21(h), h21(h + 3.))) * turn(h21(h + 6.) * 6.3);
+        float w = (.07 - abs(u.y) * .9) * (.25 + .75 * h21(h + 4.)); // seen flat or edge on
+        c = mix(c, mix(vec3(1.3, .12, .05), vec3(1.7, .5, .08), h21(h + 1.)) * (.5 + .5 * smoothstep(.0, .012, abs(u.x))), smoothstep(.0, .012, w - abs(u.x)) * step(.84, h21(h + 9.)));
+      }
+      return vec4(c, far);
+    }
+    ${LAST('0., 6.2, 9.', '0., 8.4, -42.', 1.15, 24)}
   `,
 };
 

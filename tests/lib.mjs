@@ -93,6 +93,8 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
   }
   if (!fresh) await page.addInitScript(() => localStorage.setItem('skyhenge-story', '1'));
+  // the ship won off the way is never part of an old save, so it is given to the ones that say nothing of what they have won
+  if (!fresh && !before) await page.addInitScript(() => localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["foxwood"]}'));
   if (!tunnel)
     await page.addInitScript(() => {
       // every save has been through the tunnel

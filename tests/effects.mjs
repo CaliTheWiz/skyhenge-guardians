@@ -3,7 +3,7 @@
    they are the same effect. The pictures are staged close to the lens and slowed down so the shapes can be seen. */
 import { check, openGame, run, shot } from './lib.mjs';
 
-const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'];
+const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
 // a point `d` metres ahead of the lens, `s` to the right and `u` up
 const AT = `(d, s, u) => { const F = game.rig.sight(), e = game.rig.eye.clone(); return e.addScaledVector(F, d).add({ x: F.z * -s, y: u, z: F.x * s }); }`;
 
@@ -34,8 +34,8 @@ export default async ({ browser, url }) => {
   await page.evaluate(at => {
     const AT = eval(at),
       F = game.rig.sight();
-    ['orb', 'needle', 'slug', 'fang', 'disc', 'shard'].forEach((k, i) => {
-      const from = AT(24, (i - 2.5) * 6.5 - 4, 5),
+    ['orb', 'needle', 'slug', 'fang', 'disc', 'shard', 'kit'].forEach((k, i) => {
+      const from = AT(24, (i - 3) * 6.5 - 4, 5),
         aim = from.clone().add({ x: -F.z, y: 0, z: F.x }).addScaledVector(F, -0.5);
       game.drones.launch(from, aim, null, 0, k).v.multiplyScalar(0.12);
     });
@@ -46,7 +46,7 @@ export default async ({ browser, url }) => {
   for (const ship of SHIPS) {
     await fresh(ship);
     const gun = await page.evaluate(() => game.skiff.st.gun);
-    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch') {
+    if (gun === 'pulse' || gun === 'scatter' || gun === 'sting' || gun === 'stitch' || gun === 'piece') {
       await page.evaluate(at => {
         const AT = eval(at),
           F = game.rig.sight();
@@ -109,9 +109,9 @@ export default async ({ browser, url }) => {
       }, AT);
       await run(page, 26);
       await shot(page, `effects-${ship}-2-bomb`);
-      if (ship === 'phantom' || ship === 'orrery') {
+      if (ship === 'phantom' || ship === 'orrery' || ship === 'shard') {
         await page.evaluate(() => {
-          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : 0.7), b.v.set(0, 0, 0));
+          for (const b of game.bay.bombs.items) if (b.life > 0) ((b.well = b.kind === 'sun' ? 2.2 : b.kind === 'rift' ? 0.45 : 0.7), b.v.set(0, 0, 0));
         });
         await run(page, 12);
         await shot(page, `effects-${ship}-3-bomb-hanging`);

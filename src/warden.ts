@@ -28,14 +28,14 @@ const _v1 = new THREE.Vector3(),
   _c1 = new THREE.Color();
 const oct = () => new THREE.OctahedronGeometry(1, 0);
 type Spot = readonly [x: number, y: number, z: number];
-/** Over the main island: where it rises, and where it makes its last stand. */
+/** Over the crater: where it rises, and where it makes its last stand. */
 const ALTAR: Spot = [0, 72, -17];
 /** West, north, east, and one down in the canyon. Each has a clear line to the altar, so its tether shows the way. */
 const ANCHORS: readonly Spot[] = [
   [-177, 69, 29],
   [20, 102, -228],
   [176, 67, 12],
-  [101, -79, 59],
+  [8, -75, 198],
 ];
 /** The lap it flies round the outside of the sky islands. */
 const CIRCUIT = { r: 240, y: 170, z: -60 };
@@ -1177,7 +1177,7 @@ export class AetherWarden {
       for (const b of this.beams) this.douse(b);
     } else if (this.phase === 'deep' && this.core.hp <= DEEP_ENDS * CFG.coreHP + 0.01) {
       this.go('rise', game);
-      this.route = [new THREE.Vector3(PIT[0], ALTAR[1], PIT[2]), new THREE.Vector3(...ALTAR)];
+      this.route = [new THREE.Vector3(PIT[0], 186, PIT[2]), new THREE.Vector3(0, 186, ALTAR[2]), new THREE.Vector3(...ALTAR)]; // over the islands and the volcano's rim
     }
     if (!this.route.length) {
       v.set(0, 0, 0);

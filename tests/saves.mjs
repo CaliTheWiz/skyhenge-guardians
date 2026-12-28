@@ -155,7 +155,7 @@ const three = async (browser, url) => {
   // Save 1 has everything, so a new one may start in any ship
   await page.click('#newGame');
   s = await page.evaluate(() => ({ ship: game.ship, locked: document.querySelectorAll('#ships .locked').length, skin: document.getElementById('skinRelic').classList.contains('locked') }));
-  check(s.ship === 'interceptor' && !s.locked && s.skin && (await text('hangarSay')) === 'Save 2', 'with everything won once, a new game may start in any ship but wears no skin ' + JSON.stringify(s));
+  check(s.ship === 'interceptor' && s.locked === 1 && s.skin && (await text('hangarSay')) === 'Save 2', 'with everything won once, a new game may start in any ship it has but the one off the way, and wears no skin ' + JSON.stringify(s));
   check((await page.evaluate(() => localStorage.getItem('skyhenge-slot'))) !== '2', 'nothing is begun by looking');
   await page.keyboard.press('Digit5');
   await page.click('#launch');
@@ -224,7 +224,7 @@ const three = async (browser, url) => {
   check(s.slot === '1' && s.ship === 'phantom' && s.best === 200, 'deleting the one in use goes over to another ' + JSON.stringify(s));
 
   // damaged and out of date runs are dropped
-  for (const bad of ['{', '[]', '{"map":1}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":1,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
+  for (const bad of ['{', '[]', '{"map":2}', '{"map":0,"ship":"phantom","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}', '{"map":2,"ship":"phantom","at":"canyon","broken":[0,1,2,3],"score":1,"left":1,"spent":1,"flow":1}', '{"map":2,"ship":"toString","at":"warden","broken":[],"score":1,"left":1,"spent":1,"flow":1}']) {
     await page.evaluate(v => localStorage.setItem('skyhenge-run', v), bad);
     if ((await page.evaluate(() => (game.menu.hangar(1), document.getElementById('launch').textContent))) !== 'Fly home') check(false, 'a damaged run is ignored: ' + bad);
   }
@@ -232,7 +232,7 @@ const three = async (browser, url) => {
   await page.evaluate(() => (localStorage.removeItem('skyhenge-run'), game.toTitle()));
 
   // with a controller alone
-  await page.evaluate(() => localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 1, ship: 'needle', at: 'islands', broken: [5], score: 700, left: 100, spent: 80, flow: 2 })));
+  await page.evaluate(() => localStorage.setItem('skyhenge-3-run', JSON.stringify({ map: 2, ship: 'needle', at: 'islands', broken: [5], score: 700, left: 100, spent: 80, flow: 2 })));
   const pad = await controller(page),
     press = async (...b) => {
       await pad({ b });
@@ -289,7 +289,7 @@ const three = async (browser, url) => {
   check(/blocks saving/.test(await p.evaluate(() => document.getElementById('savesSay').textContent)), 'says so when the browser keeps nothing');
   await p.tap('#pSaves .back');
   await p.tap('#newGame');
-  check((await p.locator('#ships .locked').count()) === 5, 'a first game starts with one ship');
+  check((await p.locator('#ships .locked').count()) === 6, 'a first game starts with one ship');
   await p.tap('#launch');
   await run(p, 5);
   await p.evaluate(() => game.shatter(game.crystals.list[2]));
@@ -322,7 +322,7 @@ const first = async (browser, url) => {
   await page.keyboard.press('Enter');
   check((await page.isDisabled('#loadGame')) && !(await page.isVisible('#goOn')), 'first time: nothing to load or continue');
   await page.click('#newGame');
-  check((await locked('#ships .ship')) === 5 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and five locked ships, with its skin locked too');
+  check((await locked('#ships .ship')) === 6 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and six locked ships, with its skin locked too');
   await page.click('#skinRelic');
   check(/preview/.test(await text('say')), 'first time: a locked skin can be tried on in the menu');
   await page.click('#launch');
@@ -344,10 +344,10 @@ const first = async (browser, url) => {
   check(times[0].startsWith('2:3') && times[1] === '1:10.0' && times[2].startsWith('1:2'), 'first time: a win is on all three lists, each with its own time ' + times);
   await shot(page, 'saves-board');
   await hangar(page);
-  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: beating the game opens the ships and the skin of the one that did it');
+  check((await locked('#ships .ship')) === 1 && !(await locked('#skinRelic')), 'first time: beating the game opens the ships on the way and the skin of the one that did it');
   await page.click('#pHangar .back');
   await page.click('#newGame');
-  check((await locked('#ships .ship')) === 5, 'first time: a second save starts over with the Arrow, as not every skin is won');
+  check((await locked('#ships .ship')) === 6, 'first time: a second save starts over with the Arrow, as not every skin is won');
   // a run that only gets through the first half counts there alone
   await page.evaluate(() => {
     game.menu.hangar(1);
@@ -368,7 +368,7 @@ const first = async (browser, url) => {
   // the collection shows what is won, and trying things on there changes nothing
   await page.click('#collection');
   const tabs = () => page.locator('#shelf > .tabs button').allTextContents();
-  check((await tabs()).join() === 'Ships 6 of 6,Skins 1 of 6' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
+  check((await tabs()).join() === 'Ships 6 of 7,Skins 1 of 7' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
   await page.click('#shelf [data-k="skins"]');
   await page.click('#skinList [data-k="vanguard"]');
   check(await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic'), 'first time: a skin can be looked at there');

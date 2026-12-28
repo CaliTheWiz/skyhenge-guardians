@@ -14,7 +14,7 @@ const run = (page, frames) =>
     game.draw();
   }, frames);
 
-const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle' };
+const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' };
 
 /** Speed along the view, across it (right is positive) and in total, plus where the view points. */
 const read = page =>
@@ -33,6 +33,14 @@ const fresh = async (page, ship) => {
   await page.waitForTimeout(30);
   await page.evaluate(() => game.state === 'PAUSED' && game.resume());
 };
+/** Moves the ship to the end of the longest open stretch of canyon, looking along it: up the middle a fast one soon meets the volcano. */
+const open = page =>
+  page.evaluate(() => {
+    game.skiff.pos.set(-100, -72, 230);
+    game.skiff.vel.set(0, 0, 0);
+    game.rig.yaw = game.inp.yaw = game.skiff.yaw = -Math.PI / 3;
+    game.rig.snap = true;
+  });
 /** How far off the crosshair the nearest thing that needs breaking is, in radians, and which one it is. */
 const facing = page =>
   page.evaluate(() => {
@@ -75,6 +83,7 @@ export default async ({ browser, url }) => {
       await page.tap(`#ships [data-k="${ship}"]`);
       await page.tap('#launch');
       await run(page, 40);
+      await open(page);
       const flown = await page.evaluate(() => game.skiff.kind);
       await stick(0, 1, 180);
       const go = await read(page);
@@ -112,7 +121,7 @@ export default async ({ browser, url }) => {
     // banking must not cost it speed: momentum used to die whenever the thumb went from forward to the side
     const at = (x, y) => touch('touchMove', [[1, box[0] + x * 58, box[1] - y * 58]]);
     await fresh(page, 'interceptor');
-    await page.evaluate(() => (game.skiff.pos.y += 40)); // up into clear air
+    await open(page);
     await stick(0, 1, 150);
     a = await read(page);
     await at(1, 0);
@@ -194,7 +203,7 @@ export default async ({ browser, url }) => {
     await let_go(1);
     // the stick bends its course round and never costs it speed, even pushed from one side straight to the other
     await fresh(page, 'phantom');
-    await page.evaluate(() => (game.skiff.pos.y += 40)); // up into clear air: it covers a lot of ground sideways now
+    await open(page);
     await stick(0, 1, 150);
     a = await read(page);
     await at(1, 0);
@@ -218,12 +227,8 @@ export default async ({ browser, url }) => {
     // Orrery: a weight on a long thread. It swings across while the view stays put, and every change of speed is eased
     {
       await fresh(page, 'orrery');
-      await page.evaluate(() => {
-        const s = game.skiff;
-        s.pos.y += 40;
-        game.drones.dismiss();
-        game.rig.yaw = Math.atan2(s.pos.x, s.pos.z); // along the canyon's middle, with room on both sides
-      });
+      await open(page);
+      await page.evaluate(() => game.drones.dismiss());
       await run(page, 30);
       /** Flies on with the stick as it is and notes, for every frame, how fast it goes sideways and its height. */
       const watch = frames =>
@@ -270,7 +275,7 @@ export default async ({ browser, url }) => {
     {
       const right = (p, q) => (q.x - p.x) * Math.cos(p.yaw) - (q.z - p.z) * Math.sin(p.yaw);
       await fresh(page, 'needle');
-      await page.evaluate(() => (game.skiff.pos.y += 40));
+      await open(page);
       await run(page, 30);
       const home = await read(page);
       await stick(1, 0, 8);
@@ -285,6 +290,121 @@ export default async ({ browser, url }) => {
       const still = await read(page);
       check(right(near, half) > 1.5 && Math.abs(right(half, still)) < 0.3, `Needle: a small push holds it a little way out (${right(near, half).toFixed(1)} m) and it stays there`);
       await let_go(60);
+    }
+
+    // Shard: it falls. The longer it is held one way the faster it goes and the further apart it comes, and letting go shuts it
+    {
+      await fresh(page, 'shard');
+      await page.evaluate(() => {
+        game.skiff.pos.y += 40;
+        game.drones.dismiss();
+        window.snaps = [];
+        const was = game.skiff.onSnap;
+        game.skiff.onSnap = (k, plunged) => (snaps.push([k, plunged]), was(k, plunged));
+      });
+      await run(page, 30);
+      const apart = () => page.evaluate(() => game.skiff.apart),
+        snaps = () => page.evaluate(() => window.snaps);
+      await stick(1, 0, 24);
+      const early = await read(page);
+      await run(page, 90);
+      const late = await read(page),
+        open = await apart();
+      check(late.side > early.side * 1.4 && open > 0.9 && Math.abs(late.yaw - early.yaw) < 0.01, `Shard: a push that is held gathers speed (${early.side.toFixed(0)} m/s after 0.4 s, ${late.side.toFixed(0)} after two) while it comes apart, and leaves the view alone`);
+      await at(0, -0.12); // across the middle, the way a thumb goes
+      await run(page, 2);
+      await at(-1, 0);
+      await run(page, 30);
+      const across = await read(page);
+      check(across.side < -25 && !(await snaps()).length, `Shard: swinging straight across turns it round (${(-across.side).toFixed(0)} m/s the other way in half a second) without shutting it`);
+      await run(page, 60);
+      await let_go(15);
+      const shut = await read(page),
+        hit = await snaps();
+      check(shut.speed < 6 && hit.length === 1 && hit[0][0] > 0.8 && !hit[0][1] && !(await apart()), `Shard: letting go stops it dead (${shut.speed.toFixed(1)} m/s after a quarter second) and it snaps shut once`);
+      await stick(1, 0, 8);
+      await let_go(20);
+      check((await snaps()).length === 1, 'Shard: a short push only moves it');
+      // the blow, on something right beside it
+      const hurt = await page.evaluate(() => {
+        const s = game.skiff,
+          list = game.targets,
+          one = { kind: 'gong', alive: true, rad: 1, pos: s.pos.clone().add({ x: 6, y: 0, z: 0 }) };
+        let took = 0;
+        game.ring = (...a) => (took = a[6]);
+        game.targets = [one];
+        s.onSnap(1, false);
+        const plain = took;
+        s.onSnap(1, true);
+        game.targets = list;
+        delete game.ring;
+        return [plain, took];
+      });
+      check(hurt[0] > 5 && hurt[1] > hurt[0] * 1.4, `Shard: shutting is a blow (${hurt[0]} to what is near, ${hurt[1].toFixed(1)} after a plunge)`);
+      // shots pass between the pieces
+      const passes = await page.evaluate(() => {
+        const s = game.skiff,
+          fly = apart => {
+            game.drones.dismiss();
+            for (const o of game.drones.orbs.items) o.life = 0;
+            s.hurt = s.safe = s.parryT = 0;
+            s.vel.set(0, 0, 0);
+            const was = game.orbHit;
+            let hit = false;
+            game.orbHit = () => (hit = true);
+            const from = s.pos.clone().add({ x: 1.45, y: 0, z: -30 }),
+              o = game.drones.launch(from, { x: 0, y: 0, z: 1 }, null, 0, 'orb');
+            o.p.copy(from);
+            o.v.set(0, 0, 60);
+            o.t = 9; // too late for it to bend toward the ship
+            for (let i = 0; i < 60; i++) ((s.apart = apart), game.drones.step(1 / 60, s, game));
+            game.orbHit = was;
+            return hit;
+          };
+        return [fly(0), fly(1)];
+      });
+      check(passes[0] && !passes[1], 'Shard: a shot a metre and a half off the middle hits it whole and goes between the pieces when it is apart');
+      // its gun throws pieces of itself: each cuts what it was aimed at, comes back, and is missed from the hull till then
+      await fresh(page, 'shard');
+      const thrown = await page.evaluate(() => {
+        const s = game.skiff,
+          F = game.rig.sight(),
+          list = game.targets,
+          one = { kind: 'gong', alive: true, r2: 4, pos: s.pos.clone().addScaledVector(F, 40) };
+        let hits = 0,
+          most = 0,
+          n = 0;
+        game.ring = () => hits++;
+        game.targets = [one];
+        game.bolts.clear();
+        game.bolts.fire(s.pos, F, 0, null, s.st, false);
+        do {
+          game.stepBolts(1 / 120);
+          most = Math.max(most, s.flung);
+        } while (game.bolts.pool.items.some(b => b.life > 0) && n++ < 600);
+        game.stepBolts(1 / 120);
+        game.targets = list;
+        delete game.ring;
+        return { hits, most, left: s.flung, secs: n / 120 };
+      });
+      check(thrown.hits === 1 && thrown.most === 1 && thrown.left === 0 && thrown.secs < 1.5, `Shard: a piece it throws hits once and is home again in ${thrown.secs.toFixed(2)} s`);
+      // and its Space move cuts what is near while it lasts
+      const storm = await page.evaluate(() => {
+        const s = game.skiff,
+          list = game.targets,
+          far = d => ({ kind: 'gong', alive: true, r2: 1, pos: s.pos.clone().add({ x: d, y: 0, z: 0 }), took: 0 });
+        const near = far(7),
+          off = far(25);
+        game.ring = c => c.took++;
+        game.targets = [near, off];
+        s.tricks = 1;
+        s.rollCd = 0;
+        s.trick(1, game.inp);
+        game.targets = list;
+        delete game.ring;
+        return [near.took, off.took, s.parryT > 0.3];
+      });
+      check(storm[0] === 1 && !storm[1] && storm[2], 'Shard: flying apart cuts what is near and sends shots back');
     }
 
     // double tap on the empty space to the right

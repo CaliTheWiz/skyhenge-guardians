@@ -137,6 +137,7 @@ const lost = async (browser, url) => {
       h: 393,
       phone: true,
       before: () => {
+        localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["foxwood"]}'); // all seven ships
         window.eat = [];
         for (const type of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchstart', 'touchend', 'touchcancel'])
           addEventListener(type, e => window.eat.includes(type) && e.stopImmediatePropagation(), true);
@@ -152,7 +153,7 @@ const lost = async (browser, url) => {
       await run(page, 6);
       return page.evaluate(() => ({ ...game.inp, shots: game.shots, lit: document.querySelectorAll('#touch button.down').length }));
     };
-  for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle']) {
+  for (const ship of ['phantom', 'interceptor', 'vanguard', 'orrery', 'dragonfly', 'needle', 'shard']) {
     const say = text => `${ship}, lost lifts: ${text}`;
     await hangar(page);
     await page.evaluate(k => game.pick(k), ship);
