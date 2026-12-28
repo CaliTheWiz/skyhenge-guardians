@@ -5,7 +5,8 @@
      music (own ducking bus) ────────┤                                      ▲
                                      └─► echo send ─► canyon convolver ─────┘  (parallel, never dries out the direct sound) */
 import { CFG, clamp, rand, smooth, len } from './config';
-import type { ChassisConfig, ToneOptions } from './types';
+import { Engines } from './engines';
+import type { ChassisConfig, ChassisId, Throttle, ToneOptions } from './types';
 
 type BombKind = ChassisConfig['bomb'];
 
@@ -30,13 +31,6 @@ const DREAD = [
   [110, 220, 277.2, 329.6],
 ];
 const DREAD_ROOTS = [73.42, 58.27, 48.99, 55];
-const ENGINE: readonly (readonly [OscillatorType, number, number])[] = [
-  // wave, pitch ratio, level
-  ['sawtooth', 1, 0.34],
-  ['sawtooth', 1.507, 0.2],
-  ['sine', 0.5, 0.8],
-  ['triangle', 3.01, 0],
-];
 /** A panner where the browser has one, otherwise a plain pass-through. */
 type Panner = StereoPannerNode | GainNode;
 export class AudioEngine {
@@ -52,14 +46,9 @@ export class AudioEngine {
   muffle!: BiquadFilterNode;
   noise!: AudioBuffer;
   wet!: GainNode;
-  engLP!: BiquadFilterNode;
-  engG!: GainNode;
-  engO!: [OscillatorNode, number][];
-  engHarm!: AudioParam;
   windF!: BiquadFilterNode;
   windG!: GainNode;
-  whine!: OscillatorNode;
-  whineG!: GainNode;
+  engines!: Engines;
   scrapeG!: GainNode;
   scrapeP!: Panner;
   scrapeF!: [BiquadFilterNode, number][];
@@ -144,23 +133,8 @@ export class AudioEngine {
     this.wet = this.gain(0.5);
     this.wet.connect(pre).connect(hp).connect(verb).connect(back).connect(this.muffle);
 
-    // engine: two saws + sub through a low-pass, plus band-passed wind and a drift whine
-    this.engLP = c.createBiquadFilter();
-    this.engLP.type = 'lowpass';
-    this.engLP.frequency.value = 260;
-    this.engLP.Q.value = 3;
-    this.engG = this.gain(0);
-    this.engLP.connect(this.engG).connect(this.master);
-    this.engO = ENGINE.map(([t, r, g], i): [OscillatorNode, number] => {
-      const o = c.createOscillator(),
-        a = this.gain(g);
-      if (i === 3) this.engHarm = a.gain;
-      o.type = t;
-      o.frequency.value = 52 * r;
-      o.connect(a).connect(this.engLP);
-      o.start();
-      return [o, r];
-    });
+    // the ship you fly (src/engines.ts), over band-passed wind
+    this.engines = new Engines(c, nb, this.master, kind => this.letGo(kind));
     const wind = c.createBufferSource();
     wind.buffer = nb;
     wind.loop = true;
@@ -171,12 +145,6 @@ export class AudioEngine {
     wind.connect(this.windF).connect(this.windG).connect(this.master);
     wind.start();
     this.foley(c, wind);
-    this.whine = c.createOscillator();
-    this.whine.type = 'triangle';
-    this.whineG = this.gain(0);
-    this.whine.connect(this.whineG).connect(this.master);
-    this.whineG.connect(this.wet);
-    this.whine.start();
 
     this.score(c, nb);
   }
@@ -448,19 +416,14 @@ export class AudioEngine {
     if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume();
   }
 
-  engine(speed01: number, boost: number, drift: number, charge: number, alive: number, flow = 1, live = false) {
+  /** Every frame. `speed01` is forward speed, for the wind and the score; `s` is what the ship itself is doing. */
+  engine(ship: ChassisId, s: Throttle, speed01: number, boost: number, drift: number, alive: number, flow = 1, live = false) {
     if (!this.ctx) return;
     const t = this.now,
-      fl = (flow - 1) / 7,
-      f = (50 + speed01 * 82 + boost * 34 + drift * 14) * (1 + fl * 0.26);
-    this.engHarm.setTargetAtTime(0.02 + fl * 0.3, t, 0.15);
-    for (const [o, r] of this.engO) o.frequency.setTargetAtTime(f * r, t, 0.07);
-    this.engLP.frequency.setTargetAtTime(230 + speed01 * 700 + boost * 1100, t, 0.08);
-    this.engG.gain.setTargetAtTime(alive * (0.09 + speed01 * 0.07 + boost * 0.06), t, 0.1);
+      fl = (flow - 1) / 7;
+    this.engines.update(ship, s, fl, alive, live);
     this.windF.frequency.setTargetAtTime(420 + speed01 * 1300 + boost * 900, t, 0.1);
-    this.windG.gain.setTargetAtTime(alive * (speed01 * speed01 * 0.07 + boost * 0.07 + drift * 0.05), t, 0.1);
-    this.whine.frequency.setTargetAtTime(330 + charge * 660, t, 0.04);
-    this.whineG.gain.setTargetAtTime(alive * drift * (0.012 + charge * 0.03), t, 0.05);
+    this.windG.gain.setTargetAtTime(alive * this.engines.wind(ship) * (speed01 * speed01 * 0.07 + boost * 0.07 + drift * 0.05), t, 0.1);
     this.sequence(live ? clamp(speed01 * 0.42 + fl * 0.78, this.dread ? 0.74 : 0, 1) : 0.04, live); // the boss never lets the drums drop out
   }
   /** Unplugs a one-shot voice the moment it ends, and remembers it until then so a restart can cut it short. */
@@ -476,6 +439,7 @@ export class AudioEngine {
   /** Stops every one-shot still ringing. The engine and music keep running. */
   hush() {
     if (!this.ctx) return;
+    this.engines.hush();
     for (const [src, vol] of this.voices) {
       vol.cancelScheduledValues(this.now);
       vol.setTargetAtTime(0, this.now, 0.01);
@@ -981,28 +945,68 @@ export class AudioEngine {
     this.tone('sawtooth', 210 + heat * 210, 216 + heat * 220, 0.16, 0.035 + heat * 0.03, { attack: 0.03, wet: 0.3 });
     this.tone('sine', 420 + heat * 420, 424 + heat * 424, 0.18, 0.06, { attack: 0.03, wet: 0.4 });
   }
-  /** Each ship's boost has its own voice. */
-  drive(kind: 'afterburner' | 'ram' | 'phase' | 'time' | 'wake' | 'reach') {
+  /** Each ship's boost starts in its own way. What it sounds like while it lasts is in src/engines.ts, and how it ends is
+      `letGo`. The Shadow's start is `phase`. */
+  drive(kind: ChassisConfig['drive']) {
     if (!this.ctx) return;
     if (kind === 'afterburner') {
-      this.tone('triangle', 1500, 2300, 0.16, 0.1, { wet: 0.5 }); // a falcon's cry
-      this.tone('triangle', 2300, 1300, 0.3, 0.09, { at: 0.14, wet: 0.6 });
-      this.hiss('bandpass', 700, 4200, 0.5, 0.4, 1, 0.3);
+      // a gulp of air, then it lights
+      this.hiss('bandpass', 500, 2600, 0.11, 0.2, 1.6);
+      this.tone('sine', 150, 38, 0.45, 0.6, { at: 0.1, attack: 0.003 });
+      this.hiss('lowpass', 5200, 700, 0.6, 0.62, 0.7, 0.3, 0, 0.1);
     } else if (kind === 'ram') {
+      // a latch, then three blows closing up as it gets going
+      this.tone('square', 310, 130, 0.06, 0.16);
+      [0.05, 0.21, 0.32].forEach((at, i) => {
+        this.tone('triangle', 128 + i * 14, 48, 0.2, 0.36 + i * 0.07, { at, attack: 0.002 });
+        this.hiss('bandpass', 1250 + i * 130, 760, 0.1, 0.5 + i * 0.1, 5, 0.25, 0, at);
+      });
       this.tone('sawtooth', 62, 98, 0.7, 0.2, { attack: 0.08, wet: 0.2 });
-      this.tone('square', 124, 170, 0.5, 0.05, { attack: 0.1 });
-      this.hiss('lowpass', 300, 1400, 0.6, 0.3, 0.8, 0.2);
     } else if (kind === 'time') {
       for (let i = 0; i < 4; i++)
         this.tone('triangle', 1568, 1560, 0.1, 0.1 - i * 0.015, { at: 0.08 * i * (1 + i * 0.5), wet: 0.7 }); // a clock running down
       this.tone('sine', 330, 82, 1, 0.3, { wet: 0.6 });
     } else if (kind === 'wake') {
-      for (let i = 0; i < 5; i++) this.tone('square', 190 + i * 60, 260 + i * 90, 0.06, 0.05, { at: i * 0.035, wet: 0.2 });
-      this.hiss('highpass', 5200, 7600, 0.4, 0.14, 1, 0.3);
+      // a switch thrown: one hard snap, then sparks climbing
+      this.hiss('highpass', 6800, 2400, 0.09, 0.42, 0.9, 0.2);
+      for (let i = 0; i < 5; i++) this.tone('square', 190 + i * 60, 260 + i * 90, 0.06, 0.07, { at: 0.03 + i * 0.035, wet: 0.2 });
     } else if (kind === 'reach') {
-      // a line paid out: two plucks, the second an octave up
+      // a line paid out: two plucks, the second an octave up, and the string sliding after them
       this.tone('sine', 520, 516, 0.22, 0.2, { attack: 0.001, wet: 0.5 });
       this.tone('sine', 1040, 1034, 0.3, 0.16, { at: 0.07, attack: 0.001, wet: 0.6 });
+      this.tone('triangle', 588, 1176, 0.26, 0.1, { at: 0.07, attack: 0.06, wet: 0.4 });
+    }
+  }
+  /** ...and ends in its own way too, when a boost that was held is let go or runs dry. */
+  letGo(ship: ChassisId) {
+    if (!this.ctx) return;
+    if (ship === 'interceptor') {
+      // the turbine running down, with two pops out of a hot pipe
+      this.tone('triangle', 1900, 560, 0.95, 0.045, { wet: 0.2 });
+      for (const at of [0.06, 0.2]) this.hiss('bandpass', 820, 260, 0.08, 0.5, 1.2, 0.35, 0, at);
+    } else if (ship === 'vanguard') {
+      // one last blow, and steam let out
+      this.tone('triangle', 120, 40, 0.3, 0.42, { attack: 0.002 });
+      this.hiss('bandpass', 1050, 700, 0.12, 0.6, 6, 0.3);
+      this.hiss('highpass', 3600, 1500, 0.75, 0.13, 0.7, 0.2, 0, 0.1);
+    } else if (ship === 'phantom') {
+      // it comes back into the world on a breath in
+      this.tone('sine', 1320, 440, 0.3, 0.11, { wet: 0.7 });
+      this.hiss('bandpass', 380, 1250, 0.5, 0.42, 7, 0.5, 0, 0.05);
+    } else if (ship === 'orrery') {
+      // the bowl struck once: time goes on
+      for (const [f, v, d] of [[293.7, 0.2, 1.8], [588, 0.1, 1.3], [810, 0.08, 0.9], [1586, 0.05, 0.5]])
+        this.tone('sine', f, f, d, v, { attack: 0.003, wet: 0.6 });
+    } else if (ship === 'dragonfly') {
+      // it fizzles: spits further and further apart
+      [0, 0.05, 0.12, 0.23, 0.4].forEach((at, i) => {
+        this.hiss('bandpass', 5200 - i * 700, 2400 - i * 250, 0.03, 0.42 - i * 0.05, 3, 0.2, 0, at);
+        this.tone('square', 760 - i * 110, 300, 0.03, 0.06, { at });
+      });
+    } else {
+      // the string let go: a twang, bending down
+      this.tone('sawtooth', 594, 440, 0.4, 0.07, { attack: 0.001, wet: 0.4 });
+      this.tone('triangle', 297, 292, 0.55, 0.17, { attack: 0.001, wet: 0.4 });
     }
   }
   /** Lightning, one leap at a time. */
