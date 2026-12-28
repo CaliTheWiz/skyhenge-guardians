@@ -98,8 +98,8 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   one. They are the ones breaking in, and the crystals call enemies to protect themselves.
 - The bosses' names tell half the story, so use them. Lines in play shorten them to the Dragon and the Titan (`NICK`).
 - **No film before the first run.** There was one, up to 23 seconds of the bosses posing for the lens. Whoever opens a game wants to
-  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](#the-way-out)): one line in the
-  dark, and three pictures on the way.
+  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](#the-way-out)): one line in
+  the dark, and one at the mouth.
 - The ending is one line and adds nothing else.
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
@@ -207,10 +207,8 @@ told is out in about a minute and a half.
 
 - **It stands by itself as the start of the game.** Who chained the Dragon is said while the ship still lies in the dark, and what to do
   about it at the mouth, with the Dragon in its chains in front of you.
-- **Pictures of light say who is who** (`src/murals.ts`): the Dragon round its ring of stones, the Titan holding it in chains, the
-  Dragon loose. Each is cut line by line in a stone arch as you come near and bursts into sparks as you fly through, so nobody waits
-  for one. They hang clear of the thumb controls, of the rings and of whatever there is to shoot, and dim close to, or they would fill
-  the screen. Move a ring or an arch and look at them again. Three is enough: a fourth had to share its place with a ring.
+- **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
+  carved stone and the real bosses, and filled the screen just as a player was learning to steer. The line in the dark is enough.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
   on is shut until then: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
