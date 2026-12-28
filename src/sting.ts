@@ -19,7 +19,7 @@ type V3 = readonly [number, number, number];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Where it strikes, and how: the tail with the side it comes out on, or both claws. */
 const STRIKES: readonly (readonly [s: number, kind: 'tail' | 'claws', side: 1 | -1])[] = [
-  [1090, 'tail', 1],
+  [2050, 'tail', 1],
   [3190, 'tail', -1],
   [3560, 'claws', 1],
   [4880, 'tail', 1],
@@ -29,11 +29,12 @@ const STRIKES: readonly (readonly [s: number, kind: 'tail' | 'claws', side: 1 | 
 ];
 /** Stretches where it swims just under the sand, ahead of you. */
 const SWIMS: readonly (readonly [from: number, to: number])[] = [
-  [480, 1330],
+  [430, 1200],
   [3080, 3700],
   [7560, 8440],
 ];
-const LINKS = 23,
+const BIG = 1.9, // how much larger it looks when it goes by before the race
+  LINKS = 23,
   EARLY = 1.75, // seconds before you get there that it comes up
   TAIL = { up: 0.95, hit: 1.2, stay: 2.1, end: 3.1 },
   CLAWS = { up: 1.05, shut: 1.3, stay: 2.1, end: 2.9 };
@@ -72,6 +73,10 @@ export class Sting {
   private swim = 0;
   private w = { s: 0, a: 0, up: 0, t: 0, rode: 0 };
   private purr = 0;
+  /** Going by under the sand before the race: seconds since it came up, where from, and whether it has. */
+  private pass = { t: -1, s: 0, a: 0, been: false };
+  /** How much the ground shakes with it at the line, 0 to 1. */
+  rumble = 0;
 
   constructor(
     private readonly g: Gorge,
@@ -144,7 +149,10 @@ export class Sting {
     this.now = null;
     this.w.up = this.w.t = 0;
     this.w.s = -1;
-    this.g.surf = 0;
+    this.g.surf = this.rumble = 0;
+    this.pass.t = -1;
+    this.pass.been = false;
+    this.wave.scale.setScalar(1);
     for (const o of [this.tail, this.barb, this.wave, ...this.claws]) o.visible = false;
   }
   private dust(s: number, a: number, r: number, n: number, up: number) {
@@ -156,8 +164,96 @@ export class Sting {
       if (i % 3 === 0) this.fx.shard(p.x + Math.cos(q) * d, p.y + 1, p.z + Math.sin(q) * d, Math.cos(q) * rand(4, 18), rand(up * 0.5, up * 1.4), Math.sin(q) * rand(4, 18), rand(0.8, 1.6), rand(0.4, 1.2), 0.8, 0.52, 0.28);
     }
   }
+  /** Before the race: it comes up beside whoever has just arrived, runs across to the line with its tail out, and goes under it. */
+  roam(dt: number, game: GameManager, since: number) {
+    const g = this.g,
+      p = this.pass;
+    if (!p.been && (g.s > -640 || since > 11)) {
+      p.been = true;
+      p.t = 0;
+      p.s = clamp(g.s + 170, -470, -300);
+      p.a = 84;
+      this.audio.strain();
+      this.audio.crumble();
+    }
+    this.going(dt, game);
+  }
+  private going(dt: number, game: GameManager) {
+    const g = this.g,
+      p = this.pass,
+      long = 5.2;
+    this.rumble = Math.max(0, this.rumble - dt * 0.4);
+    if (p.t < 0) return;
+    p.t += dt;
+    const t = p.t,
+      up = smooth(0, 1.1, t) * (1 - smooth(long - 0.9, long, t)),
+      run = clamp((-10 - p.s) / Math.max(0.3, long - t + dt), 20, 150),
+      side = (-6 - p.a) / Math.max(0.5, long - t);
+    p.s += run * dt;
+    p.a += side * dt;
+    this.w.s = -1;
+    Object.assign(g.hump, { s: p.s, a: p.a, up, big: BIG });
+    const c = { ...g.at(p.s) },
+      o = this.wave;
+    o.visible = true;
+    o.scale.setScalar(BIG);
+    g.place(p.s, p.a, lerp(-18, 0, up) + g.main.bank(c, p.a), o.position);
+    o.rotation.set(-Math.atan(c.slope), c.yaw - Math.atan2(side, run), 0);
+    this.fins.forEach((f, i) => (f.rotation.z = Math.sin(t * 5 - i * 0.8) * 0.16));
+    for (let i = 0; i < 3; i++) this.dust(p.s + rand(-50, 8), p.a + rand(-22, 22), 5, 1, 22);
+    // the tail comes up over its back, curled, and looks round
+    const tip = smooth(1, 2.1, t) * (1 - smooth(long - 1.7, long - 0.7, t)),
+      q = this.curve,
+      sway = Math.sin(t * 2.2) * 12;
+    g.place(p.s - 46, p.a - side * 0.4, -14, q.v0);
+    g.place(p.s - 62, p.a + sway * 0.3, -14 + 78 * tip, q.v1);
+    g.place(p.s - 22, p.a + sway, -14 + 92 * tip, q.v2);
+    g.place(p.s + 2, p.a + sway, -14 + 50 * tip, q.v3);
+    this.tail.visible = this.barb.visible = tip > 0.02;
+    this.pose();
+    if ((this.purr += dt) > 0.45) {
+      this.purr = 0;
+      this.audio.crumble();
+    }
+    const at = smooth(-200, -40, p.s);
+    this.rumble = Math.max(this.rumble, at);
+    game.rig.shake(0.05 + 0.12 * at);
+    if (t < long) return;
+    p.t = -1;
+    g.hump.up = 0;
+    g.hump.big = 1;
+    this.rumble = 1;
+    o.scale.setScalar(1);
+    o.visible = this.tail.visible = this.barb.visible = false;
+    g.place(-10, 0, 0, _a);
+    this.audio.roar(true);
+    game.rig.shake(0.5);
+    this.dust(-10, 0, 40, 60, 30);
+  }
+  /** Sets the links of the tail along its curve. `each` is told about every one. */
+  private pose(each?: (at: THREE.Vector3, r: number) => void) {
+    const q = this.curve;
+    for (let i = 0; i < LINKS; i++) {
+      const t = i / LINKS;
+      q.getPoint(t, _a);
+      q.getTangent(t, _b);
+      _q.setFromUnitVectors(_z, _b.normalize());
+      const s = lerp(4.6, 2.5, t);
+      this.tail.setMatrixAt(i, _m.compose(_a, _q, _s.set(s, s, 2.6)));
+      each?.(_a, s);
+    }
+    this.tail.instanceMatrix.needsUpdate = true;
+    q.getPoint(1, _a);
+    q.getTangent(1, _b).normalize();
+    this.barb.position.copy(_a);
+    this.barb.quaternion.setFromUnitVectors(_z, _b);
+  }
   update(dt: number, game: GameManager, raiders: Raiders, racing: boolean) {
     const g = this.g;
+    if (this.pass.t >= 0 || this.rumble > 0) {
+      this.going(dt, game); // whoever lines up quickly still sees it out
+      if (this.pass.t >= 0) return;
+    }
     this.swimming(dt, game, racing);
     if (!this.now) {
       const q = STRIKES[this.next];
@@ -224,20 +320,9 @@ export class Sting {
     g.place(n.s, lerp(foot * 0.4, n.a, 0.55 + 0.45 * down), lerp(-14 + 66 * rise, 46, down), q.v2);
     g.place(n.s - 1, lerp(foot * 0.3 + n.a * 0.5, n.a, down), lerp(-16 + 50 * rise, 5.4, down) + (n.t < up ? 0 : 0), q.v3);
     this.tail.visible = this.barb.visible = true;
-    for (let i = 0; i < LINKS; i++) {
-      const t = i / LINKS;
-      q.getPoint(t, _a);
-      q.getTangent(t, _b);
-      _q.setFromUnitVectors(_z, _b.normalize());
-      const s = lerp(4.6, 2.5, t);
-      this.tail.setMatrixAt(i, _m.compose(_a, _q, _s.set(s, s, 2.6)));
-      if (n.t > up * 0.8 && n.t < stay + 0.4) this.touch(_a, s, game, raiders);
-    }
-    this.tail.instanceMatrix.needsUpdate = true;
-    q.getPoint(1, _a);
-    q.getTangent(1, _b).normalize();
-    this.barb.position.copy(_a);
-    this.barb.quaternion.setFromUnitVectors(_z, _b);
+    this.pose((at, r) => {
+      if (n.t > up * 0.8 && n.t < stay + 0.4) this.touch(at, r, game, raiders);
+    });
     if (n.t > up && n.t < stay + 0.2) this.touch(_a, 4.6, game, raiders);
     if (n.t - dt < hit && n.t >= hit) {
       this.dust(n.s, n.a, 8, 40, 34);

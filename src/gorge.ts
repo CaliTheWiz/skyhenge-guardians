@@ -16,6 +16,10 @@ import type { PlayerSkiff } from './entities';
     stopping it. */
 type Stretch = readonly [long: number, bend: number, y: number, w: number, h: number, run: number, cave?: 1];
 const LINE: readonly Stretch[] = [
+  [76, 0, 94, 90, 10, 80], // before the line, where nothing counts yet: over the crest of a dune
+  [320, 0, 66, 116, 10, 80],
+  [360, 0, 62, 116, 10, 80],
+  [140, 0, 62, 44, 14, 26],
   [120, 0, 62, 44, 14, 26], // between the stands
   [200, 0, 60, 60, 12, 60],
   [420, 1.1, 64, 72, 10, 70], // the flats
@@ -51,8 +55,11 @@ const LINE: readonly Stretch[] = [
   [220, 0, 50, 70, 16, 40],
 ];
 const STEP = 4,
+  BACK = 896, // how much of it lies before the line. A whole number of strata.ts's rows as well
   START_Z = 9800;
+/** Where you arrive, the line, the gate, and the ring that starts the race again. */
 export const HULL = 1.7,
+  IN = -836,
   START = 34,
   GATE = 8700,
   AGAIN = 8872,
@@ -225,13 +232,15 @@ export class Lane {
     private readonly col: Record<Column, Float32Array>,
     readonly from = 0,
     readonly to = 0,
+    /** What `s` is at its first row: below 0 on the main line, which has some desert before the start. */
+    readonly s0 = 0,
   ) {
     this.n = col.x.length;
-    this.long = (this.n - 1) * STEP;
+    this.long = (this.n - 1) * STEP + s0;
   }
   /** The line itself, `s` metres along. The object is reused. */
   at(s: number) {
-    const f = clamp(s / STEP, 0, this.n - 1.001),
+    const f = clamp((s - this.s0) / STEP, 0, this.n - 1.001),
       i = f | 0,
       k = f - i,
       o = this.spot,
@@ -256,7 +265,7 @@ export class Lane {
     for (let k = 0; k < 14; k++) {
       const c = this.at(s),
         d = -(x - c.x) * Math.sin(c.yaw) - (z - c.z) * Math.cos(c.yaw);
-      s = clamp(s + clamp(d, -36, 36), 0, this.long);
+      s = clamp(s + clamp(d, -36, 36), this.s0, this.long);
       if (Math.abs(d) < 0.3) break;
     }
     return s;
@@ -296,8 +305,9 @@ export class Gorge {
   s = START;
   a = 0;
   b = 0;
-  /** Held on the line until the start. */
+  /** Held on the line until the start, and how firmly: a ship that has just come in is let run out and brought to its place. */
   held = true;
+  grip = 1;
   /** How much the floor has tipped the view, still to be handed on. */
   nod = 0;
   /** What the ship has just flown into or through, for sand.ts to answer. */
@@ -307,7 +317,7 @@ export class Gorge {
   tow = 0;
   surf = 0;
   /** The wave of sand over the scorpion's back: where it is, and how much of it is out. */
-  readonly hump = { s: 0, a: 0, up: 0 };
+  readonly hump = { s: 0, a: 0, up: 0, big: 1 };
   /** Ready to be thrown upward, metres a second. */
   toss = 0;
   onFall: (l: { x: number; y: number; z: number }, what: 'cracks' | 'column' | 'tooth', drop?: Drop) => void = () => {};
@@ -318,7 +328,7 @@ export class Gorge {
     this.main = this.survey();
     this.lane = this.main;
     this.long = this.main.long;
-    for (let s = 0; s <= this.long; s += 16) {
+    for (let s = this.main.s0; s <= this.long; s += 16) {
       const c = this.main.at(s);
       if (s < PIT.s0 + 60 || s > ROOF.s1 - 10) this.rough.push({ x: c.x, z: c.z, r: c.w + c.run, s });
     }
@@ -382,11 +392,19 @@ export class Gorge {
       col.x[i] = col.x[i - 1] - Math.sin(a) * STEP;
       col.z[i] = col.z[i - 1] - Math.cos(a) * STEP;
       // the flats roll
-      const s = i * STEP,
-        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s);
+      const s = i * STEP - BACK,
+        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-800, -640, s) * smooth(-150, -320, s) : smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s));
       col.y[i] += flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1));
     }
-    return new Lane(col);
+    // the line itself is where the numbers start
+    const o = BACK / STEP,
+      dx = col.x[o],
+      dz = col.z[o] - START_Z;
+    for (let i = 0; i < n; i++) {
+      col.x[i] -= dx;
+      col.z[i] -= dz;
+    }
+    return new Lane(col, 0, 0, -BACK);
   }
   /** A way of its own from one place on the line to another, leaving and arriving in the line's own direction. */
   private cut({ from, to, w, h, run, sag }: (typeof WAYS)[number]) {
@@ -490,6 +508,8 @@ export class Gorge {
       put(this.main, s, a, clamp(o.b + (firm ? 0 : lift), 5, 20));
     }
     for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += 44, k++) put(this.main, s, Math.sin(k * 1.4) * 9, 13);
+    // from where you arrive to the line, for whoever wants to follow them
+    for (const [s, a, b] of [[-700, 0, 12], [-600, -16, 9], [-500, -22, 7], [-400, -8, 6], [-300, 14, 7], [-200, 16, 10], [-100, 4, 10]] as const) put(this.main, s, a, b);
     for (const L of this.ways)
       for (let s = L === this.ways[0] ? 34 : 150; s < L.long - 90; s += L === this.ways[0] && s < 100 ? 40 : 64) {
         this.guide(s, -1, o, L);
@@ -563,7 +583,7 @@ export class Gorge {
   /** How far that wave lifts the ground, there. */
   private swell(L: Lane, s: number, a: number) {
     const h = this.hump;
-    return L === this.main && h.up > 0.05 ? 6 * h.up * smooth(1.35, 0.1, Math.hypot((s - h.s) / 24, (a - h.a) / 12)) : 0;
+    return L === this.main && h.up > 0.05 ? 6 * h.big * h.up * smooth(1.35, 0.1, Math.hypot((s - h.s) / 24, (a - h.a) / 12) / h.big) : 0;
   }
   height(x: number, z: number) {
     const L = this.lane,
@@ -668,10 +688,16 @@ export class Gorge {
       this.toss = 0;
     }
     if (this.held) {
-      at = START;
-      go = va = vb = 0;
-      a = 0;
-      b = 9 + Math.sin(TIME.value * 2) * 0.3;
+      this.grip = Math.min(1, this.grip + dt * 0.9);
+      const q = this.grip,
+        near = q < 1 ? 1 - Math.exp(-dt * 16 * q * q) : 1,
+        keep = q < 1 ? Math.exp(-dt * 9 * q) : 0;
+      at = lerp(at, START, near);
+      a = lerp(a, 0, near);
+      b = lerp(b, 9 + Math.sin(TIME.value * 2) * 0.3, near);
+      go *= keep;
+      va *= keep;
+      vb *= keep;
     }
     const slide = (na: number, nb: number, soft = false) => {
       // n points away from what was touched
@@ -847,8 +873,8 @@ export class Gorge {
       }
     }
     k.edgeTo = edge * (k.steer > 0 ? 1 : -1);
-    if (main && at < 8) {
-      at = 8;
+    if (main && at < L.s0 + 8) {
+      at = L.s0 + 8;
       go = Math.max(go, 0);
     }
     if (main && at > L.long - 24) {
@@ -887,6 +913,7 @@ export class Gorge {
   reset() {
     this.jump(START);
     this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = this.hump.up = 0;
+    this.hump.big = this.grip = 1;
     this.held = true;
     this.bump = this.through = null;
     for (const l of this.logs) {

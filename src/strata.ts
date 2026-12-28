@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
-import { AGAIN, BEAM, CRACKS, DROP, GATE, LOG, PIT, ROOF, SHAFT, UNDER, dune, lot } from './gorge';
+import { AGAIN, BEAM, CRACKS, DROP, GATE, LOG, PIT, ROOF, SHAFT, START, UNDER, dune, lot } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
@@ -49,6 +49,8 @@ export class Strata {
   readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, REGAL, null, 'mesh');
   /** The ring that starts it all again. It is only there once somebody has been through the gate. */
   again!: THREE.Group;
+  /** The ring that starts the race the first time. */
+  spot!: THREE.Group;
   /** The pink stones that can be shot: on the door, and on the teeth of the roof that hang until then. */
   readonly gems: { readonly o: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly drop: Drop | null; hit: number }[] = [];
   /** Seconds since the ground gave way, or below 0. */
@@ -157,7 +159,7 @@ export class Strata {
   private ground(L: Lane) {
     const main = L === this.g.main,
       every = 7,
-      rows = Math.ceil(L.long / every) + 1,
+      rows = Math.ceil((L.long - L.s0) / every) + 1,
       half: (readonly [f: number, out: number])[] = [
         [0.02, 0.4],
         [0.1, 0.9],
@@ -202,10 +204,10 @@ export class Strata {
         return Math.max(d, -20);
       };
     for (let i = 0; i < rows; i++) {
-      const s = Math.min(L.long, i * every),
+      const s = Math.min(L.long, L.s0 + i * every),
         c = { ...L.at(s) },
         turn = main ? (L.at(s + 24).yaw - L.at(s - 24).yaw) / 48 : 0,
-        shut = main ? smooth(16, 0, s) + smooth(L.long - 16, L.long, s) : 0, // both ends close
+        shut = main ? smooth(L.s0 + 16, L.s0, s) + smooth(L.long - 16, L.long, s) : 0, // both ends close
         steep = smooth(2.4, 1, c.run / c.h),
         dark = c.cave * smooth(ROOF.s0 - 60, ROOF.s0 + 70, main ? s : 5000) * smooth(ROOF.s1 + 10, ROOF.s1 - 120, main ? s : 5000),
         shade = lerp(1, 0.62, dark),
@@ -271,7 +273,7 @@ export class Strata {
         for (let j = 0; j < cols; j++) {
           if (j >= beyond.length && j < cols - beyond.length) continue;
           const o = i * wide + j;
-          if (!this.g.clear(pos[o * 3], pos[o * 3 + 2], 5, i * every, 260)) cut[o] = 1;
+          if (!this.g.clear(pos[o * 3], pos[o * 3 + 2], 5, L.s0 + i * every, 260)) cut[o] = 1;
         }
       for (const part of idx) {
         let n = 0;
@@ -302,7 +304,7 @@ export class Strata {
     idx.forEach((part, n) => {
       if (!part.length) return;
       const m = new THREE.Mesh(this.piece(whole, part), this.rock),
-        s0 = n * per * every;
+        s0 = L.s0 + n * per * every;
       m.receiveShadow = true;
       this.add(m, ...(main ? ([s0, s0 + per * every] as const) : ([L.from, L.to] as const)));
     });
@@ -894,6 +896,21 @@ export class Strata {
     this.again = q;
     q.visible = false;
     this.g.root.add(q);
+    // the same ring stands in the empty place on the line, under a light that can be seen from where you arrive
+    const spot = (this.spot = q.clone()),
+      ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
+    ray.position.y = 160;
+    spot.add(ray);
+    spot.scale.setScalar(0.86);
+    spot.rotation.y = this.g.at(START).yaw;
+    this.g.root.add(spot);
+    this.sink(1);
+  }
+  /** How far the ring on the line has gone down into the sand, 0 to 1. */
+  sink(k: number) {
+    this.g.place(START, 0, 11 - 34 * k * k, this.spot.position);
+    this.spot.visible = k < 1;
+    for (const o of this.spot.children.slice(1)) o.visible = !k; // the light goes out at once, or it would be in your eyes
   }
 
   /* ---------- every frame ---------- */
@@ -915,9 +932,11 @@ export class Strata {
   }
   update(dt: number, eye: THREE.Vector3) {
     const g = this.g,
-      s = g.s;
+      s = g.s,
+      thin = clamp((START - s) / 170, 0.12, 1);
+    this.spot.children[2].scale.set(thin, 1, thin);
     this.sheet.position.set(eye.x, 215, eye.z);
-    for (const p of this.parts) p.o.visible = p.s1 > s - SEE.back && p.s0 < s + SEE.on;
+    for (const p of this.parts) p.o.visible = p.s1 > s - (s < START - 2 ? SEE.on : SEE.back) && p.s0 < s + SEE.on;
     if (g.door.holes.length) this.doorway.visible = false;
     for (const { l, o } of this.logs) o.rotation.z = l.tilt * l.side;
     for (const { d, o } of this.teeth) {

@@ -7,7 +7,7 @@ import { check, controller, fingers, openGame, run } from './lib.mjs';
 const begin = (page, ship = 'interceptor') =>
   page.evaluate(ship => {
     game.pick(ship, true);
-    game.goSand();
+    game.goSand(true);
     const o = { a: 0, b: 0 };
     window.lean = () => {
       const s = game.sand,
@@ -86,6 +86,59 @@ export default async ({ browser, url }) => {
       await pad(null);
       await page.evaluate(() => game.pad.poll(1 / 60));
 
+      // the first time you come in over the desert, and nothing happens until you line up
+      const first = await page.evaluate(() => {
+        game.toTitle();
+        game.goSand();
+        const s = game.sand,
+          g = s.gorge,
+          k = game.skiff,
+          go = (n, f) => {
+            for (let i = 0; i < n && !f?.(); i++) game.tick(1 / 60);
+          },
+          came = s.state,
+          hit = k.damage;
+        let hurt = 0;
+        k.damage = (...a) => (hurt++, hit.apply(k, a));
+        game.inp.throttle = 0;
+        go(60 * 14);
+        k.damage = hit;
+        return { came, hurt, calm: s.state === 'roam' && !game.targets.some(c => c.kind === 'sand' && c.alive), seen: s.sting.pass.been };
+      });
+      check(first.came === 'roam' && first.calm && first.seen && first.hurt === 0, `coming in, nothing attacks, and something goes by under the sand ${JSON.stringify(first)}`);
+      await key('w', true);
+      const second = await page.evaluate(() => {
+        const s = game.sand,
+          g = s.gorge,
+          k = game.skiff,
+          go = (n, f) => {
+            for (let i = 0; i < n && !f?.(); i++) game.tick(1 / 60);
+          };
+        // past the ring, high up and off to one side, counts as well
+        g.jump(-60);
+        g.place(-60, 34, 30, k.pos);
+        game.rig.yaw = k.yaw = g.at(-60).yaw;
+        for (let i = 0; i < 400 && s.state === 'roam'; i++) {
+          game.tick(1 / 60);
+        }
+        const lined = s.state;
+        go(120);
+        const put = [g.s, g.a, g.b];
+        go(60 * 6, () => s.state === 'race');
+        const race = s.state,
+          rivals = s.raiders.list.map(r => Math.abs(r.s - 46) + Math.abs(r.b - 8));
+        // from here on, starting over goes to the line
+        game.goSand();
+        const again = [s.state, g.s];
+        game.toTitle();
+        game.goSand();
+        return { lined, put, race, rivals, again, back: s.state };
+      });
+      await key('w', false);
+      check(second.lined === 'grid' && Math.abs(second.put[0] - 34) < 1 && Math.abs(second.put[1]) < 1 && Math.abs(second.put[2] - 9) < 1 && second.race === 'race', 'whoever flies past the line is brought to it, and the race starts');
+      check(second.rivals.every(q => q < 12), `the raiders are on the line by then ${second.rivals.map(q => q.toFixed(1))}`);
+      check(second.again[0] === 'grid' && second.again[1] === 34 && second.back === 'roam', 'starting over goes to the line, and only coming in anew does not');
+
       // the start, the raiders and the way out
       await begin(page);
       const grid = await page.evaluate(() => {
@@ -108,6 +161,9 @@ export default async ({ browser, url }) => {
         const s = game.sand,
           list = s.raiders.mites;
         game.skiff.boost = 0;
+        s.gorge.jump(1550);
+        s.gorge.place(1550, 0, 9, game.skiff.pos);
+        game.rig.yaw = game.skiff.yaw = s.gorge.at(1550).yaw;
         for (let i = 0; i < 60 * 40 && !list.some(m => m.mark.alive); i++) {
           game.inp.throttle = 1;
           game.tick(1 / 60);
@@ -123,7 +179,7 @@ export default async ({ browser, url }) => {
         const bad = [];
         for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle']) {
           game.pick(ship, true);
-          game.goSand();
+          game.goSand(true);
           const g = game.sand.gorge,
             k = game.skiff;
           for (let i = 0; i < 200; i++) game.tick(1 / 60);
@@ -153,7 +209,7 @@ export default async ({ browser, url }) => {
           fly = (shoot, i) => {
             const L = g.ways[i];
             game.pick('interceptor', true);
-            game.goSand();
+            game.goSand(true);
             for (let i = 0; i < 200; i++) game.tick(1 / 60);
             g.jump(L.from - 10);
             g.place(L.from - 10, 0, 9, k.pos);
@@ -199,7 +255,7 @@ export default async ({ browser, url }) => {
               game.tick(1 / 60);
             }
           };
-        game.goSand();
+        game.goSand(true);
         go(200);
         // a tooth of the cavern's roof, let go over a raider
         put(4100);
@@ -224,7 +280,7 @@ export default async ({ browser, url }) => {
         const whirled = k.rollT > 0 && k.boost > 0;
         // the tail comes down where the ship is making for
         s.sting.reset();
-        put(1000);
+        put(1960);
         let tail = false;
         for (let i = 0; i < 200; i++) {
           go(1);

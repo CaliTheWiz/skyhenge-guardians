@@ -432,6 +432,11 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
   cracks, it falls in, and the way goes through the cavern below and up again. New things here should come out of the sand or go into it.
+- **It builds up** (`state` in `src/sand.ts`). You come in over quiet desert, 870 m short of the line, where nothing attacks and there is
+  sand to skim and a dust devil to try (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
+  with its tail out. Flying into the lit ring in the empty place on the line, or past it, starts the lamps, so the race begins when the
+  player wants it to. The first quarter of a minute is only racing; then a slam, then a swarm, then the tail. Racing again goes
+  straight back to the line. The desert before the line has `s` below 0, so nothing on the course moved when it was added.
 - **It must not go on in one way for long.** The first course was one straight canyon and wore thin. This one changes every 10 to 15
   seconds: flats, mesa, needles, cavern, great hall, shaft, plateau, slot canyon, flats. Keep the turns, and keep some height in them.
 - **There is always something to use, not only to dodge**: dust devils that whirl a ship forward, the wave over the scorpion's back,

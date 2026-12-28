@@ -24,6 +24,8 @@ const DEVILS: readonly (readonly [s: number, a: number, swing: number])[] = [
   [7720, 0, 24],
   [8080, -6, 20],
   [8430, 12, 18],
+  [-590, 46, 14], // two to try before the race
+  [-330, -44, 14],
 ];
 export interface Devil {
   readonly s: number;
@@ -41,6 +43,8 @@ export class Wastes {
   /** Where a banner hangs, and how big it is. */
   private readonly flags: { m: THREE.Matrix4; c: number }[] = [];
   private readonly fires: THREE.Matrix4[] = [];
+  /** How hard the ground is shaking the banners, 0 to 1. */
+  readonly gale = { value: 0 };
 
   constructor(
     private readonly g: Gorge,
@@ -59,6 +63,7 @@ export class Wastes {
     this.bridges();
     this.shafts();
     this.hoard();
+    this.avenue();
     this.twisters = this.whirl();
     this.cloth();
     this.flames();
@@ -168,6 +173,20 @@ export class Wastes {
       });
     }
   }
+  /** Banners on both sides of the way to the line. */
+  private avenue() {
+    for (let s = -420, n = 0; s < 0; s += 60, n++) {
+      const c = { ...this.g.at(s) },
+        wide = Math.min(c.w * 0.72, 62);
+      this.st.own(this.g.main, s + 0.4, (b, at) => {
+        for (const k of [-1, 1]) {
+          b.add(box(3.6, 3, 3.6), at.clone().multiply(M(k * wide, 1, 0, 0, 0.4)), this.tone(), { rough: 0.25 });
+          this.pole(b, at, k * wide, 0, 22);
+          this.flag(s, k * wide, 20.6, 1.5, n % 3);
+        }
+      });
+    }
+  }
   private readonly bone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.7 });
   /** Something very large died here, more than once. */
   private bones() {
@@ -270,7 +289,7 @@ export class Wastes {
         this.st.add(m, s - 250, s + 100);
       },
       p = V();
-    for (let s = 60; s < g.long; s += 62) {
+    for (const s of [...rows(60, g.long, 62), ...rows(-840, 0, 62)]) {
       const c = { ...g.at(s) };
       if (c.run < c.h * 1.4 && !(s > 5950 && s < 6250)) continue;
       for (const k of [-1, 1]) {
@@ -325,7 +344,7 @@ export class Wastes {
       straw = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }),
       p = V(),
       m = new THREE.Matrix4();
-    for (let from = 0; from < g.long - 60; from += 260) {
+    for (const from of [...rows(0, g.long - 60, 260), ...rows(-780, 0, 260)]) {
       if (from > ROOF.s0 - 200 && from < ROOF.s1 - 40) continue;
       const rocks = new THREE.InstancedMesh(rock, this.st.rock, 90),
         tufts = new THREE.InstancedMesh(tuft, straw, 170);
@@ -404,6 +423,8 @@ export class Wastes {
       [7600, -1, 9],
       [8560, 1, 8],
       [8590, -1, 8],
+      [-560, 1, 12],
+      [-330, -1, 9],
     ] as const) {
       const spots = Array.from({ length: n }, () => {
         const at = s + (q() - 0.5) * 70,
@@ -541,12 +562,13 @@ export class Wastes {
     const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, envMapIntensity: 0.6 });
     mat.onBeforeCompile = s => {
       s.uniforms.uTime = TIME;
+      s.uniforms.uGale = this.gale;
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime; varying vec2 vQ;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime, uGale; varying vec2 vQ;')
         .replace(
           '#include <begin_vertex>',
           `vec3 transformed = position; vQ = position.xy; float ph = instanceMatrix[3].x * .37 + instanceMatrix[3].z * .21, loose = (position.x * .16 - position.y * .13);
-          transformed.z += (sin(uTime * 5.2 + position.x * 1.3 + position.y * .7 + ph) * .55 + sin(uTime * 3.1 + position.y * .9 + ph) * .6) * loose;
+          transformed.z += (sin(uTime * 5.2 + position.x * 1.3 + position.y * .7 + ph) * .55 + sin(uTime * 3.1 + position.y * .9 + ph) * .6) * loose * (1. + uGale); transformed.xz += sin(uTime * vec2(31., 37.) + ph) * uGale * .5;
           transformed.x += -position.y * .12 * (1. + sin(uTime * 2.3 + ph));`,
         );
       s.fragmentShader = s.fragmentShader
@@ -646,6 +668,8 @@ export class Wastes {
     this.twisters.instanceMatrix.needsUpdate = true;
   }
 }
+/** Every `gap` metres from one place to another. */
+const rows = (from: number, to: number, gap: number) => Array.from({ length: Math.ceil((to - from) / gap) }, (_, i) => from + i * gap);
 const PIT0 = 3780;
 const _p = V(),
   _s = V(),

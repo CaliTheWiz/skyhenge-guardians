@@ -1889,8 +1889,9 @@ export class GameManager {
     this.world.desertLight(this.renderer);
     return s;
   }
-  /** Into Sandhenge. It keeps no time or score, and a ship can't be lost there. */
-  goSand() {
+  /** Into Sandhenge. It keeps no time or score, and a ship can't be lost there. Whoever has already lined up goes straight back
+      to the line. */
+  goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam') {
     if (!this.primed) return;
     const fresh = this.phase === STATE.TITLE;
     this.audio.unlock();
@@ -1902,7 +1903,7 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.world.seal(false, true);
-    (this.sand ?? this.makeSand()).begin(this.skiff);
+    (this.sand ?? this.makeSand()).begin(this.skiff, again);
     this.skiff.whole = true;
     this.fsm.leave(STATE.PLAYING);
     this.belowSigns();

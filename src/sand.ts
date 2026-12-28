@@ -4,8 +4,8 @@
    while you are there. The course is in gorge.ts, what it is made of in strata.ts, what stands in it in wastes.ts, the scorpion in
    sting.ts, and what flies there with you in raiders.ts. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, fmtTime, rand, smooth } from './config';
-import { AGAIN, DROP, GATE, Gorge, ROOF, START } from './gorge';
+import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
+import { AGAIN, DROP, GATE, Gorge, IN, ROOF, START } from './gorge';
 import { Raiders, fill } from './raiders';
 import { Sting } from './sting';
 import { Strata } from './strata';
@@ -20,6 +20,7 @@ import type { SandMark } from './types';
 
 const SOUTH = 2000, // everything past this belongs to it
   COUNT = 3.2, // seconds before the start: a lamp a second
+  LINE_UP = 1.6, // and before those, to come to rest and for the raiders to come down beside you
   REACH = 7.2, // how near an arrow you have to pass
   DOOR = 6, // what the door can take
   SKIM = 5.6; // this low over the sand, the boost comes back
@@ -32,8 +33,10 @@ export class Sandhenge {
   readonly wastes = new Wastes(this.gorge, this.strata);
   readonly raiders: Raiders;
   readonly sting: Sting;
-  /** Counting down, racing, or through the gate. */
-  state: 'grid' | 'race' | 'done' = 'grid';
+  /** Looking round before the race, counting down, racing, or through the gate. */
+  state: 'roam' | 'grid' | 'race' | 'done' = 'grid';
+  /** Seconds since the ship came in over the desert. */
+  private since = 0;
   /** Seconds since the start, or to it while that is below 0. */
   t = 0;
   place = 1;
@@ -113,29 +116,37 @@ export class Sandhenge {
   }
 
   /* ---------- coming and going ---------- */
-  begin(k: PlayerSkiff) {
+  /** Out over the desert, on the way to the line, or on it when `again`. */
+  begin(k: PlayerSkiff, again: boolean) {
     const g = this.gorge;
     this.on = g.root.visible = true;
-    this.state = 'grid';
-    this.t = -COUNT;
+    this.state = again ? 'grid' : 'roam';
+    this.t = -COUNT - (again ? 0 : LINE_UP);
+    this.since = 0;
     this.place = this.seen = 1;
     this.chain = this.hitT = this.towT = this.dark = 0;
     this.fell.length = 0;
     this.shot.clear();
     g.reset();
+    if (!again) {
+      g.jump(IN);
+      g.held = false;
+    }
     this.strata.reset();
+    this.strata.sink(+again);
     this.wastes.reset();
     this.sting.reset();
     this.strata.again.visible = false;
     this.stones.forEach(m => (m.hp = m.role === 'door' ? DOOR : 1));
-    this.raiders.reset(START);
+    this.raiders.reset(!again);
     for (const d of this.darts) {
       d.o.visible = true;
       d.been = false;
     }
     for (const l of this.lamps) l.visible = true;
-    const p = g.place(START, 0, 9, new THREE.Vector3());
-    k.reset(p.x, p.z, g.at(START).yaw);
+    const at = again ? START : IN,
+      p = g.place(at, 0, again ? 9 : 13, new THREE.Vector3());
+    k.reset(p.x, p.z, g.at(at).yaw);
     k.pos.y = k.mark.y = p.y;
     // nothing of the rest of the world can be seen from here
     if (!this.away.length) this.away = this.world.outside.filter(o => o.visible && o !== this.world.dome);
@@ -154,6 +165,7 @@ export class Sandhenge {
   }
   /** The line at the top of the screen. */
   sign() {
+    if (this.state === 'roam') return this.since > 9 ? 'Fly into the gold ring to start the race' : ''; // after the message that says so
     if (this.state === 'grid') return 'Race the raiders to the gate';
     if (this.state === 'race') return `${ORDER[this.place - 1]} of 4`;
     return `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. Fly through the ring to race again`;
@@ -195,7 +207,7 @@ export class Sandhenge {
       const { o, drop } = this.strata.gems[i],
         at = drop ? drop.s : g.ways[0].from + 128,
         near = g.aside ? !drop && g.lane === g.ways[0] && g.along < 128 : g.s < at && g.s > at - 330;
-      m.alive = this.state !== 'grid' && near && m.hp > 0 && (drop ? drop.t < 0 : !g.door.holes.length);
+      m.alive = this.state !== 'grid' && this.state !== 'roam' && near && m.hp > 0 && (drop ? drop.t < 0 : !g.door.holes.length);
       if (m.alive) o.getWorldPosition(m.pos);
       m.hit = this.strata.gems[i].hit;
     });
@@ -207,8 +219,10 @@ export class Sandhenge {
     const g = this.gorge,
       s = game.skiff,
       was = this.t;
-    if (this.state !== 'done') this.t += dt;
+    if (this.state === 'roam') this.roam(dt, game);
+    else if (this.state !== 'done') this.t += dt;
     if (this.state === 'grid') {
+      if (this.t < -COUNT + 0.3) this.settle(dt, game);
       for (const i of [0, 1, 2]) if (was < i - 3 && this.t >= i - 3) this.audio.gong(s.pos.x, s.pos.z, 1.1, 1);
       if (this.t >= 0) {
         this.state = 'race';
@@ -231,8 +245,10 @@ export class Sandhenge {
     this.strata.update(dt, this.fx.eye);
     this.wastes.update(dt);
     this.see();
-    this.raiders.update(dt, game, this.state !== 'grid', this.state === 'done');
-    this.sting.update(dt, game, this.raiders, this.state === 'race');
+    this.raiders.update(dt, game, this.state === 'race' || this.state === 'done', this.state === 'done');
+    if (this.state === 'roam') this.sting.roam(dt, game, this.since);
+    else this.sting.update(dt, game, this.raiders, this.state === 'race');
+    this.shaken(dt);
     if (this.quake > 0) {
       this.quake -= dt * 0.6;
       game.rig.shake(0.3 * Math.max(0, this.quake));
@@ -257,7 +273,7 @@ export class Sandhenge {
         this.fx.spark(s.pos.x + Math.cos(a) * 4 + s.vel.x * 0.3, s.pos.y + Math.sin(a) * 4 + s.vel.y * 0.3, s.pos.z + s.vel.z * 0.3, 0, 0, 0, 0.3, 0.09, 1.5, 1.7, 2, 0, 0);
       }
     }
-    for (const r of this.raiders.list) if (this.state !== 'grid' && !r.done && !r.wrecked && r.s >= GATE) r.done = Math.max(0.1, this.t);
+    for (const r of this.raiders.list) if (this.state !== 'grid' && this.state !== 'roam' && !r.done && !r.wrecked && r.s >= GATE) r.done = Math.max(0.1, this.t);
     if (this.state === 'race') {
       this.place = 1 + this.raiders.list.filter(r => !r.wrecked && r.s > g.s).length;
       if (this.place < this.seen && this.t > 3) this.audio.overtake();
@@ -274,6 +290,46 @@ export class Sandhenge {
         p = g.lane.place(at, rand(-0.9, 0.9) * c.w, low ? 0.6 : c.h - rand(2, 12), _p);
       this.fx.puff(p.x, p.y, p.z, rand(6, 16), rand(0, 2), rand(4, 12), rand(0.6, 1.3), rand(0.6, 1.5), 0.9, 0.64, 0.38);
     }
+  }
+  /** Before the race. Nothing here is out to get anybody, and whoever flies into the ring, or past it, is in. */
+  private roam(dt: number, game: GameManager) {
+    const g = this.gorge;
+    if ((this.since += dt) > 1.2 && this.since - dt <= 1.2) game.hud.toast('*Fly into the gold ring* to start the race');
+    if (g.s < START - 3) return;
+    this.state = 'grid';
+    g.held = true;
+    g.grip = 0;
+    this.raiders.loose = false;
+    this.chain = 0;
+    this.audio.surge(6);
+    this.audio.crumble();
+    game.rig.punch(4);
+    const p = g.place(START, 0, 1, _p);
+    this.fx.shock(p.x, p.y, p.z, 30, 0.6, 2.4, 1.5, 0.5);
+    for (let i = 0; i < 40; i++) {
+      const a = rand(TAU);
+      this.fx.puff(p.x + Math.cos(a) * 9, p.y, p.z + Math.sin(a) * 4, Math.cos(a) * 14, rand(3, 16), Math.sin(a) * 14, rand(0.6, 1.3), rand(1, 2.4), 0.86, 0.6, 0.34);
+    }
+  }
+  /** The ring goes down, and the view comes round to look down the course. */
+  private settle(dt: number, game: GameManager) {
+    const c = this.gorge.at(START),
+      rig = game.rig;
+    this.strata.sink(smooth(-COUNT - LINE_UP, -COUNT - 0.1, this.t));
+    rig.yaw = game.inp.yaw = rig.yaw + wrapAngle(c.yaw - rig.yaw) * (1 - Math.exp(-4 * dt));
+    rig.pitch = game.inp.pitch = damp(rig.pitch, -0.02, 4, dt);
+  }
+  /** What goes by underneath shakes the banners, brings dust down off the stands and sends the raiders up. */
+  private shaken(dt: number) {
+    const k = this.sting.rumble,
+      R = this.raiders;
+    this.wastes.gale.value = damp(this.wastes.gale.value, k * 1.6, 5, dt);
+    R.shy = damp(R.shy, k, k > R.shy ? 3 : 0.5, dt);
+    if (Math.random() > k * dt * 60) return;
+    const s = rand(10, 160),
+      c = this.gorge.at(s),
+      p = this.gorge.place(s, (Math.random() < 0.5 ? -1 : 1) * (c.w + rand(4, 42)), rand(8, 40), _p);
+    this.fx.puff(p.x, p.y, p.z, rand(-3, 3), rand(-9, -3), rand(-3, 3), rand(0.9, 1.7), rand(1.4, 3), 0.88, 0.64, 0.4);
   }
   /** What the canyon says the ship has run into, or found a way through. */
   private answer(dt: number, game: GameManager) {
@@ -319,7 +375,7 @@ export class Sandhenge {
       d.o.tint.setRGB(3.1 * k, 1.75 * k, 0.32 * k);
       if (!mine || gap > 3) return;
       d.been = true;
-      if (this.state !== 'race' || gap < -14) return;
+      if (this.state === 'grid' || this.state === 'done' || gap < -14) return;
       if (Math.hypot(d.d.a - g.a, d.d.b - g.b) > REACH) {
         this.chain = 0;
         return;
@@ -382,7 +438,7 @@ export class Sandhenge {
     const g = this.gorge,
       k = game.skiff,
       c = g.lane.at(g.along);
-    if (this.state !== 'race' || g.b > SKIM || k.speed < 40 || c.run <= c.h || Math.abs(g.a) > c.w) {
+    if ((this.state !== 'race' && this.state !== 'roam') || g.b > SKIM || k.speed < 40 || c.run <= c.h || Math.abs(g.a) > c.w) {
       this.skimT = 0;
       return;
     }
