@@ -74,7 +74,7 @@ export class Wastes {
   private scatter() {
     const q = seeded(313),
       p = V();
-    for (let s = -1000, k = 1; s < this.g.long; s += 210, k = -k)
+    for (let s = -1700, k = 1; s < this.g.long; s += 210, k = -k)
       for (const far of [330 + q() * 160, 560 + q() * 160]) {
         this.g.place(s + q() * 120, k * far * (far > 520 ? -1 : 1), 0, p);
         if (this.g.clear(p.x, p.z, 190)) this.far.push({ x: p.x, y: this.g.land(p.x, p.z) - 20, z: p.z, size: 1.3 + q() * 0.9 });
@@ -285,7 +285,10 @@ export class Wastes {
           for (let j = 0; j < n; j++) {
             const t = (j / n) * TAU,
               w = r * f * (0.78 + 0.5 * fbm(Math.cos(t) * 1.6 + seed, Math.sin(t) * 1.6 + h * 0.5) + 0.09 * Math.sin(t * 7 + seed));
-            pos.push(x + Math.cos(t) * w, y0 + (tall + 8) * h, z + Math.sin(t) * w * 0.86);
+            const px = x + Math.cos(t) * w,
+              pz = z + Math.sin(t) * w * 0.86;
+            // its foot goes down into the sand wherever that is, or on the side of a dune it would stick out over nothing
+            pos.push(px, i < 2 ? Math.min(y0 + (tall + 8) * h, Math.min(g.land(px, pz), g.bed(px, pz)) - (i ? 1 : 16)) : y0 + (tall + 8) * h, pz);
             if (!i) continue;
             const o = (i - 1) * n + j,
               q = (i - 1) * n + ((j + 1) % n);
@@ -301,7 +304,7 @@ export class Wastes {
         this.st.add(m, s - 250, s + 100);
       },
       p = V();
-    for (const s of [...rows(60, g.long, 62), ...rows(-840, 0, 62)]) {
+    for (const s of [...rows(60, g.long, 62), ...rows(-1700, 0, 62)]) {
       const c = { ...g.at(s) };
       if (c.run < c.h * 1.4 && !(s > 5950 && s < 6250)) continue;
       for (const k of [-1, 1]) {
@@ -312,6 +315,7 @@ export class Wastes {
         if (!g.clear(p.x, p.z, r * 1.6 + 8) || done.some(([x, z, q]) => (x - p.x) ** 2 + (z - p.z) ** 2 < (q + r) ** 2 * 1.3)) continue;
         done.push([p.x, p.z, r]);
         make(p.x, p.z, r, tall, s);
+        g.blocks.push({ x: p.x, z: p.z, r: r * 1.12, top: g.land(p.x, p.z) + tall }, { x: p.x, z: p.z, r: r * 1.3, top: g.land(p.x, p.z) + tall * 0.2 });
       }
     }
   }
@@ -332,6 +336,7 @@ export class Wastes {
         n = 11;
       for (let i = 0; i < n; i++) b.add(box((124 - i * 11) * size, 7.4 * size, (124 - i * 11) * size), M(p.x, y + (i + 0.5) * 7.3 * size, p.z, 0, 0.5), i % 2 ? 0xcaa069 : 0xb98a55, { rough: 1.2, jitter: 0.07 });
       b.add(new THREE.ConeGeometry(9 * size, 13 * size, 4), M(p.x, y + (n * 7.3 + 6) * size, p.z, 0, 0.5 + Math.PI / 4), 0xf2b640);
+      for (let i = 0; i < n; i += 2) g.blocks.push({ x: p.x, z: p.z, r: (62 - i * 5.5) * size * 1.12, top: y + (i + 2) * 7.3 * size });
       const m = new THREE.Mesh(b.build(), this.bone);
       this.st.add(m, s - 200, s + 100);
     }
@@ -356,11 +361,15 @@ export class Wastes {
         { q: saguaro(47, 1), mat: stiff, n: 8, from: 0.96, to: 2.5, small: 0.6, large: 1.2, tight: false, cast: true, reach: 640 },
         { q: clump(12), mat: stiff, n: 22, from: 0.75, to: 2.1, small: 0.7, large: 1.7, tight: true, cast: false, reach: 380 },
         { q: brush(8), mat: soft, n: 90, from: 0.2, to: 2.2, small: 0.7, large: 1.7, tight: true, cast: false, reach: 330 },
+        // and out over the dunes past the banks
+        { q: this.st.plain(crag.build()), mat: rock, n: 12, from: 2.6, to: 6, small: 1, large: 3, tight: false, cast: false, reach: 640 },
+        { q: saguaro(31, 3), mat: stiff, n: 16, from: 2.6, to: 6, small: 0.8, large: 1.6, tight: false, cast: false, reach: 520 },
+        { q: brush(8), mat: soft, n: 60, from: 2.1, to: 5.6, small: 0.8, large: 2, tight: false, cast: false, reach: 330 },
       ],
       p = V(),
       m = new THREE.Matrix4(),
       turn = new THREE.Quaternion();
-    for (const from of [...rows(0, g.long - 60, 260), ...rows(-1040, 0, 260)]) {
+    for (const from of [...rows(0, g.long - 60, 260), ...rows(-1780, 0, 260)]) {
       if (from > ROOF.s0 - 120 && from < ROOF.s1 - 40) continue;
       for (const d of kinds) {
         const o = new THREE.InstancedMesh(d.q, d.mat, d.n);

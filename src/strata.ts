@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
-import { AGAIN, BEAM, CRACKS, DROP, GATE, LOG, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS } from './gorge';
+import { AGAIN, BEAM, CRACKS, DROP, GATE, GRID, LOG, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, GUST, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
@@ -258,7 +258,7 @@ export class Strata {
               const a = last + k * Math.min(d, Math.max(4 + j * 2, inner)),
                 x = c.x + Math.cos(c.yaw) * a,
                 z = c.z - Math.sin(c.yaw) * a;
-              return [a, lerp(c.h + 3 * fbm(s * 0.02, k * 4 + j), this.g.land(x, z) - c.y - lift - (j === beyond.length - 1 ? 5 : 0), smooth(lerp(4, 50, steep), lerp(60, 150, steep), d)), 1.05] as const;
+              return [a, lerp(c.h + 3 * fbm(s * 0.02, k * 4 + j), this.g.land(x, z) - c.y - lift - (j === beyond.length - 1 ? 5 : 0), smooth(lerp(4, 50, steep), lerp(60, 150, steep), d)), 1] as const;
             }),
           ];
         },
@@ -320,6 +320,23 @@ export class Strata {
     whole.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     whole.setIndex(idx.flat());
     whole.computeVertexNormals();
+    // out there it takes the light just as the sheet under everything does, or where one goes under the other there is a jagged line
+    if (main) {
+      const nor = whole.attributes.normal;
+      for (let i = 0; i < rows; i++)
+        for (let j = 0; j < cols; j++) {
+          const d = beyond.length - 1 - Math.min(j, cols - 1 - j);
+          if (d < 0) continue;
+          const o = i * wide + j,
+            far = beyond[d],
+            [x, z] = [pos[o * 3], pos[o * 3 + 2]],
+            nx = (this.g.land(x - GRID, z) - this.g.land(x + GRID, z)) / (2 * GRID),
+            nz = (this.g.land(x, z - GRID) - this.g.land(x, z + GRID)) / (2 * GRID),
+            k = smooth(20, 104, far),
+            n = V(nor.getX(o), nor.getY(o), nor.getZ(o)).lerp(V(nx, 1, nz).normalize(), k).normalize();
+          nor.setXYZ(o, n.x, n.y, n.z);
+        }
+    }
     whole.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     whole.setAttribute('aGlow', new THREE.BufferAttribute(glow, 4));
     whole.setAttribute('aCut', new THREE.Float32BufferAttribute(cuts, 1));
@@ -390,20 +407,14 @@ export class Strata {
   /** The desert in every direction, as far as anybody can see through the storm: one sheet under everything, in squares. */
   private desert() {
     const g = this.g,
-      gap = 28,
+      gap = GRID,
       n = 14,
       side = gap * n,
-      high = new Map<number, number>(),
-      y = (i: number, j: number) => {
-        const k = (i + 5000) * 16384 + j;
-        let v = high.get(k);
-        if (v === undefined) high.set(k, (v = g.bed(i * gap, j * gap)));
-        return v;
-      },
+      y = (i: number, j: number) => g.corner(i, j),
       want = new Map<string, [number, number]>();
     for (const q of g.middle)
-      for (let u = -2; u <= 2; u++)
-        for (let v = -2; v <= 2; v++) {
+      for (let u = -3; u <= 3; u++)
+        for (let v = -3; v <= 3; v++) {
           const i = Math.floor(q.x / side) + u,
             j = Math.floor(q.z / side) + v;
           want.set(`${i} ${j}`, [i, j]);

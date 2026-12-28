@@ -63,16 +63,17 @@ export class Gale {
       up: number[] = [], // above the sand
       idx: number[] = [],
       p = new THREE.Vector3(),
-      n = 30,
+      n = 60,
       m = 8;
     for (let k = 0; k < 3; k++)
       for (let i = 0; i <= n; i++)
         for (let j = 0; j <= m; j++) {
-          const a = (i / n - 0.5) * 420;
-          g.place(BAR + 6 + k * 9 + (a * a) / 900, a, -14 + (j / m) * 150, p);
+          const a = (i / n - 0.5) * 840,
+            bow = 49 + (Math.abs(a) - 210) * 0.3; // and straight on out over the dunes
+          g.place(BAR + 6 + k * 9 + (Math.abs(a) < 210 ? (a * a) / 900 : bow), a, -14 + (j / m) * 150, p);
           pos.push(p.x, p.y, p.z);
           uv.push(i / n + k * 0.31, j / m);
-          up.push((j / m) * 150 - 14 - g.main.bank(g.at(BAR + 6 + k * 9 + (a * a) / 900), a));
+          up.push((j / m) * 150 - 14 - g.main.bank(g.at(BAR + 6 + k * 9 + (Math.abs(a) < 210 ? (a * a) / 900 : bow)), a));
           if (!i || !j) continue;
           const o = pos.length / 3 - 1;
           idx.push(o, o - 1, o - m - 1, o - 1, o - m - 2, o - m - 1);
