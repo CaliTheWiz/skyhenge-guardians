@@ -5,11 +5,12 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded } from './config';
-import { PORCH, PORTALS } from './layout';
+import { CRACK, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { Primer } from './primer';
 import { WAY } from './progress';
 import { carved } from './runes';
+import { Stray } from './stray';
 import { GL_NOISE, TIME, lensFade } from './textures';
 import { GL_VOID } from './titan';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
@@ -61,7 +62,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | null;
+export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { crack: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   readonly at: THREE.Vector3;
@@ -232,6 +233,8 @@ export class Home {
   private flying: ChassisId = 'interceptor';
   /** The obelisk that plays the tutorial again. */
   readonly primer: Primer;
+  /** The fox on the furthest island, and the hole it leaves in the sky. */
+  readonly stray: Stray;
 
   constructor(
     scene: THREE.Scene,
@@ -248,6 +251,7 @@ export class Home {
     this.buildForge(scene);
     this.primer = new Primer(scene, this.root, world, b => this.stone(b), fx);
     this.posts.push(this.primer.post);
+    this.stray = new Stray(this.root, world, fx, audio, skiff);
   }
 
   /* ---------- building it ---------- */
@@ -491,6 +495,7 @@ export class Home {
     for (const g of this.gongs) this.hang(g);
     this.away = true;
     this.primer.wake();
+    this.stray.wake(won.crack, won.done('foxwood'));
     this.line(skins, won);
   }
   close() {
@@ -499,6 +504,7 @@ export class Home {
     this.world.colliders.splice(0, Infinity, ...this.world.colliders.filter(c => !this.posts.includes(c)));
     this.world.hoops.length = 1;
     this.light(true);
+    this.stray.sleep();
     for (const s of this.stands) this.clear(s);
     for (const g of this.gongs) g.alive = false;
   }
@@ -556,6 +562,7 @@ export class Home {
   /** Checks the portals against a move: its level as you pass through an open one. A shut one is as solid as it looks:
       it reports how far in you are, for the game to push you out. */
   cross(p: THREE.Vector3, out: THREE.Vector3): { enter: LevelId } | { deep: number; first: boolean; at: Door['id'] } | null {
+    if (this.stray.crack.through(p)) return { enter: 'foxwood' };
     for (const d of this.doors) {
       const dx = p.x - d.at.x,
         dz = p.z - d.at.z,
@@ -579,12 +586,13 @@ export class Home {
   }
   /** Where you come out of a world's portal, on your way home, and which way you look. None for a level that has no portal. */
   outOf(id: LevelId) {
+    if (id === 'foxwood') return { x: CRACK.x, y: CRACK.y - 6, z: CRACK.z + 34, yaw: Math.PI, pitch: 0 };
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }
   /** Whether something here would be in the way of a portal, or of the tutorial's obelisk. */
   mouth(p: THREE.Vector3) {
-    return this.primer.near(p) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+    return this.primer.near(p) || this.stray.near(p) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {
@@ -614,6 +622,7 @@ export class Home {
     for (const s of this.stands) if (s.hull) ask(s.at, 0, 24, { ship: s.ship });
     ask(this.hearth, 0, 48, { forge: true });
     ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
+    if (this.stray.crack.open) ask(this.stray.crack.group.position, 0, 90, { crack: true });
     for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
     return best;
   }
@@ -687,6 +696,7 @@ export class Home {
     if (Math.random() < dt * 34 && this.hearth.distanceToSquared(ship) < 120 * 120)
       this.fx.spark(FORGE.x + rand(-1.5, 1.5), FORGE.y + 1, FORGE.z + rand(-1.5, 1.5), rand(-1, 1), rand(4, 10), rand(-1, 1), rand(0.6, 1.3), rand(0.1, 0.24), 3.4, rand(1, 1.9), 0.35, -2, 0.8);
     this.primer.update(dt, ship);
+    this.stray.update(dt, ship, true);
     for (const d of this.doors) d.knock += dt;
   }
 }

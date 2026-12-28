@@ -1879,6 +1879,10 @@ export class GameManager {
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
     this.home.open(this.ship, k => this.locker.of(k), this.progress);
+    this.home.stray.onBreak = () => {
+      this.progress.breakSky();
+      this.rig.shake(0.5);
+    };
     this.home.carve(this.steps());
     this.bay.pickups.clear(p => this.home.mouth(p));
     this.fsm.leave(STATE.PLAYING);
@@ -1922,6 +1926,7 @@ export class GameManager {
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
+    if ('crack' in s) return 'A crack in the sky: fly in after the fox';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;

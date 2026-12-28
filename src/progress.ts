@@ -9,7 +9,10 @@ import type { ChassisId, LevelId, SaveSlot } from './types';
 export const FIRST: ChassisId = 'interceptor';
 /** The levels in the order they open. Beating one wins its ship. A level goes in here once it can be played. One marked `aside` is
     off the way through the worlds: it wins its ship like any other, but opens no portal and has none. */
-export const LEVELS: readonly { id: LevelId; wins: ChassisId; aside?: true }[] = [{ id: 'skyhenge', wins: 'phantom' }];
+export const LEVELS: readonly { id: LevelId; wins: ChassisId; aside?: true }[] = [
+  { id: 'skyhenge', wins: 'phantom' },
+  { id: 'foxwood', wins: 'shard', aside: true },
+];
 /** The worlds, each of which opens the portal to the next. */
 export const WAY = LEVELS.filter(l => !l.aside);
 
@@ -48,6 +51,8 @@ export interface Won {
   readonly beaten: readonly LevelId[];
   /** The fastest full clear of each level, in seconds. A run that was continued has none. */
   readonly times: Times;
+  /** The fox at home has been followed to the end, and the sky is broken where it went. */
+  readonly crack?: boolean;
 }
 // a browser that blocks storage still counts what is won until the page closes
 const held = new Map<SaveSlot, Won>();
@@ -66,7 +71,7 @@ const read = (n: SaveSlot): Won | null => {
     const v = t[id];
     if (isTime(v)) times[id] = v;
   }
-  return { all: d.all === true, first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST, beaten: LEVELS.map(l => l.id).filter(id => Array.isArray(beaten) && beaten.includes(id)), times };
+  return { all: d.all === true, crack: (d as { crack?: unknown }).crack === true, first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST, beaten: LEVELS.map(l => l.id).filter(id => Array.isArray(beaten) && beaten.includes(id)), times };
 };
 /** What a save has won, whether or not it has been opened since levels were first counted. */
 export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
@@ -130,6 +135,14 @@ export class Progress {
   /** Skyhenge is home once the Void Titan has been driven out of it. */
   get home() {
     return this.done('skyhenge');
+  }
+  /** The sky at home is broken, and the way to the fox's wood is open. */
+  get crack() {
+    return this.won.crack === true;
+  }
+  breakSky() {
+    this.won = { ...this.won, crack: true };
+    keep(this.slot, this.won);
   }
   done(id: LevelId) {
     return this.won.beaten.includes(id);

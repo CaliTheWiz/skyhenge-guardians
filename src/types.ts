@@ -573,7 +573,7 @@ export interface Gong {
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
 /** `home` is no run at all: flying free, with no clock and nothing that can hurt you. */
 export type Stage = RunStage | 'home';
-export type LevelId = 'skyhenge';
+export type LevelId = 'skyhenge' | 'foxwood';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */
 export interface RunSave {

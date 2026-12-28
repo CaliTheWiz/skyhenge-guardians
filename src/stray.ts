@@ -1,0 +1,312 @@
+/* SKYHENGE GUARDIANS / stray.ts
+   The fox that lives on the furthest island at home, and the chase it leads you on. Come near and it bows, bolts, and runs: over
+   the grass, and between the islands from leap to leap on nothing. It keeps just ahead of whoever follows and waits when they
+   fall behind, so any ship can stay with it. At the end it breaks the sky and is gone through the hole, which stays. */
+import * as THREE from 'three';
+import { TAU, clamp, damp, lerp, rand, smooth, wrapAngle } from './config';
+import { Crack } from './crack';
+import { FOX_GROUND, fox, foxAct } from './fox';
+import { CRACK, DEN, TRACK } from './layout';
+import { TIME } from './textures';
+import type { AudioEngine } from './audio';
+import type { PlayerSkiff } from './entities';
+import type { Fox } from './fox';
+import type { VFXPool, WorldBuilder } from './world';
+
+const SIZE = 1.5,
+  /** The height of the middle of it over its own feet. */
+  TALL = -FOX_GROUND * SIZE,
+  STEP = 1.5, // metres between two points of its way
+  /** How near you come before it minds you, and before it runs. */
+  SEEN = 110,
+  NEAR = 44,
+  /** Metres it likes to be ahead, and the gap at which it stops to wait. */
+  AHEAD = 44,
+  LOST = 120,
+  FASTEST = 104,
+  GONE = 14, // seconds nobody has been after it before it goes home
+  LEAP = 1.15; // seconds of the last leap, into the sky
+
+type Mood = 'home' | 'bow' | 'run' | 'wait' | 'leap' | 'gone' | 'friend';
+const _a = new THREE.Vector3(),
+  _b = new THREE.Vector3();
+
+export class Stray {
+  readonly pos = new THREE.Vector3();
+  readonly crack: Crack;
+  mood: Mood = 'gone';
+  private readonly root = new THREE.Group();
+  /** Made when it is first wanted. */
+  private fox: Fox | null = null;
+  private readonly act = foxAct();
+  /** Its way: points a step apart, and whether there is ground under each. */
+  private readonly way: { readonly p: THREE.Vector3; readonly firm: boolean }[] = [];
+  /** Where on its way it may stop and wait, in steps. */
+  private readonly stops: number[] = [];
+  private s = 0;
+  private speed = 0;
+  private t = 0;
+  private yaw = 0;
+  private alone = 0;
+  private look = 0;
+  private readonly from = new THREE.Vector3();
+  /** Told once, when the sky breaks. */
+  onBreak: (() => void) | null = null;
+
+  constructor(
+    scene: THREE.Group,
+    private readonly world: WorldBuilder,
+    private readonly fx: VFXPool,
+    private readonly audio: AudioEngine,
+    private readonly skiff: PlayerSkiff,
+  ) {
+    this.crack = new Crack(CRACK.R, [0xffc79a, 0xf6b2b8, 0xc9a4e6]);
+    this.crack.place(CRACK.x, CRACK.y, CRACK.z, CRACK.yaw);
+    scene.add(this.root, this.crack.group);
+    this.root.visible = false;
+    this.plan();
+  }
+  /** Lays its way out over the islands as they are. */
+  private plan() {
+    const { world } = this,
+      top = (x: number, z: number, y: number) => {
+        const g = world.ground(x, z, y + 9);
+        return g > y - 14 ? g : null;
+      },
+      nodes = TRACK.map(([x, z, y]) => new THREE.Vector3(x, y, z)),
+      line = new THREE.CatmullRomCurve3(nodes, false, 'centripetal'),
+      n = Math.round(line.getLength() / STEP),
+      pts = line.getSpacedPoints(n);
+    for (const p of pts) {
+      const g = top(p.x, p.z, p.y);
+      if (g !== null) p.y = g;
+      this.way.push({ p, firm: g !== null });
+    }
+    // it climbs to a rim before it gets there, and leaves one without a step down
+    for (let k = 0; k < 14; k++) for (let i = 1; i < n; i++) if (!this.way[i].firm) this.way[i].p.y = Math.max(this.way[i].p.y, (this.way[i - 1].p.y + this.way[i + 1].p.y) / 2);
+    TRACK.forEach((k, i) => {
+      if (!k[3]) return;
+      let best = 0;
+      this.way.forEach((w, j) => {
+        if (Math.hypot(w.p.x - nodes[i].x, w.p.z - nodes[i].z) < Math.hypot(this.way[best].p.x - nodes[i].x, this.way[best].p.z - nodes[i].z)) best = j;
+      });
+      this.stops.push(best);
+    });
+    this.stops.push(n);
+  }
+  private build() {
+    const { gem, film } = this.skiff;
+    this.fox = fox({ paint: this.skiff.paint, gold: this.skiff.brass, gem, film, glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.4, 1.6) }) });
+    this.fox.hull.dress();
+    this.fox.hull.group.visible = true;
+    this.root.add(this.fox.hull.group);
+    this.root.scale.setScalar(SIZE);
+    this.fox.leap.onStep = push => {
+      this.fox?.print(push ? 1.6 : 1.1);
+      if (push && this.mood === 'run') this.audio.paw(this.pos.x, this.pos.z);
+    };
+  }
+  /** You are home. `broken`: the sky is open already. `won`: its secret is out, and it has stopped running from you. */
+  wake(broken: boolean, won: boolean) {
+    if (!this.fox) this.build();
+    this.crack.open = broken ? 1 : 0;
+    this.mood = won ? 'friend' : broken ? 'gone' : 'home';
+    this.settle();
+  }
+  private settle() {
+    this.s = this.speed = this.t = this.alone = 0;
+    this.pos.set(DEN.x, this.world.ground(DEN.x, DEN.z, DEN.y) + TALL, DEN.z);
+    this.yaw = DEN.yaw;
+    Object.assign(this.act, foxAct());
+  }
+  sleep() {
+    this.root.visible = false;
+    this.crack.update(0, false);
+  }
+  /** Whether something here would be in the way of it, or of the hole. */
+  near(p: THREE.Vector3) {
+    return Math.hypot(p.x - DEN.x, p.z - DEN.z) < 26 || this.crack.group.position.distanceTo(p) < 34;
+  }
+  private at(s: number, out: THREE.Vector3) {
+    const i = clamp(s, 0, this.way.length - 1.001),
+      j = Math.floor(i);
+    return out.lerpVectors(this.way[j].p, this.way[j + 1].p, i - j);
+  }
+
+  update(dt: number, ship: THREE.Vector3, on: boolean) {
+    const { crack, act } = this,
+      out = this.mood === 'gone';
+    this.root.visible = on && !out;
+    crack.update(dt, on && (crack.open > 0 || out));
+    if (!on || out || !this.fox || !dt) return;
+    const { pos, fox: f } = this,
+      gap = pos.distanceTo(ship),
+      t = (this.t += dt);
+    act.gait = act.rate = act.sit = act.bow = act.shake = act.crouch = act.air = act.climb = act.long = act.tuck = act.hop = act.flip = act.spin = act.over = 0;
+    act.lookX = act.lookY = act.ears = 0;
+    act.tail = 'low';
+    act.loose = 0.12;
+    let head = this.yaw;
+    const eye = Math.atan2(-(ship.x - pos.x), -(ship.z - pos.z)),
+      watch = () => {
+        act.lookX = clamp(wrapAngle(eye - this.yaw), -1.2, 1.2);
+        act.lookY = clamp((ship.y - pos.y) / Math.max(20, gap), -0.4, 0.5);
+      };
+    if (this.mood === 'home' || this.mood === 'friend') {
+      const seen = gap < SEEN;
+      head = this.idle(t, seen, dt);
+      if (seen) {
+        watch();
+        act.sit *= gap > 70 || this.mood === 'friend' ? 1 : 0;
+        if (Math.abs(wrapAngle(eye - this.yaw)) > 1.1 && !act.gait) head = eye;
+      }
+      if (this.mood === 'home' && gap < NEAR) this.go('bow');
+    } else if (this.mood === 'bow') {
+      // come and play: down on its elbows with its tails up, and off
+      watch();
+      head = this.t < 0.75 ? eye : this.aheadYaw();
+      act.bow = this.t < 0.7 ? 1 : 0;
+      act.crouch = this.t > 0.7 ? 1 : 0;
+      act.tail = 'fan';
+      if (this.t > 0.95) this.go('run');
+    } else if (this.mood === 'run') head = this.run(dt, gap);
+    else if (this.mood === 'wait') {
+      // it has stopped to see where you are, tails up where they can be found
+      this.speed = 0;
+      watch();
+      head = Math.abs(wrapAngle(eye - this.yaw)) > 0.6 ? eye : this.yaw;
+      act.sit = this.t > 1.6 ? 1 : 0;
+      act.tail = 'fan';
+      this.alone = gap > 230 ? this.alone + dt : 0;
+      if (gap < 62 || (gap < 95 && !this.last)) this.go(this.last ? 'leap' : 'run');
+      else if (this.alone > GONE && Math.hypot(ship.x - DEN.x, ship.z - DEN.z) > 120) {
+        this.mood = 'home';
+        this.settle();
+      }
+    } else head = this.jump();
+    this.yaw += clamp(wrapAngle(head - this.yaw), -7 * dt, 7 * dt) * (this.mood === 'run' ? 1 : 0.6);
+    this.root.position.copy(pos);
+    this.root.rotation.y = this.yaw;
+    // lit like the ships on their stands, whatever is being flown
+    f.act(dt, TIME.value, act);
+    this.trail(dt, gap);
+  }
+  private go(mood: Mood) {
+    this.mood = mood;
+    this.t = 0;
+    this.alone = 0;
+    if (mood === 'bow') this.audio.yip(this.pos.x, this.pos.z);
+    if (mood === 'leap') {
+      this.from.copy(this.pos);
+      this.audio.yip(this.pos.x, this.pos.z);
+    }
+  }
+  /** What it does with nobody there: walks about, sits, looks round, stretches. Returns the way it would face. */
+  private idle(t: number, seen: boolean, dt: number) {
+    const { act, pos } = this,
+      c = t % 34,
+      // twice round a ring of grass, with a stop at either end
+      walking = !seen && ((c > 9 && c < 15) || (c > 25 && c < 31));
+    if (dt && Math.random() < dt * 0.6) this.look = Math.random() < 0.3 ? 0 : rand(-0.9, 0.9);
+    act.lookX = walking ? 0 : this.look;
+    if (walking) {
+      const a = Math.atan2(pos.x - DEN.x, pos.z - (DEN.z + DEN.r)) + 0.12,
+        x = DEN.x + Math.sin(a) * DEN.r,
+        z = DEN.z + DEN.r + Math.cos(a) * DEN.r,
+        d = Math.hypot(x - pos.x, z - pos.z) || 1,
+        v = 5.4;
+      pos.x += ((x - pos.x) / d) * v * dt;
+      pos.z += ((z - pos.z) / d) * v * dt;
+      pos.y = damp(pos.y, this.world.ground(pos.x, pos.z, pos.y + 6) + TALL, 12, dt);
+      act.gait = 1;
+      act.rate = 0.95;
+      return Math.atan2(-(x - pos.x), -(z - pos.z));
+    }
+    act.sit = c < 8 || (c > 18 && c < 24) ? 1 : 0;
+    act.bow = c > 15.6 && c < 17.4 ? 1 : 0;
+    act.shake = c > 31.4 && c < 32.3 ? 1 : 0;
+    act.tail = act.sit ? (seen ? 'fan' : 'curl') : act.bow ? 'strike' : 'fan';
+    return this.yaw;
+  }
+  private get last() {
+    return this.s >= this.way.length - 3;
+  }
+  private aheadYaw() {
+    this.at(this.s, _a);
+    this.at(this.s + 6, _b).sub(_a);
+    return Math.atan2(-_b.x, -_b.z);
+  }
+  private run(dt: number, gap: number) {
+    const { act, fox: f, pos } = this,
+      want = gap < AHEAD ? lerp(FASTEST, 66, smooth(12, AHEAD, gap)) : lerp(66, 30, smooth(AHEAD, LOST, gap));
+    this.speed = damp(this.speed, want, this.speed > want ? 1.6 : 4, dt);
+    const was = this.s;
+    this.s += (this.speed * dt) / STEP;
+    // it only stops where there is somewhere to stop
+    const stop = this.stops.find(k => k > was && k <= this.s);
+    if (stop !== undefined && (stop >= this.way.length - 3 || gap > 85)) {
+      this.s = stop;
+      this.go('wait');
+    }
+    this.at(this.s, _a);
+    const firm = this.way[Math.min(this.way.length - 1, Math.floor(this.s))].firm;
+    act.ears = 0.8;
+    if (f && (!firm || f.leap.t > 0)) f.leap.run(dt, act, 1.35, 1.7);
+    else {
+      act.gait = 3;
+      act.rate = 1.9 + this.speed / 90;
+      act.tail = 'stream';
+      if (f) f.leap.t = -0.02;
+    }
+    pos.set(_a.x, _a.y + TALL, _a.z);
+    const y = this.at(this.s + 4, _b).y - _a.y;
+    act.climb = clamp(act.climb + y / 9, -1.3, 1.3);
+    return this.aheadYaw();
+  }
+  /** The last leap: up in one great arc, and through. */
+  private jump() {
+    const { act, pos, from } = this,
+      u = clamp(this.t / LEAP, 0, 1),
+      { x, y, z } = this.crack.group.position,
+      arc = 9 * 4 * u * (1 - u);
+    pos.set(lerp(from.x, x, u), lerp(from.y, y, u) + arc, lerp(from.z, z, u));
+    act.air = 1;
+    act.climb = lerp(1, -0.3, u);
+    act.long = 1;
+    act.tail = 'brush';
+    act.ears = 1;
+    if (u > 0.72 && !this.crack.open) this.shatter();
+    if (this.crack.open) this.crack.update(0, true);
+    if (u >= 1) this.mood = 'gone';
+    return Math.atan2(-(x - from.x), -(z - from.z));
+  }
+  private shatter() {
+    const { fx } = this,
+      { x, y, z } = this.crack.group.position,
+      a = this.crack.group.rotation.y;
+    this.crack.open = 0.001;
+    this.audio.skyBreak(x, z);
+    fx.flash(x, y, z, 30, 0.5, 1.6, 1.4, 2.2);
+    for (const k of [1, 1.6]) fx.shock(x, y, z, CRACK.R * 1.5 * k, 0.6 * k, 1.5, 1.2, 2, false);
+    for (let i = 0; i < 70; i++) {
+      const w = rand(TAU),
+        r = rand(0.2, 1) * CRACK.R,
+        c = Math.cos(w) * r;
+      fx.spark(x + c * Math.cos(a), y + Math.sin(w) * r, z - c * Math.sin(a), Math.cos(w) * rand(8, 34) + Math.sin(a) * rand(4, 26), Math.sin(w) * rand(8, 34), Math.cos(a) * rand(4, 26), rand(0.6, 1.8), rand(0.14, 0.4), 1.8, 1.5, 2.6, 4, 1.2);
+    }
+    this.onBreak?.();
+  }
+  /** Light left hanging behind its tails, the thing to follow. */
+  private trail(dt: number, gap: number) {
+    if (!this.fox || gap > 420) return;
+    const quick = this.mood === 'run' || this.mood === 'leap',
+      many = quick ? 90 : 7;
+    this.root.updateMatrixWorld(true);
+    for (let n = many * dt + Math.random(); n >= 1; n--) {
+      const k = Math.floor(Math.random() * 9);
+      this.fox.tip(k, _a);
+      const h = k / 8;
+      this.fx.spark(_a.x, _a.y, _a.z, rand(-1.2, 1.2), rand(-0.6, 1.4), rand(-1.2, 1.2), quick ? rand(1.4, 2.8) : rand(0.6, 1.3), quick ? rand(0.16, 0.34) : 0.12, lerp(0.3, 2.6, h), lerp(1.9, 0.5, h), 2.4, 0, 1);
+    }
+  }
+}

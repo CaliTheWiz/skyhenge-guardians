@@ -1301,6 +1301,28 @@ export class AudioEngine {
   rustle() {
     if (this.ctx) this.hiss('bandpass', 3800, 1500, 0.28, 0.2, 0.7);
   }
+  /** A fox, once: two short notes, high to low, from where it is. */
+  yip(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('triangle', 760, 470, 0.13, 0.12 * vol, { attack: 0.012, wet, pan });
+    this.tone('triangle', 900, 430, 0.2, 0.13 * vol, { attack: 0.012, at: 0.17, wet, pan });
+  }
+  /** A paw lands on nothing: glass, touched. */
+  paw(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = [523, 587, 698, 784, 880][Math.floor(Math.random() * 5)];
+    this.tone('sine', f, f * 0.995, 0.5, 0.045 * vol, { attack: 0.008, wet, pan });
+  }
+  /** The sky gives way. */
+  skyBreak(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 120, 38, 1.3, 0.34 * vol, { attack: 0.01, wet, pan });
+    this.hiss('lowpass', 2600, 180, 1.1, 0.3 * vol, 0.7, wet, pan);
+    for (let i = 0; i < 9; i++) this.tone('sine', 1500 - i * 110, 1420 - i * 110, 0.5, 0.03 * vol, { at: 0.05 + i * 0.06 + Math.random() * 0.03, wet, pan });
+  }
   chime(step: number) {
     if (!this.ctx) return;
     const scale = [0, 2, 4, 7, 9],
