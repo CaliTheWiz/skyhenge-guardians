@@ -46,7 +46,7 @@ import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WOOD, riverA } from './layout';
+import { BERTH, CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WOOD, riverA } from './layout';
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
@@ -290,8 +290,8 @@ export class CameraRig {
     if (g.phase === STATE.TITLE) {
       o = 1;
       R = g.stand.room(this.stage, g.H);
-      // a banner stands 20 m off at one end of the sway, so from further back the lens stops short of it
-      ang = this.titleAng = lerp(0.18, lerp(1.02, 0.78, smooth(15, 19, R)), 0.5 + 0.5 * Math.sin(t * 0.16));
+      // the ship is berthed askew, so that it shows its side while the volcano stays behind it. A narrow screen sways less, or it would lose it
+      ang = this.titleAng = BERTH.sway * lerp(0.6, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + rdt / this.swoop);
@@ -522,6 +522,8 @@ export class GameManager {
   bombGap = 0;
   charges = 0;
   bombBuffer = 0;
+  /** The bomb is being aimed: it goes when the button is let go. */
+  bombHeld = false;
   greeted = false;
   /** What is hitting things right now came out of a bomb. */
   private bombing = false;
@@ -651,6 +653,7 @@ export class GameManager {
     r.toneMapping = THREE.NeutralToneMapping; // keeps colours rich right up to white, where the filmic curve washed them out
     r.toneMappingExposure = 0.94;
     r.info.autoReset = false;
+    r.debug.checkShaderErrors = DEBUG; // asking after every shader makes the page wait for each, and the build has nowhere to say what is wrong
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 1800);
     this.rig = new CameraRig(this.camera, this);
@@ -927,6 +930,7 @@ export class GameManager {
     this.setGraphics(this.graphics);
     this.touchModeChanged();
     this.pick(this.ship, true);
+    this.berth();
     this.slow = this.ema = this.last = 0;
     this.frame = this.frame.bind(this);
   }
@@ -936,7 +940,7 @@ export class GameManager {
     const r = this.renderer;
     r.setRenderTarget(this.composer.renderTarget2); // shaders built for the screen itself would all have to be built again for this
     r.compile(this.scene, this.camera);
-    r.setRenderTarget(null);
+    this.others();
     const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
     for (;;) {
       const done = list.filter(p => p.isReady?.() ?? true).length;
@@ -949,6 +953,36 @@ export class GameManager {
     this.last = performance.now();
     this.primed = true;
     if (!DEBUG) this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Starts on the shaders that no material in the scene asks for by itself: what things look like to the sun, for their shadows, and the steps between
+      the picture and the screen. Left to `warm`, they would be built one after the other with everything waiting. */
+  private others() {
+    const r = this.renderer,
+      sheet = new THREE.PlaneGeometry().deleteAttribute('normal'), // the passes' own has none either, and a shader is built for what is there
+      facing = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }, // the sides three.js casts shadows with
+      flats = new Map<THREE.Side, THREE.MeshDepthMaterial>(),
+      crowd = new THREE.Group(),
+      back: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    this.scene.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow || o.customDepthMaterial || Array.isArray(o.material)) return;
+      const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>,
+        side = mesh.material.shadowSide ?? facing[mesh.material.side];
+      let flat = flats.get(side);
+      if (!flat) flats.set(side, (flat = new THREE.MeshDepthMaterial({ side })));
+      back.push([mesh, mesh.material]);
+      mesh.material = flat;
+      crowd.children.push(mesh); // only listed: it stays where it is in the scene
+    });
+    const { fog } = this.scene;
+    this.scene.fog = null; // there is none in a shadow
+    r.compile(crowd, this.camera, this.scene);
+    this.scene.fog = fog;
+    for (const [mesh, was] of back) mesh.material = was;
+    crowd.children.length = 0;
+    for (const m of [...this.shafts.inks, ...this.bloom.inks]) r.compile(new THREE.Mesh(sheet, m), this.camera);
+    r.setRenderTarget(null);
+    r.compile(new THREE.Mesh(sheet, this.grade.material), this.camera); // the last step, and the only one that draws on the screen itself
   }
 
   /* ---- lifecycle ---- */
@@ -1317,7 +1351,7 @@ export class GameManager {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
-      if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.code === 'KeyF') this.holdBomb();
       if (e.code === 'KeyT') this.faceNext();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
@@ -1330,6 +1364,7 @@ export class GameManager {
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
+      if (e.code === 'KeyF') this.letBombGo();
     });
     // browsers only start audio inside a real gesture, and which event counts differs between iOS and Android: listen to all until one works
     const gestures: (keyof WindowEventMap)[] = ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click', 'keydown'],
@@ -1352,7 +1387,7 @@ export class GameManager {
       if (!this.fsm.inControl || inside(e, 'button')) return;
       this.holdMouse();
       if (e.button === 0) this.mouse = true;
-      if (e.button === 2) this.bombBuffer = INPUT_BUFFER.bomb;
+      if (e.button === 2) this.holdBomb();
     });
     this.listenTo(window, 'mousemove', e => {
       this.cursor.x = (e.clientX / this.W) * 2 - 1;
@@ -1378,6 +1413,7 @@ export class GameManager {
     });
     this.listenTo(window, 'mouseup', e => {
       if (e.button === 0) this.mouse = false;
+      if (e.button === 2) this.letBombGo();
     });
     this.listenTo(window, 'contextmenu', e => {
       if (e.target === this.canvas || this.fsm.inControl) e.preventDefault(); // the right button is the bomb
@@ -1676,8 +1712,25 @@ export class GameManager {
     }
     if (this.audio.ctx) this.audio.shield(0.6);
   }
+  /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of the volcano. */
+  private berth() {
+    this.world.calm(true);
+    this.dwell();
+    this.crystals.clear(CRYSTALS.map((_, i) => i));
+    this.bay.pickups.clear(() => true);
+    this.skiff.reset(BERTH.x, BERTH.z, (this.inp.yaw = BERTH.yaw));
+    this.skiff.pos.y = this.skiff.mark.y = BERTH.y;
+    this.skiff.settle();
+  }
+  /** The home of the save in use, if it has won one, with the Dragon it set free. */
+  private dwell() {
+    this.home.show(this.progress);
+    if (!this.home.seen) this.keeper.reset();
+    else if (!this.keeper.settled) this.keeper.settle();
+  }
   toTitle() {
     this.reset();
+    this.berth();
     this.rig.blend = 1;
     this.belowSigns();
     this.fsm.leave(STATE.TITLE);
@@ -1742,10 +1795,13 @@ export class GameManager {
     this.shop = new Workshop(n);
     this.locker = new SkinLocker(this.progress.all);
     this.pick(saveCard(n).ship ?? 'interceptor', true);
+    if (this.phase === STATE.TITLE) this.dwell();
   }
 
-  reset() {
+  /** `stay`: the Dragon goes on with its day. */
+  reset(stay = false) {
     this.home.close();
+    this.world.calm(false);
     this.skiff.whole = false;
     this.going = this.drill = null;
     this.drillT = 0;
@@ -1753,7 +1809,7 @@ export class GameManager {
     this.won = null;
     document.body.classList.remove('home');
     this.warden.reset();
-    this.keeper.reset();
+    if (!stay) this.keeper.reset();
     this.tunnel.end();
     this.world.wood?.end();
     this.fox?.end();
@@ -1807,6 +1863,7 @@ export class GameManager {
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
     this.bombT = this.bombGap = this.bombBuffer = 0;
+    this.bombHeld = false;
     this.charges = 0;
     for (const c of this.world.colliders) c.nm = 0;
     this.crystals.reset();
@@ -1936,7 +1993,7 @@ export class GameManager {
       out = fresh || this.stage === 'home' || this.level === 'skyhenge' ? null : this.home.outOf(this.level);
     this.audio.unlock();
     this.audio.suspend(false);
-    this.reset();
+    this.reset(fresh && this.keeper.settled);
     if (!this.progress.has(this.ship)) this.pick(FIRST, true);
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
     this.checkpoint = null;
@@ -1944,7 +2001,7 @@ export class GameManager {
     this.world.airways?.set(true, DRAFT.low); // it stays open, as you left it, and what rises stops short of the way to the portals
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
-    this.keeper.settle();
+    if (!this.keeper.settled) this.keeper.settle();
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2047,11 +2104,12 @@ export class GameManager {
     // under the clouds there are no portals to name, only the ways back up
     const { pos } = this.skiff,
       crater = Math.hypot(pos.x - DRAFT.x, pos.z - DRAFT.z);
-    if (this.keeper.settled && pos.y < CFG.seaY && this.keeper.pos.distanceTo(pos) < 85) return 'The Sky Dragon lives here now';
+    const by = this.keeper.settled && this.keeper.pos.distanceTo(pos) < 85 && pos.y < CFG.seaY === this.keeper.pos.y < CFG.seaY ? this.keeper.news : '';
+    if (by && pos.y < CFG.seaY) return by;
     if (pos.y < CFG.seaY) return this.world.peak.inside(pos.x, pos.y, pos.z, 6) < 0 && this.world.airways?.near(pos, 70) ? 'The volcano: fly in and it carries you up' : this.world.chimneys?.near(pos, 60) ? 'A vent: fly over it and it lifts you' : '';
     if (crater < 50 && pos.y < 60 && this.rig.aim.y < -0.45) return 'The volcano: dive in to go down to the lava';
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
-    if (!s) return '';
+    if (!s) return by;
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('mirror' in s) return 'Fly through the mirror to let the fox out';
     if ('crack' in s) return 'A crack in the sky: fly in after the fox';
@@ -2250,7 +2308,7 @@ export class GameManager {
     getEl('quit').textContent = c ? 'Save and quit' : 'Main menu';
     this.audio.suspend(true);
     this.keys.clear();
-    this.mouse = false;
+    this.mouse = this.bombHeld = false;
     getEl('resume').focus({ preventScroll: true });
   }
   resume() {
@@ -3984,6 +4042,15 @@ export class GameManager {
     this.rig.shake(0.05 + k * 0.16);
     this.audio.lance(k);
   }
+  /** The bomb button went down, on any controls. Nothing leaves the ship yet: until it comes up the player can turn the view. */
+  holdBomb() {
+    this.bombHeld = this.fsm.inControl;
+  }
+  /** And came up again, which throws it. A press that a pause or a restart came between is forgotten. */
+  letBombGo() {
+    if (this.bombHeld && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
+    this.bombHeld = false;
+  }
   /* energy bomb: free on a cooldown. A throw takes every stored charge with it, each making it bigger, and with a charge in
      store there is no need to wait */
   bomb() {
@@ -4821,7 +4888,7 @@ export class GameManager {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
       this.inp.boost = false;
-      this.inp.fire = false;
+      this.inp.fire = this.bombHeld = false;
       this.inp.throttle = alive ? 1 : 0;
     }
     if (playing) {
@@ -4988,6 +5055,7 @@ export class GameManager {
       this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
+    else if (this.home.seen) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
       if (s.hull <= 0) this.lose('hull');
@@ -5166,6 +5234,10 @@ export class GameManager {
       },
       br: (v: boolean) => {
         for (const e of bombs) e.classList.toggle('ready', v);
+      },
+      ba: (v: boolean) => {
+        el.ret.classList.toggle('bombing', v);
+        bombs[0].classList.toggle('down', v); // the thumb button lights up by itself
       },
       gl: (v: number) => {
         const n = v % 100,
@@ -5437,7 +5509,9 @@ export class GameManager {
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.st.trickCool) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
-        set('br', self.bombT <= 0 || self.charges > 0);
+        const ready = self.bombT <= 0 || self.charges > 0;
+        set('br', ready);
+        set('ba', self.bombHeld && ready && self.tunnel.may('bomb'));
         set('fl', self.flow);
         set('ov', self.over);
         set('fm', self.flow >= CFG.flowMax ? 40 : Math.round((self.flowPts % 1) * 40));

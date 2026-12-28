@@ -285,10 +285,10 @@ const above = (g: THREE.BufferGeometry, y0: number) => hew(g, (_x, y) => +(y > y
 /** Cuts a piece of scenery up by which block the middle of each face is in. */
 function hew(g: THREE.BufferGeometry, block: (x: number, y: number, z: number) => number | string) {
   const cells = new Map<number | string, number[]>(),
-    p = g.attributes.position;
-  for (let i = 0; i < p.count; i += 3) {
-    const at = (k: 'getX' | 'getY' | 'getZ') => (p[k](i) + p[k](i + 1) + p[k](i + 2)) / 3,
-      key = block(at('getX'), at('getY'), at('getZ')),
+    { count, array: p } = g.attributes.position;
+  for (let i = 0; i < count; i += 3) {
+    const q = i * 3,
+      key = block((p[q] + p[q + 3] + p[q + 6]) / 3, (p[q + 1] + p[q + 4] + p[q + 7]) / 3, (p[q + 2] + p[q + 5] + p[q + 8]) / 3),
       list = cells.get(key);
     if (list) list.push(i);
     else cells.set(key, [i]);
@@ -299,7 +299,9 @@ function hew(g: THREE.BufferGeometry, block: (x: number, y: number, z: number) =
       const w = a.itemSize * 3,
         from = a.array,
         to = new (from.constructor as Float32ArrayConstructor)(list.length * w);
-      list.forEach((i, j) => to.set(from.subarray(i * a.itemSize, i * a.itemSize + w), j * w));
+      list.forEach((i, j) => {
+        for (let k = 0; k < w; k++) to[j * w + k] = from[i * a.itemSize + k];
+      });
       piece.setAttribute(k, new THREE.BufferAttribute(to, a.itemSize, a.normalized));
     }
     return piece;
@@ -966,15 +968,17 @@ export class WorldBuilder {
       for (let i = 0; i < n; i++) {
         const x = (i / (n - 1) - 0.5) * size,
           z = (j / (n - 1) - 0.5) * size + CFG.middle;
+        const ragged = (fbm(x * 0.05 + 11, z * 0.05 + 2) - 0.5) * 16,
+          shore = (fbm(x * 0.09, z * 0.09 + 3) - 0.5) * 9;
         let open = 1;
-        for (const s of shelves) open = Math.min(open, smooth(s.R * 0.84, s.R * 1.04, len(x - s.x, z - s.z) + (fbm(x * 0.05 + 11, z * 0.05 + 2) - 0.5) * 16));
+        for (const s of shelves) open = Math.min(open, smooth(s.R * 0.84, s.R * 1.04, len(x - s.x, z - s.z) + ragged));
         let h = bed + (fbm(x * 0.013 + 5, z * 0.013) - 0.5) * 30 + (fbm(x * 0.05 + 7, z * 0.05) - 0.5) * 9;
         h = lerp(h, Math.round(h / 7) * 7, lerp(0.6, 0.82, open));
         const a = Math.abs(x - riverA(z)) * 0.9,
           b = Math.abs(z - riverB(x)) * 0.9,
           out = len(x, z - CFG.middle);
         h = lerp(h, river, Math.max(smooth(34, 13, a), smooth(30, 11, b), open));
-        for (const [ix, iz, r] of ISLETS) h = lerp(h, CFG.lavaY + 4, smooth(r + 7, r - 2, len(x - ix, z - iz) + (fbm(x * 0.09, z * 0.09 + 3) - 0.5) * 9));
+        for (const [ix, iz, r] of ISLETS) h = lerp(h, CFG.lavaY + 4, smooth(r + 7, r - 2, len(x - ix, z - iz) + shore));
         for (const l of this.lanes) h = lerp(h, l[3], this.inLane(l, x, z));
         const r = out + (fbm(x * 0.02, z * 0.02 + 8) - 0.5) * 90;
         h = Math.min(lerp(h, rim, smooth(CFG.bounds - 25, CFG.bounds + 85, r)), rim);

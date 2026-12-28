@@ -34,7 +34,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
 | `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
-| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
+| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | All seven ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
@@ -126,7 +126,7 @@ thumb slides. BOOST aims the same way, and a quick tap does the ship's special m
 without shooting, and a small faint stick waits there, in the gap above FIRE, because nothing else showed a new player that
 the right thumb steers the view. It is the same stick that follows the thumb, so there is never a second one. It has no word
 on it, and it stays dimmer than everything that can be pressed. The cost is that one thumb can't hold FIRE and BOOST
-together. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
+together. BOMB is aimed the same way, by sliding the finger that holds it. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
 Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks every ship, picking each
@@ -221,7 +221,9 @@ told is out in about a minute and a half.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
   in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
   same jars, shell, charge, rings and vent as in the canyon, made by the same code, so what is learnt here is true there.
-- **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys.
+- **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys. Two are longer: the rings' says what
+  a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
+  up for five seconds even when the crystal is gone in one, or nobody could read it.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
   never drops under 42% inside. A lesson counts as learnt after 14 to 40 seconds (`wait`) and gives way by itself, the chimney's air
   carries every ship up, and after 14 seconds of getting no further the view is brought round to what is next.
@@ -292,7 +294,7 @@ told is out in about a minute and a half.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
-- **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
+- **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
   Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
@@ -527,9 +529,17 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   stops just over its edge (`DRAFT.low`), because the way from where you come in to the first portal runs right over it.
 - **There is always a way back up from the lava at home**: the door, and any vent. Nothing down there is out to get you, and the line at the top of the screen
   names what you are next to.
-- **The freed Dragon lives down there at home** (`settle` in `src/keeper.ts`), so that there is somebody to visit. It looks out from a tall
-  roost and sleeps on a broad one, by turns, and wakes and watches you when you come near. It uses the flights and landings of the fight, without a
-  single attack. On a tall roost it never lies down: its paws would hang through the edge.
+- **The freed Dragon has a day of its own at home** (`settle` in `src/keeper.ts`, its errands and ways in `src/dragonday.ts`). It was chained for the whole of the
+  run, so what it does with its freedom is the thanks for it. `DAY` is the order: it goes round the islands, sees to something, rests on one of them, dives
+  through the clouds, bathes in the lava, sleeps on a broad roost, keeps watch from a tall one and comes back up. One day is five to eight minutes.
+  - **It touches the place**: it feeds the volcano with light and the fire flares, sends light into a portal and the sheet ripples, sets the gongs
+    ringing with its wings, and looks over your ships. Which comes next is drawn, never the same one twice running.
+  - **It answers you.** Come up to it while it goes round and it flies ahead of you, on the inside of a long bend, where it can be seen. It rolls when you do and goes round you
+    when you stop. After a while it goes its own way. Asleep, it wakes and watches you.
+  - Every way is settled before it sets off, as in the fight, and `DragonDay.room` keeps it off the rock, the rings and the ships. What it sees to it hangs beside, never in front of,
+    so no portal is shut in.
+  - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off the way to the first portal.
+  - On a tall roost it never lies down: its paws would hang through the edge.
 - **The rim is broken at the front and at the back.** Through the front you look in from where a run and home begin. The Sun Gate stands in
   the break at the back: straight ahead from there with nothing in front of it, and far enough from the crater that nobody who
   rides the vent up comes out into a portal.
@@ -1008,6 +1018,11 @@ materials and the shapes they share.
   size, which meant holding a key down; now there is a reason to save up. With none stored the bomb is the old one, free on
   its cooldown. With any stored there is no wait. What a charge adds is `bombWider` and `bombHarder` in `src/config.ts`: at five,
   1.6 times the size and reach and 3.5 times the force. Five single bombs used to add up to more, but had to be aimed five times.
+- **A bomb goes when its button is let go, not when it is pressed**, on every kind of controls, so there is time to line it up. This matters
+  most on a phone, where the thumb has to leave the aiming stick to reach BOMB; sliding on BOMB now turns the view as FIRE does. A
+  quick tap still throws at once. While it is held and there is a bomb to throw, the dot in the crosshair opens into a ring. Whether one
+  is ready counts at the moment of letting go, so it can be held while the next one comes back. A pause, or the phone taking the finger
+  away for something of its own, forgets it: nothing may go off that nobody let go of. All of them go through `holdBomb` and `letBombGo`.
 - **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
 
   | Bomb | Each charge adds |
@@ -1199,8 +1214,16 @@ materials and the shapes they share.
     phone when they were side on. Until then the menu looks as it always did.
   - The line of text that says it can be turned goes for good after the first proper turn. It is the only thing this adds to
     the screen, because on a phone the menu is meant to show the scene.
-  - A banner stands 20 m from the ship at one end of the camera's slow sway. From further back than that the sway stops
-    short of it.
+- **Behind the start menu is home** (`berth` in `src/main.ts`, `BERTH` in `src/layout.ts`). The menu shows the place the game is about, as it
+  is now, so it needs no picture of its own to be kept up to date.
+  - The ship hangs just where you come home to, with the volcano behind it, so Continue goes on from the very same view. It hangs askew,
+    because straight on from behind the wings hide the hull.
+  - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
+    has to see past it to a portal.
+  - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees none, so the menu gives away nothing of what is to come,
+    and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
+  - The Dragon that save set free goes about its day behind the menu, and goes on with it when you fly home from there.
+  - The view sways slowly to both sides of the volcano, and less on a narrow screen, where it would leave the picture.
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
 
@@ -1238,6 +1261,13 @@ A see-through ship that flies a past win again, to race against (`src/ghost.ts`)
   and broke home screen icons. `public/sw.js` also falls back to its saved copy when the host answers with an error.
 - **Shaders can be built twice.** `prepare()` compiles them for the off-screen target the game draws into. Compiling for the
   screen as well nearly doubled the work (140 instead of 78). The `play` test prints the count.
+- **A shader left for the first draw makes everything wait.** The browser builds shaders side by side while the loading bar runs, but one that nothing asked for by
+  then is built alone, with the page standing still. `others()` in `src/main.ts` asks for the ones no material in the scene brings along: shadows, the sun shafts and
+  the glow. A new pass should be added to it.
+- **To make loading quicker, look at what is worked out twice.** The volcano had made it a tenth slower. What won that back: noise that keeps the
+  random numbers on its whole points (`noise2`), surfaces painted a whole tile at a time (`octaves` in `src/textures.ts`), and paths that ask for the ground only where something is
+  near. Such a change must leave every shape as it was: compare the vertices of the whole scene before and after, since one number off moves things.
+  Sending off the shaders while the ships were still being made was tried and gained nothing.
 - **The loading screen can hide things.** It once covered error messages and swallowed taps while it faded. `#fail` must sit on
   top of it, and it must let taps through.
 - **iPhone height is smaller than it looks.** Sideways in Safari leaves about 330 px, and the notch takes 59 px off each side.

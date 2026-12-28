@@ -43,6 +43,8 @@ export class PadController {
   /** Buttons that are down, that went down since the last look, and that a menu has already used up. */
   private down = new Set<number>();
   private hit = new Set<number>();
+  /** Buttons that were let go since the last look. */
+  private gone = new Set<number>();
   private readonly spent = new Set<number>();
   /** The player has gone to another window, so nothing pressed is meant for the game. */
   private away = false;
@@ -78,6 +80,7 @@ export class PadController {
       if (i === B.lt || i === B.rt ? b.value > PAD.trigger : b.pressed) down.add(i);
     });
     this.hit = new Set([...down].filter(i => !this.down.has(i)));
+    this.gone = new Set([...this.down].filter(i => !down.has(i) && !this.spent.has(i)));
     this.down = down;
     for (const i of this.spent) if (!down.has(i)) this.spent.delete(i);
     this.stick(this.fly, p.axes[0], p.axes[1]);
@@ -94,6 +97,7 @@ export class PadController {
       this.again = 0;
     }
     if (this.away) return this.use();
+    if (this.gone.has(B.rb)) g.letBombGo(); // even if a nudged mouse has just taken over
     const flying = g.fsm.inControl,
       stirred = this.hit.size > 0 || this.held(B.rt) || this.held(B.lt) || Math.max(this.fly.length(), this.aim.length()) > PAD.wake;
     if (stirred && !this.on) {
@@ -190,7 +194,7 @@ export class PadController {
     const g = this.game,
       hit = (i: number) => this.hit.has(i);
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
-    if (hit(B.rb)) g.bombBuffer = INPUT_BUFFER.bomb;
+    if (hit(B.rb)) g.holdBomb();
     if (hit(B.y) || hit(B.rs)) g.faceNext();
     if (hit(B.menu)) {
       this.use();

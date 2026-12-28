@@ -809,6 +809,19 @@ export const hash2 = (x: number, y: number) => {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
+/** The random numbers noise2 has on its whole points, as it asks for each of them again and again. Every place in the table remembers
+    which point it holds, and gives way to the next one that belongs there. */
+const HELD = 128,
+  heldX = new Float64Array(HELD * HELD).fill(NaN),
+  heldY = new Float64Array(HELD * HELD),
+  held = new Float64Array(HELD * HELD);
+const knot = (ix: number, iy: number) => {
+  const k = (iy & (HELD - 1)) * HELD + (ix & (HELD - 1));
+  if (heldX[k] === ix && heldY[k] === iy) return held[k];
+  heldX[k] = ix;
+  heldY[k] = iy;
+  return (held[k] = hash2(ix, iy));
+};
 export const noise2 = (x: number, y: number) => {
   const ix = Math.floor(x),
     iy = Math.floor(y),
@@ -816,7 +829,7 @@ export const noise2 = (x: number, y: number) => {
     fy = y - iy,
     u = fx * fx * (3 - 2 * fx),
     v = fy * fy * (3 - 2 * fy);
-  return lerp(lerp(hash2(ix, iy), hash2(ix + 1, iy), u), lerp(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), u), v);
+  return lerp(lerp(knot(ix, iy), knot(ix + 1, iy), u), lerp(knot(ix, iy + 1), knot(ix + 1, iy + 1), u), v);
 };
 export const fbm = (x: number, y: number) =>
   noise2(x, y) * 0.57 + noise2(x * 2.1 + 7, y * 2.1 + 3) * 0.29 + noise2(x * 4.3 + 1, y * 4.3 + 9) * 0.14;
