@@ -39,7 +39,8 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 | --- | --- |
 | Left stick, right stick | Fly, aim |
 | RT, LT | Fire, boost |
-| RB, LB | Your ship's bomb, your ship's move |
+| RB | Your ship's bomb: hold to aim, let go to throw |
+| LB | Your ship's move |
 | A, B | Straight up, straight down |
 | Y, or click the right stick | Face the next target |
 | Menu | Pause |

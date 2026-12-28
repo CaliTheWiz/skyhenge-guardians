@@ -30,9 +30,25 @@ export default async ({ browser, url }) => {
   await run(page, 30);
   await page.mouse.up();
   check((await page.evaluate(() => game.shots)) > 0, 'the left button fires');
-  await page.mouse.click(640, 360, { button: 'right' });
-  await run(page, 3);
-  check((await page.evaluate(() => game.bombT)) > 0, 'the right button throws a bomb');
+  const bomb = async () => {
+    await run(page, 3);
+    return page.evaluate(() => {
+      const out = game.bombT > 0;
+      game.bombT = game.bombGap = 0;
+      return out;
+    });
+  };
+  for (const [name, down, up] of [
+    ['the right button', () => page.mouse.down({ button: 'right' }), () => page.mouse.up({ button: 'right' })],
+    ['F', () => page.keyboard.down('KeyF'), () => page.keyboard.up('KeyF')],
+  ]) {
+    await down();
+    await page.mouse.move(700, 360);
+    const early = await bomb();
+    if (name === 'F') await shot(page, 'desktop-aiming-bomb');
+    await up();
+    check(!early && (await bomb()), `${name} throws a bomb when it is let go, not before`);
+  }
   await shot(page, 'desktop-playing');
   await page.keyboard.press('Escape');
   check((await state()) === 'PAUSED', 'Escape pauses');

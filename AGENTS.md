@@ -33,7 +33,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
-| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
+| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
@@ -124,7 +124,7 @@ thumb slides. BOOST aims the same way, and a quick tap does the ship's special m
 without shooting, and a small faint stick waits there, in the gap above FIRE, because nothing else showed a new player that
 the right thumb steers the view. It is the same stick that follows the thumb, so there is never a second one. It has no word
 on it, and it stays dimmer than everything that can be pressed. The cost is that one thumb can't hold FIRE and BOOST
-together. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
+together. BOMB is aimed the same way, by sliding the finger that holds it. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
 Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks all six, picking each
@@ -883,6 +883,11 @@ materials and the shapes they share.
   size, which meant holding a key down; now there is a reason to save up. With none stored the bomb is the old one, free on
   its cooldown. With any stored there is no wait. What a charge adds is `bombWider` and `bombHarder` in `src/config.ts`: at five,
   1.6 times the size and reach and 3.5 times the force. Five single bombs used to add up to more, but had to be aimed five times.
+- **A bomb goes when its button is let go, not when it is pressed**, on every kind of controls, so there is time to line it up. This matters
+  most on a phone, where the thumb has to leave the aiming stick to reach BOMB; sliding on BOMB now turns the view as FIRE does. A
+  quick tap still throws at once. While it is held and there is a bomb to throw, the dot in the crosshair opens into a ring. Whether one
+  is ready counts at the moment of letting go, so it can be held while the next one comes back. A pause, or the phone taking the finger
+  away for something of its own, forgets it: nothing may go off that nobody let go of. All of them go through `holdBomb` and `letBombGo`.
 - **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
 
   | Bomb | Each charge adds |
