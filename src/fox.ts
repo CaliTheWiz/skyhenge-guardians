@@ -153,7 +153,7 @@ export const TAIL_POSES = {
   /** Up and over its back with every tip pointing forward: about to strike. */
   strike: (o, s, f, t) => set(o, s * 0.95, 1.05 + 1.75 * f + 0.06 * Math.sin(t * 9 + s * 7), 0.05 * Math.sin(t * 11 - f * 4 + s * 9)),
   /** Thrown wide and flat to stop itself. */
-  flare: (o, s, f, t) => set(o, s * 1.9, 0.95 + 0.2 * f + 0.08 * Math.sin(t * 9 - f * 4 + s * 5), 0),
+  flare: (o, s, f, t) => set(o, Math.sign(s || 1) * (1.2 + 0.75 * Math.abs(s)), (0.55 + 0.35 * f) * (0.25 + 0.95 * Math.abs(s)) + 0.08 * Math.sin(t * 9 - f * 4 + s * 5), 0),
   /** Each going its own slow way, like weed in water. */
   drift: (o, s, f, t) => set(o, s * 1.3 + 0.4 * Math.sin(t * 0.8 + s * 4 - f * 1.5), 0.45 + 0.75 * Math.sin(t * 0.9 + s * 7 - f * 2.4) * f + 0.4 * f, 0.5 * Math.sin(t * 0.7 - f * 2.8 + s * 5) * f),
 } satisfies Record<string, TailPose>;
@@ -180,6 +180,14 @@ export interface FoxAct {
   roll: number;
   lookX: number;
   lookY: number;
+  /** All four paws drawn up under it, in the air. */
+  tuck: number;
+  /** Set as they are, with nothing smoothed: how high it is over its own line, and how far it has gone round in a flip, a
+      turn or a roll. */
+  hop: number;
+  flip: number;
+  spin: number;
+  over: number;
   /** Ears laid back, 0 to 1. */
   ears: number;
   tail: TailPoseId;
@@ -188,7 +196,7 @@ export interface FoxAct {
   storm: number;
   flung: number;
 }
-export const foxAct = (): FoxAct => ({ gait: 0, rate: 0, air: 0, climb: 0, long: 0, sit: 0, bow: 0, crouch: 0, shake: 0, yaw: 0, roll: 0, lookX: 0, lookY: 0, ears: 0, tail: 'fan', loose: 0, storm: 0, flung: 0 }); // prettier-ignore
+export const foxAct = (): FoxAct => ({ gait: 0, rate: 0, air: 0, climb: 0, long: 0, sit: 0, bow: 0, crouch: 0, shake: 0, yaw: 0, roll: 0, lookX: 0, lookY: 0, tuck: 0, hop: 0, flip: 0, spin: 0, over: 0, ears: 0, tail: 'fan', loose: 0, storm: 0, flung: 0 }); // prettier-ignore
 
 /** One way of going: how long each paw is down, how far it reaches, how high it lifts, when each lands, and what the back does. */
 interface Gait {
@@ -208,6 +216,118 @@ const GAITS: readonly Gait[] = [
   { down: 0.24, reach: 1.85, lift: 1.0, beat: { hl: 0, hr: 0.09, fl: 0.5, fr: 0.62 }, arch: 0.5, rock: 0.17, bob: 0.3 },
 ];
 
+/* ---------- its leaps ---------- */
+/** One way to jump. `u` runs 0 to 1 from the push to the landing, `k` is which side it goes. It sets the pose; the arc is added to it. */
+interface Leap {
+  /** Seconds in the air, how high it goes, and how often it is picked. */
+  readonly time: number;
+  readonly high: number;
+  readonly often: number;
+  readonly pose: (a: FoxAct, u: number, k: number) => void;
+}
+const ease = (u: number, a: number, b: number) => smooth(a, b, u),
+  bump = (u: number) => Math.sin(Math.PI * clamp(u, 0, 1));
+export const LEAPS = {
+  /** The plain one: stretched out on the way up, paws reaching on the way down. */
+  bound: { time: 0.62, high: 2.1, often: 3, pose: (a, u) => {
+    a.climb = 1 - 2 * u;
+    a.long = 0.55 * bump(u * 1.1);
+    a.tail = u < 0.6 ? 'stream' : 'rest';
+  } },
+  /** Low and long, drawn out like an arrow. */
+  reach: { time: 0.95, high: 1.3, often: 2, pose: (a, u) => {
+    a.climb = 0.5 - u;
+    a.long = ease(u, 0, 0.2) * (1 - ease(u, 0.8, 1));
+    a.tail = u < 0.85 ? 'brush' : 'flare';
+  } },
+  /** As a fox takes a mouse in the snow: straight up, over, and down nose first. */
+  pounce: { time: 0.85, high: 3.5, often: 2, pose: (a, u) => {
+    a.climb = lerp(1, -1.05, ease(u, 0.12, 0.75));
+    a.tuck = bump((u - 0.15) * 1.7) * 0.8;
+    a.lookY = -0.55 * ease(u, 0.3, 0.6);
+    a.tail = u < 0.3 ? 'brush' : 'strike';
+  } },
+  /** All four paws off at once, tucked up, tails thrown wide. */
+  hop: { time: 0.46, high: 1.5, often: 2, pose: (a, u) => {
+    a.climb = 0.25 - 0.4 * u;
+    a.tuck = bump(u * 1.05);
+    a.tail = 'flare';
+  } },
+  /** It throws its hips round and flies side on, looking where it goes, and is straight again to land. */
+  swing: { time: 0.78, high: 1.9, often: 2, pose: (a, u, k) => {
+    const w = bump(u) ** 0.8;
+    a.climb = 0.7 - 1.4 * u;
+    a.spin = k * 1.05 * w;
+    a.over = k * -0.3 * w;
+    a.lookX = -k * 0.95 * w;
+    a.long = 0.4 * w;
+    a.tail = 'stream';
+  } },
+  /** Once round its own long axis. */
+  roll: { time: 0.85, high: 1.8, often: 1, pose: (a, u, k) => {
+    a.climb = 0.5 - u;
+    a.over = k * TAU * ease(u, 0.08, 0.9);
+    a.long = bump(u) * 0.75;
+    a.tail = 'brush';
+  } },
+  /** Head over tails, curled up small. */
+  flip: { time: 0.9, high: 3.1, often: 1, pose: (a, u) => {
+    a.climb = 0.3 * (1 - 2 * u);
+    a.flip = -TAU * ease(u, 0.1, 0.88);
+    a.tuck = bump((u - 0.05) * 1.15);
+    a.tail = 'curl';
+  } },
+} satisfies Record<string, Leap>;
+export type LeapId = keyof typeof LEAPS;
+/** Runs one leap after another, never the same twice over. Between two it is down for a moment, on whatever there is to stand on. */
+export class Leaper {
+  id: LeapId = 'bound';
+  /** Seconds since it last pushed off, below 0 while it is down. */
+  t = -0.1;
+  k = 1;
+  /** Seconds it is down between two leaps. */
+  rest = 0.15;
+  /** It has just pushed off, or landed: told once. */
+  onStep: ((push: boolean) => void) | null = null;
+  next(from: readonly LeapId[] = Object.keys(LEAPS) as LeapId[]) {
+    const can = from.filter(l => l !== this.id && !(CALM && (l === 'roll' || l === 'flip')));
+    let all = 0;
+    for (const l of can) all += LEAPS[l].often;
+    let r = Math.random() * all;
+    for (const l of can) if ((r -= LEAPS[l].often) < 0) return (this.id = l);
+    return this.id;
+  }
+  /** Steps on by `dt` and sets `a`. `slow` stretches the time in the air and `tall` the height of it. */
+  run(dt: number, a: FoxAct, slow = 1, tall = 1, from?: readonly LeapId[]) {
+    const l: Leap = LEAPS[this.id],
+      T = l.time * slow,
+      was = this.t;
+    this.t += dt;
+    if (was < 0 && this.t >= 0) this.onStep?.(true);
+    if (this.t >= T) {
+      this.t = -this.rest;
+      this.k = -this.k;
+      this.onStep?.(false);
+      this.next(from);
+    }
+    a.gait = a.rate = 0;
+    a.flip = a.spin = a.over = a.tuck = a.long = a.climb = 0;
+    if (this.t < 0) {
+      // down: it gives, gathers its hind legs, and is already looking for the next one
+      a.air = a.hop = 0;
+      a.crouch = Math.sin(Math.PI * clamp(-this.t / this.rest, 0, 1)) * 0.9;
+      a.tail = 'rest';
+      return;
+    }
+    const m: Leap = LEAPS[this.id],
+      u = this.t / (m.time * slow);
+    a.air = 1;
+    a.crouch = 0;
+    a.hop = m.high * tall * 4 * u * (1 - u);
+    m.pose(a, u, this.k);
+  }
+}
+
 /* ---------- the animal ---------- */
 interface Piece {
   readonly bone: THREE.Bone;
@@ -225,6 +345,9 @@ interface Piece {
 export interface Fox {
   readonly hull: Hull;
   readonly act: (dt: number, t: number, a: FoxAct) => void;
+  /** Cracks the air under its paws. */
+  readonly print: (big: number) => void;
+  readonly leap: Leaper;
   /** Its nose, in the group's own space, and the tips of its tails. */
   readonly tip: (n: number, to: THREE.Vector3) => THREE.Vector3;
 }
@@ -256,7 +379,9 @@ export const fox = (mats: HullMaterials): Fox => {
   }
   const N = pieces.length,
     CHIPS = 14,
+    PRINTS = 6,
     eyes = sides.map(k => ({ k, bone: bone1(V(k * 0.4, 1.6, -2.98)) })),
+    prints = Array.from({ length: PRINTS }, () => ({ bone: bone1(V(0, 0, 0)), at: V(0, 0, 0), q: new THREE.Quaternion(), t: 9, big: 1 })),
     chips = Array.from({ length: CHIPS }, () => ({ bone: bone1(V(0, 0, 0)), a: q() * TAU, r: 0.8 + q() * 1.5, z: q(), v: 0.5 + q(), w: (q() - 0.5) * 7 })),
     tails = Array.from({ length: TAILS * LINKS }, (_, i) => ({ bone: bone1(V(0, 0, 0)), n: Math.floor(i / LINKS), j: i % LINKS, at: V(0, 0.8, 2.4), v: V(0, 0, 0), size: 1 }));
   y.pelt(bones, (b, bind) => {
@@ -302,15 +427,30 @@ export const fox = (mats: HullMaterials): Fox => {
         at = (x: number, h: number, z: number) => V(p.x + s.k * x, p.y + h, p.z + z);
       facets(b.glow, [at(-0.1, -0.035, -0.26), at(0.09, 0.09, 0.1), at(0.1, 0.0, 0.08), at(-0.03, 0.055, -0.1), at(-0.12, -0.02, 0.05)], [[0, 2, 1], [0, 1, 3], [3, 1, 4], [0, 3, 4], [0, 4, 2], [2, 4, 1]], WHITE); // prettier-ignore
     });
+    // where it treads, the air cracks: a star of light with a broken ring round it, in the three colours
+    prints.forEach((_, i) => {
+      bind(() => [N + 2 + i, N + 2 + i, 0]);
+      let r0 = 0.75 + q() * 0.4;
+      const first = r0;
+      for (let j = 0; j < 9; j++) {
+        const w = (j / 9) * TAU + q() * 0.4,
+          far = 1 + q() * 0.7,
+          r1 = j === 8 ? first : 0.75 + q() * 0.4,
+          at = (a: number, r: number) => V(Math.cos(a) * r, 0, Math.sin(a) * r);
+        beam(b.glow, at(w, 0.12), at(w + 0.12, far), 0.035, 0.02, Y, HUES[j % 3]);
+        if (j % 4 !== 3) beam(b.glow, at((j / 9) * TAU, r0), at(((j + 1) / 9) * TAU, r1), 0.045, 0.02, Y, HUES[(j + 1) % 3]);
+        r0 = r1;
+      }
+    });
     chips.forEach((_, i) => {
-      const at = N + 2 + i,
+      const at = N + 2 + PRINTS + i,
         L = 0.12 + q() * 0.2,
         w = 0.05 + q() * 0.06;
       bind(() => [at, at, 0]);
       facets(i % 3 ? b.paint : b.glow, [V(0, 0, -L), V(w, 0.02, 0), V(-w * 0.6, w, 0.02), V(-w * 0.5, -w, -0.02), V(0.02, 0, L * 0.7)], [[0, 1, 2], [0, 2, 3], [0, 3, 1], [4, 2, 1], [4, 3, 2], [4, 1, 3]], i % 3 ? COAT[i % COAT.length] : WHITE); // prettier-ignore
     });
     tails.forEach((s, i) => {
-      const at = N + 2 + CHIPS + i;
+      const at = N + 2 + PRINTS + CHIPS + i;
       bind(() => [at, at, 0]);
       b.paint.crisp = 1;
       // a tail swells and then comes to a point: dark stone lit from inside, and a white tip, as a fox has
@@ -388,8 +528,9 @@ export const fox = (mats: HullMaterials): Fox => {
   const act = (dt: number, t: number, a: FoxAct) => {
     dt = Math.min(dt, 0.05);
     // nothing it does starts or stops at once
-    for (const k of ['gait', 'rate', 'yaw', 'roll', 'lookX', 'lookY', 'climb', 'ears', 'loose', 'long', 'sit', 'bow', 'crouch', 'air', 'shake'] as const) now[k] = dt ? damp(now[k], a[k], k === 'air' || k === 'crouch' || k === 'long' ? 11 : k === 'sit' || k === 'bow' ? 5 : 8, dt) : now[k];
-    const storm = smooth(0, 1, a.storm);
+    for (const k of ['gait', 'rate', 'yaw', 'roll', 'lookX', 'lookY', 'climb', 'ears', 'loose', 'long', 'sit', 'bow', 'crouch', 'air', 'shake', 'tuck'] as const) now[k] = dt ? damp(now[k], a[k], k === 'air' || k === 'crouch' || k === 'long' || k === 'climb' || k === 'tuck' ? 17 : k === 'sit' || k === 'bow' ? 5 : 8, dt) : now[k];
+    const storm = smooth(0, 1, a.storm),
+      tumble = clamp(Math.abs(Math.sin(a.flip / 2)) + Math.abs(Math.sin(a.over / 2)), 0, 1); // it can't look ahead while it goes round
     phase += dt * now.rate;
     const [g0, g1, gk] = gaitAt(now.gait),
       go = clamp(now.gait, 0, 1) * (1 - now.air),
@@ -405,10 +546,10 @@ export const fox = (mats: HullMaterials): Fox => {
       shake = now.shake * Math.sin(t * 34) * 0.3;
     // the whole of it
     root.p.set(0, 0, 0);
-    root.p.y = breath + bob * Math.cos(lerp(2, 2, gk) * beat - (gallop > 0.5 ? 0.43 * 2 * TAU : 0.35 * TAU)) - now.crouch * 0.75 - now.sit * 0.42 - now.bow * 0.42;
+    root.p.y = breath + bob * Math.cos(lerp(2, 2, gk) * beat - (gallop > 0.5 ? 0.43 * 2 * TAU : 0.35 * TAU)) - now.crouch * 0.75 - now.sit * 0.42 - now.bow * 0.42 + a.hop;
     root.p.z = now.sit * 0.15;
     const pitch = rock * Math.cos(beat - 0.2 * TAU) + up * now.climb * 0.75 + now.sit * 0.72 - now.bow * 0.42 - now.crouch * 0.06;
-    root.q.setFromEuler(e1.set(pitch, now.yaw, now.roll + shake * 0.5, 'YXZ'));
+    root.q.setFromEuler(e1.set(pitch + a.flip, now.yaw + a.spin, now.roll + a.over + shake * 0.5, 'YXZ'));
     const hips = 0.09 * go * Math.sin(beat) * (1 - gallop),
       side = clamp(now.yaw, -1, 1) * 0.16;
     J.loin.p.copy(REST.loin).applyQuaternion(root.q).add(root.p);
@@ -421,7 +562,7 @@ export const fox = (mats: HullMaterials): Fox => {
     hang('neck', J.chest, REST.chest, spin(-level * 0.55 - low, now.lookX * 0.45, 0));
     J.head.p.copy(REST.head).sub(REST.neck).applyQuaternion(J.neck.q).add(J.neck.p);
     q2.setFromEuler(e1.set(now.lookY + pitch * 0.12, now.yaw + now.lookX, now.lookX * -0.18 * (1 - go) + shake * 1.6, 'YXZ'));
-    J.head.q.copy(J.neck.q).slerp(q2, 0.86);
+    J.head.q.copy(J.neck.q).slerp(q2, 0.86 * (1 - tumble));
     // ears: up and turning when it listens, flat when it runs
     if (dt && (flick -= dt) < 0) {
       flick = 0.8 + Math.random() * 3;
@@ -452,6 +593,7 @@ export const fox = (mats: HullMaterials): Fox => {
           paddle = Math.sin(t * 5 + l.k + (l.hind ? 2 : 0)) * 0.12;
         l.hind ? a1.set(r3.x, lerp(-1.25, -1.05, u), lerp(1.2, 3.2, u) * (1 - now.long) + now.long * 4.3 + paddle) : a1.set(r3.x, lerp(-1.35, -1.0, u) + now.long * 0.65, lerp(-2.7, -1.5, u) * (1 - now.long) - now.long * 4 + paddle);
         if (l.hind) a1.y += now.long * 0.75;
+        if (now.tuck > 0.01) a1.lerp(a2.set(r3.x, l.hind ? -1.05 : -0.95, l.hind ? 0.55 : -1.75), now.tuck);
         a1.applyQuaternion(root.q).add(root.p);
         foot.lerp(a1, up);
       }
@@ -566,7 +708,7 @@ export const fox = (mats: HullMaterials): Fox => {
         const se = Math.sin(sum.e);
         a1.set(Math.sin(sum.a) * se, Math.cos(sum.a) * se, Math.cos(sum.e)).applyAxisAngle(Y, sum.w);
         // near its root a tail goes with the hips, and further out it keeps its own idea of up
-        q2.setFromAxisAngle(Y, now.yaw).slerp(J.pelvis.q, (0.75 - f * 0.45) * (1 - now.sit * 0.9));
+        q2.setFromAxisAngle(Y, now.yaw).slerp(J.pelvis.q, lerp((0.75 - f * 0.45) * (1 - now.sit * 0.9), 1 - f * 0.3, tumble));
         foot.addScaledVector(a1.applyQuaternion(q2), LINK * (1 + 0.16 * now.long));
         if (storm) {
           const w = turn * 0.9 + (n / TAILS) * TAU - f * 1.7;
@@ -576,7 +718,7 @@ export const fox = (mats: HullMaterials): Fox => {
           L.at.copy(a2);
           L.v.set(0, 0, 0);
         } else {
-          a1.copy(L.at).applyMatrix4(slid).sub(L.at).multiplyScalar(0.5 * f).clampLength(0, 0.55 * f);
+          a1.copy(L.at).applyMatrix4(slid).sub(L.at).multiplyScalar(0.36 * f).clampLength(0, 0.36 * f);
           L.at.add(a1);
           const k = lerp(240, 70, f);
           for (let i = 0; i < 2; i++) {
@@ -588,7 +730,7 @@ export const fox = (mats: HullMaterials): Fox => {
         // a link is as long as it is, wherever it swings
         const from = j ? tails[first + j - 1].at : a3;
         if (!storm) L.at.sub(from).setLength(LINK * (1 + 0.16 * now.long)).add(from);
-        if (!storm && up < 0.5) L.at.y = Math.max(L.at.y, GROUND + 0.22); // it lies along the ground
+        if (!storm && up < 0.5) L.at.y = Math.max(L.at.y, GROUND + 0.22 + a.hop); // it lies along the ground
         L.bone.position.copy(from).lerp(L.at, 0.5);
         L.bone.quaternion.setFromUnitVectors(Z, a1.subVectors(L.at, from).normalize());
         // the tips it has thrown are gone until they come back
@@ -597,6 +739,18 @@ export const fox = (mats: HullMaterials): Fox => {
         L.bone.scale.setScalar(Math.max(0.001, L.size * (1 + 0.07 * Math.sin(t * 5 + n * 3 + j))));
       }
     }
+    // its prints stay where it trod, and are left behind
+    slid.copy(y.group.matrixWorld).invert();
+    y.group.getWorldQuaternion(q2).invert();
+    for (const s of prints) {
+      s.t += dt;
+      s.at.addScaledVector(carry, dt);
+      const u = s.t / 0.5;
+      s.bone.position.copy(s.at).applyMatrix4(slid);
+      s.bone.quaternion.copy(q2).multiply(s.q);
+      s.bone.scale.setScalar(u < 1 ? s.big * (0.35 + 1.5 * (1 - (1 - u) ** 3)) : 0.001);
+      if (u < 1) s.bone.scale.y = Math.max(0.01, 1 - u);
+    }
     chips.forEach(s => {
       s.z = (s.z + dt * s.v * (0.16 + go * 0.3 + now.loose * 0.9 + now.long * 0.7)) % 1;
       s.a += dt * s.v * (0.9 + now.loose * 3);
@@ -604,6 +758,17 @@ export const fox = (mats: HullMaterials): Fox => {
       s.bone.rotation.set(t * s.w, t * s.w * 0.7, s.a);
       s.bone.scale.setScalar(Math.max(0.001, Math.sin(Math.PI * s.z) * (0.8 + now.loose * 0.7)));
     });
+  };
+
+  let printed = 0;
+  const carry = V(0, 0, 0);
+  const print = (big: number) => {
+    const s = prints[printed++ % PRINTS];
+    y.group.updateWorldMatrix(true, false);
+    s.at.set(0, GROUND - 0.1 + root.p.y, 0.4).applyMatrix4(y.group.matrixWorld);
+    y.group.getWorldQuaternion(s.q).multiply(q1.setFromAxisAngle(X, 0.45)); // tipped up a little, so that it is seen from behind
+    s.big = big;
+    s.t = 0;
   };
 
   /* ---------- as a ship's skin, it is told by the flying ---------- */
@@ -617,7 +782,13 @@ export const fox = (mats: HullMaterials): Fox => {
     flare = 0,
     lookT = 0,
     spree = 0,
+    leaping = 0,
+    dash = false,
+    fight = 0,
     met = false;
+  const leap = new Leaper(),
+    DASHES: readonly LeapId[] = ['reach', 'roll', 'bound'],
+    FIGHTS: readonly LeapId[] = ['bound', 'reach', 'hop', 'swing', 'roll']; // the ones that keep the tails out of your aim
   const hull = y.done([0.2, 0.75, -3.6], m => {
     const { dt } = m;
     y.group.getWorldPosition(here);
@@ -625,6 +796,7 @@ export const fox = (mats: HullMaterials): Fox => {
       a1.subVectors(here, old).divideScalar(dt);
       if (!met || a1.length() > 200) a1.set(0, 0, 0);
       met = true;
+      carry.copy(a1).multiplyScalar(0.8); // what it stands on in the air goes along with it for a moment, or it would be gone before it is seen
       a1.applyQuaternion(y.group.getWorldQuaternion(turned).invert());
       vel.lerp(a1, 1 - Math.exp(-dt * 9));
       old.copy(here);
@@ -639,6 +811,7 @@ export const fox = (mats: HullMaterials): Fox => {
     if (flare > 0) flare -= dt;
     const run = smooth(0.08, 0.24, pace) + smooth(0.24, 0.5, pace) + smooth(0.5, 0.8, pace);
     it.gait = run;
+    it.flip = it.spin = it.over = it.hop = it.tuck = 0;
     it.rate = run < 0.02 ? 0 : (run < 1 ? 0.6 + run * 0.6 : run < 2 ? lerp(1.2, 1.75, run - 1) : lerp(1.75, 1.9, run - 2) + p * 0.75) * (back ? -0.8 : 1);
     // it turns its shoulders to where it is going, and keeps its eyes on where you aim
     it.yaw = back || flat < 3 ? 0 : clamp(Math.atan2(-vel.x, Math.max(4, -vel.z)), -0.95, 0.95) * Math.min(1, flat / 20);
@@ -646,16 +819,39 @@ export const fox = (mats: HullMaterials): Fox => {
     it.lookX = -it.yaw * 0.9 + clamp(m.turn * 0.22, -0.5, 0.5);
     it.lookY = 0;
     const climb = clamp(m.rise * 1.6, -1, 1);
-    // a boost is one great pounce, and so is a steep climb or drop
-    it.long = m.boost > 0.3 ? 1 : 0;
-    it.air = Math.max(m.boost > 0.3 ? 1 : 0, smooth(0.35, 0.8, Math.abs(climb)));
-    it.climb = climb * (1 - m.boost * 0.5);
+    it.air = it.long = it.climb = 0;
     it.ears = clamp(pace * 0.75 + m.boost, 0, 1);
     it.loose = p;
     it.storm = m.swirl;
     it.flung = m.flung;
     it.sit = it.bow = it.shake = it.crouch = 0;
     it.tail = m.boost > 0.3 ? 'brush' : flare > 0 ? 'flare' : run > 1.6 ? 'stream' : run > 0.25 ? 'low' : 'rest';
+    // at speed it goes from leap to leap: it lands on the air, and pushes off from it again, while the ship flies straight on
+    fight = m.flung ? 1.5 : fight - dt;
+    leaping = m.swirl || back ? 0 : pace > 0.42 || m.boost > 0.3 ? 1 : pace < 0.3 ? 0 : leaping;
+    if (leaping) {
+      const boost = m.boost > 0.3;
+      if (boost && !dash) {
+        // into a boost: whatever it was doing, it goes off in one long reach
+        leap.id = 'reach';
+        leap.t = Math.min(leap.t, 0) - 0.02;
+      }
+      dash = boost;
+      leap.run(dt, it, boost ? 1.15 : lerp(1.1, 0.95, p), boost ? 0.7 : 1, boost ? DASHES : fight > 0 ? FIGHTS : undefined);
+      it.climb = clamp(it.climb + climb * 0.7, -1.3, 1.3);
+      it.hop -= 0.7; // the arc runs through the ship's own line, half over it and half under
+      if (it.spin || it.over) it.yaw *= 0.4;
+      it.lookX -= it.yaw * 0.5;
+      if (flare > 0 && !boost) it.tail = 'flare';
+    } else {
+      dash = false;
+      leap.t = -0.06;
+      leap.k = it.yaw < 0 ? 1 : -1;
+      if (Math.abs(climb) > 0.35) {
+        it.air = smooth(0.35, 0.8, Math.abs(climb));
+        it.climb = climb;
+      }
+    }
     if (still > 0 && !m.shown) {
       // hanging still in flight, it sits down and looks about
       it.sit = still > 5 ? 1 : 0;
@@ -679,6 +875,7 @@ export const fox = (mats: HullMaterials): Fox => {
     }
     act(dt, m.t, it);
   });
-  return { hull, act, tip: (n, to) => to.copy(tails[(n % TAILS) * LINKS + LINKS - 1].at).applyMatrix4(y.group.matrixWorld) };
+  leap.onStep = push => print(push ? 1.5 : 1.05);
+  return { hull, act, print, leap, tip: (n, to) => to.copy(tails[(n % TAILS) * LINKS + LINKS - 1].at).applyMatrix4(y.group.matrixWorld) };
 };
 export const foxRelic = (mats: HullMaterials) => fox(mats).hull;

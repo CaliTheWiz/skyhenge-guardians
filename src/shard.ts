@@ -131,12 +131,8 @@ interface Part {
   readonly count: number;
   readonly kind: number;
   readonly grain: THREE.Vector3;
-  /** How far its pieces stray, against the rest. */
-  readonly stray?: number;
   /** Winds round the long axis as it falls. */
   readonly winds?: boolean;
-  /** It runs: the joint it swings from and where in the stride it is. */
-  readonly limb?: { readonly from: THREE.Vector3; readonly beat: number };
 }
 const CRAFT: readonly Part[] = [
   { solid: hull, count: 15, kind: 0, grain: V(1.1, 1.3, 0.5), winds: true },
@@ -146,30 +142,6 @@ const CRAFT: readonly Part[] = [
   ]),
   { solid: fin, count: 4, kind: 1, grain: V(0.4, 1, 0.6) },
 ];
-/** Ninetail, its skin: a fox of midnight stone, broken the same way, running on nothing. Each of its nine tails is one colour of the
-    light, with a white tip. The head holds together best, or there is no fox to see. */
-const lump = (pts: readonly (readonly [number, number, number])[]) => (q: () => number) => wrap(rough(pts, q));
-const leg = (k: number, z: number, beat: number, kind: number, hind: boolean): Part => ({
-  solid: lump([[k * 0.42, 0.35, z - 0.4], [k * 0.42, 0.3, z + 0.45], [k * 0.75, 0.15, z], [k * 0.3, 0, z], [k * 0.62, -0.9, z + (hind ? 0.5 : -0.15)], [k * 0.38, -0.95, z + (hind ? 0.65 : 0.1)], [k * 0.52, -1.75, z + (hind ? -0.1 : -0.5)], [k * 0.42, -1.65, z + (hind ? 0.2 : -0.15)]]), // prettier-ignore
-  count: 4,
-  kind,
-  grain: V(1, 0.7, 1),
-  stray: 0.4,
-  limb: { from: V(k * 0.5, 0.2, z), beat },
-});
-const FOX: readonly Part[] = [
-  // the head: a wedge with a long muzzle, and ears that stand up tall
-  { solid: lump([[0.1, 0.62, -5], [-0.1, 0.62, -5], [0, 0.48, -4.95], [0.72, 1.02, -3.5], [-0.72, 1.02, -3.5], [0.4, 1.5, -3.35], [-0.4, 1.5, -3.35], [0.5, 0.55, -3.2], [-0.5, 0.55, -3.2], [0, 1.25, -2.75], [0, 0.5, -2.8]]), count: 6, kind: 0, grain: V(1, 1, 0.8), stray: 0.28 }, // prettier-ignore
-  ...sides.map((k): Part => ({ solid: lump([[k * 0.15, 1.35, -3.3], [k * 0.72, 1.1, -3.2], [k * 0.45, 1.3, -2.95], [k * 0.7, 2.75, -2.9]]), count: 2, kind: 3, grain: V(1, 0.6, 1), stray: 0.3 })), // prettier-ignore
-  // chest and haunches
-  { solid: lump([[0.35, 1.0, -3], [-0.35, 1.0, -3], [0, 0.45, -3], [0.72, 0.55, -1.7], [-0.72, 0.55, -1.7], [0.3, 1.12, -1.5], [-0.3, 1.12, -1.5], [0, -0.35, -1.7], [0.48, 0.45, 0.3], [-0.48, 0.45, 0.3], [0, 0.95, 0.3], [0, -0.05, 0.3]]), count: 10, kind: 1, grain: V(1, 1, 0.7), stray: 0.6 }, // prettier-ignore
-  { solid: lump([[0.45, 0.45, 0.35], [-0.45, 0.45, 0.35], [0, 0.95, 0.35], [0, -0.05, 0.35], [0.7, 0.5, 1.6], [-0.7, 0.5, 1.6], [0, 1.15, 1.5], [0, -0.1, 1.5], [0.2, 0.75, 2.5], [-0.2, 0.72, 2.5]]), count: 7, kind: 1, grain: V(1, 1, 0.7), stray: 0.6 }, // prettier-ignore
-  ...sides.flatMap((k, i) => [leg(k, -1.8, i * 0.9, 4 + i, false), leg(k, 1.45, 2.9 + i * 0.7, 6 + i, true)]),
-];
-/** Tails: how many, and how many shards long. */
-const TAILS = 9,
-  LINKS = 9;
-
 /* ---------- one piece ---------- */
 interface Piece {
   readonly bone: THREE.Bone;
@@ -208,7 +180,7 @@ export const facetsLit = (to: GeoBatch, pts: readonly THREE.Vector3[], a: number
 };
 /** Whatever these parts are, broken, in these stones. */
 const broken =
-  (parts: readonly Part[], stones: readonly number[], tailed = false) =>
+  (parts: readonly Part[], stones: readonly number[]) =>
   (mats: HullMaterials): Hull => {
     // its own light, as bright as the ship's but with a colour at every corner
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -239,7 +211,7 @@ const broken =
           faces,
           w: [1.1 + q() * 2.4, 0.9 + q() * 2.2, 1.3 + q() * 2.6, q() * 60],
           stiff: 0.55 + q() * 1.1,
-          stray: (0.6 + q() * 0.9) * (part.stray ?? 1),
+          stray: (0.6 + q() * 0.9),
           at: home.clone(),
           v: V(0, 0, 0),
           jump: V(0, 0, 0),
@@ -257,7 +229,6 @@ const broken =
       arcs = Array.from({ length: ARCS }, () => ({ bone: bone(V(0, 0, 0)), a: 0, b: 1, t: 0, w: 1 })),
       big = pieces.map((_, i) => i).sort((a, b) => pieces[b].faces.length - pieces[a].faces.length),
       echoes = big.slice(0, ECHOES).map(of => ({ bone: bone(pieces[of].home), of, t: q() * 0.2, on: 0 })),
-      tails = Array.from({ length: tailed ? TAILS * LINKS : 0 }, (_, i) => ({ bone: bone(V(0, 0, 0)), n: Math.floor(i / LINKS), j: i % LINKS, at: V(0, 0.8, 2.4), v: V(0, 0, 0), jump: 0 })),
       rifts = [0, 1, 2].map(i => bone(V(0, 0.05, [-2, 0.2, 1.9][i])));
     y.pelt(bones, (b, bind) => {
       const stone = new THREE.Color(),
@@ -333,29 +304,8 @@ const broken =
               for (const [u, v, x] of [[p, w, p.clone().add(o)], [w, p, p.clone().add(o)], [w, w.clone().add(o), p.clone().add(o)], [w.clone().add(o), w, p.clone().add(o)]]) b.glow.tri(u, v, x, c); // prettier-ignore
             });
       });
-      tails.forEach((s, i) => {
-        const at = N + SPLINTERS + ARCS + ECHOES + i;
-        bind(() => [at, at, 0]);
-        b.paint.crisp = 1;
-        // a tail swells and then comes to a point: dark stone lit from inside, and a white tip, as a fox has
-        const f = s.j / (LINKS - 1),
-          w = 0.12 + 0.34 * Math.sin(Math.PI * Math.min(1, f * 0.85 + 0.12)),
-          L = 0.42,
-          tip = s.j === LINKS - 1,
-          col = new THREE.Color().setHSL((0.5 + (s.n / (TAILS - 1)) * 0.46) % 1, 1, 0.56),
-          pts = [V(0, 0, -L), V(w, -0.05, -q() * 0.12), V(0, w * 0.5, 0), V(-w, -0.05, q() * 0.12), V(0, -w * 0.5, 0), V((q() - 0.5) * 0.2, 0, tip ? L * 2.8 : L * 1.25)],
-          back = [[5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]] as const; // prettier-ignore
-        facets(b.paint, pts, [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1]], stones[(s.n + s.j) % stones.length]);
-        if (tip) for (const [a, c, d] of back) facetsLit(b.glow, pts, a, c, d, HUES[0]);
-        else {
-          facets(b.paint, pts, back, stones[(s.n * 3 + s.j) % stones.length]);
-          // a line of light down every edge that faces back
-          for (const e of [1, 2, 3, 4]) beam(b.glow, pts[e], pts[5], 0.035 + f * 0.035, 0.035 + f * 0.035, V(0.3, 1, 0), col);
-          for (const e of [1, 2, 3, 4]) beam(b.glow, pts[e], pts[(e % 4) + 1], 0.03, 0.03, FRONT, col);
-        }
-      });
       rifts.forEach((r, i) => {
-        const at = N + SPLINTERS + ARCS + ECHOES + tails.length + i,
+        const at = N + SPLINTERS + ARCS + ECHOES + i,
           p = r.position;
         bind(() => [at, at, 0]);
         // a jagged star, long fore and aft
@@ -457,15 +407,8 @@ const broken =
         to.z *= 1 + b * 0.35;
         // falling, it winds round its own long axis, the middle fastest
         const hold = s.part.winds;
-        const run = s.part.limb;
-        let stride = 0;
-        if (run) {
-          // a gallop: fore and hind legs reach and gather, and lie back in a boost
-          stride = Math.sin(t * (4.5 + p * 7) + run.beat) * (0.3 + p * 0.45) * (1 - b) - b * 1.1;
-          to.sub(run.from).applyAxisAngle(SIDE, stride).add(run.from);
-        }
         if (hold) to.set(to.x * cw - to.y * sw, to.x * sw + to.y * cw, to.z);
-        else if (!run) to.y += Math.sin(t * 7 + home.x * 1.1 + home.z) * (tailed ? 0.12 : 0.32) * p;
+        else to.y += Math.sin(t * 7 + home.x * 1.1 + home.z) * 0.32 * p;
         let k = lerp(95, 46, p) * s.stiff,
           ease = 0.34;
         if (tight) [k, ease] = [1500, 0.75];
@@ -498,47 +441,9 @@ const broken =
         } else if (!last) s.at.copy(s.home);
         s.bone.position.copy(s.at).add(s.jump);
         s.bone.quaternion.setFromAxisAngle(s.axis, s.a);
-        if (stride) s.bone.quaternion.premultiply(face.setFromAxisAngle(SIDE, stride));
         if (hold && whirl) s.bone.quaternion.premultiply(face.setFromAxisAngle(FRONT, whirl));
         s.bone.scale.setScalar(Math.max(0.001, s.size));
       });
-      // nine tails fan out behind, each a string of shards that chases the one before it
-      for (const s of tails) {
-        const f = (s.j + 1) / LINKS,
-          a = ((s.n - (TAILS - 1) / 2) / (TAILS - 1)) * lerp(2.9, 1.5, Math.max(p * 0.7, b)), // the fan closes with speed
-          sway = Math.sin(t * (1.7 + p * 2.6) - f * 3.4 + s.n * 0.9) * f * (0.75 - b * 0.4),
-          lift = Math.cos(t * 1.3 - f * 2.6 + s.n * 1.7) * f * 0.35,
-          reach = f * lerp(3.7, 4.9, p) * (1 + b * 0.3),
-          up = Math.sin(f * 1.9) * lerp(2.5, 1.3, Math.max(p, b));
-        to.set(Math.sin(a) * (up + 0.35 * f) * 1.25 + sway * Math.cos(a), 0.75 + Math.cos(a) * up + lift - sway * Math.sin(a) * 0.6, 2.3 + reach * (0.45 + 0.55 * f));
-        if (tight) to.x *= 0.6;
-        if (burst) {
-          // in the storm they whip round it like the spokes of a wheel
-          const w = turn * 0.9 + (s.n / TAILS) * TAU - f * 1.7;
-          to.lerp(off.set(Math.cos(w) * f * 5.2, 0.3 + Math.sin(w) * f * 5.2, 0.6), burst);
-        }
-        if (dt) {
-          s.v.x -= (shove * 3 + m.turn * 16 * f) * f * dt;
-          s.v.y -= m.rise * 12 * f * dt;
-          const k = lerp(130, 42, f);
-          for (let n = 0; n < 2; n++) {
-            const h = dt / 2;
-            s.v.addScaledVector(off.subVectors(to, s.at), k * h).multiplyScalar(1 / (1 + 2 * Math.sqrt(k) * 0.45 * h));
-            s.at.addScaledVector(s.v, h);
-          }
-          if (!CALM && !tight && R() < dt * 0.35) s.jump = (R() - 0.5) * 1.6;
-          s.jump *= Math.exp(-dt * 16);
-        } else if (!last) s.at.copy(to);
-        s.bone.position.copy(s.at);
-        s.bone.position.x += s.jump;
-      }
-      for (let i = 0; i < tails.length; i++) {
-        const s = tails[i],
-          far = s.j === LINKS - 1;
-        off.subVectors(far ? s.at : tails[i + 1].at, far ? tails[i - 1].at : s.at);
-        s.bone.quaternion.setFromUnitVectors(FRONT, off.normalize());
-        s.bone.scale.setScalar(1 + 0.12 * Math.sin(t * 5 + i));
-      }
       // splinters blow through it from bow to stern, winding round
       chips.forEach(s => {
         s.z += (dt * s.v * (0.22 + p * 1.1 + b * 0.8)) / 1;
@@ -585,9 +490,8 @@ const broken =
         r.rotation.z = t * (i % 2 ? -1.7 : 1.3) + whirl;
         r.scale.set((0.75 + loose * 0.6) * f, (0.75 + loose * 0.6) * f, 1 + b * 0.8);
         if (tight) r.scale.set(1.5, 1.5, 1.2);
-        r.scale.multiplyScalar(tailed ? 0.5 : 1 + burst * 0.7); // the fox's would hide its legs
+        r.scale.multiplyScalar(1 + burst * 0.7);
       });
     });
   };
 export const shardCraft = broken(CRAFT, [0x1c1826, 0x2a2138, 0x16202c, 0x33202e, 0x453a52]);
-export const shardRelic = broken(FOX, [0x2b2a4a, 0x35305c, 0x232845, 0x40376a, 0x5a4f86], true);

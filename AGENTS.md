@@ -551,7 +551,7 @@ materials and the shapes they share.
   | Halo | Starscale | Orrery | `orrery` | Star Dragon, and Star Rings before that |
   | Spark | Glasswing | Dragonfly | `dragonfly` | Glasswing, with a different body until 2026-12-27 |
   | Needle | Rubythroat | Needle | `needle` | New on 2026-12-27 |
-  | Shard | Ninetail, a nine-tailed fox in pieces | Shard | `shard` | New on 2026-12-28 |
+  | Shard | Ninetail, a nine-tailed fox | Shard | `shard` | New on 2026-12-28 |
   | Sky Dragon | | Gatekeeper, the serpent (a few names in the code still say so) | `keeper` | |
   | Void Titan | | Aether Warden, Warden | `warden` | |
 
@@ -645,7 +645,7 @@ materials and the shapes they share.
     while moving would never need its Space move.
   - The snap is weaker than a bomb and reaches a few metres. Letting go after a short nudge does nothing (`CFG.snapFrom`), so placing it
     carefully isn't an attack.
-  - **It is simulated, not animated.** The hull is really cut up (`shatter`), and every piece is a weight on a spring of its own. Pieces
+  - **The ship is simulated, not animated.** The hull is really cut up (`shatter`), and every piece is a weight on a spring of its own. Pieces
     trade places, slices of the ship jump sideways and back, and nothing repeats. It is whole only for a third of a second after it
     shuts, which is what makes shutting look hard. Anything new it does should come out of the same pieces and springs, not keyframes.
   - The colour is in the breaks: every broken face is lit round its rim in one colour of the spectrum, by where on the ship it is
@@ -656,8 +656,18 @@ materials and the shapes they share.
     into three colours (`SPLIT`).
   - Its pieces do fly back at the player, which the Needle's gun was changed to avoid. They are half the size on the way home, with one
     faint line behind them in place of three bright ones, so they aren't taken for enemy shots.
-  - The fox is judged from behind, like every skin. Its nine tails are what is seen, so they carry the colour. They fan out at rest
-    and close up with speed. The light in its middle is half the ship's, or it hides the legs.
+- **The Shard's skin is an animal that moves like one** (`src/fox.ts`). The same broken stone, but on a fox's bones: it stands, looks
+  round, sits, bows, shakes itself, walks, trots, gallops and leaps. One rig serves wherever a fox is wanted. It is told what to do
+  through `FoxAct`, and what a ship does is turned into that in one place, at the bottom of the file.
+  - Feet are placed and the legs bent to reach them, so a stride never slides. All four gaits are one table (`GAITS`).
+  - **In flight it goes from leap to leap.** The ship flies level and the fox arcs through that line, half over it and half under, lands on
+    the air, which cracks under its paws (`print`), and pushes off again. There are seven ways to jump (`LEAPS`) and never the same one
+    twice running, because one good jump on repeat looks like a machine by the third time. A new way is one more entry.
+  - The cracks go along with the ship for a moment. Left where they were made, they would be behind the lens before they were seen.
+  - **Nine tails, and nine ways to hold them** (`TAIL_POSES`), blended for each tail by itself with the middle one leading, on springs that
+    feel the turns. They carry the colour, since a skin is mostly seen from behind.
+  - A tall fan hides both the fox and whatever is being aimed at. So it is kept for the menu and for home (`HullMotion.shown`), in flight the
+    tails are carried low, and while the gun is in use the leaps that throw them up are left out (`FIGHTS`).
 - The Seam runs on through whatever it was aimed at and stops only at rock and gates, so one bomb can hit everything in a
   line. Each target answers to the stitch it is nearest, or a big one would be hit by several.
 - **Every Space move has to send shots back**, not only stop them. The Void Titan's fight is built round staggering it with

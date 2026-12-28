@@ -78,7 +78,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/hammer.ts` | The regular Hammer's hull |
 | `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
-| `src/shard.ts` | The Shard's hull and its skin |
+| `src/shard.ts` | The Shard's hull |
+| `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
 | `src/entities.ts` | Flight, crystals, drones |
 | `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |

@@ -96,7 +96,7 @@ export class PlayerSkiff {
   view: THREE.Vector3;
   viewYaw: number;
   /** Turns the hull for looking at on the start menu. The game sets it; it is still in flight. */
-  stand: { yaw: number; lean(q: THREE.Quaternion): void } | null = null;
+  stand: { yaw: number; readonly shown: boolean; lean(q: THREE.Quaternion): void } | null = null;
   ahead: number;
   vel: THREE.Vector3;
   muzzle: THREE.Vector3[];
@@ -1273,7 +1273,7 @@ export class PlayerSkiff {
     m.apart = this.loose = damp(this.loose, this.apart, this.apart < this.loose ? 26 : 9, dt); // it drifts apart and slams shut
     m.swirl = this.st.trick === 'swirl' && this.parryT > 0 ? damp(m.swirl, 1, 24, dt) : 0; // out in a burst, and back all at once
     m.flung = this.flung;
-    m.shown = !!this.stand;
+    m.shown = !!this.stand?.shown;
     this.body.flex(m);
     const g0 = this.g;
     this.project();
