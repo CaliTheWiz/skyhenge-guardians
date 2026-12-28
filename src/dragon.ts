@@ -775,11 +775,20 @@ export class Dragon {
       sole.copy(up).negate().lerp(_a.copy(l.lie).negate(), flat);
     }
     /* two bones from the hip to the ankle, or in a hind leg to the hock */
-    const end = V2[8].copy(ankle);
-    if (!l.fore) end.addScaledVector(hock, -R[2]);
+    const end = V2[8].copy(ankle),
+      least = (R[0] + R[1]) * lerp(lerp(0.58, 0.47, l.on), 0.44, Math.max(k.lie, k.crouch * l.on)); // folded any tighter, the flesh of it would fold up too
+    if (!l.fore) {
+      end.addScaledVector(hock, -R[2]);
+      // no room for that under its hip, as it comes down with all its weight: its heel gives, and not the ground
+      const give = l.on * clamp((least - end.distanceTo(hip)) / 2.5, 0, 1) * (1 - k.lie);
+      if (give > 0) {
+        hock.lerp(_a.copy(V2[7]).multiplyScalar(0.97).addScaledVector(l.lie, -0.2).normalize(), give).normalize();
+        end.copy(ankle).addScaledVector(hock, -R[2]);
+      }
+    }
     const d = V2[9].subVectors(end, hip),
       far = d.length(),
-      r = clamp(far, (R[0] + R[1]) * lerp(lerp(0.58, 0.47, l.on), 0.44, Math.max(k.lie, k.crouch * l.on)), (R[0] + R[1]) * 0.985); // folded any tighter, the flesh of it would fold up too
+      r = clamp(far, least, (R[0] + R[1]) * 0.985);
     d.multiplyScalar(1 / (far || 1));
     const c = clamp((R[0] * R[0] + r * r - R[1] * R[1]) / (2 * R[0] * r), -1, 1),
       // elbows go back, knees go forward, and both a little out

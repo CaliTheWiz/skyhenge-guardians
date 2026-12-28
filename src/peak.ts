@@ -19,6 +19,9 @@ export const FLOWS: readonly (readonly [a: number, wide: number, top: number])[]
   [-2.55, 0.03, 0],
   [-0.35, 0.032, 4],
 ];
+/** A level shoulder in the rim beside the way in, seen from where you come home to: the freed Dragon perches there. Its angle, its height, and
+    how far out it begins and ends. */
+export const LEDGE = { a: 1.03, y: 25, from: 61, to: 88 } as const;
 /** Radius by height. */
 const OUTLINE: readonly (readonly [y: number, r: number])[] = [
   [-142, 142],
@@ -65,12 +68,14 @@ export const SIDES = 200;
 const away = (a: number, b: number) => Math.abs(wrapAngle(a - b));
 /** 1 in the two breaks in the rim, south and north, where you fly in and out. */
 export const gap = (a: number) => Math.max(smooth(0.5, 0.3, away(a, Math.PI / 2)), smooth(0.52, 0.32, away(a, -Math.PI / 2)));
+/** 1 on that shoulder. */
+export const ledge = (a: number) => smooth(0.2, 0.13, away(a, LEDGE.a));
 const around = (a: number, k: number, s: number) => fbm(Math.cos(a) * k + s, Math.sin(a) * k + s * 1.7);
 /** Height of the rim. */
 export const rimAt = (a: number) => {
   const teeth = Math.abs(around(a, 5.5, 3) * 2 - 1),
     big = around(a, 1.6, 9);
-  return lerp(14 + big * 34 + (1 - teeth) * 12 + (hash2(Math.floor(a * 9), 3) - 0.5) * 6, -9, gap(a));
+  return lerp(lerp(14 + big * 34 + (1 - teeth) * 12 + (hash2(Math.floor(a * 9), 3) - 0.5) * 6, -9, gap(a)), LEDGE.y, ledge(a));
 };
 /** Where a flow's middle is at a height. The shader has the same sum. */
 export const flowAt = (k: number, y: number) =>
@@ -121,6 +126,7 @@ export class Peak {
           let r = outline(y) * (0.97 + fold * 0.12 * smooth(60, -10, y) + rib * 0.1) + (fbm(a * 14 + 3, y * 0.09) - 0.5) * 7;
           if (((y + 400) / 11) % 1 < 0.25) r += 2.2 * smooth(-34, -60, y); // ledges, low down
           r -= flowing(a, y) * 4.5;
+          r = lerp(r, LEDGE.to, ledge(a) * smooth(0, 18, y));
           r = lerp(r, DOOR.out, smooth(DOOR.r + 17, DOOR.r + 6, Math.hypot(wrapAngle(a - DOOR.a) * 107, y - DOOR.y)));
           return this.spot(a, r, y + (i && i < ROWS ? (hash2(j, i) - 0.5) * 1.4 : 0));
         }),
@@ -131,8 +137,10 @@ export class Peak {
           const a = (j / SIDES) * TAU,
             q = this.rows[ROWS][j],
             t = i / INNER,
-            r = lerp(len(q.x - PEAK.x, q.z - PEAK.z) - 3, 56, t) + (fbm(a * 12, t * 5) - 0.5) * 8 * Math.sin(t * Math.PI);
-          return this.spot(a, r, lerp(q.y, PEAK.floor, 1 - (1 - t) ** 1.9) + (hash2(j, i) - 0.5) * 1.6 * (1 - t) * (1 - gap(a)));
+            flat = ledge(a),
+            r = lerp(len(q.x - PEAK.x, q.z - PEAK.z) - 3, 56, t) + (fbm(a * 12, t * 5) - 0.5) * 8 * Math.sin(t * Math.PI) * (1 - flat),
+            fall = lerp(1 - (1 - t) ** 1.9, smooth(LEDGE.from, 56.5, r), flat);
+          return this.spot(a, r, lerp(q.y, PEAK.floor, fall) + (hash2(j, i) - 0.5) * 1.6 * (1 - t) * (1 - gap(a)) * (1 - 0.7 * flat));
         }),
       );
     this.tabulate();
