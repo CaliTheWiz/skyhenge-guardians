@@ -35,7 +35,10 @@ const fly = ([ship, how]) => {
       game.rig.gaze(-cap(y), cap(p));
       return Math.abs(y) + Math.abs(p);
     };
-  const note = text => text && c.on && !c.out && !said.includes(text) && said.push(text);
+  const note = text => {
+    text = text.replaceAll('*', ''); // they only mark what is shown in gold
+    if (text && c.on && !c.out && !said.includes(text)) said.push(text);
+  };
   game.hud.toast = (text, ms) => (note(text), toast(text, ms));
   game.hud.hold = text => (note(text), hold(text));
   let t = 0,

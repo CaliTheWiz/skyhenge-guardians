@@ -29,7 +29,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 
 | Test | What it checks |
 | --- | --- |
-| `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
+| `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; with keys, thumbs and a controller |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
@@ -962,6 +962,14 @@ materials and the shapes they share.
   - The left stick waits in its corner when no thumb is on it, as faint as the right one, and still starts wherever the thumb lands.
   - A computer has no thumb controls, so there the four gauges sit in one line along the bottom, over a little dusk.
   - Gauges read `--v`, from 0 to 1, along `#fin` or `#disc` in `index.html`. Both start at the top and run clockwise.
+- **Messages are the one thing in flight that asks to be read** (`hud.toast`, `hud.hold`). In a fight the eye is on the crosshair, so
+  they are larger than anything near them, and a thin gold line runs out from the middle as each comes up. The movement is what gets noticed.
+  There is no box round them: that would hide the sky people fly into.
+  - What stands between two stars in a message is the thing to do, and is shown in gold: `'*Break the crystals* to set it free'`. Mark
+    one short piece, or none in a line that only tells. If all of it is gold, none of it stands out.
+  - The time a message stays comes from its length, so don't give one a time of its own without a reason. A ship's first tip waits
+    until the message before it is gone (`tipT`).
+  - A phone on its side has room for two lines between the hull and the crosshair, about 70 letters. Upright takes three.
 - **Buttons are see-through and slanted**, one round corner and one sharp, like a fin. The slant is on a shape behind the words, so
   it reaches a few pixels past the button's box. Leave that much room at the safe area.
 - **The lettering is the game's own**: `Glide` leans and is for names, numbers and buttons; `Glide Text` stands up and is for

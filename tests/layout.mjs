@@ -197,7 +197,7 @@ export default async ({ browser, url }) => {
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
       game.shop.gain(1234);
-      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('Hammer: hold the stick and it winds up. Let go and it skids to a stop', 9000);
       // runes show for a moment only, so they are held there
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
@@ -213,7 +213,7 @@ export default async ({ browser, url }) => {
       game.charges = 5; // a full store: the bomb button is at its biggest
       game.wakeKeeper();
       for (let i = 0; i < 30; i++) game.tick(1 / 60);
-      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('Hammer: hold the stick and it winds up. Let go and it skids to a stop', 9000);
       // runes show for a moment only, so they are held there
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
@@ -226,7 +226,7 @@ export default async ({ browser, url }) => {
       for (const c of game.crystals.list) c.alive = false;
       game.summon();
       for (let i = 0; i < 260; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
-      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('Hammer: hold the stick and it winds up. Let go and it skids to a stop', 9000);
       // runes show for a moment only, so they are held there
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
@@ -282,7 +282,7 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => {
       game.start();
       for (let i = 0; i < 60; i++) game.tick(1 / 60);
-      game.hud.toast('The Sky Dragon wakes. Break the four crystal shackles on its body', 9000);
+      game.hud.toast('Hammer: hold the stick and it winds up. Let go and it skids to a stop', 9000);
       game.charges = 5;
       Object.defineProperty(game.pad, 'silent', { get: () => true, set() {} }); // the hint about sound stays up
       game.lockHint();
