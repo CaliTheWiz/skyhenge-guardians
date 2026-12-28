@@ -26,6 +26,8 @@ Skyhenge's own is open so far. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
 that run. A save from before this keeps every ship and skin.
 
+One ship is not won on the way through the worlds. Something at home knows where it is.
+
 ## Runes and upgrades
 
 Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
@@ -80,6 +82,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/shard.ts` | The Shard's hull |
 | `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
+| `src/stray.ts`, `src/crack.ts` | The fox at home, the run it leads you on, and the hole it breaks in the sky |
+| `src/wood.ts`, `src/ninetail.ts` | The broken wood behind it, and the fight with the fox |
 | `src/entities.ts` | Flight, crystals, drones |
 | `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |

@@ -890,7 +890,6 @@ export class GameManager {
     this.acc = 0;
     this.pulse = 0;
     this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
-    getEl('coda').textContent = `The sky has its ${NICK.keeper} back.`;
     this.reset();
     this.touch = new TouchController(this, {
       layer: getEl('touch'),
@@ -1378,7 +1377,7 @@ export class GameManager {
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
-    this.listenTo(getEl('carry'), 'click', () => this.start(true));
+    this.listenTo(getEl('carry'), 'click', () => (this.level === 'foxwood' ? this.intoWood(this.fox?.act) : this.start(true)));
     this.listenTo(getEl('wear'), 'click', () => {
       this.dress('relic');
       getEl('wear').hidden = true;
@@ -1916,9 +1915,9 @@ export class GameManager {
     this.face.at = this.face.last = null;
     this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you', 3200);
   }
-  /** The fox's wood, through the hole in the sky at home. Nothing is timed but how long you take, and the run you may have
+  /** The fox's wood, through the hole in the sky at home, or on from an act it was brought to before. Nothing is timed but how long you take, and the run you may have
       waiting in Skyhenge is left as it is. */
-  intoWood() {
+  intoWood(act = 0) {
     if (!this.primed || !this.progress.home) return;
     this.audio.unlock();
     this.audio.suspend(false);
@@ -1940,7 +1939,8 @@ export class GameManager {
     }
     this.eclipse = this.eclipseTo = 1;
     this.world.wood.begin();
-    this.fox.begin();
+    this.fox.begin(act);
+    this.carried = act > 0;
     this.skiff.reset(WOOD.x + EDGE.x, WOOD.z + EDGE.z, EDGE.yaw);
     this.skiff.pos.y = this.skiff.mark.y = WOOD.y + EDGE.y;
     this.fsm.leave(STATE.PLAYING);
@@ -2395,6 +2395,8 @@ export class GameManager {
     this.wave(this.fox!.pos, 0.6);
     this.addFlow(1, { leap: 'CLOSE CALL', storm: 'IT IS SPENT', back: 'SENT BACK', found: 'FOUND IT', lap: 'CAUGHT IT' }[why]);
     this.earn(200);
+    const s = this.skiff;
+    s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.1); // there are no rings here to patch it up
     // bring it into view, if it has gone by
     this.face.at = this.fox!.pos;
     this.face.last = this.fox!.pos;
@@ -2435,7 +2437,8 @@ export class GameManager {
     this.score += Math.round(this.skiff.hull * 10);
     this.earned = this.locker.earn(this.ship);
     this.oldBest = this.progress.time('foxwood');
-    if (this.progress.beat('foxwood', this.elapsed) && !this.progress.all) this.won = 'shard';
+    if (this.progress.beat('foxwood', this.carried ? null : this.elapsed)) this.won = 'shard';
+    getEl('coda').textContent = 'The fox follows you home.';
   }
   /** A plug goes: slabs of it fly (vents.ts), with a burst of fire, a ring over the ground and a shake that fades with distance. */
   ventBlown(v: Vent) {
@@ -2579,6 +2582,7 @@ export class GameManager {
   }
   win() {
     this.fsm.to(STATE.FINALE);
+    getEl('coda').textContent = `The sky has its ${NICK.keeper} back.`;
     this.winT = 0;
     this.rig.endT = 0;
     this.scale = 0.1;
@@ -2638,7 +2642,7 @@ export class GameManager {
     getEl('sSay').textContent = wood
       ? won
         ? [
-            this.won ? 'You won the Shard. It is waiting with your other ships at home.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`,
+            this.won ? 'You won the Shard. It is waiting with your other ships at home.' : this.carried ? 'Win it in one go to set a best time.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`,
             this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
           ]
             .filter(Boolean)
@@ -2698,15 +2702,16 @@ export class GameManager {
     getEl('summary').classList.toggle('won', !!m);
     getEl('wear').hidden = !won || !this.earned || this.locker.of(this.ship) === 'relic'; // nothing to offer if it is on already
     getEl('wear').textContent = `Wear ${this.skiff.st.relic}`;
-    getEl('carry').hidden = !this.checkpoint || won;
+    const on = wood ? !!this.fox?.act : !!this.checkpoint;
+    getEl('carry').hidden = !on || won;
     const at = this.checkpoint?.at;
-    getEl('carry').querySelector('span')!.textContent =
+    getEl('carry').querySelector('span')!.textContent = wood ? ` with ${this.fox!.left * 3} tails left` :
       at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
     getEl('fly').hidden = !this.progress.home;
     getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.won !== null; // the first time, there is a home to see
-    getEl('again2').classList.toggle('main', !this.checkpoint && !won);
+    getEl('again2').classList.toggle('main', !on && !won);
     const canyon = this.canyonTime,
       legs: LegTimes = canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
     this.offerPost({ id: runId(), score: this.score, time: won && !wood ? used : null, chassis: this.ship, legs });

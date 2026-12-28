@@ -32,6 +32,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; a clear message if 3D is missing |
 | `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
 | `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, shut portals turn you back and the lit one starts a run; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
 | `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
@@ -281,9 +282,10 @@ told is out in about a minute and a half.
   wins. With one level built, the four ships that later levels will win come along with the first win. When a level is added to the
   list, its ship is locked again only in saves that have not beaten it: think about players who already fly it before doing that.
 - **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
-  only that ship, and no skins.
+  only that ship, and no skins. The ships won off the way (`aside`) don't have to be among them.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
+  A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - A locked ship can be looked at and turned on the menu, with a padlock on it and a line saying how it is won. Its Start button is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon circling. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
@@ -310,7 +312,7 @@ told is out in about a minute and a half.
   (`WAY`), so nobody has to find it to go on.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
   arrive over the southern shore, with every portal in view.
-- The island furthest back is kept empty.
+- The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
 - **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
@@ -319,6 +321,31 @@ told is out in about a minute and a half.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
+
+### The fox, and its wood
+
+`src/stray.ts` is the fox at home and the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
+
+- **Nothing points to it.** A fox sits on the island furthest back. Come near and it bows, looks at you and runs. There is no sign and no line on
+  the screen until the sky breaks. The only hint is on the Shard's page in the menu.
+- **It can't be lost and can't be caught.** It keeps a set way ahead, so it goes as fast as whoever follows, and it waits on a rock if you fall behind. Its path is
+  built once along `TRACK`, touches down where there is ground and leaps from the air where there is none.
+- **The hole stays** (`crack` in the save), so the run is a discovery once and not a toll each time.
+- **The wood is one place, seen from inside a broken sky**: nine flat pieces of ground with red trees, under a moon in pieces. It is dark blue and violet so that red,
+  gold and the fox's edges stand out. It takes over the map's floor, roof, walls and trees while it is on (`begin`, `end` in `src/wood.ts`),
+  and is only built on the first visit.
+- **An opening has to be earned.** The fox can't be hurt to speak of (`GUARD`) until one of its own moves has failed: a leap slipped past from close by, a storm waited
+  out, a tail sent back, the real one found among three, or being caught up with. So the way to win is to stay close and dodge.
+- **One opening gives only so much** (`ENOUGH`). Otherwise a strong bomb ends a third of the fight at once, and the fight is over before it has shown what it can do.
+- **It fights with the Shard's own moves**, thrown pieces, bursting into a storm, falling apart into more than one, so that winning the ship feels like learning its tricks.
+- **Three tails go out with each third of its health**, outer ones first, and each third adds a move. The number of tails is the health bar you can see on the animal.
+- **Openings mend the hull a little**, because there are no rings here, and a storm that hits doesn't hit again for two seconds. Without those the light ships were
+  dead in under a minute. Aim for two to three minutes with a pilot that aims badly and dodges about half the time, in every ship.
+- **A loss after the first three tails can go on from there.** Such a win counts but sets no time.
+- The clock counts up. There is nothing here to run out of but hull.
+- It isn't killed. It sits down and bows, and from then on it runs about at home.
+- A tree must not look like a ball: leaves are single triangles round a dark heart near the clearing, and coarse clumps far off, which is a third of the triangles.
 
 ### Runes and upgrades
 

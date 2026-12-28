@@ -71,14 +71,14 @@ export default async ({ browser, url }) => {
     await page.click('#fly');
     await run(page, 30);
     s = await now(page);
-    check(s.stage === 'home' && s.parked.length === SHIPS.length - 1 && !s.parked.includes('interceptor'), 'Fly home goes there, with every other ship on its stand');
+    check(s.stage === 'home' && s.parked.length === SHIPS.length - 2 && !s.parked.includes('interceptor') && !s.parked.includes('shard'), 'Fly home goes there, with the other ships on their stands, but not the one won off the way');
     await page.keyboard.press('Escape');
     await page.click('#quit');
     await run(page, 2);
     check((await page.textContent('#goOnSay')) === 'Save 1, at home in Skyhenge', 'Continue on the main menu goes home');
     await hangar(page);
     s = await now(page);
-    check((await locks()).length === 0 && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship');
+    check((await locks()).join() === 'shard' && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one');
     await page.reload();
     await page.waitForFunction(() => window.game);
     await hangar(page);
@@ -93,7 +93,7 @@ export default async ({ browser, url }) => {
     w: 960,
     h: 540,
     before: () => {
-      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}');
+      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
       localStorage.setItem('skyhenge-run', JSON.stringify({ map: 1, ship: 'vanguard', at: 'canyon', broken: [1], score: 500, left: 60, spent: 90, flow: 3 }));
     },
   });
@@ -454,7 +454,7 @@ export default async ({ browser, url }) => {
   check((await ships()) === 'needle', 'a save begun with another ship has that one only: ' + (await ships()));
   await p.evaluate(() => (game.progress.beat('skyhenge', null), game.progress.beat('skyhenge', 200.123), game.progress.beat('skyhenge', 240)));
   check((await kept()).times.skyhenge === 200.12, 'a level keeps its fastest full clear, and a continued run sets none');
-  check((await ships()) === SHIPS.join(), 'and winning it opens the ships');
+  check((await ships()) === SHIPS.filter(k => k !== 'shard').join(), 'and winning it opens the ships, but for the one won off the way');
   check(!last.errors.length, 'no errors ' + last.errors);
   await last.context.close();
 };

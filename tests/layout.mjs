@@ -268,6 +268,37 @@ export default async ({ browser, url }) => {
     if ((await page.evaluate(() => game.state)) !== 'SUMMARY') found.push('won: the end screen never came');
     await page.evaluate(() => game.saveScore());
     await look('saved');
+    // the fox's wood: its goal line sits under the health of the fox, and its end screens have words of their own
+    await page.evaluate(() => {
+      window.was = game.progress.won;
+      game.progress.won = { ...was, beaten: ['skyhenge'] };
+      game.intoWood(1);
+      for (let i = 0; i < 100; i++) game.tick(1 / 60);
+      game.hud.toast('Get clear of the storm. It falls when the storm is over', 9000);
+      game.hud.runes(1234);
+      for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
+    });
+    await page.waitForTimeout(1200);
+    await look('wood');
+    await page.evaluate(() => game.pause());
+    await look('wood-paused');
+    await page.evaluate(() => {
+      game.resume();
+      game.score = 123456;
+      game.lose('hull');
+      for (let i = 0; i < 400 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    });
+    await look('wood-lost');
+    await page.evaluate(() => {
+      game.intoWood();
+      game.elapsed = 170;
+      game.score = 223456;
+      game.locker.earn = () => true;
+      game.caught();
+      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    });
+    await look('wood-won');
+    await page.evaluate(() => (delete game.locker.earn, (game.progress.won = was)));
     // and again with a controller in hand, which on a phone puts the computer's gauges where the thumb controls were
     const pad = await controller(page),
       press = async (...b) => {

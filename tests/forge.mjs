@@ -243,7 +243,7 @@ async function runes(browser, url) {
   const { page, context, errors } = await openGame(browser, url, {
     w: 960,
     h: 540,
-    before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}'),
+    before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}'),
   });
   const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-runes'))),
     up = () => page.evaluate(() => ({ forge: game.forge.up, state: game.state, on: [...document.querySelectorAll('.screen.on')].map(e => e.id).join(), at: document.activeElement?.dataset.id ?? document.activeElement?.id }));
@@ -337,7 +337,7 @@ async function runes(browser, url) {
     h: 393,
     phone: true,
     before: () => {
-      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}');
+      localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}');
       localStorage.setItem('skyhenge-runes', '{"runes":90,"steps":{"twin":9}}');
     },
   });

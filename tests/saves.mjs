@@ -155,7 +155,7 @@ const three = async (browser, url) => {
   // Save 1 has everything, so a new one may start in any ship
   await page.click('#newGame');
   s = await page.evaluate(() => ({ ship: game.ship, locked: document.querySelectorAll('#ships .locked').length, skin: document.getElementById('skinRelic').classList.contains('locked') }));
-  check(s.ship === 'interceptor' && !s.locked && s.skin && (await text('hangarSay')) === 'Save 2', 'with everything won once, a new game may start in any ship but wears no skin ' + JSON.stringify(s));
+  check(s.ship === 'interceptor' && s.locked === 1 && s.skin && (await text('hangarSay')) === 'Save 2', 'with everything won once, a new game may start in any ship it has but the one off the way, and wears no skin ' + JSON.stringify(s));
   check((await page.evaluate(() => localStorage.getItem('skyhenge-slot'))) !== '2', 'nothing is begun by looking');
   await page.keyboard.press('Digit5');
   await page.click('#launch');
@@ -344,7 +344,7 @@ const first = async (browser, url) => {
   check(times[0].startsWith('2:3') && times[1] === '1:10.0' && times[2].startsWith('1:2'), 'first time: a win is on all three lists, each with its own time ' + times);
   await shot(page, 'saves-board');
   await hangar(page);
-  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: beating the game opens the ships and the skin of the one that did it');
+  check((await locked('#ships .ship')) === 1 && !(await locked('#skinRelic')), 'first time: beating the game opens the ships on the way and the skin of the one that did it');
   await page.click('#pHangar .back');
   await page.click('#newGame');
   check((await locked('#ships .ship')) === 6, 'first time: a second save starts over with the Arrow, as not every skin is won');

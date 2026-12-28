@@ -3,7 +3,7 @@
    out. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS, fmtTime } from './config';
 import { BoardPanel } from './leaderboard';
-import { FIRST, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn } from './progress';
+import { FIRST, aside, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn } from './progress';
 import { SLOTS, canSave, keepShip, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
@@ -337,7 +337,7 @@ export class Menu {
       b.querySelector('.glyph path')?.setAttribute('d', CHASSIS_CONFIGS[c].glyph[on && relic && open ? 'relic' : g.locker.of(c)]);
     }
     for (const e of all('[data-bar]')) e.style.setProperty('--v', String(st.bars[Number(e.dataset.bar)]));
-    const won = `Beat the ${BOSS.warden} to win it.`;
+    const won = aside(k) ? 'Follow the fox at home to find it.' : `Beat the ${BOSS.warden} to win it.`;
     el('shipName').textContent = el('bookShip').textContent = st.name;
     el('bookSay').textContent = `${st.say}.${mine ? '' : ` Locked. ${won}`}`;
     el('say').textContent = relic && !open ? `This is a preview. Beat the ${BOSS.warden} in the ${st.name} to win ${st.relic}.` : `${st.say}.`;

@@ -15,6 +15,8 @@ export const LEVELS: readonly { id: LevelId; wins: ChassisId; aside?: true }[] =
 ];
 /** The worlds, each of which opens the portal to the next. */
 export const WAY = LEVELS.filter(l => !l.aside);
+/** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
+export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
 
 /** Left by the intro there used to be. */
 const STORY = 'skyhenge-story',
@@ -44,7 +46,7 @@ export const inUse = (n: SaveSlot) => savedShip(n) !== null || savedRun(n) !== n
 type Times = Partial<Record<LevelId, number>>;
 /** What is kept under `levels`. */
 export interface Won {
-  /** Every ship and every skin is open, as they were when this save was begun. */
+  /** Every ship on the way and every skin is open, as they were when this save was begun. */
   readonly all: boolean;
   /** The ship it was begun with. */
   readonly first: ChassisId;
@@ -77,19 +79,22 @@ const read = (n: SaveSlot): Won | null => {
 export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
 /** Whether a save with this in it can fly a ship. A ship is only held back while there is a level to win it in: until the
     others are built, theirs come along with the first. */
-const opens = (w: Won, k: ChassisId) => w.all || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
+const opens = (w: Won, k: ChassisId) => (w.all && !aside(k)) || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
 /** The ships a save can fly. */
 export const shipsIn = (n: SaveSlot): readonly ChassisId[] => {
   const w = wonIn(n);
   return CHASSIS_IDS.filter(k => opens(w, k));
 };
-/** Every ship and every skin has been won in it. */
+/** Every ship on the way has been won in it, and its skin. */
 const complete = (n: SaveSlot) => {
   const w = wonIn(n);
-  return w.all || (CHASSIS_IDS.every(k => opens(w, k)) && earned(n).length === CHASSIS_IDS.length);
+  return w.all || CHASSIS_IDS.every(k => aside(k) || (opens(w, k) && earned(n).includes(k)));
 };
-/** The ships a new save may start with: the Arrow, or any of them once one save on this device has everything. */
-export const starters = (): readonly ChassisId[] => (SLOTS.some(complete) ? CHASSIS_IDS : [FIRST]);
+/** The ships a new save may start with: the Arrow, or once one save on this device has everything, any that such a save can fly. */
+export const starters = (): readonly ChassisId[] => {
+  const full = SLOTS.filter(complete);
+  return CHASSIS_IDS.filter(k => k === FIRST || full.some(n => opens(wonIn(n), k)));
+};
 /** Whether new games would be back to one ship without this save. */
 export const opensAll = (n: SaveSlot) => complete(n) && !SLOTS.some(m => m !== n && complete(m));
 /** Empties a save. If it was the one in use, another that has been played takes its place. */

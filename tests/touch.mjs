@@ -108,6 +108,7 @@ const lost = async (browser, url) => {
       h: 393,
       phone: true,
       before: () => {
+        localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["foxwood"]}'); // all seven ships
         window.eat = [];
         for (const type of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture', 'touchstart', 'touchend', 'touchcancel'])
           addEventListener(type, e => window.eat.includes(type) && e.stopImmediatePropagation(), true);

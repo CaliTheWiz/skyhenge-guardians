@@ -41,11 +41,11 @@ const PLAN: readonly (readonly Attack[])[] = [
   ['three', 'pounce', 'fan', 'storm', 'pounce'],
   ['fan', 'pounce', 'three', 'fan', 'storm', 'pounce'],
 ];
-/** By act: seconds of warning before a leap, pieces in a fan, and seconds between one attack and the next. */
+/** By act: seconds of warning before a leap, how well it judges where you will be, pieces in a fan, and seconds between one attack and the next. */
 const PACE = [
-  { warn: 0.85, fan: 4, rest: 2 },
-  { warn: 0.72, fan: 5, rest: 1.5 },
-  { warn: 0.62, fan: 7, rest: 1.1 },
+  { warn: 0.85, lead: 0.45, fan: 4, rest: 2 },
+  { warn: 0.72, lead: 0.6, fan: 5, rest: 1.5 },
+  { warn: 0.62, lead: 0.75, fan: 7, rest: 1.1 },
 ] as const;
 
 /** One fox: the real one or an echo of it. */
@@ -160,18 +160,20 @@ export class Ninetail {
     return lines[this.mode] ?? 'Dodge its leap up close';
   }
 
-  begin() {
+  /** From the start, or from an act it was brought to before. */
+  begin(act = 0) {
     const p = this.wood.pieces[0],
       b = this.me;
     this.on = true;
-    this.hp = FULL;
-    this.act = this.step = this.wide = this.storm = this.toll = this.thrown = 0;
+    this.hp = (FULL * (ACTS - act)) / ACTS;
+    this.act = act;
+    this.step = this.wide = this.storm = this.toll = this.thrown = 0;
     this.seen.clear();
     b.pos.set(p.x, this.wood.ground(p.x, p.z, p.y + 9) + TALL, p.z);
     b.vel.set(0, 0, 0);
     b.yaw = Math.PI + 0.55;
     Object.assign(b.act, foxAct());
-    this.go('sit');
+    this.go(act ? 'bow' : 'sit');
     this.hide();
     b.root.visible = b.mark.alive = true;
   }
@@ -336,7 +338,7 @@ export class Ninetail {
           watch();
           if (this.t > T) {
             const fly = Math.min(gap / LEAP, 0.75);
-            b.to.copy(s).addScaledVector(ship.vel, fly * 0.8).sub(b.pos);
+            b.to.copy(s).addScaledVector(ship.vel, fly * PACE[this.act].lead).sub(b.pos);
             b.vel.copy(b.to).setLength(LEAP);
             this.toll = 0;
             this.near = 999;
@@ -353,7 +355,7 @@ export class Ninetail {
           head = Math.atan2(-b.vel.x, -b.vel.z);
           quick = 30;
           this.near = Math.min(this.near, gap);
-          const hit = !dead && gap < HIT && this.touch(ship, 15);
+          const hit = !dead && gap < HIT && this.touch(ship, 12);
           if (hit) this.go('land');
           else if (this.t > this.lapHurt) this.near < CLOSE && !dead ? this.trip('leap', 5.2) : this.go('land');
           break;
@@ -393,7 +395,7 @@ export class Ninetail {
           _a.copy(s).sub(b.pos).setLength(this.t < 0.6 || dead ? 0 : 35 + this.act * 4);
           b.vel.lerp(_a, 1 - Math.exp(-1.7 * dt));
           b.pos.addScaledVector(b.vel, dt);
-          if (!dead && this.storm > 0.8 && gap < STORM && this.touch(ship, 8)) b.vel.copy(s).sub(b.pos).setLength(-46); // it is thrown back, and has to come again
+          if (!dead && this.storm > 0.8 && gap < STORM && this.touch(ship, 7, 2.2)) b.vel.copy(s).sub(b.pos).setLength(-46); // it is thrown back, and has to come again
           if (dt) for (let n = 0; n < 3; n++) {
             const w = rand(TAU);
             this.fx.spark(b.pos.x + Math.cos(w) * STORM, b.pos.y + rand(-7, 7), b.pos.z + Math.sin(w) * STORM, -Math.sin(w) * 34, rand(-4, 4), Math.cos(w) * 34, 0.5, rand(0.14, 0.3), 1.1, 0.8, 2.6, 0, 0.5);
@@ -474,11 +476,11 @@ export class Ninetail {
     const g = this.wood.ground(p.x, p.z, p.y + 3) + TALL;
     if (p.y < g) p.y = Math.min(g, p.y + 1.4);
   }
-  private touch(ship: PlayerSkiff, dmg: number) {
+  private touch(ship: PlayerSkiff, dmg: number, wait = 1) {
     if (this.toll > 0) return false;
     _c.copy(ship.pos).sub(this.me.pos).normalize();
     const hit = this.onTouch(dmg, _c.x, _c.y, _c.z);
-    if (hit) this.toll = 1;
+    if (hit) this.toll = wait;
     return hit;
   }
   /** Leaps from place to place on the air until it is somewhere in front of you, and then does the next thing. */
@@ -607,7 +609,7 @@ export class Ninetail {
           b.act.tail = 'brush';
           if (!b.struck && !dead && b.pos.distanceTo(s) < HIT) {
             _c.copy(s).sub(b.pos).normalize();
-            b.struck = this.onTouch(b.mark.real ? 13 : 7, _c.x, _c.y, _c.z);
+            b.struck = this.onTouch(b.mark.real ? 11 : 6, _c.x, _c.y, _c.z);
           }
           if (b.dash > 1.6) b.dash = -1;
         }
