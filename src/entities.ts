@@ -488,6 +488,7 @@ export class PlayerSkiff {
     if (!h) {
       h = RELICS[kind](this.mats);
       this.relics.set(kind, h);
+      h.group.visible = false; // home asks for some only for their shape
       this.root.add(h.group);
     }
     return h;

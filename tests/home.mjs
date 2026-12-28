@@ -22,7 +22,7 @@ const now = page =>
     stage: game.stage,
     ship: game.ship,
     home: game.home.on,
-    parked: game.home.stands.filter(s => s.hull).map(s => s.ship),
+    parked: game.home.stands.filter(s => s.hull && s.ship !== game.ship).map(s => s.ship),
     time: game.time,
     walls: game.world.colliders.length,
     goal: document.getElementById('goal').textContent,
@@ -71,7 +71,7 @@ export default async ({ browser, url }) => {
     await page.click('#fly');
     await run(page, 30);
     s = await now(page);
-    check(s.stage === 'home' && s.parked.length === SHIPS.length - 2 && !s.parked.includes('interceptor') && !s.parked.includes('shard'), 'Fly home goes there, with the other ships on their stands, but not the one won off the way');
+    check(s.stage === 'home' && s.parked.length === SHIPS.length - 2 && !s.parked.includes('interceptor') && !s.parked.includes('shard'), 'Fly home goes there, with the other ships in their places, and the one won off the way still in stone');
     await page.keyboard.press('Escape');
     await page.click('#quit');
     await run(page, 2);
@@ -112,17 +112,64 @@ export default async ({ browser, url }) => {
     return { hull: k.hull, of: k.st.hull, state: game.state };
   });
   check(hurt.hull === hurt.of && hurt.state === 'PLAYING', 'nothing hurts');
+  // the ships climb in a short spiral, in the order they are won, clear of the stones, and the one you fly at is the one you get
+  const tower = await page.evaluate(() => {
+    const h = game.home,
+      at = h.stands.map(q => q.at),
+      p = game.skiff.pos.clone();
+    let other = 0;
+    // in from all round, level and from the height you come home at
+    for (const q of h.stands)
+      for (const y of [q.at.y, 40])
+        for (let a = 0; a < 6.28; a += 0.1) {
+          h.spent = null;
+          h.calm = 0;
+          for (let k = 0; k < 1.2; k += 0.008) {
+            p.set(q.at.x + Math.cos(a) * 75 * (1 - k), y + (q.at.y - y) * k, q.at.z + Math.sin(a) * 75 * (1 - k));
+            const got = h.boarding(p);
+            if (!got) continue;
+            if (got !== q.ship) other++;
+            break;
+          }
+        }
+    h.spent = null;
+    h.calm = 0;
+    return {
+      order: h.stands.map(q => q.ship).join(),
+      climbs: at.every((p, i) => !i || p.y > at[i - 1].y + 3),
+      tall: at.at(-1).y - at[0].y,
+      over: at[0].y - game.world.ground(at[0].x, at[0].z, 90),
+      apart: Math.min(...at.flatMap((p, i) => at.slice(i + 1).map(q => p.distanceTo(q)))),
+      hit: at.flatMap(p => [...game.world.colliders, ...game.world.trees].filter(c => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 7 && c.top > p.y - 5 && c.low < p.y + 8)).length,
+      other: other / (at.length * 2 * 63),
+    };
+  });
+  check(tower.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && tower.climbs && tower.tall < 21 && tower.over < 10 && tower.apart > 12 && !tower.hit && tower.other < 0.06, 'the ships climb in the order they are won, in a low stack over the grass that is easy to pick from ' + JSON.stringify(tower));
+  // the line at the top names the ship right in front of you, not one that stands behind it
+  const named = await page.evaluate(() =>
+    game.home.stands.filter(q => {
+      const p = game.skiff.pos.clone(),
+        d = p.clone().set(0, -0.12, -1).normalize();
+      p.set(q.at.x, q.at.y + 1.5, q.at.z + 18);
+      return game.home.sign(p, d)?.ship !== q.ship;
+    }).map(q => q.ship).join(),
+  );
+  check(!named, 'the line at the top names the ship right in front of you ' + named);
   // gongs: guns, a bomb, and whole again
   const guns = [];
   for (const ship of SHIPS) {
     if ((await now(page)).ship !== ship) {
       const at = await page.evaluate(k => game.home.stands.find(q => q.ship === k).at.toArray(), ship);
-      await place(page, at[0], at[1], at[2] + 5, 0, 30);
-      await run(page, 45);
+      await place(page, at[0], at[1], at[2] + 9, 0, 30);
+      // the stick is held: the Needle stops dead without it
+      await page.keyboard.down('KeyW');
+      await run(page, 30);
+      await page.keyboard.up('KeyW');
+      await run(page, 15);
     }
     s = await now(page);
     const seen = await page.evaluate(() => game.skiff.body.group.visible && game.skiff.body.group.parent === game.skiff.root);
-    check(s.ship === ship && seen && s.parked.length === SHIPS.length - 1 && !s.parked.includes(ship) && s.kept.ship === ship, `flying to the stand takes the ${ship}`);
+    check(s.ship === ship && seen && s.parked.length === SHIPS.length - 1 && !s.parked.includes(ship) && s.kept.ship === ship, `flying through it takes the ${ship}`);
     const broke = await page.evaluate(() => {
       const g = game.home.gongs[1],
         k = game.skiff;
@@ -240,7 +287,7 @@ export default async ({ browser, url }) => {
   check(s.kept.run === before.kept.run && s.kept.best === before.kept.best && s.kept['ghost-route'] === before.kept['ghost-route'], 'the kept run, best time and ghost are left alone');
   await page.evaluate(() => (game.locker.wear('orrery', 'relic'), game.goHome()));
   await run(page, 20);
-  check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands[3].hull)), 'a parked ship wears its skin');
+  check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands.find(q => q.ship === 'orrery').hull)), 'a parked ship wears its skin');
   const outside = await page.evaluate(() =>
     ['sandhenge', 'starhenge', 'icehenge', 'end', 'nowhere'].map(id => {
       game.start();
@@ -355,6 +402,73 @@ export default async ({ browser, url }) => {
     check(w.stage === 'home' && !w.dead && !phone.errors.length, 'and the end screen of a lost run offers home ' + phone.errors);
   }
   await phone.context.close();
+
+  /* ---- skins, and ships still to be won ---- */
+  {
+    const t = await openGame(browser, url, {
+        w: 960,
+        h: 540,
+        before: () => {
+          localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":["skyhenge"]}');
+          localStorage.setItem('skyhenge-skins', '{"earned":["phantom"],"worn":[]}');
+        },
+      }),
+      q = t.page,
+      // up to a ship from outside the tower, clear of its neighbours, through it at a crawl, and off again
+      pass = (ship, slow = 0.12) =>
+        q.evaluate(
+          ([ship, slow]) => {
+            const all = game.home.stands,
+              { at } = all.find(s => s.ship === ship),
+              mx = (all[0].at.x + all[2].at.x) / 2,
+              mz = (all[0].at.z + all[2].at.z) / 2,
+              far = Math.hypot(at.x - mx, at.z - mz),
+              p = game.skiff.pos,
+              skins = [];
+            for (let d = 34; d > -34; d -= Math.abs(d) < 9 ? slow : 1) {
+              p.set(at.x + ((at.x - mx) / far) * d, at.y, at.z + ((at.z - mz) / far) * d);
+              game.skiff.vel.set(0, 0, 0);
+              game.tick(1 / 60);
+              if (skins.at(-1) !== game.skinOn) skins.push(game.skinOn);
+            }
+            return { ship: game.ship, skins: skins.join(), kept: JSON.parse(localStorage.getItem('skyhenge-skins')).worn.join(), says: document.getElementById('toast').textContent, parked: game.home.stands.filter(s => s.hull).length };
+          },
+          [ship, slow],
+        );
+    await q.evaluate(() => (game.goHome(), 0));
+    await run(q, 10);
+    let w = await pass('interceptor');
+    check(w.ship === 'interceptor' && w.skins === 'craft' && /^Beat the Void Titan in the Arrow/.test(w.says), `flying through its own place says how the skin is won: "${w.says}"`);
+    check(await q.evaluate(() => game.home.stands.filter(s => s.spirit.visible).map(s => s.ship).join() === 'phantom'), 'a spirit circles the one ship whose skin is won');
+    w = await pass('phantom');
+    check(w.ship === 'phantom' && w.skins === 'craft', 'one slow pass takes the ship and leaves its skin');
+    const lone = await q.evaluate(() => {
+      const twice = [];
+      for (const k of ['orrery', 'needle', 'phantom']) {
+        game.trade(k);
+        if (game.skiff.root.children.filter(g => g.visible && [...Object.values(game.skiff.bodies), ...game.skiff.relics.values()].some(h => h.group === g)).length !== 1) twice.push(k);
+      }
+      return twice;
+    });
+    check(!lone.length, 'a skin still in stone is not drawn on the ship as well ' + lone);
+    w = await pass('phantom');
+    check(w.skins === 'craft,relic' && w.kept === 'phantom' && w.parked === 6, 'the next one wakes its skin, once, and keeps it ' + JSON.stringify(w));
+    await shot(q, 'home-skin');
+    w = await pass('phantom');
+    check(w.skins === 'relic,craft' && w.kept === '', 'and one more turns it back');
+    check(await q.evaluate(() => Object.values(game.skiff.bodies).filter(h => h.group.parent === game.skiff.root && h.group.visible).length === 1), 'with one hull on the ship');
+    // no other ship is held back until the world that wins it is built, so this one is made to be
+    await q.evaluate(() => {
+      const p = game.progress,
+        has = p.has.bind(p);
+      p.has = k => k !== 'needle' && has(k);
+      game.goHome();
+    });
+    w = await pass('needle');
+    check(w.ship === 'phantom' && w.parked === 5 && (await q.evaluate(() => (n => n.idols.craft?.visible && !n.spirit.visible)(game.home.stands.find(k => k.ship === 'needle')))), 'a ship still to be won stands there in stone and can not be taken');
+    check(!t.errors.length, 'no errors' + t.errors);
+    await t.context.close();
+  }
 
   /* ---- the tutorial again ---- */
   {

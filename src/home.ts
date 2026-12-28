@@ -4,8 +4,8 @@
    GameManager. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
-import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded } from './config';
-import { CRACK, FORGE, PORCH, PORTALS } from './layout';
+import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, rand, seeded } from './config';
+import { CRACK, FLEET, FORGE, ISLANDS, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
 import { PANE, Portals } from './portals';
 import { Primer } from './primer';
@@ -14,21 +14,27 @@ import { carved } from './runes';
 import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
-import { GeoBatch, M, PropBatch, box, cyl } from './world';
+import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
 import type { PlayerSkiff } from './entities';
 import type { Progress } from './progress';
+import type { SkinLocker } from './skins';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { ChassisId, Collider, Gong, Hoop, Hull, HullMotion, LevelId, Skin } from './types';
 
-/** The ships float over the near shore of the western island, spread out in an arc that faces the middle, and leave the place where
-    you come in clear: the arc's middle, how far out it is, and the height. */
-const HANGAR = { x: -138, z: 104, r: 51, y: 30, mid: 0.12, step: 0.42 } as const;
-const STANDS: readonly (readonly [x: number, y: number, z: number])[] = CHASSIS_IDS.map((_, i) => {
-  const n = i - (CHASSIS_IDS.length - 1) / 2,
-    a = HANGAR.mid + n * HANGAR.step;
-  return [HANGAR.x + Math.cos(a) * HANGAR.r, HANGAR.y + Math.abs(n) * 2, HANGAR.z + Math.sin(a) * HANGAR.r];
+const [FX, FZ, , RIM, RISES] = ISLANDS[FLEET.isle],
+  /** How near a ship you fly to take it, across and up. Flatter than it is wide, so one can't be taken for the one above it. */
+  REACH = 5.8,
+  REACH_UP = 3.2,
+  SIZE = 2.1,
+  /** The fox has all four feet on its seat, so it is drawn small enough for that. */
+  STOOD = { size: 1.6, up: 0.72 };
+/** From the bottom up, in the order they are won. A new ship goes on top unless it is given a place here. */
+const CLIMB: readonly ChassisId[] = ['interceptor', 'dragonfly', 'phantom', 'vanguard', 'orrery', 'needle'];
+const STANDS = [...CLIMB, ...CHASSIS_IDS.filter(k => !CLIMB.includes(k))].map((ship, i) => {
+  const a = Math.atan2(PORCH.z - FZ, PORCH.x - FX) + i * FLEET.turn; // the first is the nearest to where you come in
+  return { ship, x: FX + Math.cos(a) * FLEET.r, y: RIM + RISES + FLEET.up + i * FLEET.climb, z: FZ + Math.sin(a) * FLEET.r };
 });
 /** How near its middle you fly to open the forge, and how far off you have to go before it will open again. */
 const FORGE_REACH = 9.5,
@@ -66,22 +72,31 @@ const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, 
   [104, 64, -132, 0, 0, 2.6, 24],
 ];
 const BACK = 5, // seconds until a broken gong is whole again
-  REACH = 5.2, // how near a ship on its stand you fly to take it
   STONE = 0xb4a596,
   GOLD = 0xe0a356,
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { crack: true } | null;
+export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { crack: true } | null;
 interface Stand {
   readonly ship: ChassisId;
+  /** The middle of it. */
   readonly at: THREE.Vector3;
+  readonly spot: THREE.Group;
   readonly seat: THREE.Group;
   readonly rim: Prop;
   readonly mats: { gem: THREE.MeshStandardMaterial; film: THREE.MeshStandardMaterial; glow: THREE.MeshBasicMaterial };
   /** The ship standing here, and the materials to give it back when it leaves. */
   hull: Hull | null;
   worn: [THREE.Mesh, THREE.Material][];
+  /** The creature of its skin, as a small light that circles it once the skin is won. */
+  readonly spirit: THREE.Sprite;
+  /** It is won, so it can be flown into. */
+  won: boolean;
+  /** The one that is there now has feet, so it is on the seat and not over it. */
+  stood: boolean;
+  /** Dark stone in its shape: the ship until it is won, and its creature while you fly it without having that. */
+  readonly idols: Partial<Record<Skin, THREE.Mesh>>;
 }
 interface Door extends Hoop {
   readonly id: DoorId;
@@ -124,8 +139,15 @@ export class Home {
   readonly hearth = new THREE.Vector3();
   /** You have flown out of the forge since it last opened. */
   private away = true;
+  /** The ship you last flew into. It does nothing more until you have been well away from it, so one slow pass can't count twice. */
+  private spent: Stand | null = null;
+  /** Seconds until another can be taken, so that one pass through the tower takes one ship. */
+  private calm = 0;
+  /** The ship you are heading for, which lights up. */
+  private aimed: Stand | null = null;
   private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
   private flying: ChassisId = 'interceptor';
+  private readonly dark = new THREE.MeshStandardMaterial({ color: 0x2b2735, roughness: 0.82, metalness: 0.1 });
   /** The obelisk that plays the tutorial again. */
   readonly primer: Primer;
   /** The fox on the furthest island, and the hole it leaves in the sky. */
@@ -158,15 +180,13 @@ export class Home {
   private buildStands(scene: THREE.Scene) {
     const b = new GeoBatch(seeded(61));
     b.patina = true;
-    b.add(cyl(4.5, 5, 0.9, 10), M(0, -0.2), STONE, { rough: 0.12, moss: 0.5 });
-    b.add(cyl(3.9, 4.2, 0.4, 10), M(0, 0.4), STONE, { rough: 0.06 });
-    b.add(cyl(4.62, 4.62, 0.16, 10), M(0, 0.2), GOLD, { gold: 1 });
-    b.add(cyl(4.7, 3.1, 2.4, 9), M(0, -1.7), STONE, { rough: 0.5, moss: 0.4 }).add(cyl(3.1, 0.5, 3.6, 7), M(0.2, -4.6), STONE, { rough: 0.5, moss: 0.2 }); // the rock it was cut from
-    const plinths = new PropBatch(scene, ...this.stone(b), STANDS.length, { shadow: true }),
-      rims = new PropBatch(scene, new THREE.TorusGeometry(3.3, 0.09, 4, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial(), STANDS.length, { tint: true });
-    STANDS.forEach(([x, y, z], i) => {
-      const ship = CHASSIS_IDS[i],
-        spot = new THREE.Group(),
+    // a small seat of cut stone afloat under each, bound in gold, with a rough point of the rock it was cut from
+    b.add(cyl(3, 2.5, 0.7, 10), M(0, -2.7), STONE, { rough: 0.12, moss: 0.4 }).add(cyl(3.1, 3.1, 0.16, 10), M(0, -2.5), GOLD, { gold: 1 });
+    b.add(cyl(2.4, 0.4, 1.7, 7), M(0.1, -3.9), STONE, { rough: 0.45, moss: 0.2 });
+    const seats = new PropBatch(scene, ...this.stone(b), STANDS.length, { shadow: true }),
+      rims = new PropBatch(scene, new THREE.TorusGeometry(2.6, 0.13, 4, 36).rotateX(Math.PI / 2).translate(0, -2.28, 0), new THREE.MeshBasicMaterial(), STANDS.length, { tint: true });
+    STANDS.forEach(({ ship, x, y, z }) => {
+      const spot = new THREE.Group(),
         seat = new THREE.Group(),
         [r, gr, bl] = CHASSIS_CONFIGS[ship].glow,
         top = Math.max(r, gr, bl),
@@ -179,24 +199,44 @@ export class Home {
       film.color.copy(mine).lerp(WHITE, 0.22);
       film.emissive.copy(gem.emissive).multiplyScalar(3);
       spot.position.set(x, y, z);
-      this.posts.push({ x, z, r: 4.6, low: y - 5, top: y + 0.8, nm: 0, mono: false });
-      seat.position.y = 3.1;
-      seat.scale.setScalar(1.25); // they are looked at from far off
+      seat.scale.setScalar(SIZE); // they are looked at from far off
       spot.add(seat);
       this.root.add(spot);
-      plinths.add(spot);
-      const rim = rims.add(spot);
-      rim.position.y = 0.72;
+      seats.add(spot);
       this.stands.push({
         ship,
-        at: new THREE.Vector3(x, y + 3.1, z),
+        at: new THREE.Vector3(x, y, z),
+        spot,
         seat,
-        rim,
+        rim: rims.add(spot),
         mats: { gem, film, glow: new THREE.MeshBasicMaterial({ color: mine.clone().multiplyScalar(1.5) }) },
         hull: null,
         worn: [],
+        won: false,
+        stood: false,
+        idols: {},
+        spirit: this.spirit(ship, mine),
       });
     });
+  }
+  /** The drawing of a ship's creature that the menu uses, in soft light. */
+  private spirit(ship: ChassisId, hue: THREE.Color) {
+    const c = document.createElement('canvas'),
+      q = c.getContext('2d')!,
+      map = new THREE.CanvasTexture(c);
+    c.width = c.height = 128;
+    q.setTransform(1.9, 0, 0, 1.9, 18.4, 26);
+    q.fillStyle = q.shadowColor = '#fff';
+    for (const blur of [14, 0]) {
+      q.shadowBlur = blur;
+      q.globalAlpha = blur ? 0.28 : 1;
+      q.fill(new Path2D(CHASSIS_CONFIGS[ship].glyph.relic));
+    }
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: hue.clone().lerp(WHITE, 0.3).multiplyScalar(0.95), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.scale.setScalar(4.6);
+    s.visible = false;
+    this.root.add(s);
+    return s;
   }
   /** Skyhenge's portal is the Sun Gate itself. The others are rings cut like it, broken crown and all, with their world's own light. */
   private buildDoors(scene: THREE.Scene) {
@@ -379,7 +419,7 @@ export class Home {
   }
 
   /* ---------- coming and going ---------- */
-  open(ship: ChassisId, skins: (k: ChassisId) => Skin, won: Progress) {
+  open(ship: ChassisId, skins: SkinLocker, won: Progress) {
     if (!this.on) {
       for (const p of this.posts) this.world.colliders.push(p);
       this.world.hoops.push(...this.hoops);
@@ -399,6 +439,8 @@ export class Home {
     this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
     this.away = true;
+    this.spent = null;
+    this.calm = 0;
     this.primer.wake();
     this.stray.wake(won.crack, won.done('foxwood'));
     this.line(skins, won);
@@ -418,24 +460,34 @@ export class Home {
     const { disc } = this.world.gateRing;
     if (disc) disc.visible = on;
   }
-  /** Puts every ship but the one being flown on its stand. The hulls are the real ones, lent by the skiff, so they wear
-      their skins and move. */
-  private line(skins: (k: ChassisId) => Skin, won: Progress) {
+  /** Puts every ship in its place in the tower, and those still to be won there in stone. Where the ship you are in belongs is its other look, or that in stone
+      until it is won. The hulls are the real ones, lent by the skiff, so they wear their skins and move. */
+  private line(skins: SkinLocker, won: Progress) {
     for (const s of this.stands) {
       this.clear(s);
-      if (s.ship === this.flying || !won.has(s.ship)) continue;
-      const h = (s.hull = this.skiff.hullOf(s.ship, skins(s.ship)));
+      const own = s.ship === this.flying,
+        look: Skin = own !== (skins.of(s.ship) === 'relic') ? 'relic' : 'craft';
+      s.won = won.has(s.ship);
+      s.stood = s.ship === 'shard' && look === 'relic';
+      s.seat.scale.setScalar(s.stood ? STOOD.size : SIZE);
+      s.spirit.visible = s.won && skins.has(s.ship);
+      if (!s.won || (own && !skins.has(s.ship))) {
+        s.idols[look] ??= this.idol(s, look);
+        s.idols[look].visible = true;
+        continue;
+      }
+      const h = (s.hull = this.skiff.hullOf(s.ship, look));
       h.dress();
       h.group.visible = true;
       s.seat.add(h.group);
       const { gem, film, glow } = this.skiff,
-        own = new Map<THREE.Material, THREE.Material>([
+        lent = new Map<THREE.Material, THREE.Material>([
           [gem, s.mats.gem],
           [film, s.mats.film],
           [glow, s.mats.glow],
         ]);
       h.group.traverse(o => {
-        const m = o instanceof THREE.Mesh ? own.get(o.material) : null;
+        const m = o instanceof THREE.Mesh ? lent.get(o.material) : null;
         if (!m || !(o instanceof THREE.Mesh)) return;
         s.worn.push([o, o.material]);
         o.material = m;
@@ -443,7 +495,33 @@ export class Home {
       for (const p of h.pods) p.fm.uniforms.uL.value = 0; // engines out
     }
   }
+  private idol(s: Stand, look: Skin) {
+    const h = this.skiff.hullOf(s.ship, look),
+      m = new THREE.Mesh(s.stood ? this.posed(h) : weld(h.holo), this.dark);
+    s.seat.add(m);
+    return m;
+  }
+  /** The shape of a creature on bones as it stands. The one it was built in has its tails still folded up inside it. */
+  private posed(h: Hull) {
+    for (let i = 1; i <= 90; i++) h.flex({ ...this.still, t: i / 60, dt: 1 / 60 });
+    h.group.updateMatrixWorld(true);
+    const parts: THREE.BufferGeometry[] = [];
+    for (const m of h.group.children) {
+      if (!(m instanceof THREE.SkinnedMesh) || !m.visible || !h.holo.some(([g]) => g === m.geometry)) continue;
+      const g = new THREE.BufferGeometry(),
+        a = m.geometry.attributes.position,
+        at = new THREE.BufferAttribute(new Float32Array(a.count * 3), 3),
+        v = new THREE.Vector3();
+      for (let i = 0; i < a.count; i++) at.setXYZ(i, ...m.getVertexPosition(i, v).toArray());
+      g.setAttribute('position', at).setIndex(m.geometry.index);
+      const q = g.index ? g.toNonIndexed() : g;
+      q.computeVertexNormals(); // cut flat, like stone
+      parts.push(q);
+    }
+    return weld(parts.map(g => [g] as const));
+  }
   private clear(s: Stand) {
+    for (const m of Object.values(s.idols)) if (m) m.visible = false;
     if (!s.hull) return;
     for (const [o, m] of s.worn) o.material = m;
     s.worn.length = 0;
@@ -451,8 +529,8 @@ export class Home {
     s.hull.group.visible = false;
     s.hull = null;
   }
-  /** Trades ships: `fly` puts the player in the new one while every hull is back where it belongs. */
-  trade(ship: ChassisId, fly: () => void, skins: (k: ChassisId) => Skin, won: Progress) {
+  /** Trades ships, or the skin of the one being flown: `fly` puts the player in the new one while every hull is back where it belongs. */
+  trade(ship: ChassisId, fly: () => void, skins: SkinLocker, won: Progress) {
     for (const s of this.stands) this.clear(s);
     fly();
     this.flying = ship;
@@ -460,9 +538,15 @@ export class Home {
   }
 
   /* ---------- while you are there ---------- */
-  /** The ship on a stand that you have just flown to, if any. */
+  /** The ship you have just flown into, if any. Where the one you are in belongs counts as well: that changes its skin. */
   boarding(p: THREE.Vector3): ChassisId | null {
-    return this.stands.find(s => s.hull && s.at.distanceToSquared(p) < REACH * REACH)?.ship ?? null;
+    if (this.spent && this.spent.at.distanceToSquared(p) > 27 * 27) this.spent = null;
+    if (this.calm > 0) return null;
+    const met = this.stands.find(s => s !== this.spent && s.won && Math.hypot((p.x - s.at.x) / REACH, (p.y - s.at.y) / REACH_UP, (p.z - s.at.z) / REACH) < 1);
+    if (!met) return null;
+    this.spent = met;
+    this.calm = 1.2;
+    return met.ship;
   }
   /** Checks the portals against a move: its level as you pass through an open one. A shut one is as solid as it looks:
       it reports how far in you are, for the game to push you out. */
@@ -496,9 +580,9 @@ export class Home {
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }
-  /** Whether something here would be in the way of a portal, the forge or the tutorial's obelisk. */
+  /** Whether something here would be in the way of a portal, the forge, the tutorial's obelisk or a ship. */
   mouth(p: THREE.Vector3) {
-    return this.primer.near(p) || this.stray.near(p) || this.hearth.distanceTo(p) < 26 || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
+    return this.primer.near(p) || this.stray.near(p) || this.hearth.distanceTo(p) < 26 || this.stands.some(s => s.at.distanceTo(p) < 20) || this.doors.some(d => Math.hypot(p.x - d.x, p.z - d.z) < 50 * d.size && Math.abs(p.y - d.y) < 18 * d.size);
   }
   /** Whether a shot stops here, in a portal that is shut. The rings themselves are the world's to check. */
   blocks(p: THREE.Vector3) {
@@ -525,7 +609,19 @@ export class Home {
         best = what;
       }
     };
-    for (const s of this.stands) if (s.hull) ask(s.at, 0, 24, { ship: s.ship });
+    // of the ships it is the first one you would fly into as you are going, or else the one you would miss by least
+    this.aimed = null;
+    let least = 18;
+    for (const s of this.stands) {
+      const d = s.at.distanceTo(p),
+        on = (s.at.x - p.x) * look.x + (s.at.y - p.y) * look.y + (s.at.z - p.z) * look.z,
+        miss = Math.sqrt(Math.max(0, d * d - on * on)),
+        off = miss < REACH ? d / 1000 : miss;
+      if (d > 55 || on < d * 0.86 || off >= least) continue;
+      least = off;
+      this.aimed = s;
+    }
+    if (this.aimed) return { ship: this.aimed.ship, won: this.aimed.won, own: this.aimed.ship === this.flying };
     ask(this.hearth, 0, 60, { forge: true });
     ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
     if (this.stray.crack.open) ask(this.stray.crack.group.position, 0, 90, { crack: true });
@@ -580,17 +676,23 @@ export class Home {
       g.prop.scale.setScalar(g.size);
       g.prop.tint.setRGB(1 + g.hit * 1.6, 1 + g.hit * 1.1, 1 + g.hit * 0.5);
     }
+    this.calm -= dt;
     this.still.t = t;
     this.still.dt = dt;
     for (const s of this.stands) {
       const [r, g, b] = CHASSIS_CONFIGS[s.ship].glow,
-        near = clamp(1.6 - s.at.distanceTo(ship) / 26, 0, 1),
-        k = s.hull ? lerp(0.45, 1, near) * (0.85 + 0.15 * Math.sin(t * 2.4)) : 0.16;
+        far = s.at.distanceTo(ship),
+        k = s.won ? (s === this.aimed ? 1.7 : 0.75) * (0.85 + 0.15 * Math.sin(t * 2.4)) : 0.1;
       s.rim.tint.setRGB(r * k, g * k, b * k);
-      s.rim.scale.setScalar(s.hull ? 1 + near * 0.05 * Math.sin(t * 5) : 1);
-      if (!s.hull) continue;
+      if (s.spirit.visible) {
+        const a = t * 1.1 + s.at.y,
+          { x, y, z } = s.at;
+        s.spirit.position.set(x + Math.cos(a) * 8, y + 0.6 + Math.sin(a * 2) * 1.1, z + Math.sin(a) * 8);
+        if (far < 160 && Math.random() < dt * 16) this.fx.spark(s.spirit.position.x, s.spirit.position.y, s.spirit.position.z, rand(-0.6, 0.6), rand(-0.6, 0.6), rand(-0.6, 0.6), rand(0.5, 1), rand(0.1, 0.2), r * 1.6, g * 1.6, b * 1.6, 0, 0);
+      }
       s.seat.rotation.y += dt * 0.35;
-      s.seat.position.y = 3.1 + Math.sin(t * 1.3 + s.at.x) * 0.14;
+      s.seat.position.y = s.stood ? STOOD.up : Math.sin(t * 1.3 + s.at.x) * 0.14;
+      if (!s.hull) continue;
       s.hull.flex(this.still);
     }
     this.slabs.forEach((g, i) => {
