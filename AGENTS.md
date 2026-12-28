@@ -513,10 +513,12 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 
 ### The desert (a trial, not in the game yet)
 
-- Sandhenge (`src/sand.ts`) is so far only its way in: a race over open desert that is also a dogfight. `src/gorge.ts` is the course
+- Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
+  Scorpion and the fight in its den. `src/gorge.ts` is the course
   and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
   what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
-  the start, and `src/hold.ts` the crystals past the finish. Only `npx vite build --mode sand` opens it: that build goes straight there,
+  the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
+  fight, and `src/rubble.ts` what falls and what it spits there. Only `npx vite build --mode sand` opens it: that build goes straight there,
   with every ship. In the normal game nothing leads to it and it is never made, so it costs no loading time. It keeps no time, score,
   runes or place.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
@@ -545,10 +547,29 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   throws it away again. The hull of the first racer lies half in a dune, and flying through it turns the trail gold (`gild`). Both last
   until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
 - **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
-  ring back to the line light up. Restart always goes back there at once. They come after the race and not in it, so that the race stays a
+  scorpion come up. There is no ring back to the line: the level goes on forward from there. They come after the race and not in it, so that the race stays a
   race, and the wide ground out there is where there is room to turn and fight. Each asks for something else: the scorpions lob glass and
   can be left alone, the scarabs' shells turn shots until they open them to charge, and the cobras' storm has to come down before the last
   crystal can be hit. A roll breaks a scarab, and all three can be flown in any order.
+- Near a crystal that still stands the scorpion's tail comes up now and then and strikes once (`defend` in `src/sting.ts`). It is meant to be light:
+  5 to 9 seconds apart, never under a ship that is high up, and a turn is enough to be somewhere else.
+- **The chase** (`chase` in `src/sand.ts`): it runs half out of the sand, about 62 m ahead of you, slows down for whoever falls behind and throws rock
+  back. It carries its tail low and out to one side (`trail`), because a raised one stood right in front of the crystals on its back. If any
+  are left when it reaches its den it circles under the floor there (`ring`), so nobody can miss them for good.
+- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock shuts the way in as the fight begins and
+  sinks away when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
+- **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
+  side of the den. So circling it does nothing, and dodging is what wins. It comes apart in order, claws, stinger, heart, and what it does changes
+  with each. All that can be hurt lights up pink, and only while it can.
+- Each attack asks for something else: claws reach whoever is near, the stab goes for where a ship is headed, the spray shuts part of the
+  hall for some seconds, the charge has to be left to the last moment, and the stomp's wave runs along the ground. Rock from the roof is announced by
+  dust that pours down where it will land.
+- This is the only place in the desert where the hull can be lost. Knocked out, a ship is back in the den after a moment and everything already done to the
+  scorpion stays done; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
+- **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
+  counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it.
+- Bomb charges stand a little before each swarm, in the open where the raiders fly close, and one in each shortcut (`BOMBS`), a little off the quickest
+  line, so that each is a choice. They look like all the others in the game, only larger, because they are met at full speed.
 - The crystals are desert roses with a pink heart, crusted with sand, in the grip of the scorpion's pincers. In other worlds they should grow out
   of that place and its own boss in the same way. The blight on the sand around one fades as it breaks, so it shows what has been won back.
 - `Strata.add` sets `visible` on what it is given in every frame, by distance. Anything that has to be hidden for another reason must sit in a
@@ -586,8 +607,8 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   with the floor by itself for the same reason. The race starts with the nose level; any lower and that thumb drags along the sand.
 - `k.ease` evens the ships out: a slow one is carried further by the wind, so the same race works for all six. It is also what
   allows more than 80 m/s, which nothing else in the game may do.
-- **Every quick line is also a riskier one**, and the arrows show it: the narrow gap is on the inside, the wide one costs height. There
-  is an arrow at each thing in the way, so that following them never flies a ship into stone. Pillars get one beside them.
+- **Every quick line is also a riskier one**, and the rings show it: the narrow gap is on the inside, the wide one costs height. There
+  is a ring at each thing in the way, so that following them never flies a ship into stone. Pillars get one beside them.
 - `fogColor.r` below 0 is the desert's sky, and from -1 to -2 how far under it the ship is (`cavern` in `src/world.ts`).
 - Parts of the course are only drawn from 760 m behind to 900 m ahead, and brush and small stones from much nearer (`reach`
   in `Strata.add`). Without it the whole nine kilometres are drawn.
@@ -600,6 +621,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - Tune it with clumsy pilots as well as good ones. A perfect one hides both too easy and too hard.
 - A shader that doesn't compile fails without a word: the ground was simply not there. In this version of three.js `vColor` has four
   parts, so it needs `.rgb`.
+- `tests/scorpion.mjs` checks the tail, the chase, every attack, the order it comes apart in, and what is on a phone's screen in the fight.
 - `tests/sand.mjs` flies the whole race with one thumb, both ways up, with W, A and D, and with a controller, and puts every ship
   through every opening. It also flies both shortcuts and tries the shut door.
 

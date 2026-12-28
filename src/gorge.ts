@@ -65,26 +65,37 @@ const LINE: readonly Stretch[] = [
   [220, 0, 50, 60, 20, 50],
   [280, 0, 50, 60, 26, 66],
   [420, 0.4, 62, 62, 24, 64], // and on past the end
+  [260, 0.35, 54, 58, 26, 64], // where the scorpion runs, and nobody else goes until it does
+  [300, 0.5, 66, 54, 28, 64],
+  [320, -0.7, 52, 52, 28, 62],
+  [320, 0.6, 62, 48, 26, 58],
+  [200, 0, 52, 44, 50, 26], // rock comes up on both sides
+  [110, 0, 36, 40, 62, 7],
+  [110, 0, 8, 38, 54, 6, 1], // and over
+  [170, 0.25, -26, 37, 48, 5, 1],
+  [150, 0, -40, 40, 46, 5, 1], // into its den
 ];
 const STEP = 4,
   BACK = 1820, // how much of it lies before the line. A whole number of strata.ts's rows as well
   START_Z = 9800;
-/** Where you arrive, the line, the gate, and the ring that starts the race again. */
+/** Where you arrive, the line and the gate. */
 export const HULL = 1.7,
   REACH = 1.1, // seconds before a wall that a roll can begin to go through it
   IN = -836,
   START = 34,
   GATE = 8700,
-  AGAIN = 8872,
-  /** As far back and as far on as anybody can go. Over the last stretch to either the wind blows against them. */
+  /** As far back and as far on as anybody can go, until the scorpion runs. Over the last stretch to either the wind blows against them. */
   FIRST = -1500,
   LAST = 9490,
   /** How high the desert lies, away from the line. */
   LAND = 58;
-/** Where there is rock overhead, and where the ground that falls in begins. */
+/** Where there is rock overhead, in the race and on the way down to the den, and where the ground that falls in begins. */
 export const ROOF = { s0: 3985, s1: 5955 } as const,
+  MOUTH = { s0: 11230, s1: 1e5 } as const,
   PIT = { s0: 3846, s1: 3988 } as const,
   CRACKS = { s0: 3380, s1: 3860 } as const;
+/** Whether the main line has a roof there. */
+export const roofed = (s: number) => (s > ROOF.s0 && s < ROOF.s1) || s > MOUTH.s0;
 /** The air that rises up the shaft. */
 export const SHAFT = { s0: 5690, s1: 6000 } as const;
 
@@ -238,6 +249,20 @@ export interface Drop {
   readonly from: number;
   t: number;
 }
+/** Before each swarm, one in the open where the raiders fly close, and one in each shortcut. */
+const BOMBS: readonly (readonly [s: number, a: number, b: number, way?: number])[] = [
+  [2235, 11, 9],
+  [2690, -12, 10],
+  [3560, 24, 9],
+  [4440, -14, 10],
+  [5165, -12, 11],
+  [6150, 14, 13],
+  [6850, 9, 9],
+  [7800, 14, 8],
+  [8325, -12, 9],
+  [330, 0, 9, 0],
+  [480, 0, 9, 1],
+];
 export interface Dart {
   readonly lane: Lane;
   readonly s: number;
@@ -253,6 +278,54 @@ const dune = (x: number, z: number) => LAND - 5 + 11 * crest(x * 0.0061 + z * 0.
 /** And the great ones that stand further out. They run across the wind, and shut the view in on every side. */
 const great = (x: number, z: number) => 78 * crest(x * 0.0031 + z * 0.0011 + 3 * noise2(x * 0.0012, z * 0.0016), z * 0.0021 - x * 0.0008) ** 1.8 + 26 * crest(x * 0.0074 - z * 0.003 + 5, z * 0.0062) ** 1.5;
 const crest = (u: number, v: number) => 1 - Math.abs(noise2(u, v) * 2 - 1);
+
+/** The scorpion's den: one great round room at the end of the way down. `r` is how wide it is, `wall` how high its sides go straight up, and
+    `h` how high the roof is in the middle. */
+export class Den {
+  readonly r = 165;
+  readonly wall = 50;
+  readonly h = 122;
+  x = 0;
+  y = 0;
+  z = 0;
+  /** The direction in from the way down, as the line has it. */
+  yaw = 0;
+  /** What has fallen in the way out, 0 to 1. */
+  shut = 0;
+  /** The things that stand in it. */
+  readonly posts: { readonly x: number; readonly z: number; readonly r: number; readonly top: number }[] = [];
+  far(x: number, z: number) {
+    return Math.hypot(x - this.x, z - this.z);
+  }
+  has(x: number, z: number) {
+    return this.far(x, z) < this.r;
+  }
+  /** Height of its floor, which is a shallow bowl of sand, and of its roof, over the lowest there is. */
+  floor(x: number, z: number) {
+    const d = this.far(x, z) / this.r;
+    return this.y + 1.2 * noise2(x * 0.03, z * 0.03) * smooth(1, 0.85, d) + 7 * smooth(0.72, 1, d) * (1 - this.door(x, z));
+  }
+  top(x: number, z: number) {
+    const d = Math.min(1, this.far(x, z) / this.r);
+    return this.y + this.wall + (this.h - this.wall) * Math.sqrt(1 - d * d) + 5 * (noise2(x * 0.05 + 3, z * 0.05) - 0.5) * smooth(1, 0.9, d);
+  }
+  /** 1 in front of the way out, 0 away from it. */
+  door(x: number, z: number) {
+    const S = Math.sin(this.yaw),
+      C = Math.cos(this.yaw),
+      a = (x - this.x) * C - (z - this.z) * S,
+      on = (x - this.x) * S + (z - this.z) * C; // back the way one came
+    return on > 0 ? smooth(62, 40, Math.abs(a)) : 0;
+  }
+  /** Some place in it: `u` to the right of the way in and `v` further in, from the middle. */
+  put(u: number, b: number, v: number, out: THREE.Vector3) {
+    const S = Math.sin(this.yaw),
+      C = Math.cos(this.yaw),
+      x = this.x + C * u - S * v,
+      z = this.z - S * u - C * v;
+    return out.set(x, this.floor(x, z) + b, z);
+  }
+}
 
 /** One line through the desert, as rows of numbers every few metres. */
 export class Lane {
@@ -319,7 +392,7 @@ export class Lane {
   lid(c: Spot, s: number, main: boolean) {
     const open = Math.max(c.h - 9, 56);
     if (!main) return c.h - HULL - 1;
-    return lerp(open, c.h - 4, smooth(ROOF.s0 - 70, ROOF.s0, s) * smooth(ROOF.s1 + 50, ROOF.s1, s));
+    return lerp(open, c.h - 4, Math.max(smooth(ROOF.s0 - 70, ROOF.s0, s) * smooth(ROOF.s1 + 50, ROOF.s1, s), smooth(MOUTH.s0 - 70, MOUTH.s0, s)));
   }
 }
 
@@ -343,9 +416,16 @@ export class Gorge {
   /** The shortcut behind the door, and the one behind the falling sand. */
   readonly ways: readonly Lane[];
   readonly long: number;
+  readonly den = new Den();
+  /** How far on along the line anybody can go: past the end of it once the scorpion has run. */
+  last: number = LAST;
+  /** In the den, and past the end of the line. */
+  inside = false;
   readonly logs: Log[] = [];
   readonly drops: Drop[] = [];
   readonly darts: Dart[] = [];
+  /** Bomb charges, each a little before something worth a bomb, and a little off the quickest line. */
+  readonly bombs: Dart[] = [];
   /** The line the ship is on, and how far along it. */
   lane: Lane;
   private u = START;
@@ -397,6 +477,7 @@ export class Gorge {
   ];
   /** Whether a spot is in one of them. */
   taken(x: number, z: number, pad = 0) {
+    if (this.den.far(x, z) < this.den.r + 60 + pad) return true;
     return this.kept.some(([s, a, r]) => {
       const o = this.place(s, a, 0, _at);
       return (o.x - x) ** 2 + (o.z - z) ** 2 < (r + pad) ** 2;
@@ -411,9 +492,20 @@ export class Gorge {
     this.main = this.survey();
     this.lane = this.main;
     this.long = this.main.long;
+    {
+      const c = this.main.at(this.long),
+        d = this.den,
+        half = c.w + c.run,
+        on = Math.sqrt(d.r * d.r - half * half) - 1;
+      d.x = c.x - Math.sin(c.yaw) * on;
+      d.y = c.y;
+      d.z = c.z - Math.cos(c.yaw) * on;
+      d.yaw = c.yaw;
+      this.under.push({ x: d.x, y: d.y + d.h, z: d.z, r: d.r + 46, s: this.long });
+    }
     for (let s = this.main.s0; s <= this.long; s += 16) {
       const c = this.main.at(s);
-      if (s < ROOF.s0 + 4 || s > ROOF.s1 - 10) this.rough.push({ x: c.x, y: c.y, z: c.z, r: c.w + c.run, s });
+      if ((s < ROOF.s0 + 4 || s > ROOF.s1 - 10) && s < MOUTH.s0 + 4) this.rough.push({ x: c.x, y: c.y, z: c.z, r: c.w + c.run, s });
       else this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 40, s });
     }
     for (const q of this.rough) {
@@ -462,7 +554,8 @@ export class Gorge {
       const from = this.main.at(s).h - 17;
       this.drops.push({ s, a, gem: !!gem, from, b: from, t: -1 });
     }
-    this.arrows();
+    this.hoops();
+    this.charges();
   }
 
   /* ---------- laying it out ---------- */
@@ -495,7 +588,7 @@ export class Gorge {
       col.z[i] = col.z[i - 1] - Math.cos(a) * STEP;
       // the flats roll
       const s = i * STEP - BACK,
-        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-1700, -1400, s) * smooth(-150, -320, s) : smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s));
+        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-1700, -1400, s) * smooth(-150, -320, s) : (s < GATE ? smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s) : smooth(LAST + 60, LAST + 260, s)));
       col.y[i] += flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1));
     }
     // the line itself is where the numbers start
@@ -573,8 +666,8 @@ export class Gorge {
     for (const [s, a] of [[1790, -26], [1880, 24], [7560, -30], [7600, 34]] as const) m.pillars.push({ s, a, r: 4, tall: 34, kind: 'column' });
     for (const L of this.ways.slice(0, 1)) for (let s = 170; s < L.long - 150; s += 36) if (!L.barriers.some(w => Math.abs(w.s - s) < 20)) for (const k of [-1, 1]) L.pillars.push({ s, a: k * 11.6, r: 1.5, tall: 22, kind: 'column' });
   }
-  /** Gold arrows along the quickest line, and along both shortcuts. */
-  private arrows() {
+  /** Sun rings along the quickest line, and along both shortcuts. */
+  private hoops() {
     const o = { a: 0, b: 0 },
       put = (lane: Lane, s: number, a: number, b: number) => this.darts.push({ lane, s, a, b });
     // one at everything that has to be got past, and more to fill the open stretches between
@@ -616,6 +709,21 @@ export class Gorge {
         this.guide(s, -1, o, L);
         put(L, s, o.a, o.b);
       }
+  }
+  private charges() {
+    for (const [s, a, b, way] of BOMBS) {
+      const lane = way === undefined ? this.main : this.ways[way],
+        w = lane.at(s).w - 7;
+      // the nearest to where it is meant to be that has no needle or column in front of it
+      let best = a;
+      for (let k = 0; k < 40; k++) {
+        const x = a + (k % 2 ? 1 : -1) * Math.ceil(k / 2);
+        if (Math.abs(x) > w || lane.pillars.some(p => Math.abs(p.s - s) < p.r + 26 && Math.abs(p.a - x) < p.r + 6)) continue;
+        best = x;
+        break;
+      }
+      this.bombs.push({ lane, s, a: best, b });
+    }
   }
   /** How far it is from a spot to the side of the nearest open part of the line. Below 0 is in it. */
   room(x: number, z: number) {
@@ -779,6 +887,7 @@ export class Gorge {
     return h;
   }
   height(x: number, z: number) {
+    if (this.den.has(x, z)) return this.den.floor(x, z) + this.swell(x, z);
     const L = this.lane,
       s = L.along(x, z, this.u),
       c = L.at(s),
@@ -786,18 +895,24 @@ export class Gorge {
     return c.y + (L === this.main ? this.rise({ ...c }, s, a, x, z) + this.swell(x, z) : 0);
   }
   roof(x: number, z: number) {
+    if (this.den.has(x, z)) return this.den.top(x, z) - 1;
     const L = this.lane,
       s = L.along(x, z, this.u),
       c = L.at(s);
-    return L !== this.main || (s > ROOF.s0 && s < ROOF.s1) ? c.y + c.h - 1 : Infinity;
+    return L !== this.main || roofed(s) ? c.y + c.h - 1 : Infinity;
   }
+  /** Something alive that shots stop at, once there is one. */
+  bulk: ((x: number, y: number, z: number) => boolean) | null = null;
   solid(x: number, y: number, z: number) {
+    if (this.bulk?.(x, y, z)) return true;
+    const den = this.den;
+    if (den.has(x, z)) return y < den.floor(x, z) || y > den.top(x, z) || den.posts.some(q => y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
     const h = this.find(x, y, z),
       L = h.lane,
       c = L.at(h.s),
       { s, a, b } = h;
     if (b < (L === this.main ? this.rise({ ...c }, s, a, x, z) : 0) || (c.run <= c.h && Math.abs(a) > L.wide(c, b))) return true;
-    if ((L !== this.main || (s > ROOF.s0 && s < ROOF.s1)) && b > c.h) return true;
+    if ((L !== this.main || roofed(s)) && b > c.h) return true;
     for (const w of L.barriers) if (Math.abs(s - w.s) < w.deep / 2 && (c.run <= c.h || Math.abs(a) < c.w + c.run) && !w.holes.some(q => a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1)) return true;
     for (const p of L.pillars) if (b < p.tall && Math.abs(p.s - s) < p.r && (p.s - s) ** 2 + (p.a - a) ** 2 < p.r * p.r) return true;
     return false;
@@ -913,6 +1028,19 @@ export class Gorge {
   }
   /** The camera goes through the same opening as the ship, instead of through the stone round it. */
   lens(p: THREE.Vector3) {
+    if (this.inside) {
+      const d = this.den,
+        dx = p.x - d.x,
+        dz = p.z - d.z,
+        far = Math.hypot(dx, dz),
+        end = d.r - 5;
+      if (far > end && d.door(p.x, p.z) * (1 - d.shut) < 0.5) {
+        p.x = d.x + (dx / far) * end;
+        p.z = d.z + (dz / far) * end;
+      }
+      p.y = Math.min(p.y, d.top(p.x, p.z) - 3);
+      return;
+    }
     if (this.nave > 0) this.dome(p);
     const q = this.gone;
     if (!q) return;
@@ -975,8 +1103,10 @@ export class Gorge {
   /** Keeps the ship inside after each step has moved it, as the tunnel does: a wall turns speed into it into speed along it. */
   hold(k: PlayerSkiff, dt: number) {
     const p = k.pos,
-      v = k.vel,
-      was = this.u,
+      v = k.vel;
+    if (this.den.has(p.x, p.z) && (this.inside || this.last > LAST)) return this.round(k, dt);
+    this.inside = false;
+    const was = this.u,
       from = this.lane;
     let at: number, a: number;
     {
@@ -1235,13 +1365,13 @@ export class Gorge {
     }
     k.edgeTo = this.thread ? 0 : edge * (k.steer > 0 ? 1 : -1);
     if (main) {
-      go += (smooth(FIRST + 130, FIRST, at) - smooth(LAST - 130, LAST, at)) * 150 * dt;
+      go += (smooth(FIRST + 130, FIRST, at) - smooth(this.last - 130, this.last, at)) * 150 * dt;
       if (at < FIRST) {
         at = FIRST;
         go = Math.max(go, 0);
       }
-      if (at > LAST) {
-        at = LAST;
+      if (at > this.last) {
+        at = this.last;
         go = Math.min(go, 0);
       }
     }
@@ -1289,6 +1419,82 @@ export class Gorge {
     this.b = b;
     return L.at(at).y;
   }
+  /** The same in the den, where there is no line to follow: a wall all round but for the way in, sand below and rock above. */
+  private round(k: PlayerSkiff, dt: number) {
+    const p = k.pos,
+      v = k.vel,
+      d = this.den;
+    this.inside = true;
+    this.lane = this.main;
+    this.u = this.s = this.long;
+    this.thread = this.gone = k.weave = null;
+    k.ease = (36 + 0.34 * k.st.cruise) / k.st.cruise;
+    k.edgeTo = 0;
+    if (this.toss) {
+      v.y += this.toss;
+      this.toss = 0;
+    }
+    const slide = (x: number, y: number, z: number, soft: boolean) => {
+      const into = v.x * x + v.y * y + v.z * z;
+      if (into >= 0) return;
+      if (into < -26 && !soft) this.bump = 'wall';
+      v.x -= x * into;
+      v.y -= y * into;
+      v.z -= z * into;
+    };
+    // the way out, while it is open
+    const door = d.door(p.x, p.z) * (1 - d.shut);
+    let dx = p.x - d.x,
+      dz = p.z - d.z,
+      far = Math.hypot(dx, dz) || 1;
+    // the roof comes down to the sides, and they meet it at a slope
+    const low = d.floor(p.x, p.z) + this.swell(p.x, p.z);
+    if (door < 0.5) {
+      const end = d.r - 7 - HULL,
+        near = smooth(end - 12, end, far);
+      v.x -= (dx / far) * near * 60 * dt;
+      v.z -= (dz / far) * near * 60 * dt;
+      if (far > end) {
+        p.x = d.x + (dx / far) * end;
+        p.z = d.z + (dz / far) * end;
+        slide(-dx / far, 0, -dz / far, false);
+        dx = p.x - d.x;
+        dz = p.z - d.z;
+        far = end;
+      }
+    }
+    for (const q of d.posts) {
+      const x = p.x - q.x,
+        z = p.z - q.z,
+        R = q.r + HULL,
+        e = Math.hypot(x, z) || 1;
+      if (e > R || p.y > q.top + HULL || k.phased) continue;
+      p.x = q.x + (x / e) * R;
+      p.z = q.z + (z / e) * R;
+      slide(x / e, 0, z / e, false);
+    }
+    const b = p.y - low;
+    if (b < 5) {
+      v.y += (5 - b) * 16 * dt;
+      if (b < 1.7) {
+        p.y = low + 1.7;
+        slide(0, 1, 0, true);
+      }
+    }
+    const top = d.top(p.x, p.z) - 9;
+    if (p.y > top - 6) {
+      v.y -= (p.y - top + 6) * 20 * dt;
+      if (p.y > top) {
+        p.y = Math.max(top, p.y - 60 * dt);
+        slide(0, -1, 0, true);
+      }
+    }
+    this.a = (p.x - d.x) * Math.cos(d.yaw) - (p.z - d.z) * Math.sin(d.yaw);
+    this.b = p.y - low;
+    this.tipped = damp(this.tipped, 0, 3, dt);
+    this.pace.go = 0;
+    return low;
+  }
   /** How far along the line it is on the ship is. */
   get along() {
     return this.u;
@@ -1335,6 +1541,9 @@ export class Gorge {
     this.grip = 1;
     for (const m of this.mounds) m.w = 0;
     this.held = true;
+    this.inside = false;
+    this.last = LAST;
+    this.den.shut = 0;
     this.thread = this.gone = null;
     this.bump = this.through = null;
     for (const l of this.logs) {

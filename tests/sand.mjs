@@ -204,7 +204,7 @@ export default async ({ browser, url }) => {
       // every way through every wall is wide enough for every ship, and stone is not
       const walls = await page.evaluate(() => {
         const bad = [];
-        for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle']) {
+        for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard']) {
           game.pick(ship, true);
           game.goSand(true);
           const g = game.sand.gorge,
@@ -369,7 +369,7 @@ export default async ({ browser, url }) => {
       // a roll started in front of an opening goes through the middle of it, and any ship can do it
       const rolls = await page.evaluate(() => {
         const bad = [];
-        for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle']) {
+        for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard']) {
           game.pick(ship, true);
           game.goSand(true);
           go(200);
@@ -476,7 +476,7 @@ export default async ({ browser, url }) => {
         set(8640, 0, 14);
         go(60 * 4, () => s.state === 'done');
         go(30);
-        const at = [s.state, h.left, s.strata.again.visible, s.sign()],
+        const at = [s.state, h.left, s.sign()],
           seen = [];
         for (const [i, place, a] of [
           [0, 8965, -112],
@@ -502,17 +502,18 @@ export default async ({ browser, url }) => {
           seen.push({ kind: r.guards[0].kind, up, shut, turned, open, left: h.left });
         }
         go(60);
-        const ring = s.strata.again.visible,
-          sign = s.sign();
+        const here = g.s;
+        go(60);
+        const next = [s.state, s.boss.mode, g.s - here];
         game.goSand(true);
-        const back = [h.left, s.strata.again.visible];
-        return { early, at, seen, ring, sign, back };
+        const back = [h.left, s.boss.mode];
+        return { early, at, seen, next, back };
       });
-      check(!rose.early && rose.at[0] === 'done' && rose.at[1] === 3 && !rose.at[2] && /3 left$/.test(rose.at[3]), `past the finish the line says how many crystals are left ${rose.at}`);
+      check(!rose.early && rose.at[0] === 'done' && rose.at[1] === 3 && /3 left$/.test(rose.at[2]), `past the finish the line says how many crystals are left ${rose.at}`);
       check(rose.seen.every((q, i) => q.up >= 3 && q.open && q.left === 2 - i) && new Set(rose.seen.map(q => q.kind)).size === 3, `each has its own kind of guard, and can be broken ${JSON.stringify(rose.seen)}`);
       check(rose.seen[2].shut && !rose.seen[0].shut, 'the last one is safe in its storm until its guards are down');
-      check(rose.ring && /ring to race again$/.test(rose.sign), 'once all are broken the ring back to the line is lit');
-      check(rose.back[0] === 3 && !rose.back[1], 'and they are back for the next race');
+      check(rose.next[0] === 'chase' && rose.next[1] !== 'gone' && Math.abs(rose.next[2]) < 200, `once all are broken the scorpion comes up, and nobody is taken anywhere ${rose.next}`);
+      check(rose.back[0] === 3 && rose.back[1] === 'gone', 'and they are back for the next race');
       check(!errors.length, `no errors out in the open ${errors.slice(0, 2)}`);
       await context.close();
     })(),

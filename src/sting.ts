@@ -71,6 +71,8 @@ export class Sting {
   private purr = 0;
   /** Going by under the sand before the race: seconds since it came up, where from, and whether it has. */
   private pass = { t: -1, s: 0, a: 0, been: false };
+  /** Its tail, near the void crystals: seconds into a strike or -1, how long until the next, where it comes out and where it lands. */
+  private jab = { t: -1, wait: 4, hit: false, foot: V(), at: V() };
   /** How much the ground shakes with it at the line, 0 to 1. */
   rumble = 0;
 
@@ -134,6 +136,8 @@ export class Sting {
     this.g.surf = this.rumble = 0;
     this.pass.t = -1;
     this.pass.been = false;
+    this.jab.t = -1;
+    this.jab.wait = 4;
     for (const o of [this.tail, this.barb, ...this.fins, ...this.claws]) o.visible = false;
   }
   private dust(s: number, a: number, r: number, n: number, up: number) {
@@ -350,6 +354,99 @@ export class Sting {
       this.tail.visible = this.barb.visible = false;
     }
   }
+  /** Now and then, near a void crystal that still stands, the tail comes up between it and you and strikes once where you are going to be.
+      It takes its time over it: a turn is enough to be somewhere else. */
+  defend(dt: number, game: GameManager, roses: readonly { at: THREE.Vector3; gone: number }[]) {
+    const g = this.g,
+      j = this.jab,
+      k = game.skiff,
+      { up, hit, stay, end } = TAIL,
+      foot = j.foot,
+      at = j.at;
+    if (j.t < 0) {
+      let best: THREE.Vector3 | null = null,
+        far = 125;
+      if (this.now) return;
+      for (const { at: p, gone } of roses) {
+        if (gone >= 0) continue;
+        const d = Math.hypot(p.x - k.pos.x, p.z - k.pos.z);
+        if (d < far) [best, far] = [p, d];
+      }
+      if (!best || k.dead || k.pos.y - g.height(k.pos.x, k.pos.z) > 48) return;
+      if ((j.wait -= dt) > 0) return;
+      // on the crystal's side of where you will be
+      at.copy(k.pos).addScaledVector(k.vel, 1.25);
+      _b.subVectors(best, at).setY(0);
+      const d = _b.length() || 1;
+      foot.copy(at).addScaledVector(_b, Math.min(1, 30 / d));
+      if (foot.distanceTo(best) < 16) foot.copy(best).addScaledVector(_b, -18 / d);
+      foot.y = g.height(foot.x, foot.z);
+      j.t = 0;
+      j.hit = false;
+      this.audio.lockOn(foot.x, foot.z);
+      this.audio.crumble();
+    }
+    j.t += dt;
+    const t = j.t,
+      puff = (p: THREE.Vector3, r: number, n: number, high: number) => {
+        for (let i = 0; i < n; i++) {
+          const q = rand(TAU),
+            d = Math.sqrt(Math.random()) * r,
+            c = Math.cos(q),
+            s = Math.sin(q);
+          this.fx.puff(p.x + c * d, p.y + rand(0, 2), p.z + s * d, c * rand(3, 14), rand(high * 0.3, high), s * rand(3, 14), rand(0.6, 1.3), rand(1.4, 3.2), 0.86, 0.58, 0.32);
+        }
+      };
+    if (t < up) {
+      _b.copy(k.pos).addScaledVector(k.vel, 0.3).sub(foot).setY(0).clampLength(14, 46).add(foot);
+      at.lerp(_b, 1 - Math.exp(-7 * dt));
+      at.y = g.height(at.x, at.z);
+      if (Math.random() < dt * 40) puff(foot, 7, 2, 26);
+      if (Math.random() < dt * 26) puff(at, 5, 1, 7);
+    }
+    if (t - dt < up * 0.35 && t >= up * 0.35) puff(foot, 9, 30, 38);
+    const rise = smooth(0, up, t) * (1 - smooth(stay, end, t)),
+      down = smooth(up, hit, t) ** 2 * (1 - smooth(stay - 0.35, stay + 0.2, t)),
+      swelling = smooth(0, up * 0.35, t) * (1 - 0.55 * smooth(up * 0.35, up * 0.6, t)) * (1 - smooth(end - 0.7, end, t)),
+      q = this.curve,
+      y = foot.y,
+      out = _s.subVectors(foot, at).setY(0).normalize(),
+      set = (v: THREE.Vector3, k: number, back: number, high: number) => v.lerpVectors(foot, at, k).addScaledVector(out, back).setY(high);
+    g.mounds[2].set(foot.x, foot.z, 19, 8 * swelling);
+    g.mounds[3].set(at.x, at.z, 9, t < hit ? 1.6 * smooth(up * 0.4, up, t) : -2 * (1 - smooth(stay, end, t)));
+    set(q.v0, 0, 0, y - 9);
+    set(q.v1, 0, 12 * rise, y - 9 + 58 * rise);
+    set(q.v2, lerp(0.6, 1, down), 0, lerp(y - 14 + 66 * rise, at.y + 46, down));
+    set(q.v3, lerp(0.5, 1, down), 0, lerp(y - 16 + 50 * rise, at.y + 5.4, down));
+    this.tail.visible = this.barb.visible = true;
+    const reach = (p: THREE.Vector3, r: number) => {
+      if (j.hit || k.phased || k.dead || p.distanceToSquared(k.pos) > (r + 1.6) ** 2) return;
+      j.hit = true;
+      if (k.safe > 0 || k.plated) return;
+      const d = _c.subVectors(k.pos, p).setY(0).normalize();
+      k.vel.multiplyScalar(0.55).addScaledVector(d, 26);
+      k.damage(8, d.x, d.z);
+      this.audio.slam(p.x, p.z);
+      game.rig.shake(0.5);
+    };
+    this.pose((p, r) => {
+      if (t > up * 0.9 && t < stay) reach(p, r);
+      if (t < hit + 0.5 && Math.random() < dt * 7) this.fx.puff(p.x + rand(-r, r), p.y, p.z + rand(-r, r), rand(-2, 5), rand(-16, -5), rand(-2, 5), rand(0.7, 1.4), rand(1, 2.4), 0.86, 0.6, 0.34);
+    });
+    if (t > up && t < stay) reach(_a, 4.6);
+    if (t - dt < hit && t >= hit) {
+      puff(at, 8, 40, 34);
+      this.audio.slam(at.x, at.z);
+      this.fx.shock(at.x, at.y + 1, at.z, 30, 0.5, 1.7, 1.1, 0.5);
+      game.rig.shake(at.distanceTo(k.pos) < 80 ? 0.4 : 0.2);
+    }
+    if (t > end) {
+      j.t = -1;
+      j.wait = rand(5.5, 9);
+      g.mounds[2].w = g.mounds[3].w = 0;
+      this.tail.visible = this.barb.visible = false;
+    }
+  }
   private snap(n: NonNullable<Sting['now']>, game: GameManager, raiders: Raiders) {
     const g = this.g,
       c = { ...g.at(n.s) },
@@ -438,6 +535,7 @@ export class Sting {
 }
 const _a = V(),
   _b = V(),
+  _c = V(),
   _s = V(),
   _z = V(0, 0, 1),
   _m = new THREE.Matrix4(),

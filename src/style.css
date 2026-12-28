@@ -556,7 +556,7 @@ body.touch #hud::after {
 }
 /* the thumb buttons carry their own gauges, all but the hull: that goes up by the clock, named, where no thumb covers it */
 body.touch :is(#bomb, #trick, #boostName, #boost, #hullName span),
-body.touch.home #dash {
+body.touch.home:not(.fight) #dash {
   display: none;
 }
 body.touch #dash {

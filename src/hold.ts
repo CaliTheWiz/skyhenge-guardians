@@ -452,6 +452,18 @@ export class Hold {
     for (const d of this.drops) d.o.visible = false;
     for (const b of this.breath) b.visible = false;
   }
+  /** All of it gone already, for whoever starts again after it. */
+  clear() {
+    for (const r of this.roses) {
+      r.gone = 9;
+      r.root.visible = r.ray.visible = r.mark.alive = false;
+      r.bad.uniforms.uK.value = 0;
+      r.stone.r = 0;
+      r.stone.top = -1e4;
+      for (const o of r.guards) o.dead = 9;
+    }
+    this.thick = 0;
+  }
   end() {
     this.on = false;
     for (const m of this.marks) m.alive = false;

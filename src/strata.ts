@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
-import { AGAIN, BEAM, CRACKS, DROP, GATE, GRID, LOG, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS } from './gorge';
+import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS, roofed as covered } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, GUST, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
@@ -47,9 +47,7 @@ const HUES: readonly (readonly [number, number, number])[] = [
 export class Strata {
   readonly rock = this.rockMaterial();
   readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, REGAL, null, 'mesh');
-  /** The ring that starts it all again. It is only there once somebody has been through the gate. */
-  again!: THREE.Group;
-  /** The ring that starts the race the first time. */
+  /** The ring that starts the race. */
   spot!: THREE.Group;
   /** The pink stones that can be shot: on the door, and on the teeth of the roof that hang until then. */
   readonly gems: { readonly o: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly drop: Drop | null; hit: number }[] = [];
@@ -72,6 +70,8 @@ export class Strata {
     this.ground(g.main);
     for (const w of g.ways) this.ground(w);
     this.crust();
+    this.brow();
+    this.hollow();
     this.desert();
     this.masonry(g.main);
     for (const w of g.ways) this.masonry(w);
@@ -228,10 +228,10 @@ export class Strata {
       const s = Math.min(L.long, L.s0 + i * every),
         c = { ...L.at(s) },
         turn = main ? (L.at(s + 24).yaw - L.at(s - 24).yaw) / 48 : 0,
-        end = main ? Math.min(s - L.s0, L.long - s) : 1e3, // at both ends it climbs over a dune that shuts the view
+        end = main ? s - L.s0 : 1e3, // at the back it climbs over a dune that shuts the view
         lift = 66 * smooth(265, 95, end) - 96 * smooth(70, 0, end),
         steep = smooth(2.4, 1, c.run / c.h),
-        dark = c.cave * smooth(ROOF.s0 - 60, ROOF.s0 + 70, main ? s : 5000) * smooth(ROOF.s1 + 10, ROOF.s1 - 120, main ? s : 5000),
+        dark = c.cave * (main && s > MOUTH.s0 - 100 ? smooth(MOUTH.s0 - 20, MOUTH.s0 + 90, s) : smooth(ROOF.s0 - 60, ROOF.s0 + 70, main ? s : 5000) * smooth(ROOF.s1 + 10, ROOF.s1 - 120, main ? s : 5000)),
         shade = lerp(1, 0.62, dark),
         put = (a: number, b: number, q: number, floor = false) => {
           _p.set(c.x + Math.cos(c.yaw) * a, c.y + b + lift, c.z - Math.sin(c.yaw) * a);
@@ -274,7 +274,7 @@ export class Strata {
       }
       if (!i) continue;
       const part = (idx[((i - 1) / per) | 0] ??= []),
-        roofed = !main || (s > ROOF.s0 + every && s <= ROOF.s1),
+        roofed = !main || (covered(s - every) && (s <= ROOF.s1 || s > MOUTH.s0)),
         quad = (o: number, down: boolean) => {
           const p = o + wide;
           if (cuts[o] <= 0 && cuts[o + 1] <= 0 && cuts[p] <= 0 && cuts[p + 1] <= 0) return;
@@ -283,7 +283,7 @@ export class Strata {
         };
       for (let j = 0; j < cols - 1; j++) {
         const far = j < beyond.length || j >= cols - 1 - beyond.length;
-        if (far && main && s > ROOF.s0 - 2 && s < ROOF.s1 - 40) continue;
+        if (far && main && ((s > ROOF.s0 - 2 && s < ROOF.s1 - 40) || s > MOUTH.s0 + 8)) continue;
         quad((i - 1) * wide + j, false);
       }
       if (roofed) for (let j = 0; j < over.length - 1; j++) quad((i - 1) * wide + cols + j, true);
@@ -404,6 +404,154 @@ export class Strata {
     this.add(new THREE.Mesh(this.plain(b.build()), this.rock), ROOF.s0 - 200, ROOF.s0);
   }
 
+  /** The rock over the way down to the scorpion's den: a face of great broken stones, with the dark under them. */
+  private brow() {
+    const b = new GeoBatch(seeded(63)),
+      rng = seeded(64),
+      at = this.frame(MOUTH.s0),
+      { h, w, run } = { ...this.g.at(MOUTH.s0) },
+      half = w + run;
+    for (let j = 0; j < 5; j++)
+      for (let i = 0; i < 17; i++) {
+        const u = ((i + (j % 2) * 0.5) / 16) * 2 - 1,
+          x = u * (half + 34 - j * 5),
+          arch = Math.abs(x) < half ? 7 * (1 - (x / half) ** 2) : -Math.min(h + 6, (Math.abs(x) - half) * 2.4),
+          y = h + 3 + arch + j * 9;
+        if (j && y > h + 46 - 22 * u * u) continue;
+        for (let k = y; k > (Math.abs(x) < half + 2 ? y - 1 : 0); k -= 13) b.add(new THREE.IcosahedronGeometry(1, 1), at.clone().multiply(M(x, k, 3 - j * 6 + rng() * 5, rng() * 0.5, rng() * 6, rng() * 0.5, 9 + rng() * 5, 7 + rng() * 3, 9 + rng() * 5)), 0xffffff, { rough: 1.5, jitter: 0.08 });
+      }
+    // long teeth hang from the edge
+    for (let i = 0; i < 15; i++) {
+      const u = ((i + 0.5) / 15) * 2 - 1,
+        long = 7 + rng() * 9 + 6 * u * u;
+      b.add(cyl(3 + rng() * 1.6, 0.1, long, 7), at.clone().multiply(M(u * half * 0.95, h + 5 * (1 - u * u) - long / 2 + 3, -2 + rng() * 5, 0, rng() * 6)), 0xffffff, { rough: 0.9, jitter: 0.1 });
+    }
+    const m = new THREE.Mesh(this.plain(b.build()), this.rock);
+    m.castShadow = m.receiveShadow = true;
+    this.add(m, MOUTH.s0, MOUTH.s0);
+  }
+  /** Where the light in the den comes in, over its middle: how wide the hole is. */
+  private static readonly HOLE = 21;
+  /** The den: its floor, its side and its roof, with what glows in it baked in as in the rest of the rock. */
+  private hollow() {
+    const d = this.g.den,
+      n = 96,
+      group = new THREE.Group(),
+      near = this.glows.filter(q => d.far(q.at.x, q.at.z) < d.r + 30),
+      make = (rows: number, at: (i: number, a: number, out: THREE.Vector3) => number, cut: (p: THREE.Vector3) => number, flip: boolean) => {
+        const pos: number[] = [],
+          col: number[] = [],
+          glow: number[] = [],
+          cuts: number[] = [],
+          idx: number[] = [],
+          p = V();
+        for (let i = 0; i <= rows; i++)
+          for (let j = 0; j <= n; j++) {
+            const k = at(i, ((j % n) / n) * TAU, p);
+            pos.push(p.x, p.y, p.z);
+            col.push(k, k * 0.97, k * 0.95);
+            cuts.push(cut(p));
+            const c = [0, 0, 0];
+            for (const q of near) {
+              const far = q.at.distanceTo(p);
+              if (far < q.r) for (let u = 0; u < 3; u++) c[u] += q.c[u] * (1 - far / q.r) ** 2 * 1.25;
+            }
+            // and the day that falls in through the roof
+            const day = 0.55 * Math.exp(-((d.far(p.x, p.z) / 46) ** 2));
+            glow.push(c[0] + day * 1.5, c[1] + day * 1.05, c[2] + day * 0.6, 1 - day * 0.8);
+            if (!i || !j) continue;
+            const o = i * (n + 1) + j;
+            if (flip) idx.push(o - n - 2, o - n - 1, o - 1, o - 1, o - n - 1, o);
+            else idx.push(o - n - 2, o - 1, o - n - 1, o - 1, o, o - n - 1);
+          }
+        const q = new THREE.BufferGeometry();
+        q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        q.setAttribute('aGlow', new THREE.Float32BufferAttribute(glow, 4));
+        q.setAttribute('aCut', new THREE.Float32BufferAttribute(cuts, 1));
+        q.setIndex(idx);
+        q.computeVertexNormals();
+        // where it closes on itself the light has to agree
+        const nor = q.attributes.normal;
+        for (let i = 0; i <= rows; i++) {
+          const a = i * (n + 1),
+            v = V(nor.getX(a) + nor.getX(a + n), nor.getY(a) + nor.getY(a + n), nor.getZ(a) + nor.getZ(a + n)).normalize();
+          for (const k of [a, a + n]) nor.setXYZ(k, v.x, v.y, v.z);
+        }
+        const m = new THREE.Mesh(q, this.rock);
+        m.receiveShadow = true;
+        group.add(m);
+      },
+      mouth = (p: THREE.Vector3) => {
+        const { w, h, run } = this.g.at(this.g.long),
+          C = Math.cos(d.yaw),
+          S = Math.sin(d.yaw),
+          a = Math.abs((p.x - d.x) * C - (p.z - d.z) * S),
+          on = (p.x - d.x) * S + (p.z - d.z) * C;
+        return on < 0 ? 20 : Math.max(a - w - run * clamp((p.y - d.y) / h, 0, 1), p.y - d.y - h - 1);
+      };
+    make(44, (i, a, p) => {
+      const r = (d.r + 3) * (i / 44) ** 0.9;
+      p.set(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r);
+      p.y = d.floor(p.x, p.z);
+      return lerp(1.02, 0.7, i / 44);
+    }, () => 20, true);
+    make(13, (i, a, p) => {
+      const f = i / 13,
+        bump = 6 * fbm(Math.cos(a) * 5 + 9, Math.sin(a) * 5 + f * 2.4) + 2.4 * fbm(Math.cos(a) * 15, Math.sin(a) * 15 + f * 6),
+        r = d.r + bump * smooth(0, 0.15, f) * (0.35 + 0.65 * smooth(8, 20, mouth(p.set(d.x + Math.cos(a) * d.r, d.y + 20, d.z + Math.sin(a) * d.r))));
+      p.set(d.x + Math.cos(a) * r, d.y - 6 + (d.wall + 14) * f, d.z + Math.sin(a) * r);
+      return lerp(0.66, 0.92, f);
+    }, mouth, true);
+    make(26, (i, a, p) => {
+      const f = 1 - i / 26,
+        r = (d.r + 5) * f ** 0.8;
+      p.set(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r);
+      p.y = d.top(p.x, p.z) + 7 * fbm(p.x * 0.05, p.z * 0.05 + 4) + (i ? 0 : -4);
+      return 0.72;
+    }, p => d.far(p.x, p.z) - Strata.HOLE - 3 * fbm(p.x * 0.2, p.z * 0.2), true);
+    this.add(group, this.g.long, this.g.long);
+    // the day outside, seen through the hole, and what of it comes down
+    const sky = new THREE.Mesh(new THREE.CircleGeometry(Strata.HOLE + 9, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.08, 0.66), fog: false }));
+    sky.position.set(d.x, d.y + d.h + 9, d.z);
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(Strata.HOLE - 3, Strata.HOLE + 20, d.h + 8, 40, 1, true).translate(0, (d.h + 8) / 2, 0),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTime: TIME },
+        vertexShader: 'varying vec2 vU; varying float vR, vD; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
+        fragmentShader: `varying vec2 vU; varying float vR, vD; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 18., vU.y * 2. + uTime * .2)); gl_FragColor = vec4(vec3(1.2, .82, .46) * vR * vR * vR * (.05 + .24 * vU.y) * smoothstep(0., .12, vU.y) * (.5 + n) * smoothstep(6., 50., vD), 1.); }`,
+      }),
+    );
+    shaft.position.set(d.x, d.y, d.z);
+    this.add(sky, this.g.long, this.g.long);
+    this.add(shaft, this.g.long, this.g.long);
+    // teeth in the roof, stumps and old bones at the foot of the sides
+    const b = new GeoBatch(seeded(91)),
+      rng = seeded(92);
+    for (let i = 0; i < 74; i++) {
+      const a = rng() * TAU,
+        r = d.r * (0.3 + 0.66 * rng() ** 0.7),
+        x = d.x + Math.cos(a) * r,
+        z = d.z + Math.sin(a) * r,
+        long = 7 + rng() * 17;
+      b.add(cyl(long * 0.2, 0.05, long, 7), M(x, d.top(x, z) + 5 - long / 2, z, 0, rng() * 6), 0x9b8fa4, { rough: 0.8, jitter: 0.16 });
+    }
+    for (let i = 0; i < 40; i++) {
+      const a = rng() * TAU,
+        r = d.r - 2 - rng() * 7,
+        x = d.x + Math.cos(a) * r,
+        z = d.z + Math.sin(a) * r,
+        long = 5 + rng() * 15;
+      if (d.door(x, z) > 0) continue;
+      b.add(cyl(0.05, long * 0.27, long, 7), M(x, d.floor(x, z) + long / 2 - 1.5, z, 0, rng() * 6), 0x9b8fa4, { rough: 0.9, jitter: 0.16 });
+    }
+    this.add(new THREE.Mesh(this.plain(b.build(), 0.9), this.rock), this.g.long, this.g.long);
+  }
+
   /** The desert in every direction, as far as anybody can see through the storm: one sheet under everything, in squares. */
   private desert() {
     const g = this.g,
@@ -461,9 +609,11 @@ export class Strata {
   private crystals() {
     const rng = seeded(1207),
       put = (L: Lane, s: number, a: number, b: number, size: number, hue: number, down = false) => {
+        crystal(L.place(s, a, b, V()), this.range(L, s), Math.round(s * 3 + a), size, hue, down);
+      },
+      crystal = (at: THREE.Vector3, range: [number, number], seed: number, size: number, hue: number, down: boolean) => {
         const c = HUES[hue],
-          at = L.place(s, a, b, V()),
-          g = new GeoBatch(seeded(Math.round(s * 3 + a)), 0),
+          g = new GeoBatch(seeded(seed), 0),
           n = 4 + ((rng() * 4) | 0);
         g.lit = false;
         for (let i = 0; i < n; i++) {
@@ -476,7 +626,7 @@ export class Strata {
           g.add(cyl(r, r * 0.8, long, 5), m.clone().multiply(M(0, long / 2, 0)), tone.clone().multiplyScalar(0.32 + 0.3 * rng()), { jitter: 0.5 });
           g.add(cyl(0.01, r, r * 2.2, 5), m.clone().multiply(M(0, long + r * 1.1, 0)), tone.clone().multiplyScalar(0.95), { jitter: 0.35 });
         }
-        this.add(new THREE.Mesh(g.build(), this.shine), ...this.range(L, s));
+        this.add(new THREE.Mesh(g.build(), this.shine), ...range);
         this.glows.push({ at, c, r: 16 + size * 2.4 });
       };
     for (let s = ROOF.s0 + 70, k = 0; s < ROOF.s1 - 40; s += 30, k++) {
@@ -486,6 +636,16 @@ export class Strata {
       put(this.g.main, s, side * (c.w - 1 + rng() * 2), rng() * 2 - 1, 5 + rng() * 6, hue);
       if (k % 3 === 1) put(this.g.main, s + 12, -side * c.w * rng() * 0.7, c.h + 2, 5 + rng() * 5, hue, true);
       if (k % 4 === 2) put(this.g.main, s + 7, -side * (c.w + 4), 12 + rng() * 12, 4 + rng() * 4, (hue + 2) % 3);
+    }
+    // the way down to the den, and all round that
+    const d = this.g.den;
+    for (let s = MOUTH.s0 + 90, k = 0; s < this.g.long - 20; s += 38, k++) put(this.g.main, s, (k % 2 ? 1 : -1) * (this.g.at(s).w - 1), 0, 4 + rng() * 5, k % 4 === 3 ? 2 : 0);
+    for (let i = 0; i < 26; i++) {
+      const a = ((i + rng() * 0.6) / 26) * TAU,
+        x = d.x + Math.cos(a) * (d.r - 6),
+        z = d.z + Math.sin(a) * (d.r - 6);
+      if (d.door(x, z) > 0) continue;
+      crystal(V(x, d.floor(x, z) - 1, z), [this.g.long, this.g.long], i, 8 + rng() * 9, i % 5 === 2 ? 1 : i % 3 === 1 ? 2 : 0, false);
     }
     const [one, two] = this.g.ways;
     for (let s = 110; s < two.long - 100; s += 30) put(two, s, (s % 60 ? 1 : -1) * 14, rng() * 5, 4 + rng() * 4, 1);
@@ -937,7 +1097,7 @@ export class Strata {
   }
 
   /* ---------- the sky's edge and the gate ---------- */
-  /** The gate at the end, a light over it that can be seen from far off, and past it the ring that starts the race again. */
+  /** The gate at the end, a light over it that can be seen from far off. */
   private gate() {
     const b = carving(77),
       at = this.frame(GATE),
@@ -974,26 +1134,18 @@ export class Strata {
     veil.rotation.y = c.yaw;
     this.add(beam, GATE - 700, GATE);
     this.add(veil, GATE);
-    const o = this.g.place(AGAIN, 0, 17, V()),
-      ring = carving(78),
-      q = new THREE.Group();
+    // the ring that starts it stands on the line, under a light that can be seen from where you arrive
+    const ring = carving(78),
+      q = (this.spot = new THREE.Group());
     ring.round = 0;
     for (let i = 0; i < 16; i++) ring.add(box(3, 4.1, 3.4), M(Math.cos((i / 16) * TAU) * 12, Math.sin((i / 16) * TAU) * 12, 0, 0, 0, (i / 16) * TAU), i % 2 ? 0xcfae7c : 0xffffff, { gold: i % 2 ? 0 : 1, rough: 0.15 });
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40), light(3, '.4'));
-    q.add(new THREE.Mesh(carveGeometry(ring.build(), 0.25), this.stone), lens);
-    q.position.copy(o);
-    q.rotation.y = this.g.at(AGAIN).yaw;
-    this.again = q;
-    q.visible = false;
-    this.g.root.add(q);
-    // under a light that can be seen from the last of the crystals, and from where you arrive: the same ring stands in the empty place on the line
-    const ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40), light(3, '.4')),
+      ray = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 300, 20, 1, true), light(14, 'vR * vR * .85 * (1. - vU.y)'));
     ray.position.y = 160;
-    q.add(ray);
-    const spot = (this.spot = q.clone());
-    spot.scale.setScalar(0.86);
-    spot.rotation.y = this.g.at(START).yaw;
-    this.g.root.add(spot);
+    q.add(new THREE.Mesh(carveGeometry(ring.build(), 0.25), this.stone), lens, ray);
+    q.scale.setScalar(0.86);
+    q.rotation.y = this.g.at(START).yaw;
+    this.g.root.add(q);
     this.sink(1);
   }
   /** How far the ring on the line has gone down into the sand, 0 to 1. */

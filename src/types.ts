@@ -268,6 +268,8 @@ export interface Charge {
   readonly p: THREE.Vector3;
   /** In the lava tunnel, and there only while someone is. So for jars and shells. */
   readonly deep: boolean;
+  /** One of those along the desert race: larger, because it is met at full speed, and nowhere to be seen anywhere else. */
+  readonly dry: boolean;
   /** Seconds until it is back; 0 while it can be collected. */
   away: number;
   /** The shell it is sealed in, if any. */
@@ -590,7 +592,7 @@ export interface Gong {
     and a crystal and what guards it. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'raider' | 'mite' | 'door' | 'tooth' | 'rose' | 'guard';
+  readonly role: 'raider' | 'mite' | 'door' | 'tooth' | 'rose' | 'guard' | 'boss';
   readonly pos: THREE.Vector3;
   /** Which way it is going, so that shots can be led. */
   readonly vel: THREE.Vector3;

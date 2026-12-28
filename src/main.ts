@@ -1371,7 +1371,7 @@ export class GameManager {
         else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
-      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.goSand() : this.again();
+      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.goSand(undefined, this.sand!.hunting) : this.again();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
@@ -1451,7 +1451,7 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
-    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
+    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => (TRIAL ? this.goSand(true, true) : this.skipTunnel()));
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
       const v = Number(localStorage.getItem('skyhenge-look'));
@@ -1777,7 +1777,7 @@ export class GameManager {
   }
   /** Over from the beginning. */
   private again() {
-    if (this.stage === 'sand') return this.goSand(true);
+    if (this.stage === 'sand') return this.goSand(true, this.sand!.hunting);
     this.level === 'foxwood' ? this.intoWood() : this.start(false, this.drill);
   }
   /** Plays the tutorial again from the settings. */
@@ -1828,7 +1828,7 @@ export class GameManager {
     this.drillT = 0;
     getEl('dark').style.opacity = '';
     this.won = null;
-    document.body.classList.remove('home');
+    document.body.classList.remove('home', 'fight');
     this.warden.reset();
     if (!stay) this.keeper.reset();
     this.tunnel.end();
@@ -2070,7 +2070,7 @@ export class GameManager {
   }
   /** Into Sandhenge. It keeps no time or score, and a ship can't be lost there. Whoever has already lined up goes straight back
       to the line. */
-  goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam') {
+  goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam', late = false) {
     if (!this.primed) return;
     const fresh = this.phase === STATE.TITLE;
     this.audio.unlock();
@@ -2082,7 +2082,9 @@ export class GameManager {
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.world.seal(false, true);
-    (this.sand ?? this.makeSand()).begin(this.skiff, again);
+    const desert = this.sand ?? this.makeSand();
+    desert.begin(this.skiff, again, late);
+    this.bay.pickups.strew(desert.loot);
     this.skiff.whole = true;
     this.fsm.leave(STATE.PLAYING);
     this.belowSigns();
@@ -2100,6 +2102,12 @@ export class GameManager {
     if (fresh) this.audio.whoosh(0.4);
     this.tipT = 0;
     this.face.at = this.face.last = null;
+  }
+  /** Puts up a boss's name and what it has left, or takes that down. */
+  boss(name: string | null) {
+    if (name) getEl('bossName').textContent = name;
+    getEl('boss').classList.toggle('on', !!name);
+    document.body.classList.toggle('fight', !!name);
   }
   private inDesert(dt: number) {
     const s = this.sand;
@@ -2381,9 +2389,10 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
+    getEl('skip1').hidden = !TRIAL && (!this.skippable || this.drill === 'home'); // there, Fly home is the same
+    if (TRIAL) getEl('skip1').textContent = 'Skip to the scorpion'; // for trying it out without the race before it
     getEl('leave1').hidden = here || TRIAL || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the race again.`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} ${this.sand?.hunting ? 'Restart starts the chase again.' : 'Restart starts the race again.'}`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -3763,7 +3772,7 @@ export class GameManager {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > CFG.lockRange) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : CFG.lockRange)) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
       if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
@@ -4889,7 +4898,7 @@ export class GameManager {
         _aim.multiplyScalar(1 / D);
         this.shove(_aim.x, _aim.y, _aim.z, r - D, 0.6);
       }
-    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < 24) this.stow(c);
+    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < (c.dry ? 95 : 24)) this.stow(c);
     for (const t of this.world.trees) {
       // cypresses burst into leaves instead of stopping you
       if (t.cool > 0 || p.y > t.top || p.y < t.low) continue;
@@ -5161,7 +5170,7 @@ export class GameManager {
     if (!this.home.on && this.home.seen) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
-      if (s.hull <= 0) this.lose('hull');
+      if (s.hull <= 0) this.stage === 'sand' ? this.sand!.down(this) : this.lose('hull');
       else if (this.time <= 0 && this.stage !== 'wood') {
         this.time = 0;
         if (!this.souls.pending) this.lose('time');
@@ -5603,6 +5612,11 @@ export class GameManager {
           set('bh', Math.round(self.fox.health * 200));
           set('bn', self.fox.left);
           set('bs', self.fox.open);
+        } else if (self.stage === 'sand' && self.sand) {
+          const b = self.sand.boss;
+          set('bh', Math.round(b.health * 200));
+          set('bn', b.parts);
+          set('bs', b.bare);
         } else if (w.active) {
           set('bh', Math.round(w.health * 200));
           set('bn', w.nodesLeft);

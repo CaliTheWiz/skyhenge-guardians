@@ -6,7 +6,7 @@
    which throw a ship forward, and many more out in the storm. */
 import * as THREE from 'three';
 import { TAU, clamp, fbm, seeded } from './config';
-import { GATE, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
+import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
 import { brush, clump, leafMaterial, saguaro } from './flora';
 import { GL_NOISE, GL_SKY, GUST, TIME } from './textures';
 import { GeoBatch, M, box, cyl } from './world';
@@ -370,7 +370,7 @@ export class Wastes {
       m = new THREE.Matrix4(),
       turn = new THREE.Quaternion();
     for (const from of [...rows(0, g.long - 60, 260), ...rows(-1780, 0, 260)]) {
-      if (from > ROOF.s0 - 120 && from < ROOF.s1 - 40) continue;
+      if ((from > ROOF.s0 - 120 && from < ROOF.s1 - 40) || from > MOUTH.s0 - 30) continue;
       for (const d of kinds) {
         const o = new THREE.InstancedMesh(d.q, d.mat, d.n);
         let k = 0;
@@ -382,7 +382,7 @@ export class Wastes {
             [u, v] = [rng(), rng()],
             a = side * c.w * (open ? d.from + (d.to - d.from) * u : 0.84 + 0.18 * u),
             size = d.small + (d.large - d.small) * (d.n > 60 && d.mat === rock ? v ** 4 : v ** 1.6) * (open ? 1 : 0.6);
-          if ((!open && !d.tight) || (s > PIT0 && s < ROOF.s1 + 30)) continue;
+          if ((!open && !d.tight) || (s > PIT0 && s < ROOF.s1 + 30) || s > MOUTH.s0 - 24) continue;
           g.place(s, a, g.main.bank(c, a) - 0.3, p);
           if (g.taken(p.x, p.z)) continue;
           if (Math.abs(a) > c.w + c.run) {

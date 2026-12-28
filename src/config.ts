@@ -195,6 +195,7 @@ export const CFG = {
   hitstop: 0.035,
   boltSpeed: 215,
   lockRange: 84,
+  lockFar: 125, // the same for a guardian as big as a hall
   // energy bomb
   bombSpeed: 120,
   bombLife: 1.9,
