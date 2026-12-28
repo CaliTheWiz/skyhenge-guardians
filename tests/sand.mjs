@@ -1,4 +1,4 @@
-/* The race over the desert, which only its own build opens so far: that it can be flown from the start to the gate with one thumb,
+/* The race over the desert: that it can be flown from the start to the gate with one thumb,
    with keys and with a controller, that every ship fits through it, that both shortcuts lead somewhere, that a roll goes through an
    opening, that there is room on every side with something hidden behind the start, that the crystals past the finish can be broken, that
    what is in it does what it should, and that nothing of the desert is left behind afterwards. */

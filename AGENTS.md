@@ -38,6 +38,9 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
+| `sand` | The desert race can be flown from the start to the gate with one thumb, keys and a controller, every ship fits through every opening, both shortcuts lead somewhere, and nothing of the desert is left behind afterwards |
+| `scorpion` | The Void Scorpion can be chased, hurt only when an attack has gone wrong, and beaten; being knocked out costs little; nothing overlaps on a phone in the fight |
+| `worlds` | From home through Sandhenge's portal and back out of it; what beating the scorpion wins and keeps; saves from when Skyhenge was the only world lose nothing; with the desert's file out of reach you stay at home |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
@@ -316,11 +319,14 @@ told is out in about a minute and a half.
 
 `src/progress.ts` keeps what a save has won, `src/home.ts` builds the home, and the part of `src/main.ts` from `goHome` on flies it.
 
-- **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for.
+- **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for. Skyhenge, the first
+  one, wins the home and the way on instead.
   Beating any level in a ship wins that ship's skin.
 - **A ship is held back only while there is a level to win it in.** `LEVELS` lists the levels that can be played and the ship each one
-  wins. With one level built, the four ships that later levels will win come along with the first win. When a level is added to the
-  list, its ship is locked again only in saves that have not beaten it: think about players who already fly it before doing that.
+  wins. The ships of worlds that are still to be built come along with the last one that is (`levelOf`), now Sandhenge with the Spark, so none of them is out of reach.
+  To add a world, put it in the list: from then on new saves win its ship there.
+- **A ship that is won stays won** (`had`), whichever world wins it later on. The list is written at every win. A save without one is from when
+  Skyhenge was the only world and won every ship, so if it had beaten that, it keeps them all (`early`). The `worlds` test opens such saves.
 - **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
   only that ship, and no skins. The ships won off the way (`aside`) don't have to be among them.
 - Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
@@ -538,16 +544,20 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   meant to shoot went the colour of the rock. Check them after any change to that light.
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
 
-### The desert (a trial, not in the game yet)
+### The desert
 
 - Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
   Scorpion and the fight in its den. `src/gorge.ts` is the course
   and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
   what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
-  fight, and `src/rubble.ts` what falls and what it spits there. Only `npx vite build --mode sand` opens it: that build goes straight there,
-  with every ship. In the normal game nothing leads to it and it is never made, so it costs no loading time. It keeps no time, score,
-  runes or place.
+  fight, and `src/rubble.ts` what falls and what it spits there.
+- **It is a file of its own** (`fetchDesert` in `src/main.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made on
+  the way through the portal. Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
+  in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you stay at home and are told.
+- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard, runes
+  and an end screen (`raced`, `freed`, `sandHit` in `src/main.ts`), and home is out of its portal. Starting over from the scorpion counts as a continued run, which wins but sets no time.
+  It keeps no place, and leaves a run waiting in Skyhenge as it is.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
   and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
@@ -1373,10 +1383,10 @@ materials and the shapes they share.
   is one press away.
 - **New game takes the first empty save**, so nobody has to think about saves before their first run. The ship and the controls are on
   the same page: that is the last quiet moment before they are needed.
-- **The leaderboard is always up on the main menu.** It has three lists, the whole game and each half of it (`LEGS` in `src/config.ts`),
-  by time, because a time says the same thing in all three and points don't. A run that ends in the second half still
-  counts for the first. A desktop shows all three at once and a phone has a tab for each. Rows from before halves were timed show only
-  under the whole game, and lost runs from then not at all.
+- **The leaderboard is always up on the main menu.** It has a list for all of Skyhenge, one for each half of it and one for Sandhenge (`LEGS` in `src/config.ts`),
+  by time, because a time says the same thing in all of them and points don't. A run that ends in the second half still
+  counts for the first. A desktop shows them all at once and a phone has a tab for each. Rows from before halves were timed show only
+  under Skyhenge, and lost runs from then not at all.
 - **The collection shows what the save in use has won**, counts it, and says how to win the rest without showing what it is. It has a page of its own because what
   there is to play for belongs on the main menu, not among switches. Looking at another ship there changes nothing.
 - **The settings hold the switches**, and the controls and all the times to read.

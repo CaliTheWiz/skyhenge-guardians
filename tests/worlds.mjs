@@ -118,6 +118,7 @@ export default async ({ browser, url }) => {
       await page.evaluate(t => { game.progress.won.times.sandhenge = t; }, 999);
       await slay(page);
       await page.evaluate(() => { for (let i = 0; i < 600 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60); });
+      await page.waitForSelector('#again2', { state: 'visible', timeout: 5000 }).catch(() => {});
       check((await kept(page)).times.sandhenge === 999 && /in one go/.test(await say(page, 'sSay')) && !(await page.isVisible('#post')) && (await page.isVisible('#again2')), 'and sets no time: ' + (await say(page, 'sSay')) + JSON.stringify([(await kept(page)).times, await page.isVisible('#post'), await page.isVisible('#again2')]));
       await page.click('#again2');
       check(await page.evaluate(() => game.sand.state === 'grid' && game.state === 'PLAYING'), 'from there Restart is the whole race');
