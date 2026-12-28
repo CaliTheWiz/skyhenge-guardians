@@ -239,7 +239,7 @@ export default async ({ browser, url }) => {
   await run(page, 20);
   check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands[3].hull)), 'a parked ship wears its skin');
   const outside = await page.evaluate(() =>
-    ['sandhenge', 'icehenge', 'end', 'nowhere'].map(id => {
+    ['sandhenge', 'starhenge', 'icehenge', 'end', 'nowhere'].map(id => {
       game.start();
       game.level = id;
       game.goHome();

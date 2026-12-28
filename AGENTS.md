@@ -301,6 +301,7 @@ told is out in about a minute and a half.
   They are only at home: archways in a run confused people.
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
   where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
+  To change the order of the worlds, reorder `LEADS` and `RUNES` in `src/home.ts` and `VISTAS` in `src/vistas.ts` and leave the rings where they are.
 - **Nothing stands in a portal's way, from in front or behind** (`inTheWay` in `src/world.ts`, `clear` in `src/pickups.ts`, and the `home` test).
   Obelisks that did are set up on either side of it, in runs too, since the islands are the same ones. Columns, trees and banners there are left out. Jars,
   shells and charges there are only put away at home.

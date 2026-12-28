@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { GL_NOISE } from './textures';
 
-export const VISTAS = ['sky', 'sand', 'ice', 'storm', 'wild', 'star', 'end'] as const;
+/** In the order their worlds are won. */
+export const VISTAS = ['sky', 'sand', 'star', 'ice', 'wild', 'storm', 'end'] as const;
 export type Vista = (typeof VISTAS)[number];
 
 /** Light is kept as a square root of a quarter, so that eight bits hold both a dark sky and a sun, and how near things are goes in

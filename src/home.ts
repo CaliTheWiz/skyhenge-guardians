@@ -31,21 +31,21 @@ const STANDS: readonly (readonly [x: number, y: number, z: number])[] = CHASSIS_
 /** How near its middle you fly to open the forge, and how far off you have to go before it will open again. */
 const FORGE_REACH = 9.5,
   FORGE_CLEAR = 24;
-type DoorId = 'skyhenge' | 'sandhenge' | 'icehenge' | 'end' | null;
+type DoorId = 'skyhenge' | 'sandhenge' | 'starhenge' | 'icehenge' | 'end' | null;
 /** What each of PORTALS leads to. The ones with no name are still to be made. */
-const LEADS: readonly DoorId[] = ['skyhenge', 'sandhenge', 'icehenge', null, null, null, 'end'];
+const LEADS: readonly DoorId[] = ['skyhenge', 'sandhenge', 'starhenge', 'icehenge', null, null, 'end'];
 /** How many worlds there are to win before the last portal. */
 const WORLDS = 6;
 /** How high the middle of a great ring is over the ground. */
 const RISE = 13.5;
-/** The light in the runes of each, in the order of PORTALS and VISTAS: the Sun Gate's own, then amber, frost, lightning, moss, starlight and void. */
+/** The light in the runes of each, in the order of PORTALS and VISTAS: the Sun Gate's own, then amber, starlight, frost, moss, lightning and void. */
 const RUNES: readonly [r: number, g: number, b: number][] = [
   [0.6, 1.6, 1.4],
   [2.1, 1.25, 0.4],
-  [0.6, 1.4, 2.1],
-  [0.6, 1.05, 1.7],
-  [0.7, 1.6, 0.4],
   [1.1, 0.95, 2],
+  [0.6, 1.4, 2.1],
+  [0.7, 1.6, 0.4],
+  [0.6, 1.05, 1.7],
   [1, 0.45, 2.1],
 ];
 /** The gongs to practise on hang by the islands at the back, away from where you come in: x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
@@ -220,20 +220,23 @@ export class Home {
     const frames = new PropBatch(scene, ...this.stone(b), PORTALS.length - 1, { shadow: true }),
       glow = new THREE.MeshBasicMaterial(),
       runes = new PropBatch(scene, lines.build(), glow, PORTALS.length - 1, { tint: true }),
-      // each world's own mark, afloat in the gap of the crown: an hourglass, a snowflake
+      // each world's own mark, afloat in the gap of the crown: an hourglass, a star, a snowflake
       glass = new GeoBatch(seeded(64)),
+      star = new GeoBatch(seeded(64)),
       flake = new GeoBatch(seeded(64));
     for (const k of [-1, 1]) {
       glass.add(box(1.5, 0.16, 0.16), M(0, k * 1.1), 0xffffff);
       glass.add(box(0.14, 2.5, 0.14), M(0, 0, 0, 0, 0, k * 0.52), 0xffffff);
     }
     glass.add(cyl(0.02, 0.42, 0.62, 4), M(0, -0.72), 0xffffff);
+    for (let i = 0; i < 5; i++) star.add(cyl(0.02, 0.44, 1.35, 4), M(0, 0, 0, 0, 0, (i / 5) * TAU).multiply(M(0, 0.85)), 0xffffff);
     for (let i = 0; i < 6; i++) {
       const arm = M(0, 0, 0, 0, 0, (i / 6) * TAU);
       flake.add(box(0.14, 1.4, 0.14), arm.clone().multiply(M(0, 0.72)), 0xffffff);
       for (const k of [-1, 1]) flake.add(box(0.12, 0.5, 0.12), arm.clone().multiply(M(k * 0.18, 0.95, 0, 0, 0, -k * 0.8)), 0xffffff);
     }
-    const marks = { sandhenge: new PropBatch(scene, glass.build(), glow, 1, { tint: true }), icehenge: new PropBatch(scene, flake.build(), glow, 1, { tint: true }) },
+    const mark = (g: GeoBatch) => new PropBatch(scene, g.build(), glow, 1, { tint: true }),
+      marks = { sandhenge: mark(glass), starhenge: mark(star), icehenge: mark(flake) },
       gems = new PropBatch(scene, new THREE.OctahedronGeometry(1), glow, WORLDS * 2, { tint: true });
     PORTALS.forEach(({ isle, size }, at) => {
       const id = LEADS[at],

@@ -1897,7 +1897,7 @@ export class GameManager {
     if ('ship' in s) return `Fly to the ${CHASSIS_CONFIGS[s.ship].name} to take it`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
-    return s.door === 'sandhenge' ? 'Sandhenge is not open yet' : s.door === 'icehenge' ? 'Icehenge is not open yet' : 'Not open yet';
+    return s.door ? `${s.door[0].toUpperCase()}${s.door.slice(1)} is not open yet` : 'Not open yet';
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -1936,7 +1936,7 @@ export class GameManager {
     if (!met.first) return;
     this.audio.thud(0.5);
     this.rig.shake(0.2);
-    const [r, g, b] = met.at === 'icehenge' ? [0.7, 0.85, 1] : met.at === 'sandhenge' ? [0.95, 0.68, 0.36] : [0.55, 0.48, 0.42]; // frost, sand, or dust
+    const [r, g, b] = met.at === 'icehenge' ? [0.7, 0.85, 1] : met.at === 'starhenge' ? [0.78, 0.68, 1] : met.at === 'sandhenge' ? [0.95, 0.68, 0.36] : [0.55, 0.48, 0.42]; // frost, stardust, sand, or dust
     for (let i = 0; i < 12; i++)
       this.fx.puff(s.pos.x - _aim.x * 2 + rand(-2, 2), s.pos.y + rand(-2, 2), s.pos.z - _aim.z * 2 + rand(-2, 2), _aim.x * rand(3, 9), rand(-1, 3), _aim.z * rand(3, 9), rand(0.4, 0.8), rand(0.3, 0.7), r, g, b);
   }
