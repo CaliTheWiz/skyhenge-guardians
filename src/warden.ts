@@ -1262,7 +1262,10 @@ export class AetherWarden {
         this.audio.beamFire(0.55);
         game.rig.shake(0.2);
       }
-      for (let i = 0; i < 14; i++)
+      // the ground breaks where it comes down
+      this.fx.shock(l.from.x, l.from.y + 1.2, l.from.z, 20, 0.45, 1.9, 0.5, 1.8);
+      for (let i = 0; i < 7; i++) this.fx.shard(l.from.x, l.from.y + 1, l.from.z, rand(-20, 20), rand(12, 34), rand(-20, 20), rand(0.9, 1.5), rand(0.4, 1.1), 0.1, 0.05, 0.22);
+      for (let i = 0; i < 18; i++)
         this.fx.spark(
           l.from.x,
           l.from.y + 1,
@@ -1281,7 +1284,7 @@ export class AetherWarden {
     } else if (l.state === 'fire') {
       this.point(l.mesh, l.mat, l.from, l.to, 4.6 * smooth(0, 0.08, l.t) + Math.sin(l.t * 60) * 0.2);
       u.uHot.value = 1;
-      u.uA.value = clamp(skiff.pos.distanceTo(_v1.set(l.from.x, skiff.pos.y, l.from.z)) / 45, 0.22, 0.8); // softer up close, so it never blinds you
+      u.uA.value = clamp(skiff.pos.distanceTo(_v1.set(l.from.x, skiff.pos.y, l.from.z)) / 45, 0.45, 1); // softer up close, so the fight shows through the one you are standing in
       const p = skiff.pos;
       if (live && !skiff.dead && p.y > l.from.y - 2 && p.y < l.to.y && len(p.x - l.from.x, p.z - l.from.z) < 5.6) game.beamHit();
       if (l.t > 0.55) {

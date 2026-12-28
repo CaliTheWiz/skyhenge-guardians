@@ -59,6 +59,8 @@ decision, never who asked for it or what they said, here and in code comments, c
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
   to show a change moving.
+- `node tests/attacks.mjs` films or photographs every attack made against the player, from the ship or from beside the fight. The
+  options are at the top of the file.
 - `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.
 - Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
 - Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
@@ -592,24 +594,25 @@ materials and the shapes they share.
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |
-  | Sentinel | Charged shot | A boiling ball | Straight | `charge`, then `plasma` |
-  | Flanker | Three darts | A four-sided spike | Draws a thread behind it | `dart` |
-  | Turret | Beam | A thin line that thickens | | `lockOn`, then `railgun` |
-  | Brute | Three-shot spread | A lump of rock | End over end, smoking | `mortar` |
-  | Brute | Slam | Rings along the ground | | `slamUp`, then `slam` |
-  | Sky Dragon | Volley | A crescent | Wheels, flinging sparks off its tips | `spit`; its roar is `roar()` |
-  | Sky Dragon | Fire breath | One long stream, white inside and ragged at its edges, with loose flames thrown off it | Bends behind the head as it swings after you, yellow to dark red | `inhale`, then `breath` |
-  | Sky Dragon | Lobbed lava, and the rain of fire | Three lumps of lava in a string, cooling as they fly | Arcs up and falls on a wheel of runes drawn on the ground, which closes in as it comes. Splashes up in a crown, then burns there | `hurl`, then `splat` |
-  | Sky Dragon | Lunge | Its own head, jaw open | Draws back, then straight at you, light streaming off its wingtips | `shriek`, then `roar()` |
-  | Void Titan's core | Volley | A hollow ring, face on | Breathes, leaves hoops of motes | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
-  | Void Titan's anchors | Single shot | A caltrop | Tumbles slowly, shedding glitter | `splinter` |
-  | Void Titan | Sweeping beams, falling lances | As they were, but its hands point the beams and call the lances down | | `beamWarn`, `beamFire` |
+  | Sentinel | Charged shot | A ball of light hung in three pieces of a broken wheel | The wheel turns, streaming flame, and one loose strand snakes behind | `charge`, then `plasma` |
+  | Flanker | Three darts | A feather: a long point with four torn blades | Turns slowly on one straight thread | `dart` |
+  | Turret | Beam | A thin line, then a bar with barbs of light turning round it | Breaks up into beads as it dies | `lockOn`, then `railgun` |
+  | Brute | Three-shot spread | A block of dark stone, alight along its edges and cracks | End over end, trailing dirty smoke | `mortar` |
+  | Brute | Slam | Two jagged rings with splinters standing on the first, and broken stone | Spreads level as far as it can hurt you | `slamUp`, then `slam` |
+  | Sky Dragon | Volley | A crescent blade with fire torn off its back | Wheels, each tip drawing a coil behind it | `spit`; its roar is `roar()` |
+  | Sky Dragon | Fire breath | One long stream that billows and winds round itself, with tongues peeling off it | Bends behind the head as it swings after you, and splashes up where it meets rock or lava | `inhale`, then `breath` |
+  | Sky Dragon | Fireballs, and the rain of fire | A ball of lava in a coat of flame with a long tail | Gathers between its jaws, arcs up and falls on a wheel of runes that closes in on scorched ground. A pillar of fire and lumps of lava, then a ring of flames that stands round the pool while it burns | `hurl`, then `splat` |
+  | Sky Dragon | Lunge | Its own head, jaw open, wrapped in fire | Draws back with flame licking between its teeth, then straight at you, a line of light off each wingtip | `shriek`, then `roar()` |
+  | Void Titan's core | Volley | A ring of thorns round a hole with stars in it, face on | Breathes, and leaves thin rings behind it | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
+  | Void Titan's anchors | Single shot | A crystal caltrop, four spikes | Tumbles, drawing three threads and shedding glitter | `splinter` |
+  | Void Titan | Sweeping beams, falling lances | A tear in the air: void inside, both edges burning, two strands wound round it | Its hands point the beams and call the lances down. A lance breaks the ground where it lands | `beamWarn`, `beamFire` |
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
-- Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/entities.ts`. Bolt shapes are
+- Where they live: enemy shots are one pool drawn as six shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
+  ends. The Dragon's fire is `src/serpentfire.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
   The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
   in `src/salvo.ts`.
@@ -642,6 +645,18 @@ materials and the shapes they share.
     bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
     narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
   - The Needle's gun has no ribbons on purpose: its needles are its look.
+- **What is thrown at you was rebuilt last.** The enemies' shots were plain solids, and the Dragon's fireball three flat orange lumps, beside
+  player attacks that had already been redrawn. Reach, damage, timing and warnings are as they were.
+  - **An attack shows where it can hurt you.** The flames round a burning pool stand on its rim, and a slam's rings stop where its blow does.
+  - **In the canyon everything is orange, so dark is what shows.** A landing mark scorches the ground under its runes; gold lines
+    straight on glowing lava could not be seen. Fireballs drag dark smoke for the same reason.
+  - A shot is a solid with a readable outline, plus a skirt of torn flame, in one shader (`shotMaterial`). A new shape only says how
+    hot each corner is and how far out in the flame it is.
+  - A tail is worked out from how the shot flies, not remembered, so it costs one draw whatever is in the air.
+  - The Titan's beams and lances cover what is behind them instead of only adding light. When they only added it, a lance near the
+    ship turned the whole screen pink.
+  - Everything the enemies burn shares one pool of flames, `fire` in `VFXPool`, which thins with the graphics setting. It fades close to
+    the lens, and so do the fireballs' tails.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the

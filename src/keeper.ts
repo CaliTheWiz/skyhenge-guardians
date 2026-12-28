@@ -8,13 +8,13 @@
    where it goes next are drawn at random, so no two fights run alike. Break its four shackles, then the crystal at its nape, and
    it goes free: it tears the clouds open, circles the islands, and comes back for the last fight. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
+import { CFG, TAU, clamp, damp, lerp, rand, smooth } from './config';
 import { Course, judge } from './course';
 import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { Drift, Spring, Turn } from './follow';
 import { REACHES, ROOSTS } from './layout';
-import { Drops, Jet, Seals } from './serpentfire';
+import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
 import { HELD } from './shackles';
 import { TIME } from './textures';
 import { PropBatch } from './world';
@@ -24,6 +24,7 @@ import type { Leg } from './dragon';
 import type { PlayerSkiff, SentinelSquad } from './entities';
 import type { GameManager } from './main';
 import type { BossPart } from './types';
+import type { Ribbons } from './salvo';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
@@ -34,15 +35,6 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _n = V(),
   _q = new THREE.Quaternion(),
   UP = V(0, 1, 0);
-/** A tongue of fire: blunt where it flies toward (+y), with a tail that curls. */
-const lick = () => {
-  const g = new THREE.LatheGeometry([[0, 1], [0.6, 0.7], [0.78, 0.15], [0.42, -0.65], [0, -1.8]].map(([x, y]) => new THREE.Vector2(x, y)), 6).toNonIndexed(),
-    p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setX(i, p.getX(i) + p.getY(i) ** 2 * 0.28);
-  g.computeVertexNormals();
-  return g;
-};
-
 /** How long it opens itself out before it goes, once it is free, and its way out: under the clouds to the vent it sets off first,
     and up through them there. */
 const AWAKE = 2.3,
@@ -82,20 +74,11 @@ const GOBS = 12,
   FALL = 30,
   SPLASH = 9,
   BURN = 4.2;
-/** How many loose flames can tear off the breath, how many lumps of lava can be in the air, and how far its light reaches
-    in the last fight, which it joins from well outside it. */
-const FLAMES = 36,
-  LUMPS = 46,
+/** How wide a fireball is, how many lumps of lava can be in the air, and how far its light reaches in the last fight, which it
+    joins from well outside it. */
+const BALL = 2.7,
+  LUMPS = 60,
   FAR = 260;
-interface Flame {
-  readonly v: THREE.Vector3;
-  readonly p: Prop;
-  /** Seconds left, how long it burns, how big it gets, and how it tumbles. */
-  t: number;
-  life: number;
-  size: number;
-  spin: number;
-}
 interface Gob {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -106,19 +89,14 @@ interface Gob {
   air: number;
   /** Seconds its puddle has left to burn. */
   burn: number;
-  readonly beads: Prop[];
-  /** Its mark on the ground. */
+  readonly ball: Prop;
+  readonly tail: Prop;
+  /** Its mark on the ground, and the flames that stand round where it lands. */
   readonly seal: Prop;
+  readonly wall: Prop;
+  readonly pillar: Prop;
+  puff: number;
 }
-
-/** A faceted lump, each face a shade of its own, so fire and lava keep their shape when they are one flat glow. */
-const ember = (g: THREE.BufferGeometry, seed: number) => {
-  const q = g.index ? g.toNonIndexed() : g,
-    rng = seeded(seed),
-    c = new Float32Array(q.attributes.position.count * 3);
-  for (let i = 0; i < c.length; i += 9) c.fill(0.35 + rng() * 0.65, i, i + 9);
-  return q.setAttribute('color', new THREE.BufferAttribute(c, 3));
-};
 
 /** Turns one unit vector toward another, no faster than `max` radians a second. It gathers into the turn and eases out of it,
     as something heavy does; `spin` is how it is turning now. */
@@ -149,12 +127,12 @@ export class Gatekeeper {
   readonly pos = this.k.at;
   private readonly crags: Crags;
   private readonly throat: Prop;
+  /** The fireball it is gathering between its jaws. */
+  private readonly coal: Prop;
   private readonly gobs: Gob[];
-  private readonly flames: Flame[];
   private readonly jet: Jet;
   private readonly seals: Seals;
   private readonly drops: Drops;
-  private flameHead = 0;
   /** The lava it is making for, or boiling under. */
   readonly spot = V();
   /** Where it last went under. */
@@ -239,6 +217,11 @@ export class Gatekeeper {
   private readonly ally = V();
   /** Set off from where it was freed; gone through the clouds and torn them open. */
   private away = false;
+  /** Where its jaw and its wingtips have just been, newest first, and how brightly that burns: the wake of a lunge. */
+  private readonly wake = [0, 1, 2].map(() => Array.from({ length: 18 }, () => V()));
+  private lit = 0;
+  /** The fire its whole head is wrapped in as it comes. */
+  private readonly mane: Prop;
   private parted = false;
 
   constructor(
@@ -252,10 +235,14 @@ export class Gatekeeper {
     this.body = new Dragon(scene, fx);
     this.body.rock = (p, n, within) => this.crags.near(p, n, undefined, within);
     this.body.onStep = l => this.pad(l);
-    const fires = new PropBatch(scene, ember(new THREE.OctahedronGeometry(1, 1), 7), new THREE.MeshBasicMaterial({ vertexColors: true }), 1 + GOBS * 3 + LUMPS, { tint: true });
+    const fires = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 2), molten(), 2 + GOBS + LUMPS, { tint: true, still: false });
     this.throat = fires.add();
+    this.coal = fires.add();
     this.jet = new Jet(scene);
     this.seals = new Seals(scene, GOBS);
+    const tails = new Tails(scene, GOBS + 1, FALL),
+      walls = new Walls(scene, GOBS * 2);
+    this.mane = tails.all[GOBS];
     this.gobs = Array.from({ length: GOBS }, (_, i) => ({
       p: V(),
       v: V(),
@@ -263,22 +250,14 @@ export class Gatekeeper {
       t: -1,
       air: 1,
       burn: 0,
-      beads: [0, 1, 2].map(() => fires.add()),
+      ball: fires.add(),
+      tail: tails.all[i],
       seal: this.seals.all[i],
+      wall: walls.all[i],
+      pillar: walls.all[i + GOBS],
+      puff: 0,
     }));
     this.drops = new Drops(fires, LUMPS);
-    const licks = new PropBatch(
-      scene,
-      ember(lick(), 11),
-      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false }),
-      FLAMES,
-      { tint: true, order: 3 },
-    );
-    this.flames = Array.from({ length: FLAMES }, () => {
-      const f = licks.add();
-      f.visible = false;
-      return { v: V(), p: f, t: 0, life: 1, size: 1, spin: 0 };
-    });
     const part = (role: BossPart['role'], r2: number): BossPart => ({ kind: 'part', role, pos: V(), r2, alive: false, sh: 0, hp: 0, hit: 0 });
     this.plates = HELD.map(z => part('plate', z > -20 ? 62 : 46));
     this.heart = part('heart', 90);
@@ -325,7 +304,8 @@ export class Gatekeeper {
     this.phase = 'off';
     this.posing = false;
     this.body.show(false);
-    this.throat.visible = false;
+    this.throat.visible = this.coal.visible = this.mane.visible = false;
+    this.lit = 0;
     for (const p of this.targets) {
       p.alive = false;
       p.hp = p.hit = 0;
@@ -335,16 +315,12 @@ export class Gatekeeper {
     for (const g of this.gobs) {
       g.t = -1;
       g.burn = 0;
-      for (const b of g.beads) b.visible = false;
-      g.seal.visible = false;
+      g.ball.visible = g.tail.visible = g.seal.visible = g.wall.visible = g.pillar.visible = false;
     }
     this.jet.clear();
     this.drops.clear();
     this.helpT = -1;
-    for (const f of this.flames) {
-      f.t = 0;
-      f.p.visible = false;
-    }
+    this.fx.fire.clear();
   }
   /** Drops whatever it was doing. */
   private calm() {
@@ -516,8 +492,8 @@ export class Gatekeeper {
     this.look(dt, skiff);
     this.pose(dt);
     this.jet.update(dt, this.mouth, this.face);
+    this.streak(dt);
     this.drops.update(dt);
-    this.burn(dt, game.rig.eye);
     this.rain(dt, skiff, game, live);
     if (this.phase === 'free') this.help(dt, game, live);
   }
@@ -1548,6 +1524,10 @@ export class Gatekeeper {
       this.squad.launch(from, _b, this.heart, 5, 'fang').v.multiplyScalar(0.6);
     }
     this.audio.spit();
+    for (let i = 0; i < 6; i++) {
+      const v = rand(14, 40);
+      this.fx.fire.add(from.x, from.y, from.z, this.face.x * v + rand(-9, 9), this.face.y * v + rand(-5, 9), this.face.z * v + rand(-9, 9), rand(0.25, 0.45), 0.8, rand(1.6, 2.6), 1.1);
+    }
     this.fx.flash(from.x, from.y, from.z, 12, 0.2, 3, 2.7, 2.2);
     this.heat = 1.6;
   }
@@ -1619,6 +1599,14 @@ export class Gatekeeper {
         k = T - this.shots * each;
       w.gape = smooth(0, 0.8, k);
       w.heat = smooth(0.1, 1.15, k);
+      if (Math.random() < dt * 60 * w.heat) {
+        // sparks wheel round the open mouth, the way the blades will
+        const a = this.moveT * 11 + (Math.random() < 0.5 ? 0 : Math.PI);
+        _c.set(this.face.z, 0, -this.face.x).normalize();
+        _d.crossVectors(this.face, _c);
+        _a.copy(from).addScaledVector(_c, Math.cos(a) * 3.2).addScaledVector(_d, Math.sin(a) * 3.2);
+        this.fx.spark(_a.x, _a.y, _a.z, (from.x - _a.x) * 2.4 - _c.x * Math.sin(a) * 14 + _d.x * Math.cos(a) * 14, (from.y - _a.y) * 2.4 - _c.y * Math.sin(a) * 14 + _d.y * Math.cos(a) * 14, (from.z - _a.z) * 2.4 - _c.z * Math.sin(a) * 14 + _d.z * Math.cos(a) * 14, 0.35, 0.2, 3, 1.9, 0.8, 0, 0.5);
+      }
       if (k < 1.15) return;
       this.volley(skiff, rage > 1 ? 5 : 3);
       if (++this.shots >= (rage ? 2 : 1)) this.done(1.3);
@@ -1649,19 +1637,22 @@ export class Gatekeeper {
       const F = this.face,
         reach = Math.min(MOVES.breath.reach, B * 120);
       for (this.puffT += dt * 24; this.puffT > 1; this.puffT--) {
-        const f = this.flames[this.flameHead++ % FLAMES],
-          v = rand(74, 96);
-        f.v.set(F.x * v + rand(-10, 10), F.y * v + rand(-10, 10), F.z * v + rand(-10, 10));
-        f.p.position.copy(from);
-        f.p.rotation.set(rand(TAU), rand(TAU), 0);
-        f.t = f.life = rand(0.85, 1.15);
-        f.size = rand(1.4, 3);
-        f.spin = rand(-7, 7);
-        this.fx.spark(from.x, from.y, from.z, f.v.x * 1.1, f.v.y * 1.1, f.v.z * 1.1, 0.6, rand(0.1, 0.22), 3.4, 1.9, 0.6, -7, 0.5);
+        // tongues of it peel off the stream and roll away behind
+        const at = rand(0.12, 0.95) * reach,
+          v = rand(26, 44),
+          out = 1.2 + at * 0.09;
+        _a.set(rand(-1, 1), rand(-0.7, 1), rand(-1, 1));
+        this.fx.fire.add(from.x + F.x * at + _a.x * out, from.y + F.y * at + _a.y * out, from.z + F.z * at + _a.z * out, F.x * v + _a.x * 9, F.y * v + _a.y * 9 + 3, F.z * v + _a.z * 9, rand(0.35, 0.65), 0.7 + at * 0.012, 1.7 + at * 0.03, rand(0.8, 1.1));
+        _a.copy(F).multiplyScalar(rand(80, 105)).add(_b.set(rand(-10, 10), rand(-10, 10), rand(-10, 10)));
+        this.fx.spark(from.x, from.y, from.z, _a.x, _a.y, _a.z, 0.6, rand(0.1, 0.22), 3.4, 1.9, 0.6, -7, 0.5);
       }
-      if (Math.random() < 0.35) {
-        const at = rand(0.3, 0.9) * reach;
-        this.fx.puff(from.x + F.x * at, from.y + F.y * at, from.z + F.z * at, F.x * 12, rand(4, 9), F.z * 12, rand(0.7, 1.2), rand(1.6, 3), 0.22, 0.1, 0.08);
+      // where it meets rock or the lava it splashes up and spreads
+      const hits = this.world.span(from, F, MOVES.breath.reach);
+      if (hits < reach - 1 && Math.random() < dt * 32) {
+        const a = rand(TAU);
+        _b.copy(from).addScaledVector(F, hits - 1);
+        this.fx.fire.add(_b.x, _b.y, _b.z, Math.cos(a) * rand(8, 26), rand(6, 20), Math.sin(a) * rand(8, 26), rand(0.5, 0.9), 1.6, rand(3, 4.6), 1);
+        for (let i = 0; i < 3; i++) this.fx.spark(_b.x, _b.y + 0.5, _b.z, rand(-20, 20), rand(12, 34), rand(-20, 20), rand(0.4, 0.8), rand(0.14, 0.3), 3.4, 1.4, 0.3, 32, 0.8);
       }
       _a.copy(skiff.pos).sub(from);
       const along = _a.dot(F),
@@ -1682,6 +1673,8 @@ export class Gatekeeper {
       w.pull = 0.35;
       w.gape = T < W ? smooth(0, W, T) : 0.45 + 0.55 * smooth(-0.6, 0, k);
       w.heat = w.gape;
+      // it gathers between the jaws first: sparks and flame drawn in from all round
+      this.gather(smooth(-1, -0.05, T < W ? (T - W) / (W * 0.8) : k), dt);
       if (T < W || k < 0) return;
       const direct = storm ? this.shots % 3 === 0 : !this.shots,
         a = rand(TAU),
@@ -1694,7 +1687,12 @@ export class Gatekeeper {
       const W = 1.7 - rage * 0.1;
       w.gape = 1;
       w.pull = smooth(0, W * 0.8, T);
-      w.heat = 0.4;
+      w.heat = 0.4 + 0.8 * w.pull;
+      // fire licks out between its teeth
+      if (Math.random() < dt * 34 * w.pull) {
+        const F = this.face;
+        this.fx.fire.add(from.x + rand(-1, 1), from.y + rand(-0.8, 0.8), from.z + rand(-1, 1), F.x * 7 + rand(-5, 5), rand(3, 10), F.z * 7 + rand(-5, 5), rand(0.4, 0.7), 0.9, rand(1.7, 2.6), 1);
+      }
       this.lookRate = 4;
       if (T < W) return;
       this.k.snap = 1;
@@ -1752,6 +1750,21 @@ export class Gatekeeper {
     this.move = null;
     this.gap = gap;
   }
+  /** A ball of fire growing in the open mouth. `k` runs from 0 to 1. */
+  private gather(k: number, dt: number) {
+    const m = this.mouth,
+      r = 2.1 * k * (1 + 0.07 * Math.sin(this.moveT * 31));
+    this.coal.visible = k > 0.03;
+    this.coal.position.copy(m).addScaledVector(this.face, 0.6);
+    this.coal.quaternion.copy(this.body.skullTurn);
+    this.coal.scale.setScalar(r);
+    this.coal.tint.setRGB(3.1, 1.25, 0.24);
+    if (Math.random() < dt * 26 * k) this.fx.fire.add(m.x + rand(-1, 1), m.y + rand(-1, 1), m.z + rand(-1, 1), rand(-4, 4), rand(2, 9), rand(-4, 4), rand(0.3, 0.5), 0.8, 1.2 + k * 0.9, 1);
+    if (Math.random() < dt * 60) {
+      _a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).setLength(rand(7, 11));
+      this.fx.spark(m.x + _a.x, m.y + _a.y, m.z + _a.z, -_a.x * 2.7, -_a.y * 2.7, -_a.z * 2.7, 0.34, 0.16, 3.2, 1.5, 0.4, 0, 0);
+    }
+  }
   /** Coughs one gob of lava out of the mouth, to come down at a spot on the ground. */
   private hurl(x: number, z: number, near: number) {
     const g = this.gobs.find(q => q.t < 0 && q.burn <= 0) ?? this.gobs.find(q => q.t < 0);
@@ -1767,66 +1780,78 @@ export class Gatekeeper {
     g.t = 0;
     g.air = time;
     g.burn = 0;
+    g.puff = 0;
     this.heat = 1.6;
     this.audio.hurl();
     this.fx.flash(from.x, from.y, from.z, 8, 0.18, 3.2, 1.6, 0.5);
-  }
-  /** The fire in the air: each flame leaves the mouth small and yellow, swells as it flies, and dies dark red. */
-  private burn(dt: number, lens: THREE.Vector3) {
-    for (const f of this.flames) {
-      if (f.t <= 0) continue;
-      f.t -= dt;
-      // close to the lens they shrink away, so the fire never hides the ship or the way out
-      const k = clamp(1 - f.t / f.life, 0, 1),
-        size = f.size * (0.2 + 0.8 * k) * (1 - smooth(0.75, 1, k)) * smooth(9, 26, f.p.position.distanceTo(lens));
-      f.p.visible = f.t > 0;
-      f.v.multiplyScalar(1 - 0.35 * dt);
-      f.v.y += 7 * dt;
-      f.p.position.addScaledVector(f.v, dt);
-      // a tongue of fire lies along the way it flies, turning about its own length, and draws out as it goes
-      f.p.quaternion.setFromUnitVectors(UP, _c.copy(f.v).normalize()).multiply(_q.setFromAxisAngle(UP, f.spin * f.t));
-      f.p.scale.set(size * 0.62, size * (1.5 + 0.9 * k), size * 0.62);
-      f.p.tint.setRGB(lerp(3.4, 0.9, k), lerp(2.3, 0.07, smooth(0, 0.8, k)), lerp(0.9, 0.03, smooth(0, 0.4, k)));
+    // it leaves the mouth in a gout of flame, with spit flying after it
+    _c.copy(g.v).normalize();
+    for (let i = 0; i < 7; i++) {
+      const v = rand(10, 34);
+      this.fx.fire.add(from.x, from.y, from.z, _c.x * v + rand(-7, 7), _c.y * v + rand(-7, 7), _c.z * v + rand(-7, 7), rand(0.35, 0.65), 0.9, rand(2, 3.2), rand(0.9, 1.15));
     }
+    for (let i = 0; i < 14; i++) this.fx.spark(from.x, from.y, from.z, g.v.x * rand(0.4, 1) + rand(-9, 9), g.v.y * rand(0.4, 1) + rand(-9, 9), g.v.z * rand(0.4, 1) + rand(-9, 9), rand(0.5, 1), rand(0.14, 0.3), 3.4, 1.5, 0.35, 26, 0.6);
   }
   /** Lava in the air, the rings on the ground that say where it will land, and the puddles it leaves burning. */
   private rain(dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
     const s = skiff.pos;
     for (const g of this.gobs) {
-      const [b0, b1, b2] = g.beads;
-      b0.visible = b1.visible = b2.visible = g.t >= 0;
-      const mark = g.seal.data.aSeal;
-      g.seal.visible = g.t >= 0 || g.burn > 0;
+      const flying = g.t >= 0,
+        mark = g.seal.data.aSeal;
+      g.ball.visible = g.tail.visible = flying;
+      g.seal.visible = flying || g.burn > 0;
+      g.wall.visible = g.pillar.visible = false;
       g.seal.position.set(g.to.x, g.to.y + 0.7, g.to.z);
       g.seal.scale.setScalar(SPLASH);
-      mark[1] = g.t < 0 ? clamp(g.burn / BURN, 0, 1) : 0;
+      mark[1] = flying ? 0 : clamp(g.burn / BURN, 0, 1);
       if (g.burn > 0) {
-        // what is left of it burns on the ground: stay out of the flames
-        g.burn -= dt;
-        if (Math.random() < 0.55) {
+        // what is left of it burns on the ground, and the flames stand where it is not safe to be: high as it lands, then low
+        const old = BURN - (g.burn -= dt),
+          hit = Math.exp(-old * 3);
+        _a.copy(g.to).y -= 0.4;
+        Walls.set(g.wall, _a, SPLASH * (0.25 + 0.72 * (1 - Math.exp(-old * 8))), (7 + 7 * hit) * smooth(0, 0.09, old) * (0.5 + 0.5 * smooth(0, 1.2, g.burn)), (0.95 + 0.35 * hit) * smooth(0, 0.9, g.burn));
+        // and in the first moment a pillar of it straight up
+        if (old < 0.95) Walls.set(g.pillar, _a, 2.2 + old * 3.4, 25 * smooth(0, 0.2, old) * (1 - 0.6 * smooth(0.3, 0.95, old)), 1.35 * (1 - smooth(0.35, 0.95, old)));
+        if (Math.random() < dt * 9 * smooth(0, 1, g.burn)) {
+          const a = rand(TAU),
+            r = Math.sqrt(Math.random()) * SPLASH * 0.75;
+          this.fx.fire.add(g.to.x + Math.cos(a) * r, g.to.y + 0.8, g.to.z + Math.sin(a) * r, 0, rand(5, 12), 0, rand(0.5, 0.9), 1, rand(1.5, 2.4), rand(0.75, 1));
+        }
+        if (Math.random() < dt * 24) {
           const a = rand(TAU),
             r = Math.sqrt(Math.random()) * SPLASH;
-          this.fx.spark(g.to.x + Math.cos(a) * r, g.to.y + 0.4, g.to.z + Math.sin(a) * r, 0, rand(9, 20), 0, rand(0.35, 0.6), rand(0.3, 0.6), 3.2, 1.3, 0.3, -6, 1.2);
+          this.fx.spark(g.to.x + Math.cos(a) * r, g.to.y + 0.4, g.to.z + Math.sin(a) * r, rand(-2, 2), rand(9, 20), rand(-2, 2), rand(0.5, 1), rand(0.12, 0.26), 3.2, 1.3, 0.3, -6, 1.2);
         }
         if (live && !skiff.phased && Math.hypot(s.x - g.to.x, s.z - g.to.z) < SPLASH && s.y > g.to.y - 3 && s.y < g.to.y + 11) game.scorch(g.to, 4, 12, 14);
       }
-      if (g.t < 0) continue;
+      if (!flying) continue;
       g.t += dt;
       g.v.y -= FALL * dt;
       g.p.addScaledVector(g.v, dt);
-      // a string of three beads, the big one leading
-      const sp = g.v.length() || 1,
-        wob = 1 + Math.sin(g.t * 17) * 0.12;
-      b0.position.copy(g.p);
-      b0.scale.set(2.1 * wob, 2.1 / wob, 2.1 * wob);
-      b1.position.copy(g.p).addScaledVector(g.v, -3.3 / sp);
-      b1.scale.setScalar(1.3);
-      b2.position.copy(g.p).addScaledVector(g.v, -5.6 / sp);
-      b2.scale.setScalar(0.75);
-      b0.tint.setRGB(3.4, 1.5, 0.35);
-      b1.tint.setRGB(3, 0.9, 0.2);
-      b2.tint.setRGB(2.4, 0.5, 0.12);
-      if (Math.random() < 0.5) this.fx.puff(g.p.x, g.p.y, g.p.z, 0, 2, 0, rand(0.5, 0.9), rand(0.8, 1.4), 0.2, 0.1, 0.08);
+      // the ball, spinning about the way it flies, inside its coat of flame
+      const born = smooth(0, 0.16, g.t),
+        r = BALL * (0.45 + 0.55 * born),
+        way = g.tail.data.aWay,
+        look = g.tail.data.aBall,
+        sp = g.v.length() || 1;
+      g.ball.position.copy(g.p);
+      g.ball.quaternion.setFromUnitVectors(_n.set(0, 0, 1), _c.copy(g.v).multiplyScalar(1 / sp));
+      g.ball.scale.set(r * 0.94, r * 0.94, r * 1.12);
+      g.ball.tint.setRGB(3.1, 1.25, 0.24);
+      g.tail.position.copy(g.p);
+      way[0] = g.v.x;
+      way[1] = g.v.y;
+      way[2] = g.v.z;
+      look[0] = r;
+      look[1] = g.t;
+      // smoke rolls off the end of the tail, and drops of it fall away
+      for (g.puff += dt * 13; g.puff > 1; g.puff--) {
+        const back = Math.min(0.5, g.t * 0.8);
+        _a.copy(g.p).addScaledVector(g.v, -back);
+        _a.y -= 0.5 * FALL * back * back;
+        this.fx.fire.add(_a.x + rand(-1, 1), _a.y + rand(-1, 1), _a.z + rand(-1, 1), g.v.x * 0.2, g.v.y * 0.2, g.v.z * 0.2, rand(0.9, 1.5), 1.6, rand(3.4, 5), 0.13);
+        this.fx.spark(g.p.x + rand(-1.6, 1.6), g.p.y + rand(-1.6, 1.6), g.p.z + rand(-1.6, 1.6), g.v.x * 0.45, g.v.y * 0.45, g.v.z * 0.45, rand(0.5, 1), rand(0.14, 0.3), 3.4, 1.3, 0.25, 22, 0.5);
+      }
       // the ring that warns of it, closing in as it falls: the mark on the ground, and sparks for where the ground hides it
       mark[0] = clamp(g.t / g.air, 0, 1);
       const a = rand(TAU),
@@ -1838,14 +1863,74 @@ export class Gatekeeper {
         g.burn = this.phase === 'fight' ? BURN : 0;
         g.to.set(g.p.x, Math.max(g.p.y, g.to.y), g.p.z);
         this.audio.splat();
-        this.fx.shock(g.to.x, g.to.y + 1, g.to.z, SPLASH * 2.3, 0.45, 3.2, 1.2, 0.3);
-        for (let i = 0; i < 26; i++) {
-          const q = rand(TAU),
-            v = rand(5, 22);
-          this.fx.spark(g.to.x, g.to.y + 1, g.to.z, Math.cos(q) * v, rand(10, 34), Math.sin(q) * v, rand(0.5, 1.1), rand(0.16, 0.4), 3.4, 1.4, 0.3, 30, 0.8);
-        }
+        this.burst(g.to);
         if (live && !skiff.phased && s.distanceTo(g.to) < SPLASH + 1.5) game.scorch(g.to, 8, 26, 20);
       }
+    }
+  }
+  /** A fireball coming down: a pillar of fire, lumps of lava thrown out on long arcs, and dark smoke rolling up after it. The ring
+      of flame round it is `wall`. */
+  private burst(p: THREE.Vector3) {
+    const y = p.y + 1;
+    this.fx.flash(p.x, y + 2, p.z, 15, 0.16, 2.6, 1.3, 0.4);
+    this.fx.light(p.x, y + 5, p.z, 0xff8a3a, 300, 0.5);
+    for (let i = 0; i < 9; i++) this.fx.fire.add(p.x + rand(-1.5, 1.5), y + i * 0.5, p.z + rand(-1.5, 1.5), rand(-5, 5), 12 + i * 6, rand(-5, 5), rand(0.5, 0.95), 1.8, rand(3, 4.4) - i * 0.12, 1.15);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + rand(-0.4, 0.4);
+      this.fx.fire.add(p.x + Math.cos(a) * 3, y + 1, p.z + Math.sin(a) * 3, Math.cos(a) * rand(10, 18), rand(9, 18), Math.sin(a) * rand(10, 18), rand(1.1, 1.9), 2, rand(4.5, 6.5), 0.2);
+    }
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * TAU + rand(-0.25, 0.25),
+        v = rand(9, 21);
+      this.drops.add(p.x, y + 1, p.z, Math.cos(a) * v, rand(16, 36), Math.sin(a) * v, rand(0.7, 1.6), 2.2);
+    }
+    for (let i = 0; i < 24; i++) {
+      const q = rand(TAU),
+        v = rand(5, 24);
+      this.fx.spark(p.x, y, p.z, Math.cos(q) * v, rand(12, 40), Math.sin(q) * v, rand(0.6, 1.3), rand(0.16, 0.4), 3.4, 1.4, 0.3, 30, 0.8);
+    }
+  }
+  /** Throwing itself at you, or up out of the lava: its jaws trail fire and its wingtips draw lines of light. */
+  private streak(dt: number) {
+    const on = this.phase === 'fight' && (this.mode === 'lunge' || this.mode === 'breach') && this.pos.y > CFG.lavaY + 4,
+      m = this.mouth,
+      v = this.k.v;
+    this.lit = damp(this.lit, on ? 1 : 0, on ? 6 : 3, dt);
+    this.mane.visible = this.phase === 'fight' && this.lit > 0.05 && v.lengthSq() > 100;
+    if (this.mane.visible) {
+      const { aWay, aBall } = this.mane.data;
+      this.mane.position.copy(m);
+      aWay[0] = v.x;
+      aWay[1] = v.y;
+      aWay[2] = v.z;
+      aBall[0] = 3.3 * this.lit;
+      aBall[1] = 0.26 * this.lit;
+    }
+    if (this.lit < 0.02) return;
+    for (const [i, w] of this.wake.entries()) {
+      const p = w.pop()!.copy(i ? this.body.tips[i - 1] : m);
+      // a line from somewhere else entirely is a new one
+      if (p.distanceToSquared(w[0]) > 400) for (const q of w) q.copy(p);
+      w.unshift(p);
+    }
+    if (!on) return;
+    for (this.puffT += dt * 46; this.puffT > 1; this.puffT--) {
+      _a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).setLength(rand(2.6, 4)).add(m);
+      this.fx.fire.add(_a.x, _a.y, _a.z, v.x * 0.55 + rand(-6, 6), v.y * 0.55 + rand(-4, 7), v.z * 0.55 + rand(-6, 6), rand(0.4, 0.75), 1.5, rand(2.2, 3.4), rand(0.85, 1.15));
+      this.fx.spark(_a.x, _a.y, _a.z, v.x * 0.4 + rand(-14, 14), v.y * 0.4 + rand(-8, 14), v.z * 0.4 + rand(-14, 14), rand(0.4, 0.8), rand(0.14, 0.28), 3.4, 1.5, 0.35, 8, 1);
+    }
+  }
+  /** Those lines, drawn with everything else that is one. */
+  trails(r: Ribbons) {
+    if (this.lit < 0.03 || this.phase !== 'fight') return;
+    for (const [i, w] of this.wake.entries()) {
+      if (!i) continue; // the jaw's is the fire itself
+      r.start(1.8);
+      for (let q = 0; q < w.length; q++) {
+        const k = q / (w.length - 1);
+        r.to(w[q].x, w[q].y, w[q].z, 0.75 * (1 - k * 0.75), 2.1, 0.95 - 0.6 * k, 0.24 * (1 - k), 0.85 * (1 - k), this.lit * (1 - k) ** 0.8);
+      }
+      r.end();
     }
   }
   private splash(p: THREE.Vector3, k: number) {
@@ -1953,6 +2038,7 @@ export class Gatekeeper {
     t.scale.set(1.5 * Math.min(1, f * 2), 0.8 * Math.min(1.4, f * 1.5), 3.4);
     if (free) t.tint.setRGB(0.6 * f, 2.6 * f, 2.7 * f);
     else t.tint.setRGB(3.6 * f, 1.5 * f, 0.4 * f);
+    if (this.move !== 'lob' && this.move !== 'storm') this.coal.visible = false;
     const up = this.phase === 'fight' && this.mode !== 'under';
     this.plates.forEach((c, i) => {
       c.hit = damp(c.hit, 0, 9, dt);
