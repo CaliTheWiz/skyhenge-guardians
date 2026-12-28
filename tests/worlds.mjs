@@ -87,12 +87,12 @@ export default async ({ browser, url }) => {
       await shot(page, 'worlds-end');
       const words = await say(page, 'sSay'),
         rows = await page.evaluate(() => [...document.querySelectorAll('#sRows span')].map(e => e.textContent).join());
-      check((await say(page, 'sHead')) === 'Void Scorpion defeated' && /^You won the Spark, and 4 more ships with it\. They are waiting at home\./.test(words) && /New skin unlocked: Redtail/.test(words), 'and says what was won: ' + words);
+      check((await say(page, 'sHead')) === 'Void Scorpion defeated' && /^You won the Spark\. It is waiting with your other ships at home\./.test(words) && /New skin unlocked: Redtail/.test(words), 'and says what was won: ' + words);
       check(/^Time,Best clear,Race,/.test(rows) && !/Crystals/.test(rows), 'and how it went: ' + rows);
       check((await page.isVisible('#fly')) && !(await page.isVisible('#carry')) && !(await page.isVisible('#again2')), 'and leads home');
-      check((await ships(page)) === ALL, 'every ship on the way is won: ' + (await ships(page)));
+      check((await ships(page)) === 'interceptor,dragonfly', 'and that is the only ship it wins: ' + (await ships(page)));
       let save = await kept(page);
-      check(save.beaten.join() === 'skyhenge,sandhenge' && save.times.sandhenge > 0 && save.had.length === 6, 'the save has it ' + JSON.stringify(save));
+      check(save.beaten.join() === 'skyhenge,sandhenge' && save.times.sandhenge > 0 && save.had.length === 2, 'the save has it ' + JSON.stringify(save));
       await page.fill('#callsign', 'TESTER');
       await page.click('#postBtn');
       check(/^Sandhenge: you are #1/.test(await say(page, 'postMsg')), 'the time goes on a board of its own: ' + (await say(page, 'postMsg')));

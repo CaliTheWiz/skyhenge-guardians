@@ -322,9 +322,9 @@ told is out in about a minute and a half.
 - **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for. Skyhenge, the first
   one, wins the home and the way on instead.
   Beating any level in a ship wins that ship's skin.
-- **A ship is held back only while there is a level to win it in.** `LEVELS` lists the levels that can be played and the ship each one
-  wins. The ships of worlds that are still to be built come along with the last one that is (`levelOf`), now Sandhenge with the Spark, so none of them is out of reach.
-  To add a world, put it in the list: from then on new saves win its ship there.
+- **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
+  wins. The ships of worlds that are still to be built stay locked in new saves, and all that is said of them is that their world is not open yet. To add a world, put
+  it in the list, and its ship can be won.
 - **A ship that is won stays won** (`had`), whichever world wins it later on. The list is written at every win. A save without one is from when
   Skyhenge was the only world and won every ship, so if it had beaten that, it keeps them all (`early`). The `worlds` test opens such saves.
 - **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has

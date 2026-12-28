@@ -394,7 +394,7 @@ export class Menu {
     // of a ship still to be won, only how to win it is told
     this.root.classList.toggle('mystery', !mine);
     for (const e of all('[data-bar]')) e.style.setProperty('--v', String(mine ? st.bars[Number(e.dataset.bar)] : 0));
-    const won = `Beat the ${levelOf(k) === 'sandhenge' ? BOSS.scorpion : BOSS.warden} to win it.`;
+    const won = levelOf(k) === 'sandhenge' ? `Beat the ${BOSS.scorpion} to win it.` : 'It is won in a world that is not open yet.';
     el('shipName').textContent = el('bookShip').textContent = mine ? st.name : 'Locked ship';
     el('bookSay').textContent = mine ? `${st.say}.` : won;
     el('say').textContent = !mine ? '' : relic && !open ? `Beat the ${BOSS.warden} in the ${st.name} to win this skin.` : `${st.say}.`;

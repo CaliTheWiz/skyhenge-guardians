@@ -22,7 +22,7 @@ clears them.
 
 A new save starts with the Arrow. Beat the Void Titan and Skyhenge is your home: no clock and nothing that hurts, gongs to practise on, places for
 your ships, and a great ring to each world. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
-finish, and the Void Scorpion to chase into its den and beat. That wins the Spark, and for now the ships of the worlds that are still to be built. Winning a
+finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
 level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
 that run. A save from before this keeps every ship and skin.

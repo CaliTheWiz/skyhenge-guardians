@@ -50,7 +50,7 @@ const tidy = (row: Partial<StoredRun>): LeaderboardEntry => {
 
 /** The parts of the leaderboard. */
 export type BoardId = 'game' | LegId;
-const PARTS: readonly { readonly id: BoardId; readonly name: string }[] = [{ id: 'game', name: 'Skyhenge' }, ...LEGS];
+const PARTS: readonly { readonly id: BoardId; readonly name: string; readonly tab?: string }[] = [{ id: 'game', name: 'Skyhenge' }, ...LEGS];
 export interface Ranked {
   readonly run: LeaderboardEntry;
   readonly time: number;
@@ -198,8 +198,8 @@ export class BoardPanel {
     const row = make('div', '', 'tabs');
     row.setAttribute('role', 'tablist');
     row.setAttribute('aria-label', 'Leaderboard');
-    this.tabs = PARTS.map(({ id, name }) => {
-      const t = make('button', name);
+    this.tabs = PARTS.map(({ id, name, tab }) => {
+      const t = make('button', tab ?? name);
       t.dataset.k = id;
       t.setAttribute('role', 'tab');
       t.onclick = () => this.show(id);

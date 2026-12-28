@@ -377,6 +377,7 @@ const first = async (browser, url) => {
     for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     document.getElementById('callsign').value = 'ZED';
     game.saveScore();
+    game.progress.won = { ...game.progress.won, had: ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'] };
     game.progress.beat('sandhenge');
     game.toTitle();
   });
@@ -385,7 +386,7 @@ const first = async (browser, url) => {
   check(times[0].startsWith('2:3') && times[1] === '1:10.0' && times[2].startsWith('1:2'), 'first time: a win is on all three lists, each with its own time ' + times);
   await shot(page, 'saves-board');
   await hangar(page);
-  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: beating the worlds opens the ships on the way and the skin of the one that did it');
+  check(!(await locked('#ships .ship')) && !(await locked('#skinRelic')), 'first time: every ship won is open there, and the skin of the one that did it');
   await page.click('#pHangar .back');
   await page.click('#newGame');
   check((await locked('#ships .ship')) === 5, 'first time: a second save starts over with the Arrow, as not every skin is won');

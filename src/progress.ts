@@ -16,8 +16,8 @@ export const LEVELS: readonly { id: LevelId; wins: ChassisId | null; aside?: tru
 ];
 /** The worlds, each of which opens the portal to the next. */
 export const WAY = LEVELS.filter(l => !l.aside);
-/** The level to beat for a ship. Those whose own world is still to be built come along with the last one that is. */
-export const levelOf = (k: ChassisId): LevelId => LEVELS.find(l => l.wins === k)?.id ?? WAY[WAY.length - 1].id;
+/** The level to beat for a ship, or null while its world is still to be built. */
+export const levelOf = (k: ChassisId): LevelId | null => LEVELS.find(l => l.wins === k)?.id ?? null;
 /** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
 export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
 
@@ -93,7 +93,7 @@ const read = (n: SaveSlot): Won | null => {
 /** What a save has won, whether or not it has been opened since levels were first counted. */
 export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, had: [], beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
 /** Whether a save with this in it can fly a ship. */
-const opens = (w: Won, k: ChassisId) => (w.all && !aside(k)) || k === w.first || w.had.includes(k) || w.beaten.includes(levelOf(k));
+const opens = (w: Won, k: ChassisId) => (w.all && !aside(k)) || k === w.first || w.had.includes(k) || LEVELS.some(l => l.wins === k && w.beaten.includes(l.id));
 /** The ships a save can fly. */
 export const shipsIn = (n: SaveSlot): readonly ChassisId[] => {
   const w = wonIn(n);

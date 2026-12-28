@@ -587,8 +587,8 @@ export class GameManager {
   private quiet = 0;
   /** Seconds since such a one came out into the open. */
   private drillT = 0;
-  /** The ships this run won, and whether it beat the level for the first time. */
-  private won: readonly ChassisId[] = [];
+  /** The ship this run won, and whether it beat the level for the first time. */
+  private won: ChassisId | null = null;
   private first = false;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
@@ -1869,7 +1869,7 @@ export class GameManager {
     this.going = this.drill = null;
     this.drillT = 0;
     getEl('dark').style.opacity = '';
-    this.won = [];
+    this.won = null;
     this.first = false;
     document.body.classList.remove('home', 'fight');
     this.warden.reset();
@@ -2305,7 +2305,7 @@ export class GameManager {
         by = levelOf(s.ship);
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : `This ship is won in ${title(by)}`;
+      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
     }
     if (s.open && s.door !== 'skyhenge') return `${title(s.door!)}: fly through to start`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
@@ -2786,7 +2786,7 @@ export class GameManager {
     this.earned = this.locker.earn(this.ship);
     this.oldBest = progress.time(level);
     this.first = progress.beat(level, this.carried ? null : time);
-    this.won = progress.ships.filter(k => !had.includes(k));
+    this.won = progress.ships.find(k => !had.includes(k)) ?? null;
   }
   /** What was beaten last, which the picture turns to. */
   get fallen() {
@@ -3050,8 +3050,7 @@ export class GameManager {
     getEl('sHead').textContent = wood ? (won ? 'You caught the fox' : 'Skiff lost') : won ? `${sand ? BOSS.scorpion : BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
     const m = won && this.medal,
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
-    const [prize, ...more] = this.won,
-      waits = !prize ? '' : more.length ? `You won the ${CHASSIS_CONFIGS[this.level === 'sandhenge' ? 'dragonfly' : prize].name}, and ${more.length} more ships with it. They are waiting at home.` : `You won the ${CHASSIS_CONFIGS[prize].name}. It is waiting with your other ships at home.`;
+    const waits = this.won && `You won the ${CHASSIS_CONFIGS[this.won].name}. It is waiting with your other ships at home.`;
     getEl('sSay').textContent = wood || sand
       ? won
         ? [
