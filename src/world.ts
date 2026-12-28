@@ -3196,7 +3196,8 @@ export class VFXPool {
   }
 }
 
-/** Camera-facing ribbon that lives in one fixed buffer. */
+/** What a ship leaves in the air: a ribbon in two colours that turns to face the camera and lives in one fixed buffer. Each point
+    of it remembers how solid, how bright and how wide it was when it was laid. */
 export class Ribbon {
   n: number;
   w: number;
@@ -3206,15 +3207,15 @@ export class Ribbon {
   g: THREE.BufferGeometry;
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
-  constructor(scene: THREE.Scene, n: number, width: number) {
+  constructor(scene: THREE.Scene, n: number, width: number, middle: THREE.Color, edge: THREE.Color) {
     this.n = n;
     this.w = width;
     this.p = new Float32Array(n * 3);
-    this.c = new Float32Array(n * 4);
+    this.c = new Float32Array(n * 3);
     this.clock = 0;
     const g = (this.g = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(n * 8), 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(n * 4), 2).setUsage(THREE.DynamicDrawUsage));
     const idx = [];
     for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setIndex(idx);
@@ -3226,24 +3227,31 @@ export class Ribbon {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.CustomBlending, // laid over the picture: only added to it, every colour turns white against the sky
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneMinusSrcAlphaFactor,
+        uniforms: { uC: { value: middle }, uE: { value: edge } },
         vertexShader: `
-          attribute vec4 aCol;
+          attribute vec2 aLook;
           attribute float aSide;
-          varying vec4 vC;
+          varying vec2 vL;
           varying float vS;
           void main(){
-            vC=aCol;
+            vL=aLook;
+            vL.x*=smoothstep(1.5,9.,-(viewMatrix*vec4(position,1.)).z); // thins out close to the lens, where it would cover the fight
             vS=aSide;
             gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
           }
         `,
         fragmentShader: `
-          varying vec4 vC;
+          uniform vec3 uC,uE;
+          varying vec2 vL;
           varying float vS;
           void main(){
-            float e = max(1.-vS*vS,0.);
-            gl_FragColor=vec4((vC.rgb*e + vec3(.45)*pow(e,8.)*vC.a)*vC.a,1.);
+            float s=abs(vS), a=vL.x*(1.-s*s*s);
+            vec3 c=mix(uC,uE,smoothstep(.22,.62,s));
+            c+=(uC*.6+.1)*pow(1.-s,5.); // a bright thread down the middle
+            gl_FragColor=vec4(c*vL.y*a,a*.9);
           }
         `,
       }),
@@ -3256,26 +3264,25 @@ export class Ribbon {
       this.p[i * 3] = v.x;
       this.p[i * 3 + 1] = v.y;
       this.p[i * 3 + 2] = v.z;
-      this.c[i * 4 + 3] = 0;
+      this.c[i * 3] = 0;
     }
   }
-  update(dt: number, v: THREE.Vector3, r: number, g: number, b: number, a: number, cam: THREE.Vector3) {
+  update(dt: number, v: THREE.Vector3, solid: number, bright: number, wide: number, cam: THREE.Vector3) {
     const { p, c, n } = this;
     this.clock += dt;
     while (this.clock > 1 / 60) {
       this.clock -= 1 / 60;
       p.copyWithin(3, 0, (n - 1) * 3);
-      c.copyWithin(4, 0, (n - 1) * 4);
+      c.copyWithin(3, 0, (n - 1) * 3);
     }
     p[0] = v.x;
     p[1] = v.y;
     p[2] = v.z;
-    c[0] = r;
-    c[1] = g;
-    c[2] = b;
-    c[3] = a;
+    c[0] = solid;
+    c[1] = bright;
+    c[2] = wide;
     const P = this.g.attributes.position.array,
-      C = this.g.attributes.aCol.array;
+      C = this.g.attributes.aLook.array;
     for (let i = 0; i < n; i++) {
       const o = i * 3,
         q = Math.min(i + 1, n - 1) * 3,
@@ -3283,24 +3290,22 @@ export class Ribbon {
       _v1.set(p[s] - p[q], p[s + 1] - p[q + 1], p[s + 2] - p[q + 2]);
       _v2.set(cam.x - p[o], cam.y - p[o + 1], cam.z - p[o + 2]);
       const t = 1 - i / (n - 1),
-        w = this.w * (0.3 + 0.7 * t) * Math.min(1, 0.25 + i * 0.2);
+        w = this.w * c[o + 2] * (0.3 + 0.7 * t) * Math.min(1, 0.25 + i * 0.2);
       _v3.crossVectors(_v1, _v2);
       const L = _v3.length();
       L > 1e-5 ? _v3.multiplyScalar(w / L) : _v3.set(0, 0, 0);
       for (let k = 0; k < 2; k++) {
         const e = k * 2 - 1,
           u = i * 6 + k * 3,
-          h = i * 8 + k * 4;
+          h = i * 4 + k * 2;
         P[u] = p[o] + _v3.x * e;
         P[u + 1] = p[o + 1] + _v3.y * e;
         P[u + 2] = p[o + 2] + _v3.z * e;
-        C[h] = c[i * 4];
-        C[h + 1] = c[i * 4 + 1];
-        C[h + 2] = c[i * 4 + 2];
-        C[h + 3] = c[i * 4 + 3] * t * t;
+        C[h] = c[o] * t * (2 - t);
+        C[h + 1] = c[o + 1];
       }
     }
-    this.g.attributes.position.needsUpdate = this.g.attributes.aCol.needsUpdate = true;
+    this.g.attributes.position.needsUpdate = this.g.attributes.aLook.needsUpdate = true;
   }
 }
 
