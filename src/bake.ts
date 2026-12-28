@@ -55,22 +55,6 @@ export class Voxels {
     const n = (k: number) => Math.ceil((b[k + 3] - b[k]) / cell) + pad * 2 + 1;
     return new Voxels(b[0] - pad * cell, b[1] - pad * cell, b[2] - pad * cell, cell, n(0), n(1), n(2));
   }
-  /** 1 solid, 0 empty, -1 outside the grid. */
-  at(x: number, y: number, z: number) {
-    const i = Math.floor((x - this.x0) * this.inv),
-      j = Math.floor((y - this.y0) * this.inv),
-      k = Math.floor((z - this.z0) * this.inv);
-    if (i < 0 || j < 0 || k < 0 || i >= this.nx || j >= this.ny || k >= this.nz) return -1;
-    return this.data[i + j * this.nx + k * this.nxy];
-  }
-  mark(x: number, y: number, z: number) {
-    const i = Math.floor((x - this.x0) * this.inv),
-      j = Math.floor((y - this.y0) * this.inv),
-      k = Math.floor((z - this.z0) * this.inv);
-    if (i < 0 || j < 0 || k < 0 || i >= this.nx || j >= this.ny || k >= this.nz) return;
-    this.data[i + j * this.nx + k * this.nxy] = 1;
-    this.foot[i + k * this.nx] = 1;
-  }
   /** Fills each column from three metres under the ground up to it. `top` gives the ground, or -Infinity where there is none. */
   floor(top: (x: number, z: number) => number) {
     const { nx, ny, nz, cell } = this;
@@ -86,7 +70,8 @@ export class Voxels {
   /** Marks the cells a triangle soup passes through. Shells are enough: rays only ever arrive from outside. */
   addTriangles(pos: ArrayLike<number>, at?: THREE.Matrix4) {
     const e = at?.elements,
-      p = [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      p = new Float64Array(9),
+      { data, foot, x0, y0, z0, inv, nx, ny, nz, nxy } = this,
       h = this.cell * 0.5;
     for (let i = 0; i + 8 < pos.length; i += 9) {
       for (let q = 0; q < 9; q += 3) {
@@ -109,12 +94,20 @@ export class Voxels {
         vx = p[6] - p[0],
         vy = p[7] - p[1],
         vz = p[8] - p[2],
-        n = Math.max(1, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(vx - ux, vy - uy, vz - uz)) / h));
+        wx = vx - ux,
+        wy = vy - uy,
+        wz = vz - uz,
+        n = Math.max(1, Math.ceil(Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, wx * wx + wy * wy + wz * wz)) / h));
       for (let a = 0; a <= n; a++)
         for (let b = 0; a + b <= n; b++) {
           const s = a / n,
-            t = b / n;
-          this.mark(p[0] + ux * s + vx * t, p[1] + uy * s + vy * t, p[2] + uz * s + vz * t);
+            t = b / n,
+            q = Math.floor((p[0] + ux * s + vx * t - x0) * inv),
+            j = Math.floor((p[1] + uy * s + vy * t - y0) * inv),
+            k = Math.floor((p[2] + uz * s + vz * t - z0) * inv);
+          if (q < 0 || j < 0 || k < 0 || q >= nx || j >= ny || k >= nz) continue;
+          data[q + j * nx + k * nxy] = 1;
+          foot[q + k * nx] = 1;
         }
     }
   }
@@ -133,7 +126,8 @@ export class Voxels {
       bz = -ny,
       c = Math.cos(turn),
       k = Math.sin(turn),
-      far = STEPS[reach - 1] * this.cell;
+      { data, x0, y0, z0, cell, inv, nx: wide, ny: tall, nz: deep, nxy } = this,
+      far = STEPS[reach - 1] * cell;
     let sum = 0;
     for (let r = 0; r < RAYS; r++) {
       const fx = FAN[r * 3] * c - FAN[r * 3 + 1] * k,
@@ -144,10 +138,13 @@ export class Voxels {
         dz = tz * fx + bz * fy + nz * fz;
       let out = false;
       for (let q = 0; q < reach; q++) {
-        const d = STEPS[q] * this.cell,
-          v = this.at(px + dx * d, py + dy * d, pz + dz * d);
-        if (v < 0) break;
-        if (v === 0) out = true;
+        // the cell it is in, looked up right here: this runs a few million times while the game loads
+        const d = STEPS[q] * cell,
+          i = Math.floor((px + dx * d - x0) * inv),
+          j = Math.floor((py + dy * d - y0) * inv),
+          l = Math.floor((pz + dz * d - z0) * inv);
+        if (i < 0 || j < 0 || l < 0 || i >= wide || j >= tall || l >= deep) break;
+        if (!data[i + j * wide + l * nxy]) out = true;
         else if (out || q > 1) {
           sum += 1 - (d / far) * 0.85;
           break;

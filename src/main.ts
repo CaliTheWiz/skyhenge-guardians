@@ -653,6 +653,7 @@ export class GameManager {
     r.toneMapping = THREE.NeutralToneMapping; // keeps colours rich right up to white, where the filmic curve washed them out
     r.toneMappingExposure = 0.94;
     r.info.autoReset = false;
+    r.debug.checkShaderErrors = DEBUG; // asking after every shader makes the page wait for each, and the build has nowhere to say what is wrong
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 1800);
     this.rig = new CameraRig(this.camera, this);
@@ -939,7 +940,7 @@ export class GameManager {
     const r = this.renderer;
     r.setRenderTarget(this.composer.renderTarget2); // shaders built for the screen itself would all have to be built again for this
     r.compile(this.scene, this.camera);
-    r.setRenderTarget(null);
+    this.others();
     const list = (r.info.programs ?? []) as unknown as { isReady?: () => boolean }[];
     for (;;) {
       const done = list.filter(p => p.isReady?.() ?? true).length;
@@ -952,6 +953,36 @@ export class GameManager {
     this.last = performance.now();
     this.primed = true;
     if (!DEBUG) this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Starts on the shaders that no material in the scene asks for by itself: what things look like to the sun, for their shadows, and the steps between
+      the picture and the screen. Left to `warm`, they would be built one after the other with everything waiting. */
+  private others() {
+    const r = this.renderer,
+      sheet = new THREE.PlaneGeometry().deleteAttribute('normal'), // the passes' own has none either, and a shader is built for what is there
+      facing = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }, // the sides three.js casts shadows with
+      flats = new Map<THREE.Side, THREE.MeshDepthMaterial>(),
+      crowd = new THREE.Group(),
+      back: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    this.scene.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow || o.customDepthMaterial || Array.isArray(o.material)) return;
+      const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>,
+        side = mesh.material.shadowSide ?? facing[mesh.material.side];
+      let flat = flats.get(side);
+      if (!flat) flats.set(side, (flat = new THREE.MeshDepthMaterial({ side })));
+      back.push([mesh, mesh.material]);
+      mesh.material = flat;
+      crowd.children.push(mesh); // only listed: it stays where it is in the scene
+    });
+    const { fog } = this.scene;
+    this.scene.fog = null; // there is none in a shadow
+    r.compile(crowd, this.camera, this.scene);
+    this.scene.fog = fog;
+    for (const [mesh, was] of back) mesh.material = was;
+    crowd.children.length = 0;
+    for (const m of [...this.shafts.inks, ...this.bloom.inks]) r.compile(new THREE.Mesh(sheet, m), this.camera);
+    r.setRenderTarget(null);
+    r.compile(new THREE.Mesh(sheet, this.grade.material), this.camera); // the last step, and the only one that draws on the screen itself
   }
 
   /* ---- lifecycle ---- */

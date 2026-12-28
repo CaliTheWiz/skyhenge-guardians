@@ -1261,6 +1261,13 @@ A see-through ship that flies a past win again, to race against (`src/ghost.ts`)
   and broke home screen icons. `public/sw.js` also falls back to its saved copy when the host answers with an error.
 - **Shaders can be built twice.** `prepare()` compiles them for the off-screen target the game draws into. Compiling for the
   screen as well nearly doubled the work (140 instead of 78). The `play` test prints the count.
+- **A shader left for the first draw makes everything wait.** The browser builds shaders side by side while the loading bar runs, but one that nothing asked for by
+  then is built alone, with the page standing still. `others()` in `src/main.ts` asks for the ones no material in the scene brings along: shadows, the sun shafts and
+  the glow. A new pass should be added to it.
+- **To make loading quicker, look at what is worked out twice.** The volcano had made it a tenth slower. What won that back: noise that keeps the
+  random numbers on its whole points (`noise2`), surfaces painted a whole tile at a time (`octaves` in `src/textures.ts`), and paths that ask for the ground only where something is
+  near. Such a change must leave every shape as it was: compare the vertices of the whole scene before and after, since one number off moves things.
+  Sending off the shaders while the ships were still being made was tried and gained nothing.
 - **The loading screen can hide things.** It once covered error messages and swallowed taps while it faded. `#fail` must sit on
   top of it, and it must let taps through.
 - **iPhone height is smaller than it looks.** Sideways in Safari leaves about 330 px, and the notch takes 59 px off each side.
