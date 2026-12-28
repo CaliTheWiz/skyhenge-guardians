@@ -3086,8 +3086,18 @@ body.ready #fail.on {
     align-self: end;
     margin: 0;
   }
-  #menu .btn:not(#goOn, #newGame, #loadGame) {
+  #menu {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
+  #menu .btn {
+    grid-column: span 6;
     font-size: clamp(11px, 1.6vw, 13.5px);
+  }
+  #menu #collection {
+    grid-column: span 8; /* the longest word */
+  }
+  #menu :is(#newGame, #loadGame) {
+    grid-column: span 10;
   }
   #board {
     align-self: end;
