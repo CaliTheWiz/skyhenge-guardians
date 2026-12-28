@@ -38,7 +38,8 @@ import {
   wider,
   len,
 } from './config';
-import { TIME, shieldGeometry } from './textures';
+import { Mist } from './mist';
+import { GL_NOISE, TIME, shieldGeometry } from './textures';
 import { AudioEngine, type Bus } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
@@ -50,10 +51,10 @@ import { BERTH, CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, STAR
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
-import { FIRST, LEVELS, Progress, TRIAL } from './progress';
-import { Sandhenge } from './sand';
+import { FIRST, Progress, levelOf } from './progress';
+import type { Sandhenge } from './sand';
 import { Runes } from './runes';
-import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
+import { MEDAL_PAY, PAY, RACE_PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { SkinLocker } from './skins';
 import { Turntable } from './turntable';
@@ -66,6 +67,7 @@ import type { Plume } from './elements';
 import type { Vent } from './vents';
 import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
 import { Ninetail } from './ninetail';
+import { Cuts } from './cuts';
 import { Wood } from './wood';
 import type { FoxMove } from './ninetail';
 import { STATE, StateMachine, VIEW } from './state';
@@ -76,7 +78,6 @@ import { PLANE } from './config';
 import { HELMS, Helm } from './helm';
 import type { HelmKind } from './helm';
 import type {
-  Bolt,
   FlightInput,
   FoxMark,
   SandMark,
@@ -312,7 +313,7 @@ export class CameraRig {
     } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && g.medal)) {
       this.endT += rdt;
       o = smooth(0, 1.2, this.endT);
-      const h = g.warden.home,
+      const h = g.fallen,
         q = smooth(3.0, 4.6, this.endT);
       ang = Math.atan2(p.x - h.x, p.z - h.z) + 0.42 - this.endT * 0.1;
       R = lerp(17, 14, q);
@@ -329,7 +330,7 @@ export class CameraRig {
     L.lerp(_v2, g.below ? 1 - (1 - o) ** 3 : o); // waking in the vault, the ship stays in the picture all the way round
     if (g.phase === STATE.FINALE) {
       const q = 1 - smooth(3.0, 4.6, this.endT);
-      L.lerp(_v2.copy(g.warden.home).lerp(p, 0.34), q * o);
+      L.lerp(_v2.copy(g.fallen).lerp(p, 0.34), q * o);
     }
     return o;
   }
@@ -388,7 +389,8 @@ function fillOf(id: string): HTMLElement {
 /** How high the volcano's air rises while the Titan sits over it. */
 const TITAN_SEAT = 46;
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
-const DRILL_END = 3.6;
+const SPLIT_FOR = 0.75, // seconds the picture stays cut in two
+  DRILL_END = 3.6;
 /** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
     below the portals to shoot at anyone looking at them. */
 const SPAR = 5,
@@ -432,6 +434,9 @@ type Hud = ReturnType<GameManager['makeHud']>;
 /** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
 const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
   breath: 'Fire breath. *Fly sideways* out of it',
+  scythe: 'Fire from side to side. *Fly over or under* it',
+  leap: 'It is racing at you under the lava. *Get out of its way*',
+  wave: 'A wave of lava. *Climb over it*',
   lob: 'Lava incoming. *Stay out of the rings*',
   lunge: 'It is going to lunge. *Dodge sideways*',
   hunt: 'It is hunting you from below. *Keep moving*',
@@ -450,9 +455,12 @@ export class GameManager {
   audio: AudioEngine;
   world: WorldBuilder;
   fx: VFXPool;
+  /** Flying through the clouds. */
+  mist!: Mist;
   skiff: PlayerSkiff;
   crystals: CrystalField;
   bolts: BoltPool;
+  cuts: Cuts;
   souls: SoulPool;
   hazards: Hazards;
   drones: SentinelSquad;
@@ -513,6 +521,7 @@ export class GameManager {
   private lavaLast = false;
   private lavaTold = false;
   private windTold = false;
+  private stuckTold = false;
   private ventTold = false;
   private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
@@ -587,8 +596,9 @@ export class GameManager {
   private quiet = 0;
   /** Seconds since such a one came out into the open. */
   private drillT = 0;
-  /** The ship this run won. */
+  /** The ship this run won, and whether it beat the level for the first time. */
   private won: ChassisId | null = null;
+  private first = false;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
@@ -679,6 +689,7 @@ export class GameManager {
     this.world.environment(r);
     this.world.buildRings();
     this.fx = new VFXPool(this.scene, this.world);
+    this.mist = new Mist(this.scene);
     const crystalShell = shieldGeometry(5),
       smallShell = shieldGeometry(3);
     const bigShields = EnergyShield.batch(this.scene, crystalShell, CRYSTALS.length + 1),
@@ -689,6 +700,7 @@ export class GameManager {
     this.souls = this.fx.souls;
     this.runes = new Runes(this.scene, this.fx);
     this.bay = new BombBay(this.scene, this.world, this.fx, id => this.up(id));
+    this.cuts = new Cuts(this.scene, this.bay.salvo);
     this.bay.salvo.calm = CALM;
     this.bay.onAfter = (p, kind) => {
       this.audio.bombAfter(p.x, p.z, kind);
@@ -776,7 +788,6 @@ export class GameManager {
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.targets.push(...this.home.gongs);
     this.ghost = new Ghost(this.scene, this.skiff);
-    if (TRIAL) this.makeSand();
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
@@ -1126,6 +1137,7 @@ export class GameManager {
         uHurt: { value: 0 },
         uHeat: { value: new THREE.Vector2() },
         uVeil: { value: 0 },
+        uMist: { value: new THREE.Vector2() },
         uAir: { value: new THREE.Vector2() },
         uWet: { value: new THREE.Vector2() },
         uAsp: { value: 1 },
@@ -1145,7 +1157,8 @@ export class GameManager {
         uniform sampler2D tDiffuse;
         uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
         uniform vec4 uRip,uLens,uHaze,uFlaw;
-        uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts;
+        uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts,uMist;
+        ${GL_NOISE}
         vec3 drop(vec2 g){ return fract(sin(vec3(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3)),dot(g,vec2(419.2,371.9))))*43758.5453); }
         varying vec2 vUv;
         void main(){
@@ -1197,9 +1210,15 @@ export class GameManager {
           if(uFlaw.w>.001){ // the Shard broke the sky: straight cuts across the picture, and what lies between them has slid along them
             vec2 q=(vUv-uFlaw.xy)*vec2(uAsp,1.)/uFlaw.z;
             float L=dot(q,q);
-            if(L<1.){
-              vec2 s=vec2(0.), w=(vUv-uKeep)*vec2(uAsp,1.);
-              float k=smoothstep(1.,.5,L)*mix(1.,smoothstep(.01,.06,dot(w,w)),uCuts.y); // the ship itself stays in one piece, unless it did this to itself
+            if(uCuts.y>1.5){ // cut in two from side to side, and the halves have slipped
+              vec2 n=vec2(cos(uCuts.x),sin(uCuts.x)), w=(vUv-uKeep)*vec2(uAsp,1.);
+              float e=dot(q,vec2(-n.y,n.x));
+              vec2 s=n*sign(e)*uFlaw.w*exp(-abs(e)*1.6)*smoothstep(.01,.07,dot(w,w))/vec2(uAsp,1.);
+              uv-=s;
+              torn=s*.22;
+            } else if(L<1.){
+              vec2 s=vec2(0.);
+              float k=smoothstep(1.,.5,L);
               for(int i=0;i<4;i++){
                 vec3 h=drop(vec2(uCuts.x+float(i)*17.3,float(i)*3.1+1.));
                 vec2 n=vec2(cos(h.x*6.283),sin(h.x*6.283));
@@ -1246,7 +1265,19 @@ export class GameManager {
           }
           c*=mix(vec3(1.),mix(vec3(.96,.99,1.05),vec3(1.05,1.01,.95),uAir.y),uAir.x); // cool light high in the canyon, hot light low, and never so hot that the pink crystals stop being pink
           c+=bead*vec3(.9,.95,1.)+glint*vec3(.5,.45,.6);
-          c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // punching through the clouds
+          if(uMist.x>.004){ // the lens is in the clouds: two sheets of mist stream past it by turns, thin in the middle, where the ship is
+            vec2 q=(vUv-uKeep)*vec2(uAsp,1.);
+            float w=0.;
+            for(int i=0;i<2;i++){
+              float at=uMist.y+float(i)*.5, f=fract(at), z=6.*exp2(-2.4*f);
+              vec2 g=q*z+floor(at)*5.3+float(i)*17.;
+              w+=(vn(g)*.62+vn(g*2.7+3.1)*.38)*(1.-abs(2.*f-1.));
+            }
+            float a=uMist.x*mix(.24,1.,smoothstep(.01,.34,dot(q,q)))*(.14+1.*smoothstep(.36,.66,w));
+            vec3 m=mix(mix(vec3(.74,.60,.80),vec3(.98,.87,.86),w), mix(vec3(.16,.09,.26),vec3(.44,.28,.52),w), uEcl);
+            c=mix(c, m*mix(vec3(1.),vec3(.80,.72,.92),uAir.x), min(a,.85)); // in the shade under the clouds it is violet
+          }
+          c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // a run opens out of white
           gl_FragColor=vec4(c,1.);
         }
       `,
@@ -1475,7 +1506,7 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
-    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => (TRIAL ? this.goSand(true, true) : this.skipTunnel()));
+    for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
       const v = Number(localStorage.getItem('skyhenge-look'));
@@ -1724,11 +1755,7 @@ export class GameManager {
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
     this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
-    this.bay.wild = k === 'shard' && skin === 'relic';
-    if (this.bay.wild) {
-      this.ahead(this.bay.tame(this.scene).root);
-      this.ahead(this.skiff.root); // its echoes show only in a boost
-    }
+    if (k === 'shard' && skin === 'relic') this.ahead(this.skiff.root); // its echoes show only in a boost
     this.skiff.boost = this.skiff.st.cell;
     this.menu?.sync();
   }
@@ -1808,13 +1835,14 @@ export class GameManager {
   private get waiting() {
     return savedRun()?.ship === this.ship;
   }
-  /** Flying free: there is no run, so nothing is timed, scored or paid for. */
+  /** There is no clock running down, and the line at the top says what to do in place of what is left. */
   get free() {
     return this.stage === 'home' || this.stage === 'sand';
   }
   /** Starts a level from its portal, or goes on with the run that was left there. */
   private enter(level: LevelId) {
     if (level === 'foxwood') this.intoWood();
+    else if (level === 'sandhenge') this.toDesert();
     else this.waiting ? this.pickUp() : this.start();
   }
   /** Over from the beginning. */
@@ -1870,6 +1898,7 @@ export class GameManager {
     this.drillT = 0;
     getEl('dark').style.opacity = '';
     this.won = null;
+    this.first = false;
     document.body.classList.remove('home', 'fight');
     this.warden.reset();
     if (!stay) this.keeper.reset();
@@ -1878,11 +1907,12 @@ export class GameManager {
     this.fox?.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.lidTold = this.leapTold = this.windTold = this.stuckTold = this.ventTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
     this.world.plumes.clear();
+    this.mist.clear();
     this.tipsTold.clear();
     this.haze = 0;
     this.world.seal(false, true); // the title shows the sky open
@@ -1927,6 +1957,8 @@ export class GameManager {
     this.skiff.reset(0, 180, 0);
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
+    this.cuts.clear();
+    this.sky.t = 9;
     this.bombT = this.bombGap = this.bombBuffer = 0;
     this.bombHeld = false;
     this.charges = 0;
@@ -1961,7 +1993,6 @@ export class GameManager {
       every later one where the tunnel comes out. With `drill` it is only the tutorial, which touches nothing the save keeps and
       goes back there once the canyon opens. */
   start(carry = false, drill: 'home' | 'settings' | null = null) {
-    if (TRIAL) return this.goSand();
     if (!this.primed || (!carry && !this.progress.has(this.ship))) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
     if (!drill) keepShip(this.ship);
@@ -2082,7 +2113,6 @@ export class GameManager {
   }
   /** Skyhenge itself, once it has been won back: no clock, no score, and nothing can hurt you. */
   goHome() {
-    if (TRIAL) return this.goSand();
     if (!this.primed || !this.progress.home) return;
     const fresh = this.phase === STATE.TITLE,
       back = this.drill === 'home', // from the tutorial you come back to its obelisk
@@ -2133,32 +2163,60 @@ export class GameManager {
     this.sparT = 0;
     this.tipT = 0;
     this.face.at = this.face.last = null;
-    this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you');
+    const { progress } = this;
+    void this.fetchDesert(); // so that it is there by the time somebody flies through
+    this.hud.toast(done ? 'Tutorial done. You are back home' : progress.done('sandhenge') ? 'Welcome home. Nothing here can hurt you' : 'Welcome home. *The way to Sandhenge is open*');
   }
   /** The desert, which is only made when somebody goes there. */
   sand: Sandhenge | null = null;
-  private makeSand() {
-    const s = (this.sand = new Sandhenge(this.world, this.fx, this.audio));
+  /** What makes it. It comes in a file of its own, so that the game opens without waiting for it. */
+  private makes: typeof Sandhenge | null = null;
+  private coming: Promise<boolean> | null = null;
+  /** Loads that file. False if it can't be had. */
+  fetchDesert() {
+    return (this.coming ??= import('./sand').then(
+      m => !!(this.makes = m.Sandhenge),
+      () => !!(this.coming = null),
+    ));
+  }
+  /** Through its portal, as soon as it has loaded. Until then you go on flying at home. */
+  private toDesert() {
+    if (this.makes) return this.goSand(false);
+    if (this.waited) return;
+    this.waited = true;
+    this.hud.toast('Sandhenge is loading');
+    void this.fetchDesert().then(ok => {
+      this.waited = false;
+      if (ok) return;
+      this.going = null;
+      this.hud.toast('Sandhenge did not load. *Close the game and open it again*');
+    });
+  }
+  private waited = false;
+  private makeSand(Desert: typeof Sandhenge) {
+    const s = (this.sand = new Desert(this.world, this.fx, this.audio));
     this.world.dunes = s;
     this.targets.push(...s.marks);
     this.world.desertLight(this.renderer);
     return s;
   }
-  /** Into Sandhenge. It keeps no time or score, and a ship can't be lost there. Whoever has already lined up goes straight back
-      to the line. */
+  /** Into Sandhenge. Its clock counts up from the start of the race, a ship is never lost there for good, and a run you may have waiting in Skyhenge is
+      left as it is. Whoever has already lined up goes straight back to the line, and with `late` it is only the scorpion. */
   goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam', late = false) {
-    if (!this.primed) return;
+    if (!this.primed || !this.makes) return;
     const fresh = this.phase === STATE.TITLE;
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
+    this.level = 'sandhenge';
     this.checkpoint = null;
     this.stage = 'sand';
+    this.carried = late;
     document.body.classList.add('home');
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.world.seal(false, true);
-    const desert = this.sand ?? this.makeSand();
+    const desert = this.sand ?? this.makeSand(this.makes);
     desert.begin(this.skiff, again, late);
     this.bay.pickups.strew(desert.loot);
     this.skiff.whole = true;
@@ -2275,11 +2333,12 @@ export class GameManager {
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
       const { name, relic } = CHASSIS_CONFIGS[s.ship],
-        by = LEVELS.find(l => l.wins === s.ship)?.id;
+        by = levelOf(s.ship);
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is not won yet';
+      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
     }
+    if (s.open && s.door !== 'skyhenge') return `${title(s.door!)}: fly through to start`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
@@ -2465,10 +2524,9 @@ export class GameManager {
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
-    getEl('skip1').hidden = !TRIAL && (!this.skippable || this.drill === 'home'); // there, Fly home is the same
-    if (TRIAL) getEl('skip1').textContent = 'Skip to the scorpion'; // for trying it out without the race before it
-    getEl('leave1').hidden = here || TRIAL || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} ${this.sand?.hunting ? 'Restart starts the chase again.' : 'Restart starts the race again.'}`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
+    getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
+    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the ${this.sand?.hunting ? 'chase' : 'race'} again. If you leave, you start over next time.`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2615,6 +2673,12 @@ export class GameManager {
       }
     }
   }
+  /** Through the clouds, either way: they tear round the ship and close behind it, and mist clings to the hull a moment longer. */
+  clouds(dt: number) {
+    const s = this.skiff,
+      thick = s.dead || this.phase === STATE.TITLE ? -1 : Math.max(this.world.cloudAt(s.pos), this.world.cloudAt(_nose.copy(s.pos).addScaledVector(s.vel, 0.12))); // its nose is in first
+    if (this.mist.update(dt, s.pos, s.vel, this.camera.position, thick, this.fx.density * (CALM ? 0.5 : 1))) this.audio.cloud();
+  }
   /** Steam and smoke part round the ship. The plumes do the drawing; this lays the wake they part along, and is what you hear. */
   vapour(dt: number) {
     const s = this.skiff,
@@ -2636,6 +2700,11 @@ export class GameManager {
   serpentWinded() {
     if (!this.windTold) this.hud.toast('It is out of breath. *Strike now*');
     this.windTold = true;
+  }
+  /** The first time a leap leaves it stuck in the crust. */
+  serpentStuck() {
+    if (!this.stuckTold) this.hud.toast('It is stuck in the lava. *Strike now*');
+    this.stuckTold = true;
   }
   /** Burned by the Dragon: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
   scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {
@@ -2752,6 +2821,46 @@ export class GameManager {
     this.rig.shake(0.5);
     return true;
   }
+  /** What a win gives, and what the save makes of it. */
+  private beaten(level: LevelId, time: number) {
+    const { progress } = this,
+      had = progress.ships;
+    this.earned = this.locker.earn(this.ship);
+    this.oldBest = progress.time(level);
+    this.first = progress.beat(level, this.carried ? null : time);
+    this.won = progress.ships.find(k => !had.includes(k)) ?? null;
+  }
+  /** What was beaten last, which the picture turns to. */
+  get fallen() {
+    return this.stage === 'sand' && this.sand ? this.sand.boss.pos : this.warden.home;
+  }
+  /** Through the gate at the end of the desert race. */
+  raced(place: number) {
+    this.earn(1200 - 200 * place);
+    this.pay(RACE_PAY[place - 1] ?? 3, this.skiff.pos);
+  }
+  /** The scorpion is dead, and the desert is free. */
+  freed() {
+    this.fsm.to(STATE.FINALE);
+    this.winT = this.rig.endT = 0;
+    this.lock = null;
+    this.boss(null);
+    this.audio.fanfare();
+    this.wave(this.fallen, 1.4);
+    this.earn(3000);
+    this.pay(PAY.scorpion, this.fallen);
+    this.score += Math.round(this.skiff.hull * 10);
+    this.beaten('sandhenge', this.sand!.clock);
+    getEl('coda').textContent = 'The void is gone from Sandhenge.';
+  }
+  /** A shot or a bomb meets something in the desert. True if that was the end of it. */
+  private sandHit(c: SandMark, dmg: number) {
+    if (!this.sand!.strike(c, dmg, this)) return false;
+    const [points, runes] = { rose: [500, PAY.rose], boss: this.sand!.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], door: [100, 0], tooth: [100, 0] }[c.role];
+    this.earn(points);
+    if (runes) this.pay(runes, c.pos);
+    return true;
+  }
   /** It gives in: it comes over, sits down, and bows. */
   private caught() {
     const fox = this.fox!;
@@ -2771,9 +2880,7 @@ export class GameManager {
     this.earn(2000);
     this.pay(PAY.titan, fox.pos);
     this.score += Math.round(this.skiff.hull * 10);
-    this.earned = this.locker.earn(this.ship);
-    this.oldBest = this.progress.time('foxwood');
-    if (this.progress.beat('foxwood', this.carried ? null : this.elapsed)) this.won = 'shard';
+    this.beaten('foxwood', this.elapsed);
     getEl('coda').textContent = 'The fox follows you home.';
   }
   /** A plug goes: slabs of it fly, with a burst of fire, a ring over the ground and a shake that fades with distance. The volcano's door
@@ -2819,7 +2926,7 @@ export class GameManager {
     this.hud.count(this.crystals.left);
     this.mark();
     this.fx.flash(h.x, h.y, h.z, 40, 0.4, 3.4, 1.8, 0.7);
-    this.fx.shock(h.x, CFG.seaY - 4, h.z, 46, 1.8, 0.9, 1.9, 1.8);
+    this.fx.shock(h.x, h.y, h.z, 46, 1.8, 0.9, 1.9, 1.8);
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
@@ -2952,8 +3059,7 @@ export class GameManager {
     this.score += Math.round(this.time * 50) + Math.round(this.skiff.hull * 10);
     this.checkpoint = null;
     keepRun(null);
-    this.earned = this.locker.earn(this.ship);
-    if (this.progress.beat('skyhenge', this.carried ? null : used)) this.won = this.progress.all ? this.ship : (LEVELS.find(l => l.id === 'skyhenge')?.wins ?? null);
+    this.beaten('skyhenge', used);
     this.oldBest = this.carried ? this.best.time : this.best.finish(used);
     if (this.ghost.finish(used, this.ship)) this.ghostSays();
   }
@@ -2972,23 +3078,25 @@ export class GameManager {
     this.summary(why);
   }
   summary(why: Outcome) {
-    const used = this.elapsed,
+    const used = this.stage === 'sand' ? this.sand!.clock : this.elapsed,
       left = this.crystals.left,
       total = CRYSTALS.length,
       n = this.stage === 'canyon' ? CANYON - left : this.stage === 'keeper' ? CANYON : total - left,
       won = why === 'win',
       old = won ? this.oldBest : this.best.time,
-      kept = this.stage === 'wood' ? this.progress.time('foxwood') : this.best.time,
+      sand = this.stage === 'sand',
+      kept = sand || this.stage === 'wood' ? this.progress.time(this.level) : this.best.time,
       fmt = fmtTime,
       boss = this.stage === 'warden',
       wood = this.stage === 'wood';
-    getEl('sHead').textContent = wood ? (won ? 'You caught the fox' : 'Skiff lost') : won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
+    getEl('sHead').textContent = wood ? (won ? 'You caught the fox' : 'Skiff lost') : won ? `${sand ? BOSS.scorpion : BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
     const m = won && this.medal,
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
-    getEl('sSay').textContent = wood
+    const waits = this.won && `You won the ${CHASSIS_CONFIGS[this.won].name}. It is waiting with your other ships at home.`;
+    getEl('sSay').textContent = wood || sand
       ? won
         ? [
-            this.won ? 'You won the Shard. It is waiting with your other ships at home.' : this.carried ? 'Win it in one go to set a best time.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`,
+            waits || (this.carried ? 'Win it in one go to set a best time.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`),
             this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
           ]
             .filter(Boolean)
@@ -3003,9 +3111,9 @@ export class GameManager {
               : used < old
                 ? `New personal best by ${(old - used).toFixed(1)} s.`
                 : `${(used - old).toFixed(1)} s behind your best.`,
-          next && !this.won ? `${next.name} needs ${fmt(next.time)} and ${next.flow}× Flow.` : '',
+          next && !this.first ? `${next.name} needs ${fmt(next.time)} and ${next.flow}× Flow.` : '',
           this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
-          !this.won ? '' : this.progress.all ? 'Skyhenge is your home now.' : `You won the ${CHASSIS_CONFIGS[this.won].name}, and Skyhenge is your home now.`,
+          this.first ? 'Skyhenge is your home now.' : '',
         ]
           .filter(Boolean)
           .join(' ')
@@ -3022,9 +3130,10 @@ export class GameManager {
               : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
     const rows: [string, string | number, boolean?][] = [
       ['Time', fmt(used)],
-      ...(wood ? [] : ([['Crystals', `${n} of ${total}`], ['Enemies down', this.drones.kills + this.foes.kills]] as [string, string | number][])),
-      ['Shots returned', this.drones.deflects],
-      ...(wood ? [] : ([['Rings', this.ringsHit]] as [string, number][])),
+      ...(sand && this.sand!.t > 0 ? ([['Race', `${this.sand!.place} of ${this.sand!.raiders.many + 1}`]] as [string, string][]) : []),
+      ...(wood || sand ? [] : ([['Crystals', `${n} of ${total}`], ['Enemies down', this.drones.kills + this.foes.kills]] as [string, string | number][])),
+      ...(sand ? [] : ([['Shots returned', this.drones.deflects]] as [string, number][])),
+      ...(wood || sand ? [] : ([['Rings', this.ringsHit]] as [string, number][])),
       ['Peak Flow', this.flowPeak + '×'],
       ['Accuracy', this.shots ? Math.round(Math.min(1, this.hits / this.shots) * 100) + '%' : '0%'],
       ['Hull', Math.round((this.skiff.hull / this.skiff.st.hull) * 100) + '%'],
@@ -3056,11 +3165,11 @@ export class GameManager {
     getEl('fly').hidden = !this.progress.home;
     getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
-    getEl('again2').hidden = this.won !== null; // the first time, there is a home to see
+    getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
     const canyon = this.canyonTime,
-      legs: LegTimes = canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
-    this.offerPost({ id: runId(), score: this.score, time: won && !wood ? used : null, chassis: this.ship, legs });
+      legs: LegTimes = sand ? (won && !this.carried ? { sandhenge: used } : {}) : canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
+    this.offerPost({ id: runId(), score: this.score, time: won && !wood && !sand ? used : null, chassis: this.ship, legs });
     this.fsm.to(STATE.SUMMARY);
     getEl('boss').classList.remove('on');
   }
@@ -3139,6 +3248,7 @@ export class GameManager {
     this.score += n * this.flow;
   }
   /** The last cut the Shard made in the picture: where, how far, how old, for how long and how deep. */
+  private readonly sky = { p: new THREE.Vector3(), d: new THREE.Vector3(1, 0, 0), t: 9 };
   private readonly flaw = { p: new THREE.Vector3(), r: 1, t: 9, dur: 1, k: 0 };
   /** Tells the grade pass where a black hole or a little sun is on screen, so the picture bends round the one and the
       air shimmers round the other. Neither shows through rock. */
@@ -3165,24 +3275,26 @@ export class GameManager {
     lens.w = hole ? hole.lens * this.seen.x * (CALM && hole.lens < 0 ? 0 : 1) : 0;
     this.seen.y = sun ? damp(this.seen.y, see(sun.pos, sun.reach, haze), 18, rdt) : 0;
     haze.w = sun && !CALM ? sun.haze * this.seen.y : 0;
-    // the Shard's broken sky, or failing that a cut of its own that is still closing
+    // the sky cut in two by the Shard's bomb, or failing that a smaller cut of its own that is still closing
     const w = f.uFlaw.value as THREE.Vector4,
       cuts = f.uCuts.value as THREE.Vector2,
       flaw = this.flaw,
-      rift = this.bay.bombs.items.find(b => b.life > 0 && b.kind === 'rift' && b.well > 0);
+      sky = this.sky;
     flaw.t += rdt;
-    let k = 0;
-    if (rift) k = (this.bay.wild ? 0.06 : 0.12) * smooth(0, 0.12, CFG.riftTime - rift.well) * (1 + 0.9 * smooth(CFG.riftShut, 0, rift.well));
-    else if (flaw.t < flaw.dur) k = flaw.k * (1 - flaw.t / flaw.dur);
+    sky.t += rdt;
     w.w = 0;
-    if (k > 0) {
-      const p = rift ? rift.p : flaw.p,
-        r = rift ? this.up('gap') * wider(rift.n) : flaw.r;
-      _v1.copy(p).project(cam);
-      if (_v1.z < 1) w.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, Math.min(r / (cam.position.distanceTo(p) * half), 0.42), rift && !this.world.sight(cam.position, p) ? 0 : k);
+    if (sky.t < SPLIT_FOR) {
+      _v1.copy(sky.p).project(cam);
+      _v2.copy(sky.p).addScaledVector(sky.d, 20).project(cam);
+      if (_v1.z < 1 && _v2.z < 1) {
+        w.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, 1, 0.11 * smooth(0, 0.07, sky.t) * (1 - smooth(0.3, SPLIT_FOR, sky.t)) * (CALM ? 0.2 : 1));
+        cuts.set(Math.atan2(_v2.y - _v1.y, (_v2.x - _v1.x) * cam.aspect), 2);
+      }
+    } else if (flaw.t < flaw.dur) {
+      _v1.copy(flaw.p).project(cam);
+      if (_v1.z < 1) w.set(_v1.x * 0.5 + 0.5, _v1.y * 0.5 + 0.5, Math.min(flaw.r / (cam.position.distanceTo(flaw.p) * half), 0.42), flaw.k * (1 - flaw.t / flaw.dur) * (CALM ? 0.3 : 1));
       // the cuts jump about while it lasts, unless motion is to be kept down
-      cuts.set(CALM ? 3 : 3 + (Math.floor((rift ? CFG.riftTime - rift.well : flaw.t) * 11) % 9) * 0.731, rift ? 1 : 0);
-      if (CALM) w.w *= 0.3;
+      cuts.set(CALM ? 3 : 3 + (Math.floor(flaw.t * 11) % 9) * 0.731, 0);
     }
     f.uHot.value = (f.uHot.value + rdt) % 600;
   }
@@ -3288,7 +3400,7 @@ export class GameManager {
     }
     if (c.kind === 'sand') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
-      if (this.sand!.strike(c, dmg, this)) this.hud.mark('kill');
+      if (this.sandHit(c, dmg)) this.hud.mark('kill');
       return;
     }
     if (c.kind === 'seal') {
@@ -3389,17 +3501,18 @@ export class GameManager {
   }
   /** The Space move, whenever there is one in hand. */
   freeRoll() {
-    if (this.thread()) return this.fsm.inControl;
+    if (!this.fsm.inControl) return false;
+    if (this.thread()) return true;
     const { stick, plane } = this.helm,
       { x, y } = stick,
       L = len(x, y);
     // with the Plane controls the left stick, or the keys that stand in for it, say which way to dodge
-    if (plane && !this.touch.on && L > 0.5) return this.fsm.inControl && this.skiff.trick(x < 0 ? 1 : -1, this.inp, { x: x / L, y: y / L });
-    return this.fsm.inControl && this.skiff.trick(this.lean, this.inp);
+    if (plane && !this.touch.on && L > 0.5) return this.skiff.trick(x < 0 ? 1 : -1, this.inp, { x: x / L, y: y / L });
+    return this.skiff.trick(this.lean, this.inp);
   }
   /** In the desert, a roll in front of an opening goes through it, whichever ship it is and whatever its own move would do. */
   thread() {
-    return this.fsm.inControl && !!this.sand?.on && this.sand.roll(this);
+    return !!this.sand?.on && this.sand.roll(this);
   }
   /** The same, but only if something is about to hit: lets the thumb button share boost and the Space move. */
   tapRoll() {
@@ -3657,13 +3770,6 @@ export class GameManager {
     this.audio.slip(o.p.x, o.p.z);
     this.bay.salvo.cleave(o.p, 1.6, 2, 0.2);
   }
-  /** A piece the Shard threw has done its work, or gone as far as it can: it turns round and flies back to the ship. */
-  private homeward(b: Bolt, last: Target | null) {
-    b.back = true;
-    b.life = 3;
-    b.t = null;
-    b.last = last;
-  }
   /** One caught shot let go. */
   slung(o: PlasmaOrb) {
     this.audio.slung();
@@ -3854,7 +3960,7 @@ export class GameManager {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : CFG.lockRange)) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange)) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
       if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
@@ -3884,7 +3990,7 @@ export class GameManager {
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
   private pay(n: number, at: THREE.Vector3) {
-    if (this.free || this.below || this.drill) return;
+    if (this.stage === 'home' || this.below || this.drill) return;
     const new1 = !this.shop.runes && !this.runesRun;
     this.shop.gain(n);
     this.runesRun += n;
@@ -3947,12 +4053,8 @@ export class GameManager {
     if (stitch && ++s.run % row) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
       twin = st.gun === 'pulse' ? this.up('twin') : 0,
-      piece = st.gun === 'piece',
-      wild = piece && this.skinOn === 'relic', // as the fox it throws foxes
-      lean = rand(-0.7, 0.7),
       t = st.tint;
-    // the Shard throws two pieces of itself at once, which swing out to either side and cross at what they are thrown at
-    for (let k = 0, n = scatter ? this.up('pellets') : piece ? 2 : twin && ++this.twinN % twin === 0 ? 2 : 1; k < n; k++) {
+    for (let k = 0, n = scatter ? this.up('pellets') : twin && ++this.twinN % twin === 0 ? 2 : 1; k < n; k++) {
       const m = stitch ? _wing : s.muzzle[scatter ? k % 2 : (s.gun ^= 1)];
       if (stitch) {
         // the Needle fires in runs, one needle after another along its wings and the next run back the other way. They
@@ -3966,8 +4068,7 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      const b = this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over, piece ? this.up('cuts') : 1, wild ? 'kit' : undefined);
-      if (piece) b.roll = lean + k * Math.PI;
+      this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over);
       this.shots++;
       if (scatter) {
         // tongues of fire out of the barrels, thrown far enough to be seen past the hull
@@ -3997,8 +4098,6 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else if (wild) this.audio.kits();
-    else if (st.gun === 'piece') this.audio.piece();
     else this.audio.pew(1);
   }
   /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
@@ -4072,6 +4171,98 @@ export class GameManager {
       met.push((last = best));
     }
     return met;
+  }
+  /** The Shard's gun. Its shots do not fly: each opens on what is aimed at, however far off and whatever is between, and always
+      on the side that isn't guarded. Things standing close to that are cut as well. */
+  reach() {
+    const s = this.skiff,
+      st = s.st;
+    s.flung = this.inp.fire ? 2 : 0; // the blades are pieces of the ship
+    if (!this.inp.fire || s.dead || s.fireT > 0) return;
+    s.fireT = this.over ? st.overGap : st.fireGap;
+    this.shots++;
+    const from = s.muzzle[(s.gun ^= 1)],
+      dir = this.aimFrom(from, _dir),
+      lock = this.lock;
+    this.cuts.fox = this.skinOn === 'relic';
+    this.audio.cutAir();
+    s.recoil = 0.5;
+    let r = 1.2;
+    if (lock) {
+      _from.copy(lock.pos);
+      r = Math.min(6, Math.sqrt(reachOf(lock)));
+      this.hits++;
+    } else {
+      // nothing to aim at: it opens on the first thing there is, or a good way out in the air
+      const L = this.world.span(from, dir, CFG.cutOut);
+      _from.copy(from).addScaledVector(dir, L);
+      let near = L;
+      for (const list of [this.bay.barrels, this.bay.shells])
+        for (const q of list) {
+          const live = 'hp' in q ? q.hp > 0 : q.alive,
+            t = live ? _v1.copy(q.p).sub(from).dot(dir) : 0;
+          if (t < 4 || t > near || _v1.addScaledVector(dir, -t).lengthSq() > 9) continue;
+          near = t;
+          _from.copy(q.p);
+        }
+      if (near === L && L < CFG.cutOut - 1) this.fx.hit(_from.x, _from.y, _from.z, -dir.x * 0.3, -dir.z * 0.3);
+    }
+    const at = _from,
+      wide = this.up('cuts');
+    this.cuts.cut(from, at, r, this.camera.position);
+    this.fx.flash(at.x, at.y, at.z, 1.6 + r * 0.5, 0.07, 1.4, 1.2, 1.8);
+    this.fx.flash(from.x, from.y, from.z, 1.1, 0.06, 1.3, 1.2, 1.7);
+    for (const c of this.targets) {
+      if (!c.alive || (c !== lock && c.pos.distanceTo(at) - Math.sqrt(reachOf(c)) > (lock ? wide : 2))) continue;
+      this.shotDir.copy(isFoe(c) ? c.face : dir); // from behind its plate
+      const soft = c.sh > 0 && !isFoe(c) ? 2 : 1; // a shield all round is still in the way, and wears twice as fast
+      this.strike(c, c.pos.x + rand(-0.4, 0.4) * r, c.pos.y + rand(-0.4, 0.4) * r, c.pos.z + rand(-0.4, 0.4) * r, -dir.x, -dir.z, st.dmg * soft * (c === lock ? 1 : 0.5));
+    }
+    for (const q of this.bay.barrels) if (q.alive && q.p.distanceToSquared(at) < 6) this.bay.light(q, 0.03);
+    for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceToSquared(at) < 12) this.chip(h, st.dmg);
+  }
+  /** The Shard's bomb: one cut right across the sky ahead. All that is near the line, near or far, is hit by the whole of it. */
+  private splitSky(dir: THREE.Vector3, n: number) {
+    const s = this.skiff,
+      d = new THREE.Vector3(dir.z, 0, -dir.x).normalize(),
+      from = s.pos.clone(),
+      aim = dir.clone(),
+      thick = this.up('gap') * wider(n),
+      slant = rand(0.12, 0.34) * (Math.random() < 0.5 ? -1 : 1);
+    if (d.lengthSq() < 0.5) d.set(1, 0, 0);
+    d.applyAxisAngle(aim, slant);
+    const up = new THREE.Vector3().crossVectors(aim, d).normalize();
+    this.cuts.fox = this.skinOn === 'relic';
+    const out = this.lock ? clamp(this.lock.pos.distanceTo(from), 30, 90) : 70;
+    this.cuts.split(_v1.copy(from).addScaledVector(aim, out), d, aim, out * 1.9, out * 0.13 * wider(n));
+    this.bay.later(0.12, () => {
+      let broke = 0;
+      for (const c of [...this.targets]) {
+        if (!c.alive) continue;
+        _aim.subVectors(c.pos, from);
+        const D = _aim.length(),
+          r = c.kind === 'core' ? c.rad : Math.sqrt(reachOf(c));
+        if (D > CFG.splitFar || _aim.dot(aim) < D * CFG.splitWide || Math.abs(_aim.dot(up)) - r > thick + D * 0.1) continue;
+        this.bay.salvo.slit(c.pos, d, up, 7 + r * 2, 0.35, 0.4);
+        this.shotDir.copy(d);
+        if (isFoe(c) && c.kind !== 'turret') c.vel.addScaledVector(up, (_aim.dot(up) < 0 ? -1 : 1) * 26); // whatever lives is thrown clear of it
+        for (let i = 0; i < 10; i++) this.fx.spark(c.pos.x, c.pos.y, c.pos.z, d.x * rand(-60, 60), d.y * rand(-60, 60) + rand(-6, 6), d.z * rand(-60, 60), rand(0.3, 0.7), rand(0.14, 0.3), i % 2 ? 2.2 : 0.3, i % 2 ? 0.4 : 1.7, 2.3, 0, 2);
+        if (this.blastHit(c, true, c.pos, Math.min(CFG.bombMost, harder(n) * CFG.bombCoreDamage * 1.25), n)) broke++;
+      }
+      const inIt = (p: THREE.Vector3) => (_aim.subVectors(p, from), _aim.dot(aim) > _aim.length() * CFG.splitWide && Math.abs(_aim.dot(up)) < thick + _aim.length() * 0.1);
+      for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && inIt(o.p)) this.drones.fizz(o);
+      for (const q of this.bay.barrels) if (q.alive && inIt(q.p) && _aim.length() < CFG.splitFar) this.bay.light(q, 0.06 + _aim.length() * 0.004);
+      for (const h of this.bay.shells) if (h.hp > 0 && inIt(h.p) && _aim.length() < CFG.splitFar) this.chip(h, 99);
+      // and the two halves of the picture slip along the cut
+      this.sky.t = 0;
+      this.sky.p.copy(from).addScaledVector(aim, out);
+      this.sky.d.copy(d);
+      this.audio.bombBurst(this.sky.p.x, this.sky.p.z, 'split', n);
+      this.rig.shake(0.55 + n * 0.05);
+      this.rig.punch(5 + n);
+      this.hitstop = CFG.hitstop * (1.6 + n * 0.25);
+      if (broke > 1) this.hud.call(`${broke} IN ONE CUT`, 'hot');
+    });
   }
   /** The Dragonfly's darts stay in; the fifth sets off all of them. */
   sting(c: Target, x: number, y: number, z: number) {
@@ -4303,7 +4494,10 @@ export class GameManager {
     this.aimFrom(_nose, _aim);
     _nose.addScaledVector(_aim, 1.6);
     const q = this.quarry;
-    this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
+    if (s.st.bomb === 'split') {
+      if (q.on && q.t) _aim.copy(q.t.pos).sub(_nose).normalize();
+      this.splitSky(_aim, n);
+    } else this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
     q.t = null;
     q.k = 0;
     q.on = false;
@@ -4323,7 +4517,7 @@ export class GameManager {
     else if (kind === 'sun') this.fx.shock(x, y, z, 6, 0.35, r, g, b);
     else if (kind === 'seam')
       for (let i = 0; i < 12; i++) this.fx.spark(x, y, z, _aim.x * i * 9, _aim.y * i * 9, _aim.z * i * 9, 0.16, 0.14, r, g, b, 0, 0);
-    else if (kind === 'rift') this.bay.salvo.tear(_nose, _aim, 2.2, 0, 0.26);
+    else if (kind === 'split') this.bay.salvo.tear(_nose, _aim, 2.2, 0, 0.26);
     else if (kind === 'storm')
       for (let i = 0; i < 14; i++) this.fx.spark(x, y, z, rand(-40, 40), rand(-40, 40), rand(-40, 40), rand(0.08, 0.2), 0.1, r, g, b, 0, 8);
     else this.fx.shock(x, y, z, 4, 0.2, r, g, b, false);
@@ -4342,7 +4536,6 @@ export class GameManager {
       }
       if (b.well > 0) {
         if (b.kind === 'sun') this.shine(b, dt);
-        else if (b.kind === 'rift') this.broken(b, dt);
         else this.drag(b, dt);
         continue;
       }
@@ -4365,16 +4558,7 @@ export class GameManager {
             hit = true;
             break;
           }
-      if (hit && b.kind === 'rift') {
-        b.well = CFG.riftTime;
-        this.audio.riven(x, z, b.well);
-        if (this.bay.wild) {
-          this.audio.call(x, z);
-          this.bay.hunt(b, this.camera.position);
-        }
-        b.life = 9;
-        b.v.set(0, 0, 0);
-      } else if (hit && (b.kind === 'well' || b.kind === 'sun')) {
+      if (hit && (b.kind === 'well' || b.kind === 'sun')) {
         b.well = b.kind === 'sun' ? this.up('burn') : CFG.wellTime + CFG.wellLonger * b.n;
         b.life = 9;
         b.v.set(0, 0, 0);
@@ -4577,24 +4761,6 @@ export class GameManager {
     );
     if (b.well <= 0) this.explode(b);
   }
-  /** The Shard's bomb: the sky is in pieces round where it landed. Nothing inside gets away and no shot lives there. Then it
-      slams shut, dragging them all to the middle. */
-  broken(b: Bomb, dt: number) {
-    const R = this.up('gap') * wider(b.n);
-    b.well -= dt;
-    b.age += dt;
-    const shut = b.well < CFG.riftShut;
-    for (const c of this.targets) {
-      if (!c.alive || (c.kind !== 'drone' && !isFoe(c)) || c.kind === 'turret') continue;
-      const D = _v1.copy(c.pos).sub(b.p).length();
-      if (D > R) continue;
-      if (isFoe(c)) c.vel.multiplyScalar(Math.exp(-14 * dt));
-      if (D > R * 0.8) c.pos.addScaledVector(_v1, (R * 0.8) / D - 1);
-      else if (shut) c.pos.addScaledVector(_v1, Math.exp(-7 * dt) - 1);
-    }
-    for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && o.p.distanceTo(b.p) < R) this.drones.fizz(o);
-    if (b.well <= 0) this.explode(b);
-  }
   /** The Orrery's little sun: burns everything close to it until it goes out with a bang. */
   shine(b: Bomb, dt: number) {
     const R = 21 * wider(b.n),
@@ -4667,7 +4833,7 @@ export class GameManager {
   explode(b: Bomb) {
     this.bay.douse(b, true);
     const big = wider(b.n),
-      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'rift' ? (1.28 * this.up('gap')) / CFG.bombBlast : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
+      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
@@ -4786,7 +4952,7 @@ export class GameManager {
     }
     if (c.kind === 'sand') {
       this.hud.mark('kill');
-      return this.sand!.strike(c, (full ? 14 : 7) * harder(n), this);
+      return this.sandHit(c, (full ? 14 : 7) * harder(n));
     }
     if (c.kind === 'seal') {
       this.hud.mark('kill');
@@ -4848,24 +5014,9 @@ export class GameManager {
     this.earn(100);
   }
   stepBolts(dt: number) {
-    let out = 0;
     for (const b of this.bolts.pool.items) {
       if (b.life <= 0) continue;
       b.life -= dt;
-      const piece = b.gun === 'piece';
-      if (piece) {
-        out++;
-        if (b.back) {
-          // back to the ship, through anything, and faster than the ship can run from it
-          const far = _v1.copy(this.skiff.pos).sub(b.p).length();
-          if (far < 5 || b.life <= 0) {
-            b.life = 0;
-            this.audio.caught();
-            continue;
-          }
-          b.v.lerp(_v1.multiplyScalar((CFG.pieceHome + this.skiff.speed) / far), 1 - Math.exp(-(9 + (3 - b.life) * 14) * dt));
-        } else if (b.life <= 0) this.homeward(b, null);
-      }
       if (b.t && b.t.alive) {
         const sp = b.v.length();
         _v1.copy(b.t.pos);
@@ -4883,50 +5034,35 @@ export class GameManager {
         uz = b.v.z / L,
         seg = L * dt;
       for (const c of this.targets) {
-        if (!c.alive || b.last === c) continue;
+        if (!c.alive) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),
           dx = ax + ux * t - c.pos.x,
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
           dz = az + uz * t - c.pos.z;
         if (dx * dx + dy * dy + dz * dz < reachOf(c)) {
-          if (!piece) b.life = 0;
-          if (!b.back && !b.last) this.hits++;
+          b.life = 0;
+          this.hits++;
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
-          if (piece) {
-            // it goes right through, and turns round once it has cut all it can
-            b.last = c;
-            _from.set(ax + ux * t, ay + uy * t, az + uz * t);
-            if (b.look === 'kit') {
-              this.audio.nip(c.pos.x, c.pos.z);
-              this.bay.foxfire.bite(_from, this.shotDir, clamp(Math.sqrt(reachOf(c)) * 1.15, 3, 5.5), b.roll % TAU < Math.PI ? [0.15, 1.5, 2.2] : [2.2, 0.25, 1.3]);
-              for (let i = 0; i < 7; i++) this.fx.spark(_from.x, _from.y, _from.z, ux * 10 + rand(-16, 16), rand(-6, 16), uz * 10 + rand(-16, 16), rand(0.3, 0.7), rand(0.12, 0.26), i % 2 ? 2.2 : 0.3, i % 2 ? 0.4 : 1.7, 2.2, -2, 2);
-            } else {
-              this.audio.cut(c.pos.x, c.pos.z);
-              this.bay.salvo.cleave(_from, 2.2, 2, 0.17);
-            }
-            if (!b.back && --b.cuts <= 0) this.homeward(b, c);
-          }
           if (this.skiff.st.gun === 'sting') this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
           break;
         }
       }
-      if (b.life <= 0 || b.back) continue;
-      const spent = () => (piece ? this.homeward(b, null) : void (b.life = 0));
+      if (b.life <= 0) continue;
       for (const q of this.bay.barrels)
         if (q.alive && q.p.distanceToSquared(b.p) < 4.5) {
           this.bay.light(q, 0.03);
-          spent();
+          b.life = 0;
           break;
         }
       for (const h of this.bay.shells)
-        if (b.life > 0 && !b.back && h.hp > 0 && h.p.distanceToSquared(b.p) < 11) {
+        if (b.life > 0 && h.hp > 0 && h.p.distanceToSquared(b.p) < 11) {
           this.chip(h, b.dmg);
-          spent();
+          b.life = 0;
         }
-      if (b.life <= 0 || b.back) continue;
+      if (b.life <= 0) continue;
       if (this.world.solid(b.p.x, b.p.y, b.p.z) || this.world.inGate(b.p.x, b.p.y, b.p.z) || this.home.blocks(b.p)) {
-        spent();
+        b.life = 0;
         this.fx.hit(b.p.x, b.p.y + 0.3, b.p.z, -ux * 0.3, -uz * 0.3);
         continue;
       }
@@ -4936,13 +5072,12 @@ export class GameManager {
           dx = ax + ux * t - c.x,
           dz = az + uz * t - c.z;
         if (dx * dx + dz * dz < c.r * c.r * 0.72) {
-          spent();
+          b.life = 0;
           this.fx.hit(ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz);
           break;
         }
       }
     }
-    this.skiff.flung = out;
   }
   contacts() {
     const s = this.skiff,
@@ -5233,7 +5368,7 @@ export class GameManager {
     const loose = this.keeper.phase === 'leaving';
     const peak = this.world.airways;
     if (peak && !this.sand?.on) {
-      if (this.keeper.leaving && this.keeper.pos.y > CFG.lavaY + 30) peak.release();
+      if (this.keeper.leaving) peak.release();
       peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : this.stage === 'home' ? DRAFT.low : DRAFT.top);
       this.world.chimneys?.update(dt, loose, s.pos);
       this.rig.still += dt;
@@ -5248,6 +5383,13 @@ export class GameManager {
         this.helm.glance.set(0, 0);
         this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + peak.nod * k, LOOK.down, LOOK.up);
         this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + peak.bend * k);
+        if (loose && !(this.helm.plane && this.helm.lever) && this.keeper.going(s.pos)) {
+          // it goes only once: the view comes round to it as gently, and never so far down that whoever flies on would meet the lava.
+          // Not while Plane has the ship under way, as it flies where the view goes
+          _aim.subVectors(this.keeper.pos, s.pos);
+          this.rig.yaw = this.inp.yaw = wrapAngle(this.rig.yaw + clamp(wrapAngle(Math.atan2(-_aim.x, -_aim.z) - this.rig.yaw) * 1.8, -1.3, 1.3) * k * dt);
+          this.rig.pitch = this.inp.pitch = this.rig.pitch + clamp(clamp(Math.atan2(_aim.y, Math.hypot(_aim.x, _aim.z)), -0.08, 0.6) - this.rig.pitch, -0.5, 0.5) * k * dt;
+        }
       }
       peak.nod = peak.bend = 0;
     }
@@ -5258,6 +5400,7 @@ export class GameManager {
       if (this.helm.plane) this.hunt(dt);
       if (s.st.gun === 'lance') this.charge(dt);
       else if (s.st.gun === 'sun') this.sear(dt);
+      else if (s.st.gun === 'cut') this.reach();
       else if (this.inp.fire) this.shoot();
       this.bomb();
     } else this.bay.salvo.beam.on = false;
@@ -5269,6 +5412,7 @@ export class GameManager {
     this.lava(dt, playing);
     this.water(dt);
     this.vapour(dt);
+    this.clouds(dt);
     s.flow = this.flowVis;
     if (playing && !s.dead && !this.below) this.ghost.record(this.elapsed);
     this.ghost.fly(this.elapsed, dt, this.camera.position, playing && !this.below);
@@ -5851,6 +5995,7 @@ export class GameManager {
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
     this.bolts.draw(this.acc);
+    this.cuts.update(sdt);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {
       this.winT += rdt;
@@ -5872,7 +6017,9 @@ export class GameManager {
     this.world.followRim(this.camera);
     this.world.dive(this.camera.position.y);
     this.world.wood?.follow(this.camera.position);
-    this.grade.uniforms.uVeil.value = Math.max(this.world.veil(this.camera.position), this.haze);
+    this.grade.uniforms.uVeil.value = this.haze;
+    this.mist.veil(sdt, this.world.cloudAt(this.camera.position), CALM ? 0 : this.skiff.speed);
+    (this.grade.uniforms.uMist.value as THREE.Vector2).copy(this.mist.lens);
     this.haze = Math.max(0, this.haze - rdt * 1.1);
     (this.grade.uniforms.uAir.value as THREE.Vector2).set(DEEP.value, HEAT.value);
     // the lens itself can go through the water

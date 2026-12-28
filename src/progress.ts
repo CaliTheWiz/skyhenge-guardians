@@ -7,14 +7,17 @@ import type { ChassisId, LevelId, SaveSlot } from './types';
 
 /** The ship a new save starts with, unless another may be chosen (see `starters`). */
 export const FIRST: ChassisId = 'interceptor';
-/** The levels in the order they open. Beating one wins its ship. A level goes in here once it can be played. One marked `aside` is
-    off the way through the worlds: it wins its ship like any other, but opens no portal and has none. */
-export const LEVELS: readonly { id: LevelId; wins: ChassisId; aside?: true }[] = [
-  { id: 'skyhenge', wins: 'phantom' },
+/** The levels in the order they open. Beating one wins its ship, but for the first, which wins the home. A level goes in here once it
+    can be played. One marked `aside` is off the way through the worlds: it wins its ship like any other, but opens no portal and has none. */
+export const LEVELS: readonly { id: LevelId; wins: ChassisId | null; aside?: true }[] = [
+  { id: 'skyhenge', wins: null },
+  { id: 'sandhenge', wins: 'dragonfly' },
   { id: 'foxwood', wins: 'shard', aside: true },
 ];
 /** The worlds, each of which opens the portal to the next. */
 export const WAY = LEVELS.filter(l => !l.aside);
+/** The level to beat for a ship, or null while its world is still to be built. */
+export const levelOf = (k: ChassisId): LevelId | null => LEVELS.find(l => l.wins === k)?.id ?? null;
 /** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
 export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
 
@@ -50,6 +53,8 @@ export interface Won {
   readonly all: boolean;
   /** The ship it was begun with. */
   readonly first: ChassisId;
+  /** The ships won so far. They stay won when a world is built later that wins them from then on. */
+  readonly had: readonly ChassisId[];
   readonly beaten: readonly LevelId[];
   /** The fastest full clear of each level, in seconds. A run that was continued has none. */
   readonly times: Times;
@@ -62,26 +67,33 @@ const keep = (n: SaveSlot, won: Won) => {
   held.set(n, won);
   save(keyOf('levels', n), won);
 };
+/** When Skyhenge was the only world, beating it won every ship on the way. */
+const early = (beaten: readonly LevelId[]) => (beaten.includes('skyhenge') ? CHASSIS_IDS.filter(k => !aside(k)) : []);
 const read = (n: SaveSlot): Won | null => {
   if (!canSave) return held.get(n) ?? null;
-  const d = load(keyOf('levels', n), null) as { all?: unknown; first?: unknown; beaten?: unknown; times?: unknown } | null;
+  const d = load(keyOf('levels', n), null) as { all?: unknown; crack?: unknown; first?: unknown; had?: unknown; beaten?: unknown; times?: unknown } | null;
   if (typeof d !== 'object' || d === null) return null;
-  const { beaten } = d,
+  const beaten = LEVELS.map(l => l.id).filter(id => Array.isArray(d.beaten) && d.beaten.includes(id)),
+    { had } = d,
     t = (typeof d.times === 'object' && d.times !== null ? d.times : {}) as Record<string, unknown>,
     times: Times = {};
   for (const { id } of LEVELS) {
     const v = t[id];
     if (isTime(v)) times[id] = v;
   }
-  return { all: d.all === true, crack: (d as { crack?: unknown }).crack === true, first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST, beaten: LEVELS.map(l => l.id).filter(id => Array.isArray(beaten) && beaten.includes(id)), times };
+  return {
+    all: d.all === true,
+    crack: d.crack === true,
+    first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST,
+    had: Array.isArray(had) ? CHASSIS_IDS.filter(k => had.includes(k)) : early(beaten), // without a list it was last kept by a game with one world
+    beaten,
+    times,
+  };
 };
 /** What a save has won, whether or not it has been opened since levels were first counted. */
-export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
-/** The build that is only the desert, to try it out: every ship can be flown there. */
-export const TRIAL = import.meta.env.MODE === 'sand';
-/** Whether a save with this in it can fly a ship. A ship is only held back while there is a level to win it in: until the
-    others are built, theirs come along with the first. */
-const opens = (w: Won, k: ChassisId) => TRIAL || (w.all && !aside(k)) || k === w.first || w.beaten.includes(LEVELS.find(l => l.wins === k)?.id ?? 'skyhenge');
+export const wonIn = (n: SaveSlot): Won => read(n) ?? { all: inUse(n), first: FIRST, had: [], beaten: has(keyOf('best', n)) || earned(n).length ? ['skyhenge'] : [], times: oldTime(n) };
+/** Whether a save with this in it can fly a ship. */
+const opens = (w: Won, k: ChassisId) => (w.all && !aside(k)) || k === w.first || w.had.includes(k) || LEVELS.some(l => l.wins === k && w.beaten.includes(l.id));
 /** The ships a save can fly. */
 export const shipsIn = (n: SaveSlot): readonly ChassisId[] => {
   const w = wonIn(n);
@@ -95,7 +107,6 @@ const complete = (n: SaveSlot) => {
 /** The ships a new save may start with: the Arrow, or once one save on this device has everything, any that such a save can fly. */
 export const starters = (): readonly ChassisId[] => {
   const full = SLOTS.filter(complete);
-  if (TRIAL) return CHASSIS_IDS;
   return CHASSIS_IDS.filter(k => k === FIRST || full.some(n => opens(wonIn(n), k)));
 };
 /** Whether new games would be back to one ship without this save. */
@@ -127,7 +138,7 @@ export const beginSave = (n: SaveSlot, ship: ChassisId = FIRST) => {
     } catch {
       /* storage blocked: there is nothing to remove */
     }
-  keep(n, { all: false, first, beaten: [], times: {} });
+  keep(n, { all: false, first, had: [], beaten: [], times: {} });
   keepShip(first);
 };
 
@@ -161,6 +172,10 @@ export class Progress {
   time(id: LevelId) {
     return this.won.times[id] ?? null;
   }
+  /** Every ship that can be flown. */
+  get ships(): readonly ChassisId[] {
+    return CHASSIS_IDS.filter(k => this.has(k));
+  }
   /** Whether this ship can be flown. */
   has(k: ChassisId) {
     return opens(this.won, k);
@@ -172,6 +187,7 @@ export class Progress {
       was = this.time(id),
       best = time !== null && (was === null || time < was) ? { [id]: +time.toFixed(2) } : {};
     this.won = { ...won, beaten: first ? [...won.beaten, id] : won.beaten, times: { ...won.times, ...best } };
+    this.won = { ...this.won, had: this.ships };
     keep(this.slot, this.won);
     return first;
   }

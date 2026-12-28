@@ -149,7 +149,13 @@ export class PlayerSkiff {
   roll = 0;
   pitch = 0;
   g = 0;
+  /** How far up it is pointed: always exactly as far as you look, or as the Plane controls fly. */
   nose = 0;
+  /** How fast that is changing, in radians a second and smoothed, and what it was a frame ago. */
+  private nod = 0;
+  private nodded = 0;
+  /** What the thrust and the ground under it add to that. */
+  private squat = 0;
   slope = 0;
   /** Velocity along the view, across it (right is positive) and up from it, plus the plain total. */
   fwd = 0;
@@ -583,7 +589,7 @@ export class PlayerSkiff {
     this.yaw = yaw;
     this.yawRate = 0;
     this.steer = 0;
-    this.roll = this.pitch = 0;
+    this.roll = this.pitch = this.nod = this.nodded = this.squat = 0;
     this.vel.set(0, 0, 0);
     this.g = this.world.ground(x, z, under);
     this.lift = 0;
@@ -1088,7 +1094,7 @@ export class PlayerSkiff {
     // the hull swings round to follow the view
     this.yawRate = clamp(wrapAngle(yaw - this.yaw) * 13, -9, 9);
     this.yaw += this.yawRate * dt;
-    this.nose = damp(this.nose, inp.pitch * 0.85, 12, dt);
+    this.nose = inp.pitch;
     p.x += v.x * dt;
     p.z += v.z * dt;
     const own = w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null;
@@ -1339,7 +1345,14 @@ export class PlayerSkiff {
       8,
       dt,
     );
-    this.pitch = damp(this.pitch, clamp(this.accel * 0.0062, -0.24, 0.22) + this.slope * 0.6 + this.nose, 9, dt);
+    // the nose goes past the view, the way it is being turned and a little for as long as it climbs or dives. The view tips with
+    // it, so a hull that only followed would seem to tip the other way
+    if (dt) this.nod = damp(this.nod, (this.nose - this.nodded) / dt, 10, dt);
+    this.nodded = this.nose;
+    const nodding = Math.abs(this.nod);
+    // thrust throws the nose about too, and turning the view makes thrust: that must not hide which way it is going
+    this.squat = damp(this.squat, (clamp(this.accel * 0.0062, -0.24, 0.22) + this.slope * 0.6) * (1 - smooth(0.05, 0.4, nodding)) * (1 - 0.6 * Math.abs(Math.sin(this.nose))), 9 + Math.min(9, nodding * 12), dt);
+    this.pitch = this.nose + FLIGHT.lead * Math.tanh(this.nod * FLIGHT.leadBy) + FLIGHT.poise * Math.sin(this.nose) + this.squat;
     this.boostVis = damp(this.boostVis, this.boosting ? 1 : this.burst > 0 ? 0.8 + this.burstPow * 0.5 : 0, 9, dt);
     this.driftVis = damp(this.driftVis, this.drift ? 1 : 0, 8, dt);
     this.recoil = damp(this.recoil, 0, 16, dt);

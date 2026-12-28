@@ -509,7 +509,7 @@ export class Cave {
       const ahead = this.at(at + 14),
         off = wrapAngle(ahead.yaw - k.yaw);
       if (Math.abs(off) < 1.7) k.veer += clamp(off * 2.4, -1.5, 1.5) * on * dt;
-      this.nod += clamp((Math.atan(ahead.slope) * 0.9 - k.nose) * 1.4, -0.7, 0.7) * on * dt;
+      this.nod += clamp((Math.atan(ahead.slope) * 0.9 - k.nose * 0.85) * 1.4, -0.7, 0.7) * on * dt;
     }
     if (on === 1 && go > 16) this.bumpT = 0.12;
     this.s = at;

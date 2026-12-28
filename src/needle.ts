@@ -187,7 +187,7 @@ export function needleCraft(mats: HullMaterials): Hull {
     spindle.rotation.y += m.dt * (1.5 + m.pace * 4 + m.boost * 14);
     for (const w of wings) {
       const lean = m.steer * w.k;
-      w.g.rotation.set(m.rise * -0.05, w.k * -(m.boost * 0.28 + m.pace * 0.05), w.k * (0.03 + Math.sin(m.t * 1.6) * 0.012 + lean * 0.1 - m.rise * 0.05));
+      w.g.rotation.set(m.rise * 0.05, w.k * -(m.boost * 0.28 + m.pace * 0.05), w.k * (0.03 + Math.sin(m.t * 1.6) * 0.012 + lean * 0.1 - m.rise * 0.05));
     }
   });
 }
@@ -264,6 +264,6 @@ export function needleRelic(mats: HullMaterials): Hull {
     head.rotation.set(-tip * 0.85 + Math.sin(m.t * 0.9) * 0.02, m.steer * -0.3 - m.turn * 0.05, 0); // the head stays level, as a bird's does
     // the hand follows a third of a beat behind the arm, and the leading edge dips on the way down and lifts on the way up
     for (const g of wings) g.set(0.22 + Math.sin(w) * 0.62, Math.sin(w - 1.1) * 0.42, pace * 0.3, Math.cos(w) * 0.32);
-    tail(0.2 - pace * 0.09 + Math.abs(m.steer) * 0.07 + m.drift * 0.07, 0.12 + (1 - pace) * 0.25 - m.rise * 0.2, m.steer * 0.3);
+    tail(0.2 - pace * 0.09 + Math.abs(m.steer) * 0.07 + m.drift * 0.07, 0.12 + (1 - pace) * 0.25 + m.rise * 0.1, m.steer * 0.3);
   });
 }

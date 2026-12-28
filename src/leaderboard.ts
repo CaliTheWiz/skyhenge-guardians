@@ -50,7 +50,7 @@ const tidy = (row: Partial<StoredRun>): LeaderboardEntry => {
 
 /** The parts of the leaderboard. */
 export type BoardId = 'game' | LegId;
-const PARTS: readonly { readonly id: BoardId; readonly name: string }[] = [{ id: 'game', name: 'Full game' }, ...LEGS];
+const PARTS: readonly { readonly id: BoardId; readonly name: string; readonly tab?: string }[] = [{ id: 'game', name: 'Skyhenge' }, ...LEGS];
 export interface Ranked {
   readonly run: LeaderboardEntry;
   readonly time: number;
@@ -89,7 +89,7 @@ export class LeaderboardService {
         return !seen.has(who) && seen.add(who);
       });
   }
-  /** The part of the board a run counts for first: the whole game if it was finished, or else the leg it got through. */
+  /** The part of the board a run counts for first: all of Skyhenge if it was finished, or else the leg it got through. */
   partOf(run: RunResult): BoardId | null {
     return run.time !== null ? 'game' : (LEGS.find(l => run.legs[l.id])?.id ?? null);
   }
@@ -185,7 +185,7 @@ const make = (tag: string, text = '', cls = '') => {
   e.className = cls;
   return e;
 };
-/** Draws the leaderboard into `box`: a list for the whole game and one for each leg. Where there is room they stand one above
+/** Draws the leaderboard into `box`: a list for all of Skyhenge, one for each half of it and one for every other world. Where there is room they stand one above
     the other; where there isn't, a row of tabs shows one at a time. style.css decides which. */
 export class BoardPanel {
   private readonly tabs: readonly HTMLElement[];
@@ -198,8 +198,8 @@ export class BoardPanel {
     const row = make('div', '', 'tabs');
     row.setAttribute('role', 'tablist');
     row.setAttribute('aria-label', 'Leaderboard');
-    this.tabs = PARTS.map(({ id, name }) => {
-      const t = make('button', name);
+    this.tabs = PARTS.map(({ id, name, tab }) => {
+      const t = make('button', tab ?? name);
       t.dataset.k = id;
       t.setAttribute('role', 'tab');
       t.onclick = () => this.show(id);

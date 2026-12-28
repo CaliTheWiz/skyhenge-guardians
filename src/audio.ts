@@ -704,6 +704,37 @@ export class AudioEngine {
     this.tone('sawtooth', 58, 44, D, 0.2, { attack: 0.08, wet: 0.4 });
     this.tone('square', 87.5, 60, D * 0.8, 0.08, { attack: 0.1, wet: 0.4 });
   }
+  /** Its breath swung from side to side: the same fire, but with a howl in it that slides past you. */
+  sweep(D: number, side: number) {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 420, 1500, D * 0.55, 0.5, 1.6, 0.4, side * 0.8);
+    this.hiss('bandpass', 1500, 380, D * 0.55, 0.5, 1.6, 0.4, side * -0.8, D * 0.45);
+    this.hiss('lowpass', 1900, 500, D, 0.35, 0.7, 0.4);
+    this.tone('sawtooth', 74, 49, D, 0.16, { attack: 0.12, wet: 0.5 });
+  }
+  /** Coming at you under the lava: a rumble that climbs until it breaks through. */
+  rush(D: number) {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 26, 74, D, 0.3, { attack: D * 0.85, wet: 0.3 });
+    this.hiss('lowpass', 120, 900, D, 0.3, 1.2, 0.2);
+    for (let i = 0; i < 9; i++) this.tone('triangle', 62 + i * 7, 40, 0.13, 0.08 + i * 0.028, { at: (D * (1 - (1 - i / 9) ** 1.6)) });
+  }
+  /** Its whole weight dropped on the lava, and the wave that rolls away from it. */
+  surf(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 62, 19, 1.3, 1 * vol, { attack: 0.002, pan: pan * 0.4 });
+    this.hiss('lowpass', 700, 90, 0.7, 0.8 * vol, 0.7, wet, pan);
+    this.hiss('bandpass', 180, 620, 2.6, 0.5 * vol, 0.6, wet, pan * 0.5, 0.25);
+    this.hiss('highpass', 3400, 1700, 2.4, 0.12 * vol, 0.7, wet, 0, 0.5);
+  }
+  /** Held fast by the lava setting round it: it groans, and the crust creaks and snaps. */
+  stuck() {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 88, 52, 0.8, 0.2, { attack: 0.2, wet: 0.6 });
+    this.tone('square', 131, 70, 0.7, 0.05, { attack: 0.25, wet: 0.6 });
+    for (let i = 0; i < 5; i++) this.hiss('bandpass', rand(700, 2100), rand(300, 600), 0.06, 0.3, 5, 0.3, rand(-0.4, 0.4), rand(0.1, 0.8));
+  }
   /** A gob of lava coughed up into the air: a wet thump. */
   hurl() {
     if (!this.ctx) return;
@@ -780,7 +811,7 @@ export class AudioEngine {
       // a bow drawn and let go
       v.tone('triangle', 196, 392, 0.16, 0.22, { attack: 0.02 });
       v.hiss('bandpass', 2600, 700, 0.12, 0.3, 3, 0.2);
-    } else if (kind === 'rift') {
+    } else if (kind === 'split') {
       // a stone lobbed: a soft push of air with one low knock in it
       v.tone('sine', 140, 60, 0.3, 0.36, { attack: 0.006 });
       v.tone('sine', 392, 294, 0.16, 0.09, { attack: 0.008, wet: 0.3 });
@@ -808,15 +839,13 @@ export class AudioEngine {
     this.tone('sine', 110, 34, 0.3, 0.6 * vol, { attack: 0.002, pan });
     this.hiss('bandpass', 1900, 500, 0.1, 0.45 * vol, 0.8, wet, pan);
   }
-  /** The Shard throws a piece of itself: a soft wooden pluck, never the same note twice running, so that a long burst of them is
-      a loose little tune and not a rattle. */
-  piece() {
+  /** The Shard's shot: a page turned, close to your ear. There are eleven a second, so it has no note and no edge to it, and no two are
+      quite alike. */
+  cutAir() {
     if (!this.ctx) return;
-    this.note = (this.note + 1 + Math.floor(rand(3))) % 5;
-    const f = [294, 349, 392, 440, 523][this.note];
-    this.tone('sine', f * 1.02, f, 0.14, 0.12, { attack: 0.004, wet: 0.15 });
-    this.tone('triangle', f * 0.5, f * 0.47, 0.07, 0.07, { attack: 0.003 });
-    this.hiss('bandpass', 700, 1000, 0.08, 0.045, 1);
+    const k = rand(0.75, 1.3);
+    this.hiss('bandpass', 1300 * k, 520 * k, 0.055, 0.075, 0.9, 0.05);
+    if (Math.random() < 0.5) this.tone('sine', 190 * k, 110, 0.05, 0.05, { attack: 0.004 });
   }
   private note = 0;
   /** Two foxes of light let go: a breath of flame, with the same loose tune in it as the Shard's pieces but softer. */
@@ -836,20 +865,6 @@ export class AudioEngine {
     this.tone('triangle', 420 * k, 150, 0.07, 0.2 * vol, { attack: 0.002, pan });
     this.tone('sine', 150 * k, 62, 0.14, 0.24 * vol, { attack: 0.003, pan });
     this.hiss('bandpass', 1700 * k, 700, 0.05, 0.1 * vol, 1, wet, pan);
-  }
-  /** The great fox is on its way: a howl from far up that falls as it comes. */
-  call(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    this.tone('sine', 392, 740, 0.34, 0.14 * vol, { attack: 0.08, wet: wet + 0.4, pan });
-    this.tone('sine', 740, 330, 0.62, 0.17 * vol, { attack: 0.05, at: 0.3, wet: wet + 0.4, pan });
-    this.tone('triangle', 743, 332, 0.6, 0.05 * vol, { attack: 0.05, at: 0.31, wet: wet + 0.4, pan });
-    this.hiss('bandpass', 300, 1500, 0.6, 0.16 * vol, 1, wet, pan, 0.4);
-  }
-  /** It comes home: the same note as it went out on, an octave up and barely there. */
-  caught() {
-    if (!this.ctx) return;
-    this.tone('sine', [588, 698, 784, 880, 1046][this.note], 600, 0.05, 0.028, { attack: 0.004 });
   }
   /** It cuts through something: a dull chop. */
   cut(x: number, z: number) {
@@ -938,7 +953,7 @@ export class AudioEngine {
       v.tone('square', 220, 36, 0.4, 0.16 * vol, { pan });
       v.hiss('lowpass', 2600, 45, 1.7, 0.85 * vol, 0.7, wet, pan);
       for (let i = 0; i < 6; i++) v.tone('triangle', rand(140, 320), rand(50, 90), 0.12, 0.14 * vol, { at: rand(0.3, 1.3), pan });
-    } else if (kind === 'rift') {
+    } else if (kind === 'split') {
       // a great door shut: one deep blow, then its echo in steps, each further off
       v.tone('sine', 88, 27, 0.95, 0.85 * vol, { attack: 0.003, pan: pan * 0.3 });
       v.hiss('lowpass', 1700, 120, 0.45, 0.5 * vol, 0.7, wet, pan);
@@ -1307,6 +1322,12 @@ export class AudioEngine {
       const f = rand(900, 2300);
       this.tone('sine', f, f * 1.7, 0.05, 0.035, { at: rand(0.3, 1.1), pan: rand(-0.6, 0.6), wet: 0.4 });
     }
+  }
+  /** Into the clouds: one soft breath of air that swells and is gone, with nothing hard in it. */
+  cloud() {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 420, 1500, 0.32, 0.1, 0.5, 0.3);
+    this.hiss('lowpass', 1500, 260, 0.9, 0.2, 0.5, 0.45, 0, 0.12);
   }
   /** Through a plume. Steam is a breathy rush that opens out; smoke is a low, muffled one. */
   vapour(smoke: boolean) {

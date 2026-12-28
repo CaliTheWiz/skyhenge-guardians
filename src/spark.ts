@@ -172,7 +172,7 @@ export function sparkCraft(mats: HullMaterials): Hull {
     for (const v of vanes) {
       const lean = m.steer * v.k;
       v.g.rotation.set(
-        -m.rise * 0.12,
+        m.rise * 0.12,
         v.k * -(m.boost * 0.34 + m.pace * 0.06) + m.drift * v.h * 0.1,
         v.k * v.h * (open + Math.sin(m.t * 1.5 + v.h) * 0.015 + v.h * lean * 0.14),
       );

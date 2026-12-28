@@ -45,7 +45,7 @@ const tools = page =>
 export default async ({ browser, url }) => {
   await Promise.all([
     (async () => {
-      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5 });
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true });
       await tools(page);
       const race = await page.evaluate(() => {
         const s = game.goSand(true) ?? game.sand,
@@ -181,7 +181,7 @@ export default async ({ browser, url }) => {
       await context.close();
     })(),
     (async () => {
-      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5 });
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true });
       await tools(page);
       const fight = await page.evaluate(() => {
         den();
@@ -315,7 +315,7 @@ export default async ({ browser, url }) => {
       await context.close();
       // what is on the screen in the fight, on a phone
       for (const [name, w, h] of [['sideways', 844, 390], ['upright', 390, 844]]) {
-        const { page, context, errors } = await openGame(browser, url, { w, h, phone: true, seed: 5 });
+        const { page, context, errors } = await openGame(browser, url, { w, h, phone: true, seed: 5, desert: true });
         await tools(page);
         await page.evaluate(() => {
           den();

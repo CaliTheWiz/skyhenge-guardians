@@ -11,14 +11,15 @@ export const BOARD = {
 /** Times to beat, on every list of the leaderboard. Gold and Silver are the ones their medals ask for (`MEDALS`), so the board
     and the end screen agree. */
 export const TARGETS: readonly { readonly id: 'gold' | 'silver' | 'bronze'; readonly name: string; readonly time: number; readonly legs: Readonly<Record<LegId, number>> }[] = [
-  { id: 'gold', name: 'Gold', time: 260, legs: { canyon: 120, islands: 140 } },
-  { id: 'silver', name: 'Silver', time: 380, legs: { canyon: 175, islands: 205 } },
-  { id: 'bronze', name: 'Bronze', time: 480, legs: { canyon: 220, islands: 260 } },
+  { id: 'gold', name: 'Gold', time: 260, legs: { canyon: 120, islands: 140, sandhenge: 270 } },
+  { id: 'silver', name: 'Silver', time: 380, legs: { canyon: 175, islands: 205, sandhenge: 360 } },
+  { id: 'bronze', name: 'Bronze', time: 480, legs: { canyon: 220, islands: 260, sandhenge: 480 } },
 ];
-/** The parts of the game that have a leaderboard of their own, after the one for all of it. */
-export const LEGS: readonly { readonly id: LegId; readonly name: string }[] = [
-  { id: 'canyon', name: 'Lava canyon' },
-  { id: 'islands', name: 'Sky islands' },
+/** The parts of the game that have a leaderboard of their own, after the one for all of Skyhenge. `tab` is a shorter name for where they stand side by side. */
+export const LEGS: readonly { readonly id: LegId; readonly name: string; readonly tab?: string }[] = [
+  { id: 'canyon', name: 'Lava canyon', tab: 'Canyon' },
+  { id: 'islands', name: 'Sky islands', tab: 'Islands' },
+  { id: 'sandhenge', name: 'Sandhenge' },
 ];
 
 /** Phone and tablet controls. */
@@ -55,6 +56,11 @@ export const PAD = {
 /** How each ship answers the left stick. The thumbs never move; only the answer changes. Top speeds and how quickly each
     gets there are in CHASSIS_CONFIGS. */
 export const FLIGHT = {
+  // every ship: how far its nose goes past the view while that tips up or down, in radians, how soon it gets there, and how
+  // much of that stays through a steady climb or dive
+  lead: 0.3,
+  leadBy: 0.75,
+  poise: 0.22,
   // Kestrel, a jet: sideways banks into a turn, back brakes, and it never slides sideways or backs up
   bank: 1.9, // radians a second the view turns with the stick right over
   bankBoost: 0.8, // share of that while boosting: wider turns at speed
@@ -266,8 +272,10 @@ export const CFG = {
   slingTime: 0.42, // seconds the Needle whirls, catching shots, before it lets them all go
   slingLine: 6.5, // how long its two lines are
   // the Shard
-  pieceHome: 200, // how fast a piece it threw flies back to it
-  pieces: 8, // how many it can be seen to be missing at once
+  cutRange: 130, // how far off its gun finds something to aim at
+  cutOut: 60, // where a shot at nothing opens
+  cutWide: 5, // how close to what is aimed at a thing has to be to be cut as well
+  pieces: 8, // how many of its pieces are seen to be missing while it is out
   swirlReach: 10, // how far round it the storm of its own pieces cuts...
   swirlDmg: 4, // ...and what it does
   snapFrom: 0.4, // how far apart it must have come before shutting is a blow
@@ -275,9 +283,9 @@ export const CFG = {
   snapDmg: [3, 6], // and what it does, the same way
   snapPlunge: 1.6, // both, this many times over at the end of a plunge
   slim: 0.9, // metres a shot must come within to hit it fully apart, against 1.9 whole
-  riftTime: 1.05, // seconds the sky stays broken...
-  riftShut: 0.16, // ...the last of them slamming shut
-  riftWide: 15, // how far from the middle it reaches
+  splitFar: 150, // how far ahead its bomb cuts...
+  splitWide: 0.42, // ...how far round to either side, as a cosine...
+  splitTall: 9, // ...and how far above and below the line
   missiles: 8,
   missilesMore: 4, // seekers added by each charge
   // enemies that crystals call up
@@ -374,8 +382,8 @@ export const CAMERA = {
 
 /** What players call the two bosses. In the code and its comments they are still the Gatekeeper (`keeper`) and the Aether
     Warden (`warden`), the names they were built under. */
-export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan' } as const;
-/** The same two in short. */
+export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Void Scorpion' } as const;
+/** The first two in short. */
 export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 
 /** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
@@ -704,8 +712,8 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tip: ['Shard: hold one way to fall faster. Let go near enemies to snap shut', 'Shard: hold a key to fall faster. Let go near enemies to snap shut'],
     bars: [0.9, 0.38, 0.75],
     kit: [
-      ['Loose pieces', 'Throws two pieces of itself that cut through enemies and fly back'],
-      ['Shatter', 'Breaks the air open and holds what is inside until it slams shut'],
+      ['Broken air', 'Cuts that open right on what you aim at, through walls and past plates'],
+      ['Split', 'One cut across the whole sky ahead that hits everything along it'],
       ['Fly apart', 'Bursts into a storm of pieces that cuts what is near and sends shots back'],
       ['Plunge', 'Falls at the crosshair faster and faster, and snaps shut twice as hard'],
     ],
@@ -724,14 +732,14 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     driftGrip: 6,
     hull: 85,
     cell: 1.3,
-    gun: 'piece',
-    fireGap: 0.34,
-    overGap: 0.2,
-    reach: 0.6,
-    dmg: 1.65,
+    gun: 'cut',
+    fireGap: 0.09,
+    overGap: 0.055,
+    reach: 0,
+    dmg: 1.1,
     bolt: [1, 1],
-    bomb: 'rift',
-    bombName: 'Shatter',
+    bomb: 'split',
+    bombName: 'Split',
     bombCool: 14.5,
     trick: 'swirl',
     trickName: 'Fly apart',

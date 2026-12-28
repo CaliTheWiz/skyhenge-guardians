@@ -1,4 +1,4 @@
-/* The race over the desert, which only its own build opens so far: that it can be flown from the start to the gate with one thumb,
+/* The race over the desert: that it can be flown from the start to the gate with one thumb,
    with keys and with a controller, that every ship fits through it, that both shortcuts lead somewhere, that a roll goes through an
    opening, that there is room on every side with something hidden behind the start, that the crystals past the finish can be broken, that
    what is in it does what it should, and that nothing of the desert is left behind afterwards. */
@@ -56,7 +56,7 @@ export default async ({ browser, url }) => {
         ['sideways', 844, 390, 92, 298],
         ['upright', 390, 844, 84, 712],
       ]) {
-        const { page, context, errors } = await openGame(browser, url, { w, h, phone: true, seed: 5 }),
+        const { page, context, errors } = await openGame(browser, url, { w, h, phone: true, seed: 5, desert: true }),
           t = await fingers(page);
         let down = false;
         await race(page, `left thumb only, ${name}`, async lean => {
@@ -69,7 +69,7 @@ export default async ({ browser, url }) => {
       }
     })(),
     (async () => {
-      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5 }),
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true }),
         held = {},
         key = async (k, on) => {
           if (!!held[k] === on) return;
@@ -327,19 +327,19 @@ export default async ({ browser, url }) => {
       // back to the rest of the game
       const after = await page.evaluate(() => {
         const shown = () => game.world.outside.filter(o => o.visible).length,
-          kept = !game.shop.runes && !game.score && !localStorage.getItem('skyhenge-run');
+          kept = !localStorage.getItem('skyhenge-run');
         game.start();
         game.draw();
         const w = game.world;
         return { kept, on: game.sand.on, sky: w.fog.color.r, lid: w.lid, shown: shown(), marks: game.targets.filter(c => c.kind === 'sand' && c.alive).length, ease: game.skiff.ease, edge: game.skiff.edgeTo };
       });
-      check(after.kept, 'the desert pays nothing and saves nothing');
+      check(after.kept, 'the desert keeps no place in a run');
       check(!after.on && after.sky === 0 && after.shown > 20 && !after.marks, `Skyhenge is as it was afterwards ${JSON.stringify(after)}`);
       check(!errors.length, `no errors ${errors.slice(0, 2)}`);
       await context.close();
     })(),
     (async () => {
-      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5 });
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true });
       await page.evaluate(() => {
         game.draw = () => {};
         // full ahead, whatever keys the game thinks are down

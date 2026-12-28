@@ -47,8 +47,8 @@ export const UPGRADES = {
     line: { name: 'Long lines', line: 'The Sling catches shots further out', ...counted([CFG.slingLine, 7.8, 9.2, 10.8], n => `${n} meters`) },
   },
   shard: {
-    cuts: { name: 'Sharper pieces', line: 'Each loose piece cuts through more enemies before it turns back', at: [1, 2, 3, 4], says: ['1 enemy', '2 enemies', '3 enemies', '4 enemies'] },
-    gap: { name: 'Wider break', line: 'The Shatter bomb breaks the air open wider', ...counted([CFG.riftWide, 17, 19, 22], n => `${n} meters`) },
+    cuts: { name: 'Wider cuts', line: 'Each shot also cuts what stands close to its target', ...counted([CFG.cutWide, 7, 9, 12], n => `within ${n} meters`) },
+    gap: { name: 'Taller split', line: 'The Split bomb reaches further above and below its line', ...counted([CFG.splitTall, 12, 15, 19], n => `${n} meters`) },
     slam: { name: 'Harder snap', line: 'Snapping shut hits enemies further away', at: [1, 1.2, 1.4, 1.7], says: ['Plain snap', '20% further', '40% further', '70% further'] },
   },
 } as const satisfies Record<ChassisId, Record<string, Upgrade>>;
@@ -74,7 +74,12 @@ export const PAY = {
   part: 4, // one of the Dragon's shackles
   freed: 20,
   titan: 40,
-} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan', number>>;
+  scorpion: 40,
+  rose: 4, // a crystal in the desert
+  shard: 2, // and one on the scorpion
+} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard', number>>;
+/** For coming in first, second or third in the desert race. */
+export const RACE_PAY = [20, 12, 6] as const;
 export const MEDAL_PAY: Readonly<Record<RankMedal, number>> = { BRONZE: 10, SILVER: 15, GOLD: 25, S_RANK: 40 };
 
 /** What a save has in runes, and what it has spent them on. */

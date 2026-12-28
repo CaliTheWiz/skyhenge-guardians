@@ -8,6 +8,8 @@ import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
 export const TIME = { value: 0 }; // simulation clock: freezes with the game
 export const ECL = { value: 0 }; // 0 golden hour, 1 eclipse
 export const DEEP = { value: 0 }; // 0 above the clouds, 1 in the canyon
+/** The gap a ship has torn in the clouds: a line from x, z to x, z, and how far from it the edge is. */
+export const CLOUD_CUT = { line: { value: new THREE.Vector4() }, r: { value: -9 } };
 export const HEAT = { value: 0 }; // how hot the air is at the lens: 0 just under the clouds, 1 over the lava
 export const GUST = { value: 0 }; // how hard the desert wind blows just now, 0 to 1
 export const RISE = { value: 0 }; // metres the canyon's ash and embers have climbed so far
@@ -408,6 +410,20 @@ export const skyMaterial = () =>
     `,
   });
 
+/** Leaves out the cloud in the gap a ship has torn, and says how close to its edge a point is. */
+const GL_CUT = `
+  uniform vec4 uCut;
+  uniform float uCutR;
+  float cutAt(vec2 q){
+    if(uCutR<=-2.1) return 0.;
+    vec2 s=uCut.zw-uCut.xy, o=q-uCut.xy;
+    float e=length(o-s*clamp(dot(o,s)/max(dot(s,s),.01),0.,1.))-uCutR;
+    if(e>6.) return 0.;
+    e+=(vn(q*.45+uTime*.5)-.5)*2.6+(vn(q*1.5-uTime*.4)-.5)*1.1+(vn(q*4.5+uTime*.3)-.5)*.5; // ragged, down to threads
+    if(e<0.) discard;
+    return smoothstep(3.4,0.,e);
+  }
+`;
 /* =====================================================================
    CLOUD SEA
    ===================================================================== */
@@ -459,6 +475,8 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
     s.uniforms.uIsl = { value: roots };
     s.uniforms.uWell = { value: wells };
     s.uniforms.uFoot = { value: feet };
+    s.uniforms.uCut = CLOUD_CUT.line;
+    s.uniforms.uCutR = CLOUD_CUT.r;
     s.vertexShader =
       `
         uniform float uTime;
@@ -508,6 +526,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
         ${GL_NOISE}
         ${wave}
         ${holes}
+        ${GL_CUT}
       ` +
       s.fragmentShader
         .replace(
@@ -515,7 +534,7 @@ export function cloudSeaMaterial(roots: THREE.Vector3[], wells: THREE.Vector3[],
           `
             float we = well(vW) + (vn(vW*.16+uTime*.12)-.5)*9. + (vn(vW*.6-uTime*.3)-.5)*3.;
             if (we < 0.) discard;
-            float torn = smoothstep(7.,0.,we);
+            float torn = max(smoothstep(7.,0.,we), cutAt(vW)*.8);
             float k = smoothstep(-5.,5.5,vH);
             diffuseColor.rgb = mix(vec3(.42,.36,.64), vec3(1.,.88,.82), k);
             float lap;
@@ -563,6 +582,8 @@ export function billowMaterial() {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.6 });
   mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uTime = TIME;
+    s.uniforms.uCut = CLOUD_CUT.line;
+    s.uniforms.uCutR = CLOUD_CUT.r;
     s.vertexShader =
       `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n` +
       s.vertexShader.replace(
@@ -585,11 +606,14 @@ export function billowMaterial() {
         `,
       );
     s.fragmentShader =
-      'varying float vK, vFar;\n' +
+      `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n${GL_CUT}\n` +
       s.fragmentShader
         .replace(
           '#include <color_fragment>',
-          `diffuseColor.rgb = mix(vec3(.55,.45,.68), vec3(1.,.93,.88), smoothstep(-.3,.75,vK));`,
+          `
+            diffuseColor.rgb = mix(vec3(.55,.45,.68), vec3(1.,.93,.88), smoothstep(-.3,.75,vK));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.97,.93), cutAt(vFogRay.xz+cameraPosition.xz));
+          `,
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -855,7 +879,21 @@ export const hologramMaterial = (uniforms: Uniforms, laid = false, colour = new 
 /* =====================================================================
    CANYON RIVERS AND WIND COLUMNS
    ===================================================================== */
-/** Molten rivers: dark crust plates drifting on a bright seam. */
+/** The lava itself at a place seen from above: dark crust plates drifting on a bright seam. `loose` is how far the crust is broken up: 0 as it
+    lies, 1 all of it molten, and below 0 it closes over. */
+export const GL_LAVA = /* glsl */ `
+  vec3 lavaAt(vec2 w, float loose, float ecl){
+    vec2 p=w*.045+vec2(uTime*.02,-uTime*.03);
+    vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
+    // mostly dark crust, broken by glowing channels: with lakes of it on screen, more than this drowns the ships in glare
+    float n=fbm(q*1.6)-loose, crust=smoothstep(.33,.49,n), seam=1.-smoothstep(0.,.05,abs(n-.37)),
+      crack=(1.-smoothstep(0.,.022,abs(fbm(q*3.1+4.)-.5)))*smoothstep(.62,.44,n);
+    vec3 hot=mix(vec3(1.75,.4,.05), vec3(3.1,1.35,.24), seam);
+    hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), ecl*.8);
+    return mix(hot, vec3(.13,.04,.045)+hot*(seam*.5+crack*.55), crust);
+  }
+`;
+/** Molten rivers. What the Dragon does to them is drawn over this, in surge.ts, out of the same lava. */
 export const lavaMaterial = () => {
   const m = new THREE.ShaderMaterial({
     fog: true,
@@ -876,15 +914,9 @@ export const lavaMaterial = () => {
       varying vec2 vW;
       ${GL_NOISE}
       #include <fog_pars_fragment>
+      ${GL_LAVA}
       void main(){
-        vec2 p=vW*.045+vec2(uTime*.02,-uTime*.03);
-        vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
-        // mostly dark crust, broken by glowing channels: with lakes of it on screen, more than this drowns the ships in glare
-        float n=fbm(q*1.6), crust=smoothstep(.33,.49,n), seam=1.-smoothstep(0.,.05,abs(n-.37)),
-          crack=(1.-smoothstep(0.,.022,abs(fbm(q*3.1+4.)-.5)))*smoothstep(.62,.44,n);
-        vec3 hot=mix(vec3(1.75,.4,.05), vec3(3.1,1.35,.24), seam);
-        hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), fogColor.r*.8);
-        gl_FragColor=vec4(mix(hot, vec3(.13,.04,.045)+hot*(seam*.5+crack*.55), crust), 1.);
+        gl_FragColor=vec4(lavaAt(vW,0.,fogColor.r), 1.);
       #include <fog_fragment>
       }
     `,
@@ -892,19 +924,39 @@ export const lavaMaterial = () => {
   m.uniforms.uTime = TIME;
   return m;
 };
-/** Rising air: threads winding up an open cylinder, brightest at the edges, with a pulse travelling upward. */
-export const draftMaterial = (blow: { value: number }) =>
+/** How rising air comes to its end: it opens out, sways, and tears into wisps that let go at different heights, so there is no edge
+    to see. `up` is 0 where it starts to come apart and 1 at the tip of the highest wisp, `a` the angle round it, `h` metres up. */
+export const GL_FRAY_SHAPE = /* glsl */ `
+  float opened(float up){ up=clamp(up,0.,1.2); return .95*up*up; }
+  vec2 swayed(float up, float h, float seed){ up=clamp(up,0.,1.2); return vec2(sin(uTime*.7+h*.031+seed*2.1),cos(uTime*.55+h*.027+seed*3.7))*.34*up*up; }
+`;
+export const GL_FRAY = /* glsl */ `
+  float frayed(float up, float a, float h){
+    vec2 q=vec2(cos(a),sin(a));
+    float n=vn(vec2(q.x*2.1+3.,h*.045-uTime*1.1+q.y*2.1))*.62+vn(vec2(q.x*5.+q.y*3.+11.,h*.13-uTime*2.3+q.y*4.))*.38;
+    float e=up*1.02-.34;
+    return smoothstep(e,e+.34,n)*smoothstep(1.,.55,up);
+  }
+`;
+/** Rising air: threads winding up an open cylinder, with a pulse travelling upward. `blow` is how bright it is, and `tip` how far up it
+    reaches, as a share of the whole. */
+export const draftMaterial = (blow: { value: number }, tip: { value: number }) =>
   new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { uTime: TIME, uEcl: ECL, uBlow: blow },
+    uniforms: { uTime: TIME, uEcl: ECL, uBlow: blow, uTip: tip },
     vertexShader: `
+      uniform float uTime,uTip;
       varying vec3 vW,vN,vV;
       varying float vK;
+      ${GL_FRAY_SHAPE}
       void main(){
-        vec4 w=instanceMatrix*vec4(position,1.);
+        vec3 q=position;
+        float up=(position.y-uTip*.64)/max(uTip*.36,.01), h=position.y*length(instanceMatrix[1].xyz);
+        q.xz=q.xz*(1.+opened(up))+swayed(up,h,instanceMatrix[3].x);
+        vec4 w=instanceMatrix*vec4(q,1.);
         vW=w.xyz;
         vK=position.y;
         vN=normalize(vec3(position.x,0.,position.z));
@@ -913,10 +965,11 @@ export const draftMaterial = (blow: { value: number }) =>
       }
     `,
     fragmentShader: `
-      uniform float uTime,uEcl,uBlow;
+      uniform float uTime,uEcl,uBlow,uTip;
       varying vec3 vW,vN,vV;
       varying float vK;
       ${GL_NOISE}
+      ${GL_FRAY}
       void main(){
         float d=length(vV), a=atan(vN.z,vN.x)/6.28318+.5;
         // Ribbons of wind winding up the column: so many round it, each with a comet or two climbing it at its own pace. They
@@ -936,8 +989,9 @@ export const draftMaterial = (blow: { value: number }) =>
         // from far off the ribbons on the near and far side would cross into a lattice, so only the near ones are drawn there
         float far=smoothstep(40.,110.,d);
         if(!gl_FrontFacing) k*=1.-far;
-        k=k*smoothstep(0.,.45,face)*(1.+far*.5)+face*face*mix(.035,.075,far);
-        k*=smoothstep(0.,.06,vK)*smoothstep(1.,.82,vK)*smoothstep(3.,16.,d)*exp(-d*.0026)*uBlow*step(vK, uBlow*1.02);
+        float haze=vn(vec2(cos(a*6.28318)*1.6+5.,vW.y*.028-uTime*.45+sin(a*6.28318)*1.6));
+        k=k*smoothstep(0.,mix(.45,.85,far),face)*(1.+far*.7)+face*face*face*mix(.035,.085,far)*(.35+1.1*haze); // and what fills it drifts, or it looks like glass
+        k*=smoothstep(0.,.06,vK)*frayed((vK-uTip*.64)/max(uTip*.36,.01),a*6.28318,vW.y)*smoothstep(3.,16.,d)*exp(-d*.0026)*uBlow;
         gl_FragColor=vec4(mix(vec3(.55,1.5,1.45), vec3(1.2,.75,1.9), uEcl)*k, 1.);
       }
     `,

@@ -79,8 +79,8 @@ export const openBrowser = async () => {
     game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. Runs begin in the canyon
     unless `tunnel` is set. Save 1 is from before ships had to be won, so all can be flown, unless `fresh` is set. `before` runs in
     the page ahead of the game, to leave saves for it to find. The menu is turned to Save 1's ships, where #launch is, unless
-    `tap` is set. */
-export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, tunnel = false, fresh = false, before = null, tap = false } = {}) => {
+    `tap` is set. `desert` loads Sandhenge at once, which otherwise waits until somebody has a home. */
+export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, tunnel = false, fresh = false, before = null, tap = false, desert = false } = {}) => {
   const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
     page = await context.newPage(),
     errors = [];
@@ -114,6 +114,7 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
   await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0);
   if (debug) await page.waitForFunction(() => window.game);
   if (debug && !tap) await hangar(page);
+  if (desert) await page.evaluate(() => game.fetchDesert());
   return { page, context, errors };
 };
 /** Goes to the page where a ship is picked and a run is started, for the save in use. */
