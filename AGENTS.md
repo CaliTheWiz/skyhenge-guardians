@@ -44,6 +44,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
+| `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
@@ -277,6 +278,18 @@ purpose:
 - **Pink has to stay pink.** The first version of the hot light took most of the blue out, and the crystals and shackles you are
   meant to shoot went the colour of the rock. Check them after any change to that light.
 - `splash` and `vapour` in `src/audio.ts` have not been heard by anyone yet.
+
+### The edges of the map
+
+- **Nothing may end in a line.** The cloud sea used to stop at a ruled edge below the horizon, seen from anywhere high up, and the canyon
+  walls end in a flat top because the sealed clouds sit right on it. `src/edges.ts` hides both with cloud.
+- Above: two rings of cloud banks (`banks`) stand beyond the last islands, with haze at their feet, and between them the cloud sea
+  turns into sky in drifts (`MELT` in `src/config.ts`). It has to be sky before 1400 m, where the sea stops, and what it turns into has to
+  be worked out as the dome works it out, not as the fog does: the fog adds the shade under the clouds, which showed as a faint line.
+- Out where the sea's grid is coarse its waves are long and low. Short waves there turned into spikes and ruled strips.
+- Below: heaps of cloud lie along the top of the walls (`sill`) with mist spilling from under them (`Curtain`). The heaps stay sunk in
+  the cloud layer, because seen from above they are a string of beads round the map.
+- They are only drawn from the side of the clouds they can be seen from.
 
 ### Volcanic vents
 

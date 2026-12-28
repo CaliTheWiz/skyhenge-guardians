@@ -26,6 +26,7 @@ import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
 import { Vents } from './vents';
+import { Curtain, banks, sill } from './edges';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
@@ -537,6 +538,9 @@ export class WorldBuilder {
   private readonly feet: THREE.Vector2[] = [];
   water!: Falls;
   plumes!: Plumes;
+  private curtain!: Curtain;
+  /** The heaps of cloud that only show from one side of the cloud layer. */
+  private readonly rimmed: { mesh: THREE.Object3D; x: number; z: number; r: number; lo: number; hi: number }[] = [];
   /** The volcanic chimneys under the wind columns. Unset while the map is laid out, so that nothing else on it moves. */
   airways: Vents | null = null;
   rings: EnergyRing[];
@@ -1158,6 +1162,8 @@ export class WorldBuilder {
       const { center: c, radius: r } = m.boundingSphere!;
       m.visible = clear(c.x, c.z, r, c.y - r, c.y + r);
     }
+    this.curtain.hide();
+    for (const q of this.rimmed) q.mesh.visible = clear(q.x, q.z, q.r, q.lo, q.hi);
     this.water.sheets.visible = this.flock.visible = clear(0, CFG.middle, 400, 0, 200);
   }
   /** How thick the vapour is right at the lens, for the moment you punch through the layer. */
@@ -1982,10 +1988,12 @@ export class WorldBuilder {
     // billows: soft-lit puffs half sunk in the sea
     const N = 460,
       rng = this.rng,
+      edge = [...banks(), ...sill((x, z) => this.floor(x, z))],
       // its corners are shared, because working out where each one goes and which way it faces is most of what a billow costs
       ball = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('uv')),
-      puff = new THREE.InstancedMesh(ball, billowMaterial(), N);
-    for (let c = 0, i = 0; i < N && c < 900; c++) {
+      puff = new THREE.InstancedMesh(ball, billowMaterial(), N + edge.length);
+    let i = 0;
+    for (let c = 0; i < N && c < 900; c++) {
       const far = c % 3 === 0,
         a = rng() * TAU,
         d = far ? 430 + rng() * 420 : 60 + rng() * 360,
@@ -2012,9 +2020,28 @@ export class WorldBuilder {
         );
       }
     }
+    for (const [x, y, z, wide, tall, turn] of edge) puff.setMatrixAt(i++, M(x, y, z, 0, turn, 0, wide, tall, wide));
+    puff.count = i;
     puff.receiveShadow = true;
     puff.renderOrder = 5;
-    this.scene.add(...patches(puff, (x, _, z) => Math.floor((Math.atan2(z - CFG.middle, x) / TAU + 0.5) * 14) + (len(x, z - CFG.middle) > 428 ? 100 : 0), 4));
+    const slice = (x: number, z: number) => Math.floor((Math.atan2(z - CFG.middle, x) / TAU + 0.5) * 14),
+      heaps = patches(
+        puff,
+        (x, y, z) => {
+          const d = len(x, z - CFG.middle);
+          return slice(x, z) + (y < CFG.seaY - 10 ? 200 : d > 580 ? 300 : d > 428 ? 100 : 0); // the canyon's sill, the horizon's banks, the rest far and near
+        },
+        4,
+      );
+    this.scene.add(...heaps);
+    // the sill never rises out of the cloud layer, and from the canyon its walls hide the foot of every bank
+    for (const mesh of heaps) {
+      const { center: c, radius } = mesh.boundingSphere!,
+        far = len(c.x, c.z - CFG.middle) > 560,
+        low = c.y < CFG.seaY - 10;
+      if (low || far) this.rimmed.push({ mesh, x: c.x, z: c.z, r: radius, lo: low ? CFG.lavaY : CFG.seaY + 14, hi: low ? CFG.seaY - 14 : CFG.ceiling });
+    }
+    this.curtain = new Curtain(this.scene, (x, z) => this.floor(x, z));
   }
   waterfalls() {
     // the sheets of water are drawn in elements.ts. These draws are what the old spray took from the shared generator

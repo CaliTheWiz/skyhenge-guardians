@@ -673,6 +673,10 @@ export const PALETTE: { golden: Mood; eclipse: Mood } = {
   },
 };
 
+/** Metres from the middle of the arena at which the cloud sea starts to turn into sky, and at which it is nothing else. The second
+    is well inside the sea's real rim (1400 m) and, from anywhere a ship can be, inside the lens's reach (1800 m). */
+export const MELT = [560, 1080] as const;
+
 /** The air under the clouds: at the first height it is cool, at the second as hot as it gets. */
 export const HEAT_AT = [-50, -122] as const;
 
