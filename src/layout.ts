@@ -48,6 +48,8 @@ export const PORTALS: readonly { isle: number; size: number }[] = [
 /** The obelisk at home that plays the tutorial again: the island it has to itself, at the back and in plain sight between two
     portals from where you come in, and how it is turned. */
 export const PRIMER = { isle: 6, turn: 0.28 } as const;
+/** The forge where ships are upgraded: in the middle of the island to the right of where you come in. */
+export const FORGE = { isle: 3, size: 1.55 } as const;
 /** Pairs of islands with a ring hanging between them. */
 export const LINKS: readonly (readonly [number, number])[] = [
   [1, 0],
@@ -136,19 +138,20 @@ export const CRYSTALS: readonly CrystalSpot[] = [
 ];
 /** Crystals with a Sentinel Drone on patrol. */
 export const POSTS: readonly number[] = [1, 3, 5, 6, 8, 9];
-/** Bomb charges: x, z, under, metres above that surface. */
+/** Bomb charges: x, z, under, metres above that surface. The ruins are dealt out without looking at these, so `npm test -- placing`
+    measures that each has 6 m of room, for its circling stones and for the ship. */
 export const CHARGES: readonly (readonly [x: number, z: number, under: number, up: number])[] = [
-  [-14, 184, 60, 9],
-  [-150, 116, 90, 12],
-  [118, -168, 100, 10],
-  [-62, 66, 200, 9],
+  [-6, 184, 60, 9],
+  [-147, 113, 90, 12],
+  [114, -171, 100, 10],
+  [-62, 62, 200, 9],
   [150, -112, 200, 9],
   [-92, -250, 200, 9],
-  [212, 62, 200, 9],
+  [209, 60, 200, 9],
   [-104, 4, -88, 12],
   [120, -8, -90, 12],
   [-8, -190, -90, 11],
-  [58, 118, -50, 14],
+  [54, 121, -50, 14],
 ];
 /** Wind columns that carry the skiff between tiers: x, z, radius, top. The first runs through the shaft in the main island. */
 export const DRAFTS: readonly (readonly [x: number, z: number, r: number, top: number])[] = [
@@ -184,15 +187,15 @@ export const BARRELS: readonly (readonly [x: number, z: number, under: number, n
   [22, -196, -50, 4],
   [-66, 108, -50, 3],
 ];
-/** Cracked shells with a bomb charge sealed inside: x, z, under. */
+/** Cracked shells with a bomb charge sealed inside: x, z, under. Each stands on level, dry rock. */
 export const SHELLS: readonly (readonly [x: number, z: number, under: number])[] = [
   [-128, -192, 60],
   [-158, 90, 90],
   [204, -64, 90],
   [-148, -98, 200],
   [70, -240, 200],
-  [-150, 52, -88],
-  [104, -56, -90],
-  [-24, -222, -90],
+  [-152, 44, -88],
+  [114, -32, -90],
+  [-2, -210, -90],
   [214, 44, -50],
 ];

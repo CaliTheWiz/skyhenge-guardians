@@ -41,6 +41,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `vents` | All six vents are plugged and still until the Sky Dragon goes free, the one it leaves over goes first, and flying into any of them and letting go reaches the clouds, with keys and with thumbs, upright and sideways |
+| `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
@@ -305,11 +306,16 @@ told is out in about a minute and a half.
   Obelisks that did are set up on either side of it, in runs too, since the islands are the same ones. Columns, trees and banners there are left out. Jars,
   shells and charges there are only put away at home.
 - A portal opens by itself once its level is in `LEVELS` and every level before it is won. `enter` in `src/main.ts` starts the level.
-- **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them by the eastern one, and what
+- **A level marked `aside` in `LEVELS` is off the way.** It wins a ship but has no portal and is not one of the worlds the next portal waits for
+  (`WAY`), so nobody has to find it to go on.
+- **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
+  arrive over the southern shore, with every portal in view.
+- The island furthest back is kept empty.
+- **Where you come in is kept clear.** The ships float in an arc off the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **The tutorial's obelisk has an island to itself** (`src/primer.ts`, `PRIMER` in `src/layout.ts`), at the back on the left, where it can be seen from where you
   come in. It is black with lava in its runes, so it is told apart from the pale ones and says where it leads. Flying up to it is enough, as with
-  the ships and the forge.
+  the ships and the forge, but it asks before it takes you away from home.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong` and `boardShip` in `src/audio.ts` have not been heard by anyone yet.
@@ -881,6 +887,10 @@ materials and the shapes they share.
   fly, because the camera is right behind the ship, and a speed ring's flare fades close to the lens.
 - A charge has to be found from across the map. Its halo never gets smaller than a set size on screen, and it is partly laid over
   the picture instead of only added: added light turns white against this game's bright sky, and a white spark there is lost.
+- **Nothing you collect may stand inside a stone.** Columns and standing stones are dealt out at random and keep clear of shells and
+  jars but not of charges, and rock pillars, speed rings and the lava looked at none of them. A charge ended up inside a column that way. Teaching
+  the ruins to keep clear would deal every island again, so the spots in `src/layout.ts` are picked by hand and `npm test -- placing`
+  measures them against the finished scenery. Run it after moving a pickup or changing what stands on the map.
 - The wind columns were a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
   the near side's ribbons are drawn, because both sides together cross into a lattice.
 

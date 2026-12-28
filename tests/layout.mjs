@@ -185,7 +185,9 @@ export default async ({ browser, url }) => {
     await look('forge');
     await page.evaluate(() => (game.closeForge(), game.pick('interceptor'), game.openForge()));
     await look('forge-arrow');
-    await page.evaluate(() => (game.closeForge(), game.pause()));
+    await page.evaluate(() => (game.closeForge(), game.offer()));
+    await look('home-lesson');
+    await page.evaluate(() => (game.resume(), game.pause()));
     await look('home-paused');
     await page.evaluate(() => {
       game.toTitle();
