@@ -1,0 +1,741 @@
+/* SKYHENGE GUARDIANS / wastes.ts
+   What stands in the desert that the race goes through: the stands at both ends, giants of stone, banners, wrecks, bones, mesas and
+   pyramids far out, rope bridges in the canyons, palms, cactus and
+   brush, and light coming down into the cavern. None of it is in the way, but for
+   the bones and wrecks, which gorge.ts knows about. The tornadoes are here too: a few on the course,
+   which throw a ship forward, and many more out in the storm. */
+import * as THREE from 'three';
+import { TAU, clamp, fbm, seeded } from './config';
+import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
+import { brush, clump, leafMaterial, saguaro } from './flora';
+import { GL_NOISE, GL_SKY, GUST, TIME } from './textures';
+import { GeoBatch, M, box, cyl } from './world';
+import type { Gorge } from './gorge';
+import type { Strata } from './strata';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const gold = { gold: 1, jitter: 0.1 };
+const TONES = [0xcfae7c, 0xc49d6c, 0xd9bd8e, 0xb98f60];
+/** Tornadoes on the course: where, and how far to each side of the middle they wander. */
+const DEVILS: readonly (readonly [s: number, a: number, swing: number])[] = [
+  [880, 4, 24],
+  [6070, 0, 18],
+  [7560, 0, 26],
+  [8130, -6, 26],
+  [-400, 40, 16], // one to try before the race
+];
+/** How wide the sweep of one is that throws a ship, and how high up it still does. */
+export const WHIRL = { r: 17, tall: 80 } as const;
+export interface Devil {
+  readonly s: number;
+  a: number;
+  readonly mid: number;
+  readonly swing: number;
+  /** Seconds until it can throw somebody again. */
+  rest: number;
+}
+
+export class Wastes {
+  readonly devils: Devil[] = DEVILS.map(([s, a, swing]) => ({ s, a, mid: a, swing, rest: 0 }));
+  private readonly twisters: THREE.InstancedMesh;
+  /** The ones out in the storm, which nobody gets to. */
+  private readonly far: { x: number; y: number; z: number; size: number }[] = [];
+  private readonly rng = seeded(2024);
+  /** Where a banner hangs, and how big it is. */
+  private readonly flags: { m: THREE.Matrix4; c: number }[] = [];
+  private readonly fires: THREE.Matrix4[] = [];
+  /** How hard the ground is shaking the banners, 0 to 1. */
+  readonly gale = { value: 0 };
+
+  constructor(
+    private readonly g: Gorge,
+    private readonly st: Strata,
+  ) {
+    this.stands(20, 150);
+    this.stands(GATE - 190, GATE - 30);
+    this.giants();
+    this.markers();
+    this.bones();
+    this.wrecks();
+    this.mesas();
+    this.pyramids();
+    this.litter();
+    this.palms();
+    this.bridges();
+    this.shafts();
+    this.hoard();
+    this.avenue();
+    this.scatter();
+    this.twisters = this.whirl();
+    this.cloth();
+    this.flames();
+  }
+  /** Wherever you are on open ground, and whichever way you look, there is one somewhere. */
+  private scatter() {
+    const q = seeded(313),
+      p = V();
+    for (let s = -1700, k = 1; s < this.g.long; s += 210, k = -k)
+      for (const far of [330 + q() * 160, 560 + q() * 160]) {
+        this.g.place(s + q() * 120, k * far * (far > 520 ? -1 : 1), 0, p);
+        if (this.g.clear(p.x, p.z, 190)) this.far.push({ x: p.x, y: this.g.land(p.x, p.z) - 20, z: p.z, size: 1.3 + q() * 0.9 });
+      }
+  }
+  private tone() {
+    return TONES[(this.rng() * 4) | 0];
+  }
+  private flag(s: number, a: number, b: number, size: number, c: number) {
+    this.flags.push({ m: this.st.frame(s).multiply(M(a, b, 0, 0, a > 0 ? -0.5 : 0.5, 0, size)), c });
+  }
+
+  /** Steps full of people, once, either side of the grid and of the gate. */
+  private stands(from: number, to: number) {
+    const g = this.g,
+      rng = this.rng;
+    for (let s = from, n = 0; s < to; s += 32, n++)
+      this.st.own(g.main, s + 0.3, (b, at) => {
+        for (const k of [-1, 1]) {
+          const c = { ...g.at(s) };
+          for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) b.add(box(6.4, 3.4 + i * 3.1, 10.4), at.clone().multiply(M(k * (c.w + 3 + i * 6), (3.4 + i * 3.1) / 2 - 1, (j - 1) * 10.6)), this.tone(), { rough: 0.22, jitter: 0.16 });
+          b.add(box(1.2, 3.4, 31.4), at.clone().multiply(M(k * (c.w + 0.4), 2.4, 0)), 0xffffff, gold);
+          const x = k * (c.w + 40);
+          for (const z of [-12, 0, 12]) {
+            b.add(cyl(1.6, 2, 22, 8), at.clone().multiply(M(x, 28, z)), this.tone(), { rough: 0.2, jitter: 0.1 });
+            b.add(cyl(2.4, 1.7, 1.6, 8), at.clone().multiply(M(x, 39.4, z)), 0xffffff, gold);
+          }
+          b.add(box(8, 4, 33), at.clone().multiply(M(x, 42, 0)), this.tone(), { rough: 0.35, jitter: 0.12 });
+          b.add(box(8.6, 0.9, 33.4), at.clone().multiply(M(x, 44.4, 0)), 0xffffff, gold);
+          this.flag(s + 8, k * (c.w + 6), 21, 1.25, n % 3);
+          this.pole(b, at, k * (c.w + 6), -8, 24);
+          if (n % 2) this.brazier(b, at, s, k * (c.w - 4), 8 + rng() * 4);
+        }
+      });
+  }
+  private pole(b: GeoBatch, at: THREE.Matrix4, a: number, z: number, tall: number) {
+    b.add(cyl(0.22, 0.34, tall, 6), at.clone().multiply(M(a, tall / 2, z)), 0x7a5230);
+    b.add(new THREE.OctahedronGeometry(0.8, 0), at.clone().multiply(M(a, tall + 0.6, z)), 0xffffff, gold);
+  }
+  private brazier(b: GeoBatch, at: THREE.Matrix4, s: number, a: number, z: number) {
+    b.add(cyl(0.9, 1.5, 6, 8), at.clone().multiply(M(a, 3, z)), this.tone(), { rough: 0.15 });
+    b.add(cyl(2.4, 1.1, 1.8, 10), at.clone().multiply(M(a, 6.8, z)), 0xffffff, gold);
+    this.fires.push(this.st.frame(s).multiply(M(a, 9.6, z)));
+  }
+  /** A guardian cut from the rock, sitting with its hands on its knees and four wings folded behind it. It looks along +z. */
+  private giant(b: GeoBatch, at: THREE.Matrix4, broken = false) {
+    const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c = this.tone(), o: object = { rough: 0.3, jitter: 0.12 }) => b.add(g, at.clone().multiply(m), c, o);
+    put(box(18, 12, 18), M(0, 6, -3));
+    put(box(20, 2.4, 24), M(0, 1.2, 0));
+    put(box(16, 16, 5), M(0, 20, -10));
+    for (const k of [-1, 1]) {
+      put(box(5.4, 5.4, 15), M(k * 4.4, 14, 3));
+      put(box(5, 13, 5.6), M(k * 4.4, 6.5, 9));
+      put(box(5.2, 2.6, 8), M(k * 4.4, 1.4, 12));
+      put(cyl(2.3, 2.6, 13, 8), M(k * 8.6, 24, -3.4, 0.16, 0, k * 0.08));
+      put(box(3.6, 3.4, 11), M(k * 7.8, 17.6, 3.4));
+      for (const [y, tilt, long] of [
+        [30, 0.62, 25],
+        [25, 1, 20],
+      ]) {
+        put(new THREE.OctahedronGeometry(1, 0), M(k * (5 + long * 0.34), y + long * 0.3, -9.4, 0, 0, k * -tilt, 3, long * 0.5, 0.9));
+        put(new THREE.OctahedronGeometry(1, 0), M(k * (5 + long * 0.34), y + long * 0.3, -8.6, 0, 0, k * -tilt, 1, long * 0.42, 0.9), 0xffffff, gold);
+      }
+    }
+    put(cyl(6.4, 5.2, 14, 8), M(0, 24, -3));
+    put(cyl(7.4, 6.6, 2, 8), M(0, 30.6, -3), 0xffffff, gold);
+    if (broken) return void put(cyl(3.4, 4, 3, 7), M(0.6, 32, -3, 0.2, 0, 0.2));
+    put(cyl(4.2, 3.4, 8, 8), M(0, 36, -2.4));
+    for (const k of [-1, 1]) put(new THREE.IcosahedronGeometry(2.6, 1), M(k * 2.7, 37.6, 0.4), 0xffffff, gold);
+    put(new THREE.OctahedronGeometry(1.8, 0), M(0, 34, 1.4, 0, 0, 0, 0.8, 1.5, 0.8));
+  }
+  private giants() {
+    for (const [s, a, size, broken] of [
+      [208, 74, 1.25],
+      [208, -74, 1.25],
+      [1660, 56, 1.5],
+      [1660, -56, 1.5, 1],
+      [3000, 72, 1.1, 1],
+      [4700, 58, 1.35],
+      [4700, -58, 1.35, 1],
+      [6170, 44, 1],
+      [6170, -44, 1],
+      [7540, -72, 1.3],
+      [GATE - 12, 66, 1.4],
+      [GATE - 12, -66, 1.4],
+    ] as const) {
+      const c = { ...this.g.at(s) };
+      this.st.own(this.g.main, s + 0.5, (b, at) => this.giant(b, at.multiply(M(a, this.g.main.bank(c, a) - 1.5, 0, 0, (a > 0 ? -1 : 1) * 0.45, 0, size)), !!broken));
+    }
+  }
+  /** Tall stones that show the way over the open ground, and flags where it turns. */
+  private markers() {
+    const g = this.g;
+    for (let s = 420, k = 1; s < GATE - 240; s += 130, k = -k) {
+      const c = { ...g.at(s) };
+      if (c.run < c.h * 1.6 || g.main.barriers.some(w => Math.abs(w.s - s) < 16)) continue;
+      const a = k * (c.w + 9);
+      this.st.own(g.main, s + 0.7, (b, at) => {
+        const y = g.main.bank(c, a);
+        b.add(cyl(1.5, 2.7, 21, 4), at.clone().multiply(M(a, y + 10, 0, 0.03, 0.8, 0.04)), this.tone(), { rough: 0.25, jitter: 0.1 });
+        b.add(cyl(0.05, 2.2, 3.6, 4), at.clone().multiply(M(a, y + 22.2, 0, 0.03, 0.8, 0.04)), 0xffffff, gold);
+        b.add(box(6.6, 1.8, 6.6), at.clone().multiply(M(a, y, 0, 0, 0.3)), this.tone(), { rough: 0.3 });
+        for (const j of [-1, 0, 1]) {
+          const q = -k * (c.w + 5 + j * 1.2);
+          this.pole(b, at, q, j * 22, 15);
+          this.flag(s - j * 22, q, g.main.bank(c, q) * 0 + 12.4, 0.9, (j + 1) % 3);
+        }
+      });
+    }
+  }
+  /** Banners on both sides of the way to the line. */
+  private avenue() {
+    for (let s = -420, n = 0; s < 0; s += 60, n++) {
+      const c = { ...this.g.at(s) },
+        wide = Math.min(c.w * 0.72, 62);
+      this.st.own(this.g.main, s + 0.4, (b, at) => {
+        for (const k of [-1, 1]) {
+          b.add(box(3.6, 3, 3.6), at.clone().multiply(M(k * wide, 1, 0, 0, 0.4)), this.tone(), { rough: 0.25 });
+          this.pole(b, at, k * wide, 0, 22);
+          this.flag(s, k * wide, 20.6, 1.5, n % 3);
+        }
+      });
+    }
+  }
+  private readonly bone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.7 });
+  /** Something very large died here, more than once. */
+  private bones() {
+    for (const r of RIBS) {
+      const b = new GeoBatch(seeded(r.s), 0),
+        ivory = 0xe6d3ae;
+      for (let i = 0; i < r.n; i++) {
+        const at = this.st.frame(r.s + i * RIB_GAP),
+          big = 1 - Math.abs(i - r.n * 0.4) * 0.05,
+          n = 9;
+        for (const k of [-1, 1])
+          for (let j = 0; j < n; j++) {
+            if (i === 2 && k > 0 && j > 4) break; // one has snapped
+            const p = (t: number) => V(k * r.half * Math.cos(t * 1.54) ** 0.6 * (t < 0.2 ? 0.9 + t * 0.5 : 1), r.tall * big * Math.sin(t * 1.5) - 2, t * 5),
+              u = p(j / n),
+              v = p((j + 1) / n),
+              d = v.clone().sub(u),
+              m = new THREE.Matrix4().compose(u.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1), d.clone().normalize()), V(1, 1, 1));
+            b.add(cyl(1.25 - ((j + 1) / n) * 0.55, 1.25 - (j / n) * 0.55, d.length() + 0.2, 7), at.clone().multiply(m), ivory, { rough: 0.16, jitter: 0.08 });
+          }
+        b.add(cyl(2, 2.3, RIB_GAP - 3, 7), at.clone().multiply(M(0, r.tall * big - 1.6, 2, Math.PI / 2)), ivory, { rough: 0.4, jitter: 0.1 });
+        b.add(new THREE.ConeGeometry(0.9, 7, 5), at.clone().multiply(M(0, r.tall * big + 3, 3, -0.4)), ivory, { jitter: 0.1 });
+      }
+      // the skull, off to one side
+      const at = this.st.frame(r.s - 46).multiply(M(r.half + 13, 4, 0, 0.1, 0.5, 0.16, 1.2));
+      b.add(new THREE.IcosahedronGeometry(9, 2), at.clone().multiply(M(0, 5, -5, 0, 0, 0, 0.9, 0.75, 1.15)), ivory, { rough: 0.7, jitter: 0.08 });
+      b.add(box(9, 5, 17), at.clone().multiply(M(0, 2.6, 8, 0.1)), ivory, { rough: 0.8, jitter: 0.08 });
+      for (const k of [-1, 1]) {
+        b.add(new THREE.IcosahedronGeometry(2.5, 1), at.clone().multiply(M(k * 4.6, 6.4, 3.4)), 0x2a1408);
+        b.add(new THREE.ConeGeometry(1.7, 13, 6), at.clone().multiply(M(k * 6, 12, -8, -0.8, 0, k * -0.5)), ivory, { jitter: 0.1 });
+        for (let j = 0; j < 5; j++) b.add(new THREE.ConeGeometry(0.6, 3.2, 4), at.clone().multiply(M(k * 4, -0.8, 3 + j * 3, Math.PI)), 0xf2e6c8);
+      }
+      const m = new THREE.Mesh(b.build(), this.bone);
+      m.castShadow = m.receiveShadow = true;
+      this.st.add(m, r.s - 46, r.s + r.n * RIB_GAP);
+    }
+  }
+  /** Sky ships that raced here before and are still here, on their sides, with what is left of their sails. */
+  private wrecks() {
+    for (const [s, a, turn] of WRECKS) {
+      const c = { ...this.g.at(s) },
+        b = new GeoBatch(seeded(s)),
+        at = this.st.frame(s).multiply(M(a, this.g.main.bank(c, a) - 1, 0, 0.14, turn, 0.42)),
+        wood = [0x6b4426, 0x7d5230, 0x57351d];
+      const at2 = (z: number) => 10.5 * Math.sin(Math.PI * clamp((z + 32) / 62, 0.06, 0.97)) ** 0.55;
+      for (let i = 0; i < 13; i++) {
+        const z = -30 + i * 5,
+          r = at2(z);
+        for (let j = 0; j < 9; j++) {
+          const t = Math.PI * (j / 8) + Math.PI;
+          if ((i * 7 + j * 3) % 11 === 0) continue; // holes
+          b.add(box(4.2 * (r / 10.5) + 0.4, 0.7, 5), at.clone().multiply(M(Math.cos(t) * r, Math.sin(t) * r * 0.9 + 9, z, 0, 0, t + Math.PI / 2)), wood[(i + j) % 3], { rough: 0.25, jitter: 0.16 });
+        }
+        for (const k of [-1, 1]) if (i % 2) b.add(box(0.9, 6, 0.9), at.clone().multiply(M(k * r, 11, z)), 0x4a2e19, { rough: 0.2 });
+        if (i > 2 && i < 9) b.add(box(r * 2 - 1, 0.6, 4.6), at.clone().multiply(M(0, 9, z)), wood[i % 3], { rough: 0.2, jitter: 0.2 });
+      }
+      b.add(new THREE.TorusGeometry(6.5, 0.9, 6, 20), at.clone().multiply(M(0, 9, 34)), 0xc99a45, { jitter: 0.1 });
+      for (const [z, tall] of [
+        [-12, 34],
+        [10, 26],
+      ]) {
+        b.add(cyl(0.7, 1.1, tall, 7), at.clone().multiply(M(0, 9 + tall / 2, z, 0.08, 0, 0.06)), 0x5a3a20);
+        b.add(cyl(0.45, 0.45, 24, 6), at.clone().multiply(M(0, tall * 0.8 + 8, z, 0, 0, Math.PI / 2 + 0.12)), 0x5a3a20);
+        this.flags.push({ m: at.clone().multiply(M(-1, tall * 0.8 + 2.4, z + 0.6, 0, 0.2, 0.1, 2.3)), c: 3 });
+      }
+      const m = new THREE.Mesh(b.build(), this.bone);
+      m.castShadow = m.receiveShadow = true;
+      this.st.add(m, s);
+    }
+  }
+  /** Tables of banded rock out on the plain. Each is a stack of worn beds with scree round its foot. */
+  private mesas() {
+    const g = this.g,
+      rng = seeded(909),
+      done: [number, number, number][] = [],
+      make = (x: number, z: number, r: number, tall: number, s: number) => {
+        const n = 26,
+          y0 = g.land(x, z) - 8,
+          rows: [number, number][] = [[1.55, 0], [1.24, 0.12], [1.08, 0.2], [1, 0.42], [1.05, 0.44], [0.95, 0.7], [1, 0.73], [0.93, 0.95], [0.86, 1], [0.45, 1.02], [0, 1.03]],
+          pos: number[] = [],
+          idx: number[] = [],
+          seed = rng() * 50;
+        rows.forEach(([f, h], i) => {
+          for (let j = 0; j < n; j++) {
+            const t = (j / n) * TAU,
+              w = r * f * (0.78 + 0.5 * fbm(Math.cos(t) * 1.6 + seed, Math.sin(t) * 1.6 + h * 0.5) + 0.09 * Math.sin(t * 7 + seed));
+            const px = x + Math.cos(t) * w,
+              pz = z + Math.sin(t) * w * 0.86;
+            // its foot goes down into the sand wherever that is, or on the side of a dune it would stick out over nothing
+            pos.push(px, i < 2 ? Math.min(y0 + (tall + 8) * h, Math.min(g.land(px, pz), g.bed(px, pz)) - (i ? 1 : 16)) : y0 + (tall + 8) * h, pz);
+            if (!i) continue;
+            const o = (i - 1) * n + j,
+              q = (i - 1) * n + ((j + 1) % n);
+            idx.push(o, o + n, q, q, o + n, q + n);
+          }
+        });
+        const q = new THREE.BufferGeometry();
+        q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        q.setIndex(idx);
+        q.computeVertexNormals();
+        const m = new THREE.Mesh(this.st.plain(q), this.st.rock);
+        m.receiveShadow = true;
+        this.st.add(m, s - 250, s + 100);
+      },
+      p = V();
+    for (const s of [...rows(60, g.long, 62), ...rows(-1700, 0, 62)]) {
+      const c = { ...g.at(s) };
+      if (c.run < c.h * 1.4 && !(s > 5950 && s < 6250)) continue;
+      for (const k of [-1, 1]) {
+        const far = c.w + c.run + 60 + rng() ** 1.5 * 420,
+          r = 14 + rng() * 20 + far * 0.09,
+          tall = 26 + rng() * 60 + far * 0.12;
+        g.place(s, k * far, 0, p);
+        if (!g.clear(p.x, p.z, r * 1.6 + 8) || g.taken(p.x, p.z, r * 1.5) || done.some(([x, z, q]) => (x - p.x) ** 2 + (z - p.z) ** 2 < (q + r) ** 2 * 1.3)) continue;
+        done.push([p.x, p.z, r]);
+        make(p.x, p.z, r, tall, s);
+        g.blocks.push({ x: p.x, z: p.z, r: r * 1.12, top: g.land(p.x, p.z) + tall }, { x: p.x, z: p.z, r: r * 1.3, top: g.land(p.x, p.z) + tall * 0.2 });
+      }
+    }
+  }
+  private pyramids() {
+    const g = this.g,
+      p = V();
+    for (const [s, a, size] of [
+      [760, -330, 1],
+      [1330, 340, 1.3],
+      [3620, 330, 1.1],
+      [8060, -350, 1.35],
+      [8560, 300, 1],
+    ] as const) {
+      g.place(s, a, 0, p);
+      if (!g.clear(p.x, p.z, 74 * size)) continue;
+      const b = new GeoBatch(seeded(s)),
+        y = g.land(p.x, p.z) - 5,
+        n = 11;
+      for (let i = 0; i < n; i++) b.add(box((124 - i * 11) * size, 7.4 * size, (124 - i * 11) * size), M(p.x, y + (i + 0.5) * 7.3 * size, p.z, 0, 0.5), i % 2 ? 0xcaa069 : 0xb98a55, { rough: 1.2, jitter: 0.07 });
+      b.add(new THREE.ConeGeometry(9 * size, 13 * size, 4), M(p.x, y + (n * 7.3 + 6) * size, p.z, 0, 0.5 + Math.PI / 4), 0xf2b640);
+      for (let i = 0; i < n; i += 2) g.blocks.push({ x: p.x, z: p.z, r: (62 - i * 5.5) * size * 1.12, top: y + (i + 2) * 7.3 * size });
+      const m = new THREE.Mesh(b.build(), this.bone);
+      this.st.add(m, s - 200, s + 100);
+    }
+  }
+  /** Boulders, cactus and brush. Each kind is one shape, set down many times, a stretch to a mesh. */
+  private litter() {
+    const g = this.g,
+      rng = seeded(606),
+      stone = new GeoBatch(seeded(5)),
+      crag = new GeoBatch(seeded(15));
+    stone.add(new THREE.IcosahedronGeometry(1, 1), M(0, 0.25, 0, 0, 0, 0, 1.2, 0.85, 1), 0xffffff, { rough: 0.5, jitter: 0.1 });
+    // an outcrop: slabs that lean the way the beds under them do
+    for (const [x, z, h, w] of [[0, 0, 5.4, 2.6], [2.6, 0.8, 3.6, 2.1], [-2.4, -0.9, 4.2, 1.9], [0.9, 2.4, 2.4, 2], [-1.2, 2, 1.7, 1.6], [4.4, -0.6, 1.8, 1.5]]) crag.add(new THREE.IcosahedronGeometry(1, h > 4 ? 1 : 0), M(x, h * 0.3, z, 0.12, x * 0.7, 0.26, w, h, w * 0.8), 0xffffff, { rough: 0.55, jitter: 0.08 });
+    const stiff = leafMaterial(0.006),
+      soft = leafMaterial(0.13),
+      rock = this.st.rock,
+      /** Shape, how many to a stretch, how near the middle, how far out, smallest and largest, and whether it stands in a canyon as well. */
+      kinds = [
+        { q: this.st.plain(stone.build()), mat: rock, n: 64, from: 0.55, to: 2.4, small: 0.5, large: 5, tight: true, cast: false, reach: 520 },
+        { q: this.st.plain(crag.build()), mat: rock, n: 14, from: 1.05, to: 3, small: 0.7, large: 2.6, tight: false, cast: true, reach: 800 },
+        { q: saguaro(31, 3), mat: stiff, n: 13, from: 0.96, to: 2.7, small: 0.8, large: 1.5, tight: false, cast: true, reach: 640 },
+        { q: saguaro(47, 1), mat: stiff, n: 8, from: 0.96, to: 2.5, small: 0.6, large: 1.2, tight: false, cast: true, reach: 640 },
+        { q: clump(12), mat: stiff, n: 22, from: 0.75, to: 2.1, small: 0.7, large: 1.7, tight: true, cast: false, reach: 380 },
+        { q: brush(8), mat: soft, n: 90, from: 0.2, to: 2.2, small: 0.7, large: 1.7, tight: true, cast: false, reach: 330 },
+        // and out over the dunes past the banks
+        { q: this.st.plain(crag.build()), mat: rock, n: 12, from: 2.6, to: 6, small: 1, large: 3, tight: false, cast: false, reach: 640 },
+        { q: saguaro(31, 3), mat: stiff, n: 16, from: 2.6, to: 6, small: 0.8, large: 1.6, tight: false, cast: false, reach: 520 },
+        { q: brush(8), mat: soft, n: 60, from: 2.1, to: 5.6, small: 0.8, large: 2, tight: false, cast: false, reach: 330 },
+      ],
+      p = V(),
+      m = new THREE.Matrix4(),
+      turn = new THREE.Quaternion();
+    for (const from of [...rows(0, g.long - 60, 260), ...rows(-1780, 0, 260)]) {
+      if ((from > ROOF.s0 - 120 && from < ROOF.s1 - 40) || from > MOUTH.s0 - 30) continue;
+      for (const d of kinds) {
+        const o = new THREE.InstancedMesh(d.q, d.mat, d.n);
+        let k = 0;
+        for (let i = 0; i < d.n; i++) {
+          const s = from + rng() * 260,
+            c = { ...g.at(s) },
+            open = c.run > c.h,
+            side = rng() < 0.5 ? -1 : 1,
+            [u, v] = [rng(), rng()],
+            a = side * c.w * (open ? d.from + (d.to - d.from) * u : 0.84 + 0.18 * u),
+            size = d.small + (d.large - d.small) * (d.n > 60 && d.mat === rock ? v ** 4 : v ** 1.6) * (open ? 1 : 0.6);
+          if ((!open && !d.tight) || (s > PIT0 && s < ROOF.s1 + 30) || s > MOUTH.s0 - 24) continue;
+          g.place(s, a, g.main.bank(c, a) - 0.3, p);
+          if (g.taken(p.x, p.z)) continue;
+          if (Math.abs(a) > c.w + c.run) {
+            if (!g.clear(p.x, p.z, 4)) continue; // over the edge into another part of the course
+            p.y = Math.max(g.land(p.x, p.z), g.bed(p.x, p.z)) - 0.4;
+          }
+          turn.setFromAxisAngle(V(0, 1), rng() * TAU);
+          m.compose(p, turn, V(size, size * (0.8 + rng() * 0.4), size));
+          o.setMatrixAt(k++, m);
+        }
+        if (!k) continue;
+        o.count = k;
+        o.computeBoundingSphere();
+        o.receiveShadow = true;
+        o.castShadow = d.cast;
+        this.st.add(o, from, from + 260, d.reach);
+      }
+    }
+  }
+  /** Date palms and green grass, where there is still some water down below. */
+  private palms() {
+    const wood = new GeoBatch(seeded(3)),
+      leaf = new GeoBatch(seeded(4)),
+      q = seeded(9),
+      c = new THREE.Color(),
+      top = V(1.9, 12, 0.4);
+    for (let i = 0; i < 6; i++) wood.add(cyl(0.6 - (i / 6) * 0.26, 0.68 - (i / 6) * 0.26, 2.3, 7), M(1.9 * (i / 6) ** 2 + 0.12, i * 2 + 1, 0.4 * (i / 6) ** 2, 0, 0, -0.32 * (i / 6)), 0x7a5230, { jitter: 0.15 });
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * TAU + q() * 0.3,
+        L = 5.4 + q() * 1.8,
+        up = 1.4 + q() * 1.5,
+        at = (u: number, side: number, wide: number) => V(top.x + Math.cos(a) * L * u - Math.sin(a) * side * wide, top.y + up * Math.sin(u * 2.2) - 3.6 * u ** 3 - wide * 0.45 * Math.abs(side), top.z + Math.sin(a) * L * u + Math.cos(a) * side * wide);
+      c.setHSL(0.25 + q() * 0.05, 0.6, 0.22 + q() * 0.1);
+      for (let j = 0; j < 6; j++) {
+        const u = j / 6,
+          v = (j + 1) / 6,
+          w0 = Math.sin(Math.PI * (0.1 + u * 0.9)),
+          w1 = Math.sin(Math.PI * (0.1 + v * 0.9));
+        for (const s of [-1, 1]) {
+          leaf.tri(at(u, 0, w0), at(v, 0, w1), at(v, s, w1), c);
+          leaf.tri(at(u, 0, w0), at(v, s, w1), at(u, s, w0), c);
+        }
+      }
+    }
+    for (let j = 0; j < 40; j++) {
+      const a = q() * TAU,
+        d = 1 + q() * 4.4,
+        h = 1 + q() * 1.9,
+        x = Math.cos(a) * d,
+        z = Math.sin(a) * d;
+      c.setHSL(0.22 + q() * 0.07, 0.62, 0.22 + q() * 0.14);
+      leaf.tri(V(x - 0.16, -0.3, z), V(x + 0.16, -0.3, z), V(x + q() - 0.5, h, z + q() - 0.5), c);
+    }
+    const mats = [
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+        new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, emissive: 0x18300a, emissiveIntensity: 0.6 }),
+      ],
+      geos = [wood.build(), leaf.build()],
+      m = new THREE.Matrix4(),
+      p = V();
+    for (const [s, k, n] of [
+      [270, 1, 10],
+      [350, -1, 8],
+      [1590, 1, 9],
+      [2930, -1, 12],
+      [2980, 1, 7],
+      [7480, 1, 12],
+      [7600, -1, 9],
+      [8560, 1, 8],
+      [8590, -1, 8],
+      [-560, 1, 12],
+      [-330, -1, 9],
+    ] as const) {
+      const spots = Array.from({ length: n }, () => {
+        const at = s + (q() - 0.5) * 70,
+          c0 = { ...this.g.at(at) },
+          a = k * (c0.w + 6 + q() * 40);
+        this.g.place(at, a, this.g.main.bank(c0, a) - 0.4, p);
+        return m.clone().compose(p, new THREE.Quaternion().setFromAxisAngle(V(0, 1), q() * TAU), V(1, 1, 1).multiplyScalar(0.95 + q() * 0.7));
+      });
+      geos.forEach((g, i) => {
+        const o = new THREE.InstancedMesh(g, mats[i], n);
+        spots.forEach((x, j) => o.setMatrixAt(j, x));
+        o.computeBoundingSphere();
+        o.castShadow = o.receiveShadow = true;
+        this.st.add(o, s);
+      });
+    }
+  }
+  /** Rope bridges between the canyon's walls, high over the race, with rags hung along them. */
+  private bridges() {
+    for (const [s, b0] of [
+      [2010, 44],
+      [2190, 50],
+      [2580, 40],
+      [6500, 48],
+      [6630, 54],
+      [6850, 46],
+      [7100, 52],
+      [7260, 40],
+    ] as const) {
+      const c = { ...this.g.at(s) },
+        b = new GeoBatch(seeded(s), 0),
+        W = this.g.wide(c, b0) + 5,
+        n = 22,
+        y = (t: number) => b0 - 7 * (1 - (t * 2 - 1) ** 2),
+        at = this.st.frame(s);
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n,
+          tilt = Math.atan2(y((i + 1) / n) - y(i / n), (W * 2) / n);
+        if (i % 7 !== 4) b.add(box((W * 2) / n - 0.35, 0.35, 4), at.clone().multiply(M(-W + W * 2 * t, y(t), 0, 0, 0, tilt)), i % 2 ? 0x7a5230 : 0x65421f, { rough: 0.2, jitter: 0.15 });
+        for (const z of [-2, 2]) {
+          b.add(box((W * 2) / n + 0.1, 0.16, 0.16), at.clone().multiply(M(-W + W * 2 * t, y(t) + 2.6, z, 0, 0, tilt)), 0xb08a55);
+          if (i % 2) b.add(box(0.12, 2.6, 0.12), at.clone().multiply(M(-W + W * 2 * t, y(t) + 1.3, z)), 0xb08a55);
+        }
+        if (i % 3 === 1) this.flags.push({ m: at.clone().multiply(M(-W + W * 2 * t, y(t) - 1.4, 2.2, 0, 0, 0, 0.5)), c: i % 4 });
+      }
+      this.st.add(new THREE.Mesh(b.build(), this.bone), s);
+    }
+  }
+  /** Daylight that comes down through the cavern's roof. */
+  private shafts() {
+    const g = new GeoBatch(null, 0);
+    g.lit = false;
+    const pos: number[] = [],
+      uv: number[] = [],
+      idx: number[] = [];
+    for (const [s, a, r] of [
+      [4080, -12, 9],
+      [4150, 14, 7],
+      [4360, -10, 8],
+      [4600, 6, 7],
+      [4780, 20, 13],
+      [4840, -26, 15],
+      [4900, 8, 11],
+      [5110, -8, 8],
+      [5340, 6, 7],
+      [5480, -6, 8],
+      [5620, 0, 10],
+    ] as const) {
+      const c = { ...this.g.at(s) },
+        n = 14;
+      for (let j = 0; j <= n; j++) {
+        const t = (j / n) * TAU;
+        for (const [b, w, lean] of [
+          [c.h + 6, 0.5, 0],
+          [0, 1.25, -14],
+        ]) {
+          const p = this.g.place(s + Math.sin(t) * r * w, a + lean + Math.cos(t) * r * w, b, V());
+          pos.push(p.x, p.y, p.z);
+          uv.push(j / n, b ? 1 : 0);
+        }
+        if (j) {
+          const o = pos.length / 3;
+          idx.push(o - 4, o - 3, o - 2, o - 2, o - 3, o - 1);
+        }
+      }
+    }
+    const q = new THREE.BufferGeometry();
+    q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    q.setIndex(idx);
+    q.computeVertexNormals();
+    this.st.add(
+      new THREE.Mesh(
+        q,
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: { uTime: TIME },
+          vertexShader: 'varying vec2 vU; varying float vR, vD; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
+          fragmentShader: `varying vec2 vU; varying float vR, vD; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 16., vU.y * 2. + uTime * .25)); gl_FragColor = vec4(vec3(1.2, .82, .46) * vR * vR * (.10 + .26 * vU.y) * (.5 + n) * smoothstep(6., 40., vD) * exp(-vD * .003), 1.); }`,
+        }),
+      ),
+      ROOF.s0,
+      5700,
+    );
+  }
+  /** What the hidden way hides. */
+  private hoard() {
+    const L = this.g.ways[1],
+      rng = this.rng;
+    for (let s = 170; s < L.long - 130; s += 58)
+      this.st.own(L, s, (b, at) => {
+        for (const k of [-1, 1]) {
+          for (let i = 0; i < 9; i++) {
+            const r = 0.8 + rng() * 1.9;
+            b.add(new THREE.IcosahedronGeometry(r, 0), at.clone().multiply(M(k * (9.4 + rng() * 5), rng() * 2.4 - 0.4, rng() * 14 - 7, rng() * 3, rng() * 3, 0, 1, 0.55, 1)), 0xffffff, gold);
+          }
+          b.add(cyl(1.1, 0.7, 3, 8), at.clone().multiply(M(k * 10, 1.4, 9)), this.tone(), { rough: 0.1 });
+          b.add(cyl(0.7, 1.2, 0.8, 8), at.clone().multiply(M(k * 10, 3.2, 9)), 0xffffff, gold);
+          b.add(box(1.4, 9, 3.4), at.clone().multiply(M(k * 13, 5, -9, 0, 0, k * 0.08)), this.tone(), { rough: 0.2 });
+          b.add(new THREE.OctahedronGeometry(1.5, 0), at.clone().multiply(M(k * 12.4, 10.6, -9)), 0xffffff, gold);
+        }
+      });
+  }
+
+  /* ---------- what moves ---------- */
+  private cloth() {
+    const g = new THREE.PlaneGeometry(4, 7, 4, 8).translate(2.1, -3.5, 0),
+      p = g.attributes.position,
+      hues = [0x8c1f1c, 0x14646a, 0xc98a24, 0xcdb68c].map(c => new THREE.Color(c));
+    // a swallow's tail
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < -6.9) p.setY(i, -7 + 1.7 * (1 - Math.abs(p.getX(i) - 2.1) / 2));
+    const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, envMapIntensity: 0.6 });
+    mat.onBeforeCompile = s => {
+      s.uniforms.uTime = TIME;
+      s.uniforms.uGale = this.gale;
+      s.uniforms.uGust = GUST;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uTime, uGale, uGust; varying vec2 vQ;')
+        .replace(
+          '#include <begin_vertex>',
+          `vec3 transformed = position; vQ = position.xy; float ph = instanceMatrix[3].x * .37 + instanceMatrix[3].z * .21, loose = (position.x * .16 - position.y * .13);
+          transformed.z += (sin(uTime * 5.2 + position.x * 1.3 + position.y * .7 + ph) * .55 + sin(uTime * 3.1 + position.y * .9 + ph) * .6) * loose * (.8 + uGust + uGale); transformed.xz += sin(uTime * vec2(31., 37.) + ph) * uGale * .5;
+          transformed.x += -position.y * (.12 + .3 * uGust) * (1. + .6 * sin(uTime * 2.3 + ph));`,
+        );
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vQ;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec2 q = vQ - vec2(2.1, -3.); float hem = max(step(1.72, abs(q.x)), step(2.72, q.y)), body = step(abs(q.x), .16) * step(abs(q.y), 1.5), wing = 0.;
+          for (int i = 0; i < 2; i++) { vec2 w = vec2(abs(q.x) - .75, q.y - (i == 0 ? .75 : .1) - abs(q.x) * (i == 0 ? .25 : -.2)); wing = max(wing, step(w.x * w.x / .5 + w.y * w.y / .045, 1.)); }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .68, .25), max(hem, max(body, wing)) * step(.02, 1.));
+          diffuseColor.rgb *= gl_FrontFacing ? 1. : .8;`,
+        );
+    };
+    const o = new THREE.InstancedMesh(g, mat, this.flags.length);
+    this.flags.forEach(({ m, c }, i) => {
+      o.setMatrixAt(i, m);
+      o.setColorAt(i, hues[c]);
+    });
+    o.frustumCulled = false;
+    this.st.add(o, 0, 1e5);
+  }
+  private flames() {
+    const g = new THREE.ConeGeometry(1.7, 5.4, 9, 5, true).translate(0, 0.6, 0),
+      o = new THREE.InstancedMesh(
+        g,
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: { uTime: TIME },
+          vertexShader: 'varying vec2 vU; uniform float uTime; varying float vP; void main(){ vU = uv; vP = instanceMatrix[3].z; vec3 p = position; p.x += sin(uTime * 7. + vP + uv.y * 4.) * .3 * uv.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.); }',
+          fragmentShader: `varying vec2 vU; varying float vP; uniform float uTime; ${GL_NOISE} void main(){ float n = vn(vec2(vU.x * 7. + vP, vU.y * 3. - uTime * 3.)); gl_FragColor = vec4(mix(vec3(2.6, 1.3, .3), vec3(2., .3, .05), vU.y) * smoothstep(vU.y * .9, vU.y * .9 + .35, n) * (1. - vU.y), 1.); }`,
+        }),
+        Math.max(1, this.fires.length),
+      );
+    this.fires.forEach((m, i) => o.setMatrixAt(i, m));
+    o.frustumCulled = false;
+    this.st.add(o, 0, 1e5);
+  }
+  /** A tornado: a funnel inside another, that sways and widens as it goes up into the cloud, and the sand thrown up round its foot. */
+  private whirl() {
+    const n = 22,
+      pos: number[] = [],
+      uv: number[] = [],
+      nor: number[] = [],
+      idx: number[] = [],
+      shell = (rows: number, kind: number, at: (t: number) => readonly [r: number, y: number]) => {
+        for (let i = 0; i <= rows; i++) {
+          const t = i / rows,
+            [r, y] = at(t),
+            [r1, y1] = at(t + 0.01),
+            l = Math.hypot(r1 - r, y1 - y) || 1;
+          for (let j = 0; j <= n; j++) {
+            const c = Math.cos((j / n) * TAU),
+              e = Math.sin((j / n) * TAU);
+            pos.push(c * r, y, e * r);
+            nor.push((c * (y1 - y)) / l, -(r1 - r) / l, (e * (y1 - y)) / l);
+            uv.push(j / n + kind * 0.37, t + kind * 2);
+            if (!i || !j) continue;
+            const o = pos.length / 3 - 1;
+            idx.push(o - n - 2, o - n - 1, o - 1, o - 1, o - n - 1, o);
+          }
+        }
+      };
+    shell(13, 0, t => [5 + 7 * Math.exp(-t * 16) + 46 * t ** 1.7, t * 165 - 4]);
+    shell(9, 1, t => [3 + 30 * t ** 1.6, t * 165 - 4]);
+    shell(4, 2, t => [7 + 26 * t, 17 * t ** 1.5 - 3]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const o = new THREE.InstancedMesh(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uTime: TIME },
+        vertexShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime;
+          void main(){
+            vU = uv; vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), ph = at.x * .013 + at.z * .017, h = max(0., position.y);
+            vec3 p = position; p.xz += (vec2(sin(uTime * .5 + h * .021 + ph), cos(uTime * .41 + h * .026 + ph * 2.)) * 15. + vec2(.75, .66) * 13.) * smoothstep(0., 165., h);
+            vec4 w = instanceMatrix * vec4(p, 1.);
+            vS = ph; vN = normalize(mat3(instanceMatrix) * normal); vV = w.xyz - cameraPosition; vD = length(vV);
+            vR = abs(dot(vN, vV)) / max(vD, 1e-3);
+            gl_Position = projectionMatrix * viewMatrix * w;
+          }`,
+        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; ${GL_SKY} ${GL_NOISE}
+          void main(){
+            float kind = floor(vU.y * .5 + .001), t = vU.y - kind * 2., spin = uTime * (kind > .5 ? .62 : .42) + vS;
+            // noise that meets itself where the funnel's two sides join
+            float u = fract(vU.x + spin + t * 1.4), n = mix(vn(vec2(u * 9., t * 9. - uTime * 1.1)), vn(vec2((u - 1.) * 9., t * 9. - uTime * 1.1)), smoothstep(.8, 1., u));
+            float w = fract(vU.x + spin * 1.7 + t * 2.3), f = mix(vn(vec2(w * 26., t * 22. - uTime * 2.4)), vn(vec2((w - 1.) * 26., t * 22. - uTime * 2.4)), smoothstep(.8, 1., w));
+            float d = n * .62 + f * .38, a = smoothstep(.02, .44, d + .1) * smoothstep(.03, .42, vR);
+            a *= kind > 1.5 ? smoothstep(1., .25, t) * .6 : smoothstep(1., .72, t);
+            a *= smoothstep(8., 34., vD);
+            vec3 dir = vV / vD, side = normalize(vN);
+            float sun = dot(side, SUN_DIR) * .5 + .5;
+            vec3 c = mix(vec3(.24, .135, .075), vec3(1.04, .66, .33), clamp(sun * .55 + d * .75 - .28, 0., 1.));
+            float haze = 1. - exp(-vD * vD * 1.9e-6);
+            gl_FragColor = vec4(mix(c, sandBase(dir), haze * .9), a * (1. - .35 * haze));
+          }`,
+      }),
+      DEVILS.length + this.far.length,
+    );
+    o.frustumCulled = false;
+    o.renderOrder = 4;
+    this.st.add(o, -1e5, 1e5);
+    return o;
+  }
+  reset() {
+    for (const d of this.devils) d.rest = 0;
+  }
+  update(dt: number, eye: THREE.Vector3) {
+    const t = TIME.value,
+      seen: { x: number; y: number; z: number; size: number; d: number }[] = [],
+      see = (x: number, y: number, z: number, size: number) => {
+        const d = Math.hypot(x - eye.x, z - eye.z);
+        if (d < 900) seen.push({ x, y, z, size, d });
+      };
+    this.devils.forEach((d, i) => {
+      d.rest -= dt;
+      d.a = d.mid + Math.sin(t * 0.55 + i * 2.1) * d.swing;
+      this.g.place(d.s, d.a, 0, _p);
+      see(_p.x, _p.y, _p.z, 1);
+    });
+    this.far.forEach((d, i) => see(d.x + Math.sin(t * 0.07 + i) * 60, d.y, d.z + Math.cos(t * 0.09 + i * 2) * 60, d.size));
+    seen.sort((p, q) => q.d - p.d); // the furthest first, since each is seen through the ones in front
+    seen.forEach((q, i) => this.twisters.setMatrixAt(i, _m.makeScale(q.size, q.size, q.size).setPosition(q.x, q.y, q.z)));
+    this.twisters.count = seen.length;
+    this.twisters.instanceMatrix.needsUpdate = true;
+  }
+}
+/** Every `gap` metres from one place to another. */
+const rows = (from: number, to: number, gap: number) => Array.from({ length: Math.ceil((to - from) / gap) }, (_, i) => from + i * gap);
+const PIT0 = 3780;
+const _p = V(),
+  _m = new THREE.Matrix4();

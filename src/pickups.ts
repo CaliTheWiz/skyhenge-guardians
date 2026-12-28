@@ -198,6 +198,9 @@ const spin = (points: readonly (readonly [number, number])[], n: number) =>
     points.map(([r, y]) => new THREE.Vector2(r, y)),
     n,
   );
+/** How many there are along the desert race, and how much larger. */
+const DRY = 11,
+  BIG = 1.75;
 
 export class Pickups {
   readonly fx: VFXPool;
@@ -221,7 +224,7 @@ export class Pickups {
       { jars: deepJars, shell: deepShell } = world.cave!,
       jars = BARRELS.reduce((n, b) => n + b[3], 0) + deepJars.length,
       domes = SHELLS.length + 1,
-      spots = CHARGES.length + domes + 1,
+      spots = CHARGES.length + domes + 1 + DRY,
       stone = patinaMaterial('stone', {}, { wear: 1, dirt: 0.8 }, null, 'prop'),
       ether = etherMaterial(),
       glow = new THREE.MeshBasicMaterial({ fog: false }),
@@ -339,6 +342,8 @@ export class Pickups {
     const at = CHARGES.map(([x, z, under, up]) => new THREE.Vector3(x, world.ground(x, z, under) + up, z));
     at.push(new THREE.Vector3(world.gate.x, world.gate.y + 20, world.gate.z)); // the gap in the Sun Gate's crown
     for (const s of this.shells) at.push(s.p.clone());
+    const wet = at.length;
+    for (let i = 0; i < DRY; i++) at.push(new THREE.Vector3());
     this.charges = at.map((p, i) => {
       const root = new THREE.Object3D(),
         ring = new THREE.Object3D(),
@@ -350,10 +355,11 @@ export class Pickups {
         });
       root.add(ring);
       root.position.copy(p);
-      const shell = this.shells[i - (at.length - this.shells.length)] ?? null;
+      const shell = this.shells[i - (wet - this.shells.length)] ?? null;
       return {
         p,
         deep: shell?.deep ?? false,
+        dry: i >= wet,
         shell,
         away: 0,
         open: 0,
@@ -399,6 +405,7 @@ export class Pickups {
       for (const p of s.plates) p.visible = true;
     }
     this.deepen(false);
+    this.clear(() => false);
   }
   /** Puts out what stands in the lava tunnel, whole, or takes it away. */
   deepen(on: boolean) {
@@ -419,6 +426,20 @@ export class Pickups {
         c.root.visible = c.gem.visible = c.halo.visible = on;
       }
   }
+  /** Sets out the desert's own charges, all of them ready. */
+  strew(at: readonly THREE.Vector3[]) {
+    this.charges
+      .filter(c => c.dry)
+      .forEach((c, i) => {
+        if (i >= at.length) return;
+        this.gone.delete(c);
+        c.p.copy(at[i]);
+        c.away = c.open = 0;
+        c.since = 9;
+        c.root.scale.setScalar(BIG);
+        c.root.visible = c.gem.visible = c.halo.visible = true;
+      });
+  }
   /** Takes away what stands somewhere, until the next reset: at home, whatever is in front of a portal. */
   clear(here: (p: THREE.Vector3) => boolean) {
     for (const b of this.barrels) if (here(b.p)) b.alive = b.cage.visible = b.core.visible = false;
@@ -429,7 +450,7 @@ export class Pickups {
       }
     this.gone.clear();
     for (const c of this.charges)
-      if (here(c.p)) {
+      if (c.dry || here(c.p)) {
         this.gone.add(c);
         c.away = 1;
         c.root.visible = c.gem.visible = c.halo.visible = false;
@@ -559,12 +580,12 @@ export class Pickups {
     } else {
       gem.position.copy(p);
       gem.rotation.set(0, -t * 0.8 - c.p.x, sealed ? 0.3 : 0);
-      gem.scale.setScalar((sealed ? 1.25 : ready ? 1 + Math.sin(t * 3) * 0.02 : lerp(0.14, 0.92, smooth(0, 1, full))) * smooth(0.4, 0.7, c.since));
+      gem.scale.setScalar((sealed ? 1.25 : ready ? 1 + Math.sin(t * 3) * 0.02 : lerp(0.14, 0.92, smooth(0, 1, full))) * smooth(0.4, 0.7, c.since) * (c.dry ? BIG : 1));
       gem.data.aEther.set([0, ready ? 1 : full * 0.6, ready && !sealed ? c.open * 0.18 : 0]);
     }
     // its light, which is what shows from far away
     c.halo.position.copy(p);
-    c.halo.scale.setScalar(sealed ? 2.5 : 3.4);
+    c.halo.scale.setScalar(sealed ? 2.5 : c.dry ? 7.5 : 3.4);
     c.halo.tint.setRGB(0.12, 0.42, 1.9);
     c.halo.data.aGlow[0] = sealed ? 0.9 : ready ? smooth(0.4, 0.9, c.since) * (0.85 + 0.15 * Math.sin(t * 3)) : 0;
     if (was > 0 && ready) {

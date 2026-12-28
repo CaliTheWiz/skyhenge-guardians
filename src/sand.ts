@@ -1,0 +1,673 @@
+/* SKYHENGE GUARDIANS / sand.ts
+   Sandhenge, from end to end: a race over open desert against three raiders, on ground that the scorpion is moving under; the void's
+   crystals past the gate; and then the scorpion, which you chase down into its den and fight there.
+   It stands far to the south of everything else, like the lava tunnel, and `has` hands every question about solid ground over to it
+   while you are there. The course is in gorge.ts, what it is made of in strata.ts, what stands in it in wastes.ts, the scorpion in
+   sting.ts as far as the gate and in scorpion.ts after that, and what flies there with you in raiders.ts. */
+import * as THREE from 'three';
+import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
+import { DROP, GATE, Gorge, IN, MOUTH, ROOF, START } from './gorge';
+import { Gale } from './gale';
+import { Hold } from './hold';
+import { Hoops, REACH } from './hoops';
+import { Raiders, fill } from './raiders';
+import { Scorpion } from './scorpion';
+import { Secrets } from './secrets';
+import { Sting } from './sting';
+import { Strata } from './strata';
+import { GUST } from './textures';
+import { WHIRL, Wastes } from './wastes';
+import type { AudioEngine } from './audio';
+import type { GameManager } from './main';
+import type { PlayerSkiff } from './entities';
+import type { Dart, Drop } from './gorge';
+import type { Hoop } from './hoops';
+import type { VFXPool, WorldBuilder } from './world';
+import type { SandMark } from './types';
+
+const SOUTH = 900, // everything past this belongs to it, and the far end of the open ground behind the gate comes to within 500 m of it
+  COUNT = 3.2, // seconds before the start: a lamp a second
+  LINE_UP = 1.6, // and before those, to come to rest and for the raiders to come down beside you
+  DOOR = 6, // what the door can take
+  RING = 12.5, // how near the middle of the ring on the line you have to go through it
+  SKIM = 5.6; // this low over the sand, the boost comes back
+const LATE = 9330; // where you are put for the scorpion alone
+const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
+
+export class Sandhenge {
+  on = false;
+  readonly gorge = new Gorge();
+  readonly strata = new Strata(this.gorge);
+  readonly wastes = new Wastes(this.gorge, this.strata);
+  readonly gale = new Gale(this.gorge);
+  readonly raiders: Raiders;
+  readonly sting: Sting;
+  readonly secrets: Secrets;
+  readonly hold: Hold;
+  readonly boss: Scorpion;
+  /** Looking round before the race, counting down, racing, through the gate, after the scorpion, fighting it, or all of it done. */
+  state: 'roam' | 'grid' | 'race' | 'done' | 'chase' | 'fight' | 'won' = 'grid';
+  /** Seconds since the last crystal broke, and since the ship was knocked out. */
+  private free = 0;
+  private outT = -1;
+  /** Seconds since the ship came in over the desert. */
+  private since = 0;
+  /** Seconds since the start, or to it while that is below 0. It stands still from the gate on. */
+  t = 0;
+  /** Seconds since the start, all the way until the scorpion is beaten. */
+  clock = 0;
+  place = 1;
+  /** How many rings in a row have been caught. */
+  chain = 0;
+  /** The course's own top is what stops a ship here. */
+  readonly lid = 1e4;
+  private readonly hoops: Hoops;
+  private readonly darts: { o: Hoop; d: Dart; been: boolean }[];
+  /** The pink stones that are part of the place. */
+  private readonly stones: SandMark[];
+  /** Teeth that somebody shot down, who is owed for what they land on. */
+  private readonly shot = new Set<Drop>();
+  private readonly lamps: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
+  /** Where the bomb charges are. */
+  loot: THREE.Vector3[] = [];
+  private away: THREE.Object3D[] = [];
+  private hitT = 0;
+  private towT = 0;
+  private seen = 1;
+  private dustT = 0;
+  private skimT = 0;
+  /** How hard the ground is still shaking. */
+  private quake = 0;
+  private dark = 0;
+  /** How far along the ship was a moment ago, before the race, and whether it has gone by outside the ring. */
+  private was = IN;
+  private missed = false;
+  /** Four bars of light round the opening that a roll would go through now, and how bright they are. */
+  private readonly frame = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  private lit = 0;
+
+  constructor(
+    private readonly world: WorldBuilder,
+    private readonly fx: VFXPool,
+    private readonly audio: AudioEngine,
+  ) {
+    const g = this.gorge;
+    g.root.visible = false;
+    world.scene.add(g.root);
+    for (const o of this.frame) {
+      o.visible = false;
+      g.root.add(o);
+    }
+    this.raiders = new Raiders(g, world.scene, fx, audio);
+    this.sting = new Sting(g, fx, audio);
+    this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
+    this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio);
+    this.boss = new Scorpion(g, this.strata.rock, (q, cave) => this.strata.plain(q, cave), fx, audio);
+    this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: q.drop ? 'tooth' : 'door', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: q.drop ? 30 : 42, alive: false, sh: 0, hp: 1, hit: 0 }));
+    this.hoops = new Hoops(world.scene, fx, g.darts.length);
+    this.darts = g.darts.map(d => {
+      const o = this.hoops.add();
+      d.lane.place(d.s, d.a, d.b, o.stone.position);
+      const c = d.lane.at(d.s);
+      o.stone.rotation.set(Math.atan(c.slope), c.yaw, 0, 'YXZ');
+      o.stone.visible = false;
+      return { o, d, been: false };
+    });
+    this.strata.onPit = (x, y, z) => {
+      this.audio.roar(true);
+      this.audio.crumble();
+      this.quake = 1;
+      for (let i = 0; i < 80; i++) fx.puff(x + rand(-60, 60), y + rand(-2, 3), z + rand(-70, 70), rand(-6, 6), rand(6, 26), rand(-6, 6), rand(0.8, 2), rand(2, 5), 0.86, 0.6, 0.34);
+    };
+    this.lamps = [-1, 0, 1].map(k => {
+      const o = new THREE.Mesh(new THREE.OctahedronGeometry(2.1, 0), new THREE.MeshBasicMaterial());
+      g.place(START + 44, k * 7.5, 15, o.position);
+      g.root.add(o);
+      return o;
+    });
+    g.onFall = (p, what, drop) => {
+      if (what === 'cracks') return this.audio.crumble();
+      this.audio.slam(p.x, p.z);
+      if (drop) this.fell.push(drop);
+      for (let i = 0; i < 26; i++) fx.puff(p.x + rand(-7, 7), p.y + rand(-6, 6), p.z + rand(-7, 7), rand(-10, 10), rand(-4, 10), rand(-10, 10), rand(0.5, 1.1), rand(1, 2.6), 0.86, 0.58, 0.32);
+      for (let i = 0; i < 12; i++) fx.shard(p.x, p.y, p.z, rand(-18, 18), rand(0, 18), rand(-18, 18), rand(0.8, 1.6), rand(0.5, 1.4), 0.7, 0.5, 0.32);
+    };
+  }
+  private readonly fell: Drop[] = [];
+  get marks() {
+    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks];
+  }
+  /** The race is over, whatever has come after it. */
+  get over() {
+    return this.state === 'done' || this.late;
+  }
+  get late() {
+    return this.hunting || this.state === 'won';
+  }
+  /** After the scorpion: Restart goes back only as far as the start of that. */
+  get hunting() {
+    return this.state === 'chase' || this.state === 'fight';
+  }
+
+  /* ---------- the questions the world hands over ---------- */
+  has(z: number) {
+    return this.on && z > SOUTH;
+  }
+  height(x: number, z: number) {
+    return this.gorge.height(x, z);
+  }
+
+  /* ---------- coming and going ---------- */
+  /** Out over the desert, on the way to the line, or on it when `again`. */
+  begin(k: PlayerSkiff, again: boolean, late = false) {
+    const g = this.gorge;
+    this.on = g.root.visible = true;
+    this.state = again ? 'grid' : 'roam';
+    this.t = -COUNT - (again ? 0 : LINE_UP);
+    this.clock = 0;
+    this.since = 0;
+    this.was = IN;
+    this.missed = false;
+    this.place = this.seen = 1;
+    this.chain = this.hitT = this.towT = this.dark = this.lit = 0;
+    this.fell.length = 0;
+    this.shot.clear();
+    g.reset();
+    if (!again) {
+      g.jump(IN);
+      g.held = false;
+    }
+    g.barred = !again;
+    this.gale.reset(false);
+    this.strata.reset();
+    this.strata.sink(+again);
+    this.wastes.reset();
+    this.sting.reset();
+    this.hold.reset();
+    this.boss.reset();
+    this.free = 0;
+    this.outT = -1;
+    this.stones.forEach(m => (m.hp = m.role === 'door' ? DOOR : 1));
+    this.secrets.reset(again);
+    this.raiders.reset(!again);
+    this.secrets.gilt ? k.gild() : k.gild(false);
+    for (const d of this.darts) {
+      d.o.stone.visible = true;
+      d.been = false;
+      d.o.t = -1;
+    }
+    for (const l of this.lamps) l.visible = true;
+    const at = again ? START : IN,
+      p = g.place(at, 0, again ? 9 : 13, new THREE.Vector3());
+    k.reset(p.x, p.z, g.at(at).yaw);
+    k.pos.y = k.mark.y = p.y;
+    if (late) this.after(k);
+    this.loot = g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3()));
+    // nothing of the rest of the world can be seen from here
+    if (!this.away.length) this.away = this.world.outside.filter(o => o.visible && o !== this.world.dome);
+    for (const o of this.away) o.visible = false;
+    this.world.desert(true);
+  }
+  /** Straight on to the scorpion, with everything before it done. */
+  private after(k: PlayerSkiff) {
+    const g = this.gorge,
+      p = g.place(LATE, 0, 16, _p);
+    this.state = 'done';
+    this.t = 0;
+    g.held = false;
+    g.jump(LATE);
+    this.hold.clear();
+    this.raiders.reset(false);
+    for (const r of this.raiders.list) {
+      r.wrecked = true;
+      r.root.visible = false;
+    }
+    k.reset(p.x, p.z, g.at(LATE).yaw);
+    k.pos.y = k.mark.y = p.y;
+  }
+  end(k: PlayerSkiff) {
+    if (!this.on) return;
+    this.boss.reset();
+    this.on = this.gorge.root.visible = false;
+    k.gild(false);
+    this.raiders.end();
+    this.hold.end();
+    for (const m of this.stones) m.alive = false;
+    for (const d of this.darts) d.o.stone.visible = false;
+    for (const o of this.away) o.visible = true;
+    this.away.length = 0;
+    this.world.desert(false);
+  }
+  /** The line at the top of the screen. */
+  sign() {
+    if (this.state === 'roam') return this.since > 9 ? 'Fly into the gold ring to start the race' : ''; // after the message that says so
+    if (this.state === 'grid') return 'Race the raiders to the gate';
+    if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
+    const b = this.boss;
+    if (this.state === 'won') return '';
+    if (this.state === 'fight') return b.mode !== 'fight' ? '' : b.goal === 'heart' && b.bare ? 'Shoot its heart' : { claws: 'Break the crystals on its claws', sting: 'Break the crystal on its stinger', heart: 'Make it hit a wall, then break its heart' }[b.goal];
+    if (this.state === 'chase') return b.left ? `Chase the scorpion. Crystals on its back: ${b.left}` : 'Follow the scorpion into its den';
+    return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
+  }
+  strike(c: SandMark, dmg: number, game: GameManager) {
+    const i = this.stones.indexOf(c),
+      gem = this.strata.gems[i];
+    if (c.role === 'rose' || c.role === 'guard') return this.hold.strike(c, dmg, game);
+    if (c.role === 'boss') return this.boss.strike(c, dmg, game);
+    if (!gem) return this.raiders.strike(c, dmg, game);
+    c.hit = gem.hit = 1;
+    c.hp -= dmg;
+    if (c.hp > 0) return false;
+    c.alive = false;
+    const p = c.pos,
+      s = game.skiff;
+    for (let k = 0; k < 26; k++) this.fx.spark(p.x, p.y, p.z, rand(-26, 26), rand(-20, 26), rand(-26, 26), rand(0.3, 0.8), rand(0.12, 0.3), 3.6, 0.7, 1.8, 8, 1);
+    if (gem.drop) {
+      this.shot.add(gem.drop);
+      this.gorge.drop(gem.drop);
+      this.audio.splinter(p.x, p.z);
+      fill(s, 0.4);
+      return true;
+    }
+    this.strata.open();
+    this.audio.boom(p.x, p.z);
+    this.audio.crumble();
+    this.fx.shock(p.x, p.y, p.z, 40, 0.6, 2.4, 1.5, 0.6, false);
+    for (let k = 0; k < 60; k++) this.fx.shard(p.x + rand(-14, 14), p.y + rand(-10, 12), p.z + rand(-3, 3), rand(-26, 26), rand(-4, 26), rand(-26, 26), rand(1, 2.2), rand(0.6, 2.4), 0.8, 0.62, 0.42);
+    for (let k = 0; k < 30; k++) this.fx.puff(p.x + rand(-14, 14), p.y + rand(-10, 10), p.z, rand(-14, 14), rand(-2, 8), rand(-14, 14), rand(0.6, 1.4), rand(2, 4), 0.86, 0.62, 0.36);
+    game.rig.shake(0.7);
+    game.hud.call('DOOR OPEN', 'hot');
+    fill(s, 1);
+    s.kick(0.8);
+    return true;
+  }
+  /** Which of the stones can be seen from here, and where they are. */
+  private see() {
+    const g = this.gorge;
+    this.stones.forEach((m, i) => {
+      const { o, drop } = this.strata.gems[i],
+        at = drop ? drop.s : g.ways[0].from + 128,
+        near = g.aside ? !drop && g.lane === g.ways[0] && g.along < 128 : g.s < at && g.s > at - 330;
+      m.alive = this.state !== 'grid' && this.state !== 'roam' && near && m.hp > 0 && (drop ? drop.t < 0 : !g.door.holes.length);
+      if (m.alive) o.getWorldPosition(m.pos);
+      m.hit = this.strata.gems[i].hit;
+    });
+  }
+
+  /* ---------- the race ---------- */
+  update(dt: number, game: GameManager) {
+    if (!this.on) return;
+    const g = this.gorge,
+      s = game.skiff,
+      was = this.t;
+    if (this.state === 'roam') this.roam(dt, game);
+    else if (!this.over) this.t += dt;
+    if (this.state !== 'roam' && this.state !== 'grid' && this.state !== 'won') this.clock += dt;
+    if (this.state === 'grid') {
+      if (this.t < -COUNT + 0.3) this.settle(dt, game);
+      for (const i of [0, 1, 2]) if (was < i - 3 && this.t >= i - 3) this.audio.gong(s.pos.x, s.pos.z, 1.1, 1);
+      if (this.t >= 0) {
+        this.state = 'race';
+        for (const r of this.raiders.list) r.mark.alive = r.i < this.raiders.many;
+        g.held = g.barred = false;
+        this.audio.gong(s.pos.x, s.pos.z, 0.45, 1);
+        this.audio.surge(4);
+        s.kick(0.8);
+        game.rig.punch(7);
+        game.rig.shake(0.35);
+      }
+    }
+    this.lamps.forEach((l, i) => {
+      const on = this.t >= i - 3;
+      l.material.color.setRGB(...((this.t >= 0 ? [0.7, 3.2, 1.2] : on ? [3.4, 1.5, 0.3] : [0.16, 0.1, 0.08]) as [number, number, number]));
+      l.rotation.y += dt * 2;
+      l.visible = this.t < 2.4;
+    });
+    g.update(dt);
+    this.strata.update(dt, this.fx.eye);
+    this.wastes.update(dt, this.fx.eye);
+    this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s);
+    this.see();
+    this.hold.update(dt, game, this.over);
+    this.hunt(dt, game);
+    this.raiders.update(dt, game, this.state === 'race' || this.over, this.over);
+    this.secrets.update(dt, game, this.state === 'roam');
+    if (this.state === 'roam') this.sting.roam(dt, game);
+    else {
+      this.sting.update(dt, game, this.raiders, this.state === 'race');
+      if (this.over) this.sting.defend(dt, game, this.state === 'done' ? this.hold.roses : []);
+    }
+    this.shaken(dt);
+    if (this.quake > 0) {
+      this.quake -= dt * 0.6;
+      game.rig.hold(0.6 * Math.max(0, this.quake));
+    }
+    this.land(game);
+    this.whirl(dt, game);
+    this.skim(dt, game);
+    this.shade(dt);
+    this.answer(dt, game);
+    this.rings(dt, game);
+    this.thread(dt, game);
+    // the hollow of air behind a raider
+    const tow = this.state === 'race' ? this.raiders.tow : 0;
+    g.tow = tow;
+    if (tow > 0.3) {
+      fill(s, dt * 0.3 * tow);
+      if ((this.towT -= dt) < 0) {
+        this.towT = 0.55;
+        this.audio.whoosh(0.05);
+      }
+      for (let i = 0; i < 2; i++) {
+        const a = rand(TAU);
+        this.fx.spark(s.pos.x + Math.cos(a) * 4 + s.vel.x * 0.3, s.pos.y + Math.sin(a) * 4 + s.vel.y * 0.3, s.pos.z + s.vel.z * 0.3, 0, 0, 0, 0.3, 0.09, 1.5, 1.7, 2, 0, 0);
+      }
+    }
+    for (const r of this.raiders.list) if (this.state !== 'grid' && this.state !== 'roam' && !r.done && !r.wrecked && r.s >= GATE) r.done = Math.max(0.1, this.t);
+    if (this.state === 'race') {
+      this.place = 1 + this.raiders.list.filter(r => !r.wrecked && r.s > g.s).length;
+      if (this.place < this.seen && this.t > 3) this.audio.overtake();
+      this.seen = this.place;
+      if (g.s >= GATE) this.arrive(game);
+    }
+    // sand blowing off the walls and along the floor
+    this.dustT += dt * 26;
+    while (this.dustT > 1) {
+      this.dustT--;
+      const at = g.along + rand(20, 130),
+        c = g.lane.at(at),
+        low = c.run > c.h || Math.random() < 0.6,
+        p = g.lane.place(at, rand(-0.9, 0.9) * c.w, low ? 0.6 : c.h - rand(2, 12), _p);
+      this.fx.puff(p.x, p.y, p.z, rand(6, 16), rand(0, 2), rand(4, 12), rand(0.6, 1.3), rand(0.6, 1.5), 0.9, 0.64, 0.38);
+    }
+  }
+  /** What comes after the last of the crystals. */
+  private hunt(dt: number, game: GameManager) {
+    const b = this.boss,
+      k = game.skiff;
+    if (this.state === 'done') {
+      if (this.hold.left) return;
+      // long enough to see the crystal go
+      if ((this.free += dt) < 1.7) return;
+      this.state = 'chase';
+      this.gorge.last = 1e9;
+      b.wake(game);
+      return;
+    }
+    if (!this.late) return;
+    b.update(dt, game);
+    if (this.state === 'chase' && b.fighting) {
+      this.state = 'fight';
+      k.whole = false; // from here on it can knock you out
+    }
+    if (this.state !== 'fight') return;
+    if (b.mode === 'dying' || b.mode === 'dead') {
+      k.whole = true;
+      if (b.mode === 'dying' && b.t < 3) return;
+      this.state = 'won';
+      game.freed();
+      return;
+    }
+    if (this.outT < 0) return;
+    // knocked out: dark for a moment, and then back at the side of the den with the scorpion where it was
+    if ((this.outT += dt) < 1.5) return;
+    this.outT = -1;
+    const p = this.gorge.den.put(0, 24, -this.gorge.den.r + 34, _p);
+    k.reset(p.x, p.z, this.gorge.den.yaw);
+    k.pos.y = k.mark.y = p.y;
+    k.safe = 2.5;
+    b.spare();
+    game.rig.yaw = game.inp.yaw = k.yaw;
+    game.rig.pitch = game.inp.pitch = 0;
+    game.rig.snap = true;
+    game.hud.toast('Back in the fight. *What you broke stays broken*');
+  }
+  /** The hull is gone. True if the desert deals with it, which it does: nobody has to fly all of it again. */
+  down(game: GameManager) {
+    if (this.state !== 'fight') return true;
+    if (this.outT >= 0) return true;
+    this.outT = 0;
+    const p = game.skiff.pos;
+    game.skiff.dead = true;
+    game.skiff.reveal(false);
+    this.fx.shatter(p.x, p.y, p.z, game.skiff.vel.x, game.skiff.vel.z);
+    this.audio.boom();
+    game.rig.shake(0.8);
+    return true;
+  }
+  /** Before the race. Nothing here is out to get anybody, and nothing starts until somebody flies through the ring on the line. The
+      storm stands across the course behind it, so nobody goes by it unawares. */
+  private roam(dt: number, game: GameManager) {
+    const g = this.gorge;
+    if ((this.since += dt) > 1.2 && this.since - dt <= 1.2) game.hud.toast('*Fly into the gold ring* to start the race');
+    const from = this.was;
+    this.was = g.s;
+    if (from > START || g.s < START) return; // only over the line itself, and through the ring that stands on it
+    if (Math.hypot(g.a, g.b - 11) > RING) return void (this.missed || ((this.missed = true), game.hud.toast('*Fly through the gold ring* to start the race')));
+    this.state = 'grid';
+    g.held = true;
+    g.grip = 0;
+    this.raiders.loose = false;
+    this.chain = 0;
+    this.audio.surge(6);
+    this.audio.crumble();
+    game.rig.punch(4);
+    const p = g.place(START, 0, 1, _p);
+    this.fx.shock(p.x, p.y, p.z, 30, 0.6, 2.4, 1.5, 0.5);
+    for (let i = 0; i < 40; i++) {
+      const a = rand(TAU);
+      this.fx.puff(p.x + Math.cos(a) * 9, p.y, p.z + Math.sin(a) * 4, Math.cos(a) * 14, rand(3, 16), Math.sin(a) * 14, rand(0.6, 1.3), rand(1, 2.4), 0.86, 0.6, 0.34);
+    }
+  }
+  /** The ring goes down, and the view comes round to look down the course. */
+  private settle(dt: number, game: GameManager) {
+    const c = this.gorge.at(START),
+      rig = game.rig;
+    this.strata.sink(smooth(-COUNT - LINE_UP, -COUNT - 0.1, this.t));
+    rig.yaw = game.inp.yaw = rig.yaw + wrapAngle(c.yaw - rig.yaw) * (1 - Math.exp(-4 * dt));
+    rig.pitch = game.inp.pitch = damp(rig.pitch, -0.02, 4, dt);
+  }
+  /** What goes by underneath shakes the banners, brings dust down off the stands and sends the raiders up. */
+  private shaken(dt: number) {
+    const k = this.sting.rumble,
+      R = this.raiders;
+    this.wastes.gale.value = damp(this.wastes.gale.value, k * 1.6, 5, dt);
+    R.shy = damp(R.shy, k, k > R.shy ? 3 : 0.5, dt);
+    if (Math.random() > k * dt * 60) return;
+    const s = rand(10, 160),
+      c = this.gorge.at(s),
+      p = this.gorge.place(s, (Math.random() < 0.5 ? -1 : 1) * (c.w + rand(4, 42)), rand(8, 40), _p);
+    this.fx.puff(p.x, p.y, p.z, rand(-3, 3), rand(-9, -3), rand(-3, 3), rand(0.9, 1.7), rand(1.4, 3), 0.88, 0.64, 0.4);
+  }
+  /** A roll. In front of an opening it goes through that, and says so by giving true. */
+  roll(game: GameManager) {
+    const g = this.gorge,
+      was = g.thread;
+    if (!g.roll(game.lean)) return false;
+    if (!was) {
+      this.lit = 0.9;
+      this.audio.whoosh(0.4);
+      game.rig.punch(3);
+    }
+    return true;
+  }
+  /** Lights the opening that is lined up, and draws the wind off the wing tips on the way through it. */
+  private thread(dt: number, game: GameManager) {
+    const g = this.gorge,
+      q = g.thread ?? g.aim(),
+      k = game.skiff,
+      near = q ? q.w.s - q.w.deep / 2 - g.along : 0;
+    // it goes out as you get there: what there is to look at then is the ship
+    this.lit = damp(this.lit, q ? (g.thread ? 0.55 : 0.32) * smooth(6, 26, near) : 0, near < 26 ? 14 : 9, dt);
+    for (const o of this.frame) {
+      o.visible = this.lit > 0.02;
+      o.material.color.setRGB(2.4 * this.lit, 1.5 * this.lit, 0.45 * this.lit);
+    }
+    if (!q) return;
+    const { h, w, lane } = q,
+      lo = Math.max(h.b0, 0),
+      s = w.s - w.deep / 2 - 1.1,
+      yaw = lane.at(w.s).yaw,
+      put = (i: number, a: number, b: number, x: number, y: number) => {
+        const o = this.frame[i];
+        lane.place(s, a, b, o.position);
+        o.position.y += lane.at(w.s).y - lane.at(s).y; // the wall stands square, whatever the floor does
+        o.rotation.y = yaw;
+        o.scale.set(x, y, 0.3);
+      };
+    put(0, h.a0 - 0.35, (lo + h.b1) / 2, 0.45, h.b1 - lo + 1.1);
+    put(1, h.a1 + 0.35, (lo + h.b1) / 2, 0.45, h.b1 - lo + 1.1);
+    put(2, (h.a0 + h.a1) / 2, h.b1 + 0.35, h.a1 - h.a0, 0.45);
+    put(3, (h.a0 + h.a1) / 2, lo - 0.35, h.a1 - h.a0, 0.45);
+    if (!g.thread || !k.weave || k.weave.mix < 0.3) return;
+    for (const m of k.vent) {
+      _p.copy(m).sub(k.pos).multiplyScalar(1.5).add(k.pos);
+      this.fx.spark(_p.x, _p.y, _p.z, k.vel.x * 0.35, k.vel.y * 0.35, k.vel.z * 0.35, 0.32, 0.13, 3, 2, 0.7, 0, 1);
+    }
+  }
+  /** What the canyon says the ship has run into, or found a way through. */
+  private answer(dt: number, game: GameManager) {
+    const g = this.gorge,
+      s = game.skiff,
+      { bump, through } = g;
+    g.bump = g.through = null;
+    this.hitT -= dt;
+    if (bump && this.hitT < 0 && (this.state === 'race' || this.state === 'chase')) {
+      this.hitT = 0.5;
+      const p = s.pos;
+      this.chain = 0;
+      this.audio.thud(bump === 'stone' ? 0.9 : 0.5);
+      game.rig.shake(bump === 'stone' ? 0.5 : 0.25);
+      for (let i = 0; i < (bump === 'stone' ? 22 : 9); i++) this.fx.spark(p.x, p.y, p.z, s.vel.x * 0.6 + rand(-14, 14), rand(-4, 16), s.vel.z * 0.6 + rand(-14, 14), rand(0.25, 0.6), rand(0.06, 0.15), 3.6, 2, 0.7, 14, 1);
+      if (bump === 'stone') s.damage(6, 0, 0);
+    }
+    if (through?.slit && this.state === 'race') {
+      // rolling through a gap this tight is worth more than only fitting
+      const rolled = s.safe > 0;
+      game.hud.call(rolled ? 'ROLLED THROUGH' : 'THREADED', rolled ? 'hot' : 'flow');
+      fill(s, rolled ? 0.6 : 0.3);
+      s.kick(rolled ? 1 : 0.6);
+      this.audio.whoosh(0.9);
+      game.rig.shake(0.2);
+    }
+  }
+  private rings(dt: number, game: GameManager) {
+    const g = this.gorge,
+      s = game.skiff;
+    this.darts.forEach((d, i) => {
+      const main = d.d.lane === g.main,
+        mine = d.d.lane === g.lane,
+        // a shortcut's rings can be seen from where it leaves
+        gap = mine ? d.d.s - g.along : main ? 1e9 : g.aside ? 1e9 : d.d.lane.from + d.d.s - g.s;
+      if (gap > 420 || gap < -20 || (!main && !mine && d.d.s > 110)) {
+        d.o.stone.visible = false;
+        return;
+      }
+      d.o.stone.visible = !(g.thread && gap < 26); // nothing in front of the ship as it goes in
+      this.hoops.update(d.o, dt, i * 0.9);
+      if (d.been || !mine || gap > 3) return;
+      d.been = true;
+      if (this.state === 'grid' || this.over || gap < -14) return;
+      if (Math.hypot(d.d.a - g.a, d.d.b - g.b) > REACH) {
+        this.chain = 0;
+        return;
+      }
+      this.chain++;
+      fill(s, 0.16);
+      this.audio.surge(this.chain);
+      if (g.thread) return; // the way out of the opening gives the push
+      s.kick(clamp(0.45 + this.chain * 0.05, 0, 0.9));
+      game.rig.punch(4);
+      this.hoops.take(d.o, s.vel);
+    });
+  }
+  /** What a tooth of the roof comes down on. */
+  private land(game: GameManager) {
+    for (const d of this.fell) {
+      const mine = this.shot.has(d);
+      for (const r of this.raiders.list) if (Math.abs(r.s - d.s) < (mine ? 24 : 8) && Math.abs(r.a - d.a) < DROP.r + (mine ? 13 : 3)) this.raiders.spin(r, game, !mine);
+      const p = this.gorge.place(d.s, d.a, 1, _p);
+      if (mine) this.fx.shock(p.x, p.y, p.z, 26, 0.5, 2.2, 1.3, 0.7);
+      if (Math.abs(d.s - this.gorge.s) < 80) game.rig.shake(0.35);
+    }
+    this.fell.length = 0;
+  }
+  /** A dust devil spins a ship round, lifts it and throws it forward. The roll in it is as good as one of your own. */
+  private whirl(dt: number, game: GameManager) {
+    const g = this.gorge,
+      k = game.skiff;
+    for (const d of this.wastes.devils) {
+      const ds = d.s - g.s;
+      if (Math.abs(ds) < 170 && Math.random() < dt * 40) {
+        const p = g.place(d.s, d.a, 1, _p),
+          t = rand(TAU);
+        this.fx.puff(p.x + Math.cos(t) * 14, p.y, p.z + Math.sin(t) * 14, -Math.sin(t) * 34, rand(6, 26), Math.cos(t) * 34, rand(0.6, 1.2), rand(2, 4.5), 0.92, 0.66, 0.36);
+      }
+      if (d.rest > 0 || g.aside || this.state === 'grid' || Math.abs(ds) > 9 || Math.abs(d.a - g.a) > WHIRL.r || g.b > WHIRL.tall) continue;
+      d.rest = 3;
+      const dir = Math.sign(g.a - d.a) || 1;
+      k.rollT = CFG.rollTime;
+      k.rollDir = dir;
+      k.safe = Math.max(k.safe, 0.6);
+      g.toss = 17;
+      fill(k, 0.5);
+      k.kick(1);
+      this.audio.whoosh(0.9);
+      this.audio.surge(5);
+      game.rig.punch(6);
+      game.hud.call('WHIRLED', 'flow');
+      for (let i = 0; i < 30; i++) {
+        const t = (i / 30) * TAU;
+        this.fx.puff(k.pos.x + Math.cos(t) * 4, k.pos.y + Math.sin(t) * 4, k.pos.z, k.vel.x * 0.6 + Math.cos(t) * 20, Math.sin(t) * 20, k.vel.z * 0.6, rand(0.4, 0.8), rand(0.8, 1.6), 0.95, 0.7, 0.4);
+      }
+    }
+  }
+  /** Flying so low that the sand comes up behind the ship pays the boost back. */
+  private skim(dt: number, game: GameManager) {
+    const g = this.gorge,
+      k = game.skiff,
+      c = g.lane.at(g.along);
+    if ((this.state !== 'race' && this.state !== 'roam') || g.b > SKIM || k.speed < 40 || c.run <= c.h || Math.abs(g.a) > c.w) {
+      this.skimT = 0;
+      return;
+    }
+    if (!this.skimT) this.audio.whoosh(0.25);
+    this.skimT += dt;
+    fill(k, dt * 0.3);
+    for (const e of [-1, 1]) {
+      const x = Math.cos(k.yaw) * e * 2.6,
+        z = -Math.sin(k.yaw) * e * 2.6;
+      this.fx.puff(k.pos.x + x, k.pos.y - g.b + 0.6, k.pos.z + z, x * 4 + k.vel.x * 0.35, rand(5, 13), z * 4 + k.vel.z * 0.35, rand(0.35, 0.7), rand(0.6, 1.3), 0.95, 0.68, 0.38);
+    }
+  }
+  /** It gets dark under the desert. */
+  private shade(dt: number) {
+    const g = this.gorge,
+      deep = g.aside ? (g.lane === g.ways[1] ? 1 : 0.55 * smooth(100, 190, g.along) * smooth(g.lane.long - 90, g.lane.long - 170, g.along)) : g.s > MOUTH.s0 - 50 ? 0.92 * smooth(MOUTH.s0 - 20, MOUTH.s0 + 120, g.s) : smooth(ROOF.s0 - 40, ROOF.s0 + 90, g.s) * smooth(ROOF.s1 - 30, ROOF.s1 - 200, g.s);
+    this.dark += clamp(deep - this.dark, -1.1 * dt, 1.1 * dt);
+    this.world.cavern(this.dark < 0.002 ? 0 : this.dark);
+  }
+  private arrive(game: GameManager) {
+    const s = game.skiff;
+    this.state = 'done';
+    this.place = 1 + this.raiders.list.filter(r => r.done && !r.wrecked).length;
+    this.raiders.calm();
+    game.hud.call(`${ORDER[this.place - 1].toUpperCase()} PLACE`, this.place === 1 ? 'hot' : 'flow');
+    game.raced(this.place);
+    if (this.place === 1) this.audio.fanfare();
+    else this.audio.gong(s.pos.x, s.pos.z, 1.4, 0);
+    game.rig.shake(0.4);
+    const p = this.gorge.place(GATE, 0, 23, _p);
+    for (let i = 0; i < 90; i++) {
+      const a = rand(TAU),
+        r = rand(4, 22),
+        c = Math.cos(a) * r;
+      this.fx.spark(p.x + c, p.y + Math.sin(a) * r, p.z, s.vel.x * 0.7 + rand(-14, 14), rand(-6, 20), s.vel.z * 0.7 + rand(-14, 14), rand(0.8, 1.8), rand(0.12, 0.3), 3.4, 2.1, 0.6, 5, 0.6);
+    }
+  }
+  /** How loud the wind is where the ship is, 0 to 1. */
+  loud(s: PlayerSkiff) {
+    return Math.min(1, 0.7 * smooth(20, 95, s.speed) + 0.55 * GUST.value);
+  }
+}
+const _p = new THREE.Vector3();

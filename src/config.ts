@@ -11,14 +11,15 @@ export const BOARD = {
 /** Times to beat, on every list of the leaderboard. Gold and Silver are the ones their medals ask for (`MEDALS`), so the board
     and the end screen agree. */
 export const TARGETS: readonly { readonly id: 'gold' | 'silver' | 'bronze'; readonly name: string; readonly time: number; readonly legs: Readonly<Record<LegId, number>> }[] = [
-  { id: 'gold', name: 'Gold', time: 260, legs: { canyon: 120, islands: 140 } },
-  { id: 'silver', name: 'Silver', time: 380, legs: { canyon: 175, islands: 205 } },
-  { id: 'bronze', name: 'Bronze', time: 480, legs: { canyon: 220, islands: 260 } },
+  { id: 'gold', name: 'Gold', time: 260, legs: { canyon: 120, islands: 140, sandhenge: 270 } },
+  { id: 'silver', name: 'Silver', time: 380, legs: { canyon: 175, islands: 205, sandhenge: 360 } },
+  { id: 'bronze', name: 'Bronze', time: 480, legs: { canyon: 220, islands: 260, sandhenge: 480 } },
 ];
-/** The parts of the game that have a leaderboard of their own, after the one for all of it. */
-export const LEGS: readonly { readonly id: LegId; readonly name: string }[] = [
-  { id: 'canyon', name: 'Lava canyon' },
-  { id: 'islands', name: 'Sky islands' },
+/** The parts of the game that have a leaderboard of their own, after the one for all of Skyhenge. `tab` is a shorter name for where they stand side by side. */
+export const LEGS: readonly { readonly id: LegId; readonly name: string; readonly tab?: string }[] = [
+  { id: 'canyon', name: 'Lava canyon', tab: 'Canyon' },
+  { id: 'islands', name: 'Sky islands', tab: 'Islands' },
+  { id: 'sandhenge', name: 'Sandhenge' },
 ];
 
 /** Phone and tablet controls. */
@@ -229,6 +230,7 @@ export const CFG = {
   hitstop: 0.035,
   boltSpeed: 215,
   lockRange: 84,
+  lockFar: 125, // the same for a guardian as big as a hall
   // energy bomb
   bombSpeed: 120,
   bombLife: 1.9,
@@ -375,8 +377,8 @@ export const CAMERA = {
 
 /** What players call the two bosses. In the code and its comments they are still the Gatekeeper (`keeper`) and the Aether
     Warden (`warden`), the names they were built under. */
-export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan' } as const;
-/** The same two in short. */
+export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Void Scorpion' } as const;
+/** The first two in short. */
 export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 
 /** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
@@ -755,8 +757,8 @@ export const MEDALS: readonly MedalRule[] = [
   { id: 'BRONZE', name: 'Bronze', time: Infinity, flow: 1 },
 ];
 
-/** Both moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
-export const PALETTE: { golden: Mood; eclipse: Mood } = {
+/** All three moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
+export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood } = {
   golden: {
     horizonFar: [0.5, 0.36, 0.52],
     horizonSun: [1.02, 0.5, 0.21],
@@ -790,6 +792,23 @@ export const PALETTE: { golden: Mood; eclipse: Mood } = {
     fog: 0.0021,
     reflect: 2.1,
     rune: [2.7, 0.42, 1.25],
+  },
+  desert: {
+    horizonFar: [0.66, 0.44, 0.25],
+    horizonSun: [1.12, 0.7, 0.33],
+    midFar: [0.42, 0.28, 0.18],
+    midSun: [0.8, 0.49, 0.25],
+    zenith: [0.3, 0.22, 0.18],
+    sun: 0xffcf94,
+    sunPower: 3.9,
+    sky: 0xd6ab94,
+    ground: 0xb9693c,
+    bounce: 1.05,
+    rim: 0xffe0b0,
+    rimPower: 0.9,
+    fog: 0.0027,
+    reflect: 0.55,
+    rune: [2.4, 1.7, 0.55],
   },
 };
 

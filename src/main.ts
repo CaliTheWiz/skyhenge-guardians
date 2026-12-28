@@ -51,9 +51,10 @@ import { BERTH, CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, STAR
 import { Gatekeeper } from './keeper';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
-import { FIRST, LEVELS, Progress } from './progress';
+import { FIRST, Progress, levelOf } from './progress';
+import type { Sandhenge } from './sand';
 import { Runes } from './runes';
-import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
+import { MEDAL_PAY, PAY, RACE_PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { SkinLocker } from './skins';
 import { Turntable } from './turntable';
@@ -79,6 +80,7 @@ import type { HelmKind } from './helm';
 import type {
   FlightInput,
   FoxMark,
+  SandMark,
   GameState,
   Outcome,
   ChassisId,
@@ -194,6 +196,10 @@ export class CameraRig {
   shake(k: number) {
     this.trauma = Math.min(1, k + this.trauma);
   }
+  /** A shake that lasts, told every frame. `shake` adds up, so calling that every frame ends at full strength within a second. */
+  hold(k: number) {
+    this.trauma = Math.max(this.trauma, k);
+  }
   punch(deg: number) {
     this.kick = Math.max(this.kick, deg);
   }
@@ -277,6 +283,7 @@ export class CameraRig {
     this.shove.lerp(out.sub(P), 1 - Math.exp(-16 * sdt));
     P.add(this.shove);
     if (P.y < floor) P.y = floor;
+    if (g.sand?.on) g.sand.gorge.lens(P);
     L.copy(P).addScaledVector(F, 30); // the crosshair is always dead ahead of the lens
     this.snap = false;
     const orbit = this.orbit(rdt, P, L);
@@ -306,7 +313,7 @@ export class CameraRig {
     } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && g.medal)) {
       this.endT += rdt;
       o = smooth(0, 1.2, this.endT);
-      const h = g.warden.home,
+      const h = g.fallen,
         q = smooth(3.0, 4.6, this.endT);
       ang = Math.atan2(p.x - h.x, p.z - h.z) + 0.42 - this.endT * 0.1;
       R = lerp(17, 14, q);
@@ -323,7 +330,7 @@ export class CameraRig {
     L.lerp(_v2, g.below ? 1 - (1 - o) ** 3 : o); // waking in the vault, the ship stays in the picture all the way round
     if (g.phase === STATE.FINALE) {
       const q = 1 - smooth(3.0, 4.6, this.endT);
-      L.lerp(_v2.copy(g.warden.home).lerp(p, 0.34), q * o);
+      L.lerp(_v2.copy(g.fallen).lerp(p, 0.34), q * o);
     }
     return o;
   }
@@ -397,9 +404,9 @@ const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turre
 /** What has to be broken to win, as opposed to what is only in the way. */
 /** The Warden's phases in order, for the line under its health bar. */
 const WARDEN_STEPS: readonly WardenPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
-const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox';
+const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox' || c.kind === 'sand';
 /** It gets about, so it is shot at where it will be. */
-const runs = (c: Target): c is Foe | FoxMark => isFoe(c) || c.kind === 'fox';
+const runs = (c: Target): c is Foe | FoxMark | SandMark => isFoe(c) || c.kind === 'fox' || c.kind === 'sand';
 /** Squared hit radius: shields are wider than what they protect. */
 const reachOf = (c: Target) =>
   c.kind === 'crystal'
@@ -410,7 +417,7 @@ const reachOf = (c: Target) =>
       ? c.sh > 0
         ? 9
         : 4.6
-       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox'
+       : isFoe(c) || c.kind === 'part' || c.kind === 'gong' || c.kind === 'seal' || c.kind === 'fox' || c.kind === 'sand'
         ? c.r2
         : c.r2[c.sh > 0 ? 0 : 1];
 const blurActive = () => {
@@ -589,8 +596,9 @@ export class GameManager {
   private quiet = 0;
   /** Seconds since such a one came out into the open. */
   private drillT = 0;
-  /** The ship this run won. */
+  /** The ship this run won, and whether it beat the level for the first time. */
   private won: ChassisId | null = null;
+  private first = false;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
   /** The skin on show in the hangar. A locked one can be looked at but not flown. */
@@ -1418,7 +1426,7 @@ export class GameManager {
         else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
-      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.again();
+      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.goSand(undefined, this.sand!.hunting) : this.again();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
@@ -1827,13 +1835,19 @@ export class GameManager {
   private get waiting() {
     return savedRun()?.ship === this.ship;
   }
+  /** There is no clock running down, and the line at the top says what to do in place of what is left. */
+  get free() {
+    return this.stage === 'home' || this.stage === 'sand';
+  }
   /** Starts a level from its portal, or goes on with the run that was left there. */
   private enter(level: LevelId) {
     if (level === 'foxwood') this.intoWood();
+    else if (level === 'sandhenge') this.toDesert();
     else this.waiting ? this.pickUp() : this.start();
   }
   /** Over from the beginning. */
   private again() {
+    if (this.stage === 'sand') return this.goSand(true, this.sand!.hunting);
     this.level === 'foxwood' ? this.intoWood() : this.start(false, this.drill);
   }
   /** Plays the tutorial again from the settings. */
@@ -1842,7 +1856,7 @@ export class GameManager {
   }
   /** Keeps the run's place. */
   private mark() {
-    if (this.stage === 'home' || this.stage === 'wood' || this.drill) return;
+    if (this.stage === 'home' || this.stage === 'wood' || this.stage === 'sand' || this.drill) return;
     this.checkpoint = {
       ship: this.ship,
       at: this.stage,
@@ -1876,6 +1890,7 @@ export class GameManager {
   /** `stay`: the Dragon goes on with its day. */
   reset(stay = false) {
     this.home.close();
+    this.sand?.end(this.skiff);
     this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
@@ -1883,7 +1898,8 @@ export class GameManager {
     this.drillT = 0;
     getEl('dark').style.opacity = '';
     this.won = null;
-    document.body.classList.remove('home');
+    this.first = false;
+    document.body.classList.remove('home', 'fight');
     this.warden.reset();
     if (!stay) this.keeper.reset();
     this.tunnel.end();
@@ -2147,7 +2163,94 @@ export class GameManager {
     this.sparT = 0;
     this.tipT = 0;
     this.face.at = this.face.last = null;
-    this.hud.toast(done ? 'Tutorial done. You are back home' : 'Welcome home. Nothing here can hurt you');
+    const { progress } = this;
+    void this.fetchDesert(); // so that it is there by the time somebody flies through
+    this.hud.toast(done ? 'Tutorial done. You are back home' : progress.done('sandhenge') ? 'Welcome home. Nothing here can hurt you' : 'Welcome home. *The way to Sandhenge is open*');
+  }
+  /** The desert, which is only made when somebody goes there. */
+  sand: Sandhenge | null = null;
+  /** What makes it. It comes in a file of its own, so that the game opens without waiting for it. */
+  private makes: typeof Sandhenge | null = null;
+  private coming: Promise<boolean> | null = null;
+  /** Loads that file. False if it can't be had. */
+  fetchDesert() {
+    return (this.coming ??= import('./sand').then(
+      m => !!(this.makes = m.Sandhenge),
+      () => !!(this.coming = null),
+    ));
+  }
+  /** Through its portal, as soon as it has loaded. Until then you go on flying at home. */
+  private toDesert() {
+    if (this.makes) return this.goSand(false);
+    if (this.waited) return;
+    this.waited = true;
+    this.hud.toast('Sandhenge is loading');
+    void this.fetchDesert().then(ok => {
+      this.waited = false;
+      if (ok) return;
+      this.going = null;
+      this.hud.toast('Sandhenge did not load. *Close the game and open it again*');
+    });
+  }
+  private waited = false;
+  private makeSand(Desert: typeof Sandhenge) {
+    const s = (this.sand = new Desert(this.world, this.fx, this.audio));
+    this.world.dunes = s;
+    this.targets.push(...s.marks);
+    this.world.desertLight(this.renderer);
+    return s;
+  }
+  /** Into Sandhenge. Its clock counts up from the start of the race, a ship is never lost there for good, and a run you may have waiting in Skyhenge is
+      left as it is. Whoever has already lined up goes straight back to the line, and with `late` it is only the scorpion. */
+  goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam', late = false) {
+    if (!this.primed || !this.makes) return;
+    const fresh = this.phase === STATE.TITLE;
+    this.audio.unlock();
+    this.audio.suspend(false);
+    this.reset();
+    if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
+    this.level = 'sandhenge';
+    this.checkpoint = null;
+    this.stage = 'sand';
+    this.carried = late;
+    document.body.classList.add('home');
+    this.crystals.clear(CRYSTALS.map((_, i) => i));
+    this.world.seal(false, true);
+    const desert = this.sand ?? this.makeSand(this.makes);
+    desert.begin(this.skiff, again, late);
+    this.bay.pickups.strew(desert.loot);
+    this.skiff.whole = true;
+    this.fsm.leave(STATE.PLAYING);
+    this.belowSigns();
+    this.ghost.begin(false);
+    this.rig.blend = fresh ? 0 : 1;
+    this.rig.snap = true;
+    this.rig.yaw = this.inp.yaw = this.skiff.yaw;
+    this.rig.pitch = this.inp.pitch = -0.02; // level, so that a thumb on the left stick alone stays off the sand
+    this.hud.reset();
+    this.hud.count(0);
+    this.mouse = false;
+    this.last = performance.now();
+    this.cursor.x = this.cursor.y = 0;
+    this.holdMouse();
+    if (fresh) this.audio.whoosh(0.4);
+    this.tipT = 0;
+    this.face.at = this.face.last = null;
+  }
+  /** Puts up a boss's name and what it has left, or takes that down. */
+  boss(name: string | null) {
+    if (name) getEl('bossName').textContent = name;
+    getEl('boss').classList.toggle('on', !!name);
+    document.body.classList.toggle('fight', !!name);
+  }
+  private inDesert(dt: number) {
+    const s = this.sand;
+    if (!s?.on) return;
+    s.update(dt, this);
+    if (s.gorge.nod) {
+      this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + s.gorge.nod, LOOK.down, LOOK.up);
+      s.gorge.nod = 0;
+    }
   }
   /** The fox's wood, through the hole in the sky at home, or on from an act it was brought to before. Nothing is timed but how long you take, and the run you may have
       waiting in Skyhenge is left as it is. */
@@ -2230,11 +2333,12 @@ export class GameManager {
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
       const { name, relic } = CHASSIS_CONFIGS[s.ship],
-        by = LEVELS.find(l => l.wins === s.ship)?.id;
+        by = levelOf(s.ship);
       if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is not won yet';
+      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
     }
+    if (s.open && s.door !== 'skyhenge') return `${title(s.door!)}: fly through to start`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
@@ -2422,7 +2526,7 @@ export class GameManager {
     getEl('again1').hidden = here;
     getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the ${this.sand?.hunting ? 'chase' : 'race'} again. If you leave, you start over next time.`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2717,6 +2821,46 @@ export class GameManager {
     this.rig.shake(0.5);
     return true;
   }
+  /** What a win gives, and what the save makes of it. */
+  private beaten(level: LevelId, time: number) {
+    const { progress } = this,
+      had = progress.ships;
+    this.earned = this.locker.earn(this.ship);
+    this.oldBest = progress.time(level);
+    this.first = progress.beat(level, this.carried ? null : time);
+    this.won = progress.ships.find(k => !had.includes(k)) ?? null;
+  }
+  /** What was beaten last, which the picture turns to. */
+  get fallen() {
+    return this.stage === 'sand' && this.sand ? this.sand.boss.pos : this.warden.home;
+  }
+  /** Through the gate at the end of the desert race. */
+  raced(place: number) {
+    this.earn(1200 - 200 * place);
+    this.pay(RACE_PAY[place - 1] ?? 3, this.skiff.pos);
+  }
+  /** The scorpion is dead, and the desert is free. */
+  freed() {
+    this.fsm.to(STATE.FINALE);
+    this.winT = this.rig.endT = 0;
+    this.lock = null;
+    this.boss(null);
+    this.audio.fanfare();
+    this.wave(this.fallen, 1.4);
+    this.earn(3000);
+    this.pay(PAY.scorpion, this.fallen);
+    this.score += Math.round(this.skiff.hull * 10);
+    this.beaten('sandhenge', this.sand!.clock);
+    getEl('coda').textContent = 'The void is gone from Sandhenge.';
+  }
+  /** A shot or a bomb meets something in the desert. True if that was the end of it. */
+  private sandHit(c: SandMark, dmg: number) {
+    if (!this.sand!.strike(c, dmg, this)) return false;
+    const [points, runes] = { rose: [500, PAY.rose], boss: this.sand!.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], door: [100, 0], tooth: [100, 0] }[c.role];
+    this.earn(points);
+    if (runes) this.pay(runes, c.pos);
+    return true;
+  }
   /** It gives in: it comes over, sits down, and bows. */
   private caught() {
     const fox = this.fox!;
@@ -2736,9 +2880,7 @@ export class GameManager {
     this.earn(2000);
     this.pay(PAY.titan, fox.pos);
     this.score += Math.round(this.skiff.hull * 10);
-    this.earned = this.locker.earn(this.ship);
-    this.oldBest = this.progress.time('foxwood');
-    if (this.progress.beat('foxwood', this.carried ? null : this.elapsed)) this.won = 'shard';
+    this.beaten('foxwood', this.elapsed);
     getEl('coda').textContent = 'The fox follows you home.';
   }
   /** A plug goes: slabs of it fly, with a burst of fire, a ring over the ground and a shake that fades with distance. The volcano's door
@@ -2917,8 +3059,7 @@ export class GameManager {
     this.score += Math.round(this.time * 50) + Math.round(this.skiff.hull * 10);
     this.checkpoint = null;
     keepRun(null);
-    this.earned = this.locker.earn(this.ship);
-    if (this.progress.beat('skyhenge', this.carried ? null : used)) this.won = this.progress.all ? this.ship : (LEVELS.find(l => l.id === 'skyhenge')?.wins ?? null);
+    this.beaten('skyhenge', used);
     this.oldBest = this.carried ? this.best.time : this.best.finish(used);
     if (this.ghost.finish(used, this.ship)) this.ghostSays();
   }
@@ -2937,23 +3078,25 @@ export class GameManager {
     this.summary(why);
   }
   summary(why: Outcome) {
-    const used = this.elapsed,
+    const used = this.stage === 'sand' ? this.sand!.clock : this.elapsed,
       left = this.crystals.left,
       total = CRYSTALS.length,
       n = this.stage === 'canyon' ? CANYON - left : this.stage === 'keeper' ? CANYON : total - left,
       won = why === 'win',
       old = won ? this.oldBest : this.best.time,
-      kept = this.stage === 'wood' ? this.progress.time('foxwood') : this.best.time,
+      sand = this.stage === 'sand',
+      kept = sand || this.stage === 'wood' ? this.progress.time(this.level) : this.best.time,
       fmt = fmtTime,
       boss = this.stage === 'warden',
       wood = this.stage === 'wood';
-    getEl('sHead').textContent = wood ? (won ? 'You caught the fox' : 'Skiff lost') : won ? `${BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
+    getEl('sHead').textContent = wood ? (won ? 'You caught the fox' : 'Skiff lost') : won ? `${sand ? BOSS.scorpion : BOSS.warden} defeated` : why === 'time' ? 'Out of time' : 'Skiff lost';
     const m = won && this.medal,
       next = m && MEDALS[MEDALS.indexOf(m) - 1];
-    getEl('sSay').textContent = wood
+    const waits = this.won && `You won the ${CHASSIS_CONFIGS[this.won].name}. It is waiting with your other ships at home.`;
+    getEl('sSay').textContent = wood || sand
       ? won
         ? [
-            this.won ? 'You won the Shard. It is waiting with your other ships at home.' : this.carried ? 'Win it in one go to set a best time.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`,
+            waits || (this.carried ? 'Win it in one go to set a best time.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`),
             this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
           ]
             .filter(Boolean)
@@ -2968,9 +3111,9 @@ export class GameManager {
               : used < old
                 ? `New personal best by ${(old - used).toFixed(1)} s.`
                 : `${(used - old).toFixed(1)} s behind your best.`,
-          next && !this.won ? `${next.name} needs ${fmt(next.time)} and ${next.flow}× Flow.` : '',
+          next && !this.first ? `${next.name} needs ${fmt(next.time)} and ${next.flow}× Flow.` : '',
           this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
-          !this.won ? '' : this.progress.all ? 'Skyhenge is your home now.' : `You won the ${CHASSIS_CONFIGS[this.won].name}, and Skyhenge is your home now.`,
+          this.first ? 'Skyhenge is your home now.' : '',
         ]
           .filter(Boolean)
           .join(' ')
@@ -2987,9 +3130,10 @@ export class GameManager {
               : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
     const rows: [string, string | number, boolean?][] = [
       ['Time', fmt(used)],
-      ...(wood ? [] : ([['Crystals', `${n} of ${total}`], ['Enemies down', this.drones.kills + this.foes.kills]] as [string, string | number][])),
-      ['Shots returned', this.drones.deflects],
-      ...(wood ? [] : ([['Rings', this.ringsHit]] as [string, number][])),
+      ...(sand && this.sand!.t > 0 ? ([['Race', `${this.sand!.place} of ${this.sand!.raiders.many + 1}`]] as [string, string][]) : []),
+      ...(wood || sand ? [] : ([['Crystals', `${n} of ${total}`], ['Enemies down', this.drones.kills + this.foes.kills]] as [string, string | number][])),
+      ...(sand ? [] : ([['Shots returned', this.drones.deflects]] as [string, number][])),
+      ...(wood || sand ? [] : ([['Rings', this.ringsHit]] as [string, number][])),
       ['Peak Flow', this.flowPeak + '×'],
       ['Accuracy', this.shots ? Math.round(Math.min(1, this.hits / this.shots) * 100) + '%' : '0%'],
       ['Hull', Math.round((this.skiff.hull / this.skiff.st.hull) * 100) + '%'],
@@ -3021,11 +3165,11 @@ export class GameManager {
     getEl('fly').hidden = !this.progress.home;
     getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
-    getEl('again2').hidden = this.won !== null; // the first time, there is a home to see
+    getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
     const canyon = this.canyonTime,
-      legs: LegTimes = canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
-    this.offerPost({ id: runId(), score: this.score, time: won && !wood ? used : null, chassis: this.ship, legs });
+      legs: LegTimes = sand ? (won && !this.carried ? { sandhenge: used } : {}) : canyon === null ? {} : won ? { canyon, islands: used - canyon } : { canyon };
+    this.offerPost({ id: runId(), score: this.score, time: won && !wood && !sand ? used : null, chassis: this.ship, legs });
     this.fsm.to(STATE.SUMMARY);
     getEl('boss').classList.remove('on');
   }
@@ -3254,6 +3398,11 @@ export class GameManager {
       this.coreHit(dmg);
       return;
     }
+    if (c.kind === 'sand') {
+      this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
+      if (this.sandHit(c, dmg)) this.hud.mark('kill');
+      return;
+    }
     if (c.kind === 'seal') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
       this.tunnel.hurt(c, dmg, this, this.bombing);
@@ -3352,12 +3501,18 @@ export class GameManager {
   }
   /** The Space move, whenever there is one in hand. */
   freeRoll() {
+    if (!this.fsm.inControl) return false;
+    if (this.thread()) return true;
     const { stick, plane } = this.helm,
       { x, y } = stick,
       L = len(x, y);
     // with the Plane controls the left stick, or the keys that stand in for it, say which way to dodge
-    if (plane && !this.touch.on && L > 0.5) return this.fsm.inControl && this.skiff.trick(x < 0 ? 1 : -1, this.inp, { x: x / L, y: y / L });
-    return this.fsm.inControl && this.skiff.trick(this.lean, this.inp);
+    if (plane && !this.touch.on && L > 0.5) return this.skiff.trick(x < 0 ? 1 : -1, this.inp, { x: x / L, y: y / L });
+    return this.skiff.trick(this.lean, this.inp);
+  }
+  /** In the desert, a roll in front of an opening goes through it, whichever ship it is and whatever its own move would do. */
+  thread() {
+    return !!this.sand?.on && this.sand.roll(this);
   }
   /** The same, but only if something is about to hit: lets the thumb button share boost and the Space move. */
   tapRoll() {
@@ -3387,7 +3542,7 @@ export class GameManager {
           break;
         }
       }
-    return go ? s.trick(this.lean, this.inp) : false;
+    return go ? this.freeRoll() : false;
   }
   parried(o: PlasmaOrb) {
     const s = this.skiff;
@@ -3805,9 +3960,9 @@ export class GameManager {
       if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
       _aim.copy(c.pos).sub(from);
       const d = _aim.length();
-      if (d < 6 || c.pos.distanceTo(s.pos) > (s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange)) continue;
+      if (d < 6 || c.pos.distanceTo(s.pos) > (c.kind === 'sand' && c.role === 'boss' ? CFG.lockFar : s.st.gun === 'cut' ? CFG.cutRange : CFG.lockRange)) continue;
       const a = Math.acos(clamp(_aim.dot(F) / d, -1, 1));
-      if (a > (c.kind === 'flanker' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
+      if (a > (c.kind === 'flanker' || c.kind === 'sand' ? wide * 1.8 + 7 / d : wide + (c.kind === 'core' ? 13 : c.kind === 'seal' ? 7 : c.kind === 'fox' ? 8 : 4.6) / d)) continue; // flyers get a more forgiving sight
       const q = a * 130 + d * 0.3 - (c === this.lock ? 6 : 0) - (c.kind === 'drone' && c.state === 'charge' ? 8 : 0);
       if (q < bs) {
         bs = q;
@@ -4007,7 +4162,7 @@ export class GameManager {
       let best: Target | null = null,
         near = 26 * 26;
       for (const c of this.targets) {
-        const d = c.alive && c.kind !== 'seal' && c !== from && !met.includes(c) ? c.pos.distanceToSquared(last.pos) : near;
+        const d = c.alive && c.kind !== 'seal' && c.kind !== 'sand' && c !== from && !met.includes(c) ? c.pos.distanceToSquared(last.pos) : near;
         if (d < near) ((near = d), (best = c));
       }
       if (!best || !this.world.sight(last.pos, best.pos)) break;
@@ -4795,6 +4950,10 @@ export class GameManager {
       this.coreHit(coreDamage * (full ? 1 : 0.6));
       return false;
     }
+    if (c.kind === 'sand') {
+      this.hud.mark('kill');
+      return this.sandHit(c, (full ? 14 : 7) * harder(n));
+    }
     if (c.kind === 'seal') {
       this.hud.mark('kill');
       this.tunnel.hurt(c, full ? 24 : 12, this, true);
@@ -5004,7 +5163,7 @@ export class GameManager {
         _aim.multiplyScalar(1 / D);
         this.shove(_aim.x, _aim.y, _aim.z, r - D, 0.6);
       }
-    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < 24) this.stow(c);
+    for (const c of this.bay.charges) if (!c.away && !(c.shell && c.shell.hp > 0) && c.p.distanceToSquared(p) < (c.dry ? 95 : 24)) this.stow(c);
     for (const t of this.world.trees) {
       // cypresses burst into leaves instead of stopping you
       if (t.cool > 0 || p.y > t.top || p.y < t.low) continue;
@@ -5112,7 +5271,7 @@ export class GameManager {
     if (playing) {
       if (!this.below) {
         if (this.stage === 'wood') this.time += dt; // here the clock counts up
-        else if (this.stage !== 'home') this.time -= dt;
+        else if (!this.free) this.time -= dt;
         this.elapsed += dt;
       }
       this.ringT -= dt;
@@ -5143,7 +5302,7 @@ export class GameManager {
       const { flick } = this.helm;
       if (flick.t > 0) {
         flick.t -= h;
-        if (playing && s.trick(flick.x < 0 ? 1 : -1, this.inp, flick)) flick.t = 0;
+        if (playing && (this.thread() || s.trick(flick.x < 0 ? 1 : -1, this.inp, flick))) flick.t = 0;
       }
       s.step(h, this.inp);
       if (alive) {
@@ -5208,7 +5367,7 @@ export class GameManager {
     if (alive && !s.dead) this.nearMiss();
     const loose = this.keeper.phase === 'leaving';
     const peak = this.world.airways;
-    if (peak) {
+    if (peak && !this.sand?.on) {
       if (this.keeper.leaving) peak.release();
       peak.update(dt, loose, s.pos, this.stage === 'warden' ? TITAN_SEAT : this.stage === 'home' ? DRAFT.low : DRAFT.top);
       this.world.chimneys?.update(dt, loose, s.pos);
@@ -5289,10 +5448,11 @@ export class GameManager {
       this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
-    else if (this.home.seen) this.home.update(dt, s.pos);
+    this.inDesert(dt);
+    if (!this.home.on && this.home.seen) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
     if (this.flying) {
-      if (s.hull <= 0) this.lose('hull');
+      if (s.hull <= 0) this.stage === 'sand' ? this.sand!.down(this) : this.lose('hull');
       else if (this.time <= 0 && this.stage !== 'wood') {
         this.time = 0;
         if (!this.souls.pending) this.lose('time');
@@ -5501,7 +5661,7 @@ export class GameManager {
                     ][Math.floor(n / 10)];
       },
       hs: (v: string) => {
-        if (self.stage === 'home' || self.stage === 'wood') getEl('goal').textContent = v;
+        if (self.free || self.stage === 'wood') getEl('goal').textContent = v;
       },
       bs: (v: boolean) => getEl('boss').classList.toggle('stun', v),
       fl: (v: number) => (el.flow.textContent = v + '×'),
@@ -5727,7 +5887,7 @@ export class GameManager {
         const w = self.warden,
           keeper = self.keeper;
         const at = WARDEN_STEPS.indexOf(w.phase);
-        set('hs', self.stage === 'home' ? self.homeSign() : self.stage === 'wood' && self.fox ? self.fox.line : '');
+        set('hs', self.stage === 'home' ? self.homeSign() : self.stage === 'wood' && self.fox ? self.fox.line : self.stage === 'sand' ? self.sand!.sign() : '');
         set(
           'gl',
           self.stage === 'canyon'
@@ -5748,6 +5908,11 @@ export class GameManager {
           set('bh', Math.round(self.fox.health * 200));
           set('bn', self.fox.left);
           set('bs', self.fox.open);
+        } else if (self.stage === 'sand' && self.sand) {
+          const b = self.sand.boss;
+          set('bh', Math.round(b.health * 200));
+          set('bn', b.parts);
+          set('bs', b.bare);
         } else if (w.active) {
           set('bh', Math.round(w.health * 200));
           set('bn', w.nodesLeft);
@@ -5798,7 +5963,8 @@ export class GameManager {
           p.project(cam);
           const x = (p.x * 0.5 + 0.5) * W + (c.pinned ? 0 : c.side * Math.min(210, W * 0.17)),
             y = (-p.y * 0.5 + 0.5) * H;
-          c.e.style.transform = `translate(${clamp(x, 90, W - 90).toFixed(1)}px,${clamp(y, 130, H - 90).toFixed(1)}px)`;
+          const half = Math.min(W / 2, Math.max(90, c.b.textContent!.length * 7.6 + 12)); // a long one stays on an upright phone
+          c.e.style.transform = `translate(${clamp(x, half, W - half).toFixed(1)}px,${clamp(y, 130, H - 90).toFixed(1)}px)`;
           c.e.style.visibility = ahead ? 'visible' : 'hidden';
         }
       },
@@ -5892,6 +6058,7 @@ export class GameManager {
     a.ear.z = s.pos.z;
     a.ear.yaw = s.yaw;
     if (!a.ctx) return;
+    if (this.sand?.on) return a.falls(0.15 * this.sand.loud(s), 0);
     let best: Waterfall | undefined,
       bd = 1e9;
     for (const f of this.world.water.list) {

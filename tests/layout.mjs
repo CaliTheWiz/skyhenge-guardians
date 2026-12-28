@@ -162,7 +162,7 @@ export default async ({ browser, url }) => {
     // on the board, runs of somebody's own among the times to beat
     await turn(() => {
       for (const [i, t] of [230, 300, 420, 500].entries())
-        game.board.submit({ id: 'r' + i, score: 1, time: t, chassis: ['interceptor', 'phantom', 'vanguard', 'orrery'][i], legs: { canyon: t * 0.45, islands: t * 0.55 } }, 'WWWWWWWWWWWW');
+        game.board.submit({ id: 'r' + i, score: 1, time: t, chassis: ['interceptor', 'phantom', 'vanguard', 'orrery'][i], legs: { canyon: t * 0.45, islands: t * 0.55, sandhenge: t } }, 'WWWWWWWWWWWW');
       game.menu.open('main');
     }, 'main-board', 0.2);
     await page.evaluate(() => (localStorage.removeItem('skyhenge-run'), localStorage.removeItem('skyhenge-name')));
@@ -330,6 +330,30 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('wood-won');
+    // the desert: what its line says, its pause screen, and the end screen that wins the most
+    await page.evaluate(async () => {
+      await game.fetchDesert();
+      game.progress.won = { ...was, all: false, had: [], beaten: ['skyhenge'] };
+      game.goSand();
+      for (let i = 0; i < 640; i++) game.tick(1 / 60);
+      game.hud.toast('*Fly into the gold ring* to start the race', 9000);
+      game.hud.runes(1234);
+      for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
+    });
+    await page.waitForTimeout(600);
+    await look('sand');
+    await page.evaluate(() => game.pause());
+    await look('sand-paused');
+    await page.evaluate(() => {
+      game.resume();
+      game.sand.t = 95;
+      game.sand.clock = 330;
+      game.sand.state = 'won';
+      game.score = 223456;
+      game.freed();
+      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    });
+    await look('sand-won');
     await page.evaluate(() => (delete game.locker.earn, (game.progress.won = was)));
     // and again with a controller in hand, which on a phone puts the computer's gauges where the thumb controls were
     const pad = await controller(page),
