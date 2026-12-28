@@ -1177,17 +1177,6 @@ body.no-bomb :is(#btnBomb, #bomb) {
   opacity: 0;
   pointer-events: none;
 }
-#past {
-  position: fixed;
-  z-index: 2; /* above the steering areas */
-  left: 50%;
-  top: calc(20px + var(--t));
-  translate: -50% 0;
-  display: none;
-}
-body.been.flying #past {
-  display: block;
-}
 
 /* ---------- pause and touch-mode buttons ---------- */
 #sys {

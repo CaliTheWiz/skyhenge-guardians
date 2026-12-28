@@ -66,11 +66,13 @@ export const keepShip = (k: ChassisId) => {
 
 /* ---------- the tutorial ---------- */
 const flown = new Set<SaveSlot>(); // for a browser that blocks storage
-/** Whether a save has been through the lava tunnel before, and so may skip it. */
-export const knowsTunnel = () => flown.has(slot) || load(keyOf('tunnel'), 0) === 1;
-export const keepTunnel = () => {
-  flown.add(slot);
-  save(keyOf('tunnel'), 1);
+/** Whether the save has been through the lava tunnel, and so starts where it comes out. */
+export const knowsTunnel = () => (canSave ? load(keyOf('tunnel'), 0) === 1 : flown.has(slot));
+/** Remembers that, or with false forgets it, for a save that begins again. */
+export const keepTunnel = (been = true, n = slot) => {
+  if (been) flown.add(n);
+  else flown.delete(n);
+  save(keyOf('tunnel', n), been ? 1 : 0);
 };
 
 /* ---------- the run in progress ---------- */

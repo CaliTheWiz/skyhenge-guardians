@@ -87,7 +87,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
-| `src/cave.ts` | The lava tunnel every new run starts in, which is the tutorial: its shape, walls, lessons and collapse |
+| `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

@@ -35,7 +35,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `touch` | Real multi-finger touches on the thumb controls, upright and sideways; nothing stays held when the browser loses a finger's lift; the mouse works them too |
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
-| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, every new run starts there, and only a save that has flown it before can skip it, by tap, key or controller |
+| `tunnel` | All six ships get out of the lava tunnel with the stick only held forward, at full boost and with clumsy hands, and a player who does what the lines say is taught every one of them in order, at a gentle pace, with nothing let through before its lesson. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it is remembered |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
@@ -195,7 +195,7 @@ purpose:
 
 ### The way out
 
-Every new run starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
+A save's first run starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
 tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
 told is out in about a minute and a half.
 
@@ -228,9 +228,9 @@ told is out in about a minute and a half.
 - **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
   from the same triangles, without drawing a random number more or less, so nothing else on the map moved. Its jars, shell and
   charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
-- **Every new run begins here, and a save flies it once before it may be skipped** (`knowsTunnel` in `src/saves.ts`). It is part of the
-  journey and not only a lesson. Once a save has come out at the far end, Skip tutorial, Enter or a controller's View button go
-  straight to the canyon. A run carried on from a saved place is past it already, and nothing is saved while in it.
+- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`), and that run can't go round it, so everyone has been
+  taught what the canyon needs. Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
+  far end. Nothing is saved while in it, so leaving half way means starting it again.
 - The world outside isn't drawn until 330 m from the mouth, and the sun is off, so the tunnel costs less to draw than the canyon.
 - In tests runs begin in the canyon unless `tunnel` is set in `openGame`.
 

@@ -1,6 +1,6 @@
 /* The lava tunnel, which is the tutorial: every ship gets through it, however badly it is flown, and a player who does what each
-   line says is taught all of it. What comes after is an ordinary run. Then who may skip it and how, and what the screen shows. */
-import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
+   line says is taught all of it. What comes after is an ordinary run. Then which runs go through it, and what the screen shows. */
+import { check, openGame, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'],
   // who does nothing it is told waits for every lesson to give way by itself, which is long: half the ships each
@@ -16,6 +16,7 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
     the stick about, and `learner` does what it is told. */
 const fly = ([ship, how]) => {
   game.pick(ship);
+  localStorage.removeItem('skyhenge-tunnel'); // as on a save's first run
   game.start();
   const c = game.tunnel,
     s = game.skiff,
@@ -132,7 +133,7 @@ export default async ({ browser, url }) => {
     }),
   );
 
-  // the screen on each size: no way past it on a save's first run, and three ways past it on every run after
+  // the screen on each size, and which runs go through it
   await Promise.all(
     [
       ['desktop', 1280, 720, false],
@@ -141,28 +142,35 @@ export default async ({ browser, url }) => {
       ['small', 667, 375, true],
     ].map(async ([name, w, h, phone]) => {
       const { page, context, errors } = await openGame(browser, url, { w, h, phone, tunnel: true }),
-        // the way past it, the clock, and whether the ship is in the tunnel
-        shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('past')).display !== 'none', getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below])).join(),
+        // whether the clock shows, and whether the ship is in the tunnel
+        shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below])).join(),
+        IN = 'false,true',
+        OUT = 'true,false',
         launch = (n = 260) =>
           page.evaluate(n => {
             game.toTitle();
             game.start();
             for (let i = 0; i < n; i++) game.tick(1 / 60);
-          }, n),
-        past = async () => {
-          if (!phone) return page.keyboard.press('Enter');
-          const touch = await fingers(page),
-            b = await page.evaluate(() => { const r = document.getElementById('past').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-          await touch('touchStart', [[1, ...b]]);
-          await touch('touchEnd', []);
-          await page.waitForTimeout(60);
-        };
+          }, n);
       await launch();
-      check((await shown()) === 'false,false,true', `${name}: a save's first run starts in the tunnel, with no clock and no way past it`);
-      await page.evaluate(() => (document.getElementById('past').click(), game.skipTunnel(), game.tick(1 / 60)));
-      if (!phone) await page.keyboard.press('Enter');
-      await run(page, 3);
-      check((await shown()) === 'false,false,true', `${name}: nothing gets past it then`);
+      check((await shown()) === IN, `${name}: a save's first run starts in the tunnel, with no clock`);
+      await page.evaluate(() => {
+        game.touch.sync();
+        game.draw();
+      });
+      const hits = await page.evaluate(() => {
+        const box = e => e.getBoundingClientRect(),
+          a = box(document.getElementById('toast')),
+          seen = [...document.querySelectorAll('#btnPause, #btnFire, #btnBoost, #btnBomb, #stick')].filter(e => box(e).width && getComputedStyle(e).display !== 'none');
+        return [
+          ...seen.filter(e => { const b = box(e); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map(e => e.id),
+          ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight ? ['off screen'] : []),
+        ];
+      });
+      check(!hits.length, `${name}: the line covers nothing ${hits}`);
+      await shot(page, `tunnel-${name}`);
+      await page.evaluate(() => { game.pause(); game.start(); for (let i = 0; i < 60; i++) game.tick(1 / 60); });
+      check((await shown()) === IN, `${name}: given up half way, it starts again at the beginning`);
       await page.evaluate(() => {
         // out at the far end
         const c = game.tunnel;
@@ -174,48 +182,22 @@ export default async ({ browser, url }) => {
         }
         game.keys.clear();
       });
-      check((await shown()) === 'false,true,false', `${name}: at the end of it the run begins`);
-
-      await launch();
-      check((await shown()) === 'true,false,true', `${name}: the next run starts there too, and can go past it`);
-      await page.evaluate(() => {
-        game.touch.sync();
-        game.draw();
-      });
-      const hits = await page.evaluate(() => {
-        const box = e => e.getBoundingClientRect(),
-          a = box(document.getElementById('past')),
-          seen = [...document.querySelectorAll('#toast, #btnPause, #btnFire, #btnBoost, #btnBomb, #stick')].filter(e => box(e).width && getComputedStyle(e).display !== 'none');
-        return [
-          ...seen.filter(e => { const b = box(e); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map(e => e.id),
-          ...(a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight || a.height < 40 ? ['off screen or too small'] : []),
-        ];
-      });
-      check(!hits.length, `${name}: the button covers nothing ${hits}`);
-      await shot(page, `tunnel-${name}`);
-      await past();
-      await run(page, 3);
-      check((await shown()) === 'false,true,false', `${name}: ${phone ? 'a tap' : 'Enter'} goes straight to the canyon`);
-      if (phone) {
-        // a run carried on from a saved place is past it already
-        await page.evaluate(() => { game.shatter(game.crystals.list[2]); game.tick(1 / 60); game.toTitle(); game.launch(); game.tick(1 / 60); });
-        check((await shown()) === 'false,true,false', `${name}: a run carried on does not go through it again`);
-      } else {
-        const set = await controller(page);
-        await launch(90);
-        await set({ b: [8] });
-        await run(page, 3);
-        await set({});
-        await run(page, 3);
-        check((await shown()) === 'false,true,false', 'so does the View button of a controller');
-        await page.evaluate(() => { game.pause(); game.start(); for (let i = 0; i < 90; i++) game.tick(1 / 60); });
-        check((await shown()) === 'true,false,true', 'restarting starts in the tunnel as well');
+      check((await shown()) === OUT, `${name}: at the end of it the run begins`);
+      await launch(60);
+      check((await shown()) === OUT, `${name}: the save's next run starts where it comes out`);
+      await page.evaluate(() => { game.pause(); game.start(); for (let i = 0; i < 60; i++) game.tick(1 / 60); });
+      check((await shown()) === OUT, `${name}: and so does one started over`);
+      if (!phone) {
+        await page.reload();
+        await page.waitForFunction(() => window.game);
+        await launch(60);
+        check((await shown()) === OUT, 'that is remembered when the page is opened again');
         await page.evaluate(() => { game.toTitle(); game.takeSave(2); });
-        await launch();
-        check((await shown()) === 'false,false,true', 'another save has its own first time');
+        await launch(60);
+        check((await shown()) === IN, 'another save has its own first time');
         await page.evaluate(() => { game.toTitle(); game.takeSave(1); });
-        await launch();
-        check((await shown()) === 'true,false,true', 'and the first one still knows the way');
+        await launch(60);
+        check((await shown()) === OUT, 'and the first one has still had it');
       }
       check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
       await context.close();

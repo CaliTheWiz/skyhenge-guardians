@@ -192,7 +192,6 @@ export class PadController {
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
     if (hit(B.rb)) g.bombBuffer = INPUT_BUFFER.bomb;
     if (hit(B.y) || hit(B.rs)) g.faceNext();
-    if (hit(B.view)) g.skipTunnel();
     if (hit(B.menu)) {
       this.use();
       g.pause();

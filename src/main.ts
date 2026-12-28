@@ -822,7 +822,6 @@ export class GameManager {
     this.acc = 0;
     this.pulse = 0;
     this.stand = this.skiff.stand = new Turntable(this, getEl('title'), getEl('spinHint'));
-    this.listenTo(getEl('past'), 'click', () => this.skipTunnel());
     getEl('coda').textContent = `The sky has its ${NICK.keeper} back.`;
     this.reset();
     this.touch = new TouchController(this, {
@@ -1226,7 +1225,6 @@ export class GameManager {
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF' && this.fsm.inControl) this.bombBuffer = INPUT_BUFFER.bomb;
       if (e.code === 'KeyT') this.faceNext();
-      if (e.code === 'Enter' && !btn) this.skipTunnel();
       if (e.code === 'KeyM') this.toggleMute();
       else if (e.code === 'Escape') {
         if (this.choosing) this.openSaves(false);
@@ -1836,14 +1834,14 @@ export class GameManager {
   get below() {
     return this.tunnel.on && !this.tunnel.out;
   }
-  /** Starts a run, or picks one up at the last checkpoint. A new run always begins in the vault under the volcano, and
-      with `skip` where the tunnel comes out. A save that has been through the tunnel once may skip it. */
-  start(carry = false, skip = false) {
+  /** Starts a run, or picks one up at the last checkpoint. A save's first run begins in the vault under the volcano, and
+      every later one where the tunnel comes out. */
+  start(carry = false) {
     if (!this.primed) return;
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship)); // a preview can't be flown
     const fresh = this.phase === STATE.TITLE,
       kept = carry ? this.checkpoint : null,
-      deep = !kept && !skip;
+      deep = !kept && !knowsTunnel();
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
@@ -1922,13 +1920,6 @@ export class GameManager {
       );
     }
   }
-  /** Flies the tunnel again, from the menu. */
-  /** Leaves out the rest of the tunnel. */
-  skipTunnel() {
-    if (!this.fsm.inControl || !this.below || !knowsTunnel() || this.tunnel.t < 1) return; // not on the press that launched
-    this.greeted = true;
-    this.start(false, true);
-  }
   /** Out of the mountain: the run begins here, with a whole ship and nothing on the clock or the score. */
   private surfaced() {
     const s = this.skiff;
@@ -1962,10 +1953,9 @@ export class GameManager {
     }
     this.fx.shock(c.x, c.y, c.z - 4, 34, 0.7, 2.6, 1.2, 0.5, false);
   }
-  /** What the screen shows of a run is hidden while there is none yet, and the way past the tunnel stands in its place. */
+  /** What the screen shows of a run is hidden while there is none yet. */
   private belowSigns() {
     document.body.classList.toggle('below', this.below);
-    document.body.classList.toggle('been', this.below && knowsTunnel());
     if (!this.below) this.hud.hold('');
     this.lessonSigns();
   }
