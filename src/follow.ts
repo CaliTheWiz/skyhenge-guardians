@@ -70,7 +70,7 @@ export class Drift {
   readonly x = new THREE.Vector3();
   readonly v = new THREE.Vector3();
   constructor(
-    readonly k: number,
+    public k: number,
     readonly ease = 1,
   ) {}
   to(want: THREE.Vector3, dt: number) {

@@ -433,6 +433,9 @@ type Hud = ReturnType<GameManager['makeHud']>;
 /** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
 const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
   breath: 'Fire breath. *Fly sideways* out of it',
+  scythe: 'Fire from side to side. *Fly over or under* it',
+  leap: 'It is racing at you under the lava. *Get out of its way*',
+  wave: 'A wave of lava. *Climb over it*',
   lob: 'Lava incoming. *Stay out of the rings*',
   lunge: 'It is going to lunge. *Dodge sideways*',
   hunt: 'It is hunting you from below. *Keep moving*',
@@ -516,6 +519,7 @@ export class GameManager {
   private lavaLast = false;
   private lavaTold = false;
   private windTold = false;
+  private stuckTold = false;
   private ventTold = false;
   private readonly tipsTold = new Set<SerpentMove>();
   private haze = 0;
@@ -1898,7 +1902,7 @@ export class GameManager {
     this.fox?.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = this.windTold = this.ventTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.lidTold = this.leapTold = this.windTold = this.stuckTold = this.ventTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
@@ -2689,6 +2693,11 @@ export class GameManager {
   serpentWinded() {
     if (!this.windTold) this.hud.toast('It is out of breath. *Strike now*');
     this.windTold = true;
+  }
+  /** The first time a leap leaves it stuck in the crust. */
+  serpentStuck() {
+    if (!this.stuckTold) this.hud.toast('It is stuck in the lava. *Strike now*');
+    this.stuckTold = true;
   }
   /** Burned by the Dragon: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
   scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {

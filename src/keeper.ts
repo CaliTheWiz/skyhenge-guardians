@@ -18,6 +18,7 @@ import { BED, LAIRS, REACHES } from './layout';
 import { PEAK } from './peak';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
 import { HELD } from './shackles';
+import { Surge } from './surge';
 import { TIME } from './textures';
 import { Uprush } from './uprush';
 import { PropBatch } from './world';
@@ -77,9 +78,9 @@ const DUST = [0.86, 0.66, 0.44] as const,
   CHIP = [0.62, 0.26, 0.2] as const;
 
 /** Places: 'under' the lava, 'hold' in the air over it, 'stand' on rock. Ways between them: the rest. */
-type Mode = 'under' | 'rise' | 'hold' | 'cross' | 'lunge' | 'breach' | 'dive' | 'land' | 'climb' | 'stand' | 'spring' | 'exit' | 'roam' | 'beside';
-/** What it can do once it is up. 'hunt' and 'storm' are the specials. */
-export type SerpentMove = 'spit' | 'breath' | 'lob' | 'lunge' | 'hunt' | 'storm';
+type Mode = 'under' | 'rise' | 'hold' | 'cross' | 'lunge' | 'breach' | 'dive' | 'land' | 'climb' | 'stand' | 'spring' | 'exit' | 'roam' | 'beside' | 'leap' | 'mired' | 'slam';
+/** What it can do once it is up. 'hunt' and 'storm' are the specials. A 'leap' starts under the lava, and a 'wave' needs lava to drop on to. */
+export type SerpentMove = 'spit' | 'breath' | 'lob' | 'lunge' | 'hunt' | 'storm' | 'scythe' | 'leap' | 'wave';
 
 /** For each move: how far off it likes to come up, how high over the lava it holds its chest, and how far the attack reaches. */
 const MOVES: Record<SerpentMove, { want: number; high: number; reach: number }> = {
@@ -89,7 +90,18 @@ const MOVES: Record<SerpentMove, { want: number; high: number; reach: number }> 
   lunge: { want: 84, high: 32, reach: 135 },
   hunt: { want: 0, high: 46, reach: 999 },
   storm: { want: 100, high: 42, reach: 999 },
+  scythe: { want: 62, high: 31, reach: 105 },
+  leap: { want: 80, high: 16, reach: 999 },
+  wave: { want: 66, high: 40, reach: 130 },
 };
+/** Its breath swung across you: how far to either side of you it starts and ends, how long it draws breath, and how long each swing takes. */
+const SWEEP = { arc: 1, breath: 1.5, swing: 1.9, turn: 0.55, pace: 170 } as const;
+/** The wave it throws up by dropping on to the lava: how high it stands, how fast it rolls and how far. */
+const WAVE = { high: 30, pace: 46, far: 150 } as const;
+/** Stuck in the crust after a leap that missed, and after one that didn't; and how high its chest is held there. */
+const STUCK = { miss: 4.6, hit: 1.2, high: 7 } as const;
+/** How fast it goes in the fight, where every move is a blow: up out of the lava, down into it, from place to place, and how hard it stops. */
+const FIERCE = { rise: 60, dive: 68, cross: 40, brake: 90, poise: 3.2 } as const;
 /** As high as the tip of its crystal and the top of its head may come in the fight: the clouds hang in rags to a little above this. */
 const ROOF = CFG.seaY - 13;
 /** Somewhere to end a flight. */
@@ -102,7 +114,7 @@ const GOBS = 12,
 /** How wide a fireball is, how many lumps of lava can be in the air, and how far its light reaches in the last fight, which it
     joins from well outside it. */
 const BALL = 2.7,
-  LUMPS = 60,
+  LUMPS = 96,
   FAR = 260;
 interface Gob {
   readonly p: THREE.Vector3;
@@ -160,8 +172,17 @@ export class Gatekeeper {
   private readonly jet: Jet;
   private readonly seals: Seals;
   private readonly drops: Drops;
+  /** What it does to the lava. */
+  private readonly surge: Surge;
+  /** The wave it has thrown up: where from, how far out it has got (0 for none), and whether it has already caught you. */
+  private readonly tide = { x: 0, z: 0, r: 0, hit: false };
+  /** Where its breath is pointed while it swings it across: the bearing and the slope to where you were, and which side it started from. */
+  private readonly slash = V();
+  private readonly mark = { yaw: 0, slope: 0, side: 1 };
   /** The lava it is making for, or boiling under. */
   readonly spot = V();
+  /** How long it is under this time. */
+  private trip = 1.5;
   /** Where it last went under. */
   private readonly went = V();
 
@@ -254,6 +275,10 @@ export class Gatekeeper {
   private gap = 0;
   /** Breaches still to come in a hunt. */
   private hunts = 0;
+  /** The leap it had in mind when it chose where to come up. */
+  private way: { line: THREE.Vector3[]; D: number; yaw: number } | null = null;
+  /** How many times it has come up since it last leapt at you. */
+  private dry = 0;
   /** A special it will open its next appearance with. */
   private owed: SerpentMove | null = null;
   /** The reach of the lava it has fled to, and how many more times it will come up there before it comes looking for you. */
@@ -265,6 +290,9 @@ export class Gatekeeper {
   private spat = false;
   private wet = false;
   private wetHips = false;
+  private wetHead = false;
+  /** Seconds that lava still pours off it. */
+  private pour = 0;
   /** Seconds of rest left after its attacks: head low, out of breath, and easier to hurt. */
   winded = 0;
   private puffT = 0;
@@ -328,6 +356,7 @@ export class Gatekeeper {
       puff: 0,
     }));
     this.drops = new Drops(fires, LUMPS);
+    this.surge = new Surge(scene, world, fx, this.drops);
     const part = (role: BossPart['role'], r2: number): BossPart => ({ kind: 'part', role, pos: V(), r2, alive: false, sh: 0, hp: 0, hit: 0 });
     this.plates = HELD.map(z => part('plate', z > -20 ? 62 : 46));
     this.heart = part('heart', 90);
@@ -359,6 +388,14 @@ export class Gatekeeper {
   get rage() {
     const n = this.platesLeft;
     return n > 2 ? 0 : n > 0 ? 1 : 2;
+  }
+  /** Shackled and fighting, and not at home: it moves with all its weight. */
+  private get fierce() {
+    return this.active && !this.settled && (this.phase === 'rise' || this.phase === 'fight');
+  }
+  /** Quicker with every shackle that breaks: 1 with all four on, a third more with none. */
+  private get tempo() {
+    return 1 + 0.085 * (4 - this.platesLeft);
   }
   /** Set free, and about to go in at the volcano's door. */
   get leaving() {
@@ -400,6 +437,8 @@ export class Gatekeeper {
     }
     this.jet.clear();
     this.drops.clear();
+    this.surge.clear();
+    this.tide.r = 0;
     this.helpT = -1;
     this.fx.fire.clear();
   }
@@ -447,12 +486,13 @@ export class Gatekeeper {
     this.reset();
     this.phase = 'rise';
     this.t = 0;
-    this.wet = this.wetHips = true;
+    this.wet = this.wetHips = this.wetHead = true;
     this.bag.length = 0;
     this.last = null;
     this.landed = false;
     this.lastSite = '';
     this.plan = ['spit'];
+    this.dry = 0;
     this.spot.set(1e4, 0, 1e4);
     const p = this.choose(skiff, skiff.mark, 66, 34);
     this.lay(p.x, CFG.lavaY - 60, p.z, 0, 1, 0);
@@ -830,14 +870,14 @@ export class Gatekeeper {
       p.alive = false;
       this.body.snap(this.plates.indexOf(p));
       this.audio.song(true);
-      // losing a shackle enrages it. One and three left: it goes under and hunts you from below, then makes for another
-      // reach. Two and none: it flees to another at once and rains fire from there
+      // losing a shackle enrages it, and each one brings out something worse: it leaps at you out of the lava, flees and rains fire,
+      // hunts you from below, and at the last throws its whole weight on the lava
       this.flee = true;
       this.move = null;
       this.rest();
       this.plan.length = 0;
       this.hunts = 0;
-      this.owed = this.platesLeft % 2 ? 'hunt' : 'storm';
+      this.owed = (['wave', 'hunt', 'storm', 'leap'] as const)[this.platesLeft];
       this.audio.shriek();
       return false;
     }
@@ -891,6 +931,9 @@ export class Gatekeeper {
     this.jet.update(dt, this.mouth, this.face);
     this.streak(dt);
     this.drops.update(dt);
+    this.surge.update(dt);
+    if (this.mode !== 'mired') this.surge.grip(null);
+    this.wash(dt, skiff, game, live);
     this.rain(dt, skiff, game, live);
     if (this.phase === 'free') this.help(dt, game, live);
   }
@@ -1130,9 +1173,9 @@ export class Gatekeeper {
     for (let tries = 0; tries < 12; tries++) {
       if (!this.bag.length) {
         const rage = this.rage;
-        this.bag.push('spit', 'breath', 'lob', 'lunge', 'spit');
-        if (rage > 0) this.bag.push('breath', 'lunge', 'hunt');
-        if (rage > 1) this.bag.push('storm', 'lob');
+        this.bag.push('spit', 'breath', 'lob', 'lunge', 'scythe', 'wave');
+        if (rage > 0) this.bag.push('scythe', 'hunt');
+        if (rage > 1) this.bag.push('storm', 'wave');
         for (let i = this.bag.length - 1; i > 0; i--) {
           const j = (Math.random() * (i + 1)) | 0;
           [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
@@ -1153,7 +1196,13 @@ export class Gatekeeper {
     if (this.hunts > 0) {
       this.hunts--;
       this.plan = ['hunt'];
-    } else if (this.owed === 'hunt') {
+    } else if (this.owed === 'leap' && s.y < CFG.lavaY + 62 && this.ambush(skiff)) {
+      this.owed = null;
+      this.flee = false;
+      this.dry = 0;
+      this.plan = ['leap'];
+      return;
+    } else if (this.owed === 'hunt' || this.owed === 'leap') {
       this.owed = null;
       this.plan = ['hunt'];
       this.hunts = rage > 1 ? 1 : 0;
@@ -1170,13 +1219,18 @@ export class Gatekeeper {
       if (this.owed) {
         this.plan = [this.owed];
         this.owed = null;
+      } else if (++this.dry > 1 && Math.random() < 0.7 && s.y < CFG.lavaY + 62 && this.ambush(skiff)) {
+        // every second or third time it comes at you straight out of the lava, if there is a clear way
+        this.dry = 0;
+        this.plan = ['leap'];
+        return;
       } else {
         this.plan = [this.draw()];
         // a hunt is one breach right under you, or two at the end
         if (this.plan[0] === 'hunt') this.hunts = rage > 1 ? 1 : 0;
         // one thing at a time, until it is angry: then sometimes two. A lunge carries it away, so it comes last
-        else if (this.plan[0] !== 'storm' && Math.random() < rage * 0.2) {
-          const more = this.draw(['spit', 'breath', 'lob', 'lunge']);
+        else if (this.plan[0] !== 'storm' && Math.random() < rage * 0.25) {
+          const more = this.draw(['spit', 'lob', 'scythe', 'wave', 'lunge']);
           if (this.plan[0] === 'lunge') this.plan.unshift(more);
           else this.plan.push(more);
         }
@@ -1202,7 +1256,6 @@ export class Gatekeeper {
       s = skiff.mark,
       room = this.space,
       up = (h: THREE.Vector3, rows: readonly (readonly [number, number])[]) => rows.map(([w, y]) => V(P.x + h.x * w, L + y, P.z + h.z * w));
-    this.drops.swell(null);
     if (!this.settled || this.near < 190) this.audio.roar();
     this.site = null;
     if (this.plan[0] === 'hunt') {
@@ -1240,12 +1293,16 @@ export class Gatekeeper {
         this.plan.shift();
         this.course.lay(line);
         this.spat = false;
-        this.start('breach', 44);
+        this.start('breach', 50);
         this.spot.copy(end);
         return;
       }
       this.plan = ['spit'];
       this.hunts = 0;
+    }
+    if (this.plan[0] === 'leap') {
+      if (this.vault(skiff)) return;
+      this.plan = ['spit'];
     }
     const high = MOVES[this.plan[0] ?? 'spit'].high,
       h = V(s.x - P.x, 0, s.z - P.z).normalize();
@@ -1260,7 +1317,70 @@ export class Gatekeeper {
         [21, high - 2],
       ]),
     );
-    this.start('rise', 40);
+    this.start('rise', this.fierce ? 56 : 40);
+  }
+  /** A way low and flat out of the lava at a place, straight through where you are, and down on its belly in the lava beyond; or none, if there is
+      no room for that. */
+  private lane(P: THREE.Vector3, skiff: PlayerSkiff, tries: number) {
+    const L = CFG.lavaY,
+      s = _d.copy(skiff.mark).addScaledVector(skiff.markV, 0.3),
+      D = Math.hypot(s.x - P.x, s.z - P.z),
+      y = clamp(s.y - L, 13, 52);
+    if (D < 34 || D > 130) return null;
+    const hx = (s.x - P.x) / D,
+      hz = (s.z - P.z) / D;
+    let best = 260,
+      line: THREE.Vector3[] | null = null;
+    for (let i = 0; i < tries; i++) {
+      const a = rand(-0.65, 0.65) * (i / tries),
+        ex = hx * Math.cos(a) - hz * Math.sin(a),
+        ez = hz * Math.cos(a) + hx * Math.sin(a),
+        E = 46 + y * 0.7 + rand(0, 46),
+        at = (w: number, e: number, h: number) => V(P.x + hx * w + ex * e, L + h, P.z + hz * w + ez * e);
+      let ok = true;
+      for (let q = E - 16; ok && q < E + 34; q += 8) {
+        const g = at(D, q, 0);
+        ok = this.world.lavaDepth(g.x, g.z) > 4 && this.crags.room(g.x, L + 34, g.z) > 13;
+      }
+      if (!ok) continue;
+      const c = [at(-40, 0, -58), at(-28, 0, -40), at(-13, 0, -17), at(D * 0.16, 0, 9), at(D * 0.6, 0, y * 0.8 + 3), at(D, 0, y), at(D, E * 0.3, y + 1), at(D, E * 0.66, lerp(y, 8, 0.5)), at(D, E, STUCK.high + 2), at(D, E + 14, STUCK.high), at(D, E + 30, STUCK.high)],
+        cost = judge(c, this.space, best);
+      if (cost >= best) continue;
+      best = cost;
+      line = c;
+    }
+    return line && { line, D, yaw: Math.atan2(hx, hz) };
+  }
+  /** Picks lava to leap at you out of. False if there is none with a clear way to you and through. */
+  private ambush(skiff: PlayerSkiff) {
+    const s = skiff.mark,
+      far = (q: Pool) => Math.hypot(q.p.x - s.x, q.p.z - s.z),
+      near = this.crags.pools.filter(q => far(q) > 58 && far(q) < 108 && Math.hypot(q.p.x - this.went.x, q.p.z - this.went.z) > 60);
+    for (let i = 0; i < 14 && near.length; i++) {
+      const [q] = near.splice((Math.random() * near.length) | 0, 1);
+      if (!this.world.sight(_a.copy(q.p).setY(CFG.lavaY + 12), s)) continue;
+      const way = this.lane(q.p, skiff, 24);
+      if (!way) continue;
+      this.way = way;
+      this.spot.copy(q.p);
+      return true;
+    }
+    return false;
+  }
+  /** Leaps. False if it has no way to. */
+  private vault(skiff: PlayerSkiff) {
+    // if you got to where it can't follow, it goes where you were: running is a way to dodge it, and it ends up just as stuck
+    const way = this.lane(this.spot, skiff, 70) ?? this.way;
+    this.way = null;
+    if (!way) return false;
+    this.plan.length = 0;
+    this.course.lay(way.line);
+    this.past = way.D + 26;
+    this.bit = false;
+    this.start('leap', 58);
+    this.yaw.set((this.aim.yaw = way.yaw));
+    this.audio.shriek();
+    return true;
   }
   private start(mode: Mode, speed: number) {
     this.course.at(0, _c);
@@ -1280,8 +1400,10 @@ export class Gatekeeper {
     const c = this.course,
       k = this.k,
       way = c.way(c.s, _a),
-      most = Math.min(pace * (1 - (through ? 0 : 0.28 * way.y)) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + 44 * Math.max(0, c.left)));
-    this.speed += clamp(most - this.speed, -70 * dt, push * dt);
+      hard = this.fierce,
+      // in a fight it falls faster than it climbs by a good deal, and every stroke shoves it along
+      most = Math.min(pace * (1 - (through ? 0 : hard ? 0.42 : 0.28) * way.y) * (hard ? 1 + 0.13 * this.k.effort * this.body.drive : 1) * (this.stun > 0 ? 0.55 : 1), Math.sqrt(end * end + (hard ? FIERCE.brake : 44) * Math.max(0, c.left)));
+    this.speed += clamp(most - this.speed, -70 * dt, (hard ? push * 1.5 : push) * dt);
     c.s += Math.max(this.speed, 1) * dt;
     c.at(c.s, k.at);
     k.v.copy(way).multiplyScalar(this.speed);
@@ -1311,8 +1433,10 @@ export class Gatekeeper {
     _a.x += Math.sin(T * 0.62) * 2.6;
     _a.z += Math.sin(T * 0.47 + 1) * 2.6;
     _a.y += Math.sin(T * 0.8) * 1.3 - sink;
-    // it draws back to strike with its whole body, not only its neck
-    _a.addScaledVector(this.face, -7 * Math.max(0, this.want.pull));
+    // it draws back to strike with its whole body, not only its neck, and in a fight throws all of it forward as it lets go
+    const hard = this.fierce;
+    _a.addScaledVector(this.face, (hard ? -10 : -7) * Math.max(0, this.want.pull) + (hard ? 8 * k.snap : 0));
+    this.float.k = hard ? FIERCE.poise + 3 * k.snap : 1.7;
     this.float.to(_a, dt);
     k.at.copy(this.float.x);
     k.v.copy(this.float.v);
@@ -1329,9 +1453,9 @@ export class Gatekeeper {
           this.perch.z = z;
         }
       }
-      if (off > 12) a.yaw = bearing(to);
+      if (off > 12) a.yaw = bearing(to) + (this.move === 'scythe' ? 0.5 * apart(bearing(this.slash), bearing(to)) : 0);
     }
-    a.most = this.stun > 0 ? 0.2 : this.move === 'breath' ? 0.35 : this.winded > 0 ? 0.4 : 1.15;
+    a.most = this.stun > 0 ? 0.2 : this.move === 'breath' ? 0.35 : this.winded > 0 ? 0.4 : hard ? 1.8 : 1.15;
     a.pitch = 0.62 - sink * 0.02;
     a.roll = clamp(apart(a.yaw, this.yaw.x) * 0.3, -0.25, 0.25);
   }
@@ -1398,26 +1522,28 @@ export class Gatekeeper {
     switch (this.mode) {
       case 'under': {
         // still going down, out of sight. The lava boils where it will come up, to warn you
-        const boil = this.settled ? 3 : this.plan[0] === 'hunt' ? 1.7 : 1.5,
-          s = this.spot;
-        if (c.left > 0) this.follow(dt, 48, 30);
+        const s = this.spot;
+        if (T <= dt) this.trip = this.settled ? Math.max(3, c.left / 48) : { hunt: 2.1, leap: 2.7 }[this.plan[0] as string] ?? 2.1;
+        if (c.left > 0) this.follow(dt, this.fierce ? 60 : 48, 30);
         spread = 0.1;
         effort = 0;
         k.legs = 'tuck';
-        if (Math.floor(T / 0.28) !== Math.floor((T - dt) / 0.28)) this.fx.shock(s.x, L + 1.5, s.z, 26 - Math.min(1, T / boil) * 14, 0.5, 0.7, 2.6, 2.4);
-        this.fx.spark(s.x + rand(-9, 9), L + 1, s.z + rand(-9, 9), rand(-4, 4), rand(12, 36), rand(-4, 4), rand(0.5, 1.1), rand(0.12, 0.3), 0.8, 2.6, 2.4, 24, 1);
-        this.drops.swell(s, clamp(T / boil, 0, 1));
-        // and a line of sparks runs there from where it went in, over its back
-        const run = T / (boil * 0.75);
-        if (run < 1)
-          for (let i = 0; i < 2; i++)
-            this.fx.spark(lerp(this.went.x, s.x, run) + rand(-5, 5), L + 1, lerp(this.went.z, s.z, run) + rand(-5, 5), rand(-5, 5), rand(9, 22), rand(-5, 5), rand(0.5, 1), rand(0.14, 0.3), 0.8, 2.6, 2.4, 24, 1);
-        if (T > boil && c.left <= 0) this.emerge(skiff);
+        // its back shoves up the lava all the way there, and then the lava heaves over it
+        const run = this.trip * 0.8;
+        if (T <= dt) {
+          this.surge.swim(this.went, s, run);
+          if (this.plan[0] === 'leap' && !this.settled && live) {
+            game.serpentTip('leap');
+            this.audio.rush(this.trip);
+          }
+        }
+        this.surge.boil(s, smooth(run - 0.35, this.trip, T));
+        if (T > this.trip && c.left <= 0) this.emerge(skiff);
         break;
       }
       case 'rise': {
         // nose first, wings shut; then they are thrown open over the lava and it hauls itself up on them
-        const end = this.follow(dt, 46, 6, 60),
+        const end = this.follow(dt, this.fierce ? FIERCE.rise : 46, 6, 60),
           out = smooth(L + 2, L + 14, p.y);
         spread = 0.06 + 0.98 * out;
         effort = out;
@@ -1439,12 +1565,15 @@ export class Gatekeeper {
           break;
         }
         const spent = this.winded > 0 ? 1 : 0;
-        this.lift(dt, skiff, spent * 7 + (this.stun > 0 ? 9 : 0));
+        const gather = this.move === 'wave' ? smooth(0, 0.85, this.moveT) : 0;
+        this.lift(dt, skiff, spent * 7 + (this.stun > 0 ? 9 : 0) - gather * 11);
+        raise = 0.95 * gather;
+        flare = 0.5 * gather;
         hover = 1;
         effort = lerp(0.85, 0.6, spent) + 0.15 * Math.max(0, W.pull);
         limp = Math.max(limp, spent * 0.55);
         arch = 0.92;
-        k.legs = this.move === 'lunge' ? 'strike' : 'hang';
+        k.legs = this.move === 'lunge' ? 'strike' : gather > 0.3 ? 'reach' : 'hang';
         k.threat = this.move ? 1 : 0;
         if (T > 24 && !this.move) this.leave(skiff, false); // never stuck up there
         break;
@@ -1454,8 +1583,8 @@ export class Gatekeeper {
         const s = this.site!,
           lava = s.kind === 'lava',
           sky = p.y > CFG.seaY,
-          pace = this.phase === 'leaving' ? 60 : this.settled ? (s.kind === 'air' ? 34 : sky ? 32 : 27) : 30 + rage * 2;
-        const end = this.follow(dt, pace, lava ? 40 : s.kind === 'air' ? pace : s.kind === 'wall' ? 15 : 9);
+          pace = this.phase === 'leaving' ? 60 : this.settled ? (s.kind === 'air' ? 34 : sky ? 32 : 27) : FIERCE.cross * this.tempo;
+        const end = this.follow(dt, pace, lava ? 40 : s.kind === 'air' ? pace : (s.kind === 'wall' ? 15 : 9) * (this.fierce ? 1.7 : 1));
         // a few strokes and a glide, and hard work uphill
         effort = clamp(0.42 + k.v.y / 26 + (this.speed < pace * 0.75 ? 0.4 : 0) + 0.3 * Math.sin(T * 0.8 + 1), 0.08, 1);
         spread = lerp(0.62, 1, smooth(9, 26, this.crags.near(c.at(c.s + 14, _b), _n)));
@@ -1487,7 +1616,7 @@ export class Gatekeeper {
       }
       case 'dive': {
         // wings shut, over and in
-        const end = this.follow(dt, 46, 30, 34),
+        const end = this.follow(dt, this.fierce ? FIERCE.dive : 46, 30, 34),
           down = smooth(170, 142, c.left);
         spread = lerp(1, 0.08, down);
         effort = 0.4 * (1 - down);
@@ -1520,9 +1649,134 @@ export class Gatekeeper {
         }
         break;
       }
+      case 'leap': {
+        // low and flat, right through where you were. Miss, and it comes down so hard that the lava has set round it before it can get out
+        const end = this.follow(dt, 84, 30, 190),
+          there = c.s < this.past + 34,
+          down = smooth(46, 12, c.left),
+          out = smooth(L + 1, L + 10, p.y);
+        effort = there ? 0.5 * out : 0.9;
+        spread = lerp(0.06 + 0.7 * out, 1, down);
+        raise = 0.5 * down;
+        flare = down;
+        arch = lerp(-0.15, 0.4, down);
+        W.gape = there ? 1 : 0.35;
+        W.pull = there ? -0.8 : 0;
+        W.heat = 0;
+        k.legs = down > 0.3 ? 'reach' : 'strike';
+        k.threat = 1;
+        if (!this.bit && live && !skiff.phased && this.mouth.distanceTo(skiff.pos) < 9) {
+          this.bit = true;
+          k.snap = 1;
+          game.scorch(p, 11, 46, 14);
+        }
+        if (end) {
+          this.to('mired');
+          this.float.set(p);
+          this.float.v.copy(k.v);
+          this.stance = this.yaw.x;
+          this.surge.burst(p.x + k.v.x * 0.12, p.z + k.v.z * 0.12, 0.9, false);
+          this.jolt(p, 1, game);
+          this.audio.boom(p.x, p.z);
+          if (!this.bit) game.serpentStuck();
+        }
+        break;
+      }
+      case 'mired': {
+        // held to the belly in crust: it heaves at it, one great wrench after another, and between them it hangs there
+        const hold = (this.bit ? STUCK.hit : STUCK.miss - rage * 0.45) + (this.stun > 0 ? 1 : 0),
+          left = hold - T,
+          beat = 1.15,
+          n = T / beat,
+          tug = T > 0.7 && left > 0 ? Math.sin(Math.PI * smooth(0.25, 0.95, n % 1)) : 0,
+          side = Math.floor(n) & 1 ? 1 : -1;
+        this.float.k = 4;
+        _a.copy(this.float.x).addScaledVector(this.float.v, 0.08).setY(L + STUCK.high - 1 + tug * 3.2);
+        if (left < 0) {
+          // and at last it lets the lava have it, and swims out from under
+          this.fell = Math.min(60, this.fell + 80 * dt);
+          p.y -= this.fell * dt;
+          k.v.set(0, -this.fell, 0);
+        } else {
+          this.fell = 0;
+          this.float.to(_a, dt);
+          this.float.v.x *= Math.exp(-3.5 * dt);
+          this.float.v.z *= Math.exp(-3.5 * dt);
+          p.copy(this.float.x);
+          k.v.copy(this.float.v);
+        }
+        a.pitch = left < 0 ? 0.75 : 0.26 + tug * 0.2;
+        a.yaw = this.stance + side * tug * 0.3;
+        a.roll = side * tug * 0.34;
+        a.most = 4;
+        hover = 0.5;
+        effort = left < 0 ? 0 : 0.25 + 0.75 * tug;
+        spread = left < 0 ? 0.1 : 1;
+        raise = left < 0 ? 0 : 0.35;
+        arch = 0.5 + 0.35 * tug;
+        limp = left > 0 ? Math.max(limp, 0.5 * (1 - tug)) : 0;
+        k.legs = 'reach';
+        this.winded = Math.max(0, left); // easier to hurt, as when it is out of breath
+        W.gape = 0.35 + 0.6 * tug;
+        W.heat = W.pull = 0;
+        if (T > 0.5 && left > 0.2 && Math.floor((T - dt) / beat + 0.75) !== Math.floor(T / beat + 0.75)) this.audio.stuck();
+        this.surge.grip(left > 0 ? p : null, smooth(0.15, 0.9, T), tug);
+        if (left < 0 && (p.y < L - 30 || T > hold + 3)) {
+          this.surface(skiff);
+          this.to('under');
+          c.s = c.long;
+        }
+        break;
+      }
+      case 'slam': {
+        // wings thrown up, it drops on to the lava belly first, and a wave as high as a tower rolls out from under it
+        const flatOut = L + STUCK.high - 1;
+        spread = 1;
+        k.legs = 'reach';
+        k.threat = 1;
+        arch = 0.6;
+        a.pitch = 0.08;
+        a.roll = 0;
+        a.most = 3;
+        if (this.fell > 0) {
+          this.fell = Math.min(90, this.fell + 170 * dt);
+          p.y = Math.max(flatOut, p.y - this.fell * dt);
+          k.v.set(0, -this.fell, 0);
+          raise = 0.95;
+          hover = 0.4;
+          if (p.y <= flatOut) {
+            this.fell = 0;
+            this.modeT = 0;
+            this.float.set(p);
+            this.float.v.set(0, -30, 0);
+            this.surge.burst(p.x, p.z, 1.1, false);
+            Object.assign(this.tide, { x: p.x, z: p.z, r: 10, hit: false });
+            this.audio.surf(p.x, p.z);
+            this.jolt(p, 1.3, game);
+          }
+        } else {
+          // it wallows there a moment, and then hauls itself out on its wings
+          this.float.k = 5;
+          this.float.to(_a.copy(p).setY(flatOut), dt);
+          p.copy(this.float.x);
+          p.y = Math.max(p.y, L + 1.5);
+          k.v.copy(this.float.v);
+          hover = 0.3;
+          raise = lerp(-0.35, 0.8, smooth(0.35, 0.85, T));
+          limp = Math.max(limp, 0.6 * (1 - smooth(0.4, 0.8, T)));
+          if (T > 0.95) {
+            this.pour = 1.7;
+            this.surge.burst(p.x, p.z, 0.5, true);
+            this.float.v.set(0, 52, 0);
+            this.to('hold');
+            this.done(1);
+          }
+        }
+        break;
+      }
       case 'breach': {
         // straight up at you out of the lava, over the top, and back in
-        const end = this.follow(dt, 48, 30, 40),
+        const end = this.follow(dt, 56, 30, 40),
           out = smooth(L + 2, L + 14, p.y),
           over = smooth(150, 118, c.left);
         spread = lerp(0.06 + out, 0.08, over);
@@ -1569,7 +1823,7 @@ export class Gatekeeper {
           break;
         }
         // in a fight it lets itself fall the last of the way, all of it at once, and hits hard
-        this.fell = Math.min(52, this.fell + 90 * dt);
+        this.fell = Math.min(68, this.fell + 130 * dt);
         const low = (this.top ? this.top.c.top : this.world.floor(p.x, p.z)) + STAND;
         _a.copy(this.mid).addScaledVector(d, HALF);
         this.float.to(_a.setY(p.y), dt);
@@ -1591,7 +1845,7 @@ export class Gatekeeper {
         // it slams on to the wall and hangs there a moment, then hauls itself up it, a pull at a time, over the edge and on to the top
         const s = this.site as Extract<Site, { kind: 'wall' }>,
           rail = s.ladder,
-          GRAB = 0.42,
+          GRAB = this.fierce ? 0.3 : 0.42,
           on = smooth(0, GRAB, T);
         if (T > GRAB && T - dt <= GRAB) {
           this.stamp = 0.4;
@@ -1601,7 +1855,7 @@ export class Gatekeeper {
         }
         if (T > GRAB + 0.55) {
           const heave = 0.5 + 0.5 * Math.sin(T * 4.6);
-          rail.s = Math.min(rail.s + dt * (6 + 13 * heave) * (this.stun > 0 ? 0.3 : 1), rail.long);
+          rail.s = Math.min(rail.s + dt * (this.fierce ? 7 + 21 * heave : 6 + 13 * heave) * (this.stun > 0 ? 0.3 : 1), rail.long);
           crouch = 0.35 * (1 - heave);
         }
         const u = rail.s,
@@ -1694,7 +1948,7 @@ export class Gatekeeper {
         this.plant(dt);
         foot = 1;
         footRate = 14;
-        crouch = smooth(0, 0.7, T) * (this.settled ? 0.3 : 1);
+        crouch = smooth(0, this.fierce ? 0.45 : 0.7, T) * (this.settled ? 0.3 : 1);
         flare = smooth(0.15, 0.8, T);
         raise = 0.4 * flare;
         spread = smooth(0, 0.5, T) * this.broad;
@@ -1702,7 +1956,7 @@ export class Gatekeeper {
         arch = 0.5;
         k.legs = 'hang';
         if (T > 0.35 && Math.random() < dt * 16) this.crumble(this.body.legs[Math.random() < 0.5 ? 0 : 2].foot, 1, 5);
-        if (T > CROUCH) this.push(game);
+        if (T > CROUCH / (this.fierce ? 1.35 : 1)) this.push(game);
         break;
       }
       case 'exit':
@@ -1758,6 +2012,7 @@ export class Gatekeeper {
         arch = 0.4;
     }
     k.hover = hover;
+    k.heft = damp(k.heft, this.fierce ? 1 : 0, 2, dt);
     k.effort = effort;
     k.spread = spread;
     k.raise = raise;
@@ -1777,6 +2032,15 @@ export class Gatekeeper {
     turned(this.yaw.x, this.pitch.x, this.roll.x + (this.twirl < 0 ? 0 : TAU * smooth(0, 1, this.twirl) * this.flank), k.turn);
     if (k.rail && k.held) (k.rail(0, _a, _q), k.turn.slerp(_q, k.held));
     this.breakSurface(skiff, game, live);
+    if (this.pour > 0) {
+      this.pour -= dt;
+      // off the trailing edges of its wings, its feet, its belly and its chin
+      const { tips, legs } = this.body,
+        i = (Math.random() * 7) | 0;
+      if (i < 4) _a.lerpVectors(p, tips[i & 1], rand(0.35, 1));
+      else _a.copy(i < 6 ? legs[(i & 1) * 2].foot : this.mouth);
+      if (Math.random() < this.pour) this.surge.shed(_a, k.v, rand(0.4, 1.1));
+    }
   }
   /** Through the surface of the lava, either way: its chest, and then its hips. */
   private breakSurface(skiff: PlayerSkiff, game: GameManager, live: boolean) {
@@ -1785,9 +2049,16 @@ export class Gatekeeper {
       wet = p.y < CFG.lavaY,
       h = _c.set(0, 0, -HALF * 2).applyQuaternion(this.k.turn).add(p),
       wetHips = h.y < CFG.lavaY;
+    const wetHead = this.mouth.y < CFG.lavaY - 1;
+    if (wetHead !== this.wetHead) {
+      // the nose is first through, and the whole swelling tears open over it
+      this.wetHead = wetHead;
+      if (this.mode !== 'slam' && this.mode !== 'mired') this.surge.burst(this.mouth.x, this.mouth.z, wetHead ? 0.5 : 0.8, !wetHead);
+    }
     if (wet !== this.wet) {
       this.wet = wet;
-      this.splash(p, wet ? 0.8 : 1);
+      this.splash(p, wet ? 0.8 : 1, !wet);
+      if (!wet) this.pour = 1.7;
       if (!wet && live) {
         if (!this.settled || this.near < 150) game.rig.shake(0.45);
         const q = skiff.pos;
@@ -1796,7 +2067,7 @@ export class Gatekeeper {
     }
     if (wetHips !== this.wetHips) {
       this.wetHips = wetHips;
-      this.splash(h, 0.45);
+      this.splash(h, 0.45, false);
     }
   }
   /** Out of the lava and up to its full height: on to whatever it came up to do. */
@@ -1806,7 +2077,7 @@ export class Gatekeeper {
       this.audio.song(false);
     }
     this.hover();
-    this.gap = 1.1;
+    this.gap = 1.1 / this.tempo;
   }
   private hover() {
     this.course.at(this.course.long, this.perch);
@@ -1872,7 +2143,7 @@ export class Gatekeeper {
     this.plan.length = 0;
     if (this.phase === 'leaving') return;
     const storm = this.owed === 'storm' && this.top?.broad;
-    this.plan = [storm ? 'storm' : this.draw(['spit', 'breath', 'lob', 'lunge'])];
+    this.plan = [storm ? 'storm' : this.draw(['spit', 'breath', 'lob', 'lunge', 'scythe'])];
     if (storm) this.owed = null;
     this.flee = this.reeled = false;
     if (!this.top?.broad || this.plan[0] === 'storm') return;
@@ -1890,7 +2161,7 @@ export class Gatekeeper {
       const far = _a.length(),
         off = apart(bearing(_a), this.stance);
       this.stance += clamp(off, -0.75 * dt, 0.75 * dt);
-      this.speed = damp(this.speed, WALK * smooth(1.3, 0.4, Math.abs(off)) * smooth(0, 8, far), 3, dt);
+      this.speed = damp(this.speed, (this.fierce ? WALK * 1.4 : WALK) * smooth(1.3, 0.4, Math.abs(off)) * smooth(0, 8, far), 3, dt);
       this.mid.addScaledVector(flat(this.stance, _b), this.speed * dt);
       if (far < 5 || T > 9 || this.flee) {
         this.walking = false;
@@ -1913,7 +2184,7 @@ export class Gatekeeper {
     // from exactly where it is now
     this.course.at(0, _a);
     this.aside.set(from.sub(_a));
-    this.speed = 34;
+    this.speed = this.fierce ? 48 : 34;
     for (const l of this.body.legs) this.crumble(l.foot, l.fore ? 10 : 14, 18);
     this.burstOff(this.mid.setY(p.y - STAND), UP, 0.7);
     this.jolt(p, 0.8, game);
@@ -2067,6 +2338,8 @@ export class Gatekeeper {
       }
       // no room to lunge: rock stands between you
       if (m === 'lunge' && !this.pounce(skiff)) m = 'spit';
+      if (m === 'wave' && this.mode !== 'hold') m = 'scythe';
+      if (m === 'leap') m = 'spit';
       const d = from.distanceTo(s),
         blind = m !== 'storm' && !this.world.sight(from, s);
       if (d > MOVES[m].reach || blind) {
@@ -2081,7 +2354,12 @@ export class Gatekeeper {
       game.serpentTip(m);
       if (m === 'breath') this.audio.inhale(1.7);
       if (m === 'lunge') this.audio.shriek();
-      if (m === 'storm') this.audio.roar();
+      if (m === 'storm' || m === 'wave') this.audio.roar();
+      if (m === 'scythe') {
+        // it turns its head right away from you first, to the side it will come from
+        this.mark.side = Math.random() < 0.5 ? -1 : 1;
+        this.audio.inhale(SWEEP.breath);
+      }
       return;
     }
     const T = (this.moveT += dt);
@@ -2102,7 +2380,18 @@ export class Gatekeeper {
       if (k < 1.15) return;
       this.volley(skiff, rage > 1 ? 5 : 3);
       if (++this.shots >= (rage ? 2 : 1)) this.done(1.3);
-    } else if (this.move === 'breath') {
+    } else if (this.move === 'wave') {
+      // up on its wings as high as they will take it, a roar, and then it lets go
+      w.gape = smooth(0, 0.3, T) * smooth(1.15, 0.9, T);
+      w.pull = 0.3;
+      this.k.tense = 1;
+      if (T < 1.15) return;
+      this.move = null;
+      w.gape = w.pull = 0;
+      this.fell = 1;
+      this.to('slam');
+    } else if (this.move === 'scythe') this.scythe(T, dt, skiff, game);
+    else if (this.move === 'breath') {
       // a long breath in, with the air streaming into its mouth, and then fire: a ragged cone that swings after you
       // slower than you can fly across it
       const IN = 1.7,
@@ -2203,6 +2492,68 @@ export class Gatekeeper {
       this.to('lunge');
     }
   }
+  /** Its breath swung right across where you are, level, from one side to the other: over it or under it is safe. Angry, it swings it back
+      as well, at the height you have got to by then. */
+  private scythe(T: number, dt: number, skiff: PlayerSkiff, game: GameManager) {
+    const w = this.want,
+      m = this.mark,
+      from = this.mouth,
+      { arc, breath, swing: D, turn, pace } = SWEEP,
+      reach = MOVES.scythe.reach,
+      passes = this.rage > 0 ? 2 : 1,
+      B = T - breath;
+    _a.subVectors(skiff.mark, from);
+    const slope = clamp(_a.y / (Math.hypot(_a.x, _a.z) || 1), -0.9, 0.8);
+    if (B < -0.3 || T <= dt) {
+      m.yaw = bearing(_a);
+      m.slope = slope;
+    }
+    w.gape = 1;
+    this.lookRate = 7;
+    // where it points: out to one side while it draws breath, then across, and back
+    const each = D + turn,
+      i = clamp(Math.floor(B / each), 0, passes - 1),
+      t = B - i * each,
+      way = m.side * (i & 1 ? -1 : 1);
+    if (i === 0 && B > D) {
+      // at the end of the first swing it picks its height for the next
+      m.slope = damp(m.slope, slope, 7, dt);
+    }
+    flat(m.yaw + way * arc * (B < 0 ? smooth(0, breath * 0.6, T) : 1 - 2 * clamp(t / D, 0, 1)), this.slash);
+    this.slash.setY(m.slope).normalize();
+    if (B < 0) {
+      w.pull = 0.6 * smooth(0, breath, T);
+      w.heat = T / breath;
+      const F = this.face;
+      for (let q = 0; q < 2; q++) {
+        _a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(8).addScaledVector(F, rand(8, 18));
+        this.fx.spark(from.x + _a.x, from.y + _a.y, from.z + _a.z, -_a.x * 2.8, -_a.y * 2.8, -_a.z * 2.8, 0.34, 0.14, 3.2, 1.5, 0.4, 0, 0.2);
+      }
+      return;
+    }
+    if (!this.jet.live) {
+      this.jet.start(this.face, reach, pace, 0.085, false);
+      this.audio.sweep(D, m.side);
+    } else if (i && t <= dt) this.audio.sweep(D, -m.side);
+    this.k.snap = 0.6;
+    w.pull = -0.4;
+    w.heat = 1.5;
+    // flames fall off it all along, so that the way it has come hangs in the air behind it
+    const out = Math.min(reach, B * pace);
+    for (this.puffT += dt * 34; this.puffT > 1; this.puffT--) {
+      const at = rand(0.15, 0.95) * out,
+        F = this.jet.aim(at);
+      this.fx.fire.add(from.x + F.x * at, from.y + F.y * at, from.z + F.z * at, F.x * 14, rand(-14, -2), F.z * 14, rand(0.5, 0.9), 1 + at * 0.012, 1.8 + at * 0.03, rand(0.8, 1.1));
+      this.fx.spark(from.x + F.x * at, from.y + F.y * at, from.z + F.z * at, F.x * 20 + rand(-6, 6), rand(-6, 6), F.z * 20 + rand(-6, 6), rand(0.6, 1.1), rand(0.14, 0.3), 3.4, 1.6, 0.35, 26, 0.5);
+    }
+    _a.subVectors(skiff.pos, from);
+    const far = _a.length();
+    if (far > 3 && far < out && !skiff.phased && far * this.jet.aim(far).angleTo(_a) < 2.2 + far * 0.085 && this.world.sight(from, skiff.pos)) game.scorch(from, 6, 22, 8);
+    if (B > passes * each - turn) {
+      this.jet.stop();
+      this.done(1.4);
+    }
+  }
   /** Throws itself at you: straight through where you are, and round into the lava beyond. False if there is no room to. */
   private pounce(skiff: PlayerSkiff) {
     const p = V().copy(this.pos),
@@ -2240,7 +2591,7 @@ export class Gatekeeper {
   }
   private done(gap: number) {
     this.move = null;
-    this.gap = gap;
+    this.gap = gap / this.tempo;
   }
   /** A ball of fire growing in the open mouth. `k` runs from 0 to 1. */
   private gather(k: number, dt: number) {
@@ -2283,6 +2634,21 @@ export class Gatekeeper {
       this.fx.fire.add(from.x, from.y, from.z, _c.x * v + rand(-7, 7), _c.y * v + rand(-7, 7), _c.z * v + rand(-7, 7), rand(0.35, 0.65), 0.9, rand(2, 3.2), rand(0.9, 1.15));
     }
     for (let i = 0; i < 14; i++) this.fx.spark(from.x, from.y, from.z, g.v.x * rand(0.4, 1) + rand(-9, 9), g.v.y * rand(0.4, 1) + rand(-9, 9), g.v.z * rand(0.4, 1) + rand(-9, 9), rand(0.5, 1), rand(0.14, 0.3), 3.4, 1.5, 0.35, 26, 0.6);
+  }
+  /** The wave rolls out, and catches whatever is lower than its crest, unless rock stands in between. */
+  private wash(dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
+    const w = this.tide,
+      s = skiff.pos;
+    if (w.r <= 0) return;
+    w.r += WAVE.pace * dt;
+    const high = WAVE.high * smooth(10, 52, w.r) * smooth(WAVE.far, WAVE.far - 45, w.r);
+    this.surge.roll(w.x, w.z, w.r, high);
+    if (w.r > WAVE.far) return void (w.r = 0);
+    const far = Math.hypot(s.x - w.x, s.z - w.z);
+    if (w.hit || !live || skiff.phased || this.phase !== 'fight' || Math.abs(far - w.r) > 5 || s.y > CFG.lavaY + high * 0.9) return;
+    if (!this.world.sight(_a.set(w.x, CFG.lavaY + 9, w.z), s)) return;
+    w.hit = true;
+    game.scorch(_a, 10, 30, 34);
   }
   /** Lava in the air, the rings on the ground that say where it will land, and the puddles it leaves burning. */
   private rain(dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
@@ -2384,7 +2750,7 @@ export class Gatekeeper {
   }
   /** Throwing itself at you, or up out of the lava: its jaws trail fire and its wingtips draw lines of light. */
   private streak(dt: number) {
-    const on = this.phase === 'fight' && (this.mode === 'lunge' || this.mode === 'breach') && this.pos.y > CFG.lavaY + 4,
+    const on = this.phase === 'fight' && (this.mode === 'lunge' || this.mode === 'breach' || this.mode === 'leap') && this.pos.y > CFG.lavaY + 4,
       m = this.mouth,
       v = this.k.v;
     this.lit = damp(this.lit, on ? 1 : 0, on ? 6 : 3, dt);
@@ -2425,29 +2791,9 @@ export class Gatekeeper {
       r.end();
     }
   }
-  private splash(p: THREE.Vector3, k: number) {
+  private splash(p: THREE.Vector3, k: number, out: boolean) {
     this.audio.boom(p.x, p.z);
-    this.fx.shock(p.x, CFG.lavaY + 2, p.z, 40 * k, 0.9, 3.4, 1.4, 0.4);
-    this.drops.crown(p.x, p.z, k);
-    for (let i = 0; i < 40 * k; i++) {
-      const a = rand(TAU),
-        v = rand(6, 30);
-      this.fx.spark(
-        p.x + Math.cos(a) * 4,
-        CFG.lavaY + 1,
-        p.z + Math.sin(a) * 4,
-        Math.cos(a) * v,
-        rand(18, 66) * k,
-        Math.sin(a) * v,
-        rand(0.7, 1.6),
-        rand(0.14, 0.36),
-        4,
-        1.6,
-        0.4,
-        30,
-        1,
-      );
-    }
+    this.surge.burst(p.x, p.z, k, out);
   }
   /** Turns its head: to you while it is somewhere to fight from, and otherwise along its way. A lob looks up, over your head. */
   private look(dt: number, skiff: PlayerSkiff) {
@@ -2455,7 +2801,7 @@ export class Gatekeeper {
       k = this.k,
       s = skiff.mark,
       pet = this.settled && this.sees(s) && this.near < 130, // at home it watches you when you are near
-      here = (m === 'hold' || m === 'stand' || m === 'rise') && (this.active || (pet && this.greeted));
+      here = (m === 'hold' || m === 'stand' || m === 'rise' || m === 'mired' || m === 'slam') && (this.active || (pet && this.greeted));
     let rate = 3.2;
     if (this.settled && m === 'hold') {
       // at what it came for: down into the crater, into the ring, or along the ships one by one
@@ -2480,6 +2826,8 @@ export class Gatekeeper {
       _a.copy(s).sub(this.mouth).normalize();
       if (this.move === 'lob') _a.setY(_a.y + (m === 'stand' && !this.top?.broad ? 0.3 : 0.9)).normalize();
       else if (this.move === 'storm') _a.multiplyScalar(0.3).setY(1).normalize();
+      else if (this.move === 'wave') _a.setY(_a.y + 0.6).normalize();
+      else if (this.move === 'scythe') _a.copy(this.slash);
       if (this.stun > 0 || this.winded > 0) _a.setY(_a.y - (this.stun > 0 ? 0.8 : 0.35)).normalize();
       if (this.walking && m === 'stand') _a.lerp(flat(this.stance, _b), 0.5).normalize();
       rate = this.settled ? 1.6 : this.lookRate;
@@ -2514,7 +2862,7 @@ export class Gatekeeper {
         if (d < 110 && this.course.left > 210 && _b.dot(_a) > -0.1) _a.lerp(_b, 0.6).normalize();
       }
       if (m === 'spring') _a.setY(_a.y - 0.1).normalize();
-      rate = m === 'lunge' ? 5 : 2.6;
+      rate = m === 'lunge' || m === 'leap' ? 6 : 2.6;
     }
     // under the clouds it keeps its head and the crystal out of them, or it would be fighting with its face hidden
     let stoop = 0;
