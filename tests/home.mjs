@@ -223,4 +223,25 @@ export default async ({ browser, url }) => {
   await shot(phone.page, 'home-phone');
   check(!phone.errors.length, 'no errors on a phone ' + phone.errors);
   await phone.context.close();
+
+  /* ---- the times, and starting with another ship ---- */
+  const last = await openGame(browser, url, {
+      w: 320,
+      h: 180,
+      before: () => {
+        if (localStorage.getItem('skyhenge-2-levels')) return;
+        localStorage.setItem('skyhenge-2-levels', JSON.stringify({ all: false, first: 'needle', beaten: [], times: {} }));
+        localStorage.setItem('skyhenge-slot', '2');
+      },
+    }),
+    p = last.page,
+    ships = () => p.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), SHIPS),
+    kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-2-levels')));
+  await run(p, 2);
+  check((await ships()) === 'needle', 'a save begun with another ship has that one only: ' + (await ships()));
+  await p.evaluate(() => (game.progress.beat('skyhenge', null), game.progress.beat('skyhenge', 200.123), game.progress.beat('skyhenge', 240)));
+  check((await kept()).times.skyhenge === 200.12, 'a level keeps its fastest full clear, and a continued run sets none');
+  check((await ships()) === SHIPS.join(), 'and winning it opens the ships');
+  check(!last.errors.length, 'no errors ' + last.errors);
+  await last.context.close();
 };
