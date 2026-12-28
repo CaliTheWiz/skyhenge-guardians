@@ -27,9 +27,9 @@ export default async ({ browser, url }) => {
   check((await page.textContent(SWITCH)) === 'Ghost: off' && /^No ghost yet/.test(await said()), 'it starts switched off, and says there is none yet');
 
   // switched on with nothing won, there is nothing to show
-  await page.click('#tabHelp');
+  await page.evaluate(() => game.menu.open('settings'));
   await page.click(SWITCH);
-  check((await page.textContent(SWITCH)) === 'Ghost: on', 'the switch on the Controls page turns it on');
+  check((await page.textContent(SWITCH)) === 'Ghost: on', 'the switch in the settings turns it on');
   await dash(3);
   check(!(await seen()), 'before the first win no ghost flies');
   await dash(3, 'lose');
