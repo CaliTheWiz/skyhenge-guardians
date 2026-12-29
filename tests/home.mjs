@@ -532,6 +532,7 @@ export default async ({ browser, url }) => {
   });
   check(seen.stoke && seen.light && seen.look && seen.chime && seen.stokeAim < 0.3 && seen.lightAim < 0.3, 'it feeds the volcano, lights a portal, looks over the ships and rings the gongs ' + JSON.stringify(seen));
   check(seen.beside === 'beside' && seen.ahead > 120 && seen.twirl > 0 && seen.after !== 'beside' && seen.run === 'off', 'it flies with a ship that comes up to it, rolls when that rolls, and goes its own way again');
+  check(!/Dragon/.test(seen.says), 'and no line at the top says what you can see it doing: "' + seen.says + '"');
   // you come home to it on the grass: it gets up, roars, flies off across in front of you, and its day begins
   const wall = page.viewportSize();
   for (const [w, h] of [[390, 844], [844, 390]]) {
