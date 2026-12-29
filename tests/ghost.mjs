@@ -7,7 +7,7 @@ const SWITCH = '#ghost',
   SAID = '#ghostSay';
 
 export default async ({ browser, url }) => {
-  const { page, context, errors } = await openGame(browser, url, { w: 960, h: 540, seed: 1 }),
+  const { page, context, errors } = await openGame(browser, url, { sharp: true, w: 960, h: 540, seed: 1 }),
     saved = () => page.evaluate(() => localStorage.getItem('skyhenge-ghost-route')),
     seen = () => page.evaluate(() => game.ghost.mesh.visible),
     said = () => page.textContent(SAID),

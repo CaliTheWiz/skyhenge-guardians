@@ -2,7 +2,7 @@
    its box or leave the safe area. Plain width-by-height tests miss these. Desktop sizes get the same checks. */
 import { check, controller, openGame, run, shot } from './lib.mjs';
 
-// name, width, height, then safe area: sides, top, bottom. GitHub deals them out in turn over its machines (`layout:1/2`)
+// name, width, height, then safe area: sides, top, bottom. GitHub deals them out in turn over its machines (`layout:1/3`)
 const PHONES = [
     ['se-sideways', 667, 325, 0, 0, 0],
     ['mini-sideways-safari', 812, 326, 50, 0, 21],

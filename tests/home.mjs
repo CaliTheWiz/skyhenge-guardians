@@ -1113,8 +1113,8 @@ const leaving = async ({ browser, url }) => {
   await last.context.close();
 };
 
-/** `home:1/2` and `home:2/2` take about as long as each other. */
+/** `home:1/3` is the first of these. */
 export default async game => {
   const [share, shares] = process.env.SHARE.split('/').map(Number);
-  for (const part of shares === 2 ? [[arriving, living], [leaving]][share - 1] : [arriving, living, leaving]) await part(game);
+  for (const [i, part] of [arriving, living, leaving].entries()) if (i % shares === share - 1) await part(game);
 };
