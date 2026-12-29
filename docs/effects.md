@@ -141,7 +141,9 @@
 - **Keep the wind under the ship.** The rush of wind is the same for all of them, and in a boost it was louder than the engine, which is
   most of why the boosts sounded alike. `WIND` sets how much of it each ship lets through.
 - The level is about what the old engine's was, so the score and the shots still come through.
-- A ship revs once when it is picked on the menu, so you hear what you chose.
+- **A ship revs once when it is picked on the menu**, so you hear what you chose, but quietly (`REV`). It used to rev as loud as in flight with a
+  chime on top, in a place with nothing else but soft music, and people tap through every ship one after another. The test keeps it
+  under the music.
 - A drift filling up is heard in the ship's own voice. A whine shared by all of them used to play it.
 - A skin changes the look only, so it sounds like its ship.
 - **Not heard yet.** These were checked by measuring and by looking at pictures of the sound, not by ear.
