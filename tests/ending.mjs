@@ -51,6 +51,7 @@ const HELP = () => {
       ships: h.stands.map(s => [s.ship, s.won, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
       place: [seen(h.forge), h.forge.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
       doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.bonds?.crystals.visible, d.seal.k.toFixed(1)]),
+      ground: h.growth.list.map(p => [p.edge, p.crystals.filter(c => c.parts[0].visible).length, p.own.map(c => c.parts[0].data.aLife[0])]),
       left: [p.barrels.map(b => b.alive && b.cage.visible), p.shells.map(s => s.body.visible), p.charges.map(c => c.root.visible)],
       foes: [game.crystals.left, game.drones.list.filter(d => d.alive).map(d => d.home), game.foes.list.filter(f => f.alive).length],
       titan: [game.warden.root.visible, game.warden.robe.visible, game.eclipse],

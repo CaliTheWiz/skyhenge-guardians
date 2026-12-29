@@ -5,7 +5,8 @@
      - The far side shows whole in the middle and is squeezed together toward the rim, with a thin second image right at the edge.
      - It has depth. What is near on the far side stays with the ring as you move and what is far off follows you, so it is a
        place seen through a hole and not a picture hung in one.
-     - Rings of light start in the middle and run out to the stone, bending the view as they pass. The last portal's run inward.
+     - Rings of light start in the middle and run out to the stone, bending the view as they pass. The last portal has none: its
+       light runs up and down from the middle line, where the two lands behind it meet.
      - From far away it is a soft blur of colour. It clears as you come close, from the middle out.
      - Things from the other side blow out of an open one, and motes near any ring are drawn round it, faster the closer in they get.
      - A sealed one shows none of this: the void fills it, and dark splinters go round it. See seals.ts for what is on the ring.
@@ -27,11 +28,11 @@ export const PANE = 19;
 export const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: number; out: number; rise: number; roam: number; big: number; body: number; tint: Rgb }> = {
   sky: { rim: [0.9, 0.16, 0.04], edge: [2.6, 1.05, 0.25], grain: 0, mote: 0, out: 7, rise: 3.4, roam: 1.6, big: 0.2, body: 0, tint: [3.2, 1.05, 0.2] },
   sand: { rim: [0.95, 0.42, 0.1], edge: [2.5, 1.5, 0.55], grain: 1, mote: 1, out: 13, rise: -3.2, roam: 1.1, big: 0.15, body: 0.75, tint: [1.5, 0.84, 0.3] },
-  ice: { rim: [0.12, 0.55, 0.85], edge: [1.1, 2, 2.4], grain: 2, mote: 2, out: 4.5, rise: -1.7, roam: 1.7, big: 0.42, body: 0.55, tint: [1.25, 1.6, 1.9] },
-  storm: { rim: [0.04, 0.2, 0.36], edge: [1.2, 1.95, 2.9], grain: 3, mote: 3, out: 17, rise: -5, roam: 0.4, big: 0.12, body: 0.1, tint: [1.1, 1.7, 2.3] },
+  ice: { rim: [0.14, 0.62, 0.78], edge: [1.3, 2.35, 2.35], grain: 2, mote: 2, out: 4.5, rise: -1.7, roam: 1.7, big: 0.42, body: 0.55, tint: [1.25, 1.6, 1.9] },
+  storm: { rim: [0.1, 0.1, 0.13], edge: [1.75, 1.62, 1.25], grain: 3, mote: 3, out: 17, rise: -5, roam: 0.4, big: 0.12, body: 0.1, tint: [1.55, 1.45, 1.3] },
   wild: { rim: [0.05, 0.2, 0.05], edge: [0.9, 1.9, 0.5], grain: 4, mote: 4, out: 5, rise: -1.3, roam: 2.8, big: 0.4, body: 0.95, tint: [0.42, 0.95, 0.16] },
-  star: { rim: [0.3, 0.14, 0.75], edge: [1.7, 1.5, 2.8], grain: 5, mote: 5, out: 3.2, rise: 0.4, roam: 0.8, big: 0.42, body: 0, tint: [1.7, 1.7, 2.9] },
-  end: { rim: [0.3, 0.04, 0.55], edge: [1.7, 0.5, 2.6], grain: 6, mote: 6, out: -9, rise: 0, roam: 0.7, big: 0.34, body: 0.6, tint: [0.75, 0.16, 1.15] },
+  star: { rim: [0.05, 0.13, 0.72], edge: [1, 1.5, 3], grain: 5, mote: 5, out: 3.2, rise: 0.4, roam: 0.8, big: 0.42, body: 0, tint: [1.5, 1.75, 2.8] },
+  end: { rim: [0.3, 0.01, 0.46], edge: [1.75, 0.38, 2.4], grain: 6, mote: 6, out: 2.6, rise: 2.4, roam: 0.3, big: 0.36, body: 0.6, tint: [0.9, 0.1, 1] },
   // the way into the fox's wood, which is no world's. Only its motes are drawn here: see crack.ts
   wood: { rim: [0.2, 0.05, 0.34], edge: [1.5, 0.6, 1.7], grain: 7, mote: 4, out: 9, rise: -1.6, roam: 3, big: 0.42, body: 0.9, tint: [1.5, 0.3, 0.07] },
 };
@@ -78,6 +79,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         float e = exp(-d * d * width);
         return vec2(cos(d * waves), sin(d * waves)) * e;
       }
+      vec3 shards(vec2 p);
       // the light along the stone, drawn differently for every world: q is the way out from the middle, r how far
       float band(int k, vec2 p, float r, float t){
         vec2 q = spin(t * .22 + r * 2.4) * p;
@@ -86,7 +88,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         if (k == 3) return .012 / (abs(vn(q * 5. + t * 1.7) - .5) + .012) * step(.35, vn(vec2(t * 7., 3.))) + .25;                                       // thin arcs that come and go
         if (k == 4) { vec2 g = spin(r * 5. + sin(t * .5 + p.y * 3.) * .06) * p; return smoothstep(.16, .02, abs(vn(g * 6.) - .5)) * .9 + smoothstep(.62, .8, vn(g * 17.)) * .8; }                            // tendrils and buds, stirring
         if (k == 5) return .3 + 2.5 * smoothstep(.8, .97, vn(q * 30.)) * (.5 + .5 * sin(t * 3. + p.x * 40.));                                           // a dust of stars
-        if (k == 6) return smoothstep(.3, .95, vn(p / max(r, .01) * 11. + r * 2.) * .6 + vn(p / max(r, .01) * 27. + vec2(t * .5, 0.)) * .5);                                     // drawn in, in long threads
+        if (k == 6) return smoothstep(.16, .0, shards(vec2(p.x, abs(p.y)) * 6.5).z) * (.55 + .45 * sin(t * .8 + p.x * 9.)) + .3 * vn(p * 14.);                                     // split like glass, the same over the middle line as under it
         return smoothstep(.3, .85, vn(q * 5. + vec2(0., t * .6)) * .65 + vn(q * 12. - t * .5) * .4);                                                    // slow tongues of heat
       }
       // broken glass: which piece you are in, and how near its edge
@@ -116,12 +118,12 @@ const sheetMaterial = (page: THREE.Texture) =>
       void main(){
         int k = int(vD.x + .5);
         float open = vD.y, near = vD.w, r = length(vP), t = uTime + vD.x * 3.7;
-        vec2 dir = vP / max(r, 1e-3), way = dir * (k == 6 ? -1. : 1.);
-        // rings from the middle, a pair always on their way, over a finer shiver. In the last portal they fall inward
-        float wob = r * (1. + .035 * sin(vP.x * 5. + t * .6) * cos(vP.y * 4. - t * .5)), life = .35 + .65 * open;
+        vec2 dir = vP / max(r, 1e-3), way = k == 6 ? vec2(0., sign(vP.y) * smoothstep(0., .1, abs(vP.y))) : dir;
+        // rings from the middle, a pair always on their way, over a finer shiver. In the last portal it is level lines, from the middle one
+        float wob = (k == 6 ? abs(vP.y) : r) * (1. + .035 * sin(vP.x * 5. + t * .6) * cos(vP.y * 4. - t * .5)), life = .35 + .65 * open;
         vec2 w = vec2(0.);
         for (int i = 0; i < 2; i++) {
-          float p = fract(t * .16 + float(i) * .5), at = (k == 6 ? 1. - p : p) * 1.2;
+          float p = fract(t * .16 + float(i) * .5), at = p * 1.2;
           w += swell(wob - at, 46., 24.) * smoothstep(0., .12, p) * (1. - p * .55);
         }
         w *= life;
@@ -178,7 +180,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         c += lip * (e * e * b * .28 + smoothstep(.95, 1., r) * .9);
 
         // open: light turns in it like water going round a drain, and it burns along the stone
-        float ang = atan(vP.y, vP.x), arm = vn(vec2(sin(ang * 3. + r * 7. - t * 1.5) * 1.6 + 4., r * 5. - t * .9));
+        float ang = atan(vP.y, vP.x), arm = vn(k == 6 ? vec2(vP.x * 9., abs(vP.y) * 1.6 - t * .7) : vec2(sin(ang * 3. + r * 7. - t * 1.5) * 1.6 + 4., r * 5. - t * .9));
         c += lip * smoothstep(.52, .95, arm) * smoothstep(.35, .95, r) * .24;
         c += lip * (pow(smoothstep(.74, 1., r), 3.) * (.35 + .6 * b) + smoothstep(.93, .985, r) * 1.2) * (.9 + .1 * sin(t * 2.3));
         c += lip * max(high, 0.) * smoothstep(.1, .5, r) * .1;
@@ -225,7 +227,7 @@ const moteMaterial = (many: number) =>
           float lift = (aSeed.z - .5) * 11. * (1. - u * u);
           return vec3(cos(a) * r * P, sin(a) * r * P, lift);
         }
-        // out through the sheet, spreading, and away on the air. The last ring's go the other way
+        // out through the sheet, spreading, and away on the air
         float r = sqrt(aSeed.z) * .86 * P, a = aSeed.y * 6.28318, side = aSeed.w < .72 ? 1. : -1.;
         vec4 m = MOVE[k];
         float go = m.x < 0. ? 1. - u : u, s = go * (3.2 + 1.8 * aSeed.w);

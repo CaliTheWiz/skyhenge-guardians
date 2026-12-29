@@ -135,8 +135,10 @@
 - **It has depth.** Each view also keeps how far off things are, so near stones stay with the ring as you fly past and the sky behind follows you.
 - **It clears as you come close**, from the middle out. From far away it is a soft patch of that world's colour, which is what tells the portals apart
   from where you come in, so no two may have the same colour. The `home` test checks that.
-- **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
-  leads into the void, and so do its motes.
+- **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal has level waves instead, up and down
+  from its middle line, because what is behind it is one land hung over another. It is another dimension and no part of space: no stars, no sun and
+  no black hole, which are Starhenge's. In the same way pale blue is the ice's alone, and the storm is black cloud and pale yellow fire. The ring, the
+  view and the island of a world share these colours, so change them together.
 - **An open portal and a sealed one are told apart by looking, from right across the sky, and nothing on screen says it.** A sealed one is the void's:
   the void turning in the hole where the view should be, soaked into the stone and smoking off it, crystals grown out past the edge so that its very
   outline is broken, its runes gone out. Four cuffs are clamped over the stone, chained to a lock in the middle. They are the irons the Sky Dragon wears, from the same
@@ -152,6 +154,29 @@
 - In test builds the views are painted small, or every test that goes home would wait for them. Add `?fine` to the address for the real size.
 - **The way into the fox's wood shows its view too, but is no ring**: it is broken air, drawn by `src/crack.ts` ([The fox](fox.md)). Here it only has its motes and its page. Its view is the
   one that does show its creature: the fight there is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
+
+## The islands the rings stand on
+
+- **Each world comes through its ring onto the island**, so that you can tell where a ring leads before you look into it, and so that the void's hold on that
+  world can be seen from outside. `src/seep.ts` has the ground, `src/overgrowth.ts` what stands on it and blows over it, and `src/tokens.ts` the shapes.
+- **All six rings have it.** Sandhenge has sand, palms and a pool; Starhenge a dark ground full of stars, with orbits drawn on it and rock and ice afloat;
+  Icehenge snow, ice, spikes and icicles; Wildhenge moss, great roots, vines and flowers bigger than a ship; Stormhenge scorched wet stone, rods, and a cloud
+  that strikes them; the last one pale stone come apart in plates
+  with the void's light between them, spires that hang point to point over their own likeness, and rain that falls up. A world that is not designed yet gets only
+  its weather and its ground, no creature and nothing that tells a story, so that nothing here has to be taken back when it is.
+- **It takes half of the island at the most.** It is strongest at the stones and thins out into parched grass. The isles have to stay one family, and what is
+  strange about one only shows against what is not. The `home` test measures it.
+- **It is there whether the ring is open or sealed.** Sealed, the place is still known by its shapes, but it is dead: ash in place of colour, nothing moving, dead
+  plants, the pool gone over to the void, and the same crystals and the same dark as on the ring itself lying over it. Open, all of it moves: sand runs over
+  the ground, palms sway, the ring shines on what is in front of it.
+- **It goes by the seal and by nothing else** (`Overgrowth.update`). `Seals.set` changes the ground at once, both ways. When a seal bursts the void burns
+  off outward from the ring in under three seconds (`LONG`), and what the edge of the fire passes comes to life. A seal with a `soak` below 1 is only now being shut: the void has got that far out from the ring.
+- **How far out a spot is** is worked out by `seepAt`, once here and once in the shaders. Change both together.
+- What stands there is kept out of the way in to the ring, front and back, and big crystals only grow at its feet and to the sides.
+- Nothing here may take a number from the map's own row (see [ground](ground.md)), and sand and snow are only heaped up once the map is laid out.
+- **Lightning is a double flash every two to six seconds**, never a flicker that goes on, which is hard on the eyes. It lights the ground and the cloud from
+  one number (`FLASH`), and costs no lamp.
+- **From far off only the big things are drawn**, and weather only falls near the ship. The ground costs the same for every island: one patch in the turf's own shader.
 
 ## Runes and upgrades
 

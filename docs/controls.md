@@ -53,7 +53,7 @@ looks for this in the settings before they have flown; it opens a page (`pStyle`
 - **A nose left a hair off level comes level.** Unattended, it would sink into the lava a minute later. A climb or a dive that was meant is left alone.
 - **Each ship keeps its nature in how it turns**: the Hammer is slow round and skids, the Shadow drifts wide, the Halo swings out, the Spark turns on the spot. Slides to the side and
   backing up are gone, so the Halo and the Needle keep a part of theirs inside the turn (`slide`), and the Shard snaps shut when the lever comes down.
-- **The tutorial is the same one.** Only the lines for flying, looking round and bombs have other words (`plane` in `LESSONS`). The help that turns a lost player to what is
+- **The tutorial is the same one.** Only the lines for flying, looking round, bombs and, on a phone, sending a shot back have other words (`plane` in `LESSONS`). The help that turns a lost player to what is
   next waits for the stick there, because with the lever up it would fly the ship on by itself.
 - **The lists of controls** in the menus change with the setting: `data-plane` on a line in `index.html` holds its other words.
 

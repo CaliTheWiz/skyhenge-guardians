@@ -31,17 +31,6 @@ export interface Account {
   readonly legs: LegTimes;
   /** How to go on from where the ship was lost, and how the button says so. */
   readonly carry?: { readonly how: Entry; readonly say: string } | null;
-  /** After a win: how to stay on here, and what the button for it says. */
-  readonly stay?: { readonly how: Entry; readonly say: string };
-}
-/** What a world shows between its win and the summary, if it isn't only what has fallen. */
-export interface Outro {
-  /** Seconds until the summary. */
-  readonly long: number;
-  /** Every frame, with the seconds since the win. */
-  run(t: number): void;
-  /** Its own picture: where the lens is and what it looks at. While there is one, the ship stands still and time goes at its usual pace. */
-  readonly lens: ((t: number, eye: THREE.Vector3, at: THREE.Vector3) => void) | null;
 }
 export type Blow = 'shot' | 'bomb' | 'blast' | 'return';
 export interface Land {
@@ -91,7 +80,8 @@ export interface Land {
   /** An enemy's shot meets the ship. */
   met?(o: PlasmaOrb): void;
   trails?(r: Ribbons): void;
-  readonly outro?: Outro;
+  /** Just before each picture is drawn, for whatever has to be painted ahead of it. */
+  draw?(gl: THREE.WebGLRenderer): void;
 }
 /** Builds a world. It is done on the way through the portal, with the tunnel moving round the ship, so nothing between one `yield` and the next may
     take long: see making.ts. */

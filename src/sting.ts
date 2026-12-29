@@ -156,7 +156,7 @@ export class Sting {
     const g = this.g,
       p = this.pass;
     if (!p.been && g.s > -700 && g.s < -330) {
-      const s = g.s + 165,
+      const s = Math.max(g.s + 165, -185), // past the rock that stands on the way
         a = clamp(g.a + 42, -60, 80);
       g.place(s, a, 6, _a).project(game.rig.cam);
       if (_a.z < 1 && Math.abs(_a.x) < 0.75 && Math.abs(_a.y) < 0.8) {

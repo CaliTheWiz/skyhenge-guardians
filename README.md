@@ -151,6 +151,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/dawn.ts` | The ring of light that turns a won run into home, one thing after another |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
+| `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
@@ -158,7 +159,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
 | `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts`, `src/gust.ts` | The desert's sand and rock, what stands and grows on it, its storm and the giant gusts |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
-| `src/oasis.ts`, `src/pools.ts`, `src/wells.ts`, `src/husk.ts` | The desert once it is free: the oasis, the shape of its water, the old wells to find, and the way back to the scorpion |
+| `src/oasis.ts`, `src/pools.ts`, `src/wells.ts`, `src/critters.ts` | The desert once it is free: the oasis, the lie of its rock and water, the old wells to find, and the small life there |
+| `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |

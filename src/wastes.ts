@@ -25,7 +25,7 @@ const DEVILS: readonly (readonly [s: number, a: number, swing: number])[] = [
   [6070, 0, 18],
   [7560, 0, 26],
   [8130, -6, 26],
-  [-400, 40, 16], // one to try before the race
+  [-650, -118, 14], // one to try before the race: well to the left, so that the dry oasis can be seen from where one comes in
 ];
 /** How wide the sweep of one is that throws a ship, and how high up it still does. */
 export const WHIRL = { r: 17, tall: 80 } as const;
@@ -727,7 +727,7 @@ export class Wastes {
       d.rest -= dt;
       d.a = d.mid + Math.sin(t * 0.55 + i * 2.1) * d.swing;
       this.g.place(d.s, d.a, 0, _p);
-      see(_p.x, _p.y, _p.z, 1);
+      see(_p.x, this.g.sandAt(d.s, d.a), _p.z, 1);
     });
     this.far.forEach((d, i) => see(d.x + Math.sin(t * 0.07 + i) * 60, d.y, d.z + Math.cos(t * 0.09 + i * 2) * 60, d.size));
     seen.sort((p, q) => q.d - p.d); // the furthest first, since each is seen through the ones in front

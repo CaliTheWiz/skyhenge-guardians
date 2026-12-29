@@ -7,6 +7,7 @@ import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { CRACK, FLEET, FORGE, ISLANDS, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
+import { Overgrowth } from './overgrowth';
 import { PANE, Portals } from './portals';
 import { Primer } from './primer';
 import { WAY, aside } from './progress';
@@ -53,25 +54,26 @@ const LEADS: readonly DoorId[] = ['skyhenge', 'sandhenge', 'starhenge', 'iceheng
 const WORLDS = 6;
 /** How high the middle of a great ring is over the ground. */
 const RISE = 13.5;
-/** The light in the runes of each, in the order of PORTALS and VISTAS: the Sun Gate's own, then amber, starlight, frost, moss, lightning and void. */
+/** The light in the runes of each, in the order of PORTALS and VISTAS: the Sun Gate's own, then amber, starlight, frost, moss, lightning and void. No two next to each other in colour:
+    ice has the pale blue, the storm black cloud and pale yellow fire, the stars deep blue, and the void a purple that burns, well off the pink of what can be shot. */
 const RUNES: readonly [r: number, g: number, b: number][] = [
   [0.6, 1.6, 1.4],
   [2.1, 1.25, 0.4],
-  [1.1, 0.95, 2],
-  [0.6, 1.4, 2.1],
+  [0.7, 1, 2.2],
+  [0.6, 1.6, 1.9],
   [0.7, 1.6, 0.4],
-  [0.6, 1.05, 1.7],
-  [1, 0.45, 2.1],
+  [2, 1.65, 0.6],
+  [1.7, 0.42, 2],
 ];
 /** And the light that pours out of each while it is open. */
 const GLOWS: readonly [r: number, g: number, b: number][] = [
   [1.5, 0.42, 0.1],
   [1.7, 0.72, 0.1],
-  [0.7, 0.42, 1.7],
-  [0.25, 1, 1.6],
+  [0.28, 0.5, 1.8],
+  [0.3, 1.2, 1.5],
   [0.45, 1.4, 0.15],
-  [0.35, 0.8, 1.7],
-  [1, 0.25, 1.7],
+  [0.62, 0.58, 0.46],
+  [1.4, 0.14, 1.55],
 ];
 /** How many of the worlds on the way are won. */
 const lit = (won: Progress) => WAY.filter(l => won.done(l.id)).length;
@@ -167,6 +169,8 @@ export class Home {
   private readonly doors: Door[] = [];
   readonly portals: Portals;
   private readonly seals: Seals;
+  /** What of the worlds has come through onto the islands. */
+  private readonly growth: Overgrowth;
   /** The rings that can be sealed, as what is left of the Void Titan flees into them. Two to its sides first, and the highest last. */
   readonly dens: Den[];
   /** How many worlds were won when the rings were last seen or told of, so that one won since can burst open. */
@@ -215,6 +219,7 @@ export class Home {
     this.seals = new Seals(scene, fx, audio, PORTALS.length);
     this.buildStands(scene);
     this.buildDoors(scene);
+    this.growth = new Overgrowth(scene, this.root, world, fx, this.seals, i => this.doors[i].seal);
     this.dens = this.doors.slice(1).map(d => ({ at: d.at, out: new THREE.Vector3(d.nx, 0, d.nz), size: d.size, take: (p, hard) => this.swallow(d, p, hard) }));
     this.buildGongs(scene);
     this.buildForge(scene);
@@ -531,6 +536,7 @@ export class Home {
     });
     this.dot(0);
     this.portals.lay();
+    this.growth.update(0);
     this.glimmer();
     this.light(true);
   }
@@ -676,6 +682,7 @@ export class Home {
     }
     this.knew = lit(won);
     this.portals.open();
+    this.growth.update(0);
     this.glimmer();
   }
   /** A world opens once it can be played and every one before it is won. */
@@ -1022,6 +1029,7 @@ export class Home {
   }
   private rings(dt: number, ship: THREE.Vector3) {
     this.seals.update(dt);
+    this.growth.update(dt, ship);
     for (const d of this.doors) {
       if (!d.open || d.sheet.open) continue;
       // about to burst: light flickers through between the plates, ever harder

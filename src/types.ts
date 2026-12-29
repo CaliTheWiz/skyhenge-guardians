@@ -1,5 +1,6 @@
 /* SKYHENGE GUARDIANS / types.ts
    Shapes shared between modules. Types only: nothing here reaches the build. */
+import type { Seep } from './seep';
 import type { Pool } from './springs';
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
@@ -332,7 +333,7 @@ export interface PlasmaOrb extends PoolableEntity {
   readonly v: THREE.Vector3;
   /** Rolled back at its sender. */
   back: boolean;
-  src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark | null;
+  src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark | CaveSeal | null;
   dmg: number;
   dst: Target | null;
   near: number;
@@ -382,6 +383,8 @@ export interface Island {
   readonly reach: number;
   /** Outline radius at evenly spaced bearings. */
   readonly rim: Float32Array;
+  /** What has come through the ring that stands on it, if anything has. */
+  readonly seep: Seep | null;
 }
 /** A column of rising air. */
 export interface Draft {
@@ -533,7 +536,7 @@ export interface TitanCore {
 export interface CaveSeal {
   readonly kind: 'seal';
   readonly i: number;
-  readonly by: 'gun' | 'jar' | 'bomb';
+  readonly by: 'gun' | 'jar' | 'bomb' | 'back';
   /** How far along the tunnel it is, and which way the tunnel runs there. */
   readonly s: number;
   readonly yaw: number;

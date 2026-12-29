@@ -341,6 +341,45 @@ const living = async ({ browser, url }) => {
     return [...p.barrels.filter(b => b.alive), ...p.shells.filter(s => s.hp > 0), ...p.charges.filter(c => c.root.visible)].filter(c => game.home.idle(c.p)).map(c => c.p.toArray().map(Math.round));
   })));
   check(!barred.length, 'nothing stands in the way of a portal ' + barred);
+  // some islands have taken on the look of the world behind their ring. The void has all of that while the ring is sealed, and burns off outward
+  const ground = await page.evaluate(() => {
+    const { growth, seals } = game.home;
+    return growth.list.map(p => {
+      const { rim } = game.world.islands.find(isl => isl.seep === p.seep),
+        [long, wide] = p.seep.reach,
+        look = () => ({ void: p.crystals.map(c => c.parts.every(o => o.visible)), life: p.own.map(c => Math.min(...c.parts.map(o => o.data.aLife[0]))) }),
+        was = p.seal.open,
+        wait = s => { for (let t = 0; t < s; t += 1 / 60) (seals.update(1 / 60), growth.update(1 / 60)); return look(); };
+      seals.set(p.seal, false);
+      const sealed = wait(0.1);
+      seals.set(p.seal, true);
+      const open = wait(0.02);
+      seals.release(p.seal, 0.2);
+      const before = wait(0.3);
+      while (!p.seal.open) wait(0.02);
+      const burning = wait(1.5),
+        after = wait(4),
+        // and the other way, while a ring is only now being sealed
+        { soak } = p.seal,
+        soaked = k => ((p.seal.soak = k), wait(0.02));
+      seals.set(p.seal, false);
+      const [dry, half, whole] = [0, 0.5, 1].map(soaked);
+      p.seal.soak = soak;
+      seals.set(p.seal, was);
+      growth.update(0);
+      return {
+        // the last of it ends a little past `reach`
+        share: (Math.PI * long * wide * 1.12) / (rim.slice(1).reduce((n, r) => n + r * r, 0) * (Math.PI / (rim.length - 1))),
+        dead: [sealed, before, whole].every(q => q.void.every(v => v) && q.life.every(k => k === 0)),
+        alive: [open, after, dry].every(q => !q.void.some(v => v) && q.life.every(k => k === 1)),
+        // near the ring first
+        spreads: burning.void.some(v => v) && burning.void.some(v => !v) && Math.max(...p.crystals.filter((c, i) => !burning.void[i]).map(c => c.q)) < Math.min(...p.crystals.filter((c, i) => burning.void[i]).map(c => c.q)),
+        soaks: half.void.some(v => v) && half.void.some(v => !v) && Math.max(...p.crystals.filter((c, i) => half.void[i]).map(c => c.q)) < Math.min(...p.crystals.filter((c, i) => !half.void[i]).map(c => c.q)),
+      };
+    });
+  });
+  check(ground.length && ground.every(g => g.share < 0.5), 'a world has come through onto half of its island at the most: ' + ground.map(g => g.share.toFixed(2)));
+  check(ground.every(g => g.dead && g.alive && g.spreads && g.soaks), 'the void has all of that while the ring is sealed; it soaks in and burns off from the ring outward, and what grows there dies and comes to life ' + JSON.stringify(ground));
   const climb = await page.evaluate(() => game.home.doors.map(d => Math.round(d.y)));
   check(climb.every((y, i) => !i || y > climb[i - 1]), 'each portal stands higher than the one before: ' + climb);
   // home is quiet: what a run needs is out of sight here, and what can't be seen can't be flown into, ridden or won either

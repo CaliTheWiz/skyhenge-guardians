@@ -31,6 +31,7 @@ import { boulder, stack } from './stones';
 import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import { pool, waterSprings } from './springs';
+import { GL_SEEP_BY, SAND, SEEPED, bareAt, drained, drift, drifts, seepOn, seepSpot, seeping } from './seep';
 import type { Plume } from './elements';
 import type { Turn } from './dawn';
 import { Peak } from './peak';
@@ -610,6 +611,8 @@ export class WorldBuilder {
   readonly islands: Island[];
   /** The ones that are there (see GONE). */
   private land: readonly Island[] = [];
+  /** Sand has drifted over the ground of the islands that have any (seep.ts). Not until the map is laid out, which goes by the ground under it. */
+  private drifted = false;
   /** What stood on the islands that are not there. */
   private readonly loose = new Set<Collider | Tree>();
   readonly drafts: Draft[];
@@ -674,7 +677,7 @@ export class WorldBuilder {
     this.islands = ISLANDS.map(([x, z, R, base, rise, depth, kind, hole], i) => {
       const seed = seedOf(i),
         rim = Float32Array.from({ length: 257 }, (_, k) => shoreAt(i, (k / 256) * TAU));
-      return { x, z, R, base, rise, depth, kind, hole, seed, reach: Math.max(...rim) ** 2, rim };
+      return { x, z, R, base, rise, depth, kind, hole, seed, reach: Math.max(...rim) ** 2, rim, seep: seepOn(i) };
     });
     this.land = this.islands;
     this.planLanes();
@@ -707,10 +710,11 @@ export class WorldBuilder {
     const ground = { dirt: 0.55, bare: true },
       crag = { ...ground, tone: [0.62, 1.3] as [number, number], grain: { of: 'rock', span: 26, deep: 1.5 } as const },
       lawn = { ...ground, tone: [0.6, 1.3] as [number, number], grain: { of: 'sward', span: 17, deep: 0.8 } as const };
-    this.turfMat = patinaMaterial('turf', {}, lawn, null, 'still');
+    this.turfMat = patinaMaterial('turf', {}, lawn, seeping, 'still');
+    this.turfMat.userData.holds = true; // it only paints
     this.cliffMat = patinaMaterial('cliff', {}, crag, torn, 'still-torn');
     this.cliffMat.userData.holds = true; // it only adds light
-    this.leafMat = patinaMaterial('turf', { map: leafSheet(), alphaTest: 0.38, side: THREE.DoubleSide, bumpScale: 0 }, { dirt: 0.2, bare: true, tone: [0.92, 1.06] }, leafy, 'leaf');
+    this.leafMat = patinaMaterial('turf', { map: leafSheet(), alphaTest: 0.38, side: THREE.DoubleSide, bumpScale: 0 }, { dirt: 0.2, bare: true, tone: [0.92, 1.06] }, sh => (leafy(sh), drained(sh)), 'leaf');
     this.leafMat.userData.holds = true; // it only cuts holes
     this.glyphMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.1, 1.85) });
     this.leafMat.name = 'leaf';
@@ -721,6 +725,7 @@ export class WorldBuilder {
       const from = { turf: this.still.turf.length, cliff: this.still.cliff.length, ruin: this.still.ruin.length, leaf: this.still.leaf.length, glyph: this.still.glyph.length };
       this.terrain(isl);
       this.ruins(isl, i);
+      this.strew(isl);
       // How many numbers the first island takes hangs on every crooked stone of it. The rest of the map is dealt from a fixed place
       // on, so that changing the middle (its crater, its kerb) moves nothing anywhere else.
       if (!i) this.rng = seeded(20417 + 15207 * 0x6d2b79f5);
@@ -769,6 +774,8 @@ export class WorldBuilder {
     this.land = this.islands.filter(isl => !this.gone(isl));
     this.colliders.splice(0, Infinity, ...this.colliders.filter(c => !this.loose.has(c)));
     this.trees.splice(0, Infinity, ...this.trees.filter(t => !this.loose.has(t)));
+    this.colliders.push(...this.strewn);
+    this.drifted = true;
     this.airways = airways;
     this.chimneys = chimneys;
     this.cave = cave;
@@ -792,7 +799,8 @@ export class WorldBuilder {
       isl.base +
       isl.rise * t +
       (fbm(x * 0.055 + 40, z * 0.055 + 40) - 0.5) * 3.6 * t +
-      (isl.hole ? smooth(isl.hole + 7, isl.hole, d) * 0.8 : 0)
+      (isl.hole ? smooth(isl.hole + 7, isl.hole, d) * 0.8 : 0) +
+      (this.drifted && isl.seep ? drift(isl.seep, x, z) : 0)
     );
   }
   private bellyAt(isl: Island, out: number) {
@@ -1909,6 +1917,69 @@ export class WorldBuilder {
     if (rubble.pos.length) this.still.cliff.push(rubble.build());
     if (carved && !loose) this.still.glyph.push(marks);
   }
+  /** What of a world has come to lie on the island its ring stands on: a sheet of sand or snow over the old ground, and stones half buried in that. */
+  private strew(isl: Island) {
+    const { seep } = isl;
+    if (!seep || !drifts(seep)) return;
+    const [long, wide] = seep.reach,
+      b = new GeoBatch(seeded(5100 + seep.door), SURFACE.turf.scale),
+      c = new THREE.Color(),
+      ROWS = 20,
+      N = 56,
+      at = (i: number, j: number) => {
+        const a = ((j + (i % 2) * 0.5) / N) * TAU,
+          k = (i / ROWS) * 1.12,
+          [x, z] = seepSpot(seep, [Math.cos(a) * long * k, Math.sin(a) * wide * k]);
+        return new THREE.Vector3(x, this.islandHeight(isl, x, z) + drift(seep, x, z) + lerp(0.05, -0.5, smooth(0.86, 1.1, k)), z); // it ends under the grass
+      },
+      rows = Array.from({ length: ROWS + 1 }, (_, i) => Array.from({ length: N }, (_, j) => at(i, j))),
+      face = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3) => {
+        this.turfColour(isl, (p.x + q.x + r.x) / 3, isl.base + 4, (p.z + q.z + r.z) / 3, 1, c);
+        b.tri(p, q, r, c);
+      };
+    b.crisp = 180;
+    for (let i = 0; i < ROWS; i++)
+      for (let j = 0; j < N; j++) {
+        const k = (j + 1) % N,
+          [a, d] = [rows[i], rows[i + 1]];
+        // seen from above, out and then round is the same way round as on the island's own top
+        if (i % 2) (face(a[j], d[k], a[k]), face(a[j], d[j], d[k]));
+        else (face(a[j], d[j], a[k]), face(a[k], d[j], d[k]));
+      }
+    this.still.turf.push(b.build());
+    if (seep.kind !== SAND) return;
+    // a column that leans out of the sand, one that has gone down in it, and the head of a third
+    const s = new GeoBatch(seeded(5200 + seep.door)),
+      tones = CARVED.stone,
+      put = (out: number, side: number, up: number, lean: number, turn: number) => {
+        const [x, z] = seepSpot(seep, [out, side]);
+        return M(x, this.islandHeight(isl, x, z) + drift(seep, x, z) + up, z, 0, turn).multiply(M(0, 0, 0, 0, 0, lean));
+      },
+      shaft = (m: THREE.Matrix4, r: number, drums: number, head: boolean) => {
+        for (let i = 0; i < drums; i++) s.add(cyl(r * (0.98 - i * 0.03), r * (1 - i * 0.03), 1.95, 12), m.clone().multiply(M((i % 2 ? 0.05 : -0.05) * r, i * 2, 0, 0, i * 1.3)), tones[i % 4], { rough: 0.08, moss: 0 });
+        if (!head) return;
+        s.add(cyl(r * 1.5, r * 0.86, 0.9, 12), m.clone().multiply(M(0, drums * 2 - 0.55)), tones[0], { rough: 0.06, gold: 1 });
+        s.add(box(r * 3.2, 0.6, r * 3.2), m.clone().multiply(M(0, drums * 2 + 0.15)), tones[1], { rough: 0.1 });
+      },
+      yaw = Math.atan2(isl.x - PORCH.x, isl.z - PORCH.z);
+    s.patina = true;
+    shaft(put(12.5, -17, -1.6, -0.34, yaw), 1.15, 5, true);
+    shaft(put(20.5, -8.5, 0.1, Math.PI / 2 + 0.12, yaw + 0.7), 1, 3, false);
+    shaft(put(-13, -17.5, -1.2, 0.2, yaw + 2), 1.05, 3, false);
+    shaft(put(24.5, 6.5, -0.15, Math.PI / 2 - 0.2, yaw - 0.9), 1.1, 1, false);
+    this.still.ruin.push(s.build());
+    for (const [out, side, r, tall] of [[13, -17.6, 1.7, 8.2], [-13, -17.5, 1.5, 4.4]]) {
+      const [x, z] = seepSpot(seep, [out, side]),
+        y = this.islandHeight(isl, x, z);
+      this.strewn.push({ x, z, r, low: y - 3, top: y + tall, nm: 0, mono: false });
+    }
+  }
+  /** What of that a ship can run into. The rest of the map is laid out before anybody is told of it, so that none of it moves. */
+  private readonly strewn: Collider[] = [];
+  /** The ground of the island a ring stands on, whatever else is over or under it. */
+  ringGround(door: number, x: number, z: number) {
+    return this.islandHeight(this.islands[PORTALS[door].isle], x, z);
+  }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
   private inLair(x: number, z: number, r: number) {
     return [...LAIRS, LAWN].some(([X, Z, yaw]) => {
@@ -2264,17 +2335,17 @@ export class WorldBuilder {
     const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: leafSheet(), alphaTest: 0.42 });
     this.grassU = { uSk: { value: new THREE.Vector4(0, 0, 0, 0) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) } };
     mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
-      s.uniforms.uTime = TIME;
-      Object.assign(s.uniforms, this.grassU);
+      Object.assign(s.uniforms, this.grassU, { uTime: TIME, uSeep: SEEPED });
       s.vertexShader =
-        `uniform float uTime; uniform vec4 uSk, uWave; varying float vTip;\n` +
+        `uniform float uTime; uniform vec4 uSk, uWave; varying float vTip; varying vec2 vSeep; varying vec3 vTint;\n${GL_SEEP_BY}` +
         s.vertexShader.replace(
           '#include <begin_vertex>',
           `
             #include <begin_vertex>
             vTip = position.y;
+            vSeep = seepBy(instanceMatrix[3].xyz, vTint);
             float gp = instanceMatrix[3].x*.16 + instanceMatrix[3].z*.12;
-            transformed.x += position.y*(sin(uTime*1.7+gp)*.20+sin(uTime*3.9+gp*2.3)*.06);
+            transformed.x += position.y*(sin(uTime*1.7+gp)*.20+sin(uTime*3.9+gp*2.3)*.06)*(1.-vSeep.y);
             vec2 aw = instanceMatrix[3].xz - uSk.xy;
             float ad = length(aw), bend = (1.-smoothstep(1.,6.5,ad))*uSk.z; // flattened by the skiff's downwash
             vec2 sw = instanceMatrix[3].xz - uWave.xy;
@@ -2286,9 +2357,11 @@ export class WorldBuilder {
           `,
         );
       s.fragmentShader =
-        'varying float vTip;\n' +
+        'varying float vTip; varying vec2 vSeep; varying vec3 vTint;\n' +
         s.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= 1.35 * (.5 + vTip*.6);`)
+          .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= 1.35 * (.5 + vTip*.6);
+             float lum = dot(diffuseColor.rgb, vec3(.35, .5, .15));
+             diffuseColor.rgb = mix(diffuseColor.rgb, lum * mix(vTint, vec3(.62, .52, .74), vSeep.y), vSeep.x * .85);`)
           .replace(
             '#include <normal_fragment_begin>',
             'vec3 normal = normalize((viewMatrix * vec4(0.,1.,0.,0.)).xyz); vec3 nonPerturbedNormal = normal;',
@@ -2318,7 +2391,10 @@ export class WorldBuilder {
         _c1.setHex(rng() < 0.09 ? bloom[(rng() * 3) | 0] : tones[(rng() * 5) | 0]).multiplyScalar(0.25 + 0.75 * openAt(this.maps[this.islands.indexOf(isl)], x, z)),
       );
       dealt++;
-      if (!this.gone(isl)) n++;
+      // none in the sand, and less of it round about
+      const bare = isl.seep ? bareAt(isl.seep, x, z) : 0;
+      if (bare) mesh.setMatrixAt(n, M(x, y - 0.06, z, 0, x, 0, s * (1 - bare * 0.5)));
+      if (!this.gone(isl) && bare < 0.85) n++;
     }
     mesh.count = n;
     mesh.receiveShadow = true;
@@ -2509,7 +2585,15 @@ export class WorldBuilder {
         const y = this.peak.height(f.x, f.z);
         return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
       });
-    waterSprings(this.scene, this.still, this.falls.map(f => ({ pool: f.pool!, isle: this.islands.indexOf(f.isl) })));
+    const wells = this.islands.flatMap((isl, isle) => {
+      const { seep } = isl;
+      if (!seep?.pool) return [];
+      const [out, side, r] = seep.pool,
+        [x, z] = seepSpot(seep, [out, side]),
+        [X, Z] = seepSpot(seep, [out + 4, side - 1.5]); // it brims over toward the front
+      return [{ pool: pool(x, z, r, Math.atan2(Z - z, X - x), (px, pz) => this.islandHeight(isl, px, pz)), isle }];
+    });
+    waterSprings(this.scene, this.still, [...this.falls.map(f => ({ pool: f.pool!, isle: this.islands.indexOf(f.isl) })), ...wells]);
     this.hangGrass();
     this.feet.forEach((q, i) => (this.falls[i] ? q.set(this.falls[i].x, this.falls[i].z) : q.set(1e4, 1e4)));
     this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));

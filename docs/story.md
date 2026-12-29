@@ -17,11 +17,10 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   story instead: the empty cradles, the shaking mountain, and the Dragon in its chains where the canyon opens.
 - **A won run ends without a word.** The place changes round you, and that is the ending. The lines over it are the time, the score and the skin.
 - **Outside the tutorial, players work things out for themselves.** Finding out is part of the game, and a game that explains every step
-  leaves nothing to find. So no message says how to dodge an attack, what a boss does next, what a thing is for, or that a secret was found. Make it
-  show instead: a sign before the blow, a crystal that lights up when it can be hurt, a vent that blows open.
+  leaves nothing to find. So no message says how to dodge an attack, what a boss does next, what a thing is for, or that a secret was found. What has to be
+  taught gets a lesson in the tunnel (see [The way out](runs.md#the-way-out)). The rest has to show: a sign before the blow, a crystal that lights up when it can be hurt, a vent that blows open.
 - **A few lines stay, because a player would be stuck or lost without them**: the goal line at the top, with what to break and how many are left; the
-  one way to bring the fox down; the button that sends a shot back, once, since the tutorial doesn't teach it; the basic controls for whoever
-  skipped the tutorial or changed to Plane; names at home; and notices, such as loading or where a kept run goes on. A new line has to pass the same test.
+  one way to bring the fox down; names at home; and notices, such as loading or where a kept run goes on. A new line has to pass the same test.
 - Keep a message under about 68 letters, or it doesn't fit the smallest phone.
 - Plain, everyday words, and no invented names.
 - The crystal on the Dragon's brow is what makes it fight you. That is why you shoot at something you came to free.

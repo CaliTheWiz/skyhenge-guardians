@@ -15,14 +15,18 @@ await build({ mode: 'preview', logLevel: 'error', build: { outDir: dir, rolldown
 const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.endsWith(end))), 'utf8'),
   PLACES = [
     ['home', 'Home'],
+    ['open', 'Home with every portal open'],
+    ...['Sandhenge', 'Starhenge', 'Icehenge', 'Wildhenge', 'Stormhenge', 'The last world'].map((w, i) => [`burst${i + 1}`, `${w}'s island: sealed, then open`]),
     ['new', 'A new game'],
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
     ['islands', 'The sky islands'],
     ['warden', 'The Void Titan'],
     ['fall', 'The Void Titan, nearly beaten'],
+    ['storm', 'The desert, on arriving'],
     ['sand', 'The desert race'],
     ['den', 'The Void Scorpion'],
+    ['freed', 'The Void Scorpion, nearly freed'],
     ['oasis', 'The freed desert'],
     ['wood', "The fox's wood"],
   ],
@@ -81,6 +85,43 @@ const after = () => {
       s.blur();
       if (!g || !at) return;
       if (at === 'home') g.goHome();
+      else if (at === 'open' || at.startsWith('burst')) {
+        // a world that is not built yet has no way in: its ring can be looked at open, and flown through to the other side
+        const h = g.home;
+        if (!h.looking) {
+          h.looking = true;
+          const { sign, cross } = h;
+          h.sign = (...a) => {
+            const s = sign.apply(h, a);
+            return s && 'door' in s && s.open && !s.door ? null : s;
+          };
+          h.cross = (...a) => {
+            const c = cross.apply(h, a);
+            return c && 'enter' in c && !c.enter ? null : c;
+          };
+        }
+        g.goHome();
+        if (at === 'open')
+          for (const d of h.doors) {
+            d.open = d.sheet.open = true;
+            h.seals.set(d.seal, true);
+          }
+        else {
+          // sealed long enough to look round, as after a win but slower
+          const d = h.doors[+at.slice(5)],
+            k = g.skiff,
+            far = 45 + 75 * d.size,
+            yaw = Math.atan2(d.nx, d.nz);
+          k.reset(d.x + d.nx * far, d.z + d.nz * far, yaw);
+          k.pos.y = k.mark.y = d.y + 12;
+          k.yaw = g.inp.yaw = g.rig.yaw = yaw;
+          g.inp.pitch = g.rig.pitch = -0.08;
+          g.rig.snap = true;
+          d.open = true;
+          d.sheet.open = false;
+          h.seals.release(d.seal, 20);
+        }
+      }
       else if (at === 'new') {
         // on the third save, which is emptied for it
         g.toTitle();
@@ -90,9 +131,25 @@ const after = () => {
         g.start();
       }
       else if (at === 'wood') g.go('foxwood', { act: 0 });
-      else if (['sand', 'den', 'oasis'].includes(at)) {
+      else if (['storm', 'sand', 'den', 'freed', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
-        g.go('sandhenge', at === 'oasis' ? { free: true } : { again: true, late: at === 'den' });
+        g.go('sandhenge', at === 'oasis' || at === 'storm' ? { free: at === 'oasis' } : { again: true, late: at === 'den' || at === 'freed' });
+        if (at !== 'freed') return;
+        const n = g.lands.sandhenge,
+          b = n.boss,
+          d = n.gorge.den,
+          k = g.skiff;
+        n.state = 'chase';
+        n.gorge.last = 1e9;
+        n.gorge.jump(n.gorge.long - 1);
+        d.put(-80, 30, 0, k.pos);
+        k.vel.set(0, 0, 0);
+        k.yaw = g.rig.yaw = g.inp.yaw = Math.atan2(k.pos.x - d.x, k.pos.z - d.z);
+        g.rig.snap = true;
+        b.corner();
+        for (const c of b.claws) c.mark.hp *= 0.3;
+        b.bulb.mark.hp *= 0.3;
+        b.heart.mark.hp *= 0.3;
       } else {
         const fall = at === 'fall';
         g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: fall ? 'warden' : at };

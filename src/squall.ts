@@ -1,11 +1,11 @@
 /* SKYHENGE GUARDIANS / squall.ts
    The storm that the scorpion pulls after it. Once it runs, a wall of sand stands up a long way behind and comes on, and it comes on
    faster than the ground goes by: its two ends reach forward past whoever is chasing until there is nowhere left to go but the way into
-   the den. Whoever dawdles is carried along by it. Inside, it packs the way out and goes round the foot of the walls, for as long as the
-   fight lasts. It hurts nobody: it is there to shut the desert behind you. */
+   the den. Whoever dawdles is carried along by it. Inside, it fills the way out with sand, up to the roof and for good, and goes round the
+   foot of the walls for as long as the fight lasts. It hurts nobody: it is there to shut the desert behind you. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, smooth } from './config';
-import { MOUTH } from './gorge';
+import { DRIFT, LAP, MOUTH } from './gorge';
 import { grain } from './grain';
 import { GL_NOISE, TIME } from './textures';
 import type { AudioEngine } from './audio';
@@ -35,9 +35,13 @@ export class Squall {
   private readonly wall: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly ring: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly door: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The sand itself, which nothing gets through. What blows (`door`) only runs down over it. */
+  private readonly drift: THREE.Mesh;
 
   constructor(
     private readonly g: Gorge,
+    rock: THREE.Material,
+    plain: (q: THREE.BufferGeometry, cave?: number) => THREE.BufferGeometry,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
   ) {
@@ -102,24 +106,57 @@ export class Squall {
     const d = g.den,
       flat = 'varying vec2 vU; varying float vD, vR, vH; void main(){ vU = uv; vR = vH = 0.; vec4 q = modelViewMatrix * vec4(position, 1.); vD = length(q.xyz); gl_Position = projectionMatrix * q; }';
     this.ring = add(
-      sheet(72, 4, (u, v) => [d.x + Math.cos(u * TAU) * (d.r - 10 - 6 * v), d.y + 2 + v * 56, d.z + Math.sin(u * TAU) * (d.r - 10 - 6 * v)], 1, 24),
-      sand(flat, 'a = smoothstep(.2, .6, n + .3 - y * .62) * smoothstep(1., .4, y) * smoothstep(6., 40., vD) * uK * .72;', { uRun: { value: 1.1 }, uLit: { value: 0.62 } }),
+      sheet(72, 4, (u, v) => [d.x + Math.sin(d.yaw + u * TAU) * (d.r - 10 - 6 * v), d.y + 2 + v * 56, d.z + Math.cos(d.yaw + u * TAU) * (d.r - 10 - 6 * v)], 1, 24),
+      sand(flat, 'a = smoothstep(.2, .6, n + .3 - y * .62) * smoothstep(1., .4, y) * smoothstep(6., 40., vD) * smoothstep(.2, 2.2, min(x, 24. - x)) * uK * .72;', { uRun: { value: 1.1 }, uLit: { value: 0.62 } }),
     );
     // the noise has to meet itself where the ring closes: 24 of it is not a whole turn of anything, so it fades there, behind the sand in the door
-    const end = g.at(g.long),
-      half = end.w + end.run + 34,
-      tall = end.h + 30,
+    const half = d.gap.w + LAP + 6,
       S = Math.sin(d.yaw),
       C = Math.cos(d.yaw),
-      { x, z } = end;
+      /** `a` to the side of the way in and `b` in from the wall. */
+      spot = (a: number, b: number) => {
+        const on = Math.sqrt(d.r ** 2 - a * a) - b;
+        return [d.x + C * a + S * on, d.z - S * a + C * on] as const;
+      },
+      heap = sheet(
+        56,
+        22,
+        (u, v) => {
+          const [x, z] = spot((0.5 - u) * 2 * half, lerp(-9, DRIFT + 2, v));
+          return [x, d.drift(x, z) - 1.6 * smooth(0.9, 1, v), z];
+        },
+        1,
+        1,
+      );
+    heap.computeVertexNormals();
+    // It lies steeper than sand can, or it would fill half the den. Its light and its ripples are those of a gentler slope: the shader takes what is steep for rock
+    const nor = heap.attributes.normal,
+      n = new THREE.Vector3();
+    for (let i = 0; i < nor.count; i++) {
+      n.fromBufferAttribute(nor, i);
+      n.set(n.x * 0.36, Math.abs(n.y), n.z * 0.36).normalize();
+      nor.setXYZ(i, n.x, n.y, n.z);
+    }
+    this.drift = new THREE.Mesh(plain(heap, 0.6), rock);
+    this.drift.receiveShadow = true;
+    this.drift.position.y = d.y;
+    this.drift.visible = false;
+    g.root.add(this.drift);
+    // and what still blows, over the face of it: as far in at each height as the sand there is
     this.door = add(
       sheet(
-        24,
-        10,
+        32,
+        14,
         (u, v, k) => {
           const a = (u - 0.5) * 2 * half,
-            b = 9 + (a * a) / (2 * d.r) + k * 9 + (16 - 7 * v) * (1 - (a / half) ** 2); // a heap of it, leaning into the room
-          return [x + C * a - S * b, d.y - 4 + v * tall, z - S * a - C * b];
+            y = v * (d.gap.h + 26);
+          let b = 0;
+          for (; b < DRIFT; b += 1.5) {
+            const [x, z] = spot(a, b);
+            if (d.drift(x, z) < y) break;
+          }
+          const [x, z] = spot(a, b + 3 + k * 5);
+          return [x, d.y + y, z];
         },
         3,
         4,
@@ -138,16 +175,19 @@ export class Squall {
           gl_Position = projectionMatrix * q;
         }`,
         // it fills up from the floor, and has no edge anywhere
-        'float r = n - .5; a = smoothstep(.0, .3, uK * 1.5 - y - .3 + r * .9) * smoothstep(1., .5, vR + r * .5) * smoothstep(1., .55, y + r * .5) * smoothstep(2., 16., vD) * .9;',
-        { uRun: { value: 0.5 }, uLit: { value: 0.6 }, uAt: { value: new THREE.Vector4(x, z, S, C) } },
+        'float r = n - .5; a = smoothstep(.0, .3, uK * 1.5 - y - .3 + r * .9) * smoothstep(1., .5, vR + r * .5) * smoothstep(1., .55, y + r * .5) * smoothstep(1., .82, vR) * smoothstep(1., .8, y) * smoothstep(2., 16., vD) * .9;',
+        { uRun: { value: 0.5 }, uLit: { value: 0.6 }, uAt: { value: new THREE.Vector4(d.x, d.z, S, C) } },
       ),
     );
   }
+  /** How far it has let go of the den, 0 to 1. The way out stays shut. */
+  calm = 0;
   reset() {
     this.k = 0;
     this.gap = FAR;
+    this.calm = 0;
     this.said = false;
-    this.wall.visible = this.ring.visible = this.door.visible = false;
+    this.wall.visible = this.ring.visible = this.door.visible = this.drift.visible = false;
   }
   /** How near it is, 0 to 1: for the wind and the light. */
   get near() {
@@ -184,9 +224,11 @@ export class Squall {
       u.uEnds.value = lerp(lerp(1.35, 2.72, close), 1.5, roof);
       if (on) this.carry(dt, game, c.yaw);
     }
-    this.ring.visible = this.door.visible = shut > 0 && inside;
-    this.ring.material.uniforms.uK.value = shut;
-    this.door.material.uniforms.uK.value = shut;
+    this.ring.visible = shut > 0 && inside && this.calm < 1;
+    this.door.visible = this.drift.visible = shut > 0 && inside;
+    this.drift.scale.y = Math.max(shut, 1e-3);
+    this.ring.material.uniforms.uK.value = shut * (1 - this.calm);
+    this.door.material.uniforms.uK.value = shut * (1 - 0.6 * this.calm);
     if (shut > 0 && shut < 1 && inside) {
       // it comes in after you
       const e = g.at(g.long);
@@ -223,7 +265,7 @@ export class Squall {
       dx = p.x - d.x,
       dz = p.z - d.z,
       far = Math.hypot(dx, dz) || 1,
-      f = smooth(d.r - 26, d.r - 8, far) * d.door(p.x, p.z) * 150 * dt;
+      f = smooth(d.r - 40, d.r - 14, far) * d.door(p.x, p.z) * 150 * dt;
     v.x -= (dx / far) * f;
     v.z -= (dz / far) * f;
   }

@@ -60,6 +60,7 @@ import type {
   DroneKit,
   FlightInput,
   FoxMark,
+  CaveSeal,
   Hull,
   HullMaterials,
   HullMotion,
@@ -2079,7 +2080,6 @@ export class SentinelDrone {
         this.aim.copy(skiff.mark);
         this.pan = squad.panOf(this, skiff);
         this.cue = squad.audio.charge(clamp(1.15 - dist / 120, 0.25, 1) * 0.2, this.pan);
-        squad.onCharge();
       }
     } else {
       this.t += dt;
@@ -2171,9 +2171,6 @@ export class SentinelSquad {
   orbM: Record<ShotLook, THREE.InstancedMesh>;
   threat!: PlasmaOrb | null;
   charging = 0;
-
-  /** Called when any drone starts to aim. */
-  onCharge: () => void = () => {};
   constructor(
     scene: THREE.Scene,
     world: WorldBuilder,
@@ -2327,7 +2324,7 @@ export class SentinelSquad {
   launch(
     from: THREE.Vector3,
     aim: THREE.Vector3,
-    src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark,
+    src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark | CaveSeal,
     dmg = CFG.orbDamage,
     look: ShotLook = 'orb',
   ) {
