@@ -1231,10 +1231,11 @@ export class Scorpion {
       _d.copy(_b).sub(tip).normalize();
       const x = _d.z,
         z = -_d.x,
-        w = fan * 46 + rand(-4, 4);
+        off = Math.min(1, Math.abs(fan) * 3), // the middle of the string is aimed true, or it would now and then go by whoever stays put
+        w = fan * 46 + rand(-4, 4) * off;
       _b.x += x * w;
       _b.z += z * w;
-      _b.y += Math.sin(this.shot * 1.9) * 10;
+      _b.y += Math.sin(this.shot * 1.9) * 10 * off;
       const d = this.g.den,
         low = d.floor(_b.x, _b.z) + 9;
       _b.y = clamp(_b.y, low, d.top(_b.x, _b.z) - 16);
