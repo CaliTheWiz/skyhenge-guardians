@@ -433,6 +433,65 @@ export default async ({ browser, url }) => {
       check(room.back > 250 && room.side > 120 && room.end > 350, `there is room behind the start, to the side and past the finish ${JSON.stringify(room)}`);
       check(room.jump < 4 && room.low > 0, 'and nothing out there moves the ship by a leap or lets it into the sand');
 
+      // the sand has no cliffs in it: along both sides of the open stretches, from the crest of the bank outward
+      const ledges = await page.evaluate(() => {
+        game.goSand();
+        const { strata: st, gorge: g } = game.sand,
+          L = g.main,
+          C = 16,
+          grid = new Map(),
+          add = o => {
+            const p = o.geometry.attributes.position.array,
+              ix = o.geometry.index.array;
+            for (let i = 0; i < ix.length; i += 3) {
+              const [a, b, c] = [ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3],
+                t = [p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], p[c], p[c + 1], p[c + 2]],
+                far = (k, f) => Math.floor(f(t[k], t[k + 3], t[k + 6]) / C);
+              for (let u = far(0, Math.min); u <= far(0, Math.max); u++)
+                for (let v = far(2, Math.min); v <= far(2, Math.max); v++) {
+                  const k = u * 100003 + v;
+                  grid.has(k) ? grid.get(k).push(t) : grid.set(k, [t]);
+                }
+            }
+          },
+          top = (x, z) => {
+            let y = -1e9;
+            for (const t of grid.get(Math.floor(x / C) * 100003 + Math.floor(z / C)) ?? []) {
+              const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
+              if (Math.abs(d) < 1e-9) continue;
+              const u = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d,
+                v = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d,
+                w = 1 - u - v;
+              if (Math.min(u, v, w) > -1e-4) y = Math.max(y, u * t[1] + v * t[4] + w * t[7]);
+            }
+            return y;
+          },
+          p = game.skiff.pos.clone(),
+          bad = [];
+        for (const q of st.squares) add(q.o);
+        for (const q of st.parts) if (q.o.material === st.rock && !q.o.isInstancedMesh && q.o.geometry.attributes.aCut) add(q.o);
+        for (let s = -1500; s < 8700; s += 18)
+          for (const k of [-1, 1]) {
+            const c = { ...L.at(s) };
+            if (c.run <= c.h) continue;
+            for (let e = 6, was = null; e < 230; e += 1.5) {
+              L.place(s, k * (c.w + c.run + e), 0, p);
+              if (!g.clear(p.x, p.z, 30)) {
+                was = null;
+                continue;
+              }
+              const y = top(p.x, p.z);
+              if (y < -1e8 || (was !== null && Math.abs(y - was) > 6)) {
+                bad.push(`${s} ${k * e | 0} ${(y - was).toFixed(1)}`);
+                break;
+              }
+              was = y;
+            }
+          }
+        return bad;
+      });
+      check(!ledges.length, `no cliffs or holes in the sand beside the course ${ledges.slice(0, 5)}`);
+
       // what is hidden behind the start
       const hid = await page.evaluate(() => {
         game.toTitle();
@@ -443,6 +502,31 @@ export default async ({ browser, url }) => {
           h = g.hulk;
         s.sting.roam = () => {};
         const before = [s.raiders.many, s.secrets.gilt];
+        // the mirror on the old ship's tail flashes at whoever comes toward it, and at nobody else
+        const flashes = way => {
+          let n = 0,
+            was = false;
+          s.secrets.reset(false);
+          for (let i = 0; i < 60 * 9; i++) {
+            const d = s.secrets.mirror.position.clone().sub(k.pos).setY(0).normalize();
+            if (i % 180 === 0) set(-600, 0, 20, Math.PI);
+            k.vel.copy(d).multiplyScalar(45 * way);
+            game.tick(1 / 60);
+            const on = s.secrets.glint.visible;
+            if (on && !was) n++;
+            was = on;
+          }
+          return n;
+        };
+        const glints = [flashes(1), flashes(-1)];
+        // a shot that isn't a bolt wakes him too
+        s.secrets.reset(false);
+        set(-1240, 34, 30, Math.PI);
+        go(1);
+        s.secrets.hear(s.secrets.heart);
+        go(1);
+        const heard = s.secrets.woke >= 0;
+        s.secrets.reset(false);
         set(-1290, 34, 9, Math.PI);
         go(60 * 6, () => {
           set(-1296, 34, 9, Math.PI);
@@ -464,9 +548,11 @@ export default async ({ browser, url }) => {
         const sign = s.sign();
         game.toTitle();
         game.goSand();
-        return { before, woken, gilt, kept, sign, after: [s.raiders.many, s.secrets.gilt, k.golden] };
+        return { before, glints, heard, woken, gilt, kept, sign, after: [s.raiders.many, s.secrets.gilt, k.golden] };
       });
       check(hid.before[0] === 3 && !hid.before[1] && hid.woken, `flying low over the camp wakes the one who sleeps there ${JSON.stringify(hid)}`);
+      check(hid.glints[0] >= 2 && hid.glints[0] <= 4 && !hid.glints[1], `the old ship's mirror flashes now and then as you fly toward it, and never as you leave (${hid.glints})`);
+      check(hid.heard, 'a shot with no bolt near the camp wakes him as well');
       check(hid.gilt, 'flying through the old hull turns the trail to gold');
       check(hid.kept && / of 5$/.test(hid.sign), `both last from race to race ${hid.sign}`);
       check(hid.after[0] === 3 && !hid.after[1] && !hid.after[2], 'and are to be found again by whoever comes in anew');

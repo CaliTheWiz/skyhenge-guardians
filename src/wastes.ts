@@ -315,7 +315,8 @@ export class Wastes {
         if (!g.clear(p.x, p.z, r * 1.6 + 8) || g.taken(p.x, p.z, r * 1.5) || done.some(([x, z, q]) => (x - p.x) ** 2 + (z - p.z) ** 2 < (q + r) ** 2 * 1.3)) continue;
         done.push([p.x, p.z, r]);
         make(p.x, p.z, r, tall, s);
-        g.blocks.push({ x: p.x, z: p.z, r: r * 1.12, top: g.land(p.x, p.z) + tall }, { x: p.x, z: p.z, r: r * 1.3, top: g.land(p.x, p.z) + tall * 0.2 });
+        g.rock({ x: p.x, z: p.z, r: r * 1.12, top: g.land(p.x, p.z) + tall });
+        g.rock({ x: p.x, z: p.z, r: r * 1.3, top: g.land(p.x, p.z) + tall * 0.2 });
       }
     }
   }
@@ -336,7 +337,7 @@ export class Wastes {
         n = 11;
       for (let i = 0; i < n; i++) b.add(box((124 - i * 11) * size, 7.4 * size, (124 - i * 11) * size), M(p.x, y + (i + 0.5) * 7.3 * size, p.z, 0, 0.5), i % 2 ? 0xcaa069 : 0xb98a55, { rough: 1.2, jitter: 0.07 });
       b.add(new THREE.ConeGeometry(9 * size, 13 * size, 4), M(p.x, y + (n * 7.3 + 6) * size, p.z, 0, 0.5 + Math.PI / 4), 0xf2b640);
-      for (let i = 0; i < n; i += 2) g.blocks.push({ x: p.x, z: p.z, r: (62 - i * 5.5) * size * 1.12, top: y + (i + 2) * 7.3 * size });
+      for (let i = 0; i < n; i += 2) g.rock({ x: p.x, z: p.z, r: (62 - i * 5.5) * size * 1.12, top: y + (i + 2) * 7.3 * size });
       const m = new THREE.Mesh(b.build(), this.bone);
       this.st.add(m, s - 200, s + 100);
     }
@@ -356,13 +357,13 @@ export class Wastes {
       /** Shape, how many to a stretch, how near the middle, how far out, smallest and largest, and whether it stands in a canyon as well. */
       kinds = [
         { q: this.st.plain(stone.build()), mat: rock, n: 64, from: 0.55, to: 2.4, small: 0.5, large: 5, tight: true, cast: false, reach: 520 },
-        { q: this.st.plain(crag.build()), mat: rock, n: 14, from: 1.05, to: 3, small: 0.7, large: 2.6, tight: false, cast: true, reach: 800 },
+        { q: this.st.plain(crag.build()), mat: rock, n: 14, from: 1.05, to: 3, small: 0.7, large: 2.6, tight: false, cast: true, reach: 800, hard: true },
         { q: saguaro(31, 3), mat: stiff, n: 13, from: 0.96, to: 2.7, small: 0.8, large: 1.5, tight: false, cast: true, reach: 640 },
         { q: saguaro(47, 1), mat: stiff, n: 8, from: 0.96, to: 2.5, small: 0.6, large: 1.2, tight: false, cast: true, reach: 640 },
         { q: clump(12), mat: stiff, n: 22, from: 0.75, to: 2.1, small: 0.7, large: 1.7, tight: true, cast: false, reach: 380 },
         { q: brush(8), mat: soft, n: 90, from: 0.2, to: 2.2, small: 0.7, large: 1.7, tight: true, cast: false, reach: 330 },
         // and out over the dunes past the banks
-        { q: this.st.plain(crag.build()), mat: rock, n: 12, from: 2.6, to: 6, small: 1, large: 3, tight: false, cast: false, reach: 640 },
+        { q: this.st.plain(crag.build()), mat: rock, n: 12, from: 2.6, to: 6, small: 1, large: 3, tight: false, cast: false, reach: 640, hard: true },
         { q: saguaro(31, 3), mat: stiff, n: 16, from: 2.6, to: 6, small: 0.8, large: 1.6, tight: false, cast: false, reach: 520 },
         { q: brush(8), mat: soft, n: 60, from: 2.1, to: 5.6, small: 0.8, large: 2, tight: false, cast: false, reach: 330 },
       ],
@@ -388,6 +389,11 @@ export class Wastes {
           if (Math.abs(a) > c.w + c.run) {
             if (!g.clear(p.x, p.z, 4)) continue; // over the edge into another part of the course
             p.y = Math.max(g.land(p.x, p.z), g.bed(p.x, p.z)) - 0.4;
+          }
+          if ('hard' in d) {
+            // one that is half inside a mesa would only make a corner to get caught in
+            if (g.strewn(p.x, p.z).some(q => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (q.r + size * 4) ** 2)) continue;
+            g.rock({ x: p.x, z: p.z, r: size * 3.7, top: p.y + size * 5.6 });
           }
           turn.setFromAxisAngle(V(0, 1), rng() * TAU);
           m.compose(p, turn, V(size, size * (0.8 + rng() * 0.4), size));
