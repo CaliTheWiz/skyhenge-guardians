@@ -42,6 +42,7 @@ export const TESTS = {
   edges: { s: 30, sharp: true, of: 'edges mist' },
   effects: { s: 240, sharp: true, of: 'shots salvo embers fumes dragonfire dragonskin surge foxfire cuts ordnance foes titan heavens squall sting warden keeper' },
   sounds: { s: 30, of: 'audio engines dragonday' },
+  loop: { s: 200, of: 'loop entities helm touch' },
   music: { s: 65, of: 'score tracks instruments audio lands' },
   pausing: { s: 60, of: 'audio state' },
   play: { s: 420, parts: 3, of: 'warden titan keeper foes entities layout helm upgrades crags course' },

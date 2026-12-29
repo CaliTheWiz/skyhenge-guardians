@@ -71,8 +71,7 @@ export interface Hands {
 }
 /** Folds two sticks into this frame's input and swings the view. The keyboard still works and wins where both are used. */
 export const drive = (g: GameManager, inp: FlightInput, { fly, aim, swing: w, fire, dead }: Hands, dt: number) => {
-  const { helm, rig } = g,
-    { yaw, pitch } = rig;
+  const { helm, rig } = g;
   if (helm.plane) {
     if (!helm.stick.x) helm.stick.x = shape(fly.x, dead, PLANE_CURVE);
     if (!helm.stick.y) helm.stick.y = -shape(fly.y, dead, PLANE_CURVE);
@@ -86,8 +85,13 @@ export const drive = (g: GameManager, inp: FlightInput, { fly, aim, swing: w, fi
   w.set(damp(w.x, shape(aim.x, dead, TOUCH.aimCurve), 18, dt), damp(w.y, shape(aim.y, dead, TOUCH.aimCurve), 18, dt));
   const k = g.lookSpeed * (g.lock ? TOUCH.hold : 1) * dt;
   g.rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k);
+  let { yaw, pitch } = rig; // what the pull adds is told apart from what the thumb did
   if (g.lock && fire) track(g.rig, g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * len(w.x, w.y)) * dt, 1 - Math.exp(-8 * dt));
-  if (helm.plane) helm.took(wrapAngle(rig.yaw - yaw), rig.pitch - pitch);
+  yaw = wrapAngle(rig.yaw - yaw);
+  pitch = rig.pitch - pitch;
+  const c = Math.cos(rig.over),
+    s = Math.sin(rig.over);
+  if (helm.plane) helm.took(-w.x * TOUCH.turn * k + yaw * c - pitch * s, -w.y * TOUCH.rise * k + pitch * c + yaw * s);
 };
 /** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
 const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number) => {
