@@ -160,6 +160,20 @@
     return nearest(g.crystals.list.filter(c => c.alive && !c.dormant)) ?? { pos: { x: p.x, y: p.y, z: p.z }, wait: true };
   };
 
+  /** How far the ship will be from the nearest of the Titan's marks when that comes down, if it goes on as it is and is put
+      (x, z) aside. A mark counts once it has been there long enough for somebody to see it and move. */
+  const spare = (g, x = 0, z = 0) => {
+    const { pos: p, vel: v } = g.skiff;
+    let least = 99;
+    if (g.stage === 'warden')
+      for (const l of g.warden.lances) {
+        if (!(l.state === 'warn' && l.t > 0.4) && l.state !== 'fire') continue;
+        const wait = l.state === 'warn' ? 1.1 - l.t : 0;
+        least = Math.min(least, Math.hypot(p.x + v.x * wait + x - l.from.x, p.z + v.z * wait + z - l.from.z));
+      }
+    return least;
+  };
+
   /** hands: 'keys' for mouse and keyboard, 'thumbs' for the touch controls alone, 'plane' for the same with the Plane controls. */
   window.makePilot = (g, hands) => {
     if (!grid) survey(g.world);
@@ -299,11 +313,14 @@
         const least = st.trait === 'fall' ? 0.45 : 0;
         g.helm.throttle(flee ? 0.8 : fight ? clamp((d - want * 0.9) / 30, least, 0.6) : goal.wait && d < want ? 0 : turned ? 0.25 : clamp(L / 26, 0.3, 1));
         // swipes aside now and then in a fight, and whenever something is about to hit
-        const danger = o && o.life > 0 && !o.back && o.tti < 0.35;
-        if ((danger || (fight && hop <= 0)) && s.tricks > 0) {
+        const danger = o && o.life > 0 && !o.back && o.tti < 0.35,
+          mark = !danger && spare(g) < 9;
+        if ((danger || mark || (fight && hop <= 0)) && s.tricks > 0) {
           hop = 2 + Math.random() * 2;
           g.rollBuffer = 0;
-          g.helm.dodge(side, Math.random() * 0.8);
+          // to the side that is further from every mark, and level, since a mark reaches from the ground to the sky
+          if (mark) g.helm.dodge(spare(g, 15 * C, -15 * S) > spare(g, -15 * C, 15 * S) ? 1 : -1, 0);
+          else g.helm.dodge(side, Math.random() * 0.8);
         }
       } else if (thumbs) {
         const T = g.touch,

@@ -37,7 +37,7 @@
 | `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, the freed Dragon's voice is low and soft, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `music` | Plays every tune into a recording: none is shrill, silent, or much louder than the rest, and no two sound alike. Every place asks for its own tune, and one that has faded is unplugged. Play the recordings in `shots/music/` |
 | `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
-| `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
+| `play` | A pilot flies a full run in each ship, with keys, with thumbs and with Plane; restarts leave nothing in memory |
 
 - **GitHub runs all of them** on every pull request and again on `main`, where the game only goes live if they pass
   (`.github/workflows/`). It runs the groups in `tests/run.mjs` side by side, so a new test goes into one of those. When one fails, its
@@ -68,6 +68,8 @@
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
   2026-12-27, with the rebuilt canyon, the new Sky Dragon and lava that burns, it finished 10 of 10 runs in 147 to 225
   seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+- On Plane the pilot moves aside from the columns the Titan calls down, 0.4 seconds after their marks appear (`spare` in `tests/pilot.js`). Without that, it lost every
+  fight in the Shadow, whose hull is the thinnest. Classic doesn't need it, because there it is always sliding sideways.
 - Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
   is measured.
 - `node tests/fly.mjs` films a ship flown through one fixed routine, from the game's camera or from beside or above it. How a
