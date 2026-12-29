@@ -592,13 +592,6 @@ export class Gatekeeper {
   private sees(s: THREE.Vector3) {
     return s.y < CFG.seaY === this.pos.y < CFG.seaY;
   }
-  /** What to say about it to somebody beside it. */
-  get news() {
-    if (this.mode === 'beside') return 'The Sky Dragon flies with you';
-    if (this.mode === 'stand' && this.doze > 0.7) return 'The Sky Dragon is asleep';
-    if (this.mode === 'dive' || this.mode === 'under') return 'The Sky Dragon is bathing';
-    return 'The Sky Dragon lives here now';
-  }
   /** Sets off on an errand through the sky, or through the clouds. */
   private set(e: Errand): void {
     const leap = this.mode === 'stand',

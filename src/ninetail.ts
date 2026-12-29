@@ -158,7 +158,7 @@ export class Ninetail {
     if (this.open) return 'It is down. Hit it now';
     const lines: Partial<Record<FoxMove, string>> = {
       sit: 'Fly to the fox in the clearing',
-      bow: 'It wants to play',
+      bow: '',
       three: 'Find the real one',
       storm: 'Stay clear of the storm',
       howl: '',
