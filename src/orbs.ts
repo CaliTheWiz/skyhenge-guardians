@@ -172,6 +172,7 @@ function paint(gl: THREE.WebGLRenderer, size: number, mat: THREE.ShaderMaterial,
   ball.frustumCulled = false;
   from.add(ball);
   new THREE.CubeCamera(R * 0.1, R * 2, to).update(gl, from);
+  gl.getContext().flush(); // one world at a time: a phone gives up on a page that asks for too much in one go
   ball.geometry.dispose();
   mat.dispose();
   return to;
