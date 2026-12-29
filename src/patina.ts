@@ -14,6 +14,7 @@ import { CFG } from './config';
 import { ECL, SURFACE, lensFade, surfaceTexture } from './textures';
 import { ISLANDS } from './layout';
 import { GL_GRAIN, grain } from './grain';
+import { hides } from './hulls';
 import type { IsleMap } from './bake';
 import type { Grain } from './grain';
 import type { ShaderPatch, SurfaceKind } from './types';
@@ -38,12 +39,22 @@ export interface PatinaSpec {
   bare?: boolean;
   /** For open ground: which picture of ground or rock is laid on it from three sides, how many metres that spans, and how deep it cuts. */
   grain?: { of: Grain; span: number; deep: number };
+  /** For ships, enemies and bosses: the mesh says which surface each part wears (hulls.ts), and this how deep it cuts, how rough its
+      hollows and its high places are, and what is let into it: a colour that shines, and how much of it is gold wire. */
+  hide?: { deep: number; rough: readonly [number, number]; glow?: readonly [number, number, number]; wire?: number };
 }
 
 /** Dark carved obsidian, for enemies and the Warden: grime in the hollows, and gold where the edges have rubbed through. */
 export const OBSIDIAN: PatinaSpec = { wear: 1, dirt: 0.7, under: 0.7, chip: 0.3 };
+/** The same stone seen closer to: black glass in shells, with cold light in its cracks. For enemies and both bosses' armour. */
+const SHELL = { deep: 1.15, rough: [0.62, 0.2], glow: [0.62, 0.34, 2.1] } as const;
 /** The Void Titan's stone: the same, but its gold stays gold under a violet sky, or its mask and crown turn red. */
-export const REGAL: PatinaSpec = { wear: 0.9, dirt: 0.55, under: 0.7, chip: 0.3, gild: 1 };
+export const GILDED: PatinaSpec = { wear: 0.9, dirt: 0.55, under: 0.7, chip: 0.3, gild: 1 };
+export const REGAL: PatinaSpec = { ...GILDED, tone: [0.4, 1.7], hide: SHELL };
+/** What ships are painted with: lacquer over gold, with gold wire let into it. */
+export const LACQUER: PatinaSpec = { wear: 1, dirt: 0.9, under: 1, chip: 1, tone: [0.3, 1.22], hide: { deep: 1.25, rough: [0.7, 0.3], wire: 1 } };
+/** Beaten and chased gold. */
+export const BEATEN: PatinaSpec = { gold: 1, wear: 1, dirt: 0.9, tone: [1, 1], hide: { deep: 1, rough: [0.6, 0.3] } };
 /** Riveted metal over gold: cages and armour plates. */
 export const PLATE: PatinaSpec = { wear: 1, dirt: 0.9, under: 1, chip: 0.6 };
 
@@ -117,6 +128,10 @@ const VERT_PARS = /* glsl */ `
   // this point is on that square, and how far that island's ground rises
   varying vec4 vPatIsle;
   varying vec3 vPatAt;
+  #ifdef PAT_HIDE
+    attribute float aHide;
+    varying vec3 vHide;
+  #endif
   #ifdef USE_BATCHING
     attribute float aIsle;
     uniform vec4 uPatWhere[${ISLES}], uPatRect[${ISLES}];
@@ -152,6 +167,9 @@ const VERT = /* glsl */ `
   #else
     vec4 patWhere = uPatHere, patRect = uPatHereRect;
   #endif
+  #ifdef PAT_HIDE
+    vHide = vec3(uv, aHide);
+  #endif
   vPatIsle = vec4(patRect.xyz, patWhere.w);
   vPatAt = vec3((vPatW.xz - patWhere.xy) * patWhere.z, patRect.w);
   #ifndef PAT_BARE
@@ -173,6 +191,12 @@ const FRAG_PARS = /* glsl */ `
   uniform vec4 uPatMix; // moss, dirt, what wear exposes, how chipped the wear is
   uniform float uPatGild, uPatEcl;
   varying vec3 vPatW;
+  #ifdef PAT_HIDE
+    uniform highp sampler2DArray uHide;
+    uniform vec4 uHideCut; // how deep, rough low, rough high, how much of the inlay is gold
+    uniform vec3 uHideGlow;
+    varying vec3 vHide;
+  #endif
   #ifdef PAT_BARE
     const vec3 vLook = vec3(0.);
     const vec3 vRune = vec3(0.);
@@ -205,6 +229,11 @@ const FRAG_COLOUR = /* glsl */ `
     float patH = clamp(mix(patBig.x, patFine.x, .3 + .35 * patFade), 0., 1.), patEdge = (patFine.y - .5) * (.45 + .55 * patFade) + (patBig.y - .5) * .8;
     patN = normalize(patN - patLean + patN * dot(patLean, patN));
     diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH) * (1. + clamp(patEdge, -.62, .5) * (patEdge < 0. ? 1.35 : .9));
+  #elif defined(PAT_HIDE)
+    float patLayer = floor(vHide.z + .5);
+    vec4 patHide = texture(uHide, vec3(vHide.xy, patLayer));
+    float patH = patHide.b, patOwn = step(1.5, patLayer), patIn2 = patHide.a * patOwn;
+    diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH);
   #else
     float patH = texture2D(bumpMap, vBumpMapUv).r;
     diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH);
@@ -232,16 +261,22 @@ const FRAG_COLOUR = /* glsl */ `
     float patDirt = clamp(patOcc * 1.1 + (1. - patH) * .6 - .62, 0., .8) * uPatMix.y;
     diffuseColor.rgb *= mix(vec3(1.), vec3(.58, .45, .36), patDirt);
   #else
-  float patWide = texture2D(bumpMap, vBumpMapUv * .23 + .37).r;
+  #ifdef PAT_HIDE
+    #define PAT_UV vHide.xy
+    float patWide = texture(uHide, vec3(vHide.xy * .37 + .37, 0.)).b, patStreak = patWide * .3 + .72;
+  #else
+    #define PAT_UV vBumpMapUv
+    float patWide = texture2D(bumpMap, vBumpMapUv * .23 + .37).r;
+    float patStreak = texture2D(bumpMap, vec2((vPatW.x + vPatW.z) * .31, vPatW.y * .017)).g;
+  #endif
   float patNear = max(vEdge.x, max(vEdge.y, vEdge.z));
   // wear starts at the edges and breaks up into chips; on paint a few chips reach the open panels too
-  float patGrit = patNoise(vBumpMapUv * 21.);
+  float patGrit = patNoise(PAT_UV * 21.);
   float patChip = (patH - .5) * .5 + (patWide - .5) * .3 + (patGrit - .5) * (.5 + uPatMix.w * 1.3) - uPatMix.w * .34;
   float patWear = smoothstep(.5, .8, patNear * 1.15 + patChip) * uPatSurf.w;
   // grime and moss climb a little way up whatever stands on the island
   float patClimb = patOn * exp(-max(patUp, 0.) * .9) * uPatMix.x;
   float patGold = max(patLook.y, uPatSurf.z);
-  float patStreak = texture2D(bumpMap, vec2((vPatW.x + vPatW.z) * .31, vPatW.y * .017)).g;
   float patDirt = clamp(patOcc * 1.1 + patClimb * .55 + (1. - patH) * .6 + (patStreak - .86) * 2.2 * (1. - abs(patN.y)) - .62, 0., .8) * uPatMix.y * (1. - patWear);
   float patMoss = smoothstep(.62, .86, patWide * .5 + max(patN.y, 0.) * .35 + patOcc * .55 + patClimb * .3 + (1. - patH) * .12) * uPatMix.x * (1. - patGold) * (1. - patWear);
   vec3 patBase = diffuseColor.rgb;
@@ -249,8 +284,17 @@ const FRAG_COLOUR = /* glsl */ `
   patBase = mix(patBase, patBase * 1.45 + .07 * smoothstep(.0, .25, patBase.g), patWear * (1. - uPatMix.z)); // dark stone chips dark
   patBase = mix(patBase, vec3(.30, .32, .10) * (.75 + patH * .6), patMoss * .8);
   patGold = max(patGold, patWear * uPatMix.z);
+  #ifdef PAT_HIDE
+    patGold = max(patGold, patIn2 * uHideCut.w);
+    patBase *= 1. - .55 * patIn2 * (1. - uHideCut.w); // the crack that light comes out of is dark round its rim
+  #endif
   float patFine = mix(patH, .62, uPatGild * .85); // polished: the stone's own grain would make it look like wood
-  vec3 patMetal = PAT_GOLD * (.78 + patFine * .3);
+  #ifdef PAT_HIDE
+    // old gold: red and dull where it is beaten in, pale where hands have rubbed it
+    vec3 patMetal = mix(vec3(.42, .13, .03), mix(PAT_GOLD, vec3(1., .72, .30), smoothstep(.5, .85, patH)), smoothstep(.12, .55, patH)) * (.86 + .28 * patWide);
+  #else
+    vec3 patMetal = PAT_GOLD * (.78 + patFine * .3);
+  #endif
   #if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)
     patMetal *= mix(vec3(1.), vColor.rgb, uPatGild);
   #endif
@@ -264,11 +308,28 @@ const FRAG_NORMAL = /* glsl */ `
   #include <normal_fragment_maps>
   normal = normalize(mix(normal, patPlain, patGold * uPatGild * .9));
 `;
+/** Tilts the light by the surface's own slope. Which way across and along run on this part is worked out from the picture itself, so it holds
+    however the part is turned, bent or mirrored. */
+const FRAG_HIDE = /* glsl */ `
+  vec3 patPx = dFdx(-vViewPosition), patPy = dFdy(-vViewPosition);
+  vec2 patUx = dFdx(vHide.xy), patUy = dFdy(vHide.xy);
+  vec3 patQ1 = cross(patPy, normal), patQ0 = cross(normal, patPx),
+    patT = patQ1 * patUx.x + patQ0 * patUy.x, patB = patQ1 * patUx.y + patQ0 * patUy.y;
+  float patDet = max(dot(patT, patT), dot(patB, patB));
+  vec2 patTip = (patHide.rg - .5) * uHideCut.x * (patDet > 0. ? inversesqrt(patDet) : 0.);
+  normal = normalize(normal - (patT * patTip.x + patB * patTip.y) * faceDirection);
+`;
 const FRAG_GRAIN = 'normal = normalize((viewMatrix * vec4(patN, 0.)).xyz);\n';
 const FRAG_ROUGH = /* glsl */ `
   #include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, .40 + patH * .2 - uPatGild * .16, patGold);
   roughnessFactor = clamp(roughnessFactor + patDirt * .3 + patMoss * .25 - patWear * patGold * .12, mix(.06, .34, uPatGild), 1.); // big flat faces flash like mirrors if they are any smoother
+`;
+/** The same, where the hide says how smooth it is. */
+const FRAG_ROUGH_HIDE = /* glsl */ `
+  float roughnessFactor = mix(uHideCut.y, uHideCut.z, clamp(patH * 1.3 - .15, 0., 1.));
+  roughnessFactor = mix(roughnessFactor, .46 - patH * .22, patGold);
+  roughnessFactor = clamp(roughnessFactor + patDirt * .3 - patWear * patGold * .08, .16, 1.);
 `;
 const FRAG_METAL = /* glsl */ `
   #include <metalnessmap_fragment>
@@ -277,6 +338,14 @@ const FRAG_METAL = /* glsl */ `
 /** Runs after the lights: shade takes the sky light out of shut-in places, then the baked bounce and glow go in. */
 const FRAG_LIGHT = /* glsl */ `
   float patVis = 1. - patOcc * .92;
+  #ifdef PAT_HIDE
+    patVis *= mix(.5, 1., smoothstep(.12, .5, patH)); // the hollows of the surface see less of the sky
+    // metal is only as good as what it mirrors, and this sky is all one soft glow: so gold sees a dark land under a bright line of cloud
+    vec3 patMir = (vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz;
+    float patBand = smoothstep(-.25, .12, patMir.y) * (1. - .55 * smoothstep(.16, .5, patMir.y)) + .5 * smoothstep(.55, .9, patMir.y);
+    reflectedLight.indirectSpecular *= mix(1., .34 + 1.5 * patBand, patGold);
+    totalEmissiveRadiance += uHideGlow * patIn2 * (1. - patGold);
+  #endif
   reflectedLight.indirectDiffuse *= patVis;
   reflectedLight.indirectSpecular *= patVis * patVis;
   // tight creases lose some sun as well, which is what plants an object on the ground
@@ -325,7 +394,8 @@ export function patinaMaterial(
 ) {
   const s = SURFACE[kind],
     G = spec.grain,
-    t = G ? null : surfaceTexture(kind),
+    H = spec.hide,
+    t = G || H ? null : surfaceTexture(kind),
     m = new THREE.MeshStandardMaterial({
       roughness: 1,
       metalness: s.metalness,
@@ -340,13 +410,14 @@ export function patinaMaterial(
       uPatMix: { value: new THREE.Vector4(spec.moss ?? 0, spec.dirt ?? 1, spec.under ?? 0, spec.chip ?? 0) },
       uPatGild: { value: spec.gild ?? 0 },
       uPatGlow: { value: new THREE.Color(0, 0, 0) },
+      ...(H && { uHide: { value: hides() }, uHideCut: { value: new THREE.Vector4(H.deep, ...H.rough, H.wire ?? 0) }, uHideGlow: { value: new THREE.Color(...(H.glow ?? [0, 0, 0])) } }),
       ...(G && { uGrain: { value: grain(G.of) }, uGrainAt: { value: new THREE.Vector2(1 / G.span, G.deep) } }),
     };
   m.userData.patina = own;
   m.userData.holds = !patch || patch === lensFade; // no patch, so nothing moves its corners
   m.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(sh.uniforms, PATINA, own, { uPatEcl: ECL });
-    const bare = (spec.bare ? '#define PAT_BARE\n' : '') + (G ? '#define PAT_GRAIN\n' : '');
+    const bare = (spec.bare ? '#define PAT_BARE\n' : '') + (G ? '#define PAT_GRAIN\n' : '') + (H ? '#define PAT_HIDE\n' : '');
     sh.vertexShader = bare + VERT_PARS + sh.vertexShader.replace('#include <project_vertex>', VERT);
     sh.fragmentShader =
       bare +
@@ -354,13 +425,13 @@ export function patinaMaterial(
       (G ? GL_GRAIN + 'uniform vec2 uGrainAt;\n' : '') +
       sh.fragmentShader
         .replace('#include <color_fragment>', FRAG_COLOUR)
-        .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
+        .replace('#include <roughnessmap_fragment>', H ? FRAG_ROUGH_HIDE : FRAG_ROUGH)
         .replace('#include <metalnessmap_fragment>', FRAG_METAL)
-        .replace('#include <normal_fragment_maps>', G ? FRAG_GRAIN : bare ? '#include <normal_fragment_maps>' : FRAG_NORMAL)
+        .replace('#include <normal_fragment_maps>', G ? FRAG_GRAIN : H ? FRAG_HIDE : bare ? '#include <normal_fragment_maps>' : FRAG_NORMAL)
         .replace('#include <aomap_fragment>', FRAG_LIGHT);
     if (patch) patch(sh);
   };
-  m.customProgramCacheKey = () => `patina-${key}${spec.bare ? '-bare' : ''}${G ? '-grain' : ''}`;
+  m.customProgramCacheKey = () => `patina-${key}${spec.bare ? '-bare' : ''}${G ? '-grain' : ''}${H ? '-hide' : ''}`;
   return m;
 }
 /** The colour a patina material's own glowing parts throw on it (aLook.z says where). */

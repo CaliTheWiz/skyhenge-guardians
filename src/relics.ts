@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
 import { GeoBatch, M, box, loft } from './world';
+import { layerOf } from './hulls';
 import { Yard, blade, facets, mottled, panel, sides, toward } from './yard';
 import { glasswing } from './glasswing';
 import { needleRelic } from './needle';
@@ -25,7 +26,7 @@ import type { Chord, Paint } from './yard';
     the hind ones paddle and steer, the tail sways, and the trilithons ride round the crystal on its shell. Charging, it
     pulls its head in under the shell and lays its flippers back, and the stones lean out as their ring spins up. */
 function scarab(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'scute'),
     JADE = 0x38907a,
     DEEP = 0x1c4b4c,
     BONE = 0xd9ceb4,
@@ -156,6 +157,7 @@ function scarab(mats: HullMaterials): Hull {
       g.rotation.order = 'YXZ';
       g.rotation.y = a;
       y.piece(g, b => {
+        b.paint.hide = layerOf('stone');
         for (const s of sides) {
           b.paint.add(box(0.2, 0.76, 0.17), M(s * 0.25, 0.38, 0, 0, s * 0.06 * (i % 2 ? 1 : -1), s * 0.03), i % 2 ? SLAB : SLAB2, { jitter: 0.05 });
           b.glow.add(box(0.04, 0.34 - (i % 3) * 0.06, 0.02), M(s * 0.25, 0.36 + (i % 2) * 0.06, 0.09), 0xffffff);
@@ -364,7 +366,7 @@ function scarab(mats: HullMaterials): Hull {
 
 /* ---------- Manta ---------- */
 function manta(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'ray'),
     NIGHT = 0x4a4078,
     DEEP = 0x2b2450,
     PALE = 0xb9a8e6;

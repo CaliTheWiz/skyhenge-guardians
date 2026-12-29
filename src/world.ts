@@ -21,8 +21,11 @@ import {
   draftMaterial,
   skyMaterial,
 } from './textures';
+import { FUME, FUMES } from './fumes';
+import { flashMaterial, shardMaterial, shardShape, shockMaterial, smokeMaterial, splinter } from './embers';
 import { lavaMaterial } from './lava';
 import { Leaves, leafSheet, leafy, sprayAt } from './leaves';
+import { GILT } from './hulls';
 import { CRISP, crisp, roundOut, soften } from './smooth';
 import { boulder, stack } from './stones';
 import type { Soup } from './smooth';
@@ -98,7 +101,7 @@ export const spinQuat = (q: THREE.Quaternion, wx: number, wy: number, wz: number
 export const _c1 = new THREE.Color(),
   _c2 = new THREE.Color();
 /** Box-projects UVs triangle by triangle along the dominant axis, so tiling maps never stretch down a wall. */
-export function planarUV(g: THREE.BufferGeometry, scale: number) {
+export function planarUV(g: THREE.BufferGeometry, scale: number, along = false) {
   const p = g.attributes.position.array,
     uv = new Float32Array((p.length / 3) * 2),
     a = _v1,
@@ -110,8 +113,9 @@ export function planarUV(g: THREE.BufferGeometry, scale: number) {
     const x = Math.abs(a.x),
       y = Math.abs(a.y),
       z = Math.abs(a.z),
-      U = y >= x && y >= z ? 0 : x > z ? 2 : 0,
-      V = y >= x && y >= z ? 2 : 1;
+      side = x > y && x > z,
+      U = side ? (along ? 1 : 2) : 0,
+      V = (y >= x && y >= z) || (side && along) ? 2 : 1;
     for (let k = 0; k < 3; k++) {
       uv[o + k * 2] = p[i + k * 3 + U] * scale;
       uv[o + k * 2 + 1] = p[i + k * 3 + V] * scale;
@@ -135,6 +139,11 @@ export class GeoBatch {
   /** Rounds the outline as well as the light: how far an edge must bow out to be split, as a part of its length, or 0 to leave
       the outline alone. Not for ground, which has to stay where ships and shots expect it. */
   round = 0;
+  /** Which surface of hulls.ts what is added from now on wears, for meshes drawn with one, or -1 for none. Gold wears `gilt`. */
+  hide = -1;
+  private readonly hides: number[] = [];
+  /** Lays the pattern along the ship on its flanks as well as on its back. */
+  along = false;
   /** Whether light falls on it. What only glows needs no smoothing, and there are thousands of runes. */
   lit = true;
   private readonly cut: number[] = [];
@@ -150,6 +159,7 @@ export class GeoBatch {
     for (let i = 0; i < 3; i++) this.col.push(color.r, color.g, color.b);
     if (this.patina) this.gold.push(gold, gold, gold);
     this.cut.push(crisp(this.crisp));
+    if (this.hide >= 0) this.wears(gold);
   }
   add(
     geo: THREE.BufferGeometry,
@@ -198,8 +208,13 @@ export class GeoBatch {
       }
       if (this.patina) this.gold.push(gold, gold, gold);
       this.cut.push(cut);
+      if (this.hide >= 0) this.wears(gold);
     }
     return this;
+  }
+  private wears(gold: number) {
+    const n = gold ? GILT : this.hide;
+    this.hides.push(n, n, n);
   }
   build(wire?: boolean) {
     const g = new THREE.BufferGeometry(),
@@ -211,6 +226,7 @@ export class GeoBatch {
       for (let i = 0; i < b.length; i += 9) b[i] = b[i + 4] = b[i + 8] = 1;
       rest.push({ data: b, size: 3 });
     }
+    if (this.hides.length) rest.push({ data: new Float32Array(this.hides), size: 1 });
     if (this.patina) rest.push({ data: new Float32Array(this.gold), size: 1 });
     let soup: Soup = { pos, normal: this.lit ? soften(pos, this.cut, col) : new Float32Array(pos.length), rest };
     if (this.round) soup = roundOut(soup, this.round);
@@ -218,10 +234,11 @@ export class GeoBatch {
     g.setAttribute('normal', new THREE.BufferAttribute(soup.normal, 3));
     g.setAttribute('color', new THREE.BufferAttribute(soup.rest[0].data, 3));
     if (wire) g.setAttribute('aBary', new THREE.BufferAttribute(soup.rest[1].data, 3));
-    planarUV(g, this.scale);
+    if (this.hides.length) g.setAttribute('aHide', new THREE.BufferAttribute(soup.rest[wire ? 2 : 1].data, 1));
+    planarUV(g, this.scale, this.along);
     g.computeBoundingSphere();
     if (this.patina) g.userData.gold = soup.rest[soup.rest.length - 1].data;
-    this.pos.length = this.col.length = this.gold.length = this.cut.length = 0;
+    this.pos.length = this.col.length = this.gold.length = this.cut.length = this.hides.length = 0;
     return g;
   }
 }
@@ -2888,61 +2905,19 @@ export class VFXPool {
     const pool = (n: number, k: number) => ({ n, head: 0, d: new Float32Array(n * k), k });
     // sparks: x y z vx vy vz life max size grav drag
     this.sparks = pool(720, 11);
-    this.sparkM = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ fog: false }), 720);
+    this.sparkM = inst(splinter(), new THREE.MeshBasicMaterial({ fog: false, vertexColors: true }), 720);
     // puffs: x y z vx vy vz life max size
     this.puffs = pool(170, 9);
-    this.puffM = inst(
-      new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshStandardMaterial({ roughness: 1, emissive: 0x4a3440, transparent: true, opacity: 0.42, depthWrite: false }),
-      170,
-    );
-    // in the desert there are so many that they have to run into each other: there they have no edge, and none is right at the lens
-    (this.puffM.material as THREE.Material).onBeforeCompile = s => {
-      s.fragmentShader = s.fragmentShader.replace(
-        '#include <fog_fragment>',
-        `#include <fog_fragment>
-        #ifdef USE_FOG
-          if (fogColor.r < 0.) gl_FragColor.a *= 1.9 * pow(abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2) * smoothstep(3., 12., length(vViewPosition));
-        #endif`,
-      );
-    };
+    this.puffM = inst(new THREE.PlaneGeometry(2, 2), smokeMaterial(), 170);
     // shards: x y z vx vy vz life max size qx qy qz qw wx wy wz
     this.shards = pool(260, 16);
-    const sg = new THREE.TetrahedronGeometry(1, 0);
-    sg.scale(0.62, 1.25, 0.5);
-    this.shardM = inst(
-      sg,
-      new THREE.MeshStandardMaterial({ roughness: 0.16, metalness: 0.35, flatShading: true, envMapIntensity: 2 }),
-      260,
-      true,
-    );
+    this.shardM = inst(shardShape(), shardMaterial(), 260, true);
     // shock rings and flash billboards
     const sgeo = new THREE.RingGeometry(0.55, 1, 64, 1);
     this.shocks = Array.from({ length: 10 }, () => {
       const m = new THREE.Mesh(
         sgeo,
-        new THREE.ShaderMaterial({
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          uniforms: { uC: { value: new THREE.Color() } },
-          vertexShader: `
-            varying float vR;
-            void main(){
-              vR=length(position.xy);
-              gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-            }
-          `,
-          fragmentShader: `
-            uniform vec3 uC;
-            varying float vR;
-            void main(){
-              float e=clamp((vR-.55)/.45,0.,1.);
-              gl_FragColor=vec4(uC*pow(e,3.)*(1.-smoothstep(.93,1.,e)),1.);
-            }
-          `,
-        }),
+        shockMaterial(),
       );
       m.frustumCulled = false;
       m.visible = false;
@@ -2950,35 +2925,9 @@ export class VFXPool {
       return { m, t: 1, dur: 1, size: 1, c: new THREE.Color(), flat: true };
     });
     this.shockHead = 0;
-    const fm = () =>
-      new THREE.ShaderMaterial({
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        uniforms: { uC: { value: new THREE.Color() } },
-        vertexShader: `
-          varying vec2 v;
-          void main(){
-            v=uv*2.-1.;
-            vec4 m = modelViewMatrix*vec4(0,0,0,1);
-            m.xy += position.xy*length(modelMatrix[0].xyz);
-            gl_Position=projectionMatrix*m;
-          }
-        `,
-        fragmentShader: `
-          uniform vec3 uC;
-          varying vec2 v;
-          void main(){
-            float r=length(v);
-            float a = atan(v.y,v.x);
-            float g = pow(max(1.-r,0.),2.4)+pow(max(1.-r,0.),1.2)*.25*pow(abs(cos(a*3.+.4)),12.);
-            gl_FragColor=vec4(uC*g,1.);
-          }
-        `,
-      });
     const pg = new THREE.PlaneGeometry(2, 2);
     this.flashes = Array.from({ length: 6 }, () => {
-      const m = new THREE.Mesh(pg, fm());
+      const m = new THREE.Mesh(pg, flashMaterial());
       m.frustumCulled = false;
       m.visible = false;
       scene.add(m);
@@ -3346,6 +3295,7 @@ export class VFXPool {
     }
     for (let i = 0; i < 8; i++)
       this.puff(x, y, z, rand(-14, 14), rand(-3, 9), rand(-14, 14), rand(0.5, 1.1), rand(0.7, 1.6), 0.42, 0.26, 0.3);
+    for (let i = 0; i < 5; i++) this.fire.add(x + rand(-1, 1), y + rand(-1, 1), z + rand(-1, 1), rand(-9, 9) + vx, rand(0, 10), rand(-9, 9) + vz, rand(0.4, 0.75), 0.7, rand(1.8, 3.2), 0.95);
     if (quiet) return;
     this.shock(x, y, z, 10, 0.34, 3, 1.4, 0.5, false);
     this.shock(x, y - 1, z, 15, 0.45, 2.2, 0.8, 0.3);
@@ -3471,9 +3421,9 @@ export class VFXPool {
         d[o + 1] += d[o + 4] * dt;
         d[o + 2] += d[o + 5] * dt;
         const t = 1 - clamp(d[o + 6] / d[o + 7], 0, 1),
-          s = d[o + 8] * Math.sin(Math.pow(t, 0.5) * Math.PI);
+          s = d[o + 8] * (0.4 + 1.25 * (1 - (1 - t) ** 3));
         m[j] = s;
-        m[j + 5] = s * 0.8;
+        m[j + 5] = t + 0.001; // how old it is: smoke is drawn as a card, and a card needs only one size
         m[j + 10] = s;
         m[j + 12] = d[o];
         m[j + 13] = d[o + 1];
@@ -3530,6 +3480,7 @@ export class VFXPool {
       if (t >= 1) continue;
       s.m.scale.setScalar(s.size * e + 0.01);
       s.m.material.uniforms.uC.value.copy(s.c).multiplyScalar((1 - t) ** 1.6);
+      s.m.material.uniforms.uT.value = t;
       if (!s.flat) s.m.quaternion.copy(cam.quaternion);
     }
     for (const s of this.flashes) {
@@ -3539,6 +3490,7 @@ export class VFXPool {
       if (t >= 1) continue;
       s.m.scale.setScalar(s.size * (0.6 + t * 0.5));
       s.m.material.uniforms.uC.value.copy(s.c).multiplyScalar((1 - t) ** 1.5);
+      s.m.material.uniforms.uT.value = t;
     }
     for (const s of this.lights) {
       s.t = Math.min(s.t + dt, s.dur);
@@ -3547,6 +3499,8 @@ export class VFXPool {
   }
 }
 
+/** Metres after which the pattern in a trail repeats, so that the count of them can start again. */
+const LAP = 16 / 0.011;
 /** What a ship leaves in the air: a ribbon in two colours that turns to face the camera and lives in one fixed buffer. Each point
     of it remembers how solid, how bright and how wide it was when it was laid. */
 export class Ribbon {
@@ -3562,11 +3516,11 @@ export class Ribbon {
     this.n = n;
     this.w = width;
     this.p = new Float32Array(n * 3);
-    this.c = new Float32Array(n * 3);
+    this.c = new Float32Array(n * 4);
     this.clock = 0;
     const g = (this.g = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(n * 4), 2).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
     const idx = [];
     for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setIndex(idx);
@@ -3581,11 +3535,11 @@ export class Ribbon {
         blending: THREE.CustomBlending, // laid over the picture: only added to it, every colour turns white against the sky
         blendSrc: THREE.OneFactor,
         blendDst: THREE.OneMinusSrcAlphaFactor,
-        uniforms: { uC: { value: middle }, uE: { value: edge } },
+        uniforms: { uC: { value: middle }, uE: { value: edge }, uFume: FUME },
         vertexShader: `
-          attribute vec2 aLook;
+          attribute vec3 aLook;
           attribute float aSide;
-          varying vec2 vL;
+          varying vec3 vL;
           varying float vS;
           void main(){
             vL=aLook;
@@ -3596,11 +3550,14 @@ export class Ribbon {
         `,
         fragmentShader: `
           uniform vec3 uC,uE;
-          varying vec2 vL;
+          varying vec3 vL;
           varying float vS;
+          ${FUMES}
           void main(){
-            float s=abs(vS), a=vL.x*(1.-s*s*s);
-            vec3 c=mix(uC,uE,smoothstep(.22,.62,s));
+            // spun out of threads that run along it. Where it is thin they part, and you see between them
+            float n=fume(vec2(vS*2.3+vL.z*.033,vL.z*.11)), s=min(1.,abs(vS)*(.74+n*.6));
+            float a=vL.x*(1.-s*s*s)*mix(smoothstep(.2,.62,n+vL.x*.55),1.,vL.x*vL.x);
+            vec3 c=mix(uC,uE,smoothstep(.22,.62,s+(n-.5)*.35))*(.62+n*.8);
             c+=(uC*.6+.1)*pow(1.-s,5.); // a bright thread down the middle
             gl_FragColor=vec4(c*vL.y*a,a*.9);
           }
@@ -3615,7 +3572,7 @@ export class Ribbon {
       this.p[i * 3] = v.x;
       this.p[i * 3 + 1] = v.y;
       this.p[i * 3 + 2] = v.z;
-      this.c[i * 3] = 0;
+      this.c[i * 4] = 0;
     }
   }
   update(dt: number, v: THREE.Vector3, solid: number, bright: number, wide: number, cam: THREE.Vector3) {
@@ -3624,8 +3581,10 @@ export class Ribbon {
     while (this.clock > 1 / 60) {
       this.clock -= 1 / 60;
       p.copyWithin(3, 0, (n - 1) * 3);
-      c.copyWithin(3, 0, (n - 1) * 3);
+      c.copyWithin(4, 0, (n - 1) * 4);
     }
+    c[3] = c[7] + len(v.x - p[3], v.y - p[4], v.z - p[5]); // how far the ship has come, so what is drawn along it stays where it was laid
+    if (c[3] > 2 * LAP) for (let i = 0; i < n; i++) c[i * 4 + 3] -= LAP;
     p[0] = v.x;
     p[1] = v.y;
     p[2] = v.z;
@@ -3641,19 +3600,20 @@ export class Ribbon {
       _v1.set(p[s] - p[q], p[s + 1] - p[q + 1], p[s + 2] - p[q + 2]);
       _v2.set(cam.x - p[o], cam.y - p[o + 1], cam.z - p[o + 2]);
       const t = 1 - i / (n - 1),
-        w = this.w * c[o + 2] * (0.3 + 0.7 * t) * Math.min(1, 0.25 + i * 0.2);
+        w = this.w * c[i * 4 + 2] * (0.3 + 0.7 * t) * Math.min(1, 0.25 + i * 0.2);
       _v3.crossVectors(_v1, _v2);
       const L = _v3.length();
       L > 1e-5 ? _v3.multiplyScalar(w / L) : _v3.set(0, 0, 0);
       for (let k = 0; k < 2; k++) {
         const e = k * 2 - 1,
           u = i * 6 + k * 3,
-          h = i * 4 + k * 2;
+          h = i * 6 + k * 3;
         P[u] = p[o] + _v3.x * e;
         P[u + 1] = p[o + 1] + _v3.y * e;
         P[u + 2] = p[o + 2] + _v3.z * e;
-        C[h] = c[o] * t * (2 - t);
-        C[h + 1] = c[o + 1];
+        C[h] = c[i * 4] * t * (2 - t);
+        C[h + 1] = c[i * 4 + 1];
+        C[h + 2] = c[i * 4 + 3];
       }
     }
     this.g.attributes.position.needsUpdate = this.g.attributes.aLook.needsUpdate = true;

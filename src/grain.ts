@@ -15,7 +15,7 @@ type Heights = (u: number, v: number) => number;
 const tip = { x: 0, y: 0 };
 
 /** Cracked cells that tile: how far a point is from the nearest crack, and which cell it is in. */
-function cells(nx: number, ny: number, seed: number) {
+export function cells(nx: number, ny: number, seed: number) {
   const px = new Float32Array(nx * ny),
     py = new Float32Array(nx * ny);
   for (let i = 0; i < nx * ny; i++) {

@@ -75,7 +75,7 @@ import type {
   WardenNode,
 } from './types';
 import { CRAFTS } from './crafts';
-import { REGAL, patinaGlow, patinaMaterial } from './patina';
+import { REGAL, patinaGlow, BEATEN, LACQUER, patinaMaterial } from './patina';
 import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
 import { soften } from './smooth';
@@ -322,11 +322,11 @@ export class PlayerSkiff {
     this.paint = patinaMaterial(
       'metal',
       { metalness: 0.16, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.15 },
-      { wear: 1, dirt: 1, under: 1, chip: 1, tone: [0.66, 0.94] },
+      LACQUER,
       null,
       'mesh',
     );
-    this.brass = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh');
+    this.brass = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, BEATEN, null, 'mesh');
     this.gem = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.72, envMapIntensity: 3 });
     this.film = new THREE.MeshStandardMaterial({
       vertexColors: true,

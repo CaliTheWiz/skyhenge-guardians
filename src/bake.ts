@@ -7,6 +7,7 @@
      packIsles    every island's map side by side in one texture
    Everything is plain arithmetic on typed arrays. patina.ts holds the shader that reads the results. */
 import * as THREE from 'three';
+import { paintHides } from './hulls';
 import { clamp, hash2 } from './config';
 import { CRISP, spots } from './smooth';
 
@@ -307,6 +308,7 @@ export function carveGeometry<T extends THREE.BufferGeometry>(g: T, edge: number
   const size = g.boundingBox!.getSize(new THREE.Vector3()),
     v = Voxels.around(pos, Math.max(size.x, size.y, size.z) / fine);
   v.addTriangles(pos);
+  paintHides(g);
   dressGeometry(g, { edge, shade: v.shadeMesh(pos), gold: g.userData.gold as ArrayLike<number> | undefined });
   return g;
 }

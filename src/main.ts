@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Finish, Glow, SunShafts } from './post';
 import { SIGHT, lookFrom } from './sight';
+import { paintAhead } from './hulls';
 import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
@@ -5904,6 +5905,7 @@ export class GameManager {
       this.touch.sync();
       this.adapt(ms);
       this.draw();
+      if (ms < 40 && this.fsm.is(STATE.TITLE)) paintAhead(); // the other ships' surfaces, a few rows for each picture of the menu
     } else if (this.dirty) this.draw();
     this.dirty = false;
   }

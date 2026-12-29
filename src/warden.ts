@@ -8,7 +8,8 @@
    Everything it is about to do shows in its hands first: folded over the heart they mean it can't be hurt, open means shoot. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { TIME, beamMaterial, beamPathMaterial } from './textures';
+import { beamMaterial } from './embers';
+import { TIME, beamPathMaterial } from './textures';
 import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
