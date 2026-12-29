@@ -92,7 +92,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/needle.ts` | The Needle's hull and its skin |
 | `src/shard.ts` | The Shard's hull |
 | `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
-| `src/rift.ts`, `src/stray.ts`, `src/crack.ts` | The rift at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
+| `src/ripple.ts`, `src/rift.ts`, `src/stray.ts`, `src/crack.ts` | Broken air, the rift at home with the fox in it, the run it leads you on, and the way into its wood |
 | `src/wood.ts`, `src/ninetail.ts`, `src/foxwood.ts` | The broken wood behind it, the fight with the fox, and the two as a world |
 | `src/foxfire.ts` | Foxes made of light: the ones the fox throws, its jaws and its flames |
 | `src/cuts.ts` | The Shard's gun and bomb: cuts that open on the target, and one across the whole sky |

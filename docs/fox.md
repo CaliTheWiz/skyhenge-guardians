@@ -1,18 +1,18 @@
 # The fox, and its wood
 
-`src/rift.ts` is the broken air it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
+`src/rift.ts` is the broken air it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the way in it tears open, `src/ripple.ts` what those two are both made of, `src/wood.ts` the place behind it and
 `src/ninetail.ts` the fight, and `src/foxwood.ts` makes a world of them ([Adding a world](worlds.md)). All of it moves the one fox in `src/fox.ts`.
 
 - **Nothing points to it from afar.** Over the island furthest back hangs a rift (`src/rift.ts`, `RIFT` in `src/layout.ts`): a ball of air in pieces. It has no
   colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
-  Only close up is there a fox in it, and none outside it. No line names it or says what to do there, nor at the hole in the sky:
+  Only close up is there a fox in it, and none outside it. No line names it or says what to do there, nor at the way in it leaves:
   the fox moving in broken air is the hint, and finding out is the point.
   The menu says nothing either: until a save has won the Shard, no page of it shows that ship or its skin, names it or counts it (`known` in `src/menu.ts`).
 - **It is sunk in the grass**, inside the ring of stones. Up in the air over the island it was set off by ships that were only passing. Now you have to come down for it,
   and the fox stands on the ground, leaping out over the arches.
 - **It looks alike from every side.** A flat sheet read as a pane hung in the sky. The pieces are two broken balls, one in the other, and each shows the view behind it
   a little aside, by how it leans to you; some have it the other way round. Rings and a slow wave go out from the middle through the same view.
-- **What is behind it is the picture so far**, copied when the rift's turn comes (`look`), so it must be drawn after everything else that can be seen through.
+- **What is behind it is the picture so far**, copied when its turn comes (`look` in `src/ripple.ts`), so it must be drawn after everything else that can be seen through.
   The picture has several samples a point and three.js has no call for this halfway, so the copy is made by hand.
 - **The fox in it is the real one**, painted small from where you are just before the rift is drawn, and only when that is in the picture and near. It is kept on a
   layer of its own (`INSIDE`), which no other lens sees. About half the pieces show it as it was a moment ago.
@@ -24,9 +24,17 @@
 - **It only waits on islands that are always there at home**, beside a portal where one stands, so the run shows you round them, climbs to the highest and
   drops again. `plan` in `src/stray.ts` bends its way round trees and stones and eases it onto each rim. The `fox` test looks at every step, so move an
   island, a portal or a tree and it will tell you if the fox now runs through it.
-- **The hole stays** (`crack` in the save), so the run is a discovery once and not a toll each time.
-- **The rock round the hole is lit and worn like any other stone.** It was flat dark triangles with a white line down each edge, which looked
-  drawn on beside the rings. What gives it weight is thickness, facets that all face outward, and the same patina as the ruins.
+- **The run ends where it began.** From the air over its own island the fox leaps down behind the ring of stones, tears the air open there and is gone.
+- **The way in stays** (`crack` in the save), so the run is a discovery once and not a toll each time.
+- **It is the rift again, with the wood showing in the middle** (`src/crack.ts`), so that what you flew into to let the fox out is what you fly into to follow it.
+  It was a hole hung in the sky with dark rock round it, and against the evening it read as a dark lump that belonged to nothing. Nothing there is solid now: the edge is
+  light that has come apart, pieces of glass, and the view behind it drawn in round the rim.
+- **It is a ball, and the same from every side**, so it needs no front and can be flown into from anywhere. The view turns a little as you go round, and from the back it is the same view
+  the other way about.
+- **The view is brighter than the wood is.** It is night there and evening here, and shown as it is the hole looks black from any distance. Its dark parts are lifted, but not until the
+  whole goes pale: the moon and the red trees have to stand out, as they do in the views of the worlds.
+- **It stands on the grass at the back of the island** (`CRACK` in `src/layout.ts`), clear of where the rift was and the fox lives later, and seen over the stones as you come. Trees
+  that would stand in it are left out (`inTheWay` in `src/world.ts`). From far off only the hole is drawn; the bending begins at 300 m, as it needs a copy of the picture.
 - **The wood is one place, seen from inside a broken sky**: nine flat pieces of ground with red trees, under a moon in pieces. It is dark blue and violet so that red,
   gold and the fox's edges stand out. It takes over the map's floor, roof, walls and trees while it is on (`begin`, `end` in `src/wood.ts`),
   and is only built on the first visit.

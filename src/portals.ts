@@ -17,14 +17,11 @@ import { GL_NOISE, TIME } from './textures';
 import { GL_VOID } from './titan';
 import { TOUCH_DEVICE } from './touch';
 import { GL_UNPACK, VISTAS, VistaBook } from './vistas';
-import { PropBatch } from './world';
-import type { Prop } from './world';
+import { Prop, PropBatch } from './world';
 import type { Vista } from './vistas';
 
 /** How far the sheet reaches inside a great ring, in metres at the Sun Gate's size. */
 export const PANE = 19;
-/** The hole in the sky has no ring round it, but a ragged edge: how far out each of its corners is, evenly round, of the furthest. */
-export const RAGGED = [0.72, 0.6, 0.86, 0.66, 0.78, 0.58, 0.95, 0.68, 0.62, 0.84, 0.64, 1, 0.7, 0.6, 0.8] as const;
 /** What each world does to its ring. `rim` and `edge` are the light along the stone, dark to bright. `grain` picks how that light is
     drawn (see `band`), `mote` what blows out (see the motes' shader), and the numbers after say how: speed out of the ring, how it
     rises or falls, how much it wanders, its size, and how solid it is: 0 is light, 1 is a thing. */
@@ -36,7 +33,7 @@ export const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: nu
   wild: { rim: [0.05, 0.2, 0.05], edge: [0.9, 1.9, 0.5], grain: 4, mote: 4, out: 5, rise: -1.3, roam: 2.8, big: 0.4, body: 0.95, tint: [0.42, 0.95, 0.16] },
   star: { rim: [0.05, 0.13, 0.72], edge: [1, 1.5, 3], grain: 5, mote: 5, out: 3.2, rise: 0.4, roam: 0.8, big: 0.42, body: 0, tint: [1.5, 1.75, 2.8] },
   end: { rim: [0.34, 0.01, 0.4], edge: [2, 0.36, 2.2], grain: 6, mote: 6, out: 2.6, rise: 2.4, roam: 0.3, big: 0.36, body: 0.6, tint: [0.9, 0.1, 1] },
-  // the way into the fox's wood, which is no world's: see crack.ts
+  // the way into the fox's wood, which is no world's. Only its motes are drawn here: see crack.ts
   wood: { rim: [0.2, 0.05, 0.34], edge: [1.5, 0.6, 1.7], grain: 7, mote: 4, out: 9, rise: -1.6, roam: 3, big: 0.42, body: 0.9, tint: [1.5, 0.3, 0.07] },
 };
 type Rgb = readonly [r: number, g: number, b: number];
@@ -91,7 +88,6 @@ const sheetMaterial = (page: THREE.Texture) =>
         if (k == 3) return .012 / (abs(vn(q * 5. + t * 1.7) - .5) + .012) * step(.35, vn(vec2(t * 7., 3.))) + .25;                                       // thin arcs that come and go
         if (k == 4) { vec2 g = spin(r * 5. + sin(t * .5 + p.y * 3.) * .06) * p; return smoothstep(.16, .02, abs(vn(g * 6.) - .5)) * .9 + smoothstep(.62, .8, vn(g * 17.)) * .8; }                            // tendrils and buds, stirring
         if (k == 5) return .3 + 2.5 * smoothstep(.8, .97, vn(q * 30.)) * (.5 + .5 * sin(t * 3. + p.x * 40.));                                           // a dust of stars
-        if (k == 7) return .25 + .75 * smoothstep(.5, .8, vn(q * 9. - t * .4));                                                                         // light caught in broken glass
         if (k == 6) return smoothstep(.16, .0, shards(vec2(p.x, abs(p.y)) * 6.5).z) * (.55 + .45 * sin(t * .8 + p.x * 9.)) + .3 * vn(p * 14.);                                     // split like glass, the same over the middle line as under it
         return smoothstep(.3, .85, vn(q * 5. + vec2(0., t * .6)) * .65 + vn(q * 12. - t * .5) * .4);                                                    // slow tongues of heat
       }
@@ -106,22 +102,8 @@ const sheetMaterial = (page: THREE.Texture) =>
         }
         return vec3(id, sqrt(b) - sqrt(a));
       }
-      const float RAG[${RAGGED.length}] = float[](${RAGGED.map(n).join(', ')});
-      // how far it is to the ragged edge, the way p lies
-      float ragged(vec2 p){
-        p += 1e-4 * step(dot(p, p), 1e-8); // dead in the middle there is no way it lies
-        float a = fract(atan(p.y, p.x) / 6.28318 + 1.) * ${n(RAGGED.length)}, w = 6.28318 / ${n(RAGGED.length)};
-        int i = int(a) % ${RAGGED.length}, j = (i + 1) % ${RAGGED.length};
-        vec2 u = RAG[i] * vec2(cos(float(i) * w), sin(float(i) * w)), v = RAG[j] * vec2(cos(float(j) * w), sin(float(j) * w)), d = normalize(p);
-        return (u.x * v.y - u.y * v.x) / (d.x * (v.y - u.y) - d.y * (v.x - u.x));
-      }
-      // a look at the page, softer the higher \`by\` is. Between two pieces of glass the place looked at jumps, and the chip would
-      // take that for a picture seen from far off: there it is told how fine to look
-      vec4 far(vec2 uv, float by){
-        if (vD.x < 6.5) return texture(uPage, vec3(uv, vD.x), by);
-        float g = .38 * exp2(by);
-        return textureGrad(uPage, vec3(uv, vD.x), dFdx(vP) * g, dFdy(vP) * g);
-      }
+      // a look at the page, softer the higher \`by\` is
+      vec4 far(vec2 uv, float by){ return texture(uPage, vec3(uv, vD.x), by); }
       // sealed: the void itself fills it from stone to stone, turning slowly, and there is nothing of the world behind it
       vec3 lid(float t, float r, float hit){
         vec2 q = spin(r * 2.6 - t * .09) * vP;
@@ -136,10 +118,6 @@ const sheetMaterial = (page: THREE.Texture) =>
       void main(){
         int k = int(vD.x + .5);
         float open = vD.y, near = vD.w, r = length(vP), t = uTime + vD.x * 3.7;
-        if (k == 7) {
-          r /= ragged(vP); // everything that follows goes by how near the edge you are, whatever shape that has
-          if (r > 1.) discard;
-        }
         vec2 dir = vP / max(r, 1e-3), way = k == 6 ? vec2(0., sign(vP.y) * smoothstep(0., .1, abs(vP.y))) : dir;
         // rings from the middle, a pair always on their way, over a finer shiver. In the last portal it is level lines, from the middle one
         float wob = (k == 6 ? abs(vP.y) : r) * (1. + .035 * sin(vP.x * 5. + t * .6) * cos(vP.y * 4. - t * .5)), life = .35 + .65 * open;
@@ -166,19 +144,11 @@ const sheetMaterial = (page: THREE.Texture) =>
         float gone = .04 + .8 * h21(shards(vP * 2.7 + vD.x * 5.).xy + 7.);
 
         // the far side: whole in the middle, squeezed together at the rim
-        if (k == 7) slope *= .5;
         float s = r * (.60 + .33 * pow(min(r, 1.), 9.));
         vec2 look = vE.xy / max(abs(vE.z), .15 * length(vE) + 1e-3);
         look /= 1. + .7 * length(look);
         float face = sign(-vE.z);
         vec2 at = dir * s + slope * (.02 + .012 * near);
-        vec3 glass = vec3(0.);
-        if (k == 7) {
-          at += vP * (.72 + .12 * r * r) - dir * s; // its edge is no circle to squeeze it into
-          // toward the edge it is still broken: each piece shows you a little of somewhere else
-          glass = shards(vP * 5.5 + .25 * sin(t * .13));
-          at += (vec2(h21(glass.xy + 5.), h21(glass.xy + 11.)) - .5) * .34 * smoothstep(.45, 1., r) * (1. + .25 * sin(t * .8 + h21(glass.xy) * 40.));
-        }
         at.x *= face;
         look.x *= face;
         look.y *= .7; // the lens rides above the ship, and would look down on every one of them
@@ -204,23 +174,16 @@ const sheetMaterial = (page: THREE.Texture) =>
         c *= 1. + .34 * high * (.6 + .4 * near);
         c += lip * (max(glint, 0.) * .2 + pow(max(glint, 0.), 3.) * .3) * (.4 + .6 * life);
 
-        if (k == 7) {
-          float seam = smoothstep(.5, .95, r) * exp(-glass.z * 26.), split = h21(glass.xy + 2.);
-          c += mix(vec3(.05, .7, 1.), vec3(1.05, .1, .55), step(.5, split)) * seam * .3 + vec3(1., .95, 1.1) * seam * seam * .16;
-          c *= 1. + (split - .5) * .5 * smoothstep(.5, 1., r);
-        }
         // the rim
         float e = smoothstep(.70, 1., r), b = band(k, vP, r, t);
         c = mix(c, rim * (.35 + .8 * b), e * e * (.5 + .3 * b));
         c += lip * (e * e * b * .28 + smoothstep(.95, 1., r) * .9);
 
         // open: light turns in it like water going round a drain, and it burns along the stone
-        if (k < 7) {
-          float ang = atan(vP.y, vP.x), arm = vn(k == 6 ? vec2(vP.x * 9., abs(vP.y) * 1.6 - t * .7) : vec2(sin(ang * 3. + r * 7. - t * 1.5) * 1.6 + 4., r * 5. - t * .9));
-          c += lip * smoothstep(.52, .95, arm) * smoothstep(.35, .95, r) * .24;
-          c += lip * (pow(smoothstep(.74, 1., r), 3.) * (.35 + .6 * b) + smoothstep(.93, .985, r) * 1.2) * (.9 + .1 * sin(t * 2.3));
-          c += lip * max(high, 0.) * smoothstep(.1, .5, r) * .1;
-        }
+        float ang = atan(vP.y, vP.x), arm = vn(k == 6 ? vec2(vP.x * 9., abs(vP.y) * 1.6 - t * .7) : vec2(sin(ang * 3. + r * 7. - t * 1.5) * 1.6 + 4., r * 5. - t * .9));
+        c += lip * smoothstep(.52, .95, arm) * smoothstep(.35, .95, r) * .24;
+        c += lip * (pow(smoothstep(.74, 1., r), 3.) * (.35 + .6 * b) + smoothstep(.93, .985, r) * 1.2) * (.9 + .1 * sin(t * 2.3));
+        c += lip * max(high, 0.) * smoothstep(.1, .5, r) * .1;
 
         // when its view is first ready it spreads out from the middle, behind one great ring
         float edge = vD.z * 1.25, in_ = smoothstep(edge, edge - .16, wob), front = exp(-pow((wob - edge + .06) * 13., 2.)) * step(vD.z, .999);
@@ -329,7 +292,7 @@ export interface Sheet {
   readonly prop: Prop;
   /** The middle of the ring, which may be turned and scaled. */
   readonly spot: THREE.Object3D;
-  /** Its view is painted only once somebody has asked for it, and it is not a world's to open. */
+  /** Its view is painted only once somebody has asked for it, and it is no world's to open and has no sheet here. */
   readonly late: boolean;
   open: boolean;
   spread: number;
@@ -378,9 +341,9 @@ export class Portals {
   shows(v: Vista) {
     return this.sheets.some(s => s.vista === v && s.spread > 0);
   }
-  /** Hangs a world's view in a ring. */
+  /** Hangs a world's view in a ring. A late one is only kept count of here: whoever hangs it draws it. */
   hang(spot: THREE.Object3D, vista: Vista, late = false): Sheet {
-    const prop = this.panes.add(spot),
+    const prop = late ? new Prop({ aDoor: 4, aHit: 4 }) : this.panes.add(spot),
       s: Sheet = { vista, prop, spot, late, open: false, spread: 0, near: 0, hit: 9 };
     prop.data.aDoor.set([VISTAS.indexOf(vista), 0, 0, 0]);
     prop.data.aHit.set([0, 0, 9, 0]);
