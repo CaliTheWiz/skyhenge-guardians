@@ -81,6 +81,22 @@ const recordPick = async ([from, ship, rate]) => {
   return Array.from(b.getChannelData(0), (v, i) => +((v + b.getChannelData(1)[i]) / 2).toFixed(5));
 };
 
+/** The freed Dragon's voice by itself, from close by. Runs in the page. */
+const recordVoice = async ([glad, rate]) => {
+  const Real = window.AudioContext,
+    tape = new OfflineAudioContext(2, rate * 4.5, rate),
+    a = new game.audio.constructor();
+  window.AudioContext = function () {
+    return tape;
+  };
+  a.unlock(true);
+  window.AudioContext = Real;
+  a.music.gain.value = 0;
+  a.croon(1, 0, glad);
+  const b = await tape.startRendering();
+  return [0, 1].map(ch => Array.from(b.getChannelData(ch), v => +v.toFixed(5)));
+};
+
 const wav = ([l, r], rate) => {
   const b = Buffer.alloc(44 + l.length * 4);
   b.write('RIFF', 0);
@@ -250,6 +266,18 @@ export default async ({ browser, url }) => {
   const said = ids.map(s => `${SHIPS[s]} ${picks[s].toFixed(1)}`).join(', ');
   check(ids.every(s => picks[s] < tune), `picking a ship on the menu is quieter than the music there (${said}; music ${tune.toFixed(1)})`);
   check(loud.every(s => picks[s] < prints[s].cruise.db - 6), `...and far quieter than the ship in flight (${loud.map(s => `${SHIPS[s]} ${prints[s].cruise.db.toFixed(1)}`).join(', ')})`);
+  // the freed Dragon is heard again and again at home, so its voice is low and soft: it never climbs into a whistle, and is about as loud as a ship
+  for (const glad of [false, true]) {
+    const got = await page.evaluate(recordVoice, [glad, RATE]),
+      all = got[0].map((v, i) => (v + got[1][i]) / 2),
+      { bands } = print(all.slice(0, (glad ? 2.6 : 1.5) * RATE)),
+      high = bands.reduce((sum, b, i) => sum + (100 * 2 ** (i / 3.4) > 1000 ? b * b : 0), 0),
+      top = loudest([...new Float32Array(0.9 * RATE), ...all]),
+      under = Math.min(...loud.map(s => prints[s].cruise.db)) - top;
+    fs.writeFileSync(path.join(dir, `dragon-${glad ? 'glad' : 'calm'}.wav`), wav(got, RATE));
+    check(high < 0.1, `the Dragon's voice is low${glad ? ' when it is glad' : ''} (${(high * 100).toFixed(1)}% of what is heard is over 1000 Hz)`);
+    check(under > (glad ? -6 : -4) && under < 10, `...and about as loud as a ship in flight (${(-under).toFixed(1)} dB over the quietest)`);
+  }
   // changing ships again and again must not leave old ones playing
   const left = await page.evaluate(async () => {
     const a = game.audio;
