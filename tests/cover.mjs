@@ -40,9 +40,9 @@ const setup = at => {
     return launch(from, aim, src, ...rest);
   };
   window.watch = (p, seconds) => {
+    for (let i = 0; i < 20; i++) hold(p); // the ship has jumped here from far off, which nothing sees until its next glance
     count = { seen: 0, blind: 0, aimed: 0, near: 0 };
     const lost = new Map();
-    for (let i = 0; i < 20; i++) hold(p); // the ship has just been moved here
     for (let i = 0; i < seconds * 60; i++) {
       hold(p);
       for (const f of foes()) {
