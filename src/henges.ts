@@ -230,7 +230,16 @@ export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) 
   const stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 1 }, { wear: 1, moss: 0.35, dirt: 1, gild: 1 }, misted, 'adrift'),
     rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.5 } }, misted, 'adrift'),
     lumps: { at: THREE.Vector3; r: number }[] = [],
+    // in lots, by where they are, so that what is behind you costs nothing
     put = (p: Piece, places: readonly Place[]) => {
+      const lots = new Map<string, Place[]>();
+      for (const q of places) {
+        const key = [12, 13, 14].map(i => Math.round(q[0].elements[i] / 700)).join();
+        lots.set(key, [...(lots.get(key) ?? []), q]);
+      }
+      for (const lot of lots.values()) some(p, lot);
+    },
+    some = (p: Piece, places: readonly Place[]) => {
       const pair = ([[p.stone, stone], [p.rock, rock], [p.rune, rune]] as const).filter(([g]) => g.attributes.position?.count).map(([g, m]) => {
           const im = new THREE.InstancedMesh(g, m, places.length);
           root.add(im);
@@ -242,7 +251,7 @@ export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) 
         for (const im of pair) im.setMatrixAt(i, m);
         for (const [x, y, z, r] of p.hard) lumps.push({ at: V(x, y, z).applyMatrix4(m), r: r * size });
       });
-      for (const im of pair) im.computeBoundingSphere(); // so that a world behind you costs nothing
+      for (const im of pair) im.computeBoundingSphere();
     };
   put(ring(), sites.rings);
   put(gate(), sites.gates);

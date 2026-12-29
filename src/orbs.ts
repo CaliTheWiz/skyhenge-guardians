@@ -342,8 +342,8 @@ const GL_SEA = /* glsl */ `
     if (uSunk < 1.) return 0.;
     float b = dot(ro, rd), top = uR + 14., h = b * b - dot(ro, ro) + top * top;
     if (h < 0.) return 0.;
-    h = sqrt(h); float t0 = max(-b - h, 0.), t1 = min(-b + h, far), d = max(t1 - t0, 0.) / 7., t = t0 + d * .5, sum = 0.;
-    for (int i = 0; i < 7; i++) { float low = clamp((top - length(ro + rd * t)) / uFull, 0., 1.); sum += low * low; t += d; }
+    h = sqrt(h); float t0 = max(-b - h, 0.), t1 = min(-b + h, far), d = max(t1 - t0, 0.) / 5., t = t0 + d * .5, sum = 0.;
+    for (int i = 0; i < 5; i++) { float low = clamp((top - length(ro + rd * t)) / uFull, 0., 1.); sum += low * low; t += d; }
     return (1. - exp(-sum * d / (uFull * .13))) * uSunk / uFull;
   }
   vec3 depths(float s){ return mix(uDusk * .30, uAir * .36, smoothstep(.0, .4, s)) * smoothstep(-.3, .25, s) + uAir * .085 * smoothstep(.2, -.3, s) + uUnder; }
