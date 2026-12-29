@@ -58,6 +58,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye; the Dragon's head never whips round |
 | `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
+| `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
@@ -1292,6 +1293,9 @@ materials and the shapes they share.
 - **Keep the wind under the ship.** The rush of wind is the same for all of them, and in a boost it was louder than the engine, which is
   most of why the boosts sounded alike. `WIND` sets how much of it each ship lets through.
 - The level is about what the old engine's was, so the score and the shots still come through.
+- **Sound never stops dead.** Pausing used to cut the audio off in the middle of a wave, which clicks, and can buzz on a phone. `suspend`
+  in `src/audio.ts` shuts `gate`, the last thing before the speaker, over about a twentieth of a second, and only then stops the audio. Stop it any
+  other way and the click is back.
 - **A ship revs once when it is picked on the menu**, so you hear what you chose, but quietly (`REV`). It used to rev as loud as in flight with a
   chime on top, in a place with nothing else but soft music, and people tap through every ship one after another. The test keeps it
   under the music.

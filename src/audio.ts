@@ -50,6 +50,8 @@ export class AudioEngine {
   /** How far up each slider is, 0 to 1. */
   readonly volume: Record<Bus, number> = { music: 1, effects: 1 };
   out!: GainNode;
+  /** The last thing before the speaker, shut while the game is paused. */
+  gate!: GainNode;
   master!: GainNode;
   musicWet!: GainNode;
   muffle!: BiquadFilterNode;
@@ -95,7 +97,7 @@ export class AudioEngine {
   }
   unlock(sure = false) {
     if (this.ctx) {
-      if (this.ctx.state !== 'running') this.ctx.resume(); // also covers iOS 'interrupted' after a call or an app switch
+      if (this.ctx.state !== 'running') this.suspend(false); // also covers iOS 'interrupted' after a call or an app switch
       return;
     }
     const AC = window.AudioContext;
@@ -125,10 +127,11 @@ export class AudioEngine {
     comp.attack.value = 0.003;
     comp.release.value = 0.16; // master bus glue, stops stacked explosions from clipping
     const trim = this.gain(0.92);
+    this.gate = this.gain(1);
     this.muffle = c.createBiquadFilter();
     this.muffle.type = 'lowpass';
     this.muffle.frequency.value = 20000;
-    this.master.connect(this.out).connect(this.muffle).connect(comp).connect(trim).connect(c.destination);
+    this.master.connect(this.out).connect(this.muffle).connect(comp).connect(trim).connect(this.gate).connect(c.destination);
     const len = c.sampleRate * 2,
       nb = (this.noise = c.createBuffer(1, len, c.sampleRate)),
       nd = nb.getChannelData(0);
@@ -456,8 +459,15 @@ export class AudioEngine {
   slow(on: boolean) {
     if (this.ctx) this.muffle.frequency.setTargetAtTime(on ? 780 : 20000, this.now, on ? 0.06 : 0.18);
   }
+  private stop = 0;
+  /** Stops all sound, or lets it go on. Stopping dead cuts every wave off in the middle, which clicks, and buzzes on some phones, so it fades
+      out first: too quickly to notice, but all the way. */
   suspend(on: boolean) {
-    if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume();
+    clearTimeout(this.stop);
+    if (!this.ctx) return;
+    this.gate.gain.setTargetAtTime(on ? 0 : 1, this.now, on ? 0.012 : 0.02);
+    if (on) this.stop = window.setTimeout(() => this.ctx?.suspend(), 140);
+    else this.ctx.resume();
   }
 
   /** Every frame. `speed01` is forward speed, for the wind and the score; `s` is what the ship itself is doing. */
@@ -493,6 +503,7 @@ export class AudioEngine {
   close() {
     if (!this.ctx) return;
     this.hush();
+    clearTimeout(this.stop);
     this.ctx.close();
     this.ctx = null;
   }
