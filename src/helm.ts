@@ -4,7 +4,8 @@
    thumb free to fight: it shoots, slides to aim, swipes to dodge, and holds a bomb to lock on.
    The other set, Classic, is the one the game has always had, and nothing here runs while it is on. */
 import { Vector2 } from 'three';
-import { LOOK, PLANE, clamp, damp, len, wrapAngle } from './config';
+import { PLANE, damp, len, wrapAngle } from './config';
+import { turnBy } from './loop';
 import type { FlightInput } from './types';
 import type { GameManager } from './main';
 
@@ -27,6 +28,9 @@ export class Helm {
   /** Seconds since the right hand last aimed, and since the left one last flew. */
   private rest = 0;
   private calm = 0;
+  /** Where the ship is pointed: the view without the glance. */
+  private readonly nose = { yaw: 0, pitch: 0, over: 0, slip: 0 };
+  private slid = 0;
 
   constructor(private readonly game: GameManager) {
     try {
@@ -53,7 +57,7 @@ export class Helm {
     this.throttle(Math.max(0, s.fwd) / s.st.cruise);
   }
   reset() {
-    this.lever = this.rest = this.calm = this.flick.t = 0;
+    this.lever = this.rest = this.calm = this.slid = this.flick.t = 0;
     this.stick.set(0, 0);
     this.rate.set(0, 0);
     this.glance.set(0, 0);
@@ -100,16 +104,24 @@ export class Helm {
     if (!this.lever && s.speed < PLANE.still) G.multiplyScalar(Math.exp(-9 * dt)); // hovering, the ship simply faces what you look at
     else if (this.rest > PLANE.rest) {
       const back = 1 - Math.exp(-PLANE.back * dt);
-      rig.yaw = wrapAngle(rig.yaw - G.x * back);
-      rig.pitch -= G.y * back;
+      turnBy(rig, G.x * back, -G.y * back);
       G.multiplyScalar(1 - back);
     }
     // a nose left a hair off level sinks into the lava a minute later. A climb or a dive that was meant is left alone
     const nose = rig.pitch - G.y;
-    if (this.lever && this.calm > PLANE.calm && Math.abs(nose) < PLANE.level) rig.pitch -= nose * (1 - Math.exp(-1.6 * dt));
-    rig.pitch = clamp(rig.pitch, LOOK.down, LOOK.up);
-    inp.yaw = wrapAngle(rig.yaw - G.x);
-    inp.pitch = clamp(rig.pitch - G.y, LOOK.down, LOOK.up);
+    if (!rig.over && this.lever && this.calm > PLANE.calm && Math.abs(nose) < PLANE.level) rig.pitch -= nose * (1 - Math.exp(-1.6 * dt));
+    const to = this.nose,
+      slid = this.slid;
+    to.yaw = rig.yaw;
+    to.pitch = rig.pitch;
+    to.over = rig.over;
+    to.slip = 0;
+    turnBy(to, G.x, -G.y);
+    this.slid = to.slip;
+    inp.yaw = to.yaw;
+    inp.pitch = to.pitch;
+    inp.over = to.over;
+    inp.slip = wrapAngle(rig.slip + to.slip - slid); // the ship goes over the top a little before the view does, or after it
     inp.throttle = this.lever;
     inp.steer = -x;
     inp.analog = true;

@@ -85,6 +85,21 @@ pull onto a target while firing.
 - Only the browser's `standard` layout is read. Other controllers number their buttons and sticks at random.
 - The tests can't say how it feels in the hand, or whether a particular controller and browser agree.
 
+## Over the top
+
+Pushing the view up or down never stops: past straight up a ship goes over on its back and round again (`src/loop.ts`, numbers in `LOOP` in `src/config.ts`).
+It used to stop a few degrees short of straight up and down, so facing something behind and above meant turning all the way round first.
+
+- **Let go upside down and the ship rolls the right way up** a moment later, about the crosshair, so whatever you were aiming at stays there. Half a loop is therefore a quick way to
+  turn round, and nobody is left hanging upside down wondering which way is up. It waits for as long as the view is still being pulled round, or no loop would ever be finished.
+  Rolling much quicker than `roll` whips the world round.
+- **Left, right and up are always those of the picture**, upside down too, for the view, the ship and the dodges. Only the height keys and the wind mean the real up and down.
+- **Close to straight up, sideways turns toward that side.** Turning round the world's upright, as everywhere else, would only spin the picture on the spot there.
+- `yaw` and `pitch` stay within straight up and straight down, so aiming at a thing works as it always did. The third angle is `over`, half a turn being upside down.
+  At the top `yaw` jumps to the opposite side while the ship hardly turns. Whatever follows `yaw` a moment late has to take that jump at once: it is handed on as `slip`.
+- **The lens hangs under the ship when it is upside down**, so low over the ground it is drawn up level with it (`squeeze`), or it would be pushed into the hull.
+- Anything that puts the view somewhere new calls `rig.upright()`.
+
 ## Keeping your bearings
 
 In free flight it is easy to lose track of which way is up and where to go next, mostly on a phone. Two aids, both small on

@@ -1323,7 +1323,7 @@ export class Gorge {
     }
     // and the stick steers all of them, on top of whatever else it does to each. The Arrow turns with it everywhere
     const lean = Math.abs(k.steer);
-    if (k.st.trait !== 'stoop' && lean > 0.14 && !this.held) k.veer += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
+    if (k.st.trait !== 'stoop' && lean > 0.14 && !this.held) k.bank += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
     let go = -v.x * S - v.z * C,
       va = v.x * C - v.z * S,
       vb = v.y;
