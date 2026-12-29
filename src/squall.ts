@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, smooth } from './config';
 import { MOUTH } from './gorge';
+import { grain } from './grain';
 import { GL_NOISE, TIME } from './textures';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
@@ -17,10 +18,12 @@ const FAR = 430, // how far back it stands up, and how near it is at the mouth o
   CREEP = 30, // it never stands still, whatever the ship does
   PUSH = 60, // from this close it carries a ship along
   SHELLS = 2,
+  // it comes on in rolls, one over another, lit from above. n is how thick it is at a point
   SHEET = `
-    float x = vU.x, y = vU.y;
-    float n = fbm(vec2(x - uTime * uRun + vn(vec2(x * .7, y * 3. - uTime * .6)) * 1.3, y * 5. + uTime * .5)), f = vn(vec2(x * 5. - uTime * uRun * 5., y * 12.));
-    vec3 c = mix(vec3(.34, .20, .11), vec3(1.06, .70, .37), smoothstep(.28, .76, n) * .75 + f * .25);`;
+    float x = vU.x, y = vU.y, on = uTime * uRun;
+    vec4 roll = texture2D(uPuff, vec2(x * .22 - on * .16 + vn(vec2(x * .7, y * 3. - uTime * .6)) * .07, y * .66 - uTime * .05)), lump = texture2D(uPuff, vec2(x * .62 - on * .45, y * 1.7 - uTime * .12));
+    float l = roll.b * .62 + lump.b * .38, n = fbm(vec2(x - on + vn(vec2(x * .7, y * 3. - uTime * .6)) * 1.3, y * 5. + uTime * .5)) + (l - .64) * .75;
+    vec3 c = mix(vec3(.36, .20, .10), vec3(1.10, .74, .40), clamp(smoothstep(.22, .80, n) * .95 - (roll.g - .5) * .85 - (lump.g - .5) * .55, 0., 1.));`;
 
 export class Squall {
   /** Metres from the ship back to it, and how much of all this is about, 0 to 1. */
@@ -62,9 +65,9 @@ export class Squall {
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
-          uniforms: { uTime: TIME, uK: { value: 0 }, uRun: { value: 0.8 }, uLit: { value: 0.42 }, ...more },
+          uniforms: { uTime: TIME, uPuff: { value: grain('puff') }, uK: { value: 0 }, uRun: { value: 0.8 }, uLit: { value: 0.42 }, ...more },
           vertexShader: `uniform float uTime, uK; ${vertex}`,
-          fragmentShader: `varying vec2 vU; varying float vD, vR, vH; uniform float uTime, uK, uRun, uLit; ${GL_NOISE} void main(){ ${SHEET} float a; ${alpha} if (a < .004) discard; gl_FragColor = vec4(c * uLit, a); }`,
+          fragmentShader: `varying vec2 vU; varying float vD, vR, vH; uniform float uTime, uK, uRun, uLit; uniform sampler2D uPuff; ${GL_NOISE} void main(){ ${SHEET} float a; ${alpha} if (a < .004) discard; gl_FragColor = vec4(c * uLit, a); }`,
         }),
       add = (q: THREE.BufferGeometry, m: THREE.ShaderMaterial) => {
         const o = new THREE.Mesh(q, m);

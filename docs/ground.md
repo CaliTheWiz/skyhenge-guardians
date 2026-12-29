@@ -29,7 +29,7 @@ What every place is made of, and why. `tests/scenes.mjs` takes pictures of all o
   that and it reads as orange water.
 - Lying and running water is `waterAt` in `src/water.ts`: pools and the rivers above the falls. It draws its own foam wherever `deep` nears 0.
 - Falling water is laid out by how long it has been falling, not how far, so its threads stretch as they speed up (`src/elements.ts`).
-- Clouds and tornadoes read the same picture of lumps. A smooth outline looks like cloth or an egg, so both are cut ragged at the edge.
+- Clouds, tornadoes and the storm behind the chase (`src/squall.ts`) read the same picture of lumps. A smooth outline looks like cloth or an egg, so they are cut ragged at the edge.
   The sun picks the lumps out on top; underneath, where the canyon looks up at them, they carry their own shade.
 
 ## Plants
