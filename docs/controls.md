@@ -90,11 +90,17 @@ pull onto a target while firing.
 Pushing the view up or down never stops: past straight up a ship goes over on its back and round again (`src/loop.ts`, numbers in `LOOP` in `src/config.ts`).
 It used to stop a few degrees short of straight up and down, so facing something behind and above meant turning all the way round first.
 
-- **Let go upside down and the ship rolls the right way up** a moment later, about the crosshair, so whatever you were aiming at stays there. Half a loop is therefore a quick way to
-  turn round, and nobody is left hanging upside down wondering which way is up. It waits for as long as the view is still being pulled round, or no loop would ever be finished.
-  Rolling much quicker than `roll` whips the world round.
+- **Turning is the same at every angle.** What you look at moves exactly the way the stick is pushed, at the same pace, wherever it points (`turnBy`). Sideways used to turn round
+  the world's upright, with another way of turning close to straight up. That slowed sideways down the steeper the view was, and a slanted push never got past about 75°: it went
+  round and round there. A thumb hardly ever pushes dead straight, so that was a wall. Don't add a height at which turning changes.
+- **The horizon is held level while flying level, and less and less toward straight up and down** (`hold`). It is only a roll about the crosshair, so it never slows a turn.
+- **The stick is read as a whole**, not one axis at a time. With a dead middle and a curve on each axis, a slanted push was bent toward the nearest of up, down, left and right.
+  Up and down are nearly as quick as sideways for the same reason.
+- **Turning softens with a target in sight only while the stick is pushed part of the way.** A full push means to turn, and used to stick as the crosshair crossed an enemy.
+- **Let go and the ship rolls the right way up**, about the crosshair, so whatever you were aiming at stays there. Upside down it waits longer (`rest`), or lifting the thumb to push
+  again in the middle of a loop would roll it. Half a loop is therefore a quick way to turn round, and nobody is left hanging upside down. Nothing rolls while the view is being
+  turned, as that would bend the turn away from the thumb. Only a small tilt goes during a turn to the side. Rolling much quicker than `roll` whips the world round.
 - **Left, right and up are always those of the picture**, upside down too, for the view, the ship and the dodges. Only the height keys and the wind mean the real up and down.
-- **Close to straight up, sideways turns toward that side.** Turning round the world's upright, as everywhere else, would only spin the picture on the spot there.
 - `yaw` and `pitch` stay within straight up and straight down, so aiming at a thing works as it always did. The third angle is `over`, half a turn being upside down.
   At the top `yaw` jumps to the opposite side while the ship hardly turns. Whatever follows `yaw` a moment late has to take that jump at once: it is handed on as `slip`.
 - **The lens hangs under the ship when it is upside down**, so low over the ground it is drawn up level with it (`squeeze`), or it would be pushed into the hull.

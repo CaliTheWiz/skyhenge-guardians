@@ -4,8 +4,9 @@
    While no thumb is down, both sticks wait where a thumb would find them.
    Fingers are read from touch events, because each one lists every finger that is on the glass at that moment. A lift the
    browser never reported shows up as a finger missing from the next list, so nothing can stay held down by mistake. */
-import { Vector2, type Vector3 } from 'three';
-import { INPUT_BUFFER, PLANE, TOUCH, clamp, damp, len, wrapAngle } from './config';
+import { Vector2, Vector3 } from 'three';
+import { INPUT_BUFFER, PLANE, TOUCH, clamp, damp, len, lerp, smooth } from './config';
+import { turnBy } from './loop';
 import { VIEW } from './state';
 import type { FlightInput, TouchElements, TouchInputState } from './types';
 import type { GameManager } from './main';
@@ -51,11 +52,16 @@ const write = (key: string, value: string) => {
     /* storage blocked: the choice lasts for this visit */
   }
 };
-/** Stick travel to answer: nothing in the dead middle, then a curve that keeps small movements gentle. */
-const shape = (v: number, dead: number, curve = TOUCH.curve) => {
-  const a = Math.abs(v);
-  return a < dead ? 0 : Math.sign(v) * clamp((a - dead) / (1 - dead), 0, 1) ** curve;
+/** Stick travel to answer: nothing in the dead middle, then a curve that keeps small movements gentle. The stick is taken as a whole and not
+    one axis at a time, which would bend every slanted push toward the nearest of up, down, left and right. */
+const shape = (out: Vector2, stick: Vector2, dead: number, curve = TOUCH.curve) => {
+  const far = stick.length();
+  return out.copy(stick).multiplyScalar(far <= dead ? 0 : clamp((far - dead) / (1 - dead), 0, 1) ** curve / far);
 };
+const _fly = new Vector2(),
+  _aim = new Vector2();
+/** Turning softens with something in your sights, for lining up a shot, but not for a thumb that pushes all the way: that means to turn. */
+export const softened = (share: number, push: number) => lerp(share, 1, smooth(0.5, 0.9, push));
 /** The left stick turns the ship in the Plane controls, so it is as gentle in the middle as the one that aims. */
 const PLANE_CURVE = 1.5;
 /** Two sticks, under thumbs on glass or on a controller. Right and down are positive. */
@@ -71,33 +77,45 @@ export interface Hands {
 }
 /** Folds two sticks into this frame's input and swings the view. The keyboard still works and wins where both are used. */
 export const drive = (g: GameManager, inp: FlightInput, { fly, aim, swing: w, fire, dead }: Hands, dt: number) => {
-  const { helm, rig } = g;
+  const { helm } = g;
   if (helm.plane) {
-    if (!helm.stick.x) helm.stick.x = shape(fly.x, dead, PLANE_CURVE);
-    if (!helm.stick.y) helm.stick.y = -shape(fly.y, dead, PLANE_CURVE);
+    shape(_fly, fly, dead, PLANE_CURVE);
+    if (!helm.stick.x) helm.stick.x = _fly.x;
+    if (!helm.stick.y) helm.stick.y = -_fly.y;
   } else {
+    shape(_fly, fly, dead);
     if (!inp.steer) {
-      inp.steer = -shape(fly.x, dead);
+      inp.steer = -_fly.x;
       inp.analog = true;
     }
-    if (!inp.throttle) inp.throttle = -shape(fly.y, dead);
+    if (!inp.throttle) inp.throttle = -_fly.y;
   }
-  w.set(damp(w.x, shape(aim.x, dead, TOUCH.aimCurve), 18, dt), damp(w.y, shape(aim.y, dead, TOUCH.aimCurve), 18, dt));
-  const k = g.lookSpeed * (g.lock ? TOUCH.hold : 1) * dt;
+  shape(_aim, aim, dead, TOUCH.aimCurve);
+  w.set(damp(w.x, _aim.x, 18, dt), damp(w.y, _aim.y, 18, dt));
+  const push = w.length(),
+    k = g.lookSpeed * (g.lock ? softened(TOUCH.hold, push) : 1) * dt,
+    pull = _pull.set(0, 0);
   g.rig.gaze(w.x * TOUCH.turn * k, -w.y * TOUCH.rise * k);
-  let { yaw, pitch } = rig; // what the pull adds is told apart from what the thumb did
-  if (g.lock && fire) track(g.rig, g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * len(w.x, w.y)) * dt, 1 - Math.exp(-8 * dt));
-  yaw = wrapAngle(rig.yaw - yaw);
-  pitch = rig.pitch - pitch;
-  const c = Math.cos(rig.over),
-    s = Math.sin(rig.over);
-  if (helm.plane) helm.took(-w.x * TOUCH.turn * k + yaw * c - pitch * s, -w.y * TOUCH.rise * k + pitch * c + yaw * s);
+  if (g.lock && fire) track(g.rig, g.lock.pos, TOUCH.assist * Math.max(0, 1 - 1.4 * push) * dt, 1 - Math.exp(-8 * dt), pull);
+  if (helm.plane) helm.took(-w.x * TOUCH.turn * k - pull.x, -w.y * TOUCH.rise * k + pull.y);
 };
-/** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
-const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number) => {
-  const to = rig.angles(at);
-  rig.yaw = wrapAngle(rig.yaw + clamp(wrapAngle(to.yaw - rig.yaw) * share, -most, most));
-  rig.pitch += clamp((to.pitch - rig.pitch) * share, -most, most);
+const _pull = new Vector2(),
+  _to = new Vector3();
+/** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. `out` is how far that was, right and up in the picture. */
+const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number, out: Vector2) => {
+  if (!most) return;
+  const S = Math.sin(rig.yaw),
+    C = Math.cos(rig.yaw),
+    sp = Math.sin(rig.pitch),
+    cp = Math.cos(rig.pitch),
+    co = Math.cos(rig.over),
+    so = Math.sin(rig.over),
+    { x, y, z } = rig.flat(_to.copy(at).sub(rig.eye)),
+    across = x * C - z * S,
+    rise = x * S * sp + y * cp + z * C * sp;
+  out.set(across * co + rise * so, rise * co - across * so);
+  out.setLength(Math.min(Math.atan2(out.length(), -x * S * cp + y * sp - z * C * cp) * share, most));
+  turnBy(rig, out.x, out.y);
 };
 
 /** A floating stick: it appears under the thumb, and its ring trails a thumb that slides too far, so reversing always

@@ -39,7 +39,7 @@ export class IceRing {
     const { from, to } = BAND,
       shared = { uC: { value: at }, uSun: { value: SUN }, uBands: { value: this.bands() }, uTime: TIME },
       // sunlight at w, which the world itself may stand in the way of
-      sunlit = `float sunlit(vec3 w){ vec3 o = uC - w; float t = dot(o, uSun); return t < 0. ? 1. : smoothstep(${(R * 0.985).toFixed(1)}, ${(R * 1.04).toFixed(1)}, length(o - uSun * t)); }`,
+      sunlit = `float sunlit(vec3 w){ vec3 o = uC - w; float t = dot(o, uSun); return t < 0. ? 1. : smoothstep(${(R * 0.95).toFixed(1)}, ${(R * 1.07).toFixed(1)}, length(o - uSun * t)); }`,
       sheet = new THREE.Mesh(
         new THREE.RingGeometry(from, to, 160, 1),
         new THREE.ShaderMaterial({
@@ -59,7 +59,9 @@ export class IceRing {
                 hole *= 1. - (1. - smoothstep(.55, 1., d / (7. + 16. * (1. - exp(-t * 3.))))) * smoothstep(9., 4., t);
               }
               vec4 b = texture2D(uBands, vec2(k + wave * .012, .5)); float sh = sunlit(vW), d = length(cameraPosition - vW), fwd = pow(max(dot(normalize(vW - cameraPosition), uSun), 0.), 6.);
-              gl_FragColor = vec4(b.rgb * (sh * (1. + 2. * fwd) + .015) * (1. + 1.5 * max(wave, 0.)), clamp(b.a * (1. + wave * .8), 0., 1.) * hole * smoothstep(8., 90., d));
+              // where the world's shadow falls it is dim and blue, but never gone: black there, the ring would look broken off
+              vec3 c = mix(b.rgb * .12 + dot(b.rgb, vec3(.5)) * vec3(.32, .40, .82), b.rgb * (1. + 2. * fwd), sh);
+              gl_FragColor = vec4(c * (1. + 1.5 * max(wave, 0.)), clamp(b.a * (1. + wave * .8), 0., 1.) * hole * smoothstep(8., 90., d));
             }`,
         }),
       );
