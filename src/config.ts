@@ -798,7 +798,7 @@ export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood; freed: Mood }
     rimPower: 1.4,
     fog: 0.0021,
     reflect: 2.1,
-    rune: [2.7, 0.42, 1.25],
+    rune: [1.35, 0.6, 2.9], // violet: pink is for what there is to shoot
   },
   desert: {
     horizonFar: [0.66, 0.44, 0.25],

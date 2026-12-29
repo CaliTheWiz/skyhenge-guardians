@@ -1359,7 +1359,7 @@ export class WorldBuilder {
       this.glyphMat.color.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e));
     // the baked light is colourless: what the ground throws back and what the runes shed follow the mood
     PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.5, 0.42, 0.25)).multiplyScalar(this.sun.intensity * 0.6); // sunlight, as turf sends it back
-    PATINA.uPatRune.value.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e)).multiplyScalar(lerp(1.7, 0.95, e)); // eclipse runes are already fierce: at full strength they paint whole obelisks pink
+    PATINA.uPatRune.value.setRGB(lerp(a.rune[0], b.rune[0], e), lerp(a.rune[1], b.rune[1], e), lerp(a.rune[2], b.rune[2], e)).multiplyScalar(lerp(1.7, 0.95, e)); // eclipse runes are already fierce: at full strength they paint whole obelisks
     const map = this.env[e > 0.5 ? 1 : 0];
     if (this.scene.environment !== map) this.scene.environment = map;
     this.scene.environmentIntensity = n('reflect') * (1 - 0.75 * Math.exp(-(((e - 0.5) * 8) ** 2))); // dips while the reflection map swaps

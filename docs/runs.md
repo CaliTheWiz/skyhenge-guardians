@@ -5,6 +5,9 @@
 - **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
   canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
   the last crystal or boss (see [Saves](#saves)).
+- **The sun is gone until the Titan falls**: behind the menu of a save without a home, through the canyon and over the islands. When it came only with the last fight, the light coming
+  back at the end gave back what had been lost for three minutes. It shows without a word what a run is for, and tells a run from home at a glance. Down by the lava the dark is milder,
+  since that is where a player learns to see what is what.
 - **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [The volcano](skyhenge.md#the-volcano)).
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they

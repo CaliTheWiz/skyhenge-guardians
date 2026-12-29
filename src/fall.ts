@@ -33,7 +33,7 @@ const DROP = 0.42,
   HEIGHT = 460;
 /** How far off the Titan stands before the sun, and how many times its size. */
 const OFF = 520,
-  SIZE = 7.2;
+  SIZE = 3.43;
 
 /** A lens's way: where it is and what it looks at, at a time. It goes through all of them without stopping. */
 export type Key = readonly [t: number, eye: THREE.Vector3, look: THREE.Vector3, fov: number];
@@ -132,7 +132,6 @@ export class Fall implements Act {
     } else {
       warden.reset();
       for (let i = 1; i < 7; i++) home.tale(i, 1, 1, 0);
-      world.setEclipse((game.eclipse = game.eclipseTo = 0));
     }
   }
   run(t: number, dt: number, game: GameManager) {
@@ -176,7 +175,7 @@ export class Fall implements Act {
         falls = t > FALL.slam - 0.3;
       _at.copy(this.stand).add(_v.set(-150 * (1 - up) ** 2 + 6 * Math.sin(t * 0.7), -430 * (1 - up) ** 1.6 - 34, 0));
       this.to.pos.copy(this.eye).setY(_at.y - 90);
-      warden.loom(dt, _at, SIZE, 1, falls ? 'slam' : calls ? 'raise' : 'open', this.to, 0.3);
+      warden.stand(dt, _at, SIZE, 1, falls ? 'slam' : calls ? 'raise' : 'open', this.to, 0.3);
       rig.hold(0.13 + 0.16 * up * smooth(FALL.slam + 1, FALL.black, t));
     }
   }

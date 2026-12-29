@@ -99,6 +99,7 @@ export class Prelude {
     this.t = -1;
     this.sign.classList.remove('on');
     this.turn(-1);
+    this.game.world.setEclipse((this.game.eclipse = this.game.eclipseTo = 1)); // the Titan keeps the sun
     this.game.tunnel.veil(false);
   }
   lens(eye: THREE.Vector3, look: THREE.Vector3, wide: number) {

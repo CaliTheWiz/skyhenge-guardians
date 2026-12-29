@@ -12,7 +12,7 @@ export const TESTS = {
   home: { s: 320, parts: 3, of: 'home portals vistas seals primer dragonday uprush progress skins crags course dragon rift' },
   fox: { s: 260, sharp: true, of: 'fox rift stray crack wood ninetail foxwood foxfire shard cuts lands' },
   forge: { s: 125, of: 'forge upgrades runes progress' },
-  ending: { s: 80, of: 'dawn exodus home seals shackles portals volcano pickups warden layout heavens' },
+  ending: { s: 80, of: 'dawn exodus hurl home seals shackles portals volcano pickups warden layout heavens' },
   touch: { s: 210, of: 'touch ordnance turntable' },
   spin: { s: 240, sharp: true, of: 'turntable menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },
   pad: { s: 95, of: 'pad menu' },
@@ -42,12 +42,12 @@ export const TESTS = {
   offline: { s: 70, sharp: true, of: '' },
   graphics: { s: 115, sharp: true, of: 'sight post bake patina grain textures edges leaves flora' },
   edges: { s: 30, sharp: true, of: 'edges mist' },
-  effects: { s: 240, sharp: true, of: 'shots salvo embers fumes dragonfire dragonskin surge foxfire cuts ordnance foes titan heavens squall sting warden keeper exodus seals' },
+  effects: { s: 240, sharp: true, of: 'shots salvo embers fumes dragonfire dragonskin surge foxfire cuts ordnance foes titan hurl heavens squall sting warden keeper exodus seals' },
   sounds: { s: 30, of: 'audio engines dragonday' },
   loop: { s: 200, of: 'loop entities helm touch' },
   music: { s: 65, of: 'score tracks instruments audio lands' },
   pausing: { s: 60, of: 'audio state' },
-  play: { s: 420, parts: 3, of: 'warden titan keeper foes entities layout helm upgrades crags course' },
+  play: { s: 420, parts: 3, of: 'warden titan hurl keeper foes entities layout helm upgrades crags course' },
 };
 
 /** Files that everything goes through, and the tests that between them play every part of the game: menus, flying, a full run, home and the desert. */

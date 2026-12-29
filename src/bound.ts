@@ -122,7 +122,6 @@ export class Bound implements Act {
     this.jet.clear();
     for (const c of this.links) for (const p of c) p.visible = false;
     warden.reset();
-    world.setEclipse((game.eclipse = game.eclipseTo = 0));
   }
   run(t: number, dt: number, game: GameManager) {
     const { fx, audio, world, warden, keeper, rig } = game,
@@ -140,7 +139,7 @@ export class Bound implements Act {
     world.haze *= 0.7;
 
     /* the Titan, over the rim */
-    warden.loom(dt, _a.copy(this.foe).setY(this.foe.y + 3 * Math.sin(t)), 5, 1, t < 1 ? 'open' : t < B.haul - 0.12 ? 'raise' : 'slam', this.to, 0.5);
+    warden.stand(dt, _a.copy(this.foe).setY(this.foe.y + 3 * Math.sin(t)), 2.4, 1, t < 1 ? 'open' : t < B.haul - 0.12 ? 'raise' : 'slam', this.to, 0.5);
 
     /* the Dragon */
     if (caught && !body.shackles.collared) body.bind(true);
