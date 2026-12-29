@@ -2,10 +2,12 @@
    The broken wood: a red autumn forest at night, cracked into pieces that hang under a broken moon. It is built the first time
    somebody flies in, far from everything else there is, and while you are in it the rest of the world is put away. */
 import * as THREE from 'three';
-import { TAU, clamp, fbm, lerp, seeded, smooth } from './config';
+import { TAU, fbm, lerp, seeded, smooth } from './config';
 import { WOOD } from './layout';
+import { GL_GRAIN, grain } from './grain';
+import { Leaves, leafSheet, leafy } from './leaves';
 import { beam } from './shard';
-import { GL_NOISE, GL_SKY, SUN, TIME, lensFade } from './textures';
+import { GL_NOISE, GL_SKY, SUN, TIME } from './textures';
 import { GeoBatch, M } from './world';
 import type { Collider, Hoop, EnergyRing, Tree } from './types';
 import type { WorldBuilder } from './world';
@@ -96,38 +98,29 @@ function limb(b: GeoBatch, pts: readonly THREE.Vector3[], w0: number, w1: number
 /** One tree, pale and bent, with its leaves in heaps. */
 function tree(seed: number, fine: boolean) {
   const b = new GeoBatch(seeded(seed)),
-    c = new THREE.Color(),
+    leaves = new Leaves(),
     q = seeded(seed + 40),
     h = 14 + q() * 7,
     lx = (q() - 0.5) * 5,
     lz = (q() - 0.5) * 5,
-    trunk = new THREE.QuadraticBezierCurve3(V(0, -1, 0), V(lx * -0.2, h * 0.5, lz * -0.2), V(lx, h, lz)).getPoints(6);
-  limb(b, trunk, 0.72, 0.16, fine ? 6 : 3, 0xd9cfd0);
+    trunk = new THREE.QuadraticBezierCurve3(V(0, -1, 0), V(lx * -0.2, h * 0.5, lz * -0.2), V(lx, h, lz)).getPoints(fine ? 8 : 4),
+    heaps: (readonly [at: THREE.Vector3, r: number, hue: number])[] = [];
+  // it flares where it goes into the ground
+  limb(b, [V(0, -1.2, 0), V(0, 0.4, 0)], 1.35, 0.78, fine ? 8 : 3, 0xd9cfd0);
+  limb(b, trunk, 0.8, 0.16, fine ? 8 : 3, 0xd9cfd0);
   for (let i = 0; i < 7; i++) {
-    const from = trunk[2 + Math.floor(i * 0.7)],
+    const from = trunk[Math.min(trunk.length - 1, Math.round((0.34 + i * 0.1) * (trunk.length - 1)))],
       a = i * 2.4 + q(),
       L = (3.6 + q() * 3) * (1.1 - i * 0.09),
       to = V(from.x + Math.cos(a) * L, from.y + L * 0.55, from.z + Math.sin(a) * L);
-    if (fine) limb(b, [from, from.clone().lerp(to, 0.5).add(V(0, -0.3, 0)), to], 0.24, 0.06, 4, 0xcabfc4);
-    for (let k = 0; k < 2; k++) {
-      // a dark heart, and leaves standing out of it every way
-      const R = 1.6 + q() * 1.2,
-        o = V(to.x + (q() - 0.5) * 2.6, to.y + (q() - 0.2) * 1.8, to.z + (q() - 0.5) * 2.6),
-        hue = Math.floor(q() * 4);
-      b.add(new THREE.IcosahedronGeometry(R * (fine ? 0.74 : 1), 0), M(o.x, o.y, o.z, q() * 3, q() * 3, 0, 1, 0.62, 1), fine ? 0x7d1f22 : REDS[hue], { rough: R * 0.3, jitter: 0.24 });
-      for (let n = 0; fine && n < 46; n++) {
-        const y = 1 - (2 * (n + 0.5)) / 46,
-          w = n * 2.4 + q(),
-          ring = Math.sqrt(1 - y * y),
-          d = V(Math.cos(w) * ring, y * 0.66, Math.sin(w) * ring),
-          p = o.clone().addScaledVector(d, R * (0.62 + q() * 0.42)),
-          side = V(q() - 0.5, q() - 0.5, q() - 0.5).cross(d).normalize().multiplyScalar(0.42 + q() * 0.3);
-        c.setHex(REDS[(hue + (q() < 0.3 ? 1 : 0)) % 4]).multiplyScalar(0.72 + 0.5 * q() * (1 + y * 0.5));
-        b.tri(p.clone().add(side), p.clone().addScaledVector(d, 1.1 + q() * 0.6).add(V(0, -0.25, 0)), p.clone().sub(side), c);
-      }
-    }
+    if (fine) limb(b, [from, from.clone().lerp(to, 0.5).add(V(0, -0.3, 0)), to], 0.26, 0.06, 5, 0xcabfc4);
+    heaps.push([V(to.x + (q() - 0.5) * 2, to.y + (q() - 0.3) * 1.6, to.z + (q() - 0.5) * 2), 2.3 + q() * 1.1, Math.floor(q() * 4)]);
+    if (i % 2) heaps.push([V(to.x + (q() - 0.5) * 5, to.y + 0.6 + q() * 1.8, to.z + (q() - 0.5) * 5), 1.7 + q(), Math.floor(q() * 4)]);
   }
-  return b.build();
+  heaps.push([trunk[trunk.length - 1].clone().add(V(0, 0.6, 0)), 2.6 + q(), Math.floor(q() * 4)]);
+  leaves.core(b.build(), _m.identity(), new THREE.Color(0.95, 0.86, 0.9));
+  for (const [p, r, hue] of heaps) leaves.bush(p.x, p.y - r * 0.3, p.z, r, REDS[hue], q, fine ? 20 : 8);
+  return leaves.build();
 }
 
 export class Wood {
@@ -165,13 +158,14 @@ export class Wood {
       }
     };
     /* ---------- the land ---------- */
-    const land = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }),
+    const land = this.earth(true),
+      litter = this.leafy(),
       glow = new THREE.MeshBasicMaterial({ vertexColors: true });
     const lay = (s: Slab, at: THREE.Matrix4, fine: boolean) => {
-      const [g, e] = this.ground0(s, fine);
+      const [g, e, f] = this.ground0(s, fine);
       const m = new THREE.Mesh(g, land),
         l = new THREE.Mesh(e, glow);
-      for (const o of [m, l]) {
+      for (const o of f ? [m, l, new THREE.Mesh(f, litter)] : [m, l]) {
         o.applyMatrix4(at);
         o.matrixAutoUpdate = false;
         o.updateMatrix();
@@ -211,7 +205,6 @@ export class Wood {
       b = new GeoBatch(q),
       e = new GeoBatch(q),
       c = new THREE.Color(),
-      red = new THREE.Color(0xa85236),
       K = fine ? 7 : 3,
       n = s.rim.length,
       N = n * (fine ? 6 : 2),
@@ -226,8 +219,7 @@ export class Wood {
       for (let i = 0; i < N; i++) {
         const [a, d, f, g] = [P(k, i), P(k + 1, i), P(k + 1, i + 1), P(k, i + 1)];
         for (const t of k ? [[a, f, d], [a, g, f]] : [[a, f, d]]) {
-          c.setHex(0x467478).lerp(red, clamp((fbm(t[1].x * 0.11 + s.seed, t[1].z * 0.11) - 0.4) * 4, 0, 1)).multiplyScalar(0.8 + 0.4 * q());
-          b.tri(t[0], t[1], t[2], c);
+          b.tri(t[0], t[1], t[2], c.setHex(0xffffff));
         }
       }
     const low = s.rim.map(p => V(p.x * LOW * (0.85 + q() * 0.3), -s.deep * (0.65 + q() * 0.3), p.y * LOW * (0.85 + q() * 0.3))),
@@ -238,47 +230,92 @@ export class Wood {
     top.forEach((p, i) => {
       const j = (i + 1) % n;
       for (const t of [[p, top[j], low[i]], [top[j], low[j], low[i]], [low[i], low[j], tip]]) {
-        c.setHex(0x5a5280).multiplyScalar(0.7 + 0.6 * q());
+        c.setHex(0x6a5f92).multiplyScalar(0.85 + 0.3 * q());
         b.tri(t[0], t[1], t[2], c);
       }
       const w = s.r * 0.006 + 0.09;
       beam(e, p, top[j], w, w, V(0, 1, 0), HUES[i % 3]);
       beam(e, p, low[i], w * 0.7, w * 0.7, V(0.3, 0, 1), HUES[(i + 1) % 3]);
     });
-    if (fine) {
-      for (let i = 0; i < s.r * 30; i++) {
-        const a = q() * TAU,
-          out = Math.sqrt(q()) * 0.97,
-          d = out * reach(s, a),
-          x = Math.cos(a) * d,
-          z = Math.sin(a) * d,
-          y = roll(s, x, z, out),
-          w = q() * TAU;
-        if (i % 3) {
-          // a blade of grass
-          const h = 0.7 + q() * 1.5;
-          c.setHex([0x4f8f86, 0x6fae9a, 0xc06a3a, 0x3f7280][Math.floor(q() * 4)]);
-          b.tri(V(x - Math.cos(w) * 0.15, y - 0.1, z - Math.sin(w) * 0.15), V(x + Math.cos(w) * 0.15, y - 0.1, z + Math.sin(w) * 0.15), V(x + (q() - 0.5) * h, y + h, z + (q() - 0.5) * h), c);
-        } else {
-          // a fallen leaf
-          c.setHex(REDS[Math.floor(q() * 4)]).multiplyScalar(0.9);
-          const at = (k: number, r: number) => V(x + Math.cos(w + k) * r, y + 0.12 + q() * 0.2, z + Math.sin(w + k) * r);
-          b.tri(at(0, 0.7), at(4.2, 0.45), at(2.1, 0.45), c);
-        }
+    if (!fine) return [b.build(), e.build()];
+    const f = new Leaves(),
+      up = V(0, 1, 0);
+    for (let i = 0; i < s.r * 17; i++) {
+      const a = q() * TAU,
+        out = Math.sqrt(q()) * 0.97,
+        d = out * reach(s, a),
+        x = Math.cos(a) * d,
+        z = Math.sin(a) * d,
+        y = roll(s, x, z, out),
+        w = q() * TAU,
+        [cw, sw] = [Math.cos(w), Math.sin(w)];
+      if (i % 3) {
+        // a tuft of grass
+        const h = 0.9 + q() * 1.5;
+        c.setHex([0x4f8f86, 0x6fae9a, 0xb8683c, 0x3f7280][Math.floor(q() * 4)]);
+        f.card('grass', V(x, y - 0.15, z), V((q() - 0.5) * h * 0.7, h, (q() - 0.5) * h * 0.7), V(cw, 0, sw).multiplyScalar(0.5 + h * 0.32), up, c, 0.5);
+      } else {
+        // leaves lying in a drift
+        const r = 0.9 + q() * 1.1,
+          tip = () => (q() - 0.5) * 0.5;
+        c.setHex(REDS[Math.floor(q() * 4)]).multiplyScalar(0.8 + q() * 0.3);
+        f.card('bush', V(x - cw * r, y + 0.16, z - sw * r), V(cw * r * 2, tip(), sw * r * 2), V(-sw * r * 0.8, tip() * 0.5, cw * r * 0.8), up, c, 1);
       }
     }
-    return [b.build(), e.build()];
+    return [b.build(), e.build(), f.build()];
   }
-  /** Bark and leaves in one: the leaves stir, and hold some light of their own. */
-  private leafy() {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+  /** Ground and rock. `turf`: whatever faces up is grass with red leaves trodden into it, and only the breaks are rock. */
+  private earth(turf: boolean) {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: turf ? THREE.DoubleSide : THREE.FrontSide });
     m.onBeforeCompile = sh => {
-      lensFade(sh); // so that a tree you fly past never fills the picture
+      sh.uniforms.uGrain = { value: grain('rock') };
+      sh.uniforms.uTurf = { value: grain('sward') };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vAt, vUpN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.)).xyz; vUpN = normalize(mat3(modelMatrix) * normal);');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt, vUpN; uniform sampler2D uTurf;\n${GL_NOISE}\n${GL_GRAIN}`)
+        .replace(
+          '#include <color_fragment>',
+          `
+          vec3 upN = normalize(vUpN) * (gl_FrontFacing ? 1. : -1.), leans = vec3(0.);
+          vec2 fine = grainAt(vAt, upN, 1. / 13., leans, 1.5), wide = grainAt(vAt.zxy, upN.zxy, 1. / 47., leans, .9);
+          // clean breaks catch the light along their edges, and what is violet in them comes through
+          float edge = (fine.y - .5) * .7 + (wide.y - .5) * .8;
+          vec3 ground = vColor.rgb * (.5 + .55 * fine.x + .45 * wide.x) * (1. + clamp(edge, -.6, .7) * 1.4) + vec3(.10, .12, .30) * smoothstep(.12, .5, edge);
+          float grassy = ${turf ? 'smoothstep(.45, .62, vUpN.y)' : '0.'};
+          if (grassy > 0.) {
+            vec4 a = texture2D(uTurf, vAt.xz / 6.5), b = texture2D(uTurf, vAt.zx / 17. + .3);
+            float red = smoothstep(.40, .62, vn(vAt.xz * .11) * .7 + vn(vAt.xz * .45) * .3 + (a.b - .5) * .25), h = a.b * .6 + b.b * .4;
+            vec3 turf = mix(vec3(.052, .165, .175), vec3(.37, .078, .032), red) * (.35 + 1.5 * h * h);
+            ground = mix(ground, turf, grassy);
+            leans = mix(leans, vec3(a.r + b.g - 1., 0., a.g + b.r - 1.) * 1.3, grassy);
+          }
+          diffuseColor.rgb = ground;`,
+        )
+        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(normalize(upN - leans + upN * dot(leans, upN)), 0.)).xyz), nonPerturbedNormal = normal;');
+    };
+    m.customProgramCacheKey = () => `wood-earth-${turf}`;
+    return m;
+  }
+  /** Bark, leaves and grass in one: what is red holds some light of its own, and the trees stir. */
+  private leafy() {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, map: leafSheet(true), alphaTest: 0.38 });
+    m.onBeforeCompile = sh => {
+      leafy(sh); // so that a tree you fly past never fills the picture
       sh.uniforms.uTime = TIME;
-      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed.x += sin(uTime * 1.1 + instanceMatrix[3].x + position.y * .3) * .012 * max(0., position.y);`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vColor.rgb * clamp((vColor.r - vColor.g * 1.7) * 2.4, 0., 1.) * .3;`);
+      sh.uniforms.uBark = { value: grain('rock') };
+      sh.vertexShader = 'uniform float uTime; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vOn = position;
+        #ifdef USE_INSTANCING
+          transformed.x += sin(uTime * 1.1 + instanceMatrix[3].x + position.y * .3) * .012 * max(0., position.y);
+        #endif`);
+      sh.fragmentShader = 'uniform sampler2D uBark; varying vec3 vOn;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `
+        if (vMapUv.y < .06) { // bark: pale, and split into rings
+          float k = texture2D(uBark, vec2(atan(vOn.x, vOn.z) * .16, vOn.y * .11)).b;
+          diffuseColor.rgb *= mix(vec3(.34, .26, .38), vec3(1.12), smoothstep(.22, .55, k));
+        }
+        totalEmissiveRadiance += diffuseColor.rgb * clamp((vColor.r - vColor.g * 1.7) * 2.4, 0., 1.) * .34;`);
     };
     return m;
   }
@@ -293,7 +330,7 @@ export class Wood {
     const stone = (x: number, z: number, h: number, w: number, yaw: number, lean: number) => {
       const y = roll(home, x, z, Math.hypot(x, z) / reach(home, Math.atan2(z, x))) - 0.6,
         at = M(x, y, z, lean, yaw, (q() - 0.5) * 0.14),
-        g = new THREE.BoxGeometry(w * 2, h, w * 1.3, 3, 5, 2).translate(0, h / 2, 0);
+        g = new THREE.BoxGeometry(w * 2, h, w * 1.3, 4, 8, 3).translate(0, h / 2, 0);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * lerp(1.08, 0.8, p.getY(i) / h)).setZ(i, p.getZ(i) * lerp(1.1, 0.78, p.getY(i) / h));
       b.add(g, at, tone, { rough: 0.7, jitter: 0.1, sharp: 30 });
@@ -314,7 +351,7 @@ export class Wood {
       if (i === 2) continue; // it is let in by one gap
       stone(Math.cos(a) * 27, Math.sin(a) * 27, 7 + q() * 6, 1.6 + q() * 0.5, Math.PI / 2 - a + Math.PI, (q() - 0.5) * 0.4);
     }
-    const mine = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+    const mine = this.earth(false),
       s = new THREE.Mesh(b.build(), mine),
       l = new THREE.Mesh(e.build(), new THREE.MeshBasicMaterial({ vertexColors: true }));
     s.castShadow = s.receiveShadow = true;
@@ -342,7 +379,7 @@ export class Wood {
       g = new THREE.BufferGeometry(),
       q = seeded(9),
       seed = new Float32Array(N * 4).map(() => q());
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 0, 1.4, 0.2, 1, 0, 0, -1, 0, 0, 1, 0, 0, 0, -1.2, 0.2], 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1.4, -1.4, 0, 1.4, -1.4, 0, 0, 0, 0.3, 1.4, -1.4, 0, 1.4, 1.4, 0, 0, 0, 0.3, 1.4, 1.4, 0, -1.4, 1.4, 0, 0, 0, 0.3, -1.4, 1.4, 0, -1.4, -1.4, 0, 0, 0, 0.3], 3));
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
     const m = new THREE.InstancedMesh(
       g,
@@ -350,7 +387,7 @@ export class Wood {
         side: THREE.DoubleSide,
         uniforms: { uTime: TIME, uCam: this.drift },
         vertexShader: /* glsl */ `
-          uniform float uTime; uniform vec3 uCam; attribute vec4 aSeed; varying vec3 vC;
+          uniform float uTime; uniform vec3 uCam; attribute vec4 aSeed; varying vec3 vC; varying vec2 vP;
           void main() {
             vec3 B = vec3(130., 80., 130.);
             float t = uTime * (.8 + aSeed.w * .5);
@@ -362,10 +399,12 @@ export class Wood {
             q.xz = mat2(cos(b), sin(b), -sin(b), cos(b)) * q.xz;
             float d = length(p);
             q *= smoothstep(4., 9., d) * smoothstep(62., 48., d);
+            vP = position.xy;
             vC = mix(vec3(.55, .07, .04), vec3(1.05, .38, .09), aSeed.w) * (.55 + .5 * abs(sin(a + b)));
             gl_Position = projectionMatrix * viewMatrix * vec4(uCam + p + q, 1.);
           }`,
-        fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }',
+        // five points, cut out of a square
+        fragmentShader: 'varying vec3 vC; varying vec2 vP; void main() { float a = atan(vP.x, vP.y), k = abs(fract(a * .955 + .5) - .5) * 2.; if (length(vP) > (1.4 - 1.05 * k) * (.78 + .22 * cos(a)) || abs(a) > 2.75) discard; gl_FragColor = vec4(vC * (.75 + .35 * step(0., vP.x)), 1.); }',
       }),
       N,
     );

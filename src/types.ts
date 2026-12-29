@@ -608,8 +608,8 @@ export interface SandMark {
 }
 /** Where a run has got to. */
 export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
-/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. `sand` is the desert, which is on its own too. */
-export type Stage = RunStage | 'home' | 'wood' | 'sand';
+/** `home` is no run at all: flying free, with no clock and nothing that can hurt you. `away` is any world past Skyhenge: which one is in `land`. */
+export type Stage = RunStage | 'home' | 'away';
 export type LevelId = 'skyhenge' | 'sandhenge' | 'foxwood';
 export type SaveSlot = 1 | 2 | 3;
 /** A run's place: enough to pick it up again at the last crystal or boss. */

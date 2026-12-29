@@ -45,7 +45,7 @@
 - **Nothing stands in a portal's way, from in front or behind** (`inTheWay` in `src/world.ts`, `clear` in `src/pickups.ts`, and the `home` test).
   Obelisks that did are set up on either side of it, in runs too, since the islands are the same ones. Columns, trees and banners there are left out. Jars,
   shells and charges there are only put away at home.
-- A portal opens by itself once its level is in `LEVELS` and every level before it is won. `enter` in `src/main.ts` starts the level.
+- A portal opens by itself once its level is in `LEVELS` and every level before it is won. `enter` in `src/main.ts` starts the level. See [Adding a world](worlds.md).
 - **A level marked `aside` in `LEVELS` is off the way.** It wins a ship but has no portal and is not one of the worlds the next portal waits for
   (`WAY`), so nobody has to find it to go on.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
@@ -59,7 +59,8 @@
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
 - **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
-  `src/layout.ts`) and two between the crystals in the sky (`SPANS`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
+  `src/layout.ts`) and two more between islands in the sky (`SPANS`), and they give more than when every pair of islands had one. A gap the climb already goes
+  through gets no second ring: rings close together at different angles look like a heap, and nobody can tell which comes next. Two turning gates are left. No rock hangs where
   there is something to fight, or on the way from ring to ring (`shards` in `src/volcano.ts`). Two empty islands that hung in front of portals are gone for good
   (`GONE`): the map is still dealt with them, because everything else on it is dealt from the same numbers and would move.
 - **Speed rings are two ways round the volcano** (`LAPS` in `src/layout.ts`). Over the clouds they climb once and a half round it, from low in the south to over the

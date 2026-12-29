@@ -6,7 +6,8 @@
    south of the mouth to it. `LESSONS` is what is said on the way, and `SEALS` what has to be broken to go on. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { SURFACE, lavaMaterial } from './textures';
+import { lavaMaterial } from './lava';
+import { SURFACE } from './textures';
 import { CARVED } from './patina';
 import { carveGeometry, dressGeometry } from './bake';
 import { gem, gemMaterial } from './titan';

@@ -34,7 +34,7 @@ const ALL = 'interceptor,vanguard,phantom,orrery,dragonfly,needle',
       s.boss.corner();
       for (let i = 0; i < 900 && s.boss.mode !== 'fight'; i++) game.tick(1 / 60);
       for (let i = 0; i < 6 && s.boss.mode === 'fight'; i++) {
-        for (const m of s.boss.marks) if (m.hp > 0) ((m.alive = true), game.sandHit(m, 1e4));
+        for (const m of s.boss.marks) if (m.hp > 0) ((m.alive = true), game.land.struck(m, 1e4, 'shot'));
         game.tick(1 / 60);
       }
       const mode = s.boss.mode;
@@ -60,9 +60,9 @@ export default async ({ browser, url }) => {
       check(await page.evaluate(() => game.home.doors.filter(d => d.open).map(d => d.id).join() === 'skyhenge,sandhenge'), 'and only that portal opens beside the first');
       const locked = await page.evaluate(() => ((game.home.aimed = game.home.stands.find(s => s.ship === 'dragonfly')), game.home.aimed.won));
       check(!locked, 'the Spark is still to be won there');
-      await page.evaluate(() => game.fetchDesert());
+      await page.evaluate(() => game.fetch('sandhenge'));
       const said = await through(page, 'sandhenge');
-      check(said.includes('Sandhenge: fly through to start') && (await page.evaluate(() => game.stage === 'sand' && game.level === 'sandhenge' && game.sand.state === 'roam')), 'the portal leads into the desert ' + said);
+      check(said.includes('Sandhenge: fly through to start') && (await page.evaluate(() => game.stage === 'away' && game.level === 'sandhenge' && game.sand.state === 'roam')), 'the portal leads into the desert ' + said);
       await run(page, 90);
       await shot(page, 'worlds-arrival');
       const pay = await page.evaluate(() => {

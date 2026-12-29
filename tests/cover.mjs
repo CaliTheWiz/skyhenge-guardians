@@ -98,6 +98,7 @@ export default async ({ browser, url }) => {
       others = foes().filter(f => f !== d),
       quiet = () => others.forEach(f => (f.cool = 9));
     let n = 0;
+    d.relax(0.5); // from the start of an aim, not the end of one
     while (d.state !== 'charge' && n++ < 900) (quiet(), hold(up));
     for (let i = 0; i < 20; i++) hold(up);
     const aimed = d.state === 'charge';
