@@ -41,8 +41,6 @@ export const shoreAt = (isle: number, a: number) => ISLANDS[isle][2] * (0.8 + 0.
 export const SUN_GATE = { x: 0, y: 9, z: -94 } as const;
 /** Where you come home to: high over the southern shore, looking across at every portal. */
 export const PORCH = { x: -2, y: 40, z: 214, pitch: -0.12 } as const;
-/** Where the ship hangs behind the start menu, how it is turned, and how far the view sways to each side, in radians. */
-export const BERTH = { x: -2, y: 40, z: 214, yaw: -0.6, sway: 0.3 } as const;
 /** The portals at home, in the order their worlds are won: which island each stands in the middle of, and its size beside the Sun
     Gate, which is the first of them. Each stands higher than the one before, first on one side of the sky and then on the other. */
 export const PORTALS: readonly { isle: number; size: number }[] = [
@@ -60,6 +58,13 @@ export const facing = (door: number) => {
     d = Math.hypot(PORCH.x - x, PORCH.z - z);
   return { x, z, nx: (PORCH.x - x) / d, nz: (PORCH.z - z) / d };
 };
+/** Where the ship hangs behind the start menu: straight out from the first portal that a win opens, low enough for the ring to stand over the ship.
+    `look` is the way to the portal, `yaw` how the ship is turned, and `sway` how far the view goes to each side, all in radians. */
+export const BERTH = (() => {
+  const { x, z, nx, nz } = facing(1),
+    look = Math.atan2(nx, nz);
+  return { x: x + nx * 110, y: 45, z: z + nz * 110, look, yaw: look - 0.58, sway: 0.12 } as const;
+})();
 /** A place by a portal: `out` metres in front of it, or behind it if that is less than 0, and `side` to its right as you come at it. */
 const by = (door: number, out: number, side = 0): readonly [x: number, z: number] => {
   const { x, z, nx, nz } = facing(door);

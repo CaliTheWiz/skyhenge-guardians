@@ -85,14 +85,16 @@
     the screen, because on a phone the menu is meant to show the scene.
 - **Behind the start menu is home** (`berth` in `src/main.ts`, `BERTH` in `src/layout.ts`). The menu shows the place the game is about, as it
   is now, so it needs no picture of its own to be kept up to date.
-  - The ship hangs just where you come home to, with the volcano behind it, so Continue goes on from the very same view. It hangs askew,
-    because straight on from behind the wings hide the hull.
+  - The ship hangs in front of the first portal that a win opens, which stands over it on every page and at every size, so the menu says at a glance how far the save has got: in
+    irons under the eclipse, or blazing in daylight. From where you come home to, which is where it used to hang, the volcano and the page hid every ring but a sealed one far off,
+    and on an upright phone there was none. It hangs askew, because straight on from behind the wings hide the hull.
+  - It is the same spot for every save, so changing saves changes the place and not the view.
   - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
     has to see past it to a portal.
   - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees them all sealed, as its run
     does, so nothing is said of what is behind them, and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
   - The Dragon that save set free goes about its day behind the menu, and goes on with it when you fly home from there.
-  - The view sways slowly to both sides of the volcano, and less on a narrow screen, where it would leave the picture.
+  - The view sways slowly to both sides, by as little as keeps the portal clear of the pages, and less on a narrow screen, where it would leave the picture.
 - **What a won run comes to stands in `#won`**, where messages go, and never with one: whichever comes last takes the place. See [From the run to home](home.md#from-the-run-to-home).
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.

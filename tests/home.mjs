@@ -16,14 +16,15 @@ const place = (page, x, y, z, yaw = 0, speed = 0) =>
     },
     [x, y, z, yaw, speed],
   );
-/** What stands behind the start menu, and whether the ship is in the picture with the volcano's crater behind it. */
+/** What stands behind the start menu, and whether the ship is in the picture with the first portal that is won behind it, all of its opening clear of the pages of the menu. */
 const behind = page =>
   page.evaluate(() => {
     const { world: w, home: h, rig, skiff: s } = game,
       cam = rig.cam,
       at = v => v.clone().project(cam),
       ship = at(s.view),
-      crater = at(s.view.clone().set(0, 20, -17)),
+      { nx, nz, size, at: mid } = h.doors[1],
+      edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => at(mid.clone().add({ x: nz * a * 15 * size, y: b * 15 * size, z: -nx * a * 15 * size }))),
       free = game.menu.view;
     return {
       calm: w.calmed,
@@ -35,7 +36,8 @@ const behind = page =>
       sheet: w.gateRing.disc.visible,
       on: h.on,
       ship: Math.abs((ship.x * 0.5 + 0.5) * game.W - (free.left + free.width / 2)) < free.width / 4,
-      crater: crater.z < 1 && Math.abs(crater.x) < 1 && Math.abs(crater.y) < 1,
+      ring: edge.every(p => p.z < 1 && Math.abs((p.x * 0.5 + 0.5) * game.W - (free.left + free.width / 2)) < free.width / 2 + 12 && Math.abs(p.y) < 1),
+      over: at(mid).y > ship.y,
     };
   });
 const now = page =>
@@ -64,7 +66,7 @@ const arriving = async ({ browser, url }) => {
       await run(page, 30);
       seen.push(await behind(page));
     }
-    check(seen.every(q => q.ship && q.crater), `${name}: the menu shows the ship with the volcano behind it, all through its sway`);
+    check(seen.every(q => q.ship && q.ring && q.over), `${name}: the menu shows the ship with a portal standing over it, all through its sway`);
     const beast = await page.evaluate(() => {
       const at = game.keeper.pos.clone(),
         here = game.keeper.settled && game.keeper.mode === 'stand' && game.keeper.laid === 1 && game.keeper.pos.distanceTo({ x: 3, y: 9, z: 33 }) < 8;
@@ -85,6 +87,14 @@ const arriving = async ({ browser, url }) => {
     check(!errors.length, `${name}: no errors ${errors}`);
     await context.close();
   }
+  /* ---- the light on the very first menu, which only a page that draws everything ahead of time could get wrong ---- */
+  await Promise.all(
+    [[1, '[]'], [0, '["skyhenge"]']].map(async ([dark, beaten]) => {
+      const { page, context } = await openGame(browser, url, { w: 320, h: 180, sharp: true, tap: true, before: `localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":${beaten}}')` });
+      check((await page.evaluate(() => game.world.fog.color.r)) === dark, dark ? 'the game opens under the eclipse for a save without a home' : 'and in daylight once home is won');
+      await context.close();
+    }),
+  );
   /* ---- a new save ---- */
   {
     const { page, context, errors } = await openGame(browser, url, {
@@ -95,7 +105,7 @@ const arriving = async ({ browser, url }) => {
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked:not([hidden])')].map(e => e.dataset.k));
     const bare = await behind(page);
-    check(bare.calm && bare.portals && !bare.shining && bare.sheet && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
+    check(bare.calm && bare.portals && !bare.shining && bare.sheet && bare.ring && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');

@@ -174,6 +174,7 @@ export class CameraRig {
   /** Seconds the launch takes to bring the lens round behind the ship. */
   swoop = 0.85;
   endT: number;
+  /** How far the view on the menu has swayed to the side, in radians. The launch swoops in from there. */
   titleAng: number;
   /** How far off the launch swoops in from. */
   /** Where the title screen has room for the ship: the middle of it, how far off the lens stands, and half its size in pixels. */
@@ -371,8 +372,9 @@ export class CameraRig {
     if (g.phase === STATE.TITLE) {
       o = 1;
       R = g.stand.room(this.stage, g.H);
-      // the ship is berthed askew, so that it shows its side while the volcano stays behind it. A narrow screen sways less, or it would lose it
-      ang = this.titleAng = BERTH.sway * lerp(0.6, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
+      // the ship is berthed askew, so that it shows its side while the portal stays behind it. A narrow screen sways less, or it would lose it
+      this.titleAng = BERTH.sway * lerp(0.5, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
+      ang = BERTH.look + this.titleAng;
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + rdt / this.swoop);
@@ -1161,6 +1163,7 @@ export class GameManager {
     this.composer.render(); // not draw(), which would hide the empty batches again
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
+    this.world.setEclipse(this.eclipse); // the first menu is already up behind the loading screen, in the light of its save
     this.readying.learn();
   }
 
@@ -1853,7 +1856,7 @@ export class GameManager {
     }
     if (this.audio.ctx) this.audio.shield(0.6, 0.2); // it is heard over and over while looking through the ships
   }
-  /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of the volcano. */
+  /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of a portal. */
   private berth() {
     this.world.calm(true);
     this.dwell();
