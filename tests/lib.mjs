@@ -75,6 +75,20 @@ export const openBrowser = async () => {
   }
 };
 
+/** Two pages load at a time and the others wait their turn. Loading draws in software and takes all a machine has, so five at once ran out of time. */
+let loading = 0;
+const queue = [],
+  turn = async load => {
+    if (loading >= 2) await new Promise(go => queue.push(go));
+    else loading++;
+    try {
+      await load();
+    } finally {
+      if (queue.length) queue.shift()(); // hands its place on
+      else loading--;
+    }
+  };
+
 /** Opens the game and waits until it is ready. With `debug`, `window.game` exists and nothing moves until a test calls
     game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. Runs begin in the canyon
     unless `tunnel` is set. Save 1 is from before ships had to be won, so all can be flown, unless `fresh` is set. `before` runs in
@@ -110,9 +124,11 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
     }, seed);
-  await page.goto(url + (debug ? '#debug' : ''));
-  await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0);
-  if (debug) await page.waitForFunction(() => window.game);
+  await turn(async () => {
+    await page.goto(url + (debug ? '#debug' : ''));
+    await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0);
+    if (debug) await page.waitForFunction(() => window.game);
+  });
   if (debug && !tap) await hangar(page);
   if (desert) await page.evaluate(() => game.fetchDesert());
   return { page, context, errors };
