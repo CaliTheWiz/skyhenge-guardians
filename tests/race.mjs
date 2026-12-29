@@ -389,7 +389,7 @@ export default async ({ browser, url }) => {
           let after = 0; // the best of it: with nobody at the helm it may meet a rock out there
           go(1.5, () => void (after = Math.max(after, k.speed)));
           delete k.damage;
-          out.push({ ship, roll, seen: +seen.toFixed(1), inside: +inside.toFixed(1), thick: +thick.toFixed(2), jump: +jump.toFixed(3), was: Math.round(was), least: Math.round(least), after: Math.round(after), aside: Math.round(y), boost: +(k.boost / k.st.cell).toFixed(2) });
+          out.push({ ship, roll, seen: +seen.toFixed(1), inside: +inside.toFixed(1), thick: +thick.toFixed(2), jump: +jump.toFixed(3), was: Math.round(was), least: Math.round(least), cruise: Math.round(k.st.cruise), after: Math.round(after), aside: Math.round(y), boost: +(k.boost / k.st.cell).toFixed(2) });
         }
         return out;
       });
@@ -398,7 +398,8 @@ export default async ({ browser, url }) => {
         check(q.least < q.was * 0.75 && q.least > q.was * 0.45 && q.after > q.was * 0.9, `it slows the ship, and lets go again (${q.ship})`);
       }
       const rolled = gusts.find(q => q.roll);
-      check(rolled.least > rolled.was * 0.85 && rolled.boost > 0.7, `whoever rolls into it goes through and comes out with boost ${JSON.stringify(rolled)}`);
+      // the roll itself is quicker than flying, by more or less depending on when it comes, so what counts is that it never falls below its usual speed
+      check(rolled.least > Math.min(rolled.was, rolled.cruise) * 0.85 && rolled.boost > 0.7, `whoever rolls into it goes through and comes out with boost ${JSON.stringify(rolled)}`);
 
       // the first shortcut: whichever way a ship is pointed, no column in there holds it
       const held = await page.evaluate(() => {

@@ -120,11 +120,13 @@ import type { BoltPool, SoulPool } from './world';
 
 declare global {
   interface Window {
-    /** Test handle. Only test builds set it. */
+    /** Test handle. Only builds for tests and for trying something out set it. */
     game?: GameManager;
   }
 }
 const DEBUG = import.meta.env.MODE === 'test' && location.hash === '#debug';
+/** For tests that don't look at the picture: it is drawn small, and nothing is drawn ahead of time. See docs/testing.md. */
+const ROUGH = DEBUG && location.search === '?rough';
 /** True while the player is typing, so letters in a callsign never reach the game. */
 const title = (id: string) => id[0].toUpperCase() + id.slice(1);
 const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.type !== 'range';
@@ -1088,6 +1090,7 @@ export class GameManager {
   }
   /** Draws every object once, culling off and hidden parts shown, so no shader compiles or buffer uploads happen mid-flight. */
   warm() {
+    if (ROUGH) return this.readying.learn();
     const culled: THREE.Object3D[] = [],
       hidden: THREE.Object3D[] = [];
     this.scene.traverse(o => {
@@ -1283,7 +1286,7 @@ export class GameManager {
     const w = innerWidth,
       h = innerHeight,
       look = this.look,
-      k = Math.min(window.devicePixelRatio || 1, GRAPHICS.maxPixelRatio) * look.res;
+      k = Math.min(window.devicePixelRatio || 1, GRAPHICS.maxPixelRatio) * look.res * (ROUGH ? 0.25 : 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(k);
@@ -1298,6 +1301,7 @@ export class GameManager {
     this.grade.uniforms.uAsp.value = w / h;
     this.grade.uniforms.uPx.value.set(1 / (w * k), 1 / (h * k));
     this.dirty = true;
+    if (this.hud && this.state === STATE.PAUSED) this.hud.update(); // nothing else moves the crosshair to the new middle while the game waits
     this.rig.uprightFov = w / h < 1.15 ? Math.min(92, (2 * Math.atan(Math.tan(0.44) / (w / h)) * 180) / Math.PI) : 0;
     this.stageTitle();
   }
@@ -5975,7 +5979,7 @@ const boot = async () => {
     bar.style.transform = `scaleX(${0.5 + k * 0.5})`;
   });
   document.body.classList.add('ready');
-  if (DEBUG) window.game = game;
+  if (DEBUG || import.meta.env.MODE === 'preview') window.game = game; // tools/preview.mjs makes the second kind
   // on a real host, keep a copy for offline play from the home screen (the single-file build has no manifest and skips this)
   if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]'))
     navigator.serviceWorker.register('./sw.js').catch(() => {});

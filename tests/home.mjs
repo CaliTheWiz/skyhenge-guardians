@@ -53,7 +53,7 @@ const now = page =>
     kept: Object.fromEntries(['run', 'best', 'ghost-route', 'ship', 'levels'].map(k => [k, localStorage.getItem('skyhenge-' + k)])),
   }));
 
-export default async ({ browser, url }) => {
+const arriving = async ({ browser, url }) => {
   /* ---- behind the start menu ---- */
   for (const [name, w, h, phone] of [['desktop', 1280, 720], ['upright', 390, 844, true], ['sideways', 844, 390, true]]) {
     const { page, context, errors } = await openGame(browser, url, { w, h, phone, before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}') });
@@ -150,7 +150,8 @@ export default async ({ browser, url }) => {
     check(!errors.length, 'no errors' + errors);
     await context.close();
   }
-
+};
+const living = async ({ browser, url }) => {
   /* ---- home ---- */
   const { page, context, errors } = await openGame(browser, url, {
     w: 960,
@@ -780,7 +781,8 @@ export default async ({ browser, url }) => {
   await run(page, 150);
   check((await now(page)).stage === 'canyon', 'and flies through the portal');
   await context.close();
-
+};
+const leaving = async ({ browser, url }) => {
   /* ---- thumbs ---- */
   const phone = await openGame(browser, url, { w: 393, h: 660, phone: true, before: () => localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":["skyhenge"]}') }),
     touch = await fingers(phone.page);
@@ -1109,4 +1111,10 @@ export default async ({ browser, url }) => {
   check((await ships()) === 'dragonfly,needle', 'and Sandhenge only its own: ' + (await ships()));
   check(!last.errors.length, 'no errors ' + last.errors);
   await last.context.close();
+};
+
+/** `home:1/3` is the first of these. */
+export default async game => {
+  const [share, shares] = process.env.SHARE.split('/').map(Number);
+  for (const [i, part] of [arriving, living, leaving].entries()) if (i % shares === share - 1) await part(game);
 };

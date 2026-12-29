@@ -79,6 +79,7 @@ export default async ({ browser, url }) => {
     await run(page, 1);
     await shot(page, `play-over-${hands}`);
     if (hands === HANDS[0]) {
+      const { page, context } = await openGame(browser, url, { w: 480, h: 270, phone: hands !== 'keys', sharp: true });
       const stats = () =>
           page.evaluate(() => {
             game.toTitle();
@@ -102,6 +103,7 @@ export default async ({ browser, url }) => {
       await again(20);
       const last = await stats();
       check(first === last, `20 restarts leave nothing behind: ${first === last ? last : `${first} became ${last}`}`);
+      await context.close();
     }
     check(!errors.length, `${hands}: no errors ${errors.join(' | ')}`);
     await context.close();
