@@ -16,6 +16,8 @@ export interface Entry {
   readonly late?: boolean;
   /** The act of a fight to go on from. */
   readonly act?: number;
+  /** The world as it is once it has been won, with nobody left to fight. A world that has none ignores it. */
+  readonly free?: boolean;
 }
 /** What the summary says of a world. */
 export interface Account {
@@ -28,7 +30,19 @@ export interface Account {
   readonly legs: LegTimes;
   /** How to go on from where the ship was lost, and how the button says so. */
   readonly carry?: { readonly how: Entry; readonly say: string } | null;
+  /** After a win: how to stay on here, and what the button for it says. */
+  readonly stay?: { readonly how: Entry; readonly say: string };
 }
+/** What a world shows between its win and the summary, if it isn't only what has fallen. */
+export interface Outro {
+  /** Seconds until the summary. */
+  readonly long: number;
+  /** Every frame, with the seconds since the win. */
+  run(t: number): void;
+  /** Its own picture: where the lens is and what it looks at. While there is one, the ship stands still and time goes at its usual pace. */
+  readonly lens: ((t: number, eye: THREE.Vector3, at: THREE.Vector3) => void) | null;
+}
+export type Blow = 'shot' | 'bomb' | 'blast' | 'return';
 export interface Land {
   readonly id: LevelId;
   /** A clock counts up on the screen. Without one, `sign` stands in its place. */
@@ -59,8 +73,9 @@ export interface Land {
   /** What the pause screen says of leaving. */
   warning(): string;
   account(won: boolean): Account;
-  /** A shot (`dmg` is what it does), a bomb (`dmg` is 1 for a full hit, more with charges behind it) or an enemy's own shot sent back. True if that was the end of it. */
-  struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return'): boolean;
+  /** A shot (`dmg` is what it does), a bomb (`dmg` is 1 for a full hit, more with charges behind it), one of many small ones out of
+      a bomb (`dmg` as for a shot) or an enemy's own shot sent back. True if that was the end of it. */
+  struck(c: Target, dmg: number, by: Blow): boolean;
 
   /** The hull is gone. Without this, the run is over. */
   down?(): void;
@@ -75,6 +90,7 @@ export interface Land {
   /** An enemy's shot meets the ship. */
   met?(o: PlasmaOrb): void;
   trails?(r: Ribbons): void;
+  readonly outro?: Outro;
 }
 export type Maker = new (game: GameManager) => Land;
 

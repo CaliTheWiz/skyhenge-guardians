@@ -108,20 +108,28 @@ export class Gale {
   }
   reset(open: boolean) {
     this.gone = open ? 1 : 0;
+    this.rise = false;
   }
+  /** It comes up out of a clear sky, and stands there until the way is to open. */
+  gather() {
+    this.gone = 1;
+    this.rise = true;
+  }
+  private rise = false;
   /** `clear` once the way is to open, `under` how much rock there is overhead, `s` how far along the course the lens is, `storm` how near the
-      one behind is. */
-  update(dt: number, clear: boolean, under: number, s: number, storm = 0) {
+      one behind is, `fair` how far all of it has blown over for good. */
+  update(dt: number, clear: boolean, under: number, s: number, storm = 0, fair = 0) {
     this.t += dt;
     // long swells with a few hard gusts on top
     const t = this.t,
       k = 0.32 + 0.2 * Math.sin(t * 0.31) + 0.16 * Math.sin(t * 0.83 + 1) + 0.5 * smooth(0.55, 1, Math.sin(t * 0.47 + 2 * Math.sin(t * 0.13)));
-    GUST.value = damp(GUST.value, clamp(k + 0.7 * storm, 0.05, 1) * (1 - under), 2, dt);
+    GUST.value = damp(GUST.value, clamp(k + 0.7 * storm, 0.05, 1) * (1 - under) * (1 - 0.8 * fair), 2, dt);
     this.blown += dt * (34 + 60 * GUST.value);
     const u = this.grit.material.uniforms;
     u.uBlown.value = this.blown % (BOX[0] * 400);
-    u.uShow.value = 1 - under;
-    this.grit.visible = under < 0.98;
+    u.uShow.value = (1 - under) * (1 - fair);
+    this.grit.visible = u.uShow.value > 0.02;
+    if (this.rise && !clear) this.gone = Math.max(0, this.gone - dt / 1.6);
     if (clear) this.gone = Math.min(1, this.gone + dt / 2.4);
     this.wall.material.uniforms.uGone.value = this.gone;
     this.wall.visible = this.gone < 1 && s > START - 1400 && s < BAR + 300;

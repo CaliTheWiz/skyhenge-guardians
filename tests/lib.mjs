@@ -130,7 +130,7 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
       set: g => {
         game = g;
         Object.defineProperties(g, { sand: { get: () => g.lands.sandhenge ?? null }, fox: { get: () => g.lands.foxwood?.fox ?? null } });
-        g.goSand = (again = g.state !== 'TITLE' && !!g.sand?.on && g.sand.state !== 'roam', late = false) => g.go('sandhenge', { again, late });
+        g.goSand = (again = g.state !== 'TITLE' && !!g.sand?.on && !['roam', 'free'].includes(g.sand.state), late = false, free = false) => g.go('sandhenge', { again, late, free });
         g.intoWood = (act = 0) => g.go('foxwood', { act });
       },
     });
