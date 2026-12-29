@@ -55,7 +55,7 @@ import { BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, r
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
-import { FIRST, Progress, WAY, levelOf } from './progress';
+import { FIRST, Progress, WAY, furthest, levelOf } from './progress';
 import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
@@ -1153,6 +1153,7 @@ export class GameManager {
     this.composer.render(); // not draw(), which would hide the empty batches again
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
+    this.world.setEclipse(this.eclipse); // the first menu is already up behind the loading screen, in the light of its save
     this.readying.learn();
   }
 
@@ -1858,9 +1859,10 @@ export class GameManager {
     this.skiff.pos.y = this.skiff.mark.y = BERTH.y;
     this.skiff.settle();
   }
-  /** The home of the save in use, if it has won one, with the Dragon it set free. */
+  /** The home of the save that has come furthest, if one has won it, with the Dragon it set free. */
   private dwell() {
-    this.home.show(this.progress);
+    const far = furthest();
+    this.home.show(far === saveSlot() ? this.progress : new Progress(far));
     if (!this.home.seen) this.keeper.reset();
     else if (!this.keeper.settled) this.keeper.settle();
     this.world.setEclipse((this.eclipse = this.eclipseTo = +!this.home.seen)); // the Titan still has the sun behind the first menu too

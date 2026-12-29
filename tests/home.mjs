@@ -85,6 +85,27 @@ const arriving = async ({ browser, url }) => {
     check(!errors.length, `${name}: no errors ${errors}`);
     await context.close();
   }
+  /* ---- the menu goes by the save that has come furthest ---- */
+  {
+    const { page, context } = await openGame(browser, url, {
+      before: `localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":[]}');localStorage.setItem('skyhenge-3-levels', '{"all":false,"beaten":["skyhenge","sandhenge"]}');localStorage.setItem('skyhenge-slot', '1')`,
+    });
+    await run(page, 5);
+    const far = await page.evaluate(() => [game.home.seen, game.home.doors.filter(d => d.sheet.open).length, game.progress.home, game.eclipse]);
+    check(far[0] && far[1] === 2 && !far[2] && !far[3], 'with a new save in use the menu still shows how far another has come ' + far);
+    await page.evaluate(() => game.start());
+    await run(page, 5);
+    check(await page.evaluate(() => game.home.doors.slice(1).every(d => !d.sheet.open) && game.eclipse === 1 && !game.keeper.settled), 'and the run in it starts from nothing');
+    await context.close();
+  }
+  /* ---- the light on the very first menu, which only a page that draws everything ahead of time could get wrong ---- */
+  await Promise.all(
+    [[1, '[]'], [0, '["skyhenge"]']].map(async ([dark, beaten]) => {
+      const { page, context } = await openGame(browser, url, { w: 320, h: 180, sharp: true, tap: true, before: `localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":${beaten}}')` });
+      check((await page.evaluate(() => game.world.fog.color.r)) === dark, dark ? 'the game opens under the eclipse for a save without a home' : 'and in daylight once home is won');
+      await context.close();
+    }),
+  );
   /* ---- a new save ---- */
   {
     const { page, context, errors } = await openGame(browser, url, {

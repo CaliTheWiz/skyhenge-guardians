@@ -88,8 +88,8 @@
     because straight on from behind the wings hide the hull.
   - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
     has to see past it to a portal.
-  - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees them all sealed, as its run
-    does, so nothing is said of what is behind them, and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
+  - **It goes by the save that has come furthest** (`furthest` in `src/progress.ts`), not by the one in use, so starting another save never shuts the portals behind the menu. They are open
+    or shut as that save has won them (`Home.show`). Until a save has won its home they are all sealed, as in the run, so nothing is said of what is behind them, and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
   - The Dragon that save set free goes about its day behind the menu, and goes on with it when you fly home from there.
   - The view sways slowly to both sides of the volcano, and less on a narrow screen, where it would leave the picture.
 - **What a won run comes to stands in `#won`**, where messages go, and never with one: whichever comes last takes the place. See [From the run to home](home.md#from-the-run-to-home).
