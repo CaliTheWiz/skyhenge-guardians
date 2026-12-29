@@ -1,6 +1,6 @@
 /* Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys
    and a controller, and that every one of the twenty-one upgrades changes what it says it changes. */
-import { check, controller, hangar, openGame, run, shot } from './lib.mjs';
+import { check, controller, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 /** For each upgrade, how to measure it in a page. Each is run plain and then with all three steps done. */
 const MEASURE = {
@@ -332,8 +332,7 @@ async function runes(browser, url) {
   check((await up()).state === 'PLAYING', 'B leaves');
   await pad(null);
   // the rest of the game still knows it, and a new save does not
-  await page.reload();
-  await page.waitForFunction(() => window.game);
+  await reopen(page);
   check(await page.evaluate(() => game.shop.step('twin') === 3), 'upgrades are there after the page is opened again');
   await page.evaluate(() => game.takeSave(2));
   check(await page.evaluate(() => game.shop.runes === 0 && game.shop.step('twin') === 0), 'another save has its own');

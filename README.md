@@ -74,9 +74,9 @@ npm run preview    # serve the built version
 npm test           # play the game in a real browser and check every screen; needs Chrome
 ```
 
-Every push to `main` builds the game and updates the playable link.
+GitHub runs the tests on every pull request, and again on every push to `main`, which updates the playable link if they pass.
 
-[AGENTS.md](AGENTS.md) has the project's rules, how the tests work, and why the game is the way it is.
+[AGENTS.md](AGENTS.md) has the project's rules. `docs/` says why the game is the way it is, a page for each part of it, and how the tests work.
 
 ## Where things are
 
@@ -85,6 +85,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/config.ts` | Tuning: ships, timers, damage, medals |
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
+| `src/yard.ts` | What every hull is built with |
+| `src/redtail.ts`, `src/starscale.ts`, `src/glasswing.ts` | The skins of the Arrow, the Halo and the Spark |
 | `src/hammer.ts` | The regular Hammer's hull |
 | `src/spark.ts` | The regular Spark's hull |
 | `src/needle.ts` | The Needle's hull and its skin |
@@ -99,10 +101,12 @@ Every push to `main` builds the game and updates the playable link.
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/dragonday.ts` | The day of the freed Sky Dragon at home: what it does, where, and the ways between |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
+| `src/uprush.ts` | How the Sky Dragon leaves through the volcano once it is free |
 | `src/shackles.ts`, `src/serpentfire.ts`, `src/surge.ts` | Its shackles and chains, its fire, and the lava it swims in, leaps out of and throws up in waves |
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
 | `src/follow.ts` | The springs that living things move on |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
+| `src/shots.ts` | What enemies throw: the shapes and the fire on them |
 | `src/titan.ts` | The void, stone and gold that the Void Titan, its enemies and its crystals are made of |
 | `src/heavens.ts` | How the little sun and the black hole look |
 | `src/pickups.ts` | Bomb charges, sealed shells and jars of ether |
@@ -113,6 +117,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/springs.ts` | Where the falls come from: the pools on the islands, and the wells and holes the lava runs out of |
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
+| `src/edges.ts` | Where the map stops, and the clouds that hide it |
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
@@ -123,6 +128,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
 | `src/score.ts`, `src/tracks.ts`, `src/instruments.ts` | The music: what plays it, the tunes written down, and what they are played on |
 | `src/main.ts` | The game loop and HUD |
+| `src/state.ts`, `src/types.ts` | What the game is doing, and the shapes modules share |
 | `src/menu.ts` | The start menu: every page of it |
 | `src/leaderboard.ts` | Best times, for all of Skyhenge, each half of it and Sandhenge |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
@@ -132,6 +138,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
+| `src/carry.ts` | Moves saves from the game's first name to its new one |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
@@ -142,5 +149,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
+| `tools/` | What writes the lettering |
+| `docs/` | Why things are the way they are |
 
 Models, textures, lettering and sound are all generated in code. Scores, skins, best times and the ghost are saved only on the player's own device.

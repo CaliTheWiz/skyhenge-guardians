@@ -1,6 +1,6 @@
 /* The lava tunnel, which is the tutorial: every ship gets through it, however badly it is flown, and a player who does what each
    line says is taught all of it. What comes after is an ordinary run. Then which runs go through it, and what the screen shows. */
-import { check, controller, openGame, run, shot } from './lib.mjs';
+import { check, controller, openGame, reopen, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'],
   FLIGHTS = [
@@ -204,8 +204,7 @@ const past = async (page, name, phone) => {
     await run(page, 5);
     check((await page.evaluate(() => [game.state, localStorage.getItem('skyhenge-tunnel')].join())) === 'TITLE,', 'and goes back there, and changes nothing in the save');
     await page.evaluate(() => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}'));
-    await page.reload();
-    await page.waitForFunction(() => window.game);
+    await reopen(page);
     const again = await controller(page);
     await again();
     await first('home');
@@ -308,8 +307,7 @@ export default async ({ browser, url }) => {
       await page.evaluate(() => { game.pause(); game.start(); for (let i = 0; i < 60; i++) game.tick(1 / 60); });
       check((await shown()) === OUT, `${name}: and so does one started over`);
       if (!phone) {
-        await page.reload();
-        await page.waitForFunction(() => window.game);
+        await reopen(page);
         await free();
         await launch(60);
         check((await shown()) === OUT, 'that is remembered when the page is opened again');

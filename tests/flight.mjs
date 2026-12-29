@@ -455,9 +455,9 @@ export default async ({ browser, url }) => {
           const r = await page.locator(id).boundingBox();
           return [r.x + r.width / 2, r.y + r.height / 2];
         },
-        tap = async at => {
-          await touch('touchStart', [[5, ...at]]);
-          await touch('touchEnd', [[5, ...at]]);
+        tap = async (at, after = null) => {
+          await touch('touchStart', [[5, ...at]], after);
+          await touch('touchEnd', [[5, ...at]], 40);
         },
         away = async () => {
           await page.evaluate(() => game.rig.gaze(2.4, 0.5));
@@ -471,14 +471,14 @@ export default async ({ browser, url }) => {
       check(Math.abs((await facing(page))[0] - off) < 0.05, say('one tap on the right does nothing'));
       await page.waitForTimeout(500);
       await tap(spot);
-      await tap(spot);
+      await tap(spot, 80);
       await run(page, 60);
       let now = await facing(page);
       check(off > 1 && now[0] < 0.05 && !(await read(page)).fire, say(`two quick taps turn the view to the nearest target (${off.toFixed(1)} rad off, then ${now[0].toFixed(2)}) without firing`));
       if (name === 'sideways') await shot(page, 'flight-faced');
       await page.waitForTimeout(500);
       await tap(spot);
-      await tap(spot);
+      await tap(spot, 80);
       await run(page, 60);
       now = await facing(page);
       check(now[1] < 0.05, say('two more taps move on to the next nearest'));
@@ -486,9 +486,9 @@ export default async ({ browser, url }) => {
       await page.waitForTimeout(500);
       off = await away();
       for (let i = 0; i < 2; i++) {
-        await touch('touchStart', [[5, ...spot]]);
-        await touch('touchMove', [[5, spot[0] - 40, spot[1]]]);
-        await touch('touchEnd', [[5, spot[0] - 40, spot[1]]]);
+        await touch('touchStart', [[5, ...spot]], i ? 80 : null);
+        await touch('touchMove', [[5, spot[0] - 40, spot[1]]], 40);
+        await touch('touchEnd', [[5, spot[0] - 40, spot[1]]], 40);
       }
       const slid = await page.evaluate(() => game.face.at === null);
       check(slid, say('two quick slides on the right are aiming, not a double tap'));
@@ -499,11 +499,11 @@ export default async ({ browser, url }) => {
         B = await mid('#btnBoost'),
         tricks = await page.evaluate(() => game.skiff.tricks);
       await tap(F);
-      await tap(F);
+      await tap(F, 80);
       const onFire = await page.evaluate(() => game.face.at === null);
       await page.waitForTimeout(500);
       await tap(B);
-      await tap(B);
+      await tap(B, 80);
       await run(page, 4);
       const onBoost = await page.evaluate(() => game.face.at === null);
       check(onFire && onBoost && (await page.evaluate(() => game.skiff.tricks)) < tricks, say('double taps on FIRE and BOOST stay with those buttons: no turn, and BOOST still does the Space move'));
@@ -511,7 +511,7 @@ export default async ({ browser, url }) => {
       await page.waitForTimeout(500);
       await away();
       await tap(spot);
-      await tap(spot);
+      await tap(spot, 80);
       await run(page, 2);
       await touch('touchStart', [[5, ...F]]);
       await touch('touchMove', [[5, F[0] - 58, F[1]]]);

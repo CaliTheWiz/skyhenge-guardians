@@ -1,5 +1,5 @@
 /* Loads, launches, pauses, restarts and quits with mouse and keyboard, without a single error. */
-import { check, hangar, openGame, run, shot } from './lib.mjs';
+import { check, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 export default async ({ browser, url }) => {
   const { page, context, errors } = await openGame(browser, url, { tap: true }),
@@ -93,8 +93,7 @@ export default async ({ browser, url }) => {
     saves = () => old.page.evaluate(() => ({ time: game.best.time, keys: Object.keys(localStorage).filter(k => /ghost-(4|on)$/.test(k)).length }));
   let kept = await saves();
   check(kept.time === 171.25 && !kept.keys, 'a best time from an older save carries over, and the recording goes');
-  await old.page.reload();
-  await old.page.waitForFunction(() => window.game);
+  await reopen(old.page);
   kept = await saves();
   check(kept.time === 171.25 && !kept.keys, 'and is still there the next time');
   const beat = await old.page.evaluate(() => {
@@ -109,7 +108,13 @@ export default async ({ browser, url }) => {
   // the same build without the test handle: the game's own frame loop has to run
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
-  for (const q of ['#tap', '#loadGame', '.slot', '#launch']) await live.page.click(q, { force: true }); // not a new game, which starts in the tunnel with no clock
+  // By key, because on a slow machine a click can take so long that it counts as holding the ship. Then not a new game, which starts in the
+  // tunnel with no clock. A forced click doesn't wait for the menu to turn its page, so this does
+  await live.page.keyboard.press('Enter');
+  for (const q of ['#loadGame', '.slot', '#launch']) {
+    await live.page.waitForSelector(q);
+    await live.page.click(q, { force: true });
+  }
   await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '3:00.0');
   check(!live.errors.length, 'the clock runs by itself ' + live.errors.join(' | '));
   await live.context.close();

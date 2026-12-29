@@ -62,29 +62,49 @@ const CHROMES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
 ];
+const LAUNCH = {
+  executablePath: CHROMES.find(p => p && fs.existsSync(p)),
+  // the flags draw 3D in software, so this works on machines with no graphics card
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+};
 export const openBrowser = async () => {
-  const { chromium } = await import('playwright'),
-    executablePath = CHROMES.find(p => p && fs.existsSync(p));
+  const { chromium } = await import('playwright');
   try {
-    // the flags draw 3D in software, so this works on machines with no graphics card
-    return await chromium.launch({
-      executablePath,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-    });
+    return await chromium.launch(LAUNCH);
   } catch (e) {
     throw new Error('No browser found for the tests. Install Chrome, or run: npx playwright install chromium\n' + e.message);
   }
 };
 
+/** Two pages load at a time and the others wait their turn. Loading draws in software and takes all a machine has, so five at once ran out of time. */
+let loading = 0;
+/** Milliseconds a page may take to load. Alone it takes 6 s, but beside others that are flying a run it can take over two minutes. */
+const SLOW = 300000;
+const queue = [],
+  turn = async load => {
+    if (loading >= 2) await new Promise(go => queue.push(go));
+    else loading++;
+    try {
+      await load();
+    } finally {
+      if (queue.length) queue.shift()(); // hands its place on
+      else loading--;
+    }
+  };
+
 /** Opens the game and waits until it is ready. With `debug`, `window.game` exists and nothing moves until a test calls
-    game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. Runs begin in the canyon
+    game.tick(). Without it, the game runs exactly as a player gets it. `seed` is where chance starts from, and is the same every time, so
+    that a test which passed goes on passing until something changes. `SEED=5 npm test` starts it elsewhere, to look for rare trouble. Runs begin in the canyon
     unless `tunnel` is set. Save 1 is from before ships had to be won, so all can be flown, unless `fresh` is set. `before` runs in
     the page ahead of the game, to leave saves for it to find. The menu is turned to Save 1's ships, where #launch is, unless
     `tap` is set. `desert` loads Sandhenge at once, which otherwise waits until somebody has a home. */
-export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, tunnel = false, fresh = false, before = null, tap = false, desert = false } = {}) => {
-  const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
+export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = +(process.env.SEED ?? 1), scale = 1, tunnel = false, fresh = false, before = null, tap = false, desert = false } = {}) => {
+  // Every page has a browser to itself. The pages of one browser share what draws for them, and beside two that fly, a third could wait for ever to load.
+  const own = await browser.browserType().launch(LAUNCH),
+    context = await own.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
     page = await context.newPage(),
     errors = [];
+  context.on('close', () => own.close());
   page.setDefaultTimeout(120000);
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
@@ -102,22 +122,30 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
       for (const k of ['skyhenge-tunnel', 'skyhenge-2-tunnel', 'skyhenge-3-tunnel']) localStorage.setItem(k, '1');
     });
   if (before) await page.addInitScript(before);
-  if (seed)
-    await page.addInitScript(s => {
-      Math.random = () => {
-        s = (s + 0x6d2b79f5) | 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    }, seed);
-  await page.goto(url + (debug ? '#debug' : ''));
-  await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0);
-  if (debug) await page.waitForFunction(() => window.game);
+  await page.addInitScript(s => {
+    Math.random = () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }, seed);
+  await turn(async () => {
+    await page.goto(url + (debug ? '#debug' : ''), { timeout: SLOW });
+    // `.on`, because the message is always laid out and only hidden, so its height says nothing
+    await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').classList.contains('on'), null, { timeout: SLOW });
+    if (debug) await page.waitForFunction(() => window.game, null, { timeout: SLOW });
+  });
   if (debug && !tap) await hangar(page);
   if (desert) await page.evaluate(() => game.fetchDesert());
   return { page, context, errors };
 };
+/** Closes the page and opens it again, as a player who comes back later. */
+export const reopen = page =>
+  turn(async () => {
+    await page.reload({ timeout: SLOW });
+    await page.waitForFunction(() => window.game && document.body.classList.contains('ready'), null, { timeout: SLOW });
+  });
 /** Goes to the page where a ship is picked and a run is started, for the save in use. */
 export const hangar = page => page.evaluate(() => (game.state !== 'TITLE' && game.toTitle(), game.menu.hangar()));
 /** Plugs in a make-believe Xbox controller. `set` says what is held down: { b: [button numbers], l: [x, y], r: [x, y] }, with
@@ -157,15 +185,21 @@ export const shot = async (page, name) => {
   await page.screenshot({ path: path.join(SHOTS, name + '.png') });
 };
 /** Sends real touches, any number of fingers. For touchStart and touchMove, [[id, x, y], ...] lists every finger that is down;
-    for touchEnd it lists the ones that lift, and [] lifts them all. */
+    for touchEnd it lists the ones that lift, and [] lifts them all. `after` is how many milliseconds the browser is told have gone
+    by since the last touch: give it for whatever has to be quick, as a busy machine can take half a second over a tap. */
 export const fingers = async page => {
   const cdp = await page.context().newCDPSession(page);
-  return async (type, points) => {
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+  let last = 0;
+  return async (type, points, after = null) => {
+    last = after === null ? Date.now() : last + after;
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })), timestamp: last / 1000 });
     await page.waitForTimeout(40);
   };
 };
+/** How many checks have run, so that a test which looks at nothing can't pass. */
+export const checked = { count: 0 };
 export const check = (ok, text) => {
+  checked.count++;
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${text}`);
   if (!ok) process.exitCode = 1;
 };
