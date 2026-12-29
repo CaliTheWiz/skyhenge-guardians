@@ -266,7 +266,9 @@ export class Sandhenge {
   }
   /** The scorpion is dead. The picture goes to the dry lake, over the crest where one comes in, and there the storm lets go. */
   bloom(k: PlayerSkiff) {
+    const { t, clock, place } = this; // the results still tell how it went
     this.begin(k, false, false, true);
+    Object.assign(this, { t, clock, place });
     this.oasis.set(false);
     this.fair = 0;
     this.gale.reset(true);
