@@ -108,8 +108,10 @@ export default async ({ browser, url }) => {
   // the same build without the test handle: the game's own frame loop has to run
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
-  // not a new game, which starts in the tunnel with no clock. A forced click doesn't wait for a page of the menu to turn, so this does
-  for (const q of ['#tap', '#loadGame', '.slot', '#launch']) {
+  // By key, because on a slow machine a click can take so long that it counts as holding the ship. Then not a new game, which starts in the
+  // tunnel with no clock. A forced click doesn't wait for the menu to turn its page, so this does
+  await live.page.keyboard.press('Enter');
+  for (const q of ['#loadGame', '.slot', '#launch']) {
     await live.page.waitForSelector(q);
     await live.page.click(q, { force: true });
   }
