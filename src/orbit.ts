@@ -118,7 +118,7 @@ export class Orbit {
     let far = this.current.off;
     _w.copy(this.current.at);
     for (const o of this.orbs) {
-      const d = this.over(o, p);
+      const d = this.over(o, p) + Math.max(0, ORBIT.edge - o.reach * 1.2); // a small moon is soon out of sight
       if (d < far) {
         far = d;
         _w.copy(o.at);
@@ -130,7 +130,7 @@ export class Orbit {
       if (off > 0.25 && v.lengthSq() > 25) {
         _s.crossVectors(_f, _w);
         if (_s.lengthSq() < 1e-4) _s.set(0, 1, 0).applyQuaternion(this.tilt);
-        this.turn(_q.setFromAxisAngle(_s.normalize(), ORBIT.bend * smooth(ORBIT.edge, ORBIT.edge + 300, far) * smooth(0.25, 0.8, off) * dt));
+        this.turn(_q.setFromAxisAngle(_s.normalize(), ORBIT.bend * smooth(ORBIT.edge, ORBIT.edge + 200, far) * smooth(0.25, 0.8, off) * dt));
         v.applyQuaternion(_q);
       }
     }

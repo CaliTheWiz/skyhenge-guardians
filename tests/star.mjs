@@ -1,0 +1,138 @@
+/* Starhenge: rides the river, swings round a world and is thrown out of it, with thumbs, with the mouse and keys and with a controller,
+   and checks that nobody is left with nothing to fly to, and that leaving puts everything back. */
+import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
+
+/** How fast somebody who wants to stay on the way round would turn the view now, in radians a second. */
+const want = page =>
+  page.evaluate(() => {
+    const { skiff: s, rig, lands } = game,
+      { pikes, deep } = lands.starhenge,
+      { loop, step } = pikes;
+    let k = 0,
+      best = Infinity;
+    loop.forEach((q, i) => {
+      const d = q.distanceToSquared(s.pos);
+      if (d < best) [best, k] = [d, i];
+    });
+    const a = rig.angles(loop[(k + Math.max(6, Math.round(Math.max(90, s.speed * 0.7) / step))) % loop.length].clone()),
+      way = x => Math.atan2(Math.sin(x), Math.cos(x)),
+      cap = x => Math.max(-1.5, Math.min(1.5, x * 4)),
+      t = (window.seen ??= { fast: 0, swung: 0, flung: 0, off: 0, near: new Set(), t: 0 });
+    if (!t.flung) {
+      const { onFling } = deep.orbit;
+      t.flung = 0;
+      deep.orbit.onFling = e => (t.flung++, onFling(e));
+      t.flung = 1e-9;
+    }
+    t.fast = Math.max(t.fast, s.speed);
+    t.swung = Math.max(t.swung, deep.orbit.swung);
+    t.off = Math.max(t.off, Math.sqrt(best));
+    if (deep.orbit.near) t.near.add(deep.orbit.near.R);
+    return { x: cap(-way(a.yaw - rig.yaw)), y: cap(a.pitch - rig.pitch), on: game.state };
+  });
+const TURN = 2.7,
+  RISE = 1.7,
+  /** How far over the aiming stick has to be for that. */
+  tilt = ({ x, y }) => [
+    [x, TURN],
+    [y, RISE],
+  ].map(([v, most]) => Math.sign(v) * Math.min(1, Math.abs(v) / most) ** (1 / 1.6)),
+  tick = (page, n) =>
+    page.evaluate(n => {
+      for (let i = 0; i < n; i++) {
+        game.pad.poll(1 / 60);
+        if (game.state === 'PLAYING') game.tick(1 / 60);
+      }
+      game.touch.sync();
+    }, n);
+
+const lap = async (page, name, hand, secs = 32) => {
+  await page.evaluate(() => {
+    game.go('starhenge');
+    const s = game.skiff;
+    s.damage = () => false; // how well somebody dodges is not what this is about
+    delete window.seen;
+  });
+  for (let f = 0; f < secs * 60; f += 5) {
+    const w = await want(page);
+    if (w.on !== 'PLAYING') break;
+    await hand(w);
+    await tick(page, 5);
+    if (f === 60 * 9 || f === 60 * 19) {
+      await page.evaluate(() => game.draw());
+      await shot(page, `star-${name.replace(/\W+/g, '-')}-${f / 60}`);
+    }
+  }
+  const r = await page.evaluate(() => ({ ...window.seen, near: [...window.seen.near], flung: Math.round(window.seen.flung), state: game.state, own: game.skiff.st.cruise }));
+  check(r.state === 'PLAYING' && r.near.includes(820) && r.flung >= 1, `${name}: rides to the great world, swings round and is thrown out ${JSON.stringify(r)}`);
+  check(r.fast > r.own * 2.2, `${name}: far faster than the ship goes of itself, ${r.fast.toFixed(0)} against ${r.own}`);
+};
+
+export default async ({ browser, url }) => {
+  const open = async o => {
+    const all = await openGame(browser, url, { seed: 3, ...o });
+    await all.page.evaluate(() => game.fetch('starhenge'));
+    return all;
+  };
+  await Promise.all([
+    ...[
+      ['sideways', 844, 390, 92, 298],
+      ['upright', 390, 844, 84, 712],
+    ].map(async ([name, w, h, x, y]) => {
+      const { page, context, errors } = await open({ w, h, phone: true }),
+        t = await fingers(page);
+      let fire = null;
+      await lap(page, `thumbs ${name}`, async v => {
+        if (!fire) {
+          fire = await page.evaluate(() => {
+            const r = document.getElementById('btnFire').getBoundingClientRect();
+            return [r.x + r.width / 2, r.y + r.height / 2];
+          });
+          await t('touchStart', [[1, x, y]]);
+          await t('touchStart', [[1, x, y], [2, ...fire]]);
+        }
+        const [a, b] = tilt(v);
+        await t('touchMove', [[1, x, y - 56], [2, fire[0] + a * 58, fire[1] - b * 58]]);
+      });
+      check(!errors.length, `no errors ${name} ${errors.slice(0, 2)}`);
+      await context.close();
+    }),
+    (async () => {
+      const { page, context, errors } = await open({ w: 640, h: 360 });
+      let going = false;
+      await lap(page, 'mouse and W', async v => {
+        if (!going) await page.keyboard.down('w');
+        going = true;
+        await page.evaluate(({ x, y }) => {
+        const r = game.rig, was = r.yaw, k = 1e-3;
+        // what one step of the mouse turns, and then as many as it takes
+        r.gaze(k, 0);
+        const one = Math.atan2(Math.sin(was - r.yaw), Math.cos(was - r.yaw)) / k || 1;
+        r.gaze(-k, 0);
+        r.gaze((x * 5) / 60 / one, (y * 5) / 60 / one);
+        }, v);
+      });
+      await page.keyboard.up('w');
+      const pad = await controller(page);
+      await lap(page, 'controller', v => {
+        const [a, b] = tilt(v);
+        return pad({ l: [0, -1], r: [a, -b] });
+      });
+      await pad(null);
+      // away again: the sky, the ship and the lens are as they were
+      const out = await page.evaluate(() => {
+        const land = game.lands.starhenge;
+        game.pad.poll(1 / 60);
+        game.progress.beat('skyhenge', 300);
+        game.goHome();
+        for (let i = 0; i < 30; i++) game.tick(1 / 60);
+        return { on: land.deep.on, seen: land.deep.root.visible, far: game.camera.far, up: game.camera.up.y, tilt: !!game.rig.tilt, stage: game.stage, y: game.skiff.pos.y };
+      });
+      check(!out.on && !out.seen && out.far < 9000 && !out.tilt && out.stage === 'home', 'home is as it was ' + JSON.stringify(out));
+      await run(page, 1);
+      await shot(page, 'star-home-after');
+      check(!errors.length, 'no errors ' + errors.slice(0, 2));
+      await context.close();
+    })(),
+  ]);
+};
