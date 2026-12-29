@@ -41,6 +41,11 @@
   pictures are kept with the run for five days.
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
+- **Chance is the same in every run**, so a test that fails has met something new. `SEED=5 npm test -- home` starts it from somewhere else: worth a few
+  tries after changing anything that chooses its own way. Give `fingers` in `tests/lib.mjs` the milliseconds between touches for whatever has to be quick, since a busy
+  machine is slow to tap.
+- Known and rare: about once in fifty of its days at home, the freed Dragon circles up to 5 m into the rock near x -197, y 70, z -48 (`onward` and `judge`
+  choose its way). It is seen only by whoever is close by.
 - Pictures land in `shots/`. **Look at them.** Tests can't see ugly or confusing.
 - `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
   on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the

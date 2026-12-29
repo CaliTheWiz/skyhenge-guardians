@@ -92,11 +92,12 @@ const queue = [],
   };
 
 /** Opens the game and waits until it is ready. With `debug`, `window.game` exists and nothing moves until a test calls
-    game.tick(). Without it, the game runs exactly as a player gets it. `seed` makes chance repeatable. Runs begin in the canyon
+    game.tick(). Without it, the game runs exactly as a player gets it. `seed` is where chance starts from, and is the same every time, so
+    that a test which passed goes on passing until something changes. `SEED=5 npm test` starts it elsewhere, to look for rare trouble. Runs begin in the canyon
     unless `tunnel` is set. Save 1 is from before ships had to be won, so all can be flown, unless `fresh` is set. `before` runs in
     the page ahead of the game, to leave saves for it to find. The menu is turned to Save 1's ships, where #launch is, unless
     `tap` is set. `desert` loads Sandhenge at once, which otherwise waits until somebody has a home. */
-export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = 0, scale = 1, tunnel = false, fresh = false, before = null, tap = false, desert = false } = {}) => {
+export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = +(process.env.SEED ?? 1), scale = 1, tunnel = false, fresh = false, before = null, tap = false, desert = false } = {}) => {
   const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
     page = await context.newPage(),
     errors = [];
@@ -117,15 +118,14 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
       for (const k of ['skyhenge-tunnel', 'skyhenge-2-tunnel', 'skyhenge-3-tunnel']) localStorage.setItem(k, '1');
     });
   if (before) await page.addInitScript(before);
-  if (seed)
-    await page.addInitScript(s => {
-      Math.random = () => {
-        s = (s + 0x6d2b79f5) | 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    }, seed);
+  await page.addInitScript(s => {
+    Math.random = () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }, seed);
   await turn(async () => {
     await page.goto(url + (debug ? '#debug' : ''), { timeout: SLOW });
     await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0, null, { timeout: SLOW });
