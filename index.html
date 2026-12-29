@@ -74,6 +74,17 @@
       <div id="thrust" class="lever"><i><b>SPEED</b><span>HOVER</span></i></div>
       <div id="calls"></div>
       <div id="toast"></div>
+      <div id="won">
+        <svg id="medal" viewBox="0 0 114 100" aria-hidden="true">
+          <g transform="translate(7 0) skewX(-8)">
+            <path class="o" d="M50 4H83Q96 4 96 17V50A46 46 0 0 1 50 96H17Q4 96 4 83V50A46 46 0 0 1 50 4Z" />
+            <path class="g" d="M50 22L70 29H86L67 38V70H57V52H43V70H33V38L14 29H30Z" />
+          </g>
+          <text class="s" x="50" y="69">S</text>
+        </svg>
+        <b id="wonTime"></b>
+        <p id="wonSay"></p>
+      </div>
       <div id="dash">
         <span id="boostName">Boost</span>
         <div class="bar" id="boost"><i></i></div>
@@ -456,14 +467,6 @@
 
     <section id="summary" class="screen center">
       <div class="card glass">
-        <svg id="medal" viewBox="0 0 100 124" aria-hidden="true">
-          <g transform="translate(7 0) skewX(-8)">
-            <path class="o" d="M50 4H83Q96 4 96 17V50A46 46 0 0 1 50 96H17Q4 96 4 83V50A46 46 0 0 1 50 4Z" />
-            <path class="g" d="M50 22L70 29H86L67 38V70H57V52H43V70H33V38L14 29H30Z" />
-          </g>
-          <text class="s" x="50" y="69">S</text>
-          <text id="medalName" x="50" y="120"></text>
-        </svg>
         <h2 id="sHead"></h2>
         <p class="say" id="sSay"></p>
         <div class="rows" id="sRows"></div>

@@ -13,20 +13,21 @@ import { TIME, beamPathMaterial } from './textures';
 import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
+import { Exodus } from './exodus';
 
 import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate, smoothed, lump, voidMaterial } from './titan';
-import { GeoBatch, M, PropBatch, cyl, loft, spinQuat } from './world';
+import { GeoBatch, M, PropBatch, cyl, loft } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
+import type { Den } from './exodus';
 import type { PlayerSkiff, SentinelSquad } from './entities';
 import type { GameManager } from './main';
-import type { Cue, RigidBit, TitanBeam, TitanCore, TitanNode, TitanPhase } from './types';
+import type { Cue, TitanBeam, TitanCore, TitanNode, TitanPhase } from './types';
 
 const _v1 = new THREE.Vector3(),
   _v2 = new THREE.Vector3(),
   _v3 = new THREE.Vector3(),
-  _m1 = new THREE.Matrix4(),
-  _c1 = new THREE.Color();
+  _m1 = new THREE.Matrix4();
 const oct = () => new THREE.OctahedronGeometry(1, 0);
 type Spot = readonly [x: number, y: number, z: number];
 /** Over the crater: where it rises, and where it makes its last stand. */
@@ -132,8 +133,8 @@ export class VoidTitan {
   pads: Prop[];
   hands: TitanHand[];
   robe: THREE.Mesh;
-  /** What falls whole when it dies: its head, then its hands. */
-  relics: { g: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3 }[];
+  /** What stays whole when it shatters: its head, then its hands. */
+  private readonly whole: THREE.Object3D[];
   robeU: ReturnType<typeof cloak>['u'];
   /** The way it faces, how wide its jaw hangs, and how hard it is roaring. */
   private yaw = 0;
@@ -147,8 +148,13 @@ export class VoidTitan {
   core: TitanCore;
   targets: (TitanNode | TitanCore)[];
   beams: TitanBeam[];
-  wreck: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-  bits: (RigidBit & { on: boolean; k: number })[];
+  /** All of it once it is beaten, on its way into the sealed rings (`dens`, which home.ts hands over). */
+  readonly exodus: Exodus;
+  dens: readonly Den[] = [];
+  /** Not all of it is in yet. */
+  get fleeing() {
+    return this.phase === 'dying' && this.exodus.busy;
+  }
   t = 0;
   stagger = 0;
   open = 0;
@@ -159,7 +165,6 @@ export class VoidTitan {
   shotN = 0;
   shotT = 0;
   beamCd = 0;
-  booms = 0;
   cue!: Cue | null;
   charge = 0;
   readonly lances: Lance[];
@@ -425,7 +430,7 @@ export class VoidTitan {
         };
       });
     }
-    this.relics = [this.head, ...this.hands.map(d => d.g)].map(g => ({ g, v: new THREE.Vector3(), w: new THREE.Vector3() }));
+    this.whole = [this.head, ...this.hands.map(d => d.g)];
     // the cloak it tore out of the void
     const { mesh: robe, u: robeU } = cloak();
     this.robe = robe;
@@ -551,24 +556,7 @@ export class VoidTitan {
     const db = new GeoBatch(rng, 0.14);
     db.patina = true;
     for (const y of [0, Math.PI]) plate(db, [[-0.5, -0.3], [-0.2, -0.5], [0.34, -0.42], [0.5, 0.05], [0.28, 0.5], [-0.34, 0.42]], M(0, 0, 0, 0, y), { deep: 0.4, rim: 0.12, colour: 0xffffff });
-    this.wreck = new THREE.InstancedMesh(
-      carveGeometry(db.build(), 0.08),
-      patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, null, 'prop'),
-      this.plates.length,
-    );
-    this.wreck.castShadow = true;
-    this.wreck.frustumCulled = false;
-    this.wreck.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < this.plates.length; i++) this.wreck.setColorAt(i, _c1.setHex(i % 3 ? 0x2c2148 : 0x4a3a72));
-    scene.add(this.wreck);
-    this.bits = this.plates.map(() => ({
-      p: new THREE.Vector3(),
-      q: new THREE.Quaternion(),
-      v: new THREE.Vector3(),
-      w: new THREE.Vector3(),
-      on: false,
-      k: 1,
-    }));
+    this.exodus = new Exodus(scene, fx, audio, carveGeometry(db.build(), 0.08), patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, null, 'prop'), this.plates.length, this.whole);
     this.reset();
   }
   /** One door of its chest, hinged at x = 0 and reaching out along +x. Six of them close over the heart. */
@@ -611,12 +599,14 @@ export class VoidTitan {
     this.was.set(...ALTAR);
     this.robe.visible = false;
     this.robeU.uLoose.value = 0;
-    for (const r of this.relics) {
-      this.root.add(r.g);
-      r.g.scale.setScalar(1);
+    this.exodus.end();
+    for (const g of this.whole) {
+      this.root.add(g);
+      g.scale.setScalar(1);
+      g.visible = true;
     }
     this.t = this.stagger = this.open = this.fury = this.spread = this.volley = 0;
-    this.shotN = this.shotT = this.beamCd = this.booms = this.lanceT = 0;
+    this.shotN = this.shotT = this.beamCd = this.lanceT = 0;
     this.hush();
     this.root.visible = false;
     this.shield.hide();
@@ -636,10 +626,6 @@ export class VoidTitan {
       l.state = 'idle';
       l.mesh.visible = false;
     }
-    for (const b of this.bits) b.on = false;
-    this.wreck.instanceMatrix.array.fill(0);
-    this.wreck.instanceMatrix.needsUpdate = true;
-    this.wreck.visible = false;
     for (const r of this.rings) r.a[0] = r.a[1] = r.a[2] = 0;
     this.bearing = null;
   }
@@ -723,7 +709,6 @@ export class VoidTitan {
   die() {
     this.phase = 'dying';
     this.t = 0;
-    this.booms = 0;
     this.core.alive = false;
     this.hush();
     for (const l of this.lances) l.mesh.visible = false;
@@ -731,75 +716,17 @@ export class VoidTitan {
       b.state = 'idle';
       b.beam.visible = b.path.visible = false;
     }
+    for (const n of this.nodes) {
+      n.alive = n.up = n.g.visible = n.tether.visible = false;
+      n.shield.hide();
+    }
     this.root.updateMatrixWorld(true);
-    this.wreck.visible = true;
-    const h = this.home;
-    // its head and hands come down whole
-    this.relics.forEach((r, i) => {
-      this.scene.attach(r.g);
-      r.v.set(i ? (i > 1 ? 1 : -1) * 13 : 0, i ? 9 : 17, 5).applyAxisAngle(_v2.set(0, 1, 0), this.yaw);
-      r.w.set(rand(0.4, 1.1), rand(-0.6, 0.6), i ? rand(-1.6, 1.6) : 0.5);
-    });
+    for (const g of this.whole) this.scene.attach(g);
     this.gazeM.color.setRGB(0.05, 0.03, 0.06);
-    this.plates.forEach((pl, i) => {
-      const b = this.bits[i];
-      _m1.multiplyMatrices(pl.ring.matrixWorld, pl.m).decompose(b.p, b.q, _v3);
-      b.k = _v3.x;
-      _v1.copy(b.p).sub(h);
-      const L = _v1.length() || 1;
-      _v1.multiplyScalar(1 / L);
-      b.v.copy(_v1).multiplyScalar(rand(18, 52));
-      b.v.y += rand(4, 18);
-      b.w.set(rand(-5, 5), rand(-5, 5), rand(-5, 5));
-      b.on = true;
-    });
+    this.exodus.begin(this.home, this.plates.map(({ ring, m, s }) => new THREE.Matrix4().multiplyMatrices(ring.matrixWorld, m).scale(s)), this.dens);
+    this.exodus.flare();
     this.root.visible = false;
     this.howl = 0;
-    for (let i = 0; i < 90; i++) {
-      const a = rand(TAU),
-        u = rand(-1, 1),
-        q = Math.sqrt(1 - u * u),
-        v = rand(14, 56);
-      this.fx.shard(
-        h.x + Math.cos(a) * q * 4,
-        h.y + u * 4,
-        h.z + Math.sin(a) * q * 4,
-        Math.cos(a) * q * v,
-        u * v + 9,
-        Math.sin(a) * q * v,
-        rand(2, 3.4),
-        rand(0.7, 2.3),
-        i % 3 ? 0.2 : 1.6,
-        i % 3 ? 0.12 : 0.2,
-        i % 3 ? 0.34 : 0.7,
-      );
-    }
-    for (let i = 0; i < 260; i++) {
-      const a = rand(TAU),
-        u = rand(-1, 1),
-        q = Math.sqrt(1 - u * u),
-        v = rand(20, 95),
-        g = Math.random() < 0.5;
-      this.fx.spark(
-        h.x,
-        h.y,
-        h.z,
-        Math.cos(a) * q * v,
-        u * v,
-        Math.sin(a) * q * v,
-        rand(0.8, 2),
-        rand(0.12, 0.34),
-        g ? 3 : 2.6,
-        g ? 1.7 : 0.5,
-        g ? 0.7 : 1.4,
-        9,
-        1.1,
-      );
-    }
-    this.fx.shock(h.x, h.y, h.z, 75, 1.3, 1.2, 0.62, 0.8, false);
-    this.fx.shock(h.x, h.y, h.z, 100, 1.9, 1.1, 0.7, 0.42);
-    this.fx.flash(h.x, h.y, h.z, 30, 0.1, 1.6, 1.1, 1.2);
-    this.fx.light(h.x, h.y, h.z, 0xffb0d0, 900, 0.5);
   }
 
   update(dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
@@ -811,19 +738,13 @@ export class VoidTitan {
     this.core.hit = damp(this.core.hit, 0, 9, dt);
     this.stagger = Math.max(0, this.stagger - dt);
     if (this.phase === 'dying') {
-      this.debris(dt);
-      // nothing is left to wear the armour: the cloak lifts off, opens out and burns away as the light comes back
-      const l = clamp(this.t / 3.6, 0, 1);
+      // nothing is left to wear the armour: the cloak is torn off with the rest of the void
+      this.exodus.update(dt);
+      const l = clamp(this.t / 0.9, 0, 1);
       this.robeU.uLoose.value = l;
-      this.robeU.uFlow.value += dt * 2;
+      this.robeU.uFlow.value += dt * 5;
       if (l >= 1) this.robe.visible = false;
-      if (this.booms < 14 && this.t > this.booms * 0.085) {
-        this.booms++;
-        const a = rand(TAU),
-          u = rand(-1, 1),
-          R = rand(4, 15);
-        this.fx.blast(h.x + Math.cos(a) * R, h.y + u * 10, h.z + Math.sin(a) * R, 0, 0, true);
-      }
+      if (!this.exodus.on) this.reset();
       return;
     }
     // arrival: rings spiral in from above over the same three seconds as the eclipse
@@ -1432,38 +1353,5 @@ export class VoidTitan {
         b.beam.visible = b.path.visible = false;
       }
     }
-  }
-  debris(dt: number) {
-    for (const r of this.relics) {
-      const p = r.g.position;
-      if (p.y < CFG.lavaY - 30) continue;
-      r.v.y -= 16 * dt;
-      p.addScaledVector(r.v, dt);
-      spinQuat(r.g.quaternion, r.w.x, r.w.y, r.w.z, dt);
-      const g = this.world.ground(p.x, p.z, p.y + 1) + 4;
-      if (p.y < g && p.y > g - 9) {
-        p.y = g;
-        r.v.set(r.v.x * 0.5, r.v.y < -5 ? -r.v.y * 0.22 : 0, r.v.z * 0.5);
-        r.w.multiplyScalar(0.4);
-      }
-    }
-    const a = this.wreck.instanceMatrix.array;
-    for (let i = 0; i < this.bits.length; i++) {
-      const b = this.bits[i];
-      if (!b.on) continue;
-      b.v.y -= 20 * dt;
-      b.p.addScaledVector(b.v, dt);
-      spinQuat(b.q, b.w.x, b.w.y, b.w.z, dt);
-      const g = this.world.ground(b.p.x, b.p.z, b.p.y + 1);
-      if (b.p.y < g + 0.9 && b.p.y > g - 5) {
-        b.p.y = g + 0.9;
-        b.v.y = Math.abs(b.v.y) > 3 ? -b.v.y * 0.3 : 0;
-        b.v.x *= 0.7;
-        b.v.z *= 0.7;
-        b.w.multiplyScalar(0.6);
-      } else if (b.p.y < CFG.lavaY - 16) b.on = false;
-      _m1.compose(b.p, b.q, _v3.copy(this.plates[i].s).multiplyScalar(b.k)).toArray(a, i * 16);
-    }
-    this.wreck.instanceMatrix.needsUpdate = true;
   }
 }

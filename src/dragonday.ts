@@ -67,6 +67,10 @@ export class DragonDay {
     this.hour = 0;
     this.now = DAY[0]!;
     this.last = null;
+    this.learn();
+  }
+  /** Has it look round again for all that stands on the islands. */
+  learn() {
     this.tall.length = 0;
   }
   /** The way it goes from there. */

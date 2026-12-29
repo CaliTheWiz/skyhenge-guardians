@@ -14,8 +14,8 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   fly, and however short it is, a film is a wait. The game opens with the ship being woken instead, a few seconds long and in the player's hands at
   the end of them (see [The waking](runs.md#the-waking)).
 - **The tutorial tells no story in words.** Its lines teach, and only that; a new player has enough to read. The place tells the
-  story instead: the empty cradles, the Dragon chained above the vault, the shaking mountain, and the Dragon again where the canyon opens.
-- The ending is one line and adds nothing else.
+  story instead: the empty cradles, the shaking mountain, and the Dragon in its chains where the canyon opens.
+- **A won run ends without a word.** The place changes round you, and that is the ending. The lines over it are the time, the score and the skin.
 - **Outside the tutorial, players work things out for themselves.** Finding out is part of the game, and a game that explains every step
   leaves nothing to find. So no message says how to dodge an attack, what a boss does next, what a thing is for, or that a secret was found. Make it
   show instead: a sign before the blow, a crystal that lights up when it can be hurt, a vent that blows open.

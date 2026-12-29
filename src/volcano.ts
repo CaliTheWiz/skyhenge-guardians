@@ -12,6 +12,7 @@ import { Leaves } from './leaves';
 import { OBSIDIAN, patinaMaterial } from './patina';
 import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
 import type { Peak } from './peak';
+import type { Turn } from './dawn';
 import { lavaSprings, pool } from './springs';
 import { GL_NOISE, SURFACE, TIME, billowMaterial } from './textures';
 import type { Plume } from './elements';
@@ -25,7 +26,10 @@ import type { Collider, ScenerySlot, ShaderPatch } from './types';
 
 const _n = new THREE.Vector3(),
   _u = new THREE.Vector3(),
-  _v = new THREE.Vector3();
+  _v = new THREE.Vector3(),
+  _w = new THREE.Matrix4(),
+  _x = new THREE.Matrix4(),
+  _y = new THREE.Matrix4();
 /** How awake the mountain is: 0 asleep, 1 erupting. Its rivers and cracks glow by it. */
 const FIRE = { value: 1 };
 /** How long the fire takes from the door to the crater. */
@@ -145,7 +149,7 @@ export class Volcano {
   /** Steam from behind the rim and off the shoulders, for whoever draws the rest of the steam. */
   readonly steam: Plume[] = [];
   /** The hanging rocks, which are not there at home: how they are drawn, and what a ship would hit. */
-  private readonly loose: { seen: THREE.Object3D[]; hits: { c: Collider; top: number }[] } = { seen: [], hits: [] };
+  private readonly loose: { seen: THREE.InstancedMesh[]; hits: { c: Collider; top: number }[] } = { seen: [], hits: [] };
   /** Called as each goes. */
   onBlow: (v: Vent) => void = () => {};
   /** The rising air over the crater goes this high. The Titan sits on it. */
@@ -656,6 +660,44 @@ export class Volcano {
   thin(on: boolean) {
     for (const m of this.loose.seen) m.visible = !on;
     for (const { c, top } of this.loose.hits) c.top = on ? -1e4 : top;
+  }
+  /** Lets go of them: each falls away into the clouds when its turn comes. A ship can't hit them from the first moment on. */
+  drop(): Turn[] {
+    for (const { c } of this.loose.hits) c.top = -1e4;
+    return this.loose.seen.flatMap(m => {
+      const from = m.instanceMatrix.array.slice();
+      let left = m.count;
+      return Array.from({ length: m.count }, (_, i): Turn => {
+        const at = i * 16,
+          to = m.instanceMatrix.array,
+          turn = rand(-1.4, 1.4),
+          own = _w.fromArray(from, at).clone();
+        return {
+          x: from[at + 12],
+          z: from[at + 14],
+          long: rand(1.8, 2.8),
+          go(k) {
+            m.frustumCulled = false; // they leave the patch that is looked for
+            if (k < 1) {
+              const fall = Math.max(0, k * 1.12 - 0.12), // it hangs on for a moment
+                small = Math.max(0.001, 1 - smooth(0.72, 1, k));
+              _x.makeRotationX(turn * fall * 2).multiply(_y.makeScale(small, small, small));
+              _x.premultiply(_y.copy(own).setPosition(0, 0, 0)).setPosition(from[at + 12], from[at + 13] - 150 * fall * fall, from[at + 14]);
+              _x.toArray(to, at);
+            } else {
+              to.fill(0, at, at + 16);
+              if (!--left) {
+                // all of them are down: they are put back where they hung, out of sight, for the next run
+                to.set(from);
+                m.visible = false;
+                m.frustumCulled = true;
+              }
+            }
+            m.instanceMatrix.needsUpdate = true;
+          },
+        };
+      });
+    });
   }
   /** Stops it, or opens it all the way, at once. `top`: how high its air rises. */
   set(open: boolean, top: number = DRAFT.top) {

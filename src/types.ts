@@ -421,6 +421,8 @@ export interface Hoop {
   readonly nx: number;
   readonly nz: number;
   readonly size: number;
+  /** The void fills it from stone to stone, and nothing gets through. */
+  shut?: boolean;
 }
 export interface EnergyRing {
   readonly x: number;
@@ -467,13 +469,6 @@ export interface Waterfall {
   readonly drop: number;
   /** The pool it runs out of. */
   readonly pool?: Pool;
-}
-/** A tumbling block. */
-export interface RigidBit {
-  readonly p: THREE.Vector3;
-  readonly q: THREE.Quaternion;
-  readonly v: THREE.Vector3;
-  readonly w: THREE.Vector3;
 }
 
 /* ---------- things you can shoot ---------- */
