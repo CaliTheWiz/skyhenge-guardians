@@ -1537,7 +1537,6 @@ export class SkyDragon {
         if (T <= dt) {
           this.surge.swim(this.went, s, run);
           if (this.plan[0] === 'leap' && !this.settled && live) {
-            game.dragonTip('leap');
             this.audio.rush(this.trip);
           }
         }
@@ -1597,7 +1596,6 @@ export class SkyDragon {
         if (lava) {
           if (c.left < 176) {
             this.to('dive');
-            if (this.phase === 'fight' && live) game.warnLeap();
           }
         } else if (s.kind === 'air') {
           // it never stops, and the rest of its day goes on from there
@@ -1682,7 +1680,6 @@ export class SkyDragon {
           this.surge.burst(p.x + k.v.x * 0.12, p.z + k.v.z * 0.12, 0.9, false);
           this.jolt(p, 1, game);
           this.audio.boom(p.x, p.z);
-          if (!this.bit) game.dragonStuck();
         }
         break;
       }
@@ -2342,7 +2339,6 @@ export class SkyDragon {
       let m = this.plan.shift();
       if (!m) {
         this.winded = 3 - rage * 0.4;
-        game.dragonWinded();
         return;
       }
       // no room to lunge: rock stands between you
@@ -2360,7 +2356,6 @@ export class SkyDragon {
       this.move = m;
       this.moveT = 0;
       this.shots = 0;
-      game.dragonTip(m);
       if (m === 'breath') this.audio.inhale(1.7);
       if (m === 'lunge') this.audio.shriek();
       if (m === 'storm' || m === 'wave') this.audio.roar();

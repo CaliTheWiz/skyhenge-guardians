@@ -78,7 +78,6 @@ export class Hold {
   private readonly breath: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   /** Whether the race is over and all this has begun. */
   on = false;
-  private told = new Set<Kind>();
   private hitT = 0;
 
   constructor(
@@ -432,7 +431,6 @@ export class Hold {
   /* ---------- coming and going ---------- */
   reset() {
     this.on = false;
-    this.told.clear();
     this.thick = 1;
     this.roses.forEach((r, i) => {
       r.hp = ROSES[i].hp;
@@ -509,7 +507,6 @@ export class Hold {
     if (!game) return;
     fill(game.skiff, 0.35);
     game.rig.shake(0.18);
-    if (o.kind === 'cobra' && o.home.guards.every(q => q.dead >= 0)) game.hud.toast('The storm is down. *Break the crystal*');
   }
   private break(r: Rose, game: GameManager) {
     const p = r.mark.pos,
@@ -564,12 +561,6 @@ export class Hold {
         c.setRGB(...REGALIA.pink).multiplyScalar(beat + m.hit * 1.8);
         r.root.children[0].scale.setScalar(1 + m.hit * 0.03 + 0.012 * Math.sin(TIME.value * 2.2 + i));
         m.alive = over && !(i === 2 && r.guards.some(o => o.dead < 0));
-        if (over && far < STIR + 40 && !this.told.has(ROSES[i].kind)) {
-          this.told.add(ROSES[i].kind);
-          game.hud.toast(
-            { scorpion: '*Break the void crystal.* Scorpions throw hot glass, so keep moving', scarab: 'Scarabs shield this one. *Shoot them when their shells open*', cobra: 'Cobras hold up the storm. *Shoot all three*' }[ROSES[i].kind],
-          );
-        }
       }
       for (const o of r.guards) if (o.dead < 0) this.keep(o, dt, game, over && far < STIR);
     });
