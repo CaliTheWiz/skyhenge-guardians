@@ -138,7 +138,7 @@ export class GeoBatch {
   /** Rounds the outline as well as the light: how far an edge must bow out to be split, as a part of its length, or 0 to leave
       the outline alone. Not for ground, which has to stay where ships and shots expect it. */
   round = 0;
-  /** Which surface of hulls.ts what is added from now on wears, for meshes drawn with one, or -1 for none. Gold wears its own. */
+  /** Which surface of hulls.ts what is added from now on wears, for meshes drawn with one, or -1 for none. Gold wears `gilt`. */
   hide = -1;
   private readonly hides: number[] = [];
   /** Lays the pattern along the ship on its flanks as well as on its back. */
@@ -3220,6 +3220,7 @@ export class VFXPool {
     }
     for (let i = 0; i < 8; i++)
       this.puff(x, y, z, rand(-14, 14), rand(-3, 9), rand(-14, 14), rand(0.5, 1.1), rand(0.7, 1.6), 0.42, 0.26, 0.3);
+    for (let i = 0; i < 5; i++) this.fire.add(x + rand(-1, 1), y + rand(-1, 1), z + rand(-1, 1), rand(-9, 9) + vx, rand(0, 10), rand(-9, 9) + vz, rand(0.4, 0.75), 0.7, rand(1.8, 3.2), 0.95);
     if (quiet) return;
     this.shock(x, y, z, 10, 0.34, 3, 1.4, 0.5, false);
     this.shock(x, y - 1, z, 15, 0.45, 2.2, 0.8, 0.3);

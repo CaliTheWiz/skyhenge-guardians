@@ -773,66 +773,6 @@ export const sightlineMaterial = () =>
       }
     `,
   });
-/** The Titan's sweeping beam, its falling lances and the tethers to its anchors: a tear in the air with the void showing through,
-    burning violet and pink along both edges, and a thread of white light down the middle. uHot 0 is a dashed warning, 1 is the
-    tear wide open. It covers what is behind it instead of only adding light, or the glow would wash out the whole picture. */
-export const beamMaterial = () =>
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.FrontSide,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uTime: TIME, uHot: { value: 0 }, uA: { value: 1 }, uL: { value: 1 } },
-    vertexShader: `
-      varying vec3 vP,vN,vV;
-      void main(){
-        vP=position;
-        vec4 m=modelViewMatrix*vec4(position,1.);
-        vN=normalMatrix*vec3(position.xy,0.);
-        // seen square on to its length, wherever you look from, or a wide one near you shows its middle as a blob
-        vec3 w=normalize((modelViewMatrix*vec4(0.,0.,1.,0.)).xyz);
-        vV=-m.xyz+w*dot(m.xyz,w);
-        gl_Position=projectionMatrix*m;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime,uHot,uA,uL;
-      varying vec3 vP,vN,vV;
-      float hash(vec2 p){ p=fract(p*vec2(.3183,.3679)+.1); p*=17.; return fract(p.x*p.y*(p.x+p.y)); }
-      float vn(vec2 x){
-        vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
-      }
-      void main(){
-        vec3 v=normalize(vV);
-        float f=abs(dot(normalize(vN),v));
-        float z=vP.z*uL;
-        // the warning: a dashed thread
-        float dash=.35+.65*step(.5,fract(z*.13-uTime*2.2));
-        vec4 thin=vec4(vec3(1.5,.16,.42)*dash*f*.75,dash*f*.3);
-        // how far across it this is, 0 in the middle and 1 at the edge
-        float r=sqrt(max(0.,1.-f*f));
-        vec2 q=vP.xy*1.7+vec2(z*.21-uTime*8.,z*.09-uTime*3.);
-        float n=vn(q)*.6+vn(q*2.6+4.)*.4;
-        float edge=1.-smoothstep(.7,.98,r+n*.34);
-        float burn=smoothstep(.36,.78,r+n*.3)*edge;
-        // two strands wound round it, running outward
-        float a=atan(vP.y,vP.x), wind=abs(sin(a+z*.32-uTime*17.));
-        float strand=smoothstep(.13,.02,wind)*edge;
-        float white=smoothstep(.2,.02,r-.05*sin(z*.7-uTime*40.));
-        vec2 g=vec2(a*2.6,z*.55-uTime*5.), c=floor(g);
-        float star=step(.72,hash(c))*smoothstep(.3,.05,length(fract(g)-.5));
-        vec3 col=vec3(.03,.008,.07)+vec3(.8,.7,1.5)*star;
-        col=mix(col,mix(vec3(1.7,.12,.55),vec3(.75,.2,2.),n),burn);
-        col+=vec3(1.7,.45,1.1)*strand*.7+vec3(1.5,1.1,1.5)*white;
-        float solid=edge*max(max(.78,burn*.9),white);
-        vec4 full=vec4(col*edge,solid);
-        gl_FragColor=mix(thin,full,smoothstep(0.,.6,uHot))*uA;
-      }
-    `,
-  });
 /** Ground path the beam will follow: chevrons first, then a burn that chases uHead. */
 export const beamPathMaterial = () =>
   new THREE.ShaderMaterial({

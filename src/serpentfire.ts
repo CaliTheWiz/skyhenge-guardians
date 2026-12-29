@@ -8,12 +8,12 @@
      Drops  lumps of lava on their way up and down
    All of it is laid over the picture so that it darkens a little as well as glowing, and thins out close to the lens, so
    the fight always shows through. */
-import * as THREE from "three";
-import { CFG, TAU, clamp, rand } from "./config";
-import { FUME, FUMES } from "./fumes";
-import { TIME } from "./textures";
-import { PropBatch } from "./world";
-import type { Prop } from "./world";
+import * as THREE from 'three';
+import { CFG, TAU, clamp, rand } from './config';
+import { FUME, FUMES } from './fumes';
+import { TIME } from './textures';
+import { PropBatch } from './world';
+import type { Prop } from './world';
 
 const LAID = {
   transparent: true,
@@ -43,19 +43,12 @@ export class Jet {
       pos = new Float32Array(p.count * 2 * 4),
       index: number[] = [];
     for (let s = 0; s < 2; s++) {
-      for (let i = 0; i < p.count; i++)
-        pos.set(
-          [p.getX(i), p.getZ(i), p.getY(i) + 0.5, s],
-          (s * p.count + i) * 4,
-        );
+      for (let i = 0; i < p.count; i++) pos.set([p.getX(i), p.getZ(i), p.getY(i) + 0.5, s], (s * p.count + i) * 4);
       for (const i of g.index!.array) index.push(i + s * p.count);
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute(
-      "position",
-      new THREE.BufferAttribute(new Float32Array(p.count * 2 * 3), 3),
-    );
-    geo.setAttribute("aAt", new THREE.BufferAttribute(pos, 4));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p.count * 2 * 3), 3));
+    geo.setAttribute('aAt', new THREE.BufferAttribute(pos, 4));
     geo.setIndex(index);
     this.dirs = Array.from({ length: NODES }, () => new THREE.Vector3(0, 0, 1));
     this.mat = new THREE.ShaderMaterial({
@@ -111,9 +104,9 @@ export class Jet {
           float n=fume(q)*.6+fume(q*2.7+3.)*.4;
           float ends=smoothstep(uSpan.x-.1,uSpan.x+7.,d+n*5.)*smoothstep(uSpan.y,uSpan.y-14.,d+n*9.);
           float core=step(.5,vAt.w);
-          float torn=mix(.42+along*.5,.34+along*.34,uSky);
-          float body=smoothstep(.02,.36,face-n*torn+.26*core)*ends;
-          float heat=clamp(body*(.35+.75*face)*(1.2-along*.75+core*.35-n*mix(.85,.4,uSky)),0.,1.4);
+          float torn=mix(.62+along*.55,.42+along*.4,uSky);
+          float body=smoothstep(.02,.36,face-n*torn+.1+.26*core)*ends;
+          float heat=clamp(body*(.35+.75*face)*(1.42-along*.75+core*.35-n*mix(1.5,.8,uSky))+body*thread(q*.9+2.)*.22,0.,1.4);
           vec3 fire=mix(vec3(.14,.02,.02),vec3(.95,.1,.01),smoothstep(.05,.3,heat));
           fire=mix(fire,vec3(1.8,.52,.04),smoothstep(.26,.55,heat));
           fire=mix(fire,vec3(2.1,1.5,.6),smoothstep(.6,1.1,heat));
@@ -130,13 +123,7 @@ export class Jet {
     scene.add(this.mesh);
   }
   /** Lets go from the mouth along `d`. `wide` is how much it opens for each metre. */
-  start(
-    d: THREE.Vector3,
-    reach: number,
-    pace: number,
-    wide: number,
-    sky: boolean,
-  ) {
+  start(d: THREE.Vector3, reach: number, pace: number, wide: number, sky: boolean) {
     for (const q of this.dirs) q.copy(d);
     this.to = this.from = 0;
     this.on = true;
@@ -167,12 +154,10 @@ export class Jet {
     if (this.on) {
       // each stretch keeps the way it left, so the stream bends behind a swinging head
       const k = 1 - Math.exp((-dt * this.pace * (NODES - 1)) / this.reach);
-      for (let i = NODES - 1; i > 0; i--)
-        this.dirs[i].lerp(this.dirs[i - 1], k);
+      for (let i = NODES - 1; i > 0; i--) this.dirs[i].lerp(this.dirs[i - 1], k);
       this.dirs[0].copy(d);
       this.mat.uniforms.uMouth.value.copy(mouth);
-    } else if ((this.from += dt * this.pace) >= this.reach)
-      this.mesh.visible = false;
+    } else if ((this.from += dt * this.pace) >= this.reach) this.mesh.visible = false;
     this.mat.uniforms.uSpan.value.setX(this.from).setY(this.to);
   }
 }
@@ -220,8 +205,7 @@ export class Tails {
   constructor(scene: THREE.Scene, n: number, fall: number) {
     const g = new THREE.CylinderGeometry(1, 1, 1, 14, 18, true),
       p = g.attributes.position;
-    for (let i = 0; i < p.count; i++)
-      p.setXYZ(i, p.getX(i), p.getZ(i), p.getY(i) + 0.5); // round it, round it, and along it from nose to tail
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), p.getZ(i), p.getY(i) + 0.5); // round it, round it, and along it from nose to tail
     const batch = new PropBatch(
       scene,
       g,
@@ -271,7 +255,7 @@ export class Tails {
             vec2 q=vec2(x.x*1.5+s*7.-uTime*12.,x.y*1.5+vAt.w+s*3.-uTime*4.);
             float n=fume(q)*.62+fume(q*2.6+5.)*.38;
             float body=smoothstep(.0,.36,face*(1.1-s*.45)-n*(.3+s*.75)+.1)*smoothstep(1.,.8,s+n*.2);
-            float heat=clamp(body*(1.3-s*1.15-n*.55)*(.45+.75*face),0.,1.);
+            float heat=clamp(body*(1.55-s*1.15-n*1.1)*(.45+.75*face)+body*thread(q)*.2*(1.-s),0.,1.);
             vec3 col=mix(vec3(.13,.025,.03),vec3(.85,.08,.01),smoothstep(.02,.26,heat));
             col=mix(col,vec3(1.75,.52,.05),smoothstep(.24,.52,heat));
             col=mix(col,vec3(2.1,1.45,.6),smoothstep(.58,.95,heat));
@@ -296,13 +280,7 @@ export class Tails {
 export class Walls {
   readonly all: Prop[];
   /** Sets one of them up: how wide, how high, and how fiercely it burns. */
-  static set(
-    p: Prop,
-    at: THREE.Vector3,
-    wide: number,
-    high: number,
-    power: number,
-  ) {
+  static set(p: Prop, at: THREE.Vector3, wide: number, high: number, power: number) {
     p.visible = power > 0.01;
     p.position.copy(at);
     p.data.aWall.set([wide, high, power]);
@@ -463,16 +441,7 @@ export class Drops {
       d.p.visible = false;
     }
   }
-  add(
-    x: number,
-    y: number,
-    z: number,
-    vx: number,
-    vy: number,
-    vz: number,
-    size: number,
-    life: number,
-  ) {
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number) {
     const d = this.all[this.head++ % this.all.length];
     d.p.position.set(x, y, z);
     d.v.set(vx, vy, vz);
@@ -487,16 +456,7 @@ export class Drops {
       for (let i = 0; i < n; i++) {
         const a = ((i + rand(-0.3, 0.3)) / n) * TAU,
           out = (ring ? 9 : 17) * rand(0.8, 1.2);
-        this.add(
-          x + Math.cos(a) * 7,
-          CFG.lavaY,
-          z + Math.sin(a) * 7,
-          Math.cos(a) * out,
-          (ring ? 46 : 31) * k * rand(0.8, 1.15),
-          Math.sin(a) * out,
-          rand(1.1, 2.3) * k,
-          3,
-        );
+        this.add(x + Math.cos(a) * 7, CFG.lavaY, z + Math.sin(a) * 7, Math.cos(a) * out, (ring ? 46 : 31) * k * rand(0.8, 1.15), Math.sin(a) * out, rand(1.1, 2.3) * k, 3);
       }
     }
   }
@@ -516,16 +476,9 @@ export class Drops {
         old = 1 - d.t / d.life,
         w = d.size * (1 - 0.55 * old),
         long = 1 + clamp(s / 45, 0, 0.8);
-      d.p.quaternion.setFromUnitVectors(
-        _z,
-        _v.copy(d.v).multiplyScalar(1 / (s || 1)),
-      );
+      d.p.quaternion.setFromUnitVectors(_z, _v.copy(d.v).multiplyScalar(1 / (s || 1)));
       d.p.scale.set(w / Math.sqrt(long), w / Math.sqrt(long), w * long);
-      d.p.tint.setRGB(
-        2.7 - 1.9 * old,
-        0.8 - 0.75 * Math.min(1, old * 1.3),
-        0.1 - 0.08 * old,
-      );
+      d.p.tint.setRGB(2.7 - 1.9 * old, 0.8 - 0.75 * Math.min(1, old * 1.3), 0.1 - 0.08 * old);
     }
   }
 }

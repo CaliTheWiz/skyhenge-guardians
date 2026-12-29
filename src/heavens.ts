@@ -7,6 +7,7 @@
    fed from `lens` and `haze` below. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, rand, smooth } from './config';
+import { FUME, FUMES } from './fumes';
 import type { Prop, PropBatch, VFXPool } from './world';
 
 /** Radius of each, in metres, hanging at full size. The rule for both is that you can see the fight behind them, so the glow
@@ -33,7 +34,7 @@ const BALL = new THREE.SphereGeometry(1, 40, 26),
     surface itself heaves, so the outline boils too. */
 const plasma = () =>
   new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uHeat: { value: 0 } },
+    uniforms: { uT: { value: 0 }, uHeat: { value: 0 }, uFume: FUME },
     vertexShader: `
       uniform float uT;
       varying vec3 vP,vN,vV;
@@ -49,20 +50,25 @@ const plasma = () =>
     fragmentShader: `
       uniform float uT,uHeat;
       varying vec3 vP,vN,vV;
-      ${NOISE}
+      ${FUMES}
+      // read from three sides and blended, so there is no pole and no seam
+      float skin(vec3 p,vec3 w){ return fume(p.yz)*w.x+fume(p.zx+5.)*w.y+fume(p.xy+9.)*w.z; }
       void main(){
+        vec3 w=vP*vP;
+        w=w*w/dot(w*w,vec3(1.));
         vec3 flow=vec3(0.,uT*.3,uT*.06);
-        float a=vn(vP*2.4+flow);
-        // cells: each noise is folded about its middle, which leaves bright patches parted by thin dark lanes
-        float big=abs(vn(vP*4.2+a*1.4+flow)*2.-1.);
-        float fine=abs(vn(vP*9.5+big*1.2-flow*1.8)*2.-1.);
-        float h=pow(big,.55)*.62+fine*.38;
-        float spot=smoothstep(.34,.2,vn(vP*1.3+vec3(uT*.08)))*.85;
+        float a=skin(vP*2.+flow,w);
+        // cells of it well up, parted by thin dark lanes, with finer grain in each and bright threads where it tears
+        float h=smoothstep(.12,.85,a*.55+skin(vP*5.2+a*1.6-flow*1.4,w)*.62);
+        vec3 q=vP*3.1+a*.8+flow;
+        float tear=thread(q.yz)*w.x+thread(q.zx)*w.y+thread(q.xy)*w.z;
+        float spot=smoothstep(.36,.2,skin(vP*.8+uT*.05,w));
         float rim=pow(1.-max(dot(normalize(vN),normalize(vV)),0.),1.6);
         // kept only just bright enough to glow: any hotter and the glow floods the ball, and from far off there is no ball to see
-        vec3 col=mix(vec3(.85,.09,0.),vec3(1.45,.5,.03),smoothstep(.1,.42,h));
-        col=mix(col,vec3(1.9,1.45,.6),smoothstep(.42,.8,h)*(.6+.9*a));
-        col=mix(col,vec3(.62,.05,0.),spot*.85); // spots cool to ember red
+        vec3 col=mix(vec3(.62,.05,0.),vec3(1.45,.46,.03),smoothstep(.1,.45,h));
+        col=mix(col,vec3(1.95,1.4,.55),smoothstep(.45,.85,h)*(.55+.9*a));
+        col+=vec3(1.1,.75,.3)*tear*(.4+h);
+        col=mix(col,vec3(.4,.03,0.),spot*.8); // spots cool to ember red
         col*=mix(vec3(1.),vec3(.8,.24,.05),rim); // redder and darker to the edge, so the ball stands out from its own glow
         gl_FragColor=vec4(mix(col,vec3(3.,2.8,2.2),uHeat),1.);
       }`,
@@ -77,7 +83,7 @@ const card = (kind: 0 | 1 | 2) =>
     transparent: true,
     depthWrite: false,
     blending: kind === 2 ? THREE.NormalBlending : THREE.AdditiveBlending,
-    uniforms: { uT: { value: 0 }, uKind: { value: kind }, uA: { value: 0.3 }, uFill: { value: 0 }, uC: { value: new THREE.Color() } },
+    uniforms: { uT: { value: 0 }, uKind: { value: kind }, uA: { value: 0.3 }, uFill: { value: 0 }, uC: { value: new THREE.Color() }, uFume: FUME },
     vertexShader: `
       varying vec2 v;
       void main(){
@@ -90,15 +96,15 @@ const card = (kind: 0 | 1 | 2) =>
       uniform float uT,uKind,uA,uFill;
       uniform vec3 uC;
       varying vec2 v;
-      ${NOISE}
+      ${FUMES}
       void main(){
         float r=length(v);
         vec2 d=v/max(r,1e-4);
         if(uKind<.5){
           float s=r/uA, out_=max(s-1.,0.); // s is 1 at the sun's surface
-          float ray=pow(smoothstep(.34,.8,vn(vec3(d*3.4,uT*.25))),2.); // long streamers that drift slowly round
-          float fine=vn(vec3(d*9.+4.,s*2.2-uT*1.7)); // and finer stuff streaming outward along them
-          float g=exp(-out_*6.)*.3+ray*(.25+.75*fine)*exp(-out_*.75)*1.5+fine*exp(-out_*2.4)*.12;
+          float ray=pow(smoothstep(.42,.85,fume(d*3.1+uT*.12)),2.); // long streamers that drift slowly round
+          float fine=fume(d*(8.+s*.6)+vec2(4.,-uT*.9)); // and finer stuff streaming outward along them
+          float g=exp(-out_*6.)*.3+ray*(.25+.75*fine)*exp(-out_*1.)*1.2+fine*exp(-out_*2.4)*.12;
           g*=smoothstep(1.,.7,r)*max(smoothstep(.7,1.,s),uFill); // hollow while the ball is there to fill it
           gl_FragColor=vec4(mix(uC,uC*vec3(.8,.3,.1),smoothstep(1.,2.8,s))*g,1.);
         } else if(uKind<1.5){
@@ -117,7 +123,7 @@ const accretion = () =>
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { uT: { value: 0 }, uHot: { value: 0 }, uC: { value: new THREE.Color(1.2, 0.42, 2.3) } },
+    uniforms: { uT: { value: 0 }, uHot: { value: 0 }, uC: { value: new THREE.Color(1.2, 0.42, 2.3) }, uFume: FUME },
     vertexShader: `
       varying vec2 vP;
       varying float vD;
@@ -133,13 +139,14 @@ const accretion = () =>
       uniform vec3 uC;
       varying vec2 vP;
       varying float vD;
-      ${NOISE}
+      ${FUMES}
       void main(){
         float r=length(vP), k=clamp((r-1.22)/2.48,0.,1.);
         float a=atan(vP.y,vP.x)-uT*6.*pow(r,-1.5);
         vec2 d=vec2(cos(a),sin(a));
-        float n=vn(vec3(d*2.2,r*1.5))*.55+vn(vec3(d*5.5,r*4.)+5.)*.3+vn(vec3(d*12.,r*9.)+9.)*.15;
-        float s=pow(n,1.5)*2.*(.62+.38*sin(r*10.-n*6.));
+        // drawn out along the way it goes: the picture is read round the ring slowly, and across it fast
+        float n=fume(d*1.7+r*5.5)*.6+fume(d*4.-r*13.)*.4;
+        float s=pow(n,1.5)*2.1*(.7+.3*sin(r*10.-n*6.))+thread(d*2.4+r*7.)*n*.6;
         float edge=smoothstep(0.,.06,k)*pow(1.-k,1.6);
         vec3 col=mix(vec3(2.6,2.2,3.2),uC,smoothstep(0.,.28,k));
         col=mix(col,uC*vec3(.32,.14,.5),smoothstep(.28,1.,k));

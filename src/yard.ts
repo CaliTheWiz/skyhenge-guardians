@@ -5,7 +5,7 @@ import { hash2, lerp, seeded } from './config';
 import { SURFACE, TIME } from './textures';
 import { Voxels, dressGeometry, glowOn } from './bake';
 import { GeoBatch } from './world';
-import { GILT, layerOf, paintHides } from './hulls';
+import { layerOf, paintHides } from './hulls';
 import { BOW } from './smooth';
 import type { Hide } from './hulls';
 import type { Hull, HullMaterials, HullMotion, Part, Pod, RGB } from './types';
@@ -123,7 +123,7 @@ export class Yard {
   }
   private dye(b: Record<keyof HullMaterials, GeoBatch>) {
     b.paint.hide = this.skinned;
-    b.gold.hide = GILT;
+    b.gold.hide = layerOf('beaten');
     b.paint.along = b.gold.along = true;
   }
   hinge(x = 0, y = 0, z = 0, parent: THREE.Object3D = this.group) {

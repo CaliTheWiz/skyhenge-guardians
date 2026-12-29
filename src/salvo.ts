@@ -294,7 +294,7 @@ export class Meteor {
     this.mesh = new THREE.Mesh(
       Meteor.geo,
       new THREE.ShaderMaterial({
-        uniforms: { uT: { value: 0 }, uWind: { value: new THREE.Vector3(0, 0, 1) } },
+        uniforms: { uT: { value: 0 }, uWind: { value: new THREE.Vector3(0, 0, 1) }, uFume: FUME },
         vertexShader: `
           varying vec3 vP,vN;
           void main(){
@@ -306,20 +306,22 @@ export class Meteor {
           uniform float uT;
           uniform vec3 uWind;
           varying vec3 vP,vN;
-          float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-          float vn(vec3 x){
-            vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-            return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x), f.y),
-                       mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x), f.y), f.z);
-          }
+          ${FUMES}
           void main(){
-            vec3 n=normalize(vN);
-            float bump=vn(vP*7.);
-            float crack=abs(vn(vP*2.3+bump*.25+4.)*2.-1.), fine=abs(vn(vP*5.2+bump*.3)*2.-1.);
-            float lava=max(smoothstep(.2,.03,crack),smoothstep(.12,.02,fine)*.7);
-            float wind=smoothstep(-.1,.95,dot(n,uWind)+bump*.3-.1);
+            vec3 n=normalize(vN), w=vP*vP;
+            w/=w.x+w.y+w.z;
+            // read from three sides and blended: how rough it is, the cracks in it, and which way its lumps lean
+            vec3 q=vP*3.4;
+            float bump=fume(q.yz)*w.x+fume(q.zx+5.)*w.y+fume(q.xy+9.)*w.z;
+            vec3 c1=vP*1.25+bump*.12+4., c2=vP*2.9+bump*.2;
+            float crack=thread(c1.yz)*w.x+thread(c1.zx)*w.y+thread(c1.xy)*w.z, fine=thread(c2.yz)*w.x+thread(c2.zx)*w.y+thread(c2.xy)*w.z;
+            float lava=smoothstep(.12,.7,crack+fine*.55);
+            vec2 lean=billow(q.yz)*w.x+billow(q.zx+5.)*w.y+billow(q.xy+9.)*w.z;
+            n=normalize(n+vec3(lean.x,lean.y,-lean.x)*.7);
+            float wind=smoothstep(-.1,.95,dot(n,uWind)+bump*.4-.15);
             float beat=.8+.2*sin(uT*9.+vP.x*4.);
-            vec3 c=vec3(.13,.075,.06)*(.45+.75*max(n.y,0.)+.5*bump);
+            vec3 c=vec3(.15,.09,.075)*(.25+.95*max(n.y,0.)+.7*bump*bump);
+            c+=vec3(.5,.07,0.)*smoothstep(.0,.3,crack+fine*.4)*.6; // the rock beside a crack glows too
             c=mix(c,vec3(1.3,.24,.02),max(lava*beat,wind*.6));
             c=mix(c,vec3(2.3,1.35,.4),max(lava*lava*beat*.8,wind*wind*.75));
             gl_FragColor=vec4(c,1.);

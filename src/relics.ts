@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
 import { GeoBatch, M, box, loft } from './world';
+import { layerOf } from './hulls';
 import { Yard, blade, facets, mottled, panel, sides, toward } from './yard';
 import { glasswing } from './glasswing';
 import { needleRelic } from './needle';
@@ -156,6 +157,7 @@ function scarab(mats: HullMaterials): Hull {
       g.rotation.order = 'YXZ';
       g.rotation.y = a;
       y.piece(g, b => {
+        b.paint.hide = layerOf('stone');
         for (const s of sides) {
           b.paint.add(box(0.2, 0.76, 0.17), M(s * 0.25, 0.38, 0, 0, s * 0.06 * (i % 2 ? 1 : -1), s * 0.03), i % 2 ? SLAB : SLAB2, { jitter: 0.05 });
           b.glow.add(box(0.04, 0.34 - (i % 3) * 0.06, 0.02), M(s * 0.25, 0.36 + (i % 2) * 0.06, 0.09), 0xffffff);

@@ -4,10 +4,10 @@
      green       threads: a net of thin crooked lines, for lightning, cracks and beams
      blue, alpha which way the side of a billow of smoke leans, so that smoke can be lit
    Reading it costs a phone far less than working noise out for every pixel, and has more in it. */
-import * as THREE from "three";
-import { clamp } from "./config";
-import { cells } from "./grain";
-import { octaves } from "./textures";
+import * as THREE from 'three';
+import { clamp } from './config';
+import { cells } from './grain';
+import { octaves } from './textures';
 
 const N = 256;
 /** Cells of noise across the picture. */
@@ -42,25 +42,12 @@ export function brew() {
       const a = big(u, v),
         A = a.dx * a.dx + a.dy * a.dy,
         b = small(u, v);
-      h[i] =
-        Math.sqrt(Math.max(0, 1 - A * 1.5)) * 0.8 +
-        Math.sqrt(Math.max(0, 1 - (b.dx * b.dx + b.dy * b.dy) * 1.5)) * 0.3 +
-        soft(v, u) * 0.12;
+      h[i] = Math.sqrt(Math.max(0, 1 - A * 1.5)) * 0.8 + Math.sqrt(Math.max(0, 1 - (b.dx * b.dx + b.dy * b.dy) * 1.5)) * 0.3 + soft(v, u) * 0.12;
     }
   for (let y = 0, i = 0; y < N; y++)
     for (let x = 0; x < N; x++, i++) {
-      px[i * 4 + 2] =
-        clamp(
-          0.5 - (h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)]) * 4,
-          0,
-          1,
-        ) * 255;
-      px[i * 4 + 3] =
-        clamp(
-          0.5 - (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) * 4,
-          0,
-          1,
-        ) * 255;
+      px[i * 4 + 2] = clamp(0.5 - (h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)]) * 4, 0, 1) * 255;
+      px[i * 4 + 3] = clamp(0.5 - (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) * 4, 0, 1) * 255;
     }
   const t = (FUME.value = new THREE.DataTexture(px, N, N));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
