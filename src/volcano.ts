@@ -652,11 +652,6 @@ export class Volcano {
   }
 
   /* ---------------------------------------------------------------- what it is doing */
-  /** Whether a point is this close to the door. */
-  near(p: THREE.Vector3, far: number) {
-    const d = this.door;
-    return len(d.x - p.x, d.y - p.y, d.z - p.z) < far;
-  }
   /** Clears the hanging rocks away, or puts them back. Home is for looking round in, and there they only fill the sky. */
   thin(on: boolean) {
     for (const m of this.loose.seen) m.visible = !on;

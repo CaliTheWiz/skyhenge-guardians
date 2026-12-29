@@ -37,6 +37,8 @@ const SIZE = 3.7,
   _c = new THREE.Vector3();
 
 export type FoxMove = 'sit' | 'bow' | 'roam' | 'crouch' | 'pounce' | 'land' | 'open' | 'fan' | 'storm' | 'three' | 'howl' | 'lap' | 'yield';
+/** When there is no leap to dodge. */
+const QUIET: ReadonlySet<FoxMove> = new Set(['sit', 'bow', 'storm', 'three', 'howl', 'lap', 'yield']);
 type Attack = 'pounce' | 'fan' | 'storm' | 'three';
 /** What it does in each act, over and over. */
 const PLAN: readonly (readonly Attack[])[] = [
@@ -109,10 +111,9 @@ export class Ninetail {
   private readonly goal = new THREE.Vector3();
   private readonly lap: THREE.CatmullRomCurve3;
   /** Told as things happen: what the game says and does about them is its own business. */
-  onMove: (m: FoxMove, first: boolean) => void = () => {};
+  onMove: (m: FoxMove) => void = () => {};
   onOpen: (why: 'leap' | 'storm' | 'back' | 'found' | 'lap') => void = () => {};
   onTouch: (dmg: number, nx: number, ny: number, nz: number) => boolean = () => false;
-  private readonly seen = new Set<FoxMove>();
   /** Its jaws and tails of light, which are bigger than it is. */
   readonly fire: Foxfire;
 
@@ -153,19 +154,9 @@ export class Ninetail {
   get pos() {
     return this.me.pos;
   }
-  /** The line at the top of the screen. */
+  /** The line at the top of the screen: only how it can be brought down, and only while it can. */
   get line() {
-    if (this.open) return 'It is down. Hit it now';
-    const lines: Partial<Record<FoxMove, string>> = {
-      sit: 'Fly to the fox in the clearing',
-      bow: '',
-      three: 'Find the real one',
-      storm: 'Stay clear of the storm',
-      howl: '',
-      lap: 'After it',
-      yield: '',
-    };
-    return lines[this.mode] ?? 'Dodge its leap up close';
+    return this.open || QUIET.has(this.mode) ? '' : 'Dodge its leap up close';
   }
 
   /** From the start, or from an act it was brought to before. */
@@ -176,7 +167,6 @@ export class Ninetail {
     this.hp = (FULL * (ACTS - act)) / ACTS;
     this.act = act;
     this.step = this.wide = this.storm = this.toll = this.thrown = 0;
-    this.seen.clear();
     b.pos.set(p.x, this.wood.ground(p.x, p.z, p.y + 9) + TALL, p.z);
     b.vel.set(0, 0, 0);
     b.yaw = Math.PI + 0.55;
@@ -197,9 +187,7 @@ export class Ninetail {
   private go(m: FoxMove) {
     this.mode = m;
     this.t = 0;
-    const first = !this.seen.has(m);
-    this.seen.add(m);
-    if (this.on) this.onMove(m, first);
+    if (this.on) this.onMove(m);
     if (m === 'pounce') this.me.bit = false;
     if (m === 'storm') this.fire.bud(this.me.pos, 17, 0.62, 0.2); // its tails close over it, and then burst
   }

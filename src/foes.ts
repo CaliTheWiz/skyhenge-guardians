@@ -99,7 +99,6 @@ export class FoePack {
   /** Slams still spreading. */
   private blows: { p: THREE.Vector3; t: number }[] = [];
   kills = 0;
-  onCall: () => void = () => {};
 
   constructor(
     scene: THREE.Scene,
@@ -261,7 +260,6 @@ export class FoePack {
     if (!f) return;
     this.raise(f, home, at);
     this.audio.summon(at.x, at.z);
-    this.onCall();
   }
   private raise(f: Foe, home: number, at: THREE.Vector3) {
     f.alive = true;

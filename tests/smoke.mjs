@@ -57,20 +57,28 @@ export default async ({ browser, url }) => {
   check((await state()) === 'PLAYING', 'Resume goes on');
   await page.keyboard.press('KeyR');
   check((await page.evaluate(() => game.elapsed)) === 0, 'R restarts');
-  // the first two messages of a first run, and when each came up
+  // the first message of a first run, and with Plane controls the two that follow it, and when each came up
   const said = await page.evaluate(() => {
     const log = [],
       { toast } = game.hud;
     game.hud.toast = (text, ms) => (log.push(game.elapsed), toast(text, ms));
     game.greeted = false;
-    game.tipped.clear();
+    game.start();
+    for (let i = 0; i < 600; i++) game.tick(1 / 60);
+    const plain = log.splice(0).length,
+      { kind } = game.helm;
+    game.setHelm('plane');
+    game.greeted = false;
+    game.planeSaid = 0;
     game.start();
     const stays = document.getElementById('toast').getAnimations()[0].effect.getTiming().duration / 1000;
-    for (let i = 0; i < 600; i++) game.tick(1 / 60);
+    for (let i = 0; i < 1200; i++) game.tick(1 / 60);
     game.hud.toast = toast;
-    return { log, stays, gold: document.querySelector('#toast').textContent.includes('*') };
+    game.setHelm(kind);
+    return { plain, log, stays, gold: document.querySelector('#toast').textContent.includes('*') };
   });
-  check(said.stays > 4 && said.log.length === 2 && said.log[1] - said.log[0] >= said.stays && !said.gold, `the first message stays ${said.stays.toFixed(1)} s, and the ship's own comes after it, at ${said.log[1]?.toFixed(1)} s`);
+  check(said.plain === 1, `a run begins with one message and no more (${said.plain})`);
+  check(said.stays > 4 && said.log.length === 3 && said.log[1] - said.log[0] >= said.stays && said.log[2] - said.log[1] > 4 && !said.gold, `with Plane controls the first stays ${said.stays.toFixed(1)} s, and the two others wait their turn, at ${said.log.slice(1).map(t => t.toFixed(1))} s`);
   await page.keyboard.press('Escape');
   await page.click('#quit');
   check((await state()) === 'TITLE', 'Main menu goes back to the title');

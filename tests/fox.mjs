@@ -255,7 +255,15 @@ const whole = async (browser, url) => {
   check(!/crack|fox/i.test(named), 'no line says what the hole is: "' + named + '"');
   await run(page, 20);
   s = await at(page);
-  check(s.stage === 'away' && s.state === 'PLAYING' && (await text(page, 'goal')) === 'Fly to the fox in the clearing', 'and flying through it leads to the wood');
+  check(s.stage === 'away' && s.state === 'PLAYING' && (await text(page, 'goal')) === '', 'and flying through it leads to the wood, where nothing says what to do');
+  const hint = await page.evaluate(() => {
+    const { fox } = game.land,
+      { mode } = fox,
+      out = ['sit', 'crouch', 'storm', 'three', 'lap'].map(m => ((fox.mode = m), fox.line));
+    fox.mode = mode;
+    return out.join('|');
+  });
+  check(hint === '|Dodge its leap up close|||', 'but how to bring the fox down: ' + hint);
   await shot(page, 'fox-wood');
   await page.keyboard.press('Escape');
   await run(page, 1);

@@ -534,10 +534,6 @@ export class Vents {
     }
     return -Infinity;
   }
-  /** Whether a point is this close to one of them. */
-  near(p: THREE.Vector3, far: number) {
-    return this.list.some(v => len(v.x - p.x, v.y - p.y, v.z - p.z) < far);
-  }
   /** Stops them all, or opens them all, at once. */
   set(open: boolean) {
     this.shut = !open;
