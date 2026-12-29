@@ -1867,6 +1867,7 @@ export class GameManager {
     this.home.show(this.progress);
     if (!this.home.seen) this.keeper.reset();
     else if (!this.keeper.settled) this.keeper.settle();
+    this.world.setEclipse((this.eclipse = this.eclipseTo = +!this.home.seen)); // the Titan still has the sun behind the first menu too
   }
   toTitle() {
     this.reset();
@@ -2066,6 +2067,7 @@ export class GameManager {
     this.audio.suspend(false);
     this.reset();
     this.home.seal(this.progress);
+    this.world.setEclipse((this.eclipse = this.eclipseTo = 1)); // the Titan has the sun until it falls
     this.drill = drill;
     this.level = 'skyhenge';
     if (kept) {
@@ -2081,6 +2083,7 @@ export class GameManager {
       this.crystals.clear(kept.broken);
       this.time = Math.max(kept.left, (CFG.islandsTime + 30) * (this.crystals.left / (CRYSTALS.length - CANYON)));
       this.keeper.roam();
+      this.warden.watch();
     } else {
       this.crystals.reset();
       if (kept?.at !== 'keeper') this.crystals.wake(1);
@@ -2959,6 +2962,7 @@ export class GameManager {
     this.world.seal(false);
     this.world.chimneys?.release(_nose.set(DRAFT.x, 0, DRAFT.z)); // one after another, outward from the mountain
     this.crystals.wake(2);
+    this.warden.watch();
     this.drones.wake();
     this.hud.count(this.crystals.left);
     this.mark();
@@ -2968,21 +2972,18 @@ export class GameManager {
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
   }
-  /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
+  /** The last crystal is gone: more time, and the Titan comes down from over the islands. */
   summon() {
     this.stage = 'warden';
     this.mark();
     getEl('bossName').textContent = `The ${BOSS.warden}`;
     this.time += CFG.bossTime;
-    this.eclipseTo = 1;
     this.fsm.to(STATE.BOSS_INTRO);
     this.warden.summon();
     this.drones.dismiss();
     this.foes.release(-1);
     this.rig.shake(1);
     this.lastTick = 99;
-    const h = this.warden.home;
-    this.fx.shock(h.x, 9, h.z, 80, 1.6, 1.3, 0.35, 0.75);
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
   }

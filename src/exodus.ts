@@ -6,8 +6,8 @@
    It is worked out from the time since the blow and nothing else, so it always takes as long. */
 import * as THREE from 'three';
 import { GATE, TAU, clamp, rand, seeded, smooth } from './config';
-import { GL_NOISE, TIME } from './textures';
-import { GL_VOID } from './titan';
+import { GL_TORN } from './hurl';
+import { TIME } from './textures';
 import { spinQuat } from './world';
 import type { AudioEngine } from './audio';
 import type { VFXPool } from './world';
@@ -270,24 +270,7 @@ const streams = () => {
           vS = vec4(position.x, s * 210., min(k, 1. - k), aLane.w);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
         }`,
-      fragmentShader: /* glsl */ `
-        ${GL_NOISE}
-        ${GL_VOID}
-        uniform float uTime;
-        varying vec3 vW;
-        varying vec4 vS;
-        void main(){
-          float x = abs(vS.x), z = vS.y * .11 - uTime * 3.2 + vS.w;
-          float n = fbm(vec2(vS.x * 1.3 + vS.w, z)), torn = x + (n - .5) * 1.1;
-          float a = 1. - smoothstep(.62, .82, torn);
-          if (a < .02) discard;
-          float burn = smoothstep(.46, .72, torn);
-          vec3 c = voidSky(normalize(vW - cameraPosition), vec2(vS.w), uTime);
-          c += mix(vec3(.34, .16, 1.35), vec3(1.1, .9, 2.3), smoothstep(.62, .78, torn)) * burn;
-          // threads dragged along inside it
-          c += vec3(.5, .34, 1.5) * smoothstep(.09, .0, abs(vn(vec2(vS.x * 3.4, z * .7)) - .5)) * .7;
-          gl_FragColor = vec4(c, a);
-        }`,
+      fragmentShader: GL_TORN,
     }),
   );
   mesh.frustumCulled = false;

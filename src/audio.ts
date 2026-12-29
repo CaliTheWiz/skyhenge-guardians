@@ -1409,6 +1409,30 @@ export class AudioEngine {
     this.hiss('bandpass', 160, 2400, 3.4, 0.3, 1.6, 0.6, 0, 0.5);
     this.tone('sawtooth', 44, 176, 3.2, 0.1, { at: 0.6, attack: 1.6, wet: 0.5 });
   }
+  /** It takes a splinter of its crystal up in its hand, for `D` seconds: a creak that climbs, a long way up. */
+  lift(D: number) {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 52, 131, D, 0.16, { attack: D * 0.8, wet: 0.7 });
+    this.tone('triangle', 311, 466, D, 0.07, { attack: D * 0.85, wet: 0.8 });
+    this.hiss('bandpass', 300, 1500, D, 0.12, 3, 0.7);
+  }
+  /** And throws it down at you: `D` seconds of something heavy coming, falling in pitch as a thing does that comes from above. */
+  plunge(D: number, x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan } = this.place(x, z);
+    this.hiss('lowpass', 2600, 500, 0.4, 0.4, 0.9, 0.5);
+    this.tone('triangle', 1180, 233, D, 0.17, { attack: D * 0.75, wet: 0.35, pan });
+    this.tone('sine', 590, 116, D, 0.2, { attack: D * 0.75, wet: 0.3, pan });
+  }
+  /** Where it lands a hole opens, and claps shut. */
+  gulf(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 130, 30, 0.5, 0.75 * vol, { attack: 0.003, wet, pan });
+    this.hiss('bandpass', 420, 3000, 0.5, 0.3 * vol, 1.4, wet, pan);
+    this.hiss('highpass', 1800, 900, 0.09, 0.5 * vol, 0.8, wet, pan, 0.5);
+    this.tone('square', 74, 58, 0.12, 0.2 * vol, { at: 0.5, attack: 0.002, wet, pan });
+  }
   /** Something of it goes into a sealed ring: swallowed, with a lid coming down on it. */
   swallow(x: number, z: number, hard: number) {
     if (!this.ctx) return;
