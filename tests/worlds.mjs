@@ -55,8 +55,27 @@ export default async ({ browser, url }) => {
       check((await ships(page)) === 'interceptor', 'the Void Titan wins no ship: ' + (await ships(page)));
       check(!early, 'the desert is not loaded until there is a home');
       await page.evaluate(() => (localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'interceptor', at: 'islands', broken: [], score: 5, left: 60, spent: 90, flow: 1 })), game.goHome()));
-      await run(page, 5);
-      check(/way to Sandhenge is open/.test(await say(page, 'toast')), 'coming home says that there is a way on: ' + (await say(page, 'toast')));
+      // the portal just won is still sealed as you arrive, right in front of you, and then bursts open
+      const free = await page.evaluate(() => {
+        const d = game.home.doors.find(q => q.id === 'sandhenge'),
+          k = game.skiff,
+          look = Math.abs(Math.atan2(k.pos.x - d.x, k.pos.z - d.z) - k.yaw),
+          now = () => [d.sheet.open, d.seal.thorns.visible, d.seal.glow.visible, Math.max(...d.lights.map(p => Math.max(...p.tint.toArray()))) > 1].join(),
+          was = now(),
+          said = new Set();
+        let at = 0;
+        for (let i = 0; i < 300; i++) {
+          game.tick(1 / 60);
+          said.add(document.getElementById('toast').textContent);
+          if (!at && d.sheet.open) at = i / 60;
+        }
+        return { look, was, at, is: now(), said: [...said].join('|') };
+      });
+      check(free.look < 0.02 && free.was === 'false,true,false,false' && free.at > 1.5 && free.at < 4 && free.is === 'true,false,true,true', 'coming home you see the next portal burst out of its thorns and light up ' + JSON.stringify(free));
+      check(!/open|welcome/i.test(free.said), 'and no message says so: ' + free.said);
+      await page.evaluate(() => (game.toTitle(), game.goHome()));
+      await run(page, 0.1);
+      check(await page.evaluate(() => (d => d.sheet.open && !d.seal.thorns.visible && d.seal.k === 1)(game.home.doors.find(q => q.id === 'sandhenge'))), 'the next time home it is simply open');
       check(await page.evaluate(() => game.home.doors.filter(d => d.open).map(d => d.id).join() === 'skyhenge,sandhenge'), 'and only that portal opens beside the first');
       const locked = await page.evaluate(() => ((game.home.aimed = game.home.stands.find(s => s.ship === 'dragonfly')), game.home.aimed.won));
       check(!locked, 'the Spark is still to be won there');

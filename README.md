@@ -144,6 +144,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
+| `src/seals.ts` | What is on the portals: the void's thorns over a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |

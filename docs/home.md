@@ -37,7 +37,8 @@
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
 - **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
   `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. Each shows the world
-  behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid.
+  behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid,
+  and grown over by the void.
   They are only at home: archways in a run confused people.
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
   where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
@@ -99,8 +100,12 @@
   from where you come in, so no two may have the same colour. The `home` test checks that.
 - **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
   leads into the void, and so do its motes.
-- **An open portal and a shut one differ in more than brightness**: things blow out of an open one, and rings run through it. A shut one is dusky and
-  still, with a closed ring of runes turning in it.
+- **An open portal and a sealed one are told apart by looking, from right across the sky, and nothing on screen says it.** A sealed one is the void's:
+  black glass over the hole, thorns of it grown in from the stone and out past it so that its very outline is broken, its runes gone out. An open
+  one pours light: a blazing edge, a halo and rings of light well past the stone, shafts on their way out, its runes burning. Both are in `src/seals.ts`.
+- **The halo is weaker the closer you are** (`vFar`), because from near by it is the view that should be seen, and light added on top washes it out.
+- **A portal won since you were last home is sealed as you arrive, right ahead of you, and then bursts open** (`due`, `release`). Until it has, it is solid.
+  A save that is opened again shows it open straight away.
 - Each world has its own light along the stone (`band`) and its own motes (`MOVE`, `TINT`): embers, sand, snowflakes, rain, leaves, stars, splinters.
   All the motes are one draw, worked out in the shader from a few numbers each was dealt.
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
