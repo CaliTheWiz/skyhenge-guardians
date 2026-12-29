@@ -91,7 +91,7 @@
   already know, and winning has only to change it. Until then all are sealed, whatever the save has won: an open one in a run reads as a way out of it.
   The Sun Gate stays the plain gate it is, with no way through (`cross`).
 - **When the Titan falls nothing loads and no screen comes up.** Time runs slow over the fall and is back within two seconds, and you fly on in the same spot. A ring of
-  light runs out from where it fell (`Dawn`), and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
+  light runs out from where it fell (`Dawn`), the sun comes back, and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
   ground. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
   The bursting waits while you are below the clouds, where it can't be seen, and until all of the Titan is in (`fleeing`).
 - **The Titan shatters, and what it was flees into the sealed rings** (`src/exodus.ts`): back to the worlds it still holds. Nothing falls, since wreckage on the ground says that it is

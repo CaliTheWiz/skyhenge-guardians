@@ -1,4 +1,5 @@
-/* A won run: the Void Titan falls, nothing new loads, and Skyhenge turns into home round the ship. In a run its rings stand there sealed. */
+/* A won run: the Void Titan falls, nothing new loads, and Skyhenge turns into home round the ship. In a run its rings stand there sealed, the sun is
+   gone, and the Titan hangs over the islands. */
 import { check, openGame, run, shot } from './lib.mjs';
 
 const SIZES = [
@@ -204,5 +205,88 @@ export default async ({ browser, url }) => {
     check(!errors.length, `no errors ${errors.join(' | ')}`);
     await context.close();
   };
-  await Promise.all([world(), ...SIZES.map(card)]);
+  /* what comes before: the Titan has the sun all along, and hangs over the islands until their last crystal breaks */
+  const over = async () => {
+    const { page, context, errors } = await openGame(browser, url, { fresh: true, before: () => localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":[]}') });
+    await page.evaluate(HELP);
+    const at = await page.evaluate(() => {
+      const w = game.warden,
+        s = game.skiff,
+        dark = [game.eclipse],
+        full = () => (s.hull = s.st.hull);
+      game.start();
+      fly(1);
+      dark.push(game.eclipse);
+      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 100, spent: 225, flow: 1, at: 'islands', canyon: 100 };
+      game.start(true);
+      game.drones.dismiss();
+      const seen = [w.phase, w.root.visible, w.active];
+      let low = 1e9,
+        thrown = 0;
+      const down = game.audio.plunge;
+      game.audio.plunge = (...a) => (thrown++, down.apply(game.audio, a));
+      for (let i = 0; i < 60 * 40; i++) {
+        full();
+        s.safe = 9;
+        game.tick(1 / 60);
+        if (i % 60) continue;
+        w.root.updateMatrixWorld(true);
+        w.root.traverseVisible(o => {
+          const g = o.geometry;
+          if (!g || o === w.halo) return;
+          g.boundingBox ?? g.computeBoundingBox();
+          low = Math.min(low, g.boundingBox.clone().applyMatrix4(o.matrixWorld).min.y);
+        });
+      }
+      dark.push(game.eclipse);
+      /** One thrown at a ship that hovers and then goes on doing that, or gets out from under it: seconds it was warned, and what it cost. */
+      const under = go => {
+        for (const d of game.drones.list) d.alive = false;
+        s.reset(0, 190, 0);
+        s.pos.y = s.mark.y = 90;
+        s.safe = 0;
+        full();
+        w.hurls.reset();
+        w.next = 1.4;
+        let warned = 0,
+          cost = 0;
+        for (let i = 0; i < 60 * 5; i++) {
+          const fly = w.hurls.list.some(h => h.state === 'flying');
+          if (fly) warned += 1 / 60;
+          if (go && fly && warned > 0.7) s.vel.set(45, 0, 0);
+          game.tick(1 / 60);
+          if (w.hurls.list.some(h => h.state === 'open')) {
+            cost = s.st.hull - s.hull;
+            break;
+          }
+        }
+        return [+warned.toFixed(2), cost];
+      };
+      const still = under(false),
+        moved = under(true),
+        text = document.getElementById('toast')?.textContent ?? '';
+      full();
+      game.crystals.clear(game.crystals.list.map((_, i) => i));
+      game.summon();
+      const from = w.home.y,
+        way = [];
+      for (let i = 0; i < 60 * 4; i++) {
+        full();
+        game.tick(1 / 60);
+        if (i % 40 === 0) way.push(Math.round(w.home.y));
+      }
+      dark.push(game.eclipse);
+      return { dark, seen, low, thrown, still, moved, text, from, way, phase: w.phase };
+    });
+    check(at.dark.every(e => e === 1), 'the sun is gone from the first menu to the fight with the Titan ' + at.dark);
+    check(at.seen.join() === 'watch,true,false', 'which hangs over the islands and cannot be shot yet ' + at.seen);
+    check(at.low > 198, `higher than any ship flies (its lowest is at ${at.low.toFixed(0)} m)`);
+    check(at.thrown >= 3 && at.thrown <= 7, `it throws something down now and then (${at.thrown} in 40 s)`);
+    check(at.still[1] > 0 && at.still[0] > 1.4, 'which hits whoever stays where it is marked ' + at.still);
+    check(at.moved[1] === 0, 'and nobody who moves when it is ' + at.moved);
+    check(at.from > 250 && at.way.at(-1) < 90 && at.way.every((y, i) => !i || y <= at.way[i - 1] + 3) && at.phase === 'anchors', 'and it comes down when the last crystal breaks ' + JSON.stringify([at.from, at.way, at.phase]));
+    check(!errors.length, `no errors ${errors.join(' | ')}`);
+    await context.close();
+  };
+  await Promise.all([over(), world(), ...SIZES.map(card)]);
 };

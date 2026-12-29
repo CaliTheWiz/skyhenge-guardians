@@ -144,6 +144,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/carry.ts` | Moves saves from the game's first name to its new one |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
+| `src/hurl.ts` | What the Void Titan throws down while it hangs over the islands, out of reach |
 | `src/exodus.ts` | The Void Titan's end: how it shatters and flees into the sealed portals |
 | `src/dawn.ts` | The ring of light that turns a won run into home, one thing after another |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |

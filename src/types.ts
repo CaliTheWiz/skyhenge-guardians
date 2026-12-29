@@ -651,7 +651,7 @@ export interface TitanBeam {
   way: number;
   tickT: number;
 }
-export type TitanPhase = 'off' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
+export type TitanPhase = 'off' | 'watch' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
 
 /** The fastest full clear on this device: its time, and the clock at each crystal along the way. */
 export interface BestTimes {

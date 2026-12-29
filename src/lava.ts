@@ -24,7 +24,7 @@ export const GL_LAVA = /* glsl */ `
     heat = clamp(heat - (b.g - .5) * .34 * heat - (a.b - .5) * .3 * open, 0., 1.);
     vec3 hot = mix(vec3(.75, .07, .008), vec3(1.62, .46, .03), smoothstep(.12, .55, heat));
     hot = mix(hot, vec3(2.25, 1.25, .11), smoothstep(.66, 1., heat));
-    hot = mix(hot, vec3(1.9, .2, .72) + heat * vec3(1.5, .5, 1.1), ecl * .8);
+    hot *= mix(vec3(1.), vec3(1.05, .74, 1.6), ecl); // redder under the eclipse, but never pink: that says shoot here
     return mix(skin, hot, smoothstep(.03, .3, heat));
   }
 `;
