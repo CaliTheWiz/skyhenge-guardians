@@ -110,6 +110,8 @@ export class Scorpion {
   private readonly give = { x: [0, 0], y: [0, 0], z: [0, 0], pitch: [0, 0], roll: [0, 0], neck: [0, 0], nod: [0, 0], rump: [0, 0], hoist: [0, 0], wx: [0, 0], wy: [0, 0], wz: [0, 0], sting: [0, 0] } satisfies Record<string, Spring>;
   /** How far it throws its weight forward now, in the middle of an attack. */
   private lunge = 0;
+  /** How tight the tail is drawn, 0..1. In a thrust it is, or its own swaying would carry the sting past what it aims at. */
+  private taut = 0;
   private yaw0 = 0;
   private pace0 = 0;
   /** Strokes of its arms and strides of its legs, counted while it goes through the sand. */
@@ -1079,6 +1081,7 @@ export class Scorpion {
     this.lunge = v < 0.76 ? 12 : 0;
     if (v < 0.76) {
       const f = 1 - Math.exp(-30 * dt);
+      this.taut = 1;
       a.lerp(_c.set(x * 0.12, 58, -46), f);
       b.lerp(_c.set(x * 0.6, Math.max(60, y + 26), z * 0.6), f);
       c.lerp(_c.set(x, y, z), f);
@@ -1513,7 +1516,8 @@ export class Scorpion {
       [b1, b2, b3] = this.bend;
     q.v0.set(0, 14 - RUMP[0], -29 - RUMP[1]).applyMatrix4(this.rump.matrix).applyMatrix4(tr.matrix);
     // it is never still, and its end is always last to know which way the rest went. Stuck in the ground, it is as good as nailed down
-    const whip = _e.set(give.wx[0], give.wy[0], give.wz[0]).multiplyScalar(1 - pin);
+    const whip = _e.set(give.wx[0], give.wy[0], give.wz[0]).multiplyScalar((1 - pin) * (1 - this.taut));
+    this.taut = damp(this.taut, 0, 9, dt);
     q.v1.copy(b1).addScaledVector(whip, 0.25);
     q.v2.copy(b2).addScaledVector(whip, 0.7);
     q.v3.copy(b3).add(whip);
