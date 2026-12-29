@@ -48,6 +48,8 @@ const SCENES = {
   palms: { s: -560, eye: [-600, 40, 8], look: [-560, 96, 8], fov: 60 },
   cave: { s: 4300, eye: [4290, 0, 24], look: [4360, 0, 20], fov: 66 },
   storm: { s: 8000, eye: [8000, 0, 26], look: [8000, 300, 60], fov: 70 },
+  squall: { s: 9200, squall: 90, eye: [9225, 0, 16], look: [9120, 0, 40], fov: 70 },
+  squallSide: { s: 9200, squall: 58, eye: [9200, 0, 16], look: [9200, -80, 40], fov: 70 },
   desertPlay: { s: 700, play: 90 },
   lair: { s: 1e5, play: 40 },
   // the other places: `go` is how to get there, and `play` for how long to be there
@@ -158,6 +160,18 @@ const pose = v => {
   c.lookAt(...look);
   c.updateProjectionMatrix();
   c.updateMatrixWorld();
+  if (sand) {
+    // the storm that comes on behind whoever chases the scorpion, stood at a distance of our choosing
+    const q = game.sand.squall;
+    q.reset();
+    if (v.squall) {
+      game.sand.gorge.s = v.s;
+      q.k = 1;
+      q.s = v.s - v.squall;
+      q.yaw = game.sand.gorge.at(v.s).yaw;
+      q.update(0, game, true, 0);
+    }
+  }
   s.root && (s.root.visible = false);
   if (sand) {
     game.sand.strata.update(0, c.position);
