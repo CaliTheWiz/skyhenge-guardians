@@ -17,6 +17,7 @@ change. `npm test -- effects` stages every attack.
 - A pattern is laid on by where a point is in the hull's own space, so it stays put when a wing beats. What bends carries where it was at rest.
 - A layer is painted the first time something wears it, which takes 35 to 150 ms on a laptop drawing in software. `paintAhead` does the rest a
   few rows at a time while the title is on screen, so that looking through the ships doesn't stall.
+- The scorpion is so large that its patterns are laid on more than twice as big (`broad`). At the usual size its legs were covered in a fine net.
 - Ships and enemies don't share gold. Ships have plain beaten gold. Enemies have scrolls in theirs, and cold light in the cracks of the dark
   stone, which helps their outline on a dark sky. That light is violet and thin: only pink means shoot here.
 - A ship still to be won is a flat outline, and nothing of its surface may show through.

@@ -409,6 +409,12 @@ function* job(kind: Hide): Generator<void, void> {
   t.addLayerUpdate(layer);
   t.needsUpdate = true;
 }
+/** Lays the pattern on `k` times as large, for a body so big that at the usual size it would be a fine net from any distance. */
+export const broad = <T extends THREE.BufferGeometry>(g: T, k = 2.4): T => {
+  const uv = g.attributes.uv.array;
+  for (let i = 0; i < uv.length; i++) uv[i] /= k;
+  return g;
+};
 /** The texture they are all layers of. `worn` is always in it. */
 export const hides = () => (paintHide('worn'), paintHide('gilt'), book());
 export const GILT = NAMES.indexOf('gilt');

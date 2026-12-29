@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { MOUTH } from './gorge';
+import { broad } from './hulls';
 import { REGAL, patinaMaterial } from './patina';
 import { Rubble, Venom } from './rubble';
 import { sweep } from './sting';
@@ -158,7 +159,7 @@ export class Scorpion {
     this.venom = new Venom(g, fx, audio);
     const stone = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, REGAL, null, 'mesh'),
       hard = (b: GeoBatch, edge = 0.5) => {
-        const m = new THREE.Mesh(carveGeometry(b.build(), edge), stone);
+        const m = new THREE.Mesh(carveGeometry(broad(b.build()), edge), stone);
         m.castShadow = true;
         return m;
       },
@@ -257,8 +258,8 @@ export class Scorpion {
     sweep(sh, [[0, 0, 0], [0, 0.9, 7], [0, 0.4, 18], [0, 0, SHIN]], [2.1, 2.5, 1.6, 0.08], 8, REGALIA.stone);
     sweep(sh, [[0, 0.3, 19.6], [0, 0.1, 26], [0, 0, SHIN]], [1.72, 1.24, 0.1], 8, 0xffffff, 1);
     plate(sh, [[-1.1, 0], [1.1, 0], [0, 4.4]], M(0, 2, 5, 0.6), { deep: 0.6, rim: 0.26, colour: REGALIA.plate });
-    this.thighs = new THREE.InstancedMesh(carveGeometry(th.build(), 0.3), stone, 8);
-    this.shins = new THREE.InstancedMesh(carveGeometry(sh.build(), 0.3), stone, 8);
+    this.thighs = new THREE.InstancedMesh(carveGeometry(broad(th.build()), 0.3), stone, 8);
+    this.shins = new THREE.InstancedMesh(carveGeometry(broad(sh.build()), 0.3), stone, 8);
     for (const m of [this.thighs, this.shins]) {
       m.frustumCulled = false;
       m.castShadow = true;
