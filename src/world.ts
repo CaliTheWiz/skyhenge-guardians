@@ -35,7 +35,7 @@ import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, onLap, riverA, riverB } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -652,11 +652,8 @@ export class WorldBuilder {
     this.rings = [];
     this.keepouts = [];
     this.islands = ISLANDS.map(([x, z, R, base, rise, depth, kind, hole], i) => {
-      const seed = i * 13.7 + 2.3,
-        rim = Float32Array.from({ length: 257 }, (_, k) => {
-          const a = (k / 256) * TAU;
-          return R * (0.8 + 0.34 * fbm(Math.cos(a) * 1.5 + seed, Math.sin(a) * 1.5 + seed));
-        });
+      const seed = seedOf(i),
+        rim = Float32Array.from({ length: 257 }, (_, k) => shoreAt(i, (k / 256) * TAU));
       return { x, z, R, base, rise, depth, kind, hole, seed, reach: Math.max(...rim) ** 2, rim };
     });
     this.land = this.islands;
