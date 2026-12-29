@@ -131,7 +131,8 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
   }, seed);
   await turn(async () => {
     await page.goto(url + (debug ? '#debug' : ''), { timeout: SLOW });
-    await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0, null, { timeout: SLOW });
+    // `.on`, because the message is always laid out and only hidden, so its height says nothing
+    await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').classList.contains('on'), null, { timeout: SLOW });
     if (debug) await page.waitForFunction(() => window.game, null, { timeout: SLOW });
   });
   if (debug && !tap) await hangar(page);
