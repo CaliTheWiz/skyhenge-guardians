@@ -13,7 +13,10 @@ import type { Making } from './making';
 import type { Ribbons } from './salvo';
 import type { Target } from './types';
 
+/** Whose creature is on the rock in the sun. */
+const WINS = 'phantom';
 const V = () => new THREE.Vector3(),
+  _q = new THREE.Quaternion(),
   _a = V(),
   _b = V();
 
@@ -29,10 +32,14 @@ export class Starhenge implements Land {
   /** Seconds far from the river and from every world. */
   private adrift = 0;
   private shut = { near: 0.3, far: 1800 };
+  /** Seconds to the next knock of ice, and to the next breath of the sun. */
+  private iceT = 0;
+  private songT = 0;
+  readonly marks: readonly Target[];
 
   constructor(private readonly game: GameManager) {
     const { world, scene, renderer } = game;
-    this.deep = world.deep = new Deep(world, renderer);
+    this.deep = world.deep = new Deep(world, renderer, game.fx, () => game.skiff.hullOf(WINS, 'relic'));
     this.pikes = new Pikes(this.deep.root, this.deep.way(), this.deep.orbit);
     game.ahead(scene);
     const { orbit } = this.deep;
@@ -46,13 +53,35 @@ export class Starhenge implements Land {
     this.pikes.onAim = p => game.audio.lockOn(p.x, p.z);
     this.pikes.onDart = p => game.audio.dart(p.x, p.z);
     this.pikes.onBite = (_p, way) => this.bitten(way);
+    const { sun, airs } = this.deep;
+    this.marks = [...this.pikes.marks, ...sun.marks];
+    orbit.lure = sun.heart;
+    airs.onBolt = p => {
+      const d = p.distanceTo(game.skiff.pos),
+        side = _a.subVectors(p, game.camera.position).applyQuaternion(_q.copy(game.camera.quaternion).invert());
+      game.audio.rumble(clamp(1.15 - d / 480, 0.15, 1), clamp(side.x / d, -0.8, 0.8), d / 700);
+    };
+    sun.onBreak = (p, left) => {
+      game.fx.flash(p.x, p.y, p.z, 26, 0.35, 1.6, 0.9, 3);
+      game.fx.shock(p.x, p.y, p.z, 24, 0.6, 1.4, 0.8, 2.8, false);
+      this.burst(p, 40, 46, [1.5, 0.8, 2.9]);
+      game.audio.splinter(p.x, p.z);
+      game.wave(p, 0.8);
+      game.rig.shake(left ? 0.3 : 0.6);
+      game.hitstop = CFG.hitstop;
+      if (left) return;
+      const { x, y, z } = sun.heart;
+      game.fx.flash(x, y, z, 48, 0.5, 2.4, 1.7, 3);
+      game.fx.shock(x, y, z, 90, 1.1, 1.8, 1.1, 2.8, false);
+      this.burst(sun.heart, 90, 80, [2.4, 1.6, 2.2]);
+      game.audio.riven(x, z, 1.2);
+      game.rig.punch(8);
+    };
+    sun.onJoin = () => this.joined();
   }
   // In one piece so far: while there is no way in from home, nobody sees it wait
   static *make(game: GameManager): Making<Starhenge> {
     return new Starhenge(game);
-  }
-  get marks() {
-    return this.pikes.marks;
   }
   get clock() {
     return this.game.elapsed;
@@ -77,6 +106,10 @@ export class Starhenge implements Land {
     camera.updateProjectionMatrix();
     deep.begin();
     this.pikes.begin();
+    deep.sun.clear(!game.locker.has(WINS));
+    this.iceT = this.songT = 0;
+    game.mist.big = 2.3;
+    game.mist.near = 0.22;
     this.chain = this.chainT = this.adrift = 0;
     s.spot(from, 0, 6, _a);
     s.spot(from + 0.1, 0, 0, _b).sub(_a).normalize();
@@ -88,7 +121,9 @@ export class Starhenge implements Land {
     return Math.asin(clamp(_b.y, -1, 1));
   }
   end() {
-    const { camera } = this.game;
+    const { camera, mist } = this.game;
+    mist.big = mist.near = 1;
+    mist.tint.setRGB(1, 1, 1);
     this.deep.end();
     this.pikes.begin();
     Object.assign(camera, this.shut);
@@ -99,10 +134,12 @@ export class Starhenge implements Land {
       { orbit, current } = deep,
       { rig, inp, skiff: s } = game;
     deep.feel(s.pos);
-    if (deep.update(dt, game.camera.position, s.pos, s.vel) && playing) {
+    const now = deep.update(dt, game.camera.position, s.pos, s.vel);
+    if (now.met && playing) {
       game.audio.whoosh(0.8);
       game.rig.punch(3);
     }
+    if (playing && !s.dead) this.touches(dt, now.pierced);
     if (playing) rig.hold(deep.airs.heat * 0.3);
     if (playing) {
       const yaw = inp.yaw,
@@ -119,17 +156,84 @@ export class Starhenge implements Land {
       const b = s.dead ? undefined : deep.take(s.pos);
       if (b) this.light(b.at);
       if ((this.chainT -= dt) <= 0) this.chain = 0;
-      const rock = s.dead || s.phased ? undefined : deep.rock(s.pos);
+      const rock = s.dead || s.phased ? undefined : (deep.rock(s.pos) ?? deep.sun.rock(s.pos));
       if (rock) {
         _a.subVectors(s.pos, rock.at);
         const d = _a.length() || 1;
         _a.divideScalar(d);
-        game.shove(_a.x, _a.y, _a.z, rock.r + 1.6 - d, 0.2);
+        if ('loose' in rock && rock.loose) {
+          deep.knock(rock, s.vel, _a);
+          this.burst(rock.at, 14, 22, [0.9, 0.65, 0.5]);
+          game.audio.thud(0.25);
+          game.rig.shake(0.16);
+        } else game.shove(_a.x, _a.y, _a.z, rock.r + 1.6 - d, 0.2);
       }
-      this.adrift = orbit.near || current.off < 300 ? 0 : this.adrift + dt;
+      this.adrift = orbit.near || current.off < 300 || orbit.lured < Infinity || orbit.homing || deep.sun.off < 1600 ? 0 : this.adrift + dt;
       if (current.deep > 0.5) s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
     }
     this.pikes.update(them, s, playing);
+  }
+  /** What the ship does to the place as it goes through it: cloud, ice, and the sun it flies into. */
+  private touches(dt: number, pierced: boolean) {
+    const { game, deep } = this,
+      { skiff: s, mist, audio, fx } = game,
+      { airs, ice, sun, orbit } = deep,
+      speed = s.vel.length(),
+      under = airs.under(s.pos);
+    airs.tint(mist.tint, s.pos);
+    // over the tops of the clouds
+    const skim = smooth(-19, -6, under) * smooth(24, 8, under) * smooth(35, 90, speed);
+    if (skim > 0.05) mist.spray(dt, s.pos, s.vel, orbit.up, 44 * skim * fx.density);
+    if (pierced) {
+      audio.pierce();
+      game.rig.punch(4);
+      this.burst(s.pos, 40, 34, [1, 0.95, 1.2], 0.94, 0.5);
+    }
+    if (ice.deep > 0.05 && (this.iceT -= (dt * speed) / 60) < 0) {
+      this.iceT = rand(0.05, 0.2) / ice.deep;
+      audio.ice(ice.deep);
+      const a = rand(TAU);
+      for (let i = 0; i < 3; i++) fx.spark(s.pos.x + rand(-5, 5), s.pos.y + rand(-4, 4), s.pos.z + rand(-5, 5), s.vel.x * 0.9 + Math.cos(a) * 14, s.vel.y * 0.9 + rand(-9, 9), s.vel.z * 0.9 + Math.sin(a) * 14, rand(0.3, 0.8), rand(0.04, 0.09), 1, 0.95, 1.2, 0, 1);
+    }
+    s.boost = Math.min(s.st.cell, s.boost + dt * 0.3 * Math.max(skim, ice.deep));
+    if (sun.near.value > 0.04 && (this.songT -= dt) < 0) {
+      this.songT = 2.4;
+      audio.sunSong(sun.near.value);
+    }
+    // the pikes plough the clouds too
+    this.pikes.marks.forEach((m, i) => {
+      const u = m.alive ? airs.under(m.pos) : -999;
+      airs.volume.wakes.plough(`pike${i}`, m.pos, u > -20 && u < 60 ? clamp(u + 30, 20, 70) : 0, 12);
+    });
+  }
+  private burst(p: THREE.Vector3, n: number, v: number, [r, g, b]: readonly [number, number, number], on = 0, size = 1) {
+    const { vel } = this.game.skiff;
+    for (let i = 0; i < n; i++) {
+      const a = rand(TAU),
+        e = rand(-1, 1),
+        k = Math.sqrt(1 - e * e) * rand(0.3, 1) * v;
+      this.game.fx.spark(p.x, p.y, p.z, vel.x * on + Math.cos(a) * k, vel.y * on + e * v, vel.z * on + Math.sin(a) * k, rand(0.5, 1.2), rand(0.1, 0.28) * size, r, g, b, 0, 1.4);
+    }
+  }
+  /** The creature is one with the ship. The Shadow wears it from then on. */
+  private joined() {
+    const { game } = this,
+      { x, y, z } = game.skiff.pos;
+    game.locker.earn(WINS);
+    if (game.ship === WINS) game.dress('relic');
+    game.audio.wakeSkin(true);
+    game.rig.punch(7);
+    game.fx.flash(x, y, z, 7, 0.3, 1.2, 0.7, 2.2);
+    game.fx.shock(x, y, z, 30, 0.7, 0.8, 0.5, 1.5, false);
+    this.burst(game.skiff.pos, 60, 40, [1.6, 1, 2.8], 1);
+  }
+  cloud(p: THREE.Vector3) {
+    return this.deep.thick(p);
+  }
+  blown(p: THREE.Vector3, R: number) {
+    const { airs } = this.deep,
+      u = airs.under(p);
+    if (u > -R && u < R * 2) airs.volume.wakes.hole(p, clamp(u + R * 1.4, 20, 95), R * 1.1);
   }
   /** Through one of the lights. */
   private light(at: THREE.Vector3) {
@@ -169,6 +273,7 @@ export class Starhenge implements Land {
     return true;
   }
   struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return') {
+    if (c.kind === 'sand' && c.role === 'boss' && this.deep.sun.marks.includes(c)) return this.deep.sun.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && c.hp <= 0;
     if (c.kind !== 'sand' || !this.pikes.hurt(c, by === 'bomb' ? dmg * 14 : dmg)) return false;
     const { game } = this,
       { x, y, z } = c.pos;
@@ -182,6 +287,7 @@ export class Starhenge implements Land {
       game.fx.spark(x, y, z, c.vel.x * 0.5 + Math.cos(a) * r, c.vel.y * 0.5 + e * 30, c.vel.z * 0.5 + Math.sin(a) * r, rand(0.4, 0.9), rand(0.1, 0.22), 2.6, 0.7, 1.7, 0, 1.6);
     }
     game.audio.boom(x, z);
+    this.blown(c.pos, 30);
     game.wave(c.pos, 0.6);
     game.hitstop = CFG.hitstop;
     game.rig.shake(0.3);

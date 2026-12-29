@@ -86,6 +86,10 @@ export interface Land {
   lens?(at: THREE.Vector3): void;
   /** A cut or a slash reaches as far as here. */
   hear?(at: THREE.Vector3, far?: number): void;
+  /** A place with clouds of its own: how deep in them a point is, 0 to 1. */
+  cloud?(at: THREE.Vector3): number;
+  /** A bomb has gone off, and how far it reached. */
+  blown?(at: THREE.Vector3, R: number): void;
   /** How loud the wind is. */
   wind?(): number;
   /** An enemy's shot meets the ship. */

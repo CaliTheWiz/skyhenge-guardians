@@ -1182,6 +1182,33 @@ export class AudioEngine {
       this.tone('sine', f, f * 1.7, 0.05, 0.035, { at: rand(0.3, 1.1), pan: rand(-0.6, 0.6), wet: 0.4 });
     }
   }
+  /** Low through the ring of a world: ice against the hull, one small bright knock at a time. */
+  ice(k: number) {
+    if (!this.ctx) return;
+    const f = rand(1500, 4200),
+      pan = rand(-0.7, 0.7);
+    this.tone('sine', f, f * 0.985, rand(0.06, 0.22), 0.035 + 0.05 * k, { pan, wet: 0.5 });
+    if (Math.random() < 0.4) this.hiss('highpass', 5200, 3000, 0.05, 0.05 * k, 0.8, 0.2, pan);
+  }
+  /** Right through it: a rush, and the whole sheet rings. */
+  pierce() {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 700, 4200, 0.34, 0.34, 0.8, 0.4);
+    this.hiss('highpass', 6000, 2600, 1.1, 0.07, 0.6, 0.6, 0, 0.12);
+    [0, 7, 12, 19, 24].forEach((n, i) => this.tone('sine', 523 * 2 ** (n / 12), 520 * 2 ** (n / 12), 1.5 - i * 0.15, 0.07, { at: i * 0.035, wet: 0.85, pan: (i - 2) * 0.25 }));
+  }
+  /** Lightning somewhere in the cloud: no crack, only the roll of it. `k` is how near, `late` how long it takes to come. */
+  rumble(k: number, pan: number, late: number) {
+    if (!this.ctx) return;
+    for (let i = 0; i < 4; i++) this.hiss('lowpass', rand(150, 420) * (0.6 + k), 60, rand(0.5, 1.3), (0.5 - i * 0.09) * k, 0.7, 0.5, pan, late + i * rand(0.14, 0.34));
+    this.tone('sine', 64, 34, 1.3, 0.32 * k, { at: late, attack: 0.05, pan, wet: 0.4 });
+  }
+  /** The sun, close to: more felt than heard. It is played again and again, each time over the end of the last. */
+  sunSong(k: number) {
+    if (!this.ctx) return;
+    for (const [f, v] of [[41, 0.34], [61.7, 0.2], [82.4, 0.12], [123.5, 0.05]]) this.tone('sine', f, f * 1.012, 4.2, v * k, { attack: 1.7, wet: 0.4 });
+    this.hiss('bandpass', 160, 420, 3.4, 0.12 * k, 0.6, 0.4);
+  }
   /** Into the clouds: one soft breath of air that swells and is gone, with nothing hard in it. */
   cloud() {
     if (!this.ctx) return;

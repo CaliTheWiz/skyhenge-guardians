@@ -4,17 +4,19 @@
 import * as THREE from 'three';
 import { AIR, Airs, GL_AIR } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
-import { raise, stand } from './henges';
+import { WAKER, raise, stand } from './henges';
+import { IceRing } from './icering';
 import { Orbit } from './orbit';
 import { heaps, night, world as look } from './orbs';
 import { Stream } from './stream';
+import { SunRock } from './sunrock';
 import { SUN, TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
 import type { Current, Orb } from './orbit';
-import type { Look, V3 } from './orbs';
+import type { Look } from './orbs';
 import type { Place } from './henges';
-import type { Collider, EnergyRing, Tree } from './types';
-import type { WorldBuilder } from './world';
+import type { Collider, EnergyRing, Hull, Tree } from './types';
+import type { VFXPool, WorldBuilder } from './world';
 
 /** So far up that nothing of the map below has any say here. */
 const HIGH = 4000;
@@ -42,7 +44,16 @@ export interface Bead {
   /** Seconds until it is back. */
   out: number;
 }
-const _d = new THREE.Vector3(),
+/** A rock a ship could run into. A small one is `loose`: it is knocked away, tumbles off, and after a while is back where it was. */
+export interface Lump {
+  readonly at: THREE.Vector3;
+  readonly r: number;
+  readonly loose?: { readonly im: THREE.InstancedMesh; readonly i: number; readonly big: number; readonly home: THREE.Vector3; readonly q: THREE.Quaternion; readonly v: THREE.Vector3; t: number };
+}
+const AWAY = 16; // seconds a rock is gone for
+const _q = new THREE.Quaternion(),
+  _m = new THREE.Matrix4(),
+  _d = new THREE.Vector3(),
   _size = new THREE.Vector2();
 
 export class Deep {
@@ -62,12 +73,19 @@ export class Deep {
   readonly airs: Airs;
   private readonly worlds: ReturnType<typeof look>[] = [];
   /** The loose rocks a ship could run into: where, and how big. */
-  private readonly lumps: { at: THREE.Vector3; r: number }[] = [];
+  private readonly lumps: Lump[] = [];
+  private readonly adrift = new Set<Lump>();
+  readonly ice: IceRing;
+  /** What hides in the sun. */
+  readonly sun: SunRock;
 
   constructor(
     private readonly map: WorldBuilder,
     gl: THREE.WebGLRenderer,
+    fx: VFXPool,
+    creature: () => Hull,
   ) {
+    this.sun = new SunRock(this.root, fx, GIANT.at, 3700, creature);
     this.airs = new Airs(
       [
         {
@@ -77,6 +95,7 @@ export class Deep {
           orb: CRACKED, top: 130, sunk: 165, lit: [1.1, 0.72, 0.62], shade: [0.24, 0.16, 0.42], night: [0.17, 0.12, 0.4], air: [0.3, 0.24, 0.66], under: [0.075, 0.045, 0.2], dusk: [1.2, 0.4, 0.3],
         },
       ],
+      gl,
       heaps(gl, TOUCH_DEVICE ? 512 : 1024),
     );
     this.root.add(this.airs.root);
@@ -86,7 +105,7 @@ export class Deep {
       return w.root;
     };
     this.root.add(
-      night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil),
+      night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near),
       world({
         at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
         c: [[0.03, 0.018, 0.09], [0.035, 0.12, 0.2], [0.42, 0.3, 0.3], [1, 0.66, 0.34]],
@@ -116,10 +135,11 @@ export class Deep {
       new Stream([...back, mid(back[2], inG[0], 0.25, -90, -90), mid(back[2], inG[0], 0.5, 40, -140), mid(back[2], inG[0], 0.76, -50, 60), ...inG], 24, n, 14),
     ];
     for (const s of this.streams) this.root.add(s.root);
+    this.ice = new IceRing(GIANT.at, GIANT.R, V(0.3, 0.92, -0.2));
+    this.root.add(this.ice.root);
     this.lights();
     this.stones();
     this.built();
-    this.ring();
     this.specks();
     this.root.visible = false;
     this.map.scene.add(this.root);
@@ -137,18 +157,30 @@ export class Deep {
           gl_FragColor = vec4(vec3(1.7, 1.05, .38) * k, 1.); }`,
       }),
       put = (o: Orb, from: number, to: number, n: number) => {
-        for (let i = 0; i < n; i++) {
-          const mesh = new THREE.Mesh(g, mat),
-            at = round(o, from + ((to - from) * (i + 0.5)) / n, BEAD.high);
+        for (let i = 0; i < n; i++) hang(round(o, from + ((to - from) * (i + 0.5)) / n, BEAD.high));
+      },
+      hang = (at: THREE.Vector3) => {
+          const mesh = new THREE.Mesh(g, mat);
           mesh.position.copy(at);
           mesh.scale.setScalar(7);
           mesh.renderOrder = 5;
           this.root.add(mesh);
           this.beads.push({ at, mesh, out: 0 });
-        }
       };
     put(GIANT, CROSS + 0.36, TAU - CROSS - 0.36, 26);
     put(CRACKED, Math.PI - CROSS - 0.42, CROSS - Math.PI + 0.42, 15);
+    // and a line of them through the ice of the ring, from where a river passes nearest to it
+    const r = this.ice.richest();
+    let best = Infinity,
+      a = 0;
+    for (const s of this.streams)
+      for (const p of s.at) {
+        if (_d.subVectors(p, GIANT.at).dot(SUN) < 200) continue; // not in the world's shadow
+        const b = this.ice.round(p),
+          d = this.ice.spot(r, b, 0).distanceTo(p);
+        if (d < best) [best, a] = [d, b];
+      }
+    for (let i = 0; i < 12; i++) hang(this.ice.spot(r + Math.sin(i * 0.8) * 14, a + (i - 5.5) * 0.034, Math.sin(i * 1.1) * 3));
   }
   /** Loose rock: thick beside the rivers, and hanging in the air of both worlds, so that there is something to see go by. */
   private stones() {
@@ -196,7 +228,7 @@ export class Deep {
         }
         q.set(r() - 0.5, r() - 0.5, r() - 0.5, r() - 0.5).normalize();
         im.setMatrixAt(i, m.compose(p, q, _d.setScalar(big || 0.001)));
-        if (big > 1.5) this.lumps.push({ at: p.clone(), r: big * 0.78 });
+        if (big > 1.5) this.lumps.push({ at: p.clone(), r: big * 0.78, loose: big < 5.5 ? { im, i, big, home: p.clone(), q: q.clone(), v: V(), t: -1 } : undefined });
       }
       im.frustumCulled = false;
       this.root.add(im);
@@ -271,34 +303,8 @@ export class Deep {
       const loose = i % 17 === 12 || i % 17 === 0 ? 1 : 0; // the ends of each piece are coming away
       kerbs.push([stand(at.addScaledVector(d, loose * 26 * r()), V().crossVectors(axis, d), axis).multiply(new THREE.Matrix4().makeRotationZ(loose * (r() - 0.5) * 0.7)), 1]);
     }
-    this.lumps.push(...raise(this.root, this.map.glyphMat, { rings, gates, temples, obelisks, kerbs, crags }));
+    this.lumps.push(...raise(this.root, { rings, gates, temples, obelisks, kerbs, crags }));
     for (const [at] of kerbs) this.lumps.push({ at: V().setFromMatrixPosition(at), r: 36 });
-  }
-  /** The great world's ring: thousands of fine bands, with the world's shadow across them. */
-  private ring() {
-    const [r0, r1] = [1130, 1640],
-      m = new THREE.Mesh(
-        new THREE.RingGeometry(r0, r1, 160, 1),
-        new THREE.ShaderMaterial({
-          side: THREE.DoubleSide,
-          transparent: true,
-          depthWrite: false,
-          uniforms: { uC: { value: GIANT.at }, uSun: { value: SUN }, uBands: { value: bands() } },
-          vertexShader: 'varying vec3 vW; varying vec2 vO; void main(){ vO = position.xy; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-          fragmentShader: /* glsl */ `
-            varying vec3 vW; varying vec2 vO; uniform vec3 uC, uSun; uniform sampler2D uBands;
-            void main(){
-              float k = (length(vO) - ${r0}.) / ${r1 - r0}.; vec4 b = texture2D(uBands, vec2(k, .5));
-              vec3 o = uC - vW; float t = dot(o, uSun), sh = t < 0. ? 1. : smoothstep(${GIANT.R * 0.985}, ${GIANT.R * 1.04}, length(o - uSun * t)), d = length(cameraPosition - vW);
-              float fwd = pow(max(dot(normalize(vW - cameraPosition), uSun), 0.), 6.);
-              gl_FragColor = vec4(b.rgb * (sh * (1. + 2. * fwd) + .015), b.a * smoothstep(8., 90., d));
-            }`,
-        }),
-      );
-    m.position.copy(GIANT.at);
-    m.quaternion.setFromUnitVectors(V(0, 0, 1), V(0.3, 0.92, -0.2).normalize());
-    m.renderOrder = 1;
-    this.root.add(m);
   }
   /** Fine dust that streaks past the lens: in the dark it is all that shows how fast you are going. */
   private specks() {
@@ -341,6 +347,9 @@ export class Deep {
   begin() {
     this.orbit.begin();
     this.airs.begin();
+    this.ice.clear();
+    for (const l of this.adrift) this.put(l, l.loose!.home, 1);
+    this.adrift.clear();
     for (const b of this.beads) b.out = 0;
     if (this.on) return;
     const w = this.map;
@@ -378,6 +387,7 @@ export class Deep {
     this.on = false;
     Object.assign(this.map, this.kept);
     this.kept = null;
+    this.sun.clear(false); // the creature goes back to whom it was borrowed from
     for (const o of this.away) o.visible = true;
     this.away = [];
     this.root.visible = false;
@@ -396,7 +406,7 @@ export class Deep {
     this.current.at.copy(s.at[f.i]);
     this.current.off = this.current.at.distanceTo(p);
   }
-  /** True for the moment a ship meets a world's air at speed. */
+  /** Says so when a ship meets a world's air at speed, and when it goes through the ring. */
   update(dt: number, lens: THREE.Vector3, ship: THREE.Vector3, vel: THREE.Vector3) {
     for (const b of this.beads) {
       b.out = Math.max(0, b.out - dt);
@@ -405,13 +415,50 @@ export class Deep {
     this.speck.uCam.value.copy(lens);
     this.speck.uVel.value.copy(vel);
     this.speck.uShow.value = clamp(vel.length() / 160, 0, 1) * (0.5 + this.airs.heat);
-    const met = this.airs.update(dt, lens, ship, vel, this.orbit.up);
+    const met = this.airs.update(dt, lens, ship, vel, this.orbit.up),
+      pierced = this.ice.update(dt, lens, ship, vel);
     this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
-    return met;
+    this.sun.update(dt, lens, ship, vel);
+    WAKER.uWaker.value.copy(ship);
+    this.map.rim.intensity = 1.3 + this.airs.flash * 5;
+    for (const l of this.adrift) this.tumble(l, dt);
+    return { met, pierced };
+  }
+  private put(l: Lump, at: THREE.Vector3, k: number) {
+    const o = l.loose!;
+    l.at.copy(at);
+    o.im.setMatrixAt(o.i, _m.compose(l.at, _q.copy(o.q), _d.setScalar(o.big * k || 0.001)));
+    o.im.instanceMatrix.needsUpdate = true;
+  }
+  /** A rock is hit by a ship going at `vel`. */
+  knock(l: Lump, vel: THREE.Vector3, off: THREE.Vector3) {
+    const o = l.loose!;
+    o.t = 0;
+    o.v.copy(vel).multiplyScalar(0.75).addScaledVector(off, -(10 + vel.length() * 0.25));
+    this.adrift.add(l);
+  }
+  private tumble(l: Lump, dt: number) {
+    const o = l.loose!;
+    o.t += dt;
+    if (o.t < AWAY) {
+      o.v.multiplyScalar(Math.exp(-0.5 * dt));
+      o.q.premultiply(_q.setFromAxisAngle(_d.set(o.v.y, o.v.z, -o.v.x).normalize(), dt * Math.min(7, 0.4 + o.v.length() * 0.09)));
+      this.put(l, _d.copy(l.at).addScaledVector(o.v, dt), smooth(AWAY, AWAY - 2, o.t));
+    } else {
+      this.put(l, o.home, smooth(AWAY, AWAY + 2, o.t));
+      if (o.t > AWAY + 2) {
+        o.t = -1;
+        this.adrift.delete(l);
+      }
+    }
+  }
+  /** How deep in cloud a point is, 0 to 1. */
+  thick(p: THREE.Vector3) {
+    return smooth(-4, 16, this.airs.under(p));
   }
   /** The rock a ship at this point is touching. */
   rock(p: THREE.Vector3) {
-    return this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2);
+    return this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0));
   }
   /** A light the ship has just flown through. */
   take(p: THREE.Vector3) {
@@ -419,35 +466,4 @@ export class Deep {
     if (b) b.out = BEAD.back;
     return b;
   }
-}
-/** What a ring is made of, from its inside to its outside. */
-function bands() {
-  const n = 512,
-    r = seeded(23),
-    grid = [9, 37, 101, 256].map(k => Array.from({ length: k + 2 }, () => r())),
-    out = new Uint8Array(n * 4),
-    A: V3 = [0.4, 0.27, 0.19],
-    B: V3 = [0.16, 0.19, 0.42];
-  for (let i = 0; i < n; i++) {
-    const k = i / n;
-    let b = 0,
-      am = 0.4;
-    for (const g of grid) {
-      const x = k * (g.length - 2),
-        j = Math.floor(x);
-      b += (g[j] + (g[j + 1] - g[j]) * (x - j) - 0.5) * am;
-      am *= 0.75;
-    }
-    const gap = smooth(0.012, 0.03, Math.abs(k - 0.58)) * smooth(0.004, 0.014, Math.abs(k - 0.82)),
-      a = clamp(0.5 + b * 1.9, 0.03, 1) * smooth(0, 0.07, k) * smooth(1, 0.93, k) * gap,
-      m = smooth(0.1, 0.9, k + b * 0.4);
-    for (let c = 0; c < 3; c++) out[i * 4 + c] = 255 * clamp((A[c] + (B[c] - A[c]) * m) * (0.8 + b * 0.7), 0, 1);
-    out[i * 4 + 3] = 230 * a;
-  }
-  const t = new THREE.DataTexture(out, n, 1);
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.needsUpdate = true;
-  return t;
 }

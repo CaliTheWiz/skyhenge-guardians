@@ -3,7 +3,7 @@
    to draw are painted once, on the way in, onto the six sides of a cube, with the light on them. After that a world costs a phone no more
    than a photograph of it. */
 import * as THREE from 'three';
-import { SUN } from './textures';
+import { GL_NOISE, SUN, TIME } from './textures';
 
 export type V3 = readonly [number, number, number];
 const v3 = (a: V3) => new THREE.Vector3(...a);
@@ -352,22 +352,31 @@ export function heaps(gl: THREE.WebGLRenderer, size: number) {
   ).texture;
 }
 /** The dark: far-off stars, cold threads of gas, and dust that shuts the stars out behind it. */
-export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }) {
+export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }, near: { value: number }) {
   const skin = paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() }, uSun: { value: SUN } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
     dome = new THREE.Mesh(
       new THREE.SphereGeometry(10, 24, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { uSkin: { value: skin.texture }, uSun: { value: SUN }, uVeil: into },
+        uniforms: { uSkin: { value: skin.texture }, uSun: { value: SUN }, uVeil: into, uNear: near, uTime: TIME },
         vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vD; uniform samplerCube uSkin; uniform vec3 uSun; uniform vec4 uVeil;
+          varying vec3 vD; uniform samplerCube uSkin; uniform vec3 uSun; uniform vec4 uVeil; uniform float uNear, uTime; ${GL_NOISE}
           void main(){
             vec3 d = normalize(vD), c = textureCube(uSkin, d).rgb + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
             float r = acos(clamp(dot(d, uSun), -1., 1.));
+            // flown toward, the sun grows, and the eye gets used to it: first only a glare, then a face that boils, with fire standing off its edge
+            float q = r / (1. + 8.5 * uNear); vec3 sun = vec3(1.7, 1.12, .62) * (smoothstep(.013, .009, q) * mix(9., 2.6, uNear) + mix(1., .2, uNear) * .0016 / (q * q + .0012) + .03 / (r + .1) * smoothstep(1.2, 0., r));
+            if (uNear > .01 && q < .06) {
+              vec3 x = normalize(cross(uSun, vec3(0., 1., 0.))); vec2 u = vec2(dot(d, x), dot(d, cross(x, uSun))) / (.011 * (1. + 8.5 * uNear)); float e = length(u), z = sqrt(max(0., 1. - e * e)), a = atan(u.y, u.x);
+              vec2 b = u * (1.6 - .5 * z); float g = fbm(b * 5. + uTime * .05 + 1.6 * fbm(b * 3. - uTime * .04)), f = vn(vec2(a * 9., e * 3. - uTime * .35)) * .6 + vn(vec2(a * 23. + 7., e * 5. - uTime * .6)) * .4;
+              vec3 face = mix(vec3(1.5, .42, .06), vec3(3.4, 2.1, .85), smoothstep(.25, .72, g + .22 * z)) * (.62 + .6 * z);
+              vec3 fire = vec3(2.2, .85, .2) * smoothstep(.35, .8, f + .35 * exp(-(e - 1.) * 5.)) * exp(-(e - 1.) * 3.2);
+              sun = mix(sun, mix(face, sun * .5 + fire, smoothstep(.97, 1.02, e)), smoothstep(.05, .7, uNear) * smoothstep(.06, .03, q));
+            }
             // deep in a world's air the stars go, and its own colour comes instead
-            gl_FragColor = vec4(c * c * 6. * (1. - .85 * uVeil.w) + uVeil.rgb + vec3(1.7, 1.12, .62) * (smoothstep(.013, .009, r) * 9. + .0016 / (r * r + .0012) + .03 / (r + .1) * smoothstep(1.2, 0., r)), 1.);
+            gl_FragColor = vec4(c * c * 6. * (1. - .85 * uVeil.w) + uVeil.rgb + sun, 1.);
           }`,
       }),
     );

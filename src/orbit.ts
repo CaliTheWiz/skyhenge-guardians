@@ -65,6 +65,11 @@ export class Orbit {
   /** Away from the world the ship is near. */
   readonly up = new THREE.Vector3(0, 1, 0);
   private wasHeld = false;
+  /** Somewhere out in the dark that a ship may fly to after all, and how far off that still is while it does. Heading for it, nothing bends the way back. */
+  lure: THREE.Vector3 | null = null;
+  lured = Infinity;
+  /** Far out, and on the way back to a world or a river. */
+  homing = false;
   constructor(
     private readonly orbs: readonly Orb[],
     readonly current: Current,
@@ -126,6 +131,20 @@ export class Orbit {
         _w.copy(o.at);
       }
     }
+    // out to the lure, or back from it: whichever the ship is pointed at
+    this.lured = Infinity;
+    if (this.lure && far > ORBIT.edge * 0.5) {
+      const off = this.lure.distanceTo(p),
+        go = _f.copy(v).normalize(),
+        to = go.dot(_s.subVectors(this.lure, p).divideScalar(off || 1));
+      if (off < 750 || to > 0.9) this.lured = off;
+      if (this.lured < Infinity) far = 0;
+      else if (off < 1500 && go.dot(_t.subVectors(_w, p).normalize()) < 0.3) {
+        far = off;
+        _w.copy(this.lure);
+      }
+    }
+    this.homing = far > ORBIT.edge * 1.5 && _f.copy(v).normalize().dot(_s.subVectors(_w, p).normalize()) > 0.8;
     if (far > ORBIT.edge) {
       _w.sub(p).normalize();
       const off = _w.angleTo(_f.copy(v).normalize());
@@ -140,6 +159,15 @@ export class Orbit {
       goes = clamp(own / s.st.cruise, 0, 1.3);
     let aim: number = deep > 0.3 ? ORBIT.river : ORBIT.open,
       rate = deep > 0.3 && this.swift < aim ? 0.9 : 1 / ORBIT.fade;
+    if (this.lured < Infinity) {
+      // it falls toward it, and is let down gently
+      aim = 1.1 + 2.3 * smooth(420, 1100, this.lured);
+      rate = this.swift > aim ? 1.5 : 0.5;
+    }
+    if (this.homing) {
+      aim = 2.9;
+      rate = 0.5;
+    }
     if (goes < 0.25) {
       aim = 1;
       rate = 1.2;

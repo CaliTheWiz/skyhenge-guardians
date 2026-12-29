@@ -119,6 +119,55 @@ export default async ({ browser, url }) => {
         return pad({ l: [0, -1], r: [a, -b] });
       });
       await pad(null);
+      // what gives way to a ship, and what hides in the sun
+      const found = await page.evaluate(() => {
+        game.go('starhenge');
+        const s = game.skiff,
+          { deep } = game.lands.starhenge,
+          { sun, orbit, airs } = deep,
+          V = s.pos.constructor,
+          out = {};
+        s.damage = () => false;
+        game.locker.has = () => false;
+        sun.clear(true);
+        const put = (at, to, fast) => {
+          s.pos.copy(at);
+          s.vel.subVectors(to, at).setLength(fast);
+          orbit.begin();
+          const a = game.rig.angles(to);
+          game.rig.yaw = game.inp.yaw = a.yaw;
+          game.rig.pitch = game.inp.pitch = a.pitch;
+        };
+        const l = deep.lumps.find(q => q.loose && q.r > 2 && orbit.orbs.every(o => q.at.distanceTo(o.at) > o.R + 420)),
+          home = l.at.clone();
+        put(home.clone().add(new V(9, 0, 0)), home, 70);
+        for (let i = 0; i < 60; i++) game.tick(1 / 60);
+        out.knocked = l.at.distanceTo(home);
+        const way = new V(-0.52, 0.27, -0.81).normalize(),
+          from = orbit.orbs[0].at.clone().addScaledVector(way, 1500);
+        put(from, from.clone().addScaledVector(way, 100), 80);
+        out.hidden = !sun.root.visible;
+        const seen = [];
+        for (let i = 0; i < 60 * 40 && sun.off > 90; i++) {
+          const a = game.rig.angles(sun.set ? sun.heart : s.pos.clone().addScaledVector(way, 300)),
+            to = x => Math.max(-0.03, Math.min(0.03, Math.atan2(Math.sin(x), Math.cos(x)) * 0.1));
+          game.rig.gaze(-to(a.yaw - game.rig.yaw), to(a.pitch - game.rig.pitch));
+          game.keys.add('KeyW');
+          game.tick(1 / 60);
+          if (sun.root.visible && !seen.length) seen.push(Math.round(sun.off));
+        }
+        game.keys.delete('KeyW');
+        Object.assign(out, { seen: seen[0], off: Math.round(sun.off), sign: game.lands.starhenge.sign(), sight: sun.marks.filter(m => m.alive).length });
+        for (const m of sun.marks) game.lands.starhenge.struck(m, 99, 'shot');
+        const earned = [];
+        game.locker.earn = k => (earned.push(k), true);
+        for (let i = 0; i < 60 * 4; i++) game.tick(1 / 60);
+        return { ...out, earned, lent: !!sun.hull, clouds: !!airs.chart.map };
+      });
+      check(found.knocked > 5, 'a small rock is knocked away ' + JSON.stringify(found));
+      check(found.hidden && found.seen > 900 && found.off <= 90 && !found.sign, 'the rock in the sun shows only to whoever flies right into it');
+      check(found.sight === 4 && found.earned.join() === 'phantom' && !found.lent, 'its cage breaks, and the creature goes with the ship');
+      check(found.clouds, 'the clouds can be felt');
       // away again: the sky, the ship and the lens are as they were
       const out = await page.evaluate(() => {
         const land = game.lands.starhenge;

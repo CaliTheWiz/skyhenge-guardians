@@ -5,10 +5,11 @@
    full size, so it is drawn small, before the picture, and laid into the picture softly. What stands in the air fades by the same
    reckoning (GL_AIR). */
 import * as THREE from 'three';
-import { clamp, damp, smooth } from './config';
+import { clamp, damp, rand, smooth } from './config';
 import { folds } from './stream';
 import { SUN, TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
+import { Chart, GL_WAKE, WAKE, Wakes } from './wake';
 import type { Orb } from './orbit';
 import type { V3 } from './orbs';
 
@@ -75,13 +76,16 @@ class Volume {
   private pages = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
   private readonly from = V();
   private turns = 0;
-  private readonly own = { ...AIR, uHeaps: { value: null as THREE.Texture | null }, uFolds: { value: null as THREE.Texture | null }, uTime: TIME, uTop: { value: 0 }, uFloor: { value: 0 }, uTurn: { value: 0 }, /** From space cloud lies flat on a world, and stands up as you come in. */ uRise: { value: 0 }, uWas: { value: null as THREE.Texture | null }, uThen: { value: new THREE.Matrix4() }, uKeep: { value: 0 }, uDice: { value: 0 }, uFar: { value: new THREE.Matrix4() }, uWay: { value: new THREE.Matrix4() } };
+  private readonly own = { ...AIR, ...WAKE, uHeaps: { value: null as THREE.Texture | null }, uFolds: { value: null as THREE.Texture | null }, uTime: TIME, uTop: { value: 0 }, uFloor: { value: 0 }, uTurn: { value: 0 }, /** From space cloud lies flat on a world, and stands up as you come in. */ uRise: { value: 0 }, uWas: { value: null as THREE.Texture | null }, uThen: { value: new THREE.Matrix4() }, uKeep: { value: 0 }, uDice: { value: 0 }, uFar: { value: new THREE.Matrix4() }, uWay: { value: new THREE.Matrix4() } };
   private readonly show = { uPage: { value: this.pages[0].texture }, uSize: { value: new THREE.Vector2(1, 1) } };
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly sheet: THREE.Mesh;
   /** Where the sight ends: inside, a little above the ground, and outside, where the air gives out. The first also hides what is behind the world. */
   private readonly inner: THREE.Mesh;
   private readonly outer: THREE.Mesh;
+  /** What ships do to the cloud, and the place where that is worth knowing. */
+  readonly wakes = new Wakes();
+  readonly round = V();
 
   constructor(heaps: THREE.Texture, cloth: THREE.Texture) {
     this.own.uHeaps.value = heaps;
@@ -96,7 +100,7 @@ class Volume {
         depthWrite: false,
         vertexShader: 'varying vec3 vD; uniform mat4 uFar, uWay; void main(){ vec4 p = uFar * vec4(position.xy, 1., 1.); vD = mat3(uWay) * (p.xyz / p.w); gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: /* glsl */ `
-          varying vec3 vD; uniform samplerCube uHeaps; uniform sampler2D uFolds; uniform float uTime, uTop, uFloor, uTurn, uRise, uKeep, uDice; uniform sampler2D uWas; uniform mat4 uThen; ${GL_AIR}
+          varying vec3 vD; uniform samplerCube uHeaps; uniform sampler2D uFolds; uniform float uTime, uTop, uFloor, uTurn, uRise, uKeep, uDice; uniform sampler2D uWas; uniform mat4 uThen; ${GL_AIR} ${GL_WAKE}
           vec2 ball(vec3 o, vec3 d, float r){ float b = dot(o, d), h = b * b - dot(o, o) + r * r; return h < 0. ? vec2(1e9, -1e9) : vec2(-b - sqrt(h), -b + sqrt(h)); }
           void main(){
             vec3 d = normalize(vD), o = cameraPosition - uAt.xyz; vec2 in2 = ball(o, d, uAt.w + uTop), end = ball(o, d, uFloor);
@@ -110,14 +114,14 @@ class Volume {
               // how high the cloud stands under this point
               vec3 q = p; q.xz = mat2(tc, ts, -ts, tc) * q.xz;
               vec4 heap = textureLod(uHeaps, q, log2(max((4. + t * .012) * float(textureSize(uHeaps, 0).x) / (uAt.w * 1.6), 1.))); // how fine, told outright: left to itself it is judged by the point next door, which is on another step
-              float f = clamp((heap.r * .74 + heap.b * .40 - .07 - .27) / .52, 0., 1.2), near = smoothstep(900., 200., t), grain = .5, blur = log2((9. + t * .03) * .0042 * float(textureSize(uFolds, 0).x) * .2), high = -132. + 105. * f + 80. * smoothstep(.66, 1.2, f); // detail no finer than a step can catch
+              float f = clamp((heap.r * .74 + heap.b * .40 - .07 - .27) / .52, 0., 1.2), near = smoothstep(900., 200., t), grain = .5, blur = log2((9. + t * .03) * .0042 * float(textureSize(uFolds, 0).x) * .2), high = -132. + 105. * f + 108. * smoothstep(.6, 1.02, f); // detail no finer than a step can catch
    vec2 u = vec2(0.), us = u;
               if (near > 0. && h < high + 60.) {
                 vec3 e = abs(p); bool y = e.y > max(e.x, e.z), x = e.x > e.z;
                 u = (y ? p.xz : x ? p.yz : p.xy) * .0042 + h * vec2(.0052, .0031) + uTime * .002; us = (y ? uSun.xz : x ? uSun.yz : uSun.xy) * .0042 + s * vec2(.0052, .0031);
                 grain = dot(textureLod(uFolds, u, blur).gba, vec3(.35, .4, .25));
               }
-              float top = high + (grain - .5) * 105. * near * (.35 + .5 * f); top = mix(-34. + (f - .5) * 16., top, uRise) - 260. * smoothstep(.27, .1, f + (grain - .5) * .3 * near); /* and here and there it is open right down */ float soft = 10. + t * .022, in1 = top - h;
+              float top = high + (grain - .5) * 105. * near * (.35 + .5 * f); top = mix(-34. + (f - .5) * 16., top, uRise) - 260. * smoothstep(.27, .1, f + (grain - .5) * .3 * near); /* and here and there it is open right down */ if (near > 0. && h < high + 90.) top += furrow(p) * near; float soft = 10. + t * .022, in1 = top - h;
               // far from it the steps are long, in it they are short
               float dt = in1 < -soft ? max(min((-in1 - soft * .6) * .42, 22. + t * .07 + max(h - 105., 0.)), 5. + t * .012) : 8. + t * .024;
               dt = min(dt * (.72 + .56 * j), max(t1 - t, .1));
@@ -126,7 +130,7 @@ class Volume {
               if (m > 0.) {
                 float sunward = near > 0. ? dot(textureLod(uFolds, u + us * 15., blur).gba, vec3(.35, .4, .25)) : grain; // is there more cloud toward the sun?
                 float l = clamp(.5 + (heap.r - heap.g) * 8. + ((grain - sunward) * 3. + (grain - .5) * .5) * near, 0., 1.) * mix(.3, 1., smoothstep(-125., 25., h)) * mix(1., .55, smoothstep(0., 45., in1));
-                light += (cloud(l, s) + uUnder * .7 * smoothstep(40., -120., h)) * m; thin += m;
+                vec3 b = p - uBolt.xyz; light += (cloud(l, s) + uUnder * .7 * smoothstep(40., -120., h) + vec3(1.5, 1.35, 2.7) * uBolt.w * (exp(-dot(b, b) / 2600.) * 2.2 + exp(-dot(b, b) / 26000.) * (.25 + .75 * grain))) * m; thin += m;
               }
               float keep = exp(-thin * dt);
               sum += T * light * (1. - keep) / max(thin, 1e-7); float mine = T * (1. - exp(-m * dt)); seen += t * mine; much += mine; T *= keep; t += dt;
@@ -137,7 +141,7 @@ class Volume {
             if (uKeep > 0.) {
               // the same place, where it was in the last picture
               vec4 q = uThen * vec4(cameraPosition + d * (much > .02 ? seen / much : 900.), 1.); vec2 u = q.xy / q.w * .5 + .5;
-              if (q.w > 0. && min(u.x, u.y) > 0. && max(u.x, u.y) < 1.) { vec4 then = texture2D(uWas, u); gl_FragColor = mix(gl_FragColor, then, uKeep * smoothstep(.6, .15, abs(then.a - gl_FragColor.a))); }
+              if (q.w > 0. && min(u.x, u.y) > 0. && max(u.x, u.y) < 1.) { vec4 then = texture2D(uWas, u); gl_FragColor = mix(gl_FragColor, then, uKeep * smoothstep(1., .45, abs(then.a - gl_FragColor.a))); }
             }
           }`,
         defines: { STEPS: TOUCH_DEVICE ? 28 : 40 },
@@ -182,6 +186,7 @@ class Volume {
   /** Before the picture: the same view, small. */
   paint(gl: THREE.WebGLRenderer, camera: THREE.Camera, size: THREE.Vector2) {
     if (!this.root.visible) return;
+    this.wakes.paint(gl, this.flat, this.root.position, this.round);
     this.show.uSize.value.copy(size);
     const k = TOUCH_DEVICE ? 0.28 : 0.42,
       w = Math.max(4, Math.round(size.x * k)),
@@ -221,11 +226,18 @@ export class Airs {
   private readonly shell: THREE.Mesh;
   private was = Infinity;
   private at: Weather;
+  private readonly chart: Chart;
+  /** Lightning: seconds until the next, and since the last. */
+  private calm = 3;
+  private boltT = 9;
+  onBolt: (at: THREE.Vector3) => void = () => {};
 
   constructor(
     readonly weathers: readonly Weather[],
+    gl: THREE.WebGLRenderer,
     heaps: THREE.Texture,
   ) {
+    this.chart = new Chart(gl, heaps);
     this.at = weathers[0];
     this.near = weathers.map(() => 0);
     const cloth = (this.glow.uFolds.value = folds());
@@ -259,6 +271,50 @@ export class Airs {
     m.renderOrder = 4;
     return m;
   }
+  /** How far under the top of the clouds a point is, in metres; less than nothing over them. */
+  under(p: THREE.Vector3) {
+    const { orb } = this.at,
+      i = this.weathers.indexOf(this.at);
+    if (this.near[i] < 0.3) return -999;
+    _a.subVectors(p, orb.at);
+    const high = _a.length() - orb.R;
+    return high > 150 ? -999 : this.chart.top(_a, i * 2) - high;
+  }
+  /** What the clouds look like where the ship is, for mist torn off them. */
+  tint(to: THREE.Color, p: THREE.Vector3) {
+    const w = this.at,
+      s = _a.subVectors(p, w.orb.at).normalize().dot(SUN),
+      day = smooth(-0.28, 0.22, s);
+    return to.setRGB(...([0, 1, 2].map(i => (w.lit[i] * 0.6 + w.shade[i] * 0.4) * day * 0.85 + w.night[i] * (1 - day)) as [number, number, number]));
+  }
+  /** Storms: the light goes off inside the cloud, ahead of the ship, mostly by night and where the cloud stands tall. */
+  private storm(dt: number, ship: THREE.Vector3, vel: THREE.Vector3, day: number) {
+    this.boltT += dt;
+    const { orb } = this.at,
+      near = this.near[this.weathers.indexOf(this.at)],
+      t = this.boltT,
+      flash = t > 0.9 ? 0 : (Math.exp(-t * 16) + 0.8 * Math.exp(-(((t - 0.13) * 30) ** 2)) + 0.65 * Math.exp(-Math.max(0, t - 0.24) * 9) * +(t > 0.24)) * 1.6;
+    WAKE.uBolt.value.w = flash;
+    if (near < 0.8 || ship.distanceTo(orb.at) - orb.R > 150 || (this.calm -= dt * (1.5 - day)) > 0) return;
+    this.calm = rand(1.4, 4.4);
+    let best = 24;
+    _z.copy(vel).normalize();
+    for (let i = 0; i < 6; i++) {
+      _a.copy(ship).addScaledVector(_z, rand(90, 420)).add(_x.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(170)).sub(orb.at).setLength(orb.R);
+      const top = this.chart.top(_a, this.weathers.indexOf(this.at) * 2) + 70;
+      if (top < best) continue;
+      best = top;
+      this.boltT = 0;
+      _y.copy(_a).setLength(orb.R + top - 70 - rand(18, 40));
+    }
+    if (this.boltT) return;
+    WAKE.uBolt.value.set(_y.x, _y.y, _y.z, 1.6);
+    this.onBolt(_y.add(orb.at));
+  }
+  /** How bright the lightning is now. */
+  get flash() {
+    return WAKE.uBolt.value.w;
+  }
   /** True for the moment the ship meets a world's air at speed. */
   update(dt: number, lens: THREE.Vector3, ship: THREE.Vector3, vel: THREE.Vector3, up: THREE.Vector3) {
     let best = Infinity;
@@ -288,6 +344,13 @@ export class Airs {
       this.veil.value.z += c[2] * k;
     });
     for (const [j, k] of (['x', 'y', 'z'] as const).entries()) this.veil.value[k] += (w.under?.[j] ?? 0) * 0.4 * this.deep;
+    this.storm(dt, ship, vel, day);
+    // the ship's furrow: from a little over the cloud, where only its wash reaches, down to where it closes overhead
+    const { wakes, round } = this.volume,
+      under = this.under(ship);
+    round.copy(ship);
+    wakes.tick(dt);
+    wakes.plough('ship', ship, vel.lengthSq() > 400 && under > -20 && under < 95 ? clamp(under + 36, 24, 90) * smooth(-20, -4, under) : 0, 13 + vel.length() * 0.045);
     // hot where the air begins, and only at speed; it cools a little after
     const high = ship.distanceTo(w.orb.at) - w.orb.R,
       speed = vel.length(),
@@ -308,9 +371,13 @@ export class Airs {
   begin() {
     this.was = 0;
     this.heat = this.deep = 0;
+    this.calm = 3;
+    this.boltT = 9;
+    this.volume.wakes.clear();
   }
 }
 const _a = V(),
   _x = V(),
   _y = V(),
+  _z = V(),
   _m = new THREE.Matrix4();

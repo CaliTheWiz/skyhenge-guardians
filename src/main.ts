@@ -2698,10 +2698,14 @@ export class GameManager {
       }
     }
   }
+  /** How deep in cloud a point is, 0 to 1, whoever's cloud it is. */
+  private cloudAt(p: THREE.Vector3) {
+    return this.land?.cloud ? this.land.cloud(p) : this.world.cloudAt(p);
+  }
   /** Through the clouds, either way: they tear round the ship and close behind it, and mist clings to the hull a moment longer. */
   clouds(dt: number) {
     const s = this.skiff,
-      thick = s.dead || this.phase === STATE.TITLE ? -1 : Math.max(this.world.cloudAt(s.pos), this.world.cloudAt(_nose.copy(s.pos).addScaledVector(s.vel, 0.12))); // its nose is in first
+      thick = s.dead || this.phase === STATE.TITLE ? -1 : Math.max(this.cloudAt(s.pos), this.cloudAt(_nose.copy(s.pos).addScaledVector(s.vel, 0.12))); // its nose is in first
     if (this.mist.update(dt, s.pos, s.vel, this.camera.position, thick, this.fx.density * (CALM ? 0.5 : 1))) this.audio.cloud();
   }
   /** Steam and smoke part round the ship. The plumes do the drawing; this lays the wake they part along, and is what you hear. */
@@ -4706,6 +4710,7 @@ export class GameManager {
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
     this.audio.bombBurst(p.x, p.z, b.kind, b.n);
+    this.land?.blown?.(p, R);
     this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
     if (b.kind === 'storm') this.chain(p, b.n);
@@ -5869,7 +5874,7 @@ export class GameManager {
     this.world.dive(this.camera.position.y);
     this.world.wood?.follow(this.camera.position);
     this.grade.uniforms.uVeil.value = this.haze;
-    this.mist.veil(sdt, this.world.cloudAt(this.camera.position), CALM ? 0 : this.skiff.speed);
+    this.mist.veil(sdt, this.cloudAt(this.camera.position), CALM ? 0 : this.skiff.speed);
     (this.grade.uniforms.uMist.value as THREE.Vector2).copy(this.mist.lens);
     this.haze = Math.max(0, this.haze - rdt * 1.1);
     (this.grade.uniforms.uAir.value as THREE.Vector2).set(DEEP.value, HEAT.value);

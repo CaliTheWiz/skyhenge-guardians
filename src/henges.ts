@@ -8,6 +8,7 @@ import { TAU, seeded } from './config';
 import { AIR, GL_AIR } from './air';
 import { CARVED, patinaMaterial } from './patina';
 import { stack } from './stones';
+import { TIME } from './textures';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Random, ShaderPatch } from './types';
 
@@ -212,26 +213,108 @@ const crag = () =>
     }
   });
 
+/** What hides in the sun: a rock with a court on it, a broken ring standing round that, and pillars on the way in. It is entered along -z, and the
+    ring's middle is `HIDE.up` over the floor. */
+export const HIDE = { up: 34, ring: 58 } as const;
+const sanctum = () =>
+  make(351, (b, g, r, tone, hard, k) => {
+    const floor = [[0, 0, 50, 104], [-40, 10, 30, 62], [41, 6, 32, 74], [14, -44, 28, 50], [-22, -40, 30, 66], [-20, 42, 26, 46], [24, 44, 24, 40]] as const;
+    hang(k, -2, () => {
+      for (const [x, z, w, h] of floor) stack(k, x, z, -2, h, [w, w * 0.84, w * 0.5, w * 0.1], ROCK, ASH, 360 + x);
+    });
+    for (const [x, z, w, h] of floor) hard.push([x, -w * 0.72, -z, w * 0.72], [x, -h * 0.6, -z, w * 0.5]);
+    // spires at the back and to the sides, like the last teeth of a crown
+    for (const [x, z, w, h] of [[-60, -14, 15, 62], [-70, 12, 12, 34], [62, -18, 17, 78], [73, 10, 12, 40], [-44, -46, 13, 36], [47, -48, 14, 30]] as const) {
+      stack(k, x, z, -30, h, [w * 1.25, w, w * 0.7, w * 0.3], ROCK, ASH, 371 + x);
+      for (let y = -24; y < h - 6; y += w) hard.push([x, y, z, w * (1 - 0.45 * Math.max(0, y / h))]);
+    }
+    // the court: three steps, worn round
+    for (let i = 0; i < 3; i++) b.add(cyl(47 - i * 9, 48.5 - i * 9, 2.4, 14), M(0, -0.9 + i * 1.8, 0, 0, i * 0.2), tone(), { rough: 1.3, moss: 0.15, jitter: 0.08 });
+    b.add(cyl(27.6, 27.9, 0.7, 28), M(0, 3.3, 0), 0xffffff, GOLD);
+    b.add(cyl(26.4, 26.6, 1.2, 28), M(0, 3.4, 0), tone(), { rough: 0.3 });
+    // the ring, with the sun behind it
+    const n = 24,
+      lost = new Set([4, 5, 6, 15]);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * TAU,
+        gone = lost.has(i),
+        R = HIDE.ring + 6 + (gone ? 12 + r() * 13 : r()),
+        at = M(Math.cos(a) * R, HIDE.up + Math.sin(a) * R, gone ? r() * 24 - 12 : 0, gone ? r() : 0, gone ? r() : 0, a + (gone ? r() - 0.5 : 0)),
+        long = (HIDE.ring * TAU) / n - 0.4;
+      b.add(box(11 + r() * 2, long, 11 + r() * 1.5), at, tone(), { rough: 0.8, jitter: 0.08 });
+      hard.push([at.elements[12], at.elements[13], at.elements[14], 8]);
+      if (gone) continue;
+      b.add(box(1.4, long + 0.4, 13), M(Math.cos(a) * (HIDE.ring - 0.3), HIDE.up + Math.sin(a) * (HIDE.ring - 0.3), 0, 0, 0, a), 0xffffff, GOLD);
+      // rays, so that it is a sun itself
+      if (i % 2 === 0) b.add(cyl(0.05, 3, 19, 4).rotateZ(-Math.PI / 2), M(Math.cos(a) * (HIDE.ring + 21), HIDE.up + Math.sin(a) * (HIDE.ring + 21), 0, 0, 0, a), 0xffffff, GOLD);
+      for (const z of [-1, 1]) marks(g, M(Math.cos(a) * (HIDE.ring + 6), HIDE.up + Math.sin(a) * (HIDE.ring + 6), z * 6.5, 0, 0, a).multiply(M(0, -long * 0.38, 0, 0, z > 0 ? 0 : Math.PI)), 5.4, long * 0.9, r);
+    }
+    // two rows of pillars, most of them broken, and what fell off them
+    for (const side of [-1, 1])
+      for (let i = 0; i < 4; i++) {
+        const broken = (i + (side > 0 ? 1 : 0)) % 3 === 1,
+          h = broken ? 9 + r() * 8 : 25;
+        column(b, side * (23 + i * 1.5), 1, 22 + i * 13, h, 2, broken, tone);
+        if (!broken) hard.push([side * (23 + i * 1.5), 14, 22 + i * 13, 4.5]);
+        else b.add(cyl(1.9, 2, 12, 10).rotateZ(Math.PI / 2), M(side * (33 + r() * 4), 3, 22 + i * 13, 0, r() * 2), tone(), { rough: 0.4 });
+      }
+    for (const side of [-1, 1]) {
+      obelisk(b, g, side * 45, -1, -2, 42, 5, r, tone);
+      hard.push([side * 45, 12, -2, 7], [side * 45, 30, -2, 6]);
+    }
+    // slabs of the same floor, adrift at the foot of the way in
+    for (let i = 0; i < 7; i++) b.add(box(15 - i, 3, 11 - i * 0.6), M((r() - 0.5) * 16, -3 - i * 2.6, 74 + i * 15, (r() - 0.5) * 0.3, r(), (r() - 0.5) * 0.3), tone(), { rough: 1, moss: 0.2 });
+  }, 0.8);
+
 export interface Sites {
-  readonly crags: readonly Place[];
-  readonly rings: readonly Place[];
-  readonly gates: readonly Place[];
-  readonly temples: readonly Place[];
-  readonly obelisks: readonly Place[];
-  readonly kerbs: readonly Place[];
+  readonly hides?: readonly Place[];
+  readonly crags?: readonly Place[];
+  readonly rings?: readonly Place[];
+  readonly gates?: readonly Place[];
+  readonly temples?: readonly Place[];
+  readonly obelisks?: readonly Place[];
+  readonly kerbs?: readonly Place[];
 }
+/** A light that only what is built out here knows of: where it is, and its colour, which says how far it reaches as well. */
+export const HEARTH = { uHearth: { value: V() }, uHearthC: { value: V() } };
+/** The runes, and the ship that wakes them. */
+export const WAKER = { uWaker: { value: V() } };
 /** Far off, it all takes on the colour of the air. */
 const misted: ShaderPatch = sh => {
-  Object.assign(sh.uniforms, AIR);
-  sh.fragmentShader = `${GL_AIR}\n${sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, vPatW);')}`;
+  Object.assign(sh.uniforms, AIR, HEARTH);
+  sh.fragmentShader = `${GL_AIR}\nuniform vec3 uHearth, uHearthC;\n${sh.fragmentShader.replace(
+    '#include <fog_fragment>',
+    `#include <fog_fragment>
+    { vec3 l = uHearth - vPatW; float d = length(l); gl_FragColor.rgb += diffuseColor.rgb * uHearthC * (.25 + .75 * max(dot(normal, mat3(viewMatrix) * l) / max(d, .1), 0.)) * 900. / (300. + d * d); }
+    gl_FragColor.rgb = misty(gl_FragColor.rgb, vPatW);`,
+  )}`;
 };
+/** Runes that sleep until a ship is near, and then burn gold, the nearest first. */
+const waking = () => {
+  const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.1, 1.85) });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, AIR, WAKER, { uTime: TIME });
+    sh.vertexShader = `varying vec3 vRune;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRune = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;')}`;
+    sh.fragmentShader = `varying vec3 vRune; uniform vec3 uWaker; uniform float uTime; ${GL_AIR}\n${sh.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float near = length(vRune - uWaker), woke = smoothstep(150., 45., near), run = pow(.5 + .5 * sin(near * .22 - uTime * 7.), 6.);
+      outgoingLight = mix(outgoingLight * .62, vec3(3.4, 1.9, .5) * (.75 + 1.6 * run), woke);
+      #include <opaque_fragment>`,
+    ).replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, vRune);')}`;
+  };
+  return m;
+};
+let runes: THREE.Material | null = null;
 /** Puts it all up, and says where the ship can run into it. */
-export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) {
-  const stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 1 }, { wear: 1, moss: 0.35, dirt: 1, gild: 1 }, misted, 'adrift'),
+export function raise(root: THREE.Object3D, sites: Sites) {
+  const rune = (runes ??= waking()),
+    stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 1 }, { wear: 1, moss: 0.35, dirt: 1, gild: 1 }, misted, 'adrift'),
     rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.5 } }, misted, 'adrift'),
     lumps: { at: THREE.Vector3; r: number }[] = [],
     // in lots, by where they are, so that what is behind you costs nothing
-    put = (p: Piece, places: readonly Place[]) => {
+    put = (build: () => Piece, places: readonly Place[] = []) => {
+      if (!places.length) return;
+      const p = build();
       const lots = new Map<string, Place[]>();
       for (const q of places) {
         const key = [12, 13, 14].map(i => Math.round(q[0].elements[i] / 700)).join();
@@ -253,11 +336,12 @@ export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) 
       });
       for (const im of pair) im.computeBoundingSphere();
     };
-  put(ring(), sites.rings);
-  put(gate(), sites.gates);
-  put(island(321, true), sites.temples);
-  put(island(325, false), sites.obelisks);
-  put(kerb(), sites.kerbs);
-  put(crag(), sites.crags);
+  put(() => ring(), sites.rings);
+  put(() => gate(), sites.gates);
+  put(() => island(321, true), sites.temples);
+  put(() => island(325, false), sites.obelisks);
+  put(() => kerb(), sites.kerbs);
+  put(() => crag(), sites.crags);
+  put(sanctum, sites.hides);
   return lumps;
 }
