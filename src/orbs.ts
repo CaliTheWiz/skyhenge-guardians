@@ -54,7 +54,7 @@ const GIANT = /* glsl */ `
     w += .30 * (vec3(gn(w * 5.3), gn(w * 5.3 + 5.), gn(w * 5.3 + 11.)) - .5);
     float a = gn(w), sum = a * .5, fr = 2.1, am = .27;
     float fine = 0.;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 4; i++) { // broad curls only: finer ones make it a photograph
       float vis = 1. - smoothstep(.18, .55, fr * 3.6 * pxl); if (vis <= 0.) break;
       float n = gn(w * fr + float(i) * 3.7 + (sum - .4) * 2.2);
       n = i > 1 ? mix(n, 1. - abs(n * 2. - 1.), .45) : n; // finer curls billow
@@ -80,9 +80,9 @@ const GIANT = /* glsl */ `
     vec3 col = mix(uC0, uC1, smoothstep(.16, .42, k)); col = mix(col, uC2, smoothstep(.40, .62, k)); col = mix(col, uC3, smoothstep(.55, .80, k + .16 * (tn.z - .5)));
     col *= .55 + .9 * smoothstep(.15, .7, k);
     float sh = ringShade(vW, c);
-    vec3 sunC = mix(vec3(3.4, 1.25, .55), vec3(2.7, 2.5, 2.35), smoothstep(.02, .42, raw));
+    vec3 sunC = mix(vec3(3.8, 1.2, .5), vec3(3.2, 2.45, 1.75), smoothstep(.02, .5, raw));
     vec3 o = col * sunC * L * day * sh * uLit;
-    o += (col * .5 + vec3(.012, .03, .05) * smoothstep(.45, .7, k)) * uGlow * (1. - day); // the night side glows a little, like deep water
+    o += (col * .5 + vec3(.022, .026, .06) * smoothstep(.45, .7, k)) * uGlow * (1. - day); // the night side glows a little, like deep water
     gl_FragColor = vec4(sqrt(o / 4.), 1.);
   }
 `;
@@ -92,7 +92,7 @@ const CRUST = /* glsl */ `
   float h(vec3 p){
     vec3 q = p * 3.2 + uSeed, w = q + .8 * (vec3(gn(q), gn(q + 7.), gn(q + 15.)) - .5);
     float sum = 0., am = .5, fr = 1.;
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 6; i++) {
       float vis = 1. - smoothstep(.18, .55, fr * 3.2 * px); if (vis <= 0.) break;
       float n = gn(w * fr + float(i) * 5.1); n = 1. - abs(n * 2. - 1.);
       sum += (n * n - .4) * am * vis; am *= .52; fr *= 2.06;
@@ -122,7 +122,7 @@ const CRUST = /* glsl */ `
     float raw = dot(N, uSun), day = smoothstep(-.06, .16, raw), L = max(dot(n, uSun), 0.);
     vec3 col = mix(uC0, uC1, smoothstep(-.25, .15, tn.x + (gn(p * 9.) - .5) * .4)); col = mix(col, uC2, smoothstep(.0, .35, tn.x + tn.z * .5)); col = mix(col, uC3, smoothstep(.18, .42, tn.x) * smoothstep(.3, .7, abs(p.y) + gn(p * 5.) * .4));
     float sh = ringShade(vW, c);
-    vec3 o = col * mix(vec3(3.4, 1.5, .8), vec3(2.8, 2.6, 2.5), smoothstep(.0, .3, raw)) * L * day * sh * uLit;
+    vec3 o = col * mix(vec3(3.8, 1.4, .7), vec3(3.4, 2.5, 1.7), smoothstep(.0, .4, raw)) * L * day * sh * uLit;
     o += col * vec3(.02, .03, .07);
     float hot = smoothstep(.35, 1., tn.y), warm = smoothstep(.0, .6, tn.y);
     o = mix(o, vec3(.0), warm * .5);
@@ -132,7 +132,7 @@ const CRUST = /* glsl */ `
   }
 `;
 const NIGHT = /* glsl */ `
-        varying vec3 vO; uniform vec3 uBand;
+        varying vec3 vO; uniform vec3 uBand, uSun;
         ${GL_FOLD}
         vec3 field(vec3 d, float n, float keep, float big){
           vec3 a = abs(d); vec2 uv; float f;
@@ -143,23 +143,38 @@ const NIGHT = /* glsl */ `
           vec3 c = mix(vec3(.55, .75, 1.6), mix(vec3(1.2), vec3(1.6, 1.0, .55), smoothstep(.6, .95, k.y)), smoothstep(.2, .7, k.y));
           return c * lum * step(keep, h.z) * (exp(-r * r * 26.) * 1.5 + .012 / (r * r * 8. + .05) * step(.93, k.x));
         }
+        // a star big enough to be drawn: a bright middle and four fine points, like the diamonds cut into the stones
+        vec3 jewel(vec3 d, float n, float keep, float size){
+          vec3 a = abs(d); vec2 uv; float f;
+          if (a.x > a.y && a.x > a.z) { uv = d.yz / a.x; f = d.x > 0. ? 0. : 1.; } else if (a.y > a.z) { uv = d.xz / a.y; f = d.y > 0. ? 2. : 3.; } else { uv = d.xy / a.z; f = d.z > 0. ? 4. : 5.; }
+          uv *= n; vec2 g = floor(uv); vec3 h = h33(vec3(g, f * 13. + n + 2.)), k = h33(vec3(g + 21., f * 7. + n));
+          vec2 q = abs(fract(uv) - .5 - (h.xy - .5) * .5) / (size * (.5 + .5 * k.x)); float r = length(q);
+          float pts = max(0., 1. - r) * .06 / (min(q.x, q.y) + .03);
+          return mix(vec3(1.7, 1.15, .6), vec3(.85, .85, 1.7), step(.6, k.y)) * step(keep, h.z) * (pts + 2.6 * smoothstep(.17, .06, r) + .5 * exp(-r * r * 12.));
+        }
+        // soft steps, as if laid on with a broad brush, each with an edge you can find
+        float laid(float v, float n){ v *= n; float i = floor(v), f = v - i; return (i + smoothstep(.12, .88, f)) / n; }
         void main(){
           vec3 d = normalize(vO);
-          float lat = dot(d, uBand);
-          vec3 w = d * 1.6 + 1.1 * (vec3(f4(d * 1.7), f4(d * 1.7 + 9.), f4(d * 1.7 + 19.)) - .5);
-          float a = f4(w * 1.5), b = f4(w * 3.1 + a * 2.), arm = exp(-pow((lat + .5 * (a - .5)) * 3.2, 2.));
-          // dark matter: cold threads strung through the black, and clouds that shut the stars out behind them
-          float web = 1. - abs(gn(w * 2.6 + 4.) * 2. - 1.); web = pow(web, 9.) * smoothstep(.35, .65, gn(w * 1.3 + 8.));
-          float murk = smoothstep(.44, .60, f4(w * 2.3 + vec3(5., 0., 2.))) * smoothstep(.0, .5, arm + .15);
-          vec3 cold = mix(vec3(.010, .022, .075), vec3(.012, .085, .10), smoothstep(.4, .65, a)), warm = mix(vec3(.10, .016, .11), vec3(.20, .055, .03), smoothstep(.45, .7, b));
-          vec3 c = vec3(.0012, .0016, .0045);
-          c += (cold * smoothstep(.40, .75, b) * (.5 + .8 * arm) + warm * smoothstep(.52, .8, b) * arm * 1.3) * 1.;
-          c += vec3(.03, .02, .10) * web * 1.;
-          c += vec3(.55, .42, .40) * pow(max(arm * smoothstep(.4, .72, a * .6 + b * .5), 0.), 3.) * .05 * 1.;
-          vec3 s = field(d, 60., .93, .5) * .8 + field(d, 150., .93, .7) * .45 + field(d, 300., .92 - .40 * arm, .85) * .20 + field(d, 480., .93 - .6 * arm, 1.) * .12 * (.2 + arm) + field(d, 17., .955, .16) * 1.5;
-          s *= 1. - murk * .96;
-          c *= 1. - murk * .85;
-          gl_FragColor = vec4(sqrt((c * 1.2 + s) / 6.), 1.);
+          float lat = dot(d, uBand), sun = max(dot(d, uSun), 0.);
+          vec3 w = d * 1.15 + .9 * (vec3(gn(d * 1.3), gn(d * 1.3 + 9.), gn(d * 1.3 + 19.)) - .5);
+          w += .34 * (vec3(gn(w * 2.7), gn(w * 2.7 + 5.), gn(w * 2.7 + 11.)) - .5);
+          float a = gn(w * 1.7) * .72 + gn(w * 3.6 + 3.) * .28, b = gn(w * 2.4 + a * 1.6 + 7.) * .74 + gn(w * 5.6) * .26,
+            arm = exp(-pow((lat + .55 * (a - .5)) * 2.5, 2.)), hair = gn(vec3(w * 3.) + vec3(0., 0., 14. * (a + b)));
+          float k = laid(clamp(smoothstep(.36, .8, b) * (.35 + .9 * arm) + (hair - .5) * .16, 0., 1.), 6.);
+          vec3 c = vec3(.0045, .0035, .014);
+          c = mix(c, vec3(.020, .014, .085), smoothstep(.02, .30, k));
+          c = mix(c, vec3(.085, .032, .17), smoothstep(.25, .55, k));
+          c = mix(c, vec3(.30, .085, .17), smoothstep(.48, .78, k));
+          c = mix(c, vec3(.62, .25, .13), smoothstep(.72, 1.05, k));
+          // the far side of it runs to the teal of the runes, and all of it is warmer toward the sun
+          c = mix(c, c.zyx * vec3(.25, 1.5, 1.05) + vec3(0., .003, .004) * k, smoothstep(.1, -.7, dot(d, uSun)) * .75);
+          c += vec3(.34, .13, .05) * pow(sun, 5.) * (.25 + .75 * laid(a, 5.));
+          float murk = laid(smoothstep(.50, .66, gn(w * 2.1 + vec3(5., 0., 2.)) * .8 + hair * .2), 3.);
+          c *= 1. - murk * .8;
+          vec3 s = field(d, 46., .945, .5) * .7 + field(d, 90., .92, .75) * .3 * (.3 + arm) + jewel(d, 7., .86, .24) + jewel(d, 17., .955, .30) * .7;
+          s *= 1. - murk * .9;
+          gl_FragColor = vec4(sqrt((c + s) / 6.), 1.);
         }`;
 /** Paints what a shader shows on the inside of a ball onto a cube. */
 function paint(gl: THREE.WebGLRenderer, size: number, mat: THREE.ShaderMaterial, R: number, mips: boolean) {
@@ -304,7 +319,7 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
 }
 /** The dark: far-off stars, cold threads of gas, and dust that shuts the stars out behind it. */
 export function night(gl: THREE.WebGLRenderer, size: number, band: V3) {
-  const skin = paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
+  const skin = paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() }, uSun: { value: SUN } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
     dome = new THREE.Mesh(
       new THREE.SphereGeometry(10, 24, 16),
       new THREE.ShaderMaterial({
@@ -317,7 +332,7 @@ export function night(gl: THREE.WebGLRenderer, size: number, band: V3) {
           void main(){
             vec3 d = normalize(vD), c = textureCube(uSkin, d).rgb + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
             float r = acos(clamp(dot(d, uSun), -1., 1.));
-            gl_FragColor = vec4(c * c * 6. + vec3(1.5, 1.2, .95) * (smoothstep(.013, .009, r) * 9. + .0016 / (r * r + .0012) + .03 / (r + .1) * smoothstep(1.2, 0., r)), 1.);
+            gl_FragColor = vec4(c * c * 6. + vec3(1.7, 1.12, .62) * (smoothstep(.013, .009, r) * 9. + .0016 / (r * r + .0012) + .03 / (r + .1) * smoothstep(1.2, 0., r)), 1.);
           }`,
       }),
     );

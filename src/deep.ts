@@ -3,6 +3,7 @@
    either world with a river and it hands you to the other. */
 import * as THREE from 'three';
 import { TAU, clamp, seeded, smooth } from './config';
+import { raise, stand } from './henges';
 import { Orbit } from './orbit';
 import { night, world as look } from './orbs';
 import { Stream } from './stream';
@@ -10,6 +11,7 @@ import { SUN, TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
 import type { Current, Orb } from './orbit';
 import type { Look, V3 } from './orbs';
+import type { Place } from './henges';
 import type { Collider, EnergyRing, Tree } from './types';
 import type { WorldBuilder } from './world';
 
@@ -63,18 +65,18 @@ export class Deep {
       night(gl, 1024, [0.3, 0.85, 0.42]),
       world({
         at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
-        c: [[0.006, 0.014, 0.05], [0.016, 0.095, 0.17], [0.12, 0.34, 0.4], [0.95, 0.7, 0.44]],
+        c: [[0.03, 0.018, 0.09], [0.035, 0.12, 0.2], [0.42, 0.3, 0.3], [1, 0.66, 0.34]],
         storms: [[0.35, -2.3, 0.2], [-0.45, 2.7, 0.12], [0.75, -0.9, 0.09], [-0.2, 0.9, 0.1]],
-        air: [0.16, 0.42, 0.95], dusk: [1.7, 0.55, 0.28], haze: 0.035, ring: [1130, 1640], axis: [0.3, 0.92, -0.2],
+        air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28], haze: 0.035, ring: [1130, 1640], axis: [0.3, 0.92, -0.2],
       }, TOUCH_DEVICE ? 1024 : 2048),
       world({
         at: CRACKED.at, R: CRACKED.R, kind: 'crust', seed: 5.2, crack: 1, pits: 0.9, lit: 1.05,
-        c: [[0.025, 0.022, 0.035], [0.07, 0.055, 0.07], [0.2, 0.15, 0.15], [0.42, 0.36, 0.36]],
+        c: [[0.05, 0.028, 0.05], [0.13, 0.075, 0.08], [0.31, 0.2, 0.16], [0.55, 0.4, 0.3]],
         glow: [0.62, 0.55, 1.9], air: [0.24, 0.21, 0.62], dusk: [1.2, 0.4, 0.3], haze: 0.045,
       }, 1024),
       world({
         at: MOON.at, R: MOON.R, kind: 'crust', seed: 9, pits: 1.6, lit: 0.8,
-        c: [[0.05, 0.05, 0.07], [0.12, 0.12, 0.16], [0.28, 0.27, 0.32], [0.5, 0.5, 0.55]],
+        c: [[0.07, 0.05, 0.08], [0.17, 0.13, 0.15], [0.36, 0.29, 0.28], [0.6, 0.5, 0.44]],
         air: [0.1, 0.12, 0.2], dusk: [0.2, 0.14, 0.12], haze: 0.02,
       }, 512),
     );
@@ -92,6 +94,7 @@ export class Deep {
     for (const s of this.streams) this.root.add(s.root);
     this.lights();
     this.stones();
+    this.built();
     this.ring();
     this.specks();
     this.root.visible = false;
@@ -136,8 +139,8 @@ export class Deep {
         vertexShader: 'varying vec3 vN, vW; varying float vO; void main(){ vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(instanceMatrix) * normal); vO = dot(position, vec3(2.1, 3.7, 1.3)); gl_Position = projectionMatrix * viewMatrix * w; }',
         fragmentShader: `varying vec3 vN, vW; varying float vO; uniform vec3 uSun;
           void main(){ vec3 n = normalize(cross(dFdx(vW), dFdy(vW)) + vN * length(cross(dFdx(vW), dFdy(vW))) * 1.4), V = normalize(cameraPosition - vW); float L = max(dot(n, uSun), 0.);
-            vec3 c = mix(vec3(.13, .11, .13), vec3(.26, .21, .21), .5 + .5 * sin(vO * 1.1 + n.x * 5. + n.y * 3.));
-            vec3 o = c * (vec3(2.9, 2.4, 2.) * L + vec3(.05, .09, .2) + vec3(.2, .45, 1.1) * pow(1. - max(dot(n, V), 0.), 3.));
+            vec3 c = mix(vec3(.17, .11, .13), vec3(.26, .18, .17), .5 + .5 * sin(vO * 1.1 + n.x * 5. + n.y * 3.));
+            vec3 o = c * (vec3(4.6, 2.9, 1.7) * L + vec3(.13, .09, .27) + vec3(.55, .4, 1.1) * pow(1. - max(dot(n, V), 0.), 3.));
             o += vec3(1.4, .8, .24) * smoothstep(.985, 1., sin(vO * 1.7 + 1.)) * (.15 + L);
             gl_FragColor = vec4(o, 1.); }`,
       });
@@ -174,6 +177,62 @@ export class Deep {
       im.frustumCulled = false;
       this.root.add(im);
     }
+  }
+  /** Everything of cut stone. Rings and gateways stand on the way round, so that whoever flies it goes through them. */
+  private built() {
+    const r = seeded(77),
+      up = (o: Orb, a: number) => round(o, a, 0).sub(o.at).normalize(),
+      ahead = (a: number) => V().addScaledVector(E1, -Math.sin(a)).addScaledVector(E2, Math.cos(a)),
+      from = CROSS + 0.36,
+      to = TAU - CROSS - 0.36,
+      far = Math.PI - CROSS - 0.42,
+      rings: Place[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((k, i) => {
+        const a = from + (to - from) * k;
+        return [stand(round(GIANT, a, BEAD.high + 4), up(GIANT, a), ahead(a)).multiply(new THREE.Matrix4().makeRotationZ(i * 1.9)), 1];
+      }),
+      gates: Place[] = [0.84, 0.42, 0, -0.42, -0.84].map(k => [stand(round(CRACKED, far * k, -3), up(CRACKED, far * k), ahead(far * k)), 1]),
+      temples: Place[] = [],
+      obelisks: Place[] = [],
+      kerbs: Place[] = [];
+    this.streams.forEach((s, j) => {
+      for (const u of [0.34, 0.62]) {
+        const at = s.spot(u, 0, 0, V());
+        rings.push([stand(at, V(0, 1, 0), s.spot(u + 0.01, 0, 0, V()).sub(at)).multiply(new THREE.Matrix4().makeRotationZ(u * 9 + j)), 1.5]);
+      }
+      for (let i = 0; i < 6; i++) {
+        const u = 0.2 + 0.11 * i + r() * 0.04,
+          side = i % 2 ? 1 : -1,
+          at = s.spot(u, side * (85 + 70 * r()), -25 + 50 * r(), V());
+        if (ORBS.some(o => at.distanceTo(o.at) < o.R + 110)) continue;
+        const a = r() * TAU;
+        (i % 3 ? temples : obelisks).push([stand(at, V(0.16 * (r() - 0.5), 1, 0.16 * (r() - 0.5)), V(Math.cos(a), 0, Math.sin(a))), 0.8 + r() * 0.7]);
+      }
+    });
+    // the circle on top of the moon
+    const top = V(0.25, 1, 0.35).normalize(),
+      e = V().crossVectors(top, V(1, 0, 0)).normalize(),
+      f = V().crossVectors(top, e);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU,
+        d = V().addScaledVector(e, Math.cos(a)).addScaledVector(f, Math.sin(a));
+      gates.push([stand(top.clone().multiplyScalar(Math.cos(0.5)).addScaledVector(d, Math.sin(0.5)).multiplyScalar(MOON.R - 2).add(MOON.at), top, d), 0.62]);
+    }
+    // and the one round the cracked world, broken where the rivers and the way pass
+    const axis = V().addScaledVector(E1, 0.35).addScaledVector(V().crossVectors(E1, E2), 0.2).addScaledVector(E2, 0.9).normalize(),
+      p = V().crossVectors(axis, V(0, 1, 0)).normalize(),
+      q = V().crossVectors(axis, p),
+      R = CRACKED.R + 230,
+      n = 49;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU,
+        d = V().addScaledVector(p, Math.cos(a)).addScaledVector(q, Math.sin(a)),
+        at = CRACKED.at.clone().addScaledVector(d, R);
+      if (i % 17 > 12 || this.streams.some(s => s.at.some(w => w.distanceToSquared(at) < 95 ** 2))) continue;
+      const loose = i % 17 === 12 || i % 17 === 0 ? 1 : 0; // the ends of each piece are coming away
+      kerbs.push([stand(at.addScaledVector(d, loose * 26 * r()), V().crossVectors(axis, d), axis).multiply(new THREE.Matrix4().makeRotationZ(loose * (r() - 0.5) * 0.7)), 1]);
+    }
+    this.lumps.push(...raise(this.root, this.map.glyphMat, { rings, gates, temples, obelisks, kerbs }));
+    for (const [at] of kerbs) this.lumps.push({ at: V().setFromMatrixPosition(at), r: 36 });
   }
   /** The great world's ring: thousands of fine bands, with the world's shadow across them. */
   private ring() {
@@ -223,7 +282,7 @@ export class Deep {
         vertexShader: `attribute vec4 own; varying float vK; uniform vec3 uCam, uVel;
           void main(){ vec3 p = mod(own.xyz * 150. - uCam, 150.) - 75.; float d = length(p); vK = smoothstep(75., 50., d) * smoothstep(3., 14., d) * (own.w > 0. ? .0 : 1.);
             gl_Position = projectionMatrix * viewMatrix * vec4(uCam + p - uVel * own.w * .045, 1.); }`,
-        fragmentShader: 'varying float vK; uniform float uShow; void main(){ gl_FragColor = vec4(vec3(.6, .85, 1.3) * vK * uShow, 1.); }',
+        fragmentShader: 'varying float vK; uniform float uShow; void main(){ gl_FragColor = vec4(vec3(1.1, .9, .75) * vK * uShow, 1.); }',
       }),
     );
     m.frustumCulled = false;
@@ -255,19 +314,19 @@ export class Deep {
     w.hoops = [];
     this.light();
   }
-  /** One hard sun, and the blue of the rivers from below. */
+  /** The same low gold sun as in Skyhenge, and violet where it doesn't reach. */
   light() {
     const w = this.map;
     w.setEclipse(0);
-    w.sun.color.set(0xffe4cc);
-    w.sun.intensity = 3;
-    w.hemi.color.set(0x3355aa);
-    w.hemi.groundColor.set(0x1a6a88);
-    w.hemi.intensity = 0.9;
-    w.rim.color.set(0x66b4ff);
-    w.rim.intensity = 1.5;
+    w.sun.color.set(0xffc48a);
+    w.sun.intensity = 4.2;
+    w.hemi.color.set(0x7a70e0);
+    w.hemi.groundColor.set(0x7a4a86);
+    w.hemi.intensity = 0.8;
+    w.rim.color.set(0x9a90ff);
+    w.rim.intensity = 1.3;
     w.haze = 0;
-    w.scene.environmentIntensity = 0.35;
+    w.scene.environmentIntensity = 0.45;
   }
   end() {
     if (!this.on || !this.kept) return;
