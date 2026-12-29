@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, fbm, hash2, seeded, smooth } from './config';
 import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
-import { brush, clump, leafMaterial, saguaro } from './flora';
+import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
 import { GL_NOISE, GL_SKY, GUST, TIME } from './textures';
 import { grain } from './grain';
 import { boulder } from './stones';
@@ -48,6 +48,8 @@ export class Wastes {
   private readonly fires: THREE.Matrix4[] = [];
   /** Things set down by the stretch, and the two shapes each has. */
   private readonly sets: { o: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
+  /** The storm is over, and there are no tornadoes in it. */
+  calm = false;
   /** How hard the ground is shaking the banners, 0 to 1. */
   readonly gale = { value: 0 };
 
@@ -427,75 +429,9 @@ export class Wastes {
   }
   /** Date palms and green grass, where there is still some water down below. */
   private palms() {
-    const wood = new GeoBatch(seeded(3)),
-      leaf = new GeoBatch(seeded(4)),
-      q = seeded(9),
-      c = new THREE.Color(),
-      top = V(1.9, 12, 0.4),
-      bark = [new THREE.Color(0x8a6340), new THREE.Color(0x5b3d24)],
-      n = 7,
-      ring = (y: number, wide: number) => Array.from({ length: n }, (_, j) => V(top.x * (y / 12) ** 2 + Math.cos((j / n) * TAU) * wide, y, top.z * (y / 12) ** 2 + Math.sin((j / n) * TAU) * wide));
-    wood.crisp = 40;
-    // a trunk of cut leaf bases, each ring flaring out over the one below it
-    for (let i = 0; i < 13; i++) {
-      const y = -0.6 + i,
-        wide = 0.62 - i * 0.022 + (i ? 0 : 0.2),
-        [a, b] = [ring(y, wide * 0.8), ring(y + 1.04, wide * 1.12)];
-      for (let j = 0; j < n; j++) {
-        const k = (j + 1) % n;
-        wood.tri(a[j], b[j], a[k], bark[(i + j) % 2]);
-        wood.tri(a[k], b[j], b[k], bark[(i + j) % 2]);
-        wood.tri(b[j], V(top.x * ((y + 1) / 12) ** 2, y + 1, top.z * ((y + 1) / 12) ** 2), b[k], bark[1]);
-      }
-    }
-    for (let i = 0; i < 9; i++) wood.add(new THREE.IcosahedronGeometry(0.3, 0), M(top.x + Math.cos(i * 2.4) * 0.85, top.y - 0.9 - (i % 3) * 0.4, top.z + Math.sin(i * 2.4) * 0.85), 0xa8641e, { jitter: 0.2 });
-    /** A frond: a rib that arches over, with narrow leaflets down both sides of it that hang as it droops. */
-    const frond = (a: number, long: number, up: number, drop: number, dry: boolean) => {
-      const dir = V(Math.cos(a), 0, Math.sin(a)),
-        side = V(-Math.sin(a), 0, Math.cos(a)),
-        at = (u: number) => top.clone().addScaledVector(dir, long * (u - 0.14 * drop * u ** 3)).add(V(0, up * Math.sin(u * 2.1) - drop * 3.9 * u ** 2.6, 0)),
-        many = dry ? 5 : 11,
-        hue = dry ? 0.1 : 0.23 + q() * 0.06;
-      for (let j = 0; j < many; j++) {
-        const u = 0.12 + (j / many) * 0.86,
-          p = at(u),
-          to = at(Math.min(1, u + 0.075)),
-          out = long * 0.36 * Math.sin(Math.PI * Math.min(1, 0.16 + u * 0.8)) ** 0.8;
-        c.setHSL(0.09, 0.45, 0.24);
-        leaf.tri(at(j ? 0.12 + ((j - 1) / many) * 0.86 : 0), p, p.clone().addScaledVector(side, 0.1), c);
-        for (const k of [-1, 1]) {
-          const tip = p
-            .clone()
-            .addScaledVector(side, k * out)
-            .addScaledVector(dir, out * 0.62)
-            .add(V(0, -out * (0.3 + 0.35 * u + q() * 0.16), 0));
-          c.setHSL(hue + q() * 0.03, dry ? 0.4 : 0.56, (dry ? 0.3 : 0.2) + q() * 0.12 + u * 0.05);
-          leaf.tri(p, to, tip, c);
-        }
-      }
-    };
-    for (let i = 0; i < 14; i++) frond(i * 2.4 + q() * 0.3, 5.6 + q() * 1.7, 3.3 - i * 0.16 + q() * 0.5, 0.45 + i * 0.05, false);
-    for (let i = 0; i < 6; i++) frond(i * 1.05 + q() * 0.5, 3.3 + q(), -0.6, 1.1, true);
-    // grass, each blade bowed over at the top
-    for (let j = 0; j < 44; j++) {
-      const a = q() * TAU,
-        d = 0.8 + q() ** 0.7 * 4.6,
-        h = 0.8 + q() * 1.7,
-        lean = V(q() - 0.5, 0, q() - 0.5).multiplyScalar(1.5),
-        foot = V(Math.cos(a) * d, -0.3, Math.sin(a) * d),
-        wide = V(Math.cos(a * 7), 0, Math.sin(a * 7)).multiplyScalar(0.11),
-        mid = foot.clone().addScaledVector(lean, 0.35).add(V(0, h * 0.62, 0)),
-        end = foot.clone().add(lean).add(V(0, h, 0));
-      c.setHSL(0.19 + q() * 0.09, 0.5, 0.2 + q() * 0.16);
-      leaf.tri(foot.clone().sub(wide), foot.clone().add(wide), mid.clone().add(wide), c);
-      leaf.tri(foot.clone().sub(wide), mid.clone().add(wide), mid.clone().sub(wide), c);
-      leaf.tri(mid.clone().sub(wide), mid.clone().add(wide), end, c);
-    }
-    const mats = [
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
-        new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, emissive: 0x18300a, emissiveIntensity: 0.6 }),
-      ],
-      geos = [wood.build(), leaf.build()],
+    const q = seeded(9),
+      mats = palmMaterials(),
+      geos = datePalm(q),
       m = new THREE.Matrix4(),
       p = V();
     for (const [s, k, n] of [
@@ -508,8 +444,6 @@ export class Wastes {
       [7600, -1, 9],
       [8560, 1, 8],
       [8590, -1, 8],
-      [-560, 1, 12],
-      [-330, -1, 9],
     ] as const) {
       const spots = Array.from({ length: n }, () => {
         const at = s + (q() - 0.5) * 70,
@@ -778,6 +712,8 @@ export class Wastes {
         const d = Math.hypot(x - eye.x, z - eye.z);
         if (d < 900) seen.push({ x, y, z, size, d });
       };
+    this.twisters.visible = !this.calm;
+    if (this.calm) return;
     this.devils.forEach((d, i) => {
       d.rest -= dt;
       d.a = d.mid + Math.sin(t * 0.55 + i * 2.1) * d.swing;

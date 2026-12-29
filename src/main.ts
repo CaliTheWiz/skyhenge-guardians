@@ -1440,7 +1440,7 @@ export class GameManager {
         else if (this.fsm.inControl) this.pause();
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
-      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.goSand(undefined, this.sand!.hunting) : this.again();
+      else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.sandAgain() : this.again();
       else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
@@ -1861,7 +1861,7 @@ export class GameManager {
   }
   /** Over from the beginning. */
   private again() {
-    if (this.stage === 'sand') return this.goSand(true, this.sand!.hunting);
+    if (this.stage === 'sand') return this.sandAgain(true);
     this.level === 'foxwood' ? this.intoWood() : this.start(false, this.drill);
   }
   /** Plays the tutorial again from the settings. */
@@ -2194,7 +2194,7 @@ export class GameManager {
   }
   /** Through its portal, as soon as it has loaded. Until then you go on flying at home. */
   private toDesert() {
-    if (this.makes) return this.goSand(false);
+    if (this.makes) return this.goSand(false, false, this.progress.done('sandhenge'));
     if (this.waited) return;
     this.waited = true;
     this.hud.toast('Sandhenge is loading');
@@ -2213,9 +2213,30 @@ export class GameManager {
     this.world.desertLight(this.renderer);
     return s;
   }
+  /** Over again, from wherever it is that one has got to there. `line`: not back out to where one comes in. */
+  private sandAgain(line = false) {
+    const s = this.sand!;
+    this.goSand(line ? s.state !== 'free' : undefined, s.hunting, s.state === 'free' && this.phase !== STATE.SUMMARY);
+  }
+  /** Out of the free desert into the race, through the ring on the line: a new run, with the ship and the view left as they are. */
+  lineUp() {
+    const { pos, vel, yaw } = this.skiff,
+      p = pos.clone(),
+      v = vel.clone(),
+      see = this.rig.yaw,
+      tip = this.rig.pitch;
+    this.goSand(false);
+    this.skiff.reset(p.x, p.z, yaw);
+    this.skiff.pos.y = this.skiff.mark.y = p.y;
+    this.skiff.vel.copy(v);
+    this.rig.yaw = this.inp.yaw = see;
+    this.rig.pitch = this.inp.pitch = tip;
+    this.rig.snap = false;
+    this.sand!.line(this);
+  }
   /** Into Sandhenge. Its clock counts up from the start of the race, a ship is never lost there for good, and a run you may have waiting in Skyhenge is
-      left as it is. Whoever has already lined up goes straight back to the line, and with `late` it is only the scorpion. */
-  goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam', late = false) {
+      left as it is. Whoever has already lined up goes straight back to the line, with `late` it is only the scorpion, and `free` is the desert after it. */
+  goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam' && this.sand.state !== 'free', late = false, free = false) {
     if (!this.primed || !this.makes) return;
     const fresh = this.phase === STATE.TITLE;
     this.audio.unlock();
@@ -2230,7 +2251,7 @@ export class GameManager {
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.world.seal(false, true);
     const desert = this.sand ?? this.makeSand(this.makes);
-    desert.begin(this.skiff, again, late);
+    desert.begin(this.skiff, again, late, free);
     this.bay.pickups.strew(desert.loot);
     this.skiff.whole = true;
     this.fsm.leave(STATE.PLAYING);
@@ -2842,7 +2863,7 @@ export class GameManager {
   }
   /** What was beaten last, which the picture turns to. */
   get fallen() {
-    return this.stage === 'sand' && this.sand ? this.sand.boss.pos : this.warden.home;
+    return this.stage === 'sand' && this.sand ? (this.sand.state === 'free' ? this.sand.oasis.mid : this.sand.boss.pos) : this.warden.home;
   }
   /** Through the gate at the end of the desert race. */
   raced(place: number) {
@@ -6014,7 +6035,13 @@ export class GameManager {
         this.audio.slow(false);
         getEl('coda').classList.add('on');
       }
-      if (this.winT > 5.4) {
+      const sand = this.stage === 'sand';
+      if (sand && this.winT > 3 && this.sand!.state === 'won') {
+        this.haze = 1;
+        this.sand!.bloom(this.skiff);
+        this.rig.snap = true;
+      }
+      if (this.winT > (sand ? 12 : 5.4)) {
         this.scale = 0.4;
         this.summary('win');
       }

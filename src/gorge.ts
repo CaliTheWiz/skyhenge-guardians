@@ -89,6 +89,10 @@ export const HULL = 1.7,
   LAST = 9490,
   /** How high the desert lies, away from the line. */
   LAND = 58;
+/** The hollow between where you arrive and the line, where a lake lies once the desert is free: its middle, how deep it has been dug, how much
+    wider the valley is there, how high the water stands, and the stretch it can reach. */
+export const LAKE = { s: -365, deep: 13, wide: 30, y: 61.6, s0: -640, s1: -130 } as const;
+const hollow = (s: number) => smooth(-625, -500, s) * smooth(-150, -262, s);
 /** Where there is rock overhead, in the race and on the way down to the den, and where the ground that falls in begins. */
 export const ROOF = { s0: 3985, s1: 5955 } as const,
   MOUTH = { s0: 11230, s1: 1e5 } as const,
@@ -476,6 +480,14 @@ export class Gorge {
   grip = 1;
   /** The storm stands across the way, and nobody gets past it. */
   barred = false;
+  /** How high the water in the hollow stands, or far below everything while it is dry. */
+  lake = -1e9;
+  /** Nothing comes loose any more. */
+  calm = false;
+  /** How deep it is over the floor of the line there, or 0 where there is none. */
+  wet(s: number, y: number) {
+    return s > LAKE.s0 && s < LAKE.s1 ? Math.max(0, this.lake - y) : 0;
+  }
   /** How much the floor has tipped the view, still to be handed on. */
   nod = 0;
   /** What the ship has just flown into or through, for sand.ts to answer. */
@@ -512,6 +524,7 @@ export class Gorge {
     [8965, -112, 36],
     [9100, 116, 36],
     [9275, 0, 56],
+    [LAKE.s, 0, 215], // the lake, and what grows round it
   ];
   /** Whether a spot is in one of them. */
   taken(x: number, z: number, pad = 0) {
@@ -643,7 +656,9 @@ export class Gorge {
       // the flats roll
       const s = i * STEP - BACK,
         flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-1700, -1400, s) * smooth(-150, -320, s) : (s < GATE ? smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s) : smooth(LAST + 60, LAST + 260, s)));
-      col.y[i] += flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1));
+      const h = hollow(s);
+      col.y[i] += flat * (1 - h) * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1)) - LAKE.deep * h;
+      col.w[i] += LAKE.wide * h;
     }
     // the line itself is where the numbers start
     const o = BACK / STEP,
@@ -876,6 +891,10 @@ export class Gorge {
   }
   /** Height of the sand over the floor anywhere abreast of the main line: its bank, the stands there, and past them the desert, as drawn. */
   rise(c: Spot, s: number, a: number, x: number, z: number) {
+    return Math.max(this.sand(c, s, a, x, z), this.wet(s, c.y));
+  }
+  /** The same without the water that may lie on it. */
+  sand(c: Spot, s: number, a: number, x: number, z: number) {
     const m = this.main,
       d = Math.abs(a) - c.w,
       up = m.bank(c, a);
@@ -1203,7 +1222,8 @@ export class Gorge {
       main = L === this.main,
       last = L === from ? was : at,
       c = { ...L.at(at) },
-      slope = c.slope,
+      wet = main ? this.wet(at, c.y) : 0, // over water the floor is the water, which is level
+      slope = wet ? 0 : c.slope,
       S = Math.sin(c.yaw),
       C = Math.cos(c.yaw),
       pace = v.length();
@@ -1260,7 +1280,7 @@ export class Gorge {
       }
       if (b < up + HULL) {
         b = up + HULL;
-        const tilt = Math.atan2(c.h, c.run);
+        const tilt = up <= wet ? 0 : Math.atan2(c.h, c.run);
         if (Math.abs(a) < rim) slide(-out * Math.sin(tilt), Math.cos(tilt), true);
         else vb = Math.max(vb, slope * go);
       }
@@ -1300,14 +1320,14 @@ export class Gorge {
       vb = Math.max(vb, slope * go);
     }
     // the floor, and whatever is overhead
-    if (b < 5 && Math.abs(a) < c.w + c.run) {
-      vb += (5 - b) * 16 * dt;
-      if (b < 1.7) {
-        b = 1.7;
+    if (b < wet + 5 && Math.abs(a) < c.w + c.run) {
+      vb += (wet + 5 - b) * 16 * dt;
+      if (b < wet + 1.7) {
+        b = wet + 1.7;
         slide(0, 1, true);
       }
     }
-    const lid = Math.max(L.lid(c, at, main), c.run > c.h && Math.abs(a) > c.w + c.run * 0.6 ? this.rise(c, at, a, p.x, p.z) + 48 : 0);
+    const lid = Math.max(wet + L.lid(c, at, main), c.run > c.h && Math.abs(a) > c.w + c.run * 0.6 ? this.rise(c, at, a, p.x, p.z) + 48 : 0);
     if (b > lid - 5) {
       vb -= (b - lid + 5) * 20 * dt;
       if (b > lid) {
@@ -1503,7 +1523,8 @@ export class Gorge {
       k.veer += clamp(off * 2.4, -1.5, 1.5) * Math.max(on, back, out0) * dt;
     }
     // the view tips with the floor ahead
-    const tip = Math.atan(L.at(at + 20).slope) * 0.6,
+    const on20 = L.at(at + 20),
+      tip = main && this.wet(at + 20, on20.y) ? 0 : Math.atan(on20.slope) * 0.6,
       d = clamp(tip - this.tipped, -0.9 * dt, 0.9 * dt);
     this.tipped += d;
     this.nod += d;
@@ -1638,6 +1659,7 @@ export class Gorge {
     this.grip = 1;
     for (const m of this.mounds) m.w = 0;
     this.held = true;
+    this.lake = -1e9;
     this.inside = false;
     this.last = LAST;
     this.den.shut = 0;
@@ -1668,7 +1690,7 @@ export class Gorge {
   update(dt: number) {
     for (const l of this.logs) {
       if (l.t < 0) {
-        if (this.held || this.aside || l.s - this.s > LOG.near || l.s < this.s) continue;
+        if (this.calm || this.held || this.aside || l.s - this.s > LOG.near || l.s < this.s) continue;
         l.t = 0;
         this.onFall(this.main.place(l.s, l.foot, 3, V()), 'cracks');
       }
@@ -1680,7 +1702,7 @@ export class Gorge {
     }
     for (const d of this.drops) {
       if (d.t < 0) {
-        if (d.gem || this.held || this.aside || d.s - this.s > DROP.near || d.s < this.s) continue;
+        if (this.calm || d.gem || this.held || this.aside || d.s - this.s > DROP.near || d.s < this.s) continue;
         this.drop(d);
       }
       const was = d.t;
