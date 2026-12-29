@@ -34,7 +34,7 @@ export const ORBIT = {
   carry: 34, // m/s a river moves whatever is in it
   edge: 330, // this far from every world and river, the way bends back to the nearest
   bend: 1.15, // radians a second, at the most
-  roll: 1.7, // and the fastest the lens rolls to find its feet
+  roll: 1.7, // the fastest the lens rolls to find its feet
 } as const;
 
 const _q = new THREE.Quaternion(),
@@ -65,6 +65,8 @@ export class Orbit {
   /** Away from the world the ship is near. */
   readonly up = new THREE.Vector3(0, 1, 0);
   private wasHeld = false;
+  /** How fast the lens is rolling now. */
+  private rolling = 0;
   /** Somewhere out in the dark that a ship may fly to after all, and how far off that still is while it does. Heading for it, nothing bends the way back. */
   lure: THREE.Vector3 | null = null;
   lured = Infinity;
@@ -79,7 +81,7 @@ export class Orbit {
     this.back.identity();
     this.swift = ORBIT.open;
     this.near = null;
-    this.held = this.swung = 0;
+    this.held = this.swung = this.rolling = 0;
     this.high = Infinity;
     this.wasHeld = false;
   }
@@ -133,11 +135,13 @@ export class Orbit {
     }
     // out to the lure, or back from it: whichever the ship is pointed at
     this.lured = Infinity;
+    let sure = 0; // and no doubt about it: the way back lets go bit by bit as a ship turns to the lure
     if (this.lure && far > ORBIT.edge * 0.5) {
       const off = this.lure.distanceTo(p),
         go = _f.copy(v).normalize(),
         to = go.dot(_s.subVectors(this.lure, p).divideScalar(off || 1));
       if (off < 750 || to > 0.9) this.lured = off;
+      sure = smooth(0.7, 0.92, to);
       if (this.lured < Infinity) far = 0;
       else if (off < 1500 && go.dot(_t.subVectors(_w, p).normalize()) < 0.3) {
         far = off;
@@ -151,7 +155,7 @@ export class Orbit {
       if (off > 0.25 && v.lengthSq() > 25) {
         _s.crossVectors(_f, _w);
         if (_s.lengthSq() < 1e-4) _s.set(0, 1, 0).applyQuaternion(this.tilt);
-        this.turn(_q.setFromAxisAngle(_s.normalize(), ORBIT.bend * smooth(ORBIT.edge, ORBIT.edge + 200, far) * smooth(0.25, 0.8, off) * dt));
+        this.turn(_q.setFromAxisAngle(_s.normalize(), ORBIT.bend * (1 - sure) * smooth(ORBIT.edge, ORBIT.edge + 200, far) * smooth(0.25, 0.8, off) * dt));
         v.applyQuaternion(_q);
       }
     }
@@ -161,8 +165,8 @@ export class Orbit {
       rate = deep > 0.3 && this.swift < aim ? 0.9 : 1 / ORBIT.fade;
     if (this.lured < Infinity) {
       // it falls toward it, and is let down gently
-      aim = 1.1 + 2.3 * smooth(420, 1100, this.lured);
-      rate = this.swift > aim ? 1.5 : 0.5;
+      aim = 1.1 + 2.3 * smooth(60, 1500, this.lured);
+      rate = this.swift > aim ? 2 : 0.5;
     }
     if (this.homing) {
       aim = 2.9;
@@ -232,12 +236,13 @@ export class Orbit {
     _f.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp).applyQuaternion(tilt);
     _s.set(Math.cos(yaw), 0, -Math.sin(yaw)).applyQuaternion(tilt);
     _t.crossVectors(_s, _f); // up on the screen
-    _w.copy(held > 0.02 ? this.up : UP);
+    _w.copy(UP).lerp(this.up, held > 0.02 ? smooth(0, 0.5, held) : 0).normalize(); // one runs into the other on the way out and in
     const x = _w.dot(_s),
       y = _w.dot(_t),
-      k = held > 0.02 ? 1 + 3.4 * held : 0.75,
+      k = 0.75 + 3.65 * held,
       flat = Math.hypot(x, y); // looking straight up or down there is no telling which way to roll
-    this.turn(_q.setFromAxisAngle(_f, clamp(Math.atan2(x, y) * (1 - Math.exp(-k * flat * dt)), -ORBIT.roll * dt, ORBIT.roll * dt)));
+    this.rolling = damp(this.rolling, clamp(Math.atan2(x, y) * k * flat, -ORBIT.roll, ORBIT.roll), 3 + 15 * held, dt); // it is never jerked
+    this.turn(_q.setFromAxisAngle(_f, this.rolling * dt));
     // the same view again, told as a turn from the new level
     _s.set(Math.cos(yaw), 0, -Math.sin(yaw)).applyQuaternion(tilt);
     const to = clamp(pitch + (Math.asin(clamp(_w.dot(_f), -1, 1)) - pitch) * (1 - Math.exp(-k * dt)), LOOK.down, LOOK.up);

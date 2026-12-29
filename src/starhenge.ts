@@ -196,9 +196,9 @@ export class Starhenge implements Land {
       for (let i = 0; i < 3; i++) fx.spark(s.pos.x + rand(-5, 5), s.pos.y + rand(-4, 4), s.pos.z + rand(-5, 5), s.vel.x * 0.9 + Math.cos(a) * 14, s.vel.y * 0.9 + rand(-9, 9), s.vel.z * 0.9 + Math.sin(a) * 14, rand(0.3, 0.8), rand(0.04, 0.09), 1, 0.95, 1.2, 0, 1);
     }
     s.boost = Math.min(s.st.cell, s.boost + dt * 0.3 * Math.max(skim, ice.deep));
-    if (sun.near.value > 0.04 && (this.songT -= dt) < 0) {
+    if (sun.near.value > 0.24 && (this.songT -= dt) < 0) {
       this.songT = 2.4;
-      audio.sunSong(sun.near.value);
+      audio.sunSong((sun.near.value - 0.24) / 0.76);
     }
     // the pikes plough the clouds too
     this.pikes.marks.forEach((m, i) => {

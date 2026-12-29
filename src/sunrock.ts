@@ -9,6 +9,7 @@ import { carveGeometry } from './bake';
 import { TAU, clamp, damp, rand, seeded, smooth } from './config';
 import { HEARTH, HIDE, raise, stand } from './henges';
 import { REGAL, patinaMaterial } from './patina';
+import { SWELL } from './orbs';
 import { SUN } from './textures';
 import { REGALIA, gem, gemMaterial } from './titan';
 import { GeoBatch, M, PropBatch, box, weld } from './world';
@@ -17,7 +18,9 @@ import type { Hull, HullMotion, SandMark } from './types';
 import type { Prop, VFXPool } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const SHOWS = 1500, // metres at which there is anything there at all
+const FROM = 3300, // metres at which the sun starts to grow for whoever flies at it, and how much larger it is by the time they are there
+  EASE = 600, // the less of this, the more of that comes at the end
+  SHOWS = 1500, // metres at which there is anything there at all
   BACK = 2300, // and at which it is let go of again
   WIDE = 3000, // it goes no further than this to either side to be in the sun
   CAGE = 18,
@@ -40,7 +43,7 @@ export class SunRock {
   readonly root = new THREE.Group();
   /** The middle of the ring, and of the cage in it. */
   readonly heart = V();
-  /** How much of the sky the sun takes up, 0 to 1. */
+  /** How far in the ship is, 0 to 1: every bit of it makes the sun larger by the same share, see `night` in orbs.ts. */
   readonly near = { value: 0 };
   readonly marks: SandMark[];
   /** Metres to the ship. */
@@ -227,17 +230,19 @@ export class SunRock {
     this.off = this.heart.distanceTo(ship);
     if (!this.set && this.off < SHOWS && left > 0) this.set = true;
     else if (this.set && this.off > BACK) this.set = false;
-    this.near.value = damp(this.near.value, smooth(2050, 650, this.off), 3, dt);
+    // it grows the way anything flown toward does, all the way in, and never waits or jumps
+    const by = Math.max(0, Math.log((FROM + EASE) / (this.off + EASE)) / Math.log((FROM + EASE) / (100 + EASE)));
+    this.near.value = damp(this.near.value, (by * by) / (by + 0.05), 6, dt);
     const seen = this.set;
     root.visible = seen;
-    // the glare: all there is of it far off, and gone by the time the ring is large
-    const k = smooth(560, 1250, this.off);
-    this.glare.visible = seen && k > 0;
+    // the glare: it comes up long before there is anything behind it, and thins out all the way to where the ring is large
+    const k = left > 0 ? smooth(2700, 1650, this.off) * smooth(420, 1450, this.off) : 0;
+    this.glare.visible = k > 0;
     if (this.glare.visible) {
       this.glare.position.copy(this.heart);
-      this.glare.scale.setScalar(this.heart.distanceTo(lens) * 0.24);
+      this.glare.scale.setScalar(this.heart.distanceTo(lens) * 0.044 * SWELL ** (this.near.value * 1.45));
       this.glare.lookAt(lens);
-      this.glare.material.uniforms.uK.value = Math.min(1, k * 1.25);
+      this.glare.material.uniforms.uK.value = k;
     }
     if (!seen) return;
     this.hit = Math.max(0, this.hit - dt * 4);

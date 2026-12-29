@@ -148,6 +148,10 @@ export default async ({ browser, url }) => {
         put(from, from.clone().addScaledVector(way, 100), 80);
         out.hidden = !sun.root.visible;
         const seen = [];
+        let was = [],
+          jump = 0,
+          grown = 0,
+          slow = 1;
         for (let i = 0; i < 60 * 40 && sun.off > 90; i++) {
           const a = game.rig.angles(sun.set ? sun.heart : s.pos.clone().addScaledVector(way, 300)),
             to = x => Math.max(-0.03, Math.min(0.03, Math.atan2(Math.sin(x), Math.cos(x)) * 0.1));
@@ -155,7 +159,13 @@ export default async ({ browser, url }) => {
           game.keys.add('KeyW');
           game.tick(1 / 60);
           if (sun.root.visible && !seen.length) seen.push(Math.round(sun.off));
+          const now = [sun.near.value, sun.glare.visible ? sun.glare.material.uniforms.uK.value : 0, s.speed / 100];
+          if (i > 60) jump = Math.max(jump, ...now.map((x, j) => Math.abs(x - was[j])));
+          if (i > 60 && i % 60 === 0) slow = Math.min(slow, sun.near.value - grown);
+          if (i % 60 === 0) grown = sun.near.value;
+          was = now;
         }
+        Object.assign(out, { jump: +jump.toFixed(4), slow: +slow.toFixed(4) });
         game.keys.delete('KeyW');
         Object.assign(out, { seen: seen[0], off: Math.round(sun.off), sign: game.lands.starhenge.sign(), sight: sun.marks.filter(m => m.alive).length });
         for (const m of sun.marks) game.lands.starhenge.struck(m, 99, 'shot');
@@ -166,6 +176,7 @@ export default async ({ browser, url }) => {
       });
       check(found.knocked > 5, 'a small rock is knocked away ' + JSON.stringify(found));
       check(found.hidden && found.seen > 900 && found.off <= 90 && !found.sign, 'the rock in the sun shows only to whoever flies right into it');
+      check(found.jump < 0.02 && found.slow > 0.005, 'the sun grows all the way in, without a wait or a jump');
       check(found.sight === 4 && found.earned.join() === 'phantom' && !found.lent, 'its cage breaks, and the creature goes with the ship');
       check(found.clouds, 'the clouds can be felt');
       // away again: the sky, the ship and the lens are as they were

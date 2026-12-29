@@ -351,6 +351,8 @@ export function heaps(gl: THREE.WebGLRenderer, size: number) {
     true,
   ).texture;
 }
+/** How many times larger the sun is for a ship that has flown right into it. */
+export const SWELL = 12;
 /** The dark: far-off stars, cold threads of gas, and dust that shuts the stars out behind it. */
 export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }, near: { value: number }) {
   const skin = paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() }, uSun: { value: SUN } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
@@ -367,9 +369,9 @@ export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { v
             vec3 d = normalize(vD), c = textureCube(uSkin, d).rgb + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
             float r = acos(clamp(dot(d, uSun), -1., 1.));
             // flown toward, the sun grows, and the eye gets used to it: first only a glare, then a face that boils, with fire standing off its edge
-            float q = r / (1. + 8.5 * uNear); vec3 sun = vec3(1.7, 1.12, .62) * (smoothstep(.013, .009, q) * mix(9., 2.6, uNear) + mix(1., .2, uNear) * .0016 / (q * q + .0012) + .03 / (r + .1) * smoothstep(1.2, 0., r));
+            float big = pow(${SWELL.toFixed(1)}, uNear), q = r / big; vec3 sun = vec3(1.7, 1.12, .62) * (smoothstep(.013, .009, q) * mix(9., 2.6, uNear) + mix(1., .2, uNear) * .0016 / (q * q + .0012) + .03 * (1. + .6 * uNear) / (r + .1) * smoothstep(1.2, 0., r));
             if (uNear > .01 && q < .06) {
-              vec3 x = normalize(cross(uSun, vec3(0., 1., 0.))); vec2 u = vec2(dot(d, x), dot(d, cross(x, uSun))) / (.011 * (1. + 8.5 * uNear)); float e = length(u), z = sqrt(max(0., 1. - e * e)), a = atan(u.y, u.x);
+              vec3 x = normalize(cross(uSun, vec3(0., 1., 0.))); vec2 u = vec2(dot(d, x), dot(d, cross(x, uSun))) / (.011 * big); float e = length(u), z = sqrt(max(0., 1. - e * e)), a = atan(u.y, u.x);
               vec2 b = u * (1.6 - .5 * z); float g = fbm(b * 5. + uTime * .05 + 1.6 * fbm(b * 3. - uTime * .04)), f = vn(vec2(a * 9., e * 3. - uTime * .35)) * .6 + vn(vec2(a * 23. + 7., e * 5. - uTime * .6)) * .4;
               vec3 face = mix(vec3(1.5, .42, .06), vec3(3.4, 2.1, .85), smoothstep(.25, .72, g + .22 * z)) * (.62 + .6 * z);
               vec3 fire = vec3(2.2, .85, .2) * smoothstep(.35, .8, f + .35 * exp(-(e - 1.) * 5.)) * exp(-(e - 1.) * 3.2);
