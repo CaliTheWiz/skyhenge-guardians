@@ -35,6 +35,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/runs.md](docs/runs.md) | how a run goes from start to end, the lava tunnel and its lessons, what is saved |
 | [docs/home.md](docs/home.md) | home, portals, what wins which ship or skin, runes, the forge |
 | [docs/skyhenge.md](docs/skyhenge.md) | the first world: lava, water, clouds, the volcano and its vents, the edges of the map |
+| [docs/worlds.md](docs/worlds.md) | adding a world, or anything that every world has to do |
 | [docs/sandhenge.md](docs/sandhenge.md) | the desert: its race, crystals and scorpion |
 | [docs/fox.md](docs/fox.md) | the fox at home, the chase and the fight in the wood |
 | [docs/bosses.md](docs/bosses.md) | the Sky Dragon, the Void Titan, and how enemies and crystals look |

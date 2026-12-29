@@ -93,7 +93,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/shard.ts` | The Shard's hull |
 | `src/fox.ts` | The nine-tailed fox: its bones, gaits, leaps and tails. The Shard's skin |
 | `src/rift.ts`, `src/stray.ts`, `src/crack.ts` | The rift at home with the fox in it, the run it leads you on, and the hole it breaks in the sky |
-| `src/wood.ts`, `src/ninetail.ts` | The broken wood behind it, and the fight with the fox |
+| `src/wood.ts`, `src/ninetail.ts`, `src/foxwood.ts` | The broken wood behind it, the fight with the fox, and the two as a world |
 | `src/foxfire.ts` | Foxes made of light: the ones the fox throws, its jaws and its flames |
 | `src/cuts.ts` | The Shard's gun and bomb: cuts that open on the target, and one across the whole sky |
 | `src/entities.ts` | Flight, crystals, drones |
@@ -127,7 +127,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
 | `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
 | `src/score.ts`, `src/tracks.ts`, `src/instruments.ts` | The music: what plays it, the tunes written down, and what they are played on |
-| `src/main.ts` | The game loop and HUD |
+| `src/main.ts`, `src/dom.ts` | The game loop and HUD, and finding things on the page |
 | `src/state.ts`, `src/types.ts` | What the game is doing, and the shapes modules share |
 | `src/menu.ts` | The start menu: every page of it |
 | `src/leaderboard.ts` | Best times, for all of Skyhenge, each half of it and Sandhenge |
@@ -143,6 +143,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
+| `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
 | `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts` | The desert's sand and rock, what stands and grows on it, and its storm |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
