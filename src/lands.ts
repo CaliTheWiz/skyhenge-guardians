@@ -42,6 +42,7 @@ export interface Outro {
   /** Its own picture: where the lens is and what it looks at. While there is one, the ship stands still and time goes at its usual pace. */
   readonly lens: ((t: number, eye: THREE.Vector3, at: THREE.Vector3) => void) | null;
 }
+export type Blow = 'shot' | 'bomb' | 'blast' | 'return';
 export interface Land {
   readonly id: LevelId;
   /** A clock counts up on the screen. Without one, `sign` stands in its place. */
@@ -72,8 +73,9 @@ export interface Land {
   /** What the pause screen says of leaving. */
   warning(): string;
   account(won: boolean): Account;
-  /** A shot (`dmg` is what it does), a bomb (`dmg` is 1 for a full hit, more with charges behind it) or an enemy's own shot sent back. True if that was the end of it. */
-  struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return'): boolean;
+  /** A shot (`dmg` is what it does), a bomb (`dmg` is 1 for a full hit, more with charges behind it), one of many small ones out of
+      a bomb (`dmg` as for a shot) or an enemy's own shot sent back. True if that was the end of it. */
+  struck(c: Target, dmg: number, by: Blow): boolean;
 
   /** The hull is gone. Without this, the run is over. */
   down?(): void;

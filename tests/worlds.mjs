@@ -77,7 +77,7 @@ export default async ({ browser, url }) => {
       check(pay.t > 0.5 && pay.race > 0 && pay.state === 'done', 'the race is timed from the start and pays runes ' + JSON.stringify(pay));
       const end = await slay(page);
       check(end.join() === 'dying,FINALE', 'the scorpion beaten ends the level ' + end);
-      check((await say(page, 'coda')) === 'The void is gone from Sandhenge.', 'with last words of its own');
+      check((await say(page, 'coda')) === '', 'with no words over it');
       await page.waitForTimeout(600);
       await run(page, 1);
       await shot(page, 'worlds-won');

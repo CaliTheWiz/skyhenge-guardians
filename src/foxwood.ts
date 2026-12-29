@@ -8,7 +8,7 @@ import { STATE } from './state';
 import { PAY } from './upgrades';
 import { Wood } from './wood';
 import { _v3 } from './world';
-import type { Account, Entry, Land } from './lands';
+import type { Account, Blow, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { FoxMove } from './ninetail';
 import type { Ribbons } from './salvo';
@@ -92,7 +92,7 @@ export class Foxwood implements Land {
   trails(r: Ribbons) {
     this.fox.trails(r);
   }
-  struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return') {
+  struck(c: Target, dmg: number, by: Blow) {
     if (c.kind !== 'fox') return false;
     if (by === 'return') {
       this.game.earn(300);

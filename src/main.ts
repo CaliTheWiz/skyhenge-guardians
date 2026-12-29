@@ -3212,7 +3212,7 @@ export class GameManager {
     }
     if (c.kind === 'sand') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
-      if (this.land?.struck(c, dmg, 'shot')) this.hud.mark('kill');
+      if (this.land?.struck(c, dmg, this.bombing ? 'blast' : 'shot')) this.hud.mark('kill');
       return;
     }
     if (c.kind === 'seal') {

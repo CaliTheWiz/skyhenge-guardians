@@ -25,7 +25,7 @@ import { PAY, RACE_PAY } from './upgrades';
 import { Wells } from './wells';
 import { WHIRL, Wastes } from './wastes';
 import type { AudioEngine } from './audio';
-import type { Account, Entry, Land, Outro } from './lands';
+import type { Account, Blow, Entry, Land, Outro } from './lands';
 import type { GameManager } from './main';
 import type { PlayerSkiff } from './entities';
 import type { Dart, Drop } from './gorge';
@@ -224,7 +224,7 @@ export class Sandhenge implements Land {
   /** By key, whoever is still looking round starts looking round again. */
   restart(byKey: boolean): Entry {
     const free = this.state === 'free',
-      ended = this.game.phase === STATE.SUMMARY;
+      ended = this.game.phase === STATE.SUMMARY || this.game.phase === STATE.FINALE;
     if (free && !ended) return { free };
     return { again: !byKey || ended || this.state !== 'roam', late: this.hunting, free: false };
   }
@@ -247,8 +247,8 @@ export class Sandhenge implements Land {
   hear(at: THREE.Vector3, far?: number) {
     this.secrets.hear(at, far);
   }
-  struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return') {
-    if (c.kind !== 'sand' || !this.strike(c, by === 'bomb' ? dmg * 14 : dmg, this.game, by === 'bomb')) return false;
+  struck(c: Target, dmg: number, by: Blow) {
+    if (c.kind !== 'sand' || !this.strike(c, by === 'bomb' ? dmg * 14 : dmg, this.game, by === 'bomb' || by === 'blast')) return false;
     const [points, runes] = { rose: [500, PAY.rose], boss: this.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], tooth: [100, 0], well: [0, 0] }[c.role];
     this.game.earn(points);
     if (runes) this.game.pay(runes, c.pos);
