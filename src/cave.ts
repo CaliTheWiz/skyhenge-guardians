@@ -841,6 +841,11 @@ export class Cave {
     this.daylight();
     this.vault.begin(k);
   }
+  /** While the story before it is told somewhere else, none of this is there. */
+  veil(on: boolean) {
+    this.show(!on);
+    if (!on) this.daylight();
+  }
   /** No sun gets in, except at the mouth. */
   private daylight() {
     const k = smooth(this.long - 90, this.long + 4, this.s);

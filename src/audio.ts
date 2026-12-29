@@ -287,11 +287,11 @@ export class AudioEngine {
     to(this.musicWet, LOUD.musicWet * music * music);
   }
   private stilled = false;
-  /** No music at all, and then the tune that has been waiting under it. */
-  still(on: boolean) {
+  /** No music at all, and then the tune that has been waiting under it, which comes in as slowly as asked. */
+  still(on: boolean, slow = 0.7) {
     if (on === this.stilled || !this.ctx) return;
     this.stilled = on;
-    this.level(on ? 0.12 : 0.7);
+    this.level(on ? 0.12 : slow);
   }
   private tasted = 0;
   /** Lets you hear what a slider does while it moves: a moment of the music with all its parts, or a ring's chime. */
@@ -416,6 +416,89 @@ export class AudioEngine {
     s.start(t, Math.random());
     s.stop(t + dur + 0.03);
     this.track(s, g, f);
+  }
+  /** The same noise, but it comes up slowly to its loudest, `peak` of the way through, and is let go. */
+  private swell(type: BiquadFilterType, f0: number, f1: number, dur: number, vol: number, { q = 1, wet = 0, pan = 0, at = 0, peak = 0.85 } = {}) {
+    const c = this.live,
+      t = this.now + at,
+      s = c.createBufferSource(),
+      f = c.createBiquadFilter(),
+      g = this.gain(0),
+      p = c.createStereoPanner();
+    s.buffer = this.noise;
+    s.loop = true;
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur * peak);
+    g.gain.setValueAtTime(0.0004, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * peak);
+    g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+    p.pan.value = pan;
+    s.connect(f).connect(g).connect(p).connect(this.master);
+    if (wet) g.connect(this.gain(wet)).connect(this.wet);
+    s.start(t, Math.random());
+    s.stop(t + dur + 0.03);
+    this.track(s, g, f, p);
+  }
+  /* The story before the first run. */
+  /** An evening at the water: a breath of wind, and small waves that come in one after another. */
+  evening(D: number) {
+    if (!this.ctx) return;
+    this.swell('bandpass', 240, 420, D * 1.3, 0.55, { q: 0.6, wet: 0.3, pan: -0.3, peak: 0.45 });
+    this.swell('bandpass', 700, 520, D, 0.16, { q: 0.8, wet: 0.4, pan: 0.5, peak: 0.6 });
+    for (let at = 0.1; at < D - 0.6; at += rand(0.5, 0.8)) {
+      this.swell('lowpass', 500, 1500, 0.7, 0.34, { q: 0.8, pan: rand(-0.7, 0.7), at, peak: 0.35 });
+      this.tone('sine', rand(380, 620), rand(700, 900), 0.06, 0.06, { at: at + 0.25, pan: rand(-0.6, 0.6), wet: 0.4 });
+    }
+  }
+  /** Something coming up from a long way down: hardly a sound yet, and then in your chest. */
+  brew(D: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 31, 43, D, 0.5, { attack: D * 0.8 });
+    this.tone('sawtooth', 46, 62, D, 0.07, { attack: D * 0.85, wet: 0.6 });
+    this.tone('sawtooth', 46.7, 65.5, D, 0.06, { attack: D * 0.85, wet: 0.6 });
+    this.swell('lowpass', 80, 340, D, 0.45, { q: 0.9, wet: 0.3 });
+  }
+  /** A bubble bursts. The wide ones are low. */
+  plop(wide: number, pan: number) {
+    if (!this.ctx) return;
+    const f = (rand(0.85, 1.15) * 330) / (0.5 + wide);
+    this.tone('sine', f, f * 2.3, 0.09, 0.1 + wide * 0.05, { attack: 0.012, pan, wet: 0.25 });
+    this.hiss('bandpass', 1500, 700, 0.07, 0.07, 1.2, 0.2, pan, 0.07);
+  }
+  /** The void turning over in the water: a voice of no kind, that bends the wrong way. */
+  warp(D: number) {
+    if (!this.ctx) return;
+    for (const [f, side] of [[110, -0.5], [116.5, 0.5], [174.6, 0]]) {
+      this.tone('triangle', f, f * 0.53, D, 0.09, { attack: D * 0.5, wet: 0.9, pan: side });
+      this.tone('sine', f * 4, f * 2.4, D * 0.9, 0.022, { attack: D * 0.6, wet: 1, pan: -side });
+    }
+  }
+  /** One of the void's crystals comes up out of the ground, so wide and so near (0 to 1). */
+  sprout(wide: number, near: number, pan: number) {
+    if (!this.ctx) return;
+    const k = rand(0.85, 1.2) / (0.7 + wide * 0.22);
+    this.hiss('highpass', 2600 * k, 5200 * k, 0.09, 0.3 * near, 0.9, 0.35, pan);
+    this.tone('triangle', 520 * k, 1900 * k, 0.1, 0.13 * near, { attack: 0.002, pan });
+    this.tone('triangle', 1870 * k, 1840 * k, 0.45, 0.05 * near, { at: 0.07, wet: 0.7, pan });
+    this.tone('sine', 120 * k, 46, 0.2, 0.36 * near, { attack: 0.003, pan: pan * 0.5 });
+  }
+  /** All of it on the move and after you. */
+  chase(D: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 38, 74, D, 0.7, { attack: D * 0.9 });
+    this.tone('sawtooth', 55, 138, D, 0.1, { attack: D * 0.92, wet: 0.5 });
+    this.swell('bandpass', 260, 2100, D, 1, { q: 0.7, wet: 0.35, peak: 0.94 });
+    this.swell('highpass', 5200, 2600, D, 0.14, { q: 0.8, wet: 0.5, peak: 0.95 });
+  }
+  /** The last one shuts everything out, and what is left is what rang. */
+  shutOut() {
+    if (!this.ctx) return;
+    this.tone('sine', 104, 25, 1.3, 0.95, { attack: 0.002, wet: 0.3 });
+    this.hiss('lowpass', 3400, 90, 0.7, 0.8, 0.8, 0.6);
+    this.hiss('highpass', 4200, 1800, 0.14, 0.45, 0.9, 0.6);
+    [392, 554, 830, 1245, 1976].forEach((f, i) => this.tone(i % 2 ? 'sine' : 'triangle', f, f * 0.985, 1.7 - i * 0.2, 0.16 / (1 + i * 0.4), { at: 0.015, wet: 0.9, pan: (i - 2) * 0.25 }));
   }
   pew(deep = 1) {
     // 2-operator FM zap
@@ -1322,6 +1405,14 @@ export class AudioEngine {
     this.hiss('lowpass', 160, 70, 2.8, 0.9 * k, 0.8, 0.5);
     this.hiss('bandpass', 420, 180, 1.8, 0.22 * k, 1.2, 0.6);
     for (let i = 0; i < 9; i++) this.hiss('bandpass', rand(900, 2600), rand(500, 900), 0.06, rand(0.04, 0.13) * k, 5, 0.7, rand(-0.7, 0.7), rand(0.3, 2.2));
+  }
+  /** The mountain is struck, so hard (0 to 1), and hums with it. */
+  quake(k: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 88, 24, 1.1, 0.95 * k, { attack: 0.003, wet: 0.3 });
+    this.hiss('lowpass', 900, 60, 1, 0.9 * k, 0.8, 0.6);
+    this.tone('triangle', 61, 44, 1.6, 0.2 * k, { attack: 0.05, wet: 0.7 });
+    for (let i = 0; i < 8; i++) this.hiss('bandpass', rand(700, 2200), rand(300, 700), 0.07, rand(0.06, 0.2) * k, 4, 0.6, rand(-0.8, 0.8), rand(0.08, 0.9));
   }
   /** Great wings going over: two slow strokes of air. */
   wingbeat() {

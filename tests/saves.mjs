@@ -291,6 +291,8 @@ const three = async (browser, url) => {
   check((await p.locator('#ships .locked:not([hidden])').count()) === 5, 'a first game starts with one ship');
   await p.tap('#launch');
   await run(p, 5);
+  await p.evaluate(() => { while (game.asleep) game.tick(1 / 60); }); // the pause button comes on with the ship
+  await run(p, 45);
   await p.evaluate(() => game.shatter(game.crystals.list[2]));
   await run(p, 5);
   await p.tap('#btnPause');

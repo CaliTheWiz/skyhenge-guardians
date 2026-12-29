@@ -1,17 +1,15 @@
 /* SKYHENGE GUARDIANS / vault.ts
    Where the game opens: the chamber under the volcano in which the ship has slept longer than anyone knows, and how it is woken. It is told
-   without a word or a sign. Light falls through a well in the roof. The Sky Dragon passes over it, looks in and calls, and is chained before
-   your eyes; the light turns to the void's, the last gold left in the empty cradles runs together into yours, and the ship comes on. Its first
+   without a word or a sign. Light falls through a well in the roof. Something is chained up there, and the whole mountain feels it: three blows
+   shake the place, stones come down, and the light turns to the void's. The last gold left in the empty cradles runs together into yours, and the ship comes on. Its first
    push breaks it out. `t` is the whole of it: what is lit, where the lens is and what hangs or lies where follow from that alone, so that a
    press can go on to the next part of it and nothing is left half done. Sounds and dust are set off as it passes their moment (`BEATS`). */
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
-import { drive } from './dragon';
-import { BONES } from './dragonskin';
 import { CARVED } from './patina';
 import { GL_NOISE, SURFACE, TIME } from './textures';
-import { GeoBatch, M, PropBatch, box, cyl, isleOf } from './world';
+import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import type { Prop, WorldBuilder } from './world';
 import type { PlayerSkiff } from './entities';
 import type { GameManager } from './main';
@@ -37,25 +35,22 @@ const PAVED = { y: -14.2, r: 19.5 },
 
 /** When things happen, in seconds. */
 export const BEATS = {
-  /** The Dragon goes over, comes back to look in, and calls. */
-  pass: 1.3,
-  look: 2.7,
-  call: 3.15,
-  chains: [4.2, 4.6, 5],
+  /** The mountain is struck, three times over. */
+  blows: [1.2, 1.95, 2.5],
   /** The lens comes down to the ship, and stones with it. */
-  down: 5.3,
+  down: 3,
   /** The gold sets off, reaches the ship, and the ship coughs and dies. */
-  gold: 6.5,
-  cough: 7.75,
+  gold: 4.3,
+  cough: 5.55,
   /** It comes on; and from here it is the player's. */
-  on: 8.8,
-  yours: 9.5,
+  on: 6.6,
+  yours: 7.3,
 } as const;
 /** Where a press goes on to: the ship with the gold about to run, then the moment it comes on. */
 const PARTS = [BEATS.gold - 0.1, BEATS.on - 0.1];
 
 /** Light on stone that comes from nowhere but itself: gold let into the floor, which runs, and cracks in the roof with the void behind them.
-    `aRun` is x how far along, y across it from -1 to 1, z what it is: 0 a berth's own line, 1 the rings round the ship, 2 to 4 the cracks each chain opens. */
+    `aRun` is x how far along, y across it from -1 to 1, z what it is: 0 a berth's own line, 1 the rings round the ship, 2 to 4 the cracks each blow opens. */
 const inlay = () =>
   new THREE.ShaderMaterial({
     transparent: true,
@@ -178,14 +173,11 @@ export class Vault {
   private readonly lines = inlay();
   private readonly sky = skylight();
   private readonly beam = column();
-  private readonly chains: { o: THREE.Mesh; at: THREE.Vector3; way: THREE.Vector3 }[] = [];
   private readonly arms: Stone[] = [];
   private readonly ruins: Prop[] = [];
   private readonly rocks: { q: Stone; when: number }[] = [];
-  private readonly k = drive();
   /** The light coming down the well as it is now, and how much of it the Dragon takes. */
   private readonly light = new THREE.Color();
-  private shade = 0;
   private dust = 0;
   /** What the world's own lights were when we came in. */
   private was: { hemi: number; sky: THREE.Color; ground: THREE.Color; env: number; rim: number } | null = null;
@@ -325,7 +317,7 @@ export class Vault {
       }
     }
     stones.forEach((o, i) =>
-      this.rocks.push({ q: { o, at: V(), turn: o.quaternion.clone(), v: V(), spin: V(), size: 0.5 + hash2(i, 9) * 0.9, way: 0 }, when: i < 9 ? BEATS.chains[(i / 3) | 0] + 0.1 + hash2(i, 3) * 0.5 : Infinity }),
+      this.rocks.push({ q: { o, at: V(), turn: o.quaternion.clone(), v: V(), spin: V(), size: 0.5 + hash2(i, 9) * 0.9, way: 0 }, when: i < 9 ? BEATS.blows[(i / 3) | 0] + 0.1 + hash2(i, 3) * 0.5 : Infinity }),
     );
 
     // gold in the floor: a line from every cradle to a ring round the dais, and from that up to the ship; and the cracks in the roof
@@ -391,20 +383,6 @@ export class Vault {
     lines.renderOrder = 1;
     beam.renderOrder = 3;
 
-    // the chains that close over the well: great links of the same black as the Dragon's own
-    const link = new GeoBatch(rng, SURFACE.cliff.scale);
-    for (let i = 0; i < 17; i++) link.add(new THREE.TorusGeometry(1.15, 0.36, 6, 12).scale(1.35, 1, 1), M((i - 8) * 2.25, 0, 0, (i % 2) * (Math.PI / 2) + 0.4), 0x20182c, { rough: 0.05 });
-    const geo = isleOf(link.build(), -1);
-    for (const [a, y, off] of [[0.5, 25.5, 1.6], [2.35, 28, -2.6], [1.45, 30.5, 2.2]]) {
-      const o = new THREE.Mesh(geo, this.world.cliffMat),
-        way = V(Math.cos(a), 0, Math.sin(a)).transformDirection(this.base),
-        side = V(-Math.sin(a), 0, Math.cos(a)).transformDirection(this.base);
-      o.quaternion.setFromUnitVectors(V(1, 0, 0), way);
-      o.frustumCulled = false;
-      this.chains.push({ o, at: this.spot(0, y, WELL.z).addScaledVector(side, off), way });
-      scene.add(o);
-      this.parts.push(o);
-    }
     scene.add(lines, sky, beam);
     this.parts.push(lines, sky, beam);
   }
@@ -414,7 +392,7 @@ export class Vault {
     const w = this.world;
     this.t = 0;
     this.since = -1;
-    this.shade = this.dust = 0;
+    this.dust = 0;
     this.was ??= { hemi: w.hemi.intensity, sky: w.hemi.color.clone(), ground: w.hemi.groundColor.clone(), env: w.scene.environmentIntensity, rim: w.rim.intensity };
     for (const q of this.arms) {
       q.way = 0;
@@ -436,9 +414,8 @@ export class Vault {
     if (!on) for (const { q } of this.rocks) q.o.visible = false;
   }
   /** Back to the world as it was. */
-  end(game?: GameManager) {
+  end() {
     this.show(false);
-    if (game) this.away(game);
     const { was, world: w } = this;
     if (!was) return;
     w.hemi.intensity = was.hemi;
@@ -449,14 +426,6 @@ export class Vault {
     w.chill = 0;
     this.was = null;
   }
-  /** The Dragon over the well is only its body, borrowed: nothing decides for it there. */
-  private away(game: GameManager) {
-    if (this.over) game.keeper.body.show(false);
-    this.over = false;
-  }
-  private over = false;
-  /** From its chest to its head as it was a moment ago, by which its head is put where it is wanted. */
-  private readonly neck = V();
   /** A press: on to the next part. */
   hurry() {
     const to = PARTS.find(t => t > this.t + 0.05);
@@ -474,24 +443,15 @@ export class Vault {
       sky = this.spot(0, WELL.low, WELL.z);
     if (this.loose) this.since += dt;
 
-    /* the Dragon */
-    const there = t > B.pass - 0.9 && t < B.down + 0.9;
-    if (there) this.fly(dt, game);
-    else this.away(game);
-    if (now(0.35)) audio.deep(0.5);
-    if (now(B.pass - 0.25)) audio.wingbeat();
-    if (now(B.call)) {
-      audio.cry();
-      rig.shake(0.55);
-      this.grit(game, 26);
-    }
-    B.chains.forEach((at, i) => {
+    /* what is done to it from outside */
+    if (now(0.25)) audio.deep(0.5);
+    B.blows.forEach((at, i) => {
       if (!now(at)) return;
-      audio.shackle(i);
-      rig.shake(0.62 + i * 0.1);
+      audio.quake(0.6 + i * 0.2);
+      rig.shake(0.55 + i * 0.12);
       rig.punch(3);
       fx.light(sky.x, sky.y - 3, sky.z, 0xa04cff, 1500, 0.7);
-      this.grit(game, 22);
+      this.grit(game, 22 + i * 4);
     });
     if (now(B.down - 0.1)) audio.deep(1);
     if (now(B.gold)) audio.seep(B.cough - B.gold);
@@ -507,19 +467,8 @@ export class Vault {
     const s = skiff.sleep;
     if (s) {
       s.on = this.power;
-      s.bright = lerp(95, 260, smooth(B.down - 0.3, B.gold, t)) * smooth(0, 1.4, t) * (1 - this.shade * 0.7) * smooth(B.on + 1.2, B.on, t);
+      s.bright = lerp(95, 260, smooth(B.down - 0.3, B.gold, t)) * smooth(0, 1.4, t) * smooth(B.on + 1.2, B.on, t);
       if (t > B.yours + 1) skiff.sleep = null;
-    }
-
-    /* the chains: each comes across like a whip, and rings */
-    for (const [i, c] of this.chains.entries()) {
-      const q = t - B.chains[i],
-        in_ = smooth(-0.14, 0, q);
-      c.o.visible = q > -0.14;
-      c.o.position.copy(c.at).addScaledVector(c.way, (1 - in_) * 44 * (i % 2 ? 1 : -1));
-      // the Dragon throws itself against them
-      const pull = Math.exp(-Math.max(0, q) * 2.4) + 0.5 * smooth(0, 0.1, t - B.chains[2]) * Math.exp(-Math.max(0, t - B.chains[2]) * 1.3);
-      c.o.position.y += Math.sin(q * 41 + i) * 0.55 * pull * +(q > 0);
     }
 
     /* what falls, and dust in the light */
@@ -550,80 +499,25 @@ export class Vault {
       fx.spark(_p.x, _p.y, _p.z, rand(-1, 1), rand(1, 4), rand(-1, 1), rand(0.4, 0.9), rand(0.05, 0.12), 3.4, 1.8, 0.5, -1, 0.8);
     }
   }
-  /** Where the Dragon is over the well: across it, back to look in, and hauled away by the chains. */
-  private fly(dt: number, game: GameManager) {
-    const { body } = game.keeper,
-      { k, t } = this,
-      B = BEATS,
-      caught = t > B.chains[0];
-    if (!this.over) {
-      this.over = true;
-      body.show(true);
-      body.bind(false);
-      body.jump();
-    }
-    if (caught && !body.shackles.collared) body.bind(true);
-    const passing = t < B.look - 0.35,
-      out = passing ? 0 : smooth(B.look - 0.35, B.look + 0.35, t),
-      gone = smooth(B.chains[1], B.down + 0.9, t),
-      jerk = B.chains.reduce((q, at) => q + (t > at ? Math.exp(-(t - at) * 6) : 0), 0);
-    const turn = (x: number, y: number, z: number) => k.turn.setFromRotationMatrix(this.base).multiply(_r.setFromEuler(_e.set(x, y, z, 'YXZ')));
-    if (passing) {
-      const s = (t - B.pass) * 74;
-      this.spot(s, 74, -30 + Math.sin(t * 2) * 3, k.at);
-      turn(0, Math.PI / 2, 0);
-      k.v.set(74, 0, 0).transformDirection(this.base).multiplyScalar(74);
-      if (t - dt < B.pass - 0.9) body.jump();
-    } else {
-      const first = t - dt < B.look - 0.35;
-      if (first) {
-        body.jump();
-        this.spot(0, 0, 0, _p);
-        this.neck.copy(this.spot(0, -30, 16, _q)).sub(_p);
-      }
-      // its head comes down into the well, and the chains haul it out again
-      turn(1.05 - jerk * 0.35 - gone * 0.6, jerk * 0.3 * Math.sin(t * 31), jerk * 0.3 * Math.sin(t * 23) + gone * 0.5);
-      this.spot(jerk * Math.sin(t * 50) * 1.2 - gone * 44, 41 + (1 - out) * 34 + jerk * 6 + gone * 34, -13 - (1 - out) * 26 - gone * 20, _p);
-      k.at.copy(_p).sub(this.neck);
-      k.v.set(0, 0, 0);
-    }
-    this.spot(0, -8, 4, k.eye);
-    if (passing) k.look.copy(k.v).normalize();
-    else k.look.subVectors(k.eye, k.at).sub(this.neck).normalize();
-    k.lookRate = 7;
-    k.hover = passing ? 0 : 1;
-    k.effort = 1;
-    k.spread = 1;
-    k.arch = passing ? 0.1 : 0.25;
-    k.gape = clamp(smooth(B.call - 0.1, B.call + 0.2, t) * smooth(B.chains[0] + 0.1, B.chains[0] - 0.2, t) + jerk, 0, 1);
-    k.limp = caught ? 0.5 : 0;
-    k.legs = passing ? 'trail' : 'hang';
-    k.free = !caught;
-    body.update(dt, k);
-    if (!passing) this.neck.lerp(_p.subVectors(body.bones[BONES.head].position, k.at), 0.35);
-    // how much of the sky it covers
-    this.shade = passing ? Math.exp(-(((t - B.pass - 0.15) / 0.42) ** 2)) : 0.35 * out * (1 - gone);
-  }
   /** All the light there is, from `t` and how far off the ship is. */
   private lit(gone: number) {
     const { t, world: w, was } = this,
       B = BEATS;
     if (!was) return;
-    if (t > B.down + 0.9) this.shade = 0;
     let hit = 0,
       last = 0;
-    B.chains.forEach((at, i) => {
+    B.blows.forEach((at, i) => {
       if (t < at) return;
       last = i + 1;
       hit = Math.max(hit, Math.exp(-(t - at) * 3.4));
     });
-    const violet = smooth(B.chains[0], B.chains[2] + 0.3, t),
+    const violet = smooth(B.blows[0], B.blows[2] + 0.3, t),
       up = smooth(0.1, 1.5, t),
       on = smooth(B.on, B.on + 0.7, t);
-    this.light.setRGB(0.62, 0.78, 1.05).lerp(_c.setRGB(0.62, 0.2, 1.15), violet).multiplyScalar(up * (1 - this.shade * 0.85) * (1 + hit * 1.6));
+    this.light.setRGB(0.62, 0.78, 1.05).lerp(_c.setRGB(0.62, 0.2, 1.15), violet).multiplyScalar(up * (1 + hit * 1.6));
     this.sky.uniforms.uC.value.setRGB(0.5, 0.68, 0.95).lerp(_c.setRGB(0.62, 0.13, 1.15), violet).multiplyScalar(up * (1 + hit * 0.9));
     this.beam.uniforms.uC.value.copy(this.light).multiplyScalar(0.34 * lerp(1, 0.6, on));
-    (this.lines.uniforms.uCrack.value as THREE.Vector3).set(...(B.chains.map((at, i) => (last > i ? smooth(0, 0.25, t - at) * (1 + 1.6 * Math.exp(-(t - at) * 3)) : 0)) as [number, number, number]));
+    (this.lines.uniforms.uCrack.value as THREE.Vector3).set(...(B.blows.map((at, i) => (last > i ? smooth(0, 0.25, t - at) * (1 + 1.6 * Math.exp(-(t - at) * 3)) : 0)) as [number, number, number]));
     const u = this.lines.uniforms,
       run = clamp((t - B.gold) / (B.cough - B.gold), 0, 1),
       died = smooth(B.cough + 0.3, B.cough + 0.75, t) * smooth(B.on, B.on - 0.05, t);
@@ -632,7 +526,7 @@ export class Vault {
     u.uGold.value = (1 - 0.8 * died) * (1 + 0.8 * Math.exp(-Math.max(0, t - B.on) * 2.4) * on);
     // the mountain's own light comes back as the ship leaves the chamber
     const own = smooth(36, 92, gone),
-      low = up * lerp(0.5, 1, hit) * (1 - this.shade * 0.5),
+      low = up * lerp(0.5, 1, hit),
       mix = (light: THREE.Color, dark: THREE.Color, to: THREE.Color) => light.copy(dark).lerp(to, own);
     mix(w.hemi.color, _c.copy(this.light).multiplyScalar(0.9).lerp(_d.setRGB(0.95, 0.62, 0.62), on * 0.45), was.sky);
     mix(w.hemi.groundColor, _c.setRGB(0.1, 0.12, 0.2).lerp(_d.setRGB(1, 0.62, 0.24), Math.max(on * 0.9, run * 0.35 * (1 - died))), was.ground);
@@ -751,7 +645,7 @@ export class Vault {
       a = 0.62 * down * (1 - round),
       r = lerp(lerp(10.5, 13.5, down) - near * 1.6, 11.5, round) * lerp(1, 1.42, tall * down);
     this.spot(Math.sin(a) * r, lerp(lerp(-11.2, -9.2, down) + near * 0.5, -5.4, round), Math.cos(a) * r, _p);
-    this.spot(0, lerp(lerp(24, 27, smooth(0, B.look, t)), -8.4, down), lerp(WELL.z - 1, 0, down), _q);
+    this.spot(0, lerp(lerp(24, 27, smooth(0, B.down, t)), -8.4, down), lerp(WELL.z - 1, 0, down), _q);
     eye.lerp(_p, left);
     look.lerp(_q, left);
     // a narrow picture is seen taller, so that the ship still fits across it
@@ -759,6 +653,4 @@ export class Vault {
   }
 }
 const _d = new THREE.Color(),
-  _r = new THREE.Quaternion(),
-  _e = new THREE.Euler(),
   START_OUT = 0;
