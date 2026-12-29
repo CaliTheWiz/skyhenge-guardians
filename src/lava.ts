@@ -15,15 +15,15 @@ export const GL_LAVA = /* glsl */ `
     float t = uTime, broad = vn(w * .0105 + vec2(t * .010, -t * .007)) * .62 + vn(w * .031 - t * .012) * .38;
     vec2 bend = vec2(vn(w * .024 + t * .03), vn(w * .024 + 9. - t * .026)) * 11., run = vec2(.34, -.52) * t;
     vec4 a = texture2D(uCrust, (w + run + bend) / 74.), b = texture2D(uCrust, (w.yx - run * .8 + bend.yx * 1.3) / 27. + .4);
-    float open = smoothstep(.47, .72, broad + loose), gap = mix(.045, .62, open * open), rim = a.r + (b.b - .5) * .10;
+    float open = smoothstep(.50, .84, broad + loose), gap = mix(.042, .50, open * open), rim = a.r + (b.b - .5) * .10;
     float heat = smoothstep(gap * 1.7, gap * .2, rim);
     heat = max(heat, smoothstep(mix(.05, .26, open), 0., b.r) * (.22 + .6 * open) * smoothstep(-.35, .0, loose));
     // the skin on the crust: ropes of it, catching the light of what is beside them
     float rope = a.g * .65 + b.g * .35, near = smoothstep(gap * 5. + .12, gap, rim);
     vec3 skin = vec3(.052, .034, .038) * (.35 + 1.9 * rope * rope) + vec3(.42, .05, .008) * near * (.25 + 1.1 * rope * rope);
     heat = clamp(heat - (b.g - .5) * .34 * heat - (a.b - .5) * .3 * open, 0., 1.);
-    vec3 hot = mix(vec3(.75, .07, .008), vec3(2.05, .52, .045), smoothstep(.12, .55, heat));
-    hot = mix(hot, vec3(3., 1.62, .30), smoothstep(.58, 1., heat));
+    vec3 hot = mix(vec3(.75, .07, .008), vec3(1.62, .46, .03), smoothstep(.12, .55, heat));
+    hot = mix(hot, vec3(2.25, 1.25, .11), smoothstep(.66, 1., heat));
     hot = mix(hot, vec3(1.9, .2, .72) + heat * vec3(1.5, .5, 1.1), ecl * .8);
     return mix(skin, hot, smoothstep(.03, .3, heat));
   }

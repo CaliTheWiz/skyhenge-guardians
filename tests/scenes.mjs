@@ -15,9 +15,9 @@ import { SHOTS, build, openBrowser, openGame, serve } from './lib.mjs';
     floor, and `s` is where the ship is. `at` a checkpoint starts the run there. `play`: the game's own camera after so many frames. */
 const SCENES = {
   // Skyhenge, under the clouds
-  volcanoFoot: { run: '', eye: [120, -96, 190], look: [10, -84, 60], fov: 62 },
+  volcanoFoot: { run: '', eye: [70, -112, 215], look: [10, -84, 60], fov: 62 },
   door: { run: '', eye: [30, -98, 168], look: [14, -92, 90], fov: 62 },
-  walls: { run: '', eye: [-190, -104, 80], look: [-300, -92, 20], fov: 62 },
+  walls: { run: '', eye: [-150, -96, 150], look: [-300, -92, 90], fov: 62 },
   floor: { run: '', eye: [-120, -112, -120], look: [-60, -124, -190], fov: 62 },
   lava: { run: '', eye: [90, -120, 150], look: [130, -136, 110], fov: 62 },
   roost: { run: '', roost: 1, fov: 60 },
@@ -27,7 +27,7 @@ const SCENES = {
   volcano: { run: 'islands', eye: [210, 34, 190], look: [0, 0, -17], fov: 62 },
   flank: { run: 'islands', eye: [128, -6, 60], look: [70, 2, 10], fov: 62 },
   grass: { run: 'islands', ground: [12, 50, 1.6], look: [0, 4, 10], fov: 62 },
-  trees: { run: 'islands', ground: [-20, 44, 3], look: [-40, 6, 10], fov: 58 },
+  trees: { run: 'islands', ground: [0, 52, 3], look: [-40, 6, 14], fov: 58 },
   isles: { run: 'islands', eye: [60, 90, 120], look: [140, 60, -40], fov: 62 },
   under: { run: 'islands', eye: [90, 30, -120], look: [130, 66, -190], fov: 62 },
   clouds: { run: 'islands', eye: [220, 4, 220], look: [420, -30, 330], fov: 62 },
@@ -38,7 +38,7 @@ const SCENES = {
   sandClose: { s: 480, eye: [480, 10, 3], look: [520, 20, 0], fov: 62 },
   mesa: { s: 1330, eye: [1300, -60, 30], look: [1330, -220, 40], fov: 62 },
   canyon: { s: 1900, eye: [1880, 0, 18], look: [1960, -14, 24], fov: 66 },
-  cliff: { s: 2150, eye: [2140, -10, 20], look: [2170, 40, 26], fov: 60 },
+  cliff: { s: 2150, eye: [2110, -14, 16], look: [2150, 40, 28], fov: 60 },
   cactus: { s: 640, cactus: 1, fov: 52 },
   boulders: { s: 3000, crag: 1, fov: 52 },
   twister: { s: 760, eye: [740, -10, 12], look: [880, 4, 40], fov: 66 },
@@ -93,7 +93,8 @@ const pose = v => {
       });
       const k = best.big;
       look = [best.p.x, best.p.y + k * (v.cactus ? 5 : 1.6), best.p.z];
-      eye = [best.p.x + k * 9, best.p.y + k * (v.cactus ? 5 : 4), best.p.z + k * (v.cactus ? 11 : 9)];
+      const away = s.pos.clone().sub(best.p).setY(0).normalize();
+      eye = [best.p.x + away.x * k * 13, best.p.y + k * (v.cactus ? 6 : 5) + 2, best.p.z + away.z * k * 13];
     }
   } else if (v.play) {
     for (let i = 0; i < v.play; i++) game.tick(1 / 60);

@@ -6,7 +6,7 @@
    The shaders lay it on from three sides at once, by where in the world a point is. So it never stretches on a slope, and it runs
    on from one triangle to the next, which is what hides that a cliff is made of them. */
 import * as THREE from 'three';
-import { clamp, hash2, lerp, smooth } from './config';
+import { clamp, hash2, lerp, seeded, smooth } from './config';
 import { octaves } from './textures';
 
 const N = 512;
@@ -107,8 +107,27 @@ const sward = (): Heights => {
     return 0.16 + (0.18 + 0.82 * thick) * (0.1 + 0.72 * Math.max(top, low)) + (blade(u, v) - 0.5) * 0.14;
   };
 };
+/** Wind ripples: long crests across the wind, gentle on the side it comes from and steep on the other, that wander, fade out and fork. */
+const sand = (): Heights => {
+  const bend = octaves(2, 2, 601, 0.4, N),
+    wave = octaves(5, 2, 607, 0.5, N),
+    calm = octaves(3, 4, 613, 0.55, N),
+    grit = octaves(40, 3, 617, 0.8, N);
+  return (u, v) => {
+    // two sets of waves that nearly agree: where they cancel, one crest runs into the next, as real ones do
+    const w = (bend(u, v) - 0.5) * 2.1 + (wave(u, v) - 0.5) * 0.55,
+      a = (v * 16 + w) * Math.PI * 2,
+      b = (v * 18 + u * 2 + w * 1.3 + (wave(v, u) - 0.5) * 0.9) * Math.PI * 2,
+      x = Math.cos(a) + 0.8 * Math.cos(b),
+      y = Math.sin(a) + 0.8 * Math.sin(b),
+      f = Math.atan2(y, x) / (Math.PI * 2) + 0.5,
+      up = f < 0.7 ? smooth(0, 0.7, f) : 1 - smooth(0.7, 1, f);
+    tip.x = tip.y = 0;
+    return 0.2 + up * lerp(0.14, 0.52, smooth(0.3, 0.66, calm(u, v))) * clamp(Math.hypot(x, y) * 1.1, 0, 1) + (grit(u, v) - 0.5) * 0.09 + (bend(v, u) - 0.5) * 0.2;
+  };
+};
 /** `lean` is how steep the steepest slope is that the picture can hold, in heights a pixel. */
-const KINDS = { rock: { of: rock, lean: 6 }, sward: { of: sward, lean: 5 } };
+const KINDS = { rock: { of: rock, lean: 6 }, sward: { of: sward, lean: 5 }, sand: { of: sand, lean: 5 } };
 export type Grain = keyof typeof KINDS;
 const done: Partial<Record<Grain, THREE.DataTexture>> = {};
 export function grain(kind: Grain): THREE.DataTexture {
@@ -157,7 +176,7 @@ function tile(data: Uint8Array, n: number) {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = 2;
   t.needsUpdate = true;
   return t;
 }
@@ -168,6 +187,16 @@ export const GL_GRAIN = /* glsl */ `
   vec2 grainAt(vec3 p, vec3 n, float s, inout vec3 lean, float k){
     vec3 w = n * n; w *= w; w /= w.x + w.y + w.z;
     vec4 a = texture2D(uGrain, p.zy * s + .37), b = texture2D(uGrain, p.xz * s), c = texture2D(uGrain, p.xy * s + .71);
+    lean += k * (vec3(0., a.g - .5, a.r - .5) * w.x + vec3(b.r - .5, 0., b.g - .5) * w.y + vec3(c.r - .5, c.g - .5, 0.) * w.z);
+    return a.ba * w.x + b.ba * w.y + c.ba * w.z;
+  }
+`;
+/** The same for a shader that only does it on part of what it draws, where the picture's size on screen has to be worked out beforehand. */
+export const GL_GRAIN_AT = /* glsl */ `
+  uniform sampler2D uGrain;
+  vec2 grainAt(vec3 p, vec3 n, vec3 px, vec3 py, float s, inout vec3 lean, float k){
+    vec3 w = n * n; w *= w; w /= w.x + w.y + w.z; p *= s; px *= s; py *= s;
+    vec4 a = textureGrad(uGrain, p.zy + .37, px.zy, py.zy), b = textureGrad(uGrain, p.xz, px.xz, py.xz), c = textureGrad(uGrain, p.xy + .71, px.xy, py.xy);
     lean += k * (vec3(0., a.g - .5, a.r - .5) * w.x + vec3(b.r - .5, 0., b.g - .5) * w.y + vec3(c.r - .5, c.g - .5, 0.) * w.z);
     return a.ba * w.x + b.ba * w.y + c.ba * w.z;
   }
@@ -201,4 +230,19 @@ export function crust(): THREE.DataTexture {
     }
   for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o++) data[o * 4 + 1] = clamp(0.5 + (high[y * n + ((x + 1) % n)] - high[((y + 1) % n) * n + x]) * 0.7, 0, 1) * 255;
   return (skin = tile(data, n));
+}
+
+let dots: THREE.DataTexture | null = null;
+/** 256 x 256 chance values, which a shader blends into smooth noise. */
+export function speck(): THREE.DataTexture {
+  if (dots) return dots;
+  const n = 256,
+    data = new Uint8Array(n * n),
+    rng = seeded(701);
+  for (let i = 0; i < data.length; i++) data[i] = rng() * 256;
+  dots = new THREE.DataTexture(data, n, n, THREE.RedFormat);
+  dots.wrapS = dots.wrapT = THREE.RepeatWrapping;
+  dots.magFilter = dots.minFilter = THREE.LinearFilter;
+  dots.needsUpdate = true;
+  return dots;
 }

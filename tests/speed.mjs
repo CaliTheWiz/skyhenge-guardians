@@ -2,25 +2,34 @@
 
    node tests/speed.mjs                   as an upright iPhone, before Auto has lowered anything
    SPEED_LEVEL=low node tests/speed.mjs   on one graphics setting: low, medium or high
+   SPEED_ONLY=canyon,desert               only some parts
+   BUILD_DIR=/some/older/build SPEED_KEEP=1   a build that is already there
 
    It checks nothing. The counts are exact and are what to go by: triangles, draws, and kilobytes sent to the graphics chip for
    each picture. The milliseconds come from drawing in software, so they only say which of two versions has less to draw. */
 import { build, openBrowser, openGame, serve } from './lib.mjs';
 
-const PARTS = { menu: null, canyon: ['', 150], dragon: ['keeper', 420], islands: ['islands', 240], titan: ['warden', 520], home: ['home', 90] },
+const PARTS = { menu: null, canyon: ['', 150], dragon: ['keeper', 420], islands: ['islands', 240], titan: ['warden', 520], home: ['home', 90], desert: ['sand', 700] },
+  only = process.env.SPEED_ONLY?.split(','),
   level = process.env.SPEED_LEVEL;
 
-build();
+if (!process.env.SPEED_KEEP) build();
 const browser = await openBrowser(),
   site = await serve(),
-  { page, errors } = await openGame(browser, site.url, { w: 390, h: 844, phone: true, seed: 1, scale: 3 });
+  { page, errors } = await openGame(browser, site.url, { w: 390, h: 844, phone: true, seed: 1, scale: 3, desert: true });
 if (level) await page.evaluate(k => game.setGraphics(k), level);
 for (const [name, part] of Object.entries(PARTS)) {
+  if (only && !only.includes(name)) continue;
   const r = await page.evaluate(part => {
     if (part?.[0] === 'home') {
       game.progress.beat('skyhenge');
       game.goHome();
       for (let i = 0; i < part[1]; i++) game.tick(1 / 60);
+    } else if (part?.[0] === 'sand') {
+      game.goSand(true);
+      game.sand.gorge.jump(part[1]);
+      game.sand.gorge.place(part[1], 0, 14, game.skiff.pos);
+      for (let i = 0; i < 30; i++) game.tick(1 / 60);
     } else if (part) {
       game.checkpoint = part[0] ? { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: part[0] } : null;
       game.start(!!part[0]);
