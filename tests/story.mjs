@@ -18,12 +18,13 @@ const tell = (page, t = 0) =>
   }, t);
 const on = page => page.evaluate(() => [game.prelude.on, game.asleep, +game.tunnel.vault.t.toFixed(2), game.state].join());
 const words = page =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('body *')]
+  page.evaluate(() => {
+    document.getAnimations().forEach(a => a.effect?.getComputedTiming().endTime !== Infinity && a.finish()); // the menu fades out
+    return [...document.querySelectorAll('body *')]
       .filter(e => e.tagName === 'BUTTON' || [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()))
       .filter(e => e.getBoundingClientRect().width > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }))
-      .map(e => e.id || e.textContent.trim().slice(0, 30)),
-  );
+      .map(e => e.id || e.textContent.trim().slice(0, 30));
+  });
 /** Where things are in the picture: 0,0 the middle, 1 the edges. */
 const shown = (page, what) =>
   page.evaluate(what => {

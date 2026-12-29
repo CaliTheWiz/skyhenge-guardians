@@ -635,6 +635,7 @@ export class VoidTitan {
     this.hush();
     this.root.visible = false;
     this.grand = 1;
+    this.root.scale.setScalar(this.size);
     this.dim(1);
     this.shield.hide();
     this.core.alive = false;

@@ -1501,6 +1501,7 @@ export class GameManager {
     for (const type of gestures) this.listenTo(window, type, unlock, { capture: true, passive: true });
     this.listenTo(window, 'blur', () => {
       this.keys.clear();
+      this.touches.clear();
       this.mouse = false;
       if (this.fsm.inControl) this.pause();
     });

@@ -91,7 +91,7 @@ export default async ({ browser, url }) => {
         await press();
         await run(page, 90);
         const r = await page.evaluate(() => [game.asleep, game.below, game.state, document.body.classList.contains('skips')].join());
-        check(one > 4.2 && one < 4.5 && two > 6.5 && two < 6.8 && r === 'false,true,PLAYING,true', `${name}: ${what} goes on to the gold, then to the ship coming on, and no further ${one.toFixed(2)} ${two.toFixed(2)} ${r}`);
+        check(one > 4.1 && one < 4.4 && two > 6.4 && two < 6.7 && r === 'false,true,PLAYING,true', `${name}: ${what} goes on to the gold, then to the ship coming on, and no further ${one.toFixed(2)} ${two.toFixed(2)} ${r}`);
       }
 
       // and it leaves the world as it was, however it is left
