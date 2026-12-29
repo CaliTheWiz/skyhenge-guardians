@@ -1,14 +1,15 @@
 /* SKYHENGE GUARDIANS / henges.ts
-   What was built among the stars, in the same pale stone, gold and runes as Skyhenge: rings to fly through, gateways that stand on the
-   cracked world, a circle on the moon, islands torn loose with their temples still on them, and one ring so large that it goes round a
+   What was built among the stars, in the same pale stone, gold and runes as Skyhenge: rings to fly through, gateways adrift in the air of
+   the cracked world, a circle over the moon, islands torn loose with their temples still on them, and one ring so large that it goes round a
    world. Without it this could be anybody's sky. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, seeded } from './config';
+import { GL_MIST, MIST } from './air';
 import { CARVED, patinaMaterial } from './patina';
 import { stack } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
-import type { Random } from './types';
+import type { Random, ShaderPatch } from './types';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** The ring's middle line, and how wide and high the way through a gateway is. */
@@ -30,18 +31,21 @@ export const stand = (at: THREE.Vector3, up: THREE.Vector3, ahead: THREE.Vector3
 /** One shape, all over the place, with the runes cut into it. `hard` is where it can be flown into: balls, in its own measure. */
 interface Piece {
   readonly stone: THREE.BufferGeometry;
+  /** What nobody cut: the ground it is on. */
+  readonly rock: THREE.BufferGeometry;
   readonly rune: THREE.BufferGeometry;
   readonly hard: readonly (readonly [x: number, y: number, z: number, r: number])[];
 }
-const make = (seed: number, build: (b: GeoBatch, g: GeoBatch, r: Random, tone: () => number, hard: [number, number, number, number][]) => void, edge = 0.5): Piece => {
+const make = (seed: number, build: (b: GeoBatch, g: GeoBatch, r: Random, tone: () => number, hard: [number, number, number, number][], k: GeoBatch) => void, edge = 0.5): Piece => {
   const r = seeded(seed),
     b = new GeoBatch(seeded(seed + 1), 0.05),
     g = new GeoBatch(seeded(seed + 2)),
+    k = new GeoBatch(seeded(seed + 3)),
     hard: [number, number, number, number][] = [];
   b.patina = true;
   g.lit = false;
-  build(b, g, r, () => CARVED.stone[(r() * CARVED.stone.length) | 0], hard);
-  return { stone: carveGeometry(b.build(), edge), rune: g.build(), hard };
+  build(b, g, r, () => CARVED.stone[(r() * CARVED.stone.length) | 0], hard, k);
+  return { stone: b.pos.length ? carveGeometry(b.build(), edge) : new THREE.BufferGeometry(), rock: k.build(), rune: g.build(), hard };
 };
 /** A column of marks on a face that looks along +z, `w` wide, from the foot up. */
 const marks = (g: GeoBatch, face: THREE.Matrix4, w: number, h: number, r: Random) => {
@@ -98,18 +102,36 @@ const ring = () =>
       else for (const z of [-1, 1]) marks(g, M(Math.cos(a) * (RING + 3.6), Math.sin(a) * (RING + 3.6), z * 4.05, 0, 0, a).multiply(M(0, -long * 0.36, 0, 0, z > 0 ? 0 : Math.PI)), 3.4, long, r);
     }
   });
-/** Two standing stones and the one laid over them. It stands on y = 0. */
+/** Turns over what `build` adds, about a height, so that it hangs from there instead of standing. */
+const hang = (b: GeoBatch, y: number, build: () => void) => {
+  const from = b.pos.length;
+  build();
+  for (let i = from; i < b.pos.length; i += 3) {
+    b.pos[i + 1] = 2 * y - b.pos[i + 1];
+    b.pos[i + 2] *= -1;
+  }
+};
+const ROCK = [0x4a4a70, 0x585680, 0x6a648e].map(c => new THREE.Color(c)),
+  ASH = new THREE.Color(0x9a90ac);
+/** Two standing stones and the one laid over them, on the piece of ground they were torn up with. Its floor is y = 0. */
 const gate = () =>
-  make(311, (b, g, r, tone, hard) => {
+  make(311, (b, g, r, tone, hard, k) => {
     const { wide, high } = GATE;
-    for (const k of [-1, 1]) {
-      const x = k * (wide + 5);
+    for (const side of [-1, 1]) {
+      const x = side * (wide + 5);
       for (let i = 0; i < 4; i++) b.add(box(10 - i * 0.5 + r(), high / 4 - 0.25, 8 - i * 0.35 + r()), M(x + (r() - 0.5) * 0.6, (high * (i + 0.5)) / 4 - 2, 0, 0, (r() - 0.5) * 0.08), tone(), { rough: 0.6, moss: i ? 0.2 : 0.6, jitter: 0.08 });
       b.add(box(11, 1.4, 9), M(x, high * 0.5 - 2, 0), 0xffffff, GOLD);
       b.add(box(13, 3, 11), M(x, 0, 0), tone(), { rough: 0.4, moss: 0.6 });
       for (const z of [-1, 1]) for (const y of [3, high * 0.55]) marks(g, M(x, y, z * 4.35, 0, z > 0 ? 0 : Math.PI), 4, high * 0.38, r);
       for (const y of [4, 14, 24, 34]) hard.push([x, y, 0, 6]);
     }
+    b.add(box(wide * 2 + 30, 3, 26), M(0, -2.6, 0), tone(), { rough: 1.6, moss: 0.8 });
+    hang(k, -3.6, () => {
+      for (const [x, z, w, h] of [[0, 0, 15, 44], [-21, 1, 13, 25], [20, -1, 14, 31]] as const) {
+        stack(k, x, z, -3.6, h, [w, w * 0.8, w * 0.45, w * 0.1], ROCK, ASH, 350 + x);
+        hard.push([x, -12, -z, w * 0.9], [x, -h * 0.62, -z, w * 0.55]);
+      }
+    });
     b.add(box(wide * 2 + 25, 8, 10), M(0.6, high + 2, 0, 0, 0, 0.012), tone(), { rough: 0.7, moss: 0.7 });
     b.add(box(wide * 2 + 26, 1.2, 11), M(0.6, high - 1.4, 0, 0, 0, 0.012), 0xffffff, GOLD);
     b.add(new THREE.OctahedronGeometry(3.4, 0), M(0, high + 2, 0, 0, 0, 0, 1, 1, 1.75), 0xffffff, GOLD);
@@ -118,7 +140,7 @@ const gate = () =>
   });
 /** An island broken off the ground, with what stood on it. */
 const island = (seed: number, temple: boolean) =>
-  make(seed, (b, g, r, tone, hard) => {
+  make(seed, (b, g, r, tone, hard, k) => {
     const n = 17,
       R = 24,
       out = Array.from({ length: n }, () => 0.8 + r() * 0.35),
@@ -126,9 +148,8 @@ const island = (seed: number, temple: boolean) =>
         const a = ((i % n) / n) * TAU;
         return V(Math.cos(a) * R * k * out[i % n], y, Math.sin(a) * R * k * 0.8 * out[i % n]);
       },
-      rock = [0x7d5a62, 0x94696a, 0x6a4c62, 0xa87c72].map(c => new THREE.Color(c)),
       green = TURF.map(c => new THREE.Color(c)),
-      steps = [[1, 0], [1.04, -2.5], [0.86, -8], [0.62, -17], [0.3, -29], [0.03, -39]],
+      steps = [[1, 0], [1.04, -2.5], [0.8, -5], [0.02, -6]],
       p = Array.from({ length: n }, () => steps.map((_, j) => (j ? 0.72 + r() * 0.5 : 1)));
     for (let i = 0; i < n; i++) {
       b.tri(at(i + 1, 1, 0), at(i, 1, 0), V(0, 1.2, 0), green[(r() * 3) | 0]);
@@ -136,12 +157,16 @@ const island = (seed: number, temple: boolean) =>
         const [k0, y0] = steps[j],
           [k1, y1] = steps[j + 1],
           q = (o: number) => p[(i + o) % n],
-          c = j ? rock[(r() * 4) | 0] : green[1];
+          c = j ? ROCK[j % 3] : green[1];
         const [s, t, u, v] = [at(i, k0 * q(0)[j], y0), at(i + 1, k0 * q(1)[j], y0), at(i, k1 * q(0)[j + 1], y1), at(i + 1, k1 * q(1)[j + 1], y1)];
         b.tri(s, t, u, c);
         b.tri(t, v, u, c);
       }
     }
+    // what it was torn out of the ground with
+    hang(k, -2, () => {
+      for (const [x, z, w, h] of [[0, 0, 17, 42], [-12, 5, 11, 22], [11, 6, 12, 29], [9, -8, 10, 19], [-9, -8, 12, 33]] as const) stack(k, x, z, -2, h, [w, w * 0.82, w * 0.46, w * 0.08], ROCK, ASH, seed + x);
+    });
     const cypress = (x: number, z: number, h: number) => {
       for (let i = 0; i < 4; i++) b.add(new THREE.ConeGeometry(h * (0.17 - i * 0.03), h * 0.5, 7), M(x, 0.6 + h * (0.25 + i * 0.2), z, 0, i), [0x3f6b4c, 0x4c7750, 0x35604c][i % 3], { rough: 0.5, jitter: 0.15 });
     };
@@ -176,16 +201,16 @@ const kerb = () =>
     for (const z of [-1, 1]) marks(g, M(5.5, -24, z * 18.2, 0, z > 0 ? 0 : Math.PI), 6, 56, r);
   }, 1.4);
 
-/** Rock broken along its joints, tallest in the middle. */
+/** Rock broken along its joints, tallest in the middle, and as deep below as it is high. */
 const crag = () =>
-  make(341, (b, _g, _r, _t, hard) => {
-    const rock = [0x463a5c, 0x574564, 0x6c5468].map(c => new THREE.Color(c)),
-      ash = new THREE.Color(0x8a6c78);
-    for (const [x, z, w, h] of [[0, 0, 15, 62], [15, 6, 11, 40], [-13, 9, 10, 31], [3, -15, 9, 24]] as const) {
-      stack(b, x, z, -4, h, [w * 1.25, w, w * 0.72, w * 0.4], rock, ash, 340 + x);
-      for (let y = 0; y < h; y += w) hard.push([x, y, z, w * (1.1 - 0.55 * (y / h))]);
+  make(341, (_b, _g, _r, _t, hard, k) => {
+    for (const [x, z, w, h, d] of [[0, 0, 15, 38, 52], [14, 6, 12, 22, 34], [-13, 8, 11, 12, 38], [3, -13, 10, 17, 24]] as const) {
+      stack(k, x, z, 0, h, [w * 1.1, w * 0.95, w * 0.7, w * 0.4], ROCK, ASH, 340 + x);
+      hang(k, 0, () => stack(k, x, -z, 0, d, [w * 1.1, w * 0.85, w * 0.45, w * 0.08], ROCK, ASH, 340 + x));
+      for (let y = 0; y < h; y += w) hard.push([x, y, z, w * (1 - 0.45 * (y / h))]);
+      for (let y = w; y < d; y += w) hard.push([x, -y, z, w * (1 - 0.8 * (y / d))]);
     }
-  }, 0.6);
+  });
 
 export interface Sites {
   readonly crags: readonly Place[];
@@ -195,12 +220,18 @@ export interface Sites {
   readonly obelisks: readonly Place[];
   readonly kerbs: readonly Place[];
 }
+/** Far off, it all takes on the colour of the air. */
+const misted: ShaderPatch = sh => {
+  Object.assign(sh.uniforms, MIST);
+  sh.fragmentShader = `${GL_MIST}\n${sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, length(vViewPosition));')}`;
+};
 /** Puts it all up, and says where the ship can run into it. */
 export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) {
-  const stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 1 }, { wear: 1, moss: 0.35, dirt: 1, gild: 1 }, null, 'prop'),
+  const stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 1 }, { wear: 1, moss: 0.35, dirt: 1, gild: 1 }, misted, 'adrift'),
+    rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.5 } }, misted, 'adrift'),
     lumps: { at: THREE.Vector3; r: number }[] = [],
     put = (p: Piece, places: readonly Place[]) => {
-      const pair = ([[p.stone, stone], [p.rune, rune]] as const).filter(([g]) => g.attributes.position.count).map(([g, m]) => {
+      const pair = ([[p.stone, stone], [p.rock, rock], [p.rune, rune]] as const).filter(([g]) => g.attributes.position?.count).map(([g, m]) => {
           const im = new THREE.InstancedMesh(g, m, places.length);
           root.add(im);
           return im;

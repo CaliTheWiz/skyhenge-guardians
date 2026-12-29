@@ -208,7 +208,8 @@ export class Starhenge implements Land {
   lens(at: THREE.Vector3) {
     for (const o of ORBS) {
       const d = at.distanceTo(o.at);
-      if (d < o.R + 2) at.sub(o.at).setLength(o.R + 2).add(o.at);
+      const least = o.R - (o.give ?? 0) + 2;
+      if (d < least) at.sub(o.at).setLength(least).add(o.at);
     }
   }
 }

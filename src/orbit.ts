@@ -11,6 +11,8 @@ export interface Orb {
   readonly at: THREE.Vector3;
   readonly R: number;
   readonly reach: number;
+  /** How far a ship can dive under the height it settles at, into air that carries it more and more. Without this there is ground there. */
+  readonly give?: number;
 }
 /** A river's pull on a ship in it: which way it runs there, and how deep in it the ship is, from 0 to 1. */
 export interface Current {
@@ -92,7 +94,7 @@ export class Orbit {
     return p.distanceTo(o.at) - o.R;
   }
   solid(x: number, y: number, z: number) {
-    for (const o of this.orbs) if ((x - o.at.x) ** 2 + (y - o.at.y) ** 2 + (z - o.at.z) ** 2 < o.R * o.R) return true;
+    for (const o of this.orbs) if ((x - o.at.x) ** 2 + (y - o.at.y) ** 2 + (z - o.at.z) ** 2 < (o.R - (o.give ?? 0)) ** 2) return true;
     return false;
   }
   /** One slice of flight, after the ship has made up its mind which way it wants to go. Moves it. */
@@ -145,6 +147,7 @@ export class Orbit {
     if (near) {
       _u.subVectors(p, near.at);
       const d = _u.length(),
+        give = near.give ?? 0,
         high = (this.high = d - near.R);
       _u.divideScalar(d);
       if (this.wasHeld) {
@@ -164,16 +167,16 @@ export class Orbit {
       // drawn down to where it rides best, and held off the ground itself
       if (high > ORBIT.low) p.addScaledVector(_u, -ORBIT.pull * held * smooth(0, 60, high - ORBIT.low) * (1 - rising) * dt);
       else {
-        const k = smooth(ORBIT.low, ORBIT.skin, high);
+        const k = smooth(ORBIT.low, ORBIT.skin - give, high);
         if (climb < 0) v.addScaledVector(_u, -climb * (1 - Math.exp(-9 * k * dt)));
-        p.addScaledVector(_u, 26 * k * k * dt);
+        p.addScaledVector(_u, (26 * k * k + (give && !rising ? 9 * smooth(ORBIT.low, ORBIT.low - 24, high) : 0)) * dt);
       }
-      if (high < 3) {
-        p.addScaledVector(_u, 3 - high);
+      if (high < 3 - give) {
+        p.addScaledVector(_u, 3 - give - high);
         const c = v.dot(_u);
         if (c < 0) {
           v.addScaledVector(_u, -c);
-          this.onTouch(_u, -c);
+          if (!give) this.onTouch(_u, -c);
         }
       }
       // the lower and the faster round, the more it gives
