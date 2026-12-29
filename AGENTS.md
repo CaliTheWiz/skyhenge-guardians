@@ -46,10 +46,10 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, no two rings anywhere are bunched together, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
-| `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
+| `water` | Every waterfall runs out of a pool with room round it, reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `clouds` | Flying through the clouds, down and up, upright, sideways and on a desk: they open round the ship so that it is never hidden, close again, the mist clears by itself, and none of it touches the hull, the speed or a ship that hovers there |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then it flies in at the door and out of the crater without touching the rock, the door blowing before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
-| `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
+| `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava; and the ground runs out over the front of the crater without an edge |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
@@ -531,6 +531,13 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   whatever the island's height, so most ended well above them. None passes through an island on the way. `waterfalls` in
   `src/world.ts` turns a stream that would come down in the crater or in an opening to the nearest clear side of its island. It does it there, not in `planFalls`,
   because the keepouts in `planFalls` decide where the rest of the map goes.
+- **Every fall comes out of something** (`src/springs.ts`). Water that started in the middle of the grass and lava that started on bare rock looked
+  painted on. Each waterfall now runs over the bank of a small spring pool with stones, reeds and lily pads; each lava fall wells up out of a
+  little ring of black rock where the ground is level, and out of a hole in the mountainside where it is steep.
+  - They are small on purpose, 2 to 3 m from the middle to the shore, and lower than any ship flies, so nothing has to steer round them and nothing collides with them.
+  - `poolOf` in `src/world.ts` slides a pool along its stream to where there is the most room between the ruins, the trees and what there is to collect. If there is
+    none, the stream is turned a little. It is done as late as the turning in `waterfalls`, so the rest of the map stays where it is.
+  - Where a lava fall starts is in `FLOWS` in `src/peak.ts`. Move it there and its source moves along.
 - The pattern on the water is laid out by how long it has been falling, not how far, so threads stretch as they speed up.
 - **A ship shelters the water under it.** That is what the gap is: it opens round the hull, drops away at the speed the water
   falls, and closes. The water also presses the hull down and takes about a tenth of its speed, once, on the way in.
@@ -737,6 +744,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   island is the floor of its crater, and the Sky Dragon was chained up at its foot to keep it quiet. Setting it free sets the volcano off.
 - **Its shape is plain numbers** (`src/peak.ts`), and everything asks there: what a ship hits, what a shot hits, where the Dragon may fly,
   where the map has room. `src/volcano.ts` draws the same numbers. Never collide with anything but what is drawn.
+- **The island and the crater are one piece of ground at the front** (`apron` in `src/peak.ts`). The island is a mesh of its own laid in the crater, and in
+  the break between the two flows its side stood 4 m out of the rock, a glowing red step in the middle of the view from where you come home to. The rock now comes up to
+  the grass and slopes down from there to the rim. It is raised only at the front: at the back the Sun Gate stands in the break, and higher ground would fill it.
 - **The mountain and five vents round it are one bed of fire** (`VENTS` in `src/layout.ts`, `chimneys` in `src/world.ts`). All six are stopped when a
   run begins and all six go when the Dragon does, so freeing it changes the whole map and not just one place. The mountain goes first and
   the others after it, outward. Its door in the south face, where a run starts, is the biggest and the one you can't miss.

@@ -2,6 +2,7 @@
    The map as plain data. Three tiers share one sky: the canyon under the clouds, the main islands, and the sky islands.
    Heights are metres; the cloud layer sits at CFG.seaY. Every `under` value is a height to look down from, so a spot can
    name the surface it means where several are stacked (90 finds the main islands, -40 the canyon). */
+import { fbm } from './config';
 import type { CrystalSpot, IslandSpec } from './types';
 
 /** x, z, radius, rim height, how far the top rises above the rim, how deep the root hangs, kind, hole radius. */
@@ -32,6 +33,9 @@ export const ISLANDS: readonly IslandSpec[] = [
   [171, -88, 54, -76, 5, 13, 'shelf', 17],
   [8, -204, 50, -80, 5, 12, 'shelf', 0],
 ];
+/** What makes the outline of an island its own, and how far out it reaches at an angle. */
+export const seedOf = (isle: number) => isle * 13.7 + 2.3;
+export const shoreAt = (isle: number, a: number) => ISLANDS[isle][2] * (0.8 + 0.34 * fbm(Math.cos(a) * 1.5 + seedOf(isle), Math.sin(a) * 1.5 + seedOf(isle)));
 /** The Sun Gate stands in the break in the volcano's rim at the back, seen over the crater from where you come home to, and clear of what
     rises out of the middle. */
 export const SUN_GATE = { x: 0, y: 9, z: -94 } as const;
