@@ -47,6 +47,20 @@ export default async ({ browser, url }) => {
   check(falls.length > 10 && falls.every(f => f.foot < SEA || f.lands), `all ${falls.length} waterfalls reach the clouds or the volcano`);
   check(!falls.some(f => f.blocked || f.windy), 'none comes down through an island or inside a wind column');
 
+  const pools = await page.evaluate(() =>
+    game.world.falls.map(({ isl, pool: p }) => {
+      const W = game.world,
+        near = low => Math.abs(low - isl.base) < 14;
+      return {
+        r: p.r,
+        sunk: W.islandHeight(isl, p.x, p.z) > p.y,
+        tall: p.y - W.islandHeight(isl, p.x + Math.cos(p.a) * p.r, p.z + Math.sin(p.a) * p.r),
+        crowded: W.colliders.some(q => near(q.low) && Math.hypot(q.x - p.x, q.z - p.z) < q.r + p.r) || W.trees.some(t => near(t.low) && Math.hypot(t.x - p.x, t.z - p.z) < p.r + 0.5),
+      };
+    }),
+  );
+  check(pools.every(p => p.r > 1.7 && p.r < 3.1 && !p.sunk && p.tall < 2 && !p.crowded), `each runs out of a pool of its own, clear of stones and trees (${Math.min(...pools.map(p => p.r)).toFixed(1)} to ${Math.max(...pools.map(p => p.r)).toFixed(1)} m across the half, up to ${Math.max(...pools.map(p => p.tall)).toFixed(1)} m high)`);
+
   const through = await page.evaluate(() => {
     const out = [];
     for (const f of game.world.falls)
