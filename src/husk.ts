@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / husk.ts
-   What is left of the scorpion beside the lake: its claws, standing in the sand with their points together. Inside them the storm still blows.
-   Whoever flies through is back in its den, with it alive. */
+   The shell the void had round the scorpion. It has shed that, as scorpions do, and it lies in the sand beside the lake, black and empty: its claws
+   standing with their points together, and its back beside them. Between them the storm still blows, and whoever flies through is back in it. */
 import * as THREE from 'three';
 import { smooth } from './config';
 import { LAKE } from './gorge';
@@ -11,7 +11,9 @@ import type { Strata } from './strata';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Where, how big, and how far from the middle each claw stands. It is on the bank across from the waterfall, off the way to the line. */
-const AT = { s: -322, a: -152, size: 1.45, half: 21 } as const;
+const AT = { s: -322, a: -152, size: 1.45, half: 21 } as const,
+  /** Its back: how far behind the claws, to which side, how deep in the sand and how it lies. */
+  BACK = { off: 4, side: 72, deep: 11, tip: 0.06, turn: -0.35, roll: 0.16, size: 1.3 } as const;
 
 export class Husk {
   /** The middle of the way through. */
@@ -37,7 +39,9 @@ export class Husk {
       across = V(this.out.z, 0, -this.out.x);
     root.position.set(p.x, foot, p.z);
     root.rotation.y = Math.atan2(this.out.x, this.out.z);
-    boss.husk().forEach((claw, i) => {
+    root.updateMatrixWorld(true);
+    const { hands, back } = boss.shed();
+    hands.forEach((claw, i) => {
       const k = i ? -1 : 1,
         hold = new THREE.Group();
       hold.add(claw);
@@ -48,6 +52,15 @@ export class Husk {
       root.add(hold);
       for (const [off, high] of [[3, 24], [6, 46]]) this.posts.push({ x: p.x + across.x * k * (AT.half + off), z: p.z + across.z * k * (AT.half + off), r: 7, top: foot + high });
     });
+    // the rest of it, sunk to the shoulders beside them
+    const rest = new THREE.Group(),
+      at = root.localToWorld(V(BACK.side, 0, -BACK.off));
+    rest.add(...back);
+    rest.position.set(BACK.side, g.height(at.x, at.z) - foot - BACK.deep, -BACK.off);
+    rest.rotation.set(BACK.tip, BACK.turn, BACK.roll);
+    rest.scale.setScalar(BACK.size);
+    root.add(rest);
+    this.posts.push({ x: at.x, z: at.z, r: 15, top: foot + rest.position.y + 27 });
     this.mid.set(p.x, foot + 20, p.z);
     const veil = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),

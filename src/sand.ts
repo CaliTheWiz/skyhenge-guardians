@@ -5,7 +5,7 @@
    while you are there. The course is in gorge.ts, what it is made of in strata.ts, what stands in it in wastes.ts, the scorpion in
    sting.ts as far as the gate and in scorpion.ts after that, and what flies there with you in raiders.ts. */
 import * as THREE from 'three';
-import { BOSS, CFG, LOOK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
+import { CFG, LOOK, NICK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { getEl } from './dom';
 import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL } from './gorge';
 import { Gale } from './gale';
@@ -51,6 +51,8 @@ const WAIT = 2.5;
 /** The ring and the bomb in the den: how far to either side of its middle, how high, and how long until the ring is back. */
 const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
 const LATE = 9330; // where you are put for the scorpion alone
+/** How much longer the picture stays in the den, so that the scorpion can be seen getting up. */
+const LET = 1.9;
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
 export class Sandhenge implements Land {
@@ -275,7 +277,7 @@ export class Sandhenge implements Land {
   }
   account(won: boolean): Account {
     return {
-      head: won ? `${BOSS.scorpion} defeated` : this.game.skiff.dead ? 'Skiff lost' : 'Race lost',
+      head: won ? `${NICK.scorpion} freed` : this.game.skiff.dead ? 'Skiff lost' : 'Race lost',
       say: won ? '' : this.game.skiff.dead ? 'The hull gave out. Sun rings patch it up.' : 'Be first through the gate to go on.',
       rows: this.t > 0 ? [['Race', `${this.place} of ${this.raiders.many + 1}`]] : [],
       legs: won && !this.game.carried ? { sandhenge: this.clock } : {},
@@ -296,7 +298,7 @@ export class Sandhenge implements Land {
     if (c.role === 'rose') this.game.skiff.hull = Math.min(this.game.skiff.st.hull, this.game.skiff.hull + this.game.skiff.st.hull * SPARED);
     return true;
   }
-  /** The scorpion is dead, and the desert is free. */
+  /** The void has lost the scorpion, and the desert with it. */
   private freed() {
     const { game } = this;
     game.fsm.to(STATE.FINALE);
@@ -313,13 +315,24 @@ export class Sandhenge implements Land {
   }
   /** After that the picture goes to the pools, and stays there: over the ship's shoulder as they fill, climbing all the while. */
   get outro(): Outro {
-    return { long: 11.5, run: this.close, lens: this.state === 'free' ? this.watch : null };
+    return { long: 11.5 + LET, run: this.close, lens: this.state === 'free' ? this.watch : this.regard };
   }
   private readonly close = (t: number) => {
-    if (t > 3 && this.state === 'won') this.bloom();
+    if (t > 3 + LET && this.state === 'won') this.bloom();
+  };
+  /** In the den first: from in front of it, a little to one side, coming nearer as it gets up. */
+  private readonly regard = (since: number, eye: THREE.Vector3, at: THREE.Vector3) => {
+    const { boss: b, gorge: g } = this,
+      k = smooth(0, 1.6, since),
+      q = b.yaw + 0.55 - since * 0.05,
+      r = 108 - 26 * smooth(0.6, 4.6, since),
+      x = b.pos.x + Math.sin(q) * r,
+      z = b.pos.z + Math.cos(q) * r;
+    eye.lerp(_p.set(x, Math.max(b.pos.y + 24 - 6 * smooth(1, 4, since), g.den.floor(x, z) + 4), z), k);
+    at.lerp(_p.set(b.pos.x, b.pos.y + 21 + 8 * smooth(1.4, 2.4, since), b.pos.z), k);
   };
   private readonly watch = (since: number, eye: THREE.Vector3, at: THREE.Vector3) => {
-    const t = Math.min(since - 3, 14),
+    const t = Math.min(since - 3 - LET, 14),
       m = this.oasis.mid,
       p = this.game.skiff.pos,
       d = _p.set(m.x - p.x, 0, m.z - p.z).normalize();
@@ -368,7 +381,8 @@ export class Sandhenge implements Land {
     this.wastes.reset();
     this.sting.reset();
     this.hold.reset();
-    this.boss.reset();
+    if (free) this.boss.settle();
+    else this.boss.reset();
     this.free = 0;
     this.outT = -1;
     this.stones.forEach(m => (m.hp = 1));
@@ -416,13 +430,14 @@ export class Sandhenge implements Land {
     r.wrecked = true;
     r.root.visible = false;
   }
-  /** The scorpion is dead. The picture goes to the dry lake, over the crest where one comes in, and there the storm lets go. */
+  /** The scorpion is free. The picture goes to the dry lake, over the crest where one comes in, and there the storm lets go. */
   private bloom() {
     const { t, clock, place, game } = this, // the results still tell how it went
       k = game.skiff;
     this.begin(k, false, false, true);
     Object.assign(this, { t, clock, place });
     this.oasis.set(false);
+    this.boss.settle(true);
     this.fair = 0;
     this.gale.reset(true);
     this.wastes.calm = false;
@@ -637,15 +652,16 @@ export class Sandhenge implements Land {
       b.wake(game);
       return;
     }
+    if (this.state === 'free') b.update(dt, game);
     if (!this.late) return;
     b.update(dt, game);
     if (this.state === 'chase' && b.fighting) {
       this.state = 'fight';
       game.skiff.whole = false;
     }
-    if (this.state === 'fight' && (b.mode === 'dying' || b.mode === 'dead')) {
+    if (this.state === 'fight' && (b.mode === 'freeing' || b.mode === 'freed')) {
       game.skiff.whole = true;
-      if (b.mode === 'dying' && b.t < 3) return;
+      if (b.mode === 'freeing' && b.t < 3) return;
       this.state = 'won';
       this.freed();
       return;
@@ -719,7 +735,10 @@ export class Sandhenge implements Land {
         this.audio.crumble();
         game.rig.shake(0.5);
       }
-    } else this.fair = Math.min(1, this.fair + dt / 3.4);
+    } else {
+      this.fair = Math.min(1, this.fair + dt / 3.4);
+      if (this.fair > 0.6 && !this.boss.about) this.boss.up(); // as the green gets to it
+    }
     const g = this.gorge,
       k = game.skiff,
       from = this.was;

@@ -1,6 +1,6 @@
 /* The free desert: that nothing in it hurts, that there is water and no message, that each of the old wells opens the way it should
    and no other, that what is open is kept in the save and seen at the oasis, that the ring and the
-   claws lead back to the race and to the scorpion. */
+   shed claws lead back to the race and to the fight, and how the scorpion itself lives there. */
 import { check, openGame } from './lib.mjs';
 
 export default async ({ browser, url }) => {
@@ -241,7 +241,53 @@ export default async ({ browser, url }) => {
     return { ring, shut, claws: S.state, words };
   });
   check(back.ring === 'grid' && !back.shut, 'the gold ring lines you up for the race, and the wells are out of its way');
-  check(['done', 'chase'].includes(back.claws), 'through the claws the scorpion is there again');
+  check(['done', 'chase'].includes(back.claws), 'through the claws it shed the fight is there again');
+
+  // the scorpion: it goes its round, stays on the sand and out of the palms, looks at whoever comes by, and hides from shots
+  const life = await page.evaluate(() => {
+    game.goSand(false, false, true);
+    const b = S.boss,
+      k = game.skiff,
+      m = S.gorge.main,
+      out = { did: {}, near: 1e9, wide: 0, on: 0, bad: 0 },
+      from = b.pos.clone(),
+      hang = (x, y, z) => (k.pos.set(x, y, z), k.vel.set(0, 0, 0));
+    for (let i = 0; i < 60 * 130; i++) {
+      hang(b.pos.x, 240, b.pos.z + 230);
+      game.tick(1 / 60);
+      out.did[b.day.now] = 1;
+      out.near = Math.min(out.near, Math.hypot(b.pos.x - S.oasis.mid.x, b.pos.z - S.oasis.mid.z));
+      out.wide = Math.max(out.wide, Math.abs(m.side(b.pos.x, b.pos.z, m.at(-365))));
+      out.on = Math.max(out.on, b.pos.distanceTo(from));
+      out.bad += +(![b.pos.x, b.pos.y, b.yaw, b.depth].every(Number.isFinite) || b.depth > 21 || Math.abs(b.pos.y - S.gorge.height(b.pos.x, b.pos.z) + S.gorge.swell(b.pos.x, b.pos.z)) > 1);
+    }
+    out.did = Object.keys(out.did).sort().join();
+    // somebody comes by and stays: it turns to them, and after a while it has had enough
+    b.settle();
+    const at = [b.pos.x + 60, b.pos.y + 24, b.pos.z - 60];
+    const off = () => Math.abs(Math.atan2(Math.sin(b.yaw - Math.atan2(k.pos.x - b.pos.x, k.pos.z - b.pos.z)), Math.cos(b.yaw - Math.atan2(k.pos.x - b.pos.x, k.pos.z - b.pos.z))));
+    go(60 * 5, () => (hang(...at), false));
+    out.look = [+off().toFixed(2), +b.heed.toFixed(2)];
+    go(60 * 7, () => (hang(...at), false));
+    out.bored = +b.heed.toFixed(2);
+    // it stops shots, minds them, and none of it can be hurt; nor does it hurt anybody
+    const hull = k.hull;
+    out.stops = S.gorge.solid(b.pos.x, b.pos.y - b.depth + 14, b.pos.z);
+    go(40, () => (hang(...at), false));
+    out.shy = b.shy > 0;
+    go(60 * 5, () => (hang(...at), false));
+    out.over = b.shy <= 0;
+    out.targets = b.marks.filter(q => q.alive).length;
+    go(120, () => (hang(b.pos.x, b.pos.y + 12, b.pos.z + 20), false));
+    out.whole = k.hull === hull;
+    out.words = S.sign() + said.join();
+    return out;
+  });
+  check(life.did === 'bask,drink,groom,nap,walk' && life.on > 90 && !life.bad, 'the freed scorpion lives there and goes its round ' + JSON.stringify(life));
+  check(life.near > 38 && life.wide < 92, 'on the sand, round the ruin and not through it');
+  check(life.look[0] < 0.4 && life.look[1] > 0.7 && life.bored < 0.3, 'it looks at whoever stays by, for a while');
+  check(life.stops && life.shy && life.over && !life.targets && life.whole, 'shots stop at it and send it behind its claws, and nobody comes to harm');
+  check(!life.words, 'and no words about it: ' + life.words);
   check(!back.words.join(''), `and neither says so in words (${back.words.join()})`);
   check(!errors.length, `no errors (${errors.slice(0, 2)})`);
 };

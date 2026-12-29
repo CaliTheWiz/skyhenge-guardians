@@ -95,8 +95,13 @@
   a slow ship on and never hurts: it is there so that there is one way to go. In the den it packs the doorway and goes round the foot of the walls.
 - **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock and the storm shut the way in as the fight begins and
   both are gone when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
+- **It is set free, not killed.** The void has grown over the scorpion as black glass, and that is what breaks (`Coat`, `coat` in `src/scorpion.ts`). A claw that
+  loses its crystal burns back to honey-coloured stone and turquoise light, and has no more part in the fight: it hangs and is dragged along
+  (`hang`). Then the sting, and with the heart all the rest (`freeing`). So how far the fight has come can be read off it, as on the Dragon. It lies
+  still for a moment, and then other eyes open. The picture stays in the den until it has stood up (`regard`, `LET` in `src/sand.ts`), or nobody
+  would know that it lived. What it does after that is in [free-desert.md](free-desert.md).
 - **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
-  side of the den. So circling it does nothing, and dodging is what wins. It comes apart in order, claws, stinger, heart, and what it does changes
+  side of the den. So circling it does nothing, and dodging is what wins. It is won back in order, claws, stinger, heart, and what it does changes
   with each. All that can be hurt lights up pink, and only while it can.
 - Each attack asks for something else: claws reach whoever is near, the stab goes for where a ship is headed, the spray shuts part of the
   hall for some seconds, the charge has to be left to the last moment, and the stomp's wave runs along the ground. Rock from the roof is announced by

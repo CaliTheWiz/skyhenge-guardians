@@ -4,6 +4,8 @@
    you have left it: claws for whoever comes near, a tail that comes down on whoever does not, poison, and its own weight.
    Nothing gets through its shell. Every attack that misses leaves it open for a moment, and that is when a crystal can be seen and
    broken: first on both claws, then on the sting, and at the end the heart under its back plates, which only a wall can knock open.
+   None of that is the scorpion's own. The void has grown over it as black glass, and what loses its crystal is itself again (`Coat`). With
+   the heart gone the last of the shell comes off, and it lives on at the pools (`living`, and scorpionday.ts).
    Where it stands is x and z in the world. Its own axes are x to its left, y up and z the way it faces. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
@@ -12,6 +14,8 @@ import { MOUTH } from './gorge';
 import { broad } from './hulls';
 import { REGAL, patinaMaterial } from './patina';
 import { Rubble, Venom } from './rubble';
+import { ScorpionDay } from './scorpionday';
+import { shore } from './pools';
 import { sweep } from './sting';
 import { TIME } from './textures';
 import { REGALIA, carving, crown, gaze, gem, gemMaterial, lump, mask, plate, smoothed, voidMaterial } from './titan';
@@ -55,7 +59,7 @@ const NECK = [12, 14] as const,
   RUMP = [12, -10] as const;
 type Spring = [at: number, going: number];
 type Move = 'walk' | 'claw' | 'stab' | 'spray' | 'charge' | 'dazed' | 'stomp';
-export type ScorpionMode = 'gone' | 'rear' | 'run' | 'flee' | 'ring' | 'wait' | 'rise' | 'fight' | 'dying' | 'dead';
+export type ScorpionMode = 'gone' | 'rear' | 'run' | 'flee' | 'ring' | 'wait' | 'rise' | 'fight' | 'freeing' | 'freed' | 'free';
 
 interface Foot {
   /** Where it stands in the world, where it is going, and how far through the step it is. */
@@ -66,6 +70,49 @@ interface Foot {
   /** It never puts a foot down in quite the same place twice. */
   dx: number;
   dz: number;
+}
+
+/** What some of it wears: black glass over stars while the void has it, honey-coloured stone over warm flesh when it is its own. The change runs over
+    it like something burning off. */
+interface Coat {
+  readonly stone: THREE.Material;
+  readonly flesh: THREE.ShaderMaterial;
+  readonly free: { value: number };
+  readonly light: THREE.Color;
+}
+const HELD = [0.62, 0.34, 2.1] as const, // the light in the cracks of its shell
+  OWN = [0.1, 1.05, 0.9] as const;
+function coat(dull = 1): Coat {
+  const free = { value: 0 },
+    flesh = voidMaterial(),
+    stone = patinaMaterial(
+      'obsidian',
+      { color: new THREE.Color(dull, dull, dull), metalness: 0.5, envMapIntensity: 1.7 * dull, side: THREE.DoubleSide },
+      REGAL,
+      sh => {
+        sh.uniforms.uFree = free;
+        sh.fragmentShader =
+          'uniform float uFree;\n' +
+          sh.fragmentShader
+            .replace(
+              '  vec3 patLook = clamp(vLook',
+              `  float scN = patNoise(vHide.xy * 1.7) * .7 + patNoise(vHide.xy * 5.3) * .3, scFree = smoothstep(0., .05, uFree * 1.1 - scN - .02),
+    scOld = dot(diffuseColor.rgb, vec3(.3, .4, .3));
+  vec3 scOwn = mix(mix(vec3(.20, .062, .017), vec3(.60, .29, .095), smoothstep(.008, .05, scOld)), vec3(.86, .60, .31), smoothstep(.055, .13, scOld));
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(scOwn, diffuseColor.rgb, smoothstep(.3, .5, scOld)), scFree);
+  totalEmissiveRadiance += vec3(3.6, 1.5, .32) * exp(-abs(uFree * 1.1 - scN) * 30.) * step(.002, uFree) * step(uFree, .998);
+  vec3 patLook = clamp(vLook`,
+            )
+            .replace('#include <lights_physical_fragment>', 'metalnessFactor *= 1. - .85 * scFree * (1. - patGold);\n#include <lights_physical_fragment>');
+      },
+      'sting',
+    );
+  stone.userData.holds = true; // it only changes colour
+  flesh.uniforms.uFree = free;
+  flesh.fragmentShader = flesh.fragmentShader
+    .replace('uniform float uTime, uFlare;', 'uniform float uTime, uFlare, uFree;')
+    .replace('gl_FragColor =', 'c = mix(c, vec3(.34, .115, .035) * (.55 + .45 * n.y) + vec3(.30, .13, .04) * rim, uFree);\n        gl_FragColor =');
+  return { stone, flesh, free, light: (stone.userData.patina as { uHideGlow: { value: THREE.Color } }).uHideGlow.value };
 }
 
 export class Scorpion {
@@ -97,7 +144,21 @@ export class Scorpion {
   private readonly bulb: { o: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark };
   private readonly heart: { o: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark };
   private readonly lids: THREE.Group[] = [];
-  private readonly flesh = voidMaterial();
+  /** Each arm has one, then the tail, then all the rest of it; and the last is for what it has shed. */
+  private readonly coats = [coat(), coat(), coat(), coat()] as const;
+  private readonly old = coat(0.45);
+  /** What it does with its days once it is free. */
+  readonly day: ScorpionDay;
+  /** What grows where the crystals stood on its back. */
+  private readonly blooms: THREE.Mesh[] = [];
+  /** How much it minds whoever is near, how long it has, and how long it has had enough of that. */
+  private heed = 0;
+  private heedT = 0;
+  /** Something has hit it: it hides behind its claws for this long. */
+  private shy = 0;
+  private prod = false;
+  /** Seconds since it last came up out of the sand. */
+  private upT = 0;
   private readonly eyes: THREE.MeshBasicMaterial;
   private readonly plug = new THREE.Group();
   private readonly curve = new THREE.CubicBezierCurve3(V(), V(), V(), V());
@@ -158,18 +219,20 @@ export class Scorpion {
   ) {
     this.rubble = new Rubble(g, rock, plain, fx, audio);
     this.venom = new Venom(g, fx, audio);
-    const stone = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, REGAL, null, 'mesh'),
-      hard = (b: GeoBatch, edge = 0.5) => {
-        const m = new THREE.Mesh(carveGeometry(broad(b.build()), edge), stone);
+    this.day = new ScorpionDay(g);
+    const [, , rear, main] = this.coats,
+      hard = (b: GeoBatch, of: Coat = main, edge = 0.5) => {
+        const m = new THREE.Mesh(carveGeometry(broad(b.build()), edge), of.stone);
         m.castShadow = true;
         return m;
       },
-      soft = (b: GeoBatch) => new THREE.Mesh(smoothed(b), this.flesh),
+      soft = (b: GeoBatch, of: Coat = main) => new THREE.Mesh(smoothed(b), of.flesh),
       jewel = (size: number, seed: number) => {
         const mat = gemMaterial();
         return { mat, o: new THREE.Mesh(gem(1.9, 6, seed, 3).scale(size, size, size), mat) };
       },
       mark = (r2: number): SandMark => ({ kind: 'sand', role: 'boss', pos: V(), vel: V(), r2, alive: false, sh: 0, hp: 1, hit: 0 });
+    const petals = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
     this.eyes = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.5, 4), side: THREE.DoubleSide });
 
     /* ---------- the trunk: plate over plate, on a body of the void ---------- */
@@ -249,6 +312,24 @@ export class Scorpion {
       this.trunk.add(lid);
     }
 
+    // and what comes up in those places when it is free: a rosette of leaves round one pale flower
+    SHARDS.forEach(([z, y, size], i) => {
+      const q = new GeoBatch(seeded(50 + i)),
+        leaf = (n: number, long: number, wide: number, tip: number, colour: number, turn: number) => {
+          for (let j = 0; j < n; j++) q.add(new THREE.OctahedronGeometry(1, 0), M(0, 0, 0, 0, (j / n) * TAU + turn, 0).multiply(M(0, long * 0.42 * Math.sin(tip), long * 0.5, -tip, 0, 0)).multiply(_m.makeScale(wide, 0.3, long * 0.5)), colour, { jitter: 0.12 });
+        };
+      leaf(9, size * 1.5, 0.75, 0.35, 0x5f8a4a, 0);
+      leaf(7, size * 1.25, 0.7, 0.75, 0x7da35a, 0.3);
+      leaf(10, size * 0.95, 0.5, 0.95, 0xfff3dc, 0.1);
+      leaf(7, size * 0.6, 0.4, 1.2, 0xffd98a, 0.4);
+      const m = new THREE.Mesh(q.build(), petals),
+        rear = z < -10;
+      m.position.set(0, y - size * 0.62 - (rear ? RUMP[0] : 0), z - (rear ? RUMP[1] : 0));
+      m.visible = false;
+      this.blooms.push(m);
+      (rear ? this.rump : this.trunk).add(m);
+    });
+
     /* ---------- legs, arms and claws ---------- */
     const th = carving(231),
       sh = carving(232);
@@ -259,14 +340,15 @@ export class Scorpion {
     sweep(sh, [[0, 0, 0], [0, 0.9, 7], [0, 0.4, 18], [0, 0, SHIN]], [2.1, 2.5, 1.6, 0.08], 8, REGALIA.stone);
     sweep(sh, [[0, 0.3, 19.6], [0, 0.1, 26], [0, 0, SHIN]], [1.72, 1.24, 0.1], 8, 0xffffff, 1);
     plate(sh, [[-1.1, 0], [1.1, 0], [0, 4.4]], M(0, 2, 5, 0.6), { deep: 0.6, rim: 0.26, colour: REGALIA.plate });
-    this.thighs = new THREE.InstancedMesh(carveGeometry(broad(th.build()), 0.3), stone, 8);
-    this.shins = new THREE.InstancedMesh(carveGeometry(broad(sh.build()), 0.3), stone, 8);
+    this.thighs = new THREE.InstancedMesh(carveGeometry(broad(th.build()), 0.3), main.stone, 8);
+    this.shins = new THREE.InstancedMesh(carveGeometry(broad(sh.build()), 0.3), main.stone, 8);
     for (const m of [this.thighs, this.shins]) {
       m.frustumCulled = false;
       m.castShadow = true;
     }
     for (const k of [1, -1]) {
-      const a1 = carving(233),
+      const of = this.coats[k > 0 ? 0 : 1],
+        a1 = carving(233),
         a2 = carving(234),
         hb = carving(235),
         hf = new GeoBatch(seeded(6)),
@@ -289,11 +371,11 @@ export class Scorpion {
       sweep(tb, [[0, 0, 0], [k * -3.6, 0.2, 8], [k * -2.4, 0, 17], [k * 1.8, -0.4, 24.6]], [3.9, 3.7, 2.3, 0.06], 10, 0xffffff, 1);
       for (let i = 0; i < 3; i++) tb.add(new THREE.ConeGeometry(0.8, 2.8, 5), M(k * (0.2 + i * 0.5), 0.1, 6 + i * 4.4, 0, 0, k * -1.5), REGALIA.stone);
       thumb.position.set(k * -3.6, 0, 11);
-      thumb.add(hard(tb));
+      thumb.add(hard(tb, of));
       const q = jewel(3.6, 21 + k);
       q.o.position.set(k * 0.4, 8.2, 7.4);
-      hand.add(hard(hb), soft(hf), thumb, q.o);
-      const c = { arm: hard(a1), fore: hard(a2), hand, thumb, gem: q.o, mat: q.mat, mark: mark(64), wrist: V(k * 24, 14, 42), want: V(k * 24, 14, 42), dir: V(k * -0.2, 0, 1), open: 0.3 };
+      hand.add(hard(hb, of), soft(hf, of), thumb, q.o);
+      const c = { arm: hard(a1, of), fore: hard(a2, of), hand, thumb, gem: q.o, mat: q.mat, mark: mark(64), wrist: V(k * 24, 14, 42), want: V(k * 24, 14, 42), dir: V(k * -0.2, 0, 1), open: 0.3 };
       this.claws.push(c);
       this.root.add(c.arm, c.fore, c.hand);
     }
@@ -303,7 +385,7 @@ export class Scorpion {
     sweep(l, [[0, 0, -0.8], [0, 0, 0], [0, 0, 0.8]], [0.9, 1.06, 0.8], 11, REGALIA.plate);
     sweep(l, [[0, 0, -0.88], [0, 0, -0.44]], [1.17, 1.06], 11, 0xffffff, 1);
     plate(l, [[-0.42, 0], [0.42, 0], [0, 1.2]], M(0, 0.86, 0, -0.5), { deep: 0.3, rim: 0.1, colour: REGALIA.lit });
-    this.tail = new THREE.InstancedMesh(carveGeometry(l.build(), 0.12), stone, LINKS);
+    this.tail = new THREE.InstancedMesh(carveGeometry(l.build(), 0.12), rear.stone, LINKS);
     this.tail.frustumCulled = false;
     this.tail.castShadow = true;
     const st = carving(238),
@@ -314,7 +396,7 @@ export class Scorpion {
     const q = jewel(3.7, 41);
     q.o.position.set(0, 7.2, 3.6);
     this.bulb = { ...q, mark: mark(70) };
-    this.barb.add(hard(st), soft(sf), q.o);
+    this.barb.add(hard(st, rear), soft(sf, rear), q.o);
 
     /* ---------- what falls in behind you ---------- */
     const pile = new GeoBatch(seeded(12)),
@@ -356,8 +438,23 @@ export class Scorpion {
   private ripens(i: number) {
     return this.mode === 'ring' || this.s >= lerp(this.off, MOUTH.s0 - 40, (SHARDS.length - 1 - i) / (SHARDS.length - 1));
   }
-  /** Its two hands once more, without the crystals, for what is left of it in the sand: the right one first. */
-  husk() {
+  /** The shell that the void had round it, as it lies in the sand afterwards, black and empty: the hands without their crystals, the right one first,
+      and the plates of its back and head. */
+  shed() {
+    const wear = <T extends THREE.Object3D>(o: T) => {
+        o.traverse(m => {
+          if (m instanceof THREE.Mesh) m.material = m.material instanceof THREE.ShaderMaterial ? this.old.flesh : this.old.stone;
+        });
+        return o;
+      },
+      back = [this.trunk, this.neck, this.rump].map(q => {
+        const o = wear((q.children[0] as THREE.Mesh).clone());
+        o.position.set(0, 0, 0);
+        return o;
+      });
+    return { hands: this.husk().map(wear), back };
+  }
+  private husk() {
     return this.claws.map(c => {
       const o = c.hand.clone();
       o.children.at(-1)!.removeFromParent(); // the crystal
@@ -382,7 +479,7 @@ export class Scorpion {
     return this.mode === 'fight' && (this.claws.some(o => o.mark.alive) || this.bulb.mark.alive || this.heart.mark.alive);
   }
   get fighting() {
-    return this.mode === 'rise' || this.mode === 'fight' || this.mode === 'dying';
+    return this.mode === 'rise' || this.mode === 'fight' || this.mode === 'freeing';
   }
   /** The next thing to break. */
   get goal(): 'claws' | 'sting' | 'heart' {
@@ -409,14 +506,12 @@ export class Scorpion {
     this.took = this.lean = this.lids01 = this.pace = this.rate = this.volley = this.chain = this.turn = this.swell = this.slip = this.dig = this.lunge = 0;
     for (const q of Object.values(this.give)) q[0] = q[1] = 0;
     this.waveR = -1;
+    this.heed = this.heedT = this.shy = 0;
+    for (const c of this.coats) c.free.value = 0;
     this.root.visible = this.plug.visible = false;
     this.trunk.rotation.set(0, 0, 0);
-    this.barb.visible = true;
     for (const o of this.shards) this.fresh(o.mark, HP.shard);
-    for (const o of this.claws) {
-      this.fresh(o.mark, HP.claw);
-      o.hand.visible = o.fore.visible = true;
-    }
+    for (const o of this.claws) this.fresh(o.mark, HP.claw);
     this.fresh(this.bulb.mark, HP.sting);
     this.fresh(this.heart.mark, HP.heart);
     this.rubble.clear();
@@ -523,24 +618,22 @@ export class Scorpion {
       else this.bolt(game);
       return true;
     }
-    // it cracks a part of it off, and gives you a moment
+    // the shell comes off that part of it, and you get a moment
     k.hull = Math.min(k.st.hull, k.hull + k.st.hull * 0.4);
     this.audio.shriek();
     const claw = this.claws.find(o => o.mark === c);
     if (claw) {
-      claw.hand.visible = false;
-      this.wreck(claw.wrist, 30);
-      game.hud.call(this.goal === 'claws' ? 'CLAW BROKEN' : 'BOTH CLAWS BROKEN', 'hot');
+      this.wreck(claw.wrist, 44);
+      game.hud.call(this.goal === 'claws' ? 'CLAW FREED' : 'BOTH CLAWS FREED', 'hot');
     } else if (c === this.bulb.mark) {
-      this.barb.visible = false;
-      this.wreck(this.curve.v3, 40);
-      game.hud.call('STINGER BROKEN', 'hot');
-    } else return this.fall(game);
+      this.wreck(this.curve.v3, 50);
+      game.hud.call('STINGER FREED', 'hot');
+    } else return this.loose(game);
     this.go('walk');
     this.restT = 1.6;
     return true;
   }
-  /** Pieces of its shell come down where `at` is, in its own axes. */
+  /** Pieces of the void's shell come down where `at` is, in its own axes. */
   private wreck(at: THREE.Vector3, n: number) {
     const p = this.out(_a.copy(at));
     for (let i = 0; i < n; i++) {
@@ -559,13 +652,13 @@ export class Scorpion {
     }
     this.turnTo('flee');
   }
-  private fall(game: GameManager) {
-    this.turnTo('dying');
+  private loose(game: GameManager) {
+    this.turnTo('freeing');
     this.go('dazed');
     this.audio.roar(true);
     this.venom.clear();
     this.rubble.clear();
-    game.hud.call('HEART BROKEN', 'hot');
+    game.hud.call('SCORPION FREED', 'hot');
     return true;
   }
   /** Deals a hit to the ship, unless it is somewhere that nothing can touch it. */
@@ -592,7 +685,8 @@ export class Scorpion {
     else if (this.mode === 'wait') this.waiting(dt, game);
     else if (this.mode === 'rise') this.rising(dt, game);
     else if (this.mode === 'fight') this.fighting1(dt, game);
-    else if (this.mode === 'dying') this.dying(dt, game);
+    else if (this.mode === 'freeing') this.freeing(dt, game);
+    else if (this.mode === 'free') this.living(dt, game);
     this.shut(dt);
     this.pose(dt);
     if (this.root.visible && this.depth < 40) this.push(game);
@@ -826,13 +920,22 @@ export class Scorpion {
         dead = c.mark.hp <= 0,
         go = Math.sin(T * 1.15 + i * Math.PI),
         lag = Math.sin(T * 1.9 + i * 2.1);
-      if (dead) _c.set(e * 25 + 3 * lag, 5 + 2 * go, 28 + 4 * go);
-      else _c.set(e * (25 + 5 * k) + to * 9 + 3.5 * lag, 14 + up + 4 * go + 9 * (k - 1), 35 + 7 * go - Math.abs(to) * 4);
+      if (dead) {
+        this.hang(c, e, dt);
+        continue;
+      }
+      _c.set(e * (25 + 5 * k) + to * 9 + 3.5 * lag, 14 + up + 4 * go + 9 * (k - 1), 35 + 7 * go - Math.abs(to) * 4);
       this.reach(c, _c, _d.set(e * -0.26 + to * 0.7 + 0.12 * lag, 0.1 * k + up * 0.03 + 0.1 * go, 1), 5, dt);
       // open, open, shut
       if ((this.snapT[i] -= dt) < 0) this.snapT[i] = rand(1.1, 3.4);
       c.open = damp(c.open, this.snapT[i] < 0.09 ? 0 : this.snapT[i] < 0.5 ? 1.15 : 0.35 + 0.18 * Math.sin(T * 2.3 + i), this.snapT[i] < 0.09 ? 40 : 7, dt);
     }
+  }
+  /** An arm the void has lost: it will have no part in this any more, and lies where it is dragged. */
+  private hang(c: (typeof this.claws)[number], e: number, dt: number) {
+    const T = TIME.value;
+    this.reach(c, _c.set(e * (27 + Math.sin(T * 1.3 + e)), 8.6, 25), _d.set(e * 0.42, -0.07, 1), 4, dt);
+    c.open = damp(c.open, 0.12, 3, dt);
   }
   private reach(c: (typeof this.claws)[number], to: THREE.Vector3, dir: THREE.Vector3, quick: number, dt: number) {
     const k = 1 - Math.exp(-quick * dt);
@@ -845,10 +948,10 @@ export class Scorpion {
       T = TIME.value,
       k = 1 - Math.exp(-quick * dt),
       w = sway + Math.sin(T * 1.6) * 5,
-      stump = this.bulb.mark.hp <= 0;
+      limp = this.bulb.mark.hp <= 0 && this.mode === 'fight';
     a.lerp(_c.set(w * 0.3, 36, -52), k);
-    b.lerp(_c.set(w * 0.9, stump ? 62 : 76, -38), k);
-    c.lerp(_c.set(w * 1.2, (stump ? 40 : 58) + Math.sin(T * 1.1) * 3, stump ? -30 : 4), k);
+    b.lerp(_c.set(w * 0.9, limp ? 62 : 76, -38), k);
+    c.lerp(_c.set(w * 1.2, (limp ? 40 : 58) + Math.sin(T * 1.1) * 3, limp ? -30 : 4), k);
   }
   /** Running, it carries the tail low and out to one side, now this one and now that, so that its back can be seen from behind. */
   private trail(dt: number) {
@@ -1180,7 +1283,8 @@ export class Scorpion {
         this.lean = damp(this.lean, 0.08 + pull * 0.05, 8, dt);
         this.claws.forEach((o, i) => {
           const e = i ? -1 : 1;
-          this.reach(o, o.mark.hp > 0 ? _c.set(e * 31, 15 + pull * 1.5, 30) : _c.set(e * 25, 5, 28), _d.set(e * 0.3, -0.62, 0.8), 7, dt);
+          if (o.mark.hp <= 0) return this.hang(o, e, dt);
+          this.reach(o, _c.set(e * 31, 15 + pull * 1.5, 30), _d.set(e * 0.3, -0.62, 0.8), 7, dt);
           o.open = damp(o.open, 0.6 + 0.3 * pull, 6, dt);
         });
         if (Math.random() < dt * 20) this.dust(this.aim.x, this.aim.z, 7, 1, 16);
@@ -1248,7 +1352,8 @@ export class Scorpion {
       p = this.pos;
     this.claws.forEach((c, i) => {
       const e = i ? -1 : 1;
-      this.reach(c, c.mark.hp > 0 ? _c.set(e * 30, 20, 26) : _c.set(e * 20, 7, 32), _d.set(e * 0.3, 0.2, 1), 6, dt);
+      if (c.mark.hp <= 0) return this.hang(c, e, dt);
+      this.reach(c, _c.set(e * 30, 20, 26), _d.set(e * 0.3, 0.2, 1), 6, dt);
     });
     this.swing(Math.sin(t * 16) * 8, dt, 7);
     if (t < CHARGE.tell) {
@@ -1339,12 +1444,11 @@ export class Scorpion {
     });
     // the tail hangs down beside it, with the sting where it can be got at
     const [a, b, c] = this.bend,
-      k = 1 - Math.exp(-5 * dt),
-      stump = this.bulb.mark.hp <= 0;
+      k = 1 - Math.exp(-5 * dt);
     if (down > 0.5) {
       a.lerp(_c.set(10, 38, -52), k);
       b.lerp(_c.set(40, 52, -52), k);
-      c.lerp(_c.set(stump ? 44 : 50 + Math.sin(T * 2) * 3, stump ? 24 : 21, -28), k);
+      c.lerp(_c.set(50 + Math.sin(T * 2) * 3, 21, -28), k);
     } else this.swing(0, dt);
     if (Math.random() < dt * 9) {
       const q = this.out(_a.set(rand(-9, 9), 26, rand(6, 24)));
@@ -1359,7 +1463,7 @@ export class Scorpion {
     // its arms go up and wide, as they do to look big, and come down with it
     this.claws.forEach((c, i) => {
       const e = i ? -1 : 1;
-      if (c.mark.hp <= 0) return this.reach(c, _c.set(e * 26, up ? 16 : 5, 26), _d.set(e * 0.3, up ? 0.6 : -0.3, 1), 8, dt);
+      if (c.mark.hp <= 0) return this.hang(c, e, dt);
       this.reach(c, up ? _c.set(e * 36, 40, 18) : _c.set(e * 30, 12, 40), _d.set(e * (up ? 0.35 : -0.1), up ? 0.9 : -0.35, up ? 0.5 : 1), up ? 7 : 20, dt);
       c.open = damp(c.open, up ? 1.25 : 0.1, up ? 8 : 26, dt);
     });
@@ -1407,19 +1511,28 @@ export class Scorpion {
     this.restT = rand(a, b);
     this.swell = 0;
   }
-  /** Its shell comes apart from the back forward, and what was in it goes up through the roof. */
-  private dying(dt: number, game: GameManager) {
+  /** The void lets go of it. The black shell bursts off, plate after plate, and what was in it goes up through the roof; then it lies there. And then
+      it opens its eyes, shakes the last of that off, and stands up as what it is. */
+  private freeing(dt: number, game: GameManager) {
     const t = this.t,
-      p = this.pos;
-    this.lids01 = damp(this.lids01, 1, 9, dt);
-    this.lean = damp(this.lean, -0.2 * smooth(0, 0.8, t) * smooth(3, 2.2, t) + 0.16 * smooth(2.4, 3, t), 4, dt);
-    this.depth = lerp(-5 * smooth(0, 0.9, t), 9, smooth(2.4, 3, t)) + 40 * smooth(4, 7.5, t);
+      p = this.pos,
+      flat = smooth(2.4, 3, t) * smooth(4.7, 4.1, t),
+      tall = smooth(4.5, 5.2, t) * smooth(7.6, 6.6, t);
+    this.lids01 = damp(this.lids01, t < 2.4 ? 1 : 0, t < 2.4 ? 9 : 3, dt);
+    this.lean = damp(this.lean, -0.2 * smooth(0, 0.8, t) * smooth(3, 2.2, t) + 0.14 * flat - 0.1 * tall, 4, dt);
+    this.depth = t < 2.4 ? -5 * smooth(0, 0.9, t) : lerp(-5 * smooth(2.9, 2.4, t), 7.5, flat);
     this.claws.forEach((c, i) => {
       const e = i ? -1 : 1;
-      this.reach(c, _c.set(e * 36, lerp(26, 4, smooth(2.2, 3, t)), 12), _d.set(e * 0.6, lerp(0.6, -0.2, smooth(2.2, 3, t)), 0.6), 5, dt);
+      this.reach(c, _c.set(e * (36 - 4 * tall), lerp(26, 8, smooth(2.2, 3, t)) + 22 * tall, 12 + 12 * tall), _d.set(e * (0.6 - 0.5 * tall), lerp(0.6, -0.06, smooth(2.2, 3, t)) + 0.7 * tall, 0.6), 5, dt);
+      c.open = damp(c.open, tall > 0.5 ? 0.6 + 0.6 * Math.sin(t * 9 + i * 2) : t < 2.4 ? 1.1 : 0.2, 9, dt);
     });
-    this.swing(Math.sin(t * 9) * 22 * (1 - smooth(2, 3, t)), dt, 7);
-    if (t < 3.4 && Math.random() < dt * 30) {
+    if (flat > 0.4) {
+      const k = 1 - Math.exp(-5 * dt);
+      this.bend[0].lerp(_c.set(14, 26, -54), k);
+      this.bend[1].lerp(_c.set(46, 30, -52), k);
+      this.bend[2].lerp(_c.set(54, 17, -18), k);
+    } else this.swing(Math.sin(t * 9) * 22 * smooth(3, 2, t), dt, t < 3 ? 7 : 4);
+    if (t < 3.1 && Math.random() < dt * 40) {
       const q = this.out(_a.set(rand(-9, 9), rand(16, 25), rand(-26, 22)));
       this.fx.spark(q.x, q.y, q.z, rand(-6, 6), rand(26, 70), rand(-6, 6), rand(0.9, 1.8), rand(0.2, 0.5), 1.6, 0.8, 3.2, -10, 0.6);
       this.fx.puff(q.x, q.y, q.z, rand(-5, 5), rand(14, 34), rand(-5, 5), rand(0.7, 1.4), rand(2, 4), 0.1, 0.05, 0.2);
@@ -1427,7 +1540,7 @@ export class Scorpion {
     for (const at of [0.5, 1.1, 1.6, 2.1, 2.5]) {
       if (t < at || t - dt >= at) continue;
       const q = _b.set(rand(-9, 9), 20, 22 - at * 18);
-      this.wreck(q, 26);
+      this.wreck(q, 34);
       this.out(q);
       this.fx.flash(q.x, q.y, q.z, 16, 0.3, 1.8, 1.1, 3);
       this.audio.boom(q.x, q.z);
@@ -1440,12 +1553,216 @@ export class Scorpion {
       this.shutting = false;
       game.rig.shake(0.6);
     }
-    if (t > 4 && Math.random() < dt * 30) this.dust(p.x, p.z, 38, 1, 14);
-    if (t > 7.6) {
-      this.turnTo('dead');
-      this.root.visible = false;
-      this.g.bulk = null;
+    if (t >= 4.2 && t - dt < 4.2) this.shudder(1);
+    if (t > 7.6) this.turnTo('freed');
+  }
+  /** Shakes itself, and whatever lay on it goes flying. */
+  private shudder(k: number) {
+    this.give.roll[1] += 2.6 * k;
+    this.give.rump[1] -= 3 * k;
+    this.give.neck[1] += 2.4 * k;
+    this.give.sting[1] += 12 * k;
+    this.audio.tread(this.pos.x, this.pos.z, 2);
+    for (let i = 0; i < 60 * k; i++) {
+      const q = this.out(_a.set(rand(-15, 15), rand(14, 26), rand(-30, 26)));
+      this.fx.puff(q.x, q.y, q.z, rand(-18, 18), rand(2, 16), rand(-18, 18), rand(0.6, 1.4), rand(1.2, 2.8), 0.9, 0.64, 0.38);
     }
+  }
+
+  /* ---------- its own life ---------- */
+  /** At the pools, once the desert is free. `under` leaves it in the sand there until it is called `up`. */
+  settle(under = false) {
+    this.reset();
+    for (const m of this.marks) m.hp = 0;
+    this.day.begin(this.pos);
+    this.pos.y = this.g.height(this.pos.x, this.pos.z);
+    this.yaw = this.yaw0 = this.g.at(this.g.main.along(this.pos.x, this.pos.z, -385)).yaw + 0.5; // toward whoever comes in
+    this.turnTo('free');
+    this.upT = under ? -1e9 : 60;
+    this.depth = under ? DEEP.gone : 0;
+    this.root.visible = !under;
+    this.plant();
+    this.g.bulk = (x, y, z) => {
+      if (!this.root.visible || this.within(x, y, z, 0.96) >= 1) return false;
+      const k = this.game?.skiff;
+      if (k && k.pos.distanceToSquared(_h.set(x, y, z)) > 200) this.prod = true;
+      return true;
+    };
+  }
+  /** Whether it is out where it can be seen. */
+  get about() {
+    return this.upT >= 0;
+  }
+  up() {
+    this.upT = 0;
+    this.root.visible = true;
+    this.depth = 34;
+    this.plant();
+    this.burst();
+  }
+  private burst() {
+    this.dust(this.pos.x, this.pos.z, 32, 90, 34);
+    this.audio.burrow(this.pos.x, this.pos.z, 1.2);
+    this.upT = 0;
+  }
+  private living(dt: number, game: GameManager) {
+    if (!this.about) return;
+    const { day: d, pos: p } = this,
+      k = game.skiff,
+      far = k.pos.distanceTo(p),
+      playing = game.phase === 'PLAYING';
+    this.upT += dt;
+    this.root.visible = this.fx.eye.distanceToSquared(p) < 900 * 900; // its legs and tail would be drawn from anywhere, even behind the lens
+    // who is that? It has a look at whoever stays about, until it has seen enough
+    const by = playing && far < 125 && k.speed < 75;
+    if (this.prod) {
+      this.prod = false;
+      if (this.shy <= 0) {
+        this.audio.stagger();
+        this.give.z[1] -= 26;
+      }
+      this.shy = 3.2;
+    }
+    this.shy -= dt;
+    if (by && this.heedT < 9) this.heedT += dt;
+    else if (this.heedT > 0) this.heedT = this.heedT >= 9 && this.heedT < 22 ? this.heedT + dt : 0;
+    const look = by && this.heedT > 0.3 && this.heedT < 9 && (d.now !== 'nap' || far < 80);
+    this.heed = damp(this.heed, +look, 3, dt);
+    p.y = damp(p.y, this.g.height(p.x, p.z) - this.g.swell(p.x, p.z), 5, dt); // the sand it heaves up itself does not lift it
+    let deep = 0,
+      go = 0;
+    if (this.upT < 1.6) {
+      if (this.upT >= 0.7 && this.upT - dt < 0.7) this.shudder(1);
+      this.ease(dt);
+    } else if (this.shy > 0) {
+      deep = 8;
+      this.cower(dt);
+    } else if (look) {
+      if (this.depth > 12) this.burst();
+      if (d.now === 'nap') d.next(p);
+      this.face(k.pos, 0.9, dt);
+      this.guard(dt, 1.35);
+      this.swing(12 * Math.sin(TIME.value * 2.1), dt, 3);
+    } else {
+      if ((d.left -= dt) < 0) {
+        if (this.depth > 12) this.burst();
+        d.next(p);
+      }
+      if (d.now === 'walk') go = this.stroll(dt);
+      else if (d.now === 'drink') {
+        const w = d.water,
+          at = this.out(_a.set(0, 0, 40)),
+          wet = shore(at.x, at.z);
+        this.face(w, 0.6, dt);
+        if (wet > 0) {
+          go = Math.min(1, wet / 12) * 0.8 + 0.1;
+          this.ease(dt);
+        } else this.sip(dt);
+      } else if (d.now === 'groom') this.groom(dt);
+      else if (d.now === 'nap') {
+        const t = 1.8 - (this.depth < 17 ? 0 : 9);
+        if (t > 0) {
+          this.dig = 1;
+          if (Math.random() < dt * 30) this.dust(p.x + rand(-26, 26), p.z + rand(-26, 26), 8, 1, 14);
+        }
+        deep = 18.5;
+        this.doze(dt);
+      } else {
+        deep = 4;
+        this.doze(dt);
+      }
+    }
+    this.lean = damp(this.lean, d.now === 'drink' && !look ? 0.07 : 0, 3, dt);
+    this.depth = damp(this.depth, deep, deep > 12 ? 0.8 : this.depth > 12 ? 5 : 2.4, dt);
+    this.g.mounds[0].set(p.x, p.z, 40, 5 * smooth(8, 18, this.depth) * smooth(40, 24, this.depth));
+    this.pace = damp(this.pace, go * 21, 7, dt);
+    this.slip = damp(this.slip, 0, 6, dt);
+    if (!go && !look) this.turn = damp(this.turn, 0, 4, dt);
+    p.x += Math.sin(this.yaw) * this.pace * dt;
+    p.z += Math.cos(this.yaw) * this.pace * dt;
+  }
+  /** On to the next place, a few quick steps at a time. How fast. */
+  private stroll(dt: number) {
+    const d = this.day,
+      p = this.pos,
+      off = this.face(d.to, 0.8, dt),
+      to = Math.hypot(d.to.x - p.x, d.to.z - p.z);
+    this.ease(dt);
+    if (to < 14) {
+      d.there(p);
+      return 0;
+    }
+    if ((this.burstT -= dt) < 0) {
+      this.going = !this.going;
+      this.burstT = this.going ? rand(1, 2.4) : rand(0.3, 0.9);
+    }
+    return this.going && off < 0.9 ? 1 : 0;
+  }
+  /** On its way, or just standing: claws half out in front of it, tail over its back. */
+  private ease(dt: number) {
+    const T = TIME.value;
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1,
+        w = Math.sin(T * 1.4 + i * 2.4);
+      this.reach(c, _c.set(e * 25, 13 + 2 * w, 32 + 3 * w), _d.set(e * -0.24, 0.04 + 0.05 * w, 1), 4, dt);
+      c.open = damp(c.open, 0.3 + 0.2 * w, 4, dt);
+    });
+    this.swing(clamp(this.turn * 14, -12, 12), dt, 2.6);
+  }
+  /** Flat on the warm sand, with its tail laid round it to one side, as they rest. */
+  private doze(dt: number) {
+    const T = TIME.value,
+      k = 1 - Math.exp(-2 * dt),
+      sand = Math.min(this.depth, 14);
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1;
+      this.reach(c, _c.set(e * 22, 8 + sand * 0.3, 32), _d.set(e * -0.42, -0.05, 1), 3, dt);
+      c.open = damp(c.open, 0.1 + 0.06 * Math.sin(T * 0.9 + i), 2, dt);
+    });
+    this.bend[0].lerp(_c.set(-20, 17 + sand, -56), k);
+    this.bend[1].lerp(_c.set(-58, 13 + sand, -50), k);
+    this.bend[2].lerp(_c.set(-52, 12 + sand + Math.sin(T * 0.8), -10), k);
+  }
+  /** One claw and then the other is drawn through its mouth. */
+  private groom(dt: number) {
+    const T = TIME.value,
+      one = Math.sin(T * 0.9) > 0 ? 0 : 1;
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1,
+        w = Math.sin(T * 4.6);
+      if (i === one) this.reach(c, _c.set(e * (17 + 2 * w), 13 + w, 52 - 4 * w), _d.set(e * -0.5, -0.06, -0.8), 3.4, dt);
+      else this.reach(c, _c.set(e * 26, 9, 30), _d.set(e * -0.2, -0.04, 1), 3, dt);
+      c.open = damp(c.open, i === one ? 0.5 + 0.4 * w : 0.15, 6, dt);
+    });
+    this.swing(4, dt, 2);
+  }
+  /** Its head goes down to the water, and its claws stand in it. */
+  private sip(dt: number) {
+    const T = TIME.value;
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1,
+        w = Math.sin(T * 1.7 + i * 2);
+      this.reach(c, _c.set(e * 27, 9 + w, 38), _d.set(e * -0.3, -0.16 + 0.05 * w, 1), 3, dt);
+      c.open = damp(c.open, 0.35 + 0.3 * w, 5, dt);
+    });
+    this.give.nod[1] += 3.4 * Math.max(0, Math.sin(T * 2.4)) * dt;
+    this.swing(5 * Math.sin(T * 0.7), dt, 2);
+    if (Math.random() < dt * 5) {
+      const q = this.out(_a.set(rand(-4, 4), 0, 38));
+      this.fx.puff(q.x, this.pos.y + 1, q.z, rand(-4, 4), rand(2, 7), rand(-4, 4), rand(0.4, 0.8), rand(0.5, 1.1), 0.9, 0.97, 1);
+    }
+  }
+  /** Behind its claws, low down, until that is over. */
+  private cower(dt: number) {
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1;
+      this.reach(c, _c.set(e * 21, 19, 39), _d.set(e * -0.92, 0.22, 0.12), 9, dt);
+      c.open = damp(c.open, 0, 9, dt);
+    });
+    const k = 1 - Math.exp(-6 * dt);
+    this.bend[0].lerp(_c.set(0, 34, -48), k);
+    this.bend[1].lerp(_c.set(0, 52, -34), k);
+    this.bend[2].lerp(_c.set(0, 40, 0), k);
   }
   /** Nobody flies through it. */
   private push(game: GameManager) {
@@ -1481,8 +1798,14 @@ export class Scorpion {
       j = i % 4;
     out.set(e * [31, 40, 40, 32][j] + this.feet[i].dx, 0, [27, 9, -11, -31][j] + this.feet[i].dz);
     this.out(out);
-    out.y = this.g.den.has(out.x, out.z) ? this.g.den.floor(out.x, out.z) : this.pos.y;
+    out.y = this.foot(out.x, out.z);
     return out;
+  }
+  /** How high the ground is that it stands on. In the pools it wades. */
+  private foot(x: number, z: number) {
+    const { den } = this.g;
+    if (den.has(x, z)) return den.floor(x, z);
+    return this.mode === 'free' ? this.g.height(x, z) - 3 * smooth(0, -4, shore(x, z)) : this.pos.y;
   }
   private pose(dt: number) {
     const R = this.root;
@@ -1490,7 +1813,7 @@ export class Scorpion {
     R.rotation.y = this.yaw;
     if (!R.visible) return;
     const T = TIME.value,
-      swim = !this.fighting,
+      swim = !this.fighting && this.mode !== 'free' && this.mode !== 'freed',
       tr = this.trunk;
     this.alive(dt, swim);
     if (swim) this.haul(dt);
@@ -1566,9 +1889,32 @@ export class Scorpion {
       l.visible = !chased && this.mode !== 'flee';
       l.rotation.z = e * (-0.12 - 1.9 * this.lids01);
     });
-    this.flesh.uniforms.uFlare.value = Math.max(...this.marks.map(m => m.hit)) * 0.6;
+    this.wear(dt);
     const wild = this.mode === 'fight' && (this.move === 'charge' || this.mt < 0.4) ? 1.7 : this.move === 'dazed' ? 0.35 : 1;
-    this.eyes.color.setRGB(2.2 * wild, 1.5 * wild, 4 * wild);
+    const own = this.mode === 'free' ? 1 : this.mode === 'freeing' || this.mode === 'freed' ? smooth(3.7, 4.5, this.t) : 0,
+      shut = this.mode === 'freeing' ? smooth(0.6, 1.6, this.t) : 0; // they go out, and then somebody else looks out of them
+    if (own) this.eyes.color.setRGB(0.35 * own, 2.5 * own, 2.2 * own);
+    else this.eyes.color.setRGB(2.2, 1.5, 4).multiplyScalar(wild * (1 - 0.97 * shut));
+  }
+  /** Which of it is its own by now. */
+  private wear(dt: number) {
+    const all = this.mode === 'free' || this.mode === 'freed',
+      hit = Math.max(...this.marks.map(m => m.hit)) * 0.6;
+    this.coats.forEach((c, i) => {
+      const own = i < 2 ? this.claws[i].mark.hp <= 0 : i === 2 ? this.bulb.mark.hp <= 0 : false;
+      if (all) c.free.value = 1;
+      else if (i === 3) c.free.value = this.mode === 'freeing' ? smooth(0.5, 2.9, this.t) : 0;
+      else c.free.value = this.fighting && own ? Math.min(1, c.free.value + dt / 1.5) : 0;
+      const k = c.free.value;
+      c.light.setRGB(lerp(HELD[0], OWN[0], k), lerp(HELD[1], OWN[1], k), lerp(HELD[2], OWN[2], k));
+      c.flesh.uniforms.uFlare.value = hit * (1 - k);
+    });
+    const full = this.mode === 'free' ? smooth(2, 5, this.upT) : 0;
+    this.blooms.forEach((o, i) => {
+      o.visible = full > 0;
+      const k = smooth(i * 0.12, i * 0.12 + 0.5, full);
+      o.scale.set(k, k, k).multiplyScalar(1 + 0.03 * Math.sin(TIME.value * 1.6 + i));
+    });
   }
   /** Where a crystal is, and how fast it is going, so that shots can be led. */
   private follow(o: THREE.Object3D, m: SandMark, dt: number) {
@@ -1595,7 +1941,7 @@ export class Scorpion {
   /** How firmly the end of its tail is held where an attack has put it. */
   private get pin() {
     const t = this.mt;
-    return this.mode === 'fight' ? (this.move === 'stab' ? smooth(STAB.tell - 0.1, STAB.tell, t) * smooth(STAB.end, STAB.stay, t) : 0) : this.mode === 'dying' ? 0.5 : 0;
+    return this.mode === 'fight' ? (this.move === 'stab' ? smooth(STAB.tell - 0.1, STAB.tell, t) * smooth(STAB.end, STAB.stay, t) : 0) : this.mode === 'freeing' ? 0.5 * smooth(3.4, 2.6, this.t) : 0;
   }
   /** Everything it does without meaning to. A scorpion is all shell, and what moves is where that is joined: it rocks over its feet, breathes,
       looks about with its whole front end, and what is behind comes after. */
@@ -1631,7 +1977,7 @@ export class Scorpion {
     } else {
       const k = this.game!.skiff,
         at = this.into(_a.copy(k.pos)),
-        out = this.move === 'dazed' || this.mode === 'dying' ? 0 : 1,
+        out = this.mode === 'free' ? this.heed : this.mode === 'freeing' ? smooth(4, 4.8, this.t) : this.move === 'dazed' ? 0 : 1,
         run = this.move === 'charge' && this.mt > CHARGE.tell ? 1 : 0;
       let up = 0;
       this.feet.forEach((f, i) => (up += f.t < 1 ? (i < 4 ? -1 : 1) : 0)); // its weight goes over the feet that are down
@@ -1738,7 +2084,7 @@ export class Scorpion {
   private legs(dt: number, swim: boolean) {
     if (swim) return this.wade(dt);
     this.thighs.visible = this.shins.visible = true;
-    const loose = this.mode === 'rise' && this.depth < 0 ? 1 : this.mode === 'dying' ? 0.4 : 0;
+    const loose = this.mode === 'rise' && this.depth < 0 ? 1 : this.mode === 'freeing' ? 0.4 * smooth(3, 2.4, this.t) : 0;
     const busy = (i: number) => this.feet[i].t < 1;
     let landed = false;
     this.feet.forEach((f, i) => {
@@ -1762,7 +2108,7 @@ export class Scorpion {
           pull = u < 0.45;
         f.t = 1;
         this.out(f.at.set(e * [27, 33][j], 0, [27, 9][j] + (pull ? lerp(13, -9, u / 0.45) : lerp(-9, 13, smooth(0.45, 1, u)))));
-        f.at.y = this.g.den.floor(f.at.x, f.at.z) + (pull ? -1.5 : 11 * Math.sin(((u - 0.45) / 0.55) * Math.PI));
+        f.at.y = this.foot(f.at.x, f.at.z) + (pull ? -1.5 : 11 * Math.sin(((u - 0.45) / 0.55) * Math.PI));
         if (pull && Math.random() < dt * 40) this.fx.puff(f.at.x, f.at.y + 2, f.at.z, -Math.sin(this.yaw) * rand(26, 60) + rand(-8, 8), rand(10, 30), -Math.cos(this.yaw) * rand(26, 60) + rand(-8, 8), rand(0.5, 1), rand(1.6, 3.2), 0.86, 0.58, 0.32);
       }
       if (f.t < 1) {
@@ -1776,13 +2122,16 @@ export class Scorpion {
           landed = true;
           this.give.y[1] -= 2.2;
           this.give.roll[1] += e * 0.05;
-          if (Math.hypot(this.pace, this.slip) > 4) this.fx.puff(f.at.x, f.at.y + 1, f.at.z, rand(-5, 5), rand(3, 9), rand(-5, 5), rand(0.5, 0.9), rand(1.4, 2.6), 0.86, 0.6, 0.34);
+          if (this.mode === 'free' && shore(f.at.x, f.at.z) < 0) for (let n = 0; n < 10; n++) this.fx.puff(f.at.x, f.at.y + 3, f.at.z, rand(-9, 9), rand(6, 17), rand(-9, 9), rand(0.4, 0.8), rand(0.7, 1.5), 0.9, 0.97, 1);
+          else          if (Math.hypot(this.pace, this.slip) > 4) this.fx.puff(f.at.x, f.at.y + 1, f.at.z, rand(-5, 5), rand(3, 9), rand(-5, 5), rand(0.5, 0.9), rand(1.4, 2.6), 0.86, 0.6, 0.34);
         }
       }
       const hip = _b.set(e * 9.5, 12, 11 - j * 7.6).applyMatrix4(this.trunk.matrix),
         foot = this.into(_c.copy(f.at));
       if (loose) foot.lerp(_d.set(e * [30, 38, 38, 30][j], -9 + Math.sin(TIME.value * 14 + i) * 4, [24, 8, -10, -28][j]), loose);
-      this.bone(i, hip, foot, _d.set(e * 0.35, 1, 0));
+      const dug = this.mode === 'free' ? smooth(7, 17, this.depth) : 0; // half under the sand it folds them down beside it
+      foot.y -= 9 * dug;
+      this.bone(i, hip, foot, _d.set(e * lerp(0.35, 2.4, dug), lerp(1, 0.3, dug), 0));
     });
     // it cannot leave its feet alone
     if ((this.itch -= dt) < 0) {

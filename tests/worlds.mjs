@@ -97,7 +97,8 @@ export default async ({ browser, url }) => {
       });
       check(pay.t > 0.5 && pay.race > 0 && pay.state === 'done', 'the race is timed from the start and pays runes ' + JSON.stringify(pay));
       const end = await slay(page);
-      check(end.join() === 'dying,FINALE', 'the scorpion beaten ends the level ' + end);
+      check(end.join() === 'freeing,FINALE', 'the scorpion freed ends the level ' + end);
+      check(await page.evaluate(() => game.sand.boss.coats.every(c => c.free.value > 0.99) && game.sand.boss.claws.every(c => c.hand.visible)), 'whole, and with nothing of the void left on it');
       check((await say(page, 'coda')) === '', 'with no words over it');
       await page.waitForTimeout(600);
       await run(page, 1);
@@ -106,9 +107,10 @@ export default async ({ browser, url }) => {
       await page.waitForTimeout(500);
       await run(page, 1);
       await shot(page, 'worlds-end');
+      check(await page.evaluate(() => game.sand.state === 'free' && game.sand.boss.mode === 'free' && game.sand.boss.about), 'and it has come up at the pools');
       const words = await say(page, 'sSay'),
         rows = await page.evaluate(() => [...document.querySelectorAll('#sRows span')].map(e => e.textContent).join());
-      check((await say(page, 'sHead')) === 'Void Scorpion defeated' && /^You won the Spark\. It is waiting with your other ships at home\./.test(words) && /New skin unlocked: Redtail/.test(words), 'and says what was won: ' + words);
+      check((await say(page, 'sHead')) === 'Scorpion freed' && /^You won the Spark\. It is waiting with your other ships at home\./.test(words) && /New skin unlocked: Redtail/.test(words), 'and says what was won: ' + words);
       check(/^Time,Best clear,Race,/.test(rows) && !/Crystals/.test(rows), 'and how it went: ' + rows);
       check((await page.isVisible('#fly')) && !(await page.isVisible('#carry')) && !(await page.isVisible('#again2')), 'and leads home');
       check((await ships(page)) === 'interceptor,dragonfly', 'and that is the only ship it wins: ' + (await ships(page)));
