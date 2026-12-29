@@ -166,7 +166,7 @@
   plants, the pool gone over to the void, and the same crystals and the same dark as on the ring itself lying over it. Open, all of it moves: sand runs over
   the ground, palms sway, the ring shines on what is in front of it.
 - **It goes by the seal and by nothing else** (`Overgrowth.update`). `Seals.set` changes the ground at once, both ways. When a seal bursts the void burns
-  off outward from the ring in under three seconds (`LONG`), and what the edge of the fire passes comes to life.
+  off outward from the ring in under three seconds (`LONG`), and what the edge of the fire passes comes to life. A seal with a `soak` below 1 is only now being shut: the void has got that far out from the ring.
 - **How far out a spot is** is worked out by `seepAt`, once here and once in the shaders. Change both together.
 - What stands there is kept out of the way in to the ring, front and back, and big crystals only grow at its feet and to the sides.
 - Nothing here may take a number from the map's own row (see [ground](ground.md)), and sand is only heaped up once the map is laid out.

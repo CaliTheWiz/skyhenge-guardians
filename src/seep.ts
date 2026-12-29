@@ -7,7 +7,7 @@
      seeping   the change to the islands' turf that paints it, `drained` the one to their leaves
    What stands on it is in overgrowth.ts. */
 import * as THREE from 'three';
-import { smooth } from './config';
+import { lerp, smooth } from './config';
 import { ISLANDS, PORTALS, facing } from './layout';
 import { TIME } from './textures';
 import type { ShaderPatch } from './types';
@@ -56,24 +56,28 @@ export const drift = (s: Seep, x: number, z: number) => {
   return (0.85 * wave ** 1.6 + foot) * smooth(1.5, 5, Math.abs(o)) * smooth(1, 0.6, q) * wet;
 };
 
-/** For each of PORTALS: how far out its world has come to life again, as `seepAt` counts, less than 0 while it is all the void's; and how hard the
-    void flares there just now. */
-export const SEEPED = { value: PORTALS.map(() => new THREE.Vector2(-1, 0)) };
 /** Out where all of it is alive, and what is reached first is some way behind the edge of that. */
 export const WHOLE = 1.6;
+/** How far out the void has got once `soak` of it has soaked in: at 0 nowhere, at 1 past the last of it. */
+export const taken = (soak: number) => lerp(-0.2, WHOLE + 0.2, soak);
+/** For each of PORTALS: how far out its world has come to life again, as `seepAt` counts, less than 0 while it is all the void's; how hard the
+    void flares there just now; and how far out the void has got (`taken`). */
+export const SEEPED = { value: PORTALS.map(() => new THREE.Vector3(-1, 0, taken(1))) };
 
 const N = PORTALS.length,
   f = (v: number) => v.toFixed(4),
   list = (type: string, name: string, of: (i: number) => readonly number[]) => `const ${type} ${name}[${N}] = ${type}[${N}](${PORTALS.map((_, i) => `${type}(${of(i).map(f).join(',')})`).join(',')});`,
   seepOf = (i: number) => SEEPS.find(s => s.door === i);
 const GL_SEEP = /* glsl */ `
-  uniform vec2 uSeep[${N}];
+  uniform vec3 uSeep[${N}];
   ${list('vec4', 'SEEP_AT', i => [spots[i].x, spots[i].z, spots[i].nx, spots[i].nz])}
   ${list('vec4', 'SEEP_BY', i => [...(seepOf(i)?.reach.map(r => 1 / r) ?? [1, 1]), seepOf(i)?.kind ?? 0, ISLANDS[PORTALS[i].isle][3]])}
   float seepAt(vec2 w, int s){
     vec2 d = w - SEEP_AT[s].xy, n = SEEP_AT[s].zw;
     return length(vec2(dot(d, n), d.x * n.y - d.y * n.x) * SEEP_BY[s].xy) + .075 * sin(w.x * .21 + 1.7 * sin(w.y * .13)) + .05 * sin(w.y * .37 + w.x * .16);
   }
+  // how much of the ground is the void's, q out from ring s
+  float seepVoid(float q, int s){ return smoothstep(-.06, .10, q - uSeep[s].x) * smoothstep(.06, -.10, q - uSeep[s].z); }
 `;
 /** Which ring's an island is, or -1, written out for the shader. */
 const slot = (isle: string) => SEEPS.reduceRight((rest, s) => `${isle} == ${PORTALS[s.door].isle} ? ${s.door} : ${rest}`, '-1');
@@ -85,7 +89,7 @@ export const GL_SEEP_DEAD = /* glsl */ `
     for (int s = 0; s < ${N}; s++) {
       if (SEEP_BY[s].z < .5 || abs(w.y - SEEP_BY[s].w - 5.) > 14.) continue;
       float q = seepAt(w.xz, s);
-      if (q < 1.) return smoothstep(.0, .2, q - uSeep[s].x) * smoothstep(.95, .8, q);
+      if (q < 1.) return seepVoid(q, s) * smoothstep(.95, .8, q);
     }
     return 0.;
   }
@@ -98,7 +102,7 @@ export const GL_SEEP_BY = /* glsl */ `
     for (int s = 0; s < ${N}; s++) {
       if (SEEP_BY[s].z < .5 || abs(w.y - SEEP_BY[s].w - 5.) > 14.) continue;
       float q = seepAt(w.xz, s);
-      if (q < 1.45) return smoothstep(1.45, 1.05, q) * vec2(1., smoothstep(-.06, .10, q - uSeep[s].x));
+      if (q < 1.45) return smoothstep(1.45, 1.05, q) * vec2(1., seepVoid(q, s));
     }
     return vec2(0.);
   }
@@ -116,7 +120,7 @@ const PAINT = /* glsl */ `
       float broad = patNoise(sw * .19) * .6 + patNoise(sw * .47 + 7.) * .4, small = patNoise(sw * 1.7);
       // it is on between the tufts first, and over them further in
       float lies = smoothstep(1.06, .90, sq + (broad - .5) * .34 + (small - .5) * .14 + (patH - .5) * .16);
-      float dead = smoothstep(-.06, .10, sq - uSeep[vSeep].x), flare = uSeep[vSeep].y;
+      float dead = seepVoid(sq, vSeep), flare = uSeep[vSeep].y;
       // the grass round it is parched
       float parched = smoothstep(1.36, .92, sq + (broad - .5) * .3);
       float lum = dot(diffuseColor.rgb, vec3(.35, .5, .15));
@@ -158,6 +162,8 @@ const PAINT = /* glsl */ `
       // and where it is being burnt off
       float edge = sq - uSeep[vSeep].x;
       burn += (vec3(2.6, 1.15, .28) * smoothstep(.10, .0, abs(edge + .02)) + vec3(.7, .22, 1.9) * smoothstep(.12, .0, abs(edge - .10))) * step(0., uSeep[vSeep].x) * smoothstep(1.3, .9, sq);
+      // or being taken
+      burn += vec3(.45, .18, 1.6) * smoothstep(.05, .0, abs(sq - uSeep[vSeep].z + .02 + (small - .5) * .10)) * smoothstep(1.3, .9, sq);
       // an open ring shines on the sand in front of it
       burn += sand * vec3(1., .66, .30) * lies * (1. - dead) * (.10 + .34 * exp(-sq * 3.2));
       totalEmissiveRadiance += burn;
@@ -184,7 +190,7 @@ export const drained: ShaderPatch = sh => {
     `vDrained = 0.;
     #ifdef USE_BATCHING
       int seep = ${slot('patI')};
-      if (seep >= 0) { float q = seepAt(vPatW.xz, seep); vDrained = smoothstep(-.06, .10, q - uSeep[seep].x) * smoothstep(1.3, 1., q); }
+      if (seep >= 0) { float q = seepAt(vPatW.xz, seep); vDrained = seepVoid(q, seep) * smoothstep(1.3, 1., q); }
     #endif
     vPatIsle = vec4(`,
   );

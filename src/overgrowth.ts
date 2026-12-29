@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, rand, seeded, smooth } from './config';
 import { PALM, datePalm, palmMaterials } from './flora';
-import { SEEPED, SEEPS, WHOLE, seepAt, seepSpot } from './seep';
+import { SEEPED, SEEPS, WHOLE, seepAt, seepSpot, taken } from './seep';
 import { TIME } from './textures';
 import { gem, gemMaterial } from './titan';
 import { GeoBatch, PropBatch } from './world';
@@ -161,11 +161,11 @@ export class Overgrowth {
       else if (was >= 0) p.edge = Math.min(WHOLE, was + (dt / LONG) * WHOLE);
       else p.edge = WHOLE;
       const { edge } = p,
-        void_ = SEEPED.value[p.seep.door];
-      void_.set(edge, Math.min(1, seal.fed + this.seals.strain(seal)));
+        // a ring that is only now being sealed has the void soak in from there
+        void_ = SEEPED.value[p.seep.door].set(edge, Math.min(1, seal.fed + this.seals.strain(seal)), taken(seal.open ? 1 : ((seal as { soak?: number }).soak ?? 1)));
       const beat = 0.8 + 0.2 * Math.sin(TIME.value * 1.7 + x) + void_.y * 1.8;
       for (const { q, size, parts } of p.crystals) {
-        const left = 1 - smooth(0, 0.12, edge - q);
+        const left = (1 - smooth(0, 0.12, edge - q)) * smooth(0, 0.3, void_.z - q);
         for (const o of parts) {
           o.visible = left > 0;
           o.scale.setScalar(size * Math.max(left, 0.01));
@@ -179,7 +179,8 @@ export class Overgrowth {
       }
       for (const { q, size, parts } of p.plants) {
         const k = clamp((edge - q) / 0.5, 0, 1),
-          life = k < 1 ? 1 - (1 - k) ** 3 * Math.cos(k * 7) : 1; // up a little too far, and back
+          up = k < 1 ? 1 - (1 - k) ** 3 * Math.cos(k * 7) : 1, // a little too far, and back
+          life = Math.max(up, 1 - clamp((void_.z - q) / 0.5, 0, 1));
         for (const o of parts) {
           o.data.aLife[0] = life;
           o.scale.setScalar(size);
