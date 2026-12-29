@@ -33,7 +33,7 @@
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
 | `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye; the Dragon's head never whips round |
-| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
+| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, the freed Dragon's voice is low and soft, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 

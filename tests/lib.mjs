@@ -61,15 +61,15 @@ const CHROMES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
 ];
+const LAUNCH = {
+  executablePath: CHROMES.find(p => p && fs.existsSync(p)),
+  // the flags draw 3D in software, so this works on machines with no graphics card
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+};
 export const openBrowser = async () => {
-  const { chromium } = await import('playwright'),
-    executablePath = CHROMES.find(p => p && fs.existsSync(p));
+  const { chromium } = await import('playwright');
   try {
-    // the flags draw 3D in software, so this works on machines with no graphics card
-    return await chromium.launch({
-      executablePath,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-    });
+    return await chromium.launch(LAUNCH);
   } catch (e) {
     throw new Error('No browser found for the tests. Install Chrome, or run: npx playwright install chromium\n' + e.message);
   }
@@ -98,9 +98,12 @@ const queue = [],
     the page ahead of the game, to leave saves for it to find. The menu is turned to Save 1's ships, where #launch is, unless
     `tap` is set. `desert` loads Sandhenge at once, which otherwise waits until somebody has a home. */
 export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = +(process.env.SEED ?? 1), scale = 1, tunnel = false, fresh = false, before = null, tap = false, desert = false } = {}) => {
-  const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
+  // Every page has a browser to itself. The pages of one browser share what draws for them, and beside two that fly, a third could wait for ever to load.
+  const own = await browser.browserType().launch(LAUNCH),
+    context = await own.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: scale }),
     page = await context.newPage(),
     errors = [];
+  context.on('close', () => own.close());
   page.setDefaultTimeout(120000);
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
