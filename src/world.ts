@@ -611,7 +611,6 @@ export class WorldBuilder {
   readonly bed = new Float32Array(FLOOR.n * FLOOR.n);
   /** The island being built, so the ruin kit knows which surface it stands on. Null means the canyon floor. */
   private on: Island | null = null;
-  stoneMat: THREE.MeshStandardMaterial;
   turfMat: THREE.MeshStandardMaterial;
   cliffMat: THREE.MeshStandardMaterial;
   leafMat: THREE.MeshStandardMaterial;
@@ -688,8 +687,7 @@ export class WorldBuilder {
     // every island and the canyon wear the same patina materials: three compiled shaders between them
     const ground = { dirt: 0.55, bare: true },
       crag = { ...ground, tone: [0.62, 1.3] as [number, number], grain: { of: 'rock', span: 26, deep: 1.5 } as const },
-      lawn = { ...ground, tone: [0.6, 1.3] as [number, number], grain: { of: 'sward', span: 15, deep: 1.1 } as const };
-    this.stoneMat = patinaMaterial('stone', {}, ground, null, 'still');
+      lawn = { ...ground, tone: [0.6, 1.3] as [number, number], grain: { of: 'sward', span: 17, deep: 0.8 } as const };
     this.turfMat = patinaMaterial('turf', {}, lawn, null, 'still');
     this.cliffMat = patinaMaterial('cliff', {}, crag, torn, 'still-torn');
     this.cliffMat.userData.holds = true; // it only adds light
@@ -1515,12 +1513,12 @@ export class WorldBuilder {
     c.setHex(ga).lerp(_c2.setHex(gb), smooth(0.32, 0.68, fbm(x * 0.045 + 9, z * 0.045)));
     return c.lerp(
       _c2.setHex(sa),
-      Math.max(smooth(isl.base + 3.9, isl.base + 1.3, y) * (isl.kind === 'mid' ? 1 : 0.6), smooth(0.93, 0.82, up)),
+      Math.max(smooth(isl.base + 3.4, isl.base + 1, y) * (isl.kind === 'mid' ? 1 : 0.6), smooth(0.93, 0.82, up)),
     );
   }
   /** Grass, grass, sand, rock and deep rock for each kind of island. */
   private static readonly TURF = {
-    mid: [0x9aa04a, 0x5f8a4c, 0xd9b27c, 0x9c7768, 0x54456b],
+    mid: [0x9aa04a, 0x5f8a4c, 0xb9a656, 0x9c7768, 0x54456b],
     sky: [0xb9b26a, 0x7fa07a, 0xe6d3b4, 0xb09aa8, 0x6d6396],
     shelf: [0x8d6e74, 0x745a6c, 0x9a7470, 0x7d6272, 0x5a4058],
   };
@@ -1705,14 +1703,13 @@ export class WorldBuilder {
     const b = new GeoBatch(this.rng),
       g = new GeoBatch(this.rng),
       leaf = new Leaves(),
-      rubble = new GeoBatch(seeded(3000 + i), SURFACE.stone.scale),
+      rubble = new GeoBatch(seeded(3000 + i), SURFACE.cliff.scale),
       rng = this.rng,
       sky = isl.kind === 'sky',
       shelf = isl.kind === 'shelf',
       big = i === 0;
     b.patina = true;
     g.lit = false;
-    rubble.patina = true;
     if (big) {
       this.sunGate(b, g);
       this.shaftRim(b, g, isl);
@@ -1788,7 +1785,7 @@ export class WorldBuilder {
         hue = shelf ? 0x8d6e74 : rng() < 0.5 ? 0xbd9c86 : this.stone();
       // the numbers are dealt as they were to the plain twelve-sided stones these were at first, so that nothing else moves
       pebble.add(new THREE.DodecahedronGeometry(s, 0), M(x, this.lay(x, z) + s * 0.15, z, ax, ay, 0, 1, 0.7, 1), hue, { rough: 0.2, moss: 0.6 });
-      rubble.add(boulder((k % 5) + 2, 9, s > 0.8 ? 2 : 1), M(x, this.lay(x, z) + s * 0.1, z, ax, ay, 0, s * 1.35, s * 1.05, s * 1.35), hue, { moss: 0.6, sharp: 36 });
+      rubble.add(boulder((k % 5) + 2, 9, s > 0.8 ? 2 : 1), M(x, this.lay(x, z) + s * 0.1, z, ax, ay, 0, s * 1.35, s * 1.05, s * 1.35), hue, { sharp: 40 });
     }
     for (const c of shut) this.colliders.splice(this.colliders.indexOf(c), 1);
     for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
@@ -1801,7 +1798,7 @@ export class WorldBuilder {
     if (loose) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
     this.still.ruin.push(stones);
     if (!leaf.empty) this.still.leaf.push(leaf.build());
-    if (rubble.pos.length) this.still.ruin.push(rubble.build());
+    if (rubble.pos.length) this.still.cliff.push(rubble.build());
     if (carved && !loose) this.still.glyph.push(marks);
   }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
@@ -2223,7 +2220,11 @@ export class WorldBuilder {
   backdrop() {
     // far isles for depth and silhouette
     const b = new GeoBatch(this.rng, 0.035),
-      rng = this.rng;
+      far = new GeoBatch(seeded(2601), SURFACE.cliff.scale),
+      rng = this.rng,
+      c = new THREE.Color(),
+      [rock, deep, grass] = [0x8b7078, 0x54456b, 0x7d8a4c].map(k => new THREE.Color(k)),
+      V = [0, 1, 2].map(() => new THREE.Vector3());
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU + rng() * 0.25,
         d = 470 + rng() * 300,
@@ -2236,19 +2237,31 @@ export class WorldBuilder {
         jitter: 0.1,
       });
       b.add(cyl(r * 0.86, r * 1.02, r * 0.16, 11), M(x, y + r * 0.06, z, 0, rng() * 6), 0x8f9550, { rough: r * 0.1 });
+      // those two only take their numbers now. What is seen is one torn-off piece of rock, flat on top where the grass is
+      const lump = boulder(60 + i, 12, 4).attributes.position;
+      for (let q = 0; q < lump.count; q += 3) {
+        V.forEach((v, j) => {
+          v.fromBufferAttribute(lump, q + j);
+          const wide = v.y > 0 ? 1.1 : 1.1 - 0.45 * v.y * v.y;
+          v.set(x + v.x * r * wide, y + (v.y > 0 ? Math.min(v.y, 0.09) : v.y * 1.75) * r, z + v.z * r * wide);
+        });
+        const mid = (V[0].y + V[1].y + V[2].y) / 3;
+        far.tri(V[0], V[1], V[2], mid > y + r * 0.05 ? grass : c.copy(rock).lerp(deep, clamp((y - mid) / (r * 1.5), 0, 1)));
+      }
       for (let k = 0; k < 5; k++) {
         const h = 7 + rng() * 24,
           px = x + (rng() - 0.5) * r,
           pz = z + (rng() - 0.5) * r;
-        b.add(
+        far.add(
           k < 2 ? box(r * 0.13, h, r * 0.13) : cyl(0.1, r * 0.08, h * 0.6, 6),
           M(px, y + (k < 2 ? h : h * 0.6) / 2, pz),
           k < 2 ? 0xd2b795 : 0x4c7050,
           { ao: 0.2 },
         );
+        for (let n = k < 2 ? 12 : 24; n > 0; n--) rng();
       }
     }
-    this.scene.add(new THREE.Mesh(b.build(), this.stoneMat));
+    this.scene.add(new THREE.Mesh(far.build(), this.cliffMat));
   }
   cloudSea() {
     // the sea itself: a warped grid (dense near the arena) with layered wave displacement
@@ -2565,12 +2578,31 @@ export class WorldBuilder {
   birds() {
     const N = 24,
       geo = new THREE.BufferGeometry();
-    geo.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute([0, 0, -0.62, 0, 0, 0.34, 1.9, 0, 0.72, 0, 0, -0.62, -1.9, 0, 0.72, 0, 0, 0.34], 3),
-    );
+    // it flies toward -z. A body with a head and a fan of a tail, and wings of an arm, a hand and five spread feathers
+    const p: number[] = [],
+      col: number[] = [],
+      put = (c: THREE.Color, ...at: number[]) => {
+        p.push(...at);
+        for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+      },
+      [dark, mid, pale] = [0x3a2c4a, 0x6b5470, 0xe6cdbd].map(k => new THREE.Color(k));
+    for (const k of [-1, 1]) {
+      put(mid, 0, 0.13, -0.5, k * 0.14, 0, -0.1, 0, 0.12, 0.55); // back
+      put(pale, 0, -0.12, -0.3, 0, -0.02, 0.6, k * 0.14, 0, -0.1); // belly
+      put(pale, 0, 0.13, -0.5, 0, 0, -0.86, k * 0.1, 0.02, -0.42); // head
+      put(dark, 0, 0.1, 0.45, k * 0.3, 0.02, 1.02, 0, 0.02, 1.1); // tail
+      put(mid, k * 0.1, 0.03, -0.28, k * 1, 0.05, -0.42, k * 0.1, 0.03, 0.3); // arm
+      put(mid, k * 1, 0.05, -0.42, k * 0.95, 0.03, 0.22, k * 0.1, 0.03, 0.3);
+      put(dark, k * 1, 0.05, -0.42, k * 1.62, 0.04, -0.2, k * 0.95, 0.03, 0.22); // hand
+      for (let j = 0; j < 5; j++) {
+        const t = j / 4;
+        put(dark, k * lerp(1.5, 0.98, t), 0.04, lerp(-0.26, 0.02, t), k * lerp(2.35, 1.25, t), 0.05, lerp(0.12, 0.66, t), k * lerp(1.36, 0.84, t), 0.03, lerp(-0.12, 0.14, t));
+      }
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x4a3558, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
       s.uniforms.uTime = TIME;
       s.vertexShader =
@@ -2580,7 +2612,11 @@ export class WorldBuilder {
           `
             vec3 transformed = position;
             vec4 I = instanceMatrix[3];
-            transformed.y += abs(position.x)*sin(uTime*(5.+fract(I.x)*3.)+I.z)*.55;
+            // a few beats, then a glide. The hand follows the arm a little late, and the whole bird leans into its turn
+            float beat = uTime*(5.+fract(I.x)*3.)+I.z, wing = abs(position.x), work = .25+.75*smoothstep(-.35,.35,sin(uTime*.7+I.x*2.3));
+            transformed.y += wing*(.16+sin(beat)*.42*work) + max(wing-.95,0.)*(sin(beat-1.1)*.75*work-.10);
+            transformed.x *= 1.-.10*work*(.5+.5*cos(beat));
+            transformed.y += position.x*.32;
             float a = uTime*.09+fract(I.x*.37)*1.1+floor(mod(I.z,3.))*2.1;
             float R = 62.+fract(I.z*.61)*46.;
             float c=cos(a), n=sin(a);

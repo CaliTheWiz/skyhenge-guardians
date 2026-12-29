@@ -2,6 +2,7 @@
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
 import { CFG, HEAT_AT, MELT, PALETTE, clamp, hash2, seeded, smooth } from './config';
+import { GL_GRAIN, grain } from './grain';
 import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
 
 /* ---------- uniforms shared by every shader ---------- */
@@ -354,6 +355,16 @@ export const skyMaterial = () =>
           float k = smoothstep(top + .05, top - .03, h + (n - .5) * .16) * smoothstep(-.02, .10, h);
           c = mix(c, body, k * .85);
         }
+        // now and then the bank lights up from inside, and sometimes the bolt shows
+        float beat = floor(t / 4.3), age = t - beat * 4.3, side = (h21(vec2(beat, 7.)) - .5) * 2.4;
+        vec2 far = vec2(dot(round.xz, vec2(-sin(side), -cos(side))), dot(round.xz, vec2(cos(side), -sin(side))));
+        if (far.x > .5 && h < .6 && h21(vec2(beat, 3.)) > .35) {
+          float flash = exp(-age * 5.) * (.45 + .55 * step(.5, fract(age * 7. + .2))) + .8 * exp(-abs(age - .42) * 16.);
+          c += vec3(1., .78, .52) * flash * exp(-far.y * far.y * 9.) * smoothstep(.55, .0, h) * .42;
+          float path = (vn(vec2(h * 26., beat)) - .5) * .10 + (vn(vec2(h * 90., beat + 5.)) - .5) * .03, arm = path + (h - .2) * -.7 + (vn(vec2(h * 60., beat + 9.)) - .5) * .05;
+          float bolt = .0011 / (abs(far.y - path) + .0009) + step(h, .2) * step(.06, h) * .0006 / (abs(far.y - arm) + .0008);
+          c += vec3(1.5, 1.2, .85) * bolt * flash * step(.5, h21(vec2(beat, 11.))) * smoothstep(.36, .30, h) * smoothstep(-.02, .02, h);
+        }
         // the furthest dunes
         for (int i = 0; i < 3; i++) {
           float f = float(i), ridge = (.105 - f * .03) * (.35 + 1.1 * vn3(round * (2.3 + f * 1.5) + f * 11.)) + .012 * vn3(round * 17. + f * 5.);
@@ -584,8 +595,9 @@ export function billowMaterial() {
     s.uniforms.uTime = TIME;
     s.uniforms.uCut = CLOUD_CUT.line;
     s.uniforms.uCutR = CLOUD_CUT.r;
+    s.uniforms.uGrain = { value: grain('puff') };
     s.vertexShader =
-      `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n` +
+      `uniform float uTime; varying float vK, vFar; varying vec4 vIn;\n${GL_NOISE}\n` +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -602,12 +614,28 @@ export function billowMaterial() {
           vNormal = normalize(normalMatrix*(turn*out1));
           transformed.y += sin(uTime*.25+id.x)*.05;
           vK = position.y;
+          vIn = vec4(id.x, instanceMatrix[3].y, id.y, 1./length(turn[0]));
           vFar = smoothstep(540., 700., length(id-vec2(0.,${CFG.middle.toFixed(1)}))); // one of the banks round the horizon
         `,
       );
     s.fragmentShader =
-      `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n${GL_CUT}\n` +
+      `uniform float uTime; varying float vK, vFar; varying vec4 vIn;\n${GL_NOISE}\n${GL_CUT}\n${GL_GRAIN}\n` +
       s.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+            // lumps on the lumps, as big as the billow they are on
+            vec3 swell = (vec4(normal, 0.) * viewMatrix).xyz, lean = vec3(0.), in1 = (vFogRay + cameraPosition - vIn.xyz) * vIn.w;
+            in1.y *= 1.7;
+            vec2 lump = grainAt(in1 + vIn.xzx * .013 + vec3(0., -uTime * .006, 0.), swell, .52, lean, 1.7);
+            // seen edge on it is nothing but wisps, so its outline is ragged and never shows the corners of what it is drawn on
+            float rim = dot(swell, -normalize(vFogRay)), wisp = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+            if (rim < .05 + .46 * (1. - lump.x) + (wisp - .5) * .10) discard;
+            swell = normalize(swell - lean + swell * dot(lean, swell));
+            normal = normalize((viewMatrix * vec4(swell, 0.)).xyz);
+            diffuseColor.rgb *= mix(vec3(.74, .70, .86), vec3(1.06), smoothstep(.12, .62, lump.x)) * (.94 + .3 * (lump.y - .5));
+          `,
+        )
         .replace(
           '#include <color_fragment>',
           `

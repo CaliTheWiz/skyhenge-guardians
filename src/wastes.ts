@@ -9,6 +9,7 @@ import { TAU, clamp, fbm, hash2, seeded, smooth } from './config';
 import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
 import { brush, clump, leafMaterial, saguaro } from './flora';
 import { GL_NOISE, GL_SKY, GUST, TIME } from './textures';
+import { grain } from './grain';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Gorge } from './gorge';
@@ -696,7 +697,7 @@ export class Wastes {
   }
   /** A tornado: a funnel inside another, that sways and widens as it goes up into the cloud, and the sand thrown up round its foot. */
   private whirl() {
-    const n = 22,
+    const n = 28,
       pos: number[] = [],
       uv: number[] = [],
       nor: number[] = [],
@@ -719,7 +720,7 @@ export class Wastes {
           }
         }
       };
-    shell(13, 0, t => [5 + 7 * Math.exp(-t * 16) + 46 * t ** 1.7, t * 165 - 4]);
+    shell(16, 0, t => [5 + 7 * Math.exp(-t * 16) + 46 * t ** 1.7, t * 165 - 4]);
     shell(9, 1, t => [3 + 30 * t ** 1.6, t * 165 - 4]);
     shell(4, 2, t => [7 + 26 * t, 17 * t ** 1.5 - 3]);
     const g = new THREE.BufferGeometry();
@@ -732,7 +733,7 @@ export class Wastes {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uTime: TIME },
+        uniforms: { uTime: TIME, uPuff: { value: grain('puff') } },
         vertexShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime;
           void main(){
             vU = uv; vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), ph = at.x * .013 + at.z * .017, h = max(0., position.y);
@@ -742,20 +743,21 @@ export class Wastes {
             vR = abs(dot(vN, vV)) / max(vD, 1e-3);
             gl_Position = projectionMatrix * viewMatrix * w;
           }`,
-        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; ${GL_SKY} ${GL_NOISE}
+        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; uniform sampler2D uPuff; ${GL_SKY}
           void main(){
             float kind = floor(vU.y * .5 + .001), t = vU.y - kind * 2., spin = uTime * (kind > .5 ? .62 : .42) + vS;
-            // noise that meets itself where the funnel's two sides join
-            float u = fract(vU.x + spin + t * 1.4), n = mix(vn(vec2(u * 9., t * 9. - uTime * 1.1)), vn(vec2((u - 1.) * 9., t * 9. - uTime * 1.1)), smoothstep(.8, 1., u));
-            float w = fract(vU.x + spin * 1.7 + t * 2.3), f = mix(vn(vec2(w * 26., t * 22. - uTime * 2.4)), vn(vec2((w - 1.) * 26., t * 22. - uTime * 2.4)), smoothstep(.8, 1., w));
-            float d = n * .62 + f * .38, a = smoothstep(.02, .44, d + .1) * smoothstep(.03, .42, vR);
-            a *= kind > 1.5 ? smoothstep(1., .25, t) * .6 : smoothstep(1., .72, t);
+            // sand drawn out into long threads that wind up it, heaped into thicker rolls. The picture tiles, so it meets itself where the two sides join
+            vec4 roll = texture2D(uPuff, vec2((vU.x + spin * .5 + t * .7) * 2., t * 2.6 - uTime * .16)), thread = texture2D(uPuff, vec2((vU.x + spin + t * 1.9) * 3., t * 1.1 - uTime * .30)), dust = texture2D(uPuff, vec2((vU.x + spin * 1.4 + t * 1.2) * 7., t * 9. - uTime * .9));
+            float d = roll.b * .46 + thread.b * .30 + dust.b * .34, thick = vR + (d - .52) * .85;
+            float a = smoothstep(.10, .52, thick) * (.55 + .45 * smoothstep(.25, .6, d));
+            a *= kind > 1.5 ? smoothstep(1., .15, t + (.5 - dust.b) * .5) * .75 : smoothstep(1., .60, t + (.5 - roll.b) * .35);
             a *= smoothstep(8., 34., vD);
-            vec3 dir = vV / vD, side = normalize(vN);
+            vec3 dir = vV / vD, side = normalize(vN) , round1 = normalize(vec3(-side.z, 0., side.x));
+            side = normalize(side - round1 * (roll.r - .5) * 1.5 - vec3(0., 1., 0.) * (roll.g - .5) * 1.5 - round1 * (dust.r - .5) * .7);
             float sun = dot(side, SUN_DIR) * .5 + .5;
-            vec3 c = mix(vec3(.24, .135, .075), vec3(1.04, .66, .33), clamp(sun * .55 + d * .75 - .28, 0., 1.));
+            vec3 c = mix(vec3(.15, .078, .042), vec3(.92, .56, .27), clamp(sun * .85 + (d - .5) * 1.5 - .24, 0., 1.));
             float haze = 1. - exp(-vD * vD * 1.9e-6);
-            gl_FragColor = vec4(mix(c, sandBase(dir), haze * .9), a * (1. - .35 * haze));
+            gl_FragColor = vec4(mix(c, sandBase(dir), haze * .8), a * (1. - .35 * haze));
           }`,
       }),
       DEVILS.length + this.far.length,

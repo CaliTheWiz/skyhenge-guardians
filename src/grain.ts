@@ -126,8 +126,24 @@ const sand = (): Heights => {
     return 0.2 + up * lerp(0.14, 0.52, smooth(0.3, 0.66, calm(u, v))) * clamp(Math.hypot(x, y) * 1.1, 0, 1) + (grit(u, v) - 0.5) * 0.09 + (bend(v, u) - 0.5) * 0.2;
   };
 };
+/** Heads of cloud: round lumps heaped on round lumps, with narrow folds between them. */
+const puff = (): Heights => {
+  const a = cells(4, 4, 71),
+    b = cells(9, 9, 73),
+    c = cells(20, 20, 79),
+    wx = octaves(5, 3, 709, 0.5, N),
+    wy = octaves(5, 3, 719, 0.5, N),
+    round = (q: { dx: number; dy: number }) => Math.max(0, 1 - (q.dx * q.dx + q.dy * q.dy) * 1.35);
+  return (u, v) => {
+    const x = u + (wx(u, v) - 0.5) * 0.09,
+      y = v + (wy(u, v) - 0.5) * 0.09,
+      h = round(a(x, y)) * 0.5 + round(b(x, y)) * 0.32 + round(c(x, y)) * 0.18;
+    tip.x = tip.y = 0;
+    return 0.06 + h * 0.9;
+  };
+};
 /** `lean` is how steep the steepest slope is that the picture can hold, in heights a pixel. */
-const KINDS = { rock: { of: rock, lean: 6 }, sward: { of: sward, lean: 5 }, sand: { of: sand, lean: 5 } };
+const KINDS = { rock: { of: rock, lean: 6 }, sward: { of: sward, lean: 5 }, sand: { of: sand, lean: 5 }, puff: { of: puff, lean: 9 } };
 export type Grain = keyof typeof KINDS;
 const done: Partial<Record<Grain, THREE.DataTexture>> = {};
 export function grain(kind: Grain): THREE.DataTexture {

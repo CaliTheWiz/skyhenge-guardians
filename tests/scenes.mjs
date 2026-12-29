@@ -32,7 +32,7 @@ const SCENES = {
   under: { run: 'islands', eye: [90, 30, -120], look: [130, 66, -190], fov: 62 },
   clouds: { run: 'islands', eye: [220, 4, 220], look: [420, -30, 330], fov: 62 },
   falls: { run: 'islands', fall: 0, fov: 60 },
-  birds: { run: 'islands', bird: 1, fov: 40 },
+  birds: { run: 'islands', bird: 1, fov: 24 },
   // the desert
   dunes: { s: -300, eye: [-300, 0, 16], look: [-120, 60, 6], fov: 66 },
   sandClose: { s: 480, eye: [480, 10, 3], look: [520, 20, 0], fov: 62 },
@@ -42,6 +42,7 @@ const SCENES = {
   cactus: { s: 640, cactus: 1, fov: 52 },
   boulders: { s: 3000, crag: 1, fov: 52 },
   twister: { s: 760, eye: [740, -10, 12], look: [880, 4, 40], fov: 66 },
+  funnel: { s: 6000, eye: [5985, 20, 16], look: [6070, 0, 46], fov: 66 },
   palms: { s: -560, eye: [-600, 40, 8], look: [-560, 96, 8], fov: 60 },
   cave: { s: 4300, eye: [4290, 0, 24], look: [4360, 0, 20], fov: 66 },
   storm: { s: 8000, eye: [8000, 0, 26], look: [8000, 300, 60], fov: 70 },
@@ -109,12 +110,13 @@ const pose = v => {
     }
     if (v.fall !== undefined) {
       const q = w.falls[v.fall];
-      look = [q.x, (q.top ?? q.y) - 14, q.z];
-      eye = [q.x + (q.x - (q.isl?.x ?? 0)) * 0.7 + 20, look[1] + 6, q.z + 34];
+      const out = [q.x - q.isl.x, q.z - q.isl.z].map(k => k / Math.hypot(q.x - q.isl.x, q.z - q.isl.z));
+      look = [q.x - out[0] * 6, q.isl.base - 3, q.z - out[1] * 6];
+      eye = [q.x + out[0] * 30 - out[1] * 16, q.isl.base + 12, q.z + out[1] * 30 + out[0] * 16];
     }
     if (v.bird) {
-      eye = [0, 30, 60];
-      look = [0, 40, -10];
+      eye = [0, 33, -20];
+      look = [60, 38, -80];
     }
     s.pos.set(...eye);
     game.tick(1 / 60);

@@ -360,6 +360,21 @@ export class Volcano {
         for (let k = 0; k < 2; k++) b.bush(p.x + (rng() - 0.5) * w * 1.8, p.y - w * 0.15, p.z + (rng() - 0.5) * w * 1.8, w * (1 - k * 0.25), tint, rng);
       } else b.cypress(p.x, p.y - 0.4, p.z, 6 + rng() * 6, tint, rng);
     }
+    // tufts along the crest, where the rock would otherwise end in straight lines against the sky
+    const tint = new THREE.Color(),
+      up = new THREE.Vector3(),
+      side = new THREE.Vector3();
+    for (let i = rim - 2; i <= rim + 2; i++)
+      for (let j = 0; j < SIDES; j++) {
+        const [p, q] = [rows[i][j], rows[i][(j + 1) % SIDES]],
+          a = (j / SIDES) * TAU;
+        if (p.y < -10 || flowing(a, p.y) > 0.05 || rng() < 0.3) continue;
+        const t = rng();
+        side.subVectors(q, p).multiplyScalar(0.36 + rng() * 0.2);
+        up.set((rng() - 0.5) * 0.8, 1.1 + rng() * 1.1, (rng() - 0.5) * 0.8);
+        tint.setHex([0x5c7a34, 0x718a3c, 0x46682f, 0x8f9444][(rng() * 4) | 0]);
+        b.card('grass', new THREE.Vector3().lerpVectors(p, q, t).setY(lerp(p.y, q.y, t) - 0.25), up.clone(), side.clone(), _n.set(Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3).normalize(), tint, 0.55);
+      }
     still.leaf.push(isleOf(b.build(), -1));
   }
   /** The ring of great stones on the rim. The six nearest the way in carry the flags, the others runes. */
