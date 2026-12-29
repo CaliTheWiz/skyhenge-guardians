@@ -25,7 +25,7 @@ import type { Chord, Paint } from './yard';
     the hind ones paddle and steer, the tail sways, and the trilithons ride round the crystal on its shell. Charging, it
     pulls its head in under the shell and lays its flippers back, and the stones lean out as their ring spins up. */
 function scarab(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'scute'),
     JADE = 0x38907a,
     DEEP = 0x1c4b4c,
     BONE = 0xd9ceb4,
@@ -364,7 +364,7 @@ function scarab(mats: HullMaterials): Hull {
 
 /* ---------- Manta ---------- */
 function manta(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'ray'),
     NIGHT = 0x4a4078,
     DEEP = 0x2b2450,
     PALE = 0xb9a8e6;

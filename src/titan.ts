@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { TAU, lerp, seeded } from './config';
 import { GL_NOISE, SURFACE, TIME } from './textures';
 import { GeoBatch, M, box, cyl, loft } from './world';
+import { layerOf } from './hulls';
 import { BOW } from './smooth';
 import type { Section } from './types';
 
@@ -34,6 +35,7 @@ const oct = () => new THREE.OctahedronGeometry(1, 0);
 export function carving(seed: number, scale = SURFACE.obsidian.scale) {
   const b = new GeoBatch(seeded(seed), scale);
   b.patina = true;
+  b.hide = layerOf('glass');
   b.round = BOW;
   return b;
 }

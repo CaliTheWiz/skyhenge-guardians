@@ -6,7 +6,7 @@ import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
 import { desertMaterial } from './desert';
 import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, lot, roofed as covered, crestward } from './gorge';
-import { REGAL, patinaMaterial } from './patina';
+import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
@@ -47,7 +47,7 @@ const HUES: readonly (readonly [number, number, number])[] = [
 
 export class Strata {
   readonly rock = this.rockMaterial();
-  readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, REGAL, null, 'mesh');
+  readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, GILDED, null, 'mesh');
   /** The ring that starts the race. */
   spot!: THREE.Group;
   /** The pink stones that can be shot: on the door, and on the teeth of the roof that hang until then. */

@@ -71,7 +71,7 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
 
 /* ---------- Kestrel ---------- */
 function kestrel(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'swift'),
     IVORY = 0xf4e6cb,
     CORAL = 0xe0603f,
     TEAL = 0x1f6f78;
@@ -151,7 +151,7 @@ function kestrel(mats: HullMaterials): Hull {
 
 /* ---------- Manta ---------- */
 function manta(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'dusk'),
     NIGHT = 0x453b70,
     DEEP = 0x29224c,
     PALE = 0x9c8bd0;
@@ -217,7 +217,7 @@ function manta(mats: HullMaterials): Hull {
 
 /* ---------- Orrery ---------- */
 function orrery(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'orbit'),
     PEARL = 0xf0ebe4,
     NAVY = 0x2f3d78;
   y.piece(y.group, b => {

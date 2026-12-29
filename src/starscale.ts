@@ -74,7 +74,7 @@ interface Chain {
 }
 
 export function starscale(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'scale'),
     bones: THREE.Bone[] = [],
     chains: Chain[] = [];
   const bone = (at: THREE.Vector3, q?: THREE.Quaternion) => {
