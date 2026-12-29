@@ -5,13 +5,16 @@
 import { build, openBrowser, serve } from './lib.mjs';
 
 /** Every test, in groups that take about as long as each other. A new one goes into the quickest: the times are printed after each.
-    `layout:upright` is the sizes of `layout` with that word in their name, as all of them take twenty minutes on GitHub. */
+    `layout:2/6` is the second sixth of the sizes in `layout`, which take forty minutes together on GitHub. */
 const GROUPS = [
     ['home'],
     ['saves'],
-    ['layout:upright'],
-    ['layout:sideways'],
-    ['layout:desktop'],
+    ['layout:1/6'],
+    ['layout:2/6'],
+    ['layout:3/6'],
+    ['layout:4/6'],
+    ['layout:5/6'],
+    ['layout:6/6'],
     ['touch', 'water', 'edges'],
     ['lava', 'clouds'],
     ['flight'],
@@ -38,8 +41,8 @@ build();
 const browser = await openBrowser(),
   site = await serve();
 for (const name of names) {
-  const [n, sizes] = name.split(':');
-  if (sizes) process.env.SIZES = sizes;
+  const [n, part] = name.split(':');
+  process.env.PART = part ?? '1/1';
   console.log(name);
   const from = Date.now();
   try {

@@ -2,15 +2,16 @@
    its box or leave the safe area. Plain width-by-height tests miss these. Desktop sizes get the same checks. */
 import { check, controller, openGame, run, shot } from './lib.mjs';
 
-// name, width, height, then safe area: sides, top, bottom. GitHub runs them by the word upright, sideways or desktop in the name
+// name, width, height, then safe area: sides, top, bottom. GitHub deals them out over six machines (`layout:1/6`),
+// so the last six are each paired with one of the first six: keep the slow ones, wide and sideways, apart
 const PHONES = [
     ['se-sideways', 667, 325, 0, 0, 0],
     ['mini-sideways-safari', 812, 326, 50, 0, 21],
     ['15-sideways-safari', 852, 342, 59, 0, 21],
     ['15-sideways-app', 852, 393, 59, 0, 21],
     ['pro-sideways-app', 874, 402, 62, 0, 21],
-    ['max-sideways-safari', 932, 379, 59, 0, 21],
     ['se-upright', 375, 548, 0, 0, 0],
+    ['max-sideways-safari', 932, 379, 59, 0, 21],
     ['15-upright-safari', 393, 660, 0, 0, 0],
     ['15-upright-app', 393, 852, 0, 59, 34],
     ['max-upright-app', 430, 932, 0, 59, 34],
@@ -102,7 +103,8 @@ const audit = (page, size) =>
 
 export default async ({ browser, url }) => {
   // SIZES=upright npm test -- layout looks at some of the sizes only, for a re-run
-  const left = [...PHONES, ...DESKTOPS].filter(([name]) => name.includes(process.env.SIZES ?? '')),
+  const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number),
+    left = [...PHONES, ...DESKTOPS].filter(([name], i) => i % parts === part - 1 && name.includes(process.env.SIZES ?? '')),
     one = async size => {
     const [name, w, h, side, top, bottom] = size,
       phone = PHONES.includes(size),
