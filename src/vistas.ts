@@ -675,8 +675,8 @@ const VIEWS: Record<Vista, string> = {
     // the light between: strongest level with the eye, threaded with what drifts in it
     vec3 between(vec3 rd){
       float h = abs(rd.y - .035), a = atan(rd.x, -rd.z), thread = f3(vec3(a * 9., rd.y * 1.6, 2.)) * .6 + f3(vec3(a * 26., rd.y * 2.4, 5.)) * .4;
-      vec3 c = mix(vec3(2.5, 1.15, 2.7), vec3(.52, .02, .64), smoothstep(.02, .34, h));
-      return mix(c, vec3(.07, .002, .10), smoothstep(.22, .8, h)) * (.45 + 1.1 * smoothstep(.3, .72, thread));
+      vec3 c = mix(vec3(2.5, 1.35, 3.9), vec3(.46, .03, 1.15), smoothstep(.02, .34, h));
+      return mix(c, vec3(.06, .003, .2), smoothstep(.22, .8, h)) * (.45 + 1.1 * smoothstep(.3, .72, thread));
     }
     vec4 view(vec3 ro, vec3 rd){
       float t = march(ro, rd, 170.), far = 300.;
@@ -685,8 +685,8 @@ const VIEWS: Record<Vista, string> = {
         vec3 p = ro + rd * t, q = fold(p), n = facing(p, .02 + t * .001), l = normalize(vec3(0., MID, -46.) - p);
         float o = open(p, n);
         n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
-        vec3 stone = mix(vec3(.030, .018, .040), vec3(.115, .075, .135), f3(p * .8));
-        c = stone * (vec3(4.6, 1.9, 5.) * max(dot(n, l), 0.) * shade(p + n * .1, l, 9.) + vec3(.40, .06, .50) * o);
+        vec3 stone = mix(vec3(.030, .020, .050), vec3(.115, .080, .165), f3(p * .8));
+        c = stone * (vec3(4.6, 1.9, 5.) * max(dot(n, l), 0.) * shade(p + n * .1, l, 9.) + vec3(.40, .08, .85) * o);
         c += vec3(1.5, .35, 1.7) * pow(1. - max(dot(n, -rd), 0.), 3.) * max(dot(n, l) + .4, 0.) * .5;
         // the ground is cracked, and the same light is under it
         if (ground(q) < .06 + t * .001) c += vec3(1.9, .35, 2.2) * smoothstep(.026, .0, abs(vn(p.xz * .42 + 1.5 * vn(p.xz * .23)) - .5)) * exp(-t * .03);

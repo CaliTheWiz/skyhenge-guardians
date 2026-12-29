@@ -32,7 +32,7 @@ export const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: nu
   storm: { rim: [0.1, 0.1, 0.13], edge: [1.75, 1.62, 1.25], grain: 3, mote: 3, out: 17, rise: -5, roam: 0.4, big: 0.12, body: 0.1, tint: [1.55, 1.45, 1.3] },
   wild: { rim: [0.05, 0.2, 0.05], edge: [0.9, 1.9, 0.5], grain: 4, mote: 4, out: 5, rise: -1.3, roam: 2.8, big: 0.4, body: 0.95, tint: [0.42, 0.95, 0.16] },
   star: { rim: [0.05, 0.13, 0.72], edge: [1, 1.5, 3], grain: 5, mote: 5, out: 3.2, rise: 0.4, roam: 0.8, big: 0.42, body: 0, tint: [1.5, 1.75, 2.8] },
-  end: { rim: [0.34, 0.01, 0.4], edge: [2, 0.36, 2.2], grain: 6, mote: 6, out: 2.6, rise: 2.4, roam: 0.3, big: 0.36, body: 0.6, tint: [0.9, 0.1, 1] },
+  end: { rim: [0.3, 0.01, 0.46], edge: [1.75, 0.38, 2.4], grain: 6, mote: 6, out: 2.6, rise: 2.4, roam: 0.3, big: 0.36, body: 0.6, tint: [0.9, 0.1, 1] },
   // the way into the fox's wood, which is no world's. Only its motes are drawn here: see crack.ts
   wood: { rim: [0.2, 0.05, 0.34], edge: [1.5, 0.6, 1.7], grain: 7, mote: 4, out: 9, rise: -1.6, roam: 3, big: 0.42, body: 0.9, tint: [1.5, 0.3, 0.07] },
 };
