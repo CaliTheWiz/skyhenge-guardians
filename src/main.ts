@@ -825,6 +825,7 @@ export class GameManager {
     this.warden = new VoidTitan(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
+    this.warden.dens = this.home.dens;
     this.passage = new Passage(this.scene, this.home.portals.page);
     this.readying = new Readying(this.renderer, this.scene, this.camera);
     this.targets.push(...this.home.gongs);
@@ -2266,7 +2267,7 @@ export class GameManager {
       home.risen();
       this.keeper.relearn();
     }
-    if (!this.opened && this.dawn.r > 300 && s.pos.y > CFG.seaY + 8) {
+    if (!this.opened && this.dawn.r > 300 && !this.warden.fleeing && s.pos.y > CFG.seaY + 8) {
       this.opened = true;
       const at = home.burst(this.progress);
       this.opening = at && { at, t: 0 };

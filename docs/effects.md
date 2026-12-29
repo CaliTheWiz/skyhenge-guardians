@@ -41,6 +41,7 @@
   | Ninetail | Leap | The fox itself, every tail a flame as long again as it is | Jaws of light bigger than your ship shut as it reaches you, or on nothing | `leap`, `nip` |
   | Ninetail | Storm | Its tails close over it like a bud, burst, and then fly round it in a ring with its own pieces inside | Rolls after you | `swirl` |
   | Void Titan | Sweeping beams, falling lances | A tear in the air: void inside, both edges burning, two strands wound round it | Its hands point the beams and call the lances down. A lance breaks the ground where it lands | `beamWarn`, `beamFire` |
+  | Void Titan | Its end | A shell of light, then wide torn streams of the void and splinters of black armour | They hang for a breath and are drawn into the sealed portals, a ring at a time | `shatter`, then `swallow` at each ring |
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |

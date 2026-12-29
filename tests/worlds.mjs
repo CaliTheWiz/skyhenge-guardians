@@ -61,7 +61,7 @@ export default async ({ browser, url }) => {
         const d = game.home.doors.find(q => q.id === 'sandhenge'),
           k = game.skiff,
           look = Math.abs(Math.atan2(k.pos.x - d.x, k.pos.z - d.z) - k.yaw),
-          now = () => [d.sheet.open, d.seal.thorns.visible, d.seal.glow.visible, Math.max(...d.lights.map(p => Math.max(...p.tint.toArray()))) > 1].join(),
+          now = () => [d.sheet.open, d.seal.bonds.crystals.visible, d.seal.glow.visible, Math.max(...d.lights.map(p => Math.max(...p.tint.toArray()))) > 1].join(),
           was = now(),
           said = new Set();
         let at = 0;
@@ -72,11 +72,11 @@ export default async ({ browser, url }) => {
         }
         return { look, was, at, is: now(), said: [...said].join('|') };
       });
-      check(free.look < 0.02 && free.was === 'false,true,false,false' && free.at > 1.5 && free.at < 4 && free.is === 'true,false,true,true', 'coming home you see the next portal burst out of its thorns and light up ' + JSON.stringify(free));
+      check(free.look < 0.02 && free.was === 'false,true,false,false' && free.at > 1.5 && free.at < 4 && free.is === 'true,false,true,true', 'coming home you see the next portal burst out of its irons and light up ' + JSON.stringify(free));
       check(!/open|welcome/i.test(free.said), 'and no message says so: ' + free.said);
       await page.evaluate(() => (game.toTitle(), game.goHome()));
       await run(page, 0.1);
-      check(await page.evaluate(() => (d => d.sheet.open && !d.seal.thorns.visible && d.seal.k === 1)(game.home.doors.find(q => q.id === 'sandhenge'))), 'the next time home it is simply open');
+      check(await page.evaluate(() => (d => d.sheet.open && !d.seal.bonds.crystals.visible && d.seal.k === 1)(game.home.doors.find(q => q.id === 'sandhenge'))), 'the next time home it is simply open');
       check(await page.evaluate(() => game.home.doors.filter(d => d.open).map(d => d.id).join() === 'skyhenge,sandhenge'), 'and only that portal opens beside the first');
       const locked = await page.evaluate(() => ((game.home.aimed = game.home.stands.find(s => s.ship === 'dragonfly')), game.home.aimed.won));
       check(!locked, 'the Spark is still to be won there');

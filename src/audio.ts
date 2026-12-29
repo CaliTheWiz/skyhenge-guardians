@@ -1397,6 +1397,26 @@ export class AudioEngine {
       this.tone('sine', f, f * 0.985, 0.12 + Math.random() * 0.35, 0.03 * vol * (1 - i / 22), { at: 0.02 + (i / 16) ** 1.7 * 1.1 + Math.random() * 0.03, attack: 0.003, wet, pan });
     }
   }
+  /** The Void Titan shatters: a wall of glass going, and then a long breath drawn in as all of it is pulled away. */
+  shatter() {
+    if (!this.ctx) return;
+    this.tone('sine', 96, 24, 1.6, 0.6, { attack: 0.004 });
+    this.hiss('highpass', 6400, 1500, 0.5, 0.42, 0.8, 0.6);
+    for (let i = 0; i < 22; i++) {
+      const f = 900 + Math.random() * 4200;
+      this.tone('triangle', f, f * 0.9, 0.15 + Math.random() * 0.6, 0.05 * (1 - i / 30), { at: (i / 22) ** 2 * 0.9, attack: 0.002, wet: 0.8 });
+    }
+    this.hiss('bandpass', 160, 2400, 3.4, 0.3, 1.6, 0.6, 0, 0.5);
+    this.tone('sawtooth', 44, 176, 3.2, 0.1, { at: 0.6, attack: 1.6, wet: 0.5 });
+  }
+  /** Something of it goes into a sealed ring: swallowed, with a lid coming down on it. */
+  swallow(x: number, z: number, hard: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 210, 46, 0.34, 0.5 * vol * hard, { attack: 0.02, wet, pan });
+    this.hiss('lowpass', 420, 1900, 0.22, 0.24 * vol * hard, 1.4, wet, pan);
+    this.tone('triangle', 640, 590, 0.5, 0.06 * vol * hard, { at: 0.18, attack: 0.003, wet: wet + 0.3, pan });
+  }
   /** The sky gives way. */
   skyBreak(x: number, z: number) {
     if (!this.ctx) return;

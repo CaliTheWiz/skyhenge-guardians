@@ -306,9 +306,9 @@ const living = async ({ browser, url }) => {
   // the portals: which are open and which are sealed can be told by looking at them
   const looks = await page.evaluate(() => {
     game.tick(1 / 60);
-    return game.home.doors.map(d => ({ open: d.open, thorns: !!d.seal.thorns?.visible, glow: d.seal.glow.visible, runes: Math.min(...d.lights.map(p => Math.max(...p.tint.toArray()))) }));
+    return game.home.doors.map(d => ({ open: d.open, held: !!d.seal.bonds?.crystals.visible, glow: d.seal.glow.visible, runes: Math.min(...d.lights.map(p => Math.max(...p.tint.toArray()))) }));
   });
-  check(looks.some(d => d.open) && looks.some(d => !d.open) && looks.every(d => d.thorns === !d.open && d.glow === d.open && (d.open ? d.runes > 1 : d.runes < 0.1)), 'an open portal shines and its runes are lit; a sealed one is grown over with thorns, and every light on it is out ' + JSON.stringify(looks));
+  check(looks.some(d => d.open) && looks.some(d => !d.open) && looks.every(d => d.held === !d.open && d.glow === d.open && (d.open ? d.runes > 1 : d.runes < 0.1)), 'an open portal shines and its runes are lit; a sealed one is in irons and grown over with crystals, and every light on it is out ' + JSON.stringify(looks));
   const door = i => page.evaluate(n => (d => [d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size, Math.atan2(d.nx, d.nz)])(game.home.doors[n]), i);
   for (const i of [2, 3, 4, 5, 6]) {
     await place(page, ...(await door(i)), 60);

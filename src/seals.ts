@@ -1,27 +1,35 @@
 /* SKYHENGE GUARDIANS / seals.ts
    Whether a great ring at home is open, told from across the sky without a word.
-     Seals   the void's thorns, which have grown shut over a ring that is sealed, and the light that pours out round one that is open
-   A sealed ring is black, with everything on it gone out. An open one is the brightest thing on its side of the sky. The sheet
-   between them, plates of black glass or the view of a world, is in portals.ts. */
+     Seals   what the void has done to a ring that is sealed, and the light that pours out round one that is open
+   A sealed ring is held shut by the Void Titan's own irons, the same it put on the Sky Dragon: four cuffs clamped over the stone, and
+   chains from them to a great lock in the middle. Its crystals have grown out of the stone round about, and the void itself has soaked
+   into the ring and smokes off it. An open one has none of that and is the brightest thing on its side of the sky. The sheet between
+   them, a lid of the void or the view of a world, is in portals.ts. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
-import { GATE, TAU, damp, rand, seeded, smooth } from './config';
+import { GATE, TAU, clamp, damp, rand, seeded, smooth } from './config';
 import { REGAL, patinaMaterial } from './patina';
-import { GL_NOISE, TIME } from './textures';
-import { REGALIA, carving } from './titan';
-import { PropBatch } from './world';
+import { PLATE, band, hollow, limb } from './shackles';
+import { GL_NOISE, SURFACE, TIME } from './textures';
+import { GL_VOID, gem, gemMaterial } from './titan';
+import { GeoBatch, M, PropBatch } from './world';
 import type { AudioEngine } from './audio';
 import type { Prop, VFXPool } from './world';
 
 /** How far out the light round an open ring reaches, in ring radii. */
 const REACH = 2.5;
-/** Seconds the thorns shake, with light coming through between them, before they burst. */
+/** Seconds the irons shake, with light coming through behind them, before they burst. */
 const STRAIN = 1.3;
-/** The Titan's own black glass, but with hardly any light left in its cracks: a thorn is there to be dark. */
-const THORN = { ...REGAL, hide: { deep: 1.15, rough: [0.6, 0.18], glow: [0.13, 0.05, 0.36] } } as const;
+/** Seconds the broken irons fly before they are gone. */
+const FLY = 1.7;
+/** Where the cuffs sit, as angles round the ring: clear of the gap in its crown, of its feet, and of the stones in the last one. */
+const CUFFS = [42, 138, 207, 333].map(a => (a * Math.PI) / 180);
+/** How big the lock in the middle is, out to its rim. */
+const LOCK = 4.6;
 export interface Seal {
   readonly spot: THREE.Object3D;
-  readonly thorns: Prop | null;
+  /** What holds it shut, or null for one that is never sealed. */
+  readonly bonds: { readonly all: THREE.Object3D; readonly irons: Prop; readonly crystals: Prop; readonly taint: Prop } | null;
   readonly glow: Prop;
   readonly light: readonly [r: number, g: number, b: number];
   /** How far the light is up. */
@@ -29,22 +37,211 @@ export interface Seal {
   open: boolean;
   /** Seconds until it bursts open, or 0. */
   wait: number;
+  /** Seconds since it burst. */
+  gone: number;
+  /** Something of the void has just gone in: 1, and dying away. */
+  fed: number;
 }
 
-/** One thorn: a crooked splinter of black glass from its root `a` to its point `b`. */
-const thorn = (a: THREE.Vector3, b: THREE.Vector3, wide: number, rng: () => number) => {
-  const long = a.distanceTo(b),
-    g = new THREE.CylinderGeometry(0.02, wide, long, 5, 4).translate(0, long / 2, 0),
-    p = g.attributes.position,
-    lean = (rng() - 0.5) * wide * 1.6,
-    turn = rng() * TAU;
-  for (let i = 0; i < p.count; i++) {
-    const k = p.getY(i) / long,
-      kink = Math.sin(k * Math.PI) * lean + (k > 0.4 && k < 0.6 ? wide * 0.22 : 0);
-    p.setXYZ(i, p.getX(i) + Math.cos(turn) * kink, p.getY(i), p.getZ(i) * 0.72 + Math.sin(turn) * kink);
+/** Every piece of iron on one ring. Each corner knows the middle of its own piece and which way that flies off, so all of it bursts link
+    by link though it is one draw. */
+const irons = () => {
+  const q = seeded(171),
+    b = new GeoBatch(seeded(172), SURFACE.obsidian.scale),
+    { R } = GATE,
+    own: number[] = [],
+    hard = { rough: 0.06, jitter: 0.2 },
+    gilt = { jitter: 0.1, gold: 1 },
+    /** All that `make` adds is one piece, with its middle at `m`. */
+    part = (m: THREE.Vector3, make: () => void, fast = 1) => {
+      const from = b.pos.length / 3;
+      make();
+      const way = new THREE.Vector3(m.x + (q() - 0.5) * 14, m.y + (q() - 0.5) * 14, (q() - 0.35) * 46).setLength((13 + q() * 22) * fast);
+      for (let i = from; i < b.pos.length / 3; i++) own.push(m.x, m.y, m.z, way.x, way.y, way.z);
+    },
+    link = new THREE.TorusGeometry(1, 0.36, 4, 8).scale(0.78, 1.24, 1).rotateX(Math.PI / 2); // lies along z
+  b.patina = true;
+  for (const a of CUFFS) {
+    // round the stone: the band goes about z, so it is turned to go about the way the ring runs there
+    const at = new THREE.Matrix4().makeRotationZ(a).multiply(M(R, 0, 0, Math.PI / 2)),
+      out = (k: number) => new THREE.Vector2(Math.cos(k) * 3.5, Math.sin(k) * 3.9);
+    for (const half of [0, Math.PI])
+      part(new THREE.Vector3(Math.cos(a) * (R + (half ? -3 : 3)), Math.sin(a) * (R + (half ? -3 : 3)), 0), () => {
+        band(b, half - Math.PI / 2 + 0.05, half + Math.PI / 2 - 0.05, 7, out, 0.95, at);
+        for (const k of [-0.95, 0, 0.95]) {
+          if (half && !k) continue; // the chain's eye is there
+          const o = out(half + k),
+            spike = at.clone().multiply(new THREE.Matrix4().makeTranslation(o.x, o.y, 0)).multiply(new THREE.Matrix4().makeRotationZ(half + k - Math.PI / 2));
+          b.add(limb([[0, 0.4, 0], [0, 2.1, 0.2], [0, 4, 0.9]], [1, 0.62, 0.03], 5), spike, PLATE, hard);
+          b.add(limb([[0, 0.9, 0], [0, 1.4, 0.05]], [1.06, 0.98], 5), spike, 0xffffff, gilt);
+        }
+        if (half) b.add(new THREE.TorusGeometry(1.25, 0.42, 5, 9), new THREE.Matrix4().makeRotationZ(a).multiply(M(R - 5.6, 0, 0)), 0xffffff, gilt);
+      });
+    // the chain, hanging a little, from the cuff to the lock
+    const p0 = new THREE.Vector3(Math.cos(a) * (R - 6.4), Math.sin(a) * (R - 6.4), 0),
+      p1 = new THREE.Vector3(Math.cos(a) * (LOCK + 0.7), Math.sin(a) * (LOCK + 0.7) * 0.9, 0),
+      n = 5,
+      step = p0.distanceTo(p1) / n;
+    for (let i = 0; i < n; i++) {
+      const m = p0.clone().lerp(p1, (i + 0.5) / n),
+        sag = (x: number) => -Math.sin(x * Math.PI) * 0.8;
+      m.y += sag((i + 0.5) / n);
+      const d = p1.clone().sub(p0).setLength(step);
+      d.y += sag((i + 1) / n) - sag(i / n);
+      const size = (step * 1.42) / 3.16,
+        turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (i % 2 ? Math.PI / 2 : 0) + 0.3));
+      part(m, () => b.add(link, new THREE.Matrix4().compose(m, turn, new THREE.Vector3(size * 1.7, size * 1.7, size * 1.06)), i % 2 ? 0xffffff : PLATE, i % 2 ? gilt : hard), 1.2);
+    }
   }
-  return g.applyMatrix4(new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()), new THREE.Vector3(1, 1, 1)));
+  // the lock: a heavy ring in the middle of it all, with claws closed over the crystal that it holds
+  for (const half of [0, 1]) {
+    const mid = (half + 0.5) * Math.PI + 0.3;
+    part(new THREE.Vector3(Math.cos(mid) * 3, Math.sin(mid) * 3, 0), () => {
+      band(b, half * Math.PI + 0.33, half * Math.PI + Math.PI + 0.27, 8, k => new THREE.Vector2(Math.cos(k) * (LOCK - 1.5), Math.sin(k) * (LOCK - 1.5)), 1.05);
+      for (let i = 0; i < 4; i++) {
+        const k = half * Math.PI + 0.3 + ((i + 0.5) / 4) * Math.PI,
+          at = new THREE.Matrix4().makeRotationZ(k - Math.PI / 2);
+        for (const f of [-1, 1]) b.add(limb([[0, LOCK - 1.4, f * 1.5], [0, LOCK - 1.9, f * 3], [0, LOCK - 3.5, f * 3.5]], [0.55, 0.42, 0.04], 5), at, 0xffffff, gilt);
+        if (i % 2) b.add(limb([[0, LOCK - 0.2, 0], [0, LOCK + 1.6, 0], [0, LOCK + 3, 0.3]], [0.8, 0.5, 0.03], 5), at, PLATE, hard);
+      }
+    });
+  }
+  const g = carveGeometry(b.build(), 0.2),
+    part_ = new Float32Array(own);
+  const buf = new THREE.InterleavedBuffer(part_, 6);
+  g.setAttribute('aCore', new THREE.InterleavedBufferAttribute(buf, 3, 0));
+  g.setAttribute('aWay', new THREE.InterleavedBufferAttribute(buf, 3, 3));
+  return g;
 };
+/** The irons' own void, and what makes them fly: `aGone` is how many seconds ago they burst. */
+const flying = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+  hollow(sh);
+  sh.vertexShader = 'attribute vec3 aCore, aWay;\nattribute float aGone;\n' + sh.vertexShader.replace(
+    '#include <begin_vertex>',
+    `#include <begin_vertex>
+    if (aGone > 0.) {
+      float s = aGone * 7. + aCore.x, c = cos(s) , n = sin(s);
+      vec3 q = (transformed - aCore) * smoothstep(${FLY.toFixed(1)}, ${(FLY * 0.45).toFixed(2)}, aGone);
+      q.xz = mat2(c, n, -n, c) * q.xz;
+      q.yz = mat2(c, -n, n, c) * q.yz;
+      transformed = aCore + q + aWay * (1. - exp(-aGone * 1.6)) / 1.6 + vec3(0., -9. * aGone * aGone, 0.);
+    }`,
+  );
+};
+/** The crystals on one ring: clusters of them out of the stone on both faces, some leaning in over the hole and some out past the edge so
+    that its very outline is broken, and one in the lock. */
+const crystals = () => {
+  const q = seeded(174),
+    { R } = GATE,
+    kinds = [gem(2.6, 6, 31, 0), gem(3.1, 5, 32, 0), gem(2.2, 6, 33, 2)],
+    b = new GeoBatch(seeded(175)),
+    up = new THREE.Vector3(0, 1, 0),
+    d = new THREE.Vector3(),
+    stand = (a: number, r: number, z: number, out: number, along: number, face: number, size: number, kind: number) => {
+      d.set(Math.cos(a) * out - Math.sin(a) * along, Math.sin(a) * out + Math.cos(a) * along, face).normalize();
+      b.add(kinds[kind], new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z).addScaledVector(d, size * 1.3), new THREE.Quaternion().setFromUnitVectors(up, d), new THREE.Vector3(size, size * (0.9 + q() * 0.5), size)), 0xffffff, { jitter: 0 });
+    };
+  // where each cluster is, clear of the cuffs and the feet
+  for (const deg of [12, 26, 62, 82, 104, 121, 156, 172, 190, 228, 250, 272, 293, 315, 350]) {
+    const a = ((deg + (q() - 0.5) * 5) * Math.PI) / 180,
+      low = Math.sin(a) < -0.7,
+      n = 2 + Math.floor(q() * 2.4);
+    for (let i = 0; i < n; i++) {
+      const face = q() < 0.5 ? -1 : 1,
+        away = !low && i === 0 ? 1.5 : -0.55 - q() * 1.1; // out past it, or in over the hole
+      stand(a + (q() - 0.5) * 0.14, R + (away > 0 ? 1.4 : -1.2), face * (0.4 + q() * 1.6), away, (q() - 0.5) * 1.5, face * (0.25 + q() * 0.75), (i ? 0.62 : 1.05) + q() * 0.7, Math.floor(q() * 3));
+    }
+  }
+  b.add(gem(1.35, 7, 36, 0), M(0, 0, 0, Math.PI / 2, 0, 0.3, 2.1, 1.9, 2.1), 0xffffff, { jitter: 0 });
+  return b.build();
+};
+/** What the void looks like where it has soaked into the stone: a skin over the ring, and smoke off its edge. `aOff` is -1 on the skin, and
+    on the smoke how far out it is. */
+const stain = () => {
+  const { R } = GATE,
+    n = 72,
+    pos: number[] = [],
+    off: number[] = [],
+    index: number[] = [],
+    strip = (at: (a: number, k: number) => [number, number, number], rows: number, of: (k: number) => number) => {
+      const from = pos.length / 3;
+      for (let j = 0; j <= rows; j++)
+        for (let i = 0; i <= n; i++) {
+          pos.push(...at((i / n) * TAU, j / rows));
+          off.push(of(j / rows));
+          if (i < n && j < rows) {
+            const p = from + j * (n + 1) + i;
+            index.push(p, p + 1, p + n + 1, p + n + 1, p + 1, p + n + 2);
+          }
+        }
+    };
+  strip((a, k) => {
+    const r = R + Math.cos(k * TAU) * 3.3;
+    return [Math.cos(a) * r, Math.sin(a) * r, Math.sin(k * TAU) * 3.9];
+  }, 9, () => -1);
+  strip((a, k) => {
+    const r = R * (0.96 + k * 0.82);
+    return [Math.cos(a) * r, Math.sin(a) * r, 0];
+  }, 3, k => k);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aOff', new THREE.Float32BufferAttribute(off, 1));
+  g.setIndex(index);
+  return g;
+};
+const stainMaterial = () =>
+  new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uTime: TIME },
+    vertexShader: /* glsl */ `
+      attribute vec2 aTaint;
+      attribute float aOff;
+      uniform float uTime;
+      varying vec3 vP, vW;
+      varying float vOff;
+      flat varying vec2 vT;
+      void main(){
+        vP = position;
+        vOff = aOff;
+        vT = aTaint;
+        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.);
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${GL_NOISE}
+      ${GL_VOID}
+      uniform float uTime;
+      varying vec3 vP, vW;
+      varying float vOff;
+      flat varying vec2 vT; // how much of it there is, and how hard it has just been fed
+      void main(){
+        float t = uTime, r = length(vP.xy);
+        vec2 d = vP.xy / r;
+        float a, burn;
+        if (vOff < 0.) {
+          // it creeps over the stone in tongues, and never lies quite still
+          float n = fbm(vP.xy * .21 + vP.z * vec2(.13, -.17) + vec2(t * .05, -t * .035)) + .16 * (vn(vP.xy * .9 + vP.z * .7 - t * .22) - .5);
+          float lies = n - (.505 - .10 * vT.y) + (vT.x - 1.) * .6;
+          a = smoothstep(0., .035, lies) * .96;
+          burn = smoothstep(.075, .0, lies);
+        } else {
+          // smoke of it, torn off outward
+          float c = cos(vOff * .9 - t * .07), s = sin(vOff * .9 - t * .07);
+          vec2 q = mat2(c, -s, s, c) * d;
+          float n = fbm(q * 3.6 + vec2(vOff * 1.4 - t * .16, vOff * .9)) + .25 * (vn(q * 13. - vec2(t * .4 - vOff * 3.)) - .5);
+          float lies = n - .40 - (vOff * .52 / (1. + vT.y * .7)) + (vT.x - 1.) * .6;
+          a = smoothstep(0., .10, lies) * .9;
+          burn = smoothstep(.13, .02, lies);
+        }
+        if (a < .01) discard;
+        vec3 c = voidSky(normalize(vW - cameraPosition), vec2(0.), t);
+        c += vec3(.30, .13, 1.05) * burn * (1. + 1.8 * vT.y) + vec3(.16, .08, .5) * vT.y;
+        gl_FragColor = vec4(c, a);
+      }`,
+  });
 
 /** What the light is drawn on: a flat ring in the plane of the stones, and a bell on either side of it for what pours out along the way
     through. `aAlong` is how far down the bell a corner is, or -1 on the flat ring. */
@@ -75,7 +272,9 @@ const shine = () => {
 
 export class Seals {
   private readonly list: Seal[] = [];
-  private readonly thorns: PropBatch;
+  private readonly irons: PropBatch;
+  private readonly crystals: PropBatch;
+  private readonly taints: PropBatch;
   private readonly glows: PropBatch;
   constructor(
     scene: THREE.Scene,
@@ -83,25 +282,11 @@ export class Seals {
     private readonly audio: AudioEngine,
     many: number,
   ) {
-    const b = carving(171),
-      q = seeded(172),
-      { R } = GATE,
-      at = (a: number, r: number, z: number) => new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z);
-    for (const face of [-1, 1]) {
-      // they grow in from the stone, past each other, and leave no way through
-      for (let i = 0; i < 13; i++) {
-        const a = ((i + q() * 0.7) / 13) * TAU + face * 0.12,
-          long = i % 3 ? 0.62 + q() * 0.3 : 1.12 + q() * 0.4;
-        b.add(thorn(at(a, R * 1.02, face * (1 + q() * 1.6)), at(a + (q() - 0.5) * 0.9, R * (1 - long), face * (1.2 + q() * 4.4)), 1.5 + q() * 1.1, q), null, REGALIA.deep, { jitter: 0.3 });
-      }
-      // and out over it, so that its outline is broken as well
-      for (let i = 0; i < 9; i++) {
-        const a = ((i + q() * 0.8) / 9) * TAU + 0.2;
-        if (Math.sin(a) < -0.75) continue; // it stands on the ground there
-        b.add(thorn(at(a, R * 0.92, face * 2.4), at(a + (q() - 0.5) * 0.5, R * (1.25 + q() * 0.28), face * (2.6 + q() * 4)), 1 + q() * 0.8, q), null, REGALIA.deep, { jitter: 0.3 });
-      }
-    }
-    this.thorns = new PropBatch(scene, carveGeometry(b.build(), 0.2), patinaMaterial('obsidian', { envMapIntensity: 1.1 }, THORN, null, 'prop'), many, { shadow: true });
+    const iron = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, flying, 'seal');
+    this.irons = new PropBatch(scene, irons(), iron, many, { shadow: true, data: { aRune: 3, aGone: 1 } });
+    this.irons.mesh.castShadow = false; // the ring throws one already, and this would double what they cost
+    this.crystals = new PropBatch(scene, crystals(), gemMaterial(), many, { tint: true });
+    this.taints = new PropBatch(scene, stain(), stainMaterial(), many, { order: 2, data: { aTaint: 2 } });
     this.glows = new PropBatch(
       scene,
       shine(),
@@ -164,44 +349,76 @@ export class Seals {
       { order: 3, data: { aLight: 4 } },
     );
   }
-  /** `bare`: a ring that is never sealed, so it needs no thorns. */
+  /** `bare`: a ring that is never sealed, so it needs nothing to hold it. */
   hang(spot: THREE.Object3D, light: Seal['light'], bare = false): Seal {
-    const s: Seal = { spot, thorns: bare ? null : this.thorns.add(spot), glow: this.glows.add(spot), light, k: 0, open: bare, wait: 0 };
+    const all = new THREE.Object3D();
+    if (!bare) spot.add(all);
+    const s: Seal = {
+      spot,
+      bonds: bare ? null : { all, irons: this.irons.add(all), crystals: this.crystals.add(all), taint: this.taints.add(spot) },
+      glow: this.glows.add(spot),
+      light,
+      k: 0,
+      open: bare,
+      wait: 0,
+      gone: FLY,
+      fed: 0,
+    };
     this.list.push(s);
     return s;
   }
   /** Open or sealed, and nothing to be seen of how it came to be. */
   set(s: Seal, open: boolean) {
     s.open = open;
-    s.wait = 0;
+    s.wait = s.fed = 0;
+    s.gone = FLY;
     s.k = open ? 1 : 0;
     this.show(s);
   }
-  /** It has just been won: in a moment, once you have had time to look round, the thorns burst off it. */
+  /** It has just been won: in a moment, once you have had time to look round, all that holds it bursts off it. */
   release(s: Seal, after: number) {
     this.set(s, false);
     s.wait = after + STRAIN;
   }
+  /** Some of the void goes back in: the irons are wrenched, and what has soaked into the stone wells up. */
+  feed(s: Seal, hard: number) {
+    s.fed = Math.max(s.fed, hard);
+  }
   private show(s: Seal) {
-    if (s.thorns) s.thorns.visible = !s.open;
+    const b = s.bonds;
+    if (b) {
+      b.irons.visible = !s.open || s.gone < FLY;
+      b.irons.data.aGone[0] = s.open ? s.gone : 0;
+      b.crystals.visible = !s.open;
+      const k = 0.8 + 0.2 * Math.sin(TIME.value * 1.7 + s.spot.position.x) + s.fed * 1.6 + this.strain(s) * 2;
+      b.crystals.tint.setRGB(0.42 * k, 0.24 * k, 1.35 * k);
+      const left = s.open ? clamp(1 - s.gone / 1.1, 0, 1) : 1;
+      b.taint.visible = left > 0;
+      b.taint.data.aTaint[0] = left;
+      b.taint.data.aTaint[1] = Math.min(s.fed + this.strain(s) * 0.6, 1);
+    }
     s.glow.visible = s.k > 0.01;
     s.glow.data.aLight.set([...s.light, s.k]);
   }
-  /** How hard the thorns shake: 0 while nothing is happening, 1 as they burst. */
+  /** How hard the irons shake: 0 while nothing is happening, 1 as they burst. */
   strain(s: Seal) {
     return s.wait > 0 ? smooth(STRAIN, 0, s.wait) : 0;
   }
   update(dt: number) {
     for (const s of this.list) {
+      s.fed = damp(s.fed, 0, 2.6, dt);
+      s.gone = Math.min(FLY, s.gone + dt);
       if (s.wait > 0) {
         const was = s.wait;
         s.wait = Math.max(0, s.wait - dt);
-        const k = this.strain(s),
-          { x, z } = s.spot.position;
-        if (was > STRAIN && s.wait <= STRAIN) this.audio.splinter(x, z);
-        s.thorns?.position.set(rand(-1, 1) * k * 0.35, rand(-1, 1) * k * 0.35, 0);
-        s.thorns?.scale.setScalar(1 + 0.05 * k);
+        if (was > STRAIN && s.wait <= STRAIN) this.audio.splinter(s.spot.position.x, s.spot.position.z);
         if (!s.wait) this.burst(s);
+      }
+      if (s.bonds) {
+        const k = this.strain(s) + s.fed * 0.7,
+          { all } = s.bonds;
+        all.position.set(rand(-1, 1) * k * 0.35, rand(-1, 1) * k * 0.35, 0);
+        all.scale.setScalar(1 + 0.05 * k);
       }
       s.k = damp(s.k, s.open ? 1 : 0, 1.8, dt);
       this.show(s);
@@ -213,11 +430,11 @@ export class Seals {
       size = s.spot.scale.x,
       [r, g, b] = s.light;
     s.open = true;
-    s.thorns?.position.set(0, 0, 0);
-    s.thorns?.scale.setScalar(1);
+    s.gone = 0.001;
     for (let i = 0; i < 90; i++) {
+      // the crystals go to splinters where they stood, round the edge
       const a = rand(TAU),
-        from = GATE.R * Math.sqrt(rand(1)) * size,
+        from = GATE.R * rand(0.72, 1.2) * size,
         nx = Math.sin(s.spot.rotation.y),
         nz = Math.cos(s.spot.rotation.y),
         side = Math.cos(a) * from,
@@ -226,7 +443,7 @@ export class Seals {
         py = y + Math.sin(a) * from,
         pz = z - nx * side,
         away = rand(4, 22);
-      fx.shard(px, py, pz, nx * out + nz * Math.cos(a) * away, Math.sin(a) * away + 9, nz * out - nx * Math.cos(a) * away, rand(1.3, 2.6), rand(0.6, 2) * size, 0.08, 0.06, 0.13);
+      fx.shard(px, py, pz, nx * out + nz * Math.cos(a) * away, Math.sin(a) * away + 9, nz * out - nx * Math.cos(a) * away, rand(1.3, 2.6), rand(0.5, 1.6) * size, 0.32, 0.18, 1);
       if (i % 2) fx.spark(px, py, pz, nx * out * 1.4, rand(-6, 16), nz * out * 1.4, rand(0.7, 1.6), rand(0.3, 0.7), r * 1.6, g * 1.6, b * 1.6, 3, 1);
     }
     fx.flash(x, y, z, 46 * size, 0.5, r, g, b);

@@ -142,6 +142,7 @@ materials and the shapes they share.
   burning hem of the cloak are what keep its outline readable, so check both before dimming either.
 - **It must not look like the Shadow's bomb.** That is a small, true black ball with a bright spinning disc that bends the
   picture. This has stars, never spins, and never bends anything.
+- **Its end is one of a kind**: it breaks into void and splinters that are drawn into the sealed portals. See [From the run to home](home.md#from-the-run-to-home).
 - **Pink means shoot here.** On the Titan only the heart is a big bright pink. Its eyes and mouth are cold white for that
   reason. Closed doors and folded hands mean it can't be hurt; an open chest and open hands mean it can.
 - **Its hands say what comes next:** folded over the heart while it is shielded, pointing along a beam, raised to call lances,
