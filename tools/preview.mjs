@@ -1,0 +1,109 @@
+/* Packs the game into one HTML file, for trying out a branch before it is live: node tools/preview.mjs [out.html] [title]
+   Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { build } from 'vite';
+
+const root = path.resolve(import.meta.dirname, '..'),
+  out = path.resolve(process.argv[2] ?? path.join(root, 'dist/preview.html')),
+  title = process.argv[3] ?? 'Skyhenge Guardians: next build',
+  dir = path.join(root, '.test-build/preview');
+process.chdir(root);
+await build({ mode: 'preview', logLevel: 'error', build: { outDir: dir, rolldownOptions: { output: { codeSplitting: false } } } }); // the desert goes in the same file
+
+const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.endsWith(end))), 'utf8'),
+  PLACES = [
+    ['home', 'Home'],
+    ['canyon', 'Skyhenge from the start'],
+    ['keeper', 'The Sky Dragon'],
+    ['islands', 'The sky islands'],
+    ['warden', 'The Void Titan'],
+    ['sand', 'The desert race'],
+    ['den', 'The Void Scorpion'],
+    ['oasis', 'The freed desert'],
+    ['wood', "The fox's wood"],
+  ],
+  list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
+
+/** Runs ahead of the game: a page inside another may not be allowed to keep anything, so what is saved is held here, and copied out where that is allowed. */
+const before = () => {
+  let real = null;
+  try {
+    real = window.localStorage;
+    real.getItem('x');
+  } catch {
+    real = null;
+  }
+  const KEY = 'skyhenge-preview';
+  class Store {
+    getItem(k) {
+      return Object.hasOwn(this, k) ? this[k] : null;
+    }
+    setItem(k, v) {
+      this[k] = String(v);
+      keep();
+    }
+    removeItem(k) {
+      delete this[k];
+      keep();
+    }
+  }
+  const store = new Store(),
+    keep = () => {
+      try {
+        real?.setItem(KEY, JSON.stringify({ ...store }));
+      } catch {}
+    };
+  Object.defineProperty(store, 'length', { get: () => Object.keys(store).length, enumerable: false });
+  try {
+    Object.assign(store, JSON.parse(real?.getItem(KEY) ?? '{}'));
+  } catch {}
+  if (!store['skyhenge-levels'])
+    Object.assign(store, {
+      'skyhenge-levels': JSON.stringify({ all: true, first: 'interceptor', beaten: ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
+      'skyhenge-story': '1',
+      'skyhenge-slot': '1',
+      'skyhenge-tunnel': '1',
+      'skyhenge-2-tunnel': '1',
+      'skyhenge-3-tunnel': '1',
+    });
+  Object.defineProperty(window, 'localStorage', { configurable: true, get: () => store });
+};
+const after = () => {
+  for (const s of document.querySelectorAll('.toPlace'))
+    s.addEventListener('change', async () => {
+      const g = window.game,
+        at = s.value;
+      s.value = '';
+      s.blur();
+      if (!g || !at) return;
+      if (at === 'home') g.goHome();
+      else if (at === 'wood') g.go('foxwood', { act: 0 });
+      else if (['sand', 'den', 'oasis'].includes(at)) {
+        await g.fetch('sandhenge');
+        g.go('sandhenge', at === 'oasis' ? { free: true } : { again: true, late: at === 'den' });
+      } else {
+        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at };
+        g.start(at !== 'canyon');
+      }
+    });
+};
+
+let html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+const swap = (a, b) => {
+  if (html.split(a).length !== 2) throw new Error(`index.html no longer has exactly one ${a}`);
+  html = html.replace(a, () => b);
+};
+html = html.replace(/<script type="module"[^>]*><\/script>/, '').replace(/<link rel="(manifest|icon|apple-touch-icon|modulepreload|prefetch|stylesheet)"[^>]*>/g, '');
+html = html.replace(/<title>.*?<\/title>/s, () => `<title>${title}</title>`);
+swap('<nav id="menu" aria-label="Main menu">', '<nav id="menu" aria-label="Main menu">' + list);
+swap('<button class="btn main" id="resume">Resume</button>', '<button class="btn main" id="resume">Resume</button>' + list);
+swap('</head>', `<style>${file('.css')}
+.toPlace{font:inherit;font-size:16px;height:44px;min-width:0;max-width:220px;padding:0 10px;border-radius:8px;border:1px solid #ffffff66;background:#1b1230;color:#fff;pointer-events:auto}
+#menu .toPlace{grid-column:1/-1;max-width:none;width:100%}</style></head>`);
+swap('<body>', `<body><script>(${before})()</script>`);
+const end = html.lastIndexOf('</body>');
+html = `${html.slice(0, end)}<script>(${after})()</script><script type="module">${file('.js').replaceAll('</script', '<\\/script')}</script>${html.slice(end)}`;
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, html);
+console.log(`${out}: ${(html.length / 1e6).toFixed(1)} MB`);

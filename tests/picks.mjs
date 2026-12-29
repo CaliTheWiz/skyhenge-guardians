@@ -1,0 +1,104 @@
+/* Which tests there are, how long each takes, and which of them a change needs.
+
+   A change gets the tests of the files it touches while it is worked on. All of them run once more on the whole build before it goes live, so what is missed
+   here is still caught there. When that happens, add the file to the line of the test that caught it. */
+
+/** `s`: seconds on GitHub, which the tests are dealt out by (they are printed after each test). `of`: the files in src/ it is about.
+    `sharp`: it looks at the picture itself, so the game is drawn in full. The others get a small, rough one, which is most of the time saved.
+    `parts`: how many machines it can be dealt out over. */
+export const TESTS = {
+  smoke: { s: 140, sharp: true, of: 'dom menu state score audio' },
+  saves: { s: 320, of: 'saves progress skins leaderboard menu carry runes upgrades score' },
+  home: { s: 400, parts: 3, of: 'home portals vistas seals primer dragonday uprush progress skins crags course dragon rift' },
+  fox: { s: 240, sharp: true, of: 'fox rift stray crack wood ninetail foxwood foxfire shard cuts lands' },
+  forge: { s: 125, of: 'forge upgrades runes progress' },
+  ending: { s: 65, of: 'heavens' },
+  touch: { s: 175, of: 'touch ordnance turntable' },
+  spin: { s: 210, sharp: true, of: 'turntable menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },
+  pad: { s: 95, of: 'pad menu' },
+  tunnel: { s: 270, of: 'cave primer lava' },
+  race: { s: 45, of: 'sand raiders gust gale gorge hoops squall wastes secrets' },
+  sand: { s: 250, of: 'sand gorge raiders hoops gust gale squall secrets wastes flora strata desert hold sting lands' },
+  scorpion: { s: 65, of: 'scorpion sting hold rubble husk sand gorge squall' },
+  wells: { s: 45, of: 'wells oasis pools desert husk flora strata sand gorge' },
+  worlds: { s: 135, of: 'lands passage portals seals sand progress making foxwood' },
+  passage: { s: 140, sharp: true, of: 'passage making readying lands sand strata wastes vistas portals' },
+  flight: { s: 170, of: 'entities helm upgrades' },
+  nose: { s: 110, of: 'entities helm starscale redtail glasswing follow' },
+  plane: { s: 260, of: 'helm touch entities ordnance' },
+  rings: { s: 80, of: 'layout peak volcano vents pickups entities stones' },
+  lava: { s: 90, of: 'lava surge volcano' },
+  water: { s: 25, of: 'water elements springs pools' },
+  clouds: { s: 85, of: 'mist edges' },
+  vents: { s: 220, of: 'vents volcano peak uprush dragon dragonday keeper crags course' },
+  cover: { s: 22, of: 'foes shots layout stones sight' },
+  freed: { s: 45, of: 'keeper uprush dragon dragonfire surge shackles crags course dragonskin' },
+  placing: { s: 10, of: 'layout pickups springs stones leaves peak volcano wood edges' },
+  bombs: { s: 30, of: 'ordnance pickups salvo cuts' },
+  layout: { s: 850, parts: 3, of: 'menu forge touch dom leaderboard' },
+  ghost: { s: 90, of: 'ghost' },
+  offline: { s: 60, sharp: true, of: '' },
+  graphics: { s: 130, sharp: true, of: 'sight post bake patina grain textures edges leaves flora' },
+  edges: { s: 30, sharp: true, of: 'edges mist' },
+  effects: { s: 240, sharp: true, of: 'shots salvo embers fumes dragonfire dragonskin surge foxfire cuts ordnance foes titan heavens squall sting warden keeper' },
+  sounds: { s: 30, of: 'audio engines dragonday' },
+  music: { s: 65, of: 'score tracks instruments audio lands' },
+  pausing: { s: 60, of: 'audio state' },
+  play: { s: 240, of: 'warden titan keeper foes entities layout helm upgrades crags course' },
+};
+
+/** Files that everything goes through, and the tests that between them play every part of the game: menus, flying, a full run, home and the desert. */
+const SHARED = 'main config types world',
+  BROAD = ['smoke', 'layout', 'touch', 'flight', 'play', 'home', 'sand', 'saves'],
+  /** What else can change how the game behaves. */
+  OTHERS = [
+    [/^src\/(style|lettering)\.css$/, ['layout', 'touch', 'smoke']],
+    [/^index\.html$/, ['layout', 'smoke', 'offline', 'saves']],
+    [/^public\//, ['offline']],
+    [/^tests\/pilot\.js$/, ['play', 'ghost']],
+    [/^src\/vite-env\.d\.ts$/, []],
+  ];
+/** Notes, tools for looking at things, and how GitHub is told to run all this: nothing the game is made of. */
+export const NONE = /(^|\/)[^/]+\.md$|^docs\/|^tools\/|^\.github\/|^\.gitignore$|^LICENSE$/;
+
+const words = s => s.split(' ').filter(Boolean),
+  all = () => Object.keys(TESTS);
+
+/** The tests that a list of changed files needs. */
+export const pick = files => {
+  const out = new Set();
+  for (const f of files) {
+    const [, src] = f.match(/^src\/(\w+)\.ts$/) ?? [],
+      [, test] = f.match(/^tests\/(\w+)\.mjs$/) ?? [];
+    if (NONE.test(f)) continue;
+    const other = OTHERS.find(([q]) => q.test(f))?.[1],
+      own = src && all().filter(t => words(TESTS[t].of).includes(src));
+    if (other) other.forEach(t => out.add(t));
+    else if (src && words(SHARED).includes(src)) BROAD.forEach(t => out.add(t));
+    else if (own?.length) own.forEach(t => out.add(t));
+    else if (/^(lib|run|picks)$/.test(test)) return all(); // what every test stands on
+    else if (test) TESTS[test] && out.add(test); // the rest in tests/ takes pictures and checks nothing
+    else return all(); // the tools the game is built with, or something nobody has thought of
+  }
+  return all().filter(t => out.has(t));
+};
+
+/** Files in src/ that no test is about. */
+export const orphans = files => files.filter(f => f.endsWith('.ts') && !f.endsWith('.d.ts')).map(f => f.slice(0, -3)).filter(f => !words(SHARED).includes(f) && !all().some(t => words(TESTS[t].of).includes(f)));
+
+/** Deals tests out over as few machines as get them done about as soon as the longest one allows, and never more than `most`. */
+export const deal = (tests, most = 18) => {
+  const jobs = tests.flatMap(t => {
+      const { s, parts = 1 } = TESTS[t];
+      return Array.from({ length: parts }, (_, i) => ({ name: parts > 1 ? `${t}:${i + 1}/${parts}` : t, s: s / parts }));
+    }).sort((a, b) => b.s - a.s),
+    sum = jobs.reduce((n, j) => n + j.s, 0),
+    n = Math.min(most, Math.max(1, Math.ceil(sum / Math.max(jobs[0]?.s ?? 1, 240)))),
+    piles = Array.from({ length: n }, () => ({ s: 0, names: [] }));
+  for (const j of jobs) {
+    const p = piles.reduce((a, b) => (b.s < a.s ? b : a));
+    p.names.push(j.name);
+    p.s += j.s;
+  }
+  return piles.filter(p => p.names.length).map(p => p.names.join(' '));
+};

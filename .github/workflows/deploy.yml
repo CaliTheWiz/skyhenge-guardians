@@ -16,7 +16,7 @@ concurrency: # one at a time. A run that has begun is never stopped, or a row of
   cancel-in-progress: false
 
 jobs:
-  seen: # have exactly these files passed already, on a pull request or in an earlier run?
+  seen: # have exactly these files passed already, before they were put on main or in an earlier run?
     runs-on: ubuntu-latest
     outputs:
       passed: ${{ steps.look.outputs.passed }}
@@ -26,7 +26,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: | # one that came from somebody else's copy of the repository doesn't count
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$(git rev-parse 'HEAD^{tree}')" \
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$(node tests/run.mjs key)" \
             --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][0] // empty') || run=
           echo "${run:+These files passed in run $run}"
           echo "passed=${run:+true}" >> "$GITHUB_OUTPUT"
