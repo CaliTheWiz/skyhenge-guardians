@@ -171,6 +171,8 @@ const whole = async (browser, url) => {
         return box.getImageData(0, 0, 160, 90).data;
       },
       was = skiff.pos.clone(),
+      aim = rig.aim.clone(),
+      words = new Set(),
       out = {};
     box.canvas.width = 160;
     box.canvas.height = 90;
@@ -190,7 +192,11 @@ const whole = async (browser, url) => {
       let d = 0;
       for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
       out[k] = +(d / (a.length / 4) / 3).toFixed(1);
+      rig.aim.copy(mid).sub(skiff.pos).normalize();
+      words.add(game.homeSign());
     }
+    rig.aim.copy(aim);
+    out.says = [...words].filter(Boolean).join();
     skiff.reveal(true);
     skiff.pos.copy(was);
     const at = (x, y, z) => st.rift.through(was.clone().copy(mid).add({ x, y, z }));
@@ -201,6 +207,7 @@ const whole = async (browser, url) => {
     return out;
   });
   check(['front', 'back', 'left', 'right', 'above'].every(k => seen[k] > 1 && seen[k] < 30) && !seen.far && seen.any && seen.over, 'the rift bends the view from every side, lets you in from any, and is flown over without a touch ' + JSON.stringify(seen));
+  check(!/rift|fox/i.test(seen.says), 'and no line gives it away: "' + seen.says + '"');
   // let out and left alone, it goes back in and the rift closes
   const again = await page.evaluate(() => {
     const st = game.home.stray,

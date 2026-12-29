@@ -5,7 +5,7 @@
 
 - **Nothing points to it from afar.** Over the island furthest back hangs a rift (`src/rift.ts`, `RIFT` in `src/layout.ts`): a ball of air in pieces. It has no
   colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
-  Only close up is there a fox in it, and none outside it. A line says to fly through once you are near and facing it.
+  Only close up is there a fox in it, and none outside it. No line names it or says what to do there: the fox moving in broken air is the hint, and finding out is the point.
   The menu says nothing either: until a save has won the Shard, no page of it shows that ship or its skin, names it or counts it (`known` in `src/menu.ts`).
 - **It is sunk in the grass**, inside the ring of stones. Up in the air over the island it was set off by ships that were only passing. Now you have to come down for it,
   and the fox stands on the ground, leaping out over the arches.
