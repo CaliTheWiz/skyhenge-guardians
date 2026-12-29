@@ -2,12 +2,14 @@
    Every sound is synthesised here. Signal flow:
 
      engine, wind, foley, one-shots ─► master ─┬─► out (mute) ─► slow-motion filter ─► compressor ─► speakers
-     music (own ducking bus) ──────────────────┤
+     music (src/score.ts) ─────────────────────┤
      each also has a send, wet or musicWet ────┴─ by way of the canyon convolver (parallel, never dries out the direct sound)
 
    The two volume sliders set master with wet, and music with musicWet. */
 import { CFG, clamp, rand, smooth, len } from './config';
 import { Engines } from './engines';
+import { Score, heatOf } from './score';
+import type { TrackId } from './tracks';
 import type { ChassisConfig, ChassisId, Throttle, ToneOptions } from './types';
 
 type BombKind = ChassisConfig['bomb'];
@@ -15,24 +17,6 @@ type BombKind = ChassisConfig['bomb'];
 /* =====================================================================
    3. AUDIO ENGINE (everything synthesised, no samples)
    ===================================================================== */
-const BASS_FULL = [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1],
-  BASS_HALF = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0],
-  ARP = [0, 1, 2, 3, 2, 1, 3, 2]; // chord note per step
-const CHORDS = [
-  [146.8, 220, 277.2, 329.6],
-  [123.5, 185, 293.7, 370],
-  [98, 196, 246.9, 370],
-  [110, 220, 277.2, 329.6],
-];
-const ROOTS = [73.42, 61.74, 48.99, 55];
-// D minor turn for the eclipse
-const DREAD = [
-  [146.8, 220, 293.7, 349.2],
-  [116.5, 174.6, 293.7, 349.2],
-  [98, 196, 233.1, 293.7],
-  [110, 220, 277.2, 329.6],
-];
-const DREAD_ROOTS = [73.42, 58.27, 48.99, 55];
 /** A panner where the browser has one, otherwise a plain pass-through. */
 type Panner = StereoPannerNode | GainNode;
 /** What has a volume of its own. */
@@ -41,10 +25,9 @@ const LOUD = { master: 0.8, wet: 0.5, music: 0.72, musicWet: 0.5 };
 export class AudioEngine {
   ctx: AudioContext | null;
   muted: boolean;
-  step: number;
-  nextStep: number;
-  heat: number;
-  dread: boolean;
+  /** The tune this place has, and how lively it is there at the least, 0 to 1. */
+  private tune: TrackId = 'title';
+  private least = 0;
   voices: Map<AudioScheduledSourceNode, AudioParam>;
   ear: { x: number; z: number; yaw: number };
   /** How far up each slider is, 0 to 1. */
@@ -68,30 +51,13 @@ export class AudioEngine {
   simmerF!: BiquadFilterNode;
   fallsP!: Panner;
   music!: GainNode;
-  duck!: GainNode;
-  padLP!: BiquadFilterNode;
-  padG!: GainNode;
-  pad!: [OscillatorNode, number][];
-  bassLP!: BiquadFilterNode;
-  bassV!: GainNode;
-  bassO!: OscillatorNode[];
-  arpLP!: BiquadFilterNode;
-  arpG!: GainNode;
-  arp!: { a: OscillatorNode; b: OscillatorNode; v: GainNode }[];
-  kickO!: OscillatorNode;
-  kickV!: GainNode;
-  hatV!: GainNode;
-  snareV!: GainNode;
+  score!: Score;
 
   private trial: AudioContext | null = null;
 
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.step = 0;
-    this.nextStep = 0;
-    this.heat = 0;
-    this.dread = false;
     this.voices = new Map(); // one-shot source -> its volume
     this.ear = { x: 0, z: 0, yaw: 0 };
   }
@@ -162,7 +128,10 @@ export class AudioEngine {
     wind.start();
     this.foley(c, wind);
 
-    this.score(c, nb);
+    this.music = this.gain(LOUD.music * music * music);
+    this.music.connect(this.out);
+    this.score = new Score(c, this.music, this.musicWet);
+    this.score.want(this.tune);
   }
   /** Canyon impulse: a few hard slaps off opposite walls, each duller than the last, over a diffuse tail. */
   canyon(sec: number) {
@@ -276,133 +245,11 @@ export class AudioEngine {
       d = len(dx, dz) || 1;
     return clamp((dx * Math.cos(e.yaw) - dz * Math.sin(e.yaw)) / d, -1, 1) * 0.8 * smooth(2, 16, d);
   }
-  /** Music voices are built once and only ever re-triggered by parameter automation, so the score allocates nothing while it plays. */
-  score(c: AudioContext, nb: AudioBuffer) {
-    const osc = (type: OscillatorType, f: number, det = 0) => {
-      const o = c.createOscillator();
-      o.type = type;
-      o.frequency.value = f;
-      o.detune.value = det;
-      o.start();
-      return o;
-    };
-    const filt = (type: BiquadFilterType, f: number, q = 0.7) => {
-      const b = c.createBiquadFilter();
-      b.type = type;
-      b.frequency.value = f;
-      b.Q.value = q;
-      return b;
-    };
-    this.music = this.gain(LOUD.music * this.volume.music ** 2);
-    this.music.connect(this.out);
-    this.duck = this.gain(1);
-    this.duck.connect(this.music);
-    // pad: four gliding voices through the adaptive low-pass
-    this.padLP = filt('lowpass', 600, 1.1);
-    this.padG = this.gain(0.055);
-    this.padLP.connect(this.padG).connect(this.duck);
-    this.padG.connect(this.musicWet);
-    this.pad = [];
-    for (let i = 0; i < 4; i++)
-      for (const det of [-6, 6]) {
-        const o = osc('sawtooth', 146, det),
-          g = this.gain(0.25);
-        o.connect(g).connect(this.padLP);
-        this.pad.push([o, i]);
-      }
-    // bassline: saw + square sub
-    this.bassLP = filt('lowpass', 220, 5);
-    this.bassV = this.gain(0);
-    this.bassO = [osc('sawtooth', 73), osc('square', 36.7)];
-    const bs = this.gain(0.5);
-    this.bassO[0].connect(this.bassLP);
-    this.bassO[1].connect(bs).connect(this.bassLP);
-    this.bassLP.connect(this.bassV).connect(this.duck);
-    // arpeggio: three round-robin plucks
-    this.arpLP = filt('lowpass', 900, 3);
-    this.arpG = this.gain(0.5);
-    this.arpLP.connect(this.arpG).connect(this.duck);
-    this.arpG.connect(this.musicWet);
-    this.arp = Array.from({ length: 3 }, () => {
-      const a = osc('triangle', 440),
-        b = osc('sawtooth', 440, 8),
-        bg = this.gain(0.3),
-        v = this.gain(0);
-      a.connect(v);
-      b.connect(bg).connect(v);
-      v.connect(this.arpLP);
-      return { a, b, v };
-    });
-    // percussion: one sine kick, one looping noise source split into gated snare and hat bands
-    this.kickO = osc('sine', 45);
-    this.kickV = this.gain(0);
-    this.kickO.connect(this.kickV).connect(this.music);
-    const n = c.createBufferSource();
-    n.buffer = nb;
-    n.loop = true;
-    n.start();
-    const hp = filt('highpass', 7800),
-      bp = filt('bandpass', 1900, 0.8);
-    this.hatV = this.gain(0);
-    this.snareV = this.gain(0);
-    n.connect(hp).connect(this.hatV).connect(this.music);
-    n.connect(bp).connect(this.snareV).connect(this.music);
-    this.snareV.connect(this.musicWet);
-  }
-  /** Look-ahead sequencer. heat (0..1) follows speed + Flow: it opens the filters and brings layers in one at a time. */
-  sequence(heat: number, live: boolean) {
-    const t = this.now;
-    this.heat += (heat - this.heat) * 0.02;
-    const h = this.heat;
-    this.padLP.frequency.setTargetAtTime(480 + h * h * 3600, t, 0.2);
-    this.bassLP.frequency.setTargetAtTime(170 + h * h * 1500, t, 0.15);
-    this.arpLP.frequency.setTargetAtTime(700 + h * h * 5200, t, 0.15);
-    if (this.nextStep < t - 0.25) this.nextStep = t + 0.04;
-    while (this.nextStep < t + 0.13) {
-      this.playStep(this.step++, this.nextStep, h, live);
-      this.nextStep += 60 / 122 / 4;
-    }
-  }
-  pluck(v: GainNode, at: number, vol: number, hold: number, rel: number) {
-    v.gain.setTargetAtTime(vol, at, 0.004);
-    v.gain.setTargetAtTime(0, at + hold, rel);
-  }
-  playStep(n: number, at: number, h: number, live: boolean) {
-    const CH = this.dread ? DREAD : CHORDS,
-      bar = n >> 4,
-      k = n & 15,
-      ch = CH[(bar >> 1) % CH.length],
-      root = (this.dread ? DREAD_ROOTS : ROOTS)[(bar >> 1) % CH.length];
-    if (n % 32 === 0) for (const [o, i] of this.pad) o.frequency.setTargetAtTime(ch[i], at, 0.16);
-    // layer 1 (always while flying): bass, busier as heat rises
-    const bassHit = h > 0.55 ? BASS_FULL[k] : h > 0.22 ? BASS_HALF[k] : k === 0 || k === 10;
-    if (live && bassHit) {
-      const oct = (k === 6 || k === 14) && h > 0.3 ? 2 : k === 11 ? 1.5 : 1;
-      this.bassO[0].frequency.setValueAtTime(root * oct, at);
-      this.bassO[1].frequency.setValueAtTime((root * oct) / 2, at);
-      this.pluck(this.bassV, at, 0.15 + h * 0.06, 0.07, 0.05);
-    }
-    // layer 2: arpeggio over the chord, eighths then sixteenths
-    if (h > 0.5 || (k % 2 === 0 && (h > 0.12 || k % 8 === 0))) {
-      const i = (h > 0.5 ? n : n >> 1) % 8,
-        f = ch[ARP[i]] * (i > 4 || (h > 0.75 && k % 4 === 3) ? 4 : 2),
-        v = this.arp[n % 3];
-      v.a.frequency.setValueAtTime(f, at);
-      v.b.frequency.setValueAtTime(f, at);
-      this.pluck(v.v, at, (k % 4 ? 0.05 : 0.075) * (0.55 + h * 0.6), 0.035, 0.07 + h * 0.05);
-    }
-    if (!live) return;
-    // layers 3-6: kick, hats, snare, then a sixteenth-note drive
-    if ((h > 0.2 && k % 4 === 0) || (h > 0.72 && k === 14)) {
-      this.kickO.frequency.setValueAtTime(155, at);
-      this.kickO.frequency.exponentialRampToValueAtTime(44, at + 0.11);
-      this.pluck(this.kickV, at, 0.34 + h * 0.16, 0.06, 0.06);
-      this.duck.gain.setTargetAtTime(0.45, at, 0.004);
-      this.duck.gain.setTargetAtTime(1, at + 0.05, 0.09);
-    }
-    if ((h > 0.36 && k % 4 === 2) || (h > 0.62 && k % 2 === 1))
-      this.pluck(this.hatV, at, k % 4 === 2 ? 0.085 : 0.04, 0.006, k % 4 === 2 && h > 0.6 ? 0.05 : 0.016);
-    if ((h > 0.5 && (k === 4 || k === 12)) || (h > 0.8 && k === 15 && bar % 2)) this.pluck(this.snareV, at, 0.24, 0.012, 0.055);
+  /** Which tune belongs here. The boss fights set `least`, so that the drums never drop out of one. */
+  play(tune: TrackId, least = 0) {
+    this.tune = tune;
+    this.least = least;
+    if (this.ctx) this.score.want(tune);
   }
   panner(): Panner {
     return 'createStereoPanner' in this.live ? this.live.createStereoPanner() : this.gain(1);
@@ -439,17 +286,11 @@ export class AudioEngine {
     to(this.musicWet, LOUD.musicWet * music * music);
   }
   private tasted = 0;
-  /** Lets you hear what a slider does while it moves: a bar of the music with its drums, or a ring's chime. */
+  /** Lets you hear what a slider does while it moves: a moment of the music with all its parts, or a ring's chime. */
   taste(bus: Bus) {
     if (!this.ctx || this.now < this.tasted) return;
-    const beat = 60 / 122 / 4;
     if (bus === 'music') {
-      this.nextStep = Math.max(this.nextStep, this.now + 0.04);
-      const n = Math.ceil(this.step / 16) * 16; // from the first beat of a bar
-      for (let i = 0; i < 8; i++) this.playStep(n + i, this.nextStep + i * beat, 0.6, true);
-      this.step = n + 8;
-      this.nextStep += 8 * beat;
-      this.tasted = this.nextStep - 0.08;
+      this.tasted = this.score.taste(1.2) - 0.08;
     } else {
       this.chime(2);
       this.tasted = this.now + 0.45;
@@ -478,7 +319,7 @@ export class AudioEngine {
     this.engines.update(ship, s, fl, alive, live);
     this.windF.frequency.setTargetAtTime(420 + speed01 * 1300 + boost * 900, t, 0.1);
     this.windG.gain.setTargetAtTime(alive * this.engines.wind(ship) * (speed01 * speed01 * 0.07 + boost * 0.07 + drift * 0.05), t, 0.1);
-    this.sequence(live ? clamp(speed01 * 0.42 + fl * 0.78, this.dread ? 0.74 : 0, 1) : 0.04, live); // the boss never lets the drums drop out
+    this.score.update(live ? heatOf(speed01, fl, this.least) : 0.04);
   }
   /** Unplugs a one-shot voice the moment it ends, and remembers it until then so a restart can cut it short. */
   track(src: AudioScheduledSourceNode, out: GainNode, ...chain: AudioNode[]) {
