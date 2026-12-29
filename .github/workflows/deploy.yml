@@ -4,28 +4,39 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      tested:
-        description: These files have already passed the tests, so only put them live
-        type: boolean
-        default: false
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
 
-concurrency:
+concurrency: # one at a time. A run that has begun is never stopped, or a row of merges would keep the game from ever going live. Of those still waiting, only the newest stays
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  seen: # have exactly these files passed already, on a pull request or in an earlier run?
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: | # one that came from somebody else's copy of the repository doesn't count
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$(git rev-parse 'HEAD^{tree}')" \
+            --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][0] // empty') || run=
+          echo "${run:+These files passed in run $run}"
+          echo "passed=${run:+true}" >> "$GITHUB_OUTPUT"
   test:
-    if: ${{ !inputs.tested }}
+    needs: seen
+    if: ${{ !cancelled() && needs.seen.outputs.passed != 'true' }}
     uses: ./.github/workflows/test.yml
   deploy:
-    needs: test
-    if: ${{ !cancelled() && (needs.test.result == 'success' || inputs.tested) }}
+    needs: [seen, test]
+    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.seen.outputs.passed == 'true') }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

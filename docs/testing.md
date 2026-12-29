@@ -21,7 +21,7 @@
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `nose` | The nose tips up the picture when the ship is pointed up and down when it is pointed down, from the first moment to a steady climb, in every ship and both sets of controls, with thumbs, mouse and keys, and a controller |
 | `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
-| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
+| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, no two rings anywhere are bunched together, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall runs out of a pool with room round it, reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `clouds` | Flying through the clouds, down and up, upright, sideways and on a desk: they open round the ship so that it is never hidden, close again, the mist clears by itself, and none of it touches the hull, the speed or a ship that hovers there |
@@ -38,11 +38,14 @@
 | `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, the freed Dragon's voice is low and soft, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `music` | Plays every tune into a recording: none is shrill, silent, or much louder than the rest, and no two sound alike. Every place asks for its own tune, and one that has faded is unplugged. Play the recordings in `shots/music/` |
 | `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
-| `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
+| `play` | A pilot flies a full run in each ship, with keys, with thumbs and with Plane; restarts leave nothing in memory |
 
 - **GitHub runs all of them** on every pull request and again on `main`, where the game only goes live if they pass
   (`.github/workflows/`). It runs the groups in `tests/run.mjs` side by side, so a new test goes into one of those. When one fails, its
   pictures are kept with the run for five days.
+- **Going live**: one run at a time. A run that has begun is never stopped by a newer merge, which waits its turn, and of those waiting only the newest stays. Files that
+  passed on their pull request aren't tested again on `main`: a green run leaves a note named after exactly those files, and `deploy.yml` looks for it. That only fits if
+  nothing else was merged in between, so merge `main` into a branch before its last run. If only the upload failed, start "Deploy to GitHub Pages" again by hand; it skips the tests the same way.
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
 - **Chance is the same in every run**, so a test that fails has met something new. `SEED=5 npm test -- home` starts it from somewhere else: worth a few
@@ -69,6 +72,8 @@
 - The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
   2026-12-27, with the rebuilt canyon, the new Sky Dragon and lava that burns, it finished 10 of 10 runs in 147 to 225
   seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+- On Plane the pilot moves aside from the columns the Titan calls down, 0.4 seconds after their marks appear (`spare` in `tests/pilot.js`). Without that, it lost every
+  fight in the Shadow, whose hull is the thinnest. Classic doesn't need it, because there it is always sliding sideways.
 - Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
   is measured.
 - `node tests/fly.mjs` films a ship flown through one fixed routine, from the game's camera or from beside or above it. How a

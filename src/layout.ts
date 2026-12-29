@@ -95,10 +95,11 @@ export const onLap = ({ first, loop, at }: (typeof LAPS)[number], i: number) => 
 };
 /** From which ring to which there is a way to fly, along a lap. */
 export const legsOf = ({ loop, at }: (typeof LAPS)[number]) => at.slice(loop ? 0 : 1).map((_, i) => [i, i + 1] as const);
-/** Two more rings, each between a pair of islands in the sky with crystals on them. */
+/** Two more rings, each between a pair of islands in the sky: on from a crystal to the highest island, and from there to the bomb charge
+    east of it. The gap west of it has a ring of the climb in it already, and a second one there stood 22 m from that. */
 export const SPANS: readonly (readonly [number, number])[] = [
   [10, 13],
-  [13, 12],
+  [13, 11],
 ];
 /** Pairs of islands with a way to fly between them, which the waterfalls stay out of. */
 export const LINKS: readonly (readonly [number, number])[] = [
