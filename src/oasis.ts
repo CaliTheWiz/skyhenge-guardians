@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / oasis.ts
    The hollow between where you arrive in the desert and the line. While the storm blows there are beds of dry clay in it with dead palms round them, and
-   an old shrine, four stone wings about a lump of the void. Once the desert is free the pools fill again (pools.ts), and it goes green round
-   them, outward from the shrine: one number, `reach`, says how far that has got, and the ground, the palms, the reeds and the lilies all go by it.
+   an old ring of standing stones. Once the desert is free the pools fill again (pools.ts), and it goes green round
+   them, outward from the ruin: one number, `reach`, says how far that has got, and the ground, the palms, the reeds and the lilies all go by it.
    They are small pools with sand between them. An oasis is small, and the sand is what makes it one. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
@@ -12,7 +12,7 @@ import { HULL, LAKE } from './gorge';
 import { ALL, BLOBS, FILL, GL_POOLS, POOLS, about, lay, shore } from './pools';
 import { stack } from './stones';
 import { GUST, TIME } from './textures';
-import { carving, gem, gemMaterial } from './titan';
+import { carving } from './titan';
 import { SWASH } from './water';
 import { GeoBatch, M, box, cyl } from './world';
 import type { PlayerSkiff } from './entities';
@@ -21,10 +21,10 @@ import type { Strata } from './strata';
 import type { VFXPool } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/** How far out from the shrine it can be green in the end, and how long the whole of it takes. */
+/** How far out from the ruin it can be green in the end, and how long the whole of it takes. */
 const WIDE = 190,
   LONG = 6.5;
-/** The pools, in round pieces that run together: along, across and how wide. The big one lies in front of the shrine, the one on the right is under the
+/** The pools, in round pieces that run together: along, across and how wide. The big one lies in front of the ruin, the one on the right is under the
     fall and its stream runs over to the first, and the rest are only small. */
 const WET: readonly (readonly [s: number, a: number, r: number])[] = [
   [-406, 2, 18],
@@ -45,6 +45,9 @@ const WET: readonly (readonly [s: number, a: number, r: number])[] = [
 ];
 /** The rock the water comes from: how far along, how far to the side, how thick and how high over the lake. */
 const HEAD = { s: -448, a: 124, r: 27, up: 47 } as const;
+/** How high each stone of the ruin still is, going round, and which of them carry one across to the next. */
+const TALL = [17.2, 17.2, 6.5, 0, 4, 17.2, 17.2, 9.5, 17.2, 17.2] as const,
+  ACROSS = [0, 5, 8] as const;
 const gold = { gold: 1, jitter: 0.1 };
 
 /** What the lens is right on top of thins out, so that nobody is ever blind among the palms. */
@@ -152,7 +155,7 @@ export const bloom = (hex: readonly number[], size: number) => (b: GeoBatch, p: 
 };
 
 export class Oasis {
-  /** Metres from the shrine that it has gone green, and how high the water has come, 0 to 1. */
+  /** Metres from the ruin that it has gone green, and how high the water has come, 0 to 1. */
   reach = 0;
   /** The storm is over, and it is here. */
   on = false;
@@ -166,8 +169,6 @@ export class Oasis {
   private readonly water: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly fall: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly pour = { value: 0 };
-  /** What the void has shut in between the wings. */
-  readonly cage = new THREE.Group();
   private readonly birds: THREE.InstancedMesh;
   private readonly flown = { value: 0 };
   private fled = 0;
@@ -184,7 +185,7 @@ export class Oasis {
     lay(WET.map(([s, a, r]) => ({ x: g.place(s, a, 0, _p).x, z: _p.z, r })));
     this.grown.value.set(this.mid.x, this.mid.z, 0);
     this.water = this.lake();
-    this.shrine();
+    this.ruin();
     this.fall = this.spring();
     this.palms();
     this.shore();
@@ -344,64 +345,62 @@ export class Oasis {
     return o;
   }
 
-  /* ---------- the shrine ---------- */
-  /** A round floor on steps, and round it four stone wings as a dragonfly holds them. */
-  private shrine() {
+  /* ---------- the ruin ---------- */
+  /** An old ring of standing stones on a round floor, with the basin in the middle that the water comes up in. Some still carry the stones across their
+      tops, some have broken off, and one top has come down. */
+  private ruin() {
     const g = this.g,
       { x, z } = this.mid,
       yaw = g.at(LAKE.s).yaw,
       bed = this.sand(LAKE.s, 0),
       up = this.y + 1.6,
       b = carving(1303),
-      at = M(x, 0, z, 0, yaw);
+      q = seeded(1304),
+      at = M(x, 0, z, 0, yaw),
+      R = 13.4,
+      n = TALL.length,
+      on = (i: number, y: number, r = R, tip = 0) => at.clone().multiply(M(Math.sin((i / n) * TAU) * r, up + y, Math.cos((i / n) * TAU) * r, 0, (i / n) * TAU, 0)).multiply(M(0, 0, 0, 0, 0, tip));
     b.round = 0;
     for (let i = 0; i < 5; i++) b.add(cyl(13 + i * 2.2, 13.6 + i * 2.2, (up - bed) / 5 + 2.4, 28), at.clone().multiply(M(0, up - (i * (up - bed)) / 5 - (up - bed) / 10, 0, 0, i * 0.1)), i % 2 ? 0xc49d6c : 0xd9bd8e, { rough: 0.25, jitter: 0.12 });
-    b.add(new THREE.TorusGeometry(11.6, 0.4, 5, 48).rotateX(Math.PI / 2), at.clone().multiply(M(0, up + 0.1)), 0xffffff, gold);
-    for (const [k, n] of [[-1, 0], [1, 0], [-1, 1], [1, 1]] as const) {
-      // each a long leaf of stone with a gold vein down it and another round its edge, leaning out
-      const foot = at.clone().multiply(M(k * (n ? 10 : 9), up - 1, n ? 7.5 : -5.5, n ? 0.16 : -0.16, k * (n ? -0.5 : 0.42), -k * (n ? 0.62 : 0.44))),
-        long = n ? 25 : 32;
-      b.add(box(5.4, 5, 4.4), foot.clone().multiply(M(0, 1.4)), 0xc49d6c, { rough: 0.3 });
-      b.add(box(6, 0.9, 5), foot.clone().multiply(M(0, 4)), 0xffffff, gold);
-      for (let i = 0; i < 6; i++) {
-        const t0 = i / 6,
-          t1 = (i + 1) / 6,
-          w = (t: number) => 1.5 + 2.6 * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.86)) ** 0.8,
-          y = 4 + (long * (t0 + t1)) / 2,
-          half = (w(t0) + w(t1)) / 2;
-        if (n && k > 0 && i === 5) continue; // the tip of one has gone
-        b.add(box(half * 2, long / 6 - 0.16, 1.5 - t0 * 0.6), foot.clone().multiply(M(k * 1.2 * t0 * t0 * 3, y, 0)), i % 2 ? 0xcfae7c : 0xdcc294, { rough: 0.22, jitter: 0.12 });
-        b.add(box(0.34, long / 6, 1.9 - t0 * 0.6), foot.clone().multiply(M(k * 1.2 * t0 * t0 * 3, y, 0)), 0xffffff, gold);
-        for (const e of [-1, 1]) b.add(box(0.4, long / 6, 1.7 - t0 * 0.6), foot.clone().multiply(M(k * 1.2 * t0 * t0 * 3 + e * half, y, 0, 0, 0, -e * Math.atan((w(t1) - w(t0)) / (long / 6)))), 0xffffff, gold);
+    // the basin
+    b.add(new THREE.TorusGeometry(5.4, 0.95, 6, 28).rotateX(Math.PI / 2), at.clone().multiply(M(0, up + 0.5)), 0xd9bd8e, { rough: 0.2 });
+    b.add(new THREE.TorusGeometry(5.4, 0.3, 5, 40).rotateX(Math.PI / 2), at.clone().multiply(M(0, up + 1.45)), 0xffffff, gold);
+    TALL.forEach((h, i) => {
+      if (!h) return;
+      const lean = (q() - 0.5) * 0.05,
+        w = 4 + q() * 0.7,
+        parts = Math.max(1, Math.round(h / 5));
+      b.add(box(w + 1.5, 1.5, 4.6), on(i, 0.6), 0xc49d6c, { rough: 0.3 });
+      for (let j = 0; j < parts; j++) {
+        const t = j / parts;
+        b.add(box(w - t * 0.7 + (q() - 0.5) * 0.3, h / parts - 0.12, 3.2 - t * 0.4), on(i, 1.3 + (h * (j + 0.5)) / parts, R, lean), j % 2 ? 0xcfae7c : 0xdcc294, { rough: h > 15 ? 0.22 : 0.34, jitter: 0.12 });
       }
-      // what a ship runs into is the lower part of it, as a few round posts one over the other
-      for (const y of [3, 11, 19]) {
-        const p = V(0, y, 0).applyMatrix4(foot);
-        g.rock({ x: p.x, z: p.z, r: 2.5, top: p.y + 5 });
+      b.add(box(w + 0.35, 0.6, 3.5), on(i, 3.4, R, lean), 0xffffff, gold);
+      if (h > 15) b.add(box(w + 0.1, 0.5, 3.3), on(i, h - 0.6, R, lean), 0xffffff, gold);
+      const p = V(0, 0, 0).applyMatrix4(on(i, 0));
+      g.rock({ x: p.x, z: p.z, r: 2.5, top: up + h + 1 });
+    });
+    const reach = 2 * R * Math.sin(Math.PI / n) + 4.6;
+    for (const i of ACROSS) {
+      b.add(box(reach, 2.9, 4), on(i + 0.5, 18.7, R * Math.cos(Math.PI / n)), 0xd6b888, { rough: 0.24, jitter: 0.1 });
+      b.add(box(reach + 0.3, 0.45, 4.3), on(i + 0.5, 19.4, R * Math.cos(Math.PI / n)), 0xffffff, gold);
+      for (const k of [0.2, 0.5, 0.8]) {
+        const p = V(0, 0, 0).applyMatrix4(on(i + k, 0));
+        g.rock({ x: p.x, z: p.z, r: 1.6, top: up + 20.6 }); // too narrow between them for any ship
       }
     }
+    // the one that came down, broken in two against the steps
+    for (const [k, a, r, tip] of [[0, 0.5, 18.2, 0.3], [1, -0.9, 22.4, 0.12]] as const)
+      b.add(box(k ? 4.6 : 6.6, 2.9, 4), at.clone().multiply(M(Math.sin((3.6 / n) * TAU + k * 0.12) * r, up - 0.4 - k * 1.5, Math.cos((3.6 / n) * TAU + k * 0.12) * r, 0, a, tip)), 0xc9a878, { rough: 0.34 });
     g.rock({ x, z, r: 17, top: up });
     const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), this.st.stone);
     m.castShadow = m.receiveShadow = true;
     this.add(m);
-    // the void has it shut in: dark crystal grown up from the floor between the wings
-    const q = seeded(1304),
-      dark = gemMaterial();
-    (dark.uniforms.uTint.value as THREE.Color).setRGB(0.34, 0.22, 0.95);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU + q() * 0.4,
-        r = i ? 5.4 + q() * 2.4 : 0,
-        size = i ? 1.7 + q() * 1.3 : 3.6,
-        o = new THREE.Mesh(gem(3.4 + q(), 6, 900 + i, 2), dark);
-      o.scale.setScalar(size);
-      o.position.set(Math.cos(a) * r, size * 2.4, Math.sin(a) * r);
-      o.rotation.set(-Math.sin(a) * 0.35 * Math.min(1, r), q() * 6, Math.cos(a) * 0.35 * Math.min(1, r), 'YXZ');
-      o.rotation.set(Math.sin(a) * (r ? 0.4 : 0), 0, -Math.cos(a) * (r ? 0.4 : 0));
-      this.cage.add(o);
-    }
-    this.cage.position.set(x, up, z);
-    this.add(this.group(this.cage));
+    this.basin.position.set(x, up + 1.1, z);
+    this.add(this.basin);
   }
+  /** What stands in the basin once it is running again. */
+  private readonly basin = new THREE.Mesh(new THREE.CircleGeometry(4.9, 28).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1c86a8, roughness: 0.08, metalness: 0, envMapIntensity: 1.3 }));
 
   /* ---------- what grows ---------- */
   /** Bare trunks round the dry lake, which get their crowns back. */
@@ -417,7 +416,7 @@ export class Oasis {
       const p = about(q, 24),
         d = shore(p.x, p.z),
         [at, a] = this.where(p);
-      // by the water, in groups, clear of the way to the line, of the shrine and of the rock
+      // by the water, in groups, clear of the way to the line, of the ruin and of the rock
       if (d < 1.6 || d > 5 + 17 * q() ** 1.6 || Math.abs(a) < 19 || Math.hypot(p.x - this.mid.x, p.z - this.mid.z) < 32 || Math.hypot(at - HEAD.s, a - HEAD.a) < 36) continue;
       if (Math.sin(at * 0.07) + Math.sin(a * 0.09 + at * 0.013) < -0.5 || done.some(o => (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 24)) continue;
       const y = this.sand(at, a),
@@ -526,17 +525,17 @@ export class Oasis {
   set(on: boolean) {
     this.on = on;
     this.reach = on ? WIDE : 0;
-    this.cage.visible = !on;
     this.lay();
   }
-  /** The void lets go of it, and it begins to grow. */
+  /** The water breaks through the floor of the ruin again, and it begins to grow. */
   wake() {
     this.on = true;
     this.reach = 0.01;
-    this.cage.visible = false;
-    const { x, y, z } = this.cage.position;
-    for (let i = 0; i < 90; i++) this.fx.shard(x + rand(-6, 6), y + rand(2, 18), z + rand(-6, 6), rand(-34, 34), rand(4, 44), rand(-34, 34), rand(1, 2.4), rand(0.6, 2.2), 0.5, 0.36, 1.3);
-    this.fx.shock(x, y + 6, z, 90, 1.5, 2.6, 2, 1);
+    const { x, z } = this.mid,
+      y = this.y + 3;
+    for (let i = 0; i < 40; i++) this.fx.shard(x + rand(-4, 4), y, z + rand(-4, 4), rand(-22, 22), rand(12, 44), rand(-22, 22), rand(1, 2.2), rand(0.4, 1.4), 0.66, 0.52, 0.36);
+    for (let i = 0; i < 110; i++) this.fx.puff(x + rand(-4, 4), y + rand(0, 4), z + rand(-4, 4), rand(-10, 10), rand(14, 66), rand(-10, 10), rand(0.9, 2.2), rand(1.4, 4), 0.9, 0.97, 1);
+    this.fx.shock(x, y, z, 90, 1.5, 1.6, 2.2, 2.4);
   }
   private lay() {
     const k = clamp(this.reach / WIDE, 0, 1),
@@ -545,6 +544,7 @@ export class Oasis {
     GROWN.value.set(this.mid.x, this.mid.z, this.on ? this.reach * 1.1 : 0);
     FILL.value = this.on ? up : 0;
     this.water.visible = this.on;
+    this.basin.visible = this.on;
     this.fall.visible = this.on;
     this.pour.value = smooth(0, 0.22, k);
     for (const o of this.green) o.visible = this.on;

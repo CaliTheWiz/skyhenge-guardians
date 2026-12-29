@@ -49,9 +49,7 @@ import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
-import { Darner } from './darner';
 import { Gatekeeper } from './keeper';
-import type { Air } from './darner';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
@@ -500,7 +498,6 @@ export class GameManager {
   foes: FoePack;
   keeper: Gatekeeper;
   /** Sandhenge's own, once it is free. */
-  darner: Darner;
   stage: Stage = 'canyon';
   /** Set at every crystal, at each boss and when the clouds open: losing or leaving after that lets you carry on from there. */
   checkpoint: RunSave | null = null;
@@ -790,7 +787,6 @@ export class GameManager {
       }
     };
     this.keeper = new Gatekeeper(this.scene, this.world, this.fx, this.audio, this.drones);
-    this.darner = new Darner(this.scene, this.fx, this.audio);
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
@@ -1913,7 +1909,6 @@ export class GameManager {
     this.home.close();
     this.land?.end();
     this.land = null;
-    this.darner.sleep();
     this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
@@ -2142,7 +2137,6 @@ export class GameManager {
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     if (!this.keeper.settled) this.keeper.settle();
     this.keeper.rouse();
-    if (this.progress.done('sandhenge')) this.darner.live(this.home.ring('sandhenge'), !!out && this.level === 'sandhenge');
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2247,16 +2241,10 @@ export class GameManager {
   }
   /** Seconds until the sentinel you can practise on is back. */
   private sparT = 0;
-  /** The dragonfly beside you at home: out over the clouds there is nothing in its way but the islands. */
-  private readonly homeAir: Air = {
-    ahead: (k, on, side, up, out) => out.set(k.pos.x - Math.sin(k.yaw) * on + Math.cos(k.yaw) * side, k.pos.y + up, k.pos.z - Math.cos(k.yaw) * on - Math.sin(k.yaw) * side),
-    room: p => void (p.y = Math.max(p.y, this.world.ground(p.x, p.z, p.y + 8) + 6)),
-  };
   /** Everything that only happens at home. */
   private atHome(dt: number) {
     const s = this.skiff;
     this.home.update(dt, s.pos);
-    this.darner.update(dt, s, this.homeAir);
     // one sentinel patrols the back island on the left, over the gongs, to practise sending shots back at
     const d = this.drones.list.find(q => q.home === SPAR);
     if (d && !d.alive && (this.sparT -= dt) <= 0) {

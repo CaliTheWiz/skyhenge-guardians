@@ -2,7 +2,7 @@
    Five old wells out in the free desert, each shut in its own way: pinned by a crystal, under a drift, screwed down, capped, and in the great
    hall under a hanging stone. What opens one is always something a ship does anyway: shooting, flying low and fast, circling, a bomb.
    White birds go round over the ones under the sky, because they can smell the water. An open well stays open for good. Water stands up out of
-   it, a patch of green grows round it, and one more jet plays round the shrine at the oasis, so that is where one sees how many are left. */
+   it, a patch of green grows round it, and one more jet plays round the ruin at the oasis, so that is where one sees how many are left. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { carveGeometry } from './bake';
@@ -106,7 +106,7 @@ export class Wells {
   readonly list: Well[] = [];
   readonly marks: SandMark[] = [];
   private on = false;
-  /** One jet round the shrine for each that is open, and how high it plays. */
+  /** One jet round the ruin for each that is open, and how high it plays. */
   private readonly jets: { o: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; k: number }[] = [];
   private readonly birds: THREE.InstancedMesh;
   private readonly flap = { value: 0 };
@@ -124,7 +124,7 @@ export class Wells {
     private readonly st: Strata,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    shrine: { readonly mid: THREE.Vector3; readonly y: number },
+    ruin: { readonly mid: THREE.Vector3; readonly y: number },
   ) {
     const [bark, frond] = palmMaterials(),
       palm = datePalm(seeded(9)),
@@ -136,7 +136,7 @@ export class Wells {
         t = g.at(LAKE.s).yaw + ((i + 0.5) / WELLS) * TAU,
         hold = new THREE.Group();
       o.scale.set(0.62, 0.62, 0.62);
-      o.position.set(shrine.mid.x + Math.cos(t) * 18.5, shrine.y, shrine.mid.z + Math.sin(t) * 18.5);
+      o.position.set(ruin.mid.x + Math.cos(t) * 18.5, ruin.y, ruin.mid.z + Math.sin(t) * 18.5);
       o.renderOrder = 3;
       hold.add(o);
       st.add(hold, LAKE.s0, LAKE.s1);
@@ -418,16 +418,6 @@ export class Wells {
   }
   get count() {
     return this.list.reduce((n, w) => n + +w.open, 0);
-  }
-  /** The nearest one still shut that is not too far off, for the dragonfly to show the way to. */
-  next(p: THREE.Vector3) {
-    let best: Well | null = null,
-      near = 520;
-    for (const w of this.list) {
-      const d = w.at.distanceTo(p);
-      if (!w.open && w.fell < 0 && d < near) [best, near] = [w, d];
-    }
-    return best?.at ?? null;
   }
   private play(j: Wells['jets'][number]) {
     j.o.visible = j.k > 0.01;

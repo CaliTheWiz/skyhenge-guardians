@@ -1,5 +1,5 @@
-/* The free desert: that nothing in it hurts, that water and the dragonfly are there and no message is, that each of the old wells opens the way it should
-   and no other, that what is open is kept in the save and seen at the oasis, that the dragonfly leads to one that is shut, and that the ring and the
+/* The free desert: that nothing in it hurts, that there is water and no message, that each of the old wells opens the way it should
+   and no other, that what is open is kept in the save and seen at the oasis, that the ring and the
    claws lead back to the race and to the scorpion. */
 import { check, openGame } from './lib.mjs';
 
@@ -66,9 +66,9 @@ export default async ({ browser, url }) => {
     go(240);
     const k = game.skiff,
       hull = k.hull;
-    return { state: S.state, wet: S.oasis.on && S.oasis.water.visible, fly: game.darner.mode, marks: S.raiders.marks.some(m => m.alive) || S.hold.marks.some(m => m.alive), said: [...said], sign: S.sign(), hull, bow: S.wells.bow.visible };
+    return { state: S.state, wet: S.oasis.on && S.oasis.water.visible, marks: S.raiders.marks.some(m => m.alive) || S.hold.marks.some(m => m.alive), said: [...said], sign: S.sign(), hull, bow: S.wells.bow.visible };
   });
-  check(free.state === 'free' && free.wet && free.fly === 'with' && !free.marks, 'the free desert has water and the dragonfly in it, and no enemies');
+  check(free.state === 'free' && free.wet && !free.marks, 'the free desert has water in it, and no enemies');
   check(!free.said.length && !free.sign, `nothing is written over it (${[...free.said, free.sign].join() || 'no words'})`);
 
   // the crystal
@@ -164,27 +164,16 @@ export default async ({ browser, url }) => {
     go(3);
     return { jets: S.wells.jets.filter(j => j.k > 0.8).length, bow: S.wells.bow.visible, green: S.wells.list.every(w => w.reach.value.z > 30), boost: k.boost / k.st.cell, kept: JSON.parse(localStorage.getItem('skyhenge-levels')).wells };
   });
-  check(all.jets === 5 && all.bow && all.green, `with all five open there are ${all.jets} jets round the shrine and a rainbow, and it is green round each`);
+  check(all.jets === 5 && all.bow && all.green, `with all five open there are ${all.jets} jets round the ruin and a rainbow, and it is green round each`);
   check(all.boost > 0.9, 'flying through the water fills the boost');
   check(all.kept?.length === 5, `the save keeps them (${all.kept})`);
 
   // again, from the save
   await page.reload();
   await page.waitForFunction(() => document.body.classList.contains('ready') && window.game);
-  await page.evaluate(() => game.fetchDesert());
+  await page.evaluate(() => game.fetch('sandhenge'));
   await tools();
   check((await wells()) === '11111', 'they are all open after the page is opened again');
-  const lure = await page.evaluate(() => {
-    const none = S.air.lure(game.skiff);
-    game.progress.won = { ...game.progress.won, wells: [1, 2, 3, 4] };
-    game.goSand(false, false, true);
-    const at = S.air.lure(game.skiff),
-      d = game.darner,
-      far = at.distanceTo(d.pos);
-    go(300);
-    return { none, first: at === S.wells.list[0].at, far, now: at.distanceTo(d.pos) };
-  });
-  check(lure.none === null && lure.first && lure.now < 40, `the dragonfly goes to one that is shut (${lure.far.toFixed(0)} m away, then ${lure.now.toFixed(0)}), and to nothing once all are open`);
 
   // the ways back
   const back = await page.evaluate(() => {

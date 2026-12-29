@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { BOSS, CFG, LOOK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { getEl } from './dom';
-import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL, roofed } from './gorge';
+import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL } from './gorge';
 import { Gale } from './gale';
 import { Squall } from './squall';
 import { Hold } from './hold';
@@ -27,7 +27,6 @@ import { WHIRL, Wastes } from './wastes';
 import type { AudioEngine } from './audio';
 import type { Account, Entry, Land, Outro } from './lands';
 import type { GameManager } from './main';
-import type { Air } from './darner';
 import type { PlayerSkiff } from './entities';
 import type { Dart, Drop } from './gorge';
 import type { Hoop } from './hoops';
@@ -218,7 +217,6 @@ export class Sandhenge implements Land {
     document.body.classList.add('home'); // there is no clock
     this.world.seal(false, true);
     this.begin(game.skiff, again, late, free, game.progress.wells);
-    if (free) game.darner.join(game.skiff, this.air);
     game.bay.pickups.strew(this.loot);
     game.skiff.whole = true;
     return -0.02; // level, so that a thumb on the left stick alone stays off the sand
@@ -291,7 +289,6 @@ export class Sandhenge implements Land {
     const { game } = this;
     game.progress.openWell(i);
     game.pay(all ? PAY.wells : PAY.well, at);
-    game.darner.cheer(at, all);
     if (all) this.audio.fanfare();
   }
 
@@ -484,7 +481,6 @@ export class Sandhenge implements Land {
     if (!this.on) return;
     const { game, gorge } = this;
     this.move(dt, game);
-    game.darner.update(dt, game.skiff, this.air);
     if (!gorge.nod) return;
     game.rig.pitch = game.inp.pitch = clamp(game.rig.pitch + gorge.nod, LOOK.down, LOOK.up);
     gorge.nod = 0;
@@ -666,8 +662,7 @@ export class Sandhenge implements Land {
       if ((this.hush -= dt) <= 0) {
         this.oasis.wake();
         this.wastes.calm = true;
-        game.darner.burst(this.oasis.cage.position, game.skiff);
-        this.audio.chirr(this.oasis.cage.position.x, this.oasis.cage.position.z);
+        this.audio.vent(this.oasis.mid.x, this.oasis.mid.z);
         this.audio.surge(7);
         this.audio.crumble();
         game.rig.shake(0.5);
@@ -692,24 +687,6 @@ export class Sandhenge implements Land {
   }
   /** What the line at the top says in the free desert: about the ring or the claws, close to them. */
   private near = '';
-  /** What the dragonfly needs to know to keep by you out here. */
-  readonly air: Air = {
-    ahead: (k, on, side, up, out) => {
-      const g = this.gorge,
-        c = g.lane.at(g.along),
-        dir = Math.cos(k.yaw - c.yaw);
-      // over the flats it goes by where the ship points, and between walls by the way they run
-      if (g.lane === g.main && !roofed(g.s) && c.run > c.h) return out.set(k.pos.x - Math.sin(k.yaw) * on + Math.cos(k.yaw) * side, k.pos.y + up, k.pos.z - Math.cos(k.yaw) * on - Math.sin(k.yaw) * side);
-      const s = g.along + on * (dir < 0 ? -1 : 1),
-        q = g.lane.at(s),
-        w = Math.max(3, q.w - 9);
-      return g.lane.place(s, clamp(g.a + side * (dir < 0 ? -1 : 1), -w, w), Math.min(g.b + up, q.h - 9), out);
-    },
-    room: p => {
-      p.y = Math.min(Math.max(p.y, this.world.ground(p.x, p.z, p.y) + 6), Math.max(this.world.roof(p.x, p.z, p.y) - 7, this.world.ground(p.x, p.z, p.y) + 4));
-    },
-    lure: k => this.wells.next(k.pos),
-  };
   /** Out of the free desert into the race, through the ring on the line and without a break: a new run, with the ship and the view left as they are. */
   private lineUp() {
     const { game } = this,

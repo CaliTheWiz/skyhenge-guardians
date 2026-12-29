@@ -1338,13 +1338,6 @@ export class AudioEngine {
   rustle() {
     if (this.ctx) this.hiss('bandpass', 3800, 1500, 0.28, 0.2, 0.7);
   }
-  /** The dragonfly's wings as it sets off: a dry purr that climbs, and one clear note on top of it. */
-  chirr(x: number, z: number) {
-    if (!this.ctx) return;
-    const { pan, vol, wet } = this.place(x, z);
-    for (let i = 0; i < 9; i++) this.hiss('bandpass', 1500 + i * 210, 2300 + i * 240, 0.045, 0.085 * vol * (1 - Math.abs(i - 4) * 0.12), 3, wet, pan, i * 0.034);
-    this.tone('sine', 988, 1319, 0.34, 0.05 * vol, { attack: 0.03, at: 0.08, wet, pan });
-  }
   /** A fox, once: two short notes, high to low, from where it is. */
   yip(x: number, z: number) {
     if (!this.ctx) return;

@@ -89,7 +89,7 @@ export const HULL = 1.7,
   LAST = 9490,
   /** How high the desert lies, away from the line. */
   LAND = 58;
-/** The hollow between where you arrive and the line, where the oasis is once the desert is free: where the shrine stands in it, how high its floor lies,
+/** The hollow between where you arrive and the line, where the oasis is once the desert is free: where the ruin stands in it, how high its floor lies,
     which is level, how much wider the valley is there, and from where to where it goes. */
 export const LAKE = { s: -365, floor: 52, wide: 30, s0: -640, s1: -130 } as const;
 const hollow = (s: number) => smooth(-625, -500, s) * smooth(-150, -262, s);
@@ -518,7 +518,7 @@ export class Gorge {
     [8965, -112, 36],
     [9100, 116, 36],
     [9275, 0, 56],
-    [LAKE.s, 0, 46], // the shrine, the pools and what grows round them, and what is left of the scorpion
+    [LAKE.s, 0, 46], // the ruin, the pools and what grows round them, and what is left of the scorpion
     [-412, 0, 62],
     [-446, 92, 66],
     [-468, -58, 46],
