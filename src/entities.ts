@@ -2250,7 +2250,7 @@ export class SentinelSquad {
       scene.add(m);
     }
   }
-  /** Pick an orbit around the guarded crystal that never clips a ruin or the thorns of a sealed portal. */
+  /** Pick an orbit around the guarded crystal that never clips a ruin or the irons of a sealed portal. */
   perch([x, z, , , under, fly]: CrystalSpot) {
     const base = fly ?? this.world.ground(x, z, under),
       rings = PORTALS.slice(1).map(({ size }, i) => ({ ...facing(i + 1), size }));

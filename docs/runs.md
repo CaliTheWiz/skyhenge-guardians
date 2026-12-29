@@ -13,7 +13,7 @@
   between you can't hit, can't be answered, and looks broken from below, where only the ground overhead is being shot at. Getting
   behind something calls off an aim, and a shot in the air stops turning after the ship. The look is a fine one, since a coarse one steps
   over an island's thin rim. The Void Titan's volleys wait the same way; its beams and lances don't, so hiding doesn't stop the fight.
-- **The rings to the other worlds stand in a run sealed, and must look dead.** Open archways in a run once confused people. Black glass and thorns say
+- **The rings to the other worlds stand in a run sealed, and must look dead.** Open archways in a run once confused people. The void in them, the irons and the crystals say
   that there is nothing to do there, and nothing on screen speaks of them. The bonus the old archways gave is in the speed rings. See [From the run to home](home.md#from-the-run-to-home).
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
 - **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Dragon came up against the shore,

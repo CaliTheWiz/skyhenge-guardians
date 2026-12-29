@@ -93,7 +93,11 @@
 - **When the Titan falls nothing loads and no screen comes up.** Time runs slow over the fall and is back within two seconds, and you fly on in the same spot. A ring of
   light runs out from where it fell (`Dawn`), and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
   ground. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
-  The bursting waits while you are below the clouds, where it can't be seen.
+  The bursting waits while you are below the clouds, where it can't be seen, and until all of the Titan is in (`fleeing`).
+- **The Titan shatters, and what it was flees into the sealed rings** (`src/exodus.ts`): back to the worlds it still holds. Nothing falls, since wreckage on the ground says that it is
+  over for good. The void inside it goes first, in long torn streams, then the armour a ring at a time, a hand to each side and the head last, up into the highest ring, where the last fight
+  will be. Each ring takes it in: its lid flares, its irons are wrenched. The first ring to burst open is then seen to be the next place to go after it.
+  All of it follows from the time since the blow, so it always takes the same few seconds.
 - **What is left when it is over has to be exactly what `goHome` makes.** The `ending` test compares the two. So anything new that is at home and not in a run, or the other way
   round, hands over a `Turn`: where it is, how long it takes and how far along it is. Leaving half way is safe, because `reset` ends it.
 - **No moment there may hide any building.** The fox, the outlines and the hull of the skin about to be won are made ahead (`furnish`), one for each picture of the menu, or one every 0.4 seconds of the
@@ -134,7 +138,9 @@
 - **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
   leads into the void, and so do its motes.
 - **An open portal and a sealed one are told apart by looking, from right across the sky, and nothing on screen says it.** A sealed one is the void's:
-  black glass over the hole, thorns of it grown in from the stone and out past it so that its very outline is broken, its runes gone out. An open
+  the void turning in the hole where the view should be, soaked into the stone and smoking off it, crystals grown out past the edge so that its very
+  outline is broken, its runes gone out. Four cuffs are clamped over the stone, chained to a lock in the middle. They are the irons the Sky Dragon wears, from the same
+  pieces (`src/shackles.ts`), so one look says whose work it is. The crystals are violet, never pink, as there is nothing there to shoot. An open
   one pours light: a blazing edge, a halo and rings of light well past the stone, shafts on their way out, its runes burning. Both are in `src/seals.ts`.
 - **The halo is weaker the closer you are** (`vFar`), because from near by it is the view that should be seen, and light added on top washes it out.
 - **A portal won since you were last home is sealed as you arrive, right ahead of you, and then bursts open** (`due`, `release`). Until it has, it is solid.

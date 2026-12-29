@@ -8,11 +8,12 @@
      - Rings of light start in the middle and run out to the stone, bending the view as they pass. The last portal's run inward.
      - From far away it is a soft blur of colour. It clears as you come close, from the middle out.
      - Things from the other side blow out of an open one, and motes near any ring are drawn round it, faster the closer in they get.
-     - A sealed one shows none of this: plates of black glass, and dark splinters going round it. See seals.ts for what is on the ring.
+     - A sealed one shows none of this: the void fills it, and dark splinters go round it. See seals.ts for what is on the ring.
    All the rings are one draw, and so are all the motes. */
 import * as THREE from 'three';
 import { clamp, damp, rand } from './config';
 import { GL_NOISE, TIME } from './textures';
+import { GL_VOID } from './titan';
 import { TOUCH_DEVICE } from './touch';
 import { GL_UNPACK, VISTAS, VistaBook } from './vistas';
 import { PropBatch } from './world';
@@ -64,6 +65,7 @@ const sheetMaterial = (page: THREE.Texture) =>
     fragmentShader: /* glsl */ `
       precision highp sampler2DArray;
       ${GL_NOISE}
+      ${GL_VOID}
       ${GL_UNPACK}
       ${list('vec3', 'RIM', l => l.rim)}
       ${list('vec3', 'EDGE', l => l.edge)}
@@ -118,15 +120,16 @@ const sheetMaterial = (page: THREE.Texture) =>
         float g = .38 * exp2(by);
         return textureGrad(uPage, vec3(uv, vD.x), dFdx(vP) * g, dFdy(vP) * g);
       }
-      // sealed: plates of the void's black glass from stone to stone, and nothing of the world behind them
+      // sealed: the void itself fills it from stone to stone, turning slowly, and there is nothing of the world behind it
       vec3 lid(float t, float r, float hit){
-        vec3 g = shards(vP * 2.7 + vD.x * 5.);
-        float tone = h21(g.xy + 7.), seam = exp(-g.z * 30.), beat = .5 + .5 * sin(t * .8 + tone * 7. - r * 3.);
-        // every plate leans its own way, and only its edge toward you takes a little of the sky
-        float turn = 1. - abs(dot(normalize(vE), normalize(vec3((vec2(tone, h21(g.xy + 3.)) - .5) * 1.5, 1.))));
-        vec3 c = vec3(.010, .007, .018) * (.5 + tone) + vec3(.050, .034, .10) * turn * turn;
-        c += vec3(.30, .05, .60) * seam * (.05 + .13 * beat);
-        return c + vec3(.9, .3, 1.7) * (seam + .05) * min(hit * 1.5, 1.4);
+        vec2 q = spin(r * 2.6 - t * .09) * vP;
+        float n = fbm(q * 2.3 + t * .03), churn = fbm(q * 4.6 - n * 2.2);
+        vec3 c = voidSky(normalize(vE), q * 1.4, t) * .8 + vec3(.07, .022, .20) * smoothstep(.42, .75, churn);
+        // it feeds on the stone: veins from all round, dying out toward the middle, with a slow beat running in along them
+        float vein = smoothstep(.075, .0, abs(vn(q * 5. + n * 3.5) - .5)), in_ = smoothstep(.2, 1., r + (n - .5) * .9);
+        c += vec3(.36, .10, 1.05) * vein * in_ * (.10 + .34 * pow(.5 + .5 * sin(t * 1.3 + r * 6.), 4.));
+        c += vec3(.24, .07, .72) * smoothstep(.86, 1., r + (n - .5) * .16);
+        return c * .72 + vec3(.7, .32, 1.9) * (vein * .8 + smoothstep(.5, .8, churn) * .5 + .05) * min(hit * 1.5, 1.4);
       }
       void main(){
         int k = int(vD.x + .5);
@@ -153,7 +156,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         slope += from / max(hd, 1e-3) * hw.y * 1.6;
         float high = w.x + hw.x * 1.6;
 
-        // sealed, there is no far side to be seen. As it opens the plates go one after another
+        // sealed, there is no far side to be seen. As it opens the lid breaks, and its pieces go one after another
         if (open < .004) {
           gl_FragColor = vec4(lid(t, r, hk), 1.);
           return;

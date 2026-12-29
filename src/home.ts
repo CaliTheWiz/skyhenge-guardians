@@ -20,6 +20,7 @@ import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
 import type { Turn } from './dawn';
 import type { Vista } from './vistas';
+import type { Den } from './exodus';
 import type { Seal } from './seals';
 import { VEIL } from './entities';
 import type { PlayerSkiff } from './entities';
@@ -166,6 +167,8 @@ export class Home {
   private readonly doors: Door[] = [];
   readonly portals: Portals;
   private readonly seals: Seals;
+  /** The rings that can be sealed, as what is left of the Void Titan flees into them. Two to its sides first, and the highest last. */
+  readonly dens: Den[];
   /** How many worlds were won when the rings were last seen or told of, so that one won since can burst open. */
   private knew: number | null = null;
   /** The rings but for the Sun Gate, and what each stands on. */
@@ -212,6 +215,7 @@ export class Home {
     this.seals = new Seals(scene, fx, audio, PORTALS.length);
     this.buildStands(scene);
     this.buildDoors(scene);
+    this.dens = this.doors.slice(1).map(d => ({ at: d.at, out: new THREE.Vector3(d.nx, 0, d.nz), size: d.size, take: (p, hard) => this.swallow(d, p, hard) }));
     this.buildGongs(scene);
     this.buildForge(scene);
     this.primer = new Primer(scene, this.place, world, b => this.stone(b), fx);
@@ -481,6 +485,16 @@ export class Home {
       world.hoops.length = 1;
     }
   }
+  /** Something of the Void Titan goes into a sealed ring. */
+  private swallow(d: Door, p: THREE.Vector3, hard: number) {
+    if (d.sheet.open) return;
+    this.portals.strike(d.sheet, p, 0.4 + 0.9 * hard);
+    this.seals.feed(d.seal, hard);
+    if (hard < 0.4) return;
+    this.audio.swallow(d.x, d.z, hard);
+    this.fx.flash(p.x, p.y, p.z, 26 * hard * d.size, 0.3, 0.7, 0.4, 2);
+    this.fx.shock(d.x + d.nx * 3, d.y, d.z + d.nz * 3, 34 * d.size * hard, 0.7, 0.5, 0.26, 1.7, false);
+  }
   /** For a run: every ring stands where it does at home, sealed, whatever this save has won. */
   seal(won: Progress) {
     this.knew = lit(won);
@@ -488,7 +502,7 @@ export class Home {
     this.sealed = true;
     this.firm(true);
   }
-  /** Every ring but the Sun Gate dead: the runes out, thorns over black glass, and nothing in the air round it. */
+  /** Every ring but the Sun Gate dead: the runes out, the void over it all, and nothing in the air round it. */
   private blacken() {
     this.root.visible = true;
     this.place.visible = false;

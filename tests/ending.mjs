@@ -49,7 +49,7 @@ const HELP = () => {
       rocks: w.airways.loose.seen.map(m => [m.visible, Math.round(m.instanceMatrix.array.reduce((a, b) => a + b, 0))]),
       ships: h.stands.map(s => [s.ship, s.won, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
       place: [seen(h.forge), h.forge.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
-      doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.thorns?.visible, d.seal.k.toFixed(1)]),
+      doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.bonds?.crystals.visible, d.seal.k.toFixed(1)]),
       left: [p.barrels.map(b => b.alive && b.cage.visible), p.shells.map(s => s.body.visible), p.charges.map(c => c.root.visible)],
       foes: [game.crystals.left, game.drones.list.filter(d => d.alive).map(d => d.home), game.foes.list.filter(f => f.alive).length],
       titan: [game.warden.root.visible, game.warden.robe.visible, game.eclipse],
@@ -123,6 +123,12 @@ export default async ({ browser, url }) => {
 
     const first = await page.evaluate(() => {
       titan();
+      const fed = game.home.dens.map(() => 0),
+        w = game.warden;
+      game.home.dens.forEach((d, i) => {
+        const take = d.take;
+        d.take = (p, hard) => (take(p, hard), fed[i]++);
+      });
       fell();
       const same = [game.state, game.stage, game.home.doors[1].sheet.open],
         pos = game.skiff.pos.clone();
@@ -136,15 +142,17 @@ export default async ({ browser, url }) => {
       held.push(game.state, game.stage);
       let burst = 0;
       for (let i = 0; i < 60 * 12 && !burst; i++) (game.tick(1 / 60), (burst = game.home.doors[1].sheet.open ? i / 60 + 1.5 : 0));
+      const fled = [fed, w.fleeing, w.robe.visible, w.head.visible && w.root.visible];
       fly(16);
       const here = all();
       game.goHome();
       fly(16);
-      return { same, step, mid, held, burst, here, home: all() };
+      return { same, step, mid, held, burst, fled, here, home: all() };
     });
     check(first.same.join() === 'PLAYING,home,false' && first.step < 30, `the ship is where it was when the Titan falls (${first.step.toFixed(0)} m on)`);
     check(first.held.join() === 'PAUSED,PLAYING,home', 'it can be paused half way');
     check(first.burst > 3 && first.burst < 10, `the first portal bursts open while you are there to see it (${first.burst.toFixed(1)} s)`);
+    check(first.fled[0].every(n => n > 20) && !first.fled.slice(1).some(Boolean), 'and by then all of the Titan has gone into the sealed ones, some into each ' + JSON.stringify(first.fled));
     const odd = (a, b) => Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => `${k}: ${JSON.stringify(a[k])} is not ${JSON.stringify(b[k])}`);
     check(!odd(first.here, first.home).length, 'what it has turned into is home, just as you find it when you come back ' + odd(first.here, first.home));
     check(first.home.doors.filter(d => d[2]).map(d => d[0]).join() === 'skyhenge,sandhenge', 'with the next world open, and the others still shut');
