@@ -116,17 +116,15 @@ const places = async (browser, url, errors) => {
     const a = game.audio,
       s = a.score;
     await a.ctx.resume();
-    const outs = [];
+    let gone = 0;
     for (const id of ['canyon', 'dragon', 'islands', 'title']) {
       a.play(id);
       for (let i = 0; i < 60; i++) s.update(0.5);
-      outs.push(s.deck);
+      // counted from the start, because on a slow machine the first can be gone before the last begins
+      const { out } = s.deck,
+        off = out.disconnect.bind(out);
+      if (id !== 'title') out.disconnect = () => (gone++, off());
       await new Promise(r => setTimeout(r, 120));
-    }
-    let gone = 0;
-    for (const d of outs.slice(0, 3)) {
-      const off = d.out.disconnect.bind(d.out);
-      d.out.disconnect = () => (gone++, off());
     }
     a.play('home');
     a.play('title'); // changed your mind before it began
