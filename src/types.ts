@@ -1,5 +1,6 @@
 /* SKYHENGE GUARDIANS / types.ts
    Shapes shared between modules. Types only: nothing here reaches the build. */
+import type { Seep } from './seep';
 import type { Pool } from './springs';
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
@@ -382,6 +383,8 @@ export interface Island {
   readonly reach: number;
   /** Outline radius at evenly spaced bearings. */
   readonly rim: Float32Array;
+  /** What has come through the ring that stands on it, if anything has. */
+  readonly seep: Seep | null;
 }
 /** A column of rising air. */
 export interface Draft {

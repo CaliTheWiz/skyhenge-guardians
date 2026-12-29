@@ -400,6 +400,10 @@ export class Seals {
     s.glow.visible = s.k > 0.01;
     s.glow.data.aLight.set([...s.light, s.k]);
   }
+  /** It has just burst, and its irons are still flying. */
+  bursting(s: Seal) {
+    return s.open && s.gone < FLY;
+  }
   /** How hard the irons shake: 0 while nothing is happening, 1 as they burst. */
   strain(s: Seal) {
     return s.wait > 0 ? smooth(STRAIN, 0, s.wait) : 0;

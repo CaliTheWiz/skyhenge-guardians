@@ -155,6 +155,22 @@
   that has been hit, and round it hangs broken rock in place of a carved ring. Its view is the one that does show its creature: the fight there
   is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
 
+## The islands the rings stand on
+
+- **Each world comes through its ring onto the island**, so that you can tell where a ring leads before you look into it, and so that the void's hold on that
+  world can be seen from outside. `src/seep.ts` has the ground and `src/overgrowth.ts` what stands on it. Only worlds that have been
+  designed get this; the rest keep plain grass until they are.
+- **It takes half of the island at the most.** It is strongest at the stones and thins out into parched grass. The isles have to stay one family, and what is
+  strange about one only shows against what is not. The `home` test measures it.
+- **It is there whether the ring is open or sealed.** Sealed, the place is still known by its shapes, but it is dead: ash in place of colour, nothing moving, dead
+  plants, the pool gone over to the void, and the same crystals and the same dark as on the ring itself lying over it. Open, all of it moves: sand runs over
+  the ground, palms sway, the ring shines on what is in front of it.
+- **It goes by the seal and by nothing else** (`Overgrowth.update`). `Seals.set` changes the ground at once, both ways. When a seal bursts the void burns
+  off outward from the ring in under three seconds (`LONG`), and what the edge of the fire passes comes to life.
+- **How far out a spot is** is worked out by `seepAt`, once here and once in the shaders. Change both together.
+- What stands there is kept out of the way in to the ring, front and back, and big crystals only grow at its feet and to the sides.
+- Nothing here may take a number from the map's own row (see [ground](ground.md)), and sand is only heaped up once the map is laid out.
+
 ## Runes and upgrades
 
 `src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`

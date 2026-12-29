@@ -7,6 +7,7 @@ import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { CRACK, FLEET, FORGE, ISLANDS, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
+import { Overgrowth } from './overgrowth';
 import { PANE, Portals } from './portals';
 import { Primer } from './primer';
 import { WAY, aside } from './progress';
@@ -167,6 +168,8 @@ export class Home {
   private readonly doors: Door[] = [];
   readonly portals: Portals;
   private readonly seals: Seals;
+  /** What of the worlds has come through onto the islands. */
+  private readonly growth: Overgrowth;
   /** The rings that can be sealed, as what is left of the Void Titan flees into them. Two to its sides first, and the highest last. */
   readonly dens: Den[];
   /** How many worlds were won when the rings were last seen or told of, so that one won since can burst open. */
@@ -215,6 +218,7 @@ export class Home {
     this.seals = new Seals(scene, fx, audio, PORTALS.length);
     this.buildStands(scene);
     this.buildDoors(scene);
+    this.growth = new Overgrowth(scene, this.root, world, fx, this.seals, i => this.doors[i].seal);
     this.dens = this.doors.slice(1).map(d => ({ at: d.at, out: new THREE.Vector3(d.nx, 0, d.nz), size: d.size, take: (p, hard) => this.swallow(d, p, hard) }));
     this.buildGongs(scene);
     this.buildForge(scene);
@@ -516,6 +520,7 @@ export class Home {
     });
     this.dot(0);
     this.portals.lay();
+    this.growth.update(0);
     this.glimmer();
     this.light(true);
   }
@@ -661,6 +666,7 @@ export class Home {
     }
     this.knew = lit(won);
     this.portals.open();
+    this.growth.update(0);
     this.glimmer();
   }
   /** A world opens once it can be played and every one before it is won. */
@@ -1007,6 +1013,7 @@ export class Home {
   }
   private rings(dt: number, ship: THREE.Vector3) {
     this.seals.update(dt);
+    this.growth.update(dt, ship);
     for (const d of this.doors) {
       if (!d.open || d.sheet.open) continue;
       // about to burst: light flickers through between the plates, ever harder
