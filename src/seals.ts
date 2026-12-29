@@ -59,7 +59,7 @@ const irons = () => {
       const way = new THREE.Vector3(m.x + (q() - 0.5) * 14, m.y + (q() - 0.5) * 14, (q() - 0.35) * 46).setLength((13 + q() * 22) * fast);
       for (let i = from; i < b.pos.length / 3; i++) own.push(m.x, m.y, m.z, way.x, way.y, way.z);
     },
-    link = new THREE.TorusGeometry(1, 0.36, 5, 9).scale(0.78, 1.24, 1).rotateX(Math.PI / 2); // lies along z
+    link = new THREE.TorusGeometry(1, 0.36, 4, 8).scale(0.78, 1.24, 1).rotateX(Math.PI / 2); // lies along z
   b.patina = true;
   for (const a of CUFFS) {
     // round the stone: the band goes about z, so it is turned to go about the way the ring runs there
@@ -284,6 +284,7 @@ export class Seals {
   ) {
     const iron = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, flying, 'seal');
     this.irons = new PropBatch(scene, irons(), iron, many, { shadow: true, data: { aRune: 3, aGone: 1 } });
+    this.irons.mesh.castShadow = false; // the ring throws one already, and this would double what they cost
     this.crystals = new PropBatch(scene, crystals(), gemMaterial(), many, { tint: true });
     this.taints = new PropBatch(scene, stain(), stainMaterial(), many, { order: 2, data: { aTaint: 2 } });
     this.glows = new PropBatch(
