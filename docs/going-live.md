@@ -28,6 +28,8 @@ From the command line: `gh workflow run golive.yml -f commit=<sha>`, with `-f go
   So a change to the notes alone goes live without a test.
 - "Go live" pushes to `main` and starts "Deploy to GitHub Pages", which builds the game and puts it up. A push to `main` by hand starts it too, and then it runs all the tests
   first unless there is a note.
-- One goes live at a time. A run that has begun is never stopped by a newer one, and of those waiting only the newest stays.
+- Two different things can be on their way at once. The first to get through its tests goes live, and the other stops and says that `main` has moved on. The same one started twice waits
+  for itself.
+- "Deploy to GitHub Pages" goes one at a time. A run that has begun is never stopped by a newer one, and of those waiting only the newest stays, which carries the earlier ones too.
 - An upload can take a moment to show up in GitHub's own list, so the last job waits for it and tries twice. If it still fails, start "Deploy to GitHub Pages" again by hand. Don't
   re-run the failed job: it then finds two uploads and stops.

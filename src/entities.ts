@@ -87,6 +87,8 @@ import type { Prop, WorldBuilder, VFXPool } from './world';
 /** Which way a dodge goes. */
 const _side = new THREE.Vector3();
 const _white = new THREE.Color(1, 1, 1);
+const _tip = new THREE.Euler(0, 0, 0, 'YXZ'),
+  _set = new THREE.Quaternion();
 
 /** A look that is still to be won: one flat dark all over, so that its outline shows and nothing of how it is made. */
 export const VEIL = new THREE.MeshBasicMaterial({ color: 0x0b0912, side: THREE.DoubleSide, fog: false });
@@ -151,7 +153,11 @@ export class PlayerSkiff {
   g = 0;
   /** How far up it is pointed: always exactly as far as you look, or as the Plane controls fly. */
   nose = 0;
-  /** How fast that is changing, in radians a second and smoothed, and what it was a frame ago. */
+  /** How far it is rolled over past the top of a loop, half a turn being upside down (loop.ts). */
+  over = 0;
+  /** Turns the stick made this frame, left positive: like `veer`, but to the side of the picture and not round the compass. */
+  bank = 0;
+  /** How fast `nose` is changing, in radians a second and smoothed, and what it was a frame ago. */
   private nod = 0;
   private nodded = 0;
   /** What the thrust and the ground under it add to that. */
@@ -604,7 +610,7 @@ export class PlayerSkiff {
     this.hop.set(0, 0, 0);
     this.diving = false;
     this.pos.set(x, this.g + CFG.hover, z);
-    this.nose = this.slope = 0;
+    this.nose = this.slope = this.over = this.bank = 0;
     this.fwd = 0;
     this.side = this.rise = this.speed = this.shove = this.climb = 0;
     this.accel = 0;
@@ -618,7 +624,7 @@ export class PlayerSkiff {
     this.phaseT = 0;
     this.boostCd = 0;
     this.spool = 0;
-    this.veer = 0;
+    this.veer = this.bank = 0;
     this.revs = 0;
     this.swingF.x = this.swingF.v = this.swingS.x = this.swingS.v = this.dip = this.dipAt = this.dipV = 0;
     this.leadF = this.leadS = this.roamT = this.apart = this.loose = this.slack = this.plunge = 0;
@@ -718,8 +724,12 @@ export class PlayerSkiff {
     if (to) {
       const c = Math.cos(inp.yaw),
         n = Math.sin(inp.yaw),
-        sp = Math.sin(inp.pitch);
-      _side.set(c * to.x + n * sp * to.y, Math.cos(inp.pitch) * to.y, -n * to.x + c * sp * to.y);
+        sp = Math.sin(inp.pitch),
+        co = Math.cos(inp.over),
+        so = Math.sin(inp.over),
+        x = to.x * co - to.y * so,
+        y = to.x * so + to.y * co;
+      _side.set(c * x + n * sp * y, Math.cos(inp.pitch) * y, -n * x + c * sp * y);
     }
     // only the Arrow's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
     if (st.trick === 'roll') {
@@ -727,8 +737,9 @@ export class PlayerSkiff {
       this.rollT = CFG.rollTime;
       this.rollDir = dir;
       if (!to) {
-        this.vel.x -= C * dir * 66;
-        this.vel.z += S * dir * 66;
+        const far = Math.cos(this.over) < 0 ? -66 : 66; // upside down, right is the other way
+        this.vel.x -= C * dir * far;
+        this.vel.z += S * dir * far;
       }
       this.bubble.raise();
       this.audio.roll();
@@ -766,7 +777,9 @@ export class PlayerSkiff {
       side = inp.steer,
       idle = Math.abs(side) + Math.abs(inp.throttle) + Math.abs(inp.lift) < 0.2,
       f = idle ? 1 : inp.throttle;
-    return _v3.set(-S * cp * f - C * side, sp * f + inp.lift, -C * cp * f + S * side).normalize();
+    const across = side * Math.cos(inp.over),
+      down = side * Math.sin(inp.over);
+    return _v3.set(-S * cp * f - C * across - S * sp * down, sp * f - cp * down + inp.lift, -C * cp * f + S * across - C * sp * down).normalize();
   }
   /** Steps back to where it was two seconds ago, with the hull it had then. */
   private rewind() {
@@ -815,6 +828,15 @@ export class PlayerSkiff {
     this.vel.x += x;
     this.vel.z += z;
   }
+  /** Once a frame, before the slices: over the top of a loop the compass angle jumps while the ship hardly turns, so the hull,
+      which follows that angle a moment late, jumps along with it. */
+  slipped(inp: FlightInput) {
+    if (inp.slip) {
+      this.yaw += inp.slip;
+      this.look += inp.slip;
+    }
+    inp.slip = 0;
+  }
   /** One fixed-size physics slice. The view is the frame of reference: W flies where the crosshair points, up and down included.
       What the stick asks for is the same on every ship; how the ship answers is its own, and is chosen by `trait`. */
   step(dt: number, inp: FlightInput) {
@@ -824,7 +846,9 @@ export class PlayerSkiff {
       w = this.world,
       jet = st.trait === 'stoop',
       plane = inp.plane, // the stick has turned the view already, and only the lever is thrust
-      yaw = inp.yaw + this.veer, // turns the ship made itself count at once, before the camera has collected them
+      co = Math.cos(inp.over),
+      so = Math.sin(inp.over),
+      yaw = inp.yaw + this.veer + this.bank * co, // turns the ship made itself count at once, before the camera has collected them
       S = Math.sin(yaw),
       C = Math.cos(yaw),
       sp = Math.sin(inp.pitch),
@@ -836,6 +860,8 @@ export class PlayerSkiff {
     let f = -v.x * S * cp + v.y * sp - v.z * C * cp,
       s = v.x * C - v.z * S,
       u = v.x * S * sp + v.y * cp + v.z * C * sp;
+    // across and up are those of the picture, and past the top of a loop that is upside down
+    [s, u] = [s * co + u * so, u * co - s * so];
     if (this.shove) {
       f = Math.max(f, this.shove); // bursts lift forward speed instantly
       this.shove = 0;
@@ -915,7 +941,7 @@ export class PlayerSkiff {
       // the Arrow: a sideways push banks it round instead of sliding it sideways
       const lean = Math.abs(this.steer);
       if (lean > FLIGHT.bankDead && !plane)
-        this.veer +=
+        this.bank +=
           Math.sign(this.steer) * ((lean - FLIGHT.bankDead) / (1 - FLIGHT.bankDead)) * FLIGHT.bank * (this.boosting && !this.drift ? FLIGHT.bankBoost : 1) * dt;
       // banking never costs speed. Only the forward part of the stick is thrust, so a thumb that swings from forward to
       // sideways used to take the thrust away and the jet sank to a stop in the middle of its turn. Now it holds the
@@ -1011,7 +1037,9 @@ export class PlayerSkiff {
       f = damp(f, wf * roam + df, FLIGHT.bite, dt);
       s = damp(s, ws * roam + ds, FLIGHT.bite, dt);
       u = damp(u, 0, grip, dt);
-      this.lead.set(-S * cp * this.leadF + C * this.leadS, sp * this.leadF, -C * cp * this.leadF - S * this.leadS);
+      const across = this.leadS * co,
+        rise = this.leadS * so;
+      this.lead.set(-S * cp * this.leadF + C * across + S * sp * rise, sp * this.leadF + cp * rise, -C * cp * this.leadF - S * across + C * sp * rise);
     } else if (st.trait === 'flywheel') {
       // the Halo: a weight on a long thread. Its speed is on a spring and not on a brake, so a push builds, leans over and
       // dies away, and there is no moment where it starts, stops or turns back sharply. The view is left alone
@@ -1055,7 +1083,7 @@ export class PlayerSkiff {
       flow = vents && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
       strong = flow.length();
     if (strong > 1) {
-      const along = ((-S * cp * wf + C * ws) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws) * flow.z) / strong;
+      const along = ((-S * cp * wf + C * ws * co) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws * co) * flow.z) / strong;
       this.idle = Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 1 && !braking ? this.idle + dt : 0;
       if (along < -8) this.diving = true;
       else if (along > 8 || this.idle > 0.3) this.diving = false;
@@ -1079,6 +1107,7 @@ export class PlayerSkiff {
       f = Math.min(Math.sqrt(f * f + slide * 0.8), Math.max(f0, 80, this.ease > 1 ? f : 0));
     }
     f = Math.min(f, 98);
+    [s, u] = [s * co - u * so, u * co + s * so];
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
     v.z = -C * cp * f - S * s + C * sp * u;
@@ -1110,6 +1139,7 @@ export class PlayerSkiff {
     this.yawRate = clamp(wrapAngle(yaw - this.yaw) * 13, -9, 9);
     this.yaw += this.yawRate * dt;
     this.nose = inp.pitch;
+    this.over = inp.over;
     p.x += v.x * dt;
     p.z += v.z * dt;
     const own = w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null;
@@ -1209,8 +1239,12 @@ export class PlayerSkiff {
       p = this.pos,
       st = this.st;
     this.fwd = -v.x * S * cp + v.y * sp - v.z * C * cp;
-    this.side = v.x * C - v.z * S;
-    this.rise = v.x * S * sp + v.y * cp + v.z * C * sp;
+    const side = v.x * C - v.z * S,
+      rise = v.x * S * sp + v.y * cp + v.z * C * sp,
+      co = Math.cos(this.over),
+      so = Math.sin(this.over);
+    this.side = side * co + rise * so;
+    this.rise = rise * co - side * so;
     this.speed = v.length();
     this.hurt = Math.max(0, this.hurt - dt);
     this.safe = Math.max(0, this.safe - dt);
@@ -1351,7 +1385,8 @@ export class PlayerSkiff {
   }
   /** Visual pose, thrusters, trail. dt = sim time, so hitstop freezes it too. */
   pose(dt: number) {
-    const lat = clamp(this.yawRate, -2.6, 2.6) * clamp(this.fwd / 40, 0.15, 1.4),
+    const co = Math.cos(this.over),
+      lat = clamp(this.yawRate * co, -2.6, 2.6) * clamp(this.fwd / 40, 0.15, 1.4),
       heel = this.st.trait === 'flywheel', // the Halo leans with how fast it swings, not with the stick, so it is never jerked over
       slide = clamp(this.side / this.st.cruise, -1.4, 1.4);
     this.roll = damp(
@@ -1362,7 +1397,7 @@ export class PlayerSkiff {
     );
     // the nose goes past the view, the way it is being turned and a little for as long as it climbs or dives. The view tips with
     // it, so a hull that only followed would seem to tip the other way
-    if (dt) this.nod = damp(this.nod, (this.nose - this.nodded) / dt, 10, dt);
+    if (dt) this.nod = damp(this.nod, ((this.nose - this.nodded) * co) / dt, 10, dt);
     this.nodded = this.nose;
     const nodding = Math.abs(this.nod);
     // thrust throws the nose about too, and turning the view makes thrust: that must not hide which way it is going
@@ -1389,6 +1424,15 @@ export class PlayerSkiff {
         Math.sin(TIME.value * 1.7) * 0.015 +
         (this.rollT > 0 ? this.rollDir * TAU * smooth(0, 1, 1 - this.rollT / CFG.rollTime) : 0),
     );
+    if (this.over) {
+      // upside down, whatever the hull does of its own is still up and to the side as seen from behind it
+      const r = this.root.rotation,
+        up = this.nose * own,
+        way = this.viewYaw + (r.y - this.viewYaw) * co;
+      _tip.set(r.x - up, 0, r.z);
+      _set.setFromEuler(_tip);
+      this.root.quaternion.setFromEuler(_tip.set(up, way, this.over)).multiply(_set);
+    }
     this.stand?.lean(this.root.quaternion);
     this.bubble.mesh.position.copy(this.view);
     if (this.parryT <= 0 && this.bubble.up) this.bubble.drop();
@@ -1431,7 +1475,7 @@ export class PlayerSkiff {
     m.boost = this.boostVis;
     m.steer = this.steer;
     m.drift = this.driftVis;
-    m.turn = damp(m.turn, clamp(this.yawRate, -3, 3), 6, dt);
+    m.turn = damp(m.turn, clamp(this.yawRate * co, -3, 3), 6, dt);
     m.rise = damp(m.rise, clamp(this.vel.y / 38, -1, 1), 5, dt);
     m.side = slide;
     m.push = damp(m.push, clamp(this.accel / 60, -1, 1), 6, dt);
@@ -2269,7 +2313,7 @@ export class SentinelSquad {
     const dx = d.pos.x - s.pos.x,
       dz = d.pos.z - s.pos.z,
       L = len(dx, dz) || 1;
-    return clamp((dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw)) / L, -1, 1) * 0.8;
+    return clamp((dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw)) / L, -1, 1) * (Math.cos(s.over) < 0 ? -0.8 : 0.8);
   }
   launch(
     from: THREE.Vector3,

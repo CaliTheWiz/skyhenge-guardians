@@ -110,7 +110,7 @@ const swap = (a, b) => {
   html = html.replace(a, () => b);
 };
 html = html.replace(/<script type="module"[^>]*><\/script>/, '').replace(/<link rel="(manifest|icon|apple-touch-icon|modulepreload|prefetch|stylesheet)"[^>]*>/g, '');
-html = html.replace(/<title>.*?<\/title>/s, () => `<title>${title}</title>`);
+html = html.replace(/<title>.*?<\/title>/s, () => `<title>${title}</title><meta name="claude:search" content="A playable preview of Skyhenge Guardians, a 3D flying action game, with the changes that go live next. A list starts straight in any place: home, the lava canyon, the sky islands, the bosses, the desert race or the fox's wood. Plays with thumbs, mouse and keys, or a controller.">`);
 swap('<nav id="menu" aria-label="Main menu">', '<nav id="menu" aria-label="Main menu">' + list);
 swap('<button class="btn main" id="resume">Resume</button>', '<button class="btn main" id="resume">Resume</button>' + list);
 swap('</head>', `<style>${file('.css')}
