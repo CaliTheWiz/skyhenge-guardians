@@ -270,13 +270,13 @@ export const STORM = { value: new Float32Array([0, 1, 0, 0]) },
   BLOW = { value: new Float32Array([1, 0, 0, 0]) };
 /** How thick it is where the ship is, 0 to 1. No rays of the sun get in there. */
 export const VEIL = { value: 0 };
-/** How far it is from the front of it to its back. */
-export const DEEP_STORM = 90;
+/** How far it is from the front of it to its back. Neither is an edge: it comes up over some eighty metres and thins out over twice that. */
+export const DEEP_STORM = 150;
 /** Sand in the air between the lens and a spot `len` metres off along `dir`: its colour, and how much it hides. There is no surface to it
     anywhere: what is in the way is added up along the line of sight, in three stretches, each with its own streaks going by. */
 export const GL_STORM = /* glsl */ `
   uniform vec4 uStorm, uBlow;
-  float stormSum(float x){ x = abs(x) / 24.; return 24. * (x + log(1. + exp(-2. * x))); }
+  float stormSum(float x, float soft){ x = abs(x) / soft; return soft * (x + log(1. + exp(-2. * x))); }
   float stormStreak(vec3 p, float t){
     float u = dot(p.xz, uBlow.xy), v = dot(p.xz, vec2(-uBlow.y, uBlow.x)), y = p.y + 5. * sandNoise(vec2(u * .021 - t * 1.1, v * .02));
     return smoothstep(.22, .78, sandNoise(vec2(u * .011 - t * .8, y * .17 + v * .04)) * .56 + sandNoise(vec2(u * .031 - t * 2.4, y * .62 - v * .12)) * .30 + sandNoise(vec2(u * .06 - t * 4.8, y * 1.9 + v * .3)) * .14);
@@ -290,8 +290,8 @@ export const GL_STORM = /* glsl */ `
       if (long_ <= 0.) break;
       float a = x + on * from, b = x + on * to, w = b - a;
       if (abs(w) < .5) { a -= .5; b += .5; w = b - a; }
-      float thick = (stormSum(b + ${DEEP_STORM.toFixed(1)}) - stormSum(a + ${DEEP_STORM.toFixed(1)}) - stormSum(b) + stormSum(a)) / (2. * w) * uStorm.w + uBlow.z;
-      float n = stormStreak(cameraPosition + dir * (from + min(long_, i == 2 ? 70. : long_) * .5), t), k = exp(-long_ * thick * .045 * (.62 + 1.1 * n * n));
+      float thick = (stormSum(b + ${DEEP_STORM.toFixed(1)}, 78.) - stormSum(a + ${DEEP_STORM.toFixed(1)}, 78.) - stormSum(b, 38.) + stormSum(a, 38.)) / (2. * w) * uStorm.w + uBlow.z;
+      float n = stormStreak(cameraPosition + dir * (from + min(long_, i == 2 ? 70. : long_) * .5), t), k = exp(-long_ * thick * .052 * (.62 + 1.1 * n * n));
       // pale where it is thick and the light gets in from above, brown underneath
       vec3 c = mix(vec3(.36, .255, .15), vec3(.90, .69, .43), clamp(n * .78 + .12 + dir.y * .30, 0., 1.));
       col += seen * (1. - k) * c;

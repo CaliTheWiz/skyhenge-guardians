@@ -18,8 +18,8 @@ import type { GameManager } from './main';
 import type { Raider } from './raiders';
 import type { VFXPool } from './world';
 
-/** Where along the course one meets the ship: open ground. The last ones are in the chase. */
-export const GUSTS: readonly number[] = [640, 1130, 3170, 8190, 9450, 10380];
+/** Where along the course one meets the ship: open ground, and far enough apart that the last one is gone before the next is seen. The last ones are in the chase. */
+export const GUSTS: readonly number[] = [560, 1160, 3170, 8190, 9450, 10380];
 const LEAD = 4.4, // seconds from when it can be seen until it is there
   SPEED = 34, // how fast it comes
   IDLE = [16, 34] as const, // how long until the next one while nobody races
@@ -151,38 +151,38 @@ export class Gust {
     // The raiders pay for each of them where it meets the course, wherever you are by then: it is the same race for everybody
     for (const r of raiders) {
       r.sand = 0;
-      if (on === 'course') for (const s of GUSTS) r.sand = Math.max(r.sand, smooth(s - 8, s + 6, r.s) * smooth(s + 58, s + 46, r.s));
+      if (on === 'course') for (const s of GUSTS) r.sand = Math.max(r.sand, smooth(s - 14, s + 34, r.s) * smooth(s + 156, s + 62, r.s));
     }
     if (big.t >= 0) {
       big.t += dt;
       big.d += SPEED * dt;
       const gap = this.gap(k.pos),
-        show = smooth(0, 1.3, big.t) * smooth(-DEEP - 170, -DEEP - 40, gap),
+        show = smooth(0, 1.3, big.t) * smooth(-DEEP - 200, -DEEP - 90, gap), // long after it has thinned out by itself
         o = this.bank;
       o.position.x = big.ox + big.x * big.d;
       o.position.z = big.oz + big.z * big.d;
       o.material.uniforms.uK.value = show;
       STORM.value.set([big.x, big.z, big.ox * big.x + big.oz * big.z + big.d, big.t < 0 ? 0 : show]);
-      this.near = show * (gap > 0 ? smooth(320, 20, gap) : smooth(-DEEP - 90, -DEEP, gap));
+      this.near = show * (gap > 0 ? smooth(320, 20, gap) : smooth(-DEEP - 170, -DEEP + 60, gap));
       this.foam(dt, k.pos, gap);
       if (!big.met && gap <= 0) {
         big.met = true;
         if (!g.aside && !g.held && !k.dead) this.meet(game);
       }
-      if (big.met && !big.out && !g.aside) {
-        const deep = smooth(18, -14, gap) * smooth(-DEEP, -DEEP + 26, gap);
+      if (!big.out && !g.aside && gap < 26) {
+        const deep = smooth(26, -56, gap) * smooth(-DEEP - 110, -DEEP + 50, gap);
         thick = Math.max(thick, deep);
         if (!this.cut) g.sand = deep;
-        if (gap < -DEEP) big.out = true;
+        if (gap < -DEEP - 110) big.out = true;
       }
-      if (gap < -DEEP - 180 || big.t > 16) {
+      if (gap < -DEEP - 200 || big.t > 20) {
         big.t = -1;
         STORM.value[3] = 0;
       }
       o.visible = big.t >= 0 && show > 0.01;
     }
-    this.thick = damp(this.thick, thick, thick > this.thick ? 9 : 4.5, dt);
-    BLOW.value[2] = this.all = damp(this.all, this.left > 0 ? 1.1 : 0, this.left > 0 ? 7 : 2.6, dt);
+    this.thick = damp(this.thick, thick, thick > this.thick ? 8 : 5, dt);
+    BLOW.value[2] = this.all = damp(this.all, this.left > 0 ? 1.1 : 0, this.left > 0 ? 4.5 : 1.5, dt);
     if (this.all < 0.002) BLOW.value[2] = 0;
     this.near = Math.max(this.near, this.thick);
     VEIL.value = this.thick;

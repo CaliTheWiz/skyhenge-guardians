@@ -160,6 +160,7 @@ export default async ({ browser, url }) => {
       const pace = await page.evaluate(() => {
         const s = game.sand,
           slow = [99, 99, 99],
+          free = [0, 0, 0],
           at = how => {
             s.raiders.match = 0.97;
             off('interceptor');
@@ -169,7 +170,10 @@ export default async ({ browser, url }) => {
             for (let i = 0; i < 6; i++) {
               if (how === 'far') put(7000 + i, 0, 12, 0, 0);
               s.raiders.list.forEach(r => (r.slamRest = 99));
-              go(5, () => void s.raiders.list.slice(0, 3).forEach((r, j) => r.s > 1140 && r.s < 1190 && r.spinT < 0 && (slow[j] = Math.min(slow[j], r.v))));
+              go(5, () => void s.raiders.list.slice(0, 3).forEach((r, j) => {
+                if (r.s > 1070 && r.s < 1140) free[j] = Math.max(free[j], r.v);
+                if (r.s > 1170 && r.s < 1260 && r.spinT < 0) slow[j] = Math.min(slow[j], r.v);
+              }));
               seen.push(s.raiders.list.slice(0, 3).map(r => Math.round(r.s)));
             }
             delete game.skiff.damage;
@@ -180,10 +184,10 @@ export default async ({ browser, url }) => {
           c = at('far');
         let off_ = 0;
         a.forEach((row, i) => row.forEach((v, j) => (off_ = Math.max(off_, Math.abs(v - b[i][j]), Math.abs(v - c[i][j])))));
-        return { off: off_, a: a.at(-1), b: b.at(-1), c: c.at(-1), order: [a[1], a.at(-1)], slow: slow.map(Math.round) };
+        return { off: off_, a: a.at(-1), b: b.at(-1), c: c.at(-1), order: [a[1], a.at(-1)], slow: slow.map((v, j) => +(v / free[j]).toFixed(2)) };
       });
       check(pace.off < 40, `the raiders fly their own race, whether you stand still, race them or are far ahead (${pace.off} m apart at most) ${JSON.stringify([pace.a, pace.b, pace.c])}`);
-      check(pace.slow.every(v => v < 70), `a gust slows the raiders too, wherever you are (${pace.slow})`);
+      check(pace.slow.every(v => v > 0.5 && v < 0.85), `a gust slows the raiders too, wherever you are (${pace.slow})`);
       check(Math.max(...pace.a) - Math.min(...pace.a) > 200, 'and each its own');
 
       // one that is shot down
@@ -336,7 +340,7 @@ export default async ({ browser, url }) => {
       });
       for (const e of ends) check(e.gusts >= 1 && e.gusts <= 5 && e.most < 2.5, `at the end of the desert (${e.name}) a gust turns the ship round, and it doesn't hang there ${JSON.stringify(e)}`);
 
-      // the giant gusts: a storm that comes down the course, is all round you for a second or so, and slows everybody who isn't rolling
+      // the giant gusts: a storm that comes down the course, closes in and thins out again without a jump, and slows everybody who isn't rolling
       const gusts = await page.evaluate(() => {
         const out = [];
         for (const [ship, roll] of [
@@ -359,6 +363,7 @@ export default async ({ browser, url }) => {
           const gap = () => s.gust.gap(k.pos);
           go(8, () => b.t > 0);
           const seen = go(9, () => {
+            if (gap() < 130) stick.keep = false; // straight ahead from here on, with its last turn behind it
             if (roll && gap() < 22) game.rollBuffer = 0.08;
             if (roll && !b.met) k.boost = 0;
             return b.met;
@@ -367,26 +372,29 @@ export default async ({ browser, url }) => {
             was = k.speed;
           let y = 0,
             least = 1e9,
-            thick = 0;
-          // how far off its own way, along the way across the course
-          const c = s.gorge.at(s.gorge.s),
-            C = Math.cos(c.yaw),
-            S = Math.sin(c.yaw);
-          stick.keep = false;
-          const inside = go(4, () => {
+            thick = 0,
+            jump = 0,
+            last = s.gust.thick;
+          // how far off the way it was going
+          const C = -k.vel.z / was,
+            S = -k.vel.x / was;
+          const inside = go(7, () => {
             y = Math.max(y, Math.abs((k.pos.x - p.x) * C - (k.pos.z - p.z) * S));
             least = Math.min(least, k.speed);
-            thick = Math.max(thick, s.gust.thick);
+            jump = Math.max(jump, Math.abs(s.gust.thick - last));
+            last = s.gust.thick;
+            thick = Math.max(thick, last);
             return b.out;
           });
-          go(1.5);
+          let after = 0; // the best of it: with nobody at the helm it may meet a rock out there
+          go(1.5, () => void (after = Math.max(after, k.speed)));
           delete k.damage;
-          out.push({ ship, roll, seen: +seen.toFixed(1), inside: +inside.toFixed(1), thick: +thick.toFixed(2), was: Math.round(was), least: Math.round(least), after: Math.round(k.speed), aside: Math.round(y), boost: +(k.boost / k.st.cell).toFixed(2) });
+          out.push({ ship, roll, seen: +seen.toFixed(1), inside: +inside.toFixed(1), thick: +thick.toFixed(2), jump: +jump.toFixed(3), was: Math.round(was), least: Math.round(least), after: Math.round(after), aside: Math.round(y), boost: +(k.boost / k.st.cell).toFixed(2) });
         }
         return out;
       });
       for (const q of gusts.filter(q => !q.roll)) {
-        check(q.seen > 2.8 && q.inside > 0.8 && q.inside < 2.4 && q.thick > 0.9 && q.aside < 5, `a giant gust can be seen coming for seconds, and is all round the ship for a moment ${JSON.stringify(q)}`);
+        check(q.seen > 2.8 && q.inside > 2 && q.inside < 4.5 && q.jump < 0.04 && q.thick > 0.9 && q.aside < 5, `a giant gust can be seen coming for seconds, and comes and goes without a jump ${JSON.stringify(q)}`);
         check(q.least < q.was * 0.75 && q.least > q.was * 0.45 && q.after > q.was * 0.9, `it slows the ship, and lets go again (${q.ship})`);
       }
       const rolled = gusts.find(q => q.roll);

@@ -438,7 +438,7 @@ interface Mark {
   readonly run: number;
 }
 /** How much of its speed a gust's storm takes from whoever is in it. */
-export const THICK = 0.42;
+export const THICK = 0.36;
 /** The squares of the sheet of desert under everything. */
 export const GRID = 28;
 /** Something round that stands on the ground and can't be flown through. */
