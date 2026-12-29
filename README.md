@@ -117,6 +117,8 @@ Every push to `main` builds the game and updates the playable link.
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
+| `src/hulls.ts` | The pattern cut into each ship, skin, enemy and boss |
+| `src/fumes.ts`, `src/embers.ts` | The picture that all fire and smoke is torn out of, and sparks, smoke, broken pieces and beams |
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |

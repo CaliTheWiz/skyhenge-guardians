@@ -14,7 +14,7 @@ import { octaves } from './textures';
 
 const N = 384;
 /** The order is the layer each has in the texture. */
-const NAMES = ['worn', 'gilt', 'beaten', 'glass', 'stone', 'swift', 'forge', 'dusk', 'orbit', 'facet', 'weave', 'break', 'plume', 'scute', 'ray', 'scale', 'chitin', 'marble'] as const;
+const NAMES = ['worn', 'gilt', 'beaten', 'glass', 'stone', 'swift', 'forge', 'dusk', 'orbit', 'facet', 'weave', 'break', 'plume', 'scute', 'ray', 'scale', 'chitin'] as const;
 export type Hide = (typeof NAMES)[number];
 /** What a painter says of a point: how high it stands and how much is let into it. Whole faces that lean set `tip` as well. */
 const at = { h: 0, a: 0, x: 0, y: 0 };
@@ -321,16 +321,6 @@ const PAINT: Record<Hide, () => Painter> = {
         seg = frac(v * 3);
       at.h = 0.34 + Math.sin(f * Math.PI) * 0.34 - smooth(0.34, 0.16, d) * 0.24 - line(Math.min(seg, 1 - seg), 0.03) * 0.3;
       at.a = line(Math.min(seg, 1 - seg) - 0.06, 0.02);
-    };
-  },
-  /** The Sky Dragon's collar, horns and claws: pale stone with veins of gold. */
-  marble() {
-    const vein = field(3, 5, 911, 0.6),
-      thin = field(5, 5, 919, 0.6),
-      grit = field(16, 3, 929);
-    return (u, v) => {
-      at.a = Math.max(line(vein(u, v) - 0.5, 0.022), line(thin(u, v) - 0.52, 0.009) * 0.8);
-      at.h = 0.62 + (grit(u, v) - 0.5) * 0.18 + (vein(u, v) - 0.5) * 0.2 - at.a * 0.12;
     };
   },
 };
