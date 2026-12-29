@@ -184,10 +184,10 @@ export class CameraRig {
   pitch: number = LOOK.start;
   over = 0;
   slip = 0;
-  /** How far it was turned up or down this frame, the seconds since that was last worth the name, and the roll the right way up. */
+  /** How far it was turned sideways and up or down this frame, the seconds since that was last worth the name, and the roll the right way up. */
+  private panned = 0;
   private tipped = 0;
   private rest = 0;
-  private righting = false;
   private readonly roll: SpringState = { x: 0, v: 0 };
   /** The same as a unit vector. */
   readonly aim = new THREE.Vector3(0, 0, -1);
@@ -238,32 +238,37 @@ export class CameraRig {
   }
   /** The right way up at once, for when the view is put somewhere new. */
   upright() {
-    this.over = this.slip = this.tipped = this.rest = this.roll.v = 0;
-    this.righting = false;
+    this.over = this.slip = this.panned = this.tipped = this.rest = this.roll.v = 0;
   }
   /** Turns the view, in radians: right and up are positive. */
   /** Seconds since the player last turned the view. */
   still = 0;
   gaze(right: number, up: number) {
     if (Math.abs(right) + Math.abs(up) > 1e-4) this.still = 0;
+    this.panned += Math.abs(right);
     this.tipped += Math.abs(up);
     turnBy(this, right, up);
   }
   /** Once a frame: a view that was left upside down, or tipped, rolls the right way up about the crosshair, so the aim stays where it is.
-      Not while the player is still pulling it round, or no loop would ever be finished. */
+      Never while the player is pulling it round, which would bend the turn away from where the thumb pushes. Only a turn to the side
+      loses a small tilt as it goes, or somebody who never lets go would never have a level horizon again. */
   level(dt: number) {
-    this.rest = this.tipped > LOOP.still * dt ? 0 : this.rest + dt;
-    this.tipped = 0;
+    const turned = this.panned + this.tipped,
+      sideways = turned ? this.panned / turned : 0;
+    this.rest = turned > LOOP.still * dt ? 0 : this.rest + dt;
+    this.panned = this.tipped = 0;
     if (!this.over) return;
-    const flat = smooth(0.1, 0.4, Math.cos(this.pitch)), // pointing straight up there is no right way up
+    const cp = Math.cos(this.pitch),
+      tilt = Math.abs(this.over),
       o = this.roll;
-    this.righting = flat > 0 && (this.righting || this.rest > LOOP.rest || Math.abs(this.over) < LOOP.near);
-    if (!this.righting) {
+    if (!this.rest) {
       o.v = 0;
+      this.over *= Math.exp(-LOOP.ease * smooth(LOOP.tilt[1], LOOP.tilt[0], tilt) * smooth(0.6, 0.9, sideways) * cp * dt);
       return;
     }
+    if (!o.v && this.rest < lerp(LOOP.rest[0], LOOP.rest[1], tilt / Math.PI)) return;
     o.x = this.over;
-    this.over = spring(o, 0, LOOP.roll * flat, dt);
+    this.over = spring(o, 0, LOOP.roll * smooth(0.1, 0.4, cp), dt); // pointing straight up there is no right way up
     if (Math.abs(o.x) < 4e-3 && Math.abs(o.v) < 0.04) this.over = o.v = 0;
   }
   /** Refreshes `aim` from the view angles. */

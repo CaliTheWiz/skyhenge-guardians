@@ -917,10 +917,8 @@ export class PlayerSkiff {
       braking = jet && back,
       // how far the stick is pushed, whichever way: the share of its top speed a ship may keep while it is steered. It is
       // remembered for a moment, so that crossing the middle on the way from one side to the other is not letting go
-      // (the thumb stick shapes each axis by itself, which makes a full push on the diagonal read as 0.83, hence the lift
-      // there; straight along either axis it is exactly what the stick says)
       push2 = inp.throttle * inp.throttle + (plane ? 0 : inp.steer * inp.steer),
-      far = push2 ? Math.min(1, Math.sqrt(push2) * (1 + 0.3 * ((2 * inp.throttle * inp.steer) / push2) ** 2)) : 0;
+      far = push2 ? Math.min(1, Math.sqrt(push2)) : 0;
     if (far >= this.reach || far > 0.5) {
       this.reach = far;
       this.reachT = 0.2;
