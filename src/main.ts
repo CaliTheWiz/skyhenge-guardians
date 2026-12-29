@@ -5711,7 +5711,7 @@ export class GameManager {
           cam = self.camera,
           W = self.W,
           H = self.H;
-        set('t', Math.round(Math.max(0, self.time) * 10));
+        set('t', Math.round(Math.max(0, self.land ? self.land.clock : self.time) * 10));
         set('low', self.time < 15 && !self.land);
         self.shown =
           self.shown < self.score

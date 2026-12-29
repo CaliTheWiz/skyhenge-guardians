@@ -204,7 +204,8 @@ export class PlayerSkiff {
   readonly lead = new THREE.Vector3();
   roamT = 0;
   /** How far the stick was last pushed, 0 to 1, kept for a moment after it comes back: see `step`. */
-  private reach = 0;
+  /** How far the stick is pushed, whichever way, 0 to 1. */
+  reach = 0;
   private reachT = 0;
   private look = 0;
   /** The last two seconds, ten samples each: x, y, z, hull. Lets the Halo step back into them. */
@@ -800,6 +801,13 @@ export class PlayerSkiff {
     this.speed = this.vel.length();
     this.climb = this.lift = 0;
     this.onBlink();
+  }
+  /** A gust gets hold of it, metres a second. It is gone again in about a second. */
+  blow(x: number, z: number) {
+    this.gust.x += x;
+    this.gust.z += z;
+    this.vel.x += x;
+    this.vel.z += z;
   }
   /** One fixed-size physics slice. The view is the frame of reference: W flies where the crosshair points, up and down included.
       What the stick asks for is the same on every ship; how the ship answers is its own, and is chosen by `trait`. */
