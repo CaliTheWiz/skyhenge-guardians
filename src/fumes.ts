@@ -11,7 +11,7 @@ import { octaves } from './textures';
 
 const N = 256;
 /** Cells of noise across the picture. */
-const ACROSS = 16;
+export const ACROSS = 16;
 /** The uniform, the same one for every material: `uniforms: { uFume: FUME }`, with `FUMES` in the shader. */
 export const FUME: { value: THREE.Texture | null } = { value: null };
 /** `fume(p)` is noise from 0 to 1 with lumps about one unit across, and `thread(p)` is 1 on the lines of the net. Both repeat every 16. */
