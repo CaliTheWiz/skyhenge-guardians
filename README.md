@@ -147,6 +147,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/seals.ts` | What is on the portals: the void's thorns over a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
+| `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
+| `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
 | `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts` | The desert's sand and rock, what stands and grows on it, and its storm |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |

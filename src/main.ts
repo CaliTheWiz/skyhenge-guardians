@@ -71,6 +71,10 @@ import type { Vent } from './vents';
 import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
 import { Cuts } from './cuts';
 import { STATE, StateMachine, VIEW } from './state';
+import { Passage } from './passage';
+import { Readying } from './readying';
+import { Works } from './making';
+import type { Vista } from './vistas';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type { Look, Setting } from './config';
@@ -127,6 +131,10 @@ const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.ty
 const UPWARD = new THREE.Vector3(0, 1, 0);
 const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whose helpers lean on _v1 and _v2
   _nose = new THREE.Vector3();
+/** Milliseconds of building in each picture of the passage. The rest of the picture's time is for drawing it. */
+const SLICE = 8;
+/** The light at the far end of the passage to each world, which that world then comes out of. */
+const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sky: [0.98, 0.8, 0.68], sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9] };
 const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -588,6 +596,9 @@ export class GameManager {
   menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
+  /** The way from home to another world, and what gets that ready meanwhile. */
+  passage!: Passage;
+  private readying!: Readying;
   /** The level being flown, or the last one that was. Every level sets it as it starts. */
   level: LevelId = 'skyhenge';
   /** Set as you fly through an open portal: the level starts once this moment of the game has been worked out. */
@@ -784,6 +795,8 @@ export class GameManager {
     this.warden = new VoidTitan(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
+    this.passage = new Passage(this.scene, this.home.portals.page);
+    this.readying = new Readying(this.renderer, this.scene, this.camera);
     this.targets.push(...this.home.gongs);
     this.ghost = new Ghost(this.scene, this.skiff);
     this.skiff.onBoost = () => {
@@ -1111,6 +1124,7 @@ export class GameManager {
     this.composer.render(); // not draw(), which would hide the empty batches again
     for (const o of culled) o.frustumCulled = true;
     for (const o of hidden) o.visible = false;
+    this.readying.learn();
   }
 
   /* ---- rendering ---- */
@@ -1135,6 +1149,7 @@ export class GameManager {
         uHurt: { value: 0 },
         uHeat: { value: new THREE.Vector2() },
         uVeil: { value: 0 },
+        uPale: { value: new THREE.Vector4() },
         uMist: { value: new THREE.Vector2() },
         uAir: { value: new THREE.Vector2() },
         uWet: { value: new THREE.Vector2() },
@@ -1154,7 +1169,7 @@ export class GameManager {
       fragmentShader: `
         uniform sampler2D tDiffuse;
         uniform float uFast,uHurt,uAsp,uEcl,uVeil,uSharp,uHot;
-        uniform vec4 uRip,uLens,uHaze,uFlaw;
+        uniform vec4 uRip,uLens,uHaze,uFlaw,uPale;
         uniform vec2 uPx,uTurn,uKeep,uHeat,uAir,uWet,uCuts,uMist;
         ${GL_NOISE}
         vec3 drop(vec2 g){ return fract(sin(vec3(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3)),dot(g,vec2(419.2,371.9))))*43758.5453); }
@@ -1275,7 +1290,7 @@ export class GameManager {
             vec3 m=mix(mix(vec3(.74,.60,.80),vec3(.98,.87,.86),w), mix(vec3(.16,.09,.26),vec3(.44,.28,.52),w), uEcl);
             c=mix(c, m*mix(vec3(1.),vec3(.80,.72,.92),uAir.x), min(a,.85)); // in the shade under the clouds it is violet
           }
-          c=mix(c, mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uVeil*.92); // a run opens out of white
+          c=mix(c, mix(mix(vec3(.90,.78,.80), vec3(.20,.12,.30), uEcl), uPale.rgb, uPale.a), min(uVeil*.92,1.)); // a run opens out of white, and a world out of the light at the end of the way there
           gl_FragColor=vec4(c,1.);
         }
       `,
@@ -1329,7 +1344,7 @@ export class GameManager {
   }
   /** Watches the average frame time and lowers quality one step when it stays bad, unless the player has chosen a setting. */
   adapt(ms: number) {
-    if (this.graphics !== 'auto' || this.locked || this.fsm.is(STATE.PAUSED)) return;
+    if (this.graphics !== 'auto' || this.locked || this.fsm.is(STATE.PAUSED) || this.passage.on) return;
     if (ms > 250) return; // a tab switch, not a slow frame
     this.ema = this.ema ? lerp(this.ema, ms, 0.1) : ms;
     this.slow = this.ema > PLAN.slowMs ? this.slow + ms : 0;
@@ -1839,7 +1854,7 @@ export class GameManager {
   /** Starts a level from its portal, or goes on with the run that was left there. */
   private enter(level: LevelId) {
     if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
-    else this.setOut(level);
+    else this.go(level);
   }
   /** Over from the beginning. */
   private again(byKey = false) {
@@ -1903,7 +1918,8 @@ export class GameManager {
     this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
-    this.going = this.drill = null;
+    this.going = this.drill = this.bound = null;
+    if (this.passage?.on) this.leavePassage();
     this.drillT = 0;
     getEl('dark').style.opacity = '';
     this.won = null;
@@ -1921,6 +1937,7 @@ export class GameManager {
     this.world.plumes.clear();
     this.mist.clear();
     this.haze = 0;
+    if (this.grade) (this.grade.uniforms.uPale.value as THREE.Vector4).w = 0;
     this.world.seal(false, true); // the title shows the sky open
     this.eclipse = this.eclipseTo = 0;
     this.world.setEclipse(0);
@@ -2144,8 +2161,14 @@ export class GameManager {
   land: Land | null = null;
   readonly lands: Partial<Record<LevelId, Land>> = {};
   private readonly makers: Partial<Record<LevelId, Maker>> = { ...READY };
+  /** Where the ship is being pushed, for the passage: right and up. */
+  private get push() {
+    const { inp, helm } = this;
+    return helm.plane ? helm.stick : { x: -inp.steer, y: inp.lift + inp.throttle * 0.2 }; // nearly everyone flies in with the stick held forward
+  }
   private readonly coming: Partial<Record<LevelId, Promise<boolean>>> = {};
-  private waited = false;
+  /** The ones that are being built. One that was left half done is gone on with the next time. */
+  private readonly works: Partial<Record<LevelId, Works<Land>>> = {};
   /** Loads the file a world comes in. False if it can't be had. */
   fetch(id: LevelId) {
     const from = LOADS[id];
@@ -2158,24 +2181,127 @@ export class GameManager {
       },
     ));
   }
-  /** Through a portal, as soon as what is behind it has loaded. Until then you go on flying at home. */
-  private setOut(id: LevelId) {
-    if (this.makers[id]) return this.go(id);
-    if (this.waited) return;
-    const name = LOADS[id]?.name ?? id;
-    this.waited = true;
-    this.hud.toast(`${name} is loading`);
-    void this.fetch(id).then(ok => {
-      this.waited = false;
-      if (ok) return;
-      this.going = null;
-      this.hud.toast(`${name} did not load. *Close the game and open it again*`);
-    });
+  /** Builds a world for about `ms` milliseconds. True once it is there. */
+  private build(id: LevelId, ms: number) {
+    if (this.lands[id]) return true;
+    const work = (this.works[id] ??= new Works(this.makers[id]!(this)));
+    if (!work.step(ms)) return false;
+    const land = (this.lands[id] = work.made!);
+    this.targets.push(...land.marks);
+    delete this.works[id];
+    return true;
+  }
+
+  /* ---- from one world to another ---- */
+  /** The level at the far end of the passage, and what is still being drawn unseen for it. */
+  private bound: LevelId | null = null;
+  private drawing: Works<true> | null = null;
+  private lost = false;
+  /** Through a portal: into the passage, where the world on the other side is loaded, built and got ready while you fly. */
+  private depart(id: LevelId) {
+    const { skiff: s, home } = this,
+      to = home.vista(id);
+    this.going = null;
+    this.bound = id;
+    this.drawing = null;
+    this.lost = false;
+    this.inp.fire = this.inp.boost = this.bombHeld = false;
+    this.fx.clear();
+    this.passage.ship.copy(s.view);
+    this.passage.begin(this.camera, [s.root, ...s.trails.map(t => t.mesh)], to, home.portals.shows(to), PALE[to]);
+    s.ahead = s.yawRate = 0;
+    s.yaw = this.rig.yaw + wrapAngle(s.yaw - this.rig.yaw);
+    this.shafts.power = 0;
+    document.body.classList.add('passing');
+    this.audio.passage(true);
+    if (LOADS[id]) void this.fetch(id).then(ok => (this.lost ||= !ok));
+  }
+  private leavePassage() {
+    this.passage.finish(this.camera);
+    this.drawing = null;
+    this.shafts.power = this.look.shafts ? 0.45 : 0;
+    document.body.classList.remove('passing');
+    this.audio.passage(false);
+    this.slow = this.ema = 0; // what it took to build a world says nothing about how fast the game runs
+  }
+  /** Whether what lies ahead can be flown into. Does a little of what is left, so that the picture goes on moving. */
+  private prepared(id: LevelId) {
+    if (id === 'skyhenge') return true;
+    if (!this.makers[id] || !this.build(id, SLICE)) return false;
+    return (this.drawing ??= new Works(this.readying.fresh(this.composer.renderTarget2))).step(SLICE);
+  }
+  /** One picture of the passage, in place of everything the game does otherwise. */
+  private pass(dt: number) {
+    const { passage: p, skiff: s, camera: cam } = this,
+      id = this.bound!,
+      f = this.grade.uniforms;
+    TIME.value += dt;
+    if (this.lost) return this.turnBack(id);
+    if (!p.ready) p.ready = this.prepared(id);
+    this.readInput(dt);
+    const { x, y } = this.push;
+    p.update(dt, x, y);
+    if (p.over) return this.emerge(id);
+    p.aim(cam);
+    const fov = Math.max(CAMERA.fov, this.rig.uprightFov);
+    cam.fov = damp(cam.fov, fov + (CALM ? 0 : 10) * p.rush, 4, dt);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    // the ship flies flat out, and leans into where it is pushed
+    s.vel.subVectors(p.ship, s.pos).multiplyScalar(1 / Math.max(dt, 1e-3));
+    s.pos.copy(p.ship);
+    s.fwd = s.speed = s.st.boost;
+    s.side = p.slide.x * 3;
+    s.steer = damp(s.steer, x, 6, dt);
+    s.nose = damp(s.nose, clamp(p.slide.y * 0.03, -0.4, 0.4), 6, dt);
+    s.yaw += wrapAngle(p.yaw - s.yaw) * (1 - Math.exp(-5 * dt));
+    s.accel = s.yawRate = s.ahead = 0;
+    s.boosting = true;
+    s.pose(dt);
+    s.trail(dt, cam.position);
+    this.world.followSun(s.view, -Math.sin(p.yaw), -Math.cos(p.yaw));
+    this.world.followRim(cam);
+    f.uFast.value = damp(f.uFast.value, CALM ? 0 : 0.7 * p.rush, 6, dt);
+    f.uVeil.value = p.blank * 1.12;
+    (f.uPale.value as THREE.Vector4).set(p.pale.x, p.pale.y, p.pale.z, 1);
+    this.haze = f.uHurt.value = 0;
+    f.uRip.value.w = 0;
+    for (const k of ['uMist', 'uWet', 'uHeat', 'uAir']) (f[k].value as THREE.Vector2).set(0, 0);
+    this.audio.play(...this.tune);
+    this.audio.engine(s.kind, { go: 1, hold: 1, rush: 0, wound: 0, spin: s.spool }, 1, s.boostVis, 0, 1, this.flowVis, true);
+  }
+  /** Out of the light, into the world it led to. */
+  private emerge(id: LevelId) {
+    const pale = PALE[this.home.vista(id)];
+    this.leavePassage();
+    this.enter(id);
+    if (this.stage === 'home') return; // it could not be started
+    const s = this.skiff;
+    this.haze = 1.12;
+    (this.grade.uniforms.uPale.value as THREE.Vector4).set(...pale, 1);
+    s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7); // you are still flying
+    this.rig.punch(8);
+    this.audio.arrive();
+    // the first picture is the slow one, and it is all white
+    this.grade.uniforms.uVeil.value = this.haze;
+  }
+  /** What is on the other side can't be had. You come back out of the portal you went into. */
+  private turnBack(id: LevelId) {
+    const out = this.home.outOf(id)!,
+      s = this.skiff;
+    this.bound = null;
+    this.leavePassage();
+    s.reset(out.x, out.z, out.yaw);
+    s.pos.y = s.mark.y = out.y;
+    this.rig.yaw = this.inp.yaw = out.yaw;
+    this.rig.pitch = this.inp.pitch = out.pitch;
+    this.rig.snap = true;
+    this.haze = 1;
+    this.hud.toast(`${LOADS[id]?.name ?? id} did not load. *Close the game and open it again*`);
   }
   /** Into another world. A run you may have waiting in Skyhenge is left as it is. */
   go(id: LevelId, how: Entry = {}) {
-    const Made = this.makers[id];
-    if (!this.primed || !Made) return;
+    if (!this.primed || !this.makers[id]) return;
     const fresh = this.phase === STATE.TITLE;
     this.audio.unlock();
     this.audio.suspend(false);
@@ -2183,12 +2309,11 @@ export class GameManager {
     if (this.skinOn !== this.locker.of(this.ship)) this.dress(this.locker.of(this.ship));
     this.checkpoint = null;
     this.crystals.clear(CRYSTALS.map((_, i) => i));
-    let land = this.lands[id];
-    if (!land) {
-      land = this.lands[id] = new Made(this);
-      this.targets.push(...land.marks);
+    if (!this.lands[id]) {
+      this.build(id, 1e9);
+      this.ahead(this.scene);
     }
-    this.land = land;
+    const land = (this.land = this.lands[id]!);
     this.level = id;
     this.stage = 'away';
     this.rig.pitch = this.inp.pitch = land.enter(how);
@@ -5697,6 +5822,7 @@ export class GameManager {
 
   /* ---- loop ---- */
   tick(rdt: number) {
+    if (this.passage.on) return this.pass(rdt);
     this.stand.step(rdt);
     const frozen = Math.min(this.hitstop, rdt);
     this.hitstop -= frozen;
@@ -5709,7 +5835,7 @@ export class GameManager {
       this.world.setEclipse(smooth(0, 1, this.eclipse));
     }
     if (sdt > 0) this.simulate(sdt);
-    if (this.going) this.enter(this.going);
+    if (this.going) return this.depart(this.going);
     if (this.drillT) {
       this.drillT += sdt;
       getEl('dark').style.opacity = String(smooth(DRILL_END - 0.8, DRILL_END, this.drillT));

@@ -754,6 +754,7 @@ export default async ({ browser, url }) => {
   await page.keyboard.down('KeyW');
   await run(page, 60);
   await page.keyboard.up('KeyW');
+  await run(page, 150); // the passage behind it
   s = await now(page);
   check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls && !s.parked.length, `the lit portal starts a run ("${sign}")`);
   check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('top')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
@@ -776,6 +777,7 @@ export default async ({ browser, url }) => {
   await pad({ l: [0, -1] });
   await run(page, 90);
   await pad({});
+  await run(page, 150);
   check((await now(page)).stage === 'canyon', 'and flies through the portal');
   await context.close();
 
@@ -862,7 +864,8 @@ export default async ({ browser, url }) => {
     await run(q, 2);
     const on = (await now(q)).goal;
     await q.evaluate(() => {
-      for (let i = 0; i < 90 && game.stage === 'home'; i++) ((game.skiff.vel.x = -game.home.doors[0].nx * 60), (game.skiff.vel.z = -game.home.doors[0].nz * 60), game.tick(1 / 60));
+      for (let i = 0; i < 90 && !game.passage.on; i++) ((game.skiff.vel.x = -game.home.doors[0].nx * 60), (game.skiff.vel.z = -game.home.doors[0].nz * 60), game.tick(1 / 60));
+      while (game.passage.on) game.tick(1 / 60);
     });
     check(/go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the portal goes on with it ("${on}")`);
     // from every other part of a level, with nothing of it left behind

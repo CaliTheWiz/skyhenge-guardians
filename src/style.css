@@ -192,6 +192,10 @@ canvas#view {
 #hud.on {
   opacity: 1;
 }
+/* between two worlds there is nothing to read */
+body.passing #hud {
+  opacity: 0;
+}
 /* a little dusk behind the top line, and on a computer behind the gauges too, or bright sky and lava wash them out */
 #hud::before,
 #hud::after {

@@ -9,6 +9,7 @@ import { Leaves, leafSheet, leafy } from './leaves';
 import { beam } from './shard';
 import { GL_NOISE, GL_SKY, SUN, TIME } from './textures';
 import { GeoBatch, M } from './world';
+import type { Making } from './making';
 import type { Collider, Hoop, EnergyRing, Tree } from './types';
 import type { WorldBuilder } from './world';
 
@@ -137,10 +138,17 @@ export class Wood {
   private kept: { colliders: Collider[]; trees: Tree[]; rings: EnergyRing[]; hoops: Hoop[] } | null = null;
 
   constructor(private readonly world: WorldBuilder) {
-    const { scene } = world;
     this.pieces = FLAT.map(([x, z, y, r], i) => ({ ...slab(i * 7 + 4, r, r * (i ? 0.45 : 0.34), i ? 0.5 : 0.3), x: WOOD.x + x, y: WOOD.y + y, z: WOOD.z + z }));
-    const kinds = [3, 8, 13, 21, 3, 21].map((n, i) => tree(n, i < NEAR)),
-      grown: THREE.Matrix4[][] = kinds.map(() => []),
+  }
+  /** Builds all of it, with places to stop on the way. */
+  *raise(): Making<void> {
+    const { scene } = this.world,
+      kinds: THREE.BufferGeometry[] = [];
+    for (const n of [3, 8, 13, 21, 3, 21]) {
+      kinds.push(tree(n, kinds.length < NEAR));
+      yield;
+    }
+    const grown: THREE.Matrix4[][] = kinds.map(() => []),
       q = seeded(77);
     const grow = (at: THREE.Matrix4, s: Slab, many: number, clear: number, spot?: Piece) => {
       for (let i = 0, t = 0; i < many && t < 300; t++) {
@@ -173,17 +181,19 @@ export class Wood {
       }
       m.castShadow = m.receiveShadow = fine;
     };
-    this.pieces.forEach((p, i) => {
+    for (const [i, p] of this.pieces.entries()) {
       const at = M(p.x, p.y, p.z);
       lay(p, at, true);
       grow(at, p, FLAT[i][4], i ? 0.42 : 0.74, p);
-    });
-    THROWN.forEach(([x, y, z, r, trees, tip, turn, lean], i) => {
+      yield;
+    }
+    for (const [i, [x, y, z, r, trees, tip, turn, lean]] of THROWN.entries()) {
       const s = slab(i * 5 + 91, r, r * 0.5, 0.7),
         at = M(WOOD.x + x, WOOD.y + y, WOOD.z + z, tip, turn, lean);
       lay(s, at, false);
       grow(at, s, trees, 0.1);
-    });
+      yield;
+    }
     const wood = this.leafy();
     kinds.forEach((g, i) => {
       const m = new THREE.InstancedMesh(g, wood, grown[i].length);
@@ -192,9 +202,12 @@ export class Wood {
       m.frustumCulled = false; // they are all round you
       this.root.add(m);
     });
+    yield;
     this.ring();
+    yield;
     this.slivers(q);
     this.fall();
+    yield;
     this.sky();
     this.root.visible = false;
     scene.add(this.root);

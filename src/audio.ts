@@ -1486,6 +1486,52 @@ export class AudioEngine {
       this.tone('sawtooth', 90, 230 + 160 * k, 0.32, 0.1);
     }
   }
+  /** What sounds while you are in the passage between two worlds, however long that takes. */
+  private rift: (() => void) | null = null;
+  /** The passage: air that opens up round you and goes on rising, over two low notes that beat against each other. */
+  passage(on: boolean) {
+    this.rift?.();
+    this.rift = null;
+    if (!on || !this.ctx) return;
+    const c = this.live,
+      t = this.now,
+      air = c.createBufferSource(),
+      band = c.createBiquadFilter(),
+      low = [55, 55.7, 82.6].map(f => {
+        const o = c.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f * 0.7, t);
+        o.frequency.exponentialRampToValueAtTime(f, t + 0.7);
+        return o;
+      }),
+      out = this.gain(0),
+      hum = this.gain(0.34);
+    air.buffer = this.noise;
+    air.loop = true;
+    band.type = 'bandpass';
+    band.Q.value = 1.1;
+    band.frequency.setValueAtTime(260, t);
+    band.frequency.exponentialRampToValueAtTime(1500, t + 2.4);
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(0.3, t + 0.5);
+    air.connect(band).connect(out);
+    for (const o of low) o.connect(hum);
+    hum.connect(out);
+    out.connect(this.master);
+    for (const o of [air, ...low]) o.start(t);
+    this.rift = () => {
+      out.gain.cancelScheduledValues(this.now);
+      out.gain.setTargetAtTime(0, this.now, 0.07);
+      for (const o of [air, ...low]) o.stop(this.now + 0.5);
+      air.onended = () => [air, band, ...low, hum, out].forEach(n => n.disconnect());
+    };
+  }
+  /** Out of it: the air closes behind you with one deep soft knock. */
+  arrive() {
+    if (!this.ctx) return;
+    this.tone('sine', 120, 38, 0.9, 0.34, { attack: 0.01, wet: 0.5 });
+    this.hiss('lowpass', 3200, 240, 1.1, 0.2, 0.5, 0.5);
+  }
   fanfare() {
     if (this.ctx)
       [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => {

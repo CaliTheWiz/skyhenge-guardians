@@ -30,6 +30,7 @@ import type { GameManager } from './main';
 import type { PlayerSkiff } from './entities';
 import type { Dart, Drop } from './gorge';
 import type { Hoop } from './hoops';
+import type { Making } from './making';
 import type { Raider } from './raiders';
 import type { VFXPool, WorldBuilder } from './world';
 import type { SandMark, Target } from './types';
@@ -54,16 +55,16 @@ export class Sandhenge implements Land {
   readonly gorge = new Gorge();
   readonly strata = new Strata(this.gorge);
   readonly wastes = new Wastes(this.gorge, this.strata);
-  readonly gale = new Gale(this.gorge);
-  readonly squall: Squall;
-  readonly raiders: Raiders;
-  readonly sting: Sting;
-  readonly secrets: Secrets;
-  readonly hold: Hold;
-  readonly boss: Scorpion;
-  readonly oasis: Oasis;
-  readonly husk: Husk;
-  readonly wells: Wells;
+  gale!: Gale;
+  squall!: Squall;
+  raiders!: Raiders;
+  sting!: Sting;
+  secrets!: Secrets;
+  hold!: Hold;
+  boss!: Scorpion;
+  oasis!: Oasis;
+  husk!: Husk;
+  wells!: Wells;
   /** Looking round before the race, counting down, racing, through the gate, after the scorpion, fighting it, or all of it done. And `free` is
       the desert that is left when it has been beaten: no storm, and nothing in it that means any harm. */
   state: 'roam' | 'grid' | 'race' | 'done' | 'chase' | 'fight' | 'won' | 'free' = 'grid';
@@ -84,15 +85,15 @@ export class Sandhenge implements Land {
   chain = 0;
   /** The course's own top is what stops a ship here. */
   readonly lid = 1e4;
-  private readonly hoops: Hoops;
-  private readonly darts: { o: Hoop; d: Dart; been: boolean }[];
+  private hoops!: Hoops;
+  private darts!: { o: Hoop; d: Dart; been: boolean }[];
   /** The one in the den, which mends the hull and comes back. */
-  private readonly spring: Hoop;
+  private spring!: Hoop;
   /** The pink stones that are part of the place. */
-  private readonly stones: SandMark[];
+  private stones!: SandMark[];
   /** Teeth that somebody shot down, who is owed for what they land on. */
   private readonly shot = new Set<Drop>();
-  private readonly lamps: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
+  private lamps!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
   /** Where the bomb charges are. */
   loot: THREE.Vector3[] = [];
   private away: THREE.Object3D[] = [];
@@ -111,6 +112,7 @@ export class Sandhenge implements Land {
   /** Four bars of light round the opening that a roll would go through now, and how bright they are. */
   private readonly frame = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
   private lit = 0;
+  private sunlit = false;
 
   private readonly world: WorldBuilder;
   private readonly fx: VFXPool;
@@ -128,17 +130,41 @@ export class Sandhenge implements Land {
       o.visible = false;
       g.root.add(o);
     }
+  }
+  /** Builds the whole of it, which takes a second or more, with places to stop on the way. */
+  static *make(game: GameManager): Making<Sandhenge> {
+    const land = new Sandhenge(game);
+    yield;
+    yield* land.raise();
+    return land;
+  }
+  private *raise(): Making<void> {
+    const { world, fx, audio, gorge: g } = this;
+    yield* this.strata.raise();
+    yield* this.wastes.raise();
+    this.gale = new Gale(g);
+    yield;
     this.raiders = new Raiders(g, world.scene, fx, audio);
+    yield;
     this.sting = new Sting(g, fx, audio);
+    yield;
     this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
+    yield;
     this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio);
+    yield;
     this.boss = new Scorpion(g, this.strata.rock, (q, cave) => this.strata.plain(q, cave), fx, audio);
+    yield;
     this.squall = new Squall(this.gorge, fx, audio);
+    yield;
     this.oasis = new Oasis(g, this.strata, fx);
+    yield;
     this.husk = new Husk(g, this.strata, this.boss);
+    yield;
     this.wells = new Wells(g, this.strata, fx, audio, this.oasis);
     this.wells.onOpen = (i, at, all) => this.found(i, at, all);
+    yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
+    yield;
     this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
     this.spring = this.hoops.add();
     g.den.put(-SPRING.u, SPRING.b, 0, this.spring.stone.position);
@@ -152,6 +178,7 @@ export class Sandhenge implements Land {
       o.stone.visible = false;
       return { o, d, been: false };
     });
+    yield;
     this.strata.onPit = (x, y, z) => {
       this.audio.roar(true);
       this.audio.crumble();
@@ -172,7 +199,6 @@ export class Sandhenge implements Land {
       for (let i = 0; i < 12; i++) fx.shard(p.x, p.y, p.z, rand(-18, 18), rand(0, 18), rand(-18, 18), rand(0.8, 1.6), rand(0.5, 1.4), 0.7, 0.5, 0.32);
     };
     world.dunes = this;
-    world.desertLight(game.renderer);
   }
   private readonly fell: Drop[] = [];
   get marks() {
@@ -212,6 +238,8 @@ export class Sandhenge implements Land {
   /** Through the portal, once it is won, one comes into the free desert. */
   enter({ again = false, late = false, free = !again && !late && this.game.progress.done('sandhenge') }: Entry) {
     const { game } = this;
+    if (!this.sunlit) this.world.desertLight(game.renderer); // all in one go, so it waits until nothing on the screen is moving
+    this.sunlit = true;
     game.carried = late;
     document.body.classList.add('home'); // there is no clock
     this.world.seal(false, true);

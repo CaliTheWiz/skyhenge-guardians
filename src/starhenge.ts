@@ -9,6 +9,7 @@ import { Pikes } from './pikes';
 import { PAY } from './upgrades';
 import type { Account, Entry, Land } from './lands';
 import type { GameManager } from './main';
+import type { Making } from './making';
 import type { Ribbons } from './salvo';
 import type { Target } from './types';
 
@@ -45,6 +46,10 @@ export class Starhenge implements Land {
     this.pikes.onAim = p => game.audio.lockOn(p.x, p.z);
     this.pikes.onDart = p => game.audio.dart(p.x, p.z);
     this.pikes.onBite = (_p, way) => this.bitten(way);
+  }
+  // In one piece so far: while there is no way in from home, nobody sees it wait
+  static *make(game: GameManager): Making<Starhenge> {
+    return new Starhenge(game);
   }
   get marks() {
     return this.pikes.marks;
