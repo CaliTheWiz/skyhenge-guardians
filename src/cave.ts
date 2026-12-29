@@ -56,6 +56,7 @@ const START = 22,
     { s: 470, a: 0, b: 0, by: 'gun', hp: 9, r: 5.4, near: 7 },
     { s: 712, a: 0, b: 0, by: 'jar', hp: 9, r: 1, near: 16 },
     { s: 876, a: 0, b: 1, by: 'bomb', hp: 9, r: 5.4, near: 7 },
+    { s: 1152, a: 0, b: 0, by: 'back', hp: 1, r: 5.4, near: 42 }, // far enough off to see its shot coming
   ],
   /** The jars at the foot of the fallen rock, three on a pier on either side, and the shell on its pedestal: where, side, height. */
   PIERS: readonly (readonly [s: number, a: number, b: number])[] = [
@@ -103,6 +104,7 @@ enum Step {
   shell,
   bomb,
   vent,
+  send,
   boost,
   /** Nothing left to learn: out. */
   run,
@@ -130,6 +132,12 @@ const LESSONS: readonly { s: number; say: Say; plane?: Say }[] = [
     plane: ['This crystal needs a bomb. *Hold BOMB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to lock on, *let go* to throw'],
   },
   { s: 968, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
+  {
+    s: 1078,
+    say: ['*Tap BOOST* as the shot lands to send it back', '*Press LB* as the shot lands to send it back', '*Press Space* as the shot lands to send it back'],
+    // the same move, thrown to a side
+    plane: ['*Swipe on the right* as the shot lands to send it back', '*Press LB* as the shot lands to send it back', '*Press Space* as the shot lands to send it back'],
+  },
   { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
 /** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. */
@@ -141,6 +149,9 @@ const GATES: readonly { s: number; after: Step }[] = [
     before it, finds it wide open. */
 const PART = 0.45,
   WAIT = 62;
+/** The crystal that shoots: seconds between two shots, how long it glows before one, how fast they fly, and what one that hits takes. A good deal
+    slower and weaker than a sentinel's, since this is where they are met for the first time. */
+const SPIT = { every: 3.4, glow: 1.2, pace: 40, dmg: 6 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _p = V(),
   _q = V(),
@@ -225,6 +236,8 @@ export class Cave {
   private far = 0;
   private lost = 0;
   private bright = 0;
+  /** Seconds until the crystal that shoots does so again. */
+  private spitT = 0;
 
   constructor(private readonly world: WorldBuilder) {
     const total = LINE.reduce((q, l) => q + l[0], 0),
@@ -765,7 +778,7 @@ export class Cave {
   }
   /** The crystals grown across the way: a heart to break, and spikes from every side that go with it. The great one is twice as thick. */
   private crystals(scene: THREE.Scene) {
-    const batch = new PropBatch(scene, gem(1.9, 6, 12, 3), gemMaterial(), 60, { tint: true }),
+    const batch = new PropBatch(scene, gem(1.9, 6, 12, 3), gemMaterial(), 80, { tint: true }),
       rng = seeded(19);
     for (const [i, seal] of this.seals.entries()) {
       if (seal.by === 'jar') continue; // that one is rock
@@ -820,6 +833,7 @@ export class Cave {
     this.t = this.nod = this.bumpT = this.dustT = this.effort = this.rest = 0;
     this.step = Step.fly;
     this.since = -1;
+    this.spitT = SPIT.every;
     this.line = '';
     for (const g of this.gates) {
       g.open = 0;
@@ -942,6 +956,7 @@ export class Cave {
     }
     this.crush(dt, game);
     this.drop(dt, game);
+    this.spit(dt, game);
     for (const g of this.seals) {
       if (!g.alive) continue;
       g.hit = Math.max(0, g.hit - dt * 5);
@@ -1050,6 +1065,8 @@ export class Cave {
         return !this.seals[2].alive;
       case Step.vent:
         return this.s > VENT.s + 22;
+      case Step.send:
+        return !this.seals[3].alive;
       case Step.boost:
         return game.skiff.boosting; // the door has to be gone before the ship is there, so the press itself opens it
       default:
@@ -1088,6 +1105,28 @@ export class Cave {
   }
   may(what: 'boost' | 'bomb') {
     return !this.calm || this.step >= Step[what];
+  }
+  /** Whether its button is lit. The one for boost does the Space move too, which comes a lesson earlier. */
+  lit(what: 'boost' | 'bomb') {
+    return this.may(what) || (what === 'boost' && this.step === Step.send);
+  }
+  /** The crystal that only its own shot breaks. It goes on shooting for as long as that takes, once its line has been up long enough to be read. */
+  private spit(dt: number, game: GameManager) {
+    const g = this.seals[3],
+      k = game.skiff;
+    if (this.step !== Step.send || this.since < 0 || !g.alive) return;
+    const was = this.spitT;
+    this.spitT -= dt;
+    if (this.spitT > SPIT.glow) return;
+    if (was > SPIT.glow) game.audio.charge(0.2, 0);
+    g.hit = Math.max(g.hit, 1 - this.spitT / SPIT.glow);
+    if (this.spitT > 0) return;
+    this.spitT = SPIT.every;
+    const o = game.drones.launch(g.pos, k.mark, g, SPIT.dmg);
+    o.v.setLength(SPIT.pace);
+    game.audio.plasma(0.7, 0);
+    game.fx.flash(o.p.x, o.p.y, o.p.z, 8, 0.16, 2.6, 1, 0.3);
+    game.fx.shock(o.p.x, o.p.y, o.p.z, 8, 0.25, 2.4, 0.8, 0.25, false);
   }
   /** The roof coming down behind. While there is something to learn it only shuts the way back, a good way behind the ship. After
       the last lesson it comes after it: it keeps to a distance it can be heard from, gains on a ship that dawdles, and shoves it on. */
@@ -1183,14 +1222,18 @@ export class Cave {
       fx.shock(p.x, low + 0.6, p.z, 13, 0.5, wet ? 2.6 : 0.6, wet ? 0.9 : 0.4, wet ? 0.2 : 0.3);
     }
   }
-  /** Shots and blasts end here. Only a blast counts against rock and the great crystal; anything else just rings on them. */
+  /** Shots and blasts end here. Only a blast counts against rock and the great crystal, and nothing against the one that shoots; the rest just rings on them. */
   hurt(g: CaveSeal, dmg: number, game: GameManager, blast: boolean) {
     if (!g.alive) return;
     g.hit = 1;
     game.audio.tick();
-    if (g.by !== 'gun' && !blast) return;
+    if (g.by === 'back' || (g.by !== 'gun' && !blast)) return;
     g.hp -= dmg;
     if (g.hp <= 0) this.shatter(g, game);
+  }
+  /** Its own shot has come back to it. */
+  returned(g: CaveSeal, game: GameManager) {
+    if (g.by === 'back') this.shatter(g, game);
   }
   /** Throws the rocks of a pile down the tunnel, away from the ship. */
   private burst(pile: 0 | 1, game: GameManager) {
@@ -1236,7 +1279,9 @@ export class Cave {
       q.o.scale.copy(q.size).multiplyScalar(beat);
       if (q.core) {
         q.o.rotation.y = t * 0.5;
-        q.o.tint.setRGB(2.4 + g.hit * 3, 0.5 + g.hit * 1.4, 1.35 + g.hit * 2);
+        // the one that shoots heats to the colour of its shot, as the sentinels do
+        if (g.by === 'back') q.o.tint.setRGB(2.4 + g.hit * 3, 0.5 + g.hit * 1.9, 1.35 - g.hit * 0.9);
+        else q.o.tint.setRGB(2.4 + g.hit * 3, 0.5 + g.hit * 1.4, 1.35 + g.hit * 2);
       } else q.o.tint.setRGB(0.85 + g.hit * 0.7, 0.16 + g.hit * 0.2, 0.5 + g.hit * 0.4);
     }
   }

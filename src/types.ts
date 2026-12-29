@@ -332,7 +332,7 @@ export interface PlasmaOrb extends PoolableEntity {
   readonly v: THREE.Vector3;
   /** Rolled back at its sender. */
   back: boolean;
-  src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark | null;
+  src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark | CaveSeal | null;
   dmg: number;
   dst: Target | null;
   near: number;
@@ -538,7 +538,7 @@ export interface TitanCore {
 export interface CaveSeal {
   readonly kind: 'seal';
   readonly i: number;
-  readonly by: 'gun' | 'jar' | 'bomb';
+  readonly by: 'gun' | 'jar' | 'bomb' | 'back';
   /** How far along the tunnel it is, and which way the tunnel runs there. */
   readonly s: number;
   readonly yaw: number;

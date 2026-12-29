@@ -26,16 +26,18 @@
 ## The way out
 
 A save's first run starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
-tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
+tutorial: it teaches flying, shooting and what the things in the canyon are, and sending a shot back, before there is an enemy to worry about. A player who does as they are
 told is out in about a minute and a half.
 
 - **It stands by itself as the start of the game.** The first lesson comes up as soon as the picture has faded in. The mouth opens on the
-  Dragon in its chains, and the line there says only what to do next.
+  Dragon in its chains, and no line comes up there: the goal line appears with the run and says how many crystals are left.
+- **All the teaching is in here.** A run brings up no line on how to fly, dodge or fight, not for someone who skipped the tunnel and not after changing the
+  controls. Every list of controls is on the pause screen, and the tutorial can be played again. So something new that has to be taught gets a lesson here.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
   on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
-  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
+  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock, a great crystal and a crystal that shoots for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
 - **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
   until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
@@ -43,11 +45,14 @@ told is out in about a minute and a half.
 - **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 25 m/s, boost and bombs do nothing
   until their lesson and their buttons are unlit. After the last one the ship is itself again, just as the roof comes down.
 - **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
-  in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
+  in it, a crystal only a bomb breaks, a vent up a chimney, a crystal that shoots, and last a door for boost and a collapse to outrun with it. They are the
   same jars, shell, charge, rings and vent as in the canyon, made by the same code, so what is learnt here is true there.
 - **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys. Two are longer: the rings' says what
   a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
   up for five seconds even when the crystal is gone in one, or nobody could read it.
+- **Sending a shot back has a crystal to itself** (`by: 'back'`, `SPIT`), since the Void Titan's fight is built round it. Only its own shot breaks it. It heats to the colour of
+  its shot first, as the sentinels do, and the shot is the sentinels' own at half their pace, so the closing ring can be watched. It keeps shooting until one comes back. BOOST is lit
+  for this, but only for a tap: holding it waits for its own lesson, the next one.
 - **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
   never drops under 42% inside. Everything a lesson needs stays within reach until it is done, the chimney's air carries every ship
   up, and a player who flies for 14 seconds without getting any further has the view brought round to what is next.
