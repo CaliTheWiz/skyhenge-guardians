@@ -12,7 +12,7 @@ import { CFG, TAU, clamp, lerp, rand, smooth } from './config';
 import { CRUST, GL_LAVA } from './lava';
 import { GL_NOISE, TIME } from './textures';
 import { PropBatch } from './world';
-import type { Drops } from './serpentfire';
+import type { Drops } from './dragonfire';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 
 /** How far a burst's waves go, how many can be rolling at once, and how long one lasts. */

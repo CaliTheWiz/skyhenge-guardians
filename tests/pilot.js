@@ -283,7 +283,7 @@
         sp = Math.sin(g.rig.pitch),
         cp = Math.cos(g.rig.pitch),
         ahead = -S * cp * X + sp * Y - C * cp * Z,
-        left = st.trait === 'stoop' ? 0 : -(C * X - S * Z), // the Kestrel banks instead of sliding sideways, so its pilot steers by looking
+        left = st.trait === 'stoop' ? 0 : -(C * X - S * Z), // the Arrow banks instead of sliding sideways, so its pilot steers by looking
         up = Y - ahead * sp,
         boost = !fight && !shoot && on && L > 24 && (s.boosting ? s.boost > 0.05 : s.boost > 0.45);
 

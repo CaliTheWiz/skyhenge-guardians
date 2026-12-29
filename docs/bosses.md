@@ -8,7 +8,7 @@
   marble, gold and turquoise, with runes of cool light running down it. What holds it belongs to the last boss and
   is its opposite: spiked collars and chains cut out of the void, which are near black with stars showing through,
   and carry the pink crystals you shoot. `src/dragonskin.ts` is its body, `src/dragon.ts` how the body moves,
-  `src/shackles.ts` what holds it, `src/serpentfire.ts` its breath and lava, and `src/keeper.ts` decides what it does and where it
+  `src/shackles.ts` what holds it, `src/dragonfire.ts` its breath and lava, and `src/keeper.ts` decides what it does and where it
   can be hit.
 - **It is one body, not a chain of parts.** The hide is a single skin drawn round a solid shape (`hide`, `nets` in
   `src/dragonskin.ts`) from nose to the blade at the tip of its tail, bent by one skeleton. A body assembled from rows of pieces
