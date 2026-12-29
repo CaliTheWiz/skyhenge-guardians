@@ -195,6 +195,7 @@ export class PadController {
   private flight() {
     const g = this.game,
       hit = (i: number) => this.hit.has(i);
+    if (this.hit.size && !hit(B.menu) && g.stir()) return;
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
     if (hit(B.rb)) g.holdBomb();
     if (hit(B.y) || hit(B.rs)) g.faceNext();

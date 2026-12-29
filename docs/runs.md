@@ -23,19 +23,40 @@
 - **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
 
+## The waking
+
+A new game opens in a chamber deep under the volcano (`src/vault.ts`), where the player's ship has slept in a stone cradle, unlit and forgotten. In nine and a half
+seconds it is woken, and it is the player's from then on, in the same picture. `BEATS` has the times.
+
+- **Told by what you see and hear, and by nothing else.** No word, sign or gauge is on the screen until the ship is yours. What there is to know: the place is old
+  and dead; the Dragon is on your side; something has taken it; and you are what is left. The six other cradles are broken and empty, and give the last of their
+  gold to yours.
+- **One thing after another, each a change of light.** Blue daylight down a well in the roof. The Dragon passes over, looks in and calls. Three black chains take
+  it, and with each the light turns more to the void's and the roof cracks. Gold runs along the floor from every cradle to yours. The ship coughs, dies, and
+  comes on, and then the chamber is lit by its own gold.
+- **Cold until the ship is on.** Everything this deep is red with the heat of the lava, which made a sleeping chamber look like a furnace. `world.chill` keeps that
+  out, and lets it back in as the ship flies off down the tunnel.
+- **It is part of the game, not a film before it.** The lens lies on the floor beside the ship, and rises behind it to where it flies from. It is the real ship
+  in the real chamber, and the real Dragon, whose body is borrowed for it. The first push is what breaks the cradle, so the player does the last part of the waking.
+- **It never holds anybody up.** Any key, tap or button goes on to the next part (`PARTS`): first to the gold, then to the ship coming on. Not all the way at once,
+  or somebody still tapping from the menu would miss it. Escape and a controller still pause, and the pause screen can skip the whole tutorial.
+- **Everything in it follows from `t`**: what is lit, where the lens is, what hangs where. That is what lets a press jump ahead with nothing left half done. Only
+  sounds, dust and falling rock are set off as `t` passes their moment.
+- It puts the world's own lights back when it ends, however it ends (`end`).
+
 ## The way out
 
-A save's first run starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
+After that the first run goes out through lava tunnels (`src/cave.ts`). It is the
 tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
 told is out in about a minute and a half.
 
-- **It stands by itself as the start of the game.** The first lesson comes up as soon as the picture has faded in. The mouth opens on the
+- **It stands by itself as the start of the game.** The first lesson comes up as soon as the ship is awake. The mouth opens on the
   Dragon in its chains, and the line there says only what to do next.
 - **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
   on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
-  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
+  hands. What bars the way: the vault's own door for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
   stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
 - **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
   until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while

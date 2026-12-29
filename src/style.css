@@ -1769,6 +1769,17 @@ body:not(.pad) :is(.pads, .padded) {
 body.below :is(#top, #task, #score, #plus, #split) {
   visibility: hidden;
 }
+/* and nothing at all before there is a ship to fly: the gauges come on with it */
+body.below :is(#hud, #touch, #btnPause) {
+  transition: opacity 0.6s;
+}
+body.asleep :is(#hud, #touch, #btnPause) {
+  opacity: 0;
+  transition: none;
+}
+body.asleep #btnPause {
+  pointer-events: none;
+}
 /* a button that is not taught yet does nothing yet */
 #btnBoost,
 #btnBomb,

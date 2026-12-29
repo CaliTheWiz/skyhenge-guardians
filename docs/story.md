@@ -11,9 +11,10 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   one. They are the ones breaking in, and the crystals call enemies to protect themselves.
 - The bosses' names tell half the story, so use them. Callouts in play shorten them to the Dragon and the Titan (`NICK`).
 - **No film before the first run.** There was one, up to 23 seconds of the bosses posing for the lens. Whoever opens a game wants to
-  fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](runs.md#the-way-out)).
+  fly, and however short it is, a film is a wait. The game opens with the ship being woken instead, a few seconds long and in the player's hands at
+  the end of them (see [The waking](runs.md#the-waking)).
 - **The tutorial tells no story in words.** Its lines teach, and only that; a new player has enough to read. The place tells the
-  story instead: the vault, the shaking mountain, and the Dragon in its chains where the canyon opens.
+  story instead: the empty cradles, the Dragon chained above the vault, the shaking mountain, and the Dragon again where the canyon opens.
 - The ending is one line and adds nothing else.
 - **Outside the tutorial, players work things out for themselves.** Finding out is part of the game, and a game that explains every step
   leaves nothing to find. So no message says how to dodge an attack, what a boss does next, what a thing is for, or that a secret was found. Make it

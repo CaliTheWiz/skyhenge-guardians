@@ -169,8 +169,8 @@ export class CameraRig {
   kick: number;
   clock: number;
   blend: number;
-  /** Seconds the launch takes to bring the lens round behind the ship. */
-  swoop = 0.85;
+  /** How wide the opening's own view is, in degrees. */
+  private own = 0;
   endT: number;
   titleAng: number;
   /** How far off the launch swoops in from. */
@@ -372,8 +372,12 @@ export class CameraRig {
       // the ship is berthed askew, so that it shows its side while the volcano stays behind it. A narrow screen sways less, or it would lose it
       ang = this.titleAng = BERTH.sway * lerp(0.6, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
+    } else if (g.below) {
+      const own = g.tunnel.vault.lens(P, L, g.W / g.H);
+      this.own = own?.fov ?? 0;
+      return own?.left ?? 0;
     } else if (this.blend < 1) {
-      this.blend = Math.min(1, this.blend + rdt / this.swoop);
+      this.blend = Math.min(1, this.blend + rdt / 0.85);
       o = 1 - smooth(0, 1, this.blend);
       ang = this.titleAng;
       R = LAUNCH_R;
@@ -400,7 +404,7 @@ export class CameraRig {
     if (g.phase === STATE.TITLE) {
       _v2.y -= 1.2; // the skiff itself, not the space above it
     }
-    L.lerp(_v2, g.below ? 1 - (1 - o) ** 3 : o); // waking in the vault, the ship stays in the picture all the way round
+    L.lerp(_v2, o);
     if (g.phase === STATE.FINALE) {
       const q = 1 - smooth(3.0, 4.6, this.endT);
       L.lerp(_v2.copy(g.fallen).lerp(p, 0.34), q * o);
@@ -431,8 +435,9 @@ export class CameraRig {
       chase = Math.max(wide, this.uprightFov + (wide - C.fov) * 0.35), // a phone held upright needs a taller view to see sideways
       title = g.phase === STATE.TITLE || this.blend < 1,
       near = title ? 1 : 0.55;
-    cam.fov = spring(this.s.fov, lerp(chase, 46, orbit * near), C.fovW, rdt);
-    if (title && orbit > 0.001 && !g.below) {
+    if (g.below && orbit) this.s.fov.x = lerp(chase, this.own, orbit); // the opening has a lens of its own
+    cam.fov = spring(this.s.fov, g.below && orbit ? this.s.fov.x : lerp(chase, 46, orbit * near), C.fovW, rdt);
+    if (title && orbit > 0.001) {
       const s = this.stage;
       cam.setViewOffset(g.W, g.H, (0.5 - s.x) * g.W * orbit, (0.5 - s.y) * g.H * orbit, g.W, g.H); // slides the skiff into the free part of the title screen
     } else if (cam.view && cam.view.enabled) cam.clearViewOffset();
@@ -1462,6 +1467,7 @@ export class GameManager {
       if (this.state === STATE.TITLE && this.menu.key(e)) return e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
+      if (!['Escape', 'KeyM', 'KeyR'].includes(e.code) && this.stir()) return;
       if (e.code === 'Space' && this.fsm.inControl) this.rollBuffer = INPUT_BUFFER.roll; // remembered for 80 ms, so slightly early taps still parry
       if (e.code === 'KeyF') this.holdBomb();
       if (e.code === 'KeyT') this.faceNext();
@@ -1556,6 +1562,7 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
+    this.listenTo(window, 'pointerdown', () => this.stir());
     for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
@@ -2095,8 +2102,7 @@ export class GameManager {
         this.tunnel.begin(this.skiff);
         this.bay.pickups.deepen(true);
         this.rig.yaw = this.inp.yaw = this.skiff.yaw;
-        this.rig.titleAng = this.skiff.yaw + 1.9;
-        getEl('dark').animate([{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 1900, easing: 'ease-out' });
+        getEl('dark').animate([{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 1500, easing: 'ease-out' });
       } else {
         this.skiff.reset(riverA(START_Z), START_Z, 0, -50);
         this.skiff.pos.y = this.skiff.mark.y = CFG.lavaY + 17;
@@ -2105,8 +2111,7 @@ export class GameManager {
     }
     this.drones.wake();
     this.best.begin();
-    this.rig.swoop = deep ? 2.6 : 0.85;
-    this.arrive(fresh || deep, this.crystals.left, !kept);
+    this.arrive(fresh && !deep, this.crystals.left, !kept);
     if (kept?.at === 'warden') {
       this.crystals.reset();
       this.hud.count(0);
@@ -2544,9 +2549,20 @@ export class GameManager {
     this.menu.turn('options');
     this.menu.open('settings', getEl('learn'));
   }
-  /** The tutorial can be left at any time. It counts as done, and the next thing is what would have come after it. */
+  /** The ship has not been woken yet, so there is nothing to fly. */
+  get asleep() {
+    return this.below && this.tunnel.vault.asleep;
+  }
+  /** Any press while it sleeps: the opening goes on to its next part. Returns whether it was used up by that. */
+  stir() {
+    if (!this.asleep || !this.fsm.inControl) return false;
+    this.tunnel.vault.hurry();
+    return true;
+  }
+  /** The tutorial can be left at any time. It counts as done, and the next thing is what would have come after it. While the ship sleeps a press
+      only hurries that along, and the button to leave comes with the ship; the pause screen has it all along. */
   get skippable() {
-    return this.below && this.tunnel.t > 1; // not on the press that began it
+    return this.below && (this.tunnel.t > 0.3 || this.fsm.is(STATE.PAUSED));
   }
   skipTunnel() {
     if (!this.skippable || (!this.fsm.inControl && !this.fsm.is(STATE.PAUSED))) return;
@@ -2560,6 +2576,7 @@ export class GameManager {
     document.body.classList.toggle('below', this.below || !!this.drill);
     if (!this.below) this.hud.hold('');
     document.body.classList.toggle('skips', this.skippable);
+    document.body.classList.toggle('asleep', this.asleep);
     this.lessonSigns();
   }
   /** The buttons whose lesson is still to come are there, but unlit. */
@@ -2575,6 +2592,12 @@ export class GameManager {
     c.update(dt, this);
     this.lessonSigns();
     document.body.classList.toggle('skips', this.skippable);
+    if (document.body.classList.toggle('asleep', this.asleep)) {
+      // whatever a hand does to the view meanwhile, it is the ship's when it wakes
+      this.rig.yaw = this.inp.yaw = s.yaw;
+      this.rig.pitch = this.inp.pitch = 0;
+      this.rollBuffer = this.bombBuffer = 0;
+    }
     if (c.nod) {
       this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + c.nod, LOOK.down, LOOK.up);
       c.nod = 0;
@@ -5165,7 +5188,7 @@ export class GameManager {
   simulate(dt: number) {
     TIME.value += dt;
     const s = this.skiff,
-      playing = this.flying,
+      playing = this.flying && !this.asleep,
       alive = playing || this.phase === STATE.FINALE;
     if (playing) {
       this.readInput(dt);
@@ -5948,6 +5971,7 @@ export class GameManager {
     const s = this.skiff;
     this.listen();
     this.audio.play(...this.tune);
+    this.audio.still(this.asleep);
     this.audio.engine(
       s.kind,
       {
@@ -5960,7 +5984,7 @@ export class GameManager {
       clamp(Math.abs(s.fwd) / s.st.boost, 0, 1.2),
       s.boostVis,
       s.driftVis,
-      s.dead ? 0 : this.phase === STATE.TITLE ? 0.5 : this.phase === STATE.SUMMARY ? 0.3 : 1,
+      s.dead ? 0 : this.asleep ? Math.min(1, s.sleep?.on ?? 1) : this.phase === STATE.TITLE ? 0.5 : this.phase === STATE.SUMMARY ? 0.3 : 1,
       this.flowVis,
       live,
     );

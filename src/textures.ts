@@ -335,9 +335,10 @@ Object.assign(THREE.ShaderChunk, {
     #ifdef USE_FOG
     float fogD = length(vFogRay);
     float fogFactor = 1.0 - exp(-fogDensity * fogDensity * fogD * fogD);
-    // everything under the clouds sits in their shade, warmed from below by the rivers. fogColor.g is how deep the lens is.
-    float fogY = vFogRay.y + cameraPosition.y, shade = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, fogY);
-    gl_FragColor.rgb *= mix(vec3(1.), mix(vec3(.38,.32,.52), vec3(1.02,.50,.53), heatAt(fogY)), shade);
+    // everything under the clouds sits in their shade, warmed from below by the rivers. fogColor.g is how deep the lens is, and .b how cold
+    // it is down there all the same, where there is neither desert nor wood
+    float fogY = vFogRay.y + cameraPosition.y, warm = fogColor.r < 0. || fogColor.r > 1.5 ? 1. : 1. - fogColor.b, shade = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, fogY);
+    gl_FragColor.rgb *= mix(vec3(1.), mix(vec3(.38,.32,.52), vec3(1.02,.50,.53), heatAt(fogY)*warm), shade);
     vec3 fogDir = vFogRay / max(fogD, 1e-4);
     vec3 fogTone = skyBase(fogDir, fogColor.r);
     if (fogColor.r < 0.) {
@@ -352,7 +353,7 @@ Object.assign(THREE.ShaderChunk, {
       fogTone *= 1. + (billow - .5) * .5 * exp(-fogD * .003) * open;
     }
     float fogDeep = max(fogColor.g, shade*.75);
-    if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r, (heatAt(cameraPosition.y) + heatAt(fogY)) * .5), fogDeep);
+    if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r, (heatAt(cameraPosition.y) + heatAt(fogY)) * .5 * warm), fogDeep);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTone, fogFactor);
     if (uStorm.w + uBlow.z > .001) {
       vec4 storm = stormAt(fogDir, fogD, fogColor.b);
