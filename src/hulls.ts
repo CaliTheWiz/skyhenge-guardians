@@ -184,7 +184,9 @@ const PAINT: Record<Hide, () => Painter> = {
   /** Halo: glazed white, cut with the rings of a sky chart, gold in the wide ones and at each star. */
   orbit() {
     const glaze = field(3, 5, 867, 0.55),
-      crack = cells(9, 9, 869);
+      crack = cells(9, 9, 869),
+      star = (r: number, a: number, s: number) => ({ x: Math.sin(a) * r, y: Math.cos(a) * r, s }),
+      stars = [star(0.42, 0.9, 0.028), star(0.2, 2.2, 0.024), star(0, 0, 0.04)];
     return (u, v) => {
       let cut = 0,
         dot = 0,
@@ -200,17 +202,11 @@ const PAINT: Record<Hide, () => Painter> = {
           dy = v - cy,
           r = Math.hypot(dx, dy);
         if (r > 0.5) continue;
-        const a = Math.atan2(dx, dy);
         for (const q of [0.12, 0.31, 0.335]) cut = Math.max(cut, line(r - q, 0.007));
         wire = Math.max(wire, line(r - 0.42, 0.011), line(r - 0.2, 0.009) * k);
         // ticks between the outer rings, and stars that ride on them
-        if (r > 0.31 && r < 0.335) cut = Math.max(cut, line(frac((a / TAU) * 40) - 0.5, 0.14));
-        for (const [q, w, s] of [
-          [0.42, 0.9, 0.028],
-          [0.2, 2.2, 0.024],
-          [0, 0, 0.04],
-        ])
-          dot = Math.max(dot, smooth(s, s * 0.75, Math.hypot(dx - Math.sin(w) * q, dy - Math.cos(w) * q)));
+        if (r > 0.31 && r < 0.335) cut = Math.max(cut, line(frac((Math.atan2(dx, dy) / TAU) * 40) - 0.5, 0.14));
+        for (const o of stars) if (Math.abs(dx - o.x) < o.s && Math.abs(dy - o.y) < o.s) dot = Math.max(dot, smooth(o.s, o.s * 0.75, Math.hypot(dx - o.x, dy - o.y)));
       }
       at.a = Math.max(wire, dot);
       at.h = 0.68 + (glaze(u, v) - 0.5) * 0.2 - line(crack(u, v).edge, 0.03) * 0.09 - cut * 0.46 + at.a * 0.14;
@@ -371,15 +367,33 @@ export function paintHides(g: THREE.BufferGeometry) {
 }
 export function paintHide(kind: Hide) {
   if (done.has(kind)) return;
-  done.add(kind);
-  const layer = NAMES.indexOf(kind);
-  const t = book(),
+  const w = begun?.kind === kind ? begun.job : job(kind);
+  while (!w.next().done);
+}
+/** The one being painted a few rows at a time, if any. */
+let begun: { kind: Hide; job: Generator<void, void> } | null = null;
+/** Paints a little more of whatever is still to be done, while the player is looking at a menu: then a ship is ready by the time it is
+    picked. Says whether there is any left. */
+export function paintAhead() {
+  if (!begun || done.has(begun.kind)) {
+    const kind = NAMES.find(k => !done.has(k));
+    if (!kind) return false;
+    begun = { kind, job: job(kind) };
+  }
+  begun.job.next();
+  return true;
+}
+/** Paints one, and stops for breath every few rows. */
+function* job(kind: Hide): Generator<void, void> {
+  const layer = layerOf(kind),
+    t = book(),
     to = t.image.data as Uint8Array,
     paint = PAINT[kind](),
     k = LEAN[kind] ?? 6,
     h = new Float32Array(N * N),
     rest = new Float32Array(N * N * 3);
-  for (let y = 0, o = 0; y < N; y++)
+  for (let y = 0, o = 0; y < N; y++) {
+    if (y % 32 === 0) yield;
     for (let x = 0; x < N; x++, o++) {
       at.a = at.x = at.y = 0;
       paint(x / N, y / N);
@@ -388,6 +402,8 @@ export function paintHide(kind: Hide) {
       rest[o * 3 + 1] = at.x;
       rest[o * 3 + 2] = at.y;
     }
+  }
+  yield;
   const from = layer * N * N * 4;
   for (let y = 0, o = 0; y < N; y++)
     for (let x = 0; x < N; x++, o++) {
@@ -399,6 +415,7 @@ export function paintHide(kind: Hide) {
       to[i + 2] = clamp(h[o], 0, 1) * 255;
       to[i + 3] = clamp(rest[o * 3], 0, 1) * 255;
     }
+  done.add(kind);
   t.addLayerUpdate(layer);
   t.needsUpdate = true;
 }
