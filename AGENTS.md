@@ -44,7 +44,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `nose` | The nose tips up the picture when the ship is pointed up and down when it is pointed down, from the first moment to a steady climb, in every ship and both sets of controls, with thumbs, mouse and keys, and a controller |
 | `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
-| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
+| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, no two rings anywhere are bunched together, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `clouds` | Flying through the clouds, down and up, upright, sideways and on a desk: they open round the ship so that it is never hidden, close again, the mist clears by itself, and none of it touches the hull, the speed or a ship that hovers there |
@@ -381,7 +381,8 @@ told is out in about a minute and a half.
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
 - **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
-  `src/layout.ts`) and two between the crystals in the sky (`SPANS`), each leading to the next, and give more than when every pair of islands had one. Two turning gates are left. No rock hangs where
+  `src/layout.ts`) and two more between islands in the sky (`SPANS`), and they give more than when every pair of islands had one. A gap the climb already
+  goes through gets no second ring: two or three close together at different angles look like a heap, and nobody can tell which comes next. Two turning gates are left. No rock hangs where
   there is something to fight, or on the way from ring to ring (`shards` in `src/volcano.ts`). Two empty islands that hung in front of portals are gone for good
   (`GONE`): the map is still dealt with them, because everything else on it is dealt from the same numbers and would move.
 - **Speed rings are two ways round the volcano** (`LAPS` in `src/layout.ts`). Over the clouds they climb once and a half round it, from low in the south to over the
