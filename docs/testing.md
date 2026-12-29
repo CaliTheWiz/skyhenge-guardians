@@ -44,13 +44,12 @@
 | `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
 | `play` | A pilot flies a full run in each ship, with keys, with thumbs and with Plane; restarts leave nothing in memory |
 
-- **GitHub runs all of them** on every pull request and again on `main`, where the game only goes live if they pass
-  (`.github/workflows/`). It runs the groups in `tests/run.mjs` side by side, so a new test goes into one of those. When one fails, its
-  pictures are kept with the run for five days.
-- **Going live**: one run at a time. A run that has begun is never stopped by a newer merge, which waits its turn, and of those waiting only the newest stays. Files that
-  passed on their pull request aren't tested again on `main`: a green run leaves a note named after exactly those files, and `deploy.yml` looks for it. That only fits if
-  nothing else was merged in between, so merge `main` into a branch before its last run. An upload can take a moment to
-  show up in GitHub's own list, so the last job waits for it and tries twice. If it still fails, start "Deploy to GitHub Pages" again by hand, which skips the tests the same way. Don't re-run the failed job: it then finds two uploads and stops.
+- **On a pull request GitHub runs what its files need**, and all of them once before anything goes live: see [going-live.md](going-live.md). `tests/picks.mjs` says
+  which test is about which file and how long each takes, and deals them out over machines. A new test gets a line there, and so does a new file in `src/`: nothing runs until a test is
+  about it. `npm test -- changed` runs the same ones here. When one fails on GitHub, its pictures are kept with the run for five days.
+- **Most tests draw the game small and rough** and draw nothing ahead of time, because drawing in software is what takes the time: a page opens in 8 seconds and not in 20. Those that
+  look at the picture itself are marked `sharp`. `SHARP=1 npm test -- layout` draws any of them in full, for pictures worth looking at.
+- `layout` plays the game once and turns the page to every size at each screen, so nothing may only fit because the screen was opened at that size.
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
 - **Chance is the same in every run**, so a test that fails has met something new. `SEED=5 npm test -- home` starts it from somewhere else: worth a few

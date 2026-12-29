@@ -1,0 +1,36 @@
+name: Next build
+
+on: # whenever something enters it, leaves it or changes in it, the branch `next` is put together anew: see tools/next.mjs
+  pull_request:
+    types: [labeled, unlabeled, synchronize, closed, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+  statuses: write
+
+concurrency: # of those waiting only the newest stays, and it does the work of all
+  group: next
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'next build' || (github.event.action != 'labeled' && github.event.action != 'unlabeled' && contains(github.event.pull_request.labels.*.name, 'next build')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node tools/next.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          # the same files on the same main: leave it, so that what was tried out can still go live
+          if git merge-base --is-ancestor origin/main origin/next 2>/dev/null && git diff --quiet HEAD origin/next; then echo 'Nothing new'; exit; fi
+          git push --force origin HEAD:refs/heads/next
