@@ -159,6 +159,8 @@ export default async ({ browser, url }) => {
       // the raiders: where they are after half a minute, whether you stand still, race, or are far ahead
       const pace = await page.evaluate(() => {
         const s = game.sand,
+          slow = [99, 99, 99],
+          free = [0, 0, 0],
           at = how => {
             s.raiders.match = 0.97;
             off('interceptor');
@@ -168,7 +170,10 @@ export default async ({ browser, url }) => {
             for (let i = 0; i < 6; i++) {
               if (how === 'far') put(7000 + i, 0, 12, 0, 0);
               s.raiders.list.forEach(r => (r.slamRest = 99));
-              go(5);
+              go(5, () => void s.raiders.list.slice(0, 3).forEach((r, j) => {
+                if (r.s > 1070 && r.s < 1140) free[j] = Math.max(free[j], r.v);
+                if (r.s > 1170 && r.s < 1260 && r.spinT < 0) slow[j] = Math.min(slow[j], r.v);
+              }));
               seen.push(s.raiders.list.slice(0, 3).map(r => Math.round(r.s)));
             }
             delete game.skiff.damage;
@@ -179,9 +184,10 @@ export default async ({ browser, url }) => {
           c = at('far');
         let off_ = 0;
         a.forEach((row, i) => row.forEach((v, j) => (off_ = Math.max(off_, Math.abs(v - b[i][j]), Math.abs(v - c[i][j])))));
-        return { off: off_, a: a.at(-1), b: b.at(-1), c: c.at(-1), order: [a[1], a.at(-1)] };
+        return { off: off_, a: a.at(-1), b: b.at(-1), c: c.at(-1), order: [a[1], a.at(-1)], slow: slow.map((v, j) => +(v / free[j]).toFixed(2)) };
       });
       check(pace.off < 40, `the raiders fly their own race, whether you stand still, race them or are far ahead (${pace.off} m apart at most) ${JSON.stringify([pace.a, pace.b, pace.c])}`);
+      check(pace.slow.every(v => v > 0.5 && v < 0.85), `a gust slows the raiders too, wherever you are (${pace.slow})`);
       check(Math.max(...pace.a) - Math.min(...pace.a) > 200, 'and each its own');
 
       // one that is shot down
@@ -321,13 +327,10 @@ export default async ({ browser, url }) => {
           let gusts = 0,
             hang = 0,
             most = 0,
-            was = -1;
+            was = 0;
           go(24, () => {
-            const t = s.gust.small.t;
-            if (t >= 0 && t < 0.05 && was !== s.gust.small.ox) {
-              gusts++;
-              was = s.gust.small.ox;
-            }
+            if (s.gust.left > was + 0.1) gusts++;
+            was = s.gust.left;
             hang = k.speed < 8 ? hang + 1 / 60 : 0;
             most = Math.max(most, hang);
           });
@@ -337,7 +340,7 @@ export default async ({ browser, url }) => {
       });
       for (const e of ends) check(e.gusts >= 1 && e.gusts <= 5 && e.most < 2.5, `at the end of the desert (${e.name}) a gust turns the ship round, and it doesn't hang there ${JSON.stringify(e)}`);
 
-      // the giant gusts
+      // the giant gusts: a storm that comes down the course, closes in and thins out again without a jump, and slows everybody who isn't rolling
       const gusts = await page.evaluate(() => {
         const out = [];
         for (const [ship, roll] of [
@@ -353,32 +356,98 @@ export default async ({ browser, url }) => {
             b = s.gust.big,
             k = game.skiff;
           s.gust.reset();
+          s.wastes.devils.forEach(d => (d.rest = 99));
           k.damage = () => false;
           put(700, 0, 24, 0, 60);
           stick.throttle = 1;
-          const gap = () => (k.pos.x - b.ox) * b.x + (k.pos.z - b.oz) * b.z - b.d;
+          const gap = () => s.gust.gap(k.pos);
           go(8, () => b.t > 0);
           const seen = go(9, () => {
+            if (gap() < 130) stick.keep = false; // straight ahead from here on, with its last turn behind it
             if (roll && gap() < 22) game.rollBuffer = 0.08;
             if (roll && !b.met) k.boost = 0;
             return b.met;
           });
-          const p = k.pos.clone();
-          let y = 0;
-          // how far off its own way, along the way the wind goes across it
-          const c = s.gorge.at(s.gorge.s),
-            C = Math.cos(c.yaw),
-            S = Math.sin(c.yaw);
-          stick.keep = false;
-          go(1.4, () => void (y = Math.abs((k.pos.x - p.x) * C - (k.pos.z - p.z) * S)));
+          const p = k.pos.clone(),
+            was = k.speed;
+          let y = 0,
+            least = 1e9,
+            thick = 0,
+            jump = 0,
+            last = s.gust.thick;
+          // how far off the way it was going
+          const C = -k.vel.z / was,
+            S = -k.vel.x / was;
+          const inside = go(7, () => {
+            y = Math.max(y, Math.abs((k.pos.x - p.x) * C - (k.pos.z - p.z) * S));
+            least = Math.min(least, k.speed);
+            jump = Math.max(jump, Math.abs(s.gust.thick - last));
+            last = s.gust.thick;
+            thick = Math.max(thick, last);
+            return b.out;
+          });
+          let after = 0; // the best of it: with nobody at the helm it may meet a rock out there
+          go(1.5, () => void (after = Math.max(after, k.speed)));
           delete k.damage;
-          out.push({ ship, roll, seen: +seen.toFixed(1), shown: b.o.visible, moved: Math.round(y), boost: +(k.boost / k.st.cell).toFixed(2), left: s.gorge.s < 1424 });
+          out.push({ ship, roll, seen: +seen.toFixed(1), inside: +inside.toFixed(1), thick: +thick.toFixed(2), jump: +jump.toFixed(3), was: Math.round(was), least: Math.round(least), after: Math.round(after), aside: Math.round(y), boost: +(k.boost / k.st.cell).toFixed(2) });
         }
         return out;
       });
-      for (const q of gusts.filter(q => !q.roll)) check(q.seen > 2.8 && q.moved > 18 && q.moved < 75, `a giant gust can be seen coming for seconds and throws a ship aside ${JSON.stringify(q)}`);
+      for (const q of gusts.filter(q => !q.roll)) {
+        check(q.seen > 2.8 && q.inside > 2 && q.inside < 4.5 && q.jump < 0.04 && q.thick > 0.9 && q.aside < 5, `a giant gust can be seen coming for seconds, and comes and goes without a jump ${JSON.stringify(q)}`);
+        check(q.least < q.was * 0.75 && q.least > q.was * 0.45 && q.after > q.was * 0.9, `it slows the ship, and lets go again (${q.ship})`);
+      }
       const rolled = gusts.find(q => q.roll);
-      check(rolled.moved < gusts[0].moved * 0.75 && rolled.boost > 0.7, `whoever rolls into it goes through and comes out with boost ${JSON.stringify(rolled)}`);
+      check(rolled.least > rolled.was * 0.85 && rolled.boost > 0.7, `whoever rolls into it goes through and comes out with boost ${JSON.stringify(rolled)}`);
+
+      // the first shortcut: whichever way a ship is pointed, no column in there holds it
+      const held = await page.evaluate(() => {
+        off('interceptor');
+        alone();
+        const { gorge: g } = game.sand,
+          k = game.skiff,
+          L = g.ways[0],
+          out = [];
+        k.damage = () => false;
+        Object.assign(stick, { throttle: 1, keep: false });
+        for (const s of [150, 222, 294, 402, 438, 510])
+          for (const side of [-1, 1])
+            for (const turn of [0.3, 0.7]) {
+              const { yaw } = L.at(s);
+              g.jump(s, L);
+              L.place(s, side * 8, 9, k.pos);
+              k.yaw = game.rig.yaw = game.inp.yaw = yaw - side * turn;
+              game.rig.pitch = game.inp.pitch = 0;
+              k.vel.set(-Math.sin(k.yaw) * 60, 0, -Math.cos(k.yaw) * 60);
+              go(1);
+              const p = k.pos.clone();
+              go(0.75);
+              if (p.distanceTo(k.pos) < 8) out.push([s, side, turn, +p.distanceTo(k.pos).toFixed(1)]);
+            }
+        delete k.damage;
+        return out;
+      });
+      check(!held.length, `no column in the first shortcut holds a ship that brushes along the wall ${JSON.stringify(held)}`);
+
+      // and nothing stands in a sun ring, or right in front of one or behind it, but the walls that a ring leads through
+      const shut = await page.evaluate(() => {
+        off('interceptor');
+        const { gorge: g } = game.sand,
+          p = game.skiff.pos.clone(),
+          out = [];
+        for (const { lane, s, a, b } of g.darts) {
+          if (lane.barriers.some(w => Math.abs(w.s - s) < 24)) continue;
+          g.jump(s, lane);
+          for (const on of [-8, -4, 0, 4, 8])
+            for (let i = 0; i < 9; i++) {
+              const r = i ? 6 : 0,
+                y = b + Math.sin((i * Math.PI) / 4) * r;
+              if (y > 1 && g.solid(...lane.place(s + on, a + Math.cos((i * Math.PI) / 4) * r, y, p).toArray())) out.push([Math.round(s), on, i]);
+            }
+        }
+        return out;
+      });
+      check(!shut.length, `nothing stands in a sun ring ${JSON.stringify(shut.slice(0, 5))}`);
 
       // a thumb that steers slides off to the side of its ring
       const thumb = await page.evaluate(() => {

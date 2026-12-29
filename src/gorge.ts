@@ -437,6 +437,8 @@ interface Mark {
   readonly h: number;
   readonly run: number;
 }
+/** How much of its speed a gust's storm takes from whoever is in it. */
+export const THICK = 0.36;
 /** The squares of the sheet of desert under everything. */
 export const GRID = 28;
 /** Something round that stands on the ground and can't be flown through. */
@@ -510,6 +512,8 @@ export class Gorge {
   racing = false;
   /** A gust that has just thrown the ship back, for sand.ts to show: which way it blows. */
   blown: { x: number; z: number } | null = null;
+  /** How deep in a gust's storm the ship is, 0 to 1 (gust.ts). */
+  sand = 0;
   /** How long until the next one can, and how long this one still brings the nose round, and to where. */
   private calmT = -9;
   private turnT = 0;
@@ -782,7 +786,7 @@ export class Gorge {
     // the great hall was built, once
     for (const s of [4752, 4806, 4860, 4914]) for (const k of [-1, 1]) m.pillars.push({ s, a: k * 44, r: 5.4, tall: 78, kind: 'column' });
     for (const [s, a] of [[1790, -26], [1880, 24], [7560, -30], [7600, 34]] as const) m.pillars.push({ s, a, r: 4, tall: 34, kind: 'column' });
-    for (const L of this.ways.slice(0, 1)) for (let s = 170; s < L.long - 150; s += 36) if (!L.barriers.some(w => Math.abs(w.s - s) < 20)) for (const k of [-1, 1]) L.pillars.push({ s, a: k * 11.6, r: 1.5, tall: 22, kind: 'column' });
+    for (const L of this.ways.slice(0, 1)) for (let s = 170; s < L.long - 150; s += 36) if (!L.barriers.some(w => Math.abs(w.s - s) < 20)) for (const k of [-1, 1]) L.pillars.push({ s, a: k * 13.2, r: 1.5, tall: 22, kind: 'column' }); // half in the wall, with no room behind it
   }
   /** Sun rings along the quickest line, and along both shortcuts. */
   private hoops() {
@@ -823,7 +827,7 @@ export class Gorge {
     for (const q of this.pick(all)) put(m, q.s, q.a, q.b);
     for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += APART * 0.6, k++) put(m, s, Math.sin(k * 2.8) * 9, 13);
     // from where you arrive to the line, for whoever wants to follow them
-    for (const [s, a, b] of [[-700, 0, 12], [-530, -21, 8], [-360, 2, 7], [-190, 16, 10]] as const) put(m, s, a, b);
+    for (const [s, a, b] of [[-700, 0, 12], [-530, -21, 8], [-360, -34, 8], [-190, 16, 10]] as const) put(m, s, a, b);
     // and after the scorpion, over its back, now to one side and now to the other
     for (let s = LAST + 60, k = 0; s < this.long - 260; s += APART * 1.15, k++) this.darts.push({ lane: m, s, a: (k % 2 ? 1 : -1) * Math.min(12, m.at(s).w * 0.3), b: m.at(s).cave ? 24 : 28, hunt: true });
     for (const L of this.ways)
@@ -1295,6 +1299,13 @@ export class Gorge {
     // In the race a stick pushed half way is flat out. A thumb that steers slides off to the side of its ring, and used to pay for every bend with
     // half its speed
     if (this.racing && k.reach > 0.25) k.ease *= clamp(0.98 / k.reach, 1, 2);
+    if (this.sand) {
+      // in the thick of a gust it is slowed, down to a pace that it keeps
+      k.ease *= 1 - THICK * this.sand;
+      const most = (39 + 0.32 * k.st.cruise) * (1 - THICK * 0.7),
+        f = pace > most ? Math.max(most / pace, Math.exp(-4 * this.sand * dt)) : 1;
+      v.multiplyScalar(f);
+    }
     // and the stick steers all of them, on top of whatever else it does to each. The Arrow turns with it everywhere
     const lean = Math.abs(k.steer);
     if (k.st.trait !== 'stoop' && lean > 0.14 && !this.held) k.veer += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
@@ -1422,6 +1433,15 @@ export class Gorge {
           ns = ds / d,
           n = da / d || 0.1,
           into = go * ns + va * n;
+        if (c.run <= c.h && Math.abs(q.a) + R > L.wide(c, b) - HULL) {
+          // no way through between it and the wall: whatever gets there is let past on the open side, or it would hang in the corner
+          const in_ = -Math.sign(q.a);
+          if (into < -26 && Math.abs(da) < q.r) this.bump = 'stone';
+          a = q.a + in_ * Math.max(in_ * da, Math.sqrt(R * R - ds * ds));
+          va = in_ * Math.max(in_ * va, 14);
+          go = Math.sign(go || 1) * Math.max(Math.abs(go) * Math.exp(-2 * dt), Math.min(pace, 22));
+          continue;
+        }
         at = q.s + ns * R;
         a = q.a + n * R;
         if (into < 0) {

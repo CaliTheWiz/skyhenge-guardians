@@ -190,7 +190,9 @@ export default async ({ browser, url }) => {
           k.hull = k.st.hull;
           go(1);
         }
-        // the ring in there mends the hull, and comes back
+        // the ring in there mends the hull, and comes back. The ship may have been through it on its way to the door just now
+        out.met = +s.spring.t.toFixed(1);
+        s.spring.t = -1;
         out.mend = [];
         for (let i = 0; i < 2; i++) {
           k.hull = k.st.hull * 0.2;
