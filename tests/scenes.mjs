@@ -49,6 +49,7 @@ const SCENES = {
   desertPlay: { s: 700, play: 90 },
   lair: { s: 1e5, play: 40 },
   // the other places: `go` is how to get there, and `play` for how long to be there
+  pool: { run: 'islands', fall: 0, pool: 1, fov: 60 },
   river: { run: 'islands', fall: 0, over: 1, fov: 60 },
   ...Object.fromEntries([1, 2, 3, 4, 5].map(k => [`river${k}`, { run: 'islands', fall: k, over: 1, fov: 60 }])),
   home: { go: 'home', play: 2 },
@@ -135,6 +136,10 @@ const pose = v => {
       if (v.over) {
         look = [q.x - out[0] * 9, q.isl.base, q.z - out[1] * 9];
         eye = [q.x - out[0] * 2 - out[1] * 9, q.isl.base + 8, q.z - out[1] * 2 + out[0] * 9];
+      } else if (v.pool) {
+        const p = q.pool;
+        look = [p.x, p.y, p.z];
+        eye = [p.x + out[0] * 5 - out[1] * 6, p.y + 5, p.z + out[1] * 5 + out[0] * 6];
       } else eye = [q.x + out[0] * 30 - out[1] * 16, q.isl.base + 12, q.z + out[1] * 30 + out[0] * 16];
     }
     if (v.bird) {

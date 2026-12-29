@@ -211,12 +211,12 @@ const waterMaterial = () =>
         vec3 n=normalize(vec3(h-ripple(q+vec2(.12,0.),s)+rings*q.x*.05, .5, h-ripple(q+vec2(0.,.12),s)+rings*q.y*.05));
         vec3 v=normalize(cameraPosition-vW);
         float sky=pow(1.-max(dot(n,v),0.),3.);
-        vec3 c=waterAt(q+s,vec2(uTime*.22,0.),1.-k,v,e);
-        c=mix(c,mix(vec3(1.02,.80,.72),vec3(.52,.34,.72),e),sky*.3);
-        c+=vec3(1.,.95,.85)*(smoothstep(.72,.90,h)*.25+max(rings,0.)*.18);
+        vec3 c=waterAt(q+s,vec2(uTime*.22,0.),smoothstep(1.02,.62,k),v,e);
+        c=mix(c,mix(vec3(1.02,.80,.72),vec3(.52,.34,.72),e),sky*.12);
+        c+=vec3(1.,.95,.85)*(smoothstep(.76,.92,h)*.12+max(rings,0.)*.12);
         // drawn out into threads where it runs over the bank
         float run=smoothstep(vIn.z*.25,vIn.z*.95,q.x)*smoothstep(1.35,.5,abs(q.y));
-        c=mix(c,vec3(1.02,.98,.96),run*smoothstep(.38,.66,vn(vec2(q.y*5.,q.x*1.1-uTime*2.6)))*.8);
+        c=mix(c,vec3(1.02,.98,.96),run*smoothstep(.45,.75,texture2D(uSwash,vec2(q.y*.22,q.x*.16-uTime*.4)).r)*.7);
         for(int i=0;i<4;i++){
           float f=float(i), a=1.3+f*1.15+s*.13, r=.30+.11*fract(f*.618+s);
           vec2 o=q-vec2(cos(a),sin(a))*vIn.z*(.60+.12*sin(f*4.+s))-.05*vec2(sin(uTime*.6+f*2.),cos(uTime*.5+f));

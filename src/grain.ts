@@ -102,15 +102,15 @@ const sward = (): Heights => {
   const crown = (c: { dx: number; dy: number; id: number }, many: number) => {
     const r = Math.sqrt(c.dx * c.dx + c.dy * c.dy),
       a = Math.atan2(c.dy, c.dx),
-      leaf = 0.5 + 0.5 * Math.sin(a * many + spin[c.id] * 6 + r * 5);
+      leaf = 0.5 + 0.5 * Math.sin(a * many + spin[c.id] * 6 + r * 5 + 1.7 * Math.sin(a * 3 + spin[c.id] * 40) + 1.1 * Math.sin(a * 5 - spin[c.id] * 25));
     return Math.max(0, 1 - r * (1 + 0.55 * leaf)) * (0.62 + 0.38 * (1 - leaf));
   };
   return (u, v) => {
     const w = (wx(u, v) - 0.5) * 0.045,
       T = tuft(u + w, v - w),
       thick = smooth(0.3, 0.6, lie(u, v) + (spin[T.id] - 0.5) * 0.22),
-      top = crown(T, 11) * (0.65 + 0.35 * size[T.id]),
-      low = crown(under(u - w, v + w), 7) * 0.62;
+      top = crown(T, 19) * (0.65 + 0.35 * size[T.id]),
+      low = crown(under(u - w, v + w), 13) * 0.62;
     tip.x = tip.y = 0;
     return 0.16 + (0.18 + 0.82 * thick) * (0.1 + 0.72 * Math.max(top, low)) + (blade(u, v) - 0.5) * 0.14;
   };

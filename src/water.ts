@@ -16,7 +16,7 @@ export const GL_WATER = /* glsl */ `
     vec3 bed = mix(vec3(.30, .62, .56), vec3(.028, .17, .25), smoothstep(.0, .85, deep + (a.r - .5) * .3));
     bed *= .72 + .5 * b.g * (1. - deep); // light caught by the ripples, on the bed
     vec3 c = mix(bed, vec3(.98, .72, .62), .06 + .55 * skim);
-    c += vec3(1.7, 1.25, .8) * pow(clamp(dot(n, normalize(eye + vec3(.32, .42, .85))), 0., 1.), 90.);
+    c += vec3(1.5, 1.1, .7) * pow(clamp(dot(n, normalize(eye + vec3(.32, .42, .85))), 0., 1.), 220.) * smoothstep(.3, .7, b.r);
     float foam = smoothstep(.40 + deep * .62, .70 + deep * .6, max(a.g, b.g * .85) + smoothstep(.34, .0, deep) * .4);
     c = mix(c, vec3(.98, .97, .94) * (.78 + .3 * b.r), foam * .86);
     return mix(c, c.zxy * vec3(.72, .42, .95) + vec3(.03, .0, .07), ecl * .75);
