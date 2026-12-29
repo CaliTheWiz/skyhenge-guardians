@@ -3772,7 +3772,7 @@ body.ready #fail.on {
     padding: 0 10px 5px;
   }
   #won {
-    top: calc(36px + var(--t)); /* there are no gauges at home, only the one line at the top */
+    top: calc(32px + var(--t)); /* there are no gauges at home, only the one line at the top */
   }
   /* four across, so that a win's buttons need no scrolling */
   .rows {
