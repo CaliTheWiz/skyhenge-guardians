@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, seeded } from './config';
-import { GL_MIST, MIST } from './air';
+import { AIR, GL_AIR } from './air';
 import { CARVED, patinaMaterial } from './patina';
 import { stack } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
@@ -222,8 +222,8 @@ export interface Sites {
 }
 /** Far off, it all takes on the colour of the air. */
 const misted: ShaderPatch = sh => {
-  Object.assign(sh.uniforms, MIST);
-  sh.fragmentShader = `${GL_MIST}\n${sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, length(vViewPosition));')}`;
+  Object.assign(sh.uniforms, AIR);
+  sh.fragmentShader = `${GL_AIR}\n${sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, vPatW);')}`;
 };
 /** Puts it all up, and says where the ship can run into it. */
 export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) {

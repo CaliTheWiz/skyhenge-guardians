@@ -2,7 +2,7 @@
    The part of space you fly in: a great world of weather, a cracked one, a moon, and two rivers of stars that cross between them. Leave
    either world with a river and it hands you to the other. */
 import * as THREE from 'three';
-import { Airs, GL_MIST, MIST } from './air';
+import { AIR, Airs, GL_AIR } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { raise, stand } from './henges';
 import { Orbit } from './orbit';
@@ -42,7 +42,8 @@ export interface Bead {
   /** Seconds until it is back. */
   out: number;
 }
-const _d = new THREE.Vector3();
+const _d = new THREE.Vector3(),
+  _size = new THREE.Vector2();
 
 export class Deep {
   on = false;
@@ -70,18 +71,13 @@ export class Deep {
     this.airs = new Airs(
       [
         {
-          orb: GIANT, top: 190, lit: [1.5, 1.02, 0.68], shade: [0.2, 0.17, 0.42], night: [0.035, 0.07, 0.16], air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28],
-          decks: [{ at: -118, open: 0.4, thick: 0.9, turn: 0 }, { at: -36, open: 0.5, thick: 0.85, turn: 0 }, { at: 66, open: 0.56, thick: 0.5, turn: 2 }],
-          puffs: [-60, 95],
+          orb: GIANT, top: 190, sunk: 215, lit: [1.5, 1.02, 0.68], shade: [0.2, 0.17, 0.42], night: [0.035, 0.07, 0.16], air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28],
         },
         {
-          orb: CRACKED, top: 130, lit: [1.1, 0.72, 0.62], shade: [0.24, 0.16, 0.42], night: [0.17, 0.12, 0.4], air: [0.3, 0.24, 0.66], under: [0.055, 0.035, 0.15], dusk: [1.2, 0.4, 0.3],
-          decks: [{ at: -100, open: 0.44, thick: 0.75, turn: 1 }, { at: -46, open: 0.52, thick: 0.7, turn: 1 }],
-          puffs: [-60, 70],
+          orb: CRACKED, top: 130, sunk: 165, lit: [1.1, 0.72, 0.62], shade: [0.24, 0.16, 0.42], night: [0.17, 0.12, 0.4], air: [0.3, 0.24, 0.66], under: [0.075, 0.045, 0.2], dusk: [1.2, 0.4, 0.3],
         },
       ],
       heaps(gl, TOUCH_DEVICE ? 512 : 1024),
-      this.towers(),
     );
     this.root.add(this.airs.root);
     const world = (o: Look, size: number) => {
@@ -100,7 +96,7 @@ export class Deep {
       world({
         at: CRACKED.at, R: CRACKED.R, kind: 'crust', seed: 5.2, crack: 1, pits: 0.9, lit: 1.05,
         c: [[0.05, 0.028, 0.05], [0.13, 0.075, 0.08], [0.31, 0.2, 0.16], [0.55, 0.4, 0.3]],
-        glow: [0.62, 0.55, 1.9], air: [0.24, 0.21, 0.62], dusk: [1.2, 0.4, 0.3], haze: 0.06, sunk: 165, under: [0.075, 0.045, 0.2],
+        glow: [0.62, 0.55, 1.9], air: [0.24, 0.21, 0.62], dusk: [1.2, 0.4, 0.3], haze: 0.06, sunk: 165,
       }, 1024),
       world({
         at: MOON.at, R: MOON.R, kind: 'crust', seed: 9, pits: 1.6, lit: 0.8,
@@ -127,17 +123,6 @@ export class Deep {
     this.specks();
     this.root.visible = false;
     this.map.scene.add(this.root);
-  }
-  /** Where cloud stands up out of the decks: to either side of the way, so that there is something to fly between. */
-  private towers() {
-    const r = seeded(23),
-      some = (of: number, n: number, foot: number, near: number, far: number, small: number) =>
-        Array.from({ length: n }, (_, i) => {
-          const side = (i % 2 ? 1 : -1) * (near + far * r() ** 1.4),
-            size = small + small * 1.4 * r();
-          return { of, size, foot: beside(ORBS[of], (i / n) * TAU + r() * 0.15, side + Math.sign(side) * size * 0.4, foot) };
-        });
-    return [...some(0, 30, -44, 95, 330, 50), ...some(1, 14, -52, 80, 170, 34)];
   }
   /** Lights to fly through, low round both worlds: the line that gives the most speed. */
   private lights() {
@@ -174,14 +159,14 @@ export class Deep {
       q = new THREE.Quaternion(),
       p = V(),
       mat = new THREE.ShaderMaterial({
-        uniforms: { uSun: { value: SUN }, ...MIST },
+        uniforms: AIR,
         vertexShader: 'varying vec3 vN, vW; varying float vO; void main(){ vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(instanceMatrix) * normal); vO = dot(position, vec3(2.1, 3.7, 1.3)); gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `varying vec3 vN, vW; varying float vO; uniform vec3 uSun; ${GL_MIST}
+        fragmentShader: `varying vec3 vN, vW; varying float vO; ${GL_AIR}
           void main(){ vec3 n = normalize(cross(dFdx(vW), dFdy(vW)) + vN * length(cross(dFdx(vW), dFdy(vW))) * 1.4), V = normalize(cameraPosition - vW); float L = max(dot(n, uSun), 0.);
             vec3 c = mix(vec3(.17, .11, .13), vec3(.26, .18, .17), .5 + .5 * sin(vO * 1.1 + n.x * 5. + n.y * 3.));
             vec3 o = c * (vec3(4.6, 2.9, 1.7) * L + vec3(.13, .09, .27) + vec3(.55, .4, 1.1) * pow(1. - max(dot(n, V), 0.), 3.));
             o += vec3(1.4, .8, .24) * smoothstep(.985, 1., sin(vO * 1.7 + 1.)) * (.15 + L);
-            gl_FragColor = vec4(misty(o, length(cameraPosition - vW)), 1.); }`,
+            gl_FragColor = vec4(misty(o, vW), 1.); }`,
       });
     for (let k = 0; k < G; k++) {
       const g = new THREE.IcosahedronGeometry(1, k ? 1 : 2),
@@ -368,6 +353,10 @@ export class Deep {
     w.trees = [];
     w.rings = [];
     w.hoops = [];
+    w.scene.onBeforeRender = (gl, _scene, camera) => {
+      const to = gl.getRenderTarget();
+      this.airs.volume.paint(gl, camera, to ? _size.set(to.width, to.height) : gl.getDrawingBufferSize(_size));
+    };
     this.light();
   }
   /** The same low gold sun as in Skyhenge, and violet where it doesn't reach. */
@@ -392,6 +381,7 @@ export class Deep {
     for (const o of this.away) o.visible = true;
     this.away = [];
     this.root.visible = false;
+    this.map.scene.onBeforeRender = () => {};
     this.map.setEclipse(0);
   }
   /** Finds the river the ship is in. */

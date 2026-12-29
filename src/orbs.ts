@@ -215,8 +215,6 @@ export interface Look {
   readonly axis?: V3;
   /** How far down its ground lies, under the height ships fly at, once one of them is near. From afar it fills the whole of the ball. */
   readonly sunk?: number;
-  /** Light that comes up out of the depths of its air, whatever the hour. */
-  readonly under?: V3;
 }
 /** One world: a painted ball that its weather still moves over, and the air round it. */
 export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { value: number }, into: { value: THREE.Vector4 }) {
@@ -252,7 +250,7 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
     o.R,
     true,
   );
-  const u = { uSkin: { value: skin.texture }, uC: { value: o.at }, uR: { value: o.R }, uSun: { value: SUN }, uAir: { value: v3(o.air) }, uDusk: { value: v3(o.dusk) }, uH: { value: o.R * o.haze }, uTime: time, uVeil: into, uSunk: { value: 0 }, uUnder: { value: v3(o.under ?? [0, 0, 0]) }, uFull: { value: Math.max(1, o.sunk ?? 0) } },
+  const u = { uSkin: { value: skin.texture }, uC: { value: o.at }, uR: { value: o.R }, uSun: { value: SUN }, uAir: { value: v3(o.air) }, uDusk: { value: v3(o.dusk) }, uH: { value: o.R * o.haze }, uTime: time, uVeil: into, uSunk: { value: 0 } },
     ball = new THREE.Mesh(
       new THREE.SphereGeometry(o.R, ...(o.R > 600 ? [144, 96] : o.R > 300 ? [112, 72] : [64, 40]) as [number, number]),
       new THREE.ShaderMaterial({
@@ -260,7 +258,7 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
         defines: o.kind === 'giant' ? { FLOWS: 1 } : {},
         vertexShader: SEEN,
         fragmentShader: /* glsl */ `
-          varying vec3 vW, vO; uniform samplerCube uSkin; uniform vec3 uC, uSun, uAir, uDusk; uniform float uR, uTime; ${GL_SEA}
+          varying vec3 vW, vO; uniform samplerCube uSkin; uniform vec3 uC, uSun, uAir, uDusk; uniform float uR, uTime; uniform float uSunk;
           float h31(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
           float vn3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
             return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y), mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -287,10 +285,7 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
             }
             float s = dot(N, uSun), day = smoothstep(-.22, .25, s), rim = pow(1. - max(dot(N, V), 0.), 3.5);
             vec3 air = mix(uDusk, uAir, smoothstep(.0, .4, s)) * day + uAir * .16 * (1. - day); // even at night its edge can be told from the sky
-            c = mix(c, air * .5, clamp(rim * .75 + (1. - exp(-far / (uR * 1.6))) * .12, 0., 1.));
-            // and from inside, there is so much air on the way down that it is a shape at the bottom of a sea; what glows gets through best
-            float a = sea(cameraPosition - uC, -V, far), hot = max(0., max(c.b, c.r) - .9);
-            c = mix(c, depths(s), a * (1. - .5 * min(hot, 1.)));
+            c = mix(c, air * .5, clamp(rim * .75 + (1. - exp(-far / (uR * 1.6))) * .12, 0., 1.) * (1. - uSunk)); // close to, there is a whole sky in between: air.ts
             gl_FragColor = vec4(c, 1.);
           }`,
       }),
@@ -301,13 +296,11 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
         side: THREE.BackSide,
         transparent: true,
         depthWrite: false,
-        blending: THREE.CustomBlending, // adds its light, and hides what is behind it by as much as its alpha says
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
+        blending: THREE.AdditiveBlending,
         uniforms: u,
         vertexShader: SEEN,
         fragmentShader: /* glsl */ `
-          varying vec3 vW, vO; uniform vec3 uC, uSun, uAir, uDusk; uniform vec4 uVeil; uniform float uR, uH; ${GL_SEA}
+          varying vec3 vW, vO; uniform vec3 uC, uSun, uAir, uDusk; uniform vec4 uVeil; uniform float uR, uH; uniform float uSunk;
           void main(){
             vec3 ro = cameraPosition - uC, rd = normalize(vW - cameraPosition);
             float b = max(-dot(ro, rd), 0.); vec3 p = ro + rd * b; float r = length(p); // where the line of sight comes lowest
@@ -316,9 +309,7 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
             vec3 c = mix(uDusk, uAir, smoothstep(-.05, .4, s)) * smoothstep(-.3, .2, s) * (.7 + 1.1 * to) + uAir * .16 * smoothstep(.1, -.3, s);
             // from inside it, looking up, there is little of it between you and the stars
             k *= mix(.07, 1., exp(-max(dot(rd, ro / length(ro)), 0.) * mix(7., 2.6, uVeil.w)));
-            // past the ground's edge there is nothing but air to look into
-            float a = sea(ro, rd, 1e5);
-            gl_FragColor = vec4(mix(c * k * .8, depths(s), a), a);
+            gl_FragColor = vec4(c * k * .8 * (1. - uSunk), 1.);
           }`,
       }),
     );
@@ -330,24 +321,11 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
     root: g,
     /** Lets the ground down, from 0 to 1, as somebody comes in. */
     sink(k: number) {
-      u.uSunk.value = k * (o.sunk ?? 0);
-      ball.scale.setScalar(1 - u.uSunk.value / o.R);
+      u.uSunk.value = k;
+      ball.scale.setScalar(1 - (k * (o.sunk ?? 0)) / o.R);
     },
   };
 }
-/** The air under the height ships fly at: the deeper, the thicker. `sea` is how much of it is in the way, `depths` what it looks like. */
-const GL_SEA = /* glsl */ `
-  uniform float uSunk, uFull; uniform vec3 uUnder;
-  float sea(vec3 ro, vec3 rd, float far){
-    if (uSunk < 1.) return 0.;
-    float b = dot(ro, rd), top = uR + 14., h = b * b - dot(ro, ro) + top * top;
-    if (h < 0.) return 0.;
-    h = sqrt(h); float t0 = max(-b - h, 0.), t1 = min(-b + h, far), d = max(t1 - t0, 0.) / 5., t = t0 + d * .5, sum = 0.;
-    for (int i = 0; i < 5; i++) { float low = clamp((top - length(ro + rd * t)) / uFull, 0., 1.); sum += low * low; t += d; }
-    return (1. - exp(-sum * d / (uFull * .13))) * uSunk / uFull;
-  }
-  vec3 depths(float s){ return mix(uDusk * .30, uAir * .36, smoothstep(.0, .4, s)) * smoothstep(-.3, .25, s) + uAir * .085 * smoothstep(.2, -.3, s) + uUnder; }
-`;
 /** Heaps of cloud for the decks of air.ts, the same all over: how thick, how thick a step nearer the sun, and a broader pattern to break it up. */
 export function heaps(gl: THREE.WebGLRenderer, size: number) {
   return paint(

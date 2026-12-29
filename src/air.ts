@@ -1,10 +1,11 @@
 /* SKYHENGE GUARDIANS / air.ts
-   What a world wears over it. A ball with a picture on it is a floor however good the picture is, so nobody gets near one: a ship rides in
-   the air, high over broken decks of cloud, and the ground lies far under those, at the bottom of air so thick that it only comes
-   through in places (orbs.ts). The decks are shells painted once. What rushes past is a handful of soft puffs that are always round the
-   lens, wherever that is. */
+   The air of a world, which is one thing from open space down to the ground: nothing in it has an edge. Every line of sight is walked through
+   it in small steps, and each step gathers a little more haze and a little more cloud, both of them thicker the lower it is. High up only
+   the tallest heaps of cloud are left, further down they join, and at the bottom there is nothing else. That is too much for a phone to do at
+   full size, so it is drawn small, before the picture, and laid into the picture softly. What stands in the air fades by the same
+   reckoning (GL_AIR). */
 import * as THREE from 'three';
-import { TAU, clamp, damp, seeded, smooth } from './config';
+import { clamp, damp, smooth } from './config';
 import { folds } from './stream';
 import { SUN, TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
@@ -16,6 +17,8 @@ export interface Weather {
   readonly orb: Orb;
   /** How high its air reaches. */
   readonly top: number;
+  /** How far down the ground is, under the height ships fly at. */
+  readonly sunk: number;
   /** Cloud with the sun on it, cloud without, and by night. */
   readonly lit: V3;
   readonly shade: V3;
@@ -25,83 +28,163 @@ export interface Weather {
   /** Its air by day and where the sun is low. */
   readonly air: V3;
   readonly dusk: V3;
-  /** Decks of cloud: how high, how much of the sky each leaves open, and how thick it is. */
-  readonly decks: readonly { readonly at: number; readonly open: number; readonly thick: number; readonly turn: number }[];
-  /** Between which heights the puffs hang. */
-  readonly puffs: readonly [number, number];
 }
-const GL_LIT = /* glsl */ `
-  uniform vec3 uSun, uLit, uShade, uNight, uAir, uDusk;
-  // cloud, l of it lit, at a place where the sun stands s high, seen from far off through the air
-  vec3 cloud(float l, float s, float far, float clear){
+/** What every shader that has to do with air shares. There is only ever one world near enough to have any. */
+export const AIR = {
+  uSun: { value: SUN },
+  /** The middle of the world, and the height ships fly at. */
+  uAt: { value: new THREE.Vector4(0, 0, 0, 1) },
+  /** How much of its air there is, from 0 far off to 1. */
+  uThick: { value: 0 },
+  uLit: { value: V() },
+  uShade: { value: V() },
+  uNight: { value: V() },
+  uAir: { value: V() },
+  uDusk: { value: V() },
+  uUnder: { value: V() },
+};
+export const GL_AIR = /* glsl */ `
+  uniform vec3 uSun, uLit, uShade, uNight, uAir, uDusk, uUnder; uniform vec4 uAt; uniform float uThick;
+  // haze, by the metre, at a height
+  float haze(float h){ return .00085 * exp(-max(h, -100.) / 56.); }
+  // its colour where the sun stands s high, seen in a direction that lies \`to\` along the way to the sun
+  vec3 hazy(float s, float to, float h){
+    float day = smoothstep(-.3, .25, s);
+    vec3 c = mix(uDusk * .62, uAir * .62, smoothstep(-.02, .42, s)) * day + uAir * .11 * (1. - day);
+    return c * mix(.42, 1., smoothstep(-190., 30., h)) + uDusk * .28 * day * pow(max(to, 0.), 6.) + uUnder * smoothstep(120., -110., h);
+  }
+  // cloud, l of it lit
+  vec3 cloud(float l, float s){
     float day = smoothstep(-.28, .22, s), low = smoothstep(.45, .0, abs(s - .02));
-    vec3 lit = mix(uLit, uDusk * 1.15, low * .75), c = mix(uShade, lit, l) * day + uNight * (.35 + .9 * l) * (1. - day);
-    vec3 air = mix(uDusk, uAir, smoothstep(.0, .4, s)) * .55 * day + uAir * .10 * (1. - day);
-    return mix(c, air, 1. - exp(-far / clear));
+    return mix(uShade, mix(uLit, uDusk * 1.15, low * .75), l) * day + uNight * (.35 + .9 * l) * (1. - day);
+  }
+  // something at p, as it looks through the air
+  vec3 misty(vec3 c, vec3 p){
+    vec3 a = cameraPosition - uAt.xyz, b = p - uAt.xyz; float ha = length(a) - uAt.w, hb = length(b) - uAt.w, hm = length(a + b) * .5 - uAt.w, far = length(b - a);
+    // haze and, on the average, cloud
+    float k = haze(ha) + 4. * haze(hm) + haze(hb), m = .012 * (smoothstep(-25., -120., ha) + 4. * smoothstep(-25., -120., hm) + smoothstep(-25., -120., hb));
+    vec3 mid = a * 1.6 + b * .4; float s = dot(mid, uSun) / length(mid); vec3 in1 = (hazy(s, dot(b - a, uSun) / far, mix(hm, hb, .5)) * k + (cloud(.4, s) * .5 + uUnder * .6) * m) / (k + m);
+    return mix(c, in1, 1. - exp(-(k + m) * far * uThick / 6.));
   }
 `;
-const tones = (w: Weather) => ({ uSun: { value: SUN }, uLit: { value: V(...w.lit) }, uShade: { value: V(...w.shade) }, uNight: { value: V(...w.night) }, uAir: { value: V(...w.air) }, uDusk: { value: V(...w.dusk) } });
 
-/** One world's decks of cloud. */
-class Decks {
+/** The volume itself: painted small, then hung round the world for the picture to be laid through. */
+class Volume {
   readonly root = new THREE.Group();
-  private readonly mats: { mat: THREE.ShaderMaterial; at: number }[] = [];
-  constructor(
-    readonly w: Weather,
-    puff: THREE.Texture,
-    cloth: THREE.Texture,
-  ) {
-    const { orb } = w;
-    w.decks.forEach(({ at, open, thick, turn }, i) => {
-      const mat = new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          uniforms: { ...tones(w), uPuff: { value: puff }, uFolds: { value: cloth }, uTime: TIME, uCut: { value: new THREE.Vector4(open, thick, turn, at < -60 ? 420 : 1100) }, uFade: { value: 1 } },
-          vertexShader: 'varying vec3 vW, vO; void main(){ vO = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-          fragmentShader: /* glsl */ `
-            varying vec3 vW, vO; uniform samplerCube uPuff; uniform sampler2D uFolds; uniform vec4 uCut; uniform float uTime, uFade; ${GL_LIT}
-            vec3 turn(vec3 d, float a){ float c = cos(a), s = sin(a); d.xz = mat2(c, s, -s, c) * d.xz; return d; }
-            void main(){
-              vec3 N = normalize(vO); float far = length(cameraPosition - vW);
-              vec4 a = textureCube(uPuff, turn(N, uCut.z + uTime * .0011)), b = textureCube(uPuff, turn(N.yzx, uCut.z * 2. - uTime * .0007));
-              float d = a.r * .72 + b.b * .42 - .07, near = smoothstep(420., 60., far), n = .5;
-              if (near > 0.) { // close to, there is more to it than was painted
-                vec3 e = abs(N); vec2 q = e.y > max(e.x, e.z) ? vO.xz : e.x > e.z ? vO.yz : vO.xy;
-                vec4 f = texture2D(uFolds, q * .0021 + uTime * .002); n = f.g * .3 + f.b * .4 + f.a * .3; d += (n - .5) * .42 * near;
+  private readonly page = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+  private readonly own = { ...AIR, uHeaps: { value: null as THREE.Texture | null }, uFolds: { value: null as THREE.Texture | null }, uTime: TIME, uTop: { value: 0 }, uFloor: { value: 0 }, uTurn: { value: 0 }, /** From space cloud lies flat on a world, and stands up as you come in. */ uRise: { value: 0 }, uFar: { value: new THREE.Matrix4() }, uWay: { value: new THREE.Matrix4() } };
+  private readonly show = { uPage: { value: this.page.texture }, uSize: { value: new THREE.Vector2(1, 1) } };
+  private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly sheet: THREE.Mesh;
+  /** Where the sight ends: inside, a little above the ground, and outside, where the air gives out. The first also hides what is behind the world. */
+  private readonly inner: THREE.Mesh;
+  private readonly outer: THREE.Mesh;
+
+  constructor(heaps: THREE.Texture, cloth: THREE.Texture) {
+    this.own.uHeaps.value = heaps;
+    this.own.uFolds.value = cloth;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    this.sheet = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        uniforms: this.own,
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: 'varying vec3 vD; uniform mat4 uFar, uWay; void main(){ vec4 p = uFar * vec4(position.xy, 1., 1.); vD = mat3(uWay) * (p.xyz / p.w); gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: /* glsl */ `
+          varying vec3 vD; uniform samplerCube uHeaps; uniform sampler2D uFolds; uniform float uTime, uTop, uFloor, uTurn, uRise; ${GL_AIR}
+          vec2 ball(vec3 o, vec3 d, float r){ float b = dot(o, d), h = b * b - dot(o, o) + r * r; return h < 0. ? vec2(1e9, -1e9) : vec2(-b - sqrt(h), -b + sqrt(h)); }
+          void main(){
+            vec3 d = normalize(vD), o = cameraPosition - uAt.xyz; vec2 in2 = ball(o, d, uAt.w + uTop), end = ball(o, d, uFloor);
+            float t0 = max(in2.x, 0.), t1 = end.x > 0. && end.x < 1e8 ? end.x : in2.y, to = dot(d, uSun);
+            gl_FragColor = vec4(0.);
+            if (t1 <= t0) return;
+            float T = 1., t = t0, turned = uTurn + uTime * .0011, tc = cos(turned), ts = sin(turned); vec3 sum = vec3(0.);
+            for (int i = 0; i < STEPS; i++) {
+              vec3 p = o + d * t; float r = length(p), h = r - uAt.w, s = dot(p, uSun) / r;
+              // how high the cloud stands under this point
+              vec3 q = p; q.xz = mat2(tc, ts, -ts, tc) * q.xz;
+              vec4 heap = textureCube(uHeaps, q);
+              float f = clamp((heap.r * .74 + heap.b * .40 - .07 - .27) / .52, 0., 1.2), near = smoothstep(900., 200., t), grain = .5; vec2 u = vec2(0.), us = u;
+              if (near > 0.) {
+                vec3 e = abs(p); bool y = e.y > max(e.x, e.z), x = e.x > e.z;
+                u = (y ? p.xz : x ? p.yz : p.xy) * .0042 + h * vec2(.0052, .0031) + uTime * .002; us = (y ? uSun.xz : x ? uSun.yz : uSun.xy) * .0042 + s * vec2(.0052, .0031);
+                grain = dot(texture2D(uFolds, u).gba, vec3(.3, .4, .3));
               }
-              float k = smoothstep(uCut.x, uCut.x + .17, d);
-              k *= uCut.y * uFade * smoothstep(10., 70., far) * mix(1., smoothstep(.0, .34, abs(dot(N, cameraPosition - vW)) / far), step(uCut.w, 500.)); // a low deck has no edge to it
-              if (k < .004) discard;
-              float l = clamp(.42 + (a.r - a.g) * 6.5 + (d - uCut.x) * .9 + (n - .5) * .8 * near, 0., 1.);
-              gl_FragColor = vec4(cloud(l, dot(N, uSun), far, uCut.w), k);
-            }`,
+              float top = -132. + 105. * f + 80. * smoothstep(.66, 1.2, f) + (grain - .5) * 105. * near * (.35 + .5 * f); top = mix(-34. + (f - .5) * 16., top, uRise) - 260. * smoothstep(.27, .1, f + (grain - .5) * .3 * near); /* and here and there it is open right down */ float soft = 11. + t * .02, in1 = top - h;
+              // far from it the steps are long, in it they are short
+              float dt = in1 < -soft ? max(min((-in1 - soft * .6) * .42, 26. + t * .05 + max(h - 105., 0.)), 5. + t * .012) : 6. + t * .014;
+              dt = min(dt, t1 - t);
+              float m = smoothstep(-soft, soft, in1) * .075 * uThick, thin = haze(h + dot(d, p) / r * dt * .5) * uThick;
+              vec3 light = hazy(s, to, h) * thin;
+              if (m > 0.) {
+                float sunward = near > 0. ? dot(texture2D(uFolds, u + us * 13.).gba, vec3(.3, .4, .3)) : grain; // is there more cloud toward the sun?
+                float l = clamp(.5 + (heap.r - heap.g) * 8. + ((grain - sunward) * 3. + (grain - .5) * .5) * near, 0., 1.) * mix(.3, 1., smoothstep(-125., 25., h)) * mix(1., .55, smoothstep(0., 45., in1));
+                light += (cloud(l, s) + uUnder * .7 * smoothstep(40., -120., h)) * m; thin += m;
+              }
+              float keep = exp(-thin * dt);
+              sum += T * light * (1. - keep) / max(thin, 1e-7); T *= keep; t += dt;
+              if (T < .02) { T = 0.; break; }
+              if (t >= t1 - .1) break;
+            }
+            gl_FragColor = vec4(sum, 1. - T);
+          }`,
+        defines: { STEPS: TOUCH_DEVICE ? 34 : 44 },
+      }),
+    );
+    this.sheet.frustumCulled = false;
+    const side = (side: THREE.Side, order: number) => {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 72, 48),
+        new THREE.ShaderMaterial({
+          side,
+          transparent: true,
+          blending: THREE.CustomBlending,
+          blendSrc: THREE.OneFactor,
+          blendDst: THREE.OneMinusSrcAlphaFactor,
+          uniforms: this.show,
+          vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+          fragmentShader: `uniform sampler2D uPage; uniform vec2 uSize;
+            void main(){ vec2 u = gl_FragCoord.xy / uSize, p = .5 / vec2(textureSize(uPage, 0)); gl_FragColor = .25 * (texture2D(uPage, u + p * vec2(-1., -.4)) + texture2D(uPage, u + p * vec2(1., .4)) + texture2D(uPage, u + p * vec2(-.4, 1.)) + texture2D(uPage, u + p * vec2(.4, -1.))); }`,
         }),
-        m = new THREE.Mesh(new THREE.SphereGeometry(orb.R + at, orb.R > 600 ? 128 : 96, orb.R > 600 ? 80 : 60), mat);
-      m.renderOrder = i ? 1 : 0;
-      this.mats.push({ mat, at });
+      );
+      m.renderOrder = order;
       this.root.add(m);
-    });
+      return m;
+    };
+    this.inner = side(THREE.FrontSide, 1.5);
+    this.outer = side(THREE.BackSide, 1.6);
+  }
+  update(w: Weather, near: number, high: number, turn: number) {
+    this.root.visible = near > 0.001;
+    if (!this.root.visible) return;
+    const { orb } = w,
+      ground = orb.R - w.sunk * near;
+    this.own.uTop.value = w.top * 1.25;
+    this.own.uFloor.value = ground;
+    this.own.uTurn.value = turn;
+    this.own.uRise.value = smooth(w.top * 3.2, w.top * 1.1, high);
     this.root.position.copy(orb.at);
+    this.inner.scale.setScalar(Math.max(orb.R - 92, ground + 2));
+    this.outer.scale.setScalar(orb.R + w.top * 1.25);
   }
-  /** `high` is how far up the lens is. From afar the painting alone will do, and as a deck is crossed it is no more than a line. */
-  update(high: number, near: number) {
-    this.root.visible = near > 0;
-    for (const { mat, at } of this.mats) mat.uniforms.uFade.value = near * smooth(0, 9, Math.abs(high - at));
+  /** Before the picture: the same view, small. */
+  paint(gl: THREE.WebGLRenderer, camera: THREE.Camera, size: THREE.Vector2) {
+    if (!this.root.visible) return;
+    this.show.uSize.value.copy(size);
+    const k = TOUCH_DEVICE ? 0.33 : 0.5;
+    this.page.setSize(Math.max(4, Math.round(size.x * k)), Math.max(4, Math.round(size.y * k)));
+    this.own.uFar.value.copy(camera.projectionMatrixInverse);
+    this.own.uWay.value.copy(camera.matrixWorld);
+    this.flat.position.copy(camera.position); // only for what the shaders are told of the lens
+    this.flat.updateMatrixWorld();
+    const was = gl.getRenderTarget();
+    gl.setRenderTarget(this.page);
+    gl.render(this.sheet, this.flat);
+    gl.setRenderTarget(was);
   }
 }
-
-/** Cloud that stands up out of a deck. */
-export interface Tower {
-  readonly foot: THREE.Vector3;
-  readonly size: number;
-  /** Which of the worlds it is in. */
-  readonly of: number;
-}
-
-/** The air between the lens and whatever stands in it: its colour here, and how many metres it takes to hide most of a thing. */
-export const MIST = { uTone: { value: V() }, uThin: { value: 1e6 } };
-export const GL_MIST = 'uniform vec3 uTone; uniform float uThin; vec3 misty(vec3 c, float far){ return mix(c, uTone, 1. - exp(-far / uThin)); }';
 
 export class Airs {
   readonly root = new THREE.Group();
@@ -112,106 +195,23 @@ export class Airs {
   readonly veil = { value: new THREE.Vector4() };
   /** How near the lens is to each world, from 0 to 1: what makes its ground sink and its clouds show. */
   readonly near: number[];
-  private readonly decks: Decks[];
-  private readonly u;
+  readonly volume: Volume;
   private readonly glow = { uHeat: { value: 0 }, uTime: TIME, uFolds: { value: null as THREE.Texture | null } };
   private readonly shell: THREE.Mesh;
-  /** Stands in for the ground, which is far below the clouds and too faint to: rivers, lights and rings on the other side don't show through. */
-  private readonly bulk = new THREE.Mesh(new THREE.SphereGeometry(1, 56, 36), new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true }));
   private was = Infinity;
   private at: Weather;
 
   constructor(
     readonly weathers: readonly Weather[],
-    puff: THREE.Texture,
-    /** Where towers of cloud stand, and in which world: the foot of each, and how big it is. */
-    towers: readonly Tower[],
+    heaps: THREE.Texture,
   ) {
     this.at = weathers[0];
     this.near = weathers.map(() => 0);
     const cloth = (this.glow.uFolds.value = folds());
-    this.decks = weathers.map(w => new Decks(w, puff, cloth));
-    for (const d of this.decks) this.root.add(d.root);
-    this.u = { ...tones(this.at), uFolds: { value: cloth }, uC: { value: V() }, uR: { value: new THREE.Vector4() }, uIn: { value: 0 }, uWho: { value: 0 } };
-    this.root.add(this.puffs(towers));
+    this.volume = new Volume(heaps, cloth);
+    this.root.add(this.volume.root);
     this.shell = this.bow();
-    this.bulk.renderOrder = 0.5;
-    this.root.add(this.shell, this.bulk);
-  }
-  private puffs(towers: readonly Tower[]) {
-    const r = seeded(19),
-      loose = TOUCH_DEVICE ? 54 : 90,
-      C = 320,
-      at: number[] = [],
-      own: number[] = [],
-      add = (p: THREE.Vector3, size: number, fixed: number) => {
-        at.push(p.x, p.y, p.z, size);
-        own.push(r() * TAU, r(), r(), fixed);
-      };
-    for (let i = 0; i < loose; i++) add(V(r() * C, r() * C, r() * C), 12 + 22 * r() ** 2, 0);
-    const p = V(),
-      up = V(),
-      x = V(),
-      z = V();
-    for (const { foot, size, of } of towers) {
-      up.subVectors(foot, this.weathers[of].orb.at).normalize();
-      x.crossVectors(up, V(0.3, 1, 0.2)).normalize();
-      z.crossVectors(x, up);
-      const n = 8;
-      for (let i = 0; i < n; i++) {
-        // wide at the foot, heaped to one side, and smaller toward the top
-        const h = i / (n - 1),
-          a = r() * TAU,
-          d = size * (0.75 - 0.6 * h) * Math.sqrt(r());
-        p.copy(foot).addScaledVector(up, size * (h * 1.25 - 0.1)).addScaledVector(x, Math.cos(a) * d).addScaledVector(z, Math.sin(a) * d);
-        add(p, size * (0.72 - 0.36 * h) * (0.85 + 0.3 * r()), 1 + of);
-      }
-    }
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
-    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
-    g.setAttribute('aOwn', new THREE.InstancedBufferAttribute(new Float32Array(own), 4));
-    g.instanceCount = at.length / 4;
-    const m = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        uniforms: this.u,
-        vertexShader: /* glsl */ `
-          attribute vec4 aAt, aOwn; varying vec2 v, vQ; varying vec4 vK; uniform vec3 uC, uSun; uniform vec4 uR; uniform float uIn, uWho; varying vec3 vS;
-          void main(){
-            vec3 p = aAt.xyz; float k = 1.;
-            if (aOwn.w < .5) { p = mod(p - cameraPosition, ${C}.) - ${C / 2}. + cameraPosition; }
-            vec3 o = p - uC; float r = length(o), high = r - uR.x, far = length(p - cameraPosition), size = aAt.w;
-            if (aOwn.w < .5) k = uIn * smoothstep(uR.y - 12., uR.y + 6., high) * smoothstep(uR.z, uR.z * .55, high) * smoothstep(${C / 2}., ${C / 2 - 60}., far) * smoothstep(size * .7, size * 2.4, far) * (.35 + .4 * aOwn.y);
-            else if (abs(aOwn.w - uWho) > .5) k = 0.;
-            else k = uR.w * smoothstep(size * .5, size * 1.9, far) * smoothstep(1500., 900., far) * .95;
-            float c = cos(aOwn.x), s = sin(aOwn.x);
-            v = position.xy; vQ = position.xy * .2 + aOwn.yz * 7.;
-            vec2 q = mat2(c, s, -s, c) * position.xy;
-            vec4 m = viewMatrix * vec4(p, 1.); m.xy += q * size * (k > .01 ? 1. : 0.);
-            // the sun, as the turned puff sees it
-            vec3 l = mat3(viewMatrix) * uSun; vS = vec3(mat2(c, -s, s, c) * l.xy, l.z);
-            vK = vec4(k, dot(o / r, uSun), far, 0.);
-            gl_Position = projectionMatrix * m;
-          }`,
-        fragmentShader: /* glsl */ `
-          varying vec2 v, vQ; varying vec4 vK; varying vec3 vS; uniform sampler2D uFolds; ${GL_LIT}
-          void main(){
-            float r = length(v); if (r > 1.) discard;
-            vec4 f = texture2D(uFolds, vQ); float n = f.r * .3 + f.g * .34 + f.b * .24 + f.a * .12;
-            float d = (1. - r) * .8 + (n - .5) * 2.1 + .06, a = smoothstep(.12, .55, d) * vK.x * smoothstep(1., .8, r);
-            if (a < .004) discard;
-            vec3 N = normalize(vec3(v + (f.gb - .5) * .9, .55 + .5 * (1. - r)));
-            gl_FragColor = vec4(cloud(clamp(.42 + .6 * dot(N, vS) + (n - .5) * .7, 0., 1.), vK.y, vK.z, 1100.), a);
-          }`,
-      }),
-    );
-    m.frustumCulled = false;
-    m.renderOrder = 2;
-    return m;
+    this.root.add(this.shell);
   }
   /** Air that glows where the ship pushes into it. */
   private bow() {
@@ -244,21 +244,20 @@ export class Airs {
     this.weathers.forEach((w, i) => {
       const high = lens.distanceTo(w.orb.at) - w.orb.R;
       this.near[i] = smooth(900, 330, high);
-      this.decks[i].update(high, this.near[i]);
       if (high / w.top < best) {
         best = high / w.top;
         this.at = w;
       }
     });
-    const { at: w, u } = this,
+    const w = this.at,
       s = _a.subVectors(lens, w.orb.at).normalize().dot(SUN),
       day = smooth(-0.25, 0.25, s);
     this.deep = smooth(1, 0.12, best);
-    u.uC.value.copy(w.orb.at);
-    u.uR.value.set(w.orb.R, w.puffs[0], w.puffs[1], smooth(1500, 900, best * w.top));
-    u.uWho.value = 1 + this.weathers.indexOf(w);
-    u.uIn.value = smooth(1, 0.5, best);
-    for (const [k, v] of [['uLit', w.lit], ['uShade', w.shade], ['uNight', w.night], ['uAir', w.air], ['uDusk', w.dusk]] as const) u[k].value.set(...v);
+    const i = this.weathers.indexOf(w);
+    AIR.uAt.value.set(w.orb.at.x, w.orb.at.y, w.orb.at.z, w.orb.R);
+    AIR.uThick.value = this.near[i];
+    this.volume.update(w, this.near[i], best * w.top, i * 2);
+    for (const [k, v] of [['uLit', w.lit], ['uShade', w.shade], ['uNight', w.night], ['uAir', w.air], ['uDusk', w.dusk], ['uUnder', w.under ?? [0, 0, 0]]] as const) AIR[k].value.set(...v);
     const low = smooth(0.4, 0, Math.abs(s)) * 0.7;
     this.veil.value.set(0, 0, 0, this.deep * (0.38 + 0.32 * day));
     [w.air, w.dusk].forEach((c, i) => {
@@ -268,15 +267,6 @@ export class Airs {
       this.veil.value.z += c[2] * k;
     });
     for (const [j, k] of (['x', 'y', 'z'] as const).entries()) this.veil.value[k] += (w.under?.[j] ?? 0) * 0.4 * this.deep;
-    // what stands in the air takes its colour the further off it is
-    const { under = [0, 0, 0] } = w,
-      tone = MIST.uTone.value;
-    MIST.uThin.value = 520 / Math.max(this.deep, 1e-3);
-    tone.set(...w.air).multiplyScalar(0.09 + 0.3 * day * (1 - low)).addScaledVector(_y.set(...w.dusk), 0.24 * day * low).addScaledVector(_y.set(...under), 0.8);
-    const i = this.weathers.indexOf(w);
-    this.bulk.visible = this.near[i] > 0.4;
-    this.bulk.position.copy(w.orb.at);
-    this.bulk.scale.setScalar(w.orb.R - 62);
     // hot where the air begins, and only at speed; it cools a little after
     const high = ship.distanceTo(w.orb.at) - w.orb.R,
       speed = vel.length(),
