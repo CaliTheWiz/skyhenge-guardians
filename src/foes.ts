@@ -60,6 +60,9 @@ export class Foe {
   shots = 0;
   ang = 0;
   side = 1;
+  /** Whether nothing hides the ship from it, and seconds until it looks again. */
+  view = false;
+  glance = 0;
   born = 0;
   /** Counters for how it is posed: how far into an attack, its wingbeat, its arms. */
   act = 0;
@@ -345,6 +348,15 @@ export class FoePack {
       f.born = Math.min(1, f.born + dt * 1.8);
       f.cool -= dt;
       const near = live && !skiff.dead;
+      if ((f.glance -= dt) <= 0) {
+        f.glance = CFG.glance;
+        f.view = near && f.pos.distanceTo(skiff.mark) < CFG.turretRange * 1.3 && this.world.spots(f.pos, skiff.mark);
+      }
+      if (f.state === 'aim' && !f.view) {
+        f.state = 'roam'; // you got behind something
+        f.t = 0;
+        f.cool = rand(0.6, 1);
+      }
       if (f.kind === 'flanker') this.flank(f, dt, skiff, near);
       else if (f.kind === 'turret') this.watch(f, dt, skiff, near, game);
       else this.trudge(f, dt, skiff, near, game);
@@ -392,8 +404,8 @@ export class FoePack {
     _a.copy(skiff.mark).sub(f.pos);
     const dist = _a.length();
     if (f.state === 'roam') {
-      this.turn(f, far || dist > 85 ? _b.copy(f.vel).normalize() : _a.normalize(), 7, dt);
-      if (live && f.cool <= 0 && dist < 78 && dist > 12 && this.world.sight(f.pos, skiff.mark)) {
+      this.turn(f, far || dist > 85 || !f.view ? _b.copy(f.vel).normalize() : _a.normalize(), 7, dt);
+      if (live && f.cool <= 0 && dist < 78 && dist > 12 && f.view) {
         f.state = 'aim';
         f.t = 0;
         f.shots = 3;
@@ -427,8 +439,8 @@ export class FoePack {
     const dist = _a.length();
     if (f.state === 'roam') {
       ray.visible = false;
-      this.turn(f, _a.normalize(), 2.4, dt);
-      if (live && f.cool <= 0 && dist < CFG.turretRange && dist > 9 && this.aiming < 1 && this.world.sight(f.pos, skiff.mark)) {
+      if (f.view) this.turn(f, _a.normalize(), 2.4, dt);
+      if (live && f.cool <= 0 && dist < CFG.turretRange && dist > 9 && this.aiming < 1 && f.view) {
         f.state = 'aim';
         f.t = 0;
         this.aiming++;
@@ -513,15 +525,14 @@ export class FoePack {
     this.fly(f, dt);
     this.turn(f, hunting ? _a.normalize() : _b.copy(f.vel).setY(0.01).normalize(), 0.95, dt);
     if (f.state === 'roam') {
-      if (!hunting || f.cool > 0) return;
+      if (!hunting || f.cool > 0 || !f.view) return;
       if (dist < 15) {
         f.state = 'fire'; // too close: it slams
         f.t = 0;
         this.audio.slamUp(f.pos.x, f.pos.z);
       } else if (
         dist < 95 &&
-        f.face.dot(_c.copy(skiff.mark).sub(f.pos).normalize()) > 0.8 &&
-        this.world.sight(f.pos, skiff.mark)
+        f.face.dot(_c.copy(skiff.mark).sub(f.pos).normalize()) > 0.8
       ) {
         f.state = 'aim';
         f.t = 0;
@@ -543,7 +554,7 @@ export class FoePack {
         if (i % 2) this.fx.shard(f.pos.x + c * 3, f.pos.y - 1, f.pos.z + s * 3, c * rand(20, 34), rand(2, 14), s * rand(20, 34), rand(0.8, 1.4), rand(0.4, 1.1), 0.08, 0.05, 0.12);
       }
       this.audio.slam(f.pos.x, f.pos.z);
-      if (dist < 18) game.slam(f);
+      if (dist < 18 && this.world.spots(f.pos, skiff.mark)) game.slam(f);
     } else {
       this.squad.intercept(f.pos, skiff, 0, f.aim);
       _a.copy(f.aim).sub(f.pos);

@@ -9,7 +9,7 @@ import { build, checked, openBrowser, serve } from './lib.mjs';
 const GROUPS = [
     ['home'],
     ['saves'],
-    ['layout:1/6'],
+    ['layout:1/6', 'cover'],
     ['layout:2/6'],
     ['layout:3/6'],
     ['layout:4/6'],

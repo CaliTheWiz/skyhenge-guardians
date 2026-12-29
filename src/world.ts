@@ -892,13 +892,26 @@ export class WorldBuilder {
     return false;
   }
   /** True if nothing solid lies between two points. */
-  sight(a: THREE.Vector3, b: THREE.Vector3) {
-    const n = Math.ceil(a.distanceTo(b) / 7);
+  sight(a: THREE.Vector3, b: THREE.Vector3, step = 7) {
+    const n = Math.ceil(a.distanceTo(b) / step);
     for (let i = 1; i < n; i++) {
       const k = i / n;
       if (this.solid(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.z, b.z, k))) return false;
     }
     return true;
+  }
+  /** Whether an enemy at `a` can see a ship at `b`. Looks closely enough not to miss the thin rim of an island, and the clouds hide
+      whoever is on the other side of them, but for their openings. */
+  spots(a: THREE.Vector3, b: THREE.Vector3) {
+    const over = a.y - CFG.seaY,
+      under = b.y - CFG.seaY;
+    if (over * under < 0 && Math.min(Math.abs(over), Math.abs(under)) > 8 && !this.wood?.on && !this.dunes?.on) {
+      const k = over / (over - under),
+        x = lerp(a.x, b.x, k),
+        z = lerp(a.z, b.z, k);
+      if (!this.wells.some(w => len(w.x - x, w.y - z) < w.z)) return false;
+    }
+    return this.sight(a, b, 2);
   }
   /** Metres from a point to the first rock or pillar along a direction, up to `far`. */
   span(p: THREE.Vector3, d: THREE.Vector3, far: number) {
