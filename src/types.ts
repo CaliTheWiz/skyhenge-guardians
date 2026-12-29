@@ -1,5 +1,6 @@
 /* SKYHENGE GUARDIANS / types.ts
    Shapes shared between modules. Types only: nothing here reaches the build. */
+import type { Pool } from './springs';
 import type * as THREE from 'three';
 import type { EnergyShield, SentinelDrone } from './entities';
 import type { Foe } from './foes';
@@ -460,6 +461,8 @@ export interface Waterfall {
   readonly z: number;
   /** Metres it falls. */
   readonly drop: number;
+  /** The pool it runs out of. */
+  readonly pool?: Pool;
 }
 /** A tumbling block. */
 export interface RigidBit {
