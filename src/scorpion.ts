@@ -354,6 +354,18 @@ export class Scorpion {
   private ripens(i: number) {
     return this.mode === 'ring' || this.s >= lerp(this.off, MOUTH.s0 - 40, (SHARDS.length - 1 - i) / (SHARDS.length - 1));
   }
+  /** Its two hands once more, without the crystals, for what is left of it in the sand: the right one first. */
+  husk() {
+    return this.claws.map(c => {
+      const o = c.hand.clone();
+      o.children.at(-1)!.removeFromParent(); // the crystal
+      o.position.set(0, 0, 0);
+      o.quaternion.identity();
+      o.children[2].rotation.set(0, 0, 0);
+      o.visible = true;
+      return o;
+    });
+  }
   /** Parts it can still lose in the fight: both claws, the sting and the heart. */
   get parts() {
     return this.claws.filter(o => o.mark.hp > 0).length + +(this.bulb.mark.hp > 0) + +(this.heart.mark.hp > 0);

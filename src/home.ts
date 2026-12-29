@@ -16,6 +16,7 @@ import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
+import type { Perch } from './darner';
 import type { Sheet } from './portals';
 import { VEIL } from './entities';
 import type { PlayerSkiff } from './entities';
@@ -608,6 +609,11 @@ export class Home {
       }
     }
     return null;
+  }
+  /** The ring of a world, for what lives on top of it. */
+  ring(id: LevelId): Perch {
+    const { at, nx, nz, size } = this.doors.find(q => q.id === id)!;
+    return { at, nx, nz, size, crown: GATE.R * size };
   }
   /** Where you come out of a world's portal, on your way home, and which way you look. None for a level that has no portal. */
   outOf(id: LevelId) {

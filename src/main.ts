@@ -48,7 +48,9 @@ import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { BERTH, CANYON, CRYSTALS, DRAFT, EDGE, MOUTH, PORCH, POSTS, REVEAL, START_Z, WOOD, riverA } from './layout';
+import { Darner } from './darner';
 import { Gatekeeper } from './keeper';
+import type { Air } from './darner';
 import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
 import { FIRST, Progress, levelOf } from './progress';
@@ -322,9 +324,19 @@ export class CameraRig {
       ang = this.titleAng;
       R = LAUNCH_R;
       up = 2.1;
-    } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && g.medal)) {
+    } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && (g.medal || (g.triumph && g.stage === 'sand')))) {
       this.endT += rdt;
       o = smooth(0, 1.2, this.endT);
+      if (g.sand?.on && g.sand.state === 'free') {
+        // over the ship's shoulder at the lake as that fills, climbing all the while
+        const t = Math.min(this.endT - 3, 14),
+          m = g.fallen,
+          d = _v2.set(m.x - p.x, 0, m.z - p.z).normalize(),
+          high = 6 + t * 1.2;
+        P.set(p.x - d.x * (15 + t) - d.z * (7 - t * 0.5), p.y + high, p.z - d.z * (15 + t) + d.x * (7 - t * 0.5));
+        L.set(m.x, m.y + 17, m.z);
+        return 1;
+      }
       const h = g.fallen,
         q = smooth(3.0, 4.6, this.endT);
       ang = Math.atan2(p.x - h.x, p.z - h.z) + 0.42 - this.endT * 0.1;
@@ -505,6 +517,8 @@ export class GameManager {
   bay: BombBay;
   foes: FoePack;
   keeper: Gatekeeper;
+  /** Sandhenge's own, once it is free. */
+  darner: Darner;
   stage: Stage = 'canyon';
   /** Set at every crystal, at each boss and when the clouds open: losing or leaving after that lets you carry on from there. */
   checkpoint: RunSave | null = null;
@@ -611,7 +625,7 @@ export class GameManager {
   /** The ship this run won, and whether it beat the level for the first time. */
   private won: ChassisId | null = null;
   /** The run on the end screen was won. */
-  private triumph = false;
+  triumph = false;
   private first = false;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
@@ -796,6 +810,7 @@ export class GameManager {
       }
     };
     this.keeper = new Gatekeeper(this.scene, this.world, this.fx, this.audio, this.drones);
+    this.darner = new Darner(this.scene, this.fx, this.audio);
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
     this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
@@ -1441,7 +1456,7 @@ export class GameManager {
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
       else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.stage === 'sand' ? this.sandAgain() : this.again();
-      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
+      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) !getEl('roam').hidden ? this.explore() : getEl('fly').classList.contains('main') ? this.goHome() : this.start(this.checkpoint !== null);
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -1513,6 +1528,7 @@ export class GameManager {
       this.saveScore();
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
+    this.listenTo(getEl('roam'), 'click', () => this.explore());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => (this.level === 'foxwood' ? this.intoWood(this.fox?.act) : this.start(true)));
     this.listenTo(getEl('wear'), 'click', () => {
@@ -1905,6 +1921,7 @@ export class GameManager {
   reset(stay = false) {
     this.home.close();
     this.sand?.end(this.skiff);
+    this.darner.sleep();
     this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
@@ -2145,6 +2162,7 @@ export class GameManager {
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     if (!this.keeper.settled) this.keeper.settle();
     this.keeper.rouse();
+    if (this.progress.done('sandhenge')) this.darner.live(this.home.ring('sandhenge'), !!out && this.level === 'sandhenge');
     const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
@@ -2215,8 +2233,10 @@ export class GameManager {
   }
   /** Over again, from wherever it is that one has got to there. `line`: not back out to where one comes in. */
   private sandAgain(line = false) {
-    const s = this.sand!;
-    this.goSand(line ? s.state !== 'free' : undefined, s.hunting, s.state === 'free' && this.phase !== STATE.SUMMARY);
+    const s = this.sand!,
+      ended = this.phase === STATE.SUMMARY,
+      free = s.state === 'free' && !ended;
+    this.goSand(free ? false : line || ended || undefined, s.hunting, free);
   }
   /** Out of the free desert into the race, through the ring on the line: a new run, with the ship and the view left as they are. */
   lineUp() {
@@ -2233,6 +2253,16 @@ export class GameManager {
     this.rig.pitch = this.inp.pitch = tip;
     this.rig.snap = false;
     this.sand!.line(this);
+  }
+  /** From the results into the desert that has just been freed. */
+  private explore() {
+    this.haze = 1;
+    this.goSand(false, false, true);
+  }
+  /** The shrine is open, and what was shut in it comes out. */
+  loose(at: THREE.Vector3) {
+    this.darner.burst(at, this.skiff);
+    this.audio.chirr(at.x, at.z);
   }
   /** Into Sandhenge. Its clock counts up from the start of the race, a ship is never lost there for good, and a run you may have waiting in Skyhenge is
       left as it is. Whoever has already lined up goes straight back to the line, with `late` it is only the scorpion, and `free` is the desert after it. */
@@ -2252,6 +2282,7 @@ export class GameManager {
     this.world.seal(false, true);
     const desert = this.sand ?? this.makeSand(this.makes);
     desert.begin(this.skiff, again, late, free);
+    free ? this.darner.join(this.skiff, desert.air) : this.darner.sleep();
     this.bay.pickups.strew(desert.loot);
     this.skiff.whole = true;
     this.fsm.leave(STATE.PLAYING);
@@ -2281,6 +2312,7 @@ export class GameManager {
     const s = this.sand;
     if (!s?.on) return;
     s.update(dt, this);
+    this.darner.update(dt, this.skiff, s.air);
     if (s.gorge.nod) {
       this.rig.pitch = this.inp.pitch = clamp(this.rig.pitch + s.gorge.nod, LOOK.down, LOOK.up);
       s.gorge.nod = 0;
@@ -2334,10 +2366,16 @@ export class GameManager {
   }
   /** Seconds until the sentinel you can practise on is back. */
   private sparT = 0;
+  /** The dragonfly beside you at home: out over the clouds there is nothing in its way but the islands. */
+  private readonly homeAir: Air = {
+    ahead: (k, on, side, up, out) => out.set(k.pos.x - Math.sin(k.yaw) * on + Math.cos(k.yaw) * side, k.pos.y + up, k.pos.z - Math.cos(k.yaw) * on - Math.sin(k.yaw) * side),
+    room: p => void (p.y = Math.max(p.y, this.world.ground(p.x, p.z, p.y + 8) + 6)),
+  };
   /** Everything that only happens at home. */
   private atHome(dt: number) {
     const s = this.skiff;
     this.home.update(dt, s.pos);
+    this.darner.update(dt, s, this.homeAir);
     // one sentinel patrols the back island on the left, over the gongs, to practise sending shots back at
     const d = this.drones.list.find(q => q.home === SPAR);
     if (d && !d.alive && (this.sparT -= dt) <= 0) {
@@ -2560,7 +2598,7 @@ export class GameManager {
     getEl('again1').hidden = here;
     getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.stage === 'sand' ? `${why} Restart starts the ${this.sand?.hunting ? 'chase' : 'race'} again. If you leave, you start over next time.`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.stage === 'sand' && this.sand?.state === 'free' ? `${why} Restart takes you back to the lake.`.trim() : this.stage === 'sand' ? `${why} Restart starts the ${this.sand?.hunting ? 'chase' : 'race'} again. If you leave, you start over next time.`.trim() : this.stage === 'wood' ? `${why} If you leave, the fox will be waiting when you come back.`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -3191,8 +3229,9 @@ export class GameManager {
     const at = this.checkpoint?.at;
     getEl('carry').querySelector('span')!.textContent = wood ? ` with ${this.fox!.left * 3} tails left` :
       at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
+    getEl('roam').hidden = !sand || !won;
     getEl('fly').hidden = !this.progress.home;
-    getEl('fly').classList.toggle('main', won);
+    getEl('fly').classList.toggle('main', won && !sand);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
@@ -5296,7 +5335,7 @@ export class GameManager {
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
       this.inp.boost = false;
       this.inp.fire = this.bombHeld = false;
-      this.inp.throttle = alive ? 1 : 0;
+      this.inp.throttle = alive && !(this.stage === 'sand' && this.sand!.state === 'free') ? 1 : 0; // over the lake it stands and looks on
       this.inp.plane = false;
     }
     if (playing) {
@@ -6031,7 +6070,7 @@ export class GameManager {
     if (this.phase === STATE.FINALE) {
       this.winT += rdt;
       if (this.winT > 2.4) {
-        this.scale = damp(this.scale, 0.5, 1.3, rdt);
+        this.scale = this.stage === 'sand' && this.sand!.state === 'free' ? 1 : damp(this.scale, 0.5, 1.3, rdt);
         this.audio.slow(false);
         getEl('coda').classList.add('on');
       }
@@ -6039,9 +6078,10 @@ export class GameManager {
       if (sand && this.winT > 3 && this.sand!.state === 'won') {
         this.haze = 1;
         this.sand!.bloom(this.skiff);
+        this.rig.yaw = this.inp.yaw = this.skiff.yaw;
         this.rig.snap = true;
       }
-      if (this.winT > (sand ? 12 : 5.4)) {
+      if (this.winT > (sand ? 11.5 : 5.4)) {
         this.scale = 0.4;
         this.summary('win');
       }

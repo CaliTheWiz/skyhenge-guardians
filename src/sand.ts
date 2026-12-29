@@ -6,11 +6,12 @@
    sting.ts as far as the gate and in scorpion.ts after that, and what flies there with you in raiders.ts. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
-import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL } from './gorge';
+import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL, roofed } from './gorge';
 import { Gale } from './gale';
 import { Squall } from './squall';
 import { Hold } from './hold';
 import { Hoops, REACH } from './hoops';
+import { Husk } from './husk';
 import { Oasis } from './oasis';
 import { Raiders, fill } from './raiders';
 import { Scorpion } from './scorpion';
@@ -21,6 +22,7 @@ import { GUST } from './textures';
 import { WHIRL, Wastes } from './wastes';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
+import type { Air, Flier } from './darner';
 import type { PlayerSkiff } from './entities';
 import type { Dart, Drop } from './gorge';
 import type { Hoop } from './hoops';
@@ -53,6 +55,7 @@ export class Sandhenge {
   readonly hold: Hold;
   readonly boss: Scorpion;
   readonly oasis: Oasis;
+  readonly husk: Husk;
   /** Looking round before the race, counting down, racing, through the gate, after the scorpion, fighting it, or all of it done. And `free` is
       the desert that is left when it has been beaten: no storm, and nothing in it that means any harm. */
   state: 'roam' | 'grid' | 'race' | 'done' | 'chase' | 'fight' | 'won' | 'free' = 'grid';
@@ -121,6 +124,7 @@ export class Sandhenge {
     this.boss = new Scorpion(g, this.strata.rock, (q, cave) => this.strata.plain(q, cave), fx, audio);
     this.squall = new Squall(this.gorge, fx, audio);
     this.oasis = new Oasis(g, this.strata, fx);
+    this.husk = new Husk(g, this.strata, this.boss);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
     this.spring = this.hoops.add();
@@ -204,6 +208,7 @@ export class Sandhenge {
     g.barred = !again && !free;
     g.calm = this.wastes.calm = free;
     this.oasis.set(free);
+    this.husk.set(free);
     this.gale.reset(free);
     this.squall.reset();
     this.strata.reset();
@@ -272,11 +277,12 @@ export class Sandhenge {
       p = g.place(at, 26, 0, new THREE.Vector3());
     g.jump(at);
     k.reset(p.x, p.z, g.at(at).yaw);
-    k.pos.y = k.mark.y = LAKE.y + 34;
+    k.pos.y = k.mark.y = g.at(at).y + 34;
   }
   end(k: PlayerSkiff) {
     if (!this.on) return;
     this.oasis.set(false);
+    this.husk.set(false);
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
     k.gild(false);
@@ -295,7 +301,8 @@ export class Sandhenge {
     if (this.state === 'grid') return 'Race the raiders to the gate';
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     const b = this.boss;
-    if (this.state === 'won' || this.state === 'free') return '';
+    if (this.state === 'won') return '';
+    if (this.state === 'free') return this.near;
     if (this.state === 'fight') return b.mode !== 'fight' ? '' : b.goal === 'heart' && b.bare ? 'Shoot its heart' : { claws: 'Break the crystals on its claws', sting: 'Break the crystal on its stinger', heart: 'Make it hit a wall, then break its heart' }[b.goal];
     if (this.state === 'chase') return b.left ? `${b.ripe ? 'Shoot the crystals on its back' : 'Keep up with the scorpion'}: ${b.left} left` : 'Follow the scorpion into its den';
     return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
@@ -530,16 +537,52 @@ export class Sandhenge {
       if ((this.hush -= dt) <= 0) {
         this.oasis.wake();
         this.wastes.calm = true;
+        game.loose(this.oasis.cage.position);
         this.audio.surge(7);
         this.audio.crumble();
         game.rig.shake(0.5);
       }
     } else this.fair = Math.min(1, this.fair + dt / 3.4);
     const g = this.gorge,
+      k = game.skiff,
       from = this.was;
     this.was = g.s;
-    if (from > START || g.s < START || game.phase !== 'PLAYING') return;
+    this.near = '';
+    if (game.phase !== 'PLAYING') return;
+    if (this.since > 1.2 && this.since - dt <= 1.2) game.hud.toast('Sandhenge is free. *Fly where you like*');
+    // the rings along the course are there again for the next time round
+    for (const d of this.darts) if (d.been && d.d.lane === g.lane && Math.abs(d.d.s - g.along) > 60 && (d.o.t < 0 || d.o.t > 6)) {
+      d.been = false;
+      d.o.t = -1;
+    }
+    if (this.husk.through(k.pos)) return game.goSand(true, true);
+    if (k.pos.distanceTo(this.husk.mid) < 130) this.near = 'Fly between the claws to fight the scorpion again';
+    else if (!g.aside && Math.abs(g.s - START) < 150) this.near = 'Fly into the gold ring to race again';
+    if (from > START || g.s < START) return;
     if (Math.hypot(g.a, g.b - 11) <= RING) game.lineUp();
+  }
+  /** What the line at the top says in the free desert: about the ring or the claws, close to them. */
+  private near = '';
+  /** What the dragonfly needs to know to keep by you out here. */
+  readonly air: Air = {
+    ahead: (k, on, side, up, out) => {
+      const g = this.gorge,
+        c = g.lane.at(g.along),
+        dir = Math.cos(k.yaw - c.yaw);
+      // over the flats it goes by where the ship points, and between walls by the way they run
+      if (g.lane === g.main && !roofed(g.s) && c.run > c.h) return out.set(k.pos.x - Math.sin(k.yaw) * on + Math.cos(k.yaw) * side, k.pos.y + up, k.pos.z - Math.cos(k.yaw) * on - Math.sin(k.yaw) * side);
+      const s = g.along + on * (dir < 0 ? -1 : 1),
+        q = g.lane.at(s),
+        w = Math.max(3, q.w - 9);
+      return g.lane.place(s, clamp(g.a + side * (dir < 0 ? -1 : 1), -w, w), Math.min(g.b + up, q.h - 9), out);
+    },
+    room: p => {
+      p.y = Math.min(Math.max(p.y, this.world.ground(p.x, p.z, p.y) + 6), Math.max(this.world.roof(p.x, p.z, p.y) - 7, this.world.ground(p.x, p.z, p.y) + 4));
+    },
+    lure: k => this.lure(k),
+  };
+  private lure(_k: Flier): THREE.Vector3 | null {
+    return null;
   }
   /** From the free desert to the line, without a break: everything is as it was before the race, but the ship is already in the ring. */
   line(game: GameManager) {
@@ -627,14 +670,14 @@ export class Sandhenge {
       { bump, through } = g;
     g.bump = g.through = null;
     this.hitT -= dt;
-    if (bump && this.hitT < 0 && (this.state === 'race' || this.state === 'chase')) {
+    if (bump && this.hitT < 0 && (this.state === 'race' || this.state === 'chase' || this.state === 'free')) {
       this.hitT = 0.5;
       const p = s.pos;
       this.chain = 0;
       this.audio.thud(bump === 'stone' ? 0.9 : 0.5);
       game.rig.shake(bump === 'stone' ? 0.5 : 0.25);
       for (let i = 0; i < (bump === 'stone' ? 22 : 9); i++) this.fx.spark(p.x, p.y, p.z, s.vel.x * 0.6 + rand(-14, 14), rand(-4, 16), s.vel.z * 0.6 + rand(-14, 14), rand(0.25, 0.6), rand(0.06, 0.15), 3.6, 2, 0.7, 14, 1);
-      if (bump === 'stone') s.damage(6, 0, 0);
+      if (bump === 'stone' && this.state !== 'free') s.damage(6, 0, 0);
     }
     if (through?.slit && this.state === 'race') {
       // rolling through a gap this tight is worth more than only fitting
@@ -741,8 +784,8 @@ export class Sandhenge {
     const g = this.gorge,
       k = game.skiff,
       c = g.lane.at(g.along),
-      wet = g.aside ? 0 : g.wet(g.along, c.y);
-    if ((this.state !== 'race' && this.state !== 'roam' && this.state !== 'free') || g.b - wet > SKIM || k.speed < 40 || c.run <= c.h || Math.abs(g.a) > c.w) {
+      wet = this.oasis.over(k.pos);
+    if ((this.state !== 'race' && this.state !== 'roam' && this.state !== 'free') || g.b > SKIM || k.speed < 40 || c.run <= c.h || Math.abs(g.a) > c.w) {
       this.skimT = 0;
       return;
     }
@@ -754,7 +797,7 @@ export class Sandhenge {
         z = -Math.sin(k.yaw) * e * 2.6;
       if (wet) {
         // over the lake it is water: a sheet of it thrown up to each side
-        for (let i = 0; i < 3; i++) this.fx.puff(k.pos.x + x * rand(0.6, 1.3), k.pos.y - g.b + wet + 0.3, k.pos.z + z * rand(0.6, 1.3), x * rand(3, 8) + k.vel.x * 0.4, rand(7, 19), z * rand(3, 8) + k.vel.z * 0.4, rand(0.4, 0.8), rand(0.5, 1.2), 0.92, 0.97, 1);
+        for (let i = 0; i < 3; i++) this.fx.puff(k.pos.x + x * rand(0.6, 1.3), k.pos.y - g.b + 0.3, k.pos.z + z * rand(0.6, 1.3), x * rand(3, 8) + k.vel.x * 0.4, rand(7, 19), z * rand(3, 8) + k.vel.z * 0.4, rand(0.4, 0.8), rand(0.5, 1.2), 0.92, 0.97, 1);
         continue;
       }
       this.fx.puff(k.pos.x + x, k.pos.y - g.b + 0.6, k.pos.z + z, x * 4 + k.vel.x * 0.35, rand(5, 13), z * 4 + k.vel.z * 0.35, rand(0.35, 0.7), rand(0.6, 1.3), 0.95, 0.68, 0.38);

@@ -1,13 +1,15 @@
 /* SKYHENGE GUARDIANS / oasis.ts
-   The hollow between where you arrive in the desert and the line. While the storm blows it is a dry lake with dead palms round it and an old shrine
-   in the middle, four stone wings about a lump of the void. Once the desert is free the water comes back, and everything grows outward
-   from there: one number, `reach`, says how far that has got, and the ground, the palms, the reeds and the lilies all go by it. */
+   The hollow between where you arrive in the desert and the line. While the storm blows there are beds of dry clay in it with dead palms round them, and
+   an old shrine, four stone wings about a lump of the void. Once the desert is free the pools fill again (pools.ts), and it goes green round
+   them, outward from the shrine: one number, `reach`, says how far that has got, and the ground, the palms, the reeds and the lilies all go by it.
+   They are small pools with sand between them. An oasis is small, and the sand is what makes it one. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
-import { GREEN, TIDE } from './desert';
+import { GROWN } from './desert';
 import { PALM, datePalm, palmMaterials } from './flora';
 import { HULL, LAKE } from './gorge';
+import { ALL, BLOBS, FILL, GL_POOLS, POOLS, about, lay, shore } from './pools';
 import { stack } from './stones';
 import { GUST, TIME } from './textures';
 import { carving, gem, gemMaterial } from './titan';
@@ -19,12 +21,30 @@ import type { Strata } from './strata';
 import type { VFXPool } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/** How far out from the shrine it is green in the end, how high the water stands before it comes back, and how long the whole of it takes. */
-const WIDE = 262,
-  DRY = LAKE.y - 11,
-  LONG = 7.5;
+/** How far out from the shrine it can be green in the end, and how long the whole of it takes. */
+const WIDE = 190,
+  LONG = 6.5;
+/** The pools, in round pieces that run together: along, across and how wide. The big one lies in front of the shrine, the one on the right is under the
+    fall and its stream runs over to the first, and the rest are only small. */
+const WET: readonly (readonly [s: number, a: number, r: number])[] = [
+  [-406, 2, 18],
+  [-420, 17, 13],
+  [-394, -15, 13],
+  [-424, -6, 11],
+  [-447, 78, 13],
+  [-440, 67, 8],
+  [-436, 55, 3.6],
+  [-434, 46, 3.2],
+  [-431, 37, 3.4],
+  [-427, 29, 4.5],
+  [-472, -52, 11],
+  [-463, -62, 8],
+  [-268, 52, 10],
+  [-259, 61, 7],
+  [-310, -62, 7],
+];
 /** The rock the water comes from: how far along, how far to the side, how thick and how high over the lake. */
-const HEAD = { s: -448, a: 146, r: 27, up: 47 } as const;
+const HEAD = { s: -448, a: 124, r: 27, up: 47 } as const;
 const gold = { gold: 1, jitter: 0.1 };
 
 /** What the lens is right on top of thins out, so that nobody is ever blind among the palms. */
@@ -88,9 +108,10 @@ export class Oasis {
   readonly mid = V();
   /** Where the water comes down into the lake. */
   readonly foot = V();
+  /** How high the pools lie. */
+  private readonly y: number;
   private readonly grown = { value: V(0, 0, 0) };
   private readonly water: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-  private readonly level = { value: DRY };
   private readonly fall: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly pour = { value: 0 };
   /** What the void has shut in between the wings. */
@@ -98,6 +119,8 @@ export class Oasis {
   private readonly birds: THREE.InstancedMesh;
   private readonly flown = { value: 0 };
   private fled = 0;
+  /** How far round each flock is. */
+  private readonly round = [0, 0, 0];
   private sprayT = 0;
 
   constructor(
@@ -105,7 +128,8 @@ export class Oasis {
     private readonly st: Strata,
     private readonly fx: VFXPool,
   ) {
-    g.place(LAKE.s, 0, 0, this.mid).y = LAKE.y;
+    this.y = g.place(LAKE.s, 0, 0, this.mid).y -= 0.08;
+    lay(WET.map(([s, a, r]) => ({ x: g.place(s, a, 0, _p).x, z: _p.z, r })));
     this.grown.value.set(this.mid.x, this.mid.z, 0);
     this.water = this.lake();
     this.shrine();
@@ -115,12 +139,19 @@ export class Oasis {
     this.birds = this.flock();
     this.set(false);
   }
-  /** Where the sand is there, with no water on it. */
+  /** Where the sand is there. */
   private sand(s: number, a: number) {
     const g = this.g,
       c = { ...g.at(s) },
       p = g.place(s, a, 0, _p);
-    return c.y + g.sand(c, s, a, p.x, p.z);
+    return c.y + g.rise(c, s, a, p.x, p.z);
+  }
+  /** Along and across the line, for a spot in the hollow, where that is straight. */
+  private where(p: { x: number; z: number }): [number, number] {
+    const c = this.g.at(LAKE.s),
+      dx = p.x - c.x,
+      dz = p.z - c.z;
+    return [LAKE.s - dx * Math.sin(c.yaw) - dz * Math.cos(c.yaw), dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw)];
   }
   private add(o: THREE.Object3D, s0: number = LAKE.s0, s1: number = LAKE.s1, reach = 1e4) {
     return this.st.add(o, s0, s1, reach);
@@ -128,40 +159,25 @@ export class Oasis {
 
   /* ---------- the water ---------- */
   private lake() {
-    const g = this.g,
-      gap = 7,
-      nx = 44,
-      nz = Math.round((LAKE.s1 - LAKE.s0) / gap),
-      pos: number[] = [],
-      bed: number[] = [],
-      idx: number[] = [];
-    for (let j = 0; j <= nz; j++)
-      for (let i = 0; i <= nx; i++) {
-        const s = LAKE.s0 + j * gap,
-          a = (i / nx - 0.5) * 2 * 150,
-          y = this.sand(s, a),
-          p = g.place(s, a, 0, _p);
-        pos.push(p.x, 0, p.z);
-        bed.push(y);
-        if (!i || !j) continue;
-        const o = j * (nx + 1) + i,
-          q = [o, o - 1, o - nx - 1, o - nx - 2];
-        if (q.some(k => bed[k] < LAKE.y + 0.6)) idx.push(o, o - 1, o - nx - 1, o - 1, o - nx - 2, o - nx - 1);
-      }
+    // a flat sheet over each place where there is any, cut to shape by the shader
+    const pos: number[] = [];
+    for (const b of BLOBS.value) {
+      if (b.x > 1e5) continue;
+      const r = b.z + 14;
+      for (const [i, k] of [[-1, -1], [-1, 1], [1, -1], [1, -1], [-1, 1], [1, 1]]) pos.push(b.x + i * r, this.y, b.y + k * r);
+    }
     const q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     q.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3));
-    q.setAttribute('aBed', new THREE.Float32BufferAttribute(bed, 1));
-    q.setIndex(idx);
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, envMapIntensity: 1.5, transparent: true, side: THREE.DoubleSide });
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, envMapIntensity: 1.5, transparent: true });
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uSwash: SWASH, uTime: TIME, uLevel: this.level, uPour: { value: this.foot } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBed; uniform float uLevel; varying float vBed; varying vec3 vAt;').replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, uLevel, position.z); vBed = aBed; vAt = transformed;');
+      Object.assign(s.uniforms, { ...POOLS, uSwash: SWASH, uTime: TIME, uPour: { value: this.foot } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', 'vec3 transformed = position; vAt = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D uSwash; uniform float uTime; uniform vec3 uPour; varying float vBed; varying vec3 vAt; vec3 wave;')
+        .replace('#include <common>', `#include <common>\nuniform sampler2D uSwash; uniform float uTime; uniform vec3 uPour; varying vec3 vAt; vec3 wave; ${GL_POOLS}`)
         .replace(
           '#include <color_fragment>',
-          `float deep = vAt.y - vBed, t = uTime;
+          `float edge = shoreAt(vAt.xz) + (1. - uFill) * 26., deep = min(-edge * .42, 6.), t = uTime;
           if (deep < 0.) discard;
           vec2 w = vAt.xz, out2 = w - uPour.xz; float near = length(out2);
           vec4 A = texture2D(uSwash, w / 23. + vec2(t * .012, t * .009)), B = texture2D(uSwash, w.yx / 8.3 + vec2(-t * .021, t * .017)), C = texture2D(uSwash, w / 71. - vec2(t * .004, 0.));
@@ -170,11 +186,11 @@ export class Oasis {
           // rings that go out from where it comes down
           float ring = sin(near * 1.1 - t * 5.) * exp(-near * .035); lean += out2 / max(near, 1.) * ring * .13;
           wave = normalize(vec3(lean.x, 1., lean.y));
-          float k = 1. - exp(-deep * .24);
+          float k = 1. - exp(-deep * .36);
           vec3 c = mix(vec3(.46, .66, .46), vec3(.05, .42, .42), smoothstep(0., .62, k)); c = mix(c, vec3(.008, .17, .24), smoothstep(.5, .95, k));
           c *= .8 + .4 * B.r;
           c += vec3(.25, .30, .20) * pow(A.g, 3.) * (1. - k) * .8; // light caught on the bed
-          float lap = smoothstep(.55 + .25 * sin(t * .9 + C.r * 9.), 0., deep), foam = max(lap * smoothstep(.25, .6, A.r + B.g * .4), smoothstep(30., 3., near) * smoothstep(.28, .62, B.g + A.g * .5 + .3 * exp(-near * .12)));
+          float lap = smoothstep(.55 + .25 * sin(t * .9 + C.r * 9.), 0., deep), foam = max(lap * smoothstep(.25, .6, A.r + B.g * .4), smoothstep(17., 3., near) * smoothstep(.28, .62, B.g + A.g * .5 + .3 * exp(-near * .12)));
           diffuseColor.rgb = mix(c, vec3(.93, .96, .95), foam);
           diffuseColor.a = max(smoothstep(0., .55, deep) * mix(.62, .97, k), foam);`,
         )
@@ -199,7 +215,7 @@ export class Oasis {
     const g = this.g,
       at = g.place(HEAD.s, HEAD.a, 0, V()),
       foot = this.sand(HEAD.s, HEAD.a),
-      top = LAKE.y + HEAD.up,
+      top = this.y + HEAD.up,
       b = new GeoBatch(seeded(1301)),
       white = [new THREE.Color(0xffffff), new THREE.Color(0xe9dccb), new THREE.Color(0xf6ead8)],
       side = g.place(HEAD.s, HEAD.a - 1, 0, V()).sub(at).setY(0).normalize(), // toward the lake
@@ -251,7 +267,7 @@ export class Oasis {
       }
     }
     lip.addScaledVector(side, 14);
-    this.foot.set(lip.x, LAKE.y, lip.z);
+    this.foot.set(lip.x, this.y, lip.z);
     const q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -283,7 +299,7 @@ export class Oasis {
       { x, z } = this.mid,
       yaw = g.at(LAKE.s).yaw,
       bed = this.sand(LAKE.s, 0),
-      up = LAKE.y + 1.6,
+      up = this.y + 1.6,
       b = carving(1303),
       at = M(x, 0, z, 0, yaw);
     b.round = 0;
@@ -345,18 +361,19 @@ export class Oasis {
       done: { x: number; z: number }[] = [];
     growing(frond, this.grown, true);
     bark.onBeforeCompile = clear;
-    for (let i = 0; i < 1600 && done.length < 96; i++) {
-      const s = lerp(LAKE.s0 + 40, LAKE.s1 - 8, q()),
-        k = q() < 0.5 ? -1 : 1,
-        a = k * (40 + q() ** 1.4 * 110),
-        y = this.sand(s, a) - LAKE.y,
-        p = this.g.place(s, a, 0, _p);
-      // near the water, in groups, clear of the way to the line and of the rock
-      if (y < 0.7 || y > 15 - 9 * q() || (Math.abs(a) < 62 && s > -240) || Math.hypot(s - HEAD.s, a - HEAD.a) < 52) continue;
-      if (Math.sin(s * 0.05 + k) + Math.sin(a * 0.09 + s * 0.013) < -0.1 || done.some(o => (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 42)) continue;
+    for (let i = 0; i < 1600 && done.length < 62; i++) {
+      const p = about(q, 24),
+        d = shore(p.x, p.z),
+        [at, a] = this.where(p);
+      // by the water, in groups, clear of the way to the line, of the shrine and of the rock
+      if (d < 1.6 || d > 5 + 17 * q() ** 1.6 || Math.abs(a) < 19 || Math.hypot(p.x - this.mid.x, p.z - this.mid.z) < 32 || Math.hypot(at - HEAD.s, a - HEAD.a) < 36) continue;
+      if (Math.sin(at * 0.07) + Math.sin(a * 0.09 + at * 0.013) < -0.5 || done.some(o => (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 24)) continue;
+      const y = this.sand(at, a),
+        s = at,
+        k = a;
       done.push({ x: p.x, z: p.z });
       const size = 0.95 + q() ** 1.6 * 1.05;
-      sets[(k > 0 ? 2 : 0) + +(s > LAKE.s)].push(new THREE.Matrix4().compose(V(p.x, y + LAKE.y - 0.5, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((q() - 0.5) * 0.24, q() * TAU, (q() - 0.5) * 0.24)), V(size, size, size)));
+      sets[(k > 0 ? 2 : 0) + +(s > LAKE.s)].push(new THREE.Matrix4().compose(V(p.x, y - 0.5, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((q() - 0.5) * 0.24, q() * TAU, (q() - 0.5) * 0.24)), V(size, size, size)));
     }
     for (const set of sets)
       for (const [geo, mat] of [[wood, bark], [leaf, frond]] as const) {
@@ -398,24 +415,24 @@ export class Oasis {
       },
       kinds = [
         // reeds that stand in the water, some with a brown head
-        { geo: blades(1310, 26, 1.7, [2.4, 5.2], 0.075, [0.2, 0.5, 0.24], (b, p) => void b.add(cyl(0.13, 0.13, 0.9, 5), M(p.x, p.y - 0.2, p.z), 0x5a3517)), n: 210, lo: -1.3, hi: 0.5, size: [0.8, 1.5] },
-        { geo: blades(1312, 34, 1.9, [0.7, 1.9], 0.1, [0.21, 0.55, 0.25]), n: 420, lo: 0.2, hi: 13, size: [0.8, 1.9] },
-        { geo: blades(1314, 24, 1.7, [0.6, 1.5], 0.08, [0.24, 0.5, 0.22], bloom([0xffc93a, 0xfff3d6, 0xf59a2c], 0.3)), n: 200, lo: 0.5, hi: 15, size: [0.9, 1.8] },
-        { geo: blades(1316, 24, 1.7, [0.6, 1.4], 0.08, [0.26, 0.45, 0.22], bloom([0x6f8dff, 0xe9ecff, 0x4a5fe0], 0.28)), n: 150, lo: 0.5, hi: 13, size: [0.9, 1.7] },
+        { geo: blades(1310, 26, 1.7, [2.4, 5.2], 0.075, [0.2, 0.5, 0.24], (b, p) => void b.add(cyl(0.13, 0.13, 0.9, 5), M(p.x, p.y - 0.2, p.z), 0x5a3517)), n: 120, lo: -2.6, hi: 1.2, size: [0.8, 1.5] },
+        { geo: blades(1312, 34, 1.9, [0.7, 1.9], 0.1, [0.21, 0.55, 0.25]), n: 330, lo: 0.6, hi: 21, size: [0.8, 1.9] },
+        { geo: blades(1314, 24, 1.7, [0.6, 1.5], 0.08, [0.24, 0.5, 0.22], bloom([0xffc93a, 0xfff3d6, 0xf59a2c], 0.3)), n: 130, lo: 1.5, hi: 20, size: [0.9, 1.8] },
+        { geo: blades(1316, 24, 1.7, [0.6, 1.4], 0.08, [0.26, 0.45, 0.22], bloom([0x6f8dff, 0xe9ecff, 0x4a5fe0], 0.28)), n: 100, lo: 1.5, hi: 17, size: [0.9, 1.7] },
       ] as const,
       mat = soft();
     for (const d of kinds) {
       const sets: THREE.Matrix4[][] = [[], [], [], []];
       for (let i = 0, k = 0; i < d.n * 30 && k < d.n; i++) {
-        const s = lerp(LAKE.s0 + 20, LAKE.s1, q()),
-          a = (q() - 0.5) * 300,
-          y = this.sand(s, a) - LAKE.y;
-        if (y < d.lo || y > lerp(d.lo, d.hi, q() ** 1.3) || (Math.abs(a) < 30 && s > -230) || Math.hypot(s - HEAD.s, a - HEAD.a) < 30) continue;
-        if (Math.sin(s * 0.09 + d.n) + Math.sin(a * 0.12 + s * 0.03 + d.n) < -0.35) continue;
-        const p = this.g.place(s, a, 0, _p),
+        const p = about(q, 20),
+          d0 = shore(p.x, p.z),
+          [s, a] = this.where(p);
+        if (d0 < d.lo || d0 > lerp(d.lo, d.hi, q() ** 1.5) || Math.hypot(p.x - this.mid.x, p.z - this.mid.z) < 23 || Math.hypot(s - HEAD.s, a - HEAD.a) < 28) continue;
+        if (Math.sin(s * 0.13 + d.n) + Math.sin(a * 0.16 + s * 0.03 + d.n) < -0.5) continue;
+        const y = this.sand(s, a),
           size = lerp(d.size[0], d.size[1], q());
         k++;
-        sets[(a > 0 ? 2 : 0) + +(s > LAKE.s)].push(new THREE.Matrix4().compose(V(p.x, y + LAKE.y - 0.1, p.z), new THREE.Quaternion().setFromAxisAngle(V(0, 1), q() * TAU), V(size, size, size)));
+        sets[(a > 0 ? 2 : 0) + +(s > LAKE.s)].push(new THREE.Matrix4().compose(V(p.x, y - 0.1, p.z), new THREE.Quaternion().setFromAxisAngle(V(0, 1), q() * TAU), V(size, size, size)));
       }
       for (const set of sets) {
         const o = new THREE.InstancedMesh(d.geo, mat, set.length);
@@ -449,17 +466,14 @@ export class Oasis {
         b.tri(V(x + Math.cos(u - 0.3) * 0.12, 0.2, z + Math.sin(u - 0.3) * 0.12), V(x + Math.cos(u) * t, 0.12 + h, z + Math.sin(u) * t), V(x + Math.cos(u + 0.3) * 0.12, 0.2, z + Math.sin(u + 0.3) * 0.12), c);
       }
     }
-    const pads = new THREE.InstancedMesh(b.build(), growing(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 }), this.grown), 90);
+    const pads = new THREE.InstancedMesh(b.build(), growing(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.55 }), this.grown), 34);
     let k = 0;
-    for (let i = 0; i < 6000 && k < 90; i++) {
-      const s = lerp(LAKE.s0 + 40, LAKE.s1 - 10, q()),
-        a = (q() - 0.5) * 230,
-        y = this.sand(s, a) - LAKE.y;
-      if (y > -0.7 || y < -5.5 || Math.sin(s * 0.06) + Math.sin(a * 0.07 + 2) < 0.35) continue;
-      const p = this.g.place(s, a, 0, _p),
-        size = 0.8 + q() * 0.8;
-      if (p.distanceTo(_q.copy(this.foot).setY(p.y)) < 40) continue;
-      pads.setMatrixAt(k++, new THREE.Matrix4().compose(V(p.x, LAKE.y, p.z), new THREE.Quaternion().setFromAxisAngle(V(0, 1), q() * TAU), V(size, size, size)));
+    for (let i = 0; i < 6000 && k < 34; i++) {
+      const p = about(q, 4),
+        d = shore(p.x, p.z);
+      if (d > -2.2 || d < -10 || Math.sin(p.x * 0.11) + Math.sin(p.z * 0.13 + 2) < 0.1 || Math.hypot(p.x - this.foot.x, p.z - this.foot.z) < 15 || Math.hypot(p.x - this.mid.x, p.z - this.mid.z) < 26) continue;
+      const size = 0.6 + q() * 0.6;
+      pads.setMatrixAt(k++, new THREE.Matrix4().compose(V(p.x, this.y, p.z), new THREE.Quaternion().setFromAxisAngle(V(0, 1), q() * TAU), V(size, size, size)));
     }
     pads.count = k;
     pads.computeBoundingSphere();
@@ -493,7 +507,7 @@ export class Oasis {
         float ph = float(gl_InstanceID) * 1.7, out1 = abs(position.x), beat = sin(uFlap * (1. + .13 * sin(ph)) + ph) * smoothstep(-.35, .4, sin(uFlap * .11 + ph * 2.) + .45);
         transformed.y += (out1 * .30 + max(0., out1 - 1.3) * .45) * beat + out1 * .08;`);
     };
-    const o = new THREE.InstancedMesh(q, m, 34);
+    const o = new THREE.InstancedMesh(q, m, 21);
     o.frustumCulled = false;
     this.green.push(o);
     this.add(this.group(o));
@@ -506,7 +520,6 @@ export class Oasis {
     this.on = on;
     this.reach = on ? WIDE : 0;
     this.cage.visible = !on;
-    this.g.lake = on ? LAKE.y : -1e9;
     this.lay();
   }
   /** The void lets go of it, and it begins to grow. */
@@ -522,9 +535,8 @@ export class Oasis {
     const k = clamp(this.reach / WIDE, 0, 1),
       up = smooth(0, 0.55, k);
     this.grown.value.z = this.reach;
-    GREEN.value[0].set(this.mid.x, this.mid.z, this.reach * 1.02, 0);
-    this.level.value = TIDE.value = lerp(DRY, LAKE.y, up);
-    if (this.on) this.g.lake = this.level.value;
+    GROWN.value.set(this.mid.x, this.mid.z, this.on ? this.reach * 1.1 : 0);
+    FILL.value = this.on ? up : 0;
     this.water.visible = this.on;
     this.fall.visible = this.on;
     this.pour.value = smooth(0, 0.22, k);
@@ -553,7 +565,7 @@ export class Oasis {
     }
   }
   private fly(dt: number, k: PlayerSkiff) {
-    const near = Math.hypot(k.pos.x - this.mid.x, k.pos.z - this.mid.z) < 130 && k.pos.y < LAKE.y + 40;
+    const near = Math.hypot(k.pos.x - ALL.value.x, k.pos.z - ALL.value.y) < 85 && k.pos.y < this.y + 40;
     this.fled = damp(this.fled, +near, near ? 1.4 : 0.16, dt);
     this.flown.value += dt * (6 + 7 * this.fled);
     const t = TIME.value,
@@ -563,24 +575,22 @@ export class Oasis {
       const f = i % 3,
         n = (i / 3) | 0,
         dir = f === 1 ? -1 : 1,
-        R = (58 + f * 26 + this.fled * 34) * (1 + 0.18 * Math.sin(t * 0.13 + f * 2)),
-        w = 13 / R,
-        a = dir * t * w + f * 2.1 - dir * (n * 0.052 + (n % 2) * 0.02),
-        y = LAKE.y + 7 + f * 7 + this.fled * (22 + f * 6) + 3 * Math.sin(t * 0.4 + f + n * 0.25) + (n % 3) * 1.3,
-        x = this.mid.x + Math.cos(a) * (R + (n % 2 ? 1 : -1) * n * 0.75) + Math.sin(t * 0.09 + f) * 22,
-        z = this.mid.z + Math.sin(a) * (R + (n % 2 ? 1 : -1) * n * 0.75);
-      _e.set(0, Math.atan2(Math.sin(a) * dir, -Math.cos(a) * dir) + Math.PI * 0, dir * 0.28);
+        R = (30 + f * 15 + this.fled * 30) * (1 + 0.18 * Math.sin(t * 0.13 + f * 2)),
+        a = (this.round[f] += i < 3 ? (dir * dt * 13) / R : 0) + f * 2.1 - dir * (n * 0.052 + (n % 2) * 0.02),
+        y = this.y + 7 + f * 7 + this.fled * (20 + f * 6) + 3 * Math.sin(t * 0.4 + f + n * 0.25) + (n % 3) * 1.3,
+        x = ALL.value.x + Math.cos(a) * (R + (n % 2 ? 1 : -1) * n * 0.75) + Math.sin(t * 0.09 + f) * 12,
+        z = ALL.value.y + Math.sin(a) * (R + (n % 2 ? 1 : -1) * n * 0.75);
+      _e.set(0, Math.atan2(Math.sin(a) * dir, -Math.cos(a) * dir), dir * 0.28);
       this.birds.setMatrixAt(i, _m.compose(_p.set(x, y, z), _o.setFromEuler(_e), _s.setScalar(0.85 * full + 0.001)));
     }
     this.birds.instanceMatrix.needsUpdate = true;
   }
-  /** How deep the water is under a ship, over the lake, or 0. */
+  /** Whether there is water under a ship. */
   over(p: THREE.Vector3) {
-    return this.on && Math.abs(p.y - LAKE.y) < 60 && this.g.lane === this.g.main && this.g.wet(this.g.s, this.g.at(this.g.s).y) > 0 && p.y - this.g.lake < HULL + 4;
+    return this.on && Math.hypot(p.x - ALL.value.x, p.z - ALL.value.y) < ALL.value.z && shore(p.x, p.z) < 0 && p.y - this.y < HULL + 9;
   }
 }
 const _p = V(),
-  _q = V(),
   _m = new THREE.Matrix4(),
   _o = new THREE.Quaternion(),
   _e = new THREE.Euler(0, 0, 0, 'YXZ'),
