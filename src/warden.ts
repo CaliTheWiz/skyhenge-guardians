@@ -9,11 +9,12 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { beamMaterial } from './embers';
-import { TIME, beamPathMaterial } from './textures';
+import { GL_NOISE, TIME, beamPathMaterial } from './textures';
 import { carveGeometry } from './bake';
 import { REGAL, patinaMaterial } from './patina';
 import { EnergyShield } from './entities';
 import { Exodus } from './exodus';
+import { Hurls } from './hurl';
 
 import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate, smoothed, lump, voidMaterial } from './titan';
 import { GeoBatch, M, PropBatch, cyl, loft } from './world';
@@ -32,6 +33,13 @@ const oct = () => new THREE.OctahedronGeometry(1, 0);
 type Spot = readonly [x: number, y: number, z: number];
 /** Over the crater: where it rises, and where it makes its last stand. */
 const ALTAR: Spot = [0, 72, -17];
+/** Over the islands, before the fight: the middle of what it keeps watch on and how high it hangs there, above the highest you can fly. It keeps on
+    the far side of the volcano from you, `off` from the middle and `aside` of the column of heat that would hide it, so that you see it when you
+    look in, and drifts there at `pace`. `big` is how much bigger it is up there, or from so far below it would be a doll. */
+const WATCH = { x: 0, y: 299, z: -60, off: 205, aside: 0.55, pace: 20, big: 1.9 };
+/** Seconds between the things it throws down, with all the crystals still up and with one left. Before each it holds one up for `WIND` seconds. */
+const THROWS = [10, 6.5] as const,
+  WIND = 1.3;
 /** West, north, east, and one down in the canyon. Each has a clear line to the altar, so its tether shows the way. */
 const ANCHORS: readonly Spot[] = [
   [-177, 69, 29],
@@ -151,6 +159,15 @@ export class VoidTitan {
   /** All of it once it is beaten, on its way into the sealed rings (`dens`, which home.ts hands over). */
   readonly exodus: Exodus;
   dens: readonly Den[] = [];
+  /** What it throws down before the fight, how long until the next, and how long since the last. */
+  readonly hurls: Hurls;
+  private next = 0;
+  private flung = 9;
+  /** 1 while it hangs high over the islands and 0 where it fights, for how big it is. */
+  private loom = 0;
+  private readonly start = new THREE.Vector3();
+  /** Cold light behind it up there, or its black armour would be lost against the dark. */
+  private readonly halo: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** Not all of it is in yet. */
   get fleeing() {
     return this.phase === 'dying' && this.exodus.busy;
@@ -557,6 +574,12 @@ export class VoidTitan {
     db.patina = true;
     for (const y of [0, Math.PI]) plate(db, [[-0.5, -0.3], [-0.2, -0.5], [0.34, -0.42], [0.5, 0.05], [0.28, 0.5], [-0.34, 0.42]], M(0, 0, 0, 0, y), { deep: 0.4, rim: 0.12, colour: 0xffffff });
     this.exodus = new Exodus(scene, fx, audio, carveGeometry(db.build(), 0.08), patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7 }, REGAL, null, 'prop'), this.plates.length, this.whole);
+    this.hurls = new Hurls(scene, world, fx, audio);
+    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMaterial());
+    this.halo.position.z = -8;
+    this.halo.scale.setScalar(44);
+    this.halo.renderOrder = 1;
+    this.root.add(this.halo);
     this.reset();
   }
   /** One door of its chest, hinged at x = 0 and reaching out along +x. Six of them close over the heart. */
@@ -568,7 +591,7 @@ export class VoidTitan {
     return carveGeometry(b.build(), 0.2);
   }
   get active() {
-    return this.phase !== 'off' && this.phase !== 'dying';
+    return this.phase !== 'off' && this.phase !== 'watch' && this.phase !== 'dying';
   }
   /** On its way from one place to another, and out of reach. */
   get moving() {
@@ -594,7 +617,9 @@ export class VoidTitan {
     this.route = [];
     this.below = false;
     this.world.tear = 0;
-    this.yaw = this.gape = this.howl = this.flow = 0;
+    this.yaw = this.gape = this.howl = this.flow = this.loom = 0;
+    this.flung = 9;
+    this.hurls.reset();
     this.gust.set(0, 0, 0);
     this.was.set(...ALTAR);
     this.robe.visible = false;
@@ -629,8 +654,24 @@ export class VoidTitan {
     for (const r of this.rings) r.a[0] = r.a[1] = r.a[2] = 0;
     this.bearing = null;
   }
-  summon() {
+  /** It takes its place high over the islands. */
+  watch() {
     this.reset();
+    this.phase = 'watch';
+    this.loom = 1;
+    this.next = THROWS[0];
+    this.home.set(WATCH.x + Math.sin(WATCH.aside) * WATCH.off, WATCH.y, WATCH.z - Math.cos(WATCH.aside) * WATCH.off); // as from the south, where you come from
+    this.was.copy(this.home);
+    this.root.visible = this.robe.visible = true;
+  }
+  /** It comes down from there to fight. */
+  summon() {
+    if (this.phase !== 'watch') this.watch();
+    this.start.copy(this.home);
+    this.reset();
+    this.home.copy(this.start);
+    this.was.copy(this.start);
+    this.loom = 1;
     this.phase = 'arrive';
     this.root.visible = this.robe.visible = true;
     this.howl = 1;
@@ -747,11 +788,21 @@ export class VoidTitan {
       if (!this.exodus.on) this.reset();
       return;
     }
-    // arrival: rings spiral in from above over the same three seconds as the eclipse
+    this.hurls.update(dt, skiff, game, live);
+    if (this.phase === 'watch') return this.keepWatch(dt, skiff, game, live);
+    // arrival: it falls on the altar out of the sky
     const inn = this.phase === 'arrive' ? clamp(this.t / 3.2, 0, 1) : 1;
+    if (this.phase === 'arrive') {
+      const k = smooth(0, 1, inn);
+      h.lerpVectors(this.start, _v1.set(...ALTAR), k);
+      this.loom = 1 - k;
+    }
     if (this.phase === 'arrive' && this.t >= 3.3) {
       this.shield.raise();
       for (const n of this.nodes) n.from.copy(n.pos);
+      this.fx.shock(h.x, h.y - 20, h.z, 90, 1.4, 1.3, 0.35, 0.75);
+      this.audio.boom(h.x, h.z);
+      game.rig.shake(0.7);
       this.go('anchors', game);
     }
     this.travel(dt, skiff, game);
@@ -877,12 +928,38 @@ export class VoidTitan {
       }
     }
   }
+  /** High over the islands, out of reach: it keeps its face to you, and every so often throws something down. */
+  private keepWatch(dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
+    const h = this.home,
+      p = skiff.pos,
+      a = Math.atan2(WATCH.z - p.z, WATCH.x - p.x) + WATCH.aside;
+    _v1.set(WATCH.x + Math.cos(a) * WATCH.off, WATCH.y + Math.sin(this.t * 0.4) * 5, WATCH.z + Math.sin(a) * WATCH.off).sub(h);
+    this.drift.lerp(_v1.multiplyScalar(0.5).clampLength(0, WATCH.pace), 1 - Math.exp(-0.8 * dt));
+    h.addScaledVector(this.drift, dt);
+    this.flung += dt;
+    const open = live && !skiff.dead && p.y > CFG.seaY + 6;
+    if (open || this.next < WIND) this.next -= dt; // one that is held up is thrown, or there would be no telling
+    if (this.next < WIND && !open) {
+      this.next = WIND + 1;
+      this.hurls.drop();
+    }
+    this.charge = clamp(1 - this.next / WIND, 0, 1);
+    this.act(dt, skiff, 1, false, false);
+    if (this.next >= WIND) return;
+    if (this.next + dt >= WIND) this.audio.lift(WIND);
+    this.hands[0].g.getWorldPosition(_v2).addScaledVector(_v1.set(0, 1, 0), 9);
+    this.hurls.hold(_v2, this.charge);
+    if (this.next > 0) return;
+    this.hurls.cast(skiff);
+    this.flung = 0;
+    const left = game.crystals.left;
+    this.next = lerp(THROWS[1], THROWS[0], clamp((left - 1) / 5, 0, 1)) + rand(-0.8, 0.8);
+  }
   /** Moves its body: everything here is look only. Aim, reach and damage are settled in `update` and never read any of it. */
   private act(dt: number, skiff: PlayerSkiff, inn: number, over: boolean, last: boolean) {
     const h = this.home,
       T = TIME.value,
-      dazed = this.stagger > 0,
-      rise = 1 - smooth(0, 0.86, inn);
+      dazed = this.stagger > 0;
     // it turns to keep its face, and its heart, toward you
     if (this.bearing === null) this.yaw = Math.atan2(skiff.pos.x - h.x, skiff.pos.z - h.z);
     this.bearing = Math.atan2(skiff.pos.x - h.x, skiff.pos.z - h.z);
@@ -898,15 +975,18 @@ export class VoidTitan {
       vx = _w.x * c - _w.z * s,
       vz = _w.x * s + _w.z * c;
     this.gust.x = damp(this.gust.x, clamp(-vx * 0.2, -11, 11), 1.8, dt);
-    this.gust.y = damp(this.gust.y, clamp(-_w.y * 0.24, -9, 17) + (rise > 0 ? 6 * rise : 0), 1.8, dt);
+    this.gust.y = damp(this.gust.y, clamp(-_w.y * 0.24, -9, 17), 1.8, dt);
     this.gust.z = damp(this.gust.z, clamp(-vz * 0.2, -11, 5) - 1.5, 1.8, dt);
     this.howl = Math.max(0, this.howl - dt * 0.8);
     const roar = smooth(0, 0.35, this.howl);
     this.root.position.set(
       h.x + (dazed ? Math.sin(T * 41) * 0.22 * this.stagger : 0),
-      h.y - rise * 130 + Math.sin(T * 0.8) * 0.5,
+      h.y + Math.sin(T * 0.8) * 0.5,
       h.z,
-    ); // climbs out of the shaft
+    );
+    this.root.scale.setScalar(this.size * (1 + this.loom * WATCH.big));
+    this.halo.visible = this.loom > 0.01;
+    this.halo.material.uniforms.uK.value = this.loom;
     this.root.rotation.set(nod * 0.55 - this.gust.z * 0.012 - (dazed ? 0.18 : 0) - roar * 0.12, this.yaw, this.gust.x * 0.022, 'YXZ');
     // the head finds you first, and is thrown back by a blow or a roar
     const look = clamp(wrapAngle(this.bearing - this.yaw), -0.7, 0.7);
@@ -921,21 +1001,20 @@ export class VoidTitan {
     this.jaw.position.y = 0.12 - this.gape;
     // the wheel: upright behind its shoulders, until the last stand swings it out wide enough to fly through
     for (const r of this.rings) {
-      const q = smooth(0.45 + r.k * 0.12, 0.92 + r.k * 0.08, inn);
       r.a[2] += r.v[2] * this.fury * dt;
       for (let i = 0; i < 2; i++) r.a[i] += r.v[i] * this.fury * dt;
       // it swings, but never right round: it must not come between you and the heart
       const sway = 0.05 + 0.5 * this.spread;
       r.g.rotation.set(Math.sin(r.a[0] * 1.6 + r.k) * sway, Math.sin(r.a[1] * 1.3 + r.k * 2) * sway, r.a[2]);
-      r.g.scale.setScalar(Math.max(0.001, q) * (1 + (1 - q) * 1.4) * (1 + this.spread * [0.62, 0.45][r.k]));
-      r.g.position.set(0, (1 - q) * 40 + 4.5 * (1 - this.spread), (-4.6 - r.k * 0.5) * (1 - this.spread));
+      r.g.scale.setScalar(1 + this.spread * [0.62, 0.45][r.k]);
+      r.g.position.set(0, 4.5 * (1 - this.spread), (-4.6 - r.k * 0.5) * (1 - this.spread));
     }
     // the heart and the doors over it
     const beat = 0.5 + 0.5 * Math.sin(T * (over ? 9 : 3)),
       ch = this.charge,
-      k = (over ? 0.95 : 0.6) + beat * 0.2 + ch * 0.8 + this.core.hit * 1.2 + (dazed ? 0.5 : 0);
+      k = ((over ? 0.95 : 0.6) + beat * 0.2 + ch * 0.8 + this.core.hit * 1.2 + (dazed ? 0.5 : 0)) * (1 - 0.7 * this.loom); // nothing to shoot at up there
     this.heartM.uniforms.uTint.value.setRGB(2.3 * k, (dazed ? 0.8 : 0.28 + ch * 0.5) * k, 0.95 * k);
-    this.heart.scale.setScalar((smooth(0.35, 0.95, inn) * (0.9 + beat * 0.06 + ch * 0.24 + this.open * 0.1) + 0.001) * 2.35);
+    this.heart.scale.setScalar((0.9 + beat * 0.06 + ch * 0.24 + this.open * 0.1) * 2.35);
     this.heart.position.z = 0.9;
     this.heart.rotation.y += dt * 1.4 * this.fury;
     for (const p of this.shell) {
@@ -971,7 +1050,8 @@ export class VoidTitan {
         pointing = b.state === 'warn' || b.state === 'fire' ? (b.way > 0 ? s > 0 : s < 0) : this.beams[1].state === 'fire' || this.beams[1].state === 'warn';
       let P: Pose = last ? POSES.loom : over ? POSES.open : POSES.guard,
         rate = 4.5;
-      if (this.phase === 'arrive') P = inn < 0.62 ? POSES.reach : inn < 0.95 ? POSES.reel : POSES.guard;
+      if (this.phase === 'arrive') P = inn < 0.7 ? POSES.dive : inn < 0.97 ? POSES.slam : POSES.guard;
+      else if (this.phase === 'watch') ((P = i ? POSES.open : this.flung < 0.6 ? POSES.slam : this.charge > 0 ? POSES.raise : POSES.open), (rate = this.flung < 0.6 ? 14 : 4.5));
       else if (this.phase === 'climb' || this.phase === 'rise') P = POSES.reach;
       else if (this.phase === 'dive') P = this.route.length ? POSES.dive : POSES.trail;
       else if (dazed) ((P = POSES.reel), (rate = 11));
@@ -1355,3 +1435,32 @@ export class VoidTitan {
     }
   }
 }
+
+/** Shafts of violet that turn slowly round a dark middle, like the edge of the sun behind the moon. */
+const haloMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: TIME, uK: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vP;
+      void main(){
+        vP = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${GL_NOISE}
+      uniform float uTime, uK;
+      varying vec2 vP;
+      void main(){
+        float r = length(vP);
+        if (r > 1.) discard;
+        float a = uTime * .05 + r * .6, c = cos(a), s = sin(a);
+        vec2 d = mat2(c, -s, s, c) * (vP / max(r, .001));
+        float ray = vn(d * 5. + uTime * .06) * .6 + vn(d * 13. - uTime * .1) * .4;
+        float k = pow(1. - r, 1.7) * (.35 + 1.5 * smoothstep(.35, .8, ray)) + .9 * exp(-pow((r - .47) * 26., 2.)) * (.4 + ray);
+        gl_FragColor = vec4(vec3(.50, .24, 1.25) * k * uK * .85, 1.);
+      }`,
+  });

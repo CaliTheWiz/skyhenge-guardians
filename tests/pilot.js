@@ -160,11 +160,16 @@
     return nearest(g.crystals.list.filter(c => c.alive && !c.dormant)) ?? { pos: { x: p.x, y: p.y, z: p.z }, wait: true };
   };
 
-  /** How far the ship will be from the nearest of the Titan's marks when that comes down, if it goes on as it is and is put
+  /** How far the ship will be from the nearest of the Titan's marks, on the ground or in the air, when that comes down, if it goes on as it is and is put
       (x, z) aside. A mark counts once it has been there long enough for somebody to see it and move. */
   const spare = (g, x = 0, z = 0) => {
     const { pos: p, vel: v } = g.skiff;
     let least = 99;
+    for (const h of g.warden.hurls.list) {
+      if (h.state !== 'flying' || h.t < 0.4) continue;
+      const wait = 1.75 - h.t;
+      least = Math.min(least, Math.hypot(p.x + v.x * wait + x - h.to.x, p.y + v.y * wait - h.to.y, p.z + v.z * wait + z - h.to.z) - 4); // these reach further
+    }
     if (g.stage === 'warden')
       for (const l of g.warden.lances) {
         if (!(l.state === 'warn' && l.t > 0.4) && l.state !== 'fire') continue;
