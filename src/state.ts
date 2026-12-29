@@ -5,7 +5,7 @@ import type { GameState, RunPhase, StateView } from './types';
 export const STATE = {
   TITLE: 'TITLE',
   PLAYING: 'PLAYING',
-  BOSS_INTRO: 'BOSS_INTRO', // the Warden is arriving; you keep flying
+  BOSS_INTRO: 'BOSS_INTRO', // the Void Titan is arriving; you keep flying
   FINALE: 'FINALE', // slow-motion victory shot before the results
   SUMMARY: 'SUMMARY',
   PAUSED: 'PAUSED',

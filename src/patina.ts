@@ -44,7 +44,7 @@ export interface PatinaSpec {
   hide?: { deep: number; rough: readonly [number, number]; glow?: readonly [number, number, number]; wire?: number };
 }
 
-/** Dark carved obsidian, for enemies and the Warden: grime in the hollows, and gold where the edges have rubbed through. */
+/** Dark carved obsidian, for enemies and the Void Titan: grime in the hollows, and gold where the edges have rubbed through. */
 export const OBSIDIAN: PatinaSpec = { wear: 1, dirt: 0.7, under: 0.7, chip: 0.3 };
 /** The same stone seen closer to: black glass in shells, with cold light in its cracks. For enemies and both bosses' armour. */
 const SHELL = { deep: 1.15, rough: [0.62, 0.2], glow: [0.62, 0.34, 2.1] } as const;

@@ -241,7 +241,7 @@ export interface Bomb extends PoolableEntity {
   /** Seconds left of a singularity's pull or a small sun's burn; 0 while the bomb is still flying. */
   well: number;
   readonly core: Prop;
-  /** The Scarab's siege bomb is a burning rock, not a ball of light. Made the first time this bomb is one. */
+  /** The Hammer's siege bomb is a burning rock, not a ball of light. Made the first time this bomb is one. */
   rock: Meteor | null;
   /** The Needle's seam: where each stitch is and when it was laid, how many there are, the way the row runs, seconds since
       it began to pull tight (below 0 while it is still being laid), and how many stitches have gone off. */
@@ -252,11 +252,11 @@ export interface Bomb extends PoolableEntity {
   readonly along: THREE.Vector3;
   pull: number;
   blown: number;
-  /** The Orrery's planets: one for each charge in its sun. */
+  /** The Halo's planets: one for each charge in its sun. */
   readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];
-  /** The Orrery's little sun and the Manta's black hole, made the first time this bomb is one. */
+  /** The Halo's little sun and the Shadow's black hole, made the first time this bomb is one. */
   sun: LittleSun | null;
   hole: BlackHole | null;
 }
@@ -286,7 +286,7 @@ export interface Charge {
   readonly tablets: Prop[];
   readonly runes: Prop[];
 }
-/** One of the Kestrel's seekers. */
+/** One of the Arrow's seekers. */
 export interface Missile extends PoolableEntity {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -331,7 +331,7 @@ export interface PlasmaOrb extends PoolableEntity {
   readonly v: THREE.Vector3;
   /** Rolled back at its sender. */
   back: boolean;
-  src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | FoxMark | null;
+  src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark | null;
   dmg: number;
   dst: Target | null;
   near: number;
@@ -349,7 +349,7 @@ export interface PlasmaOrb extends PoolableEntity {
   look: ShotLook;
 }
 /** Every enemy that shoots has a shot of its own: 'orb' the sentinels, 'needle' the flankers, 'slug' the brutes, 'fang' the
-    Gatekeeper, 'disc' the Warden's core and 'shard' its anchors. */
+    Sky Dragon, 'disc' the Void Titan's core and 'shard' its anchors. */
 export type ShotLook = 'orb' | 'needle' | 'slug' | 'fang' | 'disc' | 'shard' | 'kit';
 
 /* ---------- world ---------- */
@@ -501,7 +501,7 @@ export interface Crystal {
   spin: number;
   sh: number;
 }
-export interface WardenNode {
+export interface TitanNode {
   readonly kind: 'node';
   readonly i: number;
   readonly g: THREE.Object3D;
@@ -523,7 +523,7 @@ export interface WardenNode {
   hit: number;
   sh: number;
 }
-export interface WardenCore {
+export interface TitanCore {
   readonly kind: 'core';
   readonly pos: THREE.Vector3;
   readonly r2: readonly [number, number];
@@ -550,7 +550,7 @@ export interface CaveSeal {
   /** Seconds a ship has been near it: it goes by itself in the end, so nobody is ever stuck. */
   age: number;
 }
-export type Target = Crystal | SentinelDrone | Foe | BossPart | WardenNode | WardenCore | CaveSeal | Gong | FoxMark | SandMark;
+export type Target = Crystal | SentinelDrone | Foe | BossPart | TitanNode | TitanCore | CaveSeal | Gong | FoxMark | SandMark;
 /** The fox in its wood, or one of its echoes. */
 export interface FoxMark {
   readonly kind: 'fox';
@@ -565,7 +565,7 @@ export interface FoxMark {
   hp: number;
   hit: number;
 }
-/** A piece of the Gatekeeper that can be shot. */
+/** A piece of the Sky Dragon that can be shot. */
 export interface BossPart {
   readonly kind: 'part';
   readonly role: 'plate' | 'heart';
@@ -635,7 +635,7 @@ export interface SaveCard {
   readonly best: number | null;
 }
 export type FoeKind = 'flanker' | 'turret' | 'brute';
-export interface WardenBeam {
+export interface TitanBeam {
   readonly beam: THREE.Mesh;
   readonly bm: THREE.ShaderMaterial;
   readonly path: THREE.Mesh;
@@ -652,7 +652,7 @@ export interface WardenBeam {
   way: number;
   tickT: number;
 }
-export type WardenPhase = 'off' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
+export type TitanPhase = 'off' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
 
 /** The fastest full clear on this device: its time, and the clock at each crystal along the way. */
 export interface BestTimes {

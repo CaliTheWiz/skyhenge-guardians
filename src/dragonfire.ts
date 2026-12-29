@@ -1,4 +1,4 @@
-/* SKYHENGE GUARDIANS / serpentfire.ts
+/* SKYHENGE GUARDIANS / dragonfire.ts
    What the Sky Dragon breathes, throws and splashes:
      Jet    one stream from its mouth that bends as the head swings: fire while it is held, sky light once it is free
      molten what its fireballs, its throat and every lump of lava are made of: a skin of light that winds round as it flies

@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / warden.ts
-   The Aether Warden, which players know as the Void Titan: a giant's crown, mask and armour with nobody inside but a dark full
+   The Void Titan: a giant's crown, mask and armour with nobody inside but a dark full
    of stars, hands as big as ships, and a cloak torn out of the void. Its heart is the core. The fight crosses the whole map.
    anchors  it hangs over the altar, tied to four pylons in four corners of the world
    sky      cut loose, it flies the rim of the sky islands with its core open
@@ -20,7 +20,7 @@ import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff, SentinelSquad } from './entities';
 import type { GameManager } from './main';
-import type { Cue, RigidBit, WardenBeam, WardenCore, WardenNode, WardenPhase } from './types';
+import type { Cue, RigidBit, TitanBeam, TitanCore, TitanNode, TitanPhase } from './types';
 
 const _v1 = new THREE.Vector3(),
   _v2 = new THREE.Vector3(),
@@ -103,7 +103,7 @@ interface Lance {
   state: 'idle' | 'warn' | 'fire' | 'fade';
 }
 
-export class AetherWarden {
+export class VoidTitan {
   scene: THREE.Scene;
   world: WorldBuilder;
   fx: VFXPool;
@@ -111,7 +111,7 @@ export class AetherWarden {
   orbs: SentinelSquad;
   home: THREE.Vector3;
   size: number;
-  phase: WardenPhase;
+  phase: TitanPhase;
   aimV: THREE.Vector3;
   muzzle: THREE.Vector3;
   obs: THREE.MeshStandardMaterial;
@@ -143,10 +143,10 @@ export class AetherWarden {
   private readonly was = new THREE.Vector3();
   private flow = 0;
   shield: EnergyShield;
-  nodes: WardenNode[];
-  core: WardenCore;
-  targets: (WardenNode | WardenCore)[];
-  beams: WardenBeam[];
+  nodes: TitanNode[];
+  core: TitanCore;
+  targets: (TitanNode | TitanCore)[];
+  beams: TitanBeam[];
   wreck: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   bits: (RigidBit & { on: boolean; k: number })[];
   t = 0;
@@ -461,7 +461,7 @@ export class AetherWarden {
       splits = new PropBatch(scene, pC, this.obsProp, 4, { shadow: true }),
       hearts = new PropBatch(scene, hG, hM, 4),
       runes = new PropBatch(scene, pU, runeProp, 4);
-    this.nodes = Array.from({ length: 4 }, (_, i): WardenNode => {
+    this.nodes = Array.from({ length: 4 }, (_, i): TitanNode => {
       const g = new THREE.Object3D(),
         whole = wholes.add(g),
         split = splits.add(g),
@@ -499,7 +499,7 @@ export class AetherWarden {
     this.targets = [...this.nodes, this.core];
     // sweeping beams: a scorch path is painted on the ground first, then the cylinder follows it
     const seg = 44;
-    this.beams = Array.from({ length: 2 }, (): WardenBeam => {
+    this.beams = Array.from({ length: 2 }, (): TitanBeam => {
       const bm = beamM(),
         beam = new THREE.Mesh(beamG, bm);
       beam.frustumCulled = false;
@@ -668,13 +668,13 @@ export class AetherWarden {
       n.g.visible = true;
     }
   }
-  crackNode(n: WardenNode) {
+  crackNode(n: TitanNode) {
     n.cracked = true;
     n.whole.visible = false;
     n.split.visible = true;
   }
   /** Returns true when that was the last one. */
-  loseNode(n: WardenNode) {
+  loseNode(n: TitanNode) {
     n.alive = n.up = false;
     n.g.visible = n.tether.visible = false;
     n.shield.hide();
@@ -689,7 +689,7 @@ export class AetherWarden {
     return true;
   }
   /** Moves the fight on. */
-  private go(phase: WardenPhase, game: GameManager) {
+  private go(phase: TitanPhase, game: GameManager) {
     this.phase = phase;
     this.t = 0;
     this.stagger = 0;
@@ -701,7 +701,7 @@ export class AetherWarden {
     for (const b of this.beams) this.douse(b);
     this.core.alive = phase === 'sky' || phase === 'last';
     this.howl = 1.5;
-    game.wardenTurn(phase);
+    game.titanTurn(phase);
   }
   /** Damage to the core. Each phase ends at its own mark, so none can be skipped. Returns true when it dies. */
   harm(dmg: number) {
@@ -1130,7 +1130,7 @@ export class AetherWarden {
     this.fx.flash(this.muzzle.x, this.muzzle.y, this.muzzle.z, 7, 0.14, 1.7, 0.9, 4.2);
   }
   /** An anchor defends itself, one slow shot at a time. */
-  private snipe(n: WardenNode, dt: number, skiff: PlayerSkiff) {
+  private snipe(n: TitanNode, dt: number, skiff: PlayerSkiff) {
     if (skiff.dead) return;
     n.cool -= dt;
     if (n.cool > 0) return;
@@ -1289,7 +1289,7 @@ export class AetherWarden {
       }
     }
   }
-  sweep(b: WardenBeam, skiff: PlayerSkiff, k: number) {
+  sweep(b: TitanBeam, skiff: PlayerSkiff, k: number) {
     const h = this.home,
       px = skiff.pos.x + skiff.vel.x * 0.75 - h.x,
       pz = skiff.pos.z + skiff.vel.z * 0.75 - h.z,
@@ -1325,7 +1325,7 @@ export class AetherWarden {
     b.path.visible = b.beam.visible = true;
     if (!k) this.audio.beamWarn(CFG.beamWarn);
   }
-  douse(b: WardenBeam) {
+  douse(b: TitanBeam) {
     if (b.state !== 'idle') {
       b.state = 'fade';
       b.t = 0;
@@ -1340,14 +1340,14 @@ export class AetherWarden {
     mat.uniforms.uL.value = L;
   }
   /** Puts the beam's tip `k` of the way along its painted path. */
-  seek(b: WardenBeam, k: number) {
+  seek(b: TitanBeam, k: number) {
     const h = this.home,
       a = lerp(b.a0, b.a1, k),
       x = h.x + Math.cos(a) * b.R,
       z = h.z + Math.sin(a) * b.R;
     b.tip.set(x, Math.max(this.world.ground(x, z, b.y + 6) + 0.3, b.y), z);
   }
-  burn(b: WardenBeam, dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
+  burn(b: TitanBeam, dt: number, skiff: PlayerSkiff, game: GameManager, live: boolean) {
     if (b.state === 'idle') return;
     b.t += dt;
     const h = this.home,
