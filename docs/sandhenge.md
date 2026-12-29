@@ -3,7 +3,7 @@
 - Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
   Scorpion and the fight in its den. `src/gorge.ts` is the course
   and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
-  what grows there, `src/gale.ts` the storm, `src/squall.ts` the one that comes up behind in the chase, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
+  what grows there, `src/gale.ts` the storm, `src/gust.ts` its giant gusts, `src/squall.ts` the one that comes up behind in the chase, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
   fight, and `src/rubble.ts` what falls and what it spits there.
 - **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made on
@@ -27,12 +27,12 @@
   a slam; a wall with a gap; the mesa, and the first swarm at the end of it; the wave over the scorpion's back; its tail; the ground
   falling in; what hangs in the cavern; and only in the second half burrs, falling columns and claws. The raiders slam less often at first
   (`breath`). When everything came within the first minute it was a mess to look at and nothing was learned.
-- **It is an open desert, not a corridor.** Outside the mesa and the slot canyon nothing stops a ship at the sides but the wind, a long way
-  out, and there is ground to fly over behind the start (`FIRST`) and past the finish (`LAST`). At both ends the wind pushes back over the
-  last stretch; there is never a wall in the air. Going wide costs time by itself, because it is further. Everything south of `SOUTH` in
+- **It is an open desert, not a corridor.** Outside the mesa and the slot canyon nothing stops a ship at the sides but a gust, a long way
+  out, and there is ground to fly over behind the start (`FIRST`) and past the finish (`LAST`). At both ends one hard gust throws it
+  back; there is never a wall in the air. Going wide costs time by itself, because it is further. Everything south of `SOUTH` in
   `src/sand.ts` is the desert's ground, so the far end of the course has to stay on that side of it, or the ship drops into Skyhenge.
-- **Nothing out there may feel like it holds the ship** (`loose` in `hold`, `src/gorge.ts`). There is 190 m of sky over open ground, up there the
-  ship no longer follows the floor, and the edge begins far out and only eases the ship round. Between walls and under rock the sky is low, and
+- **Nothing out there may feel like it holds the ship** (`loose` in `hold`, `src/gorge.ts`). There is 190 m of sky over open ground, and the edge
+  is far out. Between walls and under rock the sky is low, and
   comes down to that over half a kilometre. The chase keeps the low sky, or one would be over the storm and the scorpion. None of this is a way
   round the race: the sun rings are down on the line, and going over the course or wide of it takes well over half as long again. `npm test -- sand` flies both.
 - **Where the ship is along the line has to be right a long way out too** (`along`). On the outside of a bend, further out than the bend is wide,
@@ -46,8 +46,18 @@
 - **What looks solid is solid** out there: mesas, pyramids and outcrops are `rock`s, sorted by square because there are so many, and shots and
   the camera stop at them too. An outcrop never stands in the foot of a mesa, where a ship would be caught between the two. The camera
   comes in and goes back out at a limited pace there, or it would jump at every rock it passes.
-- At the far edges the wind brings the nose round as well as holding the ship, and beside the starting ring it blows harder and harder. A
-  ship that is only stopped slides along the edge sideways, or shakes.
+- **The air is still.** Nothing in the desert may lean on the ship all the time: a push that never stops is not read as wind, it is read as controls that
+  are off. So there is no wind at the edges, none beside the ring, and between gusts the haze and the sand hardly move (`Gale`).
+- **What wind there is comes as a giant gust** (`src/gust.ts`): a wall of sand higher than the mesas, seen for four seconds, that crosses the valley and
+  throws the ship aside once (`blow` in `src/entities.ts`). It comes from ahead as well as from the side, because a phone held upright sees nothing
+  of what is beside it. Rolling into it goes through and fills the boost. The raiders are thrown too. `GUSTS` says where they meet the race:
+  open ground with room to come back before the next wall. Now and then one comes over while nobody races, so it has been met before it counts.
+- **At the ends of the desert the same thing, smaller, throws a ship back** (`blast` in `src/gorge.ts`) and brings its nose round for a second. Without the
+  nose it would only fly into the edge again and hang there. The storm beside the starting ring does it too, far enough back to see the ring.
+- **A ship that flies straight ahead flies straight.** It used to follow every ripple of the ground, half by moving and half by tipping the view, and rocked
+  up and down once a second. In the open it is now carried only along the long rise and fall of the course (`tide`), with the view left alone; off the course it
+  isn't carried at all; and it lifts over a dune only when it would otherwise fly into it, from a second away (`over`). Between walls and under rock the view still tips
+  with the floor, or a thumb alone would never get down the shaft.
 - **Behind the start, off the way, are two secrets**, and nothing points to them but what can be seen: smoke over the one, and a ray of
   sun on the other, whose mirror flashes for a second every few seconds while a ship flies toward it. An upright beam of light stood there first and read
   as a marker, not as part of the desert, so whatever draws the eye here has to be something the place itself would do. A raider
@@ -86,8 +96,8 @@
   dust that pours down where it will land.
 - On one side of the den stands a sun ring that mends the hull as well (`spring`), on the other a bomb charge. Both come back, so there is
   always a reason to cross the hall.
-- This is the only place in the desert where the hull can be lost. Knocked out, a ship is back in the den after a moment and everything already done to the
-  scorpion stays done; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
+- Knocked out here, a ship is back in the den after a moment and everything already done to the
+  scorpion stays done; among the crystals and in the chase it is back where it was; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
 - **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
   counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it. They stand about
   `APART` from each other and no closer: with twice as many the race was one tunnel of rings and none of them meant anything. Each push carries on
@@ -107,9 +117,9 @@
   group inside that.
 - **It has to look the same whichever way you turn.** Under the whole desert lies one sheet of ground in squares (`desert` in `src/strata.ts`),
   with dunes that grow to 80 m away from the line (`land`, `bed` in `src/gorge.ts`), and the strips along the line only lie on top of it.
-  Both ends of the line climb over a dune, and the wind turns the ship back some way before them (`FIRST`, `LAST`). The storm hides what is not drawn,
+  Both ends of the line climb over a dune, and a gust turns the ship back at them (`FIRST`, `LAST`). The storm hides what is not drawn,
   so what `SEE` in `src/strata.ts` allows and the thickness of the haze (`PALETTE.desert.fog`) go together.
-- **The storm is one number**, `GUST`, which swings all the time. The haze, sand on the ground, brush, banners, what flies past the lens and
+- **The storm is one number**, `GUST`, which is low until something big is on its way. The haze, sand on the ground, brush, banners, what flies past the lens and
   the sound all follow it. The haze comes over in clouds (`fog_fragment` in `src/textures.ts`), worked out from where in the world
   each pixel is, so it lies on the ground without an edge where they meet. Sheets of cloud in the scene showed exactly that edge.
 - **What moves under the sand moves the sand itself**: `mounds` in `src/gorge.ts` push up the ground in its shader and in `swell`, which is what
@@ -134,7 +144,7 @@
 - Everything in a line is placed by `s` along, `a` to the right and `b` above the floor (`LINE`, `at`, `place`), and `hold` answers what the ship touches in the same three numbers. It steers nothing by itself: the ship can be
   flown backwards or stopped. Walls, columns and floors only push away, and an opening draws a ship in by a few metres, because a
   thumb can't hit a 6 m gap at 90 m/s without it.
-- The sideways stick turns every ship in here, not only the Arrow, so that it can be flown with the left thumb alone. The view tips
+- The sideways stick turns every ship in here, not only the Arrow, so that it can be flown with the left thumb alone. Between walls the view tips
   with the floor by itself for the same reason. The race starts with the nose level; any lower and that thumb drags along the sand.
 - `k.ease` evens the ships out: a slow one is carried further by the wind, so the same race works for all six. It is also what
   allows more than 80 m/s, which nothing else in the game may do.
@@ -143,11 +153,17 @@
 - `fogColor.r` below 0 is the desert's sky, and from -1 to -2 how far under it the ship is (`cavern` in `src/world.ts`).
 - Parts of the course are only drawn from 760 m behind to 900 m ahead, and brush and small stones from much nearer (`reach`
   in `Strata.add`). Without it the whole nine kilometres are drawn.
-- The raiders press on when you are ahead and ease off when you are behind (`RAIDER.rubber`), and what they aim for is a place a
-  little in FRONT of you. Level with you they were never on the screen, and there was nobody to shoot at.
+- **Only first place goes on** (`arrive`, `fail`). Second, or too late, or an empty hull, and it is the start line again. So the hull, the points, the time and your
+  place are on the screen from the start. Sun rings mend a little of the hull, the gate gives all of it back, and each crystal a quarter.
+- **The raiders fly their own race** (`PLAN` in `src/raiders.ts`). They used to press on when you were ahead and wait when you were behind, and everybody could tell:
+  then nothing you do matters. Each has a plan by where it is on the course and a character that goes with it, so they are met in different places. Shot down, one is
+  out of it for some seconds, gets going slowly, and makes up for that over a minute and more (`press`).
+- **How good they are is settled before the start** (`fit`, `learn`): a little less than you were in the last race. One thumb on a phone and a mouse can be
+  half a minute apart. After a lost race they are always somewhat easier, whatever happened in it. Test pilots who fly well win by 5 to 9 seconds at first.
+- In the race a stick pushed half way is flat out (`racing` in `hold`). A thumb that steers slides off to the side of its ring, and the ship used to lose up to half its speed for that.
 - Each raider has two things it does, both seen coming: it drops burrs in your way, or leans off and slams in from the side. Rolling
   into the slam spins the raider out instead. A raider close behind keeps 20 m out to the side, out of the picture, or its
-  hull fills it. Each has its own place ahead of you (`lead`), so they don't fly in a heap.
+  hull fills it. Their plans keep them from flying in a heap.
 - The Shadow gets less than half the boost of the others back, because nothing can touch it while it boosts, walls included.
 - Tune it with clumsy pilots as well as good ones. A perfect one hides both too easy and too hard.
 - A shader that doesn't compile fails without a word: the ground was simply not there. In this version of three.js `vColor` has four

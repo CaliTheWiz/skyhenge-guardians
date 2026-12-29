@@ -19,7 +19,7 @@ const GROUPS = [
     ['lava', 'clouds', 'freed'],
     ['flight'],
     ['plane', 'pad'],
-    ['vents', 'spin'],
+    ['vents', 'spin', 'race'],
     ['sand', 'forge', 'wells'],
     ['tunnel', 'smoke'],
     ['play', 'scorpion', 'worlds'],

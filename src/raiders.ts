@@ -25,7 +25,7 @@ import type { Prop, VFXPool } from './world';
     All of that is worth 97 seconds to the gate. `fit` is how much of it they are up to: somebody with one thumb on a phone and somebody
     with a mouse can be half a minute apart, and nobody would want to race either for the other. It is settled before the start, by how
     fast you were the last time, and nothing you do in a race changes it. */
-const RAIDER = { hp: 20, spin: 2.6, slow: 12, wind: 0.62, lives: 3, press: 5, fit: [0.6, 1.04], thumb: 0.8, r2: 24 } as const,
+const RAIDER = { hp: 20, spin: 2.6, slow: 12, wind: 0.62, lives: 3, press: 5, fit: [0.6, 1.04], thumb: 0.8, plain: 0.93, r2: 24 } as const,
   PLAN: readonly (readonly (readonly [from: number, speed: number])[])[] = [
     [[0, 91], [1600, 97], [3900, 86], [6200, 84]],
     [[0, 110], [2300, 89], [5200, 81], [7600, 79]],
@@ -322,7 +322,7 @@ export class Raiders {
   /** `thumb`: on a phone, for whoever hasn't raced them yet. */
   reset(loose = false, thumb = false) {
     this.loose = loose;
-    fit = this.match || (thumb ? RAIDER.thumb : 0.97);
+    fit = this.match || (thumb ? RAIDER.thumb : RAIDER.plain);
     this.shy = 0;
     this.bold = false;
     this.next = this.cleared = 0;

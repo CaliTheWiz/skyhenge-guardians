@@ -21,7 +21,7 @@ const CAMP = { s: -1330, a: 34 } as const,
   SHIP = V(-19, 3.3, -6),
   BED = V(5, 0, 4),
   FIRE = V(-4, 0, 2),
-  NEAR = 32, // a ship this close wakes anybody
+  NEAR = 36, // a ship this close wakes anybody
   HEARD = 24; // and so does a shot
 /** How long he takes to come to his senses, run round his fire, and get to his ship and off the ground. */
 const UP = { start: 0.45, round: 1.9, there: 2.7, off: 3.5 } as const;

@@ -511,9 +511,10 @@ export class Gorge {
   /** A gust that has just thrown the ship back, for sand.ts to show: which way it blows. */
   blown: { x: number; z: number } | null = null;
   /** How long until the next one can, and how long this one still brings the nose round, and to where. */
-  private calmT = 0;
+  private calmT = -9;
   private turnT = 0;
   private turnTo = 0;
+  private wayOut = 1;
   /** One hard gust, for whoever gets to where the desert ends: it throws the ship back and turns it round, and then it is over. Nothing out
       there leans on a ship all the time. `to` is where its nose is brought. */
   private blast(k: PlayerSkiff, x: number, z: number, hard: number, to: number | null) {
@@ -1359,9 +1360,11 @@ export class Gorge {
       vb = Math.max(vb, this.over(p, v, at, go, c.y + b, c.y + up, main ? null : L));
       // on its way out, or held there with its nose to it
       if (Math.abs(a) > end - 6 - Math.min(16, free * 0.1) && (va * out > 4 || (Math.cos(k.yaw) * S - Math.sin(k.yaw) * C) * out > 0.1)) {
-        const on = go < 0 ? -1 : 1,
+        // the way it was going, or the other way if that has just brought it back here
+        const on = this.calmT > -5 && this.calmT <= 0 ? -this.wayOut : go < 0 ? -1 : 1,
           x = -out * C - S * on * 0.5,
           z = out * S - C * on * 0.5;
+        if (free > 30 && this.calmT <= 0) this.wayOut = on;
         if (free > 30) this.blast(k, -out * C, out * S, 95, Math.atan2(-x, -z));
         else va *= Math.exp(-6 * dt);
       }
@@ -1581,18 +1584,26 @@ export class Gorge {
           if (into < -26) this.bump = 'stone';
           v.x -= (dx / d) * into;
           v.z -= (dz / d) * into;
-          if (!met) {
+          if (!met && Math.sin(k.yaw) * dx + Math.cos(k.yaw) * dz > d * 0.3) {
             // met head on, it slips off to one side. Without that it would hang there for as long as the stick is held
             const by = (v.z * dx - v.x * dz) / d,
-              slip = Math.min(18, -into) - Math.abs(by);
+              slip = 14 - Math.abs(by);
             if (slip > 0) {
               v.x -= (dz / d) * slip * (by < 0 ? -1 : 1);
               v.z += (dx / d) * slip * (by < 0 ? -1 : 1);
             }
           }
         }
-        // between two of them there is nowhere to go, and a ship thrown from one to the other would shake
-        if (met && v.x * _met.x + v.z * _met.z < 0) v.x = v.z = 0;
+        // between two of them there is nowhere to go, and a ship thrown from one to the other would shake: it is sent back out, nose first
+        if (met && v.x * _met.x + v.z * _met.z < 0) {
+          const nx = dx / d + _met.x,
+            nz = dz / d + _met.z,
+            n = Math.hypot(nx, nz) || 1;
+          v.x = (nx / n) * 16;
+          v.z = (nz / n) * 16;
+          this.turnT = 0.9;
+          this.turnTo = Math.atan2(-nx, -nz);
+        }
         met = true;
         _met.set(dx / d, 0, dz / d);
       }
@@ -1757,7 +1768,8 @@ export class Gorge {
   reset() {
     this.jump(START);
     this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
-    this.calmT = this.turnT = 0;
+    this.turnT = 0;
+    this.calmT = -9;
     this.blown = null;
     this.grip = 1;
     for (const m of this.mounds) m.w = 0;

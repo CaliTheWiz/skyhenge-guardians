@@ -32,6 +32,12 @@ const now = page => page.evaluate(() => ({ state: game.sand.state, t: game.sand.
 /** Flies the whole race through `steer`, which is told how far to lean, -1 left to 1 right. */
 const race = async (page, name, steer) => {
   await begin(page);
+  // this is about the course and the controls. Who may win and what the hull takes is in race.mjs
+  await page.evaluate(() => {
+    game.sand.raiders.match = 0.6;
+    game.goSand(true);
+    game.skiff.whole = true;
+  });
   await run(page, 210); // the lamps
   let r = await now(page),
     line = 0;
