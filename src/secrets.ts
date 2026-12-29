@@ -301,7 +301,6 @@ export class Secrets {
   private wake(game: GameManager) {
     this.woke = 0;
     this.audio.startle(this.heart.x, this.heart.z);
-    game.hud.toast('*You woke him up!* Now five are in the race');
   }
 
   /* ---------- the first racer ---------- */
@@ -526,7 +525,6 @@ export class Secrets {
     this.audio.fanfare();
     game.rig.punch(6);
     k.kick(1);
-    game.hud.toast('*The first racer’s gold* is yours for this race');
     this.fx.shock(p.x, p.y, p.z, 18, 0.5, 3, 1.9, 0.5, false);
     for (let i = 0; i < 70; i++) {
       const a = rand(TAU);
