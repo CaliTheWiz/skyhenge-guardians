@@ -33,7 +33,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   OFF = 62,
   /** The first way it goes: up off the grass and out through the break in the rim, across in front of you, and up round the volcano. */
   FIRST = [
-    [-12, 32, 74],
+    [-12, 34, 74],
     [-9, 45, 108],
     [30, 57, 137],
     [78, 72, 120],
@@ -126,6 +126,15 @@ export class DragonDay {
         _p.lerpVectors(line[i], line[i + 1], t);
         cost += Math.max(0, 12 - this.clear(_p.x, _p.y, _p.z, 12)) * 40;
       }
+    return cost;
+  }
+  /** The same for a stretch that begins or ends in the open air, and to everything that is in its way there. */
+  private graze(a: THREE.Vector3, b: THREE.Vector3) {
+    let cost = 0;
+    for (let t = 0; t <= 1; t += 0.2) {
+      _p.lerpVectors(a, b, t);
+      if (_p.y > CFG.seaY + 20) cost += Math.max(0, 14 - this.room(_p.x, _p.y, _p.z)) * 40;
+    }
     return cost;
   }
   /** Ways an errand can end. `under` is the room below the clouds, for the ways through them. */
@@ -228,7 +237,9 @@ export class DragonDay {
       } else to = { tail: idea.tail, head: clamp(idea.head + rand(-0.25, 0.25), head - 1.3, head + 1.3), by: idea.by.map(q => V(q.x + rand(-28, 28), level(q.y + rand(-12, 12)), q.z + rand(-28, 28))) };
       const d = _p.set(Math.sin(to.head), climb, Math.cos(to.head)),
         c = [V().copy(from).addScaledVector(d, -24), V().copy(from), V().copy(from).addScaledVector(d, 24), ...to.by, ...to.tail.line],
-        ends = this.brush(c[1], c[2], c[3]) + (to.tail.end.kind === 'top' ? this.brush(...(to.tail.line.slice(-3) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])) : 0),
+        [u, v, w] = c.slice(-3),
+        { kind } = to.tail.end,
+        ends = this.brush(c[1], c[2], c[3]) + (leap ? 0 : this.graze(c[1], c[2])) + (kind === 'top' ? this.brush(u, v, w) : kind === 'air' ? this.graze(u, v) + this.graze(v, w) : 0),
         cost = ends < best ? ends + judge(c, room, best - ends) : Infinity;
       if (cost >= best) continue;
       best = cost;
