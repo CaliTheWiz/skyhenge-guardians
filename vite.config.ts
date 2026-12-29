@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 
-/** Names the files that are only loaded later on in the page itself. A browser may then fetch them once it has nothing better to do, and
+/** Names the files that are only loaded later on, and what they share, in the page itself. A browser may then fetch them once it has nothing better to do, and
     public/sw.js, which goes by what the page names, keeps them for playing with no connection. */
 const later = (): Plugin => ({
   name: 'later',
@@ -8,7 +8,7 @@ const later = (): Plugin => ({
     order: 'post',
     handler: (_, { bundle }) =>
       Object.values(bundle ?? {}).flatMap(f =>
-        f.type === 'chunk' && f.isDynamicEntry ? [{ tag: 'link', attrs: { rel: 'prefetch', as: 'script', crossorigin: true, href: './' + f.fileName }, injectTo: 'head' as const }] : [],
+        f.type === 'chunk' && !f.isEntry ? [{ tag: 'link', attrs: { rel: 'prefetch', as: 'script', crossorigin: true, href: './' + f.fileName }, injectTo: 'head' as const }] : [],
       ),
   },
 });
@@ -22,7 +22,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     minify: 'esbuild',
-    chunkSizeWarningLimit: 1800, // three.js and the game ship as one file, but for the desert
+    chunkSizeWarningLimit: 1800, // three.js and the game ship as one file, but for the desert and the story before the first run
   },
   esbuild: {
     drop: ['console', 'debugger'],

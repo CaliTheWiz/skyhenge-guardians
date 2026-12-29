@@ -29,7 +29,10 @@ export default async ({ browser }) => {
   await page.goto(site.url + '?offline');
   await opens();
   check(true, 'opens with no connection');
-  const desert = await page.evaluate(() => import(document.querySelector('link[rel="prefetch"]').href).then(m => Object.keys(m).join(), e => e.message));
-  check(desert === 'Sandhenge', 'and has the desert too, which is loaded only on the way there: ' + desert);
+  const later = await page.evaluate(() =>
+    Promise.all([...document.querySelectorAll('link[rel="prefetch"]')].map(l => import(l.href).then(m => Object.keys(m).join(), e => e.message))),
+  );
+  for (const [part, what] of [['Sandhenge', 'the desert'], ['Prelude', 'the story before the first run']])
+    check(later.includes(part), `and has ${what} too, which is loaded only on the way there: ` + later.join(' | '));
   await context.close();
 };
