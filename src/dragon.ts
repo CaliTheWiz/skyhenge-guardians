@@ -504,7 +504,8 @@ export class Dragon {
     // its crown stays up, leaning with the body, whatever it looks at; looking straight along that, it keeps its own
     const top = _d.copy(Y).lerp(up, lerp(0.35, 0.75, k.foot)).normalize(),
       steep = Math.abs(top.dot(look));
-    if (steep > 0.8) top.lerp(_e.copy(Y).applyQuaternion(this.skull.q), smooth(0.8, 0.97, steep));
+    // free and hanging on its wings, that is forward: feeding the volcano below, it sometimes came in with its head turned right over, and missed
+    if (steep > 0.8) top.lerp(k.free && k.hover > 0.5 && look.y < 0 ? fwd : _e.copy(Y).applyQuaternion(this.skull.q), smooth(0.8, 0.97, steep));
     basis(look, top, _q);
     _q.multiply(turned(Math.sin(T * 0.9) * 0.03, Math.sin(T * 1.27) * 0.025 - limp * 0.25 + k.tense * 0.1 - k.snap * 0.22, this.cock(dt, cut, k) + Math.sin(T * 0.7) * 0.04, _r));
     if (cut) (this.skull.q.copy(_q), this.skull.w.set(0, 0, 0));
