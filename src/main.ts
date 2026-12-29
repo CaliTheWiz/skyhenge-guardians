@@ -53,6 +53,7 @@ import type { SerpentMove } from './keeper';
 import { Menu, placeOf } from './menu';
 import { FIRST, Progress, levelOf } from './progress';
 import type { Sandhenge } from './sand';
+import type { TrackId } from './tracks';
 import { Runes } from './runes';
 import { MEDAL_PAY, PAY, RACE_PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
@@ -609,6 +610,8 @@ export class GameManager {
   private drillT = 0;
   /** The ship this run won, and whether it beat the level for the first time. */
   private won: ChassisId | null = null;
+  /** The run on the end screen was won. */
+  private triumph = false;
   private first = false;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
@@ -1909,7 +1912,7 @@ export class GameManager {
     this.drillT = 0;
     getEl('dark').style.opacity = '';
     this.won = null;
-    this.first = false;
+    this.first = this.triumph = false;
     document.body.classList.remove('home', 'fight');
     this.warden.reset();
     if (!stay) this.keeper.reset();
@@ -1929,7 +1932,6 @@ export class GameManager {
     this.world.seal(false, true); // the title shows the sky open
     this.eclipse = this.eclipseTo = 0;
     this.world.setEclipse(0);
-    this.audio.dread = false;
     this.audio.hush();
     this.audio.slow(false);
     this.finale = 0;
@@ -2569,7 +2571,6 @@ export class GameManager {
     this.skiff.hull = Math.min(this.skiff.st.hull, this.skiff.hull + this.skiff.st.hull * 0.4);
     this.drones.dismiss();
     this.foes.release(-1);
-    this.audio.dread = true;
     this.rig.shake(1);
     this.lastTick = 99;
     getEl('bossName').textContent = `The ${BOSS.keeper}`;
@@ -2746,7 +2747,6 @@ export class GameManager {
       if (!left) this.hud.toast('The crystal behind its head controls it. *Break it*');
     }
     if (over) {
-      this.audio.dread = false;
       this.audio.stagger();
       this.hitstop = CFG.hitstop * 2;
       this.rig.shake(1);
@@ -2787,7 +2787,6 @@ export class GameManager {
     const { x, z } = this.fox!.pos;
     if (m === 'bow') {
       this.audio.yip(x, z);
-      this.audio.dread = true;
       getEl('bossName').textContent = 'The Ninetail';
       getEl('boss').classList.add('on', 'three');
     } else if (m === 'crouch' || m === 'lap') this.audio.yip(x, z);
@@ -2884,7 +2883,6 @@ export class GameManager {
     this.audio.howl();
     this.audio.fanfare();
     this.audio.slow(true);
-    this.audio.dread = false;
     this.rig.shake(0.8);
     this.wave(fox.pos, 1.4);
     getEl('boss').classList.remove('on');
@@ -2954,7 +2952,6 @@ export class GameManager {
     this.warden.summon();
     this.drones.dismiss();
     this.foes.release(-1);
-    this.audio.dread = true;
     this.rig.shake(1);
     this.lastTick = 99;
     const h = this.warden.home;
@@ -3057,7 +3054,6 @@ export class GameManager {
     this.audio.stagger();
     this.audio.fanfare();
     this.audio.slow(true);
-    this.audio.dread = false;
     this.rig.shake(1);
     this.wave(this.warden.home, 1.6);
     getEl('boss').classList.remove('on');
@@ -3089,6 +3085,7 @@ export class GameManager {
     this.summary(why);
   }
   summary(why: Outcome) {
+    this.triumph = why === 'win';
     const used = this.stage === 'sand' ? this.sand!.clock : this.elapsed,
       left = this.crystals.left,
       total = CRYSTALS.length,
@@ -6045,6 +6042,7 @@ export class GameManager {
     this.world.dustU.uVel.value.copy(this.skiff.vel).setY(0);
     const s = this.skiff;
     this.listen();
+    this.audio.play(...this.tune);
     this.audio.engine(
       s.kind,
       {
@@ -6062,6 +6060,21 @@ export class GameManager {
       live,
     );
     if (live) this.hud.update();
+  }
+  /** The music for where you are, and how lively it is there at the least. */
+  private get tune(): [TrackId, number?] {
+    const { phase, stage, sand } = this;
+    if (phase === STATE.TITLE) return ['title'];
+    if (phase === STATE.FINALE || this.triumph) return ['home'];
+    if (stage === 'sand') {
+      const s = sand!.state;
+      return s === 'grid' || s === 'race' ? ['race', 0.5] : s === 'chase' || s === 'fight' ? ['scorpion', 0.74] : ['desert', s === 'done' ? 0.45 : 0];
+    }
+    if (stage === 'wood') return this.fox?.mode !== 'sit' ? ['fox', 0.74] : ['wood'];
+    if (stage === 'home') return ['home'];
+    if (stage === 'warden') return ['titan', 0.74];
+    if (stage === 'keeper') return ['dragon', 0.74];
+    return stage === 'islands' ? ['islands'] : [this.below ? 'tunnel' : 'canyon'];
   }
   /** Moves the listener and finds the loudest waterfall. */
   listen() {
