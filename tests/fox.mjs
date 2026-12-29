@@ -3,7 +3,7 @@
 
    FOX_SHIPS=phantom,needle npm test -- fox  fights it with those ships instead, one after the other
    FOX_SEED=7                                other luck */
-import { check, controller, openGame, run, shot as snap } from './lib.mjs';
+import { check, controller, openGame, reopen, run, shot as snap } from './lib.mjs';
 
 const HOME = '{"all":true,"first":"interceptor","beaten":["skyhenge"],"times":{}}',
   SHIPS = process.env.FOX_SHIPS?.split(','),
@@ -233,8 +233,7 @@ const whole = async (browser, url) => {
   s = await at(page);
   check(s.mood === 'gone' && s.levels.crack === true && chase.sec > 15 && chase.sec < 120, `following it takes ${chase.sec.toFixed(0)} s, it is never more than ${chase.far.toFixed(0)} away, and it breaks the sky (${chase.moods})`);
   await shot(page, 'fox-crack');
-  await page.reload();
-  await page.waitForFunction(() => window.game);
+  await reopen(page);
   await page.evaluate(pilot);
   await page.evaluate(() => (game.menu.hangar(), game.goHome()));
   await run(page, 10);

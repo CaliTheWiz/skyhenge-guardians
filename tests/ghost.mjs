@@ -1,7 +1,7 @@
 /* The ghost: off until switched on, and only ever a flight that was really flown here, from the canyon to the end, and won.
    The pilot flies a whole run while the test keeps its own notes of where the ship was. The ghost has to match them. */
 import path from 'node:path';
-import { ROOT, check, openGame, run, shot } from './lib.mjs';
+import { ROOT, check, openGame, reopen, run, shot } from './lib.mjs';
 
 const SWITCH = '#ghost',
   SAID = '#ghostSay';
@@ -65,8 +65,7 @@ export default async ({ browser, url }) => {
   check(size > 1000 && size < 200000, `its route is small to keep (${Math.round(size / 1024)} KB)`);
 
   // the save is read back, and flown again
-  await page.reload();
-  await page.waitForFunction(() => window.game);
+  await reopen(page);
   check((await page.textContent(SWITCH)) === 'Ghost: on', 'the switch stays as it was left');
   check(/^Flies your \d+:\d\d.* win in the Spark/.test(await said()), 'the menu says which flight it is: ' + (await said()));
   const off = await page.evaluate(

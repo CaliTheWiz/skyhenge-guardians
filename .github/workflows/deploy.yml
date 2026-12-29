@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tested:
+        description: These files have already passed the tests, so only put them live
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +20,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    if: ${{ !inputs.tested }}
+    uses: ./.github/workflows/test.yml
   deploy:
+    needs: test
+    if: ${{ !cancelled() && (needs.test.result == 'success' || inputs.tested) }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
