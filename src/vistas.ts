@@ -128,7 +128,9 @@ const VIEWS: Record<Vista, string> = {
         float f = float(i), side = mod(f, 2.) * 2. - 1.;
         vec3 q = p - vec3(side * (13. + 9. * h31(vec3(f, 1., 1.)) + f * 1.5), 0., -6. - f * 13.);
         float r = 5.5 + 5. * h31(vec3(f, 2., 1.)), high = 9. + 12. * h31(vec3(f, 3., 1.)), a = atan(q.z, q.x);
-        float ribs = abs(fract(a * 2.55 + f * .37) - .5) * 2.2 + (vn(vec2(a * 9., q.y * .35 + f)) - .5) * .8;
+        // broken into courses of blocks, each standing out by its own amount, with the joints between them worn back
+        float row = q.y * .19 + 1.1 * vn(vec2(a * 2.6, f)), up = fract(row), turnBy = a * 2.4 + h31(vec3(floor(row), f, 7.)) * .5 + .25 * vn(vec2(q.y * .5, a * 3.)), over = fract(turnBy);
+        float ribs = (h31(vec3(floor(turnBy), floor(row), f)) - .3) * 1.7 + .55 * smoothstep(.1, .0, min(over, 1. - over)) + .2 * smoothstep(.1, .0, min(up, 1. - up)) + (n3(p * 1.3) - .5) * .7;
         float waist = r * (.72 + .3 * smoothstep(high * .35, high, q.y) + .5 * smoothstep(5., -1., q.y));
         d = min(d, max(length(q.xz) - waist + ribs, q.y - high - .5 * n3(p * .4)) * .62);
       }
@@ -148,10 +150,18 @@ const VIEWS: Record<Vista, string> = {
     }
     ${SOLID}
     vec3 lava(vec2 p, float t){
-      vec2 w = p * .13 + .6 * vec2(vn(p * .16), vn(p * .16 + 9.));
-      float n = fbm(w * 1.6), crust = smoothstep(.37, .47, n), veins = smoothstep(.05, .0, abs(fbm(w * 3.1 + 4.) - .5));
-      vec3 hot = mix(vec3(2.1, .42, .04), vec3(3.6, 1.5, .22), smoothstep(.42, .24, n));
-      return mix(hot, vec3(.075, .02, .024) + vec3(1.7, .3, .03) * veins, crust);
+      // plates of crust, and what glows between them: how far each point is from the nearest crack
+      vec2 w = p * .21 + .9 * vec2(vn(p * .16), vn(p * .16 + 9.)) + .14 * vec2(vn(p * 1.1), vn(p * 1.1 + 5.)), g = floor(w), at = vec2(0.);
+      float a = 9., b = 9.;
+      for (int i = 0; i < 9; i++) {
+        vec2 k = g + vec2(i % 3 - 1, i / 3 - 1), d = w - k - .15 - .7 * vec2(h21(k), h21(k + 31.));
+        float q = dot(d, d);
+        if (q < a) { b = a; a = q; at = d; } else b = min(b, q);
+      }
+      float edge = sqrt(b) - sqrt(a), open = smoothstep(.42, .68, fbm(p * .05 + 2.)), gap = mix(.05, .42, open);
+      float heat = smoothstep(gap * 1.6, gap * .2, edge + (vn(p * 1.7) - .5) * .12), rope = .5 + .5 * sin((at.x + at.y * at.y * 1.4 + .3 * vn(p * .9)) * 17.);
+      vec3 hot = mix(vec3(1.5, .18, .02), vec3(3.4, 1.3, .16), smoothstep(.3, 1., heat));
+      return mix(vec3(.075, .026, .03) * (.55 + .7 * rope) + vec3(.9, .13, .02) * smoothstep(.45, .0, edge) * (.3 + .7 * rope), hot, smoothstep(.05, .4, heat));
     }
     vec3 air(vec3 rd){
       vec3 c = mix(vec3(1.5, .4, .09), vec3(.3, .085, .2), smoothstep(-.04, .26, rd.y));
@@ -169,7 +179,7 @@ const VIEWS: Record<Vista, string> = {
         vec3 p = ro + rd * t, n = facing(p, .02 + t * .0008);
         float o = open(p, n), low = exp(-max(p.y, 0.) * .16);
         n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
-        vec3 stone = mix(vec3(.2, .09, .1), vec3(.34, .18, .17), f3(p * .7));
+        vec3 stone = mix(vec3(.15, .065, .08), vec3(.42, .22, .19), f3(p * vec3(.7, 1.1, .7))) * (.72 + .5 * n3(p * 3.1));
         c = stone * (vec3(1.1, .62, .7) * (.35 + .65 * max(n.y, 0.)) * o + vec3(1.6, .7, .5) * max(dot(n, l), 0.) * shade(p + n * .1, l, 9.));
         c += stone * vec3(6.5, 1.15, .12) * low * (.35 + .65 * max(-n.y + .35, 0.)) * (.4 + .6 * o); // the glow off the lava
         float m = 0.;
@@ -230,9 +240,11 @@ const VIEWS: Record<Vista, string> = {
         float o = open(p, n), s = shade(p + n * .15, L, 12.);
         vec3 base;
         if (sand) {
-          float r = sin((p.z * 1.7 + p.x * .5 + 2.5 * vn(p.xz * .3)) * 4.) * exp(-t * .03);
-          n = normalize(n + vec3(.05, 0., .3) * r);
-          base = mix(vec3(.84, .5, .19), vec3(1., .66, .28), vn(p.xz * .5)) * (.94 + .12 * h21(floor(p.xz * 14.)));
+          // ripples: two sets of them that run into each other and fork
+          float bent = p.z * 1.5 + p.x * .45 + 1.8 * vn(p.xz * .22), wide = bent * 4.1 + 2.2 * vn(p.xz * .5 + 7.), fine = exp(-t * .022);
+          float r = (sin(wide) * .62 + sin(wide * 1.13 + p.x * .9 + 3. * vn(p.xz * .37)) * .38) * fine;
+          n = normalize(n + vec3(.07, 0., .42) * r);
+          base = mix(vec3(.84, .5, .19), vec3(1., .66, .28), vn(p.xz * .5)) * (.94 + .12 * h21(floor(p.xz * 34.))) * (1. + .3 * r);
         } else {
           n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
           base = mix(vec3(.4, .22, .13), vec3(.66, .4, .22), f3(p * vec3(.7, 2.6, .7)));

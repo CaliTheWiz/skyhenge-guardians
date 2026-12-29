@@ -9,7 +9,7 @@
    each picture. The milliseconds come from drawing in software, so they only say which of two versions has less to draw. */
 import { build, openBrowser, openGame, serve } from './lib.mjs';
 
-const PARTS = { menu: null, canyon: ['', 150], dragon: ['keeper', 420], islands: ['islands', 240], titan: ['warden', 520], home: ['home', 90], desert: ['sand', 700] },
+const PARTS = { menu: null, canyon: ['', 150], dragon: ['keeper', 420], islands: ['islands', 240], titan: ['warden', 520], home: ['home', 90], desert: ['sand', 700], wood: ['wood', 30] },
   only = process.env.SPEED_ONLY?.split(','),
   level = process.env.SPEED_LEVEL;
 
@@ -24,6 +24,10 @@ for (const [name, part] of Object.entries(PARTS)) {
     if (part?.[0] === 'home') {
       game.progress.beat('skyhenge');
       game.goHome();
+      for (let i = 0; i < part[1]; i++) game.tick(1 / 60);
+    } else if (part?.[0] === 'wood') {
+      game.progress.beat('skyhenge');
+      game.intoWood();
       for (let i = 0; i < part[1]; i++) game.tick(1 / 60);
     } else if (part?.[0] === 'sand') {
       game.goSand(true);

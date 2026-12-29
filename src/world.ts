@@ -30,6 +30,7 @@ import { CRISP, crisp, roundOut, soften } from './smooth';
 import { boulder, stack } from './stones';
 import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
+import { pool, waterSprings } from './springs';
 import type { Plume } from './elements';
 import { Peak } from './peak';
 import { Volcano, torn } from './volcano';
@@ -1509,20 +1510,49 @@ export class WorldBuilder {
     this.still[isl.kind === 'shelf' ? 'cliff' : 'turf'].push(b.build());
     this.still.cliff.push(u.build());
     if (isl.kind === 'shelf' || isl.base < 4) return;
-    // grass hangs over the edge all the way round, so that no one can see that the edge is a row of straight lines
-    const fringe = new Leaves(),
-      q = seeded(isl.seed * 977 + 5);
-    for (let j = 0; j < seg; j++)
-      for (let k = 0; k < 2; k++) {
-        const p = top[rings][j],
-          e = top[rings][(j + 1) % seg],
-          at = p.clone().lerp(e, (k + 0.25 + q() * 0.5) / 2),
-          out = new THREE.Vector3(at.x - cx, 0, at.z - cz).normalize(),
-          along = _v1.subVectors(e, p).multiplyScalar(0.34 + q() * 0.12).clone();
-        this.turfColour(isl, at.x + out.x * -5, isl.base + 4, at.z + out.z * -5, 1, c);
-        fringe.card('fringe', at.addScaledVector(out, 0.12).add(_v2.set(0, 0.5, 0)), out.clone().multiplyScalar(0.5 + q() * 0.4).setY(-1.6 - q() * 2.2), along, _v2.set(out.x, 0.8, out.z).normalize(), c.multiplyScalar(0.8 + q() * 0.35), 1);
-      }
-    this.still.leaf.push(fringe.build());
+    this.rims.push({ isl, row: top[rings] });
+  }
+  /** Where each island's top ends, for the grass that hangs there once it is known where the waterfalls run off. */
+  private rims: { isl: Island; row: THREE.Vector3[] }[] = [];
+  /** Grass hangs over the edges all the way round, so that no one can see that an edge is a row of straight lines. It stops at both sides of
+      a waterfall: the water runs close over the rim, and what stands up there would show through it. */
+  private hangGrass() {
+    const c = new THREE.Color();
+    for (const { isl, row } of this.rims) {
+      const fringe = new Leaves(),
+        q = seeded(isl.seed * 977 + 5),
+        seg = row.length,
+        falls = this.falls.filter(f => f.isl === isl),
+        WET = 3.15; // half the width of the water at the lip, and a little over
+      for (let j = 0; j < seg; j++)
+        for (let k = 0; k < 2; k++) {
+          const p = row[j],
+            e = row[(j + 1) % seg],
+            at = p.clone().lerp(e, (k + 0.25 + q() * 0.5) / 2),
+            out = new THREE.Vector3(at.x - isl.x, 0, at.z - isl.z).normalize(),
+            along = _v1.subVectors(e, p).multiplyScalar(0.34 + q() * 0.12).clone(),
+            wide = along.length(),
+            [long, drop, light] = [0.5 + q() * 0.4, -1.6 - q() * 2.2, 0.8 + q() * 0.35];
+          this.turfColour(isl, at.x + out.x * -5, isl.base + 4, at.z + out.z * -5, 1, c);
+          let dry = true;
+          for (const f of falls) {
+            const side = (at.z - isl.z) * f.c - (at.x - isl.x) * f.s,
+              off = Math.abs(side);
+            if ((at.x - isl.x) * f.c + (at.z - isl.z) * f.s < 0 || off - wide > WET) continue;
+            // only as much of it as is beside the water
+            const left = (off + wide - WET) / 2;
+            if (left < 0.25) {
+              dry = false;
+              break;
+            }
+            at.addScaledVector(_v2.set(-f.s, 0, f.c), Math.sign(side) * (WET + left - off));
+            along.multiplyScalar(left / wide);
+          }
+          if (dry) fringe.card('fringe', at.addScaledVector(out, 0.12).add(_v2.set(0, 0.5, 0)), out.clone().multiplyScalar(long).setY(drop), along, _v2.set(out.x, 0.8, out.z).normalize(), c.multiplyScalar(light), 1);
+        }
+      this.still.leaf.push(isleOf(fringe.build(), this.islands.indexOf(isl)));
+    }
+    this.rims = [];
   }
   /** Colour of an island's top at a point, as terrain() paints it. `up` is how level the ground is there. */
   private turfColour(isl: Island, x: number, y: number, z: number, up: number, c: THREE.Color) {
@@ -1802,7 +1832,7 @@ export class WorldBuilder {
         hue = shelf ? 0x8d6e74 : rng() < 0.5 ? 0xbd9c86 : this.stone();
       // the numbers are dealt as they were to the plain twelve-sided stones these were at first, so that nothing else moves
       pebble.add(new THREE.DodecahedronGeometry(s, 0), M(x, this.lay(x, z) + s * 0.15, z, ax, ay, 0, 1, 0.7, 1), hue, { rough: 0.2, moss: 0.6 });
-      rubble.add(boulder((k % 5) + 2, 9, s > 0.8 ? 2 : 1), M(x, this.lay(x, z) + s * 0.1, z, ax, ay, 0, s * 1.35, s * 1.05, s * 1.35), hue, { sharp: 40 });
+      rubble.add(boulder((k % 5) + 2, 9, s > 1.15 ? 2 : s > 0.4 ? 1 : 0), M(x, this.lay(x, z) + s * 0.1, z, ax, ay, 0, s * 1.12, s * 0.95, s * 1.12), hue, { sharp: 40 });
     }
     for (const c of shut) this.colliders.splice(this.colliders.indexOf(c), 1);
     for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
@@ -2379,8 +2409,8 @@ export class WorldBuilder {
     // none runs off the island in the crater, and one that would come down on the volcano or in an opening runs off its island on
     // another side, the nearest that is clear. It is turned here, not in planFalls, because the keepouts there decide where everything
     // else on the map goes
-    this.falls = this.falls.filter(f => f.isl !== this.islands[0]).map(f => {
-      const clear = (a: number) => {
+    const near = (f: Waterfall, low: number) => Math.abs(low - f.isl.base) < 14,
+      clear = (f: Waterfall, a: number) => {
         const c = Math.cos(a),
           s = Math.sin(a),
           R = this.radiusAt(f.isl, a),
@@ -2389,27 +2419,59 @@ export class WorldBuilder {
         if (this.wells.some(w => w.z > 0 && len(w.x - x, w.y - z) < w.z + 9)) return null;
         for (let k = 0.5; k < 1.02; k += 0.06) {
           const px = f.isl.x + c * R * k,
-            pz = f.isl.z + s * R * k,
-            near = (low: number) => Math.abs(low - f.isl.base) < 14;
-          if (this.colliders.some(q => near(q.low) && len(q.x - px, q.z - pz) < q.r + 3) || this.trees.some(t => near(t.low) && len(t.x - px, t.z - pz) < 3.5)) return null;
+            pz = f.isl.z + s * R * k;
+          if (this.colliders.some(q => near(f, q.low) && len(q.x - px, q.z - pz) < q.r + 3) || this.trees.some(t => near(f, t.low) && len(t.x - px, t.z - pz) < 3.5)) return null;
         }
         return { ...f, a, R, c, s, x, z };
+      },
+      turned = (f: Waterfall, most: number, good: (g: Waterfall) => boolean) => {
+        for (let k = 1; k < most; k++) for (const way of [1, -1]) {
+          const g = clear(f, f.a + (way * k * Math.PI) / 60);
+          if (g && good(g)) return g;
+        }
+        return f;
       };
-      if (len(DRAFT.x - f.x, DRAFT.z - f.z) > 134 && !this.wells.some(w => w.z > 0 && len(w.x - f.x, w.y - f.z) < w.z)) return f;
-      for (let k = 1; k < 60; k++) for (const way of [1, -1]) {
-        const g = clear(f.a + (way * k * Math.PI) / 60);
-        if (g) return g;
-      }
-      return f;
-    });
-    // where the volcano is in the way whichever side it runs off, it comes down on its flank
-    this.falls = this.falls.map(f => {
-      const y = this.peak.height(f.x, f.z);
-      return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
-    });
-    this.falls = this.falls.filter(f => !this.gone(f.isl));
+    this.falls = this.falls
+      .filter(f => f.isl !== this.islands[0])
+      .map(f => (len(DRAFT.x - f.x, DRAFT.z - f.z) > 134 && !this.wells.some(w => w.z > 0 && len(w.x - f.x, w.y - f.z) < w.z) ? f : turned(f, 60, () => true)))
+      .filter(f => !this.gone(f.isl))
+      // each needs room for the pool it runs out of, and is turned a little if there is none
+      .map(f => {
+        const g = this.poolOf(f).r > 1.8 ? f : turned(f, 12, q => this.poolOf(q).r > 1.8);
+        return { ...g, pool: this.poolOf(g) };
+      })
+      // where the volcano is in the way whichever side it runs off, it comes down on its flank
+      .map(f => {
+        const y = this.peak.height(f.x, f.z);
+        return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
+      });
+    waterSprings(this.scene, this.still, this.falls.map(f => ({ pool: f.pool!, isle: this.islands.indexOf(f.isl) })));
+    this.hangGrass();
     this.feet.forEach((q, i) => (this.falls[i] ? q.set(this.falls[i].x, this.falls[i].z) : q.set(1e4, 1e4)));
     this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
+  }
+  /** The pool a waterfall runs out of: somewhere on its way to the edge, where there is the most room between the stones, the trees and
+      whatever there is to collect. */
+  private poolOf({ isl, a, c, s, R }: Waterfall) {
+    const near = (y: number) => Math.abs(y - isl.base) < 14,
+      busy = [
+        ...this.colliders.filter(q => near(q.low)).map(q => [q.x, q.z, q.r] as const),
+        ...this.trees.filter(t => near(t.low)).map(t => [t.x, t.z, 0.9] as const),
+        ...BARRELS.map(([x, z]) => [x, z, 3] as const),
+        ...SHELLS.map(([x, z]) => [x, z, 3.2] as const),
+        ...CRYSTALS.map(([x, z]) => [x, z, 6] as const),
+        ...LAIRS.map(([x, z]) => [x, z, 9] as const),
+      ];
+    let best = [0, 0, 1.5];
+    for (let k = 0.5; k < 0.84; k += 0.02) {
+      const x = isl.x + c * R * k,
+        z = isl.z + s * R * k,
+        r = Math.min(isl.R > 30 ? 3 : 2.3, R * (1 - k) - 2.4, ...busy.map(q => len(q[0] - x, q[1] - z) - q[2] - 1.2)),
+        worth = r - Math.abs(k - 0.62) * 2;
+      if (r > 1.4 && (!best[1] || worth > best[0])) best = [worth, k, r];
+    }
+    const k = best[1] || 0.62;
+    return pool(isl.x + c * R * k, isl.z + s * R * k, best[2], a, (x, z) => this.islandHeight(isl, x, z));
   }
   /** Vents out in the lava and along its edge, clear of the roosts, the ring lanes, the wind columns, the shelves and everything there is to fight. */
   vents() {

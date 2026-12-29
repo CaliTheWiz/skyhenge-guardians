@@ -111,7 +111,11 @@ Every push to `main` builds the game and updates the playable link.
 | `src/peak.ts`, `src/volcano.ts` | The volcano in the middle of the map: its shape, and how it looks, erupts and carries a ship up or down |
 | `src/vents.ts` | The five vents round it, and what its own and the tunnel's are made of: the plug, how it blows, and what rises out |
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
+| `src/springs.ts` | Where the falls come from: the pools on the islands, and the wells and holes the lava runs out of |
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
+| `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
+| `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
+| `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
@@ -132,7 +136,7 @@ Every push to `main` builds the game and updates the playable link.
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
-| `src/strata.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts` | The desert's sand and rock, what stands and grows on it, and its storm |
+| `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts` | The desert's sand and rock, what stands and grows on it, and its storm |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |

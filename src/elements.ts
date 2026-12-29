@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CFG, len, lerp, seeded, smooth } from './config';
 import { grain } from './grain';
+import { spill } from './springs';
 import { GL_NOISE, TIME } from './textures';
 import { GL_WATER, SWASH } from './water';
 import type { Island, Waterfall } from './types';
@@ -76,16 +77,16 @@ const fallMaterial = (cuts: THREE.Vector4[], shut: number[]) => {
         float side=smoothstep(0.,.07+torn*.12,vUv.x+fray-.02)*smoothstep(1.,.93-torn*.12,vUv.x-fray+.02);
         // a whole sheet at the lip, then threads with thin spray hanging between them
         float al=side*mix(.80+.2*smoothstep(.30,.60,n), .06+.94*smoothstep(.40,.60,n), torn);
-        al*=mix(1., .18+.62*smoothstep(.42,.62,n), vNear*step(0.,vFall.x)); // up close you see through it, to whatever is on the other side
+        al*=mix(1., .18+.62*smoothstep(.42,.62,n), vNear*smoothstep(3.,20.,h)); // up close you see through it, to whatever is on the other side
         vec3 c=mix(mix(vec3(.10,.34,.46),vec3(.14,.12,.42),e), mix(vec3(1.02,1.,.98),vec3(.80,.58,.98),e), smoothstep(.30,.62,n+(A.b-.5)*.35));
         c+=mix(vec3(.42,.26,.12),vec3(.25,.08,.25),e)*pow(b,4.);
         // above the lip it is a river
-        float river=smoothstep(.12,-.28,vFall.x);
+        float river=smoothstep(.75,-.1,vFall.x); // the one turns into the other round the bend, or the island's edge would show as a line under it
         if(river>0.){
           float mid=1.-abs(vUv.x*2.-1.), bank=mid+(A.g-.5)*.16;
           vec3 lying=waterAt(vec2(vUv.x*5.,vFall.x*6.),vec2(0.,uTime*6.),smoothstep(.02,.7,mid)*smoothstep(-.1,-.9,vFall.x),normalize(cameraPosition-vW),e);
           c=mix(c,lying,river);
-          al=mix(al,smoothstep(.03,.12,bank)*smoothstep(0.,.05,vUv.y),river);
+          al=mix(max(al,side*smoothstep(16.,2.,h)*.95),smoothstep(.03,.12,bank)*smoothstep(0.,.05,vUv.y),smoothstep(.12,-.2,vFall.x));
         }
         // a ship shelters the water under it: the gap it leaves drops away at the speed the water falls, and closes from the sides
         for(int i=0;i<${CUTS};i++){
@@ -181,13 +182,15 @@ export class Falls {
     list.forEach((f, n) => {
       const base = pos.length / 3,
         rows = RIVER.rows + DROP_ROWS,
-        run = f.R * (1 - RIVER.from);
+        mid = f.pool ? (f.pool.x - f.isl.x) * f.c + (f.pool.z - f.isl.z) * f.s : 0, // how far out the pool it runs from is
+        start = f.pool ? mid + f.pool.r - 0.5 : f.R * RIVER.from,
+        run = f.R - start;
       let secs = 0,
         was = 0;
       for (let i = 0; i <= rows; i++) {
         const river = i <= RIVER.rows,
           h = river ? 0 : f.drop * ((i - RIVER.rows) / DROP_ROWS) ** 1.5, // rows are closest together at the lip, where it bends
-          out = river ? f.R * RIVER.from + (run + carry(0)) * (i / RIVER.rows) : f.R + carry(h);
+          out = river ? start + (run + carry(0)) * (i / RIVER.rows) ** 1.4 : f.R + carry(h);
         if (!river) secs += (h - was) / pace((h + was) / 2);
         was = h;
         const w = river ? lerp(1.1, spread(0), i / RIVER.rows) : spread(h);
@@ -197,9 +200,9 @@ export class Falls {
             x = f.isl.x + f.c * (out + bow) - f.s * k * w,
             z = f.isl.z + f.s * (out + bow) + f.c * k * w,
             rim = out < f.R;
-          pos.push(x, rim ? top(f.isl, x, z) + 0.16 : f.isl.base + 0.2 - h, z);
+          pos.push(x, rim ? Math.max(top(f.isl, x, z) + 0.16, f.pool ? spill(f.pool, out - mid) - 0.1 * k * k : -999) : f.isl.base + 0.2 - h, z);
           uv.push(e / (ACROSS - 1), i / rows);
-          fall.push(river ? ((i / RIVER.rows - 1) * run) / 6 : secs, h, (n * 0.37) % 1);
+          fall.push(river ? (((i / RIVER.rows) ** 1.4 - 1) * run) / 6 : secs, h, (n * 0.37) % 1);
         }
         if (i < rows)
           for (let e = 0; e < ACROSS - 1; e++) {

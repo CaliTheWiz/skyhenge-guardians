@@ -31,8 +31,8 @@ export function cells(nx: number, ny: number, seed: number) {
     let a = 9,
       b = 9;
     for (let q = -1; q < 2; q++)
-      for (let p = -1; p < 2; p++) {
-        const k = ((i + p + nx) % nx) + ((j + q + ny) % ny) * nx,
+      for (let p = -1, row = (j + q < 0 ? ny - 1 : j + q === ny ? 0 : j + q) * nx; p < 2; p++) {
+        const k = (i + p < 0 ? nx - 1 : i + p === nx ? 0 : i + p) + row,
           dx = x - i - p - px[k],
           dy = y - j - q - py[k],
           d = dx * dx + dy * dy;
@@ -49,6 +49,9 @@ export function cells(nx: number, ny: number, seed: number) {
   };
 }
 
+/** A chance value for each of `n` cells, worked out beforehand: there are a few hundred cells and a quarter of a million points. */
+const deal = (n: number, seed: number) => Float64Array.from({ length: n }, (_, i) => hash2(i, seed));
+
 /** Rock broken along its joints: blocks whose faces lean this way and that and stand proud of each other, smaller ones broken out of
     them, ledges, and grit. Mostly planes and steps, with few cracks: too many dark lines and it looks like leather. */
 const rock = (): Heights => {
@@ -60,25 +63,28 @@ const rock = (): Heights => {
     big = cells(5, 4, 17),
     mid = cells(11, 9, 29),
     small = cells(27, 21, 37),
-    lean = (id: number, s: number, dx: number, dy: number) => (hash2(id, s) - 0.5) * dx * 1.5 + (hash2(id, s + 1) - 0.72) * dy * 1.5;
+    [a3, a5, a6, a51, a57] = [3, 5, 6, 51, 57].map(k => deal(20, k)),
+    [b13, b19, b20, b31, b53, b59] = [13, 19, 20, 31, 53, 59].map(k => deal(99, k)),
+    [c41, c43, c44, c55, c61] = [41, 43, 44, 55, 61].map(k => deal(567, k)),
+    shelf = Float64Array.from({ length: 20 }, (_, i) => hash2(i * 1.31, 2)),
+    lean = (x: number, y: number, dx: number, dy: number) => (x - 0.5) * dx * 1.5 + (y - 0.72) * dy * 1.5;
   return (u, v) => {
     const r = (rag(u, v) - 0.5) * 0.022,
       x = u + (wx(u, v) - 0.5) * 0.07 + r,
       y = v + (wy(u, v) - 0.5) * 0.06 - r,
       A = big(x, y),
-      a = hash2(A.id, 3) + lean(A.id, 5, A.dx, A.dy),
+      a = a3[A.id] + lean(a5[A.id], a6[A.id], A.dx, A.dy),
       split = smooth(0.07, 0, A.edge),
-      k = A.id * 1.31,
       B = mid(x, y),
-      b = hash2(B.id, 13) + lean(B.id, 19, B.dx, B.dy),
-      crack = smooth(0.07, 0, B.edge) * smooth(0.45, 0.8, hash2(B.id, 31)),
+      b = b13[B.id] + lean(b19[B.id], b20[B.id], B.dx, B.dy),
+      crack = smooth(0.07, 0, B.edge) * smooth(0.45, 0.8, b31[B.id]),
       C = small(x, y),
-      c = hash2(C.id, 41) + lean(C.id, 43, C.dx, C.dy),
+      c = c41[C.id] + lean(c43[C.id], c44[C.id], C.dx, C.dy),
       worn = smooth(0.35, 0.65, swell(u, v)), // here it is broken small, there it is whole
-      bed = y * 6 + hash2(k, 2),
+      bed = y * 6 + shelf[A.id],
       f = bed - Math.floor(bed);
-    tip.x = (hash2(A.id, 51) - 0.5) * 0.34 + (hash2(B.id, 53) - 0.5) * 0.36 + (hash2(C.id, 55) - 0.5) * lerp(0.08, 0.3, worn);
-    tip.y = (hash2(A.id, 57) - 0.6) * 0.34 + (hash2(B.id, 59) - 0.6) * 0.36 + (hash2(C.id, 61) - 0.6) * lerp(0.08, 0.3, worn);
+    tip.x = (a51[A.id] - 0.5) * 0.34 + (b53[B.id] - 0.5) * 0.36 + (c55[C.id] - 0.5) * lerp(0.08, 0.3, worn);
+    tip.y = (a57[A.id] - 0.6) * 0.34 + (b59[B.id] - 0.6) * 0.36 + (c61[C.id] - 0.6) * lerp(0.08, 0.3, worn);
     return (
       0.12 + a * 0.3 + b * 0.24 + c * lerp(0.03, 0.13, worn) + (swell(u, v) - 0.5) * 0.22 + (grit(u, v) - 0.5) * lerp(0.1, 0.2, worn) - split * 0.12 - crack * 0.1 - smooth(0.1, 0, f) * 0.05
     );
@@ -90,18 +96,20 @@ const sward = (): Heights => {
     blade = octaves(48, 2, 409, 0.7, N),
     wx = octaves(9, 3, 419, 0.55, N),
     tuft = cells(17, 17, 43),
-    under = cells(29, 29, 47);
+    under = cells(29, 29, 47),
+    spin = deal(841, 3),
+    size = deal(289, 11);
   const crown = (c: { dx: number; dy: number; id: number }, many: number) => {
     const r = Math.sqrt(c.dx * c.dx + c.dy * c.dy),
       a = Math.atan2(c.dy, c.dx),
-      leaf = 0.5 + 0.5 * Math.sin(a * many + hash2(c.id, 3) * 6 + r * 5);
+      leaf = 0.5 + 0.5 * Math.sin(a * many + spin[c.id] * 6 + r * 5);
     return Math.max(0, 1 - r * (1 + 0.55 * leaf)) * (0.62 + 0.38 * (1 - leaf));
   };
   return (u, v) => {
     const w = (wx(u, v) - 0.5) * 0.045,
       T = tuft(u + w, v - w),
-      thick = smooth(0.3, 0.6, lie(u, v) + (hash2(T.id, 3) - 0.5) * 0.22),
-      top = crown(T, 11) * (0.65 + 0.35 * hash2(T.id, 11)),
+      thick = smooth(0.3, 0.6, lie(u, v) + (spin[T.id] - 0.5) * 0.22),
+      top = crown(T, 11) * (0.65 + 0.35 * size[T.id]),
       low = crown(under(u - w, v + w), 7) * 0.62;
     tip.x = tip.y = 0;
     return 0.16 + (0.18 + 0.82 * thick) * (0.1 + 0.72 * Math.max(top, low)) + (blade(u, v) - 0.5) * 0.14;

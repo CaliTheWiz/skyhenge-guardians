@@ -10,15 +10,16 @@ import { ISLANDS, shoreAt } from './layout';
 export const PEAK = { x: 0, z: -17, reach: 138, floor: -7 } as const;
 /** The door at its foot: which way it faces, its height, the radius of the opening, and how far out it is set. */
 export const DOOR = { a: 1.43, y: -101, r: 25, out: 104 } as const;
-/** Lava that runs down the outside: its angle, how wide it is, and the height it starts at. */
-export const FLOWS: readonly (readonly [a: number, wide: number, top: number])[] = [
-  [1.4, 0.052, -8],
-  [1.74, 0.036, -8],
-  [-1.5, 0.05, -8],
-  [0.62, 0.03, 8],
-  [2.62, 0.034, 12],
-  [-2.55, 0.03, 0],
-  [-0.35, 0.032, 4],
+/** Lava that runs down the outside: its angle, how wide it is, the height it starts at, and for those that start on the level ground in the
+    two breaks, how far out. Something stands at the start of each for it to come out of (springs.ts). */
+export const FLOWS: readonly (readonly [a: number, wide: number, top: number, from: number])[] = [
+  [1.4, 0.052, -4, 84],
+  [1.74, 0.036, -4, 84],
+  [-1.5, 0.05, -4, 86],
+  [0.62, 0.03, 8, 0],
+  [2.62, 0.034, 12, 0],
+  [-2.55, 0.03, 0, 0],
+  [-0.35, 0.032, 4, 0],
 ];
 /** Radius by height. */
 const OUTLINE: readonly (readonly [y: number, r: number])[] = [
@@ -270,7 +271,7 @@ export class Peak {
     let open = Math.max(d - this.read(this.outer, HIGH, a, k), y - crest);
     if (y > PEAK.floor) open = Math.max(open, d < 56 ? 99 : Math.min(this.read(this.inner, HIGH, a, k) - d, y - PEAK.floor + 3));
     // behind the front break the rock lies higher than the rim, so there it is the height over it that counts
-    if (y > -9 && d > 56 && front(a) && d < this.read(this.inner, HIGH, a, HIGH)) open = Math.min(open, y - this.read(this.over, FAR, a, (d - NEAR) / OUT));
+    if (y > -9 && y < 2 && d > 56 && front(a) && d < this.read(this.inner, HIGH, a, HIGH)) open = Math.min(open, y - this.read(this.over, FAR, a, (d - NEAR) / OUT));
     if (open < 2) open = Math.max(open, this.void(x, y, z));
     // the stones round the door stand out from the rock
     if (y < DOOR.y + DOOR.r + 9 && dz > 60 && Math.abs(dx) < 50) {
