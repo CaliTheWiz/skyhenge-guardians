@@ -302,7 +302,7 @@ function scarab(mats: HullMaterials): Hull {
     hold = j;
   }
 
-  // Both rhythms are counted up a frame at a time, never the clock times a rate that changes (see Traps in AGENTS.md).
+  // Both rhythms are counted up a frame at a time, never the clock times a rate that changes (see docs/traps.md).
   let row = 0,
     spin = 0;
   return y.done([0.62, 0.08, -2.5], m => {

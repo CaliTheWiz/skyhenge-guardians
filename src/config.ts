@@ -388,7 +388,7 @@ export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Voi
 export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 
 /** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
-    players read; comments and identifiers keep the names the ships were built under (see Names in AGENTS.md). */
+    players read; comments and identifiers keep the names the ships were built under (see docs/names.md). */
 export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
   interceptor: {
     name: 'Arrow',
