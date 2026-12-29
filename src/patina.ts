@@ -13,7 +13,9 @@ import * as THREE from 'three';
 import { CFG } from './config';
 import { ECL, SURFACE, lensFade, surfaceTexture } from './textures';
 import { ISLANDS } from './layout';
+import { GL_GRAIN, grain } from './grain';
 import type { IsleMap } from './bake';
+import type { Grain } from './grain';
 import type { ShaderPatch, SurfaceKind } from './types';
 
 /** The carved stone the ruins are cut from, palest first, and the dark stone of the sky spires. */
@@ -34,6 +36,8 @@ export interface PatinaSpec {
   tone?: [number, number];
   /** For open ground: baked light and grime only, in a shorter shader. The mesh needs no aLook or aEdge. */
   bare?: boolean;
+  /** For open ground: which picture of ground or rock is laid on it from three sides, how many metres that spans, and how deep it cuts. */
+  grain?: { of: Grain; span: number; deep: number };
 }
 
 /** Dark carved obsidian, for enemies and the Warden: grime in the hollows, and gold where the edges have rubbed through. */
@@ -187,11 +191,23 @@ const FRAG_PARS = /* glsl */ `
 const FRAG_COLOUR = /* glsl */ `
   #include <color_fragment>
   vec3 patLook = clamp(vLook, 0., 1.); // along the rim of a facet seen edge on it can come in far outside its range
-  float patH = texture2D(bumpMap, vBumpMapUv).r;
-  diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH);
   vec3 patN = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
   #ifdef DOUBLE_SIDED
     patN *= gl_FrontFacing ? 1. : -1.;
+  #endif
+  #ifdef PAT_GRAIN
+    // the same picture at two sizes that never line up, so that no one can see it repeat: near by the small one counts, far off the big one
+    vec3 patLean = vec3(0.), patFlat = patN;
+    float patFar = length(vViewPosition), patFade = smoothstep(260., 40., patFar);
+    vec2 patBig = grainAt(vPatW.zyx + 31., patN.zyx, uGrainAt.x * .23, patLean, uGrainAt.y * .9);
+    patLean = patLean.zyx;
+    vec2 patFine = grainAt(vPatW, patN, uGrainAt.x, patLean, uGrainAt.y * patFade);
+    float patH = clamp(mix(patBig.x, patFine.x, .3 + .35 * patFade), 0., 1.), patEdge = (patFine.y - .5) * (.45 + .55 * patFade) + (patBig.y - .5) * .8;
+    patN = normalize(patN - patLean + patN * dot(patLean, patN));
+    diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH) * (1. + clamp(patEdge, -.62, .5) * (patEdge < 0. ? 1.35 : .9));
+  #else
+    float patH = texture2D(bumpMap, vBumpMapUv).r;
+    diffuseColor.rgb *= mix(uPatSurf.x, uPatSurf.y, patH);
   #endif
   // --- baked light: this island's map, where there is one under this point ---
   vec2 patUv = clamp(vPatAt.xy, 0., 1.);
@@ -248,6 +264,7 @@ const FRAG_NORMAL = /* glsl */ `
   #include <normal_fragment_maps>
   normal = normalize(mix(normal, patPlain, patGold * uPatGild * .9));
 `;
+const FRAG_GRAIN = 'normal = normalize((viewMatrix * vec4(patN, 0.)).xyz);\n';
 const FRAG_ROUGH = /* glsl */ `
   #include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, .40 + patH * .2 - uPatGild * .16, patGold);
@@ -287,7 +304,11 @@ const FRAG_LIGHT = /* glsl */ `
   #ifdef PAT_BARE
     // rock standing in the lava is hot itself: its cracks glow, brightest at the foot
     float patHot = patDeep * (1. - smoothstep(0., 11., vPatW.y - ${CFG.lavaY.toFixed(1)}));
-    totalEmissiveRadiance += vec3(1.15, .17, .015) * patHot * patHot * (.25 + .75 * smoothstep(.62, .34, patH));
+    #ifdef PAT_GRAIN
+      totalEmissiveRadiance += vec3(1.5, .24, .02) * patHot * patHot * patHot * (.05 + 1.6 * smoothstep(-.02, -.34, patEdge));
+    #else
+      totalEmissiveRadiance += vec3(1.15, .17, .015) * patHot * patHot * (.25 + .75 * smoothstep(.62, .34, patH));
+    #endif
   #endif
   reflectedLight.indirectDiffuse += patLight * BRDF_Lambert(material.diffuseContribution);
   reflectedLight.indirectSpecular += patLight * RECIPROCAL_PI * material.specularColorBlended * (.35 + .65 * material.roughness);
@@ -303,7 +324,8 @@ export function patinaMaterial(
   key = '',
 ) {
   const s = SURFACE[kind],
-    t = surfaceTexture(kind),
+    G = spec.grain,
+    t = G ? null : surfaceTexture(kind),
     m = new THREE.MeshStandardMaterial({
       roughness: 1,
       metalness: s.metalness,
@@ -318,25 +340,27 @@ export function patinaMaterial(
       uPatMix: { value: new THREE.Vector4(spec.moss ?? 0, spec.dirt ?? 1, spec.under ?? 0, spec.chip ?? 0) },
       uPatGild: { value: spec.gild ?? 0 },
       uPatGlow: { value: new THREE.Color(0, 0, 0) },
+      ...(G && { uGrain: { value: grain(G.of) }, uGrainAt: { value: new THREE.Vector2(1 / G.span, G.deep) } }),
     };
   m.userData.patina = own;
   m.userData.holds = !patch || patch === lensFade; // no patch, so nothing moves its corners
   m.onBeforeCompile = (sh: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(sh.uniforms, PATINA, own, { uPatEcl: ECL });
-    const bare = spec.bare ? '#define PAT_BARE\n' : '';
+    const bare = (spec.bare ? '#define PAT_BARE\n' : '') + (G ? '#define PAT_GRAIN\n' : '');
     sh.vertexShader = bare + VERT_PARS + sh.vertexShader.replace('#include <project_vertex>', VERT);
     sh.fragmentShader =
       bare +
       FRAG_PARS +
+      (G ? GL_GRAIN + 'uniform vec2 uGrainAt;\n' : '') +
       sh.fragmentShader
         .replace('#include <color_fragment>', FRAG_COLOUR)
         .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
         .replace('#include <metalnessmap_fragment>', FRAG_METAL)
-        .replace('#include <normal_fragment_maps>', bare ? '#include <normal_fragment_maps>' : FRAG_NORMAL)
+        .replace('#include <normal_fragment_maps>', G ? FRAG_GRAIN : bare ? '#include <normal_fragment_maps>' : FRAG_NORMAL)
         .replace('#include <aomap_fragment>', FRAG_LIGHT);
     if (patch) patch(sh);
   };
-  m.customProgramCacheKey = () => `patina-${key}${spec.bare ? '-bare' : ''}`;
+  m.customProgramCacheKey = () => `patina-${key}${spec.bare ? '-bare' : ''}${G ? '-grain' : ''}`;
   return m;
 }
 /** The colour a patina material's own glowing parts throw on it (aLook.z says where). */

@@ -43,6 +43,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/effects.md](docs/effects.md) | any shot, bomb, trail, pickup, ring or sound |
 | [docs/music.md](docs/music.md) | a tune, an instrument, or which tune plays where |
 | [docs/graphics.md](docs/graphics.md) | lighting, materials, shaders, what a phone can draw |
+| [docs/ground.md](docs/ground.md) | rock, sand, grass, trees, water, lava, clouds or tornadoes: how they are made and what they may not move |
 | [docs/screens.md](docs/screens.md) | menus, gauges, messages, lettering, the ghost |
 | [docs/names.md](docs/names.md) | a name in the code you do not recognise, or renaming anything |
 | [docs/traps.md](docs/traps.md) | shaders, materials, saves, loading, or a bug that makes no sense |
