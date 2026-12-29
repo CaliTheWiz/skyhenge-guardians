@@ -191,9 +191,9 @@ export class Wastes {
       });
     }
   }
-  /** Banners on both sides of the way to the line. */
+  /** Banners on both sides of the way to the line. They begin where the sand does, past the last of the green round the pools. */
   private avenue() {
-    for (let s = -420, n = 0; s < 0; s += 60, n++) {
+    for (let s = -180, n = 4; s < 0; s += 60, n++) {
       const c = { ...this.g.at(s) },
         wide = Math.min(c.w * 0.72, 62);
       this.st.own(this.g.main, s + 0.4, (b, at) => {

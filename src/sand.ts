@@ -551,7 +551,6 @@ export class Sandhenge {
     this.was = g.s;
     this.near = '';
     if (game.phase !== 'PLAYING') return;
-    if (this.since > 1.2 && this.since - dt <= 1.2) game.hud.toast('Sandhenge is free. *Fly where you like*');
     // the rings along the course are there again for the next time round
     for (const d of this.darts) if (d.been && d.d.lane === g.lane && Math.abs(d.d.s - g.along) > 60 && (d.o.t < 0 || d.o.t > 6)) {
       d.been = false;
