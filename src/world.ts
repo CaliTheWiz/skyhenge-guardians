@@ -682,7 +682,7 @@ export class WorldBuilder {
     // the clouds are open inside the volcano and over the other vents, and nowhere else
     this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, DRAFT.r + 6.5), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
     this.wellR = this.wells.map(w => w.z);
-    this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Warden falls through
+    this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Void Titan falls through
     this.sky();
     this.lights();
     this.planRings();
@@ -3621,8 +3621,8 @@ export class Ribbon {
 }
 
 const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
-/** The three cannons that fire bolts each fire a different thing: the Kestrel a long bolt, the Scarab lumps of shot that
-    tumble and shed embers, the Dragonfly flat barbed darts. A new cannon gets a new shape here. */
+/** The three cannons that fire bolts each fire a different thing: the Arrow a long bolt, the Hammer lumps of shot that
+    tumble and shed embers, the Spark flat barbed darts. A new cannon gets a new shape here. */
 type Gun = ChassisConfig['gun'];
 const BOLT_SHAPES: Partial<Record<Gun, () => THREE.BufferGeometry>> = {
   pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
@@ -3712,8 +3712,8 @@ export class BoltPool {
   clear() {
     this.pool.clear();
   }
-  /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Kestrel's, a flame behind the
-      Scarab's shot that cools as it goes, a crooked little spark behind the Dragonfly's darts. */
+  /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Arrow's, a flame behind the
+      Hammer's shot that cools as it goes, a crooked little spark behind the Spark's darts. */
   trails(r: Ribbons, ahead: number) {
     for (let at = 0; at < this.pool.items.length; at++) {
       const b = this.pool.items[at];

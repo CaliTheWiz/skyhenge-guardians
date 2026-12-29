@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / salvo.ts
    What the three bombs that strike at once are drawn with: ribbons of light, tongues of fire and a molten rock.
-     Kestrel    eight seekers, each drawing a ribbon behind it, that burst forward in a cone of splinters
-     Scarab     a cracked, burning rock that goes up in fire, which cools to smoke, and throws out lumps of lava
-     Dragonfly  forked lightning, in flight, out of the sky and from enemy to enemy
-   and what the guns draw with the same ribbons: the Manta's ray, the Orrery's sunbeam, and what follows each bolt.
+     Arrow   eight seekers, each drawing a ribbon behind it, that burst forward in a cone of splinters
+     Hammer  a cracked, burning rock that goes up in fire, which cools to smoke, and throws out lumps of lava
+     Spark   forked lightning, in flight, out of the sky and from enemy to enemy
+   and what the guns draw with the same ribbons: the Shadow's ray, the Halo's sunbeam, and what follows each bolt.
    When each of them happens is in ordnance.ts and GameManager. The two bombs that hang in the air are in heavens.ts.
 
    Every line on screen is one draw, and so is every tongue of fire. Both are laid over the picture so that they darken
@@ -265,7 +265,7 @@ export class Fire {
   }
 }
 
-/** The Scarab's bomb: a craggy lump split by glowing cracks, white-hot on the side that is flying into the wind. */
+/** The Hammer's bomb: a craggy lump split by glowing cracks, white-hot on the side that is flying into the wind. */
 export class Meteor {
   private static geo: THREE.BufferGeometry | null = null;
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -356,7 +356,7 @@ interface Arc {
   sky: boolean;
   next: number;
 }
-/** A lump of lava thrown out by the Scarab's bomb. Its path is worked out from where it began, so its trail needs no memory. */
+/** A lump of lava thrown out by the Hammer's bomb. Its path is worked out from where it began, so its trail needs no memory. */
 interface Lump {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -364,7 +364,7 @@ interface Lump {
   dur: number;
   floor: number;
 }
-/** The Manta's ray, from the shot until its last threads are gone. */
+/** The Shadow's ray, from the shot until its last threads are gone. */
 interface Ray {
   readonly from: THREE.Vector3;
   readonly to: THREE.Vector3;
@@ -407,7 +407,7 @@ export class Salvo {
   private rays: Ray[] = [];
   private cuts: Cut[] = [];
   private t = 0;
-  /** The Orrery's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
+  /** The Halo's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
   readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0, forks: Array.from({ length: 3 }, () => new THREE.Vector3()), forked: 0 };
   /** Draws lines that live elsewhere: what follows the cannons' bolts. */
   also: (r: Ribbons) => void = () => {};
@@ -515,13 +515,13 @@ export class Salvo {
     this.crackle(to, 2.6, 5, 0.4, false);
   }
 
-  /** Short arcs straight out of a point, for the Dragonfly's darts going off all at once. */
+  /** Short arcs straight out of a point, for the Spark's darts going off all at once. */
   shed(p: THREE.Vector3, r: number, count: number) {
     for (let i = 0; i < count; i++) this.arc(p, ball(_a).multiplyScalar(r * rand(0.7, 1.2)).add(p), 8, 0.4, rand(0.16, 0.28), 0.2);
   }
 
   /* the two guns that fire a line */
-  /** The Manta's ray. `k` is how far it was charged. */
+  /** The Shadow's ray. `k` is how far it was charged. */
   ray(from: THREE.Vector3, to: THREE.Vector3, k: number) {
     this.rays.push({ from: from.clone(), to: to.clone(), k, t: 0 });
   }
@@ -613,7 +613,7 @@ export class Salvo {
   }
 
   /* lava */
-  /** The Scarab's bomb going up: a ball of fire that rolls outward and cools to smoke, and lumps of lava on long arcs. The
+  /** The Hammer's bomb going up: a ball of fire that rolls outward and cools to smoke, and lumps of lava on long arcs. The
       `lesser` ones that follow a big one are a few flames and a fountain of lava, without the dust. */
   erupt(p: THREE.Vector3, floor: number, R: number, lesser = false) {
     const lumps = lesser ? 5 : 11;

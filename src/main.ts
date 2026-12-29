@@ -50,8 +50,8 @@ import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
-import { Gatekeeper } from './keeper';
-import type { SerpentMove } from './keeper';
+import { SkyDragon } from './keeper';
+import type { DragonMove } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
 import { FIRST, Progress, WAY, levelOf } from './progress';
@@ -62,7 +62,7 @@ import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { SkinLocker } from './skins';
 import { Turntable } from './turntable';
-import { AetherWarden } from './warden';
+import { VoidTitan } from './warden';
 import { BOMBS, BombBay, seamStep } from './ordnance';
 import { FoePack } from './foes';
 import type { BlackHole, LittleSun } from './heavens';
@@ -105,10 +105,10 @@ import type {
   SaveSlot,
   Stage,
   Crystal,
-  WardenNode,
+  TitanNode,
   Target,
   Waterfall,
-  WardenPhase,
+  TitanPhase,
   RigAxis,
   LevelId,
 } from './types';
@@ -246,7 +246,7 @@ export class CameraRig {
       P = this.eye,
       L = this.look,
       // the Needle darts about its station, and the lens stays nearer the station than the ship, so the darts show
-      // and the Orrery sinks and rises as it swings: the lens goes with nearly all of that, or its hull hides behind the gauges
+      // and the Halo sinks and rises as it swings: the lens goes with nearly all of that, or its hull hides behind the gauges
       p =
         k.st.trait === 'station'
           ? _station.copy(k.view).addScaledVector(k.lead, -FLIGHT.seen)
@@ -260,7 +260,7 @@ export class CameraRig {
     this.ease(s.roll, k.roll * C.rollShare, C.rollW);
     this.ease(s.lag, clamp(k.accel * C.lag, C.lagMin, C.lagMax), C.lagW); // boost lag: thrust stretches the arm, braking squeezes it
     this.ease(s.arm, C.arm + k.boostVis * C.armBoost + k.driftVis * C.armDrift, C.armW);
-    const slip = k.st.trait === 'glide' ? FLIGHT.slip : k.st.trait === 'flywheel' ? FLIGHT.sweep : 1; // the Manta's long slides show, and the Orrery's swings
+    const slip = k.st.trait === 'glide' ? FLIGHT.slip : k.st.trait === 'flywheel' ? FLIGHT.sweep : 1; // the Shadow's long slides show, and the Halo's swings
     this.ease(s.lead, clamp(k.side * C.sway * slip, -C.swayMax * slip, C.swayMax * slip), C.swayW); // the skiff leads a strafe or climb and the lens catches up
     this.ease(s.y, clamp(k.rise * C.sway, -C.swayMax * 0.7, C.swayMax * 0.7), C.swayW);
     this.ease(s.dip, smooth(C.dipFrom, C.dipTo, speed) * low * C.dip, C.dipW); // ground rush: fast and low pulls the lens toward the deck
@@ -402,8 +402,8 @@ const _far = new THREE.Vector3(),
   _dir = new THREE.Vector3();
 const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turret' || c.kind === 'brute';
 /** What has to be broken to win, as opposed to what is only in the way. */
-/** The Warden's phases in order, for the line under its health bar. */
-const WARDEN_STEPS: readonly WardenPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
+/** The Void Titan's phases in order, for the line under its health bar. */
+const TITAN_STEPS: readonly TitanPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
 const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox' || c.kind === 'sand';
 /** It gets about, so it is shot at where it will be. */
 const runs = (c: Target): c is Foe | FoxMark | SandMark => isFoe(c) || c.kind === 'fox' || c.kind === 'sand';
@@ -431,8 +431,8 @@ const showFail = (text: string) => {
   e.classList.add('on');
 };
 type Hud = ReturnType<GameManager['makeHud']>;
-/** What to do about each thing the Gatekeeper does, said once, the first time it does it. */
-const SERPENT_TIPS: Partial<Record<SerpentMove, string>> = {
+/** What to do about each thing the Sky Dragon does, said once, the first time it does it. */
+const DRAGON_TIPS: Partial<Record<DragonMove, string>> = {
   breath: 'Fire breath. *Fly sideways* out of it',
   scythe: 'Fire from side to side. *Fly over or under* it',
   leap: 'It is racing at you under the lava. *Get out of its way*',
@@ -465,7 +465,7 @@ export class GameManager {
   hazards: Hazards;
   drones: SentinelSquad;
   targets: Target[];
-  warden: AetherWarden;
+  warden: VoidTitan;
   best = new BestRun();
   ghost: Ghost;
   taught = false;
@@ -492,7 +492,7 @@ export class GameManager {
   freedAt = 0;
   bay: BombBay;
   foes: FoePack;
-  keeper: Gatekeeper;
+  keeper: SkyDragon;
   stage: Stage = 'canyon';
   /** Set at every crystal, at each boss and when the clouds open: losing or leaving after that lets you carry on from there. */
   checkpoint: RunSave | null = null;
@@ -522,7 +522,7 @@ export class GameManager {
   private windTold = false;
   private stuckTold = false;
   private ventTold = false;
-  private readonly tipsTold = new Set<SerpentMove>();
+  private readonly tipsTold = new Set<DragonMove>();
   haze = 0;
   /** The sunbeam's heat, and what it is on. */
   heat = 0;
@@ -781,9 +781,9 @@ export class GameManager {
         }
       }
     };
-    this.keeper = new Gatekeeper(this.scene, this.world, this.fx, this.audio, this.drones);
+    this.keeper = new SkyDragon(this.scene, this.world, this.fx, this.audio, this.drones);
     this.targets = [...this.crystals.list, ...this.drones.list, ...this.foes.list, ...this.keeper.targets];
-    this.warden = new AetherWarden(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
+    this.warden = new VoidTitan(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
     this.targets.push(...this.home.gongs);
@@ -1245,7 +1245,7 @@ export class GameManager {
             vec3 b=c;
             float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
             for(int i=0;i<${TOUCH_DEVICE ? 5 : 8};i++) b+=texture2D(tDiffuse,uv+uTurn*((float(i)+j)/${TOUCH_DEVICE ? 5 : 8}.-.5)).rgb;
-            vec2 q=(vUv-uKeep)*vec2(uAsp,1.); // uKeep is where the ship is on screen: wide wings and a sliding Manta stay sharp too
+            vec2 q=(vUv-uKeep)*vec2(uAsp,1.); // uKeep is where the ship is on screen: wide wings and a sliding Shadow stay sharp too
             c=mix(c,b/${TOUCH_DEVICE ? 6 : 9}.,smoothstep(2e-7,8e-6,turn)*(1.-exp(-dot(q,q)*5.)));
           }
           if(uSharp>.01){ // crisper detail: each point is pushed away from the average of its neighbours, a little
@@ -1316,7 +1316,7 @@ export class GameManager {
       s = this.rig.stage;
     s.x = (v.left + v.width / 2) / this.W;
     s.y = (v.top + v.height / 2) / this.H;
-    s.R = clamp(Math.max(6.6 / (unit * w * 0.8), 6.2 / (unit * h * 0.8)), 9.5, 27); // room for the tallest of them, the Orrery
+    s.R = clamp(Math.max(6.6 / (unit * w * 0.8), 6.2 / (unit * h * 0.8)), 9.5, 27); // room for the tallest of them, the Halo
     s.w = w / 2;
     s.h = h / 2;
     this.seatHint(s.x * this.W, v.bottom);
@@ -2612,19 +2612,19 @@ export class GameManager {
     this.world.plumes.update(dt, s.pos, s.vel, deep && !s.dead, t ? t.pos : this.keeper.active ? this.keeper.focus : null);
   }
   /** The first time it does each thing, say how to get out of the way. */
-  serpentTip(move: SerpentMove) {
+  dragonTip(move: DragonMove) {
     if (this.tipsTold.has(move)) return;
     this.tipsTold.add(move);
-    const tip = SERPENT_TIPS[move];
+    const tip = DRAGON_TIPS[move];
     if (tip) this.hud.toast(tip);
   }
   /** The first time it stops for breath, say so: this is when it is easiest to hurt. */
-  serpentWinded() {
+  dragonWinded() {
     if (!this.windTold) this.hud.toast('It is out of breath. *Strike now*');
     this.windTold = true;
   }
   /** The first time a leap leaves it stuck in the crust. */
-  serpentStuck() {
+  dragonStuck() {
     if (!this.stuckTold) this.hud.toast('It is stuck in the lava. *Strike now*');
     this.stuckTold = true;
   }
@@ -2748,8 +2748,8 @@ export class GameManager {
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
   }
-  /** The Warden moves the fight on: say where, and hand over some time for the trip. */
-  wardenTurn(phase: WardenPhase) {
+  /** The Void Titan moves the fight on: say where, and hand over some time for the trip. */
+  titanTurn(phase: TitanPhase) {
     if (phase === 'climb' || phase === 'dive' || phase === 'rise') {
       this.time += CFG.bossTurn;
       this.lastTick = 99;
@@ -2761,7 +2761,7 @@ export class GameManager {
       s.boost = s.st.cell;
       this.audio.roar(true);
     }
-    const say: Partial<Record<WardenPhase, string>> = {
+    const say: Partial<Record<TitanPhase, string>> = {
       anchors: 'Four anchors hold it here. *Follow the red tethers* and cut them',
       climb: 'It broke loose. *Chase it* round the sky',
       dive: 'It is falling into the canyon. *Follow it down*',
@@ -2780,7 +2780,7 @@ export class GameManager {
     this.addFlow(0.5, 'THE DRAGON STRIKES');
     this.coreHit(8);
   }
-  nodeDown(n: WardenNode) {
+  nodeDown(n: TitanNode) {
     this.burst(1);
     this.fx.shatter(n.pos.x, n.pos.y, n.pos.z, 0, 0, this.shotDir);
     this.audio.boom(n.pos.x, n.pos.z);
@@ -3138,7 +3138,7 @@ export class GameManager {
       else this.summon();
     } else this.mark();
   }
-  /** Every kill feeds the Kestrel's afterburner. */
+  /** Every kill feeds the Arrow's afterburner. */
   fuel() {
     const s = this.skiff;
     if (s.st.drive === 'afterburner') s.boost = Math.min(s.st.cell, s.boost + s.st.cell * CFG.killFuel);
@@ -3410,7 +3410,7 @@ export class GameManager {
       this.audio.zap();
     }
   }
-  /** The Scarab's ram plate swallows anything travelling at it from the front. */
+  /** The Hammer's ram plate swallows anything travelling at it from the front. */
   plated(v: THREE.Vector3) {
     const s = this.skiff;
     if (!s.plated || v.dot(this.rig.aim) > (0.35 * (s.plateBig - 1) - 0.15) * v.length()) return false;
@@ -3436,7 +3436,7 @@ export class GameManager {
     s.damage(16, d.x, d.z);
     this.rig.shake(0.5);
   }
-  /** The Scarab's Space move. The skiff's own parry throws the shots back; this is the shove. */
+  /** The Hammer's Space move. The skiff's own parry throws the shots back; this is the shove. */
   bulwark() {
     const p = this.skiff.pos,
       R = this.skiff.st.parry;
@@ -3568,7 +3568,7 @@ export class GameManager {
     this.audio.slung();
     this.fx.flash(o.p.x, o.p.y, o.p.z, 4, 0.12, 1, 3, 2.4);
   }
-  /** The Orrery's Space move. Where the Manta's blink draws a straight line, this lights the path it really flew, and
+  /** The Halo's Space move. Where the Shadow's blink draws a straight line, this lights the path it really flew, and
       lands on a clock face: flat rings, one inside the next. */
   rewound(path: Float32Array, n: number) {
     const { lure, pos } = this.skiff,
@@ -3735,7 +3735,7 @@ export class GameManager {
           this.missT = 0.35;
           this.addFlow(0.5, '+NEAR MISS');
           this.earn(50);
-          this.audio.whoosh(0.35); // not the Kestrel's roll: that sound is its Space move's alone
+          this.audio.whoosh(0.35); // not the Arrow's roll: that sound is its Space move's alone
         }
         c.nm = 0;
       }
@@ -3893,7 +3893,7 @@ export class GameManager {
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
     else this.audio.pew(1);
   }
-  /** The Orrery's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
+  /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
     const s = this.skiff,
       b = this.bay.salvo.beam;
@@ -4059,7 +4059,7 @@ export class GameManager {
       if (broke > 1) this.hud.call(`${broke} IN ONE CUT`, 'hot');
     });
   }
-  /** The Dragonfly's darts stay in; the fifth sets off all of them. */
+  /** The Spark's darts stay in; the fifth sets off all of them. */
   sting(c: Target, x: number, y: number, z: number) {
     if (!c.alive) return;
     const n = (this.stings.get(c) ?? 0) + 1;
@@ -4133,7 +4133,7 @@ export class GameManager {
       this.fx.flash(c.pos.x, c.pos.y, c.pos.z, 4, 0.1, 1.2, 3.2, 0.6);
     }
   }
-  /** The Manta's lance: hold to charge, let go to fire. Held at full charge it goes off by itself, so auto fire works too. */
+  /** The Shadow's lance: hold to charge, let go to fire. Held at full charge it goes off by itself, so auto fire works too. */
   charge(dt: number) {
     const s = this.skiff,
       full = this.up('quick') * (this.over ? 0.65 : 1);
@@ -4430,7 +4430,7 @@ export class GameManager {
     for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < R) this.chip(h, 99);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && o.p.distanceTo(p) < R) this.drones.fizz(o);
   }
-  /** The Kestrel's bomb opens into seekers, each after a different target where there are enough to go round. */
+  /** The Arrow's bomb opens into seekers, each after a different target where there are enough to go round. */
   scatterSwarm(b: Bomb) {
     const dir = b.v.clone().normalize(),
       side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(),
@@ -4512,7 +4512,7 @@ export class GameManager {
     for (const b of this.bay.barrels) if (b.alive && b.p.distanceTo(p) < 5) this.bay.light(b, 0.05);
     for (const h of this.bay.shells) if (h.hp > 0 && h.p.distanceTo(p) < 6) this.chip(h, 3);
   }
-  /** The Manta's singularity: hauls in every enemy and shot around it, then collapses. */
+  /** The Shadow's singularity: hauls in every enemy and shot around it, then collapses. */
   drag(b: Bomb, dt: number) {
     b.well -= dt;
     b.age += dt;
@@ -4556,7 +4556,7 @@ export class GameManager {
     );
     if (b.well <= 0) this.explode(b);
   }
-  /** The Orrery's little sun: burns everything close to it until it goes out with a bang. */
+  /** The Halo's little sun: burns everything close to it until it goes out with a bang. */
   shine(b: Bomb, dt: number) {
     const R = 21 * wider(b.n),
       p = b.p,
@@ -4599,7 +4599,7 @@ export class GameManager {
     }
     if (b.well <= 0) this.explode(b);
   }
-  /** The Dragonfly's storm: from where it lands to the nearest enemy, then the nearest to that, and so on. */
+  /** The Spark's storm: from where it lands to the nearest enemy, then the nearest to that, and so on. */
   chain(from: THREE.Vector3, charges: number) {
     const done = new Set<Target>(),
       at = from.clone();
@@ -4650,7 +4650,7 @@ export class GameManager {
       this.hitstop = CFG.hitstop;
     });
   }
-  /** Everything inside a blast is hit at once: shields go, crystals and enemies break, barrels catch, and the Warden feels it. */
+  /** Everything inside a blast is hit at once: shields go, crystals and enemies break, barrels catch, and the Void Titan feels it. */
   detonate(p: THREE.Vector3, push: THREE.Vector3, R: number, core: number, coreDamage: number, n = 0) {
     const near = p.distanceTo(this.skiff.pos);
     this.wave(p, 1.3 + n * 0.12);
@@ -5080,7 +5080,7 @@ export class GameManager {
         if (this.audio.ctx) this.audio.tone('triangle', t <= 3 ? 1174 : 880, t <= 3 ? 1174 : 880, 0.12, 0.12);
       }
     }
-    // the Orrery's boost: everything but the skiff and its own shots runs slow
+    // the Halo's boost: everything but the skiff and its own shots runs slow
     this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : 1, 9, dt);
     const h = STEP,
       them = dt * this.tempo;
@@ -5110,7 +5110,7 @@ export class GameManager {
       if (s.dead) break;
     }
     if (s.veer) {
-      // the Kestrel banked: the view goes round with the ship
+      // the Arrow banked: the view goes round with the ship
       this.inp.yaw = wrapAngle(this.inp.yaw + s.veer);
       if (playing) this.rig.yaw = this.helm.plane ? wrapAngle(this.rig.yaw + s.veer) : this.inp.yaw;
       s.veer = 0;
@@ -5673,7 +5673,7 @@ export class GameManager {
         set('h', Math.round((s.hull / s.st.hull) * 100));
         const w = self.warden,
           keeper = self.keeper;
-        const at = WARDEN_STEPS.indexOf(w.phase);
+        const at = TITAN_STEPS.indexOf(w.phase);
         set('hs', self.stage === 'home' ? self.homeSign() : (self.land?.sign() ?? ''));
         set(
           'gl',

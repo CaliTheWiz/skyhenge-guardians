@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / heavens.ts
-   The two bombs that hang in the air, as things to look at: the Orrery's little sun and the Manta's black hole.
+   The two bombs that hang in the air, as things to look at: the Halo's little sun and the Shadow's black hole.
    What they do to the world is in GameManager, and when they fly, hang and burst is in ordnance.ts.
 
    Both are a handful of small meshes and three short shaders. Nothing here reads a depth or motion buffer: the bending
