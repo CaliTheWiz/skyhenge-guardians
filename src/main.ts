@@ -148,6 +148,8 @@ export class CameraRig {
   look: THREE.Vector3;
   /** How far the Dragon's body has pushed the lens aside. */
   readonly shove = new THREE.Vector3();
+  /** How much of its arm the camera had last frame, 1 being all of it. */
+  private drawn = 1;
   trauma: number;
   kick: number;
   clock: number;
@@ -269,12 +271,21 @@ export class CameraRig {
       cp = Math.cos(this.pitch);
     // the arm shortens rather than let the lens sink into rock
     const W = g.world;
+    const desert = !!g.sand?.on;
     let reach = 1;
-    for (; reach > 0.3; reach -= 0.1) {
+    for (; reach > 0.3; reach -= desert ? 0.04 : 0.1) {
       const a = arm * reach;
       P.set(p.x - F.x * a + S * F.y * up - Z * s.lead.x, p.y - F.y * a + cp * up, p.z - F.z * a + Z * F.y * up + S * s.lead.x);
-      if (!W.solid(P.x, P.y - 0.6, P.z) && P.y < W.roof(P.x, P.z, p.y) - 0.7) break;
+      // over a dune the lens is lifted, further down, and need not come closer as well
+      if (!W.solid(P.x, Math.max(P.y - 0.6, desert ? W.ground(P.x, P.z, p.y) + 0.9 : -1e9), P.z) && P.y < W.roof(P.x, P.z, p.y) - 0.7) break;
     }
+    // past a rock it goes back out slowly: it comes by many of them there, and would jump at each
+    if (desert && !this.snap) {
+      const to = clamp(reach, this.drawn - 4 * sdt, this.drawn + 0.9 * sdt);
+      P.addScaledVector(F, arm * (reach - to));
+      reach = to;
+    }
+    this.drawn = reach;
     const floor = W.ground(P.x, P.z, p.y) + 1.5;
     if (P.y < floor) P.y = floor;
     // and stays outside the Dragon: moved over quickly, but never in one jump
@@ -4210,6 +4221,7 @@ export class GameManager {
     const at = _from,
       wide = this.up('cuts');
     this.cuts.cut(from, at, r, this.camera.position);
+    if (this.sand?.on) this.sand.secrets.hear(at);
     this.fx.flash(at.x, at.y, at.z, 1.6 + r * 0.5, 0.07, 1.4, 1.2, 1.8);
     this.fx.flash(from.x, from.y, from.z, 1.1, 0.06, 1.3, 1.2, 1.7);
     for (const c of this.targets) {
@@ -4234,6 +4246,7 @@ export class GameManager {
     const up = new THREE.Vector3().crossVectors(aim, d).normalize();
     this.cuts.fox = this.skinOn === 'relic';
     const out = this.lock ? clamp(this.lock.pos.distanceTo(from), 30, 90) : 70;
+    if (this.sand?.on) this.sand.secrets.hear(_v2.copy(from).addScaledVector(aim, out), out);
     this.cuts.split(_v1.copy(from).addScaledVector(aim, out), d, aim, out * 1.9, out * 0.13 * wider(n));
     this.bay.later(0.12, () => {
       let broke = 0;

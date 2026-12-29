@@ -402,9 +402,27 @@ interface Mark {
   readonly z: number;
   readonly r: number;
   readonly s: number;
+  /** How high its banks are there and how far they reach out, or 0 where it isn't open. */
+  readonly h: number;
+  readonly run: number;
 }
 /** The squares of the sheet of desert under everything. */
 export const GRID = 28;
+/** Something round that stands on the ground and can't be flown through. */
+export interface Block {
+  readonly x: number;
+  readonly z: number;
+  readonly r: number;
+  readonly top: number;
+}
+/** How much of the way from the crest of a bank to the lie of the land it is there, 0 to 1, `d` metres past it. `slant` is how far the bank
+    reaches out for each metre it goes up. */
+export const crestward = (d: number, slant: number) => {
+  const steep = smooth(2.4, 1, slant);
+  return smooth(lerp(4, 50, steep), lerp(60, 150, steep), d);
+};
+const NONE: readonly Block[] = [];
+const ROOMY = 64; // the squares that rocks are sorted into
 const CELL = 128,
   OUT = 260, // how far past the banks of an open stretch a ship can go
   EVERY = 16, // how often that is worked out
@@ -483,7 +501,23 @@ export class Gorge {
       return (o.x - x) ** 2 + (o.z - z) ** 2 < (r + pad) ** 2;
     });
   }
-  readonly blocks: { readonly x: number; readonly z: number; readonly r: number; readonly top: number }[] = [];
+  readonly blocks: Block[] = [];
+  /** The same for what the desert is strewn with, by the square it stands in: there is far too much of it to go through every time. Shots and
+      the lens stop at these as well. */
+  private readonly rocks = new Map<number, Block[]>();
+  rock(q: Block) {
+    const far = q.r + HULL,
+      to = (v: number) => Math.floor(v / ROOMY);
+    for (let i = to(q.x - far); i <= to(q.x + far); i++)
+      for (let j = to(q.z - far); j <= to(q.z + far); j++) {
+        const k = (i + 500) * 1024 + j;
+        this.rocks.get(k)?.push(q) ?? this.rocks.set(k, [q]);
+      }
+  }
+  /** The rocks that a ship there could be touching. */
+  strewn(x: number, z: number): readonly Block[] {
+    return this.rocks.get((Math.floor(x / ROOMY) + 500) * 1024 + Math.floor(z / ROOMY)) ?? NONE;
+  }
   /** How far past the banks a ship can go, to the right and to the left, along the main line. */
   private readonly out: readonly [Float32Array, Float32Array];
   private readonly sheet = new Map<number, number>();
@@ -501,12 +535,12 @@ export class Gorge {
       d.y = c.y;
       d.z = c.z - Math.cos(c.yaw) * on;
       d.yaw = c.yaw;
-      this.under.push({ x: d.x, y: d.y + d.h, z: d.z, r: d.r + 46, s: this.long });
+      this.under.push({ x: d.x, y: d.y + d.h, z: d.z, r: d.r + 46, s: this.long, h: 0, run: 0 });
     }
     for (let s = this.main.s0; s <= this.long; s += 16) {
       const c = this.main.at(s);
-      if ((s < ROOF.s0 + 4 || s > ROOF.s1 - 10) && s < MOUTH.s0 + 4) this.rough.push({ x: c.x, y: c.y, z: c.z, r: c.w + c.run, s });
-      else this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 40, s });
+      if ((s < ROOF.s0 + 4 || s > ROOF.s1 - 10) && s < MOUTH.s0 + 4) this.rough.push({ x: c.x, y: c.y, z: c.z, r: c.w + c.run, s, h: c.run > c.h ? c.h : 0, run: c.run });
+      else this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 40, s, h: 0, run: 0 });
     }
     for (const q of this.rough) {
       const n = Math.ceil((q.r + WIDE) / CELL),
@@ -524,7 +558,7 @@ export class Gorge {
     for (const w of this.ways)
       for (let s = 40; s < w.long - 40; s += 12) {
         const c = w.at(s);
-        this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 34, s: -1 });
+        this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 34, s: -1, h: 0, run: 0 });
       }
     this.out = [this.reach(1), this.reach(-1)];
     this.main.barriers.push(
@@ -750,7 +784,13 @@ export class Gorge {
     const d = this.room(x, z),
       near = _near as Mark | null;
     let y = dune(x, z) + great(x, z) * smooth(40, WIDE, d);
-    if (near) y = lerp(Math.min(y, near.y) - 16, y, smooth(64, 165, d));
+    if (near?.h) {
+      // it goes on from the crest of the bank as the line's own ground does, a little under that. On the inside of a bend there is only this
+      const { h, run } = near,
+        u = 1 + d / run;
+      if (d > 0) y = lerp(h + near.y + 1.5, y, crestward(d, run / h)) - 2 * smooth(162, 140, d);
+      else y = near.y + h * smooth(0, 1, u) - lerp(15, 3, smooth(0.4, 1, u));
+    } else if (near) y = lerp(Math.min(y, near.y) - 16, y, smooth(64, 165, d));
     if (d > 60) for (const q of this.under) if ((q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r) y = Math.max(y, q.y + 16);
     return y;
   }
@@ -810,12 +850,13 @@ export class Gorge {
       q = this.corner(i + 1, j),
       w = this.corner(i, j + 1),
       sheet = u + v < 1 ? lerp(this.corner(i, j), q, u) + (w - this.corner(i, j)) * v : this.corner(i + 1, j + 1) + (w - this.corner(i + 1, j + 1)) * (1 - u) + (q - this.corner(i + 1, j + 1)) * (1 - v);
-    return Math.max(sheet - c.y, e < 170 ? lerp(c.h + 1.5, this.land(x, z) - c.y, smooth(4, 60, e)) : -99);
+    return Math.max(sheet - c.y, e < 170 ? lerp(c.h + 1.5 * smooth(0, 20, e), this.land(x, z) - c.y, crestward(e, c.run / c.h)) : -99);
   }
   /** Whether that sheet has to be left open there: in the line itself, and where a way under the ground comes out beside it. */
   holed(x: number, z: number) {
     const d = this.room(x, z);
-    return d < 0 || (d < 120 && this.under.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r));
+    const near = _near as Mark | null;
+    return d < (near?.h ? near.run * -0.45 : 0) || (d < 120 && this.under.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r));
   }
   /** Where the middle of the line is, every so often. */
   get middle(): readonly { readonly x: number; readonly z: number }[] {
@@ -914,6 +955,7 @@ export class Gorge {
     if (b < (L === this.main ? this.rise({ ...c }, s, a, x, z) : 0) || (c.run <= c.h && Math.abs(a) > L.wide(c, b))) return true;
     if ((L !== this.main || roofed(s)) && b > c.h) return true;
     for (const w of L.barriers) if (Math.abs(s - w.s) < w.deep / 2 && (c.run <= c.h || Math.abs(a) < c.w + c.run) && !w.holes.some(q => a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1)) return true;
+    if (L === this.main) for (const q of this.strewn(x, z)) if (y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r) return true;
     for (const p of L.pillars) if (b < p.tall && Math.abs(p.s - s) < p.r && (p.s - s) ** 2 + (p.a - a) ** 2 < p.r * p.r) return true;
     return false;
   }
@@ -1375,17 +1417,22 @@ export class Gorge {
         go = Math.min(go, 0);
       }
     }
-    if (main && this.barred && at > BAR - 4) {
-      at = BAR - 4;
-      go = Math.min(go, -12);
+    if (main && this.barred) {
+      // whoever goes round the ring meets a wind that gets stronger, and not a wall to bounce off
+      go -= smooth(START + 12, BAR - 14, at) * 170 * dt;
+      if (at > BAR - 4) {
+        at = BAR - 4;
+        go = Math.min(go, 0);
+      }
     }
     const o = L.at(at);
     p.set(o.x + Math.cos(o.yaw) * a, o.y + b, o.z - Math.sin(o.yaw) * a);
     v.set(-S * go + C * va, vb, -C * go - S * va);
     this.nave -= dt;
     if (main && at < -1000 && !k.phased) this.vault(p, v, dt);
+    let met = false;
     if (main && !k.phased)
-      for (const q of this.blocks) {
+      for (const q of [...this.strewn(p.x, p.z), ...this.blocks]) {
         const dx = p.x - q.x,
           dz = p.z - q.z,
           d2 = dx * dx + dz * dz,
@@ -1400,10 +1447,18 @@ export class Gorge {
           v.x -= (dx / d) * into;
           v.z -= (dz / d) * into;
         }
+        // between two of them there is nowhere to go, and a ship thrown from one to the other would shake
+        if (met && v.x * _met.x + v.z * _met.z < 0) v.x = v.z = 0;
+        met = true;
+        _met.set(dx / d, 0, dz / d);
       }
-    if (on && go > 8) {
-      const off = wrapAngle(L.at(at + 14).yaw - k.yaw);
-      if (Math.abs(off) < 1.7) k.veer += clamp(off * 2.4, -1.5, 1.5) * on * dt;
+    const back = main ? smooth(FIRST + 150, FIRST + 20, at) : 0,
+      out0 = main && this.last === LAST ? smooth(LAST - 150, LAST - 20, at) : 0;
+    if (Math.max(on, back, out0) && pace > 8) {
+      // the wind brings the nose round as well. Without that a ship headed straight out would be blown along the edge sideways
+      let off = wrapAngle(L.at(at + 14).yaw - k.yaw);
+      if (out0 > on || (!back && on && c.run > c.h && Math.abs(off) > 1.7)) off = wrapAngle(off + Math.PI);
+      k.veer += clamp(off * 2.4, -1.5, 1.5) * Math.max(on, back, out0) * dt;
     }
     // the view tips with the floor ahead
     const tip = Math.atan(L.at(at + 20).slope) * 0.6,
@@ -1595,6 +1650,7 @@ export class Gorge {
   }
 }
 let _near: Mark | null = null;
+const _met = new THREE.Vector3();
 const _h: { lane: Lane; s: number; a: number; b: number } = { lane: null as unknown as Lane, s: 0, a: 0, b: 0 };
 /** A number from 0 to 1 that is always the same for the same place. */
 export const lot = (s: number, k: number) => hash2(Math.round(s * 7) + k * 131, k * 17 + 5);

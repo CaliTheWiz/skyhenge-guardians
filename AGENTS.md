@@ -584,8 +584,19 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   `src/sand.ts` is the desert's ground, so the far end of the course has to stay on that side of it, or the ship drops into Skyhenge.
 - What stands out there keeps to the sand: a mesa's foot follows the dune (`src/wastes.ts`), and nothing is strewn where something else has
   been put by hand (`kept` and `taken` in `src/gorge.ts`).
-- **Behind the start, off the way, are two secrets**, and nothing points to them but what can be seen: smoke and a beam of light. A raider
-  sleeps in at his camp; wake him by coming close or shooting, and he is late for every race after that, a fifth racer who catches up and
+- **The ground is two shapes that have to agree.** Each line has its own floor, banks and a strip of desert past them, and one sheet lies
+  under everything (`bed` in `src/gorge.ts`). On the inside of a bend the strip is cut short, so the sheet has to carry on from the crest of
+  the bank at the same height (`crestward`); when it lay lower there, every bend had a cliff round it. What the ship is held over (`rise`)
+  has to follow both. `npm test -- sand` looks for ledges.
+- **What looks solid is solid** out there: mesas, pyramids and outcrops are `rock`s, sorted by square because there are so many, and shots and
+  the camera stop at them too. An outcrop never stands in the foot of a mesa, where a ship would be caught between the two. The camera
+  comes in and goes back out at a limited pace there, or it would jump at every rock it passes.
+- At the far edges the wind brings the nose round as well as holding the ship, and beside the starting ring it blows harder and harder. A
+  ship that is only stopped slides along the edge sideways, or shakes.
+- **Behind the start, off the way, are two secrets**, and nothing points to them but what can be seen: smoke over the one, and a ray of
+  sun on the other, whose mirror flashes for a second every few seconds while a ship flies toward it. An upright beam of light stood there first and read
+  as a marker, not as part of the desert, so whatever draws the eye here has to be something the place itself would do. A raider
+  sleeps in at his camp; wake him by coming close or shooting (`hear` is for shots that aren't bolts), and he is late for every race after that, a fifth racer who catches up and
   throws it away again. The hull of the first racer lies half in a dune, and flying through it turns the trail gold (`gild`). Both last
   until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
 - **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
