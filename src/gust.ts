@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / gust.ts
    The giant gusts over the desert. Between them the air is still and a ship goes where it is pointed. Then a bank of storm rolls down the
    course at you, as wide as the valley and boiling at the top, and you are in it: the air itself is full of sand that streams by, things
-   fade out a little way off, and everybody who races is slowed until it thins out again, a second or so later. A ship that rolls as it
+   fade out a little way off, sand breaks on your nose and streams off over the hull, and everybody who races is slowed until it thins out again, a second or so later. A ship that rolls as it
    goes in cuts through at full speed and comes out with its boost full. Where the desert ends, the same storm swallows a ship for a
    moment while it is turned round (gorge.ts says when). */
 import * as THREE from 'three';

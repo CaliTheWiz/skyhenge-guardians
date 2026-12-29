@@ -56,6 +56,7 @@
   is seen through that, the sky too. So what is near stays clear and what is far fades out. Sheets to fly through read as one wall after another, and a
   shell round the lens as a hole. Its streaks blow across the course, because sand that comes straight at you seems to pour out of one spot. Whatever is
   drawn in the desert without the common fog has to ask `stormAt` itself, as the tornadoes and the sun rings do. It never pushes a ship off its way.
+  What it does to the ship is seen on the ship: its sand breaks on the nose and streams off over the hull (`over` in `src/gust.ts`), the way the ship's own speed and the storm's add up.
   Rolling into it cuts through at full speed and fills the boost. The raiders lose as much at the same places wherever you are (`Raider.sand`), so it is
   the same race for everybody. `GUSTS` says where: open ground, as nobody can see far in there, and far enough apart that one is gone before the next is
   seen. Now and then one comes over while nobody races, so it has been met before it counts.

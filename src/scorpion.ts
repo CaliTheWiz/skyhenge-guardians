@@ -82,12 +82,12 @@ interface Coat {
 }
 const HELD = [0.62, 0.34, 2.1] as const, // the light in the cracks of its shell
   OWN = [0.1, 1.05, 0.9] as const;
-function coat(dull = 1): Coat {
+function coat(): Coat {
   const free = { value: 0 },
     flesh = voidMaterial(),
     stone = patinaMaterial(
       'obsidian',
-      { color: new THREE.Color(dull, dull, dull), metalness: 0.5, envMapIntensity: 1.7 * dull, side: THREE.DoubleSide },
+      { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide },
       REGAL,
       sh => {
         sh.uniforms.uFree = free;
