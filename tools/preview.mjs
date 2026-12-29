@@ -18,6 +18,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['keeper', 'The Sky Dragon'],
     ['islands', 'The sky islands'],
     ['warden', 'The Void Titan'],
+    ['fall', 'The Void Titan, nearly beaten'],
     ['sand', 'The desert race'],
     ['den', 'The Void Scorpion'],
     ['oasis', 'The freed desert'],
@@ -83,8 +84,22 @@ const after = () => {
         await g.fetch('sandhenge');
         g.go('sandhenge', at === 'oasis' ? { free: true } : { again: true, late: at === 'den' });
       } else {
-        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at };
+        const fall = at === 'fall';
+        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: fall ? 'warden' : at };
         g.start(at !== 'canyon');
+        const w = g.warden,
+          wait = fall && setInterval(() => {
+            if (g.stage !== 'warden') return clearInterval(wait);
+            if (w.phase !== 'anchors') return; // it is still on its way in
+            clearInterval(wait);
+            for (const n of w.nodes) {
+              n.up = n.alive = n.g.visible = n.tether.visible = false;
+              n.shield.hide();
+            }
+            w.shield.hide();
+            w.go('last', g);
+            w.core.hp *= 0.05;
+          }, 200);
       }
     });
 };
@@ -95,7 +110,7 @@ const swap = (a, b) => {
   html = html.replace(a, () => b);
 };
 html = html.replace(/<script type="module"[^>]*><\/script>/, '').replace(/<link rel="(manifest|icon|apple-touch-icon|modulepreload|prefetch|stylesheet)"[^>]*>/g, '');
-html = html.replace(/<title>.*?<\/title>/s, () => `<title>${title}</title>`);
+html = html.replace(/<title>.*?<\/title>/s, () => `<title>${title}</title><meta name="claude:search" content="A playable preview of Skyhenge Guardians, a 3D flying action game, with the changes that go live next. A list starts straight in any place: home, the lava canyon, the sky islands, the bosses, the desert race or the fox's wood. Plays with thumbs, mouse and keys, or a controller.">`);
 swap('<nav id="menu" aria-label="Main menu">', '<nav id="menu" aria-label="Main menu">' + list);
 swap('<button class="btn main" id="resume">Resume</button>', '<button class="btn main" id="resume">Resume</button>' + list);
 swap('</head>', `<style>${file('.css')}

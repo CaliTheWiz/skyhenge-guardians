@@ -17,9 +17,10 @@ export default async ({ browser, url }) => {
         ([secs, end, carry]) => {
           game.start(carry);
           for (let i = 0; i < secs * 60; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
+          window.took = game.elapsed; // the clock is put away with the run
           if (end === 'win') game.win();
           if (end === 'lose') game.lose('hull');
-          for (let i = 0; i < 900 && end && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+          for (let i = 0; i < 900 && end === 'lose' && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
         },
         [secs, end, carry],
       );
@@ -52,13 +53,17 @@ export default async ({ browser, url }) => {
     game.start();
     window.pilot = makePilot(game, 'keys');
     window.notes = [];
-    while (game.state !== 'SUMMARY' && game.elapsed < 900) {
+    let sec = 0;
+    const win = game.win;
+    game.win = () => ((sec = game.elapsed), win.call(game));
+    while (game.state !== 'SUMMARY' && game.stage !== 'home' && game.elapsed < 900) {
       if (game.flying) pilot(1 / 60);
       const live = game.flying;
       game.tick(1 / 60);
-      if (live) notes.push([game.elapsed, ...game.skiff.view.toArray(), ...game.skiff.root.quaternion.toArray()]);
+      if (live && game.stage !== 'home') notes.push([game.elapsed, ...game.skiff.view.toArray(), ...game.skiff.root.quaternion.toArray()]);
     }
-    return { won: game.warden.phase === 'dying', sec: game.elapsed, time: game.ghost.time, notes };
+    delete game.win;
+    return { won: game.stage === 'home', sec, time: game.ghost.time, notes };
   });
   check(flown.won && Math.abs(flown.time - flown.sec) < 0.01, `a whole run that is won becomes the ghost (${flown.sec.toFixed(1)} s)`);
   const size = (await saved())?.length ?? 0;
@@ -122,7 +127,7 @@ export default async ({ browser, url }) => {
   check((await saved()) === old, 'a slower win does not replace it');
   await page.evaluate(() => (game.ghost.best.time = 9));
   await dash(8, 'win');
-  const quick = await page.evaluate(() => [game.elapsed, game.ghost.time]);
+  const quick = await page.evaluate(() => [took, game.ghost.time]);
   check((await saved()) !== old && Math.abs(quick[0] - quick[1]) < 0.01, 'a faster one does ' + quick);
   await dash(1);
   await page.evaluate(() => game.toTitle());
@@ -130,7 +135,7 @@ export default async ({ browser, url }) => {
   await page.evaluate(() => (document.getElementById('ghost').click(), game.start()));
   check(!(await seen()), 'switched off, it does not fly');
   await dash(7, 'win');
-  const quiet = await page.evaluate(() => [game.elapsed, game.ghost.time]);
+  const quiet = await page.evaluate(() => [took, game.ghost.time]);
   check(quiet[1] < quick[1] && Math.abs(quiet[0] - quiet[1]) < 0.01, 'but a win still counts while it is off ' + quiet);
   const left = await page.evaluate(() => {
     const count = () => {

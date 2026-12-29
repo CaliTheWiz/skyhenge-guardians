@@ -336,7 +336,7 @@ export class Portals {
   private readonly book: VistaBook;
   private readonly sheets: Sheet[] = [];
   private readonly panes: PropBatch;
-  private readonly motes: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private readonly air: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private asked = false;
   private readonly wanted = new Set<Sheet>();
   constructor(
@@ -360,10 +360,10 @@ export class Portals {
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
     g.setAttribute('aRing', new THREE.InstancedBufferAttribute(ring, 1));
     g.instanceCount = ring.length;
-    this.motes = new THREE.Mesh(g, moteMaterial(many));
-    this.motes.frustumCulled = false;
-    this.motes.renderOrder = 4;
-    root.add(this.motes);
+    this.air = new THREE.Mesh(g, moteMaterial(many));
+    this.air.frustumCulled = false;
+    this.air.renderOrder = 4;
+    root.add(this.air);
   }
   /** All the views, a page each. */
   get page() {
@@ -382,10 +382,21 @@ export class Portals {
     this.sheets.push(s);
     return s;
   }
+  /** What blows about round the rings, or none of it. */
+  motes(on: boolean) {
+    this.air.visible = on;
+  }
+  /** Puts every sheet as it stands, shut or open, with no way from one to the other. */
+  lay() {
+    for (const s of this.sheets) {
+      s.prop.data.aDoor[1] = s.open ? 1 : 0;
+      s.hit = 9;
+    }
+  }
   /** Coming home: the views are painted the first time, the open worlds' first. */
   open() {
     this.root.updateMatrixWorld(true);
-    const { uAt } = this.motes.material.uniforms;
+    const { uAt } = this.air.material.uniforms;
     this.sheets.forEach((s, i) => {
       (uAt.value as THREE.Matrix4[])[i].copy(s.spot.matrixWorld);
       s.prop.data.aDoor[1] = s.open ? 1 : 0;
@@ -409,12 +420,12 @@ export class Portals {
   }
   update(dt: number, ship: THREE.Vector3) {
     const done = this.book.step(),
-      state = this.motes.material.uniforms.uState.value as THREE.Vector4[];
+      state = this.air.material.uniforms.uState.value as THREE.Vector4[];
     this.sheets.forEach((s, i) => {
       if (s.vista === done) s.spread = 0.001;
       if (s.spread > 0) s.spread = Math.min(1, s.spread + dt * 0.55);
       // one that hangs in something else has its place in the world from that, and no motes until it is there to be seen
-      if (s.late) (this.motes.material.uniforms.uAt.value as THREE.Matrix4[])[i].copy(s.spot.matrixWorld);
+      if (s.late) (this.air.material.uniforms.uAt.value as THREE.Matrix4[])[i].copy(s.spot.matrixWorld);
       const d = (s.late ? _v.setFromMatrixPosition(s.spot.matrixWorld) : s.spot.position).distanceTo(ship);
       s.near = damp(s.near, clamp(1.25 - d / (130 * s.spot.scale.x), 0, 1), 5, dt);
       s.hit += dt;

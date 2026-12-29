@@ -31,6 +31,7 @@ const behind = page =>
       rings: w.rings.some(r => !r.gate && r.stone.visible),
       crystals: game.crystals.left,
       portals: h.root.visible,
+      shining: h.doors.filter(d => d.sheet.open).length,
       sheet: w.gateRing.disc.visible,
       on: h.on,
       ship: Math.abs((ship.x * 0.5 + 0.5) * game.W - (free.left + free.width / 2)) < free.width / 4,
@@ -72,12 +73,12 @@ const arriving = async ({ browser, url }) => {
     });
     check(beast, `${name}: with the Dragon lying on the grass of the crater, where it still is when you fly home`);
     await page.evaluate(() => game.toTitle());
-    check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
+    check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && q.shining && !q.sheet && !q.on), `${name}: in the calm of home, with this save's portals`);
     await shot(page, `home-menu-${name}`);
     await page.evaluate(() => game.start());
     await run(page, 5);
-    const q = await behind(page).catch(() => page.evaluate(() => ({ calm: game.world.calmed, portals: game.home.root.visible, crystals: game.crystals.left })));
-    check(!q.calm && !q.portals && q.crystals > 0, `${name}: and a run has its rings and crystals back`);
+    const q = await behind(page).catch(() => page.evaluate(() => ({ calm: game.world.calmed, portals: game.home.root.visible, shining: game.home.doors.filter(d => d.sheet.open).length, crystals: game.crystals.left })));
+    check(!q.calm && q.portals && !q.shining && q.crystals > 0, `${name}: and a run has its speed rings and crystals back, and its portals sealed`);
     await page.evaluate(() => (game.toTitle(), game.goHome()));
     await run(page, 5);
     check(await page.evaluate(() => game.home.on && game.world.calmed && game.home.stands.every(s => s.seat.visible)), `${name}: and home its ships`);
@@ -94,7 +95,7 @@ const arriving = async ({ browser, url }) => {
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked:not([hidden])')].map(e => e.dataset.k));
     const bare = await behind(page);
-    check(bare.calm && !bare.portals && bare.sheet && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge without the portals still to come');
+    check(bare.calm && bare.portals && !bare.shining && bare.sheet && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
@@ -114,19 +115,14 @@ const arriving = async ({ browser, url }) => {
     await page.keyboard.press('Escape');
     check((await page.isVisible('#quit')) && !(await page.isVisible('#leave1')), 'without a home there is none to fly to');
     await page.click('#resume');
-    // the Titan falls
+    // the Titan falls, and the run turns into home (more of that in ending.mjs)
     await page.evaluate(() => {
       game.win();
-      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+      for (let i = 0; i < 900; i++) game.tick(1 / 60);
     });
-    const said = await page.textContent('#sSay');
-    check(/Skyhenge is your home now/.test(said) && !/You won/.test(said), 'beating the Void Titan wins a home, and no ship: ' + said);
-    await shot(page, 'home-won');
-    check((await locks()).length === SHIPS.length - 2, 'the menu behind it is not redrawn yet');
-    await page.click('#fly');
-    await run(page, 30);
     s = await now(page);
-    check(s.stage === 'home' && !s.parked.length, 'Fly home goes there, and only outlines hang where the ships belong ' + s.parked);
+    check(s.state === 'PLAYING' && s.stage === 'home' && !s.parked.length && s.kept.run === null, 'beating the Void Titan wins a home and no ship, and only outlines hang where the ships belong ' + s.parked);
+    await shot(page, 'home-won');
     await page.evaluate(() => (game.progress.beat('sandhenge'), game.goHome()));
     await run(page, 30);
     s = await now(page);
@@ -328,7 +324,7 @@ const living = async ({ browser, url }) => {
   // the ways in, from the front and from behind: no stone, column or tree stands between you and a portal
   const barred = await page.evaluate(() =>
     game.home.doors.flatMap((d, i) =>
-      [...game.world.colliders.filter(c => !game.home.posts.includes(c)), ...game.world.trees]
+      [...game.world.colliders.filter(c => !game.home.posts.includes(c) && !game.home.feet.includes(c)), ...game.world.trees]
         .filter(c => i || Math.abs(c.z - d.z) > 1) // the Sun Gate's own feet
         .filter(c => {
           const dx = c.x - d.x,
@@ -757,7 +753,8 @@ const living = async ({ browser, url }) => {
   await page.keyboard.up('KeyW');
   await run(page, 150); // the passage behind it
   s = await now(page);
-  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls && !s.parked.length, `the lit portal starts a run ("${sign}")`);
+  const walls = await page.evaluate(() => game.home.feet.length); // the sealed rings stand in a run too
+  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls + walls && !s.parked.length, `the lit portal starts a run ("${sign}")`);
   check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('top')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
   check(!errors.length, 'no errors ' + errors);
   // a controller all the way: menu, home, portal

@@ -20,8 +20,8 @@ permissions:
   pull-requests: read
   statuses: write
 
-concurrency:
-  group: golive
+concurrency: # the same thing twice waits for itself, and has passed by then. Different things don't hold each other up: only the first to get to main goes live
+  group: golive-${{ inputs.pr || inputs.commit }}
   cancel-in-progress: false
 
 jobs:
@@ -51,7 +51,7 @@ jobs:
             git checkout --quiet "$COMMIT"
           fi
           git merge-base --is-ancestor origin/main HEAD || { echo '::error::main has moved on since. Try the new next out first'; exit 1; }
-          git push --force origin HEAD:refs/heads/going-live # somewhere for the tests to find it
+          git push --force origin "HEAD:refs/heads/going-live-$GITHUB_RUN_ID" # somewhere for the tests to find it
           key=$(node tests/run.mjs key)
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$key" \
             --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][0] // empty') || run=
@@ -77,7 +77,15 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: | # not forced: if main has moved on in the meantime, what was tested is no longer what would go live
-          git push origin HEAD:refs/heads/main
+          git push origin HEAD:refs/heads/main || { echo '::error::main has moved on in the meantime. Start again from what it is now'; exit 1; }
           # a push made with this token starts nothing by itself
           gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
           gh workflow run next.yml --repo "$GITHUB_REPOSITORY" --ref main
+  tidy:
+    needs: [what, test, live]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/going-live-$GITHUB_RUN_ID" || true

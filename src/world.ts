@@ -32,6 +32,7 @@ import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import { pool, waterSprings } from './springs';
 import type { Plume } from './elements';
+import type { Turn } from './dawn';
 import { Peak } from './peak';
 import { Volcano, torn } from './volcano';
 import { Fizz, Vents, wisps } from './vents';
@@ -911,7 +912,7 @@ export class WorldBuilder {
         z = lerp(a.z, b.z, k);
       if (!this.wells.some(w => len(w.x - x, w.y - z) < w.z)) return false;
     }
-    return this.sight(a, b, 2);
+    return !this.hoops.some(h => h.shut && barred(h, a, b)) && this.sight(a, b, 2);
   }
   /** Metres from a point to the first rock or pillar along a direction, up to `far`. */
   span(p: THREE.Vector3, d: THREE.Vector3, far: number) {
@@ -1385,6 +1386,37 @@ export class WorldBuilder {
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
     this.part(this.open);
+  }
+  /** The same calm, but come over a run while you fly in it. None of it does anything from the first moment on; what there is to be seen of
+      it goes as each thing's turn comes, and `gone` is told where. */
+  settle(gone: (at: { readonly x: number; readonly y: number; readonly z: number; readonly nx: number; readonly nz: number }, R: number) => void): Turn[] {
+    if (HUSH.on) return [];
+    HUSH.on = true;
+    this.part(this.open);
+    const fade = (at: EnergyRing | LaserGate, R: number, all: readonly (Prop | null)[]): Turn => {
+      const parts = all.filter(p => p !== null),
+        size = parts.map(p => p.scale.x);
+      let told = false;
+      return {
+        x: at.x,
+        z: at.z,
+        long: 0.7,
+        go(k) {
+          if (!told && k < 1) gone(at, R);
+          told = true;
+          // it opens a little, and is drawn in to nothing
+          parts.forEach((p, i) => {
+            p.scale.setScalar(size[i] * (k < 1 ? Math.max(0.01, 1 + 0.5 * k - 1.5 * k ** 3) : 1));
+            p.visible = k < 1;
+          });
+        },
+      };
+    };
+    return [
+      ...this.rings.filter(r => !r.gate).map(r => fade(r, r.R, [r.stone, r.glow, r.disc])),
+      ...this.gates.map(g => fade(g, 8.6, [g.ring, g.rot])),
+      ...(this.airways?.drop() ?? []),
+    ];
   }
   /** An island the map was dealt with that is not there. */
   private gone(isl: Island) {
@@ -2048,14 +2080,16 @@ export class WorldBuilder {
       });
     }
   }
-  /** Inside the stone of a great ring: the Sun Gate's, or one that stands only at home. `pad` narrows the test. */
+  /** Inside the stone of a great ring, the Sun Gate's or a portal's, or in the glass of one that is shut. `pad` narrows the test. */
   inGate(x: number, y: number, z: number, pad = 1.3) {
     for (const h of this.hoops) {
       const dx = x - h.x,
         dz = z - h.z,
         dy = (y - h.y) / h.size,
         across = (dx * h.nz - dz * h.nx) / h.size;
-      if (Math.abs(dx * h.nx + dz * h.nz) / h.size > GATE.depth - pad) continue;
+      const deep = Math.abs(dx * h.nx + dz * h.nz) / h.size;
+      if (deep > GATE.depth - pad) continue;
+      if (h.shut && deep < 1.1 && len(across, dy) < GATE.R) return true;
       if (Math.abs(len(across, dy) - GATE.R) < GATE.half - pad && !(dy > 0 && Math.abs(across) < dy * GATE.crown)) return true;
     }
     return false;
@@ -2755,6 +2789,15 @@ export class WorldBuilder {
     }
   }
 }
+
+/** Whether the glass of a ring lies between two points. */
+const barred = (h: Hoop, a: THREE.Vector3, b: THREE.Vector3) => {
+  const p = (a.x - h.x) * h.nx + (a.z - h.z) * h.nz,
+    q = (b.x - h.x) * h.nx + (b.z - h.z) * h.nz;
+  if (p * q >= 0) return false;
+  const k = p / (p - q);
+  return len(lerp(a.x, b.x, k) - h.x, lerp(a.y, b.y, k) - h.y, lerp(a.z, b.z, k) - h.z) < GATE.R * h.size;
+};
 
 /* =====================================================================
    HAZARDS: laser gates

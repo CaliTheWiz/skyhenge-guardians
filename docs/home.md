@@ -39,7 +39,7 @@
   `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. Each shows the world
   behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid,
   and grown over by the void.
-  They are only at home: archways in a run confused people.
+  In a run all of them stand there sealed (see [From the run to home](#from-the-run-to-home)).
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
   where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
   To change the order of the worlds, reorder `LEADS` and `RUNES` in `src/home.ts` and `VISTAS` in `src/vistas.ts` and leave the rings where they are.
@@ -56,7 +56,7 @@
   there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
 - **Home is the same place as Skyhenge, without what only a run needs** (`calm` in `src/world.ts`). Its islands, old stones, trees, flags, water, light and colors are what
   make it that place, so home and the level have the same ones, and nothing is added at one that the other does not have. What goes at home is what fills the
-  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. Charges, shells and jars stay only by the gongs (`idle`). What is
+  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. What a run lacks is the ships, the forge, the obelisk and the gongs, until it is won. Charges, shells and jars stay only by the gongs (`idle`). What is
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
 - **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
@@ -82,6 +82,25 @@
 - What you can do shows as one line at the top, only when you are near and facing it.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
+
+## From the run to home
+
+`turnHome` and `turning` in `src/main.ts`, `src/dawn.ts`, and `seal`, `arise` and `burst` in `src/home.ts`.
+
+- **A run is flown over home itself.** Every ring stands there from the first moment, in its place and as solid as at home, so the place you win is one you
+  already know, and winning has only to change it. Until then all are sealed, whatever the save has won: an open one in a run reads as a way out of it.
+  The Sun Gate stays the plain gate it is, with no way through (`cross`).
+- **When the Titan falls nothing loads and no screen comes up.** Time runs slow over the fall and is back within two seconds, and you fly on in the same spot. A ring of
+  light runs out from where it fell (`Dawn`), and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
+  ground. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
+  The bursting waits while you are below the clouds, where it can't be seen.
+- **What is left when it is over has to be exactly what `goHome` makes.** The `ending` test compares the two. So anything new that is at home and not in a run, or the other way
+  round, hands over a `Turn`: where it is, how long it takes and how far along it is. Leaving half way is safe, because `reset` ends it.
+- **No moment there may hide any building.** The fox, the outlines and the hull of the skin about to be won are made ahead (`furnish`), one for each picture of the menu, or one every 0.4 seconds of the
+  last fight for whoever left the menu at once. All in one go they cost a third of a second on a slow machine, at the very moment everybody is looking.
+- **A crystal, shell, barrel or charge that would stand in a sealed ring's way is moved aside** (`ASIDE` in `src/layout.ts`), and nothing is taken out of the lists the map is dealt with, or all of the map would shift.
+- **The time, score, medal and skin stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place. The run goes on the board of this device under the
+  callsign used last, as there is no screen to type one on.
 
 ## The passage
 
@@ -119,7 +138,7 @@
   one pours light: a blazing edge, a halo and rings of light well past the stone, shafts on their way out, its runes burning. Both are in `src/seals.ts`.
 - **The halo is weaker the closer you are** (`vFar`), because from near by it is the view that should be seen, and light added on top washes it out.
 - **A portal won since you were last home is sealed as you arrive, right ahead of you, and then bursts open** (`due`, `release`). Until it has, it is solid.
-  A save that is opened again shows it open straight away.
+  A save that is opened again shows it open straight away. After a run every portal the save has reached does that, one by one.
 - Each world has its own light along the stone (`band`) and its own motes (`MOVE`, `TINT`): embers, sand, snowflakes, rain, leaves, stars, splinters.
   All the motes are one draw, worked out in the shader from a few numbers each was dealt.
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the

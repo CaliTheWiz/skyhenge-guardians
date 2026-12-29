@@ -20,7 +20,7 @@ import {
   len,
   PLANE,
 } from './config';
-import { CANYON, CRYSTALS, POSTS, WOOD } from './layout';
+import { CANYON, PLACED, PORTALS, POSTS, WOOD, facing } from './layout';
 import type { Foe } from './foes';
 import {
   SURFACE,
@@ -529,6 +529,12 @@ export class PlayerSkiff {
   }
   hullOf(kind: ChassisId, skin: Skin) {
     return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
+  }
+  /** Makes a hull ahead of when it is shown. False if it is there already. */
+  build(kind: ChassisId, skin: Skin) {
+    if (skin === 'craft' || this.relics.has(kind)) return false;
+    this.relic(kind);
+    return true;
   }
   /** What the hull on show wears under its veil. */
   private readonly veiled: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
@@ -1714,13 +1720,13 @@ export class CrystalField {
         }
       `,
     });
-    const max = CRYSTALS.length,
+    const max = PLACED.crystals.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
       cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
       beams = new PropBatch(scene, beamG, beamM, max),
-      guardsAll = CRYSTALS.reduce((n, c) => n + c[2], 0),
+      guardsAll = PLACED.crystals.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
-    CRYSTALS.forEach(([x, z, guards, roam, under, fly], i) => {
+    PLACED.crystals.forEach(([x, z, guards, roam, under, fly], i) => {
       const ground = fly ?? world.ground(x, z, under),
         grp = new THREE.Object3D(),
         beam = beams.add(grp);
@@ -1764,11 +1770,18 @@ export class CrystalField {
     for (const c of this.list) {
       if (!c.blight) continue;
       const base = p.length / 3,
-        [x, z] = c.home;
+        [x, z] = c.home,
+        // as far out as there is ground to spoil: on the small islands it stops at the edge
+        wide = Array.from({ length: seg + 1 }, (_, j) => {
+          const a = (j / seg) * TAU;
+          let r = 9;
+          while (r > 2 && this.world.ground(x + Math.cos(a) * r, z + Math.sin(a) * r, c.base + 6) < c.base - 5) r -= 0.5;
+          return r;
+        });
       for (let i = 0; i <= n; i++)
         for (let j = 0; j <= seg; j++) {
           const a = (j / seg) * TAU,
-            r = (i / n) * 9,
+            r = (i / n) * wide[j],
             px = x + Math.cos(a) * r,
             pz = z + Math.sin(a) * r;
           p.push(px, this.world.ground(px, pz, c.base + 6) + 0.16, pz);
@@ -2204,7 +2217,7 @@ export class SentinelSquad {
         laserG,
         shields,
       };
-    this.list = POSTS.map((home, i) => new SentinelDrone(scene, kit, home, i, this.perch(CRYSTALS[home])));
+    this.list = POSTS.map((home, i) => new SentinelDrone(scene, kit, home, i, this.perch(PLACED.crystals[home])));
     // plasma orbs: one instanced pool shared by enemy fire and deflected returns
     this.orbs = new ObjectPool<PlasmaOrb>(ORBS, () => ({
       p: new THREE.Vector3(),
@@ -2237,9 +2250,10 @@ export class SentinelSquad {
       scene.add(m);
     }
   }
-  /** Pick an orbit around the guarded crystal that never clips a ruin. */
-  perch([x, z, , roam, under, fly]: CrystalSpot) {
-    const base = fly ?? this.world.ground(x, z, under);
+  /** Pick an orbit around the guarded crystal that never clips a ruin or the thorns of a sealed portal. */
+  perch([x, z, , , under, fly]: CrystalSpot) {
+    const base = fly ?? this.world.ground(x, z, under),
+      rings = PORTALS.slice(1).map(({ size }, i) => ({ ...facing(i + 1), size }));
     let best: [number, number] = [14, 6],
       bs = -1;
     for (let R = 11; R <= 19; R += 2)
@@ -2251,6 +2265,11 @@ export class SentinelSquad {
             y = base + 4.6 + h;
           for (const c of this.world.colliders)
             if (y - 2.4 < c.top && y + 2.4 > c.low) gap = Math.min(gap, len(c.x - px, c.z - pz) - c.r - 2.4);
+          for (const r of rings) {
+            const dx = px - r.x,
+              dz = pz - r.z;
+            if (Math.abs(dx * r.nz - dz * r.nx) < GATE.R * 1.5 * r.size) gap = Math.min(gap, Math.abs(dx * r.nx + dz * r.nz) - 6.6 * r.size - 2.4);
+          }
           gap = Math.min(gap, y - this.world.ground(px, pz, y) - 3, this.world.roof(px, pz, y - 2) - y - 3);
         }
         const q = Math.min(gap, 2) - h * 0.12 - Math.abs(R - 14) * 0.05;
@@ -2445,7 +2464,7 @@ export class SentinelSquad {
         o.p.y = floor + 1.1;
         if (o.v.y < 0) o.v.y *= 0.5;
       } // skims slopes
-      let blocked = this.world.solid(o.p.x, o.p.y, o.p.z);
+      let blocked = this.world.solid(o.p.x, o.p.y, o.p.z) || this.world.inGate(o.p.x, o.p.y, o.p.z);
       for (const c of this.world.colliders) {
         const dx = o.p.x - c.x,
           dz = o.p.z - c.z;

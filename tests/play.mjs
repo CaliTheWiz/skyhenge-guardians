@@ -29,21 +29,21 @@ const fly = async (page, hands, how) => {
   );
   for (;;) {
     const r = await page.evaluate(() => {
-      const p = game.skiff.pos;
-      for (let i = 0; i < 1200 && game.state !== 'SUMMARY'; i++) {
+      const p = game.skiff.pos,
+        over = () => game.state === 'SUMMARY' || game.stage === 'home';
+      // a win ends in Skyhenge, where the clock and the score stand still at nothing, so they are read just before
+      for (let i = 0; i < 1200 && !over(); i++) {
+        window.last = { sec: game.elapsed, left: game.time, score: game.score, flow: game.flowPeak };
         if (game.flying) pilot(1 / 60);
         game.tick(1 / 60);
         if (game.flying && !game.skiff.phased && game.world.solid(p.x, p.y, p.z)) rock++;
       }
       return {
-        over: game.state === 'SUMMARY',
-        won: game.warden.phase === 'dying',
+        over: over(),
+        won: game.stage === 'home',
         stage: game.stage + (game.stage === 'warden' ? '/' + game.warden.phase : ''),
-        sec: game.elapsed,
-        left: game.time,
-        score: game.score,
+        ...(game.stage === 'home' ? last : { sec: game.elapsed, left: game.time, score: game.score, flow: game.flowPeak }),
         hull: Math.round(game.skiff.hull),
-        flow: game.flowPeak,
         lava: game.lavaToll,
         rock,
       };
@@ -53,7 +53,9 @@ const fly = async (page, hands, how) => {
 };
 
 export default async ({ browser, url }) => {
-  for (const hands of HANDS) {
+  // `play:1/3` is the first of three machines, each with a set of controls of its own
+  const [share, shares] = process.env.SHARE.split('/').map(Number);
+  for (const hands of HANDS.filter((_, i) => i % shares === share - 1)) {
     const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, phone: hands !== 'keys', seed: SEED });
     await page.addScriptTag({ path: path.join(ROOT, 'tests/pilot.js') });
     await page.evaluate(on => game.touch.setMode(on, false), hands !== 'keys');
