@@ -199,7 +199,7 @@ const spin = (points: readonly (readonly [number, number])[], n: number) =>
     n,
   );
 /** How many there are along the desert race, and how much larger. */
-const DRY = 11,
+const DRY = 16,
   BIG = 1.75;
 
 export class Pickups {
