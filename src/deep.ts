@@ -2,10 +2,11 @@
    The part of space you fly in: a great world of weather, a cracked one, a moon, and two rivers of stars that cross between them. Leave
    either world with a river and it hands you to the other. */
 import * as THREE from 'three';
+import { Airs } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { raise, stand } from './henges';
 import { Orbit } from './orbit';
-import { night, world as look } from './orbs';
+import { heaps, night, world as look } from './orbs';
 import { Stream } from './stream';
 import { SUN, TIME } from './textures';
 import { TOUCH_DEVICE } from './touch';
@@ -53,6 +54,8 @@ export class Deep {
   private kept: { colliders: Collider[]; trees: Tree[]; rings: EnergyRing[]; hoops: WorldBuilder['hoops'] } | null = null;
   private readonly speck = { uCam: { value: V() }, uVel: { value: V() }, uShow: { value: 0 } };
   private readonly beadU = { uTime: TIME };
+  /** The air of both worlds. */
+  readonly airs: Airs;
   /** The loose rocks a ship could run into: where, and how big. */
   private readonly lumps: { at: THREE.Vector3; r: number }[] = [];
 
@@ -60,14 +63,31 @@ export class Deep {
     private readonly map: WorldBuilder,
     gl: THREE.WebGLRenderer,
   ) {
-    const world = (o: Look, size: number) => look(gl, o, size, TIME);
+    this.airs = new Airs(
+      [
+        {
+          orb: GIANT, top: 190, lit: [1.5, 1.02, 0.68], shade: [0.2, 0.17, 0.42], night: [0.035, 0.07, 0.16], air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28],
+          decks: [{ at: -9, open: 0.4, thick: 0.95, turn: 0 }, { at: 3, open: 0.53, thick: 0.8, turn: 0 }, { at: 66, open: 0.56, thick: 0.5, turn: 2 }],
+          puffs: [-2, 95],
+        },
+        {
+          orb: CRACKED, top: 130, lit: [1.1, 0.72, 0.62], shade: [0.24, 0.16, 0.42], night: [0.1, 0.075, 0.24], air: [0.3, 0.24, 0.66], dusk: [1.2, 0.4, 0.3],
+          decks: [{ at: 6, open: 0.42, thick: 0.62, turn: 1 }],
+          puffs: [2, 40],
+        },
+      ],
+      heaps(gl, TOUCH_DEVICE ? 512 : 1024),
+      this.towers(),
+    );
+    this.root.add(this.airs.root);
+    const world = (o: Look, size: number) => look(gl, o, size, TIME, this.airs.veil);
     this.root.add(
-      night(gl, 1024, [0.3, 0.85, 0.42]),
+      night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil),
       world({
         at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
         c: [[0.03, 0.018, 0.09], [0.035, 0.12, 0.2], [0.42, 0.3, 0.3], [1, 0.66, 0.34]],
         storms: [[0.35, -2.3, 0.2], [-0.45, 2.7, 0.12], [0.75, -0.9, 0.09], [-0.2, 0.9, 0.1]],
-        air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28], haze: 0.035, ring: [1130, 1640], axis: [0.3, 0.92, -0.2],
+        air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28], haze: 0.05, sunk: 62, ring: [1130, 1640], axis: [0.3, 0.92, -0.2],
       }, TOUCH_DEVICE ? 1024 : 2048),
       world({
         at: CRACKED.at, R: CRACKED.R, kind: 'crust', seed: 5.2, crack: 1, pits: 0.9, lit: 1.05,
@@ -99,6 +119,16 @@ export class Deep {
     this.specks();
     this.root.visible = false;
     this.map.scene.add(this.root);
+  }
+  /** Where cloud stands up out of the great world's decks: to either side of the way, so that there is something to fly between. */
+  private towers() {
+    const r = seeded(23),
+      out = V().crossVectors(E1, E2);
+    return Array.from({ length: 30 }, (_, i) => {
+      const side = (i % 2 ? 1 : -1) * (95 + 330 * r() ** 1.4),
+        size = 46 + 62 * r();
+      return { foot: round(GIANT, (i / 30) * TAU + r() * 0.15, 0).addScaledVector(out, side + Math.sign(side) * size * 0.4).sub(GIANT.at).setLength(GIANT.R - 14).add(GIANT.at), size };
+    });
   }
   /** Lights to fly through, low round both worlds: the line that gives the most speed. */
   private lights() {
@@ -193,7 +223,15 @@ export class Deep {
       gates: Place[] = [0.84, 0.42, 0, -0.42, -0.84].map(k => [stand(round(CRACKED, far * k, -3), up(CRACKED, far * k), ahead(far * k)), 1]),
       temples: Place[] = [],
       obelisks: Place[] = [],
-      kerbs: Place[] = [];
+      kerbs: Place[] = [],
+      // rock that stands up through the mist of the cracked world, to either side of the way
+      crags: Place[] = Array.from({ length: 34 }, (_, i) => {
+        const a = far * (((i + r()) / 34) * 2 - 1),
+          size = 0.6 + 0.9 * r(),
+          at = round(CRACKED, a, 0).addScaledVector(V().crossVectors(E1, E2), (i % 2 ? 1 : -1) * (48 + 26 * size + 170 * r() ** 1.6)).sub(CRACKED.at).setLength(CRACKED.R - 9),
+          u = at.clone().normalize();
+        return [stand(at.add(CRACKED.at), u, ahead(a)).multiply(new THREE.Matrix4().makeRotationY(r() * TAU)), size] as const;
+      });
     this.streams.forEach((s, j) => {
       for (const u of [0.34, 0.62]) {
         const at = s.spot(u, 0, 0, V());
@@ -231,7 +269,7 @@ export class Deep {
       const loose = i % 17 === 12 || i % 17 === 0 ? 1 : 0; // the ends of each piece are coming away
       kerbs.push([stand(at.addScaledVector(d, loose * 26 * r()), V().crossVectors(axis, d), axis).multiply(new THREE.Matrix4().makeRotationZ(loose * (r() - 0.5) * 0.7)), 1]);
     }
-    this.lumps.push(...raise(this.root, this.map.glyphMat, { rings, gates, temples, obelisks, kerbs }));
+    this.lumps.push(...raise(this.root, this.map.glyphMat, { rings, gates, temples, obelisks, kerbs, crags }));
     for (const [at] of kerbs) this.lumps.push({ at: V().setFromMatrixPosition(at), r: 36 });
   }
   /** The great world's ring: thousands of fine bands, with the world's shadow across them. */
@@ -300,6 +338,7 @@ export class Deep {
   /* ---- going in and coming out ---- */
   begin() {
     this.orbit.begin();
+    this.airs.begin();
     for (const b of this.beads) b.out = 0;
     if (this.on) return;
     const w = this.map;
@@ -350,14 +389,16 @@ export class Deep {
     this.current.at.copy(s.at[f.i]);
     this.current.off = this.current.at.distanceTo(p);
   }
-  update(dt: number, lens: THREE.Vector3, vel: THREE.Vector3) {
+  /** True for the moment a ship meets a world's air at speed. */
+  update(dt: number, lens: THREE.Vector3, ship: THREE.Vector3, vel: THREE.Vector3) {
     for (const b of this.beads) {
       b.out = Math.max(0, b.out - dt);
       b.mesh.visible = !b.out;
     }
     this.speck.uCam.value.copy(lens);
     this.speck.uVel.value.copy(vel);
-    this.speck.uShow.value = clamp(vel.length() / 160, 0, 1) * 0.5;
+    this.speck.uShow.value = clamp(vel.length() / 160, 0, 1) * (0.5 + this.airs.heat);
+    return this.airs.update(dt, lens, ship, vel, this.orbit.up);
   }
   /** The rock a ship at this point is touching. */
   rock(p: THREE.Vector3) {

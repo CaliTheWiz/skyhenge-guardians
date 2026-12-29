@@ -213,9 +213,11 @@ export interface Look {
   readonly haze: number;
   readonly ring?: readonly [from: number, to: number];
   readonly axis?: V3;
+  /** How far under its clouds what is painted lies. */
+  readonly sunk?: number;
 }
 /** One world: a painted ball that its weather still moves over, and the air round it. */
-export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { value: number }) {
+export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { value: number }, into: { value: THREE.Vector4 }) {
   const g = new THREE.Group(),
     storms = (o.storms ?? []).map(([lat, lon, w]) => new THREE.Vector4(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), w));
   while (storms.length < 4) storms.push(new THREE.Vector4(0, 1, 0, 0));
@@ -248,9 +250,9 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
     o.R,
     true,
   );
-  const u = { uSkin: { value: skin.texture }, uC: { value: o.at }, uR: { value: o.R }, uSun: { value: SUN }, uAir: { value: v3(o.air) }, uDusk: { value: v3(o.dusk) }, uH: { value: o.R * o.haze }, uTime: time },
+  const u = { uSkin: { value: skin.texture }, uC: { value: o.at }, uR: { value: o.R }, uSun: { value: SUN }, uAir: { value: v3(o.air) }, uDusk: { value: v3(o.dusk) }, uH: { value: o.R * o.haze }, uTime: time, uVeil: into },
     ball = new THREE.Mesh(
-      new THREE.SphereGeometry(o.R, ...(o.R > 600 ? [144, 96] : o.R > 300 ? [112, 72] : [64, 40]) as [number, number]),
+      new THREE.SphereGeometry(o.R - (o.sunk ?? 0), ...(o.R > 600 ? [144, 96] : o.R > 300 ? [112, 72] : [64, 40]) as [number, number]),
       new THREE.ShaderMaterial({
         uniforms: u,
         defines: o.kind === 'giant' ? { FLOWS: 1 } : {},
@@ -298,7 +300,7 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
         uniforms: u,
         vertexShader: SEEN,
         fragmentShader: /* glsl */ `
-          varying vec3 vW, vO; uniform vec3 uC, uSun, uAir, uDusk; uniform float uR, uH;
+          varying vec3 vW, vO; uniform vec3 uC, uSun, uAir, uDusk; uniform vec4 uVeil; uniform float uR, uH;
           void main(){
             vec3 ro = cameraPosition - uC, rd = normalize(vW - cameraPosition);
             float b = max(-dot(ro, rd), 0.); vec3 p = ro + rd * b; float r = length(p); // where the line of sight comes lowest
@@ -306,7 +308,7 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
             float to = pow(max(dot(rd, uSun), 0.), 8.);
             vec3 c = mix(uDusk, uAir, smoothstep(-.05, .4, s)) * smoothstep(-.3, .2, s) * (.7 + 1.1 * to) + uAir * .16 * smoothstep(.1, -.3, s);
             // from inside it, looking up, there is little of it between you and the stars
-            k *= mix(.07, 1., exp(-max(dot(rd, ro / length(ro)), 0.) * 7.));
+            k *= mix(.07, 1., exp(-max(dot(rd, ro / length(ro)), 0.) * mix(7., 2.6, uVeil.w)));
             gl_FragColor = vec4(c * k * .8, 1.);
           }`,
       }),
@@ -317,22 +319,48 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
   g.add(ball, air);
   return g;
 }
+/** Heaps of cloud for the decks of air.ts, the same all over: how thick, how thick a step nearer the sun, and a broader pattern to break it up. */
+export function heaps(gl: THREE.WebGLRenderer, size: number) {
+  return paint(
+    gl,
+    size,
+    new THREE.ShaderMaterial({
+      uniforms: { uSun: { value: SUN } },
+      vertexShader: SEEN,
+      fragmentShader: /* glsl */ `
+        varying vec3 vO; uniform vec3 uSun; ${GL_FOLD}
+        float billow(vec3 p){
+          vec3 w = p * 8. + 1.1 * (vec3(gn(p * 6.), gn(p * 6. + 7.), gn(p * 6. + 15.)) - .5);
+          float a = gn(w), s = a * .56, k = .25, f = 2.4;
+          for (int i = 0; i < 4; i++) { s += (1. - abs(gn(w * f + float(i) * 5.) * 2. - 1.)) * k * (.5 + a); k *= .5; f *= 2.1; }
+          return clamp(s * .95 - .06, 0., 1.);
+        }
+        void main(){
+          vec3 p = normalize(vO), t = uSun - p * dot(uSun, p); t /= max(length(t), .15);
+          gl_FragColor = vec4(billow(p), billow(normalize(p + t * .009)), f4(p * 3.7 + 9.), 1.);
+        }`,
+    }),
+    10,
+    true,
+  ).texture;
+}
 /** The dark: far-off stars, cold threads of gas, and dust that shuts the stars out behind it. */
-export function night(gl: THREE.WebGLRenderer, size: number, band: V3) {
+export function night(gl: THREE.WebGLRenderer, size: number, band: V3, into: { value: THREE.Vector4 }) {
   const skin = paint(gl, size, new THREE.ShaderMaterial({ uniforms: { uBand: { value: v3(band).normalize() }, uSun: { value: SUN } }, vertexShader: SEEN, fragmentShader: NIGHT }), 10, false),
     dome = new THREE.Mesh(
       new THREE.SphereGeometry(10, 24, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
-        uniforms: { uSkin: { value: skin.texture }, uSun: { value: SUN } },
+        uniforms: { uSkin: { value: skin.texture }, uSun: { value: SUN }, uVeil: into },
         vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww; }',
         fragmentShader: /* glsl */ `
-          varying vec3 vD; uniform samplerCube uSkin; uniform vec3 uSun;
+          varying vec3 vD; uniform samplerCube uSkin; uniform vec3 uSun; uniform vec4 uVeil;
           void main(){
             vec3 d = normalize(vD), c = textureCube(uSkin, d).rgb + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
             float r = acos(clamp(dot(d, uSun), -1., 1.));
-            gl_FragColor = vec4(c * c * 6. + vec3(1.7, 1.12, .62) * (smoothstep(.013, .009, r) * 9. + .0016 / (r * r + .0012) + .03 / (r + .1) * smoothstep(1.2, 0., r)), 1.);
+            // deep in a world's air the stars go, and its own colour comes instead
+            gl_FragColor = vec4(c * c * 6. * (1. - .85 * uVeil.w) + uVeil.rgb + vec3(1.7, 1.12, .62) * (smoothstep(.013, .009, r) * 9. + .0016 / (r * r + .0012) + .03 / (r + .1) * smoothstep(1.2, 0., r)), 1.);
           }`,
       }),
     );

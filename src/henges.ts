@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, seeded } from './config';
 import { CARVED, patinaMaterial } from './patina';
+import { stack } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Random } from './types';
 
@@ -175,7 +176,19 @@ const kerb = () =>
     for (const z of [-1, 1]) marks(g, M(5.5, -24, z * 18.2, 0, z > 0 ? 0 : Math.PI), 6, 56, r);
   }, 1.4);
 
+/** Rock broken along its joints, tallest in the middle. */
+const crag = () =>
+  make(341, (b, _g, _r, _t, hard) => {
+    const rock = [0x463a5c, 0x574564, 0x6c5468].map(c => new THREE.Color(c)),
+      ash = new THREE.Color(0x8a6c78);
+    for (const [x, z, w, h] of [[0, 0, 15, 62], [15, 6, 11, 40], [-13, 9, 10, 31], [3, -15, 9, 24]] as const) {
+      stack(b, x, z, -4, h, [w * 1.25, w, w * 0.72, w * 0.4], rock, ash, 340 + x);
+      for (let y = 0; y < h; y += w) hard.push([x, y, z, w * (1.1 - 0.55 * (y / h))]);
+    }
+  }, 0.6);
+
 export interface Sites {
+  readonly crags: readonly Place[];
   readonly rings: readonly Place[];
   readonly gates: readonly Place[];
   readonly temples: readonly Place[];
@@ -189,7 +202,6 @@ export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) 
     put = (p: Piece, places: readonly Place[]) => {
       const pair = ([[p.stone, stone], [p.rune, rune]] as const).filter(([g]) => g.attributes.position.count).map(([g, m]) => {
           const im = new THREE.InstancedMesh(g, m, places.length);
-          im.frustumCulled = false;
           root.add(im);
           return im;
         }),
@@ -199,11 +211,13 @@ export function raise(root: THREE.Object3D, rune: THREE.Material, sites: Sites) 
         for (const im of pair) im.setMatrixAt(i, m);
         for (const [x, y, z, r] of p.hard) lumps.push({ at: V(x, y, z).applyMatrix4(m), r: r * size });
       });
+      for (const im of pair) im.computeBoundingSphere(); // so that a world behind you costs nothing
     };
   put(ring(), sites.rings);
   put(gate(), sites.gates);
   put(island(321, true), sites.temples);
   put(island(325, false), sites.obelisks);
   put(kerb(), sites.kerbs);
+  put(crag(), sites.crags);
   return lumps;
 }

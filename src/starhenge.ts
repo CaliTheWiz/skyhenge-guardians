@@ -3,7 +3,7 @@
    deep.ts, how a ship flies round something in orbit.ts, and the pikes in pikes.ts. */
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
-import { Deep, GIANT, MOON, ORBS } from './deep';
+import { Deep, GIANT, ORBS } from './deep';
 import { ORBIT } from './orbit';
 import { Pikes } from './pikes';
 import { PAY } from './upgrades';
@@ -25,10 +25,8 @@ export class Starhenge implements Land {
   /** Lights flown through one after another, and seconds left to reach the next. */
   private chain = 0;
   private chainT = 0;
-  /** What the player has done so far, which is what the line at the top goes by. */
-  private swung = false;
-  private flung = false;
-  private rode = 0;
+  /** Seconds far from the river and from every world. */
+  private adrift = 0;
   private shut = { near: 0.3, far: 1800 };
 
   constructor(private readonly game: GameManager) {
@@ -74,8 +72,7 @@ export class Starhenge implements Land {
     camera.updateProjectionMatrix();
     deep.begin();
     this.pikes.begin();
-    this.chain = this.chainT = this.rode = 0;
-    this.swung = this.flung = false;
+    this.chain = this.chainT = this.adrift = 0;
     s.spot(from, 0, 6, _a);
     s.spot(from + 0.1, 0, 0, _b).sub(_a).normalize();
     skiff.reset(_a.x, _a.z, Math.atan2(-_b.x, -_b.z));
@@ -97,7 +94,11 @@ export class Starhenge implements Land {
       { orbit, current } = deep,
       { rig, inp, skiff: s } = game;
     deep.feel(s.pos);
-    deep.update(dt, game.camera.position, s.vel);
+    if (deep.update(dt, game.camera.position, s.pos, s.vel) && playing) {
+      game.audio.whoosh(0.8);
+      game.rig.punch(3);
+    }
+    if (playing) rig.hold(deep.airs.heat * 0.3);
     if (playing) {
       const yaw = inp.yaw,
         d = rig.pitch - inp.pitch;
@@ -120,11 +121,8 @@ export class Starhenge implements Land {
         _a.divideScalar(d);
         game.shove(_a.x, _a.y, _a.z, rock.r + 1.6 - d, 0.2);
       }
-      if (orbit.swung > 1.6) this.swung = true;
-      if (current.deep > 0.5) {
-        this.rode += dt;
-        s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
-      }
+      this.adrift = orbit.near || current.off < 300 ? 0 : this.adrift + dt;
+      if (current.deep > 0.5) s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
     }
     this.pikes.update(them, s, playing);
   }
@@ -148,7 +146,6 @@ export class Starhenge implements Land {
   /** Out of a swing, faster than it went in. */
   private thrown(k: number) {
     const { game } = this;
-    this.flung = true;
     if (k < 0.2) return;
     game.audio.whoosh(0.4 + 0.6 * k);
     game.rig.punch(4 + 8 * k);
@@ -195,18 +192,12 @@ export class Starhenge implements Land {
   restart(): Entry {
     return {};
   }
+  /** Only for whoever is truly lost: far from the river and from every world for a while. */
   sign() {
-    const { orbit, at, current, streams } = this.deep,
-      { near } = orbit;
-    if (near && near !== MOON) {
-      // the river that leads off this world, once its mouth is close ahead
-      const s = streams[near === GIANT ? 0 : 1],
-        mouth = s.at[0].distanceTo(this.game.skiff.pos) < 420 || (at.stream === (near === GIANT ? 0 : 1) && at.u < 0.3 && current.deep > 0.2);
-      if (mouth) return this.flung ? '' : 'Point along the river, away from the planet, to be thrown out';
-      if (!this.swung) return 'Fly through the lights, low round the planet, to speed up';
-    }
-    if (this.pikes.left) return 'Shoot the pikes';
-    return near || current.deep > 0.2 || this.swung ? '' : 'Follow the river of stars';
+    return this.adrift > 8 ? 'Follow the river of stars' : '';
+  }
+  wind() {
+    return this.deep.airs.deep * 0.09 + this.deep.airs.heat * 0.16;
   }
   warning() {
     return '';

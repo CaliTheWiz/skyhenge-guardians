@@ -7,7 +7,7 @@ import { TIME } from './textures';
 
 const N = 256; // places along it that are kept
 /** A patch of folds that meets itself at every edge, for the sheets to draw from. */
-const folds = () => {
+export const folds = () => {
   const S = 128,
     q = seeded(31),
     at = [4, 8, 16, 32].map(n => ({ n, v: Array.from({ length: n * n }, () => q()) })),
