@@ -1493,20 +1493,49 @@ export class WorldBuilder {
     this.still[isl.kind === 'shelf' ? 'cliff' : 'turf'].push(b.build());
     this.still.cliff.push(u.build());
     if (isl.kind === 'shelf' || isl.base < 4) return;
-    // grass hangs over the edge all the way round, so that no one can see that the edge is a row of straight lines
-    const fringe = new Leaves(),
-      q = seeded(isl.seed * 977 + 5);
-    for (let j = 0; j < seg; j++)
-      for (let k = 0; k < 2; k++) {
-        const p = top[rings][j],
-          e = top[rings][(j + 1) % seg],
-          at = p.clone().lerp(e, (k + 0.25 + q() * 0.5) / 2),
-          out = new THREE.Vector3(at.x - cx, 0, at.z - cz).normalize(),
-          along = _v1.subVectors(e, p).multiplyScalar(0.34 + q() * 0.12).clone();
-        this.turfColour(isl, at.x + out.x * -5, isl.base + 4, at.z + out.z * -5, 1, c);
-        fringe.card('fringe', at.addScaledVector(out, 0.12).add(_v2.set(0, 0.5, 0)), out.clone().multiplyScalar(0.5 + q() * 0.4).setY(-1.6 - q() * 2.2), along, _v2.set(out.x, 0.8, out.z).normalize(), c.multiplyScalar(0.8 + q() * 0.35), 1);
-      }
-    this.still.leaf.push(fringe.build());
+    this.rims.push({ isl, row: top[rings] });
+  }
+  /** Where each island's top ends, for the grass that hangs there once it is known where the waterfalls run off. */
+  private rims: { isl: Island; row: THREE.Vector3[] }[] = [];
+  /** Grass hangs over the edges all the way round, so that no one can see that an edge is a row of straight lines. It stops at both sides of
+      a waterfall: the water runs close over the rim, and what stands up there would show through it. */
+  private hangGrass() {
+    const c = new THREE.Color();
+    for (const { isl, row } of this.rims) {
+      const fringe = new Leaves(),
+        q = seeded(isl.seed * 977 + 5),
+        seg = row.length,
+        falls = this.falls.filter(f => f.isl === isl),
+        WET = 3.15; // half the width of the water at the lip, and a little over
+      for (let j = 0; j < seg; j++)
+        for (let k = 0; k < 2; k++) {
+          const p = row[j],
+            e = row[(j + 1) % seg],
+            at = p.clone().lerp(e, (k + 0.25 + q() * 0.5) / 2),
+            out = new THREE.Vector3(at.x - isl.x, 0, at.z - isl.z).normalize(),
+            along = _v1.subVectors(e, p).multiplyScalar(0.34 + q() * 0.12).clone(),
+            wide = along.length(),
+            [long, drop, light] = [0.5 + q() * 0.4, -1.6 - q() * 2.2, 0.8 + q() * 0.35];
+          this.turfColour(isl, at.x + out.x * -5, isl.base + 4, at.z + out.z * -5, 1, c);
+          let dry = true;
+          for (const f of falls) {
+            const side = (at.z - isl.z) * f.c - (at.x - isl.x) * f.s,
+              off = Math.abs(side);
+            if ((at.x - isl.x) * f.c + (at.z - isl.z) * f.s < 0 || off - wide > WET) continue;
+            // only as much of it as is beside the water
+            const left = (off + wide - WET) / 2;
+            if (left < 0.25) {
+              dry = false;
+              break;
+            }
+            at.addScaledVector(_v2.set(-f.s, 0, f.c), Math.sign(side) * (WET + left - off));
+            along.multiplyScalar(left / wide);
+          }
+          if (dry) fringe.card('fringe', at.addScaledVector(out, 0.12).add(_v2.set(0, 0.5, 0)), out.clone().multiplyScalar(long).setY(drop), along, _v2.set(out.x, 0.8, out.z).normalize(), c.multiplyScalar(light), 1);
+        }
+      this.still.leaf.push(isleOf(fringe.build(), this.islands.indexOf(isl)));
+    }
+    this.rims = [];
   }
   /** Colour of an island's top at a point, as terrain() paints it. `up` is how level the ground is there. */
   private turfColour(isl: Island, x: number, y: number, z: number, up: number, c: THREE.Color) {
@@ -2400,6 +2429,7 @@ export class WorldBuilder {
         return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
       });
     waterSprings(this.scene, this.still, this.falls.map(f => ({ pool: f.pool!, isle: this.islands.indexOf(f.isl) })));
+    this.hangGrass();
     this.feet.forEach((q, i) => (this.falls[i] ? q.set(this.falls[i].x, this.falls[i].z) : q.set(1e4, 1e4)));
     this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
   }

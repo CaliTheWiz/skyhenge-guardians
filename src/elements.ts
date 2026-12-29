@@ -77,16 +77,16 @@ const fallMaterial = (cuts: THREE.Vector4[], shut: number[]) => {
         float side=smoothstep(0.,.07+torn*.12,vUv.x+fray-.02)*smoothstep(1.,.93-torn*.12,vUv.x-fray+.02);
         // a whole sheet at the lip, then threads with thin spray hanging between them
         float al=side*mix(.80+.2*smoothstep(.30,.60,n), .06+.94*smoothstep(.40,.60,n), torn);
-        al*=mix(1., .18+.62*smoothstep(.42,.62,n), vNear*step(0.,vFall.x)); // up close you see through it, to whatever is on the other side
+        al*=mix(1., .18+.62*smoothstep(.42,.62,n), vNear*smoothstep(3.,20.,h)); // up close you see through it, to whatever is on the other side
         vec3 c=mix(mix(vec3(.10,.34,.46),vec3(.14,.12,.42),e), mix(vec3(1.02,1.,.98),vec3(.80,.58,.98),e), smoothstep(.30,.62,n+(A.b-.5)*.35));
         c+=mix(vec3(.42,.26,.12),vec3(.25,.08,.25),e)*pow(b,4.);
         // above the lip it is a river
-        float river=smoothstep(.12,-.28,vFall.x);
+        float river=smoothstep(.75,-.1,vFall.x); // the one turns into the other round the bend, or the island's edge would show as a line under it
         if(river>0.){
           float mid=1.-abs(vUv.x*2.-1.), bank=mid+(A.g-.5)*.16;
           vec3 lying=waterAt(vec2(vUv.x*5.,vFall.x*6.),vec2(0.,uTime*6.),smoothstep(.02,.7,mid)*smoothstep(-.1,-.9,vFall.x),normalize(cameraPosition-vW),e);
           c=mix(c,lying,river);
-          al=mix(al,smoothstep(.03,.12,bank)*smoothstep(0.,.05,vUv.y),river);
+          al=mix(max(al,side*smoothstep(16.,2.,h)*.95),smoothstep(.03,.12,bank)*smoothstep(0.,.05,vUv.y),smoothstep(.12,-.2,vFall.x));
         }
         // a ship shelters the water under it: the gap it leaves drops away at the speed the water falls, and closes from the sides
         for(int i=0;i<${CUTS};i++){

@@ -50,6 +50,7 @@ const SCENES = {
   lair: { s: 1e5, play: 40 },
   // the other places: `go` is how to get there, and `play` for how long to be there
   river: { run: 'islands', fall: 0, over: 1, fov: 60 },
+  ...Object.fromEntries([1, 2, 3, 4, 5].map(k => [`river${k}`, { run: 'islands', fall: k, over: 1, fov: 60 }])),
   home: { go: 'home', play: 2 },
   portals: { go: 'home', eye: [40, 52, 120], look: [60, 40, 0], fov: 62 },
   tower: { go: 'home', eye: [-2, 46, 200], look: [-2, 42, 120], fov: 62 },
@@ -128,7 +129,7 @@ const pose = v => {
       eye = [q.x + r * 0.7, q.top + 2, q.z + r * 0.7];
     }
     if (v.fall !== undefined) {
-      const q = w.falls[v.fall];
+      const q = w.falls[Math.min(v.fall, w.falls.length - 1)];
       const out = [q.x - q.isl.x, q.z - q.isl.z].map(k => k / Math.hypot(q.x - q.isl.x, q.z - q.isl.z));
       look = [q.x - out[0] * 6, q.isl.base - 3, q.z - out[1] * 6];
       if (v.over) {
