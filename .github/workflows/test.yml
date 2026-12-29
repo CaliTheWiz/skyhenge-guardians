@@ -47,3 +47,18 @@ jobs:
           path: shots
           retention-days: 5
           if-no-files-found: ignore
+  passed: # leaves a note with the name of exactly these files, so that deploy.yml doesn't test the same ones again
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: tree
+        run: |
+          echo "name=passed-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          git log -1 > passed.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.tree.outputs.name }}
+          path: passed.txt
+          retention-days: 14
+          overwrite: true

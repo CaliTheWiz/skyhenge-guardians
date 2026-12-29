@@ -41,6 +41,9 @@
 - **GitHub runs all of them** on every pull request and again on `main`, where the game only goes live if they pass
   (`.github/workflows/`). It runs the groups in `tests/run.mjs` side by side, so a new test goes into one of those. When one fails, its
   pictures are kept with the run for five days.
+- **Going live**: one run at a time. A run that has begun is never stopped by a newer merge, which waits its turn, and of those waiting only the newest stays. Files that
+  passed on their pull request aren't tested again on `main`: a green run leaves a note named after exactly those files, and `deploy.yml` looks for it. That only fits if
+  nothing else was merged in between, so merge `main` into a branch before its last run. If only the upload failed, start "Deploy to GitHub Pages" again by hand; it skips the tests the same way.
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
 - **Chance is the same in every run**, so a test that fails has met something new. `SEED=5 npm test -- home` starts it from somewhere else: worth a few
