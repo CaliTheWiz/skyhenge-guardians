@@ -15,7 +15,7 @@
   | Sky Dragon | | `keeper` | Gatekeeper, Stone Serpent, and for a day Sky Guardian |
   | Void Titan | | `warden` | Aether Warden, Sky Titan |
 
-- A name players read lives in one place: `name`, `relic` and `tip` in `CHASSIS_CONFIGS`, and `BOSS`, both in
+- A name players read lives in one place: `name` and `relic` in `CHASSIS_CONFIGS`, and `BOSS`, both in
   `src/config.ts`. `index.html`, the manifest and the README repeat the boss names in plain text. Nothing saved holds a
   name, so a rename never touches saves.
 - Enemies, moves, bombs and the target scores kept their names, with one exception: the Arrow's boost was Stoop, a falcon's

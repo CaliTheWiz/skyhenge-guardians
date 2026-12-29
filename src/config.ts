@@ -139,14 +139,14 @@ export const PLANE = {
   // turn and rise: radians a second with the stick right over. quick: how soon it answers, per second. slide: how much it also
   // moves the way it turns. hop: how hard a dodge throws it. bank: how far it tips over
   ships: {
-    interceptor: { turn: 1.9, rise: 1.5, quick: 9, slide: 0, hop: 72, bank: 0.6, tip: 'turns hard and never slides' },
-    vanguard: { turn: 1.2, rise: 1, quick: 3, slide: 0, hop: 50, bank: 0.5, tip: 'slow to turn, and skids wide' },
-    phantom: { turn: 1.75, rise: 1.4, quick: 6.5, slide: 0, hop: 0, bank: 0.55, tip: 'drifts wide through every turn' },
-    orrery: { turn: 1.5, rise: 1.25, quick: 4.5, slide: 0.55, hop: 46, bank: 0.45, tip: 'swings into turns, faster when straight' },
-    dragonfly: { turn: 2.4, rise: 1.9, quick: 16, slide: 0.2, hop: 84, bank: 0.42, tip: 'turns and stops on the spot' },
-    needle: { turn: 2, rise: 1.6, quick: 22, slide: 0.6, hop: 62, bank: 0.48, tip: 'jumps to the inside of a turn' },
-    shard: { turn: 1.75, rise: 1.45, quick: 8, slide: 0, hop: 60, bank: 0.55, tip: 'gathers speed. Lever down snaps it shut' },
-  } satisfies Record<ChassisId, { turn: number; rise: number; quick: number; slide: number; hop: number; bank: number; tip: string }>,
+    interceptor: { turn: 1.9, rise: 1.5, quick: 9, slide: 0, hop: 72, bank: 0.6 },
+    vanguard: { turn: 1.2, rise: 1, quick: 3, slide: 0, hop: 50, bank: 0.5 },
+    phantom: { turn: 1.75, rise: 1.4, quick: 6.5, slide: 0, hop: 0, bank: 0.55 },
+    orrery: { turn: 1.5, rise: 1.25, quick: 4.5, slide: 0.55, hop: 46, bank: 0.45 },
+    dragonfly: { turn: 2.4, rise: 1.9, quick: 16, slide: 0.2, hop: 84, bank: 0.42 },
+    needle: { turn: 2, rise: 1.6, quick: 22, slide: 0.6, hop: 62, bank: 0.48 },
+    shard: { turn: 1.75, rise: 1.45, quick: 8, slide: 0, hop: 60, bank: 0.55 },
+  } satisfies Record<ChassisId, { turn: number; rise: number; quick: number; slide: number; hop: number; bank: number }>,
 };
 /** Turning to face the next target: a double tap on the right, or T. */
 export const FACE = {
@@ -407,7 +407,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     hue: '77 242 216',
     driveName: 'Dive',
     say: 'A jet with sabre wings. It banks into turns, brakes when you pull back, and dives fast',
-    tip: ['Arrow: stick forward flies, sideways banks, back brakes', 'Arrow: W flies, A and D bank into a turn, S brakes'],
     bars: [1, 0.32, 0.7],
     kit: [
       ['Pulse cannon', 'Rapid bolts that curve toward your target'],
@@ -459,7 +458,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     hue: '255 157 66',
     driveName: 'Ram',
     say: 'An armoured hovercraft. It creeps while its engine winds up, then charges, and skids to a stop',
-    tip: ['Hammer: hold the stick and it winds up. Let go and it skids to a stop', 'Hammer: hold a key and it winds up. Let go and it skids to a stop'],
     bars: [0.41, 1, 0.3],
     kit: [
       ['Scatter cannon', 'Seven pellets; brutal up close, weak at range'],
@@ -510,7 +508,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     hue: '183 146 255',
     driveName: 'Phase',
     say: 'A dark glider. It slides wide through turns and sails on when you let go',
-    tip: ['Shadow: it slides, and glides on when you let go. Pull back to brake', 'Shadow: it slides, and glides on when you let go. Push back to brake'],
     bars: [0.8, 0.25, 0.55],
     kit: [
       ['Lance', 'Hold to charge, let go to pierce everything in line'],
@@ -554,7 +551,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
         'M21.6 4.4L21 6.2L15.1 2.7L17.2 5.7L13.9 7.3L18.5 8.2L21 9L24.2 14.2L17 19.3L23.8 17.8L18.3 23.2L16.7 25.6L16.3 28.4L17.5 30.9L19.4 32.8L25.8 37L24.1 39.5L27 38.4L29.8 39.5L27 35.2L26.4 36L21.1 30.9L19.8 29.2L19.6 28L21.2 26L27.8 20.8L29.7 18.5L30.6 15.6L37.6 17.2L29.6 11.5L28.3 8.8L34.8 7.4L31.5 5.7L33.5 2.7L27.6 6.2L27 4.4L24.3 0.2Z',
     },
     say: 'A hull in a stone ring. It swings from side to side in long smooth arcs, and swinging spins it up',
-    tip: ['Halo: it swings side to side while you aim. Keep swinging to speed up', 'Halo: A and D swing it side to side. Keep swinging to speed up'],
     bars: [0.85, 0.64, 0.4],
     kit: [
       ['Sunbeam', 'A steady ray that burns hotter the longer it stays on one target'],
@@ -607,7 +603,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
         'M24 1L28 3.4L27.6 7L26.4 9L26.6 16L25.2 19L25 36L26.4 39.4L24 37.8L21.6 39.4L23 36L22.8 19L21.4 16L21.6 9L20.4 7L20 3.4ZM27.4 10.4Q38 2.6 45.6 4.4Q48.4 6.2 45 9.6Q38 13.8 27.4 12.6ZM27.2 14.2Q36 13.4 43 18.6Q46.4 22.4 42.6 25Q35 26.4 27 17.4ZM20.6 10.4Q10 2.6 2.4 4.4Q-0.4 6.2 3 9.6Q10 13.8 20.6 12.6ZM20.8 14.2Q12 13.4 5 18.6Q1.6 22.4 5.4 25Q13 26.4 21 17.4Z',
     },
     say: 'Four crystal vanes with lightning between the tips. Same speed in every direction, and stops on the spot',
-    tip: ['Spark: flies any way you push, and stops on the spot', 'Spark: flies any way you push, and stops on the spot'],
     bars: [0.6, 0.45, 1],
     kit: [
       ['Stingers', 'Quick darts that stick; the fifth in one target bursts them all'],
@@ -658,7 +653,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       relic: 'M24 0L25 11L28 14L44 6L46 10L31 23L29 31L34 40L24 36L14 40L19 31L17 23L2 10L4 6L20 14L23 11Z',
     },
     say: 'A slim skiff behind a long gold needle, with its eye standing at the back. It goes where your thumb is: a flick darts it out, letting go snaps it back',
-    tip: ['Needle: goes where your thumb is. Flick to dodge, hold to fly', 'Needle: tap a key to dodge, hold it to fly'],
     bars: [0.68, 0.27, 0.9],
     kit: [
       ['Needles', 'Quick runs of five, wingtip to wingtip, that all close in on one spot'],
@@ -709,7 +703,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       relic: 'M24 0L28 10L20 13ZM19 15L29 12L29 21L19 18ZM19 21L29 24L28 31L20 28ZM21 31L27 33L26 38L22 38ZM31 14L35 17L35 28L31 27ZM37 20L41 23L41 32L37 30ZM43 26L47 29L46 36L43 35ZM17 14L13 17L13 28L17 27ZM11 20L7 23L7 32L11 30ZM5 26L1 29L2 36L5 35Z',
     },
     say: 'A broken black ship held together by the light inside it. It falls whichever way you push, faster and faster, and comes apart so shots slip through. Let go and it snaps shut',
-    tip: ['Shard: hold one way to fall faster. Let go near enemies to snap shut', 'Shard: hold a key to fall faster. Let go near enemies to snap shut'],
     bars: [0.9, 0.38, 0.75],
     kit: [
       ['Broken air', 'Cuts that open right on what you aim at, through walls and past plates'],

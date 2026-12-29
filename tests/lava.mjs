@@ -73,7 +73,7 @@ export default async ({ browser, url }) => {
     await page.keyboard.up('KeyQ');
     r = await read(page);
     check(r.hull === r.full - HURT && r.up < BURN + 0.6, `flown down, it burns at ${r.up.toFixed(1)} m and takes ${r.full - r.hull} hull`);
-    check((await page.evaluate(() => document.getElementById('toast').textContent)).includes('lava'), 'and says why');
+    check(!/lava/i.test(await page.evaluate(() => document.getElementById('toast').textContent)), 'and the burn speaks for itself');
     await shot(page, 'lava-2-burn');
     await run(page, 8);
     await shot(page, 'lava-3-alight');
@@ -167,11 +167,6 @@ export default async ({ browser, url }) => {
     await run(page, 110);
     r = await read(page);
     check(r.up > BURN && r.hull === r.full - HURT, `phone ${name}: thumb off, it is thrown clear to ${r.up.toFixed(1)} m and burns no more`);
-    const over = await page.evaluate(() => {
-      const t = document.getElementById('toast').getBoundingClientRect();
-      return t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight;
-    });
-    check(over, `phone ${name}: the warning fits on the screen`);
     check(!errors.length, `phone ${name}: no errors ${errors.join(' | ')}`);
     await context.close();
   }

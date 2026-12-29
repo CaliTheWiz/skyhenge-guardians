@@ -52,8 +52,6 @@ export interface ChassisConfig {
   /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
       by going where the stick is rather than the way it points, or by falling whichever way it is pushed. */
   readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station' | 'fall';
-  /** One line shown as a run starts in it, for thumbs and for keys. */
-  readonly tip: readonly [thumbs: string, keys: string];
   /** Colour of the light in the ship itself and in its shots. */
   readonly glow: RGB;
   /** The two colours of the hull each skin shows most, seen from behind: what it leaves in the air is drawn in them, the first
