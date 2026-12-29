@@ -671,8 +671,9 @@ export class PlayerSkiff {
     this.scald = 1;
     return true;
   }
-  kick(k: number) {
-    this.burst = Math.max(this.burst, 0.45 + 0.85 * k);
+  /** A push forward. `long` makes it last that much longer. */
+  kick(k: number, long = 1) {
+    this.burst = Math.max(this.burst, (0.45 + 0.85 * k) * long);
     this.burstPow = k;
     this.shove = (50 + 26 * k) * Math.sqrt(this.ease);
     this.onBurst(k);

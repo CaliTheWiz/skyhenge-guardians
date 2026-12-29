@@ -69,6 +69,7 @@ export default async ({ browser, url }) => {
         });
         out.rings = some.length;
         game.charges = 0;
+        g.last = 1e9;
         for (const q of g.bombs) {
           if (q.lane.pillars.some(p => Math.abs(p.s - q.s) < p.r + 10 && Math.abs(p.a - q.a) < p.r + 3)) out.blocked++;
           if (q.lane !== g.main) continue;
@@ -84,7 +85,7 @@ export default async ({ browser, url }) => {
         return out;
       });
       check(race.near >= Math.floor(race.rings / 2) && !race.far, `a ring counts from its edge inward, and not from well outside it ${JSON.stringify(race)}`);
-      check(race.bombs === race.all - 2 && !race.blocked && race.back === race.all && !race.left, 'the bomb charges can be picked up, are back for the next race, and stay in the desert');
+      check(race.bombs === race.all - 2 && !race.blocked && race.back === race.all + 1 && !race.left, 'the bomb charges can be picked up, are back for the next race, and stay in the desert');
 
       const tail = await page.evaluate(() => {
         game.goSand(true);
@@ -126,8 +127,14 @@ export default async ({ browser, url }) => {
           g = s.gorge,
           b = s.boss,
           k = game.skiff,
-          out = { modes: [] };
+          out = { modes: [], gap: [], arms: [[], []], head: [], knees: 0 };
         const follow = () => {
+          if (b.mode === 'run') {
+            if (Math.round(b.t * 60) % 120 === 0) out.gap.push(Math.round(s.squall.gap));
+            b.claws.forEach((c, i) => out.arms[i].push(c.wrist.z));
+            out.head.push(b.neck.rotation.y);
+            out.knees += +b.thighs.visible;
+          }
           if (b.mode !== out.modes.at(-1)) out.modes.push(b.mode);
           if (b.mode === 'wait' || b.mode === 'rise' || b.mode === 'fight') return;
           const at = Math.min(b.s - 50, g.long - 1);
@@ -146,8 +153,17 @@ export default async ({ browser, url }) => {
         };
         until(60 * 8, () => b.mode === 'run' && b.t > 1);
         out.from = g.s;
-        out.open = b.shards.filter(o => o.mark.alive).length;
-        for (const o of b.shards.slice(0, 4)) for (let i = 0; i < 60 && o.mark.alive; i++) s.strike(o.mark, 2, game);
+        out.open = b.ripe;
+        // one after another they come up, all the way to its den, and each is broken as soon as it can be
+        out.at = [];
+        until(60 * 90, () => {
+          for (const o of b.shards.slice(1)) {
+            if (!o.mark.alive) continue;
+            out.at.push(b.s | 0);
+            for (let i = 0; i < 60 && o.mark.alive; i++) s.strike(o.mark, 2, game);
+          }
+          return b.left === 1;
+        });
         out.left = b.left;
         out.sign = s.sign();
         // whoever leaves one on it finds it going round under the floor of its den
@@ -157,7 +173,8 @@ export default async ({ browser, url }) => {
         g.den.put(-90, 30, 0, k.pos);
         go(30);
         out.inside = g.inside;
-        s.strike(b.shards[4].mark, 99, game);
+        go(5);
+        s.strike(b.shards[0].mark, 99, game);
         until(60 * 20, () => b.mode === 'fight');
         go(60);
         out.state = s.state;
@@ -170,13 +187,50 @@ export default async ({ browser, url }) => {
           k.hull = k.st.hull;
           go(1);
         }
+        // the ring in there mends the hull, and comes back
+        out.mend = [];
+        for (let i = 0; i < 2; i++) {
+          k.hull = k.st.hull * 0.2;
+          k.pos.copy(s.spring.stone.position);
+          go(1);
+          const once = k.hull / k.st.hull;
+          go(1);
+          out.mend.push(+once.toFixed(2), +(k.hull / k.st.hull).toFixed(2));
+          for (let n = 0; n < 60 * 13; n++) {
+            g.den.put(0, 40, -140, k.pos);
+            k.safe = 1;
+            go(1);
+          }
+        }
         out.far = Math.round(g.den.far(k.pos.x, k.pos.z));
         out.r = g.den.r;
+        out.sand = [s.squall.door.visible, s.squall.ring.visible, s.squall.wall.visible];
+        const span = l => Math.round((Math.max(...l) - Math.min(...l)) * 10) / 10,
+          [l, r] = out.arms;
+        // the two arms take turns: when one is in front the other is behind
+        out.turns = l.reduce((n, z, i) => n + +(z > 28 !== r[i] > 28), 0) / l.length;
+        out.arms = [span(l), span(r)];
+        out.head = span(out.head);
+        out.gap = [out.gap[0], out.gap.at(-1)];
+        // a ship that stops is carried on by the storm
+        const kept = { arms: out.arms, head: out.head, gap: out.gap };
+        Object.assign(out, { arms: [[], []], head: [], gap: [] });
+        game.goSand(true, true);
+        s.hold.clear();
+        until(60 * 40, () => g.s > 10900);
+        const from = g.s;
+        for (let i = 0; i < 60 * 14; i++) go(1);
+        out.blown = Math.round(g.s - from);
+        Object.assign(out, kept);
         return out;
       });
-      check(chase.open === 5 && chase.left === 1 && /1$/.test(chase.sign), `the scorpion runs, and the crystals on its back can be shot ${JSON.stringify(chase)}`);
+      check(chase.open === 1 && chase.left === 1 && /1 left$/.test(chase.sign) && chase.at.at(-1) - chase.at[0] > 1200 && chase.at.every((q, i, l) => !i || q - l[i - 1] > 300), `the scorpion runs, and the crystals on its back come up one by one along the way ${JSON.stringify(chase)}`);
       check(chase.ring === 'ring' && chase.inside && chase.state === 'fight' && chase.bar, 'with the last of them gone it comes up in its den and fights');
+      check(chase.mend.every(q => q > 0.4 && q < 0.6), `a ring in there mends the hull, once, and is back after a while ${chase.mend}`);
       check(chase.shut === 1 && chase.far < chase.r + 2, 'and the way out has fallen in');
+      check(chase.gap[0] > 300 && chase.gap[1] < 150 && chase.blown > 150, `a storm comes up behind the chase and carries on whoever stops ${JSON.stringify([chase.gap, chase.blown])}`);
+      check(chase.sand[0] && chase.sand[1] && !chase.sand[2], `and it fills the way out of the den ${chase.sand}`);
+      check(Math.min(...chase.arms) > 35 && chase.turns > 0.6 && chase.head > 0.2 && chase.knees, `it drags itself along arm over arm ${JSON.stringify([chase.arms, chase.turns, chase.head])}`);
       check(!errors.length, `no errors on the way ${errors.slice(0, 2)}`);
       await context.close();
     })(),
@@ -247,6 +301,45 @@ export default async ({ browser, url }) => {
           return k.st.hull - k.hull;
         };
         out.slip = [slip('claw'), slip('stab')];
+        // standing about it is never still: its weight, its head, its feet
+        b.go('walk');
+        b.restT = 99;
+        const seen = { x: [], neck: [], sting: [], feet: 0 };
+        for (let i = 0; i < 300; i++) {
+          stand(80, 0.3, 26);
+          go(1);
+          seen.x.push(b.trunk.position.x);
+          seen.neck.push(b.neck.rotation.y);
+          seen.sting.push(b.barb.position.x);
+          seen.feet += +b.feet.some(f => f.t < 1);
+        }
+        out.alive = ['x', 'neck', 'sting'].map(q => +(Math.max(...seen[q]) - Math.min(...seen[q])).toFixed(2)).concat(seen.feet);
+        // the quick ones before the great ones: they come back, open nothing, and miss whoever is moving
+        const quick = (move, mt) => {
+          const at = [];
+          for (const fly of [0, 1]) {
+            b.go('walk');
+            b.restT = 99;
+            stand(54, 0.3, 24);
+            go(20);
+            spared();
+            b.go(move);
+            b.mt = mt;
+            b.side = 0;
+            let bare = 0;
+            for (let i = 0; b.move === move && b.mt < -0.02 && i < 200; i++) {
+              if (!fly) stand(54, 0.3, 24);
+              else if (!i) (stand(54, -0.5, 24), (k.yaw = b.yaw - 0.5 + 1.2));
+              if (fly) (k.vel.set(Math.cos(b.yaw - 0.2) * 62, 0, -Math.sin(b.yaw - 0.2) * 62), (k.safe = 0));
+              else k.safe = 0;
+              go(1);
+              bare += +b.bare;
+            }
+            at.push(Math.round(k.st.hull - k.hull), bare);
+          }
+          return at;
+        };
+        out.quick = [quick('claw', -0.9), quick('stab', -1.12)];
         // the parts of it in turn
         den();
         const open = f => {
@@ -304,6 +397,8 @@ export default async ({ browser, url }) => {
       check(!fight.calm, 'nothing on it can be hurt while it walks about');
       check(Object.values(fight.hits).length === 5 && Object.values(fight.hits).every(n => n > 0), `all five of its attacks hurt whoever stays put ${JSON.stringify(fight.hits)}`);
       check(fight.slip.every(n => !n), `and miss whoever moves off in time ${fight.slip}`);
+      check(fight.alive[0] > 2 && fight.alive[1] > 0.05 && fight.alive[2] > 6 && fight.alive[3] > 60, `it is never quite still ${fight.alive}`);
+      check(fight.quick.every(q => q[0] > 0 && !q[1] && !q[2]), `it has quick blows too, which leave it covered and miss a ship that flies on ${JSON.stringify(fight.quick)}`);
       check(fight.claws.every(Boolean) && fight.sting && !fight.walk && fight.heart && fight.dazed === 'dazed', `claws, then the stinger, then the heart once it has hit a wall ${JSON.stringify(fight)}`);
       check(fight.rocks >= 8, `the roof comes down when it does (${fight.rocks} rocks)`);
       check(fight.out[0] && fight.out[1] === 'PLAYING' && !fight.back[0] && fight.back[1] === 1 && fight.back[2] && fight.back[3] === 'fight' && fight.back[4], `being knocked out costs a moment and nothing that was won ${JSON.stringify([fight.out, fight.back])}`);

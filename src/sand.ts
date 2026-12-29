@@ -6,8 +6,9 @@
    sting.ts as far as the gate and in scorpion.ts after that, and what flies there with you in raiders.ts. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
-import { DROP, GATE, Gorge, IN, MOUTH, ROOF, START } from './gorge';
+import { DROP, GATE, Gorge, IN, MOUTH, ROOF, START, FALL } from './gorge';
 import { Gale } from './gale';
+import { Squall } from './squall';
 import { Hold } from './hold';
 import { Hoops, REACH } from './hoops';
 import { Raiders, fill } from './raiders';
@@ -28,9 +29,12 @@ import type { SandMark } from './types';
 const SOUTH = 900, // everything past this belongs to it, and the far end of the open ground behind the gate comes to within 500 m of it
   COUNT = 3.2, // seconds before the start: a lamp a second
   LINE_UP = 1.6, // and before those, to come to rest and for the raiders to come down beside you
-  DOOR = 6, // what the door can take
   RING = 12.5, // how near the middle of the ring on the line you have to go through it
   SKIM = 5.6; // this low over the sand, the boost comes back
+/** A ring is worth so many times the push that anything else out here gives, because there are only half as many as there could be. */
+const CARRY = 2.6;
+/** The ring and the bomb in the den: how far to either side of its middle, how high, and how long until the ring is back. */
+const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
 const LATE = 9330; // where you are put for the scorpion alone
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
@@ -40,6 +44,7 @@ export class Sandhenge {
   readonly strata = new Strata(this.gorge);
   readonly wastes = new Wastes(this.gorge, this.strata);
   readonly gale = new Gale(this.gorge);
+  readonly squall: Squall;
   readonly raiders: Raiders;
   readonly sting: Sting;
   readonly secrets: Secrets;
@@ -63,6 +68,8 @@ export class Sandhenge {
   readonly lid = 1e4;
   private readonly hoops: Hoops;
   private readonly darts: { o: Hoop; d: Dart; been: boolean }[];
+  /** The one in the den, which mends the hull and comes back. */
+  private readonly spring: Hoop;
   /** The pink stones that are part of the place. */
   private readonly stones: SandMark[];
   /** Teeth that somebody shot down, who is owed for what they land on. */
@@ -82,6 +89,8 @@ export class Sandhenge {
   /** How far along the ship was a moment ago, before the race, and whether it has gone by outside the ring. */
   private was = IN;
   private missed = false;
+  /** How far into the first shortcut the ship is, or 0. */
+  private deep = 0;
   /** Four bars of light round the opening that a roll would go through now, and how bright they are. */
   private readonly frame = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
   private lit = 0;
@@ -103,8 +112,13 @@ export class Sandhenge {
     this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
     this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio);
     this.boss = new Scorpion(g, this.strata.rock, (q, cave) => this.strata.plain(q, cave), fx, audio);
-    this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: q.drop ? 'tooth' : 'door', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: q.drop ? 30 : 42, alive: false, sh: 0, hp: 1, hit: 0 }));
-    this.hoops = new Hoops(world.scene, fx, g.darts.length);
+    this.squall = new Squall(this.gorge, fx, audio);
+    this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
+    this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
+    this.spring = this.hoops.add();
+    g.den.put(-SPRING.u, SPRING.b, 0, this.spring.stone.position);
+    this.spring.stone.rotation.set(0, g.den.yaw, 0, 'YXZ');
+    this.spring.stone.visible = false;
     this.darts = g.darts.map(d => {
       const o = this.hoops.add();
       d.lane.place(d.s, d.a, d.b, o.stone.position);
@@ -179,6 +193,7 @@ export class Sandhenge {
     }
     g.barred = !again;
     this.gale.reset(false);
+    this.squall.reset();
     this.strata.reset();
     this.strata.sink(+again);
     this.wastes.reset();
@@ -187,12 +202,13 @@ export class Sandhenge {
     this.boss.reset();
     this.free = 0;
     this.outT = -1;
-    this.stones.forEach(m => (m.hp = m.role === 'door' ? DOOR : 1));
+    this.stones.forEach(m => (m.hp = 1));
+    this.spring.t = -1;
     this.secrets.reset(again);
     this.raiders.reset(!again);
     this.secrets.gilt ? k.gild() : k.gild(false);
     for (const d of this.darts) {
-      d.o.stone.visible = true;
+      d.o.stone.visible = !d.d.hunt;
       d.been = false;
       d.o.t = -1;
     }
@@ -202,7 +218,7 @@ export class Sandhenge {
     k.reset(p.x, p.z, g.at(at).yaw);
     k.pos.y = k.mark.y = p.y;
     if (late) this.after(k);
-    this.loot = g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3()));
+    this.loot = [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(SPRING.u, SPRING.b, 0, new THREE.Vector3())];
     // nothing of the rest of the world can be seen from here
     if (!this.away.length) this.away = this.world.outside.filter(o => o.visible && o !== this.world.dome);
     for (const o of this.away) o.visible = false;
@@ -234,6 +250,7 @@ export class Sandhenge {
     this.hold.end();
     for (const m of this.stones) m.alive = false;
     for (const d of this.darts) d.o.stone.visible = false;
+    this.spring.stone.visible = false;
     for (const o of this.away) o.visible = true;
     this.away.length = 0;
     this.world.desert(false);
@@ -246,7 +263,7 @@ export class Sandhenge {
     const b = this.boss;
     if (this.state === 'won') return '';
     if (this.state === 'fight') return b.mode !== 'fight' ? '' : b.goal === 'heart' && b.bare ? 'Shoot its heart' : { claws: 'Break the crystals on its claws', sting: 'Break the crystal on its stinger', heart: 'Make it hit a wall, then break its heart' }[b.goal];
-    if (this.state === 'chase') return b.left ? `Chase the scorpion. Crystals on its back: ${b.left}` : 'Follow the scorpion into its den';
+    if (this.state === 'chase') return b.left ? `${b.ripe ? 'Shoot the crystals on its back' : 'Keep up with the scorpion'}: ${b.left} left` : 'Follow the scorpion into its den';
     return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
   }
   strike(c: SandMark, dmg: number, game: GameManager) {
@@ -262,33 +279,39 @@ export class Sandhenge {
     const p = c.pos,
       s = game.skiff;
     for (let k = 0; k < 26; k++) this.fx.spark(p.x, p.y, p.z, rand(-26, 26), rand(-20, 26), rand(-26, 26), rand(0.3, 0.8), rand(0.12, 0.3), 3.6, 0.7, 1.8, 8, 1);
-    if (gem.drop) {
-      this.shot.add(gem.drop);
-      this.gorge.drop(gem.drop);
-      this.audio.splinter(p.x, p.z);
-      fill(s, 0.4);
-      return true;
-    }
-    this.strata.open();
-    this.audio.boom(p.x, p.z);
-    this.audio.crumble();
-    this.fx.shock(p.x, p.y, p.z, 40, 0.6, 2.4, 1.5, 0.6, false);
-    for (let k = 0; k < 60; k++) this.fx.shard(p.x + rand(-14, 14), p.y + rand(-10, 12), p.z + rand(-3, 3), rand(-26, 26), rand(-4, 26), rand(-26, 26), rand(1, 2.2), rand(0.6, 2.4), 0.8, 0.62, 0.42);
-    for (let k = 0; k < 30; k++) this.fx.puff(p.x + rand(-14, 14), p.y + rand(-10, 10), p.z, rand(-14, 14), rand(-2, 8), rand(-14, 14), rand(0.6, 1.4), rand(2, 4), 0.86, 0.62, 0.36);
-    game.rig.shake(0.7);
-    game.hud.call('DOOR OPEN', 'hot');
-    fill(s, 1);
-    s.kick(0.8);
+    this.shot.add(gem.drop);
+    this.gorge.drop(gem.drop);
+    this.audio.splinter(p.x, p.z);
+    fill(s, 0.4);
     return true;
+  }
+  /** The sand over the mouth of the first shortcut, and the door behind it, which opens for whoever comes through. */
+  private mouth(game: GameManager) {
+    const g = this.gorge,
+      one = g.ways[0],
+      was = this.deep;
+    this.deep = g.lane === one ? g.along : 0;
+    if (this.deep < FALL - 14) return;
+    if (!g.door.holes.length) {
+      const p = one.place(g.door.s - 4, 0, 1, _p);
+      this.strata.open();
+      this.audio.slam(p.x, p.z);
+      this.audio.crumble();
+      for (let k = 0; k < 40; k++) this.fx.puff(p.x + rand(-13, 13), p.y + rand(0, 20), p.z + rand(-3, 3), rand(-9, 9), rand(-6, 6), rand(-9, 9), rand(0.5, 1.1), rand(1.4, 3), 0.86, 0.62, 0.36);
+    }
+    if (was < FALL && this.deep >= FALL && was > 0) {
+      const k = game.skiff;
+      this.audio.whoosh(0.7);
+      for (let i = 0; i < 34; i++) this.fx.puff(k.pos.x + rand(-6, 6), k.pos.y + rand(-2, 8), k.pos.z + rand(-6, 6), k.vel.x * 0.5 + rand(-12, 12), rand(-12, 4), k.vel.z * 0.5 + rand(-12, 12), rand(0.4, 0.8), rand(0.8, 1.8), 0.95, 0.7, 0.4);
+    }
   }
   /** Which of the stones can be seen from here, and where they are. */
   private see() {
     const g = this.gorge;
     this.stones.forEach((m, i) => {
       const { o, drop } = this.strata.gems[i],
-        at = drop ? drop.s : g.ways[0].from + 128,
-        near = g.aside ? !drop && g.lane === g.ways[0] && g.along < 128 : g.s < at && g.s > at - 330;
-      m.alive = this.state !== 'grid' && this.state !== 'roam' && near && m.hp > 0 && (drop ? drop.t < 0 : !g.door.holes.length);
+        near = !g.aside && g.s < drop.s && g.s > drop.s - 330;
+      m.alive = this.state !== 'grid' && this.state !== 'roam' && near && m.hp > 0 && drop.t < 0;
       if (m.alive) o.getWorldPosition(m.pos);
       m.hit = this.strata.gems[i].hit;
     });
@@ -326,7 +349,8 @@ export class Sandhenge {
     g.update(dt);
     this.strata.update(dt, this.fx.eye);
     this.wastes.update(dt, this.fx.eye);
-    this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s);
+    this.squall.update(dt, game, this.state === 'chase', g.den.shut);
+    this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s, this.squall.near);
     this.see();
     this.hold.update(dt, game, this.over);
     this.hunt(dt, game);
@@ -347,7 +371,9 @@ export class Sandhenge {
     this.skim(dt, game);
     this.shade(dt);
     this.answer(dt, game);
+    this.mouth(game);
     this.rings(dt, game);
+    this.mend(dt, game);
     this.thread(dt, game);
     // the hollow of air behind a raider
     const tow = this.state === 'race' ? this.raiders.tow : 0;
@@ -559,7 +585,7 @@ export class Sandhenge {
         mine = d.d.lane === g.lane,
         // a shortcut's rings can be seen from where it leaves
         gap = mine ? d.d.s - g.along : main ? 1e9 : g.aside ? 1e9 : d.d.lane.from + d.d.s - g.s;
-      if (gap > 420 || gap < -20 || (!main && !mine && d.d.s > 110)) {
+      if (gap > 420 || gap < -20 || (!main && !mine && d.d.s > 110) || (d.d.hunt && !this.hunting)) {
         d.o.stone.visible = false;
         return;
       }
@@ -567,19 +593,38 @@ export class Sandhenge {
       this.hoops.update(d.o, dt, i * 0.9);
       if (d.been || !mine || gap > 3) return;
       d.been = true;
-      if (this.state === 'grid' || this.over || gap < -14) return;
+      if (this.state === 'grid' || (this.over && !d.d.hunt) || gap < -14) return;
       if (Math.hypot(d.d.a - g.a, d.d.b - g.b) > REACH) {
         this.chain = 0;
         return;
       }
       this.chain++;
-      fill(s, 0.16);
+      fill(s, 0.32);
       this.audio.surge(this.chain);
       if (g.thread) return; // the way out of the opening gives the push
-      s.kick(clamp(0.45 + this.chain * 0.05, 0, 0.9));
+      s.kick(clamp(0.45 + this.chain * 0.1, 0, 0.9), CARRY);
       game.rig.punch(4);
       this.hoops.take(d.o, s.vel);
     });
+  }
+  /** The ring in the den. Nobody is on a line in there, so it is simply near enough or not. */
+  private mend(dt: number, game: GameManager) {
+    const o = this.spring,
+      k = game.skiff,
+      p = o.stone.position;
+    o.stone.visible = this.hunting && k.pos.distanceToSquared(p) < 460 * 460;
+    if (!o.stone.visible) return;
+    if (o.t > SPRING.back) o.t = -1;
+    this.hoops.update(o, dt, 0);
+    if (o.t >= 0 || k.dead || k.pos.distanceToSquared(p) > (REACH + 1) ** 2) return;
+    this.hoops.take(o, k.vel);
+    const hurt = k.hull < k.st.hull;
+    k.hull = Math.min(k.st.hull, k.hull + k.st.hull * SPRING.hull);
+    fill(k, 0.6);
+    k.kick(0.7);
+    this.audio.surge(5);
+    game.rig.punch(4);
+    if (hurt) game.hud.call('HULL REPAIRED', 'flow');
   }
   /** What a tooth of the roof comes down on. */
   private land(game: GameManager) {
@@ -667,7 +712,7 @@ export class Sandhenge {
   }
   /** How loud the wind is where the ship is, 0 to 1. */
   loud(s: PlayerSkiff) {
-    return Math.min(1, 0.7 * smooth(20, 95, s.speed) + 0.55 * GUST.value);
+    return Math.min(1, 0.7 * smooth(20, 95, s.speed) + 0.55 * GUST.value + 0.35 * this.squall.near);
   }
 }
 const _p = new THREE.Vector3();

@@ -3,7 +3,7 @@
 - Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
   Scorpion and the fight in its den. `src/gorge.ts` is the course
   and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
-  what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
+  what grows there, `src/gale.ts` the storm, `src/squall.ts` the one that comes up behind in the chase, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
   fight, and `src/rubble.ts` what falls and what it spits there.
 - **It is a file of its own** (`fetchDesert` in `src/main.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made on
@@ -56,24 +56,46 @@
 - Near a crystal that still stands the scorpion's tail comes up now and then and strikes once (`defend` in `src/sting.ts`). It is meant to be light:
   5 to 9 seconds apart, never under a ship that is high up, and a turn is enough to be somewhere else.
 - **The chase** (`chase` in `src/sand.ts`): it runs half out of the sand, about 62 m ahead of you, slows down for whoever falls behind and throws rock
-  back. It carries its tail low and out to one side (`trail`), because a raised one stood right in front of the crystals on its back. If any
+  back. It carries its tail low and out to one side (`trail`), because a raised one stood right in front of the crystals on its back. Its
+  crystals come up one at a time (`ripens`), the last just before the way goes underground: when all five could be shot from the start, the back was bare long before the
+  den and the rest was only following. Sun rings and bomb charges stand high over its back all the way (`hunt`). If any
   are left when it reaches its den it circles under the floor there (`ring`), so nobody can miss them for good.
-- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock shuts the way in as the fight begins and
-  sinks away when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
+- **It never holds still** (`alive`, `haul`, `wade` in `src/scorpion.ts`). All shell and no give looked like a toy on a stick. What moves is what
+  moves on a real one: the legs go in two sets of four, turn about; the weight shifts over the feet that are down; it goes in short bursts and stops
+  dead to feel where you are; and the tail, a quarter of it by weight, is last to know about every turn. All of that hangs on springs (`give`), so an
+  attack only has to push (`lunge`) and the rest follows. Under the sand it drags itself along arm over arm, and body, head and tail keep time with that.
+  While the sting is stuck, `pin` holds the end of the tail, or it would swing out of the ground.
+- A real sting either thrusts or goes round in a ring and comes back. The great stab is the first kind and leaves it open. The quick ones
+  before it (`jab`, and `feint` for the claws) are the second: weaker, and they open nothing. They hit whoever hovers and miss whoever flies.
+- **The storm behind the chase** (`src/squall.ts`) starts far back and is close by the time the den is near, its two ends reaching forward past the ship. It pushes
+  a slow ship on and never hurts: it is there so that there is one way to go. In the den it packs the doorway and goes round the foot of the walls.
+- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock and the storm shut the way in as the fight begins and
+  both are gone when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
 - **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
   side of the den. So circling it does nothing, and dodging is what wins. It comes apart in order, claws, stinger, heart, and what it does changes
   with each. All that can be hurt lights up pink, and only while it can.
 - Each attack asks for something else: claws reach whoever is near, the stab goes for where a ship is headed, the spray shuts part of the
   hall for some seconds, the charge has to be left to the last moment, and the stomp's wave runs along the ground. Rock from the roof is announced by
   dust that pours down where it will land.
+- On one side of the den stands a sun ring that mends the hull as well (`spring`), on the other a bomb charge. Both come back, so there is
+  always a reason to cross the hall.
 - This is the only place in the desert where the hull can be lost. Knocked out, a ship is back in the den after a moment and everything already done to the
   scorpion stays done; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
 - **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
-  counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it.
+  counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it. They stand about
+  `APART` from each other and no closer: with twice as many the race was one tunnel of rings and none of them meant anything. Each push carries on
+  about as long as it takes to the next one (`CARRY`), so the pace is the same. `pick` in `src/gorge.ts` chooses which of the possible places get one.
+- **The two shortcuts both start behind falling sand.** The one in the mesa leaves the canyon at a slant, so its mouth stands where the rock has closed in on
+  both sides (`FALL`), and the door well inside (`DOOR`), or the hall behind it can be seen from the side. The door opens by itself once somebody is
+  coming through the sand (`mouth` in `src/sand.ts`). It was a thing to shoot once, and at that speed nobody could tell.
 - Bomb charges stand a little before each swarm, in the open where the raiders fly close, and one in each shortcut (`BOMBS`), a little off the quickest
   line, so that each is a choice. They look like all the others in the game, only larger, because they are met at full speed.
 - The crystals are desert roses with a pink heart, crusted with sand, in the grip of the scorpion's pincers. In other worlds they should grow out
   of that place and its own boss in the same way. The blight on the sand around one fades as it breaks, so it shows what has been won back.
+- The blight is drawn right after the ground and before the crystal and its guards (`STANDS` in `src/hold.ts`). A flat thing on uneven ground has to
+  be nudged toward the eye, and a nudge that is big enough from afar also covers what stands on it.
+- The ground over the cavern (`crust` in `src/strata.ts`) has to stay level until it is past the first bend. The sheet it runs into lies deep there, and once it hung down across
+  the way as a wall. `npm test -- sand` looks for rock across it.
 - `Strata.add` sets `visible` on what it is given in every frame, by distance. Anything that has to be hidden for another reason must sit in a
   group inside that.
 - **It has to look the same whichever way you turn.** Under the whole desert lies one sheet of ground in squares (`desert` in `src/strata.ts`),
