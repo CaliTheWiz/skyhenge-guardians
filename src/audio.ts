@@ -276,14 +276,22 @@ export class AudioEngine {
     this.volume[bus] = clamp(v, 0, 1);
     this.level();
   }
-  private level() {
+  private level(slow = 0.03) {
     if (!this.ctx) return;
-    const { music, effects } = this.volume,
-      to = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, this.now, 0.03);
+    const { effects } = this.volume,
+      music = this.stilled ? 0 : this.volume.music,
+      to = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, this.now, slow);
     to(this.master, LOUD.master * effects * effects);
     to(this.wet, LOUD.wet * effects * effects);
     to(this.music, LOUD.music * music * music);
     to(this.musicWet, LOUD.musicWet * music * music);
+  }
+  private stilled = false;
+  /** No music at all, and then the tune that has been waiting under it, which comes in as slowly as asked. */
+  still(on: boolean, slow = 0.7) {
+    if (on === this.stilled || !this.ctx) return;
+    this.stilled = on;
+    this.level(on ? 0.12 : slow);
   }
   private tasted = 0;
   /** Lets you hear what a slider does while it moves: a moment of the music with all its parts, or a ring's chime. */
@@ -408,6 +416,125 @@ export class AudioEngine {
     s.start(t, Math.random());
     s.stop(t + dur + 0.03);
     this.track(s, g, f);
+  }
+  /** The same noise, but it comes up slowly to its loudest, `peak` of the way through, and is let go. */
+  private swell(type: BiquadFilterType, f0: number, f1: number, dur: number, vol: number, { q = 1, wet = 0, pan = 0, at = 0, peak = 0.85 } = {}) {
+    const c = this.live,
+      t = this.now + at,
+      s = c.createBufferSource(),
+      f = c.createBiquadFilter(),
+      g = this.gain(0),
+      p = c.createStereoPanner();
+    s.buffer = this.noise;
+    s.loop = true;
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur * peak);
+    g.gain.setValueAtTime(0.0004, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * peak);
+    g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+    p.pan.value = pan;
+    s.connect(f).connect(g).connect(p).connect(this.master);
+    if (wet) g.connect(this.gain(wet)).connect(this.wet);
+    s.start(t, Math.random());
+    s.stop(t + dur + 0.03);
+    this.track(s, g, f, p);
+  }
+  /* The story before the first run. */
+  /** An evening at the water: a breath of wind, and small waves that come in one after another. */
+  evening(D: number) {
+    if (!this.ctx) return;
+    this.swell('bandpass', 240, 420, D * 1.3, 0.55, { q: 0.6, wet: 0.3, pan: -0.3, peak: 0.45 });
+    this.swell('bandpass', 700, 520, D, 0.16, { q: 0.8, wet: 0.4, pan: 0.5, peak: 0.6 });
+    for (let at = 0.1; at < D - 0.6; at += rand(0.5, 0.8)) {
+      this.swell('lowpass', 500, 1500, 0.7, 0.34, { q: 0.8, pan: rand(-0.7, 0.7), at, peak: 0.35 });
+      this.tone('sine', rand(380, 620), rand(700, 900), 0.06, 0.06, { at: at + 0.25, pan: rand(-0.6, 0.6), wet: 0.4 });
+    }
+  }
+  /** Something coming up from a long way down: hardly a sound yet, and then in your chest. */
+  brew(D: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 31, 43, D, 0.5, { attack: D * 0.8 });
+    this.tone('sawtooth', 46, 62, D, 0.07, { attack: D * 0.85, wet: 0.6 });
+    this.tone('sawtooth', 46.7, 65.5, D, 0.06, { attack: D * 0.85, wet: 0.6 });
+    this.swell('lowpass', 80, 340, D, 0.45, { q: 0.9, wet: 0.3 });
+  }
+  /** A bubble bursts. The wide ones are low. */
+  plop(wide: number, pan: number) {
+    if (!this.ctx) return;
+    const f = (rand(0.85, 1.15) * 330) / (0.5 + wide);
+    this.tone('sine', f, f * 2.3, 0.09, 0.1 + wide * 0.05, { attack: 0.012, pan, wet: 0.25 });
+    this.hiss('bandpass', 1500, 700, 0.07, 0.07, 1.2, 0.2, pan, 0.07);
+  }
+  /** The void turning over in the water: a voice of no kind, that bends the wrong way. */
+  warp(D: number) {
+    if (!this.ctx) return;
+    for (const [f, side] of [[110, -0.5], [116.5, 0.5], [174.6, 0]]) {
+      this.tone('triangle', f, f * 0.53, D, 0.09, { attack: D * 0.5, wet: 0.9, pan: side });
+      this.tone('sine', f * 4, f * 2.4, D * 0.9, 0.022, { attack: D * 0.6, wet: 1, pan: -side });
+    }
+  }
+  /** One of the void's crystals comes up out of the ground, so wide and so near (0 to 1). */
+  sprout(wide: number, near: number, pan: number) {
+    if (!this.ctx) return;
+    const k = rand(0.85, 1.2) / (0.7 + wide * 0.22);
+    this.hiss('highpass', 2600 * k, 5200 * k, 0.09, 0.3 * near, 0.9, 0.35, pan);
+    this.tone('triangle', 520 * k, 1900 * k, 0.1, 0.13 * near, { attack: 0.002, pan });
+    this.tone('triangle', 1870 * k, 1840 * k, 0.45, 0.05 * near, { at: 0.07, wet: 0.7, pan });
+    this.tone('sine', 120 * k, 46, 0.2, 0.36 * near, { attack: 0.003, pan: pan * 0.5 });
+  }
+  /** All of it on the move and after you. */
+  chase(D: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 38, 74, D, 0.7, { attack: D * 0.9 });
+    this.tone('sawtooth', 55, 138, D, 0.1, { attack: D * 0.92, wet: 0.5 });
+    this.swell('bandpass', 260, 2100, D, 1, { q: 0.7, wet: 0.35, peak: 0.94 });
+    this.swell('highpass', 5200, 2600, D, 0.14, { q: 0.8, wet: 0.5, peak: 0.95 });
+  }
+  /** The last one shuts everything out, and what is left is what rang. */
+  shutOut() {
+    if (!this.ctx) return;
+    this.tone('sine', 104, 25, 1.3, 0.95, { attack: 0.002, wet: 0.3 });
+    this.hiss('lowpass', 3400, 90, 0.7, 0.8, 0.8, 0.6);
+    this.hiss('highpass', 4200, 1800, 0.14, 0.45, 0.9, 0.6);
+    [392, 554, 830, 1245, 1976].forEach((f, i) => this.tone(i % 2 ? 'sine' : 'triangle', f, f * 0.985, 1.7 - i * 0.2, 0.16 / (1 + i * 0.4), { at: 0.015, wet: 0.9, pan: (i - 2) * 0.25 }));
+  }
+  /** The last ring's light goes out: a chord that sinks and is left hanging. */
+  dying(D: number) {
+    if (!this.ctx) return;
+    for (const [i, f] of [587, 440, 294, 147].entries()) this.tone(i % 2 ? 'triangle' : 'sine', f, f * 0.5, D * 1.3, 0.13, { attack: 0.03, wet: 0.9, pan: (i - 1.5) * 0.4 });
+    this.hiss('lowpass', 1800, 120, D * 1.1, 0.4, 0.7, 0.5);
+    this.tone('sine', 66, 33, D * 1.4, 0.4, { attack: 0.2 });
+  }
+  /** Something the size of a mountain sounds: deep horns, a fifth and then a half step between them, that swell until they stop dead. */
+  horn(D: number) {
+    if (!this.ctx) return;
+    for (const [f, at, side] of [[36.7, 0, -0.3], [55, 0.05, 0.3], [73.4, 0.1, 0], [58.3, D * 0.42, 0.45], [77.8, D * 0.42, -0.45]])
+      for (const off of [0.994, 1.007]) this.tone('sawtooth', f * off, f * off * 1.012, D - at, 0.085, { at, attack: (D - at) * 0.72, wet: 0.5, pan: side });
+    this.swell('lowpass', 90, 620, D, 0.5, { q: 1.2, wet: 0.5, peak: 0.9 });
+    this.tone('sine', 36.7, 36.7, D, 0.6, { attack: D * 0.6 });
+  }
+  /** One of its crystals lands and closes on a ring: near (1) or over there (less). */
+  clampOn(near: number, pan: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 118, 27, 0.9 + near * 0.6, 0.95 * near, { attack: 0.002, wet: 0.3, pan: pan * 0.4 });
+    this.hiss('lowpass', 2800, 110, 0.5 + 0.5 * near, 0.8 * near, 0.8, 0.5, pan);
+    this.hiss('highpass', 5200, 2400, 0.16, 0.3 * near, 0.9, 0.6, pan);
+    for (const [i, f] of [523, 784, 1108, 1661].entries()) this.tone('triangle', f * rand(0.97, 1.03), f * 0.98, 0.9 - i * 0.12, (0.13 * near) / (1 + i * 0.4), { at: 0.02 + i * 0.012, wet: 0.8, pan });
+    for (let i = 0; i < 4; i++) this.tone('square', rand(180, 260), rand(120, 160), 0.05, 0.1 * near, { at: 0.12 + i * 0.05, wet: 0.5, pan }); // the irons run shut
+  }
+  /** Dragged down into the rock by all its chains: iron running, and the voice of the mountain coming up as everything else goes. */
+  haul(D: number) {
+    if (!this.ctx) return;
+    for (let i = 0, at = 0; at < D * 0.8; i++, at += 0.075 - 0.028 * Math.min(1, at)) {
+      const f = rand(300, 420) * (1 - at * 0.22);
+      this.tone('square', f, f * 0.8, 0.05, 0.075, { at, attack: 0.002, wet: 0.6, pan: rand(-0.6, 0.6) });
+      this.hiss('bandpass', 2400, 1500, 0.04, 0.12, 5, 0.5, rand(-0.6, 0.6), at);
+    }
+    this.tone('sawtooth', 150, 34, D, 0.16, { attack: 0.05, wet: 0.6 });
+    this.tone('sine', 40, 62, D, 0.8, { attack: D * 0.9 });
+    this.swell('lowpass', 120, 900, D, 0.8, { q: 0.8, wet: 0.4, peak: 0.95 });
   }
   pew(deep = 1) {
     // 2-operator FM zap
@@ -1306,6 +1433,117 @@ export class AudioEngine {
     this.tone('square', 41, 28, 2.8, 0.22, { attack: 0.2, wet: 0.5 });
     this.hiss('bandpass', 260, 900, 2.2, 0.5, 1.1, 0.7);
   }
+  /* The opening, under the volcano. All of it comes from far above, through rock, until the ship itself makes a sound. */
+  /** The mountain turning over, 0 to 1. */
+  deep(k: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 44, 27, 2.6, 0.6 * k, { attack: 0.5 });
+    this.hiss('lowpass', 160, 70, 2.8, 0.9 * k, 0.8, 0.5);
+    this.hiss('bandpass', 420, 180, 1.8, 0.22 * k, 1.2, 0.6);
+    for (let i = 0; i < 9; i++) this.hiss('bandpass', rand(900, 2600), rand(500, 900), 0.06, rand(0.04, 0.13) * k, 5, 0.7, rand(-0.7, 0.7), rand(0.3, 2.2));
+  }
+  /** The mountain is struck, so hard (0 to 1), and hums with it. */
+  quake(k: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 88, 24, 1.1, 0.95 * k, { attack: 0.003, wet: 0.3 });
+    this.hiss('lowpass', 900, 60, 1, 0.9 * k, 0.8, 0.6);
+    this.tone('triangle', 61, 44, 1.6, 0.2 * k, { attack: 0.05, wet: 0.7 });
+    for (let i = 0; i < 8; i++) this.hiss('bandpass', rand(700, 2200), rand(300, 700), 0.07, rand(0.06, 0.2) * k, 4, 0.6, rand(-0.8, 0.8), rand(0.08, 0.9));
+  }
+  /** Great wings going over: two slow strokes of air. */
+  wingbeat() {
+    if (!this.ctx) return;
+    for (const [at, side] of [[0, -0.4], [0.62, 0.35]]) {
+      this.hiss('bandpass', 150, 520, 0.5, 0.55, 0.9, 0.6, side, at);
+      this.tone('sine', 62, 34, 0.55, 0.3, { at, attack: 0.12, wet: 0.4 });
+    }
+  }
+  /** The Dragon's call down the well, while it is still free: its own voice, high and open, cut off by the first chain. */
+  cry() {
+    if (!this.ctx) return;
+    const c = this.live,
+      t = this.now,
+      D = 1.25,
+      out = this.gain(0),
+      wet = this.gain(0.9);
+    out.connect(this.master);
+    out.connect(wet).connect(this.wet);
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(1, t + 0.16);
+    out.gain.setValueAtTime(1, t + D - 0.3);
+    out.gain.linearRampToValueAtTime(0, t + D);
+    for (const [k, v, q] of [[1, 0.5, 700], [1.5, 0.3, 1150], [2.02, 0.16, 1900]]) {
+      const o = c.createOscillator(),
+        f = c.createBiquadFilter(),
+        g = this.gain(v);
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(104 * k, t);
+      o.frequency.exponentialRampToValueAtTime(214 * k, t + 0.3);
+      o.frequency.exponentialRampToValueAtTime(176 * k, t + D);
+      f.type = 'bandpass';
+      f.Q.value = 2.4;
+      f.frequency.setValueAtTime(q * 0.55, t);
+      f.frequency.linearRampToValueAtTime(q, t + 0.35);
+      f.frequency.linearRampToValueAtTime(q * 0.7, t + D);
+      o.connect(f).connect(g).connect(out);
+      o.start(t);
+      o.stop(t + D + 0.05);
+      this.track(o, g, f, ...(k > 2 ? [out, wet] : [])); // they all end together
+    }
+    this.hiss('bandpass', 500, 1500, D, 0.3, 1.2, 0.8);
+  }
+  /** A great chain slamming shut across the well: iron on stone, a run of links, and a ring that sours. `i` counts them, each lower. */
+  shackle(i: number) {
+    if (!this.ctx) return;
+    const k = 1 - i * 0.13;
+    for (let n = 0; n < 6; n++) this.hiss('bandpass', rand(1500, 3200) * k, 900, 0.05, 0.2 + n * 0.03, 6, 0.5, 0.6 * (i % 2 ? 1 : -1) * (1 - n / 5), n * 0.022);
+    this.tone('sine', 96 * k, 30, 0.8, 0.8, { at: 0.12, attack: 0.002, wet: 0.3 });
+    this.hiss('lowpass', 2400, 120, 0.5, 0.7, 0.9, 0.6, 0, 0.12);
+    [311, 497, 823, 1290, 1777].forEach((f, n) => this.tone(n % 2 ? 'triangle' : 'sine', f * k, f * k * 0.955, 1.6 - n * 0.2, 0.15 / (1 + n * 0.5), { at: 0.12, attack: 0.002, wet: 0.9 }));
+  }
+  /** The last gold running along the floor: many small notes gathering, each a little nearer the last. */
+  seep(D: number) {
+    if (!this.ctx) return;
+    const steps = [0, 7, 12, 14, 19, 24, 26, 31];
+    for (let i = 0; i < 16; i++) {
+      const u = i / 15,
+        f = 146.8 * 2 ** (steps[Math.min(7, (u * 7.9) | 0)] / 12);
+      this.tone('sine', f, f * 1.004, 0.9, 0.035 + u * 0.05, { at: D * Math.sqrt(u) * 0.95, attack: 0.03, wet: 0.9, pan: Math.sin(i * 2.4) * 0.6 * (1 - u) });
+    }
+    this.tone('triangle', 73.4, 146.8, D, 0.12, { attack: D * 0.8, wet: 0.5 });
+  }
+  /** The ship tries, and cannot: a few dry turns that run down. */
+  cough() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 4; i++) {
+      this.tone('sawtooth', 150 - i * 22, 70 - i * 8, 0.12, 0.2 - i * 0.035, { at: i * (0.12 + i * 0.012), wet: 0.3 });
+      this.hiss('bandpass', 1300 - i * 230, 420, 0.1, 0.32 - i * 0.05, 1.4, 0.4, 0, i * (0.12 + i * 0.012));
+    }
+    this.tone('triangle', 220, 58, 0.75, 0.12, { at: 0.42, wet: 0.7 });
+  }
+  /** And then it does: one deep strike, a chord that opens over it, and a breath of dust. */
+  rouse() {
+    if (!this.ctx) return;
+    this.tone('sine', 130, 36, 1.1, 0.85, { attack: 0.003, wet: 0.4 });
+    this.hiss('lowpass', 400, 4200, 0.9, 0.42, 0.7, 0.6);
+    [146.8, 220, 293.7, 440, 587.3].forEach((f, i) => {
+      this.tone('triangle', f * 0.985, f, 2.2, 0.12 - i * 0.014, { at: i * 0.045, attack: 0.05, wet: 0.8 });
+      this.tone('sine', f * 2, f * 2, 1.5, 0.035, { at: 0.1 + i * 0.045, wet: 1 });
+    });
+  }
+  /** Old stone giving way all round it. */
+  breakFree() {
+    if (!this.ctx) return;
+    this.hiss('highpass', 1900, 700, 0.16, 0.5, 0.8, 0.5);
+    for (let i = 0; i < 9; i++) this.tone('triangle', rand(240, 620), rand(80, 150), 0.12, 0.2, { at: rand(0, 0.45), wet: 0.3, pan: rand(-0.7, 0.7) });
+  }
+  /** A stone coming down somewhere in the chamber, 0 to 1. */
+  knock(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol } = this.place(x, z);
+    this.tone('sine', 120 * rand(0.8, 1.2), 44, 0.22, 0.4 * k * vol, { wet: 0.3, pan });
+    this.hiss('bandpass', rand(700, 1300), 300, 0.12, 0.36 * k * vol, 1.6, 0.5, pan);
+  }
   beamWarn(D: number) {
     if (this.ctx) {
       this.tone('triangle', 420, 1260, D, 0.11, { attack: D * 0.7, wet: 0.4 });
@@ -1383,6 +1621,50 @@ export class AudioEngine {
       const f = 1500 + Math.random() * 2600;
       this.tone('sine', f, f * 0.985, 0.12 + Math.random() * 0.35, 0.03 * vol * (1 - i / 22), { at: 0.02 + (i / 16) ** 1.7 * 1.1 + Math.random() * 0.03, attack: 0.003, wet, pan });
     }
+  }
+  /** The Void Titan shatters: a wall of glass going, and then a long breath drawn in as all of it is pulled away. */
+  shatter() {
+    if (!this.ctx) return;
+    this.tone('sine', 96, 24, 1.6, 0.6, { attack: 0.004 });
+    this.hiss('highpass', 6400, 1500, 0.5, 0.42, 0.8, 0.6);
+    for (let i = 0; i < 22; i++) {
+      const f = 900 + Math.random() * 4200;
+      this.tone('triangle', f, f * 0.9, 0.15 + Math.random() * 0.6, 0.05 * (1 - i / 30), { at: (i / 22) ** 2 * 0.9, attack: 0.002, wet: 0.8 });
+    }
+    this.hiss('bandpass', 160, 2400, 3.4, 0.3, 1.6, 0.6, 0, 0.5);
+    this.tone('sawtooth', 44, 176, 3.2, 0.1, { at: 0.6, attack: 1.6, wet: 0.5 });
+  }
+  /** It takes a splinter of its crystal up in its hand, for `D` seconds: a creak that climbs, a long way up. */
+  lift(D: number) {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 52, 131, D, 0.16, { attack: D * 0.8, wet: 0.7 });
+    this.tone('triangle', 311, 466, D, 0.07, { attack: D * 0.85, wet: 0.8 });
+    this.hiss('bandpass', 300, 1500, D, 0.12, 3, 0.7);
+  }
+  /** And throws it down at you: `D` seconds of something heavy coming, falling in pitch as a thing does that comes from above. */
+  plunge(D: number, x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan } = this.place(x, z);
+    this.hiss('lowpass', 2600, 500, 0.4, 0.4, 0.9, 0.5);
+    this.tone('triangle', 1180, 233, D, 0.17, { attack: D * 0.75, wet: 0.35, pan });
+    this.tone('sine', 590, 116, D, 0.2, { attack: D * 0.75, wet: 0.3, pan });
+  }
+  /** Where it lands a hole opens, and claps shut. */
+  gulf(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 130, 30, 0.5, 0.75 * vol, { attack: 0.003, wet, pan });
+    this.hiss('bandpass', 420, 3000, 0.5, 0.3 * vol, 1.4, wet, pan);
+    this.hiss('highpass', 1800, 900, 0.09, 0.5 * vol, 0.8, wet, pan, 0.5);
+    this.tone('square', 74, 58, 0.12, 0.2 * vol, { at: 0.5, attack: 0.002, wet, pan });
+  }
+  /** Something of it goes into a sealed ring: swallowed, with a lid coming down on it. */
+  swallow(x: number, z: number, hard: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 210, 46, 0.34, 0.5 * vol * hard, { attack: 0.02, wet, pan });
+    this.hiss('lowpass', 420, 1900, 0.22, 0.24 * vol * hard, 1.4, wet, pan);
+    this.tone('triangle', 640, 590, 0.5, 0.06 * vol * hard, { at: 0.18, attack: 0.003, wet: wet + 0.3, pan });
   }
   /** The sky gives way. */
   skyBreak(x: number, z: number) {

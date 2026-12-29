@@ -2,7 +2,7 @@
    The obelisk at home that plays the tutorial again: black stone with lava in its runes, like the tunnels it leads back to.
    It has an island to itself. Flying up to it asks whether to start the lessons; the rules live in GameManager. */
 import * as THREE from 'three';
-import { TAU, rand, seeded } from './config';
+import { TAU, rand, seeded, smooth } from './config';
 import { PRIMER } from './layout';
 import { carved } from './runes';
 import { TIME } from './textures';
@@ -28,6 +28,9 @@ export class Primer {
   private readonly rocks: Prop[] = [];
   private readonly pool: Prop;
   private away = true;
+  private readonly spot = new THREE.Group();
+  /** How far it is out of the ground, where it comes up during a run that is turning into home. */
+  private up = 1;
 
   constructor(
     scene: THREE.Scene,
@@ -37,7 +40,7 @@ export class Primer {
     private readonly fx: VFXPool,
   ) {
     const isl = world.islands[PRIMER.isle],
-      spot = new THREE.Group(),
+      { spot } = this,
       b = new GeoBatch(seeded(69)),
       glow = new THREE.MeshBasicMaterial(),
       put = <T extends THREE.Object3D>(o: T, m: THREE.Matrix4) => (m.decompose(o.position, o.quaternion, o.scale), o);
@@ -78,6 +81,11 @@ export class Primer {
   wake() {
     this.away = true;
   }
+  rise(k: number) {
+    this.up = k;
+    this.spot.visible = k > 0;
+    this.spot.position.y = this.at.y - (1 - smooth(0, 1, k)) * (TALL + 12);
+  }
   /** Whether something here would stand in the way of flying up to it. */
   near(p: THREE.Vector3) {
     return Math.hypot(p.x - this.at.x, p.z - this.at.z) < 20 && Math.abs(p.y - this.heart) < TALL;
@@ -87,7 +95,7 @@ export class Primer {
     const d = Math.hypot(p.x - this.at.x, p.z - this.at.z),
       level = p.y > this.at.y - 4 && p.y < this.at.y + TALL + 8;
     if (d > CLEAR || !level) this.away = true;
-    if (!this.away || !level || d > REACH) return false;
+    if (!this.away || !level || d > REACH || this.up < 1) return false;
     this.away = false;
     return true;
   }

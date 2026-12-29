@@ -478,6 +478,84 @@ body.touch #hud::after {
   height: 2px;
   background: linear-gradient(90deg, rgb(var(--gold) / 0), rgb(var(--gold)) 30% 70%, rgb(var(--gold) / 0));
 }
+/* what a won run comes to, where messages go: its medal, its time, and under them the rest */
+#won {
+  position: absolute;
+  left: 50%;
+  top: calc(128px + var(--t));
+  transform: translate(-50%, 0);
+  width: max-content;
+  max-width: 88vw;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px 14px;
+  font-family: var(--names);
+  line-height: 1.1;
+  opacity: 0;
+}
+/* a shade behind it, that reaches past the words and fades out */
+#won::before {
+  content: '';
+  position: absolute;
+  inset: -12px -70px -16px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(var(--ink) / 0.72), rgb(var(--ink) / 0.46) 55%, rgb(var(--ink) / 0));
+}
+#wonTime {
+  font-size: clamp(38px, 3.4vw, 56px);
+  font-weight: inherit;
+}
+#wonSay {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 20px;
+  margin: 0;
+  font-size: 20px;
+}
+#medal {
+  height: clamp(34px, 3vw, 50px);
+  display: none;
+  overflow: visible;
+}
+#medal[class]:not([class='']) {
+  display: block;
+}
+#medal .o {
+  fill: rgb(var(--ink) / 0.7);
+  stroke: rgb(var(--m));
+  stroke-width: 5;
+}
+#medal .g {
+  fill: rgb(var(--m));
+}
+#medal .s {
+  display: none;
+  fill: rgb(var(--m));
+  text-anchor: middle;
+  font-size: 56px;
+}
+#medal.s_rank {
+  --m: var(--gold);
+}
+#medal.s_rank .s {
+  display: block;
+}
+#medal.s_rank .g {
+  display: none;
+}
+#medal.gold {
+  --m: 241 182 75;
+}
+#medal.silver {
+  --m: 214 218 234;
+}
+#medal.bronze {
+  --m: 222 146 98;
+}
 #lockHint {
   position: absolute;
   left: 50%;
@@ -604,7 +682,7 @@ body.touch #hull {
   height: 9px;
 }
 @media (min-height: 521px) and (orientation: landscape), (min-width: 769px) and (orientation: portrait) {
-  body.touch :is(#plus, #toast) {
+  body.touch :is(#plus, #toast, #won) {
     top: calc(152px + var(--t)); /* clear of it on a tablet */
   }
 }
@@ -1769,6 +1847,17 @@ body:not(.pad) :is(.pads, .padded) {
 body.below :is(#top, #task, #score, #plus, #split) {
   visibility: hidden;
 }
+/* and nothing at all before there is a ship to fly: the gauges come on with it */
+body.below :is(#hud, #touch, #btnPause) {
+  transition: opacity 0.6s;
+}
+body.asleep :is(#hud, #touch, #btnPause) {
+  opacity: 0;
+  transition: none;
+}
+body.asleep #btnPause {
+  pointer-events: none;
+}
 /* a button that is not taught yet does nothing yet */
 #btnBoost,
 #btnBomb,
@@ -1785,6 +1874,37 @@ body.no-bomb :is(#btnBomb, #bomb) {
   background: #000;
   opacity: 0;
   pointer-events: none;
+}
+
+/* how far a hold has got that leaves the story before the first run */
+#leave {
+  position: fixed;
+  right: calc(24px + var(--r));
+  bottom: calc(24px + var(--b));
+  width: 56px;
+  height: 56px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+  fill: none;
+  stroke-width: 4;
+  filter: drop-shadow(0 0 6px rgb(var(--ink) / 0.8));
+}
+#leave.on {
+  opacity: 1;
+}
+#leave circle {
+  stroke: rgb(var(--soft) / 0.3);
+}
+#leave circle + circle {
+  stroke: rgb(var(--gold));
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: calc(1 - var(--k, 0));
+  rotate: -90deg;
+  transform-origin: center;
+}
+#leave path {
+  fill: rgb(var(--soft));
 }
 
 /* the way past the tutorial, for as long as it lasts */
@@ -2306,65 +2426,6 @@ body.plane #aim:not(.on) {
   font-size: 56px;
   line-height: 1;
   color: rgb(var(--gold));
-}
-#medal {
-  position: absolute;
-  right: 40px;
-  top: 30px;
-  width: 88px;
-  height: 109px;
-  display: none;
-  overflow: visible;
-}
-#medal.on {
-  display: block;
-  animation: stamp 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
-}
-#medal .o {
-  fill: rgb(var(--m) / 0.2);
-  stroke: rgb(var(--m));
-  stroke-width: 3.5;
-}
-#medal .g {
-  fill: rgb(var(--m));
-}
-#medal text {
-  fill: rgb(var(--m));
-  text-anchor: middle;
-  font-size: 18px;
-}
-#medal .s {
-  display: none;
-  font-family: var(--names);
-  font-size: 56px;
-}
-#medal.s_rank {
-  --m: var(--gold);
-}
-#medal.s_rank .s {
-  display: block;
-}
-#medal.s_rank .g {
-  display: none;
-}
-#medal.gold {
-  --m: 241 182 75;
-}
-#medal.silver {
-  --m: 214 218 234;
-}
-#medal.bronze {
-  --m: 222 146 98;
-}
-.won h2,
-.won .say {
-  padding-right: 112px;
-}
-@keyframes stamp {
-  from {
-    transform: scale(2.4) rotate(-20deg);
-    opacity: 0;
-  }
 }
 #post {
   display: grid;
@@ -3296,6 +3357,9 @@ body.ready #fail.on {
     padding: 9px 22px 12px;
     font-size: 21px;
   }
+  #won {
+    top: calc(104px + var(--t));
+  }
   #boss.on ~ #toast {
     top: calc(130px + var(--t));
   }
@@ -3348,16 +3412,6 @@ body.ready #fail.on {
   .acts .main {
     height: 54px;
     font-size: 16px;
-  }
-  #medal {
-    width: 66px;
-    height: 82px;
-    right: 20px;
-    top: 20px;
-  }
-  .won h2,
-  .won .say {
-    padding-right: 84px;
   }
 }
 
@@ -3622,6 +3676,9 @@ body.ready #fail.on {
     font-size: 19px;
     line-height: 1.15;
   }
+  #won {
+    top: calc(80px + var(--t));
+  }
   #touch {
     --near: calc(var(--pr) + 6px); /* its slant leans out by that much */
     --low: calc(16px + var(--b));
@@ -3741,19 +3798,18 @@ body.ready #fail.on {
   .paused .acts .btn:last-child {
     flex-basis: auto;
   }
-  #medal {
-    width: 44px;
-    height: 55px;
-    top: 12px;
-    right: 24px;
-  }
-  .won h2,
-  .won .say {
-    padding-right: 64px;
-  }
 }
 /* the shortest screens: a message has two lines' height between the hull and the crosshair */
 @media (max-height: 420px) and (orientation: landscape) {
+  #wonTime {
+    font-size: 30px;
+  }
+  #medal {
+    height: 28px;
+  }
+  #wonSay {
+    font-size: 17px;
+  }
   /* all five buttons of a lost run fit in one row, and the line above already says where you were */
   #carry span {
     display: none;
@@ -3762,6 +3818,9 @@ body.ready #fail.on {
     top: calc(74px + var(--t));
     max-width: 372px;
     padding: 0 10px 5px;
+  }
+  #won {
+    top: calc(42px + var(--t)); /* there are no gauges at home, only the one line at the top */
   }
   /* four across, so that a win's buttons need no scrolling */
   .rows {
@@ -3786,6 +3845,9 @@ body.ready #fail.on {
 /* on the narrowest of those it fits only between the end of that bar and a full bomb button, which is not quite the middle */
 @media (max-height: 420px) and (min-width: 740px) and (max-width: 840px) and (orientation: landscape) {
   #toast {
+    margin-left: -27px;
+  }
+  #won {
     margin-left: -27px;
   }
 }
@@ -3831,7 +3893,6 @@ body.ready #fail.on {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #medal.on,
   #hullName.low {
     animation: none;
   }

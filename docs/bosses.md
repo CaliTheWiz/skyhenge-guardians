@@ -128,6 +128,11 @@
 - It comes up only through `pools`: lava that is deep, open to the sky, and clear of rock stacks and speed rings.
 - The test pilot frees it in 24 to 87 seconds in any ship and never loses one. One that aims badly, dodges nothing and ignores every
   warning takes from 90 to over 200, and now and then loses the Arrow. A person falls between the two.
+- **The Titan hangs over the islands from the moment you reach them** (`WATCH` in `src/warden.ts`), and comes down when their last crystal breaks. So the one who
+  has the sun is there to be seen all along, and the last fight is with somebody you know. It is higher than any ship flies, nothing can be done to it there, and its heart is dim for that.
+  It keeps to the far side of the volcano from you and beside the column of heat, so you see it when you look in, and has cold light behind it, without which its armour is lost in the dark.
+- **What it throws from there is rare and slow** (`src/hurl.ts`): the islands have enemies of their own. It holds each one up, and the place is marked from when it lets go, for a second and
+  three quarters. Whoever keeps moving is not hit, and an island overhead stops it. It leaves you alone below the clouds. It throws a little more often as the crystals go.
 - The Void Titan's four phases move around the whole map on purpose. The goal line under its health bar says where it went and what to break, and nothing more.
 
 ## The void
@@ -138,12 +143,13 @@ materials and the shapes they share.
 - **Void is what they are made of.** Stone and gold are armour strapped round a dark full of stars, with nobody inside. The stars
   stay put as you fly past, so it looks like a hole into somewhere else and not a pattern on a surface. The Titan's cloak is
   void too, every crystal has some shut inside, and the ground round a crystal has worn through to it.
-- **Void needs a bright edge.** Most of the last fight is a dark boss on a dark sky. The cold violet light along its rim and the
+- **Void needs a bright edge.** It is a dark boss on a dark sky. The cold violet light along its rim and the
   burning hem of the cloak are what keep its outline readable, so check both before dimming either.
 - **It must not look like the Shadow's bomb.** That is a small, true black ball with a bright spinning disc that bends the
   picture. This has stars, never spins, and never bends anything.
+- **Its end is one of a kind**: it breaks into void and splinters that are drawn into the sealed portals. See [From the run to home](home.md#from-the-run-to-home).
 - **Pink means shoot here.** On the Titan only the heart is a big bright pink. Its eyes and mouth are cold white for that
-  reason. Closed doors and folded hands mean it can't be hurt; an open chest and open hands mean it can.
+  reason. Under the eclipse the runes are violet and the lava red, and neither is pink. Closed doors and folded hands mean it can't be hurt; an open chest and open hands mean it can.
 - **Its hands say what comes next:** folded over the heart while it is shielded, pointing along a beam, raised to call lances,
   drawn in before a volley, limp when it is stunned.
 - **Three signs tie the family together:** the mask, the crown of horns, and the broken wheel. The sentinel is an eye in the wheel,

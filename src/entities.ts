@@ -20,7 +20,7 @@ import {
   len,
   PLANE,
 } from './config';
-import { CANYON, CRYSTALS, POSTS, WOOD } from './layout';
+import { CANYON, PLACED, PORTALS, POSTS, WOOD, facing } from './layout';
 import type { Foe } from './foes';
 import {
   SURFACE,
@@ -224,6 +224,8 @@ export class PlayerSkiff {
   drift = false;
   charge = 0;
   burst = 0;
+  /** Asleep under the volcano: how much of it is on, 0 to 1 and over 1 in a surge, and the light that falls on it from above until it shines itself. */
+  sleep: { on: number; light: THREE.Color; bright: number } | null = null;
   /** The share of its speed it is held to: less while the tunnel is teaching, otherwise all of it. */
   ease = 1;
   /** Turned on its side to fit through a slit, and the side it means to turn to: -1 to 1. */
@@ -531,6 +533,12 @@ export class PlayerSkiff {
   hullOf(kind: ChassisId, skin: Skin) {
     return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
   }
+  /** Makes a hull ahead of when it is shown. False if it is there already. */
+  build(kind: ChassisId, skin: Skin) {
+    if (skin === 'craft' || this.relics.has(kind)) return false;
+    this.relic(kind);
+    return true;
+  }
   /** What the hull on show wears under its veil. */
   private readonly veiled: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
   /** Turns the hull on show into nothing but its outline, for a look that is still to be won, or gives it back what it wears. */
@@ -656,6 +664,7 @@ export class PlayerSkiff {
     this.bestDrift = 0;
     this.recoil = 0;
     this.dead = false;
+    this.sleep = null;
     this.nearMono = false;
     this.reveal(true);
     this.pose(0);
@@ -1447,20 +1456,28 @@ export class PlayerSkiff {
       r = lerp(gr, 3.2, h),
       g = lerp(gg, 1.75, h),
       b = lerp(gb, 0.5, h),
-      k = 0.55 + pw * 0.35 + this.boostVis * 0.55;
-    this.glow.color.setRGB(r * k * 0.72 + 0.1, g * k * 0.72 + 0.1, b * k * 0.72 + 0.1);
+      live = this.sleep?.on ?? 1,
+      k = (0.55 + pw * 0.35 + this.boostVis * 0.55) * live,
+      rest = 0.02 + 0.08 * Math.min(1, live);
+    this.glow.color.setRGB(r * k * 0.72 + rest, g * k * 0.72 + rest, b * k * 0.72 + rest);
     patinaGlow(this.paint).copy(this.glow.color).multiplyScalar(1.8); // the glowing strips light the hull around them
     patinaGlow(this.brass).copy(patinaGlow(this.paint));
     for (const p of this.pods) {
       p.grp.rotation.set(-this.accel * 0.004 - this.boostVis * 0.05, this.steer * 0.42, 0);
-      p.fm.uniforms.uL.value = 0.9 + pw * 1.8 + this.boostVis * 3 + this.driftVis * 0.7;
+      p.fm.uniforms.uL.value = (0.9 + pw * 1.8 + this.boostVis * 3 + this.driftVis * 0.7) * live;
       // it burns in the hull's own colours, and a full drift charge or a burst only makes it brighter
       p.fm.uniforms.uC.value.copy(this.hues[0]).multiplyScalar(k * (1.5 + h * 0.7));
       p.fm.uniforms.uE.value.copy(this.hues[1]).multiplyScalar(k * (1.5 + h * 0.7));
     }
     const lit = this.lit[0];
     this.lamp.color.copy(lit).multiplyScalar(1 / 3);
-    this.lamp.intensity = 5 + pw * 3 + this.boostVis * 14;
+    this.lamp.intensity = (5 + pw * 3 + this.boostVis * 14) * live;
+    this.lamp.position.set(0, -0.5, 4.6);
+    if (this.sleep && this.sleep.bright > this.lamp.intensity) {
+      this.lamp.color.copy(this.sleep.light);
+      this.lamp.intensity = this.sleep.bright;
+      this.lamp.position.set(0.5, 8, 5.5);
+    }
     const m = this.motion;
     m.t = TIME.value;
     m.dt = dt;
@@ -1481,7 +1498,7 @@ export class PlayerSkiff {
     this.project();
     const pu = this.pool.material.uniforms;
     pu.uH.value = damp(pu.uH.value, clamp((this.view.y - g0 - 1.6) / 5, 0, 1), 12, dt);
-    pu.uC.value.copy(lit).multiplyScalar(0.055 + this.boostVis * 0.13);
+    pu.uC.value.copy(lit).multiplyScalar((0.055 + this.boostVis * 0.13) * live);
     this.root.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) this.vent[i].set(0, 0, 0.25).applyMatrix4(this.pods[i].grp.matrixWorld);
     this.muzzle[0].set(-this.gunAt[0], this.gunAt[1], this.gunAt[2]).applyMatrix4(this.root.matrixWorld);
@@ -1495,7 +1512,7 @@ export class PlayerSkiff {
       : fill < 0.2
         ? au.uC.value.setRGB(2.2, 0.5, 0.5)
         : au.uC.value.setRGB(0.45, 1.9, 1.7);
-    au.uShow.value = 0.8 + this.boostVis * 0.5;
+    au.uShow.value = this.sleep && live < 1 ? 0 : 0.8 + this.boostVis * 0.5;
     this.tr = r;
     this.tg = g;
     this.tb = b;
@@ -1713,13 +1730,13 @@ export class CrystalField {
         }
       `,
     });
-    const max = CRYSTALS.length,
+    const max = PLACED.crystals.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
       cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
       beams = new PropBatch(scene, beamG, beamM, max),
-      guardsAll = CRYSTALS.reduce((n, c) => n + c[2], 0),
+      guardsAll = PLACED.crystals.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
-    CRYSTALS.forEach(([x, z, guards, roam, under, fly], i) => {
+    PLACED.crystals.forEach(([x, z, guards, roam, under, fly], i) => {
       const ground = fly ?? world.ground(x, z, under),
         grp = new THREE.Object3D(),
         beam = beams.add(grp);
@@ -1763,11 +1780,18 @@ export class CrystalField {
     for (const c of this.list) {
       if (!c.blight) continue;
       const base = p.length / 3,
-        [x, z] = c.home;
+        [x, z] = c.home,
+        // as far out as there is ground to spoil: on the small islands it stops at the edge
+        wide = Array.from({ length: seg + 1 }, (_, j) => {
+          const a = (j / seg) * TAU;
+          let r = 9;
+          while (r > 2 && this.world.ground(x + Math.cos(a) * r, z + Math.sin(a) * r, c.base + 6) < c.base - 5) r -= 0.5;
+          return r;
+        });
       for (let i = 0; i <= n; i++)
         for (let j = 0; j <= seg; j++) {
           const a = (j / seg) * TAU,
-            r = (i / n) * 9,
+            r = (i / n) * wide[j],
             px = x + Math.cos(a) * r,
             pz = z + Math.sin(a) * r;
           p.push(px, this.world.ground(px, pz, c.base + 6) + 0.16, pz);
@@ -2199,7 +2223,7 @@ export class SentinelSquad {
         laserG,
         shields,
       };
-    this.list = POSTS.map((home, i) => new SentinelDrone(scene, kit, home, i, this.perch(CRYSTALS[home])));
+    this.list = POSTS.map((home, i) => new SentinelDrone(scene, kit, home, i, this.perch(PLACED.crystals[home])));
     // plasma orbs: one instanced pool shared by enemy fire and deflected returns
     this.orbs = new ObjectPool<PlasmaOrb>(ORBS, () => ({
       p: new THREE.Vector3(),
@@ -2232,9 +2256,10 @@ export class SentinelSquad {
       scene.add(m);
     }
   }
-  /** Pick an orbit around the guarded crystal that never clips a ruin. */
-  perch([x, z, , roam, under, fly]: CrystalSpot) {
-    const base = fly ?? this.world.ground(x, z, under);
+  /** Pick an orbit around the guarded crystal that never clips a ruin or the irons of a sealed portal. */
+  perch([x, z, , , under, fly]: CrystalSpot) {
+    const base = fly ?? this.world.ground(x, z, under),
+      rings = PORTALS.slice(1).map(({ size }, i) => ({ ...facing(i + 1), size }));
     let best: [number, number] = [14, 6],
       bs = -1;
     for (let R = 11; R <= 19; R += 2)
@@ -2246,6 +2271,11 @@ export class SentinelSquad {
             y = base + 4.6 + h;
           for (const c of this.world.colliders)
             if (y - 2.4 < c.top && y + 2.4 > c.low) gap = Math.min(gap, len(c.x - px, c.z - pz) - c.r - 2.4);
+          for (const r of rings) {
+            const dx = px - r.x,
+              dz = pz - r.z;
+            if (Math.abs(dx * r.nz - dz * r.nx) < GATE.R * 1.5 * r.size) gap = Math.min(gap, Math.abs(dx * r.nx + dz * r.nz) - 6.6 * r.size - 2.4);
+          }
           gap = Math.min(gap, y - this.world.ground(px, pz, y) - 3, this.world.roof(px, pz, y - 2) - y - 3);
         }
         const q = Math.min(gap, 2) - h * 0.12 - Math.abs(R - 14) * 0.05;
@@ -2440,7 +2470,7 @@ export class SentinelSquad {
         o.p.y = floor + 1.1;
         if (o.v.y < 0) o.v.y *= 0.5;
       } // skims slopes
-      let blocked = this.world.solid(o.p.x, o.p.y, o.p.z);
+      let blocked = this.world.solid(o.p.x, o.p.y, o.p.z) || this.world.inGate(o.p.x, o.p.y, o.p.z);
       for (const c of this.world.colliders) {
         const dx = o.p.x - c.x,
           dz = o.p.z - c.z;

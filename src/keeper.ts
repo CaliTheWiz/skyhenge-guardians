@@ -14,7 +14,7 @@ import { Crags, STAND } from './crags';
 import { Dragon, drive, turned } from './dragon';
 import { DragonDay } from './dragonday';
 import { Drift, Spring, Turn } from './follow';
-import { BED, LAIRS, REACHES } from './layout';
+import { BED, ISLANDS, LAIRS, PORTALS, REACHES } from './layout';
 import { PEAK } from './peak';
 import { Drops, Jet, Seals, Tails, Walls, molten } from './dragonfire';
 import { HELD } from './shackles';
@@ -116,6 +116,8 @@ const GOBS = 12,
 const BALL = 2.7,
   LUMPS = 96,
   FAR = 260;
+/** Where that tighter circle comes by a portal, and rises over it: which way it is from the middle. */
+const OVER = (([x, z]) => Math.atan2(z + 17, x))(ISLANDS[PORTALS[3].isle]);
 interface Gob {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -563,6 +565,21 @@ export class SkyDragon {
     this.laid = 1;
     this.waits = true;
     this.roused = -1;
+  }
+  /** The run it was fighting in turns into home round it: it goes on from where it flies, into a day of its own. */
+  stay() {
+    if (this.phase !== 'free' || this.mode !== 'roam') return this.settle();
+    this.settled = true;
+    this.wet = this.wetHips = this.wetHead = false;
+    this.helpT = -1;
+    this.shy = 8;
+    this.day.begin();
+    this.day.soar();
+    this.set('soar');
+  }
+  /** What it may meet in the air has changed. */
+  relearn() {
+    this.day.learn();
   }
   /** You have come home: it gets up and greets you, and its day begins. */
   rouse() {
@@ -2231,7 +2248,7 @@ export class SkyDragon {
       R = close ? 205 : 306,
       cz = close ? -17 : -45,
       u = Math.atan2(p.z - cz, p.x) + (close ? 0.2 : 0.14),
-      g = _c.set(Math.cos(u) * R, close ? 118 + Math.sin(u * 3) * 10 : 104 + Math.sin(u * 2) * 26, cz + Math.sin(u) * R);
+      g = _c.set(Math.cos(u) * R, close ? 118 + Math.sin(u * 3) * 10 + 36 * smooth(0.6, 0, Math.abs(apart(u, OVER))) : 104 + Math.sin(u * 2) * 26, cz + Math.sin(u) * R);
     if (this.helpT >= 0) g.lerp(this.ally, 0.3); // it leans in toward the fight while it helps
     const far = p.distanceTo(g);
     this.speed = damp(this.speed, far > 100 ? 60 : close ? 34 : 30, 0.8, dt);

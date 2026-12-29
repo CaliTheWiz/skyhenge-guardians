@@ -260,7 +260,7 @@ export const GL_DEEP = /* glsl */ `
   vec3 deepBase(vec3 d, float e, float h){
     vec3 c = mix(mix(vec3(.15,.070,.115), vec3(.62,.190,.045), h), mix(vec3(.105,.074,.185), vec3(.66,.215,.055), h), smoothstep(-.35,.05,d.y));
     c = mix(c, mix(vec3(.060,.052,.145), vec3(.30,.095,.085), h), smoothstep(.05,.6+h*.2,d.y));
-    return mix(c, c*vec3(.75,.5,.9), e);
+    return mix(c, mix(c*vec3(.75,.5,.9), c*vec3(.72,.62,.80) + vec3(.012,.006,.05), h), e);
   }
 `;
 /** A storm in the desert's air (gust.ts), which everything that has fog on it is seen through: which way it rolls, where its front is that
@@ -335,9 +335,10 @@ Object.assign(THREE.ShaderChunk, {
     #ifdef USE_FOG
     float fogD = length(vFogRay);
     float fogFactor = 1.0 - exp(-fogDensity * fogDensity * fogD * fogD);
-    // everything under the clouds sits in their shade, warmed from below by the rivers. fogColor.g is how deep the lens is.
-    float fogY = vFogRay.y + cameraPosition.y, shade = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, fogY);
-    gl_FragColor.rgb *= mix(vec3(1.), mix(vec3(.38,.32,.52), vec3(1.02,.50,.53), heatAt(fogY)), shade);
+    // everything under the clouds sits in their shade, warmed from below by the rivers. fogColor.g is how deep the lens is, and .b how cold
+    // it is down there all the same, where there is neither desert nor wood
+    float fogY = vFogRay.y + cameraPosition.y, warm = fogColor.r < 0. || fogColor.r > 1.5 ? 1. : 1. - fogColor.b, shade = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, fogY);
+    gl_FragColor.rgb *= mix(vec3(1.), mix(vec3(.38,.32,.52), vec3(1.02,.50,.53), heatAt(fogY)*warm), shade);
     vec3 fogDir = vFogRay / max(fogD, 1e-4);
     vec3 fogTone = skyBase(fogDir, fogColor.r);
     if (fogColor.r < 0.) {
@@ -352,7 +353,7 @@ Object.assign(THREE.ShaderChunk, {
       fogTone *= 1. + (billow - .5) * .5 * exp(-fogD * .003) * open;
     }
     float fogDeep = max(fogColor.g, shade*.75);
-    if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r, (heatAt(cameraPosition.y) + heatAt(fogY)) * .5), fogDeep);
+    if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r, (heatAt(cameraPosition.y) + heatAt(fogY)) * .5 * warm), fogDeep);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTone, fogFactor);
     if (uStorm.w + uBlow.z > .001) {
       vec4 storm = stormAt(fogDir, fogD, fogColor.b);
