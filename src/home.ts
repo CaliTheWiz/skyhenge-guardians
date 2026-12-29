@@ -502,6 +502,21 @@ export class Home {
     this.sealed = true;
     this.firm(true);
   }
+  /** A ring in the story of how it all came to be sealed: how far the void has it, how far it is shut, and how far its own light is up,
+      if that is not to be left to go out by itself. `blacken` is where that ends. */
+  tale(at: number, soak: number, held: number, k?: number): { readonly at: THREE.Vector3; readonly nx: number; readonly nz: number; readonly size: number } {
+    const d = this.doors[at];
+    d.seal.soak = soak;
+    d.seal.held = held;
+    if (k !== undefined) d.seal.k = k;
+    return d;
+  }
+  /** The void goes for a ring, or something of the Titan's hits it. */
+  jolt(at: number, hard: number) {
+    const d = this.doors[at];
+    this.portals.strike(d.sheet, d.at, hard);
+    this.seals.feed(d.seal, hard);
+  }
   /** Every ring but the Sun Gate dead: the runes out, the void over it all, and nothing in the air round it. */
   private blacken() {
     this.root.visible = true;

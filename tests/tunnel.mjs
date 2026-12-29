@@ -11,7 +11,9 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
     // the same with the Plane controls, where W raises a lever that stays up and S brings it down
     ['learner', SHIPS, true],
     ['push', SHIPS.slice(0, 1), true],
-  ];
+  ],
+  /** Pictures until the ship has been woken (tests/waking.mjs looks at that) and the first line is up. */
+  WOKEN = 640;
 
 /** Flies it to the end in the page. `learner` does what it is told. `idle` first does nothing at all for half a minute whenever a
     line comes up, `push` only holds the stick forward for as long, and `clumsy` waves the stick about every other few seconds. */
@@ -102,7 +104,7 @@ const fly = ([ship, how, plane]) => {
           else if (off < 0.15 && gate.s - c.s < 45 && (how !== 'learner' || c.line)) game.bombBuffer = 0.15; // it reads first, as the Shard's bomb hits at once
         } else {
           // with the lever up it would circle something beside it for good, so it slows down to turn, as anybody would
-          if (face(c.ahead(s.pos.clone(), game), 0.02) > 1.2 && plane) game.keys.delete('KeyW');
+          if (face(c.ahead(s.pos.clone(), game), 0.02) > 1.2) game.keys.delete('KeyW');
           if (c.step > 8 || (c.step === 8 && (how !== 'learner' || c.since > 2.5))) game.keys.add('ShiftLeft'); // reads first, then boosts from where it stands
         }
       }
@@ -138,12 +140,12 @@ const fly = ([ship, how, plane]) => {
 const past = async (page, name, phone) => {
   const there = () => page.evaluate(() => [getComputedStyle(document.getElementById('past')).display !== 'none', game.below].join()),
     first = drill =>
-      page.evaluate(drill => {
+      page.evaluate(([drill, n]) => {
         localStorage.removeItem('skyhenge-tunnel');
         game.toTitle();
         game.start(false, drill);
-        for (let i = 0; i < 200; i++) game.tick(1 / 60);
-      }, drill),
+        for (let i = 0; i < n; i++) game.tick(1 / 60);
+      }, [drill, WOKEN]),
     tick = () => run(page, 5),
     done = () => page.evaluate(() => [game.below, game.state, localStorage.getItem('skyhenge-tunnel'), game.time > 178, game.score].join()),
     PAST = 'false,PLAYING,1,true,0';
@@ -199,7 +201,7 @@ const past = async (page, name, phone) => {
       game.menu.open('settings', document.getElementById('learn'));
     });
     await page.keyboard.press('Enter');
-    await run(page, 200);
+    await run(page, WOKEN);
     check((await there()) === 'true,true', 'played again from the settings, it can be skipped too');
     await page.keyboard.press('Enter');
     await run(page, 5);
@@ -216,20 +218,20 @@ const past = async (page, name, phone) => {
 };
 
 export default async ({ browser, url }) => {
-  // PART=plane npm test -- tunnel looks only at the flights with the Plane controls, for a re-run
+  // for a re-run, PART=plane npm test -- tunnel looks only at the flights with the Plane controls, and PART=screens at none of the flights
   const some = process.env.PART === 'plane';
-  for (const plane of some ? [true] : [false, true]) await Promise.all( // more pages than this at once and they time out while loading
+  for (const plane of some ? [true] : process.env.PART === 'screens' ? [] : [false, true]) await Promise.all( // more pages than this at once and they time out while loading
     FLIGHTS.filter(f => !!f[2] === plane).map(async ([how, ships]) => {
       const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, seed: 11, tunnel: true });
       for (const kind of ships) {
         const r = await page.evaluate(fly, [kind, how, plane]),
           ship = kind + (plane ? ' with Plane' : '');
-        check(r.out && !r.lost && r.t < (how === 'learner' ? 100 : 590) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
+        check(r.out && !r.lost && r.t < (how === 'learner' ? 112 : 590) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
         check(r.after.score === 0 && r.after.time > 179.9 && r.after.hull === 1 && r.after.charges === 0 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
         // most go up on the vent's air at 26 to 43 m/s, and one that brushes its edge at 19. One that waves the stick about can, once in
         // twenty flights or so, happen to be pointing up there and climb out by itself, so for that one getting out is enough
         if (how !== 'clumsy') check(r.lift > 15, `${ship}, ${how}: the vent carries it up`);
-        check(!r.early && r.slid.join() === 'open,open', `${ship}, ${how}: boost and bombs wait for their lesson, and so do the stone doors ${r.early} ${r.slid}`);
+        check(!r.early && r.slid.join() === 'open,open,open', `${ship}, ${how}: boost and bombs wait for their lesson, and so do the stone doors ${r.early} ${r.slid}`);
         check(r.parted[1][0] === 1 && (how === 'clumsy' || r.parted[1][1] > 28), `${ship}, ${how}: the last door is wide open before a boost is there, and takes nothing from it ${r.parted.map(q => q.map(v => v.toFixed(2)))}`);
         if (how === 'idle' || how === 'push') check(!r.moved.length && r.held > 7, `${ship}, ${how}: nothing goes on by itself in half a minute at each of ${r.held} lessons ${r.moved}`);
         if (how !== 'learner') continue;
@@ -260,7 +262,7 @@ export default async ({ browser, url }) => {
         shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below])).join(),
         IN = 'false,true',
         OUT = 'true,false',
-        launch = (n = 260) =>
+        launch = (n = WOKEN) =>
           page.evaluate(n => {
             game.toTitle();
             game.start();

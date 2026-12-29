@@ -1365,6 +1365,8 @@ export class WorldBuilder {
     this.scene.environmentIntensity = n('reflect') * (1 - 0.75 * Math.exp(-(((e - 0.5) * 8) ** 2))); // dips while the reflection map swaps
   }
   haze = 0.002;
+  /** How much of the rivers' warmth is kept out, 0 to 1: the vault is cold until its ship is awake. */
+  chill = 0;
   /** Called every frame with the lens position: how far under the clouds it is decides the haze and the light on the dome. */
   dive(y: number) {
     const k = smooth(CFG.seaY + 9, CFG.seaY - 9, y);
@@ -1373,9 +1375,10 @@ export class WorldBuilder {
     if (sand) {
       this.fog.color.b = TIME.value % 3600;
       this.fog.color.g = -this.fair;
-    }
+    } else this.fog.color.b = this.chill;
     this.fog.density = lerp(this.haze, 0.0042, k) * (sand ? 0.88 + 0.34 * GUST.value : 1);
-    HEAT.value = heatAt(y);
+    HEAT.value = heatAt(y) * (1 - this.chill);
+    PATINA.uPatCold.value = this.chill;
   }
   /** Home, where nothing is a course to fly: the speed rings, the turning gates and the hanging rocks are put away. What can't be
       seen can't be flown into either. The place itself is the same, and all of it is back for a run. */

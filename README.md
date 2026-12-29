@@ -139,6 +139,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/loop.ts` | Turning past straight up and straight down |
 | `src/helm.ts` | The Plane controls: turning, the speed lever, looking aside and dodging |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
+| `src/prelude.ts` | The story before a save's first run, told in three acts: `src/shore.ts` (the oasis), `src/fall.ts` (the rings and the Titan) and `src/bound.ts` (the Dragon) |
+| `src/vault.ts` | Where a new game opens: the chamber under the volcano, and the waking of the ship |
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/carry.ts` | Moves saves from the game's first name to its new one |

@@ -71,6 +71,10 @@ export class PadController {
       if (len(e.movementX, e.movementY) > (game.fsm.inControl ? PAD.nudge : 2)) this.leave();
     });
   }
+  /** How many buttons are down. */
+  get pressed() {
+    return this.down.size;
+  }
   /** Reads the controller. Once a frame, paused or not. */
   poll(dt: number) {
     const p = this.find();
@@ -195,6 +199,7 @@ export class PadController {
   private flight() {
     const g = this.game,
       hit = (i: number) => this.hit.has(i);
+    if (this.hit.size && !hit(B.menu) && g.stir()) return;
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
     if (hit(B.rb)) g.holdBomb();
     if (hit(B.y) || hit(B.rs)) g.faceNext();
