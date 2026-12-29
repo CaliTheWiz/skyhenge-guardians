@@ -32,6 +32,9 @@ export class Gust {
   /** Which way the big one goes, the spot it is measured from, and how far its front is past that. */
   readonly big = { x: 0, z: 1, ox: 0, oz: 0, d: 0, t: -1, met: true, out: true };
   private readonly bank: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The sand that breaks on the ship's nose and streams off over it. */
+  private readonly shroud: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly rush = new THREE.Vector3();
   private next = 0;
   private wait = 0;
   /** How long the one at the desert's end goes on. */
@@ -105,12 +108,84 @@ export class Gust {
     this.bank.frustumCulled = this.bank.visible = false;
     this.bank.renderOrder = 5;
     g.root.add(this.bank);
+    this.shroud = this.over();
+    g.root.add(this.shroud);
+  }
+  /** Two skins of sand round the ship, closed in front of the nose and open behind it, where they fray out. z runs back along the way the sand goes. */
+  private over() {
+    const pos: number[] = [],
+      uv: number[] = [],
+      idx: number[] = [],
+      n = 26,
+      m = 14;
+    for (const k of [0, 1])
+      for (let i = 0; i <= n; i++)
+        for (let j = 0; j <= m; j++) {
+          const a = (i / n) * Math.PI * 2,
+            v = (j / m) ** 1.5,
+            z = -5.6 - k * 1.3 + v * (30 + k * 6),
+            r = (3.5 + k * 1.1) * Math.sqrt(Math.min(1, v * 4.2)) + v * (2.4 + k * 2.6);
+          pos.push(Math.cos(a) * r * 1.2, Math.sin(a) * r * 0.72, z);
+          uv.push(i / n, z + k * 90);
+          if (!i || !j) continue;
+          const o = pos.length / 3 - 1;
+          idx.push(o, o - 1, o - m - 1, o - 1, o - m - 2, o - m - 1);
+        }
+    const q = new THREE.BufferGeometry();
+    q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    q.setIndex(idx);
+    const o = new THREE.Mesh(
+      q,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: { uTime: TIME, uK: { value: 0 } },
+        vertexShader: `uniform float uTime; varying vec2 vU; varying float vZ, vD; ${GL_NOISE}
+        void main(){
+          vU = uv; vZ = position.z;
+          float a = uv.x * 6.2832, back = smoothstep(2., 24., vZ);
+          vec3 p = position;
+          p.xy *= 1. + (vn(vec2(cos(a) * 1.7 + 9., sin(a) * 1.7 + vZ * .16 - uTime * 6.)) - .5) * (.25 + .8 * back); // it flaps, more the further back
+          vec4 q = modelViewMatrix * vec4(p, 1.);
+          vD = -q.z;
+          gl_Position = projectionMatrix * q;
+        }`,
+        fragmentShader: `uniform float uTime, uK; varying vec2 vU; varying float vZ, vD; ${GL_NOISE}
+        void main(){
+          float a = vU.x * 6.2832, back = smoothstep(-6., 26., vZ), on = vU.y * .1 - uTime * 7.;
+          vec2 r = vec2(cos(a), sin(a));
+          // long thin streaks, finer and finer ones on top
+          float n = vn(r * 3.4 + vec2(on * .55, on * .3)) * .30 + vn(vec2(vU.x * 46., on)) * .40 + vn(vec2(vU.x * 118., on * 2.1)) * .30;
+          float nose = smoothstep(3., -5., vZ), k = smoothstep(.46 + .16 * back - .14 * nose, .80, n) * (.62 + .38 * nose) * smoothstep(1., .55, back) * uK * smoothstep(5., 11., vD);
+          if (k < .01) discard;
+          gl_FragColor = vec4(mix(vec3(.66, .44, .23), vec3(1.10, .86, .56), smoothstep(.45, .85, n + .2 * r.y)), k);
+        }`,
+      }),
+    );
+    o.frustumCulled = o.visible = false;
+    o.renderOrder = 6;
+    return o;
+  }
+  /** Keeps it on the ship, lying the way the sand comes at it: its own speed and the storm's together. */
+  private wrap(game: GameManager) {
+    const k = game.skiff,
+      o = this.shroud;
+    o.visible = this.thick > 0.04 && !k.dead;
+    if (!o.visible) return;
+    const [x, z] = BLOW.value;
+    this.rush.set(x * SPEED - k.vel.x, -k.vel.y, z * SPEED - k.vel.z);
+    if (this.rush.lengthSq() < 1) this.rush.set(x, 0, z);
+    o.position.copy(k.pos);
+    o.lookAt(this.rush.add(k.pos)); // its open end is downwind
+    o.material.uniforms.uK.value = Math.min(1, this.thick * 1.15) * (this.cut ? 0.6 : 1);
   }
   reset() {
     this.near = this.next = this.thick = this.left = this.all = 0;
     this.wait = 7;
     this.big.t = -1;
-    this.bank.visible = false;
+    this.bank.visible = this.shroud.visible = false;
     STORM.value[3] = BLOW.value[2] = VEIL.value = 0;
     this.g.sand = 0;
   }
@@ -187,6 +262,7 @@ export class Gust {
     this.near = Math.max(this.near, this.thick);
     VEIL.value = this.thick;
     if (this.thick > 0.3) this.grit(dt, game);
+    this.wrap(game);
   }
   /** Stands one up so that it is at `s` when the ship gets there. It comes down the course, or up it to whoever flies back. */
   private raise(s: number, way = 1) {

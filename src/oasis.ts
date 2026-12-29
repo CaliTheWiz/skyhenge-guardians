@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, damp, fbm, lerp, rand, seeded, smooth } from './config';
 import { GROWN } from './desert';
+import { GL_PART, GL_TRACK, GL_WASH, PATH, TRACK, WASH } from './furrows';
 import { PALM, datePalm, palmMaterials } from './flora';
 import { HULL, LAKE } from './gorge';
 import { BRIDGE, CONES, FALLS, FILL, GL_POOLS, ISLE, LAID, POOLS, WATER, crag, edgeOf, level, shore, spot } from './pools';
@@ -13,6 +14,9 @@ import { boulder } from './stones';
 import { GUST, TIME } from './textures';
 import { SWASH } from './water';
 import { GeoBatch, M, cyl } from './world';
+import { Critters } from './critters';
+import type { AudioEngine } from './audio';
+import type { Furrows } from './furrows';
 import type { PlayerSkiff } from './entities';
 import type { Gorge } from './gorge';
 import type { Strata } from './strata';
@@ -37,12 +41,14 @@ export const growing = (m: THREE.Material, reach: { value: THREE.Vector3 }, crow
   m.onBeforeCompile = (s, r) => {
     was.call(m, s, r);
     s.uniforms.uReach = reach;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uReach;').replace(
+    Object.assign(s.uniforms, WASH, { uTime: TIME });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform vec3 uReach; ${s.vertexShader.includes('float uTime') ? '' : 'uniform float uTime;'} ${GL_WASH}`).replace(
       '#include <project_vertex>',
       `#ifdef USE_INSTANCING
         vec3 root = ${crown ? `position.y > 4.6 ? vec3(${PALM.toArray().map(v => v.toFixed(2)).join(',')}) : vec3(0.)` : 'vec3(0.)'};
         float late = fract(instanceMatrix[3].x * .37 + instanceMatrix[3].z * .11), up = clamp((uReach.z - distance(instanceMatrix[3].xz, uReach.xy)) / 46. - late * .5, 0., 1.);
         transformed = root + (transformed - root) * (up < 1. ? 1. - pow(1. - up, 3.) * cos(up * 7.) : 1.); // a little too far, and back
+        transformed += washed(instanceMatrix, max(0., position.y - ${crown ? '4.' : '0.'}) * ${crown ? '.42' : '.62'}, uTime); // and out of the way of a ship
       #endif
       #include <project_vertex>`,
     );
@@ -141,6 +147,9 @@ export class Oasis {
   /** Everything that is not to be drawn while it is dry. */
   private readonly green: THREE.Object3D[] = [];
   private readonly birds: THREE.InstancedMesh;
+  private readonly critters: Critters;
+  /** The fall that the ship is in. */
+  private under = -1;
   private readonly flown = { value: 0 };
   private fled = 0;
   /** How far round each flock is. */
@@ -164,6 +173,10 @@ export class Oasis {
     this.palms();
     this.shore();
     this.birds = this.flock();
+    this.critters = new Critters((x, z) => this.ground(x, z), (x, z, pad) => this.kept(x, z, pad), this.mid, fx);
+    const life = this.group(this.critters.all);
+    this.green.push(life);
+    this.add(life, 460);
     this.set(false);
   }
   /** Where the ground is there: sand, or the rock on it. */
@@ -329,10 +342,10 @@ export class Oasis {
     q.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3));
     const m = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, envMapIntensity: 1.5, transparent: true });
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { ...POOLS, uSwash: SWASH, uTime: TIME });
+      Object.assign(s.uniforms, { ...POOLS, ...TRACK, uSwash: SWASH, uTime: TIME });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', 'vec3 transformed = position; vAt = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform sampler2D uSwash; uniform float uTime; varying vec3 vAt; vec3 wave; ${GL_POOLS}`)
+        .replace('#include <common>', `#include <common>\nuniform sampler2D uSwash; uniform float uTime; varying vec3 vAt; vec3 wave; ${GL_POOLS} ${GL_TRACK}`)
         .replace(
           '#include <color_fragment>',
           `vec4 pool = poolAt(vAt.xz);
@@ -345,6 +358,8 @@ export class Oasis {
           // rings that go out from where it comes down
           vec2 e = vec2(1.6, 0.), out2 = -vec2(poolAt(w + e.xy).y - poolAt(w - e.xy).y, poolAt(w + e.yx).y - poolAt(w - e.yx).y);
           lean += out2 / max(length(out2), .02) * sin(log(max(near, .004)) * -5. - t * 5.) * smoothstep(.01, .2, near) * .16;
+          // and what a ship leaves behind it
+          float wake = trackAt(w).g; lean -= vec2(trackAt(w + e.xy).g - trackAt(w - e.xy).g, trackAt(w + e.yx).g - trackAt(w - e.yx).g) * .55;
           wave = normalize(vec3(lean.x, 1., lean.y));
           float k = 1. - exp(-deep * .36);
           vec3 c = mix(vec3(.52, .74, .58), vec3(.05, .50, .50), smoothstep(0., .62, k)); c = mix(c, vec3(.010, .20, .29), smoothstep(.5, .95, k));
@@ -352,6 +367,7 @@ export class Oasis {
           c *= .8 + .4 * B.r;
           c += vec3(.25, .30, .20) * pow(A.g, 3.) * (1. - k) * .8; // light caught on the bed
           float lap = smoothstep(.55 + .25 * sin(t * .9 + C.r * 9.), 0., deep), foam = max(lap * smoothstep(.25, .6, A.r + B.g * .4), smoothstep(.16, .62, near) * smoothstep(.28, .62, B.g + A.g * .5 + .3 * near));
+          foam = max(foam, smoothstep(.10, .85, wake) * smoothstep(.30, .66, B.g + A.g * .5 + wake * .55));
           diffuseColor.rgb = mix(c, vec3(.93, .96, .95), foam);
           diffuseColor.a = max(smoothstep(0., .55, deep) * mix(.62, .97, k), foam);`,
         )
@@ -407,11 +423,11 @@ export class Oasis {
     q.setIndex(idx);
     const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xffffff });
     mat.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uTime: TIME, uSwash: SWASH, uPour: this.pour });
+      Object.assign(s.uniforms, { uTime: TIME, uSwash: SWASH, uPour: this.pour, ...PATH });
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aHow; varying vec2 vF; varying vec3 vHow; varying float vFar;')
-        .replace('#include <begin_vertex>', 'vec3 transformed = position; vF = uv; vHow = aHow; vFar = distance(cameraPosition, position);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vF; varying vec3 vHow; varying float vFar; uniform float uTime, uPour; uniform sampler2D uSwash;').replace(
+        .replace('#include <common>', '#include <common>\nattribute vec3 aHow; varying vec2 vF; varying vec3 vHow, vP; varying float vFar;')
+        .replace('#include <begin_vertex>', 'vec3 transformed = position; vP = position; vF = uv; vHow = aHow; vFar = distance(cameraPosition, position);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vF; varying vec3 vHow, vP; varying float vFar; uniform float uTime, uPour; uniform sampler2D uSwash; ${GL_PART}`).replace(
         '#include <color_fragment>',
         `float fell = vF.y, wide = vF.x * vHow.x + vHow.z * 3.7, down = max(fell, 0.), quick = sqrt(down + 1.) * .42 - uTime * 1.05; // it is stretched as it gathers pace
         vec4 A = texture2D(uSwash, vec2(wide * .062, quick * .5)), B = texture2D(uSwash, vec2(wide * .17 + .3, quick * .95)), C = texture2D(uSwash, vec2(wide * .023, quick * .12));
@@ -420,7 +436,9 @@ export class Oasis {
         // clear and blue where it bends over the edge, white further down
         diffuseColor.rgb = mix(vec3(.12, .48, .52), vec3(1.0, 1.01, .99), smoothstep(.30, .60, n + smoothstep(0., 9., down) * .12));
         float when = (uPour * 1.9 - (1. - vHow.z / 62.) * .9) * (vHow.y + 9.);
-        diffuseColor.a = side * mix(.80, .22 + .78 * smoothstep(.36, .60, n), smoothstep(0., 12., down)) * smoothstep(-2.6, -.6, fell) * smoothstep(when, when - 5., fell) * (.35 + .65 * smoothstep(4., 16., vFar));`,
+        diffuseColor.a = side * mix(.80, .22 + .78 * smoothstep(.36, .60, n), smoothstep(0., 12., down)) * smoothstep(-2.6, -.6, fell) * smoothstep(when, when - 5., fell) * (.35 + .65 * smoothstep(4., 16., vFar));
+        vec2 cut = parted(vP); // where a ship has gone through
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.05), cut.y * .8); diffuseColor.a = max(diffuseColor.a, cut.y * side * .8) * (1. - cut.x);`,
       );
     };
     const o = new THREE.Mesh(q, mat);
@@ -584,7 +602,7 @@ export class Oasis {
     for (const o of this.green) o.visible = this.on;
   }
   /** `eye` is where the lens is. */
-  update(dt: number, k: PlayerSkiff, eye: THREE.Vector3) {
+  update(dt: number, k: PlayerSkiff, eye: THREE.Vector3, furrows: Furrows, audio: AudioEngine) {
     if (!this.on) return;
     if (this.reach < WIDE) {
       this.reach = Math.min(WIDE, this.reach + (WIDE / LONG) * dt * (0.35 + 1.5 * Math.min(1, this.reach / 60)));
@@ -593,6 +611,32 @@ export class Oasis {
     if (eye.distanceToSquared(this.mid) > 700 * 700) return;
     this.spray(dt, eye);
     this.fly(dt, k);
+    this.critters.update(dt, k, this.reach / WIDE, furrows, audio);
+    this.drench(k, audio);
+  }
+  /** Through falling water: a slap, and it bursts off the hull to all sides. */
+  private drench(k: PlayerSkiff, audio: AudioEngine) {
+    const p = k.pos,
+      x = p.x - this.mid.x,
+      u = this.mid.z - p.z,
+      was = this.under;
+    this.under = k.dead ? -1 : FALLS.findIndex(f => {
+      const y = p.y - this.y,
+        c = Math.cos(f.to),
+        s = Math.sin(f.to),
+        on = (x - f.x) * c + (u - f.u) * s;
+      return y < f.y0 + 2 && y > f.y1 - 2 && Math.abs((u - f.u) * c - (x - f.x) * s) < f.w * 0.5 + 1.5 && on > -4 && on < 6 + 1.5 * Math.sqrt(f.y0 - f.y1);
+    });
+    if (this.under < 0) return;
+    const first = was !== this.under;
+    if (first) audio.splash();
+    for (let i = first ? 26 : 3; i > 0; i--) this.fx.puff(p.x + rand(-4, 4), p.y + rand(0, 2.5), p.z + rand(-4, 4), k.vel.x * 0.75 + rand(-16, 16), rand(2, 16), k.vel.z * 0.75 + rand(-16, 16), rand(0.3, 0.75), rand(0.3, 1.1), 0.92, 0.98, 1);
+  }
+  /** How loud the falls are at a spot, 0 to 1. */
+  roar(p: THREE.Vector3) {
+    let k = 0;
+    if (this.on) for (const f of FALLS) k = Math.max(k, Math.min(1, 0.3 + (f.y0 - f.y1) / 40) * smooth(130, 12, Math.hypot(p.x - this.mid.x - f.x, this.mid.z - p.z - f.u)));
+    return k * this.pour.value;
   }
   /** Mist where it comes down: more of it the further it falls. */
   private spray(dt: number, eye: THREE.Vector3) {

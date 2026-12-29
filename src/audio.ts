@@ -1182,6 +1182,19 @@ export class AudioEngine {
       this.tone('sine', f, f * 1.7, 0.05, 0.035, { at: rand(0.3, 1.1), pan: rand(-0.6, 0.6), wet: 0.4 });
     }
   }
+  /** Birds going up off the water, `n` of them: a rush of wings that quickens. */
+  flush(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 6 + Math.min(4, n); i++) this.hiss('bandpass', rand(700, 1000), rand(300, 420), 0.075, 0.085 * vol * (1 - i * 0.07), 1.1, wet, clamp(pan + rand(-0.25, 0.25), -1, 1), i * 0.095 + rand(0, 0.03));
+  }
+  /** A fish out of the water, or back into it. */
+  plop(x: number, z: number, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 300, 720, 0.07, 0.07 * vol * k, { pan, wet });
+    this.hiss('bandpass', 2600, 900, 0.2, 0.1 * vol * k, 0.8, wet, pan);
+  }
   /** Into the clouds: one soft breath of air that swells and is gone, with nothing hard in it. */
   cloud() {
     if (!this.ctx) return;

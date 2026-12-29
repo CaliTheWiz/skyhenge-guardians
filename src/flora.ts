@@ -3,6 +3,7 @@
    shape that wastes.ts sets down many times. Nothing here flowers pink, which only ever means that a thing can be shot. */
 import * as THREE from 'three';
 import { TAU, lerp, seeded } from './config';
+import { GL_WASH, WASH } from './furrows';
 import { GUST, TIME } from './textures';
 import { GeoBatch, M } from './world';
 import type { Random } from './types';
@@ -216,13 +217,14 @@ export function leafMaterial(give: number) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, envMapIntensity: 0.6 });
   m.onBeforeCompile = s => {
     s.uniforms.uTime = TIME;
+    Object.assign(s.uniforms, WASH);
     s.uniforms.uGust = GUST;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uGust;').replace(
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime, uGust; ${GL_WASH}`).replace(
       '#include <begin_vertex>',
       `vec3 transformed = position;
       #ifdef USE_INSTANCING
         float ph = instanceMatrix[3].x * .3 + instanceMatrix[3].z * .23, bend = max(0., position.y) * ${give.toFixed(3)} * (.5 + uGust + .35 * sin(uTime * 7. + ph + position.y) + .25 * sin(uTime * 17. + ph * 3.));
-        transformed += (vec3(.75, -.18, .66) * mat3(instanceMatrix)) * bend;
+        transformed += (vec3(.75, -.18, .66) * mat3(instanceMatrix)) * bend + washed(instanceMatrix, max(0., position.y) * ${(give * 2.2).toFixed(3)}, uTime);
       #endif`,
     );
   };

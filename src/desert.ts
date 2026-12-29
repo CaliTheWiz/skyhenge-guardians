@@ -3,6 +3,7 @@
    of the two a point is depends on how steep it is there. The shapes are strata.ts's and wastes.ts's. */
 import * as THREE from 'three';
 import { MOUNDS } from './gorge';
+import { GL_TRACK, TRACK } from './furrows';
 import { GL_POOLS, POOLS } from './pools';
 import { GL_GRAIN_AT, grain, speck } from './grain';
 import { GUST, TIME } from './textures';
@@ -14,7 +15,7 @@ export const GREEN = { value: Array.from({ length: 6 }, () => new THREE.Vector3(
 export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.75, vertexColors: true });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, ...POOLS, uGreen: GREEN, uGrown: GROWN, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
+    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, ...POOLS, ...TRACK, uGreen: GREEN, uGrown: GROWN, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aGlow; attribute float aCut; varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform vec4 uMound[${MOUNDS}];`)
       .replace(
@@ -40,6 +41,7 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
         varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust; uniform vec3 uGreen[6], uGrown; uniform sampler2D uSand;
         uniform sampler2D uSpeck;
         ${GL_POOLS}
+        ${GL_TRACK}
         /** Smooth noise, one value a metre, looked up instead of worked out: this shader asks for it twenty times. */
         float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uSpeck, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }
         ${GL_GRAIN_AT}
@@ -125,6 +127,14 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
           // and what has just been pushed up from below is darker, and all in lumps
           sand *= 1. - min(1., vHeave * 1.6) * (.16 + .34 * smoothstep(.35, .7, vn(flat2 * .9)));
           sand = mix(sand, sand * vec3(.5, .5, .72), vGlow.w * .8);
+          // where a ship has just been, low down: the ripples are gone, the furrow is dark and what came out of it is pale and lies to either side
+          if (far < 160.) {
+            vec2 dug = trackAt(flat2), e = vec2(.9, 0.);
+            if (abs(dug.r) > .004) {
+              lay = lay * exp(-abs(dug.r) * 3.) + vec3(trackAt(flat2 + e.xy).r - trackAt(flat2 - e.xy).r, 0., trackAt(flat2 + e.yx).r - trackAt(flat2 - e.yx).r) * 1.1;
+              sand *= 1. + clamp(dug.r, -.45, .5) * .75 * (1. - .85 * pool.z * step(pool.x, 90.));
+            }
+          }
           face = normalize(mix(face, normalize(up - lay), isSand));
         }
         diffuseColor.rgb = mix(rock, sand, isSand) * vColor.rgb;`,

@@ -8,13 +8,14 @@ import * as THREE from 'three';
 import { CFG, LOOK, NICK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { getEl } from './dom';
 import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL } from './gorge';
+import { Furrows } from './furrows';
 import { Gale } from './gale';
 import { Gust } from './gust';
 import { Squall } from './squall';
 import { Hold } from './hold';
 import { Hoops, REACH } from './hoops';
 import { Oasis } from './oasis';
-import { lay } from './pools';
+import { lay, level, shore } from './pools';
 import { Raiders, fill } from './raiders';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
@@ -72,6 +73,9 @@ export class Sandhenge implements Land {
   boss!: Scorpion;
   oasis!: Oasis;
   wells!: Wells;
+  readonly furrows = new Furrows();
+  /** Whether sand came down on the ship just now. */
+  private poured = false;
   /** Looking round before the race, counting down, racing, `lost` if that went wrong, through the gate, after the scorpion, fighting it, or all of it done. And `free` is
       the desert that is left when it has been beaten: no storm, and nothing in it that means any harm. */
   state: 'roam' | 'grid' | 'race' | 'lost' | 'done' | 'chase' | 'fight' | 'won' | 'free' = 'grid';
@@ -135,6 +139,7 @@ export class Sandhenge implements Land {
     this.audio = audio;
     g.root.visible = false;
     world.scene.add(g.root);
+    g.root.add(this.furrows.wave);
     for (const o of this.frame) {
       o.visible = false;
       g.root.add(o);
@@ -371,6 +376,7 @@ export class Sandhenge implements Land {
     g.calm = this.wastes.calm = free;
     this.oasis.set(free);
     this.wells.set(free, wells);
+    this.furrows.clear();
     this.gale.reset(free);
     this.squall.reset();
     this.gust.reset();
@@ -454,6 +460,7 @@ export class Sandhenge implements Land {
     if (!this.on) return;
     this.oasis.set(false);
     this.wells.set(false, []);
+    this.furrows.clear();
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
     this.game.skiff.gild(false);
@@ -577,7 +584,7 @@ export class Sandhenge implements Land {
     this.squall.update(dt, game, this.state === 'chase', g.den.shut);
     this.gust.update(dt, game, this.state === 'race' || this.state === 'chase' ? 'course' : this.state === 'roam' ? 'idle' : null, this.raiders.list);
     this.gale.update(dt, this.state !== 'roam' && !free && this.t > -COUNT + 0.8, this.dark, g.s, Math.max(this.squall.near, this.gust.near), this.fair);
-    this.oasis.update(dt, s, this.fx.eye);
+    this.oasis.update(dt, s, this.fx.eye, this.furrows, this.audio);
     if (free) this.wells.update(dt, game, this.fx.eye);
     this.see();
     this.hold.update(dt, game, this.over);
@@ -597,6 +604,7 @@ export class Sandhenge implements Land {
     this.land(game);
     this.whirl(dt, game);
     this.skim(dt, game);
+    this.plough(dt, game);
     this.shade(dt);
     this.answer(dt, game);
     this.mouth(game);
@@ -985,6 +993,30 @@ export class Sandhenge implements Land {
       this.fx.puff(k.pos.x + x, k.pos.y - g.b + 0.6, k.pos.z + z, x * 4 + k.vel.x * 0.35, rand(5, 13), z * 4 + k.vel.z * 0.35, rand(0.35, 0.7), rand(0.6, 1.3), 0.95, 0.68, 0.38);
     }
   }
+  /** What the ship does to the sand and the water by going low, and what falls on it when it goes through some. */
+  private plough(dt: number, game: GameManager) {
+    const k = game.skiff,
+      wet = this.oasis.on && shore(k.pos.x, k.pos.z) < 0,
+      ground = wet ? level(k.pos.x, k.pos.z) : this.height(k.pos.x, k.pos.z);
+    this.furrows.update(dt, k, ground, wet);
+    // under falling sand it drums on the hull and runs off it
+    const under = !k.dead && this.strata.pours(k.pos, this.gorge.s);
+    if (under) {
+      if (!this.poured) this.audio.burrow(k.pos.x, k.pos.z, 1);
+      const c = Math.cos(k.yaw),
+        s = Math.sin(k.yaw);
+      for (let i = this.poured ? 4 : 22; i > 0; i--) {
+        const a = rand(-5, 5),
+          b = rand(-3, 3);
+        this.fx.puff(k.pos.x + c * a + s * b, k.pos.y + rand(0.6, 2.4), k.pos.z - s * a + c * b, k.vel.x * 0.7 + c * a * 3, rand(-3, 7), k.vel.z * 0.7 - s * a * 3, rand(0.3, 0.7), rand(0.4, 1.2), 0.98, 0.72, 0.4);
+      }
+    }
+    this.poured = under;
+    for (const r of this.raiders.list) if (r.root.visible) this.furrows.plough(`raider${r.i}`, r.root.position, 0.8 * smooth(14, 3, r.root.position.y - this.gorge.at(r.s).y), 2.4, false);
+  }
+  draw(gl: THREE.WebGLRenderer) {
+    if (this.on) this.furrows.paint(gl, this.game.skiff.pos);
+  }
   /** It gets dark under the desert. */
   private shade(dt: number) {
     const g = this.gorge,
@@ -1022,9 +1054,9 @@ export class Sandhenge implements Land {
     this.audio.gong(game.skiff.pos.x, game.skiff.pos.z, 0.6, 0);
     game.lose(why);
   }
-  /** How loud the wind is where the ship is, 0 to 1. */
+  /** How loud the wind is where the ship is, or the falls of the oasis, 0 to 1. */
   wind() {
-    return 0.15 * Math.min(1, 0.7 * smooth(20, 95, this.game.skiff.speed) + 0.55 * GUST.value + 0.35 * this.squall.near + 0.5 * this.gust.near);
+    return Math.max(0.15 * Math.min(1, 0.7 * smooth(20, 95, this.game.skiff.speed) + 0.55 * GUST.value + 0.35 * this.squall.near + 0.5 * this.gust.near), 0.2 * this.oasis.roar(this.game.skiff.pos));
   }
 }
 const _p = new THREE.Vector3();

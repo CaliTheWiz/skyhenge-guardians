@@ -5944,6 +5944,7 @@ export class GameManager {
     this.world.hide();
     this.keeper.body.hide();
     PropBatch.syncAll();
+    this.land?.draw?.(this.renderer);
     this.renderer.info.reset();
     this.composer.render();
   }

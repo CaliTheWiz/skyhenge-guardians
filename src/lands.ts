@@ -91,6 +91,8 @@ export interface Land {
   /** An enemy's shot meets the ship. */
   met?(o: PlasmaOrb): void;
   trails?(r: Ribbons): void;
+  /** Just before each picture is drawn, for whatever has to be painted ahead of it. */
+  draw?(gl: THREE.WebGLRenderer): void;
   readonly outro?: Outro;
 }
 /** Builds a world. It is done on the way through the portal, with the tunnel moving round the ship, so nothing between one `yield` and the next may
