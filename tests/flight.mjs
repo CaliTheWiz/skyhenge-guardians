@@ -107,7 +107,8 @@ export default async ({ browser, url }) => {
     await let_go(1);
     await stick(1, 0.6, 60);
     let c = await read(page);
-    check(c.yaw < b.yaw - 0.5 && Math.abs(c.side) < 12, `Arrow: the stick to the right banks it round to the right (${(b.yaw - c.yaw).toFixed(2)} rad in a second) without sliding sideways`);
+    // the way it goes trails its nose by a fraction of a second, so the quicker it turns the more of its speed is to the side
+    check(c.yaw < b.yaw - 0.5 && Math.abs(c.side) < 10 * (b.yaw - c.yaw), `Arrow: the stick to the right banks it round to the right (${(b.yaw - c.yaw).toFixed(2)} rad in a second) without sliding sideways`);
     await shot(page, 'flight-arrow-bank');
     await let_go(1);
     await stick(0, 1, 120);
