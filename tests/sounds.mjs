@@ -50,6 +50,37 @@ const record = async ([ship, cruise, rate]) => {
   });
 };
 
+/** Picks a ship on the start menu a second in, the way a tap does, or only plays the menu's music when no ship is given. Runs in the page. */
+const recordPick = async ([from, ship, rate]) => {
+  const Real = window.AudioContext,
+    tape = new OfflineAudioContext(2, rate * 4, rate),
+    was = game.audio,
+    a = new was.constructor(),
+    still = { go: 0, hold: 0, rush: 0, wound: 0, spin: 0 };
+  window.AudioContext = function () {
+    return tape;
+  };
+  game.pick(from, true);
+  a.unlock(true);
+  window.AudioContext = Real;
+  if (ship) a.music.gain.value = 0;
+  else a.master.gain.value = 0;
+  const frame = () => a.engine(game.skiff.kind, still, 0, 0, 0, 0.5, 1, false);
+  frame();
+  for (let i = 1; i < 3.9 * 60; i++)
+    tape.suspend(i / 60).then(() => {
+      if (i === 60 && ship) {
+        game.audio = a;
+        game.pick(ship);
+        game.audio = was;
+      }
+      frame();
+      tape.resume();
+    });
+  const b = await tape.startRendering();
+  return Array.from(b.getChannelData(0), (v, i) => +((v + b.getChannelData(1)[i]) / 2).toFixed(5));
+};
+
 const wav = ([l, r], rate) => {
   const b = Buffer.alloc(44 + l.length * 4);
   b.write('RIFF', 0);
@@ -207,6 +238,18 @@ export default async ({ browser, url }) => {
     check(hush > 6 && hush < 16, `the Shadow is far quieter than the rest, but there: ${part} (${hush.toFixed(1)} dB under the next quietest)`);
   }
   check(ids.every(s => prints[s].peak < 0.98), 'nothing is so loud that it breaks up');
+  // picking a ship on the menu plays a little of it, under the music and far under how it sounds in flight
+  const loudest = x => {
+      let top = -99;
+      for (let at = 0.9 * RATE; at + 0.25 * RATE < x.length; at += 0.05 * RATE) top = Math.max(top, print(x.slice(at, at + 0.25 * RATE)).db);
+      return top;
+    },
+    tune = loudest(await page.evaluate(recordPick, ['interceptor', null, RATE])),
+    picks = {};
+  for (const s of ids) picks[s] = loudest(await page.evaluate(recordPick, [s === 'interceptor' ? 'vanguard' : 'interceptor', s, RATE]));
+  const said = ids.map(s => `${SHIPS[s]} ${picks[s].toFixed(1)}`).join(', ');
+  check(ids.every(s => picks[s] < tune), `picking a ship on the menu is quieter than the music there (${said}; music ${tune.toFixed(1)})`);
+  check(loud.every(s => picks[s] < prints[s].cruise.db - 6), `...and far quieter than the ship in flight (${loud.map(s => `${SHIPS[s]} ${prints[s].cruise.db.toFixed(1)}`).join(', ')})`);
   // changing ships again and again must not leave old ones playing
   const left = await page.evaluate(async () => {
     const a = game.audio;
