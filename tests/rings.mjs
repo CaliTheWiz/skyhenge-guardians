@@ -77,7 +77,7 @@ const lap = (page, which, way, thumbs) =>
         path += Math.hypot(s.pos.x - x, s.pos.z - z);
         hurt += Math.max(0, hull - s.hull);
         if (q.cool > 0) i++;
-        else if (-(dx * q.nx + dz * q.nz) * Math.sign(s.vel.x * q.nx + s.vel.z * q.nz) > 12) (i++, miss++, lost.push([i - 1, dx, dy, dz].map(Math.round))); // gone by outside it
+        else if (s.speed > 5 && -(dx * q.nx + dz * q.nz) * Math.sign(s.vel.x * q.nx + s.vel.z * q.nz) > 12) (i++, miss++, lost.push([i - 1, dx, dy, dz].map(Math.round))); // gone by outside it, once it is under way: the Halo rocks back a little before it sets off
       }
       if (thumbs) {
         g.touch.fly.tilt.set(0, 0);
