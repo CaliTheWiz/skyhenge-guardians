@@ -3779,6 +3779,7 @@ body.ready #fail.on {
   }
   #won {
     top: calc(42px + var(--t)); /* there are no gauges at home, only the one line at the top */
+    max-width: 68vw; /* and the pause button beside it */
   }
   /* four across, so that a win's buttons need no scrolling */
   .rows {
