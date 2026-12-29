@@ -38,7 +38,7 @@ const VANE: readonly Chord[] = [
 ];
 
 export function sparkCraft(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'facet'),
     rand = seeded(41),
     hull = y.hinge(0, 0.1, 0);
   hull.scale.setScalar(0.95);

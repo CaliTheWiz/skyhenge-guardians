@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Finish, Glow, SunShafts } from './post';
 import { SIGHT, lookFrom } from './sight';
+import { paintAhead } from './hulls';
 import { DEEP, HEAT, SUN } from './textures';
 import {
   CAMERA,
@@ -2160,7 +2161,7 @@ export class GameManager {
     const { progress } = this;
     // so that the worlds behind the open portals are there by the time somebody flies through
     for (const { id } of WAY.slice(1, WAY.filter(l => progress.done(l.id)).length + 1)) void this.fetch(id);
-    this.hud.toast(done ? 'Tutorial done. You are back home' : progress.done('sandhenge') ? 'Welcome home. Nothing here can hurt you' : 'Welcome home. *The way to Sandhenge is open*');
+    this.hud.toast(done ? 'Tutorial done. You are back home' : progress.done('sandhenge') ? '' : 'Welcome home. *The way to Sandhenge is open*');
   }
   /** The world you are in, past Skyhenge and home (lands.ts), and the ones that have been made so far. Each is made when somebody first goes there. */
   land: Land | null = null;
@@ -2263,12 +2264,10 @@ export class GameManager {
     // under the clouds there are no portals to name, only the ways back up
     const { pos } = this.skiff,
       crater = Math.hypot(pos.x - DRAFT.x, pos.z - DRAFT.z);
-    const by = this.keeper.settled && this.keeper.pos.distanceTo(pos) < 85 && pos.y < CFG.seaY === this.keeper.pos.y < CFG.seaY ? this.keeper.news : '';
-    if (by && pos.y < CFG.seaY) return by;
     if (pos.y < CFG.seaY) return this.world.peak.inside(pos.x, pos.y, pos.z, 6) < 0 && this.world.airways?.near(pos, 70) ? 'The volcano: fly in and it carries you up' : this.world.chimneys?.near(pos, 60) ? 'A vent: fly over it and it lifts you' : '';
     if (crater < 50 && pos.y < 60 && this.rig.aim.y < -0.45) return 'The volcano: dive in to go down to the lava';
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
-    if (!s) return by;
+    if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('rift' in s) return 'Fly through the rift to let the fox out';
     if ('crack' in s) return 'A crack in the sky: fly in after the fox';
@@ -2314,7 +2313,7 @@ export class GameManager {
   /** Through the place of the ship you are in: the stone breaks off it and its creature is underneath, or it closes up again. */
   private reskin() {
     const k = this.ship,
-      { name, relic, glow } = CHASSIS_CONFIGS[k];
+      { glow } = CHASSIS_CONFIGS[k];
     if (!this.locker.has(k)) return this.hud.toast(this.unwon(k));
     const { pos: p, vel: v } = this.skiff,
       up = this.skinOn !== 'relic';
@@ -2333,7 +2332,6 @@ export class GameManager {
       this.fx.shard(p.x + x * far, p.y + y * far, p.z + z * far, v.x + x * out, v.y + y * out + (up ? 4 : 0), v.z + z * out, up ? rand(0.6, 1.2) : 0.42, rand(0.3, up ? 0.85 : 0.6), grey, grey * 0.88, grey * 0.8);
       if (up) this.fx.spark(p.x + x * 2, p.y + y * 2, p.z + z * 2, v.x + x * out * 0.6, v.y + y * out * 0.6, v.z + z * out * 0.6, rand(0.4, 0.9), 0.16, glow[0] * 2 + 0.4, glow[1] * 2 + 0.4, glow[2] * 2 + 0.4, 0, 0.6);
     }
-    this.hud.toast(up ? `${relic} is awake` : `Back to the ${name}`);
   }
   /** Through an open portal, or turned back by a shut one. */
   private portals() {
@@ -2684,7 +2682,6 @@ export class GameManager {
       this.pay(PAY.freed, c.pos);
       this.lock = null;
       getEl('boss').classList.remove('on');
-      this.hud.toast(`The ${NICK.keeper} is free. Watch it go`);
       this.audio.strain();
     }
   }
@@ -2767,7 +2764,6 @@ export class GameManager {
     this.fx.shock(h.x, 9, h.z, 80, 1.6, 1.3, 0.35, 0.75);
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
-    this.hud.toast(`That was the last crystal. The ${BOSS.warden} is awake`);
   }
   /** The Warden moves the fight on: say where, and hand over some time for the trip. */
   wardenTurn(phase: WardenPhase) {
@@ -5925,6 +5921,7 @@ export class GameManager {
       this.touch.sync();
       this.adapt(ms);
       this.draw();
+      if (ms < 40 && this.fsm.is(STATE.TITLE)) paintAhead(); // the other ships' surfaces, a few rows for each picture of the menu
     } else if (this.dirty) this.draw();
     this.dirty = false;
   }

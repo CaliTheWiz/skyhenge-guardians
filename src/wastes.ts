@@ -5,10 +5,12 @@
    the bones and wrecks, which gorge.ts knows about. The tornadoes are here too: a few on the course,
    which throw a ship forward, and many more out in the storm. */
 import * as THREE from 'three';
-import { TAU, clamp, fbm, seeded } from './config';
+import { TAU, clamp, fbm, hash2, seeded, smooth } from './config';
 import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
 import { brush, clump, leafMaterial, saguaro } from './flora';
 import { GL_NOISE, GL_SKY, GUST, TIME } from './textures';
+import { grain } from './grain';
+import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Gorge } from './gorge';
 import type { Strata } from './strata';
@@ -44,6 +46,8 @@ export class Wastes {
   /** Where a banner hangs, and how big it is. */
   private readonly flags: { m: THREE.Matrix4; c: number }[] = [];
   private readonly fires: THREE.Matrix4[] = [];
+  /** Things set down by the stretch, and the two shapes each has. */
+  private readonly sets: { o: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
   /** How hard the ground is shaking the banners, 0 to 1. */
   readonly gale = { value: 0 };
 
@@ -275,16 +279,22 @@ export class Wastes {
       rng = seeded(909),
       done: [number, number, number][] = [],
       make = (x: number, z: number, r: number, tall: number, s: number) => {
-        const n = 26,
+        const n = 40,
           y0 = g.land(x, z) - 8,
-          rows: [number, number][] = [[1.55, 0], [1.24, 0.12], [1.08, 0.2], [1, 0.42], [1.05, 0.44], [0.95, 0.7], [1, 0.73], [0.93, 0.95], [0.86, 1], [0.45, 1.02], [0, 1.03]],
+          rows: [number, number][] = [[1.55, 0], [1.26, 0.12], [1.1, 0.2], [1.01, 0.25], [1, 0.41], [0.95, 0.43], [0.96, 0.6], [1, 0.62], [0.97, 0.74], [0.91, 0.76], [0.92, 0.93], [0.87, 1], [0.45, 1.02], [0, 1.03]],
           pos: number[] = [],
           idx: number[] = [],
-          seed = rng() * 50;
+          seed = rng() * 50,
+          ribs = 7 + (Math.floor(seed) % 5);
         rows.forEach(([f, h], i) => {
           for (let j = 0; j < n; j++) {
             const t = (j / n) * TAU,
-              w = r * f * (0.78 + 0.5 * fbm(Math.cos(t) * 1.6 + seed, Math.sin(t) * 1.6 + h * 0.5) + 0.09 * Math.sin(t * 7 + seed));
+              // buttresses that stand out by their own amount at each ledge, with a gully between one and the next
+              rib = (j / n) * ribs + 0.35 * Math.sin(t * 3 + seed) + ribs,
+              k = Math.floor(rib) % ribs,
+              gully = smooth(0.2, 0, Math.min(rib - Math.floor(rib), 1 - rib + Math.floor(rib))),
+              cliff = smooth(0.14, 0.24, h) * smooth(1.015, 0.98, h),
+              w = r * f * (0.82 + 0.5 * fbm(Math.cos(t) * 1.6 + seed, Math.sin(t) * 1.6 + h * 0.5) + cliff * (0.16 * (hash2(k * 5 + Math.floor(h * 4.6), seed) - 0.6) - 0.1 * gully));
             const px = x + Math.cos(t) * w,
               pz = z + Math.sin(t) * w * 0.86;
             // its foot goes down into the sand wherever that is, or on the side of a dune it would stick out over nothing
@@ -346,26 +356,31 @@ export class Wastes {
   private litter() {
     const g = this.g,
       rng = seeded(606),
-      stone = new GeoBatch(seeded(5)),
-      crag = new GeoBatch(seeded(15));
-    stone.add(new THREE.IcosahedronGeometry(1, 1), M(0, 0.25, 0, 0, 0, 0, 1.2, 0.85, 1), 0xffffff, { rough: 0.5, jitter: 0.1 });
-    // an outcrop: slabs that lean the way the beds under them do
-    for (const [x, z, h, w] of [[0, 0, 5.4, 2.6], [2.6, 0.8, 3.6, 2.1], [-2.4, -0.9, 4.2, 1.9], [0.9, 2.4, 2.4, 2], [-1.2, 2, 1.7, 1.6], [4.4, -0.6, 1.8, 1.5]]) crag.add(new THREE.IcosahedronGeometry(1, h > 4 ? 1 : 0), M(x, h * 0.3, z, 0.12, x * 0.7, 0.26, w, h, w * 0.8), 0xffffff, { rough: 0.55, jitter: 0.08 });
+      /** An outcrop: slabs that lean the way the beds under them do, with what has come off them round the foot. */
+      crag = (fine: boolean) => {
+        const b = new GeoBatch(seeded(15));
+        [[0, 0, 5.4, 2.6], [2.6, 0.8, 3.6, 2.1], [-2.4, -0.9, 4.2, 1.9], [0.9, 2.4, 2.4, 2], [-1.2, 2, 1.7, 1.6], [4.4, -0.6, 1.8, 1.5]].forEach(([x, z, h, w], i) =>
+          b.add(boulder(21 + i, 11, (h > 3 ? 1 : 0) + (fine ? 1 : 0)), M(x, h * 0.3, z, 0.12, x * 0.7, 0.26, w * 1.2, h * 1.2, w), 0xffffff, { jitter: 0.08, sharp: fine ? 30 : 60 }),
+        );
+        return this.st.plain(b.build());
+      },
+      stone = (fine: boolean) => this.st.plain(new GeoBatch(seeded(5)).add(boulder(9, 10, fine ? 2 : 1), M(0, 0.25, 0, 0, 0, 0, 1.45, 1.05, 1.25), 0xffffff, { jitter: 0.08, sharp: fine ? 32 : 60 }).build()),
+      [near, far] = [true, false].map(k => ({ stone: stone(k), crag: crag(k), tall: saguaro(31, 3, k), lone: saguaro(47, 1, k), clump: clump(12, k), brush: brush(8, k) }));
     const stiff = leafMaterial(0.006),
       soft = leafMaterial(0.13),
       rock = this.st.rock,
-      /** Shape, how many to a stretch, how near the middle, how far out, smallest and largest, and whether it stands in a canyon as well. */
+      /** Shape from close by and from far off, how many to a stretch, how near the middle, how far out, smallest and largest, and whether it stands in a canyon as well. */
       kinds = [
-        { q: this.st.plain(stone.build()), mat: rock, n: 64, from: 0.55, to: 2.4, small: 0.5, large: 5, tight: true, cast: false, reach: 520 },
-        { q: this.st.plain(crag.build()), mat: rock, n: 14, from: 1.05, to: 3, small: 0.7, large: 2.6, tight: false, cast: true, reach: 800, hard: true },
-        { q: saguaro(31, 3), mat: stiff, n: 13, from: 0.96, to: 2.7, small: 0.8, large: 1.5, tight: false, cast: true, reach: 640 },
-        { q: saguaro(47, 1), mat: stiff, n: 8, from: 0.96, to: 2.5, small: 0.6, large: 1.2, tight: false, cast: true, reach: 640 },
-        { q: clump(12), mat: stiff, n: 22, from: 0.75, to: 2.1, small: 0.7, large: 1.7, tight: true, cast: false, reach: 380 },
-        { q: brush(8), mat: soft, n: 90, from: 0.2, to: 2.2, small: 0.7, large: 1.7, tight: true, cast: false, reach: 330 },
+        { k: 'stone' as const, mat: rock, n: 64, from: 0.55, to: 2.4, small: 0.5, large: 5, tight: true, cast: false, reach: 520 },
+        { k: 'crag' as const, mat: rock, n: 14, from: 1.05, to: 3, small: 0.7, large: 2.6, tight: false, cast: true, reach: 800, hard: true },
+        { k: 'tall' as const, mat: stiff, n: 13, from: 0.96, to: 2.7, small: 0.8, large: 1.5, tight: false, cast: true, reach: 640 },
+        { k: 'lone' as const, mat: stiff, n: 8, from: 0.96, to: 2.5, small: 0.6, large: 1.2, tight: false, cast: true, reach: 640 },
+        { k: 'clump' as const, mat: stiff, n: 22, from: 0.75, to: 2.1, small: 0.7, large: 1.7, tight: true, cast: false, reach: 380 },
+        { k: 'brush' as const, mat: soft, n: 90, from: 0.2, to: 2.2, small: 0.7, large: 1.7, tight: true, cast: false, reach: 330 },
         // and out over the dunes past the banks
-        { q: this.st.plain(crag.build()), mat: rock, n: 12, from: 2.6, to: 6, small: 1, large: 3, tight: false, cast: false, reach: 640, hard: true },
-        { q: saguaro(31, 3), mat: stiff, n: 16, from: 2.6, to: 6, small: 0.8, large: 1.6, tight: false, cast: false, reach: 520 },
-        { q: brush(8), mat: soft, n: 60, from: 2.1, to: 5.6, small: 0.8, large: 2, tight: false, cast: false, reach: 330 },
+        { k: 'crag' as const, mat: rock, n: 12, from: 2.6, to: 6, small: 1, large: 3, tight: false, cast: false, reach: 640, hard: true },
+        { k: 'tall' as const, mat: stiff, n: 16, from: 2.6, to: 6, small: 0.8, large: 1.6, tight: false, cast: false, reach: 520 },
+        { k: 'brush' as const, mat: soft, n: 60, from: 2.1, to: 5.6, small: 0.8, large: 2, tight: false, cast: false, reach: 330 },
       ],
       p = V(),
       m = new THREE.Matrix4(),
@@ -373,7 +388,7 @@ export class Wastes {
     for (const from of [...rows(0, g.long - 60, 260), ...rows(-1780, 0, 260)]) {
       if ((from > ROOF.s0 - 120 && from < ROOF.s1 - 40) || from > MOUTH.s0 - 30) continue;
       for (const d of kinds) {
-        const o = new THREE.InstancedMesh(d.q, d.mat, d.n);
+        const o = new THREE.InstancedMesh(far[d.k], d.mat, d.n);
         let k = 0;
         for (let i = 0; i < d.n; i++) {
           const s = from + rng() * 260,
@@ -394,6 +409,7 @@ export class Wastes {
             // one that is half inside a mesa would only make a corner to get caught in
             if (g.strewn(p.x, p.z).some(q => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (q.r + size * 4) ** 2)) continue;
             g.rock({ x: p.x, z: p.z, r: size * 3.7, top: p.y + size * 5.6 });
+            p.y -= size * 0.6; // set into the sand, or on a slope its lower side would stand clear of it
           }
           turn.setFromAxisAngle(V(0, 1), rng() * TAU);
           m.compose(p, turn, V(size, size * (0.8 + rng() * 0.4), size));
@@ -405,6 +421,7 @@ export class Wastes {
         o.receiveShadow = true;
         o.castShadow = d.cast;
         this.st.add(o, from, from + 260, d.reach);
+        if (d.from < 2) this.sets.push({ o, near: near[d.k], far: far[d.k] }); // nobody gets near the ones out over the dunes
       }
     }
   }
@@ -414,33 +431,65 @@ export class Wastes {
       leaf = new GeoBatch(seeded(4)),
       q = seeded(9),
       c = new THREE.Color(),
-      top = V(1.9, 12, 0.4);
-    for (let i = 0; i < 6; i++) wood.add(cyl(0.6 - (i / 6) * 0.26, 0.68 - (i / 6) * 0.26, 2.3, 7), M(1.9 * (i / 6) ** 2 + 0.12, i * 2 + 1, 0.4 * (i / 6) ** 2, 0, 0, -0.32 * (i / 6)), 0x7a5230, { jitter: 0.15 });
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * TAU + q() * 0.3,
-        L = 5.4 + q() * 1.8,
-        up = 1.4 + q() * 1.5,
-        at = (u: number, side: number, wide: number) => V(top.x + Math.cos(a) * L * u - Math.sin(a) * side * wide, top.y + up * Math.sin(u * 2.2) - 3.6 * u ** 3 - wide * 0.45 * Math.abs(side), top.z + Math.sin(a) * L * u + Math.cos(a) * side * wide);
-      c.setHSL(0.25 + q() * 0.05, 0.6, 0.22 + q() * 0.1);
-      for (let j = 0; j < 6; j++) {
-        const u = j / 6,
-          v = (j + 1) / 6,
-          w0 = Math.sin(Math.PI * (0.1 + u * 0.9)),
-          w1 = Math.sin(Math.PI * (0.1 + v * 0.9));
-        for (const s of [-1, 1]) {
-          leaf.tri(at(u, 0, w0), at(v, 0, w1), at(v, s, w1), c);
-          leaf.tri(at(u, 0, w0), at(v, s, w1), at(u, s, w0), c);
-        }
+      top = V(1.9, 12, 0.4),
+      bark = [new THREE.Color(0x8a6340), new THREE.Color(0x5b3d24)],
+      n = 7,
+      ring = (y: number, wide: number) => Array.from({ length: n }, (_, j) => V(top.x * (y / 12) ** 2 + Math.cos((j / n) * TAU) * wide, y, top.z * (y / 12) ** 2 + Math.sin((j / n) * TAU) * wide));
+    wood.crisp = 40;
+    // a trunk of cut leaf bases, each ring flaring out over the one below it
+    for (let i = 0; i < 13; i++) {
+      const y = -0.6 + i,
+        wide = 0.62 - i * 0.022 + (i ? 0 : 0.2),
+        [a, b] = [ring(y, wide * 0.8), ring(y + 1.04, wide * 1.12)];
+      for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n;
+        wood.tri(a[j], b[j], a[k], bark[(i + j) % 2]);
+        wood.tri(a[k], b[j], b[k], bark[(i + j) % 2]);
+        wood.tri(b[j], V(top.x * ((y + 1) / 12) ** 2, y + 1, top.z * ((y + 1) / 12) ** 2), b[k], bark[1]);
       }
     }
-    for (let j = 0; j < 40; j++) {
+    for (let i = 0; i < 9; i++) wood.add(new THREE.IcosahedronGeometry(0.3, 0), M(top.x + Math.cos(i * 2.4) * 0.85, top.y - 0.9 - (i % 3) * 0.4, top.z + Math.sin(i * 2.4) * 0.85), 0xa8641e, { jitter: 0.2 });
+    /** A frond: a rib that arches over, with narrow leaflets down both sides of it that hang as it droops. */
+    const frond = (a: number, long: number, up: number, drop: number, dry: boolean) => {
+      const dir = V(Math.cos(a), 0, Math.sin(a)),
+        side = V(-Math.sin(a), 0, Math.cos(a)),
+        at = (u: number) => top.clone().addScaledVector(dir, long * (u - 0.14 * drop * u ** 3)).add(V(0, up * Math.sin(u * 2.1) - drop * 3.9 * u ** 2.6, 0)),
+        many = dry ? 5 : 11,
+        hue = dry ? 0.1 : 0.23 + q() * 0.06;
+      for (let j = 0; j < many; j++) {
+        const u = 0.12 + (j / many) * 0.86,
+          p = at(u),
+          to = at(Math.min(1, u + 0.075)),
+          out = long * 0.36 * Math.sin(Math.PI * Math.min(1, 0.16 + u * 0.8)) ** 0.8;
+        c.setHSL(0.09, 0.45, 0.24);
+        leaf.tri(at(j ? 0.12 + ((j - 1) / many) * 0.86 : 0), p, p.clone().addScaledVector(side, 0.1), c);
+        for (const k of [-1, 1]) {
+          const tip = p
+            .clone()
+            .addScaledVector(side, k * out)
+            .addScaledVector(dir, out * 0.62)
+            .add(V(0, -out * (0.3 + 0.35 * u + q() * 0.16), 0));
+          c.setHSL(hue + q() * 0.03, dry ? 0.4 : 0.56, (dry ? 0.3 : 0.2) + q() * 0.12 + u * 0.05);
+          leaf.tri(p, to, tip, c);
+        }
+      }
+    };
+    for (let i = 0; i < 14; i++) frond(i * 2.4 + q() * 0.3, 5.6 + q() * 1.7, 3.3 - i * 0.16 + q() * 0.5, 0.45 + i * 0.05, false);
+    for (let i = 0; i < 6; i++) frond(i * 1.05 + q() * 0.5, 3.3 + q(), -0.6, 1.1, true);
+    // grass, each blade bowed over at the top
+    for (let j = 0; j < 44; j++) {
       const a = q() * TAU,
-        d = 1 + q() * 4.4,
-        h = 1 + q() * 1.9,
-        x = Math.cos(a) * d,
-        z = Math.sin(a) * d;
-      c.setHSL(0.22 + q() * 0.07, 0.62, 0.22 + q() * 0.14);
-      leaf.tri(V(x - 0.16, -0.3, z), V(x + 0.16, -0.3, z), V(x + q() - 0.5, h, z + q() - 0.5), c);
+        d = 0.8 + q() ** 0.7 * 4.6,
+        h = 0.8 + q() * 1.7,
+        lean = V(q() - 0.5, 0, q() - 0.5).multiplyScalar(1.5),
+        foot = V(Math.cos(a) * d, -0.3, Math.sin(a) * d),
+        wide = V(Math.cos(a * 7), 0, Math.sin(a * 7)).multiplyScalar(0.11),
+        mid = foot.clone().addScaledVector(lean, 0.35).add(V(0, h * 0.62, 0)),
+        end = foot.clone().add(lean).add(V(0, h, 0));
+      c.setHSL(0.19 + q() * 0.09, 0.5, 0.2 + q() * 0.16);
+      leaf.tri(foot.clone().sub(wide), foot.clone().add(wide), mid.clone().add(wide), c);
+      leaf.tri(foot.clone().sub(wide), mid.clone().add(wide), mid.clone().sub(wide), c);
+      leaf.tri(mid.clone().sub(wide), mid.clone().add(wide), end, c);
     }
     const mats = [
         new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
@@ -648,7 +697,7 @@ export class Wastes {
   }
   /** A tornado: a funnel inside another, that sways and widens as it goes up into the cloud, and the sand thrown up round its foot. */
   private whirl() {
-    const n = 22,
+    const n = 28,
       pos: number[] = [],
       uv: number[] = [],
       nor: number[] = [],
@@ -671,7 +720,7 @@ export class Wastes {
           }
         }
       };
-    shell(13, 0, t => [5 + 7 * Math.exp(-t * 16) + 46 * t ** 1.7, t * 165 - 4]);
+    shell(16, 0, t => [5 + 7 * Math.exp(-t * 16) + 46 * t ** 1.7, t * 165 - 4]);
     shell(9, 1, t => [3 + 30 * t ** 1.6, t * 165 - 4]);
     shell(4, 2, t => [7 + 26 * t, 17 * t ** 1.5 - 3]);
     const g = new THREE.BufferGeometry();
@@ -684,7 +733,7 @@ export class Wastes {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uTime: TIME },
+        uniforms: { uTime: TIME, uPuff: { value: grain('puff') } },
         vertexShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime;
           void main(){
             vU = uv; vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), ph = at.x * .013 + at.z * .017, h = max(0., position.y);
@@ -694,20 +743,21 @@ export class Wastes {
             vR = abs(dot(vN, vV)) / max(vD, 1e-3);
             gl_Position = projectionMatrix * viewMatrix * w;
           }`,
-        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; ${GL_SKY} ${GL_NOISE}
+        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; uniform sampler2D uPuff; ${GL_SKY}
           void main(){
             float kind = floor(vU.y * .5 + .001), t = vU.y - kind * 2., spin = uTime * (kind > .5 ? .62 : .42) + vS;
-            // noise that meets itself where the funnel's two sides join
-            float u = fract(vU.x + spin + t * 1.4), n = mix(vn(vec2(u * 9., t * 9. - uTime * 1.1)), vn(vec2((u - 1.) * 9., t * 9. - uTime * 1.1)), smoothstep(.8, 1., u));
-            float w = fract(vU.x + spin * 1.7 + t * 2.3), f = mix(vn(vec2(w * 26., t * 22. - uTime * 2.4)), vn(vec2((w - 1.) * 26., t * 22. - uTime * 2.4)), smoothstep(.8, 1., w));
-            float d = n * .62 + f * .38, a = smoothstep(.02, .44, d + .1) * smoothstep(.03, .42, vR);
-            a *= kind > 1.5 ? smoothstep(1., .25, t) * .6 : smoothstep(1., .72, t);
+            // sand drawn out into long threads that wind up it, heaped into thicker rolls. The picture tiles, so it meets itself where the two sides join
+            vec4 roll = texture2D(uPuff, vec2((vU.x + spin * .5 + t * .7) * 2., t * 2.6 - uTime * .16)), thread = texture2D(uPuff, vec2((vU.x + spin + t * 1.9) * 3., t * 1.1 - uTime * .30)), dust = texture2D(uPuff, vec2((vU.x + spin * 1.4 + t * 1.2) * 7., t * 9. - uTime * .9));
+            float d = roll.b * .46 + thread.b * .30 + dust.b * .34, thick = vR + (d - .52) * .85;
+            float a = smoothstep(.10, .52, thick) * (.55 + .45 * smoothstep(.25, .6, d));
+            a *= kind > 1.5 ? smoothstep(1., .15, t + (.5 - dust.b) * .5) * .75 : smoothstep(1., .60, t + (.5 - roll.b) * .35);
             a *= smoothstep(8., 34., vD);
-            vec3 dir = vV / vD, side = normalize(vN);
+            vec3 dir = vV / vD, side = normalize(vN) , round1 = normalize(vec3(-side.z, 0., side.x));
+            side = normalize(side - round1 * (roll.r - .5) * 1.5 - vec3(0., 1., 0.) * (roll.g - .5) * 1.5 - round1 * (dust.r - .5) * .7);
             float sun = dot(side, SUN_DIR) * .5 + .5;
-            vec3 c = mix(vec3(.24, .135, .075), vec3(1.04, .66, .33), clamp(sun * .55 + d * .75 - .28, 0., 1.));
+            vec3 c = mix(vec3(.15, .078, .042), vec3(.92, .56, .27), clamp(sun * .85 + (d - .5) * 1.5 - .24, 0., 1.));
             float haze = 1. - exp(-vD * vD * 1.9e-6);
-            gl_FragColor = vec4(mix(c, sandBase(dir), haze * .9), a * (1. - .35 * haze));
+            gl_FragColor = vec4(mix(c, sandBase(dir), haze * .8), a * (1. - .35 * haze));
           }`,
       }),
       DEVILS.length + this.far.length,
@@ -721,6 +771,7 @@ export class Wastes {
     for (const d of this.devils) d.rest = 0;
   }
   update(dt: number, eye: THREE.Vector3) {
+    for (const { o, near, far } of this.sets) if (o.visible) o.geometry = o.boundingSphere!.center.distanceTo(eye) - o.boundingSphere!.radius * 0.5 < 55 ? near : far;
     const t = TIME.value,
       seen: { x: number; y: number; z: number; size: number; d: number }[] = [],
       see = (x: number, y: number, z: number, size: number) => {

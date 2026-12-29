@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
+import { broad } from './hulls';
 import { REGAL, patinaMaterial } from './patina';
 import { REGALIA, carving, lump, plate, smoothed, voidMaterial } from './titan';
 import { GeoBatch, M } from './world';
@@ -84,7 +85,7 @@ export class Sting {
     const shell = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.6, side: THREE.DoubleSide }, REGAL, null, 'mesh'),
       flesh = voidMaterial(),
       hard = (b: GeoBatch) => {
-        const m = new THREE.Mesh(carveGeometry(b.build(), 0.4), shell);
+        const m = new THREE.Mesh(carveGeometry(broad(b.build()), 0.4), shell);
         m.castShadow = true;
         return m;
       };

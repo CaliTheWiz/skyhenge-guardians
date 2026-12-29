@@ -592,13 +592,6 @@ export class Gatekeeper {
   private sees(s: THREE.Vector3) {
     return s.y < CFG.seaY === this.pos.y < CFG.seaY;
   }
-  /** What to say about it to somebody beside it. */
-  get news() {
-    if (this.mode === 'beside') return 'The Sky Dragon flies with you';
-    if (this.mode === 'stand' && this.doze > 0.7) return 'The Sky Dragon is asleep';
-    if (this.mode === 'dive' || this.mode === 'under') return 'The Sky Dragon is bathing';
-    return 'The Sky Dragon lives here now';
-  }
   /** Sets off on an errand through the sky, or through the clouds. */
   private set(e: Errand): void {
     const leap = this.mode === 'stand',
@@ -898,21 +891,25 @@ export class Gatekeeper {
     for (const q of this.targets) q.alive = false;
     this.body.release();
     this.audio.croon(1, 0, true);
-    // on rock it finishes getting its feet under it and opens out there; in the air, it pulls up a little further on
-    if (this.k.foot < 0.5 && this.mode !== 'land') {
-      const on = this.mode !== 'hold' && this.mode !== 'under';
-      if (on) this.course.at(Math.min(this.course.s + 14, this.course.long), this.perch);
-      else this.perch.copy(this.pos);
-      this.perch.y = clamp(this.perch.y + 6, CFG.lavaY + 40, this.world.lid - 27);
-      for (let i = 0; i < 4; i++) {
-        const d = this.crags.near(this.perch, _n);
-        if (d < 24) this.perch.addScaledVector(_n.setY(_n.y * 0.3), 24 - d);
-      }
-      this.float.set(this.pos);
-      this.float.v.copy(this.k.v).clampLength(0, 46);
-      this.to('exit');
-    }
+    // on rock it finishes getting its feet under it and opens out there, and a jump that has begun it finishes first (`push`)
+    const { mode } = this,
+      rock = mode === 'land' || (this.k.foot >= 0.5 && (mode === 'stand' || mode === 'climb'));
+    if (!rock && mode !== 'spring') this.pull();
     return true;
+  }
+  /** In the air when the last crystal breaks: it pulls up a little further on, and opens out there. */
+  private pull() {
+    const on = this.mode !== 'hold' && this.mode !== 'under';
+    if (on) this.course.at(Math.min(this.course.s + 14, this.course.long), this.perch);
+    else this.perch.copy(this.pos);
+    this.perch.y = clamp(this.perch.y + 6, CFG.lavaY + 40, this.world.lid - 27);
+    for (let i = 0; i < 4; i++) {
+      const d = this.crags.near(this.perch, _n);
+      if (d < 24) this.perch.addScaledVector(_n.setY(_n.y * 0.3), 24 - d);
+    }
+    this.float.set(this.pos);
+    this.float.v.copy(this.k.v).clampLength(0, 46);
+    this.to('exit');
   }
   /** Pushes out of the body: fills `n` with the way out and returns how deep the point is. */
   touch(p: THREE.Vector3, n: THREE.Vector3) {
@@ -2201,7 +2198,8 @@ export class Gatekeeper {
     this.jolt(p, 0.8, game);
     this.before = this.top;
     this.top = null;
-    this.to(this.away ? 'exit' : 'cross');
+    if (this.phase === 'leaving' && !this.away) this.pull();
+    else this.to(this.away ? 'exit' : 'cross');
   }
   /** Free, and off: round to the volcano's door, up through it, and out of the crater (uprush.ts). */
   private escape() {

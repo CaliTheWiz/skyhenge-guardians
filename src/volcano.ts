@@ -5,13 +5,17 @@
    says what the vent is doing. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
+import { CHARGES, CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
+import { grain } from './grain';
+import { CRUST } from './lava';
+import { Leaves } from './leaves';
 import { OBSIDIAN, patinaMaterial } from './patina';
 import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
 import type { Peak } from './peak';
 import { lavaSprings, pool } from './springs';
 import { GL_NOISE, SURFACE, TIME, billowMaterial } from './textures';
 import type { Plume } from './elements';
+import { boulder } from './stones';
 import { Vents, WEDGES, keystone, slab } from './vents';
 import type { Vent } from './vents';
 import { patches } from './sight';
@@ -38,16 +42,20 @@ const STONES = 18,
 /** Noise under names of its own, because three.js and the patina have some of the usual ones. */
 const GL = /* glsl */ `
   uniform float uTime, uFire;
+  uniform sampler2D uSward, uCrust;
   ${GL_NOISE.replace(/\bh21\b/g, 'hq').replace(/\bvn\b/g, 'vq').replace(/\bfbm\b/g, 'fq')}
-  float crackle(vec3 p, vec3 n, float s){
-    vec2 q = abs(n.y)>.6 ? p.xz : (abs(n.x)>abs(n.z) ? p.zy : p.xy);
-    return smoothstep(.017,.003,abs(fq(q*s+17.)-.5))*smoothstep(.40,.52,fq(q*s*2.7+5.));
+  /** Fire showing through the rock's own joints, here and there. edge is the patina's: how deep in a joint this point is. */
+  float crackle(vec3 p, float edge, float s){
+    float here = vq(p.xz*s*.55+p.y*s*.45+17.)*.65+vq(p.zx*s*1.6-p.y*s*1.3+5.)*.35;
+    return smoothstep(-.10,-.46,edge)*smoothstep(.46,.66,here);
   }
 `;
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 const lit = (sh: Shader, pars: string, emit: string) => {
   sh.uniforms.uTime = TIME;
   sh.uniforms.uFire = FIRE;
+  sh.uniforms.uSward = { value: grain('sward') };
+  sh.uniforms.uCrust = CRUST;
   sh.fragmentShader = GL + pars + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + emit);
 };
 /** The undersides of the islands still glow in their cracks, where they were torn out of the mountain. */
@@ -57,7 +65,7 @@ export const torn: ShaderPatch = sh =>
     '',
     `{
       float under=smoothstep(.12,-.25,patN.y)*smoothstep(-30.,-12.,vPatW.y);
-      if(under>.01) totalEmissiveRadiance+=(vec3(3.2,.95,.14)*crackle(vPatW,patN,.085)+vec3(.30,.055,.01)*smoothstep(.45,.75,vq(vPatW.xz*.09+vPatW.y*.05)))*under;
+      if(under>.01) totalEmissiveRadiance+=(vec3(3.2,.95,.14)*crackle(vPatW,patEdge,.085)+vec3(.30,.055,.01)*smoothstep(.45,.75,vq(vPatW.xz*.09+vPatW.y*.05)))*under;
     }`,
   );
 /** The mountain, outside and in. `aSoil` is how readily green takes to a corner, how old that green is, and 1 for the vent's walls. */
@@ -67,12 +75,13 @@ const flank: ShaderPatch = sh => {
     sh,
     `
     varying vec3 vSoil;
-    float flow(float a,float y,float n,float a0,float w,float top,float k,float rad,float from){
-      if(rad<max(from,74.)) return 0.;
+    /** How much of a point is under a flow, and in y how far it is from the flow's middle, -1 to 1 from bank to bank. */
+    vec2 flow(float a,float y,float n,float a0,float w,float top,float k,float rad,float from){
+      if(rad<max(from,74.)) return vec2(0.);
       float c=a0+.05*sin(y*.06+k*2.1)+.03*sin(y*.15+k)+(k<.5?smoothstep(-40.,-80.,y)*.28:0.);
-      float d=abs(mod(a-c+3.14159,6.28318)-3.14159)+n*w*.55;
+      float e=mod(a-c+3.14159,6.28318)-3.14159, d=abs(e)+n*w*.4;
       w*=mix(.5,1.,from>0. ? smoothstep(-8.,-30.,y) : smoothstep(top,top-16.,y)); // narrow where it comes out
-      return smoothstep(w,w*.55,d)*smoothstep(top+.5,top-.5,y);
+      return vec2(smoothstep(w,w*.8,d)*smoothstep(top+.5,top-.5,y),clamp(e/w,-1.,1.));
     }
   `,
     `{
@@ -80,22 +89,44 @@ const flank: ShaderPatch = sh => {
       if(vSoil.z>.5){
         // the walls of the vent: hotter the further down, with the fire running up them
         float deep=smoothstep(10.,-120.,y), w=vq(vec2(cos(a)*3.+y*.03,sin(a)*3.+y*.05-uTime*1.4));
-        totalEmissiveRadiance+=vec3(4.,1.2,.18)*crackle(vPatW,patN,.10)+mix(vec3(.10,.03,.03),vec3(1.1,.26,.04),deep)*(.35+w)*diffuseColor.rgb*5.;
+        totalEmissiveRadiance+=vec3(4.,1.2,.18)*crackle(vPatW,patEdge,.10)+mix(vec3(.10,.03,.03),vec3(1.1,.26,.04),deep)*(.35+w)*diffuseColor.rgb*5.;
       }else{
-        float r=0., edge=vq(vec2(a*60.,y*.22))-.5;
+        vec2 at=vec2(0.), one;
+        float edge=vq(vec2(a*60.,y*.22))-.5;
         float rad=length(vPatW.xz-vec2(0.,${PEAK.z.toFixed(1)}));
         if(rad>74.){
-          ${FLOWS.map(([at, wide, top, from], k) => `r=max(r,flow(a,y,edge,${at.toFixed(3)},${wide.toFixed(3)},${top.toFixed(1)},${k}.,rad,${from.toFixed(1)}));`).join('\n          ')}
+          ${FLOWS.map(([at, wide, top, from], k) => `one=flow(a,y,edge,${at.toFixed(3)},${wide.toFixed(3)},${top.toFixed(1)},${k}.,rad,${from.toFixed(1)}); if(one.x>at.x) at=one;`).join('\n          ')}
         }
-        float grow=smoothstep(.44,.56,vSoil.x+(patH-.5)*.35)*(1.-smoothstep(0.,.35,r));
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.10,.27,.075),vec3(.33,.42,.10),vSoil.y)*(.65+.7*patH),grow*.93);
+        float r=at.x;
+        // green keeps to where soil gathers: it thins out over the joints, and stops at the steepest faces
+        float mott=vq(vPatW.xz*.16+vPatW.y*.13), grow=smoothstep(.36,.62,vSoil.x+(mott-.5)*.5+(patFlat.y-.42)*.35+(patBig.y-.5)*.5+(patFine.y-.5)*.4)*(1.-smoothstep(0.,.35,r));
+        if(grow>.01){
+          vec4 blade=mix(texture2D(uSward,vec2(a*86.,y*.62)/13.),texture2D(uSward,vPatW.xz/15.),smoothstep(.62,.80,patFlat.y));
+          float tone=clamp(vSoil.y*.7+(vq(vPatW.xz*.055+vPatW.y*.05+3.)-.5)*1.1+.12,0.,1.);
+          vec3 green=mix(mix(vec3(.050,.155,.040),vec3(.135,.265,.055),tone),vec3(.36,.36,.10),smoothstep(.62,1.,tone+(mott-.5)*.5));
+          diffuseColor.rgb=mix(diffuseColor.rgb,green*(.35+1.35*blade.b)*(.7+.6*blade.a),grow);
+          vec2 tilt=(blade.rg-.5)*2.;
+          vec3 lay=normalize(patFlat+vec3(-sin(a)*tilt.x,tilt.y*.8,cos(a)*tilt.x)*.75);
+          normal=normalize(mix(normal,(viewMatrix*vec4(lay,0.)).xyz,grow));
+        }
         if(r>.01){
-          float hot=smoothstep(.30,.62,vq(vec2(a*70.,y*.10+uTime*.5))*.6+vq(vec2(a*160.,y*.22+uTime*.8))*.4);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.02,.02),r);
-          totalEmissiveRadiance+=mix(vec3(.55,.06,.01),vec3(3.6,1.35,.22),hot)*r*mix(.35,1.,uFire);
+          // The falls creep like cold honey: a metre and a half a second in the middle, where the skin is dragged into folds that bow downhill,
+          // and next to nothing at the banks, where it has set into a thick black rim
+          float s=at.y, bank=abs(s), ooze=y+uTime*1.5+7.*(1.-bank*bank)+edge*2.5;
+          vec4 raft=texture2D(uCrust,vec2(a*96.+edge*3.,(y+uTime*1.5)*.62)/34.), small=texture2D(uCrust,vec2(a*96.,(y+uTime*1.5)*.8)/13.);
+          float turn=ooze*.80+(raft.b-.5)*4., fold=.5+.5*sin(turn), crease=1.-fold*fold;
+          float set=smoothstep(.50,.98,bank+(raft.b-.5)*.35);
+          float hot=clamp(smoothstep(.30,.03,raft.r)*.62+smoothstep(.18,.0,small.r)*.20+smoothstep(.55,1.,crease)*.52+(1.-bank)*.10-(small.g-.5)*.5-.06-set*.45,0.,1.);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.060,.030,.030)*(.5+small.g+.6*fold),r);
+          // it lies on the rock as a thick rope: rounded off at both banks, and in every fold
+          vec3 round=normalize(patFlat+vec3(-sin(a),0.,cos(a))*s*bank*1.7+vec3(0.,cos(turn)*.55,0.));
+          normal=normalize(mix(normal,(viewMatrix*vec4(round,0.)).xyz,r));
+          vec3 melt=mix(vec3(.13,.010,.003)*(.4+1.2*fold),vec3(1.5,.23,.02),smoothstep(.06,.48,hot));
+          melt=mix(melt,vec3(2.6,1.0,.12),smoothstep(.55,1.,hot));
+          totalEmissiveRadiance+=melt*smoothstep(.05,.6,r)*mix(.35,1.,uFire);
         }
         float glow=max(smoothstep(-70.,-124.,y),smoothstep(8.,-24.,y)*smoothstep(-34.,-24.,y)*.5*(1.-grow))*mix(.4,1.,uFire)*(1.-r);
-        if(glow>.01) totalEmissiveRadiance+=vec3(3.,.75,.10)*crackle(vPatW,patN,.055)*glow;
+        if(glow>.01) totalEmissiveRadiance+=vec3(3.,.75,.10)*crackle(vPatW,patEdge,.055)*glow;
       }
     }`,
   );
@@ -127,7 +158,7 @@ export class Volcano {
   /** Seconds left of the view coming level again after a ride up. */
   rode = 0;
   /** What the mountain is made of. */
-  readonly rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true }, flank, 'volcano');
+  readonly rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.6 } }, flank, 'volcano');
   private readonly air: Vents;
   private readonly glow: THREE.Mesh;
   private readonly flame: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -201,12 +232,13 @@ export class Volcano {
       b = new GeoBatch(rng, SURFACE.cliff.scale),
       soil: number[] = [],
       c = new THREE.Color(),
-      rock = new THREE.Color(0x5d4a5a),
-      dark = new THREE.Color(0x33262f),
-      warm = new THREE.Color(0x8d6a62),
-      pale = new THREE.Color(0x9c7768),
+      rock = new THREE.Color(0x5a4c55),
+      dark = new THREE.Color(0x332a31),
+      warm = new THREE.Color(0x8a7068),
+      pale = new THREE.Color(0x96806f),
       doorAt = _u.set(PEAK.x + Math.cos(DOOR.a) * DOOR.out, DOOR.y, PEAK.z + Math.sin(DOOR.a) * DOOR.out).clone(),
       mid = new THREE.Vector3(),
+      lies = new Map<THREE.Vector3, number>(),
       // green takes to ledges, and hangs down the steep parts in streaks
       takes = (p: THREE.Vector3, up: number) => {
         const a = Math.atan2(p.z - PEAK.z, p.x - PEAK.x);
@@ -226,9 +258,16 @@ export class Volcano {
           .lerp(pale, smooth(-14, 22, y) * 0.8)
           .multiplyScalar(0.92 + rng() * 0.18);
         b.tri(p, q, r, c);
-        const up = Math.max(_n.y, 0);
-        for (const w of [p, q, r]) soil.push(takes(w, up), smooth(0.35, 0.7, fbm(w.x * 0.22 + w.y * 0.13, w.z * 0.22 + w.y * 0.13)), 0);
+        for (const w of [p, q, r]) soil.push(takes(w, lies.get(w) ?? 0), smooth(0.35, 0.7, fbm(w.x * 0.22 + w.y * 0.13, w.z * 0.22 + w.y * 0.13)), 0);
       };
+    // how level the ground lies at each corner, so that green thins out across a face and never stops at its edge
+    rows.forEach((row, i) =>
+      row.forEach((p, j) => {
+        const [below, above] = [rows[Math.max(i - 1, 0)][j], rows[Math.min(i + 1, rows.length - 1)][j]],
+          [left, right] = [row[(j + SIDES - 1) % SIDES], row[(j + 1) % SIDES]];
+        lies.set(p, Math.max(_n.crossVectors(_u.subVectors(above, below), _v.subVectors(right, left)).normalize().y, 0));
+      }),
+    );
     for (let i = 0; i < rows.length - 1; i++)
       for (let j = 0; j < SIDES; j++) {
         const k = (j + 1) % SIDES;
@@ -316,7 +355,7 @@ export class Volcano {
   /** Bushes and cypresses on the upper walls, wherever there is a ledge to stand on. */
   private green(still: Still) {
     const { rows, rim } = this.peak,
-      b = new GeoBatch(seeded(14), SURFACE.turf.scale * 2),
+      b = new Leaves(),
       rng = seeded(15),
       kept: THREE.Vector3[] = [];
     for (let q = 0; q < 6000 && kept.length < 150; q++) {
@@ -324,31 +363,34 @@ export class Volcano {
         j = Math.floor(rng() * SIDES),
         p = rows[i][j],
         a = (j / SIDES) * TAU;
-      if (p.y < -14 || gap(a) > 0.3 || flowing(a, p.y) > 0.05) continue;
+      if (p.y < -14 || gap(a) > 0.3 || flowing(a, p.y) > 0.05 || CHARGES.some(([x, z]) => len(p.x - x, p.z - z) < 10)) continue;
       _n.crossVectors(_u.subVectors(rows[i + 1][j], p), _v.subVectors(rows[i][(j + 1) % SIDES], p)).normalize();
       const level = Math.abs(_n.y),
         bush = kept.length % 3 !== 0;
       if (level < (bush ? 0.6 : 0.55) || kept.some(k => k.distanceTo(p) < (bush ? 3.2 : 5))) continue;
       kept.push(p);
-      const tint = [0x5a8a4c, 0x6a9650, 0x4c7c4c, 0x86994c][(rng() * 4) | 0],
-        look = { rough: 0.3, ao: 0.4, jitter: 0.14, sharp: 100 };
+      const tint = [0x5a8a4c, 0x6a9650, 0x4c7c4c, 0x86994c][(rng() * 4) | 0];
       if (bush) {
         const w = 1.3 + rng() * 1.9;
-        for (let k = 0; k < 2; k++) b.add(new THREE.IcosahedronGeometry(w * (1.1 - k * 0.25), 1), M(p.x + (rng() - 0.5) * w * 1.8, p.y - w * 0.15, p.z + (rng() - 0.5) * w * 1.8, 0, rng() * 6, 0, 1, 0.72, 1), tint, look);
-      } else {
-        const h = 6 + rng() * 6;
-        b.add(
-          new THREE.LatheGeometry(
-            [[0.02, 0.02], [0.72, 0.18], [1, 0.4], [0.8, 0.66], [0.42, 0.86], [0.02, 1]].map(([x, t]) => new THREE.Vector2(x * h * 0.13, t * h)),
-            7,
-          ),
-          M(p.x, p.y - 0.4, p.z, 0, rng() * 6),
-          tint,
-          look,
-        );
-      }
+        for (let k = 0; k < 2; k++) b.bush(p.x + (rng() - 0.5) * w * 1.8, p.y - w * 0.15, p.z + (rng() - 0.5) * w * 1.8, w * (1 - k * 0.25), tint, rng);
+      } else b.cypress(p.x, p.y - 0.4, p.z, 6 + rng() * 6, tint, rng);
     }
-    still.leaf.push(loose(b));
+    // tufts along the crest, where the rock would otherwise end in straight lines against the sky
+    const tint = new THREE.Color(),
+      up = new THREE.Vector3(),
+      side = new THREE.Vector3();
+    for (let i = rim - 2; i <= rim + 2; i++)
+      for (let j = 0; j < SIDES; j++) {
+        const [p, q] = [rows[i][j], rows[i][(j + 1) % SIDES]],
+          a = (j / SIDES) * TAU;
+        if (p.y < -10 || flowing(a, p.y) > 0.05 || rng() < 0.3) continue;
+        const t = rng();
+        side.subVectors(q, p).multiplyScalar(0.36 + rng() * 0.2);
+        up.set((rng() - 0.5) * 0.8, 1.1 + rng() * 1.1, (rng() - 0.5) * 0.8);
+        tint.setHex([0x5c7a34, 0x718a3c, 0x46682f, 0x8f9444][(rng() * 4) | 0]);
+        b.card('grass', new THREE.Vector3().lerpVectors(p, q, t).setY(lerp(p.y, q.y, t) - 0.25), up.clone(), side.clone(), _n.set(Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3).normalize(), tint, 0.55);
+      }
+    still.leaf.push(isleOf(b.build(), -1));
   }
   /** The ring of great stones on the rim. The six nearest the way in carry the flags, the others runes. */
   private stones(still: Still, collide: (x: number, z: number, r: number, top: number, low: number) => void) {
@@ -488,9 +530,9 @@ export class Volcano {
       put(p, 0.5 + rng() ** 3 * 2.6, p.clone().setX(p.x - PEAK.x).setZ(p.z - PEAK.z));
     }
     const b = new GeoBatch(seeded(3), SURFACE.cliff.scale * 6);
-    b.add(new THREE.IcosahedronGeometry(1, 1), M(0, 0, 0, 0, 0, 0, 0.8, 1.35, 0.8), 0xffffff, { rough: 0.5, sharp: 20 });
-    const mat = patinaMaterial('cliff', {}, { dirt: 0.5, bare: true }, sh => {
-        lit(sh, '', '{ float under=smoothstep(.35,-.3,patN.y); if(under>.01){ float k=crackle(vPatW,patN,.21); totalEmissiveRadiance+=vec3(3.,.8,.12)*k*k*under; } }');
+    b.add(boulder(11, 9, 2), M(0, 0, 0, 0, 0, 0, 1.05, 1.15, 1.05), 0xffffff, { sharp: 34 });
+    const mat = patinaMaterial('cliff', {}, { dirt: 0.5, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 17, deep: 1.5 } }, sh => {
+        lit(sh, '', '{ float under=smoothstep(.35,-.3,patN.y); if(under>.01){ float k=crackle(vPatW,patEdge,.21); totalEmissiveRadiance+=vec3(3.,.8,.12)*k*k*under; } }');
         sh.uniforms.uPatHereRect = { value: new THREE.Vector4() }; // out in the open: no island's light
       }, 'shard'),
       all = new THREE.InstancedMesh(b.build(), mat, list.length);

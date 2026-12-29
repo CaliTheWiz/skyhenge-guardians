@@ -47,7 +47,8 @@
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
 - Where they live: enemy shots are one pool drawn as seven shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
-  ends. The Dragon's fire is `src/serpentfire.ts`, what it does to the lava is `src/surge.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
+  ends. The Dragon's fire is `src/serpentfire.ts`, what it does to the lava is `src/surge.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/embers.ts`, beside sparks,
+  smoke and debris. What all fire and smoke is torn out of is in [hulls.md](hulls.md). Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
   The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
   in `src/salvo.ts`.

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { MOUTH } from './gorge';
+import { broad } from './hulls';
 import { REGAL, patinaMaterial } from './patina';
 import { Rubble, Venom } from './rubble';
 import { sweep } from './sting';
@@ -110,6 +111,8 @@ export class Scorpion {
   private readonly give = { x: [0, 0], y: [0, 0], z: [0, 0], pitch: [0, 0], roll: [0, 0], neck: [0, 0], nod: [0, 0], rump: [0, 0], hoist: [0, 0], wx: [0, 0], wy: [0, 0], wz: [0, 0], sting: [0, 0] } satisfies Record<string, Spring>;
   /** How far it throws its weight forward now, in the middle of an attack. */
   private lunge = 0;
+  /** How tight the tail is drawn, 0..1. In a thrust it is, or its own swaying would carry the sting past what it aims at. */
+  private taut = 0;
   private yaw0 = 0;
   private pace0 = 0;
   /** Strokes of its arms and strides of its legs, counted while it goes through the sand. */
@@ -158,7 +161,7 @@ export class Scorpion {
     this.venom = new Venom(g, fx, audio);
     const stone = patinaMaterial('obsidian', { metalness: 0.5, envMapIntensity: 1.7, side: THREE.DoubleSide }, REGAL, null, 'mesh'),
       hard = (b: GeoBatch, edge = 0.5) => {
-        const m = new THREE.Mesh(carveGeometry(b.build(), edge), stone);
+        const m = new THREE.Mesh(carveGeometry(broad(b.build()), edge), stone);
         m.castShadow = true;
         return m;
       },
@@ -257,8 +260,8 @@ export class Scorpion {
     sweep(sh, [[0, 0, 0], [0, 0.9, 7], [0, 0.4, 18], [0, 0, SHIN]], [2.1, 2.5, 1.6, 0.08], 8, REGALIA.stone);
     sweep(sh, [[0, 0.3, 19.6], [0, 0.1, 26], [0, 0, SHIN]], [1.72, 1.24, 0.1], 8, 0xffffff, 1);
     plate(sh, [[-1.1, 0], [1.1, 0], [0, 4.4]], M(0, 2, 5, 0.6), { deep: 0.6, rim: 0.26, colour: REGALIA.plate });
-    this.thighs = new THREE.InstancedMesh(carveGeometry(th.build(), 0.3), stone, 8);
-    this.shins = new THREE.InstancedMesh(carveGeometry(sh.build(), 0.3), stone, 8);
+    this.thighs = new THREE.InstancedMesh(carveGeometry(broad(th.build()), 0.3), stone, 8);
+    this.shins = new THREE.InstancedMesh(carveGeometry(broad(sh.build()), 0.3), stone, 8);
     for (const m of [this.thighs, this.shins]) {
       m.frustumCulled = false;
       m.castShadow = true;
@@ -1079,6 +1082,7 @@ export class Scorpion {
     this.lunge = v < 0.76 ? 12 : 0;
     if (v < 0.76) {
       const f = 1 - Math.exp(-30 * dt);
+      this.taut = 1;
       a.lerp(_c.set(x * 0.12, 58, -46), f);
       b.lerp(_c.set(x * 0.6, Math.max(60, y + 26), z * 0.6), f);
       c.lerp(_c.set(x, y, z), f);
@@ -1513,7 +1517,8 @@ export class Scorpion {
       [b1, b2, b3] = this.bend;
     q.v0.set(0, 14 - RUMP[0], -29 - RUMP[1]).applyMatrix4(this.rump.matrix).applyMatrix4(tr.matrix);
     // it is never still, and its end is always last to know which way the rest went. Stuck in the ground, it is as good as nailed down
-    const whip = _e.set(give.wx[0], give.wy[0], give.wz[0]).multiplyScalar(1 - pin);
+    const whip = _e.set(give.wx[0], give.wy[0], give.wz[0]).multiplyScalar((1 - pin) * (1 - this.taut));
+    this.taut = damp(this.taut, 0, 9, dt);
     q.v1.copy(b1).addScaledVector(whip, 0.25);
     q.v2.copy(b2).addScaledVector(whip, 0.7);
     q.v3.copy(b3).add(whip);

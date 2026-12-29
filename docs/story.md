@@ -18,5 +18,8 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
 - **Then told by the lines you already read in play**, so nothing stops the flying. Those lines are also how players learn
   what to do, so each one has to say what to do next, and carries the story only in the words around that. Keep them under
   about 68 letters, or they don't fit the smallest phone.
+- **A line that only tells what you can see is left out.** What the Dragon is doing at home, a boss waking or going free, a skin
+  coming awake: the picture and the sound already say it. In flight, words are for what to do, how to do it, or what you couldn't
+  know by looking.
 - Plain, everyday words, and no invented names.
 - The crystal on the Dragon's brow is what makes it fight you. That is why you shoot at something you came to free.

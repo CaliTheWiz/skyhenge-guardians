@@ -10,6 +10,7 @@ const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orr
     { name: "round the volcano's foot", from: 13, n: 8, loop: true },
   ],
   ROOM = 7, // metres of clear air on every side, on the straight line from ring to ring and on the rounder one a ship flies
+  APART = 60, // metres between any two rings, whichever way they belong to, or they look like a heap and you can't tell which is next
   STEEP = 16; // degrees up or down from one ring to the next, at the most
 
 const begin = async (page, ship, at = null) => {
@@ -152,6 +153,12 @@ export default async ({ browser, url }) => {
         check(l.least > ROOM && l.apart < 125 && l.steep < STEEP, `${name}: each is in sight of the last, at most ${l.apart.toFixed(0)} m on and ${l.steep.toFixed(0)} degrees up or down, with ${l.least.toFixed(0)} m or more of clear air all the way ${l.tight.join(' ')}`);
         check(loop ? l.dips > 1 && l.dips < n - 1 : l.end === l.high && l.end > l.top, loop ? `${name}: it rises and dips` : `${name}: it ends at the top, ${(l.end - l.top).toFixed(0)} m over the highest island`);
       });
+      const [near, p, q] = await page.evaluate(() => {
+        const w = game.world,
+          l = w.rings.slice(0, w.rings.indexOf(w.gateRing)); // after it come the lava tunnel's, which are one straight way
+        return l.flatMap((p, i) => l.slice(0, i).map((q, k) => [Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z), k, i])).sort((a, b) => a[0] - b[0])[0];
+      });
+      check(near > APART, `no two speed rings anywhere stand closer than ${near.toFixed(0)} m (${p} and ${q})`);
     }
     for (const [ship, name] of Object.entries(SHIPS)) {
       const seen = [];

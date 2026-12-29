@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { TAU, rand } from './config';
 import { KIT, brush, kitMaterial } from './foxfire';
+import { FUME, FUMES } from './fumes';
 import { TIME } from './textures';
 import type { Ribbons } from './salvo';
 import type { RGB, ShotLook } from './types';
@@ -205,7 +206,7 @@ export const SHOTS: Record<
 
 export const shotMaterial = () =>
   new THREE.ShaderMaterial({
-    uniforms: { uTime: TIME },
+    uniforms: { uTime: TIME, uFume: FUME },
     transparent: true,
     side: THREE.DoubleSide,
     blending: THREE.CustomBlending,
@@ -227,23 +228,20 @@ export const shotMaterial = () =>
       uniform float uTime;
       varying vec3 vN,vV,vC,vS,vP;
       float hash(vec2 p){ p=fract(p*vec2(.3183,.3679)+.1); p*=17.; return fract(p.x*p.y*(p.x+p.y)); }
-      float vn(vec2 x){
-        vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
-      }
+      ${FUMES}
       void main(){
         float f=clamp(abs(dot(normalize(vN),normalize(vV))),0.,1.);
         if(vS.x<0.){
           // a hole with stars in it, burning inward from the rim
           vec2 g=vP.xy*5., c=floor(g);
           float h=hash(c+3.), star=step(.6,h)*smoothstep(.34,.05,length(fract(g)-.5+vec2(h-.8,.3-h*.4)))*(.6+.4*sin(uTime*9.+h*40.));
-          float rim=smoothstep(.62,1.,vS.z+(vn(vP.xy*4.+uTime*2.)-.5)*.35);
+          float rim=smoothstep(.62,1.,vS.z+(fume(vP.xy*4.+uTime*2.)-.5)*.35);
           gl_FragColor=vec4(vec3(.012,.006,.04)+vC*rim*.5+vec3(1.5,1.4,2.1)*star*(1.-rim),.93);
           return;
         }
         if(vS.y>.01){
           // the skirt: tongues run outward along it and tear off at its edge
-          float n=vn(vec2(vS.z*1.6,vS.y*2.6-uTime*9.+vS.z))*.6+vn(vec2(vS.z*4.2,vS.y*5.-uTime*15.))*.4;
+          float n=fume(vec2(vS.z*1.6,vS.y*2.6-uTime*9.+vS.z))*.6+fume(vec2(vS.z*4.2,vS.y*5.-uTime*15.))*.4;
           float body=smoothstep(0.,.3,1.02-vS.y*.72-n*(.32+vS.y*.75));
           float heat=body*clamp(1.25-vS.y*1.1-n*.4,0.,1.);
           vec3 c=mix(vC*vec3(.1,.05,.07),vC*vec3(.5,.34,.42),smoothstep(.05,.45,heat));
@@ -254,11 +252,11 @@ export const shotMaterial = () =>
           return;
         }
         // the solid part: dark at its edges and white where it is hottest
-        float boil=vn(vP.xy*3.4+vec2(vP.z*3.,-uTime*5.))-.5;
+        float boil=fume(vP.xy*3.4+vec2(vP.z*3.,-uTime*5.))-.5;
         float heat=clamp(vS.x*(.55+.6*f)+boil*.5*vS.x,0.,1.2);
         // whatever is dark is stone, and splits along glowing cracks
         vec2 k=vP.xy*2.3+vP.z*vec2(1.7,-2.1);
-        heat=max(heat,smoothstep(.075,.0,abs(vn(k)-.5))*(1.-smoothstep(.0,.6,vS.x))*(.6+.2*sin(uTime*11.+vP.x*5.)));
+        heat=max(heat,smoothstep(.075,.0,abs(fume(k)-.5))*(1.-smoothstep(.0,.6,vS.x))*(.6+.2*sin(uTime*11.+vP.x*5.)));
         vec3 c=mix(vC*vec3(.03,.02,.03)+vec3(.05,.035,.075)*(.3+f*1.5),vC*.62,smoothstep(.12,.6,heat));
         c=mix(c,vC*.62+vec3(.7,.75,.6),smoothstep(.72,1.1,heat));
         gl_FragColor=vec4(c,1.);

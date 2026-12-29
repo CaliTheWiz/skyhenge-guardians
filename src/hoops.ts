@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TAU, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
-import { REGAL, patinaMaterial } from './patina';
+import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { carving } from './titan';
 import { M, PropBatch, box, cyl } from './world';
@@ -51,7 +51,7 @@ export class Hoops {
         long = i % 2 ? 2.1 : 3.5;
       b.add(cyl(0.02, 0.62, long, 4).rotateZ(-Math.PI / 2), at(a, R + 1.1 + long / 2).multiply(M(0, 0, 0.5, 0, -0.5)), 0xffffff, { gold: 1 });
     }
-    this.stones = new PropBatch(scene, carveGeometry(b.build(), 0.14), patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 1 }, REGAL, null, 'prop'), max, { shadow: true });
+    this.stones = new PropBatch(scene, carveGeometry(b.build(), 0.14), patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 1 }, GILDED, null, 'prop'), max, { shadow: true });
     this.sands = new PropBatch(
       scene,
       new THREE.RingGeometry(R * 0.36, R - 0.6, 40, 1),
