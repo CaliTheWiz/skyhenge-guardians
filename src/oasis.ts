@@ -75,8 +75,50 @@ export const growing = (m: THREE.Material, reach: { value: THREE.Vector3 }, crow
   m.customProgramCacheKey = () => `grow${+crown}${was.toString().length}`;
   return m;
 };
+/** What grass and flowers are drawn with: they bend in the wind, and come up as the green reaches them. */
+export const grassMaterial = (reach: { value: THREE.Vector3 }) => {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.6, emissive: 0x1c300a, emissiveIntensity: 0.5 });
+  m.onBeforeCompile = s => {
+    s.uniforms.uTime = TIME;
+    s.uniforms.uGust = GUST;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uGust;').replace('#include <begin_vertex>', `vec3 transformed = position;
+      #ifdef USE_INSTANCING
+        float ph = instanceMatrix[3].x * .11 + instanceMatrix[3].z * .08;
+        transformed.xz += vec2(.75, .66) * max(0., position.y) * (.05 + .12 * uGust) * (1. + sin(uTime * 1.9 + ph) + .4 * sin(uTime * 5.3 + ph * 4.));
+      #endif`);
+  };
+  return growing(m, reach);
+};
+/** A white bird of the water, and what it is drawn with. `flap` is how far on its wings are. */
+export const bird = (flap: { value: number }): [THREE.BufferGeometry, THREE.Material] => {
+  const q = new THREE.BufferGeometry(),
+    // a wing to each side in two parts, a body, a long neck and legs that trail. x is across, z back
+    tri = [
+      [0, 0, -0.35, 0, 0, 0.35, 1.3, 0, 0.15], [0, 0, -0.35, 1.3, 0, 0.15, 1.3, 0, -0.42], [1.3, 0, -0.42, 1.3, 0, 0.15, 2.7, 0, 0.3],
+      [0, 0.1, -0.7, 0.16, 0, 0, -0.16, 0, 0], [0.16, 0, 0, 0, 0.02, 0.9, -0.16, 0, 0], [0.05, 0.04, -0.6, -0.05, 0.04, -0.6, 0, 0.16, -1.75], [0.05, 0, 0.8, -0.05, 0, 0.8, 0, -0.06, 1.8],
+    ],
+    pos: number[] = [],
+    col: number[] = [];
+  tri.forEach((t, i) => {
+    for (const k of i < 3 ? [1, -1] : [1]) {
+      for (let j = 0; j < 9; j += 3) pos.push(t[j] * k, t[j + 1], t[j + 2]);
+      for (let j = 0; j < 3; j++) col.push(...(i === 2 ? [0.12, 0.12, 0.14] : i === 6 || (i === 5 && j === 2) ? [0.95, 0.55, 0.16] : [0.96, 0.95, 0.92]));
+    }
+  });
+  q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  q.computeVertexNormals();
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.12 });
+  m.onBeforeCompile = s => {
+    s.uniforms.uFlap = flap;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFlap;').replace('#include <begin_vertex>', `vec3 transformed = position;
+      float ph = float(gl_InstanceID) * 1.7, out1 = abs(position.x), beat = sin(uFlap * (1. + .13 * sin(ph)) + ph) * smoothstep(-.35, .4, sin(uFlap * .11 + ph * 2.) + .45);
+      transformed.y += (out1 * .30 + max(0., out1 - 1.3) * .45) * beat + out1 * .08;`);
+  };
+  return [q, m];
+};
 /** One of a handful of plants as a shape: blades that bow over, and what stands on some of them. */
-function blades(seed: number, n: number, wide: number, tall: readonly [number, number], thick: number, hue: readonly [number, number, number], top?: (b: GeoBatch, p: THREE.Vector3, q: () => number) => void) {
+export function blades(seed: number, n: number, wide: number, tall: readonly [number, number], thick: number, hue: readonly [number, number, number], top?: (b: GeoBatch, p: THREE.Vector3, q: () => number) => void) {
   const b = new GeoBatch(seeded(seed), 0),
     q = seeded(seed + 1),
     c = new THREE.Color();
@@ -99,6 +141,16 @@ function blades(seed: number, n: number, wide: number, tall: readonly [number, n
   return b.build();
 }
 
+/** A flower on the end of a blade. */
+export const bloom = (hex: readonly number[], size: number) => (b: GeoBatch, p: THREE.Vector3, r: () => number) => {
+  const c = new THREE.Color(hex[Math.floor(r() * hex.length)]);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU,
+      e = (i + 1) / 5 * TAU;
+    b.tri(p, p.clone().add(V(Math.cos(a) * size, size * 0.4, Math.sin(a) * size)), p.clone().add(V(Math.cos(e) * size, size * 0.4, Math.sin(e) * size)), c);
+  }
+};
+
 export class Oasis {
   /** Metres from the shrine that it has gone green, and how high the water has come, 0 to 1. */
   reach = 0;
@@ -109,7 +161,7 @@ export class Oasis {
   /** Where the water comes down into the lake. */
   readonly foot = V();
   /** How high the pools lie. */
-  private readonly y: number;
+  readonly y: number;
   private readonly grown = { value: V(0, 0, 0) };
   private readonly water: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly fall: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -392,27 +444,6 @@ export class Oasis {
   private readonly green: THREE.Object3D[] = [];
   private shore() {
     const q = seeded(1306),
-      soft = () => {
-        const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.6, emissive: 0x1c300a, emissiveIntensity: 0.5 });
-        m.onBeforeCompile = s => {
-          s.uniforms.uTime = TIME;
-          s.uniforms.uGust = GUST;
-          s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uGust;').replace('#include <begin_vertex>', `vec3 transformed = position;
-            #ifdef USE_INSTANCING
-              float ph = instanceMatrix[3].x * .11 + instanceMatrix[3].z * .08;
-              transformed.xz += vec2(.75, .66) * max(0., position.y) * (.05 + .12 * uGust) * (1. + sin(uTime * 1.9 + ph) + .4 * sin(uTime * 5.3 + ph * 4.));
-            #endif`);
-        };
-        return growing(m, this.grown);
-      },
-      bloom = (hex: readonly number[], size: number) => (b: GeoBatch, p: THREE.Vector3, r: () => number) => {
-        const c = new THREE.Color(hex[Math.floor(r() * hex.length)]);
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * TAU,
-            e = (i + 1) / 5 * TAU;
-          b.tri(p, p.clone().add(V(Math.cos(a) * size, size * 0.4, Math.sin(a) * size)), p.clone().add(V(Math.cos(e) * size, size * 0.4, Math.sin(e) * size)), c);
-        }
-      },
       kinds = [
         // reeds that stand in the water, some with a brown head
         { geo: blades(1310, 26, 1.7, [2.4, 5.2], 0.075, [0.2, 0.5, 0.24], (b, p) => void b.add(cyl(0.13, 0.13, 0.9, 5), M(p.x, p.y - 0.2, p.z), 0x5a3517)), n: 120, lo: -2.6, hi: 1.2, size: [0.8, 1.5] },
@@ -420,7 +451,7 @@ export class Oasis {
         { geo: blades(1314, 24, 1.7, [0.6, 1.5], 0.08, [0.24, 0.5, 0.22], bloom([0xffc93a, 0xfff3d6, 0xf59a2c], 0.3)), n: 130, lo: 1.5, hi: 20, size: [0.9, 1.8] },
         { geo: blades(1316, 24, 1.7, [0.6, 1.4], 0.08, [0.26, 0.45, 0.22], bloom([0x6f8dff, 0xe9ecff, 0x4a5fe0], 0.28)), n: 100, lo: 1.5, hi: 17, size: [0.9, 1.7] },
       ] as const,
-      mat = soft();
+      mat = grassMaterial(this.grown);
     for (const d of kinds) {
       const sets: THREE.Matrix4[][] = [[], [], [], []];
       for (let i = 0, k = 0; i < d.n * 30 && k < d.n; i++) {
@@ -483,31 +514,7 @@ export class Oasis {
   }
   /** White birds that live on the water. A ship that comes close sends them up. */
   private flock() {
-    const q = new THREE.BufferGeometry(),
-      // a wing to each side in two parts, a body, a long neck and legs that trail. x is across, z back
-      tri = [
-        [0, 0, -0.35, 0, 0, 0.35, 1.3, 0, 0.15], [0, 0, -0.35, 1.3, 0, 0.15, 1.3, 0, -0.42], [1.3, 0, -0.42, 1.3, 0, 0.15, 2.7, 0, 0.3],
-        [0, 0.1, -0.7, 0.16, 0, 0, -0.16, 0, 0], [0.16, 0, 0, 0, 0.02, 0.9, -0.16, 0, 0], [0.05, 0.04, -0.6, -0.05, 0.04, -0.6, 0, 0.16, -1.75], [0.05, 0, 0.8, -0.05, 0, 0.8, 0, -0.06, 1.8],
-      ],
-      pos: number[] = [],
-      col: number[] = [];
-    tri.forEach((t, i) => {
-      for (const k of i < 3 ? [1, -1] : [1]) {
-        for (let j = 0; j < 9; j += 3) pos.push(t[j] * k, t[j + 1], t[j + 2]);
-        for (let j = 0; j < 3; j++) col.push(...(i === 2 ? [0.12, 0.12, 0.14] : i === 6 || (i === 5 && j === 2) ? [0.95, 0.55, 0.16] : [0.96, 0.95, 0.92]));
-      }
-    });
-    q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    q.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.12 });
-    m.onBeforeCompile = s => {
-      s.uniforms.uFlap = this.flown;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFlap;').replace('#include <begin_vertex>', `vec3 transformed = position;
-        float ph = float(gl_InstanceID) * 1.7, out1 = abs(position.x), beat = sin(uFlap * (1. + .13 * sin(ph)) + ph) * smoothstep(-.35, .4, sin(uFlap * .11 + ph * 2.) + .45);
-        transformed.y += (out1 * .30 + max(0., out1 - 1.3) * .45) * beat + out1 * .08;`);
-    };
-    const o = new THREE.InstancedMesh(q, m, 21);
+    const o = new THREE.InstancedMesh(...bird(this.flown), 21);
     o.frustumCulled = false;
     this.green.push(o);
     this.add(this.group(o));

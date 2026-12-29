@@ -19,10 +19,11 @@ import { Secrets } from './secrets';
 import { Sting } from './sting';
 import { Strata } from './strata';
 import { GUST } from './textures';
+import { Wells } from './wells';
 import { WHIRL, Wastes } from './wastes';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
-import type { Air, Flier } from './darner';
+import type { Air } from './darner';
 import type { PlayerSkiff } from './entities';
 import type { Dart, Drop } from './gorge';
 import type { Hoop } from './hoops';
@@ -56,6 +57,7 @@ export class Sandhenge {
   readonly boss: Scorpion;
   readonly oasis: Oasis;
   readonly husk: Husk;
+  readonly wells: Wells;
   /** Looking round before the race, counting down, racing, through the gate, after the scorpion, fighting it, or all of it done. And `free` is
       the desert that is left when it has been beaten: no storm, and nothing in it that means any harm. */
   state: 'roam' | 'grid' | 'race' | 'done' | 'chase' | 'fight' | 'won' | 'free' = 'grid';
@@ -125,6 +127,7 @@ export class Sandhenge {
     this.squall = new Squall(this.gorge, fx, audio);
     this.oasis = new Oasis(g, this.strata, fx);
     this.husk = new Husk(g, this.strata, this.boss);
+    this.wells = new Wells(g, this.strata, fx, audio, this.oasis);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
     this.spring = this.hoops.add();
@@ -161,7 +164,7 @@ export class Sandhenge {
   }
   private readonly fell: Drop[] = [];
   get marks() {
-    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks];
+    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks, ...this.wells.marks];
   }
   /** The race is over, whatever has come after it. */
   get over() {
@@ -185,7 +188,7 @@ export class Sandhenge {
 
   /* ---------- coming and going ---------- */
   /** Out over the desert, on the way to the line, or on it when `again`. `late` is straight to the scorpion, and `free` is the desert after it. */
-  begin(k: PlayerSkiff, again: boolean, late = false, free = false) {
+  begin(k: PlayerSkiff, again: boolean, late = false, free = false, wells: readonly number[] = []) {
     const g = this.gorge;
     this.on = g.root.visible = true;
     this.state = free ? 'free' : again ? 'grid' : 'roam';
@@ -209,6 +212,7 @@ export class Sandhenge {
     g.calm = this.wastes.calm = free;
     this.oasis.set(free);
     this.husk.set(free);
+    this.wells.set(free, wells);
     this.gale.reset(free);
     this.squall.reset();
     this.strata.reset();
@@ -285,6 +289,7 @@ export class Sandhenge {
     if (!this.on) return;
     this.oasis.set(false);
     this.husk.set(false);
+    this.wells.set(false, []);
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
     k.gild(false);
@@ -304,12 +309,13 @@ export class Sandhenge {
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     const b = this.boss;
     if (this.state === 'won') return '';
-    if (this.state === 'free') return this.near;
+    if (this.state === 'free') return this.near || this.wells.say;
     if (this.state === 'fight') return b.mode !== 'fight' ? '' : b.goal === 'heart' && b.bare ? 'Shoot its heart' : { claws: 'Break the crystals on its claws', sting: 'Break the crystal on its stinger', heart: 'Make it hit a wall, then break its heart' }[b.goal];
     if (this.state === 'chase') return b.left ? `${b.ripe ? 'Shoot the crystals on its back' : 'Keep up with the scorpion'}: ${b.left} left` : 'Follow the scorpion into its den';
     return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
   }
-  strike(c: SandMark, dmg: number, game: GameManager) {
+  strike(c: SandMark, dmg: number, game: GameManager, bomb = false) {
+    if (c.role === 'well') return this.wells.strike(c, dmg, game, bomb);
     const i = this.stones.indexOf(c),
       gem = this.strata.gems[i];
     if (c.role === 'rose' || c.role === 'guard') return this.hold.strike(c, dmg, game);
@@ -397,6 +403,7 @@ export class Sandhenge {
     this.squall.update(dt, game, this.state === 'chase', g.den.shut);
     this.gale.update(dt, this.state !== 'roam' && !free && this.t > -COUNT + 0.8, this.dark, g.s, this.squall.near, this.fair);
     this.oasis.update(dt, s, this.fx.eye);
+    if (free) this.wells.update(dt, game, this.fx.eye);
     this.see();
     this.hold.update(dt, game, this.over);
     this.hunt(dt, game);
@@ -580,11 +587,8 @@ export class Sandhenge {
     room: p => {
       p.y = Math.min(Math.max(p.y, this.world.ground(p.x, p.z, p.y) + 6), Math.max(this.world.roof(p.x, p.z, p.y) - 7, this.world.ground(p.x, p.z, p.y) + 4));
     },
-    lure: k => this.lure(k),
+    lure: k => this.wells.next(k.pos),
   };
-  private lure(_k: Flier): THREE.Vector3 | null {
-    return null;
-  }
   /** From the free desert to the line, without a break: everything is as it was before the race, but the ship is already in the ring. */
   line(game: GameManager) {
     this.state = 'roam';

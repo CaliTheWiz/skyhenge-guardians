@@ -2263,6 +2263,13 @@ export class GameManager {
     this.darner.burst(at, this.skiff);
     this.audio.chirr(at.x, at.z);
   }
+  /** An old well out there is open, for good, and `all` if there are no more. */
+  found(i: number, at: THREE.Vector3, all: boolean) {
+    this.progress.openWell(i);
+    this.pay(all ? PAY.wells : PAY.well, at);
+    this.darner.cheer(at, all);
+    if (all) this.audio.fanfare();
+  }
   /** Into Sandhenge. Its clock counts up from the start of the race, a ship is never lost there for good, and a run you may have waiting in Skyhenge is
       left as it is. Whoever has already lined up goes straight back to the line, with `late` it is only the scorpion, and `free` is the desert after it. */
   goSand(again = this.phase !== STATE.TITLE && !!this.sand?.on && this.sand.state !== 'roam' && this.sand.state !== 'free', late = false, free = false) {
@@ -2280,7 +2287,7 @@ export class GameManager {
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     this.world.seal(false, true);
     const desert = this.sand ?? this.makeSand(this.makes);
-    desert.begin(this.skiff, again, late, free);
+    desert.begin(this.skiff, again, late, free, this.progress.wells);
     free ? this.darner.join(this.skiff, desert.air) : this.darner.sleep();
     this.bay.pickups.strew(desert.loot);
     this.skiff.whole = true;
@@ -2918,9 +2925,9 @@ export class GameManager {
     getEl('coda').textContent = '';
   }
   /** A shot or a bomb meets something in the desert. True if that was the end of it. */
-  private sandHit(c: SandMark, dmg: number) {
-    if (!this.sand!.strike(c, dmg, this)) return false;
-    const [points, runes] = { rose: [500, PAY.rose], boss: this.sand!.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], tooth: [100, 0] }[c.role];
+  private sandHit(c: SandMark, dmg: number, bomb = this.bombing) {
+    if (!this.sand!.strike(c, dmg, this, bomb)) return false;
+    const [points, runes] = { rose: [500, PAY.rose], boss: this.sand!.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], tooth: [100, 0], well: [0, 0] }[c.role];
     this.earn(points);
     if (runes) this.pay(runes, c.pos);
     return true;
@@ -5016,7 +5023,7 @@ export class GameManager {
     }
     if (c.kind === 'sand') {
       this.hud.mark('kill');
-      return this.sandHit(c, (full ? 14 : 7) * harder(n));
+      return this.sandHit(c, (full ? 14 : 7) * harder(n), true);
     }
     if (c.kind === 'seal') {
       this.hud.mark('kill');

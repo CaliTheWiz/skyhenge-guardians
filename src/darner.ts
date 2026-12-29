@@ -286,8 +286,25 @@ export class Darner {
       this.fx.spark(p.x + c * this.ring!.nz, p.y + Math.sin(a) * 6, p.z - c * this.ring!.nx, rand(-9, 9), rand(-6, 12), rand(-9, 9), rand(0.4, 0.9), rand(0.1, 0.26), 3.2, 2, 0.6, 2, 0.8);
     }
   }
+  private joy = 0;
+  private readonly glad = V();
+  /** There is water where there was none. It dances round that, and longest for the last. */
+  cheer(at: THREE.Vector3, all: boolean) {
+    if (this.mode !== 'with') return;
+    this.glad.copy(at);
+    this.joy = all ? 14 : 6;
+    this.audio.chirr(at.x, at.z);
+  }
   /** Out in the free desert, and off a little way toward whatever there is to find near you. */
   private follow(dt: number, k: Flier, air: Air, at: (p: THREE.Vector3) => number) {
+    if ((this.joy -= dt) > 0) {
+      // up round the water, over the top of it and down again
+      const a = this.t * 2.3,
+        r = 15 + 5 * Math.sin(this.t * 0.9);
+      this.count(false, k);
+      this.want.set(this.glad.x + Math.cos(a) * r, this.glad.y + 24 + 13 * Math.sin(this.t * 1.15), this.glad.z + Math.sin(a) * r);
+      return null;
+    }
     const lure = air.lure?.(k) ?? null;
     if (!lure) return this.beside(dt, k, air, at, 38);
     const far = lure.distanceTo(k.pos);
