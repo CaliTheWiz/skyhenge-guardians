@@ -24,6 +24,18 @@ for (let i = 0; i < RAYS; i++) {
 /** How far along a ray each sample sits, in cells. They spread out, because distant blockers matter less. */
 const STEPS = [0.8, 1.6, 2.5, 3.6, 5, 6.8, 9, 12];
 
+/** How many numbers of a triangle soup are shaded in one go, where there are pictures to be drawn in between. */
+const PIECE = 9 * 700;
+/** Does all of some work that could have been done in pieces. */
+const whole = <T>(work: Generator<void, T, void>): T => {
+  for (;;) {
+    const at = work.next();
+    if (at.done) return at.value;
+  }
+};
+/** Carving that waits its turn. While it is `open`, `carveGeometry` only leaves the work here: see making.ts. */
+export const bench: { open: boolean; readonly jobs: Generator<void, void, void>[] } = { open: false, jobs: [] };
+
 /** A block model. Cells are cubes of `cell` metres; a cell is solid or it is not. */
 export class Voxels {
   readonly data: Uint8Array;
@@ -156,6 +168,10 @@ export class Voxels {
   }
   /** Shade for every corner of a triangle soup, measured a little in from the corner so neighbouring faces don't count twice. */
   shadeMesh(pos: ArrayLike<number>, at?: THREE.Matrix4, reach = STEPS.length) {
+    return whole(this.shading(pos, at, reach));
+  }
+  /** The same, with places to stop on the way. */
+  *shading(pos: ArrayLike<number>, at?: THREE.Matrix4, reach = STEPS.length): Generator<void, Float32Array<ArrayBuffer>, void> {
     const out = new Float32Array(pos.length / 3),
       e = at?.elements,
       p = new Float64Array(9),
@@ -164,6 +180,7 @@ export class Voxels {
       seen = new Map<number, number>(),
       grain = 16 / this.cell;
     for (let i = 0; i + 8 < pos.length; i += 9) {
+      if (i % PIECE === PIECE - 9) yield;
       for (let q = 0; q < 9; q += 3) {
         const x = pos[i + q],
           y = pos[i + q + 1],
@@ -303,14 +320,23 @@ export function dressGeometry(
 /** Creases and worn edges for one small model, from its own shape alone: what enemies, shells and props get. `edge` is how
     far wear reaches into a face, in the model's own units. */
 export function carveGeometry<T extends THREE.BufferGeometry>(g: T, edge: number, fine = 34): T {
+  const work = carve(g, edge, fine);
+  if (bench.open) bench.jobs.push(work);
+  else whole(work);
+  return g;
+}
+function* carve(g: THREE.BufferGeometry, edge: number, fine: number): Generator<void, void, void> {
   const pos = g.attributes.position.array;
   g.computeBoundingBox();
   const size = g.boundingBox!.getSize(new THREE.Vector3()),
     v = Voxels.around(pos, Math.max(size.x, size.y, size.z) / fine);
   v.addTriangles(pos);
+  yield;
   paintHides(g);
-  dressGeometry(g, { edge, shade: v.shadeMesh(pos), gold: g.userData.gold as ArrayLike<number> | undefined });
-  return g;
+  yield;
+  const shade = yield* v.shading(pos);
+  yield;
+  dressGeometry(g, { edge, shade, gold: g.userData.gold as ArrayLike<number> | undefined });
 }
 /** How much light each corner of `pos` gets from a set of small glowing pieces, by distance alone. */
 export function glowOn(pos: ArrayLike<number>, lamps: ArrayLike<number>, reach: number) {

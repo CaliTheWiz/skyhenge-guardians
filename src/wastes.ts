@@ -13,6 +13,7 @@ import { grain } from './grain';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Gorge } from './gorge';
+import type { Making } from './making';
 import type { Strata } from './strata';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -39,7 +40,7 @@ export interface Devil {
 
 export class Wastes {
   readonly devils: Devil[] = DEVILS.map(([s, a, swing]) => ({ s, a, mid: a, swing, rest: 0 }));
-  private readonly twisters: THREE.InstancedMesh;
+  private twisters!: THREE.InstancedMesh;
   /** The ones out in the storm, which nobody gets to. */
   private readonly far: { x: number; y: number; z: number; size: number }[] = [];
   private readonly rng = seeded(2024);
@@ -56,22 +57,23 @@ export class Wastes {
   constructor(
     private readonly g: Gorge,
     private readonly st: Strata,
-  ) {
-    this.stands(20, 150);
-    this.stands(GATE - 190, GATE - 30);
-    this.giants();
-    this.markers();
-    this.bones();
-    this.wrecks();
-    this.mesas();
+  ) {}
+  /** Builds all of it, with places to stop on the way. */
+  *raise(): Making<void> {
+    yield* this.stands(20, 150);
+    yield* this.stands(GATE - 190, GATE - 30);
+    for (const what of [this.giants, this.markers, this.bones, this.wrecks]) {
+      what.call(this);
+      yield;
+    }
+    yield* this.mesas();
     this.pyramids();
-    this.litter();
-    this.palms();
-    this.bridges();
-    this.shafts();
-    this.hoard();
-    this.avenue();
-    this.scatter();
+    yield;
+    yield* this.litter();
+    for (const what of [this.palms, this.bridges, this.shafts, this.hoard, this.avenue, this.scatter]) {
+      what.call(this);
+      yield;
+    }
     this.twisters = this.whirl();
     this.cloth();
     this.flames();
@@ -94,10 +96,11 @@ export class Wastes {
   }
 
   /** Steps full of people, once, either side of the grid and of the gate. */
-  private stands(from: number, to: number) {
+  private *stands(from: number, to: number): Making<void> {
     const g = this.g,
       rng = this.rng;
-    for (let s = from, n = 0; s < to; s += 32, n++)
+    for (let s = from, n = 0; s < to; s += 32, n++) {
+      yield;
       this.st.own(g.main, s + 0.3, (b, at) => {
         for (const k of [-1, 1]) {
           const c = { ...g.at(s) };
@@ -115,6 +118,7 @@ export class Wastes {
           if (n % 2) this.brazier(b, at, s, k * (c.w - 4), 8 + rng() * 4);
         }
       });
+    }
   }
   private pole(b: GeoBatch, at: THREE.Matrix4, a: number, z: number, tall: number) {
     b.add(cyl(0.22, 0.34, tall, 6), at.clone().multiply(M(a, tall / 2, z)), 0x7a5230);
@@ -276,7 +280,7 @@ export class Wastes {
     }
   }
   /** Tables of banded rock out on the plain. Each is a stack of worn beds with scree round its foot. */
-  private mesas() {
+  private *mesas(): Making<void> {
     const g = this.g,
       rng = seeded(909),
       done: [number, number, number][] = [],
@@ -316,7 +320,9 @@ export class Wastes {
         this.st.add(m, s - 250, s + 100);
       },
       p = V();
+    let many = 0;
     for (const s of [...rows(60, g.long, 62), ...rows(-1700, 0, 62)]) {
+      if (++many % 6 === 0) yield;
       const c = { ...g.at(s) };
       if (c.run < c.h * 1.4 && !(s > 5950 && s < 6250)) continue;
       for (const k of [-1, 1]) {
@@ -355,7 +361,7 @@ export class Wastes {
     }
   }
   /** Boulders, cactus and brush. Each kind is one shape, set down many times, a stretch to a mesh. */
-  private litter() {
+  private *litter(): Making<void> {
     const g = this.g,
       rng = seeded(606),
       /** An outcrop: slabs that lean the way the beds under them do, with what has come off them round the foot. */
@@ -368,6 +374,7 @@ export class Wastes {
       },
       stone = (fine: boolean) => this.st.plain(new GeoBatch(seeded(5)).add(boulder(9, 10, fine ? 2 : 1), M(0, 0.25, 0, 0, 0, 0, 1.45, 1.05, 1.25), 0xffffff, { jitter: 0.08, sharp: fine ? 32 : 60 }).build()),
       [near, far] = [true, false].map(k => ({ stone: stone(k), crag: crag(k), tall: saguaro(31, 3, k), lone: saguaro(47, 1, k), clump: clump(12, k), brush: brush(8, k) }));
+    yield;
     const stiff = leafMaterial(0.006),
       soft = leafMaterial(0.13),
       rock = this.st.rock,
@@ -389,6 +396,7 @@ export class Wastes {
       turn = new THREE.Quaternion();
     for (const from of [...rows(0, g.long - 60, 260), ...rows(-1780, 0, 260)]) {
       if ((from > ROOF.s0 - 120 && from < ROOF.s1 - 40) || from > MOUTH.s0 - 30) continue;
+      yield;
       for (const d of kinds) {
         const o = new THREE.InstancedMesh(far[d.k], d.mat, d.n);
         let k = 0;

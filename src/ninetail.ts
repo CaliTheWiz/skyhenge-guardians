@@ -13,6 +13,7 @@ import { TIME } from './textures';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff, SentinelSquad } from './entities';
 import type { Fox, FoxAct } from './fox';
+import type { Making } from './making';
 import type { Ribbons } from './salvo';
 import type { FoxMark } from './types';
 import type { Wood } from './wood';
@@ -91,8 +92,8 @@ export class Ninetail {
   act = 0;
   /** What can be shot, the real one first. */
   readonly targets: readonly FoxMark[];
-  private readonly all: readonly Body[];
-  private readonly me: Body;
+  private readonly all: Body[] = [];
+  private me!: Body;
   private t = 0;
   private step = 0;
   /** How long it has been open, and for how long it will be. */
@@ -109,25 +110,33 @@ export class Ninetail {
   private pace = 0;
   private trailN = 0;
   private readonly goal = new THREE.Vector3();
-  private readonly lap: THREE.CatmullRomCurve3;
+  private lap!: THREE.CatmullRomCurve3;
   /** Told as things happen: what the game says and does about them is its own business. */
   onMove: (m: FoxMove) => void = () => {};
   onOpen: (why: 'leap' | 'storm' | 'back' | 'found' | 'lap') => void = () => {};
   onTouch: (dmg: number, nx: number, ny: number, nz: number) => boolean = () => false;
   /** Its jaws and tails of light, which are bigger than it is. */
-  readonly fire: Foxfire;
+  fire!: Foxfire;
 
   constructor(
-    scene: THREE.Scene,
+    private readonly scene: THREE.Scene,
     private readonly wood: Wood,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
     private readonly drones: SentinelSquad,
   ) {
     this.targets = [true, false, false].map((real): FoxMark => ({ kind: 'fox', real, pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 64, alive: false, sh: 0, hp: 1, hit: 0 }));
-    this.all = this.targets.map(m => new Body(scene, m));
+  }
+  /** Builds it and its echoes, with places to stop on the way. */
+  *raise(): Making<void> {
+    const { scene, wood } = this;
+    for (const m of this.targets) {
+      this.all.push(new Body(scene, m));
+      yield;
+    }
     this.me = this.all[0];
     this.fire = new Foxfire(scene);
+    yield;
     this.me.fox.leap.onStep = push => {
       this.me.fox.print(push ? 1.6 : 1.1);
       if (push) this.audio.paw(this.me.pos.x, this.me.pos.z);

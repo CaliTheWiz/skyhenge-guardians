@@ -11,6 +11,7 @@ import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Drop, Gorge, Lane, Log } from './gorge';
+import type { Making } from './making';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const SEE = { back: 900, on: 900, round: 960 } as const; // metres of the line worth drawing, behind the ship and ahead, and of the desert in every direction. The storm hides the rest
@@ -68,24 +69,25 @@ export class Strata {
   /** The desert away from the line, in squares. */
   private readonly squares: { readonly o: THREE.Object3D; readonly x: number; readonly z: number }[] = [];
 
-  constructor(private readonly g: Gorge) {
-    this.crystals();
-    this.ground(g.main);
-    for (const w of g.ways) this.ground(w);
+  constructor(private readonly g: Gorge) {}
+  /** Builds all of it, with places to stop on the way. */
+  *raise(): Making<void> {
+    const { g } = this;
+    yield* this.crystals();
+    yield* this.ground(g.main);
+    for (const w of g.ways) yield* this.ground(w);
     this.crust();
+    yield;
     this.brow();
-    this.hollow();
-    this.desert();
-    this.masonry(g.main);
-    for (const w of g.ways) this.masonry(w);
-    this.temple(g.ways[0]);
-    this.columns();
-    this.tooth();
-    this.sandfalls();
-    this.cracks();
-    this.pit();
-    this.wind();
-    this.gate();
+    yield;
+    yield* this.hollow();
+    yield* this.desert();
+    yield* this.masonry(g.main);
+    for (const w of g.ways) yield* this.masonry(w);
+    for (const what of [() => this.temple(g.ways[0]), this.columns, this.tooth, this.sandfalls, this.cracks, this.pit, this.wind, this.gate]) {
+      what.call(this);
+      yield;
+    }
   }
   /** Adds something that is only drawn while the ship is near that part of the line. */
   /** `reach` is how far off it can still be made out through the storm. */
@@ -118,7 +120,7 @@ export class Strata {
     return q;
   }
   /** One line's floor, sides, roof, and the desert beyond the sides. */
-  private ground(L: Lane) {
+  private *ground(L: Lane): Making<void> {
     const main = L === this.g.main,
       every = 7,
       rows = Math.ceil((L.long - L.s0) / every) + 1,
@@ -166,6 +168,7 @@ export class Strata {
         return Math.max(d, -20);
       };
     for (let i = 0; i < rows; i++) {
+      if (i % 24 === 23) yield;
       const s = Math.min(L.long, L.s0 + i * every),
         c = { ...L.at(s) },
         turn = main ? (L.at(s + 24).yaw - L.at(s - 24).yaw) / 48 : 0,
@@ -234,18 +237,21 @@ export class Strata {
     // the desert beyond must not lie across another part of the line
     if (main) {
       const cut = new Uint8Array(pos.length / 3);
-      for (let i = 0; i < rows; i++)
+      for (let i = 0; i < rows; i++) {
+        if (i % 100 === 0) yield;
         for (let j = 0; j < cols; j++) {
           if (j >= beyond.length && j < cols - beyond.length) continue;
           const o = i * wide + j;
           if (!this.g.clear(pos[o * 3], pos[o * 3 + 2], 1.5)) cut[o] = 1;
         }
+      }
       for (const part of idx) {
         let n = 0;
         for (let i = 0; i < part.length; i += 3) if (!cut[part[i]] && !cut[part[i + 1]] && !cut[part[i + 2]]) for (let k = 0; k < 3; k++) part[n++] = part[i + k];
         part.length = n;
       }
     }
+    yield;
     // light that the crystals throw on the rock round them
     const glow = new Float32Array((pos.length / 3) * 4),
       near = [...this.glows];
@@ -259,14 +265,17 @@ export class Strata {
         for (let j = 0; j < 3; j++) glow[i * 4 + j] += q.c[j] * k;
       }
     }
+    yield;
     const whole = new THREE.BufferGeometry();
     whole.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     whole.setIndex(idx.flat());
+    yield;
     whole.computeVertexNormals();
     // out there it takes the light just as the sheet under everything does, or where one goes under the other there is a jagged line
     if (main) {
       const nor = whole.attributes.normal;
-      for (let i = 0; i < rows; i++)
+      for (let i = 0; i < rows; i++) {
+        if (i % 100 === 0) yield;
         for (let j = 0; j < cols; j++) {
           const d = beyond.length - 1 - Math.min(j, cols - 1 - j);
           if (d < 0) continue;
@@ -279,17 +288,20 @@ export class Strata {
             n = V(nor.getX(o), nor.getY(o), nor.getZ(o)).lerp(V(nx, 1, nz).normalize(), k).normalize();
           nor.setXYZ(o, n.x, n.y, n.z);
         }
+      }
     }
+    yield;
     whole.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     whole.setAttribute('aGlow', new THREE.BufferAttribute(glow, 4));
     whole.setAttribute('aCut', new THREE.Float32BufferAttribute(cuts, 1));
-    idx.forEach((part, n) => {
-      if (!part.length) return;
+    for (const [n, part] of idx.entries()) {
+      if (!part.length) continue;
       const m = new THREE.Mesh(this.piece(whole, part), this.rock),
         s0 = L.s0 + n * per * every;
       m.receiveShadow = true;
       this.add(m, ...(main ? ([s0, s0 + per * every] as const) : ([L.from, L.to] as const)));
-    });
+      if (n % 3 === 2) yield;
+    }
   }
   /** Some of a shape's triangles as a shape of their own, so that what is round a bend or behind is skipped. */
   private piece(whole: THREE.BufferGeometry, faces: number[]) {
@@ -375,7 +387,7 @@ export class Strata {
   /** Where the light in the den comes in, over its middle: how wide the hole is. */
   private static readonly HOLE = 21;
   /** The den: its floor, its side and its roof, with what glows in it baked in as in the rest of the rock. */
-  private hollow() {
+  private *hollow(): Making<void> {
     const d = this.g.den,
       n = 96,
       group = new THREE.Group(),
@@ -438,6 +450,7 @@ export class Strata {
       p.y = d.floor(p.x, p.z);
       return lerp(1.02, 0.7, i / 44);
     }, () => 20, true);
+    yield;
     make(13, (i, a, p) => {
       const f = i / 13,
         bump = 6 * fbm(Math.cos(a) * 5 + 9, Math.sin(a) * 5 + f * 2.4) + 2.4 * fbm(Math.cos(a) * 15, Math.sin(a) * 15 + f * 6),
@@ -445,6 +458,7 @@ export class Strata {
       p.set(d.x + Math.cos(a) * r, d.y - 6 + (d.wall + 14) * f, d.z + Math.sin(a) * r);
       return lerp(0.66, 0.92, f);
     }, mouth, true);
+    yield;
     make(26, (i, a, p) => {
       const f = 1 - i / 26,
         r = (d.r + 5) * f ** 0.8;
@@ -495,7 +509,7 @@ export class Strata {
   }
 
   /** The desert in every direction, as far as anybody can see through the storm: one sheet under everything, in squares. */
-  private desert() {
+  private *desert(): Making<void> {
     const g = this.g,
       gap = GRID,
       n = 14,
@@ -509,7 +523,9 @@ export class Strata {
             j = Math.floor(q.z / side) + v;
           want.set(`${i} ${j}`, [i, j]);
         }
+    let many = 0;
     for (const [I, J] of want.values()) {
+      if (++many % 8 === 0) yield;
       const pos: number[] = [],
         nor: number[] = [],
         idx: number[] = [],
@@ -548,7 +564,7 @@ export class Strata {
 
   /* ---------- the cavern ---------- */
   /** Crystals along the foot of the cavern's walls and in its roof. Their light is baked into the rock. */
-  private crystals() {
+  private *crystals(): Making<void> {
     const rng = seeded(1207),
       put = (L: Lane, s: number, a: number, b: number, size: number, hue: number, down = false) => {
         crystal(L.place(s, a, b, V()), this.range(L, s), Math.round(s * 3 + a), size, hue, down);
@@ -572,6 +588,7 @@ export class Strata {
         this.glows.push({ at, c, r: 16 + size * 2.4 });
       };
     for (let s = ROOF.s0 + 70, k = 0; s < ROOF.s1 - 40; s += 30, k++) {
+      if (k % 12 === 11) yield;
       const c = { ...this.g.at(s) },
         side = k % 2 ? 1 : -1,
         hue = s > 4720 && s < 4990 ? (k % 3 ? 1 : 0) : k % 5 === 3 ? 2 : k % 7 === 5 ? 1 : 0;
@@ -579,6 +596,7 @@ export class Strata {
       if (k % 3 === 1) put(this.g.main, s + 12, -side * c.w * rng() * 0.7, c.h + 2, 5 + rng() * 5, hue, true);
       if (k % 4 === 2) put(this.g.main, s + 7, -side * (c.w + 4), 12 + rng() * 12, 4 + rng() * 4, (hue + 2) % 3);
     }
+    yield;
     // the way down to the den, and all round that
     const d = this.g.den;
     for (let s = MOUTH.s0 + 90, k = 0; s < this.g.long - 20; s += 38, k++) put(this.g.main, s, (k % 2 ? 1 : -1) * (this.g.at(s).w - 1), 0, 4 + rng() * 5, k % 4 === 3 ? 2 : 0);
@@ -650,12 +668,13 @@ export class Strata {
     m.castShadow = m.receiveShadow = true;
     return this.add(m, s0, s1 + reach) as THREE.Mesh;
   }
-  private masonry(L: Lane) {
+  private *masonry(L: Lane): Making<void> {
     const rng = seeded(808),
       tone = () => TONES[(rng() * 4) | 0],
       main = L === this.g.main;
     for (const w of L.barriers) {
       if (w.door) continue;
+      yield;
       const c = { ...L.at(w.s) };
       this.own(L, w.s, (b, at) => {
         const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, o: object, colour = tone(), ry = 0, rz = 0) => b.add(g, at.clone().multiply(M(x, y, z, 0, ry, rz)), colour, o);
@@ -718,6 +737,7 @@ export class Strata {
         return Array.from({ length: Math.ceil(all.length / 3) }, (_, i) => all.slice(i * 3, i * 3 + 3));
       });
     for (let i = 0; i < built.length; i += 4) {
+      yield;
       const some = built.slice(i, i + 4);
       this.own(L, some[0].s + 0.4, b => {
         for (const { s, a, r, tall } of some) {
@@ -731,6 +751,7 @@ export class Strata {
       }, 0.4, 170);
     }
     for (const [i, some] of wild.entries()) {
+      yield;
       const b = new GeoBatch(seeded(i + 40));
       for (const { s, a, r, tall, kind } of some) {
         const at = L.place(s, a, -2.5, V()),
@@ -765,6 +786,7 @@ export class Strata {
       [7080, 7130],
     ])
       for (let s = from; s <= to; s += 60) {
+        yield;
         this.own(L, s + 0.8, (b, at) => {
           for (const k of [-1, 1]) {
             const c = { ...L.at(s) },

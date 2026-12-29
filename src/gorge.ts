@@ -864,6 +864,7 @@ export class Gorge {
     const m = this.main,
       n = Math.ceil((m.long - m.s0) / EVERY) + 1,
       out = new Float32Array(n),
+      middle = this.middle,
       p = V();
     for (let i = 0; i < n; i++) {
       const s = m.s0 + i * EVERY,
@@ -874,7 +875,7 @@ export class Gorge {
       let d = 20;
       for (; d < OUT; d += 20) {
         m.place(s, k * (rim + d + 40), 0, p);
-        const from = this.middle.some(q => Math.abs((q as Mark).s - s) > 420 && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < ((q as Mark).r + 30) ** 2);
+        const from = middle.some(q => Math.abs((q as Mark).s - s) > 420 && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < ((q as Mark).r + 30) ** 2);
         if (from) break;
       }
       out[i] = Math.max(0, Math.min(d - 20, turn > 1e-4 ? 0.72 / turn - rim : OUT));
