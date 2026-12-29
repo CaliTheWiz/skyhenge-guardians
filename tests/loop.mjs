@@ -1,6 +1,7 @@
 /* Flying over the top. Straight up and straight down are no walls: every ship loops all the way round, with nothing jumping or
    leaving the picture on the way, and one that is let go upside down rolls the right way up about its crosshair. Upside down, left, right
-   and up are still those of the picture. Every ship, both sets of controls: with thumbs, mouse and keys, and a controller. */
+   and up are still those of the picture. Turning is the same everywhere: whichever way the stick is pushed, what is looked at moves exactly that
+   way and never slower. Every ship, both sets of controls: with thumbs, mouse and keys, and a controller. */
 import { check, controller, fingers, openGame, shot } from './lib.mjs';
 
 const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' };
@@ -152,6 +153,55 @@ const sides = async (page, how, ship, helm, { look, move }) => {
   }
   check(Math.min(...slid) > 4, `${SHIPS[ship]}, ${helm}, ${how}: upside down, right and left slide it that way on the screen (${slid.map(t => t.toFixed(0)).join(', ')} m/s)`);
 };
+/** Holds the stick in every direction, from level, from steep and from upside down. `push(x, y)` holds it, right and up positive. */
+const every = async (page, how, helm, push) => {
+  for (const [name, pose] of [['level', {}], ['looking 45° up', { pitch: 0.785 }], ['looking 70° down', { pitch: -1.22, y: 150 }], ['upside down', { over: Math.PI }]]) {
+    let slow = 1,
+      bent = 0,
+      spun = 0;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 8) * Math.PI,
+        x = Math.cos(a),
+        y = Math.sin(a);
+      await stage(page, 'dragonfly', helm, pose);
+      await page.waitForTimeout(20);
+      await page.evaluate(() => game.state === 'PAUSED' && game.resume());
+      await push(x, y);
+      await watch(page, 30);
+      const log = await page.evaluate(([x, y]) => {
+        const out = [],
+          { rig } = game,
+          V = game.skiff.pos.constructor,
+          E = game.camera.rotation.constructor,
+          q = game.camera.quaternion.clone();
+        let was = null;
+        for (let i = 0; i < 200; i++) {
+          game.elapsed = 0;
+          game.time = 500;
+          game.hitstop = 0; // brushing an island freezes everything for a moment, on purpose
+          game.pad.poll(1 / 60);
+          game.tick(1 / 60);
+          q.setFromEuler(new E(rig.pitch, rig.yaw, rig.over, 'YXZ'));
+          const [R, U, B] = [new V(1, 0, 0), new V(0, 1, 0), new V(0, 0, 1)].map(v => v.applyQuaternion(q));
+          if (was) {
+            const d = was.B.clone().sub(B),
+              r = d.dot(was.R),
+              u = d.dot(was.U);
+            out.push({ pace: Math.hypot(r, u) * 60, bent: Math.abs(Math.atan2(r * y - u * x, r * x + u * y)) * 57.3, spun: q.angleTo(was.q) * 60 });
+          }
+          was = { R, U, B, q: q.clone() };
+        }
+        return out;
+      }, [x, y]);
+      await push(0, 0);
+      const pace = log.map(q => q.pace);
+      slow = Math.min(slow, Math.min(...pace) / Math.max(...pace));
+      bent = Math.max(bent, ...log.map(q => q.bent));
+      spun = Math.max(spun, ...log.map(q => q.spun));
+    }
+    check(slow > 0.95 && bent < 10 && spun < 4.5, `${helm}, ${how}: ${name}, held in 16 directions the view never drops below ${(slow * 100).toFixed(0)}% of its pace, goes within ${bent.toFixed(0)}° of where the stick points, and the picture turns at most ${spun.toFixed(1)} rad/s`);
+  }
+};
 
 export default async ({ browser, url }) => {
   const thumbs = async (w, h) => {
@@ -183,6 +233,8 @@ export default async ({ browser, url }) => {
     await sides(page, how, 'dragonfly', 'plane', {
       look: async way => (way ? (await touch('touchStart', [[1, ...left]]), await touch('touchMove', [[1, left[0] + 58 * way, left[1]]])) : await touch('touchEnd', [])),
     });
+    if (w > h)
+      await every(page, how, 'classic', async (x, y) => (x || y ? (await touch('touchStart', [[2, ...right]]), await touch('touchMove', [[2, right[0] + 58 * x, right[1] - 58 * y]])) : await touch('touchEnd', [])));
     check(!errors.length, `${how}: no errors ${errors.join(' | ')}`);
     await context.close();
   };
@@ -229,6 +281,8 @@ export default async ({ browser, url }) => {
         off: () => {},
       });
     }
+    await every(page, 'controller', 'classic', (x, y) => hold({ l: [0, -1], r: [x, -y] }));
+    await every(page, 'controller', 'plane', (x, y) => hold({ l: [x, -y] }));
     check(!errors.length, `controller: no errors ${errors.join(' | ')}`);
     await context.close();
   };

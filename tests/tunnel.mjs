@@ -101,7 +101,8 @@ const fly = ([ship, how, plane]) => {
           if (gate.by !== 'bomb') game.mouse = off < 0.12;
           else if (off < 0.15 && gate.s - c.s < 45 && (how !== 'learner' || c.line)) game.bombBuffer = 0.15; // it reads first, as the Shard's bomb hits at once
         } else {
-          face(c.ahead(s.pos.clone(), game), 0.02);
+          // with the lever up it would circle something beside it for good, so it slows down to turn, as anybody would
+          if (face(c.ahead(s.pos.clone(), game), 0.02) > 1.2 && plane) game.keys.delete('KeyW');
           if (c.step > 8 || (c.step === 8 && (how !== 'learner' || c.since > 2.5))) game.keys.add('ShiftLeft'); // reads first, then boosts from where it stands
         }
       }
