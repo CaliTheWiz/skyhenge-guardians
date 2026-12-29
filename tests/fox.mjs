@@ -245,11 +245,14 @@ const whole = async (browser, url) => {
   await page.evaluate(() => (game.menu.hangar(), game.goHome()));
   await run(page, 10);
   check(await page.evaluate(() => game.home.stray.crack.open && game.home.stray.mood === 'gone'), 'the hole is still there after the page is opened again');
-  await page.evaluate(() => {
-    const c = game.home.stray.crack.group.position;
+  const named = await page.evaluate(() => {
+    const c = game.home.stray.crack.group.position,
+      words = new Set();
     game.skiff.pos.set(c.x * 0.8, c.y - 6, c.z * 0.8);
-    for (let i = 0; i < 1200 && game.stage === 'home'; i++) (toward(c, 'keys', 1), game.tick(1 / 60));
+    for (let i = 0; i < 1200 && game.stage === 'home'; i++) (toward(c, 'keys', 1), game.tick(1 / 60), game.stage === 'home' && words.add(game.homeSign()));
+    return [...words].filter(Boolean).join();
   });
+  check(!/crack|fox/i.test(named), 'no line says what the hole is: "' + named + '"');
   await run(page, 20);
   s = await at(page);
   check(s.stage === 'away' && s.state === 'PLAYING' && (await text(page, 'goal')) === 'Fly to the fox in the clearing', 'and flying through it leads to the wood');
