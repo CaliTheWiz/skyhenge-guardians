@@ -521,7 +521,6 @@ export class GameManager {
   private lavaTold = false;
   private windTold = false;
   private stuckTold = false;
-  private ventTold = false;
   private readonly tipsTold = new Set<DragonMove>();
   haze = 0;
   /** The sunbeam's heat, and what it is on. */
@@ -1909,7 +1908,7 @@ export class GameManager {
     this.tunnel.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.leapTold = this.windTold = this.stuckTold = this.ventTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.leapTold = this.windTold = this.stuckTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
@@ -2730,7 +2729,6 @@ export class GameManager {
     this.rig.shake(0.8);
     this.audio.fanfare();
     this.hud.plus('+' + CFG.islandsTime + ' s');
-    this.hud.toast('The volcano is awake. *Ride a vent up* to the last crystals');
   }
   /** The last crystal cracks the sky open: eclipse, more time, and something climbs out of the altar. */
   summon() {
@@ -5228,13 +5226,6 @@ export class GameManager {
           -2,
           1,
         );
-    }
-    if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
-      this.ventTold = true;
-      this.hud.toast(`The volcano is blocked. *Free the ${BOSS.keeper}* to open it`);
-    } else if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.chimneys?.plugged(s.pos, 34)) {
-      this.ventTold = true;
-      this.hud.toast(`This vent is blocked. *Free the ${BOSS.keeper}* to open it`);
     }
     if (this.home.on) this.atHome(dt);
     this.land?.update(dt, them, playing);
