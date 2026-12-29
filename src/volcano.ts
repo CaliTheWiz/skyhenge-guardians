@@ -8,6 +8,7 @@ import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle
 import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { grain } from './grain';
 import { CRUST } from './lava';
+import { Leaves } from './leaves';
 import { OBSIDIAN, patinaMaterial } from './patina';
 import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
 import type { Peak } from './peak';
@@ -339,7 +340,7 @@ export class Volcano {
   /** Bushes and cypresses on the upper walls, wherever there is a ledge to stand on. */
   private green(still: Still) {
     const { rows, rim } = this.peak,
-      b = new GeoBatch(seeded(14), SURFACE.turf.scale * 2),
+      b = new Leaves(),
       rng = seeded(15),
       kept: THREE.Vector3[] = [];
     for (let q = 0; q < 6000 && kept.length < 150; q++) {
@@ -353,25 +354,13 @@ export class Volcano {
         bush = kept.length % 3 !== 0;
       if (level < (bush ? 0.6 : 0.55) || kept.some(k => k.distanceTo(p) < (bush ? 3.2 : 5))) continue;
       kept.push(p);
-      const tint = [0x5a8a4c, 0x6a9650, 0x4c7c4c, 0x86994c][(rng() * 4) | 0],
-        look = { rough: 0.3, ao: 0.4, jitter: 0.14, sharp: 100 };
+      const tint = [0x5a8a4c, 0x6a9650, 0x4c7c4c, 0x86994c][(rng() * 4) | 0];
       if (bush) {
         const w = 1.3 + rng() * 1.9;
-        for (let k = 0; k < 2; k++) b.add(new THREE.IcosahedronGeometry(w * (1.1 - k * 0.25), 1), M(p.x + (rng() - 0.5) * w * 1.8, p.y - w * 0.15, p.z + (rng() - 0.5) * w * 1.8, 0, rng() * 6, 0, 1, 0.72, 1), tint, look);
-      } else {
-        const h = 6 + rng() * 6;
-        b.add(
-          new THREE.LatheGeometry(
-            [[0.02, 0.02], [0.72, 0.18], [1, 0.4], [0.8, 0.66], [0.42, 0.86], [0.02, 1]].map(([x, t]) => new THREE.Vector2(x * h * 0.13, t * h)),
-            7,
-          ),
-          M(p.x, p.y - 0.4, p.z, 0, rng() * 6),
-          tint,
-          look,
-        );
-      }
+        for (let k = 0; k < 2; k++) b.bush(p.x + (rng() - 0.5) * w * 1.8, p.y - w * 0.15, p.z + (rng() - 0.5) * w * 1.8, w * (1 - k * 0.25), tint, rng);
+      } else b.cypress(p.x, p.y - 0.4, p.z, 6 + rng() * 6, tint, rng);
     }
-    still.leaf.push(loose(b));
+    still.leaf.push(isleOf(b.build(), -1));
   }
   /** The ring of great stones on the rim. The six nearest the way in carry the flags, the others runes. */
   private stones(still: Still, collide: (x: number, z: number, r: number, top: number, low: number) => void) {
