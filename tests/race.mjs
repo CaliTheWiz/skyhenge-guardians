@@ -1,0 +1,405 @@
+/* What the race over the desert asks of you, and what it leaves alone: that only first place goes on, that the ship can be lost, that the
+   raiders fly a race of their own whatever you do, that nothing leans on the ship or bobs it up and down as it flies ahead, and that the giant
+   gusts can be seen coming. That the course can be flown at all is in sand.mjs. */
+import { check, openGame, run, shot } from './lib.mjs';
+
+/** Hands for the page: `line` is on the grid with a ship, `off` at the start of the race, `put` a place on the course, and `fly` goes
+    ahead along it for so many seconds with a hand on nothing else. */
+const hands = page =>
+  page.evaluate(() => {
+    const merge = game.touch.merge.bind(game.touch);
+    window.stick = { throttle: 0, steer: 0, keep: true };
+    game.touch.merge = (i, dt) => {
+      merge(i, dt);
+      i.throttle = stick.throttle;
+      i.steer = stick.steer;
+      if (!stick.keep) return;
+      const g = game.sand.gorge,
+        c = g.at(g.s + 40).yaw + g.a * 0.008 - game.rig.yaw,
+        d = Math.atan2(Math.sin(c), Math.cos(c));
+      game.rig.yaw += Math.max(-2 * dt, Math.min(2 * dt, d * 3 * dt));
+      game.inp.yaw = game.rig.yaw;
+    };
+    window.go = (sec, stop) => {
+      let i = 0;
+      for (; i < sec * 60 && !stop?.(); i++) game.tick(1 / 60);
+      return i / 60;
+    };
+    window.line = ship => {
+      Object.assign(stick, { throttle: 0, steer: 0, keep: true });
+      if (ship) game.pick(ship, true);
+      game.goSand(true);
+    };
+    window.off = ship => {
+      line(ship);
+      go(12, () => game.sand.state === 'race');
+    };
+    window.put = (s, a = 0, b = 12, turn = 0, v = 80) => {
+      const g = game.sand.gorge,
+        k = game.skiff,
+        c = { ...g.at(s) };
+      g.jump(s);
+      g.place(s, a, b, k.pos);
+      k.yaw = game.rig.yaw = game.inp.yaw = c.yaw + turn;
+      game.rig.pitch = game.inp.pitch = 0;
+      k.vel.set(-Math.sin(k.yaw) * v, 0, -Math.cos(k.yaw) * v);
+    };
+    /** Nobody else is out there. */
+    window.alone = () => game.sand.raiders.list.forEach(r => ((r.wrecked = true), (r.root.visible = r.mark.alive = false)));
+    line('interceptor');
+  });
+
+export default async ({ browser, url }) => {
+  await Promise.all([
+    (async () => {
+      const { page, context, errors } = await openGame(browser, url, { w: 390, h: 844, phone: true, seed: 5, desert: true });
+      await hands(page);
+
+      // what a race is played by is on the screen, both ways up
+      for (const [name, w, h] of [
+        ['upright', 390, 844],
+        ['sideways', 844, 390],
+      ]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.evaluate(() => {
+          off('interceptor');
+          stick.throttle = 1;
+          go(3);
+          game.skiff.hull -= 12;
+        });
+        await run(page, 20);
+        await page.waitForTimeout(300);
+        const seen = await page.evaluate(() => {
+          const box = id => {
+            const e = document.getElementById(id),
+              r = e.getBoundingClientRect();
+            return e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width > 8 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+          };
+          return { clock: box('clock') && document.getElementById('clock').textContent, goal: box('goal') && document.getElementById('goal').textContent, hull: box('hull'), score: box('score') };
+        });
+        check(seen.hull && seen.score && /^0:0[3-9]/.test(seen.clock) && /of 4$/.test(seen.goal), `${name}, the hull, the points, the time and your place are there while you race ${JSON.stringify(seen)}`);
+        await shot(page, `race-${name}`);
+      }
+
+      // the hull counts
+      const dead = await page.evaluate(() => {
+        off('interceptor');
+        stick.throttle = 1;
+        go(2);
+        const k = game.skiff,
+          s = game.sand;
+        let hits = 0;
+        while (s.state === 'race' && hits < 60) {
+          k.safe = 0;
+          k.damage(12, 0, 0);
+          hits++;
+          go(1);
+        }
+        const out = { hits, state: s.state, phase: game.phase, dead: k.dead };
+        go(4);
+        out.head = document.querySelector('#summary, #end, .summary')?.textContent.includes('Skiff lost') ?? document.body.textContent.includes('Skiff lost');
+        document.getElementById('again2').click();
+        go(1);
+        return { ...out, again: s.state, whole: k.hull === k.st.hull && !k.dead, at: Math.round(s.gorge.s) };
+      });
+      check(dead.state === 'lost' && dead.phase === 'SUMMARY' && dead.dead && dead.hits > 4, `a ship that takes too much is lost ${JSON.stringify(dead)}`);
+      check(dead.again === 'grid' && dead.whole && dead.at === 34, 'and flies again from the start line with all of its hull');
+
+      // a sun ring mends a little of it
+      const ring = await page.evaluate(() => {
+        off('interceptor');
+        alone();
+        const s = game.sand,
+          d = s.darts.find(d => d.d.lane === s.gorge.main && d.d.s > 300);
+        game.skiff.hull = 30;
+        put(d.d.s - 20, d.d.a, d.d.b);
+        stick.throttle = 1;
+        go(1);
+        return game.skiff.hull - 30;
+      });
+      check(ring > 0 && ring <= 5, `a sun ring mends a little of the hull (${ring})`);
+
+      // only the first one through goes on
+      const gate = await page.evaluate(() => {
+        const out = {};
+        for (const [name, lead] of [
+          ['first', -120],
+          ['second', 60],
+          ['late', 700],
+        ]) {
+          off('interceptor');
+          const s = game.sand;
+          put(8300);
+          stick.throttle = 1;
+          s.raiders.list.forEach((r, i) => {
+            r.s = r.due = i ? 6000 : 8300 + lead;
+            r.slamRest = 99;
+          });
+          game.skiff.damage = () => false;
+          const t = go(12, () => s.state !== 'race');
+          delete game.skiff.damage;
+          out[name] = { state: s.state, t: +t.toFixed(1), s: Math.round(s.gorge.s), place: s.place, phase: game.phase };
+          if (name !== 'late') continue;
+          document.getElementById('again2').click();
+          go(0.5);
+          out.again = [s.state, Math.round(s.gorge.s)];
+        }
+        return out;
+      });
+      check(gate.first.state === 'done' && gate.first.phase === 'PLAYING', `whoever is first through the gate goes on ${JSON.stringify(gate.first)}`);
+      check(gate.second.state === 'lost' && gate.second.phase === 'SUMMARY' && gate.second.place === 2, `whoever is second does not ${JSON.stringify(gate.second)}`);
+      check(gate.late.state === 'lost' && gate.late.s < 8690 && gate.again[0] === 'grid' && gate.again[1] === 34, `with a raider through, the race is over, and starts again from the line ${JSON.stringify([gate.late, gate.again])}`);
+      check(!errors.length, `no errors ${errors.slice(0, 2)}`);
+      await context.close();
+    })(),
+    (async () => {
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true });
+      await hands(page);
+
+      // the raiders: where they are after half a minute, whether you stand still, race, or are far ahead
+      const pace = await page.evaluate(() => {
+        const s = game.sand,
+          at = how => {
+            s.raiders.match = 0.97;
+            off('interceptor');
+            game.skiff.damage = () => false;
+            stick.throttle = how === 'still' ? 0 : 1;
+            const seen = [];
+            for (let i = 0; i < 6; i++) {
+              if (how === 'far') put(7000 + i, 0, 12, 0, 0);
+              s.raiders.list.forEach(r => (r.slamRest = 99));
+              go(5);
+              seen.push(s.raiders.list.slice(0, 3).map(r => Math.round(r.s)));
+            }
+            delete game.skiff.damage;
+            return seen;
+          },
+          a = at('still'),
+          b = at('race'),
+          c = at('far');
+        let off_ = 0;
+        a.forEach((row, i) => row.forEach((v, j) => (off_ = Math.max(off_, Math.abs(v - b[i][j]), Math.abs(v - c[i][j])))));
+        return { off: off_, a: a.at(-1), b: b.at(-1), c: c.at(-1), order: [a[1], a.at(-1)] };
+      });
+      check(pace.off < 40, `the raiders fly their own race, whether you stand still, race them or are far ahead (${pace.off} m apart at most) ${JSON.stringify([pace.a, pace.b, pace.c])}`);
+      check(Math.max(...pace.a) - Math.min(...pace.a) > 200, 'and each its own');
+
+      // one that is shot down
+      const spun = await page.evaluate(() => {
+        const s = game.sand,
+          fly = hit => {
+            s.raiders.match = 0.97;
+            off('interceptor');
+            const r = s.raiders.list[0];
+            go(9);
+            put(200, 0, 12, 0, 0);
+            if (hit) s.raiders.spin(r, game);
+            const out = [];
+            for (const t of [8, 20]) {
+              go(t);
+              out.push(r.s);
+            }
+            return out;
+          },
+          a = fly(false),
+          b = fly(true);
+        return a.map((v, i) => Math.round(v - b[i]));
+      });
+      check(spun[0] > 220 && spun[1] > spun[0] * 0.45, `a raider that is shot down loses a lot, and is still behind for it long after (${spun[0]} m, and ${spun[1]} m twenty seconds later)`);
+
+      // they are as good as you were the last time
+      const fair = await page.evaluate(() => {
+        const s = game.sand,
+          r = s.raiders,
+          mean = () => {
+            off('interceptor');
+            put(200, 0, 12, 0, 0);
+            go(30);
+            return Math.round(r.list.slice(0, 3).reduce((q, o) => q + o.s, 0) / 3);
+          };
+        r.match = 0.97;
+        const a = mean();
+        r.learn(6000, 100);
+        const b = mean();
+        r.learn(8700, 88);
+        return [a, b, mean()];
+      });
+      check(fair[1] < fair[0] * 0.85 && fair[2] > fair[1] * 1.2, `after a slow race they are slower the next time, and after a fast one faster (${fair})`);
+      await page.evaluate(() => (game.sand.raiders.match = 0));
+
+      // straight ahead over open sand, with no hand on up or down
+      const calm = await page.evaluate(() => {
+        const out = [];
+        for (const [name, from, to, high] of [
+          ['the first stretch', 40, 840, 10],
+          ['the last one', 8150, 8640, 10],
+        ]) {
+          off('interceptor');
+          alone();
+          const s = game.sand,
+            g = s.gorge,
+            k = game.skiff;
+          s.wastes.devils.forEach(d => (d.rest = 99));
+          k.damage = () => false;
+          put(from, 0, high);
+          s.gust.next = 99;
+          stick.throttle = 1;
+          go(0.5);
+          let was = k.pos.y,
+            way = 0,
+            turns = 0,
+            tip = 0,
+            low = 99;
+          go(20, () => {
+            const v = (k.pos.y - was) * 60;
+            was = k.pos.y;
+            if (Math.abs(v) > 1.5 && Math.sign(v) !== way) {
+              if (way) turns++;
+              way = Math.sign(v);
+            }
+            tip = Math.max(tip, Math.abs(game.rig.pitch));
+            low = Math.min(low, g.b);
+            return g.s > to;
+          });
+          delete k.damage;
+          out.push({ name, turns, tip: +tip.toFixed(3), low: +low.toFixed(1) });
+        }
+        return out;
+      });
+      for (const c of calm) check(c.turns <= 3 && c.tip < 0.02 && c.low > 1.6, `over ${c.name} a ship that flies ahead is not bobbed up and down, nor the view tipped, and it stays out of the sand ${JSON.stringify(c)}`);
+
+      // before the race: level, still and straight, wherever it is pointed
+      const still = await page.evaluate(() => {
+        game.toTitle();
+        game.goSand();
+        const s = game.sand,
+          k = game.skiff,
+          g = s.gorge;
+        stick.keep = false;
+        stick.throttle = 0;
+        s.gust.wait = 1e9;
+        let drift = 0;
+        for (const [at, a] of [
+          [-1300, 0],
+          [-900, 200],
+          [-900, -200],
+          [-60, 90],
+        ]) {
+          put(at, a, 60, 1, 0);
+          const p = k.pos.clone();
+          go(4);
+          drift = Math.max(drift, p.distanceTo(k.pos));
+        }
+        put(-900, 0, 60, 0.4, 0);
+        stick.throttle = 1;
+        go(1);
+        const y = k.pos.y,
+          { yaw } = k;
+        let up = 0;
+        go(3, () => void (up = Math.max(up, Math.abs(k.pos.y - y))));
+        return { drift: +drift.toFixed(2), up: +up.toFixed(2), turn: +Math.abs(k.yaw - yaw).toFixed(3), s: Math.round(g.s) };
+      });
+      check(still.drift < 1.5, `no wind moves a ship that is let go, anywhere out there (${still.drift} m in four seconds)`);
+      check(still.up < 0.5 && still.turn < 0.01, `and one that flies ahead goes where it is pointed ${JSON.stringify(still)}`);
+
+      // at the ends of the desert one gust sends it back, and it never hangs there
+      const ends = await page.evaluate(() => {
+        const out = [];
+        for (const [name, s0, turn] of [
+          ['right', -900, -Math.PI / 2],
+          ['left', -900, Math.PI / 2],
+          ['back', -1200, Math.PI],
+        ]) {
+          game.toTitle();
+          game.goSand();
+          const s = game.sand,
+            k = game.skiff;
+          stick.keep = false;
+          s.gust.wait = 1e9;
+          put(s0, 0, 60, turn);
+          stick.throttle = 1;
+          let gusts = 0,
+            hang = 0,
+            most = 0,
+            was = -1;
+          go(24, () => {
+            const t = s.gust.small.t;
+            if (t >= 0 && t < 0.05 && was !== s.gust.small.ox) {
+              gusts++;
+              was = s.gust.small.ox;
+            }
+            hang = k.speed < 8 ? hang + 1 / 60 : 0;
+            most = Math.max(most, hang);
+          });
+          out.push({ name, gusts, most: +most.toFixed(1), out: Math.round(Math.abs(s.gorge.a)) });
+        }
+        return out;
+      });
+      for (const e of ends) check(e.gusts >= 1 && e.gusts <= 5 && e.most < 2.5, `at the end of the desert (${e.name}) a gust turns the ship round, and it doesn't hang there ${JSON.stringify(e)}`);
+
+      // the giant gusts
+      const gusts = await page.evaluate(() => {
+        const out = [];
+        for (const [ship, roll] of [
+          ['interceptor', false],
+          ['vanguard', false],
+          ['needle', false],
+          ['shard', false],
+          ['interceptor', true],
+        ]) {
+          off(ship);
+          alone();
+          const s = game.sand,
+            b = s.gust.big,
+            k = game.skiff;
+          s.gust.reset();
+          k.damage = () => false;
+          put(700, 0, 24, 0, 60);
+          stick.throttle = 1;
+          const gap = () => (k.pos.x - b.ox) * b.x + (k.pos.z - b.oz) * b.z - b.d;
+          go(8, () => b.t > 0);
+          const seen = go(9, () => {
+            if (roll && gap() < 22) game.rollBuffer = 0.08;
+            if (roll && !b.met) k.boost = 0;
+            return b.met;
+          });
+          const p = k.pos.clone();
+          let y = 0;
+          // how far off its own way, along the way the wind goes across it
+          const c = s.gorge.at(s.gorge.s),
+            C = Math.cos(c.yaw),
+            S = Math.sin(c.yaw);
+          stick.keep = false;
+          go(1.4, () => void (y = Math.abs((k.pos.x - p.x) * C - (k.pos.z - p.z) * S)));
+          delete k.damage;
+          out.push({ ship, roll, seen: +seen.toFixed(1), shown: b.o.visible, moved: Math.round(y), boost: +(k.boost / k.st.cell).toFixed(2), left: s.gorge.s < 1424 });
+        }
+        return out;
+      });
+      for (const q of gusts.filter(q => !q.roll)) check(q.seen > 2.8 && q.moved > 18 && q.moved < 75, `a giant gust can be seen coming for seconds and throws a ship aside ${JSON.stringify(q)}`);
+      const rolled = gusts.find(q => q.roll);
+      check(rolled.moved < gusts[0].moved * 0.75 && rolled.boost > 0.7, `whoever rolls into it goes through and comes out with boost ${JSON.stringify(rolled)}`);
+
+      // a thumb that steers slides off to the side of its ring
+      const thumb = await page.evaluate(() => {
+        const speed = (throttle, steer) => {
+          off('interceptor');
+          alone();
+          game.sand.gust.next = 99;
+          put(7560, 0, 12);
+          Object.assign(stick, { throttle, steer });
+          stick.keep = true;
+          game.skiff.damage = () => false;
+          put(200, 0, 60);
+          go(5);
+          delete game.skiff.damage;
+          return game.skiff.speed;
+        };
+        return [speed(1, 0), speed(0.5, 0)].map(Math.round);
+      });
+      check(thumb[1] > thumb[0] * 0.85, `with the stick half way the ship still races (${thumb[1]} of ${thumb[0]})`);
+      check(!errors.length, `no errors ${errors.slice(0, 2)}`);
+      await context.close();
+    })(),
+  ]);
+};
