@@ -14,6 +14,7 @@
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
+| `race` | Only first place goes on from the desert race and the ship can be lost in it, both back to the start line; the hull, points, time and place are on a phone's screen; the raiders fly their own race whatever you do, lose a lot when shot down, and are matched to your last race; a ship that flies ahead isn't bobbed up and down, pushed or turned; one gust at the ends of the desert, and giant ones that can be seen coming |
 | `sand` | The desert race can be flown from the start to the gate with one thumb, keys and a controller, every ship fits through every opening, both shortcuts lead somewhere, and nothing of the desert is left behind afterwards |
 | `scorpion` | The Void Scorpion can be chased, hurt only when an attack has gone wrong, and beaten; being knocked out costs little; nothing overlaps on a phone in the fight |
 | `wells` | The desert once it is free: nothing hurts and nothing is written over it, each old well opens the way it should and no other, what is open is kept, and the ring and the claws lead back to the race and the scorpion |
@@ -65,6 +66,7 @@
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
   to show a change moving.
+- `node tests/curse.mjs` photographs the Sky Dragon losing its collars one by one: its face, all of it, and the view from the ship.
 - `node tests/attacks.mjs` films or photographs every attack made against the player, from the ship or from beside the fight. The
   options are at the top of the file.
 - `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.

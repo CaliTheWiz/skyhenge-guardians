@@ -1,10 +1,10 @@
 /* SKYHENGE GUARDIANS / gale.ts
-   The storm over the desert. How hard it blows (GUST) swings all the time, and everything that the wind can move goes by it: the haze,
+   The storm over the desert. How hard it blows (GUST) comes and goes with the giant gusts, and everything that the wind can move goes by it: the haze,
    the sand on the ground, the brush, the banners and the sound. Drawn here is what flies past the lens, and the wall of sand that
    stands across the course until the race begins. The sky itself is in textures.ts. */
 import * as THREE from 'three';
 import { START, BAR } from './gorge';
-import { clamp, damp, seeded, smooth } from './config';
+import { clamp, damp, seeded } from './config';
 import { GL_NOISE, GUST, TIME } from './textures';
 import type { Gorge } from './gorge';
 
@@ -120,10 +120,10 @@ export class Gale {
       one behind is, `fair` how far all of it has blown over for good. */
   update(dt: number, clear: boolean, under: number, s: number, storm = 0, fair = 0) {
     this.t += dt;
-    // long swells with a few hard gusts on top
+    // hardly more than a breeze, until something big is on its way (gust.ts)
     const t = this.t,
-      k = 0.32 + 0.2 * Math.sin(t * 0.31) + 0.16 * Math.sin(t * 0.83 + 1) + 0.5 * smooth(0.55, 1, Math.sin(t * 0.47 + 2 * Math.sin(t * 0.13)));
-    GUST.value = damp(GUST.value, clamp(k + 0.7 * storm, 0.05, 1) * (1 - under) * (1 - 0.8 * fair), 2, dt);
+      k = 0.2 + 0.06 * Math.sin(t * 0.31) + 0.04 * Math.sin(t * 0.83 + 1);
+    GUST.value = damp(GUST.value, clamp(k + 0.8 * storm, 0.05, 1) * (1 - under) * (1 - 0.8 * fair), 2, dt);
     this.blown += dt * (34 + 60 * GUST.value);
     const u = this.grit.material.uniforms;
     u.uBlown.value = this.blown % (BOX[0] * 400);

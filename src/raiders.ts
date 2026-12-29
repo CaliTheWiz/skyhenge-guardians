@@ -17,12 +17,22 @@ import type { PlayerSkiff } from './entities';
 import type { SandMark } from './types';
 import type { Prop, VFXPool } from './world';
 
-/** Their own speed when level with you, what a raider can take, and how long it is out of it. A raider ahead eases off and one behind
-    presses on, so that there is always somebody to race: `rubber` is how much, in metres a second for each metre, from `lead` metres in
-    front of you, each its own, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still, and
-    near the gate none of them waits as much as before. */
-const RAIDER = { pace: [81, 86, 91, 90], hp: 20, spin: 2, lives: 3, lead: [12, 27, 44, 20], rubber: 0.45, most: [-44, 21], r2: 24 } as const;
-const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
+/** What a raider can take, how long it is out of it, and how often before it is out of it for good.
+    Each of them flies a race of its own, whatever you do. `plan` is how fast it wants to go from so many metres on. The first is good
+    between the rocks, the second goes off like a rocket and pays for it, and the third takes its time and comes in like a storm at the end. So you meet
+    them in different places, and what you win on them you keep. One that is behind its plan, because it was hit or has been fighting, makes
+    up for it by `press` metres a second at most, which is a long time for the few hundred metres that being spun out costs.
+    All of that is worth 97 seconds to the gate. `fit` is how much of it they are up to: somebody with one thumb on a phone and somebody
+    with a mouse can be half a minute apart, and nobody would want to race either for the other. It is settled before the start, by how
+    fast you were the last time, and nothing you do in a race changes it. */
+const RAIDER = { hp: 20, spin: 2.6, slow: 12, wind: 0.62, lives: 3, press: 5, fit: [0.6, 1.04], thumb: 0.8, plain: 0.93, r2: 24 } as const,
+  PLAN: readonly (readonly (readonly [from: number, speed: number])[])[] = [
+    [[0, 91], [1600, 97], [3900, 86], [6200, 84]],
+    [[0, 110], [2300, 89], [5200, 81], [7600, 79]],
+    [[0, 83], [3400, 88], [6000, 98], [7500, 104]],
+    [[0, 100], [7300, 74]], // he would be the best of them, if his engine let him
+  ];
+const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, tall: 80, rest: [3.4, 5.5] } as const;
 const BURR = { from: 6000, n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
 const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
 export type WaveKind = 'vee' | 'ring' | 'stream' | 'wall';
@@ -67,6 +77,11 @@ export class Raider {
   slamDir = 1;
   slamRest = 0;
   dropRest = 0;
+  /** A gust has hold of it: how fast it goes sideways. */
+  shove = 0;
+  /** How far it would be by its plan, and how long it is still getting over a spin. */
+  due = 0;
+  sore = 0;
   lean = 0;
   hit = 0;
   readonly mark: SandMark = { kind: 'sand', role: 'raider', pos: V(), vel: V(), r2: RAIDER.r2, alive: false, sh: 0, hp: 0, hit: 0 };
@@ -77,6 +92,14 @@ export class Raider {
     readonly gem: THREE.ShaderMaterial,
   ) {}
 }
+let fit = 1;
+/** How fast its plan has it going where it is. */
+const pace = (r: Raider, s = r.s) => {
+  const p = PLAN[r.i];
+  let v = p[0][1];
+  for (const [from, speed] of p) v = lerp(v, speed, smooth(from - 150, from + 250, s));
+  return (v + smooth(330, 60, s) * 14) * fit;
+};
 interface Mite {
   readonly mark: SandMark;
   readonly body: Prop;
@@ -106,6 +129,17 @@ export class Raiders {
   private readonly burrs: { o: Prop; s: number; a: number; b: number; t: number }[] = [];
   private next = 0;
   private buzzT = 0;
+  /** How good they have to be, once somebody has raced them. */
+  private match = 0;
+  /** After a race: how far you came and how long that took. One that was lost makes them a little easier than you were, whatever happened in it. */
+  learn(s: number, t: number, short = false) {
+    const you = s / Math.max(t, 1) / (GATE / 97),
+      won = s >= GATE,
+      was = fit;
+    fit = clamp(you * 0.96, ...RAIDER.fit);
+    if (!won) fit = Math.min(was * 0.97, short || t < 30 ? 9 : fit);
+    this.match = fit = clamp(fit, ...RAIDER.fit);
+  }
   /** Swarms finished off, whole. */
   cleared = 0;
 
@@ -285,8 +319,10 @@ export class Raiders {
     }
     return o;
   }
-  reset(loose = false) {
+  /** `thumb`: on a phone, for whoever hasn't raced them yet. */
+  reset(loose = false, thumb = false) {
     this.loose = loose;
+    fit = this.match || (thumb ? RAIDER.thumb : RAIDER.plain);
     this.shy = 0;
     this.bold = false;
     this.next = this.cleared = 0;
@@ -299,7 +335,8 @@ export class Raiders {
       r.hp = RAIDER.hp;
       r.left = RAIDER.lives;
       r.spinT = r.slamT = -1;
-      r.done = r.lean = r.hit = r.away = 0;
+      r.done = r.lean = r.hit = r.away = r.shove = r.sore = 0;
+      r.due = r.s;
       r.wrecked = false;
       r.slamRest = i < 3 ? 12.5 + i * 1.5 : 1e9; // he has enough to do as it is
       r.dropRest = i < 3 ? 16 + i * 1.8 : 1e9;
@@ -400,15 +437,19 @@ export class Raiders {
       this.cough(r, dt);
     } else if (r.spinT >= 0) {
       r.spinT += dt;
-      r.v = damp(r.v, 20, 2.6, dt);
-      if (r.spinT > RAIDER.spin) r.spinT = -1;
+      r.v = damp(r.v, RAIDER.slow, 2.6, dt);
+      if (r.spinT > RAIDER.spin) {
+        r.spinT = -1;
+        r.sore = 3; // and it takes its time to get going again
+      }
       const p = r.mark.pos;
       this.fx.puff(p.x + rand(-1, 1), p.y + rand(-1, 1), p.z + rand(-1, 1), 0, rand(1, 5), 0, rand(0.5, 1), rand(0.7, 1.5), 0.2, 0.12, 0.28);
     } else {
-      const first = !this.bold && r.slamRest <= 0 && !g.aside && !this.list.some(q => !q.wrecked && q.spinT < 0 && q.slamRest <= 0 && Math.abs(q.s - g.s) < Math.abs(gap)),
-        ahead = r.i === 3 && r.s > 7300 ? -46 : RAIDER.lead[r.i] * lerp(1, 0.1, smooth(7000, 8500, r.s)),
-        want = RAIDER.pace[r.i] + clamp(((first ? 5 : ahead) - gap) * RAIDER.rubber, RAIDER.most[0] * (1 - 0.5 * smooth(7500, 8200, r.s)), RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0) + (first && gap < 4 ? 18 : 0);
-      r.v = damp(r.v, want, 2.2, dt);
+      // the nearest one that is ready to comes alongside, but it never waits for you or hurries after you
+      const first = !this.bold && r.slamRest <= 0 && !g.aside && Math.abs(gap) < 45 && !this.list.some(q => !q.wrecked && q.spinT < 0 && q.slamRest <= 0 && Math.abs(q.s - g.s) < Math.abs(gap)),
+        want = pace(r) + clamp((r.due - r.s) * 0.05, -3, RAIDER.press);
+      r.v = damp(r.v, want, r.sore > 0 ? RAIDER.wind : 2.2, dt);
+      r.sore -= dt;
       g.guide(r.s + r.v * 0.35, r.i, _g);
       if (r.i === 3) {
         // he gets past you, looks round to see whether you noticed, and that is as long as it lasts
@@ -434,7 +475,7 @@ export class Raiders {
       }
       // beside you: it leans off, and then across
       r.slamRest -= dt;
-      if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && !game.skiff.dead && !g.aside) {
+      if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && g.b < SLAM.tall && !game.skiff.dead && !g.aside) {
         r.slamT = 0;
         this.bold = true;
         r.slamDir = Math.sign(da);
@@ -445,7 +486,7 @@ export class Raiders {
         const p = r.mark.pos;
         if (r.slamT < SLAM.tell) {
           _g.a = r.a - r.slamDir * 7;
-          _g.b = g.b;
+          _g.b = Math.min(g.b, SLAM.tall);
           pull = 5;
           r.v = damp(r.v, k.speed + clamp(-gap * 3, -38, 25), 6, dt); // it keeps level with you
           this.fx.spark(p.x, p.y, p.z, rand(-9, 9), rand(-3, 9), rand(-9, 9), 0.35, 0.14, 3.4, 1.5, 0.4, 0, 0.5);
@@ -453,7 +494,7 @@ export class Raiders {
           const go = r.slamDir * 58 * dt;
           r.a += go;
           _g.a = r.a;
-          _g.b = g.b;
+          _g.b = Math.min(g.b, SLAM.tall);
           r.v = damp(r.v, k.speed + clamp(-gap * 3, -20, 20), 8, dt);
           for (let i = 0; i < 3; i++) this.fx.spark(p.x + rand(-2, 2), p.y + rand(-1, 1), p.z + rand(-2, 2), 0, 0, 0, 0.3, 0.2, 3.4, 1.5, 0.4, 0, 0);
           if (!g.aside && Math.abs(gap) < 6 && Math.hypot(g.a - r.a, g.b - r.b) < SLAM.hit) this.met(r, game);
@@ -479,6 +520,12 @@ export class Raiders {
           this.audio.burr(r.mark.pos.x, r.mark.pos.z);
         }
       }
+    }
+    if (racing && !(r.i === 3 && this.stall > 0)) r.due += pace(r, r.due) * dt;
+    if (r.shove) {
+      const w = g.wide(c, r.b) - 3.4;
+      r.a = clamp(r.a + r.shove * dt, -w, w);
+      r.shove = damp(r.shove, 0, 2.4, dt);
     }
     r.s = Math.min(r.s + r.v * dt, LAST - 40 - r.i * 9);
     // through the gate, and up into the storm: what is out there is not theirs to fight

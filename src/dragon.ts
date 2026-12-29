@@ -261,6 +261,11 @@ export class Dragon {
   /** Seconds since each collar broke, and since it was set free. */
   private readonly surge = [99, 99, 99, 99];
   private freeT = 99;
+  /** How far the void has got into it from each collar, the one at its neck first; and how long it is still itself for after one breaks. */
+  private readonly curse = [0, 0, 0, 0, 0];
+  private lucid = 0;
+  private gone = 0;
+  private wisp = 0;
   private blink = 3;
   private lids = 1;
   private fresh = true;
@@ -378,13 +383,17 @@ export class Dragon {
     this.fresh = true;
   }
   snap(i: number) {
-    if (this.shackles.snap(i)) this.surge[i] = 0;
+    if (!this.shackles.snap(i)) return;
+    this.surge[i] = 0;
+    this.lucid = LUCID;
+    this.blink = 0; // it shuts its eyes on the void and opens them as itself
   }
   release() {
     for (let i = 0; i < 4; i++) this.snap(i);
     this.shackles.release();
     this.freeT = 0;
     this.surge.fill(0);
+    this.lucid = 0;
   }
   /** It has been put somewhere else altogether: nothing swings after it. */
   jump() {
@@ -937,7 +946,7 @@ export class Dragon {
     /* brows and lips: down and up when it means it, and the brows up in the middle when it hurts */
     const anger = Math.max(k.tense, k.threat * 0.55, k.snap),
       pain = Math.max(k.limp, k.hurt * 0.8),
-      frown = cut ? 0 : this.brow.to(anger - pain * 0.9 + (k.free ? -0.35 : 0.15) + Math.sin(T * 0.6) * 0.12, dt);
+      frown = cut ? 0 : this.brow.to(anger - Math.max(pain, this.lucid > 0 ? 1.2 : 0) * 0.9 + (k.free ? -0.35 : 0.15) + Math.sin(T * 0.6) * 0.12, dt);
     for (let i = 0; i < 2; i++) {
       this.bend(FACE.brows[i], BONES.head, head, _q.setFromAxisAngle(X, frown * 0.13));
       this.bones[FACE.brows[i]].position.addScaledVector(_a.set(0, 1, 0).applyQuaternion(head.quaternion), -frown * 0.42);
@@ -1001,14 +1010,14 @@ export class Dragon {
     }
     HIDE.uWake.value = wake;
     this.blink = this.blink < -0.13 ? rand(2, 6) : this.blink - dt;
-    this.lids = damp(this.lids, k.limp > 0.5 ? 0.35 : this.blink < 0 ? 0.05 : 1, 20, dt);
+    this.lids = damp(this.lids, k.free && this.freeT < WAKE ? 0 : k.limp > 0.5 && this.lucid <= 0 ? 0.35 : this.blink < 0 ? 0.05 : 1, 20, dt);
     const glare = 1.25 * (0.9 + 0.1 * Math.sin(T * 5) + k.hurt * 1.6 + k.heat * 0.6),
       shut = 1 - this.lids;
     // narrowed and slanting when it is angry
     HIDE.uLid.value.set(Math.max(shut, 0.1 + Math.max(0, frown) * 0.16), shut * 0.4 + Math.max(0, frown) * 0.12, frown * 0.42);
-    // the void looks out of it until it is free: pink is only ever something to shoot
-    if (k.free) L[LAMPS.eyes].set(0.7, 2.8, 2.6);
-    else L[LAMPS.eyes].set(1.25, 0.8, 2.7).multiplyScalar(glare);
+    this.bewitch(dt, cut, head);
+    // the void looks out of it, cold and white as the Titan does, until it is free: pink is only ever something to shoot
+    L[LAMPS.eyes].set(0.7, 2.8, 2.6).lerp(_a.set(1.5, 1.3, 2.7).multiplyScalar(glare), this.gone);
     L[LAMPS.brow].set(0.8, 3, 2.7).multiplyScalar(k.free ? 1 : 0.02);
     const fire = clamp(k.heat, 0, 1.6);
     HIDE.uFire.value.set(fire, k.free ? 0.4 : 2.6, k.free ? 2.2 : 0.72, k.free ? 2.1 : 0.08);
@@ -1027,6 +1036,32 @@ export class Dragon {
     HIDE.uHot.value.copy(hot);
     // lit a little from within, more so in the red of the canyon, where white stone would take the colour of the rock
     this.stone.emissiveIntensity = lerp(0.16, 0.03, smooth(CFG.seaY - 30, CFG.seaY + 20, head.position.y));
+  }
+  /** The void in it: held in place by each collar that is on, and burning back from where one has gone. */
+  private bewitch(dt: number, cut: boolean, head: THREE.Bone) {
+    const { curse, shackles } = this,
+      C = HIDE.uCurse.value,
+      own = this.lucid > 0;
+    this.lucid = Math.max(0, this.lucid - dt);
+    let losing = 0;
+    for (let i = 0; i < 5; i++) {
+      const on = i ? shackles.held(i - 1) : shackles.collared;
+      curse[i] = cut ? +on : on ? 1 : Math.max(0, curse[i] - dt / BURN);
+      if (!on && curse[i] > 0) losing = 1;
+      C[i] = curse[i];
+    }
+    this.gone = cut ? +shackles.collared : damp(this.gone, shackles.collared && !own ? 1 : 0, own ? 14 : 5, dt);
+    // for a moment its face is nearly its own
+    C[0] *= lerp(0.55, 1, this.gone);
+    HIDE.uGone.value = this.gone;
+    HIDE.uSear.value = cut ? 0 : damp(HIDE.uSear.value, losing, losing ? 12 : 3, dt);
+    // and it leaks from the corners of the eyes, and hangs in the air where they have been
+    if (this.gone < 0.5 || (this.wisp -= dt) > 0) return;
+    this.wisp = 0.045;
+    for (const s of sides) {
+      _a.set(s * 3.1, 1.1, 3.6).applyQuaternion(head.quaternion).add(head.position);
+      this.fx.spark(_a.x, _a.y, _a.z, rand(-0.6, 0.6), rand(1.5, 3.5), rand(-0.6, 0.6), rand(0.5, 0.9), rand(0.2, 0.36), 0.5, 0.28, 1.9, -3, 1);
+    }
   }
   /** Pushes a point out of the body: fills `n` with the way out and returns how deep it was. */
   touch(p: THREE.Vector3, n: THREE.Vector3) {
@@ -1060,6 +1095,10 @@ export class Dragon {
     }
   }
 }
+/** Seconds the void takes to burn back from a broken collar, for which its own eyes show each time, and for which they stay shut once it is free. */
+const BURN = 1.8,
+  LUCID = 1.7,
+  WAKE = 0.55;
 /** The bones down the middle of it, from head to tail. */
 const LINE = [BONES.head, ...[...BONES.neck].reverse(), BONES.chest, BONES.loin, BONES.hips, ...BONES.tail];
 const TAIL_GAP = REST[BONES.tail[0]].z - REST[BONES.tail[1]].z;
