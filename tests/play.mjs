@@ -53,7 +53,9 @@ const fly = async (page, hands, how) => {
 };
 
 export default async ({ browser, url }) => {
-  for (const hands of HANDS) {
+  // `play:1/3` is the first of three machines, each with a set of controls of its own
+  const [share, shares] = process.env.SHARE.split('/').map(Number);
+  for (const hands of HANDS.filter((_, i) => i % shares === share - 1)) {
     const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, phone: hands !== 'keys', seed: SEED });
     await page.addScriptTag({ path: path.join(ROOT, 'tests/pilot.js') });
     await page.evaluate(on => game.touch.setMode(on, false), hands !== 'keys');
