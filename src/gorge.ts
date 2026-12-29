@@ -523,7 +523,7 @@ export class Gorge {
     this.blown = { x, z };
     k.blow(x * hard, z * hard);
     if (to === null) return;
-    this.turnT = 1.3;
+    this.turnT = 1.8;
     this.turnTo = to;
   }
   /** The roll through an opening that is going on. */
@@ -1614,7 +1614,7 @@ export class Gorge {
     }
     if (this.turnT > 0) {
       this.turnT -= dt;
-      k.veer += clamp(wrapAngle(this.turnTo - k.yaw) * 3, -2, 2) * smooth(0, 0.3, this.turnT) * dt;
+      k.veer += clamp(wrapAngle(this.turnTo - k.yaw) * 3, -1.5, 1.5) * smooth(0, 0.4, this.turnT) * smooth(1.8, 1.5, this.turnT) * dt;
     }
     // the view tips with the floor ahead
     const tip = Math.atan(main ? this.tide(at + 20, _tide).slope : L.at(at + 20).slope) * 0.6 * low * (1 - bare),

@@ -21,10 +21,10 @@ import type { VFXPool } from './world';
 export const GUSTS: readonly number[] = [640, 1130, 3170, 8190, 9450, 10380];
 const LEAD = 4.4, // seconds from when it stands up until it is there
   SPEED = 72,
-  HARD = 92, // how fast the ship is thrown, which is about half as many metres
-  SKEW = 0.62, // how much it comes from ahead as well as from the side, or whoever holds a phone upright would never see it
+  HARD = 80, // how fast the ship is thrown, which is about half as many metres
+  SKEW = 1.25, // how much more it comes from ahead than from the side, or whoever holds a phone upright would never see it
   IDLE = [16, 34] as const, // how long until the next one while nobody races
-  WIDE = 1100,
+  WIDE = 1500,
   TALL = 104,
   SUNK = 34; // how much of it is under the course, for the ground beside that lies lower
 
@@ -38,6 +38,9 @@ interface Front {
   d: number;
   t: number;
   speed: number;
+  /** Which way it throws: straight across the course, or it would only stop whoever meets it. */
+  tx: number;
+  tz: number;
   /** One at the end of the desert has done its work already. */
   met: boolean;
   /** Which of the raiders it has reached. */
@@ -110,7 +113,7 @@ export class Gust {
       o.frustumCulled = o.visible = false;
       o.renderOrder = 5;
       g.root.add(o);
-      return { o, x: 0, z: 0, ox: 0, oz: 0, d: 0, t: -1, speed: SPEED, met: true, hit: 0 };
+      return { o, x: 0, z: 0, tx: 0, tz: 0, ox: 0, oz: 0, d: 0, t: -1, speed: SPEED, met: true, hit: 0 };
     };
     this.big = make(WIDE, TALL + SUNK);
     this.small = make(300, 58 + SUNK);
@@ -176,7 +179,7 @@ export class Gust {
         if (f.hit & (1 << r.i) || r.wrecked || (p.x - f.ox) * f.x + (p.z - f.oz) * f.z > f.d) continue;
         f.hit |= 1 << r.i;
         const c = g.at(r.s);
-        r.shove = (f.x * Math.cos(c.yaw) - f.z * Math.sin(c.yaw)) * 70;
+        r.shove = (f.tx * Math.cos(c.yaw) - f.tz * Math.sin(c.yaw)) * 62;
       }
     }
   }
@@ -187,6 +190,8 @@ export class Gust {
       S = Math.sin(c.yaw),
       side = C * WIND.x - S * WIND.z > 0 ? 1 : -1,
       l = Math.hypot(1, SKEW);
+    this.big.tx = side * C;
+    this.big.tz = -side * S;
     this.start(this.big, c.x, c.y, c.z, (side * C + S * SKEW) / l, (-side * S + C * SKEW) / l, SPEED * LEAD, SPEED, false);
   }
   private meet(game: GameManager, f: Front) {
@@ -197,8 +202,8 @@ export class Gust {
       k.kick(0.9);
       this.audio.surge(5);
       game.rig.punch(5);
-    } else k.blow(f.x * HARD, f.z * HARD);
-    this.strike(game, f.x, f.z, 0.35);
+    } else k.blow(f.tx * HARD, f.tz * HARD);
+    this.strike(game, f.tx, f.tz, 0.35);
   }
   /** Sand all round the lens, going its way, and the noise of it. */
   private strike(game: GameManager, x: number, z: number, shake: number) {

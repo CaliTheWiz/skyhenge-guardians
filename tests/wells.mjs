@@ -206,7 +206,7 @@ export default async ({ browser, url }) => {
     return { high, back };
   });
   check(fly.high.up > 150 && fly.high.down > -25, `there is room to climb out there (${fly.high.up.toFixed(0)} m, and never pressed down at more than ${(-fly.high.down).toFixed(0)} m/s)`);
-  check(fly.back.turn < 1.2 && fly.back.off > 0.5 && fly.back.s > -1490, `behind where one comes in the ship is eased round (${fly.back.turn.toFixed(2)} at the most)`);
+  check(fly.back.turn < 1.6 && fly.back.off > 0.5 && fly.back.s > -1490, `behind where one comes in a gust brings the ship round, and doesn't whip it (${fly.back.turn.toFixed(2)} at the most)`);
 
   // the ways back
   const back = await page.evaluate(() => {
