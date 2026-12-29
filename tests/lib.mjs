@@ -184,26 +184,6 @@ export const controller = async page => {
       window.pads ??= [];
     }, now);
 };
-/** Whether all seven portals hang behind the start menu, each inside the space its page leaves free and none over another. */
-export const wheeled = page =>
-  page.evaluate(() => {
-    const { cam } = game.rig,
-      free = game.menu.view,
-      all = game.home.wheel.hoops.map(({ spot, alone }) => {
-        const p = spot.position.clone().project(cam);
-        return {
-          x: (p.x * 0.5 + 0.5) * game.W,
-          y: (0.5 - p.y * 0.5) * game.H,
-          r: (spot.scale.x * 21 * game.H) / 0.849 / cam.position.distanceTo(spot.position),
-          up: spot.visible && alone.visible && p.z < 1,
-        };
-      });
-    return (
-      all.length === 7 &&
-      all.every(o => o.up && o.r > 18 && o.x - o.r > free.left - 14 && o.x + o.r < free.right + 14 && o.y - o.r > free.top - 14 && o.y + o.r < free.bottom + 14) &&
-      all.every((o, i) => all.slice(i + 1).every(q => Math.hypot(o.x - q.x, o.y - q.y) > o.r + q.r))
-    );
-  });
 /** Moves the game on by whole frames at 60 a second, then draws the last one. */
 export const run = (page, frames) =>
   page.evaluate(n => {

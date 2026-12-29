@@ -120,7 +120,6 @@ import type {
   LevelId,
 } from './types';
 import type { SentinelDrone } from './entities';
-import type { Room } from './wheel';
 import type { BoltPool, SoulPool } from './world';
 
 declare global {
@@ -175,7 +174,6 @@ export class CameraRig {
   /** Seconds the launch takes to bring the lens round behind the ship. */
   swoop = 0.85;
   endT: number;
-  /** How far the view on the menu has swayed to the side, in radians. The launch swoops in from there. */
   titleAng: number;
   /** How far off the launch swoops in from. */
   /** Where the title screen has room for the ship: the middle of it, how far off the lens stands, and half its size in pixels. */
@@ -373,9 +371,8 @@ export class CameraRig {
     if (g.phase === STATE.TITLE) {
       o = 1;
       R = g.stand.room(this.stage, g.H);
-      // the ship is berthed askew, so that it shows its side while the portal stays behind it. A narrow screen sways less, or it would lose it
-      this.titleAng = BERTH.sway * lerp(0.5, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
-      ang = BERTH.look + this.titleAng;
+      // the ship is berthed askew, so that it shows its side while the volcano stays behind it. A narrow screen sways less, or it would lose it
+      ang = this.titleAng = BERTH.sway * lerp(0.6, 1, smooth(0.6, 1.4, g.W / g.H)) * Math.sin(t * 0.16);
       up = 2.3 + Math.sin(t * 0.21) * 0.6;
     } else if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + rdt / this.swoop);
@@ -1372,19 +1369,10 @@ export class GameManager {
     s.x = (v.left + v.width / 2) / this.W;
     s.y = (v.top + v.height / 2) / this.H;
     s.R = clamp(Math.max(6.6 / (unit * w * 0.8), 6.2 / (unit * h * 0.8)), 9.5, 27); // room for the tallest of them, the Halo
-    if (this.menu.page === 'tap' || this.menu.page === 'main') s.R *= 1.35; // here it is part of the picture, and hides less of the portals round it
     s.w = w / 2;
     s.h = h / 2;
-    this.room = { left: v.left, top: v.top, width: w, height: h };
     this.seatHint(s.x * this.W, v.bottom);
   }
-  /** Hangs the portals round the ship, in the space the page leaves free. */
-  private wheel(dt: number) {
-    const s = this.rig.stage;
-    this.home.wheel.update(dt, this.room, { ship: this.skiff.view, look: BERTH.look, sway: this.rig.titleAng, up: 2.3, R: this.stand.room(s, this.H), x: s.x * this.W, y: s.y * this.H, H: this.H });
-  }
-  /** The free part of the page that is up, measured when the page or the window changes. */
-  private room: Room = { left: 0, top: 0, width: 400, height: 300 };
   /** The line that says the ship can be turned sits under it, on the edge of the free space. */
   private seatHint(x: number, bottom: number) {
     getEl('spinHint').style.cssText = `left:${Math.round(x)}px;top:${Math.round(bottom)}px`;
@@ -1866,7 +1854,7 @@ export class GameManager {
     }
     if (this.audio.ctx) this.audio.shield(0.6, 0.2); // it is heard over and over while looking through the ships
   }
-  /** What stands behind the start menu: the place as you come home to it, with the ship hanging before it and the portals round the ship. */
+  /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of the volcano. */
   private berth() {
     this.world.calm(true);
     this.dwell();
@@ -6063,7 +6051,6 @@ export class GameManager {
       }
     }
     this.rig.chase(rdt, sdt);
-    if (this.phase === STATE.TITLE) this.wheel(rdt);
     this.present(rdt, sdt);
     this.skiff.trail(sdt, this.camera.position);
     this.world.followSun(this.skiff.view, -Math.sin(this.rig.yaw), -Math.cos(this.rig.yaw));

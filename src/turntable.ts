@@ -2,7 +2,6 @@
    Turns the ship round on the start menu, by finger, mouse or keyboard, so it can be seen from every side before a run. */
 import { Quaternion, Vector3 } from 'three';
 import { clamp, damp, len } from './config';
-import { BERTH } from './layout';
 import { STATE } from './state';
 import type { GameManager } from './main';
 
@@ -153,7 +152,7 @@ export class Turntable {
   /** Tips a hull that is already turned, about the line across the player's view, so dragging down always shows its back. */
   lean(q: Quaternion) {
     if (!this.tip) return;
-    const a = BERTH.look + this.game.rig.titleAng;
+    const a = this.game.rig.titleAng;
     q.premultiply(_tilt.setFromAxisAngle(_axis.set(Math.cos(a), 0, -Math.sin(a)), this.tip));
   }
 }
