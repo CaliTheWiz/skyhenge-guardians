@@ -229,7 +229,7 @@ const PAINT = /* glsl */ `
         // it has left forked burns out from the ring, which light up with every flash
         float way = atan(sd.y, sd.x) * 14. / 6.28318 + 1.5 * patNoise(sw * .5) + .8 * patNoise(sw * 1.3), fork = abs(fract(way) - .5);
         fork = smoothstep(.035, .0, fork) * smoothstep(1., .55, sq) + .8 * smoothstep(.02, .0, abs(patNoise(sw * .7 + 23.) - .5)) * smoothstep(.95, .5, sq);
-        glow = vec3(2.1, 1.35, .22) * fork * (.42 + .16 * sin(t * 9. + sq * 20.) + 1.8 * uFlash) + vec3(.24, .19, .08) * uFlash * (.5 + wet);
+        glow = vec3(2.1, 1.35, .22) * fork * (.42 + .16 * sin(t * 9. + sq * 20.) + 1.8 * uFlash) + vec3(.055, .05, .045) * uFlash * (.5 + wet);
       } else if (kind == 6) {
         // pale stone that has come apart in plates, with the void's own light standing between them. They rock, each by itself
         vec2 cell = sw * .27 + (patNoise(sw * .5) - .5) * .5, own2 = vec2(0.), toward = vec2(0.);
