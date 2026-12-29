@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / secrets.ts
    What there is to find if you turn round before the race and fly all the way back. A camp with a raider who has slept through the
    call to the line: wake him, and there are five in the race. And the ship that raced here first, of stone, sunk in the sand and
-   broken open at both ends: whoever flies through it leaves gold behind them. Both are lit so that they can be seen from afar. */
+   broken open at both ends: whoever flies through it leaves gold behind them. Smoke stands over the one, and the sun falls on the other. */
 import * as THREE from 'three';
-import { TAU, lerp, rand, seeded, smooth } from './config';
+import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, gem, gemMaterial, lump, smoothed, voidMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
@@ -27,6 +27,38 @@ const CAMP = { s: -1330, a: 34 } as const,
 const UP = { start: 0.45, round: 1.9, there: 2.7, off: 3.5 } as const;
 const TONES = [0xb59a72, 0xa88a62, 0xc2a981, 0x9a7f5b];
 const RINGS = 13;
+/** Where the sun that falls on the old ship comes from. Steeper than the sun itself, or it would lie along the ground. */
+const FALL = V(-0.5, 1, -0.3).normalize();
+/** The mirror flashes for this long, this many seconds apart, while a ship comes toward it at no less than this speed. */
+const FLASH = { long: 1.05, first: 0.5, gap: [3.4, 5.2], toward: 9 } as const;
+
+/** A ray of sun through a gap in the clouds: soft at its edges and at both ends, and full of drifting dust. */
+const sunray = () =>
+  new THREE.Mesh(
+    new THREE.CylinderGeometry(20, 44, 330, 28, 1, true).translate(0, 150, 0),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: TIME, uK: { value: 1 } },
+      vertexShader: 'varying vec2 vU; varying float vR, vD; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
+      fragmentShader: `varying vec2 vU; varying float vR, vD; uniform float uTime, uK; ${GL_NOISE} void main(){ float a = vU.x * 40., n = vn(vec2(a + uTime * .1, vU.y * 1.2 + uTime * .04)) * .6 + vn(vec2(a * 2.3 - uTime * .16, vU.y * 5. + uTime * .1)) * .4; float k = smoothstep(.0, .95, vR) * vR * (.45 + .8 * n) * smoothstep(.02, .3, vU.y) * smoothstep(1., .55, vU.y) * smoothstep(20., 120., vD); gl_FragColor = vec4(vec3(1.5, 1.02, .5) * k * uK * .58, 1.); }`,
+    }),
+  );
+/** The sun in a mirror: a hot point with four long thin arms and four short ones. */
+const star = () =>
+  new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uK: { value: 0 }, uTurn: { value: 0 } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader:
+        'varying vec2 vP; uniform float uK, uTurn; float arms(vec2 p, float w){ vec2 q = abs(p); vec2 g = w * w / (w * w + q * q); return g.y * exp(-q.x * 4.5) + g.x * exp(-q.y * 4.5); } void main(){ float r = length(vP), c = cos(uTurn), s = sin(uTurn), d = .7071; vec2 p = mat2(c, s, -s, c) * vP, q = mat2(d, d, -d, d) * p; float e = max(0., 1. - r); float a = arms(p, .011) * 1.5 * e + arms(q, .008) * max(0., 1. - r * 1.9) + .05 * e * e * e / (r * r * 6. + .03); gl_FragColor = vec4(vec3(2.6, 2.05, 1.25) * a * uK, 1.); }',
+    }),
+  );
 
 export class Secrets {
   /** Seconds since he woke, or below 0 while he sleeps. */
@@ -45,6 +77,14 @@ export class Secrets {
   private readonly ribs: THREE.InstancedMesh;
   private readonly camp: THREE.Matrix4;
   private readonly heart = V();
+  private readonly mirror = new THREE.Group();
+  private readonly ray = sunray();
+  private readonly glint = star();
+  /** Seconds until the mirror catches the sun again, and since it last did. */
+  private flashIn: number = FLASH.first;
+  private flashT = 9;
+  /** Whether a shot that isn't a bolt has gone off near the camp since the last frame. */
+  private noise = false;
 
   constructor(
     private readonly g: Gorge,
@@ -340,23 +380,23 @@ export class Secrets {
       },
       0.5,
     );
-    // the light in the ring on its tail, and the runes along its ribs, which wake as somebody flies through
-    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(3.4, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, 0.6) })),
-      halo = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.4, 2.6, 190, 16, 1, true),
-        new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide,
-          vertexShader: 'varying vec2 vU; varying float vR; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vR = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }',
-          fragmentShader: 'varying vec2 vU; varying float vR; void main(){ gl_FragColor = vec4(vec3(2.2, 1.45, .55) * vR * vR * .34 * (1. - vU.y), 1.); }',
-        }),
+    // the mirror in the ring on its tail, the sun that falls on it, and the runes along its ribs, which wake as somebody flies through
+    const disc = new THREE.Mesh(
+        new THREE.LatheGeometry([[0, 0.9], [3.2, 0.7], [5.2, 0.2], [5.6, 0.6], [6.2, 0.4], [6.2, -0.4], [0, -0.5]].map(q => new THREE.Vector2(q[0], q[1])), 28).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xffd48a, metalness: 1, roughness: 0.16, envMapIntensity: 1.5, side: THREE.DoubleSide }),
       ),
       ribs = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.022, 5, 30, Math.PI), new THREE.MeshBasicMaterial(), RINGS),
       m = new THREE.Matrix4();
-    lamp.position.copy(V(0, 58, 13).applyMatrix4(M(34, 0, h.half - 2, 0.1, 0.3, -0.13)).applyMatrix4(at));
-    halo.position.copy(lamp.position).y += 95;
+    this.mirror.add(disc);
+    this.mirror.position.copy(V(0, 58, 13).applyMatrix4(M(34, 0, h.half - 2, 0.1, 0.3, -0.13)).applyMatrix4(at));
+    this.mirror.rotation.y = h.yaw;
+    // it comes down at a slant out of a gap in the clouds, wide and soft, on the hull and its tail alike
+    const ray = this.ray;
+    ray.position.copy(o).add(_p.set(this.mirror.position.x - o.x, 0, this.mirror.position.z - o.z).multiplyScalar(0.55));
+    ray.quaternion.setFromUnitVectors(_p.set(0, 1, 0), FALL);
+    ray.renderOrder = 4;
+    this.glint.renderOrder = 6;
+    this.glint.visible = false;
     for (let i = 0; i < RINGS; i++) {
       const z = -h.half + (i + 1) * (L / (RINGS + 1)),
         r = h.r(z) - 0.2;
@@ -364,8 +404,9 @@ export class Secrets {
       ribs.setColorAt(i, _c.setRGB(0.6, 0.36, 0.1));
     }
     ribs.computeBoundingSphere();
-    this.st.add(lamp, h.s);
-    this.st.add(halo, h.s);
+    this.st.add(this.mirror, h.s);
+    this.st.add(ray, h.s);
+    this.g.root.add(this.glint);
     this.st.add(ribs, h.s);
     return ribs;
   }
@@ -378,7 +419,41 @@ export class Secrets {
     if (!again) this.gilt = false;
     if (!this.gilt) this.litT = -1;
     this.was = 0;
+    this.flashIn = FLASH.first;
+    this.flashT = 9;
     this.glow();
+  }
+  /** Something went off there, and could be heard this far. */
+  hear(p: THREE.Vector3, far: number = HEARD) {
+    if (p.distanceToSquared(this.heart) < far * far) this.noise = true;
+  }
+  /** The mirror swings in the wind, and now and then throws the sun at whoever is flying toward it. */
+  private shine(dt: number, game: GameManager) {
+    const T = TIME.value,
+      k = game.skiff,
+      m = this.mirror,
+      o = this.glint,
+      eye = game.rig.cam.position,
+      to = _p.copy(m.position).sub(k.pos),
+      toward = k.dead ? 0 : k.vel.dot(to) / Math.max(1, to.length());
+    m.children[0].rotation.set(0.12 * Math.sin(T * 0.9), 0.3 * Math.sin(T * 0.63), 0);
+    // the gap in the clouds drifts, so the ray comes and goes, and is never quite gone
+    this.ray.material.uniforms.uK.value = 0.62 + 0.26 * Math.sin(T * 0.31) + 0.12 * Math.sin(T * 0.83 + 1);
+    this.flashT += dt;
+    if (toward > FLASH.toward && (this.flashIn -= dt) < 0) {
+      this.flashT = 0;
+      this.flashIn = rand(...FLASH.gap);
+    }
+    const u = this.flashT / FLASH.long,
+      far = _p.copy(m.position).sub(eye).length(),
+      v = u < 1 ? smooth(0, 0.22, u) * smooth(1, 0.4, u) * smooth(24, 80, far) : 0;
+    o.visible = v > 0.01;
+    if (!o.visible) return;
+    o.position.copy(m.position).addScaledVector(_p, -9 / far); // just in front of the stone it hangs in
+    o.quaternion.copy(game.rig.cam.quaternion);
+    o.scale.setScalar(clamp(far * 0.17, 20, 130) * (0.55 + 0.45 * v));
+    o.material.uniforms.uK.value = v;
+    o.material.uniforms.uTurn.value = 0.35 + u * 0.5;
   }
   private glow() {
     const h = this.g.hulk;
@@ -411,13 +486,15 @@ export class Secrets {
       if (early && this.woke < 0) {
         const c = this.heart,
           loud = (p: THREE.Vector3, r: number) => p.distanceToSquared(c) < r * r;
-        if (loud(k.pos, NEAR) || game.bolts.pool.items.some(b => b.life > 0 && loud(b.p, HEARD)) || game.bay.bombs.items.some(b => b.life > 0 && loud(b.p, HEARD * 1.6))) this.wake(game);
+        if (loud(k.pos, NEAR) || game.bolts.pool.items.some(b => b.life > 0 && loud(b.p, HEARD)) || game.bay.bombs.items.some(b => b.life > 0 && loud(b.p, HEARD * 1.6)) || this.noise) this.wake(game);
         else if ((this.snoreT -= dt) < 0) {
           this.snoreT = 3.7; // with the rise and fall of his chest
           this.audio.snore(c.x, c.z);
         }
       }
     }
+    this.noise = false;
+    this.shine(dt, game);
     this.pose(dt, game);
     // through the old ship
     const h = g.hulk,
