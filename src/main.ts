@@ -2267,8 +2267,6 @@ export class GameManager {
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
-    if ('rift' in s) return 'Fly through the rift to let the fox out';
-    if ('crack' in s) return 'A crack in the sky: fly in after the fox';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
       const { name, relic } = CHASSIS_CONFIGS[s.ship],
