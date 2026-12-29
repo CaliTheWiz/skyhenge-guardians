@@ -14,9 +14,11 @@ const W = 512,
 export const SPRAY = { cypress: 0, bush: 1, grass: 2, fringe: 3 } as const;
 type Spray = keyof typeof SPRAY;
 
-let sheet: THREE.DataTexture | null = null;
-export function leafSheet(): THREE.DataTexture {
-  if (sheet) return sheet;
+const sheets: (THREE.DataTexture | undefined)[] = [];
+/** `red`: the one for the fox's wood, where what is a bush's leaves here are a maple's. */
+export function leafSheet(red = false): THREE.DataTexture {
+  const kept = sheets[+red];
+  if (kept) return kept;
   const tone = new Float32Array(W * H).fill(0.55),
     cover = new Float32Array(W * H),
     q = seeded(811);
@@ -57,7 +59,16 @@ export function leafSheet(): THREE.DataTexture {
       x = CELL / 2 + (q() - 0.5) * CELL * 0.72 * wide;
     leaf(0, x, y, ((x - CELL / 2) / CELL) * 1.5 + (q() - 0.5) * 0.5, 26 + q() * 24, 2.6 + q() * 1.6, (q() - 0.5) * 0.7, lerp(0.42, 0.95, t));
   }
-  for (let i = 0; i < 190; i++) {
+  for (let i = 0; red && i < 62; i++) {
+    const a = q() * TAU,
+      r = q() ** 0.6,
+      turn = Math.atan2(Math.cos(a), Math.sin(a) * 1.4) + (q() - 0.5) * 1.4,
+      size = 17 + q() * 8,
+      light = lerp(0.42, 1, i / 62);
+    // five points from one spot, the middle one longest
+    for (const k of [-2, 2, -1, 1, 0]) leaf(1, CELL / 2 + Math.cos(a) * r * 42, (foot + top) / 2 + Math.sin(a) * r * 84, turn + k * 0.82, size * [1, 0.86, 0.6][Math.abs(k)], size * 0.2, k * 0.12, light);
+  }
+  for (let i = 0; !red && i < 190; i++) {
     const t = i / 190,
       a = q() * TAU,
       r = q() ** 0.6;
@@ -81,7 +92,7 @@ export function leafSheet(): THREE.DataTexture {
     data[o * 4] = data[o * 4 + 1] = data[o * 4 + 2] = v;
     data[o * 4 + 3] = solid || cover[o] ? 255 : 0;
   }
-  sheet = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
+  const sheet = (sheets[+red] = new THREE.DataTexture(data, W, H, THREE.RGBAFormat));
   sheet.magFilter = THREE.LinearFilter;
   sheet.minFilter = THREE.LinearMipmapLinearFilter;
   sheet.generateMipmaps = true;

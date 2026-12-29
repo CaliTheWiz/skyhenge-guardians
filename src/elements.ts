@@ -3,7 +3,9 @@
    both know where the ship has just been, so it can cut through them. Nothing here is solid or hurts. */
 import * as THREE from 'three';
 import { CFG, len, lerp, seeded, smooth } from './config';
+import { grain } from './grain';
 import { GL_NOISE, TIME } from './textures';
+import { GL_WATER, SWASH } from './water';
 import type { Island, Waterfall } from './types';
 
 const fogged = () => THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]);
@@ -60,19 +62,31 @@ const fallMaterial = (cuts: THREE.Vector4[], shut: number[]) => {
       varying vec3 vFall,vW;
       varying float vNear,vThin;
       ${GL_NOISE}
+      ${GL_WATER}
       #include <fog_pars_fragment>
       void main(){
         float e=fogColor.r, t=vFall.x-uTime, h=max(vFall.y,0.);
-        float a=vn(vec2(vUv.x*6.+vFall.z*31., t*2.6)), b=vn(vec2(vUv.x*17.+vFall.z*13., t*4.3+vUv.x*2.));
-        float n=a*.55+b*.45;
-        if(vNear>0.) n=mix(n, n*.45+vn(vec2(vUv.x*46., t*7.))*.33+vn(vec2(vUv.x*90.+5., t*11.))*.22, vNear); // fine threads, which only show close by
+        // threads of it at two sizes, and over them the heads of water that come over the lip together and fall as one
+        vec4 A=texture2D(uSwash,vec2(vUv.x*.62+vFall.z*3.1,t*.30)), B=texture2D(uSwash,vec2(vUv.x*1.5+vFall.z*1.3,t*.62));
+        float a=A.r, b=B.r, head=smoothstep(.30,.72,vn(vec2(vUv.x*2.6+vFall.z*17.,t*1.7+abs(vUv.x-.5)*1.4)));
+        float n=a*.42+b*.34+head*.24;
+        if(vNear>0.) n=mix(n, n*.6+texture2D(uSwash,vec2(vUv.x*3.7,t*1.1)).r*.4, vNear); // fine threads, which only show close by
         float torn=smoothstep(4.,85.,h);
-        float side=smoothstep(0.,.12+torn*.16,vUv.x)*smoothstep(1.,.88-torn*.16,vUv.x);
+        float fray=(b-.5)*(.10+torn*.34); // its sides are ragged, more so the further it has come
+        float side=smoothstep(0.,.07+torn*.12,vUv.x+fray-.02)*smoothstep(1.,.93-torn*.12,vUv.x-fray+.02);
         // a whole sheet at the lip, then threads with thin spray hanging between them
-        float al=side*mix(mix(.66,smoothstep(.30,.60,n),.35), .10+.80*smoothstep(.40,.66,n), torn);
-        al*=mix(1., .18+.62*smoothstep(.42,.62,n), vNear); // up close you see through it, to whatever is on the other side
-        vec3 c=mix(mix(vec3(.42,.62,.82),vec3(.20,.20,.52),e), mix(vec3(1.05,.99,.96),vec3(.80,.58,.98),e), smoothstep(.36,.70,n));
-        c+=mix(vec3(.55,.30,.12),vec3(.25,.08,.25),e)*pow(b,4.);
+        float al=side*mix(.80+.2*smoothstep(.30,.60,n), .06+.94*smoothstep(.40,.60,n), torn);
+        al*=mix(1., .18+.62*smoothstep(.42,.62,n), vNear*step(0.,vFall.x)); // up close you see through it, to whatever is on the other side
+        vec3 c=mix(mix(vec3(.10,.34,.46),vec3(.14,.12,.42),e), mix(vec3(1.02,1.,.98),vec3(.80,.58,.98),e), smoothstep(.30,.62,n+(A.b-.5)*.35));
+        c+=mix(vec3(.42,.26,.12),vec3(.25,.08,.25),e)*pow(b,4.);
+        // above the lip it is a river
+        float river=smoothstep(.12,-.28,vFall.x);
+        if(river>0.){
+          float mid=1.-abs(vUv.x*2.-1.), bank=mid+(A.g-.5)*.16;
+          vec3 lying=waterAt(vec2(vUv.x*5.,vFall.x*6.),vec2(0.,uTime*6.),smoothstep(.02,.7,mid)*smoothstep(-.1,-.9,vFall.x),normalize(cameraPosition-vW),e);
+          c=mix(c,lying,river);
+          al=mix(al,smoothstep(.03,.12,bank)*smoothstep(0.,.05,vUv.y),river);
+        }
         // a ship shelters the water under it: the gap it leaves drops away at the speed the water falls, and closes from the sides
         for(int i=0;i<${CUTS};i++){
           if(uShut[i]<=0.) continue;
@@ -90,6 +104,7 @@ const fallMaterial = (cuts: THREE.Vector4[], shut: number[]) => {
     `,
   });
   m.uniforms.uTime = TIME;
+  m.uniforms.uSwash = SWASH;
   m.uniforms.uCut = { value: cuts };
   m.uniforms.uShut = { value: shut };
   return m;
@@ -106,7 +121,7 @@ const sprayMaterial = () => {
       attribute vec4 aAt; // where it starts, and a number of its own
       attribute float aFoot;
       varying vec2 vP;
-      varying float vA;
+      varying float vA,vS;
       #include <fog_pars_vertex>
       void main(){
         vec3 o=aAt.xyz;
@@ -115,6 +130,7 @@ const sprayMaterial = () => {
         o.y+=mix(-t*(9.+seed*8.), t*(5.+seed*8.), aFoot);
         vA=smoothstep(0.,.18,t)*smoothstep(1.,.45,t)*mix(.20,.36,aFoot);
         vP=position.xy;
+        vS=seed;
         vec4 mvPosition=viewMatrix*vec4(o,1.);
         vA*=smoothstep(4.,16.,-mvPosition.z)*step(${CFG.seaY.toFixed(1)},cameraPosition.y);
         mvPosition.xy+=position.xy*mix(1.6+t*3.2, 2.4+t*6.4, aFoot);
@@ -123,16 +139,19 @@ const sprayMaterial = () => {
       }
     `,
     fragmentShader: `
+      uniform sampler2D uPuff;
       varying vec2 vP;
-      varying float vA;
+      varying float vA,vS;
       #include <fog_pars_fragment>
       void main(){
-        float g=max(1.-length(vP),0.);
-        gl_FragColor=vec4(mix(vec3(1.02,.95,.94),vec3(.62,.44,.86),fogColor.r), g*(.4+g*.6)*vA);
+        vec4 k=texture2D(uPuff,vP*.17+vec2(vS*7.,vS*3.3));
+        float g=max(1.-length(vP)-(1.-k.b)*.42,0.)*1.35;
+        gl_FragColor=vec4(mix(vec3(1.02,.95,.94),vec3(.62,.44,.86),fogColor.r)*(.86+(k.g-.5)*.5), min(g*(.5+g*.9),1.)*vA*1.35);
       #include <fog_fragment>
       }
     `,
   });
+  m.uniforms.uPuff = { value: grain('puff') };
   m.uniforms.uTime = TIME;
   return m;
 };

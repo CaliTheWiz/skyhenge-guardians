@@ -262,3 +262,32 @@ export function speck(): THREE.DataTexture {
   dots.needsUpdate = true;
   return dots;
 }
+
+let wash: THREE.DataTexture | null = null;
+/** Water: red is threads of it falling, long up and down; green the web of foam that lies on it; blue and alpha which way its ripples lean. */
+export function swash(): THREE.DataTexture {
+  if (wash) return wash;
+  const n = 256,
+    broad = octaves(3, 3, 601, 0.6, n),
+    fine = octaves(6, 3, 607, 0.6, n),
+    wx = octaves(4, 3, 611, 0.5, n),
+    wy = octaves(4, 3, 613, 0.5, n),
+    chop = octaves(6, 4, 617, 0.5, n),
+    [web, small] = [cells(7, 7, 67), cells(15, 15, 71)],
+    data = new Uint8Array(n * n * 4),
+    ridge = (x: number, y: number) => 1 - Math.abs(chop(((x + n) % n) / n, ((y + n) % n) / n) * 2 - 1);
+  for (let y = 0, o = 0; y < n; y++)
+    for (let x = 0; x < n; x++, o += 4) {
+      const u = x / n,
+        v = y / n,
+        bx = (wx(u, v) - 0.5) * 0.2,
+        by = (wy(u, v) - 0.5) * 0.2,
+        lane = broad(((x * 5) % n) / n, v) * 0.6 + fine(((x * 9) % n) / n, ((y * 2) % n) / n) * 0.4,
+        foam = Math.max(smooth(0.2, 0.02, web(u + bx, v + by).edge), smooth(0.24, 0.02, small(u + bx * 1.4, v + by * 1.4).edge) * 0.6) * (0.45 + 0.75 * broad(v, u));
+      data[o] = clamp((lane - 0.5) * 1.7 + 0.5, 0, 1) * 255;
+      data[o + 1] = clamp(foam, 0, 1) * 255;
+      data[o + 2] = clamp(0.5 + (ridge(x - 1, y) - ridge(x + 1, y)) * 2.2, 0, 1) * 255;
+      data[o + 3] = clamp(0.5 + (ridge(x, y - 1) - ridge(x, y + 1)) * 2.2, 0, 1) * 255;
+    }
+  return (wash = tile(data, n));
+}

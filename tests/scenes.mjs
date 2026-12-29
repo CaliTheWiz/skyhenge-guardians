@@ -47,10 +47,28 @@ const SCENES = {
   cave: { s: 4300, eye: [4290, 0, 24], look: [4360, 0, 20], fov: 66 },
   storm: { s: 8000, eye: [8000, 0, 26], look: [8000, 300, 60], fov: 70 },
   desertPlay: { s: 700, play: 90 },
+  lair: { s: 1e5, play: 40 },
+  // the other places: `go` is how to get there, and `play` for how long to be there
+  river: { run: 'islands', fall: 0, over: 1, fov: 60 },
+  home: { go: 'home', play: 2 },
+  portals: { go: 'home', eye: [40, 52, 120], look: [60, 40, 0], fov: 62 },
+  tower: { go: 'home', eye: [-2, 46, 200], look: [-2, 42, 120], fov: 62 },
+  tunnel: { go: 'tunnel', play: 60 },
+  tunnelIn: { go: 'tunnel', play: 420 },
+  wood: { go: 'wood', play: 4 },
+  woodClose: { go: 'wood', eye: [8, 63, -2376], look: [-22, 63, -2410], fov: 62 },
+  woodFar: { go: 'wood', eye: [60, 90, -2300], look: [-60, 50, -2480], fov: 66 },
 };
 
-const run = at => {
+const run = (at, go) => {
   game.toTitle();
+  if (go) {
+    if (go === 'home') game.goHome();
+    else if (go === 'wood') game.intoWood();
+    else game.learn();
+    for (let i = 0; i < 40; i++) game.tick(1 / 60);
+    return;
+  }
   game.checkpoint = at ? { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at } : null;
   game.start(!!at);
   game.drones.dismiss();
@@ -65,6 +83,7 @@ const pose = v => {
     look = v.look;
   if (sand) {
     const g = game.sand.gorge;
+    v.s = Math.min(v.s, g.long - 1);
     g.jump(v.s);
     g.place(v.s, 0, 14, s.pos);
     s.mark?.copy?.(s.pos);
@@ -112,7 +131,10 @@ const pose = v => {
       const q = w.falls[v.fall];
       const out = [q.x - q.isl.x, q.z - q.isl.z].map(k => k / Math.hypot(q.x - q.isl.x, q.z - q.isl.z));
       look = [q.x - out[0] * 6, q.isl.base - 3, q.z - out[1] * 6];
-      eye = [q.x + out[0] * 30 - out[1] * 16, q.isl.base + 12, q.z + out[1] * 30 + out[0] * 16];
+      if (v.over) {
+        look = [q.x - out[0] * 9, q.isl.base, q.z - out[1] * 9];
+        eye = [q.x - out[0] * 2 - out[1] * 9, q.isl.base + 8, q.z - out[1] * 2 + out[0] * 9];
+      } else eye = [q.x + out[0] * 30 - out[1] * 16, q.isl.base + 12, q.z + out[1] * 30 + out[0] * 16];
     }
     if (v.bird) {
       eye = [0, 33, -20];
@@ -156,14 +178,20 @@ const browser = await openBrowser(),
 for (const part of ['sky', 'sand']) {
   const mine = names.filter(n => (SCENES[n].s !== undefined) === (part === 'sand'));
   if (!mine.length) continue;
-  const { page, context, errors } = await openGame(browser, site.url, { w, h, phone: true, seed: 3, scale: Number(process.env.SCENE_SCALE) || 1.5, desert: part === 'sand' });
+  const { page, context, errors } = await openGame(browser, site.url, { w, h, phone: true, seed: 3, scale: Number(process.env.SCENE_SCALE) || 1.5, desert: part === 'sand', before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","foxwood"]}') });
+  // a shader that does not compile draws nothing at all and says nothing
+  await page.evaluate(() => {
+    game.renderer.debug.checkShaderErrors = true;
+    game.renderer.debug.onShaderError = (gl, p, v, f) => console.error('shader: ' + (gl.getShaderInfoLog(v) || gl.getShaderInfoLog(f) || gl.getProgramInfoLog(p)).slice(0, 300));
+  });
+  await page.evaluate(f => (window.run = eval(`(${f})`)), run.toString());
   await page.addStyleTag({ content: 'body > *:not(#view){display:none !important}' });
   if (process.env.SCENE_LEVEL) await page.evaluate(k => game.setGraphics(k), process.env.SCENE_LEVEL);
   if (part === 'sand') await page.evaluate(() => { game.pick('interceptor', true); game.goSand(true); for (let i = 0; i < 230; i++) game.tick(1 / 60); });
   let at = null;
   for (const n of mine) {
     const v = SCENES[n];
-    if (part === 'sky' && v.run !== at) await page.evaluate(run, (at = v.run));
+    if (part === 'sky' && (v.go ?? v.run) !== at) await page.evaluate(([a, b]) => run(a, b), [v.run, v.go]), (at = v.go ?? v.run);
     try {
       await page.evaluate(pose, v);
       await page.screenshot({ path: path.join(out, n + '.png') });
