@@ -13,7 +13,8 @@
   between you can't hit, can't be answered, and looks broken from below, where only the ground overhead is being shot at. Getting
   behind something calls off an aim, and a shot in the air stops turning after the ship. The look is a fine one, since a coarse one steps
   over an island's thin rim. The Void Titan's volleys wait the same way; its beams and lances don't, so hiding doesn't stop the fight.
-- **No archways in a run.** They confused people. Their bonus moved into the speed rings.
+- **The rings to the other worlds stand in a run sealed, and must look dead.** Open archways in a run once confused people. Black glass and thorns say
+  that there is nothing to do there, and nothing on screen speaks of them. The bonus the old archways gave is in the speed rings. See [From the run to home](home.md#from-the-run-to-home).
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
 - **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Dragon came up against the shore,
   or through whatever stood near it. Dry ground is left only under the three shelves, whose caverns are built to it, on two islets
@@ -87,6 +88,7 @@ told is out in about a minute and a half.
 - **A run goes on in the ship it was flown in.** With another ship picked, the button starts a new run and says so, and the line over
   it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
   instead, and a run starts at its portal or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
+- **A lost run ends on a screen and a won one doesn't**: it turns into home. See [From the run to home](home.md#from-the-run-to-home).
 - A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
 - **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time, and its own
   first time through the tunnel.

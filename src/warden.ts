@@ -731,6 +731,10 @@ export class VoidTitan {
       b.state = 'idle';
       b.beam.visible = b.path.visible = false;
     }
+    for (const n of this.nodes) {
+      n.alive = n.up = n.g.visible = n.tether.visible = false;
+      n.shield.hide();
+    }
     this.root.updateMatrixWorld(true);
     this.wreck.visible = true;
     const h = this.home;
@@ -824,6 +828,7 @@ export class VoidTitan {
           R = rand(4, 15);
         this.fx.blast(h.x + Math.cos(a) * R, h.y + u * 10, h.z + Math.sin(a) * R, 0, 0, true);
       }
+      if (this.t > 8.5) this.reset();
       return;
     }
     // arrival: rings spiral in from above over the same three seconds as the eclipse
@@ -1447,6 +1452,14 @@ export class VoidTitan {
         r.w.multiplyScalar(0.4);
       }
     }
+    // it doesn't lie about: what is left of it burns down to nothing
+    const left = 1 - 0.99 * smooth(5, 8, this.t),
+      less = left / (1 - 0.99 * smooth(5, 8, this.t - dt));
+    for (const r of this.relics) {
+      r.g.scale.multiplyScalar(less);
+      const { x, y, z } = r.g.position;
+      if (left < 1 && left > 0.05 && y > CFG.seaY && Math.random() < dt * 40) this.fx.spark(x + rand(-3, 3) * left, y, z + rand(-3, 3) * left, rand(-2, 2), rand(4, 12), rand(-2, 2), rand(0.5, 1.2), rand(0.1, 0.24), 1.6, 0.6, 3, -2, 0.8);
+    }
     const a = this.wreck.instanceMatrix.array;
     for (let i = 0; i < this.bits.length; i++) {
       const b = this.bits[i];
@@ -1462,7 +1475,7 @@ export class VoidTitan {
         b.v.z *= 0.7;
         b.w.multiplyScalar(0.6);
       } else if (b.p.y < CFG.lavaY - 16) b.on = false;
-      _m1.compose(b.p, b.q, _v3.copy(this.plates[i].s).multiplyScalar(b.k)).toArray(a, i * 16);
+      _m1.compose(b.p, b.q, _v3.copy(this.plates[i].s).multiplyScalar(b.k * left)).toArray(a, i * 16);
     }
     this.wreck.instanceMatrix.needsUpdate = true;
   }

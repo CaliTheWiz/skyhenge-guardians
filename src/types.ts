@@ -418,6 +418,8 @@ export interface Hoop {
   readonly nx: number;
   readonly nz: number;
   readonly size: number;
+  /** Black glass fills it from stone to stone, and nothing gets through. */
+  shut?: boolean;
 }
 export interface EnergyRing {
   readonly x: number;

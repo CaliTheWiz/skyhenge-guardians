@@ -18,6 +18,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['keeper', 'The Sky Dragon'],
     ['islands', 'The sky islands'],
     ['warden', 'The Void Titan'],
+    ['fall', 'The Void Titan, nearly beaten'],
     ['sand', 'The desert race'],
     ['den', 'The Void Scorpion'],
     ['oasis', 'The freed desert'],
@@ -83,8 +84,22 @@ const after = () => {
         await g.fetch('sandhenge');
         g.go('sandhenge', at === 'oasis' ? { free: true } : { again: true, late: at === 'den' });
       } else {
-        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at };
+        const fall = at === 'fall';
+        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: fall ? 'warden' : at };
         g.start(at !== 'canyon');
+        const w = g.warden,
+          wait = fall && setInterval(() => {
+            if (g.stage !== 'warden') return clearInterval(wait);
+            if (w.phase !== 'anchors') return; // it is still on its way in
+            clearInterval(wait);
+            for (const n of w.nodes) {
+              n.up = n.alive = n.g.visible = n.tether.visible = false;
+              n.shield.hide();
+            }
+            w.shield.hide();
+            w.go('last', g);
+            w.core.hp *= 0.05;
+          }, 200);
       }
     });
 };

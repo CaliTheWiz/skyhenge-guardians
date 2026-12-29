@@ -12,7 +12,7 @@ export const TESTS = {
   home: { s: 400, parts: 3, of: 'home portals vistas seals primer dragonday uprush progress skins crags course dragon rift' },
   fox: { s: 240, sharp: true, of: 'fox rift stray crack wood ninetail foxwood foxfire shard cuts lands' },
   forge: { s: 125, of: 'forge upgrades runes progress' },
-  ending: { s: 65, of: 'heavens' },
+  ending: { s: 65, of: 'dawn home seals portals volcano pickups warden layout heavens' },
   touch: { s: 175, of: 'touch ordnance turntable' },
   spin: { s: 210, sharp: true, of: 'turntable menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },
   pad: { s: 95, of: 'pad menu' },
