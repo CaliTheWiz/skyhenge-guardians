@@ -143,9 +143,12 @@ export class Squall {
       ),
     );
   }
+  /** How far it has let go of the den, 0 to 1. The way out stays shut. */
+  calm = 0;
   reset() {
     this.k = 0;
     this.gap = FAR;
+    this.calm = 0;
     this.said = false;
     this.wall.visible = this.ring.visible = this.door.visible = false;
   }
@@ -184,9 +187,10 @@ export class Squall {
       u.uEnds.value = lerp(lerp(1.35, 2.72, close), 1.5, roof);
       if (on) this.carry(dt, game, c.yaw);
     }
-    this.ring.visible = this.door.visible = shut > 0 && inside;
-    this.ring.material.uniforms.uK.value = shut;
-    this.door.material.uniforms.uK.value = shut;
+    this.ring.visible = shut > 0 && inside && this.calm < 1;
+    this.door.visible = shut > 0 && inside;
+    this.ring.material.uniforms.uK.value = shut * (1 - this.calm);
+    this.door.material.uniforms.uK.value = shut * (1 - 0.6 * this.calm);
     if (shut > 0 && shut < 1 && inside) {
       // it comes in after you
       const e = g.at(g.long);

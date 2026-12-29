@@ -44,6 +44,8 @@ const SHARDS: readonly (readonly [z: number, y: number, size: number])[] = [
 ];
 /** What each can take. */
 const HP = { shard: 25, claw: 48, sting: 90, heart: 150 } as const;
+/** How far from the middle of the den it settles down once it is free. */
+const NOOK = 98;
 /** Seconds into each of its moves: when it strikes, how long it is open after that, and when it is done. */
 const CLAW = { tell: 0.7, hit: 0.92, stay: 3, end: 3.6, reach: 60 },
   STAB = { tell: 1.05, hit: 1.28, stay: 3.9, end: 4.5, reach: 118 },
@@ -130,7 +132,7 @@ export class Scorpion {
   private off = 0;
   /** How long the fight has taken. */
   took = 0;
-  private readonly root = new THREE.Group();
+  readonly root = new THREE.Group();
   private readonly trunk = new THREE.Group();
   /** Its head, and the hind end that the tail grows out of. Both hang on the trunk. */
   private readonly neck = new THREE.Group();
@@ -480,7 +482,7 @@ export class Scorpion {
     this.waveR = -1;
     this.heed = this.heedT = this.shy = 0;
     for (const c of this.coats) c.free.value = 0;
-    this.root.visible = this.plug.visible = false;
+    this.root.visible = this.plug.visible = this.shutting = false;
     this.trunk.rotation.set(0, 0, 0);
     for (const o of this.shards) this.fresh(o.mark, HP.shard);
     for (const o of this.claws) this.fresh(o.mark, HP.claw);
@@ -658,6 +660,7 @@ export class Scorpion {
     else if (this.mode === 'rise') this.rising(dt, game);
     else if (this.mode === 'fight') this.fighting1(dt, game);
     else if (this.mode === 'freeing') this.freeing(dt, game);
+    else if (this.mode === 'freed') this.staying(dt, game);
     else if (this.mode === 'free') this.living(dt, game);
     this.shut(dt);
     this.pose(dt);
@@ -1522,11 +1525,58 @@ export class Scorpion {
       this.audio.slam(p.x, p.z);
       this.dust(p.x, p.z, 44, 80, 34);
       this.fx.shock(p.x, p.y + 2, p.z, 180, 1.2, 2.6, 1.8, 0.7);
-      this.shutting = false;
       game.rig.shake(0.6);
     }
     if (t >= 4.2 && t - dt < 4.2) this.shudder(1);
-    if (t > 7.6) this.turnTo('freed');
+    if (t <= 7.6) return;
+    this.turnTo('freed');
+    // out of the middle, which is wanted for something else, to the side it is nearest to
+    const d = this.g.den,
+      dx = p.x - d.x,
+      dz = p.z - d.z,
+      k = game.skiff.pos,
+      its = Math.atan2(k.x - d.x, k.z - d.z),
+      out = Math.hypot(dx, dz) > 12 ? Math.atan2(dx, dz) : its + 2,
+      by = wrapAngle(out - its),
+      a = Math.abs(by) < 1.1 ? its + 1.1 * (by < 0 ? -1 : 1) : out; // but not on top of the ship
+    this.nook.set(d.x + Math.sin(a) * NOOK, 0, d.z + Math.cos(a) * NOOK);
+    this.g.bulk = (x, y, z) => this.felt(x, y, z);
+  }
+  /** Where in the den it settles down. */
+  private readonly nook = new THREE.Vector3();
+  /** Free, and still in the den: it goes to one side of it and lies down in the light, and looks at whoever is there. */
+  private staying(dt: number, game: GameManager) {
+    const p = this.pos,
+      k = game.skiff,
+      near = k.pos.distanceTo(p) < 130 && k.speed < 80;
+    this.fright(dt);
+    let go = 0,
+      deep = 0;
+    if (this.shy > 0) {
+      deep = 8;
+      this.cower(dt);
+    } else if (this.t < 26 && Math.hypot(this.nook.x - p.x, this.nook.z - p.z) > 9) {
+      const off = this.face(this.nook, 1, dt);
+      go = off < 0.8 ? 1 : 0;
+      this.ease(dt);
+    } else {
+      // whoever is there first, and otherwise the light in the middle
+      const off = this.face(near ? k.pos : _a.set(this.g.den.x, 0, this.g.den.z), 0.7, dt),
+        turn = this.t % 21;
+      this.heed = damp(this.heed, +near, 3, dt);
+      if (near && off < 1.2 && turn < 9) {
+        this.guard(dt, 1.35);
+        this.swing(12 * Math.sin(TIME.value * 2.1), dt, 3);
+      } else if (turn < 14) this.groom(dt);
+      else {
+        deep = 4;
+        this.doze(dt);
+      }
+    }
+    this.depth = damp(this.depth, deep, 2.4, dt);
+    this.lean = damp(this.lean, 0, 3, dt);
+    this.amble(go, dt);
+    p.y = damp(p.y, this.g.den.floor(p.x, p.z), 5, dt);
   }
   /** Shakes itself, and whatever lay on it goes flying. */
   private shudder(k: number) {
@@ -1554,12 +1604,32 @@ export class Scorpion {
     this.depth = under ? DEEP.gone : 0;
     this.root.visible = !under;
     this.plant();
-    this.g.bulk = (x, y, z) => {
-      if (!this.root.visible || this.within(x, y, z, 0.96) >= 1) return false;
-      const k = this.game?.skiff;
-      if (k && k.pos.distanceToSquared(_h.set(x, y, z)) > 200) this.prod = true;
-      return true;
-    };
+    this.g.bulk = (x, y, z) => this.felt(x, y, z);
+  }
+  /** Something is where it is. If that isn't the ship itself, it was shot at. */
+  private felt(x: number, y: number, z: number) {
+    if (!this.root.visible || this.within(x, y, z, 0.96) >= 1) return false;
+    const k = this.game?.skiff;
+    if (k && k.pos.distanceToSquared(_h.set(x, y, z)) > 200) this.prod = true;
+    return true;
+  }
+  private fright(dt: number) {
+    if (this.prod) {
+      this.prod = false;
+      if (this.shy <= 0) {
+        this.audio.stagger();
+        this.give.z[1] -= 26;
+      }
+      this.shy = 3.2;
+    }
+    this.shy -= dt;
+  }
+  private amble(go: number, dt: number) {
+    const p = this.pos;
+    this.pace = damp(this.pace, go * 21, 7, dt);
+    this.slip = damp(this.slip, 0, 6, dt);
+    p.x += Math.sin(this.yaw) * this.pace * dt;
+    p.z += Math.cos(this.yaw) * this.pace * dt;
   }
   /** Whether it is out where it can be seen. */
   get about() {
@@ -1587,15 +1657,7 @@ export class Scorpion {
     this.root.visible = this.fx.eye.distanceToSquared(p) < 900 * 900; // its legs and tail would be drawn from anywhere, even behind the lens
     // who is that? It has a look at whoever stays about, until it has seen enough
     const by = playing && far < 125 && k.speed < 75;
-    if (this.prod) {
-      this.prod = false;
-      if (this.shy <= 0) {
-        this.audio.stagger();
-        this.give.z[1] -= 26;
-      }
-      this.shy = 3.2;
-    }
-    this.shy -= dt;
+    this.fright(dt);
     if (by && this.heedT < 9) this.heedT += dt;
     else if (this.heedT > 0) this.heedT = this.heedT >= 9 && this.heedT < 22 ? this.heedT + dt : 0;
     const look = by && this.heedT > 0.3 && this.heedT < 9 && (d.now !== 'nap' || far < 80);
@@ -1647,11 +1709,8 @@ export class Scorpion {
     this.lean = damp(this.lean, d.now === 'drink' && !look ? 0.07 : 0, 3, dt);
     this.depth = damp(this.depth, deep, deep > 12 ? 0.8 : this.depth > 12 ? 5 : 2.4, dt);
     this.g.mounds[0].set(p.x, p.z, 40, 5 * smooth(8, 18, this.depth) * smooth(40, 24, this.depth));
-    this.pace = damp(this.pace, go * 21, 7, dt);
-    this.slip = damp(this.slip, 0, 6, dt);
     if (!go && !look) this.turn = damp(this.turn, 0, 4, dt);
-    p.x += Math.sin(this.yaw) * this.pace * dt;
-    p.z += Math.cos(this.yaw) * this.pace * dt;
+    this.amble(go, dt);
   }
   /** On to the next place, a few quick steps at a time. How fast. */
   private stroll(dt: number) {
@@ -1863,7 +1922,7 @@ export class Scorpion {
     });
     this.wear(dt);
     const wild = this.mode === 'fight' && (this.move === 'charge' || this.mt < 0.4) ? 1.7 : this.move === 'dazed' ? 0.35 : 1;
-    const own = this.mode === 'free' ? 1 : this.mode === 'freeing' || this.mode === 'freed' ? smooth(3.7, 4.5, this.t) : 0,
+    const own = this.mode === 'free' || this.mode === 'freed' ? 1 : this.mode === 'freeing' ? smooth(3.7, 4.5, this.t) : 0,
       shut = this.mode === 'freeing' ? smooth(0.6, 1.6, this.t) : 0; // they go out, and then somebody else looks out of them
     if (own) this.eyes.color.setRGB(0.35 * own, 2.5 * own, 2.2 * own);
     else this.eyes.color.setRGB(2.2, 1.5, 4).multiplyScalar(wild * (1 - 0.97 * shut));
@@ -1949,7 +2008,7 @@ export class Scorpion {
     } else {
       const k = this.game!.skiff,
         at = this.into(_a.copy(k.pos)),
-        out = this.mode === 'free' ? this.heed : this.mode === 'freeing' ? smooth(4, 4.8, this.t) : this.move === 'dazed' ? 0 : 1,
+        out = this.mode === 'free' || this.mode === 'freed' ? this.heed : this.mode === 'freeing' ? smooth(4, 4.8, this.t) : this.move === 'dazed' ? 0 : 1,
         run = this.move === 'charge' && this.mt > CHARGE.tell ? 1 : 0;
       let up = 0;
       this.feet.forEach((f, i) => (up += f.t < 1 ? (i < 4 ? -1 : 1) : 0)); // its weight goes over the feet that are down
