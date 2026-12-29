@@ -326,9 +326,10 @@ export default async ({ browser, url }) => {
             b.go(move);
             b.mt = mt;
             b.side = 0;
+            const still = k.pos.clone(); // `stand` would carry it round with the scorpion as that turns
             let bare = 0;
             for (let i = 0; b.move === move && b.mt < -0.02 && i < 200; i++) {
-              if (!fly) stand(54, 0.3, 24);
+              if (!fly) (k.pos.copy(still), k.vel.set(0, 0, 0));
               else if (!i) (stand(54, -0.5, 24), (k.yaw = b.yaw - 0.5 + 1.2));
               if (fly) (k.vel.set(Math.cos(b.yaw - 0.2) * 62, 0, -Math.sin(b.yaw - 0.2) * 62), (k.safe = 0));
               else k.safe = 0;
