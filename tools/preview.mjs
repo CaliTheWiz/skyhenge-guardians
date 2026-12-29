@@ -14,6 +14,7 @@ await build({ mode: 'preview', logLevel: 'error', build: { outDir: dir, rolldown
 const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.endsWith(end))), 'utf8'),
   PLACES = [
     ['home', 'Home'],
+    ['burst', "Sandhenge's island: sealed, then it bursts open"],
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
     ['islands', 'The sky islands'],
@@ -79,6 +80,19 @@ const after = () => {
       s.blur();
       if (!g || !at) return;
       if (at === 'home') g.goHome();
+      else if (at === 'burst') {
+        // sealed long enough to look round, as after a win but slower
+        g.goHome();
+        const d = g.home.doors[1],
+          k = g.skiff;
+        k.reset(d.x + d.nx * 105, d.z + d.nz * 105, Math.atan2(d.nx, d.nz));
+        k.pos.y = k.mark.y = d.y + 12;
+        k.yaw = g.inp.yaw = g.rig.yaw = Math.atan2(d.nx, d.nz);
+        g.inp.pitch = g.rig.pitch = -0.08;
+        g.rig.snap = true;
+        d.sheet.open = false;
+        g.home.seals.release(d.seal, 20);
+      }
       else if (at === 'wood') g.go('foxwood', { act: 0 });
       else if (['sand', 'den', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
