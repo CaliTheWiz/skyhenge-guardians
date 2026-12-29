@@ -74,7 +74,6 @@ decision, never who asked for it or what they said, here and in code comments, c
   through the game's own camera. `PICK_FILM=1` makes films.
 - `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
   to show a change moving.
-- `node tests/hulls.mjs` photographs every ship and skin from fixed spots, to compare two versions.
 - `node tests/attacks.mjs` films or photographs every attack made against the player, from the ship or from beside the fight. The
   options are at the top of the file.
 - `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.
@@ -1224,8 +1223,7 @@ materials and the shapes they share.
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
 
 - Where they live: enemy shots are one pool drawn as seven shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
-  ends. The Dragon's fire is `src/serpentfire.ts`, what it does to the lava is `src/surge.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/embers.ts`,
-  beside sparks, smoke and debris. Bolt shapes are
+  ends. The Dragon's fire is `src/serpentfire.ts`, what it does to the lava is `src/surge.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
   `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
   The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
   in `src/salvo.ts`.
@@ -1445,8 +1443,6 @@ which one belongs where you are.
   keeps gold gold under the violet sky of the last fight, where it otherwise turns red, and stops big flat faces from
   flashing like mirrors.
 - What it costs is in the pull request that added it. None of it has been measured on a real phone.
-- The pattern cut into each hull, and the picture that all fire and smoke is torn out of, are in `docs/hulls.md`. The ground, plants, lava and
-  water are in `docs/ground.md`.
 - **Light runs smoothly over a shape, and only its steep edges are cut** (`src/smooth.ts`). Every model used to be lit one triangle at
   a time, so hulls, rocks, trees and clouds showed the flat plates they are made of.
   - `soften` averages the ways triangles face where they meet at less than 52 degrees (`CRISP`). That number lies between a
