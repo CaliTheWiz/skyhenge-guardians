@@ -243,7 +243,7 @@ export class Airs {
     let best = Infinity;
     this.weathers.forEach((w, i) => {
       const high = lens.distanceTo(w.orb.at) - w.orb.R;
-      this.near[i] = smooth(1500, 600, high);
+      this.near[i] = smooth(900, 330, high);
       this.decks[i].update(high, this.near[i]);
       if (high / w.top < best) {
         best = high / w.top;
