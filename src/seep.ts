@@ -47,7 +47,7 @@ const LOOK: Record<number, { fringe: Three; leaves: number; bare: number; shine:
   [STARS]: { fringe: [0.34, 0.5, 1.15], leaves: 0.55, bare: 1, shine: [0.5, 0.75, 1.7] },
   [FROST]: { fringe: [3, 3.4, 4], leaves: 0.7, bare: 1, shine: [0.35, 0.62, 0.9] },
   [MOSS]: { fringe: [0.62, 1.5, 0.3], leaves: 0.35, bare: 0.45, shine: [0.8, 1.5, 0.5] },
-  [STORM]: { fringe: [0.42, 0.4, 0.4], leaves: 0.6, bare: 1, shine: [0.55, 0.52, 0.46] },
+  [STORM]: { fringe: [0.42, 0.4, 0.4], leaves: 0.6, bare: 1, shine: [0.34, 0.34, 0.36] },
   [BARE]: { fringe: [1.25, 0.95, 1.1], leaves: 0.8, bare: 1, shine: [1.2, 0.35, 1.4] },
 };
 type Three = readonly [number, number, number];
@@ -221,10 +221,10 @@ const PAINT = /* glsl */ `
       } else if (kind == 5) {
         // rock that lightning has run through, in the rain
         float rock = patNoise(sw * .8 + bendy(sw)), wet = smoothstep(.44, .62, patNoise(sw * .26 + 60.) * .8 + patNoise(sw * .9 + 9.) * .2), rift = abs(patNoise(sw * .62 + bendy(sw) * 1.4) - .5);
-        soil = mix(vec3(.020, .019, .020), vec3(.115, .108, .105), rock * .7 + small * .3) * (1. - .7 * smoothstep(.05, .0, rift));
+        soil = mix(vec3(.020, .019, .020), vec3(.085, .088, .10), rock * .7 + small * .3) * (1. - .7 * smoothstep(.05, .0, rift));
         vec2 cell = floor(sw * 1.1), at = fract(sw * 1.1) - .5;
         float age = fract(t * 1.4 + patHash(cell)), drop = smoothstep(.05, .0, abs(length(at) - age * .45)) * (1. - age) * near;
-        soil = mix(soil, vec3(.030, .029, .034) + vec3(.62, .58, .52) * drop + vec3(.21, .19, .17) * smoothstep(.35, .9, patNoise(sw * .7 + vec2(t * .25, bend))), wet);
+        soil = mix(soil, vec3(.018, .021, .030) + vec3(.62, .58, .52) * drop + vec3(.10, .115, .15) * smoothstep(.35, .9, patNoise(sw * .7 + vec2(t * .25, bend))), wet);
         lean = (vec3(patNoise(sw * .8 + bendy(sw) + vec2(.3, 0.)), 0., patNoise(sw * .8 + bendy(sw) + vec2(0., .3))) - vec3(1., 0., 1.) * rock) * 1.8 * (1. - wet) * near;
         // it has left forked burns out from the ring, which light up with every flash
         float way = atan(sd.y, sd.x) * 14. / 6.28318 + 1.5 * patNoise(sw * .5) + .8 * patNoise(sw * 1.3), fork = abs(fract(way) - .5);
