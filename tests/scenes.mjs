@@ -28,6 +28,7 @@ const SCENES = {
   flank: { run: 'islands', eye: [128, -6, 60], look: [70, 2, 10], fov: 62 },
   grass: { run: 'islands', ground: [12, 50, 1.6], look: [0, 4, 10], fov: 62 },
   trees: { run: 'islands', ground: [0, 52, 3], look: [-40, 6, 14], fov: 58 },
+  lavaFall: { run: "islands", eye: [96, 2, 78], look: [62, -14, 34], fov: 50 },
   isles: { run: 'islands', eye: [60, 90, 120], look: [140, 60, -40], fov: 62 },
   under: { run: 'islands', eye: [90, 30, -120], look: [130, 66, -190], fov: 62 },
   clouds: { run: 'islands', eye: [220, 4, 220], look: [420, -30, 330], fov: 62 },

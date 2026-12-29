@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / lava.ts
    The lava: plates of black crust, rucked up like cloth where they were pushed, drifting on what is molten. Cracks between them glow, wide
    and yellow where the lava runs open and thin and red where it has nearly set. The plates are painted once, while the game
-   loads; the shader only looks them up, at two sizes that drift apart. */
+   loads; the shader only looks them up, at two sizes that drift apart. It is thick stuff and moves like it: a hand's width a second out on the lakes. */
 import * as THREE from 'three';
 import { crust } from './grain';
 import { GL_NOISE, TIME } from './textures';
@@ -12,10 +12,10 @@ export const CRUST = { get value() { return crust(); } };
 export const GL_LAVA = /* glsl */ `
   uniform sampler2D uCrust;
   vec3 lavaAt(vec2 w, float loose, float ecl){
-    float t = uTime, broad = vn(w * .0105 + vec2(t * .010, -t * .007)) * .62 + vn(w * .031 - t * .012) * .38;
-    vec2 bend = vec2(vn(w * .024 + t * .03), vn(w * .024 + 9. - t * .026)) * 11., run = vec2(.34, -.52) * t;
+    float t = uTime, broad = vn(w * .0105 + vec2(t * .004, -t * .003)) * .62 + vn(w * .031 - t * .005) * .38;
+    vec2 bend = vec2(vn(w * .024 + t * .011), vn(w * .024 + 9. - t * .009)) * 11., run = vec2(.12, -.19) * t;
     vec4 a = texture2D(uCrust, (w + run + bend) / 74.), b = texture2D(uCrust, (w.yx - run * .8 + bend.yx * 1.3) / 27. + .4);
-    float open = smoothstep(.50, .84, broad + loose), gap = mix(.042, .50, open * open), rim = a.r + (b.b - .5) * .10;
+    float open = smoothstep(.50, .84, broad + loose), gap = mix(.042, .44, open * open), rim = a.r + (b.b - .5) * .10;
     float heat = smoothstep(gap * 1.7, gap * .2, rim);
     heat = max(heat, smoothstep(mix(.05, .26, open), 0., b.r) * (.22 + .6 * open) * smoothstep(-.35, .0, loose));
     // the skin on the crust: ropes of it, catching the light of what is beside them

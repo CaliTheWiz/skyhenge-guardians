@@ -239,13 +239,13 @@ const wellMaterial = (wake: { value: number }) =>
         vec3 c;
         float al=1.;
         if(vIn.z<.01){ // running, in the same streaks as the flow below it
-          float hot=smoothstep(.30,.62,vn(vec2(vIn.y*1.0+4.,vIn.x*.35-uTime*1.6))*.6+vn(vec2(vIn.y*2.3,vIn.x*.6-uTime*2.4))*.4);
-          c=mix(vec3(.75,.10,.02),vec3(3.6,1.35,.22),hot);
+          float hot=smoothstep(.30,.62,vn(vec2(vIn.y*1.0+4.,vIn.x*.5-uTime*.5+vIn.y*vIn.y*.25))*.6+vn(vec2(vIn.y*2.3,vIn.x*.9-uTime*.9+vIn.y*vIn.y*.4))*.4);
+          c=mix(vec3(.55,.06,.012),vec3(2.9,.95,.13),hot);
           al=smoothstep(0.,.7,vIn.w);
         }else{
           float k=clamp(length(vIn.xy)/vIn.z,0.,1.);
           c=lavaAt(vIn.xy*5.+vIn.w*90.,mix(.17,.02,smoothstep(.5,1.,k)),fogColor.r);
-          c+=vec3(1.7,.66,.10)*(.6+.4*sin(uTime*2.1+vIn.w*20.))*smoothstep(.6,0.,k);
+          c+=vec3(1.7,.66,.10)*(.7+.3*sin(uTime*.8+vIn.w*20.))*smoothstep(.6,0.,k);
         }
         gl_FragColor=vec4(c*mix(.4,1.,uWake),al);
     `,
