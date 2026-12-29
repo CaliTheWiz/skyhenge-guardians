@@ -5,9 +5,16 @@ means any harm.
 
 - **It is for looking round, not for doing next.** There is no clock, no goal and no message saying that it is free: the storm blowing off shows it.
   Nothing says what the ring or a well is for either. Working that out is what there is to do here, so each has to show it by how it looks.
-- **You see it happen.** After the scorpion the picture goes to the dry hollow before the line, the storm lets go, and green runs outward from the
-  middle of the oasis (`bloom`, `reach` in `src/oasis.ts`). The ship is held still for that: anything else moving in the picture pulls the eye off it.
-  `bloom` begins the desert again, so it has to keep the race's place and time for the results.
+- **You go there yourself** (`src/wayout.ts`). Once the scorpion is free nothing takes the ship out of anybody's hands: no other picture, no results screen, no loading. The den's roof
+  breaks open round the middle, the sun comes in, stones rise out of the sand and close to a ring, and in it stands a mirage of the oasis. It is the brightest thing in there, and nothing says what it is for.
+  Whoever wants to stay with the scorpion can, for good: it goes to one side of the den and lies down in the light (`staying`). The storm that shut the den in lets go of it, but the way back up stays shut, as there is
+  only the storm at the end of it.
+  - The ring turns to whoever is there, so that it can be flown through from any side. It takes only a ship that has been away from it since it opened.
+  - The mirage is a real picture of the green oasis (`imagine` in `src/sand.ts`), taken once on the way in through the portal at home, while nothing of the desert is on the screen. That also has everything there drawn once,
+    so that coming out does not stall. It is looked at as through a window: from the side one sees another part of it.
+  - The time and what was won are up for a few seconds over the view, as after the Titan (`cleared` in `src/main.ts`), and the time goes on the device's board under the name used last.
+- **You see it happen.** Behind the mirage the hollow is still dry. As the light goes the storm lets go, and green runs outward from the
+  middle of the oasis (`through`, `reach` in `src/oasis.ts`), until it is what the mirage showed. The ship comes out over the crest, flying on as it was, with all of that in front of it.
 - **The oasis is large, and made of small things** (`src/oasis.ts`, `src/pools.ts`). One wide sheet of water reads as a sea, and a fountain on bare sand comes
   from nowhere. So the water has a place it comes from: springs high in a sandstone cliff on one side and in steps of white stone on the other. It falls from
   ledge to ledge, each with its pool, into a lake that winds round a flat rock in the middle and is nowhere wide.
@@ -38,6 +45,5 @@ means any harm.
     never hurts anybody, nothing on it can be aimed at, and it isn't waiting for the player: there is nothing to do with it but watch.
   - Small desert flowers have grown where the crystals stood on its back.
   - After the win it comes up out of the sand as the green reaches it (`settle`, `up`).
-- It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, `outro` is the picture between the win and the summary,
-  and `stay` in `account` is the button that takes you on from there.
+- It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
 - `npm test -- wells` opens every one of them, flies low over sand and water, and scares the birds.

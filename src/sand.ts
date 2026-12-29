@@ -317,6 +317,7 @@ export class Sandhenge implements Land {
     game.earn(3000);
     game.pay(PAY.scorpion, this.fallen);
     game.score += Math.round(game.skiff.hull * 10);
+    game.skiff.hull = game.skiff.st.hull;
     game.cleared('sandhenge', this.clock);
   }
   /** An old well out there is open, for good, and `all` if there are no more. */
@@ -427,7 +428,7 @@ export class Sandhenge implements Land {
       gl = game.renderer,
       cam = new THREE.PerspectiveCamera(68, 1, 0.5, 6000),
       size = game.touch.on ? 384 : 512,
-      rt = (this.mirage = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
+      rt = (this.mirage = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: game.composer.renderTarget2.samples, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
     this.begin(game.skiff, false, false, true);
     const { at, yaw } = this.lookout(cam.position);
     cam.position.x -= Math.sin(yaw) * 60;

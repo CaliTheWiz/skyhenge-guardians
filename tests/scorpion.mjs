@@ -399,9 +399,9 @@ export default async ({ browser, url }) => {
         s.strike(b.heart.mark, 999, game);
         go(60 * 4);
         out.won = [s.state, document.getElementById('boss').classList.contains('on'), s.sign()];
-        go(60 * 6);
-        out.door = s.gorge.den.shut;
-        game.again();
+        go(60 * 12);
+        out.way = s.way.open;
+        game.goSand(true);
         out.race = [s.state, Math.round(s.gorge.s), s.hold.left, b.mode];
         game.toTitle();
         out.gone = [s.on, b.marks.some(m => m.alive), document.body.classList.contains('fight')];
@@ -417,8 +417,8 @@ export default async ({ browser, url }) => {
       check(fight.rocks >= 8, `the roof comes down when it does (${fight.rocks} rocks)`);
       check(fight.out[0] && fight.out[1] === 'PLAYING' && !fight.back[0] && fight.back[1] === 1 && fight.back[2] && fight.back[3] === 'fight' && fight.back[4], `being knocked out costs a moment and nothing that was won ${JSON.stringify([fight.out, fight.back])}`);
       check(fight.over[0] === 'chase' && fight.over[1] === 5 && fight.over[2], `starting over goes back to the chase ${fight.over}`);
-      check(fight.won[0] === 'won' && !fight.won[1] && fight.door === 0, `it can be beaten, and the way out opens ${fight.won}`);
-      check(fight.race[0] === 'grid' && fight.race[1] === 34 && fight.race[2] === 3 && fight.race[3] === 'gone', `after that, starting over is a new race ${fight.race}`);
+      check(fight.won[0] === 'won' && !fight.won[1] && fight.way, `it can be beaten, and the way out opens ${fight.won}`);
+      check(fight.race[0] === 'grid' && fight.race[1] === 34 && fight.race[2] === 3 && fight.race[3] === 'gone', `and after that there can be a new race ${fight.race}`);
       check(!fight.gone[0] && !fight.gone[1] && !fight.gone[2], 'nothing of it is left behind');
       const told = await page.evaluate(() => said.filter(t => !/^Back in the fight/.test(t)));
       check(!told.length, `and no message says how to win ${told}`);

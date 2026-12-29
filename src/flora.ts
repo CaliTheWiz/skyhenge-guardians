@@ -147,22 +147,24 @@ export function datePalm(q: Random): [wood: THREE.BufferGeometry, leaf: THREE.Bu
     c = new THREE.Color(),
     top = PALM,
     bark = [new THREE.Color(0x8a6340), new THREE.Color(0x5b3d24)],
-    n = 7,
+    n = 6,
+    rows = 10,
+    step = 13 / rows,
     ring = (y: number, wide: number) => Array.from({ length: n }, (_, j) => V(top.x * (y / 12) ** 2 + Math.cos((j / n) * TAU) * wide, y, top.z * (y / 12) ** 2 + Math.sin((j / n) * TAU) * wide));
   wood.crisp = 40;
   // a trunk of cut leaf bases, each ring flaring out over the one below it
-  for (let i = 0; i < 13; i++) {
-    const y = -0.6 + i,
-      wide = 0.62 - i * 0.022 + (i ? 0 : 0.2),
-      [a, b] = [ring(y, wide * 0.8), ring(y + 1.04, wide * 1.12)];
+  for (let i = 0; i < rows; i++) {
+    const y = -0.6 + i * step,
+      wide = 0.62 - i * step * 0.022 + (i ? 0 : 0.2),
+      [a, b] = [ring(y, wide * 0.8), ring(y + step * 1.04, wide * 1.12)];
     for (let j = 0; j < n; j++) {
       const k = (j + 1) % n;
       wood.tri(a[j], b[j], a[k], bark[(i + j) % 2]);
       wood.tri(a[k], b[j], b[k], bark[(i + j) % 2]);
-      wood.tri(b[j], V(top.x * ((y + 1) / 12) ** 2, y + 1, top.z * ((y + 1) / 12) ** 2), b[k], bark[1]);
+      if (j > 1) wood.tri(b[j], b[j - 1], b[0], bark[1]);
     }
   }
-  for (let i = 0; i < 9; i++) wood.add(new THREE.IcosahedronGeometry(0.3, 0), M(top.x + Math.cos(i * 2.4) * 0.85, top.y - 0.9 - (i % 3) * 0.4, top.z + Math.sin(i * 2.4) * 0.85), 0xa8641e, { jitter: 0.2 });
+  for (let i = 0; i < 9; i++) wood.add(new THREE.OctahedronGeometry(0.34, 0), M(top.x + Math.cos(i * 2.4) * 0.85, top.y - 0.9 - (i % 3) * 0.4, top.z + Math.sin(i * 2.4) * 0.85), 0xa8641e, { jitter: 0.2 });
   /** A frond: a rib that arches over, with narrow leaflets down both sides of it that hang as it droops. */
   const frond = (a: number, long: number, up: number, drop: number, dry: boolean) => {
     const dir = V(Math.cos(a), 0, Math.sin(a)),

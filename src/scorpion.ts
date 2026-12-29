@@ -419,6 +419,10 @@ export class Scorpion {
     this.plug.visible = false;
 
     this.root.add(this.trunk, this.thighs, this.shins, this.tail, this.barb);
+    // it is big, and often close: drawn first, it spares the rock behind it from being worked out for nothing
+    this.root.traverse(o => {
+      if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = -1;
+    });
     this.root.visible = false;
     g.root.add(this.root, this.plug);
     this.marks = [...this.shards.map(o => o.mark), ...this.claws.map(o => o.mark), this.bulb.mark, this.heart.mark];

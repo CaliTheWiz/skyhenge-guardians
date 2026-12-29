@@ -9,8 +9,8 @@
 - **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made
   in the passage behind the portal (see [Adding a world](worlds.md)). Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
   in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you come back out of the portal and are told.
-- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard, runes
-  and an end screen (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Starting over from the scorpion counts as a continued run, which wins but sets no time.
+- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard and runes
+  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, which wins but sets no time.
   It keeps no place, and leaves a run waiting in Skyhenge as it is.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
   and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
@@ -94,13 +94,11 @@
   In the thrust the tail is drawn tight (`taut`): the sway of the body reaches its tip as well, and carried it up to 10 m off its mark.
 - **The storm behind the chase** (`src/squall.ts`) starts far back and is close by the time the den is near, its two ends reaching forward past the ship. It pushes
   a slow ship on and never hurts: it is there so that there is one way to go. In the den it packs the doorway and goes round the foot of the walls.
-- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock and the storm shut the way in as the fight begins and
-  both are gone when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
+- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock and the storm shut the way in as the fight begins. When it is won the storm goes, and the way on is another one ([The free desert](free-desert.md)). Its floor, side and roof are plain functions, and `round` holds a ship in it.
 - **It is set free, not killed.** The void has grown over the scorpion as black glass, and that is what breaks (`Coat`, `coat` in `src/scorpion.ts`). A claw that
   loses its crystal burns back to honey-coloured stone and turquoise light, and has no more part in the fight: it hangs and is dragged along
   (`hang`). Then the sting, and with the heart all the rest (`freeing`). So how far the fight has come can be read off it, as on the Dragon. It lies
-  still for a moment, and then other eyes open. The picture stays in the den until it has stood up (`regard`, `LET` in `src/sand.ts`), or nobody
-  would know that it lived. What it does after that is in [free-desert.md](free-desert.md).
+  still for a moment, and then other eyes open. The win is only counted once it lies still, and nothing takes the view off it, so that it is seen to live. What it does after that is in [free-desert.md](free-desert.md).
 - **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
   side of the den. So circling it does nothing, and dodging is what wins. It is won back in order, claws, stinger, heart, and what it does changes
   with each. All that can be hurt lights up pink, and only while it can.
