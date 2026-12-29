@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { TAU, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
 import { GILDED, patinaMaterial } from './patina';
-import { GL_NOISE, TIME } from './textures';
+import { BLOW, GL_NOISE, GL_SKY, GL_STORM, STORM, TIME } from './textures';
 import { carving } from './titan';
 import { M, PropBatch, box, cyl } from './world';
 import type { Prop, VFXPool } from './world';
@@ -60,13 +60,14 @@ export class Hoops {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
-        uniforms: { uTime: TIME },
-        vertexShader: 'attribute vec2 aK; varying vec2 vP, vK; void main(){ vP = position.xy / ' + R.toFixed(1) + '; vK = aK; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
-        fragmentShader: `varying vec2 vP, vK; uniform float uTime; ${GL_NOISE}
+        uniforms: { uTime: TIME, uStorm: STORM, uBlow: BLOW },
+        vertexShader: 'attribute vec2 aK; varying vec2 vP, vK; varying vec3 vW; void main(){ vec4 at = modelMatrix * instanceMatrix * vec4(position, 1.); vW = at.xyz - cameraPosition; vP = position.xy / ' + R.toFixed(1) + '; vK = aK; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
+        fragmentShader: `varying vec2 vP, vK; varying vec3 vW; uniform float uTime; ${GL_SKY} ${GL_STORM} ${GL_NOISE}
           float vw(vec2 p){ return mix(vn(p), vn(p - vec2(24., 0.)), smoothstep(20., 24., p.x)); } // the two ends of the turn meet
           void main(){ float r = length(vP), a = atan(vP.y, vP.x) / 6.28318; a = a - uTime * .35 - r * .55; // wound in towards the middle
           float n = vw(vec2(fract(a) * 24., r * 5. - uTime * 1.6 + vK.y * 9.)), rim = smoothstep(.38, .93, r);
-          gl_FragColor = vec4(mix(vec3(1.5, .72, .2), vec3(2.6, 1.8, .8), n * rim) * rim * rim * (.12 + n) * vK.x, 1.); }`,
+          gl_FragColor = vec4(mix(vec3(1.5, .72, .2), vec3(2.6, 1.8, .8), n * rim) * rim * rim * (.12 + n) * vK.x, 1.);
+          if (uStorm.w + uBlow.z > .001) gl_FragColor.rgb *= stormAt(normalize(vW), length(vW), uTime).a; }`,
       }),
       max,
       { data: { aK: 2 }, order: 2, still: true },

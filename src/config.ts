@@ -202,12 +202,21 @@ export type Setting = (typeof SETTINGS)[number];
 /** Mouse look. */
 export const LOOK = {
   sens: 0.0021, // radians per pixel at look speed 1
-  up: 1.42, // steepest climb and dive, in radians
-  down: -1.42,
+  up: 1.57, // as far as anything but the player may tip the view, in radians: the player can go on over the top
+  down: -1.57,
   jump: 240, // ignores the wild first reading some browsers send after capturing the mouse
   edge: 0.62, // without a captured mouse, the view keeps turning once the cursor is this far out...
   edgeTurn: 2.4, // ...at up to this many radians a second
   start: -0.03,
+};
+
+/** Flying past straight up and straight down: see loop.ts. */
+export const LOOP = {
+  steep: [1.2, 1.42], // between these, in radians, sideways stops spinning the view on the spot and turns it to that side
+  rest: 0.3, // seconds without turning up or down before a ship left upside down rolls the right way up
+  still: 0.12, // turning slower than this counts as not turning, in radians a second
+  near: 1.3, // tipped less than this it comes level at once, whatever the player does
+  roll: 4.5, // how quickly it rolls, per second. Much quicker and the world whips round
 };
 
 export const STEP = 1 / 120; // fixed physics slice, in seconds

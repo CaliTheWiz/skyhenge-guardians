@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { FIRST, GATE, LAST, START } from './gorge';
+import { FIRST, GATE, LAST, START, THICK } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, voidMaterial } from './titan';
@@ -77,8 +77,8 @@ export class Raider {
   slamDir = 1;
   slamRest = 0;
   dropRest = 0;
-  /** A gust has hold of it: how fast it goes sideways. */
-  shove = 0;
+  /** How deep in a gust's storm it is, 0 to 1. That slows it as it does the ship. */
+  sand = 0;
   /** How far it would be by its plan, and how long it is still getting over a spin. */
   due = 0;
   sore = 0;
@@ -335,7 +335,7 @@ export class Raiders {
       r.hp = RAIDER.hp;
       r.left = RAIDER.lives;
       r.spinT = r.slamT = -1;
-      r.done = r.lean = r.hit = r.away = r.shove = r.sore = 0;
+      r.done = r.lean = r.hit = r.away = r.sand = r.sore = 0;
       r.due = r.s;
       r.wrecked = false;
       r.slamRest = i < 3 ? 12.5 + i * 1.5 : 1e9; // he has enough to do as it is
@@ -447,8 +447,8 @@ export class Raiders {
     } else {
       // the nearest one that is ready to comes alongside, but it never waits for you or hurries after you
       const first = !this.bold && r.slamRest <= 0 && !g.aside && Math.abs(gap) < 45 && !this.list.some(q => !q.wrecked && q.spinT < 0 && q.slamRest <= 0 && Math.abs(q.s - g.s) < Math.abs(gap)),
-        want = pace(r) + clamp((r.due - r.s) * 0.05, -3, RAIDER.press);
-      r.v = damp(r.v, want, r.sore > 0 ? RAIDER.wind : 2.2, dt);
+        want = (pace(r) + clamp((r.due - r.s) * 0.05, -3, RAIDER.press)) * (1 - THICK * r.sand);
+      r.v = damp(r.v, want, r.sore > 0 ? RAIDER.wind : r.sand ? 6 : 2.2, dt);
       r.sore -= dt;
       g.guide(r.s + r.v * 0.35, r.i, _g);
       if (r.i === 3) {
@@ -521,12 +521,7 @@ export class Raiders {
         }
       }
     }
-    if (racing && !(r.i === 3 && this.stall > 0)) r.due += pace(r, r.due) * dt;
-    if (r.shove) {
-      const w = g.wide(c, r.b) - 3.4;
-      r.a = clamp(r.a + r.shove * dt, -w, w);
-      r.shove = damp(r.shove, 0, 2.4, dt);
-    }
+    if (racing && !(r.i === 3 && this.stall > 0)) r.due += pace(r, r.due) * (1 - THICK * r.sand) * dt;
     r.s = Math.min(r.s + r.v * dt, LAST - 40 - r.i * 9);
     // through the gate, and up into the storm: what is out there is not theirs to fight
     if (r.s > GATE + 60) r.away += dt * 1.1;

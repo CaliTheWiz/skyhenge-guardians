@@ -160,6 +160,9 @@ export interface FlightInput {
   /** Where the camera looks, in radians. Positive pitch is up. */
   yaw: number;
   pitch: number;
+  /** How far past the top of a loop it is rolled over, and what of `yaw` was no turn: see loop.ts. */
+  over: number;
+  slip: number;
   boost: boolean;
   fire: boolean;
   /** Strafing came from a stick, so small values are deliberate. */

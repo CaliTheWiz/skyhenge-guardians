@@ -1,41 +1,48 @@
 /* npm test                       runs everything
    npm test -- layout touch       runs only those
-   npm test -- group 3            runs the third of the groups below, which GitHub runs side by side
-   npm run pilots                 flies full runs with every ship (slow); see play.mjs for its options */
-import { build, checked, openBrowser, serve } from './lib.mjs';
+   npm test -- changed            runs what the files you changed since main need: see picks.mjs
+   npm run pilots                 flies full runs with every ship (slow); see play.mjs for its options
 
-/** Every test, in groups that take about as long as each other. A new one goes into the quickest: the times are printed after each.
-    `layout:2/6` is the second sixth of the sizes in `layout`, which take forty minutes together on GitHub. */
-const GROUPS = [
-    ['home'],
-    ['saves'],
-    ['layout:1/6', 'cover'],
-    ['layout:2/6'],
-    ['layout:3/6'],
-    ['layout:4/6'],
-    ['layout:5/6'],
-    ['layout:6/6'],
-    ['touch', 'water', 'edges'],
-    ['lava', 'clouds', 'freed'],
-    ['flight', 'star'],
-    ['plane', 'pad'],
-    ['vents', 'spin', 'race'],
-    ['sand', 'forge', 'wells'],
-    ['tunnel', 'smoke'],
-    ['play', 'scorpion', 'worlds'],
-    ['fox', 'effects', 'ending'],
-    ['rings', 'placing', 'sounds', 'nose'],
-    ['passage', 'ghost', 'graphics', 'offline', 'bombs', 'pausing', 'music'],
-  ],
-  ALL = [...new Set(GROUPS.flat().map(n => n.split(':')[0]))],
-  asked = process.argv.slice(2);
-if (asked[0] === 'groups') {
-  console.log(JSON.stringify(GROUPS.map((_, i) => i + 1))); // for .github/workflows/test.yml
+   Most tests draw the game small and rough, because drawing is what takes the time. SHARP=1 draws it in full, for pictures worth looking at.
+   For .github/workflows: `groups` prints the tests dealt out over machines, all of them or with `groups changed` only what a change needs, and `key`
+   prints a name for exactly these files, notes left out, so that what has passed once isn't tested again. */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { ROOT, build, checked, openBrowser, serve } from './lib.mjs';
+import { NONE, TESTS, deal, orphans, pick } from './picks.mjs';
+
+const ALL = Object.keys(TESTS),
+  asked = process.argv.slice(2),
+  git = (...a) => {
+    const r = spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`);
+    return r.stdout.split('\n').filter(Boolean);
+  },
+  /** Every file that differs from where this branch left main, whether it is committed or not. */
+  changed = () => {
+    const from = git('merge-base', process.env.BASE ?? 'origin/main', 'HEAD')[0];
+    return [...new Set([...git('diff', '--name-only', '--no-renames', from), ...git('ls-files', '--others', '--exclude-standard')])];
+  };
+
+const lost = orphans(fs.readdirSync(path.join(ROOT, 'src')));
+if (lost.length) throw new Error(`No test in tests/picks.mjs is about ${lost.map(f => `src/${f}.ts`).join(', ')}. Add each to the \`of\` of the tests that would notice if it broke.`);
+
+if (asked[0] === 'key') {
+  const files = git('ls-tree', '-r', 'HEAD').filter(l => !NONE.test(l.split('\t')[1]));
+  console.log(crypto.createHash('sha1').update(files.join('\n')).digest('hex'));
   process.exit();
 }
-const names = asked[0] === 'group' ? (GROUPS[asked[1] - 1] ?? []) : asked.length ? asked : ALL;
-if (!names.length) throw new Error(`There are ${GROUPS.length} groups`);
-for (const n of names) if (!ALL.includes(n.split(':')[0])) throw new Error(`No test called ${n}. Choose from: ${ALL.join(', ')}`);
+if (asked[0] === 'groups') {
+  const need = asked[1] === 'changed' ? pick(changed()) : ALL;
+  console.log(`list=${JSON.stringify(deal(need))}\nall=${need.length === ALL.length}`); // as steps of a workflow hand things on
+  process.exit();
+}
+const names = asked[0] === 'changed' ? pick(changed()) : asked.length ? asked : ALL;
+for (const n of names) if (!TESTS[n.split(':')[0]]) throw new Error(`No test called ${n}. Choose from: ${ALL.join(', ')}`);
+if (asked[0] === 'changed') console.log(names.length ? `These changes need: ${names.join(' ')}` : 'These changes need no test.');
+if (!names.length) process.exit();
 console.log('building');
 build();
 const browser = await openBrowser(),
@@ -43,6 +50,8 @@ const browser = await openBrowser(),
 for (const name of names) {
   const [n, share] = name.split(':');
   process.env.SHARE = share ?? '1/1';
+  if (TESTS[n].sharp || process.env.SHARP) delete process.env.ROUGH;
+  else process.env.ROUGH = '1';
   console.log(name);
   const from = Date.now(),
     before = checked.count;

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { TAU, clamp, fbm, hash2, seeded, smooth } from './config';
 import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
-import { GL_NOISE, GL_SKY, GUST, TIME } from './textures';
+import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
 import { grain } from './grain';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
@@ -675,7 +675,7 @@ export class Wastes {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uTime: TIME, uPuff: { value: grain('puff') } },
+        uniforms: { uTime: TIME, uPuff: { value: grain('puff') }, uStorm: STORM, uBlow: BLOW },
         vertexShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime;
           void main(){
             vU = uv; vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), ph = at.x * .013 + at.z * .017, h = max(0., position.y);
@@ -685,7 +685,7 @@ export class Wastes {
             vR = abs(dot(vN, vV)) / max(vD, 1e-3);
             gl_Position = projectionMatrix * viewMatrix * w;
           }`,
-        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; uniform sampler2D uPuff; ${GL_SKY}
+        fragmentShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime; uniform sampler2D uPuff; ${GL_SKY} ${GL_STORM}
           void main(){
             float kind = floor(vU.y * .5 + .001), t = vU.y - kind * 2., spin = uTime * (kind > .5 ? .62 : .42) + vS;
             // sand drawn out into long threads that wind up it, heaped into thicker rolls. The picture tiles, so it meets itself where the two sides join
@@ -699,6 +699,7 @@ export class Wastes {
             float sun = dot(side, SUN_DIR) * .5 + .5;
             vec3 c = mix(vec3(.15, .078, .042), vec3(.92, .56, .27), clamp(sun * .85 + (d - .5) * 1.5 - .24, 0., 1.));
             float haze = 1. - exp(-vD * vD * 1.9e-6);
+            if (uStorm.w + uBlow.z > .001) a *= stormAt(dir, vD, uTime).a;
             gl_FragColor = vec4(mix(c, sandBase(dir), haze * .8), a * (1. - .35 * haze));
           }`,
       }),

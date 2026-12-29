@@ -53,7 +53,9 @@ const fly = async (page, hands, how) => {
 };
 
 export default async ({ browser, url }) => {
-  for (const hands of HANDS) {
+  // `play:1/3` is the first of three machines, each with a set of controls of its own
+  const [share, shares] = process.env.SHARE.split('/').map(Number);
+  for (const hands of HANDS.filter((_, i) => i % shares === share - 1)) {
     const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, phone: hands !== 'keys', seed: SEED });
     await page.addScriptTag({ path: path.join(ROOT, 'tests/pilot.js') });
     await page.evaluate(on => game.touch.setMode(on, false), hands !== 'keys');
@@ -79,6 +81,7 @@ export default async ({ browser, url }) => {
     await run(page, 1);
     await shot(page, `play-over-${hands}`);
     if (hands === HANDS[0]) {
+      const { page, context } = await openGame(browser, url, { w: 480, h: 270, phone: hands !== 'keys', sharp: true });
       const stats = () =>
           page.evaluate(() => {
             game.toTitle();
@@ -102,6 +105,7 @@ export default async ({ browser, url }) => {
       await again(20);
       const last = await stats();
       check(first === last, `20 restarts leave nothing behind: ${first === last ? last : `${first} became ${last}`}`);
+      await context.close();
     }
     check(!errors.length, `${hands}: no errors ${errors.join(' | ')}`);
     await context.close();

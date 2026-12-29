@@ -1,0 +1,91 @@
+name: Go live
+
+on: # tests everything that is about to go live, all of it together, and then puts it on main
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'The commit of the branch `next` to put live: the one that was tried out'
+        default: ''
+      pr:
+        description: 'Or the number of one pull request, to put it live alone'
+        default: ''
+      go:
+        description: 'Put it live once it has passed. Without this it is only tested, so that going live later takes a minute'
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: read
+  statuses: write
+
+concurrency: # the same thing twice waits for itself, and has passed by then. Different things don't hold each other up: only the first to get to main goes live
+  group: golive-${{ inputs.pr || inputs.commit }}
+  cancel-in-progress: false
+
+jobs:
+  what:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.what.outputs.sha }}
+      passed: ${{ steps.what.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          PR: ${{ inputs.pr }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [ -n "$PR" ]; then
+            node tools/next.mjs "$PR"
+          else
+            [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::Give the whole name of a commit of next, or the number of a pull request'; exit 1; }
+            git merge-base --is-ancestor "$COMMIT" origin/next || { echo '::error::next has been put together anew since. Try the new one out first'; exit 1; }
+            git checkout --quiet "$COMMIT"
+          fi
+          git merge-base --is-ancestor origin/main HEAD || { echo '::error::main has moved on since. Try the new next out first'; exit 1; }
+          git push --force origin "HEAD:refs/heads/going-live-$GITHUB_RUN_ID" # somewhere for the tests to find it
+          key=$(node tests/run.mjs key)
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$key" \
+            --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][0] // empty') || run=
+          echo "${run:+These files passed in run $run}"
+          echo "passed=${run:+true}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git log --first-parent --format='- %s' origin/main..HEAD | tee -a "$GITHUB_STEP_SUMMARY"
+  test:
+    needs: what
+    if: ${{ needs.what.outputs.passed != 'true' }}
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ needs.what.outputs.sha }}
+  live:
+    needs: [what, test]
+    if: ${{ !cancelled() && inputs.go && needs.what.result == 'success' && (needs.test.result == 'success' || needs.what.outputs.passed == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.what.outputs.sha }}
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: | # not forced: if main has moved on in the meantime, what was tested is no longer what would go live
+          git push origin HEAD:refs/heads/main || { echo '::error::main has moved on in the meantime. Start again from what it is now'; exit 1; }
+          # a push made with this token starts nothing by itself
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
+          gh workflow run next.yml --repo "$GITHUB_REPOSITORY" --ref main
+  tidy:
+    needs: [what, test, live]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/going-live-$GITHUB_RUN_ID" || true

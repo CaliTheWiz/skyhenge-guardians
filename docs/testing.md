@@ -14,7 +14,7 @@
 | `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
 | `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
 | `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
-| `race` | Only first place goes on from the desert race and the ship can be lost in it, both back to the start line; the hull, points, time and place are on a phone's screen; the raiders fly their own race whatever you do, lose a lot when shot down, and are matched to your last race; a ship that flies ahead isn't bobbed up and down, pushed or turned; one gust at the ends of the desert, and giant ones that can be seen coming |
+| `race` | Only first place goes on from the desert race and the ship can be lost in it, both back to the start line; the hull, points, time and place are on a phone's screen; the raiders fly their own race whatever you do, lose a lot when shot down, and are matched to your last race; a ship that flies ahead isn't bobbed up and down, pushed or turned; one gust at the ends of the desert; giant ones that can be seen coming, and that slow the ship and the raiders for a moment; no column in the first shortcut that holds a ship, and nothing standing in a sun ring |
 | `sand` | The desert race can be flown from the start to the gate with one thumb, keys and a controller, every ship fits through every opening, both shortcuts lead somewhere, and nothing of the desert is left behind afterwards |
 | `scorpion` | The Void Scorpion can be chased, hurt only when an attack has gone wrong, and beaten; being knocked out costs little; nothing overlaps on a phone in the fight |
 | `wells` | The desert once it is free: nothing hurts and nothing is written over it, each old well opens the way it should and no other, what is open is kept, and the ring and the claws lead back to the race and the scorpion |
@@ -22,6 +22,7 @@
 | `passage` | The tunnel behind a portal: the desert is built in it a piece at a time and comes out corner for corner the same as in one go, all of it has been drawn unseen before you arrive, the picture is nothing but light as one place becomes the other, the ship stays in sight and goes where it is pushed, upright and sideways, and pausing or leaving there is safe |
 | `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
 | `nose` | The nose tips up the picture when the ship is pointed up and down when it is pointed down, from the first moment to a steady climb, in every ship and both sets of controls, with thumbs, mouse and keys, and a controller |
+| `loop` | Every ship goes all the way round, backward and forward, with nothing jumping and the ship in the picture throughout; let go upside down it rolls the right way up with the crosshair where it was; upside down, straight up and straight down, a push to one side goes to that side of the picture; both sets of controls, with thumbs, upright and sideways, mouse and keys, and a controller |
 | `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
 | `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, no two rings anywhere are bunched together, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
 | `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
@@ -43,12 +44,12 @@
 | `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
 | `play` | A pilot flies a full run in each ship, with keys, with thumbs and with Plane; restarts leave nothing in memory |
 
-- **GitHub runs all of them** on every pull request and again on `main`, where the game only goes live if they pass
-  (`.github/workflows/`). It runs the groups in `tests/run.mjs` side by side, so a new test goes into one of those. When one fails, its
-  pictures are kept with the run for five days.
-- **Going live**: one run at a time. A run that has begun is never stopped by a newer merge, which waits its turn, and of those waiting only the newest stays. Files that
-  passed on their pull request aren't tested again on `main`: a green run leaves a note named after exactly those files, and `deploy.yml` looks for it. That only fits if
-  nothing else was merged in between, so merge `main` into a branch before its last run. If only the upload failed, start "Deploy to GitHub Pages" again by hand; it skips the tests the same way.
+- **On a pull request GitHub runs what its files need**, and all of them once before anything goes live: see [going-live.md](going-live.md). `tests/picks.mjs` says
+  which test is about which file and how long each takes, and deals them out over machines. A new test gets a line there, and so does a new file in `src/`: nothing runs until a test is
+  about it. `npm test -- changed` runs the same ones here. When one fails on GitHub, its pictures are kept with the run for five days.
+- **Most tests draw the game small and rough** and draw nothing ahead of time, because drawing in software is what takes the time: a page opens in 8 seconds and not in 20. Those that
+  look at the picture itself are marked `sharp`. `SHARP=1 npm test -- layout` draws any of them in full, for pictures worth looking at.
+- `layout` plays the game once and turns the page to every size at each screen, so nothing may only fit because the screen was opened at that size.
 - Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
   `tests/play.mjs`.
 - **Chance is the same in every run**, so a test that fails has met something new. `SEED=5 npm test -- home` starts it from somewhere else: worth a few

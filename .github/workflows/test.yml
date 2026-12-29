@@ -1,64 +1,81 @@
 name: Test
 
-on:
+on: # a pull request gets the tests of what it changes; golive.yml and deploy.yml ask for all of them
   pull_request:
   workflow_call:
+    inputs:
+      ref: # what to test, if not what the calling workflow runs on
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency: # a newer push makes the run before it pointless
-  group: test-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   groups:
     runs-on: ubuntu-latest
     outputs:
       list: ${{ steps.list.outputs.list }}
+      all: ${{ steps.list.outputs.all }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 2 # a pull request is tested as merged, and the first parent of that is what it goes into
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - id: list
-        run: echo "list=$(node tests/run.mjs groups)" >> "$GITHUB_OUTPUT"
+        env:
+          BASE: HEAD^1
+        run: node tests/run.mjs groups ${{ github.event_name == 'pull_request' && 'changed' || '' }} | tee -a "$GITHUB_OUTPUT"
   test:
     needs: groups
+    if: ${{ needs.groups.outputs.list != '[]' }}
+    name: ${{ matrix.tests }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.groups.outputs.list) }}
+        tests: ${{ fromJSON(needs.groups.outputs.list) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test -- group ${{ matrix.group }}
+      - run: npm test -- ${{ matrix.tests }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: pictures-${{ matrix.group }}
+          name: pictures-${{ strategy.job-index }}
           path: shots
           retention-days: 5
           if-no-files-found: ignore
-  passed: # leaves a note with the name of exactly these files, so that deploy.yml doesn't test the same ones again
-    needs: test
+  passed: # leaves a note named after exactly these files, so that nothing tests the same ones again
+    needs: [groups, test]
+    if: ${{ needs.groups.outputs.all == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - id: tree
+        with:
+          ref: ${{ inputs.ref }}
+      - id: key
         run: |
-          echo "name=passed-$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          echo "name=passed-$(node tests/run.mjs key)" >> "$GITHUB_OUTPUT"
           git log -1 > passed.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.tree.outputs.name }}
+          name: ${{ steps.key.outputs.name }}
           path: passed.txt
           retention-days: 14
           overwrite: true

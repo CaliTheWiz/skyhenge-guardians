@@ -136,6 +136,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
+| `src/loop.ts` | Turning past straight up and straight down |
 | `src/helm.ts` | The Plane controls: turning, the speed lever, looking aside and dodging |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
@@ -156,7 +157,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
-| `tools/` | What writes the lettering |
+| `tools/` | What writes the lettering, puts the next build together, and packs the game into one file to try out |
 | `docs/` | Why things are the way they are |
 
 Models, textures, lettering and sound are all generated in code. Scores, skins, best times and the ghost are saved only on the player's own device.
