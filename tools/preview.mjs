@@ -1,4 +1,5 @@
 /* Packs the game into one HTML file, for trying out a branch before it is live: node tools/preview.mjs [out.html] [title]
+   NEW=1 makes the first save a new game, which opens with the ship being woken, instead of one that has seen the tutorial.
    Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['home', 'Home'],
     ['open', 'Home with every portal open'],
     ...['Sandhenge', 'Starhenge', 'Icehenge', 'Wildhenge', 'Stormhenge', 'The last world'].map((w, i) => [`burst${i + 1}`, `${w}'s island: sealed, then open`]),
+    ['new', 'A new game'],
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
     ['islands', 'The sky islands'],
@@ -29,7 +31,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
 
 /** Runs ahead of the game: a page inside another may not be allowed to keep anything, so what is saved is held here, and copied out where that is allowed. */
-const before = () => {
+const before = fresh => {
   let real = null;
   try {
     real = window.localStorage;
@@ -63,10 +65,10 @@ const before = () => {
   } catch {}
   if (!store['skyhenge-levels'])
     Object.assign(store, {
-      'skyhenge-levels': JSON.stringify({ all: true, first: 'interceptor', beaten: ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
+      'skyhenge-levels': JSON.stringify({ all: true, first: 'interceptor', beaten: fresh ? [] : ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
       'skyhenge-story': '1',
       'skyhenge-slot': '1',
-      'skyhenge-tunnel': '1',
+      ...(fresh ? {} : { 'skyhenge-tunnel': '1' }),
       'skyhenge-2-tunnel': '1',
       'skyhenge-3-tunnel': '1',
     });
@@ -118,6 +120,14 @@ const after = () => {
           h.seals.release(d.seal, 20);
         }
       }
+      else if (at === 'new') {
+        // on the third save, which is emptied for it
+        g.toTitle();
+        for (const k of Object.keys(localStorage)) if (k.startsWith('skyhenge-3-')) localStorage.removeItem(k);
+        localStorage.setItem('skyhenge-3-levels', JSON.stringify({ first: 'interceptor', beaten: [], times: {} }));
+        g.takeSave(3);
+        g.start();
+      }
       else if (at === 'wood') g.go('foxwood', { act: 0 });
       else if (['sand', 'den', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
@@ -155,7 +165,7 @@ swap('<button class="btn main" id="resume">Resume</button>', '<button class="btn
 swap('</head>', `<style>${file('.css')}
 .toPlace{font:inherit;font-size:16px;height:44px;min-width:0;max-width:220px;padding:0 10px;border-radius:8px;border:1px solid #ffffff66;background:#1b1230;color:#fff;pointer-events:auto}
 #menu .toPlace{grid-column:1/-1;max-width:none;width:100%}</style></head>`);
-swap('<body>', `<body><script>(${before})()</script>`);
+swap('<body>', `<body><script>(${before})(${!!process.env.NEW})</script>`);
 const end = html.lastIndexOf('</body>');
 html = `${html.slice(0, end)}<script>(${after})()</script><script type="module">${file('.js').replaceAll('</script', '<\\/script')}</script>${html.slice(end)}`;
 fs.mkdirSync(path.dirname(out), { recursive: true });

@@ -60,6 +60,7 @@ import type {
   DroneKit,
   FlightInput,
   FoxMark,
+  CaveSeal,
   Hull,
   HullMaterials,
   HullMotion,
@@ -223,6 +224,8 @@ export class PlayerSkiff {
   drift = false;
   charge = 0;
   burst = 0;
+  /** Asleep under the volcano: how much of it is on, 0 to 1 and over 1 in a surge, and the light that falls on it from above until it shines itself. */
+  sleep: { on: number; light: THREE.Color; bright: number } | null = null;
   /** The share of its speed it is held to: less while the tunnel is teaching, otherwise all of it. */
   ease = 1;
   /** Turned on its side to fit through a slit, and the side it means to turn to: -1 to 1. */
@@ -661,6 +664,7 @@ export class PlayerSkiff {
     this.bestDrift = 0;
     this.recoil = 0;
     this.dead = false;
+    this.sleep = null;
     this.nearMono = false;
     this.reveal(true);
     this.pose(0);
@@ -1452,20 +1456,28 @@ export class PlayerSkiff {
       r = lerp(gr, 3.2, h),
       g = lerp(gg, 1.75, h),
       b = lerp(gb, 0.5, h),
-      k = 0.55 + pw * 0.35 + this.boostVis * 0.55;
-    this.glow.color.setRGB(r * k * 0.72 + 0.1, g * k * 0.72 + 0.1, b * k * 0.72 + 0.1);
+      live = this.sleep?.on ?? 1,
+      k = (0.55 + pw * 0.35 + this.boostVis * 0.55) * live,
+      rest = 0.02 + 0.08 * Math.min(1, live);
+    this.glow.color.setRGB(r * k * 0.72 + rest, g * k * 0.72 + rest, b * k * 0.72 + rest);
     patinaGlow(this.paint).copy(this.glow.color).multiplyScalar(1.8); // the glowing strips light the hull around them
     patinaGlow(this.brass).copy(patinaGlow(this.paint));
     for (const p of this.pods) {
       p.grp.rotation.set(-this.accel * 0.004 - this.boostVis * 0.05, this.steer * 0.42, 0);
-      p.fm.uniforms.uL.value = 0.9 + pw * 1.8 + this.boostVis * 3 + this.driftVis * 0.7;
+      p.fm.uniforms.uL.value = (0.9 + pw * 1.8 + this.boostVis * 3 + this.driftVis * 0.7) * live;
       // it burns in the hull's own colours, and a full drift charge or a burst only makes it brighter
       p.fm.uniforms.uC.value.copy(this.hues[0]).multiplyScalar(k * (1.5 + h * 0.7));
       p.fm.uniforms.uE.value.copy(this.hues[1]).multiplyScalar(k * (1.5 + h * 0.7));
     }
     const lit = this.lit[0];
     this.lamp.color.copy(lit).multiplyScalar(1 / 3);
-    this.lamp.intensity = 5 + pw * 3 + this.boostVis * 14;
+    this.lamp.intensity = (5 + pw * 3 + this.boostVis * 14) * live;
+    this.lamp.position.set(0, -0.5, 4.6);
+    if (this.sleep && this.sleep.bright > this.lamp.intensity) {
+      this.lamp.color.copy(this.sleep.light);
+      this.lamp.intensity = this.sleep.bright;
+      this.lamp.position.set(0.5, 8, 5.5);
+    }
     const m = this.motion;
     m.t = TIME.value;
     m.dt = dt;
@@ -1486,7 +1498,7 @@ export class PlayerSkiff {
     this.project();
     const pu = this.pool.material.uniforms;
     pu.uH.value = damp(pu.uH.value, clamp((this.view.y - g0 - 1.6) / 5, 0, 1), 12, dt);
-    pu.uC.value.copy(lit).multiplyScalar(0.055 + this.boostVis * 0.13);
+    pu.uC.value.copy(lit).multiplyScalar((0.055 + this.boostVis * 0.13) * live);
     this.root.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) this.vent[i].set(0, 0, 0.25).applyMatrix4(this.pods[i].grp.matrixWorld);
     this.muzzle[0].set(-this.gunAt[0], this.gunAt[1], this.gunAt[2]).applyMatrix4(this.root.matrixWorld);
@@ -1500,7 +1512,7 @@ export class PlayerSkiff {
       : fill < 0.2
         ? au.uC.value.setRGB(2.2, 0.5, 0.5)
         : au.uC.value.setRGB(0.45, 1.9, 1.7);
-    au.uShow.value = 0.8 + this.boostVis * 0.5;
+    au.uShow.value = this.sleep && live < 1 ? 0 : 0.8 + this.boostVis * 0.5;
     this.tr = r;
     this.tg = g;
     this.tb = b;
@@ -2068,7 +2080,6 @@ export class SentinelDrone {
         this.aim.copy(skiff.mark);
         this.pan = squad.panOf(this, skiff);
         this.cue = squad.audio.charge(clamp(1.15 - dist / 120, 0.25, 1) * 0.2, this.pan);
-        squad.onCharge();
       }
     } else {
       this.t += dt;
@@ -2160,9 +2171,6 @@ export class SentinelSquad {
   orbM: Record<ShotLook, THREE.InstancedMesh>;
   threat!: PlasmaOrb | null;
   charging = 0;
-
-  /** Called when any drone starts to aim. */
-  onCharge: () => void = () => {};
   constructor(
     scene: THREE.Scene,
     world: WorldBuilder,
@@ -2316,7 +2324,7 @@ export class SentinelSquad {
   launch(
     from: THREE.Vector3,
     aim: THREE.Vector3,
-    src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark,
+    src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark | CaveSeal,
     dmg = CFG.orbDamage,
     look: ShotLook = 'orb',
   ) {

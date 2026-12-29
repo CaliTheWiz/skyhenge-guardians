@@ -41,6 +41,9 @@ export interface Seal {
   gone: number;
   /** Something of the void has just gone in: 1, and dying away. */
   fed: number;
+  /** How far the void has soaked in, and how far the irons and crystals have closed on it. Both are 1 but in the story of how it came to be. */
+  soak: number;
+  held: number;
 }
 
 /** Every piece of iron on one ring. Each corner knows the middle of its own piece and which way that flies off, so all of it bursts link
@@ -363,6 +366,8 @@ export class Seals {
       wait: 0,
       gone: FLY,
       fed: 0,
+      soak: 1,
+      held: 1,
     };
     this.list.push(s);
     return s;
@@ -373,6 +378,7 @@ export class Seals {
     s.wait = s.fed = 0;
     s.gone = FLY;
     s.k = open ? 1 : 0;
+    s.soak = s.held = 1;
     this.show(s);
   }
   /** It has just been won: in a moment, once you have had time to look round, all that holds it bursts off it. */
@@ -387,12 +393,14 @@ export class Seals {
   private show(s: Seal) {
     const b = s.bonds;
     if (b) {
-      b.irons.visible = !s.open || s.gone < FLY;
-      b.irons.data.aGone[0] = s.open ? s.gone : 0;
-      b.crystals.visible = !s.open;
+      b.irons.visible = s.open ? s.gone < FLY : s.held > 0;
+      // they close on it the way they burst off it, the other way round
+      b.irons.data.aGone[0] = s.open ? s.gone : (1 - s.held) * FLY * 0.45;
+      b.crystals.visible = !s.open && s.held > 0;
+      b.crystals.scale.setScalar(Math.max(0.01, s.held * (1 + 0.7 * s.held * (1 - s.held))));
       const k = 0.8 + 0.2 * Math.sin(TIME.value * 1.7 + s.spot.position.x) + s.fed * 1.6 + this.strain(s) * 2;
       b.crystals.tint.setRGB(0.42 * k, 0.24 * k, 1.35 * k);
-      const left = s.open ? clamp(1 - s.gone / 1.1, 0, 1) : 1;
+      const left = s.open ? clamp(1 - s.gone / 1.1, 0, 1) : s.soak;
       b.taint.visible = left > 0;
       b.taint.data.aTaint[0] = left;
       b.taint.data.aTaint[1] = Math.min(s.fed + this.strain(s) * 0.6, 1);

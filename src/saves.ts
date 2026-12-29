@@ -45,7 +45,7 @@ export const useSlot = (n: SaveSlot) => {
   save(SLOT, n);
 };
 /** Where a save keeps something. Save 1 uses the names from before there were three, so what was there is simply in it. */
-export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels' | 'tunnel' | 'runes' | 'name', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
+export const keyOf = (name: 'run' | 'ship' | 'skins' | 'best' | 'levels' | 'tunnel' | 'film' | 'runes' | 'name', n = slot) => (n === 1 ? `skyhenge-${name}` : `skyhenge-${n}-${name}`);
 
 /** The ship last picked in a save. It is stored as a bare word. */
 export const savedShip = (n = slot): ChassisId | null => {
@@ -98,6 +98,16 @@ export const keepTunnel = (been = true, n = slot) => {
   if (been) flown.add(n);
   else flown.delete(n);
   save(keyOf('tunnel', n), been ? 1 : 0);
+};
+
+/* ---------- the story before it ---------- */
+const told = new Set<SaveSlot>();
+/** Whether the save has seen how it all began, or left it. */
+export const knowsStory = () => (canSave ? load(keyOf('film'), 0) === 1 : told.has(slot));
+export const keepStory = (been = true, n = slot) => {
+  if (been) told.add(n);
+  else told.delete(n);
+  save(keyOf('film', n), been ? 1 : 0);
 };
 
 /* ---------- the run in progress ---------- */

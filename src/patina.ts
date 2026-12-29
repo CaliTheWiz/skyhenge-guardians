@@ -90,6 +90,8 @@ export const PATINA = {
   uPatSun: { value: new THREE.Color(0, 0, 0) },
   /** The colour runes burn in the current mood. */
   uPatRune: { value: new THREE.Color(0, 0, 0) },
+  /** How much of the light of the lava is kept out. */
+  uPatCold: { value: 0 },
 };
 let baked: readonly IsleMap[] = [];
 export function lightIsles(maps: readonly IsleMap[], texture: THREE.Texture, rects: readonly (readonly [number, number, number])[]) {
@@ -185,6 +187,7 @@ const VERT = /* glsl */ `
 const FRAG_PARS = /* glsl */ `
   uniform sampler2D uPatMap;
   uniform vec3 uPatSun, uPatRune;
+  uniform float uPatCold;
   varying vec4 vPatIsle;
   varying vec3 vPatAt;
   uniform vec4 uPatSurf; // tone low, tone high, gold, wear
@@ -362,13 +365,13 @@ const FRAG_LIGHT = /* glsl */ `
   // rune strokes light the ground and whatever stands over it, as high as the tallest gate; in the canyon the same channel
   // is the lava, which lights the rock beside the rivers and fades as the walls climb
   float patGlow = patG.a * patG.a * patOn;
-  patLight += mix(uPatRune * smoothstep(64., 46., patUp), vec3(8., 3., .62) * exp(-max(patUp, 0.) * .05) * (.6 - .4 * patN.y), patLava) * patGlow;
+  patLight += mix(uPatRune * smoothstep(64., 46., patUp), vec3(8., 3., .62) * (1. - uPatCold) * exp(-max(patUp, 0.) * .05) * (.6 - .4 * patN.y), patLava) * patGlow;
   patLight += vRune * patLook.z;
   #ifndef PAT_BARE
     patLight += vec3(1.5, 2.1, 1.5) * uPatGild * patGold * patVis * (.34 + .66 * max(uPatEcl, smoothstep(-34., -50., vPatW.y) * .6)) * (.42 + .58 * smoothstep(-.6, .9, patN.y + .35 * patN.x));
   #endif
   // under the clouds the rivers light everything from beneath
-  float patDeep = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, vPatW.y);
+  float patDeep = smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, vPatW.y) * (1. - uPatCold);
   patLight += vec3(2.6, .62, .12) * patDeep * (.5 - .5 * patN.y) * (.14 + .92 * (1. - smoothstep(${CFG.lavaY.toFixed(1)}, -62., vPatW.y))) * patVis;
   #ifdef PAT_BARE
     // rock standing in the lava is hot itself: its cracks glow, brightest at the foot
