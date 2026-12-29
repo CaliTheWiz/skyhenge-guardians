@@ -1236,10 +1236,10 @@ export class AudioEngine {
   roll() {
     if (this.ctx) this.hiss('bandpass', 520, 3300, 0.4, 0.26, 1.3, 0.2);
   }
-  shield(k: number) {
+  shield(k: number, vol = 1) {
     if (this.ctx) {
-      this.tone('sine', 880 + k * 260, 620, 0.16, 0.1, { wet: 0.5 });
-      this.hiss('bandpass', 5200, 2600, 0.07, 0.12, 3);
+      this.tone('sine', 880 + k * 260, 620, 0.16, 0.1 * vol, { wet: 0.5 });
+      this.hiss('bandpass', 5200, 2600, 0.07, 0.12 * vol, 3);
     }
   }
   /** A practice gong: a low bronze note and the uneven ones above it, dying slowly. It drops in pitch as it gets near

@@ -1804,7 +1804,7 @@ export class GameManager {
         2,
       );
     }
-    if (this.audio.ctx) this.audio.shield(0.6);
+    if (this.audio.ctx) this.audio.shield(0.6, 0.2); // it is heard over and over while looking through the ships
   }
   /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of the volcano. */
   private berth() {
