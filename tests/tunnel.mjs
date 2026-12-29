@@ -99,7 +99,7 @@ const fly = ([ship, how, plane]) => {
           const off = face(gate.by === 'jar' && jar ? jar.p : gate.pos, 0.03);
           if (gate.s - c.s < 32) game.keys.delete('KeyW');
           if (gate.by !== 'bomb') game.mouse = off < 0.12;
-          else if (off < 0.15 && gate.s - c.s < 45) game.bombBuffer = 0.15;
+          else if (off < 0.15 && gate.s - c.s < 45 && (how !== 'learner' || c.line)) game.bombBuffer = 0.15; // it reads first, as the Shard's bomb hits at once
         } else {
           face(c.ahead(s.pos.clone(), game), 0.02);
           if (c.step > 8 || (c.step === 8 && (how !== 'learner' || c.since > 2.5))) game.keys.add('ShiftLeft'); // reads first, then boosts from where it stands
