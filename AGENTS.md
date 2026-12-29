@@ -49,6 +49,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
 | `clouds` | Flying through the clouds, down and up, upright, sideways and on a desk: they open round the ship so that it is never hidden, close again, the mist clears by itself, and none of it touches the hull, the speed or a ship that hovers there |
 | `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then it flies in at the door and out of the crater without touching the rock, the door blowing before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
+| `cover` | Under the islands and over the canyon's shelves nothing aims or fires through rock or cloud; getting behind rock calls off an aim and a shot on its way; in the open every enemy still fires |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
 | `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
@@ -231,6 +232,10 @@ purpose:
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
+- **Rock and cloud are cover** (`spots` in `src/world.ts`). Nothing takes aim at a ship it can't see. An attack through the island
+  between you can't hit, can't be answered, and looks broken from below, where only the ground overhead is being shot at. Getting
+  behind something calls off an aim, and a shot in the air stops turning after the ship. The look is a fine one, since a coarse one steps
+  over an island's thin rim. The Void Titan's volleys wait the same way; its beams and lances don't, so hiding doesn't stop the fight.
 - **No archways in a run.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
 - **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Dragon came up against the shore,

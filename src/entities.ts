@@ -1896,6 +1896,9 @@ export class SentinelDrone {
   open = 0;
   ang = 0;
   locked = false;
+  /** Whether nothing hides the ship from it, and seconds until it looks again. */
+  view = false;
+  glance = 0;
   state!: 'patrol' | 'charge';
   cool = 0;
   pan = 0;
@@ -1975,8 +1978,12 @@ export class SentinelDrone {
       ty = c.pos.y + this.orbit.h + Math.sin(t * 1.4 + this.i * 2) * 0.6;
     this.pos.set(damp(this.pos.x, tx, 3, dt), damp(this.pos.y, ty, 3, dt), damp(this.pos.z, tz, 3, dt));
     this.hit = damp(this.hit, 0, 10, dt);
-    const dist = skiff ? this.pos.distanceTo(skiff.mark) : 999,
-      sees = live && skiff && !skiff.dead && dist < CFG.droneRange;
+    const dist = skiff ? this.pos.distanceTo(skiff.mark) : 999;
+    if ((this.glance -= dt) <= 0) {
+      this.glance = CFG.glance;
+      this.view = !!skiff && dist < CFG.droneRange * 1.5 && squad.world.spots(this.pos, skiff.mark);
+    }
+    const sees = live && skiff && !skiff.dead && dist < CFG.droneRange && this.view;
     this.cool -= dt;
     // face the skiff when it's near, otherwise look along the patrol
     if (busy) _v2.copy(this.aim);
@@ -2001,7 +2008,7 @@ export class SentinelDrone {
       }
     } else {
       this.t += dt;
-      if (!live || !skiff || skiff.dead || dist > CFG.droneRange * 1.5) this.relax(1);
+      if (!live || !skiff || skiff.dead || !this.view) this.relax(1); // too far off, or behind rock
       else if (this.t < CFG.lockAt)
         this.aim.copy(skiff.mark); // tracking: the beam rides the hull
       else if (!this.locked) {
@@ -2158,6 +2165,8 @@ export class SentinelSquad {
       t: 0,
       tti: 99,
       passed: false,
+      sees: true,
+      glance: 0,
       held: null,
       puff: 0,
       look: 'orb',
@@ -2252,6 +2261,8 @@ export class SentinelSquad {
     o.dst = null;
     o.near = 999;
     o.passed = false;
+    o.sees = true;
+    o.glance = 0;
     o.held = null;
     o.t = 0;
     return o;
@@ -2349,13 +2360,17 @@ export class SentinelSquad {
         continue;
       }
       if (skiff && !skiff.dead && !o.passed && o.t < 2.2) {
-        // bends toward the hull, then commits for the last stretch so a late dodge still works
+        // bends toward the hull while that is in sight, then commits for the last stretch so a late dodge still works
+        if ((o.glance -= dt) <= 0) {
+          o.glance = CFG.glance;
+          o.sees = this.world.spots(o.p, skiff.mark);
+        }
         _v1.copy(skiff.mark).sub(o.p);
         const D = _v1.length(),
           tt = Math.min(D / CFG.orbSpeed, 1.2);
         const u = skiff.markV,
           shut = ((o.v.x - u.x) * _v1.x + (o.v.y - u.y) * _v1.y + (o.v.z - u.z) * _v1.z) / (D || 1);
-        if (shut > 1 && D / shut > CFG.orbCommit) {
+        if (o.sees && shut > 1 && D / shut > CFG.orbCommit) {
           _v1.addScaledVector(skiff.markV, tt);
           _v1.normalize();
           _v2.copy(o.v).normalize();
@@ -2370,7 +2385,7 @@ export class SentinelSquad {
       o.p.addScaledVector(o.v, dt);
       const floor = this.world.ground(o.p.x, o.p.z, o.p.y + 2);
       if (o.p.y < floor + 1.1) {
-        if (o.passed || o.p.y < floor - 2.5) {
+        if (o.passed || !o.sees || o.p.y < floor - 2.5) {
           this.fizz(o);
           continue;
         }

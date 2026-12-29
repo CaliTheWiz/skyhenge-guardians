@@ -915,7 +915,8 @@ export class AetherWarden {
     // plasma volleys
     this.charge = 0;
     if (this.core.alive && live && !skiff.dead && this.stagger <= 0 && (this.shotN > 0 || h.distanceTo(skiff.pos) < 190)) {
-      this.volley -= dt;
+      // it doesn't begin one at a ship it can't see
+      if (this.shotN || this.cue || this.volley - dt > 0.95 || this.world.spots(h, skiff.pos)) this.volley -= dt;
       if (this.volley <= 0.95 && this.shotN === 0 && !this.cue) {
         this.cue = this.audio.charge(0.2, 0, 0.95, true);
       }
@@ -1133,7 +1134,7 @@ export class AetherWarden {
     n.cool -= dt;
     if (n.cool > 0) return;
     n.cool = 0.5;
-    if (n.pos.distanceTo(skiff.pos) > 105 || !this.world.sight(n.pos, skiff.pos)) return;
+    if (n.pos.distanceTo(skiff.pos) > 105 || !this.world.spots(n.pos, skiff.pos)) return;
     n.cool = 3.6;
     this.orbs.intercept(n.pos, skiff, 0, this.aimV);
     this.orbs.launch(n.pos, this.aimV, n, 11, 'shard').v.multiplyScalar(0.8);
