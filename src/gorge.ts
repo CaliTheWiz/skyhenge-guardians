@@ -311,6 +311,9 @@ const crest = (u: number, v: number) => 1 - Math.abs(noise2(u, v) * 2 - 1);
 
 /** The scorpion's den: one great round room at the end of the way down. `r` is how wide it is, `wall` how high its sides go straight up, and
     `h` how high the roof is in the middle. */
+/** How far into the den the sand in the way out comes. The scorpion keeps 46 m from the wall, so it never stands on it. */
+export const DRIFT = 43,
+  LAP = 58; // and past either side of the opening
 export class Den {
   readonly r = 165;
   readonly wall = 50;
@@ -320,8 +323,10 @@ export class Den {
   z = 0;
   /** The direction in from the way down, as the line has it. */
   yaw = 0;
-  /** What has fallen in the way out, 0 to 1. */
+  /** How far the storm has filled the way out with sand, 0 to 1. */
   shut = 0;
+  /** The way out where it meets the wall: how far it reaches to either side, and how high it is. */
+  readonly gap = { w: 0, h: 0 };
   /** The things that stand in it. */
   readonly posts: { readonly x: number; readonly z: number; readonly r: number; readonly top: number }[] = [];
   far(x: number, z: number) {
@@ -333,7 +338,20 @@ export class Den {
   /** Height of its floor, which is a shallow bowl of sand, and of its roof, over the lowest there is. */
   floor(x: number, z: number) {
     const d = this.far(x, z) / this.r;
-    return this.y + 1.2 * noise2(x * 0.03, z * 0.03) * smooth(1, 0.85, d) + 7 * smooth(0.72, 1, d) * (1 - this.door(x, z));
+    return this.y + 1.2 * noise2(x * 0.03, z * 0.03) * smooth(1, 0.85, d) + 7 * smooth(0.72, 1, d) * (1 - this.door(x, z)) + (this.shut && this.shut * this.drift(x, z));
+  }
+  /** Height of the sand that the storm leaves in the way out once that is full: over the top of it against the wall and past both sides,
+      so that there is no gap to look or fly through, and down to the floor well inside. */
+  drift(x: number, z: number) {
+    const S = Math.sin(this.yaw),
+      C = Math.cos(this.yaw),
+      a = (x - this.x) * C - (z - this.z) * S;
+    if ((x - this.x) * S + (z - this.z) * C < 0) return 0;
+    const top = (this.gap.h + 11) * smooth(this.gap.w + LAP, this.gap.w + 4, Math.abs(a) + 12 * (noise2(x * 0.05, z * 0.05 + 11) - 0.5) * smooth(this.gap.w + 8, this.gap.w + 24, Math.abs(a)));
+    if (!top) return 0;
+    const in_ = this.r - 5 - this.far(x, z),
+      f = clamp(in_ / (DRIFT - 16 + 11 * noise2(x * 0.045 + 2, z * 0.045)), 0, 1);
+    return top * (1 - f) ** 1.35 * (1 + 0.16 * (noise2(x * 0.09, z * 0.09 + 7) - 0.5) * smooth(0, 0.25, f));
   }
   top(x: number, z: number) {
     const d = Math.min(1, this.far(x, z) / this.r);
@@ -617,6 +635,7 @@ export class Gorge {
       d.y = c.y;
       d.z = c.z - Math.cos(c.yaw) * on;
       d.yaw = c.yaw;
+      Object.assign(d.gap, { w: half, h: c.h });
       this.under.push({ x: d.x, y: d.y + d.h, z: d.z, r: d.r + 46, s: this.long, h: 0, run: 0 });
     }
     for (let s = this.main.s0; s <= this.long; s += 16) {
@@ -1224,7 +1243,7 @@ export class Gorge {
         p.x = d.x + (dx / far) * end;
         p.z = d.z + (dz / far) * end;
       }
-      p.y = Math.min(p.y, d.top(p.x, p.z) - 3);
+      p.y = Math.min(Math.max(p.y, d.floor(p.x, p.z) + 1.5), d.top(p.x, p.z) - 3);
       return;
     }
     if (this.nave > 0) this.dome(p);

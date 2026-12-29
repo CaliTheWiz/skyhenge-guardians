@@ -93,8 +93,8 @@
   before it (`jab`, and `feint` for the claws) are the second: weaker, and they open nothing. They hit whoever hovers and miss whoever flies.
   In the thrust the tail is drawn tight (`taut`): the sway of the body reaches its tip as well, and carried it up to 10 m off its mark.
 - **The storm behind the chase** (`src/squall.ts`) starts far back and is close by the time the den is near, its two ends reaching forward past the ship. It pushes
-  a slow ship on and never hurts: it is there so that there is one way to go. In the den it packs the doorway and goes round the foot of the walls.
-- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock and the storm shut the way in as the fight begins. When it is won the storm goes, and the way on is another one ([The free desert](free-desert.md)). Its floor, side and roof are plain functions, and `round` holds a ship in it.
+  a slow ship on and never hurts: it is there so that there is one way to go. In the den it goes round the foot of the walls.
+- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. As the fight begins the storm fills the way in with sand, from the floor to the roof and past both sides (`drift`), and it stays full: any gap would show a tunnel that nobody can fly into. It is a slope like the rest of the floor, so ships slide up it, and what blows runs down over it. When the fight is won the storm goes, and the way on is another one ([The free desert](free-desert.md)). Its floor, side and roof are plain functions, and `round` holds a ship in it.
 - **It is set free, not killed.** The void has grown over the scorpion as black glass, and that is what breaks (`Coat`, `coat` in `src/scorpion.ts`). A claw that
   loses its crystal burns back to honey-coloured stone and turquoise light, and has no more part in the fight: it hangs and is dragged along
   (`hang`). Then the sting, and with the heart all the rest (`freeing`). So how far the fight has come can be read off it, as on the Dragon. It lies

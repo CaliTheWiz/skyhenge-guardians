@@ -7,7 +7,7 @@ means any harm.
   Nothing says what the ring or a well is for either. Working that out is what there is to do here, so each has to show it by how it looks.
 - **You go there yourself** (`src/wayout.ts`). Once the scorpion is free nothing takes the ship out of anybody's hands: no other picture, no results screen, no loading. The den's roof
   breaks open round the middle, the sun comes in, stones rise out of the sand and close to a ring, and in it stands a mirage of the oasis. It is the brightest thing in there, and nothing says what it is for.
-  Whoever wants to stay with the scorpion can, for good: it goes to one side of the den and lies down in the light (`staying`). The storm that shut the den in lets go of it, but the way back up stays shut, as there is
+  Whoever wants to stay with the scorpion can, for good: it goes to one side of the den and lies down in the light (`staying`). The storm that shut the den in lets go of it, but the sand stays in the way back up, as there is
   only the storm at the end of it.
   - The ring turns to whoever is there, so that it can be flown through from any side. It takes only a ship that has been away from it since it opened.
   - The mirage is a real picture of the green oasis (`imagine` in `src/sand.ts`), taken once on the way in through the portal at home, while nothing of the desert is on the screen. That also has everything there drawn once,

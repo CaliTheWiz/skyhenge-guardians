@@ -171,7 +171,7 @@ export class Sandhenge implements Land {
     yield;
     this.way = new WayOut(g.den, g.root, this.strata.stone, fx, audio);
     yield;
-    this.squall = new Squall(this.gorge, fx, audio);
+    this.squall = new Squall(this.gorge, this.strata.rock, (q, cave) => this.strata.plain(q, cave), fx, audio);
     yield;
     this.gust = new Gust(this.gorge, fx, audio);
     yield;

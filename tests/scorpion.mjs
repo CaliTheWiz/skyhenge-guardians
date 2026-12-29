@@ -183,12 +183,23 @@ export default async ({ browser, url }) => {
         out.state = s.state;
         out.shut = g.den.shut;
         out.bar = document.getElementById('boss').classList.contains('on');
+        // the sand in the way out stands over the top of it, everywhere from one side to the other, and goes on past both
+        const den = g.den;
+        out.lowest = 1e9;
+        for (let a = -den.gap.w - 4; a <= den.gap.w + 4; a++) {
+          const on = Math.sqrt(den.r ** 2 - a * a) - 1;
+          den.put(a, 0, -on, k.mark);
+          out.lowest = Math.min(out.lowest, k.mark.y - den.y - den.gap.h);
+        }
+        out.lowest = +out.lowest.toFixed(1);
+        out.under = -1e9;
         // there is no way out while it lives
         for (let i = 0; i < 240; i++) {
           const y = Math.atan2(k.pos.x - g.at(g.long - 60).x, k.pos.z - g.at(g.long - 60).z);
           k.vel.set(-Math.sin(y) * 90, 0, -Math.cos(y) * 90);
           k.hull = k.st.hull;
           go(1);
+          out.under = Math.max(out.under, den.floor(k.pos.x, k.pos.z) - k.pos.y);
         }
         // the ring in there mends the hull, and comes back. The ship may have been through it on its way to the door just now
         out.met = +s.spring.t.toFixed(1);
@@ -209,7 +220,7 @@ export default async ({ browser, url }) => {
         }
         out.far = Math.round(g.den.far(k.pos.x, k.pos.z));
         out.r = g.den.r;
-        out.sand = [s.squall.door.visible, s.squall.ring.visible, s.squall.wall.visible];
+        out.sand = [s.squall.drift.visible && s.squall.drift.scale.y === 1 && s.squall.door.visible, s.squall.ring.visible, s.squall.wall.visible];
         const span = l => Math.round((Math.max(...l) - Math.min(...l)) * 10) / 10,
           [l, r] = out.arms;
         // the two arms take turns: when one is in front the other is behind
@@ -232,7 +243,8 @@ export default async ({ browser, url }) => {
       check(chase.open === 1 && chase.left === 1 && /1 left$/.test(chase.sign) && chase.at.at(-1) - chase.at[0] > 1200 && chase.at.every((q, i, l) => !i || q - l[i - 1] > 300), `the scorpion runs, and the crystals on its back come up one by one along the way ${JSON.stringify(chase)}`);
       check(chase.ring === 'ring' && chase.inside && chase.state === 'fight' && chase.bar, 'with the last of them gone it comes up in its den and fights');
       check(chase.mend.every(q => q > 0.4 && q < 0.6), `a ring in there mends the hull, once, and is back after a while ${chase.mend}`);
-      check(chase.shut === 1 && chase.far < chase.r + 2, 'and the way out has fallen in');
+      check(chase.shut === 1 && chase.far < chase.r + 2, 'and there is no way out');
+      check(chase.lowest > 2 && chase.under < 0, `the sand in it leaves no gap, and nobody gets into it ${[chase.lowest, chase.under.toFixed(1)]}`);
       check(chase.gap[0] > 300 && chase.gap[1] < 150 && chase.blown > 150, `a storm comes up behind the chase and carries on whoever stops ${JSON.stringify([chase.gap, chase.blown])}`);
       check(chase.sand[0] && chase.sand[1] && !chase.sand[2], `and it fills the way out of the den ${chase.sand}`);
       check(Math.min(...chase.arms) > 35 && chase.turns > 0.6 && chase.head > 0.2 && chase.knees, `it drags itself along arm over arm ${JSON.stringify([chase.arms, chase.turns, chase.head])}`);

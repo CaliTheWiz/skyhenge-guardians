@@ -161,7 +161,6 @@ export class Scorpion {
   /** Seconds since it last came up out of the sand. */
   private upT = 0;
   private readonly eyes: THREE.MeshBasicMaterial;
-  private readonly plug = new THREE.Group();
   private readonly curve = new THREE.CubicBezierCurve3(V(), V(), V(), V());
   /** Where the tail wants its three points, in its own axes. */
   private readonly bend = [V(0, 34, -50), V(0, 74, -34), V(0, 60, 6)] as const;
@@ -399,32 +398,13 @@ export class Scorpion {
     this.bulb = { ...q, mark: mark(70) };
     this.barb.add(hard(st, rear), soft(sf, rear), q.o);
 
-    /* ---------- what falls in behind you ---------- */
-    const pile = new GeoBatch(seeded(12)),
-      rng = seeded(13),
-      d = g.den,
-      { w, h: tall } = { ...g.at(g.long) };
-    for (let i = 0; i < 46; i++) {
-      const x = (rng() * 2 - 1) * (w + 6),
-        y = rng() ** 1.3 * (tall + 6) * (1 - 0.3 * Math.abs(x / w) ** 2),
-        r = 6 + rng() * 6;
-      pile.add(new THREE.IcosahedronGeometry(1, 1), M(x, y, 4 - (y / tall) * 9 + rng() * 6, rng() * 3, rng() * 6, 0, r, r * 0.8, r), 0xffffff, { rough: 1.6, jitter: 0.12 });
-    }
-    const m = new THREE.Mesh(plain(pile.build(), 0.55), rock);
-    m.receiveShadow = true;
-    this.plug.add(m);
-    const end = g.at(g.long);
-    this.plug.position.set(end.x, d.y, end.z);
-    this.plug.rotation.y = d.yaw;
-    this.plug.visible = false;
-
     this.root.add(this.trunk, this.thighs, this.shins, this.tail, this.barb);
     // it is big, and often close: drawn first, it spares the rock behind it from being worked out for nothing
     this.root.traverse(o => {
       if (o instanceof THREE.Mesh && !(o.material as THREE.Material).transparent) o.renderOrder = -1;
     });
     this.root.visible = false;
-    g.root.add(this.root, this.plug);
+    g.root.add(this.root);
     this.marks = [...this.shards.map(o => o.mark), ...this.claws.map(o => o.mark), this.bulb.mark, this.heart.mark];
     this.reset();
   }
@@ -486,7 +466,7 @@ export class Scorpion {
     this.waveR = -1;
     this.heed = this.heedT = this.shy = 0;
     for (const c of this.coats) c.free.value = 0;
-    this.root.visible = this.plug.visible = this.shutting = false;
+    this.root.visible = this.shutting = false;
     this.trunk.rotation.set(0, 0, 0);
     for (const o of this.shards) this.fresh(o.mark, HP.shard);
     for (const o of this.claws) this.fresh(o.mark, HP.claw);
@@ -798,7 +778,7 @@ export class Scorpion {
     this.yaw = Math.atan2(game.skiff.pos.x - p.x, game.skiff.pos.z - p.z);
     this.audio.crumble();
   }
-  /** Out of the ground in the middle of the den, and the way back falls in. */
+  /** Out of the ground in the middle of the den, and the storm fills the way back with sand (squall.ts). */
   private rising(dt: number, game: GameManager) {
     const p = this.pos,
       k = game.skiff,
@@ -855,16 +835,7 @@ export class Scorpion {
   private shutting = false;
   private shut(dt: number) {
     const d = this.g.den;
-    d.shut = clamp(d.shut + (this.shutting ? dt / 0.55 : -dt / 2.5), 0, 1);
-    const p = this.plug;
-    if (this.shutting && d.shut >= 1 && !p.userData.down) {
-      p.userData.down = true;
-      this.audio.slam(p.position.x, p.position.z);
-      for (let i = 0; i < 46; i++) this.fx.puff(p.position.x + rand(-34, 34), d.y + rand(0, 30), p.position.z + rand(-34, 34), rand(-16, 16), rand(-4, 14), rand(-16, 16), rand(0.8, 1.8), rand(2.4, 5), 0.78, 0.54, 0.32);
-    }
-    if (!this.shutting) p.userData.down = false;
-    p.visible = d.shut > 0;
-    p.position.y = d.y + (this.shutting ? 62 : -56) * (1 - d.shut) ** (this.shutting ? 0.6 : 1);
+    d.shut = clamp(d.shut + (this.shutting ? dt / 1.4 : -dt / 2.5), 0, 1);
   }
 
   /* ---------- the fight ---------- */

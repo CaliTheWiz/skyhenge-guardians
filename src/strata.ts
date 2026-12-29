@@ -462,7 +462,7 @@ export class Strata {
     yield;
     make(26, (i, a, p) => {
       const f = 1 - i / 26,
-        r = (d.r + 5) * f ** 0.8;
+        r = (d.r + 11) * f ** 0.8; // past the furthest back that the wall goes, or one looks out between the two
       p.set(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r);
       p.y = d.top(p.x, p.z) + 7 * fbm(p.x * 0.05, p.z * 0.05 + 4) + (i ? 0 : -4);
       return 0.72;
