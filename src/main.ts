@@ -5459,6 +5459,7 @@ export class GameManager {
       hs: (v: string) => {
         if (self.free || self.land) getEl('goal').textContent = v;
       },
+      gb: (v: boolean) => getEl('goal').classList.toggle('low', v),
       bs: (v: boolean) => getEl('boss').classList.toggle('stun', v),
       fl: (v: number) => (el.flow.textContent = v + '×'),
       ov: (v: boolean) => el.pill.classList.toggle('over', v),
@@ -5670,7 +5671,7 @@ export class GameManager {
           cam = self.camera,
           W = self.W,
           H = self.H;
-        set('t', Math.round(Math.max(0, self.time) * 10));
+        set('t', Math.round(Math.max(0, self.land ? self.land.clock : self.time) * 10));
         set('low', self.time < 15 && !self.land);
         self.shown =
           self.shown < self.score
@@ -5683,6 +5684,7 @@ export class GameManager {
         const w = self.warden,
           keeper = self.keeper;
         const at = TITAN_STEPS.indexOf(w.phase);
+        set('gb', !!self.land?.losing);
         set('hs', self.stage === 'home' ? self.homeSign() : (self.land?.sign() ?? ''));
         set(
           'gl',

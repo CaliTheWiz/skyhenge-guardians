@@ -224,7 +224,8 @@ body.touch #hud::after {
   font-size: clamp(44px, 3.75vw, 66px);
   line-height: 1;
 }
-#clock.low {
+#clock.low,
+#goal.low {
   color: rgb(var(--foe));
 }
 .pip {

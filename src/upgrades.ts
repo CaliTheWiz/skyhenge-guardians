@@ -81,7 +81,7 @@ export const PAY = {
   wells: 40, // and the last of them
 } as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'well' | 'wells', number>>;
 /** For coming in first, second or third in the desert race. */
-export const RACE_PAY = [20, 12, 6] as const;
+export const RACE_PAY = [20, 12] as const;
 export const MEDAL_PAY: Readonly<Record<RankMedal, number>> = { BRONZE: 10, SILVER: 15, GOLD: 25, S_RANK: 40 };
 
 /** What a save has in runes, and what it has spent them on. */

@@ -45,7 +45,7 @@ export interface Outro {
 export type Blow = 'shot' | 'bomb' | 'blast' | 'return';
 export interface Land {
   readonly id: LevelId;
-  /** A clock counts up on the screen. Without one, `sign` stands in its place. */
+  /** `clock` is on the screen. Without one, `sign` stands in its place. */
   readonly timed: boolean;
   /** Too far from the volcano for it to go on. */
   readonly far: boolean;
@@ -70,6 +70,8 @@ export interface Land {
   restart(byKey: boolean): Entry;
   /** The line at the top of the screen. */
   sign(): string;
+  /** You are about to lose, by what that line says. */
+  readonly losing?: boolean;
   /** What the pause screen says of leaving. */
   warning(): string;
   account(won: boolean): Account;

@@ -20,8 +20,10 @@ import type { Prop, VFXPool } from './world';
 /** Their own speed when level with you, what a raider can take, and how long it is out of it. A raider ahead eases off and one behind
     presses on, so that there is always somebody to race: `rubber` is how much, in metres a second for each metre, from `lead` metres in
     front of you, each its own, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still, and
-    near the gate none of them waits as much as before. */
-const RAIDER = { pace: [81, 86, 91, 90], hp: 20, spin: 2, lives: 3, lead: [12, 27, 44, 20], rubber: 0.45, most: [-44, 21], r2: 24 } as const;
+    near the gate none of them waits as much as before.
+    `par` is what keeps it a race: none of them waits so long that it would come to the gate later than after that many seconds, though it
+    never flies faster than `top` for that. So whoever is slower than all of them is left behind, and whoever spins them out has more time. */
+const RAIDER = { pace: [81, 86, 91, 90], hp: 20, spin: 2, lives: 3, lead: [12, 27, 44, 20], rubber: 0.45, most: [-44, 21], r2: 24, par: [109, 106, 103, 1e9], top: 93 } as const;
 const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
 const BURR = { from: 6000, n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
 const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
@@ -108,6 +110,8 @@ export class Raiders {
   private buzzT = 0;
   /** Swarms finished off, whole. */
   cleared = 0;
+  /** Seconds since the start. */
+  t = 0;
 
   constructor(
     private readonly gorge: Gorge,
@@ -408,7 +412,7 @@ export class Raiders {
       const first = !this.bold && r.slamRest <= 0 && !g.aside && !this.list.some(q => !q.wrecked && q.spinT < 0 && q.slamRest <= 0 && Math.abs(q.s - g.s) < Math.abs(gap)),
         ahead = r.i === 3 && r.s > 7300 ? -46 : RAIDER.lead[r.i] * lerp(1, 0.1, smooth(7000, 8500, r.s)),
         want = RAIDER.pace[r.i] + clamp(((first ? 5 : ahead) - gap) * RAIDER.rubber, RAIDER.most[0] * (1 - 0.5 * smooth(7500, 8200, r.s)), RAIDER.most[1]) + clamp((-gap - 90) * 0.25, 0, 50) + smooth(330, 60, r.s) * 14 + (g.aside ? -6 : 0) + (first && gap < 4 ? 18 : 0);
-      r.v = damp(r.v, want, 2.2, dt);
+      r.v = damp(r.v, Math.max(want, Math.min(RAIDER.top, (GATE - r.s) / Math.max(1, RAIDER.par[r.i] - this.t))), 2.2, dt);
       g.guide(r.s + r.v * 0.35, r.i, _g);
       if (r.i === 3) {
         // he gets past you, looks round to see whether you noticed, and that is as long as it lasts
