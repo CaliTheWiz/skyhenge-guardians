@@ -2866,7 +2866,7 @@ export class GameManager {
   /** A shot or a bomb meets something in the desert. True if that was the end of it. */
   private sandHit(c: SandMark, dmg: number) {
     if (!this.sand!.strike(c, dmg, this)) return false;
-    const [points, runes] = { rose: [500, PAY.rose], boss: this.sand!.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], door: [100, 0], tooth: [100, 0] }[c.role];
+    const [points, runes] = { rose: [500, PAY.rose], boss: this.sand!.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], tooth: [100, 0] }[c.role];
     this.earn(points);
     if (runes) this.pay(runes, c.pos);
     return true;
