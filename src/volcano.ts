@@ -75,12 +75,13 @@ const flank: ShaderPatch = sh => {
     sh,
     `
     varying vec3 vSoil;
-    float flow(float a,float y,float n,float a0,float w,float top,float k,float rad,float from){
-      if(rad<max(from,74.)) return 0.;
+    /** How much of a point is under a flow, and in y how far it is from the flow's middle, -1 to 1 from bank to bank. */
+    vec2 flow(float a,float y,float n,float a0,float w,float top,float k,float rad,float from){
+      if(rad<max(from,74.)) return vec2(0.);
       float c=a0+.05*sin(y*.06+k*2.1)+.03*sin(y*.15+k)+(k<.5?smoothstep(-40.,-80.,y)*.28:0.);
-      float d=abs(mod(a-c+3.14159,6.28318)-3.14159)+n*w*.55;
+      float e=mod(a-c+3.14159,6.28318)-3.14159, d=abs(e)+n*w*.4;
       w*=mix(.5,1.,from>0. ? smoothstep(-8.,-30.,y) : smoothstep(top,top-16.,y)); // narrow where it comes out
-      return smoothstep(w,w*.55,d)*smoothstep(top+.5,top-.5,y);
+      return vec2(smoothstep(w,w*.8,d)*smoothstep(top+.5,top-.5,y),clamp(e/w,-1.,1.));
     }
   `,
     `{
@@ -90,11 +91,13 @@ const flank: ShaderPatch = sh => {
         float deep=smoothstep(10.,-120.,y), w=vq(vec2(cos(a)*3.+y*.03,sin(a)*3.+y*.05-uTime*1.4));
         totalEmissiveRadiance+=vec3(4.,1.2,.18)*crackle(vPatW,patEdge,.10)+mix(vec3(.10,.03,.03),vec3(1.1,.26,.04),deep)*(.35+w)*diffuseColor.rgb*5.;
       }else{
-        float r=0., edge=vq(vec2(a*60.,y*.22))-.5;
+        vec2 at=vec2(0.), one;
+        float edge=vq(vec2(a*60.,y*.22))-.5;
         float rad=length(vPatW.xz-vec2(0.,${PEAK.z.toFixed(1)}));
         if(rad>74.){
-          ${FLOWS.map(([at, wide, top, from], k) => `r=max(r,flow(a,y,edge,${at.toFixed(3)},${wide.toFixed(3)},${top.toFixed(1)},${k}.,rad,${from.toFixed(1)}));`).join('\n          ')}
+          ${FLOWS.map(([at, wide, top, from], k) => `one=flow(a,y,edge,${at.toFixed(3)},${wide.toFixed(3)},${top.toFixed(1)},${k}.,rad,${from.toFixed(1)}); if(one.x>at.x) at=one;`).join('\n          ')}
         }
+        float r=at.x;
         // green keeps to where soil gathers: it thins out over the joints, and stops at the steepest faces
         float mott=vq(vPatW.xz*.16+vPatW.y*.13), grow=smoothstep(.36,.62,vSoil.x+(mott-.5)*.5+(patFlat.y-.42)*.35+(patBig.y-.5)*.5+(patFine.y-.5)*.4)*(1.-smoothstep(0.,.35,r));
         if(grow>.01){
@@ -107,12 +110,19 @@ const flank: ShaderPatch = sh => {
           normal=normalize(mix(normal,(viewMatrix*vec4(lay,0.)).xyz,grow));
         }
         if(r>.01){
-          // the falls: the same crust as on the rivers, stretched by the drop and running down it
-          vec4 raft=texture2D(uCrust,vec2(a*96.+edge*3.,y*.42+uTime*3.4)/38.), small=texture2D(uCrust,vec2(a*96.,y*.5+uTime*5.2)/15.);
-          float hot=clamp(smoothstep(.62,.10,raft.r)*.8+smoothstep(.35,0.,small.r)*.35-(raft.g-.5)*.5+smoothstep(.6,1.,r)*.12,0.,1.);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.02,.02),r);
-          vec3 melt=mix(vec3(.30,.03,.006),vec3(2.5,.62,.06),smoothstep(.08,.55,hot));
-          melt=mix(melt,vec3(3.4,1.9,.40),smoothstep(.6,1.,hot));
+          // The falls creep like cold honey: a metre and a half a second in the middle, where the skin is dragged into folds that bow downhill,
+          // and next to nothing at the banks, where it has set into a thick black rim
+          float s=at.y, bank=abs(s), ooze=y+uTime*1.5+7.*(1.-bank*bank)+edge*2.5;
+          vec4 raft=texture2D(uCrust,vec2(a*96.+edge*3.,(y+uTime*1.5)*.62)/34.), small=texture2D(uCrust,vec2(a*96.,(y+uTime*1.5)*.8)/13.);
+          float turn=ooze*.80+(raft.b-.5)*4., fold=.5+.5*sin(turn), crease=1.-fold*fold;
+          float set=smoothstep(.50,.98,bank+(raft.b-.5)*.35);
+          float hot=clamp(smoothstep(.30,.03,raft.r)*.62+smoothstep(.18,.0,small.r)*.20+smoothstep(.55,1.,crease)*.52+(1.-bank)*.10-(small.g-.5)*.5-.06-set*.45,0.,1.);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.060,.030,.030)*(.5+small.g+.6*fold),r);
+          // it lies on the rock as a thick rope: rounded off at both banks, and in every fold
+          vec3 round=normalize(patFlat+vec3(-sin(a),0.,cos(a))*s*bank*1.7+vec3(0.,cos(turn)*.55,0.));
+          normal=normalize(mix(normal,(viewMatrix*vec4(round,0.)).xyz,r));
+          vec3 melt=mix(vec3(.13,.010,.003)*(.4+1.2*fold),vec3(1.5,.23,.02),smoothstep(.06,.48,hot));
+          melt=mix(melt,vec3(2.6,1.0,.12),smoothstep(.55,1.,hot));
           totalEmissiveRadiance+=melt*smoothstep(.05,.6,r)*mix(.35,1.,uFire);
         }
         float glow=max(smoothstep(-70.,-124.,y),smoothstep(8.,-24.,y)*smoothstep(-34.,-24.,y)*.5*(1.-grow))*mix(.4,1.,uFire)*(1.-r);

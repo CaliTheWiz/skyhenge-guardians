@@ -23,11 +23,13 @@ const SCENES = {
   roost: { run: '', roost: 1, fov: 60 },
   canyonPlay: { run: '', play: 150 },
   // and over them
+  rimUp: { run: '', eye: [90, -120, 150], look: [150, -45, 60], fov: 62 },
   crater: { run: 'islands', eye: [90, 26, 110], look: [20, 10, 20], fov: 62 },
   volcano: { run: 'islands', eye: [210, 34, 190], look: [0, 0, -17], fov: 62 },
   flank: { run: 'islands', eye: [128, -6, 60], look: [70, 2, 10], fov: 62 },
   grass: { run: 'islands', ground: [12, 50, 1.6], look: [0, 4, 10], fov: 62 },
   trees: { run: 'islands', ground: [0, 52, 3], look: [-40, 6, 14], fov: 58 },
+  lavaFall: { run: "islands", eye: [96, 2, 78], look: [62, -14, 34], fov: 50 },
   isles: { run: 'islands', eye: [60, 90, 120], look: [140, 60, -40], fov: 62 },
   under: { run: 'islands', eye: [90, 30, -120], look: [130, 66, -190], fov: 62 },
   clouds: { run: 'islands', eye: [220, 4, 220], look: [420, -30, 330], fov: 62 },
@@ -49,6 +51,7 @@ const SCENES = {
   desertPlay: { s: 700, play: 90 },
   lair: { s: 1e5, play: 40 },
   // the other places: `go` is how to get there, and `play` for how long to be there
+  pool: { run: 'islands', fall: 0, pool: 1, fov: 60 },
   river: { run: 'islands', fall: 0, over: 1, fov: 60 },
   ...Object.fromEntries([1, 2, 3, 4, 5].map(k => [`river${k}`, { run: 'islands', fall: k, over: 1, fov: 60 }])),
   home: { go: 'home', play: 2 },
@@ -135,6 +138,10 @@ const pose = v => {
       if (v.over) {
         look = [q.x - out[0] * 9, q.isl.base, q.z - out[1] * 9];
         eye = [q.x - out[0] * 2 - out[1] * 9, q.isl.base + 8, q.z - out[1] * 2 + out[0] * 9];
+      } else if (v.pool) {
+        const p = q.pool;
+        look = [p.x, p.y, p.z];
+        eye = [p.x + out[0] * 5 - out[1] * 6, p.y + 5, p.z + out[1] * 5 + out[0] * 6];
       } else eye = [q.x + out[0] * 30 - out[1] * 16, q.isl.base + 12, q.z + out[1] * 30 + out[0] * 16];
     }
     if (v.bird) {

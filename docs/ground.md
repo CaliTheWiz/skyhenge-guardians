@@ -25,9 +25,12 @@ What every place is made of, and why. `tests/scenes.mjs` takes pictures of all o
 
 - Lava is plates of black crust with fire in the cracks (`src/lava.ts`), at two sizes that drift apart. It stays mostly dark: with lakes of it on
   screen, more light than this drowns the ships in glare. Every lava in the game calls `lavaAt`.
+- Lava creeps: about 0.2 m/s on a lake and 1.5 m/s down a fall. Its folds bow downhill in the middle and set black along the banks. Faster than
+  that and it reads as orange water.
 - Lying and running water is `waterAt` in `src/water.ts`: pools and the rivers above the falls. It draws its own foam wherever `deep` nears 0.
 - Falling water is laid out by how long it has been falling, not how far, so its threads stretch as they speed up (`src/elements.ts`).
 - Clouds and tornadoes read the same picture of lumps. A smooth outline looks like cloth or an egg, so both are cut ragged at the edge.
+  The sun picks the lumps out on top; underneath, where the canyon looks up at them, they carry their own shade.
 
 ## Plants
 

@@ -14,7 +14,8 @@ import type { Prop, VFXPool } from './world';
 /** The middle of the stone, and how near the middle of a ring you have to pass. */
 const R = 8.8;
 export const REACH = 11;
-const FLASH = 0.6; // seconds it is lit up for once it is caught
+const FLASH = 0.6, // seconds it is lit up for once it is caught
+  TURN = (TAU * 2) / 7; // and how far it turns then: it looks the same again after that, for one that comes back
 
 export interface Hoop {
   readonly stone: Prop;
@@ -96,7 +97,7 @@ export class Hoops {
   update(h: Hoop, dt: number, spin: number) {
     if (h.t >= 0) h.t += dt;
     const lit = h.t < 0 ? 0 : 1 - smooth(0, FLASH, h.t);
-    h.stone.rotation.z = spin + (h.t < 0 ? 0 : lerp(0, 1.6, smooth(0, 0.9, h.t)));
+    h.stone.rotation.z = spin + (h.t < 0 ? 0 : lerp(0, TURN, smooth(0, 0.9, h.t)));
     h.sand.data.aK[0] = h.t < 0 ? 1 : 3 * lit;
   }
 }

@@ -97,7 +97,7 @@ const recordVoice = async ([glad, rate]) => {
   return [0, 1].map(ch => Array.from(b.getChannelData(ch), v => +v.toFixed(5)));
 };
 
-const wav = ([l, r], rate) => {
+export const wav = ([l, r], rate) => {
   const b = Buffer.alloc(44 + l.length * 4);
   b.write('RIFF', 0);
   b.writeUInt32LE(36 + l.length * 4, 4);
@@ -150,7 +150,7 @@ const heard = f => {
   return (1.2589 * a) ** 2 / (1 + (300 / Math.max(f, 1)) ** 4);
 };
 /** Three things that tell sounds apart: which pitches it is made of, how much it pulses and how fast, and how pure it is. */
-const print = x => {
+export const print = x => {
   const N = 2048,
     bands = new Float64Array(24),
     env = [];
@@ -197,7 +197,7 @@ const print = x => {
     sum = bands.reduce((a, b) => a + b, 0);
   return { db: 10 * Math.log10(all / n / (N * N) + 1e-15) + 40, bands: [...bands].map(b => Math.sqrt(b / sum)), pulse: pulse.map(v => v * 4), pure: Math.log10(flat / n + 1e-6) };
 };
-const apart = (a, b) =>
+export const apart = (a, b) =>
   Math.hypot(...a.bands.map((v, i) => v - b.bands[i])) + Math.hypot(...a.pulse.map((v, i) => v - b.pulse[i])) + Math.abs(a.pure - b.pure) * 0.4;
 
 export default async ({ browser, url }) => {
