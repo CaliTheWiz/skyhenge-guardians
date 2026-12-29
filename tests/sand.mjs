@@ -14,7 +14,8 @@ const begin = (page, ship = 'interceptor') =>
       const s = game.sand,
         g = s.gorge,
         p = game.skiff.pos,
-        w = g.main.barriers.find(q => !q.arch && q.s > g.s && q.s < g.s + 70);
+        // only up to its face: whoever is in an opening already looks out of it, and not across to the widest one
+        w = g.main.barriers.find(q => !q.arch && q.s - q.deep / 2 - 1 > g.s && q.s < g.s + 70);
       let at = g.s + 45;
       g.guide(at, 1, o);
       if (s.state === 'done') [at, o.a] = [Math.min(g.s + 45, 8872), 0];
