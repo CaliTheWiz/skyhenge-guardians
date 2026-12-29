@@ -233,7 +233,7 @@ export default async ({ browser, url }) => {
         const s = game.sand,
           g = s.gorge,
           k = game.skiff,
-          fly = (shoot, i) => {
+          fly = i => {
             const L = g.ways[i];
             game.pick('interceptor', true);
             game.goSand(true);
@@ -242,6 +242,7 @@ export default async ({ browser, url }) => {
             g.place(L.from - 10, 0, 9, k.pos);
             const o = { a: 0, b: 0 };
             let been = false,
+              shut = true,
               n = 0;
             for (; n < 60 * 24 && !(been && !g.aside && g.s > L.to - 60); n++) {
               been ||= g.aside;
@@ -251,17 +252,55 @@ export default async ({ browser, url }) => {
               game.rig.yaw = Math.atan2(k.pos.x - t.x, k.pos.z - t.z);
               game.rig.pitch = Math.atan2(t.y - k.pos.y, 34);
               game.inp.throttle = 1;
-              const door = s.marks.find(m => m.role === 'door');
-              if (shoot && door.alive) s.strike(door, 9, game);
+              if (!been) shut &&= !g.door.holes.length;
               game.tick(1 / 60);
-              if (n > 60 * 9 && !shoot) break;
             }
-            return { been, out: !g.aside && g.s > L.to - 70, u: g.along | 0, t: n / 60 };
+            return { been, shut, out: !g.aside && g.s > L.to - 70, u: g.along | 0, t: n / 60 };
           };
-        return { shut: fly(false, 0), open: fly(true, 0), hidden: fly(false, 1) };
+        return { first: fly(0), hidden: fly(1) };
       });
-      check(!ways.shut.out && (!ways.shut.been || ways.shut.u < 130 || ways.shut.u > 1700), `nobody gets past a shut door ${JSON.stringify(ways.shut)}`);
-      check(ways.open.out, `shot open, it leads through the mesa in ${ways.open.t.toFixed(1)} seconds`);
+      check(ways.first.shut && ways.first.out, `the door in the mesa opens by itself for whoever flies in, and it leads through in ${ways.first.t.toFixed(1)} seconds ${JSON.stringify(ways.first)}`);
+      // the ground over the cavern once hung down across it, and everybody flew through a wall of rock
+      const across = await page.evaluate(() => {
+        const s = game.sand,
+          g = s.gorge,
+          V = () => game.skiff.pos.clone(),
+          [p, q, e1, e2, h, t, d] = [V(), V(), V(), V(), V(), V(), V()],
+          v = [V(), V(), V()],
+          found = [];
+        g.root.updateMatrixWorld(true);
+        const rock = [];
+        g.root.traverse(o => o.isMesh && !o.isInstancedMesh && o.material === s.strata.rock && rock.push(o));
+        for (let at = 3900; at < 4300; at += 20) {
+          g.main.place(at, 0, 14, p);
+          g.main.place(at + 20, 0, 14, q);
+          d.subVectors(q, p);
+          for (const m of rock) {
+            m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere();
+            const ball = m.geometry.boundingSphere;
+            if (t.copy(ball.center).applyMatrix4(m.matrixWorld).distanceTo(p) > ball.radius + 20) continue;
+            const at3 = m.geometry.attributes.position,
+              ix = m.geometry.index,
+              n = ix ? ix.count : at3.count;
+            for (let i = 0; i < n; i += 3) {
+              v.forEach((w, k) => w.fromBufferAttribute(at3, ix ? ix.getX(i + k) : i + k).applyMatrix4(m.matrixWorld));
+              e1.subVectors(v[1], v[0]);
+              e2.subVectors(v[2], v[0]);
+              h.crossVectors(d, e2);
+              const a = e1.dot(h);
+              if (Math.abs(a) < 1e-9) continue;
+              t.subVectors(p, v[0]);
+              const u = t.dot(h) / a;
+              t.cross(e1);
+              const w = d.dot(t) / a,
+                x = e2.dot(t) / a;
+              if (u >= 0 && w >= 0 && u + w <= 1 && x >= 0 && x <= 1) found.push(at);
+            }
+          }
+        }
+        return found;
+      });
+      check(!across.length, `no rock lies across the way down into the cavern ${across}`);
       const hid = await page.evaluate(() => game.sand.gorge.ways[1].long < (game.sand.gorge.ways[1].to - game.sand.gorge.ways[1].from) * 0.75);
       check(hid && ways.hidden.been && (ways.hidden.out || ways.hidden.u > 300), `the hidden way can be flown into, and is shorter ${JSON.stringify(ways.hidden)}`);
 

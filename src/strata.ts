@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
-import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS, roofed as covered, crestward } from './gorge';
+import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, FALL, lot, MOUNDS, roofed as covered, crestward } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, GUST, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
@@ -49,8 +49,8 @@ export class Strata {
   readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, REGAL, null, 'mesh');
   /** The ring that starts the race. */
   spot!: THREE.Group;
-  /** The pink stones that can be shot: on the door, and on the teeth of the roof that hang until then. */
-  readonly gems: { readonly o: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly drop: Drop | null; hit: number }[] = [];
+  /** The pink stones that can be shot: on the teeth of the roof that hang until then. */
+  readonly gems: { readonly o: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly drop: Drop; hit: number }[] = [];
   /** Seconds since the ground gave way, or below 0. */
   pitT = -1;
   onPit: (x: number, y: number, z: number) => void = () => {};
@@ -60,7 +60,9 @@ export class Strata {
   private readonly teeth: { d: Drop; o: THREE.Object3D }[] = [];
   private slabs!: THREE.InstancedMesh;
   private readonly plates: { at: THREE.Vector3; yaw: number; wait: number; spin: THREE.Vector3 }[] = [];
-  private doorway!: THREE.Object3D;
+  /** The two halves of the door in the first shortcut, and seconds since it began to open, or below 0. */
+  private readonly leaves: THREE.Object3D[] = [];
+  private doorT = -1;
   private readonly crackU = { uAt: { value: 0 }, uTime: TIME };
   /** The desert away from the line, in squares. */
   private readonly squares: { readonly o: THREE.Object3D; readonly x: number; readonly z: number }[] = [];
@@ -234,7 +236,8 @@ export class Strata {
         end = main ? s - L.s0 : 1e3, // at the back it climbs over a dune that shuts the view
         lift = 66 * smooth(265, 95, end) - 96 * smooth(70, 0, end),
         steep = smooth(2.4, 1, c.run / c.h),
-        dark = c.cave * (main && s > MOUTH.s0 - 100 ? smooth(MOUTH.s0 - 20, MOUTH.s0 + 90, s) : smooth(ROOF.s0 - 60, ROOF.s0 + 70, main ? s : 5000) * smooth(ROOF.s1 + 10, ROOF.s1 - 120, main ? s : 5000)),
+        // the first shortcut starts and ends in daylight
+        dark = L === this.g.ways[0] ? smooth(FALL, FALL + 90, s) * smooth(L.long - 80, L.long - 170, s) : c.cave * (main && s > MOUTH.s0 - 100 ? smooth(MOUTH.s0 - 20, MOUTH.s0 + 90, s) : smooth(ROOF.s0 - 60, ROOF.s0 + 70, main ? s : 5000) * smooth(ROOF.s1 + 10, ROOF.s1 - 120, main ? s : 5000)),
         shade = lerp(1, 0.62, dark),
         put = (a: number, b: number, q: number, floor = false) => {
           _p.set(c.x + Math.cos(c.yaw) * a, c.y + b + lift, c.z - Math.sin(c.yaw) * a);
@@ -381,15 +384,14 @@ export class Strata {
       q = new THREE.PlaneGeometry(420, 240, n - 1, 30).rotateX(-Math.PI / 2).translate(0, 0, -120),
       p = q.attributes.position;
     q.applyMatrix4(M(x, 0, z, 0, yaw));
-    for (let i = 0; i < p.count; i++) {
-      const row = (i / n) | 0;
-      p.setY(i, lerp(60 - 0.8 * fbm(i * 0.4, 3), this.g.bed(p.getX(i), p.getZ(i)) - 0.6, smooth(0, 6, row)));
-    }
+    // level over the roof, and only past that down or up to the ground all round, which lies deep under the cavern as far as its first bend
+    const on = Array.from({ length: p.count }, (_, i) => 240 - ((i / n) | 0) * 8);
+    for (let i = 0; i < p.count; i++) p.setY(i, lerp(60 - 0.8 * fbm(i * 0.4, 3), this.g.bed(p.getX(i), p.getZ(i)) - 0.6, smooth(136, 192, on[i])));
     const keep: number[] = [],
       ix = q.index!;
     for (let i = 0; i < ix.count; i += 3) {
       let ok = true;
-      for (let k = 0; k < 3; k++) if (!this.g.clear(p.getX(ix.getX(i + k)), p.getZ(ix.getX(i + k)), 4)) ok = false;
+      for (let k = 0; k < 3; k++) if (on[ix.getX(i + k)] > 60 && !this.g.clear(p.getX(ix.getX(i + k)), p.getZ(ix.getX(i + k)), 4)) ok = false;
       if (ok) for (let k = 0; k < 3; k++) keep.push(ix.getX(i + k));
     }
     q.setIndex(keep);
@@ -692,7 +694,7 @@ export class Strata {
     }
   }
   /** A pink stone to shoot, set in gold. */
-  private jewel(on: THREE.Object3D, m: THREE.Matrix4, size: number, drop: Drop | null) {
+  private jewel(on: THREE.Object3D, m: THREE.Matrix4, size: number, drop: Drop) {
     const mat = gemMaterial(),
       o = new THREE.Mesh(gem(size, 6, 9, 0), mat);
     (mat.uniforms.uTint.value as THREE.Color).setRGB(...REGALIA.pink);
@@ -832,7 +834,7 @@ export class Strata {
             const c = { ...L.at(s) },
               x = (y: number) => k * (L.wide(c, y) + 2.4),
               tall = 30 + rng() * 14;
-            if (k < 0 && s > 1770 && s < 1900) continue; // the door is there
+            if (k < 0 && s > 1770 && s < 1940) continue; // the door is there
             for (let i = -2; i <= 2; i++) {
               b.add(cyl(1.5, 1.8, tall, 8), at.clone().multiply(M(x(tall / 2), tall / 2, i * 7.4, 0, 0, k * -0.06)), tone(), { rough: 0.15, jitter: 0.1 });
               b.add(cyl(2.1, 1.5, 1.4, 8), at.clone().multiply(M(x(tall), tall, i * 7.4)), 0xffffff, gold);
@@ -849,17 +851,22 @@ export class Strata {
       tone = () => TONES[(rng() * 4) | 0],
       W = 15.6,
       H = 24;
-    this.own(L, 108, (b, at) => {
+    this.own(L, FALL, (b, at) => {
       const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, o: object, colour = tone()) => b.add(g, at.clone().multiply(m), colour, o);
       for (let i = 0; i < 5; i++) {
         // steps back and up from the opening
         const x0 = W + i * 5,
           deep = 14 - i * 2.2;
         put(box(5, H + 12 + i * 5, deep), M(-x0 - 2.5, (H + 12 + i * 5) / 2 - 2, -i), { rough: 0.2, jitter: 0.12 });
-        if (i < 2) put(box(5, H + 12 + i * 5, deep), M(x0 + 2.5, (H + 12 + i * 5) / 2 - 2, -i), { rough: 0.2, jitter: 0.12 });
+        if (i < 3) put(box(5, H + 12 + i * 5, deep), M(x0 + 2.5, (H + 12 + i * 5) / 2 - 2, -i), { rough: 0.2, jitter: 0.12 });
         put(box(W * 2 + 14 + i * 4, 5.2, deep), M(-2, H + 3 + i * 5, -i), { rough: 0.2, jitter: 0.12 });
       }
-      for (const k of [-1, 1]) put(box(1.4, H + 1, 15.4), M(k * (W + 0.4), H / 2, 0.4), gold, 0xffffff);
+      for (const k of [-1, 1]) {
+        put(box(1.4, H + 1, 15.4), M(k * (W + 0.4), H / 2, 0.4), gold, 0xffffff);
+        // and on into the rock, or there is a gap to look in through
+        for (let i = 0; i < 4; i++) put(box(7, H + 8, 8.2), M(k * (W + 5), H / 2 + 2, -10 - i * 8), { rough: 0.2, jitter: 0.12 });
+      }
+      for (let i = 0; i < 4; i++) put(box(W * 2 + 14, 6, 8.2), M(0, H + 4, -10 - i * 8), { rough: 0.2, jitter: 0.12 });
       put(box(W * 2 + 2, 1.4, 15.4), M(0, H + 0.8, 0.4), gold, 0xffffff);
       // the dragonfly: a long body and two pairs of wings
       for (let i = 0; i < 7; i++) put(new THREE.OctahedronGeometry(1.7 - i * 0.14, 1), M(0, H + 22 - i * 2.4, 8.6 - i * 0.2, 0, 0, 0, 1, 1.1, 0.8), gold, 0xffffff);
@@ -870,25 +877,42 @@ export class Strata {
         ])
           put(new THREE.OctahedronGeometry(1, 0), M(k * (long * 0.56), H + y + tilt * long * 0.5, 8.2, 0, 0, k * tilt, long * 0.54, 1.5, 0.7), gold, 0xffffff);
     });
-    const door = L.barriers[0],
-      b = carving(128);
-    b.round = 0;
-    for (let i = 0; i < 6; i++)
-      for (let j = 0; j < 5; j++) b.add(box((W * 2) / 6 - 0.1, H / 5 - 0.1, 3.4 + rng()), M(-W + ((W * 2) / 6) * (i + 0.5), (H / 5) * (j + 0.5), 0), tone(), { rough: 0.2, jitter: 0.12 });
-    b.add(new THREE.TorusGeometry(5.6, 0.8, 6, 32), M(0, 11, 2.4), 0xffffff, gold);
-    for (let i = 0; i < 8; i++) b.add(box(0.7, 6, 1), M(Math.cos((i / 8) * TAU) * 8.6, 11 + Math.sin((i / 8) * TAU) * 8.6, 2.2, 0, 0, (i / 8) * TAU + Math.PI / 2), 0xffffff, gold);
-    const o = new THREE.Group(),
-      m = new THREE.Mesh(carveGeometry(b.build(), 0.3), this.stone);
-    m.castShadow = m.receiveShadow = true;
-    o.add(m);
+    const door = L.barriers[0];
+    // what it is let into fills the hall from side to side, so that there is nothing to see past it
+    this.own(L, door.s, (b, at) => {
+      const put = (g: THREE.BufferGeometry, x: number, y: number, z: number, o: object, colour = tone()) => b.add(g, at.clone().multiply(M(x, y, z)), colour, o);
+      for (const k of [-1, 1]) {
+        for (let i = 0; i < 4; i++) put(box(12, 9.4, 8.4), k * (W + 4.6), i * 9.2 + 2, 0, { rough: 0.2, jitter: 0.12 });
+        put(box(1.1, H + 2, 9.6), k * (W - 1.2), H / 2 - 0.4, 0, gold, 0xffffff);
+      }
+      for (let i = 0; i < 4; i++) put(box(10.4, 14, 8.4), (i - 1.5) * 10.2, H + 6.4, 0, { rough: 0.2, jitter: 0.12 });
+      put(box(W * 2 - 1, 1.1, 9.6), 0, H - 0.4, 0, gold, 0xffffff);
+    });
+    // two leaves with a sun across them, which comes apart in the middle
+    const o = new THREE.Group();
+    for (const k of [-1, 1]) {
+      const b = carving(128 + k),
+        leaf = new THREE.Group();
+      b.round = 0;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) b.add(box(W / 3 - 0.1, H / 5 - 0.1, 3.4 + rng()), M(k * (W / 3) * (i + 0.5), (H / 5) * (j + 0.5), 0), tone(), { rough: 0.2, jitter: 0.12 });
+      b.add(new THREE.TorusGeometry(5.6, 0.8, 6, 16, Math.PI).rotateZ((-k * Math.PI) / 2), M(0, 11, 2.4), 0xffffff, gold);
+      b.add(new THREE.CylinderGeometry(3.2, 3.6, 1.2, 7, 1, false, k > 0 ? 0 : Math.PI, Math.PI).rotateX(Math.PI / 2), M(0, 11, 2.6), 0xffffff, gold);
+      for (let i = 0; i < 4; i++) {
+        const t = ((i + 0.5) / 4 - 0.5) * Math.PI + (k < 0 ? Math.PI : 0);
+        b.add(box(0.7, 6, 1), M(Math.cos(t) * 8.6, 11 + Math.sin(t) * 8.6, 2.2, 0, 0, t + Math.PI / 2), 0xffffff, gold);
+      }
+      const m = new THREE.Mesh(carveGeometry(b.build(), 0.3), this.stone);
+      m.castShadow = m.receiveShadow = true;
+      leaf.add(m);
+      o.add(leaf);
+      this.leaves.push(leaf);
+    }
     o.applyMatrix4(this.frame(door.s, L));
-    this.jewel(o, M(0, 11, 3.4, Math.PI / 2, 0, 0, 1, 1, 1), 4.4, null);
     this.add(o, L.from, L.to);
-    this.doorway = o;
     // ribs of stone and a line of lamps inside
     const lamps = new GeoBatch(seeded(3), 0);
     lamps.lit = false;
-    for (let s = 150; s < L.long - 110; s += 36) {
+    for (let s = 162; s < L.long - 110; s += 36) {
       this.own(L, s, (q, at) => {
         q.add(box(W * 2, 2.6, 3.4), at.clone().multiply(M(0, H - 0.6, 0)), tone(), { rough: 0.2, jitter: 0.1 });
         for (const k of [-1, 1]) q.add(box(1.2, 1.2, 3.8), at.clone().multiply(M(k * 5, H - 2.2, 0)), 0xffffff, gold);
@@ -941,7 +965,8 @@ export class Strata {
           void main(){ float n = vn(vec2(vU.x * 9., vU.y * .5 + uTime * 1.5)) * .45 + vn(vec2(vU.x * 27., vU.y * 1.1 + uTime * 2.7)) * .35 + vn(vec2(vU.x * 70., vU.y * 2.6 + uTime * 4.4)) * .2, e = smoothstep(.12, .62, n + .3 * vn(vec2(vU.x * 1.6, 4.)) - .75 * pow(vE, 3.));
           gl_FragColor = vec4(mix(vec3(.62, .35, .14), vec3(1.05, .74, .40), n) * ${light.toFixed(2)}, e * .86 * vF); }`,
         }),
-      mats = [mat(1), mat(0.5)];
+      mats = [mat(1), mat(0.5)],
+      dim = mat(0.82); // it stands in the shade of its frame
     for (const [q0, side, wide] of list) {
       const pos: number[] = [],
         uv: number[] = [],
@@ -970,6 +995,15 @@ export class Strata {
       g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
       g.setIndex(idx);
       this.add(new THREE.Mesh(g, mats[+deep]), q0);
+    }
+    // over the mouth of the first, inside its frame, and two deep: this one has to hide what is behind it
+    const one = this.g.ways[0];
+    for (const z of [4, -3]) {
+      const g = new THREE.PlaneGeometry(31.6, 25).translate(0, 11.5, z),
+        n = g.attributes.uv;
+      for (let i = 0; i < n.count; i++) n.setXY(i, n.getX(i) * 3.16 + z, n.getY(i) * 2.5);
+      g.setAttribute('aEdge', new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
+      this.add(new THREE.Mesh(g.applyMatrix4(this.frame(FALL, one)), dim), one.from, one.to);
     }
   }
 
@@ -1163,18 +1197,22 @@ export class Strata {
   reset() {
     this.pitT = -1;
     this.lay();
-    this.doorway.visible = true;
+    this.doorT = -1;
+    this.slide();
     for (const q of this.gems) {
       q.hit = 0;
       q.o.visible = true;
     }
     for (const t of this.teeth) t.o.visible = true;
   }
-  /** The door is gone. */
+  /** Somebody is coming in: the door draws apart into the walls, and is out of the way at once for whoever is flying at it. */
   open() {
-    this.doorway.visible = false;
+    this.doorT = 0;
     const door = this.g.door as { holes: unknown };
     door.holes = [{ a0: -999, a1: 999, b0: -9, b1: 999 }];
+  }
+  private slide() {
+    this.leaves.forEach((o, i) => (o.position.x = (i ? 1 : -1) * 15.2 * smooth(0, 0.42, this.doorT)));
   }
   update(dt: number, eye: THREE.Vector3) {
     const g = this.g,
@@ -1183,7 +1221,10 @@ export class Strata {
     this.spot.children[2].scale.set(thin, 1, thin);
     for (const p of this.parts) p.o.visible = p.s1 > s - Math.min(p.reach, SEE.back) && p.s0 < s + Math.min(p.reach, SEE.on);
     for (const q of this.squares) q.o.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < SEE.round;
-    if (g.door.holes.length) this.doorway.visible = false;
+    if (this.doorT >= 0 && this.doorT < 1) {
+      this.doorT += dt;
+      this.slide();
+    }
     for (const { l, o } of this.logs) o.rotation.z = l.tilt * l.side;
     for (const { d, o } of this.teeth) {
       const shake = d.t >= 0 && d.t < 0.25 ? 0.25 : 0;
@@ -1192,7 +1233,7 @@ export class Strata {
     for (const q of this.gems) {
       q.hit = Math.max(0, q.hit - dt * 6);
       (q.mat.uniforms.uTint.value as THREE.Color).setRGB(...REGALIA.pink).multiplyScalar(1 + q.hit * 2);
-      if (q.drop) q.o.visible = q.drop.t < 0;
+      q.o.visible = q.drop.t < 0;
     }
     this.crackU.uAt.value = s;
     if (this.pitT < 0 ? !g.held && s > PIT.s0 - 190 && s < PIT.s1 : this.pitT < 6) {

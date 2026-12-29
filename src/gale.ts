@@ -109,13 +109,14 @@ export class Gale {
   reset(open: boolean) {
     this.gone = open ? 1 : 0;
   }
-  /** `clear` once the way is to open, `under` how much rock there is overhead, `s` how far along the course the lens is. */
-  update(dt: number, clear: boolean, under: number, s: number) {
+  /** `clear` once the way is to open, `under` how much rock there is overhead, `s` how far along the course the lens is, `storm` how near the
+      one behind is. */
+  update(dt: number, clear: boolean, under: number, s: number, storm = 0) {
     this.t += dt;
     // long swells with a few hard gusts on top
     const t = this.t,
       k = 0.32 + 0.2 * Math.sin(t * 0.31) + 0.16 * Math.sin(t * 0.83 + 1) + 0.5 * smooth(0.55, 1, Math.sin(t * 0.47 + 2 * Math.sin(t * 0.13)));
-    GUST.value = damp(GUST.value, clamp(k, 0.05, 1) * (1 - under), 2, dt);
+    GUST.value = damp(GUST.value, clamp(k + 0.7 * storm, 0.05, 1) * (1 - under), 2, dt);
     this.blown += dt * (34 + 60 * GUST.value);
     const u = this.grit.material.uniforms;
     u.uBlown.value = this.blown % (BOX[0] * 400);

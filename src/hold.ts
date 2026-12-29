@@ -34,7 +34,8 @@ const HEART = 8.4, // how high over the sand the middle of a rose is
   GLASS = { n: 10, fly: 1.35, r: 4.6, tell: 0.7, rest: [2.6, 4.4] },
   CHARGE = { tell: 0.75, fly: 2.3, speed: 82, r: 5, rest: [1.5, 2.6] },
   SPIT = { tell: 1, last: 1, long: 130, wide: 5.5, rest: [2.2, 3.6] },
-  VEIL = 25; // how wide the storm round the last one is
+  VEIL = 25, // how wide the storm round the last one is
+  STANDS = 2; // what is drawn after the blight on the ground
 
 interface Guard {
   readonly kind: Kind;
@@ -160,6 +161,7 @@ export class Hold {
         this.marks.push(m);
         R.guards.push({ kind: q.kind, i: j, home: R, mark: m, root: o, part, up: 0, yaw: 0, t: -1, rest: 0, aim: V(), dead: -1 });
       }
+      for (const o of [root, ...R.guards.map(q => q.root)]) o.traverse(m => (m.renderOrder = STANDS));
       this.roses.push(R);
     });
     const hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 1.35, 0.25) }),
@@ -403,12 +405,14 @@ export class Hold {
     q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     q.setIndex(idx);
+    // It goes on right after the ground and before whatever stands on it (`STANDS`), with a small nudge toward the eye. Drawn last, with
+    // a nudge big enough to clear the ground from far off, it covered the guards up to their tails.
     const m = new THREE.ShaderMaterial({
-        transparent: true,
+        blending: THREE.CustomBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
         uniforms: { uTime: TIME, uK: { value: 1 } },
-        vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z -= .0009 * gl_Position.w; }',
+        vertexShader: 'varying vec2 vU; void main(){ vU = uv; vec4 p = modelViewMatrix * vec4(position, 1.); p.xyz *= 1. - .012 - .4 / max(length(p.xyz), 4.); gl_Position = projectionMatrix * p; }',
         fragmentShader: `varying vec2 vU; uniform float uTime, uK; ${GL_NOISE}
           void main(){
             float r = length(vU) / 52., n = vn(vU * .12 + 7.) * .6 + vn(vU * .31) * .4, edge = uK * (.62 + .42 * n) - r;
