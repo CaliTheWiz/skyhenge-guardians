@@ -2,7 +2,7 @@
    its box or leave the safe area. Plain width-by-height tests miss these. Desktop sizes get the same checks. */
 import { check, controller, openGame, run, shot } from './lib.mjs';
 
-// name, width, height, then safe area: sides, top, bottom
+// name, width, height, then safe area: sides, top, bottom. GitHub runs them by the word upright, sideways or desktop in the name
 const PHONES = [
     ['se-sideways', 667, 325, 0, 0, 0],
     ['mini-sideways-safari', 812, 326, 50, 0, 21],
@@ -16,8 +16,8 @@ const PHONES = [
     ['max-upright-app', 430, 932, 0, 59, 34],
   ],
   DESKTOPS = [
-    ['laptop', 1280, 720, 0, 0, 0],
-    ['wide', 1920, 1080, 0, 0, 0],
+    ['desktop-laptop', 1280, 720, 0, 0, 0],
+    ['desktop-wide', 1920, 1080, 0, 0, 0],
   ];
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
