@@ -9,6 +9,7 @@ import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, l
 import { OBSIDIAN, patinaMaterial } from './patina';
 import { DOOR, FLOWS, PEAK, SIDES, flowAt, flowing, gap, rimAt } from './peak';
 import type { Peak } from './peak';
+import { lavaSprings, pool } from './springs';
 import { GL_NOISE, SURFACE, TIME, billowMaterial } from './textures';
 import type { Plume } from './elements';
 import { Vents, WEDGES, keystone, slab } from './vents';
@@ -66,10 +67,12 @@ const flank: ShaderPatch = sh => {
     sh,
     `
     varying vec3 vSoil;
-    float flow(float a,float y,float n,float a0,float w,float top,float k){
+    float flow(float a,float y,float n,float a0,float w,float top,float k,float rad,float from){
+      if(rad<max(from,74.)) return 0.;
       float c=a0+.05*sin(y*.06+k*2.1)+.03*sin(y*.15+k)+(k<.5?smoothstep(-40.,-80.,y)*.28:0.);
       float d=abs(mod(a-c+3.14159,6.28318)-3.14159)+n*w*.55;
-      return smoothstep(w,w*.55,d)*smoothstep(top+2.,top-4.,y);
+      w*=mix(.5,1.,from>0. ? smoothstep(-8.,-30.,y) : smoothstep(top,top-16.,y)); // narrow where it comes out
+      return smoothstep(w,w*.55,d)*smoothstep(top+.5,top-.5,y);
     }
   `,
     `{
@@ -80,8 +83,9 @@ const flank: ShaderPatch = sh => {
         totalEmissiveRadiance+=vec3(4.,1.2,.18)*crackle(vPatW,patN,.10)+mix(vec3(.10,.03,.03),vec3(1.1,.26,.04),deep)*(.35+w)*diffuseColor.rgb*5.;
       }else{
         float r=0., edge=vq(vec2(a*60.,y*.22))-.5;
-        if(length(vPatW.xz-vec2(0.,${PEAK.z.toFixed(1)}))>74.){
-          ${FLOWS.map(([at, wide, top], k) => `r=max(r,flow(a,y,edge,${at.toFixed(3)},${wide.toFixed(3)},${top.toFixed(1)},${k}.));`).join('\n          ')}
+        float rad=length(vPatW.xz-vec2(0.,${PEAK.z.toFixed(1)}));
+        if(rad>74.){
+          ${FLOWS.map(([at, wide, top, from], k) => `r=max(r,flow(a,y,edge,${at.toFixed(3)},${wide.toFixed(3)},${top.toFixed(1)},${k}.,rad,${from.toFixed(1)}));`).join('\n          ')}
         }
         float grow=smoothstep(.44,.56,vSoil.x+(patH-.5)*.35)*(1.-smoothstep(0.,.35,r));
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.10,.27,.075),vec3(.33,.42,.10),vSoil.y)*(.65+.7*patH),grow*.93);
@@ -149,6 +153,7 @@ export class Volcano {
     this.arch(still, D);
     this.shards(scene, collide);
     this.collar(scene);
+    this.sources(scene, still);
     for (const [a, d, y, tall, wide] of [
       [0.3, 80, 26, 46, 8],
       [2.7, 82, 30, 52, 9],
@@ -496,6 +501,28 @@ export class Volcano {
     all.receiveShadow = true;
     this.loose.seen.push(...patches(all, (x, y, z) => Math.floor(Math.atan2(z - PEAK.z, x - PEAK.x) / (TAU / 6)) + (y > 70 ? 100 : 0), 0));
     scene.add(...this.loose.seen);
+  }
+  /** What each flow comes out of: a well on the level ground in the breaks, and a hole in the rock on the steep parts. */
+  private sources(scene: THREE.Scene, still: Still) {
+    const { peak } = this,
+      ground = (x: number, z: number) => peak.height(x, z);
+    lavaSprings(
+      scene,
+      still,
+      FLOWS.flatMap(([, wide, , from], k) => {
+        if (!from) return [];
+        const a = flowAt(k, PEAK.floor),
+          d = from - 3.2;
+        return [pool(PEAK.x + Math.cos(a) * d, PEAK.z + Math.sin(a) * d, 1.2 + wide * 18, a, ground)];
+      }),
+      FLOWS.flatMap(([, wide, top, from], k) => {
+        if (from) return [];
+        const a = flowAt(k, top),
+          r = peak.foot(PEAK.x + Math.cos(a), PEAK.z + Math.sin(a), top);
+        return [{ at: new THREE.Vector3(PEAK.x + Math.cos(a) * (r + 0.4), top, PEAK.z + Math.sin(a) * (r + 0.4)), a, r: wide * 60 }];
+      }),
+      FIRE,
+    );
   }
   /** Cloud heaped against the mountain where it comes through, and hanging round it under the layer. */
   private collar(scene: THREE.Scene) {
