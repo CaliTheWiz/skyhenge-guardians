@@ -4,7 +4,7 @@ What Sandhenge is once the scorpion has been beaten (`free` in `src/sand.ts`). I
 means any harm.
 
 - **It is for looking round, not for doing next.** There is no clock, no goal and no message saying that it is free: the storm blowing off shows it.
-  The line at the top only says how to use something that is right beside the ship (the ring, the claws, a well one has been at for a while).
+  Nothing says what the ring, the claws or a well are for either. Working that out is what there is to do here, so each has to show it by how it looks.
 - **You see it happen.** After the scorpion the picture goes to the dry hollow before the line, the storm lets go, and green runs outward from the
   ruin (`bloom`, `reach` in `src/oasis.ts`). The ship is held still for that: anything else moving in the picture pulls the eye off it.
   `bloom` begins the desert again, so it has to keep the race's place and time for the results.

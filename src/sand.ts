@@ -419,7 +419,7 @@ export class Sandhenge implements Land {
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     const b = this.boss;
     if (this.state === 'won') return '';
-    if (this.state === 'free') return this.near || this.wells.say;
+    if (this.state === 'free') return '';
     if (this.state === 'fight') return b.mode !== 'fight' ? '' : b.goal === 'heart' && b.bare ? 'Shoot its heart' : { claws: 'Break the crystals on its claws', sting: 'Break the crystal on its stinger', heart: 'Make it hit a wall, then break its heart' }[b.goal];
     if (this.state === 'chase') return b.left ? `${b.ripe ? 'Shoot the crystals on its back' : 'Keep up with the scorpion'}: ${b.left} left` : 'Follow the scorpion into its den';
     return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
@@ -672,7 +672,6 @@ export class Sandhenge implements Land {
       k = game.skiff,
       from = this.was;
     this.was = g.s;
-    this.near = '';
     if (game.phase !== 'PLAYING') return;
     // the rings along the course are there again for the next time round
     for (const d of this.darts) if (d.been && d.d.lane === g.lane && Math.abs(d.d.s - g.along) > 60 && (d.o.t < 0 || d.o.t > 6)) {
@@ -680,13 +679,9 @@ export class Sandhenge implements Land {
       d.o.t = -1;
     }
     if (this.husk.through(k.pos)) return game.go(this.id, { again: true, late: true });
-    if (k.pos.distanceTo(this.husk.mid) < 130) this.near = 'Fly between the claws to fight the scorpion again';
-    else if (!g.aside && Math.abs(g.s - START) < 150) this.near = 'Fly into the gold ring to race again';
     if (from > START || g.s < START) return;
     if (Math.hypot(g.a, g.b - 11) <= RING) this.lineUp();
   }
-  /** What the line at the top says in the free desert: about the ring or the claws, close to them. */
-  private near = '';
   /** Out of the free desert into the race, through the ring on the line and without a break: a new run, with the ship and the view left as they are. */
   private lineUp() {
     const { game } = this,

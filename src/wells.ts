@@ -32,20 +32,12 @@ const SHUT = [
   { how: 'stone', s: 4984, a: -52 },
 ] as const;
 type How = (typeof SHUT)[number]['how'];
-const SAY: Record<How, string> = {
-  pin: 'Shoot the crystal off the well',
-  drift: 'Fly low and fast to blow the sand away',
-  wheel: 'Fly round the wheel to unscrew it',
-  cap: 'Bomb the cracked stone',
-  stone: 'Shoot the hanging stone down onto the well',
-};
 const R = 8.4, // the mouth
   RISE = 3, // how high its rim stands
   LIT = 46, // how far out it goes green
   TURNS = 1.6 * TAU, // how far round the wheel has to be flown
   HANG = 40, // how high the stone in the hall hangs
-  JET = 15, // how high the water stands
-  LINGER = 11; // seconds beside one that is shut, before the line at the top says how it opens
+  JET = 15; // how high the water stands
 export const WELLS = SHUT.length;
 const gold = { gold: 1, jitter: 0.1 };
 
@@ -112,9 +104,6 @@ export class Wells {
   private readonly flap = { value: 0 };
   private readonly bow: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private round = 0;
-  private stay = 0;
-  /** What the line at the top says, to whoever has been beside one for a while. */
-  say = '';
 
   /** Which one has just been opened, where, and whether it was the last. */
   onOpen: (i: number, at: THREE.Vector3, all: boolean) => void = () => {};
@@ -393,8 +382,6 @@ export class Wells {
   /** `open` is which of them have been opened before. */
   set(on: boolean, open: readonly number[]) {
     this.on = on;
-    this.stay = 0;
-    this.say = '';
     for (const w of this.list) {
       w.open = on && open.includes(w.i);
       w.k = +w.open;
@@ -503,12 +490,9 @@ export class Wells {
 
   /* ---------- every frame ---------- */
   update(dt: number, game: GameManager, eye: THREE.Vector3) {
-    this.say = '';
     if (!this.on) return;
     const k = game.skiff,
       flying = game.phase === 'PLAYING' && !k.dead;
-    let near: Well | null = null,
-      by = 90;
     for (const w of this.list) {
       const d = w.at.distanceTo(k.pos);
       if (d > 900) {
@@ -525,7 +509,6 @@ export class Wells {
         w.mark.alive = flying && !w.open && w.fell < 0 && d < 330;
         w.mark.hit = Math.max(0, w.mark.hit - dt * 5);
       }
-      if (!w.open && d < by) [near, by] = [w, d];
       if (!w.open && flying) this.work(w, dt, game, flat, high);
       if (w.fell >= 0 && !w.open) this.drop(w, dt, game);
       if (w.open) {
@@ -534,8 +517,6 @@ export class Wells {
       }
       this.pose(w);
     }
-    this.stay = near && flying ? this.stay + dt : 0;
-    if (near && this.stay > LINGER) this.say = SAY[near.how];
     const n = this.count;
     this.jets.forEach((j, i) => {
       const want = +(i < n);

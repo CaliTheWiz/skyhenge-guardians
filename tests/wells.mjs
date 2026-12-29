@@ -182,6 +182,9 @@ export default async ({ browser, url }) => {
         jump(s);
         S.gorge.place(s, a, b, k.pos);
       };
+    put(-20, 0, 40);
+    go(5);
+    const words = [S.sign()];
     put(24, 0, 11);
     k.yaw = S.gorge.at(0).yaw;
     k.vel.set(-Math.sin(k.yaw) * 50, 0, -Math.cos(k.yaw) * 50);
@@ -194,14 +197,18 @@ export default async ({ browser, url }) => {
       p = S.oasis.mid,
       d = p.clone().sub(m).setY(0).normalize();
     jump(-322);
+    k.pos.copy(m).addScaledVector(d, 60);
+    go(5);
+    words.push(S.sign());
     for (let x = 30; x > -30 && S.state === 'free'; x -= 1) {
       k.pos.copy(m).addScaledVector(d, x);
       k.vel.set(0, 0, 0);
       game.tick(1 / 60);
     }
-    return { ring, shut, claws: S.state };
+    return { ring, shut, claws: S.state, words };
   });
   check(back.ring === 'grid' && !back.shut, 'the gold ring lines you up for the race, and the wells are out of its way');
   check(['done', 'chase'].includes(back.claws), 'through the claws the scorpion is there again');
+  check(!back.words.join(''), `and neither says so in words (${back.words.join()})`);
   check(!errors.length, `no errors (${errors.slice(0, 2)})`);
 };
