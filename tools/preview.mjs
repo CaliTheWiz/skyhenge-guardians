@@ -19,6 +19,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['islands', 'The sky islands'],
     ['warden', 'The Void Titan'],
     ['fall', 'The Void Titan, nearly beaten'],
+    ['storm', 'The desert, on arriving'],
     ['sand', 'The desert race'],
     ['den', 'The Void Scorpion'],
     ['freed', 'The Void Scorpion, nearly freed'],
@@ -81,9 +82,9 @@ const after = () => {
       if (!g || !at) return;
       if (at === 'home') g.goHome();
       else if (at === 'wood') g.go('foxwood', { act: 0 });
-      else if (['sand', 'den', 'freed', 'oasis'].includes(at)) {
+      else if (['storm', 'sand', 'den', 'freed', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
-        g.go('sandhenge', at === 'oasis' ? { free: true } : { again: true, late: at === 'den' || at === 'freed' });
+        g.go('sandhenge', at === 'oasis' || at === 'storm' ? { free: at === 'oasis' } : { again: true, late: at === 'den' || at === 'freed' });
         if (at !== 'freed') return;
         const n = g.lands.sandhenge,
           b = n.boss,
