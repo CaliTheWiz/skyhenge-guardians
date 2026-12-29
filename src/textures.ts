@@ -630,7 +630,8 @@ export function billowMaterial() {
             vec2 lump = grainAt(in1 + vIn.xzx * .013 + vec3(0., -uTime * .006, 0.), swell, .52, lean, 1.7);
             // seen edge on it is nothing but wisps, so its outline is ragged and never shows the corners of what it is drawn on
             float rim = dot(swell, -normalize(vFogRay)), wisp = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-            if (rim < .05 + .46 * (1. - lump.x) + (wisp - .5) * .10) discard;
+            float under = smoothstep(.35, -.45, swell.y); // no sun gets under there to pick the lumps out, so they carry their own shade
+            if (rim < .05 + (.46 + .34 * under) * (1. - lump.x) + .10 * under + (wisp - .5) * .10) discard;
             swell = normalize(swell - lean + swell * dot(lean, swell));
             normal = normalize((viewMatrix * vec4(swell, 0.)).xyz);
             diffuseColor.rgb *= mix(vec3(.74, .70, .86), vec3(1.06), smoothstep(.12, .62, lump.x)) * (.94 + .3 * (lump.y - .5));
@@ -648,6 +649,14 @@ export function billowMaterial() {
           `
             totalEmissiveRadiance += mix(vec3(.10,.07,.16), vec3(.20,.12,.10), smoothstep(-.3,.8,vK));
             totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(.03,.015,.06), fogColor.r);
+          `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+            outgoingLight *= mix(vec3(1.), mix(vec3(.46, .38, .60), vec3(1.16, 1.08, 1.06), smoothstep(.20, 1., lump.x)) * (.62 + .55 * smoothstep(-.9, .5, swell.y + swell.x * .6)), under);
+            outgoingLight += vec3(.20, .06, .02) * under * lump.x * smoothstep(.1, 1., -swell.y); // the lava's light from below
+            #include <opaque_fragment>
           `,
         )
         .replace(

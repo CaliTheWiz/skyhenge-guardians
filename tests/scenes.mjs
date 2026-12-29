@@ -23,6 +23,7 @@ const SCENES = {
   roost: { run: '', roost: 1, fov: 60 },
   canyonPlay: { run: '', play: 150 },
   // and over them
+  rimUp: { run: '', eye: [90, -120, 150], look: [150, -45, 60], fov: 62 },
   crater: { run: 'islands', eye: [90, 26, 110], look: [20, 10, 20], fov: 62 },
   volcano: { run: 'islands', eye: [210, 34, 190], look: [0, 0, -17], fov: 62 },
   flank: { run: 'islands', eye: [128, -6, 60], look: [70, 2, 10], fov: 62 },
