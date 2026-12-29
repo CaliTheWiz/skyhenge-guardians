@@ -17,7 +17,7 @@
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
   cracks, it falls in, and the way goes through the cavern below and up again. New things here should come out of the sand or go into it.
 - **It builds up** (`state` in `src/sand.ts`). You come in over quiet desert, 870 m short of the line, where nothing attacks and there is
-  sand to skim and a tornado to try (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
+  sand to skim and a tornado to try, off to the left so that the dry oasis ahead can be seen (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
   with its tail out. It comes up only once that spot is on screen (`Sting.roam`), and its sound (`burrow`) comes from where it is and fades
   with distance: a rumble with nothing to see is only puzzling. The view hardly shakes there. A shake that lasts uses `CameraRig.hold`:
   `shake` adds up, so calling it every frame ends at full strength. Only flying through the lit ring in the empty place on the line starts the lamps. Going by outside it starts nothing:

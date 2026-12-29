@@ -981,7 +981,7 @@ export class Sandhenge implements Land {
     for (const d of this.wastes.devils) {
       const ds = d.s - g.s;
       if (Math.abs(ds) < 170 && Math.random() < dt * 40) {
-        const p = g.place(d.s, d.a, 1, _p),
+        const p = g.place(d.s, d.a, 1, _p).setY(g.sandAt(d.s, d.a) + 1),
           t = rand(TAU);
         this.fx.puff(p.x + Math.cos(t) * 14, p.y, p.z + Math.sin(t) * 14, -Math.sin(t) * 34, rand(6, 26), Math.cos(t) * 34, rand(0.6, 1.2), rand(2, 4.5), 0.92, 0.66, 0.36);
       }
