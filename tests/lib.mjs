@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const OUT = path.join(ROOT, '.test-build');
+/** Where the game that is tested lies. Point BUILD_DIR at an older build to take the same pictures of it. */
+export const OUT = process.env.BUILD_DIR ?? path.join(ROOT, '.test-build');
 export const SHOTS = path.join(ROOT, 'shots');
 const BASE = '/skyhenge-guardians/';
 const TYPES = {

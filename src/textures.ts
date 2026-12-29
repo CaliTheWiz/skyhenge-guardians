@@ -23,7 +23,7 @@ export const SUN = new THREE.Vector3(-0.52, 0.27, -0.81).normalize();
 const SIZE = 256;
 
 /** Adds one octave of tileable gradient (Perlin) noise to a grid that covers the tile, SIZE by SIZE. */
-function perlin(grid: Float64Array, period: number, seed: number, gain: number) {
+function perlin(grid: Float64Array, period: number, seed: number, gain: number, SIZE: number) {
   const r = seeded(seed),
     n = period * period,
     gx = new Float32Array(n),
@@ -67,17 +67,17 @@ function perlin(grid: Float64Array, period: number, seed: number, gain: number) 
 }
 /** Fractal sum of tileable octaves, remapped to roughly 0..1. It is worked out for the whole tile at once, which is many times quicker than point
     by point, so it may only be asked for points of the tile's own grid: whole pixels, from 0 up to but not including 1. */
-function octaves(period: number, count: number, seed: number, gain = 0.5) {
-  const grid = new Float64Array(SIZE * SIZE);
+export function octaves(period: number, count: number, seed: number, gain = 0.5, size = SIZE) {
+  const grid = new Float64Array(size * size);
   let a = 1,
     t = 0;
   for (let i = 0; i < count; i++) {
-    perlin(grid, period << i, seed + i * 17, a);
+    perlin(grid, period << i, seed + i * 17, a, size);
     t += a;
     a *= gain;
   }
   for (let i = 0; i < grid.length; i++) grid[i] = clamp((grid[i] / t) * 1.5 + 0.5, 0, 1);
-  return (u: number, v: number) => grid[v * SIZE * SIZE + u * SIZE];
+  return (u: number, v: number) => grid[v * size * size + u * size];
 }
 
 type Painter = (u: number, v: number) => [height: number, roughness: number];
@@ -877,53 +877,8 @@ export const hologramMaterial = (uniforms: Uniforms, laid = false, colour = new 
   });
 
 /* =====================================================================
-   CANYON RIVERS AND WIND COLUMNS
+   WIND COLUMNS
    ===================================================================== */
-/** The lava itself at a place seen from above: dark crust plates drifting on a bright seam. `loose` is how far the crust is broken up: 0 as it
-    lies, 1 all of it molten, and below 0 it closes over. */
-export const GL_LAVA = /* glsl */ `
-  vec3 lavaAt(vec2 w, float loose, float ecl){
-    vec2 p=w*.045+vec2(uTime*.02,-uTime*.03);
-    vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
-    // mostly dark crust, broken by glowing channels: with lakes of it on screen, more than this drowns the ships in glare
-    float n=fbm(q*1.6)-loose, crust=smoothstep(.33,.49,n), seam=1.-smoothstep(0.,.05,abs(n-.37)),
-      crack=(1.-smoothstep(0.,.022,abs(fbm(q*3.1+4.)-.5)))*smoothstep(.62,.44,n);
-    vec3 hot=mix(vec3(1.75,.4,.05), vec3(3.1,1.35,.24), seam);
-    hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), ecl*.8);
-    return mix(hot, vec3(.13,.04,.045)+hot*(seam*.5+crack*.55), crust);
-  }
-`;
-/** Molten rivers. What the Dragon does to them is drawn over this, in surge.ts, out of the same lava. */
-export const lavaMaterial = () => {
-  const m = new THREE.ShaderMaterial({
-    fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-    vertexShader: `
-      varying vec2 vW;
-      #include <fog_pars_vertex>
-      void main(){
-        vec4 w=modelMatrix*vec4(position,1.);
-        vW=w.xz;
-        vec4 mvPosition=viewMatrix*w;
-        gl_Position=projectionMatrix*mvPosition;
-      #include <fog_vertex>
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec2 vW;
-      ${GL_NOISE}
-      #include <fog_pars_fragment>
-      ${GL_LAVA}
-      void main(){
-        gl_FragColor=vec4(lavaAt(vW,0.,fogColor.r), 1.);
-      #include <fog_fragment>
-      }
-    `,
-  });
-  m.uniforms.uTime = TIME;
-  return m;
-};
 /** How rising air comes to its end: it opens out, sways, and tears into wisps that let go at different heights, so there is no edge
     to see. `up` is 0 where it starts to come apart and 1 at the tip of the highest wisp, `a` the angle round it, `h` metres up. */
 export const GL_FRAY_SHAPE = /* glsl */ `

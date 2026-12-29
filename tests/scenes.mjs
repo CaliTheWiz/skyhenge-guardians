@@ -1,0 +1,177 @@
+/* Pictures of the places themselves, for judging rock, ground, plants, water, lava and weather by eye.
+
+   node tests/scenes.mjs                      every place, sideways on a phone, into shots/scenes/
+   SCENES=crater,dunes node tests/scenes.mjs  only some
+   SCENE_OUT=before                           into shots/before/
+   SCENE_SIZE=390x844 SCENE_SCALE=3           another size, or sharper
+   BUILD_DIR=/some/older/build SCENE_KEEP=1   of a build that is already there, to compare two versions from the same spot
+
+   Nothing here checks anything: look at the pictures. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { SHOTS, build, openBrowser, openGame, serve } from './lib.mjs';
+
+/** eye and at: where the camera is and what it looks at. In the desert both are metres along the course, to the right of it and over its
+    floor, and `s` is where the ship is. `at` a checkpoint starts the run there. `play`: the game's own camera after so many frames. */
+const SCENES = {
+  // Skyhenge, under the clouds
+  volcanoFoot: { run: '', eye: [120, -96, 190], look: [10, -84, 60], fov: 62 },
+  door: { run: '', eye: [30, -98, 168], look: [14, -92, 90], fov: 62 },
+  walls: { run: '', eye: [-190, -104, 80], look: [-300, -92, 20], fov: 62 },
+  floor: { run: '', eye: [-120, -112, -120], look: [-60, -124, -190], fov: 62 },
+  lava: { run: '', eye: [90, -120, 150], look: [130, -136, 110], fov: 62 },
+  roost: { run: '', roost: 1, fov: 60 },
+  canyonPlay: { run: '', play: 150 },
+  // and over them
+  crater: { run: 'islands', eye: [90, 26, 110], look: [20, 10, 20], fov: 62 },
+  volcano: { run: 'islands', eye: [210, 34, 190], look: [0, 0, -17], fov: 62 },
+  flank: { run: 'islands', eye: [128, -6, 60], look: [70, 2, 10], fov: 62 },
+  grass: { run: 'islands', ground: [12, 50, 1.6], look: [0, 4, 10], fov: 62 },
+  trees: { run: 'islands', ground: [-20, 44, 3], look: [-40, 6, 10], fov: 58 },
+  isles: { run: 'islands', eye: [60, 90, 120], look: [140, 60, -40], fov: 62 },
+  under: { run: 'islands', eye: [90, 30, -120], look: [130, 66, -190], fov: 62 },
+  clouds: { run: 'islands', eye: [220, 4, 220], look: [420, -30, 330], fov: 62 },
+  falls: { run: 'islands', fall: 0, fov: 60 },
+  birds: { run: 'islands', bird: 1, fov: 40 },
+  // the desert
+  dunes: { s: -300, eye: [-300, 0, 16], look: [-120, 60, 6], fov: 66 },
+  sandClose: { s: 480, eye: [480, 10, 3], look: [520, 20, 0], fov: 62 },
+  mesa: { s: 1330, eye: [1300, -60, 30], look: [1330, -220, 40], fov: 62 },
+  canyon: { s: 1900, eye: [1880, 0, 18], look: [1960, -14, 24], fov: 66 },
+  cliff: { s: 2150, eye: [2140, -10, 20], look: [2170, 40, 26], fov: 60 },
+  cactus: { s: 640, cactus: 1, fov: 52 },
+  boulders: { s: 3000, crag: 1, fov: 52 },
+  twister: { s: 760, eye: [740, -10, 12], look: [880, 4, 40], fov: 66 },
+  palms: { s: -560, eye: [-600, 40, 8], look: [-560, 96, 8], fov: 60 },
+  cave: { s: 4300, eye: [4290, 0, 24], look: [4360, 0, 20], fov: 66 },
+  storm: { s: 8000, eye: [8000, 0, 26], look: [8000, 300, 60], fov: 70 },
+  desertPlay: { s: 700, play: 90 },
+};
+
+const run = at => {
+  game.toTitle();
+  game.checkpoint = at ? { ship: game.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at } : null;
+  game.start(!!at);
+  game.drones.dismiss();
+  for (let i = 0; i < 120; i++) game.tick(1 / 60);
+};
+const pose = v => {
+  const s = game.skiff,
+    c = game.camera,
+    w = game.world,
+    sand = v.s !== undefined;
+  let eye = v.eye,
+    look = v.look;
+  if (sand) {
+    const g = game.sand.gorge;
+    g.jump(v.s);
+    g.place(v.s, 0, 14, s.pos);
+    s.mark?.copy?.(s.pos);
+    game.rig.yaw = s.yaw = g.at(v.s).yaw;
+    for (let i = 0; i < (v.play ?? 2); i++) (v.play && (game.inp.throttle = 1), game.tick(1 / 60));
+    if (v.play) return game.draw();
+    const V = s.pos.clone(),
+      spot = p => g.place(p[0], p[1], p[2], V).toArray();
+    if (eye) [eye, look] = [spot(eye), spot(look)];
+    else {
+      // the biggest one of its kind near here
+      let best = null;
+      game.sand.gorge.root.traverse(o => {
+        if (!o.isInstancedMesh || !o.visible) return;
+        const n = o.geometry.attributes.position.count,
+          plant = o.castShadow && !o.geometry.attributes.aGlow,
+          stone = o.castShadow && o.geometry.attributes.aGlow;
+        if (v.cactus ? !plant : !stone) return;
+        const m = o.matrix.clone();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m);
+          const p = V.clone().setFromMatrixPosition(m),
+            big = Math.hypot(...m.elements.slice(0, 3)),
+            d = p.distanceTo(s.pos);
+          if (d < 190 && (!best || big > best.big)) best = { p, big, n };
+        }
+      });
+      const k = best.big;
+      look = [best.p.x, best.p.y + k * (v.cactus ? 5 : 1.6), best.p.z];
+      eye = [best.p.x + k * 9, best.p.y + k * (v.cactus ? 5 : 4), best.p.z + k * (v.cactus ? 11 : 9)];
+    }
+  } else if (v.play) {
+    for (let i = 0; i < v.play; i++) game.tick(1 / 60);
+    return game.draw();
+  } else {
+    if (v.ground) eye = [v.ground[0], w.ground(v.ground[0], v.ground[1], 60) + v.ground[2], v.ground[1]];
+    if (v.roost !== undefined) {
+      const q = w.roosts[v.roost],
+        r = q.r * 3.4;
+      look = [q.x, (q.top + -139) / 2 + 4, q.z];
+      eye = [q.x + r * 0.7, q.top + 2, q.z + r * 0.7];
+    }
+    if (v.fall !== undefined) {
+      const q = w.falls[v.fall];
+      look = [q.x, (q.top ?? q.y) - 14, q.z];
+      eye = [q.x + (q.x - (q.isl?.x ?? 0)) * 0.7 + 20, look[1] + 6, q.z + 34];
+    }
+    if (v.bird) {
+      eye = [0, 30, 60];
+      look = [0, 40, -10];
+    }
+    s.pos.set(...eye);
+    game.tick(1 / 60);
+  }
+  c.clearViewOffset();
+  c.fov = v.fov;
+  c.position.set(...eye);
+  c.up.set(0, 1, 0);
+  c.lookAt(...look);
+  c.updateProjectionMatrix();
+  c.updateMatrixWorld();
+  s.root && (s.root.visible = false);
+  if (sand) {
+    game.sand.strata.update(0, c.position);
+    game.sand.wastes.update(0, c.position);
+  } else {
+    w.followSun(c.position, 0, 0);
+    w.lightAt(c.position);
+    w.dive(c.position.y);
+  }
+  game.fx?.clear?.();
+  w.followRim(c);
+  game.grade.uniforms.uVeil.value = 0;
+  game.grade.uniforms.uFast.value = 0;
+  game.draw();
+  game.draw();
+  s.root && (s.root.visible = true);
+};
+
+const out = path.join(SHOTS, process.env.SCENE_OUT ?? 'scenes'),
+  names = process.env.SCENES?.split(',') ?? Object.keys(SCENES),
+  [w, h] = (process.env.SCENE_SIZE ?? '844x390').split('x').map(Number);
+if (!process.env.SCENE_KEEP) build();
+fs.mkdirSync(out, { recursive: true });
+const browser = await openBrowser(),
+  site = await serve();
+for (const part of ['sky', 'sand']) {
+  const mine = names.filter(n => (SCENES[n].s !== undefined) === (part === 'sand'));
+  if (!mine.length) continue;
+  const { page, context, errors } = await openGame(browser, site.url, { w, h, phone: true, seed: 3, scale: Number(process.env.SCENE_SCALE) || 1.5, desert: part === 'sand' });
+  await page.addStyleTag({ content: 'body > *:not(#view){display:none !important}' });
+  if (process.env.SCENE_LEVEL) await page.evaluate(k => game.setGraphics(k), process.env.SCENE_LEVEL);
+  if (part === 'sand') await page.evaluate(() => { game.pick('interceptor', true); game.goSand(true); for (let i = 0; i < 230; i++) game.tick(1 / 60); });
+  let at = null;
+  for (const n of mine) {
+    const v = SCENES[n];
+    if (part === 'sky' && v.run !== at) await page.evaluate(run, (at = v.run));
+    try {
+      await page.evaluate(pose, v);
+      await page.screenshot({ path: path.join(out, n + '.png') });
+      console.log('  ' + n);
+    } catch (e) {
+      console.log(`  ${n}: ${e.message.split('\n')[0]}`);
+    }
+  }
+  if (errors.length) console.log('  errors: ' + [...new Set(errors)].join(' | ').slice(0, 1500));
+  await context.close();
+}
+await browser.close();
+site.stop();
+process.exit();

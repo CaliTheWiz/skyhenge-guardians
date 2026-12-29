@@ -123,7 +123,7 @@ export class Volcano {
   /** Seconds left of the view coming level again after a ride up. */
   rode = 0;
   /** What the mountain is made of. */
-  readonly rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true }, flank, 'volcano');
+  readonly rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.6 } }, flank, 'volcano');
   private readonly air: Vents;
   private readonly glow: THREE.Mesh;
   private readonly flame: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -484,7 +484,7 @@ export class Volcano {
     }
     const b = new GeoBatch(seeded(3), SURFACE.cliff.scale * 6);
     b.add(new THREE.IcosahedronGeometry(1, 1), M(0, 0, 0, 0, 0, 0, 0.8, 1.35, 0.8), 0xffffff, { rough: 0.5, sharp: 20 });
-    const mat = patinaMaterial('cliff', {}, { dirt: 0.5, bare: true }, sh => {
+    const mat = patinaMaterial('cliff', {}, { dirt: 0.5, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 17, deep: 1.5 } }, sh => {
         lit(sh, '', '{ float under=smoothstep(.35,-.3,patN.y); if(under>.01){ float k=crackle(vPatW,patN,.21); totalEmissiveRadiance+=vec3(3.,.8,.12)*k*k*under; } }');
         sh.uniforms.uPatHereRect = { value: new THREE.Vector4() }; // out in the open: no island's light
       }, 'shard'),

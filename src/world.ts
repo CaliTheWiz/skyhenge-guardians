@@ -20,9 +20,10 @@ import {
   lensFade,
   draftMaterial,
   skyMaterial,
-  lavaMaterial,
 } from './textures';
+import { lavaMaterial } from './lava';
 import { CRISP, crisp, roundOut, soften } from './smooth';
+import { stack } from './stones';
 import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import type { Plume } from './elements';
@@ -684,10 +685,12 @@ export class WorldBuilder {
     ])
       this.keep(x, z, r, 40);
     // every island and the canyon wear the same patina materials: three compiled shaders between them
-    const ground = { dirt: 0.55, bare: true };
+    const ground = { dirt: 0.55, bare: true },
+      crag = { ...ground, tone: [0.62, 1.3] as [number, number], grain: { of: 'rock', span: 26, deep: 1.5 } as const },
+      lawn = { ...ground, tone: [0.6, 1.3] as [number, number], grain: { of: 'sward', span: 15, deep: 1.1 } as const };
     this.stoneMat = patinaMaterial('stone', {}, ground, null, 'still');
-    this.turfMat = patinaMaterial('turf', {}, ground, null, 'still');
-    this.cliffMat = patinaMaterial('cliff', {}, ground, torn, 'still-torn');
+    this.turfMat = patinaMaterial('turf', {}, lawn, null, 'still');
+    this.cliffMat = patinaMaterial('cliff', {}, crag, torn, 'still-torn');
     this.cliffMat.userData.holds = true; // it only adds light
     this.leafMat = patinaMaterial('turf', {}, { dirt: 0.3, bare: true }, lensFade, 'fade');
     this.glyphMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.1, 1.85) });
@@ -1038,9 +1041,9 @@ export class WorldBuilder {
       cell = size / (n - 1),
       at = (i: number, j: number) =>
         new THREE.Vector3((i / (n - 1) - 0.5) * size, this.bed[j * n + i], (j / (n - 1) - 0.5) * size + CFG.middle),
-      basalt = new THREE.Color(0x6d5568),
-      ledge = new THREE.Color(0x9a7470),
-      scorched = new THREE.Color(0xd06a3a),
+      basalt = new THREE.Color(0x4c4048),
+      ledge = new THREE.Color(0x857273),
+      scorched = new THREE.Color(0x7c4530),
       c = new THREE.Color(),
       nrm = new THREE.Vector3(),
       // all of it in one piece: the light is only smoothed within a piece, and cut into squares it had a straight seam down the
@@ -1072,19 +1075,24 @@ export class WorldBuilder {
     lava.position.set(0, CFG.lavaY, CFG.middle);
     this.scene.add(lava);
     const b = new GeoBatch(rng, SURFACE.cliff.scale),
+      drums = new GeoBatch(rng), // what a ship, a shot and the Dragon's claws meet: rough drums, in place of all that broken rock
+      crags = new GeoBatch(seeded(4417), SURFACE.cliff.scale),
+      tones = [0x5b4a50, 0x4a3c45, 0x67544f, 0x53474c].map(k => new THREE.Color(k)),
+      ash = new THREE.Color(0x8b7a7a),
       rock = [0x7d6272, 0x8d6e74, 0x6a5266],
       tower = (x: number, z: number, r: number, foot: number, top: number, waist: number) => {
         // three rough drums, narrowest in the middle
         const h = top - foot,
-          from = b.pos.length,
+          from = drums.pos.length,
           rs = [r * 1.35, r, r * waist, r * 1.12];
         for (let k = 0; k < 3; k++)
-          b.add(cyl(rs[k + 1], rs[k], h / 3 + 0.4, 9), M(x, foot + (h * (k + 0.5)) / 3, z, 0, rng() * 6), rock[(rng() * 3) | 0], {
+          drums.add(cyl(rs[k + 1], rs[k], h / 3 + 0.4, 9), M(x, foot + (h * (k + 0.5)) / 3, z, 0, rng() * 6), rock[(rng() * 3) | 0], {
             rough: r * 0.3,
             jitter: 0.12,
             ao: k ? 0 : 0.35,
           });
-        this.collide(x, z, r * 1.08, top, foot - 6).faces = b.pos.slice(from);
+        this.collide(x, z, r * 1.08, top, foot - 6).faces = drums.pos.slice(from);
+        stack(crags, x, z, foot, top, rs, tones, ash, Math.round(x * 3 + z * 7) & 1023);
       };
     for (const isl of this.islands) {
       if (isl.kind !== 'shelf') continue;
@@ -1137,7 +1145,7 @@ export class WorldBuilder {
         y = Math.max(this.floor(x, z), CFG.lavaY);
       if (y < -92) tower(x, z, 9 + rng() * 9, y - 7, y + 26 + rng() * 38, 0.8);
     }
-    this.still.cliff.push(b.build());
+    this.still.cliff.push(b.build(), crags.build());
     // what was built down here, before the lava rose: a ring of rune stones, standing in it now
     for (let k = 0; k < 9; k++)
       for (let d = 268; d < 312; d += 6) {
@@ -1164,7 +1172,7 @@ export class WorldBuilder {
       broad = tall < 30,
       from = b.pos.length,
       cut = ruin.pos.length,
-      rock = [0x7d6272, 0x8d6e74, 0x6a5266],
+      rock = [0x5b4a50, 0x67544f, 0x4a3c45],
       // the core, out from the middle at each height
       rows: [y: number, r: number][] = broad
         ? [[foot, r * 1.05], [cap + 0.4, r * 0.95]]

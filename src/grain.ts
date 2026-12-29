@@ -1,0 +1,204 @@
+/* SKYHENGE GUARDIANS / grain.ts
+   What ground and rock look like from close by, painted once while the game loads. Each picture tiles, and holds more than a colour:
+     red, green  which way the surface leans at that spot, across and up
+     blue        how high it stands
+     alpha       whether it is a crevice (dark), open face (middle) or a broken edge (light)
+   The shaders lay it on from three sides at once, by where in the world a point is. So it never stretches on a slope, and it runs
+   on from one triangle to the next, which is what hides that a cliff is made of them. */
+import * as THREE from 'three';
+import { clamp, hash2, lerp, smooth } from './config';
+import { octaves } from './textures';
+
+const N = 512;
+type Heights = (u: number, v: number) => number;
+/** Which way the face at the point just asked for leans, beside what its height says: whole faces lean too little for that to show. */
+const tip = { x: 0, y: 0 };
+
+/** Cracked cells that tile: how far a point is from the nearest crack, and which cell it is in. */
+function cells(nx: number, ny: number, seed: number) {
+  const px = new Float32Array(nx * ny),
+    py = new Float32Array(nx * ny);
+  for (let i = 0; i < nx * ny; i++) {
+    px[i] = 0.12 + 0.76 * hash2(i, seed);
+    py[i] = 0.12 + 0.76 * hash2(seed, i + 0.5);
+  }
+  const out = { edge: 0, id: 0, dx: 0, dy: 0 };
+  return (u: number, v: number) => {
+    const x = (u - Math.floor(u)) * nx,
+      y = (v - Math.floor(v)) * ny,
+      i = Math.floor(x),
+      j = Math.floor(y);
+    let a = 9,
+      b = 9;
+    for (let q = -1; q < 2; q++)
+      for (let p = -1; p < 2; p++) {
+        const k = ((i + p + nx) % nx) + ((j + q + ny) % ny) * nx,
+          dx = x - i - p - px[k],
+          dy = y - j - q - py[k],
+          d = dx * dx + dy * dy;
+        if (d < a) {
+          b = a;
+          a = d;
+          out.id = k;
+          out.dx = dx;
+          out.dy = dy;
+        } else if (d < b) b = d;
+      }
+    out.edge = Math.sqrt(b) - Math.sqrt(a);
+    return out;
+  };
+}
+
+/** Rock broken along its joints: blocks whose faces lean this way and that and stand proud of each other, smaller ones broken out of
+    them, ledges, and grit. Mostly planes and steps, with few cracks: too many dark lines and it looks like leather. */
+const rock = (): Heights => {
+  const wx = octaves(4, 2, 301, 0.5, N),
+    wy = octaves(4, 2, 307, 0.5, N),
+    rag = octaves(18, 3, 317, 0.6, N),
+    grit = octaves(20, 4, 311, 0.62, N),
+    swell = octaves(2, 4, 313, 0.55, N),
+    big = cells(5, 4, 17),
+    mid = cells(11, 9, 29),
+    small = cells(27, 21, 37),
+    lean = (id: number, s: number, dx: number, dy: number) => (hash2(id, s) - 0.5) * dx * 1.5 + (hash2(id, s + 1) - 0.72) * dy * 1.5;
+  return (u, v) => {
+    const r = (rag(u, v) - 0.5) * 0.022,
+      x = u + (wx(u, v) - 0.5) * 0.07 + r,
+      y = v + (wy(u, v) - 0.5) * 0.06 - r,
+      A = big(x, y),
+      a = hash2(A.id, 3) + lean(A.id, 5, A.dx, A.dy),
+      split = smooth(0.07, 0, A.edge),
+      k = A.id * 1.31,
+      B = mid(x, y),
+      b = hash2(B.id, 13) + lean(B.id, 19, B.dx, B.dy),
+      crack = smooth(0.07, 0, B.edge) * smooth(0.45, 0.8, hash2(B.id, 31)),
+      C = small(x, y),
+      c = hash2(C.id, 41) + lean(C.id, 43, C.dx, C.dy),
+      worn = smooth(0.35, 0.65, swell(u, v)), // here it is broken small, there it is whole
+      bed = y * 6 + hash2(k, 2),
+      f = bed - Math.floor(bed);
+    tip.x = (hash2(A.id, 51) - 0.5) * 0.34 + (hash2(B.id, 53) - 0.5) * 0.36 + (hash2(C.id, 55) - 0.5) * lerp(0.08, 0.3, worn);
+    tip.y = (hash2(A.id, 57) - 0.6) * 0.34 + (hash2(B.id, 59) - 0.6) * 0.36 + (hash2(C.id, 61) - 0.6) * lerp(0.08, 0.3, worn);
+    return (
+      0.12 + a * 0.3 + b * 0.24 + c * lerp(0.03, 0.13, worn) + (swell(u, v) - 0.5) * 0.22 + (grit(u, v) - 0.5) * lerp(0.1, 0.2, worn) - split * 0.12 - crack * 0.1 - smooth(0.1, 0, f) * 0.05
+    );
+  };
+};
+/** Turf from above: tussocks whose blades fall outward from the middle, thick in some places and thin in others, where earth shows. */
+const sward = (): Heights => {
+  const lie = octaves(4, 4, 401, 0.55, N),
+    blade = octaves(48, 2, 409, 0.7, N),
+    wx = octaves(9, 3, 419, 0.55, N),
+    tuft = cells(17, 17, 43),
+    under = cells(29, 29, 47);
+  const crown = (c: { dx: number; dy: number; id: number }, many: number) => {
+    const r = Math.sqrt(c.dx * c.dx + c.dy * c.dy),
+      a = Math.atan2(c.dy, c.dx),
+      leaf = 0.5 + 0.5 * Math.sin(a * many + hash2(c.id, 3) * 6 + r * 5);
+    return Math.max(0, 1 - r * (1 + 0.55 * leaf)) * (0.62 + 0.38 * (1 - leaf));
+  };
+  return (u, v) => {
+    const w = (wx(u, v) - 0.5) * 0.045,
+      T = tuft(u + w, v - w),
+      thick = smooth(0.3, 0.6, lie(u, v) + (hash2(T.id, 3) - 0.5) * 0.22),
+      top = crown(T, 11) * (0.65 + 0.35 * hash2(T.id, 11)),
+      low = crown(under(u - w, v + w), 7) * 0.62;
+    tip.x = tip.y = 0;
+    return 0.16 + (0.18 + 0.82 * thick) * (0.1 + 0.72 * Math.max(top, low)) + (blade(u, v) - 0.5) * 0.14;
+  };
+};
+/** `lean` is how steep the steepest slope is that the picture can hold, in heights a pixel. */
+const KINDS = { rock: { of: rock, lean: 6 }, sward: { of: sward, lean: 5 } };
+export type Grain = keyof typeof KINDS;
+const done: Partial<Record<Grain, THREE.DataTexture>> = {};
+export function grain(kind: Grain): THREE.DataTexture {
+  const ready = done[kind];
+  if (ready) return ready;
+  const { of, lean } = KINDS[kind],
+    at = of(),
+    h = new Float32Array(N * N),
+    tips = new Float32Array(N * N * 2);
+  for (let y = 0, o = 0; y < N; y++)
+    for (let x = 0; x < N; x++, o++) {
+      h[o] = at(x / N, y / N);
+      tips[o * 2] = tip.x;
+      tips[o * 2 + 1] = tip.y;
+    }
+  // the ground round a point, on average: what stands over it is an edge, what lies under it a crevice
+  const mean = Float32Array.from(h),
+    line = new Float32Array(N),
+    R = 5;
+  for (const [step, next] of [[1, N], [N, 1]])
+    for (let j = 0; j < N; j++) {
+      const s = j * next;
+      let sum = 0;
+      for (let i = -R; i <= R; i++) sum += mean[s + ((i + N) % N) * step];
+      for (let i = 0; i < N; i++) {
+        line[i] = sum / (R * 2 + 1);
+        sum += mean[s + ((i + R + 1) % N) * step] - mean[s + ((i - R + N) % N) * step];
+      }
+      for (let i = 0; i < N; i++) mean[s + i * step] = line[i];
+    }
+  const data = new Uint8Array(N * N * 4);
+  for (let y = 0, o = 0; y < N; y++)
+    for (let x = 0; x < N; x++, o++) {
+      const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x - 1 + N) % N)],
+        dy = h[((y + 1) % N) * N + x] - h[((y - 1 + N) % N) * N + x];
+      data[o * 4] = clamp(0.5 + clamp(dx * lean * 0.5, -0.3, 0.3) + tips[o * 2], 0, 1) * 255;
+      data[o * 4 + 1] = clamp(0.5 + clamp(dy * lean * 0.5, -0.3, 0.3) + tips[o * 2 + 1], 0, 1) * 255;
+      data[o * 4 + 2] = clamp(h[o], 0, 1) * 255;
+      data[o * 4 + 3] = clamp(0.5 + (h[o] - mean[o]) * 3.4, 0, 1) * 255;
+    }
+  return (done[kind] = tile(data, N));
+}
+function tile(data: Uint8Array, n: number) {
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+/** Lays a grain on from three sides. `p` is where in the world, `n` which way the surface faces, `s` tiles a metre. Gives height and edge in xy,
+    and in `lean` which way the surface tips there. */
+export const GL_GRAIN = /* glsl */ `
+  uniform sampler2D uGrain;
+  vec2 grainAt(vec3 p, vec3 n, float s, inout vec3 lean, float k){
+    vec3 w = n * n; w *= w; w /= w.x + w.y + w.z;
+    vec4 a = texture2D(uGrain, p.zy * s + .37), b = texture2D(uGrain, p.xz * s), c = texture2D(uGrain, p.xy * s + .71);
+    lean += k * (vec3(0., a.g - .5, a.r - .5) * w.x + vec3(b.r - .5, 0., b.g - .5) * w.y + vec3(c.r - .5, c.g - .5, 0.) * w.z);
+    return a.ba * w.x + b.ba * w.y + c.ba * w.z;
+  }
+`;
+
+let skin: THREE.DataTexture | null = null;
+/** The crust on the lava: red is how far a point is from the nearest crack, green the light on its ropes, blue a slow swell. */
+export function crust(): THREE.DataTexture {
+  if (skin) return skin;
+  const n = 256,
+    wx = octaves(4, 3, 501, 0.5, n),
+    wy = octaves(4, 3, 503, 0.5, n),
+    rag = octaves(20, 3, 509, 0.6, n),
+    slow = octaves(3, 3, 521, 0.5, n),
+    plate = cells(6, 5, 61),
+    high = new Float32Array(n * n),
+    data = new Uint8Array(n * n * 4);
+  for (let y = 0, o = 0; y < n; y++)
+    for (let x = 0; x < n; x++, o++) {
+      const u = x / n,
+        v = y / n,
+        c = plate(u + (wx(u, v) - 0.5) * 0.16 + (rag(u, v) - 0.5) * 0.035, v + (wy(u, v) - 0.5) * 0.16 + (rag(v, u) - 0.5) * 0.035),
+        a = hash2(c.id, 5) * 6.28,
+        // ropes lie across the way a plate was pushed, bowed out in the middle
+        along = c.dx * Math.cos(a) + c.dy * Math.sin(a),
+        across = c.dy * Math.cos(a) - c.dx * Math.sin(a);
+      high[o] = 0.5 * Math.sin((along + across * across * 0.9 + (wx(v, u) - 0.5) * 0.9) * 26) * smooth(0.03, 0.2, c.edge) + rag(u, v) * 1.1 + smooth(0, 0.12, c.edge) * 0.8;
+      data[o * 4] = clamp(c.edge, 0, 1) * 255;
+      data[o * 4 + 2] = slow(u, v) * 255;
+      data[o * 4 + 3] = 255;
+    }
+  for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o++) data[o * 4 + 1] = clamp(0.5 + (high[y * n + ((x + 1) % n)] - high[((y + 1) % n) * n + x]) * 0.7, 0, 1) * 255;
+  return (skin = tile(data, n));
+}
