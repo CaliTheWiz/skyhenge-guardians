@@ -316,10 +316,10 @@ export const TRACK: readonly (readonly [x: number, z: number, y: number, stop: 0
   [-214, -26, 47, 1],
   [-214, -86, 56, 0],
   [-160, -180, 80, 0],
-  [-60, -222, 84, 1],
+  [-34, -244, 74, 1], // over its own island again, with the back of it in view
 ];
-/** Where it breaks the sky: over its own island, facing where you come in. */
-export const CRACK = { x: 0, y: 92, z: -290, yaw: 0, R: 15 } as const;
+/** Where it tears the air open, at the back of its own island: a ball `R` from the middle out, resting on the grass, and `clear` metres round it with nothing standing there. */
+export const CRACK = { x: 0, y: 40.5, z: -304, R: 15, isle: 8, clear: 10 } as const;
 
 /* ---- the fox's wood ---- */
 /** Where it is: the middle of the clearing, how far out you can fly, and between which heights. */

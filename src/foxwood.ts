@@ -53,7 +53,7 @@ export class Foxwood implements Land {
     return this.fox.mode !== 'sit' ? ['fox', 0.74] : ['wood'];
   }
 
-  /** Through the hole in the sky at home, or on from an act the fox was brought to before. */
+  /** Through the way in at home, or on from an act the fox was brought to before. */
   enter({ act = 0 }: Entry) {
     const { game } = this,
       { skiff } = game;

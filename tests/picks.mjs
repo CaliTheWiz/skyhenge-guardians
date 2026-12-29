@@ -9,8 +9,8 @@
 export const TESTS = {
   smoke: { s: 140, sharp: true, of: 'dom menu state score audio' },
   saves: { s: 280, of: 'saves progress skins leaderboard menu carry runes upgrades score' },
-  home: { s: 320, parts: 3, of: 'home portals vistas seals primer dragonday uprush progress skins crags course dragon rift' },
-  fox: { s: 260, sharp: true, of: 'fox rift stray crack wood ninetail foxwood foxfire shard cuts lands' },
+  home: { s: 320, parts: 3, of: 'home portals vistas seals primer dragonday uprush progress skins crags course dragon rift ripple crack' },
+  fox: { s: 260, sharp: true, of: 'fox rift ripple stray crack wood ninetail foxwood foxfire shard cuts lands' },
   forge: { s: 125, of: 'forge upgrades runes progress' },
   ending: { s: 80, of: 'dawn exodus hurl home seals shackles portals volcano pickups warden layout heavens' },
   touch: { s: 210, of: 'touch ordnance turntable' },
