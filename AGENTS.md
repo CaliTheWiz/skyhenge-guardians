@@ -8,7 +8,8 @@ decision, never who asked for it or what they said, here and in code comments, c
 
 ## Rules
 
-- **Pushing to `main` updates the live game.** Run `npm test` and `npm run build` first.
+- **Pushing to `main` updates the live game**, so don't, and don't merge into it either. A finished pull request gets the label `next build` and goes live with the others: see
+  [docs/going-live.md](docs/going-live.md).
 - **Don't rename the repo again.** Shared links and home screen icons point at its address, and all break.
 - **Every change must work with mouse and keyboard and on an iPhone**, upright and sideways, with nothing overlapping or off
   screen. **Everything must also work with a controller alone**, menus included.
@@ -29,6 +30,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 
 | Page | Read it before changing |
 | --- | --- |
+| [docs/going-live.md](docs/going-live.md) | anything, once it is finished: how it gets into the next build, and how that goes live |
 | [docs/testing.md](docs/testing.md) | running or writing a test, or filming a before and after |
 | [docs/story.md](docs/story.md) | any words players read, the opening, the ending |
 | [docs/controls.md](docs/controls.md) | thumbs, keys, mouse, controllers, the camera, anything that helps a player know which way they face |
@@ -51,11 +53,11 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/traps.md](docs/traps.md) | shaders, materials, saves, loading, or a bug that makes no sense |
 
 - **The ids of ships and bosses are older than their names** and stay, because saves hold them: `interceptor` is the Arrow, for instance. The table is in [docs/names.md](docs/names.md).
-- `npm test` runs everything and takes long. While you work, run the tests of what you changed, such as `npm test -- layout touch`: the list is in
-  [docs/testing.md](docs/testing.md). GitHub runs all of them on every pull request, and again before the game goes live.
+- `npm test` runs everything and takes long. While you work, `npm test -- changed` runs the tests of the files you changed, or name them, such as `npm test -- layout touch`: the list is in
+  [docs/testing.md](docs/testing.md). GitHub does the same on every pull request, and runs all of them before anything goes live.
 
 ## Writing things down
 
 - Something the code can't tell goes on the page it belongs to: a decision and its reason, or a trap. Change the line that is there rather than add a second one, and take out what is no longer true.
-- A new world or boss gets a page of its own, and a line in the table above. A new file in `src/` gets a line in `README.md`, a new test one in [docs/testing.md](docs/testing.md).
+- A new world or boss gets a page of its own, and a line in the table above. A new file in `src/` gets a line in `README.md` and a place in `tests/picks.mjs`, a new test one in [docs/testing.md](docs/testing.md) and there.
 - This page is read before every piece of work, so keep it short. Only a rule for the whole game belongs here.

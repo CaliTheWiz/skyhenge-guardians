@@ -97,7 +97,7 @@ const queue = [],
     that a test which passed goes on passing until something changes. `SEED=5 npm test` starts it elsewhere, to look for rare trouble. Runs begin in the canyon
     unless `tunnel` is set. Save 1 is from before ships had to be won, so all can be flown, unless `fresh` is set. `before` runs in
     the page ahead of the game, to leave saves for it to find. The menu is turned to Save 1's ships, where #launch is, unless
-    `tap` is set. `desert` loads Sandhenge at once, which otherwise waits until somebody has a home. */
+    `tap` is set. With ROUGH in the environment, as tests/run.mjs sets it for most, a page with `debug` is drawn small. `desert` loads Sandhenge at once, which otherwise waits until somebody has a home. */
 export const openGame = async (browser, url, { w = 1280, h = 720, phone = false, debug = true, insets = null, seed = +(process.env.SEED ?? 1), scale = 1, tunnel = false, fresh = false, before = null, tap = false, desert = false } = {}) => {
   // Every page has a browser to itself. The pages of one browser share what draws for them, and beside two that fly, a third could wait for ever to load.
   const own = await browser.browserType().launch(LAUNCH),
@@ -144,7 +144,7 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
     };
   }, seed);
   await turn(async () => {
-    await page.goto(url + (debug ? '#debug' : ''), { timeout: SLOW });
+    await page.goto(url + (debug ? (process.env.ROUGH ? '?rough' : '') + '#debug' : ''), { timeout: SLOW });
     // `.on`, because the message is always laid out and only hidden, so its height says nothing
     await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').classList.contains('on'), null, { timeout: SLOW });
     if (debug) await page.waitForFunction(() => window.game, null, { timeout: SLOW });

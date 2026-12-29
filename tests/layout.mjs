@@ -2,8 +2,7 @@
    its box or leave the safe area. Plain width-by-height tests miss these. Desktop sizes get the same checks. */
 import { check, controller, openGame, run, shot } from './lib.mjs';
 
-// name, width, height, then safe area: sides, top, bottom. GitHub deals them out over six machines (`layout:1/6`),
-// so the last six are each paired with one of the first six: keep the slow ones, wide and sideways, apart
+// name, width, height, then safe area: sides, top, bottom. GitHub deals them out in turn over its machines (`layout:1/2`)
 const PHONES = [
     ['se-sideways', 667, 325, 0, 0, 0],
     ['mini-sideways-safari', 812, 326, 50, 0, 21],
@@ -101,31 +100,43 @@ const audit = (page, size) =>
     { BLOCKS, ROUND, size },
   );
 
-export default async ({ browser, url }) => {
-  // SIZES=upright npm test -- layout looks at some of the sizes only, for a re-run
-  const [share, shares] = (process.env.SHARE ?? '1/1').split('/').map(Number),
-    left = [...PHONES, ...DESKTOPS].filter(([name], i) => i % shares === share - 1 && name.includes(process.env.SIZES ?? '')),
-    one = async size => {
-    const [name, w, h, side, top, bottom] = size,
-      phone = PHONES.includes(size),
-      { page, context, errors } = await openGame(browser, url, { w, h, phone, insets: { left: side, right: side, top, bottom }, tap: true }),
-      found = [];
+/** All of these sizes in one page, which is turned and stretched from one to the next at every screen. Opening the game and playing it up to
+    each screen is what takes the time, so that is done once and not once for every size. */
+const tour = async (browser, url, sizes) => {
+    const phone = PHONES.includes(sizes[0]),
+      { page, context, errors } = await openGame(browser, url, { w: sizes[0][1], h: sizes[0][2], phone, tap: true }),
+      cdp = await context.newCDPSession(page),
+      found = Object.fromEntries(sizes.map(([name]) => [name, []]));
     await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });
-    const look = async screen => {
+    /** Turns the page to a size, and waits until the game has heard of it. */
+    const fit = async ([name, w, h, side, top, bottom]) => {
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: side, right: side, top, bottom } });
+      await page.setViewportSize({ width: w, height: h });
+      const real = await page.evaluate(() => {
+        // a message fades by itself on the real clock: it waits here, all there, until every size has been looked at
+        for (const a of document.getElementById('toast').getAnimations()) if (a.playState === 'running') (a.pause(), (a.currentTime = 1200));
+        dispatchEvent(new Event('resize'));
+        return [innerWidth, innerHeight].join();
+      });
+      if (real !== [w, h].join()) throw new Error(`${name} came out as ${real}`);
       await run(page, 1);
-      for (const f of await audit(page, size)) found.push(`${screen}: ${f}`);
-      await shot(page, `${name}-${screen}`);
     };
-    await page.evaluate(() => dispatchEvent(new Event('resize')));
-    /** How much of the page is left to the ship. */
-    const clear = async (screen, least) => {
-      const v = await page.evaluate(() => (({ width, height }) => [width / innerWidth, height / innerHeight])(game.menu.view));
-      if (v[0] < 0.2 || v[1] < least) found.push(`${screen}: only ${v.map(n => Math.round(n * 100) + '%').join(' by ')} is left clear for the ship`);
+    /** Looks at every size. `least` is how much of the page's height has to be left clear for the ship. */
+    const look = async (screen, least = 0) => {
+      for (const size of sizes) {
+        const [name] = size;
+        await fit(size);
+        const flaws = await audit(page, size);
+        for (const f of flaws) found[name].push(`${screen}: ${f}`);
+        if (flaws.length || !process.env.CI) await shot(page, `${name}-${screen}`); // GitHub only keeps pictures of what failed
+        if (!least) continue;
+        const v = await page.evaluate(() => (({ width, height }) => [width / innerWidth, height / innerHeight])(game.menu.view));
+        if (v[0] < 0.2 || v[1] < least) found[name].push(`${screen}: only ${v.map(n => Math.round(n * 100) + '%').join(' by ')} is left clear for the ship`);
+      }
     };
-    const turn = async (go, screen, least = 0) => {
+    const turn = async (go, screen, least) => {
       await page.evaluate(go);
-      await look(screen);
-      if (least) await clear(screen, least);
+      await look(screen, least);
     };
     await look('tap');
     await turn(() => game.menu.begin(), 'main', 0.26);
@@ -196,7 +207,6 @@ export default async ({ browser, url }) => {
       game.tick(1 / 60);
       game.hud.toast('Halo. Swings and spins up speed. Let go and it settles on its own thread', 9000);
     });
-    await page.waitForTimeout(1200);
     await look('home');
     // the forge, with the longest words it has: each step of each ship, one done, one that costs too much
     await page.evaluate(() => {
@@ -227,7 +237,6 @@ export default async ({ browser, url }) => {
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
-    await page.waitForTimeout(1200); // messages fade in on the real clock
     await look('canyon');
     // a message drifts as it goes, on some screens: not into the runes
     await page.evaluate(() => {
@@ -241,7 +250,6 @@ export default async ({ browser, url }) => {
         game.helm.throttle(v);
         game.hud.toast('*Hold the bomb button* on an enemy to lock on, let go to throw', 9000);
       }, v);
-      await page.waitForTimeout(700);
       await look(`plane-${v ? 'full' : 'hover'}`);
     }
     await page.evaluate(() => game.setHelm('classic'));
@@ -254,7 +262,6 @@ export default async ({ browser, url }) => {
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
-    await page.waitForTimeout(1200);
     await look('gatekeeper');
     await page.evaluate(() => {
       game.keeperDown();
@@ -267,7 +274,6 @@ export default async ({ browser, url }) => {
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
-    await page.waitForTimeout(1200);
     await look('warden');
     // with a home to fly to, both the pause menu and the end screen have one more button
     await page.evaluate(() => {
@@ -299,7 +305,7 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('won');
-    if ((await page.evaluate(() => game.state)) !== 'SUMMARY') found.push('won: the end screen never came');
+    if ((await page.evaluate(() => game.state)) !== 'SUMMARY') found[sizes[0][0]].push('won: the end screen never came');
     await page.evaluate(() => game.saveScore());
     await look('saved');
     // the fox's wood: its goal line sits under the health of the fox, and its end screens have words of their own
@@ -312,7 +318,6 @@ export default async ({ browser, url }) => {
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
-    await page.waitForTimeout(1200);
     await look('wood');
     await page.evaluate(() => game.pause());
     await look('wood-paused');
@@ -342,7 +347,6 @@ export default async ({ browser, url }) => {
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
-    await page.waitForTimeout(600);
     await look('sand');
     await page.evaluate(() => game.pause());
     await look('sand-paused');
@@ -381,18 +385,25 @@ export default async ({ browser, url }) => {
       Object.defineProperty(game.pad, 'silent', { get: () => true, set() {} }); // the hint about sound stays up
       game.lockHint();
     });
-    await page.waitForTimeout(1200);
     await look('pad-canyon');
     await page.evaluate(() => game.setHelm('plane'));
     await look('pad-plane');
     await page.evaluate(() => game.setHelm('classic'));
     await press(9);
     await look('pad-paused');
-    const known = KNOWN.filter(([test]) => found.some(f => test.test(f))),
-      fresh = [...found.filter(f => !KNOWN.some(([test]) => test.test(f))), ...errors];
-    check(!fresh.length, name + fresh.map(f => '\n         ' + f).join('') + known.map(([, why]) => '\n         known: ' + why).join(''));
+    for (const [name] of sizes) {
+      const all = found[name],
+        known = KNOWN.filter(([test]) => all.some(f => test.test(f))),
+        fresh = all.filter(f => !KNOWN.some(([test]) => test.test(f)));
+      check(!fresh.length, name + fresh.map(f => '\n         ' + f).join('') + known.map(([, why]) => '\n         known: ' + why).join(''));
+    }
+    check(!errors.length, `no errors on ${phone ? 'phones' : 'desktops'} ` + errors.join(' | '));
     await context.close();
   };
-  // a few sizes side by side, because each one draws in software and takes a while
-  await Promise.all([1, 2, 3].map(async () => { while (left.length) await one(left.shift()); }));
+
+export default async ({ browser, url }) => {
+  // SIZES=upright npm test -- layout looks at some of the sizes only, for a re-run
+  const [share, shares] = (process.env.SHARE ?? '1/1').split('/').map(Number),
+    mine = [PHONES, DESKTOPS].map(l => l.filter(([name], i) => i % shares === share - 1 && name.includes(process.env.SIZES ?? '')));
+  await Promise.all(mine.filter(l => l.length).map(l => tour(browser, url, l)));
 };
