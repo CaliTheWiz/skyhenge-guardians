@@ -1,0 +1,86 @@
+/* SKYHENGE GUARDIANS / lands.ts
+   What a world past Skyhenge has to bring, so that main.ts can run it without knowing which one it is. A new world is a class that fills in
+   `Land`, a line in the table at the bottom, and its place in LEVELS (progress.ts). */
+import { Foxwood } from './foxwood';
+import type * as THREE from 'three';
+import type { GameManager } from './main';
+import type { TrackId } from './tracks';
+import type { Ribbons } from './salvo';
+import type { LegTimes, LevelId, PlasmaOrb, Target } from './types';
+
+/** How a ship comes in. Which of these mean anything is up to the world. */
+export interface Entry {
+  /** Straight to the start line, without a look round first. */
+  readonly again?: boolean;
+  /** Only the boss, with everything before it done. No time is kept for that. */
+  readonly late?: boolean;
+  /** The act of a fight to go on from. */
+  readonly act?: number;
+}
+/** What the summary says of a world. */
+export interface Account {
+  readonly head: string;
+  /** After a loss: how close it was. */
+  readonly say: string;
+  /** Rows of its own, under the time. */
+  readonly rows: readonly (readonly [string, string | number])[];
+  /** Times for the leaderboard. */
+  readonly legs: LegTimes;
+  /** How to go on from where the ship was lost, and how the button says so. */
+  readonly carry?: { readonly how: Entry; readonly say: string } | null;
+}
+export interface Land {
+  readonly id: LevelId;
+  /** A clock counts up on the screen. Without one, `sign` stands in its place. */
+  readonly timed: boolean;
+  /** Too far from the volcano for it to go on. */
+  readonly far: boolean;
+  /** The seconds that count as your time. */
+  readonly clock: number;
+  /** Everything here that can be shot. */
+  readonly marks: readonly Target[];
+  /** What the camera and the fireworks turn to at the end. */
+  readonly fallen: THREE.Vector3;
+  /** The boss's bar: what it has left from 0 to 1, how many parts are left, and whether it is open to attack now. */
+  readonly bar: readonly [health: number, parts: number, open: boolean];
+  /** Which tune plays, and how lively it is at the least. */
+  readonly tune: [TrackId, number?];
+
+  /** Sets everything up and puts the ship in its place. Returns how far down the view looks. */
+  enter(how: Entry): number;
+  /** Puts everything away. Nothing of it may be left to see, hear or hit. */
+  end(): void;
+  /** `them` is the time that passes for enemies, which some ships slow down. */
+  update(dt: number, them: number, playing: boolean): void;
+  /** What Restart starts. By key it may be nearer. */
+  restart(byKey: boolean): Entry;
+  /** The line at the top of the screen. */
+  sign(): string;
+  /** What the pause screen says of leaving. */
+  warning(): string;
+  account(won: boolean): Account;
+  /** A shot (`dmg` is what it does), a bomb (`dmg` is 1 for a full hit, more with charges behind it) or an enemy's own shot sent back. True if that was the end of it. */
+  struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return'): boolean;
+
+  /** The hull is gone. Without this, the run is over. */
+  down?(): void;
+  /** A roll that this place has a use for. True if it took it. */
+  roll?(): boolean;
+  /** Keeps the lens out of walls that only this place has. */
+  lens?(at: THREE.Vector3): void;
+  /** A cut or a slash reaches as far as here. */
+  hear?(at: THREE.Vector3, far?: number): void;
+  /** How loud the wind is. */
+  wind?(): number;
+  /** An enemy's shot meets the ship. */
+  met?(o: PlasmaOrb): void;
+  trails?(r: Ribbons): void;
+}
+export type Maker = new (game: GameManager) => Land;
+
+/** The worlds that are there from the start. */
+export const READY: Partial<Record<LevelId, Maker>> = { foxwood: Foxwood };
+/** The others come in a file of their own, so that the game opens without waiting for them. They load while you are at home and their portal is open. */
+export const LOADS: Partial<Record<LevelId, { readonly name: string; readonly load: () => Promise<Maker> }>> = {
+  sandhenge: { name: 'Sandhenge', load: () => import('./sand').then(m => m.Sandhenge) },
+};

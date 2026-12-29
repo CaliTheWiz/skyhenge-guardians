@@ -328,13 +328,13 @@ export default async ({ browser, url }) => {
       game.elapsed = 170;
       game.score = 223456;
       game.locker.earn = () => true;
-      game.caught();
+      game.lands.foxwood.caught();
       for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('wood-won');
     // the desert: what its line says, its pause screen, and the end screen that wins the most
     await page.evaluate(async () => {
-      await game.fetchDesert();
+      await game.fetch('sandhenge');
       game.progress.won = { ...was, all: false, had: [], beaten: ['skyhenge'] };
       game.goSand();
       for (let i = 0; i < 640; i++) game.tick(1 / 60);
@@ -352,7 +352,7 @@ export default async ({ browser, url }) => {
       game.sand.clock = 330;
       game.sand.state = 'won';
       game.score = 223456;
-      game.freed();
+      game.sand.freed();
       for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('sand-won');

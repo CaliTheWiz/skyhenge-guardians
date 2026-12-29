@@ -1,7 +1,7 @@
 # The fox, and its wood
 
 `src/rift.ts` is the broken air it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the hole it makes, `src/wood.ts` the place behind it and
-`src/ninetail.ts` the fight. All of it moves the one fox in `src/fox.ts`.
+`src/ninetail.ts` the fight, and `src/foxwood.ts` makes a world of them ([Adding a world](worlds.md)). All of it moves the one fox in `src/fox.ts`.
 
 - **Nothing points to it from afar.** Over the island furthest back hangs a rift (`src/rift.ts`, `RIFT` in `src/layout.ts`): a ball of air in pieces. It has no
   colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
