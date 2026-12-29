@@ -1,6 +1,6 @@
 /* What a new save starts with, what beating the Void Titan wins, and Skyhenge as home: flying free, gongs, changing ships
    and the portals. With mouse and keys, thumbs and a controller. */
-import { check, controller, fingers, hangar, openGame, run, shot } from './lib.mjs';
+import { check, controller, fingers, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
 /** Puts the ship somewhere, looking along `yaw`. */
@@ -143,8 +143,7 @@ export default async ({ browser, url }) => {
     await hangar(page);
     s = await now(page);
     check(!(await locks()).length && !(await page.isVisible('#ships [data-k="shard"]')) && s.launch === 'Fly home' && s.other === 'New run', 'the menu then offers home, and every ship but that one, which it does not name');
-    await page.reload();
-    await page.waitForFunction(() => window.game);
+    await reopen(page);
     await hangar(page);
     await run(page, 2);
     check((await now(page)).launch === 'Fly home' && (await page.evaluate(() => game.locker.has('interceptor') && !game.locker.has('phantom'))), 'and so it does after the page is opened again, with the one skin that was won');

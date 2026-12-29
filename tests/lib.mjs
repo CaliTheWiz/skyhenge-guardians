@@ -133,6 +133,12 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
   if (desert) await page.evaluate(() => game.fetchDesert());
   return { page, context, errors };
 };
+/** Closes the page and opens it again, as a player who comes back later. */
+export const reopen = page =>
+  turn(async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.game && document.body.classList.contains('ready'));
+  });
 /** Goes to the page where a ship is picked and a run is started, for the save in use. */
 export const hangar = page => page.evaluate(() => (game.state !== 'TITLE' && game.toTitle(), game.menu.hangar()));
 /** Plugs in a make-believe Xbox controller. `set` says what is held down: { b: [button numbers], l: [x, y], r: [x, y] }, with
@@ -172,11 +178,14 @@ export const shot = async (page, name) => {
   await page.screenshot({ path: path.join(SHOTS, name + '.png') });
 };
 /** Sends real touches, any number of fingers. For touchStart and touchMove, [[id, x, y], ...] lists every finger that is down;
-    for touchEnd it lists the ones that lift, and [] lifts them all. */
+    for touchEnd it lists the ones that lift, and [] lifts them all. `after` is how many milliseconds the browser is told have gone
+    by since the last touch: give it for whatever has to be quick, as a busy machine can take half a second over a tap. */
 export const fingers = async page => {
   const cdp = await page.context().newCDPSession(page);
-  return async (type, points) => {
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+  let last = 0;
+  return async (type, points, after = null) => {
+    last = after === null ? Date.now() : last + after;
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })), timestamp: last / 1000 });
     await page.waitForTimeout(40);
   };
 };

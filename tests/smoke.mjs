@@ -1,5 +1,5 @@
 /* Loads, launches, pauses, restarts and quits with mouse and keyboard, without a single error. */
-import { check, hangar, openGame, run, shot } from './lib.mjs';
+import { check, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 export default async ({ browser, url }) => {
   const { page, context, errors } = await openGame(browser, url, { tap: true }),
@@ -93,8 +93,7 @@ export default async ({ browser, url }) => {
     saves = () => old.page.evaluate(() => ({ time: game.best.time, keys: Object.keys(localStorage).filter(k => /ghost-(4|on)$/.test(k)).length }));
   let kept = await saves();
   check(kept.time === 171.25 && !kept.keys, 'a best time from an older save carries over, and the recording goes');
-  await old.page.reload();
-  await old.page.waitForFunction(() => window.game);
+  await reopen(old.page);
   kept = await saves();
   check(kept.time === 171.25 && !kept.keys, 'and is still there the next time');
   const beat = await old.page.evaluate(() => {
