@@ -10,6 +10,7 @@ import { GREEN } from './desert';
 import { datePalm, palmMaterials } from './flora';
 import { LAKE } from './gorge';
 import { bird, blades, bloom, grassMaterial, growing } from './oasis';
+import { CONES, spot } from './pools';
 import { fill } from './raiders';
 import { SUN, TIME } from './textures';
 import { carving, gem, gemMaterial } from './titan';
@@ -113,7 +114,6 @@ export class Wells {
     private readonly st: Strata,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    ruin: { readonly mid: THREE.Vector3; readonly y: number },
   ) {
     const [bark, frond] = palmMaterials(),
       palm = datePalm(seeded(9)),
@@ -122,10 +122,10 @@ export class Wells {
     SHUT.forEach(({ how, s, a }, i) => this.list.push(this.build(i, how, s, a, jet, palm, bark, frond, tufts)));
     for (let i = 0; i < WELLS; i++) {
       const o = new THREE.Mesh(jet, water()),
-        t = g.at(LAKE.s).yaw + ((i + 0.5) / WELLS) * TAU,
         hold = new THREE.Group();
-      o.scale.set(0.62, 0.62, 0.62);
-      o.position.set(ruin.mid.x + Math.cos(t) * 18.5, ruin.y, ruin.mid.z + Math.sin(t) * 18.5);
+      // out of the mounds of white stone in the lake
+      o.scale.setScalar(1.15);
+      spot(CONES[i][0], CONES[i][1], 1.4, o.position);
       o.renderOrder = 3;
       hold.add(o);
       st.add(hold, LAKE.s0, LAKE.s1);

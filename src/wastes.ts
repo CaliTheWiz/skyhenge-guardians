@@ -25,7 +25,7 @@ const DEVILS: readonly (readonly [s: number, a: number, swing: number])[] = [
   [6070, 0, 18],
   [7560, 0, 26],
   [8130, -6, 26],
-  [-400, 40, 16], // one to try before the race
+  [-640, 34, 16], // one to try before the race, short of the oasis
 ];
 /** How wide the sweep of one is that throws a ship, and how high up it still does. */
 export const WHIRL = { r: 17, tall: 80 } as const;

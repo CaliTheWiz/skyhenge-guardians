@@ -56,6 +56,7 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
         float broad = vn(flat2 * .011 + 3.) * .6 + vn(flat2 * .037) * .4, patchy = vn(flat2 * .13) * .6 + vn(flat2 * .41) * .4;
         float isSand = smoothstep(.60, .80, up.y + (patchy - .5) * .16);
         vec3 rock = vec3(0.), sand = vec3(0.);
+        vec4 pool = poolAt(flat2); // at the oasis, and nothing anywhere else
         if (isSand < .995) {
           // two sizes of the same broken rock, pressed flat so that it splits along its beds
           vec3 flatAt = vec3(1., 1.9, 1.);
@@ -73,6 +74,13 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
           // dark streaks that water left, long ago
           rock *= 1. - .3 * smoothstep(.5, .9, vn(vec2(run * .21 + 1.6 * vn(vec2(run * .09, vAt.y * .16)), vAt.y * .035))) * steep * smoothstep(.35, .75, vn(vec2(run * .045 + 7., vAt.y * .02)));
           rock = mix(rock, rock.bgr * vec3(.62, .85, 1.1) + vec3(.03, .02, .05), vGlow.w * .72);
+          if (pool.x < 90.) {
+            // stone that the water itself has laid down, in thin pale sheets that run over each other, and moss where it is always wet
+            rock = mix(rock, mix(vec3(.74, .56, .40), vec3(.98, .90, .78), smoothstep(.2, .7, mid)) * (.72 + .36 * vn(vec2(run * .5 + 2. * vn(vec2(run * .16, y * .3)), y * .22))), pool.z);
+            float damp = smoothstep(.10, .55, pool.y + (patchy - .5) * .3) * smoothstep(.5, 1., uFill);
+            rock *= 1. - .42 * damp * (1. - pool.z * .5);
+            rock = mix(rock, vec3(.075, .135, .022) * (.6 + 1.1 * mid), damp * smoothstep(.42, .62, vn(vec2(run * .34, y * .5)) * .6 + patchy * .4) * (1. - pool.z * .7));
+          }
           face = normalize(up - leans + up * dot(leans, up));
           // and sand that has settled wherever a ledge will hold it
           isSand = max(isSand, smoothstep(.52, .78, face.y + (patchy - .5) * .2) * smoothstep(-.1, .35, up.y) * .85);
@@ -98,10 +106,11 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
           float lush = 0.;
           for (int i = 0; i < 6; i++) { vec3 q = uGreen[i]; if (q.z > 1.) lush = max(lush, smoothstep(q.z, q.z * .4, distance(flat2, q.xy) + ((broad - .5) * .7 + (patchy - .5) * .3) * q.z)); }
           float brim = 99.;
-          if (distance(flat2, uPools.xy) < uPools.z + 60.) {
-            brim = shoreAt(flat2);
+          if (pool.x < 90.) {
+            sand = mix(sand, vec3(.93, .83, .70) * (.8 + .3 * broad), pool.z * .8);
+            brim = pool.x;
             float ragged = brim + ((broad - .5) * 1.1 + (patchy - .5) * .5) * 14.;
-            lush = max(lush, smoothstep(24., 5., ragged) * smoothstep(0., 22., uGrown.z - distance(flat2, uGrown.xy)));
+            lush = max(lush, smoothstep(24., 5., ragged) * (1. - .8 * pool.z) * smoothstep(0., 22., uGrown.z - distance(flat2, uGrown.xy)));
             // dry, a pool is a bed of clay that has split
             float dry = smoothstep(1., -4., brim) * still, split = min(abs(vn(flat2 * .55) - .5), abs(vn(flat2.yx * .8 + 7.) - .5));
             sand = mix(sand, mix(vec3(.34, .22, .14), vec3(.74, .55, .37), smoothstep(.0, .07, split)) * (.8 + .4 * patchy), dry * .85);

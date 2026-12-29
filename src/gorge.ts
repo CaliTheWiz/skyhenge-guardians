@@ -7,6 +7,7 @@
    and wastes.ts. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, hash2, lerp, noise2, seeded, smooth, wrapAngle } from './config';
+import { crag } from './pools';
 import { TIME } from './textures';
 import type { PlayerSkiff } from './entities';
 
@@ -94,7 +95,7 @@ export const HULL = 1.7,
   LAND = 58;
 /** The hollow between where you arrive and the line, where the oasis is once the desert is free: where the ruin stands in it, how high its floor lies,
     which is level, how much wider the valley is there, and from where to where it goes. */
-export const LAKE = { s: -365, floor: 52, wide: 30, s0: -640, s1: -130 } as const;
+export const LAKE = { s: -365, floor: 52, wide: 62, s0: -640, s1: -130 } as const;
 const hollow = (s: number) => smooth(-625, -500, s) * smooth(-150, -262, s);
 /** Where there is rock overhead, in the race and on the way down to the den, and where the ground that falls in begins. */
 export const ROOF = { s0: 3985, s1: 5955 } as const,
@@ -441,6 +442,7 @@ interface Mark {
 export const THICK = 0.36;
 /** The squares of the sheet of desert under everything. */
 export const GRID = 28;
+const STEP_UP = 3.4; // how much higher than a ship the rock at the oasis may be for the ship to be lifted onto it
 /** Something round that stands on the ground and can't be flown through. */
 export interface Block {
   readonly x: number;
@@ -552,13 +554,13 @@ export class Gorge {
     [8965, -112, 36],
     [9100, 116, 36],
     [9275, 0, 56],
-    [LAKE.s, 0, 46], // the ruin, the pools and what grows round them, and what is left of the scorpion
-    [-412, 0, 62],
-    [-446, 92, 66],
-    [-468, -58, 46],
-    [-264, 56, 44],
-    [-310, -62, 34],
-    [-322, -152, 52],
+    // the oasis, with the rock that stands round it
+    [LAKE.s, 0, 128],
+    [LAKE.s + 40, 120, 104],
+    [LAKE.s - 60, 130, 70],
+    [LAKE.s + 105, 10, 84],
+    [LAKE.s + 8, -145, 84],
+    [LAKE.s - 90, 0, 104],
   ];
   /** Whether a spot is in one of them. */
   taken(x: number, z: number, pad = 0) {
@@ -569,6 +571,8 @@ export class Gorge {
     });
   }
   readonly blocks: Block[] = [];
+  /** Rock that hangs free, so that there is a way under it. */
+  readonly balls: { x: number; y: number; z: number; r: number }[] = [];
   /** The same for what the desert is strewn with, by the square it stands in: there is far too much of it to go through every time. Shots and
       the lens stop at these as well. */
   private readonly rocks = new Map<number, Block[]>();
@@ -826,8 +830,8 @@ export class Gorge {
     }
     for (const q of this.pick(all)) put(m, q.s, q.a, q.b);
     for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += APART * 0.6, k++) put(m, s, Math.sin(k * 2.8) * 9, 13);
-    // from where you arrive to the line, for whoever wants to follow them
-    for (const [s, a, b] of [[-700, 0, 12], [-530, -21, 8], [-360, -34, 8], [-190, 16, 10]] as const) put(m, s, a, b);
+    // from where you arrive to the line, for whoever wants to follow them. One is under the rock bridge
+    for (const [s, a, b] of [[-700, 0, 12], [-540, -12, 10], [-268, -2, 19], [-150, 8, 11]] as const) put(m, s, a, b);
     // and after the scorpion, over its back, now to one side and now to the other
     for (let s = LAST + 60, k = 0; s < this.long - 260; s += APART * 1.15, k++) this.darts.push({ lane: m, s, a: (k % 2 ? 1 : -1) * Math.min(12, m.at(s).w * 0.3), b: m.at(s).cave ? 24 : 28, hunt: true });
     for (const L of this.ways)
@@ -963,6 +967,10 @@ export class Gorge {
   private high: number[] | null = null;
   /** Height of the sand over the floor anywhere abreast of the main line: its bank, the stands there, and past them the desert, as drawn. */
   rise(c: Spot, s: number, a: number, x: number, z: number) {
+    return Math.max(this.lie(c, s, a, x, z), s > LAKE.s0 && s < LAKE.s1 ? crag(x, z) - c.y : -1e3);
+  }
+  /** The same without the rock at the oasis. */
+  private lie(c: Spot, s: number, a: number, x: number, z: number) {
     const m = this.main,
       d = Math.abs(a) - c.w,
       up = m.bank(c, a);
@@ -1050,6 +1058,12 @@ export class Gorge {
     _h.b = b;
     return _h;
   }
+  /** How high the sand lies abreast of the main line, whatever stands on it. */
+  sandAt(s: number, a: number) {
+    const c = { ...this.main.at(s) },
+      p = this.main.place(s, a, 0, _at);
+    return c.y + this.lie(c, s, a, p.x, p.z);
+  }
   /** How far something underneath has pushed the sand up, there. */
   swell(x: number, z: number) {
     let h = 0;
@@ -1084,6 +1098,7 @@ export class Gorge {
     if (b < (L === this.main ? this.rise({ ...c }, s, a, x, z) : 0) || (c.run <= c.h && Math.abs(a) > L.wide(c, b))) return true;
     if ((L !== this.main || roofed(s)) && b > c.h) return true;
     for (const w of L.barriers) if (Math.abs(s - w.s) < w.deep / 2 && (c.run <= c.h || Math.abs(a) < c.w + c.run) && !w.holes.some(q => a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1)) return true;
+    if (this.balls.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2 < q.r * q.r)) return true;
     if (L === this.main) for (const q of this.strewn(x, z)) if (y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r) return true;
     for (const p of L.pillars) if (b < p.tall && Math.abs(p.s - s) < p.r && (p.s - s) ** 2 + (p.a - a) ** 2 < p.r * p.r) return true;
     return false;
@@ -1355,18 +1370,23 @@ export class Gorge {
         free = main ? this.open(at, out) : 0,
         end = rim * 1.02 + free,
         o = _at;
-      let up = main ? this.rise(c, at, a, p.x, p.z) : L.bank(c, a);
+      let up = main ? this.lie(c, at, a, p.x, p.z) : L.bank(c, a);
       if (up + HULL > b + 6 && last !== at && Math.abs(this.a - a) < 9) {
         // the back or the side of the stands: too steep to be carried up
         a = this.a;
         va = 0;
-        up = this.rise(c, at, a, L.place(at, a, 0, o).x, o.z);
+        up = this.lie(c, at, a, L.place(at, a, 0, o).x, o.z);
       }
+      // a ledge under it carries it as sand does. One beside it is a wall, and that comes later
+      const ledge = main ? crag(p.x, p.z) - c.y : -1,
+        stone = ledge > up && ledge < b + STEP_UP;
+      if (stone) up = ledge;
       up0 = up;
       if (b < up + HULL) {
         b = up + HULL;
         const tilt = Math.atan2(c.h, c.run);
-        if (Math.abs(a) < rim) slide(-out * Math.sin(tilt), Math.cos(tilt), true);
+        if (stone) slide(0, 1, true);
+        else if (Math.abs(a) < rim) slide(-out * Math.sin(tilt), Math.cos(tilt), true);
         else vb = Math.max(vb, slope * go);
       }
       vb = Math.max(vb, this.over(p, v, at, go, c.y + b, c.y + up, main ? null : L));
@@ -1628,6 +1648,7 @@ export class Gorge {
         met = true;
         _met.set(dx / d, 0, dz / d);
       }
+    if (main && !k.phased) this.cling(p, v);
     if (on && pace > 8 && c.run <= c.h) {
       // along a wall the nose comes round to where the wall goes
       const off = wrapAngle(L.at(at + 14).yaw - k.yaw);
@@ -1651,6 +1672,54 @@ export class Gorge {
     this.b = b;
     return L.at(at).y;
   }
+  /** The faces of the rock at the oasis, and the bridge there, which is made of balls: a ship is put outside them and slides along. */
+  private cling(p: THREE.Vector3, v: THREE.Vector3) {
+    const off = (x: number, y: number, z: number) => {
+        const into = v.x * x + v.y * y + v.z * z;
+        if (into >= 0) return;
+        if (into < -26) this.bump = 'stone';
+        v.x -= x * into;
+        v.y -= y * into;
+        v.z -= z * into;
+        // met head on, it slips off to one side
+        const by = v.x * z - v.z * x,
+          slip = 14 - Math.abs(by);
+        if (slip > 0 && Math.abs(y) < 0.7) {
+          v.x += z * slip * (by < 0 ? -1 : 1);
+          v.z -= x * slip * (by < 0 ? -1 : 1);
+        }
+      },
+      wall = p.y + STEP_UP - HULL;
+    if (crag(p.x, p.z) > -900)
+      for (let i = 0; i < 5; i++) {
+        let x = 0,
+          z = 0;
+        for (let j = 0; j < 8; j++) {
+          const t = (j / 8) * TAU,
+            up = crag(p.x + Math.cos(t) * 3, p.z + Math.sin(t) * 3) - wall;
+          if (up <= 0) continue;
+          const w = Math.min(up, 6);
+          x -= Math.cos(t) * w;
+          z -= Math.sin(t) * w;
+        }
+        const n = Math.hypot(x, z);
+        if (n < 0.4) break;
+        p.x += (x / n) * 0.5;
+        p.z += (z / n) * 0.5;
+        off(x / n, 0, z / n);
+      }
+    for (const q of this.balls) {
+      const x = p.x - q.x,
+        y = p.y - q.y,
+        z = p.z - q.z,
+        d2 = x * x + y * y + z * z,
+        R = q.r + HULL;
+      if (d2 > R * R) continue;
+      const d = Math.sqrt(d2) || 1;
+      p.set(q.x + (x / d) * R, q.y + (y / d) * R, q.z + (z / d) * R);
+      off(x / d, y / d, z / d);
+    }
+  }
   /** How fast a ship has to be going up for it to clear the open sand in the next second. It sees a dune coming and is over it in one long
       curve, and otherwise the sand leaves it alone. `y` is where it is, `sand` what is under it. */
   private over(p: THREE.Vector3, v: THREE.Vector3, at: number, go: number, y: number, sand: number, lane: Lane | null) {
@@ -1663,7 +1732,7 @@ export class Gorge {
         x = p.x + v.x * t,
         z = p.z + v.z * t,
         a = L.side(x, z, f),
-        h = f.y + (lane ? L.bank(f, a) : this.rise(f, at + go * t, a, x, z));
+        h = f.y + (lane ? L.bank(f, a) : this.lie(f, at + go * t, a, x, z));
       if (h - sand > flat * t * 0.75) continue; // that is a wall and not a dune
       const need = (h + OVER - y) / t;
       if (need > 0) up = Math.max(up, need);

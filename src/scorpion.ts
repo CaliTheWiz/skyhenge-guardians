@@ -144,9 +144,8 @@ export class Scorpion {
   private readonly bulb: { o: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark };
   private readonly heart: { o: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark };
   private readonly lids: THREE.Group[] = [];
-  /** Each arm has one, then the tail, then all the rest of it; and the last is for what it has shed. */
+  /** Each arm has one, then the tail, then all the rest of it. */
   private readonly coats = [coat(), coat(), coat(), coat()] as const;
-  private readonly old = coat(0.45);
   /** What it does with its days once it is free. */
   readonly day: ScorpionDay;
   /** What grows where the crystals stood on its back. */
@@ -219,7 +218,7 @@ export class Scorpion {
   ) {
     this.rubble = new Rubble(g, rock, plain, fx, audio);
     this.venom = new Venom(g, fx, audio);
-    this.day = new ScorpionDay(g);
+    this.day = new ScorpionDay();
     const [, , rear, main] = this.coats,
       hard = (b: GeoBatch, of: Coat = main, edge = 0.5) => {
         const m = new THREE.Mesh(carveGeometry(broad(b.build()), edge), of.stone);
@@ -437,33 +436,6 @@ export class Scorpion {
       before it goes underground, so that the chase lasts as long as the way does and there is always one more ahead. */
   private ripens(i: number) {
     return this.mode === 'ring' || this.s >= lerp(this.off, MOUTH.s0 - 40, (SHARDS.length - 1 - i) / (SHARDS.length - 1));
-  }
-  /** The shell that the void had round it, as it lies in the sand afterwards, black and empty: the hands without their crystals, the right one first,
-      and the plates of its back and head. */
-  shed() {
-    const wear = <T extends THREE.Object3D>(o: T) => {
-        o.traverse(m => {
-          if (m instanceof THREE.Mesh) m.material = m.material instanceof THREE.ShaderMaterial ? this.old.flesh : this.old.stone;
-        });
-        return o;
-      },
-      back = [this.trunk, this.neck, this.rump].map(q => {
-        const o = wear((q.children[0] as THREE.Mesh).clone());
-        o.position.set(0, 0, 0);
-        return o;
-      });
-    return { hands: this.husk().map(wear), back };
-  }
-  private husk() {
-    return this.claws.map(c => {
-      const o = c.hand.clone();
-      o.children.at(-1)!.removeFromParent(); // the crystal
-      o.position.set(0, 0, 0);
-      o.quaternion.identity();
-      o.children[2].rotation.set(0, 0, 0);
-      o.visible = true;
-      return o;
-    });
   }
   /** Parts it can still lose in the fight: both claws, the sting and the heart. */
   get parts() {

@@ -13,8 +13,8 @@ import { Gust } from './gust';
 import { Squall } from './squall';
 import { Hold } from './hold';
 import { Hoops, REACH } from './hoops';
-import { Husk } from './husk';
 import { Oasis } from './oasis';
+import { lay } from './pools';
 import { Raiders, fill } from './raiders';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
@@ -71,7 +71,6 @@ export class Sandhenge implements Land {
   hold!: Hold;
   boss!: Scorpion;
   oasis!: Oasis;
-  husk!: Husk;
   wells!: Wells;
   /** Looking round before the race, counting down, racing, `lost` if that went wrong, through the gate, after the scorpion, fighting it, or all of it done. And `free` is
       the desert that is left when it has been beaten: no storm, and nothing in it that means any harm. */
@@ -168,11 +167,11 @@ export class Sandhenge implements Land {
     yield;
     this.gust = new Gust(this.gorge, fx, audio);
     yield;
+    yield* lay(g.place(LAKE.s, 0, -0.08, new THREE.Vector3()));
+    yield;
     this.oasis = new Oasis(g, this.strata, fx);
     yield;
-    this.husk = new Husk(g, this.strata, this.boss);
-    yield;
-    this.wells = new Wells(g, this.strata, fx, audio, this.oasis);
+    this.wells = new Wells(g, this.strata, fx, audio);
     this.wells.onOpen = (i, at, all) => this.found(i, at, all);
     yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
@@ -371,7 +370,6 @@ export class Sandhenge implements Land {
     g.barred = !again && !free;
     g.calm = this.wastes.calm = free;
     this.oasis.set(free);
-    this.husk.set(free);
     this.wells.set(free, wells);
     this.gale.reset(free);
     this.squall.reset();
@@ -455,7 +453,6 @@ export class Sandhenge implements Land {
   end() {
     if (!this.on) return;
     this.oasis.set(false);
-    this.husk.set(false);
     this.wells.set(false, []);
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
@@ -740,7 +737,6 @@ export class Sandhenge implements Land {
       if (this.fair > 0.6 && !this.boss.about) this.boss.up(); // as the green gets to it
     }
     const g = this.gorge,
-      k = game.skiff,
       from = this.was;
     this.was = g.s;
     if (game.phase !== 'PLAYING') return;
@@ -749,7 +745,6 @@ export class Sandhenge implements Land {
       d.been = false;
       d.o.t = -1;
     }
-    if (this.husk.through(k.pos)) return game.go(this.id, { again: true, late: true });
     if (from > START || g.s < START) return;
     if (Math.hypot(g.a, g.b - 11) <= RING) this.lineUp();
   }

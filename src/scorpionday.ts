@@ -1,25 +1,21 @@
 /* SKYHENGE GUARDIANS / scorpionday.ts
-   The days of the freed scorpion, on the sand between the pools: what it does where, and which way it goes from one place to the next.
+   The days of the freed scorpion, on the flat rock in the middle of the oasis and the sand in front of it: what it does where, and which way it goes from one place to the next.
    scorpion.ts moves it. */
 import * as THREE from 'three';
 import { rand } from './config';
-import { BLOBS } from './pools';
-import type { Gorge } from './gorge';
+import { WATER, spot } from './pools';
 
 /** `bask` with its tail laid round it, `groom` one claw and then the other, `drink`, `nap` dug into the sand up to its back, and `walk` on. */
 export type Errand = 'bask' | 'groom' | 'drink' | 'nap' | 'walk';
 /** Seconds each takes. A walk is over when it gets there. */
 const LONG: Record<Errand, readonly [number, number]> = { bask: [7, 11], groom: [5, 7], drink: [9, 11], nap: [14, 20], walk: [60, 60] };
-/** Its round, along and across, to the last of these and back: where it stops and what it does there, and the way between. All of it is on the level
-    sand, and far enough from the palms, the ruin and the water for something that wide. */
-const ROUND: readonly (readonly [s: number, a: number, does?: readonly Errand[]])[] = [
-  [-375, -78, ['groom', 'bask', 'drink']],
-  [-343, -36],
-  [-310, -18],
-  [-250, -35, ['nap', 'groom']],
-  [-290, -2],
-  [-322, 32],
-  [-345, 80, ['groom', 'bask']],
+/** Its round, along and across from the middle of the oasis, to the last of these and back: where it stops and what it does there, and the way between. Home is the flat
+    rock, and from there it goes over the causeway to the sand in front. */
+const ROUND: readonly (readonly [x: number, u: number, does?: readonly Errand[]])[] = [
+  [0, 4, ['groom', 'bask', 'nap', 'bask']],
+  [-8, -52],
+  [-10, -96],
+  [-30, -128, ['groom', 'drink', 'bask']],
 ];
 const V = () => new THREE.Vector3();
 
@@ -36,13 +32,15 @@ export class ScorpionDay {
   private way = 1;
   private done = 0;
 
-  constructor(g: Gorge) {
-    this.spots = ROUND.map(([s, a]) => g.place(s, a, 0, V()));
+  constructor() {
+    // before anything knows where that is
+    this.spots = ROUND.map(() => V());
   }
   /** Morning, at the place that is seen first from where one comes in, and with its tail up, or it could not be told from the sand. */
   begin(p: THREE.Vector3) {
     this.at = 0;
     this.way = 1;
+    ROUND.forEach(([x, u], i) => spot(x, u, 0, this.spots[i]));
     p.copy(this.spots[0]);
     this.stop(p);
   }
@@ -68,11 +66,12 @@ export class ScorpionDay {
     this.does(what);
     if (what !== 'drink') return;
     let best = 1e9;
-    for (const b of BLOBS.value) {
-      const d = Math.hypot(b.x - p.x, b.y - p.z) - b.z;
-      if (b.z < 6 || d > best) continue;
+    for (const [x, u, r] of WATER.slice(0, 3).flatMap(w => w.blobs)) {
+      const b = spot(x, u, 0, _w),
+        d = Math.hypot(b.x - p.x, b.z - p.z) - r;
+      if (d > best) continue;
       best = d;
-      this.water.set(b.x, 0, b.y);
+      this.water.copy(b);
     }
   }
   /** It has got to where it was going. */
@@ -81,3 +80,4 @@ export class ScorpionDay {
     else this.walk();
   }
 }
+const _w = V();
