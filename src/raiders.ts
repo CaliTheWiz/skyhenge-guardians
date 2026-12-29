@@ -22,7 +22,7 @@ import type { Prop, VFXPool } from './world';
     front of you, each its own, where you can see it and shoot at it. One that a shortcut has left far behind makes that up faster still, and
     near the gate none of them waits as much as before. */
 const RAIDER = { pace: [81, 86, 91, 90], hp: 20, spin: 2, lives: 3, lead: [12, 27, 44, 20], rubber: 0.45, most: [-44, 21], r2: 24 } as const;
-const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, rest: [3.4, 5.5] } as const;
+const SLAM = { near: 24, tell: 0.6, run: 0.5, hit: 6, tall: 80, rest: [3.4, 5.5] } as const;
 const BURR = { from: 6000, n: 14, life: 9, r: 3.5, rest: [2.6, 4.2] } as const;
 const SWARM = { n: 40, tell: 0.5, r: 3.3, r2: 11, hp: 2 } as const;
 export type WaveKind = 'vee' | 'ring' | 'stream' | 'wall';
@@ -434,7 +434,7 @@ export class Raiders {
       }
       // beside you: it leans off, and then across
       r.slamRest -= dt;
-      if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && !game.skiff.dead && !g.aside) {
+      if (r.slamT < 0 && r.slamRest <= 0 && gap > -9 && gap < 22 && Math.abs(da) < SLAM.near && Math.abs(da) > 3 && g.b < SLAM.tall && !game.skiff.dead && !g.aside) {
         r.slamT = 0;
         this.bold = true;
         r.slamDir = Math.sign(da);
@@ -445,7 +445,7 @@ export class Raiders {
         const p = r.mark.pos;
         if (r.slamT < SLAM.tell) {
           _g.a = r.a - r.slamDir * 7;
-          _g.b = g.b;
+          _g.b = Math.min(g.b, SLAM.tall);
           pull = 5;
           r.v = damp(r.v, k.speed + clamp(-gap * 3, -38, 25), 6, dt); // it keeps level with you
           this.fx.spark(p.x, p.y, p.z, rand(-9, 9), rand(-3, 9), rand(-9, 9), 0.35, 0.14, 3.4, 1.5, 0.4, 0, 0.5);
@@ -453,7 +453,7 @@ export class Raiders {
           const go = r.slamDir * 58 * dt;
           r.a += go;
           _g.a = r.a;
-          _g.b = g.b;
+          _g.b = Math.min(g.b, SLAM.tall);
           r.v = damp(r.v, k.speed + clamp(-gap * 3, -20, 20), 8, dt);
           for (let i = 0; i < 3; i++) this.fx.spark(p.x + rand(-2, 2), p.y + rand(-1, 1), p.z + rand(-2, 2), 0, 0, 0, 0.3, 0.2, 3.4, 1.5, 0.4, 0, 0);
           if (!g.aside && Math.abs(gap) < 6 && Math.hypot(g.a - r.a, g.b - r.b) < SLAM.hit) this.met(r, game);

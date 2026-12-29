@@ -531,6 +531,63 @@ export default async ({ browser, url }) => {
       });
       check(!ledges.length, `no cliffs or holes in the sand beside the course ${ledges.slice(0, 5)}`);
 
+      const lost = await page.evaluate(() => {
+        const g = game.sand.gorge,
+          m = g.main,
+          p = game.skiff.pos.clone(),
+          bad = [];
+        for (let s = -1400; s < 9400; s += 20) {
+          const c = { ...m.at(s) };
+          if (c.run <= c.h) continue;
+          for (const k of [-1, 1])
+            for (let q = 0; q <= 1; q += 0.25) {
+              const a = k * q * (c.w + c.run + g.open(s, k));
+              m.place(s, a, 0, p);
+              const off = m.along(p.x, p.z, s - 1.5) - s;
+              if (Math.abs(off) > 2) bad.push(`${s} ${a | 0} ${off.toFixed(1)}`);
+            }
+        }
+        return bad;
+      });
+      check(!lost.length, `it is known how far along a ship is, however wide it flies ${lost.slice(0, 5)}`);
+
+      // the first stretch: through the sun rings, as high as it goes, and wide on either side
+      const ways = await page.evaluate(() => {
+        const fly = (a0, h, rings) => {
+          game.goSand(true);
+          const S = game.sand,
+            g = S.gorge,
+            k = game.skiff,
+            p = k.pos;
+          for (let i = 0; i < 400 && S.state !== 'race'; i++) game.tick(1 / 60);
+          for (const r of S.raiders.list) r.mark.alive = false;
+          const y = g.at(120).yaw;
+          g.jump(120);
+          S.was = 120;
+          g.place(120, Math.sign(a0) * 60, 0, p);
+          k.reset(p.x, p.z, y);
+          p.y = k.mark.y = g.at(120).y + Math.min(h, 45);
+          k.vel.set(-Math.sin(y) * 70, 0, -Math.cos(y) * 70);
+          let n = 0,
+            up = 0;
+          for (; n < 60 * 40 && g.s < 1400; n++) {
+            let a = a0,
+              b = h;
+            const d = rings && S.darts.filter(d => d.d.lane === g.main && !d.been && d.d.s > g.s + 4).sort((p, q) => p.d.s - q.d.s)[0];
+            if (d && d.d.s - g.s < 140) ({ a, b } = d.d);
+            game.rig.yaw = game.inp.yaw = g.at(g.s + 20).yaw - Math.max(-0.7, Math.min(0.7, (a - g.a) * 0.02));
+            game.rig.pitch = game.inp.pitch = Math.max(-0.35, Math.min(0.35, (b - g.b) * 0.02));
+            game.keys.add('KeyW');
+            game.tick(1 / 60);
+            up = Math.max(up, g.b);
+          }
+          game.keys.clear();
+          return { t: Math.round(n / 6) / 10, up: Math.round(up) };
+        };
+        return { rings: fly(0, 11, true), over: fly(0, 185), left: fly(-300, 185), right: fly(300, 185) };
+      });
+      check(ways.over.up > 150 && Math.min(ways.over.t, ways.left.t, ways.right.t) > ways.rings.t * 1.3, `there is a high sky, and neither over nor round is a way to win ${JSON.stringify(ways)}`);
+
       // what is hidden behind the start
       const hid = await page.evaluate(() => {
         game.toTitle();

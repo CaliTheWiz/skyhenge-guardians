@@ -233,6 +233,8 @@ export interface Spot {
   h: number;
   run: number;
   slope: number;
+  /** How fast it turns there, in radians a metre, to the left above 0. */
+  bend: number;
   /** 1 under rock, 0 in the open. */
   cave: number;
 }
@@ -357,7 +359,7 @@ export class Lane {
   readonly barriers: Barrier[] = [];
   readonly pillars: Pillar[] = [];
   private readonly n: number;
-  private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, run: 1, slope: 0, cave: 0 };
+  private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, run: 1, slope: 0, bend: 0, cave: 0 };
   /** Where it leaves the main line and comes back to it, in metres along that one. */
   constructor(
     private readonly col: Record<Column, Float32Array>,
@@ -385,18 +387,20 @@ export class Lane {
     o.run = lerp(c.run[i], c.run[i + 1], k);
     o.cave = lerp(c.cave[i], c.cave[i + 1], k);
     o.slope = (c.y[i + 1] - c.y[i]) / STEP;
+    o.bend = (c.yaw[i + 1] - c.yaw[i]) / STEP;
     return o;
   }
   place(s: number, a: number, b: number, out: THREE.Vector3) {
     const c = this.at(s);
     return out.set(c.x + Math.cos(c.yaw) * a, c.y + b, c.z - Math.sin(c.yaw) * a);
   }
-  /** How far along the point nearest to a spot is, looking from `s`. */
+  /** How far along the point nearest to a spot is, looking from `s`. A metre along the line is more than a metre out on the outside of a bend and
+      less on the inside. Without that the steps got longer and longer from as far out as the bend is wide, and a ship there hung in the air. */
   along(x: number, z: number, s: number) {
     for (let k = 0; k < 14; k++) {
       const c = this.at(s),
         d = -(x - c.x) * Math.sin(c.yaw) - (z - c.z) * Math.cos(c.yaw);
-      s = clamp(s + clamp(d, -36, 36), this.s0, this.long);
+      s = clamp(s + clamp(d / Math.max(0.25, 1 + this.side(x, z, c) * c.bend), -36, 36), this.s0, this.long);
       if (Math.abs(d) < 0.3) break;
     }
     return s;
@@ -448,7 +452,7 @@ export const crestward = (d: number, slant: number) => {
 const NONE: readonly Block[] = [];
 const ROOMY = 64; // the squares that rocks are sorted into
 const CELL = 128,
-  HIGH = 190, // how high over the floor a ship can climb in the free desert
+  HIGH = 190, // how high over the floor a ship can climb in the open
   OUT = 260, // how far past the banks of an open stretch a ship can go
   EVERY = 16, // how often that is worked out
   WIDE = 330; // how far from the line's sides the great dunes are as high as they get
@@ -890,7 +894,7 @@ export class Gorge {
       i = f | 0;
     return lerp(o[i], o[i + 1], f - i);
   }
-  /** How much of the high sky of the free desert there is: none between walls or under a roof, and it comes down to those from far off, so that
+  /** How much of the high sky over the open desert there is: none between walls or under a roof, and it comes down to those from far off, so that
       nobody is pressed down into them. */
   private sky(s: number) {
     const m = this.main,
@@ -1250,8 +1254,8 @@ export class Gorge {
       va = v.x * C - v.z * S,
       vb = v.y;
     // the floor falls away and the ship goes with it: the view tips by some of the slope, and this is the rest
-    // High over the free desert it no longer follows the ground
-    const loose = this.calm && main && c.run > c.h,
+    // High over open desert it no longer follows the ground. The chase after the scorpion keeps low, with the storm behind it
+    const loose = main && this.last === LAST && c.run > c.h,
       low = loose ? smooth(64, 26, p.y - c.y) : 1;
     let b = p.y - c.y + slope * go * 0.4 * low * dt;
     if (this.toss) {

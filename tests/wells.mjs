@@ -175,7 +175,7 @@ export default async ({ browser, url }) => {
   await tools();
   check((await wells()) === '11111', 'they are all open after the page is opened again');
 
-  // how freely it flies: up, and out behind where one comes in. The race keeps its low sky
+  // how freely it flies: up, and out behind where one comes in
   const fly = await page.evaluate(() => {
     const k = game.skiff,
       { gorge: g } = S,
@@ -203,15 +203,10 @@ export default async ({ browser, url }) => {
       };
     const high = head(-600, 0, 0.7, 600),
       back = head(-1050, Math.PI, 0, 600);
-    game.goSand(true);
-    for (let i = 0; i < 400 && S.state !== 'race'; i++) game.tick(1 / 60);
-    const low = head(500, 0, 0.7, 300);
-    game.goSand(false, false, true);
-    return { high, back, low };
+    return { high, back };
   });
   check(fly.high.up > 150 && fly.high.down > -25, `there is room to climb out there (${fly.high.up.toFixed(0)} m, and never pressed down at more than ${(-fly.high.down).toFixed(0)} m/s)`);
   check(fly.back.turn < 1.2 && fly.back.off > 0.5 && fly.back.s > -1490, `behind where one comes in the ship is eased round (${fly.back.turn.toFixed(2)} at the most)`);
-  check(fly.low.up < 75, `the race keeps its low sky (${fly.low.up.toFixed(0)} m)`);
 
   // the ways back
   const back = await page.evaluate(() => {
