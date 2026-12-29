@@ -21,23 +21,20 @@ const seen = page =>
       .filter(e => e.getBoundingClientRect().width > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }))
       .map(e => e.id || e.textContent.trim().slice(0, 30));
   });
-/** Where something is on the screen: 0,0 the middle, 1 the edges. */
-const shown = (page, what) =>
-  page.evaluate(what => {
+/** Where the ship's wing tips are on the screen: 0,0 the middle, 1 the edges. */
+const shown = page =>
+  page.evaluate(() => {
     game.touch.sync();
     game.draw();
     const c = game.camera,
       p = game.skiff.pos,
       on = v => (v = v.clone().project(c), [v.x, v.y, v.z < 1 ? 1 : 0]);
-    // its wing tips, or the Dragon's head
-    if (what === 'ship') return [-4.6, 4.6].map(x => on(game.skiff.root.localToWorld(p.clone().set(x, 0, 0))));
-    const { k, neck } = game.tunnel.vault;
-    return [on(k.at.clone().add(neck))];
-  }, what);
+    return [-4.6, 4.6].map(x => on(game.skiff.root.localToWorld(p.clone().set(x, 0, 0))));
+  });
 const light = page =>
   page.evaluate(() => {
     const w = game.world;
-    return [w.hemi.intensity, w.hemi.color.getHex(), w.hemi.groundColor.getHex(), w.scene.environmentIntensity, w.rim.intensity, w.sun.intensity, w.chill, game.keeper.body.group.visible, game.tunnel.vault.parts.some(o => o.visible)].map(v => (typeof v === 'number' ? +v.toFixed(3) : v)).join();
+    return [w.hemi.intensity, w.hemi.color.getHex(), w.hemi.groundColor.getHex(), w.scene.environmentIntensity, w.rim.intensity, w.sun.intensity, w.chill, game.tunnel.vault.parts.some(o => o.visible)].map(v => (typeof v === 'number' ? +v.toFixed(3) : v)).join();
   });
 
 export default async ({ browser, url }) => {
@@ -50,18 +47,16 @@ export default async ({ browser, url }) => {
     ].map(async ([name, w, h, phone]) => {
       const { page, context, errors } = await openGame(browser, url, { w, h, phone, tunnel: true });
       await page.evaluate(() => { HTMLCanvasElement.prototype.requestPointerLock = null; });
-      const { cough, yours } = { cough: 7.75, yours: 9.5 };
-      await open(page, 3.4);
+      const { cough, yours } = { cough: 5.55, yours: 7.3 };
+      await open(page, 2.7);
       const words = await seen(page);
       check(!words.length, `${name}: nothing is written while it sleeps, and there is nothing to press ${words}`);
-      const [head] = await shown(page, 'head');
-      check(Math.abs(head[0]) < 0.35 && Math.abs(head[1]) < 0.6 && head[2], `${name}: the Dragon looks in, in the middle of the picture ${head.map(v => v.toFixed(2))}`);
       await shot(page, `waking-${name}-look`);
-      for (const t of [6.6, cough + 0.1, 9, yours + 0.1]) {
+      for (const t of [4.4, cough + 0.1, 6.8, yours + 0.1]) {
         await page.evaluate(t => { while (game.tunnel.vault.t < t) game.tick(1 / 60); }, t);
-        const tips = await shown(page, 'ship');
+        const tips = await shown(page);
         check(tips.every(p => Math.abs(p[0]) < 0.98 && Math.abs(p[1]) < 0.8 && p[2]), `${name}: the whole ship is in the picture at ${t} s ${tips.map(p => p.slice(0, 2).map(v => v.toFixed(2)))}`);
-        if (t === 9) await shot(page, `waking-${name}-on`);
+        if (t === 6.8) await shot(page, `waking-${name}-on`);
       }
       // it is handed over, and lies there until it is pushed
       const still = await page.evaluate(() => {
@@ -96,14 +91,14 @@ export default async ({ browser, url }) => {
         await press();
         await run(page, 90);
         const r = await page.evaluate(() => [game.asleep, game.below, game.state, document.body.classList.contains('skips')].join());
-        check(one > 6.3 && one < 6.7 && two > 8.6 && two < 9 && r === 'false,true,PLAYING,true', `${name}: ${what} goes on to the gold, then to the ship coming on, and no further ${one.toFixed(2)} ${two.toFixed(2)} ${r}`);
+        check(one > 4.2 && one < 4.5 && two > 6.5 && two < 6.8 && r === 'false,true,PLAYING,true', `${name}: ${what} goes on to the gold, then to the ship coming on, and no further ${one.toFixed(2)} ${two.toFixed(2)} ${r}`);
       }
 
       // and it leaves the world as it was, however it is left
       await page.evaluate(() => game.toTitle());
       await run(page, 5);
       const own = await light(page);
-      for (const [when, t] of [['asleep', 3.4], ['chained', 5], ['awake', 9.8]]) {
+      for (const [when, t] of [['asleep', 0.8], ['shaken', 2.7], ['awake', 7.6]]) {
         await open(page, t);
         const under = await light(page);
         await page.evaluate(() => game.toTitle());

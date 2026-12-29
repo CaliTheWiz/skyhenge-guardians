@@ -1876,6 +1876,37 @@ body.no-bomb :is(#btnBomb, #bomb) {
   pointer-events: none;
 }
 
+/* how far a hold has got that leaves the story before the first run */
+#leave {
+  position: fixed;
+  right: calc(24px + var(--r));
+  bottom: calc(24px + var(--b));
+  width: 56px;
+  height: 56px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+  fill: none;
+  stroke-width: 4;
+  filter: drop-shadow(0 0 6px rgb(var(--ink) / 0.8));
+}
+#leave.on {
+  opacity: 1;
+}
+#leave circle {
+  stroke: rgb(var(--soft) / 0.3);
+}
+#leave circle + circle {
+  stroke: rgb(var(--gold));
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: calc(1 - var(--k, 0));
+  rotate: -90deg;
+  transform-origin: center;
+}
+#leave path {
+  fill: rgb(var(--soft));
+}
+
 /* the way past the tutorial, for as long as it lasts */
 #past {
   position: fixed;

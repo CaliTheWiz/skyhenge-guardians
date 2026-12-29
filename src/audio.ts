@@ -500,6 +500,42 @@ export class AudioEngine {
     this.hiss('highpass', 4200, 1800, 0.14, 0.45, 0.9, 0.6);
     [392, 554, 830, 1245, 1976].forEach((f, i) => this.tone(i % 2 ? 'sine' : 'triangle', f, f * 0.985, 1.7 - i * 0.2, 0.16 / (1 + i * 0.4), { at: 0.015, wet: 0.9, pan: (i - 2) * 0.25 }));
   }
+  /** The last ring's light goes out: a chord that sinks and is left hanging. */
+  dying(D: number) {
+    if (!this.ctx) return;
+    for (const [i, f] of [587, 440, 294, 147].entries()) this.tone(i % 2 ? 'triangle' : 'sine', f, f * 0.5, D * 1.3, 0.13, { attack: 0.03, wet: 0.9, pan: (i - 1.5) * 0.4 });
+    this.hiss('lowpass', 1800, 120, D * 1.1, 0.4, 0.7, 0.5);
+    this.tone('sine', 66, 33, D * 1.4, 0.4, { attack: 0.2 });
+  }
+  /** Something the size of a mountain sounds: deep horns, a fifth and then a half step between them, that swell until they stop dead. */
+  horn(D: number) {
+    if (!this.ctx) return;
+    for (const [f, at, side] of [[36.7, 0, -0.3], [55, 0.05, 0.3], [73.4, 0.1, 0], [58.3, D * 0.42, 0.45], [77.8, D * 0.42, -0.45]])
+      for (const off of [0.994, 1.007]) this.tone('sawtooth', f * off, f * off * 1.012, D - at, 0.085, { at, attack: (D - at) * 0.72, wet: 0.5, pan: side });
+    this.swell('lowpass', 90, 620, D, 0.5, { q: 1.2, wet: 0.5, peak: 0.9 });
+    this.tone('sine', 36.7, 36.7, D, 0.6, { attack: D * 0.6 });
+  }
+  /** One of its crystals lands and closes on a ring: near (1) or over there (less). */
+  clampOn(near: number, pan: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 118, 27, 0.9 + near * 0.6, 0.95 * near, { attack: 0.002, wet: 0.3, pan: pan * 0.4 });
+    this.hiss('lowpass', 2800, 110, 0.5 + 0.5 * near, 0.8 * near, 0.8, 0.5, pan);
+    this.hiss('highpass', 5200, 2400, 0.16, 0.3 * near, 0.9, 0.6, pan);
+    for (const [i, f] of [523, 784, 1108, 1661].entries()) this.tone('triangle', f * rand(0.97, 1.03), f * 0.98, 0.9 - i * 0.12, (0.13 * near) / (1 + i * 0.4), { at: 0.02 + i * 0.012, wet: 0.8, pan });
+    for (let i = 0; i < 4; i++) this.tone('square', rand(180, 260), rand(120, 160), 0.05, 0.1 * near, { at: 0.12 + i * 0.05, wet: 0.5, pan }); // the irons run shut
+  }
+  /** Dragged down into the rock by all its chains: iron running, and the voice of the mountain coming up as everything else goes. */
+  haul(D: number) {
+    if (!this.ctx) return;
+    for (let i = 0, at = 0; at < D * 0.8; i++, at += 0.075 - 0.028 * Math.min(1, at)) {
+      const f = rand(300, 420) * (1 - at * 0.22);
+      this.tone('square', f, f * 0.8, 0.05, 0.075, { at, attack: 0.002, wet: 0.6, pan: rand(-0.6, 0.6) });
+      this.hiss('bandpass', 2400, 1500, 0.04, 0.12, 5, 0.5, rand(-0.6, 0.6), at);
+    }
+    this.tone('sawtooth', 150, 34, D, 0.16, { attack: 0.05, wet: 0.6 });
+    this.tone('sine', 40, 62, D, 0.8, { attack: D * 0.9 });
+    this.swell('lowpass', 120, 900, D, 0.8, { q: 0.8, wet: 0.4, peak: 0.95 });
+  }
   pew(deep = 1) {
     // 2-operator FM zap
     if (!this.ctx) return;

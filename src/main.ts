@@ -71,7 +71,7 @@ import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
-import { canSave, keepRun, keepShip, keepTunnel, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
+import { canSave, keepRun, keepShip, keepTunnel, knowsStory, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
 import { Cuts } from './cuts';
 import { Dawn } from './dawn';
 import { STATE, StateMachine, VIEW } from './state';
@@ -1565,7 +1565,11 @@ export class GameManager {
       getEl('wear').hidden = true;
     });
     this.listenTo(getEl('resume'), 'click', () => this.resume());
-    this.listenTo(window, 'pointerdown', () => this.stir());
+    this.listenTo(window, 'pointerdown', e => {
+      this.touches.add(e.pointerId);
+      this.stir();
+    });
+    for (const gone of ['pointerup', 'pointercancel'] as const) this.listenTo(window, gone, e => this.touches.delete(e.pointerId));
     for (const id of ['past', 'skip1']) this.listenTo(getEl(id), 'click', () => this.skipTunnel());
     for (const b of document.querySelectorAll<HTMLElement>('.mute')) this.listenTo(b, 'click', () => this.toggleMute());
     try {
@@ -1981,6 +1985,7 @@ export class GameManager {
     this.going = this.drill = this.bound = null;
     if (this.passage?.on) this.leavePassage();
     this.drillT = 0;
+    this.prelude?.end();
     getEl('dark').style.opacity = '';
     this.won = null;
     this.first = this.triumph = false;
@@ -2109,7 +2114,7 @@ export class GameManager {
       this.world.seal(true);
       if (deep) {
         this.tunnel.begin(this.skiff);
-        if (!drill) this.prelude?.begin();
+        if (!drill && !knowsStory()) this.tell();
         this.bay.pickups.deepen(true);
         this.rig.yaw = this.inp.yaw = this.skiff.yaw;
         getEl('dark').animate([{ opacity: 1 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 1500, easing: 'ease-out' });
@@ -2650,31 +2655,46 @@ export class GameManager {
   /** The story before the first run, once it is here and built. */
   prelude: Prelude | null = null;
   private telling: Works<Prelude> | null = null;
+  /** Then the graphics chip is given what is in it, so that no picture of it has to wait for that. */
+  private warming: Works<true> | null = null;
   private asked: Promise<void> | null = null;
-  /** Nobody has seen how it begins on this save yet. */
+  /** This save's first run is still to come, which begins in the vault. */
   private get untold() {
     return !knowsTunnel() && !this.progress.home;
   }
+  /** What is pressed right now, by whatever hand: the story is left by holding any of it. */
+  private readonly touches = new Set<number>();
+  get held() {
+    return this.touches.size + this.keys.size + this.pad.pressed > 0;
+  }
+  /** Tells the story. What there was no time to build of it on the menu is built now, behind the dark that a run begins with; if it isn't even here
+      yet, the run goes on without it. */
+  private tell() {
+    this.prelude ??= this.telling?.finish() ?? null;
+    this.telling = this.warming = null;
+    this.prelude?.begin();
+  }
   /** Gets the story ready while the menu is up, a little at a time. It is only for whoever is going to see it. */
   private readStory(ms: number) {
-    if (this.prelude || !this.untold) return;
+    if (this.warming?.step(ms)) this.warming = null;
+    if (this.prelude || !this.untold || knowsStory()) return;
     this.asked ??= import('./prelude').then(
       m => void (this.telling = new Works(m.Prelude.make(this))),
       () => void (this.asked = null),
     );
-    if (this.telling?.step(ms)) {
-      this.prelude = this.telling.made;
-      this.telling = null;
-    }
+    if (!this.telling?.step(ms)) return;
+    this.prelude = this.telling.made;
+    this.telling = null;
+    this.warming = new Works(this.readying.fresh(this.composer.renderTarget2));
   }
   /** The ship has not been woken yet, so there is nothing to fly. */
   get asleep() {
     return this.below && this.tunnel.vault.asleep;
   }
-  /** Any press while it sleeps: the opening goes on to its next part. Returns whether it was used up by that. */
+  /** Any press while it sleeps: the opening goes on to its next part, and the story before it takes being held. Returns whether it was used up by that. */
   stir() {
     if (!this.asleep || !this.fsm.inControl) return false;
-    this.tunnel.vault.hurry();
+    if (!this.prelude?.on) this.tunnel.vault.hurry();
     return true;
   }
   /** The tutorial can be left at any time. It counts as done, and the next thing is what would have come after it. While the ship sleeps a press

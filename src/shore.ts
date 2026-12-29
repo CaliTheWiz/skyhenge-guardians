@@ -506,6 +506,9 @@ export class Shore implements Act {
     GUST.value = 0.12 + 0.9 * smooth(SHORE.brim, SHORE.end, t);
     // the storm that hangs over the desert from now on comes with it
     this.world.cavern(0, 1 - 0.85 * smooth(SHORE.brim + 0.7, SHORE.end, t));
+    // no light but the sun's own and the sky's. It keeps a map, though: without one every surface would need another shader
+    this.world.scene.environment = this.world.env[0];
+    this.world.scene.environmentIntensity = 0;
     // each bubble swells, bursts, and comes again somewhere else
     this.bubbles.value.forEach((b, i) => {
       const long = 0.42 + hash2(i, 3) * 0.5,

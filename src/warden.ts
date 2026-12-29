@@ -609,6 +609,8 @@ export class VoidTitan {
     this.shotN = this.shotT = this.beamCd = this.lanceT = 0;
     this.hush();
     this.root.visible = false;
+    this.root.scale.setScalar(1);
+    this.dim(1);
     this.shield.hide();
     this.core.alive = false;
     this.core.hp = CFG.coreHP;
@@ -637,6 +639,29 @@ export class VoidTitan {
     this.raise(4, CFG.nodeShield);
     this.audio.roar(true);
   }
+  /** For the story before the first run: there it stands, so many times its size, and does nothing but what it is told to. `inn` is how far it
+      has come together, `toward` what it faces, and `lit` how much of the light it gives back: next to nothing against the sun. `reset` ends it. */
+  loom(dt: number, at: THREE.Vector3, size: number, inn: number, pose: keyof typeof POSES, toward: { readonly pos: THREE.Vector3 }, lit: number) {
+    if (!this.root.visible) {
+      this.was.copy(at);
+      this.bearing = null;
+      this.root.visible = this.robe.visible = true;
+    }
+    this.fury = 1;
+    this.pick = pose;
+    this.home.copy(at);
+    this.root.scale.setScalar(size);
+    this.dim(lit);
+    this.act(dt, toward, inn, false, false);
+    this.pick = null;
+  }
+  private dim(lit: number) {
+    for (const m of [this.obs, this.obsProp]) {
+      m.color.setScalar(lit);
+      m.envMapIntensity = 1.7 * lit;
+    }
+  }
+  private pick: keyof typeof POSES | null = null;
   /** Brings up its pylons around it. */
   private raise(count: number, shield: number) {
     for (const n of this.nodes) {
@@ -878,7 +903,7 @@ export class VoidTitan {
     }
   }
   /** Moves its body: everything here is look only. Aim, reach and damage are settled in `update` and never read any of it. */
-  private act(dt: number, skiff: PlayerSkiff, inn: number, over: boolean, last: boolean) {
+  private act(dt: number, skiff: Pick<PlayerSkiff, 'pos'>, inn: number, over: boolean, last: boolean) {
     const h = this.home,
       T = TIME.value,
       dazed = this.stagger > 0,
@@ -971,7 +996,8 @@ export class VoidTitan {
         pointing = b.state === 'warn' || b.state === 'fire' ? (b.way > 0 ? s > 0 : s < 0) : this.beams[1].state === 'fire' || this.beams[1].state === 'warn';
       let P: Pose = last ? POSES.loom : over ? POSES.open : POSES.guard,
         rate = 4.5;
-      if (this.phase === 'arrive') P = inn < 0.62 ? POSES.reach : inn < 0.95 ? POSES.reel : POSES.guard;
+      if (this.pick) ((P = POSES[this.pick]), (rate = this.pick === 'slam' ? 13 : 4));
+      else if (this.phase === 'arrive') P = inn < 0.62 ? POSES.reach : inn < 0.95 ? POSES.reel : POSES.guard;
       else if (this.phase === 'climb' || this.phase === 'rise') P = POSES.reach;
       else if (this.phase === 'dive') P = this.route.length ? POSES.dive : POSES.trail;
       else if (dazed) ((P = POSES.reel), (rate = 11));

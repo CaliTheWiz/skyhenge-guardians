@@ -10,9 +10,9 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
 - **The players are the guardians**, Skyhenge's own. The word means them and nobody else, so no boss, enemy or place is called
   one. They are the ones breaking in, and the crystals call enemies to protect themselves.
 - The bosses' names tell half the story, so use them. Callouts in play shorten them to the Dragon and the Titan (`NICK`).
-- **No film before the first run.** There was one, up to 23 seconds of the bosses posing for the lens. Whoever opens a game wants to
-  fly, and however short it is, a film is a wait. The game opens with the ship being woken instead, a few seconds long and in the player's hands at
-  the end of them (see [The waking](runs.md#the-waking)).
+- **The one film is short, and all of it is the game.** The first there was had the bosses posing for the lens, and whoever opens a game wants to fly. This one shows how
+  the world came to be as you find it, never stands still, comes once for each save, and is left by holding anything. It ends with the ship being
+  woken, which hands over to the player in the same picture (see [The story before it](runs.md#the-story-before-it)).
 - **The tutorial tells no story in words.** Its lines teach, and only that; a new player has enough to read. The place tells the
   story instead: the empty cradles, the shaking mountain, and the Dragon in its chains where the canyon opens.
 - **A won run ends without a word.** The place changes round you, and that is the ending. The lines over it are the time, the score and the skin.

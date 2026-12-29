@@ -71,6 +71,10 @@ export class PadController {
       if (len(e.movementX, e.movementY) > (game.fsm.inControl ? PAD.nudge : 2)) this.leave();
     });
   }
+  /** How many buttons are down. */
+  get pressed() {
+    return this.down.size;
+  }
   /** Reads the controller. Once a frame, paused or not. */
   poll(dt: number) {
     const p = this.find();

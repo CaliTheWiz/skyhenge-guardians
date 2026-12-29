@@ -4,7 +4,10 @@
    act is a class with a clock of its own that starts at 0: what is where follows from that clock alone, so that it can be skipped or
    filmed from any moment. This is a file of its own, which is fetched while the menu is up, and only when it is going to be needed. */
 import * as THREE from 'three';
+import { Bound } from './bound';
+import { Fall } from './fall';
 import { Shore } from './shore';
+import { keepStory } from './saves';
 import type { GameManager } from './main';
 import type { Making } from './making';
 
@@ -17,17 +20,28 @@ export interface Act {
   lens(t: number, eye: THREE.Vector3, look: THREE.Vector3, wide: number): { left: number; fov: number };
 }
 
+/** Seconds that something has to be held to leave it. */
+const HOLD = 0.8;
+
 export class Prelude {
   /** Seconds since it began, or -1. */
   t = -1;
   private readonly acts: readonly (readonly [from: number, act: Act])[];
   private at = -1;
+  /** How far a hold has got, 0 to 1, and whether whatever began the run has been let go of since. */
+  private left = 0;
+  private free = false;
+  private readonly sign = document.getElementById('leave')!;
   readonly long: number;
   /** Builds all of it, with places to stop on the way. */
   static *make(game: GameManager): Making<Prelude> {
     const shore = new Shore(game.world);
     yield;
-    return new Prelude(game, [shore]);
+    const fall = new Fall(game);
+    yield;
+    const bound = new Bound(game);
+    yield;
+    return new Prelude(game, [shore, fall, bound]);
   }
   private constructor(
     private readonly game: GameManager,
@@ -41,7 +55,8 @@ export class Prelude {
     return this.t >= 0;
   }
   begin() {
-    this.t = 0;
+    this.t = this.left = 0;
+    this.free = false;
     this.game.tunnel.veil(true);
     this.turn(0);
     this.update(0);
@@ -56,15 +71,33 @@ export class Prelude {
   update(dt: number) {
     if (!this.on) return;
     this.t += dt;
-    if (this.t >= this.long) return this.end();
+    if (this.t >= this.long || this.leaving(dt)) {
+      keepStory();
+      if (this.t < this.long) {
+        // it is dark for a moment, and quiet, before the vault
+        this.game.audio.hush();
+        document.getElementById('dark')!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' });
+      }
+      return this.end();
+    }
     let i = this.acts.length - 1;
     while (this.t < this.acts[i][0]) i--;
     this.turn(i);
     this.acts[i][1].run(this.t - this.acts[i][0], dt, this.game);
   }
+  /** Anything held, on whatever is in your hands, leaves it. A sign in the corner fills up meanwhile, and there is none until then. */
+  private leaving(dt: number) {
+    const { held } = this.game;
+    this.free ||= !held;
+    this.left = held && this.free ? this.left + dt / HOLD : Math.max(0, this.left - dt * 3);
+    this.sign.style.setProperty('--k', String(Math.min(1, this.left)));
+    this.sign.classList.toggle('on', this.left > 0.02);
+    return this.left >= 1;
+  }
   end() {
     if (!this.on) return;
     this.t = -1;
+    this.sign.classList.remove('on');
     this.turn(-1);
     this.game.tunnel.veil(false);
   }

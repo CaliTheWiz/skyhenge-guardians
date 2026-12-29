@@ -844,7 +844,14 @@ export class Cave {
   /** While the story before it is told somewhere else, none of this is there. */
   veil(on: boolean) {
     this.show(!on);
+    this.abroad(false);
     if (!on) this.daylight();
+  }
+  /** Part of that story is told out in the world over it, by the light there. */
+  abroad(on: boolean) {
+    this.hide(!on);
+    this.world.sun.shadow.autoUpdate = on;
+    if (on) this.world.sun.intensity = this.bright;
   }
   /** No sun gets in, except at the mouth. */
   private daylight() {

@@ -514,8 +514,8 @@ export class Vault {
     const violet = smooth(B.blows[0], B.blows[2] + 0.3, t),
       up = smooth(0.1, 1.5, t),
       on = smooth(B.on, B.on + 0.7, t);
-    this.light.setRGB(0.62, 0.78, 1.05).lerp(_c.setRGB(0.62, 0.2, 1.15), violet).multiplyScalar(up * (1 + hit * 1.6));
-    this.sky.uniforms.uC.value.setRGB(0.5, 0.68, 0.95).lerp(_c.setRGB(0.62, 0.13, 1.15), violet).multiplyScalar(up * (1 + hit * 0.9));
+    this.light.setRGB(0.42, 0.4, 1.0).lerp(_c.setRGB(0.62, 0.2, 1.15), violet).multiplyScalar(up * (1 + hit * 1.6));
+    this.sky.uniforms.uC.value.setRGB(0.2, 0.2, 0.62).lerp(_c.setRGB(0.62, 0.13, 1.15), violet).multiplyScalar(up * (1 + hit * 0.9));
     this.beam.uniforms.uC.value.copy(this.light).multiplyScalar(0.34 * lerp(1, 0.6, on));
     (this.lines.uniforms.uCrack.value as THREE.Vector3).set(...(B.blows.map((at, i) => (last > i ? smooth(0, 0.25, t - at) * (1 + 1.6 * Math.exp(-(t - at) * 3)) : 0)) as [number, number, number]));
     const u = this.lines.uniforms,

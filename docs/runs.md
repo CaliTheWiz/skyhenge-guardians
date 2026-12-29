@@ -24,21 +24,42 @@
 - **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
 - **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
 
+## The story before it
+
+A save's very first run begins with a film of some twenty-two seconds, `src/prelude.ts`, in three acts. The void takes the oasis (`src/shore.ts`). It has taken the last
+ring at home with it, the Titan rises before the sun, and its crystals seal the rings one by one (`src/fall.ts`). The Dragon fights it, is chained, and is dragged
+down through its own volcano (`src/bound.ts`). Then it is dark, and the ship is woken in the vault below.
+
+- **Everything in it is the game's own**, in the place where it is in play: the rings and their seals, the Titan, the Dragon, the crater. What the player finds
+  afterwards is what they saw happen. Only the oasis is made for it, a small shore far off the map, because building the desert would take too long, and because
+  how the whole oasis looks is kept for whoever gets there.
+- **One shot runs into the next.** The last crystal shuts the picture, and what is seen in it is the dark in the last ring, out of which the lens then backs. It ends
+  in the lava, and the chamber under that is black.
+- **The lens never stands still.** An older film of bosses posing was dull. Here every shot is on its way somewhere, and something happens in each second of it.
+- **No bars, no words, and no blur or split colours over the picture.** It should look like the game, and a phone has none of that to spare.
+- **No orchestra.** Horns, rumbles, iron and silence, all made in `src/audio.ts`. The tunes begin with the ship.
+- **Upright and sideways each have their own way for the lens** (`glide`), blended by the shape of the screen. A tall picture can't hold all the rings at once, so it goes past them.
+- **It is told once for each save**, and holding anything for `HOLD` seconds leaves it. A tap doesn't, or somebody still tapping from the menu would miss it. The only sign
+  of that is a ring that fills up while something is held.
+- **It is built while the menu is up**, a few milliseconds a picture, and only for a save that has not seen it. If somebody is quicker than that, the rest is built in
+  the dark a run begins with; if its file is not even there yet, the run begins in the vault.
+- Each act goes by its own clock alone, so that it can be looked at from any moment. `show(false)` puts back whatever it changed.
+
 ## The waking
 
-A new game opens in a chamber deep under the volcano (`src/vault.ts`), where the player's ship has slept in a stone cradle, unlit and forgotten. In nine and a half
+A run in the tunnel opens in a chamber deep under the volcano (`src/vault.ts`), where the player's ship has slept in a stone cradle, unlit and forgotten. In a little over seven
 seconds it is woken, and it is the player's from then on, in the same picture. `BEATS` has the times.
 
 - **Told by what you see and hear, and by nothing else.** No word, sign or gauge is on the screen until the ship is yours. What there is to know: the place is old
-  and dead; the Dragon is on your side; something has taken it; and you are what is left. The six other cradles are broken and empty, and give the last of their
+  and dead; something terrible is going on above; and you are what is left. The six other cradles are broken and empty, and give the last of their
   gold to yours.
-- **One thing after another, each a change of light.** Blue daylight down a well in the roof. The Dragon passes over, looks in and calls. Three black chains take
-  it, and with each the light turns more to the void's and the roof cracks. Gold runs along the floor from every cradle to yours. The ship coughs, dies, and
-  comes on, and then the chamber is lit by its own gold.
+- **One thing after another, each a change of light.** A dim sky down a well in the roof. Three blows from above, and with each the light turns more to the
+  void's and the roof cracks. Gold runs along the floor from every cradle to yours. The ship coughs, dies, and comes on, and then the chamber is lit by its own gold.
+- **The Dragon is not seen from here.** It once looked in through the well and was chained there. That was hard to make out through a hole, and stole the scene from the ship.
 - **Cold until the ship is on.** Everything this deep is red with the heat of the lava, which made a sleeping chamber look like a furnace. `world.chill` keeps that
   out, and lets it back in as the ship flies off down the tunnel.
-- **It is part of the game, not a film before it.** The lens lies on the floor beside the ship, and rises behind it to where it flies from. It is the real ship
-  in the real chamber, and the real Dragon, whose body is borrowed for it. The first push is what breaks the cradle, so the player does the last part of the waking.
+- **It is part of the game.** The lens lies on the floor beside the ship, and rises behind it to where it flies from. It is the real ship
+  in the real chamber. The first push is what breaks the cradle, so the player does the last part of the waking.
 - **It never holds anybody up.** Any key, tap or button goes on to the next part (`PARTS`): first to the gold, then to the ship coming on. Not all the way at once,
   or somebody still tapping from the menu would miss it. Escape and a controller still pause, and the pause screen can skip the whole tutorial.
 - **Everything in it follows from `t`**: what is lit, where the lens is, what hangs where. That is what lets a press jump ahead with nothing left half done. Only
