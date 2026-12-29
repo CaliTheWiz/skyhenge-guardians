@@ -1,6 +1,6 @@
 /* Turns the ship on the start menu with a mouse, a finger and the keyboard, and looks at every ship and skin all the way
    round to see that none leaves the screen or covers the menu. */
-import { check, fingers, openGame, run, shot } from './lib.mjs';
+import { check, fingers, openGame, run, shot, wheeled } from './lib.mjs';
 
 const yaw = page => page.evaluate(() => game.stand.yaw),
   state = page => page.evaluate(() => game.state);
@@ -171,6 +171,13 @@ export default async ({ browser, url }) => {
       say = text => `${name}: ${text}`;
     await run(page, 10);
     await shot(page, `spin-${name}-hint`);
+    const hid = [];
+    for (const id of ['tap', 'main', 'collection', 'settings', 'credits', 'hangar']) {
+      await page.evaluate(id => game.menu.open(id), id);
+      await run(page, 90);
+      if (!(await wheeled(page))) hid.push(id);
+    }
+    check(!hid.length, say('all seven portals hang in the free space of every page ' + hid));
     if (phone) {
       const touch = await fingers(page),
         y = h * 0.42;

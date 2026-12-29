@@ -159,6 +159,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/oasis.ts`, `src/pools.ts`, `src/wells.ts`, `src/husk.ts` | The desert once it is free: the oasis, the shape of its water, the old wells to find, and the way back to the scorpion |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
+| `src/wheel.ts` | The seven portals round the ship behind the start menu |
 | `tests/` | Automatic tests, with a pilot that flies whole runs |
 | `tools/` | What writes the lettering, puts the next build together, and packs the game into one file to try out |
 | `docs/` | Why things are the way they are |

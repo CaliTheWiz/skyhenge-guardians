@@ -15,6 +15,7 @@ import { Seals } from './seals';
 import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
+import { Wheel } from './wheel';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
@@ -24,6 +25,7 @@ import type { Den } from './exodus';
 import type { Seal } from './seals';
 import { VEIL } from './entities';
 import type { PlayerSkiff } from './entities';
+import type { Spoke } from './wheel';
 import type { Progress } from './progress';
 import type { SkinLocker } from './skins';
 import type { Prop, VFXPool, WorldBuilder } from './world';
@@ -166,6 +168,9 @@ export class Home {
   private readonly stands: Stand[] = [];
   private readonly doors: Door[] = [];
   readonly portals: Portals;
+  /** The rings as they hang behind the start menu, and the one that is the Sun Gate there. */
+  wheel!: Wheel;
+  private understudy!: Door;
   private readonly seals: Seals;
   /** The rings that can be sealed, as what is left of the Void Titan flees into them. Two to its sides first, and the highest last. */
   readonly dens: Den[];
@@ -211,8 +216,8 @@ export class Home {
     this.root.visible = false;
     this.root.add(this.place);
     scene.add(this.root);
-    this.portals = new Portals(scene, renderer, this.root, VISTAS.length);
-    this.seals = new Seals(scene, fx, audio, PORTALS.length);
+    this.portals = new Portals(scene, renderer, this.root, VISTAS.length + 1); // and one that stands in for the Sun Gate on the menu
+    this.seals = new Seals(scene, fx, audio, PORTALS.length + 1);
     this.buildStands(scene);
     this.buildDoors(scene);
     this.dens = this.doors.slice(1).map(d => ({ at: d.at, out: new THREE.Vector3(d.nx, 0, d.nz), size: d.size, take: (p, hard) => this.swallow(d, p, hard) }));
@@ -311,13 +316,15 @@ export class Home {
       if (big) for (const k of [-1, 1]) b.add(box(0.5, tall + 0.3, d + 0.3), at.clone().multiply(M(k * w * 0.36)), GOLD, { gold: 1 });
       for (const k of [-1, 1]) lines.add(box(w * 0.62, 0.3, 0.12), at.clone().multiply(M(0, -0.6, k * (d / 2 + 0.05))), 0xffffff);
     }
+    const alone = new PropBatch(scene, ...this.stone(b), PORTALS.length, { shadow: true }),
+      wheel: (Spoke & { at: number })[] = [];
     for (const k of [-1, 1]) {
       b.add(box(9, 11, 10), M(k * 18.5, -RISE - 3.4), STONE, { rough: 0.3, moss: 0.6 });
       b.add(box(6.5, 3, 8), M(k * 19, -RISE + 3), STONE, { rough: 0.3, moss: 0.5 });
     }
     const frames = new PropBatch(scene, ...this.stone(b), PORTALS.length - 1, { shadow: true }),
       glow = new THREE.MeshBasicMaterial(),
-      runes = new PropBatch(scene, lines.build(), glow, PORTALS.length - 1, { tint: true }),
+      runes = new PropBatch(scene, lines.build(), glow, PORTALS.length, { tint: true }),
       // each world's own mark, afloat in the gap of the crown: an hourglass, a star, a snowflake
       glass = new GeoBatch(seeded(64)),
       star = new GeoBatch(seeded(64)),
@@ -358,7 +365,7 @@ export class Home {
       this.doors.push(door);
       if (first) return;
       this.hoops.push(door);
-      frames.add(spot);
+      wheel.push({ spot, footed: frames.add(spot), alone: alone.add(spot), at });
       lights.push(runes.add(spot));
       for (const k of [-1, 1]) this.feet.push({ x: x + k * nz * 18.5 * size, z: z - k * nx * 18.5 * size, r: 4.6 * size, low: y - 30, top: y - 9 * size, nm: 0, mono: false });
       if (id === 'end')
@@ -377,6 +384,16 @@ export class Home {
         lights.push(m);
       }
     });
+    // the Sun Gate is a part of the volcano and can't leave it, so on the menu a ring like the others stands in for it
+    const spot = new THREE.Group(),
+      lights = [runes.add(spot)],
+      [sun] = this.doors;
+    this.root.add(spot);
+    this.understudy = { ...sun, sheet: this.portals.hang(spot, VISTAS[0]), seal: this.seals.hang(spot, GLOWS[0]), lights };
+    wheel.push({ spot, footed: null, alone: alone.add(spot), at: 0 });
+    spot.visible = false;
+    // the last at the top, and from there round in the order they are won
+    this.wheel = new Wheel(wheel.sort((a, b) => ((a.at + 1) % PORTALS.length) - ((b.at + 1) % PORTALS.length)));
   }
   /** A round floor of rock with a fire in it, two horns of stone leaning over that, and three tablets hung between them. */
   private buildForge(scene: THREE.Scene) {
@@ -497,6 +514,7 @@ export class Home {
   }
   /** For a run: every ring stands where it does at home, sealed, whatever this save has won. */
   seal(won: Progress) {
+    this.apart();
     this.knew = lit(won);
     this.blacken();
     this.sealed = true;
@@ -524,6 +542,7 @@ export class Home {
     this.gems.forEach((g, i) => (i % WORLDS < n ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
   }
   open(ship: ChassisId, skins: SkinLocker, won: Progress) {
+    this.apart();
     if (!this.on) {
       this.world.calm(true);
       this.world.colliders.push(...this.posts);
@@ -671,7 +690,7 @@ export class Home {
   /** The runes and the mark on every ring, lit as far as it is open. */
   private glimmer() {
     const t = TIME.value;
-    for (const d of this.doors) {
+    for (const d of [...this.doors, this.understudy]) {
       const { seal, lights, light } = d;
       d.shut = !d.sheet.open;
       const k = 0.02 + seal.k * (2.6 + 0.6 * Math.sin(t * 2.1 + seal.spot.position.x));
@@ -682,18 +701,31 @@ export class Home {
   show(won: Progress) {
     if (this.on) return;
     this.seen = won.home;
+    this.understudy.open = this.understudy.sheet.open = won.home;
+    this.seals.set(this.understudy.seal, won.home);
+    this.wheel.gather();
+    this.portals.moving = true;
     if (this.seen) {
       for (const s of this.stands) {
         s.seat.visible = false; // no ships are lent out while the menu shows them
         s.spot.visible = won.has(s.ship) || !aside(s.ship);
       }
-      return this.unveil(won);
+      this.unveil(won);
+      // the Sun Gate has its portal in the wheel
+      this.doors[0].seal.spot.visible = false;
+      return this.light(true);
     }
     this.knew = lit(won);
     this.blacken();
   }
+  /** Every ring back to its island. */
+  private apart() {
+    this.wheel.scatter();
+    this.portals.moving = false;
+  }
   close() {
     const { on } = this;
+    this.apart();
     this.on = this.seen = this.sealed = this.rising = this.root.visible = false;
     this.firm(false);
     this.light(true);

@@ -85,16 +85,19 @@
     the screen, because on a phone the menu is meant to show the scene.
 - **Behind the start menu is home** (`berth` in `src/main.ts`, `BERTH` in `src/layout.ts`). The menu shows the place the game is about, as it
   is now, so it needs no picture of its own to be kept up to date.
-  - The ship hangs in front of the first portal that a win opens, which stands over it on every page and at every size, so the menu says at a glance how far the save has got: in
-    irons under the eclipse, or blazing in daylight. From where you come home to, which is where it used to hang, the volcano and the page hid every ring but a sealed one far off,
-    and on an upright phone there was none. It hangs askew, because straight on from behind the wings hide the hull.
-  - It is the same spot for every save, so changing saves changes the place and not the view.
+  - The ship hangs in the middle of all seven portals (`src/wheel.ts`), so the menu says at a glance how far the game has got: each is in irons until it is won, and blazing
+    from then on. On their islands they are too far apart for one picture, and an upright phone would see two, so while the menu is up they leave them and hang in the
+    sky in an oval, as large as the part of the page left free lets it be. They glide to their new places when another page comes up. The one that is won last is at the
+    top, and the others follow clockwise in the order they are won.
+  - They are the very rings of home, without the feet they stand on, so whatever changes how a portal looks there changes it here too. Only the Sun Gate can't come, being a part of the volcano: a
+    ring like the others stands in for it. Whatever leaves the menu puts them back (`apart` in `src/home.ts`).
+  - The ship is drawn smaller on the first two pages, where it is only a part of the picture, than where it is being chosen. It hangs askew, because straight on from behind the wings hide the hull.
+  - **The menu goes by the save that has come furthest** (`furthest` in `src/progress.ts`), not by the one in use, so starting another save never shuts the portals behind it.
   - It is as calm as home: no speed rings, hanging rocks, crystals or pickups. The great plume stands at its full height here, though home keeps it low, because nobody
     has to see past it to a portal.
-  - A save that has won its home sees its own portals, open or shut (`Home.show`). One that has not sees them all sealed, as its run
-    does, so nothing is said of what is behind them, and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
+  - Until a save has won its home they are all sealed (`Home.show`), as they are in the run, so nothing is said of what is behind them, and no views are painted while a new player waits. The ships of the tower stay away: the menu is showing those hulls itself.
   - The Dragon that save set free goes about its day behind the menu, and goes on with it when you fly home from there.
-  - The view sways slowly to both sides, by as little as keeps the portal clear of the pages, and less on a narrow screen, where it would leave the picture.
+  - The view sways slowly to both sides, and less on a narrow screen. The portals go most of the way along with it, so they never slide behind a page.
 - **What a won run comes to stands in `#won`**, where messages go, and never with one: whichever comes last takes the place. See [From the run to home](home.md#from-the-run-to-home).
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.

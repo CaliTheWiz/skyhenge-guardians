@@ -55,7 +55,7 @@ import { BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, r
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
-import { FIRST, Progress, WAY, levelOf } from './progress';
+import { FIRST, Progress, WAY, furthest, levelOf } from './progress';
 import type { Entry, Land, Maker } from './lands';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
@@ -120,6 +120,7 @@ import type {
   LevelId,
 } from './types';
 import type { SentinelDrone } from './entities';
+import type { Room } from './wheel';
 import type { BoltPool, SoulPool } from './world';
 
 declare global {
@@ -1371,10 +1372,19 @@ export class GameManager {
     s.x = (v.left + v.width / 2) / this.W;
     s.y = (v.top + v.height / 2) / this.H;
     s.R = clamp(Math.max(6.6 / (unit * w * 0.8), 6.2 / (unit * h * 0.8)), 9.5, 27); // room for the tallest of them, the Halo
+    if (this.menu.page === 'tap' || this.menu.page === 'main') s.R *= 1.35; // here it is part of the picture, and hides less of the portals round it
     s.w = w / 2;
     s.h = h / 2;
+    this.room = { left: v.left, top: v.top, width: w, height: h };
     this.seatHint(s.x * this.W, v.bottom);
   }
+  /** Hangs the portals round the ship, in the space the page leaves free. */
+  private wheel(dt: number) {
+    const s = this.rig.stage;
+    this.home.wheel.update(dt, this.room, { ship: this.skiff.view, look: BERTH.look, sway: this.rig.titleAng, up: 2.3, R: this.stand.room(s, this.H), x: s.x * this.W, y: s.y * this.H, H: this.H });
+  }
+  /** The free part of the page that is up, measured when the page or the window changes. */
+  private room: Room = { left: 0, top: 0, width: 400, height: 300 };
   /** The line that says the ship can be turned sits under it, on the edge of the free space. */
   private seatHint(x: number, bottom: number) {
     getEl('spinHint').style.cssText = `left:${Math.round(x)}px;top:${Math.round(bottom)}px`;
@@ -1856,7 +1866,7 @@ export class GameManager {
     }
     if (this.audio.ctx) this.audio.shield(0.6, 0.2); // it is heard over and over while looking through the ships
   }
-  /** What stands behind the start menu: the place as you come home to it, with the ship hanging in front of a portal. */
+  /** What stands behind the start menu: the place as you come home to it, with the ship hanging before it and the portals round the ship. */
   private berth() {
     this.world.calm(true);
     this.dwell();
@@ -1866,9 +1876,10 @@ export class GameManager {
     this.skiff.pos.y = this.skiff.mark.y = BERTH.y;
     this.skiff.settle();
   }
-  /** The home of the save in use, if it has won one, with the Dragon it set free. */
+  /** The home of the save that has come furthest, if one has won it, with the Dragon it set free. */
   private dwell() {
-    this.home.show(this.progress);
+    const far = furthest();
+    this.home.show(far === saveSlot() ? this.progress : new Progress(far));
     if (!this.home.seen) this.keeper.reset();
     else if (!this.keeper.settled) this.keeper.settle();
     this.world.setEclipse((this.eclipse = this.eclipseTo = +!this.home.seen)); // the Titan still has the sun behind the first menu too
@@ -6052,6 +6063,7 @@ export class GameManager {
       }
     }
     this.rig.chase(rdt, sdt);
+    if (this.phase === STATE.TITLE) this.wheel(rdt);
     this.present(rdt, sdt);
     this.skiff.trail(sdt, this.camera.position);
     this.world.followSun(this.skiff.view, -Math.sin(this.rig.yaw), -Math.cos(this.rig.yaw));

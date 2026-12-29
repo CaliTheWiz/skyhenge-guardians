@@ -14,7 +14,7 @@ export const TESTS = {
   forge: { s: 125, of: 'forge upgrades runes progress' },
   ending: { s: 80, of: 'dawn exodus hurl home seals shackles portals volcano pickups warden layout heavens' },
   touch: { s: 210, of: 'touch ordnance turntable' },
-  spin: { s: 240, sharp: true, of: 'turntable menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },
+  spin: { s: 240, sharp: true, of: 'turntable wheel menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },
   pad: { s: 95, of: 'pad menu' },
   tunnel: { s: 250, of: 'cave primer lava' },
   race: { s: 45, of: 'sand raiders gust gale gorge hoops squall wastes secrets' },

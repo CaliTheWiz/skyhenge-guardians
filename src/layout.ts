@@ -58,13 +58,9 @@ export const facing = (door: number) => {
     d = Math.hypot(PORCH.x - x, PORCH.z - z);
   return { x, z, nx: (PORCH.x - x) / d, nz: (PORCH.z - z) / d };
 };
-/** Where the ship hangs behind the start menu: straight out from the first portal that a win opens, low enough for the ring to stand over the ship.
-    `look` is the way to the portal, `yaw` how the ship is turned, and `sway` how far the view goes to each side, all in radians. */
-export const BERTH = (() => {
-  const { x, z, nx, nz } = facing(1),
-    look = Math.atan2(nx, nz);
-  return { x: x + nx * 110, y: 45, z: z + nz * 110, look, yaw: look - 0.58, sway: 0.12 } as const;
-})();
+/** Where the ship hangs behind the start menu, how it is turned, and how far the view sways to each side, in radians: high over the southern shore, so that
+    the portals round it (wheel.ts) are in the open air, with the volcano behind them. `look` is the way back to the lens. */
+export const BERTH = { x: -2, y: 92, z: 270, look: 0, yaw: -0.6, sway: 0.12 } as const;
 /** A place by a portal: `out` metres in front of it, or behind it if that is less than 0, and `side` to its right as you come at it. */
 const by = (door: number, out: number, side = 0): readonly [x: number, z: number] => {
   const { x, z, nx, nz } = facing(door);

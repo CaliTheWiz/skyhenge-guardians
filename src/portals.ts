@@ -340,6 +340,8 @@ export class Portals {
   private readonly sheets: Sheet[] = [];
   private readonly panes: PropBatch;
   private readonly air: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  /** The rings are not where they stand at home. */
+  moving = false;
   private asked = false;
   private readonly wanted = new Set<Sheet>();
   constructor(
@@ -406,7 +408,7 @@ export class Portals {
     });
     if (this.asked) return;
     this.asked = true;
-    this.book.want(this.sheets.filter(s => !s.late).sort((a, b) => Number(b.open) - Number(a.open)).map(s => s.vista));
+    this.book.want([...new Set(this.sheets.filter(s => !s.late).sort((a, b) => Number(b.open) - Number(a.open)).map(s => s.vista))]);
   }
   /** Has a late one's view painted, if it is not already. */
   ask(s: Sheet) {
@@ -427,8 +429,8 @@ export class Portals {
     this.sheets.forEach((s, i) => {
       if (s.vista === done) s.spread = 0.001;
       if (s.spread > 0) s.spread = Math.min(1, s.spread + dt * 0.55);
-      // one that hangs in something else has its place in the world from that, and no motes until it is there to be seen
-      if (s.late) (this.air.material.uniforms.uAt.value as THREE.Matrix4[])[i].copy(s.spot.matrixWorld);
+      // one that hangs in something else has its place in the world from that, and no motes until it is there to be seen. On the menu they all move
+      if (s.late || !s.spot.visible || this.moving) (this.air.material.uniforms.uAt.value as THREE.Matrix4[])[i].copy(s.spot.matrixWorld);
       const d = (s.late ? _v.setFromMatrixPosition(s.spot.matrixWorld) : s.spot.position).distanceTo(ship);
       s.near = damp(s.near, clamp(1.25 - d / (130 * s.spot.scale.x), 0, 1), 5, dt);
       s.hit += dt;
@@ -437,7 +439,7 @@ export class Portals {
       a[2] = s.spread;
       a[3] = s.near;
       s.prop.data.aHit[2] = s.hit;
-      state[i].set(a[0], a[1], s.late && !s.open ? 0 : s.spread, clamp((d - 300) / 60, 0, 1));
+      state[i].set(a[0], a[1], (s.late && !s.open) || !s.spot.visible ? 0 : s.spread, clamp((d - 300) / 60, 0, 1));
     });
   }
   dispose() {
