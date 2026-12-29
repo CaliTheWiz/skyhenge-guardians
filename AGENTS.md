@@ -555,7 +555,7 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
   Scorpion and the fight in its den. `src/gorge.ts` is the course
   and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
-  what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
+  what grows there, `src/gale.ts` the storm, `src/squall.ts` the one that comes up behind in the chase, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
   fight, and `src/rubble.ts` what falls and what it spits there.
 - **It is a file of its own** (`fetchDesert` in `src/main.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made on
@@ -612,8 +612,17 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   crystals come up one at a time (`ripens`), the last just before the way goes underground: when all five could be shot from the start, the back was bare long before the
   den and the rest was only following. Sun rings and bomb charges stand high over its back all the way (`hunt`). If any
   are left when it reaches its den it circles under the floor there (`ring`), so nobody can miss them for good.
-- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock shuts the way in as the fight begins and
-  sinks away when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
+- **It never holds still** (`alive`, `haul`, `wade` in `src/scorpion.ts`). All shell and no give looked like a toy on a stick. What moves is what
+  moves on a real one: the legs go in two sets of four, turn about; the weight shifts over the feet that are down; it goes in short bursts and stops
+  dead to feel where you are; and the tail, a quarter of it by weight, is last to know about every turn. All of that hangs on springs (`give`), so an
+  attack only has to push (`lunge`) and the rest follows. Under the sand it drags itself along arm over arm, and body, head and tail keep time with that.
+  While the sting is stuck, `pin` holds the end of the tail, or it would swing out of the ground.
+- A real sting either thrusts or goes round in a ring and comes back. The great stab is the first kind and leaves it open. The quick ones
+  before it (`jab`, and `feint` for the claws) are the second: weaker, and they open nothing. They hit whoever hovers and miss whoever flies.
+- **The storm behind the chase** (`src/squall.ts`) starts far back and is close by the time the den is near, its two ends reaching forward past the ship. It pushes
+  a slow ship on and never hurts: it is there so that there is one way to go. In the den it packs the doorway and goes round the foot of the walls.
+- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock and the storm shut the way in as the fight begins and
+  both are gone when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
 - **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
   side of the den. So circling it does nothing, and dodging is what wins. It comes apart in order, claws, stinger, heart, and what it does changes
   with each. All that can be hurt lights up pink, and only while it can.

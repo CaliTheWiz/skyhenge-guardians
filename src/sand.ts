@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
 import { DROP, GATE, Gorge, IN, MOUTH, ROOF, START, FALL } from './gorge';
 import { Gale } from './gale';
+import { Squall } from './squall';
 import { Hold } from './hold';
 import { Hoops, REACH } from './hoops';
 import { Raiders, fill } from './raiders';
@@ -43,6 +44,7 @@ export class Sandhenge {
   readonly strata = new Strata(this.gorge);
   readonly wastes = new Wastes(this.gorge, this.strata);
   readonly gale = new Gale(this.gorge);
+  readonly squall: Squall;
   readonly raiders: Raiders;
   readonly sting: Sting;
   readonly secrets: Secrets;
@@ -110,6 +112,7 @@ export class Sandhenge {
     this.secrets = new Secrets(g, this.strata, this.raiders, fx, audio);
     this.hold = new Hold(g, (o, s0, s1) => this.strata.add(o, s0, s1), fx, audio);
     this.boss = new Scorpion(g, this.strata.rock, (q, cave) => this.strata.plain(q, cave), fx, audio);
+    this.squall = new Squall(this.gorge, fx, audio);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
     this.spring = this.hoops.add();
@@ -190,6 +193,7 @@ export class Sandhenge {
     }
     g.barred = !again;
     this.gale.reset(false);
+    this.squall.reset();
     this.strata.reset();
     this.strata.sink(+again);
     this.wastes.reset();
@@ -345,7 +349,8 @@ export class Sandhenge {
     g.update(dt);
     this.strata.update(dt, this.fx.eye);
     this.wastes.update(dt, this.fx.eye);
-    this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s);
+    this.squall.update(dt, game, this.state === 'chase', g.den.shut);
+    this.gale.update(dt, this.state !== 'roam' && this.t > -COUNT + 0.8, this.dark, g.s, this.squall.near);
     this.see();
     this.hold.update(dt, game, this.over);
     this.hunt(dt, game);
@@ -707,7 +712,7 @@ export class Sandhenge {
   }
   /** How loud the wind is where the ship is, 0 to 1. */
   loud(s: PlayerSkiff) {
-    return Math.min(1, 0.7 * smooth(20, 95, s.speed) + 0.55 * GUST.value);
+    return Math.min(1, 0.7 * smooth(20, 95, s.speed) + 0.55 * GUST.value + 0.35 * this.squall.near);
   }
 }
 const _p = new THREE.Vector3();

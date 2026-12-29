@@ -45,6 +45,14 @@ const CLAW = { tell: 0.7, hit: 0.92, stay: 3, end: 3.6, reach: 60 },
   SPRAY = { tell: 1.15, end: 2.75, rest: 3.5, n: 10 },
   CHARGE = { tell: 1.15, speed: 92, stun: 4.4, up: 5.2 },
   STOMP = { tell: 0.75, wave: 1.2, end: 1.9, far: 78, high: 15 };
+/** Before the great blow of an arm or of the tail there is a quick one, or two, that come straight back. How long that takes, from when it
+    has learned to. */
+const FEINT = 0.9,
+  JAB = 0.56;
+/** Its body bends in two places, just behind the head and in front of the tail: how far along it, and how high. */
+const NECK = [12, 14] as const,
+  RUMP = [12, -10] as const;
+type Spring = [at: number, going: number];
 type Move = 'walk' | 'claw' | 'stab' | 'spray' | 'charge' | 'dazed' | 'stomp';
 export type ScorpionMode = 'gone' | 'rear' | 'run' | 'flee' | 'ring' | 'wait' | 'rise' | 'fight' | 'dying' | 'dead';
 
@@ -54,6 +62,9 @@ interface Foot {
   readonly from: THREE.Vector3;
   readonly to: THREE.Vector3;
   t: number;
+  /** It never puts a foot down in quite the same place twice. */
+  dx: number;
+  dz: number;
 }
 
 export class Scorpion {
@@ -73,6 +84,9 @@ export class Scorpion {
   took = 0;
   private readonly root = new THREE.Group();
   private readonly trunk = new THREE.Group();
+  /** Its head, and the hind end that the tail grows out of. Both hang on the trunk. */
+  private readonly neck = new THREE.Group();
+  private readonly rump = new THREE.Group();
   private readonly shards: { o: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark; grown: number }[] = [];
   private readonly claws: { arm: THREE.Mesh; fore: THREE.Mesh; hand: THREE.Group; thumb: THREE.Group; gem: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark; wrist: THREE.Vector3; want: THREE.Vector3; dir: THREE.Vector3; open: number }[] = [];
   private readonly thighs: THREE.InstancedMesh;
@@ -88,10 +102,26 @@ export class Scorpion {
   private readonly curve = new THREE.CubicBezierCurve3(V(), V(), V(), V());
   /** Where the tail wants its three points, in its own axes. */
   private readonly bend = [V(0, 34, -50), V(0, 74, -34), V(0, 60, 6)] as const;
-  private readonly feet: Foot[] = Array.from({ length: 8 }, () => ({ at: V(), from: V(), to: V(), t: 1 }));
+  private readonly feet: Foot[] = Array.from({ length: 8 }, () => ({ at: V(), from: V(), to: V(), t: 1, dx: 0, dz: 0 }));
   private depth: number = DEEP.gone;
   private lean = 0;
   private lids01 = 0;
+  /** Everything about it that gives. Weight goes to and fro over its feet, the head turns, the hind end follows, and the tail comes last. */
+  private readonly give = { x: [0, 0], y: [0, 0], z: [0, 0], pitch: [0, 0], roll: [0, 0], neck: [0, 0], nod: [0, 0], rump: [0, 0], hoist: [0, 0], wx: [0, 0], wy: [0, 0], wz: [0, 0], sting: [0, 0] } satisfies Record<string, Spring>;
+  /** How far it throws its weight forward now, in the middle of an attack. */
+  private lunge = 0;
+  private yaw0 = 0;
+  private pace0 = 0;
+  /** Strokes of its arms and strides of its legs, counted while it goes through the sand. */
+  private strokes = 0;
+  private strides = 0;
+  private slip = 0;
+  private going = false;
+  private burstT = 0;
+  private way = 1;
+  private dig = 0;
+  private itch = 0;
+  private readonly snapT = [1, 2.2];
   /** Along the way out of the desert, and across it. */
   private s = 0;
   private a = 0;
@@ -142,33 +172,37 @@ export class Scorpion {
 
     /* ---------- the trunk: plate over plate, on a body of the void ---------- */
     const b = carving(230),
+      bn = carving(230),
+      br = carving(230),
       f = new GeoBatch(seeded(4)),
+      fn = new GeoBatch(seeded(4)),
       e = new GeoBatch(seeded(5));
     e.lit = false;
     f.add(lump(11.6, 7.6, 25, 4), M(0, 13.6, -2), 0xffffff);
-    f.add(lump(8.4, 6.2, 11, 3), M(0, 13.4, 17), 0xffffff);
+    fn.add(lump(8.4, 6.2, 11, 3), M(0, 13.4, 17), 0xffffff);
     const back: readonly (readonly [z: number, w: number, h: number])[] = [[21, 8.6, 6.2], [14, 11.6, 8.3], [7, 13.2, 9.6], [0, 13.9, 10.2], [-7, 13.4, 9.7], [-13.5, 11.8, 8.5], [-19.5, 9.4, 7], [-25, 7, 5.6], [-30, 5.2, 4.4]];
     for (let i = back.length - 1; i > 0; i--) {
       // drawn from the tail forward: the front edge of each goes in under the one before it
       const [z0, w0, h0] = back[i - 1],
-        [z1, w1, h1] = back[i];
-      scute(b, z0 + 1.4, z1 - 0.8, w0 * 0.93, w1 * 1.07 + 0.5, h0 * 0.95, h1 * 1.1 + 0.5, 13, i % 2 ? REGALIA.plate : REGALIA.lit);
+        [z1, w1, h1] = back[i],
+        o = i === 1 ? bn : i > 5 ? br : b;
+      scute(o, z0 + 1.4, z1 - 0.8, w0 * 0.93, w1 * 1.07 + 0.5, h0 * 0.95, h1 * 1.1 + 0.5, 13, i % 2 ? REGALIA.plate : REGALIA.lit);
       for (const k of [-1, 1]) {
         // a horn from each shoulder of it, and a smaller one below
         const tall = 7.4 - Math.abs(i - 3.2) * 0.75,
           x = k * w1 * 0.62;
-        plate(b, [[-1.9, 0], [1.9, 0], [1.1, tall * 0.55], [0, tall], [-1.1, tall * 0.55]], M(x, 13 + h1 * 0.86, z1 + 2.6, -0.62, 0, k * -0.42), { deep: 0.9, rim: 0.42, colour: i % 2 ? REGALIA.lit : REGALIA.plate });
-        plate(b, [[-1.3, 0], [1.3, 0], [0, tall * 0.7]], M(k * w1 * 1.02, 13 + h1 * 0.1, z1 + 2.4, -0.7, 0, k * -1.25), { deep: 0.7, rim: 0.3, colour: REGALIA.stone });
+        plate(o, [[-1.9, 0], [1.9, 0], [1.1, tall * 0.55], [0, tall], [-1.1, tall * 0.55]], M(x, 13 + h1 * 0.86, z1 + 2.6, -0.62, 0, k * -0.42), { deep: 0.9, rim: 0.42, colour: i % 2 ? REGALIA.lit : REGALIA.plate });
+        plate(o, [[-1.3, 0], [1.3, 0], [0, tall * 0.7]], M(k * w1 * 1.02, 13 + h1 * 0.1, z1 + 2.4, -0.7, 0, k * -1.25), { deep: 0.7, rim: 0.3, colour: REGALIA.stone });
       }
     }
     // the head: a shield, a gold face under it, a crown on the edge of that, and two fangs
-    scute(b, 27, 18.6, 5.6, 9.4, 3.8, 7, 13.4, REGALIA.lit);
+    scute(bn, 27, 18.6, 5.6, 9.4, 3.8, 7, 13.4, REGALIA.lit);
     const face = M(0, 13.6, 24.6, 0.12, 0, 0, 5.2);
-    mask(b, face);
+    mask(bn, face);
     gaze(e, face);
-    crown(b, M(0, 14.6, 23.4, -0.2, 0, 0, 5), 9, 2.2, 1.3);
+    crown(bn, M(0, 14.6, 23.4, -0.2, 0, 0, 5), 9, 2.2, 1.3);
     for (const k of [-1, 1]) {
-      sweep(b, [[k * 2.4, 9.6, 24], [k * 4.2, 7.6, 29], [k * 3.4, 6, 34], [k * 0.8, 5.4, 35.6]], [1.7, 2, 1.3, 0.06], 8, 0xffffff, 1);
+      sweep(bn, [[k * 2.4, 9.6, 24], [k * 4.2, 7.6, 29], [k * 3.4, 6, 34], [k * 0.8, 5.4, 35.6]], [1.7, 2, 1.3, 0.06], 8, 0xffffff, 1);
       // two small eyes to a side as well, under the brow
       for (let i = 0; i < 2; i++) e.add(new THREE.OctahedronGeometry(1, 1), M(k * (6.2 + i * 1.6), 16.4 - i * 0.6, 22.6 - i * 2.6, 0, 0, 0, 0.6, 0.8, 0.6), 0xffffff);
     }
@@ -176,14 +210,25 @@ export class Scorpion {
     for (const [z, y, size] of SHARDS)
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * TAU + 0.3;
-        b.add(new THREE.ConeGeometry(0.62, size * 1.5, 5), M(Math.cos(a) * size * 0.95, y - size * 1.05, z + Math.sin(a) * size * 0.95, Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35), 0xffffff, { gold: 1 });
+        (z < -10 ? br : b).add(new THREE.ConeGeometry(0.62, size * 1.5, 5), M(Math.cos(a) * size * 0.95, y - size * 1.05, z + Math.sin(a) * size * 0.95, Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35), 0xffffff, { gold: 1 });
       }
-    this.trunk.add(hard(b), soft(f), new THREE.Mesh(e.build(), this.eyes));
+    const hang = (g: THREE.Group, [y, z]: readonly [number, number], ...parts: THREE.Mesh[]) => {
+      g.position.set(0, y, z);
+      for (const m of parts) m.position.set(0, -y, -z);
+      g.add(...parts);
+      this.trunk.add(g);
+    };
+    this.trunk.add(hard(b), soft(f));
+    hang(this.neck, NECK, hard(bn), soft(fn), new THREE.Mesh(e.build(), this.eyes));
+    hang(this.rump, RUMP, hard(br));
     SHARDS.forEach(([z, y, size], i) => {
       const q = jewel(size, 11 + i);
       q.o.position.set(0, y, z);
       q.o.rotation.set(-0.16 + 0.1 * (i % 3), i * 0.9, (i % 2 ? 1 : -1) * 0.1);
-      this.trunk.add(q.o);
+      if (z < -10) {
+        q.o.position.set(0, y - RUMP[0], z - RUMP[1]);
+        this.rump.add(q.o);
+      } else this.trunk.add(q.o);
       this.shards.push({ ...q, mark: mark(34), grown: 0 });
     });
     // the heart, under two plates that shut over it like doors
@@ -347,7 +392,8 @@ export class Scorpion {
     this.go('walk');
     this.last = 'walk';
     this.depth = DEEP.gone;
-    this.took = this.lean = this.lids01 = this.pace = this.rate = this.volley = this.chain = this.turn = this.swell = 0;
+    this.took = this.lean = this.lids01 = this.pace = this.rate = this.volley = this.chain = this.turn = this.swell = this.slip = this.dig = this.lunge = 0;
+    for (const q of Object.values(this.give)) q[0] = q[1] = 0;
     this.waveR = -1;
     this.told.clear();
     this.root.visible = this.plug.visible = false;
@@ -531,6 +577,7 @@ export class Scorpion {
     this.t += dt;
     this.mt += dt;
     for (const m of this.marks) m.hit = damp(m.hit, 0, 8, dt);
+    this.lunge = this.dig = 0;
     if (this.mode === 'rear' || this.mode === 'run' || this.mode === 'flee') this.running(dt, game);
     else if (this.mode === 'ring') this.ringing(dt, game);
     else if (this.mode === 'wait') this.waiting(dt, game);
@@ -601,7 +648,7 @@ export class Scorpion {
     this.s += this.pace * dt;
     g.place(this.s, this.a, 0, this.pos);
     this.pos.y = g.main.at(this.s).y + (Math.abs(this.a) > c.w ? g.main.bank(c, this.a) : 0);
-    const head = c.yaw + Math.PI - Math.atan2(side, Math.max(20, this.pace)) + Math.sin(this.swim * 3.1) * 0.07,
+    const head = c.yaw + Math.PI - Math.atan2(side, Math.max(20, this.pace)) + Math.cos(TAU * (this.strokes - 0.36)) * 0.09,
       by = wrapAngle(head - this.yaw);
     this.yaw += by * (1 - Math.exp(-3.6 * dt));
     this.trail(dt);
@@ -630,6 +677,8 @@ export class Scorpion {
     _b.y += rand(-2, 3);
     _b.z += rand(-4, 4) * this.volley;
     this.rubble.hurl(from, _b, t, rand(2.6, 3.8));
+    this.give.wz[1] += 190; // and the whole tail goes with it
+    this.give.sting[1] += 14;
     this.throwT = --this.volley ? 0.24 : rand(2.4, 3.6);
   }
   /** Round and round under the floor of its den, for as long as there is a crystal left on it. */
@@ -745,11 +794,11 @@ export class Scorpion {
     this.yaw += this.turn * dt;
     return Math.abs(by);
   }
-  private step(fwd: number, dt: number) {
+  private step(fwd: number, dt: number, side = 0) {
     const p = this.pos,
       d = this.g.den;
-    p.x += Math.sin(this.yaw) * fwd * dt;
-    p.z += Math.cos(this.yaw) * fwd * dt;
+    p.x += (Math.sin(this.yaw) * fwd + Math.cos(this.yaw) * side) * dt;
+    p.z += (Math.cos(this.yaw) * fwd - Math.sin(this.yaw) * side) * dt;
     const far = d.far(p.x, p.z),
       most = d.r - 46;
     if (far > most) {
@@ -759,14 +808,23 @@ export class Scorpion {
     p.y = d.floor(p.x, p.z);
     return far > most;
   }
-  /** Both claws up in front of it. */
+  /** Both claws up in front of it, one a little ahead of the other, feeling for you. They go where you go, and now and then one snaps. */
   private guard(dt: number, k = 1) {
+    const T = TIME.value,
+      at = this.into(_e.copy(this.game!.skiff.pos)),
+      to = clamp(Math.atan2(at.x, at.z), -0.8, 0.8),
+      up = clamp((at.y - 16) * 0.32, -4, 15);
     for (const [i, c] of this.claws.entries()) {
       const e = i ? -1 : 1,
         dead = c.mark.hp <= 0,
-        bob = Math.sin(TIME.value * 1.7 + i * 2) * 2;
-      this.reach(c, dead ? _c.set(e * 25, 5, 28) : _c.set(e * (25 + 5 * k), 15 + bob + 9 * (k - 1), 36), _d.set(e * -0.28, 0.1 * k, 1), 6, dt);
-      c.open = damp(c.open, 0.35 + 0.2 * Math.sin(TIME.value * 2.3 + i), 5, dt);
+        go = Math.sin(T * 1.15 + i * Math.PI),
+        lag = Math.sin(T * 1.9 + i * 2.1);
+      if (dead) _c.set(e * 25 + 3 * lag, 5 + 2 * go, 28 + 4 * go);
+      else _c.set(e * (25 + 5 * k) + to * 9 + 3.5 * lag, 14 + up + 4 * go + 9 * (k - 1), 35 + 7 * go - Math.abs(to) * 4);
+      this.reach(c, _c, _d.set(e * -0.26 + to * 0.7 + 0.12 * lag, 0.1 * k + up * 0.03 + 0.1 * go, 1), 5, dt);
+      // open, open, shut
+      if ((this.snapT[i] -= dt) < 0) this.snapT[i] = rand(1.1, 3.4);
+      c.open = damp(c.open, this.snapT[i] < 0.09 ? 0 : this.snapT[i] < 0.5 ? 1.15 : 0.35 + 0.18 * Math.sin(T * 2.3 + i), this.snapT[i] < 0.09 ? 40 : 7, dt);
     }
   }
   private reach(c: (typeof this.claws)[number], to: THREE.Vector3, dir: THREE.Vector3, quick: number, dt: number) {
@@ -792,10 +850,10 @@ export class Scorpion {
       k = 1 - Math.exp(-2.4 * dt);
     if (Math.abs(Math.sin(T * 0.45)) > 0.3) this.over = Math.sign(Math.sin(T * 0.45));
     const e = this.over,
-      w = Math.sin(T * 2.6) * 5;
-    a.lerp(_c.set(e * 26, 17, -54), k);
-    b.lerp(_c.set(e * 64 + w, 30, -50), k);
-    c.lerp(_c.set(e * 50 + w, 40 + Math.sin(T * 1.9) * 4, -6), k);
+      w = (lag: number) => Math.sin(TAU * this.strokes - lag);
+    a.lerp(_c.set(e * 26 + 5 * w(0.4), 17, -54), k);
+    b.lerp(_c.set(e * 62 + 11 * w(1.3), 30 + 3 * w(0), -50), k);
+    c.lerp(_c.set(e * 50 + 16 * w(2.3), 40 + 7 * w(1.6), -6), k);
   }
   private over = 1;
   private fighting1(dt: number, game: GameManager) {
@@ -808,6 +866,7 @@ export class Scorpion {
     this.g.mounds[0].w = damp(this.g.mounds[0].w, 0, 4, dt);
     this.g.mounds[1].w = damp(this.g.mounds[1].w, 0, 4, dt);
     this.wave(dt, game);
+    if (this.move !== 'walk' && this.move !== 'charge') this.pace = damp(this.pace, 0, 9, dt);
     const far = Math.hypot(k.pos.x - p.x, k.pos.z - p.z);
     switch (this.move) {
       case 'walk':
@@ -843,8 +902,16 @@ export class Scorpion {
   private walking(dt: number, game: GameManager, far: number) {
     const k = game.skiff,
       by = this.face(k.pos, 1.05, dt);
-    this.pace = damp(this.pace, far > 78 ? 17 : far < 40 ? -9 : 0, 3, dt);
-    this.step(this.pace, dt);
+    // in short bursts, as they all do: a few quick steps on or to the side, and dead still to feel where you are
+    if ((this.burstT -= dt) < 0) {
+      this.going = !this.going;
+      this.burstT = this.going ? rand(0.5, 1.1) : rand(0.22, 0.5);
+      if (this.going && Math.random() < 0.4) this.way = -this.way;
+    }
+    const go = +this.going;
+    this.pace = damp(this.pace, go * (far > 78 ? 26 : far < 40 ? -16 : 6), 8, dt);
+    this.slip = damp(this.slip, go * this.way * 19, 8, dt);
+    this.step(this.pace, dt, this.slip);
     this.guard(dt);
     this.swing(clamp(this.turn * 14, -14, 14), dt);
     if ((this.restT -= dt) > 0 || k.dead) return;
@@ -861,12 +928,14 @@ export class Scorpion {
     } else to = far < 44 && low && this.last !== 'stomp' && Math.random() < 0.6 ? 'stomp' : 'charge';
     this.go(to);
     this.audio.lockOn(this.pos.x, this.pos.z);
+    this.slip = 0;
     if (to === 'claw') {
       // the one on your side, if it still has that
       const x = this.into(_a.copy(k.pos)).x;
       this.side = x > 0 ? 0 : 1;
       if (this.claws[this.side].mark.hp <= 0) this.side = 1 - this.side;
-    }
+      else if (this.claws[1 - this.side].mark.hp > 0) this.mt = -FEINT;
+    } else if (to === 'stab' && this.parts < 4) this.mt = -JAB * 2;
   }
   /** Where the ship will be. */
   private lead(game: GameManager, t: number, out: THREE.Vector3) {
@@ -880,6 +949,8 @@ export class Scorpion {
       k = game.skiff,
       o = this.claws[1 - this.side];
     this.swing(e * -12, dt);
+    this.lunge = t < CLAW.tell ? -7 * smooth(0, 0.5, t) : t < CLAW.stay ? 11 : 0;
+    if (t < 0) return this.feint(dt, game, o, -e);
     if (t < CLAW.tell) {
       this.face(k.pos, 1.8, dt);
       this.reach(c, _c.set(e * 36, 40, 12), _d.set(e * 0.25, 0.75, 0.6), 7, dt);
@@ -892,7 +963,7 @@ export class Scorpion {
       if (t - dt < CLAW.tell) this.audio.whoosh(1);
       // the hand itself goes to where you are
       const at = this.into(_a.copy(this.aim)),
-        base = _b.set(e * 10, 14, 18),
+        base = _b.set(e * 10, 14, 18 + this.give.z[0]),
         dir = _d.copy(at).sub(base).normalize();
       _c.copy(at).addScaledVector(dir, -17).sub(base).clampLength(10, ARM + FORE - 1).add(base);
       this.reach(c, _c, dir, 26, dt);
@@ -940,6 +1011,94 @@ export class Scorpion {
     const i = 1 - this.side;
     this.reach(o, _c.set((i ? -1 : 1) * 27, 13, 30), _d.set((i ? 1 : -1) * 0.2, 0, 1), 5, dt);
   }
+  /** First the other claw, quick and short: it snaps at where you are and is back before the great one comes. */
+  private feint(dt: number, game: GameManager, c: (typeof this.claws)[number], e: number) {
+    const u = this.mt + FEINT,
+      k = game.skiff,
+      o = this.claws[this.side];
+    this.face(k.pos, 1.8, dt);
+    this.reach(o, _c.set(-e * 32, 24, 22), _d.set(-e * 0.2, 0.4, 0.8), 5, dt);
+    o.open = damp(o.open, 0.9, 6, dt);
+    if (u < 0.42) {
+      this.reach(c, _c.set(e * 32, 26, 14), _d.set(e * 0.1, 0.35, 0.9), 10, dt);
+      c.open = damp(c.open, 1.2, 12, dt);
+      if (u < 0.28) this.lead(game, 0, this.aim);
+      return;
+    }
+    if (u - dt < 0.42) {
+      this.audio.whoosh(0.5);
+      this.give.neck[1] += e * 1.6;
+    }
+    this.lunge = u < 0.64 ? 9 : 0;
+    const base = _b.set(e * 10, 14, 18 + this.give.z[0]),
+      dir = _d.copy(this.into(_a.copy(this.aim))).sub(base),
+      far = clamp(dir.length() - 18, 12, ARM + FORE - 1),
+      out = u < 0.62;
+    dir.normalize();
+    this.reach(c, _c.copy(base).addScaledVector(dir, out ? far : far * 0.55), dir, out ? 26 : 9, dt);
+    c.open = damp(c.open, u > 0.52 && u < 0.72 ? 0 : 0.8, 34, dt);
+    const palm = this.out(_b.copy(c.wrist).addScaledVector(c.dir, 19));
+    if (!this.spent && u > 0.5 && u < 0.64 && palm.distanceTo(k.pos) < 11) {
+      this.spent = true;
+      const dx = k.pos.x - this.pos.x,
+        dz = k.pos.z - this.pos.z,
+        d = Math.hypot(dx, dz) || 1;
+      if (this.hurt(10, dx / d, dz / d)) k.vel.set((dx / d) * 44, 12, (dz / d) * 44);
+    }
+    if (this.mt + dt >= 0) this.spent = false;
+  }
+  /** Two quick ones with the sting before the great one. Out over its head and back round underneath, in a ring, and its body goes with them. */
+  private jab(dt: number, game: GameManager) {
+    const u = this.mt + JAB * 2,
+      k = game.skiff,
+      v = (u % JAB) / JAB,
+      was = ((u - dt) % JAB) / JAB,
+      [a, b, c] = this.bend;
+    this.face(k.pos, 2, dt);
+    this.guard(dt);
+    if (v < 0.5) {
+      const q = 1 - Math.exp(-13 * dt);
+      this.lunge = -5;
+      a.lerp(_c.set(0, 44, -62), q);
+      b.lerp(_c.set(0, 88, -58), q);
+      c.lerp(_c.set(0, 74, -20), q);
+      if (v < 0.22) this.lead(game, 0, this.aim); // where you are, and not where you will be: these are for whoever hangs still
+      this.spent = false;
+      return;
+    }
+    if (was < 0.5) {
+      this.audio.whoosh(0.6);
+      this.give.pitch[1] += 1.1;
+    }
+    const at = this.into(_a.copy(this.aim)),
+      r = clamp(Math.hypot(at.x, at.z), 34, STAB.reach - 34),
+      q = Math.atan2(at.x, at.z),
+      x = Math.sin(q) * r,
+      z = Math.cos(q) * r,
+      y = clamp(at.y, 14, 70);
+    this.lunge = v < 0.76 ? 12 : 0;
+    if (v < 0.76) {
+      const f = 1 - Math.exp(-30 * dt);
+      a.lerp(_c.set(x * 0.12, 58, -46), f);
+      b.lerp(_c.set(x * 0.6, Math.max(60, y + 26), z * 0.6), f);
+      c.lerp(_c.set(x, y, z), f);
+      this.curve.getPoint(1, _d);
+      const tip = this.out(_c.copy(_d));
+      if (v > 0.56 && !this.spent && tip.distanceTo(k.pos) < 9) {
+        this.spent = true;
+        const dx = k.pos.x - this.pos.x,
+          dz = k.pos.z - this.pos.z,
+          d = Math.hypot(dx, dz) || 1;
+        if (this.hurt(10, dx / d, dz / d)) k.vel.set((dx / d) * 40, 4, (dz / d) * 40);
+      }
+    } else {
+      const f = 1 - Math.exp(-14 * dt);
+      a.lerp(_c.set(0, 40, -58), f);
+      b.lerp(_c.set(x * 0.3, 66, -30), f);
+      c.lerp(_c.set(x * 0.4, 34, 14), f); // back low, over its own head
+    }
+    if (this.mt + dt >= 0) this.spent = false;
+  }
   /** The tail goes back, marks a place, and comes down through where you are going to be into the ground. */
   private stabbing(dt: number, game: GameManager) {
     const t = this.mt,
@@ -947,6 +1106,9 @@ export class Scorpion {
       [a, b, c] = this.bend,
       held = 1 - smooth(STAB.stay, STAB.end, t),
       d = this.g.den;
+    if (t < 0) return this.jab(dt, game);
+    // it leans back from the blow, throws itself after it, and then hauls
+    this.lunge = t < STAB.tell ? -9 * smooth(0, 0.6, t) : t < STAB.hit + 0.35 ? 13 : t < STAB.stay ? -5 + 7 * Math.sin(t * 7) : 0;
     if (t < STAB.tell) {
       this.face(k.pos, 1.2, dt);
       this.guard(dt);
@@ -1062,6 +1224,12 @@ export class Scorpion {
       _b.y = clamp(_b.y, low, d.top(_b.x, _b.z) - 16);
       this.venom.spit(tip, _b, 112);
       this.audio.spit();
+      // each one kicks
+      this.give.wz[1] -= 70;
+      this.give.wy[1] += 40;
+      this.give.sting[1] -= 9;
+      this.give.pitch[1] += 0.25;
+      this.give.hoist[1] -= 0.8;
     }
     if (t > SPRAY.rest) this.rest(0.4, 0.8);
   }
@@ -1084,7 +1252,9 @@ export class Scorpion {
       this.step(this.pace, dt);
       const e = Math.random() < 0.5 ? -1 : 1,
         w = this.out(_a.set(e * 18, 0, -16));
-      if (Math.random() < dt * 40) this.dust(w.x, w.z, 6, 2, 24);
+      if (Math.random() < dt * 20) this.dust(w.x, w.z, 6, 2, 24);
+      this.dig = 1; // both front pairs of legs throw the sand out behind it
+      this.lunge = -8 * smooth(0.2, 0.9, t);
       if (t - dt < 0.1 && t >= 0.1) this.audio.shriek();
       return;
     }
@@ -1151,6 +1321,11 @@ export class Scorpion {
       T = TIME.value,
       down = smooth(0, 0.35, t) * smooth(CHARGE.up, CHARGE.stun, t);
     this.pace = 0;
+    if (Math.random() < dt * 3.5 * down) {
+      this.give.roll[1] += rand(-0.7, 0.7);
+      this.give.neck[1] += rand(-1.6, 1.6);
+      this.give.sting[1] += rand(-9, 9);
+    }
     this.depth = damp(this.depth, 5.5 * down, 9, dt);
     this.lean = damp(this.lean, 0.13 * down + 0.02 * Math.sin(T * 5), 8, dt);
     this.claws.forEach((c, i) => {
@@ -1175,8 +1350,16 @@ export class Scorpion {
   }
   /** Rears up and comes down with all of its weight. The sand goes out from it in a wave, and only the air over that is safe. */
   private stomping(dt: number, game: GameManager) {
-    const t = this.mt;
-    this.guard(dt);
+    const t = this.mt,
+      up = t < STOMP.tell;
+    // its arms go up and wide, as they do to look big, and come down with it
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1;
+      if (c.mark.hp <= 0) return this.reach(c, _c.set(e * 26, up ? 16 : 5, 26), _d.set(e * 0.3, up ? 0.6 : -0.3, 1), 8, dt);
+      this.reach(c, up ? _c.set(e * 36, 40, 18) : _c.set(e * 30, 12, 40), _d.set(e * (up ? 0.35 : -0.1), up ? 0.9 : -0.35, up ? 0.5 : 1), up ? 7 : 20, dt);
+      c.open = damp(c.open, up ? 1.25 : 0.1, up ? 8 : 26, dt);
+    });
+    this.lunge = up ? -7 : 5;
     this.swing(0, dt);
     if (t < STOMP.tell) {
       this.face(game.skiff.pos, 1, dt);
@@ -1292,7 +1475,7 @@ export class Scorpion {
   private home(i: number, out: THREE.Vector3) {
     const e = i < 4 ? 1 : -1,
       j = i % 4;
-    out.set(e * [31, 40, 40, 32][j], 0, [27, 9, -11, -31][j]);
+    out.set(e * [31, 40, 40, 32][j] + this.feet[i].dx, 0, [27, 9, -11, -31][j] + this.feet[i].dz);
     this.out(out);
     out.y = this.g.den.has(out.x, out.z) ? this.g.den.floor(out.x, out.z) : this.pos.y;
     return out;
@@ -1303,23 +1486,19 @@ export class Scorpion {
     R.rotation.y = this.yaw;
     if (!R.visible) return;
     const T = TIME.value,
-      swim = this.mode !== 'rise' && this.mode !== 'fight' && this.mode !== 'dying',
+      swim = !this.fighting,
       tr = this.trunk;
-    tr.position.y = swim ? 0 : Math.sin(T * 1.9) * 0.5;
-    tr.rotation.x = this.lean;
-    tr.rotation.z = swim ? Math.sin(this.swim * 2.6) * 0.05 : 0;
-    tr.updateMatrix();
+    this.alive(dt, swim);
+    if (swim) this.haul(dt);
     this.legs(dt, swim);
-    // arms: folded away while it is under the sand
+    const pin = this.pin,
+      { give } = this;
     for (const [i, c] of this.claws.entries()) {
-      const e = i ? -1 : 1;
-      if (swim) {
-        c.wrist.set(e * 14, 2, 34);
-        c.dir.set(e * -0.2, 0, 1);
-      }
-      const from = _a.set(e * 9.5, 13.4, 17).applyMatrix4(tr.matrix),
-        to = _b.copy(c.wrist),
-        elbow = bent(from, to, ARM, FORE, _c.set(e * 0.8, 0.75, -0.2), _d);
+      const e = i ? -1 : 1,
+        from = _a.set(e * 9.5, 13.4 - NECK[0], 17 - NECK[1]).applyMatrix4(this.neck.matrix).applyMatrix4(tr.matrix),
+        to = _b.copy(c.wrist);
+      if (!swim) to.add(_c.set(Math.sin(T * 3.1 + i * 4), Math.sin(T * 2.3 + i * 2), Math.sin(T * 2.7 + i)).multiplyScalar(0.9 * (1 - 0.7 * pin)));
+      const elbow = bent(from, to, ARM, FORE, _c.set(e * 0.8, 0.75, -0.2), _d);
       span(c.arm, from, elbow, ARM);
       span(c.fore, elbow, to, FORE);
       c.hand.position.copy(to);
@@ -1332,16 +1511,19 @@ export class Scorpion {
     // the tail
     const q = this.curve,
       [b1, b2, b3] = this.bend;
-    q.v0.set(0, 14, -29).applyMatrix4(tr.matrix);
-    q.v1.copy(b1);
-    q.v2.copy(b2);
-    q.v3.copy(b3);
+    q.v0.set(0, 14 - RUMP[0], -29 - RUMP[1]).applyMatrix4(this.rump.matrix).applyMatrix4(tr.matrix);
+    // it is never still, and its end is always last to know which way the rest went. Stuck in the ground, it is as good as nailed down
+    const whip = _e.set(give.wx[0], give.wy[0], give.wz[0]).multiplyScalar(1 - pin);
+    q.v1.copy(b1).addScaledVector(whip, 0.25);
+    q.v2.copy(b2).addScaledVector(whip, 0.7);
+    q.v3.copy(b3).add(whip);
     q.updateArcLengths();
     const long = q.getLength() / LINKS / 1.45;
     for (let i = 0; i < LINKS; i++) {
       const u = (i + 0.4) / LINKS;
       q.getPointAt(u, _a);
       q.getTangentAt(u, _b);
+      _a.x += (swim ? 2.6 : 1.9) * Math.sin(u * 6 - T * (swim ? 5.4 : 3.6)) * 4 * u * (1 - u) * (1 - 0.5 * pin); // a slow wave runs out along it
       const r = lerp(5.6, 3, u);
       this.tail.setMatrixAt(i, _m.compose(_a, towards(_b.normalize(), _back), _s.set(r, r, long)));
     }
@@ -1349,7 +1531,7 @@ export class Scorpion {
     q.getPointAt(1, this.barb.position);
     q.getTangentAt(1, _b);
     // the sting hangs down from the end of it
-    this.barb.quaternion.copy(towards(_b.normalize(), _back));
+    this.barb.quaternion.copy(towards(_b.normalize(), _back)).multiply(_t.setFromAxisAngle(_x.set(1, 0, 0), give.sting[0] * (1 - pin)));
     this.barb.scale.setScalar(1.12 + 0.16 * this.swell);
     this.shine(this.bulb.mat, this.bulb.mark, 3);
     this.bulb.o.scale.setScalar(this.size(this.bulb.mark));
@@ -1405,9 +1587,152 @@ export class Scorpion {
     if (m.alive || always) c.setRGB(...REGALIA.pink).multiplyScalar(1.05 + 0.2 * Math.sin(TIME.value * 7 + i) + m.hit * 1.8);
     else c.setRGB(0.3, 0.16, 0.62);
   }
+  /** How firmly the end of its tail is held where an attack has put it. */
+  private get pin() {
+    const t = this.mt;
+    return this.mode === 'fight' ? (this.move === 'stab' ? smooth(STAB.tell - 0.1, STAB.tell, t) * smooth(STAB.end, STAB.stay, t) : 0) : this.mode === 'dying' ? 0.5 : 0;
+  }
+  /** Everything it does without meaning to. A scorpion is all shell, and what moves is where that is joined: it rocks over its feet, breathes,
+      looks about with its whole front end, and what is behind comes after. */
+  private alive(dt: number, swim: boolean) {
+    const T = TIME.value,
+      q = this.give,
+      h = Math.max(dt, 1e-3),
+      r = clamp(wrapAngle(this.yaw - this.yaw0) / h, -3, 3),
+      a = clamp((this.pace - this.pace0) / h, -160, 160),
+      tr = this.trunk;
+    this.yaw0 = this.yaw;
+    this.pace0 = this.pace;
+    let x = 0,
+      y = 0,
+      z = this.lunge,
+      pitch = clamp(-a * 0.0009, -0.09, 0.09),
+      roll = -r * 0.06,
+      neck = 0,
+      nod = 0,
+      rump = -r * 0.16;
+    if (swim) {
+      // one arm reaches while the other pulls: it rolls off the one in the air, looks along it, and bends round the one in the sand
+      const w = (at: number) => Math.cos(TAU * (this.strokes - at)),
+        surge = Math.cos(2 * TAU * (this.strokes - 0.7));
+      x = 2.4 * w(0.7);
+      y = 0.9 * surge;
+      z += 3 * surge;
+      pitch -= 0.05 * surge;
+      roll += 0.12 * w(0.22);
+      neck = 0.24 * w(0.36);
+      nod = -0.05 + 0.08 * surge;
+      rump -= 0.2 * w(0.5);
+    } else {
+      const k = this.game!.skiff,
+        at = this.into(_a.copy(k.pos)),
+        out = this.move === 'dazed' || this.mode === 'dying' ? 0 : 1,
+        run = this.move === 'charge' && this.mt > CHARGE.tell ? 1 : 0;
+      let up = 0;
+      this.feet.forEach((f, i) => (up += f.t < 1 ? (i < 4 ? -1 : 1) : 0)); // its weight goes over the feet that are down
+      x = 2 * Math.sin(T * 0.83) + Math.sin(T * 1.9 + 1) + 1.6 * up;
+      y = 0.9 * Math.sin(T * 1.7) - 0.4 * Math.abs(up) + run * 1.8 * Math.sin(T * 19);
+      z += 1.5 * Math.sin(T * 1.13 + 2);
+      pitch += 0.022 * Math.sin(T * 1.31) + run * 0.06 * Math.sin(T * 19 + 1);
+      roll += 0.03 * Math.sin(T * 0.83 + 0.6);
+      neck = out * clamp(Math.atan2(at.x, at.z), -0.3, 0.3) + 0.05 * Math.sin(T * 1.47);
+      nod = out * clamp(-(at.y - 20) * 0.004, -0.2, 0.08) + 0.03 * Math.sin(T * 2.1);
+      rump += 0.08 * Math.sin(T * 1.07) + run * 0.12 * Math.sin(T * 9.5);
+    }
+    if (Math.random() < dt * 1.4) {
+      // a twitch
+      q.neck[1] += rand(-0.7, 0.7);
+      q.sting[1] += rand(-6, 6);
+      q.wx[1] += rand(-34, 34);
+      q.roll[1] += rand(-0.2, 0.2);
+    }
+    spring(q.x, x, 1.5, 0.55, dt);
+    spring(q.y, y, 2.1, 0.4, dt);
+    spring(q.z, z, 2, 0.5, dt);
+    spring(q.pitch, pitch, 1.9, 0.42, dt);
+    spring(q.roll, roll, 1.7, 0.45, dt);
+    spring(q.neck, neck, 1.8, 0.5, dt);
+    spring(q.nod, nod, 1.8, 0.5, dt);
+    spring(q.rump, rump, 1.3, 0.35, dt);
+    spring(q.hoist, -0.7 * q.pitch[0] + 0.03 * Math.sin(T * 1.7 + 2), 1.6, 0.4, dt);
+    spring(q.wx, swim ? -r * 6 : -r * 11 + 6 * Math.sin(T * 1.21 - 1), 1, 0.3, dt);
+    spring(q.wy, 4 * Math.sin(T * 1.63), 1.2, 0.3, dt);
+    spring(q.wz, clamp(-a * 0.1, -9, 9) + (swim ? 0 : 6 * Math.sin(T * 0.97 + 1) - this.lunge * 0.5), 1.1, 0.3, dt);
+    spring(q.sting, 0.16 * Math.sin(T * 2.2), 2.4, 0.25, dt);
+    tr.position.set(q.x[0], q.y[0], q.z[0]);
+    tr.rotation.set(this.lean + q.pitch[0], 0, q.roll[0]);
+    this.neck.rotation.set(q.nod[0], q.neck[0], 0);
+    this.rump.rotation.set(-q.hoist[0], q.rump[0], 0);
+    for (const o of [tr, this.neck, this.rump]) o.updateMatrix();
+  }
+  /** Under the sand but for its back, it drags itself along by its arms, one after the other: up out of the sand and over, down as far ahead
+      as it goes, and then all of it past that hand. */
+  private haul(dt: number) {
+    const was = this.strokes;
+    this.strokes += dt * clamp(this.pace * 0.0105, 0.5, 1.15);
+    const sand = Math.min(this.depth, 23),
+      q = 1 - Math.exp(-22 * dt);
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1,
+        u = (this.strokes + i / 2) % 1,
+        u0 = (was + i / 2) % 1;
+      if (u < 0.42) {
+        const k = smooth(0, 0.42, u);
+        _c.set(e * lerp(37, 21, k), sand + 4 + 19 * Math.sin(k * Math.PI) ** 0.8, lerp(4, 52, k));
+        _d.set(e * lerp(0.5, -0.1, k), lerp(0.35, -0.5, k), lerp(0.5, 1, k));
+      } else {
+        const k = (u - 0.42) / 0.58;
+        _c.set(e * (21 + 16 * k + 5 * Math.sin(k * Math.PI)), sand + lerp(-1, 1.5, k) - 3 * Math.sin(k * Math.PI), lerp(52, 4, k ** 0.9));
+        _d.set(e * lerp(-0.1, 0.5, k), lerp(-0.7, -0.3, k), lerp(0.8, 1, k));
+      }
+      c.wrist.lerp(_c, q);
+      c.dir.lerp(_d.normalize(), q).normalize();
+      c.open = damp(c.open, u < 0.36 ? 1 : 0.15, 14, dt);
+      if (this.depth > 16) return;
+      const w = this.out(_a.copy(c.wrist).addScaledVector(c.dir, 16));
+      if (u0 < 0.42 && u >= 0.42) {
+        this.dust(w.x, w.z, 7, 12, 34);
+        this.audio.tread(w.x, w.z, 2);
+      } else if (u > 0.42 && Math.random() < dt * 34) this.dust(w.x, w.z, 4, 1, 15);
+      else if (u < 0.2 && Math.random() < dt * 40) this.fx.puff(w.x + rand(-4, 4), w.y + rand(-4, 2), w.z + rand(-4, 4), rand(-4, 4), rand(-8, 2), rand(-4, 4), rand(0.5, 0.9), rand(1, 2), 0.88, 0.62, 0.36); // it runs off the arm
+    });
+  }
+  /** And its legs walk through it: each a little after the one behind, and the two sides turn about. */
+  private wade(dt: number) {
+    const on = this.depth < 24,
+      sand = this.depth;
+    this.thighs.visible = this.shins.visible = on;
+    this.strides += dt * clamp(this.pace / 34, 0.9, 2.9);
+    if (!on) return;
+    for (let i = 0; i < 8; i++) {
+      const e = i < 4 ? 1 : -1,
+        j = i % 4,
+        u = (this.strides + j * 0.42 + (e < 0 ? 0.5 : 0)) % 1,
+        down = u < 0.6,
+        k = down ? u / 0.6 : (u - 0.6) / 0.4,
+        z = down ? lerp(12, -12, k) : lerp(-12, 12, smooth(0, 1, k)),
+        foot = _c.set(e * ([32, 40, 40, 33][j] + (down ? 0 : 3 * Math.sin(k * Math.PI))), sand - 2.5 + (down ? 0 : 13 * Math.sin(k * Math.PI)), [27, 9, -11, -31][j] + z),
+        hip = _b.set(e * 9.5, 12, 11 - j * 7.6).applyMatrix4(this.trunk.matrix);
+      this.bone(i, hip, foot, _d.set(e * 1.3, 1, 0)); // knees out wide, so that its back can be seen between them
+      if (Math.random() < dt * (down && k < 0.3 ? 16 : 2)) {
+        const w = this.out(foot);
+        this.fx.puff(w.x, w.y + 2, w.z, rand(-6, 6), rand(6, 18), rand(-6, 6), rand(0.4, 0.8), rand(1, 2.2), 0.86, 0.6, 0.34);
+      }
+    }
+    this.thighs.instanceMatrix.needsUpdate = this.shins.instanceMatrix.needsUpdate = true;
+  }
+  /** One leg, from the hip to the foot, with its knee toward `way`. */
+  private bone(i: number, hip: THREE.Vector3, foot: THREE.Vector3, way: THREE.Vector3) {
+    const j = i % 4,
+      knee = bent(hip, foot, THIGH, SHIN, way, _e);
+    _f.copy(knee).sub(hip);
+    this.thighs.setMatrixAt(i, _m.compose(hip, towards(_g.copy(_f).normalize(), _up), _s.set(1 - j * 0.03, 1 - j * 0.03, _f.length() / THIGH)));
+    _f.copy(foot).sub(knee);
+    this.shins.setMatrixAt(i, _m.compose(knee, towards(_g.copy(_f).normalize(), _up), _s.set(1, 1, _f.length() / SHIN)));
+  }
   private legs(dt: number, swim: boolean) {
-    this.thighs.visible = this.shins.visible = !swim;
-    if (swim) return;
+    if (swim) return this.wade(dt);
+    this.thighs.visible = this.shins.visible = true;
     const loose = this.mode === 'rise' && this.depth < 0 ? 1 : this.mode === 'dying' ? 0.4 : 0;
     const busy = (i: number) => this.feet[i].t < 1;
     let landed = false;
@@ -1419,36 +1744,56 @@ export class Scorpion {
       if (f.t >= 1) {
         const off = f.at.distanceTo(home);
         if (off > 60) f.at.copy(home);
-        else if (off > 7 && (off > 26 || !(busy((i + 4) % 8) || (j > 0 && busy(i - 1)) || (j < 3 && busy(i + 1))))) {
+        else if (off > 5 && (off > 26 || !(busy((i + 4) % 8) || (j > 0 && busy(i - 1)) || (j < 3 && busy(i + 1))))) {
           f.t = 0;
           f.from.copy(f.at);
+          f.dx = rand(-2.6, 2.6);
+          f.dz = rand(-2.6, 2.6);
         }
+      }
+      if (this.dig && j < 2) {
+        // the front ones dig: down in front, back under it, up and round again
+        const u = (TIME.value * 2.5 + j * 0.5 + (e < 0 ? 0.25 : 0)) % 1,
+          pull = u < 0.45;
+        f.t = 1;
+        this.out(f.at.set(e * [27, 33][j], 0, [27, 9][j] + (pull ? lerp(13, -9, u / 0.45) : lerp(-9, 13, smooth(0.45, 1, u)))));
+        f.at.y = this.g.den.floor(f.at.x, f.at.z) + (pull ? -1.5 : 11 * Math.sin(((u - 0.45) / 0.55) * Math.PI));
+        if (pull && Math.random() < dt * 40) this.fx.puff(f.at.x, f.at.y + 2, f.at.z, -Math.sin(this.yaw) * rand(26, 60) + rand(-8, 8), rand(10, 30), -Math.cos(this.yaw) * rand(26, 60) + rand(-8, 8), rand(0.5, 1), rand(1.6, 3.2), 0.86, 0.58, 0.32);
       }
       if (f.t < 1) {
         // it lands ahead of where it belongs by as much as the body will have gone on
-        f.t = Math.min(1, f.t + dt * (4.4 + Math.abs(this.pace) * 0.05));
+        f.t = Math.min(1, f.t + dt * (5 + Math.hypot(this.pace, this.slip) * 0.07));
         f.to.copy(home);
-        f.to.x += Math.sin(this.yaw) * this.pace * 0.1;
-        f.to.z += Math.cos(this.yaw) * this.pace * 0.1;
-        f.at.lerpVectors(f.from, f.to, smooth(0, 1, f.t)).y += Math.sin(f.t * Math.PI) * 9;
+        f.to.x += (Math.sin(this.yaw) * this.pace + Math.cos(this.yaw) * this.slip) * 0.15;
+        f.to.z += (Math.cos(this.yaw) * this.pace - Math.sin(this.yaw) * this.slip) * 0.15;
+        f.at.lerpVectors(f.from, f.to, smooth(0, 1, f.t)).y += Math.sin(f.t * Math.PI) * (7 + 3 * Math.abs(f.dx));
         if (f.t >= 1) {
           landed = true;
-          if (Math.abs(this.pace) > 4) this.fx.puff(f.at.x, f.at.y + 1, f.at.z, rand(-5, 5), rand(3, 9), rand(-5, 5), rand(0.5, 0.9), rand(1.4, 2.6), 0.86, 0.6, 0.34);
+          this.give.y[1] -= 2.2;
+          this.give.roll[1] += e * 0.05;
+          if (Math.hypot(this.pace, this.slip) > 4) this.fx.puff(f.at.x, f.at.y + 1, f.at.z, rand(-5, 5), rand(3, 9), rand(-5, 5), rand(0.5, 0.9), rand(1.4, 2.6), 0.86, 0.6, 0.34);
         }
       }
       const hip = _b.set(e * 9.5, 12, 11 - j * 7.6).applyMatrix4(this.trunk.matrix),
         foot = this.into(_c.copy(f.at));
       if (loose) foot.lerp(_d.set(e * [30, 38, 38, 30][j], -9 + Math.sin(TIME.value * 14 + i) * 4, [24, 8, -10, -28][j]), loose);
-      const knee = bent(hip, foot, THIGH, SHIN, _d.set(e * 0.35, 1, 0), _e);
-      _f.copy(knee).sub(hip);
-      this.thighs.setMatrixAt(i, _m.compose(hip, towards(_g.copy(_f).normalize(), _up), _s.set(1 - j * 0.03, 1 - j * 0.03, _f.length() / THIGH)));
-      _f.copy(foot).sub(knee);
-      this.shins.setMatrixAt(i, _m.compose(knee, towards(_g.copy(_f).normalize(), _up), _s.set(1, 1, _f.length() / SHIN)));
+      this.bone(i, hip, foot, _d.set(e * 0.35, 1, 0));
     });
+    // it cannot leave its feet alone
+    if ((this.itch -= dt) < 0) {
+      this.itch = rand(0.25, 0.9);
+      const f = this.feet[Math.floor(Math.random() * 8)];
+      if (!this.feet.some(o => o.t < 1)) {
+        f.t = 0;
+        f.from.copy(f.at);
+        f.dx = rand(-4, 4);
+        f.dz = rand(-4, 4);
+      }
+    }
     this.stepT -= dt;
     if (landed && this.stepT < 0) {
-      this.stepT = 0.16;
-      this.audio.paw(this.pos.x, this.pos.z);
+      this.stepT = 0.13;
+      this.audio.tread(this.pos.x, this.pos.z);
     }
     this.thighs.instanceMatrix.needsUpdate = this.shins.instanceMatrix.needsUpdate = true;
   }
@@ -1507,6 +1852,15 @@ function bent(a: THREE.Vector3, b: THREE.Vector3, one: number, two: number, way:
   way.addScaledVector(d, -way.dot(d)).normalize();
   return out.copy(a).addScaledVector(d, on).addScaledVector(way, off);
 }
+/** Pulls `q` toward `to`, `hz` times a second to and fro. With `ease` under 1 it goes too far and comes back. */
+function spring(q: number[], to: number, hz: number, ease: number, dt: number) {
+  const w = TAU * hz,
+    n = Math.ceil(dt / 0.02);
+  for (let i = 0; i < n; i++) {
+    q[1] += (w * w * (to - q[0]) - 2 * ease * w * q[1]) * (dt / n);
+    q[0] += q[1] * (dt / n);
+  }
+}
 function span(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, long: number) {
   const d = _h.copy(b).sub(a),
     l = d.length();
@@ -1529,5 +1883,6 @@ const _a = V(),
   _up = V(0, 1, 0),
   _back = V(0, 0.35, -1).normalize(),
   _q = new THREE.Quaternion(),
+  _t = new THREE.Quaternion(),
   _r = new THREE.Matrix4(),
   _m = new THREE.Matrix4();

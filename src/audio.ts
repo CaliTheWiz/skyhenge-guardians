@@ -1453,6 +1453,13 @@ export class AudioEngine {
       f = [523, 587, 698, 784, 880][Math.floor(Math.random() * 5)];
     this.tone('sine', f, f * 0.995, 0.5, 0.045 * vol, { attack: 0.008, wet, pan });
   }
+  /** A foot of the great scorpion, or with a bigger `k` one of its hands, going into the sand. */
+  tread(x: number, z: number, k = 1) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', rand(74, 96), 38, 0.16, 0.13 * vol * k, { attack: 0.004, wet, pan });
+    this.hiss('bandpass', rand(900, 1500), 480, 0.14 + 0.08 * k, 0.07 * vol * k, 0.8, wet, pan);
+  }
   /** A pane of glass goes all at once, and then its pieces come down. */
   riftBreak(x: number, z: number) {
     if (!this.ctx) return;
