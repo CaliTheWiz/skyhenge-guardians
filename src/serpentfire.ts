@@ -10,6 +10,7 @@
    the fight always shows through. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, rand } from './config';
+import { FUME, FUMES } from './fumes';
 import { TIME } from './textures';
 import { PropBatch } from './world';
 import type { Prop } from './world';
@@ -21,12 +22,6 @@ const LAID = {
   blendSrc: THREE.OneFactor,
   blendDst: THREE.OneMinusSrcAlphaFactor,
 } as const;
-const NOISE = /* glsl */ `
-  float hash(vec2 p){ p=fract(p*vec2(.3183,.3679)+.1); p*=17.; return fract(p.x*p.y*(p.x+p.y)); }
-  float vn(vec2 x){
-    vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
-  }`;
 /** Bends in a jet. */
 const NODES = 20;
 
@@ -61,6 +56,7 @@ export class Jet {
       side: THREE.BackSide, // one wall of it is enough, and it can fill the screen: the far one shows from inside as well
       uniforms: {
         uTime: TIME,
+        uFume: FUME,
         uMouth: { value: new THREE.Vector3() },
         uDir: { value: this.dirs },
         uSpan: { value: new THREE.Vector4() }, // tail, front, full reach, how fast it widens
@@ -98,19 +94,19 @@ export class Jet {
         varying vec4 vAt;
         varying vec3 vN,vP;
         varying float vNear;
-        ${NOISE}
+        ${FUMES}
         void main(){
           float d=vAt.z, along=d/uSpan.z, face=abs(dot(normalize(vN),normalize(vP)));
           // tongues of it wind round the stream as they run down it
           float w=d*.09-uTime*4., cw=cos(w), sw=sin(w);
           vec2 x=mat2(cw,sw,-sw,cw)*vAt.xy;
           vec2 q=vec2(x.x*1.7+d*.11-uTime*13.,x.y*1.7+d*.045-uTime*3.);
-          float n=vn(q)*.6+vn(q*2.7+3.)*.4;
+          float n=fume(q)*.6+fume(q*2.7+3.)*.4;
           float ends=smoothstep(uSpan.x-.1,uSpan.x+7.,d+n*5.)*smoothstep(uSpan.y,uSpan.y-14.,d+n*9.);
           float core=step(.5,vAt.w);
-          float torn=mix(.42+along*.5,.34+along*.34,uSky);
-          float body=smoothstep(.02,.36,face-n*torn+.26*core)*ends;
-          float heat=clamp(body*(.35+.75*face)*(1.2-along*.75+core*.35-n*mix(.85,.4,uSky)),0.,1.4);
+          float torn=mix(.62+along*.55,.42+along*.4,uSky);
+          float body=smoothstep(.02,.36,face-n*torn+.1+.26*core)*ends;
+          float heat=clamp(body*(.35+.75*face)*(1.42-along*.75+core*.35-n*mix(1.5,.8,uSky))+body*thread(q*.9+2.)*.22,0.,1.4);
           vec3 fire=mix(vec3(.14,.02,.02),vec3(.95,.1,.01),smoothstep(.05,.3,heat));
           fire=mix(fire,vec3(1.8,.52,.04),smoothstep(.26,.55,heat));
           fire=mix(fire,vec3(2.1,1.5,.6),smoothstep(.6,1.1,heat));
@@ -170,7 +166,7 @@ export class Jet {
     would be one flat glow with no shape. The seams wind round z, which is the way it flies. */
 export const molten = () =>
   new THREE.ShaderMaterial({
-    uniforms: { uTime: TIME },
+    uniforms: { uTime: TIME, uFume: FUME },
     vertexShader: `
       uniform float uTime;
       varying vec3 vP,vN,vV,vC;
@@ -186,16 +182,13 @@ export const molten = () =>
     fragmentShader: `
       uniform float uTime;
       varying vec3 vP,vN,vV,vC;
-      float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-      float vn(vec3 x){
-        vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-        return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x), f.y),
-                   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x), f.y), f.z);
-      }
+      ${FUMES}
+      float round3(vec3 p,vec3 w){ return fume(p.yz)*w.x+fume(p.zx+5.)*w.y+fume(p.xy+9.)*w.z; }
       void main(){
         float a=vP.z*2.4+uTime*6., c=cos(a), s=sin(a);
         vec3 q=vec3(mat2(c,s,-s,c)*vP.xy,vP.z*.6-uTime*.8);
-        float n=vn(q*2.6)*.65+vn(q*6.1+7.)*.35;
+        vec3 w=abs(normalize(q)); w=w*w; w/=w.x+w.y+w.z;
+        float n=round3(q*2.4,w);
         float f=clamp(abs(dot(normalize(vN),normalize(vV))),0.,1.);
         float heat=clamp(f*.7+(n-.5)*2.1+.08,0.,1.);
         vec3 col=mix(vC*vec3(.2,.1,.12),vC*.62,smoothstep(.05,.5,heat));
@@ -219,7 +212,12 @@ export class Tails {
       new THREE.ShaderMaterial({
         ...LAID,
         side: THREE.DoubleSide,
-        uniforms: { uTime: TIME, uFall: { value: fall }, uTail: { value: TAIL } },
+        uniforms: {
+          uTime: TIME,
+          uFume: FUME,
+          uFall: { value: fall },
+          uTail: { value: TAIL },
+        },
         vertexShader: `
           attribute vec3 aWay,aBall; // how fast it is flying; how wide the ball is, how long it has flown, and a number of its own
           uniform float uTime,uFall,uTail;
@@ -248,16 +246,16 @@ export class Tails {
           varying vec4 vAt;
           varying vec3 vN,vP;
           varying float vNear;
-          ${NOISE}
+          ${FUMES}
           void main(){
             float s=vAt.z, face=abs(dot(normalize(vN),normalize(vP)));
             // tongues of it stream back along the tail, winding round as they go
             float w=s*5.-uTime*5., c=cos(w), k=sin(w);
             vec2 x=mat2(c,k,-k,c)*vAt.xy;
             vec2 q=vec2(x.x*1.5+s*7.-uTime*12.,x.y*1.5+vAt.w+s*3.-uTime*4.);
-            float n=vn(q)*.62+vn(q*2.6+5.)*.38;
+            float n=fume(q)*.62+fume(q*2.6+5.)*.38;
             float body=smoothstep(.0,.36,face*(1.1-s*.45)-n*(.3+s*.75)+.1)*smoothstep(1.,.8,s+n*.2);
-            float heat=clamp(body*(1.3-s*1.15-n*.55)*(.45+.75*face),0.,1.);
+            float heat=clamp(body*(1.55-s*1.15-n*1.1)*(.45+.75*face)+body*thread(q)*.2*(1.-s),0.,1.);
             vec3 col=mix(vec3(.13,.025,.03),vec3(.85,.08,.01),smoothstep(.02,.26,heat));
             col=mix(col,vec3(1.75,.52,.05),smoothstep(.24,.52,heat));
             col=mix(col,vec3(2.1,1.45,.6),smoothstep(.58,.95,heat));
@@ -379,16 +377,16 @@ export class Seals {
           uniform float uTime;
           varying vec2 v;
           varying vec3 vS;
-          ${NOISE}
+          ${FUMES}
           float line(float r,float at,float w){ return smoothstep(w,w*.35,abs(r-at)); }
           void main(){
             float r=length(v), a=atan(v.y,v.x);
             vec4 c=vec4(0.);
             if(vS.y>0.){
               // a pool of lava, crusting over from the rim in
-              float n=vn(v*3.+vS.z)*.6+vn(v*7.-vS.z)*.4;
+              float n=fume(v*3.+vS.z)*.6+fume(v*7.-vS.z)*.4;
               float edge=smoothstep(1.,.86,r+n*.22);
-              float hot=smoothstep(.62,.3,abs(vn(v*3.4+vec2(uTime*.35,vS.z))-.5)*2.+(1.-vS.y)*.7+r*.25-.1);
+              float hot=smoothstep(.62,.3,abs(fume(v*3.4+vec2(uTime*.35,vS.z))-.5)*2.+(1.-vS.y)*.7+r*.25-.1);
               c=vec4(mix(vec3(.09,.02,.02),mix(vec3(1.1,.16,.01),vec3(2.,.85,.12),hot),.25+.75*hot),1.)*edge*smoothstep(0.,.25,vS.y)*.9;
             } else {
               // a ring that stays, strokes turning inside it, and one that closes in on it as the gob falls

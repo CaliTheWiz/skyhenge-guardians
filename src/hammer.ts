@@ -24,7 +24,7 @@ const cam = (turn: number) => {
 };
 
 export function hammerCraft(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'forge'),
     deck = y.hinge(0, 0, 0.3);
   deck.scale.setScalar(0.9); // the long head only just fits across an upright phone's menu
   y.piece(deck, b => {

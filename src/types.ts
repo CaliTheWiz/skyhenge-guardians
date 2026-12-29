@@ -339,6 +339,9 @@ export interface PlasmaOrb extends PoolableEntity {
   /** Seconds to impact. */
   tti: number;
   passed: boolean;
+  /** Whether you are in its sight, and seconds until it looks again. Out of sight it flies straight on. */
+  sees: boolean;
+  glance: number;
   puff: number;
   /** Caught on the Needle's lines and whirling round it, at this angle. */
   held: number | null;

@@ -9,6 +9,7 @@
    blade at the end of its tail, is added to the same mesh and moves with the skin under it. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, smooth } from './config';
+import { FUME, FUMES, brew } from './fumes';
 import { ECL, TIME } from './textures';
 
 type P3 = readonly [number, number, number];
@@ -1017,12 +1018,14 @@ const VERT = /* glsl */ `
   varying vec4 vSkin;
   varying vec3 vLampC;
   varying vec2 vAlong; // where along the body, and how hot it is there
+  varying vec3 vRest; // where it is while the Dragon stands at rest, so that what is drawn there stays with it
 `;
 const VERT_AT = /* glsl */ `
   #include <begin_vertex>
   transformed += aLay.xyz * (1. - uRise[int(aLay.w + .5)]);
   vSkin = aSkin;
   vLampC = uLamp[int(aLamp.x + .5)] * aLamp.y;
+  vRest = position;
   vAlong.x = position.z;
   float zz = position.z;
   vAlong.y = zz > 6. ? mix(uHot.y, uHot.x, smoothstep(6., 28., zz)) : zz > -19. ? mix(uHot.z, uHot.y, smoothstep(-19., 6., zz)) : mix(uHot.w, uHot.z, smoothstep(-52., -19., zz));
@@ -1031,6 +1034,7 @@ const FRAG = /* glsl */ `
   varying vec4 vSkin;
   varying vec3 vLampC;
   varying vec2 vAlong;
+  varying vec3 vRest;
   uniform vec4 uFire;
   uniform float uScaleTime;
   uniform vec3 uGaze, uLid;
@@ -1058,7 +1062,7 @@ const FRAG = /* glsl */ `
 /** Runs once the base colour is known, ahead of the patina's own layers. */
 const FRAG_SCALES = /* glsl */ `
   #include <color_fragment>
-  float skH = .5, skGold = 0., skGap = 0.;
+  float skH = .5, skGold = 0., skGap = 0., skSheen = 0., skFine = .5;
   float skShow = vSkin.z * (1. - smoothstep(.3, .75, max(fwidth(vSkin.x), fwidth(vSkin.y))));
   float skEye = 1.;
   if (vSkin.w > 5.) {
@@ -1083,13 +1087,25 @@ const FRAG_SCALES = /* glsl */ `
     deep = mix(deep, vec3(.012, .115, .21), smoothstep(.72, 1., tone + (s.w - .5) * .3));
     vec3 c = mix(pale, deep, dye);
     c = mix(c, vec3(.93, .83, .62), belly);
+    // each scale has a grain of its own that runs out to the rim, and the dark ones turn violet as they turn away, like oil on water
+    skFine = fume(vec2(vSkin.x * 7., vSkin.y * 1.7) + s.w * 9.);
+    c *= .72 + .56 * skFine;
+    float away = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+    c = mix(c, c * vec3(1.5, .75, 1.7) + vec3(.03, .0, .07), dye * smoothstep(.25, .85, away + (s.w - .5) * .3) * .75);
+    skSheen = mix(.12, .34, dye) * (.4 + skFine);
     c *= 1. - .5 * skShow * smoothstep(.22, 0., s.z) - .1 * skShow * (1. - s.x);
     diffuseColor.rgb *= mix(vec3(.86, .8, .7), c, min(1., vSkin.z * 4.));
-    skH = s.x;
+    skH = s.x + (skFine - .5) * .3;
     // gold at the rims: bright down the back, a thread on the flanks, and along every plate of the belly
     float rim = smoothstep(mix(.09, .2, max(dye, belly * .8)), .03, s.y);
     skGold = rim * skShow * mix(.55, 1., max(dye, belly));
     skGap = skShow * smoothstep(.3, 0., s.z);
+  } else {
+    // horn, claw and bone: grain drawn out along it, and veins of gold like those in marble
+    skFine = fume(vec2((vRest.x + vRest.y * .8) * 1.9, vRest.z * .7 + vRest.y * .5));
+    diffuseColor.rgb *= .66 + .62 * skFine;
+    skGold = smoothstep(.45, .9, thread(vRest.xy * 1.3 + vRest.z * vec2(.6, -.8))) * .7;
+    skSheen = .2 * skFine;
   }
 `;
 const FRAG_LIT = /* glsl */ `
@@ -1121,7 +1137,7 @@ const LIT_PARS = /* glsl */ `
 `;
 const LIT_GOLD = /* glsl */ `
   float dkDirt = clamp(vMade.x * 1.1 - .32, 0., .8) * .5;
-  vec3 dkMetal = vec3(.89, .49, .122) * mix(vec3(1.), vColor.rgb, .35) * mix(vec3(1.), vec3(.55, .46, .37), dkDirt);
+  vec3 dkMetal = vec3(.89, .49, .122) * mix(vec3(1.), vColor.rgb, .35) * mix(vec3(1.), vec3(.55, .46, .37), dkDirt) * (.62 + .7 * dkFine);
   diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.58, .45, .36), dkDirt), dkMetal, dkGold);
 `;
 const LIT_AFTER = /* glsl */ `
@@ -1137,7 +1153,7 @@ const LIT_AFTER = /* glsl */ `
   reflectedLight.indirectSpecular += dkLight * RECIPROCAL_PI * material.specularColorBlended * (.35 + .65 * material.roughness);
 `;
 const lit = (sh: THREE.WebGLProgramParametersWithUniforms) => {
-  Object.assign(sh.uniforms, HIDE, { uScaleTime: TIME, uWebEcl: ECL });
+  Object.assign(sh.uniforms, HIDE, { uScaleTime: TIME, uWebEcl: ECL, uFume: FUME });
   sh.vertexShader =
     'attribute vec2 aMade; varying vec2 vMade; varying vec3 vOut;\n' +
     VERT +
@@ -1147,14 +1163,14 @@ const lit = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   sh.fragmentShader =
     LIT_PARS +
     sh.fragmentShader
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, .44, dkGold) + dkDirt * .3;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor - dkSheen, .54 - dkFine * .24, dkGold) + dkDirt * .3;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = dkGold;')
       .replace('#include <aomap_fragment>', LIT_AFTER);
 };
 const skinned = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   lit(sh);
-  sh.fragmentShader = FRAG + sh.fragmentShader
-    .replace('#include <color_fragment>', `${FRAG_SCALES}\n  float dkGold = max(vMade.y, skGold);\n${LIT_GOLD}`)
+  sh.fragmentShader = FUMES + FRAG + sh.fragmentShader
+    .replace('#include <color_fragment>', `${FRAG_SCALES}\n  float dkGold = max(vMade.y, skGold), dkFine = skFine, dkSheen = skSheen;\n${LIT_GOLD}`)
     .replace('#include <normal_fragment_maps>', `
       if (skShow > .01) normal = perturbNormalArb(-vViewPosition, normal, clamp(vec2(dFdx(skH), dFdy(skH)), -.5, .5) * skShow * .62, faceDirection);`)
     .replace('#include <bumpmap_pars_fragment>', PERTURB)
@@ -1171,7 +1187,7 @@ const PERTURB = /* glsl */ `
 /** The webs: thin enough for the light behind them to come through, with veins that carry its own. */
 const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   lit(sh);
-  sh.fragmentShader = `varying vec4 vSkin; varying vec3 vLampC; varying vec2 vAlong; uniform float uWake, uScaleTime;\n` + sh.fragmentShader
+  sh.fragmentShader = FUMES + `varying vec4 vSkin; varying vec3 vLampC; varying vec2 vAlong; uniform float uWake, uScaleTime;\n` + sh.fragmentShader
     .replace('#include <color_fragment>', /* glsl */ `
       #include <color_fragment>
       float wbV = vSkin.y, wbU = vSkin.x;
@@ -1186,6 +1202,11 @@ const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       web = mix(web, rim, smoothstep(.09, .03, vSkin.z));
       web *= .86 + .2 * fold;
       web = mix(web, vec3(.95, .74, .36), vein * .75);
+      // stretched skin between them: mottled, creased across the pull, with a net of fine vessels
+      float dkFine = fume(vec2(wbU * 10. + vSkin.w * 5., wbV * 17.)), net = thread(vec2(wbU * 7. + vSkin.w * 3., wbV * 13.)) * smoothstep(1., .8, wbV);
+      web *= .74 + .5 * dkFine;
+      web = mix(web, mix(vec3(.75, .5, .3), vec3(.9, .8, .5), wbV), net * .32);
+      float dkSheen = .22 * dkFine;
       diffuseColor.rgb *= web;
       float dkGold = 0.;
       ${LIT_GOLD}`)
@@ -1200,6 +1221,7 @@ const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
 
 /** The whole of it, ready to be hung on its bones: the hide and the webs. */
 export function dragonSkin() {
+  brew();
   const m = new Mesher(),
     w = new Mesher();
   body(m);

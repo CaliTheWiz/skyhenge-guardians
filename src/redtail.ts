@@ -61,7 +61,7 @@ const all = (n: number) => [n, n, n, n, n, n, n],
   tipped = (i: number, tip: number) => [...plain(i).slice(0, 5), tip, tip];
 
 export function redtail(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'plume'),
     core = y.hinge(0, 0, 0);
   /* ---- body ---- */
   y.piece(core, b => {

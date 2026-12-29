@@ -4,7 +4,7 @@
    animal is the Shard's skin, the runaway at home and what waits in the wood. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, lerp, seeded, smooth } from './config';
-import { patinaMaterial } from './patina';
+import { BEATEN, LACQUER, patinaMaterial } from './patina';
 import { beam, facetsLit, middle, rough, shatter, slice, split, wrap } from './shard';
 import { Yard, facets, sides } from './yard';
 import { ghost } from './foxfire';
@@ -366,7 +366,7 @@ const HUES = [new THREE.Color(1, 1, 1), new THREE.Color(0.06, 0.8, 1), new THREE
 export const fox = (mats: HullMaterials): Fox => {
   const lit = new THREE.MeshBasicMaterial({ vertexColors: true });
   lit.color = (mats.glow as THREE.MeshBasicMaterial).color; // as bright as the ship's light, with a colour at every corner
-  const y = new Yard({ ...mats, glow: lit }),
+  const y = new Yard({ ...mats, glow: lit }, 'break'),
     q = seeded(41),
     bones: THREE.Bone[] = [],
     bone1 = (p: THREE.Vector3) => {
@@ -959,8 +959,8 @@ export const foxMats = (): HullMaterials & { readonly rim: { value: THREE.Color 
       sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * (.10 + 1.5 * pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2));');
     };
   return {
-    paint: patinaMaterial('metal', { metalness: 0.16, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.6 }, { wear: 1, dirt: 1, under: 1, chip: 1, tone: [0.66, 0.94] }, edge, 'fox'),
-    gold: patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh'),
+    paint: patinaMaterial('metal', { metalness: 0.16, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.6 }, LACQUER, edge, 'fox'),
+    gold: patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, BEATEN, null, 'mesh'),
     rim,
     gem: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.48, 0.46, 0.54), emissive: new THREE.Color(0.064, 0.06, 0.07), roughness: 0.05, metalness: 0.72, envMapIntensity: 3 }),
     film: new THREE.MeshStandardMaterial({ color: film, emissive: new THREE.Color(0.2, 0.18, 0.21), vertexColors: true, roughness: 0.18, metalness: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.66, depthWrite: false, envMapIntensity: 1.8 }),
