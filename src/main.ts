@@ -51,7 +51,6 @@ import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
 import { BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { SkyDragon } from './keeper';
-import type { DragonMove } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
 import { FIRST, Progress, WAY, levelOf } from './progress';
@@ -436,17 +435,6 @@ const showFail = (text: string) => {
   e.classList.add('on');
 };
 type Hud = ReturnType<GameManager['makeHud']>;
-/** What to do about each thing the Sky Dragon does, said once, the first time it does it. */
-const DRAGON_TIPS: Partial<Record<DragonMove, string>> = {
-  breath: 'Fire breath. *Fly sideways* out of it',
-  scythe: 'Fire from side to side. *Fly over or under* it',
-  leap: 'It is racing at you under the lava. *Get out of its way*',
-  wave: 'A wave of lava. *Climb over it*',
-  lob: 'Lava incoming. *Stay out of the rings*',
-  lunge: 'It is going to lunge. *Dodge sideways*',
-  hunt: 'It is hunting you from below. *Keep moving*',
-  storm: 'Rain of fire. *Stay out of the rings*',
-};
 export class GameManager {
   canvas: HTMLCanvasElement;
   fsm: StateMachine;
@@ -503,7 +491,6 @@ export class GameManager {
   checkpoint: RunSave | null = null;
   /** This run was picked up from the checkpoint, so it can't set a best time or a ghost. */
   carried = false;
-  private leapTold = false;
   /** How far into the lava's heat the ship is: 0 clear of it, 1 where it burns. */
   lavaHeat = 0;
   /** The same, eased, with a jump at each burn: what the picture and the sound follow. */
@@ -523,10 +510,6 @@ export class GameManager {
   /** Hull the lava has taken this run, and whether it was the lava that took the last of it. */
   lavaToll = 0;
   private lavaLast = false;
-  private lavaTold = false;
-  private windTold = false;
-  private stuckTold = false;
-  private readonly tipsTold = new Set<DragonMove>();
   haze = 0;
   /** The sunbeam's heat, and what it is on. */
   heat = 0;
@@ -542,7 +525,6 @@ export class GameManager {
   tempo = 1;
   lanceK = 0;
   lanceHold = 0;
-  warned = false;
   /** Seconds until the next free bomb, seconds until another may follow, and charges in store. */
   bombT = 0;
   bombGap = 0;
@@ -559,7 +541,6 @@ export class GameManager {
   private sighted = 0;
   private readonly wayOn = new THREE.Vector3();
   /** Ships whose way of flying has been explained this visit, and the seconds until the next explanation shows. */
-  private readonly tipped = new Set<ChassisId>();
   private tipT = 0;
   /** Where the view is swinging to after a double tap or T, the seconds it has left to get there, and what it last turned to. */
   readonly face: { at: THREE.Vector3 | null; t: number; last: THREE.Vector3 | null } = { at: null, t: 0, last: null };
@@ -745,11 +726,6 @@ export class GameManager {
           );
     };
     this.foes = new FoePack(this.scene, this.world, this.crystals, this.drones, this.fx, this.audio);
-    this.foes.onCall = () => {
-      if (this.warned) return;
-      this.warned = true;
-      this.hud.toast('Crystals call enemies. *Break one* and they fall with it');
-    };
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onFade = () => this.decoyBurst();
@@ -1551,7 +1527,7 @@ export class GameManager {
         if (this.below) this.tunnel.word(this);
         if (this.state === STATE.TITLE || this.below) return;
         this.hud.toast(this.firstWords());
-        this.tipT = 0.5; // what this ship makes of them follows
+        this.tipT = 0.5; // the rest of what the Plane controls do follows
       });
     for (const e of document.querySelectorAll<HTMLElement>('.gfx:not(.helm) button'))
       this.listenTo(e, 'click', () => {
@@ -1922,13 +1898,12 @@ export class GameManager {
     this.tunnel.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.leapTold = this.windTold = this.stuckTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
     this.world.plumes.clear();
     this.mist.clear();
-    this.tipsTold.clear();
     this.haze = 0;
     this.world.seal(false, true); // the title shows the sky open
     this.eclipse = this.eclipseTo = 0;
@@ -2065,13 +2040,11 @@ export class GameManager {
       this.wakeKeeper();
     }
     if (fresh && !deep) this.audio.whoosh(0.4);
-    // every ship answers the stick its own way, so each one says how the first time it is flown
-    if (!deep) this.tipT = this.tipped.has(this.ship) ? 0 : this.greeted ? 0.7 : 4.3;
-    if (!deep) this.tipped.add(this.ship);
+    if (!deep) this.tipT = this.greeted ? 0.7 : 4.3;
     this.face.at = this.face.last = null;
     if (kept?.at === 'canyon' || kept?.at === 'islands') {
       this.hud.toast(placeOf(kept));
-      if (this.tipT) this.tipT = Math.max(this.tipT, 3.2);
+      this.tipT = Math.max(this.tipT, 3.2);
     } else if (!this.greeted && !kept && !deep) {
       this.greeted = true;
       this.hud.toast(this.firstWords());
@@ -2092,28 +2065,16 @@ export class GameManager {
         ? 'Left stick flies, right stick turns. *Hold FIRE* to shoot'
         : 'You fly where you look. *Fly through rings* for speed';
   }
-  /** What sets this ship apart to fly. */
-  private shipWords() {
-    const { st, kind } = this.skiff;
-    if (!this.helm.plane) return st.tip[this.touch.on || this.pad.on ? 0 : 1];
-    return `${st.name}: ${PLANE.ships[kind].tip}`;
-  }
-  /** Plane controls: what every ship can do with them, said once each, after the first ship's own words. */
+  /** Plane controls: what every ship can do with them, said once each. */
   private nextTip() {
-    const { helm, touch, pad } = this,
-      say = this.planeSaid++;
-    if (!helm.plane || say > 2) {
-      this.planeSaid = 3;
-      return this.hud.toast(this.shipWords());
-    }
+    const { helm, touch, pad } = this;
+    if (!helm.plane || this.planeSaid > 1) return;
     this.hud.toast(
-      say === 0
-        ? this.shipWords()
-        : say === 1
-          ? pad.on ? '*LB with the left stick* dodges that way' : touch.on ? '*Swipe on the right* to dodge that way' : '*Space with an arrow key* dodges that way'
-          : `*Hold ${pad.on ? 'RB' : touch.on ? 'the bomb button' : 'F'}* on an enemy to lock on, let go to throw`,
+      this.planeSaid++
+        ? `*Hold ${pad.on ? 'RB' : touch.on ? 'the bomb button' : 'F'}* on an enemy to lock on, let go to throw`
+        : pad.on ? '*LB with the left stick* dodges that way' : touch.on ? '*Swipe on the right* to dodge that way' : '*Space with an arrow key* dodges that way',
     );
-    if (say < 2) this.tipT = 1; // the next one, once this has been read
+    this.tipT = 1; // the next one, once this has been read
   }
   /** Skyhenge itself, once it has been won back: no clock, no score, and nothing can hurt you. */
   goHome() {
@@ -2261,11 +2222,7 @@ export class GameManager {
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
-    // under the clouds there are no portals to name, only the ways back up
-    const { pos } = this.skiff,
-      crater = Math.hypot(pos.x - DRAFT.x, pos.z - DRAFT.z);
-    if (pos.y < CFG.seaY) return this.world.peak.inside(pos.x, pos.y, pos.z, 6) < 0 && this.world.airways?.near(pos, 70) ? 'The volcano: fly in and it carries you up' : this.world.chimneys?.near(pos, 60) ? 'A vent: fly over it and it lifts you' : '';
-    if (crater < 50 && pos.y < 60 && this.rig.aim.y < -0.45) return 'The volcano: dive in to go down to the lava';
+    if (this.skiff.pos.y < CFG.seaY) return ''; // under the clouds there is nothing to name
     const s = this.home.sign(this.skiff.pos, this.rig.aim);
     if (!s) return '';
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
@@ -2306,7 +2263,6 @@ export class GameManager {
         f = this.rig.aim;
       this.fx.spark(p.x + f.x * 7 * end + Math.cos(a) * 3.2, p.y + Math.sin(a) * 3.2, p.z + f.z * 7 * end, this.skiff.vel.x - f.x * 24 * end, this.skiff.vel.y, this.skiff.vel.z - f.z * 24 * end, 0.32, 0.13, r + 0.5, g + 0.5, b + 0.5, 0, 0);
     }
-    this.hud.toast(this.shipWords());
   }
   /** Through the place of the ship you are in: the stone breaks off it and its creature is underneath, or it closes up again. */
   private reskin() {
@@ -2367,8 +2323,7 @@ export class GameManager {
     s.boost = s.st.cell;
     // the first sight of the dragon in its chains, which speaks for itself, and what to do next
     this.hud.toast('*Break the crystals* in the canyon');
-    this.tipT = this.tipped.has(this.ship) ? 0 : 6;
-    this.tipped.add(this.ship);
+    this.tipT = 6;
     this.belowSigns();
     this.rig.punch(9);
     this.rig.shake(0.5);
@@ -2501,12 +2456,6 @@ export class GameManager {
     getEl('bossName').textContent = `The ${BOSS.keeper}`;
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.keeperTime + ' s');
-    this.hud.toast(`The ${NICK.keeper} is in chains. *Break the four shackles* on its body`);
-  }
-  /** The first time it goes under, say what the boiling lava means. */
-  warnLeap() {
-    if (!this.leapTold) this.hud.toast('It went under. *Keep away* from the boiling lava');
-    this.leapTold = true;
   }
   /** Lava is too hot to skim. From `lavaWarn` metres over it the heat shows and is heard: cinders climb past the hull, the
       air wavers, a fire roars. Under `lavaBurn` the hull burns, again and again for as long as it stays down, and each burn
@@ -2563,8 +2512,6 @@ export class GameManager {
         R = 0.4 + k * 1.5;
       this.fx.spark(p.x + Math.cos(a) * R, lerp(CFG.lavaY + 0.3, p.y + 0.4, k), p.z + Math.sin(a) * R, s.vel.x * 0.5 - Math.sin(a) * 5, rand(9, 20), s.vel.z * 0.5 + Math.cos(a) * 5, rand(0.25, 0.5), rand(0.3, 0.5), 3.8, 1 + k * 1.6, 0.14, -6, 2);
     }
-    if (!this.lavaTold && !s.whole) this.hud.toast('Too low. The lava burns your hull');
-    this.lavaTold = true;
   }
   /** Flying through a waterfall: it slaps the hull down and takes a little speed, the ship shelters the water below it so a gap
       opens and drops away, spray is flung ahead, and the hull comes out shining and dripping. It never carries a ship off:
@@ -2626,23 +2573,6 @@ export class GameManager {
     const t = this.lock;
     this.world.plumes.update(dt, s.pos, s.vel, deep && !s.dead, t ? t.pos : this.keeper.active ? this.keeper.focus : null);
   }
-  /** The first time it does each thing, say how to get out of the way. */
-  dragonTip(move: DragonMove) {
-    if (this.tipsTold.has(move)) return;
-    this.tipsTold.add(move);
-    const tip = DRAGON_TIPS[move];
-    if (tip) this.hud.toast(tip);
-  }
-  /** The first time it stops for breath, say so: this is when it is easiest to hurt. */
-  dragonWinded() {
-    if (!this.windTold) this.hud.toast('It is out of breath. *Strike now*');
-    this.windTold = true;
-  }
-  /** The first time a leap leaves it stuck in the crust. */
-  dragonStuck() {
-    if (!this.stuckTold) this.hud.toast('It is stuck in the lava. *Strike now*');
-    this.stuckTold = true;
-  }
   /** Burned by the Dragon: caught as it bursts out of the lava, in its breath, in its jaws, or by lava it threw. */
   scorch(from: THREE.Vector3, dmg: number, push = 30, lift = 26) {
     const s = this.skiff,
@@ -2669,7 +2599,6 @@ export class GameManager {
       s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.12);
       const left = this.keeper.platesLeft;
       this.addFlow(1, left ? `${left} SHACKLE${left > 1 ? 'S' : ''} LEFT` : 'NOW THE NECK CRYSTAL');
-      if (!left) this.hud.toast('The crystal behind its head controls it. *Break it*');
     }
     if (over) {
       this.audio.stagger();
@@ -2762,7 +2691,7 @@ export class GameManager {
     getEl('boss').classList.add('on');
     this.hud.plus('+' + CFG.bossTime + ' s');
   }
-  /** The Void Titan moves the fight on: say where, and hand over some time for the trip. */
+  /** The Void Titan moves the fight on: hand over some time for the trip. The goal line says where. */
   titanTurn(phase: TitanPhase) {
     if (phase === 'climb' || phase === 'dive' || phase === 'rise') {
       this.time += CFG.bossTurn;
@@ -2775,16 +2704,6 @@ export class GameManager {
       s.boost = s.st.cell;
       this.audio.roar(true);
     }
-    const say: Partial<Record<TitanPhase, string>> = {
-      anchors: 'Four anchors hold it here. *Follow the red tethers* and cut them',
-      climb: 'It broke loose. *Chase it* round the sky',
-      dive: 'It is falling into the canyon. *Follow it down*',
-      deep: 'It feeds on the lava. *Break its three pylons*',
-      rise: 'It is climbing back to the altar. *Finish it there*',
-      last: `The ${NICK.keeper} came back to help. *Finish the ${NICK.warden}*`,
-    };
-    const line = say[phase];
-    if (line) this.hud.toast(line);
   }
   /** The freed Dragon struck the core: a short opening for you. */
   allyStrike() {
@@ -2815,7 +2734,6 @@ export class GameManager {
     if (last) {
       this.rig.shake(1);
       this.wave(this.warden.home, 1);
-      if (this.warden.phase === 'deep') this.hud.toast('Core exposed. *Roll its shots back* into it');
     }
   }
   coreHit(dmg: number) {
@@ -3800,11 +3718,9 @@ export class GameManager {
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
   pay(n: number, at: THREE.Vector3) {
     if (this.stage === 'home' || this.below || this.drill) return;
-    const new1 = !this.shop.runes && !this.runesRun;
     this.shop.gain(n);
     this.runesRun += n;
     this.runes.spawn(at, n);
-    if (new1 && this.elapsed > this.toastT) this.hud.toast('Runes. They pay for upgrades to your ship');
   }
   /** At the tutorial's obelisk: asks first, since it is easy to fly past it too close. The game is paused, so whatever closes the pause
       menu says no. */

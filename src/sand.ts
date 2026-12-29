@@ -114,7 +114,6 @@ export class Sandhenge implements Land {
   private dark = 0;
   /** How far along the ship was a moment ago, before the race, and whether it has gone by outside the ring. */
   private was = IN;
-  private missed = false;
   /** How far into the first shortcut the ship is, or 0. */
   private deep = 0;
   /** Four bars of light round the opening that a roll would go through now, and how bright they are. */
@@ -318,7 +317,6 @@ export class Sandhenge implements Land {
     this.clock = 0;
     this.since = 0;
     this.was = IN;
-    this.missed = false;
     this.place = this.seen = 1;
     this.chain = this.lateT = this.hitT = this.towT = this.dark = this.lit = 0;
     this.fell.length = 0;
@@ -429,7 +427,7 @@ export class Sandhenge implements Land {
   }
   /** The line at the top of the screen. */
   sign() {
-    if (this.state === 'roam') return this.since > 9 ? 'Fly into the gold ring to start the race' : ''; // after the message that says so
+    if (this.state === 'roam') return this.since > 9 ? 'Fly into the gold ring to start the race' : ''; // for whoever hasn't found it by then
     if (this.state === 'grid') return 'Be first through the gate';
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     const b = this.boss;
@@ -657,11 +655,11 @@ export class Sandhenge implements Land {
       storm stands across the course behind it, so nobody goes by it unawares. */
   private roam(dt: number, game: GameManager) {
     const g = this.gorge;
-    if ((this.since += dt) > 1.2 && this.since - dt <= 1.2) game.hud.toast('*Fly into the gold ring* to start the race');
+    this.since += dt;
     const from = this.was;
     this.was = g.s;
     if (from > START || g.s < START) return; // only over the line itself, and through the ring that stands on it
-    if (Math.hypot(g.a, g.b - 11) > RING) return void (this.missed || ((this.missed = true), game.hud.toast('*Fly through the gold ring* to start the race')));
+    if (Math.hypot(g.a, g.b - 11) > RING) return;
     this.state = 'grid';
     g.held = true;
     g.grip = 0;

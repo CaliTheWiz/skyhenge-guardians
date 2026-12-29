@@ -18,7 +18,7 @@ import type { Raider } from './raiders';
 import type { VFXPool } from './world';
 
 /** Where along the course one meets the ship: open ground, with room to come back before the next wall. The last ones are in the chase. */
-export const GUSTS: readonly number[] = [500, 1130, 3170, 8190, 9450, 10380];
+export const GUSTS: readonly number[] = [640, 1130, 3170, 8190, 9450, 10380];
 const LEAD = 4.4, // seconds from when it stands up until it is there
   SPEED = 72,
   HARD = 92, // how fast the ship is thrown, which is about half as many metres

@@ -202,7 +202,6 @@ export class Squall {
       near = this.near;
     if (!this.said && this.gap < 230) {
       this.said = true;
-      game.hud.toast('A sandstorm is coming up behind you. *Keep ahead of it*');
       this.audio.crumble();
     }
     if (Math.random() < dt * 90 * near * near) {
