@@ -9,7 +9,7 @@
    blade at the end of its tail, is added to the same mesh and moves with the skin under it. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, smooth } from './config';
-import { FUME, FUMES, brew } from './fumes';
+import { ACROSS, FUME, FUMES, brew } from './fumes';
 import { ECL, TIME } from './textures';
 
 type P3 = readonly [number, number, number];
@@ -1008,13 +1008,23 @@ export const HIDE = {
   uGaze: { value: new THREE.Vector3(0.5, 0, 0.3) },
   /** How far down the upper lid is, how far up the lower one is, and how far the upper one slants down to the front. */
   uLid: { value: new THREE.Vector3(0, 0, 0) },
+  /** How far the void has got into it from the collar at its neck, and from each of the others, front to back. */
+  uCurse: { value: [0, 0, 0, 0, 0] },
+  /** How fiercely the void burns at its edge, which is when it is losing ground. */
+  uSear: { value: 0 },
+  /** Who looks out of its eyes: 0 itself, 1 the void. */
+  uGone: { value: 0 },
 };
+/** Where the collar at its neck sits (`NAPE` in shackles.ts, which reads this file). */
+const CHOKE = 25.9;
 const VERT = /* glsl */ `
   attribute vec4 aSkin, aLay;
   attribute vec2 aLamp;
   uniform vec3 uLamp[7];
   uniform float uRise[5];
   uniform vec4 uHot;
+  uniform float uCurse[5];
+  varying float vCurse; // how much of it the void has here
   varying vec4 vSkin;
   varying vec3 vLampC;
   varying vec2 vAlong; // where along the body, and how hot it is there
@@ -1029,6 +1039,38 @@ const VERT_AT = /* glsl */ `
   vAlong.x = position.z;
   float zz = position.z;
   vAlong.y = zz > 6. ? mix(uHot.y, uHot.x, smoothstep(6., 28., zz)) : zz > -19. ? mix(uHot.z, uHot.y, smoothstep(-19., 6., zz)) : mix(uHot.w, uHot.z, smoothstep(-52., -19., zz));
+  {
+    // the void spreads from each collar along the body and down the legs, from the shoulders out along the wings, and round the eyes
+    float down = max(0., -position.y - 7.) * 1.1, wing = smoothstep(7., 10., abs(position.x)) * step(zz, 18.);
+    vCurse = uCurse[0] * (1. - max((zz - ${CHOKE}) / 15., (${CHOKE} - zz) / 26.)); // its face stays its own colour, or it has none
+    vCurse = max(vCurse, uCurse[1] * (1. - (abs(zz - 9.5) + down) / 26.));
+    vCurse = max(vCurse, uCurse[2] * (1. - (abs(zz + 14.6) + down) / 26.));
+    vCurse = max(vCurse, uCurse[3] * (1. - (abs(zz + 29.5) + down) / 24.));
+    vCurse = max(vCurse, uCurse[4] * (1. - abs(zz + 46.) / 42.));
+    vCurse = max(0., mix(vCurse, uCurse[2] * (1. - (abs(position.x) - 7.) / 46.), wing));
+    vCurse += uCurse[0] * .42 * smoothstep(3.4, .8, length((vec3(abs(position.x), position.yz) - vec3(${EYE[0]}, ${EYE[1]}, ${(HEAD_Z + EYE[2]).toFixed(2)})) * vec3(1., 1.3, .7)));
+  }
+`;
+/** The void in its hide, for both skins. It is the same dark and the same stars as in the shackles (`GL_VOID` in titan.ts), told with less work:
+    a full attack fills half of an upright phone with this. `inkOf` says how far inside a stain a point is, above 0, and `CURSED` colours it. */
+const GL_CURSE = /* glsl */ `
+  varying float vCurse;
+  uniform float uSear;
+  float inkOf(vec3 at, float along){
+    // lumps to spread by, and the net of threads that lies in the same picture for the fine black veins it sends ahead of itself
+    vec2 m = texture2D(uFume, (at.xz * .38 + at.y * vec2(.28, -.31)) * ${(1 / ACROSS).toFixed(5)}).rg;
+    return vCurse * .98 - m.r * .75 - fume(at.zy * .9 + at.x * vec2(.4, .7)) * .35 + along + .34 * m.g * smoothstep(.08, .4, vCurse);
+  }
+  vec3 voidIn(vec3 d, float t){
+    vec2 p = d.xy / (1.2 + abs(d.z)) * 3.;
+    vec2 m = texture2D(uFume, (p * 2.2 + vec2(t * .05, -t * .08)) * ${(1 / ACROSS).toFixed(5)}).rg;
+    vec3 c = vec3(.003, .003, .010) + mix(vec3(.012, .014, .10), vec3(.05, .02, .17), m.g) * smoothstep(.5, .9, m.r);
+    vec2 g = p * 11., f = fract(g) - .5;
+    g = mod(floor(g), 97.);
+    float h = fract(sin(dot(g, vec2(41.3, 289.1))) * 43758.5453);
+    f += (vec2(fract(h * 17.), fract(h * 91.)) - .5) * .7;
+    return c + vec3(1.5, 1.4, 2.1) * smoothstep(.13, .03, length(f)) * step(.6, h) * (.45 + .55 * sin(t * (1.5 + h * 3.) + h * 40.));
+  }
 `;
 const FRAG = /* glsl */ `
   varying vec4 vSkin;
@@ -1038,6 +1080,7 @@ const FRAG = /* glsl */ `
   uniform vec4 uFire;
   uniform float uScaleTime;
   uniform vec3 uGaze, uLid;
+  uniform float uGone;
   float skHash(vec2 p){ return fract(sin(dot(mod(p, 97.), vec2(41.3, 289.1))) * 43758.5453); }
   // One scale over the next, like tiles: each is a shield with a keel, rooted under the one in front of it.
   // Gives its height, how near the point is to its rim, how near to the shadow under the one in front, and which it is.
@@ -1072,6 +1115,9 @@ const FRAG_SCALES = /* glsl */ `
     skEye = .05 + 2.3 * smoothstep(1.05, .8, ring) * (.35 + .65 * smoothstep(.25, .9, ring));
     skEye *= smoothstep(.75, 1.25, length(at / vec2(mix(.05, .17, uGaze.z), .5)));
     float open = smoothstep(0., .16, 1.05 - uLid.x * 2.1 - uLid.z * e.x - e.y) * smoothstep(0., .16, e.y + 1.05 - uLid.y * 2.1);
+    // the void has no pupil: the whole of the eye burns, unsteadily
+    float burn = fume(e * 1.3 + vec2(0., -uScaleTime * 1.6));
+    skEye = mix(skEye, (.55 + 1.5 * burn) * smoothstep(1.25, .5, length(e * vec2(.8, 1.))), smoothstep(burn * .6, burn * .6 + .3, uGone * 1.1));
     skEye *= open;
     diffuseColor.rgb = mix(vec3(.035, .19, .24), vec3(.02, .02, .04), open);
   } else if (vSkin.z > .001) {
@@ -1107,9 +1153,36 @@ const FRAG_SCALES = /* glsl */ `
     skGold = smoothstep(.45, .9, thread(vRest.xy * 1.3 + vRest.z * vec2(.6, -.8))) * .7;
     skSheen = .2 * skFine;
   }
+  float ckInk = -1., ckDrain = 0.;
+  if (vCurse > .001 && vSkin.w < 5.) {
+    ckInk = inkOf(vRest, skGap * .16);
+    ckDrain = smoothstep(.0, .3, vCurse);
+    float grey = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+    diffuseColor.rgb = mix(diffuseColor.rgb, (grey * .62 + .03) * vec3(.80, .78, 1.), ckDrain * .85);
+    skGold *= 1. - .6 * ckDrain;
+  }
+`;
+/** Lays the void over whatever is there: black, with a thin violet edge that burns bright when it is driven back. */
+const CURSED = /* glsl */ `
+  float ckDark = 0.;
+  if (ckInk > -.25) {
+    float ink = ckDark = smoothstep(0., .05, ckInk), edge = smoothstep(.05 + .02 * uSear, 0., abs(ckInk - .01));
+    diffuseColor.rgb *= 1. - ink;
+    totalEmissiveRadiance *= 1. - ink;
+    roughnessFactor = mix(roughnessFactor, 1., ink);
+    metalnessFactor *= 1. - ink;
+    if (ink > 0.) {
+      // the cold light along its outline is all that gives a black thing a shape
+      vec3 to = normalize(vViewPosition);
+      float rim = pow(1. - clamp(abs(dot(to, normal)), 0., 1.), 2.8);
+      totalEmissiveRadiance += ink * (voidIn(inverseTransformDirection(-to, viewMatrix), uScaleTime) + vec3(.20, .16, .85) * rim * .8);
+    }
+    totalEmissiveRadiance += edge * mix(vec3(.24, .14, .95), vec3(.5, 1.5, 1.7), uSear) * (.75 + .25 * sin(uScaleTime * 2.1 + vCurse * 14.));
+  }
 `;
 const FRAG_LIT = /* glsl */ `
   #include <emissivemap_fragment>
+  ${CURSED}
   {
     // the thread of runes down each side: a line, and a mark on it every few scales
     float side = min(abs(vSkin.x - ${(ROUND * 0.285).toFixed(2)}), abs(vSkin.x - ${(ROUND * 0.715).toFixed(2)}));
@@ -1138,6 +1211,7 @@ const LIT_PARS = /* glsl */ `
 const LIT_GOLD = /* glsl */ `
   float dkDirt = clamp(vMade.x * 1.1 - .32, 0., .8) * .5;
   vec3 dkMetal = vec3(.89, .49, .122) * mix(vec3(1.), vColor.rgb, .35) * mix(vec3(1.), vec3(.55, .46, .37), dkDirt) * (.62 + .7 * dkFine);
+  dkMetal = mix(dkMetal, vec3(.20, .17, .24) * (.6 + .7 * dkFine), ckDrain * .8);
   diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.58, .45, .36), dkDirt), dkMetal, dkGold);
 `;
 const LIT_AFTER = /* glsl */ `
@@ -1147,10 +1221,13 @@ const LIT_AFTER = /* glsl */ `
   reflectedLight.directDiffuse *= dkSun;
   reflectedLight.directSpecular = min(reflectedLight.directSpecular * dkSun, vec3(1.8));
   // its gold keeps a light of its own where the sky's is gone, and under the clouds the rivers light all of it from beneath
-  vec3 dkLight = vec3(.525, .735, .525) * dkGold * dkOpen * (.34 + .66 * max(uWebEcl, smoothstep(-34., -50., vOut.z) * .6)) * (.42 + .58 * smoothstep(-.6, .9, dkUp + .35 * vOut.x));
+  vec3 dkLight = vec3(.525, .735, .525) * dkGold * (1. - .8 * ckDrain) * dkOpen * (.34 + .66 * max(uWebEcl, smoothstep(-34., -50., vOut.z) * .6)) * (.42 + .58 * smoothstep(-.6, .9, dkUp + .35 * vOut.x));
   dkLight += vec3(2.6, .62, .12) * smoothstep(${(CFG.seaY + 4).toFixed(1)}, ${(CFG.seaY - 24).toFixed(1)}, vOut.z) * (.5 - .5 * dkUp) * (.14 + .92 * (1. - smoothstep(${CFG.lavaY.toFixed(1)}, -62., vOut.z))) * dkOpen;
   reflectedLight.indirectDiffuse += dkLight * BRDF_Lambert(material.diffuseContribution);
   reflectedLight.indirectSpecular += dkLight * RECIPROCAL_PI * material.specularColorBlended * (.35 + .65 * material.roughness);
+  // nothing shines on a hole
+  reflectedLight.indirectSpecular *= 1. - ckDark;
+  reflectedLight.directSpecular *= 1. - ckDark;
 `;
 const lit = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   Object.assign(sh.uniforms, HIDE, { uScaleTime: TIME, uWebEcl: ECL, uFume: FUME });
@@ -1169,7 +1246,7 @@ const lit = (sh: THREE.WebGLProgramParametersWithUniforms) => {
 };
 const skinned = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   lit(sh);
-  sh.fragmentShader = FUMES + FRAG + sh.fragmentShader
+  sh.fragmentShader = FUMES + GL_CURSE + FRAG + sh.fragmentShader
     .replace('#include <color_fragment>', `${FRAG_SCALES}\n  float dkGold = max(vMade.y, skGold), dkFine = skFine, dkSheen = skSheen;\n${LIT_GOLD}`)
     .replace('#include <normal_fragment_maps>', `
       if (skShow > .01) normal = perturbNormalArb(-vViewPosition, normal, clamp(vec2(dFdx(skH), dFdy(skH)), -.5, .5) * skShow * .62, faceDirection);`)
@@ -1187,7 +1264,7 @@ const PERTURB = /* glsl */ `
 /** The webs: thin enough for the light behind them to come through, with veins that carry its own. */
 const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   lit(sh);
-  sh.fragmentShader = FUMES + `varying vec4 vSkin; varying vec3 vLampC; varying vec2 vAlong; uniform float uWake, uScaleTime;\n` + sh.fragmentShader
+  sh.fragmentShader = FUMES + `varying vec4 vSkin; varying vec3 vLampC; varying vec2 vAlong; varying vec3 vRest; uniform float uWake, uScaleTime;\n` + GL_CURSE + sh.fragmentShader
     .replace('#include <color_fragment>', /* glsl */ `
       #include <color_fragment>
       float wbV = vSkin.y, wbU = vSkin.x;
@@ -1207,6 +1284,13 @@ const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       web *= .74 + .5 * dkFine;
       web = mix(web, mix(vec3(.75, .5, .3), vec3(.9, .8, .5), wbV), net * .32);
       float dkSheen = .22 * dkFine;
+      float ckInk = -1., ckDrain = 0.;
+      if (vCurse > .001) {
+        // it runs out along the veins first
+        ckInk = inkOf(vRest, vein * .2 - .1);
+        ckDrain = smoothstep(0., .25, vCurse);
+        web = mix(web, (dot(web, vec3(.3, .55, .15)) * .55 + .02) * vec3(.80, .72, 1.05), ckDrain * .9);
+      }
       diffuseColor.rgb *= web;
       float dkGold = 0.;
       ${LIT_GOLD}`)
@@ -1214,7 +1298,8 @@ const webbed = (sh: THREE.WebGLProgramParametersWithUniforms) => {
       #include <emissivemap_fragment>
       // light from behind it, most where it is thin
       float thin = smoothstep(.1, 1., wbV) * .6 + .25;
-      totalEmissiveRadiance += web * thin * (.34 - .12 * fold) * (faceDirection < 0. ? 1.25 : .8);
+      ${CURSED}
+      totalEmissiveRadiance += web * thin * (1. - ckDark) * (.34 - .12 * fold) * (faceDirection < 0. ? 1.25 : .8);
       totalEmissiveRadiance += vec3(.35, 1.9, 1.7) * vein * uWake * (.55 + .45 * sin(uScaleTime * 1.9 - wbV * 6.));
       totalEmissiveRadiance += vec3(5., 1.3, .15) * vAlong.y * vAlong.y * (.12 + vein * .5);`);
 };
