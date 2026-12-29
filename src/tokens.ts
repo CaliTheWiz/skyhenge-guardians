@@ -319,7 +319,7 @@ const cloud = (): Token => {
       r = 4.6 - far * 0.2 + q() * 0.9;
     b.add(new THREE.IcosahedronGeometry(1, 4), M(Math.cos(a) * far * 1.25, (q() - 0.4) * 1.5, Math.sin(a) * far * 0.8, 0, q() * 3, 0, r * 1.15, r * 0.62, r), 0xffffff, { jitter: 0 });
   }
-  const m = new THREE.MeshStandardMaterial({ color: 0x7d849c, roughness: 1, envMapIntensity: 0.5 });
+  const m = new THREE.MeshStandardMaterial({ color: 0x57545c, roughness: 1, envMapIntensity: 0.5 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uTime: TIME, uFlash: FLASH });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float aLife; uniform float uTime; varying float vLife; varying vec3 vIn, vOut;\n${GL_NOISE}`).replace(
@@ -343,7 +343,7 @@ const cloud = (): Token => {
       .replace(
         '#include <emissivemap_fragment>',
         `float heart = exp(-dot(vIn.xz - vec2(3. * sin(uTime * 1.3), 2.), vIn.xz - vec2(3. * sin(uTime * 1.3), 2.)) * .03);
-        totalEmissiveRadiance += vec3(.02, .025, .045) + vec3(.55, .85, 1.7) * uFlash * vLife * heart * smoothstep(.25, .75, lump) * 1.6;`,
+        totalEmissiveRadiance += vec3(.018, .016, .02) + vec3(1.9, 1.35, .42) * uFlash * vLife * heart * smoothstep(.25, .75, lump) * 1.6;`,
       );
   };
   m.customProgramCacheKey = () => 'storm-cloud';
@@ -386,6 +386,38 @@ export const bolt = () => {
   return b.build();
 };
 
+/** Stone that grows toward its own likeness: one spire stands, and the same one hangs over it, point to point, with a spark held between. Dead, the
+    upper one has come down on the lower. */
+const twins = (): Token => {
+  const b = new GeoBatch(seeded(5355)),
+    q = seeded(5356);
+  b.crisp = 25;
+  for (let i = 0; i < 4; i++) {
+    const r = i ? 0.42 + q() * 0.2 : 0.95,
+      h = i ? 1.6 + q() * 1.5 : 5.2,
+      a = i * 2.2,
+      [x, z] = i ? [Math.cos(a) * 1.05, Math.sin(a) * 1.05] : [0, 0];
+    // the lower and, turned over at the same place, the upper
+    b.add(cyl(0.05, r, h, 5), M(x, h / 2 - 0.4, z, 0, a), i ? 0x3a2838 : 0x2c1d2c, { jitter: 0.06 });
+    b.add(cyl(r, 0.05, h, 5), M(x, 10.6 - h / 2, z, 0, a), i ? 0x3a2838 : 0x2c1d2c, { jitter: 0.06 });
+  }
+  const spark = new GeoBatch(seeded(5357));
+  spark.add(new THREE.OctahedronGeometry(0.34), M(0, 5.1, 0, 0, 0, 0, 0.7, 1.5, 0.7), 0xe07aff);
+  return {
+    parts: [
+      [b.build(), living(plain({ roughness: 0.4, emissive: 0x2c0a38, emissiveIntensity: 0.55 }), 'twin', 'if (position.y > 5.1) transformed.y += life * (.35 + .3 * sin(t * .7)) - (1. - life) * 1.1;')],
+      [spark.build(), living(plain({ emissive: 0xc62fff, emissiveIntensity: 3.2 }), 'spark', 'transformed = (position - vec3(0., 5.1, 0.)) * life * (1. + .25 * sin(t * 2.3)) + vec3(0., 5.1 + .16 * sin(t * .7), 0.);')],
+    ],
+    places: [
+      [6, 9.6, 15.6, 1, 0.4],
+      [6, 14.6, -12.4, 0.8, 2.1],
+      [6, 18.4, 11.4, 0.62, 3.3],
+      [6, -10.6, -16, 1.05, 1.2],
+      [6, -15.4, 11.6, 0.8, 5],
+    ],
+    shadow: true,
+  };
+};
 /** Slabs that the last world has lifted out of the ground. They hang tipped toward the ring, and dead they lie flat. */
 const slabs = (): Token => {
   const b = new GeoBatch(seeded(5350)),
@@ -393,14 +425,14 @@ const slabs = (): Token => {
   b.crisp = 25;
   for (let i = 0; i < 3; i++) {
     const g = cyl(1.5 - i * 0.42, 1.25 - i * 0.4, 0.42, 6);
-    b.add(g, M(i ? (i - 1.5) * 2.2 : 0, i * 0.62, i ? 0.9 : 0, 0, q() * 3, 0, 1, 1, 0.72), [0x8d8188, 0xa39499, 0xb8a8aa][i], { rough: 0.28, jitter: 0.1 });
+    b.add(g, M(i ? (i - 1.5) * 2.2 : 0, i * 0.62, i ? 0.9 : 0, 0, q() * 3, 0, 1, 1, 0.72), [0x9a7f8c, 0xb394a2, 0xcbabb6][i], { rough: 0.28, jitter: 0.1 });
   }
   return {
     parts: [
       [
         b.build(),
         living(
-          plain({ emissive: 0x24161f, emissiveIntensity: 0.8 }),
+          plain({ emissive: 0x300f36, emissiveIntensity: 0.8 }),
           'slab',
           `float tip = (.75 + .1 * sin(t * .5)) * life, c = cos(tip), s = sin(tip);
           transformed.y *= mix(.55, 1., life);
@@ -410,17 +442,17 @@ const slabs = (): Token => {
       ],
     ],
     places: [
-      [6, 11.5, 13.6, 1.2, 0],
-      [6, 16.8, 8.8, 0.8, 0],
-      [6, 13.5, -13, 1.35, 0],
+      [6, 13.8, 7.4, 1, 0],
+      [6, 19, 4.6, 0.7, 0],
+      [6, 12.4, -8, 1.1, 0],
       [6, 18.6, -6.8, 0.7, 0],
-      [6, -13, 12.6, 1.25, 0],
+      [6, -12, 7, 1.1, 0],
       [6, -17, -8, 0.95, 0],
-      [6, -10.4, -15.6, 1.1, 0],
+      [6, -11.6, -8.8, 1, 0],
     ],
     shadow: true,
     faces: true,
   };
 };
 
-export const tokens = (): readonly Token[] => [palm(), rocks(), shards(), spikes(), icicles(), roots(), arches(), flowers(), cloud(), rods(), slabs()];
+export const tokens = (): readonly Token[] => [palm(), rocks(), shards(), spikes(), icicles(), roots(), arches(), flowers(), cloud(), rods(), twins(), slabs()];

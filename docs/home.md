@@ -135,8 +135,10 @@
 - **It has depth.** Each view also keeps how far off things are, so near stones stay with the ring as you fly past and the sky behind follows you.
 - **It clears as you come close**, from the middle out. From far away it is a soft patch of that world's colour, which is what tells the portals apart
   from where you come in, so no two may have the same colour. The `home` test checks that.
-- **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal's run inward, because it
-  leads into the void, and so do its motes.
+- **Rings run out from the middle** through the picture, and from wherever a shut one is touched. The last portal has level waves instead, up and down
+  from its middle line, because what is behind it is one land hung over another. It is another dimension and no part of space: no stars, no sun and
+  no black hole, which are Starhenge's. In the same way pale blue is the ice's alone, and the storm is black cloud and pale yellow fire. The ring, the
+  view and the island of a world share these colours, so change them together.
 - **An open portal and a sealed one are told apart by looking, from right across the sky, and nothing on screen says it.** A sealed one is the void's:
   the void turning in the hole where the view should be, soaked into the stone and smoking off it, crystals grown out past the edge so that its very
   outline is broken, its runes gone out. Four cuffs are clamped over the stone, chained to a lock in the middle. They are the irons the Sky Dragon wears, from the same
@@ -161,7 +163,8 @@
   world can be seen from outside. `src/seep.ts` has the ground, `src/overgrowth.ts` what stands on it and blows over it, and `src/tokens.ts` the shapes.
 - **All six rings have it.** Sandhenge has sand, palms and a pool; Starhenge a dark ground full of stars, with orbits drawn on it and rock and ice afloat;
   Icehenge snow, ice, spikes and icicles; Wildhenge moss, great roots, vines and flowers bigger than a ship; Stormhenge scorched wet stone, rods, and a cloud
-  that strikes them; the last one bare pale ground with a spiral worn into it and broken slabs that hang in the air. A world that is not designed yet gets only
+  that strikes them; the last one pale stone come apart in plates
+  with the void's light between them, spires that hang point to point over their own likeness, and rain that falls up. A world that is not designed yet gets only
   its weather and its ground, no creature and nothing that tells a story, so that nothing here has to be taken back when it is.
 - **It takes half of the island at the most.** It is strongest at the stones and thins out into parched grass. The isles have to stay one family, and what is
   strange about one only shows against what is not. The `home` test measures it.

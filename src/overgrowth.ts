@@ -38,7 +38,7 @@ const WEATHER: Record<number, { many: number; from: () => [out: number, side: nu
     from: () => [rand(-24, 24), rand(-18, 18), rand(0.2, 1.5)],
     blow: (fx, x, y, z) => {
       const gold = Math.random() < 0.3;
-      fx.spark(x, y, z, rand(-0.5, 0.5), rand(0.8, 2.4), rand(-0.5, 0.5), rand(2, 3.6), rand(0.07, 0.16), gold ? 2.2 : 1.2, 1.5, gold ? 0.7 : 2.8, -0.1, 0.1);
+      fx.spark(x, y, z, rand(-0.5, 0.5), rand(0.8, 2.4), rand(-0.5, 0.5), rand(2, 3.6), rand(0.07, 0.16), gold ? 2.2 : 0.8, 1.5, gold ? 0.7 : 2.8, -0.1, 0.1);
     },
   },
   [FROST]: {
@@ -56,16 +56,13 @@ const WEATHER: Record<number, { many: number; from: () => [out: number, side: nu
   [STORM]: {
     many: 90,
     from: () => [rand(-14, 9), rand(-11, 11), rand(23, 27)],
-    blow: (fx, x, y, z) => fx.spark(x, y, z, 2, rand(-42, -34), 1, rand(0.62, 0.72), rand(0.045, 0.07), 0.55, 0.75, 1.1, 0, 0),
+    blow: (fx, x, y, z) => fx.spark(x, y, z, 2, rand(-42, -34), 1, rand(0.62, 0.72), rand(0.045, 0.07), 0.9, 0.85, 0.8, 0, 0),
   },
-  // dust that is drawn in
+  // rain that falls up
   [BARE]: {
-    many: 20,
-    from: () => [(Math.random() < 0.6 ? 1 : -1) * rand(13, 21), rand(-11, 11), rand(0.3, 1.4)],
-    blow: (fx, x, y, z, nx, nz) => {
-      const v = -rand(5, 9);
-      fx.spark(x, y, z, nx * v, rand(1, 2.6), nz * v, rand(1.6, 2.4), rand(0.06, 0.13), 1.7, 1.2, 1.35, -0.6, -0.3);
-    },
+    many: 30,
+    from: () => [(Math.random() < 0.6 ? 1 : -1) * rand(1.5, 19), rand(-15, 15), rand(0.1, 0.6)],
+    blow: (fx, x, y, z) => fx.spark(x, y, z, 0, rand(5, 13), 0, rand(1.4, 2.2), rand(0.06, 0.12), 1.8, 0.5, 2.1, -0.9, 0),
   },
 };
 /** Where the void's crystals have come up, as parts of the way out to the front and to the side, and how big. The big ones are at the feet of the ring
@@ -245,7 +242,7 @@ export class Overgrowth {
     FLASH.value = light;
     this.bolts.forEach((b, i) => {
       b.visible = i === this.rod && light > 0.22;
-      b.tint.setRGB(2.2 * light, 3.6 * light, 6 * light);
+      b.tint.setRGB(6 * light, 4.6 * light, 1.5 * light);
     });
   }
 }

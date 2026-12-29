@@ -44,11 +44,11 @@ export const SEEPS: readonly Seep[] = [
 const LOOK: Record<number, { fringe: Three; leaves: number; bare: number; shine: Three }> = {
   0: { fringe: [1, 1, 1], leaves: 0, bare: 0, shine: [0, 0, 0] },
   [SAND]: { fringe: [1.75, 1.25, 0.52], leaves: 0, bare: 1, shine: [1, 0.66, 0.3] },
-  [STARS]: { fringe: [0.42, 0.5, 1.15], leaves: 0.55, bare: 1, shine: [0.9, 0.8, 1.6] },
+  [STARS]: { fringe: [0.34, 0.5, 1.15], leaves: 0.55, bare: 1, shine: [0.5, 0.75, 1.7] },
   [FROST]: { fringe: [3, 3.4, 4], leaves: 0.7, bare: 1, shine: [0.35, 0.62, 0.9] },
   [MOSS]: { fringe: [0.62, 1.5, 0.3], leaves: 0.35, bare: 0.45, shine: [0.8, 1.5, 0.5] },
-  [STORM]: { fringe: [0.5, 0.55, 0.62], leaves: 0.6, bare: 1, shine: [0.7, 1.2, 1.9] },
-  [BARE]: { fringe: [1.3, 1.12, 1.15], leaves: 0.8, bare: 1, shine: [0.8, 0.5, 0.9] },
+  [STORM]: { fringe: [0.42, 0.4, 0.4], leaves: 0.6, bare: 1, shine: [0.55, 0.52, 0.46] },
+  [BARE]: { fringe: [1.25, 0.95, 1.1], leaves: 0.8, bare: 1, shine: [1.2, 0.35, 1.4] },
 };
 type Three = readonly [number, number, number];
 /** How much of the grass there is gone, 0 to 1. */
@@ -183,8 +183,8 @@ const PAINT = /* glsl */ `
       } else if (kind == 2) {
         // the night sky lies on the ground, with the ways of the planets let into it in gold, round the ring
         float veil = patNoise(sw * .16 + vec2(t * .02, 3.)) * .6 + patNoise(sw * .41 - t * .015) * .4, far = length(sd);
-        soil = mix(vec3(.012, .014, .05), vec3(.035, .04, .13), broad);
-        glow = vec3(.16, .05, .34) * smoothstep(.45, .8, veil) + vec3(.02, .16, .26) * smoothstep(.5, .85, patNoise(sw * .23 + 19.));
+        soil = mix(vec3(.006, .012, .05), vec3(.016, .038, .15), broad);
+        glow = vec3(.02, .07, .40) * smoothstep(.45, .8, veil) + vec3(.02, .16, .26) * smoothstep(.5, .85, patNoise(sw * .23 + 19.));
         for (int i = 0; i < 2; i++) {
           float size = i == 0 ? 1.1 : .42;
           vec2 cell = floor(sw * size + 7.), at = fract(sw * size + 7.) - .5;
@@ -221,22 +221,28 @@ const PAINT = /* glsl */ `
       } else if (kind == 5) {
         // rock that lightning has run through, in the rain
         float rock = patNoise(sw * .8 + bendy(sw)), wet = smoothstep(.44, .62, patNoise(sw * .26 + 60.) * .8 + patNoise(sw * .9 + 9.) * .2), rift = abs(patNoise(sw * .62 + bendy(sw) * 1.4) - .5);
-        soil = mix(vec3(.028, .030, .038), vec3(.115, .12, .14), rock * .7 + small * .3) * (1. - .7 * smoothstep(.05, .0, rift));
+        soil = mix(vec3(.020, .019, .020), vec3(.115, .108, .105), rock * .7 + small * .3) * (1. - .7 * smoothstep(.05, .0, rift));
         vec2 cell = floor(sw * 1.1), at = fract(sw * 1.1) - .5;
         float age = fract(t * 1.4 + patHash(cell)), drop = smoothstep(.05, .0, abs(length(at) - age * .45)) * (1. - age) * near;
-        soil = mix(soil, vec3(.045, .065, .12) + vec3(.55, .62, .75) * drop + vec3(.26, .27, .38) * smoothstep(.35, .9, patNoise(sw * .7 + vec2(t * .25, bend))), wet);
+        soil = mix(soil, vec3(.030, .029, .034) + vec3(.62, .58, .52) * drop + vec3(.21, .19, .17) * smoothstep(.35, .9, patNoise(sw * .7 + vec2(t * .25, bend))), wet);
         lean = (vec3(patNoise(sw * .8 + bendy(sw) + vec2(.3, 0.)), 0., patNoise(sw * .8 + bendy(sw) + vec2(0., .3))) - vec3(1., 0., 1.) * rock) * 1.8 * (1. - wet) * near;
         // it has left forked burns out from the ring, which light up with every flash
         float way = atan(sd.y, sd.x) * 14. / 6.28318 + 1.5 * patNoise(sw * .5) + .8 * patNoise(sw * 1.3), fork = abs(fract(way) - .5);
         fork = smoothstep(.035, .0, fork) * smoothstep(1., .55, sq) + .8 * smoothstep(.02, .0, abs(patNoise(sw * .7 + 23.) - .5)) * smoothstep(.95, .5, sq);
-        glow = vec3(.30, .75, 1.7) * fork * (.22 + .12 * sin(t * 9. + sq * 20.) + 1.8 * uFlash) + vec3(.10, .15, .24) * uFlash * (.5 + wet);
+        glow = vec3(2.1, 1.35, .22) * fork * (.42 + .16 * sin(t * 9. + sq * 20.) + 1.8 * uFlash) + vec3(.24, .19, .08) * uFlash * (.5 + wet);
       } else if (kind == 6) {
-        // scoured down to pale stone, and all of it drawn in to the ring
-        float far = length(sd), turn = atan(sd.y, sd.x) * 9. / 6.28318 + 2.6 * log(far + 2.) + .35 * patNoise(sw * .4), groove = abs(fract(turn) - .5) * 2.; // 0 in it
-        soil = mix(vec3(.52, .46, .47), vec3(1.02, .92, .88), broad * .5 + small * .3 + .2 * groove) * (.10 + .90 * smoothstep(.04, .30, groove));
-        float run2 = smoothstep(.80, 1., patNoise(vec2(floor(turn) * 7.3, far * .30 + t * 1.5)));
-        glow = vec3(1.7, 1., 1.05) * smoothstep(.16, .0, groove) * (.10 + run2 * 1.6) * mids;
-        lean = vec3(sd.x, 0., sd.y) / (far + .1) * smoothstep(.3, .1, groove) * .5 * near;
+        // pale stone that has come apart in plates, with the void's own light standing between them. They rock, each by itself
+        vec2 cell = sw * .27 + (patNoise(sw * .5) - .5) * .5, own2 = vec2(0.), toward = vec2(0.);
+        float d1 = 9., d2 = 9.;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 c = floor(cell) + vec2(float(x), float(y)), d = c + .12 + .76 * vec2(patHash(c + 3.), patHash(c + 17.)) - cell;
+          float q = dot(d, d);
+          if (q < d1) { d2 = d1; d1 = q; own2 = c; toward = d; } else d2 = min(d2, q);
+        }
+        float id = patHash(own2 + 41.), gap = sqrt(d2) - sqrt(d1), wide = .05 + .13 * smoothstep(1.05, .3, sq) * (.75 + .25 * sin(t * .5 + id * 6.3)), plate = smoothstep(wide, wide + .035, gap);
+        soil = mix(vec3(.46, .36, .41), vec3(.94, .82, .92), id * .55 + broad * .3 + small * .2) * (.72 + .28 * smoothstep(wide, wide + .22, gap)) * plate;
+        glow = (vec3(1.4, .14, 1.5) * smoothstep(wide, .0, gap) + vec3(.16, .01, .20)) * (1. - plate) * (.75 + .25 * sin(t * 1.1 + sq * 6.));
+        lean = vec3(cos(id * 40. + t * .4), 0., sin(id * 40. + t * .4)) * .22 * plate;
       }
 
       // the void's: ash, with no colour left in it
