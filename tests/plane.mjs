@@ -1,7 +1,7 @@
 /* The Plane controls: the left stick turns the ship, a lever sets its speed, and the right thumb shoots, looks, swipes to dodge
    and holds a bomb to lock on. Real touches first, then keys and a controller. Classic has to stay exactly as it was: `flight`,
    `touch` and `pad` check that. */
-import { check, controller, fingers, openGame, run, shot } from './lib.mjs';
+import { check, controller, fingers, openGame, reopen, run, shot } from './lib.mjs';
 
 const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' },
   /** The enemies stay asleep, so a stray shot can't spoil a measurement. */
@@ -40,7 +40,7 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 3 && !(await page.evaluate(() => game.helm.flick.t > 0)); i++) {
         if (i) await touch('touchEnd', held);
         await touch('touchStart', [...held, [2, x, y]]);
-        await touch('touchMove', [...held, [2, x + dx, y + dy]]);
+        await touch('touchMove', [...held, [2, x + dx, y + dy]], 40);
       }
     };
     await calm(page);
@@ -254,8 +254,7 @@ export default async ({ browser, url }) => {
     await page.tap('#tControls [data-k="classic"]');
     await page.tap('#tControls [data-k="plane"]');
     check((await now()) === 'plane,plane,plane+plane+plane,Plane', `Plane can be tapped in the settings, and is kept (${await now()})`);
-    await page.reload();
-    await page.waitForFunction(() => window.game);
+    await reopen(page);
     check((await now()) === 'plane,plane,plane+plane+plane,Plane', 'it is still on after closing the game');
     await page.evaluate(() => { game.start(); for (let i = 0; i < 30; i++) game.tick(1 / 60); game.pause(); });
     await page.tap('#pause [data-k="classic"]');

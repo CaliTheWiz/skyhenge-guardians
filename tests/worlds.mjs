@@ -1,6 +1,6 @@
 /* Going from world to world: through Sandhenge's portal at home and back out of it, what beating the scorpion wins and keeps, that a save from
    when Skyhenge was the only world loses nothing, and that the desert waits to be loaded. */
-import { check, openGame, run, shot } from './lib.mjs';
+import { check, openGame, reopen, run, shot } from './lib.mjs';
 
 const ALL = 'interceptor,vanguard,phantom,orrery,dragonfly,needle',
   say = (page, id) => page.evaluate(id => document.getElementById(id).textContent, id),
@@ -135,8 +135,7 @@ export default async ({ browser, url }) => {
         const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${was}')` });
         check((await ships(page)) === has, `${name} still has the same: ${await ships(page)}`);
         await page.evaluate(() => game.progress.beat('skyhenge', 150));
-        await page.reload();
-        await page.waitForFunction(() => window.game && document.body.classList.contains('ready'));
+        await reopen(page);
         const save = await kept(page);
         check((await ships(page)) === has && save.times.skyhenge === 150, `and after the next win and a restart: ${await ships(page)} ${JSON.stringify(save)}`);
         check(!errors.length, 'no errors ' + errors);

@@ -1,7 +1,7 @@
 /* The graphics setting, and the skipping of whatever is out of sight.
    The second half draws the same moment twice, once as a player gets it and once with nothing skipped. Any difference is a hole in
    the world. */
-import { check, openGame, run } from './lib.mjs';
+import { check, openGame, reopen, run } from './lib.mjs';
 
 const now = page =>
     page.evaluate(() => ({
@@ -56,8 +56,7 @@ export default async ({ browser, url }) => {
   await page.evaluate(() => game.resume());
   await slow(page, 60, 400);
   check((await now(page)).wide === wide.high, 'a setting the player chose is left alone, however slow it gets');
-  await page.reload();
-  await page.waitForFunction(() => window.game);
+  await reopen(page);
   s = await now(page);
   check(s.on === 'high' && s.wide === wide.high && s.ticked === 'high,high', 'it is still on after closing the game');
   await page.evaluate(() => game.menu.open('settings'));

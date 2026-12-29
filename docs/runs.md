@@ -1,0 +1,101 @@
+# Runs and saves
+
+## Shape of a run
+
+- **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
+  canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
+  the last crystal or boss (see [Saves](#saves)).
+- **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [The volcano](skyhenge.md#the-volcano)).
+- **The clock pushes you along, it isn't meant to beat you.**
+- **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
+  stop before they shoot, and shots lead their targets.
+- **No archways in a run.** They confused people. Their bonus moved into the speed rings.
+- **Rings need a clear path** in and out. Early ones were blocked by rock.
+- **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Dragon came up against the shore,
+  or through whatever stood near it. Dry ground is left only under the three shelves, whose caverns are built to it, on two islets
+  that carry something (`ISLETS` in `src/layout.ts`), on the roosts (`ROOSTS`, see [Bosses](bosses.md#bosses)) and along the foot of the walls.
+  Ten slender stacks stand in it for cover, never within 60 m of each other. Don't fill it up again: the open view is the point.
+- What lies more than 3 m under the lava is not drawn.
+- **Lava is mostly dark crust.** With this much of it, the old bright lava washed the whole screen orange and hid the ships.
+- **Three height tiers.** The first map was built for ground level and felt wrong once ships could really fly.
+
+## The way out
+
+A save's first run starts asleep in a vault under the volcano and comes out through lava tunnels (`src/cave.ts`). It is the
+tutorial: it teaches flying, shooting and what the things in the canyon are, before anything shoots back. A player who does as they are
+told is out in about a minute and a half.
+
+- **It stands by itself as the start of the game.** The first lesson comes up as soon as the picture has faded in. The mouth opens on the
+  Dragon in its chains, and the line there says only what to do next.
+- **No pictures on the way.** Line drawings of the Dragon and the Titan once hung in the arches. They looked like signs beside the
+  carved stone and the real bosses, and filled the screen just as a player was learning to steer.
+- **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
+  on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
+  hands. What bars the way: the vault for flying and looking round, a crystal, a fall of rock and a great crystal for theirs, and two
+  stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
+- **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
+  until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
+  doing what the line says would teach that boost is a mistake.
+- **A gentle pace while there is something to learn.** `PlayerSkiff.ease` holds every ship to about 25 m/s, boost and bombs do nothing
+  until their lesson and their buttons are unlit. After the last one the ship is itself again, just as the roof comes down.
+- **By using it.** A ring to fly through, a crystal to shoot, a fall of rock with green jars at its foot, a shell with a bomb charge
+  in it, a crystal only a bomb breaks, a vent up a chimney, and last a door for boost and a collapse to outrun with it. They are the
+  same jars, shell, charge, rings and vent as in the canyon, made by the same code, so what is learnt here is true there.
+- **One short line for each**, at the place it is needed, worded for thumbs, a controller or keys. Two are longer: the rings' says what
+  a ring gives, and the crystal's says that you can aim while you fire, which is easy to miss on a phone. The crystal's stays
+  up for five seconds even when the crystal is gone in one, or nobody could read it.
+- **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
+  never drops under 42% inside. Everything a lesson needs stays within reach until it is done, the chimney's air carries every ship
+  up, and a player who flies for 14 seconds without getting any further has the view brought round to what is next.
+- **It waits for the player until the end.** The roof only shuts the way back behind each lesson. After the last lesson it really follows.
+- **The crosshair settles only on what it makes sense to shoot.** The rock never takes it, nor the great crystal before its own line,
+  or it would pull shots off the jars and the shell. Those two draw fire a little here (`meant`), so a first try with a thumb works.
+- **A wall is never a stop.** Speed into the rock becomes speed along it, and the view is eased toward the way on only while the
+  hull is on the rock. That is what lets someone who only holds the stick forward get through; it is not a ship that flies itself.
+- **One line is everything.** The drawn rock, what the ship slides along, what stops a shot and where the lens may go all come from
+  `LINE`. The drawn rock is rough only outward from it, so nothing you can see is closer than what you can hit. Everything else is
+  placed in metres along it, so after changing a stretch move what comes later by as much.
+- **It lies outside the canyon**, south of the wall, and `world.cave` is empty while the map is laid out. Its mouth is cut into the wall
+  from the same triangles, without drawing a random number more or less, so nothing else on the map moved. Its jars, shell and
+  charge (`deep`) come last in their lists for the same reason, and are there only while someone is in the tunnel.
+- **It can be left at any time, the first time as well** (`skipTunnel`): a button at the top, Enter, View on a controller, or the pause
+  screen, which is the way for a mouse the game is holding. For the save it is then as if it had been flown to the end.
+- **A save flies it once, on its first run** (`knowsTunnel` in `src/saves.ts`). Every later run on that save starts where the tunnel comes out. It counts once the ship is out at the
+  far end. Nothing is saved while in it, so leaving half way means starting it again. A level that is won never starts with it, not
+  even in a save from before there was a tutorial.
+- **It can be played again on purpose** (`drill` in `src/main.ts`), from its obelisk at home or from the settings. That is the tutorial alone: a
+  few seconds after the canyon opens, the screen goes dark and you are back where you started it. It is practice, so it keeps nothing: no
+  runes, no checkpoint, and it doesn't stand in for a save's first run.
+- The world outside isn't drawn until 330 m from the mouth, and the sun is off, so the tunnel costs less to draw than the canyon.
+- In tests runs begin in the canyon unless `tunnel` is set in `openGame`.
+
+## Saves
+
+`src/saves.ts` keeps them, and the part of `src/main.ts` under `saves` uses them.
+
+- **The game saves by itself**, at every crystal, before each boss and after the Sky Dragon. Nobody has to remember to, and a phone
+  that closes the game loses nothing but the flight since the last crystal. "Save and quit" is the same thing said out loud: the button
+  is the old Main menu button, renamed once there is a place to come back to, and the line above it names that place.
+- **You come back to a place, not to a moment.** A run picked up starts where that stage starts, with a full hull and the broken
+  crystals gone. Saving every enemy and shot would be far more to keep right, and could trap a player in a moment they can't survive.
+- **The clock is what it was, or a fair share for what is left to do, whichever is more** (`start` in `src/main.ts`). Without the
+  second part, a run saved with seconds to go could never be finished.
+- **A run goes on in the ship it was flown in.** With another ship picked, the button starts a new run and says so, and the line over
+  it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
+  instead, and a run starts at its portal or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
+- A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
+- **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time, and its own
+  first time through the tunnel.
+  The leaderboard, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
+- **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
+  had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
+- **A save can have a name** (`nameOf`, `keepName`), up to 12 letters, and goes by its number until then. Only what the game's own lettering
+  can write is kept: an accent goes, its letter stays. The pencil on the ship page changes it. A new game's name waits for Start, like
+  everything else about a save that may still be somebody's.
+- **A save goes only after asking**, with the answer that keeps it selected: by deleting it on the Load game page, or by a new game
+  replacing it once all three are in use, and then not until Start is pressed. Deleting (`dropSave`) leaves what belongs to the
+  device alone. Anything new that is kept per save has to be cleared there and in `beginSave`.
+- Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
+  wrong ones broken.
+- What a save has won is under `levels` (see [Winning ships, skins and a home](home.md#winning-ships-skins-and-a-home)).
+- New things to keep: per save through `keyOf`, for the device under a plain `skyhenge-` name.
