@@ -29,9 +29,9 @@ export const TOUCH = {
   curve: 1.35, // above 1 softens small movements
   drift: 0.5, // how hard you must strafe while boosting before it becomes a drift
   turn: 2.7, // radians a second the view swings sideways with the aiming stick right over
-  rise: 1.7, // the same up and down
+  rise: 2.4, // the same up and down: nearly as quick, or a slanted push would come out flat and a loop would drag
   aimCurve: 1.6, // softer in the middle than the movement stick, for lining up shots
-  hold: 0.6, // turning softens to this share while something is in your sights
+  hold: 0.6, // turning softens to this share while something is in your sights, unless the stick is pushed most of the way
   cone: 0.16, // how far off the crosshair a target can be and still be picked up, in radians
   assist: 1.1, // radians a second the view drifts onto a target while firing, fading out as the stick is pushed
   tap: 0.2, // seconds: a shorter press on BOOST is a roll
@@ -210,13 +210,13 @@ export const LOOK = {
   start: -0.03,
 };
 
-/** Flying past straight up and straight down: see loop.ts. */
+/** Coming the right way up again after flying past straight up or down: see loop.ts and CameraRig.level. */
 export const LOOP = {
-  steep: [1.2, 1.42], // between these, in radians, sideways stops spinning the view on the spot and turns it to that side
-  rest: 0.3, // seconds without turning up or down before a ship left upside down rolls the right way up
   still: 0.12, // turning slower than this counts as not turning, in radians a second
-  near: 1.3, // tipped less than this it comes level at once, whatever the player does
+  rest: [0.25, 0.8], // seconds without turning before a ship rolls the right way up: tipped a little, and upside down
   roll: 4.5, // how quickly it rolls, per second. Much quicker and the world whips round
+  ease: 2.5, // how quickly a small tilt goes during a turn to the side, per second. Nothing else rolls while the player is turning
+  tilt: [0.6, 1.2], // ...in full below this tilt, in radians, and not at all above it
 };
 
 export const STEP = 1 / 120; // fixed physics slice, in seconds
