@@ -270,7 +270,7 @@ export class Peak {
     let open = Math.max(d - this.read(this.outer, HIGH, a, k), y - crest);
     if (y > PEAK.floor) open = Math.max(open, d < 56 ? 99 : Math.min(this.read(this.inner, HIGH, a, k) - d, y - PEAK.floor + 3));
     // behind the front break the rock lies higher than the rim, so there it is the height over it that counts
-    if (y > -9 && d > 56 && front(a) && d < this.read(this.inner, HIGH, a, HIGH)) open = Math.min(open, y - this.read(this.over, FAR, a, (d - NEAR) / OUT));
+    if (y > -9 && y < 2 && d > 56 && front(a) && d < this.read(this.inner, HIGH, a, HIGH)) open = Math.min(open, y - this.read(this.over, FAR, a, (d - NEAR) / OUT));
     if (open < 2) open = Math.max(open, this.void(x, y, z));
     // the stones round the door stand out from the rock
     if (y < DOOR.y + DOOR.r + 9 && dz > 60 && Math.abs(dx) < 50) {
