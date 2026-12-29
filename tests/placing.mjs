@@ -1,4 +1,5 @@
-/* Nothing you collect or shoot for a reward may stand inside a stone, and no crystal in the lava. The map is dealt from a seed, so
+/* Nothing you collect or shoot for a reward may stand inside a stone, and no crystal in the lava. The way in over the front of the crater is one
+   slope, with no step where the island begins. The map is dealt from a seed, so
    this measures the finished scenery itself, triangle by triangle, around every bomb charge, sealed shell and jar of ether. */
 import { check, openGame } from './lib.mjs';
 
@@ -93,6 +94,21 @@ export default async ({ browser, url }) => {
           return game.world.ground(x, z, c.base + 6) < game.world.floor(x, z) + 0.1 && game.world.lavaDepth(x, z) > -2;
         }))
         .map(c => c.home.join(', ')),
+      // out over the front of the crater, every 40 cm along nine lines: the biggest step, and whether rock starts where the ground says
+      way: [-0.24, -0.18, -0.12, -0.06, 0, 0.06, 0.12, 0.18, 0.24].map(a => {
+        const W = game.world,
+          at = r => [Math.sin(a) * r, -17 + Math.cos(a) * r];
+        let step = 0,
+          off = 0;
+        for (let r = 60, last = null; r < 88; r += 0.4) {
+          const [x, z] = at(r),
+            y = W.ground(x, z, 4);
+          if (last !== null) step = Math.max(step, Math.abs(y - last));
+          last = y;
+          if (!W.solid(x, y - 0.4, z) || W.solid(x, y + 0.4, z)) off++;
+        }
+        return { step, off };
+      }),
       list: all.map(([kind, p]) => ({
         kind,
         at: [p.x, p.y, p.z].map(Math.round).join(', '),
@@ -110,6 +126,9 @@ export default async ({ browser, url }) => {
   const wet = found.list.filter(q => q.lava && q.kind !== 'charge').map(q => q.at);
   check(!wet.length, 'none stands in the lava' + (wet.length ? ': ' + wet.join('; ') : ''));
   check(!found.drowned.length, 'every crystal has dry rock round it' + (found.drowned.length ? ', but not the ones at ' + found.drowned.join('; ') : ''));
+  const step = Math.max(...found.way.map(w => w.step)),
+    off = found.way.reduce((n, w) => n + w.off, 0);
+  check(step < 0.45 && !off, `the ground runs out over the front of the crater without an edge, and a ship meets it where it is drawn: biggest step ${step.toFixed(2)} m, ${off} spots off`);
   check(!errors.length, 'no errors ' + errors);
   await context.close();
 };
