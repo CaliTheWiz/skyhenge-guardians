@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
-import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS, roofed as covered } from './gorge';
+import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, lot, MOUNDS, roofed as covered, crestward } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, GUST, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
@@ -12,7 +12,7 @@ import { GeoBatch, M, box, cyl } from './world';
 import type { Drop, Gorge, Lane, Log } from './gorge';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const SEE = { back: 760, on: 900, round: 960 } as const; // metres of the line worth drawing, behind the ship and ahead, and of the desert in every direction. The storm hides the rest
+const SEE = { back: 900, on: 900, round: 960 } as const; // metres of the line worth drawing, behind the ship and ahead, and of the desert in every direction. The storm hides the rest
 const TONES = [0xcfae7c, 0xc49d6c, 0xd9bd8e, 0xb98f60];
 const gold = { gold: 1, jitter: 0.1 },
   rough = { rough: 0.45, jitter: 0.14 };
@@ -133,7 +133,10 @@ export class Strata {
           `if (vCut < 0.) discard; // what has none is whole
           float far = length(vViewPosition), close = exp(-far * .014), mids = exp(-far * .0045);
           vec2 flat2 = vAt.xz;
-          float run = vAt.x * .7 + vAt.z, big = vn(flat2 * .045) * .6 + vn(vec2(run * .05, vAt.y * .12)) * .4, mid = vn(vec2(run * .3, vAt.y * .9)) * .6 + vn(vec2(run * .9 + 5., vAt.y * 2.3)) * .4;
+          // the grain runs along the face, whichever way that looks, or it is drawn out to nothing on the ones it goes straight into
+          float run = vAt.x * .7 + vAt.z, side = smoothstep(.3, .7, abs(vUpN.x) / (abs(vUpN.x) + abs(vUpN.z) + .001));
+          vec4 grain = vec4(vAt.x * .3, vAt.x * .9 + 5., vAt.z * .3, vAt.z * .9 + 5.);
+          float big = vn(flat2 * .045) * .6 + vn(vec2(run * .05, vAt.y * .12)) * .4, mid = mix(vn(vec2(grain.x, vAt.y * .9)) * .6 + vn(vec2(grain.y, vAt.y * 2.3)) * .4, vn(vec2(grain.z, vAt.y * .9)) * .6 + vn(vec2(grain.w, vAt.y * 2.3)) * .4, side);
           // beds of rock, one on another, worn into each other here and there
           float y = vAt.y + 3.4 * vn(vec2(run * .021, vAt.y * .03)) + .5 * mid, bed = vn(vec2(y * .33, 3.)) * .6 + vn(vec2(y * .95, 9.)) * .4;
           vec3 rock = mix(vec3(.40, .125, .062), vec3(.74, .36, .15), smoothstep(.22, .62, bed));
@@ -141,7 +144,7 @@ export class Strata {
           rock *= 1. - .42 * smoothstep(.10, .0, abs(fract(y * .125) - .5) - .02) * (.5 + .5 * mid);
           rock *= .74 + .5 * mid * close + .26 * (1. - close);
           // streaks that water left, long ago
-          rock *= 1. - .32 * smoothstep(.62, .9, vn(vec2(run * .55, vAt.y * .035))) * mids;
+          rock *= 1. - .2 * smoothstep(.55, .95, vn(vec2(run * .26 + 1.6 * vn(vec2(run * .09, vAt.y * .16)), vAt.y * .05))) * smoothstep(.35, .75, vn(vec2(run * .045 + 7., vAt.y * .05))) * mids;
           rock = mix(rock, rock.bgr * vec3(.62, .85, 1.1) + vec3(.03, .02, .05), vGlow.w * .72);
           float ripple = sin(vAt.z * 1.3 + vAt.x * .7 + vn(flat2 * .09) * 9.);
           vec3 sand = vec3(.78, .47, .205) * (.84 + .3 * big) * (1. + .12 * ripple * close + .1 * (vn(flat2 * .8) - .5));
@@ -255,10 +258,11 @@ export class Strata {
           return [
             ...up,
             ...beyond.map((d, j) => {
-              const a = last + k * Math.min(d, Math.max(4 + j * 2, inner)),
+              const e = Math.min(d, Math.max(4 + j * 2, inner)),
+                a = last + k * e,
                 x = c.x + Math.cos(c.yaw) * a,
                 z = c.z - Math.sin(c.yaw) * a;
-              return [a, lerp(c.h + 3 * fbm(s * 0.02, k * 4 + j), this.g.land(x, z) - c.y - lift - (j === beyond.length - 1 ? 5 : 0), smooth(lerp(4, 50, steep), lerp(60, 150, steep), d)), 1] as const;
+              return [a, lerp(c.h + 3 * fbm(s * 0.02, k * 4 + j), this.g.land(x, z) - c.y - lift, crestward(e, c.run / c.h)) - (j === beyond.length - 1 ? 6 : 0), 1] as const;
             }),
           ];
         },
