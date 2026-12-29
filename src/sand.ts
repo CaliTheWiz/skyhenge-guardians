@@ -5,7 +5,8 @@
    while you are there. The course is in gorge.ts, what it is made of in strata.ts, what stands in it in wastes.ts, the scorpion in
    sting.ts as far as the gate and in scorpion.ts after that, and what flies there with you in raiders.ts. */
 import * as THREE from 'three';
-import { CFG, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
+import { BOSS, CFG, LOOK, TAU, clamp, damp, fmtTime, rand, smooth, wrapAngle } from './config';
+import { getEl } from './dom';
 import { DROP, GATE, Gorge, IN, LAKE, MOUTH, ROOF, START, FALL, roofed } from './gorge';
 import { Gale } from './gale';
 import { Squall } from './squall';
@@ -16,12 +17,15 @@ import { Oasis } from './oasis';
 import { Raiders, fill } from './raiders';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
+import { STATE } from './state';
 import { Sting } from './sting';
 import { Strata } from './strata';
 import { GUST } from './textures';
+import { PAY, RACE_PAY } from './upgrades';
 import { Wells } from './wells';
 import { WHIRL, Wastes } from './wastes';
 import type { AudioEngine } from './audio';
+import type { Account, Entry, Land, Outro } from './lands';
 import type { GameManager } from './main';
 import type { Air } from './darner';
 import type { PlayerSkiff } from './entities';
@@ -29,7 +33,7 @@ import type { Dart, Drop } from './gorge';
 import type { Hoop } from './hoops';
 import type { Raider } from './raiders';
 import type { VFXPool, WorldBuilder } from './world';
-import type { SandMark } from './types';
+import type { SandMark, Target } from './types';
 
 const SOUTH = 900, // everything past this belongs to it, and the far end of the open ground behind the gate comes to within 500 m of it
   COUNT = 3.2, // seconds before the start: a lamp a second
@@ -43,7 +47,10 @@ const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
 const LATE = 9330; // where you are put for the scorpion alone
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 
-export class Sandhenge {
+export class Sandhenge implements Land {
+  readonly id = 'sandhenge';
+  readonly timed = false;
+  readonly far = true;
   on = false;
   readonly gorge = new Gorge();
   readonly strata = new Strata(this.gorge);
@@ -107,12 +114,16 @@ export class Sandhenge {
   private readonly frame = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
   private lit = 0;
 
-  constructor(
-    private readonly world: WorldBuilder,
-    private readonly fx: VFXPool,
-    private readonly audio: AudioEngine,
-  ) {
-    const g = this.gorge;
+  private readonly world: WorldBuilder;
+  private readonly fx: VFXPool;
+  private readonly audio: AudioEngine;
+
+  constructor(private readonly game: GameManager) {
+    const { world, fx, audio } = game,
+      g = this.gorge;
+    this.world = world;
+    this.fx = fx;
+    this.audio = audio;
     g.root.visible = false;
     world.scene.add(g.root);
     for (const o of this.frame) {
@@ -128,6 +139,7 @@ export class Sandhenge {
     this.oasis = new Oasis(g, this.strata, fx);
     this.husk = new Husk(g, this.strata, this.boss);
     this.wells = new Wells(g, this.strata, fx, audio, this.oasis);
+    this.wells.onOpen = (i, at, all) => this.found(i, at, all);
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
     this.spring = this.hoops.add();
@@ -161,6 +173,8 @@ export class Sandhenge {
       for (let i = 0; i < 26; i++) fx.puff(p.x + rand(-7, 7), p.y + rand(-6, 6), p.z + rand(-7, 7), rand(-10, 10), rand(-4, 10), rand(-10, 10), rand(0.5, 1.1), rand(1, 2.6), 0.86, 0.58, 0.32);
       for (let i = 0; i < 12; i++) fx.shard(p.x, p.y, p.z, rand(-18, 18), rand(0, 18), rand(-18, 18), rand(0.8, 1.6), rand(0.5, 1.4), 0.7, 0.5, 0.32);
     };
+    world.dunes = this;
+    world.desertLight(game.renderer);
   }
   private readonly fell: Drop[] = [];
   get marks() {
@@ -184,6 +198,101 @@ export class Sandhenge {
   }
   height(x: number, z: number) {
     return this.gorge.height(x, z);
+  }
+
+  /* ---------- what every world has to say for itself (lands.ts) ---------- */
+  get fallen() {
+    return this.state === 'free' ? this.oasis.mid : this.boss.pos;
+  }
+  get bar() {
+    return [this.boss.health, this.boss.parts, this.boss.bare] as const;
+  }
+  get tune(): Land['tune'] {
+    const s = this.state;
+    return s === 'grid' || s === 'race' ? ['race', 0.5] : s === 'chase' || s === 'fight' ? ['scorpion', 0.74] : ['desert', s === 'done' ? 0.45 : 0];
+  }
+  /** Through the portal, once it is won, one comes into the free desert. */
+  enter({ again = false, late = false, free = !again && !late && this.game.progress.done('sandhenge') }: Entry) {
+    const { game } = this;
+    game.carried = late;
+    document.body.classList.add('home'); // there is no clock
+    this.world.seal(false, true);
+    this.begin(game.skiff, again, late, free, game.progress.wells);
+    if (free) game.darner.join(game.skiff, this.air);
+    game.bay.pickups.strew(this.loot);
+    game.skiff.whole = true;
+    return -0.02; // level, so that a thumb on the left stick alone stays off the sand
+  }
+  /** By key, whoever is still looking round starts looking round again. */
+  restart(byKey: boolean): Entry {
+    const free = this.state === 'free',
+      ended = this.game.phase === STATE.SUMMARY;
+    if (free && !ended) return { free };
+    return { again: !byKey || ended || this.state !== 'roam', late: this.hunting, free: false };
+  }
+  warning() {
+    if (this.state === 'free') return 'Restart takes you back to where you came in.';
+    return `Restart starts the ${this.hunting ? 'chase' : 'race'} again. If you leave, you start over next time.`;
+  }
+  account(won: boolean): Account {
+    return {
+      head: `${BOSS.scorpion} defeated`,
+      say: '', // nobody is ever lost here
+      rows: this.t > 0 ? [['Race', `${this.place} of ${this.raiders.many + 1}`]] : [],
+      legs: won && !this.game.carried ? { sandhenge: this.clock } : {},
+      stay: { how: { free: true }, say: 'Explore the oasis' },
+    };
+  }
+  lens(at: THREE.Vector3) {
+    this.gorge.lens(at);
+  }
+  hear(at: THREE.Vector3, far?: number) {
+    this.secrets.hear(at, far);
+  }
+  struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return') {
+    if (c.kind !== 'sand' || !this.strike(c, by === 'bomb' ? dmg * 14 : dmg, this.game, by === 'bomb')) return false;
+    const [points, runes] = { rose: [500, PAY.rose], boss: this.state === 'chase' ? [200, PAY.shard] : [800, PAY.part], raider: [200, PAY.flanker], guard: [150, PAY.turret], mite: [50, 0], tooth: [100, 0], well: [0, 0] }[c.role];
+    this.game.earn(points);
+    if (runes) this.game.pay(runes, c.pos);
+    return true;
+  }
+  /** The scorpion is dead, and the desert is free. */
+  private freed() {
+    const { game } = this;
+    game.fsm.to(STATE.FINALE);
+    game.winT = game.rig.endT = 0;
+    game.lock = null;
+    game.boss(null);
+    this.audio.fanfare();
+    game.wave(this.fallen, 1.4);
+    game.earn(3000);
+    game.pay(PAY.scorpion, this.fallen);
+    game.score += Math.round(game.skiff.hull * 10);
+    game.beaten('sandhenge', this.clock);
+    getEl('coda').textContent = '';
+  }
+  /** After that the picture goes to the pools, and stays there: over the ship's shoulder as they fill, climbing all the while. */
+  get outro(): Outro {
+    return { long: 11.5, run: this.close, lens: this.state === 'free' ? this.watch : null };
+  }
+  private readonly close = (t: number) => {
+    if (t > 3 && this.state === 'won') this.bloom();
+  };
+  private readonly watch = (since: number, eye: THREE.Vector3, at: THREE.Vector3) => {
+    const t = Math.min(since - 3, 14),
+      m = this.oasis.mid,
+      p = this.game.skiff.pos,
+      d = _p.set(m.x - p.x, 0, m.z - p.z).normalize();
+    eye.set(p.x - d.x * (15 + t) - d.z * (7 - t * 0.5), p.y + 6 + t * 1.2, p.z - d.z * (15 + t) + d.x * (7 - t * 0.5));
+    at.set(m.x, m.y + 17, m.z);
+  };
+  /** An old well out there is open, for good, and `all` if there are no more. */
+  private found(i: number, at: THREE.Vector3, all: boolean) {
+    const { game } = this;
+    game.progress.openWell(i);
+    game.pay(all ? PAY.wells : PAY.well, at);
+    game.darner.cheer(at, all);
+    if (all) this.audio.fanfare();
   }
 
   /* ---------- coming and going ---------- */
@@ -269,8 +378,9 @@ export class Sandhenge {
     r.root.visible = false;
   }
   /** The scorpion is dead. The picture goes to the dry lake, over the crest where one comes in, and there the storm lets go. */
-  bloom(k: PlayerSkiff) {
-    const { t, clock, place } = this; // the results still tell how it went
+  private bloom() {
+    const { t, clock, place, game } = this, // the results still tell how it went
+      k = game.skiff;
     this.begin(k, false, false, true);
     Object.assign(this, { t, clock, place });
     this.oasis.set(false);
@@ -284,15 +394,18 @@ export class Sandhenge {
     g.jump(at);
     k.reset(p.x, p.z, g.at(at).yaw);
     k.pos.y = k.mark.y = g.at(at).y + 34;
+    game.haze = 1;
+    game.rig.yaw = game.inp.yaw = k.yaw;
+    game.rig.snap = true;
   }
-  end(k: PlayerSkiff) {
+  end() {
     if (!this.on) return;
     this.oasis.set(false);
     this.husk.set(false);
     this.wells.set(false, []);
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
-    k.gild(false);
+    this.game.skiff.gild(false);
     this.raiders.end();
     this.hold.end();
     for (const m of this.stones) m.alive = false;
@@ -367,8 +480,16 @@ export class Sandhenge {
   }
 
   /* ---------- the race ---------- */
-  update(dt: number, game: GameManager) {
+  update(dt: number) {
     if (!this.on) return;
+    const { game, gorge } = this;
+    this.move(dt, game);
+    game.darner.update(dt, game.skiff, this.air);
+    if (!gorge.nod) return;
+    game.rig.pitch = game.inp.pitch = clamp(game.rig.pitch + gorge.nod, LOOK.down, LOOK.up);
+    gorge.nod = 0;
+  }
+  private move(dt: number, game: GameManager) {
     const g = this.gorge,
       s = game.skiff,
       was = this.t;
@@ -484,7 +605,7 @@ export class Sandhenge {
       k.whole = true;
       if (b.mode === 'dying' && b.t < 3) return;
       this.state = 'won';
-      game.freed();
+      this.freed();
       return;
     }
     if (this.outT < 0) return;
@@ -502,17 +623,16 @@ export class Sandhenge {
     game.hud.toast('Back in the fight. *What you broke stays broken*');
   }
   /** The hull is gone. True if the desert deals with it, which it does: nobody has to fly all of it again. */
-  down(game: GameManager) {
-    if (this.state !== 'fight') return true;
-    if (this.outT >= 0) return true;
+  down() {
+    if (this.state !== 'fight' || this.outT >= 0) return;
     this.outT = 0;
-    const p = game.skiff.pos;
+    const { game } = this,
+      p = game.skiff.pos;
     game.skiff.dead = true;
     game.skiff.reveal(false);
     this.fx.shatter(p.x, p.y, p.z, game.skiff.vel.x, game.skiff.vel.z);
     this.audio.boom();
     game.rig.shake(0.8);
-    return true;
   }
   /** Before the race. Nothing here is out to get anybody, and nothing starts until somebody flies through the ring on the line. The
       storm stands across the course behind it, so nobody goes by it unawares. */
@@ -546,7 +666,8 @@ export class Sandhenge {
       if ((this.hush -= dt) <= 0) {
         this.oasis.wake();
         this.wastes.calm = true;
-        game.loose(this.oasis.cage.position);
+        game.darner.burst(this.oasis.cage.position, game.skiff);
+        this.audio.chirr(this.oasis.cage.position.x, this.oasis.cage.position.z);
         this.audio.surge(7);
         this.audio.crumble();
         game.rig.shake(0.5);
@@ -563,11 +684,11 @@ export class Sandhenge {
       d.been = false;
       d.o.t = -1;
     }
-    if (this.husk.through(k.pos)) return game.goSand(true, true);
+    if (this.husk.through(k.pos)) return game.go(this.id, { again: true, late: true });
     if (k.pos.distanceTo(this.husk.mid) < 130) this.near = 'Fly between the claws to fight the scorpion again';
     else if (!g.aside && Math.abs(g.s - START) < 150) this.near = 'Fly into the gold ring to race again';
     if (from > START || g.s < START) return;
-    if (Math.hypot(g.a, g.b - 11) <= RING) game.lineUp();
+    if (Math.hypot(g.a, g.b - 11) <= RING) this.lineUp();
   }
   /** What the line at the top says in the free desert: about the ring or the claws, close to them. */
   private near = '';
@@ -589,8 +710,25 @@ export class Sandhenge {
     },
     lure: k => this.wells.next(k.pos),
   };
-  /** From the free desert to the line, without a break: everything is as it was before the race, but the ship is already in the ring. */
-  line(game: GameManager) {
+  /** Out of the free desert into the race, through the ring on the line and without a break: a new run, with the ship and the view left as they are. */
+  private lineUp() {
+    const { game } = this,
+      { skiff: k, rig, inp } = game,
+      p = k.pos.clone(),
+      v = k.vel.clone(),
+      { yaw } = k,
+      see = rig.yaw,
+      tip = rig.pitch;
+    game.go(this.id, { free: false });
+    k.reset(p.x, p.z, yaw);
+    k.pos.y = k.mark.y = p.y;
+    k.vel.copy(v);
+    rig.yaw = inp.yaw = see;
+    rig.pitch = inp.pitch = tip;
+    rig.snap = false;
+    this.line(game);
+  }
+  private line(game: GameManager) {
     this.state = 'roam';
     this.gorge.jump(START - 1);
     this.was = START - 1;
@@ -623,8 +761,8 @@ export class Sandhenge {
     this.fx.puff(p.x, p.y, p.z, rand(-3, 3), rand(-9, -3), rand(-3, 3), rand(0.9, 1.7), rand(1.4, 3), 0.88, 0.64, 0.4);
   }
   /** A roll. In front of an opening it goes through that, and says so by giving true. */
-  roll(game: GameManager) {
-    const g = this.gorge,
+  roll() {
+    const { game, gorge: g } = this,
       was = g.thread;
     if (!g.roll(game.lean)) return false;
     if (!was) {
@@ -822,7 +960,8 @@ export class Sandhenge {
     this.place = 1 + this.raiders.list.filter(r => r.done && !r.wrecked).length;
     this.raiders.calm();
     game.hud.call(`${ORDER[this.place - 1].toUpperCase()} PLACE`, this.place === 1 ? 'hot' : 'flow');
-    game.raced(this.place);
+    game.earn(1200 - 200 * this.place);
+    game.pay(RACE_PAY[this.place - 1] ?? 3, s.pos);
     if (this.place === 1) this.audio.fanfare();
     else this.audio.gong(s.pos.x, s.pos.z, 1.4, 0);
     game.rig.shake(0.4);
@@ -835,8 +974,8 @@ export class Sandhenge {
     }
   }
   /** How loud the wind is where the ship is, 0 to 1. */
-  loud(s: PlayerSkiff) {
-    return Math.min(1, 0.7 * smooth(20, 95, s.speed) + 0.55 * GUST.value + 0.35 * this.squall.near);
+  wind() {
+    return 0.15 * Math.min(1, 0.7 * smooth(20, 95, this.game.skiff.speed) + 0.55 * GUST.value + 0.35 * this.squall.near);
   }
 }
 const _p = new THREE.Vector3();

@@ -116,6 +116,9 @@ export class Wells {
   /** What the line at the top says, to whoever has been beside one for a while. */
   say = '';
 
+  /** Which one has just been opened, where, and whether it was the last. */
+  onOpen: (i: number, at: THREE.Vector3, all: boolean) => void = () => {};
+
   constructor(
     private readonly g: Gorge,
     private readonly st: Strata,
@@ -505,7 +508,7 @@ export class Wells {
     this.fx.shock(x, y + 3, z, 46, 0.9, 1.6, 2.2, 2.4);
     for (let i = 0; i < n; i++) this.fx.shard(x + rand(-6, 6), y + 4, z + rand(-6, 6), rand(-26, 26), rand(12, 48), rand(-26, 26), rand(1, 2.2), rand(0.5, 1.8), 0.66, 0.52, 0.36);
     for (let i = 0; i < 70; i++) this.fx.puff(x + rand(-4, 4), y + 3, z + rand(-4, 4), rand(-11, 11), rand(12, 62), rand(-11, 11), rand(0.8, 2), rand(1.4, 3.8), 0.9, 0.97, 1);
-    game.found(w.i, w.at, this.count === WELLS);
+    this.onOpen(w.i, w.at, this.count === WELLS);
   }
 
   /* ---------- every frame ---------- */

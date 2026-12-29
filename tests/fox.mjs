@@ -245,7 +245,7 @@ const whole = async (browser, url) => {
   });
   await run(page, 20);
   s = await at(page);
-  check(s.stage === 'wood' && s.state === 'PLAYING' && (await text(page, 'goal')) === 'Fly to the fox in the clearing', 'and flying through it leads to the wood');
+  check(s.stage === 'away' && s.state === 'PLAYING' && (await text(page, 'goal')) === 'Fly to the fox in the clearing', 'and flying through it leads to the wood');
   await shot(page, 'fox-wood');
   await page.keyboard.press('Escape');
   await run(page, 1);
@@ -338,13 +338,14 @@ const loss = async (browser, url) => {
   await lose();
   check(/with 6 tails left/.test(await text(page, 'carry')), 'a loss after its first three tails can go on from there: ' + (await text(page, 'carry')));
   await shot(page, 'fox-lost');
-  await page.click('#carry');
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('Enter'); // the same as the button that is lit
   await run(page, 20);
   const s = await page.evaluate(() => ({ act: game.fox.act, left: game.fox.left, hull: game.skiff.hull === game.skiff.st.hull, on: game.state }));
   check(s.act === 1 && s.left === 2 && s.hull && s.on === 'PLAYING', `with those tails and a whole ship ${JSON.stringify(s)}`);
   // won that way it still wins the Shard, but no time
   await page.evaluate(() => {
-    game.caught();
+    game.lands.foxwood.caught();
     for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
   });
   const l = (await at(page)).levels;
