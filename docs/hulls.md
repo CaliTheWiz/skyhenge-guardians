@@ -27,7 +27,7 @@ change. `npm test -- effects` stages every attack.
 - Every flame, cloud of smoke, beam and trail is torn out of one small picture (`src/fumes.ts`): lumps with creases for fire, a net of
   threads for lightning and beams, and the lean of a billow so that smoke can be lit. Working out noise for every pixel cost more and
   gave softer, rounder shapes.
-- One picture doesn't make effects alike. Shape, motion and ending still belong to one attack each; see Effects in `AGENTS.md`.
+- One picture doesn't make effects alike. Shape, motion and ending still belong to one attack each; see [effects.md](effects.md).
 - **An edge that is torn looks hotter than one that glows**, and covers less of the fight. Rings and shock waves are broken up for that reason.
 - Sparks are drawn out along their flight, smoke is lit from one side and thins from its edges in, and what is thrown out is broken stone and
   gold (`src/embers.ts`). They used to be the same small ball.
