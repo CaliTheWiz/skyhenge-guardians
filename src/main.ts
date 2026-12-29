@@ -498,7 +498,6 @@ export class GameManager {
   bay: BombBay;
   foes: FoePack;
   keeper: SkyDragon;
-  /** Sandhenge's own, once it is free. */
   stage: Stage = 'canyon';
   /** Set at every crystal, at each boss and when the clouds open: losing or leaving after that lets you carry on from there. */
   checkpoint: RunSave | null = null;

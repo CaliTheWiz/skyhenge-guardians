@@ -50,7 +50,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/names.md](docs/names.md) | a name in the code you do not recognise, or renaming anything |
 | [docs/traps.md](docs/traps.md) | shaders, materials, saves, loading, or a bug that makes no sense |
 
-- **Comments and names in the code still use old names** for ships and bosses: `interceptor` or Kestrel is the Arrow, for instance. The table is in [docs/names.md](docs/names.md).
+- **The ids of ships and bosses are older than their names** and stay, because saves hold them: `interceptor` is the Arrow, for instance. The table is in [docs/names.md](docs/names.md).
 - `npm test` runs everything and takes long. While you work, run the tests of what you changed, such as `npm test -- layout touch`: the list is in
   [docs/testing.md](docs/testing.md). GitHub runs all of them on every pull request, and again before the game goes live.
 
