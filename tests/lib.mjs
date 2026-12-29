@@ -77,6 +77,8 @@ export const openBrowser = async () => {
 
 /** Two pages load at a time and the others wait their turn. Loading draws in software and takes all a machine has, so five at once ran out of time. */
 let loading = 0;
+/** Milliseconds a page may take to load. Alone it takes 6 s, but beside others that are flying a run it can take over two minutes. */
+const SLOW = 300000;
 const queue = [],
   turn = async load => {
     if (loading >= 2) await new Promise(go => queue.push(go));
@@ -125,9 +127,9 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
       };
     }, seed);
   await turn(async () => {
-    await page.goto(url + (debug ? '#debug' : ''));
-    await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0);
-    if (debug) await page.waitForFunction(() => window.game);
+    await page.goto(url + (debug ? '#debug' : ''), { timeout: SLOW });
+    await page.waitForFunction(() => document.body.classList.contains('ready') || document.getElementById('fail').offsetHeight > 0, null, { timeout: SLOW });
+    if (debug) await page.waitForFunction(() => window.game, null, { timeout: SLOW });
   });
   if (debug && !tap) await hangar(page);
   if (desert) await page.evaluate(() => game.fetchDesert());
@@ -136,8 +138,8 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
 /** Closes the page and opens it again, as a player who comes back later. */
 export const reopen = page =>
   turn(async () => {
-    await page.reload();
-    await page.waitForFunction(() => window.game && document.body.classList.contains('ready'));
+    await page.reload({ timeout: SLOW });
+    await page.waitForFunction(() => window.game && document.body.classList.contains('ready'), null, { timeout: SLOW });
   });
 /** Goes to the page where a ship is picked and a run is started, for the save in use. */
 export const hangar = page => page.evaluate(() => (game.state !== 'TITLE' && game.toTitle(), game.menu.hangar()));
