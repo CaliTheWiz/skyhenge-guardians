@@ -121,6 +121,19 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
       for (const k of ['skyhenge-tunnel', 'skyhenge-2-tunnel', 'skyhenge-3-tunnel']) localStorage.setItem(k, '1');
     });
   if (before) await page.addInitScript(before);
+  // short names for the worlds, which the game itself knows only by their ids
+  if (debug) await page.addInitScript(() => {
+    let game;
+    Object.defineProperty(window, 'game', {
+      get: () => game,
+      set: g => {
+        game = g;
+        Object.defineProperties(g, { sand: { get: () => g.lands.sandhenge ?? null }, fox: { get: () => g.lands.foxwood?.fox ?? null } });
+        g.goSand = (again = g.state !== 'TITLE' && !!g.sand?.on && g.sand.state !== 'roam', late = false) => g.go('sandhenge', { again, late });
+        g.intoWood = (act = 0) => g.go('foxwood', { act });
+      },
+    });
+  });
   await page.addInitScript(s => {
     Math.random = () => {
       s = (s + 0x6d2b79f5) | 0;
@@ -136,7 +149,7 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
     if (debug) await page.waitForFunction(() => window.game, null, { timeout: SLOW });
   });
   if (debug && !tap) await hangar(page);
-  if (desert) await page.evaluate(() => game.fetchDesert());
+  if (desert) await page.evaluate(() => game.fetch('sandhenge'));
   return { page, context, errors };
 };
 /** Closes the page and opens it again, as a player who comes back later. */
