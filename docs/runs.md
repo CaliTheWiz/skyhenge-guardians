@@ -9,6 +9,10 @@
 - **The clock pushes you along, it isn't meant to beat you.**
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
+- **Rock and cloud are cover** (`spots` in `src/world.ts`). Nothing takes aim at a ship it can't see. An attack through the island
+  between you can't hit, can't be answered, and looks broken from below, where only the ground overhead is being shot at. Getting
+  behind something calls off an aim, and a shot in the air stops turning after the ship. The look is a fine one, since a coarse one steps
+  over an island's thin rim. The Void Titan's volleys wait the same way; its beams and lances don't, so hiding doesn't stop the fight.
 - **No archways in a run.** They confused people. Their bonus moved into the speed rings.
 - **Rings need a clear path** in and out. Early ones were blocked by rock.
 - **The canyon floor is one sea of lava**, from wall to wall. When it was a third lava the Sky Dragon came up against the shore,

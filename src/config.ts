@@ -314,6 +314,7 @@ export const CFG = {
   charge: 1.2,
   lockAt: 0.98,
   maxCharging: 2,
+  glance: 0.12, // seconds between looks at whether rock or cloud hides you
   orbSpeed: 82,
   orbTurn: 1.1,
   orbCommit: 0.85,
