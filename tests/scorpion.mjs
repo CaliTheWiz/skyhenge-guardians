@@ -326,12 +326,15 @@ export default async ({ browser, url }) => {
             b.go(move);
             b.mt = mt;
             b.side = 0;
+            stand(54, fly ? -0.5 : 0.3, 24);
+            if (fly) k.yaw = b.yaw - 0.5 + 1.2;
+            // one place in the den, and not one place beside the scorpion, which turns
+            const spot = k.pos.clone();
             let bare = 0;
             for (let i = 0; b.move === move && b.mt < -0.02 && i < 200; i++) {
-              if (!fly) stand(54, 0.3, 24);
-              else if (!i) (stand(54, -0.5, 24), (k.yaw = b.yaw - 0.5 + 1.2));
-              if (fly) (k.vel.set(Math.cos(b.yaw - 0.2) * 62, 0, -Math.sin(b.yaw - 0.2) * 62), (k.safe = 0));
-              else k.safe = 0;
+              if (fly) k.vel.set(Math.cos(b.yaw - 0.2) * 62, 0, -Math.sin(b.yaw - 0.2) * 62);
+              else (k.pos.copy(spot), k.vel.set(0, 0, 0));
+              k.safe = 0;
               go(1);
               bare += +b.bare;
             }
