@@ -1,0 +1,73 @@
+# Testing
+
+`npm test` builds the game and plays it in a real browser. It needs Chrome, or `npx playwright install chromium`.
+
+| Test | What it checks |
+| --- | --- |
+| `smoke` | Open the menu, launch, fly, fire, bomb, pause, restart and quit with mouse and keyboard; the first message stays long enough to read and the next waits for it; a clear message if 3D is missing |
+| `saves` | A run comes back after the page is closed, from every kind of place; three saves stay apart; what was there before belongs to Save 1; a new save starts with one ship and wins the rest; one is only replaced after asking; each part of the game has its own best times; damaged saves and blocked storage do no harm; with keys, a finger and a controller |
+| `home` | A new save has one ship and no skins; winning opens the rest and a home; there, nothing hurts and no clock runs, every ship can be taken from its stand and break a gong, nothing stands in a portal's way, each has a view of its own behind it, shut portals turn you back and the lit one starts a run; the freed Dragon lies in the crater, gets up and crosses in front of you and has its day, lands on its back feet first, lies with no foot in the ground and stays in the picture upright; the kept run, best time and ghost are left alone; the tutorial can be played again from its obelisk and the settings, comes back there and changes nothing in the save; with keys, thumbs and a controller |
+| `fox` | The way to the ship that is won off the way: following the fox at home breaks the sky, and it stays broken; the fight in the wood is won with keys, thumbs and a controller, in one to five minutes, and never from inside a rock; winning brings the Shard and the fox home; a loss can go on from the tails it has left |
+| `forge` | Runes and what they pay for: what beating things brings in, that it is kept, the forge's screen with mouse, thumbs, keys and a controller, and that every upgrade changes what it says it changes |
+| `ending` | The last words come up after a win, fit every screen, and are gone with the next run |
+| `touch` | Real multi-finger touches on the thumb controls, upright and sideways; BOMB is aimed while held and goes on letting go; nothing stays held when the browser loses a finger's lift; the mouse works them too |
+| `spin` | Turning the ship on the start menu by mouse, finger and keys; every ship and skin stays on screen all the way round, none flashes at any of a spread of angles, none is inside out, and no shape has a broken corner |
+| `pad` | A make-believe Xbox controller does everything with nothing else touched: menus, flying, pausing, spelling a callsign. Mouse, keys and thumbs take over again |
+| `tunnel` | Every ship is taught each lesson of the lava tunnel in order, at a gentle pace, by a good and a clumsy player. Nothing moves on for one who does nothing, or only pushes ahead, and it can still be done afterwards. Nobody loses the ship there, the run then starts afresh, only a save's first run goes through it, and it can be skipped by key, tap, controller and from the pause screen |
+| `sand` | The desert race can be flown from the start to the gate with one thumb, keys and a controller, every ship fits through every opening, both shortcuts lead somewhere, and nothing of the desert is left behind afterwards |
+| `scorpion` | The Void Scorpion can be chased, hurt only when an attack has gone wrong, and beaten; being knocked out costs little; nothing overlaps on a phone in the fight |
+| `worlds` | From home through Sandhenge's portal and back out of it; what beating the scorpion wins and keeps; saves from when Skyhenge was the only world lose nothing; with the desert's file out of reach you stay at home |
+| `flight` | Each ship answers the stick its own way, with thumbs and with keys; none flies itself; double tap and T face the next target; the level line |
+| `nose` | The nose tips up the picture when the ship is pointed up and down when it is pointed down, from the first moment to a steady climb, in every ship and both sets of controls, with thumbs, mouse and keys, and a controller |
+| `plane` | The Plane controls: in every ship the lever, the turn, the dodge by swipe, aiming off to the side, and a bomb that locks on; with thumbs, upright and sideways, and with keys and a controller |
+| `rings` | The speed rings that climb round the volcano to the highest island, and the lap round its foot: every ring faces along the way, each is in sight of the last with clear air between, and every ship gets through all of them on boost, both ways, with keys and with thumbs |
+| `lava` | Flying too low over the lava burns the hull, with keys and with thumbs, upright and sideways; rock beside it and the speed rings over it stay safe |
+| `water` | Every waterfall reaches the clouds and can be flown through at any height; one left hovering in it stays put; steam and smoke keep clear of the rings and do nothing to the ship |
+| `clouds` | Flying through the clouds, down and up, upright, sideways and on a desk: they open round the ship so that it is never hidden, close again, the mist clears by itself, and none of it touches the hull, the speed or a ship that hovers there |
+| `vents` | The volcano's vent is plugged and still until the Sky Dragon goes free; then it flies in at the door and out of the crater without touching the rock, the door blowing before the crater, and flying in at the door comes out of the crater with every ship, the stick held or let go, at no cost to the hull, with keys and with thumbs, upright and sideways. The five vents round it do the same and lift a ship to the clouds, and at home every ship can dive through the crater to the lava and come back up |
+| `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava |
+| `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
+| `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
+| `ghost` | The ghost starts switched off, follows a whole run that the pilot really flew, and never comes from a run that was lost, continued, or saved badly |
+| `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
+| `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
+| `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
+| `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye; the Dragon's head never whips round |
+| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
+| `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
+
+- **GitHub runs all of them** on every pull request and again on `main`, where the game only goes live if they pass
+  (`.github/workflows/`). It runs the groups in `tests/run.mjs` side by side, so a new test goes into one of those. When one fails, its
+  pictures are kept with the run for five days.
+- Run some of them with `npm test -- layout touch`. `npm run pilots` runs only `play`; its options are at the top of
+  `tests/play.mjs`.
+- Pictures land in `shots/`. **Look at them.** Tests can't see ugly or confusing.
+- `node tests/look.mjs` poses scenes all over the game and saves pictures for judging lighting and materials. It checks nothing. Run it
+  on two versions and compare the pictures stacked, at no more than 1000 px wide: some viewers shrink wider ones and the
+  shrunken picture looks hazy.
+- `node tests/speed.mjs` prints what each part of a run asks of a phone: triangles, draws and kilobytes sent. Run it before and after
+  anything that adds scenery or effects.
+- `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, and speed rings, close up and
+  through the game's own camera. `PICK_FILM=1` makes films.
+- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
+  to show a change moving.
+- `node tests/attacks.mjs` films or photographs every attack made against the player, from the ship or from beside the fight. The
+  options are at the top of the file.
+- `SIZES=upright npm test -- layout` checks only the screens whose name has that word in it, for a re-run after a fix.
+- Put anything new on screen into `BLOCKS` in `tests/layout.mjs`. Flaws left for later go in `KNOWN` there.
+- Tests reach the game through `window.game`, which exists only in test builds opened with `#debug`. There, nothing moves until
+  a test calls `game.tick(1 / 60)`.
+- The pilot knows where everything is and never hesitates. It proves a run can be finished, not that it is fun or fair. On
+  2026-12-27, with the rebuilt canyon, the new Sky Dragon and lava that burns, it finished 10 of 10 runs in 147 to 225
+  seconds, with at least 585 seconds left on the clock. It flies the Arrow by looking where it wants to go, because the Arrow can't slide sideways.
+- Crystals drift round their own spots on a clock that never resets, so anything measured against one changes with when it
+  is measured.
+- `node tests/fly.mjs` films a ship flown through one fixed routine, from the game's camera or from beside or above it. How a
+  hull moves can't be judged from a still picture.
+- `flight` moves a ship to the longest open stretch of canyon (`open`) before any check that swings it about at full speed, or it meets a
+  pillar or the volcano and the bounce reads as lost speed.
+- Leaving a run lets go of the mouse a moment later. A test that quits and starts again in one step can find the new run
+  paused; `fresh` in `tests/flight.mjs` shows the way round it.
+- Enemies wake 2.5 seconds into a run, and one stray shot knocks a coasting ship about. `flight` keeps them asleep while it
+  measures.
+- Tests draw in software, so they say nothing about frame rate, heat, sound or how steering feels in the hand.

@@ -1,0 +1,117 @@
+# Sandhenge
+
+- Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
+  Scorpion and the fight in its den. `src/gorge.ts` is the course
+  and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
+  what grows there, `src/gale.ts` the storm, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
+  the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
+  fight, and `src/rubble.ts` what falls and what it spits there.
+- **It is a file of its own** (`fetchDesert` in `src/main.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made on
+  the way through the portal. Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
+  in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you stay at home and are told.
+- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard, runes
+  and an end screen (`raced`, `freed`, `sandHit` in `src/main.ts`), and home is out of its portal. Starting over from the scorpion counts as a continued run, which wins but sets no time.
+  It keeps no place, and leaves a run waiting in Skyhenge as it is.
+- An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
+  and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
+- **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
+  cracks, it falls in, and the way goes through the cavern below and up again. New things here should come out of the sand or go into it.
+- **It builds up** (`state` in `src/sand.ts`). You come in over quiet desert, 870 m short of the line, where nothing attacks and there is
+  sand to skim and a tornado to try (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
+  with its tail out. It comes up only once that spot is on screen (`Sting.roam`), and its sound (`burrow`) comes from where it is and fades
+  with distance: a rumble with nothing to see is only puzzling. The view hardly shakes there. A shake that lasts uses `CameraRig.hold`:
+  `shake` adds up, so calling it every frame ends at full strength. Only flying through the lit ring in the empty place on the line starts the lamps. Going by outside it starts nothing:
+  a wall of blowing sand stands across the course behind it (`BAR`, `barred`) and blows apart with the lamps. Racing again goes straight
+  back to the line. The desert before the line has `s` below 0, so nothing on the course moved when it was added.
+- **Each new thing comes alone, with nothing else going on, before it comes together with others.** In order: only racing and a tornado;
+  a slam; a wall with a gap; the mesa, and the first swarm at the end of it; the wave over the scorpion's back; its tail; the ground
+  falling in; what hangs in the cavern; and only in the second half burrs, falling columns and claws. The raiders slam less often at first
+  (`breath`). When everything came within the first minute it was a mess to look at and nothing was learned.
+- **It is an open desert, not a corridor.** Outside the mesa and the slot canyon nothing stops a ship at the sides but the wind, a long way
+  out, and there is ground to fly over behind the start (`FIRST`) and past the finish (`LAST`). At both ends the wind pushes back over the
+  last stretch; there is never a wall in the air. Going wide costs time by itself, because it is further. Everything south of `SOUTH` in
+  `src/sand.ts` is the desert's ground, so the far end of the course has to stay on that side of it, or the ship drops into Skyhenge.
+- What stands out there keeps to the sand: a mesa's foot follows the dune (`src/wastes.ts`), and nothing is strewn where something else has
+  been put by hand (`kept` and `taken` in `src/gorge.ts`).
+- **Behind the start, off the way, are two secrets**, and nothing points to them but what can be seen: smoke and a beam of light. A raider
+  sleeps in at his camp; wake him by coming close or shooting, and he is late for every race after that, a fifth racer who catches up and
+  throws it away again. The hull of the first racer lies half in a dune, and flying through it turns the trail gold (`gild`). Both last
+  until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
+- **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
+  scorpion come up. There is no ring back to the line: the level goes on forward from there. They come after the race and not in it, so that the race stays a
+  race, and the wide ground out there is where there is room to turn and fight. Each asks for something else: the scorpions lob glass and
+  can be left alone, the scarabs' shells turn shots until they open them to charge, and the cobras' storm has to come down before the last
+  crystal can be hit. A roll breaks a scarab, and all three can be flown in any order.
+- Near a crystal that still stands the scorpion's tail comes up now and then and strikes once (`defend` in `src/sting.ts`). It is meant to be light:
+  5 to 9 seconds apart, never under a ship that is high up, and a turn is enough to be somewhere else.
+- **The chase** (`chase` in `src/sand.ts`): it runs half out of the sand, about 62 m ahead of you, slows down for whoever falls behind and throws rock
+  back. It carries its tail low and out to one side (`trail`), because a raised one stood right in front of the crystals on its back. If any
+  are left when it reaches its den it circles under the floor there (`ring`), so nobody can miss them for good.
+- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock shuts the way in as the fight begins and
+  sinks away when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
+- **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
+  side of the den. So circling it does nothing, and dodging is what wins. It comes apart in order, claws, stinger, heart, and what it does changes
+  with each. All that can be hurt lights up pink, and only while it can.
+- Each attack asks for something else: claws reach whoever is near, the stab goes for where a ship is headed, the spray shuts part of the
+  hall for some seconds, the charge has to be left to the last moment, and the stomp's wave runs along the ground. Rock from the roof is announced by
+  dust that pours down where it will land.
+- This is the only place in the desert where the hull can be lost. Knocked out, a ship is back in the den after a moment and everything already done to the
+  scorpion stays done; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
+- **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
+  counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it.
+- Bomb charges stand a little before each swarm, in the open where the raiders fly close, and one in each shortcut (`BOMBS`), a little off the quickest
+  line, so that each is a choice. They look like all the others in the game, only larger, because they are met at full speed.
+- The crystals are desert roses with a pink heart, crusted with sand, in the grip of the scorpion's pincers. In other worlds they should grow out
+  of that place and its own boss in the same way. The blight on the sand around one fades as it breaks, so it shows what has been won back.
+- `Strata.add` sets `visible` on what it is given in every frame, by distance. Anything that has to be hidden for another reason must sit in a
+  group inside that.
+- **It has to look the same whichever way you turn.** Under the whole desert lies one sheet of ground in squares (`desert` in `src/strata.ts`),
+  with dunes that grow to 80 m away from the line (`land`, `bed` in `src/gorge.ts`), and the strips along the line only lie on top of it.
+  Both ends of the line climb over a dune, and the wind turns the ship back some way before them (`FIRST`, `LAST`). The storm hides what is not drawn,
+  so what `SEE` in `src/strata.ts` allows and the thickness of the haze (`PALETTE.desert.fog`) go together.
+- **The storm is one number**, `GUST`, which swings all the time. The haze, sand on the ground, brush, banners, what flies past the lens and
+  the sound all follow it. The haze comes over in clouds (`fog_fragment` in `src/textures.ts`), worked out from where in the world
+  each pixel is, so it lies on the ground without an edge where they meet. Sheets of cloud in the scene showed exactly that edge.
+- **What moves under the sand moves the sand itself**: `mounds` in `src/gorge.ts` push up the ground in its shader and in `swell`, which is what
+  the ship feels. A separate lump of sand on top of the ground had an outline.
+- Tornadoes are 165 m tall, drawn from their front only and faded toward their rims, or their triangles show. Most of them stand far out
+  and are only looked at. The furthest are drawn first.
+- **It must not go on in one way for long.** The first course was one straight canyon and wore thin. This one changes every 10 to 15
+  seconds: flats, mesa, needles, cavern, great hall, shaft, plateau, slot canyon, flats. Keep the turns, and keep some height in them.
+- **There is always something to use, not only to dodge**: tornadoes that whirl a ship forward, the wave over the scorpion's back,
+  sand to skim for boost, the air in the shaft, teeth of the roof to shoot down on a raider. What the desert does, it does to the raiders too.
+- **A roll in front of an opening goes through it** (`aim`, `roll`, `path` and `turning` in `src/gorge.ts`), in every ship, whatever its own Space move does: a hop to
+  the side there looked wrong and hit the wall. It can begin about a second before the wall (`REACH`), if the ship is headed for the opening or
+  nearly so, and `aim` lights the frame of the one it would take. The path is a curve that ends level in the middle of the opening, the ship
+  keeps its speed, and the stick has it back as soon as it is out of the wall, so it is a move and not a scene to watch. It goes through a tall slit on its
+  edge and a low one on its back. Nothing may flare up over the ship while it is in the wall, so the reward comes behind it. The camera is kept
+  in the same opening (`lens`), or it would cut through the stone.
+- **A course is a line with a width** (`Lane`), and there are three: the main one, a shortcut behind a door anybody can see and has to
+  shoot open, and a hidden one behind a sandfall. `find` says which the ship is in. Where two meet, the shader cuts each wall along
+  the other's edge (`aCut`), since taking whole triangles away left saw teeth and holes. The main floor is never cut.
+- While the ship is on a shortcut nothing on the main line can touch it (`aside`), and `s` is what its place is worth over there. The
+  raiders make up most of what it won, or the fight would be over for half a minute.
+- Everything in a line is placed by `s` along, `a` to the right and `b` above the floor (`LINE`, `at`, `place`), and `hold` answers what the ship touches in the same three numbers. It steers nothing by itself: the ship can be
+  flown backwards or stopped. Walls, columns and floors only push away, and an opening draws a ship in by a few metres, because a
+  thumb can't hit a 6 m gap at 90 m/s without it.
+- The sideways stick turns every ship in here, not only the Arrow, so that it can be flown with the left thumb alone. The view tips
+  with the floor by itself for the same reason. The race starts with the nose level; any lower and that thumb drags along the sand.
+- `k.ease` evens the ships out: a slow one is carried further by the wind, so the same race works for all six. It is also what
+  allows more than 80 m/s, which nothing else in the game may do.
+- **Every quick line is also a riskier one**, and the rings show it: the narrow gap is on the inside, the wide one costs height. There
+  is a ring at each thing in the way, so that following them never flies a ship into stone. Pillars get one beside them.
+- `fogColor.r` below 0 is the desert's sky, and from -1 to -2 how far under it the ship is (`cavern` in `src/world.ts`).
+- Parts of the course are only drawn from 760 m behind to 900 m ahead, and brush and small stones from much nearer (`reach`
+  in `Strata.add`). Without it the whole nine kilometres are drawn.
+- The raiders press on when you are ahead and ease off when you are behind (`RAIDER.rubber`), and what they aim for is a place a
+  little in FRONT of you. Level with you they were never on the screen, and there was nobody to shoot at.
+- Each raider has two things it does, both seen coming: it drops burrs in your way, or leans off and slams in from the side. Rolling
+  into the slam spins the raider out instead. A raider close behind keeps 20 m out to the side, out of the picture, or its
+  hull fills it. Each has its own place ahead of you (`lead`), so they don't fly in a heap.
+- The Shadow gets less than half the boost of the others back, because nothing can touch it while it boosts, walls included.
+- Tune it with clumsy pilots as well as good ones. A perfect one hides both too easy and too hard.
+- A shader that doesn't compile fails without a word: the ground was simply not there. In this version of three.js `vColor` has four
+  parts, so it needs `.rgb`.
+- `tests/scorpion.mjs` checks the tail, the chase, every attack, the order it comes apart in, and what is on a phone's screen in the fight.
+- `tests/sand.mjs` flies the whole race with one thumb, both ways up, with W, A and D, and with a controller, and puts every ship
+  through every opening. It also flies both shortcuts and tries the shut door.
