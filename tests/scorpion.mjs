@@ -69,6 +69,7 @@ export default async ({ browser, url }) => {
         });
         out.rings = some.length;
         game.charges = 0;
+        g.last = 1e9;
         for (const q of g.bombs) {
           if (q.lane.pillars.some(p => Math.abs(p.s - q.s) < p.r + 10 && Math.abs(p.a - q.a) < p.r + 3)) out.blocked++;
           if (q.lane !== g.main) continue;
@@ -84,7 +85,7 @@ export default async ({ browser, url }) => {
         return out;
       });
       check(race.near >= Math.floor(race.rings / 2) && !race.far, `a ring counts from its edge inward, and not from well outside it ${JSON.stringify(race)}`);
-      check(race.bombs === race.all - 2 && !race.blocked && race.back === race.all && !race.left, 'the bomb charges can be picked up, are back for the next race, and stay in the desert');
+      check(race.bombs === race.all - 2 && !race.blocked && race.back === race.all + 1 && !race.left, 'the bomb charges can be picked up, are back for the next race, and stay in the desert');
 
       const tail = await page.evaluate(() => {
         game.goSand(true);
@@ -146,8 +147,17 @@ export default async ({ browser, url }) => {
         };
         until(60 * 8, () => b.mode === 'run' && b.t > 1);
         out.from = g.s;
-        out.open = b.shards.filter(o => o.mark.alive).length;
-        for (const o of b.shards.slice(0, 4)) for (let i = 0; i < 60 && o.mark.alive; i++) s.strike(o.mark, 2, game);
+        out.open = b.ripe;
+        // one after another they come up, all the way to its den, and each is broken as soon as it can be
+        out.at = [];
+        until(60 * 90, () => {
+          for (const o of b.shards.slice(1)) {
+            if (!o.mark.alive) continue;
+            out.at.push(b.s | 0);
+            for (let i = 0; i < 60 && o.mark.alive; i++) s.strike(o.mark, 2, game);
+          }
+          return b.left === 1;
+        });
         out.left = b.left;
         out.sign = s.sign();
         // whoever leaves one on it finds it going round under the floor of its den
@@ -157,7 +167,8 @@ export default async ({ browser, url }) => {
         g.den.put(-90, 30, 0, k.pos);
         go(30);
         out.inside = g.inside;
-        s.strike(b.shards[4].mark, 99, game);
+        go(5);
+        s.strike(b.shards[0].mark, 99, game);
         until(60 * 20, () => b.mode === 'fight');
         go(60);
         out.state = s.state;
@@ -170,12 +181,28 @@ export default async ({ browser, url }) => {
           k.hull = k.st.hull;
           go(1);
         }
+        // the ring in there mends the hull, and comes back
+        out.mend = [];
+        for (let i = 0; i < 2; i++) {
+          k.hull = k.st.hull * 0.2;
+          k.pos.copy(s.spring.stone.position);
+          go(1);
+          const once = k.hull / k.st.hull;
+          go(1);
+          out.mend.push(+once.toFixed(2), +(k.hull / k.st.hull).toFixed(2));
+          for (let n = 0; n < 60 * 13; n++) {
+            g.den.put(0, 40, -140, k.pos);
+            k.safe = 1;
+            go(1);
+          }
+        }
         out.far = Math.round(g.den.far(k.pos.x, k.pos.z));
         out.r = g.den.r;
         return out;
       });
-      check(chase.open === 5 && chase.left === 1 && /1$/.test(chase.sign), `the scorpion runs, and the crystals on its back can be shot ${JSON.stringify(chase)}`);
+      check(chase.open === 1 && chase.left === 1 && /1 left$/.test(chase.sign) && chase.at.at(-1) - chase.at[0] > 1200 && chase.at.every((q, i, l) => !i || q - l[i - 1] > 300), `the scorpion runs, and the crystals on its back come up one by one along the way ${JSON.stringify(chase)}`);
       check(chase.ring === 'ring' && chase.inside && chase.state === 'fight' && chase.bar, 'with the last of them gone it comes up in its den and fights');
+      check(chase.mend.every(q => q > 0.4 && q < 0.6), `a ring in there mends the hull, once, and is back after a while ${chase.mend}`);
       check(chase.shut === 1 && chase.far < chase.r + 2, 'and the way out has fallen in');
       check(!errors.length, `no errors on the way ${errors.slice(0, 2)}`);
       await context.close();

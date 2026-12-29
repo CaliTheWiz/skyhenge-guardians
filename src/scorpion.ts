@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
+import { MOUTH } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { Rubble, Venom } from './rubble';
 import { sweep } from './sting';
@@ -66,11 +67,13 @@ export class Scorpion {
   readonly rubble: Rubble;
   readonly venom: Venom;
   readonly marks: readonly SandMark[];
+  /** How far along the line it was when it began to run. */
+  private off = 0;
   /** How long the fight has taken. */
   took = 0;
   private readonly root = new THREE.Group();
   private readonly trunk = new THREE.Group();
-  private readonly shards: { o: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark }[] = [];
+  private readonly shards: { o: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark; grown: number }[] = [];
   private readonly claws: { arm: THREE.Mesh; fore: THREE.Mesh; hand: THREE.Group; thumb: THREE.Group; gem: THREE.Mesh; mat: THREE.ShaderMaterial; mark: SandMark; wrist: THREE.Vector3; want: THREE.Vector3; dir: THREE.Vector3; open: number }[] = [];
   private readonly thighs: THREE.InstancedMesh;
   private readonly shins: THREE.InstancedMesh;
@@ -181,7 +184,7 @@ export class Scorpion {
       q.o.position.set(0, y, z);
       q.o.rotation.set(-0.16 + 0.1 * (i % 3), i * 0.9, (i % 2 ? 1 : -1) * 0.1);
       this.trunk.add(q.o);
-      this.shards.push({ ...q, mark: mark(34) });
+      this.shards.push({ ...q, mark: mark(34), grown: 0 });
     });
     // the heart, under two plates that shut over it like doors
     const h = jewel(4.6, 31);
@@ -297,6 +300,15 @@ export class Scorpion {
   get left() {
     return this.shards.filter(o => o.mark.hp > 0).length;
   }
+  /** How many of them it has laid bare. */
+  get ripe() {
+    return this.shards.filter(o => o.mark.alive).length;
+  }
+  /** Whether a crystal on its back can be broken yet. One at a time they come up through its shell, the hindmost first and the last just
+      before it goes underground, so that the chase lasts as long as the way does and there is always one more ahead. */
+  private ripens(i: number) {
+    return this.mode === 'ring' || this.s >= lerp(this.off, MOUTH.s0 - 40, (SHARDS.length - 1 - i) / (SHARDS.length - 1));
+  }
   /** Parts it can still lose in the fight: both claws, the sting and the heart. */
   get parts() {
     return this.claws.filter(o => o.mark.hp > 0).length + +(this.bulb.mark.hp > 0) + +(this.heart.mark.hp > 0);
@@ -370,6 +382,7 @@ export class Scorpion {
     this.s = clamp(g.main.along(x, z, g.s), g.s - 90, g.last - 100);
     this.a = clamp(g.main.side(x, z, g.at(this.s)), -150, 150);
     this.was = g.s;
+    this.off = this.s;
     this.turnTo('rear');
     this.throwT = 3;
     this.root.visible = true;
@@ -1346,9 +1359,13 @@ export class Scorpion {
     const chased = this.mode === 'rear' || this.mode === 'run' || this.mode === 'ring';
     this.shards.forEach((o, i) => {
       o.o.visible = o.mark.hp > 0;
-      o.mark.alive = chased && o.mark.hp > 0 && (this.mode !== 'rear' || this.t > 1);
-      this.shine(o.mat, o.mark, i, true);
-      o.o.scale.setScalar(1 + 0.12 * o.mark.hit);
+      const was = o.mark.alive;
+      o.mark.alive = chased && o.mark.hp > 0 && (this.mode !== 'rear' || this.t > 1) && this.ripens(i);
+      if (o.mark.alive && !was) this.bared(o.mark.pos);
+      this.shine(o.mat, o.mark, i);
+      // it grows out of its back, a little too far, and settles
+      o.grown = o.mark.alive ? damp(o.grown, 1, 7, dt) : 0;
+      o.o.scale.setScalar(lerp(0.42, 1, o.grown) + 0.35 * Math.sin(o.grown * Math.PI) + 0.12 * o.mark.hit);
       this.follow(o.o, o.mark, dt);
     });
     const beat = Math.max(0, Math.sin(T * 5)) ** 3;
@@ -1372,6 +1389,12 @@ export class Scorpion {
     o.getWorldPosition(m.pos);
     if (dt > 0) m.vel.lerp(_b.copy(m.pos).sub(_a).multiplyScalar(1 / dt), 0.3);
     if (m.vel.lengthSq() > 3e4) m.vel.set(0, 0, 0);
+  }
+  /** The next crystal has come up. */
+  private bared(p: THREE.Vector3) {
+    this.audio.chime(5 - this.left);
+    for (let n = 0; n < 24; n++) this.fx.spark(p.x, p.y, p.z, rand(-20, 20), rand(0, 26), rand(-20, 20), rand(0.3, 0.8), rand(0.12, 0.26), 3.4, 0.8, 2.2, 6, 0.8);
+    for (let n = 0; n < 10; n++) this.fx.shard(p.x, p.y, p.z, rand(-14, 14), rand(4, 22), rand(-14, 14), rand(0.6, 1.2), rand(0.4, 1.1), 0.16, 0.1, 0.24);
   }
   private size(m: SandMark) {
     return m.hp <= 0 ? 1e-4 : (m.alive ? 1.12 + 0.07 * Math.sin(TIME.value * 9) : 0.72) + 0.14 * m.hit;

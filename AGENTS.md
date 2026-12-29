@@ -607,7 +607,9 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - Near a crystal that still stands the scorpion's tail comes up now and then and strikes once (`defend` in `src/sting.ts`). It is meant to be light:
   5 to 9 seconds apart, never under a ship that is high up, and a turn is enough to be somewhere else.
 - **The chase** (`chase` in `src/sand.ts`): it runs half out of the sand, about 62 m ahead of you, slows down for whoever falls behind and throws rock
-  back. It carries its tail low and out to one side (`trail`), because a raised one stood right in front of the crystals on its back. If any
+  back. It carries its tail low and out to one side (`trail`), because a raised one stood right in front of the crystals on its back. Its
+  crystals come up one at a time (`ripens`), the last just before the way goes underground: when all five could be shot from the start, the back was bare long before the
+  den and the rest was only following. Sun rings and bomb charges stand high over its back all the way (`hunt`). If any
   are left when it reaches its den it circles under the floor there (`ring`), so nobody can miss them for good.
 - **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock shuts the way in as the fight begins and
   sinks away when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
@@ -617,14 +619,25 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
 - Each attack asks for something else: claws reach whoever is near, the stab goes for where a ship is headed, the spray shuts part of the
   hall for some seconds, the charge has to be left to the last moment, and the stomp's wave runs along the ground. Rock from the roof is announced by
   dust that pours down where it will land.
+- On one side of the den stands a sun ring that mends the hull as well (`spring`), on the other a bomb charge. Both come back, so there is
+  always a reason to cross the hall.
 - This is the only place in the desert where the hull can be lost. Knocked out, a ship is back in the den after a moment and everything already done to the
   scorpion stays done; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
 - **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
-  counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it.
+  counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it. They stand about
+  `APART` from each other and no closer: with twice as many the race was one tunnel of rings and none of them meant anything. Each push carries on
+  about as long as it takes to the next one (`CARRY`), so the pace is the same. `pick` in `src/gorge.ts` chooses which of the possible places get one.
+- **The two shortcuts both start behind falling sand.** The one in the mesa leaves the canyon at a slant, so its mouth stands where the rock has closed in on
+  both sides (`FALL`), and the door well inside (`DOOR`), or the hall behind it can be seen from the side. The door opens by itself once somebody is
+  coming through the sand (`mouth` in `src/sand.ts`). It was a thing to shoot once, and at that speed nobody could tell.
 - Bomb charges stand a little before each swarm, in the open where the raiders fly close, and one in each shortcut (`BOMBS`), a little off the quickest
   line, so that each is a choice. They look like all the others in the game, only larger, because they are met at full speed.
 - The crystals are desert roses with a pink heart, crusted with sand, in the grip of the scorpion's pincers. In other worlds they should grow out
   of that place and its own boss in the same way. The blight on the sand around one fades as it breaks, so it shows what has been won back.
+- The blight is drawn right after the ground and before the crystal and its guards (`STANDS` in `src/hold.ts`). A flat thing on uneven ground has to
+  be nudged toward the eye, and a nudge that is big enough from afar also covers what stands on it.
+- The ground over the cavern (`crust` in `src/strata.ts`) has to stay level until it is past the first bend. The sheet it runs into lies deep there, and once it hung down across
+  the way as a wall. `npm test -- sand` looks for rock across it.
 - `Strata.add` sets `visible` on what it is given in every frame, by distance. Anything that has to be hidden for another reason must sit in a
   group inside that.
 - **It has to look the same whichever way you turn.** Under the whole desert lies one sheet of ground in squares (`desert` in `src/strata.ts`),
