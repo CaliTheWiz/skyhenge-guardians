@@ -515,7 +515,6 @@ export class GameManager {
   checkpoint: RunSave | null = null;
   /** This run was picked up from the checkpoint, so it can't set a best time or a ghost. */
   carried = false;
-  private lidTold = false;
   private leapTold = false;
   /** How far into the lava's heat the ship is: 0 clear of it, 1 where it burns. */
   lavaHeat = 0;
@@ -1925,7 +1924,7 @@ export class GameManager {
     this.tunnel.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.lidTold = this.leapTold = this.windTold = this.stuckTold = this.ventTold = this.lavaTold = this.lavaLast = false;
+    this.carried = this.leapTold = this.windTold = this.stuckTold = this.ventTold = this.lavaTold = this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
@@ -5248,10 +5247,6 @@ export class GameManager {
           -2,
           1,
         );
-    }
-    if (playing && !this.lidTold && this.world.open < 0.5 && s.pos.y > CFG.lid - 1.5) {
-      this.lidTold = true;
-      this.hud.toast('The clouds are sealed. *Break the canyon crystals* first');
     }
     if (playing && !this.ventTold && this.stage === 'canyon' && this.elapsed > this.toastT && this.world.airways?.plugged(s.pos, 34)) {
       this.ventTold = true;
