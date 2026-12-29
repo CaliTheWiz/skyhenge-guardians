@@ -463,7 +463,7 @@ export class AudioEngine {
     }
   }
   charge(vol: number, pan: number, D = CFG.charge, low = false) {
-    // 1.2 s telegraph: rising tone with a quickening tremolo. The Warden's is an octave down and growls, so it is never
+    // 1.2 s telegraph: rising tone with a quickening tremolo. The Void Titan's is an octave down and growls, so it is never
     // taken for a sentinel's
     if (!this.ctx) return null;
     const c = this.live,
@@ -542,7 +542,7 @@ export class AudioEngine {
     this.tone('sine', 300, 140, 0.45, 0.28, { wet: 0.5 });
     for (let i = 0; i < 5; i++) this.tone('square', 900, 700, 0.03, 0.06, { at: i * 0.05, wet: 0.3 });
   }
-  /** The Gatekeeper drawing breath: air rushing in, rising, before the fire. */
+  /** The Sky Dragon drawing breath: air rushing in, rising, before the fire. */
   inhale(D: number) {
     if (!this.ctx) return;
     for (let i = 0; i < 3; i++) this.hiss('bandpass', 380 + i * 500, 900 + i * 900, D / 3 + 0.12, 0.12 + i * 0.09, 2.2, 0.5, 0, (i * D) / 3);
@@ -602,14 +602,14 @@ export class AudioEngine {
     this.hiss('lowpass', 2000, 160, 0.45, 0.4, 0.8, 0.4);
     this.hiss('highpass', 5200, 7400, 1.3, 0.1, 1, 0.3, 0, 0.08);
   }
-  /** The Gatekeeper's scream as it draws back to lunge, or when a shackle breaks: a rising screech. */
+  /** The Sky Dragon's scream as it draws back to lunge, or when a shackle breaks: a rising screech. */
   shriek() {
     if (!this.ctx) return;
     this.tone('sawtooth', 380, 1320, 0.95, 0.16, { attack: 0.3, wet: 0.7 });
     this.tone('square', 571, 1975, 0.95, 0.07, { attack: 0.4, wet: 0.7 });
     this.hiss('bandpass', 1800, 5200, 0.95, 0.2, 3, 0.6);
   }
-  /** One shot from the Warden's core: a struck bell over a low drone. */
+  /** One shot from the Void Titan's core: a struck bell over a low drone. */
   toll() {
     if (!this.ctx) return;
     const k = rand(0.97, 1.03);
@@ -617,7 +617,7 @@ export class AudioEngine {
     this.tone('sine', 1411 * k, 1400 * k, 0.3, 0.07, { attack: 0.002, wet: 0.7 });
     this.tone('triangle', 131, 58, 0.4, 0.3);
   }
-  /** One shot from a Warden anchor: glass splitting off. */
+  /** One shot from a Void Titan anchor: glass splitting off. */
   splinter(x: number, z: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
@@ -816,7 +816,7 @@ export class AudioEngine {
       v.hiss('bandpass', 2600, 500, 0.5, 0.5 * vol, 1, wet, pan);
     }
   }
-  /** The Kestrel's bomb opening into seekers: a quick release for each, up to sixteen. */
+  /** The Arrow's bomb opening into seekers: a quick release for each, up to sixteen. */
   fan(count = 8) {
     if (!this.ctx) return;
     for (let i = 0; i < Math.min(16, count); i++) this.tone('triangle', 700 + i * 110, 1100 + i * 140, 0.05, 0.07, { at: i * 0.014, wet: 0.3 });
@@ -830,7 +830,7 @@ export class AudioEngine {
     this.tone('sine', 540 * k, 130, 0.09, 0.3 * vol, { attack: 0.002, pan });
     this.hiss('bandpass', 1900 * k, 700, 0.1, 0.34 * vol, 1.2, wet, pan);
   }
-  /** The Orrery's little sun while it hangs: a steady burning chord, where the Manta's vortex climbs. */
+  /** The Halo's little sun while it hangs: a steady burning chord, where the Shadow's vortex climbs. */
   sunHum(x: number, z: number, dur: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
@@ -845,7 +845,7 @@ export class AudioEngine {
     this.tone('sine', 660 * k, 640 * k, 0.09, 0.13, { attack: 0.001 });
     this.tone('square', 1320 * k, 1300 * k, 0.025, 0.03, { attack: 0.001 });
   }
-  /** The Dragonfly's stingers: a small, round tick, nothing like the Kestrel's zap. */
+  /** The Spark's stingers: a small, round tick, nothing like the Arrow's zap. */
   sting() {
     if (!this.ctx) return;
     const k = rand(0.92, 1.08);
@@ -895,21 +895,21 @@ export class AudioEngine {
     }
     [0, 7, 12, 19].forEach((k, i) => this.tone('sine', 392 * 2 ** (k / 12), 393 * 2 ** (k / 12), 0.9, 0.1, { at: 0.34 + i * 0.05, wet: 0.7 }));
   }
-  /** The Dragonfly's dart: one beat of its wings. */
+  /** The Spark's dart: one beat of its wings. */
   hop() {
     if (!this.ctx) return;
     this.tone('triangle', 220, 610, 0.12, 0.18, { attack: 0.006 });
     this.tone('sine', 440, 1220, 0.12, 0.06, { attack: 0.006 });
     this.hiss('bandpass', 1500, 2600, 0.1, 0.07, 1.4);
   }
-  /** The Manta's blink: gone with one soft pop, back with another. */
+  /** The Shadow's blink: gone with one soft pop, back with another. */
   blink() {
     if (!this.ctx) return;
     this.tone('sine', 980, 300, 0.09, 0.08, { wet: 0.6 });
     this.tone('sine', 300, 1180, 0.11, 0.08, { at: 0.1, wet: 0.6 });
     this.hiss('bandpass', 2400, 600, 0.1, 0.03, 2, 0.4);
   }
-  /** The Orrery's rewind: its boost's clock run backwards, quickening and climbing. */
+  /** The Halo's rewind: its boost's clock run backwards, quickening and climbing. */
   rewind() {
     if (!this.ctx) return;
     for (let i = 0; i < 6; i++)
@@ -939,7 +939,7 @@ export class AudioEngine {
     this.tone('sawtooth', 1900, 90, 0.3, 0.2 * vol, { pan });
     this.hiss('highpass', 6000, 900, 0.32, 0.34 * vol, 0.8, wet, pan);
   }
-  /** The Orrery's sunbeam: one short overlapping note per tick, rising as it heats. */
+  /** The Halo's sunbeam: one short overlapping note per tick, rising as it heats. */
   sear(heat: number) {
     if (!this.ctx) return;
     this.tone('sawtooth', 210 + heat * 210, 216 + heat * 220, 0.16, 0.035 + heat * 0.03, { attack: 0.03, wet: 0.3 });
@@ -1024,7 +1024,7 @@ export class AudioEngine {
     this.hiss('bandpass', 2400, 1000, 0.16, 0.17 * vol, 0.8, wet, pan);
     this.tone('triangle', 1000, 120, 0.13, 0.13 * vol, { attack: 0.004, pan });
   }
-  /** The Manta's lance; `k` is how far it was charged. */
+  /** The Shadow's lance; `k` is how far it was charged. */
   lance(k: number) {
     if (!this.ctx) return;
     this.tone('sawtooth', 900 + 700 * k, 70, 0.22 + 0.2 * k, 0.12 + 0.12 * k, { wet: 0.4 });
@@ -1284,7 +1284,7 @@ export class AudioEngine {
     n.stop(at + 1.03);
     this.track(n, g, soft);
   }
-  /** The Gatekeeper's roar is a beast's. The Warden's is a machine's: lower, steadier, with a ring of struck metal in it. */
+  /** The Sky Dragon's roar is a beast's. The Void Titan's is a machine's: lower, steadier, with a ring of struck metal in it. */
   roar(warden = false) {
     if (!this.ctx) return;
     if (warden) {

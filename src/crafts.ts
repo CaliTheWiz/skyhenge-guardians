@@ -1,9 +1,9 @@
 /* SKYHENGE GUARDIANS / crafts.ts
    Three of the skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
    from rune stone where another ship would have engines.
-     Kestrel  a sloop with sabre wings that sweep back
-     Manta    a dark delta with wingtips that float free
-     Orrery   a long hull through a turning stone ring
+     Arrow   a sloop with sabre wings that sweep back
+     Shadow  a dark delta with wingtips that float free
+     Halo    a long hull through a turning stone ring
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU } from './config';
@@ -67,8 +67,8 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
   return spin;
 }
 
-/* ---------- Kestrel ---------- */
-function kestrel(mats: HullMaterials): Hull {
+/* ---------- Arrow ---------- */
+function arrowCraft(mats: HullMaterials): Hull {
   const y = new Yard(mats, 'swift'),
     IVORY = 0xf4e6cb,
     CORAL = 0xe0603f,
@@ -147,8 +147,8 @@ function kestrel(mats: HullMaterials): Hull {
   });
 }
 
-/* ---------- Manta ---------- */
-function manta(mats: HullMaterials): Hull {
+/* ---------- Shadow ---------- */
+function shadowCraft(mats: HullMaterials): Hull {
   const y = new Yard(mats, 'dusk'),
     NIGHT = 0x453b70,
     DEEP = 0x29224c,
@@ -213,8 +213,8 @@ function manta(mats: HullMaterials): Hull {
   });
 }
 
-/* ---------- Orrery ---------- */
-function orrery(mats: HullMaterials): Hull {
+/* ---------- Halo ---------- */
+function haloCraft(mats: HullMaterials): Hull {
   const y = new Yard(mats, 'orbit'),
     PEARL = 0xf0ebe4,
     NAVY = 0x2f3d78;
@@ -283,10 +283,10 @@ function orrery(mats: HullMaterials): Hull {
 }
 
 export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
-  interceptor: kestrel,
+  interceptor: arrowCraft,
   vanguard: hammerCraft,
-  phantom: manta,
-  orrery,
+  phantom: shadowCraft,
+  orrery: haloCraft,
   dragonfly: sparkCraft,
   needle: needleCraft,
   shard: shardCraft,
