@@ -91,14 +91,14 @@ export default async ({ browser, url }) => {
       const five = await read(page);
       await run(page, 180);
       const eight = await read(page);
-      // the Manta is a glider, so it gets longer to fade out, but it still has to stop
+      // the Shadow is a glider, so it gets longer to fade out, but it still has to stop
       check(
         flown === ship && go.speed > 25 && (ship === 'phantom' ? five.speed < go.speed / 4 && eight.speed < 3 : five.speed < 3),
         `${name}: picked from the menu, it flies when the stick is pushed (${go.speed.toFixed(0)} m/s) and stops by itself when it is let go (${five.speed.toFixed(1)} m/s after five seconds, ${eight.speed.toFixed(1)} after eight)`,
       );
     }
 
-    // Kestrel: a jet
+    // Arrow: a jet
     await fresh(page, 'interceptor');
     let a = await read(page);
     await stick(0, 1, 90);
@@ -108,7 +108,7 @@ export default async ({ browser, url }) => {
     await stick(1, 0.6, 60);
     let c = await read(page);
     check(c.yaw < b.yaw - 0.5 && Math.abs(c.side) < 12, `Arrow: the stick to the right banks it round to the right (${(b.yaw - c.yaw).toFixed(2)} rad in a second) without sliding sideways`);
-    await shot(page, 'flight-kestrel-bank');
+    await shot(page, 'flight-arrow-bank');
     await let_go(1);
     await stick(0, 1, 120);
     await let_go(1);
@@ -138,7 +138,7 @@ export default async ({ browser, url }) => {
     );
     await let_go(1);
 
-    // Dragonfly: free in every direction
+    // Spark: free in every direction
     await fresh(page, 'dragonfly');
     a = await read(page);
     await stick(1, 0, 60);
@@ -146,7 +146,7 @@ export default async ({ browser, url }) => {
     check(b.side > 25 && Math.abs(b.yaw - a.yaw) < 0.01, `Spark: the stick to the right slides it right (${b.side.toFixed(0)} m/s) and leaves the view alone`);
     await let_go(1);
 
-    // Scarab: its engine winds up, so it creeps and then charges, and it skids to a stop
+    // Hammer: its engine winds up, so it creeps and then charges, and it skids to a stop
     await fresh(page, 'vanguard');
     const top = await page.evaluate(() => game.skiff.st.cruise);
     await touch('touchStart', [[1, ...box]]);
@@ -171,7 +171,7 @@ export default async ({ browser, url }) => {
     check(a.side < 6 && b.side > top * 0.5, `Hammer: sideways is heavy too (${a.side.toFixed(0)} m/s after half a second, ${b.side.toFixed(0)} after two and a half)`);
     await let_go(1);
 
-    // Manta: keeps its course while you look elsewhere
+    // Shadow: keeps its course while you look elsewhere
     await fresh(page, 'phantom');
     await stick(0, 1, 150);
     a = await read(page);
@@ -181,7 +181,7 @@ export default async ({ browser, url }) => {
     b = await read(page);
     const course = Math.atan2(-(b.x - a.x), -(b.z - a.z)); // the way it actually went, as a view angle
     check(Math.abs(Math.atan2(Math.sin(course - a.yaw), Math.cos(course - a.yaw))) < 0.25 && b.speed > 18, `Shadow: let go and it glides on the way it was going while you look elsewhere (still ${b.speed.toFixed(0)} m/s after 0.75 s)`);
-    // and with the stick still pushed it slides wide through a turn, where the Dragonfly just goes the new way
+    // and with the stick still pushed it slides wide through a turn, where the Spark just goes the new way
     const slide = async ship => {
       await fresh(page, ship);
       await stick(0, 1, 150);
@@ -191,9 +191,9 @@ export default async ({ browser, url }) => {
       await let_go(1);
       return -r.side; // what is left of the old course, which is now to the left
     };
-    const manta = await slide('phantom'),
+    const glide = await slide('phantom'),
       fly = await slide('dragonfly');
-    check(manta > 18 && fly < 3, `Shadow: slides wide through a turn (${manta.toFixed(0)} m/s still on its old course half a second after turning; the Spark ${fly.toFixed(0)})`);
+    check(glide > 18 && fly < 3, `Shadow: slides wide through a turn (${glide.toFixed(0)} m/s still on its old course half a second after turning; the Spark ${fly.toFixed(0)})`);
     await fresh(page, 'phantom');
     await stick(0, 1, 150);
     await let_go(1);
@@ -224,7 +224,7 @@ export default async ({ browser, url }) => {
     );
     await let_go(1);
 
-    // Orrery: a weight on a long thread. It swings across while the view stays put, and every change of speed is eased
+    // Halo: a weight on a long thread. It swings across while the view stays put, and every change of speed is eased
     {
       await fresh(page, 'orrery');
       await open(page);

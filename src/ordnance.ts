@@ -18,11 +18,11 @@ type BombKind = ChassisConfig['bomb'];
 /** Every ship's bomb has colours of its own, from the moment it leaves to the burst. A new bomb gets a new row, a burst of
     its own in `burst` below, and sounds of its own in audio.ts. */
 export const BOMBS: Record<BombKind, { core: THREE.Color; spark: readonly [number, number, number]; light: number }> = {
-  swarm: { core: new THREE.Color(0.5, 3.3, 3), spark: [0.6, 3, 2.8], light: 0x6fffe6 }, // Kestrel: teal
-  siege: { core: new THREE.Color(3.8, 1.1, 0.25), spark: [3.6, 1.1, 0.3], light: 0xff7a3a }, // Scarab: ember
-  well: { core: new THREE.Color(2.2, 0.8, 4.2), spark: [1.8, 0.8, 4.2], light: 0xa070ff }, // Manta: violet
-  sun: { core: new THREE.Color(4.4, 3.6, 1.5), spark: [4.2, 3, 1], light: 0xffe08a }, // Orrery: white gold
-  storm: { core: new THREE.Color(1.3, 3.6, 0.7), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Dragonfly: green
+  swarm: { core: new THREE.Color(0.5, 3.3, 3), spark: [0.6, 3, 2.8], light: 0x6fffe6 }, // Arrow: teal
+  siege: { core: new THREE.Color(3.8, 1.1, 0.25), spark: [3.6, 1.1, 0.3], light: 0xff7a3a }, // Hammer: ember
+  well: { core: new THREE.Color(2.2, 0.8, 4.2), spark: [1.8, 0.8, 4.2], light: 0xa070ff }, // Shadow: violet
+  sun: { core: new THREE.Color(4.4, 3.6, 1.5), spark: [4.2, 3, 1], light: 0xffe08a }, // Halo: white gold
+  storm: { core: new THREE.Color(1.3, 3.6, 0.7), spark: [1.4, 3.8, 0.8], light: 0x9dff6a }, // Spark: green
   seam: { core: new THREE.Color(4.2, 0.9, 1.5), spark: [4, 0.8, 1.5], light: 0xff6a90 }, // Needle: ruby
   split: { core: new THREE.Color(1, 1, 1), spark: [2.5, 2.2, 2.7], light: 0xe8d8ff }, // Shard: white light, split
 };
@@ -166,7 +166,7 @@ export class BombBay {
   light(b: Barrel, fuse: number) {
     if (b.alive) b.fuse = b.fuse < 0 ? fuse : Math.min(b.fuse, fuse);
   }
-  /** One of the Kestrel's seekers. `big` is how many times its plain size it is, `life` the seconds it flies. */
+  /** One of the Arrow's seekers. `big` is how many times its plain size it is, `life` the seconds it flies. */
   seek(from: THREE.Vector3, v: THREE.Vector3, target: Target | null, big = 1, life = 1.9) {
     const m = this.missiles.claim();
     m.p.copy(from);

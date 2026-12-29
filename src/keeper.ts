@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / keeper.ts
-   The Gatekeeper: the old dragon that guards the sky, older than the islands, shackled in corrupted crystal and made to hold the
+   The Sky Dragon: the old dragon that guards the sky, older than the islands, shackled in corrupted crystal and made to hold the
    clouds shut. This file is its mind: where it goes and what it does there. dragon.ts turns that into a moving body.
 
    It is always either at a place or on its way to one. A place is the air over the lava it came up through, or one of its
@@ -16,7 +16,7 @@ import { DragonDay } from './dragonday';
 import { Drift, Spring, Turn } from './follow';
 import { BED, LAIRS, REACHES } from './layout';
 import { PEAK } from './peak';
-import { Drops, Jet, Seals, Tails, Walls, molten } from './serpentfire';
+import { Drops, Jet, Seals, Tails, Walls, molten } from './dragonfire';
 import { HELD } from './shackles';
 import { Surge } from './surge';
 import { TIME } from './textures';
@@ -80,10 +80,10 @@ const DUST = [0.86, 0.66, 0.44] as const,
 /** Places: 'under' the lava, 'hold' in the air over it, 'stand' on rock. Ways between them: the rest. */
 type Mode = 'under' | 'rise' | 'hold' | 'cross' | 'lunge' | 'breach' | 'dive' | 'land' | 'climb' | 'stand' | 'spring' | 'exit' | 'roam' | 'beside' | 'leap' | 'mired' | 'slam';
 /** What it can do once it is up. 'hunt' and 'storm' are the specials. A 'leap' starts under the lava, and a 'wave' needs lava to drop on to. */
-export type SerpentMove = 'spit' | 'breath' | 'lob' | 'lunge' | 'hunt' | 'storm' | 'scythe' | 'leap' | 'wave';
+export type DragonMove = 'spit' | 'breath' | 'lob' | 'lunge' | 'hunt' | 'storm' | 'scythe' | 'leap' | 'wave';
 
 /** For each move: how far off it likes to come up, how high over the lava it holds its chest, and how far the attack reaches. */
-const MOVES: Record<SerpentMove, { want: number; high: number; reach: number }> = {
+const MOVES: Record<DragonMove, { want: number; high: number; reach: number }> = {
   spit: { want: 70, high: 34, reach: 150 },
   breath: { want: 58, high: 30, reach: 92 },
   lob: { want: 88, high: 38, reach: 420 },
@@ -155,7 +155,7 @@ const flat = (yaw: number, out: THREE.Vector3) => out.set(Math.sin(yaw), 0, Math
   bearing = (v: THREE.Vector3) => Math.atan2(v.x, v.z),
   apart = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-export class Gatekeeper {
+export class SkyDragon {
   readonly plates: BossPart[];
   readonly heart: BossPart;
   readonly targets: BossPart[];
@@ -264,13 +264,13 @@ export class Gatekeeper {
   private rang = false;
 
   /** What it means to do before it next leaves, in order. */
-  private plan: SerpentMove[] = [];
+  private plan: DragonMove[] = [];
   /** Moves still to come before the same ones can be drawn again. */
-  private bag: SerpentMove[] = [];
+  private bag: DragonMove[] = [];
   /** What it is doing now, and for how long. */
-  move: SerpentMove | null = null;
+  move: DragonMove | null = null;
   private moveT = 0;
-  private last: SerpentMove | null = null;
+  private last: DragonMove | null = null;
   private shots = 0;
   private gap = 0;
   /** Breaches still to come in a hunt. */
@@ -280,7 +280,7 @@ export class Gatekeeper {
   /** How many times it has come up since it last leapt at you. */
   private dry = 0;
   /** A special it will open its next appearance with. */
-  private owed: SerpentMove | null = null;
+  private owed: DragonMove | null = null;
   /** The reach of the lava it has fled to, and how many more times it will come up there before it comes looking for you. */
   private lair = -1;
   private hold = 0;
@@ -309,7 +309,7 @@ export class Gatekeeper {
   /** Seconds into helping you with a stream of light, or below zero. */
   private helpT = -1;
   private strikeT = 0;
-  /** Where the Warden is. */
+  /** Where the Void Titan is. */
   private readonly ally = V();
   /** Set off from where it was freed; gone through the clouds and torn them open. */
   private away = false;
@@ -1173,7 +1173,7 @@ export class Gatekeeper {
 
   /* ---------------------------------------------------------------- what to do there */
   /** Draws the next move from the bag, refilling it when it runs out. The specials go in once it has been hurt. */
-  private draw(only?: readonly SerpentMove[]) {
+  private draw(only?: readonly DragonMove[]) {
     for (let tries = 0; tries < 12; tries++) {
       if (!this.bag.length) {
         const rage = this.rage;
@@ -1537,7 +1537,7 @@ export class Gatekeeper {
         if (T <= dt) {
           this.surge.swim(this.went, s, run);
           if (this.plan[0] === 'leap' && !this.settled && live) {
-            game.serpentTip('leap');
+            game.dragonTip('leap');
             this.audio.rush(this.trip);
           }
         }
@@ -1682,7 +1682,7 @@ export class Gatekeeper {
           this.surge.burst(p.x + k.v.x * 0.12, p.z + k.v.z * 0.12, 0.9, false);
           this.jolt(p, 1, game);
           this.audio.boom(p.x, p.z);
-          if (!this.bit) game.serpentStuck();
+          if (!this.bit) game.dragonStuck();
         }
         break;
       }
@@ -2342,7 +2342,7 @@ export class Gatekeeper {
       let m = this.plan.shift();
       if (!m) {
         this.winded = 3 - rage * 0.4;
-        game.serpentWinded();
+        game.dragonWinded();
         return;
       }
       // no room to lunge: rock stands between you
@@ -2360,7 +2360,7 @@ export class Gatekeeper {
       this.move = m;
       this.moveT = 0;
       this.shots = 0;
-      game.serpentTip(m);
+      game.dragonTip(m);
       if (m === 'breath') this.audio.inhale(1.7);
       if (m === 'lunge') this.audio.shriek();
       if (m === 'storm' || m === 'wave') this.audio.roar();
@@ -2862,7 +2862,7 @@ export class Gatekeeper {
       flat(this.yaw.x, _a).setY(0.75).normalize();
       rate = 2;
     } else if (this.helpT >= 0) {
-      // the head comes round onto the Warden, wherever the body is going
+      // the head comes round onto the Void Titan, wherever the body is going
       _a.copy(this.ally).sub(this.pos).normalize();
       rate = 2.6;
     } else if (m === 'roam') _a.copy(k.v).normalize();
@@ -2958,7 +2958,7 @@ export class Gatekeeper {
     this.heart.alive = up && this.heart.hp > 0 && this.heart.pos.y > CFG.lavaY + 1;
   }
   /** Free, and on your side: during the last stand it circles far outside the fight, and every so often it turns its head,
-      draws a breath and sends a long stream of sky light across into the Warden's core. */
+      draws a breath and sends a long stream of sky light across into the Void Titan's core. */
   private help(dt: number, game: GameManager, live: boolean) {
     const w = game.warden,
       on = live && w.phase === 'last' && w.core.alive;
