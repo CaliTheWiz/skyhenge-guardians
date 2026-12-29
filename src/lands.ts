@@ -70,8 +70,6 @@ export interface Land {
   restart(byKey: boolean): Entry;
   /** The line at the top of the screen. */
   sign(): string;
-  /** You are about to lose, by what that line says. */
-  readonly losing?: boolean;
   /** What the pause screen says of leaving. */
   warning(): string;
   account(won: boolean): Account;

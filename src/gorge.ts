@@ -76,6 +76,9 @@ const LINE: readonly Stretch[] = [
   [150, 0, -40, 40, 46, 5, 1], // into its den
 ];
 const STEP = 4,
+  OVER = 3.4, // this far over the open sand a ship is let down, and how far ahead, in seconds, it looks for dunes
+  AHEAD = [0.2, 0.4, 0.65, 1],
+  _tide = { slope: 0, bare: 0 },
   BACK = 1820, // how much of it lies before the line. A whole number of strata.ts's rows as well
   START_Z = 9800;
 /** Where you arrive, the line and the gate. */
@@ -501,6 +504,25 @@ export class Gorge {
   toss = 0;
   onFall: (l: { x: number; y: number; z: number }, what: 'cracks' | 'column' | 'tooth', drop?: Drop) => void = () => {};
   private tipped = 0;
+  /** Nobody is on a course, and the ship goes where it is pointed and nowhere else. */
+  free = false;
+  /** A gust that has just thrown the ship back, for sand.ts to show: which way it blows. */
+  blown: { x: number; z: number } | null = null;
+  /** How long until the next one can, and how long this one still brings the nose round, and to where. */
+  private calmT = 0;
+  private turnT = 0;
+  private turnTo = 0;
+  /** One hard gust, for whoever gets to where the desert ends: it throws the ship back and turns it round, and then it is over. Nothing out
+      there leans on a ship all the time. `to` is where its nose is brought. */
+  private blast(k: PlayerSkiff, x: number, z: number, hard: number, to: number | null) {
+    if (this.calmT > 0) return;
+    this.calmT = 2.2;
+    this.blown = { x, z };
+    k.blow(x * hard, z * hard);
+    if (to === null) return;
+    this.turnT = 1.3;
+    this.turnTo = to;
+  }
   /** The roll through an opening that is going on. */
   thread: Thread | null = null;
   /** The opening the ship is in or has just come out of, until the camera is through it too. */
@@ -559,6 +581,17 @@ export class Gorge {
   /** How far past the banks a ship can go, to the right and to the left, along the main line. */
   private readonly out: readonly [Float32Array, Float32Array];
   private readonly sheet = new Map<number, number>();
+  /** The long rise and fall of the main line without any of its ripples, every few metres, and how open it is there. A ship is carried along
+      this. Carried along the floor itself, flying straight ahead was a rocking chair. */
+  private ride = new Float32Array(0);
+  private bare = new Float32Array(0);
+  /** How steep that is, and how open. */
+  private tide(s: number, out: { slope: number; bare: number }) {
+    const i = clamp(Math.round((s - this.main.s0) / STEP), 1, this.ride.length - 2);
+    out.slope = (this.ride[i + 1] - this.ride[i - 1]) / (2 * STEP);
+    out.bare = this.bare[i];
+    return out;
+  }
 
   constructor() {
     this.main = this.survey();
@@ -637,6 +670,8 @@ export class Gorge {
       fresh = () => new Float32Array(n),
       bend = fresh(),
       raw = [fresh(), fresh(), fresh(), fresh(), fresh()];
+    this.ride = fresh();
+    this.bare = fresh();
     for (let i = 0, k = 0, from = 0; i < n; i++) {
       while (k < LINE.length - 1 && i * STEP > from + LINE[k][0]) from += LINE[k++][0];
       const l = LINE[k],
@@ -660,11 +695,17 @@ export class Gorge {
       col.z[i] = col.z[i - 1] - Math.cos(a) * STEP;
       // the flats roll
       const s = i * STEP - BACK,
-        flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-1700, -1400, s) * smooth(-150, -320, s) : (s < GATE ? smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s) : smooth(LAST + 60, LAST + 260, s)));
+        open = smooth(1, 2.5, col.run[i] / col.h[i]),
+        flat = open * (s < 0 ? smooth(-1700, -1400, s) * smooth(-150, -320, s) : (s < GATE ? smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s) : smooth(LAST + 60, LAST + 260, s)));
       const h = hollow(s);
-      col.y[i] = lerp(col.y[i] + flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1)), LAKE.floor, h);
+      this.bare[i] = open;
+      this.ride[i] = col.y[i];
+      col.y[i] = lerp(col.y[i] + flat * (1.6 * Math.sin(s * 0.031) + 0.9 * Math.sin(s * 0.057 + 1)), LAKE.floor, h);
       col.w[i] += LAKE.wide * h;
     }
+    const near = soft(soft(this.ride, 24 / STEP), 24 / STEP),
+      far = soft(soft(this.ride, 76 / STEP), 76 / STEP);
+    for (let i = 0; i < n; i++) this.ride[i] = lerp(near[i], far[i], this.bare[i]);
     // the line itself is where the numbers start
     const o = BACK / STEP,
       dx = col.x[o],
@@ -1253,11 +1294,15 @@ export class Gorge {
     let go = -v.x * S - v.z * C,
       va = v.x * C - v.z * S,
       vb = v.y;
-    // the floor falls away and the ship goes with it: the view tips by some of the slope, and this is the rest
-    // High over open desert it no longer follows the ground. The chase after the scorpion keeps low, with the storm behind it
+    // the floor falls away and the ship goes with it: between walls the view tips by some of the slope, and this is the rest. In the open the
+    // view is left alone, and the ship is carried up and down with the course so slowly that nobody feels it. With no course to follow, or
+    // high up, it is not carried at all. The chase after the scorpion keeps low, with the storm behind it
     const loose = main && this.last === LAST && c.run > c.h,
-      low = loose ? smooth(64, 26, p.y - c.y) : 1;
-    let b = p.y - c.y + slope * go * 0.4 * low * dt;
+      low = this.free && loose ? 0 : loose ? smooth(64, 26, p.y - c.y) : 1,
+      tide = main ? this.tide(at, _tide) : null,
+      bare = tide ? tide.bare : 0;
+    let b = p.y - c.y + (tide ? tide.slope : slope) * go * lerp(0.4, 1, bare) * low * dt;
+    this.calmT -= dt;
     if (this.toss) {
       vb += this.toss;
       this.toss = 0;
@@ -1287,11 +1332,10 @@ export class Gorge {
       up0 = 0;
     const out = Math.sign(a) || 1;
     if (c.run > c.h) {
-      // a bank of sand: it lifts the ship, and past its crest the wind blows it back
+      // a bank of sand: it lifts the ship, and a long way past its crest a gust throws it back
       const rim = c.w + c.run,
         free = main ? this.open(at, out) : 0,
         end = rim * 1.02 + free,
-        near = loose ? smooth(end - 40 - free * 0.55, end + 20, Math.abs(a)) : smooth(end - 18 - free * 0.2, end, Math.abs(a)),
         o = _at;
       let up = main ? this.rise(c, at, a, p.x, p.z) : L.bank(c, a);
       if (up + HULL > b + 6 && last !== at && Math.abs(this.a - a) < 9) {
@@ -1307,17 +1351,14 @@ export class Gorge {
         if (Math.abs(a) < rim) slide(-out * Math.sin(tilt), Math.cos(tilt), true);
         else vb = Math.max(vb, slope * go);
       }
-      if (Math.abs(a) > rim && b < up + 9) {
-        // over the dunes out there it follows them, a moment ahead
-        const x = p.x + v.x * 0.16,
-          z = p.z + v.z * 0.16,
-          f = L.at(at + go * 0.16),
-          next = f.y + this.rise(f, at + go * 0.16, L.side(x, z, f), x, z) - c.y - up;
-        L.at(at);
-        vb = Math.max(vb, next / 0.16 + (4 - (b - up)) * 3);
+      vb = Math.max(vb, this.over(p, v, at, go, c.y + b, c.y + up, main ? null : L));
+      if (Math.abs(a) > end - 6 - Math.min(16, free * 0.1) && va * out > 4) {
+        const on = go < 0 ? -1 : 1,
+          x = -out * C - S * on * 0.5,
+          z = out * S - C * on * 0.5;
+        if (free > 30) this.blast(k, -out * C, out * S, 95, Math.atan2(-x, -z));
+        else va *= Math.exp(-6 * dt);
       }
-      va -= out * near * (loose ? 34 : lerp(130, 80, smooth(0, 80, free))) * dt;
-      on = near * 0.7;
       if (Math.abs(a) > end) {
         a = out * end;
         slide(-out, 0, true);
@@ -1327,7 +1368,7 @@ export class Gorge {
       const wide = L.wide(c, b) - HULL,
         near = smooth(wide - 5, wide, Math.abs(a));
       if (near) {
-        va -= out * near * 34 * dt;
+        if (va * out > -3) va -= out * near * 34 * dt;
         on = near * 0.4;
         if (Math.abs(a) > wide) {
           a = out * wide;
@@ -1344,7 +1385,7 @@ export class Gorge {
     }
     // the floor, and whatever is overhead
     if (b < 5 && Math.abs(a) < c.w + c.run) {
-      vb += (5 - b) * 16 * dt;
+      if (c.run <= c.h) vb += (5 - b) * 16 * dt;
       if (b < 1.7) {
         b = 1.7;
         slide(0, 1, true);
@@ -1493,8 +1534,9 @@ export class Gorge {
     }
     k.edgeTo = this.thread ? 0 : edge * (k.steer > 0 ? 1 : -1);
     if (main) {
-      const q = loose ? 300 : 130;
-      go += (smooth(FIRST + q, FIRST, at) - smooth(this.last - q, this.last, at)) * (loose ? 40 : 150) * dt;
+      const yaw = L.at(at).yaw;
+      if (at < FIRST + 26 && go < -4) this.blast(k, -Math.sin(yaw), -Math.cos(yaw), 95, yaw);
+      if (at > this.last - 26 && go > 4) this.blast(k, Math.sin(yaw), Math.cos(yaw), 95, yaw + Math.PI);
       if (at < FIRST) {
         at = FIRST;
         go = Math.max(go, 0);
@@ -1505,8 +1547,8 @@ export class Gorge {
       }
     }
     if (main && this.barred) {
-      // whoever goes round the ring meets a wind that gets stronger, and not a wall to bounce off
-      go -= smooth(START + 12, BAR - 14, at) * 170 * dt;
+      // whoever goes round the ring meets the front of the storm: one blast of it, which throws them back to where they can see the ring
+      if (at > BAR - 26 && go > 4) this.blast(k, S, C, 150, null);
       if (at > BAR - 4) {
         at = BAR - 4;
         go = Math.min(go, 0);
@@ -1539,18 +1581,17 @@ export class Gorge {
         met = true;
         _met.set(dx / d, 0, dz / d);
       }
-    const far = loose ? 320 : 150,
-      back = main ? smooth(FIRST + far, FIRST + 20, at) : 0,
-      out0 = main && this.last === LAST ? smooth(LAST - far, LAST - 20, at) : 0;
-    if (Math.max(on, back, out0) && pace > 8) {
-      // the wind brings the nose round as well. Without that a ship headed straight out would be blown along the edge sideways
-      let off = wrapAngle(L.at(at + 14).yaw - k.yaw);
-      if (out0 > on || (!back && on && c.run > c.h && Math.abs(off) > 1.7)) off = wrapAngle(off + Math.PI);
-      const most = loose ? 1 : 1.5;
-      k.veer += clamp(off * 2.4, -most, most) * Math.max(on, back, out0) * dt;
+    if (on && pace > 8 && c.run <= c.h) {
+      // along a wall the nose comes round to where the wall goes
+      const off = wrapAngle(L.at(at + 14).yaw - k.yaw);
+      k.veer += clamp(off * 2.4, -1.5, 1.5) * on * dt;
+    }
+    if (this.turnT > 0) {
+      this.turnT -= dt;
+      k.veer += clamp(wrapAngle(this.turnTo - k.yaw) * 3, -2, 2) * smooth(0, 0.3, this.turnT) * dt;
     }
     // the view tips with the floor ahead
-    const tip = Math.atan(L.at(at + 20).slope) * 0.6 * low,
+    const tip = Math.atan(main ? this.tide(at + 20, _tide).slope : L.at(at + 20).slope) * 0.6 * low * (1 - bare),
       d = clamp(tip - this.tipped, -0.9 * dt, 0.9 * dt);
     this.tipped += d;
     this.nod += d;
@@ -1562,6 +1603,25 @@ export class Gorge {
     this.a = a;
     this.b = b;
     return L.at(at).y;
+  }
+  /** How fast a ship has to be going up for it to clear the open sand in the next second. It sees a dune coming and is over it in one long
+      curve, and otherwise the sand leaves it alone. `y` is where it is, `sand` what is under it. */
+  private over(p: THREE.Vector3, v: THREE.Vector3, at: number, go: number, y: number, sand: number, lane: Lane | null) {
+    const L = lane ?? this.main,
+      flat = Math.hypot(v.x, v.z);
+    let up = (sand + OVER - y) / 0.16; // however steeply it comes down, it rounds out
+    if (y > sand + 70) return up;
+    for (const t of AHEAD) {
+      const f = L.at(at + go * t),
+        x = p.x + v.x * t,
+        z = p.z + v.z * t,
+        a = L.side(x, z, f),
+        h = f.y + (lane ? L.bank(f, a) : this.rise(f, at + go * t, a, x, z));
+      if (h - sand > flat * t * 0.75) continue; // that is a wall and not a dune
+      const need = (h + OVER - y) / t;
+      if (need > 0) up = Math.max(up, need);
+    }
+    return up;
   }
   /** The same in the den, where there is no line to follow: a wall all round but for the way in, sand below and rock above. */
   private round(k: PlayerSkiff, dt: number) {
@@ -1682,6 +1742,8 @@ export class Gorge {
   reset() {
     this.jump(START);
     this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
+    this.calmT = this.turnT = 0;
+    this.blown = null;
     this.grip = 1;
     for (const m of this.mounds) m.w = 0;
     this.held = true;

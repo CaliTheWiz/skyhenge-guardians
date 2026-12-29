@@ -17,9 +17,9 @@ const FAR = 430, // how far back it stands up, and how near it is at the mouth o
   NEAR = 58,
   CREEP = 30, // it never stands still, whatever the ship does
   PUSH = 60, // from this close it carries a ship along
-  SHELLS = 2,
-  // it comes on in rolls, one over another, lit from above. n is how thick it is at a point
-  SHEET = `
+  SHELLS = 2;
+/** It comes on in rolls, one over another, lit from above. n is how thick it is at a point. Gusts are made of the same (gust.ts). */
+export const SHEET = `
     float x = vU.x, y = vU.y, on = uTime * uRun;
     vec4 roll = texture2D(uPuff, vec2(x * .22 - on * .16 + vn(vec2(x * .7, y * 3. - uTime * .6)) * .07, y * .66 - uTime * .05)), lump = texture2D(uPuff, vec2(x * .62 - on * .45, y * 1.7 - uTime * .12));
     float l = roll.b * .62 + lump.b * .38, n = fbm(vec2(x - on + vn(vec2(x * .7, y * 3. - uTime * .6)) * 1.3, y * 5. + uTime * .5)) + (l - .64) * .75;

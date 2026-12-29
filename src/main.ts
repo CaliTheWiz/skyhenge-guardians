@@ -5459,7 +5459,6 @@ export class GameManager {
       hs: (v: string) => {
         if (self.free || self.land) getEl('goal').textContent = v;
       },
-      gb: (v: boolean) => getEl('goal').classList.toggle('low', v),
       bs: (v: boolean) => getEl('boss').classList.toggle('stun', v),
       fl: (v: number) => (el.flow.textContent = v + '×'),
       ov: (v: boolean) => el.pill.classList.toggle('over', v),
@@ -5684,7 +5683,6 @@ export class GameManager {
         const w = self.warden,
           keeper = self.keeper;
         const at = TITAN_STEPS.indexOf(w.phase);
-        set('gb', !!self.land?.losing);
         set('hs', self.stage === 'home' ? self.homeSign() : (self.land?.sign() ?? ''));
         set(
           'gl',

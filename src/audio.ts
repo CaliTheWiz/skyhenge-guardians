@@ -1141,6 +1141,13 @@ export class AudioEngine {
       for (let i = 0; i < 7; i++) this.tone('triangle', rand(90, 220), rand(40, 70), 0.12, 0.2, { at: rand(0.05, 0.9) });
     }
   }
+  /** A giant gust, as it goes over you: the wind has climbed until now, and this is the weight behind it. */
+  gust() {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 1500, 130, 1.3, 0.55, 0.7, 0.25);
+    this.hiss('bandpass', 700, 2300, 0.7, 0.22, 0.9, 0.3);
+    this.tone('sine', 62, 30, 0.7, 0.4);
+  }
   /** Sand sliding off something that moves under it: dry and soft, from where it is, and gone when that is far away. */
   burrow(x: number, z: number, k: number) {
     if (!this.ctx) return;
