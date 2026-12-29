@@ -48,11 +48,13 @@
   comes in and goes back out at a limited pace there, or it would jump at every rock it passes.
 - **The air is still.** Nothing in the desert may lean on the ship all the time: a push that never stops is not read as wind, it is read as controls that
   are off. So there is no wind at the edges, none beside the ring, and between gusts the haze and the sand hardly move (`Gale`).
-- **What wind there is comes as a giant gust** (`src/gust.ts`): a wall of sand higher than the mesas, seen for four seconds, that crosses the valley and
-  throws the ship aside once (`blow` in `src/entities.ts`). It comes from ahead as well as from the side, because a phone held upright sees nothing
-  of what is beside it. Rolling into it goes through and fills the boost. The raiders are thrown too. `GUSTS` says where they meet the race:
-  open ground with room to come back before the next wall. Now and then one comes over while nobody races, so it has been met before it counts.
-- **At the ends of the desert the same thing, smaller, throws a ship back** (`blast` in `src/gorge.ts`) and brings its nose round for a second. Without the
+- **What wind there is comes as a giant gust** (`src/gust.ts`): a bank of storm as wide as the valley, seen for four seconds, that rolls down the course
+  at you. It comes from ahead, because one that crosses the screen reads as a wall sliding by, and a phone held upright sees nothing of what is beside it.
+  Then you are inside for a bit over a second: sand streams past from ahead, only what is near can be seen (`inner`, a shell round the lens), and it
+  takes `THICK` of your speed. It never pushes a ship off its way. Rolling into it cuts through at full speed and fills the boost. The raiders lose as
+  much at the same places wherever you are (`Raider.sand`), so it is the same race for everybody. `GUSTS` says where: open ground, as nobody can see far
+  in there. Now and then one comes over while nobody races, so it has been met before it counts.
+- **At the ends of the desert the same storm swallows a ship for a second and throws it back** (`blast` in `src/gorge.ts`) and brings its nose round for a second. Without the
   nose it would only fly into the edge again and hang there. The storm beside the starting ring does it too, far enough back to see the ring.
 - **A ship that flies straight ahead flies straight.** It used to follow every ripple of the ground, half by moving and half by tipping the view, and rocked
   up and down once a second. In the open it is now carried only along the long rise and fall of the course (`tide`), with the view left alone; off the course it
@@ -98,6 +100,7 @@
   always a reason to cross the hall.
 - Knocked out here, a ship is back in the den after a moment and everything already done to the
   scorpion stays done; among the crystals and in the chase it is back where it was; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
+- **A column beside a wall stands in the wall.** With a gap behind it a ship was caught in the corner. `hold` in `src/gorge.ts` also lets a ship past such a column on its open side only.
 - **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
   counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it. They stand about
   `APART` from each other and no closer: with twice as many the race was one tunnel of rings and none of them meant anything. Each push carries on
