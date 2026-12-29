@@ -2122,7 +2122,10 @@ export class GameManager {
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     if (!this.keeper.settled) this.keeper.settle();
     this.keeper.rouse();
-    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 });
+    const spot = back ? { x: at.x + 22, y: at.y + 17, z: at.z + 56, yaw: 0, pitch: 0 } : (out ?? { ...PORCH, yaw: 0 }),
+      due = back ? null : this.home.due(this.progress);
+    // a portal that has just been won bursts open as you arrive, so you arrive looking at it
+    if (due) spot.yaw = Math.atan2(spot.x - due.x, spot.z - due.z);
     this.skiff.reset(spot.x, spot.z, spot.yaw);
     this.skiff.pos.y = this.skiff.mark.y = spot.y;
     this.skiff.whole = true;
@@ -2144,7 +2147,7 @@ export class GameManager {
     const { progress } = this;
     // so that the worlds behind the open portals are there by the time somebody flies through
     for (const { id } of WAY.slice(1, WAY.filter(l => progress.done(l.id)).length + 1)) void this.fetch(id);
-    this.hud.toast(done ? 'Tutorial done. You are back home' : progress.done('sandhenge') ? '' : 'Welcome home. *The way to Sandhenge is open*');
+    this.hud.toast(done ? 'Tutorial done. You are back home' : '');
   }
   /** The world you are in, past Skyhenge and home (lands.ts), and the ones that have been made so far. Each is made when somebody first goes there. */
   land: Land | null = null;

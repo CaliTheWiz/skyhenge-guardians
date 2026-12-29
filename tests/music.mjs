@@ -20,12 +20,18 @@ const record = async ([id, heat, sec, rate]) => {
   const Real = window.AudioContext,
     tape = new OfflineAudioContext(2, rate * sec, rate),
     a = new game.audio.constructor();
+  // every tune is recorded in the same room, with the same hiss: those are made by chance, and the game behind this page draws from it too,
+  // so that without this a change to anything at all in the game moves the numbers
+  const chance = Math.random;
+  let s = 7;
+  Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
   window.AudioContext = function () {
     return tape;
   };
   a.play(id);
   a.unlock(true);
   window.AudioContext = Real;
+  Math.random = chance;
   a.master.gain.value = 0;
   const cost = [],
     frame = first => {
