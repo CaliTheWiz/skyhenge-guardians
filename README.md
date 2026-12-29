@@ -136,6 +136,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
+| `src/loop.ts` | Turning past straight up and straight down |
 | `src/helm.ts` | The Plane controls: turning, the speed lever, looking aside and dodging |
 | `src/pad.ts` | Game controllers: flying, and finding the way round menus |
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |

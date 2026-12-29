@@ -742,13 +742,15 @@ export class Sandhenge implements Land {
       v = k.vel.clone(),
       { yaw } = k,
       see = rig.yaw,
-      tip = rig.pitch;
+      tip = rig.pitch,
+      { over } = rig;
     game.go(this.id, { free: false });
     k.reset(p.x, p.z, yaw);
     k.pos.y = k.mark.y = p.y;
     k.vel.copy(v);
     rig.yaw = inp.yaw = see;
     rig.pitch = inp.pitch = tip;
+    rig.over = inp.over = over;
     rig.snap = false;
     this.line(game);
   }

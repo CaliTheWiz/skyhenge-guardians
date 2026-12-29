@@ -24,7 +24,7 @@ const GROUPS = [
     ['tunnel', 'smoke'],
     ['play', 'scorpion', 'worlds'],
     ['fox', 'effects', 'ending'],
-    ['rings', 'placing', 'sounds', 'nose'],
+    ['rings', 'placing', 'sounds', 'nose', 'loop'],
     ['passage', 'ghost', 'graphics', 'offline', 'bombs', 'pausing', 'music'],
   ],
   ALL = [...new Set(GROUPS.flat().map(n => n.split(':')[0]))],

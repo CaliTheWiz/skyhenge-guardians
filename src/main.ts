@@ -19,6 +19,7 @@ import {
   FLIGHT,
   INPUT_BUFFER,
   LOOK,
+  LOOP,
   MAX_DT,
   MEDALS,
   GRAPHICS,
@@ -40,6 +41,7 @@ import {
   len,
 } from './config';
 import { getEl, getSvg } from './dom';
+import { turnBy } from './loop';
 import { Mist } from './mist';
 import { GL_NOISE, TIME, shieldGeometry } from './textures';
 import { AudioEngine, type Bus } from './audio';
@@ -141,7 +143,8 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* =====================================================================
    CAMERA RIG
    Where you look is yours alone: the mouse or thumb turns the view at
-   once and nothing else ever does. Everything around it (arm, sway, lens)
+   once and nothing else ever does, but for the roll the right way up
+   after a loop, which turns it about the crosshair. Everything around it (arm, sway, lens)
    is a critically damped spring, so it has weight but can never wobble.
    ===================================================================== */
 /** Smooth noise between -1 and 1, one independent track per axis. */
@@ -158,6 +161,8 @@ export class CameraRig {
   readonly shove = new THREE.Vector3();
   /** How much of its arm the camera had last frame, 1 being all of it. */
   private drawn = 1;
+  /** Metres an upside-down lens is lifted off the ground. */
+  private squeeze = 0;
   trauma: number;
   kick: number;
   clock: number;
@@ -175,6 +180,13 @@ export class CameraRig {
   /** Where the player is looking, in radians. */
   yaw = 0;
   pitch: number = LOOK.start;
+  over = 0;
+  slip = 0;
+  /** How far it was turned up or down this frame, the seconds since that was last worth the name, and the roll the right way up. */
+  private tipped = 0;
+  private rest = 0;
+  private righting = false;
+  private readonly roll: SpringState = { x: 0, v: 0 };
   /** The same as a unit vector. */
   readonly aim = new THREE.Vector3(0, 0, -1);
 
@@ -220,14 +232,37 @@ export class CameraRig {
     this.snap = true;
     this.yaw = 0;
     this.pitch = LOOK.start;
+    this.upright();
+  }
+  /** The right way up at once, for when the view is put somewhere new. */
+  upright() {
+    this.over = this.slip = this.tipped = this.rest = this.roll.v = 0;
+    this.righting = false;
   }
   /** Turns the view, in radians: right and up are positive. */
   /** Seconds since the player last turned the view. */
   still = 0;
   gaze(right: number, up: number) {
     if (Math.abs(right) + Math.abs(up) > 1e-4) this.still = 0;
-    this.yaw = wrapAngle(this.yaw - right);
-    this.pitch = clamp(this.pitch + up, LOOK.down, LOOK.up);
+    this.tipped += Math.abs(up);
+    turnBy(this, right, up);
+  }
+  /** Once a frame: a view that was left upside down, or tipped, rolls the right way up about the crosshair, so the aim stays where it is.
+      Not while the player is still pulling it round, or no loop would ever be finished. */
+  level(dt: number) {
+    this.rest = this.tipped > LOOP.still * dt ? 0 : this.rest + dt;
+    this.tipped = 0;
+    if (!this.over) return;
+    const flat = smooth(0.1, 0.4, Math.cos(this.pitch)), // pointing straight up there is no right way up
+      o = this.roll;
+    this.righting = flat > 0 && (this.righting || this.rest > LOOP.rest || Math.abs(this.over) < LOOP.near);
+    if (!this.righting) {
+      o.v = 0;
+      return;
+    }
+    o.x = this.over;
+    this.over = spring(o, 0, LOOP.roll * flat, dt);
+    if (Math.abs(o.x) < 4e-3 && Math.abs(o.v) < 0.04) this.over = o.v = 0;
   }
   /** Refreshes `aim` from the view angles. */
   sight() {
@@ -276,14 +311,26 @@ export class CameraRig {
       Z = Math.cos(this.yaw),
       arm = s.arm.x + s.lag.x,
       up = C.height - s.dip.x + k.boostVis * 0.3 - s.y.x,
-      cp = Math.cos(this.pitch);
-    // the arm shortens rather than let the lens sink into rock
+      cp = Math.cos(this.pitch),
+      co = Math.cos(this.over),
+      so = Math.sin(this.over),
+      aside = s.lead.x * co + up * so;
+    let rise = up * co - s.lead.x * so; // above the ship and to the side of it in the picture, which may be upside down
     const W = g.world;
+    // over the ground an upside-down lens would be under it, and is drawn up level with the ship instead
+    let short = 0;
+    if (co < 0 && cp > 0.15 && rise < 0) {
+      const under = Math.max(k.g, W.ground(p.x - F.x * arm, p.z - F.z * arm, p.y));
+      short = clamp((under + 2.2 - (p.y - F.y * arm + cp * rise)) / cp, 0, 2 - rise);
+    }
+    this.squeeze = this.snap ? short : damp(this.squeeze, short, 14, sdt);
+    rise += this.squeeze;
+    // the arm shortens rather than let the lens sink into rock
     const deep = !!g.land?.lens;
     let reach = 1;
     for (; reach > 0.3; reach -= deep ? 0.04 : 0.1) {
       const a = arm * reach;
-      P.set(p.x - F.x * a + S * F.y * up - Z * s.lead.x, p.y - F.y * a + cp * up, p.z - F.z * a + Z * F.y * up + S * s.lead.x);
+      P.set(p.x - F.x * a + S * F.y * rise - Z * aside, p.y - F.y * a + cp * rise, p.z - F.z * a + Z * F.y * rise + S * aside);
       // over a dune the lens is lifted, further down, and need not come closer as well
       if (!W.solid(P.x, Math.max(P.y - 0.6, deep ? W.ground(P.x, P.z, p.y) + 0.9 : -1e9), P.z) && P.y < W.roof(P.x, P.z, p.y) - 0.7) break;
     }
@@ -371,9 +418,12 @@ export class CameraRig {
     cam.position.copy(P);
     cam.position.x += wobble(t, 1) * q * 0.9;
     cam.position.y += wobble(t, 2) * q * 0.9;
-    cam.up.set(0, 1, 0);
+    // near straight up the world's upright says nothing about which way up the picture goes
+    const cp = Math.cos(this.pitch);
+    if (cp < 0.3 && !orbit) cam.up.set(Math.sin(this.yaw) * Math.sin(this.pitch), cp, Math.cos(this.yaw) * Math.sin(this.pitch));
+    else cam.up.set(0, 1, 0);
     cam.lookAt(L.x + wobble(t, 3) * q * 1.6, L.y + wobble(t, 4) * q * 1.6, L.z);
-    cam.rotateZ(this.s.roll.x * (1 - orbit) + wobble(t, 5) * q * 0.07);
+    cam.rotateZ((this.s.roll.x + this.over) * (1 - orbit) + wobble(t, 5) * q * 0.07);
     this.kick = damp(this.kick, 0, 5, rdt);
     const wide = C.fov + clamp(speed / k.st.cruise, 0, 1) * C.fovSpeed + k.boostVis * (CALM ? 6 : C.fovBoost) + this.kick,
       chase = Math.max(wide, this.uprightFov + (wide - C.fov) * 0.35), // a phone held upright needs a taller view to see sideways
@@ -916,7 +966,7 @@ export class GameManager {
     this.hud = this.makeHud();
     this.ship = saveCard(saveSlot()).ship ?? 'interceptor';
     this.keys = new Set();
-    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, boost: false, fire: false, analog: false, plane: false };
+    this.inp = { steer: 0, throttle: 0, lift: 0, yaw: 0, pitch: 0, over: 0, slip: 0, boost: false, fire: false, analog: false, plane: false };
     this.helm = new Helm(this);
     this.mouse = false;
     this.shotDir = new THREE.Vector3();
@@ -1686,10 +1736,16 @@ export class GameManager {
     this.pad.merge(i, dt);
     if (!this.tunnel.may('boost')) i.boost = false;
     this.swing(dt);
-    if (helm.plane) return helm.fly(i, dt);
-    i.plane = false;
-    i.yaw = this.rig.yaw;
-    i.pitch = this.rig.pitch;
+    this.rig.level(dt);
+    if (helm.plane) helm.fly(i, dt);
+    else {
+      i.plane = false;
+      i.yaw = this.rig.yaw;
+      i.pitch = this.rig.pitch;
+      i.over = this.rig.over;
+      i.slip = this.rig.slip;
+    }
+    this.rig.slip = 0;
   }
   /** Turns the view to the nearest thing that still needs breaking: a double tap on the right of a phone, or T. Asked again
       while you are still looking at the one it gave you, it moves on to the next nearest, so asking again works through
@@ -2133,6 +2189,7 @@ export class GameManager {
     this.bay.pickups.clear(p => this.home.idle(p));
     this.rig.yaw = this.inp.yaw = spot.yaw;
     this.rig.pitch = this.inp.pitch = spot.pitch;
+    this.rig.upright();
     this.arrive(fresh);
     if (fresh) this.audio.whoosh(0.4);
     this.sparT = 0;
@@ -2238,6 +2295,7 @@ export class GameManager {
     s.side = p.slide.x * 3;
     s.steer = damp(s.steer, x, 6, dt);
     s.nose = damp(s.nose, clamp(p.slide.y * 0.03, -0.4, 0.4), 6, dt);
+    s.over = damp(s.over, 0, 5, dt);
     s.yaw += wrapAngle(p.yaw - s.yaw) * (1 - Math.exp(-5 * dt));
     s.accel = s.yawRate = s.ahead = 0;
     s.boosting = true;
@@ -2279,6 +2337,7 @@ export class GameManager {
     s.pos.y = s.mark.y = out.y;
     this.rig.yaw = this.inp.yaw = out.yaw;
     this.rig.pitch = this.inp.pitch = out.pitch;
+    this.rig.upright();
     this.rig.snap = true;
     this.haze = 1;
     this.hud.toast(`${LOADS[id]?.name ?? id} did not load. *Close the game and open it again*`);
@@ -2301,6 +2360,7 @@ export class GameManager {
     this.level = id;
     this.stage = 'away';
     this.rig.pitch = this.inp.pitch = land.enter(how);
+    this.rig.upright();
     this.rig.yaw = this.inp.yaw = this.skiff.yaw;
     this.arrive(fresh);
     if (fresh) this.audio.whoosh(0.4);
@@ -5112,6 +5172,7 @@ export class GameManager {
     } else {
       this.inp.steer = this.inp.lift = 0;
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
+      this.inp.over = damp(this.inp.over, 0, 4, dt);
       this.inp.boost = false;
       this.inp.fire = this.bombHeld = false;
       this.inp.throttle = alive && !this.land?.outro?.lens ? 1 : 0;
@@ -5142,6 +5203,7 @@ export class GameManager {
     const h = STEP,
       them = dt * this.tempo;
     this.acc = s.dead ? 0 : this.acc + dt;
+    s.slipped(this.inp);
     while (this.acc >= h) {
       this.acc -= h;
       if (this.rollBuffer > 0) {
@@ -5166,8 +5228,21 @@ export class GameManager {
       this.stepBarrels(h);
       if (s.dead) break;
     }
+    if (s.bank) {
+      // the Arrow banked: the view goes round with the ship, to the side of the picture it banked to
+      if (playing && !this.helm.plane) {
+        turnBy(this.rig, -s.bank, 0);
+        this.inp.yaw = this.rig.yaw;
+        this.inp.pitch = this.rig.pitch;
+        this.inp.over = this.rig.over;
+      } else {
+        this.inp.yaw = wrapAngle(this.inp.yaw + s.bank);
+        if (playing) turnBy(this.rig, -s.bank, 0);
+      }
+      s.bank = 0;
+    }
     if (s.veer) {
-      // the Arrow banked: the view goes round with the ship
+      // a wall or a bend turned the ship, and the view goes with it
       this.inp.yaw = wrapAngle(this.inp.yaw + s.veer);
       if (playing) this.rig.yaw = this.helm.plane ? wrapAngle(this.rig.yaw + s.veer) : this.inp.yaw;
       s.veer = 0;
@@ -5779,8 +5854,9 @@ export class GameManager {
         // a faint line beside the crosshair marks level: it sinks as you look up and climbs as you look down, further the
         // steeper the view, so a glance says which way up you are even with no skyline in sight
         const most = Math.min(H * 0.11, 60), // short of the messages above the crosshair
-          tilt = clamp(Math.round(self.rig.s.roll.x * 57.2958), -90, 90);
-        set('lv', (Math.round((most * Math.asinh(3 * self.rig.pitch)) / Math.asinh(3 * LOOK.up)) + 500) * 200 + tilt + 100);
+          lean = self.rig.s.roll.x + self.rig.over,
+          tilt = clamp(Math.round(Math.atan(Math.tan(lean)) * 57.2958), -90, 90); // the same line upside down
+        set('lv', (Math.round((most * Math.cos(self.rig.over) * Math.asinh(3 * self.rig.pitch)) / Math.asinh(3 * LOOK.up)) + 500) * 200 + tilt + 100);
         set('c', Math.round(Math.max(s.charge, self.lanceK) * 60));
         for (const c of calls) {
           if (c.t > 1.1) continue;
@@ -5903,7 +5979,7 @@ export class GameManager {
       a = this.audio;
     a.ear.x = s.pos.x;
     a.ear.z = s.pos.z;
-    a.ear.yaw = s.yaw;
+    a.ear.yaw = s.yaw + (Math.cos(s.over) < 0 ? Math.PI : 0); // upside down, left and right change places
     if (!a.ctx) return;
     if (this.land?.wind) return a.falls(this.land.wind(), 0);
     let best: Waterfall | undefined,
