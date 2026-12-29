@@ -263,6 +263,45 @@ export const GL_DEEP = /* glsl */ `
     return mix(c, c*vec3(.75,.5,.9), e);
   }
 `;
+/** A storm in the desert's air (gust.ts), which everything that has fog on it is seen through: which way it rolls, where its front is that
+    way, and how much of it there is. Then which way its sand streams, how thick it is whatever the place, and how high the ground is.
+    Arrays of this kind are handed on as they are when uniforms are copied, so every material reads these two. */
+export const STORM = { value: new Float32Array([0, 1, 0, 0]) },
+  BLOW = { value: new Float32Array([1, 0, 0, 0]) };
+/** How thick it is where the ship is, 0 to 1. No rays of the sun get in there. */
+export const VEIL = { value: 0 };
+/** How far it is from the front of it to its back. */
+export const DEEP_STORM = 90;
+/** Sand in the air between the lens and a spot `len` metres off along `dir`: its colour, and how much it hides. There is no surface to it
+    anywhere: what is in the way is added up along the line of sight, in three stretches, each with its own streaks going by. */
+export const GL_STORM = /* glsl */ `
+  uniform vec4 uStorm, uBlow;
+  float stormSum(float x){ x = abs(x) / 24.; return 24. * (x + log(1. + exp(-2. * x))); }
+  float stormStreak(vec3 p, float t){
+    float u = dot(p.xz, uBlow.xy), v = dot(p.xz, vec2(-uBlow.y, uBlow.x)), y = p.y + 5. * sandNoise(vec2(u * .021 - t * 1.1, v * .02));
+    return smoothstep(.22, .78, sandNoise(vec2(u * .011 - t * .8, y * .17 + v * .04)) * .56 + sandNoise(vec2(u * .031 - t * 2.4, y * .62 - v * .12)) * .30 + sandNoise(vec2(u * .06 - t * 4.8, y * 1.9 + v * .3)) * .14);
+  }
+  vec4 stormAt(vec3 dir, float len, float t){
+    float far = min(min(len, 460.), max(uBlow.w + 150. - cameraPosition.y, 12.) / max(dir.y, .02)), x = dot(cameraPosition.xz, uStorm.xy) - uStorm.z, on = dot(dir.xz, uStorm.xy);
+    vec3 col = vec3(0.);
+    float seen = 1., from = 0.;
+    for (int i = 0; i < 3; i++) {
+      float to = min(far, i == 0 ? 20. : i == 1 ? 66. : 460.), long_ = to - from;
+      if (long_ <= 0.) break;
+      float a = x + on * from, b = x + on * to, w = b - a;
+      if (abs(w) < .5) { a -= .5; b += .5; w = b - a; }
+      float thick = (stormSum(b + ${DEEP_STORM.toFixed(1)}) - stormSum(a + ${DEEP_STORM.toFixed(1)}) - stormSum(b) + stormSum(a)) / (2. * w) * uStorm.w + uBlow.z;
+      float n = stormStreak(cameraPosition + dir * (from + min(long_, i == 2 ? 70. : long_) * .5), t), k = exp(-long_ * thick * .045 * (.62 + 1.1 * n * n));
+      // pale where it is thick and the light gets in from above, brown underneath
+      vec3 c = mix(vec3(.36, .255, .15), vec3(.90, .69, .43), clamp(n * .78 + .12 + dir.y * .30, 0., 1.));
+      col += seen * (1. - k) * c;
+      seen *= k;
+      from = to;
+    }
+    col += (1. - seen) * vec3(.34, .22, .10) * pow(max(dot(dir, SUN_DIR), 0.), 5.) * .5;
+    return vec4(col, seen);
+  }
+`;
 export const GL_NOISE = /* glsl */ `
   float h21(vec2 p){
     p = fract(p * vec2(123.34, 456.21));
@@ -289,6 +328,7 @@ Object.assign(THREE.ShaderChunk, {
     uniform float fogDensity;
     ${GL_SKY}
     ${GL_DEEP}
+    ${GL_STORM}
     #endif
   `,
   fog_fragment: `
@@ -314,16 +354,21 @@ Object.assign(THREE.ShaderChunk, {
     float fogDeep = max(fogColor.g, shade*.75);
     if (fogDeep > 0.) fogTone = mix(fogTone, deepBase(fogDir, fogColor.r, (heatAt(cameraPosition.y) + heatAt(fogY)) * .5), fogDeep);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTone, fogFactor);
+    if (uStorm.w + uBlow.z > .001) {
+      vec4 storm = stormAt(fogDir, fogD, fogColor.b);
+      gl_FragColor.rgb = gl_FragColor.rgb * storm.a + storm.rgb;
+    }
     #endif
   `,
 });
+for (const { uniforms } of [...Object.values(THREE.ShaderLib), { uniforms: THREE.UniformsLib.fog as Record<string, THREE.IUniform> }]) if (uniforms.fogColor) Object.assign(uniforms, { uStorm: STORM, uBlow: BLOW });
 
 export const skyMaterial = () =>
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 } },
+    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 }, uStorm: STORM, uBlow: BLOW },
     vertexShader: `
       varying vec3 vD;
       void main(){
@@ -335,6 +380,7 @@ export const skyMaterial = () =>
     fragmentShader: `
       ${GL_SKY}
       ${GL_DEEP}
+      ${GL_STORM}
       ${GL_NOISE}
       uniform float uTime, uSun, uEcl, uDeep, uHot, uSand, uFair;
       varying vec3 vD;
@@ -451,6 +497,10 @@ export const skyMaterial = () =>
           c += vec3(.85,.88,1.1)*step(.9955, st)*smoothstep(.42,.05,length(fract(g)-.5))*uEcl*(.7+.5*sin(uTime*2.3+st*999.))*smoothstep(.03,.35,d.y)*1.3;
         }
         c = mix(c, deepBase(d, uEcl, uHot), uDeep*smoothstep(.75,.3,d.y)); // under the clouds only the light straight up gets through
+        if (uStorm.w + uBlow.z > .001) {
+          vec4 near = stormAt(d, 1e5, mod(uTime, 3600.));
+          c = c * near.a + near.rgb;
+        }
         gl_FragColor = vec4(c, 1.);
       }
     `,

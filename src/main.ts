@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Finish, Glow, SunShafts } from './post';
 import { SIGHT, lookFrom } from './sight';
 import { paintAhead } from './hulls';
-import { DEEP, HEAT, SUN } from './textures';
+import { DEEP, HEAT, SUN, VEIL } from './textures';
 import {
   CAMERA,
   BOSS,
@@ -5935,7 +5935,7 @@ export class GameManager {
   draw() {
     this.camera.updateMatrixWorld();
     this.turned();
-    this.shafts.aim(this.camera, SUN, (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse));
+    this.shafts.aim(this.camera, SUN, (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse) * (1 - VEIL.value));
     lookFrom(this.camera, this.world.sun, this.world.wells);
     this.world.hide();
     this.keeper.body.hide();

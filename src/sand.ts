@@ -447,6 +447,7 @@ export class Sandhenge implements Land {
     this.game.skiff.gild(false);
     this.raiders.end();
     this.hold.end();
+    this.gust.reset();
     for (const m of this.stones) m.alive = false;
     for (const d of this.darts) d.o.stone.visible = false;
     this.spring.stone.visible = false;

@@ -50,8 +50,11 @@
   are off. So there is no wind at the edges, none beside the ring, and between gusts the haze and the sand hardly move (`Gale`).
 - **What wind there is comes as a giant gust** (`src/gust.ts`): a bank of storm as wide as the valley, seen for four seconds, that rolls down the course
   at you. It comes from ahead, because one that crosses the screen reads as a wall sliding by, and a phone held upright sees nothing of what is beside it.
-  Then you are inside for a bit over a second: sand streams past from ahead, only what is near can be seen (`inner`, a shell round the lens), and it
-  takes `THICK` of your speed. It never pushes a ship off its way. Rolling into it cuts through at full speed and fills the boost. The raiders lose as
+  Then you are inside for a bit over a second, and it takes `THICK` of your speed. In there it is sand in the air itself, not something drawn round you:
+  `GL_STORM` in `src/textures.ts` adds up what lies between the lens and each spot, and everything with fog on it is seen through that, the sky too. So
+  what is near stays clear, what is far fades out, and it thins out by itself on the far side. Sheets to fly through read as one wall after another, and a
+  shell round the lens as a hole. Its streaks blow across the course, because sand that comes straight at you seems to pour out of one spot. Whatever is
+  drawn in the desert without the common fog has to ask `stormAt` itself, as the tornadoes and the sun rings do. It never pushes a ship off its way. Rolling into it cuts through at full speed and fills the boost. The raiders lose as
   much at the same places wherever you are (`Raider.sand`), so it is the same race for everybody. `GUSTS` says where: open ground, as nobody can see far
   in there. Now and then one comes over while nobody races, so it has been met before it counts.
 - **At the ends of the desert the same storm swallows a ship for a second and throws it back** (`blast` in `src/gorge.ts`) and brings its nose round for a second. Without the
