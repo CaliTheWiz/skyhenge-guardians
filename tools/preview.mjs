@@ -60,7 +60,7 @@ const before = () => {
   } catch {}
   if (!store['skyhenge-levels'])
     Object.assign(store, {
-      'skyhenge-levels': JSON.stringify({ all: true, first: 'interceptor', beaten: ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
+      'skyhenge-levels': JSON.stringify({ all: true, crack: true, first: 'interceptor', beaten: ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
       'skyhenge-story': '1',
       'skyhenge-slot': '1',
       'skyhenge-tunnel': '1',

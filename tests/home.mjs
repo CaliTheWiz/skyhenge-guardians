@@ -270,7 +270,7 @@ const living = async ({ browser, url }) => {
   await page.keyboard.press('KeyT');
   check(await page.evaluate(() => game.home.gongs.some(g => g.pos === game.face.at)), 'T turns to a gong');
   // the view in each ring is painted once, in the first moments at home, and none comes out blank or like another. The one in the
-  // hole in the sky, which comes last, is painted only when somebody is about to see it
+  // way into the wood, which comes last, is painted only when somebody is about to see it
   check(await page.evaluate(() => !game.home.portals.book.todo.includes('wood')), 'the view of the wood is left until it is wanted');
   await page.evaluate(() => game.home.stray.crack.ready());
   for (let i = 0; i < 400; i++) {

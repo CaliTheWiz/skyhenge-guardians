@@ -658,7 +658,7 @@ export class Home {
   }
   /** Where you come out of a world's portal, on your way home, and which way you look. None for a level that has no portal. */
   outOf(id: LevelId) {
-    if (id === 'foxwood') return { x: CRACK.x, y: CRACK.y - 6, z: CRACK.z + 34, yaw: Math.PI, pitch: 0 };
+    if (id === 'foxwood') return { x: CRACK.x, y: CRACK.y + 11, z: CRACK.z + 32, yaw: Math.PI, pitch: 0 }; // over the stones in front of it
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
   }

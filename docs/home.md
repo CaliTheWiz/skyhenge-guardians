@@ -125,10 +125,8 @@
 - The game's glow and film curve lift bright colours a long way, so a view goes in darker and richer than it should come out. Judge one in the
   game and never by itself.
 - In test builds the views are painted small, or every test that goes home would wait for them. Add `?fine` to the address for the real size.
-- **The hole the fox breaks is hung with the same sheet**, so that the hidden way in looks as if it belongs with the rings. Three things set it
-  apart: its edge is ragged (`RAGGED`, which `src/crack.ts` hangs its rocks round), toward that edge the picture is still in pieces like a window
-  that has been hit, and round it hangs broken rock in place of a carved ring. Its view is the one that does show its creature: the fight there
-  is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
+- **The way into the fox's wood shows its view too, but is no ring**: it is broken air, drawn by `src/crack.ts` ([The fox](fox.md)). Here it only has its motes and its page. Its view is the
+  one that does show its creature: the fight there is settled, and by then you have met the fox. It is painted only when the fox first bows to you (`late`), since most visits never see it.
 
 ## Runes and upgrades
 
