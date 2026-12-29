@@ -122,6 +122,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
 | `src/audio.ts`, `src/engines.ts` | All the sound; how each ship sounds flying and boosting |
+| `src/score.ts`, `src/tracks.ts`, `src/instruments.ts` | The music: what plays it, the tunes written down, and what they are played on |
 | `src/main.ts` | The game loop and HUD |
 | `src/state.ts`, `src/types.ts` | What the game is doing, and the shapes modules share |
 | `src/menu.ts` | The start menu: every page of it |

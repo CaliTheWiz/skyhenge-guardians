@@ -25,7 +25,7 @@ const GROUPS = [
     ['play', 'scorpion', 'worlds'],
     ['fox', 'effects', 'ending'],
     ['rings', 'placing', 'sounds', 'nose'],
-    ['ghost', 'graphics', 'offline', 'bombs', 'pausing'],
+    ['ghost', 'graphics', 'offline', 'bombs', 'pausing', 'music'],
   ],
   ALL = [...new Set(GROUPS.flat().map(n => n.split(':')[0]))],
   asked = process.argv.slice(2);

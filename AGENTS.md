@@ -40,6 +40,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/bosses.md](docs/bosses.md) | the Sky Dragon, the Void Titan, and how enemies and crystals look |
 | [docs/ships.md](docs/ships.md) | how a ship flies, looks or moves, its skin, or a new ship |
 | [docs/effects.md](docs/effects.md) | any shot, bomb, trail, pickup, ring or sound |
+| [docs/music.md](docs/music.md) | a tune, an instrument, or which tune plays where |
 | [docs/graphics.md](docs/graphics.md) | lighting, materials, shaders, what a phone can draw |
 | [docs/screens.md](docs/screens.md) | menus, gauges, messages, lettering, the ghost |
 | [docs/names.md](docs/names.md) | a name in the code you do not recognise, or renaming anything |
