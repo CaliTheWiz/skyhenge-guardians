@@ -582,7 +582,7 @@ export class Critters {
   private plop(p: THREE.Vector3, furrows: Furrows, audio: AudioEngine, k: number) {
     furrows.hole(p, k, 1.5, true);
     for (let i = 0; i < 9 * k + 3; i++) this.fx.puff(p.x + rand(-0.4, 0.4), p.y + 0.2, p.z + rand(-0.4, 0.4), rand(-3, 3), rand(3, 9) * (0.5 + 0.5 * k), rand(-3, 3), rand(0.3, 0.6), rand(0.25, 0.6), 0.92, 0.98, 1);
-    audio.plop(p.x, p.z, k);
+    audio.splish(p.x, p.z, k);
   }
 
   /** `grown` is how far the oasis has come back, 0 to 1. */

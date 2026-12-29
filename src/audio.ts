@@ -1189,7 +1189,7 @@ export class AudioEngine {
     for (let i = 0; i < 6 + Math.min(4, n); i++) this.hiss('bandpass', rand(700, 1000), rand(300, 420), 0.075, 0.085 * vol * (1 - i * 0.07), 1.1, wet, clamp(pan + rand(-0.25, 0.25), -1, 1), i * 0.095 + rand(0, 0.03));
   }
   /** A fish out of the water, or back into it. */
-  plop(x: number, z: number, k: number) {
+  splish(x: number, z: number, k: number) {
     if (!this.ctx) return;
     const { pan, vol, wet } = this.place(x, z);
     this.tone('sine', 300, 720, 0.07, 0.07 * vol * k, { pan, wet });
