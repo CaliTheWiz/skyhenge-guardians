@@ -11,6 +11,7 @@ import { _v3 } from './world';
 import type { Account, Blow, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { FoxMove } from './ninetail';
+import type { Making } from './making';
 import type { Ribbons } from './salvo';
 import type { FoxMark, PlasmaOrb, Target } from './types';
 
@@ -18,13 +19,20 @@ export class Foxwood implements Land {
   readonly id = 'foxwood';
   readonly timed = true;
   readonly far = false;
-  readonly wood: Wood;
-  readonly fox: Ninetail;
 
-  constructor(private readonly game: GameManager) {
-    this.wood = game.world.wood = new Wood(game.world);
-    this.fox = new Ninetail(game.scene, this.wood, game.fx, game.audio, game.drones);
-    game.ahead(game.scene);
+  static *make(game: GameManager): Making<Foxwood> {
+    const wood = new Wood(game.world);
+    yield* wood.raise();
+    const fox = new Ninetail(game.scene, wood, game.fx, game.audio, game.drones);
+    yield* fox.raise();
+    game.world.wood = wood;
+    return new Foxwood(game, wood, fox);
+  }
+  private constructor(
+    private readonly game: GameManager,
+    readonly wood: Wood,
+    readonly fox: Ninetail,
+  ) {
     this.fox.onMove = m => this.moves(m);
     this.fox.onOpen = why => this.opens(why);
     this.fox.onTouch = (dmg, nx, ny, nz) => this.touches(dmg, nx, ny, nz);

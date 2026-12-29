@@ -1,10 +1,11 @@
 /* SKYHENGE GUARDIANS / lands.ts
    What a world past Skyhenge has to bring, so that main.ts can run it without knowing which one it is. A new world is a class that fills in
-   `Land`, a line in the table at the bottom, and its place in LEVELS (progress.ts). */
+   `Land`, a way to build it a piece at a time, a line in the table at the bottom, and its place in LEVELS (progress.ts). */
 import { Foxwood } from './foxwood';
 import type * as THREE from 'three';
 import type { GameManager } from './main';
 import type { TrackId } from './tracks';
+import type { Making } from './making';
 import type { Ribbons } from './salvo';
 import type { LegTimes, LevelId, PlasmaOrb, Target } from './types';
 
@@ -92,11 +93,13 @@ export interface Land {
   trails?(r: Ribbons): void;
   readonly outro?: Outro;
 }
-export type Maker = new (game: GameManager) => Land;
+/** Builds a world. It is done on the way through the portal, with the tunnel moving round the ship, so nothing between one `yield` and the next may
+    take long: see making.ts. */
+export type Maker = (game: GameManager) => Making<Land>;
 
 /** The worlds that are there from the start. */
-export const READY: Partial<Record<LevelId, Maker>> = { foxwood: Foxwood };
+export const READY: Partial<Record<LevelId, Maker>> = { foxwood: Foxwood.make };
 /** The others come in a file of their own, so that the game opens without waiting for them. They load while you are at home and their portal is open. */
 export const LOADS: Partial<Record<LevelId, { readonly name: string; readonly load: () => Promise<Maker> }>> = {
-  sandhenge: { name: 'Sandhenge', load: () => import('./sand').then(m => m.Sandhenge) },
+  sandhenge: { name: 'Sandhenge', load: () => import('./sand').then(m => m.Sandhenge.make) },
 };
