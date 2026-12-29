@@ -14,7 +14,8 @@ await build({ mode: 'preview', logLevel: 'error', build: { outDir: dir, rolldown
 const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.endsWith(end))), 'utf8'),
   PLACES = [
     ['home', 'Home'],
-    ['burst', "Sandhenge's island: sealed, then it bursts open"],
+    ['open', 'Home with every portal open'],
+    ...['Sandhenge', 'Starhenge', 'Icehenge', 'Wildhenge', 'Stormhenge', 'The last world'].map((w, i) => [`burst${i + 1}`, `${w}'s island: sealed, then open`]),
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
     ['islands', 'The sky islands'],
@@ -80,18 +81,42 @@ const after = () => {
       s.blur();
       if (!g || !at) return;
       if (at === 'home') g.goHome();
-      else if (at === 'burst') {
-        // sealed long enough to look round, as after a win but slower
+      else if (at === 'open' || at.startsWith('burst')) {
+        // a world that is not built yet has no way in: its ring can be looked at open, and flown through to the other side
+        const h = g.home;
+        if (!h.looking) {
+          h.looking = true;
+          const { sign, cross } = h;
+          h.sign = (...a) => {
+            const s = sign.apply(h, a);
+            return s && 'door' in s && s.open && !s.door ? null : s;
+          };
+          h.cross = (...a) => {
+            const c = cross.apply(h, a);
+            return c && 'enter' in c && !c.enter ? null : c;
+          };
+        }
         g.goHome();
-        const d = g.home.doors[1],
-          k = g.skiff;
-        k.reset(d.x + d.nx * 105, d.z + d.nz * 105, Math.atan2(d.nx, d.nz));
-        k.pos.y = k.mark.y = d.y + 12;
-        k.yaw = g.inp.yaw = g.rig.yaw = Math.atan2(d.nx, d.nz);
-        g.inp.pitch = g.rig.pitch = -0.08;
-        g.rig.snap = true;
-        d.sheet.open = false;
-        g.home.seals.release(d.seal, 20);
+        if (at === 'open')
+          for (const d of h.doors) {
+            d.open = d.sheet.open = true;
+            h.seals.set(d.seal, true);
+          }
+        else {
+          // sealed long enough to look round, as after a win but slower
+          const d = h.doors[+at.slice(5)],
+            k = g.skiff,
+            far = 45 + 75 * d.size,
+            yaw = Math.atan2(d.nx, d.nz);
+          k.reset(d.x + d.nx * far, d.z + d.nz * far, yaw);
+          k.pos.y = k.mark.y = d.y + 12;
+          k.yaw = g.inp.yaw = g.rig.yaw = yaw;
+          g.inp.pitch = g.rig.pitch = -0.08;
+          g.rig.snap = true;
+          d.open = true;
+          d.sheet.open = false;
+          h.seals.release(d.seal, 20);
+        }
       }
       else if (at === 'wood') g.go('foxwood', { act: 0 });
       else if (['sand', 'den', 'oasis'].includes(at)) {

@@ -31,7 +31,7 @@ import { boulder, stack } from './stones';
 import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import { pool, waterSprings } from './springs';
-import { GL_SEEP_BY, SEEPED, drained, drift, seepAt, seepOn, seepSpot, seeping } from './seep';
+import { GL_SEEP_BY, SAND, SEEPED, bareAt, drained, drift, drifts, seepOn, seepSpot, seeping } from './seep';
 import type { Plume } from './elements';
 import type { Turn } from './dawn';
 import { Peak } from './peak';
@@ -1914,10 +1914,10 @@ export class WorldBuilder {
     if (rubble.pos.length) this.still.cliff.push(rubble.build());
     if (carved && !loose) this.still.glyph.push(marks);
   }
-  /** What of a world has come to lie on the island its ring stands on: a sheet of sand over the old ground, and stones half buried in that. */
+  /** What of a world has come to lie on the island its ring stands on: a sheet of sand or snow over the old ground, and stones half buried in that. */
   private strew(isl: Island) {
     const { seep } = isl;
-    if (!seep) return;
+    if (!seep || !drifts(seep)) return;
     const [long, wide] = seep.reach,
       b = new GeoBatch(seeded(5100 + seep.door), SURFACE.turf.scale),
       c = new THREE.Color(),
@@ -1944,6 +1944,7 @@ export class WorldBuilder {
         else (face(a[j], d[j], a[k]), face(a[k], d[j], d[k]));
       }
     this.still.turf.push(b.build());
+    if (seep.kind !== SAND) return;
     // a column that leans out of the sand, one that has gone down in it, and the head of a third
     const s = new GeoBatch(seeded(5200 + seep.door)),
       tones = CARVED.stone,
@@ -2332,13 +2333,13 @@ export class WorldBuilder {
     mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
       Object.assign(s.uniforms, this.grassU, { uTime: TIME, uSeep: SEEPED });
       s.vertexShader =
-        `uniform float uTime; uniform vec4 uSk, uWave; varying float vTip; varying vec2 vSeep;\n${GL_SEEP_BY}` +
+        `uniform float uTime; uniform vec4 uSk, uWave; varying float vTip; varying vec2 vSeep; varying vec3 vTint;\n${GL_SEEP_BY}` +
         s.vertexShader.replace(
           '#include <begin_vertex>',
           `
             #include <begin_vertex>
             vTip = position.y;
-            vSeep = seepBy(instanceMatrix[3].xyz);
+            vSeep = seepBy(instanceMatrix[3].xyz, vTint);
             float gp = instanceMatrix[3].x*.16 + instanceMatrix[3].z*.12;
             transformed.x += position.y*(sin(uTime*1.7+gp)*.20+sin(uTime*3.9+gp*2.3)*.06)*(1.-vSeep.y);
             vec2 aw = instanceMatrix[3].xz - uSk.xy;
@@ -2352,11 +2353,11 @@ export class WorldBuilder {
           `,
         );
       s.fragmentShader =
-        'varying float vTip; varying vec2 vSeep;\n' +
+        'varying float vTip; varying vec2 vSeep; varying vec3 vTint;\n' +
         s.fragmentShader
           .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= 1.35 * (.5 + vTip*.6);
              float lum = dot(diffuseColor.rgb, vec3(.35, .5, .15));
-             diffuseColor.rgb = mix(diffuseColor.rgb, lum * mix(vec3(1.7, 1.2, .5), vec3(.62, .52, .74), vSeep.y), vSeep.x * .85);`)
+             diffuseColor.rgb = mix(diffuseColor.rgb, lum * mix(vTint, vec3(.62, .52, .74), vSeep.y), vSeep.x * .85);`)
           .replace(
             '#include <normal_fragment_begin>',
             'vec3 normal = normalize((viewMatrix * vec4(0.,1.,0.,0.)).xyz); vec3 nonPerturbedNormal = normal;',
@@ -2387,7 +2388,7 @@ export class WorldBuilder {
       );
       dealt++;
       // none in the sand, and less of it round about
-      const bare = isl.seep ? smooth(1.12, 0.86, seepAt(isl.seep, x, z)) : 0;
+      const bare = isl.seep ? bareAt(isl.seep, x, z) : 0;
       if (bare) mesh.setMatrixAt(n, M(x, y - 0.06, z, 0, x, 0, s * (1 - bare * 0.5)));
       if (!this.gone(isl) && bare < 0.85) n++;
     }

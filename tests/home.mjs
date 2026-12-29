@@ -347,7 +347,7 @@ const living = async ({ browser, url }) => {
     return growth.list.map(p => {
       const { rim } = game.world.islands.find(isl => isl.seep === p.seep),
         [long, wide] = p.seep.reach,
-        look = () => ({ void: p.crystals.map(c => c.parts.every(o => o.visible)), life: p.plants.map(c => Math.min(...c.parts.map(o => o.data.aLife[0]))) }),
+        look = () => ({ void: p.crystals.map(c => c.parts.every(o => o.visible)), life: p.own.map(c => Math.min(...c.parts.map(o => o.data.aLife[0]))) }),
         was = p.seal.open,
         wait = s => { for (let t = 0; t < s; t += 1 / 60) (seals.update(1 / 60), growth.update(1 / 60)); return look(); };
       seals.set(p.seal, false);

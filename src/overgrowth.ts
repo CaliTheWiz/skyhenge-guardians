@@ -1,20 +1,73 @@
 /* SKYHENGE GUARDIANS / overgrowth.ts
-   What stands on the ground that a world has come through onto (seep.ts): its plants, what blows over it, and while its ring is sealed the void's
+   What stands on the ground that a world has come through onto (seep.ts): its own things (tokens.ts), its weather, and while its ring is sealed the void's
    crystals. All of it goes by the seal: when that bursts the void burns off outward from the ring, and what the edge of that passes comes
    to life. */
 import * as THREE from 'three';
 import { TAU, clamp, rand, seeded, smooth } from './config';
-import { PALM, datePalm, palmMaterials } from './flora';
-import { SEEPED, SEEPS, WHOLE, seepAt, seepSpot, taken } from './seep';
+import { BARE, FLASH, FROST, MOSS, SAND, SEEPED, SEEPS, STARS, STORM, WHOLE, seepAt, seepSpot, taken } from './seep';
 import { TIME } from './textures';
 import { gem, gemMaterial } from './titan';
+import { ROD, bolt, tokens } from './tokens';
 import { GeoBatch, PropBatch } from './world';
 import type { Out, Seep } from './seep';
 import type { Seal, Seals } from './seals';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 
 /** Seconds it takes to burn off. */
-const LONG = 2.8;
+const LONG = 2.8,
+  /** How far past a thing the fire is once that has come to life. */
+  WAKE = 0.5,
+  /** How far off the small things there can still be made out, and its weather. */
+  FAR = 260,
+  NEAR = 170;
+/** What the air over each is full of: how many a second, from where to where it starts (out, side, up), and what it does from there. `k` is 1 or -1, out of the front or
+    the back. */
+const WEATHER: Record<number, { many: number; from: () => [out: number, side: number, up: number]; blow: (fx: VFXPool, x: number, y: number, z: number, nx: number, nz: number) => void }> = {
+  // sand, low, both ways out of the ring
+  [SAND]: {
+    many: 34,
+    from: () => [(Math.random() < 0.7 ? 1 : -1) * rand(1, 17), rand(-13, 13), rand(0.15, 1.3)],
+    blow: (fx, x, y, z, nx, nz) => {
+      const v = rand(7, 15);
+      fx.spark(x, y, z, nx * v, rand(-0.2, 1.1), nz * v, rand(0.7, 1.5), rand(0.07, 0.17), 1.5, 1, 0.5, 0.8, 0.5);
+    },
+  },
+  // sparks of starlight that climb
+  [STARS]: {
+    many: 11,
+    from: () => [rand(-24, 24), rand(-18, 18), rand(0.2, 1.5)],
+    blow: (fx, x, y, z) => {
+      const gold = Math.random() < 0.3;
+      fx.spark(x, y, z, rand(-0.5, 0.5), rand(0.8, 2.4), rand(-0.5, 0.5), rand(2, 3.6), rand(0.07, 0.16), gold ? 2.2 : 1.2, 1.5, gold ? 0.7 : 2.8, -0.1, 0.1);
+    },
+  },
+  [FROST]: {
+    many: 46,
+    from: () => [rand(-13, 13), rand(-12, 12), rand(9, 21)],
+    blow: (fx, x, y, z) => fx.spark(x, y, z, rand(-1.6, 0.6), rand(-3.6, -2.2), rand(-1, 1), rand(3, 4.4), rand(0.07, 0.15), 1.5, 1.7, 2, 0, 0),
+  },
+  // pollen
+  [MOSS]: {
+    many: 9,
+    from: () => [rand(-14, 14), rand(-12, 12), rand(0.5, 6)],
+    blow: (fx, x, y, z) => fx.spark(x, y, z, rand(-0.9, 0.9), rand(-0.1, 0.7), rand(-0.9, 0.9), rand(2, 3.8), rand(0.06, 0.13), 1.5, 1.7, 0.45, 0, 0.1),
+  },
+  // rain, out of the cloud and nowhere else
+  [STORM]: {
+    many: 90,
+    from: () => [rand(-14, 9), rand(-11, 11), rand(23, 27)],
+    blow: (fx, x, y, z) => fx.spark(x, y, z, 2, rand(-42, -34), 1, rand(0.62, 0.72), rand(0.045, 0.07), 0.55, 0.75, 1.1, 0, 0),
+  },
+  // dust that is drawn in
+  [BARE]: {
+    many: 20,
+    from: () => [(Math.random() < 0.6 ? 1 : -1) * rand(13, 21), rand(-11, 11), rand(0.3, 1.4)],
+    blow: (fx, x, y, z, nx, nz) => {
+      const v = -rand(5, 9);
+      fx.spark(x, y, z, nx * v, rand(1, 2.6), nz * v, rand(1.6, 2.4), rand(0.06, 0.13), 1.7, 1.2, 1.35, -0.6, -0.3);
+    },
+  },
+};
 /** Where the void's crystals have come up, as parts of the way out to the front and to the side, and how big. The big ones are at the feet of the ring
     and off to the side, and what stands in front of it is low. */
 const CLUSTERS: readonly (readonly [out: number, side: number, size: number])[] = [
@@ -33,14 +86,6 @@ const CLUSTERS: readonly (readonly [out: number, side: number, size: number])[] 
   [-0.5, 0.5, 0.9],
   [-0.8, 0.12, 0.5],
 ];
-/** The palms: where, how tall beside a full-grown one, and how each is turned. */
-const PALMS: readonly (readonly [door: number, out: number, side: number, size: number, turn: number])[] = [
-  [1, 9.2, 18.4, 0.86, 0.4],
-  [1, 18.6, 17.6, 0.74, 2.6],
-  [1, 14.2, 20.4, 0.58, 4.4],
-  [1, -12.6, 16.8, 0.7, 1.4],
-];
-
 /** Crystals out of one spot, each leaning its own way. */
 const cluster = () => {
   const q = seeded(431),
@@ -57,47 +102,19 @@ const cluster = () => {
   }
   return b.build();
 };
-/** A palm that hangs dead while `aLife` is 0. */
-const living = (m: THREE.Material, crown: boolean) => {
-  m.onBeforeCompile = s => {
-    s.uniforms.uTime = TIME;
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aLife; uniform float uTime; varying float vLife;')
-      .replace(
-        '#include <begin_vertex>',
-        `vec3 transformed = position; vLife = aLife;
-        ${
-          crown
-            ? `if (position.y > 4.6) {
-          vec3 top = vec3(${PALM.toArray().map(v => v.toFixed(2)).join(', ')}), r = position - top;
-          float far = length(r.xz), t = uTime + instanceMatrix[3].x;
-          r.y += far * (.05 * sin(t * 1.4 + r.x * .5) + .03 * sin(t * 3.1 + r.z)) * aLife;
-          r.xz += far * .035 * sin(t * 1.1) * aLife;
-          transformed = top + mix(vec3(r.x * .4, r.y * .3 - far * .9, r.z * .4), r, aLife);
-        } else transformed.y *= .45 + .55 * aLife;`
-            : ''
-        }`,
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLife;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(.62, .52, .74) * (.05 + dot(diffuseColor.rgb, vec3(.4, .45, .15))), diffuseColor.rgb, vLife);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLife;');
-  };
-  m.customProgramCacheKey = () => `living${+crown}`;
-  return m;
-};
-
 interface Thing {
   /** How far out it stands, as `seepAt` counts. */
   readonly q: number;
   readonly size: number;
   readonly parts: readonly Prop[];
+  readonly small?: boolean;
 }
 interface Patch {
   readonly seep: Seep;
   readonly seal: Seal;
   readonly crystals: Thing[];
-  readonly plants: Thing[];
+  /** Its world's own things. */
+  readonly own: Thing[];
   readonly at: THREE.Vector3;
   /** Where the edge of what is alive is: SEEPED's own number. */
   edge: number;
@@ -105,6 +122,10 @@ interface Patch {
 
 export class Overgrowth {
   private readonly list: Patch[];
+  /** The lightning: which rod it comes down on, and how long until it strikes again. Just struck it is less than 0. */
+  private readonly bolts: Prop[];
+  private next = 2;
+  private rod = 0;
   constructor(
     scene: THREE.Scene,
     root: THREE.Object3D,
@@ -113,36 +134,50 @@ export class Overgrowth {
     private readonly seals: Seals,
     of: (door: number) => Seal,
   ) {
-    const [wood, leaf] = datePalm(seeded(77)),
-      [bark, frond] = palmMaterials(),
-      crystals = new PropBatch(scene, cluster(), gemMaterial(), SEEPS.length * CLUSTERS.length, { tint: true, still: true }),
-      woods = new PropBatch(scene, wood, living(bark, false), PALMS.length, { shadow: true, data: { aLife: 1 }, still: true }),
-      leaves = new PropBatch(scene, leaf, living(frond, true), PALMS.length, { shadow: true, data: { aLife: 1 }, still: true });
-    this.list = SEEPS.map(seep => {
-      const stand = (batches: readonly PropBatch[], where: Out, size: number, turn: number): Thing => {
+    const crystals = new PropBatch(scene, cluster(), gemMaterial(), SEEPS.length * CLUSTERS.length, { tint: true, still: true }),
+      stand = (seep: Seep, batches: readonly PropBatch[], where: Out, size: number, turn: number, up = 0): Thing => {
         const [x, z] = seepSpot(seep, where),
-          y = world.ground(x, z, world.islands[0].base + 400);
+          y = this.top(seep, x, z) + up;
         return {
-          q: seepAt(seep, x, z),
+          q: Math.min(WHOLE - WAKE, seepAt(seep, x, z)), // past that it would never be done coming to life
           size,
           parts: batches.map(b => {
             const p = b.add(root);
-            p.position.set(x, this.top(seep, x, z) ?? y, z);
+            p.position.set(x, y, z);
             p.rotation.y = turn;
             p.scale.setScalar(size);
             return p;
           }),
         };
       };
-      const [X, Z] = seepSpot(seep, [0, 0]);
+    this.list = SEEPS.map(seep => {
+      const [X, Z] = seepSpot(seep, [0, 0]),
+        [long, wide] = seep.reach;
       return {
         seep,
         seal: of(seep.door),
         at: new THREE.Vector3(X, this.top(seep, X, Z), Z),
-        crystals: CLUSTERS.map(([o, c, size], i) => stand([crystals], [o * seep.reach[0], c * seep.reach[1]], size, i * 2.4)),
-        plants: PALMS.filter(p => p[0] === seep.door).map(([, o, c, size, turn]) => stand([woods, leaves], [o, c], size, turn)),
+        crystals: CLUSTERS.map(([o, c, size], i) => stand(seep, [crystals], [o * long, c * wide], size * Math.min(1, (0.35 + wide / 34)), i * 2.4)),
+        own: [],
         edge: -1,
       };
+    });
+    for (const { parts, places, worn, small, shadow, faces } of tokens()) {
+      // what sways or hangs does so within a few metres of where it is, which its reach has to allow for
+      const batches = parts.map(([geo, mat]) => new PropBatch(scene, geo, mat, places.length, { shadow, data: { aLife: 1 }, still: worn }));
+      for (const [door, out, side, size, turn, up] of places) {
+        const patch = this.list.find(p => p.seep.door === door)!;
+        if (worn) patch.own.push({ q: 0.35, size, parts: batches.map(b => b.add(patch.seal.spot)) });
+        else patch.own.push({ ...stand(patch.seep, batches, [out, side], size, turn, up), small });
+        if (faces) for (const p of patch.own.at(-1)!.parts) p.rotation.y = Math.atan2(patch.at.x - p.position.x, patch.at.z - p.position.z);
+      }
+    }
+    const light = new PropBatch(scene, bolt(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), ROD.length, { tint: true });
+    this.bolts = ROD.map(([door, out, side, size, turn]) => {
+      const [p] = stand(SEEPS.find(s => s.door === door)!, [light], [out, side], 1, turn, 6.3 * size).parts;
+      p.scale.set(20, 30 - 6.3 * size, 20);
+      p.visible = false;
+      return p;
     });
   }
   /** The ground of a ring's own island, whatever else is over it. */
@@ -177,26 +212,40 @@ export class Overgrowth {
             }
         }
       }
-      for (const { q, size, parts } of p.plants) {
-        const k = clamp((edge - q) / 0.5, 0, 1),
+      for (const { q, size, parts, small } of p.own) {
+        const k = clamp((edge - q) / WAKE, 0, 1),
           up = k < 1 ? 1 - (1 - k) ** 3 * Math.cos(k * 7) : 1, // a little too far, and back
-          life = Math.max(up, 1 - clamp((void_.z - q) / 0.5, 0, 1));
+          life = Math.max(up, 1 - clamp((void_.z - q) / WAKE, 0, 1));
         for (const o of parts) {
           o.data.aLife[0] = life;
           o.scale.setScalar(size);
+          if (small) o.visible = near < FAR;
         }
       }
-      // sand that blows out over it, low, both ways out of the ring
-      if (edge < 1 || near > 170) continue;
-      for (let n = dt * 34 * smooth(170, 60, near); n > Math.random(); n--) {
-        const side = rand(-13, 13),
-          way = Math.random() < 0.7 ? 1 : -1,
-          out = way * rand(1, 17),
+      if (p.seep.kind === STORM) this.strike(dt, edge >= 1 && near < FAR * 1.6);
+      if (edge < 1 || near > NEAR) continue;
+      const { many, from, blow } = WEATHER[p.seep.kind];
+      for (let n = dt * many * smooth(NEAR, 60, near); n > Math.random(); n--) {
+        const [out, side, up] = from(),
           [px, pz] = seepSpot(p.seep, [out, side]),
-          [qx, qz] = seepSpot(p.seep, [out + way, side]),
-          v = rand(7, 15);
-        fx.spark(px, (this.top(p.seep, px, pz) ?? y) + rand(0.15, 1.3), pz, (qx - px) * v, rand(-0.2, 1.1), (qz - pz) * v, rand(0.7, 1.5), rand(0.07, 0.17), 1.5, 1, 0.5, 0.8, 0.5);
+          [qx, qz] = seepSpot(p.seep, [out + Math.sign(out), side]);
+        blow(fx, px, this.top(p.seep, px, pz) + up, pz, qx - px, qz - pz);
       }
     }
+  }
+  /** Lightning, every few seconds: it comes twice, close together, and then the cloud goes on flickering for a moment. */
+  private strike(dt: number, on: boolean) {
+    this.next -= dt;
+    if (this.next < -0.7) {
+      this.next = rand(2.2, 6.5);
+      this.rod = (Math.random() * ROD.length) | 0;
+    }
+    const t = on && this.next < 0 ? -this.next : -1,
+      light = t < 0 ? 0 : Math.max(Math.exp(-t * 14), t > 0.13 ? 0.8 * Math.exp((0.13 - t) * 7) : 0);
+    FLASH.value = light;
+    this.bolts.forEach((b, i) => {
+      b.visible = i === this.rod && light > 0.22;
+      b.tint.setRGB(2.2 * light, 3.6 * light, 6 * light);
+    });
   }
 }

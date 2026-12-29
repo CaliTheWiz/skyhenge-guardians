@@ -158,8 +158,11 @@
 ## The islands the rings stand on
 
 - **Each world comes through its ring onto the island**, so that you can tell where a ring leads before you look into it, and so that the void's hold on that
-  world can be seen from outside. `src/seep.ts` has the ground and `src/overgrowth.ts` what stands on it. Only worlds that have been
-  designed get this; the rest keep plain grass until they are.
+  world can be seen from outside. `src/seep.ts` has the ground, `src/overgrowth.ts` what stands on it and blows over it, and `src/tokens.ts` the shapes.
+- **All six rings have it.** Sandhenge has sand, palms and a pool; Starhenge a dark ground full of stars, with orbits drawn on it and rock and ice afloat;
+  Icehenge snow, ice, spikes and icicles; Wildhenge moss, great roots, vines and flowers bigger than a ship; Stormhenge scorched wet stone, rods, and a cloud
+  that strikes them; the last one bare pale ground with a spiral worn into it and broken slabs that hang in the air. A world that is not designed yet gets only
+  its weather and its ground, no creature and nothing that tells a story, so that nothing here has to be taken back when it is.
 - **It takes half of the island at the most.** It is strongest at the stones and thins out into parched grass. The isles have to stay one family, and what is
   strange about one only shows against what is not. The `home` test measures it.
 - **It is there whether the ring is open or sealed.** Sealed, the place is still known by its shapes, but it is dead: ash in place of colour, nothing moving, dead
@@ -169,7 +172,10 @@
   off outward from the ring in under three seconds (`LONG`), and what the edge of the fire passes comes to life. A seal with a `soak` below 1 is only now being shut: the void has got that far out from the ring.
 - **How far out a spot is** is worked out by `seepAt`, once here and once in the shaders. Change both together.
 - What stands there is kept out of the way in to the ring, front and back, and big crystals only grow at its feet and to the sides.
-- Nothing here may take a number from the map's own row (see [ground](ground.md)), and sand is only heaped up once the map is laid out.
+- Nothing here may take a number from the map's own row (see [ground](ground.md)), and sand and snow are only heaped up once the map is laid out.
+- **Lightning is a double flash every two to six seconds**, never a flicker that goes on, which is hard on the eyes. It lights the ground and the cloud from
+  one number (`FLASH`), and costs no lamp.
+- **From far off only the big things are drawn**, and weather only falls near the ship. The ground costs the same for every island: one patch in the turf's own shader.
 
 ## Runes and upgrades
 
