@@ -117,10 +117,10 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
 | `src/springs.ts` | Where the falls come from: the pools on the islands, and the wells and holes the lava runs out of |
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
+| `src/edges.ts` | Where the map stops, and the clouds that hide it |
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
-| `src/edges.ts` | Where the map stops, and the clouds that hide it |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |

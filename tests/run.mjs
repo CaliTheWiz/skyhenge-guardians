@@ -16,7 +16,7 @@ const GROUPS = [
     ['layout:5/6'],
     ['layout:6/6'],
     ['touch', 'water', 'edges'],
-    ['lava', 'clouds'],
+    ['lava', 'clouds', 'freed'],
     ['flight'],
     ['plane', 'pad'],
     ['vents', 'spin'],
