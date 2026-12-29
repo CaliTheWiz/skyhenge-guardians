@@ -421,7 +421,7 @@ export class Gatekeeper {
   reset() {
     this.phase = 'off';
     this.settled = false;
-    this.doze = this.laid = this.shy = 0;
+    this.doze = this.laid = this.shy = this.said = 0;
     this.twirl = -1;
     this.body.show(false);
     this.throat.visible = this.coal.visible = this.mane.visible = false;
@@ -504,7 +504,7 @@ export class Gatekeeper {
     this.heart.hp = CFG.keeperHP;
     for (const q of this.plates) q.hp = CFG.keeperPlate;
     this.body.bind(true);
-    this.audio.song(false);
+    this.audio.lament();
     this.audio.roar();
   }
   /** For the way out of the tunnel: it bursts out of the lava in its shackles and does nothing more, until `sink` drags it back under. Nothing about it can be shot. */
@@ -697,10 +697,14 @@ export class Gatekeeper {
     this.k.v.copy(flat(this.yaw.x, _a)).multiplyScalar(8);
     this.onward(skiff);
   }
-  /** Its voice at home, for whoever is near enough to hear it. */
+  /** Its voice at home, for whoever is near enough to hear it, fainter from further off. It does so much there that a voice for all of it would
+      wear thin, so it keeps quiet for a while after each. */
   private call() {
-    if (this.near < 190) this.audio.song(true);
+    if (this.near > 190 || this.said > 0) return;
+    this.said = 20;
+    this.audio.croon(lerp(1, 0.25, smooth(40, 190, this.near)), this.audio.panOf(this.pos.x, this.pos.z));
   }
+  private said = 0;
   /** Where you are, and how far off. */
   private readonly you = V();
   private near = 0;
@@ -854,7 +858,7 @@ export class Gatekeeper {
     this.doze = damp(this.doze, up || done || this.modeT < 3 ? 0 : this.sleepy, up || done ? 2 : 0.7, dt);
     if (up && !this.greeted) {
       this.greeted = true;
-      this.audio.song(true);
+      this.call();
     }
     this.laid = damp(this.laid, done || this.modeT < 2.2 || !this.top?.broad ? 0 : 1, 1.3, dt);
     this.plant(dt);
@@ -871,7 +875,7 @@ export class Gatekeeper {
       if (p.hp > 0) return false;
       p.alive = false;
       this.body.snap(this.plates.indexOf(p));
-      this.audio.song(true);
+      this.audio.croon(1, 0, true);
       // losing a shackle enrages it, and each one brings out something worse: it leaps at you out of the lava, flees and rains fire,
       // hunts you from below, and at the last throws its whole weight on the lava
       this.flee = true;
@@ -893,7 +897,7 @@ export class Gatekeeper {
     this.calm();
     for (const q of this.targets) q.alive = false;
     this.body.release();
-    this.audio.song(true);
+    this.audio.croon(1, 0, true);
     // on rock it finishes getting its feet under it and opens out there; in the air, it pulls up a little further on
     if (this.k.foot < 0.5 && this.mode !== 'land') {
       const on = this.mode !== 'hold' && this.mode !== 'under';
@@ -922,6 +926,7 @@ export class Gatekeeper {
     this.stun = Math.max(0, this.stun - dt);
     this.near = this.pos.distanceTo(this.you.copy(skiff.mark));
     this.shy = Math.max(0, this.shy - dt);
+    this.said = Math.max(0, this.said - dt);
     if (this.phase === 'fight' && (this.mode === 'hold' || (this.mode === 'stand' && !this.walking && this.modeT > 0.7))) this.act(dt, skiff, game, live);
     this.steer(dt, skiff, game, live);
     if (this.phase === 'leaving' && !this.parted && this.away && this.mode === 'exit' && this.rush.out) {
@@ -2080,7 +2085,7 @@ export class Gatekeeper {
   private risen() {
     if (this.phase === 'rise') {
       this.phase = 'fight';
-      this.audio.song(false);
+      this.audio.lament();
     }
     this.hover();
     this.gap = 1.1 / this.tempo;
@@ -2968,7 +2973,7 @@ export class Gatekeeper {
       this.helpT += dt;
       if (was < IN && this.helpT >= IN) {
         this.jet.start(this.face, Math.min(FAR, this.mouth.distanceTo(w.home)), 300, 0.02, true);
-        this.audio.song(true);
+        this.audio.croon(1, 0, true);
       }
       if (was < there && this.helpT >= there && on) {
         this.fx.flash(w.home.x, w.home.y, w.home.z, 15, 0.25, 0.7, 2.6, 2.4);

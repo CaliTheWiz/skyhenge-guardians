@@ -1369,14 +1369,79 @@ export class AudioEngine {
   flowDown() {
     if (this.ctx) this.tone('sawtooth', 330, 82, 0.4, 0.09, { wet: 0.3 });
   }
-  /** The Dragon's voice: low and bent out of tune while it is shackled, open fifths once it is free. */
-  song(free: boolean) {
+  /** The Dragon's voice in chains: low, sinking and bent out of tune. */
+  lament() {
     if (!this.ctx) return;
-    const notes = free ? [196, 294, 392, 587] : [98, 139, 185];
-    notes.forEach((f, i) => {
-      this.tone('sine', f, f * (free ? 1.5 : 0.84), 2.2, 0.2 - i * 0.03, { attack: 0.5, at: i * (free ? 0.16 : 0.1), wet: 0.95 });
-      this.tone('triangle', f * 2, f * (free ? 3 : 1.7), 1.7, 0.05, { attack: 0.6, at: i * 0.16, wet: 0.95 });
+    [98, 139, 185].forEach((f, i) => {
+      this.tone('sine', f, f * 0.84, 2.2, 0.2 - i * 0.03, { attack: 0.5, at: i * 0.1, wet: 0.95 });
+      this.tone('triangle', f * 2, f * 1.7, 1.7, 0.05, { attack: 0.6, at: i * 0.16, wet: 0.95 });
     });
+  }
+  /** Its voice once it is free: a purr deep in its chest that swells, sinks and ends in a breath. `near` is how close it is, 0 to 1. When it is
+      `glad`, on being set free and when it helps you, the purr is longer and fuller. */
+  croon(near = 1, pan = 0, glad = false) {
+    if (!this.ctx) return;
+    const c = this.live,
+      t = this.now,
+      D = glad ? 2.6 : 1.5,
+      vol = near * (glad ? 1.4 : 1),
+      f = (glad ? 58 : 66) * rand(0.94, 1.06),
+      side = this.panner(),
+      flutter = this.gain(0.62), // the purr itself: its breath catching some twenty times a second, slower as it runs out
+      beat = c.createOscillator(),
+      deep = this.gain(0.38);
+    if ('pan' in side) side.pan.value = pan;
+    beat.frequency.setValueAtTime(23, t);
+    beat.frequency.linearRampToValueAtTime(15, t + D);
+    beat.connect(deep).connect(flutter.gain);
+    beat.start(t);
+    beat.stop(t + D + 0.1);
+    this.track(beat, deep, flutter, side);
+    flutter.connect(side).connect(this.master);
+    const far = this.gain(0.35);
+    side.connect(far).connect(this.wet);
+    // two hollows, throat and chest: they carry it on a phone, whose speaker plays next to nothing of the note itself
+    for (const [from, to, q, v] of [
+      [300, 220, 2.2, 0.5],
+      [560, 390, 3, 0.3],
+    ]) {
+      const o = c.createOscillator(),
+        hollow = c.createBiquadFilter(),
+        g = this.gain(0);
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.linearRampToValueAtTime(f * 1.16, t + D * 0.35);
+      o.frequency.linearRampToValueAtTime(f * 0.82, t + D);
+      hollow.type = 'bandpass';
+      hollow.Q.value = q;
+      hollow.frequency.setValueAtTime(from, t);
+      hollow.frequency.linearRampToValueAtTime(to, t + D);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v * vol, t + D * 0.3);
+      g.gain.linearRampToValueAtTime(v * vol * 0.6, t + D * 0.65);
+      g.gain.linearRampToValueAtTime(0, t + D);
+      o.connect(hollow).connect(g).connect(flutter);
+      o.start(t);
+      o.stop(t + D + 0.03);
+      this.track(o, g, hollow);
+    }
+    // and the breath, let go through its nose
+    const n = c.createBufferSource(),
+      soft = c.createBiquadFilter(),
+      g = this.gain(0),
+      at = t + D * 0.55;
+    n.buffer = this.noise;
+    soft.type = 'lowpass';
+    soft.frequency.setValueAtTime(620, at);
+    soft.frequency.linearRampToValueAtTime(240, at + 1);
+    g.gain.setValueAtTime(0, t);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.1 * vol, at + 0.35);
+    g.gain.linearRampToValueAtTime(0, at + 1);
+    n.connect(soft).connect(g).connect(this.master);
+    n.start(at, Math.random());
+    n.stop(at + 1.03);
+    this.track(n, g, soft);
   }
   /** The Gatekeeper's roar is a beast's. The Warden's is a machine's: lower, steadier, with a ring of struck metal in it. */
   roar(warden = false) {

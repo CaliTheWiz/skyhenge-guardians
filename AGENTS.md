@@ -57,7 +57,7 @@ decision, never who asked for it or what they said, here and in code comments, c
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same |
 | `edges` | Where the map stops: in both moods the far end of the cloud sea is the same colour as the sky behind it, and mist covers the top of the canyon walls all the way round |
 | `effects` | Sets off every shot, bomb, Space move and boost and saves black-and-white pictures of them to compare by eye; the Dragon's head never whips round |
-| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
+| `sounds` | Records every ship idling, cruising, boosting and letting go, and measures that no two sound alike, none is much louder than the rest, the Shadow is the quietest, picking one on the menu stays under the music, the freed Dragon's voice is low and soft, and a ship that is put back goes quiet. Play the recordings in `shots/sounds/` |
 | `pausing` | The sound fades out before a pause stops it, comes back when you go on, and stays on if you go on at once, with a finger and with keys |
 | `play` | A pilot flies a full run in each ship, with keys and again with thumbs; restarts leave nothing in memory |
 
@@ -777,6 +777,10 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
     island comes, and passes rock over or under rather than round it. Lose it for 2.5 s and it goes its own way, soon ready to join you again.
   - Every way is settled before it sets off, as in the fight, and `DragonDay.room` keeps it off the rock, the rings and the ships. What it sees to it hangs beside, never in front of,
     so no portal is shut in.
+  - **Its voice is a purr** (`croon` in `src/audio.ts`): deep in its chest, with nothing high in it, and fainter from further off. It used to sing four notes
+    that slid up past 1700 Hz, as loud as could be from anywhere near, each time it did something. It does things all day, so `call` also keeps it quiet for
+    20 s after each. Only the moments a shackle breaks, it goes free or it helps you get the longer, fuller one. `npm test -- sounds` measures both.
+    In chains it has another voice, `lament`.
   - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off the way to the first portal.
   - **It lands and lies like an animal** (`lie`, `nap` and `curl` in `src/dragon.ts`, `plant` in `src/keeper.ts`). Lowering the standing body sank it into the
     ground and folded its back legs across each other, so lying down is a pose of its own, a lion's: thighs along the belly and the shins folded back under
