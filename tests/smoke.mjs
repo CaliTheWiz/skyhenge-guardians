@@ -108,7 +108,11 @@ export default async ({ browser, url }) => {
   // the same build without the test handle: the game's own frame loop has to run
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
-  for (const q of ['#tap', '#loadGame', '.slot', '#launch']) await live.page.click(q, { force: true }); // not a new game, which starts in the tunnel with no clock
+  // not a new game, which starts in the tunnel with no clock. A forced click doesn't wait for a page of the menu to turn, so this does
+  for (const q of ['#tap', '#loadGame', '.slot', '#launch']) {
+    await live.page.waitForSelector(q);
+    await live.page.click(q, { force: true });
+  }
   await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '3:00.0');
   check(!live.errors.length, 'the clock runs by itself ' + live.errors.join(' | '));
   await live.context.close();
