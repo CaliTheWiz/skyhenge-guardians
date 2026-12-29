@@ -5,7 +5,7 @@
    says what the vent is doing. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
+import { CHARGES, CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { grain } from './grain';
 import { CRUST } from './lava';
 import { Leaves } from './leaves';
@@ -353,7 +353,7 @@ export class Volcano {
         j = Math.floor(rng() * SIDES),
         p = rows[i][j],
         a = (j / SIDES) * TAU;
-      if (p.y < -14 || gap(a) > 0.3 || flowing(a, p.y) > 0.05) continue;
+      if (p.y < -14 || gap(a) > 0.3 || flowing(a, p.y) > 0.05 || CHARGES.some(([x, z]) => len(p.x - x, p.z - z) < 10)) continue;
       _n.crossVectors(_u.subVectors(rows[i + 1][j], p), _v.subVectors(rows[i][(j + 1) % SIDES], p)).normalize();
       const level = Math.abs(_n.y),
         bush = kept.length % 3 !== 0;

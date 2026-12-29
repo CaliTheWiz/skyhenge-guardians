@@ -1786,7 +1786,7 @@ export class WorldBuilder {
         hue = shelf ? 0x8d6e74 : rng() < 0.5 ? 0xbd9c86 : this.stone();
       // the numbers are dealt as they were to the plain twelve-sided stones these were at first, so that nothing else moves
       pebble.add(new THREE.DodecahedronGeometry(s, 0), M(x, this.lay(x, z) + s * 0.15, z, ax, ay, 0, 1, 0.7, 1), hue, { rough: 0.2, moss: 0.6 });
-      rubble.add(boulder((k % 5) + 2, 9, s > 1.15 ? 2 : s > 0.4 ? 1 : 0), M(x, this.lay(x, z) + s * 0.1, z, ax, ay, 0, s * 1.35, s * 1.05, s * 1.35), hue, { sharp: 40 });
+      rubble.add(boulder((k % 5) + 2, 9, s > 1.15 ? 2 : s > 0.4 ? 1 : 0), M(x, this.lay(x, z) + s * 0.1, z, ax, ay, 0, s * 1.12, s * 0.95, s * 1.12), hue, { sharp: 40 });
     }
     for (const c of shut) this.colliders.splice(this.colliders.indexOf(c), 1);
     for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
