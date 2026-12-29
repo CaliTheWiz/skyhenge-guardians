@@ -71,9 +71,12 @@ export const GL_AIR = /* glsl */ `
 /** The volume itself: painted small, then hung round the world for the picture to be laid through. */
 class Volume {
   readonly root = new THREE.Group();
-  private readonly page = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
-  private readonly own = { ...AIR, uHeaps: { value: null as THREE.Texture | null }, uFolds: { value: null as THREE.Texture | null }, uTime: TIME, uTop: { value: 0 }, uFloor: { value: 0 }, uTurn: { value: 0 }, /** From space cloud lies flat on a world, and stands up as you come in. */ uRise: { value: 0 }, uFar: { value: new THREE.Matrix4() }, uWay: { value: new THREE.Matrix4() } };
-  private readonly show = { uPage: { value: this.page.texture }, uSize: { value: new THREE.Vector2(1, 1) } };
+  /** This picture and the last one. Steps that fall a little differently each time, mixed with what was there before, come out as many more steps. */
+  private pages = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
+  private readonly from = V();
+  private turns = 0;
+  private readonly own = { ...AIR, uHeaps: { value: null as THREE.Texture | null }, uFolds: { value: null as THREE.Texture | null }, uTime: TIME, uTop: { value: 0 }, uFloor: { value: 0 }, uTurn: { value: 0 }, /** From space cloud lies flat on a world, and stands up as you come in. */ uRise: { value: 0 }, uWas: { value: null as THREE.Texture | null }, uThen: { value: new THREE.Matrix4() }, uKeep: { value: 0 }, uDice: { value: 0 }, uFar: { value: new THREE.Matrix4() }, uWay: { value: new THREE.Matrix4() } };
+  private readonly show = { uPage: { value: this.pages[0].texture }, uSize: { value: new THREE.Vector2(1, 1) } };
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly sheet: THREE.Mesh;
   /** Where the sight ends: inside, a little above the ground, and outside, where the air gives out. The first also hides what is behind the world. */
@@ -93,44 +96,51 @@ class Volume {
         depthWrite: false,
         vertexShader: 'varying vec3 vD; uniform mat4 uFar, uWay; void main(){ vec4 p = uFar * vec4(position.xy, 1., 1.); vD = mat3(uWay) * (p.xyz / p.w); gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: /* glsl */ `
-          varying vec3 vD; uniform samplerCube uHeaps; uniform sampler2D uFolds; uniform float uTime, uTop, uFloor, uTurn, uRise; ${GL_AIR}
+          varying vec3 vD; uniform samplerCube uHeaps; uniform sampler2D uFolds; uniform float uTime, uTop, uFloor, uTurn, uRise, uKeep, uDice; uniform sampler2D uWas; uniform mat4 uThen; ${GL_AIR}
           vec2 ball(vec3 o, vec3 d, float r){ float b = dot(o, d), h = b * b - dot(o, o) + r * r; return h < 0. ? vec2(1e9, -1e9) : vec2(-b - sqrt(h), -b + sqrt(h)); }
           void main(){
             vec3 d = normalize(vD), o = cameraPosition - uAt.xyz; vec2 in2 = ball(o, d, uAt.w + uTop), end = ball(o, d, uFloor);
             float t0 = max(in2.x, 0.), t1 = end.x > 0. && end.x < 1e8 ? end.x : in2.y, to = dot(d, uSun);
             gl_FragColor = vec4(0.);
             if (t1 <= t0) return;
-            float T = 1., t = t0, turned = uTurn + uTime * .0011, tc = cos(turned), ts = sin(turned); vec3 sum = vec3(0.);
+            float j = uKeep > 0. ? fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uDice) : .5, seen = 0., much = 1e-4;
+            float T = 1., t = t0 + j * 6., turned = uTurn + uTime * .0011, tc = cos(turned), ts = sin(turned); vec3 sum = vec3(0.);
             for (int i = 0; i < STEPS; i++) {
               vec3 p = o + d * t; float r = length(p), h = r - uAt.w, s = dot(p, uSun) / r;
               // how high the cloud stands under this point
               vec3 q = p; q.xz = mat2(tc, ts, -ts, tc) * q.xz;
-              vec4 heap = textureCube(uHeaps, q);
-              float f = clamp((heap.r * .74 + heap.b * .40 - .07 - .27) / .52, 0., 1.2), near = smoothstep(900., 200., t), grain = .5; vec2 u = vec2(0.), us = u;
-              if (near > 0.) {
+              vec4 heap = textureLod(uHeaps, q, log2(max((4. + t * .012) * float(textureSize(uHeaps, 0).x) / (uAt.w * 1.6), 1.))); // how fine, told outright: left to itself it is judged by the point next door, which is on another step
+              float f = clamp((heap.r * .74 + heap.b * .40 - .07 - .27) / .52, 0., 1.2), near = smoothstep(900., 200., t), grain = .5, blur = log2((9. + t * .03) * .0042 * float(textureSize(uFolds, 0).x) * .2), high = -132. + 105. * f + 80. * smoothstep(.66, 1.2, f); // detail no finer than a step can catch
+   vec2 u = vec2(0.), us = u;
+              if (near > 0. && h < high + 60.) {
                 vec3 e = abs(p); bool y = e.y > max(e.x, e.z), x = e.x > e.z;
                 u = (y ? p.xz : x ? p.yz : p.xy) * .0042 + h * vec2(.0052, .0031) + uTime * .002; us = (y ? uSun.xz : x ? uSun.yz : uSun.xy) * .0042 + s * vec2(.0052, .0031);
-                grain = dot(texture2D(uFolds, u).gba, vec3(.3, .4, .3));
+                grain = dot(textureLod(uFolds, u, blur).gba, vec3(.35, .4, .25));
               }
-              float top = -132. + 105. * f + 80. * smoothstep(.66, 1.2, f) + (grain - .5) * 105. * near * (.35 + .5 * f); top = mix(-34. + (f - .5) * 16., top, uRise) - 260. * smoothstep(.27, .1, f + (grain - .5) * .3 * near); /* and here and there it is open right down */ float soft = 11. + t * .02, in1 = top - h;
+              float top = high + (grain - .5) * 105. * near * (.35 + .5 * f); top = mix(-34. + (f - .5) * 16., top, uRise) - 260. * smoothstep(.27, .1, f + (grain - .5) * .3 * near); /* and here and there it is open right down */ float soft = 10. + t * .022, in1 = top - h;
               // far from it the steps are long, in it they are short
-              float dt = in1 < -soft ? max(min((-in1 - soft * .6) * .42, 26. + t * .05 + max(h - 105., 0.)), 5. + t * .012) : 6. + t * .014;
-              dt = min(dt, t1 - t);
+              float dt = in1 < -soft ? max(min((-in1 - soft * .6) * .42, 22. + t * .07 + max(h - 105., 0.)), 5. + t * .012) : 8. + t * .024;
+              dt = min(dt * (.72 + .56 * j), max(t1 - t, .1));
               float m = smoothstep(-soft, soft, in1) * .075 * uThick, thin = haze(h + dot(d, p) / r * dt * .5) * uThick;
               vec3 light = hazy(s, to, h) * thin;
               if (m > 0.) {
-                float sunward = near > 0. ? dot(texture2D(uFolds, u + us * 13.).gba, vec3(.3, .4, .3)) : grain; // is there more cloud toward the sun?
+                float sunward = near > 0. ? dot(textureLod(uFolds, u + us * 15., blur).gba, vec3(.35, .4, .25)) : grain; // is there more cloud toward the sun?
                 float l = clamp(.5 + (heap.r - heap.g) * 8. + ((grain - sunward) * 3. + (grain - .5) * .5) * near, 0., 1.) * mix(.3, 1., smoothstep(-125., 25., h)) * mix(1., .55, smoothstep(0., 45., in1));
                 light += (cloud(l, s) + uUnder * .7 * smoothstep(40., -120., h)) * m; thin += m;
               }
               float keep = exp(-thin * dt);
-              sum += T * light * (1. - keep) / max(thin, 1e-7); T *= keep; t += dt;
+              sum += T * light * (1. - keep) / max(thin, 1e-7); float mine = T * (1. - exp(-m * dt)); seen += t * mine; much += mine; T *= keep; t += dt;
               if (T < .02) { T = 0.; break; }
               if (t >= t1 - .1) break;
             }
             gl_FragColor = vec4(sum, 1. - T);
+            if (uKeep > 0.) {
+              // the same place, where it was in the last picture
+              vec4 q = uThen * vec4(cameraPosition + d * (much > .02 ? seen / much : 900.), 1.); vec2 u = q.xy / q.w * .5 + .5;
+              if (q.w > 0. && min(u.x, u.y) > 0. && max(u.x, u.y) < 1.) { vec4 then = texture2D(uWas, u); gl_FragColor = mix(gl_FragColor, then, uKeep * smoothstep(.6, .15, abs(then.a - gl_FragColor.a))); }
+            }
           }`,
-        defines: { STEPS: TOUCH_DEVICE ? 34 : 44 },
+        defines: { STEPS: TOUCH_DEVICE ? 28 : 40 },
       }),
     );
     this.sheet.frustumCulled = false;
@@ -173,16 +183,27 @@ class Volume {
   paint(gl: THREE.WebGLRenderer, camera: THREE.Camera, size: THREE.Vector2) {
     if (!this.root.visible) return;
     this.show.uSize.value.copy(size);
-    const k = TOUCH_DEVICE ? 0.33 : 0.5;
-    this.page.setSize(Math.max(4, Math.round(size.x * k)), Math.max(4, Math.round(size.y * k)));
-    this.own.uFar.value.copy(camera.projectionMatrixInverse);
-    this.own.uWay.value.copy(camera.matrixWorld);
-    this.flat.position.copy(camera.position); // only for what the shaders are told of the lens
+    const k = TOUCH_DEVICE ? 0.28 : 0.42,
+      w = Math.max(4, Math.round(size.x * k)),
+      h = Math.max(4, Math.round(size.y * k)),
+      { own, from } = this,
+      [last, next] = this.pages,
+      same = last.width === w && last.height === h && from.distanceTo(camera.position) < 40;
+    next.setSize(w, h);
+    own.uWas.value = last.texture;
+    own.uKeep.value = same ? 0.82 : 0;
+    own.uDice.value = (this.turns++ * 0.618034) % 1;
+    own.uFar.value.copy(camera.projectionMatrixInverse);
+    own.uWay.value.copy(camera.matrixWorld);
+    this.flat.position.copy(from.copy(camera.position)); // only for what the shaders are told of the lens
     this.flat.updateMatrixWorld();
     const was = gl.getRenderTarget();
-    gl.setRenderTarget(this.page);
+    gl.setRenderTarget(next);
     gl.render(this.sheet, this.flat);
     gl.setRenderTarget(was);
+    own.uThen.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.show.uPage.value = next.texture;
+    this.pages = [next, last];
   }
 }
 
