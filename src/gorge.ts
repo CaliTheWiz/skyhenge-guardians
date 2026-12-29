@@ -96,6 +96,10 @@ export const ROOF = { s0: 3985, s1: 5955 } as const,
   CRACKS = { s0: 3380, s1: 3860 } as const;
 /** Whether the main line has a roof there. */
 export const roofed = (s: number) => (s > ROOF.s0 && s < ROOF.s1) || s > MOUTH.s0;
+/** The first shortcut: where in it the sand comes down over its mouth, and the door. It leaves the canyon at a slant, so its right side is
+    in the open for a long way. The mouth stands where the rock has closed in on that side as well, and the door well inside. */
+export const FALL = 142,
+  DOOR = 200;
 /** The air that rises up the shaft. */
 export const SHAFT = { s0: 5690, s1: 6000 } as const;
 
@@ -115,7 +119,7 @@ export interface Barrier {
   readonly tall?: number;
   /** An arch: posts this far from the middle and a stone across them. */
   readonly arch?: number;
-  /** A door that has to be shot open. */
+  /** A door, which opens by itself in front of whoever comes in (sand.ts). */
   readonly door?: boolean;
 }
 /** A roll through an opening, from where Space was pressed: the opening, the path into it, and how many turns the ship has made by the
@@ -262,12 +266,28 @@ const BOMBS: readonly (readonly [s: number, a: number, b: number, way?: number])
   [8325, -12, 9],
   [330, 0, 9, 0],
   [480, 0, 9, 1],
+  // and after the scorpion, high enough for it to run by underneath
+  [9660, 17, 27],
+  [10110, -18, 27],
+  [10560, 18, 27],
+  [10980, -14, 27],
 ];
 export interface Dart {
+  /** Only there while the scorpion runs. */
+  readonly hunt?: boolean;
   readonly lane: Lane;
   readonly s: number;
   readonly a: number;
   readonly b: number;
+}
+/** How far the sun rings stand from each other. The push of one lasts about as long as it takes to the next (sand.ts). */
+const APART = 162;
+interface Stop {
+  readonly s: number;
+  readonly a: number;
+  readonly b: number;
+  /** Right before something that has to be got past. */
+  readonly firm: boolean;
 }
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const COLS = ['x', 'y', 'z', 'yaw', 'w', 'h', 'run', 'cave'] as const;
@@ -572,7 +592,7 @@ export class Gorge {
     this.main.barriers.sort((p, q) => p.s - q.s);
     const [one, two] = this.ways;
     one.barriers.push(
-      { s: 128, deep: 4, door: true, holes: [] },
+      { s: DOOR, deep: 4, door: true, holes: [] },
       { s: 270, deep: 4, holes: [hole(-10, -3.6, 0, 22, true), hole(4, 12, 9, 20)] },
       { s: 380, deep: 4, holes: [hole(-12, 12, 1, 8.4, true), hole(-12, 12, 15, 22)] },
       { s: 490, deep: 4, holes: [hole(3.6, 10, 0, 22, true), hole(-12, -4, 9, 20)] },
@@ -725,6 +745,7 @@ export class Gorge {
       if (Math.abs(lerp(a0, a1, (p.s - s0) / (s1 - s0)) - p.a) < p.r + 5) at.splice(i, 0, p.s);
     }
     let was = 0;
+    const all: Stop[] = [];
     for (const [k, s] of at.entries()) {
       if (s > SHAFT.s0 && s < SHAFT.s1 - 20) continue;
       this.guide(s, -1, o);
@@ -733,16 +754,37 @@ export class Gorge {
         firm = must.some(q => Math.abs(q - s) < 45),
         a = firm ? o.a : clamp(o.a, was - 26, was + 26);
       was = a;
-      put(this.main, s, a, clamp(o.b + (firm ? 0 : lift), 5, 20));
+      all.push({ s, a, b: clamp(o.b + (firm ? 0 : lift), 5, 20), firm: must.includes(s) });
     }
-    for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += 44, k++) put(this.main, s, Math.sin(k * 1.4) * 9, 13);
+    for (const q of this.pick(all)) put(m, q.s, q.a, q.b);
+    for (let s = SHAFT.s0 + 20, k = 0; s < SHAFT.s1; s += APART * 0.6, k++) put(m, s, Math.sin(k * 2.8) * 9, 13);
     // from where you arrive to the line, for whoever wants to follow them
-    for (const [s, a, b] of [[-700, 0, 12], [-600, -16, 9], [-500, -22, 7], [-400, -8, 6], [-300, 14, 7], [-200, 16, 10], [-100, 4, 10]] as const) put(this.main, s, a, b);
+    for (const [s, a, b] of [[-700, 0, 12], [-530, -21, 8], [-360, 2, 7], [-190, 16, 10]] as const) put(m, s, a, b);
+    // and after the scorpion, over its back, now to one side and now to the other
+    for (let s = LAST + 60, k = 0; s < this.long - 260; s += APART * 1.15, k++) this.darts.push({ lane: m, s, a: (k % 2 ? 1 : -1) * Math.min(12, m.at(s).w * 0.3), b: m.at(s).cave ? 24 : 28, hunt: true });
     for (const L of this.ways)
-      for (let s = L === this.ways[0] ? 34 : 150; s < L.long - 90; s += L === this.ways[0] && s < 100 ? 40 : 64) {
+      for (let s = L === this.ways[0] ? 92 : 150; s < L.long - 90; s += s < 100 ? 138 : 128) {
         this.guide(s, -1, o, L);
         put(L, s, o.a, o.b);
       }
+  }
+  /** Which of the places where a ring could stand get one: about `APART` from each other, sooner where there is something to get past, and
+      so that a straight line from one to the next has no needle in it. Too many, and nobody looks at them any more. */
+  private pick(all: readonly Stop[]) {
+    const clear = (p: Stop, q: Stop) => !this.main.pillars.some(o => o.kind !== 'bone' && o.s > p.s && o.s < q.s && Math.abs(lerp(p.a, q.a, (o.s - p.s) / (q.s - p.s)) - o.a) < o.r + 4),
+      best = all.map((q, i) => {
+        return { cost: ((q.s - 180) / 45) ** 2, from: -1, i };
+      });
+    for (const [i, q] of all.entries()) {
+      for (let j = i - 1; j >= 0 && q.s - all[j].s < APART * 2; j--) {
+        const cost = best[j].cost + ((q.s - all[j].s - APART) / 45) ** 2 + (clear(all[j], q) ? 0 : 3);
+        if (cost < best[i].cost) Object.assign(best[i], { cost, from: j });
+      }
+      if (q.firm) best[i].cost -= 2;
+    }
+    const out: Stop[] = [];
+    for (let i = all.length - 1; i >= 0; i = best[i].from) out.unshift(all[i]);
+    return out;
   }
   private charges() {
     for (const [s, a, b, way] of BOMBS) {
