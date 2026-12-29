@@ -4,6 +4,7 @@
    in strings of drops: each bursts into a cloud that hangs in the air for a while and shuts that part of the den. */
 import * as THREE from 'three';
 import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
+import { FUME, FUMES } from './fumes';
 import { GL_NOISE, TIME } from './textures';
 import { GeoBatch, M } from './world';
 import type { AudioEngine } from './audio';
@@ -243,15 +244,15 @@ export class Venom {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uTime: TIME },
+        uniforms: { uTime: TIME, uFume: FUME },
         vertexShader: `attribute vec3 aHow; varying vec3 vN, vV, vP, vHow; uniform float uTime; ${GL_NOISE}
           void main(){ vHow = aHow; vec3 n = position; float w = (1. - aHow.x) * .22 * (vn(n.xy * 2.6 + aHow.z * 9. + uTime * .5) + vn(n.zy * 2.6 - uTime * .4) - 1.);
           vec4 w4 = instanceMatrix * vec4(position * (1. + w), 1.); vP = position * 2.2 + aHow.z * 7.; vN = normalize(mat3(instanceMatrix) * position); vV = w4.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * w4; }`,
         // thick in the middle like smoke, dark as the void inside, and burning at the edges of the darkness
-        fragmentShader: `varying vec3 vN, vV, vP, vHow; uniform float uTime; ${GL_NOISE}
-          void main(){ float f = clamp(-dot(normalize(vN), normalize(vV)), 0., 1.), n = fbm(vP.xy * 1.3 + vec2(uTime * .22, vP.z)) * .6 + fbm(vP.yz * 1.7 - vec2(uTime * .3, vP.x)) * .4;
+        fragmentShader: `varying vec3 vN, vV, vP, vHow; uniform float uTime; ${FUMES}
+          void main(){ float f = clamp(-dot(normalize(vN), normalize(vV)), 0., 1.), n = fume(vP.xy * .9 + vec2(uTime * .22, vP.z)) * .6 + fume(vP.yz * 1.5 - vec2(uTime * .3, vP.x)) * .4;
           float body = smoothstep(.0, .75, f + (n - .5) * .9), gone = smoothstep(vHow.y * 1.2 - .25, vHow.y * 1.2 + .05, n);
-          float heart = smoothstep(.45, .95, f + (n - .5) * .7), vein = smoothstep(.10, .0, abs(n - .5));
+          float heart = smoothstep(.45, .95, f + (n - .5) * .7), vein = thread(vP.xy * .8 + n * .7 - vec2(uTime * .16, vP.z)) * (.4 + n);
           vec3 c = mix(vec3(.42, 1.35, .10), vec3(.035, .01, .07), heart) + vec3(.55, 1.6, .12) * vein * (.35 + .5 * f);
           vec3 wet = mix(vec3(.05, .015, .08), vec3(.8, 2.3, .22), pow(1. - f, 1.6)) + vec3(1.4, 2.4, 1.) * pow(f, 18.);
           gl_FragColor = vec4(mix(c, wet, vHow.x), mix(body * gone * .74, 1., vHow.x)); }`,

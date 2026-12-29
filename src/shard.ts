@@ -185,7 +185,7 @@ const broken =
     // its own light, as bright as the ship's but with a colour at every corner
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true });
     lit.color = (mats.glow as THREE.MeshBasicMaterial).color;
-    const y = new Yard({ ...mats, glow: lit }),
+    const y = new Yard({ ...mats, glow: lit }, 'break'),
       q = seeded(23),
       bones: THREE.Bone[] = [],
       bone = (p: THREE.Vector3) => {

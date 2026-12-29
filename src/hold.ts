@@ -536,7 +536,6 @@ export class Hold {
     if (n) game.hud.call(n === 1 ? 'ONE CRYSTAL LEFT' : `${n} CRYSTALS LEFT`, 'hot');
     else {
       game.hud.call('CRYSTALS BROKEN', 'hot');
-      game.hud.toast('*The void lets go of the desert*');
       this.audio.fanfare();
     }
   }

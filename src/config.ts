@@ -61,27 +61,27 @@ export const FLIGHT = {
   lead: 0.3,
   leadBy: 0.75,
   poise: 0.22,
-  // Kestrel, a jet: sideways banks into a turn, back brakes, and it never slides sideways or backs up
+  // Arrow, a jet: sideways banks into a turn, back brakes, and it never slides sideways or backs up
   bank: 1.9, // radians a second the view turns with the stick right over
   bankBoost: 0.8, // share of that while boosting: wider turns at speed
   bankDead: 0.14, // sideways travel that does nothing, so a push straight ahead stays straight
   brake: 4.2, // how fast pulling back stops it
   roll: 0.56, // how far the hull tips into a turn, in radians
-  // Scarab, a heavy hovercraft: its engine has to wind up, so it creeps at first and then charges, in any direction, and it
+  // Hammer, a heavy hovercraft: its engine has to wind up, so it creeps at first and then charges, in any direction, and it
   // skids for about a second when you let go. Timing alone was too faint to feel on a phone; the creep is what makes it
-  // heavy. It used to stop dead, but so does the Dragonfly, and the heaviest ship should not stop like the lightest
+  // heavy. It used to stop dead, but so does the Spark, and the heaviest ship should not stop like the lightest
   heave: 1.5, // how fast a sideways push builds, once wound up
   halt: 2.6, // how fast a sideways slide stops: a skid of about a second, the same as forwards
   ease: 2.4, // how fast it settles to a lower speed when the stick is only eased back
   windUp: 1.5, // seconds of pushing before the engine is at full pull
   windDown: 0.35, // seconds of letting go before it has to wind up from nothing again
   lug: [0.1, 1.9], // share of its thrust it has with the engine cold and with it wound up
-  // Manta, a glider: it slides wide through turns, keeps going the way it was flying whatever you look at, and only
+  // Shadow, a glider: it slides wide through turns, keeps going the way it was flying whatever you look at, and only
   // fades out slowly when you let go. The stick bends its course round and never costs it speed, unless it is pulled back
   airbrake: 3.2, // pulling back
   carve: 1.7, // radians a second the way it is going swings toward the stick, with the stick right over
   slip: 1.7, // how much further than other ships it slides off the middle of the screen, so the glide can be seen
-  // Orrery, a weight on a long thread: a sideways push swings it across while the view stays where it is aimed. Every change
+  // Halo, a weight on a long thread: a sideways push swings it across while the view stays where it is aimed. Every change
   // of speed eases in and eases out, it sinks into the fast middle of a swing and rises at the ends, and swinging from side
   // to side winds it up. It never turns the view
   swing: 7, // how eagerly it answers the stick, per second. Pushes build up and die away; nothing starts or stops at once
@@ -216,7 +216,7 @@ export const MAX_DT = 0.05; // longest frame the simulation will accept
 export const CFG = {
   // the clock is there to push you along, not to beat you
   time: 180, // the canyon
-  keeperTime: 180, // added when the Gatekeeper rises
+  keeperTime: 180, // added when the Sky Dragon rises
   islandsTime: 180, // added when the clouds open
   bounds: 335,
   middle: -45, // z of the arena's centre
@@ -242,19 +242,19 @@ export const CFG = {
   bombGap: 0.4, // shortest pause between two bombs
   bombBlast: 16, // everything within this many metres is hit...
   bombCore: 9, // ...and takes the full force inside this
-  bombCoreDamage: 44, // to the Warden's core
+  bombCoreDamage: 44, // to the Void Titan's core
   // a throw puts every stored charge into one bomb. What each of them adds:
   bombWider: 0.12, // to its size and to how far it reaches...
   bombHarder: 0.5, // ...and to what it does to whatever it hits
-  bombMost: 190, // the most one blast can take from the Warden's core. Doubled while it is stunned, this is still short of a whole phase
+  bombMost: 190, // the most one blast can take from the Void Titan's core. Doubled while it is stunned, this is still short of a whole phase
   // ship abilities
   ramSpeed: 44, // Vanguard: fast enough to break things with the nose
   hitSpeed: 56, // everyone else, and it costs them hull
-  killFuel: 0.34, // Kestrel: share of the cell each kill gives back
+  killFuel: 0.34, // Arrow: share of the cell each kill gives back
   sunTime: 4.5, // seconds a little sun burns
   sunReach: 110, // the sunbeam's length
-  slow: 0.42, // how fast everything else runs while the Orrery slows time
-  blink: 30, // Manta: metres jumped
+  slow: 0.42, // how fast everything else runs while the Halo slows time
+  blink: 30, // Shadow: metres jumped
   decoy: 2.6, // seconds the decoy lasts
   lance: 0.72, // seconds to full charge
   lanceReach: 150,
@@ -314,6 +314,7 @@ export const CFG = {
   charge: 1.2,
   lockAt: 0.98,
   maxCharging: 2,
+  glance: 0.12, // seconds between looks at whether rock or cloud hides you
   orbSpeed: 82,
   orbTurn: 1.1,
   orbCommit: 0.85,
@@ -325,9 +326,9 @@ export const CFG = {
   flowHold: 5,
   flowDrain: 0.34,
   overdrive: 5,
-  // The Aether Warden
+  // The Void Titan
   bossTime: 120,
-  bossTurn: 30, // added each time the Warden moves the fight somewhere new
+  bossTurn: 30, // added each time the Void Titan moves the fight somewhere new
   nodeShield: 24,
   coreHP: 1500,
   returnDamage: 170,
@@ -380,14 +381,13 @@ export const CAMERA = {
   shakeDecay: 1.5,
 };
 
-/** What players call the two bosses. In the code and its comments they are still the Gatekeeper (`keeper`) and the Aether
-    Warden (`warden`), the names they were built under. */
+/** What players call the bosses. `keeper` and `warden` are the names the first two were built under. */
 export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Void Scorpion' } as const;
 /** The first two in short. */
 export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 
-/** The five skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
-    players read; comments and identifiers keep the names the ships were built under (see docs/names.md). */
+/** The skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what
+    players read; the ids are older, and saves hold them (see docs/names.md). */
 export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
   interceptor: {
     name: 'Arrow',

@@ -88,7 +88,7 @@ const WING: readonly Chord[] = [
 const rim = (q: number) => ({ x: 0.54 * Math.sin(Math.PI * q ** 0.82) ** 0.8, y: -0.6 + 2.35 * q });
 
 export function needleCraft(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'weave'),
     hull = y.hinge(0, 0, 0);
   y.piece(hull, b => {
     // a keel of dark lacquer with a carved stone deck, drawn out to nothing at the bow
@@ -193,7 +193,7 @@ export function needleCraft(mats: HullMaterials): Hull {
 }
 
 export function needleRelic(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+  const y = new Yard(mats, 'plume'),
     core = y.hinge(0, 0, 0);
   y.piece(core, b => {
     loft(

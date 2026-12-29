@@ -43,11 +43,13 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/effects.md](docs/effects.md) | any shot, bomb, trail, pickup, ring or sound |
 | [docs/music.md](docs/music.md) | a tune, an instrument, or which tune plays where |
 | [docs/graphics.md](docs/graphics.md) | lighting, materials, shaders, what a phone can draw |
+| [docs/ground.md](docs/ground.md) | rock, sand, grass, trees, water, lava, clouds or tornadoes: how they are made and what they may not move |
+| [docs/hulls.md](docs/hulls.md) | what ships, enemies, fire and smoke are made of, close up |
 | [docs/screens.md](docs/screens.md) | menus, gauges, messages, lettering, the ghost |
 | [docs/names.md](docs/names.md) | a name in the code you do not recognise, or renaming anything |
 | [docs/traps.md](docs/traps.md) | shaders, materials, saves, loading, or a bug that makes no sense |
 
-- **Comments and names in the code still use old names** for ships and bosses: `interceptor` or Kestrel is the Arrow, for instance. The table is in [docs/names.md](docs/names.md).
+- **The ids of ships and bosses are older than their names** and stay, because saves hold them: `interceptor` is the Arrow, for instance. The table is in [docs/names.md](docs/names.md).
 - `npm test` runs everything and takes long. While you work, run the tests of what you changed, such as `npm test -- layout touch`: the list is in
   [docs/testing.md](docs/testing.md). GitHub runs all of them on every pull request, and again before the game goes live.
 

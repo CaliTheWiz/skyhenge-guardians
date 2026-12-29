@@ -1,14 +1,14 @@
 /* SKYHENGE GUARDIANS / crafts.ts
    Three of the skiffs as they leave the yard: lacquered hulls, gold seams, a sealed canopy of aether glass, and ring drives cut
    from rune stone where another ship would have engines.
-     Kestrel  a sloop with sabre wings that sweep back
-     Manta    a dark delta with wingtips that float free
-     Orrery   a long hull through a turning stone ring
+     Arrow   a sloop with sabre wings that sweep back
+     Shadow  a dark delta with wingtips that float free
+     Halo    a long hull through a turning stone ring
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU } from './config';
 import { M, box, cyl, loft } from './world';
-import { Yard, blade, mottled, panel, sides } from './yard';
+import { Yard, blade, mottled, panel, sides, wear } from './yard';
 import { hammerCraft } from './hammer';
 import { needleCraft } from './needle';
 import { shardCraft } from './shard';
@@ -54,9 +54,7 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
   y.piece(spin, b => {
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU;
-      b.paint.add(box(0.2, 0.44, 0.62), M(Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0, 0, 0, a), i % 3 ? STONE : accent, {
-        jitter: 0.05,
-      });
+      wear(b.paint, 'stone', () => b.paint.add(box(0.2, 0.44, 0.62), M(Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0, 0, 0, a), i % 3 ? STONE : accent, { jitter: 0.05 }));
       b.glow.add(box(0.03, 0.1, 0.36), M(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0, 0, 0, a), 0xffffff);
     }
   });
@@ -69,9 +67,9 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
   return spin;
 }
 
-/* ---------- Kestrel ---------- */
-function kestrel(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+/* ---------- Arrow ---------- */
+function arrowCraft(mats: HullMaterials): Hull {
+  const y = new Yard(mats, 'swift'),
     IVORY = 0xf4e6cb,
     CORAL = 0xe0603f,
     TEAL = 0x1f6f78;
@@ -149,9 +147,9 @@ function kestrel(mats: HullMaterials): Hull {
   });
 }
 
-/* ---------- Manta ---------- */
-function manta(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+/* ---------- Shadow ---------- */
+function shadowCraft(mats: HullMaterials): Hull {
+  const y = new Yard(mats, 'dusk'),
     NIGHT = 0x453b70,
     DEEP = 0x29224c,
     PALE = 0x9c8bd0;
@@ -215,9 +213,9 @@ function manta(mats: HullMaterials): Hull {
   });
 }
 
-/* ---------- Orrery ---------- */
-function orrery(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+/* ---------- Halo ---------- */
+function haloCraft(mats: HullMaterials): Hull {
+  const y = new Yard(mats, 'orbit'),
     PEARL = 0xf0ebe4,
     NAVY = 0x2f3d78;
   y.piece(y.group, b => {
@@ -271,9 +269,7 @@ function orrery(mats: HullMaterials): Hull {
       const a = (i / 10) * TAU,
         big = i % 5 === 0,
         at = (r: number, z: number) => M(Math.cos(a) * r, Math.sin(a) * r, z, 0, 0, a);
-      b.paint.add(box(big ? 0.5 : 0.32, big ? 0.9 : 1.22, big ? 0.7 : 0.5), at(2.6, 0), big ? NAVY : i % 2 ? STONE : STONE2, {
-        jitter: 0.05,
-      });
+      wear(b.paint, 'stone', () => b.paint.add(box(big ? 0.5 : 0.32, big ? 0.9 : 1.22, big ? 0.7 : 0.5), at(2.6, 0), big ? NAVY : i % 2 ? STONE : STONE2, { jitter: 0.05 }));
       if (big) b.gold.add(box(0.56, 0.3, 0.76), at(2.6, 0), 0xffffff);
       for (const z of sides) b.glow.add(box(0.07, big ? 0.6 : 0.5, 0.03), at(2.6, z * (big ? 0.37 : 0.26)), 0xffffff);
     }
@@ -287,10 +283,10 @@ function orrery(mats: HullMaterials): Hull {
 }
 
 export const CRAFTS: Record<ChassisId, (m: HullMaterials) => Hull> = {
-  interceptor: kestrel,
+  interceptor: arrowCraft,
   vanguard: hammerCraft,
-  phantom: manta,
-  orrery,
+  phantom: shadowCraft,
+  orrery: haloCraft,
   dragonfly: sparkCraft,
   needle: needleCraft,
   shard: shardCraft,

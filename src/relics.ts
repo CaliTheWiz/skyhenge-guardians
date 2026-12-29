@@ -1,15 +1,15 @@
 /* SKYHENGE GUARDIANS / relics.ts
-   The second skin of each skiff, earned by beating the Aether Warden in it: relics of whoever raised the islands.
-     Arrow   (Kestrel)    Redtail    a hawk whose carved feathers are spikes (redtail.ts)
-     Hammer  (Scarab)     Ringback   a stone sea turtle that rows with its flippers and carries a henge on its shell
-     Shadow  (Manta)      Nightfin   a ray that ripples through the air
-     Halo    (Orrery)     Starscale  a dragon of the night sky that swims, with a pearl and a moon in orbit (starscale.ts)
-     Spark   (Dragonfly)  Glasswing  a dragonfly with wings of stained glass (glasswing.ts)
-   The names in brackets are the ones the ships were built under, and the ones the comments below still use.
+   The second skin of each skiff, earned by beating the Void Titan in it: relics of whoever raised the islands.
+     Arrow   Redtail    a hawk whose carved feathers are spikes (redtail.ts)
+     Hammer  Ringback   a stone sea turtle that rows with its flippers and carries a henge on its shell
+     Shadow  Nightfin   a ray that ripples through the air
+     Halo    Starscale  a dragon of the night sky that swims, with a pearl and a moon in orbit (starscale.ts)
+     Spark   Glasswing  a dragonfly with wings of stained glass (glasswing.ts)
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
 import { GeoBatch, M, box, loft } from './world';
+import { layerOf } from './hulls';
 import { Yard, blade, facets, mottled, panel, sides, toward } from './yard';
 import { glasswing } from './glasswing';
 import { needleRelic } from './needle';
@@ -19,13 +19,13 @@ import { starscale } from './starscale';
 import type { ChassisId, Hull, HullMaterials } from './types';
 import type { Chord, Paint } from './yard';
 
-/* ---------- Scarab ---------- */
+/* ---------- Ringback ---------- */
 /** A sea turtle of carved stone that carries a henge on its back. It is built so that something is always moving where the
     player looks, which is from behind and above: the fore flippers row in long slow strokes that run out to their tips,
     the hind ones paddle and steer, the tail sways, and the trilithons ride round the crystal on its shell. Charging, it
     pulls its head in under the shell and lays its flippers back, and the stones lean out as their ring spins up. */
-function scarab(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+function ringback(mats: HullMaterials): Hull {
+  const y = new Yard(mats, 'scute'),
     JADE = 0x38907a,
     DEEP = 0x1c4b4c,
     BONE = 0xd9ceb4,
@@ -156,6 +156,7 @@ function scarab(mats: HullMaterials): Hull {
       g.rotation.order = 'YXZ';
       g.rotation.y = a;
       y.piece(g, b => {
+        b.paint.hide = layerOf('stone');
         for (const s of sides) {
           b.paint.add(box(0.2, 0.76, 0.17), M(s * 0.25, 0.38, 0, 0, s * 0.06 * (i % 2 ? 1 : -1), s * 0.03), i % 2 ? SLAB : SLAB2, { jitter: 0.05 });
           b.glow.add(box(0.04, 0.34 - (i % 3) * 0.06, 0.02), M(s * 0.25, 0.36 + (i % 2) * 0.06, 0.09), 0xffffff);
@@ -362,9 +363,9 @@ function scarab(mats: HullMaterials): Hull {
   });
 }
 
-/* ---------- Manta ---------- */
-function manta(mats: HullMaterials): Hull {
-  const y = new Yard(mats),
+/* ---------- Nightfin ---------- */
+function nightfin(mats: HullMaterials): Hull {
+  const y = new Yard(mats, 'ray'),
     NIGHT = 0x4a4078,
     DEEP = 0x2b2450,
     PALE = 0xb9a8e6;
@@ -463,7 +464,7 @@ function manta(mats: HullMaterials): Hull {
   }
   // The beat is counted up frame by frame. It used to be the clock times a rate that follows speed, so any change of speed
   // threw the wings to a new place in their stroke, further the longer the game had been open. That showed as a flutter
-  // once the Manta began to glide, because a glide is eight seconds of speed changing.
+  // once the Shadow began to glide, because a glide is eight seconds of speed changing.
   let w = 0;
   return y.done([0.34, -0.06, -3.9], m => {
     const deep = 0.16 + m.pace * 0.1 + m.boost * 0.08;
@@ -485,8 +486,8 @@ function manta(mats: HullMaterials): Hull {
 
 export const RELICS: Record<ChassisId, (m: HullMaterials) => Hull> = {
   interceptor: redtail,
-  vanguard: scarab,
-  phantom: manta,
+  vanguard: ringback,
+  phantom: nightfin,
   orrery: starscale,
   dragonfly: glasswing,
   needle: needleRelic,

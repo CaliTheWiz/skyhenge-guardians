@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
-import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, FALL, lot, MOUNDS, roofed as covered, crestward } from './gorge';
-import { REGAL, patinaMaterial } from './patina';
-import { GL_NOISE, GUST, TIME } from './textures';
+import { desertMaterial } from './desert';
+import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
+import { GILDED, patinaMaterial } from './patina';
+import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Drop, Gorge, Lane, Log } from './gorge';
@@ -46,7 +47,7 @@ const HUES: readonly (readonly [number, number, number])[] = [
 
 export class Strata {
   readonly rock = this.rockMaterial();
-  readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, REGAL, null, 'mesh');
+  readonly stone = patinaMaterial('stone', { metalness: 0.05, envMapIntensity: 0.9 }, GILDED, null, 'mesh');
   /** The ring that starts the race. */
   spot!: THREE.Group;
   /** The pink stones that can be shot: on the teeth of the roof that hang until then. */
@@ -105,72 +106,7 @@ export class Strata {
 
   /* ---------- sand and rock ---------- */
   private rockMaterial() {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.75, vertexColors: true });
-    m.onBeforeCompile = s => {
-      s.uniforms.uTime = TIME;
-      s.uniforms.uGust = GUST;
-      s.uniforms.uMound = { value: this.g.mounds };
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec4 aGlow; attribute float aCut; varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform vec4 uMound[${MOUNDS}];`)
-        .replace(
-          '#include <beginnormal_vertex>',
-          `#include <beginnormal_vertex>
-          float heave = 0.; vHeave = 0.;
-          #ifndef USE_INSTANCING
-            for (int i = 0; i < ${MOUNDS}; i++) { vec4 m = uMound[i]; vec2 q = (position.xz - m.xy) / m.z; float k = max(0., 1. - dot(q, q)); heave += m.w * k * k; objectNormal.xz += m.w * 4. * k * q / m.z * objectNormal.y; vHeave += k * step(.2, m.w); }
-            objectNormal = normalize(objectNormal);
-          #endif`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `vec3 transformed = position; transformed.y += heave; vAt = position; vUpN = normal; vGlow = aGlow; vCut = aCut;
-          #ifdef USE_INSTANCING
-            vAt = (instanceMatrix * vec4(position, 1.)).xyz; vUpN = normalize(mat3(instanceMatrix) * normal);
-          #endif`,
-        );
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust;\n${GL_NOISE}\nfloat rRough, rSand; vec2 rBump;`)
-        .replace(
-          '#include <color_fragment>',
-          `if (vCut < 0.) discard; // what has none is whole
-          float far = length(vViewPosition), close = exp(-far * .014), mids = exp(-far * .0045);
-          vec2 flat2 = vAt.xz;
-          // the grain runs along the face, whichever way that looks, or it is drawn out to nothing on the ones it goes straight into
-          float run = vAt.x * .7 + vAt.z, side = smoothstep(.3, .7, abs(vUpN.x) / (abs(vUpN.x) + abs(vUpN.z) + .001));
-          vec4 grain = vec4(vAt.x * .3, vAt.x * .9 + 5., vAt.z * .3, vAt.z * .9 + 5.);
-          float big = vn(flat2 * .045) * .6 + vn(vec2(run * .05, vAt.y * .12)) * .4, mid = mix(vn(vec2(grain.x, vAt.y * .9)) * .6 + vn(vec2(grain.y, vAt.y * 2.3)) * .4, vn(vec2(grain.z, vAt.y * .9)) * .6 + vn(vec2(grain.w, vAt.y * 2.3)) * .4, side);
-          // beds of rock, one on another, worn into each other here and there
-          float y = vAt.y + 3.4 * vn(vec2(run * .021, vAt.y * .03)) + .5 * mid, bed = vn(vec2(y * .33, 3.)) * .6 + vn(vec2(y * .95, 9.)) * .4;
-          vec3 rock = mix(vec3(.40, .125, .062), vec3(.74, .36, .15), smoothstep(.22, .62, bed));
-          rock = mix(rock, vec3(.88, .60, .34), smoothstep(.62, .80, bed));
-          rock *= 1. - .42 * smoothstep(.10, .0, abs(fract(y * .125) - .5) - .02) * (.5 + .5 * mid);
-          rock *= .74 + .5 * mid * close + .26 * (1. - close);
-          // streaks that water left, long ago
-          rock *= 1. - .2 * smoothstep(.55, .95, vn(vec2(run * .26 + 1.6 * vn(vec2(run * .09, vAt.y * .16)), vAt.y * .05))) * smoothstep(.35, .75, vn(vec2(run * .045 + 7., vAt.y * .05))) * mids;
-          rock = mix(rock, rock.bgr * vec3(.62, .85, 1.1) + vec3(.03, .02, .05), vGlow.w * .72);
-          float ripple = sin(vAt.z * 1.3 + vAt.x * .7 + vn(flat2 * .09) * 9.);
-          vec3 sand = vec3(.78, .47, .205) * (.84 + .3 * big) * (1. + .12 * ripple * close + .1 * (vn(flat2 * .8) - .5));
-          // the wind sorts it: pale tongues of fine sand over redder ground, and gravel in the hollows
-          float tongue = vn(vec2(vAt.x * .012 + vAt.z * .021, vAt.z * .006 - vAt.x * .004) + vn(flat2 * .02) * .8), grit = smoothstep(.55, .8, vn(flat2 * .027 + 4.)) * smoothstep(.3, .8, vn(mat2(.8, .6, -.6, .8) * flat2 * 1.3 + 2.5 * vn(flat2 * .7)));
-          sand = mix(sand, vec3(.93, .66, .36) * (.9 + .2 * big), smoothstep(.5, .72, tongue) * .7);
-          sand = mix(sand, vec3(.52, .24, .11), smoothstep(.42, .2, tongue) * .5);
-          sand *= 1. - .3 * grit * close;
-          // sand that the wind is carrying over it just now, in long snakes
-          vec2 blow = vec2(vAt.x * .66 - vAt.z * .75, vAt.x * .75 + vAt.z * .66);
-          float bent = blow.x * .13 + 2.6 * vn(vec2(blow.x * .02, blow.y * .013 - uTime * .22)) + .9 * vn(vec2(blow.x * .07 + 3., blow.y * .04 - uTime * .9));
-          float snake = 1. - abs(vn(vec2(bent * 1.6, blow.y * .009 - uTime * .4)) * 2. - 1.), sheet = smoothstep(.3, .75, vn(vec2(blow.x * .018, blow.y * .011 - uTime * .55)));
-          sand = mix(sand, vec3(1.04, .77, .47), snake * snake * snake * sheet * (.25 + .5 * uGust) * mids * (1. - vGlow.w));
-          // and what has just been pushed up from below is darker, and all in lumps
-          sand *= 1. - min(1., vHeave * 1.6) * (.16 + .34 * smoothstep(.35, .7, vn(flat2 * .9)));
-          sand = mix(sand, sand * vec3(.5, .5, .72), vGlow.w * .8);
-          rSand = smoothstep(.62, .86, vUpN.y + (mid - .5) * .16);
-          diffuseColor.rgb = mix(rock, sand, rSand) * vColor.rgb;
-          rBump = vec2(mid - .5, ripple * .12) * close;`,
-        )
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow.rgb * (.35 + .9 * mid) * (diffuseColor.rgb + .12);')
-        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(rBump.x * (1. - rSand) * .9, rBump.x * (1. - rSand) * 1.1, rBump.y * rSand, 0.)).xyz);');
-    };
-    return m;
+    return desertMaterial(() => this.g.mounds);
   }
   /** Readies a shape for the rock's shader when nothing glows on it. `cave` is how much of the cavern's cold it has. */
   plain(q: THREE.BufferGeometry, cave = 0) {

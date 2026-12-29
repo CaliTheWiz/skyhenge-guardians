@@ -153,7 +153,7 @@ function glassWing(y: Yard, k: number, plan: Plan, at: readonly [number, number,
 }
 
 export function glasswing(mats: HullMaterials): Hull {
-  const y = new Yard(mats);
+  const y = new Yard(mats, 'chitin');
   /* ---- thorax ---- */
   y.piece(y.group, b => {
     loft(

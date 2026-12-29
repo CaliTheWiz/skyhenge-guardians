@@ -5,7 +5,9 @@ import { hash2, lerp, seeded } from './config';
 import { SURFACE, TIME } from './textures';
 import { Voxels, dressGeometry, glowOn } from './bake';
 import { GeoBatch } from './world';
+import { layerOf, paintHides } from './hulls';
 import { BOW } from './smooth';
+import type { Hide } from './hulls';
 import type { Hull, HullMaterials, HullMotion, Part, Pod, RGB } from './types';
 
 export type Paint = (c: THREE.Color, i: number, j: number) => void;
@@ -15,6 +17,13 @@ const _c = new THREE.Color(),
   _w = new THREE.Vector3(),
   _n = new THREE.Vector3();
 export const sides = [-1, 1] as const;
+/** Lets some parts of a piece wear another surface than the rest of the hull. */
+export const wear = (b: GeoBatch, kind: Hide, fill: () => void) => {
+  const was = b.hide;
+  b.hide = layerOf(kind);
+  fill();
+  b.hide = was;
+};
 
 /** Adds a convex solid from corner points, turning every face outward. */
 export function facets(
@@ -106,8 +115,16 @@ export class Yard {
   private readonly lamps: THREE.Mesh[] = [];
   private readonly mats: HullMaterials;
   private seed = 5;
-  constructor(mats: HullMaterials) {
+  private readonly skinned: number;
+  /** `skin` is the surface its painted parts wear, unless a piece asks for another with `wear`. */
+  constructor(mats: HullMaterials, skin: Hide = 'worn') {
     this.mats = mats;
+    this.skinned = layerOf(skin);
+  }
+  private dye(b: Record<keyof HullMaterials, GeoBatch>) {
+    b.paint.hide = this.skinned;
+    b.gold.hide = layerOf('beaten');
+    b.paint.along = b.gold.along = true;
   }
   hinge(x = 0, y = 0, z = 0, parent: THREE.Object3D = this.group) {
     const g = new THREE.Group();
@@ -123,6 +140,7 @@ export class Yard {
   ) {
     const batch = () => new GeoBatch(seeded(this.seed++), SURFACE.metal.scale),
       b = { paint: batch(), gold: batch(), gem: batch(), film: batch(), glow: batch() };
+    this.dye(b);
     fill(b);
     for (const k of ['paint', 'gold', 'gem', 'film', 'glow'] as const) {
       b[k].lit = k !== 'glow';
@@ -149,7 +167,7 @@ export class Yard {
     const batch = () => new GeoBatch(seeded(this.seed++), SURFACE.metal.scale),
       b = { paint: batch(), gold: batch(), gem: batch(), film: batch(), glow: batch() },
       kinds = ['paint', 'gold', 'gem', 'film', 'glow'] as const,
-      ties = kinds.map(() => ({ at: [] as number[], share: [] as number[] })),
+      ties = (this.dye(b), kinds).map(() => ({ at: [] as number[], share: [] as number[] })),
       p = new THREE.Vector3();
     let to: Hold = () => [0, 0, 0];
     const tie = () =>
@@ -246,6 +264,7 @@ export class Yard {
         all.set(s, o);
         o += s.length;
       }
+      for (const m of solid) paintHides(m.geometry);
       const v = Voxels.around(all, 0.08);
       v.addTriangles(all);
       solid.forEach((m, i) => {

@@ -20,9 +20,14 @@ import {
   lensFade,
   draftMaterial,
   skyMaterial,
-  lavaMaterial,
 } from './textures';
+import { FUME, FUMES } from './fumes';
+import { flashMaterial, shardMaterial, shardShape, shockMaterial, smokeMaterial, splinter } from './embers';
+import { lavaMaterial } from './lava';
+import { Leaves, leafSheet, leafy, sprayAt } from './leaves';
+import { GILT } from './hulls';
 import { CRISP, crisp, roundOut, soften } from './smooth';
+import { boulder, stack } from './stones';
 import type { Soup } from './smooth';
 import { Falls, Plumes } from './elements';
 import { pool, waterSprings } from './springs';
@@ -96,7 +101,7 @@ export const spinQuat = (q: THREE.Quaternion, wx: number, wy: number, wz: number
 export const _c1 = new THREE.Color(),
   _c2 = new THREE.Color();
 /** Box-projects UVs triangle by triangle along the dominant axis, so tiling maps never stretch down a wall. */
-export function planarUV(g: THREE.BufferGeometry, scale: number) {
+export function planarUV(g: THREE.BufferGeometry, scale: number, along = false) {
   const p = g.attributes.position.array,
     uv = new Float32Array((p.length / 3) * 2),
     a = _v1,
@@ -108,8 +113,9 @@ export function planarUV(g: THREE.BufferGeometry, scale: number) {
     const x = Math.abs(a.x),
       y = Math.abs(a.y),
       z = Math.abs(a.z),
-      U = y >= x && y >= z ? 0 : x > z ? 2 : 0,
-      V = y >= x && y >= z ? 2 : 1;
+      side = x > y && x > z,
+      U = side ? (along ? 1 : 2) : 0,
+      V = (y >= x && y >= z) || (side && along) ? 2 : 1;
     for (let k = 0; k < 3; k++) {
       uv[o + k * 2] = p[i + k * 3 + U] * scale;
       uv[o + k * 2 + 1] = p[i + k * 3 + V] * scale;
@@ -133,6 +139,11 @@ export class GeoBatch {
   /** Rounds the outline as well as the light: how far an edge must bow out to be split, as a part of its length, or 0 to leave
       the outline alone. Not for ground, which has to stay where ships and shots expect it. */
   round = 0;
+  /** Which surface of hulls.ts what is added from now on wears, for meshes drawn with one, or -1 for none. Gold wears `gilt`. */
+  hide = -1;
+  private readonly hides: number[] = [];
+  /** Lays the pattern along the ship on its flanks as well as on its back. */
+  along = false;
   /** Whether light falls on it. What only glows needs no smoothing, and there are thousands of runes. */
   lit = true;
   private readonly cut: number[] = [];
@@ -148,6 +159,7 @@ export class GeoBatch {
     for (let i = 0; i < 3; i++) this.col.push(color.r, color.g, color.b);
     if (this.patina) this.gold.push(gold, gold, gold);
     this.cut.push(crisp(this.crisp));
+    if (this.hide >= 0) this.wears(gold);
   }
   add(
     geo: THREE.BufferGeometry,
@@ -196,8 +208,13 @@ export class GeoBatch {
       }
       if (this.patina) this.gold.push(gold, gold, gold);
       this.cut.push(cut);
+      if (this.hide >= 0) this.wears(gold);
     }
     return this;
+  }
+  private wears(gold: number) {
+    const n = gold ? GILT : this.hide;
+    this.hides.push(n, n, n);
   }
   build(wire?: boolean) {
     const g = new THREE.BufferGeometry(),
@@ -209,6 +226,7 @@ export class GeoBatch {
       for (let i = 0; i < b.length; i += 9) b[i] = b[i + 4] = b[i + 8] = 1;
       rest.push({ data: b, size: 3 });
     }
+    if (this.hides.length) rest.push({ data: new Float32Array(this.hides), size: 1 });
     if (this.patina) rest.push({ data: new Float32Array(this.gold), size: 1 });
     let soup: Soup = { pos, normal: this.lit ? soften(pos, this.cut, col) : new Float32Array(pos.length), rest };
     if (this.round) soup = roundOut(soup, this.round);
@@ -216,10 +234,11 @@ export class GeoBatch {
     g.setAttribute('normal', new THREE.BufferAttribute(soup.normal, 3));
     g.setAttribute('color', new THREE.BufferAttribute(soup.rest[0].data, 3));
     if (wire) g.setAttribute('aBary', new THREE.BufferAttribute(soup.rest[1].data, 3));
-    planarUV(g, this.scale);
+    if (this.hides.length) g.setAttribute('aHide', new THREE.BufferAttribute(soup.rest[wire ? 2 : 1].data, 1));
+    planarUV(g, this.scale, this.along);
     g.computeBoundingSphere();
     if (this.patina) g.userData.gold = soup.rest[soup.rest.length - 1].data;
-    this.pos.length = this.col.length = this.gold.length = this.cut.length = 0;
+    this.pos.length = this.col.length = this.gold.length = this.cut.length = this.hides.length = 0;
     return g;
   }
 }
@@ -610,7 +629,6 @@ export class WorldBuilder {
   readonly bed = new Float32Array(FLOOR.n * FLOOR.n);
   /** The island being built, so the ruin kit knows which surface it stands on. Null means the canyon floor. */
   private on: Island | null = null;
-  stoneMat: THREE.MeshStandardMaterial;
   turfMat: THREE.MeshStandardMaterial;
   cliffMat: THREE.MeshStandardMaterial;
   leafMat: THREE.MeshStandardMaterial;
@@ -664,7 +682,7 @@ export class WorldBuilder {
     // the clouds are open inside the volcano and over the other vents, and nowhere else
     this.wells = [new THREE.Vector3(DRAFT.x, DRAFT.z, DRAFT.r + 6.5), ...VENTS.map(([x, z]) => new THREE.Vector3(x, z, 27))];
     this.wellR = this.wells.map(w => w.z);
-    this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Warden falls through
+    this.wells.push(new THREE.Vector3(-225, -168, -60)); // where the Void Titan falls through
     this.sky();
     this.lights();
     this.planRings();
@@ -685,12 +703,14 @@ export class WorldBuilder {
     ])
       this.keep(x, z, r, 40);
     // every island and the canyon wear the same patina materials: three compiled shaders between them
-    const ground = { dirt: 0.55, bare: true };
-    this.stoneMat = patinaMaterial('stone', {}, ground, null, 'still');
-    this.turfMat = patinaMaterial('turf', {}, ground, null, 'still');
-    this.cliffMat = patinaMaterial('cliff', {}, ground, torn, 'still-torn');
+    const ground = { dirt: 0.55, bare: true },
+      crag = { ...ground, tone: [0.62, 1.3] as [number, number], grain: { of: 'rock', span: 26, deep: 1.5 } as const },
+      lawn = { ...ground, tone: [0.6, 1.3] as [number, number], grain: { of: 'sward', span: 17, deep: 0.8 } as const };
+    this.turfMat = patinaMaterial('turf', {}, lawn, null, 'still');
+    this.cliffMat = patinaMaterial('cliff', {}, crag, torn, 'still-torn');
     this.cliffMat.userData.holds = true; // it only adds light
-    this.leafMat = patinaMaterial('turf', {}, { dirt: 0.3, bare: true }, lensFade, 'fade');
+    this.leafMat = patinaMaterial('turf', { map: leafSheet(), alphaTest: 0.38, side: THREE.DoubleSide, bumpScale: 0 }, { dirt: 0.2, bare: true, tone: [0.92, 1.06] }, leafy, 'leaf');
+    this.leafMat.userData.holds = true; // it only cuts holes
     this.glyphMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.1, 1.85) });
     this.leafMat.name = 'leaf';
     this.ruinMat = patinaMaterial('stone', {}, { wear: 1, moss: 1, dirt: 1 }, lensFade, 'fade'); // ruins dissolve when they get between the lens and the skiff
@@ -872,13 +892,26 @@ export class WorldBuilder {
     return false;
   }
   /** True if nothing solid lies between two points. */
-  sight(a: THREE.Vector3, b: THREE.Vector3) {
-    const n = Math.ceil(a.distanceTo(b) / 7);
+  sight(a: THREE.Vector3, b: THREE.Vector3, step = 7) {
+    const n = Math.ceil(a.distanceTo(b) / step);
     for (let i = 1; i < n; i++) {
       const k = i / n;
       if (this.solid(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.z, b.z, k))) return false;
     }
     return true;
+  }
+  /** Whether an enemy at `a` can see a ship at `b`. Looks closely enough not to miss the thin rim of an island, and the clouds hide
+      whoever is on the other side of them, but for their openings. */
+  spots(a: THREE.Vector3, b: THREE.Vector3) {
+    const over = a.y - CFG.seaY,
+      under = b.y - CFG.seaY;
+    if (over * under < 0 && Math.min(Math.abs(over), Math.abs(under)) > 8 && !this.wood?.on && !this.dunes?.on) {
+      const k = over / (over - under),
+        x = lerp(a.x, b.x, k),
+        z = lerp(a.z, b.z, k);
+      if (!this.wells.some(w => len(w.x - x, w.y - z) < w.z)) return false;
+    }
+    return this.sight(a, b, 2);
   }
   /** Metres from a point to the first rock or pillar along a direction, up to `far`. */
   span(p: THREE.Vector3, d: THREE.Vector3, far: number) {
@@ -1039,9 +1072,9 @@ export class WorldBuilder {
       cell = size / (n - 1),
       at = (i: number, j: number) =>
         new THREE.Vector3((i / (n - 1) - 0.5) * size, this.bed[j * n + i], (j / (n - 1) - 0.5) * size + CFG.middle),
-      basalt = new THREE.Color(0x6d5568),
-      ledge = new THREE.Color(0x9a7470),
-      scorched = new THREE.Color(0xd06a3a),
+      basalt = new THREE.Color(0x4c4048),
+      ledge = new THREE.Color(0x857273),
+      scorched = new THREE.Color(0x7c4530),
       c = new THREE.Color(),
       nrm = new THREE.Vector3(),
       // all of it in one piece: the light is only smoothed within a piece, and cut into squares it had a straight seam down the
@@ -1073,19 +1106,24 @@ export class WorldBuilder {
     lava.position.set(0, CFG.lavaY, CFG.middle);
     this.scene.add(lava);
     const b = new GeoBatch(rng, SURFACE.cliff.scale),
+      drums = new GeoBatch(rng), // what a ship, a shot and the Dragon's claws meet: rough drums, in place of all that broken rock
+      crags = new GeoBatch(seeded(4417), SURFACE.cliff.scale),
+      tones = [0x5b4a50, 0x4a3c45, 0x67544f, 0x53474c].map(k => new THREE.Color(k)),
+      ash = new THREE.Color(0x8b7a7a),
       rock = [0x7d6272, 0x8d6e74, 0x6a5266],
       tower = (x: number, z: number, r: number, foot: number, top: number, waist: number) => {
         // three rough drums, narrowest in the middle
         const h = top - foot,
-          from = b.pos.length,
+          from = drums.pos.length,
           rs = [r * 1.35, r, r * waist, r * 1.12];
         for (let k = 0; k < 3; k++)
-          b.add(cyl(rs[k + 1], rs[k], h / 3 + 0.4, 9), M(x, foot + (h * (k + 0.5)) / 3, z, 0, rng() * 6), rock[(rng() * 3) | 0], {
+          drums.add(cyl(rs[k + 1], rs[k], h / 3 + 0.4, 9), M(x, foot + (h * (k + 0.5)) / 3, z, 0, rng() * 6), rock[(rng() * 3) | 0], {
             rough: r * 0.3,
             jitter: 0.12,
             ao: k ? 0 : 0.35,
           });
-        this.collide(x, z, r * 1.08, top, foot - 6).faces = b.pos.slice(from);
+        this.collide(x, z, r * 1.08, top, foot - 6).faces = drums.pos.slice(from);
+        stack(crags, x, z, foot, top, rs, tones, ash, Math.round(x * 3 + z * 7) & 1023);
       };
     for (const isl of this.islands) {
       if (isl.kind !== 'shelf') continue;
@@ -1138,7 +1176,7 @@ export class WorldBuilder {
         y = Math.max(this.floor(x, z), CFG.lavaY);
       if (y < -92) tower(x, z, 9 + rng() * 9, y - 7, y + 26 + rng() * 38, 0.8);
     }
-    this.still.cliff.push(b.build());
+    this.still.cliff.push(b.build(), crags.build());
     // what was built down here, before the lava rose: a ring of rune stones, standing in it now
     for (let k = 0; k < 9; k++)
       for (let d = 268; d < 312; d += 6) {
@@ -1165,7 +1203,7 @@ export class WorldBuilder {
       broad = tall < 30,
       from = b.pos.length,
       cut = ruin.pos.length,
-      rock = [0x7d6272, 0x8d6e74, 0x6a5266],
+      rock = [0x5b4a50, 0x67544f, 0x4a3c45],
       // the core, out from the middle at each height
       rows: [y: number, r: number][] = broad
         ? [[foot, r * 1.05], [cap + 0.4, r * 0.95]]
@@ -1484,6 +1522,50 @@ export class WorldBuilder {
     skin(bot, false);
     this.still[isl.kind === 'shelf' ? 'cliff' : 'turf'].push(b.build());
     this.still.cliff.push(u.build());
+    if (isl.kind === 'shelf' || isl.base < 4) return;
+    this.rims.push({ isl, row: top[rings] });
+  }
+  /** Where each island's top ends, for the grass that hangs there once it is known where the waterfalls run off. */
+  private rims: { isl: Island; row: THREE.Vector3[] }[] = [];
+  /** Grass hangs over the edges all the way round, so that no one can see that an edge is a row of straight lines. It stops at both sides of
+      a waterfall: the water runs close over the rim, and what stands up there would show through it. */
+  private hangGrass() {
+    const c = new THREE.Color();
+    for (const { isl, row } of this.rims) {
+      const fringe = new Leaves(),
+        q = seeded(isl.seed * 977 + 5),
+        seg = row.length,
+        falls = this.falls.filter(f => f.isl === isl),
+        WET = 3.15; // half the width of the water at the lip, and a little over
+      for (let j = 0; j < seg; j++)
+        for (let k = 0; k < 2; k++) {
+          const p = row[j],
+            e = row[(j + 1) % seg],
+            at = p.clone().lerp(e, (k + 0.25 + q() * 0.5) / 2),
+            out = new THREE.Vector3(at.x - isl.x, 0, at.z - isl.z).normalize(),
+            along = _v1.subVectors(e, p).multiplyScalar(0.34 + q() * 0.12).clone(),
+            wide = along.length(),
+            [long, drop, light] = [0.5 + q() * 0.4, -1.6 - q() * 2.2, 0.8 + q() * 0.35];
+          this.turfColour(isl, at.x + out.x * -5, isl.base + 4, at.z + out.z * -5, 1, c);
+          let dry = true;
+          for (const f of falls) {
+            const side = (at.z - isl.z) * f.c - (at.x - isl.x) * f.s,
+              off = Math.abs(side);
+            if ((at.x - isl.x) * f.c + (at.z - isl.z) * f.s < 0 || off - wide > WET) continue;
+            // only as much of it as is beside the water
+            const left = (off + wide - WET) / 2;
+            if (left < 0.25) {
+              dry = false;
+              break;
+            }
+            at.addScaledVector(_v2.set(-f.s, 0, f.c), Math.sign(side) * (WET + left - off));
+            along.multiplyScalar(left / wide);
+          }
+          if (dry) fringe.card('fringe', at.addScaledVector(out, 0.12).add(_v2.set(0, 0.5, 0)), out.clone().multiplyScalar(long).setY(drop), along, _v2.set(out.x, 0.8, out.z).normalize(), c.multiplyScalar(light), 1);
+        }
+      this.still.leaf.push(isleOf(fringe.build(), this.islands.indexOf(isl)));
+    }
+    this.rims = [];
   }
   /** Colour of an island's top at a point, as terrain() paints it. `up` is how level the ground is there. */
   private turfColour(isl: Island, x: number, y: number, z: number, up: number, c: THREE.Color) {
@@ -1491,12 +1573,12 @@ export class WorldBuilder {
     c.setHex(ga).lerp(_c2.setHex(gb), smooth(0.32, 0.68, fbm(x * 0.045 + 9, z * 0.045)));
     return c.lerp(
       _c2.setHex(sa),
-      Math.max(smooth(isl.base + 3.9, isl.base + 1.3, y) * (isl.kind === 'mid' ? 1 : 0.6), smooth(0.93, 0.82, up)),
+      Math.max(smooth(isl.base + 3.4, isl.base + 1, y) * (isl.kind === 'mid' ? 1 : 0.6), smooth(0.93, 0.82, up)),
     );
   }
   /** Grass, grass, sand, rock and deep rock for each kind of island. */
   private static readonly TURF = {
-    mid: [0x9aa04a, 0x5f8a4c, 0xd9b27c, 0x9c7768, 0x54456b],
+    mid: [0x9aa04a, 0x5f8a4c, 0xb9a656, 0x9c7768, 0x54456b],
     sky: [0xb9b26a, 0x7fa07a, 0xe6d3b4, 0xb09aa8, 0x6d6396],
     shelf: [0x8d6e74, 0x745a6c, 0x9a7470, 0x7d6272, 0x5a4058],
   };
@@ -1650,25 +1732,20 @@ export class WorldBuilder {
     this.collide(x, z, r * 1.25, y + h + 3);
     this.colliders[this.colliders.length - 1].mono = true;
   }
-  cypress(b: GeoBatch, x: number, z: number, h: number) {
+  cypress(into: Leaves | null, x: number, z: number, h: number) {
     const y = this.lay(x, z) - 0.2,
       r = h * 0.13,
-      tint = [0x3f6b4c, 0x4c7750, 0x35604c, 0x6b7f45][(this.rng() * 4) | 0];
-    b.add(cyl(0.16, 0.26, h * 0.2, 5), M(x, y + h * 0.1, z), 0x6d4c41);
-    const pr = [
-      [0.02, 0.1],
-      [0.72, 0.22],
-      [1, 0.42],
-      [0.8, 0.66],
-      [0.42, 0.86],
-      [0.02, 1],
-    ].map(([a, t]) => new THREE.Vector2(a * r, t * h));
-    b.add(
-      new THREE.LatheGeometry(pr, 7),
-      M(x, y, z, (this.rng() - 0.5) * 0.08, this.rng() * 6, (this.rng() - 0.5) * 0.08),
-      tint,
-      { rough: 0.34, ao: 0.45, jitter: 0.16, sharp: 100 },
-    );
+      tint = [0x3f6b4c, 0x4c7750, 0x35604c, 0x6b7f45][(this.rng() * 4) | 0],
+      q = seeded(Math.round(x * 31 + z * 57));
+    for (let k = 93; k > 0; k--) this.rng(); // what it took when it was turned on a lathe: the rest of the map is dealt from the same numbers
+    if (into) {
+      into.cypress(x, y, z, h, tint, q);
+      for (let k = 0; k < 2; k++) {
+        const a = q() * TAU,
+          d = 0.9 + q() * 1.3;
+        into.bush(x + Math.cos(a) * d, this.lay(x + Math.cos(a) * d, z + Math.sin(a) * d) - 0.1, z + Math.sin(a) * d, 0.55 + q() * 0.55, [0x6f8f45, 0x5a8248, 0x8a9a4a][(q() * 3) | 0], q, 11);
+      }
+    }
     this.trees.push({ x, z, low: y, top: y + h, r: r * 0.8, cool: 0 });
   }
   spot(isl: Island, rmin: number, rmax: number, clear: number) {
@@ -1685,14 +1762,14 @@ export class WorldBuilder {
   ruins(isl: Island, i: number) {
     const b = new GeoBatch(this.rng),
       g = new GeoBatch(this.rng),
-      leaf = new GeoBatch(this.rng, SURFACE.turf.scale * 2),
+      leaf = new Leaves(),
+      rubble = new GeoBatch(seeded(3000 + i), SURFACE.cliff.scale),
       rng = this.rng,
       sky = isl.kind === 'sky',
       shelf = isl.kind === 'shelf',
       big = i === 0;
     b.patina = true;
     g.lit = false;
-    leaf.round = 0.07; // round enough from the side; there are hundreds of them
     if (big) {
       this.sunGate(b, g);
       this.shaftRim(b, g, isl);
@@ -1706,6 +1783,7 @@ export class WorldBuilder {
     const from = { stones: this.colliders.length, trees: this.trees.length },
       spare = new GeoBatch(this.rng),
       dark = new GeoBatch(this.rng),
+      pebble = new GeoBatch(this.rng),
       shut: Collider[] = [],
       felled: Tree[] = [];
     let gone = 0;
@@ -1754,7 +1832,7 @@ export class WorldBuilder {
       const s = this.spot(isl, 0.5, 0.9, -2.6);
       if (!s) continue;
       const off = this.inTheWay(i, s[0], s[1], 2) || this.inLair(s[0], s[1], 3);
-      this.cypress(off ? spare : leaf, s[0], s[1], 6 + rng() * 6.5);
+      this.cypress(off ? null : leaf, s[0], s[1], 6 + rng() * 6.5);
       if (off) felled.push(this.trees[this.trees.length - 1]);
     }
     for (let k = 0, m = big ? 44 : sky ? 7 : 20; k < m; k++) {
@@ -1763,12 +1841,11 @@ export class WorldBuilder {
         x = isl.x + Math.cos(a) * r,
         z = isl.z + Math.sin(a) * r,
         s = 0.35 + rng() * 0.95;
-      b.add(
-        new THREE.DodecahedronGeometry(s, 0),
-        M(x, this.lay(x, z) + s * 0.15, z, rng() * 6, rng() * 6, 0, 1, 0.7, 1),
-        shelf ? 0x8d6e74 : rng() < 0.5 ? 0xbd9c86 : this.stone(),
-        { rough: 0.2, ao: 0.2, moss: 0.6 },
-      );
+      const [ax, ay] = [rng() * 6, rng() * 6],
+        hue = shelf ? 0x8d6e74 : rng() < 0.5 ? 0xbd9c86 : this.stone();
+      // the numbers are dealt as they were to the plain twelve-sided stones these were at first, so that nothing else moves
+      pebble.add(new THREE.DodecahedronGeometry(s, 0), M(x, this.lay(x, z) + s * 0.15, z, ax, ay, 0, 1, 0.7, 1), hue, { rough: 0.2, moss: 0.6 });
+      rubble.add(boulder((k % 5) + 2, 9, s > 1.15 ? 2 : s > 0.4 ? 1 : 0), M(x, this.lay(x, z) + s * 0.1, z, ax, ay, 0, s * 1.12, s * 0.95, s * 1.12), hue, { sharp: 40 });
     }
     for (const c of shut) this.colliders.splice(this.colliders.indexOf(c), 1);
     for (const t of felled) this.trees.splice(this.trees.indexOf(t), 1);
@@ -1780,7 +1857,8 @@ export class WorldBuilder {
     if (loose) for (const c of this.colliders.slice(from.stones)) this.loose.add(c);
     if (loose) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
     this.still.ruin.push(stones);
-    if (leaf.pos.length) this.still.leaf.push(leaf.build());
+    if (!leaf.empty) this.still.leaf.push(leaf.build());
+    if (rubble.pos.length) this.still.cliff.push(rubble.build());
     if (carved && !loose) this.still.glyph.push(marks);
   }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
@@ -2121,25 +2199,18 @@ export class WorldBuilder {
       geo = new THREE.BufferGeometry(),
       p = [],
       rng = this.rng;
-    for (let k = 0; k < 4; k++) {
-      const a = k * 1.7,
-        s = Math.sin(a),
-        c = Math.cos(a),
-        w = 0.11,
-        h = 0.75 + (k % 2) * 0.4,
-        ox = c * 0.16,
-        oz = s * 0.16;
-      p.push(ox - s * w, 0, oz + c * w, ox + s * w, 0, oz - c * w, ox + c * 0.3, h, oz + s * 0.3);
-    }
+    const uv: number[] = [];
+    // two cards that cross, each with a tuft of blades cut out of it
+    for (const [a, h] of [[0.4, 1.25], [2, 1]])
+      for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+        const w = (u - 0.5) * 1.7;
+        p.push(Math.cos(a) * w, v * h, Math.sin(a) * w + v * 0.18);
+        uv.push(...sprayAt('grass', u, v));
+      }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    geo.setAttribute(
-      'normal',
-      new THREE.Float32BufferAttribute(
-        p.map((_, i) => (i % 3 === 1 ? 1 : 0)),
-        3,
-      ),
-    );
-    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: leafSheet(), alphaTest: 0.42 });
     this.grassU = { uSk: { value: new THREE.Vector4(0, 0, 0, 0) }, uWave: { value: new THREE.Vector4(0, 0, 0, 0) } };
     mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
       s.uniforms.uTime = TIME;
@@ -2166,7 +2237,7 @@ export class WorldBuilder {
       s.fragmentShader =
         'varying float vTip;\n' +
         s.fragmentShader
-          .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= (.62 + vTip*.75);`)
+          .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= 1.35 * (.5 + vTip*.6);`)
           .replace(
             '#include <normal_fragment_begin>',
             'vec3 normal = normalize((viewMatrix * vec4(0.,1.,0.,0.)).xyz); vec3 nonPerturbedNormal = normal;',
@@ -2209,7 +2280,11 @@ export class WorldBuilder {
   backdrop() {
     // far isles for depth and silhouette
     const b = new GeoBatch(this.rng, 0.035),
-      rng = this.rng;
+      far = new GeoBatch(seeded(2601), SURFACE.cliff.scale),
+      rng = this.rng,
+      c = new THREE.Color(),
+      [rock, deep, grass] = [0x8b7078, 0x54456b, 0x7d8a4c].map(k => new THREE.Color(k)),
+      V = [0, 1, 2].map(() => new THREE.Vector3());
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU + rng() * 0.25,
         d = 470 + rng() * 300,
@@ -2222,19 +2297,31 @@ export class WorldBuilder {
         jitter: 0.1,
       });
       b.add(cyl(r * 0.86, r * 1.02, r * 0.16, 11), M(x, y + r * 0.06, z, 0, rng() * 6), 0x8f9550, { rough: r * 0.1 });
+      // those two only take their numbers now. What is seen is one torn-off piece of rock, flat on top where the grass is
+      const lump = boulder(60 + i, 12, 4).attributes.position;
+      for (let q = 0; q < lump.count; q += 3) {
+        V.forEach((v, j) => {
+          v.fromBufferAttribute(lump, q + j);
+          const wide = v.y > 0 ? 1.1 : 1.1 - 0.45 * v.y * v.y;
+          v.set(x + v.x * r * wide, y + (v.y > 0 ? Math.min(v.y, 0.09) : v.y * 1.75) * r, z + v.z * r * wide);
+        });
+        const mid = (V[0].y + V[1].y + V[2].y) / 3;
+        far.tri(V[0], V[1], V[2], mid > y + r * 0.05 ? grass : c.copy(rock).lerp(deep, clamp((y - mid) / (r * 1.5), 0, 1)));
+      }
       for (let k = 0; k < 5; k++) {
         const h = 7 + rng() * 24,
           px = x + (rng() - 0.5) * r,
           pz = z + (rng() - 0.5) * r;
-        b.add(
+        far.add(
           k < 2 ? box(r * 0.13, h, r * 0.13) : cyl(0.1, r * 0.08, h * 0.6, 6),
           M(px, y + (k < 2 ? h : h * 0.6) / 2, pz),
           k < 2 ? 0xd2b795 : 0x4c7050,
           { ao: 0.2 },
         );
+        for (let n = k < 2 ? 12 : 24; n > 0; n--) rng();
       }
     }
-    this.scene.add(new THREE.Mesh(b.build(), this.stoneMat));
+    this.scene.add(new THREE.Mesh(far.build(), this.cliffMat));
   }
   cloudSea() {
     // the sea itself: a warped grid (dense near the arena) with layered wave displacement
@@ -2372,6 +2459,7 @@ export class WorldBuilder {
         return y > CFG.seaY ? { ...f, y, drop: f.isl.base - y + 3 } : f;
       });
     waterSprings(this.scene, this.still, this.falls.map(f => ({ pool: f.pool!, isle: this.islands.indexOf(f.isl) })));
+    this.hangGrass();
     this.feet.forEach((q, i) => (this.falls[i] ? q.set(this.falls[i].x, this.falls[i].z) : q.set(1e4, 1e4)));
     this.water = new Falls(this.scene, this.falls, (isl, x, z) => this.islandHeight(isl, x, z));
   }
@@ -2582,12 +2670,31 @@ export class WorldBuilder {
   birds() {
     const N = 24,
       geo = new THREE.BufferGeometry();
-    geo.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute([0, 0, -0.62, 0, 0, 0.34, 1.9, 0, 0.72, 0, 0, -0.62, -1.9, 0, 0.72, 0, 0, 0.34], 3),
-    );
+    // it flies toward -z. A body with a head and a fan of a tail, and wings of an arm, a hand and five spread feathers
+    const p: number[] = [],
+      col: number[] = [],
+      put = (c: THREE.Color, ...at: number[]) => {
+        p.push(...at);
+        for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+      },
+      [dark, mid, pale] = [0x3a2c4a, 0x6b5470, 0xe6cdbd].map(k => new THREE.Color(k));
+    for (const k of [-1, 1]) {
+      put(mid, 0, 0.13, -0.5, k * 0.14, 0, -0.1, 0, 0.12, 0.55); // back
+      put(pale, 0, -0.12, -0.3, 0, -0.02, 0.6, k * 0.14, 0, -0.1); // belly
+      put(pale, 0, 0.13, -0.5, 0, 0, -0.86, k * 0.1, 0.02, -0.42); // head
+      put(dark, 0, 0.1, 0.45, k * 0.3, 0.02, 1.02, 0, 0.02, 1.1); // tail
+      put(mid, k * 0.1, 0.03, -0.28, k * 1, 0.05, -0.42, k * 0.1, 0.03, 0.3); // arm
+      put(mid, k * 1, 0.05, -0.42, k * 0.95, 0.03, 0.22, k * 0.1, 0.03, 0.3);
+      put(dark, k * 1, 0.05, -0.42, k * 1.62, 0.04, -0.2, k * 0.95, 0.03, 0.22); // hand
+      for (let j = 0; j < 5; j++) {
+        const t = j / 4;
+        put(dark, k * lerp(1.5, 0.98, t), 0.04, lerp(-0.26, 0.02, t), k * lerp(2.35, 1.25, t), 0.05, lerp(0.12, 0.66, t), k * lerp(1.36, 0.84, t), 0.03, lerp(-0.12, 0.14, t));
+      }
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x4a3558, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
       s.uniforms.uTime = TIME;
       s.vertexShader =
@@ -2597,7 +2704,11 @@ export class WorldBuilder {
           `
             vec3 transformed = position;
             vec4 I = instanceMatrix[3];
-            transformed.y += abs(position.x)*sin(uTime*(5.+fract(I.x)*3.)+I.z)*.55;
+            // a few beats, then a glide. The hand follows the arm a little late, and the whole bird leans into its turn
+            float beat = uTime*(5.+fract(I.x)*3.)+I.z, wing = abs(position.x), work = .25+.75*smoothstep(-.35,.35,sin(uTime*.7+I.x*2.3));
+            transformed.y += wing*(.16+sin(beat)*.42*work) + max(wing-.95,0.)*(sin(beat-1.1)*.75*work-.10);
+            transformed.x *= 1.-.10*work*(.5+.5*cos(beat));
+            transformed.y += position.x*.32;
             float a = uTime*.09+fract(I.x*.37)*1.1+floor(mod(I.z,3.))*2.1;
             float R = 62.+fract(I.z*.61)*46.;
             float c=cos(a), n=sin(a);
@@ -2794,61 +2905,19 @@ export class VFXPool {
     const pool = (n: number, k: number) => ({ n, head: 0, d: new Float32Array(n * k), k });
     // sparks: x y z vx vy vz life max size grav drag
     this.sparks = pool(720, 11);
-    this.sparkM = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ fog: false }), 720);
+    this.sparkM = inst(splinter(), new THREE.MeshBasicMaterial({ fog: false, vertexColors: true }), 720);
     // puffs: x y z vx vy vz life max size
     this.puffs = pool(170, 9);
-    this.puffM = inst(
-      new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshStandardMaterial({ roughness: 1, emissive: 0x4a3440, transparent: true, opacity: 0.42, depthWrite: false }),
-      170,
-    );
-    // in the desert there are so many that they have to run into each other: there they have no edge, and none is right at the lens
-    (this.puffM.material as THREE.Material).onBeforeCompile = s => {
-      s.fragmentShader = s.fragmentShader.replace(
-        '#include <fog_fragment>',
-        `#include <fog_fragment>
-        #ifdef USE_FOG
-          if (fogColor.r < 0.) gl_FragColor.a *= 1.9 * pow(abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2) * smoothstep(3., 12., length(vViewPosition));
-        #endif`,
-      );
-    };
+    this.puffM = inst(new THREE.PlaneGeometry(2, 2), smokeMaterial(), 170);
     // shards: x y z vx vy vz life max size qx qy qz qw wx wy wz
     this.shards = pool(260, 16);
-    const sg = new THREE.TetrahedronGeometry(1, 0);
-    sg.scale(0.62, 1.25, 0.5);
-    this.shardM = inst(
-      sg,
-      new THREE.MeshStandardMaterial({ roughness: 0.16, metalness: 0.35, flatShading: true, envMapIntensity: 2 }),
-      260,
-      true,
-    );
+    this.shardM = inst(shardShape(), shardMaterial(), 260, true);
     // shock rings and flash billboards
     const sgeo = new THREE.RingGeometry(0.55, 1, 64, 1);
     this.shocks = Array.from({ length: 10 }, () => {
       const m = new THREE.Mesh(
         sgeo,
-        new THREE.ShaderMaterial({
-          transparent: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          uniforms: { uC: { value: new THREE.Color() } },
-          vertexShader: `
-            varying float vR;
-            void main(){
-              vR=length(position.xy);
-              gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-            }
-          `,
-          fragmentShader: `
-            uniform vec3 uC;
-            varying float vR;
-            void main(){
-              float e=clamp((vR-.55)/.45,0.,1.);
-              gl_FragColor=vec4(uC*pow(e,3.)*(1.-smoothstep(.93,1.,e)),1.);
-            }
-          `,
-        }),
+        shockMaterial(),
       );
       m.frustumCulled = false;
       m.visible = false;
@@ -2856,35 +2925,9 @@ export class VFXPool {
       return { m, t: 1, dur: 1, size: 1, c: new THREE.Color(), flat: true };
     });
     this.shockHead = 0;
-    const fm = () =>
-      new THREE.ShaderMaterial({
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        uniforms: { uC: { value: new THREE.Color() } },
-        vertexShader: `
-          varying vec2 v;
-          void main(){
-            v=uv*2.-1.;
-            vec4 m = modelViewMatrix*vec4(0,0,0,1);
-            m.xy += position.xy*length(modelMatrix[0].xyz);
-            gl_Position=projectionMatrix*m;
-          }
-        `,
-        fragmentShader: `
-          uniform vec3 uC;
-          varying vec2 v;
-          void main(){
-            float r=length(v);
-            float a = atan(v.y,v.x);
-            float g = pow(max(1.-r,0.),2.4)+pow(max(1.-r,0.),1.2)*.25*pow(abs(cos(a*3.+.4)),12.);
-            gl_FragColor=vec4(uC*g,1.);
-          }
-        `,
-      });
     const pg = new THREE.PlaneGeometry(2, 2);
     this.flashes = Array.from({ length: 6 }, () => {
-      const m = new THREE.Mesh(pg, fm());
+      const m = new THREE.Mesh(pg, flashMaterial());
       m.frustumCulled = false;
       m.visible = false;
       scene.add(m);
@@ -3252,6 +3295,7 @@ export class VFXPool {
     }
     for (let i = 0; i < 8; i++)
       this.puff(x, y, z, rand(-14, 14), rand(-3, 9), rand(-14, 14), rand(0.5, 1.1), rand(0.7, 1.6), 0.42, 0.26, 0.3);
+    for (let i = 0; i < 5; i++) this.fire.add(x + rand(-1, 1), y + rand(-1, 1), z + rand(-1, 1), rand(-9, 9) + vx, rand(0, 10), rand(-9, 9) + vz, rand(0.4, 0.75), 0.7, rand(1.8, 3.2), 0.95);
     if (quiet) return;
     this.shock(x, y, z, 10, 0.34, 3, 1.4, 0.5, false);
     this.shock(x, y - 1, z, 15, 0.45, 2.2, 0.8, 0.3);
@@ -3377,9 +3421,9 @@ export class VFXPool {
         d[o + 1] += d[o + 4] * dt;
         d[o + 2] += d[o + 5] * dt;
         const t = 1 - clamp(d[o + 6] / d[o + 7], 0, 1),
-          s = d[o + 8] * Math.sin(Math.pow(t, 0.5) * Math.PI);
+          s = d[o + 8] * (0.4 + 1.25 * (1 - (1 - t) ** 3));
         m[j] = s;
-        m[j + 5] = s * 0.8;
+        m[j + 5] = t + 0.001; // how old it is: smoke is drawn as a card, and a card needs only one size
         m[j + 10] = s;
         m[j + 12] = d[o];
         m[j + 13] = d[o + 1];
@@ -3436,6 +3480,7 @@ export class VFXPool {
       if (t >= 1) continue;
       s.m.scale.setScalar(s.size * e + 0.01);
       s.m.material.uniforms.uC.value.copy(s.c).multiplyScalar((1 - t) ** 1.6);
+      s.m.material.uniforms.uT.value = t;
       if (!s.flat) s.m.quaternion.copy(cam.quaternion);
     }
     for (const s of this.flashes) {
@@ -3445,6 +3490,7 @@ export class VFXPool {
       if (t >= 1) continue;
       s.m.scale.setScalar(s.size * (0.6 + t * 0.5));
       s.m.material.uniforms.uC.value.copy(s.c).multiplyScalar((1 - t) ** 1.5);
+      s.m.material.uniforms.uT.value = t;
     }
     for (const s of this.lights) {
       s.t = Math.min(s.t + dt, s.dur);
@@ -3453,6 +3499,8 @@ export class VFXPool {
   }
 }
 
+/** Metres after which the pattern in a trail repeats, so that the count of them can start again. */
+const LAP = 16 / 0.011;
 /** What a ship leaves in the air: a ribbon in two colours that turns to face the camera and lives in one fixed buffer. Each point
     of it remembers how solid, how bright and how wide it was when it was laid. */
 export class Ribbon {
@@ -3468,11 +3516,11 @@ export class Ribbon {
     this.n = n;
     this.w = width;
     this.p = new Float32Array(n * 3);
-    this.c = new Float32Array(n * 3);
+    this.c = new Float32Array(n * 4);
     this.clock = 0;
     const g = (this.g = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(n * 4), 2).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
     const idx = [];
     for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setIndex(idx);
@@ -3487,11 +3535,11 @@ export class Ribbon {
         blending: THREE.CustomBlending, // laid over the picture: only added to it, every colour turns white against the sky
         blendSrc: THREE.OneFactor,
         blendDst: THREE.OneMinusSrcAlphaFactor,
-        uniforms: { uC: { value: middle }, uE: { value: edge } },
+        uniforms: { uC: { value: middle }, uE: { value: edge }, uFume: FUME },
         vertexShader: `
-          attribute vec2 aLook;
+          attribute vec3 aLook;
           attribute float aSide;
-          varying vec2 vL;
+          varying vec3 vL;
           varying float vS;
           void main(){
             vL=aLook;
@@ -3502,11 +3550,14 @@ export class Ribbon {
         `,
         fragmentShader: `
           uniform vec3 uC,uE;
-          varying vec2 vL;
+          varying vec3 vL;
           varying float vS;
+          ${FUMES}
           void main(){
-            float s=abs(vS), a=vL.x*(1.-s*s*s);
-            vec3 c=mix(uC,uE,smoothstep(.22,.62,s));
+            // spun out of threads that run along it. Where it is thin they part, and you see between them
+            float n=fume(vec2(vS*2.3+vL.z*.033,vL.z*.11)), s=min(1.,abs(vS)*(.74+n*.6));
+            float a=vL.x*(1.-s*s*s)*mix(smoothstep(.2,.62,n+vL.x*.55),1.,vL.x*vL.x);
+            vec3 c=mix(uC,uE,smoothstep(.22,.62,s+(n-.5)*.35))*(.62+n*.8);
             c+=(uC*.6+.1)*pow(1.-s,5.); // a bright thread down the middle
             gl_FragColor=vec4(c*vL.y*a,a*.9);
           }
@@ -3521,7 +3572,7 @@ export class Ribbon {
       this.p[i * 3] = v.x;
       this.p[i * 3 + 1] = v.y;
       this.p[i * 3 + 2] = v.z;
-      this.c[i * 3] = 0;
+      this.c[i * 4] = 0;
     }
   }
   update(dt: number, v: THREE.Vector3, solid: number, bright: number, wide: number, cam: THREE.Vector3) {
@@ -3530,8 +3581,10 @@ export class Ribbon {
     while (this.clock > 1 / 60) {
       this.clock -= 1 / 60;
       p.copyWithin(3, 0, (n - 1) * 3);
-      c.copyWithin(3, 0, (n - 1) * 3);
+      c.copyWithin(4, 0, (n - 1) * 4);
     }
+    c[3] = c[7] + len(v.x - p[3], v.y - p[4], v.z - p[5]); // how far the ship has come, so what is drawn along it stays where it was laid
+    if (c[3] > 2 * LAP) for (let i = 0; i < n; i++) c[i * 4 + 3] -= LAP;
     p[0] = v.x;
     p[1] = v.y;
     p[2] = v.z;
@@ -3547,19 +3600,20 @@ export class Ribbon {
       _v1.set(p[s] - p[q], p[s + 1] - p[q + 1], p[s + 2] - p[q + 2]);
       _v2.set(cam.x - p[o], cam.y - p[o + 1], cam.z - p[o + 2]);
       const t = 1 - i / (n - 1),
-        w = this.w * c[o + 2] * (0.3 + 0.7 * t) * Math.min(1, 0.25 + i * 0.2);
+        w = this.w * c[i * 4 + 2] * (0.3 + 0.7 * t) * Math.min(1, 0.25 + i * 0.2);
       _v3.crossVectors(_v1, _v2);
       const L = _v3.length();
       L > 1e-5 ? _v3.multiplyScalar(w / L) : _v3.set(0, 0, 0);
       for (let k = 0; k < 2; k++) {
         const e = k * 2 - 1,
           u = i * 6 + k * 3,
-          h = i * 4 + k * 2;
+          h = i * 6 + k * 3;
         P[u] = p[o] + _v3.x * e;
         P[u + 1] = p[o + 1] + _v3.y * e;
         P[u + 2] = p[o + 2] + _v3.z * e;
-        C[h] = c[o] * t * (2 - t);
-        C[h + 1] = c[o + 1];
+        C[h] = c[i * 4] * t * (2 - t);
+        C[h + 1] = c[i * 4 + 1];
+        C[h + 2] = c[i * 4 + 3];
       }
     }
     this.g.attributes.position.needsUpdate = this.g.attributes.aLook.needsUpdate = true;
@@ -3567,8 +3621,8 @@ export class Ribbon {
 }
 
 const HOT: RGB = [4.2, 2.7, 0.7]; // bolts in overdrive
-/** The three cannons that fire bolts each fire a different thing: the Kestrel a long bolt, the Scarab lumps of shot that
-    tumble and shed embers, the Dragonfly flat barbed darts. A new cannon gets a new shape here. */
+/** The three cannons that fire bolts each fire a different thing: the Arrow a long bolt, the Hammer lumps of shot that
+    tumble and shed embers, the Spark flat barbed darts. A new cannon gets a new shape here. */
 type Gun = ChassisConfig['gun'];
 const BOLT_SHAPES: Partial<Record<Gun, () => THREE.BufferGeometry>> = {
   pulse: () => new THREE.IcosahedronGeometry(1, 1).scale(0.13, 0.13, 1.7),
@@ -3658,8 +3712,8 @@ export class BoltPool {
   clear() {
     this.pool.clear();
   }
-  /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Kestrel's, a flame behind the
-      Scarab's shot that cools as it goes, a crooked little spark behind the Dragonfly's darts. */
+  /** What follows each bolt, as ribbons of light: a tail wound with two strands behind the Arrow's, a flame behind the
+      Hammer's shot that cools as it goes, a crooked little spark behind the Spark's darts. */
   trails(r: Ribbons, ahead: number) {
     for (let at = 0; at < this.pool.items.length; at++) {
       const b = this.pool.items[at];

@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / entities.ts
-   Everything that flies, shoots or gets shot: PlayerSkiff, SentinelDrone, AetherWarden and their targets. */
+   Everything that flies, shoots or gets shot: PlayerSkiff, SentinelDrone, VoidTitan and their targets. */
 import * as THREE from 'three';
 import {
   CFG,
@@ -71,11 +71,11 @@ import type {
   Skin,
   SpringState,
   Target,
-  WardenCore,
-  WardenNode,
+  TitanCore,
+  TitanNode,
 } from './types';
 import { CRAFTS } from './crafts';
-import { REGAL, patinaGlow, patinaMaterial } from './patina';
+import { REGAL, patinaGlow, BEATEN, LACQUER, patinaMaterial } from './patina';
 import { GL_VOID, REGALIA, arc, carving, crown, gem, gemMaterial, lump, plate, rag, setting, smoothed, voidMaterial } from './titan';
 import { carveGeometry } from './bake';
 import { soften } from './smooth';
@@ -183,19 +183,19 @@ export class PlayerSkiff {
   parryT = 0;
   phaseT = 0;
   boostCd = 0;
-  /** The Orrery's flywheel, 0 to 1. */
+  /** The Halo's flywheel, 0 to 1. */
   spool = 0;
-  /** The Orrery: the two halves of its velocity, forward and to the right, each on a spring, and how far it hangs below its
+  /** The Halo: the two halves of its velocity, forward and to the right, each on a spring, and how far it hangs below its
       own height at this point of the swing: in the last tick, as drawn, and how fast that is changing. */
   private readonly swingF: SpringState = { x: 0, v: 0 };
   private readonly swingS: SpringState = { x: 0, v: 0 };
   dip = 0;
   dipAt = 0;
   private dipV = 0;
-  /** How far the ship itself has turned the view since it was last collected, in radians: the Kestrel banking. Left
+  /** How far the ship itself has turned the view since it was last collected, in radians: the Arrow banking. Left
       is positive. */
   veer = 0;
-  /** The Scarab's engine, 0 cold to 1 wound up. */
+  /** The Hammer's engine, 0 cold to 1 wound up. */
   revs = 0;
   /** The Needle: how far it is from its station, along the view and across it; the same in the world, for the camera;
       and how long the stick has been held far enough to move the station. */
@@ -207,7 +207,7 @@ export class PlayerSkiff {
   private reach = 0;
   private reachT = 0;
   private look = 0;
-  /** The last two seconds, ten samples each: x, y, z, hull. Lets the Orrery step back into them. */
+  /** The last two seconds, ten samples each: x, y, z, hull. Lets the Halo step back into them. */
   private readonly past = new Float32Array(20 * 4);
   private pastN = 0;
   private pastT = 0;
@@ -322,11 +322,11 @@ export class PlayerSkiff {
     this.paint = patinaMaterial(
       'metal',
       { metalness: 0.16, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.15 },
-      { wear: 1, dirt: 1, under: 1, chip: 1, tone: [0.66, 0.94] },
+      LACQUER,
       null,
       'mesh',
     );
-    this.brass = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, { gold: 1, wear: 1, dirt: 0.9 }, null, 'mesh');
+    this.brass = patinaMaterial('metal', { metalness: 1, envMapIntensity: 1.5 }, BEATEN, null, 'mesh');
     this.gem = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.72, envMapIntensity: 3 });
     this.film = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -679,7 +679,7 @@ export class PlayerSkiff {
     this.onBurst(k);
   }
 
-  /** The Scarab's plate is up: shots from the front are swallowed and ramming costs nothing. */
+  /** The Hammer's plate is up: shots from the front are swallowed and ramming costs nothing. */
   get plated() {
     return this.st.drive === 'ram' && this.boosting && this.speed > 26;
   }
@@ -714,7 +714,7 @@ export class PlayerSkiff {
         sp = Math.sin(inp.pitch);
       _side.set(c * to.x + n * sp * to.y, Math.cos(inp.pitch) * to.y, -n * to.x + c * sp * to.y);
     }
-    // only the Kestrel's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
+    // only the Arrow's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
     if (st.trick === 'roll') {
       // full roll with a sideways hop, shield bubble up
       this.rollT = CFG.rollTime;
@@ -866,7 +866,7 @@ export class PlayerSkiff {
     if (st.drive === 'phase' && this.boosting) {
       this.phaseT = 0.14;
       this.safe = Math.max(this.safe, 0.14);
-    } // the Manta is out of phase for as long as the boost burns
+    } // the Shadow is out of phase for as long as the boost burns
     if (this.tricks < st.tricks) {
       this.trickT += dt;
       if (this.trickT >= this.refit) {
@@ -898,7 +898,7 @@ export class PlayerSkiff {
     if (push && (plane || Math.abs(wf) + Math.abs(ws) + Math.abs(wu) < 0.05) && !braking) wf = 1; // boost alone means go
     if (jet) {
       top -= wf * sp * (wf * sp < 0 ? 24 : 6); // falls fast, climbs a little slower
-      // the Kestrel: a sideways push banks it round instead of sliding it sideways
+      // the Arrow: a sideways push banks it round instead of sliding it sideways
       const lean = Math.abs(this.steer);
       if (lean > FLIGHT.bankDead && !plane)
         this.veer +=
@@ -947,7 +947,7 @@ export class PlayerSkiff {
       u0 = u,
       grip = this.drift ? st.driftGrip : st.grip;
     if (st.trait === 'glide') {
-      // the Manta: it keeps the course it had whatever you look at, and the stick bends that course round rather than
+      // the Shadow: it keeps the course it had whatever you look at, and the stick bends that course round rather than
       // replacing it. It used to chase the stick one direction at a time, so a push to the side let its forward speed die
       // away, and a push from one side to the other counted as flying against itself and put the airbrake on. Now a push
       // carves: the way it is going swings toward the stick and it keeps its speed. Only pulling back brakes
@@ -972,7 +972,7 @@ export class PlayerSkiff {
       }
       u = damp(u, 0, quick || (want ? st.thrust : st.coast), dt);
     } else if (st.trait === 'planted') {
-      // the Scarab: its engine winds up while the stick is held, so it creeps and then charges, along or across, and it skids
+      // the Hammer: its engine winds up while the stick is held, so it creeps and then charges, along or across, and it skids
       // to a stop when the stick is let go. Boost has it wound up at once
       // (easing the stick back a little only eases the speed back, or an unsteady thumb would keep slamming the brakes)
       const held = Math.abs(wf) + Math.abs(ws) > 0.05 * top;
@@ -999,7 +999,7 @@ export class PlayerSkiff {
       u = damp(u, 0, grip, dt);
       this.lead.set(-S * cp * this.leadF + C * this.leadS, sp * this.leadF, -C * cp * this.leadF - S * this.leadS);
     } else if (st.trait === 'flywheel') {
-      // the Orrery: a weight on a long thread. Its speed is on a spring and not on a brake, so a push builds, leans over and
+      // the Halo: a weight on a long thread. Its speed is on a spring and not on a brake, so a push builds, leans over and
       // dies away, and there is no moment where it starts, stops or turns back sharply. The view is left alone
       const F = this.swingF,
         Q = this.swingS,
@@ -1338,7 +1338,7 @@ export class PlayerSkiff {
   /** Visual pose, thrusters, trail. dt = sim time, so hitstop freezes it too. */
   pose(dt: number) {
     const lat = clamp(this.yawRate, -2.6, 2.6) * clamp(this.fwd / 40, 0.15, 1.4),
-      heel = this.st.trait === 'flywheel', // the Orrery leans with how fast it swings, not with the stick, so it is never jerked over
+      heel = this.st.trait === 'flywheel', // the Halo leans with how fast it swings, not with the stick, so it is never jerked over
       slide = clamp(this.side / this.st.cruise, -1.4, 1.4);
     this.roll = damp(
       this.roll,
@@ -1897,6 +1897,9 @@ export class SentinelDrone {
   open = 0;
   ang = 0;
   locked = false;
+  /** Whether nothing hides the ship from it, and seconds until it looks again. */
+  view = false;
+  glance = 0;
   state!: 'patrol' | 'charge';
   cool = 0;
   pan = 0;
@@ -1976,8 +1979,12 @@ export class SentinelDrone {
       ty = c.pos.y + this.orbit.h + Math.sin(t * 1.4 + this.i * 2) * 0.6;
     this.pos.set(damp(this.pos.x, tx, 3, dt), damp(this.pos.y, ty, 3, dt), damp(this.pos.z, tz, 3, dt));
     this.hit = damp(this.hit, 0, 10, dt);
-    const dist = skiff ? this.pos.distanceTo(skiff.mark) : 999,
-      sees = live && skiff && !skiff.dead && dist < CFG.droneRange;
+    const dist = skiff ? this.pos.distanceTo(skiff.mark) : 999;
+    if ((this.glance -= dt) <= 0) {
+      this.glance = CFG.glance;
+      this.view = !!skiff && dist < CFG.droneRange * 1.5 && squad.world.spots(this.pos, skiff.mark);
+    }
+    const sees = live && skiff && !skiff.dead && dist < CFG.droneRange && this.view;
     this.cool -= dt;
     // face the skiff when it's near, otherwise look along the patrol
     if (busy) _v2.copy(this.aim);
@@ -2002,7 +2009,7 @@ export class SentinelDrone {
       }
     } else {
       this.t += dt;
-      if (!live || !skiff || skiff.dead || dist > CFG.droneRange * 1.5) this.relax(1);
+      if (!live || !skiff || skiff.dead || !this.view) this.relax(1); // too far off, or behind rock
       else if (this.t < CFG.lockAt)
         this.aim.copy(skiff.mark); // tracking: the beam rides the hull
       else if (!this.locked) {
@@ -2159,6 +2166,8 @@ export class SentinelSquad {
       t: 0,
       tti: 99,
       passed: false,
+      sees: true,
+      glance: 0,
       held: null,
       puff: 0,
       look: 'orb',
@@ -2238,7 +2247,7 @@ export class SentinelSquad {
   launch(
     from: THREE.Vector3,
     aim: THREE.Vector3,
-    src: SentinelDrone | Foe | BossPart | WardenNode | WardenCore | FoxMark,
+    src: SentinelDrone | Foe | BossPart | TitanNode | TitanCore | FoxMark,
     dmg = CFG.orbDamage,
     look: ShotLook = 'orb',
   ) {
@@ -2253,6 +2262,8 @@ export class SentinelSquad {
     o.dst = null;
     o.near = 999;
     o.passed = false;
+    o.sees = true;
+    o.glance = 0;
     o.held = null;
     o.t = 0;
     return o;
@@ -2267,7 +2278,7 @@ export class SentinelSquad {
     out.y = clamp(out.y, this.world.ground(out.x, out.z, skiff.mark.y) + CFG.hover, this.world.lid);
     return out;
   }
-  /** The Warden calls the survivors home: they burst without scoring. */
+  /** The Void Titan calls the survivors home: they burst without scoring. */
   dismiss() {
     for (const d of this.list)
       if (d.alive) {
@@ -2350,13 +2361,17 @@ export class SentinelSquad {
         continue;
       }
       if (skiff && !skiff.dead && !o.passed && o.t < 2.2) {
-        // bends toward the hull, then commits for the last stretch so a late dodge still works
+        // bends toward the hull while that is in sight, then commits for the last stretch so a late dodge still works
+        if ((o.glance -= dt) <= 0) {
+          o.glance = CFG.glance;
+          o.sees = this.world.spots(o.p, skiff.mark);
+        }
         _v1.copy(skiff.mark).sub(o.p);
         const D = _v1.length(),
           tt = Math.min(D / CFG.orbSpeed, 1.2);
         const u = skiff.markV,
           shut = ((o.v.x - u.x) * _v1.x + (o.v.y - u.y) * _v1.y + (o.v.z - u.z) * _v1.z) / (D || 1);
-        if (shut > 1 && D / shut > CFG.orbCommit) {
+        if (o.sees && shut > 1 && D / shut > CFG.orbCommit) {
           _v1.addScaledVector(skiff.markV, tt);
           _v1.normalize();
           _v2.copy(o.v).normalize();
@@ -2371,7 +2386,7 @@ export class SentinelSquad {
       o.p.addScaledVector(o.v, dt);
       const floor = this.world.ground(o.p.x, o.p.z, o.p.y + 2);
       if (o.p.y < floor + 1.1) {
-        if (o.passed || o.p.y < floor - 2.5) {
+        if (o.passed || !o.sees || o.p.y < floor - 2.5) {
           this.fizz(o);
           continue;
         }

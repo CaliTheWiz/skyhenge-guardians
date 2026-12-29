@@ -1,15 +1,16 @@
 /* SKYHENGE GUARDIANS / salvo.ts
    What the three bombs that strike at once are drawn with: ribbons of light, tongues of fire and a molten rock.
-     Kestrel    eight seekers, each drawing a ribbon behind it, that burst forward in a cone of splinters
-     Scarab     a cracked, burning rock that goes up in fire, which cools to smoke, and throws out lumps of lava
-     Dragonfly  forked lightning, in flight, out of the sky and from enemy to enemy
-   and what the guns draw with the same ribbons: the Manta's ray, the Orrery's sunbeam, and what follows each bolt.
+     Arrow   eight seekers, each drawing a ribbon behind it, that burst forward in a cone of splinters
+     Hammer  a cracked, burning rock that goes up in fire, which cools to smoke, and throws out lumps of lava
+     Spark   forked lightning, in flight, out of the sky and from enemy to enemy
+   and what the guns draw with the same ribbons: the Shadow's ray, the Halo's sunbeam, and what follows each bolt.
    When each of them happens is in ordnance.ts and GameManager. The two bombs that hang in the air are in heavens.ts.
 
    Every line on screen is one draw, and so is every tongue of fire. Both are laid over the picture so that they darken
    what is behind them a little as well as adding light: light alone all but vanishes against this game's bright sky. */
 import * as THREE from 'three';
 import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
+import { FUME, FUMES, brew } from './fumes';
 import type { VFXPool } from './world';
 
 const _a = new THREE.Vector3(),
@@ -65,12 +66,15 @@ class Ribbons {
       new THREE.ShaderMaterial({
         ...LAID,
         side: THREE.DoubleSide,
+        uniforms: { uFume: FUME },
         vertexShader: `
           attribute vec3 aDir,aTint;
           attribute vec4 aEdge;
           varying vec3 vC;
           varying vec3 vE;
+          varying float vA;
           void main(){
+            vA=dot(position,aDir)/max(length(aDir),1e-5); // how far along it is, near enough
             vec4 mv=viewMatrix*vec4(position,1.);
             vec3 s=cross((viewMatrix*vec4(aDir,0.)).xyz,mv.xyz);
             float side=sign(aEdge.x);
@@ -83,11 +87,16 @@ class Ribbons {
         fragmentShader: `
           varying vec3 vC;
           varying vec3 vE;
+          varying float vA;
+          ${FUMES}
           void main(){
-            float x=abs(vE.x);
-            float glow=(1.-x)*(1.-x), core=smoothstep(.36,.12,x);
-            vec3 c=vC*glow*(.7-.42*vE.y)+mix(vC,vec3(dot(vC,vec3(.2)))+vC*.75,vE.y)*core*(.6+.55*vE.y);
-            gl_FragColor=vec4(c*vE.z,min(1.,glow*(.55-.25*vE.y)+core*.45)*vE.z);
+            // drawn out of threads that run along it: they fray at its edge, and as it fades it comes apart into them
+            float s=fume(vec2(vE.x*1.5+vA*.05,vA*.21)), x=min(1.,abs(vE.x)*(.72+s*.62));
+            float glow=(1.-x)*(1.-x), core=smoothstep(.34,.1,x+(s-.5)*.12);
+            float left=vE.z*smoothstep(-.05,.3,vE.z*1.5+core*.3-s*(1.-vE.z)*1.1);
+            glow*=.55+s*.95;
+            vec3 c=vC*glow*(.75-.42*vE.y)+mix(vC,vec3(dot(vC,vec3(.2)))+vC*.75,vE.y)*core*(.6+.55*vE.y);
+            gl_FragColor=vec4(c*left,min(1.,glow*(.55-.25*vE.y)+core*.45)*left);
           }`,
       }),
     );
@@ -157,6 +166,7 @@ export class Fire {
     near = 0,
   ) {
     this.d = new Float32Array(n * 10);
+    brew();
     const g = new THREE.PlaneGeometry(2, 2);
     this.look = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aLook', this.look); // how far through its life, a seed, how hot
@@ -164,41 +174,43 @@ export class Fire {
       g,
       new THREE.ShaderMaterial({
         ...LAID,
-        uniforms: { uNear: { value: near } },
+        uniforms: { uNear: { value: near }, uFume: FUME },
         vertexShader: `
           attribute vec3 aLook;
           uniform float uNear;
           varying vec2 v;
           varying vec3 vL;
           varying float vFar;
+          varying vec2 vSun;
           void main(){
             v=position.xy;
             vL=aLook;
             float a=aLook.y*6.28+aLook.x*(aLook.y-.5)*2.;
             vec4 mv=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
             vFar=uNear>0.?smoothstep(uNear*.3,uNear,-mv.z):1.;
-            mv.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*instanceMatrix[0].x;
+            mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
+            mv.xy+=turn*position.xy*instanceMatrix[0].x;
+            vSun=vec2(-.45,.9)*turn; // where the light comes from, on a card that has been turned
             gl_Position=projectionMatrix*mv;
           }`,
         fragmentShader: `
           varying vec2 v;
           varying vec3 vL;
           varying float vFar;
-          float hash(vec2 p){ p=fract(p*vec2(.3183,.3679)+.1); p*=17.; return fract(p.x*p.y*(p.x+p.y)); }
-          float vn(vec2 x){
-            vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-            return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
-          }
+          varying vec2 vSun;
+          ${FUMES}
           void main(){
             float r=length(v), t=vL.x;
-            vec2 q=v*2.1+vL.y*37.;
-            float n=vn(q+vec2(0.,-t*2.))*.6+vn(q*2.3+t*1.5)*.4;
+            vec2 q=v*(1.7-t*.5)+vL.y*37.;
+            float n=fume(q+vec2(0.,-t*2.))*.6+fume(q*2.3+t*1.5)*.4;
             // it is eaten away from the edges in as it burns out
             float body=smoothstep(0.,.42,1.-r-n*(.35+t*.75)+.12*(1.-t));
-            float heat=body*(1.25-n*.7)*vL.z*(1.-smoothstep(.1,.72,t));
-            vec3 c=mix(vec3(.10,.065,.07),vec3(.75,.07,.01),smoothstep(.02,.3,heat));
-            c=mix(c,vec3(1.7,.5,.04),smoothstep(.25,.55,heat));
-            c=mix(c,vec3(2.1,1.5,.6),smoothstep(.55,.95,heat));
+            float heat=body*(1.3-n*.95)*vL.z*(1.-smoothstep(.1,.72,t));
+            // and what is left is smoke, in billows that the sun lights from one side
+            float lit=dot(billow(q*1.1+t),vSun)*.5+dot(v,vSun)*.4+.5;
+            vec3 c=mix(mix(vec3(.045,.03,.045),vec3(.4,.27,.24),clamp(lit,0.,1.)),vec3(.75,.07,.01),smoothstep(.02,.3,heat));
+            c=mix(c,vec3(1.75,.5,.04),smoothstep(.25,.55,heat));
+            c=mix(c,vec3(2.2,1.55,.6),smoothstep(.55,.95,heat));
             float solid=body*mix(.42,.92,smoothstep(0.,.3,heat))*(1.-smoothstep(.55,1.,t))*vFar;
             gl_FragColor=vec4(c*solid,solid);
           }`,
@@ -253,7 +265,7 @@ export class Fire {
   }
 }
 
-/** The Scarab's bomb: a craggy lump split by glowing cracks, white-hot on the side that is flying into the wind. */
+/** The Hammer's bomb: a craggy lump split by glowing cracks, white-hot on the side that is flying into the wind. */
 export class Meteor {
   private static geo: THREE.BufferGeometry | null = null;
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -282,7 +294,7 @@ export class Meteor {
     this.mesh = new THREE.Mesh(
       Meteor.geo,
       new THREE.ShaderMaterial({
-        uniforms: { uT: { value: 0 }, uWind: { value: new THREE.Vector3(0, 0, 1) } },
+        uniforms: { uT: { value: 0 }, uWind: { value: new THREE.Vector3(0, 0, 1) }, uFume: FUME },
         vertexShader: `
           varying vec3 vP,vN;
           void main(){
@@ -294,20 +306,22 @@ export class Meteor {
           uniform float uT;
           uniform vec3 uWind;
           varying vec3 vP,vN;
-          float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-          float vn(vec3 x){
-            vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-            return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x), f.y),
-                       mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x), f.y), f.z);
-          }
+          ${FUMES}
           void main(){
-            vec3 n=normalize(vN);
-            float bump=vn(vP*7.);
-            float crack=abs(vn(vP*2.3+bump*.25+4.)*2.-1.), fine=abs(vn(vP*5.2+bump*.3)*2.-1.);
-            float lava=max(smoothstep(.2,.03,crack),smoothstep(.12,.02,fine)*.7);
-            float wind=smoothstep(-.1,.95,dot(n,uWind)+bump*.3-.1);
+            vec3 n=normalize(vN), w=vP*vP;
+            w/=w.x+w.y+w.z;
+            // read from three sides and blended: how rough it is, the cracks in it, and which way its lumps lean
+            vec3 q=vP*3.4;
+            float bump=fume(q.yz)*w.x+fume(q.zx+5.)*w.y+fume(q.xy+9.)*w.z;
+            vec3 c1=vP*1.25+bump*.12+4., c2=vP*2.9+bump*.2;
+            float crack=thread(c1.yz)*w.x+thread(c1.zx)*w.y+thread(c1.xy)*w.z, fine=thread(c2.yz)*w.x+thread(c2.zx)*w.y+thread(c2.xy)*w.z;
+            float lava=smoothstep(.12,.7,crack+fine*.55);
+            vec2 lean=billow(q.yz)*w.x+billow(q.zx+5.)*w.y+billow(q.xy+9.)*w.z;
+            n=normalize(n+vec3(lean.x,lean.y,-lean.x)*.7);
+            float wind=smoothstep(-.1,.95,dot(n,uWind)+bump*.4-.15);
             float beat=.8+.2*sin(uT*9.+vP.x*4.);
-            vec3 c=vec3(.13,.075,.06)*(.45+.75*max(n.y,0.)+.5*bump);
+            vec3 c=vec3(.15,.09,.075)*(.25+.95*max(n.y,0.)+.7*bump*bump);
+            c+=vec3(.5,.07,0.)*smoothstep(.0,.3,crack+fine*.4)*.6; // the rock beside a crack glows too
             c=mix(c,vec3(1.3,.24,.02),max(lava*beat,wind*.6));
             c=mix(c,vec3(2.3,1.35,.4),max(lava*lava*beat*.8,wind*wind*.75));
             gl_FragColor=vec4(c,1.);
@@ -342,7 +356,7 @@ interface Arc {
   sky: boolean;
   next: number;
 }
-/** A lump of lava thrown out by the Scarab's bomb. Its path is worked out from where it began, so its trail needs no memory. */
+/** A lump of lava thrown out by the Hammer's bomb. Its path is worked out from where it began, so its trail needs no memory. */
 interface Lump {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -350,7 +364,7 @@ interface Lump {
   dur: number;
   floor: number;
 }
-/** The Manta's ray, from the shot until its last threads are gone. */
+/** The Shadow's ray, from the shot until its last threads are gone. */
 interface Ray {
   readonly from: THREE.Vector3;
   readonly to: THREE.Vector3;
@@ -393,7 +407,7 @@ export class Salvo {
   private rays: Ray[] = [];
   private cuts: Cut[] = [];
   private t = 0;
-  /** The Orrery's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
+  /** The Halo's sunbeam: held on, from its muzzle to whatever it meets, and how hot it has got. */
   readonly beam = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), heat: 0, forks: Array.from({ length: 3 }, () => new THREE.Vector3()), forked: 0 };
   /** Draws lines that live elsewhere: what follows the cannons' bolts. */
   also: (r: Ribbons) => void = () => {};
@@ -501,13 +515,13 @@ export class Salvo {
     this.crackle(to, 2.6, 5, 0.4, false);
   }
 
-  /** Short arcs straight out of a point, for the Dragonfly's darts going off all at once. */
+  /** Short arcs straight out of a point, for the Spark's darts going off all at once. */
   shed(p: THREE.Vector3, r: number, count: number) {
     for (let i = 0; i < count; i++) this.arc(p, ball(_a).multiplyScalar(r * rand(0.7, 1.2)).add(p), 8, 0.4, rand(0.16, 0.28), 0.2);
   }
 
   /* the two guns that fire a line */
-  /** The Manta's ray. `k` is how far it was charged. */
+  /** The Shadow's ray. `k` is how far it was charged. */
   ray(from: THREE.Vector3, to: THREE.Vector3, k: number) {
     this.rays.push({ from: from.clone(), to: to.clone(), k, t: 0 });
   }
@@ -599,7 +613,7 @@ export class Salvo {
   }
 
   /* lava */
-  /** The Scarab's bomb going up: a ball of fire that rolls outward and cools to smoke, and lumps of lava on long arcs. The
+  /** The Hammer's bomb going up: a ball of fire that rolls outward and cools to smoke, and lumps of lava on long arcs. The
       `lesser` ones that follow a big one are a few flames and a fountain of lava, without the dust. */
   erupt(p: THREE.Vector3, floor: number, R: number, lesser = false) {
     const lumps = lesser ? 5 : 11;

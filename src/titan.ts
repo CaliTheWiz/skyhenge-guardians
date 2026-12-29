@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / titan.ts
-   The house style of the Void Titan (the Aether Warden in the code), and the shapes that everything of its is carved from: the
+   The house style of the Void Titan, and the shapes that everything of its is carved from: the
    Titan itself (warden.ts), the enemies that serve it (foes.ts, the sentinels in entities.ts) and its crystals.
      void    a dark full of stars, edged in cold violet light. It is what wears the armour: there is nobody inside. It is also
              the Titan's cloak, and what is shut in the heart of every crystal
@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { TAU, lerp, seeded } from './config';
 import { GL_NOISE, SURFACE, TIME } from './textures';
 import { GeoBatch, M, box, cyl, loft } from './world';
+import { layerOf } from './hulls';
 import { BOW } from './smooth';
 import type { Section } from './types';
 
@@ -34,6 +35,7 @@ const oct = () => new THREE.OctahedronGeometry(1, 0);
 export function carving(seed: number, scale = SURFACE.obsidian.scale) {
   const b = new GeoBatch(seeded(seed), scale);
   b.patina = true;
+  b.hide = layerOf('glass');
   b.round = BOW;
   return b;
 }

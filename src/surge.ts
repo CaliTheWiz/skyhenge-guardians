@@ -9,9 +9,10 @@
    All but the crown are the lava's own surface, lifted: the same crust in the same places, so it can't be seen where they begin. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, rand, smooth } from './config';
-import { GL_LAVA, GL_NOISE, TIME } from './textures';
+import { CRUST, GL_LAVA } from './lava';
+import { GL_NOISE, TIME } from './textures';
 import { PropBatch } from './world';
-import type { Drops } from './serpentfire';
+import type { Drops } from './dragonfire';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 
 /** How far a burst's waves go, how many can be rolling at once, and how long one lasts. */
@@ -82,7 +83,7 @@ const lifted = (attrs: string, body: string, extra: Record<string, THREE.IUnifor
       }
     `,
   });
-  Object.assign(m.uniforms, { uTime: TIME }, extra);
+  Object.assign(m.uniforms, { uTime: TIME, uCrust: CRUST }, extra);
   return m;
 };
 

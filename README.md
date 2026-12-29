@@ -102,7 +102,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/dragonday.ts` | The day of the freed Sky Dragon at home: what it does, where, and the ways between |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
 | `src/uprush.ts` | How the Sky Dragon leaves through the volcano once it is free |
-| `src/shackles.ts`, `src/serpentfire.ts`, `src/surge.ts` | Its shackles and chains, its fire, and the lava it swims in, leaps out of and throws up in waves |
+| `src/shackles.ts`, `src/dragonfire.ts`, `src/surge.ts` | Its shackles and chains, its fire, and the lava it swims in, leaps out of and throws up in waves |
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
 | `src/follow.ts` | The springs that living things move on |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
@@ -118,7 +118,12 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/springs.ts` | Where the falls come from: the pools on the islands, and the wells and holes the lava runs out of |
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
 | `src/edges.ts` | Where the map stops, and the clouds that hide it |
+| `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
+| `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
+| `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
+| `src/hulls.ts` | The pattern cut into each ship, skin, enemy and boss |
+| `src/fumes.ts`, `src/embers.ts` | The picture that all fire and smoke is torn out of, and sparks, smoke, broken pieces and beams |
 | `src/smooth.ts` | What makes light run smoothly over a shape and rounds its outline |
 | `src/post.ts` | Screen effects that need a pass of their own: the sun shafts and the glow |
 | `src/sight.ts` | What can be seen from where you are, so that nothing else is drawn |
@@ -142,7 +147,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
-| `src/strata.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts` | The desert's sand and rock, what stands and grows on it, and its storm |
+| `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts` | The desert's sand and rock, what stands and grows on it, and its storm |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |

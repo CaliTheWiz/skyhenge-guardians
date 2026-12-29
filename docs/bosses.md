@@ -8,7 +8,7 @@
   marble, gold and turquoise, with runes of cool light running down it. What holds it belongs to the last boss and
   is its opposite: spiked collars and chains cut out of the void, which are near black with stars showing through,
   and carry the pink crystals you shoot. `src/dragonskin.ts` is its body, `src/dragon.ts` how the body moves,
-  `src/shackles.ts` what holds it, `src/serpentfire.ts` its breath and lava, and `src/keeper.ts` decides what it does and where it
+  `src/shackles.ts` what holds it, `src/dragonfire.ts` its breath and lava, and `src/keeper.ts` decides what it does and where it
   can be hit.
 - **It is one body, not a chain of parts.** The hide is a single skin drawn round a solid shape (`hide`, `nets` in
   `src/dragonskin.ts`) from nose to the blade at the tip of its tail, bent by one skeleton. A body assembled from rows of pieces
@@ -24,6 +24,8 @@
 - **Every move ends in another** (the modes in `src/keeper.ts`): under, rise, hold, cross, then dive back under, or land, climb,
   stand and spring off again. Lunge and breach end in the lava, a leap ends stuck in it, and a drop on its belly throws it back up. To check a change, fly long fights with nobody steering them and
   look for a mode that outstays its welcome, the head or tail coming near the chest, and the chest inside rock.
+  - Freeing it has to end every one of them (`hurt`, `push`). One that falls through to the usual next move sends it back into its round of
+    the canyon, and the run can never go on.
 - **Its claws and its face carry the feeling.** Every toe has three joints on springs that don't match (`TOES`, `grip`), so a
   paw spreads wide while it winds up, clenches as it lets go, arches on rock, and kneads the air when it has nothing to do. The legs
   answer each stroke of the wings and every change of speed. The eyes have slits and lids, and find you before the head does;

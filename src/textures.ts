@@ -2,6 +2,7 @@
    Procedural PBR maps painted on offscreen canvases, and every custom GLSL material in the game. */
 import * as THREE from 'three';
 import { CFG, HEAT_AT, MELT, PALETTE, clamp, hash2, seeded, smooth } from './config';
+import { GL_GRAIN, grain } from './grain';
 import type { Uniforms, SurfaceKind, SurfaceSpec } from './types';
 
 /* ---------- uniforms shared by every shader ---------- */
@@ -23,7 +24,7 @@ export const SUN = new THREE.Vector3(-0.52, 0.27, -0.81).normalize();
 const SIZE = 256;
 
 /** Adds one octave of tileable gradient (Perlin) noise to a grid that covers the tile, SIZE by SIZE. */
-function perlin(grid: Float64Array, period: number, seed: number, gain: number) {
+function perlin(grid: Float64Array, period: number, seed: number, gain: number, SIZE: number) {
   const r = seeded(seed),
     n = period * period,
     gx = new Float32Array(n),
@@ -67,17 +68,17 @@ function perlin(grid: Float64Array, period: number, seed: number, gain: number) 
 }
 /** Fractal sum of tileable octaves, remapped to roughly 0..1. It is worked out for the whole tile at once, which is many times quicker than point
     by point, so it may only be asked for points of the tile's own grid: whole pixels, from 0 up to but not including 1. */
-function octaves(period: number, count: number, seed: number, gain = 0.5) {
-  const grid = new Float64Array(SIZE * SIZE);
+export function octaves(period: number, count: number, seed: number, gain = 0.5, size = SIZE) {
+  const grid = new Float64Array(size * size);
   let a = 1,
     t = 0;
   for (let i = 0; i < count; i++) {
-    perlin(grid, period << i, seed + i * 17, a);
+    perlin(grid, period << i, seed + i * 17, a, size);
     t += a;
     a *= gain;
   }
   for (let i = 0; i < grid.length; i++) grid[i] = clamp((grid[i] / t) * 1.5 + 0.5, 0, 1);
-  return (u: number, v: number) => grid[v * SIZE * SIZE + u * SIZE];
+  return (u: number, v: number) => grid[v * size * size + u * size];
 }
 
 type Painter = (u: number, v: number) => [height: number, roughness: number];
@@ -354,6 +355,16 @@ export const skyMaterial = () =>
           float k = smoothstep(top + .05, top - .03, h + (n - .5) * .16) * smoothstep(-.02, .10, h);
           c = mix(c, body, k * .85);
         }
+        // now and then the bank lights up from inside, and sometimes the bolt shows
+        float beat = floor(t / 4.3), age = t - beat * 4.3, side = (h21(vec2(beat, 7.)) - .5) * 2.4;
+        vec2 far = vec2(dot(round.xz, vec2(-sin(side), -cos(side))), dot(round.xz, vec2(cos(side), -sin(side))));
+        if (far.x > .5 && h < .6 && h21(vec2(beat, 3.)) > .35) {
+          float flash = exp(-age * 5.) * (.45 + .55 * step(.5, fract(age * 7. + .2))) + .8 * exp(-abs(age - .42) * 16.);
+          c += vec3(1., .78, .52) * flash * exp(-far.y * far.y * 9.) * smoothstep(.55, .0, h) * .42;
+          float path = (vn(vec2(h * 26., beat)) - .5) * .10 + (vn(vec2(h * 90., beat + 5.)) - .5) * .03, arm = path + (h - .2) * -.7 + (vn(vec2(h * 60., beat + 9.)) - .5) * .05;
+          float bolt = .0011 / (abs(far.y - path) + .0009) + step(h, .2) * step(.06, h) * .0006 / (abs(far.y - arm) + .0008);
+          c += vec3(1.5, 1.2, .85) * bolt * flash * step(.5, h21(vec2(beat, 11.))) * smoothstep(.36, .30, h) * smoothstep(-.02, .02, h);
+        }
         // the furthest dunes
         for (int i = 0; i < 3; i++) {
           float f = float(i), ridge = (.105 - f * .03) * (.35 + 1.1 * vn3(round * (2.3 + f * 1.5) + f * 11.)) + .012 * vn3(round * 17. + f * 5.);
@@ -584,8 +595,9 @@ export function billowMaterial() {
     s.uniforms.uTime = TIME;
     s.uniforms.uCut = CLOUD_CUT.line;
     s.uniforms.uCutR = CLOUD_CUT.r;
+    s.uniforms.uGrain = { value: grain('puff') };
     s.vertexShader =
-      `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n` +
+      `uniform float uTime; varying float vK, vFar; varying vec4 vIn;\n${GL_NOISE}\n` +
       s.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -602,12 +614,29 @@ export function billowMaterial() {
           vNormal = normalize(normalMatrix*(turn*out1));
           transformed.y += sin(uTime*.25+id.x)*.05;
           vK = position.y;
+          vIn = vec4(id.x, instanceMatrix[3].y, id.y, 1./length(turn[0]));
           vFar = smoothstep(540., 700., length(id-vec2(0.,${CFG.middle.toFixed(1)}))); // one of the banks round the horizon
         `,
       );
     s.fragmentShader =
-      `uniform float uTime; varying float vK, vFar;\n${GL_NOISE}\n${GL_CUT}\n` +
+      `uniform float uTime; varying float vK, vFar; varying vec4 vIn;\n${GL_NOISE}\n${GL_CUT}\n${GL_GRAIN}\n` +
       s.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+            // lumps on the lumps, as big as the billow they are on
+            vec3 swell = (vec4(normal, 0.) * viewMatrix).xyz, lean = vec3(0.), in1 = (vFogRay + cameraPosition - vIn.xyz) * vIn.w;
+            in1.y *= 1.7;
+            vec2 lump = grainAt(in1 + vIn.xzx * .013 + vec3(0., -uTime * .006, 0.), swell, .52, lean, 1.7);
+            // seen edge on it is nothing but wisps, so its outline is ragged and never shows the corners of what it is drawn on
+            float rim = dot(swell, -normalize(vFogRay)), wisp = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+            float under = smoothstep(.35, -.45, swell.y); // no sun gets under there to pick the lumps out, so they carry their own shade
+            if (rim < .05 + (.46 + .34 * under) * (1. - lump.x) + .10 * under + (wisp - .5) * .10) discard;
+            swell = normalize(swell - lean + swell * dot(lean, swell));
+            normal = normalize((viewMatrix * vec4(swell, 0.)).xyz);
+            diffuseColor.rgb *= mix(vec3(.74, .70, .86), vec3(1.06), smoothstep(.12, .62, lump.x)) * (.94 + .3 * (lump.y - .5));
+          `,
+        )
         .replace(
           '#include <color_fragment>',
           `
@@ -620,6 +649,14 @@ export function billowMaterial() {
           `
             totalEmissiveRadiance += mix(vec3(.10,.07,.16), vec3(.20,.12,.10), smoothstep(-.3,.8,vK));
             totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(.03,.015,.06), fogColor.r);
+          `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+            outgoingLight *= mix(vec3(1.), mix(vec3(.46, .38, .60), vec3(1.16, 1.08, 1.06), smoothstep(.20, 1., lump.x)) * (.62 + .55 * smoothstep(-.9, .5, swell.y + swell.x * .6)), under);
+            outgoingLight += vec3(.20, .06, .02) * under * lump.x * smoothstep(.1, 1., -swell.y); // the lava's light from below
+            #include <opaque_fragment>
           `,
         )
         .replace(
@@ -745,66 +782,6 @@ export const sightlineMaterial = () =>
       }
     `,
   });
-/** The Titan's sweeping beam, its falling lances and the tethers to its anchors: a tear in the air with the void showing through,
-    burning violet and pink along both edges, and a thread of white light down the middle. uHot 0 is a dashed warning, 1 is the
-    tear wide open. It covers what is behind it instead of only adding light, or the glow would wash out the whole picture. */
-export const beamMaterial = () =>
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.FrontSide,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uTime: TIME, uHot: { value: 0 }, uA: { value: 1 }, uL: { value: 1 } },
-    vertexShader: `
-      varying vec3 vP,vN,vV;
-      void main(){
-        vP=position;
-        vec4 m=modelViewMatrix*vec4(position,1.);
-        vN=normalMatrix*vec3(position.xy,0.);
-        // seen square on to its length, wherever you look from, or a wide one near you shows its middle as a blob
-        vec3 w=normalize((modelViewMatrix*vec4(0.,0.,1.,0.)).xyz);
-        vV=-m.xyz+w*dot(m.xyz,w);
-        gl_Position=projectionMatrix*m;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime,uHot,uA,uL;
-      varying vec3 vP,vN,vV;
-      float hash(vec2 p){ p=fract(p*vec2(.3183,.3679)+.1); p*=17.; return fract(p.x*p.y*(p.x+p.y)); }
-      float vn(vec2 x){
-        vec2 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
-      }
-      void main(){
-        vec3 v=normalize(vV);
-        float f=abs(dot(normalize(vN),v));
-        float z=vP.z*uL;
-        // the warning: a dashed thread
-        float dash=.35+.65*step(.5,fract(z*.13-uTime*2.2));
-        vec4 thin=vec4(vec3(1.5,.16,.42)*dash*f*.75,dash*f*.3);
-        // how far across it this is, 0 in the middle and 1 at the edge
-        float r=sqrt(max(0.,1.-f*f));
-        vec2 q=vP.xy*1.7+vec2(z*.21-uTime*8.,z*.09-uTime*3.);
-        float n=vn(q)*.6+vn(q*2.6+4.)*.4;
-        float edge=1.-smoothstep(.7,.98,r+n*.34);
-        float burn=smoothstep(.36,.78,r+n*.3)*edge;
-        // two strands wound round it, running outward
-        float a=atan(vP.y,vP.x), wind=abs(sin(a+z*.32-uTime*17.));
-        float strand=smoothstep(.13,.02,wind)*edge;
-        float white=smoothstep(.2,.02,r-.05*sin(z*.7-uTime*40.));
-        vec2 g=vec2(a*2.6,z*.55-uTime*5.), c=floor(g);
-        float star=step(.72,hash(c))*smoothstep(.3,.05,length(fract(g)-.5));
-        vec3 col=vec3(.03,.008,.07)+vec3(.8,.7,1.5)*star;
-        col=mix(col,mix(vec3(1.7,.12,.55),vec3(.75,.2,2.),n),burn);
-        col+=vec3(1.7,.45,1.1)*strand*.7+vec3(1.5,1.1,1.5)*white;
-        float solid=edge*max(max(.78,burn*.9),white);
-        vec4 full=vec4(col*edge,solid);
-        gl_FragColor=mix(thin,full,smoothstep(0.,.6,uHot))*uA;
-      }
-    `,
-  });
 /** Ground path the beam will follow: chevrons first, then a burn that chases uHead. */
 export const beamPathMaterial = () =>
   new THREE.ShaderMaterial({
@@ -877,53 +854,8 @@ export const hologramMaterial = (uniforms: Uniforms, laid = false, colour = new 
   });
 
 /* =====================================================================
-   CANYON RIVERS AND WIND COLUMNS
+   WIND COLUMNS
    ===================================================================== */
-/** The lava itself at a place seen from above: dark crust plates drifting on a bright seam. `loose` is how far the crust is broken up: 0 as it
-    lies, 1 all of it molten, and below 0 it closes over. */
-export const GL_LAVA = /* glsl */ `
-  vec3 lavaAt(vec2 w, float loose, float ecl){
-    vec2 p=w*.045+vec2(uTime*.02,-uTime*.03);
-    vec2 q=p+vec2(fbm(p*1.7+uTime*.03),fbm(p*1.7+9.-uTime*.02))*1.4;
-    // mostly dark crust, broken by glowing channels: with lakes of it on screen, more than this drowns the ships in glare
-    float n=fbm(q*1.6)-loose, crust=smoothstep(.33,.49,n), seam=1.-smoothstep(0.,.05,abs(n-.37)),
-      crack=(1.-smoothstep(0.,.022,abs(fbm(q*3.1+4.)-.5)))*smoothstep(.62,.44,n);
-    vec3 hot=mix(vec3(1.75,.4,.05), vec3(3.1,1.35,.24), seam);
-    hot=mix(hot, vec3(2.4,.25,.85)+seam*vec3(1.6,.5,1.2), ecl*.8);
-    return mix(hot, vec3(.13,.04,.045)+hot*(seam*.5+crack*.55), crust);
-  }
-`;
-/** Molten rivers. What the Dragon does to them is drawn over this, in surge.ts, out of the same lava. */
-export const lavaMaterial = () => {
-  const m = new THREE.ShaderMaterial({
-    fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]),
-    vertexShader: `
-      varying vec2 vW;
-      #include <fog_pars_vertex>
-      void main(){
-        vec4 w=modelMatrix*vec4(position,1.);
-        vW=w.xz;
-        vec4 mvPosition=viewMatrix*w;
-        gl_Position=projectionMatrix*mvPosition;
-      #include <fog_vertex>
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec2 vW;
-      ${GL_NOISE}
-      #include <fog_pars_fragment>
-      ${GL_LAVA}
-      void main(){
-        gl_FragColor=vec4(lavaAt(vW,0.,fogColor.r), 1.);
-      #include <fog_fragment>
-      }
-    `,
-  });
-  m.uniforms.uTime = TIME;
-  return m;
-};
 /** How rising air comes to its end: it opens out, sways, and tears into wisps that let go at different heights, so there is no edge
     to see. `up` is 0 where it starts to come apart and 1 at the tip of the highest wisp, `a` the angle round it, `h` metres up. */
 export const GL_FRAY_SHAPE = /* glsl */ `
@@ -993,48 +925,6 @@ export const draftMaterial = (blow: { value: number }, tip: { value: number }) =
         k=k*smoothstep(0.,mix(.45,.85,far),face)*(1.+far*.7)+face*face*face*mix(.035,.085,far)*(.35+1.1*haze); // and what fills it drifts, or it looks like glass
         k*=smoothstep(0.,.06,vK)*frayed((vK-uTip*.64)/max(uTip*.36,.01),a*6.28318,vW.y)*smoothstep(3.,16.,d)*exp(-d*.0026)*uBlow;
         gl_FragColor=vec4(mix(vec3(.55,1.5,1.45), vec3(1.2,.75,1.9), uEcl)*k, 1.);
-      }
-    `,
-  });
-/** Turret beam, instanced: a dashed thread while it follows you, solid once it commits, and then a bar of light with sparks running
-    round it, which breaks up into beads as it dies. aK = charge, stage, length. */
-export const rayMaterial = () =>
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.FrontSide,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { uTime: TIME },
-    vertexShader: `
-      attribute vec3 aK;
-      varying vec3 vK,vN,vV,vP;
-      void main(){
-        vK=aK;
-        vP=position;
-        vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.);
-        vN=normalMatrix*mat3(instanceMatrix)*vec3(position.xy,0.);
-        vec3 w=normalize((modelViewMatrix*instanceMatrix*vec4(0.,0.,1.,0.)).xyz);
-        vV=-m.xyz+w*dot(m.xyz,w);
-        gl_Position=projectionMatrix*m;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec3 vK,vN,vV,vP;
-      void main(){
-        float f=abs(dot(normalize(vN),normalize(vV))), z=vP.z*vK.z;
-        float dash=.4+.6*smoothstep(.2,.5,abs(fract(z*.12-uTime*3.)-.5)*2.);
-        float lock=step(.5,vK.y), hot=step(1.5,vK.y);
-        vec3 c=mix(vec3(2.2,.25,.55)*dash*(.35+vK.x*.8), vec3(3.4,.9,1.), lock)*pow(f,1.4);
-        // fired: white inside, red outside, barbs of light turning round it, and gaps opening as it goes out
-        float a=atan(vP.y,vP.x);
-        float barb=smoothstep(.55,.95,sin(a*3.+z*.9-uTime*60.));
-        float core=smoothstep(.62,.95,f), left=vK.x;
-        float bead=smoothstep(1.-left*1.6,1.25-left*1.6,.5+.5*sin(z*1.7));
-        vec3 bar=mix(vec3(2.1,.16,.12),vec3(2.6,1.1,.5),barb)*smoothstep(0.,.35,f)*.8+vec3(1.7,1.4,1.2)*core;
-        gl_FragColor=mix(vec4(c,.35*f*lock),vec4(bar*bead,smoothstep(0.,.35,f)*.8*bead),hot);
       }
     `,
   });
