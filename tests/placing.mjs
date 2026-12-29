@@ -86,9 +86,10 @@ export default async ({ browser, url }) => {
       triangles,
       // proof that the ruler works: the middle of a column has to come out as solid
       inside: room({ x: column.x, y: (Math.max(column.low, column.top - 9) + column.top) / 2 - 1, z: column.z }),
-      // a crystal that stands on something needs dry rock out to the blades that circle it; one that floats free does not
+      // a crystal that stands by the lava needs dry rock out to the blades that circle it; one that floats free does not, and past the edge of an
+      // island in the sky there is only air
       drowned: game.crystals.list
-        .filter(c => c.blight && [0, 1, 2, 3, 4, 5, 6, 7, 8].some(k => {
+        .filter(c => c.blight && c.base < -60 && [0, 1, 2, 3, 4, 5, 6, 7, 8].some(k => {
           const x = c.home[0] + (k && 7.4 * Math.cos(k * 0.785)),
             z = c.home[1] + (k && 7.4 * Math.sin(k * 0.785));
           return game.world.ground(x, z, c.base + 6) < game.world.floor(x, z) + 0.1 && game.world.lavaDepth(x, z) > -2;

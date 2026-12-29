@@ -8,7 +8,8 @@
      jar     a round-bellied jar with two handles, something boiling inside it */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
-import { BARRELS, CHARGES, SHELLS } from './layout';
+import { PLACED } from './layout';
+import type { Turn } from './dawn';
 import { carveGeometry } from './bake';
 import { patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
@@ -222,9 +223,9 @@ export class Pickups {
         return b;
       },
       { jars: deepJars, shell: deepShell } = world.cave!,
-      jars = BARRELS.reduce((n, b) => n + b[3], 0) + deepJars.length,
-      domes = SHELLS.length + 1,
-      spots = CHARGES.length + domes + 1 + DRY,
+      jars = PLACED.barrels.reduce((n, b) => n + b[3], 0) + deepJars.length,
+      domes = PLACED.shells.length + 1,
+      spots = PLACED.charges.length + domes + 1 + DRY,
       stone = patinaMaterial('stone', {}, { wear: 1, dirt: 0.8 }, null, 'prop'),
       ether = etherMaterial(),
       glow = new THREE.MeshBasicMaterial({ fog: false }),
@@ -307,7 +308,7 @@ export class Pickups {
       b.core.data.aEther.set([1, 0.62 + r() * 0.38, 0]);
       this.barrels.push(b);
     };
-    for (const [x, z, under, n] of BARRELS)
+    for (const [x, z, under, n] of PLACED.barrels)
       for (let k = 0; k < n; k++) {
         const a = (k / n) * TAU + rng(),
           r = 2.2 + rng() * 1.2,
@@ -316,7 +317,7 @@ export class Pickups {
         stand(new THREE.Vector3(px, world.ground(px, pz, under) + 1.1, pz), false);
       }
     for (const p of deepJars) stand(p.clone(), true, seeded(516)); // its own numbers, so that nothing in the canyon turned when they came
-    const nests = SHELLS.map(([x, z, under]) => new THREE.Vector3(x, world.ground(x, z, under) + 1.4, z));
+    const nests = PLACED.shells.map(([x, z, under]) => new THREE.Vector3(x, world.ground(x, z, under) + 1.4, z));
     for (const p of [...nests, deepShell.clone()]) {
       const body = new THREE.Object3D(),
         s: Shell = { p, deep: !nests.includes(p), hp: CFG.shellHP, hit: 0, body, plates: [], left: PLATES };
@@ -339,7 +340,7 @@ export class Pickups {
       this.shells.push(s);
     }
 
-    const at = CHARGES.map(([x, z, under, up]) => new THREE.Vector3(x, world.ground(x, z, under) + up, z));
+    const at = PLACED.charges.map(([x, z, under, up]) => new THREE.Vector3(x, world.ground(x, z, under) + up, z));
     at.push(new THREE.Vector3(world.gate.x, world.gate.y + 20, world.gate.z)); // the gap in the Sun Gate's crown
     for (const s of this.shells) at.push(s.p.clone());
     const wet = at.length;
@@ -455,6 +456,48 @@ export class Pickups {
         c.away = 1;
         c.root.visible = c.gem.visible = c.halo.visible = false;
       }
+  }
+  /** The same for a run that turns into home: each is taken away as its turn comes, or if it has a place there, put out whole again. */
+  settle(idle: (p: THREE.Vector3) => boolean): Turn[] {
+    const all: Turn[] = [],
+      put = (p: THREE.Vector3, seen: () => boolean, show: (on: boolean) => void) =>
+        all.push({
+          x: p.x,
+          z: p.z,
+          long: 0,
+          go: () => {
+            const on = !idle(p),
+              was = seen();
+            show(on);
+            if (on !== was) this.fx.flash(p.x, p.y, p.z, 5, 0.3, 0.7, 1.4, 2);
+          },
+        });
+    for (const b of this.barrels)
+      if (!b.deep)
+        put(b.p, () => b.alive, on => {
+          b.alive = b.cage.visible = b.core.visible = on;
+          b.fuse = -1;
+        });
+    for (const s of this.shells)
+      if (!s.deep)
+        put(s.p, () => s.hp > 0, on => {
+          s.hp = on ? CFG.shellHP : 0;
+          s.hit = 0;
+          s.left = PLATES;
+          s.body.visible = on;
+          for (const q of s.plates) q.visible = true;
+        });
+    for (const c of this.charges) if (c.deep) this.gone.add(c);
+    for (const c of this.charges)
+      if (!c.deep && !c.dry)
+        put(c.p, () => !c.away && !(c.shell && c.shell.hp > 0), on => {
+          c.away = on ? 0 : 1;
+          c.lift = 0;
+          if (on) return void this.gone.delete(c);
+          this.gone.add(c);
+          c.root.visible = c.gem.visible = c.halo.visible = false;
+        });
+    return all;
   }
   /** Collected: the crystal goes to the ship, and the stones that circled it are flung wide. */
   take(c: Charge) {

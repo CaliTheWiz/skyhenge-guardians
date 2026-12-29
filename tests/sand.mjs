@@ -380,7 +380,7 @@ export default async ({ browser, url }) => {
         return { kept, on: game.sand.on, sky: w.fog.color.r, lid: w.lid, shown: shown(), marks: game.targets.filter(c => c.kind === 'sand' && c.alive).length, ease: game.skiff.ease, edge: game.skiff.edgeTo };
       });
       check(after.kept, 'the desert keeps no place in a run');
-      check(!after.on && after.sky === 0 && after.shown > 20 && !after.marks, `Skyhenge is as it was afterwards ${JSON.stringify(after)}`);
+      check(!after.on && after.sky === 1 && after.shown > 20 && !after.marks, `Skyhenge is as it was afterwards ${JSON.stringify(after)}`);
       check(!errors.length, `no errors ${errors.slice(0, 2)}`);
       await context.close();
     })(),

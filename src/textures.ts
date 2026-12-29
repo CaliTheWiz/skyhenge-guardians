@@ -260,7 +260,7 @@ export const GL_DEEP = /* glsl */ `
   vec3 deepBase(vec3 d, float e, float h){
     vec3 c = mix(mix(vec3(.15,.070,.115), vec3(.62,.190,.045), h), mix(vec3(.105,.074,.185), vec3(.66,.215,.055), h), smoothstep(-.35,.05,d.y));
     c = mix(c, mix(vec3(.060,.052,.145), vec3(.30,.095,.085), h), smoothstep(.05,.6+h*.2,d.y));
-    return mix(c, c*vec3(.75,.5,.9), e);
+    return mix(c, mix(c*vec3(.75,.5,.9), c*vec3(.72,.62,.80) + vec3(.012,.006,.05), h), e);
   }
 `;
 /** A storm in the desert's air (gust.ts), which everything that has fog on it is seen through: which way it rolls, where its front is that

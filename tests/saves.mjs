@@ -130,11 +130,11 @@ const three = async (browser, url) => {
     for (let i = 0; i < 900 && game.state !== 'PLAYING'; i++) game.tick(1 / 60); // it arrives first
     game.warden.phase = 'dying';
     game.win();
-    for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+    for (let i = 0; i < 180; i++) game.tick(1 / 60);
   });
   r = await now();
   check(r.kept === null && (await page.evaluate(() => game.best.time)) === 200, 'winning clears the run, and a continued one sets no best time');
-  check(/one go/.test(await text('sSay')), 'and the end screen says why');
+  check(!/Best time/.test(await text('wonSay')), 'and does not say it did');
   await page.waitForTimeout(900); // the medal lands
   await shot(page, 'saves-won');
   await page.evaluate(() => document.getElementById('hangar').click());
@@ -160,7 +160,7 @@ const three = async (browser, url) => {
   await page.click('#launch');
   await run(page, 5);
   s = await page.evaluate(() => ({ ship: game.ship, best: game.best.time, earned: [...game.locker.earned], rows: game.board.saved.length }));
-  check(s.ship === 'dragonfly' && s.best === null && !s.earned.length && s.rows === 1, 'Save 2 starts new in the Spark, and shares the leaderboard ' + JSON.stringify(s));
+  check(s.ship === 'dragonfly' && s.best === null && !s.earned.length && s.rows === 2, 'Save 2 starts new in the Spark, and shares the leaderboard ' + JSON.stringify(s));
   await hit(0);
   await reopen();
   check((await text('goOnSay')) === 'Save 2, Spark', 'Save 2 is remembered');
@@ -372,10 +372,8 @@ const first = async (browser, url) => {
     game.keeperDown();
     game.keeper.roam();
     game.elapsed = 150;
+    localStorage.setItem('skyhenge-callsign', '"ZED"');
     game.win();
-    for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
-    document.getElementById('callsign').value = 'ZED';
-    game.saveScore();
     game.progress.won = { ...game.progress.won, had: ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'] };
     game.progress.beat('sandhenge');
     game.toTitle();

@@ -374,7 +374,7 @@ export class FoePack {
     _c.copy(p).addScaledVector(v, 0.3);
     if (w.solid(_c.x, _c.y, _c.z)) v.y += (w.roof(p.x, p.z, p.y) < p.y + 30 ? -1 : 1) * 260 * dt;
     _c.copy(p).addScaledVector(v, dt);
-    if (w.solid(_c.x, _c.y, _c.z)) v.multiplyScalar(-0.5);
+    if (w.solid(_c.x, _c.y, _c.z) || w.inGate(_c.x, _c.y, _c.z)) v.multiplyScalar(-0.5);
     else p.copy(_c);
     p.y = clamp(p.y, CFG.lavaY + 4, CFG.ceiling);
   }
