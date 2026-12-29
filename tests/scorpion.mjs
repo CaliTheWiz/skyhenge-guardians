@@ -416,7 +416,8 @@ export default async ({ browser, url }) => {
           den();
           go(30);
         });
-        await page.waitForTimeout(900);
+        // the bar fades in, which takes a slow machine longer
+        await page.waitForFunction(() => +getComputedStyle(document.getElementById('boss')).opacity > 0.9, null, { timeout: 30000 }).catch(() => {});
         const seen = await page.evaluate(() => {
           const box = id => {
               const e = document.getElementById(id),

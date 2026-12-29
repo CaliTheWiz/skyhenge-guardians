@@ -115,6 +115,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/peak.ts`, `src/volcano.ts` | The volcano in the middle of the map: its shape, and how it looks, erupts and carries a ship up or down |
 | `src/vents.ts` | The five vents round it, and what its own and the tunnel's are made of: the plug, how it blows, and what rises out |
 | `src/elements.ts` | Waterfalls, steam and smoke, and how a ship cuts through them |
+| `src/springs.ts` | Where the falls come from: the pools on the islands, and the wells and holes the lava runs out of |
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
 | `src/edges.ts` | Where the map stops, and the clouds that hide it |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |

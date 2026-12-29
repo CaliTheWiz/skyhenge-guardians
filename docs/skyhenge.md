@@ -30,6 +30,13 @@
   whatever the island's height, so most ended well above them. None passes through an island on the way. `waterfalls` in
   `src/world.ts` turns a stream that would come down in the crater or in an opening to the nearest clear side of its island. It does it there, not in `planFalls`,
   because the keepouts in `planFalls` decide where the rest of the map goes.
+- **Every fall comes out of something** (`src/springs.ts`). Water that started in the middle of the grass and lava that started on bare rock looked
+  painted on. Each waterfall now runs over the bank of a small spring pool with stones, reeds and lily pads; each lava fall wells up out of a
+  little ring of black rock where the ground is level, and out of a hole in the mountainside where it is steep.
+  - They are small on purpose, 2 to 3 m from the middle to the shore, and lower than any ship flies, so nothing has to steer round them and nothing collides with them.
+  - `poolOf` in `src/world.ts` slides a pool along its stream to where there is the most room between the ruins, the trees and what there is to collect. If there is
+    none, the stream is turned a little. It is done as late as the turning in `waterfalls`, so the rest of the map stays where it is.
+  - Where a lava fall starts is in `FLOWS` in `src/peak.ts`. Move it there and its source moves along.
 - The pattern on the water is laid out by how long it has been falling, not how far, so threads stretch as they speed up.
 - **A ship shelters the water under it.** That is what the gap is: it opens round the hull, drops away at the speed the water
   falls, and closes. The water also presses the hull down and takes about a tenth of its speed, once, on the way in.
@@ -85,6 +92,9 @@
   island is the floor of its crater, and the Sky Dragon was chained up at its foot to keep it quiet. Setting it free sets the volcano off.
 - **Its shape is plain numbers** (`src/peak.ts`), and everything asks there: what a ship hits, what a shot hits, where the Dragon may fly,
   where the map has room. `src/volcano.ts` draws the same numbers. Never collide with anything but what is drawn.
+- **The island and the crater are one piece of ground at the front** (`apron` in `src/peak.ts`). The island is a mesh of its own laid in the crater, and in
+  the break between the two flows its side stood 4 m out of the rock, a glowing red step in the middle of the view from where you come home to. The rock now comes up to
+  the grass and slopes down from there to the rim. It is raised only at the front: at the back the Sun Gate stands in the break, and higher ground would fill it.
 - **The mountain and five vents round it are one bed of fire** (`VENTS` in `src/layout.ts`, `chimneys` in `src/world.ts`). All six are stopped when a
   run begins and all six go when the Dragon does, so freeing it changes the whole map and not just one place. The mountain goes first and
   the others after it, outward. Its door in the south face, where a run starts, is the biggest and the one you can't miss.

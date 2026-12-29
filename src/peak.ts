@@ -4,20 +4,22 @@
    Dragon flies round are all read from here, so they can't disagree. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, smooth, wrapAngle } from './config';
+import { ISLANDS, shoreAt } from './layout';
 
 /** The middle of it, how far out its rock reaches at the most, and the height of the crater's floor. */
 export const PEAK = { x: 0, z: -17, reach: 138, floor: -7 } as const;
 /** The door at its foot: which way it faces, its height, the radius of the opening, and how far out it is set. */
 export const DOOR = { a: 1.43, y: -101, r: 25, out: 104 } as const;
-/** Lava that runs down the outside: its angle, how wide it is, and the height it starts at. */
-export const FLOWS: readonly (readonly [a: number, wide: number, top: number])[] = [
-  [1.4, 0.052, -8],
-  [1.74, 0.036, -8],
-  [-1.5, 0.05, -8],
-  [0.62, 0.03, 8],
-  [2.62, 0.034, 12],
-  [-2.55, 0.03, 0],
-  [-0.35, 0.032, 4],
+/** Lava that runs down the outside: its angle, how wide it is, the height it starts at, and for those that start on the level ground in the
+    two breaks, how far out. Something stands at the start of each for it to come out of (springs.ts). */
+export const FLOWS: readonly (readonly [a: number, wide: number, top: number, from: number])[] = [
+  [1.4, 0.052, -4, 84],
+  [1.74, 0.036, -4, 84],
+  [-1.5, 0.05, -4, 86],
+  [0.62, 0.03, 8, 0],
+  [2.62, 0.034, 12, 0],
+  [-2.55, 0.03, 0, 0],
+  [-0.35, 0.032, 4, 0],
 ];
 /** Radius by height. */
 const OUTLINE: readonly (readonly [y: number, r: number])[] = [
@@ -66,6 +68,15 @@ export const SIDES = 200;
 const away = (a: number, b: number) => Math.abs(wrapAngle(a - b));
 /** 1 in the two breaks in the rim, south and north, where you fly in and out. */
 export const gap = (a: number) => Math.max(smooth(0.5, 0.3, away(a, Math.PI / 2)), smooth(0.52, 0.32, away(a, -Math.PI / 2)));
+/** 1 in the break you see from the front, between the two flows. */
+const front = (a: number) => (Math.sin(a) > 0 ? smooth(0, 0.25, gap(a)) : 0);
+/** The least height of the rock behind the front break: level with the island's shore and just over it, so that no edge of the island shows,
+    then down to the rim, which is `lip` metres out, and level again there. Under the island it drops away. */
+const apron = (a: number, r: number, lip: number) => {
+  const shore = shoreAt(0, a),
+    level = ISLANDS[0][3] + 0.3;
+  return r < shore - 2 ? level - (shore - 2 - r) * 0.5 : lerp(level, -9, smooth(shore + 1, lip, r));
+};
 const around = (a: number, k: number, s: number) => fbm(Math.cos(a) * k + s, Math.sin(a) * k + s * 1.7);
 /** Height of the rim. */
 export const rimAt = (a: number) => {
@@ -133,7 +144,9 @@ export class Peak {
             q = this.rows[ROWS][j],
             t = i / INNER,
             r = lerp(len(q.x - PEAK.x, q.z - PEAK.z) - 3, 56, t) + (fbm(a * 12, t * 5) - 0.5) * 8 * Math.sin(t * Math.PI);
-          return this.spot(a, r, lerp(q.y, PEAK.floor, 1 - (1 - t) ** 1.9) + (hash2(j, i) - 0.5) * 1.6 * (1 - t) * (1 - gap(a)));
+          let y = lerp(q.y, PEAK.floor, 1 - (1 - t) ** 1.9) + (hash2(j, i) - 0.5) * 1.6 * (1 - t) * (1 - gap(a));
+          if (front(a)) y = Math.max(y, lerp(PEAK.floor, apron(a, r, len(q.x - PEAK.x, q.z - PEAK.z) - 3), front(a)));
+          return this.spot(a, r, y);
         }),
       );
     this.tabulate();
@@ -257,6 +270,8 @@ export class Peak {
       k = (y - LOW) / RISE;
     let open = Math.max(d - this.read(this.outer, HIGH, a, k), y - crest);
     if (y > PEAK.floor) open = Math.max(open, d < 56 ? 99 : Math.min(this.read(this.inner, HIGH, a, k) - d, y - PEAK.floor + 3));
+    // behind the front break the rock lies higher than the rim, so there it is the height over it that counts
+    if (y > -9 && y < 2 && d > 56 && front(a) && d < this.read(this.inner, HIGH, a, HIGH)) open = Math.min(open, y - this.read(this.over, FAR, a, (d - NEAR) / OUT));
     if (open < 2) open = Math.max(open, this.void(x, y, z));
     // the stones round the door stand out from the rock
     if (y < DOOR.y + DOOR.r + 9 && dz > 60 && Math.abs(dx) < 50) {
