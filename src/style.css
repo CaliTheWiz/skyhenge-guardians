@@ -2612,6 +2612,9 @@ body.pad .up:focus {
   opacity: 0;
   visibility: hidden;
 }
+#coda:empty {
+  display: none;
+}
 #coda.on {
   opacity: 1;
   visibility: visible;

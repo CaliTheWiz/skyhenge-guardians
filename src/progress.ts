@@ -60,6 +60,8 @@ export interface Won {
   readonly times: Times;
   /** The fox at home has been followed to the end, and the sky is broken where it went. */
   readonly crack?: boolean;
+  /** Which of the wells in the free desert have been opened. */
+  readonly wells?: readonly number[];
 }
 // a browser that blocks storage still counts what is won until the page closes
 const held = new Map<SaveSlot, Won>();
@@ -71,7 +73,7 @@ const keep = (n: SaveSlot, won: Won) => {
 const early = (beaten: readonly LevelId[]) => (beaten.includes('skyhenge') ? CHASSIS_IDS.filter(k => !aside(k)) : []);
 const read = (n: SaveSlot): Won | null => {
   if (!canSave) return held.get(n) ?? null;
-  const d = load(keyOf('levels', n), null) as { all?: unknown; crack?: unknown; first?: unknown; had?: unknown; beaten?: unknown; times?: unknown } | null;
+  const d = load(keyOf('levels', n), null) as { all?: unknown; crack?: unknown; wells?: unknown; first?: unknown; had?: unknown; beaten?: unknown; times?: unknown } | null;
   if (typeof d !== 'object' || d === null) return null;
   const beaten = LEVELS.map(l => l.id).filter(id => Array.isArray(d.beaten) && d.beaten.includes(id)),
     { had } = d,
@@ -84,6 +86,7 @@ const read = (n: SaveSlot): Won | null => {
   return {
     all: d.all === true,
     crack: d.crack === true,
+    wells: Array.isArray(d.wells) ? d.wells.filter((i): i is number => Number.isInteger(i)) : [],
     first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST,
     had: Array.isArray(had) ? CHASSIS_IDS.filter(k => had.includes(k)) : early(beaten), // without a list it was last kept by a game with one world
     beaten,
@@ -163,6 +166,15 @@ export class Progress {
   }
   breakSky() {
     this.won = { ...this.won, crack: true };
+    keep(this.slot, this.won);
+  }
+  /** The wells that have been opened, by where they come in the list in wells.ts. */
+  get wells() {
+    return this.won.wells ?? [];
+  }
+  openWell(i: number) {
+    if (this.wells.includes(i)) return;
+    this.won = { ...this.won, wells: [...this.wells, i] };
     keep(this.slot, this.won);
   }
   done(id: LevelId) {

@@ -322,9 +322,14 @@ export class CameraRig {
       ang = this.titleAng;
       R = LAUNCH_R;
       up = 2.1;
-    } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && g.medal)) {
+    } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && (g.medal || (g.triumph && g.land?.outro)))) {
       this.endT += rdt;
       o = smooth(0, 1.2, this.endT);
+      const own = g.land?.outro?.lens;
+      if (own) {
+        own(this.endT, P, L);
+        return 1;
+      }
       const h = g.fallen,
         q = smooth(3.0, 4.6, this.endT);
       ang = Math.atan2(p.x - h.x, p.z - h.z) + 0.42 - this.endT * 0.1;
@@ -597,7 +602,7 @@ export class GameManager {
   /** The ship this run won, and whether it beat the level for the first time. */
   private won: ChassisId | null = null;
   /** The run on the end screen was won. */
-  private triumph = false;
+  triumph = false;
   private first = false;
   /** Turns the ship round on the start menu. */
   stand!: Turntable;
@@ -1426,7 +1431,7 @@ export class GameManager {
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
       else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.again(true);
-      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : getEl('carry').hidden ? this.again() : this.carryOn();
+      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) !getEl('roam').hidden ? this.stayOn() : getEl('fly').classList.contains('main') ? this.goHome() : getEl('carry').hidden ? this.again() : this.carryOn();
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -1498,6 +1503,7 @@ export class GameManager {
       this.saveScore();
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
+    this.listenTo(getEl('roam'), 'click', () => this.stayOn());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.carryOn());
     this.listenTo(getEl('wear'), 'click', () => {
@@ -1846,6 +1852,14 @@ export class GameManager {
   /** Over from the beginning. */
   private again(byKey = false) {
     this.land ? this.go(this.land.id, this.land.restart(byKey)) : this.start(false, this.drill);
+  }
+  /** After a win, on in the world that has been won. */
+  private stayOn() {
+    const { land } = this,
+      stay = land?.account(true).stay;
+    if (!stay) return;
+    this.haze = 1;
+    this.go(land!.id, stay.how);
   }
   /** On from where the ship was lost. */
   private carryOn() {
@@ -2263,7 +2277,7 @@ export class GameManager {
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
       return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
     }
-    if (s.open && s.door !== 'skyhenge') return `${title(s.door!)}: fly through to start`;
+    if (s.open && s.door !== 'skyhenge') return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : 'start'}`;
     if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
@@ -2957,8 +2971,10 @@ export class GameManager {
     const at = this.checkpoint?.at;
     getEl('carry').querySelector('span')!.textContent = tale?.carry ? ` ${tale.carry.say}` :
       at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
+    getEl('roam').hidden = !won || !tale?.stay;
+    getEl('roam').textContent = tale?.stay?.say ?? '';
     getEl('fly').hidden = !this.progress.home;
-    getEl('fly').classList.toggle('main', won);
+    getEl('fly').classList.toggle('main', won && !tale?.stay);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
@@ -3195,7 +3211,7 @@ export class GameManager {
     }
     if (c.kind === 'sand') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
-      if (this.land?.struck(c, dmg, 'shot')) this.hud.mark('kill');
+      if (this.land?.struck(c, dmg, this.bombing ? 'blast' : 'shot')) this.hud.mark('kill');
       return;
     }
     if (c.kind === 'seal') {
@@ -5057,7 +5073,7 @@ export class GameManager {
       this.inp.pitch = damp(this.inp.pitch, 0.02, 2, dt);
       this.inp.boost = false;
       this.inp.fire = this.bombHeld = false;
-      this.inp.throttle = alive ? 1 : 0;
+      this.inp.throttle = alive && !this.land?.outro?.lens ? 1 : 0;
       this.inp.plane = false;
     }
     if (playing) {
@@ -5776,11 +5792,12 @@ export class GameManager {
     if (this.phase === STATE.FINALE) {
       this.winT += rdt;
       if (this.winT > 2.4) {
-        this.scale = damp(this.scale, 0.5, 1.3, rdt);
+        this.scale = this.land?.outro?.lens ? 1 : damp(this.scale, 0.5, 1.3, rdt);
         this.audio.slow(false);
         getEl('coda').classList.add('on');
       }
-      if (this.winT > 5.4) {
+      this.land?.outro?.run(this.winT);
+      if (this.winT > (this.land?.outro?.long ?? 5.4)) {
         this.scale = 0.4;
         this.summary('win');
       }

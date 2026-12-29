@@ -357,6 +357,18 @@ export class Scorpion {
   private ripens(i: number) {
     return this.mode === 'ring' || this.s >= lerp(this.off, MOUTH.s0 - 40, (SHARDS.length - 1 - i) / (SHARDS.length - 1));
   }
+  /** Its two hands once more, without the crystals, for what is left of it in the sand: the right one first. */
+  husk() {
+    return this.claws.map(c => {
+      const o = c.hand.clone();
+      o.children.at(-1)!.removeFromParent(); // the crystal
+      o.position.set(0, 0, 0);
+      o.quaternion.identity();
+      o.children[2].rotation.set(0, 0, 0);
+      o.visible = true;
+      return o;
+    });
+  }
   /** Parts it can still lose in the fight: both claws, the sting and the heart. */
   get parts() {
     return this.claws.filter(o => o.mark.hp > 0).length + +(this.bulb.mark.hp > 0) + +(this.heart.mark.hp > 0);
@@ -1219,10 +1231,11 @@ export class Scorpion {
       _d.copy(_b).sub(tip).normalize();
       const x = _d.z,
         z = -_d.x,
-        w = fan * 46 + rand(-4, 4);
+        off = Math.min(1, Math.abs(fan) * 3), // the middle of the string is aimed true, or it would now and then go by whoever stays put
+        w = fan * 46 + rand(-4, 4) * off;
       _b.x += x * w;
       _b.z += z * w;
-      _b.y += Math.sin(this.shot * 1.9) * 10;
+      _b.y += Math.sin(this.shot * 1.9) * 10 * off;
       const d = this.g.den,
         low = d.floor(_b.x, _b.z) + 9;
       _b.y = clamp(_b.y, low, d.top(_b.x, _b.z) - 16);

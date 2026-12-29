@@ -89,6 +89,10 @@ export const HULL = 1.7,
   LAST = 9490,
   /** How high the desert lies, away from the line. */
   LAND = 58;
+/** The hollow between where you arrive and the line, where the oasis is once the desert is free: where the ruin stands in it, how high its floor lies,
+    which is level, how much wider the valley is there, and from where to where it goes. */
+export const LAKE = { s: -365, floor: 52, wide: 30, s0: -640, s1: -130 } as const;
+const hollow = (s: number) => smooth(-625, -500, s) * smooth(-150, -262, s);
 /** Where there is rock overhead, in the race and on the way down to the den, and where the ground that falls in begins. */
 export const ROOF = { s0: 3985, s1: 5955 } as const,
   MOUTH = { s0: 11230, s1: 1e5 } as const,
@@ -476,6 +480,8 @@ export class Gorge {
   grip = 1;
   /** The storm stands across the way, and nobody gets past it. */
   barred = false;
+  /** Nothing comes loose any more. */
+  calm = false;
   /** How much the floor has tipped the view, still to be handed on. */
   nod = 0;
   /** What the ship has just flown into or through, for sand.ts to answer. */
@@ -512,6 +518,13 @@ export class Gorge {
     [8965, -112, 36],
     [9100, 116, 36],
     [9275, 0, 56],
+    [LAKE.s, 0, 46], // the ruin, the pools and what grows round them, and what is left of the scorpion
+    [-412, 0, 62],
+    [-446, 92, 66],
+    [-468, -58, 46],
+    [-264, 56, 44],
+    [-310, -62, 34],
+    [-322, -152, 52],
   ];
   /** Whether a spot is in one of them. */
   taken(x: number, z: number, pad = 0) {
@@ -643,7 +656,9 @@ export class Gorge {
       // the flats roll
       const s = i * STEP - BACK,
         flat = smooth(1, 2.5, col.run[i] / col.h[i]) * (s < 0 ? smooth(-1700, -1400, s) * smooth(-150, -320, s) : (s < GATE ? smooth(150, 400, s) * smooth(GATE - 60, GATE - 300, s) : smooth(LAST + 60, LAST + 260, s)));
-      col.y[i] += flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1));
+      const h = hollow(s);
+      col.y[i] = lerp(col.y[i] + flat * (3.2 * Math.sin(s * 0.031) + 1.8 * Math.sin(s * 0.057 + 1)), LAKE.floor, h);
+      col.w[i] += LAKE.wide * h;
     }
     // the line itself is where the numbers start
     const o = BACK / STEP,
@@ -1668,7 +1683,7 @@ export class Gorge {
   update(dt: number) {
     for (const l of this.logs) {
       if (l.t < 0) {
-        if (this.held || this.aside || l.s - this.s > LOG.near || l.s < this.s) continue;
+        if (this.calm || this.held || this.aside || l.s - this.s > LOG.near || l.s < this.s) continue;
         l.t = 0;
         this.onFall(this.main.place(l.s, l.foot, 3, V()), 'cracks');
       }
@@ -1680,7 +1695,7 @@ export class Gorge {
     }
     for (const d of this.drops) {
       if (d.t < 0) {
-        if (d.gem || this.held || this.aside || d.s - this.s > DROP.near || d.s < this.s) continue;
+        if (this.calm || d.gem || this.held || this.aside || d.s - this.s > DROP.near || d.s < this.s) continue;
         this.drop(d);
       }
       const was = d.t;

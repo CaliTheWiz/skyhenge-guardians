@@ -763,7 +763,7 @@ export const MEDALS: readonly MedalRule[] = [
 ];
 
 /** All three moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
-export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood } = {
+export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood; freed: Mood } = {
   golden: {
     horizonFar: [0.5, 0.36, 0.52],
     horizonSun: [1.02, 0.5, 0.21],
@@ -813,6 +813,24 @@ export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood } = {
     rimPower: 0.9,
     fog: 0.0027,
     reflect: 0.55,
+    rune: [2.4, 1.7, 0.55],
+  },
+  /** The same desert once the void is out of it and the storm has blown over: a clear sky, and light that is less yellow. */
+  freed: {
+    horizonFar: [0.66, 0.66, 0.62],
+    horizonSun: [0.92, 0.74, 0.55],
+    midFar: [0.24, 0.47, 0.66],
+    midSun: [0.5, 0.62, 0.66],
+    zenith: [0.075, 0.24, 0.5],
+    sun: 0xffe0b4,
+    sunPower: 4.1,
+    sky: 0xa9cdf0,
+    ground: 0xc08a58,
+    bounce: 1.1,
+    rim: 0xfff0d8,
+    rimPower: 0.8,
+    fog: 0.00125,
+    reflect: 0.7,
     rune: [2.4, 1.7, 0.55],
   },
 };
