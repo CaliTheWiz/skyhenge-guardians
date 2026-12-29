@@ -233,6 +233,8 @@ export interface Spot {
   h: number;
   run: number;
   slope: number;
+  /** How fast it turns there, in radians a metre, to the left above 0. */
+  bend: number;
   /** 1 under rock, 0 in the open. */
   cave: number;
 }
@@ -357,7 +359,7 @@ export class Lane {
   readonly barriers: Barrier[] = [];
   readonly pillars: Pillar[] = [];
   private readonly n: number;
-  private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, run: 1, slope: 0, cave: 0 };
+  private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, run: 1, slope: 0, bend: 0, cave: 0 };
   /** Where it leaves the main line and comes back to it, in metres along that one. */
   constructor(
     private readonly col: Record<Column, Float32Array>,
@@ -385,18 +387,20 @@ export class Lane {
     o.run = lerp(c.run[i], c.run[i + 1], k);
     o.cave = lerp(c.cave[i], c.cave[i + 1], k);
     o.slope = (c.y[i + 1] - c.y[i]) / STEP;
+    o.bend = (c.yaw[i + 1] - c.yaw[i]) / STEP;
     return o;
   }
   place(s: number, a: number, b: number, out: THREE.Vector3) {
     const c = this.at(s);
     return out.set(c.x + Math.cos(c.yaw) * a, c.y + b, c.z - Math.sin(c.yaw) * a);
   }
-  /** How far along the point nearest to a spot is, looking from `s`. */
+  /** How far along the point nearest to a spot is, looking from `s`. A metre along the line is more than a metre out on the outside of a bend and
+      less on the inside. Without that the steps got longer and longer from as far out as the bend is wide, and a ship there hung in the air. */
   along(x: number, z: number, s: number) {
     for (let k = 0; k < 14; k++) {
       const c = this.at(s),
         d = -(x - c.x) * Math.sin(c.yaw) - (z - c.z) * Math.cos(c.yaw);
-      s = clamp(s + clamp(d, -36, 36), this.s0, this.long);
+      s = clamp(s + clamp(d / Math.max(0.25, 1 + this.side(x, z, c) * c.bend), -36, 36), this.s0, this.long);
       if (Math.abs(d) < 0.3) break;
     }
     return s;
@@ -448,6 +452,7 @@ export const crestward = (d: number, slant: number) => {
 const NONE: readonly Block[] = [];
 const ROOMY = 64; // the squares that rocks are sorted into
 const CELL = 128,
+  HIGH = 190, // how high over the floor a ship can climb in the open
   OUT = 260, // how far past the banks of an open stretch a ship can go
   EVERY = 16, // how often that is worked out
   WIDE = 330; // how far from the line's sides the great dunes are as high as they get
@@ -889,6 +894,24 @@ export class Gorge {
       i = f | 0;
     return lerp(o[i], o[i + 1], f - i);
   }
+  /** How much of the high sky over the open desert there is: none between walls or under a roof, and it comes down to those from far off, so that
+      nobody is pressed down into them. */
+  private sky(s: number) {
+    const m = this.main,
+      o = (this.high ??= Array.from({ length: Math.ceil((m.long - m.s0) / EVERY) + 1 }, (_, i) => {
+        const at = m.s0 + i * EVERY,
+          c = m.at(at);
+        return roofed(at) || c.run <= c.h ? 0 : 1e4;
+      }));
+    if (o[0] === 1e4) {
+      for (let i = 1; i < o.length; i++) o[i] = Math.min(o[i], o[i - 1] + EVERY);
+      for (let i = o.length - 2; i >= 0; i--) o[i] = Math.min(o[i], o[i + 1] + EVERY);
+    }
+    const f = clamp((s - m.s0) / EVERY, 0, o.length - 1.001),
+      i = f | 0;
+    return smooth(20, 520, lerp(o[i], o[i + 1], f - i));
+  }
+  private high: number[] | null = null;
   /** Height of the sand over the floor anywhere abreast of the main line: its bank, the stands there, and past them the desert, as drawn. */
   rise(c: Spot, s: number, a: number, x: number, z: number) {
     const m = this.main,
@@ -1231,7 +1254,10 @@ export class Gorge {
       va = v.x * C - v.z * S,
       vb = v.y;
     // the floor falls away and the ship goes with it: the view tips by some of the slope, and this is the rest
-    let b = p.y - c.y + slope * go * 0.4 * dt;
+    // High over open desert it no longer follows the ground. The chase after the scorpion keeps low, with the storm behind it
+    const loose = main && this.last === LAST && c.run > c.h,
+      low = loose ? smooth(64, 26, p.y - c.y) : 1;
+    let b = p.y - c.y + slope * go * 0.4 * low * dt;
     if (this.toss) {
       vb += this.toss;
       this.toss = 0;
@@ -1257,14 +1283,15 @@ export class Gorge {
       if (go > 6) go = Math.max(go, Math.sqrt(Math.max(0, pace * pace * (1 - (soft ? 0 : 0.5) * dt) - va * va - vb * vb)));
       if (into < -9 && !soft) this.bump = 'wall';
     };
-    let on = 0;
+    let on = 0,
+      up0 = 0;
     const out = Math.sign(a) || 1;
     if (c.run > c.h) {
       // a bank of sand: it lifts the ship, and past its crest the wind blows it back
       const rim = c.w + c.run,
         free = main ? this.open(at, out) : 0,
         end = rim * 1.02 + free,
-        near = smooth(end - 18 - free * 0.2, end, Math.abs(a)),
+        near = loose ? smooth(end - 40 - free * 0.55, end + 20, Math.abs(a)) : smooth(end - 18 - free * 0.2, end, Math.abs(a)),
         o = _at;
       let up = main ? this.rise(c, at, a, p.x, p.z) : L.bank(c, a);
       if (up + HULL > b + 6 && last !== at && Math.abs(this.a - a) < 9) {
@@ -1273,6 +1300,7 @@ export class Gorge {
         va = 0;
         up = this.rise(c, at, a, L.place(at, a, 0, o).x, o.z);
       }
+      up0 = up;
       if (b < up + HULL) {
         b = up + HULL;
         const tilt = Math.atan2(c.h, c.run);
@@ -1288,7 +1316,7 @@ export class Gorge {
         L.at(at);
         vb = Math.max(vb, next / 0.16 + (4 - (b - up)) * 3);
       }
-      va -= out * near * lerp(130, 80, smooth(0, 80, free)) * dt;
+      va -= out * near * (loose ? 34 : lerp(130, 80, smooth(0, 80, free))) * dt;
       on = near * 0.7;
       if (Math.abs(a) > end) {
         a = out * end;
@@ -1322,9 +1350,10 @@ export class Gorge {
         slide(0, 1, true);
       }
     }
-    const lid = Math.max(L.lid(c, at, main), c.run > c.h && Math.abs(a) > c.w + c.run * 0.6 ? this.rise(c, at, a, p.x, p.z) + 48 : 0);
+    const lid = loose ? L.lid(c, at, main) + (HIGH - 56) * this.sky(at) + Math.max(0, up0 - 40) : Math.max(L.lid(c, at, main), c.run > c.h && Math.abs(a) > c.w + c.run * 0.6 ? this.rise(c, at, a, p.x, p.z) + 48 : 0);
+    if (loose && b > lid - 40 && vb > 0) vb *= Math.exp(-2.4 * smooth(lid - 40, lid, b) * dt); // it only climbs slower and slower
     if (b > lid - 5) {
-      vb -= (b - lid + 5) * 20 * dt;
+      vb -= (b - lid + 5) * (loose ? 3 : 20) * dt;
       if (b > lid) {
         b = Math.max(lid, b - 60 * dt);
         slide(0, -1, true);
@@ -1464,7 +1493,8 @@ export class Gorge {
     }
     k.edgeTo = this.thread ? 0 : edge * (k.steer > 0 ? 1 : -1);
     if (main) {
-      go += (smooth(FIRST + 130, FIRST, at) - smooth(this.last - 130, this.last, at)) * 150 * dt;
+      const q = loose ? 300 : 130;
+      go += (smooth(FIRST + q, FIRST, at) - smooth(this.last - q, this.last, at)) * (loose ? 40 : 150) * dt;
       if (at < FIRST) {
         at = FIRST;
         go = Math.max(go, 0);
@@ -1509,16 +1539,18 @@ export class Gorge {
         met = true;
         _met.set(dx / d, 0, dz / d);
       }
-    const back = main ? smooth(FIRST + 150, FIRST + 20, at) : 0,
-      out0 = main && this.last === LAST ? smooth(LAST - 150, LAST - 20, at) : 0;
+    const far = loose ? 320 : 150,
+      back = main ? smooth(FIRST + far, FIRST + 20, at) : 0,
+      out0 = main && this.last === LAST ? smooth(LAST - far, LAST - 20, at) : 0;
     if (Math.max(on, back, out0) && pace > 8) {
       // the wind brings the nose round as well. Without that a ship headed straight out would be blown along the edge sideways
       let off = wrapAngle(L.at(at + 14).yaw - k.yaw);
       if (out0 > on || (!back && on && c.run > c.h && Math.abs(off) > 1.7)) off = wrapAngle(off + Math.PI);
-      k.veer += clamp(off * 2.4, -1.5, 1.5) * Math.max(on, back, out0) * dt;
+      const most = loose ? 1 : 1.5;
+      k.veer += clamp(off * 2.4, -most, most) * Math.max(on, back, out0) * dt;
     }
     // the view tips with the floor ahead
-    const tip = Math.atan(L.at(at + 20).slope) * 0.6,
+    const tip = Math.atan(L.at(at + 20).slope) * 0.6 * low,
       d = clamp(tip - this.tipped, -0.9 * dt, 0.9 * dt);
     this.tipped += d;
     this.nod += d;

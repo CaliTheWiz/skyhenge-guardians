@@ -31,6 +31,12 @@
   out, and there is ground to fly over behind the start (`FIRST`) and past the finish (`LAST`). At both ends the wind pushes back over the
   last stretch; there is never a wall in the air. Going wide costs time by itself, because it is further. Everything south of `SOUTH` in
   `src/sand.ts` is the desert's ground, so the far end of the course has to stay on that side of it, or the ship drops into Skyhenge.
+- **Nothing out there may feel like it holds the ship** (`loose` in `hold`, `src/gorge.ts`). There is 190 m of sky over open ground, up there the
+  ship no longer follows the floor, and the edge begins far out and only eases the ship round. Between walls and under rock the sky is low, and
+  comes down to that over half a kilometre. The chase keeps the low sky, or one would be over the storm and the scorpion. None of this is a way
+  round the race: the sun rings are down on the line, and going over the course or wide of it takes well over half as long again. `npm test -- sand` flies both.
+- **Where the ship is along the line has to be right a long way out too** (`along`). On the outside of a bend, further out than the bend is wide,
+  the search for it used to jump back and forth, and the ship hung in the air at full speed.
 - What stands out there keeps to the sand: a mesa's foot follows the dune (`src/wastes.ts`), and nothing is strewn where something else has
   been put by hand (`kept` and `taken` in `src/gorge.ts`).
 - **The ground is two shapes that have to agree.** Each line has its own floor, banks and a strip of desert past them, and one sheet lies
