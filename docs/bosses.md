@@ -33,6 +33,16 @@
 - **Its material is its own, and a lean one.** Attacking, it comes close enough to fill half of an upright phone. In the patina that
   the island stone wears it was a third of the cost of drawing the picture, for moss, wear and baked light that never showed on it.
   The same goes for its fire: one wall of the cone is drawn, not both.
+- **Under its collars it belongs to the void, and each one that breaks gives a part of it back** (`uCurse` in `src/dragonskin.ts`, `bewitch` in
+  `src/dragon.ts`). Void spreads from every collar over the hide, down the legs and out along the wings, with veins running ahead of it, and what it
+  hasn't reached is drained: ashen marble, dead gold, dull wings. When a collar goes, the void burns back along its edge and the colour
+  returns to that part alone. So how far the fight has come can be read off the Dragon itself.
+  - **Its eyes are the void's**: blank and cold white like the Titan's, set in black. At every collar it blinks and looks out of its own eyes for
+    a second and a half before it is taken again, which says there is somebody in there to save. Free, it shuts them and opens them as itself.
+  - **The front of its face stays bare.** Black all over, it lost its brow, lips and teeth, which are what show an attack coming.
+  - The void in its hide is darker than in the chains and never pink, so that the crystals are the brightest thing on it. It is a cheaper void than `GL_VOID`: up close
+    this fills half of an upright phone. The freed Dragon doesn't pay for it.
+  - `node tests/curse.mjs` takes pictures of every step, and `CURSE_SIZE=390x844` as a phone sees it.
 - Each collar pins down one part, so breaking it gives something back you can see. The last target is the tight collar at its neck,
   whose crystal stands up behind the head, between the horns, so that it shows over the brow when it faces you. A shackle
   round the face was tried and hid the face. When it bursts, the dragon's own gold crown stands up again
