@@ -14,7 +14,7 @@ The game had two bosses, crystals and a sealed sky, and never said why. The stor
   fly, and however short it is, a film is a wait. The tunnel opens the game instead (see [The way out](runs.md#the-way-out)).
 - **The tutorial tells no story in words.** Its lines teach, and only that; a new player has enough to read. The place tells the
   story instead: the vault, the shaking mountain, and the Dragon in its chains where the canyon opens.
-- The ending is one line and adds nothing else.
+- **A won run ends without a word.** The place changes round you, and that is the ending. The lines over it are the time, the score and the skin.
 - **Outside the tutorial, players work things out for themselves.** Finding out is part of the game, and a game that explains every step
   leaves nothing to find. So no message says how to dodge an attack, what a boss does next, what a thing is for, or that a secret was found. Make it
   show instead: a sign before the blow, a crystal that lights up when it can be hurt, a vent that blows open.

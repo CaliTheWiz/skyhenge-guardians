@@ -421,6 +421,8 @@ export interface Hoop {
   readonly nx: number;
   readonly nz: number;
   readonly size: number;
+  /** The void fills it from stone to stone, and nothing gets through. */
+  shut?: boolean;
 }
 export interface EnergyRing {
   readonly x: number;
@@ -467,13 +469,6 @@ export interface Waterfall {
   readonly drop: number;
   /** The pool it runs out of. */
   readonly pool?: Pool;
-}
-/** A tumbling block. */
-export interface RigidBit {
-  readonly p: THREE.Vector3;
-  readonly q: THREE.Quaternion;
-  readonly v: THREE.Vector3;
-  readonly w: THREE.Vector3;
 }
 
 /* ---------- things you can shoot ---------- */
@@ -653,7 +648,7 @@ export interface TitanBeam {
   way: number;
   tickT: number;
 }
-export type TitanPhase = 'off' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
+export type TitanPhase = 'off' | 'watch' | 'arrive' | 'anchors' | 'climb' | 'sky' | 'dive' | 'deep' | 'rise' | 'last' | 'dying';
 
 /** The fastest full clear on this device: its time, and the clock at each crystal along the way. */
 export interface BestTimes {

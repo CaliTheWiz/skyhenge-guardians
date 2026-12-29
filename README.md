@@ -20,7 +20,7 @@ clears them.
 
 ## Win ships, and a home
 
-A new save starts with the Arrow. Beat the Void Titan and Skyhenge is your home: no clock and nothing that hurts, gongs to practise on, places for
+A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: no clock and nothing that hurts, gongs to practise on, places for
 your ships, and a great ring to each world. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
 finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
 level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
@@ -144,8 +144,11 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/carry.ts` | Moves saves from the game's first name to its new one |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs, the forge and the portals, and the obelisk that plays the tutorial |
+| `src/hurl.ts` | What the Void Titan throws down while it hangs over the islands, out of reach |
+| `src/exodus.ts` | The Void Titan's end: how it shatters and flees into the sealed portals |
+| `src/dawn.ts` | The ring of light that turns a won run into home, one thing after another |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
-| `src/seals.ts` | What is on the portals: the void's thorns over a sealed one, the light that pours out of an open one, and how one bursts into the other |
+| `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |

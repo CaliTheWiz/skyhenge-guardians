@@ -41,7 +41,7 @@ export class Stray {
   readonly crack: Crack;
   readonly rift = new Rift(RIFT.R);
   mood: Mood = 'gone';
-  private readonly root = new THREE.Group();
+  readonly root = new THREE.Group();
   /** Made when it is first wanted. */
   private fox: Fox | null = null;
   private readonly act = foxAct();
@@ -140,6 +140,12 @@ export class Stray {
       this.stops.push(best);
     });
     this.stops.push(n);
+  }
+  /** Builds it before it is wanted, as that takes a moment. False if it was there already. */
+  prepare() {
+    if (this.fox) return false;
+    this.build();
+    return true;
   }
   private build() {
     this.fox = fox(foxMats());
