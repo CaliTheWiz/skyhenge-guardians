@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.first.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -53,5 +53,21 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
-      - id: deployment
+      - name: Wait until GitHub can find the upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: | # an upload can take a moment to show up in GitHub's own list, and the step below looks once and gives up
+          for _ in $(seq 30); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq '.total_count') || n=0
+            [ "$n" -gt 0 ] && break
+            sleep 2
+          done
+          sleep 3
+      - id: first
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure'
+        run: sleep 30
+      - id: again # the upload is still there, so a stumble on GitHub's side needs no new run
+        if: steps.first.outcome == 'failure'
         uses: actions/deploy-pages@v5
