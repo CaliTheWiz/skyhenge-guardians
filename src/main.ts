@@ -2915,7 +2915,7 @@ export class GameManager {
     this.pay(PAY.scorpion, this.fallen);
     this.score += Math.round(this.skiff.hull * 10);
     this.beaten('sandhenge', this.sand!.clock);
-    getEl('coda').textContent = 'The void is gone from Sandhenge.';
+    getEl('coda').textContent = '';
   }
   /** A shot or a bomb meets something in the desert. True if that was the end of it. */
   private sandHit(c: SandMark, dmg: number) {
