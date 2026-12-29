@@ -3,7 +3,7 @@
    alone stop at straight up. `over` is the third: how far it is turned about the line it points along. Past the top the height
    comes down again, the compass angle is the opposite one and `over` is half a turn, which is simply flying upside down. */
 import { Euler, Quaternion, Vector3 } from 'three';
-import { LOOP, smooth, wrapAngle } from './config';
+import { wrapAngle } from './config';
 
 export interface Attitude {
   yaw: number;
@@ -17,31 +17,38 @@ export interface Attitude {
 const e = new Euler(0, 0, 0, 'YXZ'),
   q = new Quaternion(),
   r = new Quaternion(),
-  axis = new Vector3(),
-  UP = new Vector3(0, 1, 0);
+  axis = new Vector3();
+/** The furthest that is turned in one go, in radians. A flick of the mouse is taken in several. */
+const BITE = 0.06;
 
-/** Turns by this much as it is seen from inside: right and up are those of the picture, upside down as well. */
+/** The roll that keeps the horizon level through a turn of `along` round the compass. Level flight gets all of it. It gives way little by
+    little toward straight up and down, where it would only spin the picture on the spot, so there is no height at which turning changes. */
+const hold = (pitch: number, along: number) => {
+  const s = Math.sin(pitch);
+  return along * s * Math.cos(pitch) * (1 + s * s);
+};
+const along = (o: Attitude, right: number, up: number) => right * Math.cos(o.over) - up * Math.sin(o.over);
+
+/** Turns by this much as it is seen from inside: right and up are those of the picture, upside down as well. What is looked at moves
+    exactly that way and that far, wherever it is pointing. */
 export const turnBy = (o: Attitude, right: number, up: number) => {
-  // sideways turns about the world's upright, which keeps the horizon level. Close to straight up that would only spin the
-  // picture on the spot, so there it turns toward the side of the picture instead
-  const steep = smooth(LOOP.steep[0], LOOP.steep[1], Math.abs(o.pitch));
-  if (!o.over && !steep && Math.abs(o.pitch + up) < LOOP.steep[1]) {
-    o.yaw = wrapAngle(o.yaw - right);
-    o.pitch += up;
-    return;
+  const far = Math.hypot(right, up);
+  if (!far) return;
+  const n = Math.ceil(far / BITE),
+    x = right / n,
+    y = up / n;
+  axis.set(y / (far / n), -x / (far / n), 0);
+  r.setFromAxisAngle(axis, far / n);
+  for (let i = 0; i < n; i++) {
+    const was = o.over;
+    // half of the roll before and half after, or the turn would sag toward the horizon
+    q.setFromEuler(e.set(o.pitch, o.yaw, was + hold(o.pitch, along(o, x, y)) / 2, 'YXZ')).multiply(r);
+    e.setFromQuaternion(q);
+    o.yaw = e.y;
+    o.pitch = e.x;
+    o.over = e.z;
+    o.over = wrapAngle(o.over + hold(o.pitch, along(o, x, y)) / 2);
+    if (Math.abs(o.over) < 1e-6) o.over = 0;
+    o.slip = wrapAngle(o.slip + Math.sign(o.pitch) * wrapAngle(o.over - was));
   }
-  const was = o.over,
-    c = Math.cos(was),
-    s = Math.sin(was),
-    flat = (1 - steep) * right;
-  q.setFromEuler(e.set(o.pitch, o.yaw, was));
-  q.premultiply(r.setFromAxisAngle(UP, -flat * c));
-  axis.set(up + flat * s * c, -steep * right - flat * s * s, 0);
-  const far = axis.length();
-  if (far) q.multiply(r.setFromAxisAngle(axis.divideScalar(far), far));
-  e.setFromQuaternion(q);
-  o.yaw = e.y;
-  o.pitch = e.x;
-  o.over = Math.abs(e.z) < 1e-6 ? 0 : e.z;
-  o.slip = wrapAngle(o.slip + Math.sign(o.pitch) * wrapAngle(o.over - was));
 };

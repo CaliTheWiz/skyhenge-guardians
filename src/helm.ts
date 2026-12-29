@@ -6,6 +6,7 @@
 import { Vector2 } from 'three';
 import { PLANE, damp, len, wrapAngle } from './config';
 import { turnBy } from './loop';
+import { softened } from './touch';
 import type { FlightInput } from './types';
 import type { GameManager } from './main';
 
@@ -93,7 +94,7 @@ export class Helm {
       { x, y } = this.stick,
       P = PLANE.ships[s.kind],
       G = this.glance,
-      k = this.game.lookSpeed * (s.boosting ? PLANE.boosting : 1) * (this.game.lock ? PLANE.hold : 1),
+      k = this.game.lookSpeed * (s.boosting ? PLANE.boosting : 1) * (this.game.lock ? softened(PLANE.hold, len(x, y)) : 1),
       aiming = inp.fire || this.game.bombHeld || (touch.on && touch.aim.finger !== null) || (pad.on && pad.aim.length() > 0.1);
     this.rate.set(damp(this.rate.x, x * P.turn * k, P.quick, dt), damp(this.rate.y, y * P.rise * k, P.quick, dt));
     if (!x && Math.abs(this.rate.x) < 0.004) this.rate.x = 0;
@@ -109,7 +110,7 @@ export class Helm {
     }
     // a nose left a hair off level sinks into the lava a minute later. A climb or a dive that was meant is left alone
     const nose = rig.pitch - G.y;
-    if (!rig.over && this.lever && this.calm > PLANE.calm && Math.abs(nose) < PLANE.level) rig.pitch -= nose * (1 - Math.exp(-1.6 * dt));
+    if (Math.abs(rig.over) < 0.05 && this.lever && this.calm > PLANE.calm && Math.abs(nose) < PLANE.level) rig.pitch -= nose * (1 - Math.exp(-1.6 * dt));
     const to = this.nose,
       slid = this.slid;
     to.yaw = rig.yaw;
