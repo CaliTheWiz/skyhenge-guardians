@@ -392,7 +392,7 @@ export const CAMERA = {
 
 /** What players call the bosses. `keeper` and `warden` are the names the first two were built under. */
 export const BOSS = { keeper: 'Sky Dragon', warden: 'Void Titan', scorpion: 'Void Scorpion' } as const;
-/** The first two in short. */
+/** The same in short, and as they are without the void. */
 export const NICK = { keeper: 'Dragon', warden: 'Titan' } as const;
 
 /** The skiffs. Everything that differs between them, in flight and in combat, lives here. `name` and `relic` are what

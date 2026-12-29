@@ -23,8 +23,10 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['islands', 'The sky islands'],
     ['warden', 'The Void Titan'],
     ['fall', 'The Void Titan, nearly beaten'],
+    ['storm', 'The desert, on arriving'],
     ['sand', 'The desert race'],
     ['den', 'The Void Scorpion'],
+    ['freed', 'The Void Scorpion, nearly freed'],
     ['oasis', 'The freed desert'],
     ['wood', "The fox's wood"],
   ],
@@ -129,9 +131,25 @@ const after = () => {
         g.start();
       }
       else if (at === 'wood') g.go('foxwood', { act: 0 });
-      else if (['sand', 'den', 'oasis'].includes(at)) {
+      else if (['storm', 'sand', 'den', 'freed', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
-        g.go('sandhenge', at === 'oasis' ? { free: true } : { again: true, late: at === 'den' });
+        g.go('sandhenge', at === 'oasis' || at === 'storm' ? { free: at === 'oasis' } : { again: true, late: at === 'den' || at === 'freed' });
+        if (at !== 'freed') return;
+        const n = g.lands.sandhenge,
+          b = n.boss,
+          d = n.gorge.den,
+          k = g.skiff;
+        n.state = 'chase';
+        n.gorge.last = 1e9;
+        n.gorge.jump(n.gorge.long - 1);
+        d.put(-80, 30, 0, k.pos);
+        k.vel.set(0, 0, 0);
+        k.yaw = g.rig.yaw = g.inp.yaw = Math.atan2(k.pos.x - d.x, k.pos.z - d.z);
+        g.rig.snap = true;
+        b.corner();
+        for (const c of b.claws) c.mark.hp *= 0.3;
+        b.bulb.mark.hp *= 0.3;
+        b.heart.mark.hp *= 0.3;
       } else {
         const fall = at === 'fall';
         g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: fall ? 'warden' : at };

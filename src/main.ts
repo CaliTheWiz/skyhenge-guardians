@@ -390,14 +390,9 @@ export class CameraRig {
       ang = this.titleAng;
       R = LAUNCH_R;
       up = 2.1;
-    } else if (g.phase === STATE.FINALE || (g.phase === STATE.SUMMARY && g.triumph && g.land?.outro)) {
+    } else if (g.phase === STATE.FINALE) {
       this.endT += rdt;
       o = smooth(0, 1.2, this.endT);
-      const own = g.land?.outro?.lens;
-      if (own) {
-        own(this.endT, P, L);
-        return 1;
-      }
       const h = g.fallen,
         q = smooth(3.0, 4.6, this.endT);
       ang = Math.atan2(p.x - h.x, p.z - h.z) + 0.42 - this.endT * 0.1;
@@ -1476,7 +1471,7 @@ export class GameManager {
         else if (this.fsm.is(STATE.PAUSED) && performance.now() - this.freedAt > 400) this.resume(); // the press that freed the mouse already paused
       } else if (this.forge.up) return;
       else if (e.code === 'KeyR' && this.phase !== STATE.TITLE) this.stage === 'home' ? this.goHome() : this.again(true);
-      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) !getEl('roam').hidden ? this.stayOn() : getEl('fly').classList.contains('main') ? this.goHome() : getEl('carry').hidden ? this.again() : this.carryOn();
+      else if (this.state === STATE.SUMMARY && e.code === 'Enter' && !btn) getEl('fly').classList.contains('main') ? this.goHome() : getEl('carry').hidden ? this.again() : this.carryOn();
     });
     this.listenTo(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -1549,7 +1544,6 @@ export class GameManager {
       this.saveScore();
     });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
-    this.listenTo(getEl('roam'), 'click', () => this.stayOn());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.carryOn());
     this.listenTo(getEl('wear'), 'click', () => {
@@ -1908,14 +1902,6 @@ export class GameManager {
   /** Over from the beginning. */
   private again(byKey = false) {
     this.land ? this.go(this.land.id, this.land.restart(byKey)) : this.start(false, this.drill);
-  }
-  /** After a win, on in the world that has been won. */
-  private stayOn() {
-    const { land } = this,
-      stay = land?.account(true).stay;
-    if (!stay) return;
-    this.haze = 1;
-    this.go(land!.id, stay.how);
   }
   /** On from where the ship was lost. */
   private carryOn() {
@@ -2381,6 +2367,11 @@ export class GameManager {
     this.audio.play(...this.tune);
     this.audio.engine(s.kind, { go: 1, hold: 1, rush: 0, wound: 0, spin: s.spool }, 1, s.boostVis, 0, 1, this.flowVis, true);
   }
+  /** For a moment there is nothing to see but light. It goes by itself. */
+  dazzle(r: number, g: number, b: number) {
+    this.haze = this.grade.uniforms.uVeil.value = 1.12;
+    (this.grade.uniforms.uPale.value as THREE.Vector4).set(r, g, b, 1);
+  }
   /** Out of the light, into the world it led to. */
   private emerge(id: LevelId) {
     const pale = PALE[this.home.vista(id)];
@@ -2388,13 +2379,10 @@ export class GameManager {
     this.enter(id);
     if (this.stage === 'home') return; // it could not be started
     const s = this.skiff;
-    this.haze = 1.12;
-    (this.grade.uniforms.uPale.value as THREE.Vector4).set(...pale, 1);
+    this.dazzle(...pale);
     s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7); // you are still flying
     this.rig.punch(8);
-    this.audio.arrive();
-    // the first picture is the slow one, and it is all white
-    this.grade.uniforms.uVeil.value = this.haze;
+    this.audio.arrive(); // the first picture is the slow one, and it is all white
   }
   /** What is on the other side can't be had. You come back out of the portal you went into. */
   private turnBack(id: LevelId) {
@@ -2925,6 +2913,24 @@ export class GameManager {
     this.first = progress.beat(level, this.carried ? null : time);
     this.won = progress.ships.find(k => !had.includes(k)) ?? null;
   }
+  /** The same for a world that goes on round you afterwards: what it came to is up for a few seconds over the view. With no screen to type a name on, the
+      time goes on this device's board under the one used last. */
+  cleared(level: LevelId, time: number) {
+    this.beaten(level, time);
+    const { won, carried, oldBest: old, score } = this;
+    if (!carried) this.board.submit({ id: runId(), score, time: null, chassis: this.ship, legs: { [level]: time } }, suggestCallsign());
+    this.hud.won({
+      time,
+      medal: null,
+      says: [
+        !carried && (old === null || time < old) && 'Best time',
+        `Score ${score.toLocaleString('en-US')}`,
+        !!won && `New ship: ${CHASSIS_CONFIGS[won].name}`,
+        this.earned && `New skin: ${this.skiff.st.relic}`,
+      ],
+    });
+    this.won = null;
+  }
   /** What was beaten last, which the picture turns to. */
   get fallen() {
     return this.land?.fallen ?? this.warden.home;
@@ -3172,10 +3178,8 @@ export class GameManager {
     const at = this.checkpoint?.at;
     getEl('carry').querySelector('span')!.textContent = tale?.carry ? ` ${tale.carry.say}` :
       at === 'keeper' || at === 'warden' ? ` from the ${BOSS[at]}` : this.checkpoint?.broken.length ? ' from the last crystal' : ' from the islands';
-    getEl('roam').hidden = !won || !tale?.stay;
-    getEl('roam').textContent = tale?.stay?.say ?? '';
     getEl('fly').hidden = !this.progress.home;
-    getEl('fly').classList.toggle('main', won && !tale?.stay);
+    getEl('fly').classList.toggle('main', won);
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
@@ -5270,7 +5274,7 @@ export class GameManager {
       this.inp.over = damp(this.inp.over, 0, 4, dt);
       this.inp.boost = false;
       this.inp.fire = this.bombHeld = false;
-      this.inp.throttle = alive && !this.land?.outro?.lens ? 1 : 0;
+      this.inp.throttle = alive ? 1 : 0;
       this.inp.plane = false;
     }
     if (playing) {
@@ -6051,12 +6055,11 @@ export class GameManager {
     if (this.phase === STATE.FINALE) {
       this.winT += rdt;
       if (this.winT > 2.4) {
-        this.scale = this.land?.outro?.lens ? 1 : damp(this.scale, 0.5, 1.3, rdt);
+        this.scale = damp(this.scale, 0.5, 1.3, rdt);
         this.audio.slow(false);
         getEl('coda').classList.add('on');
       }
-      this.land?.outro?.run(this.winT);
-      if (this.winT > (this.land?.outro?.long ?? 5.4)) {
+      if (this.winT > 5.4) {
         this.scale = 0.4;
         this.summary('win');
       }
@@ -6159,6 +6162,7 @@ export class GameManager {
     this.world.hide();
     this.keeper.body.hide();
     PropBatch.syncAll();
+    this.land?.draw?.(this.renderer);
     this.renderer.info.reset();
     this.composer.render();
   }

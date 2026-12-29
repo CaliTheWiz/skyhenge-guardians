@@ -9,15 +9,15 @@
 - **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made
   in the passage behind the portal (see [Adding a world](worlds.md)). Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
   in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you come back out of the portal and are told.
-- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard, runes
-  and an end screen (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Starting over from the scorpion counts as a continued run, which wins but sets no time.
+- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard and runes
+  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, which wins but sets no time.
   It keeps no place, and leaves a run waiting in Skyhenge as it is.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
   and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
   cracks, it falls in, and the way goes through the cavern below and up again. New things here should come out of the sand or go into it.
 - **It builds up** (`state` in `src/sand.ts`). You come in over quiet desert, 870 m short of the line, where nothing attacks and there is
-  sand to skim and a tornado to try (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
+  sand to skim and a tornado to try, off to the left so that the dry oasis ahead can be seen (`roam`). The raiders loop over the stands, and the scorpion runs across to them under the sand
   with its tail out. It comes up only once that spot is on screen (`Sting.roam`), and its sound (`burrow`) comes from where it is and fades
   with distance: a rumble with nothing to see is only puzzling. The view hardly shakes there. A shake that lasts uses `CameraRig.hold`:
   `shake` adds up, so calling it every frame ends at full strength. Only flying through the lit ring in the empty place on the line starts the lamps. Going by outside it starts nothing:
@@ -56,6 +56,7 @@
   is seen through that, the sky too. So what is near stays clear and what is far fades out. Sheets to fly through read as one wall after another, and a
   shell round the lens as a hole. Its streaks blow across the course, because sand that comes straight at you seems to pour out of one spot. Whatever is
   drawn in the desert without the common fog has to ask `stormAt` itself, as the tornadoes and the sun rings do. It never pushes a ship off its way.
+  What it does to the ship is seen on the ship: its sand breaks on the nose and streams off over the hull (`over` in `src/gust.ts`), the way the ship's own speed and the storm's add up.
   Rolling into it cuts through at full speed and fills the boost. The raiders lose as much at the same places wherever you are (`Raider.sand`), so it is
   the same race for everybody. `GUSTS` says where: open ground, as nobody can see far in there, and far enough apart that one is gone before the next is
   seen. Now and then one comes over while nobody races, so it has been met before it counts.
@@ -92,11 +93,14 @@
   before it (`jab`, and `feint` for the claws) are the second: weaker, and they open nothing. They hit whoever hovers and miss whoever flies.
   In the thrust the tail is drawn tight (`taut`): the sway of the body reaches its tip as well, and carried it up to 10 m off its mark.
 - **The storm behind the chase** (`src/squall.ts`) starts far back and is close by the time the den is near, its two ends reaching forward past the ship. It pushes
-  a slow ship on and never hurts: it is there so that there is one way to go. In the den it packs the doorway and goes round the foot of the walls.
-- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. A fall of rock and the storm shut the way in as the fight begins and
-  both are gone when it is won. Its floor, side and roof are plain functions, and `round` holds a ship in it.
+  a slow ship on and never hurts: it is there so that there is one way to go. In the den it goes round the foot of the walls.
+- **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. As the fight begins the storm fills the way in with sand, from the floor to the roof and past both sides (`drift`), and it stays full: any gap would show a tunnel that nobody can fly into. It is a slope like the rest of the floor, so ships slide up it, and what blows runs down over it. When the fight is won the storm goes, and the way on is another one ([The free desert](free-desert.md)). Its floor, side and roof are plain functions, and `round` holds a ship in it.
+- **It is set free, not killed.** The void has grown over the scorpion as black glass, and that is what breaks (`Coat`, `coat` in `src/scorpion.ts`). A claw that
+  loses its crystal burns back to honey-coloured stone and turquoise light, and has no more part in the fight: it hangs and is dragged along
+  (`hang`). Then the sting, and with the heart all the rest (`freeing`). So how far the fight has come can be read off it, as on the Dragon. It lies
+  still for a moment, and then other eyes open. The win is only counted once it lies still, and nothing takes the view off it, so that it is seen to live. What it does after that is in [free-desert.md](free-desert.md).
 - **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
-  side of the den. So circling it does nothing, and dodging is what wins. It comes apart in order, claws, stinger, heart, and what it does changes
+  side of the den. So circling it does nothing, and dodging is what wins. It is won back in order, claws, stinger, heart, and what it does changes
   with each. All that can be hurt lights up pink, and only while it can.
 - Each attack asks for something else: claws reach whoever is near, the stab goes for where a ship is headed, the spray shuts part of the
   hall for some seconds, the charge has to be left to the last moment, and the stomp's wave runs along the ground. Rock from the roof is announced by

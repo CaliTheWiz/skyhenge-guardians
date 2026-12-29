@@ -341,7 +341,7 @@ const tour = async (browser, url, sizes) => {
       for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('wood-won');
-    // the desert: what its line says, its pause screen, and the end screen that wins the most
+    // the desert: what its line says, its pause screen, and the win that gives the most
     await page.evaluate(async () => {
       await game.fetch('sandhenge');
       game.progress.won = { ...was, all: false, had: [], beaten: ['skyhenge'] };
@@ -361,9 +361,12 @@ const tour = async (browser, url, sizes) => {
       game.sand.state = 'won';
       game.score = 223456;
       game.sand.freed();
-      for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
+      for (let i = 0; i < 100; i++) game.tick(1 / 60);
+      for (const a of document.getElementById('won').getAnimations()) (a.pause(), (a.currentTime = 3000));
     });
     await look('sand-won');
+    if (!(await page.evaluate(() => /Spark/.test(document.getElementById('wonSay').textContent) && +getComputedStyle(document.getElementById('won')).opacity === 1))) found[sizes[0][0]].push('sand-won: what the win came to never showed');
+    await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.cancel()));
     await page.evaluate(() => (delete game.locker.earn, (game.progress.won = was)));
     // and again with a controller in hand, which on a phone puts the computer's gauges where the thumb controls were
     const pad = await controller(page),
