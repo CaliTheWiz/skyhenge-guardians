@@ -118,8 +118,8 @@
   spray. The wisps go up to 34 m over the height where the air lets go of a ship, so you come out among them, not at a lid.
   - How bright it is and how high it reaches are two numbers (`draftU`, `draftTip`). When they were one, fainter air at home was also cut off level at two thirds.
   - Its sides thin out to nothing where it is seen edge on. Without that a thin bright line ran up both sides of it.
-- **There is always a way back up from the lava at home**: the door, and any vent. Nothing down there is out to get you, and the line at the top of the screen
-  names what you are next to.
+- **There is always a way back up from the lava at home**: the door, and any vent. Nothing down there is out to get you, and both blow for
+  anyone to see.
 - **The freed Dragon has a day of its own at home** (`settle` in `src/keeper.ts`, its errands and ways in `src/dragonday.ts`). It was chained for the whole of the
   run, so what it does with its freedom is the thanks for it. `DAY` is the order: it goes round the islands, sees to something, rests on one of them, dives
   through the clouds, bathes in the lava, sleeps on a broad roost, keeps watch from a tall one and comes back up. One day is five to eight minutes.

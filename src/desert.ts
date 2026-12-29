@@ -3,14 +3,18 @@
    of the two a point is depends on how steep it is there. The shapes are strata.ts's and wastes.ts's. */
 import * as THREE from 'three';
 import { MOUNDS } from './gorge';
+import { GL_POOLS, POOLS } from './pools';
 import { GL_GRAIN_AT, grain, speck } from './grain';
 import { GUST, TIME } from './textures';
 
+/** Where the ground has gone green round a spring: x, z and how far out. And for the pools, x and z of where it began and how far it has got. */
+export const GREEN = { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
+  GROWN = { value: new THREE.Vector3() };
 /** `mounds`: where something is coming along under the sand, and how high it lifts it. */
 export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.75, vertexColors: true });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
+    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, ...POOLS, uGreen: GREEN, uGrown: GROWN, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aGlow; attribute float aCut; varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform vec4 uMound[${MOUNDS}];`)
       .replace(
@@ -33,8 +37,9 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust; uniform sampler2D uSand;
+        varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust; uniform vec3 uGreen[6], uGrown; uniform sampler2D uSand;
         uniform sampler2D uSpeck;
+        ${GL_POOLS}
         /** Smooth noise, one value a metre, looked up instead of worked out: this shader asks for it twenty times. */
         float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uSpeck, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }
         ${GL_GRAIN_AT}
@@ -89,6 +94,25 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
           float bent = blow.x * .13 + 2.6 * vn(vec2(blow.x * .02, blow.y * .013 - uTime * .22)) + .9 * vn(vec2(blow.x * .07 + 3., blow.y * .04 - uTime * .9));
           float snake = 1. - abs(vn(vec2(bent * 1.6, blow.y * .009 - uTime * .4)) * 2. - 1.), sheet = smoothstep(.3, .75, vn(vec2(blow.x * .018, blow.y * .011 - uTime * .55)));
           sand = mix(sand, vec3(1.04, .77, .47), snake * snake * snake * sheet * (.25 + .5 * uGust) * mids * (1. - vGlow.w));
+          // what has grown on it: thick in the middle of a place, in tufts toward its edge, and dark where the water keeps it wet
+          float lush = 0.;
+          for (int i = 0; i < 6; i++) { vec3 q = uGreen[i]; if (q.z > 1.) lush = max(lush, smoothstep(q.z, q.z * .4, distance(flat2, q.xy) + ((broad - .5) * .7 + (patchy - .5) * .3) * q.z)); }
+          float brim = 99.;
+          if (distance(flat2, uPools.xy) < uPools.z + 60.) {
+            brim = shoreAt(flat2);
+            float ragged = brim + ((broad - .5) * 1.1 + (patchy - .5) * .5) * 14.;
+            lush = max(lush, smoothstep(24., 5., ragged) * smoothstep(0., 22., uGrown.z - distance(flat2, uGrown.xy)));
+            // dry, a pool is a bed of clay that has split
+            float dry = smoothstep(1., -4., brim) * still, split = min(abs(vn(flat2 * .55) - .5), abs(vn(flat2.yx * .8 + 7.) - .5));
+            sand = mix(sand, mix(vec3(.34, .22, .14), vec3(.74, .55, .37), smoothstep(.0, .07, split)) * (.8 + .4 * patchy), dry * .85);
+          }
+          if (lush > 0.) {
+            float tuft = vn(flat2 * 1.7) * .5 + vn(flat2 * 5.3) * .5, thick = smoothstep(.22, .62, lush + (tuft - .5) * .7 + (wide.a - .5) * .4) * still;
+            vec3 turf = mix(vec3(.095, .155, .030), vec3(.33, .40, .095), tuft * .6 + (near.a - .2) * .4);
+            turf = mix(turf, vec3(.46, .42, .14), smoothstep(.5, .8, vn(flat2 * .06 + 11.)) * .5);
+            sand = mix(sand, turf * (.75 + .5 * broad), thick * .94);
+          }
+          sand *= mix(1., mix(.45, 1., smoothstep(-.5, 3.2, brim + (patchy - .5) * 2.)), smoothstep(.5, 1., uFill)); // wet round the edge
           // and what has just been pushed up from below is darker, and all in lumps
           sand *= 1. - min(1., vHeave * 1.6) * (.16 + .34 * smoothstep(.35, .7, vn(flat2 * .9)));
           sand = mix(sand, sand * vec3(.5, .5, .72), vGlow.w * .8);

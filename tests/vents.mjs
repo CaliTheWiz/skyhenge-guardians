@@ -239,7 +239,7 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => (game.elapsed = 30));
     await page.evaluate(() => (game.tick(1 / 60), game.draw()));
     const say = await page.evaluate(() => document.getElementById('toast').textContent);
-    check(say.includes('volcano is blocked. Free the Sky Dragon'), `coming close to it says so: "${say}"`);
+    check(!/volcano|vent/i.test(say), `coming close to it brings up no message: "${say}"`);
     await run(page, 40);
     await shot(page, 'volcano-1-plugged');
     await page.evaluate(() => {
@@ -365,8 +365,8 @@ export default async ({ browser, url }) => {
     const way = await page.evaluate(() => way);
     check(way.out && way.inside > 1 && way.fast > 90, `it goes in at the door and out of the crater, ${way.inside.toFixed(1)} s inside at up to ${way.fast.toFixed(0)} m/s`);
     check(way.near > 0.5, `with its wings and legs clear of the rock all the way, by ${way.near.toFixed(1)} m`);
-    const sky = await page.evaluate(() => ({ stage: game.stage, open: game.world.open, say: document.getElementById('toast').textContent }));
-    check(sky.stage === 'islands' && sky.say.includes('volcano'), `the second half begins and points the way: "${sky.say}"`);
+    const sky = await page.evaluate(() => ({ stage: game.stage, open: game.world.open, say: document.getElementById('toast').textContent, goal: document.getElementById('goal').textContent }));
+    check(sky.stage === 'islands' && !/volcano|vent/i.test(sky.say) && /^Islands and sky/.test(sky.goal), `the second half begins, and only the goal says where to go: "${sky.goal}"`);
     await run(page, 210);
     await shot(page, 'volcano-4-open');
     v = await volcano(page);
@@ -385,7 +385,7 @@ export default async ({ browser, url }) => {
     await page.evaluate(() => (game.elapsed = 30));
     await page.evaluate(() => (game.tick(1 / 60), game.draw()));
     const stop = await page.evaluate(() => document.getElementById('toast').textContent);
-    check(stop.includes('vent is blocked. Free the Sky Dragon'), `coming close to a vent says it is blocked: "${stop}"`);
+    check(!/volcano|vent/i.test(stop), `coming close to a vent brings up no message: "${stop}"`);
     await run(page, 40);
     await shot(page, 'volcano-8-vent-plugged');
     await hang(page, 1, 0, 9);

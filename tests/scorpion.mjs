@@ -8,6 +8,9 @@ const tools = page =>
   page.evaluate(() => {
     game.draw = () => {};
     window.push = { throttle: 0, steer: 0, fire: false };
+    window.said = [];
+    const { toast } = game.hud;
+    game.hud.toast = (text, ms) => (said.push(text), toast(text, ms));
     const merge = game.touch.merge.bind(game.touch);
     game.touch.merge = (i, dt) => {
       merge(i, dt);
@@ -231,6 +234,8 @@ export default async ({ browser, url }) => {
       check(chase.gap[0] > 300 && chase.gap[1] < 150 && chase.blown > 150, `a storm comes up behind the chase and carries on whoever stops ${JSON.stringify([chase.gap, chase.blown])}`);
       check(chase.sand[0] && chase.sand[1] && !chase.sand[2], `and it fills the way out of the den ${chase.sand}`);
       check(Math.min(...chase.arms) > 35 && chase.turns > 0.6 && chase.head > 0.2 && chase.knees, `it drags itself along arm over arm ${JSON.stringify([chase.arms, chase.turns, chase.head])}`);
+      const told = await page.evaluate(() => said);
+      check(!told.length, `and no message says what to do ${told}`);
       check(!errors.length, `no errors on the way ${errors.slice(0, 2)}`);
       await context.close();
     })(),
@@ -413,6 +418,8 @@ export default async ({ browser, url }) => {
       check(fight.won[0] === 'won' && !fight.won[1] && fight.door === 0, `it can be beaten, and the way out opens ${fight.won}`);
       check(fight.race[0] === 'grid' && fight.race[1] === 34 && fight.race[2] === 3 && fight.race[3] === 'gone', `after that, starting over is a new race ${fight.race}`);
       check(!fight.gone[0] && !fight.gone[1] && !fight.gone[2], 'nothing of it is left behind');
+      const told = await page.evaluate(() => said.filter(t => !/^Back in the fight/.test(t)));
+      check(!told.length, `and no message says how to win ${told}`);
       check(!errors.length, `no errors in the fight ${errors.slice(0, 2)}`);
       await context.close();
       // what is on the screen in the fight, on a phone

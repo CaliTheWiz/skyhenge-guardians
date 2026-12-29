@@ -11,12 +11,14 @@ import { PANE, Portals } from './portals';
 import { Primer } from './primer';
 import { WAY, aside } from './progress';
 import { carved } from './runes';
+import { Seals } from './seals';
 import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
+import type { Seal } from './seals';
 import { VEIL } from './entities';
 import type { PlayerSkiff } from './entities';
 import type { Progress } from './progress';
@@ -58,6 +60,18 @@ const RUNES: readonly [r: number, g: number, b: number][] = [
   [0.6, 1.05, 1.7],
   [1, 0.45, 2.1],
 ];
+/** And the light that pours out of each while it is open. */
+const GLOWS: readonly [r: number, g: number, b: number][] = [
+  [1.5, 0.42, 0.1],
+  [1.7, 0.72, 0.1],
+  [0.7, 0.42, 1.7],
+  [0.25, 1, 1.6],
+  [0.45, 1.4, 0.15],
+  [0.35, 0.8, 1.7],
+  [1, 0.25, 1.7],
+];
+/** How many of the worlds on the way are won. */
+const lit = (won: Progress) => WAY.filter(l => won.done(l.id)).length;
 /** The gongs to practise on hang by the islands at the back, away from where you come in: x, y, z, how far it slides either way and up and down, its size, and how many plain shots it takes. */
 const GONGS: readonly (readonly [x: number, y: number, z: number, sway: number, bob: number, size: number, hp: number])[] = [
   // three that hang still, off the back island on the right
@@ -79,7 +93,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { rift: true } | { crack: true } | null;
+export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   /** The middle of it. */
@@ -106,6 +120,10 @@ interface Door extends Hoop {
   readonly id: DoorId;
   readonly at: THREE.Vector3;
   readonly sheet: Sheet;
+  readonly seal: Seal;
+  /** Its runes, its mark, and the color they have while it is open. */
+  readonly lights: readonly Prop[];
+  readonly light: readonly [r: number, g: number, b: number];
   open: boolean;
   /** Which side of it you were on, while you are lined up with the opening. */
   side: number;
@@ -134,6 +152,9 @@ export class Home {
   private readonly stands: Stand[] = [];
   private readonly doors: Door[] = [];
   readonly portals: Portals;
+  private readonly seals: Seals;
+  /** How many worlds were won when the rings were last seen or told of, so that one won since can burst open. */
+  private knew: number | null = null;
   /** The rings that only stand while you are home. */
   private readonly hoops: Hoop[] = [];
   private readonly gems: Prop[] = [];
@@ -169,6 +190,7 @@ export class Home {
     this.root.visible = false;
     scene.add(this.root);
     this.portals = new Portals(scene, renderer, this.root, VISTAS.length);
+    this.seals = new Seals(scene, fx, audio, PORTALS.length);
     this.buildStands(scene);
     this.buildDoors(scene);
     this.buildGongs(scene);
@@ -306,12 +328,13 @@ export class Home {
       spot.rotation.y = yaw;
       spot.scale.setScalar(size);
       this.root.add(spot);
-      const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9 };
+      const lights: Prop[] = [];
+      const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), seal: this.seals.hang(spot, GLOWS[at], first), lights, light: RUNES[at], size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, side: 0, knock: 9 };
       this.doors.push(door);
       if (first) return;
       this.hoops.push(door);
       frames.add(spot);
-      runes.add(spot).tint.setRGB(...RUNES[at]);
+      lights.push(runes.add(spot));
       for (const k of [-1, 1]) this.posts.push({ x: x + k * nz * 18.5 * size, z: z - k * nx * 18.5 * size, r: 4.6 * size, low: y - 30, top: y - 9 * size, nm: 0, mono: false });
       if (id === 'end')
         // a stone in its ring for every world, lit once that world is won
@@ -326,7 +349,7 @@ export class Home {
         const m = marks[id].add(spot);
         m.position.set(0, R, 0);
         m.scale.setScalar(2.6);
-        m.tint.setRGB(...RUNES[at]);
+        lights.push(m);
       }
     });
   }
@@ -434,8 +457,8 @@ export class Home {
     this.on = true;
     this.flying = ship;
     this.unveil(won);
-    const lit = WAY.filter(l => won.done(l.id)).length;
-    this.gems.forEach((g, i) => (i % WORLDS < lit ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
+    const n = lit(won);
+    this.gems.forEach((g, i) => (i % WORLDS < n ? g.tint.setRGB(2.4, 1.6, 0.6) : g.tint.setRGB(0.16, 0.1, 0.28)));
     for (const g of this.gongs) this.hang(g);
     this.away = true;
     this.spent = null;
@@ -444,18 +467,40 @@ export class Home {
     this.stray.wake(won.crack, won.done('foxwood'));
     this.line(skins, won);
   }
+  /** The ring that the last win opened, if it has not been seen to open yet. */
+  due(won: Progress) {
+    const n = lit(won),
+      id = WAY[n]?.id;
+    return this.knew !== null && n > this.knew && id ? this.doors.find(d => d.id === id) ?? null : null;
+  }
   /** The rings, open or shut as this save has them. */
   private unveil(won: Progress) {
+    const due = this.on ? this.due(won) : null;
     this.light(false);
     this.root.visible = true;
     for (const d of this.doors) {
       // a world opens once it can be played and every one before it is won
       const at = WAY.findIndex(l => l.id === d.id);
       d.open = d.sheet.open = at >= 0 && WAY.slice(0, at).every(l => won.done(l.id));
+      // one that the last win opened is seen to open: it is the only word you get of it
+      if (d === due) {
+        d.sheet.open = false;
+        this.seals.release(d.seal, 1.4);
+      } else this.seals.set(d.seal, d.open);
       d.side = 0;
       d.knock = 9;
     }
+    this.knew = lit(won);
     this.portals.open();
+    this.glimmer();
+  }
+  /** The runes and the mark on every ring, lit as far as it is open. */
+  private glimmer() {
+    const t = TIME.value;
+    for (const { seal, lights, light } of this.doors) {
+      const k = 0.02 + seal.k * (2.6 + 0.6 * Math.sin(t * 2.1 + seal.spot.position.x));
+      for (const p of lights) p.tint.setRGB(light[0] * k, light[1] * k, light[2] * k);
+    }
   }
   /** Behind the start menu, a save that has won its home sees it. One that has not is shown none of what is still to come. */
   show(won: Progress) {
@@ -468,6 +513,7 @@ export class Home {
       }
       return this.unveil(won);
     }
+    this.knew = lit(won);
     this.root.visible = false;
     this.light(true);
   }
@@ -583,7 +629,7 @@ export class Home {
     this.calm = 1.2;
     return met.ship;
   }
-  /** Checks the portals against a move: its level as you pass through an open one. A shut one is as solid as it looks:
+  /** Checks the portals against a move: its level as you pass through an open one. A shut one, and one still to burst open, is as solid as it looks:
       it reports how far in you are, for the game to push you out. */
   cross(p: THREE.Vector3, out: THREE.Vector3): { enter: LevelId } | { deep: number; first: boolean; at: Door['id'] } | null {
     if (this.stray.crack.through(p)) return { enter: 'foxwood' };
@@ -595,7 +641,7 @@ export class Home {
         was = d.side;
       d.side = lined ? side || 0.01 : 0;
       if (!lined) continue;
-      if (d.open) {
+      if (d.sheet.open) {
         if (was && Math.sign(was) !== Math.sign(side)) return { enter: d.id as LevelId };
       } else if (Math.abs(side) < 2 || (was && Math.sign(was) !== Math.sign(side))) {
         const k = Math.sign(was || side);
@@ -661,9 +707,7 @@ export class Home {
     if (this.aimed) return { ship: this.aimed.ship, won: this.aimed.won, own: this.aimed.ship === this.flying };
     ask(this.hearth, 0, 60, { forge: true });
     ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
-    if (this.stray.mood === 'held') ask(this.stray.rift.group.position, 0, 110, { rift: true });
-    if (this.stray.crack.open) ask(this.stray.crack.group.position, 0, 90, { crack: true });
-    for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.open });
+    for (const d of this.doors) ask(d.at, 0, 90, { door: d.id, open: d.sheet.open });
     return best;
   }
   /** The Dragon's light goes into a ring, and runs out over the sheet in it. */
@@ -713,7 +757,7 @@ export class Home {
     g.pos.copy(g.from);
   }
   update(dt: number, ship: THREE.Vector3) {
-    if (this.seen) return this.portals.update(dt, ship);
+    if (this.seen) return this.rings(dt, ship);
     if (!this.on) return;
     const t = TIME.value;
     for (const g of this.gongs) {
@@ -764,6 +808,17 @@ export class Home {
     this.primer.update(dt, ship);
     this.stray.update(dt, ship, true);
     for (const d of this.doors) d.knock += dt;
+    this.rings(dt, ship);
+  }
+  private rings(dt: number, ship: THREE.Vector3) {
+    this.seals.update(dt);
+    for (const d of this.doors) {
+      if (!d.open || d.sheet.open) continue;
+      // about to burst: light flickers through between the plates, ever harder
+      if (Math.random() < this.seals.strain(d.seal) * dt * 14) this.portals.strike(d.sheet, _lit.set(d.x, d.y, d.z), 0.5 + this.seals.strain(d.seal));
+      d.sheet.open = d.seal.open;
+    }
+    this.glimmer();
     this.portals.update(dt, ship);
   }
 }

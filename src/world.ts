@@ -1282,11 +1282,15 @@ export class WorldBuilder {
     }
     this.setEclipse(0);
   }
-  /** Adds the desert's reflections, the first time it is needed. */
+  /** Adds the desert's reflections, the first time it is needed: in the storm, and after it. */
   desertLight(renderer: THREE.WebGLRenderer) {
-    this.skyMat.uniforms.uSand.value = 1;
-    this.reflect(renderer);
-    this.skyMat.uniforms.uSand.value = 0;
+    const u = this.skyMat.uniforms;
+    u.uSand.value = 1;
+    for (const k of [0, 1]) {
+      u.uFair.value = k;
+      this.reflect(renderer);
+    }
+    u.uSand.value = u.uFair.value = 0;
   }
   /** Keeps a map of the light the dome sheds as it is now. */
   private reflect(renderer: THREE.WebGLRenderer) {
@@ -1305,35 +1309,41 @@ export class WorldBuilder {
   /** The desert's light and sky, or Skyhenge's again. */
   desert(on: boolean) {
     this.skyMat.uniforms.uSand.value = +on;
+    this.fair = this.under = 0;
     if (!on) return this.setEclipse(0);
-    const m = PALETTE.desert;
     ECL.value = 0;
-    this.fog.color.r = -1;
-    this.haze = m.fog;
-    this.sun.color.set(m.sun);
-    this.sun.intensity = m.sunPower;
-    this.hemi.color.set(m.sky);
-    this.hemi.groundColor.set(m.ground);
-    this.hemi.intensity = m.bounce;
-    this.rim.color.set(m.rim);
-    this.rim.intensity = m.rimPower;
-    PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.6, 0.42, 0.24)).multiplyScalar(this.sun.intensity * 0.6); // sunlight, as sand sends it back
-    PATINA.uPatRune.value.setRGB(...m.rune);
-    this.scene.environment = this.env[2];
-    this.scene.environmentIntensity = m.reflect;
+    this.air();
   }
-  /** Under the desert, 0 to 1: the sun goes, and what light there is comes cold from the rock. */
-  cavern(k: number) {
-    const m = PALETTE.desert,
-      f = this.fog;
-    if (f.color.r === -1 - k) return;
-    f.color.r = -1 - k;
-    this.haze = lerp(m.fog, 0.0034, k);
-    this.sun.intensity = m.sunPower * (1 - 0.86 * k);
-    this.hemi.color.set(m.sky).lerp(_c1.set(0x8fc4e8), k);
-    this.hemi.groundColor.set(m.ground).lerp(_c1.set(0x6a4c86), k);
-    this.hemi.intensity = lerp(m.bounce, 1.15, k);
-    this.scene.environmentIntensity = m.reflect * (1 - 0.45 * k);
+  /** How far the storm over the desert has blown away for good, 0 to 1, and how far under the desert the lens is: down there the sun goes,
+      and what light there is comes cold from the rock. */
+  fair = 0;
+  private under = 0;
+  cavern(k: number, fair = 0) {
+    if (this.under === k && this.fair === fair) return;
+    this.under = k;
+    this.fair = fair;
+    this.air();
+  }
+  private air() {
+    const a = PALETTE.desert,
+      b = PALETTE.freed,
+      { under: k, fair: e } = this,
+      mix = (light: THREE.Color, q: 'sun' | 'sky' | 'ground' | 'rim') => light.lerpColors(_c1.set(a[q]), _c2.set(b[q]), e),
+      n = (q: 'fog' | 'sunPower' | 'bounce' | 'rimPower' | 'reflect') => lerp(a[q], b[q], e);
+    this.skyMat.uniforms.uFair.value = e;
+    this.fog.color.r = -1 - k;
+    this.haze = lerp(n('fog'), 0.0034, k);
+    mix(this.sun.color, 'sun');
+    this.sun.intensity = n('sunPower') * (1 - 0.86 * k);
+    mix(this.hemi.color, 'sky').lerp(_c1.set(0x8fc4e8), k);
+    mix(this.hemi.groundColor, 'ground').lerp(_c1.set(0x6a4c86), k);
+    this.hemi.intensity = lerp(n('bounce'), 1.15, k);
+    mix(this.rim.color, 'rim');
+    this.rim.intensity = n('rimPower');
+    PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.6, 0.42, 0.24)).multiplyScalar(n('sunPower') * 0.6); // sunlight, as sand sends it back
+    PATINA.uPatRune.value.setRGB(...a.rune);
+    this.scene.environment = this.env[e > 0.5 ? 3 : 2];
+    this.scene.environmentIntensity = n('reflect') * (1 - 0.45 * k);
   }
   /** One dial for the whole mood: dome, fog, sun, sky bounce, rim, reflections and rune colour all come from PALETTE. */
   setEclipse(e: number) {
@@ -1367,7 +1377,10 @@ export class WorldBuilder {
     const k = smooth(CFG.seaY + 9, CFG.seaY - 9, y);
     DEEP.value = this.fog.color.g = k;
     const sand = this.fog.color.r < 0;
-    if (sand) this.fog.color.b = TIME.value % 3600;
+    if (sand) {
+      this.fog.color.b = TIME.value % 3600;
+      this.fog.color.g = -this.fair;
+    }
     this.fog.density = lerp(this.haze, 0.0042, k) * (sand ? 0.88 + 0.34 * GUST.value : 1);
     HEAT.value = heatAt(y);
   }

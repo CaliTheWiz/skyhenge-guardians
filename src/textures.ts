@@ -213,6 +213,13 @@ export const GL_SKY = /* glsl */ `
     vec3 c = mix(mix(${rgb(PALETTE.desert.horizonFar)}, ${rgb(PALETTE.desert.horizonSun)}, s), mix(${rgb(PALETTE.desert.midFar)}, ${rgb(PALETTE.desert.midSun)}, s), smoothstep(0., .34, h));
     return mix(c, ${rgb(PALETTE.desert.zenith)}, smoothstep(.2, .85, h)) + vec3(1., .62, .26) * (pow(a, 5.) * .16 + pow(a, 30.) * .24);
   }
+  // and when the storm is gone
+  vec3 freeBase(vec3 d){
+    float h = max(d.y, 0.0), s = dot(normalize(d.xz + 1e-5), normalize(SUN_DIR.xz)) * .5 + .5, a = max(dot(d, SUN_DIR), 0.);
+    s *= s;
+    vec3 c = mix(mix(${rgb(PALETTE.freed.horizonFar)}, ${rgb(PALETTE.freed.horizonSun)}, s), mix(${rgb(PALETTE.freed.midFar)}, ${rgb(PALETTE.freed.midSun)}, s), smoothstep(0., .24, h));
+    return mix(c, ${rgb(PALETTE.freed.zenith)}, smoothstep(.14, .8, h)) + vec3(1., .66, .32) * (pow(a, 8.) * .07 + pow(a, 60.) * .16);
+  }
   float sandHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float sandNoise(vec2 p){
     vec2 i = floor(p), f = fract(p);
@@ -298,7 +305,9 @@ Object.assign(THREE.ShaderChunk, {
       vec3 at = vFogRay + cameraPosition;
       vec2 drift = at.xz - vec2(.75, .66) * fogColor.b * 34.;
       float billow = sandNoise(drift * .0085 + at.y * .011) * .6 + sandNoise(drift * .027 - at.y * .02 + 7.) * .4, open = clamp(2. + fogColor.r, 0., 1.);
-      billow = mix(.5, billow, open);
+      float fair = clamp(-fogColor.g, 0., 1.); // the storm is over: less than nothing under the clouds, which are not there
+      fogTone = mix(fogTone, freeBase(fogDir), fair * open);
+      billow = mix(.5, billow, open * (1. - .8 * fair));
       fogFactor = 1. - exp(-fogDensity * fogDensity * fogD * fogD * (.35 + 1.5 * billow * billow * 1.6));
       fogTone *= 1. + (billow - .5) * .5 * exp(-fogD * .003) * open;
     }
@@ -314,7 +323,7 @@ export const skyMaterial = () =>
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 } },
+    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 } },
     vertexShader: `
       varying vec3 vD;
       void main(){
@@ -327,7 +336,7 @@ export const skyMaterial = () =>
       ${GL_SKY}
       ${GL_DEEP}
       ${GL_NOISE}
-      uniform float uTime, uSun, uEcl, uDeep, uHot, uSand;
+      uniform float uTime, uSun, uEcl, uDeep, uHot, uSand, uFair;
       varying vec3 vD;
       float vn3(vec3 p){ float i = floor(p.z), f = p.z - i; f = f*f*(3.-2.*f); return mix(vn(p.xy + i * 37.17), vn(p.xy + (i + 1.) * 37.17), f); }
       /** The desert's sky: a bank of sand that stands all round, dunes in front of it, and torn clouds of more sand racing over. */
@@ -373,6 +382,29 @@ export const skyMaterial = () =>
         }
         return c;
       }
+      /** The same sky once the storm has gone: high thin cloud, a few white heads low down, and the same furthest dunes. */
+      vec3 fair(vec3 d, float a){
+        vec3 c = freeBase(d);
+        float t = uTime, h = d.y;
+        vec3 round = normalize(vec3(d.x, 0., d.z) + 1e-5);
+        if (h > .02) {
+          vec2 p = d.xz / (h + .2), q = vec2(dot(p, vec2(.75, .66)), dot(p, vec2(.66, -.75)));
+          float n = fbm(vec2(q.x * .8 - t * .008, q.y * 2.6 + vn(q * .9) * 1.3)), comb = vn(vec2(q.x * 2.2, q.y * 15. + n * 4.));
+          c = mix(c, vec3(.94, .92, .88) + vec3(.2, .1, .02) * pow(a, 4.), smoothstep(.46, .82, n + comb * .1) * smoothstep(.03, .3, h) * .62);
+        }
+        if (h > -.02 && h < .34) {
+          vec3 q = vec3(round.x * 4.6, round.z * 4.6, h * 11.) + vec3(t * .006, 0., 0.);
+          float n = vn3(q) * .55 + vn3(q * 2.2 + 3.) * .29 + vn3(q * 4.8 + 9.) * .16, up = vn3(q + vec3(0., 0., .6)) * .55 + vn3(q * 2.2 + 3. + vec3(0., 0., .8)) * .29;
+          float k = smoothstep(.50, .64, n - abs(h - .10) * 1.5) * smoothstep(.02, .08, h);
+          c = mix(c, mix(vec3(.62, .60, .66), vec3(1.16, 1.02, .88), clamp((n - up) * 1.7 + .3 + .4 * a, 0., 1.)), k * .8);
+        }
+        for (int i = 0; i < 3; i++) {
+          float f = float(i), ridge = (.105 - f * .03) * (.35 + 1.1 * vn3(round * (2.3 + f * 1.5) + f * 11.)) + .012 * vn3(round * 17. + f * 5.);
+          vec3 tone = mix(freeBase(normalize(vec3(d.x, .02, d.z))), vec3(.80, .56, .36), .16 + f * .16);
+          c = mix(c, tone, smoothstep(ridge + .003, ridge - .003, h) * .95);
+        }
+        return c;
+      }
       void main(){
         vec3 d = normalize(vD);
         vec3 c = skyBase(d, uSand > .5 ? -1. : uEcl);
@@ -385,7 +417,10 @@ export const skyMaterial = () =>
           lit = mix(lit, mix(vec3(.07,.05,.17), vec3(.46,.11,.26), pow(a, 3.)), uEcl);
           c = mix(c, lit, cl * .62);
         }
-        if (uSand > .5) c = storm(d, a);
+        if (uSand > .5) {
+          if (uFair < 1.) c = storm(d, a);
+          if (uFair > 0.) c = mix(c, fair(d, a), smoothstep(-.35, .35, uFair * 1.7 - .85 + d.y * .5)); // it opens overhead first
+        }
         // sun disc: its own little shader with limb shading, drifting granulation, haze bars and a turning corona
         vec3 sx = normalize(cross(vec3(0.,1.,0.), SUN_DIR)), sy = cross(SUN_DIR, sx);
         vec2 q = vec2(dot(d, sx), dot(d, sy)) / .086;
@@ -399,7 +434,7 @@ export const skyMaterial = () =>
           body = mix(body, vec3(.92,.42,.25), bars*.8);
           float rays = .55 + .45*vn(vec2(sa*5. + uTime*.07, 3.)) * vn(vec2(sa*11. - uTime*.05, 9.));
           vec3 cor = vec3(.80,.36,.12) * exp(-max(sr-1., 0.)*1.9) * rays * .62 + vec3(1.2,.62,.22) * exp(-abs(sr-1.)*22.) * .5;
-          if (uSand > .5) { body = mix(c, vec3(1.9, 1.38, .82), .55 + .3 * limb); cor *= .5; } // all that the storm lets through
+          if (uSand > .5) { body = mix(mix(c, vec3(1.9, 1.38, .82), .55 + .3 * limb), vec3(2.1, 1.75, 1.2), uFair); cor *= .5; } // all that the storm lets through
           c += uSun * mix(cor * (1.-uEcl), vec3(0.), disc);
           c = mix(c, body, disc * uSun);
           // the moon slides across; at totality only the streaming corona and one bead of light remain

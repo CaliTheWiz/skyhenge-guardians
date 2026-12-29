@@ -52,8 +52,6 @@ export interface ChassisConfig {
   /** How it answers the stick: a jet, a heavy hovercraft, a glider, a ring that circles its target, free in every direction,
       by going where the stick is rather than the way it points, or by falling whichever way it is pushed. */
   readonly trait: 'stoop' | 'planted' | 'glide' | 'flywheel' | 'hover' | 'station' | 'fall';
-  /** One line shown as a run starts in it, for thumbs and for keys. */
-  readonly tip: readonly [thumbs: string, keys: string];
   /** Colour of the light in the ship itself and in its shots. */
   readonly glow: RGB;
   /** The two colours of the hull each skin shows most, seen from behind: what it leaves in the air is drawn in them, the first
@@ -591,10 +589,10 @@ export interface Gong {
   hit: number;
 }
 /** What can be shot in the desert: a raider, one of a swarm, the pink stones on teeth of the cavern's roof,
-    and a crystal and what guards it. */
+    a crystal and what guards it, and what keeps an old well shut. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss';
+  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss' | 'well';
   readonly pos: THREE.Vector3;
   /** Which way it is going, so that shots can be led. */
   readonly vel: THREE.Vector3;

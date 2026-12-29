@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { TAU, lerp, seeded } from './config';
 import { GUST, TIME } from './textures';
 import { GeoBatch, M } from './world';
+import type { Random } from './types';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const GREEN = [0x4f7038, 0x5c7d40, 0x43622f, 0x6b8a4c].map(c => new THREE.Color(c));
@@ -137,6 +138,79 @@ export function brush(seed: number, fine = true) {
   }
   return b.build();
 }
+/** A date palm: its trunk, and its fronds with the grass round its foot, drawn with chance `q`. The fronds grow from `PALM`. */
+export const PALM = V(1.9, 12, 0.4);
+export function datePalm(q: Random): [wood: THREE.BufferGeometry, leaf: THREE.BufferGeometry] {
+  const wood = new GeoBatch(seeded(3)),
+    leaf = new GeoBatch(seeded(4)),
+    c = new THREE.Color(),
+    top = PALM,
+    bark = [new THREE.Color(0x8a6340), new THREE.Color(0x5b3d24)],
+    n = 7,
+    ring = (y: number, wide: number) => Array.from({ length: n }, (_, j) => V(top.x * (y / 12) ** 2 + Math.cos((j / n) * TAU) * wide, y, top.z * (y / 12) ** 2 + Math.sin((j / n) * TAU) * wide));
+  wood.crisp = 40;
+  // a trunk of cut leaf bases, each ring flaring out over the one below it
+  for (let i = 0; i < 13; i++) {
+    const y = -0.6 + i,
+      wide = 0.62 - i * 0.022 + (i ? 0 : 0.2),
+      [a, b] = [ring(y, wide * 0.8), ring(y + 1.04, wide * 1.12)];
+    for (let j = 0; j < n; j++) {
+      const k = (j + 1) % n;
+      wood.tri(a[j], b[j], a[k], bark[(i + j) % 2]);
+      wood.tri(a[k], b[j], b[k], bark[(i + j) % 2]);
+      wood.tri(b[j], V(top.x * ((y + 1) / 12) ** 2, y + 1, top.z * ((y + 1) / 12) ** 2), b[k], bark[1]);
+    }
+  }
+  for (let i = 0; i < 9; i++) wood.add(new THREE.IcosahedronGeometry(0.3, 0), M(top.x + Math.cos(i * 2.4) * 0.85, top.y - 0.9 - (i % 3) * 0.4, top.z + Math.sin(i * 2.4) * 0.85), 0xa8641e, { jitter: 0.2 });
+  /** A frond: a rib that arches over, with narrow leaflets down both sides of it that hang as it droops. */
+  const frond = (a: number, long: number, up: number, drop: number, dry: boolean) => {
+    const dir = V(Math.cos(a), 0, Math.sin(a)),
+      side = V(-Math.sin(a), 0, Math.cos(a)),
+      at = (u: number) => top.clone().addScaledVector(dir, long * (u - 0.14 * drop * u ** 3)).add(V(0, up * Math.sin(u * 2.1) - drop * 3.9 * u ** 2.6, 0)),
+      many = dry ? 5 : 11,
+      hue = dry ? 0.1 : 0.23 + q() * 0.06;
+    for (let j = 0; j < many; j++) {
+      const u = 0.12 + (j / many) * 0.86,
+        p = at(u),
+        to = at(Math.min(1, u + 0.075)),
+        out = long * 0.36 * Math.sin(Math.PI * Math.min(1, 0.16 + u * 0.8)) ** 0.8;
+      c.setHSL(0.09, 0.45, 0.24);
+      leaf.tri(at(j ? 0.12 + ((j - 1) / many) * 0.86 : 0), p, p.clone().addScaledVector(side, 0.1), c);
+      for (const k of [-1, 1]) {
+        const tip = p
+          .clone()
+          .addScaledVector(side, k * out)
+          .addScaledVector(dir, out * 0.62)
+          .add(V(0, -out * (0.3 + 0.35 * u + q() * 0.16), 0));
+        c.setHSL(hue + q() * 0.03, dry ? 0.4 : 0.56, (dry ? 0.3 : 0.2) + q() * 0.12 + u * 0.05);
+        leaf.tri(p, to, tip, c);
+      }
+    }
+  };
+  for (let i = 0; i < 14; i++) frond(i * 2.4 + q() * 0.3, 5.6 + q() * 1.7, 3.3 - i * 0.16 + q() * 0.5, 0.45 + i * 0.05, false);
+  for (let i = 0; i < 6; i++) frond(i * 1.05 + q() * 0.5, 3.3 + q(), -0.6, 1.1, true);
+  // grass, each blade bowed over at the top
+  for (let j = 0; j < 44; j++) {
+    const a = q() * TAU,
+      d = 0.8 + q() ** 0.7 * 4.6,
+      h = 0.8 + q() * 1.7,
+      lean = V(q() - 0.5, 0, q() - 0.5).multiplyScalar(1.5),
+      foot = V(Math.cos(a) * d, -0.3, Math.sin(a) * d),
+      wide = V(Math.cos(a * 7), 0, Math.sin(a * 7)).multiplyScalar(0.11),
+      mid = foot.clone().addScaledVector(lean, 0.35).add(V(0, h * 0.62, 0)),
+      end = foot.clone().add(lean).add(V(0, h, 0));
+    c.setHSL(0.19 + q() * 0.09, 0.5, 0.2 + q() * 0.16);
+    leaf.tri(foot.clone().sub(wide), foot.clone().add(wide), mid.clone().add(wide), c);
+    leaf.tri(foot.clone().sub(wide), mid.clone().add(wide), mid.clone().sub(wide), c);
+    leaf.tri(mid.clone().sub(wide), mid.clone().add(wide), end, c);
+  }
+  return [wood.build(), leaf.build()];
+}
+/** The materials for the two. */
+export const palmMaterials = () => [
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+  new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, emissive: 0x18300a, emissiveIntensity: 0.6 }),
+];
 /** What it is all drawn with. `give` is how far the wind bends it. */
 export function leafMaterial(give: number) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, envMapIntensity: 0.6 });

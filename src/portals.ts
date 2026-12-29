@@ -8,6 +8,7 @@
      - Rings of light start in the middle and run out to the stone, bending the view as they pass. The last portal's run inward.
      - From far away it is a soft blur of colour. It clears as you come close, from the middle out.
      - Things from the other side blow out of an open one, and motes near any ring are drawn round it, faster the closer in they get.
+     - A sealed one shows none of this: plates of black glass, and dark splinters going round it. See seals.ts for what is on the ring.
    All the rings are one draw, and so are all the motes. */
 import * as THREE from 'three';
 import { clamp, damp, rand } from './config';
@@ -117,6 +118,16 @@ const sheetMaterial = (page: THREE.Texture) =>
         float g = .38 * exp2(by);
         return textureGrad(uPage, vec3(uv, vD.x), dFdx(vP) * g, dFdy(vP) * g);
       }
+      // sealed: plates of the void's black glass from stone to stone, and nothing of the world behind them
+      vec3 lid(float t, float r, float hit){
+        vec3 g = shards(vP * 2.7 + vD.x * 5.);
+        float tone = h21(g.xy + 7.), seam = exp(-g.z * 30.), beat = .5 + .5 * sin(t * .8 + tone * 7. - r * 3.);
+        // every plate leans its own way, and only its edge toward you takes a little of the sky
+        float turn = 1. - abs(dot(normalize(vE), normalize(vec3((vec2(tone, h21(g.xy + 3.)) - .5) * 1.5, 1.))));
+        vec3 c = vec3(.010, .007, .018) * (.5 + tone) + vec3(.050, .034, .10) * turn * turn;
+        c += vec3(.30, .05, .60) * seam * (.05 + .13 * beat);
+        return c + vec3(.9, .3, 1.7) * (seam + .05) * min(hit * 1.5, 1.4);
+      }
       void main(){
         int k = int(vD.x + .5);
         float open = vD.y, near = vD.w, r = length(vP), t = uTime + vD.x * 3.7;
@@ -142,6 +153,13 @@ const sheetMaterial = (page: THREE.Texture) =>
         slope += from / max(hd, 1e-3) * hw.y * 1.6;
         float high = w.x + hw.x * 1.6;
 
+        // sealed, there is no far side to be seen. As it opens the plates go one after another
+        if (open < .004) {
+          gl_FragColor = vec4(lid(t, r, hk), 1.);
+          return;
+        }
+        float gone = .04 + .8 * h21(shards(vP * 2.7 + vD.x * 5.).xy + 7.);
+
         // the far side: whole in the middle, squeezed together at the rim
         if (k == 7) slope *= .5;
         float s = r * (.60 + .33 * pow(min(r, 1.), 9.));
@@ -159,7 +177,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         at.x *= face;
         look.x *= face;
         look.y *= .7; // the lens rides above the ship, and would look down on every one of them
-        float soft = mix(2.5, .2, smoothstep(0., .9, near)) + 2.4 * r * r * (1. - .55 * near) + (1. - open) * .9 + abs(high) * .7;
+        float soft = mix(2.5, .2, smoothstep(0., .9, near)) + 2.4 * r * r * (1. - .55 * near) + abs(high) * .7;
         // how near things are over there says how far they shift. Looked up twice, since the shift moves what is looked up
         vec2 uv = at * .5 + .5;
         float a = far(uv, 3.).a;
@@ -189,29 +207,21 @@ const sheetMaterial = (page: THREE.Texture) =>
         // the rim
         float e = smoothstep(.70, 1., r), b = band(k, vP, r, t);
         c = mix(c, rim * (.35 + .8 * b), e * e * (.5 + .3 * b));
-        c += lip * (e * e * b * .28 + smoothstep(.965, 1., r) * .5) * (.4 + .6 * open);
+        c += lip * (e * e * b * .28 + smoothstep(.95, 1., r) * .9);
 
-        // shut: dusk on the other side, and a closed ring of runes, slowly turning
-        if (open < 1.) {
-          float grey = dot(c, vec3(.3, .55, .15));
-          vec3 dim = mix(vec3(grey), c, .88) * .74;
-          vec2 q = spin(t * .05) * vP, z = spin(-t * .035) * vP;
-          float lines = smoothstep(.011, .004, abs(r - .925)) + smoothstep(.009, .003, abs(r - .815));
-          float turnA = atan(q.y, q.x) * 24. / 6.28318, cell = floor(turnA), x = (fract(turnA) - .5) * 1.4, y = (r - .87) * 16.;
-          float h = h21(vec2(cell, vD.x + 2.)), on = step(abs(y), .62) * step(abs(x), .42);
-          lines += on * max(smoothstep(.12, .05, abs(x - (h > .5 ? .26 : -.26))), max(smoothstep(.13, .05, abs(y - (h - .5) - x * (h > .3 ? 1.1 : -1.))), step(.6, h) * smoothstep(.13, .05, abs(y + .45))));
-          float turnB = atan(z.y, z.x) * 6. / 6.28318, sp = r * abs(sin((fract(turnB) - .5) * 3.14159 / 3.));
-          // the bars of it only show for a moment, when something runs into them
-          lines += (smoothstep(.009, .003, abs(sp - .015)) * step(.36, r) * step(r, .815) + smoothstep(.01, .003, abs(r - .36))) * min(hk * 1.6, 1.);
-          vec3 gold = mix(vec3(1.5, .95, .36), lip, .35) * (.55 + .45 * near + 2.2 * hk + .18 * sin(t * 1.4));
-          dim = dim * (1. - .45 * min(lines, 1.)) + gold * min(lines, 1.) * .85;
-          c = mix(dim, c, open);
+        // open: light turns in it like water going round a drain, and it burns along the stone
+        if (k < 7) {
+          float ang = atan(vP.y, vP.x), arm = vn(vec2(sin(ang * 3. + r * 7. - t * 1.5) * 1.6 + 4., r * 5. - t * .9));
+          c += lip * smoothstep(.52, .95, arm) * smoothstep(.35, .95, r) * .24;
+          c += lip * (pow(smoothstep(.74, 1., r), 3.) * (.35 + .6 * b) + smoothstep(.93, .985, r) * 1.2) * (.9 + .1 * sin(t * 2.3));
+          c += lip * max(high, 0.) * smoothstep(.1, .5, r) * .1;
         }
 
         // when its view is first ready it spreads out from the middle, behind one great ring
         float edge = vD.z * 1.25, in_ = smoothstep(edge, edge - .16, wob), front = exp(-pow((wob - edge + .06) * 13., 2.)) * step(vD.z, .999);
         vec3 sleep = rim * (.10 + .22 * vn(spin(t * .3 + r * 3.) * vP * 3.) + .5 * e * b);
         c = mix(sleep, c, in_) + lip * front;
+        if (open < .999) c = mix(lid(t, r, hk) + lip * smoothstep(.12, .0, abs(open - gone)) * step(.004, open), c, smoothstep(gone - .02, gone + .02, open));
         gl_FragColor = vec4(clamp(c, 0., 6.), 1.);
       }
     `,
@@ -266,7 +276,7 @@ const moteMaterial = (many: number) =>
         float u = fract(uTime * (pulled ? .13 : .2) * (.75 + .5 * aSeed.x) + aSeed.x * 7.);
         vec3 p = place(u, pulled, k), q = place(min(u + .006, 1.), pulled, k);
         vec4 a = viewMatrix * uAt[ring] * vec4(p, 1.), b = viewMatrix * uAt[ring] * vec4(q, 1.);
-        float show = smoothstep(0., .12, u) * smoothstep(1., .72, u) * uState[ring].z * (pulled ? .35 + .65 * open : open);
+        float show = smoothstep(0., .12, u) * smoothstep(1., .72, u) * uState[ring].z * (pulled ? max(open, .8) : open);
         float big = (pulled ? .15 : MOVE[k].w) * (.6 + .9 * aSeed.y) * length(uAt[ring][0].xyz);
         // some run in streaks along the way they are going, the rest tumble
         bool streak = pulled || k == 0 || k == 1 || k == 3;
@@ -280,7 +290,7 @@ const moteMaterial = (many: number) =>
         vQ = position.xy;
         a.xy += (d * position.x * draw + vec2(-d.y, d.x) * position.y) * fat;
         vec4 tint = TINT[k];
-        vC = pulled ? vec4(LIP[k] * show, 0.) : vec4(tint.rgb * show, tint.a * show);
+        vC = pulled ? mix(vec4(vec3(.020, .012, .035), .95), vec4(LIP[k], 0.), open) * show : vec4(tint.rgb * show, tint.a * show);
         vK = pulled ? 0 : int(MOTE[k]);
         gl_Position = show < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * a;
       }

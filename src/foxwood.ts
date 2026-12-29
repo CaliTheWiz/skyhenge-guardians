@@ -8,7 +8,7 @@ import { STATE } from './state';
 import { PAY } from './upgrades';
 import { Wood } from './wood';
 import { _v3 } from './world';
-import type { Account, Entry, Land } from './lands';
+import type { Account, Blow, Entry, Land } from './lands';
 import type { GameManager } from './main';
 import type { FoxMove } from './ninetail';
 import type { Ribbons } from './salvo';
@@ -25,7 +25,7 @@ export class Foxwood implements Land {
     this.wood = game.world.wood = new Wood(game.world);
     this.fox = new Ninetail(game.scene, this.wood, game.fx, game.audio, game.drones);
     game.ahead(game.scene);
-    this.fox.onMove = (m, first) => this.moves(m, first);
+    this.fox.onMove = m => this.moves(m);
     this.fox.onOpen = why => this.opens(why);
     this.fox.onTouch = (dmg, nx, ny, nz) => this.touches(dmg, nx, ny, nz);
   }
@@ -92,7 +92,7 @@ export class Foxwood implements Land {
   trails(r: Ribbons) {
     this.fox.trails(r);
   }
-  struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return') {
+  struck(c: Target, dmg: number, by: Blow) {
     if (c.kind !== 'fox') return false;
     if (by === 'return') {
       this.game.earn(300);
@@ -124,8 +124,8 @@ export class Foxwood implements Land {
       game.addFlow(1, `${fox.left * 3} TAILS LEFT`);
     } else if (got === 'dead') this.caught();
   }
-  /** What the fox does, as you hear it, and a word about each new thing the first time. */
-  private moves(m: FoxMove, first: boolean) {
+  /** What the fox does, as you hear it. */
+  private moves(m: FoxMove) {
     const { game } = this,
       { x, z } = this.fox.pos;
     if (m === 'bow') {
@@ -136,15 +136,6 @@ export class Foxwood implements Land {
     else if (m === 'pounce') game.audio.leap(x, z);
     else if (m === 'storm') game.audio.swirl();
     else if (m === 'three') game.audio.riven(x, z, 1.2);
-    if (!first) return;
-    const say: Partial<Record<FoxMove, string>> = {
-      crouch: 'It is about to leap. *Slip past it, close*, and it falls',
-      fan: `Here come its tails. *${game.skiff.st.trickName}* sends them back`,
-      storm: '*Get clear* of the storm. It falls when the storm is over',
-      three: 'Only one is real. *Shoot the one that leaves light behind it*',
-      lap: 'It runs. *After it*',
-    };
-    if (say[m]) game.hud.toast(say[m]);
   }
   private opens(why: 'leap' | 'storm' | 'back' | 'found' | 'lap') {
     const { game } = this;

@@ -538,7 +538,10 @@ export default async ({ browser, url }) => {
         const s = game.sand,
           g = s.gorge,
           k = game.skiff,
-          h = g.hulk;
+          h = g.hulk,
+          { toast } = game.hud,
+          said = [];
+        game.hud.toast = (text, ms) => (said.push(text), toast(text, ms));
         s.sting.roam = () => {};
         const before = [s.raiders.many, s.secrets.gilt];
         // the mirror on the old ship's tail flashes at whoever comes toward it, and at nobody else
@@ -585,14 +588,16 @@ export default async ({ browser, url }) => {
         const kept = s.secrets.gilt && k.golden && s.raiders.many === 4;
         go(220);
         const sign = s.sign();
+        game.hud.toast = toast;
         game.toTitle();
         game.goSand();
-        return { before, glints, heard, woken, gilt, kept, sign, after: [s.raiders.many, s.secrets.gilt, k.golden] };
+        return { said: said.filter(t => /woke|five|gold\b(?! ring)/i.test(t)), before, glints, heard, woken, gilt, kept, sign, after: [s.raiders.many, s.secrets.gilt, k.golden] };
       });
       check(hid.before[0] === 3 && !hid.before[1] && hid.woken, `flying low over the camp wakes the one who sleeps there ${JSON.stringify(hid)}`);
       check(hid.glints[0] >= 2 && hid.glints[0] <= 4 && !hid.glints[1], `the old ship's mirror flashes now and then as you fly toward it, and never as you leave (${hid.glints})`);
       check(hid.heard, 'a shot with no bolt near the camp wakes him as well');
       check(hid.gilt, 'flying through the old hull turns the trail to gold');
+      check(!hid.said.length, 'neither brings up a message ' + JSON.stringify(hid.said));
       check(hid.kept && / of 5$/.test(hid.sign), `both last from race to race ${hid.sign}`);
       check(hid.after[0] === 3 && !hid.after[1] && !hid.after[2], 'and are to be found again by whoever comes in anew');
 

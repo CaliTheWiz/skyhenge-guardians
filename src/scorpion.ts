@@ -146,7 +146,6 @@ export class Scorpion {
   private chain = 0;
   private waveR = -1;
   private stepT = 0;
-  private told = new Set<string>();
   private swell = 0;
   private pingT = 0;
 
@@ -357,6 +356,18 @@ export class Scorpion {
   private ripens(i: number) {
     return this.mode === 'ring' || this.s >= lerp(this.off, MOUTH.s0 - 40, (SHARDS.length - 1 - i) / (SHARDS.length - 1));
   }
+  /** Its two hands once more, without the crystals, for what is left of it in the sand: the right one first. */
+  husk() {
+    return this.claws.map(c => {
+      const o = c.hand.clone();
+      o.children.at(-1)!.removeFromParent(); // the crystal
+      o.position.set(0, 0, 0);
+      o.quaternion.identity();
+      o.children[2].rotation.set(0, 0, 0);
+      o.visible = true;
+      return o;
+    });
+  }
   /** Parts it can still lose in the fight: both claws, the sting and the heart. */
   get parts() {
     return this.claws.filter(o => o.mark.hp > 0).length + +(this.bulb.mark.hp > 0) + +(this.heart.mark.hp > 0);
@@ -398,7 +409,6 @@ export class Scorpion {
     this.took = this.lean = this.lids01 = this.pace = this.rate = this.volley = this.chain = this.turn = this.swell = this.slip = this.dig = this.lunge = 0;
     for (const q of Object.values(this.give)) q[0] = q[1] = 0;
     this.waveR = -1;
-    this.told.clear();
     this.root.visible = this.plug.visible = false;
     this.trunk.rotation.set(0, 0, 0);
     this.barb.visible = true;
@@ -521,13 +531,10 @@ export class Scorpion {
       claw.hand.visible = false;
       this.wreck(claw.wrist, 30);
       game.hud.call(this.goal === 'claws' ? 'CLAW BROKEN' : 'BOTH CLAWS BROKEN', 'hot');
-      if (this.goal === 'claws') game.hud.toast('It spits poison now. *Dodge its tail*, then break the other claw');
-      else game.hud.toast('*Break the crystal on its stinger* while it is stuck in the ground');
     } else if (c === this.bulb.mark) {
       this.barb.visible = false;
       this.wreck(this.curve.v3, 40);
       game.hud.call('STINGER BROKEN', 'hot');
-      game.hud.toast('*Make it charge into a wall.* Its heart opens when it hits');
     } else return this.fall(game);
     this.go('walk');
     this.restT = 1.6;
@@ -550,7 +557,6 @@ export class Scorpion {
       this.turnTo('wait');
       return;
     }
-    game.hud.toast('It is fleeing into its den. *Follow it down*');
     this.turnTo('flee');
   }
   private fall(game: GameManager) {
@@ -634,7 +640,6 @@ export class Scorpion {
       this.swing(0, dt);
       if (this.t > 0.7 && this.t - dt <= 0.7) {
         this.audio.roar(true);
-        game.hud.toast('The scorpion is running. *Chase it and shoot the crystals on its back*');
       }
       game.rig.hold(0.22 * smooth(0, 0.6, this.t) * smooth(2.4, 1.4, this.t));
       if (this.t > 2.3) this.turnTo('run');
@@ -773,7 +778,6 @@ export class Scorpion {
     this.turnTo('fight');
     this.go('walk');
     this.restT = 0.5;
-    game.hud.toast('*Dodge its claws and tail.* When it gets stuck, shoot the crystals on its claws');
   }
   private shutting = false;
   private shut(dt: number) {
@@ -899,7 +903,6 @@ export class Scorpion {
     this.claws.forEach((c, i) => (c.mark.alive = c.mark.hp > 0 && (caught || (this.move === 'claw' && this.side === i && this.mt > CLAW.hit && this.mt < CLAW.stay))));
     this.bulb.mark.alive = !claws && this.bulb.mark.hp > 0 && (caught || (this.move === 'spray' && this.mt > 0.15 && this.mt < SPRAY.end));
     this.heart.mark.alive = this.goal === 'heart' && this.lids01 > 0.35;
-    if (this.bare && !this.told.has(this.goal)) this.told.add(this.goal);
   }
   /** Turns to you and comes on, until it is time for the next thing. */
   private walking(dt: number, game: GameManager, far: number) {
@@ -1219,10 +1222,11 @@ export class Scorpion {
       _d.copy(_b).sub(tip).normalize();
       const x = _d.z,
         z = -_d.x,
-        w = fan * 46 + rand(-4, 4);
+        off = Math.min(1, Math.abs(fan) * 3), // the middle of the string is aimed true, or it would now and then go by whoever stays put
+        w = fan * 46 + rand(-4, 4) * off;
       _b.x += x * w;
       _b.z += z * w;
-      _b.y += Math.sin(this.shot * 1.9) * 10;
+      _b.y += Math.sin(this.shot * 1.9) * 10 * off;
       const d = this.g.den,
         low = d.floor(_b.x, _b.z) + 9;
       _b.y = clamp(_b.y, low, d.top(_b.x, _b.z) - 16);
@@ -1294,10 +1298,6 @@ export class Scorpion {
     this.shake(game, this.goal === 'heart' ? 15 : 10);
     this.audio.stagger();
     this.go('dazed');
-    if (!this.told.has('wall')) {
-      this.told.add('wall');
-      game.hud.toast(this.goal === 'heart' ? '*Shoot its heart* and dodge the falling rock' : '*Shoot the stinger* and dodge the falling rock');
-    }
   }
   /** Brings the roof down: some of it anywhere, and some of it where you are going. */
   private shake(game: GameManager, n: number) {
