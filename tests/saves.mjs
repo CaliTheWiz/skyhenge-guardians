@@ -1,7 +1,7 @@
 /* A run is kept at every crystal and boss and comes back after the page is closed; three saves stay apart; what was on the
    device before there were three belongs to Save 1. A new save starts with one ship and no skins, wins the rest, and is only
    ever put over another after asking. With mouse and keys, a finger and a controller. */
-import { check, controller, hangar, openGame, run, shot } from './lib.mjs';
+import { check, controller, hangar, openGame, reopen as closeAndOpen, run, shot } from './lib.mjs';
 
 const three = async (browser, url) => {
   const { page, context, errors } = await openGame(browser, url, {
@@ -32,8 +32,7 @@ const three = async (browser, url) => {
         kept: JSON.parse(localStorage.getItem('skyhenge-run') ?? 'null'),
       })),
     reopen = async () => {
-      await page.reload();
-      await page.waitForFunction(() => window.game);
+      await closeAndOpen(page);
       await run(page, 2);
       await page.click('#tap');
     },
@@ -479,8 +478,7 @@ const first = async (browser, url) => {
   const during = await at();
   await page.waitForTimeout(1500);
   check(before === 'suspended' && during === 'running' && (await at()) === 'suspended', `where it is silent but while you set one: ${before}, ${during}, ${await at()}`);
-  await page.reload();
-  await page.waitForFunction(() => window.game);
+  await closeAndOpen(page);
   check(await page.evaluate(() => game.audio.volume.music === 0.7 && game.audio.volume.effects === 0), 'and they are remembered');
   check(!errors.length, 'first time: no errors ' + errors.join(' | '));
   await context.close();

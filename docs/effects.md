@@ -1,0 +1,210 @@
+# Attacks, effects and sounds
+
+## Effects
+
+- **Every craft's attacks and abilities have effects of their own, and so do the enemies'.** Spreading the ships' numbers
+  apart was not enough while they looked and sounded alike. Before that, every enemy fired the same orange ball
+  with the same sound, all five bombs were the same ball in the same hoops, and three Space moves shared a shield or a sound.
+- **Recolouring does not count.** The first attempt gave each one its own colour and little else, and in play they still
+  looked the same. An effect of its own is a different shape, a different motion and a different kind of ending, as well as a
+  different sound. The check is to look at it in black and white: `npm test -- effects` stages every one of them and saves
+  the pictures, already grey, as `shots/effects-*.png`. If two can only be told apart in colour, they are the same effect.
+- Who owns what. Sounds are functions in `src/audio.ts`.
+
+  | Ship | Gun | Bomb in flight | Bomb's end | Space move | Boost starts with |
+  | --- | --- | --- | --- | --- | --- |
+  | Arrow | Long bolts, each with a tail and two strands of light wound round it, `pew` | A small pod that opens (`fan`) into eight winged darts, each drawing a ribbon of light as it corkscrews in | Each splits forward into a cone of splinters (`seeker`) | The hex shell, `roll` | Fire out the back |
+  | Hammer | Tongues of fire out of the barrels and lumps of shot that leave white hot and cool to dull red, `scatter` | A craggy rock split by glowing cracks, tumbling in its own flames | Fire that rolls out and cools to smoke, lumps of lava on long arcs, dust along the ground | A ring of stone plates thrown outward, `bulwark` | A bow wave: two walls of dust and grit peeling away behind |
+  | Shadow | A black line in a violet sheath that shuts at once and leaves two threads fraying apart, `lance` | A small black ball that opens into a black hole: true black, a ring of light, a spinning disc, the picture bending round it (`well`) | Falls in to a point, then two thin jets, one flat ring and slow cinders | A slit in the air at each end and a thread between, `blink` | Light falling in to where it was, `phase` |
+  | Halo | A held beam with pulses running down it and two flames wound round it that close on what it burns, and fire where it lands, `sear` | A boiling ball in two slow orbits, with a corona, loops of fire and shimmering air (`sunHum`) | Draws in, turns white, then straight rays inside one flat ring, leaving embers | The path it flew lit up, flat rings, `rewind` | A great sphere and a ripple |
+  | Spark | Flat barbed darts on crooked sparks, `sting`. More lightning clings to a target with each one that sticks, and the fifth throws it outward, `stingBurst` | No body: a knot of lightning | A forked bolt down from the sky with roots where it lands, then `leap` for each jump | A dashed line down the hop and a pinwheel left by each vane tip, `hop` | Four thin jets, one from each vane tip, then its trail |
+  | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
+  | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
+
+  | Enemy | Attack | Shape | Moves | Sound |
+  | --- | --- | --- | --- | --- |
+  | Sentinel | Charged shot | A ball of light hung in three pieces of a broken wheel | The wheel turns, streaming flame, and one loose strand snakes behind | `charge`, then `plasma` |
+  | Flanker | Three darts | A feather: a long point with four torn blades | Turns slowly on one straight thread | `dart` |
+  | Turret | Beam | A thin line, then a bar with barbs of light turning round it | Breaks up into beads as it dies | `lockOn`, then `railgun` |
+  | Brute | Three-shot spread | A block of dark stone, alight along its edges and cracks | End over end, trailing dirty smoke | `mortar` |
+  | Brute | Slam | Two jagged rings with splinters standing on the first, and broken stone | Spreads level as far as it can hurt you | `slamUp`, then `slam` |
+  | Sky Dragon | Volley | A crescent blade with fire torn off its back | Wheels, each tip drawing a coil behind it | `spit`; its roar is `roar()` |
+  | Sky Dragon | Fire breath | One long stream that billows and winds round itself, with tongues peeling off it | Bends behind the head as it swings after you, and splashes up where it meets rock or lava | `inhale`, then `breath` |
+  | Sky Dragon | Fireballs, and the rain of fire | A ball of lava in a coat of flame with a long tail | Gathers between its jaws, arcs up and falls on a wheel of runes that closes in on scorched ground. A pillar of fire and lumps of lava, then a ring of flames that stands round the pool while it burns | `hurl`, then `splat` |
+  | Sky Dragon | Lunge | Its own head, jaw open, wrapped in fire | Draws back with flame licking between its teeth, then straight at you, a line of light off each wingtip | `shriek`, then `roar()` |
+  | Sky Dragon | Fire swung from side to side | The same stream, let go level and cut loose at the end like a thrown rope | Its head winds up over one shoulder, then the whole neck whips across | `sweep` |
+  | Sky Dragon | Leap from the lava | A hump of lava racing at you, then the dragon through a standing sheet of it | Stops, swells, bursts; then it lies heaving in a collar of black crust | `rush`, `shriek`, then `stuck` |
+  | Sky Dragon | Wave | A ring of lava, dark in front and alight along a torn crest | Stands up round its belly and rolls out, sinking | `surf` |
+  | Void Titan's core | Volley | A ring of thorns round a hole with stars in it, face on | Breathes, and leaves thin rings behind it | `charge(…, true)`, then `toll`; its roar is `roar(true)` |
+  | Void Titan's anchors | Single shot | A crystal caltrop, four spikes | Tumbles, drawing three threads and shedding glitter | `splinter` |
+  | Ninetail | A fan of pieces | A little fox of fire at a dead run, three flames for tails | Gallops, and jaws close where it lands | `kits`, `nip` |
+  | Ninetail | Leap | The fox itself, every tail a flame as long again as it is | Jaws of light bigger than your ship shut as it reaches you, or on nothing | `leap`, `nip` |
+  | Ninetail | Storm | Its tails close over it like a bud, burst, and then fly round it in a ring with its own pieces inside | Rolls after you | `swirl` |
+  | Void Titan | Sweeping beams, falling lances | A tear in the air: void inside, both edges burning, two strands wound round it | Its hands point the beams and call the lances down. A lance breaks the ground where it lands | `beamWarn`, `beamFire` |
+
+  | Hazard | Warning | Hit | Ends as | Sound |
+  | --- | --- | --- | --- | --- |
+  | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |
+
+- Where they live: enemy shots are one pool drawn as seven shapes, `SHOTS` in `src/shots.ts`, with what trails behind each and how each
+  ends. The Dragon's fire is `src/serpentfire.ts`, what it does to the lava is `src/surge.ts`, and the beams are `beamMaterial` and `rayMaterial` in `src/textures.ts`. Bolt shapes are
+  `BOLT_SHAPES` in `src/world.ts`. What a bomb is in flight is `shape` in `src/ordnance.ts`, and how it ends is `burst`.
+  The little sun and the black hole are drawn in `src/heavens.ts`; the ribbons, fire, lava and lightning of the other three
+  in `src/salvo.ts`.
+- **The sun and the black hole were rebuilt first, as a test of style** for the other attacks. Only the look changed: reach,
+  damage and timing are as they were. What was learned on the way:
+  - **You must be able to see the fight behind an attack.** The first rebuild was nearly twice this size with wide glow, and
+    the hanging sun changed 11 to 16% of a phone's screen from 52 m, its burst a third. Now the hanging sun is about 1 to 4%, the
+    hole about 1%, and the bursts stay under 7%. The glow, rays and bending count as much as the ball. Close by, both are drawn smaller so
+    they never fill the view (`SUN_LOOKS` and `HOLE_LOOKS` in `src/heavens.ts`).
+  - **Keep big bright things just under the glow threshold.** The sun was first drawn far brighter, and the glow pass
+    flooded the whole view: up close there was only white, and from 60 m no ball at all. Dimmer, it looks hotter.
+  - A thing that glows needs a darker edge than its own halo, or it melts into this game's bright sky. The sun reddens toward its
+    edge, and the sky dims a little round both.
+  - The bending and the shimmer are a few lines in the grade pass, worked out from where the thing is on screen. They cost
+    nothing when neither is in view, and are hidden when rock is in the way. With reduced motion on, the shimmer is off.
+- **The other three bombs followed in the same style**, under the same rule about seeing the fight behind them. They used to end in
+  glowing spheres as wide as their reach; the Hammer's changed 23% of a phone's screen from 52 m and now changes 3%.
+  - **Light alone vanishes against this game's bright sky.** Ribbons and fire are laid over the picture so that they darken it a
+    little as well as adding to it (`LAID` in `src/salvo.ts`). That is what makes teal and green lines readable at sunset.
+  - Every line on screen is one draw and every tongue of fire is another. A new effect made of lines should go through
+    `Salvo` rather than add a mesh of its own.
+  - A ribbon has a least and a greatest width on screen. Without the first it breaks up far off; without the second one that
+    passes the camera covers everything.
+  - Lightning flares three times in a fifth of a second. With reduced motion on it strikes once and fades.
+- **The guns came last**, drawn with the same ribbons and fire (`BoltPool.trails` in `src/world.ts` for what follows a bolt, `ray` and
+  `beam` in `src/salvo.ts`).
+  - The Shadow's ray and the Halo's beam were solid cylinders bright enough that the glow pass laid a haze over most of the
+    screen on every shot. Now they are lines with a shape: you can see what you are shooting at.
+  - **Judge a gun from behind the ship first.** A line fired away from the camera is seen almost end on, so an effect that is
+    bold from the side can all but vanish in play, and strands wound evenly round it pile up into a smear. The Halo's
+    narrow toward the target for that reason, and the Hammer's flames are thrown far enough to clear its wide head.
+  - The Needle's gun has no ribbons on purpose: its needles are its look.
+- **What a ship leaves in the air is the colour of its hull**: the ribbons behind it, the fire in its engines, and the light its boost
+  starts with and lays down. Every ship used to draw the same cyan ribbon, gold and then pink as Flow rose, so six ships looked alike from
+  behind just when they were going fastest.
+  - Each hull names two colours, `trail` in `CHASSIS_CONFIGS`, one pair for the ship and one for its skin: the first runs down the
+    middle and the second along the edges. Take them from the paint you see from behind. A new ship or skin doesn't build without them.
+  - They are laid over the picture and not only added to it, or navy, violet and pine green all turn white against the sky.
+  - The edge melts into the middle. With a hard line between them the ribbon looked like painted tape.
+  - It thins out near the lens, where it would cover the fight. A boost makes it wider and more solid, and Flow makes it brighter.
+  - The Hammer's boost still starts with dust and no light. The gauge that curves round the tail keeps its own colours, since they
+    tell how much boost is left.
+- At home: a gong swings, then goes to pieces with its bronze flying on and its stone hoop dropping (`gong`). Changing ships is two hoops of
+  light closing on the hull from either end (`boardShip`).
+- **What is thrown at you was rebuilt last.** The enemies' shots were plain solids, and the Dragon's fireball three flat orange lumps, beside
+  player attacks that had already been redrawn. Reach, damage, timing and warnings are as they were.
+  - **An attack shows where it can hurt you.** The flames round a burning pool stand on its rim, and a slam's rings stop where its blow does.
+  - **In the canyon everything is orange, so dark is what shows.** A landing mark scorches the ground under its runes; gold lines
+    straight on glowing lava could not be seen. Fireballs drag dark smoke for the same reason.
+  - A shot is a solid with a readable outline, plus a skirt of torn flame, in one shader (`shotMaterial`). A new shape only says how
+    hot each corner is and how far out in the flame it is.
+  - A tail is worked out from how the shot flies, not remembered, so it costs one draw whatever is in the air.
+  - The Titan's beams and lances cover what is behind them instead of only adding light. When they only added it, a lance near the
+    ship turned the whole screen pink.
+  - Everything the enemies burn shares one pool of flames, `fire` in `VFXPool`, which thins with the graphics setting. It fades close to
+    the lens, and so do the fireballs' tails.
+- **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
+  up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
+- There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
+  time must be built from sparks, not rings.
+
+## What the ships sound like
+
+- **Each ship is a different instrument, not one engine at seven pitches** (`src/engines.ts`). The first six used to share one engine,
+  and only the first half second of a boost was a ship's own, so with your eyes shut they were one ship. As with the look of
+  an effect, a change of pitch alone doesn't count: the sounds differ in how they are made, in rhythm and in what speed does to them.
+
+  | Ship | Flying | What speed does | Boost starts, `drive` | While it lasts | Let go, `letGo` |
+  | --- | --- | --- | --- | --- | --- |
+  | Arrow | A jet turbine: a low hum over rushing air | The hum climbs, a little behind the throttle | A gulp of air, then it lights | A deep, rolling roar under the hum | Two pops and the turbine running down |
+  | Hammer | Millstones turning over: one low, steady rumble | It gets heavier, with a soft push inside it | A latch and three blows closing up | Stone teeth grinding over the rumble | One last blow, and steam |
+  | Shadow | No engine: air blown across hollow stone, wandering out of tune | The hollow note rises and sways faster | Two tones crossing, `phase` | The air is gone, and a chord turns inside out | A breath in |
+  | Halo | A singing bowl holding one chord | The note never climbs. The ring's turning goes from ear to ear, faster | A clock running down | Everything drops an octave, and the clock ticks | The bowl struck once |
+  | Spark | The warm hum of a charged coil, fluttering | Pitch jumps at once, as the ship does | A soft snap, the charge climbing | The hum opens out and shivers | It fades in soft puffs, further and further apart |
+  | Needle | One bowed string, nearly silent at rest | It slides up more than an octave with every dart | Two plucks and a slide | The bow shaking on two strings | A twang |
+  | Shard | A low, soft breath of air that keeps dropping out, never in a beat. No note in it, and nearly silent when slow | The gaps come and go, louder with speed | One soft drop and three gusts | The same wind, nearer, with more of it missing | The wind drops and three stones find their places |
+
+- **What tells a ship apart sits above 300 Hz.** A phone's speaker plays almost nothing lower, and the old engine was mostly
+  lower. The test measures what is left after a phone's speaker, not the whole sound.
+- **Nothing that never stops may have a hard edge.** The Hammer first had trip-hammers striking an anvil two to ten times a second.
+  It was the easiest ship to name with your eyes shut, and it wore thin within minutes. A sound that plays for a whole run has
+  to be one you can stop noticing, so hard blows are only for a boost starting or ending.
+- **No held note goes high.** The Arrow's turbine used to whine up to 1700 Hz, with another note above that, for as long as a boost lasted, and
+  it was shrill. It now tops out near 600 Hz, with the second note near 900, and
+  the boost is told by its roar.
+- **The Spark says lightning without being sharp.** It first buzzed, spat and crackled, and its gun, bomb and Dart were square
+  waves and hiss above 5 kHz. On one ship at once that was harsh. Now its engine, gun, bomb and Dart are all rounded tones with their noise kept
+  under about 3 kHz. Give anything new on it the same treatment.
+- **The Shadow is quiet on purpose.** It is the stealth ship, so its flying, its Phase and its Blink sit some 10 dB under the other
+  ships, and even the common wind is nearly gone. Don't level it with the rest. Its lance still cracks: that is the moment it gives itself away.
+- **Keep the wind under the ship.** The rush of wind is the same for all of them, and in a boost it was louder than the engine, which is
+  most of why the boosts sounded alike. `WIND` sets how much of it each ship lets through.
+- The level is about what the old engine's was, so the score and the shots still come through.
+- **Sound never stops dead.** Pausing used to cut the audio off in the middle of a wave, which clicks, and can buzz on a phone. `suspend`
+  in `src/audio.ts` shuts `gate`, the last thing before the speaker, over about a twentieth of a second, and only then stops the audio. Stop it any
+  other way and the click is back.
+- **A ship revs once when it is picked on the menu**, so you hear what you chose, but quietly (`REV`). It used to rev as loud as in flight with a
+  chime on top, in a place with nothing else but soft music, and people tap through every ship one after another. The test keeps it
+  under the music.
+- A drift filling up is heard in the ship's own voice. A whine shared by all of them used to play it.
+- A skin changes the look only, so it sounds like its ship.
+- **Not heard yet.** These were checked by measuring and by looking at pictures of the sound, not by ear.
+
+## Stored charges
+
+- **A throw puts every stored charge into one bomb**, up to five for a max bomb. Each charge used to buy one more bomb of the same
+  size, which meant holding a key down; now there is a reason to save up. With none stored the bomb is the old one, free on
+  its cooldown. With any stored there is no wait. What a charge adds is `bombWider` and `bombHarder` in `src/config.ts`: at five,
+  1.6 times the size and reach and 3.5 times the force. Five single bombs used to add up to more, but had to be aimed five times.
+- **A bomb goes when its button is let go, not when it is pressed**, on every kind of controls, so there is time to line it up. This matters
+  most on a phone, where the thumb has to leave the aiming stick to reach BOMB; sliding on BOMB now turns the view as FIRE does. A
+  quick tap still throws at once. While it is held and there is a bomb to throw, the dot in the crosshair opens into a ring. Whether one
+  is ready counts at the moment of letting go, so it can be held while the next one comes back. A pause, or the phone taking the finger
+  away for something of its own, forgets it: nothing may go off that nobody let go of. All of them go through `holdBomb` and `letBombGo`.
+- **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
+
+  | Bomb | Each charge adds |
+  | --- | --- |
+  | Swarm | Four more seekers, in rings that open wider. When a target is gone they go after the next one |
+  | Siege | A bigger boulder, and one more eruption in a ring round the crater |
+  | Vortex | A bright stream winding into the hole, longer pulling, and one more ring let go along taller jets |
+  | Sun | A planet circling it, which goes out as a small star |
+  | Storm | One more bolt from the sky round the first, and two more jumps |
+  | Seam | Two more stitches, and crosses that open out like a horn |
+
+- **Boss fights must keep their parts.** One blast takes at most `bombMost` from the Void Titan's core, so even while it is stunned
+  a max bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels the charges: a blast that wide
+  would reach all four, and each is a chapter of the fight. `bombs` checks both.
+- **The bomb button is the gauge.** Its five bars climb like steps, it grows and fills with the ship's colour, and at five it says MAX.
+  Nothing was added to the middle of the screen, which is kept clear. The computer's gauge does the same without growing.
+- A big bomb still has to leave the fight visible. The first crosses of a max Seam stood across the whole view, and a max Swarm
+  that ran out of targets burst all at once beside the ship and turned the screen teal. So the horn starts narrow, and a
+  seeker that burns out only falls apart.
+
+## Pickups, rings and wind
+
+- Bomb charges, sealed shells and jars of ether are in `src/pickups.ts`. **They have to belong to the ruins and still stand
+  out from them.** They used to be plain glowing shapes (a flat blue ball in a hoop, a green cylinder in a cage), which
+  looked unfinished beside carved ships and stonework. Now each is stone and gold round a light, and its light falls on the
+  stone.
+
+  | Thing | Shape | What it tells you by moving |
+  | --- | --- | --- |
+  | Bomb charge | A tall crystal between six gold claws, five rune stones circling it | The claws open as you come near. Taken, the crystal flies into the ship and the stones scatter; they come home and their runes light one by one as a new crystal grows, so you can see how soon it is back |
+  | Sealed shell | A dome of 28 fitted plates | Loses plates with every hit, so you can see how much is left |
+  | Jar of ether (`Barrel` in the code) | A jar with two handles, green ether bubbling in its belly | Lit, it boils and swells. It goes up as a crown of eight tongues that fall where the blast reaches |
+  | Speed ring | Stone blocks banded in gold, runes on both faces | Turns gold as you pass through |
+
+- **None of them may hide the fight.** A jar going up close by used to turn the whole screen yellow-green, because it was one big
+  ball of light, and jars stand in clusters that go off together. Now its light is in thin streams under the glow threshold. For
+  the same reason a charge no longer throws a bubble round the ship when it is collected, its scattering stones shrink as they
+  fly, because the camera is right behind the ship, and a speed ring's flare fades close to the lens.
+- A charge has to be found from across the map. Its halo never gets smaller than a set size on screen, and it is partly laid over
+  the picture instead of only added: added light turns white against this game's bright sky, and a white spark there is lost.
+- **Nothing you collect may stand inside a stone.** Columns and standing stones are dealt out at random and keep clear of shells and
+  jars but not of charges, and rock pillars, speed rings and the lava looked at none of them. A charge ended up inside a column that way. Teaching
+  the ruins to keep clear would deal every island again, so the spots in `src/layout.ts` are picked by hand and `npm test -- placing`
+  measures them against the finished scenery. Run it after moving a pickup or changing what stands on the map.
+- The rising air was once a tube with bright edges and read as glass. Seen edge on, air must thin out. From far away only
+  the near side's ribbons are drawn, because both sides together cross into a lattice.

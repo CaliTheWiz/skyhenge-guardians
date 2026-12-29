@@ -315,9 +315,9 @@ export default async ({ browser, url }) => {
         }
         out.alive = ['x', 'neck', 'sting'].map(q => +(Math.max(...seen[q]) - Math.min(...seen[q])).toFixed(2)).concat(seen.feet);
         // the quick ones before the great ones: they come back, open nothing, and miss whoever is moving
-        const quick = (move, mt) => {
+        const quick = (move, mt, ships = [0, 1], sway = 0) => {
           const at = [];
-          for (const fly of [0, 1]) {
+          for (const fly of ships) {
             b.go('walk');
             b.restT = 99;
             stand(54, 0.3, 24);
@@ -326,13 +326,16 @@ export default async ({ browser, url }) => {
             b.go(move);
             b.mt = mt;
             b.side = 0;
-            const still = k.pos.clone(); // `stand` would carry it round with the scorpion as that turns
+            stand(54, fly ? -0.5 : 0.3, 24);
+            if (fly) k.yaw = b.yaw - 0.5 + 1.2;
+            // one place in the den, and not one place beside the scorpion, which turns
+            const spot = k.pos.clone();
             let bare = 0;
             for (let i = 0; b.move === move && b.mt < -0.02 && i < 200; i++) {
-              if (!fly) (k.pos.copy(still), k.vel.set(0, 0, 0));
-              else if (!i) (stand(54, -0.5, 24), (k.yaw = b.yaw - 0.5 + 1.2));
-              if (fly) (k.vel.set(Math.cos(b.yaw - 0.2) * 62, 0, -Math.sin(b.yaw - 0.2) * 62), (k.safe = 0));
-              else k.safe = 0;
+              if (fly) k.vel.set(Math.cos(b.yaw - 0.2) * 62, 0, -Math.sin(b.yaw - 0.2) * 62);
+              else (k.pos.copy(spot), k.vel.set(0, 0, 0));
+              if (sway) b.give.wx[0] = b.give.wz[0] = sway;
+              k.safe = 0;
               go(1);
               bare += +b.bare;
             }
@@ -341,6 +344,8 @@ export default async ({ browser, url }) => {
           return at;
         };
         out.quick = [quick('claw', -0.9), quick('stab', -1.12)];
+        // the sting finds a ship that hangs still, whichever way its tail sways just then
+        out.sure = [-9, 0, 9].map(sway => quick('stab', -1.12, [0], sway)[0]);
         // the parts of it in turn
         den();
         const open = f => {
@@ -400,6 +405,7 @@ export default async ({ browser, url }) => {
       check(fight.slip.every(n => !n), `and miss whoever moves off in time ${fight.slip}`);
       check(fight.alive[0] > 2 && fight.alive[1] > 0.05 && fight.alive[2] > 6 && fight.alive[3] > 60, `it is never quite still ${fight.alive}`);
       check(fight.quick.every(q => q[0] > 0 && !q[1] && !q[2]), `it has quick blows too, which leave it covered and miss a ship that flies on ${JSON.stringify(fight.quick)}`);
+      check(fight.sure.every(n => n > 0), `and the sting always finds one that hangs still ${fight.sure}`);
       check(fight.claws.every(Boolean) && fight.sting && !fight.walk && fight.heart && fight.dazed === 'dazed', `claws, then the stinger, then the heart once it has hit a wall ${JSON.stringify(fight)}`);
       check(fight.rocks >= 8, `the roof comes down when it does (${fight.rocks} rocks)`);
       check(fight.out[0] && fight.out[1] === 'PLAYING' && !fight.back[0] && fight.back[1] === 1 && fight.back[2] && fight.back[3] === 'fight' && fight.back[4], `being knocked out costs a moment and nothing that was won ${JSON.stringify([fight.out, fight.back])}`);
@@ -417,7 +423,8 @@ export default async ({ browser, url }) => {
           den();
           go(30);
         });
-        await page.waitForTimeout(900);
+        // the bar fades in, which takes a slow machine longer
+        await page.waitForFunction(() => +getComputedStyle(document.getElementById('boss')).opacity > 0.9, null, { timeout: 30000 }).catch(() => {});
         const seen = await page.evaluate(() => {
           const box = id => {
               const e = document.getElementById(id),
