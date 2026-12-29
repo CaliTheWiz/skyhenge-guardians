@@ -83,6 +83,20 @@
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
 
+## The passage
+
+`src/passage.ts`, run by `depart`, `pass` and `emerge` in `src/main.ts`.
+
+- **Behind a portal lies a tunnel of light, and it is there to hide the building of the next world.** The first way into the desert takes seconds to get ready. A still picture, a bar or a
+  black screen would say so; a tunnel that you fly through doesn't. It lasts as long as it has to, at least `LEAST` seconds, or `BRISK` if there is nothing to wait for.
+- **Nothing is ever cut to.** The view in the portal fills the picture as you touch it, is flung away down the tunnel and hangs at its far end, and at last comes back and turns to light.
+  The world comes out of the same light (`PALE`). That moment is the only one in which something slow may be done in one go, since nothing on the screen moves.
+- **Each world has its own**: the colours of its portal's rim, and its own thing in the light, such as sand in streaks, cracks in ice or panes of broken sky. The rings of carved stone are the same everywhere.
+- **You still fly.** The ship leans and moves with the stick, but nothing can be hit and nothing is written there. Pushing ahead hardly moves it, because nearly everyone comes in with the stick held forward.
+- It is drawn on a layer of its own, and the lens looks at nothing else, so home isn't drawn at the same time.
+- With reduced motion it drifts, and the lens doesn't widen.
+- The way home has none: home is always there, so there is nothing to hide.
+
 ## What is behind the portals
 
 `src/vistas.ts` paints one still view of each world, and `src/portals.ts` hangs them in the rings and does everything that moves.

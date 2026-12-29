@@ -26,7 +26,7 @@ export const RAGGED = [0.72, 0.6, 0.86, 0.66, 0.78, 0.58, 0.95, 0.68, 0.62, 0.84
 /** What each world does to its ring. `rim` and `edge` are the light along the stone, dark to bright. `grain` picks how that light is
     drawn (see `band`), `mote` what blows out (see the motes' shader), and the numbers after say how: speed out of the ring, how it
     rises or falls, how much it wanders, its size, and how solid it is: 0 is light, 1 is a thing. */
-const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: number; out: number; rise: number; roam: number; big: number; body: number; tint: Rgb }> = {
+export const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: number; out: number; rise: number; roam: number; big: number; body: number; tint: Rgb }> = {
   sky: { rim: [0.9, 0.16, 0.04], edge: [2.6, 1.05, 0.25], grain: 0, mote: 0, out: 7, rise: 3.4, roam: 1.6, big: 0.2, body: 0, tint: [3.2, 1.05, 0.2] },
   sand: { rim: [0.95, 0.42, 0.1], edge: [2.5, 1.5, 0.55], grain: 1, mote: 1, out: 13, rise: -3.2, roam: 1.1, big: 0.15, body: 0.75, tint: [1.5, 0.84, 0.3] },
   ice: { rim: [0.12, 0.55, 0.85], edge: [1.1, 2, 2.4], grain: 2, mote: 2, out: 4.5, rise: -1.7, roam: 1.7, big: 0.42, body: 0.55, tint: [1.25, 1.6, 1.9] },
@@ -364,6 +364,14 @@ export class Portals {
     this.motes.frustumCulled = false;
     this.motes.renderOrder = 4;
     root.add(this.motes);
+  }
+  /** All the views, a page each. */
+  get page() {
+    return this.book.page.texture;
+  }
+  /** Whether a world's view is painted. */
+  shows(v: Vista) {
+    return this.sheets.some(s => s.vista === v && s.spread > 0);
   }
   /** Hangs a world's view in a ring. */
   hang(spot: THREE.Object3D, vista: Vista, late = false): Sheet {

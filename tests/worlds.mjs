@@ -6,9 +6,9 @@ const ALL = 'interceptor,vanguard,phantom,orrery,dragonfly,needle',
   say = (page, id) => page.evaluate(id => document.getElementById(id).textContent, id),
   ships = page => page.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), [...ALL.split(','), 'shard']),
   kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-levels'))),
-  /** Flies through the portal of a world. */
+  /** Flies through the portal of a world, and through the passage behind it. */
   through = (page, id) =>
-    page.evaluate(id => {
+    page.evaluate(async id => {
       const d = game.home.doors.find(q => q.id === id),
         k = game.skiff;
       k.pos.set(d.x + d.nx * 40, d.y, d.z + d.nz * 40);
@@ -16,8 +16,10 @@ const ALL = 'interceptor,vanguard,phantom,orrery,dragonfly,needle',
       k.vel.set(-d.nx * 40, 0, -d.nz * 40);
       game.keys.add('KeyW');
       const said = [];
-      for (let i = 0; i < 240 && game.stage === 'home'; i++) {
+      for (let i = 0, been = false; i < 3000 && game.stage === 'home' && !(been && !game.passage.on); i++) {
         game.tick(1 / 60);
+        been ||= game.passage.on;
+        if (i % 10 === 9) await new Promise(r => setTimeout(r)); // its file has to come in
         said.push(document.getElementById('goal').textContent, document.getElementById('toast').textContent);
       }
       game.keys.clear();
@@ -162,7 +164,7 @@ export default async ({ browser, url }) => {
       }
     })(),
     (async () => {
-      // nothing to load it from: home goes on, and it says so
+      // nothing to load it from: you come back out of the portal, and it says so
       const { page, context } = await openGame(browser, url, { w: 480, h: 270, before: () => localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge"]}') });
       await page.route('**/assets/sand-*', r => r.abort());
       await page.evaluate(() => game.goHome());
@@ -170,7 +172,7 @@ export default async ({ browser, url }) => {
       await through(page, 'sandhenge');
       await page.waitForTimeout(500);
       await run(page, 5);
-      check((await page.evaluate(() => game.stage)) === 'home' && /did not load/.test(await say(page, 'toast')), 'with no way to load it you stay at home: ' + (await say(page, 'toast')));
+      check((await page.evaluate(() => game.stage)) === 'home' && /did not load/.test(await say(page, 'toast')), 'with no way to load it you are back at home: ' + (await say(page, 'toast')));
       await context.close();
     })(),
   ]);

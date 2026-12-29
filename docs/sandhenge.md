@@ -6,9 +6,9 @@
   what grows there, `src/gale.ts` the storm, `src/gust.ts` its giant gusts, `src/squall.ts` the one that comes up behind in the chase, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
   fight, and `src/rubble.ts` what falls and what it spits there.
-- **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made on
-  the way through the portal. Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
-  in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you stay at home and are told.
+- **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made
+  in the passage behind the portal (see [Adding a world](worlds.md)). Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
+  in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you come back out of the portal and are told.
 - **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard, runes
   and an end screen (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Starting over from the scorpion counts as a continued run, which wins but sets no time.
   It keeps no place, and leaves a run waiting in Skyhenge as it is.

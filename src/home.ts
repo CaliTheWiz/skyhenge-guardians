@@ -18,6 +18,7 @@ import { VISTAS } from './vistas';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
+import type { Vista } from './vistas';
 import type { Seal } from './seals';
 import { VEIL } from './entities';
 import type { PlayerSkiff } from './entities';
@@ -660,6 +661,10 @@ export class Home {
     if (id === 'foxwood') return { x: CRACK.x, y: CRACK.y - 6, z: CRACK.z + 34, yaw: Math.PI, pitch: 0 };
     const d = this.doors.find(q => q.id === id);
     return d ? { x: d.x + d.nx * 30 * d.size, y: d.y, z: d.z + d.nz * 30 * d.size, yaw: Math.atan2(-d.nx, -d.nz), pitch: 0 } : null;
+  }
+  /** Which view hangs in the way to a level. */
+  vista(id: LevelId): Vista {
+    return this.doors.find(d => d.id === id)?.sheet.vista ?? 'wood';
   }
   /** Whether something to pick up or blow up here has no place at home: only what is by the gongs is there to practise with, and nothing sits in the
       mouth of a portal or by the fox. */
