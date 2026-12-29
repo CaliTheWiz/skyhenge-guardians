@@ -5,6 +5,10 @@ means any harm.
 
 - **It is for looking round, not for doing next.** There is no clock, no goal and no message saying that it is free: the storm blowing off shows it.
   Nothing says what the ring, the claws or a well are for either. Working that out is what there is to do here, so each has to show it by how it looks.
+- **It flies more freely than the race** (`loose` in `hold`, `src/gorge.ts`). In the race the sky is low and the wind at the edges strong, so that
+  everybody stays by the line. With nowhere to be, both feel like something holding the ship. So one can climb about three times as high, the ship
+  stops following the ground up there, and the edge begins far out and only eases the ship round. Between walls and under rock the sky is as low
+  as ever, and comes down to that over half a kilometre.
 - **You see it happen.** After the scorpion the picture goes to the dry hollow before the line, the storm lets go, and green runs outward from the
   ruin (`bloom`, `reach` in `src/oasis.ts`). The ship is held still for that: anything else moving in the picture pulls the eye off it.
   `bloom` begins the desert again, so it has to keep the race's place and time for the results.

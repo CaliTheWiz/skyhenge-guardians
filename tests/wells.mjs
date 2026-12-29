@@ -175,6 +175,44 @@ export default async ({ browser, url }) => {
   await tools();
   check((await wells()) === '11111', 'they are all open after the page is opened again');
 
+  // how freely it flies: up, and out behind where one comes in. The race keeps its low sky
+  const fly = await page.evaluate(() => {
+    const k = game.skiff,
+      { gorge: g } = S,
+      head = (s, off, pitch, n) => {
+        jump(s);
+        g.place(s, 20, 20, k.pos);
+        k.reset(k.pos.x, k.pos.z, g.at(s).yaw + off);
+        k.pos.y = k.mark.y = g.at(s).y + 20;
+        const from = (game.rig.yaw = game.inp.yaw = k.yaw);
+        let up = 0,
+          jerk = 0,
+          was = 0;
+        for (let i = 0; i < n; i++) {
+          game.rig.pitch = game.inp.pitch = pitch;
+          const y = k.yaw;
+          push.throttle = 1;
+          go(1);
+          up = Math.max(up, g.b);
+          const v = Math.atan2(Math.sin(k.yaw - y), Math.cos(k.yaw - y)) * 60;
+          jerk = Math.max(jerk, Math.abs(v));
+          was = Math.min(was, k.vel.y);
+        }
+        push.throttle = 0;
+        return { up, turn: jerk, down: was, s: g.s, off: Math.abs(Math.atan2(Math.sin(k.yaw - from), Math.cos(k.yaw - from))) };
+      };
+    const high = head(-600, 0, 0.7, 600),
+      back = head(-1050, Math.PI, 0, 600);
+    game.goSand(true);
+    for (let i = 0; i < 400 && S.state !== 'race'; i++) game.tick(1 / 60);
+    const low = head(500, 0, 0.7, 300);
+    game.goSand(false, false, true);
+    return { high, back, low };
+  });
+  check(fly.high.up > 150 && fly.high.down > -25, `there is room to climb out there (${fly.high.up.toFixed(0)} m, and never pressed down at more than ${(-fly.high.down).toFixed(0)} m/s)`);
+  check(fly.back.turn < 1.2 && fly.back.off > 0.5 && fly.back.s > -1490, `behind where one comes in the ship is eased round (${fly.back.turn.toFixed(2)} at the most)`);
+  check(fly.low.up < 75, `the race keeps its low sky (${fly.low.up.toFixed(0)} m)`);
+
   // the ways back
   const back = await page.evaluate(() => {
     const k = game.skiff,
