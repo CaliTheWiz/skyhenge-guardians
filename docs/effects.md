@@ -141,6 +141,9 @@
 - **Keep the wind under the ship.** The rush of wind is the same for all of them, and in a boost it was louder than the engine, which is
   most of why the boosts sounded alike. `WIND` sets how much of it each ship lets through.
 - The level is about what the old engine's was, so the score and the shots still come through.
+- **Sound never stops dead.** Pausing used to cut the audio off in the middle of a wave, which clicks, and can buzz on a phone. `suspend`
+  in `src/audio.ts` shuts `gate`, the last thing before the speaker, over about a twentieth of a second, and only then stops the audio. Stop it any
+  other way and the click is back.
 - **A ship revs once when it is picked on the menu**, so you hear what you chose, but quietly (`REV`). It used to rev as loud as in flight with a
   chime on top, in a place with nothing else but soft music, and people tap through every ship one after another. The test keeps it
   under the music.

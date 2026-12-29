@@ -103,8 +103,8 @@ const audit = (page, size) =>
 
 export default async ({ browser, url }) => {
   // SIZES=upright npm test -- layout looks at some of the sizes only, for a re-run
-  const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number),
-    left = [...PHONES, ...DESKTOPS].filter(([name], i) => i % parts === part - 1 && name.includes(process.env.SIZES ?? '')),
+  const [share, shares] = (process.env.SHARE ?? '1/1').split('/').map(Number),
+    left = [...PHONES, ...DESKTOPS].filter(([name], i) => i % shares === share - 1 && name.includes(process.env.SIZES ?? '')),
     one = async size => {
     const [name, w, h, side, top, bottom] = size,
       phone = PHONES.includes(size),

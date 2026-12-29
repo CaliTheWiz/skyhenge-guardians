@@ -2,7 +2,7 @@
    npm test -- layout touch       runs only those
    npm test -- group 3            runs the third of the groups below, which GitHub runs side by side
    npm run pilots                 flies full runs with every ship (slow); see play.mjs for its options */
-import { build, openBrowser, serve } from './lib.mjs';
+import { build, checked, openBrowser, serve } from './lib.mjs';
 
 /** Every test, in groups that take about as long as each other. A new one goes into the quickest: the times are printed after each.
     `layout:2/6` is the second sixth of the sizes in `layout`, which take forty minutes together on GitHub. */
@@ -25,7 +25,7 @@ const GROUPS = [
     ['play', 'scorpion', 'worlds'],
     ['fox', 'effects', 'ending'],
     ['rings', 'placing', 'sounds', 'nose'],
-    ['ghost', 'graphics', 'offline', 'bombs'],
+    ['ghost', 'graphics', 'offline', 'bombs', 'pausing'],
   ],
   ALL = [...new Set(GROUPS.flat().map(n => n.split(':')[0]))],
   asked = process.argv.slice(2);
@@ -41,12 +41,14 @@ build();
 const browser = await openBrowser(),
   site = await serve();
 for (const name of names) {
-  const [n, part] = name.split(':');
-  process.env.PART = part ?? '1/1';
+  const [n, share] = name.split(':');
+  process.env.SHARE = share ?? '1/1';
   console.log(name);
-  const from = Date.now();
+  const from = Date.now(),
+    before = checked.count;
   try {
     await (await import(`./${n}.mjs`)).default({ browser, url: site.url });
+    if (checked.count === before) throw new Error('it checked nothing');
   } catch (e) {
     console.log('  FAIL ' + e.message);
     process.exitCode = 1;

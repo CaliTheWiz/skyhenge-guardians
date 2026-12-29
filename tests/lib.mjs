@@ -191,7 +191,10 @@ export const fingers = async page => {
     await page.waitForTimeout(40);
   };
 };
+/** How many checks have run, so that a test which looks at nothing can't pass. */
+export const checked = { count: 0 };
 export const check = (ok, text) => {
+  checked.count++;
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${text}`);
   if (!ok) process.exitCode = 1;
 };
