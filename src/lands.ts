@@ -83,4 +83,5 @@ export const READY: Partial<Record<LevelId, Maker>> = { foxwood: Foxwood };
 /** The others come in a file of their own, so that the game opens without waiting for them. They load while you are at home and their portal is open. */
 export const LOADS: Partial<Record<LevelId, { readonly name: string; readonly load: () => Promise<Maker> }>> = {
   sandhenge: { name: 'Sandhenge', load: () => import('./sand').then(m => m.Sandhenge) },
+  starhenge: { name: 'Starhenge', load: () => import('./starhenge').then(m => m.Starhenge) },
 };

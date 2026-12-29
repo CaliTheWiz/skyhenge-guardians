@@ -63,6 +63,7 @@ import type {
 import { clear, patches, sees, shades, tiles } from './sight';
 import { Fire } from './salvo';
 import type { Ribbons } from './salvo';
+import type { Deep } from './deep';
 import type { Wood } from './wood';
 import type { AudioEngine } from './audio';
 import type { PlayerSkiff } from './entities';
@@ -580,6 +581,8 @@ export class WorldBuilder {
   dunes: Sandhenge | null = null;
   /** The fox's wood, once somebody has been there. While it is `on` it is all the world there is. */
   wood: Wood | null = null;
+  /** Space, once somebody has been there. While it is `on`, it too is all there is. */
+  deep: Deep | null = null;
   /** The part of the canyon's rock that fills the tunnel's mouth while nobody is in it, as corners and colours. */
   readonly doorway: { pos: number[]; col: number[] } = { pos: [], col: [] };
   /** Everything drawn that belongs to the world above and the canyon. */
@@ -787,6 +790,7 @@ export class WorldBuilder {
   /** Height of the canyon floor, on the same triangles that are drawn. */
   floor(x: number, z: number) {
     if (this.dunes?.has(z)) return this.dunes.height(x, z);
+    if (this.deep?.on) return -1e5;
     if (this.wood?.on) return WOOD.low;
     if (this.cave?.has(z)) return this.cave.floor(x, z);
     return Math.max(this.bedAt(x, z), CFG.lavaY, this.chimneys ? this.chimneys.height(x, z) : -Infinity);
@@ -816,6 +820,7 @@ export class WorldBuilder {
   }
   /** The surface below a point: the highest one it is above, or has only just sunk into. Several can be stacked over the same spot. */
   ground(x: number, z: number, y: number) {
+    if (this.deep?.on) return -1e5;
     if (this.wood?.on) return this.wood.ground(x, z, y);
     let h = this.floor(x, z);
     if (this.cave?.has(z) || this.dunes?.has(z)) return h;
@@ -837,6 +842,7 @@ export class WorldBuilder {
   }
   /** The underside above a point, or Infinity under open sky. */
   roof(x: number, z: number, y: number) {
+    if (this.deep?.on) return Infinity;
     if (this.wood?.on) return this.wood.roof(x, z, y);
     if (this.cave?.has(z)) return this.cave.roof(x, z);
     if (this.dunes?.has(z)) return this.dunes.gorge.roof(x, z);
@@ -856,6 +862,7 @@ export class WorldBuilder {
   }
   /** True inside rock. */
   solid(x: number, y: number, z: number) {
+    if (this.deep?.on) return this.deep.orbit.solid(x, y, z);
     if (this.wood?.on) return this.wood.solid(x, y, z);
     if (this.cave?.has(z)) return this.cave.solid(x, y, z);
     if (this.dunes?.has(z)) return this.dunes.gorge.solid(x, y, z);
@@ -910,6 +917,7 @@ export class WorldBuilder {
   /** The highest you can fly: just under the clouds until they open. */
   get lid() {
     if (this.dunes?.on) return this.dunes.lid;
+    if (this.deep?.on) return 1e6;
     if (this.wood?.on) return WOOD.lid;
     return this.open > 0.5 ? CFG.ceiling : CFG.lid;
   }
@@ -917,7 +925,7 @@ export class WorldBuilder {
       off; inside the mountain it is the stream that carries a ship (Volcano.hold). Over the other vents it blows once each is open, and
       above the clouds it is wind, which waits for them. */
   draftAt(x: number, y: number, z: number) {
-    if (this.wood?.on) return 0;
+    if (this.wood?.on || this.deep?.on) return 0;
     if (this.cave?.has(z)) return this.cave.draftAt(x, y, z);
     if (this.dunes?.has(z)) return this.dunes.gorge.air(x, y, z);
     for (let i = 0; i < this.drafts.length; i++) {
@@ -932,7 +940,7 @@ export class WorldBuilder {
   }
   /** The open vent whose rising air a point is in or right beside: just over the crater, or under the clouds. */
   ventAt(x: number, y: number, z: number) {
-    if (this.wood?.on) return null;
+    if (this.wood?.on || this.deep?.on) return null;
     if (this.cave?.has(z)) return this.cave.ventAt(x, y, z);
     if (this.dunes?.has(z)) return null;
     const v = this.airways?.mouth;
@@ -1360,7 +1368,7 @@ export class WorldBuilder {
   }
   /** How deep in cloud a point is, 0 to 1: in the layer, or in one of the heaps that stand out of it. */
   cloudAt(p: THREE.Vector3) {
-    if (p.y < CFG.seaY - 40 || p.y > CFG.seaY + 45 || this.wood?.on || this.cave?.has(p.z) || this.dunes?.has(p.z)) return 0;
+    if (p.y < CFG.seaY - 40 || p.y > CFG.seaY + 45 || this.wood?.on || this.deep?.on || this.cave?.has(p.z) || this.dunes?.has(p.z)) return 0;
     let k = Math.exp(-(((p.y - CFG.seaY) / 5) ** 2));
     for (const w of this.wells) k = Math.min(k, smooth(w.z - 7, w.z + 6, len(p.x - w.x, p.z - w.y)));
     for (const [x, y, z, wide, tall] of this.heaps) {

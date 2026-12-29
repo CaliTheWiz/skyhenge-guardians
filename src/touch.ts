@@ -91,11 +91,9 @@ export const drive = (g: GameManager, inp: FlightInput, { fly, aim, swing: w, fi
 };
 /** Drifts the crosshair a `share` of the way to a point, by at most `most` radians. */
 const track = (rig: GameManager['rig'], at: Vector3, most: number, share: number) => {
-  const dx = at.x - rig.eye.x,
-    dy = at.y - rig.eye.y,
-    dz = at.z - rig.eye.z;
-  rig.yaw = wrapAngle(rig.yaw + clamp(wrapAngle(Math.atan2(-dx, -dz) - rig.yaw) * share, -most, most));
-  rig.pitch += clamp((Math.atan2(dy, len(dx, dz)) - rig.pitch) * share, -most, most);
+  const to = rig.angles(at);
+  rig.yaw = wrapAngle(rig.yaw + clamp(wrapAngle(to.yaw - rig.yaw) * share, -most, most));
+  rig.pitch += clamp((to.pitch - rig.pitch) * share, -most, most);
 };
 
 /** A floating stick: it appears under the thumb, and its ring trails a thumb that slides too far, so reversing always

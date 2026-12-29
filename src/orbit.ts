@@ -1,0 +1,216 @@
+/* SKYHENGE GUARDIANS / orbit.ts
+   Flying round worlds. Everywhere else up is up; here it is whichever way leads away from the nearest world. `tilt` turns the whole of a
+   ship's flying, its sticks, its nose and the lens behind it, from the level map it was made for to where it is now, so that flying
+   level carries you round a world and pointing up takes you off it. Nothing steers for the player: only what counts as level turns. */
+import * as THREE from 'three';
+import { LOOK, clamp, damp, smooth } from './config';
+import type { PlayerSkiff } from './entities';
+
+/** Something that pulls: where, how big, and how far off its ground the pull ends. */
+export interface Orb {
+  readonly at: THREE.Vector3;
+  readonly R: number;
+  readonly reach: number;
+}
+/** A river's pull on a ship in it: which way it runs there, and how deep in it the ship is, from 0 to 1. */
+export interface Current {
+  readonly way: THREE.Vector3;
+  deep: number;
+  /** The nearest place in it, and how far off that is. */
+  readonly at: THREE.Vector3;
+  off: number;
+}
+export const ORBIT = {
+  most: 4.2, // as fast as swinging gets a ship, as a multiple of its own speed
+  open: 1.35, // what is left of that after a while in open space
+  river: 2.15, // and in a river
+  gain: 0.2, // how fast it is won, low down
+  fade: 9, // seconds it takes to go
+  low: 20, // how high a world lets a ship settle
+  pull: 30, // m/s it draws a ship down with from above that
+  skin: 8, // nearer than this it pushes back
+  carry: 34, // m/s a river moves whatever is in it
+  edge: 330, // this far from every world and river, the way bends back to the nearest
+  bend: 1.15, // radians a second, at the most
+  roll: 1.7, // and the fastest the lens rolls to find its feet
+} as const;
+
+const _q = new THREE.Quaternion(),
+  _r = new THREE.Quaternion(),
+  _u = new THREE.Vector3(),
+  _w = new THREE.Vector3(),
+  _f = new THREE.Vector3(),
+  _s = new THREE.Vector3(),
+  _t = new THREE.Vector3(),
+  UP = new THREE.Vector3(0, 1, 0);
+
+export class Orbit {
+  /** From the level map to here, and the way back. */
+  readonly tilt = new THREE.Quaternion();
+  readonly back = new THREE.Quaternion();
+  /** How many times its own speed the ship is making. */
+  swift = 1;
+  /** The world it is near, how high over it, and how much of the way it is held: 0 not at all, 1 altogether. */
+  near: Orb | null = null;
+  high = Infinity;
+  held = 0;
+  /** Radians flown round it since coming in. */
+  swung = 0;
+  /** Thrown out, with how fast that was. */
+  onFling: (k: number) => void = () => {};
+  /** Its ground was touched: the way off it, and how hard. */
+  onTouch: (n: THREE.Vector3, hard: number) => void = () => {};
+  /** Away from the world the ship is near. */
+  readonly up = new THREE.Vector3(0, 1, 0);
+  private wasHeld = false;
+  constructor(
+    private readonly orbs: readonly Orb[],
+    readonly current: Current,
+  ) {}
+  begin() {
+    this.tilt.identity();
+    this.back.identity();
+    this.swift = ORBIT.open;
+    this.near = null;
+    this.held = this.swung = 0;
+    this.high = Infinity;
+    this.wasHeld = false;
+  }
+  /** A speed in the world, as the ship knows it, and back again. */
+  into(v: THREE.Vector3) {
+    return v.applyQuaternion(this.back).divideScalar(this.swift);
+  }
+  out(v: THREE.Vector3) {
+    return v.multiplyScalar(this.swift).applyQuaternion(this.tilt);
+  }
+  private turn(q: THREE.Quaternion) {
+    this.tilt.premultiply(q).normalize();
+    this.back.copy(this.tilt).invert();
+  }
+  /** Height over the ground of one of them. */
+  over(o: Orb, p: THREE.Vector3) {
+    return p.distanceTo(o.at) - o.R;
+  }
+  solid(x: number, y: number, z: number) {
+    for (const o of this.orbs) if ((x - o.at.x) ** 2 + (y - o.at.y) ** 2 + (z - o.at.z) ** 2 < o.R * o.R) return true;
+    return false;
+  }
+  /** One slice of flight, after the ship has made up its mind which way it wants to go. Moves it. */
+  fly(s: PlayerSkiff, dt: number) {
+    const p = s.pos,
+      v = s.vel;
+    let near: Orb | null = null,
+      held = 0;
+    for (const o of this.orbs) {
+      const k = smooth(o.reach, o.reach * 0.42, this.over(o, p));
+      if (k > held) {
+        held = k;
+        near = o;
+      }
+    }
+    if (near !== this.near) this.swung = 0;
+    this.near = near;
+    this.held = held;
+    const { way, deep } = this.current;
+    p.addScaledVector(v, dt);
+    if (deep > 0) p.addScaledVector(way, ORBIT.carry * deep * dt);
+    // whatever goes up comes down: far out in the dark the way bends round, back to the nearest thing there is
+    let far = this.current.off;
+    _w.copy(this.current.at);
+    for (const o of this.orbs) {
+      const d = this.over(o, p);
+      if (d < far) {
+        far = d;
+        _w.copy(o.at);
+      }
+    }
+    if (far > ORBIT.edge) {
+      _w.sub(p).normalize();
+      const off = _w.angleTo(_f.copy(v).normalize());
+      if (off > 0.25 && v.lengthSq() > 25) {
+        _s.crossVectors(_f, _w);
+        if (_s.lengthSq() < 1e-4) _s.set(0, 1, 0).applyQuaternion(this.tilt);
+        this.turn(_q.setFromAxisAngle(_s.normalize(), ORBIT.bend * smooth(ORBIT.edge, ORBIT.edge + 300, far) * smooth(0.25, 0.8, off) * dt));
+        v.applyQuaternion(_q);
+      }
+    }
+    const own = v.length() / this.swift, // what the ship does of its own
+      goes = clamp(own / s.st.cruise, 0, 1.3);
+    let aim: number = deep > 0.3 ? ORBIT.river : ORBIT.open,
+      rate = deep > 0.3 && this.swift < aim ? 0.9 : 1 / ORBIT.fade;
+    if (goes < 0.25) {
+      aim = 1;
+      rate = 1.2;
+    }
+    if (near) {
+      _u.subVectors(p, near.at);
+      const d = _u.length(),
+        high = (this.high = d - near.R);
+      _u.divideScalar(d);
+      if (this.wasHeld) {
+        // level goes round with the ground, and the way the ship is going goes with it
+        const round = this.up.angleTo(_u);
+        if (round > 1e-7) {
+          _q.setFromUnitVectors(this.up, _u);
+          _r.identity().slerp(_q, held);
+          this.turn(_r);
+          v.applyQuaternion(_r);
+          this.swung += round * held;
+        }
+      }
+      this.up.copy(_u);
+      const climb = v.dot(_u),
+        rising = smooth(0.1, 0.3, climb / Math.max(v.length(), 1)); // a ship that means to leave is let go
+      // drawn down to where it rides best, and held off the ground itself
+      if (high > ORBIT.low) p.addScaledVector(_u, -ORBIT.pull * held * smooth(0, 60, high - ORBIT.low) * (1 - rising) * dt);
+      else {
+        const k = smooth(ORBIT.low, ORBIT.skin, high);
+        if (climb < 0) v.addScaledVector(_u, -climb * (1 - Math.exp(-9 * k * dt)));
+        p.addScaledVector(_u, 26 * k * k * dt);
+      }
+      if (high < 3) {
+        p.addScaledVector(_u, 3 - high);
+        const c = v.dot(_u);
+        if (c < 0) {
+          v.addScaledVector(_u, -c);
+          this.onTouch(_u, -c);
+        }
+      }
+      // the lower and the faster round, the more it gives
+      const across = Math.sqrt(Math.max(0, v.lengthSq() - climb * climb)) / Math.max(v.length(), 1),
+        close = smooth(near.reach * 0.62, ORBIT.low * 1.6, high);
+      if (close > 0 && goes > 0.25) {
+        this.swift = Math.min(ORBIT.most, this.swift + ORBIT.gain * close * across * goes * dt);
+        rate *= 1 - close;
+      }
+    } else this.high = Infinity;
+    this.swift = damp(this.swift, aim, rate, dt);
+    if (near && this.swung > 0.7 && this.high > near.reach * 0.3 && v.dot(this.up) > 0.3 * v.length()) {
+      this.swung = -Infinity; // once for each time round
+      if (goes > 0.5) this.onFling(clamp((this.swift - 1.2) / (ORBIT.most - 1.2), 0, 1));
+    }
+    if (near && this.high < ORBIT.low * 3 && this.swung < 0) this.swung = 0;
+    if (held < 0.02) this.swung = 0;
+    this.wasHeld = held > 0.02;
+  }
+  /** Once a frame: rolls the lens until the ground is under it, or in open space until up is up again, without ever moving what is in
+      the crosshair. Returns how far the view looks up from level once that is done. */
+  level(yaw: number, pitch: number, dt: number) {
+    const { held, tilt } = this,
+      cp = Math.cos(pitch);
+    _f.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp).applyQuaternion(tilt);
+    _s.set(Math.cos(yaw), 0, -Math.sin(yaw)).applyQuaternion(tilt);
+    _t.crossVectors(_s, _f); // up on the screen
+    _w.copy(held > 0.02 ? this.up : UP);
+    const x = _w.dot(_s),
+      y = _w.dot(_t),
+      k = held > 0.02 ? 1 + 3.4 * held : 0.75,
+      flat = Math.hypot(x, y); // looking straight up or down there is no telling which way to roll
+    this.turn(_q.setFromAxisAngle(_f, clamp(Math.atan2(x, y) * (1 - Math.exp(-k * flat * dt)), -ORBIT.roll * dt, ORBIT.roll * dt)));
+    // the same view again, told as a turn from the new level
+    _s.set(Math.cos(yaw), 0, -Math.sin(yaw)).applyQuaternion(tilt);
+    const to = clamp(pitch + (Math.asin(clamp(_w.dot(_f), -1, 1)) - pitch) * (1 - Math.exp(-k * dt)), LOOK.down, LOOK.up);
+    this.turn(_q.setFromAxisAngle(_s, pitch - to));
+    return to;
+  }
+}

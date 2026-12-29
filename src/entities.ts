@@ -707,12 +707,14 @@ export class PlayerSkiff {
     this.parryT = st.rollSafe;
     this.rollCd = 0.34;
     const C = Math.cos(this.yaw),
-      S = Math.sin(this.yaw);
+      S = Math.sin(this.yaw),
+      deep = this.world.deep?.on ? this.world.deep.orbit : null;
     if (to) {
       const c = Math.cos(inp.yaw),
         n = Math.sin(inp.yaw),
         sp = Math.sin(inp.pitch);
       _side.set(c * to.x + n * sp * to.y, Math.cos(inp.pitch) * to.y, -n * to.x + c * sp * to.y);
+      if (deep) _side.applyQuaternion(deep.tilt);
     }
     // only the Kestrel's roll raises the shell. The other Space moves each show themselves some other way, in main.ts
     if (st.trick === 'roll') {
@@ -720,8 +722,8 @@ export class PlayerSkiff {
       this.rollT = CFG.rollTime;
       this.rollDir = dir;
       if (!to) {
-        this.vel.x -= C * dir * 66;
-        this.vel.z += S * dir * 66;
+        _v3.set(-C * dir * 66, 0, S * dir * 66);
+        this.vel.add(deep ? _v3.applyQuaternion(deep.tilt) : _v3);
       }
       this.bubble.raise();
       this.audio.roll();
@@ -759,7 +761,8 @@ export class PlayerSkiff {
       side = inp.steer,
       idle = Math.abs(side) + Math.abs(inp.throttle) + Math.abs(inp.lift) < 0.2,
       f = idle ? 1 : inp.throttle;
-    return _v3.set(-S * cp * f - C * side, sp * f + inp.lift, -C * cp * f + S * side).normalize();
+    _v3.set(-S * cp * f - C * side, sp * f + inp.lift, -C * cp * f + S * side).normalize();
+    return this.world.deep?.on ? _v3.applyQuaternion(this.world.deep.orbit.tilt) : _v3;
   }
   /** Steps back to where it was two seconds ago, with the hull it had then. */
   private rewind() {
@@ -809,6 +812,7 @@ export class PlayerSkiff {
       p = this.pos,
       w = this.world,
       jet = st.trait === 'stoop',
+      deep = w.deep?.on ? w.deep.orbit : null, // in space, level is wherever the nearest world says it is
       plane = inp.plane, // the stick has turned the view already, and only the lever is thrust
       yaw = inp.yaw + this.veer, // turns the ship made itself count at once, before the camera has collected them
       S = Math.sin(yaw),
@@ -816,6 +820,7 @@ export class PlayerSkiff {
       sp = Math.sin(inp.pitch),
       cp = Math.cos(inp.pitch);
     v.sub(this.gust).sub(this.hop);
+    if (deep) deep.into(v);
     this.hop.multiplyScalar(Math.exp(-PLANE.fade * dt));
     v.y -= this.climb + this.lift - this.dipV; // the height keys and the wind act on the world, everything else on the view
     // forward (-S cp, sp, -C cp), right (C, 0, -S), up (S sp, cp, C sp)
@@ -1068,6 +1073,7 @@ export class PlayerSkiff {
     v.x = -S * cp * f + C * s + S * sp * u;
     v.y = sp * f + cp * u + this.climb + this.lift - this.dipV;
     v.z = -C * cp * f - S * s + C * sp * u;
+    if (deep) deep.out(v);
     v.add(this.gust).add(this.hop);
     // an open vent holds a ship that lets go in it: at full speed it is crossed in under half a second, too little to be carried
     const rest = far < 0.05 && !push && !braking,
@@ -1096,6 +1102,11 @@ export class PlayerSkiff {
     this.yawRate = clamp(wrapAngle(yaw - this.yaw) * 13, -9, 9);
     this.yaw += this.yawRate * dt;
     this.nose = inp.pitch;
+    if (deep) {
+      deep.fly(this, dt);
+      this.g = -1e5;
+      return this.after(dt, S, C, sp, cp);
+    }
     p.x += v.x * dt;
     p.z += v.z * dt;
     const own = w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null;
@@ -1191,7 +1202,8 @@ export class PlayerSkiff {
   }
   /** The end of every step, wherever it was flown: what the ship's speed is in its own view, and its timers. */
   private after(dt: number, S: number, C: number, sp: number, cp: number) {
-    const v = this.vel,
+    const deep = this.world.deep?.on ? this.world.deep.orbit : null,
+      v = deep ? _v3.copy(this.vel).applyQuaternion(deep.back) : this.vel,
       p = this.pos,
       st = this.st;
     this.fwd = -v.x * S * cp + v.y * sp - v.z * C * cp;
@@ -1375,6 +1387,7 @@ export class PlayerSkiff {
         Math.sin(TIME.value * 1.7) * 0.015 +
         (this.rollT > 0 ? this.rollDir * TAU * smooth(0, 1, 1 - this.rollT / CFG.rollTime) : 0),
     );
+    if (this.world.deep?.on) this.root.quaternion.premultiply(this.world.deep.orbit.tilt);
     this.stand?.lean(this.root.quaternion);
     this.bubble.mesh.position.copy(this.view);
     if (this.parryT <= 0 && this.bubble.up) this.bubble.drop();

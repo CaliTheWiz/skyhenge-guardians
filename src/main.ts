@@ -221,10 +221,22 @@ export class CameraRig {
     this.yaw = wrapAngle(this.yaw - right);
     this.pitch = clamp(this.pitch + up, LOOK.down, LOOK.up);
   }
+  /** What counts as level here, if that is not simply up. */
+  get tilt() {
+    const { deep } = this.game.world;
+    return deep?.on ? deep.orbit.tilt : null;
+  }
+  /** How far a point is to the left of where the view is level, and how far up, in radians. */
+  angles(at: THREE.Vector3) {
+    _v1.subVectors(at, this.eye);
+    if (this.tilt) _v1.applyQuaternion(this.game.world.deep!.orbit.back);
+    return { yaw: Math.atan2(-_v1.x, -_v1.z), pitch: Math.atan2(_v1.y, len(_v1.x, _v1.z)) };
+  }
   /** Refreshes `aim` from the view angles. */
   sight() {
     const cp = Math.cos(this.pitch);
-    return this.aim.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    this.aim.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    return this.tilt ? this.aim.applyQuaternion(this.tilt) : this.aim;
   }
 
   /** One spring step, or a jump straight to the target after a cut. */
@@ -269,6 +281,7 @@ export class CameraRig {
       arm = s.arm.x + s.lag.x,
       up = C.height - s.dip.x + k.boostVis * 0.3 - s.y.x,
       cp = Math.cos(this.pitch);
+    const { tilt } = this;
     // the arm shortens rather than let the lens sink into rock
     const W = g.world;
     const deep = !!g.land?.lens;
@@ -276,6 +289,10 @@ export class CameraRig {
     for (; reach > 0.3; reach -= deep ? 0.04 : 0.1) {
       const a = arm * reach;
       P.set(p.x - F.x * a + S * F.y * up - Z * s.lead.x, p.y - F.y * a + cp * up, p.z - F.z * a + Z * F.y * up + S * s.lead.x);
+      if (tilt) {
+        const y = Math.sin(this.pitch); // the same place behind the ship, turned to what is level here
+        P.set(S * y * up - Z * s.lead.x, cp * up, Z * y * up + S * s.lead.x).applyQuaternion(tilt).addScaledVector(F, -a).add(p);
+      }
       // over a dune the lens is lifted, further down, and need not come closer as well
       if (!W.solid(P.x, Math.max(P.y - 0.6, deep ? W.ground(P.x, P.z, p.y) + 0.9 : -1e9), P.z) && P.y < W.roof(P.x, P.z, p.y) - 0.7) break;
     }
@@ -359,6 +376,7 @@ export class CameraRig {
     cam.position.x += wobble(t, 1) * q * 0.9;
     cam.position.y += wobble(t, 2) * q * 0.9;
     cam.up.set(0, 1, 0);
+    if (this.tilt) cam.up.applyQuaternion(this.tilt);
     cam.lookAt(L.x + wobble(t, 3) * q * 1.6, L.y + wobble(t, 4) * q * 1.6, L.z);
     cam.rotateZ(this.s.roll.x * (1 - orbit) + wobble(t, 5) * q * 0.07);
     this.kick = damp(this.kick, 0, 5, rdt);
@@ -1731,11 +1749,9 @@ export class GameManager {
     const f = this.face,
       rig = this.rig;
     if (!f.at) return;
-    const dx = f.at.x - rig.eye.x,
-      dy = f.at.y - rig.eye.y,
-      dz = f.at.z - rig.eye.z,
-      ey = wrapAngle(Math.atan2(-dx, -dz) - rig.yaw),
-      ep = clamp(Math.atan2(dy, len(dx, dz)), LOOK.down, LOOK.up) - rig.pitch,
+    const to = rig.angles(f.at),
+      ey = wrapAngle(to.yaw - rig.yaw),
+      ep = clamp(to.pitch, LOOK.down, LOOK.up) - rig.pitch,
       share = 1 - Math.exp(-FACE.turn * dt),
       most = FACE.most * dt;
     rig.yaw = wrapAngle(rig.yaw + clamp(ey * share, -most, most));
@@ -5893,7 +5909,7 @@ export class GameManager {
   draw() {
     this.camera.updateMatrixWorld();
     this.turned();
-    this.shafts.aim(this.camera, SUN, (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse));
+    this.shafts.aim(this.camera, SUN, this.world.deep?.on ? 0 : (1 - this.world.fog.color.g) * (1 - 0.25 * this.eclipse));
     lookFrom(this.camera, this.world.sun, this.world.wells);
     this.world.hide();
     this.keeper.body.hide();
