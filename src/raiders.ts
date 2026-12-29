@@ -22,8 +22,10 @@ import type { Prop, VFXPool } from './world';
     between the rocks, the second goes off like a rocket and pays for it, and the third takes its time and comes in like a storm at the end. So you meet
     them in different places, and what you win on them you keep. One that is behind its plan, because it was hit or has been fighting, makes
     up for it by `press` metres a second at most, which is a long time for the few hundred metres that being spun out costs.
-    `ease` is how much slower all of that is after every race lost in a row, up to three: the race is long, and has to be won to go on. */
-const RAIDER = { hp: 20, spin: 2.6, slow: 12, wind: 0.62, lives: 3, press: 5, ease: 0.025, r2: 24 } as const,
+    All of that is worth 97 seconds to the gate. `fit` is how much of it they are up to: somebody with one thumb on a phone and somebody
+    with a mouse can be half a minute apart, and nobody would want to race either for the other. It is settled before the start, by how
+    fast you were the last time, and nothing you do in a race changes it. */
+const RAIDER = { hp: 20, spin: 2.6, slow: 12, wind: 0.62, lives: 3, press: 5, fit: [0.6, 1.04], thumb: 0.8, r2: 24 } as const,
   PLAN: readonly (readonly (readonly [from: number, speed: number])[])[] = [
     [[0, 91], [1600, 97], [3900, 86], [6200, 84]],
     [[0, 110], [2300, 89], [5200, 81], [7600, 79]],
@@ -90,13 +92,13 @@ export class Raider {
     readonly gem: THREE.ShaderMaterial,
   ) {}
 }
-let slack = 1;
+let fit = 1;
 /** How fast its plan has it going where it is. */
 const pace = (r: Raider, s = r.s) => {
   const p = PLAN[r.i];
   let v = p[0][1];
   for (const [from, speed] of p) v = lerp(v, speed, smooth(from - 150, from + 250, s));
-  return (v + smooth(330, 60, s) * 14) * slack;
+  return (v + smooth(330, 60, s) * 14) * fit;
 };
 interface Mite {
   readonly mark: SandMark;
@@ -127,8 +129,17 @@ export class Raiders {
   private readonly burrs: { o: Prop; s: number; a: number; b: number; t: number }[] = [];
   private next = 0;
   private buzzT = 0;
-  /** Races lost since one was won. */
-  lost = 0;
+  /** How good they have to be, once somebody has raced them. */
+  private match = 0;
+  /** After a race: how far you came and how long that took. One that was lost makes them a little easier than you were, whatever happened in it. */
+  learn(s: number, t: number, short = false) {
+    const you = s / Math.max(t, 1) / (GATE / 97),
+      won = s >= GATE,
+      was = fit;
+    fit = clamp(you * 0.96, ...RAIDER.fit);
+    if (!won) fit = Math.min(was * 0.97, short || t < 30 ? 9 : fit);
+    this.match = fit = clamp(fit, ...RAIDER.fit);
+  }
   /** Swarms finished off, whole. */
   cleared = 0;
 
@@ -308,12 +319,13 @@ export class Raiders {
     }
     return o;
   }
-  reset(loose = false) {
+  /** `thumb`: on a phone, for whoever hasn't raced them yet. */
+  reset(loose = false, thumb = false) {
     this.loose = loose;
+    fit = this.match || (thumb ? RAIDER.thumb : 0.97);
     this.shy = 0;
     this.bold = false;
     this.next = this.cleared = 0;
-    slack = 1 - RAIDER.ease * Math.min(3, this.lost);
     this.stall = 2.1;
     this.proud = this.rattle = 0;
     this.list.forEach((r, i) => {

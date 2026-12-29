@@ -506,6 +506,8 @@ export class Gorge {
   private tipped = 0;
   /** Nobody is on a course, and the ship goes where it is pointed and nowhere else. */
   free = false;
+  /** It is a race, for the raiders or after the scorpion. */
+  racing = false;
   /** A gust that has just thrown the ship back, for sand.ts to show: which way it blows. */
   blown: { x: number; z: number } | null = null;
   /** How long until the next one can, and how long this one still brings the nose round, and to where. */
@@ -1288,6 +1290,9 @@ export class Gorge {
       pace = v.length();
     // everyone is quick in here: the wind over the sand carries a slow ship further than a fast one
     k.ease = (39 + 0.32 * k.st.cruise + this.tow * 10 + this.surf * 16) / k.st.cruise;
+    // In the race a stick pushed half way is flat out. A thumb that steers slides off to the side of its ring, and used to pay for every bend with
+    // half its speed
+    if (this.racing && k.reach > 0.25) k.ease *= clamp(0.98 / k.reach, 1, 2);
     // and the stick steers all of them, on top of whatever else it does to each. The Arrow turns with it everywhere
     const lean = Math.abs(k.steer);
     if (k.st.trait !== 'stoop' && lean > 0.14 && !this.held) k.veer += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
@@ -1352,7 +1357,8 @@ export class Gorge {
         else vb = Math.max(vb, slope * go);
       }
       vb = Math.max(vb, this.over(p, v, at, go, c.y + b, c.y + up, main ? null : L));
-      if (Math.abs(a) > end - 6 - Math.min(16, free * 0.1) && va * out > 4) {
+      // on its way out, or held there with its nose to it
+      if (Math.abs(a) > end - 6 - Math.min(16, free * 0.1) && (va * out > 4 || (Math.cos(k.yaw) * S - Math.sin(k.yaw) * C) * out > 0.1)) {
         const on = go < 0 ? -1 : 1,
           x = -out * C - S * on * 0.5,
           z = out * S - C * on * 0.5;
@@ -1535,8 +1541,8 @@ export class Gorge {
     k.edgeTo = this.thread ? 0 : edge * (k.steer > 0 ? 1 : -1);
     if (main) {
       const yaw = L.at(at).yaw;
-      if (at < FIRST + 26 && go < -4) this.blast(k, -Math.sin(yaw), -Math.cos(yaw), 95, yaw);
-      if (at > this.last - 26 && go > 4) this.blast(k, Math.sin(yaw), Math.cos(yaw), 95, yaw + Math.PI);
+      if (at < FIRST + 26 && (go < -4 || Math.cos(k.yaw - yaw) < -0.1)) this.blast(k, -Math.sin(yaw), -Math.cos(yaw), 95, yaw);
+      if (at > this.last - 26 && (go > 4 || Math.cos(k.yaw - yaw) > 0.1)) this.blast(k, Math.sin(yaw), Math.cos(yaw), 95, yaw + Math.PI);
       if (at < FIRST) {
         at = FIRST;
         go = Math.max(go, 0);
@@ -1548,7 +1554,7 @@ export class Gorge {
     }
     if (main && this.barred) {
       // whoever goes round the ring meets the front of the storm: one blast of it, which throws them back to where they can see the ring
-      if (at > BAR - 26 && go > 4) this.blast(k, S, C, 150, null);
+      if (at > BAR - 26 && (go > 4 || Math.cos(k.yaw - c.yaw) > 0.1)) this.blast(k, S, C, 170, null);
       if (at > BAR - 4) {
         at = BAR - 4;
         go = Math.min(go, 0);
@@ -1575,6 +1581,15 @@ export class Gorge {
           if (into < -26) this.bump = 'stone';
           v.x -= (dx / d) * into;
           v.z -= (dz / d) * into;
+          if (!met) {
+            // met head on, it slips off to one side. Without that it would hang there for as long as the stick is held
+            const by = (v.z * dx - v.x * dz) / d,
+              slip = Math.min(18, -into) - Math.abs(by);
+            if (slip > 0) {
+              v.x -= (dz / d) * slip * (by < 0 ? -1 : 1);
+              v.z += (dx / d) * slip * (by < 0 ? -1 : 1);
+            }
+          }
         }
         // between two of them there is nowhere to go, and a ship thrown from one to the other would shake
         if (met && v.x * _met.x + v.z * _met.z < 0) v.x = v.z = 0;

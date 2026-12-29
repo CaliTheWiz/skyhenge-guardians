@@ -345,7 +345,7 @@ export class Sandhenge implements Land {
     this.stones.forEach(m => (m.hp = 1));
     this.spring.t = -1;
     this.secrets.reset(again);
-    this.raiders.reset(!again);
+    this.raiders.reset(!again, this.game.touch.on);
     this.secrets.gilt ? k.gild() : k.gild(false);
     for (const d of this.darts) {
       d.o.stone.visible = !d.d.hunt;
@@ -528,6 +528,7 @@ export class Sandhenge implements Land {
       l.visible = this.t < 2.4 && !free;
     });
     g.free = free || this.state === 'roam';
+    g.racing = this.state === 'race' || this.state === 'chase';
     g.update(dt);
     this.strata.update(dt, this.fx.eye);
     this.wastes.update(dt, this.fx.eye);
@@ -953,7 +954,7 @@ export class Sandhenge implements Land {
     this.place = 1 + this.raiders.list.filter(r => r.done && !r.wrecked).length;
     if (this.place > 1) return this.fail(game, 'race');
     this.state = 'done';
-    this.raiders.lost = 0;
+    this.raiders.learn(GATE, this.t);
     s.hull = s.st.hull;
     this.raiders.calm();
     game.hud.call('1ST PLACE', 'hot');
@@ -972,7 +973,7 @@ export class Sandhenge implements Land {
   /** Lost: the ship is gone, or somebody was at the gate before it. */
   private fail(game: GameManager, why: 'hull' | 'race') {
     this.state = 'lost';
-    this.raiders.lost++;
+    this.raiders.learn(this.gorge.s, this.t, why === 'hull');
     this.raiders.calm();
     this.audio.gong(game.skiff.pos.x, game.skiff.pos.z, 0.6, 0);
     game.lose(why);
