@@ -711,6 +711,37 @@ body.touch #hull {
   stroke-width: 0.7;
   transform: scale(3.4);
 }
+/* what it is locked on to has marks of its own */
+#reticle.bombing.max .lock,
+#reticle.bombing.sure .lock {
+  opacity: 0;
+}
+/* it grows, and a ring grows out of the crosshair with it. At full size the ring turns white, thick, and beats: let go */
+#reticle .swell {
+  fill: none;
+  stroke: rgb(var(--tint));
+  --k: calc(0.65 + var(--n, 0) * 1.75);
+  stroke-width: calc(2.6px / var(--k));
+  transform: scale(var(--k));
+  transform-origin: 32px 32px;
+  opacity: 0;
+}
+#reticle.bombing .swell {
+  opacity: min(1, var(--n, 0) * 8);
+}
+#reticle.max .swell {
+  stroke: #fff;
+  stroke-width: 2.4px;
+  animation: ready 0.5s ease-in-out infinite alternate;
+}
+@keyframes ready {
+  from {
+    transform: scale(2.65);
+  }
+  to {
+    transform: scale(2.25);
+  }
+}
 #reticle .corner {
   stroke: rgb(var(--tint));
   stroke-width: 2.1;
@@ -2034,7 +2065,7 @@ body.skips.flying #past {
   width: 76px;
   height: 76px;
   gap: 5px;
-  /* it grows with the bomb, up and to the left, where there is room */
+  /* it grows with the bomb held on it, up and to the left, where there is room */
   transform: scale(calc(1 + var(--n, 0) * var(--most, 0.2)));
   transform-origin: 100% 100%;
   transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
@@ -2043,7 +2074,7 @@ body.skips.flying #past {
   font-size: 13px;
   text-transform: uppercase;
 }
-/* and fills with the ship's colour, over the dusk that keeps its words readable: full is a max bomb */
+/* and fills with the ship's colour, over the dusk that keeps its words readable: full is a bomb at its biggest */
 #btnBomb .tr,
 #bomb .tr {
   fill: rgb(var(--tint) / calc(var(--n, 0) * 0.45));
@@ -2261,7 +2292,7 @@ body.plane #aim:not(.on) {
   display: none;
 }
 /* what a held bomb is locking on to: the corners turn and close in on it, and go solid once it has it */
-#quarry {
+.prey {
   position: absolute;
   left: 0;
   top: 0;
@@ -2273,20 +2304,39 @@ body.plane #aim:not(.on) {
   opacity: 0.75;
   filter: drop-shadow(0 0 1.5px rgb(var(--ink)));
 }
-#quarry.on {
+.prey.on {
   visibility: visible;
 }
-#quarry path {
+.prey path {
   fill: none;
   stroke: rgb(var(--line));
   stroke-width: 2.4;
 }
-#quarry.sure {
+.prey.sure {
   opacity: 1;
 }
-#quarry.sure path {
+.prey.sure path {
   stroke: rgb(var(--foe));
   stroke-width: 4;
+}
+
+/* and what else it is going to hit: the same corners, smaller, each snapping in as the bomb grows wide enough to reach it */
+.prey.also {
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+}
+.prey.also path {
+  stroke-width: 5;
+}
+.prey.also.on path {
+  animation: caught 0.22s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes caught {
+  from {
+    transform: scale(2.4) rotate(45deg);
+    opacity: 0;
+  }
 }
 
 /* ---------- rotate hint ---------- */

@@ -1386,13 +1386,29 @@ export class AudioEngine {
         this.tone('triangle', 330 * 2 ** ((k + n) / 12), 332 * 2 ** ((k + n) / 12), 0.42, 0.16, { at: i * 0.06, wet: 0.6 }),
       );
   }
-  /** Bomb key with nothing to fire. */
+  /** A held bomb has grown a step: a note higher each time, over a hum that thickens. */
+  swelling(n: number) {
+    if (!this.ctx) return;
+    this.tone('triangle', 196 * 2 ** ((n * 3) / 12), 208 * 2 ** ((n * 3) / 12), 0.2, 0.1 + n * 0.015);
+    this.tone('sine', 62 + n * 7, 66 + n * 7, 0.42, 0.12 + n * 0.03, { attack: 0.05 });
+  }
+  /** It is as big as it gets: an open fifth that rings on, with a low thud under it. */
+  brimming() {
+    if (!this.ctx) return;
+    this.tone('sine', 104, 58, 0.4, 0.34, { attack: 0.004 });
+    [587, 880, 1175].forEach((f, i) => this.tone('triangle', f, f, 0.7, 0.13, { at: i * 0.045, wet: 0.6 }));
+  }
+  /** One more enemy is within its reach. */
+  marked() {
+    if (this.ctx) this.tone('triangle', 1175, 1175, 0.045, 0.06);
+  }
   /** A held bomb has locked on: two short notes, the second one ringing. */
   locked() {
     if (!this.ctx) return;
     this.tone('triangle', 880, 880, 0.06, 0.12);
     this.tone('sine', 1318, 1318, 0.28, 0.15, { at: 0.07, wet: 0.35 });
   }
+  /** Bomb key with nothing to fire. */
   empty() {
     if (this.ctx) this.tone('square', 150, 110, 0.09, 0.07);
   }

@@ -208,22 +208,30 @@
 - A skin changes the look only, so it sounds like its ship.
 - **Not heard yet.** These were checked by measuring and by looking at pictures of the sound, not by ear.
 
-## Stored charges
+## Holding a bomb
 
-- **A throw puts every stored charge into one bomb**, up to five for a max bomb. Each charge used to buy one more bomb of the same
-  size, which meant holding a key down; now there is a reason to save up. With none stored the bomb is the old one, free on
-  its cooldown. With any stored there is no wait. What a charge adds is `bombWider` and `bombHarder` in `src/config.ts`: at five,
-  1.6 times the size and reach and 3.5 times the force. Five single bombs used to add up to more, but had to be aimed five times.
-- **A bomb goes when its button is let go, not when it is pressed**, on every kind of controls, so there is time to line it up. This matters
-  most on a phone, where the thumb has to leave the aiming stick to reach BOMB; sliding on BOMB now turns the view as FIRE does. A
-  quick tap still throws at once. While it is held and there is a bomb to throw, the dot in the crosshair opens into a ring. Whether one
-  is ready counts at the moment of letting go, so it can be held while the next one comes back. A pause, or the phone taking the finger
-  away for something of its own, forgets it: nothing may go off that nobody let go of. All of them go through `holdBomb` and `letBombGo`.
+- **A tap throws a small bomb, and holding the button makes it bigger**, in five steps up to its full size after `bombFull` seconds. What a
+  step adds is `bombWider` and `bombHarder` in `src/config.ts`. It used to take stored charges to make a bomb big, all of them at once, so
+  the big ones were rare and came by luck. Now the choice is made in the moment: soon and small, or late and big. A charge is a spare bomb,
+  and one throw takes one, whatever its size. Because every bomb can be a big one, each step adds less force than a charge did.
+- **It goes when the button is let go**, on every kind of controls, so there is time to line it up. This matters most on a phone, where the
+  thumb has to leave the aiming stick to reach BOMB; sliding on BOMB turns the view as FIRE does. It grows only while there is one to
+  throw, so it can be held while the next one comes back. A pause, or the phone taking the finger away for something of its own, forgets it:
+  nothing may go off that nobody let go of. All of them go through `holdBomb` and `letBombGo`.
+- **It locks on** to what the crosshair rests near for a moment (`LOCK` in `src/config.ts`), and then goes after it wherever you look. It never turns the ship or the view.
+- **Everything the bomb is going to hit gets a mark**, smaller than the target's own, and more snap in as it grows wide enough to reach them. Which those are is
+  worked out for each kind of bomb in `src/caught.ts`: who is inside the blast or the pull, where the lightning will jump, who stands along the
+  seam or in the cut, and between whom the seekers will be shared. It follows the rules in `main.ts`, and `held` checks that what was marked
+  is what gets hit. The lean of the Shard's cut is settled before the throw for that reason.
+- **How big it is shows in three places**: a ring growing out of the crosshair, the button filling, and the bomb itself gathering in front of the
+  nose, each ship's out of its own stuff (`gather` in `src/ordnance.ts`): the boulder, the black ball, the little sun, a knot of lightning, a wheel of seekers, a
+  stack of crosses, a crack in the air. At full size the ring turns white and beats, the button says MAX, and there is a chord. The
+  crosshair has to carry it, because on a phone the thumb covers the button.
 - **Each bomb grows in its own way**, not only in size, so that no two become the same big blast:
 
-  | Bomb | Each charge adds |
+  | Bomb | Each step adds |
   | --- | --- |
-  | Swarm | Four more seekers, in rings that open wider. When a target is gone they go after the next one |
+  | Swarm | Three more seekers, in rings that open wider. When a target is gone they go after the next one |
   | Siege | A bigger boulder, and one more eruption in a ring round the crater |
   | Vortex | A bright stream winding into the hole, longer pulling, and one more ring let go along taller jets |
   | Sun | A planet circling it, which goes out as a small star |
@@ -231,10 +239,9 @@
   | Seam | Two more stitches, and crosses that open out like a horn |
 
 - **Boss fights must keep their parts.** One blast takes at most `bombMost` from the Void Titan's core, so even while it is stunned
-  a max bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels the charges: a blast that wide
+  a full bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels its size: a blast that wide
   would reach all four, and each is a chapter of the fight. `bombs` checks both.
-- **The bomb button is the gauge.** Its five bars climb like steps, it grows and fills with the ship's colour, and at five it says MAX.
-  Nothing was added to the middle of the screen, which is kept clear. The computer's gauge does the same without growing.
+- **The five bars on the bomb button are the spare ones.** Picking one up only lights a bar and sounds a note.
 - A big bomb still has to leave the fight visible. The first crosses of a max Seam stood across the whole view, and a max Swarm
   that ran out of targets burst all at once beside the ship and turned the screen teal. So the horn starts narrow, and a
   seeker that burns out only falls apart.

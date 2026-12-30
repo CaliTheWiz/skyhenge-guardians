@@ -136,8 +136,7 @@ const LESSONS: readonly { s: number; say: Say; plane?: Say }[] = [
   { s: 736, say: ['*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside', '*Shoot the shell* open. *Take the bomb* inside'] },
   {
     s: 800,
-    say: ['This crystal needs a bomb. *Hold BOMB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to aim, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to aim, *let go* to throw'],
-    plane: ['This crystal needs a bomb. *Hold BOMB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to lock on, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to lock on, *let go* to throw'],
+    say: ['This crystal needs a bomb. *Hold BOMB* to make it bigger, *let go* to throw', 'This crystal needs a bomb. *Hold RB* to make it bigger, *let go* to throw', 'This crystal needs a bomb. *Hold right click* to make it bigger, *let go* to throw'],
   },
   { s: 968, say: ['*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you', '*Fly over the vent* and it lifts you'] },
   {
