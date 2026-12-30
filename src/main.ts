@@ -740,6 +740,8 @@ export class GameManager {
   winT = 0;
   missT = 0;
   onTake!: (o: Soul) => void;
+  /** When the last one was taken. */
+  private tookT = -9;
   wakeT = 0;
   clock = 0;
   shown = 0;
@@ -3866,6 +3868,8 @@ export class GameManager {
     s.boost = Math.min(s.st.cell, s.boost + CFG.soulBoost);
     s.hull = Math.min(s.st.hull, s.hull + 5);
     this.audio.soul();
+    if (Math.abs(TIME.value - this.tookT) < 0.16) return; // several at once would add up to a white screen
+    this.tookT = TIME.value;
     this.fx.flash(s.pos.x, s.pos.y, s.pos.z, 6, 0.2, o.rich ? 0.5 : 2.4, o.rich ? 2.2 : 1.6, o.rich ? 2 : 0.5);
     this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 6, 0.3, o.rich ? 0.5 : 2, o.rich ? 2 : 1.4, o.rich ? 1.8 : 0.4, false);
   }

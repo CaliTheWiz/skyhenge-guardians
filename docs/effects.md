@@ -21,7 +21,7 @@
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
   | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
-  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts` with `src/featherwork.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
+  What the forge can turn the Arrow's, the Spark's and the Shadow's into, and the abilities any ship can carry (`src/ways.ts`, `src/quills.ts` and `src/swoop.ts` with `src/featherwork.ts` and `src/kindling.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts`):
 
   | Way | Shape and motion | Ends as | Sound |
   | --- | --- | --- | --- |
@@ -35,6 +35,12 @@
   | Gun: headwind | A dart behind a red cone of pressed air, longer and hotter the faster the ship | A torn ring, flat on to the way it came | `spear` |
   | Gun: punch through | A gold spear with a head of split stone. The air shuts behind it in a row of long diamonds between two crossing threads | A ring torn open, and a tongue of fire and chips out of the far side | `spear`, `pierced` |
   | Gun: rake | Three hooked talons of horn that tear the air open down to molten light, with burnt crust cracking outward from the cuts | The cuts close from where they began and drip embers | `talons` |
+  | Bomb: one enemy each | Seekers of split stone with red feathers that rise into a wide V and peel off from it one by one | Petals of flame, or a ring as one goes through what it has beaten and on to the next | `unleashed`, then `seeker` |
+  | Bomb: swallows | Those that are left spread wings of beaten gold and circle low round the ship | A gold ring and filings | `perched` as each takes its place, `stooped` as it dives |
+  | Bomb: hawks | Small hawks with beating wings that fold them to dive, strike and swing up again, a thread of fire off each wing tip | Feathers fly at each strike, and after the third it climbs away and burns out | `unleashed` with a cry, `raked` |
+  | Bomb: one spot | A rope of three braided cords of fire, thrown out in a high bow with the seekers riding on it | Small blows on one spot, each harder, and the last sets it all off | `hammered`, a step higher each |
+  | Bomb: from above | The seekers wind into one spear that climbs, hanging gold rings in the air under it | It drops through the rings, which break one after another, and a column of fire goes up the way it came | `soared`, `ringed` at each, `landed` |
+  | Bomb: great hawk | A hawk of fire as wide as a house, that hovers over its prey, folds its wings and drops | It strikes with its feet, opens its wings, throws back everything round it, beats them twice and is gone | `soared`, `fell` with a deep cry, `landed` |
   | Great arrow | One broad barbed arrow with two ribbons wound round the way it came, that swings about and comes through again | A sheaf of splinters out of the far side at each pass | `greatArrow`, `pierced` |
   | Spark's strike | Forked lightning from where the ship stood to what it struck, and the ship is there with it. More arcs burst out of it for each strike in the row | Arcs crawl over whatever it would strike next | `boltGo`, `boltHit`, a step higher each time |
   | Thunderclap | A flat star of forked lightning that jumps out all round the ship, wider for a longer row, with a ring of air behind it | It fades in a blink, and takes shots with it | `thunderclap`, rolling on longer for a longer row |
@@ -243,6 +249,11 @@
   | Storm | One more bolt from the sky round the first, and two more jumps |
   | Seam | Two more stitches, and crosses that open out like a horn |
 
+- **The Arrow's bomb can be upgraded two ways** (`src/swoop.ts`), and every level needs its own shape at the nose while it is held (`hold`) and its own reach in
+  `caught.ts` (`marks`, `reach`). The flock is for many enemies and the strike is for a single one. Without holding, none of them breaks a shackle, and a full one does no more
+  than `bombMost`: hawks strike three times, so a boss feels a share of each. `swoop` checks both, and that what was marked is hit.
+- **Whatever goes straight away from the ship is seen as a dot.** So the rope leaves in a bow, the V rises above the line of the shot, and the spear and the great
+  hawk come down across the view. What circles the ship keeps low, as wide as the screen shows, so that the crosshair is always clear.
 - **Boss fights must keep their parts.** One blast takes at most `bombMost` from the Void Titan's core, so even while it is stunned
   a full bomb falls short of a whole round. On the Sky Dragon only the nearest shackle feels its size: a blast that wide
   would reach all four, and each is a chapter of the fight. `bombs` checks both.
