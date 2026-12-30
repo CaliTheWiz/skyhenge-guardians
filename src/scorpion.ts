@@ -48,9 +48,9 @@ const HP = { shard: 25, claw: 48, sting: 90, heart: 150 } as const;
 const NOOK = 98;
 /** Seconds into each of its moves: when it strikes, how long it is open after that, and when it is done. */
 const CLAW = { tell: 0.7, hit: 0.92, stay: 3, end: 3.6, reach: 60 },
-  STAB = { tell: 1.05, hit: 1.28, stay: 3.9, end: 4.5, reach: 118 },
+  STAB = { lock: 0.8, tell: 1.05, hit: 1.4, stay: 4, end: 4.6, reach: 118 },
   SPRAY = { tell: 1.15, end: 2.75, rest: 3.5, n: 10 },
-  CHARGE = { tell: 1.15, speed: 92, stun: 4.4, up: 5.2 },
+  CHARGE = { tell: 1.15, speed: 92, stun: 4.4, last: 6, up: 0.8 },
   STOMP = { tell: 0.75, wave: 1.2, end: 1.9, far: 78, high: 15 };
 /** Before the great blow of an arm or of the tail there is a quick one, or two, that come straight back. How long that takes, from when it
     has learned to. */
@@ -201,6 +201,8 @@ export class Scorpion {
   private readonly aim = V();
   private side = 0;
   private spent = false;
+  /** The ship has dodged this one, by a boost or its Space move. */
+  private lost = false;
   private shot = 0;
   private restT = 0;
   private last: Move = 'walk';
@@ -443,6 +445,10 @@ export class Scorpion {
   get goal(): 'claws' | 'sting' | 'heart' {
     return this.claws.some(o => o.mark.hp > 0) ? 'claws' : this.bulb.mark.hp > 0 ? 'sting' : 'heart';
   }
+  /** How long it lies dazed, open to all. Longer for the heart, which only the charge lays bare. */
+  private get stun() {
+    return this.goal === 'heart' ? CHARGE.last : CHARGE.stun;
+  }
 
   /* ---------- coming and going ---------- */
   private turnTo(m: ScorpionMode) {
@@ -453,7 +459,7 @@ export class Scorpion {
     this.last = this.move === 'walk' ? this.last : this.move;
     this.move = m;
     this.mt = 0;
-    this.spent = false;
+    this.spent = this.lost = false;
     this.shot = 0;
   }
   reset() {
@@ -921,7 +927,7 @@ export class Scorpion {
       p = this.pos;
     this.took += dt;
     this.depth = damp(this.depth, this.move === 'walk' ? 0 : this.depth, 6, dt);
-    this.lids01 = damp(this.lids01, this.move === 'dazed' && this.goal === 'heart' && this.mt > 0.25 && this.mt < CHARGE.stun ? 1 : 0, 9, dt);
+    this.lids01 = damp(this.lids01, this.move === 'dazed' && this.goal === 'heart' && this.mt > 0.25 && this.mt < this.stun ? 1 : 0, 9, dt);
     this.lean = damp(this.lean, 0, 5, dt);
     this.g.mounds[0].w = damp(this.g.mounds[0].w, 0, 4, dt);
     this.g.mounds[1].w = damp(this.g.mounds[1].w, 0, 4, dt);
@@ -951,7 +957,7 @@ export class Scorpion {
         this.dazed(dt);
     }
     // what can be shot now
-    const caught = (this.move === 'stab' && this.mt > STAB.hit && this.mt < STAB.stay) || (this.move === 'dazed' && this.mt < CHARGE.stun),
+    const caught = (this.move === 'stab' && this.mt > STAB.hit && this.mt < STAB.stay) || (this.move === 'dazed' && this.mt < this.stun),
       claws = this.goal === 'claws';
     this.claws.forEach((c, i) => (c.mark.alive = c.mark.hp > 0 && (caught || (this.move === 'claw' && this.side === i && this.mt > CLAW.hit && this.mt < CLAW.stay))));
     this.bulb.mark.alive = !claws && this.bulb.mark.hp > 0 && (caught || (this.move === 'spray' && this.mt > 0.15 && this.mt < SPRAY.end));
@@ -1106,6 +1112,13 @@ export class Scorpion {
     }
     if (this.mt + dt >= 0) this.spent = false;
   }
+  /** Once the tail is up, a boost or a Space move throws it off: it comes down behind the ship, and not where that has got to since. Whoever
+      flies on as before is where it was going to strike. `since` is how long that has counted, `t` how long until it strikes. */
+  private miss(k: GameManager['skiff'], since: number, t: number, dt: number) {
+    if (!this.lost && k.dodgeT > since) return;
+    this.lost = this.spent = true;
+    if (t > -0.06) this.aim.lerp(k.astern(Math.max(0, t), _b), 1 - Math.exp(-20 * dt));
+  }
   /** Two quick ones with the sting before the great one. Out over its head and back round underneath, in a ring, and its body goes with them. */
   private jab(dt: number, game: GameManager) {
     const u = this.mt + JAB * 2,
@@ -1121,14 +1134,16 @@ export class Scorpion {
       a.lerp(_c.set(0, 44, -62), q);
       b.lerp(_c.set(0, 88, -58), q);
       c.lerp(_c.set(0, 74, -20), q);
+      this.spent = this.lost = false;
       if (v < 0.22) this.lead(game, 0, this.aim); // where you are, and not where you will be: these are for whoever hangs still
-      this.spent = false;
+      else this.miss(k, u, 0.62 * JAB - v * JAB, dt);
       return;
     }
     if (was < 0.5) {
       this.audio.whoosh(0.6);
       this.give.pitch[1] += 1.1;
     }
+    if (v < 0.76) this.miss(k, u, 0.62 * JAB - v * JAB, dt);
     const at = this.into(_a.copy(this.aim)),
       r = clamp(Math.hypot(at.x, at.z), 34, STAB.reach - 34),
       q = Math.atan2(at.x, at.z),
@@ -1177,7 +1192,8 @@ export class Scorpion {
       a.lerp(_c.set(0, 46, -66), ease);
       b.lerp(_c.set(x, 98, -62), ease);
       c.lerp(_c.set(x, 86, -14), ease);
-      if (t < STAB.tell - 0.12) this.lead(game, 0.32, this.aim);
+      if (t < STAB.lock && !this.lost) this.lead(game, STAB.hit - 0.12 - STAB.lock, this.aim);
+      this.miss(k, t - 0.35, STAB.hit - 0.12 - t, dt);
       // a ring of sand jumps where it will come down
       const y = this.g.height(this.aim.x, this.aim.z);
       this.g.mounds[2].set(this.aim.x, this.aim.z, 15, 3.4 * smooth(0.3, 1, t));
@@ -1187,7 +1203,9 @@ export class Scorpion {
       }
     } else if (held > 0) {
       if (t - dt < STAB.tell) this.audio.whoosh(1);
+      if (t < STAB.hit) this.miss(k, t - 0.35, STAB.hit - 0.12 - t, dt);
       const go = clamp((t - STAB.tell) / (STAB.hit - STAB.tell), 0, 1),
+        fall = clamp(dt / Math.max(dt, lerp(STAB.tell, STAB.hit, 0.7) - t), 0, 1), // it can be seen on its way
         at = this.into(_a.set(this.aim.x, 0, this.aim.z));
       // no further than it reaches, and not through itself
       const r = clamp(Math.hypot(at.x, at.z), 34, STAB.reach - 30),
@@ -1200,7 +1218,7 @@ export class Scorpion {
       else {
         a.lerp(_c.set(x * 0.12, 60, -52 + z * 0.1), ease);
         b.lerp(_c.set(x * 0.72, go < 0.7 ? Math.max(58, through.y + 26) : 56, z * 0.72), ease);
-        c.lerp(_c.set(x, go < 0.7 ? Math.max(12, through.y) : 13, z), go < 0.7 ? 0.35 : ease);
+        c.lerp(_c.set(x, go < 0.7 ? Math.max(12, through.y) : 13, z), go < 0.7 ? fall : ease);
       }
       if (go > 0.2 && t < STAB.hit + 0.12 && !this.spent) {
         // all of it that comes down hits
@@ -1378,7 +1396,7 @@ export class Scorpion {
   private dazed(dt: number) {
     const t = this.mt,
       T = TIME.value,
-      down = smooth(0, 0.35, t) * smooth(CHARGE.up, CHARGE.stun, t);
+      down = smooth(0, 0.35, t) * smooth(this.stun + CHARGE.up, this.stun, t);
     this.pace = 0;
     if (Math.random() < dt * 3.5 * down) {
       this.give.roll[1] += rand(-0.7, 0.7);
@@ -1404,7 +1422,7 @@ export class Scorpion {
       const q = this.out(_a.set(rand(-9, 9), 26, rand(6, 24)));
       this.fx.spark(q.x, q.y, q.z, rand(-8, 8), rand(2, 9), rand(-8, 8), rand(0.5, 1), 0.2, 2, 1.6, 3.4, -2, 1);
     }
-    if (t > CHARGE.up) this.rest(0.5, 0.9);
+    if (t > this.stun + CHARGE.up) this.rest(0.5, 0.9);
   }
   /** Rears up and comes down with all of its weight. The sand goes out from it in a wave, and only the air over that is safe. */
   private stomping(dt: number, game: GameManager) {
