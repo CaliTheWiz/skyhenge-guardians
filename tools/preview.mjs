@@ -1,6 +1,6 @@
 /* Packs the game into one HTML file, for trying out a branch before it is live: node tools/preview.mjs [out.html] [title]
    NEW=1 makes the first save a new game, which opens with the ship being woken, instead of one that has seen the tutorial.
-   RUNES=2000 puts that many runes in the first save, for trying upgrades.
+   RUNES=2600 puts at least that many runes in the first save, for trying upgrades.
    Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,7 +86,14 @@ const before = (fresh, runes) => {
       'skyhenge-2-tunnel': '1',
       'skyhenge-3-tunnel': '1',
     });
-  if (runes && !store['skyhenge-runes']) store.setItem('skyhenge-runes', JSON.stringify({ runes }));
+  if (runes) {
+    // also into a save from an earlier look at the page, so that there is always enough
+    let had = {};
+    try {
+      had = JSON.parse(store['skyhenge-runes'] ?? '{}') ?? {};
+    } catch {}
+    store.setItem('skyhenge-runes', JSON.stringify({ ...had, runes: Math.max(runes, +had.runes || 0) }));
+  }
   Object.defineProperty(window, 'localStorage', { configurable: true, get: () => store });
 };
 const after = () => {

@@ -2706,7 +2706,7 @@ body.pad .up:focus {
   background: rgb(var(--tint));
   transform: skewY(-24deg);
 }
-.way:hover {
+.way:hover:not(.used, .under) {
   background: rgb(var(--line) / 0.16);
 }
 body.pad .way:focus {
