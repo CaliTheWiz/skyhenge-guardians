@@ -5,7 +5,7 @@
    says what the vent is doing. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { CHARGES, CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
+import { CHARGES, CRYSTALS, DRAFT, FLEET, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { grain } from './grain';
 import { CRUST } from './lava';
 import { Leaves } from './leaves';
@@ -161,6 +161,9 @@ export class Volcano {
   bend = 0;
   /** Seconds left of the view coming level again after a ride up. */
   rode = 0;
+  /** A ship has gone down through it from the crater and come to the door. */
+  onDive: () => void = () => {};
+  private deep = false;
   /** What the mountain is made of. */
   readonly rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.6 } }, flank, 'volcano');
   private readonly air: Vents;
@@ -507,12 +510,15 @@ export class Volcano {
           if (_v.copy(porch).addScaledVector(to, t).distanceTo(p) < 20 * big + size) return;
         }
         for (const [x, z, R, base, , depth] of ISLANDS) if (base > -20 && len(p.x - x, p.z - z) < R + size && p.y > base - depth - size && p.y < base + 34) return;
-        if (size > 1.5) {
+        // one that would hang in the ships' island is dealt all the same, or the rest would move
+        const clash = len(p.x - FLEET.x, p.z - FLEET.z) < FLEET.R * 1.1 + size && p.y > -8 - size && p.y < 80;
+        if (size > 1.5 && !clash) {
           const c = collide(p.x, p.z, size * 0.85, p.y + size, p.y - size); // the big ones stop a ship
           this.loose.hits.push({ c, top: c.top });
         }
         q.setFromUnitVectors(Y, _u.copy(out).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(Y, rng() * TAU));
-        list.push({ m: new THREE.Matrix4().compose(p, q, _v.set(size, size * (1.1 + rng() * 0.7), size)), tint: new THREE.Color([0x8a6a68, 0x6d5563, 0x9c7768, 0x5a4658][(rng() * 4) | 0]) });
+        const rock = { m: new THREE.Matrix4().compose(p, q, _v.set(size, size * (1.1 + rng() * 0.7), size)), tint: new THREE.Color([0x8a6a68, 0x6d5563, 0x9c7768, 0x5a4658][(rng() * 4) | 0]) };
+        if (!clash) list.push(rock);
       };
     ISLANDS.forEach(([x, z, , base, , depth, kind], i) => {
       if (!i || kind === 'shelf' || GONE.includes(i)) return;
@@ -774,6 +780,11 @@ export class Volcano {
     }
     v.addScaledVector(t, go);
     if (open && go > 10) this.rode = 2.2;
+    if (i > lerp(peak.door, peak.line.length - 1, 0.8)) this.deep = true;
+    else if (i < peak.door + 8) {
+      if (this.deep && go < 0) this.onDive();
+      this.deep = false;
+    }
     const to = k.diving ? -1 : 1;
     if (go * to > 10) {
       const ahead = peak.way(clamp(i + 7 * to, 0, peak.line.length - 1), _v).multiplyScalar(to),

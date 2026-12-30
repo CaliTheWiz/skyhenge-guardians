@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CFG, clamp, lerp, rand } from './config';
 import { judge } from './course';
-import { BED, LAIRS, PORCH, PORTALS, VENTS } from './layout';
+import { AGAIN, BED, LAIRS, PORCH, PORTALS, VENTS } from './layout';
 import { PEAK } from './peak';
 import type { Top } from './crags';
 import type { Collider } from './types';
@@ -94,13 +94,13 @@ export class DragonDay {
     const w = this.world;
     if (!this.tall.length) {
       this.tall = w.colliders.filter(c => c.top > CFG.seaY);
-      // the rings and what flies round them, the ships in their tower, and where you come in
+      // the rings and what flies round them, the ships in their tower, what Skyhenge is begun again from, and where you come in
       const ball = (x: number, y: number, z: number, r: number): Collider => ({ x, z, r, low: y - r, top: y + r, nm: 0, mono: false });
       PORTALS.forEach(({ isle, size }) => {
         const { x, z, base, rise } = w.islands[isle];
         if (isle) this.tall.push(ball(x, base + rise + 15 * size, z, 20 * size));
       });
-      this.tall.push(ball(SHIPS.x, SHIPS.y, SHIPS.z, 27), ball(PORCH.x, PORCH.y, PORCH.z, 18));
+      this.tall.push(ball(SHIPS.x, SHIPS.y, SHIPS.z, 27), ball(PORCH.x, PORCH.y, PORCH.z, 18), ball(AGAIN.x, AGAIN.y, AGAIN.z, 30));
     }
     let d = Math.min(y - w.ground(x, z, y + 6), w.roof(x, z, y - 6) - y, CFG.bounds - 20 - Math.hypot(x, z - CFG.middle));
     if (Math.hypot(x - PEAK.x, z - PEAK.z) < 160 && y < 60 + d) d = Math.min(d, w.peak.gap(x, y, z));

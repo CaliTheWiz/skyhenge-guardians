@@ -15,7 +15,7 @@ const HELP = () => {
     for (let i = 0; i < s * 60; i++) game.tick(1 / 60);
   };
   window.titan = () => {
-    game.checkpoint = { ship: game.ship, broken: [], score: 4321, left: 100, spent: 225, flow: 3, at: 'warden', canyon: 100 };
+    game.checkpoint = { ship: game.ship, broken: [], score: 4321, left: 100, spent: 225, flow: 3, at: 'warden' };
     game.start(true);
     for (let i = 0; i < 240; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
   };
@@ -50,6 +50,7 @@ const HELP = () => {
       rocks: w.airways.loose.seen.map(m => [m.visible, Math.round(m.instanceMatrix.array.reduce((a, b) => a + b, 0))]),
       ships: h.stands.map(s => [s.ship, s.won, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
       place: [seen(h.forge.spot), h.forge.spot.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
+      shard: [seen(h.encore.spot), h.encore.spot.position.y.toFixed(2), w.gateway.visible],
       doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.bonds?.crystals.visible, d.seal.k.toFixed(1)]),
       ground: h.growth.list.map(p => [p.edge, p.crystals.filter(c => c.parts[0].visible).length, p.own.map(c => c.parts[0].data.aLife[0])]),
       left: [p.barrels.map(b => b.alive && b.cage.visible), p.shells.map(s => s.body.visible), p.charges.map(c => c.root.visible)],
@@ -57,7 +58,7 @@ const HELP = () => {
       fliers: [seen(h.flock.spot), h.flock.spot.position.y.toFixed(2), h.flock.state, h.flock.sleepers.map(q => q.k)],
       titan: [game.warden.root.visible, game.warden.robe.visible, game.eclipse],
       dragon: [k.settled, k.phase],
-      ship: [game.skiff.whole, game.skiff.hull === game.skiff.st.hull, game.scale, game.time],
+      ship: [game.skiff.whole, game.skiff.hull === game.skiff.st.hull, game.scale],
     };
   };
 };
@@ -73,8 +74,8 @@ export default async ({ browser, url }) => {
           parts = [...e.querySelectorAll('svg, b, span')].filter(q => getComputedStyle(q).display !== 'none').map(q => q.getBoundingClientRect());
         return {
           on: +getComputedStyle(e).opacity > 0.9,
-          text: document.getElementById('wonTime').textContent + ' / ' + [...document.querySelectorAll('#wonSay span')].map(s => s.textContent).join(' / '),
-          fits: parts.length > 2 && parts.every(a => a.left >= left && a.right <= innerWidth - right && a.top >= top && a.bottom < innerHeight * 0.55),
+          text: document.getElementById('wonScore').textContent + ' / ' + [...document.querySelectorAll('#wonSay span')].map(s => s.textContent).join(' / '),
+          fits: parts.length > 0 && parts.every(a => a.left >= left && a.right <= innerWidth - right && a.top >= top && a.bottom < innerHeight * 0.55),
         };
       }, size.insets ?? {});
     await page.evaluate(() => titan());
@@ -84,15 +85,18 @@ export default async ({ browser, url }) => {
       fly(3);
       game.touch.sync();
       game.draw();
-      for (const id of ['won', 'medal']) for (const a of document.getElementById(id).getAnimations()) (a.pause(), (a.currentTime = 3000));
+      for (const a of document.getElementById('won').getAnimations()) (a.pause(), (a.currentTime = 3000));
     });
     const s = await say(),
       at = await page.evaluate(() => ({ state: game.state, stage: game.stage, summary: getComputedStyle(document.getElementById('summary')).visibility === 'visible' && document.getElementById('summary').classList.contains('on') }));
     check(at.state === 'PLAYING' && at.stage === 'home' && !at.summary, `${name}: you fly on through the win, with no screen in between ${JSON.stringify(at)}`);
-    check(s.on && s.fits && /^3:4\d.* \/ Score [\d,]+ \/ New skin: /.test(s.text), `${name}: its time, score and skin stand over the view ${JSON.stringify(s)}`);
+    check(s.on && s.fits && /^[\d,]+ \/ $/.test(s.text), `${name}: its score stands over the view, and nothing about a skin ${JSON.stringify(s)}`);
     await shot(page, `ending-${name}`);
     await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.finish()));
     check(!(await say()).on, `${name}: and go again by themselves`);
+    // the skin is won as well, and nothing is made of it: it is put on at home
+    const skin = await page.evaluate(() => (fly(9), { won: game.locker.has(game.ship), on: game.skinOn }));
+    check(skin.won && skin.on === 'craft' && !(await say()).on, `${name}: its skin is won too, and the ship keeps its own look ${JSON.stringify(skin)}`);
     check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
     await context.close();
   };
@@ -105,7 +109,7 @@ export default async ({ browser, url }) => {
       game.start();
       fly(1);
       const a = all(),
-        hit = game.home.doors.slice(1).map(d => {
+        hit = game.home.doors.map(d => {
           const s = game.skiff;
           s.safe = 9;
           s.pos.set(d.at.x + d.nx * 24 * d.size, d.at.y, d.at.z + d.nz * 24 * d.size);
@@ -118,10 +122,10 @@ export default async ({ browser, url }) => {
           }
           return '';
         });
-      return { doors: a.doors, ships: a.ships.some(s => s[2]), place: a.place, stage: game.stage, through: hit.join('') };
+      return { doors: a.doors, shard: a.shard, ships: a.ships.some(s => s[2]), place: a.place, stage: game.stage, through: hit.join('') };
     });
-    check(sealed.doors.slice(1).every(d => d[3] && d[4] && !d[2] && d[5] === '0.0') && !sealed.doors[0][3], 'in a run every ring but the Sun Gate stands sealed ' + JSON.stringify(sealed.doors));
-    check(!sealed.ships && !sealed.place[0] && !sealed.place[2], 'and nothing else of home is there yet');
+    check(sealed.doors.length === 6 && sealed.doors.every(d => d[3] && d[4] && !d[2] && d[5] === '0.0'), 'in a run every portal stands sealed ' + JSON.stringify(sealed.doors));
+    check(!sealed.ships && !sealed.place[0] && !sealed.place[2] && !sealed.shard[0] && sealed.shard[2], 'and nothing else of home is there yet');
     check(!sealed.through && sealed.stage === 'canyon', 'and none of them lets you through ' + sealed.through);
 
     const first = await page.evaluate(() => {
@@ -133,7 +137,7 @@ export default async ({ browser, url }) => {
         d.take = (p, hard) => (take(p, hard), fed[i]++);
       });
       fell();
-      const same = [game.state, game.stage, game.home.doors[1].sheet.open],
+      const same = [game.state, game.stage, game.home.doors[0].sheet.open],
         pos = game.skiff.pos.clone();
       fly(0.5);
       const step = game.skiff.pos.distanceTo(pos);
@@ -144,7 +148,7 @@ export default async ({ browser, url }) => {
       game.resume();
       held.push(game.state, game.stage);
       let burst = 0;
-      for (let i = 0; i < 60 * 12 && !burst; i++) (game.tick(1 / 60), (burst = game.home.doors[1].sheet.open ? i / 60 + 1.5 : 0));
+      for (let i = 0; i < 60 * 12 && !burst; i++) (game.tick(1 / 60), (burst = game.home.doors[0].sheet.open ? i / 60 + 1.5 : 0));
       const fled = [fed, w.fleeing, w.robe.visible, w.head.visible && w.root.visible];
       fly(16);
       const here = all();
@@ -158,34 +162,32 @@ export default async ({ browser, url }) => {
     check(first.fled[0].every(n => n > 20) && !first.fled.slice(1).some(Boolean), 'and by then all of the Titan has gone into the sealed ones, some into each ' + JSON.stringify(first.fled));
     const odd = (a, b) => Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => `${k}: ${JSON.stringify(a[k])} is not ${JSON.stringify(b[k])}`);
     check(!odd(first.here, first.home).length, 'what it has turned into is home, just as you find it when you come back ' + odd(first.here, first.home));
-    check(first.home.doors.filter(d => d[2]).map(d => d[0]).join() === 'skyhenge,sandhenge', 'with the next world open, and the others still shut');
+    check(first.home.doors.filter(d => d[2]).map(d => d[0]).join() === 'sandhenge' && first.home.shard[0] && !first.home.shard[2], 'with the next world open, and the others still shut');
 
-    // again, by the Sun Gate, with more won: every portal starts sealed, and they burst one after another
+    // again, with more won: every portal starts sealed, and they burst one after another
     const again = await page.evaluate(() => {
       for (const l of ['sandhenge']) game.progress.beat(l);
       game.goHome();
       titan();
-      const shut = all().doors.slice(1).every(d => !d[2] && d[4]);
+      const shut = all().doors.every(d => !d[2] && d[4]);
       fell();
       const at = {};
       for (let i = 0; i < 60 * 16; i++) {
         game.tick(1 / 60);
-        for (const d of game.home.doors.slice(1)) if (d.sheet.open) at[d.id] ??= i / 60;
+        for (const d of game.home.doors) if (d.sheet.open) at[d.id] ??= i / 60;
       }
-      return { shut, at: Object.values(at), due: game.home.doors.filter(d => d.open).length - 1, stage: game.stage };
+      return { shut, at: Object.values(at), due: game.home.doors.filter(d => d.open).length, stage: game.stage };
     });
     check(again.shut && again.due > 0 && again.at.length === again.due && again.at.every((t, i) => !i || t > again.at[i - 1] + 0.5) && again.stage === 'home', 'on a later run the open portals are sealed too, and burst open again one by one ' + JSON.stringify(again));
 
-    // straight back through the Sun Gate as it falls, and leaving half way
+    // straight to where the shard comes up as the Titan falls, and leaving half way
     const odds = await page.evaluate(() => {
       titan();
       fell();
       fly(1);
-      const g = game.home.doors[0],
-        s = game.skiff;
-      s.pos.set(g.at.x + g.nx * 20, g.at.y, g.at.z + g.nz * 20);
-      s.vel.set(-g.nx * 70, 0, -g.nz * 70);
-      game.inp.yaw = game.rig.yaw = Math.atan2(g.nx, g.nz);
+      const s = game.skiff;
+      s.pos.copy(game.home.encore.at);
+      s.vel.set(0, 0, 0);
       fly(0.7);
       const gate = [game.stage, game.state, !!game.going];
       game.goHome();
@@ -196,9 +198,9 @@ export default async ({ browser, url }) => {
       fly(2);
       game.start();
       const w = game.world;
-      return { gate, left, run: [w.rings.every(r => r.gate || (r.stone.visible && r.stone.scale.x > 0.5)), w.airways.loose.seen.every(m => m.visible), !w.calmed, game.crystals.left === 4, game.scale === 1, !game.skiff.whole], shut: all().doors.slice(1).every(d => !d[2]) };
+      return { gate, left, run: [w.rings.every(r => r.gate || (r.stone.visible && r.stone.scale.x > 0.5)), w.airways.loose.seen.every(m => m.visible), !w.calmed, game.crystals.left === 4, game.scale === 1, !game.skiff.whole], shut: all().doors.every(d => !d[2]) };
     });
-    check(odds.gate.join() === 'home,PLAYING,false', 'nobody is taken back into a run by the Sun Gate while it changes ' + odds.gate);
+    check(odds.gate.join() === 'home,PLAYING,false', 'nobody is taken back into a run by the shard before it is there ' + odds.gate);
     const { doors: _, ...rest } = odds.left,
       { doors: __, ...was } = first.home;
     check(!odd({ ...rest, ships: 0 }, { ...was, ships: 0 }).length, 'leaving half way and coming back is home too ' + odd({ ...rest, ships: 0 }, { ...was, ships: 0 }));
@@ -218,7 +220,7 @@ export default async ({ browser, url }) => {
       game.start();
       fly(1);
       dark.push(game.eclipse);
-      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 100, spent: 225, flow: 1, at: 'islands', canyon: 100 };
+      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 100, spent: 225, flow: 1, at: 'islands' };
       game.start(true);
       game.drones.dismiss();
       const seen = [w.phase, w.root.visible, w.active];
@@ -240,6 +242,17 @@ export default async ({ browser, url }) => {
         });
       }
       dark.push(game.eclipse);
+      /** The cords as they are now: h held, c cut, - none. And the furthest any held one is from its crystal, and where they meet from the Titan's heart. */
+      const cords = () => w.tethers.list.map(q => ({ none: '-', held: 'h', cut: 'c' })[q.state]).join(''),
+        ends = [0, 0],
+        ties = [cords()];
+      w.tethers.list.forEach((q, i) => {
+        ends[0] = Math.max(ends[0], q.from.distanceTo(game.crystals.list[i + 4].pos));
+      });
+      ends[1] = w.tethers.heart.distanceTo(w.heart.getWorldPosition(game.camera.position.clone()));
+      game.shatter(game.crystals.list[5]);
+      game.hitstop = 0;
+      for (const t of [0.1, 1.4]) (full(), fly(t), ties.push(cords()));
       /** One thrown at a ship that hovers and then goes on doing that, or gets out from under it: seconds it was warned, and what it cost. */
       const under = go => {
         for (const d of game.drones.list) d.alive = false;
@@ -267,21 +280,27 @@ export default async ({ browser, url }) => {
         moved = under(true),
         text = document.getElementById('toast')?.textContent ?? '';
       full();
-      game.crystals.clear(game.crystals.list.map((_, i) => i));
-      game.summon();
+      game.crystals.clear([4, 5, 6, 7, 8]);
+      fly(2);
+      game.shatter(game.crystals.list[9]); // the last one, which brings it down
+      game.hitstop = 0;
       const from = w.home.y,
         way = [];
       for (let i = 0; i < 60 * 4; i++) {
         full();
         game.tick(1 / 60);
         if (i % 40 === 0) way.push(Math.round(w.home.y));
+        if (i === 10 || i === 100) ties.push(cords());
       }
       dark.push(game.eclipse);
-      return { dark, seen, low, thrown, still, moved, text, from, way, phase: w.phase };
+      return { dark, seen, low, thrown, still, moved, text, from, way, ties, ends, phase: w.phase };
     });
     check(at.dark.every(e => e === 1), 'the sun is gone from the first menu to the fight with the Titan ' + at.dark);
     check(at.seen.join() === 'watch,true,false', 'which hangs over the islands and cannot be shot yet ' + at.seen);
     check(at.low > 198, `higher than any ship flies (its lowest is at ${at.low.toFixed(0)} m)`);
+    check(at.ties[0] === 'hhhhhh' && at.ends[0] < 0.5 && at.ends[1] < 18, 'each crystal is tied to its heart ' + JSON.stringify([at.ties[0], at.ends]));
+    check(at.ties[1] === 'hchhhh' && at.ties[2] === 'h-hhhh', 'one that breaks lets go, and the others hold ' + at.ties);
+    check(at.ties[3] === '-----c' && at.ties[4] === '------', 'and the last lets go as it comes down ' + at.ties);
     check(at.thrown >= 3 && at.thrown <= 7, `it throws something down now and then (${at.thrown} in 40 s)`);
     check(at.still[1] > 0 && at.still[0] > 1.4, 'which hits whoever stays where it is marked ' + at.still);
     check(at.moved[1] === 0, 'and nobody who moves when it is ' + at.moved);

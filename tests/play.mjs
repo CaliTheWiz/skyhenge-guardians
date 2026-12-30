@@ -31,9 +31,9 @@ const fly = async (page, hands, how) => {
     const r = await page.evaluate(() => {
       const p = game.skiff.pos,
         over = () => game.state === 'SUMMARY' || game.stage === 'home';
-      // a win ends in Skyhenge, where the clock and the score stand still at nothing, so they are read just before
+      // a win ends in Skyhenge, where the time flown and the score stand still at nothing, so they are read just before
       for (let i = 0; i < 1200 && !over(); i++) {
-        window.last = { sec: game.elapsed, left: game.time, score: game.score, flow: game.flowPeak };
+        window.last = { sec: game.elapsed, score: game.score, flow: game.flowPeak };
         if (game.flying) pilot(1 / 60);
         game.tick(1 / 60);
         if (game.flying && !game.skiff.phased && game.world.solid(p.x, p.y, p.z)) rock++;
@@ -42,7 +42,7 @@ const fly = async (page, hands, how) => {
         over: over(),
         won: game.stage === 'home',
         stage: game.stage + (game.stage === 'warden' ? '/' + game.warden.phase : ''),
-        ...(game.stage === 'home' ? last : { sec: game.elapsed, left: game.time, score: game.score, flow: game.flowPeak }),
+        ...(game.stage === 'home' ? last : { sec: game.elapsed, score: game.score, flow: game.flowPeak }),
         hull: Math.round(game.skiff.hull),
         lava: game.lavaToll,
         rock,
@@ -66,13 +66,13 @@ export default async ({ browser, url }) => {
         rock = r.rock,
         lava = r.lava;
       while (!r.won && lost.length < CONTINUES) {
-        lost.push(`${r.left <= 0 ? 'ran out of time' : 'hull gone'} at ${r.stage}`);
+        lost.push(`hull gone at ${r.stage}`);
         if (!(await page.evaluate(() => game.checkpoint !== null))) await page.evaluate(() => game.toTitle());
         r = await fly(page, hands, (await page.evaluate(() => game.checkpoint !== null)) ? 'carry' : 'fresh');
         rock += r.rock;
         lava += r.lava;
       }
-      const tale = `${r.sec.toFixed(0)} s, ${Math.max(0, r.left).toFixed(0)} s to spare, score ${Math.round(r.score)}, Flow ${r.flow}x`;
+      const tale = `${r.sec.toFixed(0)} s, score ${Math.round(r.score)}, Flow ${r.flow}x`;
       check(r.won, `${ship}, ${hands}: ${r.won ? 'finished' : `stopped at ${r.stage}`} in ${tale}${lost.length ? `. Lost ${lost.length}: ${lost.join(', ')}` : ''}`);
       check(rock < 30, `${ship}, ${hands}: never stuck inside rock (${rock} frames)`);
       // one burn is 8 hull. The pilot knows where the lava is, so more than a few means its way through the canyon got worse

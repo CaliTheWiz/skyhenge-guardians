@@ -344,7 +344,10 @@
         const T = g.touch,
           [turn, rise] = push(g, ey, ep),
           stick = v => (Math.abs(v) < 0.05 ? 0 : Math.sign(v) * (0.1 + 0.9 * Math.abs(v) ** (1 / 1.35)));
-        T.fly.tilt.set(clamp(-stick(left), -1, 1), clamp(-stick(ahead), -1, 1));
+        // the left thumb only goes where the view points, so backing away from something overhead goes down. Low over lava it goes on or stays, but never sinks
+        const low = p.y + Math.min(0, s.vel.y) * 0.5 < LAVA + HOT + 2 && (w.floor(p.x, p.z) < LAVA + 0.3 || w.floor(p.x + s.vel.x * 0.5, p.z + s.vel.z * 0.5) < LAVA + 0.3),
+          go = low && ahead * sp < 0 ? (sp > 0 ? 0.4 : 0) : ahead;
+        T.fly.tilt.set(clamp(-stick(left), -1, 1), clamp(-stick(go), -1, 1));
         T.aim.tilt.set(clamp(turn * 2.6, -1, 1), clamp(-rise * 3.4, -1, 1));
         T.state.fire = fire && !boost; // one thumb: FIRE or BOOST, never both
         T.state.boost = boost;

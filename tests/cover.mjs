@@ -28,7 +28,6 @@ const setup = at => {
     s.vel.set(0, 0, 0);
     s.climb = s.lift = 0;
     s.hull = s.st.hull;
-    g.time = Math.max(g.time, 90);
     g.tick(1 / 60);
   };
   window.foes = () => [...g.drones.list, ...g.foes.list].filter(f => f.alive);

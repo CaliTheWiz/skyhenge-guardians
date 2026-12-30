@@ -50,7 +50,8 @@ const wallMaterial = (page: THREE.Texture) =>
       uPage: { value: page },
       uAt: { value: new THREE.Vector3() }, // the lens: across, up, and how far in
       uMouth: { value: 1 }, // how big the far end looks
-      uKind: { value: 0 },
+      uKind: { value: 0 }, // what flies in the light: `grain` in LOOKS
+      uLeaf: { value: 0 }, // where the view is on the page
       uShown: { value: 1 }, // whether the view of the world ahead has been painted
       uRim: { value: new THREE.Vector3() },
       uEdge: { value: new THREE.Vector3() },
@@ -71,7 +72,7 @@ const wallMaterial = (page: THREE.Texture) =>
       ${GL_UNPACK}
       ${GL_WIND}
       uniform float uTime, uMouth, uShown, uWhite;
-      uniform int uKind;
+      uniform int uKind, uLeaf;
       uniform vec3 uAt, uRim, uEdge, uPale;
       uniform sampler2DArray uPage;
       varying vec3 vRay;
@@ -120,7 +121,7 @@ const wallMaterial = (page: THREE.Texture) =>
           vec2 w = p / max(length(p), 1e-4), uv = p / uMouth;
           float ripple = sin(r * 17. - uTime * 6.) * exp(-r * 1.6);
           uv = uv * (.62 + .30 * pow(min(r, 1.), 8.)) + w * ripple * .012;
-          vec3 v = lit(textureLod(uPage, vec3(uv * .5 + .5, float(uKind)), 1.2 * r * r).rgb);
+          vec3 v = lit(textureLod(uPage, vec3(uv * .5 + .5, float(uLeaf)), 1.2 * r * r).rgb);
           float lum = dot(v, vec3(.3, .55, .15));
           v = max(mix(vec3(lum), v, 1.22), 0.) * (.92 * lum / (lum + .10)) / (1. + .42 * max(lum - .55, 0.));
           v = mix(uEdge * .4 + uRim * .5, v, uShown);
@@ -211,7 +212,7 @@ export class Passage {
   begin(lens: THREE.PerspectiveCamera, ship: readonly THREE.Object3D[], to: Vista, shown: boolean, pale: readonly [number, number, number]) {
     const { root } = this,
       u = this.wall.material.uniforms,
-      { rim, edge } = LOOKS[to];
+      { rim, edge, grain } = LOOKS[to];
     this.on = root.visible = true;
     this.ready = this.over = false;
     this.blank = 0;
@@ -228,7 +229,8 @@ export class Passage {
     this.look.copy(lens.quaternion).premultiply(_r.copy(root.quaternion).invert());
     root.worldToLocal(this.from.copy(this.ship));
     this.pale.set(...pale);
-    u.uKind.value = VISTAS.indexOf(to);
+    u.uKind.value = grain;
+    u.uLeaf.value = VISTAS.indexOf(to);
     u.uShown.value = +shown;
     u.uRim.value.set(...rim);
     u.uEdge.value.set(...edge);

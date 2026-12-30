@@ -31,12 +31,12 @@ const shown = (page, what) =>
     game.touch.sync();
     game.draw();
     const on = v => (v = v.clone().project(game.camera), [v.x, v.y, v.z < 1 ? 1 : 0].map(q => +q.toFixed(2)));
-    return { ring: () => on(game.home.doors[1].at), titan: () => on(game.warden.head.getWorldPosition(game.skiff.pos.clone())), dragon: () => on(game.keeper.body.mouth) }[what]();
+    return { ring: () => on(game.home.doors[0].at), titan: () => on(game.warden.head.getWorldPosition(game.skiff.pos.clone())), dragon: () => on(game.keeper.body.mouth) }[what]();
   }, what);
 const world = page =>
   page.evaluate(() => {
     const w = game.world,
-      seal = game.home.doors[1].seal;
+      seal = game.home.doors[0].seal;
     return [w.hemi.intensity, w.hemi.color.getHex(), w.sun.intensity, w.scene.environmentIntensity, w.fog.color.r, game.eclipse, w.dome.visible, game.keeper.body.group.visible, game.warden.root.visible, game.warden.root.scale.x, w.outside.filter(o => o.visible).length, seal.soak, seal.held]
       .map(v => (typeof v === 'number' ? +v.toFixed(3) : v))
       .join();
