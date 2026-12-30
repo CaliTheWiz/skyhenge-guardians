@@ -255,6 +255,30 @@ export default async ({ browser, url }) => {
   check(r.n >= 8 && r.high.every(h => h > 50 && h < 85), 'rings that mend hang clear of its hide, all along it, where a ship flies ' + say(r.high));
   check(r.hull.join() === '100,60,30,60', 'each mends whoever needs it, and has its light back after a while ' + r.hull.join());
   await shot(page, 'whale-mend');
+
+  // driven up and thrown out, it whirls, and is the right way up again by the time it is let go
+  r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(1);
+    room(8, v(0, 0, 330), v(0, 0, -1));
+    const { belly } = L,
+      o = { calm: 0, turns: 0, most: 0, far: 0 };
+    L.struck(Object.assign(belly.chamber.marks[8], { alive: true }), 999, 'shot');
+    pass(16, () => ((o.calm = Math.max(o.calm, S.whirl)), belly.shaft.riding));
+    let was = 0;
+    pass(20, () => {
+      if (S.spun > was) o.turns += S.spun - was;
+      was = S.spun;
+      o.most = Math.max(o.most, S.whirl);
+      o.far = Math.max(o.far, S.root.position.distanceTo(S.view));
+      return L.stage === 'free';
+    });
+    o.turns = +(o.turns / 6.283).toFixed(1);
+    o.home = S.whirl;
+    pass(1.5);
+    return { ...o, end: S.whirl + S.spun };
+  });
+  check(!r.calm && r.turns >= 4 && r.most > 0.9 && r.far < 8 && r.home < 0.15 && r.end < 0.05, 'the ship whirls all the way out of the blowhole, and has righted itself when it can be flown again ' + say(r));
   check(!errors.length, 'no errors ' + errors.join());
   await page.close();
 };

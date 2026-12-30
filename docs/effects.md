@@ -74,6 +74,8 @@
 
   Rings that mend are the one green light there is on the whale and in it, thick at the rim and clear in the middle, with motes that rise through it (`src/mends.ts`). It goes into the ship that needs it (`mended`).
 
+  A ship that something bigger throws about whirls on a corkscrew, its trails winding behind it, with a rush of air from ear to ear for each turn (`tumble`). It always ends the right way up.
+
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |
   | Lava | Slow cinders climbing off the surface, the picture wavering in bands, a glow rising from the bottom edge | A tongue of fat flames from the lava up round the hull | The hull glows orange, burns, then smokes as it cools | `simmer` while it is near, `sizzle` when it burns |

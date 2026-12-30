@@ -366,6 +366,7 @@ export class Starhenge implements Land {
       this.back();
     }
     belly.root.visible && belly.update(dt, s, playing);
+    this.toss();
     this.spout.update();
     this.stream(dt);
     this.piece.update(dt, playing);
@@ -493,6 +494,25 @@ export class Starhenge implements Land {
       most = 0.75 * k * dt;
     turnBy(rig, clamp(right * 1.5 * dt * k, -most, most), Math.abs(right) < 2 ? clamp(up * 1.5 * dt * k, -most, most) : 0);
   }
+  /** The whale's breath whirls the ship round on its way in, and harder on its way out. It rights itself in time to be flown again. */
+  private toss() {
+    const { game, stage, deep, belly } = this,
+      { skiff: s } = game,
+      { feast } = deep;
+    s.thrown = s.dead
+      ? 0
+      : stage === 'gulp'
+        ? smooth(0.4, 3, feast.pull) * 0.9
+        : stage === 'belly' && belly.shaft.riding
+          ? 0.75
+          : stage === 'race' && this.at < 3.4 && s.pos.distanceTo(this.landing) > 1500
+            ? 1
+            : 0;
+    const turn = Math.floor(s.spun / TAU + 0.25);
+    if (turn !== this.turned && s.whirl > 0.15 && turn > 0) game.audio.tumble(s.whirl, turn % 2 ? 1 : -1);
+    this.turned = turn;
+  }
+  private turned = 0;
   /** Everything loose goes with its breath. */
   private breathe(dt: number, to: THREE.Vector3, k: number) {
     const { fx, skiff: s } = this.game;

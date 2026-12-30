@@ -57,6 +57,8 @@ its size.
 - **Spindles** (`src/spindles.ts`) guard the nests, and come out of the walls after the third and the sixth crystal. They keep before the ship wherever it goes, so they pull a fight away from the crystal it was at.
 - **The room, the vessels, the ribs and what a ship can touch shut by one number** (`uClench`; `wall` says it in the code, `GL_CLENCH` on the graphics card). Change one and change the other.
 - **The ship is driven out, it does not have to find the way.** `drive` in `src/shaft.ts` takes it round the heart, never through it, and up. That is the one place here that turns the view by itself (`face`).
+- **The whale throws the ship about twice**: on its way in, and from the shaft until most of the way to the moon (`toss` in `src/starhenge.ts`, `thrown` on the ship). Only the hull whirls. Where the ship is and the view stay as they are,
+  because a view that turned with it would make people ill.
 - **Everything lives by the heart's beat**: its light in the walls, the pulses along the vessels, and each stroke with which the room shuts.
 
 ## The islands in the debris

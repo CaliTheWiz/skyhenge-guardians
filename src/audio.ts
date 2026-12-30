@@ -1675,6 +1675,13 @@ export class AudioEngine {
     this.hiss('bandpass', 420, 190, 0.5, 0.22, 3.5, 0.5, 0, 0.08);
     this.tone('sawtooth', 55 * 2 ** (k * 1.2), 52 * 2 ** (k * 1.2), 0.62, 0.1, { attack: 0.2, wet: 0.6 });
   }
+  /** A ship that is thrown about goes round once more: the air over its wings, from one ear to the other. */
+  tumble(k: number, side: number) {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 380, 1500 + 700 * k, 0.24, 0.24 * k, 1.6, 0.25, 0.65 * side);
+    this.hiss('bandpass', 1400, 320, 0.3, 0.2 * k, 1.6, 0.25, -0.65 * side, 0.2);
+    this.tone('triangle', 150 + 50 * k, 82, 0.4, 0.13 * k, { attack: 0.06, wet: 0.3, pan: 0.4 * side });
+  }
   /** Up the shaft: a column of air, higher and higher, until it is out. */
   geyser(D: number) {
     if (!this.ctx) return;
