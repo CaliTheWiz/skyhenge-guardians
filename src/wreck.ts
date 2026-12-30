@@ -1,8 +1,6 @@
 /* SKYHENGE GUARDIANS / wreck.ts
-   Islands among what is left of the world the whale ate, torn off it with what stood on them. The hole that ran down everything else gives them back as it
-   goes out: they come out of the middle of it and stay. One of them is hollow, and open only from below. */
+   Islands among what is left of the world the whale ate, torn off it with what stood on them. One of them is hollow, and open only from below. */
 import * as THREE from 'three';
-import { clamp, smooth } from './config';
 import { raise, stand } from './henges';
 import type { Making } from './making';
 
@@ -24,9 +22,6 @@ const ROOM = V(0, -30, 0);
 
 interface Isle {
   readonly group: THREE.Group;
-  readonly to: THREE.Vector3;
-  readonly lean: THREE.Quaternion;
-  readonly spin: THREE.Vector3;
   readonly solid: readonly { readonly at: THREE.Vector3; readonly r: number }[];
 }
 
@@ -35,8 +30,6 @@ export class Wreck {
   /** The middle of the room under the hollow one, and which way is out of it at the side. */
   readonly room = V();
   readonly out: number = ISLES[0].turn;
-  /** Seconds since the hole gave them back; below 0 they are not there. */
-  t = -1;
   private readonly isles: Isle[] = [];
 
   constructor(
@@ -51,58 +44,23 @@ export class Wreck {
     for (const { kind, at: [x, y, z], size, turn, lean } of ISLES) {
       const group = new THREE.Group(),
         solid = raise(group, { [kind]: [[stand(V(), V(0, 1, 0), V(0, 0, 1)), size]] });
+      group.position.copy(this.home).addScaledVector(e1, x).addScaledVector(e2, y).addScaledVector(e3, z);
+      group.quaternion.setFromEuler(new THREE.Euler(lean, turn, lean * 0.6, 'YXZ'));
       this.root.add(group);
-      this.isles.push({
-        group,
-        solid,
-        to: V().addScaledVector(e1, x).addScaledVector(e2, y).addScaledVector(e3, z),
-        lean: new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, turn, lean * 0.6, 'YXZ')),
-        spin: V(Math.sin(turn * 7), Math.cos(turn * 5), Math.sin(turn * 3)).normalize(),
-      });
+      this.isles.push({ group, solid });
       yield;
     }
-    const { group, to, lean } = this.isles[0];
-    group.position.copy(this.home).add(to);
-    this.room.copy(ROOM).multiplyScalar(ISLES[0].size).applyQuaternion(lean).add(group.position);
-    this.clear();
+    const { position, quaternion } = this.isles[0].group;
+    this.room.copy(ROOM).multiplyScalar(ISLES[0].size).applyQuaternion(quaternion).add(position);
+    this.show(false);
   }
-  clear() {
-    this.t = -1;
-    this.root.visible = false;
-  }
-  /** They come out of the middle, or, with `long`, they have been there since long ago. */
-  begin(long = false) {
-    this.t = long ? 60 : 0;
-    this.lay();
-  }
-  /** Whether they are where they belong. */
-  get still() {
-    return this.t > 14;
-  }
-  update(dt: number) {
-    if (this.t < 0) return;
-    const was = this.still;
-    this.t += dt;
-    if (!was) this.lay();
-  }
-  /** How far on its way something is, from 0 to 1, that sets out so many seconds after they do. */
-  spread(late: number) {
-    const t = Math.max(0, this.t - late);
-    return this.still ? 1 : 1 - Math.exp(-t * 0.55) * smooth(14, 9, t);
-  }
-  private lay() {
-    this.root.visible = true;
-    this.isles.forEach((q, i) => {
-      const t = Math.max(0, this.t - 0.25 - i * 0.12),
-        k = this.spread(0.25 + i * 0.12);
-      q.group.position.copy(this.home).addScaledVector(q.to, k);
-      q.group.scale.setScalar(clamp(smooth(0, 3.5, t), 0.001, 1));
-      q.group.quaternion.setFromAxisAngle(q.spin, 5 * (1 - k)).multiply(q.lean);
-    });
+  /** They are there once the world is gone. */
+  show(on: boolean) {
+    this.root.visible = on;
   }
   /** Whether a ship at that point is in one of them, and where the lump is that it touches. */
   solid(p: THREE.Vector3) {
-    if (this.t < 3 || p.distanceToSquared(this.home) > 700 ** 2) return undefined;
+    if (!this.root.visible || p.distanceToSquared(this.home) > 700 ** 2) return undefined;
     for (const { group, solid } of this.isles) {
       if (group.position.distanceToSquared(p) > 220 ** 2) continue;
       _a.copy(p).sub(group.position).applyQuaternion(_q.copy(group.quaternion).invert());
