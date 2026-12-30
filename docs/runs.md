@@ -138,9 +138,10 @@ told is out in about a minute and a half.
   is the old Main menu button, renamed once there is a place to come back to, and the line above it names that place.
 - **You come back to a place, not to a moment.** A run picked up starts where that stage starts, with a full hull and the broken
   crystals gone. Saving every enemy and shot would be far more to keep right, and could trap a player in a moment they can't survive.
-- **A run goes on in the ship it was flown in.** With another ship picked, the button starts a new run and says so, and the line over
+- **A run goes on in the ship it was flown in.** With another ship picked, the button starts a new run, and the line over
   it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
-  instead, and a run starts at its portal or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
+  instead, and a run starts from the crystal there, which asks first, so the menu has no button of its own for it. The smaller button
+  is there only beside Continue. A new run replaces the saved one only when it has a place of its own to keep.
 - **A lost run ends on a screen and a won one doesn't**: it turns into home. See [From the run to home](home.md#from-the-run-to-home).
 - **Another world keeps its place beside the run in Skyhenge** (`LandSave`, `keepPlace`), never instead of it, so going to look at the desert costs nobody a run. Continue goes on with
   whichever was flown last (`resting`). The way back is through the passage behind the world's portal, since the world has to be loaded and built first. The portal at home leads to that place too, in

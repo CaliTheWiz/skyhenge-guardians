@@ -39,10 +39,10 @@ const three = async (browser, url) => {
   await run(page, 10);
   let s = await page.evaluate(() => ({ ship: game.ship, home: game.progress.home, phantom: game.locker.of('phantom'), skins: JSON.parse(localStorage.getItem('skyhenge-skins')).earned }));
   check(s.ship === 'phantom' && s.home && s.phantom === 'relic' && s.skins.includes('orrery'), 'what was on the device is in Save 1 ' + JSON.stringify(s));
-  check((await text('hangarName')) === 'Save 1' && (await text('launch')) === 'Fly home' && (await text('over')) === 'New run', 'the ships of Save 1, with nothing to continue');
+  check((await text('hangarName')) === 'Save 1' && (await text('launch')) === 'Fly home' && !(await page.isVisible('#over')), 'the ships of Save 1, with nothing to continue and one button, home');
 
-  // a run, kept at a crystal
-  await page.click('#over');
+  // a run, kept at a crystal (once there is a home a run begins there, which the home test flies)
+  await page.evaluate(() => game.start());
   await run(page, 60);
   await page.keyboard.press('Escape');
   check((await text('quit')) === 'Main menu' && /Break a crystal/.test(await text('pauseSay')), 'before the first crystal there is no place to save');
@@ -79,8 +79,8 @@ const three = async (browser, url) => {
   await page.click('#slotList .slot:nth-child(1)');
   check((await text('launch')) === 'Continue' && (await text('goSay')) === 'In the lava canyon.' && (await page.isVisible('#over')), 'its own page offers it too, or home');
   await page.keyboard.press('Digit1');
-  check((await text('launch')) === 'Fly home' && (await text('over')) === 'New run' && /saved run is in the Shadow/.test(await text('goSay')), 'with another ship picked, it says which ship the kept run is in');
-  await page.click('#over');
+  check((await text('launch')) === 'Fly home' && !(await page.isVisible('#over')) && /saved run is in the Shadow/.test(await text('goSay')), 'with another ship picked, it says which ship the kept run is in');
+  await page.evaluate(() => game.start());
   await run(page, 30);
   r = await now();
   check(r.ship === 'interceptor' && r.crystals.length === 4 && r.kept.ship === 'phantom', 'a new run leaves the kept one alone at first');

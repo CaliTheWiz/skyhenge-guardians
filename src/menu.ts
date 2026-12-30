@@ -361,11 +361,10 @@ export class Menu {
     else if (g.progress.home) g.goHome();
     else g.start();
   }
-  /** The smaller button. With a home, a run also starts at its portal, so starting over needs no button of its own. */
+  /** The smaller button, there only while the big one says Continue: home, or before there is one, the same run from its start. */
   private other() {
     const g = this.game;
-    if (g.progress.home && resting(this.slot, g.ship)) g.goHome();
-    else g.start();
+    g.progress.home ? g.goHome() : g.start();
   }
 
   /** Brings everything on the menu that is about the chosen ship up to date. */
@@ -441,10 +440,10 @@ export class Menu {
     // the one big button always says what it does
     const goesOn = !!here,
       home = !this.fresh && mine && g.progress.home;
-    el('launch').textContent = goesOn ? 'Continue' : home ? 'Fly home' : run ? 'New run' : 'Start';
+    el('launch').textContent = goesOn ? 'Continue' : home ? 'Fly home' : 'Start';
     el<HTMLButtonElement>('launch').disabled = !mine;
-    el('over').hidden = !goesOn && !home;
-    el('over').textContent = !home ? 'Start over' : goesOn ? 'Fly home' : 'New run';
+    el('over').hidden = !goesOn;
+    el('over').textContent = home ? 'Fly home' : 'Start over';
     el('goSay').textContent = !mine ? '' : goesOn ? `${placeOf(here)}.` : run ? `Your saved run is in the ${CHASSIS_CONFIGS[run.ship].name}.` : '';
   }
 
