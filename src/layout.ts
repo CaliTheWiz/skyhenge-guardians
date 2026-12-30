@@ -262,6 +262,9 @@ export const VENTS: readonly (readonly [x: number, z: number, r: number, top: nu
   [132, -248, 10, 146],
   [-56, -268, 10, 150],
 ];
+/** The one of them right in front of the ships' island, and how high its wind goes at home: under whoever comes in, or it would carry off a ship that
+    slows down there to choose. */
+export const HUSHED = { vent: 0, top: 10 } as const;
 /** Bare ground on the islands: x, z, radius. Nothing is built there. */
 export const CLEARINGS: readonly (readonly [x: number, z: number, r: number])[] = [
   [-72, 132, 14],

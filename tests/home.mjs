@@ -462,6 +462,16 @@ const living = async ({ browser, url }) => {
       seen: w.rings.filter(r => !r.gate && [r.stone, r.glow, r.disc].some(seen)).length + w.gates.filter(g => seen(g.ring) || seen(g.rot)).length + w.airways.loose.seen.filter(seen).length,
       // the vents still blow, faintly to look at, and none of them stands between where you come in and a portal, or rises over the crater
       wind: [w.draftAt(w.drafts[0].x, 14, w.drafts[0].z), ...w.drafts.slice(1).map(d => w.draftAt(d.x, 60, d.z))].map(k => +k.toFixed(1)).join(),
+      // a ship let go of over the way to the ships' island is still there three seconds on
+      hover: (() => {
+        const s = game.skiff,
+          v = w.drafts[1],
+          y = game.home.stands[2].at.y;
+        s.reset(v.x, v.z, game.home.stands[2].yaw);
+        s.pos.y = s.mark.y = y;
+        for (let i = 0; i < 180; i++) game.tick(1 / 60);
+        return Math.abs(s.pos.y - y);
+      })(),
       faint: w.draftU.value,
       tip: w.draftTip.value,
       inWay: w.drafts.slice(1).filter(v => game.home.doors.some(d => {
@@ -523,7 +533,7 @@ const living = async ({ browser, url }) => {
     return falls && first !== here && first === again && first === twice;
   });
   check(back, 'and a run finds all of it back in its place');
-  check(quiet.wind === '0,1,1,1,1,1' && quiet.faint < 0.7 && quiet.tip === 1 && !quiet.inWay, 'the vents blow at home, faint, right up to their last wisps, and clear of the way to every portal ' + JSON.stringify([quiet.wind, quiet.faint, quiet.tip, quiet.inWay]));
+  check(quiet.wind === '0,0,1,1,1,1' && quiet.hover < 1 && quiet.faint < 0.7 && quiet.tip === 1 && !quiet.inWay, 'the vents blow at home, faint, right up to their last wisps, clear of the way to every portal, and low in front of the ships ' + JSON.stringify([quiet.wind, quiet.hover, quiet.faint, quiet.tip, quiet.inWay]));
   check(!quiet.seen && !quiet.hit, 'home puts away the rings, gates and hanging rocks, for the eye and for the ship ' + JSON.stringify(quiet));
   check(quiet.falls === '1,2,3,4,5,6,7,8,10,12,16,18' && !quiet.wet && quiet.ruins === 7 && quiet.runes > 8, 'and keeps the rest of the place: its water, clear of the portals, and its old stones ' + JSON.stringify(quiet));
   // the Dragon you freed lives as it likes: a whole day of it, with nobody near, and then with you

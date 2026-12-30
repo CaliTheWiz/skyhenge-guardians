@@ -44,7 +44,7 @@ import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, moored, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, HUSHED, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, moored, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -621,6 +621,8 @@ export class WorldBuilder {
   /** What stood on the islands that are not there. */
   private readonly loose = new Set<Collider | Tree>();
   readonly drafts: Draft[];
+  /** What is seen of the wind over the vents. */
+  private winds!: { readonly tubes: THREE.InstancedMesh; readonly fizz: Fizz };
   /** Where the Dragon lands and climbs. */
   readonly roosts: Collider[] = [];
   /** The heaps of cloud a ship can reach: x, y, z, half their width and half their height. */
@@ -976,7 +978,7 @@ export class WorldBuilder {
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i],
         q = len(x - d.x, z - d.z),
-        top = !i && this.airways ? this.airways.top : d.y1;
+        top = !i && this.airways ? this.airways.top : HUSH.on && i === HUSHED.vent + 1 ? HUSHED.top : d.y1;
       if (q >= d.r || y < d.y0 || y > top) continue;
       if (i && y > CFG.seaY ? this.open < 0.6 : (i ? this.chimneys?.list[i - 1] : this.airways?.mouth)!.blow < 0.35) return 0;
       return smooth(d.r, d.r * 0.7, q) * smooth(top, top - 18, y);
@@ -1407,7 +1409,13 @@ export class WorldBuilder {
     for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
+    this.hush(+on);
     this.part(this.open);
+  }
+  /** Draws the wind in front of the ships' island down to how high it goes at home: 0 as in a run, 1 all the way. */
+  private hush(k: number) {
+    const i = HUSHED.vent;
+    this.gale(i, lerp(VENTS[i][3], HUSHED.top, smooth(0, 1, k)));
   }
   /** The same calm, but come over a run while you fly in it. None of it does anything from the first moment on; what there is to be seen of
       it goes as each thing's turn comes, and `gone` is told where. */
@@ -1438,6 +1446,7 @@ export class WorldBuilder {
       ...this.rings.filter(r => !r.gate).map(r => fade(r, r.R, [r.stone, r.glow, r.disc])),
       ...this.gates.map(g => fade(g, 8.6, [g.ring, g.rot])),
       ...(this.airways?.drop() ?? []),
+      { x: VENTS[HUSHED.vent][0], z: VENTS[HUSHED.vent][1], long: 2.4, go: k => this.hush(k) },
     ];
   }
   /** An island the map was dealt with that is not there. */
@@ -2806,16 +2815,24 @@ export class WorldBuilder {
   /** The wind over the five vents, from just under the clouds. What rises in the canyon is drawn by vents.ts, and what comes out of the
       crater by volcano.ts. */
   wind() {
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 24, true),
-      y0 = CFG.seaY - 16;
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 24, true);
     geo.translate(0, 0.5, 0);
-    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU, this.draftTip), VENTS.length),
-      tip = (top: number) => top + wisps(top - y0); // the last wisps go on over where it lets a ship go
-    VENTS.forEach(([x, z, r, top], i) => m.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, tip(top) - y0, r)));
-    new Fizz(this.scene, VENTS.map(([x, z, r, top]) => ({ x, z, r, from: lerp(y0, top, 0.6), to: tip(top) })), this.draftU);
+    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU, this.draftTip), VENTS.length);
+    this.winds = { tubes: m, fizz: new Fizz(this.scene, VENTS.map(([x, z, r]) => ({ x, z, r, from: 0, to: 0 })), this.draftU) };
+    VENTS.forEach((v, i) => this.gale(i, v[3]));
     m.frustumCulled = false;
     m.renderOrder = 2;
     this.scene.add(m);
+  }
+  /** Draws the wind over one vent as high as it carries a ship, and its last wisps on over that. */
+  private gale(i: number, top: number) {
+    const [x, z, r] = VENTS[i],
+      y0 = CFG.seaY - 16,
+      tip = top + wisps(top - y0),
+      { tubes, fizz } = this.winds;
+    tubes.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, tip - y0, r));
+    tubes.instanceMatrix.needsUpdate = true;
+    fizz.reach(i, lerp(y0, top, 0.6), tip);
   }
   dust() {
     // pollen above the clouds; below them ash, and embers climbing off the lava, thicker, brighter and bigger the lower you
