@@ -53,14 +53,6 @@ export const girth = (z: number) => {
 
 /** The ridge down the back of its tail, over everything else. */
 const keel = (z: number) => 0.5 * smooth(-50, -30, z) * (1 - smooth(-24, 0, z));
-/** How far out it goes at a place along it, against a point that far to the side and over its spine: 1 on its skin. */
-export const within = (z: number, x: number, y: number) => {
-  const g = girth(z),
-    c = Math.abs(x) / g.side,
-    h = y > 0 ? g.over + keel(z / S) * S * Math.exp(-((c / 0.12) ** 2)) : g.under;
-  return (c ** (2 / 0.92) + (Math.abs(y) / h) ** (2 / 0.92)) ** 0.46;
-};
-
 /** The fin on its back: half how long and half how thick it is, a share `u` of the way up it. */
 const DORSAL = { z: -25, lean: 4.5, y: at(OVER, -25) - 0.6, tall: 4.2, long: (u: number) => 2.3 * (1 - u) ** 0.7, thick: (u: number) => 0.6 * (1 - u) ** 0.7 } as const;
 /** How deep a point is inside that fin, in metres through its side, or less than nothing. */
@@ -108,6 +100,9 @@ class Sheets {
   readonly idx: number[] = [];
   /** Which fin a sheet is: -1, 1, or 0 for none. */
   fin = 0;
+  /** Whether what is added stops a ship, and so counts for how far out its skin is. */
+  solid = 0;
+  readonly hard: number[] = [];
   add(nu: number, nv: number, f: (u: number) => (v: number) => Point, kind = Kind.Skin, flip = false) {
     const o = this.pos.length / 3;
     for (let i = 0; i <= nu; i++) {
@@ -116,6 +111,7 @@ class Sheets {
         const p = row(j / nv);
         this.pos.push(p[0] * S, p[1] * S, p[2] * S);
         this.how.push(p[3] ?? 0, kind, this.fin, i / nu);
+        this.hard.push(kind === Kind.Skin ? this.solid : 0);
         if (i === nu || j === nv) continue;
         const a = o + i * (nv + 1) + j,
           b = a + nv + 1;
@@ -132,6 +128,7 @@ function shape(gape: number) {
     th = gape * 1.25,
     full = 0.1 + 0.9 * gape;
   // its back, from flank to flank over the top
+  s.solid = 1;
   s.add(84, 40, u => {
     const z = lerp(-52, HZ, u),
       w = at(HALF, z),
@@ -281,6 +278,7 @@ function shape(gape: number) {
         return [k * (q.w + 0.15) + Math.sin(v * TAU) * R * 0.75, q.y + y * Math.cos(th), q.z + y * Math.sin(th)];
       };
     });
+  s.solid = 0;
   // its fins, a third as long as it is and knuckled in front, and the two halves of its tail
   const fin = (path: readonly (readonly [x: number, y: number, z: number, wide: number, twist: number])[], thick: number, knobs: number, side: number, n: number) => {
     const line = new THREE.CatmullRomCurve3(path.map(p => V(p[0] * side, p[1], p[2])));
@@ -374,8 +372,66 @@ function skin() {
     if (i !== 1) g.setAttribute(i ? 'normal1' : 'normal', n.attributes.normal);
   });
   g.setAttribute('how', new THREE.Float32BufferAttribute(poses[0].how, 4));
+  measure(poses);
   g.setIndex(poses[0].idx);
   return g;
+}
+
+/** How far its skin is from its spine, in metres, for every so far along it and every so far round it from its back down either side to its
+    belly. Read off the very skin that is drawn, since its jaw and its throat hang well outside of any plain round shape, and further with
+    its mouth open: once for each of a few ways its mouth can stand. */
+const RIM = { along: 150, round: 44, gapes: [0, 0.07, 0.15, 0.5, 1] } as const;
+let rim: Float32Array[] = [];
+function measure(poses: Sheets[]) {
+  const { along, round } = RIM,
+    [p0, p1, p2] = poses.map(s => s.pos),
+    { hard } = poses[0];
+  rim = RIM.gapes.map(g => {
+    const out = new Float32Array((along + 1) * (round + 1)),
+      a = (g - 0.5) * (g - 1) * 2,
+      b = -4 * g * (g - 1),
+      c = g * (g - 0.5) * 2;
+    for (let i = 0; i < hard.length; i++) {
+      if (!hard[i]) continue;
+      const j = i * 3,
+        x = p0[j] * a + p1[j] * b + p2[j] * c,
+        y = p0[j + 1] * a + p1[j + 1] * b + p2[j + 1] * c,
+        z = p0[j + 2] * a + p1[j + 2] * b + p2[j + 2] * c,
+        u = Math.min(along - 1, Math.floor(clamp((z - TAIL) / (CHIN - TAIL), 0, 1) * along)),
+        v = Math.min(round - 1, Math.floor((Math.atan2(Math.abs(x), y) / Math.PI) * round)),
+        o = u * (round + 1) + v,
+        far = Math.hypot(x, y);
+      // to all four about it, so that whatever is read between them is never less
+      for (const q of [o, o + 1, o + round + 1, o + round + 2]) out[q] = Math.max(out[q], far);
+    }
+    // where no point of the skin fell, it goes by those round about
+    for (let n = 0, holes = 1; n < 40 && holes; n++) {
+      holes = 0;
+      const was = out.slice();
+      for (let u = 0; u <= along; u++)
+        for (let v = 0; v <= round; v++) {
+          const o = u * (round + 1) + v;
+          if (was[o]) continue;
+          const near = [v && was[o - 1], v < round && was[o + 1]].filter(Boolean) as number[];
+          if (near.length) out[o] = near.reduce((p, q) => p + q) / near.length;
+          else holes++;
+        }
+    }
+    return out;
+  });
+}
+/** How far its skin is from its spine there, with its mouth open as far as `gape`. */
+export function reach(z: number, x: number, y: number, gape: number) {
+  const { along, round, gapes } = RIM,
+    u = clamp((z - TAIL) / (CHIN - TAIL), 0, 1) * along,
+    v = (Math.atan2(Math.abs(x), y) / Math.PI) * round,
+    i = Math.min(along - 1, Math.floor(u)),
+    j = Math.min(round - 1, Math.floor(v)),
+    o = i * (round + 1) + j;
+  let k = 0;
+  while (k < gapes.length - 2 && gape > gapes[k + 1]) k++;
+  const of = (r: Float32Array) => lerp(lerp(r[o], r[o + 1], v - j), lerp(r[o + round + 1], r[o + round + 2], v - j), u - i);
+  return lerp(of(rim[k]), of(rim[k + 1]), clamp((gape - gapes[k]) / (gapes[k + 1] - gapes[k]), 0, 1));
 }
 
 /* ---------------------------------------------------------------------

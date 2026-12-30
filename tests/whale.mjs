@@ -95,6 +95,67 @@ export default async ({ browser, url }) => {
   r = await page.evaluate(() => {
     game.go('starhenge');
     pass(2);
+    const { hunt, deep } = land(),
+      { whale } = deep,
+      { body } = whale,
+      s = game.skiff,
+      V = s.pos.constructor,
+      Q = s.root.quaternion.constructor,
+      n = { off: new V() },
+      at = new V(),
+      { position, pos1, pos2, how } = body.root.children[0].geometry.attributes,
+      out = { bare: 0, deepest: -1e9, lens: -1e9, ways: 0 };
+    // every point of its skin from the navel to the chin, laid out as it is drawn, is on what a ship is stopped by or inside that
+    for (const g of [0.05, 0.14]) {
+      body.gape = g;
+      const k = [(g - 0.5) * (g - 1) * 2, -4 * g * (g - 1), g * (g - 0.5) * 2],
+        of = (i, q) => position.array[i * 3 + q] * k[0] + pos1.array[i * 3 + q] * k[1] + pos2.array[i * 3 + q] * k[2];
+      for (let i = 0; i < how.count; i++) {
+        if (how.getY(i) > 0.5 || Math.abs(how.getZ(i)) > 0.5 || of(i, 2) < -900) continue;
+        body.place(of(i, 2), of(i, 0), of(i, 1), at);
+        out.bare = Math.min(out.bare, whale.near(at, n).deep);
+      }
+    }
+    // and a ship flown at it from ahead, from under its throat and from one side stays out, and so does the lens
+    hunt.begun = true;
+    hunt.onStart();
+    s.damage = () => false;
+    for (const [way, z, y] of [[[0, 0, 1], 2200, 0], [[0, -0.4, 1], 1900, -140], [[0, -1, 0.1], 860, -280], [[0.7, -0.3, 0.6], 1500, -140]]) {
+      const q = new Q(),
+        to = body.place(z, 0, y, new V(), q),
+        d = new V(...way).normalize().applyQuaternion(q);
+      s.pos.copy(to).addScaledVector(d, 900);
+      s.vel.copy(d).multiplyScalar(-200);
+      deep.orbit.begin();
+      const a = game.rig.angles(to);
+      game.rig.yaw = game.inp.yaw = a.yaw;
+      game.rig.pitch = game.inp.pitch = a.pitch;
+      game.rig.snap = true;
+      let touched = false;
+      pass(11, () => {
+        if (!touched) toward(body.place(z, 0, y, at));
+        game.keys.add('KeyW');
+        const { deep: far } = whale.near(s.pos, n);
+        touched ||= far > -6;
+        out.deepest = Math.max(out.deepest, far);
+        out.lens = Math.max(out.lens, whale.near(game.camera.position, n).deep);
+        return false;
+      });
+      out.ways += +touched;
+    }
+    game.keys.clear();
+    const { glare } = deep.sun;
+    out.sun = glare.material.depthTest;
+    game.goHome();
+    return out;
+  });
+  check(r.bare > -40, `what stops a ship reaches as far out as the skin that is drawn, jaw and throat too (${r.bare.toFixed(0)} m)`);
+  check(r.ways === 4 && r.deepest < 1 && r.lens < 1, 'no ship gets inside it, from ahead, from below or from the side ' + say(r));
+  check(r.sun, 'what stands before the sun hides its glare');
+
+  r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(2);
     const L = land();
     L.hunt.begun = true;
     pass(0.2);

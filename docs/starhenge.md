@@ -8,6 +8,8 @@ The third world: open space, with a great world of storms, a cracked one, a moon
 - **Turn the view only through `turnBy` or `rig.gaze`**, or a view that is past straight up turns the wrong way.
 - **Nothing stands on a world.** Its ground is far down under the clouds and is only paint. Whatever was built hangs in the air: rings, gateways, islands (`src/henges.ts`).
 - **The air of a world is one thing** (`src/air.ts`), walked through in small steps, with no layers to see. It is drawn small, before the picture. What hangs in it fades by `GL_AIR`.
+- **A world is one picture from space down into its clouds.** Its clouds wear the storms and colours that were painted on it (`uFace`), all of them from far off and still over half close to. Clouds with
+  colours of their own turned a blue world into a pink one within a second. They come up through the painting while its ground goes down behind them (`lowered`), and only then stand up and open.
 - **A shadow may dim a thing but never hide it.** The dark half of a world still has to be flown.
 
 ## The Void Whale
@@ -22,7 +24,9 @@ its size.
 | The way out | `src/spout.ts`, `src/collapse.ts` | Out of the top of its head, with a black hole behind you where the world was |
 | After that | `src/wreck.ts` | It lives there. The world does not come back: there is broken crust, and islands |
 
-- **Its hide is not round.** `within` and `finned` in `src/leviathan.ts` say how far a point is from it, with the ridge and the fin. An ellipse let ships fly under the skin.
+- **A ship is stopped by the skin that is drawn.** `reach` in `src/leviathan.ts` is measured off that skin when it is built, for a few ways its mouth can stand, and `near` in `src/whale.ts` asks it.
+  A round shape of its own let ships in: its jaw and throat hang up to 200 m outside of one. Change its shape and there is nothing else to change. Its side fins and its tail do not stop a ship.
+- **Whoever meets it head on goes up and over its back** (`vault` in `src/starhenge.ts`). The view comes round with the ship for a second, or the nose stays pointed into its face and the ship circles its chin.
 - **Guns reach further out here** (`sight` in `src/starhenge.ts`). A ship passes a crystal at about 200 m/s, and with the reach they have elsewhere that was half a second in range: a crystal took
   three passes or more. Now one good pass breaks it.
 - **Its crystals are Skyhenge's, many times as large** (`src/crowned.ts`): the same crown, which opens and loses its plates as the crystal is hurt, or nobody can tell a hit from a miss at that speed.
@@ -40,7 +44,7 @@ The hole gives them back as it goes out (`src/wreck.ts`). They are few and large
 The world's piece of the mirror ([why](fox.md)) is there.
 
 ## What hides in the sun
-`src/sunrock.ts` keeps a rock exactly between the ship and the sun until somebody flies into the glare. Nothing points to it. The Shadow's creature is in a cage there, which holds until the
+`src/sunrock.ts` keeps a rock exactly between the ship and the sun until somebody flies into the glare. Nothing points to it. The glare is hidden by whatever stands before the sun, like the sun itself. The Shadow's creature is in a cage there, which holds until the
 whale is free.
 
 ## Loading

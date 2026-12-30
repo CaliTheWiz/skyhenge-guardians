@@ -646,6 +646,8 @@ export class Starhenge implements Land {
     game.earn(500);
     game.fuel();
   }
+  /** Seconds left of coming round after meeting it head on. */
+  private vault = 0;
   /** The whale: nothing flies through it. */
   private giant(dt: number) {
     const { game, deep } = this,
@@ -667,6 +669,17 @@ export class Starhenge implements Land {
       for (const t of s.trails) t.carry(_a);
     }
     if (s.dead || s.phased || deep.feast.on || (this.stage === 'free' && n.z > CHIN * 0.3 && whale.body.gape > 0.2)) return;
+    // off its chin the lens comes round with the ship, or that would go on into its face
+    if ((this.vault = Math.max(0, this.vault - dt)) > 0) {
+      _a.set(0, 1, 0).applyQuaternion(whale.body.ways[n.bone]);
+      _a.addScaledVector(n.off, -_a.dot(n.off));
+      if (_a.length() > 0.25) {
+        _a.normalize().applyQuaternion(_q.copy(game.camera.quaternion).invert());
+        const most = 3 * dt * smooth(0, 0.3, this.vault),
+          right = Math.atan2(_a.x, -_a.z);
+        turnBy(game.rig, clamp(right * 5 * dt, -most, most), Math.abs(right) < 2 ? clamp(Math.atan2(_a.y, Math.hypot(_a.x, _a.z)) * 5 * dt, -most, most) : 0);
+      }
+    }
     if (n.deep < -2.5) return;
     // along its skin a ship slides: none of its speed is lost, and nothing breaks
     const speed = s.vel.length(),
@@ -674,8 +687,12 @@ export class Starhenge implements Land {
     s.pos.addScaledVector(n.off, n.deep + 2.5);
     if (into <= 0) return;
     s.vel.addScaledVector(n.off, into + 0.9);
-    // and whoever meets it head on goes up its side and over its back
-    if (into > speed * 0.35) s.vel.addScaledVector(n.off, into * 0.4);
+    // and whoever meets it head on goes up and over its back, from its very chin too
+    if (into > speed * 0.35) {
+      _a.set(0, 1, 0).applyQuaternion(whale.body.ways[n.bone]);
+      s.vel.addScaledVector(n.off, into * 0.4).addScaledVector(_a.addScaledVector(n.off, -_a.dot(n.off)), into);
+      if (n.z > CHIN * 0.7) this.vault = 1.1;
+    }
     s.vel.setLength(speed * 0.995);
     if (into > 6) s.onScrape(n.off.x, n.off.z, clamp(speed / 160, 0.2, 0.8), clamp(into / 60, 0.1, 0.7));
   }

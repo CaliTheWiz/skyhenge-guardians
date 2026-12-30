@@ -2,7 +2,7 @@
    The part of space you fly in: a great world of weather, a cracked one, a moon, and two rivers of stars that cross between them. Leave
    either world with a river and it hands you to the other. */
 import * as THREE from 'three';
-import { AIR, Airs, GL_AIR } from './air';
+import { AIR, Airs, GL_AIR, lowered } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { Feast } from './feast';
 import { Whale } from './whale';
@@ -130,6 +130,7 @@ export class Deep {
     const world = (o: Look, size: number) => {
       const w = look(gl, o, size, TIME, this.airs.veil);
       this.worlds.push(w);
+      this.airs.faces.push(w.skin);
       return w.root;
     };
     this.root.add(night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near));
@@ -519,7 +520,7 @@ export class Deep {
     this.speck.uShow.value = clamp(vel.length() / 160, 0, 1) * (0.5 + this.airs.heat);
     const met = this.airs.update(dt, lens, ship, vel, this.orbit.up),
       pierced = this.ice.update(dt, lens, ship, vel);
-    this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
+    this.airs.near.forEach((k, i) => this.worlds[i].sink(lowered(k)));
     this.sun.update(dt, lens, ship);
     this.feast.update(dt, ship);
     this.wreck.update(dt);
