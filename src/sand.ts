@@ -180,7 +180,7 @@ export class Sandhenge implements Land {
   private *raise(): Making<void> {
     const { world, fx, audio, gorge: g } = this;
     yield* this.strata.raise();
-    yield* new Remnants(g, this.strata, this.wastes).raise();
+    yield* new Remnants(g, this.strata).raise();
     yield* this.wastes.raise();
     this.gale = new Gale(g);
     yield;

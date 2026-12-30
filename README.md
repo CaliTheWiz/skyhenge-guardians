@@ -122,6 +122,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
+| `src/voxels.ts`, `src/carver.ts`, `src/chisel.ts` | How shut in and how sharp each corner of a shape is, and the worker that finds that out on the side |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/hulls.ts` | The pattern cut into each ship, skin, enemy and boss |
 | `src/fumes.ts`, `src/embers.ts` | The picture that all fire and smoke is torn out of, and sparks, smoke, broken pieces and beams |
@@ -169,6 +170,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
 | `src/oasis.ts`, `src/daybreak.ts`, `src/pools.ts`, `src/critters.ts` | The desert once it is free: the oasis, the light it comes back in, the lie of its rock and water, and the small life there |
 | `src/remnants.ts` | What still sticks out of the sand where the course ran |
+| `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
+| `src/fabric.ts` | The sandstone, timber and bone that is made of |
 | `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |

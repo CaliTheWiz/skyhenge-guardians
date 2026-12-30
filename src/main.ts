@@ -2261,7 +2261,7 @@ export class GameManager {
   private build(id: LevelId, ms: number) {
     if (this.lands[id]) return true;
     const work = (this.works[id] ??= new Works(this.makers[id]!(this)));
-    if (!work.step(ms)) return false;
+    if (!work.step(ms, ms === Infinity)) return false;
     const land = (this.lands[id] = work.made!);
     this.targets.push(...land.marks);
     delete this.works[id];
@@ -2393,7 +2393,7 @@ export class GameManager {
     this.checkpoint = null;
     this.crystals.clear(CRYSTALS.map((_, i) => i));
     if (!this.lands[id]) {
-      this.build(id, 1e9);
+      this.build(id, Infinity);
       this.ahead(this.scene);
     }
     const land = (this.land = this.lands[id]!);

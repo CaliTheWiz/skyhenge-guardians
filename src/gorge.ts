@@ -686,6 +686,7 @@ export class Gorge {
       this.under.push({ x: d.x, y: d.y + d.h, z: d.z, r: d.r + 46, s: this.long, h: 0, run: 0 });
     }
     for (const r of RIBS) this.pin(r.s + (r.n * RIB_GAP) / 2 - 20, 0, (r.n * RIB_GAP) / 2 + 40);
+    for (const [s, a] of WRECKS) this.pin(s, a, 46);
     for (let s = this.main.s0; s <= this.long; s += 16) {
       const c = this.main.at(s);
       if ((s < ROOF.s0 + 4 || s > ROOF.s1 - 10) && s < MOUTH.s0 + 4) this.rough.push({ x: c.x, y: c.y, z: c.z, r: c.w + c.run, s, h: c.run > c.h ? c.h : 0, run: c.run });
@@ -1241,6 +1242,13 @@ export class Gorge {
     const c = { ...this.main.at(s) },
       p = this.main.place(s, a, 0, _at);
     return c.y + this.lie(c, s, a, p.x, p.z);
+  }
+  /** Height of the ground at a spot, as it is drawn. `s` is about how far along the main line that is. */
+  ground(x: number, z: number, s: number) {
+    const m = this.main,
+      at = m.along(x, z, s),
+      c = { ...m.at(at) };
+    return c.y + this.lie(c, at, m.side(x, z, c), x, z);
   }
   /** How far something underneath has pushed the sand up, there. */
   swell(x: number, z: number) {
