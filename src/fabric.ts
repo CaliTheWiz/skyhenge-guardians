@@ -50,12 +50,12 @@ const MADE: Record<Fabric, string> = {
     float way = vLook.y < -1.5 ? 2. : vLook.y < -.5 ? 1. : 0.;
     vec3 q = way > 1.5 ? vAt.zyx : way > .5 ? vAt.xzy : vAt;
     vec2 pit = grainAt(vAt, own, dx, dy, 1. / 4.6, leans, .34 * mids), u = vec2(q.z * .3, dot(q.xy, vec2(.8, .6)));
-    float fib = vn(vec2(u.x * 1.2, u.y * 5.)) * .6 + vn(vec2(u.x * 3., u.y * 17.)) * .4, crack = smoothstep(.045, 0., abs(vn(vec2(u.x * .8, u.y * 2.6 + 21.)) - .5)) * smoothstep(.4, .7, vn(u * vec2(.4, .5) + 3.));
-    made *= (.80 + .22 * pit.x + .16 * fib) * (1. - .62 * crack * mids);
+    float fib = vn(vec2(u.x * 1.2, u.y * 5.)) * .6 + vn(vec2(u.x * 3., u.y * 17.)) * .4, crack = smoothstep(.07, .02, abs(vn(vec2(u.x * .8, u.y * 2.6 + 21.)) - .5)) * smoothstep(.55, .8, vn(u * vec2(.4, .5) + 3.));
+    made *= (.90 + .20 * pit.x + .08 * fib) * (1. - .45 * crack * mids);
     // it has bleached above and kept the colour of the ground below
-    made *= mix(vec3(.70, .50, .32), vec3(1.05, 1.03, 1.), clamp(smoothstep(-.75, .35, up.y) + (patchy - .5) * .8, 0., 1.));
-    made *= mix(vec3(1.), vec3(.72, .52, .36), smoothstep(.52, .8, vn(vAt.xz * .33 + vAt.y * .4)) * .6);
-    lift = fib * .02 - crack * .06;
+    made *= mix(vec3(.80, .62, .45), vec3(1.10, 1.09, 1.07), clamp(smoothstep(-.9, .1, up.y) + (patchy - .5) * .5, 0., 1.));
+    made *= mix(vec3(1.), vec3(.82, .66, .50), smoothstep(.55, .85, vn(vAt.xz * .33 + vAt.y * .4)) * .45);
+    lift = fib * .012 - crack * .03;
     rough = .78 + .16 * pit.x;
     turned = leans;`,
 };
@@ -99,7 +99,7 @@ export function fabric(kind: Fabric, cave = false) {
         ${MADE[kind]}
         if (vLook.y > .02) {
           // leaf beaten onto it, which has come away at the corners and in patches
-          leaf = smoothstep(.3, .7, vLook.y) * smoothstep(.16, .34, patchy + .22 - rim * .16 * (.3 + patchy));
+          leaf = smoothstep(.3, .7, vLook.y) * smoothstep(.16, .30, patchy + .3 - rim * .16 * (.3 + patchy));
           float beat = vn(vAt.xz * 1.7 + vAt.y * 2.3) * .6 + vn(vAt.xy * 4.9 + vAt.z * 3.1) * .4;
           made = mix(made, mix(vec3(.50, .20, .045), vec3(1., .62, .20), .25 + .75 * beat) * (1. - .45 * nook), leaf);
           rough = mix(rough, .50 - .2 * beat, leaf);

@@ -4,6 +4,10 @@
    broken open at both ends: whoever flies through it leaves gold behind them. Smoke stands over the one, and the sun falls on the other. */
 import * as THREE from 'three';
 import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
+import { ALONG } from './fabric';
+import { GOLD, drift, heap, hewn, lee, limb, quarry, rope, sheet, turned, weave } from './ruins';
+import { racer } from './statues';
+import { boulder } from './stones';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, gem, gemMaterial, lump, smoothed, voidMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
@@ -15,7 +19,6 @@ import type { Strata } from './strata';
 import type { VFXPool } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const gold = { gold: 1, jitter: 0.1 };
 /** Where the camp is, and where in it: x to the right, z back the way you came. */
 const CAMP = { s: -1330, a: 34 } as const,
   SHIP = V(-19, 3.3, -6),
@@ -25,7 +28,6 @@ const CAMP = { s: -1330, a: 34 } as const,
   HEARD = 24; // and so does a shot
 /** How long he takes to come to his senses, run round his fire, and get to his ship and off the ground. */
 const UP = { start: 0.45, round: 1.9, there: 2.7, off: 3.5 } as const;
-const TONES = [0xb59a72, 0xa88a62, 0xc2a981, 0x9a7f5b];
 const RINGS = 13;
 /** Where the sun that falls on the old ship comes from. Steeper than the sun itself, or it would lie along the ground. */
 const FALL = V(-0.5, 1, -0.3).normalize();
@@ -124,52 +126,127 @@ export class Secrets {
 
   /* ---------- the camp ---------- */
   private tent() {
-    const b = new GeoBatch(seeded(12), 0),
-      at = this.camp,
-      put = (q: THREE.BufferGeometry, m: THREE.Matrix4, c: number, o = {}) => b.add(q, at.clone().multiply(m), c, { jitter: 0.1, ...o }),
-      cloth = [0x8c1f1c, 0xd8c49a],
-      T = M(19, 0, 10, 0, -0.95);
-    // a tent of striped cloth, open toward the fire, that sags between its poles
-    const n = 10,
-      col = new THREE.Color();
-    for (const k of [-1, 1])
-      for (let i = 0; i < n; i++) {
-        const z0 = -9 + (i * 18) / n,
-          z1 = z0 + 18 / n,
-          top = (z: number) => 12 - 1.3 * Math.sin(((z + 9) / 18) * Math.PI);
-        for (let j = 0; j < 4; j++) {
-          const p = (z: number, u: number) => V(k * 11 * u, top(z) * (1 - u) - 1.6 * Math.sin(u * Math.PI) + 0.2, z).applyMatrix4(T).applyMatrix4(at),
-            u0 = j / 4,
-            u1 = (j + 1) / 4;
-          col.setHex(cloth[i % 2]).multiplyScalar(0.92 + b.rng() * 0.12);
-          const [p0, p1, p2, p3] = [p(z0, u0), p(z1, u0), p(z0, u1), p(z1, u1)];
-          b.tri(p0, p2, p1, col);
-          b.tri(p1, p2, p3, col);
-          b.tri(p0, p1, p2, col);
-          b.tri(p1, p3, p2, col);
+    const at = this.camp,
+      q = seeded(12),
+      wood = quarry(12),
+      clay = quarry(13),
+      sit = (x: number, z: number) => {
+        const p = V(x, 0, z).applyMatrix4(at);
+        return this.g.ground(p.x, p.z, CAMP.s) - at.elements[13];
+      },
+      put = (b: GeoBatch, g: THREE.BufferGeometry, m: THREE.Matrix4, c: number, o = {}) => b.add(g, at.clone().multiply(m), c, { jitter: 0.06, ...o }),
+      T = M(19, sit(19, 10), 10, 0, -0.95),
+      W = at.clone().multiply(T),
+      pole = (b: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, r: number, m = at) => limb(b, [a, a.clone().lerp(c, 0.5).add(V(0.12, 0, 0.1)), c], t => [r * (1.15 - 0.35 * t), r * (1.15 - 0.35 * t)], 8, 0x7a5230, { at: m, rows: 5, code: Math.abs(c.y - a.y) > 3 ? ALONG.y : ALONG.z }),
+      hue = new THREE.Color(),
+      /** Cloth, `at` in the axes of `m`, with a colour for each part of it. */
+      cloth = (m: THREE.Matrix4, nx: number, ny: number, f: (u: number, v: number) => THREE.Vector3, dye: (u: number, v: number) => number, loose: (u: number, v: number) => number, size: number) => {
+        const g = sheet(nx, ny, f, 0, loose).toNonIndexed(),
+          uv = g.attributes.uv,
+          col = new Float32Array(uv.count * 3);
+        for (let i = 0; i < uv.count; i += 3) {
+          const [u, v] = [0, 1].map(k => (uv.array[i * 2 + k] + uv.array[i * 2 + 2 + k] + uv.array[i * 2 + 4 + k]) / 3);
+          for (let k = 0; k < 3; k++) hue.setHex(dye(u, v)).toArray(col, (i + k) * 3);
         }
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * size, uv.getY(i) * size);
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.applyMatrix4(m);
+        const o = new THREE.Mesh(g, weave());
+        o.castShadow = o.receiveShadow = true;
+        this.st.add(o, CAMP.s);
+      };
+    // a tent of striped cloth, open toward the fire, that sags between its poles, with one flap thrown back
+    const ridge = (z: number) => 12 - 1.3 * Math.sin(((z + 9) / 18) * Math.PI),
+      red = 0xa3261d,
+      cream = 0xe6d4ab,
+      foot = (x: number, z: number) => {
+        _q.set(x, 0, z).applyMatrix4(W);
+        return this.g.ground(_q.x, _q.z, CAMP.s) - W.elements[13] + 0.1;
+      };
+    for (const k of [-1, 1]) {
+      cloth(W, 30, 14, (u, v) => {
+        const z = -9.6 + u * 19.2,
+          peg = 0.5 + 0.5 * Math.cos(u * TAU * 3), // pulled down where it is pegged, slack between
+          y = lerp(ridge(z), foot(k * 11, z) + 0.7 * (1 - peg), v) - 1.6 * Math.sin(v * Math.PI) - 0.28 * Math.sin(v * Math.PI) * Math.cos(u * TAU * 3);
+        return V(k * 11 * v * (0.96 + 0.04 * peg), y + 0.2, z);
+      }, (u, v) => (v > 0.93 ? 0xc98a24 : Math.floor(u * 10) % 2 ? cream : red), (_, v) => Math.sin(v * Math.PI) * 0.8, 9);
+      // the back, and a flap at the front
+      cloth(W, 8, 10, (u, v) => {
+        const x = k * 11 * v * u;
+        return V(x, lerp(ridge(9), lerp(foot(0, 9), foot(k * 11, 9), u), v) - 1.4 * Math.sin(v * Math.PI) * u + 0.2, 9 + 0.7 * Math.sin(v * Math.PI) * Math.sin(u * 9));
+      }, (_, v) => (v > 0.92 ? 0xc98a24 : cream), (u, v) => Math.sin(u * Math.PI) * v, 6);
+      if (k > 0) cloth(W, 6, 10, (u, v) => V(k * 11 * v * (0.62 + 0.38 * u), lerp(ridge(-9), foot(k * 9, -9), v) - 1.3 * Math.sin(v * Math.PI) + 0.2, -9.4 - 1.6 * Math.sin(v * Math.PI) * (1 - u)), () => red, (u, v) => (1 - u) * v, 5);
+    }
+    for (const z of [-9.6, 9.6]) {
+      pole(wood, V(0.4, foot(0, z) - 1.4, z), V(-0.2, 13.8, z), 0.36, W);
+      put(wood, new THREE.SphereGeometry(0.55, 10, 8), T.clone().multiply(M(-0.2, 14, z)), 0xffffff, GOLD);
+      // guy ropes, each to a peg that is hammered in
+      for (const k of [-1, 1]) {
+        const peg = V(k * 8.5, foot(k * 8.5, z * 1.7), z * 1.7);
+        rope(wood, V(-0.2, 13, z).applyMatrix4(W), peg.clone().add(V(0, 0.5, 0)).applyMatrix4(W), 0.3, 0.09);
+        pole(wood, peg.clone().add(V(k * -0.1, -0.8, 0)), peg.clone().add(V(k * 0.35, 1.1, 0)), 0.17, W);
       }
-    for (const z of [-9.4, 9.4]) put(cyl(0.3, 0.4, 15, 6), T.clone().multiply(M(0, 6.6, z)), 0x5a3a20);
-    put(cyl(0.22, 0.22, 21, 6), T.clone().multiply(M(0, 12, 0, Math.PI / 2)), 0x5a3a20);
-    // his rug and what is left of supper
-    put(box(9, 0.3, 13), M(BED.x, 0.15, BED.z, 0, 0.3), 0x14646a);
-    put(box(7.6, 0.34, 11.4), M(BED.x, 0.17, BED.z, 0, 0.3), 0xc98a24);
-    put(box(6.6, 0.38, 10.2), M(BED.x, 0.19, BED.z, 0, 0.3), 0x14646a);
+    }
+    limb(wood, [V(0, 12.1, -10.8), V(0, 11.2, 0), V(0, 12.1, 10.8)], () => [0.24, 0.24], 8, 0x7a5230, { at: W, rows: 8 });
+    // a lantern on the ridge, a chest, a roll of blankets
+    rope(wood, V(0, 11.9, -8.6).applyMatrix4(W), V(0, 9.6, -8.6).applyMatrix4(W), 0, 0.06);
+    put(wood, turned([[0.3, -1.1], [0.75, -1], [0.75, -0.8], [0.5, -0.7], [0.5, 0.4], [0.75, 0.5], [0.3, 1]], 10), T.clone().multiply(M(0, 8.7, -8.6)), 0xffffff, GOLD);
+    for (let i = 0; i < 4; i++) put(wood, hewn(4.4, 0.62, 2.8, 0.08, i), T.clone().multiply(M(4.6, foot(4.6, 4) + 0.3 + i * 0.64, 4, 0, 0.2)), [0x7a4d2a, 0x8a5a33][i % 2], { gold: ALONG.x });
+    put(wood, hewn(4.7, 0.5, 3.1, 0.12, 7), T.clone().multiply(M(4.6, foot(4.6, 4) + 2.9, 4, 0, 0.2)), 0x694023, { gold: ALONG.x });
+    for (const x of [-1.5, 1.5]) put(wood, hewn(0.4, 3.1, 3.2, 0.06, x), T.clone().multiply(M(4.6 + x, foot(4.6, 4) + 1.6, 4 - x * 0.2, 0, 0.2)), 0xffffff, GOLD);
+    // his rug, with a border and a bird of the race on it, and a fringe
+    const R = M(BED.x, 0, BED.z, 0, 0.3);
+    cloth(at.clone().multiply(R), 26, 34, (u, v) => {
+      const [x, z] = [(u - 0.5) * 9.4, (v - 0.5) * 13.6];
+      _q.set(x, 0, z).applyMatrix4(R);
+      return V(x, sit(_q.x, _q.z) + 0.16 + 0.05 * Math.sin(u * 17 + v * 5), z);
+    }, (u, v) => {
+      const e = Math.min(u, 1 - u) * 9.4,
+        f = Math.min(v, 1 - v) * 13.6,
+        d = Math.min(e, f),
+        x = Math.abs(u - 0.5),
+        y = v - 0.5;
+      if (f < 0.4) return Math.floor(u * 26) % 2 ? 0xe6d4ab : 0xb9a076;
+      if (d < 0.9) return 0x0f5259;
+      if (d < 1.4) return 0xd09a34;
+      if (d < 2.2) return (Math.floor(u * 13) + Math.floor(v * 17)) % 2 ? 0x8f231b : 0xe6d4ab;
+      return x < 0.03 || Math.abs(y - x * 0.7 + 0.06) < 0.035 || Math.abs(y - x * 0.5 + 0.14) < 0.03 ? 0xd09a34 : 0x155f66;
+    }, () => 0, 5);
+    // jars: a foot, a belly with a painted band, a neck and a lip, and two ears
     for (const [x, z, r] of [[11, -4, 1.5], [13.5, -5.6, 1.9], [10.6, -7.4, 1.2], [-13, 12, 1.7], [-10.4, 13.4, 1.3]] as const) {
-      put(new THREE.IcosahedronGeometry(r, 1), M(x, r * 0.9, z, 0, x, 0, 1, 1.15, 1), 0xb5653a);
-      put(cyl(r * 0.5, r * 0.34, r * 0.8, 8), M(x, r * 2.1, z), 0xc98a24);
+      const m = M(x, sit(x, z) - 0.15, z, (q() - 0.5) * 0.14, x, (q() - 0.5) * 0.14, r);
+      put(clay, turned([[0.42, 0], [0.5, 0.06], [0.46, 0.2], [0.78, 0.6], [0.98, 1.1], [0.94, 1.5], [0.66, 1.86], [0.4, 2.05], [0.36, 2.35], [0.52, 2.5], [0.5, 2.58], [0.3, 2.56], [0.28, 2.3]], 18), m, 0xb4623a, { jitter: 0.02, sharp: 50 });
+      put(clay, turned([[0.9, 1.18], [0.99, 1.16], [0.985, 1.36], [0.9, 1.38]], 18), m, 0xf0dcb0, { jitter: 0.02 });
+      for (const k of [-1, 1]) limb(clay, [V(k * 0.4, 2.3, 0), V(k * 0.86, 2.2, 0), V(k * 0.78, 1.66, 0)], () => [0.09, 0.09], 6, 0xa5562f, { at: at.clone().multiply(m), rows: 5 });
     }
-    for (let i = 0; i < 9; i++) {
-      const t = (i / 9) * TAU;
-      put(new THREE.IcosahedronGeometry(1, 0), M(FIRE.x + Math.cos(t) * 3.1, 0.4, FIRE.z + Math.sin(t) * 3.1, t, t, 0, 1.1, 0.8, 0.9), 0x7d6448);
-      if (i < 5) put(cyl(0.34, 0.42, 5, 5), M(FIRE.x, 0.9, FIRE.z, 1.25, t * 1.8, 0), 0x3a2414);
+    // the fire: stones round it, logs that lean together, a pot hung over it from three sticks
+    for (let i = 0; i < 11; i++) {
+      const t = (i / 11) * TAU,
+        [x, z] = [FIRE.x + Math.cos(t) * 3.2, FIRE.z + Math.sin(t) * 3.2],
+        s = 0.8 + q() * 0.5;
+      put(clay, boulder(i + 3, 8, 2), M(x, sit(x, z) + 0.2 * s, z, t, t, 0, s, s * 0.75, s), 0x9a7d5c, { jitter: 0.05 });
     }
-    // the flag of a racer, on a pole that has begun to lean
-    put(cyl(0.3, 0.46, 34, 6), M(-9, 16, 13, 0, 0, 0.1), 0x5a3a20);
-    put(new THREE.OctahedronGeometry(1.4, 0), M(-10.7, 33.4, 13), 0xf2b640);
-    const m = new THREE.Mesh(b.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.7 }));
-    m.castShadow = m.receiveShadow = true;
-    this.st.add(m, CAMP.s);
+    for (let i = 0; i < 6; i++) {
+      const t = i * 1.05 + 0.3,
+        o = sit(FIRE.x, FIRE.z);
+      pole(wood, V(FIRE.x + Math.cos(t) * 2.5, o, FIRE.z + Math.sin(t) * 2.5), V(FIRE.x - Math.cos(t) * 0.35, o + 2.1, FIRE.z - Math.sin(t) * 0.35), 0.4);
+    }
+    const hang = V(FIRE.x, sit(FIRE.x, FIRE.z) + 8.4, FIRE.z);
+    for (let i = 0; i < 3; i++) {
+      const t = i * (TAU / 3) + 0.5,
+        [x, z] = [FIRE.x + Math.cos(t) * 4.6, FIRE.z + Math.sin(t) * 4.6];
+      pole(wood, V(x, sit(x, z) - 0.5, z), hang.clone().add(V(-Math.cos(t) * 0.4, 0.7, -Math.sin(t) * 0.4)), 0.2);
+    }
+    rope(wood, hang.clone().applyMatrix4(at), hang.clone().add(V(0, -2.4, 0)).applyMatrix4(at), 0, 0.07);
+    put(clay, turned([[0.3, 0], [1, 0.25], [1.25, 0.9], [1.05, 1.5], [1.2, 1.7], [1.1, 1.75], [0.9, 1.5]], 16), M(hang.x, hang.y - 4, hang.z), 0x3a2c25, { jitter: 0.03 });
+    // the flag of a racer, on a pole that has begun to lean, wedged with stones
+    const f0 = V(-9, sit(-9, 13) - 1.5, 13);
+    limb(wood, [f0, V(-9.8, 16, 13), V(-10.7, 33, 13)], t => [0.5 - 0.24 * t, 0.5 - 0.24 * t], 8, 0x7a5230, { at, rows: 8, code: ALONG.y });
+    put(wood, new THREE.ConeGeometry(0.8, 2.6, 6), M(-10.75, 34, 13), 0xffffff, GOLD);
+    for (let i = 0; i < 6; i++) put(clay, boulder(i + 40, 8, 1), M(-9 + Math.cos(i * 1.05) * 1.1, sit(-9, 13) + 0.2, 13 + Math.sin(i * 1.05) * 1.1, i, i, 0, 0.8), 0x9a7d5c);
+    cloth(at, 14, 8, (u, v) => V(-10.6 + u * 0.4 + 8.4 * u * (1 - 0.12 * v), 31.6 - v * 5.6 * (1 - 0.55 * u) - 1.1 * u - 0.5 * Math.sin(u * 7), 13 + 0.9 * Math.sin(u * 6 + v)), (u, v) => (Math.min(v, 1 - v) < 0.13 ? 0xd09a34 : Math.abs(v - 0.5) < 0.14 && u < 0.7 ? 0xe6d4ab : red), u => u * 2.2, 5);
+    this.st.wear(wood.build(), 'wood', 0.14, CAMP.s);
+    this.st.wear(clay.build(), 'stone', 0.1, CAMP.s);
     const w = V(19, 0, 10).applyMatrix4(at);
     this.g.blocks.push({ x: w.x, z: w.z, r: 8, top: w.y + 11 });
     // the fire, and its smoke, which leans with the wind and can be seen from where you arrive
@@ -321,70 +398,37 @@ export class Secrets {
     h.y = o.y;
     h.z = o.z;
     h.yaw = g.at(h.s).yaw + h.turn;
-    this.st.own(
-      g.main,
-      h.s,
-      b => {
-        const rng = seeded(71),
-          put = (q: THREE.BufferGeometry, m: THREE.Matrix4, c = TONES[(rng() * 4) | 0], w: object = { rough: 0.35, jitter: 0.12 }) => b.add(q, at.clone().multiply(m), c, w),
-          n = 11,
-          step = L / RINGS;
-        for (let i = 0; i < RINGS; i++) {
-          const z = -h.half + (i + 0.5) * step,
-            r = h.r(z) + 1.4;
-          for (let j = 0; j < n; j++) {
-            const t = -0.12 + ((j + 0.5) / n) * (Math.PI + 0.24),
-              edge = i === 0 || i === RINGS - 1;
-            // what has fallen in: more of it toward the ends, where it broke
-            if (rng() < (edge ? 0.42 : 0.1) && j > 1 && j < n - 2) continue;
-            const k = rng() * 0.5;
-            put(box(3, ((Math.PI + 0.24) / n) * (r + 1.5), step - 0.5), M(Math.cos(t) * (r + k), Math.sin(t) * (r + k), z, 0, 0, t));
-          }
-          if (i % 2) continue;
-          // its ribs, and the keel that runs over them
-          for (let j = 0; j < 12; j++) {
-            const t = ((j + 0.5) / 12) * Math.PI;
-            put(box(2.4, (Math.PI / 12) * (r + 3.4), 2), M(Math.cos(t) * (r + 2.4), Math.sin(t) * (r + 2.4), z, 0, 0, t), 0xffffff, gold);
-          }
-        }
-        for (let i = 0; i < RINGS; i++) if (i !== 4 && i !== 9) put(box(4.4, 5, step - 0.4), M(0, h.r(-h.half + (i + 0.5) * step) + 5, -h.half + (i + 0.5) * step), 0x8f7550);
-        // wings, spread on the sand the way it came down, feather by feather
-        for (const k of [-1, 1])
-          for (let i = 0; i < 7; i++) {
-            const long = 66 - i * 6.6,
-              z = -20 + i * 8.6;
-            put(new THREE.OctahedronGeometry(1, 0), M(k * (15 + long * 0.42), 10.4 - i * 0.7, z + long * 0.2, 0, k * -0.4, k * -0.26, long * 0.56, 2.6, 6.4));
-            put(new THREE.OctahedronGeometry(1, 0), M(k * (15 + long * 0.42), 12 - i * 0.7, z + long * 0.2, 0, k * -0.4, k * -0.26, long * 0.5, 1.7, 1.2), 0xffffff, gold);
-          }
-        // its head came off and lies ahead of it, looking at the line it was first to cross
-        const H = M(-33, 3.4, -h.half - 26, 0.2, 0.35, 0.24, 1.45),
-          part = (q: THREE.BufferGeometry, m: THREE.Matrix4, c?: number, w?: object) => put(q, H.clone().multiply(m), c, w);
-        part(new THREE.IcosahedronGeometry(9, 1), M(0, 2, 5, 0, 0, 0, 0.8, 0.85, 1.35), 0xc2a981);
-        // a hawk's: a beak in three pieces that hooks down, a brow over each eye, and feathers of stone laid back over the crown
-        for (const [y, z, tilt, w, l] of [[2.6, -8.6, 0.05, 5, 6], [1.9, -13.4, 0.3, 3.7, 5.4], [-0.7, -17, 0.95, 2.2, 5]] as const) part(new THREE.OctahedronGeometry(1, 0), M(0, y, z, -tilt, 0, 0, w, w * 0.8, l), 0xffffff, gold);
-        for (const k of [-1, 1]) {
-          part(new THREE.IcosahedronGeometry(1.7, 1), M(k * 6, 4.4, -2.4), 0xffffff, gold);
-          part(new THREE.OctahedronGeometry(1, 0), M(k * 5.4, 6.6, -1.6, 0.2, k * -0.35, k * 0.3, 2.2, 1.2, 6));
-        }
-        for (let i = 0; i < 9; i++) part(new THREE.OctahedronGeometry(1, 0), M(((i % 3) - 1) * 4.6, 8.6 - Math.abs((i % 3) - 1) * 1.8, 2 + ((i / 3) | 0) * 5.4, 0.22, 0, ((i % 3) - 1) * -0.4, 2.7, 1.1, 5.4), i % 2 ? 0xa88a62 : 0xcfae7c);
-        // and its tail stands where it fell, with the ring on it that every gate here has had since
-        const T = M(34, 0, h.half - 2, 0.1, 0.3, -0.13);
-        for (let i = 0; i < 6; i++) put(box(3.6, 9.6, 17 - i * 1.7), T.clone().multiply(M(0, 3 + i * 8.6, i * 2.2, 0.16)));
-        for (let i = 0; i < 14; i++) {
-          const t = (i / 14) * TAU;
-          put(box(3, 4.2, 3.4), T.clone().multiply(M(0, 58 + Math.sin(t) * 9, 13 + Math.cos(t) * 9, -t)), i % 2 ? 0xcfae7c : 0xffffff, i % 2 ? { rough: 0.2 } : gold);
-        }
-        const p = V(0, 0, 0).applyMatrix4(T).applyMatrix4(at),
-          q = V(-33, 0, -h.half - 24).applyMatrix4(at);
-        g.blocks.push({ x: p.x, z: p.z, r: 7, top: p.y + 60 }, { x: q.x, z: q.z, r: 14, top: q.y + 19 });
-        for (const k of [-1, 1])
-          for (let i = 0; i < 6; i++) {
-            const w = V(k * (25 + i * 6.5), 0, -4 + i * 4).applyMatrix4(at);
-            g.blocks.push({ x: w.x, z: w.z, r: 11 - i, top: w.y + 14 - i * 2 });
-          }
+    const ground = (x: number, z: number) => g.ground(x, z, h.s),
+      floor = (x: number, z: number) => {
+        _q.set(x, 0, z).applyMatrix4(at);
+        return ground(_q.x, _q.z) - at.elements[13];
       },
-      0.5,
-    );
+      b = quarry(71),
+      // its head came off and lies ahead of it on one cheek, looking at the line it was first to cross
+      [hx, hz] = [-33, -h.half - 26],
+      head = M(hx, floor(hx, hz) + 7.4, hz, -0.12, Math.PI + 0.35, 0.3, 3.7),
+      // and its tail stands where it fell
+      tail = M(34, 0, h.half - 2, 0.1, 0.3, -0.13);
+    racer(b, at, h.half, h.r, RINGS, tail, head, floor);
+    this.st.wear(b.build(), 'stone', 0.4, h.s);
+    // sand against its foot, down both sides and round what lies apart from it
+    for (const k of [-1, 1]) {
+      const line = Array.from({ length: 24 }, (_, i) => {
+        const z = (k * (i / 23 - 0.5) * 2) * (h.half - 1);
+        return V(k * (h.r(z) + 3), 0, z).applyMatrix4(at);
+      });
+      this.st.sand(drift(line, ground, (p, out, i) => (1.2 + 3 * lee(out.x, out.z)) * smooth(0, 4, i) * smooth(23, 19, i), 13, false), h.s);
+    }
+    this.st.sand(heap(at.clone().multiply(M(hx, 0, hz)), 17, 21, 2.2, ground), h.s);
+    this.st.sand(heap(at.clone().multiply(M(34, 0, h.half - 3)), 9, 11, 2, ground), h.s);
+    const p = V(0, 0, 0).applyMatrix4(tail).applyMatrix4(at),
+      q = V(-33, 0, -h.half - 24).applyMatrix4(at);
+    g.blocks.push({ x: p.x, z: p.z, r: 7, top: p.y + 60 }, { x: q.x, z: q.z, r: 14, top: q.y + 19 });
+    for (const k of [-1, 1])
+      for (let i = 0; i < 6; i++) {
+        const w = V(k * (25 + i * 6.5), 0, -4 + i * 4).applyMatrix4(at);
+        g.blocks.push({ x: w.x, z: w.z, r: 11 - i, top: w.y + 14 - i * 2 });
+      }
     // the mirror in the ring on its tail, the sun that falls on it, and the runes along its ribs, which wake as somebody flies through
     const disc = new THREE.Mesh(
         new THREE.LatheGeometry([[0, 0.9], [3.2, 0.7], [5.2, 0.2], [5.6, 0.6], [6.2, 0.4], [6.2, -0.4], [0, -0.5]].map(q => new THREE.Vector2(q[0], q[1])), 28).rotateX(-Math.PI / 2),

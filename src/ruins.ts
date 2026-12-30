@@ -152,6 +152,13 @@ export function settle(feet: readonly THREE.Vector3[], m: THREE.Matrix4, ground:
   }
   return drop;
 }
+/** Where something lies on the ground and leans the way it does: at x, z, turned by `yaw`, `wide` across and `long` along. */
+export function laid(x: number, z: number, yaw: number, wide: number, long: number, ground: Ground, size = 1) {
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)],
+    pitch = Math.atan2(ground(x - s * long, z - c * long) - ground(x + s * long, z + c * long), long * 2),
+    roll = Math.atan2(ground(x + c * wide, z - s * wide) - ground(x - c * wide, z + s * wide), wide * 2);
+  return M(x, ground(x, z), z, pitch, yaw, roll, size);
+}
 /** Sand that has blown up against something. `loop` goes round its foot, against the clock seen from above, `tall` is how high it lies there and
     `wide` how far out it runs. It goes under the ground at both edges, so that it never shows one. */
 export function drift(loop: readonly THREE.Vector3[], ground: Ground, tall: (p: THREE.Vector3, out: THREE.Vector3, i: number) => number, wide: number, closed = true) {
@@ -628,7 +635,7 @@ export const keel = (u0: number, u1: number) => Array.from({ length: 7 }, (_, i)
 export const bilges = (u0: number, u1: number) => [-1, 1].flatMap(k => Array.from({ length: 5 }, (_, i) => skin(lerp(u0, u1, i / 4), 0.5, k)));
 
 /* ---------- cloth ---------- */
-const sheet = (nx: number, ny: number, at: (u: number, v: number) => THREE.Vector3, seed: number, loose: (u: number, v: number) => number) => {
+export const sheet = (nx: number, ny: number, at: (u: number, v: number) => THREE.Vector3, seed: number, loose: (u: number, v: number) => number) => {
   const pos: number[] = [],
     uv: number[] = [],
     free: number[] = [],
@@ -664,6 +671,31 @@ export const web = (a: THREE.Vector3, a1: THREE.Vector3, b: THREE.Vector3, b1: T
       arch = Math.sin(v * 2.2) * 1.4;
     return p.lerp(q, u).add(V(0, arch - 1.6 * Math.sin(u * Math.PI) * v, 0));
   }, seed % 7, (u, v) => Math.sin(u * Math.PI) * v);
+let woven: THREE.MeshStandardMaterial | null = null;
+/** Cloth in good repair: a tent, a rug. Its colours are the mesh's own, and it moves a little where `aFree` says it is loose. */
+export function weave() {
+  if (woven) return woven;
+  woven = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.7 });
+  woven.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, uSpeck: { value: speck() } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFree; uniform float uTime, uGust; varying vec2 vQ;').replace(
+      '#include <begin_vertex>',
+      'vec3 transformed = position; vQ = uv; transformed += normal * aFree * (sin(uTime * 2.3 + position.x * .4 + position.z * .5) * .22 + sin(uTime * 6.1 + position.z * 1.3) * .07) * (1. + 2. * uGust);',
+    );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vQ; uniform sampler2D uSpeck; float vn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uSpeck, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r; }')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float near = exp(-length(vViewPosition) * .035), thread = sin(vQ.x * 44.) * sin(vQ.y * 44.), worn = vn(vQ * .9) * .6 + vn(vQ * 3.1) * .4;
+        diffuseColor.rgb *= (.70 + .42 * worn) * (1. + .16 * thread * near) * (.93 + .14 * vn(vQ * vec2(9., 2.)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .42, .24), smoothstep(.5, .85, vn(vQ * .55 + 7.)) * .35);
+        diffuseColor.rgb *= gl_FrontFacing ? 1. : .8;`,
+      );
+  };
+  woven.customProgramCacheKey = () => 'weave';
+  return woven;
+}
 let canvas: THREE.MeshStandardMaterial | null = null;
 /** Old sailcloth: seams, stains, a bird that was painted on it, and more holes the further it is from what holds it. */
 export function sailcloth() {

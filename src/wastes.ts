@@ -12,7 +12,8 @@ import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
 import { grain } from './grain';
-import { bilges, drift, heap, keel, lee, pyramid, quarry, rubble, sailcloth, settle, wreck } from './ruins';
+import { bilges, drift, heap, keel, laid, lee, pyramid, quarry, rubble, sailcloth, settle, wreck } from './ruins';
+import { giant, ribs, skull, vertebra } from './statues';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Gorge } from './gorge';
@@ -139,34 +140,9 @@ export class Wastes {
     b.add(cyl(2.4, 1.1, 1.8, 10), at.clone().multiply(M(a, 6.8, z)), 0xffffff, gold);
     this.fires.push(this.st.frame(s).multiply(M(a, 9.6, z)));
   }
-  /** A guardian cut from the rock, sitting with its hands on its knees and four wings folded behind it. It looks along +z. */
-  private giant(b: GeoBatch, at: THREE.Matrix4, broken = false) {
-    const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c = this.tone(), o: object = { rough: 0.3, jitter: 0.12 }) => b.add(g, at.clone().multiply(m), c, o);
-    put(box(18, 12, 18), M(0, 6, -3));
-    put(box(20, 2.4, 24), M(0, 1.2, 0));
-    put(box(16, 16, 5), M(0, 20, -10));
-    for (const k of [-1, 1]) {
-      put(box(5.4, 5.4, 15), M(k * 4.4, 14, 3));
-      put(box(5, 13, 5.6), M(k * 4.4, 6.5, 9));
-      put(box(5.2, 2.6, 8), M(k * 4.4, 1.4, 12));
-      put(cyl(2.3, 2.6, 13, 8), M(k * 8.6, 24, -3.4, 0.16, 0, k * 0.08));
-      put(box(3.6, 3.4, 11), M(k * 7.8, 17.6, 3.4));
-      for (const [y, tilt, long] of [
-        [30, 0.62, 25],
-        [25, 1, 20],
-      ]) {
-        put(new THREE.OctahedronGeometry(1, 0), M(k * (5 + long * 0.34), y + long * 0.3, -9.4, 0, 0, k * -tilt, 3, long * 0.5, 0.9));
-        put(new THREE.OctahedronGeometry(1, 0), M(k * (5 + long * 0.34), y + long * 0.3, -8.6, 0, 0, k * -tilt, 1, long * 0.42, 0.9), 0xffffff, gold);
-      }
-    }
-    put(cyl(6.4, 5.2, 14, 8), M(0, 24, -3));
-    put(cyl(7.4, 6.6, 2, 8), M(0, 30.6, -3), 0xffffff, gold);
-    if (broken) return void put(cyl(3.4, 4, 3, 7), M(0.6, 32, -3, 0.2, 0, 0.2));
-    put(cyl(4.2, 3.4, 8, 8), M(0, 36, -2.4));
-    for (const k of [-1, 1]) put(new THREE.IcosahedronGeometry(2.6, 1), M(k * 2.7, 37.6, 0.4), 0xffffff, gold);
-    put(new THREE.OctahedronGeometry(1.8, 0), M(0, 34, 1.4, 0, 0, 0, 0.8, 1.5, 0.8));
-  }
   private giants() {
+    const g = this.g,
+      p = V();
     for (const [s, a, size, broken] of [
       [208, 74, 1.25],
       [208, -74, 1.25],
@@ -181,8 +157,21 @@ export class Wastes {
       [GATE - 12, 66, 1.4],
       [GATE - 12, -66, 1.4],
     ] as const) {
-      const c = { ...this.g.at(s) };
-      this.st.own(this.g.main, s + 0.5, (b, at) => this.giant(b, at.multiply(M(a, this.g.main.bank(c, a) - 1.5, 0, 0, (a > 0 ? -1 : 1) * 0.45, 0, size)), !!broken));
+      const b = quarry(Math.round(s + a)),
+        ground = (x: number, z: number) => g.ground(x, z, s),
+        at = this.st.frame(s).multiply(M(a, 0, 0, 0, (a > 0 ? -1 : 1) * 0.45, 0, size));
+      // its step goes down until all four corners of it are in the ground
+      at.elements[13] = 0;
+      at.elements[13] -= settle([[-12, -13], [12, -13], [-12, 15], [12, 15]].map(([x, z]) => V(x, -1.2, z)), at, ground, 0.3);
+      const head = giant(b, at, Math.round(Math.abs(s + a)), !!broken);
+      if (broken) {
+        // it rolled a little way and came to rest on one cheek
+        const k = a > 0 ? -1 : 1;
+        p.set(k * 15, 0, 20).applyMatrix4(at);
+        const y = (ground(p.x, p.z) - at.elements[13]) / size;
+        head(M(k * 15, y + 2.2, 20, -0.25, k * 0.9, k * 1.15));
+      }
+      this.st.wear(b.build(), 'stone', 0.4, s, s, s > ROOF.s0 && s < ROOF.s1);
     }
   }
   /** Tall stones that show the way over the open ground, and flags where it turns. */
@@ -220,40 +209,44 @@ export class Wastes {
     }
   }
   private readonly bone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, envMapIntensity: 0.7 });
-  /** Something very large died here, more than once. */
+  /** Something very large died here, more than once: its ribs, the back that held them, which comes down into the sand at both ends, and its
+      skull, off to one side. */
   private bones() {
+    const g = this.g;
     for (const r of RIBS) {
-      const b = new GeoBatch(seeded(r.s), 0),
-        ivory = 0xe6d3ae;
-      for (let i = 0; i < r.n; i++) {
-        const at = this.st.frame(r.s + i * RIB_GAP),
-          big = 1 - Math.abs(i - r.n * 0.4) * 0.05,
-          n = 9;
-        for (const k of [-1, 1])
-          for (let j = 0; j < n; j++) {
-            if (i === 2 && k > 0 && j > 4) break; // one has snapped
-            const p = (t: number) => V(k * r.half * Math.cos(t * 1.54) ** 0.6 * (t < 0.2 ? 0.9 + t * 0.5 : 1), r.tall * big * Math.sin(t * 1.5) - 2, t * 5),
-              u = p(j / n),
-              v = p((j + 1) / n),
-              d = v.clone().sub(u),
-              m = new THREE.Matrix4().compose(u.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1), d.clone().normalize()), V(1, 1, 1));
-            b.add(cyl(1.25 - ((j + 1) / n) * 0.55, 1.25 - (j / n) * 0.55, d.length() + 0.2, 7), at.clone().multiply(m), ivory, { rough: 0.16, jitter: 0.08 });
-          }
-        b.add(cyl(2, 2.3, RIB_GAP - 3, 7), at.clone().multiply(M(0, r.tall * big - 1.6, 2, Math.PI / 2)), ivory, { rough: 0.4, jitter: 0.1 });
-        b.add(new THREE.ConeGeometry(0.9, 7, 5), at.clone().multiply(M(0, r.tall * big + 3, 3, -0.4)), ivory, { jitter: 0.1 });
+      const b = quarry(r.s),
+        q = seeded(r.s + 1),
+        ground = (x: number, z: number) => g.ground(x, z, r.s),
+        big = (i: number) => 1 - Math.abs(i - r.n * 0.4) * 0.05,
+        p = V(),
+        /** Where the back is, `u` ribs along it. */
+        back = (u: number) => {
+          const i = Math.max(0, Math.min(r.n - 1, u)),
+            over = Math.abs(u - i);
+          g.place(r.s + u * RIB_GAP - 4.4, 7 * smooth(0, 4, over) * (u < 0 ? 1 : -1), 0, p);
+          const top = p.y + r.tall * big(i) - 0.7;
+          return V(p.x, lerp(top, ground(p.x, p.z) - 1.2, smooth(0.1, 2.4, over)), p.z);
+        };
+      for (let i = 0; i < r.n; i++) ribs(b, this.st.frame(r.s + i * RIB_GAP), r.half, r.tall * big(i), i === 2 ? 0.52 : 0, q);
+      const each = 1 / 3;
+      for (let u = -3.4; u < r.n + 3; u += each) {
+        const [o, to] = [back(u), back(u + each)],
+          d = to.clone().sub(o),
+          l = d.length(),
+          thin = 1 - 0.13 * Math.max(0, u - r.n + 1) - 0.06 * Math.max(0, -u);
+        if ((u < -1.4 || u > r.n + 0.6) && q() < 0.2) continue; // some are gone, or under the sand
+        const m = new THREE.Matrix4().lookAt(o, to, V(0, 1, 0));
+        m.setPosition(o.addScaledVector(d, 0.5));
+        vertebra(b, m, Math.min(5, l) * 0.94, 1.9 * thin, 4.6 * thin * (0.8 + 0.4 * Math.sin((u / r.n) * Math.PI)), q);
       }
-      // the skull, off to one side
-      const at = this.st.frame(r.s - 46).multiply(M(r.half + 13, 4, 0, 0.1, 0.5, 0.16, 1.2));
-      b.add(new THREE.IcosahedronGeometry(9, 2), at.clone().multiply(M(0, 5, -5, 0, 0, 0, 0.9, 0.75, 1.15)), ivory, { rough: 0.7, jitter: 0.08 });
-      b.add(box(9, 5, 17), at.clone().multiply(M(0, 2.6, 8, 0.1)), ivory, { rough: 0.8, jitter: 0.08 });
-      for (const k of [-1, 1]) {
-        b.add(new THREE.IcosahedronGeometry(2.5, 1), at.clone().multiply(M(k * 4.6, 6.4, 3.4)), 0x2a1408);
-        b.add(new THREE.ConeGeometry(1.7, 13, 6), at.clone().multiply(M(k * 6, 12, -8, -0.8, 0, k * -0.5)), ivory, { jitter: 0.1 });
-        for (let j = 0; j < 5; j++) b.add(new THREE.ConeGeometry(0.6, 3.2, 4), at.clone().multiply(M(k * 4, -0.8, 3 + j * 3, Math.PI)), 0xf2e6c8);
-      }
-      const m = new THREE.Mesh(b.build(), this.bone);
-      m.castShadow = m.receiveShadow = true;
-      this.st.add(m, r.s - 46, r.s + r.n * RIB_GAP);
+      this.st.wear(b.build(), 'bone', 0.25, r.s - 46, r.s + r.n * RIB_GAP);
+      const h = quarry(r.s + 2),
+        c = g.place(r.s - 46, r.half + 13, 0, V()),
+        yaw = g.at(r.s - 46).yaw + 0.5;
+      // sunk to its teeth, on one cheek
+      skull(h, laid(c.x, c.z, yaw, 8, 14, ground, 1.3).multiply(M(0, -1.4, 0, -0.04, 0, 0.12)), r.s);
+      this.st.wear(h.build(), 'bone', 0.2, r.s - 46);
+      this.st.sand(heap(M(c.x, 0, c.z, 0, yaw), 12, 19, 1.3, ground, 20), r.s - 46);
     }
   }
   /** Sky ships that raced here before and are still here, broken in two, with what is left of their sails. Each half is laid along the ground

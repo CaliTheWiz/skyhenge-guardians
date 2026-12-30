@@ -11,7 +11,9 @@ import { fabric } from './fabric';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
-import { GeoBatch, M, box, cyl } from './world';
+import { Geode, cluster, crystalMaterial, drip } from './geodes';
+import { boulder } from './stones';
+import { GeoBatch, M, box, cyl, weld } from './world';
 import type { Drop, Gorge, Lane, Log } from './gorge';
 import type { Fabric } from './fabric';
 import type { Making } from './making';
@@ -120,6 +122,30 @@ export class Strata {
     for (let i = 0; i < n; i++) a[i * 4 + 3] = cave;
     q.setAttribute('aGlow', new THREE.BufferAttribute(a, 4));
     if (!q.attributes.color) q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    return q;
+  }
+  /** The same for what stands in the dark, with the light of the crystals near it. */
+  private lit(q: THREE.BufferGeometry, cave: number) {
+    this.plain(q, cave);
+    q.computeBoundingSphere();
+    const p = q.attributes.position,
+      n = q.attributes.normal,
+      g = q.attributes.aGlow,
+      { center, radius } = q.boundingSphere!,
+      near = this.glows.filter(o => o.at.distanceTo(center) < o.r + radius),
+      at = V(),
+      to = V();
+    for (let i = 0; i < p.count; i++) {
+      const c = [0, 0, 0];
+      at.fromBufferAttribute(p, i);
+      for (const o of near) {
+        const far = to.subVectors(o.at, at).length();
+        if (far > o.r) continue;
+        const k = (1 - far / o.r) ** 2 * 1.25 * (0.55 + 0.45 * ((to.x * n.getX(i) + to.y * n.getY(i) + to.z * n.getZ(i)) / Math.max(far, 0.1)));
+        for (let u = 0; u < 3; u++) c[u] += o.c[u] * k;
+      }
+      g.setXYZ(i, c[0] + 0.05, c[1] + 0.045, c[2] + 0.06);
+    }
     return q;
   }
   /** One line's floor, sides, roof, and the desert beyond the sides. */
@@ -489,26 +515,28 @@ export class Strata {
     this.add(sky, this.g.long, this.g.long);
     this.add(shaft, this.g.long, this.g.long);
     // teeth in the roof, stumps and old bones at the foot of the sides
-    const b = new GeoBatch(seeded(91)),
-      rng = seeded(92);
+    const rng = seeded(92),
+      stone: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 74; i++) {
       const a = rng() * TAU,
-        r = d.r * (0.3 + 0.66 * rng() ** 0.7),
+        r = d.r * (0.36 + 0.6 * rng() ** 0.7), // none in the middle, where the roof opens
         x = d.x + Math.cos(a) * r,
         z = d.z + Math.sin(a) * r,
         long = 7 + rng() * 17;
-      b.add(cyl(long * 0.2, 0.05, long, 7), M(x, d.top(x, z) + 5 - long / 2, z, 0, rng() * 6), 0x9b8fa4, { rough: 0.8, jitter: 0.16 });
+      stone.push(drip(long + 4, long * 0.22, i, false, 9, 8).applyMatrix4(M(x, d.top(x, z) + 3 - long, z, 0, rng() * 6)));
     }
+    yield;
     for (let i = 0; i < 40; i++) {
       const a = rng() * TAU,
         r = d.r - 2 - rng() * 7,
         x = d.x + Math.cos(a) * r,
         z = d.z + Math.sin(a) * r,
         long = 5 + rng() * 15;
-      if (d.door(x, z) > 0) continue;
-      b.add(cyl(0.05, long * 0.27, long, 7), M(x, d.floor(x, z) + long / 2 - 1.5, z, 0, rng() * 6), 0x9b8fa4, { rough: 0.9, jitter: 0.16 });
+      if (d.door(x, z) > 0 || this.glows.some(q => Math.hypot(q.at.x - x, q.at.z - z) < 11)) continue;
+      stone.push(drip(long + 1.5, long * 0.27, i + 100, true, 12, 10).applyMatrix4(M(x, d.floor(x, z) - 1.5, z, 0, rng() * 6)));
     }
-    this.add(new THREE.Mesh(this.plain(b.build(), 0.9), this.rock), this.g.long, this.g.long);
+    yield;
+    this.add(new THREE.Mesh(this.lit(weld(stone.map(q => [q] as const)), 0.9), this.rock), this.g.long, this.g.long);
   }
 
   /** The desert in every direction, as far as anybody can see through the storm: one sheet under everything, in squares. */
@@ -569,26 +597,25 @@ export class Strata {
   /** Crystals along the foot of the cavern's walls and in its roof. Their light is baked into the rock. */
   private *crystals(): Making<void> {
     const rng = seeded(1207),
+      // gathered by the stretch they stand in, a mesh to a stretch
+      held = new Map<string, { g: Geode; range: [number, number]; roots: THREE.BufferGeometry[] }>(),
       put = (L: Lane, s: number, a: number, b: number, size: number, hue: number, down = false) => {
-        crystal(L.place(s, a, b, V()), this.range(L, s), Math.round(s * 3 + a), size, hue, down);
+        const [s0, s1] = this.range(L, s);
+        crystal(L.place(s, a, b, V()), L === this.g.main ? [Math.floor(s / 90) * 90, Math.floor(s / 90) * 90 + 90] : [s0, s1], `${L.from} ${Math.floor(s / 90)}`, Math.round(s * 3 + a), size, hue, down);
       },
-      crystal = (at: THREE.Vector3, range: [number, number], seed: number, size: number, hue: number, down: boolean) => {
-        const c = HUES[hue],
-          g = new GeoBatch(seeded(seed), 0),
-          n = 4 + ((rng() * 4) | 0);
-        g.lit = false;
-        for (let i = 0; i < n; i++) {
-          const long = size * (0.5 + rng() * 0.9),
-            r = long * (0.11 + rng() * 0.07),
-            lean = i ? 0.25 + rng() * 0.75 : rng() * 0.2,
-            turn = rng() * TAU,
-            m = new THREE.Matrix4().multiplyMatrices(M(at.x, at.y, at.z, 0, turn, 0), M(0, 0, 0, down ? Math.PI - lean : lean)),
-            tone = new THREE.Color(c[0], c[1], c[2]);
-          g.add(cyl(r, r * 0.8, long, 5), m.clone().multiply(M(0, long / 2, 0)), tone.clone().multiplyScalar(0.32 + 0.3 * rng()), { jitter: 0.5 });
-          g.add(cyl(0.01, r, r * 2.2, 5), m.clone().multiply(M(0, long + r * 1.1, 0)), tone.clone().multiplyScalar(0.95), { jitter: 0.35 });
+      crystal = (at: THREE.Vector3, range: [number, number], key: string, seed: number, size: number, hue: number, down: boolean) => {
+        let h = held.get(key);
+        if (!h) held.set(key, (h = { g: new Geode(), range, roots: [] }));
+        const q = seeded(seed + 7);
+        cluster(h.g, at, size, HUES[hue], down ? -1 : 1, q);
+        // the broken rock that they grew out of
+        for (let i = 0; i < 4; i++) {
+          const r = size * (i ? 0.16 + q() * 0.13 : 0.36),
+            t = i * 2.1 + q();
+          h.roots.push(boulder(seed + i, 9, 1).applyMatrix4(M(at.x + Math.cos(t) * size * (i ? 0.38 : 0), at.y + (down ? 0.4 : -0.4) * r, at.z + Math.sin(t) * size * (i ? 0.38 : 0), q(), q() * 6, q(), r, r * (i ? 0.8 : 0.6), r)));
+          h.roots[h.roots.length - 1].computeVertexNormals();
         }
-        this.add(new THREE.Mesh(g.build(), this.shine), ...range);
-        this.glows.push({ at, c, r: 16 + size * 2.4 });
+        this.glows.push({ at, c: HUES[hue], r: 16 + size * 2.4 });
       };
     for (let s = ROOF.s0 + 70, k = 0; s < ROOF.s1 - 40; s += 30, k++) {
       if (k % 12 === 11) yield;
@@ -608,10 +635,16 @@ export class Strata {
         x = d.x + Math.cos(a) * (d.r - 6),
         z = d.z + Math.sin(a) * (d.r - 6);
       if (d.door(x, z) > 0) continue;
-      crystal(V(x, d.floor(x, z) - 1, z), [this.g.long, this.g.long], i, 8 + rng() * 9, i % 5 === 2 ? 1 : i % 3 === 1 ? 2 : 0, false);
+      crystal(V(x, d.floor(x, z) - 0.5, z), [this.g.long, this.g.long], `den ${(i / 7) | 0}`, i, 9 + rng() * 11, i % 5 === 2 ? 1 : i % 3 === 1 ? 2 : 0, false);
     }
     const [one, two] = this.g.ways;
     for (let s = 110; s < two.long - 100; s += 30) put(two, s, (s % 60 ? 1 : -1) * 14, rng() * 5, 4 + rng() * 4, 1);
+    yield;
+    for (const { g, range, roots } of held.values()) {
+      this.add(new THREE.Mesh(g.build(), crystalMaterial()), ...range);
+      this.add(new THREE.Mesh(this.lit(weld(roots.map(q => [q] as const)), 0.9), this.rock), ...range);
+    }
+    yield;
     // lamps in the temple: no crystals, only their light
     for (let s = 150; s < one.long - 110; s += 36) for (const k of [-1, 1]) this.glows.push({ at: one.place(s, k * 12, 12, V()), c: HUES[1], r: 26 });
   }
@@ -619,17 +652,8 @@ export class Strata {
   readonly shine = new THREE.MeshBasicMaterial({ vertexColors: true });
   private tooth() {
     for (const d of this.g.drops) {
-      const b = new GeoBatch(seeded(Math.round(d.s))),
-        n = 7,
-        root = new THREE.Group();
-      for (let i = 0; i < n; i++) {
-        const f = i / n,
-          r = DROP.r * (0.12 + 0.95 * f ** 0.8),
-          r2 = DROP.r * (0.12 + 0.95 * ((i + 1) / n) ** 0.8);
-        b.add(cyl(r2, r, DROP.long / n + 0.2, 8), M(0, (DROP.long * (i + 0.5)) / n, 0, 0, i * 0.7), 0xb0a4b4, { rough: 1, jitter: 0.12 });
-      }
-      b.add(cyl(0.6, 0.02, 3, 6), M(0, -1.2, 0), 0xb0a4b4);
-      const m = new THREE.Mesh(this.plain(b.build(), 0.9), this.rock);
+      const root = new THREE.Group(),
+        m = new THREE.Mesh(this.plain(drip(DROP.long + 2.4, DROP.r * 1.05, d.s, false, 20, 20).translate(0, -2.4, 0), 0.9), this.rock);
       root.add(m);
       if (d.gem) this.jewel(root, M(0, 15, 0), 3.4, d);
       this.add(root, d.s);
@@ -638,16 +662,16 @@ export class Strata {
     // teeth and stumps that stay where they are
     const rng = seeded(77);
     for (let from = ROOF.s0 + 40; from < ROOF.s1 - 60; from += 120) {
-      const b = new GeoBatch(seeded(from));
+      const stone: THREE.BufferGeometry[] = [];
       for (let i = 0; i < 26; i++) {
         const s = from + rng() * 118,
           c = { ...this.g.at(s) },
           hang = i % 3 > 0,
           a = hang ? (rng() * 2 - 1) * c.w : (i % 2 ? 1 : -1) * (c.w - 1 - rng() * 3),
           long = hang ? 4 + rng() * 9 : 3 + rng() * 7;
-        b.add(cyl(hang ? long * 0.2 : 0.05, hang ? 0.05 : long * 0.24, long, 6), this.frame(s).multiply(M(a, hang ? c.h + 4 - long / 2 : long / 2 - 0.6, 0, 0, rng() * 6)), 0x9b8fa4, { rough: 0.7, jitter: 0.16 });
+        stone.push(drip(long + 1, long * 0.24, s, !hang, 8, 7).applyMatrix4(this.frame(s).multiply(M(a, hang ? c.h + 4 - long : -1, 0, 0, rng() * 6))));
       }
-      this.add(new THREE.Mesh(this.plain(b.build(), 0.9), this.rock), from, from + 120);
+      this.add(new THREE.Mesh(this.lit(weld(stone.map(q => [q] as const)), 0.9), this.rock), from, from + 120);
     }
   }
   /** A pink stone to shoot, set in gold. */
