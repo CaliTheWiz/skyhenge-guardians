@@ -412,6 +412,21 @@ body.touch #hud::after {
   width: 9px;
   height: 16px;
 }
+/* so many that the name beside them would break in two: they give way to it */
+#boss:has(.pip:nth-child(11)) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+#boss:has(.pip:nth-child(11)) #bossName {
+  white-space: nowrap;
+}
+#boss #bossPips:has(.pip:nth-child(11)) {
+  gap: 2px;
+  justify-content: flex-end;
+}
+#bossPips:has(.pip:nth-child(11)) .pip {
+  flex: 0 1 9px;
+  min-width: 0;
+}
 .bar {
   height: 7px;
   background: rgb(80 76 106); /* solid, so the empty part still shows over lava */
