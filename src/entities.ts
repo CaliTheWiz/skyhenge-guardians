@@ -605,8 +605,10 @@ export class PlayerSkiff {
       top = Math.max(r, g, b1);
     this.gem.color.setRGB(0.04 + (r / top) * 0.5, 0.04 + (g / top) * 0.5, 0.04 + (b1 / top) * 0.5);
     this.gem.emissive.setRGB(r / top, g / top, b1 / top).multiplyScalar(0.07);
-    this.film.color.setRGB(r / top, g / top, b1 / top).lerp(_white, 0.22);
-    this.film.emissive.copy(this.gem.emissive).multiplyScalar(3);
+    const [cr, cg, cb] = this.st.cast ?? this.st.glow;
+    this.film.color.setRGB(cr, cg, cb).multiplyScalar(1 / Math.max(cr, cg, cb));
+    this.film.emissive.copy(this.film.color).multiplyScalar(0.21);
+    this.film.color.lerp(_white, 0.22);
     this.arcU.uCell.value = this.st.cell;
     this.hull = this.st.hull;
   }
@@ -1523,7 +1525,8 @@ export class PlayerSkiff {
       k = (0.55 + pw * 0.35 + this.boostVis * 0.55) * live,
       rest = 0.02 + 0.08 * Math.min(1, live);
     this.glow.color.setRGB(r * k * 0.72 + rest, g * k * 0.72 + rest, b * k * 0.72 + rest);
-    patinaGlow(this.paint).copy(this.glow.color).multiplyScalar(1.8); // the glowing strips light the hull around them
+    const [cr, cg, cb] = this.st.cast ?? [r, g, b];
+    patinaGlow(this.paint).setRGB(cr * k * 0.72 + rest, cg * k * 0.72 + rest, cb * k * 0.72 + rest).multiplyScalar(1.8); // the glowing strips light the hull around them
     patinaGlow(this.brass).copy(patinaGlow(this.paint));
     for (const p of this.pods) {
       p.grp.rotation.set(-this.accel * 0.004 - this.boostVis * 0.05, this.steer * 0.42, 0);
@@ -1534,6 +1537,7 @@ export class PlayerSkiff {
     }
     const lit = this.lit[0];
     this.lamp.color.copy(lit).multiplyScalar(1 / 3);
+    if (this.st.cast) this.lamp.color.setRGB(cr, cg, cb).multiplyScalar(1 / Math.max(cr, cg, cb));
     this.lamp.intensity = (5 + pw * 3 + this.boostVis * 14) * live;
     this.lamp.position.set(0, -0.5, 4.6);
     if (this.sleep && this.sleep.bright > this.lamp.intensity) {

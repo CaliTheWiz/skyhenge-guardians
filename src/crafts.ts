@@ -75,7 +75,7 @@ function arrowCraft(mats: HullMaterials): Hull {
   const y = new Yard(mats, 'swift'),
     IVORY = 0xf4e6cb,
     RED = 0xc9281f,
-    WINE = 0x6e1620;
+    SLATE = 0x3a3444;
   y.piece(y.group, b => {
     loft(
       b.paint,
@@ -89,7 +89,7 @@ function arrowCraft(mats: HullMaterials): Hull {
         { z: 2.7, w: 0.08, h: 0.12, y: 0.18 },
       ],
       16,
-      mottled((i, a) => (a > 0.55 && a < 0.97 ? WINE : a > 0.22 && a < 0.28 && i > 0 ? IVORY : RED)),
+      mottled((i, a) => (a > 0.55 && a < 0.97 ? SLATE : a > 0.22 && a < 0.28 && i > 0 ? RED : IVORY)),
     );
     canopy(b.gem, b.gold, 0.4, -2.3, 0.1, 0.34, 0.34);
     for (const k of sides) {
@@ -107,9 +107,10 @@ function arrowCraft(mats: HullMaterials): Hull {
     wings = sides.map(k => {
       const g = y.hinge(k * 0.52, 0.1, -0.5);
       y.piece(g, b => {
-        panel(b.paint, k, [0, -0.9, 1.2, 0.17, 0], [1.35, -0.45, 0.95, 0.11, 0.05], IVORY, WINE);
-        panel(b.paint, k, [1.35, -0.45, 0.95, 0.11, 0.05], [2.75, 0.75, 1.55, 0.06, 0.12], RED, WINE);
-        panel(b.paint, k, [2.75, 0.75, 1.55, 0.06, 0.12], [3.85, 2.35, 2.55, 0.015, 0.22], RED, WINE);
+        panel(b.paint, k, [0, -0.9, 1.2, 0.17, 0], [1.35, -0.45, 0.95, 0.11, 0.05], IVORY, SLATE);
+        panel(b.paint, k, [1.35, -0.45, 0.95, 0.11, 0.05], [2.75, 0.75, 1.55, 0.06, 0.12], IVORY, SLATE);
+        panel(b.paint, k, [2.75, 0.75, 1.55, 0.06, 0.12], [3.3, 1.55, 2.05, 0.037, 0.17], IVORY, SLATE);
+        panel(b.paint, k, [3.3, 1.55, 2.05, 0.037, 0.17], [3.85, 2.35, 2.55, 0.015, 0.22], RED, SLATE);
         for (let i = 0; i < 4; i++)
           blade(
             b.film,

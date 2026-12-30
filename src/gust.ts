@@ -10,7 +10,7 @@ import { FIRST, START } from './gorge';
 import { clamp, damp, rand, smooth } from './config';
 import { grain } from './grain';
 import { SHEET } from './squall';
-import { BLOW, DEEP_STORM as DEEP, GL_NOISE, STORM, TIME, VEIL } from './textures';
+import { BLOW, DEEP_STORM as DEEP, GL_NOISE, MURK, STORM, TIME, VEIL } from './textures';
 import { fill } from './raiders';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
@@ -186,7 +186,7 @@ export class Gust {
     this.wait = 7;
     this.big.t = -1;
     this.bank.visible = this.shroud.visible = false;
-    STORM.value[3] = BLOW.value[2] = VEIL.value = 0;
+    STORM.value[3] = BLOW.value[2] = MURK.value[0] = VEIL.value = 0;
     this.g.sand = 0;
   }
   /** Metres from a spot to its front, below 0 once that is by. */
@@ -194,8 +194,8 @@ export class Gust {
     const f = this.big;
     return (p.x - f.ox) * f.x + (p.z - f.oz) * f.z - f.d;
   }
-  /** `on` how it goes: along the course while there is one, now and then while nobody races, or not at all. */
-  update(dt: number, game: GameManager, on: 'course' | 'idle' | null, raiders: readonly Raider[]) {
+  /** `on` how it goes: along the course while there is one, now and then while nobody races, or not at all. `deep` is how thick the great storm is round the ship. */
+  update(dt: number, game: GameManager, on: 'course' | 'idle' | null, raiders: readonly Raider[], deep = 0) {
     const { g, big } = this,
       k = game.skiff,
       quick = clamp(k.speed, 45, 110);
@@ -236,7 +236,7 @@ export class Gust {
         o = this.bank;
       o.position.x = big.ox + big.x * big.d;
       o.position.z = big.oz + big.z * big.d;
-      o.material.uniforms.uK.value = show;
+      o.material.uniforms.uK.value = show * smooth(0.5, 0, deep); // nothing of it is seen from inside the great storm
       STORM.value.set([big.x, big.z, big.ox * big.x + big.oz * big.z + big.d, big.t < 0 ? 0 : show]);
       this.near = show * (gap > 0 ? smooth(320, 20, gap) : smooth(-DEEP - 170, -DEEP + 60, gap));
       this.foam(dt, k.pos, gap);
@@ -257,10 +257,16 @@ export class Gust {
       o.visible = big.t >= 0 && show > 0.01;
     }
     this.thick = damp(this.thick, thick, thick > this.thick ? 8 : 5, dt);
-    BLOW.value[2] = this.all = damp(this.all, this.left > 0 ? 1.1 : 0, this.left > 0 ? 4.5 : 1.5, dt);
-    if (this.all < 0.002) BLOW.value[2] = 0;
+    this.all = damp(this.all, this.left > 0 ? 1.1 : 0, this.left > 0 ? 4.5 : 1.5, dt);
+    if (deep > 0 && this.left <= 0 && big.t < 0) {
+      const c = g.at(g.s);
+      this.stream(-0.5 * Math.sin(c.yaw) + Math.cos(c.yaw), -0.5 * Math.cos(c.yaw) - Math.sin(c.yaw));
+      BLOW.value[3] = c.y;
+    }
+    BLOW.value[2] = this.all < 0.002 && !deep ? 0 : Math.max(this.all, 2.6 * deep);
     this.near = Math.max(this.near, this.thick);
-    VEIL.value = this.thick;
+    MURK.value[0] = Math.min(1, deep * 2.5);
+    VEIL.value = Math.max(this.thick, deep);
     if (this.thick > 0.3) this.grit(dt, game);
     this.wrap(game);
   }

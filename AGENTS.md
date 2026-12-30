@@ -39,7 +39,8 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/skyhenge.md](docs/skyhenge.md) | the first world: lava, water, clouds, the volcano and its vents, the edges of the map |
 | [docs/worlds.md](docs/worlds.md) | adding a world, or anything that every world has to do |
 | [docs/sandhenge.md](docs/sandhenge.md) | the desert: its race, crystals and scorpion |
-| [docs/free-desert.md](docs/free-desert.md) | the desert after that: the oasis, the freed scorpion |
+| [docs/free-desert.md](docs/free-desert.md) | the desert after that: the oasis, the five wells, the cage in the den, the freed scorpion |
+| [docs/desert-scenery.md](docs/desert-scenery.md) | what stands and lies in the desert: ships, pyramids, bones, statues, buildings, ruins |
 | [docs/fox.md](docs/fox.md) | the fox at home, the chase and the fight in the wood |
 | [docs/bosses.md](docs/bosses.md) | the Sky Dragon, the Void Titan, and how enemies and crystals look |
 | [docs/ships.md](docs/ships.md) | how a ship flies, looks or moves, its skin, or a new ship |

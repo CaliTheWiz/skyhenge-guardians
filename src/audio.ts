@@ -49,6 +49,8 @@ export class AudioEngine {
   fallsG!: GainNode;
   simmerG!: GainNode;
   simmerF!: BiquadFilterNode;
+  stormG!: GainNode;
+  stormF!: BiquadFilterNode;
   fallsP!: Panner;
   music!: GainNode;
   score!: Score;
@@ -205,6 +207,13 @@ export class AudioEngine {
     }
     this.simmerG = this.gain(0);
     src.connect(this.simmerF).connect(flutter).connect(this.simmerG).connect(this.master);
+    // a wall of sand coming on: deep under everything, with grit in it that comes up as it nears
+    this.stormF = c.createBiquadFilter();
+    this.stormF.type = 'lowpass';
+    this.stormF.frequency.value = 90;
+    this.stormF.Q.value = 0.9;
+    this.stormG = this.gain(0);
+    src.connect(this.stormF).connect(this.stormG).connect(this.master);
   }
   /** Grinding metal for glancing hits. Pitch follows speed; the gain falls away by itself when contact ends. */
   scrape(speed: number, force: number, pan: number) {
@@ -227,6 +236,12 @@ export class AudioEngine {
     if (!this.ctx) return;
     this.simmerG.gain.setTargetAtTime(k * 0.34, this.now, 0.08);
     this.simmerF.frequency.setTargetAtTime(240 + k * 620, this.now, 0.1);
+  }
+  /** The storm behind the race, 0 to 1. */
+  storm(k: number) {
+    if (!this.ctx) return;
+    this.stormG.gain.setTargetAtTime(k * 0.8, this.now, 0.3);
+    this.stormF.frequency.setTargetAtTime(80 + k * k * 420, this.now, 0.3);
   }
   /** Where a sound sits for the listener: stereo position, loudness, and how much echo distance adds. */
   place(x: number, z: number) {

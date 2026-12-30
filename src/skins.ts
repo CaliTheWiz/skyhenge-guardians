@@ -1,8 +1,10 @@
 /* SKYHENGE GUARDIANS / skins.ts
    Which skins have been earned and which are worn, kept in the save in use. Every ship starts with its own craft; its relic
-   comes with beating a level in it. */
+   comes with beating a level in it, or with picking it up out in a world (`skinFrom` in progress.ts). */
 import { CHASSIS_IDS } from './config';
+import { skinFrom } from './progress';
 import { keyOf, load } from './saves';
+import type { SkinFrom } from './progress';
 import type { ChassisId, Skin } from './types';
 
 const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -44,12 +46,16 @@ export class SkinLocker {
   has(k: ChassisId) {
     return this.open || this.earned.has(k);
   }
+  /** Whether it was really won in this save, open or not. */
+  won(k: ChassisId) {
+    return this.earned.has(k);
+  }
   of(k: ChassisId): Skin {
     return this.worn.has(k) && this.has(k) ? 'relic' : 'craft';
   }
-  /** Records a skin as really earned, whether or not they are all open. Returns true the first time. */
-  earn(k: ChassisId) {
-    if (this.earned.has(k)) return false;
+  /** Records a skin as really earned, whether or not they are all open, if this is what wins it. Returns true the first time. */
+  earn(k: ChassisId, by: SkinFrom = 'level') {
+    if (skinFrom(k) !== by || this.earned.has(k)) return false;
     this.earned.add(k);
     this.save();
     return true;

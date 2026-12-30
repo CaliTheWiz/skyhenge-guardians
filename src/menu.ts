@@ -4,10 +4,10 @@
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS } from './config';
 import { glyphOf } from './glyphs';
 import { FIRST, aside, beginSave, dropSave, inUse, shipsIn, wonIn, levelOf, skinTask } from './progress';
-import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, saveCard, saveSlot, savedRun } from './saves';
+import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, resting, saveCard, saveSlot } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
-import type { ChassisId, RunSave, SaveSlot, Skin } from './types';
+import type { ChassisId, LandSave, RunSave, SaveSlot, Skin } from './types';
 import type { GameManager } from './main';
 
 export type Page = 'tap' | 'main' | 'hangar' | 'saves' | 'ask' | 'name' | 'style' | 'collection' | 'settings' | 'credits';
@@ -56,7 +56,8 @@ const ARROWS: Readonly<Record<string, Way>> = {
 /** Every ship but those won off the way that aren't in `own`. Such a ship is a secret: nothing on the menu shows it, names it or counts it. */
 const known = (own: readonly ChassisId[]) => CHASSIS_IDS.filter(k => !aside(k) || own.includes(k));
 /** Where a kept run is, in a few words. */
-export const placeOf = ({ at }: RunSave) =>
+export const placeOf = ({ at }: RunSave | LandSave) =>
+  at === 'crystals' ? 'At the void crystals' : at === 'chase' ? `After the ${BOSS.scorpion}` : at === 'den' ? `At the ${BOSS.scorpion}` :
   at === 'keeper' ? `At the ${BOSS.keeper}` : at === 'warden' ? `At the ${BOSS.warden}` : at === 'canyon' ? 'In the lava canyon' : 'On the sky islands';
 
 export class Menu {
@@ -81,7 +82,7 @@ export class Menu {
       if (this.page === 'tap' && !g.stand.wasDrag(e)) this.begin();
     });
     for (const b of all('#title .back')) g.listenTo(b, 'click', () => this.back());
-    on('goOn', () => (savedRun() ? g.pickUp() : g.goHome()));
+    on('goOn', () => (resting() ? g.pickUp() : g.goHome()));
     on('newGame', () => this.newGame());
     on('loadGame', () => ((this.replacing = false), this.open('saves')));
     on('style', () => this.open('style'));
@@ -191,7 +192,7 @@ export class Menu {
 
   /* ---------- the main menu ---------- */
   private drawMain() {
-    const run = savedRun(),
+    const run = resting(),
       { home } = this.game.progress;
     el('goOn').hidden = !run && !home;
     el('newGame').classList.toggle('main', !run && !home);
@@ -355,14 +356,15 @@ export class Menu {
       this.fresh = false;
       return g.start();
     }
-    if (savedRun()?.ship === k) g.pickUp();
+    const at = resting(this.slot, k);
+    if (at) g.pickUp(at);
     else if (g.progress.home) g.goHome();
     else g.start();
   }
   /** The smaller button. With a home, a run also starts at its portal, so starting over needs no button of its own. */
   private other() {
     const g = this.game;
-    if (g.progress.home && savedRun()?.ship === g.ship) g.goHome();
+    if (g.progress.home && resting(this.slot, g.ship)) g.goHome();
     else g.start();
   }
 
@@ -375,7 +377,8 @@ export class Menu {
       open = g.locker.has(k),
       browsing = this.page === 'collection',
       mine = this.owns(k),
-      run = this.fresh ? null : savedRun(this.slot),
+      here = this.fresh ? null : resting(this.slot, k),
+      run = here ?? (this.fresh ? null : resting(this.slot)),
       there = this.known;
     for (const b of all('.ships .ship, #skinList .skin')) b.hidden = !there.includes(b.dataset.k as ChassisId);
     for (const b of all('.ships .ship')) {
@@ -438,7 +441,7 @@ export class Menu {
       t.textContent = t.dataset.k === 'ships' ? some('Ships', CHASSIS_IDS.filter(c => this.owns(c))) : some('Skins', there.filter(c => g.locker.has(c)));
     el('toForge').hidden = this.fresh || !mine;
     // the one big button always says what it does
-    const goesOn = run?.ship === k,
+    const goesOn = !!here,
       home = !this.fresh && mine && g.progress.home;
     el('launch').textContent = goesOn ? 'Continue' : home ? 'Fly home' : run ? 'New run' : 'Start';
     el<HTMLButtonElement>('launch').disabled = !mine;
@@ -447,7 +450,7 @@ export class Menu {
     el('goSay').textContent = !mine
       ? `Locked. ${won}`
       : goesOn
-        ? `${placeOf(run!)}.`
+        ? `${placeOf(here)}.`
         : run
           ? `Your saved run is in the ${CHASSIS_CONFIGS[run.ship].name}.`
           : '';

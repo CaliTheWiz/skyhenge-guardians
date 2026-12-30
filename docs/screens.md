@@ -7,8 +7,9 @@
   colours only what is about that ship: its button, stats, skin and START on the menu, and the thumb controls, gauges and
   crosshair corners in flight. The score, goal, messages, pause and end screens stay neutral. If everything changed
   colour the game would look like six different games.
-- **The first six ships are the rainbow**: Arrow red, Hammer orange, Needle yellow, Spark green, Halo blue, Shadow violet. That holds for a ship's hull, `hue`, `glow`, `trail`,
-  `tint` and its row in `BOMBS`, so change them together. Ships after those, like the Shard, are free to look some other way. A skin keeps the paint of its creature.
+- **The first six ships are the rainbow**: Arrow red, Hammer orange, Needle yellow, Spark green, Halo blue, Shadow violet. That holds for a ship's `hue`, `glow`, `trail`,
+  `tint` and its row in `BOMBS`, so change them together. On the hull it is an accent: trim, lights and engines over stone, metal and gold. A hull painted all in its colour
+  loses its materials and looks like a tinted model. Red and orange light also dyes pale stone, so those two ships light themselves with a near white, `cast`. Ships after those, like the Shard, are free to look some other way. A skin keeps the paint of its creature.
 - **Pink means danger or a target, on every ship** (`--foe`): crystals left, the boss's bar, the crosshair when it is on
   something, a hull about to go. No ship may have a tint near it. The Arrow's red leans to orange for that, and shares no shape with a warning.
 - **A skin keeps its ship's tint**, because its shots keep the ship's colour too. What it leaves in the air is its own (see [Effects](effects.md#effects)).
