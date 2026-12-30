@@ -4534,7 +4534,7 @@ export class GameManager {
       }
       this.bay.fly(b, dt);
       // locked on to something close, it opens before it gets there, or all that was marked beside it would go free
-      if (b.kind === 'swarm' && (b.age > 0.16 || (b.home && b.t?.alive && b.t.pos.distanceTo(b.p) < 24))) {
+      if (b.kind === 'swarm' && (b.age > (this.ways.swoop.on ? 0.05 : 0.16) || (b.home && b.t?.alive && b.t.pos.distanceTo(b.p) < 24))) {
         this.scatterSwarm(b);
         continue;
       }
@@ -4558,7 +4558,7 @@ export class GameManager {
         b.v.set(0, 0, 0);
         if (b.kind === 'sun') this.audio.sunHum(x, z, b.well);
         else this.audio.well(x, z, b.well);
-      } else if (hit) this.explode(b);
+      } else if (hit && !(b.kind === 'swarm' && this.ways.swoop.open(b))) this.explode(b);
     }
   }
   /** The Needle's bomb: a line charge. Its head runs straight ahead through everything but rock and gates, laying a stitch
@@ -4631,6 +4631,7 @@ export class GameManager {
   }
   /** The Arrow's bomb opens into seekers, each after a different target where there are enough to go round. */
   scatterSwarm(b: Bomb) {
+    if (this.ways.swoop.open(b)) return;
     const dir = b.v.clone().normalize(),
       side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(),
       up = new THREE.Vector3().crossVectors(side, dir),
@@ -6079,7 +6080,7 @@ export class GameManager {
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
     this.bolts.draw(this.acc);
-    this.ways.quills.draw(this.acc);
+    this.ways.paint(this.acc);
     this.cuts.update(sdt);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {

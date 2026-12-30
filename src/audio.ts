@@ -1033,6 +1033,91 @@ export class AudioEngine {
     for (let i = 0; i < Math.min(16, count); i++) this.tone('triangle', 700 + i * 110, 1100 + i * 140, 0.05, 0.07, { at: i * 0.014, wet: 0.3 });
     this.hiss('bandpass', 1800, 5200, 0.2, 0.2, 1.5, 0.3);
   }
+  /** The Arrow's upgraded bomb opening. A flock: a rush of feathers, and for hawks a cry in it. A strike: a rope hauled tight, or eight notes that close into one. */
+  unleashed(way: 'flock' | 'strike', level: number, count: number) {
+    if (!this.ctx) return;
+    if (way === 'strike' && level > 1) {
+      for (let i = 0; i < 8; i++) this.tone('triangle', 330 + (i % 2 ? 1 : -1) * (8 - i) * 22, 660, 0.24, 0.06, { at: i * 0.012, wet: 0.35, pan: (i % 2 ? 1 : -1) * 0.5 });
+      return;
+    }
+    if (way === 'strike') {
+      this.tone('sawtooth', 90, 210, 0.4, 0.12, { attack: 0.03 });
+      this.hiss('bandpass', 700, 2600, 0.42, 0.3, 2.2, 0.25);
+      return;
+    }
+    for (let i = 0; i < Math.min(12, count); i++) this.hiss('bandpass', 1500 + i * 130, 3300 + i * 170, 0.05, 0.15, 2.5, 0.25, (i % 2 ? 1 : -1) * (0.15 + i * 0.05), i * 0.03);
+    this.tone('triangle', 520, 1040, 0.16, 0.09, { wet: 0.3 });
+    if (level === 3) this.screech(0.16, 0, 0.3);
+  }
+  /** A hawk's cry: high and hoarse, falling all the way. */
+  private screech(vol: number, pan: number, wet: number, low = 1, at = 0) {
+    this.tone('sawtooth', 2350 * low, 1250 * low, 0.55 / low ** 0.5, vol * 0.55, { at, attack: 0.03, wet, pan });
+    this.tone('square', 2390 * low, 1290 * low, 0.5 / low ** 0.5, vol * 0.22, { at, attack: 0.03, wet, pan });
+    this.hiss('bandpass', 3600 * low, 1900 * low, 0.6 / low ** 0.5, vol * 1.1, 3, wet, pan, at);
+  }
+  /** One leaves the ring round the ship and dives. */
+  stooped(x: number, z: number, hawk: boolean) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = rand(0.92, 1.08);
+    this.hiss('bandpass', (hawk ? 900 : 2000) * k, (hawk ? 2600 : 4600) * k, 0.2, 0.2 * vol, 2, wet, pan);
+    if (!hawk) this.tone('sine', 1568 * k, 2093 * k, 0.09, 0.05 * vol, { attack: 0.003, wet: wet + 0.2, pan });
+  }
+  /** A hawk strikes and is past: claws, and a short dry knock, lower as it has fewer goes left. */
+  raked(x: number, z: number, left: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = 0.8 + left * 0.12;
+    for (let i = 0; i < 2; i++) this.hiss('bandpass', 4600 * k, 1300, 0.07, 0.26 * vol, 1.6, wet, pan, i * 0.035);
+    this.tone('sine', 330 * k, 88, 0.1, 0.3 * vol, { attack: 0.001, pan });
+  }
+  /** One after another on the same spot, each a step higher and harder. */
+  hammered(x: number, z: number, i: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = Math.min(i, 12);
+    this.tone('square', 131 * 2 ** (k / 12), 60, 0.08, (0.07 + 0.008 * k) * vol, { attack: 0.001, pan });
+    this.tone('triangle', 262 * 2 ** (k / 12), 196 * 2 ** (k / 12), 0.1, (0.16 + 0.016 * k) * vol, { attack: 0.001, wet, pan });
+    this.hiss('bandpass', 1500 + k * 170, 600, 0.06, (0.2 + 0.02 * k) * vol, 1.2, wet, pan);
+  }
+  /** They are one, and it climbs: a note that goes on rising, or slow heavy wings. */
+  soared(hawk: boolean, long: number) {
+    if (!this.ctx) return;
+    this.tone('triangle', 660, 990, 0.3, 0.16, { attack: 0.004, wet: 0.5 });
+    if (!hawk) return this.tone('sine', 220, 740, long, 0.09, { attack: 0.2, wet: 0.5 });
+    for (let i = 0; i < 5; i++) this.hiss('lowpass', 420, 130, 0.22, 0.5, 0.8, 0.3, 0, 0.1 + i * 0.4);
+  }
+  /** And down it comes. */
+  fell(x: number, z: number, hawk: boolean, k: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', 700, 5200, 0.3 + 0.1 * k, (0.3 + 0.2 * k) * vol, 1.6, wet, pan);
+    if (hawk) this.screech(0.42 * vol, pan, wet + 0.35, 0.62);
+    else this.tone('sine', 1760, 440, 0.32 + 0.1 * k, 0.14 * vol, { wet: wet + 0.2, pan });
+  }
+  /** Through one of the rings: a bell for each, lower as it nears the ground. */
+  ringed(x: number, z: number, i: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      f = 523 * 2 ** ([0, 4, 7, 12, 16, 19, 24, 28, 31][Math.min(8, i)] / 12);
+    this.tone('triangle', f, f * 0.995, 0.5, 0.12 * vol, { attack: 0.001, wet: wet + 0.4, pan });
+    this.tone('sine', f * 2.76, f * 2.74, 0.2, 0.05 * vol, { attack: 0.001, wet: wet + 0.3, pan });
+  }
+  /** It strikes: the spear a deep blow with metal ringing on after it, the great hawk a blow and then the clap of its wings. */
+  landed(x: number, z: number, hawk: boolean, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      v = this.bigger(n);
+    v.tone('sine', 128, 26, 0.9, 0.95 * vol, { attack: 0.002, pan: pan * 0.3 });
+    v.hiss('lowpass', 2400, 110, 0.6, 0.6 * vol, 0.8, wet, pan);
+    if (!hawk) {
+      for (const f of [392, 587, 1109]) v.tone('triangle', f, f * 0.99, 0.9, 0.09 * vol, { attack: 0.001, wet: wet + 0.4, pan });
+      return;
+    }
+    v.hiss('lowpass', 900, 70, 0.7, 0.95 * vol, 0.7, wet + 0.2, pan, 0.1);
+    v.tone('sine', 84, 34, 0.5, 0.6 * vol, { at: 0.1, attack: 0.01, pan: pan * 0.3 });
+    for (const at of [0.5, 0.95]) v.hiss('lowpass', 520, 120, 0.26, 0.45 * vol, 0.8, wet + 0.2, pan, at);
+  }
   /** One seeker going off: a short flat pop. */
   seeker(x: number, z: number) {
     if (!this.ctx) return;

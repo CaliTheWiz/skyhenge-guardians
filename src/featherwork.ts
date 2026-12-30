@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / featherwork.ts
-   What the Arrow's upgraded gun is made of. When and where any of it is seen is quills.ts.
-     forged    the five things it shoots, cast here and drawn with one material: barbed vanes, hammered gold, horn, split stone, white heat
+   What the Arrow's upgraded gun and bomb are made of. When and where any of it is seen is quills.ts and swoop.ts.
+     forged    everything that is solid, cast here and drawn with one material: barbed vanes, hammered gold, horn, split stone, white heat. The
+               hawk is one of them, with joints that the shader bends
      Streams   wide bands behind them: a feather drawn in the air in fire, the slash of a blade, air pressed hard, a hoop of flame
      Bells     what opens round a point: the cone a fast bolt pushes ahead of it, the ring it punches, the petals where one strikes
      gashes    the three strokes of the rake: air split down to a furnace, with a burnt crust round it that goes on cracking
@@ -10,7 +11,7 @@ import { TAU, clamp, lerp } from './config';
 import { FUME, FUMES, brew } from './fumes';
 import { TIME } from './textures';
 
-export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw';
+export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw' | 'fin' | 'dart' | 'ring' | 'hawk';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const LAID = {
@@ -38,7 +39,14 @@ const HOT = 0,
   STONE = 4,
   GOLD = 5,
   HORN = 6,
-  GILT = 7; // a vane of gold
+  GILT = 7, // a vane of gold
+  DOWNY = 8; // small feathers that lie over each other like tiles
+/** Which joint of the hawk a piece hangs from. */
+const BODY = 0,
+  ARM = 1,
+  HAND = 2,
+  TAIL = 3,
+  FOOT = 4;
 
 /** Collects sheets. `u` runs along each from 0 to 1 and `v` across it from -1 to 1. */
 class Cast {
@@ -46,6 +54,14 @@ class Cast {
   private readonly nor: number[] = [];
   private readonly skin: number[] = [];
   private readonly idx: number[] = [];
+  private readonly joints: number[] = [];
+  private readonly roots: number[] = [];
+  private joint: readonly number[] = [BODY, 1, 0, 0, 0, 0];
+  /** What comes next hangs from this joint, on this side, and turns by `own` about its own root as the bird folds or opens. */
+  hang(on: number, side = 1, own = 0, root = V()) {
+    this.joint = [on, side, own, root.x, root.y, root.z];
+    return this;
+  }
   sheet(of: number, nu: number, nv: number, at: (u: number, v: number) => THREE.Vector3) {
     const from = this.pos.length / 3,
       e = 0.004;
@@ -62,6 +78,8 @@ class Cast {
         this.pos.push(p.x, p.y, p.z);
         this.nor.push(n.x, n.y, n.z);
         this.skin.push(of, u, v);
+        this.joints.push(this.joint[0], this.joint[1], this.joint[2]);
+        this.roots.push(this.joint[3], this.joint[4], this.joint[5]);
         if (i < nu && k < nv) {
           const a = from + i * (nv + 1) + k,
             b = a + nv + 1;
@@ -78,11 +96,15 @@ class Cast {
       return at(u).add(V(Math.cos(a) * w, Math.sin(a) * w * flat, 0));
     });
   }
-  done() {
+  done(jointed = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('aSkin', new THREE.Float32BufferAttribute(this.skin, 3));
+    if (jointed) {
+      g.setAttribute('aJoint', new THREE.Float32BufferAttribute(this.joints, 3));
+      g.setAttribute('aRoot', new THREE.Float32BufferAttribute(this.roots, 3));
+    }
     g.setIndex(this.idx);
     return g;
   }
@@ -95,6 +117,65 @@ const vane = (c: Cast, len: number, wide: number, z0: number, m?: THREE.Matrix4,
       p = V(v * w + Math.sin(u * Math.PI) * 0.16 * wide, 0.05 - 0.34 * a * a * w + Math.sin(u * 3) * 0.06, z0 - u * len - a * w * 0.95 * (1 - u * u));
     return m ? p.applyMatrix4(m) : p;
   });
+
+/** The hawk's shoulder and wrist on its right side. The shader bends it at the same two places. */
+const SHOULDER = V(0.3, 0.14, 0.6),
+  WRIST = V(1.45, 0.18, 0.95);
+/** A hawk with its wings open, seen best from above and behind. Every feather turns about its own root, so that a wing can shut like a fan. */
+function hawk() {
+  const c = new Cast(),
+    lay = (root: THREE.Vector3, s: number, out: number, lift = 0) => new THREE.Matrix4().makeTranslation(root).multiply(new THREE.Matrix4().makeRotationY(-s * out)).multiply(new THREE.Matrix4().makeRotationX(-lift)).multiply(new THREE.Matrix4().makeScale(s, 1, 1));
+  c.rod(DOWNY, 14, 12, u => V(0, 0.04 + 0.1 * Math.sin(u * 3), 1.3 - u * 2.9), u => 0.47 * Math.sin(Math.PI * clamp(0.13 + u * 0.8, 0, 1)) ** 0.8, 0.85);
+  // a mantle of red feathers down its back, four rows of them lying one over the other
+  for (let r = 3; r >= 0; r--)
+    for (const s of [-2, -1, 0, 1, 2]) if (r < 3 || Math.abs(s) < 2) vane(c, 1.15, 0.24, 0, lay(V(s * 0.15 * (1 - r * 0.1), 0.52 - Math.abs(s) * 0.07 - r * 0.05, 0.85 - r * 0.55), 1, -s * 0.09, 0.02), (r + s) % 2 ? VANE : GILT);
+  // the head: pale, with a hooked beak, burning eyes, and a crest laid back
+  c.rod(IVORY, 8, 9, u => V(0, 0.2 - 0.05 * u, 1.95 - u * 0.85), u => 0.29 * Math.sin(Math.PI * (0.16 + u * 0.7)) ** 0.7);
+  c.rod(GOLD, 7, 7, u => V(0, 0.2 - 0.34 * u * u, 1.8 + 0.42 * Math.sin(u * 1.9)), u => 0.15 * (1 - u) ** 0.7 + 0.004);
+  for (const s of [-1, 1]) c.rod(HOT, 4, 5, u => V(s * 0.23, 0.28, 1.72 - u * 0.14), u => 0.06 * Math.sin(Math.PI * u) + 0.002);
+  for (const s of [-1, 0, 1]) vane(c, 0.95 - Math.abs(s) * 0.2, 0.16, 0, lay(V(s * 0.12, 0.42, 1.5), 1, -s * 0.22, 0.16), s ? VANE : GILT);
+  // seven tail feathers, shut one over the other until the fan opens
+  for (let i = -3; i <= 3; i++) {
+    const root = V(i * 0.03, 0.02 - Math.abs(i) * 0.02, -1.25);
+    c.hang(TAIL, 1, -i * 0.2, root);
+    vane(c, 2.15 - Math.abs(i) * 0.1, 0.36, 0, lay(root, i < 0 ? -1 : 1, 0));
+  }
+  for (const s of [-1, 1]) {
+    const at = (x: number, y: number, z: number) => V(s * x, y, z);
+    // the arm: a gold edge, six long feathers behind it and gold ones over their roots
+    c.hang(ARM, s);
+    c.rod(GOLD, 7, 6, u => at(lerp(SHOULDER.x, WRIST.x, u), lerp(SHOULDER.y, WRIST.y, u) + 0.04, lerp(SHOULDER.z, WRIST.z, u) + 0.08 * Math.sin(u * Math.PI)), u => 0.13 - 0.05 * u);
+    for (let i = 0; i < 6; i++) {
+      const k = i / 5,
+        root = at(lerp(0.32, 1.4, k), 0.12 + k * 0.03 - i * 0.008, lerp(0.5, 0.85, k)),
+        out = 0.02 + k * 0.16;
+      c.hang(ARM, s, 0.62 + out, root);
+      vane(c, 1.75 + 0.12 * Math.sin(k * 3), 0.3, 0, lay(root, s, out));
+      root.y += 0.08;
+      if (i < 5) c.hang(ARM, s, 0.62 + out, root), vane(c, 0.85, 0.25, 0, lay(root, s, out), GILT);
+    }
+    // the hand: seven fingers, the outer ones drawn out to points
+    c.hang(HAND, s);
+    c.rod(GOLD, 6, 6, u => at(lerp(WRIST.x, 2.15, u), WRIST.y + 0.03, WRIST.z - 0.3 * u * u), u => 0.1 * (1 - u) + 0.01);
+    for (let i = 0; i < 7; i++) {
+      const k = i / 6,
+        root = at(lerp(1.42, 1.85, k), 0.15 + k * 0.02, lerp(0.82, 0.86, k)),
+        out = lerp(0.26, 1.34, k ** 0.9);
+      c.hang(HAND, s, out + 0.6 - k * 0.12, root);
+      vane(c, [1.8, 2, 2.2, 2.4, 2.5, 2.4, 2.1][i], 0.25 - k * 0.05, 0, lay(root, s, out));
+      root.y += 0.07;
+      if (i < 6) c.hang(HAND, s, out + 0.6 - k * 0.12, root), vane(c, 0.95, 0.19, 0, lay(root, s, out), GILT);
+    }
+    // a foot of gold, hanging down, with four hooked claws
+    c.hang(FOOT, s, 0, at(0.24, -0.22, -0.1));
+    c.rod(GOLD, 4, 6, u => at(0.24, -0.2 - u * 0.75, -0.1), u => 0.12 - 0.03 * u);
+    for (let i = 0; i < 4; i++) {
+      const a = i < 3 ? (i - 1) * 0.6 : Math.PI;
+      c.rod(HORN, 7, 5, u => at(0.24 + Math.sin(a) * 0.42 * Math.sin(u * 2.2), -0.92 - 0.45 * u * u, -0.1 + Math.cos(a) * 0.42 * Math.sin(u * 2.2)), u => 0.085 * (1 - u) ** 0.7 + 0.004);
+    }
+  }
+  return c.done(true);
+}
 
 /** All of them fly along +z. */
 export const SHAPES: Readonly<Record<Shape, () => THREE.BufferGeometry>> = {
@@ -145,10 +226,78 @@ export const SHAPES: Readonly<Record<Shape, () => THREE.BufferGeometry>> = {
     c.rod(GOLD, 5, 7, u => at(u * 0.3 - 0.06), u => r(clamp(u * 0.3, 0, 1)) * (1.24 + 0.16 * Math.sin(u * 19)), 1.15);
     return c.done();
   },
+  // a seeker of split stone with a fire in its tail and four red feathers swept back
+  fin: () => {
+    const c = new Cast();
+    c.rod(STONE, 8, 6, u => V(0, 0, 1.7 - u * 2.6), u => 0.27 * Math.min(1, (u / 0.45) ** 0.7) * (1 - 0.35 * u) + 0.003);
+    c.rod(HOT, 5, 6, u => V(0, 0, -0.75 - u * 1.2), u => 0.21 * (1 - u) ** 0.8 + 0.003);
+    for (let i = 0; i < 4; i++) vane(c, 1.75, 0.34, 0.15, new THREE.Matrix4().makeRotationZ((i / 4) * TAU + 0.785).multiply(new THREE.Matrix4().makeRotationX(0.5)));
+    return c.done();
+  },
+  // a swallow of beaten gold: two long crescent wings with a fire along their front edge, and a forked tail
+  dart: () => {
+    const c = new Cast();
+    c.rod(GOLD, 9, 7, u => V(0, 0, 1.35 - u * 2.3), u => 0.25 * Math.sin(Math.PI * (0.06 + u * 0.9)) ** 0.7, 0.9);
+    for (const s of [-1, 1]) {
+      const front = (u: number) => V(s * (0.08 + 1.95 * Math.sin(u * 1.35)), 0.04 + 0.34 * Math.sin(u * 2.2), 0.75 + 0.35 * Math.sin(u * 2.4) - 1.9 * u * u);
+      c.sheet(GOLD, 14, 4, (u, v) => {
+        const k = (v + 1) / 2,
+          notch = 1 - 0.16 * Math.abs(Math.sin(u * 15)) * k;
+        return front(u).add(V(-s * k * 0.12 * u, -0.05 * k, -k * notch * 0.78 * (1 - u) ** 0.62 - 0.004));
+      });
+      c.rod(HOT, 9, 5, u => front(0.05 + u * 0.93), u => 0.05 * (1 - u * 0.8));
+      c.sheet(GOLD, 6, 2, (u, v) => V(s * (0.05 + 0.42 * u * u + 0.1 * (v + 1) * (1 - u)), 0.03, -0.75 - 1.25 * u));
+    }
+    return c.done();
+  },
+  // a hoop of gold with twelve rays, one unit out from its middle
+  ring: () => {
+    const c = new Cast();
+    c.sheet(GOLD, 48, 6, (u, v) => {
+      const a = u * TAU,
+        t = v * Math.PI,
+        R = 1 + Math.cos(t) * 0.12;
+      return V(Math.cos(a) * R, Math.sin(a) * R, Math.sin(t) * 0.09);
+    });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU,
+        long = i % 3 ? 0.2 : 0.42;
+      c.sheet(i % 3 ? GOLD : HOT, 4, 4, (u, v) => {
+        const t = v * Math.PI,
+          w = 0.07 * (1 - u) + 0.002,
+          R = 1.05 + u * long;
+        return V(Math.cos(a) * R - Math.sin(a) * Math.cos(t) * w, Math.sin(a) * R + Math.cos(a) * Math.cos(t) * w, Math.sin(t) * w);
+      });
+    }
+    return c.done();
+  },
+  hawk,
 };
 
+const v3 = (p: THREE.Vector3) => `vec3(s*${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)})`;
+/** How a hawk is bent: each feather about its own root, then the hand at the wrist, then the arm at the shoulder. */
+const BEND = /* glsl */ `
+  attribute vec3 aJoint,aRoot;
+  attribute vec4 aPose; // arms up or down, hands, how far it is folded, how far its feet are out
+  mat3 rx(float a){ float c=cos(a),s=sin(a); return mat3(1.,0.,0.,0.,c,s,0.,-s,c); }
+  mat3 ry(float a){ float c=cos(a),s=sin(a); return mat3(c,0.,-s,0.,1.,0.,s,0.,c); }
+  mat3 rz(float a){ float c=cos(a),s=sin(a); return mat3(c,s,0.,-s,c,0.,0.,0.,1.); }
+  void bend(inout vec3 p,inout vec3 n){
+    float of=floor(aJoint.x+.5), s=aJoint.y;
+    mat3 m;
+    if(of<.5) return;
+    if(of<2.5){
+      m=ry(s*aPose.z*aJoint.z); p=aRoot+m*(p-aRoot); n=m*n;
+      if(of>1.5){ m=rz(s*aPose.y); vec3 w=${v3(WRIST)}; p=w+m*(p-w); n=m*n; }
+      m=rz(s*aPose.x)*ry(-s*aPose.z*.62); vec3 w=${v3(SHOULDER)}; p=w+m*(p-w); n=m*n;
+    } else if(of<3.5){
+      m=ry(aJoint.z*(1.-aPose.z*.8)); p=aRoot+m*(p-aRoot); n=m*n;
+    } else {
+      m=rx((1.-aPose.w)*1.5-aPose.w*.35); p=aRoot+m*(p-aRoot)*(.7+aPose.w*.7); n=m*n;
+    }
+  }`;
 /** One material for all of them. The colour of each one is no colour: how hot it is, how far it has burnt away, and a number of its own. */
-export const forged = () => {
+export const forged = (hawk = false) => {
   brew();
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -157,12 +306,15 @@ export const forged = () => {
       attribute vec3 aSkin;
       varying vec3 vN,vE,vP;
       varying vec3 vS,vK;
+      ${hawk ? BEND : ''}
       void main(){
+        vec3 at=position, up=normal;
+        ${hawk ? 'bend(at,up);' : ''}
         vS=aSkin;
         vK=instanceColor;
         vP=position;
-        vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);
-        vN=mat3(modelMatrix)*mat3(instanceMatrix)*normal;
+        vec4 w=modelMatrix*instanceMatrix*vec4(at,1.);
+        vN=mat3(modelMatrix)*mat3(instanceMatrix)*up;
         vE=cameraPosition-w.xyz;
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
@@ -218,7 +370,7 @@ export const forged = () => {
           float run=fract(uTime*.9+vK.z)*1.5-.2;                // light that runs down it to the tip
           ember=heat(clamp(f*.7+.1+hot*.3,0.,1.))*lit+vec3(1.6,.42,.1)*(.4+.6*barb)*(smoothstep(.12,0.,abs(u-run+a*.1))*.5+hot*hot*.22*(1.-a));
           gleam=.34;
-          if(gilt){ c=mix(vec3(.26,.08,.02),vec3(1.,.5,.1),barb*(1.-a*.55))*mix(1.,.45,bar); ember*=.55; gleam=1.1; }
+          if(gilt){ c=mix(vec3(.34,.1,.02),vec3(1.2,.6,.12),barb*(1.-a*.55))*mix(1.,.45,bar); ember*=.55; gleam=1.1; }
         } else if(of<3.5){               // the shaft
           c=mix(vec3(1.,.84,.6),vec3(.75,.42,.2),u);
           ember=vec3(1.6,.75,.25)*hot*.4;
@@ -233,6 +385,16 @@ export const forged = () => {
           N=normalize(N+(ham-.5)*.9);
           ember=vec3(1.5,.5,.08)*smoothstep(.34,.2,ham)*(.3+.7*hot);
           gleam=1.2;
+        } else if(of>7.5){               // down: rows of small feathers, each with a gold rim, and the fire under them showing between
+          vec2 g=vec2(v*5.5,u*9.); g.x+=.5*mod(floor(g.y),2.);
+          vec2 f=fract(g)-vec2(.5,0.);
+          float d=length(vec2(f.x,max(0.,f.y-.35)*.8)), in_=smoothstep(.52,.44,d), rim_=smoothstep(.3,.42,d)*in_;
+          c=mix(vec3(.5,.02,.035),vec3(1.2,.12,.07),smoothstep(.05,.7,f.y))*(.7+.4*fume(g*2.+own));
+          c=mix(c,vec3(1.1,.5,.16),rim_*.55)*mix(.45,1.,in_);
+          c=mix(c,vec3(1.1,.86,.56),smoothstep(.2,.0,u)*.8);
+          N=normalize(N+vec3(f.x,0.,f.y-.4)*.5);
+          ember=heat(.3+.5*hot+.3*fume(vec2(v*3.,u*5.-uTime*2.)))*(1.-in_)*(.3+hot);
+          gleam=.6;
         } else {                         // horn: rings of growth, dark at the root, glowing through toward the point
           float ring=sin(u*70.+fume(vec2(u*6.,v*2.))*7.)*.5+.5, vein=thread(vec2(u*5.+own,v*1.4));
           c=mix(vec3(.25,.05,.03),vec3(1.05,.86,.6),smoothstep(0.,.5,u+(fume(vec2(v*2.,u*4.))-.5)*.3))*(.66+.34*ring);
@@ -255,7 +417,8 @@ export const PLUME = 0,
   SLASH = 1,
   WIND = 2,
   HOOP = 3,
-  WAKE = 4;
+  WAKE = 4,
+  BRAID = 5;
 const MOST = 1500;
 /** Wide bands that always turn to face you, rebuilt every frame: `start`, `to` for each point, `end`. */
 export class Streams {
@@ -343,6 +506,20 @@ export class Streams {
               float body=smoothstep(0.,.22,out_), core=smoothstep(.13,.02,abs(e+.12+(n-.5)*.1));
               c=mix(heat(clamp(body*(.72-abs(e)*.55)+hot*.35-m*.2,0.,1.)),vec3(2.2,1.6,.8),core);
               al=max(body*.72,core)*on;
+            } else if(of>4.5){
+              // a rope of three cords of fire, each going over one and under the next
+              float t=a*own, high=-9., lit=0., cord=0., rim=0.;
+              for(int i=0;i<3;i++){
+                float p=t+float(i)*2.0944, d=(vL.x-sin(p)*.56)/.36, up=sin(p*2.)*.5;
+                if(abs(d)<1.&&up>high){ high=up; lit=sqrt(1.-d*d); rim=smoothstep(.74,1.,abs(d)); cord=d+float(i)*3.; }
+              }
+              float n=fume(vec2(cord*1.6+a*.9,a*.7-uTime*4.)), body=step(-8.,high);
+              float fray=smoothstep(.0,.35,on*1.5-n*(1.-on)*1.6-.05);
+              c=heat(clamp(lit*.58+high*.36+(n-.5)*.85+hot*.14-(1.-on)*.4,0.,.9))*(1.-rim*.88);
+              // and round it what it throws off
+              float glow=smoothstep(1.,.35,x)*(1.-body)*n*.8;
+              c=mix(heat(.32)*1.2,c,body);
+              al=max(body*.96*fray,glow*on);
             } else {
               // what a spear leaves: the air shut behind it in a row of long diamonds, held between two gold threads that cross
               float n=fume(vec2(a*.9+own,vL.x*1.8-uTime*2.)), g=a*.55, w=abs(sin(g))*(.62+.2*(1.-on));

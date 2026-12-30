@@ -17,7 +17,9 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, hash2, rand } from './config';
 import { Torrent } from './torrent';
+import { Kindling } from './kindling';
 import { Quills } from './quills';
+import { Swoop } from './swoop';
 import { Shades } from './shades';
 import { Chain } from './chain';
 import { BLOW, Tail, VENOM } from './tail';
@@ -198,6 +200,8 @@ export class Ways {
   readonly chain: Chain;
   readonly shades: Shades;
   readonly quills: Quills;
+  readonly swoop: Swoop;
+  private readonly kindling: Kindling;
 
   constructor(
     scene: THREE.Scene,
@@ -206,7 +210,9 @@ export class Ways {
     this.jet = new Torrent(scene, [10, 26], 240);
     this.tail = new Tail(scene);
     this.chain = new Chain(game, id => this.has(id));
-    this.quills = new Quills(scene, game);
+    this.kindling = new Kindling(scene, game);
+    this.quills = new Quills(scene, game, this.kindling);
+    this.swoop = new Swoop(game, this.kindling);
     this.shades = new Shades(scene, game, id => this.has(id));
     const batch = new PropBatch(scene, ARROW(), new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide }), 2, { tint: true });
     this.greats = [0, 1].map(() => {
@@ -230,6 +236,8 @@ export class Ways {
     this.chain.reset();
     this.shades.reset();
     this.quills.clear();
+    this.swoop.clear();
+    this.kindling.clear();
     this.jet.clear();
     this.slowT = -9;
     this.slowed = this.mach = this.loadT = this.loadK = 0;
@@ -802,6 +810,14 @@ export class Ways {
   /** In the game's own fixed steps. */
   step(dt: number) {
     for (const a of this.greats) if (a.life > 0) this.soar(a, dt);
+    this.swoop.step(dt);
+  }
+  /** What the Arrow's upgraded gun and bomb look like now. `ahead` is the unspent part of a step. */
+  paint(ahead: number) {
+    this.kindling.draw(() => {
+      this.quills.draw(ahead);
+      this.swoop.draw(ahead);
+    });
   }
   update(dt: number, playing: boolean) {
     const g = this.game;
@@ -809,6 +825,8 @@ export class Ways {
     this.chain.update(dt, playing);
     this.shades.update(dt, playing);
     this.quills.update(dt, playing);
+    this.swoop.update(dt);
+    this.kindling.update(dt);
     for (const q of this.rings) {
       q.age += dt;
       q.p.addScaledVector(q.v, dt);
@@ -884,6 +902,7 @@ export class Ways {
   trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
     this.shades.trails(r);
     this.quills.trails(r);
+    this.swoop.trails(r);
     for (const a of this.greats) {
       if (a.n < 2) continue;
       for (const s of [0, Math.PI]) {

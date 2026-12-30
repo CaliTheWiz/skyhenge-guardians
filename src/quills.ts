@@ -10,9 +10,10 @@
    How they get there and what follows them is here. What they are made of is featherwork.ts. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, rand, smooth } from './config';
-import { Blaze } from './dragonfire';
-import { Bells, CONE, HOOP, PETALS, PLUME, PUNCH, SHAPES, SLASH, STROKES, Streams, WAKE, WIND, forged, gashMaterial, gashes, stroke } from './featherwork';
+import { CONE, HOOP, PETALS, PLUME, PUNCH, SLASH, STROKES, WAKE, WIND, gashMaterial, gashes, stroke } from './featherwork';
+import { EMBER, GOLD, PALE, ball } from './kindling';
 import type { Shape } from './featherwork';
+import type { Kindling, Line } from './kindling';
 import type { GameManager } from './main';
 import type { Bolt, RGB, Target } from './types';
 
@@ -85,31 +86,6 @@ export interface Quill {
   readonly head: THREE.Vector3;
   own: number;
 }
-/** Something that opens round a point, once. */
-interface Burst {
-  of: number;
-  readonly p: THREE.Vector3;
-  /** The way it faces. */
-  readonly d: THREE.Vector3;
-  readonly v: THREE.Vector3;
-  /** How wide it gets, and how deep for its width. */
-  size: number;
-  deep: number;
-  age: number;
-  life: number;
-  own: number;
-}
-/** A small feather knocked loose, that burns away as it comes down. */
-interface Down {
-  readonly p: THREE.Vector3;
-  readonly v: THREE.Vector3;
-  readonly turn: THREE.Quaternion;
-  readonly axis: THREE.Vector3;
-  size: number;
-  age: number;
-  life: number;
-  own: number;
-}
 interface Rake {
   readonly p: THREE.Vector3;
   readonly v: THREE.Vector3;
@@ -127,7 +103,7 @@ interface Rake {
 }
 /** The light at the muzzle. */
 export const FLARE: RGB = [3.2, 1, 0.3];
-export type Line = { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void };
+
 
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3(),
@@ -143,25 +119,11 @@ const _a = new THREE.Vector3(),
   Z = new THREE.Vector3(0, 0, 1);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-const GOLD: RGB = [2.9, 1.75, 0.42],
-  PALE: RGB = [2.9, 2.5, 1.7],
-  EMBER: RGB = [3.4, 1.1, 0.28];
-const DOWNS = 48;
-/** A direction picked evenly from all of them. */
-const ball = (out: THREE.Vector3) => out.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
-
 export class Quills {
   /** What the gun is. Null is the plain one. */
   arm: Arm | null = null;
   private readonly all: Quill[] = [];
   private at = 0;
-  private readonly ms = new Map<Shape, THREE.InstancedMesh>();
-  private readonly bursts: Burst[] = [];
-  private readonly downs: Down[] = [];
-  /** Its fire, the bands behind it and what opens round a point. None of it is made until a ship has the gun. */
-  private blaze: Blaze | null = null;
-  private streams!: Streams;
-  private bells!: Bells;
   private readonly rakes: Rake[] = [];
   private raked = 0;
   /** What has to break in two goes gets the other half of a volley a moment later. */
@@ -172,24 +134,17 @@ export class Quills {
   constructor(
     private readonly scene: THREE.Scene,
     private readonly game: GameManager,
+    private readonly kin: Kindling,
   ) {}
   /** Makes what a gun of this kind is drawn with, the first time a ship has it. */
   fit(arm: Arm | null) {
     this.arm = arm;
     if (!arm) return;
-    if (!this.blaze) {
-      for (let i = 0; i < 110; i++)
-        this.all.push({ shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false, head: V(0, 0, 0), own: (i * 0.618) % 1 });
-      this.blaze = new Blaze(this.scene, 120, [7, 22]);
-      this.streams = new Streams();
-      this.bells = new Bells();
-      for (const { mesh } of [this.streams, this.bells]) {
-        this.scene.add(mesh);
-        this.game.ahead(mesh);
-      }
-    }
-    this.mesh(this.shape(arm));
-    this.mesh(arm.way === 'plume' ? 'quill' : 'bolt');
+    this.kin.light();
+    while (this.all.length < 110)
+      this.all.push({ shape: 'bolt', mode: 'plain', t: 0, T: 1, from: V(0, 0, 0), out: V(0, 0, 0), side: V(0, 0, 0), to: V(0, 0, 0), swing: 0, t0: null, slot: -1, turned: false, home: false, left: 0, last: null, spin: 0, k: 0, gone: 0, trail: new Float32Array(PATH * 3), n: 0, fade: 0, live: false, head: V(0, 0, 0), own: (this.all.length * 0.618) % 1 });
+    this.kin.mesh(this.shape(arm));
+    this.kin.mesh(arm.way === 'plume' ? 'quill' : 'bolt');
     if (arm.way === 'claw' && arm.level === 3 && !this.rakes.length) {
       const g = gashes();
       for (let i = 0; i < 2; i++) {
@@ -206,22 +161,6 @@ export class Quills {
   private shape({ way, level }: Arm): Shape {
     return way === 'plume' ? (['bolt', 'blade', 'quill'] as const)[level - 1] : (['bolt', 'spear', 'claw'] as const)[level - 1];
   }
-  private skin: THREE.ShaderMaterial | null = null;
-  private mesh(s: Shape) {
-    let m = this.ms.get(s);
-    if (m) return m;
-    m = new THREE.InstancedMesh(SHAPES[s](), (this.skin ??= forged()), 120);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(360).fill(1), 3);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.instanceMatrix.array.fill(0);
-    m.frustumCulled = false;
-    m.count = 0;
-    m.visible = false;
-    this.scene.add(m);
-    this.game.ahead(m);
-    this.ms.set(s, m);
-    return m;
-  }
   /** The gun this ship fires now, or null for the plain one. The tutorial is flown plain. */
   get on(): Arm | null {
     const g = this.game;
@@ -233,8 +172,7 @@ export class Quills {
       q.n = q.fade = 0;
       q.mode = 'plain';
     }
-    this.bursts.length = this.downs.length = this.after.length = 0;
-    this.blaze?.clear();
+    this.after.length = 0;
     for (const r of this.rakes) {
       r.age = 9;
       r.mesh.visible = false;
@@ -262,7 +200,7 @@ export class Quills {
       const pace = b.v.length();
       b.v.copy(g.aimFrom(b.p, _d)).multiplyScalar(pace);
       if (arm.level > 1 && s.speed > QUILL.brisk) q.left = QUILL.through;
-      this.burn(b.p, _d, 2, 14 + 20 * q.k, 0.5, 0.18, s.vel);
+      this.kin.burn(b.p, _d, 2, 14 + 20 * q.k, 0.5, 0.18, s.vel);
       g.audio.spear(q.k, arm.level);
       return;
     }
@@ -272,7 +210,7 @@ export class Quills {
     if (!b.t) q.to.copy(b.p).addScaledVector(d, D);
     this.send(b, q, d, D, this.flip, b.t ? 1 : 0.5);
     if (arm.level === 3 && b.t) this.place(q, b.t);
-    this.burn(b.p, d, 2, 16, 0.45, 0.2, s.vel);
+    this.kin.burn(b.p, d, 2, 16, 0.45, 0.2, s.vel);
     g.audio.quill(arm.level, this.flip);
   }
   /** Sets it off along a bow: out to one side, and in again from there. */
@@ -375,7 +313,7 @@ export class Quills {
         q.gone += b.v.length() * dt;
         if (q.gone > QUILL.every) {
           q.gone -= QUILL.every;
-          this.open(PUNCH, b.p, b.v, 2.4, 0.4, 0.12, g.skiff.vel);
+          this.kin.open(PUNCH, b.p, b.v, 2.4, 0.4, 0.12, g.skiff.vel);
         }
       }
       return true;
@@ -406,7 +344,7 @@ export class Quills {
       b.life = 1;
       q.mode = 'hang';
       q.t = 0;
-      this.burn(b.p, _s, 1, 4, 1.1, 0.3);
+      this.kin.burn(b.p, _s, 1, 4, 1.1, 0.3);
       g.audio.perched(this.round(c).filter(o => o.mode === 'hang').length);
       return false;
     }
@@ -432,8 +370,8 @@ export class Quills {
     q.T += 0.14; // it has to come round first
     b.life = q.T + 0.1;
     if (near && this.arm?.way === 'plume' && this.arm.level === 3 && g.inp.fire) this.place(q, near);
-    this.open(PUNCH, b.p, d, 1.7, 0.26, 0.2);
-    this.grit(b.p, d, 9, 26, 0.7);
+    this.kin.open(PUNCH, b.p, d, 1.7, 0.26, 0.2);
+    this.kin.grit(b.p, d, 9, 26, 0.7);
     g.audio.veered(b.p.x, b.p.z);
     return true;
   }
@@ -458,10 +396,10 @@ export class Quills {
       b.life = 0.34;
       // out on the far side of it: the ring it punches, a tongue of fire through the hole, and splinters of the hull
       _p.set(x, y, z);
-      this.open(PUNCH, _p, d, 3.7, 0.34, 0.3, _c.copy(g.skiff.vel).multiplyScalar(0.5));
-      this.burn(_p, d, 5, 46, 1.5, 0.42);
-      this.grit(_p, d, 12, 60, 0.35);
-      this.chips(_p, d, 5, 30);
+      this.kin.open(PUNCH, _p, d, 3.7, 0.34, 0.3, _c.copy(g.skiff.vel).multiplyScalar(0.5));
+      this.kin.burn(_p, d, 5, 46, 1.5, 0.42);
+      this.kin.grit(_p, d, 12, 60, 0.35);
+      this.kin.chips(_p, d, 5, 30);
       g.bay.salvo.split(_p, d, 9, 0.24, 5);
       g.audio.pierced(x, z, 3 + q.left);
       return;
@@ -471,58 +409,21 @@ export class Quills {
     _p.set(x, y, z);
     if (q.shape === 'blade') {
       // it bites: a gold ring at the slant it came in, and filings thrown off along the cut
-      this.open(PUNCH, _p, _c.crossVectors(d, q.side).addScaledVector(d, 0.8), 3.2, 0.3, 0.1);
-      this.grit(_p, d, 14, 46, 0.35);
-      this.chips(_p, d, 4, 24);
-      this.burn(_p, d, 2, 14, 1.1, 0.3);
-      this.shed(_p, 1);
+      this.kin.open(PUNCH, _p, _c.crossVectors(d, q.side).addScaledVector(d, 0.8), 3.2, 0.3, 0.1);
+      this.kin.grit(_p, d, 14, 46, 0.35);
+      this.kin.chips(_p, d, 4, 24);
+      this.kin.burn(_p, d, 2, 14, 1.1, 0.3);
+      this.kin.shed(_p, 1);
     } else if (this.arm?.way === 'claw') {
-      this.open(q.k > 0.4 ? PUNCH : PETALS, _p, d, 2.4 + q.k * 1.6, 0.28, 0.3);
-      this.burn(_p, _c.copy(d).multiplyScalar(-1), 1 + Math.round(q.k), 12 + 14 * q.k, 0.9, 0.28);
-      this.grit(_p, d, 8, 50, 0.5);
-      if (q.shape !== 'bolt') this.chips(_p, d, 4, 24);
+      this.kin.open(q.k > 0.4 ? PUNCH : PETALS, _p, d, 2.4 + q.k * 1.6, 0.28, 0.3);
+      this.kin.burn(_p, _c.copy(d).multiplyScalar(-1), 1 + Math.round(q.k), 12 + 14 * q.k, 0.9, 0.28);
+      this.kin.grit(_p, d, 8, 50, 0.5);
+      if (q.shape !== 'bolt') this.kin.chips(_p, d, 4, 24);
     } else {
-      this.open(PETALS, _p, null, 3.4, 0.36, 0);
-      this.burn(_p, d, 2, 10, 1.1, 0.34);
-      this.grit(_p, d, 7, 30, 0.9);
-      this.shed(_p, 2);
-    }
-  }
-
-  /* ---------- fire and bits ---------- */
-  /** Something that opens at `p`, facing along `d`, or the lens if that is null. `deep` is how far it is drawn back for its width. */
-  private open(of: number, p: THREE.Vector3, d: THREE.Vector3 | null, size: number, life: number, deep: number, v?: THREE.Vector3) {
-    if (this.bursts.length > 40) this.bursts.shift();
-    this.bursts.push({ of, p: p.clone(), d: (d ? d.clone() : this.game.rig.eye.clone().sub(p)).normalize(), v: v?.clone() ?? V(0, 0, 0), size, deep, age: 0, life, own: rand() });
-  }
-  /** `n` tongues of fire out of `p`, along `d`. */
-  private burn(p: THREE.Vector3, d: THREE.Vector3, n: number, pace: number, big: number, life: number, v?: THREE.Vector3) {
-    for (let i = 0; i < n; i++) {
-      ball(_a).multiplyScalar(0.34).add(d).multiplyScalar(pace * rand(0.35, 1));
-      if (v) _a.add(v);
-      this.blaze!.add(p.x, p.y, p.z, _a.x, _a.y, _a.z, life * rand(0.75, 1.25), big * 0.3, big * rand(0.75, 1.2), rand(0.95, 1.2));
-    }
-  }
-  /** Sparks thrown along `d`, further to the side the more `wild` they are. */
-  private grit(p: THREE.Vector3, d: THREE.Vector3, n: number, pace: number, wild: number) {
-    for (let i = 0; i < n; i++) {
-      ball(_a).multiplyScalar(wild).add(d).multiplyScalar(pace * rand(0.3, 1));
-      const c = i % 3 ? EMBER : GOLD;
-      this.game.fx.spark(p.x, p.y, p.z, _a.x, _a.y, _a.z, rand(0.18, 0.5), rand(0.07, 0.17), c[0], c[1], c[2], 16, 2.2);
-    }
-  }
-  private chips(p: THREE.Vector3, d: THREE.Vector3, n: number, pace: number) {
-    for (let i = 0; i < n; i++) {
-      ball(_a).multiplyScalar(0.7).add(d).multiplyScalar(pace * rand(0.3, 1));
-      this.game.fx.shard(p.x, p.y, p.z, _a.x, _a.y + 4, _a.z, rand(0.4, 0.8), rand(0.18, 0.42), 0.85, 0.42, 0.12);
-    }
-  }
-  /** Knocks loose `n` small feathers. */
-  private shed(p: THREE.Vector3, n: number, pace = 12) {
-    for (let i = 0; i < n; i++) {
-      if (this.downs.length >= DOWNS) this.downs.shift();
-      ball(_a);
-      this.downs.push({ p: p.clone(), v: _a.clone().multiplyScalar(pace * rand(0.5, 1)), turn: new THREE.Quaternion().setFromUnitVectors(Z, _a), axis: ball(V(0, 0, 0)), size: rand(0.26, 0.44), age: 0, life: rand(0.6, 1.1), own: rand() });
+      this.kin.open(PETALS, _p, null, 3.4, 0.36, 0);
+      this.kin.burn(_p, d, 2, 10, 1.1, 0.34);
+      this.kin.grit(_p, d, 7, 30, 0.9);
+      this.kin.shed(_p, 2);
     }
   }
 
@@ -547,13 +448,13 @@ export class Quills {
     if (n < 3) return;
     g.rig.shake(0.05 + n * 0.014);
     g.fx.flash(x, y, z, 1.6 + n * 0.22, 0.1, 2.4, 1.3, 0.5);
-    this.open(PUNCH, c.pos, null, 4 + n * 0.45, 0.46, 0.06);
-    this.open(PETALS, c.pos, null, 3.4 + n * 0.42, 0.5, 0);
+    this.kin.open(PUNCH, c.pos, null, 4 + n * 0.45, 0.46, 0.06);
+    this.kin.open(PETALS, c.pos, null, 3.4 + n * 0.42, 0.5, 0);
     for (const q of all) {
       this.seat(q, 0, _p).sub(c.pos).normalize();
-      this.burn(c.pos, _p, 1, 34, 1.8, 0.45);
+      this.kin.burn(c.pos, _p, 1, 34, 1.8, 0.45);
     }
-    this.shed(c.pos, Math.min(12, n), 20);
+    this.kin.shed(c.pos, Math.min(12, n), 20);
     for (const q of all) g.bay.salvo.split(c.pos, this.seat(q, 0, _p).sub(c.pos), 7, 0.22, 2); // out again on the far side of where each went in
   }
   /** From every side at once, so there is no plate in the way. */
@@ -622,9 +523,9 @@ export class Quills {
       _c.set(x, y, z);
       _b.copy(r.u).multiplyScalar(r.way);
       g.bay.salvo.split(_c, _b, 8, 0.25, 6);
-      this.burn(_c, _b, 4, 34, 1.7, 0.42);
-      this.grit(_c, _b, 12, 55, 0.4);
-      this.chips(_c, _b, 6, 34);
+      this.kin.burn(_c, _b, 4, 34, 1.7, 0.42);
+      this.kin.grit(_c, _b, 12, 55, 0.4);
+      this.kin.chips(_c, _b, 6, 34);
       g.audio.pierced(x, z, 5);
       g.hitstop = Math.max(g.hitstop, CFG.hitstop * 0.5);
     }
@@ -642,7 +543,7 @@ export class Quills {
       stroke(i, u, _p).applyMatrix4(r.at);
       if (cutting) {
         ball(_b).multiplyScalar(5).addScaledVector(_u, -16).add(r.v);
-        this.blaze!.add(_p.x, _p.y, _p.z, _b.x, _b.y, _b.z, rand(0.22, 0.4), 0.5, rand(1.1, 1.9), rand(0.9, 1.1));
+        this.kin.blaze.add(_p.x, _p.y, _p.z, _b.x, _b.y, _b.z, rand(0.22, 0.4), 0.5, rand(1.1, 1.9), rand(0.9, 1.1));
       }
       for (let k = 0; k < (cutting ? 3 : 1); k++) {
         ball(_b).multiplyScalar(cutting ? 15 : 5).add(r.v);
@@ -655,31 +556,14 @@ export class Quills {
   update(dt: number, playing: boolean) {
     const g = this.game;
     this.turnT += dt;
-    if (!this.blaze) return;
+    if (!this.all.length) return;
     for (let i = this.after.length - 1; i >= 0; i--) {
       const o = this.after[i];
       if ((o.wait -= dt) > 0) continue;
       this.after.splice(i, 1);
       if (o.c.alive) this.sting(o.c, o.hit);
     }
-    for (let i = this.bursts.length - 1; i >= 0; i--) {
-      const o = this.bursts[i];
-      o.p.addScaledVector(o.v, dt);
-      if ((o.age += dt) > o.life) this.bursts.splice(i, 1);
-    }
-    const slow = Math.exp(-3.4 * dt);
-    for (let i = this.downs.length - 1; i >= 0; i--) {
-      const o = this.downs[i];
-      o.v.multiplyScalar(slow);
-      o.v.y -= 9 * dt;
-      o.p.addScaledVector(o.v, dt);
-      o.p.x += Math.sin(o.age * 9 + o.own * 20) * 1.6 * dt;
-      o.turn.premultiply(_q.setFromAxisAngle(o.axis, dt * (3 + 5 * o.own)));
-      if ((o.age += dt) > o.life) this.downs.splice(i, 1);
-    }
     for (const b of g.bolts.pool.items) if (b.life > 0 && b.quill?.live) this.trickle(b, b.quill, dt);
-    this.blaze.share = g.fx.density;
-    this.blaze.update(dt);
     // FIRE is let go, or a ring is left behind: in they go
     const held = playing && g.inp.fire && !g.skiff.dead;
     for (const q of this.all) {
@@ -696,7 +580,7 @@ export class Quills {
     if (b.p.distanceToSquared(g.rig.eye) < 200) return;
     if (q.mode === 'hang') {
       // it smoulders where it stands, and now and then a barb comes off
-      if (often(5)) this.blaze!.add(x + rand(-0.8, 0.8), y + rand(-0.8, 0.8), z, rand(-1, 1), rand(1, 4), rand(-1, 1), rand(0.35, 0.6), 0.3, rand(0.6, 0.95), 1);
+      if (often(5)) this.kin.blaze.add(x + rand(-0.8, 0.8), y + rand(-0.8, 0.8), z, rand(-1, 1), rand(1, 4), rand(-1, 1), rand(0.35, 0.6), 0.3, rand(0.6, 0.95), 1);
       if (often(7)) g.fx.spark(x, y, z, rand(-3, 3), rand(-1, 4), rand(-3, 3), rand(0.4, 0.8), rand(0.07, 0.13), EMBER[0], EMBER[1], EMBER[2], 5, 1.4);
       return;
     }
@@ -709,23 +593,15 @@ export class Quills {
       return;
     }
     if (often(46)) g.fx.spark(x + rand(-0.4, 0.4), y + rand(-0.4, 0.4), z + rand(-0.4, 0.4), b.v.x * 0.16 + rand(-5, 5), b.v.y * 0.16 + rand(-3, 5), b.v.z * 0.16 + rand(-5, 5), rand(0.25, 0.6), rand(0.07, 0.15), EMBER[0], EMBER[1], EMBER[2], 9, 1.6);
-    if (this.arm?.way === 'plume' ? often(13) : often(22 * q.k)) this.blaze!.add(x, y, z, b.v.x * 0.12 + rand(-3, 3), b.v.y * 0.12 + rand(0, 3), b.v.z * 0.12 + rand(-3, 3), rand(0.25, 0.45), 0.35, rand(0.7, 1.15), rand(0.9, 1.1));
+    if (this.arm?.way === 'plume' ? often(13) : often(22 * q.k)) this.kin.blaze.add(x, y, z, b.v.x * 0.12 + rand(-3, 3), b.v.y * 0.12 + rand(0, 3), b.v.z * 0.12 + rand(-3, 3), rand(0.25, 0.45), 0.35, rand(0.7, 1.15), rand(0.9, 1.1));
   }
   /** Lays out everything for the picture. `ahead` is the unspent part of a step. */
   draw(ahead: number) {
-    if (!this.blaze) return;
+    if (!this.all.length) return;
     const g = this.game,
+      { bells } = this.kin,
       { eye } = g.rig,
-      n = new Map<Shape, number>(),
-      put = (s: Shape, size: number, hot: number, burnt: number, own: number, long = 1) => {
-        const m = this.mesh(s),
-          i = n.get(s) ?? 0;
-        if (i >= 120) return;
-        n.set(s, i + 1);
-        _m.compose(_p, _q, _s.set(size, size, size * long)).toArray(m.instanceMatrix.array, i * 16);
-        m.instanceColor!.setXYZ(i, hot, burnt, own);
-      };
-    this.bells.begin();
+      put = (s: Shape, size: number, hot: number, burnt: number, own: number, long = 1) => this.kin.put(s, _p, _q, size, hot, burnt, own, long);
     for (const b of g.bolts.pool.items) {
       const q = b.quill;
       if (!q || b.life <= 0 || !q.live) continue;
@@ -771,7 +647,7 @@ export class Quills {
         const wide = (0.45 + 1.1 * k) * near;
         _q.setFromUnitVectors(Z, _a);
         _m.compose(_c.copy(_p).addScaledVector(_a, 3.4 * size * (1 + k * 0.7)), _q, _s.set(wide, wide, wide * (2.4 + 2.6 * k)));
-        this.bells.add(_m, CONE, 0, q.own, smooth(0.25, 0.6, k) * 0.9);
+        bells.add(_m, CONE, 0, q.own, smooth(0.25, 0.6, k) * 0.9);
       }
     }
     // what the talons tear, and the talons at the head of each stroke
@@ -796,32 +672,11 @@ export class Quills {
           put('claw', 1.9, 0.8, 0, (i + 1) * 0.31);
         }
     }
-    for (const o of this.downs) {
-      _p.copy(o.p);
-      _q.copy(o.turn);
-      put('quill', o.size, 0.8, Math.max(0.01, o.age / o.life), o.own);
-    }
-    for (const o of this.bursts) {
-      const k = o.age / o.life,
-        R = o.size * (o.of === PETALS ? 1 : 0.3 + 0.7 * (1 - (1 - k) ** 2.4)) * (0.5 + 0.5 * smooth(8, 26, o.p.distanceTo(eye)));
-      this.bells.add(_m.compose(o.p, _q.setFromUnitVectors(Z, o.d), _s.set(R, R, Math.max(0.01, R * o.deep))), o.of, k, o.own);
-    }
-    this.bells.finish();
     this.bands();
-    for (const [s, m] of this.ms) {
-      m.count = n.get(s) ?? 0;
-      m.visible = m.count > 0;
-      if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
-    }
-  }
-  /** Which edge of a band that starts at `p` and leaves it along `d` is turned toward `out`: 1 or -1. */
-  private edge(p: THREE.Vector3, d: THREE.Vector3, out: THREE.Vector3) {
-    return _w.copy(p).sub(this.game.rig.eye).cross(d).dot(out) > 0 ? -1 : 1;
   }
   private bands() {
-    const S = this.streams,
+    const S = this.kin.streams,
       rings = new Map<Target, Set<number>>();
-    S.begin();
     for (const q of this.all) {
       if (q.live && q.mode === 'hang' && q.t0) rings.set(q.t0, (rings.get(q.t0) ?? new Set<number>()).add(q.slot));
       if (q.n < 2 || (!q.live && q.fade <= 0)) continue;
@@ -838,7 +693,7 @@ export class Quills {
       const [of, wide] = q.shape === 'blade' ? [SLASH, 1.35] : plume ? [PLUME, q.shape === 'quill' ? 1.05 : 1.45] : q.shape === 'bolt' ? [WIND, 0.55 + k * 1.35] : [WAKE, 0.7 + k * 0.75];
       _d.set(l[0] - q.head.x, l[1] - q.head.y, l[2] - q.head.z);
       if (_d.lengthSq() < 0.01) _d.set(l[3] - l[0], l[4] - l[1], l[5] - l[2]);
-      S.start(of, of === SLASH ? this.edge(q.head, _d, q.side) : q.own * 16);
+      S.start(of, of === SLASH ? this.kin.edge(q.head, _d, q.side) : q.own * 16);
       for (let i = 0; i < N; i++) {
         const s = 1 - i / N;
         S.to(spot(i, 0), spot(i, 1), spot(i, 2), wide * Math.min(1, 0.3 + i * 0.22) * (0.35 + 0.65 * s), s * s, s ** 0.8 * q.fade);
@@ -857,7 +712,7 @@ export class Quills {
         this.rim(c, slot, 1.5, _p);
         _c.copy(_s);
         this.rim(c, slot + 0.2, 1.5, _a).sub(_p);
-        S.start(HOOP, this.edge(_p, _a, _c));
+        S.start(HOOP, this.kin.edge(_p, _a, _c));
         for (let i = 0; i <= N; i++) {
           this.rim(c, lerp(slot, to, i / N), 1.5, _p);
           const tip = full < 1 ? smooth(0, 3, Math.min(i, N - i)) : 1;
@@ -866,7 +721,6 @@ export class Quills {
         S.end();
       }
     }
-    S.finish();
   }
   /** The air it parts: lines laid back from the point, further open the faster it was shot. From behind they are what shows of it. */
   private vee(r: Line, q: Quill, many: number, open: number, wide: number, ink: RGB) {

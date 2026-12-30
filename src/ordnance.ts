@@ -222,9 +222,10 @@ export class BombBay {
       h.hole.set(p, 1, 0, 1.5 * k);
       h.hole.update(dt);
     } else if (kind === 'swarm') {
-      // seekers wheeling in a ring, one more with each step
+      // seekers wheeling in a ring, one more with each step. Upgraded, it is what swoop.ts makes of it
+      const own = !!this.ways?.swoop.hold(p, _q, k, n, a);
       h.darts.forEach((d, i) => {
-        d.visible = i < n + 3;
+        d.visible = !own && i < n + 3;
         if (!d.visible) return;
         const t = a * 5 + (i / (n + 3)) * TAU;
         d.position.copy(p).add(_to.set(Math.cos(t), Math.sin(t), 0).multiplyScalar(0.7 + k * 0.75).applyQuaternion(_q));
@@ -264,6 +265,7 @@ export class BombBay {
   letGo() {
     if (this.held < 0) return;
     this.held = -1;
+    this.ways?.swoop.letGo();
     const h = this.inHand;
     if (h.sun) (h.sun.hide(), this.suns.push(h.sun));
     if (h.hole) (h.hole.hide(), this.holes.push(h.hole));
