@@ -20,6 +20,8 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['fleet', "The ships' island"],
     ['forge', "The upgrades' obelisk"],
     ['fliers', 'The stone fliers'],
+    ['under', 'A hole in the lava at home'],
+    ['hawk', 'The great room under the volcano'],
     ['new', 'A new game'],
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
@@ -159,6 +161,23 @@ const after = () => {
         k.pos.y = k.mark.y = f.y + 13;
         k.yaw = g.inp.yaw = g.rig.yaw = 0.22;
         g.inp.pitch = g.rig.pitch = 0;
+        g.rig.snap = true;
+      }
+      else if (at === 'under' || at === 'hawk') {
+        // just before the hole, or in at the door of the room with the hawk still to be caught
+        const { won } = g.progress;
+        if (at === 'hawk') won.found = won.found.filter(f => f !== 'hawk');
+        g.goHome();
+        const w = g.world.warren,
+          k = g.skiff,
+          room = at === 'hawk',
+          m = w.ways[0].a;
+        w.update(0, g, true);
+        w.works?.finish();
+        k.reset(room ? 0 : m.x, room ? 58 : m.z + 62, 0);
+        k.pos.y = k.mark.y = room ? -280 : -88;
+        k.yaw = g.inp.yaw = g.rig.yaw = 0;
+        g.inp.pitch = g.rig.pitch = room ? 0 : -0.3;
         g.rig.snap = true;
       }
       else if (at === 'new') {
