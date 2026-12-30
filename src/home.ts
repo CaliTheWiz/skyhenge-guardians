@@ -20,14 +20,13 @@ import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
 import { carved, sides } from './runes';
 import { DOORS } from './carvings';
-import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
+import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
 import type { Turn } from './dawn';
 import type { Vista } from './vistas';
 import type { Den } from './exodus';
 import type { Seal } from './seals';
-import { VEIL } from './entities';
 import type { PlayerSkiff } from './entities';
 import type { Progress } from './progress';
 import type { SkinLocker } from './skins';
@@ -48,28 +47,6 @@ const STANDS = [...ORDER, ...CHASSIS_IDS.filter(k => !ORDER.includes(k))].map((s
     [x, z] = moored(Math.cos(a) * r, Math.sin(a) * r);
   return { ship, x, z, yaw: downRay(a), row };
 });
-const REST: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
-/** The shape of a hull as one piece, for its outline. */
-function statue(h: Hull) {
-  const bones = h.group.children.filter((m): m is THREE.SkinnedMesh => m instanceof THREE.SkinnedMesh);
-  if (!bones.length) return weld(h.holo);
-  // a creature on bones as it stands: the shape it was built in has its tails still folded up inside it
-  for (let i = 1; i <= 90; i++) h.flex({ ...REST, t: i / 60, dt: 1 / 60 });
-  h.group.updateMatrixWorld(true);
-  const parts: THREE.BufferGeometry[] = [],
-    v = new THREE.Vector3();
-  for (const m of bones) {
-    if (!m.visible || !h.holo.some(([g]) => g === m.geometry)) continue;
-    const g = new THREE.BufferGeometry(),
-      at = new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 3), 3);
-    for (let i = 0; i < at.count; i++) at.setXYZ(i, ...m.getVertexPosition(i, v).toArray());
-    g.setAttribute('position', at).setIndex(m.geometry.index);
-    const q = g.index ? g.toNonIndexed() : g;
-    q.computeVertexNormals(); // cut flat, like stone
-    parts.push(q);
-  }
-  return weld(parts.map(g => [g] as const));
-}
 const _lit = new THREE.Vector3(),
   _box = new THREE.Box3(),
   _still = new THREE.Matrix4();
@@ -123,7 +100,7 @@ const BACK = 5, // seconds until a broken gong is whole again
   WHITE = new THREE.Color(1, 1, 1);
 
 /** What the line at the top of the screen should say: about the ship or the portal you are near, or nothing. */
-export type HomeSign = { ship: ChassisId; won: boolean; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { again: true } | null;
+export type HomeSign = { ship: ChassisId; own: boolean } | { door: DoorId; open: boolean } | { forge: true } | { primer: true } | { again: true } | null;
 interface Stand {
   readonly ship: ChassisId;
   /** The middle of it. */
@@ -143,9 +120,9 @@ interface Stand {
   worn: [THREE.Mesh, THREE.Material][];
   /** The creature of its skin, as a small light that circles it once the skin is won. */
   readonly spirit: THREE.Sprite;
-  /** It is won, so it can be flown into. */
-  won: boolean;
-  /** Not to be seen at all: it is won off the way, and nothing here gives that away. */
+  /** Only the bare seat is here, because what belongs on it is still to be won: the ship, or its creature while you fly the ship. */
+  empty: boolean;
+  /** Not even the seat is to be seen: the ship is won off the way, and nothing here gives that away. */
   secret: boolean;
   /** How far it has climbed to its place out of the grass. */
   up: number;
@@ -153,8 +130,6 @@ interface Stand {
   woken: boolean;
   /** The one that is there now has feet, so it is on the seat and not over it. */
   stood: boolean;
-  /** Its outline and no more: the ship until it is won, and its creature while you fly it without having that. */
-  readonly idols: Partial<Record<Skin, THREE.Mesh>>;
 }
 interface Door extends Hoop {
   readonly id: DoorId;
@@ -327,12 +302,11 @@ export class Home {
         mats: { gem, film, glow: new THREE.MeshBasicMaterial({ color: mine.clone().multiplyScalar(1.5) }) },
         hull: null,
         worn: [],
-        won: false,
+        empty: false,
         secret: false,
         up: 1,
         woken: false,
         stood: false,
-        idols: {},
         spirit: this.spirit(ship, mine),
       });
     });
@@ -698,7 +672,7 @@ export class Home {
     if (this.seen) {
       for (const s of this.stands) {
         s.seat.visible = false; // no ships are lent out while the menu shows them
-        s.spot.visible = won.has(s.ship) || !aside(s.ship);
+        s.spot.visible = !this.kept(s.ship, won);
         if (s.beam) s.beam.visible = s.spot.visible;
       }
       return this.unveil(won);
@@ -724,43 +698,36 @@ export class Home {
   ready(ship: ChassisId, skins: SkinLocker, won: Progress) {
     if (this.stray.prepare()) return true;
     for (const s of this.stands) {
-      const { look, bare, secret } = this.looks(s, ship, skins, won);
-      if (secret) continue;
-      if (!bare || (s.ship === ship && won.has(ship))) {
-        if (this.skiff.build(s.ship, look)) return false;
-      } else if (!s.idols[look]) {
-        (s.idols[look] = this.idol(s, look)).visible = false;
-        return false;
-      }
+      const { look, empty } = this.looks(s, ship, skins, won);
+      if ((!empty || (s.ship === ship && won.has(ship))) && this.skiff.build(s.ship, look)) return false;
     }
     return null;
   }
-  /** Which look a ship has in its place, whether that is only an outline, and whether it is kept quiet. */
+  /** Which look a ship has in its place, and whether that is still to be won. */
   private looks({ ship }: Stand, flying: ChassisId, skins: SkinLocker, won: Progress) {
     const own = ship === flying,
       look: Skin = own !== (skins.of(ship) === 'relic') ? 'relic' : 'craft';
-    return { look, bare: !won.has(ship) || (own && !skins.has(ship)), secret: !won.has(ship) && aside(ship) };
+    return { look, empty: !won.has(ship) || (own && !skins.has(ship)) };
   }
-  /** Puts every ship in its place, and of those still to be won only the outline. Where the ship you are in belongs is its other look, or the outline of that
-      until it is won. The hulls are the real ones, lent by the skiff, so they wear their skins and move. */
+  /** Whether a ship is kept quiet, seat and all. */
+  private kept(ship: ChassisId, won: Progress) {
+    return !won.has(ship) && aside(ship);
+  }
+  /** Puts every ship that is won in its place. Where the ship you are in belongs is its other look, once that is won too. The hulls
+      are the real ones, lent by the skiff, so they wear their skins and move. */
   private line(skins: SkinLocker, won: Progress) {
     for (const s of this.stands) {
       this.clear(s);
-      const { look, bare, secret } = this.looks(s, this.flying, skins, won);
+      const { look, empty } = this.looks(s, this.flying, skins, won);
       s.seat.visible = true;
-      s.won = won.has(s.ship);
-      s.secret = secret;
-      s.post.top = secret ? s.post.low : s.at.y - 3.4; // what isn't seen isn't there
+      s.empty = empty;
+      s.secret = this.kept(s.ship, won);
+      s.post.top = s.secret ? s.post.low : s.at.y - 3.4; // what isn't seen isn't there
+      s.woken = won.has(s.ship) && skins.has(s.ship);
+      this.lift(s);
+      if (empty) continue;
       s.stood = s.ship === 'shard' && look === 'relic';
       s.seat.scale.setScalar(s.stood ? STOOD.size : this.room(s.ship, look));
-      s.woken = s.won && skins.has(s.ship);
-      this.lift(s);
-      if (s.secret) continue;
-      if (bare) {
-        s.idols[look] ??= this.idol(s, look);
-        s.idols[look].visible = true;
-        continue;
-      }
       const h = (s.hull = this.skiff.hullOf(s.ship, look));
       h.dress();
       h.group.visible = true;
@@ -799,14 +766,7 @@ export class Home {
     }
     s.spot.position.y = lerp(this.world.ground(s.at.x, s.at.z, s.at.y) - 5, s.at.y, 1 - (1 - s.up) ** 3);
   }
-  private idol(s: Stand, look: Skin) {
-    const h = this.skiff.hullOf(s.ship, look),
-      m = new THREE.Mesh(statue(h), VEIL);
-    s.seat.add(m);
-    return m;
-  }
   private clear(s: Stand) {
-    for (const m of Object.values(s.idols)) if (m) m.visible = false;
     if (!s.hull) return;
     for (const [o, m] of s.worn) o.material = m;
     s.worn.length = 0;
@@ -827,7 +787,7 @@ export class Home {
   boarding(p: THREE.Vector3): ChassisId | null {
     if (this.spent && this.spent.at.distanceToSquared(p) > 27 * 27) this.spent = null;
     if (this.calm > 0) return null;
-    const met = this.stands.find(s => s !== this.spent && s.won && s.up === 1 && Math.hypot((p.x - s.at.x) / REACH, (p.y - s.at.y) / REACH_UP, (p.z - s.at.z) / REACH) < 1);
+    const met = this.stands.find(s => s !== this.spent && !s.empty && s.up === 1 && Math.hypot((p.x - s.at.x) / REACH, (p.y - s.at.y) / REACH_UP, (p.z - s.at.z) / REACH) < 1);
     if (!met) return null;
     this.spent = met;
     this.calm = 1.2;
@@ -892,7 +852,7 @@ export class Home {
     this.aimed = null;
     let least = 18;
     for (const s of this.stands) {
-      if (s.secret || s.up < 1) continue;
+      if (s.empty || s.up < 1) continue;
       const d = s.at.distanceTo(p),
         on = (s.at.x - p.x) * look.x + (s.at.y - p.y) * look.y + (s.at.z - p.z) * look.z,
         miss = Math.sqrt(Math.max(0, d * d - on * on)),
@@ -901,7 +861,7 @@ export class Home {
       least = off;
       this.aimed = s;
     }
-    if (this.aimed) return { ship: this.aimed.ship, won: this.aimed.won, own: this.aimed.ship === this.flying };
+    if (this.aimed) return { ship: this.aimed.ship, own: this.aimed.ship === this.flying };
     if (!this.rising) {
       ask(this.hearth, 6, 80, { forge: true });
       ask(this.primer.at, this.primer.heart - this.primer.at.y, 80, { primer: true });
@@ -984,9 +944,9 @@ export class Home {
     for (const s of this.stands) {
       const [r, g, b] = CHASSIS_CONFIGS[s.ship].glow,
         far = s.at.distanceTo(ship),
-        k = s.won ? (s === this.aimed ? 1.7 : 0.75) * (0.85 + 0.15 * Math.sin(t * 2.4)) : 0.1;
-      if (s.won) s.rim.tint.setRGB(r * k, g * k, b * k);
-      else s.rim.tint.setRGB(0.12, 0.11, 0.14); // its light would tell too
+        k = (s === this.aimed ? 1.7 : 0.75) * (0.85 + 0.15 * Math.sin(t * 2.4));
+      if (s.empty) s.rim.tint.setRGB(0.12, 0.11, 0.14); // its light would tell whose place it is
+      else s.rim.tint.setRGB(r * k, g * k, b * k);
       s.beam?.tint.copy(s.rim.tint).multiplyScalar(0.8);
       if (s.spirit.visible) {
         const a = t * 1.1 + s.at.y,

@@ -8,7 +8,7 @@
     `parts`: how many machines it can be dealt out over. */
 export const TESTS = {
   smoke: { s: 140, sharp: true, of: 'dom menu state score audio' },
-  saves: { s: 280, of: 'saves progress skins glyphs menu carry runes upgrades score' },
+  saves: { s: 280, of: 'saves progress skins riddle glyphs menu carry runes upgrades score' },
   place: { s: 160, of: 'saves progress sand hold scorpion secrets lands menu passage' },
   finds: { s: 40, of: 'progress menu volcano secrets' },
   home: { s: 320, parts: 3, of: 'home moorings obelisk carvings portals vistas seals seep overgrowth tokens primer dragonday uprush progress skins crags course dragon rift ripple crack encore' },

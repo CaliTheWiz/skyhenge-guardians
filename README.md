@@ -148,6 +148,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/cave.ts` | The lava tunnel a save's first run starts in, which is the tutorial: its shape, walls, lessons and collapse |
 | `src/saves.ts` | The three saves, and what each one keeps |
 | `src/carry.ts` | Moves saves from the game's first name to its new one |
+| `src/riddle.ts` | The question mark on the menu where a ship or skin still to be won would be |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/obelisk.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs and the portals, the great obelisk that is the forge, and the one that plays the tutorial |
 | `src/moorings.ts` | The island of the ships: its shape, the fan of paved ways, the step behind it and the two stone wings |

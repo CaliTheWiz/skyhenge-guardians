@@ -320,12 +320,12 @@ const tells = (page, words) =>
       all = p.innerText + ' ' + [...p.querySelectorAll('[aria-label]')].map(e => e.ariaLabel).join(' ');
     return words.filter(w => new RegExp(w, 'i').test(all));
   }, words);
-/** Whether the ship on show is all one flat dark. */
-const dark = page =>
+/** Whether a question mark is on show, and nothing of any hull. */
+const riddle = page =>
   page.evaluate(() => {
-    const worn = new Set();
-    game.skiff.body.group.traverse(o => o.material && [o.material].flat().forEach(m => m.visible && worn.add(m)));
-    return worn.size === 1 && [...worn][0].type === 'MeshBasicMaterial' && Math.max(...[...worn][0].color.toArray()) < 0.01;
+    const k = game.skiff,
+      hulls = [...Object.values(k.bodies), ...k.relics.values()].some(h => h.group.visible);
+    return !!k.riddle?.mesh.visible && !hulls && !k.arc.visible && !k.pool.visible;
   });
 /** A device the game has never been on: one ship, and a skin and the rest to win. */
 const first = async (browser, url) => {
@@ -343,18 +343,18 @@ const first = async (browser, url) => {
   await hangar(page);
   check((await locked('#ships .ship')) === 5 && (await locked('#skinRelic')) === 1, 'first time: the Arrow and five locked ships, with its skin locked too');
   await page.click('#skinRelic');
-  check(!(await text('say')) && (await dark(page)) && !(await tells(page, ['Redtail'])).length, 'first time: a skin that is out in a world is only an outline, with no name and no word of that ' + (await tells(page, ['Redtail'])));
+  check(!(await text('say')) && (await riddle(page)) && !(await tells(page, ['Redtail'])).length, 'first time: a skin that is out in a world is only a question mark, with no name and no word of that ' + (await tells(page, ['Redtail'])));
   // nothing on any page may tell what is still to come
   const names = await page.evaluate(() => Object.keys(game.skiff.bodies));
   for (const k of names.slice(1))
     if (await page.isVisible(`#ships [data-k="${k}"]`)) {
       await page.click(`#ships [data-k="${k}"]`);
-      if (!(await dark(page))) seen.push(k + ' shows its hull');
+      if (!(await riddle(page))) seen.push(k + ' shows its hull');
       if ((await page.isVisible('#info .stats')) || (await page.isVisible('#skins')) || (await text('say'))) seen.push(k + ' shows its stats, skin or words');
       seen.push(...(await tells(page, WORDS)));
     }
   await page.click('#pHangar .back');
-  check(await page.evaluate(() => game.ship === 'interceptor') && !(await dark(page)), 'first time: going back brings out the ship that can be flown');
+  check(await page.evaluate(() => game.ship === 'interceptor') && !(await riddle(page)), 'first time: going back brings out the ship that can be flown');
   await page.evaluate(() => game.menu.open('main'));
   await page.click('#collection');
   seen.push(...(await tells(page, [...WORLDS, ...WORDS, 'Redtail'])));
@@ -362,7 +362,7 @@ const first = async (browser, url) => {
     await page.click(`#shelf [data-k="${tab}"]`);
     for (const b of await page.locator(tab === 'ships' ? '#tShips .locked:not([hidden])' : '#skinList .locked:not([hidden])').all()) {
       await b.click();
-      if (!(await dark(page))) seen.push(tab + ' shows a hull in the collection');
+      if (!(await riddle(page))) seen.push(tab + ' shows a hull in the collection');
       seen.push(...(await tells(page, [...WORDS, 'Redtail'])));
     }
   }
@@ -371,7 +371,7 @@ const first = async (browser, url) => {
   await hangar(page);
   await page.click('#over:visible, #launch');
   await run(page, 2);
-  check(await page.evaluate(() => game.state === 'PLAYING' && game.skinOn === 'craft' && game.ship === 'interceptor') && !(await dark(page)), 'first time: but is not flown');
+  check(await page.evaluate(() => game.state === 'PLAYING' && game.skinOn === 'craft' && game.ship === 'interceptor') && !(await riddle(page)), 'first time: but is not flown');
   await page.evaluate(() => {
     game.keeperDown();
     game.keeper.roam();
@@ -392,10 +392,10 @@ const first = async (browser, url) => {
   check((await tabs()).join() === 'Ships 6 of 6,Skins 1 of 6' && (await text('shelfSay')) === 'Save 1', 'first time: the collection counts ships and skins ' + (await tabs()));
   await page.click('#shelf [data-k="skins"]');
   await page.click('#skinList [data-k="vanguard"]');
-  check((await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic')) && (await dark(page)), 'first time: the outline of a skin can be looked at there');
+  check((await page.evaluate(() => game.ship === 'vanguard' && game.skinOn === 'relic')) && (await riddle(page)), 'first time: for a skin still to be won there is a question mark there');
   await page.click('#shelf [data-k="ships"]');
   await page.click('#tShips [data-k="vanguard"]');
-  check(!(await dark(page)) && (await text('bookShip')) === 'Hammer', 'first time: and a ship that is won is shown whole');
+  check(!(await riddle(page)) && (await text('bookShip')) === 'Hammer', 'first time: and a ship that is won is shown whole');
   await page.click('#pCollection .back');
   check(await page.evaluate(() => game.ship === 'interceptor' && game.skinOn === 'craft' && localStorage.getItem('skyhenge-ship') === 'interceptor'), 'first time: and is not put on');
 

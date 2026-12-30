@@ -48,7 +48,7 @@ const HELP = () => {
       rings: w.rings.map(r => [r.stone, r.glow, r.disc].map(part)),
       gates: w.gates.map(g => [g.ring, g.rot].map(part)),
       rocks: w.airways.loose.seen.map(m => [m.visible, Math.round(m.instanceMatrix.array.reduce((a, b) => a + b, 0))]),
-      ships: h.stands.map(s => [s.ship, s.won, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
+      ships: h.stands.map(s => [s.ship, s.empty, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
       place: [seen(h.forge.spot), h.forge.spot.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
       shard: [seen(h.encore.spot), h.encore.spot.position.y.toFixed(2), w.gateway.visible],
       doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.bonds?.crystals.visible, d.seal.k.toFixed(1)]),
