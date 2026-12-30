@@ -1884,9 +1884,10 @@ export class Gorge {
   /* ---------- coming and going ---------- */
   reset() {
     this.jump(START);
-    this.a = this.b = this.glide = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
+    this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
     this.turnT = 0;
     this.calmT = -9;
+    this.glide = 0;
     this.blown = null;
     this.grip = 1;
     for (const m of this.mounds) m.w = 0;

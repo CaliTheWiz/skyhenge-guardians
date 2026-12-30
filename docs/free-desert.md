@@ -45,11 +45,11 @@ means any harm.
 - **The scorpion lives here** (`living` in `src/scorpion.ts`, `src/scorpionday.ts`). Its place is the flat rock in the middle, with water all round, and now and then it
   walks over the causeway to the sand in front, drinks there and comes back. It basks with its tail laid round it, cleans one claw and then the other, and digs itself in for a nap: what real ones do, at its size.
   `ROUND` keeps it clear of the palms and out of the water, which is worth measuring again if any of those move.
+  - It digs itself out of the sand (`DIG`), as something this large can't simply be there: the mound stirs, one claw breaks through and then the other, it hauls itself up in three pulls, the tail whips free, and it shakes the
+    sand off and stretches. After the win that waits for whoever looks the other way, but not for long. Out of a nap it comes the same way, from the first pull on.
   - It takes notice. Whoever hovers near it is looked at with claws up, until it has seen enough; a shot sends it behind its claws for a moment. It
     never hurts anybody, nothing on it can be aimed at, and it isn't waiting for the player: there is nothing to do with it but watch.
   - Small desert flowers have grown where the crystals stood on its back.
-  - After the win it is still under the sand of its rock, and digs itself out as the green reaches it (`settle`, `up`, `DIG`): the mound stirs, one claw breaks through and then the other, it hauls itself up in three pulls,
-    the tail whips free, and it shakes the sand off and stretches. Something this large can't simply be there. It comes up out of a nap the same way, from the first pull on.
-    It waits for whoever looks the other way, but not for long.
+  - After the win it comes up out of the sand as the green reaches it (`settle`, `up`).
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
 - `npm test -- wells` opens every one of them, flies low over sand and water, and scares the birds.
