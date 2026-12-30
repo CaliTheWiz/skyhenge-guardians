@@ -22,8 +22,8 @@ clears them.
 
 A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: nothing there hurts, with gongs and stone fliers to practise on, places for
 your ships, and a great ring to each world. A great dark crystal behind the crater plays Skyhenge again. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
-finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
-level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
+finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. For most
+ships, winning a level in one wins its skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
 plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and that crystal takes you back to
 that run. A save from before this keeps every ship and skin.
 
@@ -120,6 +120,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
 | `src/edges.ts` | Where the map stops, and the clouds that hide it |
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
+| `src/warren.ts`, `src/burrow.ts`, `src/grotto.ts`, `src/walls.ts`, `src/aerie.ts`, `src/carver.ts` | What lies under the lava at home: its shape, what stands in it, the walls that break, and the great room |
+| `src/joining.ts` | How a skin found out in a world goes into the ship |
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |

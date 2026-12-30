@@ -37,6 +37,7 @@ Read the page for what you are about to change, and [docs/traps.md](docs/traps.m
 | [docs/runs.md](docs/runs.md) | how a run goes from start to end, the lava tunnel and its lessons, what is saved |
 | [docs/home.md](docs/home.md) | home, portals, what wins which ship or skin, runes, the forge |
 | [docs/skyhenge.md](docs/skyhenge.md) | the first world: lava, water, clouds, the volcano and its vents, the edges of the map |
+| [docs/warren.md](docs/warren.md) | the hidden tunnels under the lava at home, their walls, and the room with the Arrow's skin |
 | [docs/worlds.md](docs/worlds.md) | adding a world, or anything that every world has to do |
 | [docs/sandhenge.md](docs/sandhenge.md) | the desert: its race, crystals and scorpion |
 | [docs/free-desert.md](docs/free-desert.md) | the desert after that: the oasis, the wells to find |

@@ -534,6 +534,33 @@ export class PlayerSkiff {
     }
     return h;
   }
+  /** A second hull of a ship's skin, to be out in the world while one may be flown: what glows on it is lit by itself. Whoever asks keeps it. */
+  twin(kind: ChassisId) {
+    const [r, g, b] = CHASSIS_CONFIGS[kind].glow,
+      hue = new THREE.Color(r, g, b).multiplyScalar(1 / Math.max(r, g, b)),
+      gem = this.gem.clone(),
+      film = this.film.clone(),
+      glow = new THREE.MeshBasicMaterial({ color: hue.clone().multiplyScalar(2.6) });
+    gem.color.setRGB(0.04 + hue.r * 0.5, 0.04 + hue.g * 0.5, 0.04 + hue.b * 0.5);
+    gem.emissive.copy(hue).multiplyScalar(0.07);
+    film.color.copy(hue).lerp(_white, 0.22);
+    film.emissive.copy(gem.emissive).multiplyScalar(3);
+    const h = RELICS[kind]({ ...this.mats, gem, film, glow });
+    h.dress();
+    for (const p of h.pods) p.grp.visible = false;
+    return h;
+  }
+  /** Light that goes into the hull from outside: its colour, and how much of it there is, 0 to 1. It fades by itself. */
+  private readonly soaked = { hue: new THREE.Color(), k: 0 };
+  soak([r, g, b]: readonly [number, number, number], k: number) {
+    this.soaked.hue.setRGB(r, g, b);
+    this.soaked.k = Math.max(this.soaked.k, k);
+  }
+  /** A blow that does no harm: the hull rocks and swells, and settles. */
+  private rocked = 0;
+  jolt(k: number) {
+    this.rocked = k;
+  }
   hullOf(kind: ChassisId, skin: Skin) {
     return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
   }
@@ -1090,12 +1117,13 @@ export class PlayerSkiff {
     }
     this.climb = damp(this.climb, wu, st.trait === 'fall' && !wu ? FLIGHT.halted : 5, dt);
     const air = w.draftAt(p.x, p.y, p.z),
+      under = w.warren?.has(p.x, p.y, p.z) ? w.warren : null,
       sinking = wf * sp + wu < -6 && !w.cave?.has(p.z); // point down or hold the down key and the wind lets go, but not where up is the only way on
     // Inside the volcano it carries a ship along the vent, round its bends. One that means to go down it is let down instead, all the
     // way out at the door: once it has set off against the stream it only has to keep going, whichever way the next bend points it.
     // Letting go, or turning to go up, puts it back in the stream
     const vents = w.airways,
-      flow = vents && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
+      flow = vents && !under && !w.cave?.has(p.z) ? vents.stream(p, _v3) : _v3.set(0, 0, 0),
       strong = flow.length();
     if (strong > 1) {
       const along = ((-S * cp * wf + C * ws * co) * flow.x + (sp * wf + wu) * flow.y + (-C * cp * wf - S * ws * co) * flow.z) / strong;
@@ -1157,7 +1185,7 @@ export class PlayerSkiff {
     this.over = inp.over;
     p.x += v.x * dt;
     p.z += v.z * dt;
-    const own = w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null;
+    const own = under ?? (w.cave?.has(p.z) ? w.cave : w.dunes?.has(p.z) ? w.dunes.gorge : null);
     if (own) {
       p.y += v.y * dt;
       this.g = own.hold(this, dt);
@@ -1449,6 +1477,9 @@ export class PlayerSkiff {
       _set.setFromEuler(_tip);
       this.root.quaternion.setFromEuler(_tip.set(up, way, this.over)).multiply(_set);
     }
+    this.rocked = damp(this.rocked, 0, 3, dt);
+    if (this.rocked > 0.01) this.root.rotateZ(Math.sin(this.rocked * 15) * 0.42 * this.rocked);
+    this.root.scale.setScalar(1 + 0.2 * smooth(0.55, 1, this.rocked));
     this.stand?.lean(this.root.quaternion);
     this.bubble.mesh.position.copy(this.view);
     if (this.parryT <= 0 && this.bubble.up) this.bubble.drop();
@@ -1463,6 +1494,12 @@ export class PlayerSkiff {
     if (hot) this.paint.emissive.setRGB(1, 0.16 + this.scald * 0.3, 0.02);
     else this.paint.emissive.setRGB(1 - ph * 0.45, 1 - ph * 0.75, 1);
     this.paint.emissiveIntensity = Math.max(this.flash * 0.9, ph * 0.55, this.scald * 1.5);
+    const wet = this.soaked;
+    wet.k = damp(wet.k, 0, 2, dt);
+    if (wet.k > 0.01 && wet.k > this.paint.emissiveIntensity) {
+      this.paint.emissive.copy(wet.hue);
+      this.paint.emissiveIntensity = wet.k;
+    }
     const pw = clamp(this.speed / this.st.cruise, 0, 1);
     // colour story: the ship's own aether at cruise, white-gold as drift charge fills, coral-gold on burst
     const h = this.burst > 0 ? 1 : this.charge,

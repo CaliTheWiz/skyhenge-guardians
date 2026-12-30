@@ -6,7 +6,9 @@
 
 - **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for. Skyhenge, the first
   one, wins the home and the way on instead.
-  Beating any level in a ship wins that ship's skin (`skinTask` says so in words). Nothing is shown for it: skins are put on at home, and a win already has the top of the screen.
+  Beating any level in a ship wins that ship's skin (`skinTask` says so in words), except for the Arrow's, which is out in a world to be found (`skinFrom` in
+  `src/progress.ts`, docs/warren.md). Nothing at home or in a menu hints at that one.
+  Nothing is shown for one won in a level: skins are put on at home, and a win already has the top of the screen.
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
   wins. The ships of worlds that are still to be built stay locked in new saves, and all that is said of them is that their world is not open yet. To add a world, put
   it in the list, and its ship can be won.

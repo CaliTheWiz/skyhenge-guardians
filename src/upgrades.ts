@@ -80,7 +80,8 @@ export const PAY = {
   race: 20, // first through the gate
   fox: 40,
   secret: 15, // something hidden, the first time a save finds it
-} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'race' | 'secret', number>>;
+  vein: 8, // the same at a dead end under the lava, of which there are six
+} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'race' | 'secret' | 'vein', number>>;
 
 /** What a save has in runes, and what it has spent them on. */
 export class Workshop {
