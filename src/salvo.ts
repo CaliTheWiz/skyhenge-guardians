@@ -736,7 +736,7 @@ export class Salvo {
       R.start();
       for (let i = 0; i <= 3; i++) {
         const d = s.far * out * lerp(0.35, 1, i / 3);
-        R.to(s.p.x + s.d.x * d, s.p.y + s.d.y * d, s.p.z + s.d.z * d, 0.6 * (1 - k), 0.12, 1.3, 1.35, 1, lit);
+        R.to(s.p.x + s.d.x * d, s.p.y + s.d.y * d, s.p.z + s.d.z * d, 0.6 * (1 - k), 1.7, 0.36, 0.24, 1, lit);
       }
       R.end();
     }
