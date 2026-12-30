@@ -285,7 +285,7 @@ export class PlayerSkiff {
     this.vel = new THREE.Vector3();
     this.muzzle = [new THREE.Vector3(), new THREE.Vector3()];
     this.vent = [new THREE.Vector3(), new THREE.Vector3()];
-    this.bubble = new EnergyShield(shields, [1.3, 0.2, 0.13], 4.3, 3.0);
+    this.bubble = new EnergyShield(shields, [0.22, 1.05, 0.95], 4.3, 3.0);
     this.mesh();
     this.trails = [new Ribbon(scene, 46, 0.42, ...this.hues), new Ribbon(scene, 46, 0.42, ...this.hues)];
     this.reset(0, 180, 0);
@@ -369,7 +369,7 @@ export class PlayerSkiff {
     this.plate = new THREE.Mesh(
       cap,
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(3, 1.05, 0.12),
+        color: new THREE.Color(3, 1.9, 0.5),
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -471,7 +471,7 @@ export class PlayerSkiff {
     );
     this.pool.frustumCulled = false;
     this.scene.add(this.pool);
-    this.lamp = new THREE.PointLight(0xffffff, 0, 26, 1.7);
+    this.lamp = new THREE.PointLight(0x6ff5e0, 0, 26, 1.7);
     this.lamp.position.set(0, -0.5, 4.6);
     this.root.add(this.lamp);
     this.setChassis('interceptor');
@@ -1509,7 +1509,9 @@ export class PlayerSkiff {
     au.uFill.value = damp(au.uFill.value, fill, 14, dt);
     this.burst > 0 || this.charge > 0.95
       ? au.uC.value.setRGB(2.6, 1.6, 0.5)
-      : au.uC.value.setRGB(gr, gg, gb).multiplyScalar((1.9 / Math.max(gr, gg, gb)) * (fill < 0.2 ? 0.75 + 0.55 * Math.sin(TIME.value * 14) : 1)); // it flickers when it is nearly out
+      : fill < 0.2
+        ? au.uC.value.setRGB(2.2, 0.5, 0.5)
+        : au.uC.value.setRGB(0.45, 1.9, 1.7);
     au.uShow.value = this.sleep && live < 1 ? 0 : 0.8 + this.boostVis * 0.5;
     this.tr = r;
     this.tg = g;

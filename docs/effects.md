@@ -91,8 +91,8 @@
   - They are laid over the picture and not only added to it, or navy, violet and pine green all turn white against the sky.
   - The edge melts into the middle. With a hard line between them the ribbon looked like painted tape.
   - It thins out near the lens, where it would cover the fight. A boost makes it wider and more solid, and Flow makes it brighter.
-  - The Hammer's boost still starts with dust and no light. The gauge that curves round the tail is in the ship's colour too, and flickers when
-    little is left. It used to be cyan on every ship and turn red, which can't warn anybody in a red ship.
+  - The Hammer's boost still starts with dust and no light. The gauge that curves round the tail keeps its own colours, since they
+    tell how much boost is left.
 - At home: a gong swings, then goes to pieces with its bronze flying on and its stone hoop dropping (`gong`). Changing ships is two hoops of
   light closing on the hull from either end (`boardShip`).
 - **What is thrown at you was rebuilt last.** The enemies' shots were plain solids, and the Dragon's fireball three flat orange lumps, beside
