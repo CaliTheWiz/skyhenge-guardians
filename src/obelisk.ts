@@ -19,9 +19,9 @@ const FLOOR = 1.6, // over the grass in the middle of the island
   HEART = 19, // the stone that hangs in the split
   FIRE = 10.5, // how high the flames reach
   EYE = 7.5, // the middle of the way through, over the fire
-  /** How near that you fly to open it, and how far off you have to go before it will open again. */
-  REACH = 9.5,
-  CLEAR = 26,
+  /** How far in front of the split and behind it you are in it, and how far you have to come out before it will open again. */
+  REACH = 7.5,
+  CLEAR = 14,
   /** Runes up each face of each half, and the tablets' way round. */
   RUNGS = 6,
   ROUND = 14.5,
@@ -151,6 +151,7 @@ export class Obelisk {
   readonly posts: Collider[] = [];
   private readonly spot = new THREE.Group();
   private readonly floor: number;
+  private readonly turn: { readonly sin: number; readonly cos: number };
   private readonly crown = new THREE.Group();
   private readonly halo = new THREE.Group();
   private readonly heart = new THREE.Group();
@@ -183,6 +184,7 @@ export class Obelisk {
     this.floor = world.ground(x, z, base + 40) + FLOOR;
     spot.position.set(x, this.floor, z);
     spot.rotation.y = yaw;
+    this.turn = { sin: Math.sin(yaw), cos: Math.cos(yaw) };
     root.add(spot);
     this.hearth.set(x, this.floor + EYE, z);
 
@@ -412,9 +414,14 @@ export class Obelisk {
   }
   /** True once each time you fly into it. You have to leave before it will open again. */
   met(p: THREE.Vector3) {
-    const d = p.distanceToSquared(this.hearth);
-    if (d > CLEAR ** 2) this.away = true;
-    if (!this.away || d > REACH ** 2 || this.up < 1) return false;
+    // anywhere in the split counts, from the floor to the crown: whoever flies through has flown in
+    const { x, z } = this.spot.position,
+      { sin, cos } = this.turn,
+      up = p.y - this.floor,
+      side = Math.abs((p.x - x) * cos - (p.z - z) * sin),
+      out = Math.abs((p.x - x) * sin + (p.z - z) * cos);
+    if (out > CLEAR || side > outer(0) + 4 || up > CROWN + 8) this.away = true;
+    if (!this.away || out > REACH || up < -4 || up > CROWN || side > inner(clamp(up, 0, TALL)) + 1.5 || this.up < 1) return false;
     this.away = false;
     return true;
   }

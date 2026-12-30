@@ -197,7 +197,8 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - The forge opens by flying into it, and has to be left before it will open again, or it would trap you.
 - **It is an obelisk split down the middle, 47 meters tall, that you fly in through.** It has to be the biggest thing on its island and read as an
   obelisk from where you come in, beside portals and a volcano; a low hearth between two horns did not. The split is wide enough for every ship from the front and from
-  behind, which the `forge` test flies.
+  behind, and **all of it opens the screen, from the floor to the crown**: with only the space round the fire counting, a ship could go through higher up and nothing
+  happened. Coming 14 meters out is enough for it to open again, so a tight turn works. The `forge` test flies all of that.
 - **It shows how far your ship is without knowing what the upgrades are.** `carve` gets a number from 0 to 3 for each. A tablet circles it for each,
   up to four, and the runes on its faces burn from the foot up with all of them together, in the ship's own color. So upgrades can change without touching it.
   The tablets go round it, not in the split: three in there would be too small to read, and in the way.
