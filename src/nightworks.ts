@@ -142,7 +142,7 @@ const fins: Build = (y, _k, way) => {
     list = (pair ? sides : [0]).map(k => {
       const g = y.hinge(k * 0.3, 0.3, -0.5),
         lean = k * 0.62,
-        tall = pair ? 1.75 : 2.15,
+        tall = pair ? 1.6 : 1.7,
         root = V(0, 0, 0),
         tip = V(Math.sin(lean) * tall, Math.cos(lean) * tall, 2.0),
         knee = V(Math.sin(lean) * tall * 0.42, Math.cos(lean) * tall * 0.42, 0.55),
