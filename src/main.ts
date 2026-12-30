@@ -465,10 +465,8 @@ const TITAN_SEAT = 46;
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
 const SPLIT_FOR = 0.75, // seconds the picture stays cut in two
   DRILL_END = 3.6;
-/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
-    below the portals to shoot at anyone looking at them. */
-const SPAR = 5,
-  SPAR_AT = new THREE.Vector3(168, 34, -200);
+/** The crystal whose sentinel is the one to practise on at home (flock.ts). */
+const SPAR = 5;
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _far = new THREE.Vector3(),
@@ -1764,8 +1762,8 @@ export class GameManager {
       return true;
     }
     const from = this.skiff.pos,
-      list = this.targets
-        .filter(c => c.alive && (isGoal(c) || c.kind === 'gong'))
+      up = this.home.on ? this.home.flock.flying : [], // at home whatever shoots at you comes before the gongs
+      list = (up.length ? up : this.targets.filter(c => c.alive && (isGoal(c) || c.kind === 'gong')))
         .map(c => c.pos)
         .sort((a, b) => a.distanceToSquared(from) - b.distanceToSquared(from));
     if (!list.length) {
@@ -2165,7 +2163,6 @@ export class GameManager {
     this.rig.upright();
     this.arrive(fresh);
     if (fresh) this.audio.whoosh(0.4);
-    this.sparT = 0;
     this.hud.toast(done ? 'Tutorial done. You are back home' : '');
   }
   /** What home needs to know of the save, however you got there. */
@@ -2213,7 +2210,6 @@ export class GameManager {
     this.foes.reset();
     this.keeper.stay();
     this.ghost.begin(false);
-    this.sparT = 9;
     const rise = home.arise(this.ship, this.locker, this.progress);
     this.livesHere();
     this.dawn.begin(x, z, [
@@ -2454,20 +2450,14 @@ export class GameManager {
     getEl('boss').classList.toggle('on', !!name);
     document.body.classList.toggle('fight', !!name);
   }
-  /** Seconds until the sentinel you can practise on is back. */
-  private sparT = 0;
   /** Everything that only happens at home. */
   private atHome(dt: number) {
     const s = this.skiff;
     this.turning(dt);
     this.home.update(dt, s.pos);
-    // one sentinel patrols the back island on the left, over the gongs, to practise sending shots back at
-    const d = this.drones.list.find(q => q.home === SPAR);
-    if (d && !d.alive && (this.sparT -= dt) <= 0) {
-      d.reset({ pos: SPAR_AT });
-      this.sparT = 6;
-    }
-    if (d && this.home.stray.leading && d.state === 'patrol') d.cool = Math.max(d.cool, 2); // it lets you follow the fox in peace
+    const { flock, stray } = this.home;
+    flock.update(dt, s.pos, this.foes, this.drones.list.find(q => q.home === SPAR)!, this.fsm.inControl && !s.dead);
+    if (stray.leading) for (const q of flock.flying) if (q.state === 'patrol' || q.state === 'roam') q.cool = Math.max(q.cool, 2); // they let you follow the fox in peace
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) k === this.ship ? this.reskin() : this.trade(k);
     if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
@@ -3393,7 +3383,7 @@ export class GameManager {
     }
     this.audio.boom(d.pos.x, d.pos.z);
     this.burst(d.kind === 'brute' ? 1 : 0.6);
-    this.hud.call('+' + (pay * this.flow).toLocaleString('en-US'), 'gain', d.pos);
+    if (this.stage !== 'home') this.hud.call('+' + (pay * this.flow).toLocaleString('en-US'), 'gain', d.pos); // there is no score at home
     this.wave(d.pos, 0.6);
     this.hitstop = CFG.hitstop;
     this.rig.shake(d.kind === 'brute' ? 0.5 : 0.34);
