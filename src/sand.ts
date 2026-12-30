@@ -18,7 +18,6 @@ import { lay, level, shore } from './pools';
 import { Raiders, fill } from './raiders';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
-import { WELLS } from './progress';
 import { savedPlace } from './saves';
 import { lookFrom } from './sight';
 import { STATE } from './state';
@@ -26,7 +25,6 @@ import { Sting } from './sting';
 import { Strata } from './strata';
 import { GUST } from './textures';
 import { PAY } from './upgrades';
-import { Wells } from './wells';
 import { WHIRL, Wastes } from './wastes';
 import { WayOut } from './wayout';
 import type { AudioEngine } from './audio';
@@ -68,8 +66,6 @@ const BACK: Readonly<Record<LandStage, string>> = {
   den: 'to the Void Scorpion',
 };
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
-/** The ship whose skin the wells win. */
-const WELL_SHIP = 'dragonfly';
 
 export class Sandhenge implements Land {
   readonly id = 'sandhenge';
@@ -87,7 +83,6 @@ export class Sandhenge implements Land {
   hold!: Hold;
   boss!: Scorpion;
   oasis!: Oasis;
-  wells!: Wells;
   /** Out of the den, once there is nothing left to fight in it. */
   way!: WayOut;
   readonly furrows = new Furrows();
@@ -200,9 +195,7 @@ export class Sandhenge implements Land {
     yield;
     this.oasis = new Oasis(g, this.strata, fx);
     yield;
-    this.wells = new Wells(g, this.strata, fx, audio);
     yield* this.strata.sands();
-    this.wells.onOpen = (i, at, all) => this.found(i, at, all);
     yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     yield;
@@ -246,7 +239,7 @@ export class Sandhenge implements Land {
   }
   private readonly fell: Drop[] = [];
   get marks() {
-    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks, ...this.wells.marks];
+    return [...this.raiders.marks, ...this.stones, ...this.hold.marks, ...this.boss.marks];
   }
   /** The race is over, whatever has come after it. */
   get over() {
@@ -295,11 +288,9 @@ export class Sandhenge implements Land {
     document.body.classList.toggle('home', free); // nothing to count there
     this.world.seal(false, true);
     if (!this.mirage) this.imagine();
-    this.begin(game.skiff, again, late, free, game.progress.wells, from);
+    this.begin(game.skiff, again, late, free, from);
     game.bay.pickups.strew(this.loot);
     game.skiff.whole = free;
-    // the skin that may be won out here is made now, or the picture would stop while it is
-    if (game.ship === WELL_SHIP && game.skinOn === 'craft' && game.progress.wells.length < WELLS && game.skiff.build(WELL_SHIP, 'relic')) game.ahead(game.skiff.root);
     return -0.02; // level, so that a thumb on the left stick alone stays off the sand
   }
   /** By key, whoever is still looking round starts looking round again. */
@@ -359,23 +350,10 @@ export class Sandhenge implements Land {
     game.skiff.hull = game.skiff.st.hull;
     game.cleared('sandhenge');
   }
-  /** An old well out there is open, for good, and `all` if there are no more. */
-  private found(i: number, at: THREE.Vector3, all: boolean) {
-    const { game } = this;
-    game.progress.openWell(i);
-    game.pay(all ? PAY.wells : PAY.well, at);
-    if (!all) return;
-    this.audio.fanfare();
-    if (!game.locker.earn(WELL_SHIP, 'wells')) return;
-    this.wells.send(at, () => {
-      if (game.ship === WELL_SHIP && game.skinOn !== 'relic') game.hatch();
-      else game.audio.boardShip(); // it goes along in there, and circles its own ship at home
-    });
-  }
 
   /* ---------- coming and going ---------- */
   /** Out over the desert, on the way to the line, or on it when `again`. `late` is straight to the scorpion, and `free` is the desert after it. */
-  begin(k: PlayerSkiff, again: boolean, late = false, free = false, wells: readonly number[] = [], from?: LandSave) {
+  begin(k: PlayerSkiff, again: boolean, late = false, free = false, from?: LandSave) {
     const g = this.gorge;
     this.on = g.root.visible = true;
     this.state = free ? 'free' : again ? 'grid' : 'roam';
@@ -398,7 +376,6 @@ export class Sandhenge implements Land {
     g.barred = !again && !free;
     g.calm = this.wastes.calm = free;
     this.oasis.set(free);
-    this.wells.set(free, wells);
     this.furrows.clear();
     this.gale.reset(free);
     this.squall.reset();
@@ -542,7 +519,6 @@ export class Sandhenge implements Land {
   end() {
     if (!this.on) return;
     this.oasis.set(false);
-    this.wells.set(false, []);
     this.furrows.clear();
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
@@ -571,7 +547,6 @@ export class Sandhenge implements Land {
     return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}${this.record ? ', your best' : ''}\n` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
   }
   strike(c: SandMark, dmg: number, game: GameManager, bomb = false) {
-    if (c.role === 'well') return this.wells.strike(c, dmg, game, bomb);
     const i = this.stones.indexOf(c),
       gem = this.strata.gems[i];
     if (c.role === 'rose' || c.role === 'guard') return this.hold.strike(c, dmg, game);
@@ -670,7 +645,6 @@ export class Sandhenge implements Land {
     this.gust.update(dt, game, this.state === 'race' || this.state === 'chase' ? 'course' : this.state === 'roam' ? 'idle' : null, this.raiders.list);
     this.gale.update(dt, this.state !== 'roam' && !free && this.t > -COUNT + 0.8, this.dark, g.s, Math.max(this.squall.near, this.gust.near), this.fair);
     this.oasis.update(dt, s, this.fx.eye, this.furrows, this.audio);
-    if (free) this.wells.update(dt, game, this.fx.eye);
     this.see();
     this.hold.update(dt, game, this.over && this.rest < 0);
     this.hunt(dt, game);
@@ -951,7 +925,7 @@ export class Sandhenge implements Land {
       k = game.skiff,
       near = q ? q.w.s - q.w.deep / 2 - g.along : 0;
     // it goes out as you get there: what there is to look at then is the ship
-    this.lit = damp(this.lit, q && !g.slotted(q) ? (g.thread ? 0.55 : 0.32) * smooth(6, 26, near) : 0, near < 26 ? 14 : 9, dt);
+    this.lit = damp(this.lit, q ? (g.thread ? 0.55 : 0.32) * smooth(6, 26, near) : 0, near < 26 ? 14 : 9, dt);
     for (const o of this.frame) {
       o.visible = this.lit > 0.02;
       o.material.color.setRGB(2.4 * this.lit, 1.5 * this.lit, 0.45 * this.lit);

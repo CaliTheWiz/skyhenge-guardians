@@ -10,7 +10,7 @@ import { FRONT, GROWN } from './desert';
 import { GL_PART, GL_TRACK, GL_WASH, PATH, TRACK, WASH } from './furrows';
 import { PALM, datePalm, palmMaterials } from './flora';
 import { HULL, LAKE } from './gorge';
-import { BRIDGE, CONES, FALLS, FILL, GL_POOLS, ISLE, LAID, POOLS, WATER, crag, edgeOf, level, shore, spot } from './pools';
+import { BRIDGE, FALLS, FILL, GL_POOLS, ISLE, LAID, POOLS, WATER, crag, edgeOf, level, shore, spot } from './pools';
 import { boulder } from './stones';
 import { GUST, TIME } from './textures';
 import { SWASH } from './water';
@@ -468,7 +468,7 @@ export class Oasis {
   private kept(x: number, z: number, pad: number) {
     const a = x - this.mid.x,
       u = this.mid.z - z;
-    return Math.hypot(a, u) < ISLE.r + 4 + pad || (Math.abs(a) < 18 + pad && u > 40) || FALLS.some(f => Math.hypot(a - f.x - Math.cos(f.to) * 6, u - f.u - Math.sin(f.to) * 6) < f.w * 0.5 + 2 + pad) || CONES.some(([p, q]) => Math.hypot(a - p, u - q) < 9 + pad);
+    return Math.hypot(a, u) < ISLE.r + 4 + pad || (Math.abs(a) < 18 + pad && u > 40) || FALLS.some(f => Math.hypot(a - f.x - Math.cos(f.to) * 6, u - f.u - Math.sin(f.to) * 6) < f.w * 0.5 + 2 + pad);
   }
   /** Bare trunks round the dry pools, which get their crowns back. */
   private palms() {

@@ -75,7 +75,7 @@ export default async ({ browser, url }) => {
         return {
           on: +getComputedStyle(e).opacity > 0.9,
           text: document.getElementById('wonScore').textContent + ' / ' + [...document.querySelectorAll('#wonSay span')].map(s => s.textContent).join(' / '),
-          fits: parts.length > 2 && parts.every(a => a.left >= left && a.right <= innerWidth - right && a.top >= top && a.bottom < innerHeight * 0.55),
+          fits: parts.length > 0 && parts.every(a => a.left >= left && a.right <= innerWidth - right && a.top >= top && a.bottom < innerHeight * 0.55),
         };
       }, size.insets ?? {});
     await page.evaluate(() => titan());
@@ -90,10 +90,13 @@ export default async ({ browser, url }) => {
     const s = await say(),
       at = await page.evaluate(() => ({ state: game.state, stage: game.stage, summary: getComputedStyle(document.getElementById('summary')).visibility === 'visible' && document.getElementById('summary').classList.contains('on') }));
     check(at.state === 'PLAYING' && at.stage === 'home' && !at.summary, `${name}: you fly on through the win, with no screen in between ${JSON.stringify(at)}`);
-    check(s.on && s.fits && /^[\d,]+ \/ New skin: /.test(s.text), `${name}: its score and skin stand over the view ${JSON.stringify(s)}`);
+    check(s.on && s.fits && /^[\d,]+ \/ $/.test(s.text), `${name}: its score stands over the view, and nothing about a skin ${JSON.stringify(s)}`);
     await shot(page, `ending-${name}`);
     await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.finish()));
     check(!(await say()).on, `${name}: and go again by themselves`);
+    // the skin is won as well, and nothing is made of it: it is put on at home
+    const skin = await page.evaluate(() => (fly(9), { won: game.locker.has(game.ship), on: game.skinOn }));
+    check(skin.won && skin.on === 'craft' && !(await say()).on, `${name}: its skin is won too, and the ship keeps its own look ${JSON.stringify(skin)}`);
     check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
     await context.close();
   };

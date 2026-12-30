@@ -22,7 +22,7 @@ means any harm.
 - **The oasis is large, and made of small things** (`src/oasis.ts`, `src/pools.ts`). One wide sheet of water reads as a sea, and a fountain on bare sand comes
   from nowhere. So the water has a place it comes from: springs high in a sandstone cliff on one side and in steps of white stone on the other. It falls from
   ledge to ledge, each with its pool, into a lake that winds round a flat rock in the middle and is nowhere wide.
-  - `pools.ts` is the lie of the land: the water, the falls, the rock and where the wells play, in the oasis's own numbers. It is baked once into a grid that the sand, the
+  - `pools.ts` is the lie of the land: the water, the falls, and the rock, in the oasis's own numbers. It is baked once into a grid that the sand, the
     water, the plants, the animals and what a ship runs into all read, so they can't disagree. Move something there and everything else follows.
   - The rock is part of the ground (`rise` in `src/gorge.ts`), and a ship slides along its faces (`cling`). The bridge at the back is there to be flown under, so the way to it is kept clear.
   - Before the race is won it is all there, dry: bare rock, beds of split clay and trunks without crowns. What comes back later is seen to have been there.
@@ -33,21 +33,6 @@ means any harm.
   where it went through and come down again behind it. All of this but the water is there in the race too. None of it pushes the ship.
 - **Small life** (`src/critters.ts`): butterflies at the flowers, gold scarabs and gnats over the water, all moved by the graphics card alone; egrets that go up when a ship comes close and return to their
   places, gazelles that run to the next meadow, lizards, and fish that leap ahead of a ship, more of them when it skims. Nothing can be aimed at or hurt, and none of them is a guardian.
-- **Five old wells are hidden out there** (`src/wells.ts`), each shut in its own way, so finding one is a small thing to work out and not a pick-up:
-  a crystal to shoot off, a drift to blow away by flying low and fast, two great slabs to fly between, a cap for a bomb, and in the
-  great hall a hanging stone to shoot down. A new one should be opened by something a ship does anyway, and by something no other one uses.
-  - **The two slabs** (`Tent` and `squeeze` in `src/gorge.ts`) stand where a stone wheel used to unscrew as one flew round it. Circling one spot is slow work with a thumb, and it made nobody
-    look twice. A gap says what to do by itself. It works from both ends, in every ship: near an end the ship is drawn in a little, up where they are close together it turns on its edge, and whoever clips a slab slides
-    along it at no cost. Going past the middle opens the well, and the water throws the slabs apart. A roll in front of it goes through as at any opening of the race, but no frame lights up, since here there is no hurry.
-- **What gives them away belongs to the desert**: white birds go round over those under the sky, and the one in the great hall is under the only
-  stone that hangs there. There is no marker, no count and no distance on the screen. How many are open can be seen at the oasis, where each adds a
-  jet of water in the lake, on its own mound of white stone (`CONES`), and all five put a rainbow over it. That stands away from the sun, where a real one would, so it is seen flying back.
-- **All five win the Spark's skin**, and nothing else does (`skinFrom` in `src/progress.ts`). With the water of the last one a small dragonfly of light comes up (`src/wisp.ts`), flies to
-  the ship, goes round it and into it. A Spark comes out from under its stone as the Glasswing there and then. Any other ship stays as it is, and at home the light circles the Spark. It says nothing in words, and
-  it is gone after five seconds, because no guardian lives out here. The skin is made on the way into the desert (`enter` in `src/sand.ts`), or the picture would stop for it.
-- An open well stays open in the save (`wells` in `src/progress.ts`), pays runes once, and goes on being of use: flying through its water fills the
-  boost and gives a push.
-- The wells are only there while the desert is free. In the race they would be one more thing to look at where there is enough already.
 - **The scorpion lives here** (`living` in `src/scorpion.ts`, `src/scorpionday.ts`). Its place is the flat rock in the middle, with water all round, and now and then it
   walks over the causeway to the sand in front, drinks there and comes back. It basks with its tail laid round it, cleans one claw and then the other, and digs itself in for a nap: what real ones do, at its size.
   `ROUND` keeps it clear of the palms and out of the water, which is worth measuring again if any of those move.
@@ -61,4 +46,4 @@ means any harm.
   He comes in over the arch as the green spreads. If nobody woke him the storm had him: his camp is there with the fire out and nobody in it. Nothing says so. Which of the two it is stays in the save
   (`racer` in `src/progress.ts`), and he races again from here only if he is here. A save that freed the desert before this was counted has him.
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
-- `npm test -- wells` opens every one of them, flies low over sand and water, and scares the birds.
+- `npm test -- wells` flies low over sand and water, and scares the birds.

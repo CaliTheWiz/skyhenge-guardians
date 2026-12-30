@@ -2502,20 +2502,9 @@ export class GameManager {
       if (say) this.hud.toast(say);
       return;
     }
-    this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);
-    this.flake(up);
-  }
-  /** The skin of the ship you are in has just been won out in a world, and comes out from under the stone there and then. */
-  hatch() {
-    const { hull } = this.skiff;
-    this.dress('relic');
-    this.skiff.hull = hull;
-    this.flake(true);
-  }
-  /** Stone flying off the ship, or onto it. */
-  private flake(up: boolean) {
-    const { glow } = CHASSIS_CONFIGS[this.ship],
+    const { glow } = CHASSIS_CONFIGS[k],
       { pos: p, vel: v } = this.skiff;
+    this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);
     this.audio.wakeSkin(up);
     this.rig.punch(up ? 6 : 3);
     for (let i = 0; i < 46; i++) {
@@ -2913,12 +2902,8 @@ export class GameManager {
     this.place = null;
     if (savedPlace()?.land === level) keepPlace(null);
     this.beaten(level);
-    const { won, ship } = this,
-      gains: Win['gains'] = [
-        ...(won ? [{ glyph: glyphOf(won), text: `New ship: ${CHASSIS_CONFIGS[won].name}` }] : []),
-        ...(this.earned ? [{ glyph: glyphOf(ship, 'relic'), text: `New skin: ${CHASSIS_CONFIGS[ship].relic}` }] : []),
-      ];
-    this.hud.won({ score: this.score, gains });
+    const { won } = this;
+    this.hud.won({ score: this.score, gains: won ? [{ glyph: glyphOf(won), text: `New ship: ${CHASSIS_CONFIGS[won].name}` }] : [] });
     this.won = null;
   }
   /** Something hidden has been found. It pays once in a save, and that is all: nothing is said of it, and nothing on any screen tells that there is something to find. */
@@ -3100,12 +3085,7 @@ export class GameManager {
     const waits = this.won && `You won the ${CHASSIS_CONFIGS[this.won].name}. It is waiting with your other ships at home.`;
     getEl('sSay').textContent = tale
       ? won
-        ? [
-            waits,
-            this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
-          ]
-            .filter(Boolean)
-            .join(' ')
+        ? waits || ''
         : tale.say
       : why === 'hull' && this.lavaLast
         ? 'The lava burned through the hull. When the air starts to waver you are too low: climb, and fly through rings to patch it up.'
