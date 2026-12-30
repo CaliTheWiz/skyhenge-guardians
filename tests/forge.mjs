@@ -331,6 +331,44 @@ async function runes(browser, url) {
   await press(1);
   check((await up()).state === 'PLAYING', 'B leaves');
   await pad(null);
+  // the way in is wide enough: every ship is flown at it from outside, from the front and from behind, and gets there unharmed
+  const ways = await page.evaluate(() => {
+    const { home, world } = game,
+      at = home.hearth,
+      front = Math.atan2(-2 - at.x, 214 - at.z),
+      bad = [];
+    for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'])
+      for (const turn of [0, Math.PI])
+        for (const off of [-3, 0, 3]) {
+          game.pick(ship, true);
+          game.goHome();
+          for (let i = 0; i < 10; i++) game.tick(1 / 60);
+          const s = game.skiff,
+            a = front + turn;
+          s.pos.set(at.x + Math.sin(a) * 46 + Math.cos(a) * off, at.y + 1, at.z + Math.cos(a) * 46 - Math.sin(a) * off);
+          game.rig.yaw = s.yaw = a;
+          game.rig.pitch = 0;
+          const hull = s.hull;
+          game.keys.add('KeyW');
+          let n = 0;
+          while (!game.forge.up && n++ < 400) game.tick(1 / 60);
+          game.keys.clear();
+          if (!game.forge.up || s.hull !== hull) bad.push([ship, turn ? 'back' : 'front', off, s.pos.distanceTo(at).toFixed(1), hull, s.hull].join(' '));
+          if (game.forge.up) game.closeForge();
+        }
+    return { bad, posts: home.forge.posts.every(p => world.colliders.includes(p)) };
+  });
+  check(ways.posts && !ways.bad.length, 'every ship can be flown in through the split, from both sides ' + JSON.stringify(ways));
+  const shown = await page.evaluate(() => {
+    const f = game.home.forge,
+      look = steps => {
+        f.carve([1, 1, 1], steps);
+        f.update(0, game.skiff.pos);
+        return [f.tablets.filter(t => t.spot.visible).length, f.runes.reduce((n, r) => n + r.prop.tint.r, 0)];
+      };
+    return [look([0, 0, 0]), look([3, 0, 0]), look([3, 3, 3]), look([3, 0, 0, 1])];
+  });
+  check(shown.slice(0, 3).every(q => q[0] === 3) && shown[3][0] === 4 && shown[0][1] < shown[1][1] && shown[1][1] < shown[2][1], 'it has a tablet for each upgrade, and more of its runes burn the more is done ' + JSON.stringify(shown));
   // the rest of the game still knows it, and a new save does not
   await reopen(page);
   check(await page.evaluate(() => game.shop.step('twin') === 3), 'upgrades are there after the page is opened again');
