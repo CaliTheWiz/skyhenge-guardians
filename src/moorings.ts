@@ -8,6 +8,7 @@ import { BERTHS, FLEET, RAY, downRay, moored, mooring } from './layout';
 import { Leaves } from './leaves';
 import { paver } from './obelisk';
 import { carved } from './runes';
+import { FLEET as SAYS } from './carvings';
 import { GeoBatch, M, box, cyl } from './world';
 import type { WorldBuilder } from './world';
 import type { Island, ScenerySlot } from './types';
@@ -115,7 +116,7 @@ export function buildMoorings(world: WorldBuilder, isl: Island, still: Record<Sc
     for (let i = 0; i < n; i++) ring(r0, r1, ((i + turn) / n) * TAU, (TAU / n) * 0.96, low - 1, low + up - rng() * 0.08, tone(), { rough: 0.1, moss: 0.35 });
   b.add(cyl(1.7, 1.8, 1.2, 12), fan.clone().multiply(M(0, low + 0.3)), GOLD, { gold: 1 });
   for (const [r, y] of [[4.75, 0.5], [8.1, 0.42]]) b.add(new THREE.TorusGeometry(r, 0.17, 4, 48).rotateX(Math.PI / 2), fan.clone().multiply(M(0, low + y)), GOLD, { gold: 1 });
-  for (let i = 0; i < 9; i++) carved(g, i, on(((i + 0.5) / 9) * TAU, 6.5, low + 0.6).multiply(M(0, 0, 0, -Math.PI / 2, 0, 0, 0.62, 0.62, 1)), 0xffffff);
+  for (let i = 0; i < 9; i++) carved(g, SAYS.floor[(i + 4) % 9], on(((i + 0.5) / 9) * TAU, 6.5, low + 0.6).multiply(M(0, 0, 0, -Math.PI / 2, 0, 0, 0.62, 0.62, 1)), 0xffffff);
 
   for (const { a, r, row } of BERTHS) {
     if (row) continue;
@@ -128,8 +129,9 @@ export function buildMoorings(world: WorldBuilder, isl: Island, still: Record<Sc
       for (const k of [-1, 1]) b.add(box(w, 0.9, long), on(a, from + long / 2, low - 0.08 - rng() * 0.07).multiply(M(k * (w / 2 + 0.3), 0)), tone(), { rough: 0.09, moss: 0.5 });
     }
     for (let i = 0; i < 14; i++) b.add(paver(3.4, 6.6, (i / 14) * TAU, (TAU / 14) * 0.96, -0.7, 0.32 - rng() * 0.08), on(a, r, low), tone(), { rough: 0.1, moss: 0.45 });
-    // its rune, on the wall behind it
-    carved(g, Math.round(a / RAY + 2.5), on(a, FLEET.wall - 1.28, low + 2.35).multiply(M(0, 0, 0, 0, 0, 0, 1.05, 1.05, 1)), 0xffffff);
+    // and a word on the wall behind it, laid along the curve
+    const word = SAYS.wall[Math.round(a / RAY + 2.5)];
+    [...word].forEach((c, i) => carved(g, c, on(a + ((i - (word.length - 1) / 2) * 2.15) / (FLEET.wall - 1.28), FLEET.wall - 1.28, low + 2.35).multiply(M(0, 0, 0, 0, 0, 0, 1.05, 1.05, 1)), 0xffffff));
   }
 
   // the step: a wall right across the island, with a stair in the middle and a pillar where each pier stands before it
@@ -162,7 +164,8 @@ export function buildMoorings(world: WorldBuilder, isl: Island, still: Record<Sc
     b.add(box(3.4, 0.9, 3.4), at.clone().multiply(M(0, 0.3)), tone(), { rough: 0.12, moss: 0.5 }).add(box(2.6, 0.8, 2.6), at.clone().multiply(M(0, 1.1)), tone(), { rough: 0.1 });
     b.add(cyl(0.85, 1.35, 3.6, 4), at.clone().multiply(M(0, 3.2, 0, 0, Math.PI / 4)), tone(), { rough: 0.1 });
     b.add(cyl(1.02, 1.02, 0.3, 4), at.clone().multiply(M(0, 5, 0, 0, Math.PI / 4)), GOLD, { gold: 1 }).add(cyl(0.02, 0.86, 1.3, 4), at.clone().multiply(M(0, 5.8, 0, 0, Math.PI / 4)), GOLD, { gold: 1 });
-    for (const f of [0, 1]) carved(g, n + 3 + f, at.clone().multiply(M(0, 0, 0, 0, f * Math.PI)).multiply(M(0, 3.1, 0.84, -0.098, 0, 0, 0.42, 0.62, 1)), 0xffffff);
+    const nth = n + (n < 0 ? 3 : 2);
+    for (const f of [0, 1]) carved(g, SAYS.piers[f][f ? 5 - nth : nth], at.clone().multiply(M(0, 0, 0, 0, f * Math.PI)).multiply(M(0, 3.1, 0.84, -0.098, 0, 0, 0.6, 0.6, 1)), 0xffffff);
     solid(Math.cos(a) * r, Math.sin(a) * r, 1.4, low - 2, low + 6.4);
     // and its pillar in the wall
     if (Math.abs(n) > 2) continue;
@@ -200,7 +203,7 @@ export function buildMoorings(world: WorldBuilder, isl: Island, still: Record<Sc
         h = (WING.up - 3.6) / 5;
       b.add(box(w, h - 0.12, w * 0.8), foot.clone().multiply(M(0, 1.8 + h * (i + 0.5))), tone(), { rough: 0.12 });
       if (i === 1 || i === 4) b.add(box(w + 0.4, 0.4, w * 0.8 + 0.4), foot.clone().multiply(M(0, 1.8 + h * (i + 1))), GOLD, { gold: 1 });
-      for (const f of [0, 1]) if (i > 0 && i < 4) carved(g, i + f + (k > 0 ? 1 : 0), foot.clone().multiply(M(0, 1.8 + h * (i + 0.45), 0, 0, f * Math.PI)).multiply(M(0, 0, w * 0.4 + 0.06, 0, 0, 0, 0.6, 0.6, 1)), 0xffffff);
+      for (const f of [0, 1]) if (i > 0 && i < 4) carved(g, SAYS.wings[f][+(k > 0 !== !!f)][3 - i], foot.clone().multiply(M(0, 1.8 + h * (i + 0.45), 0, 0, f * Math.PI)).multiply(M(0, 0, w * 0.4 + 0.06, 0, 0, 0, 0.6, 0.6, 1)), 0xffffff);
     }
     // the shoulder: a round stone with a sun on it that every feather grows out of
     const joint = foot.clone().multiply(M(0, WING.up));

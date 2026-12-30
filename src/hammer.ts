@@ -5,6 +5,8 @@
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { clamp } from './config';
+import { carved } from './runes';
+import { HULLS } from './carvings';
 import { M, box, loft } from './world';
 import { Yard, mottled, sides } from './yard';
 import { canopy } from './crafts';
@@ -92,10 +94,7 @@ export function hammerCraft(mats: HullMaterials): Hull {
       b.gold.add(box(0.16, 1.42, 1.42), M(k * 1.05, 0, 0), WHITE);
       // runes cut in the back and the front of it
       for (const s of sides) {
-        const face = (x: number, h: number, w: number, tall: number) => b.glow.add(box(w, tall, 0.05), M(k * x, h, s * 0.83), WHITE);
-        face(1.92, 0.42, 0.74, 0.1);
-        face(1.68, 0.0, 0.1, 0.84);
-        face(2.16, 0.1, 0.1, 0.62);
+        carved(b.glow, HULLS.hammer[+(s > 0)][+(k * s > 0)], M(k * 1.92, 0.05, s * 0.83, 0, s > 0 ? 0 : Math.PI, 0, 0.36, 0.36, 1), WHITE, 0.05);
       }
       // gun ports
       b.gold.add(box(0.5, 0.5, 0.3), M(k * 1.15, -0.02, -0.7), WHITE);

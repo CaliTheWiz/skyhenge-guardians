@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { TAU, rand, seeded, smooth } from './config';
 import { PRIMER } from './layout';
 import { carved } from './runes';
+import { PRIMER as SAYS } from './carvings';
 import { TIME } from './textures';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
@@ -42,8 +43,7 @@ export class Primer {
     const isl = world.islands[PRIMER.isle],
       { spot } = this,
       b = new GeoBatch(seeded(69)),
-      glow = new THREE.MeshBasicMaterial(),
-      put = <T extends THREE.Object3D>(o: T, m: THREE.Matrix4) => (m.decompose(o.position, o.quaternion, o.scale), o);
+      glow = new THREE.MeshBasicMaterial();
     this.at = new THREE.Vector3(isl.x, world.ground(isl.x, isl.z, isl.base + 40), isl.z);
     spot.position.copy(this.at);
     spot.rotation.y = PRIMER.turn;
@@ -60,15 +60,18 @@ export class Primer {
     spot.add(rock);
     this.pool = new PropBatch(scene, new THREE.CircleGeometry(7.9, 28).rotateX(-Math.PI / 2), glow, 1, { tint: true }).add(spot);
     this.pool.position.y = 0.75;
-    // one rune over another on every face, each a little smaller than the last
-    const marks = [0, 1, 2].map(n => new PropBatch(scene, carved(new GeoBatch(seeded(70)), n, M(), 0xffffff).build(), glow, RUNGS * 4, { tint: true }));
-    for (let face = 0; face < 4; face++)
-      for (let i = 0; i < RUNGS; i++) {
+    // one rune over another on every face, each a little smaller than the last, read from the top down
+    for (let i = 0; i < RUNGS; i++) {
+      const rung = new GeoBatch(seeded(70));
+      rung.lit = false;
+      for (let face = 0; face < 4; face++) {
         const up = (i + 0.62) / (RUNGS + 0.2),
           out = WIDE * (1 - 0.32 * up) * Math.SQRT1_2 + 0.03,
           size = 1.65 - up * 0.5;
-        this.runes.push(put(marks[(i + face) % 3].add(spot), M(0, 0, 0, 0, (face * TAU) / 4).multiply(M(0, 1.8 + up * TALL, out, -0.03, 0, 0, size, size, 1))));
+        carved(rung, SAYS[face][RUNGS - 1 - i], M(0, 0, 0, 0, (face * TAU) / 4).multiply(M(0, 1.8 + up * TALL, out, -0.03, 0, 0, size, size, 1)), 0xffffff);
       }
+      this.runes.push(new PropBatch(scene, rung.build(), glow, 1, { tint: true }).add(spot)); // the four that are lit together
+    }
     const stones = new PropBatch(scene, ...stone(new GeoBatch(seeded(73)).add(new THREE.DodecahedronGeometry(1, 0), null, BASALT, { rough: 0.3 })), ROCKS, { shadow: true });
     for (let i = 0; i < ROCKS; i++) this.rocks.push(stones.add(spot));
     this.post = { x: this.at.x, z: this.at.z, r: WIDE * 0.86, low: this.at.y - 6, top: this.at.y + TALL + 5, nm: 0, mono: false };
