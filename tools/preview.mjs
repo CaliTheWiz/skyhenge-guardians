@@ -1,7 +1,7 @@
 /* Packs the game into one HTML file, for trying out a branch before it is live: node tools/preview.mjs [out.html] [title]
    NEW=1 makes the first save a new game, which opens with the ship being woken, instead of one that has seen the tutorial.
    RUNES=2600 puts at least that many runes in the first save, for trying upgrades.
-   Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game. */
+   RUNES=2000 puts that many runes in the first save, for trying upgrades.
 import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'vite';
