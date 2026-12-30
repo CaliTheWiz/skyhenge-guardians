@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, damp, rand, seeded, smooth } from './config';
 import { FLOCK } from './layout';
-import { carved } from './runes';
+import { inscribe } from './runes';
+import { FLOCK as SAYS } from './carvings';
 import { TIME } from './textures';
 import { arc, crown, gaze, jaw, mask, plate } from './titan';
 import { GeoBatch, M, PropBatch, cyl } from './world';
@@ -92,15 +93,15 @@ export class Flock {
     b.patina = true;
     // two round steps, sunk far enough for the slope, and the three columns
     b.add(cyl(5.7, 6.1, 5, 12), M(0, -1.4), STONE, { rough: 0.22, moss: 0.5 }).add(cyl(4.7, 4.9, 1, 12), M(0, 1.5), STONE, { rough: 0.14, moss: 0.3 }).add(cyl(4.96, 4.96, 0.22, 12), M(0, 1.2), GOLD, { gold: 1 });
-    const marks = [0, 1, 2].map(n => new PropBatch(scene, carved(new GeoBatch(seeded(82)), n, M(), 0xffffff).build(), glow, SEATS.length, { tint: true })),
-      stones: THREE.Material[] = [];
+    const stones: THREE.Material[] = [];
     SEATS.forEach(({ tall }, i) => {
       const seat = M(0, 0, 0, 0, (i / 3) * TAU).multiply(M(0, 1.8, 2.7));
       b.add(cyl(1.3, 1.62, tall, 8), seat.clone().multiply(M(0, tall / 2)), STONE, { rough: 0.16, moss: 0.25, ao: 0.3 });
       b.add(cyl(1.95, 1.4, 0.8, 8), seat.clone().multiply(M(0, tall)), STONE, { rough: 0.12 }).add(cyl(1.72, 1.72, 0.26, 8), seat.clone().multiply(M(0, tall - 0.55)), GOLD, { gold: 1 });
-      const rune = marks[i].add(spot);
-      M(0, 0, 0, 0, (i / 3) * TAU).multiply(M(0, 1.8 + tall * 0.56, 2.7 + 1.42, -0.06, 0, 0, 1.15, 1.15, 1)).decompose(rune.position, rune.quaternion, rune.scale);
-      this.runes.push(rune);
+      const say = new GeoBatch(seeded(82));
+      say.lit = false;
+      inscribe(say, SAYS[i], M(0, 0, 0, 0, (i / 3) * TAU).multiply(M(0, 1.8 + tall * 0.46, 2.7 + 1.42, -0.045)), { size: 0.5, room: tall * 0.78, down: true, deep: 0.2 });
+      this.runes.push(new PropBatch(scene, say.build(), glow, 1, { tint: true }).add(spot));
     });
     const rock = new THREE.Mesh(...stone(b));
     rock.castShadow = rock.receiveShadow = true;

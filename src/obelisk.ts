@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
 import { FORGE, PORCH } from './layout';
 import { patinaGlow } from './patina';
-import { carved } from './runes';
+import { carved, inscribe } from './runes';
+import { FORGE as SAYS } from './carvings';
 import { GL_NOISE, TIME } from './textures';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
@@ -189,8 +190,7 @@ export class Obelisk {
     this.hearth.set(x, this.floor + EYE, z);
 
     const glow = new THREE.MeshBasicMaterial(),
-      marks = [0, 1, 2].map(n => new PropBatch(scene, carved(new GeoBatch(seeded(66)), n, M(), 0xffffff).build(), glow, RUNGS * 6 + PLACES, { tint: true })),
-      put = (o: Prop, m: THREE.Matrix4) => (m.decompose(o.position, o.quaternion, o.scale), o);
+      bright = (b: GeoBatch) => new PropBatch(scene, b.build(), glow, 1, { tint: true });
     const b = new GeoBatch(seeded(67)),
       light = new GeoBatch(seeded(68)); // all that glows and never moves
     b.patina = true;
@@ -201,18 +201,23 @@ export class Obelisk {
     patinaGlow(body[1]).setRGB(1.5, 0.62, 0.14);
     this.mesh(body, spot);
     this.veins = new PropBatch(scene, light.build(), glow, 1, { tint: true }).add(spot);
-    // runes up the front, the back and the outer side of each half
-    for (const k of [-1, 1])
-      for (let face = 0; face < 3; face++)
-        for (let i = 0; i < RUNGS; i++) {
+    // runes on the front, the back and the outer side of each half, read from the top down and lit from the foot up
+    for (let i = 0; i < RUNGS; i++) {
+      const rung = new GeoBatch(seeded(66));
+      rung.lit = false;
+      for (const k of [-1, 1])
+        for (let face = 0; face < 3; face++) {
           const y = 5.6 + i * 4.55,
             size = 1.12 - i * 0.05,
             at =
               face === 2
                 ? M(k * (outer(y) + 0.27), y, 0, 0, (k * Math.PI) / 2).multiply(M(0, 0, 0, -Math.atan((outer(0) - outer(TALL)) / TALL), 0, 0, size, size, 1))
                 : M((k * (outer(y) + inner(y))) / 2, y, 0, 0, face * Math.PI).multiply(M(0, 0, deep(y) + 0.06, -Math.atan((deep(0) - deep(TALL)) / TALL), 0, 0, size, size, 1));
-          this.runes.push({ prop: put(marks[(i + face + (k > 0 ? 1 : 0)) % 3].add(spot), at), at: i / RUNGS });
+          const right = +(face === 1 ? k < 0 : k > 0);
+          carved(rung, (face === 2 ? SAYS.sides : face ? SAYS.back : SAYS.front)[right][RUNGS - 1 - i], at, 0xffffff);
         }
+      this.runes.push({ prop: bright(rung).add(spot), at: i / RUNGS }); // the six that are lit together
+    }
 
     const fire = new THREE.Mesh(blaze(), this.fire);
     fire.renderOrder = 3;
@@ -229,7 +234,7 @@ export class Obelisk {
     this.hoops.push(rings.add(this.heart), rings.add(this.heart));
     this.hoops[1].scale.setScalar(0.74);
     spot.add(this.heart, this.crown, this.halo);
-    this.hang(scene, stone, marks, glow);
+    this.hang(scene, stone, bright, glow);
 
     // what stops a ship: posts up through each half as it leans in, and the crown
     const post = (lx: number, lz: number, r: number, low: number, top: number) =>
@@ -270,14 +275,14 @@ export class Obelisk {
     // runes cut in the floor round it, to be read as you come in
     for (let i = 0; i < 18; i++) {
       const a = ((i + 0.5) / 18) * TAU;
-      if (Math.abs(Math.cos(a)) > 0.25) carved(light, i, M(0, 0.02, 0, 0, a).multiply(M(0, 0, 7, -Math.PI / 2, 0, 0, 0.52, 0.52, 1)), 0xffffff);
+      if (Math.abs(Math.cos(a)) > 0.25) carved(light, i > 4 && i < 13 ? SAYS.floor[1][i - 5] : SAYS.floor[0][(i + 4) % 18], M(0, 0.02, 0, 0, a).multiply(M(0, 0, 7, -Math.PI / 2, 0, 0, 0.52, 0.52, 1)), 0xffffff);
     }
     for (let i = 0; i < 4; i++) {
       const at = M(0, 0, 0, 0, ((i + 0.5) / 4) * TAU).multiply(M(0, -1, 15.7));
       b.add(box(2.9, 1.1, 2.9), at.clone().multiply(M(0, 0.4)), tone(), { rough: 0.12 }).add(box(2.5, 0.24, 2.5), at.clone().multiply(M(0, 1)), GOLD, { gold: 1 });
       b.add(cyl(0.95, 1.5, 6, 4), at.clone().multiply(M(0, 4, 0, 0, Math.PI / 4)), tone(), { rough: 0.12 });
       b.add(cyl(1.08, 1.08, 0.3, 4), at.clone().multiply(M(0, 7, 0, 0, Math.PI / 4)), GOLD, { gold: 1 }).add(cyl(0.02, 0.95, 1.6, 4), at.clone().multiply(M(0, 7.9, 0, 0, Math.PI / 4)), GOLD, { gold: 1 });
-      for (const f of [0, 1]) carved(light, i + f, at.clone().multiply(M(0, 0, 0, 0, f * Math.PI)).multiply(M(0, 4, 0.93, -0.065, 0, 0, 0.5, 0.62, 1)), 0xffffff);
+      for (const f of [0, 1]) inscribe(light, SAYS.guards[i][f], at.clone().multiply(M(0, 0, 0, 0, f * Math.PI)).multiply(M(0, 3.9, 0.92, -0.065)), { size: 0.38, down: true, deep: 0.16 });
     }
   }
   /** One half: courses of stone that lean in as they rise, proud at the edges so that the runes lie in a channel, and torn where it split. */
@@ -359,7 +364,7 @@ export class Obelisk {
     this.mesh(stone(b), this.halo);
   }
   /** The tablets that go round it: one for each upgrade, with its rune and a light for each step, on both faces. */
-  private hang(scene: THREE.Scene, stone: Mason, marks: PropBatch[], glow: THREE.Material) {
+  private hang(scene: THREE.Scene, stone: Mason, bright: (b: GeoBatch) => PropBatch, glow: THREE.Material) {
     const b = new GeoBatch(seeded(71));
     b.patina = true;
     b.add(box(4.3, 6.7, 0.7), null, STONE[1], { rough: 0.08 }).add(box(3.5, 7.5, 0.66), null, STONE[1], { rough: 0.07 });
@@ -376,10 +381,10 @@ export class Obelisk {
       const spot = new THREE.Group();
       this.spot.add(spot);
       slabs.add(spot);
-      // the rune goes right through, so one does for both faces
-      const mark = marks[i % marks.length].add(spot);
-      mark.position.y = 0.72;
-      mark.scale.set(1.15, 1.15, 7);
+      const rune = new GeoBatch(seeded(73));
+      rune.lit = false;
+      for (const f of [0, 1]) carved(rune, SAYS.round[i], M(0, 0, 0, 0, f * Math.PI).multiply(M(0, 0.72, 0.38, 0, 0, 0, 1.15, 1.15, 1)), 0xffffff);
+      const mark = bright(rune).add(spot);
       this.tablets.push({
         spot,
         mark,

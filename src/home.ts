@@ -18,6 +18,8 @@ import { Seals } from './seals';
 import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
+import { carved, sides } from './runes';
+import { DOORS } from './carvings';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
@@ -361,11 +363,10 @@ export class Home {
   /** The rings are cut like the Sun Gate, broken crown and all, each with its world's own light. */
   private buildDoors(scene: THREE.Scene) {
     const b = new GeoBatch(seeded(62)),
-      lines = new GeoBatch(seeded(63)),
+      stones: { i: number; at: THREE.Matrix4; d: number }[] = [],
       { R } = GATE,
       n = 30;
     b.patina = true;
-    lines.lit = false;
     for (let i = 0; i < n; i++) {
       if (i >= 5 && i <= 9) continue; // the missing crown
       const a = ((i + 0.5) / n) * TAU,
@@ -376,7 +377,7 @@ export class Home {
         at = M(Math.cos(a) * R, Math.sin(a) * R, 0, 0, 0, a - Math.PI / 2 + (i === 4 ? -0.12 : i === 10 ? 0.12 : 0));
       b.add(box(w, tall, d), at, STONE, { rough: 0.28, moss: 0.35 });
       if (big) for (const k of [-1, 1]) b.add(box(0.5, tall + 0.3, d + 0.3), at.clone().multiply(M(k * w * 0.36)), GOLD, { gold: 1 });
-      for (const k of [-1, 1]) lines.add(box(w * 0.62, 0.3, 0.12), at.clone().multiply(M(0, -0.6, k * (d / 2 + 0.05))), 0xffffff);
+      stones.push({ i, at, d });
     }
     for (const k of [-1, 1]) {
       b.add(box(9, 11, 10), M(k * 18.5, -RISE - 3.4), STONE, { rough: 0.3, moss: 0.6 });
@@ -384,7 +385,6 @@ export class Home {
     }
     const frames = new PropBatch(scene, ...this.stone(b), LEADS.length, { shadow: true }),
       glow = new THREE.MeshBasicMaterial(),
-      runes = new PropBatch(scene, lines.build(), glow, LEADS.length, { tint: true }),
       // each world's own mark, afloat in the gap of the crown: an hourglass, a star, a snowflake
       glass = new GeoBatch(seeded(64)),
       star = new GeoBatch(seeded(64)),
@@ -421,7 +421,13 @@ export class Home {
       const door: Door = { id, sheet: this.portals.hang(spot, VISTAS[at]), seal: this.seals.hang(spot, GLOWS[at]), lights, light: RUNES[at], size, x, y, z, nx, nz, at: new THREE.Vector3(x, y, z), open: false, shut: true, side: 0, knock: 9 };
       this.doors.push(door);
       frames.add(spot);
-      lights.push(runes.add(spot));
+      // what it says runs down one side and up the other, so that it stands upright at the foot, on both faces
+      const line = sides(DOORS[VISTAS[at]], stones.length, 6),
+        runes = new GeoBatch(seeded(63));
+      runes.lit = false;
+      for (const { i, at, d } of stones)
+        for (const s of [0, 1]) carved(runes, line[s ? (34 - i) % n : (i + 20) % n], at.clone().multiply(M(0, 0, 0, 0, 0, Math.PI)).multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, 0, d / 2 + 0.05, 0, 0, 0, 1.05, 1.05, 1)), 0xffffff, 0.2);
+      lights.push(new PropBatch(scene, runes.build(), glow, 1, { tint: true }).add(spot));
       for (const k of [-1, 1]) this.feet.push({ x: x + k * nz * 18.5 * size, z: z - k * nx * 18.5 * size, r: 4.6 * size, low: y - 30, top: y - 9 * size, nm: 0, mono: false });
       if (id === 'end')
         // a stone in its ring for every world, lit once that world is won

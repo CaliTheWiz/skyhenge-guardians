@@ -5,6 +5,8 @@
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { clamp, seeded } from './config';
+import { inscribe, strokes } from './runes';
+import { HULLS } from './carvings';
 import { M, box, loft } from './world';
 import { Yard, blade, panel, sides } from './yard';
 import type { GeoBatch } from './world';
@@ -78,7 +80,7 @@ export function sparkCraft(mats: HullMaterials): Hull {
       rod(b.gold, V(k * 0.62, 0, -1.3), V(k * 0.6, 0, 0.1), 0.05, 0.05);
       rod(b.gold, V(k * 0.6, 0, 0.1), V(k * 0.28, 0, 1.45), 0.05, 0.05);
       // runes cut in the flanks behind the canopy
-      for (let i = 0; i < 3; i++) b.glow.add(box(0.05, 0.03, 0.26), M(k * (0.25 - i * 0.03), 0.38 - i * 0.03, 0.45 + i * 0.32, 0.1, k * 0.5, k * -0.8), WHITE);
+      inscribe(b.glow, HULLS.flanks[+(k > 0)], M(k * 0.24, 0.36, 0.77, 0.1, 0, k * -0.8).multiply(M(0, 0, 0, -Math.PI / 2)), { size: 0.115, down: true, deep: 0.03 });
     }
     // a band where the nose begins
     b.gold.add(new THREE.TorusGeometry(1, 0.1, 4, 4), M(0, 0, -2.88, 0, 0, 0, 0.32, 0.27, 0.6), WHITE);
@@ -132,9 +134,8 @@ export function sparkCraft(mats: HullMaterials): Hull {
         rod(b.gold, V(k * 1.5, h * 0.8, -0.4), V(k * 1.5, h * 0.98, 0.04), 0.05, 0.05, 4);
         rod(b.gold, V(k * 1.5, h * 0.98, 0.04), V(k * 1.5, h * 0.8, 1.05), 0.05, 0.05, 4);
         const cut = (x0: number, z0: number, x1: number, z1: number) => rod(b.glow, on(x0, z0, 0.21 - z0 * 0.22), on(x1, z1, 0.21 - z1 * 0.22), 0.035, 0.035, 4);
-        cut(0.76, 0.02, 0.76, 0.42);
-        cut(0.76, 0.02, 1.02, 0.02);
-        cut(1.02, 0.02, 1.02, 0.26);
+        // read from behind, left to right and the upper two first; the under side is seen from under
+        for (const [x0, y0, x1, y1] of strokes(HULLS.vanes[(h > 0 ? 0 : 2) + +(k > 0)])) cut(0.89 + k * x0 * 0.2, 0.2 - y0 * 0.18, 0.89 + k * x1 * 0.2, 0.2 - y1 * 0.18);
         // the electrode
         const tip = curve[3];
         blade(b.gold, 0.85, 0.2, 0.11, WHITE, toward(V(k * (tip[0] - 0.06), tip[4], tip[1] - 0.05), V(k * 0.2, -h * 0.3, 0.75)), 0, 0.3);

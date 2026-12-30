@@ -74,6 +74,24 @@ export default async ({ browser, url }) => {
       check(still.out && still.far > 8, `${name}: and the first push breaks it out ${still.far}`);
       check((await seen(page)).includes(phone ? 'btnFire' : 'hull'), `${name}: with everything it is flown by on the screen`);
 
+      // whoever turns round then has the whole of the wall behind them in the picture, over the ship
+      await open(page, yours + 0.3);
+      const wall = await page.evaluate(() => {
+        const { tunnel, rig, camera } = game,
+          tick = n => { for (let i = 0; i < n; i++) game.tick(1 / 60); };
+        game.keys.add('KeyW');
+        tick(12);
+        game.keys.clear();
+        tick(60);
+        for (let i = 0; i < 60; i++) (rig.gaze(Math.PI / 60, 0), tick(1));
+        tick(100);
+        game.draw();
+        const c = { ...tunnel.at(22) },
+          at = (x, y, z) => c && game.skiff.pos.clone().set(c.x + Math.cos(c.yaw) * x + Math.sin(c.yaw) * z, c.y + y, c.z - Math.sin(c.yaw) * x + Math.cos(c.yaw) * z).project(camera);
+        return [[-11, 4.5], [11, 4.5], [-11, -2.5], [11, -2.5]].map(([x, y]) => at(x, y, 24)).map(v => [v.x, v.y, v.z].map(n => +n.toFixed(2)));
+      });
+      check(wall.every(([x, y, z]) => Math.abs(x) < 0.95 && Math.abs(y) < 0.9 && z < 1), `${name}: turned round, the wall behind it is all in the picture ${JSON.stringify(wall)}`);
+
       // a press goes on to the next part of it, and not all the way
       const presses = [];
       if (phone) presses.push(['a tap', () => page.touchscreen.tap(w / 2, h / 2)]);

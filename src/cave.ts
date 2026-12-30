@@ -14,6 +14,8 @@ import { gem, gemMaterial } from './titan';
 import { MOUTH } from './layout';
 import { Vault } from './vault';
 import { Vents } from './vents';
+import { ROW, carved, inscribe, over } from './runes';
+import { ARCHES as WAY, MOUTHS, SHELL as SHELL_SAYS } from './carvings';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf, staticBatch } from './world';
 import type { Prop, WorldBuilder } from './world';
 import type { PlayerSkiff } from './entities';
@@ -53,6 +55,8 @@ const STEP = 4,
   BOLD = 5; // metres between two rings of the drawn rock
 /** Where things are, in metres along the line. */
 const START = 22,
+  /** The back wall of the vault: how big its runes are, how far behind the middle it stands and how far up. */
+  WALL = { size: 0.85, z: 24, y: 1 },
   DOOR = 66,
   /** What bars the way: where, its middle, what breaks it, how much it takes, how wide a hit counts, and how near the ship gets. */
   SEALS: readonly { s: number; a: number; b: number; by: CaveSeal['by']; hp: number; r: number; near: number }[] = [
@@ -648,9 +652,10 @@ export class Cave {
     const c = this.at(s);
     return M(c.x, c.y, c.z, 0, c.yaw);
   }
-  /** An arch of dressed stone round the tunnel, open where the lava is, with a rune on each block. */
-  private arch(b: GeoBatch, g: GeoBatch, at: THREE.Matrix4, w: number, h: number, rng: () => number, thick = 2.4, deep = 2.6, runes = true) {
+  /** An arch of dressed stone round the tunnel, open where the lava is, with a rune of `line` on each block for whoever comes along the tunnel, and of `back` for whoever looks the other way. */
+  private arch(b: GeoBatch, g: GeoBatch, at: THREE.Matrix4, w: number, h: number, rng: () => number, line = '', back = '', thick = 2.4, deep = 2.6) {
     const n = 13,
+      [out, home] = [over(line, n), over(back, n)],
       ring = (f: number, th: number) => {
         const u = Math.cos(th),
           v = Math.sin(th),
@@ -670,14 +675,13 @@ export class Cave {
         m = at.clone().multiply(M((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0, 0, 0, tilt)).multiply(M(0, -thick / 2 - 0.3, 0, rng() * 0.05, 0, rng() * 0.05));
       b.add(box(long * 0.95, T, D), m, CARVED.stone[(rng() * 4) | 0], { rough: 0.22 });
       if (key || i % 4 === 0) b.add(box(long * 0.97, 0.3, D + 0.24), m.clone().multiply(M(0, T * 0.3, 0)), 0xe0a356, { gold: 1 });
-      if (!runes) continue;
-      const kind = rng(),
-        put = (x: number, y: number, wide: number, tall: number, r = 0) => g.add(box(wide, tall, 0.12), m.clone().multiply(M(x, y, D / 2 + 0.05, 0, 0, r)), 0xffffff, { jitter: 0.3 });
-      put(-0.75, 0, 0.2, 1.3);
-      if (kind < 0.35) put(0.1, 0, 0.2, 1.5, 0.8);
-      else if (kind < 0.7) put(0, 0.5, 1.2, 0.2);
-      else put(0.1, 0, 0.2, 1.5, -0.8);
-      put(0.75, 0, 0.2, 1.3);
+      if (!line) continue;
+      for (let k = 0; k < 37; k++) rng(); // what it took before: the rest of the stones are dealt from the same numbers
+      const own = g.rng;
+      g.rng = seeded(i);
+      for (const [c, s] of [[out[n - 1 - i], 0], [home[i], 1]] as const)
+        carved(g, c, m.clone().multiply(M(0, thick * -0.08, 0, 0, s * Math.PI, Math.PI)).multiply(M(0, 0, D / 2 + 0.05, 0, 0, 0, thick * 0.25, thick * 0.25, 1)), 0xffffff, 0.12, { jitter: 0.3 });
+      g.rng = own;
     }
   }
   /** What was built down here: the arches along the way, the vault with its ring of stones, and what the jars and the shell stand on. */
@@ -686,13 +690,14 @@ export class Cave {
       b = new GeoBatch(rng),
       g = new GeoBatch(rng);
     b.patina = true;
-    for (const s of ARCHES) {
+    for (const [i, s] of ARCHES.entries()) {
       const c = this.at(s);
-      this.arch(b, g, this.frame(s), c.w * 0.99, c.h * 0.99, rng);
+      this.arch(b, g, this.frame(s), c.w * 0.99, c.h * 0.99, rng, WAY[i]);
     }
     const c = this.at(DOOR);
-    this.arch(b, g, this.frame(DOOR), c.w, c.h, rng, 3.4, 5, false);
+    this.arch(b, g, this.frame(DOOR), c.w, c.h, rng, '', '', 3.4, 5);
     this.vault.masonry(b);
+    const [wall, row] = this.wall();
     for (const [s, a, up, r] of [...PIERS.map(q => [...q, 3.1]), [SHELL.s, SHELL.a, SHELL.b - 1.4, 3.6]]) {
       const q = { ...this.at(s) },
         deep = this.half(q, a) + 3,
@@ -705,13 +710,30 @@ export class Cave {
       if (s !== SHELL.s) continue;
       // the shell's own stand is lit, since the shell itself is as dark as the rock
       g.add(new THREE.TorusGeometry(r * 0.96, 0.16, 4, 32), put(up + 0.05).multiply(M(0, 0, 0, Math.PI / 2)), 0xffffff);
-      for (let k = 0; k < 8; k++) g.add(box(0.22, 2.2, 0.14), put(up - 2.9).multiply(M(0, 0, 0, 0, ((k + 0.5) / 8) * TAU)).multiply(M(0, 0, r * 0.86)), 0xffffff);
+      for (let k = 0; k < 8; k++) carved(g, SHELL_SAYS[k], put(up - 2.9).multiply(M(0, 0, 0, 0, ((k + 0.5) / 8) * TAU)).multiply(M(0, 0, r * 0.86, 0, 0, 0, 0.72, 0.72, 1)), 0xffffff, 0.3);
     }
-    const stones = [b.build(), ...more];
+    const stones = [b.build(), wall, ...more];
     for (const g of stones) dressGeometry(isleOf(g, -1), { edge: 0.3, gold: g.userData.gold });
     const walls = staticBatch(this.world.scene, stones, this.world.ruinMat, true),
-      runes = staticBatch(this.world.scene, [g.build()], this.world.glyphMat, false);
+      runes = staticBatch(this.world.scene, [g.build(), row], this.world.glyphMat, false);
     this.inside.push(walls, runes);
+  }
+  /** The vault's back wall: two courses of dressed stone, a rune to each block. */
+  private wall() {
+    const b = new GeoBatch(seeded(26)),
+      g = new GeoBatch(seeded(27)),
+      n = ROW.length / 2,
+      { size, z, y } = WALL,
+      [w, h] = [size * 1.95, size * 3.9],
+      at = this.frame(START).multiply(M(0, y, z, 0, Math.PI));
+    b.patina = true;
+    for (const k of [0, 1]) {
+      const up = (0.5 - k) * h;
+      for (let i = 0; i < n; i++) b.add(box(w * 0.965, h * 0.975, 5), at.clone().multiply(M((i - (n - 1) / 2) * w, up, -2.5 + b.rng() * 0.08)), CARVED.stone[(b.rng() * 4) | 0], { rough: 0.05 });
+      inscribe(g, ROW.slice(k * n, (k + 1) * n), at.clone().multiply(M(0, up, 0.12)), { size });
+    }
+    for (const k of [-1, 1]) b.add(box(n * w + 0.7, 0.5, 5.3), at.clone().multiply(M(0, k * (h + 0.25), -2.5)), 0xe0a356, { gold: 1 });
+    return [b.build(), g.build()] as const;
   }
   /** The way out as the canyon sees it. The arch is always there; the canyon's own rock fills it unless someone is coming through. */
   private mouth() {
@@ -720,8 +742,8 @@ export class Cave {
       g = new GeoBatch(rng),
       c = this.at(this.long);
     b.patina = true;
-    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 1), c.w * 1.02, c.h * 1.02, rng, 4.6, 7, false);
-    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 5), c.w * 1.24, c.h * 1.24, rng, 3.4, 3);
+    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 1), c.w * 1.02, c.h * 1.02, rng, '', '', 4.6, 7);
+    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 5), c.w * 1.24, c.h * 1.24, rng, MOUTHS.out, MOUTHS.back, 3.4, 3);
     this.world.still.ruin.push(b.build());
     this.world.still.glyph.push(g.build());
     // the piece of cliff inside the arch was left out of the canyon's floor for this

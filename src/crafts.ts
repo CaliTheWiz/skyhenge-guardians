@@ -7,6 +7,8 @@
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU } from './config';
+import { carved } from './runes';
+import { HULLS } from './carvings';
 import { M, box, cyl, loft } from './world';
 import { Yard, blade, mottled, panel, sides, wear } from './yard';
 import { hammerCraft } from './hammer';
@@ -55,7 +57,8 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU;
       wear(b.paint, 'stone', () => b.paint.add(box(0.2, 0.44, 0.62), M(Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0, 0, 0, a), i % 3 ? STONE : accent, { jitter: 0.05 }));
-      b.glow.add(box(0.03, 0.1, 0.36), M(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0, 0, 0, a), 0xffffff);
+      // on the outside of it, with its head to the bow
+      carved(b.glow, HULLS.drive[5 - i], M(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0, 0, 0, a).multiply(M(0, 0, 0, 0, Math.PI / 2, Math.PI / 2, 0.17, 0.17, 1)), 0xffffff, 0.03);
     }
   });
   y.piece(y.group, b => {
