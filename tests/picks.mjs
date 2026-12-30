@@ -18,7 +18,7 @@ export const TESTS = {
   touch: { s: 210, of: 'touch ordnance turntable' },
   spin: { s: 240, sharp: true, of: 'turntable menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },
   pad: { s: 95, of: 'pad menu' },
-  tunnel: { s: 250, of: 'cave vault primer lava carvings' },
+  tunnel: { s: 250, of: 'cave vault primer lava carvings engrave' },
   waking: { s: 60, of: 'vault cave pad entities' },
   story: { s: 90, of: 'prelude shore fall bound seals home warden dragon dragonfire vault cave pad' },
   race: { s: 45, of: 'sand raiders gust gale gorge hoops squall wastes secrets masonry ruins statues' },

@@ -70,6 +70,8 @@ seconds it is woken, and it is the player's from then on, in the same picture. `
 - **Everything in it follows from `t`**: what is lit, where the lens is, what hangs where. That is what lets a press jump ahead with nothing left half done. Only
   sounds, dust and falling rock are set off as `t` passes their moment.
 - It puts the world's own lights back when it ends, however it ends (`end`).
+- **The wall behind the ship is engraved and gives no light.** Glowing strokes laid on a row of tiles looked like a sign hung in the cave. Now it is a broken slab with real grooves in it (`src/engrave.ts`).
+  There is next to no light back there, so the light that shows a cut, from high up on one side, is painted into the stone.
 
 ## The way out
 
