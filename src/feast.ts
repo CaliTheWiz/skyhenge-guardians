@@ -231,7 +231,7 @@ export class Feast {
     // its breath draws in whoever is before it
     if (this.near < CHIN + 1100 && this.near > 24 * S && off < 1) {
       _a.copy(whale.at).addScaledVector(whale.way, this.near - CHIN).addScaledVector(whale.up, -LOW).sub(ship);
-      ship.addScaledVector(_a, Math.min(1.2, 45 / Math.max(1, _a.length())) * dt);
+      ship.addScaledVector(_a, Math.min(1.2, 25 / Math.max(1, _a.length())) * dt);
     }
     if (off < 0.7 && this.near < CHIN + 1900) this.coming = true;
     if (this.coming) {

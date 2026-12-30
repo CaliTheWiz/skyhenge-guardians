@@ -383,12 +383,12 @@ export class Leviathan {
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
         }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vW, vN, vO; varying vec4 vHow; uniform float uWaking, uSong, uTime; uniform sampler2D uFolds;
+        varying vec3 vW, vN, vO; varying vec4 vHow; uniform float uWaking, uSong, uTime, uGape; uniform sampler2D uFolds;
         ${GL_AIR} ${GL_FREED} ${GL_CRUST} ${glRunes({ named: name })}
         void main(){
           vec3 V = normalize(cameraPosition - vW), n = normalize(vN); n *= sign(dot(n, V) + 1e-5);
           float kind = floor(vHow.y + .5), far = distance(cameraPosition, vW);
-          if (kind < .5 && dot(vN, V) < 0. && vO.z > ${(NAVEL * S).toFixed(1)} && vO.y < 0. && abs(vHow.z) < .5) kind = 1.; // its throat, from within
+          if (uGape > .3 && kind < .5 && dot(vN, V) < 0. && vO.z > ${(NAVEL * S).toFixed(1)} && vO.y < 0. && abs(vHow.z) < .5) kind = 1.; // its throat, from within
           // laid flat: along it, and round it from its back down either side
           float girth = max(length(vO.xy), 30.), round = atan(abs(vO.x), vO.y); vec2 u = abs(vHow.z) > .5 ? vO.xz : vec2(vO.z, round * mix(${(54 * BIG).toFixed(1)}, girth, .2) * sign(vO.x));
           vec4 a = texture2D(uFolds, u * .0016), b = texture2D(uFolds, u.yx * .0125 + .37), c = texture2D(uFolds, u * .06);
@@ -485,7 +485,7 @@ export class Leviathan {
       geo,
       new THREE.ShaderMaterial({
         uniforms: this.own,
-        vertexShader: `attribute vec3 root; ${GL_SPINE} ${GL_FREED} varying vec3 vW, vN; varying float vUp; void main(){ vec3 p = root + (position - root) * (1. - freed(root, .3).x), n = normal; vUp = length(position - root); laid(p, n, 0., 0.); vW = p; vN = n; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+        vertexShader: `attribute vec3 root; uniform float uGape; ${GL_SPINE} ${GL_FREED} varying vec3 vW, vN; varying float vUp; void main(){ vec3 p = root + (position - root) * (1. - freed(root, .3).x), n = normal; vUp = length(position - root); p.y += uGape * ${(5.5 * S).toFixed(1)} * pow(max(0., (root.z - ${(HZ * S).toFixed(1)}) / ${(29 * S).toFixed(1)}), 1.2) * step(0., root.y); laid(p, n, 0., 0.); vW = p; vN = n; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
         fragmentShader: `varying vec3 vW, vN; varying float vUp; uniform float uTime; ${GL_AIR} void main(){ vec3 n = normalize(vN), V = normalize(cameraPosition - vW); float L = max(dot(n, uSun), 0.), r = pow(1. - max(dot(n, V), 0.), 3.);
           vec3 o = vec3(.036, .026, .06) * (${LIGHT} * L + vec3(.3, .2, .6)) + ${LIGHT} * pow(max(dot(reflect(-V, n), uSun), 0.), 30.) * .5 + vec3(.4, .22, 1.) * r * .6 + vec3(1.3, .2, .9) * exp(-vUp * .3) * (.5 + .3 * sin(uTime * 1.7)); gl_FragColor = vec4(misty(o, vW), 1.); }`,
       }),
