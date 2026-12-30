@@ -17,8 +17,7 @@ const STRIDE = 7,
   KEPT = Math.ceil((CHIN - TAIL) / STRIDE) + 6;
 /** The leap: how fast, how steep, how high over the height ships fly at, and how wide it turns up into it. Then how long that takes, how far ahead of a ship and
     how far off to the side it comes out, and how much it turns across the ship's way. */
-const LEAP = { speed: 160, steep: 0.98, high: 430, bend: 300, wait: 2.6, gap: 760, aside: 120, turn: 0.55 } as const,
-  FALL = (LEAP.speed * Math.sin(LEAP.steep)) ** 2 / 2 / LEAP.high;
+const LEAP = { speed: 160, steep: 0.98, high: 430, bend: 300, wait: 2.6, gap: 760, aside: 120, turn: 0.55 } as const;
 /** How deep under the height ships fly at it swims. */
 const DEEP = 118,
   /** And how deep with its back out. */
@@ -37,6 +36,8 @@ export class Whale {
   /** Turned about its own length, and which way it spins when it leaps. */
   roll = 0;
   private spin = 1;
+  /** How hard it is drawn down again, so that it always comes to the same height. */
+  private fall = 20;
   doing: Doing = 'swim';
   /** The way it swims with its back out of the clouds: round a pole, which way about, and how far to the side of the plane that stands on, in radians. Without
       one it stays under them. */
@@ -46,6 +47,8 @@ export class Whale {
   lift = 0;
   turn = 0;
   song = 0;
+  /** How much of the way its back is out for good, 0 to 1. */
+  private riding = 0;
   /** Seconds it has been at it. */
   t = 0;
   /** How hard it swims, and where in a stroke it is. */
@@ -78,7 +81,7 @@ export class Whale {
     this.up.copy(up).normalize();
     this.way.copy(way).addScaledVector(this.up, -way.dot(this.up)).normalize();
     this.high = high;
-    this.steep = this.roll = 0;
+    this.steep = this.roll = this.riding = 0;
     this.speed = 90;
     this.go('swim');
     const { been, orb } = this;
@@ -139,10 +142,13 @@ export class Whale {
       // on its back by the time it is out, and right round before it is under again
       this.roll = this.spin * 2.5 * smooth(0.1, LEAP.wait + 0.6, this.t);
       back = 0.9;
-      if (this.steep >= LEAP.steep && this.high > -10) this.go('leap');
+      if (this.steep >= LEAP.steep && this.high > -10) {
+        this.go('leap');
+        this.fall = (this.speed * Math.sin(this.steep)) ** 2 / 2 / LEAP.high;
+      }
     } else {
       const along = Math.cos(this.steep) * this.speed,
-        climb = Math.sin(this.steep) * this.speed - FALL * dt;
+        climb = Math.sin(this.steep) * this.speed - this.fall * dt;
       this.steep = Math.max(-0.95, Math.atan2(climb, along));
       this.speed = Math.hypot(along, climb);
       this.roll = damp(this.roll, this.spin * (2.5 + (Math.PI * 2 - 2.5) * smooth(1.5, 9.5, this.t)), 1.6, dt);
@@ -158,6 +164,7 @@ export class Whale {
     }
     gape = Math.max(gape, this.song * 0.62);
     body.song = this.song;
+    this.riding = damp(this.riding, this.course && this.doing === 'swim' && this.high > -70 ? 1 : 0, 0.9, dt);
     this.stroke = damp(this.stroke, stroke, 1.4, dt);
     this.beat += dt * (0.9 + this.speed / 110);
     // on along the world
@@ -208,8 +215,8 @@ export class Whale {
       if (d < this.gone) b.copy(this.up).multiplyScalar(orb.R + this.high).add(orb.at).lerp(been[0].p, d / Math.max(1e-3, this.gone));
       else b.lerpVectors(been[j].p, been[j + 1].p, Math.min(1, x - j));
       rolls[i] = lerp(d < this.gone ? this.roll : been[j].roll, this.roll, 0.45);
-      // it swims from the middle back, with all of its tail
-      const swing = this.stroke * (3 + 34 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4);
+      // it swims from the middle back, with all of its tail; and with its back out it carries its head high, so that there is a whale ahead of whoever flies along it
+      const swing = this.stroke * (3 + 34 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4) + this.riding * (24 * Math.sin(this.beat * 0.8 - (1 - k) * 6.6) + 66 * smooth(0.55, 1, k));
       b.addScaledVector(_a.subVectors(b, orb.at).normalize(), swing + this.lift * Math.max(0, 1 - i / 8) ** 1.3 * 1.25);
     });
     // nothing this large bends in one place

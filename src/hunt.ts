@@ -28,9 +28,9 @@ const HP = 24,
   /** The tail: how high it goes, how long it hangs there, how fast the wave goes out, how far and how high. */
   SLAM = { high: 235, warn: 2.3, pace: 230, far: 900, tall: 62 } as const,
   ROLL = 5.2,
-  /** What it does in each third of the hunt, over and over. */
-  PLAN = [['song', 'slam'], ['roll', 'song', 'slam'], ['song', 'roll', 'slam', 'song', 'leap']] as const;
-type Move = (typeof PLAN)[number][number];
+  /** What it does with a ship on its back in each third of the hunt, over and over. Whoever comes up from behind meets its tail instead. */
+  PLAN = [['song', 'roll'], ['roll', 'song', 'song'], ['song', 'roll', 'song', 'leap']] as const;
+type Move = (typeof PLAN)[number][number] | 'slam';
 interface Wall {
   readonly mesh: THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial>;
   /** Where along the body it is, and where in it the way through. */
@@ -62,6 +62,8 @@ export class Hunt {
   private lost = 0;
   /** Which side it leapt from last. */
   private side = 1;
+  /** Which way it turned over last, and seconds until a fin can touch the ship again. */
+  private over = 1;
   private finT = 0;
   onStart: () => void = () => {};
   /** A crystal has broken: where, and how many are left. */
@@ -160,13 +162,18 @@ export class Hunt {
       const sense = Math.sign(_a.crossVectors(_u, s.vel).dot(this.pole)) || 1;
       whale.course ??= { pole: this.pole, sense, off: 0.34 };
       if (far > 900) whale.course.sense = sense;
-      // as fast as whoever flies beside it, less a little, so that they go up along it slowly and never quite past its head; and it waits for whoever is behind
-      const along = s.vel.dot(_a.set(0, 0, 1).applyQuaternion(body.ways[clamp(n.bone, 0, BONES - 1)])),
-        beside = n.deep > -190;
-      whale.pace = damp(whale.pace, beside ? clamp(along - 14 + 50 * smooth(130, 280, n.z), 62, 235) : far > 700 ? 74 : 92, 2, dt);
+      // as fast as whoever flies beside it, and a little more or less, so that they come up behind the next crystal; and it waits for whoever is behind
+      const along = s.vel.dot(_a.set(0, 0, 1).applyQuaternion(body.ways[clamp(n.bone, 0, BONES - 1)]));
+      let next = 0,
+        best = Infinity;
+      marks.forEach((m, i) => {
+        const d = Math.abs(_on[i].p.z - 68 - n.z);
+        if (m.hp > 0 && d < best) [best, next] = [d, _on[i].p.z - 68];
+      });
+      whale.pace = damp(whale.pace, n.deep > -190 ? clamp(along + clamp((n.z - next) * 0.5, -45, 45), 62, 235) : far > 700 ? 74 : 92, 2, dt);
       this.lost = here && far > 1150 && whale.doing === 'swim' ? this.lost + dt : 0;
       if (this.lost > 5 && !this.move) this.leap(s);
-      if (this.left && here && whale.doing === 'swim' && whale.high > -60 && !this.move && far < 620 && (this.rest -= dt) < 0) this.start();
+      if (this.left && here && whale.doing === 'swim' && whale.high > -60 && !this.move && far < 760 && (this.rest -= dt) < 0) this.start(n.z < TAIL + 110);
       if (this.move) this.go(dt);
     }
     this.sing(dt, s);
@@ -188,7 +195,7 @@ export class Hunt {
       if (m.hp > 0) {
         g.position.copy(m.pos);
         g.quaternion.setFromUnitVectors(_a.set(0, 1, 0), way).premultiply(_q);
-        g.scale.setScalar(10 * (1 + 0.04 * Math.sin(TIME.value * 2.6 + z) + 0.14 * m.hit));
+        g.scale.setScalar(8.6 * (1 + 0.04 * Math.sin(TIME.value * 2.6 + z) + 0.14 * m.hit));
         const k = (0.75 + 0.25 * Math.sin(TIME.value * 3 + a * 3)) * (1 + 1.6 * m.hit);
         g.tint.setRGB(3 * k, 0.55 * k, 1.9 * k);
       } else body.bare[i] = Math.min(this.left ? 104 : 560, body.bare[i] + dt * (this.left ? 40 : 190));
@@ -200,10 +207,10 @@ export class Hunt {
     this.whale.ahead(s.pos, s.vel, (this.side *= -1));
     this.whale.leap();
   }
-  private start() {
+  private start(behind: boolean) {
     const plan = PLAN[this.act],
-      move = this.next < 0 ? 'leap' : plan[this.next % plan.length];
-    this.next = this.next < 0 ? 0 : this.next + 1;
+      move: Move = this.next < 0 ? 'leap' : behind ? 'slam' : plan[this.next % plan.length];
+    if (move !== 'slam') this.next = this.next < 0 ? 0 : this.next + 1;
     if (move === 'leap') return this.dive();
     this.move = move;
     this.t = this.sung = 0;
@@ -212,7 +219,7 @@ export class Hunt {
     else if (move === 'slam') this.audio.heave(p.x, p.z);
     else {
       this.audio.gust();
-      this.whale.turn = (Math.random() < 0.5 ? -1 : 1) * 1e-3;
+      this.over *= -1;
     }
   }
   /** Under, and up again ahead: from where it is, so that nobody sees it go anywhere else. */
@@ -253,7 +260,7 @@ export class Hunt {
         this.end(rand(3.6, 5) - act * 0.7);
       }
     } else if (this.move === 'roll') {
-      whale.turn = Math.sign(whale.turn) * TAU * smooth(0, ROLL, t);
+      whale.turn = this.over * TAU * smooth(0, ROLL, t);
       if (t > ROLL) {
         whale.turn = 0;
         this.end(rand(3, 4) - act * 0.5);
@@ -359,7 +366,7 @@ const songMaterial = () =>
         float shake = sin(a * 38. + uTime * 23.) * 1.7 * smoothstep(0., .3, a - ${SONG.gap.toFixed(2)}), line = abs(fract((r + shake) / 15.4 - uTime * 1.4) - .5) * 2.;
         float w = fwidth(r) / 15.4 * 2., k = smoothstep(.72 - w, .95, line), rim = smoothstep(5., 0., abs(r - ${(SONG.to - 5).toFixed(1)}));
         float edge = smoothstep(4.2 + w * 8., 0., abs(a - ${SONG.gap.toFixed(2)}) * r) * smoothstep(.0, .1, u);
-        vec3 c = mix(vec3(1.9, .35, 1.5), vec3(.7, .3, 2.4), u) * (k * .85 + .16 + rim * 1.5) * gap * mix(1., .55, u) + vec3(3.2, 1.9, .6) * edge;
+        vec3 c = mix(vec3(1.9, .35, 1.5), vec3(.7, .3, 2.4), u) * (k * .85 + .1 + rim * 1.5) * gap * mix(1., .55, u) + vec3(3.2, 1.9, .6) * edge;
         gl_FragColor = vec4(c * uK, 1.);
       }`,
   });
@@ -382,7 +389,7 @@ const waveMaterial = () =>
         float round = vU.x * floor(4. + uAngle * 14.), n = texture2D(uFolds, vec2(round * .5, vU.y * .45 - uTime * .22)).g * .55 + texture2D(uFolds, vec2(round * 1.5, vU.y * .8 - uTime * .4)).b * .45;
         float top = vU.y + (n - .5) * .5, a = smoothstep(.98, .7, top) * smoothstep(.0, .3, vU.y) * uK, crest = smoothstep(.62, .86, top) * smoothstep(.98, .86, top);
         float s = dot(normalize(vW - uAt.xyz), uSun);
-        vec3 c = cloud(clamp(n * 1.5 - .2 + vU.y * .3, 0., 1.), s) + vec3(2.4, .5, 1.9) * crest * 1.5;
-        gl_FragColor = vec4(misty(c, vW), clamp(a * .92 + crest * uK, 0., 1.)); if (gl_FragColor.a < .01) discard;
+        vec3 c = cloud(clamp(n * 1.5 - .2 + vU.y * .3, 0., 1.), s) + vec3(1.5, .3, 1.3) * crest;
+        gl_FragColor = vec4(misty(c, vW), clamp(a * .9 + crest * uK * .4, 0., 1.)); if (gl_FragColor.a < .01) discard;
       }`,
   });

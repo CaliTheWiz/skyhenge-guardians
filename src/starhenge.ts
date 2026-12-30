@@ -234,7 +234,14 @@ export class Starhenge implements Land {
     const n = whale.near(s.pos, _near);
     this.hunt.update(dt, s, n, orbit.near === GIANT);
     if (s.dead || s.phased) return;
-    if (n.deep > -2.5) game.shove(n.off.x, n.off.y, n.off.z, n.deep + 2.5, 0.2);
+    if (n.deep < -2.5) return;
+    // along its skin a ship slides: none of its speed is lost, and nothing breaks
+    const speed = s.vel.length(),
+      into = -s.vel.dot(n.off);
+    s.pos.addScaledVector(n.off, n.deep + 2.5);
+    if (into <= 0) return;
+    s.vel.addScaledVector(n.off, into + 0.9).setLength(speed * 0.995);
+    if (into > 6) s.onScrape(n.off.x, n.off.z, clamp(speed / 160, 0.2, 0.8), clamp(into / 60, 0.1, 0.7));
   }
   /** What the ship does to the place as it goes through it: cloud, ice, and the sun it flies into. */
   private touches(dt: number, pierced: boolean) {

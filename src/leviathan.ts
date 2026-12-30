@@ -309,7 +309,7 @@ const GL_FREED = /* glsl */ `
   uniform vec4 uHold[${HOLDS.length}];
   vec2 freed(vec3 p, float rough){
     float k = 0., e = 0.;
-    for (int i = 0; i < ${HOLDS.length}; i++) { float d = uHold[i].w - distance(p, uHold[i].xyz) - rough * min(uHold[i].w, 34.); k = max(k, smoothstep(0., 3., d)); e = max(e, exp(-d * d / 60.) * step(1., uHold[i].w) + exp(-abs(d) * .05) * .16 * step(1., uHold[i].w)); }
+    for (int i = 0; i < ${HOLDS.length}; i++) { float d = uHold[i].w - distance(p, uHold[i].xyz) - rough * min(uHold[i].w, 26.); k = max(k, smoothstep(0., 3., d)); e = max(e, exp(-d * d / 14.) * step(1., uHold[i].w) * smoothstep(112., 96., uHold[i].w)); } e *= 1. - k;
     return vec2(k, e);
   }
 `;
@@ -413,16 +413,18 @@ export class Leviathan {
             o += vec3(2., 1.2, .46) * pow(vHow.x, 1.6) * flow * 1.5;
             // over all that, the crust
             if (free.x < .999) {
-              vec4 p = plates(u * vec2(.021, .034) + (a.gb - .5) * 1.1), p2 = plates(u * .1 + 9.); float near = smoothstep(700., 160., far);
+              vec4 p = plates(u * vec2(.021, .034) + (a.gb - .5) * 1.1), p2 = plates(u * .1 + 9.); float near = smoothstep(700., 160., far), close = smoothstep(150., 30., far);
               vec3 k = normalize(n + (T * p.x + B * p.y) * .5 + (T * p2.x + B * p2.y) * .2 * near + (T * lean.x + B * lean.y) * .2);
               float l = max(dot(k, uSun), 0.) * smoothstep(-.1, .3, dot(n, uSun)), r = pow(1. - max(dot(k, V), 0.), 4.);
-              vec3 g = mix(vec3(.022, .016, .04), vec3(.05, .036, .085), p.w) * (${LIGHT} * l + vec3(.3, .2, .6)) + ${LIGHT} * pow(max(dot(reflect(-V, k), uSun), 0.), 40.) * .5 + vec3(.34, .2, .95) * r * .55;
-              float beat = .55 + .45 * sin(uTime * 1.7 - vO.z * .03 + p.w * 2.), crack = smoothstep(.05, .008, p.z) + smoothstep(.05, .015, p2.z) * .12 * near;
+              vec3 g = mix(vec3(.022, .016, .04), vec3(.05, .036, .085), p.w) * (${LIGHT} * l + vec3(.3, .2, .6)) + ${LIGHT} * pow(max(dot(reflect(-V, k), uSun), 0.), 40.) * .5 + vec3(.34, .2, .95) * r * (.12 + .5 * p.w * p.w);
+              // close to, it is glass that has flaked: rippled, with a sharp light along every flake
+              if (close > 0.) { vec4 e = texture2D(uFolds, u * .47), f = texture2D(uFolds, u * 1.9); float rip = sin((e.g * 26. + p2.x * 20. + length(u - floor(u * .1 + .5) * 10.) * 2.6)) * .5 + .5; g *= mix(1., .45 + .9 * rip * (.5 + f.b), close); g += (vec3(.16, .1, .34) + ${LIGHT} * l * .12) * smoothstep(.82, .98, rip) * f.g * close + vec3(.2, .13, .42) * smoothstep(.05, .0, p2.z) * close * .35; }
+              float beat = .55 + .45 * sin(uTime * 1.7 - vO.z * .03 + p.w * 2.), wide = fwidth(p.z) * 1.3, crack = smoothstep(.016 + wide, .004, p.z) + pow(smoothstep(.12, .0, p.z), 2.) * .22 + smoothstep(.03, .008, p2.z) * .1 * near;
               g = mix(g, vec3(.006, .003, .012), smoothstep(.2, .06, p.z)); g += mix(vec3(.7, .14, 1.5), vec3(2.6, .3, 1.1), beat * p.w) * crack * (.3 + .7 * beat) * smoothstep(.42, .7, a.b + .12 * beat);
               g += vec3(2.2, 1.25, .42) * pow(vHow.x, 1.7) * (.35 + flow * 1.6) * (1.15 + uSong * 2.);
               o = mix(g, o, free.x);
             }
-            o += vec3(3.2, 1.5, 2.4) * free.y * (.6 + .8 * fine) * step(.001, 1. - smoothstep(.97, 1., free.x) * .5);
+            o += vec3(2.6, .9, 1.7) * free.y * (.5 + .8 * fine);
           }
           gl_FragColor = vec4(misty(o, vW), 1.);
         }`,
@@ -515,7 +517,13 @@ export class Leviathan {
           .replace('#include <beginnormal_vertex>', 'vec3 laidP = position, laidN = normal; float bareK = freed(position, .3).x; laidP -= normal * 7. * (1. - bareK); laid(laidP, laidN, 0., 0.); vRest = position; vLaid = laidP; vec3 objectNormal = laidN;')
           .replace('#include <begin_vertex>', 'vec3 transformed = laidP;')}`;
         sh.fragmentShader = `varying vec3 vRest, vLaid; ${GL_AIR} ${GL_FREED}\n${sh.fragmentShader
-          .replace('void main() {', 'void main() { if (freed(vRest, .3).x < .02) discard;')
+          .replace('void main() {', 'uniform sampler2D uFolds; void main() { if (freed(vRest, .3).x < .02) discard;')
+          .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+            { // hammered and worn, and chased with fine gold lines that run from rim to rim
+              vec2 u = vRest.xz; float n = texture2D(uFolds, u * .021).g * .6 + texture2D(uFolds, u * .11).b * .4, f = texture2D(uFolds, u * .5).a, w = fwidth(u.x) + fwidth(u.y);
+              float run = abs(fract((abs(u.x) * .8 - u.y) / 13.) - .5) * 13., wire = smoothstep(.5 + w, .25, run) * smoothstep(1.6, .4, w), dark = 1. - step(.55, max(diffuseColor.r, diffuseColor.g) * 1.2);
+              diffuseColor.rgb *= mix(1., .12 + .75 * n * (.5 + .9 * f), dark); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .36, .1), wire * dark * .8);
+            }`)
           .replace('#include <fog_fragment>', 'gl_FragColor.rgb = misty(gl_FragColor.rgb, vLaid);')}`;
       },
       m = new THREE.Mesh(carveGeometry(b.build(), 0.5), patinaMaterial('obsidian', { envMapIntensity: 2.4 }, REGAL, patch, 'whale'));
