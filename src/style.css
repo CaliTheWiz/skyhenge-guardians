@@ -3616,6 +3616,20 @@ body.ready #fail.on {
   #pCredits {
     grid-template: 'head head' auto 'view thanks' minmax(0, 1fr) / minmax(0, 0.9fr) minmax(0, 1.1fr);
   }
+  /* each label beside its answer, or the last lines have to be scrolled to */
+  #thanks {
+    padding: 13px 22px;
+  }
+  #thanks .logo {
+    margin-bottom: 10px;
+  }
+  #thanks dd {
+    margin-bottom: 5px;
+  }
+  #thanks dl {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 12px;
+  }
   :is(#book, #shelf) {
     align-self: stretch;
   }
