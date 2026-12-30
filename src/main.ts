@@ -51,7 +51,7 @@ import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
 import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
+import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
@@ -140,8 +140,10 @@ const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whos
   _nose = new THREE.Vector3();
 /** Milliseconds of building in each picture of the passage. The rest of the picture's time is for drawing it. */
 const SLICE = 8;
+/** What is left of the light as the eclipse closes, out of which Skyhenge begins again. */
+const DUSK = [0.02, 0.01, 0.05] as const;
 /** The light at the far end of the passage to each world, which that world then comes out of. */
-const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sky: [0.98, 0.8, 0.68], sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9] };
+const PALE: Record<Vista, readonly [r: number, g: number, b: number]> = { sand: [0.99, 0.87, 0.66], star: [0.8, 0.78, 0.98], ice: [0.82, 0.94, 0.99], wild: [0.86, 0.96, 0.78], storm: [0.8, 0.88, 0.96], end: [0.88, 0.74, 0.98], wood: [0.95, 0.8, 0.9] };
 const PLAN = TOUCH_DEVICE ? GRAPHICS.phone : GRAPHICS.desk;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -463,10 +465,8 @@ const TITAN_SEAT = 46;
 /** Seconds you see of the canyon when the tutorial was played again, before it goes back. */
 const SPLIT_FOR = 0.75, // seconds the picture stays cut in two
   DRILL_END = 3.6;
-/** The crystal whose sentinel patrols at home, for practice, and what it circles there: a spot off the back island on the right, too far
-    below the portals to shoot at anyone looking at them. */
-const SPAR = 5,
-  SPAR_AT = new THREE.Vector3(168, 34, -200);
+/** The crystal whose sentinel is the one to practise on at home (flock.ts). */
+const SPAR = 5;
 const _station = new THREE.Vector3(),
   _wing = new THREE.Vector3(); // where along the Needle's wings the next needle leaves from
 const _far = new THREE.Vector3(),
@@ -682,6 +682,8 @@ export class GameManager {
   locked = false;
   eclipse = 0;
   eclipseTo = 0;
+  /** 0 while the sky goes dark because you have flown up to what begins Skyhenge again, and -1 otherwise. */
+  private dusk = -1;
   finale = 0;
   time = 0;
   elapsed = 0;
@@ -1762,8 +1764,8 @@ export class GameManager {
       return true;
     }
     const from = this.skiff.pos,
-      list = this.targets
-        .filter(c => c.alive && (isGoal(c) || c.kind === 'gong'))
+      up = this.home.on ? this.home.flock.flying : [], // at home whatever shoots at you comes before the gongs
+      list = (up.length ? up : this.targets.filter(c => c.alive && (isGoal(c) || c.kind === 'gong')))
         .map(c => c.pos)
         .sort((a, b) => a.distanceToSquared(from) - b.distanceToSquared(from));
     if (!list.length) {
@@ -1888,7 +1890,7 @@ export class GameManager {
     if (this.ship !== this.checkpoint.ship) this.pick(this.checkpoint.ship, true);
     this.start(true);
   }
-  /** A kept run in this very ship, which the portal at home then goes on with. */
+  /** A kept run in this very ship, which the shard at home then goes on with. */
   private get waiting() {
     return savedRun()?.ship === this.ship;
   }
@@ -1896,10 +1898,18 @@ export class GameManager {
   get free() {
     return this.stage === 'home' || (!!this.land && !this.land.timed);
   }
-  /** Starts a level from its portal, or goes on with the run that was left there. */
-  private enter(level: LevelId) {
-    if (level === 'skyhenge') this.waiting ? this.pickUp() : this.start();
-    else this.go(level);
+  /** From home into Skyhenge again, or on with the run that was left there. Nothing has to be loaded and it is the same place, so there is no passage on the way: the sky goes
+      dark round you as it does when the Titan has the sun, and out of that dark you are over the lava, still flying. */
+  private encore() {
+    this.going = null;
+    this.dusk = -1;
+    this.waiting ? this.pickUp() : this.start();
+    if (this.stage === 'home') return; // it could not be started
+    const s = this.skiff;
+    this.dazzle(...DUSK);
+    s.vel.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)).multiplyScalar(s.st.cruise * 0.7);
+    this.rig.punch(8);
+    this.audio.arrive();
   }
   /** Over from the beginning. */
   private again(byKey = false) {
@@ -1982,6 +1992,7 @@ export class GameManager {
     this.haze = 0;
     if (this.grade) (this.grade.uniforms.uPale.value as THREE.Vector4).w = 0;
     this.world.seal(false, true); // the title shows the sky open
+    this.dusk = -1;
     this.eclipse = this.eclipseTo = 0;
     this.world.setEclipse(0);
     this.audio.hush();
@@ -2155,7 +2166,6 @@ export class GameManager {
     this.rig.upright();
     this.arrive(fresh);
     if (fresh) this.audio.whoosh(0.4);
-    this.sparT = 0;
     this.hud.toast(done ? 'Tutorial done. You are back home' : '');
   }
   /** What home needs to know of the save, however you got there. */
@@ -2203,7 +2213,6 @@ export class GameManager {
     this.foes.reset();
     this.keeper.stay();
     this.ghost.begin(false);
-    this.sparT = 9;
     const rise = home.arise(this.ship, this.locker, this.progress);
     this.livesHere();
     this.dawn.begin(x, z, [
@@ -2324,7 +2333,6 @@ export class GameManager {
   }
   /** Whether what lies ahead can be flown into. Does a little of what is left, so that the picture goes on moving. */
   private prepared(id: LevelId) {
-    if (id === 'skyhenge') return true;
     if (!this.makers[id] || !this.build(id, SLICE)) return false;
     return (this.drawing ??= new Works(this.readying.fresh(this.composer.renderTarget2))).step(SLICE);
   }
@@ -2378,7 +2386,7 @@ export class GameManager {
   private emerge(id: LevelId) {
     const pale = PALE[this.home.vista(id)];
     this.leavePassage();
-    this.enter(id);
+    this.go(id);
     if (this.stage === 'home') return; // it could not be started
     const s = this.skiff;
     this.dazzle(...pale);
@@ -2445,24 +2453,25 @@ export class GameManager {
     getEl('boss').classList.toggle('on', !!name);
     document.body.classList.toggle('fight', !!name);
   }
-  /** Seconds until the sentinel you can practise on is back. */
-  private sparT = 0;
   /** Everything that only happens at home. */
   private atHome(dt: number) {
     const s = this.skiff;
     this.turning(dt);
     this.home.update(dt, s.pos);
-    // one sentinel patrols the back island on the left, over the gongs, to practise sending shots back at
-    const d = this.drones.list.find(q => q.home === SPAR);
-    if (d && !d.alive && (this.sparT -= dt) <= 0) {
-      d.reset({ pos: SPAR_AT });
-      this.sparT = 6;
-    }
-    if (d && this.home.stray.leading && d.state === 'patrol') d.cool = Math.max(d.cool, 2); // it lets you follow the fox in peace
+    const { flock, stray } = this.home;
+    flock.update(dt, s.pos, this.foes, this.drones.list.find(q => q.home === SPAR)!, this.fsm.inControl && !s.dead);
+    if (stray.leading) for (const q of flock.flying) if (q.state === 'patrol' || q.state === 'roam') q.cool = Math.max(q.cool, 2); // they let you follow the fox in peace
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) k === this.ship ? this.reskin() : this.trade(k);
     if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
+    if (this.fsm.inControl && this.home.encore.met(s.pos)) {
+      this.dusk = 0;
+      this.eclipseTo = 1;
+      this.audio.swallow(AGAIN.x, AGAIN.z, 1);
+      this.rig.punch(4);
+    }
+    if (this.dusk >= 0 && this.eclipse === 1) this.going = 'skyhenge';
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
@@ -2478,8 +2487,8 @@ export class GameManager {
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
       return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
     }
-    if (s.open && s.door !== 'skyhenge') return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : 'start'}`;
-    if (s.open) return `Skyhenge: fly through to ${this.waiting ? 'go on with your run' : 'start'}`;
+    if ('again' in s) return this.waiting ? 'Go on with your run' : 'Play Skyhenge again';
+    if (s.open) return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
@@ -2729,7 +2738,7 @@ export class GameManager {
     getEl('again1').hidden = here;
     getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()}`.trim() : here ? `${why} Fly through the lit ring to ${this.waiting ? 'go on with your run' : 'start a run'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
+    getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()}`.trim() : here ? `${why} Fly up to the dark crystal to ${this.waiting ? 'go on with your run' : 'play Skyhenge again'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -3399,7 +3408,7 @@ export class GameManager {
     }
     this.audio.boom(d.pos.x, d.pos.z);
     this.burst(d.kind === 'brute' ? 1 : 0.6);
-    this.hud.call('+' + (pay * this.flow).toLocaleString('en-US'), 'gain', d.pos);
+    if (this.stage !== 'home') this.hud.call('+' + (pay * this.flow).toLocaleString('en-US'), 'gain', d.pos); // there is no score at home
     this.wave(d.pos, 0.6);
     this.hitstop = CFG.hitstop;
     this.rig.shake(d.kind === 'brute' ? 0.5 : 0.34);
@@ -6046,7 +6055,7 @@ export class GameManager {
     const live = this.flying || this.phase === STATE.FINALE,
       calm = this.phase === STATE.FINALE || this.phase === STATE.SUMMARY || this.stage === 'home';
     if (this.eclipse !== this.eclipseTo) {
-      const d = (calm ? rdt : sdt) / 3;
+      const d = (this.dusk >= 0 ? sdt / 0.9 : (calm ? rdt : sdt) / 3);
       this.eclipse = this.eclipseTo > this.eclipse ? Math.min(1, this.eclipse + d) : Math.max(0, this.eclipse - d);
       this.world.setEclipse(smooth(0, 1, this.eclipse));
     }
@@ -6058,7 +6067,7 @@ export class GameManager {
       if (this.heavy > 1.9) this.heavy = -1;
     }
     if (sdt > 0) this.simulate(sdt);
-    if (this.going) return this.depart(this.going);
+    if (this.going) return this.going === 'skyhenge' ? this.encore() : this.depart(this.going);
     if (this.drillT) {
       this.drillT += sdt;
       getEl('dark').style.opacity = String(smooth(DRILL_END - 0.8, DRILL_END, this.drillT));

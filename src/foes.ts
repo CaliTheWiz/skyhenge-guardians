@@ -52,8 +52,10 @@ export class Foe {
   /** A brute's front plate; the others have none. */
   sh = 0;
   hit = 0;
-  /** The crystal it answers to. */
+  /** The crystal it answers to, or -1. */
   home = 0;
+  /** What it keeps to instead, if it was woken at home to practise on. */
+  post: THREE.Vector3 | null = null;
   state: 'roam' | 'aim' | 'fire' = 'roam';
   t = 0;
   cool = 0;
@@ -232,15 +234,17 @@ export class FoePack {
   }
   private clear(f: Foe) {
     f.alive = false;
+    f.post = null;
     f.show(false);
     if (f.kind === 'turret') this.rays[f.i].visible = false;
   }
   /** Takes one out of play. The caller does the fireworks. */
   kill(f: Foe) {
+    const { post } = f;
     this.clear(f);
     this.kills++;
     if (f.kind === 'turret') this.rebuild[f.i] = RULE.turret.every;
-    else this.next[f.home] = Math.max(this.next[f.home], RULE[f.kind].every * 0.6);
+    else if (!post) this.next[f.home] = Math.max(this.next[f.home], RULE[f.kind].every * 0.6);
   }
   /** Everyone answering to a crystal goes down with it; -1 clears the field. Returns how many fell. */
   release(crystal: number) {
@@ -257,9 +261,20 @@ export class FoePack {
 
   private call(kind: FoeKind, home: number, at: THREE.Vector3) {
     const f = this.list.find(q => q.kind === kind && !q.alive);
-    if (!f) return;
+    if (!f) return null;
     this.raise(f, home, at);
     this.audio.summon(at.x, at.z);
+    return f;
+  }
+  /** Sends up a flanker that answers to no crystal, to practise on at home. It keeps to `post`. */
+  practise(at: THREE.Vector3, post: THREE.Vector3) {
+    const f = this.call('flanker', -1, at);
+    if (f) f.post = post;
+    return f;
+  }
+  /** That one goes, and nobody shot it down. */
+  dismiss(f: Foe) {
+    this.clear(f);
   }
   private raise(f: Foe, home: number, at: THREE.Vector3) {
     f.alive = true;
@@ -380,8 +395,8 @@ export class FoePack {
   }
 
   private flank(f: Foe, dt: number, skiff: PlayerSkiff, live: boolean) {
-    const home = this.crystals.list[f.home].pos,
-      far = home.distanceTo(skiff.mark) > 210 || !live;
+    const home = f.post ?? this.crystals.list[f.home].pos,
+      far = home.distanceTo(skiff.mark) > (f.post ? 150 : 210) || !live;
     f.ang += dt * f.side * 0.32;
     // drifts round you in a wide, even circle, and stops dead to take aim: that is the moment to hit it
     if (far) _a.copy(home).y += 14;

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CFG, clamp, lerp, rand } from './config';
 import { judge } from './course';
-import { BED, LAIRS, PORCH, PORTALS, VENTS } from './layout';
+import { AGAIN, BED, LAIRS, PORCH, PORTALS, VENTS } from './layout';
 import { PEAK } from './peak';
 import type { Top } from './crags';
 import type { Collider } from './types';
@@ -26,8 +26,8 @@ type Tail = { end: End; line: THREE.Vector3[] };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   _p = V(),
-  /** The middle of the gongs, and the tower of ships. */
-  GONGS = V(104, 62, -138),
+  /** The way past the gongs, outside the island they hang off and level with the most of them, and the tower of ships. */
+  GONGS = [V(204, 86, -112), V(188, 85, -158), V(180, 85, -198), V(172, 90, -250)],
   SHIPS = V(-138, 44, 104),
   /** It hangs this far from what it sees to: further than its wings reach. */
   OFF = 62,
@@ -96,13 +96,13 @@ export class DragonDay {
     const w = this.world;
     if (!this.tall.length) {
       this.tall = w.colliders.filter(c => c.top > CFG.seaY);
-      // the rings and what flies round them, the ships in their tower, and where you come in
+      // the rings and what flies round them, the ships in their tower, what Skyhenge is begun again from, and where you come in
       const ball = (x: number, y: number, z: number, r: number): Collider => ({ x, z, r, low: y - r, top: y + r, nm: 0, mono: false });
       PORTALS.forEach(({ isle, size }) => {
         const { x, z, base, rise } = w.islands[isle];
         if (isle) this.tall.push(ball(x, base + rise + 15 * size, z, 20 * size));
       });
-      this.tall.push(ball(SHIPS.x, SHIPS.y, SHIPS.z, 27), ball(PORCH.x, PORCH.y, PORCH.z, 18));
+      this.tall.push(ball(SHIPS.x, SHIPS.y, SHIPS.z, 27), ball(PORCH.x, PORCH.y, PORCH.z, 18), ball(AGAIN.x, AGAIN.y, AGAIN.z, 30));
     }
     let d = Math.min(y - w.ground(x, z, y + 6), w.roof(x, z, y - 6) - y, CFG.bounds - 20 - Math.hypot(x, z - CFG.middle));
     if (Math.hypot(x - PEAK.x, z - PEAK.z) < 160 && y < 60 + d) d = Math.min(d, w.peak.gap(x, y, z));
@@ -173,7 +173,7 @@ export class DragonDay {
         out.push({ end: { kind: 'air' }, line: e === 'up' ? line : line.reverse() });
       }
     } else if (e === 'chime') {
-      for (const s of [1, -1]) out.push({ end: { kind: 'air' }, line: [V(GONGS.x - 78 * s, 84, GONGS.z + 22), V(GONGS.x - 20 * s, 86, GONGS.z + 18), V(GONGS.x + 40 * s, 88, GONGS.z + 24), V(GONGS.x + 92 * s, 92, GONGS.z + 40)] });
+      for (const line of [GONGS, [...GONGS].reverse()]) out.push({ end: { kind: 'air' }, line: line.map(p => p.clone()) });
     } else {
       // hanging off to one side of it, so that the way in stays open
       const over = (at: THREE.Vector3, a: number, off: number, y: number, door?: number) => {
