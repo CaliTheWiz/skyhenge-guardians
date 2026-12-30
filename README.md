@@ -162,6 +162,8 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
+| `src/wells.ts`, `src/hollows.ts`, `src/captive.ts` | The five wells in the free desert, the ground they lie in, and what is held in the den until they are open |
+| `src/joining.ts` | How a skin found out in a world goes into the ship |
 | `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts`, `src/gust.ts` | The desert's sand and rock, what stands and grows on it, its storm and the giant gusts |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
 | `src/oasis.ts`, `src/daybreak.ts`, `src/pools.ts`, `src/critters.ts` | The desert once it is free: the oasis, the light it comes back in, the lie of its rock and water, and the small life there |

@@ -42,8 +42,18 @@ means any harm.
     never hurts anybody, nothing on it can be aimed at, and it isn't waiting for the player: there is nothing to do with it but watch.
   - Small desert flowers have grown where the crystals stood on its back.
   - After the win it comes up out of the sand as the green reaches it (`settle`, `up`).
+- **Five wells lie on the open way to the den, each clogged by a crystal of the void** (`src/wells.ts`). Shoot the crystal, or bomb it, and the water
+  shoots up behind it, falls back to a fountain and fills a pool, and it goes green round it: an oasis for each. Shooting is all it takes, since a crystal
+  stuck in a well with water hissing past it says so by itself. How many are open is kept in the save (`springs` in `src/progress.ts`).
+  - `src/hollows.ts` has where they lie and the ground round them, as sums that draw nothing. The sand, the ship, the water (`TARNS` in `src/pools.ts`) and the plants all ask it, so they can't disagree. Each pool has a shape of its own.
+  - A shut well is dry: a cracked, pale bed, and none of the green is drawn. Phones pay only for the wells that are open.
+- **The Spark's creature is held in the den** (`src/captive.ts`). Ten stone tails have closed over it, tied by a hoop with five crystals for locks, one for each well. A lock is gone once its well is
+  open, so whoever finds the cage first can see that something out there answers to it. Nothing a ship does moves the cage. With all five open it waits until somebody is there to see it, and lets go. Then the creature flies
+  slowly round the den for as long as it takes, and whoever flies up to it has the skin.
+  - It is not a guardian that lives here. The player is the guardian, and the skin is a part of them that was taken. So it goes into the ship, and the den is empty from then on.
+  - It counts by what this save has really won (`won` in `src/skins.ts`), not by what may be worn, so a save from when every skin was open finds it here as well.
 - **The racer who overslept lives here too, if he was up when the storm came** (`settle`, `live` in `src/raiders.ts`): figures of eight over the oasis, with his gold trail, and now and then a roll.
   He comes in over the arch as the green spreads. If nobody woke him the storm had him: his camp is there with the fire out and nobody in it. Nothing says so. Which of the two it is stays in the save
   (`racer` in `src/progress.ts`), and he races again from here only if he is here. A save that freed the desert before this was counted has him.
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
-- `npm test -- wells` flies low over sand and water, and scares the birds.
+- `npm test -- captive` opens the five wells and flies up to what they set free. `npm test -- wells` flies low over sand and water, and scares the birds.
