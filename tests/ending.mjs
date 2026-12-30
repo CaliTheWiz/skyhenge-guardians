@@ -170,7 +170,7 @@ export default async ({ browser, url }) => {
     check(first.home.doors.filter(d => d[2]).map(d => d[0]).join() === 'sandhenge' && first.home.shard[0] && !first.home.shard[2], 'with the next world open, and the others still shut');
 
     // again, with more won: every portal starts sealed, and they burst one after another
-    const again = await page.evaluate(() => {
+    const later = await page.evaluate(() => {
       for (const l of ['sandhenge']) game.progress.beat(l);
       game.goHome();
       titan();
@@ -181,8 +181,12 @@ export default async ({ browser, url }) => {
         game.tick(1 / 60);
         for (const d of game.home.doors) if (d.sheet.open) at[d.id] ??= i / 60;
       }
-      return { shut, at: Object.values(at), due: game.home.doors.filter(d => d.open).length, stage: game.stage };
-    });
+      const got = { shut, at: Object.values(at), due: game.home.doors.filter(d => d.open).length, stage: game.stage };
+      game.goHome();
+      fly(16);
+      return { got, home: all() };
+    }),
+      { got: again } = later;
     check(again.shut && again.due > 0 && again.at.length === again.due && again.at.every((t, i) => !i || t > again.at[i - 1] + 0.5) && again.stage === 'home', 'on a later run the open portals are sealed too, and burst open again one by one ' + JSON.stringify(again));
 
     // straight to where the shard comes up as the Titan falls, and leaving half way
@@ -206,9 +210,9 @@ export default async ({ browser, url }) => {
       return { gate, left, run: [w.rings.every(r => r.gate || (r.stone.visible && r.stone.scale.x > 0.5)), w.airways.loose.seen.every(m => m.visible), !w.calmed, game.crystals.left === 4, game.scale === 1, !game.skiff.whole], shut: all().doors.every(d => !d[2]) };
     });
     check(odds.gate.join() === 'home,PLAYING,false', 'nobody is taken back into a run by the shard before it is there ' + odds.gate);
-    const { doors: _, ...rest } = odds.left,
-      { doors: __, ...was } = first.home;
-    check(!odd({ ...rest, ships: 0 }, { ...was, ships: 0 }).length, 'leaving half way and coming back is home too ' + odd({ ...rest, ships: 0 }, { ...was, ships: 0 }));
+    // against home with as much won, because a world that has been won opens the next one's portal, and brings its island to life
+    const left = odd(odds.left, later.home);
+    check(!left.length, 'leaving half way and coming back is home too ' + left);
     check(odds.run.every(Boolean) && odds.shut, 'and a run started half way is a whole run ' + odds.run);
     check(!errors.length, `no errors ${errors.join(' | ')}`);
     await context.close();
