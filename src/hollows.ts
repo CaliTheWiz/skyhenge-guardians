@@ -9,7 +9,7 @@ export interface Hollow {
   /** Along the way to the den, and to its side. */
   readonly s: number;
   readonly a: number;
-  /** How far out from the well the ground is its own. */
+  /** How far out from the well the ground is its own. Up to there the sand round it has come down level. */
   readonly r: number;
   /** How far the water lies below the sand round it. */
   readonly floor: number;
@@ -28,24 +28,14 @@ export const HOLLOWS = [
 ] as const satisfies readonly Hollow[];
 /** How far out the well stands in stone, and how high its rim is over the water. */
 export const WELL = { foot: 13.5, rim: 5.4 } as const;
-/** How much of the edge of each is left to whoever draws the sand round it. */
+/** How much of the edge of each is left to what draws the sand round it. */
 const LAP = 8,
   SOFT = 8;
 
 /** Where each lies in the world, and `y`, how high its water stands. Far off until they are settled. */
 export const LAIN = HOLLOWS.map(() => ({ x: 1e6, y: 0, z: 1e6 }));
-let laid = false;
-/** Finds out where they are, once. `base` is the height of the sand without any of them. */
-export function settle(place: (s: number, a: number, out: { x: number; z: number }) => { x: number; z: number }, base: (x: number, z: number) => number) {
-  if (laid) return;
-  laid = true;
-  HOLLOWS.forEach((h, i) => {
-    const p = place(h.s, h.a, { x: 0, z: 0 });
-    let y = 0;
-    for (let k = 0; k < 12; k++) y += base(p.x + Math.cos(k * 0.5236) * h.r * (k % 2 ? 0.9 : 0.5), p.z + Math.sin(k * 0.5236) * h.r * (k % 2 ? 0.9 : 0.5)) / 12;
-    LAIN[i] = { x: p.x, y: y - h.floor, z: p.z };
-  });
-}
+/** Says where they are, once gorge.ts knows. */
+export const settle = (at: readonly { readonly x: number; readonly y: number; readonly z: number }[]) => at.forEach(({ x, y, z }, i) => (LAIN[i] = { x, y, z }));
 /** Which of them a spot is in, or -1. */
 export const inside = (x: number, z: number) => LAIN.findIndex((q, i) => (q.x - x) ** 2 + (q.z - z) ** 2 < HOLLOWS[i].r ** 2);
 
@@ -57,22 +47,20 @@ export function brim(i: number, x: number, z: number) {
   for (const [a, b, r] of HOLLOWS[i].lobes) q += Math.exp((r - Math.hypot(u - a, v - b)) / SOFT);
   return -SOFT * Math.log(q) + 1.5 * Math.sin(u * 0.17 + 1.7 * Math.sin(v * 0.11)) + 0.8 * Math.sin(v * 0.31 + u * 0.07);
 }
-/** The ground of one, without the well. */
-function bowl(i: number, x: number, z: number, base: number) {
+/** The ground of one as it is drawn, without the well. */
+export function bowl(i: number, x: number, z: number) {
   const { y } = LAIN[i],
     d = Math.hypot(x - LAIN[i].x, z - LAIN[i].z),
     e = brim(i, x, z),
     bed = e < 0 ? -0.2 - Math.min(-e * 0.26, 3.4) : -0.2 + Math.min(e * 0.24, 0.9) + Math.min(Math.max(0, e - 6) * 0.07, 3) + 1.1 * noise2(x * 0.05, z * 0.05) * smooth(3, 20, e);
-  return lerp(y + bed, base, smooth(HOLLOWS[i].r * 0.66, HOLLOWS[i].r, d));
+  return lerp(y + bed, y + HOLLOWS[i].floor, smooth(HOLLOWS[i].r * 0.66, HOLLOWS[i].r, d));
 }
-/** What is drawn there: `base` is how high the sand would be. */
-export const ground = (i: number, x: number, z: number, base: number) => (i < 0 ? base : bowl(i, x, z, base));
-/** What everything else goes by. The well itself lifts whoever comes over it, so that nobody is stopped by its rim. */
-export function dip(x: number, z: number, base: number) {
+/** What the ship and all else there goes by, or null outside them. The well itself lifts whoever comes over it, so that nobody is stopped by its rim. */
+export function dip(x: number, z: number) {
   const i = inside(x, z);
-  if (i < 0) return base;
+  if (i < 0) return null;
   const d = Math.hypot(x - LAIN[i].x, z - LAIN[i].z);
-  return Math.max(bowl(i, x, z, base), LAIN[i].y + WELL.rim - clamp((d - WELL.foot) / 14, 0, 1) * (WELL.rim + 4));
+  return Math.max(bowl(i, x, z), LAIN[i].y + WELL.rim - clamp((d - WELL.foot) / 14, 0, 1) * (WELL.rim + 4));
 }
-/** Whether the ground there is drawn by wells.ts, and has to be left lower by whatever draws the rest. */
+/** Whether the ground there is drawn by wells.ts, and has to be left lower by what draws the rest. */
 export const own = (x: number, z: number) => LAIN.some((q, i) => (q.x - x) ** 2 + (q.z - z) ** 2 < (HOLLOWS[i].r - LAP) ** 2);

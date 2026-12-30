@@ -584,9 +584,22 @@ export interface RunSave {
   /** The best Flow so far. */
   readonly flow: number;
 }
+/** Where a save can come back to in the desert: its crystals, the start of the chase, and the scorpion's den. */
+export type LandStage = 'crystals' | 'chase' | 'den';
+/** The same as a `RunSave` for a world past Skyhenge. A save can have one of each. */
+export interface LandSave {
+  readonly land: LevelId;
+  readonly ship: ChassisId;
+  readonly at: LandStage;
+  /** What was already broken there: which crystals, or which parts of the scorpion. */
+  readonly broken: readonly number[];
+  readonly score: number;
+  readonly flow: number;
+}
 /** One save, as the Load game screen shows it. */
 export interface SaveCard {
-  readonly run: RunSave | null;
+  /** What Continue goes on with. */
+  readonly run: RunSave | LandSave | null;
   readonly ship: ChassisId | null;
 }
 export type FoeKind = 'flanker' | 'turret' | 'brute';

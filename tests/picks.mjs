@@ -9,6 +9,7 @@
 export const TESTS = {
   smoke: { s: 140, sharp: true, of: 'dom menu state score audio' },
   saves: { s: 280, of: 'saves progress skins glyphs menu carry runes upgrades score' },
+  place: { s: 160, of: 'saves progress sand hold scorpion secrets lands menu passage' },
   finds: { s: 40, of: 'progress menu volcano secrets' },
   home: { s: 320, parts: 3, of: 'home moorings obelisk portals vistas seals seep overgrowth tokens primer dragonday uprush progress skins crags course dragon rift ripple crack encore' },
   fox: { s: 260, sharp: true, of: 'fox rift ripple stray crack wood ninetail foxwood foxfire shard cuts lands' },

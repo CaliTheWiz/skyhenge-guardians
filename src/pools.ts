@@ -240,7 +240,7 @@ const TILE = 96,
   FINE = 2, // metres
   SPAN = TILE * FINE,
   /** How far they fill from the well: metres that the edge of the water has to go. */
-  WELLING = 60;
+  WELLING = 42;
 /** For each well where it is, how full its pool is, and how brightly the ground is lit where the green has just got to. */
 export const TARNS = { value: HOLLOWS.map(() => new THREE.Vector4(1e6, 1e6, 0, 0)) },
   /** How far out from each it has gone green. */

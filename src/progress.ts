@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / progress.ts
    What a save has won: the levels beaten in it, the ships and the home that come with them, and what else has been found. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS } from './config';
-import { SLOTS, canSave, keepName, keepRun, keepShip, keepStory, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
+import { SLOTS, canSave, keepName, keepPlace, keepRun, keepShip, keepStory, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
 import type { ChassisId, FindId, LevelId, SaveSlot } from './types';
 
 /** The ship every new save starts in. The others are won, and swapped at home. */
@@ -17,8 +17,12 @@ export const LEVELS: readonly { id: LevelId; wins: ChassisId | null; aside?: tru
 export const WAY = LEVELS.filter(l => !l.aside);
 /** The level to beat for a ship, or null while its world is still to be built. */
 export const levelOf = (k: ChassisId): LevelId | null => LEVELS.find(l => l.wins === k)?.id ?? null;
-/** What wins a ship's skin, for whoever has the ship and not yet that. */
-export const skinTask = (k: ChassisId) => `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name}`;
+/** What wins a ship's skin: beating any level in the ship, or picking it up where it is held in some world. Every ship not named here goes by the first. */
+export type SkinFrom = 'level' | 'found';
+const FROM: Partial<Record<ChassisId, SkinFrom>> = { dragonfly: 'found' };
+export const skinFrom = (k: ChassisId): SkinFrom => FROM[k] ?? 'level';
+/** The same in words, for whoever has the ship and not yet its skin. Nothing for one that is out there: no menu or sign may hint at that. */
+export const skinTask = (k: ChassisId) => (skinFrom(k) === 'level' ? `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name}` : '');
 /** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
 export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
 
@@ -64,7 +68,8 @@ export interface Won {
   readonly crack?: boolean;
   /** Which of the wells on the way to the scorpion's den are open. `wells` was another five, long ago, and counts for nothing. */
   readonly springs?: readonly number[];
-  /** Whether the racer who overslept was awake when the storm came, and lives in the free desert. Saves that freed it before that was counted have him. */
+  /** Whether the racer who overslept is up. He is from when he is first woken, and if he still slept when the desert came free he is gone. Saves that freed it before
+      that was counted have him. */
   readonly racer?: boolean;
 }
 // a browser that blocks storage still counts what is won until the page closes
@@ -113,6 +118,7 @@ export const furthest = (): SaveSlot => {
 /** Empties a save. If it was the one in use, another that has been played takes its place. */
 export const dropSave = (n: SaveSlot) => {
   keepRun(null, n);
+  keepPlace(null, n);
   keepTunnel(false, n);
   keepStory(false, n);
   keepName('', n);
@@ -129,6 +135,7 @@ export const dropSave = (n: SaveSlot) => {
 export const beginSave = (n: SaveSlot) => {
   useSlot(n);
   keepRun(null);
+  keepPlace(null);
   keepTunnel(false, n); // its first run flies the tunnel
   keepStory(false, n); // after the story of how it came to that
   keepName('', n);
@@ -174,11 +181,11 @@ export class Progress {
     this.won = { ...this.won, springs: [...this.springs, i] };
     keep(this.slot, this.won);
   }
-  /** Whether the racer who overslept is out there in the free desert. */
+  /** Whether the racer who overslept is up: one more in the race, and out there in the free desert. */
   get racer() {
-    return this.done('sandhenge') && this.won.racer !== false;
+    return this.won.racer ?? this.done('sandhenge');
   }
-  /** The desert is about to be free, with him or without. */
+  /** He has been woken, or the desert is about to be free, with him or without. */
   spare(racer: boolean) {
     this.won = { ...this.won, racer };
     keep(this.slot, this.won);

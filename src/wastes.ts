@@ -6,7 +6,7 @@
    which throw a ship forward, and many more out in the storm. */
 import * as THREE from 'three';
 import { TAU, clamp, fbm, hash2, seeded, smooth } from './config';
-import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
+import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
 import { grain } from './grain';
@@ -45,7 +45,10 @@ export class Wastes {
   private readonly far: { x: number; y: number; z: number; size: number }[] = [];
   private readonly rng = seeded(2024);
   /** Where a banner hangs, and how big it is. */
-  private readonly flags: { m: THREE.Matrix4; c: number }[] = [];
+  private readonly flags: { m: THREE.Matrix4; c: number; gone?: boolean }[] = [];
+  /** All of them, those first that are left once the course is buried, and how many that is. */
+  private hung!: THREE.InstancedMesh;
+  private left = 0;
   private readonly fires: THREE.Matrix4[] = [];
   /** Things set down by the stretch, and the two shapes each has. */
   private readonly sets: { o: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
@@ -92,7 +95,7 @@ export class Wastes {
     return TONES[(this.rng() * 4) | 0];
   }
   private flag(s: number, a: number, b: number, size: number, c: number) {
-    this.flags.push({ m: this.st.frame(s).multiply(M(a, b, 0, 0, a > 0 ? -0.5 : 0.5, 0, size)), c });
+    this.flags.push({ m: this.st.frame(s).multiply(M(a, b, 0, 0, a > 0 ? -0.5 : 0.5, 0, size)), c, gone: s > SEAM });
   }
 
   /** Steps full of people, once, either side of the grid and of the gate. */
@@ -243,7 +246,7 @@ export class Wastes {
       }
       const m = new THREE.Mesh(b.build(), this.bone);
       m.castShadow = m.receiveShadow = true;
-      this.st.add(m, r.s - 46, r.s + r.n * RIB_GAP);
+      this.st.add(m, r.s - 46, r.s + r.n * RIB_GAP, undefined, 'both');
     }
   }
   /** Sky ships that raced here before and are still here, on their sides, with what is left of their sails. */
@@ -272,7 +275,7 @@ export class Wastes {
       ]) {
         b.add(cyl(0.7, 1.1, tall, 7), at.clone().multiply(M(0, 9 + tall / 2, z, 0.08, 0, 0.06)), 0x5a3a20);
         b.add(cyl(0.45, 0.45, 24, 6), at.clone().multiply(M(0, tall * 0.8 + 8, z, 0, 0, Math.PI / 2 + 0.12)), 0x5a3a20);
-        this.flags.push({ m: at.clone().multiply(M(-1, tall * 0.8 + 2.4, z + 0.6, 0, 0.2, 0.1, 2.3)), c: 3 });
+        this.flags.push({ m: at.clone().multiply(M(-1, tall * 0.8 + 2.4, z + 0.6, 0, 0.2, 0.1, 2.3)), c: 3, gone: true });
       }
       const m = new THREE.Mesh(b.build(), this.bone);
       m.castShadow = m.receiveShadow = true;
@@ -317,7 +320,7 @@ export class Wastes {
         q.computeVertexNormals();
         const m = new THREE.Mesh(this.st.plain(q), this.st.rock);
         m.receiveShadow = true;
-        this.st.add(m, s - 250, s + 100);
+        this.st.add(m, s - 250, s + 100, undefined, 'both');
       },
       p = V();
     let many = 0;
@@ -357,7 +360,7 @@ export class Wastes {
       b.add(new THREE.ConeGeometry(9 * size, 13 * size, 4), M(p.x, y + (n * 7.3 + 6) * size, p.z, 0, 0.5 + Math.PI / 4), 0xf2b640);
       for (let i = 0; i < n; i += 2) g.rock({ x: p.x, z: p.z, r: (62 - i * 5.5) * size * 1.12, top: y + (i + 2) * 7.3 * size });
       const m = new THREE.Mesh(b.build(), this.bone);
-      this.st.add(m, s - 200, s + 100);
+      this.st.add(m, s - 200, s + 100, undefined, 'both');
     }
   }
   /** Boulders, cactus and brush. Each kind is one shape, set down many times, a stretch to a mesh. */
@@ -495,7 +498,7 @@ export class Wastes {
           b.add(box((W * 2) / n + 0.1, 0.16, 0.16), at.clone().multiply(M(-W + W * 2 * t, y(t) + 2.6, z, 0, 0, tilt)), 0xb08a55);
           if (i % 2) b.add(box(0.12, 2.6, 0.12), at.clone().multiply(M(-W + W * 2 * t, y(t) + 1.3, z)), 0xb08a55);
         }
-        if (i % 3 === 1) this.flags.push({ m: at.clone().multiply(M(-W + W * 2 * t, y(t) - 1.4, 2.2, 0, 0, 0, 0.5)), c: i % 4 });
+        if (i % 3 === 1) this.flags.push({ m: at.clone().multiply(M(-W + W * 2 * t, y(t) - 1.4, 2.2, 0, 0, 0, 0.5)), c: i % 4, gone: true });
       }
       this.st.add(new THREE.Mesh(b.build(), this.bone), s);
     }
@@ -610,13 +613,15 @@ export class Wastes {
           diffuseColor.rgb *= gl_FrontFacing ? 1. : .8;`,
         );
     };
-    const o = new THREE.InstancedMesh(g, mat, this.flags.length);
+    this.flags.sort((p, q) => +!!p.gone - +!!q.gone);
+    this.left = this.flags.filter(q => !q.gone).length;
+    const o = (this.hung = new THREE.InstancedMesh(g, mat, this.flags.length));
     this.flags.forEach(({ m, c }, i) => {
       o.setMatrixAt(i, m);
       o.setColorAt(i, hues[c]);
     });
     o.frustumCulled = false;
-    this.st.add(o, 0, 1e5);
+    this.st.add(o, -1e5, 1e5);
   }
   private flames() {
     const g = new THREE.ConeGeometry(1.7, 5.4, 9, 5, true).translate(0, 0.6, 0),
@@ -635,7 +640,7 @@ export class Wastes {
       );
     this.fires.forEach((m, i) => o.setMatrixAt(i, m));
     o.frustumCulled = false;
-    this.st.add(o, 0, 1e5);
+    this.st.add(o, 0, GATE, undefined, 'race');
   }
   /** A tornado: a funnel inside another, that sways and widens as it goes up into the cloud, and the sand thrown up round its foot. */
   private whirl() {
@@ -714,6 +719,7 @@ export class Wastes {
     for (const d of this.devils) d.rest = 0;
   }
   update(dt: number, eye: THREE.Vector3) {
+    this.hung.count = this.g.buried ? this.left : this.flags.length;
     for (const { o, near, far } of this.sets) if (o.visible) o.geometry = o.boundingSphere!.center.distanceTo(eye) - o.boundingSphere!.radius * 0.5 < 55 ? near : far;
     const t = TIME.value,
       seen: { x: number; y: number; z: number; size: number; d: number }[] = [],

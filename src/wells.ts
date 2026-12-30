@@ -7,7 +7,7 @@ import { TAU, clamp, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
 import { GREEN } from './desert';
 import { datePalm, palmMaterials } from './flora';
-import { HOLLOWS, LAIN, WELL, brim, ground, settle } from './hollows';
+import { HOLLOWS, LAIN, WELL, bowl, brim } from './hollows';
 import { blades, bloom, grassMaterial, growing, lakeMaterial } from './oasis';
 import { LUSH, TARNS, layTarns } from './pools';
 import { fill } from './raiders';
@@ -32,7 +32,7 @@ const R = 8.2, // the mouth
   HARD = 15; // what a crystal takes
 /** In seconds after a crystal breaks: the water is over the rim, the pool fills, it goes green, and all of it is done. */
 const OVER = [0.7, 2.1],
-  POOL = [1.2, 8],
+  POOL = [1, 8],
   GROW = [3, 11],
   ALL = 12;
 const gold = { gold: 1, jitter: 0.1 };
@@ -96,12 +96,12 @@ const water = (falls: boolean) =>
       void main(){
         #ifdef FALLS
           float n = texture2D(uSwash, vec2(vU.x * 6., vU.y * .5 - uTime * .55)).r * .55 + texture2D(uSwash, vec2(vU.x * 15. + .3, vU.y * 1.1 - uTime * .95)).r * .45,
-            a = mix(.62, .25 + .75 * smoothstep(.34, .60, n), smoothstep(.35, .7, vU.y)) * smoothstep(0., .12, vU.y) * smoothstep(uK * 1.15, uK * 1.15 - .15, vU.y) * smoothstep(2., 9., vFar);
-          vec3 c = mix(vec3(.16, .50, .54), vec3(1.03, 1.04, 1.02), smoothstep(.34, .62, n + .16 * smoothstep(.4, 1., vU.y)));
+            a = mix(.72, .42 + .58 * smoothstep(.28, .66, n), smoothstep(.35, .7, vU.y)) * smoothstep(0., .12, vU.y) * smoothstep(uK * 1.15, uK * 1.15 - .15, vU.y) * smoothstep(2., 9., vFar);
+          vec3 c = mix(vec3(.16, .50, .54), vec3(1.03, 1.04, 1.02), smoothstep(.26, .74, n + .2 * smoothstep(.4, 1., vU.y)));
         #else
           float n = texture2D(uSwash, vec2(vU.x * 2., vU.y * .9 - uTime * .9)).r * .55 + texture2D(uSwash, vec2(vU.x * 5. + .3, vU.y * 2.1 - uTime * 1.5)).r * .45,
-            core = smoothstep(.42, .2, vU.y), a = mix(smoothstep(.40, .62, n) * .72, .92, core) * smoothstep(1., .86, vU.y) * smoothstep(3., 12., vFar) * smoothstep(0., .08, uK);
-          vec3 c = mix(vec3(.34, .62, .68), vec3(1.05, 1.05, 1.02), smoothstep(.3, .62, n));
+            core = smoothstep(.42, .2, vU.y), a = mix(.16 + smoothstep(.34, .70, n) * .66, .94, core) * smoothstep(1., .86, vU.y) * smoothstep(3., 12., vFar) * smoothstep(0., .08, uK);
+          vec3 c = mix(vec3(.46, .72, .76), vec3(1.05, 1.05, 1.02), max(core, smoothstep(.26, .62, n)));
         #endif
         gl_FragColor = vec4(c, a);
         #include <tonemapping_fragment>
@@ -121,15 +121,13 @@ export class Wells {
   /** Which one has just been opened, where, and whether it was the last. */
   onOpen: (i: number, at: THREE.Vector3, all: boolean) => void = () => {};
 
-  /** `base`: how high the sand would be there without any of them. */
   constructor(
     private readonly g: Gorge,
     private readonly st: Strata,
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
-    private readonly base: (x: number, z: number) => number,
   ) {
-    this.bits = new THREE.InstancedMesh(gem(1.5, 5, 1401, 0), gemMaterial(), this.fly.length);
+    this.bits = new THREE.InstancedMesh(gem(2.3, 5, 1401, 0), gemMaterial(), this.fly.length);
     tint(this.bits.material as THREE.ShaderMaterial, 0);
     this.bits.frustumCulled = false;
     this.bits.visible = false;
@@ -138,12 +136,7 @@ export class Wells {
   /** Builds them, with places to stop on the way. */
   *raise(): Making<void> {
     const { g, st } = this;
-    settle((s, a, out) => {
-      g.place(s, a, 0, _p);
-      out.x = _p.x;
-      out.z = _p.z;
-      return out;
-    }, this.base);
+    void g.hollows; // finds out where they are
     yield* layTarns();
     const [bark, frond] = palmMaterials(),
       made = {
@@ -224,7 +217,7 @@ export class Wells {
       near = new THREE.Group(),
       green: THREE.Object3D[] = [],
       r = HOLLOWS[i].r,
-      lie = (x: number, z: number) => ground(i, x, z, this.base(x, z)),
+      lie = (x: number, z: number) => bowl(i, x, z),
       solid = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
         const m = new THREE.Mesh(geo, mat);
         m.castShadow = m.receiveShadow = true;
@@ -243,7 +236,7 @@ export class Wells {
         const a = (j / round) * TAU,
           x = X + Math.cos(a) * d,
           z = Z + Math.sin(a) * d;
-        pos.push(x, d > r ? this.base(x, z) - 2.5 : lie(x, z), z); // the last lies under what the rest is drawn with
+        pos.push(x, d > r ? this.g.wild(x, z) - 2.5 : lie(x, z), z); // the last lies under what the rest is drawn with
         if (!n) continue;
         const o = n * round + j,
           p = n * round + ((j + 1) % round);
@@ -372,7 +365,7 @@ export class Wells {
     const over = w.open ? smooth(OVER[0], OVER[1], t) : 0;
     w.skirt.visible = over > 0;
     w.skirt.material.uniforms.uK.value = over;
-    TARNS.value[i].z = w.open ? smooth(POOL[0], POOL[1], t) : 0;
+    TARNS.value[i].z = w.open ? clamp((t - POOL[0]) / (POOL[1] - POOL[0]), 0, 1) ** 0.8 : 0;
     TARNS.value[i].w = w.open ? smooth(GROW[0], GROW[0] + 0.8, t) * smooth(GROW[1], GROW[1] - 2.5, t) : 0;
     LUSH.value[i] = grown * 1.1;
     GREEN.value[i].set(w.at.x, w.at.z, grown);
@@ -430,7 +423,7 @@ export class Wells {
       b.at.set(x + Math.cos(a) * rand(0, 5), y + rand(5, 17), z + Math.sin(a) * rand(0, 5));
       b.v.set(Math.cos(a) * rand(5, 22), rand(24, 56), Math.sin(a) * rand(5, 22));
       b.spin.set(rand(-7, 7), rand(-7, 7), rand(-7, 7));
-      b.size = i < 5 ? rand(2, 3.2) : rand(0.6, 1.7);
+      b.size = i < 5 ? rand(1.5, 2.4) : rand(0.4, 1.2);
     }
     this.onOpen(w.i, w.at, this.count === this.list.length);
   }
@@ -527,8 +520,7 @@ export class Wells {
 }
 /** The void's own colour, and white for a moment where it is hit. */
 const tint = (m: THREE.ShaderMaterial, hit: number) => (m.uniforms.uTint.value as THREE.Color).setRGB(1.5 + hit * 1.6, 0.12 + hit * 1.2, 0.62 + hit * 1.4);
-const _p = V(),
-  _s = V(),
+const _s = V(),
   _m = new THREE.Matrix4(),
   _o = new THREE.Quaternion(),
   _e = new THREE.Euler();

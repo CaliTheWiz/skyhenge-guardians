@@ -13,7 +13,7 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 
 ## Saves
 
-The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the main menu picks
+The game saves by itself at every crystal and boss, in Skyhenge and in Sandhenge. "Save and quit" is on the pause menu, and Continue on the main menu picks
 the run up again. There are three saves, so people can share a device. New game uses an empty one, and asks before it
 replaces one. Load game can also delete one. Each can have a name: press the pencil on its ship page. They stay on that device, and clearing the browser's data
 clears them.

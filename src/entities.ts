@@ -537,6 +537,18 @@ export class PlayerSkiff {
   hullOf(kind: ChassisId, skin: Skin) {
     return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
   }
+  /** One more of a skin's hull, for a creature that flies about by itself: it has jewels, glass and light of its own, in the colour the ship has. */
+  twin(kind: ChassisId): Hull {
+    const [x, y, z] = CHASSIS_CONFIGS[kind].glow,
+      hue = new THREE.Color(x, y, z).multiplyScalar(1 / Math.max(x, y, z)),
+      gem = this.gem.clone(),
+      film = this.film.clone();
+    gem.color.setRGB(0.04 + hue.r * 0.5, 0.04 + hue.g * 0.5, 0.04 + hue.b * 0.5);
+    gem.emissive.copy(hue).multiplyScalar(0.07);
+    film.color.copy(hue).lerp(new THREE.Color(1, 1, 1), 0.22);
+    film.emissive.copy(gem.emissive).multiplyScalar(3);
+    return RELICS[kind]({ ...this.mats, gem, film, glow: new THREE.MeshBasicMaterial({ color: hue.clone().multiplyScalar(1.5) }) });
+  }
   /** Makes a hull ahead of when it is shown. False if it is there already. */
   build(kind: ChassisId, skin: Skin) {
     if (skin === 'craft' || this.relics.has(kind)) return false;
