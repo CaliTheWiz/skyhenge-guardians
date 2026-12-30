@@ -102,13 +102,13 @@ export class Captive {
     sting.round = 0;
     sting.add(cyl(1.2, 0.8, 1.5, 7), M(0, 0.6), 0xd9b37c, { rough: 0.15, jitter: 0.1 });
     sting.add(new THREE.ConeGeometry(1.15, 5.4, 7), M(0, 3.9), 0xffffff, gold);
-    const links = new PropBatch(this.root, carveGeometry(b.build(), 0.12), stone, MANY * 2 * LINKS, { shadow: true, still: false }),
-      stings = new PropBatch(this.root, carveGeometry(sting.build(), 0.12), stone, MANY * 2, { shadow: true, still: false }),
-      locks = new PropBatch(this.root, gem(3.4, 6, 1503, 4), gemMaterial(), MANY, { tint: true });
-    for (let i = 0; i < MANY * 2 * LINKS; i++) this.links.push(links.add());
-    for (let i = 0; i < MANY * 2; i++) this.stings.push(stings.add());
+    const links = new PropBatch(game.scene, carveGeometry(b.build(), 0.12), stone, MANY * 2 * LINKS, { shadow: true }),
+      stings = new PropBatch(game.scene, carveGeometry(sting.build(), 0.12), stone, MANY * 2, { shadow: true }),
+      locks = new PropBatch(game.scene, gem(3.4, 6, 1503, 4), gemMaterial(), MANY, { tint: true });
+    for (let i = 0; i < MANY * 2 * LINKS; i++) this.links.push(links.add(this.root));
+    for (let i = 0; i < MANY * 2; i++) this.stings.push(stings.add(this.root));
     for (let i = 0; i < MANY; i++) {
-      const s = locks.add(),
+      const s = locks.add(this.root),
         a = (i / MANY) * TAU + TURN;
       s.tint.setRGB(0.8, 0.34, 1.25);
       s.position.set(Math.cos(a) * (HOOP + 1.4), HIGH, Math.sin(a) * (HOOP + 1.4));
