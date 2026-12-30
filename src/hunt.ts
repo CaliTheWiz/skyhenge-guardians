@@ -153,7 +153,7 @@ export class Hunt {
     this.free = true;
     this.left = 0;
     for (const m of this.marks) m.hp = 0;
-    whale.body.bare.fill(560 * BIG);
+    whale.body.bare.fill(3200);
     whale.body.waking = 1;
   }
   get health() {

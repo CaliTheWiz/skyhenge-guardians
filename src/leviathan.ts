@@ -71,6 +71,9 @@ export const finned = (z: number, x: number, y: number) => {
   return Math.abs(k) < 1 ? DORSAL.thick(u) * Math.sqrt(1 - k * k) * S - Math.abs(x) : -Infinity;
 };
 
+/** Where it breathes, on top of its head: how far along, and how far over its spine. */
+export const BLOWHOLE = { z: 19.5 * S, y: girth(19.5 * S).over + 2 } as const;
+
 /** The crystals that hold the crust on: how far along, and where round it, 0 on its right, a quarter turn on its back. */
 export const HOLDS: readonly (readonly [z: number, a: number])[] = [[21, 0.5], [16, 0.2], [16, 0.8], [3, 0.5], [-8, 0.12], [-8, 0.88], [-20, 0.5], [-32, 0.3], [-32, 0.7]].map(([z, a]) => [z * S, a * Math.PI] as const);
 /** A place on its skin at rest, and the way straight off it. */

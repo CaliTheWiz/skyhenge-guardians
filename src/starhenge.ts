@@ -8,10 +8,11 @@ import { Belly, HEART } from './belly';
 import { Collapse } from './collapse';
 import { Hunt } from './hunt';
 import { Joining } from './joining';
-import { CHIN, S as MOUTH } from './leviathan';
+import { BLOWHOLE, CHIN, S as MOUTH } from './leviathan';
 import { turnBy } from './loop';
 import { ORBIT } from './orbit';
 import { Pikes } from './pikes';
+import { Spout } from './spout';
 import { PAY } from './upgrades';
 import type { Account, Entry, Land } from './lands';
 import type { GameManager } from './main';
@@ -22,6 +23,8 @@ import type { Target } from './types';
 /** Whose creature is on the rock in the sun. */
 const WINS = 'phantom';
 const V = () => new THREE.Vector3(),
+  _h = V(),
+  _p = new THREE.Quaternion(),
   _q = new THREE.Quaternion(),
   _a = V(),
   _b = V(),
@@ -85,7 +88,7 @@ export class Starhenge implements Land {
     this.deep.root.add(hunt.root);
     const belly = (this.belly = new Belly(game.audio)),
       hole = (this.hole = new Collapse(feast.home.clone()));
-    this.deep.root.add(hole.root);
+    this.deep.root.add(hole.root, this.spout.mesh);
     scene.add(belly.root);
     this.veil = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
@@ -118,11 +121,7 @@ export class Starhenge implements Land {
     };
     this.marks = [...this.pikes.marks, ...sun.marks, ...hunt.marks, ...belly.marks];
     orbit.lure = sun.heart;
-    /** How far off, and to which side. */
-    const heard = (p: THREE.Vector3) => {
-      const d = p.distanceTo(game.skiff.pos);
-      return [d, clamp(_a.subVectors(p, game.camera.position).applyQuaternion(_q.copy(game.camera.quaternion).invert()).x / d, -0.8, 0.8)] as const;
-    };
+    const heard = (p: THREE.Vector3) => this.heard(p);
     airs.onBolt = p => {
       const [d, pan] = heard(p);
       game.audio.rumble(clamp(1.15 - d / 480, 0.15, 1), pan, d / 700);
@@ -322,6 +321,7 @@ export class Starhenge implements Land {
     }
     belly.root.visible && belly.update(dt, s, playing);
     hole.update(dt, s, playing);
+    this.spout.update();
     if (!playing) return;
     this.at += dt;
     if (this.stage === 'gulp') this.swallowed(dt);
@@ -334,10 +334,18 @@ export class Starhenge implements Land {
         this.droneT = 1.6;
         game.audio.maw(0.35 + 0.65 * near);
       }
-      if (hole.away < 0) this.escort(s.pos, s.vel);
+      // the whale waits until the ship is off its nose, and whoever leaves the view alone is shown the way down over its brow
+      if (!this.along && this.at > 1.4) {
+        const past = _a.subVectors(s.pos, whale.at).dot(whale.way),
+          up = _a.subVectors(s.pos, hole.orb.at).normalize();
+        this.watch(dt, this.seen.copy(s.vel).addScaledVector(up, -s.vel.dot(up)).normalize().addScaledVector(up, -0.05 - 0.6 * smooth(-350, 150, past)).multiplyScalar(900).add(s.pos));
+        this.along = this.at > 14 || past > 450;
+      }
+      if (hole.away < 0 && this.along) this.escort(s.pos, s.vel);
       if (hole.away > 1.2) this.home();
     } else if (this.stage === 'free') {
       if (hole.away > 2.6) hole.end();
+      this.blow(dt);
       // it opens its mouth for whoever flies at it, and whoever goes in has it all over again
       const to = whale.throat(_a, _q),
         off = _b.subVectors(to, s.pos),
@@ -469,13 +477,21 @@ export class Starhenge implements Land {
     deep.root.visible = true;
     deep.light();
     hunt.release();
-    hole.begin();
+    hole.begin(4.2);
     deep.orbit.shut = hole.shut;
-    const { at, way } = hole.enter();
-    this.place(at, way, hole.shut.pace, hole.orb.at);
     deep.feast.clear(true);
-    const up = _a.subVectors(at, hole.orb.at).normalize();
-    whale.float(_b.copy(at).addScaledVector(up, 900).addScaledVector(way, 1500), way, up);
+    // it lies there with its head clear of everything, and the ship goes out of the top of that like a cork
+    const { at, way, up } = hole.over(),
+      go = _d.copy(way).multiplyScalar(0.93).addScaledVector(up, 0.37).normalize().clone();
+    whale.speed = whale.pace = 60;
+    whale.float(_a.copy(at).addScaledVector(up, -BLOWHOLE.y).addScaledVector(way, CHIN - BLOWHOLE.z), way, up);
+    whale.to.copy(whale.at).addScaledVector(way, 30000);
+    whale.back.copy(up);
+    this.place(_b.copy(at).addScaledVector(up, 8), go, ORBIT.most, hole.orb.at);
+    this.spout.blow(at, go, _c.copy(way).multiplyScalar(60), 1);
+    this.breathed = 0;
+    this.along = false;
+    game.rig.still = 1;
     this.burst(at, 90, 120, [3, 1.9, 0.7], 0.8, 2);
     game.audio.breach(1, 0);
     game.audio.leviathan(1, 0);
@@ -502,6 +518,30 @@ export class Starhenge implements Land {
     this.go('free');
     deep.orbit.shut = null;
     this.freed = true;
+  }
+  /** How far off that is, and to which side. */
+  private heard(p: THREE.Vector3) {
+    const { camera, skiff } = this.game,
+      d = p.distanceTo(skiff.pos);
+    return [d, clamp(_h.subVectors(p, camera.position).applyQuaternion(_p.copy(camera.quaternion).invert()).x / d, -0.8, 0.8)] as const;
+  }
+  private readonly spout = new Spout();
+  private breathed = 0;
+  /** It swims along with the ship. */
+  private along = false;
+  /** It blows now and then. Whoever is over it at the time gets a push. */
+  private blow(dt: number) {
+    const { game } = this,
+      { skiff: s } = game,
+      { body, way, speed } = this.deep.whale;
+    if ((this.breathed += dt) < 26) return;
+    this.breathed = 0;
+    const at = body.place(BLOWHOLE.z, 0, BLOWHOLE.y, _a, _q),
+      up = _b.set(0, 0.93, 0.36).applyQuaternion(_q);
+    this.spout.blow(at, up, _c.copy(way).multiplyScalar(speed), 0.42);
+    const [d, pan] = this.heard(at);
+    game.audio.breach(smooth(3000, 200, d) * 0.6, pan);
+    if (at.distanceTo(s.pos) < 90) s.vel.addScaledVector(up, 120);
   }
   /** It has been freed once since the world was built. */
   freed = false;
@@ -734,7 +774,7 @@ export class Starhenge implements Land {
   }
   lens(at: THREE.Vector3) {
     if (this.stage === 'belly') return this.belly.lens(at);
-    if (this.hunt.ridden) {
+    if (this.stage !== 'gulp') {
       // over its hide, however low the ship goes
       const n = this.deep.whale.near(at, _lens);
       if (n.deep > -9) at.addScaledVector(n.off, n.deep + 9);

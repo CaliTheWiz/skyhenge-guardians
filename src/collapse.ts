@@ -42,6 +42,7 @@ export class Collapse {
   /** Seconds since it fell in, below 0 while there is none, and since a ship got away from it. */
   t = -1;
   away = -1;
+  private thrown = 0;
   private hurtT = 0;
   /** How far along the line of stars it has come: only the next few can be seen. */
   private next = 0;
@@ -203,20 +204,28 @@ export class Collapse {
     return m;
   }
 
-  /** Where a ship comes in, and which way it goes from there. */
+  /** Where the whale is when all of this comes off it: high over what is about to be there, lying along the way round. */
+  over() {
+    const a = -1.15,
+      at = this.spot(a, GROW.from + 1000, 40, V());
+    return { at, way: V().copy(X).multiplyScalar(-Math.sin(a)).addScaledVector(Y, Math.cos(a)), up: V().copy(X).multiplyScalar(Math.cos(a)).addScaledVector(Y, Math.sin(a)) };
+  }
+  /** Where a ship comes in that has another go, and which way it goes from there. */
   enter() {
     const at = this.spot(0, GROW.from + 600, 40, V());
     return { at, way: this.spot(0.8, GROW.from + 125, 0, V()).sub(at).normalize() };
   }
-  begin() {
+  /** For a ship that is `thrown` over it, it only takes hold after a while. */
+  begin(thrown = 0) {
     this.t = 0;
+    this.thrown = thrown;
     this.away = -1;
     this.hurtT = 0;
     this.next = 0;
     this.deep = false;
     this.root.visible = true;
     this.orb.R = GROW.from;
-    this.shut.pace = PACE.least + 0.5;
+    this.shut.pace = thrown ? PACE.most : PACE.least + 0.5;
     for (const s of this.stars) s.out = 0;
     for (const [i, q] of this.rocks.entries()) this.throwIn(q, 0.3 + (i / this.rocks.length) * 2.6, i / this.rocks.length);
     this.lay();
@@ -286,7 +295,8 @@ export class Collapse {
       this.onHurt(_x.subVectors(s.pos, q.at).normalize(), 9);
     });
     this.stones.instanceMatrix.needsUpdate = true;
-    this.shut.pace = damp(this.shut.pace, PACE.least, PACE.fade, dt);
+    if (this.thrown <= 0) this.shut.pace = damp(this.shut.pace, PACE.least, PACE.fade, dt);
+    else if ((this.thrown -= dt) < 1.6) this.shut.pace = damp(this.shut.pace, PACE.least + 0.5, 1.6, dt);
     if (!live) return;
     const star = this.stars.find((q, i) => !q.out && i < this.next + 13 && q.at.distanceToSquared(s.pos) < STAR.near ** 2);
     if (star) {
@@ -296,8 +306,9 @@ export class Collapse {
       this.onStar(star.at);
     }
     // it pulls, and harder the nearer
-    const climb = Math.max(0, s.vel.dot(_u)) * smooth(PACE.loose, PACE.held, this.shut.pace) * smooth(60, 260, high);
-    s.pos.addScaledVector(_u, -(climb + (GROW.pull + GROW.more * t) / (1 + Math.max(0, high) / 330)) * dt);
+    const hold = smooth(1.6, 0, this.thrown),
+      climb = Math.max(0, s.vel.dot(_u)) * smooth(PACE.loose, PACE.held, this.shut.pace) * smooth(60, 260, high);
+    s.pos.addScaledVector(_u, -(climb + (GROW.pull + GROW.more * t) / (1 + Math.max(0, high) / 330)) * hold * dt);
     this.hurtT -= dt;
     if (high < EDGE && this.hurtT < 0) {
       this.hurtT = 0.7;
