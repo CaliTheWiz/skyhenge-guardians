@@ -27,6 +27,7 @@ At home there are two holes low down in the canyon's lava. Under them is a maze 
   It counts as won the moment that begins, whatever becomes of the ship after that.
 - **A hole is held open by something somebody built** (`src/brink.ts`): a worn ring with stone feathers laid round it like the rays of a sun, as on the seal in front of the great room.
   A bare hole in lava makes no sense, since lava would close it. The ring has sunk and leans, so it takes no colour or light of its own to be noticed, and from far off it goes under in the glare.
+- **The ring is felt as well as seen** (`lining`): its stones and the lava on them stand further in than the rock, and the lens would slip behind them.
 - **Lava comes over the low side only, and only where the stones lie below the canyon's lava** (`TONGUES`, `GAPS`, `RING.lean`): it can't climb.
 - **Lava that hangs is thick** (`src/ooze.ts`): tongues with real depth that creep half a metre a second, black along both sides, folded in the middle, with a rounded toe from which a drop now and
   then stretches and falls. Bright, fast and thin, it reads as water. Every fall down here is one of these; the volcano's own are described in docs/ground.md.

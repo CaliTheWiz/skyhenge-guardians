@@ -40,6 +40,7 @@ import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
 import { Warren } from './warren';
+import { MOUTHS } from './burrow';
 import { carved, inscribe, over, sides } from './runes';
 import * as CUT from './carvings';
 import { buildMoorings, moorage, paved } from './moorings';
@@ -1140,8 +1141,10 @@ export class WorldBuilder {
         for (const [u, v, w] of [
           [p, r, q],
           [q, r, s],
-        ]) {
+        ].map(t => t.map(o => o.clone()))) {
           if (Math.max(u.y, v.y, w.y) < CFG.lavaY - 3) continue; // nobody can see it down there
+          // nor must it hang into the shafts that go down through the lava
+          for (const o of [u, v, w]) if (MOUTHS.some(m => len(o.x - m.x, o.z - m.z) < 40)) o.y = Math.max(o.y, CFG.lavaY - 2);
           nrm.crossVectors(_v1.subVectors(v, u), _v2.subVectors(w, u)).normalize();
           const y = (u.y + v.y + w.y) / 3;
           c.copy(basalt).lerp(ledge, smooth(0.86, 0.99, nrm.y) * 0.7);

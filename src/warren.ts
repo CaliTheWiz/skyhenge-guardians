@@ -5,7 +5,7 @@
    Nothing is loaded for it either: it is built a little at a time while a ship is at home, and lies in the same world as everything else. */
 import * as THREE from 'three';
 import { furnish, hallLight, lakeMaterial } from './aerie';
-import { brink } from './brink';
+import { brink, lining } from './brink';
 import { BLOCK, ENDS, GRID, MOUTHS, ROOM, WALLS, WAYS_OF, blocks, lavaAt, noise, out, pillarAt, outOf, outOfRoom, skin, spotOf, wayOf } from './burrow';
 import type { Way } from './burrow';
 import { dress, glow, joined, lamps } from './grotto';
@@ -48,6 +48,8 @@ const STAND = 9.5;
 const BRIM = 5,
   CHIMNEY = { x: -9, z: 13, r: 17, top: -96 } as const;
 
+/** How far a point is outside of what a ship and the lens may have: the rock, and what the two shafts are lined with. */
+const open = (x: number, y: number, z: number, ways?: readonly Way[]) => Math.max(out(x, y, z, ways), lining(x, y, z));
 /** One of the walls, and what a gun aims at in it. */
 interface Wall extends Barrier {
   readonly seal: CaveSeal;
@@ -290,7 +292,7 @@ export class Warren {
     this.near = WAYS_OF.filter(({ box: b }) => p.x > b[0] - 44 && p.x < b[1] + 44 && p.y > b[2] - 44 && p.y < b[3] + 44 && p.z > b[4] - 44 && p.z < b[5] + 44);
   }
   out(x: number, y: number, z: number) {
-    return out(x, y, z, this.list(x, y, z));
+    return open(x, y, z, this.list(x, y, z));
   }
   solid(x: number, y: number, z: number) {
     if (this.out(x, y, z) > 0) return true;
@@ -306,7 +308,7 @@ export class Warren {
   private feel(x: number, y: number, z: number, e: 1 | -1) {
     const ways = this.list(x, y, z);
     for (let i = 0; i < 14; i++) {
-      const d = out(x, y, z, ways);
+      const d = open(x, y, z, ways);
       if (d > -0.25) break;
       y -= e * Math.max(d, -24);
       if (y > CHIMNEY.top) break;
@@ -336,7 +338,7 @@ export class Warren {
     let on = 0;
     const pace = v.length();
     for (let i = 0; i < 3; i++) {
-      const d = out(p.x, p.y, p.z, this.near);
+      const d = open(p.x, p.y, p.z, this.near);
       if (d < -HULL - 4) break;
       this.slope(p, _n);
       const into = v.dot(_n);
@@ -377,7 +379,7 @@ export class Warren {
   /** Which way the rock is nearest. */
   private slope(p: THREE.Vector3, to: THREE.Vector3) {
     const e = 0.5,
-      d = (x: number, y: number, z: number) => out(p.x + x, p.y + y, p.z + z, this.near);
+      d = (x: number, y: number, z: number) => open(p.x + x, p.y + y, p.z + z, this.near);
     return to.set(d(e, 0, 0) - d(-e, 0, 0), d(0, e, 0) - d(0, -e, 0), d(0, 0, e) - d(0, 0, -e)).normalize();
   }
   /** The height of the lava under a point down here, or null where the floor is dry. */

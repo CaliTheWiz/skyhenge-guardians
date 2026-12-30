@@ -5,8 +5,7 @@
      brink   the stone and the lava of one of them */
 import * as THREE from 'three';
 import { plume } from './aerie';
-import { ROOM, noise, out } from './burrow';
-import type { MOUTHS } from './burrow';
+import { MOUTHS, ROOM, noise, out } from './burrow';
 import { Carver } from './carver';
 import type { Stuff } from './carver';
 import { CFG, TAU, clamp, hash2, lerp, seeded, smooth } from './config';
@@ -38,11 +37,22 @@ const GAPS = [
   [-1.16, 0.15],
 ] as const;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Which way it leans: away from the volcano and to one side, so that whoever comes from there sees the lava on the far wall of it. */
+const LOW = MOUTHS.map(m => Math.atan2(m.z - ROOM.z, m.x - ROOM.x) + 0.7 * Math.sign(m.x));
+/** How far a point is outside the ring and the first stones under it, which stand further in than the rock behind them, and the lava on them further still. Wider over the lava, so that a ship slides in. */
+export function lining(x: number, y: number, z: number) {
+  const h = y - CFG.lavaY;
+  if (h > 8 || h < -12) return -30;
+  for (const [i, m] of MOUTHS.entries()) {
+    const q = Math.hypot(x - m.x, z - m.z);
+    if (q < 24) return q - 12.9 + 2 * smooth(0.66, 0.44, Math.abs(wrap(Math.atan2(z - m.z, x - m.x) - LOW[i]))) - 1.5 * Math.max(h, 0) - 3 * Math.max(-7 - h, 0);
+  }
+  return -30;
+}
 
 export function* brink(m: (typeof MOUTHS)[number], rock: THREE.Material, lava: THREE.Material): Generator<THREE.Mesh | null> {
   const rng = seeded(Math.round(m.x) & 255),
-    // it leans away from the volcano and to one side, so that whoever comes from there sees the lava on the far wall of it
-    low = Math.atan2(m.z - ROOM.z, m.x - ROOM.x) + 0.7 * Math.sign(m.x),
+    low = LOW[MOUTHS.indexOf(m)],
     /** A point of it: how far round, how far out, and how high while it still stood straight. */
     on = (a: number, r: number, y: number) => V(m.x + Math.cos(a) * r, CFG.lavaY + y - RING.lean * r * Math.cos(a - low) * smooth(-11, -1.5, y), m.z + Math.sin(a) * r),
     /** How far out the rock of the shaft is, or nothing where the tunnel goes off. */
@@ -94,7 +104,7 @@ export function* brink(m: (typeof MOUTHS)[number], rock: THREE.Material, lava: T
       if (rng() < 0.45) {
         const g = 0.035,
           L = (r: number, q: number) => on(a + (q * wide * 0.4) / r, r, y1 + g + turn * q * 2.4);
-        b.quad(L(16.2, -1), L(16.2, 1), L(16.6, 1), L(16.6, -1), C(GOLD), { gold: 1 });
+        b.quad(L(16.2, -1), L(16.2, 1), L(16.6, 1), L(16.6, -1), C(GOLD), { gold: 0.9, wild: 0.5, open: 0.42 });
       }
     },
     gone = (a: number) => GAPS.some(([at, half]) => Math.abs(wrap(a - low - at)) < half);
@@ -139,7 +149,7 @@ export function* brink(m: (typeof MOUTHS)[number], rock: THREE.Material, lava: T
       const a = ((i + (c % 2) * 0.5) / N) * TAU,
         r = Math.min(wall(a, y - 2.1) || 99, wall(a, y) || 99);
       if (r > 20 || (c > 1 && noise(i * 0.7, c * 0.9, m.x) < 0.33)) continue;
-      stone(a, (TAU / N) * r, r - 0.75 - rng() * 0.3, r, y - 2.12, y, STONE[(i + c) % 4], true);
+      stone(a, (TAU / N) * r, r - (c < 3 ? 0.55 + rng() * 0.25 : 0), r, y - 2.12, y, STONE[(i + c) % 4], true);
     }
     yield null;
   }
@@ -147,8 +157,8 @@ export function* brink(m: (typeof MOUTHS)[number], rock: THREE.Material, lava: T
     const a = low + ((i + 0.5) / 18) * TAU,
       r = wall(a, -5);
     if (!r || rng() < 0.1) continue;
-    const at = on(a, 13.4, -0.3),
-      end = on(a, Math.min(13.1, r - 1.2), -7.2);
+    const at = on(a, 13.5, -0.3),
+      end = on(a, Math.min(13.2, r - 1), -7.2);
     plume(b, at, end.clone().sub(at), end.distanceTo(at) * (rng() < 0.2 ? 0.7 : 1), 3.4, V(-Math.cos(a), 0, -Math.sin(a)), { body: i % 2 ? 0xd8c2a2 : IVORY, tip: i % 2 ? CORAL : TEAL, from: 0.6, spine: true, under: 0.3, tilt: 0.05, wild: 0.3 });
   }
   yield new THREE.Mesh(b.build(), rock);
@@ -161,8 +171,8 @@ export function* brink(m: (typeof MOUTHS)[number], rock: THREE.Material, lava: T
       line: Lie[] = [],
       lay = (r: number, y: number, nr: number, ny: number, h: number, t: number) => line.push({ at: on(a + 0.05 * Math.sin(y * 0.5 + k), r, y), face: V(Math.cos(a) * nr, ny, Math.sin(a) * nr).normalize(), half: half * (half > 6 ? Math.min(h, 1.12) : h), thick: thick * t });
     // out of the lake, up against the ring, over it, and down
-    lay(27.5, -0.7 - cut * 0.4, 0, 1, 1.75, 0.35);
-    lay(23, 0.5 - cut * 0.5, 0, 1, 1.5, 0.7);
+    lay(28, -1.9 - cut * 0.4, 0, 1, 1.35, 0.6);
+    lay(23.5, 0.1 - cut * 0.5, 0, 1, 1.4, 0.8);
     lay(19, 1.25 - cut * 0.8, 0, 1, 1.15, 0.8);
     lay(16.2, 1.6 - cut, -0.15, 1, 0.95, 0.78);
     lay(14.5, 1.35 - cut, -0.6, 0.8, 0.92, 0.85);

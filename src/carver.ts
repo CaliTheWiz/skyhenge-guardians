@@ -125,6 +125,7 @@ export const GL_AIR = /* glsl */ `
 export const emberMaterial = (canyon = false) =>
   new THREE.ShaderMaterial({
     fog: canyon,
+    side: canyon ? THREE.DoubleSide : THREE.FrontSide, // out there it is thin slabs, which are seen from all round
     uniforms: { ...(canyon ? THREE.UniformsUtils.clone(THREE.UniformsLib.fog) : {}), uTime: TIME, uGrain: { value: grain('rock') }, uLamp: LAMP, uFlare: FLARE, uBlast: BLAST, ...AIR },
     vertexShader: /* glsl */ `
       attribute vec3 color, aKind; attribute vec4 aLit;

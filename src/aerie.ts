@@ -118,7 +118,7 @@ export function plume(b: Carver, at: THREE.Vector3, way: THREE.Vector3, long: nu
   for (let i = 0; i < 6; i++) {
     const A = rib(0.12 + i * 0.14),
       B = rib(0.12 + (i + 1) * 0.14);
-    for (const j of [0, 1]) b.quad(A[j], A[j + 1], B[j + 1], B[j], g, { gold: 1, open: lerp(0.35, 1, i / 5) });
+    for (const j of [0, 1]) b.quad(A[j], A[j + 1], B[j + 1], B[j], g, { gold: 1 - wild * 0.2, wild, open: lerp(0.35, 1, i / 5) * (1 - wild) });
   }
 }
 /** A round bar along a line of points, thick by `r`. */
