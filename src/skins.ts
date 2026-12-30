@@ -1,12 +1,19 @@
 /* SKYHENGE GUARDIANS / skins.ts
    Which skins have been earned and which are worn, kept in the save in use. Every ship starts with its own craft; its relic
    comes with beating a level in it, or with something to find (`skinFrom` in progress.ts). */
+import { CHASSIS_IDS } from './config';
 import { foundIn, skinFrom } from './progress';
-import { keyOf, saveSlot } from './saves';
+import { keyOf, load, saveSlot } from './saves';
 import type { SkinFrom } from './progress';
 import type { ChassisId, Skin } from './types';
 
 const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** The ships that finished a run while the game still kept a leaderboard. It is left where it was, and nothing else is read from it. */
+export const oldWinners = (): readonly ChassisId[] => {
+  const rows = load('skyhenge-board', []);
+  return CHASSIS_IDS.filter(k => Array.isArray(rows) && rows.some(r => r?.chassis === k && r.time_seconds > 0));
+};
 
 export class SkinLocker {
   private readonly earned = new Set<string>();
@@ -15,7 +22,7 @@ export class SkinLocker {
   private readonly key = keyOf('skins');
 
   /** `open` is set for a save begun while every skin could be worn by everyone: there they all stay open, and what has really
-      been earned is still recorded. `cleared` lists ships already seen winning, so older clears on the leaderboard count. `blank`
+      been earned is still recorded. `cleared` lists ships that won before skins had to be won (`oldWinners`). `blank`
       is the locker of a save that hasn't begun: empty, and nothing done to it is kept. */
   constructor(
     private readonly open: boolean,
@@ -34,7 +41,7 @@ export class SkinLocker {
     }
     for (const k of foundIn(saveSlot())) this.earned.add(k);
     for (const k of cleared) this.earned.add(k);
-    if (cleared.length) this.save(); // the board is shared by every save, so it is only asked once
+    if (cleared.length) this.save(); // the list is shared by every save, so it is only asked once
   }
   /** Whether this ship's skin may be worn. */
   has(k: ChassisId) {

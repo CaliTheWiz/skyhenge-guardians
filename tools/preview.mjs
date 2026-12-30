@@ -70,7 +70,7 @@ const before = fresh => {
   } catch {}
   if (!store['skyhenge-levels'])
     Object.assign(store, {
-      'skyhenge-levels': JSON.stringify({ all: true, crack: !fresh, first: 'interceptor', beaten: fresh ? [] : ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
+      'skyhenge-levels': JSON.stringify({ all: true, crack: !fresh, first: 'interceptor', beaten: fresh ? [] : ['skyhenge', 'sandhenge', 'foxwood'] }),
       'skyhenge-story': '1',
       'skyhenge-slot': '1',
       ...(fresh ? {} : { 'skyhenge-tunnel': '1' }),
@@ -165,7 +165,7 @@ const after = () => {
         // on the third save, which is emptied for it
         g.toTitle();
         for (const k of Object.keys(localStorage)) if (k.startsWith('skyhenge-3-')) localStorage.removeItem(k);
-        localStorage.setItem('skyhenge-3-levels', JSON.stringify({ first: 'interceptor', beaten: [], times: {} }));
+        localStorage.setItem('skyhenge-3-levels', JSON.stringify({ first: 'interceptor', beaten: [] }));
         g.takeSave(3);
         g.start();
       }
@@ -191,7 +191,7 @@ const after = () => {
         b.heart.mark.hp *= 0.3;
       } else {
         const fall = at === 'fall';
-        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: fall ? 'warden' : at };
+        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, flow: 1, at: fall ? 'warden' : at };
         g.start(at !== 'canyon');
         const w = g.warden,
           wait = fall && setInterval(() => {

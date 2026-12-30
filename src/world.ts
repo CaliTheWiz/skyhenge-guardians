@@ -2164,7 +2164,7 @@ export class WorldBuilder {
   }
 
   /* ---- energy rings ---- */
-  addRing(x: number, y: number, z: number, yaw: number, R: number, gate = false) {
+  addRing(x: number, y: number, z: number, yaw: number, R: number, { gate = false, climb = false } = {}) {
     const ring: EnergyRing = {
       x,
       y,
@@ -2172,6 +2172,7 @@ export class WorldBuilder {
       yaw,
       R,
       gate,
+      climb,
       nx: Math.sin(yaw),
       nz: Math.cos(yaw),
       cool: 0,
@@ -2191,7 +2192,7 @@ export class WorldBuilder {
           end = lap.at.length - 1,
           [ax, , az] = onLap(lap, lap.loop ? i - 1 : Math.max(0, i - 1)),
           [bx, , bz] = onLap(lap, lap.loop ? i + 1 : Math.min(end, i + 1));
-        this.addRing(x, y, z, Math.atan2(bx - ax, bz - az), 7.4);
+        this.addRing(x, y, z, Math.atan2(bx - ax, bz - az), 7.4, { climb: !lap.loop });
       });
     for (const [i, j] of SPANS) {
       const a = this.islands[i],
@@ -2204,7 +2205,7 @@ export class WorldBuilder {
       // between islands at very different heights it rides higher, so the line through it clears the upper one
       this.addRing(a.x + dx * m, lerp(a.base, b.base, 0.5) + 6 + Math.max(0, Math.abs(a.base - b.base) - 14), a.z + dz * m, Math.atan2(dx, dz), 7.4);
     }
-    this.gateRing = this.addRing(SUN_GATE.x, SUN_GATE.y, SUN_GATE.z, 0, 18, true);
+    this.gateRing = this.addRing(SUN_GATE.x, SUN_GATE.y, SUN_GATE.z, 0, 18, { gate: true });
   }
   planHazards() {
     this.gates = [];
@@ -4099,7 +4100,7 @@ export class SoulPool {
       v: new THREE.Vector3(),
       t: 0,
       life: 0,
-      time: 0,
+      rich: false,
       swirl: 1,
       e: 0,
     }));
@@ -4114,14 +4115,10 @@ export class SoulPool {
     this.m.frustumCulled = false;
     scene.add(this.m);
   }
-  get pending() {
-    for (const s of this.pool.items) if (s.life > 0 && s.time) return true;
-    return false;
-  }
   clear() {
     this.pool.clear();
   }
-  spawn(p: THREE.Vector3, time: number) {
+  spawn(p: THREE.Vector3, rich: boolean) {
     const i = this.pool.next,
       s = this.pool.claim();
     s.p.copy(p);
@@ -4129,13 +4126,13 @@ export class SoulPool {
     s.v.set(Math.cos(a) * 9, 17, Math.sin(a) * 9);
     s.t = 0;
     s.life = 1;
-    s.time = time;
+    s.rich = rich;
     s.swirl = Math.random() < 0.5 ? -1 : 1;
     s.e = 0;
     const c = this.tints.array;
-    c[i * 3] = time ? 0.9 : 3;
-    c[i * 3 + 1] = time ? 3.2 : 2;
-    c[i * 3 + 2] = time ? 2.8 : 0.7;
+    c[i * 3] = rich ? 0.9 : 3;
+    c[i * 3 + 1] = rich ? 3.2 : 2;
+    c[i * 3 + 2] = rich ? 2.8 : 0.7;
     this.tints.needsUpdate = true;
   }
   update(dt: number, skiff: PlayerSkiff, onTake: (o: Soul) => void) {

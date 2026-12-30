@@ -15,7 +15,7 @@ const HELP = () => {
     for (let i = 0; i < s * 60; i++) game.tick(1 / 60);
   };
   window.titan = () => {
-    game.checkpoint = { ship: game.ship, broken: [], score: 4321, left: 100, spent: 225, flow: 3, at: 'warden', canyon: 100 };
+    game.checkpoint = { ship: game.ship, broken: [], score: 4321, left: 100, spent: 225, flow: 3, at: 'warden' };
     game.start(true);
     for (let i = 0; i < 240; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
   };
@@ -58,7 +58,7 @@ const HELP = () => {
       fliers: [seen(h.flock.spot), h.flock.spot.position.y.toFixed(2), h.flock.state, h.flock.sleepers.map(q => q.k)],
       titan: [game.warden.root.visible, game.warden.robe.visible, game.eclipse],
       dragon: [k.settled, k.phase],
-      ship: [game.skiff.whole, game.skiff.hull === game.skiff.st.hull, game.scale, game.time],
+      ship: [game.skiff.whole, game.skiff.hull === game.skiff.st.hull, game.scale],
     };
   };
 };
@@ -74,7 +74,7 @@ export default async ({ browser, url }) => {
           parts = [...e.querySelectorAll('svg, b, span')].filter(q => getComputedStyle(q).display !== 'none').map(q => q.getBoundingClientRect());
         return {
           on: +getComputedStyle(e).opacity > 0.9,
-          text: document.getElementById('wonTime').textContent + ' / ' + [...document.querySelectorAll('#wonSay span')].map(s => s.textContent).join(' / '),
+          text: document.getElementById('wonScore').textContent + ' / ' + [...document.querySelectorAll('#wonSay span')].map(s => s.textContent).join(' / '),
           fits: parts.length > 2 && parts.every(a => a.left >= left && a.right <= innerWidth - right && a.top >= top && a.bottom < innerHeight * 0.55),
         };
       }, size.insets ?? {});
@@ -85,12 +85,12 @@ export default async ({ browser, url }) => {
       fly(3);
       game.touch.sync();
       game.draw();
-      for (const id of ['won', 'medal']) for (const a of document.getElementById(id).getAnimations()) (a.pause(), (a.currentTime = 3000));
+      for (const a of document.getElementById('won').getAnimations()) (a.pause(), (a.currentTime = 3000));
     });
     const s = await say(),
       at = await page.evaluate(() => ({ state: game.state, stage: game.stage, summary: getComputedStyle(document.getElementById('summary')).visibility === 'visible' && document.getElementById('summary').classList.contains('on') }));
     check(at.state === 'PLAYING' && at.stage === 'home' && !at.summary, `${name}: you fly on through the win, with no screen in between ${JSON.stringify(at)}`);
-    check(s.on && s.fits && /^3:4\d.* \/ Score [\d,]+ \/ New skin: /.test(s.text), `${name}: its time, score and skin stand over the view ${JSON.stringify(s)}`);
+    check(s.on && s.fits && /^[\d,]+ \/ New skin: /.test(s.text), `${name}: its score and skin stand over the view ${JSON.stringify(s)}`);
     await shot(page, `ending-${name}`);
     await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.finish()));
     check(!(await say()).on, `${name}: and go again by themselves`);
@@ -217,7 +217,7 @@ export default async ({ browser, url }) => {
       game.start();
       fly(1);
       dark.push(game.eclipse);
-      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 100, spent: 225, flow: 1, at: 'islands', canyon: 100 };
+      game.checkpoint = { ship: game.ship, broken: [], score: 0, left: 100, spent: 225, flow: 1, at: 'islands' };
       game.start(true);
       game.drones.dismiss();
       const seen = [w.phase, w.root.visible, w.active];

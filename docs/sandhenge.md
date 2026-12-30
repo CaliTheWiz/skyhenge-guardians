@@ -9,9 +9,11 @@
 - **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made
   in the passage behind the portal (see [Adding a world](worlds.md)). Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
   in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you come back out of the portal and are told.
-- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard and runes
-  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, which wins but sets no time.
-  It leaves a run waiting in Skyhenge as it is.
+- **It is a level like the others**: it has a score and runes
+  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, and wins the same.
+- **Only the race is timed**, and a save keeps its fastest win (`raced` in `src/progress.ts`). The line at the top says so when it is beaten. The chase and the fight have no clock.
+  A see-through ship that flies a past run again used to be part of Skyhenge (`src/ghost.ts`, in the history up to the commit that took it out). There it only told people to
+  hurry, so if it comes back, it is for this race.
 - **It keeps its place by itself, as Skyhenge does** (`reached` in `src/sand.ts`, [Saves](runs.md#saves)): at the crystals once the race is won, with the broken ones gone; at the start of the
   chase once the last of them is; and in the den once the fight has begun, with every part of the scorpion that was freed still free. There is none before the race is won, which takes a few
   minutes to win again. Coming back, the racer who overslept waits past the gate, and the others are gone.

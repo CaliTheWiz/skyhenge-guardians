@@ -308,6 +308,7 @@ export class Secrets {
     this.woke = 0;
     game.progress.spare(true); // for good, so that nobody has to come back here after closing the game
     this.audio.startle(this.heart.x, this.heart.z);
+    game.find('sleeper');
   }
 
   /* ---------- the first racer ---------- */
@@ -540,6 +541,7 @@ export class Secrets {
       p = k.pos;
     this.litT = 0;
     this.gilt = true;
+    game.find('racer');
     k.gild();
     this.audio.fanfare();
     game.rig.punch(6);

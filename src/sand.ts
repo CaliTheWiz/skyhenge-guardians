@@ -106,8 +106,8 @@ export class Sandhenge implements Land {
   private since = 0;
   /** Seconds since the start, or to it while that is below 0. It stands still from the gate on. */
   t = 0;
-  /** Seconds since the start, all the way until the scorpion is beaten. */
-  clock = 0;
+  /** That race was the fastest this save has flown. */
+  private record = false;
   place = 1;
   /** Seconds held at the gate while the others come in, or below 0. */
   private rest = -1;
@@ -251,8 +251,12 @@ export class Sandhenge implements Land {
   get over() {
     return this.state === 'done' || this.late;
   }
-  /** The hull counts, there is a time and a score. Once the scorpion is free there is only the place itself. */
-  get timed() {
+  /** Only the race is against time. */
+  get clock() {
+    return this.state === 'grid' || this.state === 'race' || this.state === 'lost' ? this.t : null;
+  }
+  /** The hull counts, and there is a score. Once the scorpion is free there is only the place itself. */
+  private get live() {
     return this.state !== 'free' && this.state !== 'won';
   }
   get late() {
@@ -287,7 +291,6 @@ export class Sandhenge implements Land {
     const { game } = this;
     if (!this.sunlit) this.world.desertLight(game.renderer); // all in one go, so it waits until nothing on the screen is moving
     this.sunlit = true;
-    game.carried = late;
     document.body.classList.toggle('home', free); // nothing to count there
     this.world.seal(false, true);
     if (!this.mirage) this.imagine();
@@ -301,7 +304,7 @@ export class Sandhenge implements Land {
   /** By key, whoever is still looking round starts looking round again. */
   restart(byKey: boolean): Entry {
     const ended = this.game.phase === STATE.SUMMARY;
-    if (!this.timed) return { free: true };
+    if (!this.live) return { free: true };
     return { again: !byKey || ended || this.state !== 'roam', late: this.hunting, free: false };
   }
   warning() {
@@ -323,7 +326,6 @@ export class Sandhenge implements Land {
       head: this.game.skiff.dead ? 'Skiff lost' : 'Race lost',
       say: this.game.skiff.dead ? 'The hull gave out. Sun rings patch it up.' : 'Be first through the gate to go on.',
       rows: this.t > 0 ? [['Race', `${this.place} of ${this.raiders.many + 1}`]] : [],
-      legs: {},
     };
   }
   lens(at: THREE.Vector3) {
@@ -341,7 +343,7 @@ export class Sandhenge implements Land {
     if (c.role === 'rose' || (c.role === 'boss' && this.state === 'fight')) this.game.mark();
     return true;
   }
-  /** The void has lost the scorpion, and the desert with it. Nobody is taken anywhere: the time is up for a few seconds, and the way on is in wayout.ts. */
+  /** The void has lost the scorpion, and the desert with it. Nobody is taken anywhere: what was won is up for a few seconds, and the way on is in wayout.ts. */
   private freed() {
     const { game } = this;
     game.lock = null;
@@ -354,7 +356,7 @@ export class Sandhenge implements Land {
     game.pay(PAY.scorpion, this.fallen);
     game.score += Math.round(game.skiff.hull * 10);
     game.skiff.hull = game.skiff.st.hull;
-    game.cleared('sandhenge', this.clock);
+    game.cleared('sandhenge');
   }
   /** An old well out there is open, for good, and `all` if there are no more. */
   private found(i: number, at: THREE.Vector3, all: boolean) {
@@ -379,7 +381,7 @@ export class Sandhenge implements Land {
     this.fair = +free;
     this.dawn = -1;
     this.t = -COUNT - (again ? 0 : LINE_UP);
-    this.clock = 0;
+    this.record = false;
     this.since = 0;
     this.was = IN;
     this.place = this.seen = 1;
@@ -561,10 +563,10 @@ export class Sandhenge implements Land {
     if (this.state === 'race') return `${ORDER[this.place - 1]} of ${this.raiders.many + 1}`;
     if (this.rest >= 0) return ''; // there is something to look at first
     const b = this.boss;
-    if (!this.timed) return '';
+    if (!this.live) return '';
     if (this.state === 'fight') return b.mode !== 'fight' ? '' : b.goal === 'heart' && b.bare ? 'Shoot its heart' : { claws: 'Break the crystals on its claws', sting: 'Break the crystal on its stinger', heart: 'Make it hit a wall, then break its heart' }[b.goal];
     if (this.state === 'chase') return b.left ? `${b.ripe ? 'Shoot the crystals on its back' : 'Keep up with the scorpion'}: ${b.left} left` : 'Follow the scorpion into its den';
-    return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}. ` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
+    return `${this.t ? `${ORDER[this.place - 1]} in ${fmtTime(this.t)}${this.record ? ', your best' : ''}\n` : ''}${this.hold.left ? `Break the void crystals: ${this.hold.left} left` : ''}`;
   }
   strike(c: SandMark, dmg: number, game: GameManager, bomb = false) {
     if (c.role === 'well') return this.wells.strike(c, dmg, game, bomb);
@@ -635,7 +637,6 @@ export class Sandhenge implements Land {
     if (this.state === 'roam') this.roam(dt, game);
     else if (free) this.wander(dt, game);
     else if (!this.over) this.t += dt;
-    if (this.state !== 'roam' && this.state !== 'grid' && this.state !== 'lost' && this.state !== 'won' && !free) this.clock += dt;
     if (this.state === 'grid') {
       if (this.t < -COUNT + 0.3) this.settle(dt, game);
       for (const i of [0, 1, 2]) if (was < i - 3 && this.t >= i - 3) this.audio.gong(s.pos.x, s.pos.z, 1.1, 1);
@@ -1152,6 +1153,7 @@ export class Sandhenge implements Land {
     if (this.place > 1) return this.fail(game, 'race');
     this.state = 'done';
     this.raiders.learn(GATE, this.t);
+    this.record = game.progress.raced(this.t);
     s.hull = s.st.hull;
     this.raiders.calm();
     game.hud.call('1ST PLACE', 'hot');

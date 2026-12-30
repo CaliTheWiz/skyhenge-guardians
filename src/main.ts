@@ -21,7 +21,6 @@ import {
   LOOK,
   LOOP,
   MAX_DT,
-  MEDALS,
   GRAPHICS,
   SETTINGS,
   STEP,
@@ -29,7 +28,6 @@ import {
   TAU,
   clamp,
   damp,
-  fmtTime,
   harder,
   lerp,
   noise2,
@@ -47,11 +45,11 @@ import { GL_NOISE, TIME, shieldGeometry } from './textures';
 import { AudioEngine, type Bus } from './audio';
 import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3 } from './world';
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
-import { Ghost } from './ghost';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
-import { BestRun, LeaderboardService, cleanName, suggestCallsign, runId } from './leaderboard';
-import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
+import { glyphOf } from './glyphs';
+import type { Win } from './glyphs';
+import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, LAPS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
@@ -60,9 +58,9 @@ import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
-import { MEDAL_PAY, PAY, Workshop, plain, upgradesOf } from './upgrades';
+import { PAY, Workshop, plain, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
-import { SkinLocker } from './skins';
+import { SkinLocker, oldWinners } from './skins';
 import { Turntable } from './turntable';
 import { VoidTitan } from './warden';
 import { BOMBS, BombBay, seamStep } from './ordnance';
@@ -92,10 +90,7 @@ import type {
   GameState,
   Outcome,
   ChassisId,
-  MedalRule,
   Hoop,
-  RunResult,
-  LegTimes,
   SpringState,
   Soul,
   PlasmaOrb,
@@ -119,6 +114,7 @@ import type {
   Waterfall,
   TitanPhase,
   RigAxis,
+  FindId,
   LevelId,
 } from './types';
 import type { SentinelDrone } from './entities';
@@ -133,12 +129,14 @@ declare global {
 const DEBUG = import.meta.env.MODE === 'test' && location.hash === '#debug';
 /** For tests that don't look at the picture: it is drawn small, and nothing is drawn ahead of time. See docs/testing.md. */
 const ROUGH = DEBUG && location.search === '?rough';
-/** True while the player is typing, so letters in a callsign never reach the game. */
+/** True while the player is typing, so letters in a name never reach the game. */
 const title = (id: string) => id[0].toUpperCase() + id.slice(1);
 const typing = (e: Event) => e.target instanceof HTMLInputElement && e.target.type !== 'range';
 const UPWARD = new THREE.Vector3(0, 1, 0);
 const _aim = new THREE.Vector3(), // scratch for aim(), shoot() and bomb(), whose helpers lean on _v1 and _v2
   _nose = new THREE.Vector3();
+/** How many speed rings climb round the volcano. */
+const CLIMB = LAPS.filter(l => !l.loop).reduce((n, l) => n + l.at.length, 0);
 /** Milliseconds of building in each picture of the passage. The rest of the picture's time is for drawing it. */
 const SLICE = 8;
 /** What is left of the light as the eclipse closes, out of which Skyhenge begins again. */
@@ -528,8 +526,6 @@ export class GameManager {
   drones: SentinelSquad;
   targets: Target[];
   warden: VoidTitan;
-  best = new BestRun();
-  ghost: Ghost;
   cue: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   hitstop = 0;
   /** How much of a black hole (x) and a little sun (y) is in view, eased so neither pops as it passes behind rock. */
@@ -559,8 +555,6 @@ export class GameManager {
   checkpoint: RunSave | null = null;
   /** The same in another world. */
   place: LandSave | null = null;
-  /** This run was picked up from the checkpoint, so it can't set a best time or a ghost. */
-  carried = false;
   /** How far into the lava's heat the ship is: 0 clear of it, 1 where it burns. */
   lavaHeat = 0;
   /** The same, eased, with a jump at each burn: what the picture and the sound follow. */
@@ -617,7 +611,6 @@ export class GameManager {
   pulse: number;
   touch: TouchController;
   pad: PadController;
-  board: LeaderboardService;
   locker!: SkinLocker;
   /** What this save has won. */
   progress!: Progress;
@@ -660,14 +653,10 @@ export class GameManager {
   /** The fox in its wood, once somebody has been there. */
   /** This run unlocked a skin. */
   private earned = false;
-  /** Seconds the canyon took in this run, once the Sky Dragon is free. */
-  private canyonTime: number | null = null;
   slow: number;
   ema: number;
   last: number;
   raf = 0;
-  readonly field = getEl<HTMLInputElement>('callsign');
-  readonly postBtn = getEl<HTMLButtonElement>('postBtn');
   gone = false;
   tier = 0;
   composer!: EffectComposer;
@@ -688,7 +677,6 @@ export class GameManager {
   /** 0 while the sky goes dark because you have flown up to what begins Skyhenge again, and -1 otherwise. */
   private dusk = -1;
   finale = 0;
-  time = 0;
   elapsed = 0;
   score = 0;
   flowPts = 0;
@@ -699,14 +687,13 @@ export class GameManager {
   ringChain = 0;
   ringT = 0;
   ringsHit = 0;
+  /** Rings of the climb round the volcano caught in one go, so far. */
+  private readonly climbed = new Set<EnergyRing>();
   shots = 0;
   hits = 0;
   scale = 0;
   lock!: Target | null;
-  lastTick = 0;
   winT = 0;
-  oldBest!: number | null;
-  run!: RunResult | null;
   missT = 0;
   onTake!: (o: Soul) => void;
   wakeT = 0;
@@ -796,7 +783,10 @@ export class GameManager {
     this.skiff.onBulwark = () => this.bulwark();
     this.skiff.onBlink = () => this.blinked();
     this.skiff.onFade = () => this.decoyBurst();
-    if (this.world.airways) this.world.airways.onBlow = v => this.ventBlown(v);
+    if (this.world.airways) {
+      this.world.airways.onBlow = v => this.ventBlown(v);
+      this.world.airways.onDive = () => this.find('crater');
+    }
     if (this.world.chimneys) this.world.chimneys.onBlow = v => this.ventBlown(v);
     this.skiff.onRewind = (path, n) => this.rewound(path, n);
     this.skiff.onSling = () => this.sling();
@@ -837,7 +827,6 @@ export class GameManager {
     this.passage = new Passage(this.scene, this.home.portals.page);
     this.readying = new Readying(this.renderer, this.scene, this.camera);
     this.targets.push(...this.home.gongs);
-    this.ghost = new Ghost(this.scene, this.skiff);
     this.skiff.onBoost = () => {
       const p = this.skiff.pos,
         st = this.skiff.st,
@@ -990,10 +979,9 @@ export class GameManager {
       toggle: getEl('btnTouch'),
     });
     this.pad = new PadController(this);
-    this.board = new LeaderboardService();
     this.progress = new Progress(saveSlot());
-    this.locker = new SkinLocker(this.progress.all, wasOne ? this.board.all.filter(r => r.time !== null).map(r => r.ship) : []);
-    useSlot(saveSlot()); // from here on, what the board says about skins has been counted
+    this.locker = new SkinLocker(this.progress.all, wasOne ? oldWinners() : []);
+    useSlot(saveSlot()); // from here on, what the old leaderboard says about skins has been counted
     this.forge = new ForgeScreen({ screen: getEl('forge'), name: getEl('forgeName'), runes: getEl('forgeRunes'), list: getEl('forgeList') }, () => this.shop, (_, done) => {
       if (!done) return this.audio.empty();
       this.audio.forged();
@@ -1543,12 +1531,6 @@ export class GameManager {
       document.body.classList.add('norotate');
       this.stageTitle();
     });
-    this.listenTo(this.field, 'focus', () => this.field.select()); // typing replaces the suggested tag
-    this.listenTo(this.field, 'input', () => (this.field.value = cleanName(this.field.value)));
-    this.listenTo(getEl('post'), 'submit', e => {
-      e.preventDefault();
-      this.saveScore();
-    });
     for (const id of ['again1', 'again2']) this.listenTo(getEl(id), 'click', () => this.again());
     for (const id of ['fly', 'leave1']) this.listenTo(getEl(id), 'click', () => this.goHome());
     this.listenTo(getEl('carry'), 'click', () => this.carryOn());
@@ -1618,21 +1600,10 @@ export class GameManager {
     this.listenTo(getEl('lessonNo'), 'click', () => this.resume());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
-    this.listenTo(getEl('ghost'), 'click', () => {
-      this.ghost.toggle();
-      this.ghostSays();
-    });
-    this.ghostSays();
     this.listenTo(this.canvas, 'webglcontextlost', e => {
       e.preventDefault();
       showFail('The graphics context was lost. Reload the page to keep flying.');
     });
-  }
-  /** The ghost's switch, and the line that says whose flight it is. */
-  ghostSays() {
-    getEl('ghost').textContent = this.ghost.on ? 'Ghost: on' : 'Ghost: off';
-    getEl('ghost').setAttribute('aria-pressed', String(this.ghost.on));
-    getEl('ghostSay').textContent = this.ghost.story;
   }
   /** The volume sliders, on the pause screen and in the settings. */
   private bindVolume() {
@@ -1919,10 +1890,6 @@ export class GameManager {
   private get waiting() {
     return savedRun()?.ship === this.ship;
   }
-  /** There is no clock running down, and the line at the top says what to do in place of what is left. */
-  get free() {
-    return this.stage === 'home' || (!!this.land && !this.land.timed);
-  }
   /** From home into Skyhenge again, or on with the run that was left there. Nothing has to be loaded and it is the same place, so there is no passage on the way: the sky goes
       dark round you as it does when the Titan has the sun, and out of that dark you are over the lava, still flying. */
   private encore() {
@@ -1959,24 +1926,14 @@ export class GameManager {
       at: this.stage,
       broken: this.stage === 'canyon' ? this.crystals.broken(1) : this.stage === 'islands' ? this.crystals.broken(2) : [],
       score: this.score,
-      left: this.time,
-      spent: this.elapsed,
       flow: this.flowPeak,
-      canyon: this.canyonTime,
     };
     keepRun(this.checkpoint);
   }
-  /** Time flown since the last place was kept still counts, wherever the run is picked up. */
-  private clockIn() {
-    if (!this.checkpoint) return;
-    this.checkpoint = { ...this.checkpoint, spent: this.elapsed, flow: this.flowPeak };
-    keepRun(this.checkpoint);
-  }
-  /** Changes to a save, or puts the one in use back as it is kept: its ship, its skins, its best time and its run. */
+  /** Changes to a save, or puts the one in use back as it is kept: its ship, its skins and its run. */
   takeSave(n: SaveSlot) {
     useSlot(n);
     this.checkpoint = this.place = null;
-    this.best = new BestRun();
     this.progress = new Progress(n);
     this.shop = new Workshop(n);
     this.locker = new SkinLocker(this.progress.all);
@@ -2010,7 +1967,7 @@ export class GameManager {
     this.tunnel.end();
     this.sighted = 0;
     this.stage = 'canyon';
-    this.carried = this.lavaLast = false;
+    this.lavaLast = false;
     this.lavaHeat = this.heatVis = this.burnT = this.lavaToll = 0;
     this.under = this.inPlume = null;
     this.lensWet = this.press = 0;
@@ -2026,9 +1983,7 @@ export class GameManager {
     this.audio.slow(false);
     this.finale = 0;
     getEl('boss').classList.remove('on', 'three');
-    this.time = CFG.time;
     this.elapsed = 0;
-    this.canyonTime = null;
     this.score = 0;
     this.flowPts = 0;
     this.flowT = 0;
@@ -2055,7 +2010,6 @@ export class GameManager {
     this.scale = 1;
     this.hurtFx = 0;
     this.lock = null;
-    this.lastTick = 99;
     this.skiff.reset(0, 180, 0);
     this.inp.yaw = this.inp.pitch = 0;
     this.bay.reset();
@@ -2075,7 +2029,6 @@ export class GameManager {
     this.stings = new WeakMap();
     for (const w of this.wakes) w.life = 0;
     this.hazards.reset();
-    this.ghost.hide();
     this.fx.clear();
     for (const r of this.world.rings) {
       r.cool = 0;
@@ -2086,7 +2039,7 @@ export class GameManager {
   get tunnel() {
     return this.world.cave!;
   }
-  /** Still in the tunnel: the run itself has not begun, so nothing is timed or counted. */
+  /** Still in the tunnel: the run itself has not begun, so nothing is counted. */
   get below() {
     return this.tunnel.on && !this.tunnel.out;
   }
@@ -2108,26 +2061,19 @@ export class GameManager {
     this.drill = drill;
     this.level = 'skyhenge';
     if (kept) {
-      this.carried = true;
       this.score = kept.score;
-      this.elapsed = kept.spent; // the clock on the run itself keeps counting
       this.flowPeak = kept.flow;
-      this.canyonTime = kept.canyon ?? null;
       this.checkpoint = kept;
     } else this.checkpoint = null;
     if (kept?.at === 'islands' || kept?.at === 'warden') {
       this.stage = 'islands';
       this.crystals.clear(kept.broken);
-      this.time = Math.max(kept.left, (CFG.islandsTime + 30) * (this.crystals.left / (CRYSTALS.length - CANYON)));
       this.keeper.roam();
       this.warden.watch();
     } else {
       this.crystals.reset();
       if (kept?.at !== 'keeper') this.crystals.wake(1);
-      if (kept?.at === 'canyon') {
-        this.crystals.clear(kept.broken);
-        this.time = Math.max(kept.left, CFG.time * (this.crystals.left / CANYON)); // never less than a fair share for what is left
-      }
+      if (kept?.at === 'canyon') this.crystals.clear(kept.broken);
       this.world.seal(true);
       if (deep) {
         this.tunnel.begin(this.skiff);
@@ -2142,22 +2088,17 @@ export class GameManager {
       }
     }
     this.drones.wake();
-    this.best.begin();
-    this.arrive(fresh && !deep, this.crystals.left, !kept);
+    this.arrive(fresh && !deep, this.crystals.left);
     if (kept?.at === 'warden') {
       this.crystals.reset();
       this.hud.count(0);
-      this.time = Math.max(kept.left, CFG.islandsTime / 2);
       this.summon();
-    } else if (kept?.at === 'keeper') {
-      this.time = Math.max(kept.left, CFG.time / 2);
-      this.wakeKeeper();
-    }
+    } else if (kept?.at === 'keeper') this.wakeKeeper();
     if (fresh && !deep) this.audio.whoosh(0.4);
     this.face.at = this.face.last = null;
     if (kept?.at === 'canyon' || kept?.at === 'islands') this.hud.toast(placeOf(kept));
   }
-  /** Skyhenge itself, once it has been won back: no clock, no score, and nothing can hurt you. */
+  /** Skyhenge itself, once it has been won back: no score, and nothing can hurt you. */
   goHome() {
     if (!this.primed || !this.progress.home) return;
     const fresh = this.phase === STATE.TITLE,
@@ -2226,11 +2167,9 @@ export class GameManager {
     this.hud.count(0);
     s.whole = true;
     s.hull = s.st.hull;
-    this.time = CFG.time;
     this.elapsed = this.score = this.shown = 0;
-    this.lastTick = 99;
-    this.canyonTime = this.checkpoint = this.won = null;
-    this.carried = this.lavaLast = this.first = false;
+    this.checkpoint = this.won = null;
+    this.lavaLast = this.first = false;
     this.flowPts = this.flowT = this.streak = this.ringChain = this.ringT = this.ringsHit = this.runesRun = this.shots = this.hits = 0;
     this.flowPeak = 1;
     this.crystals.clear(CRYSTALS.map((_, i) => i));
@@ -2239,7 +2178,6 @@ export class GameManager {
     this.foes.release(-1);
     this.foes.reset();
     this.keeper.stay();
-    this.ghost.begin(false);
     const rise = home.arise(this.ship, this.locker, this.progress);
     this.livesHere();
     this.dawn.begin(x, z, [
@@ -2470,10 +2408,9 @@ export class GameManager {
     if (fresh) this.audio.whoosh(0.4);
   }
   /** The last of every way in: the screens change, the lens comes round to the ship, and the clock on the wall starts from now. */
-  private arrive(fresh: boolean, left = 0, whole = false) {
+  private arrive(fresh: boolean, left = 0) {
     this.fsm.leave(STATE.PLAYING);
     this.belowSigns();
-    this.ghost.begin(whole);
     this.rig.blend = fresh ? 0 : 1;
     this.rig.snap = true;
     this.hud.reset();
@@ -2610,19 +2547,17 @@ export class GameManager {
     for (let i = 0; i < 12; i++)
       this.fx.puff(s.pos.x - _aim.x * 2 + rand(-2, 2), s.pos.y + rand(-2, 2), s.pos.z - _aim.z * 2 + rand(-2, 2), _aim.x * rand(3, 9), rand(-1, 3), _aim.z * rand(3, 9), rand(0.4, 0.8), rand(0.3, 0.7), r, g, b);
   }
-  /** Out of the mountain: the run begins here, with a whole ship and nothing on the clock or the score. */
+  /** Out of the mountain: the run begins here, with a whole ship and nothing on the score. */
   private surfaced() {
     const s = this.skiff;
     this.tunnel.out = true;
     if (this.drill) return this.drilled();
     keepTunnel();
-    this.ghost.begin(true); // its route starts where the run does
     this.charges = this.bombT = 0;
     this.score = this.elapsed = this.shots = this.hits = this.ringsHit = this.ringChain = this.streak = 0;
     this.flowPts = this.flowT = 0;
     this.flowPeak = this.flowVis = 1;
     this.lavaToll = 0;
-    this.time = CFG.time;
     s.hull = s.st.hull;
     s.boost = s.st.cell;
     // no message here: the dragon in its chains speaks for itself, and the goal line comes up with what to do
@@ -2769,7 +2704,6 @@ export class GameManager {
   }
   pause(why = '') {
     if (!this.fsm.pause()) return;
-    this.clockIn();
     const c = this.checkpoint,
       here = this.stage === 'home';
     getEl('again1').hidden = here;
@@ -2801,17 +2735,14 @@ export class GameManager {
   /** The last canyon crystal wakes what was holding the clouds shut. */
   wakeKeeper() {
     this.stage = 'keeper';
-    this.mark(); // before the extra time, which a run picked up here is given again
-    this.time += CFG.keeperTime;
+    this.mark();
     this.keeper.summon(this.skiff);
     this.skiff.hull = Math.min(this.skiff.st.hull, this.skiff.hull + this.skiff.st.hull * 0.4);
     this.drones.dismiss();
     this.foes.release(-1);
     this.rig.shake(1);
-    this.lastTick = 99;
     getEl('bossName').textContent = `The ${BOSS.keeper}`;
     getEl('boss').classList.add('on');
-    this.hud.plus('+' + CFG.keeperTime + ' s');
   }
   /** Lava is too hot to skim. From `lavaWarn` metres over it the heat shows and is heard: cinders climb past the hull, the
       air wavers, a fire roars. Under `lavaBurn` the hull burns, again and again for as long as it stays down, and each burn
@@ -2969,33 +2900,31 @@ export class GameManager {
     }
   }
   /** What a win gives, and what the save makes of it. */
-  beaten(level: LevelId, time: number) {
+  beaten(level: LevelId) {
     const { progress } = this,
       had = progress.ships;
     this.earned = this.locker.earn(this.ship);
-    this.oldBest = progress.time(level);
-    this.first = progress.beat(level, this.carried ? null : time);
+    this.first = progress.beat(level);
     this.won = progress.ships.find(k => !had.includes(k)) ?? null;
   }
-  /** The same for a world that goes on round you afterwards: what it came to is up for a few seconds over the view. With no screen to type a name on, the
-      time goes on this device's board under the one used last. */
-  cleared(level: LevelId, time: number) {
+  /** The same for a world that goes on round you afterwards: what it came to is up for a few seconds over the view. */
+  cleared(level: LevelId) {
     this.place = null;
     if (savedPlace()?.land === level) keepPlace(null);
-    this.beaten(level, time);
-    const { won, carried, oldBest: old, score } = this;
-    if (!carried) this.board.submit({ id: runId(), score, time: null, chassis: this.ship, legs: { [level]: time } }, suggestCallsign());
-    this.hud.won({
-      time,
-      medal: null,
-      says: [
-        !carried && (old === null || time < old) && 'Best time',
-        `Score ${score.toLocaleString('en-US')}`,
-        !!won && `New ship: ${CHASSIS_CONFIGS[won].name}`,
-        this.earned && `New skin: ${this.skiff.st.relic}`,
-      ],
-    });
+    this.beaten(level);
+    const { won, ship } = this,
+      gains: Win['gains'] = [
+        ...(won ? [{ glyph: glyphOf(won), text: `New ship: ${CHASSIS_CONFIGS[won].name}` }] : []),
+        ...(this.earned ? [{ glyph: glyphOf(ship, 'relic'), text: `New skin: ${CHASSIS_CONFIGS[ship].relic}` }] : []),
+      ];
+    this.hud.won({ score: this.score, gains });
     this.won = null;
+  }
+  /** Something hidden has been found. It pays once in a save, and that is all: nothing is said of it, and nothing on any screen tells that there is something to find. */
+  find(id: FindId) {
+    if (this.drill || !this.progress.find(id)) return;
+    this.shop.gain(PAY.secret);
+    this.runes.spawn(this.skiff.pos, PAY.secret);
   }
   /** What was beaten last, which the picture turns to. */
   get fallen() {
@@ -3032,9 +2961,6 @@ export class GameManager {
     const h = this.keeper.pos,
       s = this.skiff;
     this.stage = 'islands';
-    this.canyonTime = this.elapsed;
-    this.time += CFG.islandsTime;
-    this.lastTick = 99;
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
     s.boost = s.st.cell;
     this.world.seal(false);
@@ -3048,29 +2974,22 @@ export class GameManager {
     this.fx.shock(h.x, h.y, h.z, 46, 1.8, 0.9, 1.9, 1.8);
     this.rig.shake(0.8);
     this.audio.fanfare();
-    this.hud.plus('+' + CFG.islandsTime + ' s');
   }
-  /** The last crystal is gone: more time, and the Titan comes down from over the islands. */
+  /** The last crystal is gone, and the Titan comes down from over the islands. */
   summon() {
     this.stage = 'warden';
     this.mark();
     getEl('bossName').textContent = `The ${BOSS.warden}`;
-    this.time += CFG.bossTime;
     this.fsm.to(STATE.BOSS_INTRO);
     this.warden.summon();
     this.drones.dismiss();
     this.foes.release(-1);
     this.rig.shake(1);
-    this.lastTick = 99;
     getEl('boss').classList.add('on');
-    this.hud.plus('+' + CFG.bossTime + ' s');
   }
-  /** The Void Titan moves the fight on: hand over some time for the trip. The goal line says where. */
+  /** The Void Titan moves the fight on. The goal line says where. */
   titanTurn(phase: TitanPhase) {
     if (phase === 'climb' || phase === 'dive' || phase === 'rise') {
-      this.time += CFG.bossTurn;
-      this.lastTick = 99;
-      this.hud.plus('+' + CFG.bossTurn + ' s');
       this.lock = null;
       this.rig.shake(0.7);
       const s = this.skiff;
@@ -3104,7 +3023,7 @@ export class GameManager {
     );
     this.earn(600);
     this.pay(PAY.node, n.pos);
-    this.souls.spawn(n.pos, 0);
+    this.souls.spawn(n.pos, false);
     if (last) {
       this.rig.shake(1);
       this.wave(this.warden.home, 1);
@@ -3135,12 +3054,9 @@ export class GameManager {
         );
     }
   }
-  /** The Void Titan falls. Its time and what it won are up for a few seconds over the view, and the run turns into home. */
+  /** The Void Titan falls. What it won is up for a few seconds over the view, and the run turns into home. */
   private win() {
-    const used = this.elapsed,
-      peak = this.flowPeak,
-      canyon = this.canyonTime,
-      h = this.warden.home;
+    const h = this.warden.home;
     this.lock = null;
     this.eclipseTo = 0;
     this.warden.die();
@@ -3150,21 +3066,11 @@ export class GameManager {
     this.audio.slow(true);
     this.rig.shake(1);
     this.wave(h, 1.6);
-    const medal = MEDALS.find(m => used <= m.time && peak >= m.flow) ?? null;
     this.earn(3000);
-    this.pay(PAY.titan + (medal ? MEDAL_PAY[medal.id] : 0), h);
-    this.score += Math.round(this.time * 50) + Math.round(this.skiff.hull * 10);
+    this.pay(PAY.titan, h);
+    this.score += Math.round(this.skiff.hull * 10);
     keepRun(null);
-    this.beaten('skyhenge', used);
-    const old = this.carried ? null : this.best.finish(used);
-    if (this.ghost.finish(used, this.ship)) this.ghostSays();
-    // there is no screen to type a name on, so the time goes on this device's board under the one used last
-    this.board.submit({ id: runId(), score: this.score, time: used, chassis: this.ship, legs: canyon === null ? {} : { canyon, islands: used - canyon } }, suggestCallsign());
-    this.hud.won({
-      time: used,
-      medal,
-      says: [!this.carried && (old === null || used < old) && 'Best time', `Score ${this.score.toLocaleString('en-US')}`, this.earned && `New skin: ${this.skiff.st.relic}`],
-    });
+    this.cleared('skyhenge');
     this.turnHome();
   }
   lose(why: Outcome) {
@@ -3178,28 +3084,23 @@ export class GameManager {
       this.rig.shake(1);
     }
     this.audio.fall();
-    this.clockIn();
     this.summary(why);
   }
   summary(why: Outcome) {
     this.triumph = why === 'win';
     const { land } = this,
       tale = land?.account(why === 'win'),
-      used = land ? land.clock : this.elapsed,
       left = this.crystals.left,
       total = CRYSTALS.length,
       n = this.stage === 'canyon' ? CANYON - left : this.stage === 'keeper' ? CANYON : total - left,
       won = why === 'win',
-      old = this.oldBest,
-      kept = land ? this.progress.time(land.id) : this.best.time,
-      fmt = fmtTime,
       boss = this.stage === 'warden';
-    getEl('sHead').textContent = tale ? tale.head : why === 'time' ? 'Out of time' : 'Skiff lost';
+    getEl('sHead').textContent = tale ? tale.head : 'Skiff lost';
     const waits = this.won && `You won the ${CHASSIS_CONFIGS[this.won].name}. It is waiting with your other ships at home.`;
     getEl('sSay').textContent = tale
       ? won
         ? [
-            waits || (this.carried ? 'Win it in one go to set a best time.' : old === null ? 'That is the time to beat.' : used < old ? `New personal best by ${(old - used).toFixed(1)} s.` : `${(used - old).toFixed(1)} s behind your best.`),
+            waits,
             this.earned ? `New skin unlocked: ${this.skiff.st.relic}.` : '',
           ]
             .filter(Boolean)
@@ -3213,11 +3114,8 @@ export class GameManager {
             ? this.warden.core.alive || this.warden.moving
               ? `The ${BOSS.warden} had ${Math.ceil(this.warden.health * 100)}% of its core left. Rolling a shot back hits far harder than the cannon.`
               : `${this.warden.nodesLeft} ${this.warden.phase === 'deep' ? 'pylon' : 'anchor'}${this.warden.nodesLeft > 1 ? 's' : ''} still fed the ${BOSS.warden}. Follow the tethers to find them, and stay off the marked paths.`
-            : why === 'time'
-              ? `${left} crystal${left > 1 ? 's' : ''} left standing. Every crystal you break adds ${CFG.soulTime} seconds, and speed rings save plenty more.`
-              : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
+            : 'The hull gave out. Give the pillars some room, and fly through rings to patch it up.';
     const rows: [string, string | number, boolean?][] = [
-      ['Time', fmt(used)],
       ...(tale
         ? tale.rows.map(([a, b]) => [a, b] as [string, string | number])
         : ([['Crystals', `${n} of ${total}`], ['Enemies down', this.drones.kills + this.foes.kills], ['Shots returned', this.drones.deflects], ['Rings', this.ringsHit]] as [string, string | number][])),
@@ -3226,7 +3124,6 @@ export class GameManager {
       ['Hull', Math.round((this.skiff.hull / this.skiff.st.hull) * 100) + '%'],
       ['Runes', '+' + this.runesRun],
     ];
-    if (kept !== null) rows.splice(1, 0, ['Best clear', fmt(kept)]);
     getEl('sRows').replaceChildren(
       ...rows.concat([['Score', this.score.toLocaleString('en-US'), true]]).flatMap(([a, b, big]) => {
         const x = document.createElement('span'),
@@ -3249,45 +3146,13 @@ export class GameManager {
     getEl('upgrade').hidden = !this.shop.runes && !this.steps().some(Boolean);
     getEl('again2').hidden = this.first; // there is a home to see, or a new ship
     getEl('again2').classList.toggle('main', !on && !won);
-    const canyon = this.canyonTime,
-      legs: LegTimes = tale ? tale.legs : canyon === null ? {} : { canyon };
-    this.offerPost({ id: runId(), score: this.score, time: null, chassis: this.ship, legs });
     this.fsm.to(STATE.SUMMARY);
     getEl('boss').classList.remove('on');
   }
 
-  /** Fresh callsign form for this run. Each run carries its own id, so it can be saved once and only once. */
-  offerPost(run: RunResult) {
-    this.run = run;
-    this.field.value = suggestCallsign();
-    this.field.disabled = false;
-    this.postBtn.disabled = false;
-    this.postBtn.textContent = 'Save time';
-    getEl('postMsg').textContent = '';
-    getEl('post').hidden = !this.board.partOf(run); // nothing was finished, so there is no time to keep
-  }
-  /** A line under the field that is up: a callsign, or on the menu the name of a save. */
+  /** A line under the field where a save is named. */
   note(text: string) {
-    getEl(this.state === STATE.TITLE ? 'nameSay' : 'postMsg').textContent = text;
-  }
-  saveScore() {
-    const run = this.run,
-      btn = this.postBtn,
-      msg = getEl('postMsg');
-    if (!run || btn.disabled) return;
-    const r = this.board.submit(run, this.field.value);
-    if (!r.ok) {
-      msg.textContent = r.message;
-      this.field.focus();
-      return;
-    }
-    btn.disabled = this.field.disabled = true;
-    btn.textContent = 'Saved';
-    msg.textContent = !r.kept
-      ? 'This browser is blocking storage, so the time will be gone when you close the page.'
-      : r.rank
-        ? `${r.board}: you are #${r.rank} on this device.`
-        : `${r.board}: you already have a faster time in this ship.`;
+    getEl('nameSay').textContent = text;
   }
 
   /* ---- Flow: everything stylish feeds it, damage and idling drain it ---- */
@@ -3408,9 +3273,7 @@ export class GameManager {
     this.hud.call('+' + (500 * this.flow).toLocaleString('en-US'), 'gain', c.pos);
     this.earn(500);
     this.hud.pop(this.crystals.left);
-    const gap = this.carried ? null : this.best.split(this.elapsed);
-    if (gap !== null) this.hud.split(gap);
-    this.souls.spawn(c.pos, CFG.soulTime);
+    this.souls.spawn(c.pos, true);
     this.pay(PAY.crystal, c.pos);
     this.fuel();
     const s = this.skiff;
@@ -3457,7 +3320,7 @@ export class GameManager {
     this.earn(pay);
     this.fuel();
     this.pay(PAY[d.kind], d.pos);
-    if (d.kind !== 'flanker') this.souls.spawn(d.pos, d.kind === 'brute' ? 3 : 0);
+    if (d.kind !== 'flanker') this.souls.spawn(d.pos, d.kind === 'brute');
   }
   /** Damage that comes in one lump: what a shield doesn't absorb carries on into the body. */
   smite(c: Target, x: number, y: number, z: number, nx: number, nz: number, dmg: number) {
@@ -4001,13 +3864,8 @@ export class GameManager {
     s.boost = Math.min(s.st.cell, s.boost + CFG.soulBoost);
     s.hull = Math.min(s.st.hull, s.hull + 5);
     this.audio.soul();
-    this.fx.flash(s.pos.x, s.pos.y, s.pos.z, 6, 0.2, o.time ? 0.5 : 2.4, o.time ? 2.2 : 1.6, o.time ? 2 : 0.5);
-    this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 6, 0.3, o.time ? 0.5 : 2, o.time ? 2 : 1.4, o.time ? 1.8 : 0.4, false);
-    if (o.time && this.flying) {
-      this.time += o.time;
-      this.lastTick = 99;
-      this.hud.plus('+' + o.time + ' s');
-    }
+    this.fx.flash(s.pos.x, s.pos.y, s.pos.z, 6, 0.2, o.rich ? 0.5 : 2.4, o.rich ? 2.2 : 1.6, o.rich ? 2 : 0.5);
+    this.fx.shock(s.pos.x, s.pos.y, s.pos.z, 6, 0.3, o.rich ? 0.5 : 2, o.rich ? 2 : 1.4, o.rich ? 1.8 : 0.4, false);
   }
   /** Near-miss: skim a pillar while drifting or at burst speed, and get clear of it without touching. */
   nearMiss() {
@@ -5294,6 +5152,8 @@ export class GameManager {
     this.ringsHit++;
     this.ringChain = this.ringT > 0 ? this.ringChain + 1 : 1;
     this.ringT = 9;
+    if (this.ringChain === 1) this.climbed.clear();
+    if (r.climb && this.climbed.add(r).size === CLIMB) this.find('climb');
     const s = this.skiff;
     this.addFlow(2, this.ringChain > 1 ? `SPEED RING x${this.ringChain}` : 'SPEED RING');
     this.earn(400);
@@ -5344,11 +5204,7 @@ export class GameManager {
       this.inp.plane = false;
     }
     if (playing) {
-      if (!this.below) {
-        if (this.land?.timed) this.time += dt; // there the clock counts up
-        else if (!this.free) this.time -= dt;
-        this.elapsed += dt;
-      }
+      if (!this.below) this.elapsed += dt;
       this.ringT -= dt;
       this.bombT = Math.max(0, this.bombT - dt);
       this.bombGap -= dt;
@@ -5357,11 +5213,6 @@ export class GameManager {
       this.flowT -= dt;
       if (this.flowT <= 0 && this.flowPts > 0)
         this.flowPts = Math.max(0, this.flowPts - CFG.flowDrain * dt * (1 + this.flowPts * 0.12));
-      const t = this.land ? 99 : Math.ceil(this.time);
-      if (t <= 10 && t < this.lastTick && t > 0) {
-        this.lastTick = t;
-        if (this.audio.ctx) this.audio.tone('triangle', t <= 3 ? 1174 : 880, t <= 3 ? 1174 : 880, 0.12, 0.12);
-      }
     }
     // the Halo's boost: everything but the skiff and its own shots runs slow
     this.tempo = damp(this.tempo, s.st.drive === 'time' && s.boosting && playing ? this.up('slow') : 1, 9, dt);
@@ -5502,8 +5353,6 @@ export class GameManager {
     this.vapour(dt);
     this.clouds(dt);
     s.flow = this.flowVis;
-    if (playing && !s.dead && !this.below) this.ghost.record(this.elapsed);
-    this.ghost.fly(this.elapsed, dt, this.camera.position, playing && !this.below);
     if (this.phase === STATE.FINALE && this.winT > 2.2) {
       const a = rand(TAU),
         R = rand(4, 16);
@@ -5533,13 +5382,7 @@ export class GameManager {
     this.land?.update(dt, them, playing);
     if (!this.home.on && (this.home.seen || this.home.sealed)) this.home.update(dt, s.pos);
     if (this.phase === STATE.BOSS_INTRO && this.warden.phase !== 'arrive') this.fsm.to(STATE.PLAYING);
-    if (this.flying) {
-      if (s.hull <= 0) this.land?.down ? this.land.down() : this.lose('hull');
-      else if (this.time <= 0 && !this.land) {
-        this.time = 0;
-        if (!this.souls.pending) this.lose('time');
-      }
-    } // an ether orb already in flight still counts
+    if (this.flying && s.hull <= 0) this.land?.down ? this.land.down() : this.lose('hull');
   }
   wake(dt: number) {
     // kicked-up dust over land, cloud wisps over the void
@@ -5654,7 +5497,6 @@ export class GameManager {
         pill: getEl('score'),
         flow: getEl('flow'),
         meter: fillOf('meter'),
-        plus: getEl('plus'),
         boost: getEl('boost'),
         hull: getEl('hull'),
         bi: fillOf('boost'),
@@ -5673,9 +5515,9 @@ export class GameManager {
       levers = [getEl('lever'), getEl('thrust')],
       bombs = [getEl('bomb'), getEl('btnBomb')]; // the same gauge on the dash and on the thumb button
     const put = {
+      /** Tenths of a second into a race, or -1 for no clock at all. */
       t: (v: number) =>
-        (el.clock.textContent = `${Math.floor(v / 600)}:${String(Math.floor(v / 10) % 60).padStart(2, '0')}.${v % 10}`),
-      low: (v: boolean) => el.clock.classList.toggle('low', v),
+        (el.clock.textContent = v < 0 ? '' : `${Math.floor(v / 600)}:${String(Math.floor(v / 10) % 60).padStart(2, '0')}.${v % 10}`),
       sc: (v: number) => (el.score.textContent = v.toLocaleString('en-US')),
       b: (v: number) => {
         el.bi.style.transform = `scaleX(${v / 200})`;
@@ -5743,7 +5585,7 @@ export class GameManager {
                     ][Math.floor(n / 10)];
       },
       hs: (v: string) => {
-        if (self.free || self.land) getEl('goal').textContent = v;
+        if (self.stage === 'home' || self.land) getEl('goal').textContent = v;
       },
       bs: (v: boolean) => getEl('boss').classList.toggle('stun', v),
       fl: (v: number) => (el.flow.textContent = v + '×'),
@@ -5779,7 +5621,6 @@ export class GameManager {
     let held = '', // the line that stays up, if there is one
       toastA: Animation | null = null,
       flowA: Animation | null = null,
-      plusA: Animation | null = null,
       wonA: Animation | null = null,
       callN = 0;
     /** Puts a message up. What stands between two stars is the thing to do, and gets the gold. */
@@ -5854,19 +5695,17 @@ export class GameManager {
           : el.flow.animate([{ transform: 'scale(1.55)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'ease-out' });
       },
       /** What a win comes to, in any world that goes on round you after it: up for a few seconds where messages go. `null` takes it away. */
-      won(run: { time: number; medal: MedalRule | null; says: (string | false)[] } | null) {
+      won(win: Win | null) {
         const e = getEl('won');
         wonA?.cancel();
         wonA = null;
-        if (!run) return;
-        getSvg('medal').setAttribute('class', run.medal ? run.medal.id.toLowerCase() : '');
-        getEl('wonTime').textContent = fmtTime(run.time);
+        if (!win) return;
+        getEl('wonScore').textContent = win.score.toLocaleString('en-US');
         getEl('wonSay').replaceChildren(
-          ...run.says.flatMap(t => {
-            if (!t) return [];
+          ...win.gains.map(({ glyph, text }) => {
             const q = document.createElement('span');
-            q.textContent = t;
-            return [q];
+            q.append(glyph, text);
+            return q;
           }),
         );
         if (toastA) toastA.cancel();
@@ -5880,23 +5719,6 @@ export class GameManager {
             { opacity: 0, transform: 'translate(-50%,0)' },
           ],
           { duration: ms, easing: 'ease-out' },
-        );
-        if (run.medal) {
-          getSvg('medal').animate([{ opacity: 0, transform: 'scale(2.4) rotate(-20deg)' }, { opacity: 1, transform: 'none' }], { delay: 1300, duration: 500, easing: 'cubic-bezier(.2,1.5,.4,1)', fill: 'backwards' });
-          self.audio.medal();
-        }
-      },
-      plus(t: string) {
-        el.plus.textContent = t;
-        if (plusA) plusA.cancel();
-        plusA = el.plus.animate(
-          [
-            { opacity: 0, transform: 'translate(-50%,16px) scale(.8)' },
-            { opacity: 1, transform: 'translate(-50%,0) scale(1.1)', offset: 0.18 },
-            { opacity: 1, transform: 'translate(-50%,0)', offset: 0.65 },
-            { opacity: 0, transform: 'translate(-50%,-14px)' },
-          ],
-          { duration: 1100, easing: 'ease-out' },
         );
       },
       /** Floating callout. With a world position it stays there; without one it rides beside the skiff. */
@@ -5948,13 +5770,6 @@ export class GameManager {
         e.getAnimations().forEach(a => a.cancel());
         e.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 2600);
       },
-      split(g: number) {
-        const e = getEl('split');
-        e.textContent = (g < 0 ? '−' : '+') + Math.abs(g).toFixed(1) + ' s';
-        e.className = g < 0 ? 'ahead' : 'behind';
-        e.getAnimations().forEach(a => a.cancel());
-        e.animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], 2600);
-      },
       /** A line that stays until it is taken down with an empty one. A line that comes and goes in between goes first. */
       hold(t: string) {
         if (t === held) return;
@@ -5990,8 +5805,8 @@ export class GameManager {
           cam = self.camera,
           W = self.W,
           H = self.H;
-        set('t', Math.round(Math.max(0, self.land ? self.land.clock : self.time) * 10));
-        set('low', self.time < 15 && !self.land);
+        const lap = self.land?.clock ?? null;
+        set('t', lap === null ? -1 : Math.round(Math.max(0, lap) * 10));
         self.shown =
           self.shown < self.score
             ? Math.min(self.score, self.shown + Math.max(5, Math.ceil((self.score - self.shown) * 0.14)))
