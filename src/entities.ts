@@ -31,6 +31,7 @@ import {
   shieldMaterial,
   sightlineMaterial,
 } from './textures';
+import { Riddle } from './riddle';
 import { SHOTS, shed, shotMaterial, spend, trail } from './shots';
 import type { Ribbons } from './salvo';
 import {
@@ -95,8 +96,6 @@ const _white = new THREE.Color(1, 1, 1);
 const _tip = new THREE.Euler(0, 0, 0, 'YXZ'),
   _set = new THREE.Quaternion();
 
-/** A look that is still to be won: one flat dark all over, so that its outline shows and nothing of how it is made. */
-export const VEIL = new THREE.MeshBasicMaterial({ color: 0x0b0912, side: THREE.DoubleSide, fog: false });
 const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 /** The Shadow out of sight: clear glass that shows a little along its edges, and very little, since from behind a hull is nearly all edge. It is added to the picture, so its black middle is nothing. */
 const SHROUD = (() => {
@@ -536,6 +535,7 @@ export class PlayerSkiff {
   /** How far the hull on show reaches from its middle, in any direction it could be turned to face. A creature reaches
       furthest at one moment of its stroke, so it is measured a dozen times over the first second or so, and the most is kept. */
   span() {
+    if (this.unknown) return Riddle.reach;
     const b = this.body,
       seen = this.spans.get(b) ?? { r: 0, n: 0 };
     this.spans.set(b, seen);
@@ -552,7 +552,7 @@ export class PlayerSkiff {
   private readonly spans = new WeakMap<Hull, { r: number; n: number }>();
   /** Hides the skiff but never its lamp: changing the light count would make every lit material recompile. */
   reveal(on: boolean) {
-    this.body.group.visible = this.arc.visible = this.pool.visible = on;
+    this.body.group.visible = this.arc.visible = this.pool.visible = on && !this.unknown;
     if (!on) this.lamp.intensity = 0;
   }
   private relic(kind: ChassisId) {
@@ -601,32 +601,44 @@ export class PlayerSkiff {
     this.relic(kind);
     return true;
   }
-  /** What the hull on show wears under its veil. */
-  private readonly veiled: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
-  /** Turns the hull on show into nothing but its outline, for a look that is still to be won, or gives it back what it wears. */
-  veil(on: boolean) {
-    this.cover(on ? VEIL : null);
+  private riddle: Riddle | null = null;
+  /** The hull on show is one still to be won. */
+  private unknown = false;
+  /** Puts a question mark where the hull would be, for a look that is still to be won, or brings the hull back. `yaw` is the way the ship
+      lies: the mark faces the lens, and from there it is turned by hand like any ship. */
+  hide(on: boolean, yaw = 0) {
+    if (on === this.unknown) return;
+    this.unknown = on;
+    if (on && !this.riddle) this.root.add((this.riddle = new Riddle()).mesh);
+    if (this.riddle) {
+      this.riddle.mesh.visible = on;
+      this.riddle.mesh.rotation.y = -yaw;
+    }
+    this.reveal(true);
   }
   /** Out of sight, or back in it. */
   shroud(on: boolean) {
-    if (on !== this.shrouded) this.cover(on ? SHROUD : null);
+    if (on !== this.shrouded) this.cover(on);
   }
   shrouded = false;
-  private cover(look: THREE.Material | null) {
-    for (const [o, m] of this.veiled) o.material = m;
-    this.veiled.length = 0;
-    this.shrouded = look === SHROUD;
-    if (!look) return;
+  /** What the hull on show wears under that. */
+  private readonly covered: [THREE.Object3D & { material: THREE.Material | THREE.Material[] }, THREE.Material | THREE.Material[]][] = [];
+  private cover(on: boolean) {
+    for (const [o, m] of this.covered) o.material = m;
+    this.covered.length = 0;
+    this.shrouded = on;
+    if (!on) return;
     this.body.group.traverse(o => {
       if (!(o instanceof THREE.Mesh || o instanceof THREE.Sprite || o instanceof THREE.Points || o instanceof THREE.Line)) return;
-      this.veiled.push([o, o.material]);
+      this.covered.push([o, o.material]);
       // light has no outline
       const lit = !(o instanceof THREE.Mesh) || [o.material].flat().some(m => m instanceof THREE.ShaderMaterial || m.blending === THREE.AdditiveBlending);
-      o.material = lit ? UNSEEN : look;
+      o.material = lit ? UNSEEN : SHROUD;
     });
   }
   setChassis(kind: ChassisId, skin: Skin = 'craft') {
-    this.veil(false);
+    this.hide(false);
+    this.shroud(false);
     this.kind = kind;
     this.st = CHASSIS_CONFIGS[kind];
     const b = (this.body = this.hullOf(kind, skin));
@@ -1569,6 +1581,7 @@ export class PlayerSkiff {
     const lit = this.lit[0];
     this.lamp.color.copy(lit).multiplyScalar(1 / 3);
     if (this.st.cast) this.lamp.color.setRGB(cr, cg, cb).multiplyScalar(1 / Math.max(cr, cg, cb));
+    if (this.unknown) this.lamp.color.setRGB(1, 0.86, 0.66); // its own light would tell which ship it is
     this.lamp.intensity = (5 + pw * 3 + this.boostVis * 14) * live;
     this.lamp.position.set(0, -0.5, 4.6);
     if (this.sleep && this.sleep.bright > this.lamp.intensity) {

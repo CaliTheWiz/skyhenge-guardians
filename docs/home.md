@@ -11,17 +11,17 @@
   Nothing is shown for one won in a level: skins are put on at home, and a win already has the top of the screen.
   - **A skin that is found is picked up in flight** (`src/joining.ts`): it swirls round the ship, shrinks and goes in. The ship and what it wears stay as they are, since whoever finds it may be flying another. Each creature has its own way of coming (`Manner`).
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
-  wins. The ships of worlds that are still to be built stay locked in new saves, and all that is said of them is that their world is not open yet. To add a world, put
+  wins. The ships of worlds that are still to be built stay locked in new saves, and nothing is said of why. To add a world, put
   it in the list, and its ship can be won.
 - **A ship that is won stays won** (`had`), whichever world wins it later on. The list is written at every win. A save without one is from when
   Skyhenge was the only world and won every ship, so if it had beaten that, it keeps them all (`early`). The `worlds` test opens such saves.
   Even when another save has everything: to start in the Arrow is where the way begins. Other ships are looked at in the collection and swapped at home.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
-- **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. All that is shown is its outline in one flat dark (`veil` in
-  `src/entities.ts`), which can be turned, and how it is won. Its name, words, numbers, skin, drawing and color are held back, for screen readers too: the
-  buttons say Locked and have a question mark. `hides` in `src/menu.ts` decides, by what the save on show has won. Dark stone was dropped because light still
-  picked out every detail in it. Anything new that names or draws a ship has to ask first. The Start button of a locked ship is dimmed.
+- **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. On the menu a question mark of stone and gold stands where it would be
+  (`src/riddle.ts`), the same one for all, and nothing says how it is won. Its shape, name, words, numbers, skin, drawing, color and light are held back, for screen readers too:
+  the buttons say Locked and have a question mark. `hides` in `src/menu.ts` decides, by what the save on show has won. Flat dark outlines were dropped: they gave away
+  that a skin is a hawk or a dragon. Anything new that names or draws a ship has to ask first. The Start button of a locked ship is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
   Void Titan is beaten, and the button beside the ship then says Fly home. Continue on the main menu goes there too when no run is kept.
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
@@ -93,9 +93,9 @@
   the ships and the forge, but it asks before it takes you away from home.
 - **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
-  count twice. The creature of every skin that is won circles its ship as a small light. Until then only its outline stands there, and you are told how it is won.
-- Of a ship still to be won there is only the outline too (`idols`), with no name and no light of its own, and it can't be taken.
-- **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no outline and no line, so nothing among the ships says that something is missing.
+  count twice. The creature of every skin that is won circles its ship as a small light. Until then that seat is bare.
+- **Of a ship still to be won there is only the bare seat** (`empty`), with no name and no light of its own. Nothing is said when you fly up to it. The seats stay, because the ways laid to them would lead nowhere without.
+- **A ship won off the way isn't there at all until it is won** (`secret`): no seat and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - **The gongs hang off the outer side of that island**, away from the volcano (`GONGS` in `src/home.ts`). In the gap between the two they were in front of everything there is to look
   at. The freed Dragon goes past them on that side too (`GONGS` in `src/dragonday.ts`), so move both. What is within 60 m of a gong keeps its charges, shells and jars.
@@ -127,7 +127,7 @@
   All of it follows from the time since the blow, so it always takes the same few seconds.
 - **What is left when it is over has to be exactly what `goHome` makes.** The `ending` test compares the two. So anything new that is at home and not in a run, or the other way
   round, hands over a `Turn`: where it is, how long it takes and how far along it is. Leaving half way is safe, because `reset` ends it.
-- **No moment there may hide any building.** The fox, the outlines and the hull of the skin about to be won are made ahead (`furnish`), one for each picture of the menu, or one every 0.4 seconds of the
+- **No moment there may hide any building.** The fox and the hull of the skin about to be won are made ahead (`furnish`), one for each picture of the menu, or one every 0.4 seconds of the
   last fight for whoever left the menu at once. All in one go they cost a third of a second on a slow machine, at the very moment everybody is looking.
 - **A crystal, shell, barrel or charge that would stand in a sealed ring's way is moved aside** (`ASIDE` in `src/layout.ts`), and nothing is taken out of the lists the map is dealt with, or all of the map would shift.
 - **The score and what was won stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place.

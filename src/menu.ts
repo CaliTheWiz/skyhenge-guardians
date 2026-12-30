@@ -3,7 +3,7 @@
    and credits. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS } from './config';
 import { glyphOf } from './glyphs';
-import { FIRST, aside, beginSave, dropSave, inUse, shipsIn, wonIn, levelOf, skinTask } from './progress';
+import { FIRST, aside, beginSave, dropSave, inUse, shipsIn, wonIn } from './progress';
 import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, resting, saveCard, saveSlot } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
@@ -392,14 +392,12 @@ export class Menu {
       b.setAttribute('aria-label', has ? CHASSIS_CONFIGS[c].name : 'Locked ship');
       b.querySelector('.glyph path')?.setAttribute('d', has ? CHASSIS_CONFIGS[c].glyph[on && relic && open ? 'relic' : g.locker.of(c)] : UNKNOWN);
     }
-    // of a ship still to be won, only how to win it is told
+    // of a ship still to be won nothing is told, nor how to win it
     this.root.classList.toggle('mystery', !mine);
     for (const e of all('[data-bar]')) e.style.setProperty('--v', String(mine ? st.bars[Number(e.dataset.bar)] : 0));
-    const won = levelOf(k) === 'sandhenge' ? `Beat the ${BOSS.scorpion} to win it.` : 'Its world is not open yet.';
     el('shipName').textContent = el('bookShip').textContent = mine ? st.name : 'Locked ship';
-    el('bookSay').textContent = mine ? `${st.say}.` : won;
-    const task = skinTask(k);
-    el('say').textContent = !mine ? '' : !relic || open ? `${st.say}.` : task && `${task} to win this skin.`;
+    el('bookSay').textContent = mine ? `${st.say}.` : '';
+    el('say').textContent = mine && (!relic || open) ? `${st.say}.` : '';
     // what each control does on this ship, by the names its gun, bomb and moves have
     for (const e of all('[data-own]')) {
       const [gun, bomb, trick, drive] = mine ? st.kit.map(([name]) => name) : ['Fire', 'Bomb', 'Special move', 'Boost'],
@@ -447,13 +445,7 @@ export class Menu {
     el<HTMLButtonElement>('launch').disabled = !mine;
     el('over').hidden = !goesOn && !home;
     el('over').textContent = !home ? 'Start over' : goesOn ? 'Fly home' : 'New run';
-    el('goSay').textContent = !mine
-      ? `Locked. ${won}`
-      : goesOn
-        ? `${placeOf(here)}.`
-        : run
-          ? `Your saved run is in the ${CHASSIS_CONFIGS[run.ship].name}.`
-          : '';
+    el('goSay').textContent = !mine ? '' : goesOn ? `${placeOf(here)}.` : run ? `Your saved run is in the ${CHASSIS_CONFIGS[run.ship].name}.` : '';
   }
 
   /* ---------- pages with tabs: the collection and the settings ---------- */

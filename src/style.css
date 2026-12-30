@@ -1171,7 +1171,8 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 /* one still to be won: a question mark, and not a word about it */
 .mystery :is(.stats, #skins, #kit),
-#say:empty {
+#say:empty,
+#bookSay:empty {
   display: none;
 }
 .lock {
@@ -1244,8 +1245,7 @@ body.pad :is(.btn, .ship.on):focus::before {
   margin-left: -14px;
 }
 #skins button,
-.gfx button,
-.tabs button {
+.gfx button {
   position: relative;
   height: 44px;
   padding: 0 14px;
@@ -1260,13 +1260,11 @@ body.pad :is(.btn, .ship.on):focus::before {
   gap: 6px;
 }
 #skins button[aria-checked='true'],
-.gfx button[aria-checked='true'],
-.tabs button[aria-selected='true'] {
+.gfx button[aria-checked='true'] {
   color: rgb(var(--line));
 }
 #skins button[aria-checked='true']::after,
-.gfx button[aria-checked='true']::after,
-.tabs button[aria-selected='true']::after {
+.gfx button[aria-checked='true']::after {
   content: '';
   position: absolute;
   left: 14px;
@@ -1278,6 +1276,42 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 #skins button[aria-checked='true']::after {
   background: rgb(var(--tint));
+}
+/* the pages of a card: buttons side by side that share its width, the one that is open filled */
+.tabs button {
+  position: relative;
+  isolation: isolate;
+  flex: 1 1 0;
+  height: 48px;
+  padding: 0 14px;
+  color: rgb(var(--soft));
+  font-size: 17px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tabs button::before {
+  content: '';
+  position: absolute;
+  inset: 0 6px;
+  z-index: -1;
+  transform: skewX(-12deg);
+  border: 1.5px solid var(--edge);
+  border-radius: 14px 5px;
+  background: rgb(var(--line) / 0.06);
+  transition: background 0.12s;
+}
+.tabs button:hover::before {
+  background: rgb(var(--line) / 0.16);
+}
+.tabs button[aria-selected='true'] {
+  color: rgb(var(--line));
+}
+.tabs button[aria-selected='true']::before {
+  border: 2.5px solid rgb(var(--line));
+  background: rgb(var(--line) / 0.26);
+}
+.tabs button:active::before {
+  background: rgb(var(--line) / 0.5);
 }
 
 /* the saves */
@@ -1369,9 +1403,17 @@ body.pad :is(.btn, .ship.on):focus::before {
   background: rgb(var(--line) / 0.16);
   color: inherit;
 }
-:is(#book, #shelf) > .tabs button:focus-visible,
-body.pad :is(#book, #shelf) > .tabs button:focus {
-  outline-offset: -3px;
+.tabs button:focus-visible,
+body.pad .tabs button:focus {
+  outline: none;
+}
+.tabs button:focus-visible::before {
+  outline: 2px solid rgb(var(--line));
+  outline-offset: 2px;
+}
+body.pad .tabs button:focus::before {
+  outline: 3px solid rgb(var(--gold));
+  outline-offset: 2px;
 }
 .slot:enabled:hover {
   background: rgb(var(--line) / 0.16);
@@ -1490,9 +1532,7 @@ body.pad .slot:focus {
 }
 :is(#book, #shelf) > .tabs {
   flex: none;
-  margin: -8px -14px 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  margin: -4px -6px 14px;
 }
 :is(#book, #shelf) > [role='tabpanel'] {
   overflow-y: auto;
@@ -1513,8 +1553,7 @@ body.pad .slot:focus {
   font-size: 26px;
   color: rgb(var(--tint));
 }
-#bookSay,
-#skinSay {
+#bookSay {
   margin-bottom: 12px;
   font-size: 15.5px;
   line-height: 1.4;
@@ -2967,17 +3006,11 @@ body.ready #fail.on {
     font-size: 14.5px;
   }
   :is(#book, #shelf) > .tabs {
-    margin: -8px -10px 6px;
-    justify-content: space-between;
+    margin: -4px -6px 10px;
   }
   :is(#book, #shelf) > .tabs button {
-    height: 40px;
-    padding: 0 7px;
-    font-size: 13.5px;
-  }
-  :is(#book, #shelf) > .tabs button[aria-selected='true']::after {
-    left: 7px;
-    right: 7px;
+    height: 44px;
+    font-size: 15px;
   }
   .page :is(.gfx, .speed) {
     margin-bottom: 10px;
@@ -2987,8 +3020,7 @@ body.ready #fail.on {
     margin: 8px 0 4px;
     font-size: 20px;
   }
-  #bookSay,
-  #skinSay {
+  #bookSay {
     margin-bottom: 8px;
     font-size: 13.5px;
   }

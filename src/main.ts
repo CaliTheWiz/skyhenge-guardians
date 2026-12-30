@@ -53,7 +53,7 @@ import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, LAPS, MOUTH, PORCH, POSTS, REVEA
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
-import { FIRST, Progress, WAY, furthest, levelOf, skinTask } from './progress';
+import { FIRST, Progress, WAY, furthest } from './progress';
 import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
@@ -1806,7 +1806,7 @@ export class GameManager {
     if (!look && (skin === 'craft' || this.locker.has(k))) this.locker.wear(k, skin);
     this.skiff.setChassis(k, skin);
     this.fit();
-    this.skiff.veil(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin));
+    this.skiff.hide(this.phase === STATE.TITLE && !!this.menu?.hides(k, skin), BERTH.yaw);
     if (k === 'shard' && skin === 'relic') this.ahead(this.skiff.root); // its echoes show only in a boost
     this.skiff.boost = this.skiff.st.cell;
     this.menu?.sync();
@@ -1825,7 +1825,7 @@ export class GameManager {
     getEl('boostName').textContent = st.driveName;
     if (quiet) return;
     const p = this.skiff.pos,
-      [r, g, b] = st.glow;
+      [r, g, b] = this.menu?.hides(k, this.skinOn) ? [1, 0.8, 0.5] : st.glow; // the colour of a ship still to be won would tell
     this.fx.shock(p.x, p.y, p.z, 8, 0.45, r, g, b, false);
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * TAU;
@@ -1975,7 +1975,7 @@ export class GameManager {
     this.home.close();
     this.land?.end();
     this.land = null;
-    this.skiff.veil(false);
+    this.skiff.hide(false);
     this.world.calm(false);
     this.skiff.whole = false;
     this.going = this.drill = this.bound = this.place = this.onward = null;
@@ -2482,20 +2482,14 @@ export class GameManager {
     if ('primer' in s) return 'The tutorial: fly to the obelisk to play it';
     if ('forge' in s) return 'The forge: fly in to upgrade your ship';
     if ('ship' in s) {
-      const { name, relic } = CHASSIS_CONFIGS[s.ship],
-        by = levelOf(s.ship);
-      if (s.own && !this.locker.has(s.ship)) return this.unwon(s.ship);
+      const { name, relic } = CHASSIS_CONFIGS[s.ship];
       if (s.own) return this.skinOn === 'relic' ? `Fly through the ${name} to change back` : `Fly through ${relic} to wake it`;
-      return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
+      return `Fly through the ${name} to take it`;
     }
     if ('again' in s) return this.waiting ? 'Go on with your run' : 'Play Skyhenge again';
     if (s.open) return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : this.leftIn(s.door as LevelId) ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
-  }
-  private unwon(k: ChassisId) {
-    const task = skinTask(k);
-    return task && `${task} to win its skin`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -2523,11 +2517,6 @@ export class GameManager {
   private reskin() {
     const k = this.ship,
       up = this.skinOn !== 'relic';
-    if (!this.locker.has(k)) {
-      const say = this.unwon(k);
-      if (say) this.hud.toast(say);
-      return;
-    }
     const { glow } = CHASSIS_CONFIGS[k],
       { pos: p, vel: v } = this.skiff;
     this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);
