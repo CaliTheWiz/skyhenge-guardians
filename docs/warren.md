@@ -4,7 +4,7 @@ At home there are two holes low down in the canyon's lava. Under them is a maze 
 `src/warren.ts` runs it, and the head of each of its files says what is in it. It is not the lava tunnel of a first flight (`src/cave.ts`, docs/runs.md).
 
 - **Nothing says that it is there.** No text, sign, list, count or empty place in a menu, not even once it has been found. `skinTask` says nothing for a skin that is `found`
-  (`FROM` in `src/progress.ts`). What helps is there to be seen: the holes are ragged and lit from below, arches stand along the ways that lead to the room and along no others, and they are less
+  (`FROM` in `src/progress.ts`). What helps is there to be seen: each hole is the head of an old shaft, arches stand along the ways that lead to the room and along no others, and they are less
   broken the nearer they are to it.
 - **Beating a level in the Arrow no longer wins its skin.** A save that has won it that way keeps it.
 - **It is there at home only.** During a run the lava is whole, or a ship could leave the canyon with a boss after it.
@@ -25,4 +25,9 @@ At home there are two holes low down in the canyon's lava. Under them is a maze 
 - **The shaft over the room is the way out and never a way in** (`gale` in `hold`), or anyone who dives into the crater would be in the room without having seen the maze.
 - **The hawk is not caged.** It circles the room until a ship comes within 19 m, and then goes into the ship the way every skin that is found does (`src/joining.ts`); how a hawk does it is `STOOP`.
   It counts as won the moment that begins, whatever becomes of the ship after that.
+- **A hole is held open by something somebody built** (`src/brink.ts`): a worn ring with stone feathers laid round it like the rays of a sun, as on the seal in front of the great room.
+  A bare hole in lava makes no sense, since lava would close it. The ring has sunk and leans, so it takes no colour or light of its own to be noticed, and from far off it goes under in the glare.
+- **Lava comes over the low side only, and only where the stones lie below the canyon's lava** (`TONGUES`, `GAPS`, `RING.lean`): it can't climb.
+- **Lava that hangs is thick** (`src/ooze.ts`): tongues with real depth that creep half a metre a second, black along both sides, folded in the middle, with a rounded toe from which a drop now and
+  then stretches and falls. Bright, fast and thin, it reads as water. Every fall down here is one of these; the volcano's own are described in docs/ground.md.
 - Teeth of rock stay out of the canyon and away from the walls (`dress`). A lava fall may only be where no way goes off (`FALLS`), or it hangs across the way.

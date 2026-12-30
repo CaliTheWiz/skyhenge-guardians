@@ -120,7 +120,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/mist.ts` | Flying through the clouds: the gap a ship tears, the wisps, and the mist over the lens |
 | `src/edges.ts` | Where the map stops, and the clouds that hide it |
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
-| `src/warren.ts`, `src/burrow.ts`, `src/grotto.ts`, `src/walls.ts`, `src/aerie.ts`, `src/carver.ts` | What lies under the lava at home: its shape, what stands in it, the walls that break, and the great room |
+| `src/warren.ts`, `src/burrow.ts`, `src/grotto.ts`, `src/walls.ts`, `src/aerie.ts`, `src/brink.ts`, `src/ooze.ts`, `src/carver.ts` | What lies under the lava at home: its shape, the ways in, the lava that hangs there, what stands in it, the walls that break, and the great room |
 | `src/joining.ts` | How a skin found out in a world goes into the ship |
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
