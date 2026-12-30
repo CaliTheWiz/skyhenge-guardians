@@ -1674,7 +1674,7 @@ export class CrystalField {
     const core = gem(1.9);
     core.scale(1.72, 1.72, 1.72);
     const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
-    beamG.translate(0, 35, 0); // reaches down as well, so the high ones can be seen from below
+    beamG.translate(0, 35, 0);
     // the blades that circle it: a spearhead of the same stone, gold at the point
     const spear = carving(78);
     for (const y of [0, Math.PI])
@@ -1747,14 +1747,13 @@ export class CrystalField {
     const max = PLACED.crystals.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
       cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
-      beams = new PropBatch(scene, beamG, beamM, max),
+      beams = new PropBatch(scene, beamG, beamM, CANYON),
       guardsAll = PLACED.crystals.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
     PLACED.crystals.forEach(([x, z, guards, roam, under, fly], i) => {
       const ground = fly ?? world.ground(x, z, under),
-        grp = new THREE.Object3D(),
-        beam = beams.add(grp);
-      beam.position.y = 2;
+        grp = new THREE.Object3D();
+      if (i < CANYON) beams.add(grp).position.y = 2; // those on the islands are tied to the Titan instead (tethers.ts)
       this.list.push({
         kind: 'crystal',
         i,

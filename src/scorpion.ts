@@ -433,6 +433,14 @@ export class Scorpion {
   get parts() {
     return this.claws.filter(o => o.mark.hp > 0).length + +(this.bulb.mark.hp > 0) + +(this.heart.mark.hp > 0);
   }
+  /** The parts that come off before the heart does. */
+  private get limbs() {
+    return [...this.claws.map(o => o.mark), this.bulb.mark];
+  }
+  /** Which of them it has lost. */
+  get broken() {
+    return this.limbs.flatMap((m, i) => (m.hp > 0 ? [] : i));
+  }
   /** What is left of it, 0 to 1. */
   get health() {
     const all = [...this.claws.map(o => o.mark), this.bulb.mark, this.heart.mark];
@@ -517,10 +525,11 @@ export class Scorpion {
     this.audio.burrow(this.pos.x, this.pos.z, 1.6);
     this.audio.crumble();
   }
-  /** Straight to the fight, for whoever has been beaten in it, and for tests. */
-  corner() {
+  /** Straight to the fight, for whoever comes back to it, and for tests. `broken` is what it has already lost, as `broken` below has it. */
+  corner(broken: readonly number[] = []) {
     const d = this.g.den;
     for (const o of this.shards) o.mark.hp = 0;
+    for (const i of broken) this.limbs[i].hp = 0;
     this.pos.set(d.x, d.y, d.z);
     this.yaw = d.yaw;
     this.turnTo('wait');

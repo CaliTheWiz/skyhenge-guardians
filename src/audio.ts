@@ -583,6 +583,14 @@ export class AudioEngine {
     for (let i = 0; i < 4; i++)
       this.tone('triangle', rand(1400, 3600) * k, rand(900, 1300), 0.22, 0.05 * vol, { at: i * 0.018, wet: wet + 0.1, pan });
   }
+  /** A crystal's cord to the Titan letting go: a string under great strain that parts, and the end of it whistling away upward. */
+  twang(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (const [i, f] of [196, 293, 415].entries()) this.tone('sawtooth', f * 1.5, f * 0.62, 0.5 - i * 0.1, (0.13 * vol) / (1 + i * 0.5), { at: 0.03, attack: 0.002, wet: wet + 0.2, pan });
+    this.tone('triangle', 420, 2300, 0.85, 0.1 * vol, { at: 0.1, attack: 0.25, wet: 0.6, pan });
+    this.hiss('bandpass', 700, 4600, 0.95, 0.3 * vol, 2.4, 0.5, pan, 0.06);
+  }
   thud(k: number) {
     if (this.ctx) {
       this.tone('triangle', 150, 38, 0.3, 0.3 + 0.35 * k);
@@ -1610,13 +1618,6 @@ export class AudioEngine {
       this.tone('triangle', 1680, 420, 0.34, 0.022, { at: 0.04, attack: 0.03, wet: 0.7 });
       this.hiss('bandpass', 900, 3200, 0.3, 0.03, 2, 0.5);
     }
-  }
-  medal() {
-    if (this.ctx)
-      [0, 7, 12, 16, 19].forEach((n, i) => {
-        const f = 587.33 * 2 ** (n / 12);
-        this.tone('sine', f, f, 1.5, 0.11, { at: 0.1 + i * 0.07, wet: 0.9 });
-      });
   }
   rustle() {
     if (this.ctx) this.hiss('bandpass', 3800, 1500, 0.28, 0.2, 0.7);

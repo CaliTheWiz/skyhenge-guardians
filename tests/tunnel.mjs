@@ -127,7 +127,7 @@ const fly = ([ship, how, plane]) => {
     const q = c.at(c.s);
     if (!c.out && !lost && !(Math.hypot(s.pos.x - q.x, s.pos.z - q.z) <= q.w + 1 && Math.abs(s.pos.y - q.y) <= q.h + 1)) lost = `outside at ${c.s | 0}`;
   }
-  const after = { score: game.score, time: game.time, hull: s.hull / s.st.hull, charges: game.charges };
+  const after = { score: game.score, time: game.elapsed, hull: s.hull / s.st.hull, charges: game.charges };
   game.keys.clear();
   game.mouse = false;
   for (let i = 0; i < 90; i++) game.tick(1 / 60);
@@ -148,7 +148,7 @@ const past = async (page, name, phone) => {
         for (let i = 0; i < n; i++) game.tick(1 / 60);
       }, [drill, WOKEN]),
     tick = () => run(page, 5),
-    done = () => page.evaluate(() => [game.below, game.state, localStorage.getItem('skyhenge-tunnel'), game.time > 178, game.score].join()),
+    done = () => page.evaluate(() => [game.below, game.state, localStorage.getItem('skyhenge-tunnel'), game.elapsed < 2, game.score].join()),
     PAST = 'false,PLAYING,1,true,0';
   await first(null);
   check((await there()) === 'true,true', `${name}: it can be skipped on a save's first run`);
@@ -228,7 +228,7 @@ export default async ({ browser, url }) => {
         const r = await page.evaluate(fly, [kind, how, plane]),
           ship = kind + (plane ? ' with Plane' : '');
         check(r.out && !r.lost && r.t < (how === 'learner' ? 112 : 590) && r.low >= 0.28 && r.state === 'PLAYING', `${ship}, ${how}: out in ${r.t} s with at least ${Math.round(r.low * 100)}% of its hull ${r.lost}`);
-        check(r.after.score === 0 && r.after.time > 179.9 && r.after.hull === 1 && r.after.charges === 0 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
+        check(r.after.score === 0 && r.after.time < 0.1 && r.after.hull === 1 && r.after.charges === 0 && r.gone && r.sun > 1, `${ship}, ${how}: the run then starts afresh`);
         // most go up on the vent's air at 26 to 43 m/s, and one that brushes its edge at 19. One that waves the stick about can, once in
         // twenty flights or so, happen to be pointing up there and climb out by itself, so for that one getting out is enough
         if (how !== 'clumsy') check(r.lift > 15, `${ship}, ${how}: the vent carries it up`);
@@ -259,8 +259,8 @@ export default async ({ browser, url }) => {
       ['smallest', 320, 568, true],
     ].map(async ([name, w, h, phone]) => {
       const { page, context, errors } = await openGame(browser, url, { w, h, phone, tunnel: true }),
-        // whether the clock shows, and whether the ship is in the tunnel
-        shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('top')).visibility !== 'hidden', game.below])).join(),
+        // whether the score shows, and whether the ship is in the tunnel
+        shown = async () => (await page.evaluate(() => [getComputedStyle(document.getElementById('score')).visibility !== 'hidden', game.below])).join(),
         IN = 'false,true',
         OUT = 'true,false',
         launch = (n = WOKEN) =>
@@ -273,7 +273,7 @@ export default async ({ browser, url }) => {
       const free = () => page.evaluate(() => { document.exitPointerLock(); HTMLCanvasElement.prototype.requestPointerLock = null; });
       await free();
       await launch();
-      check((await shown()) === IN, `${name}: a save's first run starts in the tunnel, with no clock`);
+      check((await shown()) === IN, `${name}: a save's first run starts in the tunnel, with no score`);
       await page.evaluate(() => {
         game.touch.sync();
         game.draw();

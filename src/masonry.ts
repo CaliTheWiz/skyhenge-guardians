@@ -91,8 +91,8 @@ export function mass(b: GeoBatch, at: THREE.Matrix4, [x0, x1]: readonly [number,
     }
 }
 
-/** A column of drums, cut with flutes, that opens at the top like a flower. */
-export function column(b: GeoBatch, at: THREE.Matrix4, r: number, tall: number, q: Random) {
+/** A column of drums, cut with flutes, that opens at the top like a flower. If it is `broken` it ends that high up. */
+export function column(b: GeoBatch, at: THREE.Matrix4, r: number, tall: number, q: Random, broken = Infinity) {
   const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(q), o: object = plain) => b.add(g, at.clone().multiply(m), c, o),
     big = r > 2,
     cap = r * 1.5,
@@ -109,6 +109,11 @@ export function column(b: GeoBatch, at: THREE.Matrix4, r: number, tall: number, 
     const [a, c] = [foot + i * h, foot + (i + 1) * h],
       [ra, rc] = [r * slim(a), r * slim(c)],
       e = Math.min(0.16, h * 0.06);
+    if (c > broken) {
+      // the last of it is split from one side to the other
+      if (a < broken) for (let j = 0; j < 3; j++) put(hewn(r * (0.9 - 0.2 * j), h * (0.9 - 0.25 * j), r * 1.1, r * 0.2, i + j, 0.8), M((j - 1) * r * 0.55, a + h * (0.4 - 0.12 * j), (q() - 0.5) * r * 0.5, 0, q(), (q() - 0.5) * 0.2), hue);
+      return;
+    }
     put(turned([[ra * 0.95, a + 0.02], [ra, a + e], [rc, c - e], [rc * 0.95, c - 0.02]], n, big ? 0.07 : 0.05), M((q() - 0.5) * 0.05 * r, 0, (q() - 0.5) * 0.05 * r), q() < 0.2 ? tone(q) : hue);
   }
   const top = r * slim(y1);
@@ -155,8 +160,13 @@ export function lamp(b: GeoBatch, at: THREE.Matrix4, q: Random) {
   b.add(turned([[0.3, 5.5], [1.2, 5.8], [2.1, 6.6], [2.5, 7.6], [2.75, 7.7], [2.75, 7.95], [2.4, 7.9], [1.9, 7]], 20), at, 0xffffff, GOLD);
 }
 
-/** An arch over the race: posts of hewn blocks and a beam across them, with the sun on both faces of it. */
-export function arch(b: GeoBatch, at: THREE.Matrix4, half: number, deep: number, under: number, beam: number, q: Random) {
+/** A drum of a column that has come down, its axis along z. */
+export function drum(b: GeoBatch, at: THREE.Matrix4, r: number, long: number, q: Random) {
+  b.add(turned([[r * 0.94, -long / 2], [r, -long / 2 + 0.16], [r, long / 2 - 0.16], [r * 0.94, long / 2]], 24, 0.07).rotateX(TAU / 4), at, tone(q), plain);
+}
+/** An arch over the race: posts of hewn blocks and a beam across them, with the sun on both faces of it. With one side `down`, the beam
+    has slid off there and taken the top of the post with it. */
+export function arch(b: GeoBatch, at: THREE.Matrix4, half: number, deep: number, under: number, beam: number, q: Random, down = 0) {
   const x = half + 3,
     put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: number = tone(q), o: object = plain) => b.add(g, at.clone().multiply(m), c, o),
     D = deep + 1.4;
@@ -165,18 +175,22 @@ export function arch(b: GeoBatch, at: THREE.Matrix4, half: number, deep: number,
     for (let i = 0; i < 5; i++) {
       const h = (under - 4) / 5,
         w = 6.2 - i * 0.16;
+      if (k === down && i > 3) continue;
       // one long block, then two short ones
       for (const j of i % 2 ? [-1, 1] : [0]) put(hewn(j ? w / 2 - 0.05 : w, h - 0.07, D - i * 0.12, 0.2, i * 5 + k + j), M(k * x + (j * w) / 4 + (q() - 0.5) * 0.1, 2 + (i + 0.5) * h, 0, 0, (q() - 0.5) * 0.03));
       for (const z of [-1, 1]) if (i % 2 === 0) sign(b, at.clone().multiply(M(k * x, 2 + (i + 0.5) * h, z * (D / 2 - i * 0.06 + 0.03), 0, z > 0 ? 0 : Math.PI)), 2.7, i + k + 3 + z);
     }
+    if (k === down) continue;
     put(hewn(6.6, 1, D + 0.6, 0.12, k), M(k * x, under - 1.5, 0), 0xffffff, GOLD);
     put(hewn(6.9, 1.1, D + 1.2, 0.2, k + 8), M(k * (x + 0.1), under - 0.5, 0));
   }
   const L = x * 2 + 8,
-    n = Math.max(3, Math.round(L / 10));
-  for (let i = 0; i < n; i++) put(hewn(L / n - 0.1, beam + q() * 0.2, D, 0.24, i), M(-L / 2 + (L * (i + 0.5)) / n, under + beam / 2, 0));
+    n = Math.max(3, Math.round(L / 10)),
+    off = (u: number) => !!down && u * down > x * 0.12;
+  for (let i = 0; i < n; i++) if (!off(-L / 2 + (L * (i + 0.5)) / n)) put(hewn(L / n - 0.1, beam + q() * 0.2, D, 0.24, i), M(-L / 2 + (L * (i + 0.5)) / n, under + beam / 2, 0));
   const m = Math.max(3, Math.round(L / 7));
-  for (let i = 0; i < m; i++) if (i % 5 !== 3 || q() < 0.5) put(hewn(L / m - 0.09, 1.7, D + 1.8, 0.24, i + 30), M(-L / 2 + (L * (i + 0.5)) / m, under + beam + 0.9, 0, 0, 0, (q() - 0.5) * 0.012));
+  for (let i = 0; i < m; i++) if ((i % 5 !== 3 || q() < 0.5) && !off(-L / 2 + (L * (i + 0.7)) / m)) put(hewn(L / m - 0.09, 1.7, D + 1.8, 0.24, i + 30), M(-L / 2 + (L * (i + 0.5)) / m, under + beam + 0.9, 0, 0, 0, (q() - 0.5) * 0.012));
+  if (down) return;
   for (const z of [-1, 1]) {
     const f = at.clone().multiply(M(0, under + beam / 2 + 0.1, z * (D / 2 + 0.1), 0, z > 0 ? 0 : Math.PI));
     sun(b, f, beam * 0.52, Math.min(half * 0.62, 15));
@@ -281,8 +295,8 @@ export function hoop(b: GeoBatch, at: THREE.Matrix4, r: number, w: number) {
   }
   for (const z of [-1, 1]) b.add(new THREE.TorusGeometry(r - w * 0.46, w * 0.09, 8, 56), at.clone().multiply(M(0, 0, z * w * 0.42)), 0xffffff, GOLD);
 }
-/** A tower beside the gate: courses that lean in a little, a band of gold and a cornice that stands out. */
-export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, low: number, q: Random) {
+/** A tower beside the gate: courses that lean in a little, a band of gold and a cornice that stands out, unless that has come down. */
+export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, low: number, q: Random, bare = false) {
   const rows = Math.round((tall - low) / 4.6),
     h = (tall - low) / rows,
     wide = (y: number) => w * (1 - 0.13 * ((y - low) / (tall - low)));
@@ -292,36 +306,40 @@ export function tower(b: GeoBatch, at: THREE.Matrix4, w: number, tall: number, l
     for (const i of [-1, 1]) b.add(j % 2 ? hewn(a / 2 - 0.05, h - 0.07, a, 0.22, j + i) : hewn(a, h - 0.07, a / 2 - 0.05, 0.22, j + i), at.clone().multiply(j % 2 ? M((i * a) / 4, y, 0) : M(0, y, (i * a) / 4)), tone(q), plain);
   }
   const t = wide(tall) / 2;
-  b.add(post([[t + 0.2, tall - 0.2], [t + 0.35, tall], [t + 0.35, tall + 0.8], [t + 0.1, tall + 1]], 0.2), at, 0xffffff, GOLD);
-  b.add(post([[t, tall + 1], [t + 0.25, tall + 1.8], [t + 1.2, tall + 3], [t + 1.3, tall + 3.8], [t + 0.8, tall + 3.9]], 0.3), at, STONES[2], plain);
+  if (!bare) b.add(post([[t + 0.2, tall - 0.2], [t + 0.35, tall], [t + 0.35, tall + 0.8], [t + 0.1, tall + 1]], 0.2), at, 0xffffff, GOLD);
+  if (!bare) b.add(post([[t, tall + 1], [t + 0.25, tall + 1.8], [t + 1.2, tall + 3], [t + 1.3, tall + 3.8], [t + 0.8, tall + 3.9]], 0.3), at, STONES[2], plain);
   for (let f = 0; f < 4; f++) {
     const turn = at.clone().multiply(M(0, 0, 0, 0, (f * TAU) / 4));
     for (let y = tall - 5, i = f; y > 6; y -= 6.2, i += 2) sign(b, turn.clone().multiply(M(0, y, wide(y) / 2 + 0.05, -0.06)), w * 0.36, i);
   }
 }
 
-/** The ring of the great gate, `r` to the middle of its stones and `up` off the ground, and its towers. */
-export function gateway(b: GeoBatch, at: THREE.Matrix4, r: number, up: number, low: number, q: Random) {
+/** The ring of the great gate, `r` to the middle of its stones and `up` off the ground, and its towers. A
+    `ruin` has lost the top of its ring on one side and of a tower. */
+export function gateway(b: GeoBatch, at: THREE.Matrix4, r: number, up: number, low: number, q: Random, ruin = false) {
   const n = 22,
     mid = at.clone().multiply(M(0, up, 0));
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU,
       big = i % 2 ? 1 : 1.18;
+    if (ruin && i > 2 && i < 6) continue;
     b.add(bent(hewn(6.4 * big, (TAU * r) / n - 0.14, 6.8 * big, 0.34, i, 0.4), r, a), mid, i % 2 ? STONES[1] : STONES[2], plain);
     if (!(i % 2)) for (const z of [-1, 1]) sign(b, mid.clone().multiply(M(Math.cos(a) * (r + 0.6), Math.sin(a) * (r + 0.6), z * 4.04, 0, z > 0 ? 0 : Math.PI, z > 0 ? a - TAU / 4 : TAU / 4 - a)), 3.1, i / 2);
     // the sun's rays, as far down as they are clear of the towers
     if (Math.sin(a) > 0.3) b.add(new THREE.ConeGeometry(i % 2 ? 0.8 : 1.3, i % 2 ? 4 : 7.5, 4).translate(0, i % 2 ? 1.6 : 3, 0), mid.clone().multiply(M(Math.cos(a) * (r + 3.4), Math.sin(a) * (r + 3.4), 0, 0, 0, a - TAU / 4)), 0xffffff, GOLD);
   }
   for (const z of [-3.6, 3.6]) {
-    b.add(new THREE.TorusGeometry(r - 2.9, 0.62, 10, 88), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
-    b.add(new THREE.TorusGeometry(r + 2.7, 0.34, 8, 88), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
+    const ring = (R: number, w: number, n: number) => (ruin ? new THREE.TorusGeometry(R, w, n, 66, TAU * 0.77).rotateZ(TAU * 0.29) : new THREE.TorusGeometry(R, w, n, 88));
+    b.add(ring(r - 2.9, 0.62, 10), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
+    b.add(ring(r + 2.7, 0.34, 8), mid.clone().multiply(M(0, 0, z)), 0xffffff, GOLD);
   }
-  for (const z of [-1, 1]) sun(b, mid.clone().multiply(M(0, r + 1.4, z * 4.5, 0, z > 0 ? 0 : Math.PI)), 3, 17);
+  if (!ruin) for (const z of [-1, 1]) sun(b, mid.clone().multiply(M(0, r + 1.4, z * 4.5, 0, z > 0 ? 0 : Math.PI)), 3, 17);
   for (const k of [-1, 1])
     for (let i = 0; i < 3; i++) {
       const T = at.clone().multiply(M(k * (33 + i * 9.6), 0, i * -2)),
-        tall = 53 - i * 13;
-      tower(b, T, 9.4, tall, low, q);
-      if (i === 1) hawk(b, T.clone().multiply(M(0, tall + 6.6, 0, 0, k * -0.25, 0, 1.25)), STONES[2]);
+        short = ruin && k > 0 && !i,
+        tall = 53 - i * 13 - (short ? 17 : 0);
+      tower(b, T, 9.4, tall, low, q, short);
+      if (i === 1 && !(ruin && k > 0)) hawk(b, T.clone().multiply(M(0, tall + 6.6, 0, 0, k * -0.25, 0, 1.25)), STONES[2]);
     }
 }

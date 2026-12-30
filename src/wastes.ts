@@ -9,7 +9,7 @@ import { TAU, clamp, fbm, hash2, lerp, seeded, smooth } from './config';
 import { dressGeometry } from './bake';
 import { ALONG, fabric } from './fabric';
 import { lamp, obelisk, post, stand } from './masonry';
-import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
+import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, SKYLIGHT, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
 import { grain } from './grain';
@@ -17,7 +17,8 @@ import { GOLD, STONES, bilges, drift, dyed, heap, hewn, keel, laid, lee, limb, p
 import { giant, ribs, skull, vertebra } from './statues';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
-import type { Gorge } from './gorge';
+import { LEFT } from './remnants';
+import type { Gorge, When } from './gorge';
 import type { Making } from './making';
 import type { Pyramid as Tomb } from './ruins';
 import type { Strata } from './strata';
@@ -69,7 +70,10 @@ export class Wastes {
   private readonly far: { x: number; y: number; z: number; size: number }[] = [];
   private readonly rng = seeded(2024);
   /** Where a banner hangs, and how big it is. */
-  private readonly flags: { m: THREE.Matrix4; c: number }[] = [];
+  private readonly flags: { m: THREE.Matrix4; c: number; gone?: boolean }[] = [];
+  /** All of them, those first that are left once the course is buried, and how many that is. */
+  private hung!: THREE.InstancedMesh;
+  private left = 0;
   private readonly fires: THREE.Matrix4[] = [];
   /** Things set down by the stretch, and the two shapes each has. */
   private readonly sets: { o: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = [];
@@ -83,9 +87,9 @@ export class Wastes {
     private readonly st: Strata,
   ) {}
   /** Where the largest things stand, chosen before anything else is set down, so that nothing grows through them. */
-  private readonly sites: { x: number; z: number; r: number }[] = [];
-  private sited(x: number, z: number, pad = 0) {
-    return this.sites.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2);
+  private readonly sites: { x: number; z: number; r: number; when: When }[] = [];
+  private sited(x: number, z: number, pad = 0, now: When = 'race') {
+    return this.sites.some(q => (q.when === 'both' || q.when === now) && (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2);
   }
   /** Builds all of it, with places to stop on the way. */
   *raise(): Making<void> {
@@ -121,7 +125,7 @@ export class Wastes {
     return STONES[(this.rng() * 4) | 0];
   }
   private flag(s: number, a: number, b: number, size: number, c: number) {
-    this.flags.push({ m: this.st.frame(s).multiply(M(a, b, 0, 0, a > 0 ? -0.5 : 0.5, 0, size)), c });
+    this.flags.push({ m: this.st.frame(s).multiply(M(a, b, 0, 0, a > 0 ? -0.5 : 0.5, 0, size)), c, gone: s > SEAM });
   }
 
   /** Steps full of people, once, either side of the grid and of the gate. */
@@ -250,6 +254,7 @@ export class Wastes {
           g.place(s, a, 0, p);
           vertebra(b, laid(p.x, p.z, q() * TAU, 3, 3, ground).multiply(M(0, size * 0.7, 0, 0, 0, 0.9 + q() * 0.7)), 5 * size, 1.9 * size, 3.4 * size, q);
         };
+      if (r.s > SEAM) for (let i = 0; i < r.n; i++) for (const k of [-1, 1]) g.rock({ ...((o = g.place(r.s + i * RIB_GAP, k * r.half, 0, V())) => ({ x: o.x, z: o.z, top: o.y + r.tall * 0.55 }))(), r: 1.5 }, 'free');
       for (let i = 0; i < r.n; i++) ribs(b, this.st.frame(r.s + i * RIB_GAP), r.half, r.tall * big(i), i === 2 ? 0.52 : 0, q);
       const each = 1 / 3;
       for (let u = -2 / 3; u < r.n - 0.3; u += each) {
@@ -262,15 +267,15 @@ export class Wastes {
       }
       // the neck and the tail broke off and lie in the sand on either side, so that the way in and the way out are open
       for (let i = 0; i < 6; i++) fallen(r.s - 6 - i * 5.4, r.half + 4 + i * 1.5 + q() * 2, 0.95 - i * 0.05);
-      for (let i = 0; i < 9; i++) fallen(r.s + (r.n - 1) * RIB_GAP + 5 + i * 4.6, -r.half - 3 - i * 1.9 - q() * 2, 0.9 - i * 0.075);
-      this.st.wear(b.build(), 'bone', 0.25, r.s - 46, r.s + r.n * RIB_GAP);
+      for (let i = 0; i < 8; i++) fallen(r.s + (r.n - 1) * RIB_GAP + 4 + i * 3.6, -r.half - 3 - i * 2.4 - q() * 2, 0.9 - i * 0.08);
+      this.st.wear(b.build(), 'bone', 0.25, r.s - 46, r.s + r.n * RIB_GAP, false, 'both');
       const h = quarry(r.s + 2),
         c = g.place(r.s - 46, r.half + 13, 0, V()),
         yaw = g.at(r.s - 46).yaw + 0.5;
       // sunk to its teeth, on one cheek
       skull(h, laid(c.x, c.z, yaw, 8, 14, ground, 1.3).multiply(M(0, -0.7, 0, -0.04, 0, 0.12)), r.s);
-      this.st.wear(h.build(), 'bone', 0.2, r.s - 46);
-      this.st.sand(heap(M(c.x, 0, c.z, 0, yaw), 12, 19, 1.3, ground, 20), r.s - 46);
+      this.st.wear(h.build(), 'bone', 0.2, r.s - 46, r.s - 46, false, 'both');
+      this.st.sand(heap(M(c.x, 0, c.z, 0, yaw), 12, 19, 1.3, ground, 20), r.s - 46, r.s - 46, 'both');
     }
   }
   /** Sky ships that raced here before and are still here, broken in two, with what is left of their sails. Each half is laid along the ground
@@ -304,17 +309,19 @@ export class Wastes {
       yield;
       const b = quarry(seed + 5);
       for (const [geo, sails, m, ends] of halves) {
-        const o = this.st.wear(geo, 'wood', 0.32, s);
+        const o = this.st.wear(geo, 'wood', 0.32, s, s, false, 'both');
         o.applyMatrix4(m);
         yield;
         for (const c of sails) {
           const o = new THREE.Mesh(c, sailcloth());
           o.applyMatrix4(m);
           o.castShadow = o.receiveShadow = true;
-          this.st.add(o, s);
+          this.st.add(o, s, s, undefined, 'both');
         }
         const flat = M(m.elements[12] + m.elements[8] * 16 * (ends[0] + ends[1]), 0, m.elements[14] + m.elements[10] * 16 * (ends[0] + ends[1]), 0, Math.atan2(m.elements[8], m.elements[10]));
-        this.st.sand(heap(flat, 17, 25, 2.2, ground), s);
+        // in the race gorge.ts stands a post there
+        g.rock({ x: flat.elements[12], z: flat.elements[14], r: 11, top: ground(flat.elements[12], flat.elements[14]) + 14 }, 'free');
+        this.st.sand(heap(flat, 17, 25, 2.2, ground), s, s, 'both');
         yield;
       }
       // timbers and spars that were thrown clear
@@ -326,7 +333,7 @@ export class Wastes {
           l = 2.5 + q() * 6;
         b.add(box(0.95, 0.3, l), M(x, ground(x, z) + 0.12 + q() * 0.25, z, (q() - 0.5) * 0.35, q() * TAU, (q() - 0.5) * 0.7), [0x7a4d2a, 0x8a5a33, 0x694023][i % 3], { jitter: 0.1 });
       }
-      this.st.wear(b.build(), 'wood', 0.2, s);
+      this.st.wear(b.build(), 'wood', 0.2, s, s, false, 'both');
       yield;
     }
   }
@@ -368,7 +375,7 @@ export class Wastes {
         q.computeVertexNormals();
         const m = new THREE.Mesh(this.st.plain(q), this.st.rock);
         m.receiveShadow = true;
-        this.st.add(m, s - 250, s + 100);
+        this.st.add(m, s - 250, s + 100, undefined, 'both');
       },
       p = V();
     let many = 0;
@@ -401,15 +408,16 @@ export class Wastes {
       p = V();
     for (const [s, a] of WRECKS) {
       g.place(s, a, 0, p);
-      this.sites.push({ x: p.x, z: p.z, r: 40 });
+      this.sites.push({ x: p.x, z: p.z, r: 40, when: 'both' });
     }
     // what else was built, or lies there: a circle or a few of them for each
-    const keep = (s: number, a: number, r: number) => {
+    const keep = (s: number, a: number, r: number, when: When = s > SEAM ? 'race' : 'both') => {
       g.place(s, a, 0, p);
-      this.sites.push({ x: p.x, z: p.z, r });
+      this.sites.push({ x: p.x, z: p.z, r, when });
     };
     for (const [s, a, size] of GIANTS) keep(s, a, 17 * size);
-    for (const r of RIBS) keep(r.s - 46, r.half + 13, 17);
+    for (const r of RIBS) keep(r.s - 46, r.half + 13, 17, 'both');
+    for (const [s, a, r] of LEFT) keep(s, a, r, 'free');
     for (const [from, to] of STANDS) for (let s = from; s < to; s += 32) for (const k of [-1, 1]) for (const d of [8, 26, 40]) keep(s, k * (g.at(s).w + d), 19);
     for (let s = -180; s < 0; s += 60) for (const k of [-1, 1]) keep(s, k * Math.min(g.at(s).w * 0.72, 62), 5);
     for (const [s, k] of this.posts()) keep(s, k * (g.at(s).w + 9), 7);
@@ -446,7 +454,7 @@ export class Wastes {
       if (!best) continue;
       const c = g.at(best.s);
       this.tombs.push({ x: best.x, z: best.z, s: best.s, turn: Math.atan2(c.x - best.x, c.z - best.z), half, steep: 1.2, coat, fallen, seed: Math.round(s) });
-      this.sites.push({ x: best.x, z: best.z, r: half * 1.42 });
+      this.sites.push({ x: best.x, z: best.z, r: half * 1.42, when: 'both' });
     }
   }
   private *pyramids(): Making<void> {
@@ -472,7 +480,7 @@ export class Wastes {
       dressGeometry(geo, { edge: 0.55, gold: geo.userData.gold as number[] });
       const m = new THREE.Mesh(geo, fabric('stone'));
       m.receiveShadow = true;
-      this.st.add(m, o.s - 200, o.s + 100);
+      this.st.add(m, o.s - 200, o.s + 100, undefined, 'both');
       yield;
       // sand up against every side of it, where that side meets the ground
       const loop: THREE.Vector3[] = [];
@@ -486,7 +494,7 @@ export class Wastes {
           }
           loop.push(side === 0 ? made.out(u * w, 0, w) : side === 1 ? made.out(w, 0, -u * w) : side === 2 ? made.out(-u * w, 0, -w) : made.out(-w, 0, u * w));
         }
-      this.st.sand(drift(loop, ground, (p, out, i) => (i > 3 && i < 9 ? 0 : 3 + 7 * fbm(p.x * 0.03, p.z * 0.03) * (0.4 + lee(out.x, out.z))), 26), o.s - 200, o.s + 100);
+      this.st.sand(drift(loop, ground, (p, out, i) => (i > 3 && i < 9 ? 0 : 3 + 7 * fbm(p.x * 0.03, p.z * 0.03) * (0.4 + lee(out.x, out.z))), 26), o.s - 200, o.s + 100, 'both');
       yield;
     }
   }
@@ -569,6 +577,50 @@ export class Wastes {
         if (d.from < 2) this.sets.push({ o, near: near[d.k], far: far[d.k] }); // nobody gets near the ones out over the dunes
       }
     }
+    // the open sand that lies over the course once the desert is free, which can be flown over from side to side
+    const lone = [
+      { k: 'stone' as const, mat: rock, n: 44, small: 0.5, large: 4, reach: 460 },
+      { k: 'crag' as const, mat: rock, n: 9, small: 0.8, large: 3, cast: true, reach: 800, hard: true },
+      { k: 'tall' as const, mat: stiff, n: 7, small: 0.8, large: 1.5, cast: true, reach: 640 },
+      { k: 'lone' as const, mat: stiff, n: 5, small: 0.6, large: 1.2, cast: true, reach: 640 },
+      { k: 'clump' as const, mat: stiff, n: 12, small: 0.7, large: 1.7, reach: 340 },
+      { k: 'brush' as const, mat: soft, n: 70, small: 0.7, large: 1.9, reach: 300 },
+    ];
+    for (const from of rows(SEAM + 20, g.long + 500, 260)) {
+      yield;
+      for (const d of lone) {
+        const o = new THREE.InstancedMesh(far[d.k], d.mat, d.n);
+        let k = 0;
+        for (let i = 0; i < d.n; i++) {
+          const s = from + rng() * 260,
+            [u, v, side] = [rng(), rng(), rng() < 0.5 ? -1 : 1],
+            size = d.small + (d.large - d.small) * (d.k === 'stone' ? v ** 4 : v ** 1.6);
+          if (s < g.long - 120) g.place(s, side * 430 * u ** 1.3, 0, p);
+          else {
+            // all round the den
+            const t = rng() * TAU,
+              e = SKYLIGHT.r + 60 + 360 * u;
+            p.set(g.den.x + Math.cos(t) * e, 0, g.den.z + Math.sin(t) * e);
+          }
+          if (g.littered(p.x, p.z, d.k === 'crag' ? size * 4 : 1) || this.sited(p.x, p.z, 'hard' in d ? 4 + size * 3 : 0, 'free')) continue;
+          p.y = g.wild(p.x, p.z) - 0.3;
+          if ('hard' in d) {
+            g.rock({ x: p.x, z: p.z, r: size * 3.7, top: p.y + size * 5.6 }, 'free');
+            p.y -= size * 0.6;
+          }
+          turn.setFromAxisAngle(V(0, 1), rng() * TAU);
+          m.compose(p, turn, V(size, size * (0.8 + rng() * 0.4), size));
+          o.setMatrixAt(k++, m);
+        }
+        if (!k) continue;
+        o.count = k;
+        o.computeBoundingSphere();
+        o.receiveShadow = true;
+        o.castShadow = !!d.cast;
+        this.st.add(o, Math.min(from, g.long), Math.min(from + 260, g.long), d.reach, 'free');
+        this.sets.push({ o, near: near[d.k], far: far[d.k] });
+      }
+    }
   }
   /** Date palms and green grass, where there is still some water down below. */
   private palms() {
@@ -636,7 +688,7 @@ export class Wastes {
           for (const h of [2.6, 0.1]) rope(b, p(i / n, h), p((i + 1) / n, h), 0, h > 1 ? 0.13 : 0.1);
           if (i % 2) rope(b, p(t, 2.6), p(t + 0.004, 0.1), 0, 0.07);
         }
-        if (i % 3 === 1) this.flags.push({ m: at.clone().multiply(M(-W + W * 2 * t, y(t) - 1.4, 2.2, 0, 0, 0, 0.5)), c: i % 4 });
+        if (i % 3 === 1) this.flags.push({ m: at.clone().multiply(M(-W + W * 2 * t, y(t) - 1.4, 2.2, 0, 0, 0, 0.5)), c: i % 4, gone: true });
       }
       this.st.wear(b.build(), 'wood', 0.1, s);
     }
@@ -757,13 +809,15 @@ export class Wastes {
           diffuseColor.rgb *= gl_FrontFacing ? 1. : .8;`,
         );
     };
-    const o = new THREE.InstancedMesh(g, mat, this.flags.length);
+    this.flags.sort((p, q) => +!!p.gone - +!!q.gone);
+    this.left = this.flags.filter(q => !q.gone).length;
+    const o = (this.hung = new THREE.InstancedMesh(g, mat, this.flags.length));
     this.flags.forEach(({ m, c }, i) => {
       o.setMatrixAt(i, m);
       o.setColorAt(i, hues[c]);
     });
     o.frustumCulled = false;
-    this.st.add(o, 0, 1e5);
+    this.st.add(o, -1e5, 1e5);
   }
   private flames() {
     const g = new THREE.ConeGeometry(1.7, 5.4, 9, 5, true).translate(0, 0.6, 0),
@@ -782,7 +836,7 @@ export class Wastes {
       );
     this.fires.forEach((m, i) => o.setMatrixAt(i, m));
     o.frustumCulled = false;
-    this.st.add(o, 0, 1e5);
+    this.st.add(o, 0, GATE, undefined, 'race');
   }
   /** A tornado: a funnel inside another, that sways and widens as it goes up into the cloud, and the sand thrown up round its foot. */
   private whirl() {
@@ -861,6 +915,7 @@ export class Wastes {
     for (const d of this.devils) d.rest = 0;
   }
   update(dt: number, eye: THREE.Vector3) {
+    this.hung.count = this.g.buried ? this.left : this.flags.length;
     for (const { o, near, far } of this.sets) if (o.visible) o.geometry = o.boundingSphere!.center.distanceTo(eye) - o.boundingSphere!.radius * 0.5 < 55 ? near : far;
     const t = TIME.value,
       seen: { x: number; y: number; z: number; size: number; d: number }[] = [],

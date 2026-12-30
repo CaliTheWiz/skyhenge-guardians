@@ -9,9 +9,14 @@
 - **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made
   in the passage behind the portal (see [Adding a world](worlds.md)). Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
   in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you come back out of the portal and are told.
-- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard and runes
-  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, which wins but sets no time.
-  It keeps no place, and leaves a run waiting in Skyhenge as it is.
+- **It is a level like the others**: it has a score and runes
+  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, and wins the same.
+- **Only the race is timed**, and a save keeps its fastest win (`raced` in `src/progress.ts`). The line at the top says so when it is beaten. The chase and the fight have no clock.
+  A see-through ship that flies a past run again used to be part of Skyhenge (`src/ghost.ts`, in the history up to the commit that took it out). There it only told people to
+  hurry, so if it comes back, it is for this race.
+- **It keeps its place by itself, as Skyhenge does** (`reached` in `src/sand.ts`, [Saves](runs.md#saves)): at the crystals once the race is won, with the broken ones gone; at the start of the
+  chase once the last of them is; and in the den once the fight has begun, with every part of the scorpion that was freed still free. There is none before the race is won, which takes a few
+  minutes to win again. Coming back, the racer who overslept waits past the gate, and the others are gone.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
   and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
@@ -72,8 +77,9 @@
   sleeps in at his camp; wake him by coming close or shooting (`hear` is for shots that aren't bolts), and he is late for every race after that, a fifth racer who catches up and
   throws it away again. He doesn't hang about the ship: he goes straight to the line (`dash` in `src/raiders.ts`) and waits there. His way leads through the hull of the first
   racer, which lies half in a dune, and he comes out of it with a gold trail, slowly enough on the way in to be watched. That shows what the hull does without a word, and the ship still has to
-  fly through it for a gold trail of its own (`gild`). All of it lasts
-  until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
+  fly through it for a gold trail of its own (`gild`). The trail lasts
+  until the desert is left, since nobody should have to fly back there for each race. That he is up is kept in the save from the moment he wakes (`spare` in `src/progress.ts`): on the next visit
+  he is on the line already. Neither makes the race easier.
 - **He is always last and always gets there.** Toward the end he drops behind whoever is slowest and stops short of the gate until everybody else is through (`SHY`), and being shot down
   never puts him out of it. So waking him can't cost anybody the race, and there is always somebody left to wait at the gate.
 - **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
@@ -118,7 +124,7 @@
   under the roof, further in: over the reach of the claws, so that a hurt ship that is up there need not come down among them to mend. All come back,
   each in its own time, so there is always a reason to cross the hall.
 - Knocked out here, a ship is back in the den after a moment and everything already done to the
-  scorpion stays done; among the crystals and in the chase it is back where it was; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
+  scorpion stays done; among the crystals and in the chase it is back where it was; Restart goes to the start of the chase, not to the race, and gives up none of the place that is kept. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
 - **A column beside a wall stands in the wall.** With a gap behind it a ship was caught in the corner. `hold` in `src/gorge.ts` also lets a ship past such a column on its open side only.
 - **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
   counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it. They stand about

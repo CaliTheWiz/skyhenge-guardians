@@ -43,11 +43,22 @@ const SIGHTS = {
   front: [1860, 40, 18, 60, 14, [150]],
   temple: [1880, -30, 20, 60, 14, [120]],
   stone: [680, 60, 13, 26, 8, [200]],
+  left1: [860, 0, 12, 62, 14, [180, 20]],
+  left2: [2960, 0, 10, 66, 14, [200]],
+  left3: [1850, -30, 8, 60, 12, [150]],
+  left4: [2140, 18, 6, 74, 16, [180]],
+  left5: [1720, 74, 18, 66, 18, [230]],
+  left6: [3010, 88, 12, 62, 16, [240]],
+  left7: [8700, 0, 18, 110, 22, [180, 0]],
+  left8: [1460, 40, 8, 44, 8, [200]],
+  left9: [8760, -78, 6, 60, 22, [120]],
   gate: [8700, 0, 30, 120, 10, [180, 0]],
   cavern: [4360, 0, 16, 60, 2, [180]],
   hall: [4850, 0, 20, 90, 2, [180]],
 };
-const pose = ([s, a, up, far, lens, , way]) => {
+/** What is only there while the course is, before the storm has buried it. */
+const RACE = /^(finish|giant[234]|marker|stone|mesa|bridge|column|arch|low|wall|front|temple|gate|cavern|hall)/;
+const pose = ([s, a, up, far, lens, , way, race]) => {
   const S = game.sand,
     g = S.gorge,
     k = game.skiff,
@@ -57,14 +68,15 @@ const pose = ([s, a, up, far, lens, , way]) => {
   // a pyramid stands where the ground there is flattest
   const tomb = Math.abs(a) >= 300 && S.wastes.tombs?.reduce((p, q) => (Math.abs(q.s - s) < Math.abs(p.s - s) ? q : p));
   if (tomb) s = tomb.s;
+  if (g.buried === race) S.strata.bury?.(!race);
   g.jump(s);
   S.was = s;
   const yaw = g.at(s).yaw,
     t = (way * Math.PI) / 180 + yaw;
   g.place(s, a, 0, V);
   if (tomb) V.set(tomb.x, 0, tomb.z);
-  const roofed = s > 3985 && s < 5955,
-    high = (x, z) => g.ground?.(x, z, s) ?? g.height(x, z),
+  const roofed = race && s > 3985 && s < 5955,
+    high = (x, z) => (g.buried ? g.height(x, z) : g.ground?.(x, z, s)) ?? g.height(x, z),
     y = roofed ? V.y : high(V.x, V.z);
   const look = [V.x, y + up, V.z],
     // 0 looks on along the course, and it goes round to the left of whoever does
@@ -149,7 +161,7 @@ const shot = async (n, f, v) => {
     console.log(`  ${n}: ${e.message.split('\n')[0]}`);
   }
 };
-for (const [n, v] of Object.entries(SIGHTS)) if (on(n)) for (const [i, way] of v[5].entries()) await shot(`${n}-${'abcd'[i]}`, pose, [...v, way]);
+for (const [n, v] of Object.entries(SIGHTS)) if (on(n)) for (const [i, way] of v[5].entries()) await shot(`${n}-${'abcd'[i]}`, pose, [...v, way, RACE.test(n)]);
 if (on('den')) {
   await page.evaluate(() => { game.goSand(true, true); for (let i = 0; i < 200; i++) game.tick(1 / 60); });
   for (let i = 0; i < 4; i++) await shot(`den-${'abcd'[i]}`, den, i);

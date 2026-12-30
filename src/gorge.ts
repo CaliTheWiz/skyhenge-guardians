@@ -7,6 +7,7 @@
    and wastes.ts. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, hash2, lerp, noise2, seeded, smooth, wrapAngle } from './config';
+import { HOLLOWS, dip, settle } from './hollows';
 import { crag } from './pools';
 import { TIME } from './textures';
 import type { PlayerSkiff } from './entities';
@@ -95,6 +96,11 @@ export const HULL = 1.7,
   LAST = 9490,
   /** How high the desert lies, away from the line. */
   LAND = 58;
+/** Once the scorpion is free the storm has buried the course (`buried`): from here on there is only open sand, right up to the den. Up to here it all stays as it
+    is, since the race begins again from there. It has to be where one of strata.ts's pieces of ground ends. */
+export const SEAM = 532,
+  /** The hole in the den's roof then, which is the way in: how wide it is, how high its lip lies over the rock under it, and how far out the hill it is in goes. */
+  SKYLIGHT = { r: 50, lip: 9, crest: 84, foot: 330 } as const;
 /** The hollow between where you arrive and the line, where the oasis is once the desert is free: where the ruin stands in it, how high its floor lies,
     which is level, how much wider the valley is there, and from where to where it goes. */
 export const LAKE = { s: -365, floor: 52, wide: 62, s0: -640, s1: -130 } as const;
@@ -355,6 +361,10 @@ export class Den {
       f = clamp(in_ / (DRIFT - 16 + 11 * noise2(x * 0.045 + 2, z * 0.045)), 0, 1);
     return top * (1 - f) ** 1.35 * (1 + 0.16 * (noise2(x * 0.09, z * 0.09 + 7) - 0.5) * smooth(0, 0.25, f));
   }
+  /** How high the roof is over the floor, so far from the middle. */
+  dome(far: number) {
+    return this.wall + (this.h - this.wall) * Math.sqrt(1 - Math.min(1, far / this.r) ** 2);
+  }
   top(x: number, z: number) {
     const d = Math.min(1, this.far(x, z) / this.r);
     return this.y + this.wall + (this.h - this.wall) * Math.sqrt(1 - d * d) + 5 * (noise2(x * 0.05 + 3, z * 0.05) - 0.5) * smooth(1, 0.9, d);
@@ -460,27 +470,24 @@ interface Mark {
 }
 /** How much of its speed a gust's storm takes from whoever is in it. */
 export const THICK = 0.36;
-/** The squares of the sheet of desert under everything. */
-export const GRID = 28;
+/** The squares of the sheet of desert under everything, and of the free sand over the course. */
+export const GRID = 28,
+  FINE = GRID / 2,
+  /** How many of the finer ones there are to a side of one piece (strata.ts). */
+  TILE = 28;
+const EDGE = 460; // how far from the old course a ship can go out there
 const GLIDE = 22; // metres a second, while there is something to look at in front of it
 const STEP_UP = 3.4; // how much higher than a ship the rock at the oasis may be for the ship to be lifted onto it
+/** Whether a thing is there while there is a course, once that lies under the sand, or both. */
+export type When = 'race' | 'free' | 'both';
 /** Something round that stands on the ground and can't be flown through. */
 export interface Block {
   readonly x: number;
   readonly z: number;
   readonly r: number;
   readonly top: number;
-}
-/** Two slabs that lean together over the sand (wells.ts): something to fly between, from either end. `foot` is how far from the middle their
-    inner faces are at the ground, `top` how high those meet, `deep` half of how far it is through, and `thick` how thick they are. */
-export interface Tent {
-  readonly s: number;
-  readonly a: number;
-  readonly at: THREE.Vector3;
-  readonly foot: number;
-  readonly top: number;
-  readonly deep: number;
-  readonly thick: number;
+  /** For what hangs or lies across something: there is a way under it. */
+  readonly foot?: number;
 }
 /** How much of the way from the crest of a bank to the lie of the land it is there, 0 to 1, `d` metres past it. `slant` is how far the bank
     reaches out for each metre it goes up. */
@@ -528,6 +535,8 @@ export class Gorge {
   glide = 0;
   /** The storm stands across the way, and nobody gets past it. */
   barred = false;
+  /** The course lies under the sand, and all that is left past `SEAM` is open desert. Set it before anything asks where the ground is. */
+  buried = false;
   /** Nothing comes loose any more. */
   calm = false;
   /** How much the floor has tipped the view, still to be handed on. */
@@ -597,6 +606,7 @@ export class Gorge {
     [LAKE.s + 105, 10, 84],
     [LAKE.s + 8, -145, 84],
     [LAKE.s - 90, 0, 104],
+    ...HOLLOWS.map(h => [h.s, h.a, h.r + 14] as const),
   ];
   /** Whether a spot is in one of them. */
   taken(x: number, z: number, pad = 0) {
@@ -606,27 +616,41 @@ export class Gorge {
       return (o.x - x) ** 2 + (o.z - z) ** 2 < (r + pad) ** 2;
     });
   }
+  /** Whether a spot on the free sand is spoken for: by water, by the way into the den, or by a rock. */
+  littered(x: number, z: number, pad: number) {
+    return (
+      this.den.far(x, z) < SKYLIGHT.r + 40 + pad ||
+      this.rocks.free.get(this.square(x, z))?.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2) ||
+      this.kept.some(([s, a, r]) => {
+        const o = this.place(s, a, 0, _at);
+        return (o.x - x) ** 2 + (o.z - z) ** 2 < (r + pad) ** 2;
+      })
+    );
+  }
+  private square(x: number, z: number) {
+    return (Math.floor(x / ROOMY) + 500) * 1024 + Math.floor(z / ROOMY);
+  }
   readonly blocks: Block[] = [];
   /** Rock that hangs free, so that there is a way under it. */
-  /** The slabs of a well that is still shut, and a wall with one opening that stands for them when a ship rolls through. */
-  private slabs: Tent | null = null;
-  private slot: Barrier | null = null;
   readonly balls: { x: number; y: number; z: number; r: number }[] = [];
   /** The same for what the desert is strewn with, by the square it stands in: there is far too much of it to go through every time. Shots and
       the lens stop at these as well. */
-  private readonly rocks = new Map<number, Block[]>();
-  rock(q: Block) {
+  private readonly rocks = { race: new Map<number, Block[]>(), free: new Map<number, Block[]>() };
+  /** `when` it is there: while the course is, once that is buried, or always. */
+  rock(q: Block, when: When = 'both') {
     const far = q.r + HULL,
       to = (v: number) => Math.floor(v / ROOMY);
-    for (let i = to(q.x - far); i <= to(q.x + far); i++)
-      for (let j = to(q.z - far); j <= to(q.z + far); j++) {
-        const k = (i + 500) * 1024 + j;
-        this.rocks.get(k)?.push(q) ?? this.rocks.set(k, [q]);
-      }
+    for (const [w, to_] of Object.entries(this.rocks))
+      if (when === 'both' || when === w)
+        for (let i = to(q.x - far); i <= to(q.x + far); i++)
+          for (let j = to(q.z - far); j <= to(q.z + far); j++) {
+            const k = (i + 500) * 1024 + j;
+            to_.get(k)?.push(q) ?? to_.set(k, [q]);
+          }
   }
   /** The rocks that a ship there could be touching. */
   strewn(x: number, z: number): readonly Block[] {
-    return this.rocks.get((Math.floor(x / ROOMY) + 500) * 1024 + Math.floor(z / ROOMY)) ?? NONE;
+    return this.rocks[this.buried ? 'free' : 'race'].get(this.square(x, z)) ?? NONE;
   }
   /** How far past the banks a ship can go, to the right and to the left, along the main line. */
   private readonly out: readonly [Float32Array, Float32Array];
@@ -659,6 +683,8 @@ export class Gorge {
       Object.assign(d.gap, { w: half, h: c.h });
       this.under.push({ x: d.x, y: d.y + d.h, z: d.z, r: d.r + 46, s: this.long, h: 0, run: 0 });
     }
+    for (const r of RIBS) this.pin(r.s + (r.n * RIB_GAP) / 2 - 20, 0, (r.n * RIB_GAP) / 2 + 40);
+    for (const [s, a] of WRECKS) this.pin(s, a, 46);
     for (let s = this.main.s0; s <= this.long; s += 16) {
       const c = this.main.at(s);
       if ((s < ROOF.s0 + 4 || s > ROOF.s1 - 10) && s < MOUTH.s0 + 4) this.rough.push({ x: c.x, y: c.y, z: c.z, r: c.w + c.run, s, h: c.run > c.h ? c.h : 0, run: c.run });
@@ -683,6 +709,7 @@ export class Gorge {
         this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 34, s: -1, h: 0, run: 0 });
       }
     this.out = [this.reach(1), this.reach(-1)];
+    settle((s, a, out) => this.place(s, a, 0, out), (x, z) => this.drift(x, z));
     this.main.barriers.push(
       ...WALLS,
       ...ARCHES.map(([s, half]) => {
@@ -1029,6 +1056,96 @@ export class Gorge {
       sheet = u + v < 1 ? lerp(this.corner(i, j), q, u) + (w - this.corner(i, j)) * v : this.corner(i + 1, j + 1) + (w - this.corner(i + 1, j + 1)) * (1 - u) + (q - this.corner(i + 1, j + 1)) * (1 - v);
     return Math.max(sheet - c.y, e < 170 ? lerp(c.h + 1.5 * smooth(0, 20, e), this.land(x, z) - c.y, crestward(e, c.run / c.h)) : -99);
   }
+  /* ---------- the desert once the course is buried ---------- */
+  /** The line every so often, with what lies under rock marked. */
+  private spine: { readonly x: number; readonly z: number; readonly s: number; readonly deep: boolean }[] | null = null;
+  /** Round places where the free sand lies just as high as the course did, for what stands there in both. */
+  private readonly pins: { readonly x: number; readonly z: number; readonly r: number }[] = [];
+  /** Keeps the ground there as it is in the race. Before anybody asks for `wild`. */
+  pin(s: number, a: number, r: number) {
+    const p = this.place(s, a, 0, _at);
+    this.pins.push({ x: p.x, z: p.z, r });
+  }
+  /** The nearest part of the line, wherever one is: how far along that is and how far off. */
+  near(x: number, z: number) {
+    this.spine ??= Array.from({ length: Math.floor((this.long - this.main.s0) / 16) + 1 }, (_, i) => {
+      const s = this.main.s0 + i * 16,
+        c = this.main.at(s);
+      return { x: c.x, z: c.z, s, deep: (s > ROOF.s0 - 60 && s < ROOF.s1 + 30) || s > MOUTH.s0 - 30 };
+    });
+    let far = 1e12,
+      deep = 1e12,
+      s = 0;
+    for (const q of this.spine) {
+      const d = (q.x - x) ** 2 + (q.z - z) ** 2;
+      if (d < far) [far, s] = [d, q.s];
+      if (q.deep && d < deep) deep = d;
+    }
+    _by.s = s;
+    _by.far = Math.sqrt(far);
+    _by.deep = Math.sqrt(deep);
+    return _by;
+  }
+  /** Height of the course's own ground there, with its banks and the desert past them. */
+  private course(x: number, z: number, s: number) {
+    const at = this.main.along(x, z, s),
+      c = { ...this.main.at(at) };
+    return c.y + this.lie(c, at, this.main.side(x, z, c), x, z);
+  }
+  private valley(x: number, z: number, deep: number) {
+    return dune(x, z) + great(x, z) * smooth(40, WIDE, Math.min(this.room(x, z), deep - 60));
+  }
+  /** Low dunes where the course was, with the great ones to either side as before, and a hill over the den. */
+  private sown(x: number, z: number) {
+    const { s, deep } = this.near(x, z),
+      e = this.den.far(x, z),
+      { r, lip, crest, foot } = SKYLIGHT;
+    let y = this.valley(x, z, deep);
+    if (e < foot) y = lerp(this.den.y + this.den.dome(r) + lip + 5 * smooth(r, crest, e), y, smooth(crest, foot, e));
+    for (const q of this.pins) {
+      const d = Math.hypot(q.x - x, q.z - z);
+      if (d < q.r + 70) y = lerp(this.course(x, z, s), y, smooth(q.r, q.r + 70, d));
+    }
+    if (s < SEAM + 280) {
+      const at = this.main.along(x, z, s);
+      // under the last of the course it goes on a little lower, so that the two never lie in each other
+      y = lerp(this.course(x, z, s) - 1.5 * smooth(SEAM, SEAM - 14, at), y, smooth(SEAM, SEAM + 260, at));
+    }
+    return y;
+  }
+  private readonly drifts = new Map<number, number>();
+  /** Height of the free sand at a corner of its squares, `FINE` metres apart. */
+  heap(i: number, j: number): number {
+    const k = (i + 5000) * 16384 + j;
+    let v = this.drifts.get(k);
+    if (v !== undefined) return v;
+    // where one piece of it ends another may begin with squares twice as wide, and they have to meet
+    if (i % TILE === 0 && j % 2) v = (this.heap(i, j - 1) + this.heap(i, j + 1)) / 2;
+    else if (j % TILE === 0 && i % 2) v = (this.heap(i - 1, j) + this.heap(i + 1, j)) / 2;
+    else v = this.sown(i * FINE, j * FINE);
+    this.drifts.set(k, v);
+    return v;
+  }
+  /** Height of the free sand anywhere past `SEAM`, just as it is drawn. The ship and all that stands out there go by this. */
+  wild(x: number, z: number) {
+    return dip(x, z, this.drift(x, z));
+  }
+  private drift(x: number, z: number) {
+    const i = Math.floor(x / FINE),
+      j = Math.floor(z / FINE),
+      u = x / FINE - i,
+      v = z / FINE - j,
+      q = this.heap(i + 1, j),
+      w = this.heap(i, j + 1);
+    if (u + v < 1) return lerp(this.heap(i, j), q, u) + (w - this.heap(i, j)) * v;
+    const o = this.heap(i + 1, j + 1);
+    return o + (w - o) * (1 - u) + (q - o) * (1 - v);
+  }
+  /** Whether a spot lies in the part of the desert where the course was, once that is buried. */
+  healed(x: number, z: number) {
+    return this.buried && this.near(x, z).s >= SEAM;
+  }
+
   /** Whether that sheet has to be left open there: in the line itself, and where a way under the ground comes out beside it. */
   holed(x: number, z: number) {
     const d = this.room(x, z);
@@ -1118,6 +1235,7 @@ export class Gorge {
     return h;
   }
   height(x: number, z: number) {
+    if (this.buried && (this.inside ? !this.den.has(x, z) : this.den.far(x, z) > SKYLIGHT.r) && this.healed(x, z)) return this.wild(x, z);
     if (this.den.has(x, z)) return this.den.floor(x, z) + this.swell(x, z);
     const L = this.lane,
       s = L.along(x, z, this.u),
@@ -1126,6 +1244,7 @@ export class Gorge {
     return c.y + (L === this.main ? this.rise({ ...c }, s, a, x, z) + this.swell(x, z) : 0);
   }
   roof(x: number, z: number) {
+    if (this.buried && (!this.inside || this.den.far(x, z) < SKYLIGHT.r)) return Infinity;
     if (this.den.has(x, z)) return this.den.top(x, z) - 1;
     const L = this.lane,
       s = L.along(x, z, this.u),
@@ -1137,6 +1256,11 @@ export class Gorge {
   solid(x: number, y: number, z: number) {
     if (this.bulk?.(x, y, z)) return true;
     const den = this.den;
+    if (this.buried && this.healed(x, z)) {
+      const far = den.far(x, z);
+      if (far < SKYLIGHT.r && y > den.floor(x, z)) return false;
+      if (far > den.r || y > den.y + den.dome(far) + 4) return y < this.wild(x, z) || this.strewn(x, z).some(q => y < q.top && y > (q.foot ?? -1e9) && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
+    }
     if (den.has(x, z)) return y < den.floor(x, z) || y > den.top(x, z) || den.posts.some(q => y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
     const h = this.find(x, y, z),
       L = h.lane,
@@ -1145,7 +1269,6 @@ export class Gorge {
     if (b < (L === this.main ? this.rise({ ...c }, s, a, x, z) : 0) || (c.run <= c.h && Math.abs(a) > L.wide(c, b))) return true;
     if ((L !== this.main || roofed(s)) && b > c.h) return true;
     for (const w of L.barriers) if (Math.abs(s - w.s) < w.deep / 2 && (c.run <= c.h || Math.abs(a) < c.w + c.run) && !w.holes.some(q => a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1)) return true;
-    if (this.leans(x, y, z)) return true;
     if (this.balls.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2 < q.r * q.r)) return true;
     if (L === this.main) for (const q of this.strewn(x, z)) if (y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r) return true;
     for (const p of L.pillars) if (b < p.tall && Math.abs(p.s - s) < p.r && (p.s - s) ** 2 + (p.a - a) ** 2 < p.r * p.r) return true;
@@ -1201,8 +1324,8 @@ export class Gorge {
       { go, va, vb } = this.pace,
       fast = Math.max(go, 50),
       u = this.u;
-    if (this.held || go < 14) return null;
-    for (const w of this.slot && L === this.main ? [...L.barriers, this.slot] : L.barriers) {
+    if (this.held || go < 14 || (this.buried && u >= SEAM - 90)) return null;
+    for (const w of L.barriers) {
       const gap = w.s - w.deep / 2 - u;
       if (gap < 3 || gap > fast * REACH || w.arch || w.door) continue;
       const t = (gap / fast) * 0.7,
@@ -1268,6 +1391,14 @@ export class Gorge {
         dz = p.z - d.z,
         far = Math.hypot(dx, dz),
         end = d.r - 5;
+      if (this.buried && p.y > d.y + d.dome(SKYLIGHT.r) - 6) {
+        // the ship is on its way in through the roof, and the lens comes in after it the same way
+        if (far > SKYLIGHT.r - 2 && p.y < this.wild(p.x, p.z) + 2) {
+          p.x = d.x + (dx / far) * (SKYLIGHT.r - 2);
+          p.z = d.z + (dz / far) * (SKYLIGHT.r - 2);
+        }
+        return;
+      }
       if (far > end && d.door(p.x, p.z) * (1 - d.shut) < 0.5) {
         p.x = d.x + (dx / far) * end;
         p.z = d.z + (dz / far) * end;
@@ -1276,7 +1407,6 @@ export class Gorge {
       return;
     }
     if (this.nave > 0) this.dome(p);
-    if (this.within > 0) this.keepIn(p);
     const q = this.gone;
     if (!q) return;
     const L = q.lane,
@@ -1339,7 +1469,10 @@ export class Gorge {
   hold(k: PlayerSkiff, dt: number) {
     const p = k.pos,
       v = k.vel;
-    if (this.den.has(p.x, p.z) && (this.inside || this.last > LAST)) return this.round(k, dt);
+    if (this.buried) {
+      if (this.indoors(p)) return this.round(k, dt);
+      if (this.near(p.x, p.z).s >= SEAM) return this.rove(k, dt);
+    } else if (this.den.has(p.x, p.z) && (this.inside || this.last > LAST)) return this.round(k, dt);
     this.inside = false;
     const was = this.u,
       from = this.lane;
@@ -1376,8 +1509,7 @@ export class Gorge {
       if (pace > most) v.multiplyScalar(Math.max(most / pace, Math.exp(-2.6 * this.glide * dt)));
     }
     // and the stick steers all of them, on top of whatever else it does to each. The Arrow turns with it everywhere
-    const lean = Math.abs(k.steer);
-    if (k.st.trait !== 'stoop' && lean > 0.14 && !this.held) k.bank += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
+    if (!this.held) this.lean(k, dt);
     let go = -v.x * S - v.z * C,
       va = v.x * C - v.z * S,
       vb = v.y;
@@ -1663,57 +1795,14 @@ export class Gorge {
     v.set(-S * go + C * va, vb, -C * go - S * va);
     this.nave -= dt;
     if (main && at < -1000 && !k.phased) this.vault(p, v, dt);
-    let met = false;
-    if (main && !k.phased)
-      for (const q of [...this.strewn(p.x, p.z), ...this.blocks]) {
-        const dx = p.x - q.x,
-          dz = p.z - q.z,
-          d2 = dx * dx + dz * dz,
-          R = q.r + HULL;
-        if (d2 > R * R || p.y > q.top + HULL) continue;
-        const d = Math.sqrt(d2) || 1,
-          into = (v.x * dx + v.z * dz) / d;
-        p.x = q.x + (dx / d) * R;
-        p.z = q.z + (dz / d) * R;
-        if (into < 0) {
-          if (into < -26) this.bump = 'stone';
-          v.x -= (dx / d) * into;
-          v.z -= (dz / d) * into;
-          if (!met && Math.sin(k.yaw) * dx + Math.cos(k.yaw) * dz > d * 0.3) {
-            // met head on, it slips off to one side. Without that it would hang there for as long as the stick is held
-            const by = (v.z * dx - v.x * dz) / d,
-              slip = 14 - Math.abs(by);
-            if (slip > 0) {
-              v.x -= (dz / d) * slip * (by < 0 ? -1 : 1);
-              v.z += (dx / d) * slip * (by < 0 ? -1 : 1);
-            }
-          }
-        }
-        // between two of them there is nowhere to go, and a ship thrown from one to the other would shake: it is sent back out, nose first
-        if (met && v.x * _met.x + v.z * _met.z < 0) {
-          const nx = dx / d + _met.x,
-            nz = dz / d + _met.z,
-            n = Math.hypot(nx, nz) || 1;
-          v.x = (nx / n) * 16;
-          v.z = (nz / n) * 16;
-          this.turnT = 0.9;
-          this.turnTo = Math.atan2(-nx, -nz);
-        }
-        met = true;
-        _met.set(dx / d, 0, dz / d);
-      }
+    if (main) this.meet(k);
     if (main && !k.phased) this.cling(p, v);
-    this.within -= dt;
-    if (main && !k.phased && !mine) this.squeeze(k, dt);
     if (on && pace > 8 && c.run <= c.h) {
       // along a wall the nose comes round to where the wall goes
       const off = wrapAngle(L.at(at + 14).yaw - k.yaw);
       k.veer += clamp(off * 2.4, -1.5, 1.5) * on * dt;
     }
-    if (this.turnT > 0) {
-      this.turnT -= dt;
-      k.veer += clamp(wrapAngle(this.turnTo - k.yaw) * 3, -1.5, 1.5) * smooth(0, 0.4, this.turnT) * smooth(1.8, 1.5, this.turnT) * dt;
-    }
+    if (this.turnT > 0) this.bring(k, dt);
     // the view tips with the floor ahead
     const tip = Math.atan(main ? this.tide(at + 20, _tide).slope : L.at(at + 20).slope) * 0.6 * low * (1 - bare),
       d = clamp(tip - this.tipped, -0.9 * dt, 0.9 * dt);
@@ -1728,128 +1817,138 @@ export class Gorge {
     this.b = b;
     return L.at(at).y;
   }
-  /* ---------- between two slabs ---------- */
-  get tent() {
-    return this.slabs;
+  /** Turns a ship that the stick would only slide sideways. */
+  private lean(k: PlayerSkiff, dt: number) {
+    const lean = Math.abs(k.steer);
+    if (k.st.trait !== 'stoop' && lean > 0.14) k.bank += Math.sign(k.steer) * ((lean - 0.14) / 0.86) * 1.15 * dt;
   }
-  set tent(t: Tent | null) {
-    this.slabs = t;
-    this.slot = t && { s: t.s, deep: t.deep * 2, holes: [hole(t.a - 4.2, t.a + 4.2, 9.5, 17, true)] };
-  }
-  /** Whether that is what the ship is about to roll through, or doing so. It has no frame to light. */
-  slotted(q: { readonly w: Barrier } | null) {
-    return !!q && q.w === this.slot;
-  }
-  /** Seconds that the camera still stays between them. */
-  private within = 0;
-  /** A spot as they see it: across, up and along, and how far from the middle they are at that height. */
-  private seen(t: Tent, p: { x: number; y: number; z: number }) {
-    const yaw = this.main.at(t.s).yaw,
-      dx = p.x - t.at.x,
-      dz = p.z - t.at.z,
-      up = p.y - t.at.y;
-    _under.x = dx * Math.cos(yaw) - dz * Math.sin(yaw);
-    _under.y = up;
-    _under.z = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
-    _under.wide = t.foot * (1 - up / t.top);
-    _under.yaw = yaw;
-    return _under;
-  }
-  /** Which end of them a ship is nearer to while it is between them, above 0 past the middle, or 0 if it isn't there. */
-  between(p: THREE.Vector3) {
-    if (!this.slabs) return 0;
-    const q = this.seen(this.slabs, p);
-    return Math.abs(q.z) > this.slabs.deep + 9 || Math.abs(q.x) > q.wide ? 0 : q.z || 0.01;
-  }
-  private leans(x: number, y: number, z: number) {
-    const t = this.slabs;
-    if (!t) return false;
-    const q = this.seen(t, { x, y, z });
-    return Math.abs(q.z) < t.deep && q.y < t.top + 2 && Math.abs(q.x) > q.wide && Math.abs(q.x) < q.wide + t.thick;
-  }
-  /** A ship slides along them, over them and off their edges, and near an end it is drawn in a little. Nothing about them stops it dead. */
-  private squeeze(k: PlayerSkiff, dt: number) {
-    const t = this.slabs;
-    if (!t) return;
-    const { pos: p, vel: v } = k,
-      q = this.seen(t, p),
-      { x, y, z, yaw } = q,
-      S = Math.sin(yaw),
-      C = Math.cos(yaw),
-      side = Math.sign(x) || 1,
-      end = Math.sign(z) || 1,
-      ahead = Math.abs(z) - t.deep,
-      wide = q.wide - 1.6, // for the middle of a ship
-      on = -v.x * S - v.z * C, // along the way through
-      move = (dx: number, dy: number, dz: number) => {
-        p.x += dx * C - dz * S;
-        p.y += dy;
-        p.z -= dx * S + dz * C;
-      },
-      /** Takes away what goes into something that faces this way. */
-      off = (nx: number, ny: number, nz: number) => {
-        const wx = nx * C - nz * S,
-          wz = -nx * S - nz * C,
-          into = v.x * wx + v.y * ny + v.z * wz;
-        if (into >= 0) return;
-        if (into < -20) this.bump ??= 'wall';
-        v.x -= wx * into;
-        v.y -= ny * into;
-        v.z -= wz * into;
-      };
-    if (ahead > 46 || y > t.top + 2 + HULL) return;
-    if (ahead < 3 && Math.abs(x) < q.wide) this.within = 0.5;
-    if (on * end < -12 || ahead < 0) {
-      const lost = Math.abs(x) - wide;
-      if (lost < 3 && q.wide < 6.5 && y < t.top - 4) k.edgeTo = k.steer > 0 ? 1 : -1;
-      if (ahead > HULL && (lost > 0 || y > t.top * 0.62) && lost < 8) {
-        const time = Math.max(0.12, ahead / Math.max(Math.abs(on), 20)),
-          va = v.x * C - v.z * S,
-          to = Math.min(1, 5 * dt),
-          by = lost > 0 ? clamp((-side * (lost + 1)) / time - va, -60, 60) * to : 0;
-        v.x += C * by;
-        v.z -= S * by;
-        if (y > t.top * 0.62) v.y += clamp((t.top * 0.55 - y) / time - v.y, -60, 0) * to;
+  /** Whatever stands about out there, which a ship slides off. */
+  private meet(k: PlayerSkiff) {
+    const p = k.pos,
+      v = k.vel;
+    let met = false;
+    if (k.phased) return;
+    for (const q of [...this.strewn(p.x, p.z), ...this.blocks]) {
+      const dx = p.x - q.x,
+        dz = p.z - q.z,
+        d2 = dx * dx + dz * dz,
+        R = q.r + HULL;
+      if (d2 > R * R || p.y > q.top + HULL || p.y < (q.foot ?? -1e9) - HULL) continue;
+      const d = Math.sqrt(d2) || 1,
+        into = (v.x * dx + v.z * dz) / d;
+      p.x = q.x + (dx / d) * R;
+      p.z = q.z + (dz / d) * R;
+      if (into < 0) {
+        if (into < -26) this.bump = 'stone';
+        v.x -= (dx / d) * into;
+        v.z -= (dz / d) * into;
+        if (!met && Math.sin(k.yaw) * dx + Math.cos(k.yaw) * dz > d * 0.3) {
+          // met head on, it slips off to one side. Without that it would hang there for as long as the stick is held
+          const by = (v.z * dx - v.x * dz) / d,
+            slip = 14 - Math.abs(by);
+          if (slip > 0) {
+            v.x -= (dz / d) * slip * (by < 0 ? -1 : 1);
+            v.z += (dx / d) * slip * (by < 0 ? -1 : 1);
+          }
+        }
       }
-    }
-    if (ahead > HULL || Math.abs(x) <= wide || Math.abs(x) > q.wide + t.thick + HULL) return;
-    // in it: out again by the shortest way, which is square to a face or back off its edge
-    const h = Math.hypot(t.foot, t.top),
-      nx = t.top / h,
-      ny = t.foot / h,
-      inner = (Math.abs(x) - wide) * nx,
-      outer = (q.wide + t.thick + HULL - Math.abs(x)) * nx,
-      front = HULL - ahead;
-    if (front < inner && front < outer) {
-      move(0, 0, end * front);
-      off(0, 0, end);
-      // and past it, on whichever side is nearer
-      const way = Math.abs(x) < q.wide + t.thick * 0.6 ? -side : side,
-        slip = 24 - (v.x * C - v.z * S) * way;
-      if (slip > 0) {
-        v.x += C * way * slip;
-        v.z -= S * way * slip;
+      // between two of them there is nowhere to go, and a ship thrown from one to the other would shake: it is sent back out, nose first
+      if (met && v.x * _met.x + v.z * _met.z < 0) {
+        const nx = dx / d + _met.x,
+          nz = dz / d + _met.z,
+          n = Math.hypot(nx, nz) || 1;
+        v.x = (nx / n) * 16;
+        v.z = (nz / n) * 16;
+        this.turnT = 0.9;
+        this.turnTo = Math.atan2(-nx, -nz);
       }
-    } else if (inner < outer) {
-      move(-side * inner * nx, -inner * ny, 0);
-      off(-side * nx, -ny, 0);
-    } else {
-      move(side * outer * nx, outer * ny, 0);
-      off(side * nx, ny, 0);
+      met = true;
+      _met.set(dx / d, 0, dz / d);
     }
   }
-  /** The camera follows the ship between them and not through them. */
-  private keepIn(p: THREE.Vector3) {
-    const t = this.slabs;
-    if (!t) return;
-    const q = this.seen(t, p),
-      k = smooth(t.deep + 14, t.deep + 2, Math.abs(q.z)) * smooth(0, 0.3, this.within);
-    if (!k || q.y > t.top) return;
-    const over = Math.abs(q.x) - Math.max(0.5, q.wide - 1.6);
-    if (over <= 0) return;
-    const by = -Math.sign(q.x) * over * k;
-    p.x += by * Math.cos(q.yaw);
-    p.z -= by * Math.sin(q.yaw);
+  /* ---------- over the open sand ---------- */
+  /** Whether a ship is in the den once its roof is open: in by the hole, and out again only when it is right over that. */
+  private indoors(p: THREE.Vector3) {
+    const d = this.den,
+      over = p.y > d.y + d.dome(SKYLIGHT.r) + SKYLIGHT.lip;
+    return (this.inside = d.has(p.x, p.z) && !over && (this.inside || d.far(p.x, p.z) < SKYLIGHT.r));
+  }
+  /** Where the course was. There is no line to keep to: only the sand below, the sky above, and one hard gust a long way out to either side. */
+  private rove(k: PlayerSkiff, dt: number) {
+    const p = k.pos,
+      v = k.vel,
+      L = this.main,
+      d = this.den,
+      at = L.along(p.x, p.z, _by.s),
+      c = { ...L.at(at) },
+      a = L.side(p.x, p.z, c),
+      S = Math.sin(c.yaw),
+      C = Math.cos(c.yaw),
+      sand = (x: number, z: number) => (d.far(x, z) < SKYLIGHT.r ? d.y : this.wild(x, z)),
+      under = sand(p.x, p.z);
+    this.lane = L;
+    this.thread = this.gone = k.weave = null;
+    k.edgeTo = 0;
+    k.ease = (39 + 0.32 * k.st.cruise) / k.st.cruise;
+    this.lean(k, dt);
+    this.calmT -= dt;
+    if (this.toss) {
+      v.y += this.toss;
+      this.toss = 0;
+    }
+    // it sees a dune coming and is over it in one long curve
+    if (p.y < under + 70) {
+      const flat = Math.hypot(v.x, v.z);
+      let up = (under + OVER - p.y) / 0.16;
+      for (const t of AHEAD) {
+        const h = sand(p.x + v.x * t, p.z + v.z * t);
+        if (h - under > flat * t * 0.75) continue; // the lip of the hole in the den's roof, from inside
+        const need = (h + OVER - p.y) / t;
+        if (need > 0) up = Math.max(up, need);
+      }
+      v.y = Math.max(v.y, up);
+      if (p.y < under + HULL) p.y = under + HULL;
+    }
+    const lid = LAND + HIGH;
+    if (p.y > lid - 40 && v.y > 0) v.y *= Math.exp(-2.4 * smooth(lid - 40, lid, p.y) * dt);
+    if (p.y > lid) {
+      p.y = Math.max(lid, p.y - 60 * dt);
+      v.y = Math.min(v.y, 0);
+    }
+    // the ends of it: on both sides of the way, and all round past the den
+    const last = at > this.long - 2,
+      out = last ? 1 : Math.sign(a) || 1,
+      far = last ? d.far(p.x, p.z) : Math.abs(a),
+      end = lerp((c.w + c.run) * 1.02 + this.open(Math.min(at, SEAM), out), EDGE, smooth(SEAM, SEAM + 260, at)),
+      ox = last ? (p.x - d.x) / far : out * C,
+      oz = last ? (p.z - d.z) / far : -out * S;
+    if (far > end - 16 && (v.x * ox + v.z * oz > 4 || -Math.sin(k.yaw) * ox - Math.cos(k.yaw) * oz > 0.1)) {
+      // back in and on, the way it was going along the course
+      const on = last ? 0 : v.x * -S + v.z * -C < 0 ? -1 : 1;
+      this.blast(k, -ox, -oz, 95, Math.atan2(ox + S * on * 0.5, oz + C * on * 0.5));
+    }
+    if (far > end) {
+      p.x -= ox * (far - end);
+      p.z -= oz * (far - end);
+      const into = v.x * ox + v.z * oz;
+      if (into > 0) {
+        v.x -= ox * into;
+        v.z -= oz * into;
+      }
+    }
+    this.meet(k);
+    if (this.turnT > 0) this.bring(k, dt);
+    this.tipped = damp(this.tipped, 0, 3, dt);
+    this.u = this.s = at;
+    this.a = a;
+    this.b = p.y - under;
+    this.pace.go = 0;
+    return under;
+  }
+  /** Brings the nose round after a gust has thrown the ship back. */
+  private bring(k: PlayerSkiff, dt: number) {
+    this.turnT -= dt;
+    k.veer += clamp(wrapAngle(this.turnTo - k.yaw) * 3, -1.5, 1.5) * smooth(0, 0.4, this.turnT) * smooth(1.8, 1.5, this.turnT) * dt;
   }
   /** The faces of the rock at the oasis, and the bridge there, which is made of balls: a ship is put outside them and slides along. */
   private cling(p: THREE.Vector3, v: THREE.Vector3) {
@@ -1981,7 +2080,14 @@ export class Gorge {
       }
     }
     const top = d.top(p.x, p.z) - 9;
-    if (p.y > top - 6) {
+    // the hole in the roof has a side of its own, and nothing over it
+    const hole = this.buried && far < SKYLIGHT.r + 2 && p.y > d.y + d.dome(SKYLIGHT.r) - 12;
+    if (hole && far > SKYLIGHT.r - HULL) {
+      p.x -= (dx / far) * (far - SKYLIGHT.r + HULL);
+      p.z -= (dz / far) * (far - SKYLIGHT.r + HULL);
+      slide(-dx / far, 0, -dz / far, true);
+    }
+    if (p.y > top - 6 && !hole && !(this.buried && far < SKYLIGHT.r)) {
       v.y -= (p.y - top + 6) * 20 * dt;
       if (p.y > top) {
         p.y = Math.max(top, p.y - 60 * dt);
@@ -2106,10 +2212,10 @@ export class Gorge {
   }
 }
 let _near: Mark | null = null;
-const _met = new THREE.Vector3();
+const _met = new THREE.Vector3(),
+  _by = { s: 0, far: 0, deep: 0 };
 const _h: { lane: Lane; s: number; a: number; b: number } = { lane: null as unknown as Lane, s: 0, a: 0, b: 0 };
 /** A number from 0 to 1 that is always the same for the same place. */
 export const lot = (s: number, k: number) => hash2(Math.round(s * 7) + k * 131, k * 17 + 5);
 const _at = V();
 const _path = { a: 0, b: 0, da: 0, db: 0 };
-const _under = { x: 0, y: 0, z: 0, wide: 0, yaw: 0 };
