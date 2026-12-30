@@ -18,6 +18,7 @@ import { Works } from './making';
 import type { Making } from './making';
 import { HOLES } from './lava';
 import { oozeMaterial } from './ooze';
+import { DEAD_ENDS } from './carvings';
 import { carved } from './runes';
 import { PAY } from './upgrades';
 import { Barrier } from './walls';
@@ -186,7 +187,8 @@ export class Warren {
         const a = (i / 5) * TAU + n,
           at = M(Math.cos(a) * 3.1, Math.sin(i * 2.4) * 1.1, Math.sin(a) * 3.1, 0.16 * Math.sin(i * 3), Math.PI / 2 - a, 0.2 * Math.sin(i * 5 + 1));
         stone.add(box(1.75, 2.8, 0.5), at, 0x5b4c66, { rough: 0.1 }).add(box(1.4, 3.15, 0.4), at, 0x6d5c74, { rough: 0.08 });
-        for (const e of [-1, 1]) carved(lit, i + n, at.clone().multiply(M(0, 0, e * 0.28, 0, e < 0 ? Math.PI : 0, 0, 0.66, 0.74, 0.7)), 0xffffff);
+        // a word round the five of them, from outside and from the middle
+        for (const e of [-1, 1]) carved(lit, DEAD_ENDS[n][(5 - e * i) % 5], at.clone().multiply(M(0, 0, e * 0.28, 0, e < 0 ? Math.PI : 0, 0, 0.66, 0.74, 0.7)), 0xffffff);
       }
       o.add(new THREE.Mesh(stone.build(), slab), new THREE.Mesh(lit.build(), glow));
       o.position.set(x, y - 1, z);

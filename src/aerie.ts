@@ -9,6 +9,8 @@ import { TAU, clamp, hash2, lerp, seeded, smooth } from './config';
 import { CRUST, GL_LAVA } from './lava';
 import { Ooze } from './ooze';
 import type { Lie } from './ooze';
+import { NEST } from './carvings';
+import { over, strokes } from './runes';
 import { GL_NOISE, TIME } from './textures';
 import type { Making } from './making';
 
@@ -491,26 +493,30 @@ function pours() {
   return o.build();
 }
 
-/** A band of runes round the wall, but for where the wings and the door are. */
+/** A band of runes round the wall, but for where the wings and the door are: a line on either side of the hawk, in three parts between the ribs, read from the middle of the room. */
 function runes() {
   const pos: number[] = [],
-    rng = seeded(31),
-    put = (a: number, y: number, w: number, h: number) => {
+    n = 90,
+    slot = (Math.PI + 0.24) / n,
+    /** A bar on the wall, from one point to another round `a`. */
+    put = (a: number, y: number, x0: number, y0: number, x1: number, y1: number, wide: number) => {
       const r = wallAt(y) + 1.6,
+        long = Math.hypot(x1 - x0, y1 - y0),
+        [u, v] = [((y0 - y1) / long) * wide, ((x1 - x0) / long) * wide],
         at = (s: number, v: number) => [ROOM.x + Math.cos(a) * r - Math.sin(a) * s, y + v, ROOM.z + Math.sin(a) * r + Math.cos(a) * s],
-        [p, q, c, d] = [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
+        [p, q, c, d] = [at(x0 - u, y0 - v), at(x1 - u, y1 - v), at(x1 + u, y1 + v), at(x0 + u, y0 + v)];
       pos.push(...p, ...q, ...c, ...p, ...c, ...d);
-    };
-  for (let i = 0; i < 90; i++) {
-    const a = -0.12 + ((i + 0.5) / 90) * (Math.PI + 0.24);
-    if (Math.abs(a - Math.PI / 2) < 0.4) continue;
-    const y = -262,
-      kind = (rng() * 4) | 0;
-    put(a, y, 0.16, 1.9);
-    if (kind !== 1) put(a + 0.012, y + (kind ? 1.2 : -0.4), 0.7, 0.16);
-    if (kind > 1) put(a + 0.021, y - 0.6, 0.16, 1.1);
-    if (i % 6 === 0) for (const e of [-1, 1]) put(a, y + e * 3.1, 0.34, 0.34);
-  }
+    },
+    y = -262,
+    round = Array.from({ length: n }, (_, i) => -0.12 + (i + 0.5) * slot),
+    // where neither the wings, the door nor a rib of the room is before it
+    spots = round.filter(a => Math.abs(a - Math.PI / 2) >= 0.4 && Math.abs((((a * 6) / Math.PI + 1) % 1) - 0.5) * (Math.PI / 6) >= 0.075),
+    line = NEST.map((l, i) => over(l, i % 3 === 1 ? 10 : 8)).join('');
+  if (line.length !== spots.length) throw new Error(`${line.length} runes for ${spots.length} places`);
+  spots.forEach((a, k) => {
+    if (line[k] !== ' ') for (const [x0, y0, x1, y1] of strokes(line[k])) put(a, y, x0 * 1.2, y0 * 1.35, x1 * 1.2, y1 * 1.35, 0.17);
+    if (k % 9 === 4) for (const e of [-1, 1]) put(a, y, -0.34, e * 3.1, 0.34, e * 3.1, 0.34);
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.16, 0.72, 0.64), fog: false, side: THREE.DoubleSide }));

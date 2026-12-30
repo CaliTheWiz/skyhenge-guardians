@@ -106,3 +106,7 @@ export const FALLS = 'MOVE ON ';
 export const CLEARING = ['YOU', 'FOUND', 'THE', 'WAY', 'SO', 'COME', 'AND', 'PLAY'] as const;
 /** Hulls: the drive stones, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
 export const HULLS = { drive: 'FLIGHT', flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
+/** Under the lava. Round the great room from the left, between its ribs: 8, 10 and 8 at the most, and the same again past the door. */
+export const NEST = ['THE HAWK', 'LOVES FIRE', 'AND SKY', 'FLY WITH', 'US AND SEE', 'THE SUN'] as const;
+/** The five slabs that hang in each dead end. */
+export const DEAD_ENDS = ['FOUND', 'LUCKY', 'EMBER', 'SHINE', 'MAGMA', 'GUEST'] as const;
