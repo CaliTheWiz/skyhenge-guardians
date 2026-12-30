@@ -22,11 +22,11 @@ import type { Vista } from './vistas';
 
 /** How far the sheet reaches inside a great ring, in metres at the Sun Gate's size. */
 export const PANE = 19;
-/** What each world does to its ring. `rim` and `edge` are the light along the stone, dark to bright. `grain` picks how that light is
-    drawn (see `band`), `mote` what blows out (see the motes' shader), and the numbers after say how: speed out of the ring, how it
-    rises or falls, how much it wanders, its size, and how solid it is: 0 is light, 1 is a thing. */
+/** What each world does to its ring. `rim` and `edge` are the light along the stone, dark to bright. `grain` is the number the
+    shaders here and in passage.ts know it by, whatever its place on the way, and picks how that light is drawn (see `band`). `mote` is what
+    blows out (see the motes' shader), and the numbers after say how: speed out of the ring, how it rises or falls, how much it wanders, its
+    size, and how solid it is: 0 is light, 1 is a thing. */
 export const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: number; out: number; rise: number; roam: number; big: number; body: number; tint: Rgb }> = {
-  sky: { rim: [0.9, 0.16, 0.04], edge: [2.6, 1.05, 0.25], grain: 0, mote: 0, out: 7, rise: 3.4, roam: 1.6, big: 0.2, body: 0, tint: [3.2, 1.05, 0.2] },
   sand: { rim: [0.95, 0.42, 0.1], edge: [2.5, 1.5, 0.55], grain: 1, mote: 1, out: 13, rise: -3.2, roam: 1.1, big: 0.15, body: 0.75, tint: [1.5, 0.84, 0.3] },
   ice: { rim: [0.14, 0.62, 0.78], edge: [1.3, 2.35, 2.35], grain: 2, mote: 2, out: 4.5, rise: -1.7, roam: 1.7, big: 0.42, body: 0.55, tint: [1.25, 1.6, 1.9] },
   storm: { rim: [0.1, 0.1, 0.13], edge: [1.75, 1.62, 1.25], grain: 3, mote: 3, out: 17, rise: -5, roam: 0.4, big: 0.12, body: 0.1, tint: [1.55, 1.45, 1.3] },
@@ -39,7 +39,7 @@ export const LOOKS: Record<Vista, { rim: Rgb; edge: Rgb; grain: number; mote: nu
 type Rgb = readonly [r: number, g: number, b: number];
 const n = (v: number) => (Number.isInteger(v) ? v + '.' : String(v)),
   /** One value a world, as a constant the shaders look up. */
-  list = (type: 'float' | 'vec3' | 'vec4', name: string, of: (l: (typeof LOOKS)[Vista]) => readonly number[]) => `const ${type} ${name}[${VISTAS.length}] = ${type}[](${VISTAS.map(v => `${type}(${of(LOOKS[v]).map(n).join(', ')})`).join(', ')});`;
+  list = (type: 'int' | 'float' | 'vec3' | 'vec4', name: string, of: (l: (typeof LOOKS)[Vista]) => readonly number[]) => `const ${type} ${name}[${VISTAS.length}] = ${type}[](${VISTAS.map(v => `${type}(${of(LOOKS[v]).map(type === 'int' ? String : n).join(', ')})`).join(', ')});`;
 
 const sheetMaterial = (page: THREE.Texture) =>
   new THREE.ShaderMaterial({
@@ -67,6 +67,7 @@ const sheetMaterial = (page: THREE.Texture) =>
       ${GL_UNPACK}
       ${list('vec3', 'RIM', l => l.rim)}
       ${list('vec3', 'EDGE', l => l.edge)}
+      ${list('int', 'GRAIN', l => [l.grain])}
       uniform float uTime;
       uniform sampler2DArray uPage;
       varying vec2 vP;
@@ -116,7 +117,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         return c * .72 + vec3(.7, .32, 1.9) * (vein * .8 + smoothstep(.5, .8, churn) * .5 + .05) * min(hit * 1.5, 1.4);
       }
       void main(){
-        int k = int(vD.x + .5);
+        int world = int(vD.x + .5), k = GRAIN[world];
         float open = vD.y, near = vD.w, r = length(vP), t = uTime + vD.x * 3.7;
         vec2 dir = vP / max(r, 1e-3), way = k == 6 ? vec2(0., sign(vP.y) * smoothstep(0., .1, abs(vP.y))) : dir;
         // rings from the middle, a pair always on their way, over a finer shiver. In the last portal it is level lines, from the middle one
@@ -169,7 +170,7 @@ const sheetMaterial = (page: THREE.Texture) =>
         c = max(mix(vec3(lum), c, 1.22), 0.) * (.86 * lum / (lum + .10)) / (1. + .42 * max(lum - .55, 0.));
         if (k == 3) c *= 1. + 1.6 * smoothstep(.74, .95, vn(vec2(t * 5., 1.))) * smoothstep(.35, .9, vn(vec2(t * .7, 8.))); // lightning over there
         // light catches the slopes of the rings
-        vec3 rim = RIM[k], lip = EDGE[k];
+        vec3 rim = RIM[world], lip = EDGE[world];
         float glint = dot(slope, vec2(-.45, .89));
         c *= 1. + .34 * high * (.6 + .4 * near);
         c += lip * (max(glint, 0.) * .2 + pow(max(glint, 0.), 3.) * .3) * (.4 + .6 * life);
@@ -210,7 +211,8 @@ const moteMaterial = (many: number) =>
       ${list('vec4', 'MOVE', l => [l.out, l.rise, l.roam, l.big])}
       ${list('vec4', 'TINT', l => [...l.tint, l.body])}
       ${list('vec3', 'LIP', l => l.edge)}
-      ${list('float', 'MOTE', l => [l.mote])}
+      ${list('int', 'MOTE', l => [l.mote])}
+      ${list('int', 'GRAIN', l => [l.grain])}
       attribute vec4 aSeed;
       attribute float aRing;
       uniform float uTime;
@@ -220,7 +222,7 @@ const moteMaterial = (many: number) =>
       varying vec4 vC;
       flat varying int vK;
       const float P = ${n(PANE)};
-      vec3 place(float u, bool pulled, int k){
+      vec3 place(float u, bool pulled, int world){
         if (pulled) {
           // drawn round the ring and in, by the rule planets keep: the nearer in, the faster round
           float r = mix(1.62, .97, u * u), a = aSeed.y * 6.28318 + 1.5 * u / pow(r, 1.5) + uTime * .06;
@@ -229,7 +231,7 @@ const moteMaterial = (many: number) =>
         }
         // out through the sheet, spreading, and away on the air
         float r = sqrt(aSeed.z) * .86 * P, a = aSeed.y * 6.28318, side = aSeed.w < .72 ? 1. : -1.;
-        vec4 m = MOVE[k];
+        vec4 m = MOVE[world];
         float go = m.x < 0. ? 1. - u : u, s = go * (3.2 + 1.8 * aSeed.w);
         vec3 p = vec3(cos(a), sin(a), 0.) * r * (1. + .32 * go);
         p.z = side * abs(m.x) * (1. - exp(-s * .75)) / .75;
@@ -238,16 +240,16 @@ const moteMaterial = (many: number) =>
         return p;
       }
       void main(){
-        int ring = int(aRing + .5), k = int(uState[ring].x + .5);
+        int ring = int(aRing + .5), world = int(uState[ring].x + .5), k = GRAIN[world];
         float open = uState[ring].y, far = uState[ring].w;
         bool pulled = aSeed.w > .56 && aSeed.w < .72 || aSeed.w > .86;
         float u = fract(uTime * (pulled ? .13 : .2) * (.75 + .5 * aSeed.x) + aSeed.x * 7.);
-        vec3 p = place(u, pulled, k), q = place(min(u + .006, 1.), pulled, k);
+        vec3 p = place(u, pulled, world), q = place(min(u + .006, 1.), pulled, world);
         vec4 a = viewMatrix * uAt[ring] * vec4(p, 1.), b = viewMatrix * uAt[ring] * vec4(q, 1.);
         float show = smoothstep(0., .12, u) * smoothstep(1., .72, u) * uState[ring].z * (pulled ? max(open, .8) : open);
-        float big = (pulled ? .15 : MOVE[k].w) * (.6 + .9 * aSeed.y) * length(uAt[ring][0].xyz);
+        float big = (pulled ? .15 : MOVE[world].w) * (.6 + .9 * aSeed.y) * length(uAt[ring][0].xyz);
         // some run in streaks along the way they are going, the rest tumble
-        bool streak = pulled || k == 0 || k == 1 || k == 3;
+        bool streak = pulled || k == 1 || k == 3;
         vec2 d = b.xy - a.xy;
         float l = length(d);
         d = streak && l > 1e-4 ? d / l : vec2(cos(uTime * (aSeed.y - .5) * 5. + aSeed.x * 6.), sin(uTime * (aSeed.y - .5) * 5. + aSeed.x * 6.));
@@ -257,9 +259,9 @@ const moteMaterial = (many: number) =>
         show *= big / fat * (k == 3 && !pulled ? 1. : .9 + .1 * sin(uTime * 7. + aSeed.x * 50.)) * smoothstep(1.5, 9., -a.z) * step(far, .999);
         vQ = position.xy;
         a.xy += (d * position.x * draw + vec2(-d.y, d.x) * position.y) * fat;
-        vec4 tint = TINT[k];
-        vC = pulled ? mix(vec4(vec3(.020, .012, .035), .95), vec4(LIP[k], 0.), open) * show : vec4(tint.rgb * show, tint.a * show);
-        vK = pulled ? 0 : int(MOTE[k]);
+        vec4 tint = TINT[world];
+        vC = pulled ? mix(vec4(vec3(.020, .012, .035), .95), vec4(LIP[world], 0.), open) * show : vec4(tint.rgb * show, tint.a * show);
+        vK = pulled ? 0 : MOTE[world];
         gl_Position = show < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * a;
       }
     `,

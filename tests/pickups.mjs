@@ -45,7 +45,6 @@ const hold = () => {
   s.vel.copy(k.vel);
   s.hp = s.st.hull;
   game.elapsed = 0;
-  game.time = 500;
   game.rig.yaw = k.yaw;
   game.rig.pitch = k.pitch;
 };

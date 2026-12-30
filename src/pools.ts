@@ -72,8 +72,6 @@ export const FALLS: readonly Fall[] = [
   { x: -160, u: 17, to: LEFT + 0.5, w: 6, y0: 19, y1: 14 },
   { x: -177, u: 8, to: LEFT, w: 10, y0: 25, y1: 19 },
 ];
-/** Small mounds of white stone in the lake that water stands up out of, one for each of the old wells (wells.ts). */
-export const CONES: readonly (readonly [x: number, u: number])[] = [[-58, -30], [22, -66], [-36, 58], [60, 20], [62, -34]];
 /** The rock bridge at the back, which one flies under: its two feet, how high it is underneath and how thick. */
 export const BRIDGE = { x0: -40, x1: 36, u: 100, under: 45, thick: 13 } as const;
 /** The way over to the flat rock from the front. */
@@ -104,7 +102,6 @@ const edge = (p: Pool, x: number, u: number) => {
   let d = round(p.blobs, p.soft, x, u) + wob * (p.y ? 0.7 : 2.2);
   if (p === WATER[0]) {
     d = Math.max(d, 1.5 - isle(x, u), 6.2 - causeway(x, u));
-    for (const [a, b] of CONES) d = Math.max(d, 5 - Math.hypot(x - a, u - b));
   }
   return d;
 };
@@ -146,10 +143,6 @@ const rock = (x: number, u: number) => {
   for (const [a, r] of [[BRIDGE.x0 - 9, 15], [BRIDGE.x1 + 9, 15]] as const) {
     const q = Math.hypot(x - a, (u - BRIDGE.u) * 0.8) - r - 6 * (fbm(x * 0.09 + a, u * 0.09) - 0.5);
     if (q < 9) h = Math.max(h, -4 + 15 * cliff(clamp((9 - q) / 5, 0, 1)) + 46 * cliff(clamp((2 - q) / 9, 0, 1)));
-  }
-  for (const [a, b] of CONES) {
-    const q = Math.hypot(x - a, u - b);
-    if (q < 9) h = Math.max(h, 2.6 - 0.62 * Math.max(0, q - 2.6) - 1.6 * smooth(2.6, 1.2, q));
   }
   return h;
 };
@@ -230,7 +223,6 @@ export function* lay(at: THREE.Vector3): Generator<void, void, void> {
           q = seg(x, u, [cx - (Math.sin(f.to) * f.w) / 2, cu + (Math.cos(f.to) * f.w) / 2], [cx + (Math.sin(f.to) * f.w) / 2, cu - (Math.cos(f.to) * f.w) / 2]);
         foam = Math.max(foam, Math.exp(-q / (2.2 + 0.16 * (f.y0 - f.y1))));
       }
-      for (const [a, b] of CONES) white = Math.max(white, smooth(10, 7, Math.hypot(x - a, u - b)));
       wet[o] = d;
       half.set([to(clamp(d, -40, 99)), to(foam), to(white), to(clamp(high[o], -9, 90))], o * 4);
     }

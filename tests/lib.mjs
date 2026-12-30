@@ -137,6 +137,7 @@ export const openGame = async (browser, url, { w = 1280, h = 720, phone = false,
     });
   });
   await page.addInitScript(s => {
+    window.chance = from => (s = from); // starts chance again from there, whatever the game has used of it so far
     Math.random = () => {
       s = (s + 0x6d2b79f5) | 0;
       let t = Math.imul(s ^ (s >>> 15), 1 | s);

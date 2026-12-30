@@ -48,14 +48,17 @@ const HP = { shard: 25, claw: 48, sting: 90, heart: 150 } as const;
 const NOOK = 98;
 /** Seconds into each of its moves: when it strikes, how long it is open after that, and when it is done. */
 const CLAW = { tell: 0.7, hit: 0.92, stay: 3, end: 3.6, reach: 60 },
-  STAB = { tell: 1.05, hit: 1.28, stay: 3.9, end: 4.5, reach: 118 },
+  STAB = { lock: 0.8, tell: 1.05, hit: 1.4, stay: 4, end: 4.6, reach: 118 },
   SPRAY = { tell: 1.15, end: 2.75, rest: 3.5, n: 10 },
-  CHARGE = { tell: 1.15, speed: 92, stun: 4.4, up: 5.2 },
+  CHARGE = { tell: 1.15, speed: 92, stun: 4.4, last: 6, up: 0.8 },
   STOMP = { tell: 0.75, wave: 1.2, end: 1.9, far: 78, high: 15 };
 /** Before the great blow of an arm or of the tail there is a quick one, or two, that come straight back. How long that takes, from when it
     has learned to. */
 const FEINT = 0.9,
   JAB = 0.56;
+/** How it digs itself out, in seconds: the sand heaves, one claw comes through and then the other, it hauls itself up in three pulls, the tail whips clear, it shakes
+    itself and stretches, and is done. `lies` is how deep it is before that, with nothing of it to be seen. */
+const DIG = { claws: [0.9, 1.7], hauls: [2.7, 3.5, 4.3], tail: 3.3, shake: 5.1, stretch: 5.5, end: 7.3, lies: 25 } as const;
 /** Its body bends in two places, just behind the head and in front of the tail: how far along it, and how high. */
 const NECK = [12, 14] as const,
   RUMP = [12, -10] as const;
@@ -158,8 +161,9 @@ export class Scorpion {
   /** Something has hit it: it hides behind its claws for this long. */
   private shy = 0;
   private prod = false;
-  /** Seconds since it last came up out of the sand. */
+  /** Seconds since it last came up out of the sand, and how far on it is with that, or below 0. */
   private upT = 0;
+  private digT = -1;
   private readonly eyes: THREE.MeshBasicMaterial;
   private readonly curve = new THREE.CubicBezierCurve3(V(), V(), V(), V());
   /** Where the tail wants its three points, in its own axes. */
@@ -201,6 +205,8 @@ export class Scorpion {
   private readonly aim = V();
   private side = 0;
   private spent = false;
+  /** The ship has dodged this one, by a boost or its Space move. */
+  private lost = false;
   private shot = 0;
   private restT = 0;
   private last: Move = 'walk';
@@ -443,6 +449,10 @@ export class Scorpion {
   get goal(): 'claws' | 'sting' | 'heart' {
     return this.claws.some(o => o.mark.hp > 0) ? 'claws' : this.bulb.mark.hp > 0 ? 'sting' : 'heart';
   }
+  /** How long it lies dazed, open to all. Longer for the heart, which only the charge lays bare. */
+  private get stun() {
+    return this.goal === 'heart' ? CHARGE.last : CHARGE.stun;
+  }
 
   /* ---------- coming and going ---------- */
   private turnTo(m: ScorpionMode) {
@@ -453,7 +463,7 @@ export class Scorpion {
     this.last = this.move === 'walk' ? this.last : this.move;
     this.move = m;
     this.mt = 0;
-    this.spent = false;
+    this.spent = this.lost = false;
     this.shot = 0;
   }
   reset() {
@@ -465,6 +475,7 @@ export class Scorpion {
     for (const q of Object.values(this.give)) q[0] = q[1] = 0;
     this.waveR = -1;
     this.heed = this.heedT = this.shy = 0;
+    this.digT = -1;
     for (const c of this.coats) c.free.value = 0;
     this.root.visible = this.shutting = false;
     this.trunk.rotation.set(0, 0, 0);
@@ -921,7 +932,7 @@ export class Scorpion {
       p = this.pos;
     this.took += dt;
     this.depth = damp(this.depth, this.move === 'walk' ? 0 : this.depth, 6, dt);
-    this.lids01 = damp(this.lids01, this.move === 'dazed' && this.goal === 'heart' && this.mt > 0.25 && this.mt < CHARGE.stun ? 1 : 0, 9, dt);
+    this.lids01 = damp(this.lids01, this.move === 'dazed' && this.goal === 'heart' && this.mt > 0.25 && this.mt < this.stun ? 1 : 0, 9, dt);
     this.lean = damp(this.lean, 0, 5, dt);
     this.g.mounds[0].w = damp(this.g.mounds[0].w, 0, 4, dt);
     this.g.mounds[1].w = damp(this.g.mounds[1].w, 0, 4, dt);
@@ -951,7 +962,7 @@ export class Scorpion {
         this.dazed(dt);
     }
     // what can be shot now
-    const caught = (this.move === 'stab' && this.mt > STAB.hit && this.mt < STAB.stay) || (this.move === 'dazed' && this.mt < CHARGE.stun),
+    const caught = (this.move === 'stab' && this.mt > STAB.hit && this.mt < STAB.stay) || (this.move === 'dazed' && this.mt < this.stun),
       claws = this.goal === 'claws';
     this.claws.forEach((c, i) => (c.mark.alive = c.mark.hp > 0 && (caught || (this.move === 'claw' && this.side === i && this.mt > CLAW.hit && this.mt < CLAW.stay))));
     this.bulb.mark.alive = !claws && this.bulb.mark.hp > 0 && (caught || (this.move === 'spray' && this.mt > 0.15 && this.mt < SPRAY.end));
@@ -1106,6 +1117,13 @@ export class Scorpion {
     }
     if (this.mt + dt >= 0) this.spent = false;
   }
+  /** Once the tail is up, a boost or a Space move throws it off: it comes down behind the ship, and not where that has got to since. Whoever
+      flies on as before is where it was going to strike. `since` is how long that has counted, `t` how long until it strikes. */
+  private miss(k: GameManager['skiff'], since: number, t: number, dt: number) {
+    if (!this.lost && k.dodgeT > since) return;
+    this.lost = this.spent = true;
+    if (t > -0.06) this.aim.lerp(k.astern(Math.max(0, t), _b), 1 - Math.exp(-20 * dt));
+  }
   /** Two quick ones with the sting before the great one. Out over its head and back round underneath, in a ring, and its body goes with them. */
   private jab(dt: number, game: GameManager) {
     const u = this.mt + JAB * 2,
@@ -1121,14 +1139,16 @@ export class Scorpion {
       a.lerp(_c.set(0, 44, -62), q);
       b.lerp(_c.set(0, 88, -58), q);
       c.lerp(_c.set(0, 74, -20), q);
+      this.spent = this.lost = false;
       if (v < 0.22) this.lead(game, 0, this.aim); // where you are, and not where you will be: these are for whoever hangs still
-      this.spent = false;
+      else this.miss(k, u, 0.62 * JAB - v * JAB, dt);
       return;
     }
     if (was < 0.5) {
       this.audio.whoosh(0.6);
       this.give.pitch[1] += 1.1;
     }
+    if (v < 0.76) this.miss(k, u, 0.62 * JAB - v * JAB, dt);
     const at = this.into(_a.copy(this.aim)),
       r = clamp(Math.hypot(at.x, at.z), 34, STAB.reach - 34),
       q = Math.atan2(at.x, at.z),
@@ -1177,7 +1197,8 @@ export class Scorpion {
       a.lerp(_c.set(0, 46, -66), ease);
       b.lerp(_c.set(x, 98, -62), ease);
       c.lerp(_c.set(x, 86, -14), ease);
-      if (t < STAB.tell - 0.12) this.lead(game, 0.32, this.aim);
+      if (t < STAB.lock && !this.lost) this.lead(game, STAB.hit - 0.12 - STAB.lock, this.aim);
+      this.miss(k, t - 0.35, STAB.hit - 0.12 - t, dt);
       // a ring of sand jumps where it will come down
       const y = this.g.height(this.aim.x, this.aim.z);
       this.g.mounds[2].set(this.aim.x, this.aim.z, 15, 3.4 * smooth(0.3, 1, t));
@@ -1187,7 +1208,9 @@ export class Scorpion {
       }
     } else if (held > 0) {
       if (t - dt < STAB.tell) this.audio.whoosh(1);
+      if (t < STAB.hit) this.miss(k, t - 0.35, STAB.hit - 0.12 - t, dt);
       const go = clamp((t - STAB.tell) / (STAB.hit - STAB.tell), 0, 1),
+        fall = clamp(dt / Math.max(dt, lerp(STAB.tell, STAB.hit, 0.7) - t), 0, 1), // it can be seen on its way
         at = this.into(_a.set(this.aim.x, 0, this.aim.z));
       // no further than it reaches, and not through itself
       const r = clamp(Math.hypot(at.x, at.z), 34, STAB.reach - 30),
@@ -1200,7 +1223,7 @@ export class Scorpion {
       else {
         a.lerp(_c.set(x * 0.12, 60, -52 + z * 0.1), ease);
         b.lerp(_c.set(x * 0.72, go < 0.7 ? Math.max(58, through.y + 26) : 56, z * 0.72), ease);
-        c.lerp(_c.set(x, go < 0.7 ? Math.max(12, through.y) : 13, z), go < 0.7 ? 0.35 : ease);
+        c.lerp(_c.set(x, go < 0.7 ? Math.max(12, through.y) : 13, z), go < 0.7 ? fall : ease);
       }
       if (go > 0.2 && t < STAB.hit + 0.12 && !this.spent) {
         // all of it that comes down hits
@@ -1378,7 +1401,7 @@ export class Scorpion {
   private dazed(dt: number) {
     const t = this.mt,
       T = TIME.value,
-      down = smooth(0, 0.35, t) * smooth(CHARGE.up, CHARGE.stun, t);
+      down = smooth(0, 0.35, t) * smooth(this.stun + CHARGE.up, this.stun, t);
     this.pace = 0;
     if (Math.random() < dt * 3.5 * down) {
       this.give.roll[1] += rand(-0.7, 0.7);
@@ -1404,7 +1427,7 @@ export class Scorpion {
       const q = this.out(_a.set(rand(-9, 9), 26, rand(6, 24)));
       this.fx.spark(q.x, q.y, q.z, rand(-8, 8), rand(2, 9), rand(-8, 8), rand(0.5, 1), 0.2, 2, 1.6, 3.4, -2, 1);
     }
-    if (t > CHARGE.up) this.rest(0.5, 0.9);
+    if (t > this.stun + CHARGE.up) this.rest(0.5, 0.9);
   }
   /** Rears up and comes down with all of its weight. The sand goes out from it in a wave, and only the air over that is safe. */
   private stomping(dt: number, game: GameManager) {
@@ -1610,17 +1633,124 @@ export class Scorpion {
   get about() {
     return this.upT >= 0;
   }
+  /** It digs itself out, from right down in the sand. */
   up() {
-    this.upT = 0;
+    this.upT = this.digT = 0;
     this.root.visible = true;
-    this.depth = 34;
+    this.depth = DIG.lies;
     this.plant();
-    this.burst();
+    // folded up small
+    for (const [i, c] of this.claws.entries()) {
+      c.wrist.set(i ? -12 : 12, -25, 20);
+      c.dir.set(0, -1, 0.1).normalize();
+      c.open = 0;
+    }
+    this.bend[0].set(0, 15, -40);
+    this.bend[1].set(-12, 14, -38);
+    this.bend[2].set(-14, 13, -26);
   }
+  /** Sand that goes up in big soft heaps, as it does round something of this size. */
+  private plume(x: number, z: number, r: number, n: number, up: number) {
+    const y = this.g.height(x, z);
+    for (let i = 0; i < n; i++) {
+      const q = rand(TAU),
+        d = Math.sqrt(Math.random()) * r,
+        c = Math.cos(q),
+        s = Math.sin(q);
+      this.fx.puff(x + c * d, y + rand(0, 3), z + s * d, c * rand(2, 11), rand(up * 0.35, up), s * rand(2, 11), rand(0.9, 1.9), rand(3.6, 7.5), 0.93, 0.68, 0.4);
+      if (i % 2) this.fx.shard(x + c * d, y + 2, z + s * d, c * rand(3, 16), rand(up * 0.7, up * 1.7), s * rand(3, 16), rand(1, 1.9), rand(0.5, 1.7), 0.8, 0.52, 0.28);
+    }
+  }
+  /** Something moves under there, 0 to 1: the sand trembles, lifts a little and runs off. */
+  stir(k: number, dt: number) {
+    const { x, z } = this.pos;
+    this.g.mounds[0].set(x, z, 40, k * (3.4 + 0.5 * Math.sin(this.t * 23) + 0.9 * Math.sin(this.t * 3.1)));
+    if (Math.random() < dt * 9 * k) this.dust(x + rand(-20, 20), z + rand(-20, 20), 7, 1, 9);
+    if (k > 0.5) this.sound(dt, 0.6);
+  }
+  /** Out of a nap, when most of its back is out already. */
   private burst() {
-    this.dust(this.pos.x, this.pos.z, 32, 90, 34);
+    this.digT = DIG.hauls[1] - 0.1;
     this.audio.burrow(this.pos.x, this.pos.z, 1.2);
     this.upT = 0;
+  }
+  /** Out of the sand by its own strength, one part after another. */
+  private unearth(dt: number) {
+    const was = this.digT,
+      t = (this.digT += dt),
+      p = this.pos,
+      now = (at: number) => was < at && t >= at,
+      nap = this.depth < 17,
+      k = 1 - Math.exp(-9 * dt);
+    // the sand goes up with it, and runs down again as it comes through
+    this.g.mounds[0].set(p.x, p.z, 40, (4 + 8 * smooth(0, DIG.claws[0], t) + 0.5 * Math.sin(t * 29) * smooth(DIG.hauls[2], DIG.hauls[0], t)) * smooth(DIG.shake, DIG.hauls[0], t));
+    if (t < DIG.shake && Math.random() < dt * 22) this.plume(p.x + rand(-30, 30), p.z + rand(-32, 32), 5, 1, 9 + 6 * smooth(0, 2, t));
+    if (t < DIG.hauls[2]) this.sound(dt, 1);
+    this.claws.forEach((c, i) => {
+      const e = i ? -1 : 1,
+        on = t - DIG.claws[i];
+      if (on < 0) return;
+      if (now(DIG.claws[i] + 0.06)) {
+        const q = this.out(_a.set(e * 22, 0, 24));
+        this.plume(q.x, q.z, 7, 16, 34);
+        this.audio.crack(q.x, q.z);
+      }
+      if (on < 0.62) {
+        // straight up through it, wide open
+        this.reach(c, _c.set(e * 22, this.depth + 17, 24), _d.set(e * 0.15, 1, 0.12), 13, dt);
+        c.open = damp(c.open, on > 0.34 ? 1.25 : 0.1, 12, dt);
+      } else if (t < DIG.shake) {
+        // down on the sand, and it pulls. The one that has nothing to do yet waits for the other
+        this.reach(c, _c.set(e * (27 + 3 * smooth(DIG.hauls[0], DIG.hauls[2], t)), this.depth + 5, 20), _d.set(e * 0.5, -0.3, 1), 15, dt);
+        c.open = damp(c.open, 0.7, 9, dt);
+        if (now(DIG.claws[i] + 0.8)) {
+          const q = this.out(_a.set(e * 32, 0, 32));
+          this.plume(q.x, q.z, 9, 9, 14);
+          this.audio.tread(q.x, q.z, 3);
+        }
+      }
+    });
+    for (const [i, at] of DIG.hauls.entries()) {
+      if (!now(at)) continue;
+      // it rocks from side to side to get free, and tips back with every pull
+      this.give.roll[1] += (i % 2 ? -1 : 1) * 2.4;
+      this.give.pitch[1] -= 1.5;
+      this.give.nod[1] -= 2;
+      this.plume(p.x, p.z, 32, nap ? 16 : 24, 20 + 4 * i);
+      this.audio.burrow(p.x, p.z, 1.4);
+      this.audio.tread(p.x, p.z, 2);
+    }
+    const [a, b, c] = DIG.hauls,
+      deep = lerp(lerp(lerp(DIG.lies, 15, smooth(a, a + 0.6, t)), 6, smooth(b, b + 0.6, t)), 0, smooth(c, c + 0.65, t));
+    this.depth = lerp(this.depth, Math.min(this.depth, deep), k);
+    this.dig = +(t > a + 0.4 && t < c + 0.4);
+    if (now(DIG.tail)) {
+      const q = this.out(_a.set(-6, 0, -44));
+      this.plume(q.x, q.z, 9, 18, 40);
+      this.give.wx[1] += 90;
+      this.give.sting[1] += 14;
+      this.audio.crack(q.x, q.z);
+    }
+    if (t > DIG.tail) this.swing(16 * Math.sin((t - DIG.tail) * 3) * smooth(DIG.end, DIG.tail, t), dt, 7);
+    if (now(DIG.shake)) {
+      this.shudder(1.4);
+      this.plume(p.x, p.z, 30, 18, 16);
+    }
+    if (t > DIG.stretch - 0.3) {
+      // into the sun with all of it: claws wide, tail as high as it goes
+      const up = smooth(DIG.stretch - 0.3, DIG.stretch + 0.4, t) * smooth(DIG.end, DIG.end - 0.6, t);
+      this.claws.forEach((c, i) => {
+        const e = i ? -1 : 1;
+        this.reach(c, _c.set(e * (25 + 9 * up), 13 + 22 * up, 32 - 4 * up), _d.set(e * (0.75 * up - 0.24), 0.05 + 0.85 * up, 1 - 0.3 * up), 7, dt);
+        c.open = damp(c.open, 0.3 + 0.95 * up, 8, dt);
+      });
+      this.lean = damp(this.lean, -0.1 * up, 5, dt);
+      this.bend[1].y += 9 * up * k;
+      this.bend[2].y += 16 * up * k;
+    }
+    if (t < DIG.end) return;
+    this.digT = -1;
+    this.g.mounds[0].w = 0;
   }
   private living(dt: number, game: GameManager) {
     if (!this.about) return;
@@ -1638,12 +1768,15 @@ export class Scorpion {
     const look = by && this.heedT > 0.3 && this.heedT < 9 && (d.now !== 'nap' || far < 80);
     this.heed = damp(this.heed, +look, 3, dt);
     p.y = damp(p.y, this.g.height(p.x, p.z) - this.g.swell(p.x, p.z), 5, dt); // the sand it heaves up itself does not lift it
+    if (this.digT >= 0) {
+      this.unearth(dt);
+      this.turn = damp(this.turn, 0, 4, dt);
+      this.amble(0, dt);
+      return;
+    }
     let deep = 0,
       go = 0;
-    if (this.upT < 1.6) {
-      if (this.upT >= 0.7 && this.upT - dt < 0.7) this.shudder(1);
-      this.ease(dt);
-    } else if (this.shy > 0) {
+    if (this.shy > 0) {
       deep = 8;
       this.cower(dt);
     } else if (look) {
@@ -2089,7 +2222,7 @@ export class Scorpion {
   }
   private legs(dt: number, swim: boolean) {
     if (swim) return this.wade(dt);
-    this.thighs.visible = this.shins.visible = true;
+    this.thighs.visible = this.shins.visible = this.mode !== 'free' || this.depth < 20;
     const loose = this.mode === 'rise' && this.depth < 0 ? 1 : this.mode === 'freeing' ? 0.4 * smooth(3, 2.4, this.t) : 0;
     const busy = (i: number) => this.feet[i].t < 1;
     let landed = false;

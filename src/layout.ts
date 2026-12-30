@@ -43,8 +43,8 @@ export const SUN_GATE = { x: 0, y: 9, z: -94 } as const;
 export const PORCH = { x: -2, y: 40, z: 214, pitch: -0.12 } as const;
 /** Where the ship hangs behind the start menu, how it is turned, and how far the view sways to each side, in radians. */
 export const BERTH = { x: -2, y: 40, z: 214, yaw: -0.6, sway: 0.3 } as const;
-/** The portals at home, in the order their worlds are won: which island each stands in the middle of, and its size beside the Sun
-    Gate, which is the first of them. Each stands higher than the one before, first on one side of the sky and then on the other. */
+/** The great rings at home: which island each stands in the middle of, and its size beside the Sun Gate. The first is the Sun Gate itself, which is only a
+    gate. The others are the portals, in the order their worlds are won. Each stands higher than the one before, first on one side of the sky and then on the other. */
 export const PORTALS: readonly { isle: number; size: number }[] = [
   { isle: 0, size: 1 },
   { isle: 5, size: 0.78 },
@@ -54,7 +54,7 @@ export const PORTALS: readonly { isle: number; size: number }[] = [
   { isle: 12, size: 0.72 },
   { isle: 13, size: 0.95 },
 ];
-/** Where a portal stands and the way it faces, which is to where you come in. Skyhenge's own is the Sun Gate and goes by that. */
+/** Where a portal stands and the way it faces, which is to where you come in. The Sun Gate is none, and goes by its own place. */
 export const facing = (door: number) => {
   const [x, z] = ISLANDS[PORTALS[door].isle],
     d = Math.hypot(PORCH.x - x, PORCH.z - z);
@@ -68,11 +68,45 @@ const by = (door: number, out: number, side = 0): readonly [x: number, z: number
 /** The obelisk at home that plays the tutorial again: the island it has to itself, at the back and in plain sight between two
     portals from where you come in, and how it is turned. */
 export const PRIMER = { isle: 6, turn: 0.28 } as const;
+/** Where Skyhenge is begun again from at home: it stands on the ground in the Sun Gate's own place, in the break at the back of the volcano's rim. `y` is the height you
+    fly up to it at, and `size` makes it tall enough to be seen past the freed Dragon from where you come in. */
+export const AGAIN = { x: SUN_GATE.x, y: 17, z: SUN_GATE.z, size: 1.6 } as const;
 /** The forge, a great obelisk where ships are upgraded: in the middle of the island to the right of where you come in, and how much room it has. */
 export const FORGE = { isle: 3, clear: 21 } as const;
-/** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
-    lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
-export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
+/** The island of the ships, to the left of where you come in. The map is dealt with a smaller one there (`isle` in ISLANDS), which is thrown away,
+    and this one stands in its place (moorings.ts): x and z of its middle, and its radius. It is laid out as an open fan, from a round floor at the front
+    edge that you come in over: `foot` metres from the middle of the island. Every ship lies on a ray of that fan. */
+export const FLEET = { isle: 2, x: -154, z: 107, R: 56, foot: 50, wall: 69 } as const;
+const AXIS = (() => {
+  const d = Math.hypot(FLEET.x - PORCH.x, FLEET.z - PORCH.z);
+  return { x: (FLEET.x - PORCH.x) / d, z: (FLEET.z - PORCH.z) / d };
+})();
+/** A place on it: `deep` metres from the foot of the fan toward the back, `side` to the right as you come in. */
+export const moored = (deep: number, side: number): readonly [x: number, z: number] => [
+  FLEET.x + AXIS.x * (deep - FLEET.foot) - AXIS.z * side,
+  FLEET.z + AXIS.z * (deep - FLEET.foot) + AXIS.x * side,
+];
+/** The other way round: how deep a place is and how far to the side. */
+export const mooring = (x: number, z: number): readonly [deep: number, side: number] => {
+  const dx = x - FLEET.x,
+    dz = z - FLEET.z;
+  return [dx * AXIS.x + dz * AXIS.z + FLEET.foot, dz * AXIS.x - dx * AXIS.z];
+};
+/** How something is turned that stands on the ray `a` and looks down it, at who comes in. */
+export const downRay = (a: number) => Math.atan2(-AXIS.x, -AXIS.z) - a;
+/** The angle from one ray to the next. */
+export const RAY = 0.294;
+/** The places for ships: how far out from the foot of the fan, on which ray, and which of the two levels. Six side by side in front, and five on the
+    step behind, seen through the gaps between those, from the middle outward. A new ship takes the next one, so there is room for four more. */
+export const BERTHS: readonly { r: number; a: number; row: 0 | 1 }[] = [
+  ...[-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map(k => ({ r: 60, a: k * RAY, row: 0 as const })),
+  ...[0, -1, 1, -2, 2].map(k => ({ r: 78, a: k * RAY, row: 1 as const })),
+];
+/** How high a ship floats over the ground of its place. */
+export const AFLOAT = 8.2;
+/** The stone fliers that wake to be practised on: on the grass at the front of the back island on the right, where you see them as
+    you come, and clear of its stones, the spring, the Dragon asleep with its tail round it, and the way the fox runs. */
+export const FLOCK = { x: 109, z: -151, turn: -0.25 } as const;
 /** Where the freed Dragon's day begins: on the grass of the crater, beside the vent and behind the break in the rim, so that you see it over
     the ground from where you come home to. Written like the places after it. */
 export const BED = [8, 25, -0.5, -0.7] as const;
@@ -195,13 +229,13 @@ export const CRYSTALS: readonly CrystalSpot[] = [
   [0, -116, 3, 0, 200],
 ];
 /** The portals stand sealed over a run as well, and three of the crystals, a charge, some barrels and a shell were dealt right where one of
-    them is. These stand by it instead: crystals out in front of the ring they hold shut. The lists themselves stay as they are, because the
+    them is. A charge and a shell were dealt where the ships' island has its places now. These stand by it instead: crystals out in front of the ring they hold shut. The lists themselves stay as they are, because the
     rest of the map was dealt round them and every rock of it would move. By their place in each list. */
 const ASIDE: Record<'crystals' | 'charges' | 'barrels' | 'shells', Readonly<Record<number, readonly [x: number, z: number]>>> = {
   crystals: { 6: by(2, 25), 8: by(5, 18.5), 9: by(6, 20.5) },
-  charges: { 5: by(4, 12) },
+  charges: { 1: moored(0, 0), 5: by(4, 12) },
   barrels: { 5: by(5, -14, 9) },
-  shells: { 3: by(5, -14, -9) },
+  shells: { 1: moored(25, 30), 3: by(5, -14, -9) },
 };
 const moved = <T extends readonly [x: number, z: number, ...rest: unknown[]]>(list: readonly T[], to: Readonly<Record<number, readonly [x: number, z: number]>>) =>
   list.map((q, i): T => (to[i] ? ([...to[i], ...q.slice(2)] as unknown as T) : q));
@@ -223,7 +257,7 @@ export const CHARGES: readonly (readonly [x: number, z: number, under: number, u
   [54, 121, -50, 14],
 ];
 /** What comes up out of the volcano through the shaft in the main island, and carries a ship from the lava to the highest islands: x, z,
-    radius, top. At home it only just comes out of the crater (`low`): the way to the first portal runs right over it. */
+    radius, top. At home it only just comes out of the crater (`low`): the way to the islands at the back runs right over it. */
 export const DRAFT = { x: 0, z: -17, r: 18.5, top: 176, low: 12 } as const;
 /** The five vents round the volcano, all on one bed of lava with it: x, z, radius, and how high the wind they turn into carries a ship.
     Each stands clear of the mountain's foot, the islands, the roosts and the ring of speed rings, and out of the line from where you come home to any portal. */
@@ -234,6 +268,9 @@ export const VENTS: readonly (readonly [x: number, z: number, r: number, top: nu
   [132, -248, 10, 146],
   [-56, -268, 10, 150],
 ];
+/** The one of them right in front of the ships' island, and how high its wind goes at home: under whoever comes in, or it would carry off a ship that
+    slows down there to choose. */
+export const HUSHED = { vent: 0, top: 10 } as const;
 /** Bare ground on the islands: x, z, radius. Nothing is built there. */
 export const CLEARINGS: readonly (readonly [x: number, z: number, r: number])[] = [
   [-72, 132, 14],

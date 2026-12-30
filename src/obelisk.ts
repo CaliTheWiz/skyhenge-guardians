@@ -49,7 +49,7 @@ const block = (x0: number, x1: number, d: number, X0: number, X1: number, D: num
   return g;
 };
 /** One stone of a round floor or kerb. */
-const paver = (r0: number, r1: number, a: number, wide: number, y0: number, y1: number) => {
+export const paver = (r0: number, r1: number, a: number, wide: number, y0: number, y1: number) => {
   const g = new THREE.BoxGeometry(1, 1, 1, 2, 1, 1),
     p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {

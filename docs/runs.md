@@ -2,14 +2,16 @@
 
 ## Shape of a run
 
-- **Two halves.** The first version put everything in one run, which was too much to do before the clock ran out. Now it is four
+- **Two halves.** The first version put everything in one run, which was too much for one go. Now it is four
   canyon crystals and the Sky Dragon, then six crystals on the islands and the Void Titan. A lost run can continue from
   the last crystal or boss (see [Saves](#saves)).
 - **The sun is gone until the Titan falls**: behind the menu of a save without a home, through the canyon and over the islands. When it came only with the last fight, the light coming
   back at the end gave back what had been lost for three minutes. It shows without a word what a run is for, and tells a run from home at a glance. Down by the lava the dark is milder,
   since that is where a player learns to see what is what.
 - **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [The volcano](skyhenge.md#the-volcano)).
-- **The clock pushes you along, it isn't meant to beat you.**
+- **Nothing counts down, and nothing is timed.** There used to be a clock to beat, medals for a quick run and a leaderboard. All of it asked players to hurry through places that are there to be looked
+  at. What makes a moment urgent has to be in the world and in sight: something that throws, falls, blows up behind you or races you. Only a race has a clock (`Land.clock`), and only the desert's
+  keeps a best time. What else there is to find, no screen tells.
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
 - **Rock and cloud are cover** (`spots` in `src/world.ts`). Nothing takes aim at a ship it can't see. An attack through the island
@@ -102,7 +104,7 @@ told is out in about a minute and a half.
 - **Sending a shot back has a crystal to itself** (`by: 'back'`, `SPIT`), since the Void Titan's fight is built round it. Only its own shot breaks it. It heats to the colour of
   its shot first, as the sentinels do, and the shot is the sentinels' own at half their pace, so the closing ring can be watched. It keeps shooting until one comes back. BOOST is lit
   for this, but only for a tap: holding it waits for its own lesson, the next one.
-- **Nobody can fail it or get stuck.** The clock and the score start at the mouth, with a whole ship and no bombs in store. The hull
+- **Nobody can fail it or get stuck.** The score starts at the mouth, with a whole ship and no bombs in store. The hull
   never drops under 42% inside. Everything a lesson needs stays within reach until it is done, the chimney's air carries every ship
   up, and a player who flies for 14 seconds without getting any further has the view brought round to what is next.
 - **It waits for the player until the end.** The roof only shuts the way back behind each lesson. After the last lesson it really follows.
@@ -136,18 +138,16 @@ told is out in about a minute and a half.
   is the old Main menu button, renamed once there is a place to come back to, and the line above it names that place.
 - **You come back to a place, not to a moment.** A run picked up starts where that stage starts, with a full hull and the broken
   crystals gone. Saving every enemy and shot would be far more to keep right, and could trap a player in a moment they can't survive.
-- **The clock is what it was, or a fair share for what is left to do, whichever is more** (`start` in `src/main.ts`). Without the
-  second part, a run saved with seconds to go could never be finished.
 - **A run goes on in the ship it was flown in.** With another ship picked, the button starts a new run and says so, and the line over
   it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
   instead, and a run starts at its portal or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
 - **A lost run ends on a screen and a won one doesn't**: it turns into home. See [From the run to home](home.md#from-the-run-to-home).
-- A continued run can win a skin and a medal, since the time flown keeps adding up, but sets no best time.
-- **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and best time, and its own
+- A continued run can win everything a whole one can.
+- **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and finds, and its own
   first time through the tunnel.
-  The leaderboard, callsign, settings and the ghost belong to the device: a board is more fun with everyone on it.
+  The settings belong to the device.
 - **Save 1 uses the names things were kept under before there were three** (`keyOf`), so nothing had to be moved, and what a player
-  had is simply in it. Skins that old scores prove were won are counted once, for Save 1 only (`wasOne`).
+  had is simply in it. Skins that the old leaderboard proves were won are counted once, for Save 1 only (`wasOne`, `oldWinners`).
 - **A save can have a name** (`nameOf`, `keepName`), up to 12 letters, and goes by its number until then. Only what the game's own lettering
   can write is kept: an accent goes, its letter stays. The pencil on the ship page changes it. A new game's name waits for Start, like
   everything else about a save that may still be somebody's.

@@ -20,6 +20,8 @@ What every place is made of, and why. `tests/scenes.mjs` takes pictures of all o
 - **What is drawn is what a ship hits.** The shape of the ground, and `Collider.faces` where there are any, stays what it was. Detail goes in the light.
 - **The map is dealt from one row of random numbers.** A stone or tree drawn differently must still take as many numbers as the old one did,
   or everything placed after it moves, saved runs and speed rings with it. That is why some old shapes are still made and thrown away.
+- **To put a different island where one was dealt**, deal the old one, throw it away, and build the new one from numbers of its own (`moor`, `berth` in `src/world.ts`, for the ships' island). Whatever is still dealt
+  after that has to go by the old one, such as grass and banners. Compare every collider, tree and rock on the rest of the map before and after.
 
 ## Lava, water and clouds
 

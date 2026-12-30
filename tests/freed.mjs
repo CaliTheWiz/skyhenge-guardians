@@ -21,7 +21,6 @@ export default async ({ browser, url }) => {
         // round and round the middle of the canyon, and never out of time or shot down
         const a = game.elapsed * 0.35;
         s.hull = s.st.hull;
-        game.time = 300;
         s.vel.set((Math.cos(a) * 90 - s.pos.x) * 1.5, (-84 - s.pos.y) * 1.5, (186 + Math.sin(a) * 60 - s.pos.z) * 1.5).clampLength(0, 40);
         game.tick(1 / 60);
       };

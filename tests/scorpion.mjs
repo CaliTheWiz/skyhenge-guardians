@@ -73,6 +73,7 @@ export default async ({ browser, url }) => {
         out.rings = some.length;
         game.charges = 0;
         g.last = 1e9;
+        for (const r of s.raiders.list) r.wrecked = true; // nobody to wait for at the gate
         for (const q of g.bombs) {
           if (q.lane.pillars.some(p => Math.abs(p.s - q.s) < p.r + 10 && Math.abs(p.a - q.a) < p.r + 3)) out.blocked++;
           if (q.lane !== g.main) continue;
@@ -201,13 +202,13 @@ export default async ({ browser, url }) => {
           go(1);
           out.under = Math.max(out.under, den.floor(k.pos.x, k.pos.z) - k.pos.y);
         }
-        // the ring in there mends the hull, and comes back. The ship may have been through it on its way to the door just now
-        out.met = +s.spring.t.toFixed(1);
-        s.spring.t = -1;
+        // each ring in there mends the hull, and comes back. The ship may have been through one on its way to the door just now
+        out.met = s.springs.map(o => +o.t.toFixed(1));
         out.mend = [];
-        for (let i = 0; i < 2; i++) {
+        for (const o of s.springs) for (let i = 0; i < 2; i++) {
+          if (!i) o.t = -1;
           k.hull = k.st.hull * 0.2;
-          k.pos.copy(s.spring.stone.position);
+          k.pos.copy(o.stone.position);
           go(1);
           const once = k.hull / k.st.hull;
           go(1);
@@ -220,6 +221,9 @@ export default async ({ browser, url }) => {
         }
         out.far = Math.round(g.den.far(k.pos.x, k.pos.z));
         out.r = g.den.r;
+        // one low and one high: over the reach of the claws, and with all of it clear of the roof
+        out.high = s.springs.map(o => Math.round(o.stone.position.y - g.den.floor(o.stone.position.x, o.stone.position.z)));
+        out.room = Math.min(...s.springs.map(o => g.den.top(o.stone.position.x, o.stone.position.z) - o.stone.position.y));
         out.sand = [s.squall.drift.visible && s.squall.drift.scale.y === 1 && s.squall.door.visible, s.squall.ring.visible, s.squall.wall.visible];
         const span = l => Math.round((Math.max(...l) - Math.min(...l)) * 10) / 10,
           [l, r] = out.arms;
@@ -242,7 +246,8 @@ export default async ({ browser, url }) => {
       });
       check(chase.open === 1 && chase.left === 1 && /1 left$/.test(chase.sign) && chase.at.at(-1) - chase.at[0] > 1200 && chase.at.every((q, i, l) => !i || q - l[i - 1] > 300), `the scorpion runs, and the crystals on its back come up one by one along the way ${JSON.stringify(chase)}`);
       check(chase.ring === 'ring' && chase.inside && chase.state === 'fight' && chase.bar, 'with the last of them gone it comes up in its den and fights');
-      check(chase.mend.every(q => q > 0.4 && q < 0.6), `a ring in there mends the hull, once, and is back after a while ${chase.mend}`);
+      check(chase.mend.length === 8 && chase.mend.every(q => q > 0.4 && q < 0.6), `each ring in there mends the hull, once, and is back after a while ${chase.mend}`);
+      check(chase.high[0] < 40 && chase.high[1] > 70 && chase.room > 18, `one of them is low and one high up under the roof ${JSON.stringify([chase.high, chase.room])}`);
       check(chase.shut === 1 && chase.far < chase.r + 2, 'and there is no way out');
       check(chase.lowest > 2 && chase.under < 0, `the sand in it leaves no gap, and nobody gets into it ${[chase.lowest, chase.under.toFixed(1)]}`);
       check(chase.gap[0] > 300 && chase.gap[1] < 150 && chase.blown > 150, `a storm comes up behind the chase and carries on whoever stops ${JSON.stringify([chase.gap, chase.blown])}`);
@@ -466,6 +471,126 @@ export default async ({ browser, url }) => {
         check(!errors.length, `no errors ${name} ${errors.slice(0, 2)}`);
         await context.close();
       }
+    })(),
+    (async () => {
+      const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true });
+      await tools(page);
+      // the tail against every ship: flying straight on is hit, and a boost or a Space move once the tail is up is enough to be clear of it
+      const dodge = await page.evaluate(() => {
+        const out = { on: {}, hit: [], near: 99, rose: {}, roseHit: [], open: {} };
+        let tail = false; // the crystals' guards shoot as well, and that is not what is asked here
+        const { sting } = game.goSand(true) ?? game.sand,
+          defend = sting.defend.bind(sting),
+          fight = () => game.sand.boss.mt;
+        sting.defend = (...a) => ((tail = true), defend(...a), (tail = false));
+        /** Flies straight on at cruising speed until `end`, and does `what` once `clock` says `at`. How much it was hurt, and how near the sting came. */
+        const pass = (what, at, clock, end, tip) => {
+          const k = game.skiff;
+          let done = false,
+            hurt = 0,
+            near = 99;
+          const real = k.damage;
+          k.damage = (...a) => ((hurt += tail || clock === fight ? a[0] : 0), real.apply(k, a));
+          push.throttle = 1;
+          for (let i = 0; i < 240 && clock() < end; i++) {
+            if (what && !done && clock() >= at) {
+              done = true;
+              if (what === 'boost') push.boost = true;
+              else k.trick(1, game.inp);
+            }
+            go(1);
+            if (tip()) near = Math.min(near, tip().distanceTo(k.pos));
+          }
+          delete k.damage;
+          Object.assign(push, { throttle: 0, boost: false });
+          return [hurt, near];
+        };
+        const line = (x, y, z, yaw) => {
+          const k = game.skiff,
+            v = k.st.cruise;
+          k.pos.set(x, y, z);
+          k.vel.set(-Math.sin(yaw) * v, 0, -Math.cos(yaw) * v);
+          k.yaw = game.rig.yaw = game.inp.yaw = yaw;
+          game.rig.pitch = game.inp.pitch = 0;
+          k.hull = k.st.hull;
+          k.boost = k.st.cell;
+          k.tricks = k.st.tricks;
+          k.rollCd = k.hurt = k.safe = k.phaseT = k.burst = 0;
+          k.dodgeT = 99;
+        };
+        const WAYS = [[null, 0], ['boost', 0.5], ['boost', 1.05], ['boost', 1.1], ['roll', 0.5], ['roll', 1.05], ['roll', 1.1]];
+        for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard']) {
+          game.pick(ship, true);
+          den();
+          const s = game.sand,
+            b = s.boss,
+            k = game.skiff,
+            d = s.gorge.den;
+          for (const [what, at] of WAYS) {
+            b.go('walk');
+            b.restT = 99;
+            b.pos.set(d.x, d.y, d.z);
+            b.pace = b.slip = 0;
+            line(d.x + k.st.cruise * 1.9, d.y + 26, d.z + 58, Math.PI / 2);
+            b.yaw = Math.atan2(k.pos.x - d.x, k.pos.z - d.z);
+            push.throttle = 1;
+            go(36);
+            b.go('stab');
+            const [hurt, near] = pass(what, at, fight, 1.55, () => b.mt > 1.15 && b.out(b.curve.getPoint(1)));
+            if (!what) out.on[ship] = hurt;
+            else {
+              if (hurt) out.hit.push(`${ship} ${what} ${at}`);
+              out.near = Math.min(out.near, Math.round(near));
+            }
+          }
+          // the same near the crystals before the chase
+          game.goSand(true);
+          const j = s.sting.jab,
+            r = s.hold.roses[0].at;
+          s.state = 'done';
+          s.gorge.held = s.gorge.barred = false;
+          for (const [what, at] of [[null, 0], ['boost', 0.5], ['boost', 0.95], ['roll', 0.5], ['roll', 0.95]]) {
+            j.t = -1;
+            j.wait = 99;
+            s.gorge.jump(8965);
+            line(r.x + 60 + k.st.cruise * 1.2, r.y + 18, r.z + 50, Math.PI / 2);
+            push.throttle = 1;
+            go(6);
+            j.wait = 0;
+            go(30, () => j.t >= 0);
+            const [hurt] = pass(what, at, () => (j.t < 0 ? 0 : j.t), 1.6, () => null);
+            if (!what) out.rose[ship] = hurt;
+            else if (hurt) out.roseHit.push(`${ship} ${what} ${at}`);
+          }
+        }
+        // how long it lies open each time it has run into the side: longer once only its heart is left
+        den();
+        const s = game.sand,
+          b = s.boss,
+          lie = mark => {
+            b.go('dazed');
+            let n = 0;
+            for (let i = 0; i < 60 * 8 && b.move === 'dazed'; i++) {
+              stand(80, 0.3, 40);
+              game.skiff.hull = game.skiff.st.hull;
+              go(1);
+              n += +mark.alive;
+            }
+            return +(n / 60).toFixed(1);
+          };
+        for (const c of b.claws) ((c.mark.alive = true), s.strike(c.mark, 999, game));
+        out.open.sting = lie(b.bulb.mark);
+        b.bulb.mark.alive = true;
+        s.strike(b.bulb.mark, 999, game);
+        out.open.heart = lie(b.heart.mark);
+        return out;
+      });
+      check(Object.values(dodge.on).every(n => n > 0) && Object.values(dodge.rose).every(n => n > 0), `the tail hits whoever flies straight on, in every ship ${JSON.stringify([dodge.on, dodge.rose])}`);
+      check(!dodge.hit.length && dodge.near > 12, `and a boost or a Space move gets every ship clear of it ${JSON.stringify([dodge.hit, dodge.near])}`);
+      check(!dodge.roseHit.length, `near the crystals as well ${dodge.roseHit}`);
+      check(dodge.open.heart > dodge.open.sting + 1 && dodge.open.heart < 7, `it lies open longest when only its heart is left ${JSON.stringify(dodge.open)}`);
+      check(!errors.length, `no errors in all of that ${errors.slice(0, 2)}`);
+      await context.close();
     })(),
   ]);
 };

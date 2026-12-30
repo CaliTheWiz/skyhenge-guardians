@@ -10,11 +10,16 @@ import { SHOTS, check, openGame } from './lib.mjs';
 
 const SHIPS = { interceptor: 'Arrow', vanguard: 'Hammer', phantom: 'Shadow', orrery: 'Halo', dragonfly: 'Spark', needle: 'Needle', shard: 'Shard' },
   RATE = 32000,
+  /* How often each ship is recorded. Rushing wind is noise, new each time the game opens, and how loud two seconds of it come out differs by a decibel or more.
+     So what counts is what several takes come to, and each of them starts from a chance of its own. Otherwise anything new in the game that draws
+     on chance would move these numbers, with no sound changed. */
+  TAKES = 4,
   // when each part of the recording starts and ends, in seconds, leaving out where one runs into the next
   PARTS = { idle: [0.6, 1.9], cruise: [2.8, 4.9], start: [5, 5.45], boost: [5.7, 7.9], end: [8.02, 8.6] };
 
 /** Plays one ship into a recording and hands back both channels. Runs in the page. */
-const record = async ([ship, cruise, rate]) => {
+const record = async ([ship, cruise, rate, take]) => {
+  chance(take);
   const Real = window.AudioContext,
     tape = new OfflineAudioContext(2, rate * 9.5, rate),
     was = game.audio,
@@ -52,6 +57,7 @@ const record = async ([ship, cruise, rate]) => {
 
 /** Picks a ship on the start menu a second in, the way a tap does, or only plays the menu's music when no ship is given. Runs in the page. */
 const recordPick = async ([from, ship, rate]) => {
+  chance(1);
   const Real = window.AudioContext,
     tape = new OfflineAudioContext(2, rate * 4, rate),
     was = game.audio,
@@ -83,6 +89,7 @@ const recordPick = async ([from, ship, rate]) => {
 
 /** The freed Dragon's voice by itself, from close by. Runs in the page. */
 const recordVoice = async ([glad, rate]) => {
+  chance(1);
   const Real = window.AudioContext,
     tape = new OfflineAudioContext(2, rate * 4.5, rate),
     a = new game.audio.constructor();
@@ -197,6 +204,11 @@ export const print = x => {
     sum = bands.reduce((a, b) => a + b, 0);
   return { db: 10 * Math.log10(all / n / (N * N) + 1e-15) + 40, bands: [...bands].map(b => Math.sqrt(b / sum)), pulse: pulse.map(v => v * 4), pure: Math.log10(flat / n + 1e-6) };
 };
+/** What several takes of one sound come to. */
+const middle = all => {
+  const mean = f => all.reduce((sum, p) => sum + f(p), 0) / all.length;
+  return { db: mean(p => p.db), pure: mean(p => p.pure), bands: all[0].bands.map((_, i) => mean(p => p.bands[i])), pulse: all[0].pulse.map((_, i) => mean(p => p.pulse[i])) };
+};
 export const apart = (a, b) =>
   Math.hypot(...a.bands.map((v, i) => v - b.bands[i])) + Math.hypot(...a.pulse.map((v, i) => v - b.pulse[i])) + Math.abs(a.pure - b.pure) * 0.4;
 
@@ -207,14 +219,18 @@ export default async ({ browser, url }) => {
   fs.mkdirSync(dir, { recursive: true });
   for (const [ship, name] of Object.entries(SHIPS)) {
     const cruise = await page.evaluate(k => (game.pick(k), game.skiff.st.cruise / game.skiff.st.boost), ship),
-      got = (await page.evaluate(record, [ship, cruise, RATE])).map(s => {
-        const b = Buffer.from(s, 'base64');
-        return Float32Array.from(new Int16Array(b.buffer, b.byteOffset, b.length / 2), v => v / 32767);
-      });
-    fs.writeFileSync(path.join(dir, `${name.toLowerCase()}.wav`), wav(got, RATE));
-    const mono = got[0].map((v, i) => (v + got[1][i]) / 2);
-    prints[ship] = Object.fromEntries(Object.entries(PARTS).map(([k, [a, b]]) => [k, print(mono.slice(a * RATE, b * RATE))]));
-    prints[ship].peak = got.reduce((m, ch) => ch.reduce((n, v) => Math.max(n, Math.abs(v)), m), 0);
+      takes = [];
+    for (let i = 0; i < TAKES; i++)
+      takes.push(
+        (await page.evaluate(record, [ship, cruise, RATE, i + 1])).map(s => {
+          const b = Buffer.from(s, 'base64');
+          return Float32Array.from(new Int16Array(b.buffer, b.byteOffset, b.length / 2), v => v / 32767);
+        }),
+      );
+    fs.writeFileSync(path.join(dir, `${name.toLowerCase()}.wav`), wav(takes[0], RATE));
+    const mono = takes.map(got => got[0].map((v, i) => (v + got[1][i]) / 2));
+    prints[ship] = Object.fromEntries(Object.entries(PARTS).map(([k, [a, b]]) => [k, middle(mono.map(x => print(x.slice(a * RATE, b * RATE))))]));
+    prints[ship].peak = Math.max(...takes.flat().map(ch => ch.reduce((n, v) => Math.max(n, Math.abs(v)), 0)));
   }
   const ids = Object.keys(SHIPS);
   if (process.env.SOUND_PRINT) {
