@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { TAU, clamp } from './config';
 import { M, box, cyl, loft } from './world';
 import { blade, facets, panel, sides, wear } from './yard';
+import { HULLS } from './carvings';
+import { inscribe } from './runes';
 import type { Build, Suit } from './fittings';
 import type { GeoBatch } from './world';
 import type { Chord, Yard } from './yard';
@@ -46,17 +48,6 @@ function plate(b: Batches, line: Line, k: number, y: number, h: number, hex: num
   slab(b.gold, line, k, y - h * 0.25, h * 0.45, WHITE, 0.06, 1.07);
   if (stone) wear(b.paint, 'stone', () => slab(b.paint, line, k, y, h, hex));
   else slab(b.paint, line, k, y, h, hex);
-}
-/** Runes cut in a row along +z and lit from inside. */
-function runes(b: GeoBatch, n: number, size: number, at: THREE.Matrix4) {
-  const put = (x: number, z: number, l: number, turn: number, i: number) =>
-    b.add(box(0.12 * size, 0.05, l * size), at.clone().multiply(M(x * size, 0, i * size * 1.7 + z * size, 0, turn, 0)), WHITE);
-  for (let i = 0; i < n; i++) {
-    put(0, 0, 1.15, 0, i);
-    if (i % 3 !== 1) put(0.2, -0.28, 0.55, 0.9, i);
-    if (i % 3 !== 0) put(0.2, 0.2, 0.5, -0.8, i);
-    if (i % 3 === 1) put(-0.2, -0.1, 0.5, -0.8, i);
-  }
 }
 /** Gold along the front of a wing, thinning out with it. */
 function edge(b: GeoBatch, k: number, line: readonly Chord[], thick: number) {
@@ -162,7 +153,7 @@ const DAGGER: readonly Chord[] = [
       }, SOLID);
       y.piece(lid, b => {
         plate(b, [[0.35, 0], [1.5, 0.68], [1.5, 1.65], [0.35, 1.6]], k, 0.06, 0.1, STONE, true); // prettier-ignore
-        runes(b.glow, 3, 0.34, M(k * 0.52, 0.17, 0.95, 0, k * 1.42));
+        inscribe(b.glow, HULLS.lids[k > 0 ? 1 : 0], M(k * 0.94, 0.19, 1.03, 0, k * -0.15).multiply(M(0, 0, 0, -Math.PI / 2)), { size: 0.17, deep: 0.1 }); // with their heads to the bow
       }, ['paint']);
       return { up, g, lid };
     });
