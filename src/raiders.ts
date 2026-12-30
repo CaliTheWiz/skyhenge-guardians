@@ -64,7 +64,7 @@ const RUSH = {
 /** How far short of the gate he stops until everybody else is through. */
 const SHY = 40;
 /** Where he may be found in the free desert: figures of eight over the oasis, clear of its cliffs, its arch and the scorpion. */
-const EIGHT = { s: [-465, 150], a: [-25, 95], b: [36, 8], pace: 0.25, from: [90, 0, 88] } as const;
+const EIGHT = { s: [-465, 150], a: [-25, 95], b: [43, 8], pace: 0.25, from: [90, 0, 88] } as const;
 /** The gold of the first racer, the same as the ship gets (`gild` in entities.ts), and where on his wings it comes off. */
 const GILT = [0xffc13a, 0xd06a10] as const,
   TIP = [4.4, 0.4, -1.8] as const;
