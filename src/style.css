@@ -2848,7 +2848,7 @@ body.ready #fail.on {
   #board li {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 5px;
     min-height: 32px;
     font-size: 12px;
     text-align: left;
@@ -3425,7 +3425,8 @@ body.ready #fail.on {
     padding: 8px 24px;
   }
   #pMain {
-    grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 0.8fr) minmax(0, 1.08fr);
+    grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 0.8fr) minmax(var(--sheet), 1.08fr);
+    --sheet: 264px; /* three of the longest names, side by side */
   }
   #mark {
     font-size: 42px;
@@ -3754,6 +3755,28 @@ body.ready #fail.on {
   }
 }
 /* and where there is width to pass the end of the hull's bar, it sits a little higher, off the bomb button */
+@media (max-height: 420px) and (max-width: 739px) and (orientation: landscape) {
+  #pMain {
+    --sheet: 230px;
+  }
+  #board {
+    padding-inline: 8px;
+  }
+  #board ul {
+    column-gap: 4px;
+  }
+  #board li {
+    gap: 3px;
+    font-size: 11px;
+  }
+  #board small {
+    font-size: 11px;
+  }
+  #board :is(.glyph, em) {
+    width: 18px;
+    height: 15px;
+  }
+}
 @media (max-height: 420px) and (min-width: 740px) and (orientation: landscape) {
   #toast {
     top: calc(66px + var(--t));
