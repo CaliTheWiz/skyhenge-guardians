@@ -18,6 +18,8 @@ import { Hurls } from './hurl';
 import { Tethers } from './tethers';
 
 import { BONES, FINGERS, HORN, REGALIA, arc, bone, carving, claw, cloak, crown, gaze, gem, gemMaterial, hornCurl, jaw, mask, palm, plate, smoothed, lump, voidMaterial } from './titan';
+import { carved, over } from './runes';
+import { WHEEL } from './carvings';
 import { GeoBatch, M, PropBatch, cyl, loft } from './world';
 import type { Prop, VFXPool, WorldBuilder } from './world';
 import type { AudioEngine } from './audio';
@@ -249,7 +251,7 @@ export class VoidTitan {
           arc(b, R.R - 1.1, 0.5, 0.95, a + 0.1, a + 1.14, 0xffffff, { gold: 1, n: 12 });
           for (let q = 0; q < 5; q++) {
             const e = a + 0.3 + q * 0.16;
-            u.add(oct(), M(Math.cos(e) * (R.R + 0.35), Math.sin(e) * (R.R + 0.35), 0, 0, 0, e - Math.PI / 2, q % 2 ? 0.5 : 0.2, q % 2 ? 0.14 : 0.62, 0.78), 0xffffff);
+            for (const s of [0, 1]) carved(u, over(WHEEL[s ? i : 3 - i], 5)[s ? q : 4 - q], M(Math.cos(e) * (R.R + 0.35), Math.sin(e) * (R.R + 0.35), 0, 0, 0, e - Math.PI / 2).multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, 0, 0.62, 0, 0, 0, 0.66, 0.66, 1)), 0xffffff, 0.3);
           }
           for (let q = 0; q < 3; q++) piece(M(Math.cos(a + 0.2 + q * 0.42) * R.R, Math.sin(a + 0.2 + q * 0.42) * R.R, 0, 0, 0, a + 0.2 + q * 0.42 - Math.PI / 2), 5.4, 2.4, 1.4);
         }

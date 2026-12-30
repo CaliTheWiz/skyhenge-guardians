@@ -8,6 +8,8 @@
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { TAU, clamp, hash2, lerp } from './config';
+import { carved } from './runes';
+import { HULLS } from './carvings';
 import { GeoBatch, M, box, loft } from './world';
 import { layerOf } from './hulls';
 import { Yard, blade, facets, mottled, panel, sides, toward } from './yard';
@@ -109,14 +111,11 @@ function ringback(mats: HullMaterials): Hull {
         arch = Math.max(0, -Math.cos(a + TAU / 18)) ** 10 * 0.085;
       scute(b.paint, a, a + TAU / 9, 0.3 + arch, 0.67, i % 2 ? SLAB : SLAB2, 0.07, 2);
       scute(b.paint, a + TAU / 18, a + TAU / 6, 0.67, 1.0, LICHEN, 0.06, 2);
-      // a rune cut into each of the lower nine, no two the same
+      // a rune cut into each of the lower nine
       const at = shell(a + TAU / 18, 0.47, 0.1),
-        n = shell(a + TAU / 18, 0.47, 1.1).sub(at),
-        face = toward(at.x, at.y, at.z, n.x, n.y, n.z),
-        bar = (x: number, h: number, w: number, d: number) => b.glow.add(box(w, d, 0.04), face.clone().multiply(M(x, h, 0)), 0xffffff);
-      bar(0, 0, 0.06, 0.34);
-      bar(i % 3 ? 0.1 : -0.1, 0.14 - (i % 2) * 0.28, 0.24, 0.06);
-      if (i % 3 !== 1) bar(i % 2 ? -0.12 : 0.12, (i % 3) * 0.05 - 0.04, 0.06, 0.2);
+        n = shell(a + TAU / 18, 0.47, 1.1).sub(at).normalize(),
+        side = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+      carved(b.glow, HULLS.shell[i], new THREE.Matrix4().makeBasis(side, n.clone().cross(side), n).setPosition(at).multiply(M(0, 0, 0, 0, 0, 0, 0.14, 0.14, 1)), 0xffffff, 0.04);
     }
     // the belly
     loft(

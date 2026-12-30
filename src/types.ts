@@ -537,7 +537,7 @@ export interface BossPart {
   hp: number;
   hit: number;
 }
-/** A practice target at home. It rings when it is hit and grows back after it breaks. */
+/** A practice target at home: a gong, which rings when it is hit, or a flier in stone, which wakes. Both grow back after they break. */
 export interface Gong {
   readonly kind: 'gong';
   readonly pos: THREE.Vector3;

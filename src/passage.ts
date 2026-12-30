@@ -12,6 +12,8 @@ import { CARVED, patinaMaterial } from './patina';
 import { LOOKS } from './portals';
 import { GL_NOISE, TIME } from './textures';
 import { GL_UNPACK, VISTAS } from './vistas';
+import { carved } from './runes';
+import { PASSAGE } from './carvings';
 import { GeoBatch, M, box } from './world';
 import type { Vista } from './vistas';
 
@@ -195,7 +197,7 @@ export class Passage {
       b.add(box(w, tall, big ? 4.6 : 3.6), at, CARVED.stone[i % CARVED.stone.length], { rough: 0.2 });
       if (big) for (const k of [-1, 1]) b.add(box(0.42, tall + 0.3, 4.9), at.clone().multiply(M(k * w * 0.36)), 0xf2c069, { gold: 1 });
       l.add(box(w * 0.6, 0.12, 0.34), at.clone().multiply(M(0, -tall / 2 - 0.02)), 0xffffff); // a stroke along the inside of each stone
-      for (const k of [-1, 1]) l.add(box(w * 0.55, 0.26, 0.1), at.clone().multiply(M(0, -0.3, k * (big ? 2.33 : 1.83))), 0xffffff);
+      for (const s of [0, 1]) carved(l, PASSAGE[s ? i : n - 1 - i], at.clone().multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, 0, big ? 2.33 : 1.83, 0, 0, 0, 0.72, 0.72, 1)), 0xffffff, 0.1);
     }
     this.stones = new THREE.InstancedMesh(carveGeometry(b.build(), 0.3, 26), patinaMaterial('stone', { fog: false }, { wear: 1, dirt: 0.6 }), MANY);
     this.runes = new THREE.InstancedMesh(l.build(), new THREE.MeshBasicMaterial({ fog: false }), MANY);

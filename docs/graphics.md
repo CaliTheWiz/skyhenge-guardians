@@ -41,6 +41,8 @@
     one wing of the flanker was lit from the wrong side.
   - It costs 7 to 12% more triangles and no more draws. Rounder balls for the billows took that to 24%, so they kept
     their outline.
+- **Every rune comes from one set, in `src/runes.ts`**, so that they belong together wherever they are. `carved` cuts one, `inscribe` a line of them, and `runePage` with `glRunes` draws them in a shader. What is
+  cut where is in `src/carvings.ts`; nothing makes up strokes of its own.
 - A change to the look has to be obvious in before and after pictures taken from the same spot at phone size. Recolouring
   alone is not enough, and nor are changes too subtle to see on a phone.
 

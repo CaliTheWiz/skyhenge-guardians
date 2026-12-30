@@ -1,12 +1,13 @@
 /* SKYHENGE GUARDIANS / flock.ts
-   Something to fight at home: three of the Void Titan's fliers, cut in stone and asleep on broken columns. Flying up to them wakes them. The stone
-   bursts off and they go for you as they would in a run, and once all are down they sit there again. Their shots cost nothing, as nothing does at
-   home. They are the enemies of foes.ts and the sentinel of entities.ts; what is here is where they sleep and when they are up. */
+   Something to fight at home: three of the Void Titan's fliers, cut in stone and asleep on broken columns. They wake when you shoot one of
+   them, and only then. The stone bursts off and they go for you as they would in a run, and once all are down they sit there again. Their shots cost
+   nothing, as nothing does at home. They are the enemies of foes.ts and the sentinel of entities.ts; what is here is where they sleep and when they are up. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
-import { TAU, rand, seeded, smooth } from './config';
+import { TAU, damp, rand, seeded, smooth } from './config';
 import { FLOCK } from './layout';
-import { carved } from './runes';
+import { inscribe } from './runes';
+import { FLOCK as SAYS } from './carvings';
 import { TIME } from './textures';
 import { arc, crown, gaze, jaw, mask, plate } from './titan';
 import { GeoBatch, M, PropBatch, cyl } from './world';
@@ -14,19 +15,19 @@ import type { AudioEngine } from './audio';
 import type { SentinelDrone } from './entities';
 import type { Foe, FoePack } from './foes';
 import type { Prop, VFXPool, WorldBuilder } from './world';
-import type { Collider } from './types';
+import type { Collider, Gong } from './types';
 
 const STONE = 0xb4a596,
   PALE = 0xc9bba9,
   GOLD = 0xe0a356,
   /** How big all of it is, and each of them on its column. */
-  BIG = 1.25,
+  BIG = 1.5,
   SIZE = 1.55,
-  REACH = 15, // how near you fly to wake them, and how far off you have to go before they will wake again
-  CLEAR = 26,
+  TOUGH = 8, // what one of them takes before they wake: a stray shot or two is no reason to
+  HEAL = 2.5, // seconds without a hit until the cracks have closed
   LEASH = 200, // so far off, for so many seconds, and they give up and go back to sleep
   BORED = 3,
-  REST = 3.5; // seconds from the last one down until they sit there again
+  REST = 5; // seconds from the last one down until they sit there again
 /** Each column: how tall it is and who sits on it. They stand in a ring and look outward, so that there is a face to see from every side. */
 const SEATS = [
   { tall: 7.4, who: 'flanker' },
@@ -37,11 +38,15 @@ const SEATS = [
 interface Sleeper {
   readonly mesh: THREE.Mesh;
   readonly eyes: Prop;
+  /** Where it sits. */
+  readonly seat: THREE.Vector3;
   /** The middle of it, which is where it comes out of the stone. */
   readonly heart: THREE.Vector3;
   readonly who: (typeof SEATS)[number]['who'];
   /** The one that is up instead of it. */
   up: Foe | SentinelDrone | null;
+  /** What is shot to wake it: it stands out past the columns' own collider on every side a face looks to. */
+  readonly mark: Gong;
   /** How far it is back in its place, 0 to 1. */
   k: number;
 }
@@ -51,11 +56,13 @@ export class Flock {
   readonly at: THREE.Vector3;
   readonly post: Collider;
   readonly sleepers: Sleeper[] = [];
-  /** `asleep` until you come, then one after another they wake, are `up` until the last is down, and there is a `rest` before they are back. */
+  /** `asleep` until you shoot at them, then one after another they wake, are `up` until the last is down, and there is a `rest` before they are back. */
   state: 'asleep' | 'waking' | 'up' | 'rest' = 'asleep';
   private t = 0;
-  private away = true;
   private far = 0;
+  /** Seconds since the last hit, and how near they are to waking, 0 to 1. */
+  private quiet = 0;
+  private sore = 0;
   private readonly runes: Prop[] = [];
   private readonly spot = new THREE.Group();
   /** What the flankers circle while you are out of their reach, and what the sentinel does. */
@@ -70,7 +77,8 @@ export class Flock {
     private readonly fx: VFXPool,
     private readonly audio: AudioEngine,
   ) {
-    const { x, z, turn } = FLOCK,
+    const { turn } = FLOCK,
+      { x, z } = world.islands[FLOCK.isle],
       { spot } = this,
       y = world.ground(x, z, 90),
       b = new GeoBatch(seeded(81)),
@@ -85,15 +93,15 @@ export class Flock {
     b.patina = true;
     // two round steps, sunk far enough for the slope, and the three columns
     b.add(cyl(5.7, 6.1, 5, 12), M(0, -1.4), STONE, { rough: 0.22, moss: 0.5 }).add(cyl(4.7, 4.9, 1, 12), M(0, 1.5), STONE, { rough: 0.14, moss: 0.3 }).add(cyl(4.96, 4.96, 0.22, 12), M(0, 1.2), GOLD, { gold: 1 });
-    const marks = [0, 1, 2].map(n => new PropBatch(scene, carved(new GeoBatch(seeded(82)), n, M(), 0xffffff).build(), glow, SEATS.length, { tint: true })),
-      stones: THREE.Material[] = [];
+    const stones: THREE.Material[] = [];
     SEATS.forEach(({ tall }, i) => {
       const seat = M(0, 0, 0, 0, (i / 3) * TAU).multiply(M(0, 1.8, 2.7));
       b.add(cyl(1.3, 1.62, tall, 8), seat.clone().multiply(M(0, tall / 2)), STONE, { rough: 0.16, moss: 0.25, ao: 0.3 });
       b.add(cyl(1.95, 1.4, 0.8, 8), seat.clone().multiply(M(0, tall)), STONE, { rough: 0.12 }).add(cyl(1.72, 1.72, 0.26, 8), seat.clone().multiply(M(0, tall - 0.55)), GOLD, { gold: 1 });
-      const rune = marks[i].add(spot);
-      M(0, 0, 0, 0, (i / 3) * TAU).multiply(M(0, 1.8 + tall * 0.56, 2.7 + 1.42, -0.06, 0, 0, 1.15, 1.15, 1)).decompose(rune.position, rune.quaternion, rune.scale);
-      this.runes.push(rune);
+      const say = new GeoBatch(seeded(82));
+      say.lit = false;
+      inscribe(say, SAYS[i], M(0, 0, 0, 0, (i / 3) * TAU).multiply(M(0, 1.8 + tall * 0.46, 2.7 + 1.42, -0.045)), { size: 0.5, room: tall * 0.78, down: true, deep: 0.2 });
+      this.runes.push(new PropBatch(scene, say.build(), glow, 1, { tint: true }).add(spot));
     });
     const rock = new THREE.Mesh(...stone(b));
     rock.castShadow = rock.receiveShadow = true;
@@ -112,7 +120,8 @@ export class Flock {
       M(0, 0, 0, 0, (i / 3) * TAU).multiply(M(0, 1.8 + tall + 0.4, 2.7)).decompose(mesh.position, mesh.quaternion, mesh.scale);
       mesh.scale.setScalar(SIZE);
       spot.add(mesh);
-      this.sleepers.push({ mesh, eyes, who, heart: mesh.position.clone().add(new THREE.Vector3(0, 2 * SIZE, 0)).applyMatrix4(spot.matrixWorld), up: null, k: 1 });
+      const heart = mesh.position.clone().add(new THREE.Vector3(0, 2 * SIZE, 0)).applyMatrix4(spot.matrixWorld);
+      this.sleepers.push({ mesh, eyes, seat: mesh.position.clone(), who, heart, up: null, mark: { kind: 'gong', pos: heart, r2: (2.5 * BIG) ** 2, full: TOUGH, hp: TOUGH, sh: 0, hit: 0, alive: false }, k: 1 });
     });
     this.post = { x, z, r: 4.6 * BIG, low: y - 6, top: y + 16 * BIG, nm: 0, mono: false };
     this.light();
@@ -160,18 +169,56 @@ export class Flock {
   /** You are home again: all of them are in their places, whatever went on before. */
   wake() {
     this.state = 'asleep';
-    this.away = true;
     this.far = this.t = 0;
     for (const s of this.sleepers) {
       s.up = null;
       this.set(s, 1);
     }
+    this.arm();
   }
+  /** Home is left, or they are not to be shot for now. */
+  still() {
+    for (const { mark } of this.sleepers) mark.alive = false;
+  }
+  /** They can be shot at, whole again. */
+  private arm() {
+    this.sore = 0;
+    for (const { mark } of this.sleepers) {
+      mark.alive = this.standing;
+      mark.hp = mark.full;
+      mark.hit = 0;
+    }
+  }
+  /** Whether that is one of them. */
+  has(c: Gong) {
+    return this.sleepers.some(s => s.mark === c);
+  }
+  /** One of them is shot. Returns true when that wakes them, all three. */
+  strike(c: Gong, dmg: number) {
+    if (this.state !== 'asleep' || !c.alive) return false;
+    c.hp -= dmg;
+    c.hit = 1;
+    this.quiet = 0;
+    const { x, y, z } = c.pos;
+    for (let i = 0; i < 4; i++) this.fx.shard(x + rand(-1.5, 1.5), y + rand(-2, 2), z + rand(-1.5, 1.5), rand(-9, 9), rand(1, 9), rand(-9, 9), rand(0.5, 0.9), rand(0.14, 0.34), 0.5, 0.45, 0.4);
+    this.audio.crack(x, z);
+    if (c.hp > 0) return false;
+    this.still();
+    this.first = this.sleepers.findIndex(s => s.mark === c);
+    this.state = 'waking';
+    this.t = 0;
+    this.audio.crumble();
+    return true;
+  }
+  /** The one that was shot, which is out first. */
+  private first = 0;
   /** How far it is out of the ground, where it comes up during a run that is turning into home. */
   rise(k: number) {
     this.spot.visible = k > 0;
     this.spot.position.y = this.at.y - (1 - smooth(0, 1, k)) * 24 * BIG;
     this.standing = k === 1;
+    if (this.standing && this.state === 'asleep') this.arm();
+    else this.still();
   }
   private standing = true;
   private set(s: Sleeper, k: number) {
@@ -179,15 +226,19 @@ export class Flock {
     s.mesh.visible = k > 0;
     s.mesh.scale.setScalar(SIZE * (0.2 + 0.8 * smooth(0, 1, k)));
   }
-  private light(near = 0) {
+  private light() {
     const t = TIME.value;
     this.runes.forEach((q, i) => {
-      const k = this.state === 'asleep' ? 0.55 + 0.35 * Math.sin(t * 1.3 + i * 2.1) + near * 1.2 : 0.06;
+      const k = this.state === 'asleep' ? 0.75 + 0.45 * Math.sin(t * 1.3 + i * 2.1) + this.sore * 1.6 : 0.06;
       q.tint.setRGB(1.25 * k, 0.5 * k, 2.4 * k);
     });
-    // the pink that says shoot here is barely lit until they are the ones to shoot
-    const k = this.state === 'waking' ? 1.5 : 0.14 + 0.05 * Math.sin(t * 1.3) + near * 0.5;
-    for (const s of this.sleepers) s.eyes.tint.setRGB(2.3 * k, 0.28 * k, 0.95 * k);
+    // the pink that says shoot here smoulders, and comes up as one of them is shot
+    const k = this.state === 'waking' ? 1.5 : 0.4 + 0.16 * Math.sin(t * 1.3) + this.sore * 0.7;
+    for (const { eyes, mark, mesh, seat } of this.sleepers) {
+      const q = k + mark.hit * 0.9;
+      eyes.tint.setRGB(2.3 * q, 0.28 * q, 0.95 * q);
+      mesh.position.x = seat.x + Math.sin(t * 70) * 0.14 * mark.hit;
+    }
   }
   private burst({ heart: p }: Sleeper) {
     for (let i = 0; i < 30; i++) {
@@ -204,22 +255,16 @@ export class Flock {
   get flying() {
     return this.sleepers.map(s => s.up).filter(q => !!q?.alive) as (Foe | SentinelDrone)[];
   }
-  /** `keen`: somebody is flying, and could wake them. */
-  update(dt: number, ship: THREE.Vector3, foes: FoePack, sentinel: SentinelDrone, keen: boolean) {
-    const { at, fx } = this,
-      d = Math.hypot(ship.x - at.x, ship.z - at.z),
-      level = ship.y > at.y - 5 && ship.y < at.y + 32;
+  update(dt: number, ship: THREE.Vector3, foes: FoePack, sentinel: SentinelDrone) {
+    const { at, fx } = this;
     this.t += dt;
-    if (d > CLEAR || !level) this.away = true;
+    for (const { mark } of this.sleepers) mark.hit = damp(mark.hit, 0, 6, dt);
     if (this.state === 'asleep') {
-      if (keen && this.away && this.standing && level && d < REACH) {
-        this.state = 'waking';
-        this.t = 0;
-        this.audio.crumble();
-      }
+      if ((this.quiet += dt) > HEAL) for (const { mark } of this.sleepers) mark.hp = mark.full;
+      this.sore = damp(this.sore, 1 - Math.min(...this.sleepers.map(s => s.mark.hp)) / TOUGH, 8, dt);
     } else if (this.state === 'waking') {
       this.sleepers.forEach((s, i) => {
-        if (!s.k || this.t < 0.25 + i * 0.5) return;
+        if (!s.k || this.t < 0.15 + ((i - this.first + 3) % 3) * 0.5) return;
         this.set(s, 0);
         this.burst(s);
         if (s.who === 'flanker') s.up = foes.practise(s.heart, this.over);
@@ -252,9 +297,9 @@ export class Flock {
       });
       if (this.sleepers.every(s => s.k === 1)) {
         this.state = 'asleep';
-        this.away = d > CLEAR; // whoever is still beside them flies off first
+        this.arm();
       }
     }
-    this.light(this.state === 'asleep' ? 1 - smooth(REACH, 70, d) : 0);
+    this.light();
   }
 }

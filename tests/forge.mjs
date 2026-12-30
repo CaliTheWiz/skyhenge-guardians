@@ -339,13 +339,13 @@ async function runes(browser, url) {
       bad = [];
     for (const ship of ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle'])
       for (const turn of [0, Math.PI])
-        for (const off of [-3, 0, 3]) {
+        for (const [off, up] of [[-3, 1], [0, 1], [3, 1], [0, -4], [0, 8], [0, 14], [0, 18]]) {
           game.pick(ship, true);
           game.goHome();
           for (let i = 0; i < 10; i++) game.tick(1 / 60);
           const s = game.skiff,
             a = front + turn;
-          s.pos.set(at.x + Math.sin(a) * 46 + Math.cos(a) * off, at.y + 1, at.z + Math.cos(a) * 46 - Math.sin(a) * off);
+          s.pos.set(at.x + Math.sin(a) * 46 + Math.cos(a) * off, at.y + up, at.z + Math.cos(a) * 46 - Math.sin(a) * off);
           game.rig.yaw = s.yaw = a;
           game.rig.pitch = 0;
           const hull = s.hull;
@@ -353,12 +353,26 @@ async function runes(browser, url) {
           let n = 0;
           while (!game.forge.up && n++ < 400) game.tick(1 / 60);
           game.keys.clear();
-          if (!game.forge.up || s.hull !== hull) bad.push([ship, turn ? 'back' : 'front', off, s.pos.distanceTo(at).toFixed(1), hull, s.hull].join(' '));
-          if (game.forge.up) game.closeForge();
+          if (!game.forge.up || s.hull !== hull) bad.push([ship, turn ? 'back' : 'front', off, up, s.pos.distanceTo(at).toFixed(1), hull, s.hull].join(' '));
+          if (!game.forge.up) continue;
+          game.closeForge();
+          for (let i = 0; i < 20; i++) game.tick(1 / 60);
+          if (game.forge.up) bad.push(ship + ' is let go of');
+          if (game.forge.up || off || up !== 1) continue;
+          // out by the far side, round at once, and in again
+          game.keys.add('KeyW');
+          const out = () => (s.pos.x - at.x) * -Math.sin(a) + (s.pos.z - at.z) * -Math.cos(a);
+          for (n = 0; out() < 18 && n < 300; n++) game.tick(1 / 60);
+          s.vel.multiplyScalar(-1);
+          game.rig.yaw = game.inp.yaw = s.yaw = a + Math.PI;
+          for (n = 0; !game.forge.up && n < 400; n++) game.tick(1 / 60);
+          game.keys.clear();
+          if (!game.forge.up) bad.push(ship + ' turned round close by');
+          else game.closeForge();
         }
     return { bad, posts: home.forge.posts.every(p => world.colliders.includes(p)) };
   });
-  check(ways.posts && !ways.bad.length, 'every ship can be flown in through the split, from both sides ' + JSON.stringify(ways));
+  check(ways.posts && !ways.bad.length, 'every ship that flies through the split opens it, from both sides, low or high, and again after turning close by ' + JSON.stringify(ways));
   const shown = await page.evaluate(() => {
     const f = game.home.forge,
       look = steps => {
