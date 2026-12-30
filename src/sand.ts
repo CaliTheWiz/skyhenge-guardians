@@ -448,7 +448,7 @@ export class Sandhenge implements Land {
     this.gorge.place(at, -72, 0, out).y = this.gorge.at(at).y + 84;
     return { at, yaw: Math.atan2(out.x - m.x, out.z - m.z) - 0.19, pitch: -0.28 };
   }
-  /** What the mirage in the den shows: the oasis as it is when it is green, from a little in front of where one comes out. Taken once, on the way in, when
+  /** What the mirage in the den shows: the oasis as it is when it is green, from further in than where one comes out. Taken once, on the way in, when
       nothing of the desert is on the screen yet. Everything there has been drawn once after that, so that coming out does not wait for it. */
   private mirage: THREE.WebGLRenderTarget | null = null;
   private imagine() {
@@ -459,10 +459,10 @@ export class Sandhenge implements Land {
       rt = (this.mirage = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: game.composer.renderTarget2.samples, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
     this.begin(game.skiff, false, false, true);
     const { at, yaw } = this.lookout(cam.position);
-    cam.position.x -= Math.sin(yaw) * 40;
-    cam.position.y -= 34;
-    cam.position.z -= Math.cos(yaw) * 40;
-    cam.rotation.set(-0.08, yaw, 0, 'YXZ');
+    cam.position.x -= Math.sin(yaw) * 130; // close enough for palms, falls and blue water to be told apart in a ring seen from across the den
+    cam.position.y -= 62;
+    cam.position.z -= Math.cos(yaw) * 130;
+    cam.rotation.set(-0.08, yaw + 0.05, 0, 'YXZ');
     cam.updateMatrixWorld();
     g.jump(at);
     this.strata.update(0, cam.position);
