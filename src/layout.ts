@@ -71,8 +71,8 @@ export const PRIMER = { isle: 6, turn: 0.28 } as const;
 /** The gold ring that begins Skyhenge again: afloat beside the island in front of where you come in, over the place where a run begins, low enough to
     fly over and off the way to anything else. `size` is beside the one in the desert. */
 export const AGAIN = { x: -34, y: 20, z: 132, yaw: 0.37, size: 0.86 } as const;
-/** The forge where ships are upgraded: in the middle of the island to the right of where you come in. */
-export const FORGE = { isle: 3, size: 1.55 } as const;
+/** The forge, a great obelisk where ships are upgraded: in the middle of the island to the right of where you come in, and how much room it has. */
+export const FORGE = { isle: 3, clear: 21 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the
     lowest is, how much higher each next one is, and how far round. A quarter turn keeps neighbours apart from any side, so that a thumb can pick one. */
 export const FLEET = { isle: 2, r: 18, up: 7.8, climb: 3.2, turn: Math.PI / 2 } as const;
