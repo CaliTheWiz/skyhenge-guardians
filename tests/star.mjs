@@ -178,28 +178,45 @@ export default async ({ browser, url }) => {
           s.pos.copy(stay);
           s.vel.set(0, 0, 0);
           game.tick(1 / 60);
-          if (i > 60 * 9 && i % 60 === 0) round.push(sun.flyer.position.distanceTo(sun.heart));
+          if (i > 60 * 9 && i % 60 === 0) round.push(sun.hull.group.position.distanceTo(sun.heart));
         }
-        Object.assign(out, { early: earned.length, round: [Math.min(...round), Math.max(...round)].map(Math.round), lent: !!sun.hull });
-        const { flyer } = sun;
+        Object.assign(out, { early: earned.length, round: [Math.min(...round), Math.max(...round)].map(Math.round) });
+        const flyer = sun.hull.group;
         s.pos.copy(flyer.position).add(new V(0, 14, 0));
         s.vel.set(0, 0, -50);
-        let step = 0;
+        let step = 0,
+          out2 = 0;
         const last = new V(),
-          big = flyer.scale.x;
-        for (let i = 0; i < 60 * 4 && (sun.hull || !i); i++) {
-          last.copy(flyer.position).sub(s.pos);
+          own = () => flyer.position.clone().sub(s.view),
+          big = flyer.scale.x,
+          beat = new Set();
+        game.tick(1 / 60);
+        out.won = earned.length;
+        last.copy(own());
+        for (let i = 0; i < 60 * 6 && sun.joining.on; i++) {
           game.tick(1 / 60);
-          if (sun.joining.on) step = Math.max(step, last.sub(flyer.position).add(s.pos).length());
-          if (sun.joining.on) out.small = flyer.scale.x / big;
+          if (!sun.joining.on) break;
+          const now = own();
+          step = Math.max(step, now.distanceTo(last));
+          last.copy(now);
+          // how much of the way round is in the picture, on whatever screen this is
+          const p = flyer.position.clone().project(game.camera);
+          if (Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.05 || p.z > 1) out2++;
+          out.small = flyer.scale.x / big;
+          out.secs = i / 60;
+          flyer.traverse(o => o.type === 'Group' && beat.add(Math.round(o.rotation.z * 20)));
         }
-        return { ...out, earned, step: +step.toFixed(2), back: !sun.hull && !sun.flyer, same: game.skinOn === look, clouds: !!airs.chart.map };
+        out.rocked = s.rocked;
+        Object.assign(out, { hidden2: +(out2 / 60).toFixed(2), beat: beat.size });
+        for (let i = 0; i < 90; i++) game.tick(1 / 60);
+        return { ...out, earned, step: +step.toFixed(2), back: !flyer.visible && !sun.joining.ribbons.some(r => r.mesh.visible) && s.rocked < 0.05, same: game.skinOn === look, clouds: !!airs.chart.map };
       });
       check(found.knocked > 5, 'a small rock is knocked away ' + JSON.stringify(found));
       check(found.hidden && found.seen > 900 && found.off <= 90 && !found.sign, 'the rock in the sun shows only to whoever flies right into it');
       check(found.jump < 0.02 && found.slow > 0.005, 'the sun grows all the way in, without a wait or a jump');
-      check(found.sight === 4 && !found.early && found.lent && found.round[0] > 90 && found.round[1] < 140, 'its cage breaks, and the creature flies round the island and waits');
-      check(found.earned.join() === 'phantom' && found.back && found.same && found.small < 0.1 && found.step < 3, 'whoever flies up to it wins it: it shrinks, winds round the ship without a jump and goes inside, and the ship stays as it was');
+      check(found.sight === 4 && !found.early && found.round[0] > 90 && found.round[1] < 140, 'its cage breaks, and the creature flies round the island and waits');
+      check(found.won === 1 && found.earned.join() === 'phantom' && found.same, 'whoever flies up to it wins it at once, and the ship stays as it was');
+      check(found.secs > 3 && found.step < 3 && found.beat > 15 && found.hidden2 < 0.6 && found.small < 0.15 && found.rocked > 0.5 && found.back, 'it winds round the ship in full view with its wings beating, never jumps, dives in, and the ship takes the blow');
       check(found.clouds, 'the clouds can be felt');
       // away again: the sky, the ship and the lens are as they were
       const out = await page.evaluate(() => {

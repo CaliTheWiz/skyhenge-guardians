@@ -1336,6 +1336,21 @@ export class AudioEngine {
     for (const [f, v] of [[41, 0.34], [61.7, 0.2], [82.4, 0.12], [123.5, 0.05]]) this.tone('sine', f, f * 1.012, 4.2, v * k, { attack: 1.7, wet: 0.4 });
     this.hiss('bandpass', 160, 420, 3.4, 0.12 * k, 0.6, 0.4);
   }
+  /** Something winds round the ship `turns` times in so many seconds, quicker and quicker: a breath of air for each time, from one ear to the
+      other, over a note that climbs. */
+  spiral(secs: number, turns: number) {
+    if (!this.ctx) return;
+    let last = 0;
+    for (let i = 1, k = 0; i <= 200; i++) {
+      k = i / 200;
+      const n = Math.floor(turns * 2 * (0.45 * k + 0.55 * k ** 2.2)); // as in joining.ts
+      if (n === last) continue;
+      last = n;
+      this.hiss('bandpass', 420 + 900 * k, 1500 + 1900 * k, 0.5 - 0.3 * k, 0.12 + 0.16 * k, 1.1, 0.35, n % 2 ? 0.7 : -0.7, k * secs);
+      this.tone('sine', 262 * 2 ** (n * 2 / 12), 262 * 2 ** ((n * 2 + 0.4) / 12), 0.5, 0.05 + 0.03 * k, { at: k * secs, wet: 0.7, pan: n % 2 ? 0.5 : -0.5 });
+    }
+    this.tone('sine', 66, 210, secs * 1.15, 0.12, { attack: secs * 0.8, wet: 0.3 });
+  }
   /** Birds going up off the water, `n` of them: a rush of wings that quickens. */
   flush(x: number, z: number, n: number) {
     if (!this.ctx) return;

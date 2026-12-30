@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
 import { Deep, GIANT, ORBS } from './deep';
+import { Joining } from './joining';
 import { ORBIT } from './orbit';
 import { Pikes } from './pikes';
 import { PAY } from './upgrades';
@@ -39,7 +40,7 @@ export class Starhenge implements Land {
 
   constructor(private readonly game: GameManager) {
     const { world, scene, renderer } = game;
-    this.deep = world.deep = new Deep(world, renderer, game.fx, () => game.skiff.hullOf(WINS, 'relic'));
+    this.deep = world.deep = new Deep(world, renderer, game.fx, () => game.skiff.twin(WINS), new Joining(game));
     this.pikes = new Pikes(this.deep.root, this.deep.way(), this.deep.orbit);
     game.ahead(scene);
     const { orbit } = this.deep;
@@ -80,9 +81,7 @@ export class Starhenge implements Land {
     sun.onTake = () => {
       // it is won at once, whatever becomes of the ship while it comes
       game.locker.earn(WINS);
-      game.audio.whoosh(0.7);
     };
-    sun.onJoin = () => this.joined();
   }
   // In one piece so far: while there is no way in from home, nobody sees it wait
   static *make(game: GameManager): Making<Starhenge> {
@@ -220,16 +219,6 @@ export class Starhenge implements Land {
         k = Math.sqrt(1 - e * e) * rand(0.3, 1) * v;
       this.game.fx.spark(p.x, p.y, p.z, vel.x * on + Math.cos(a) * k, vel.y * on + e * v, vel.z * on + Math.sin(a) * k, rand(0.5, 1.2), rand(0.1, 0.28) * size, r, g, b, 0, 1.4);
     }
-  }
-  /** The creature is inside. The ship stays what it was: the Shadow can wear it from then on. */
-  private joined() {
-    const { game } = this,
-      { x, y, z } = game.skiff.pos;
-    game.audio.wakeSkin(true);
-    game.rig.punch(7);
-    game.fx.flash(x, y, z, 4, 0.25, 0.8, 0.5, 1.6);
-    game.fx.shock(x, y, z, 15, 0.6, 0.6, 0.4, 1.2, false);
-    this.burst(game.skiff.pos, 60, 40, [1.6, 1, 2.8], 1);
   }
   cloud(p: THREE.Vector3) {
     return this.deep.thick(p);

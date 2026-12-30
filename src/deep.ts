@@ -7,6 +7,7 @@ import { TAU, clamp, seeded, smooth } from './config';
 import { WAKER, raise, stand } from './henges';
 import { IceRing } from './icering';
 import { Orbit } from './orbit';
+import type { Joining } from './joining';
 import { heaps, night, world as look } from './orbs';
 import { Stream } from './stream';
 import { SunRock } from './sunrock';
@@ -84,8 +85,9 @@ export class Deep {
     gl: THREE.WebGLRenderer,
     fx: VFXPool,
     creature: () => Hull,
+    joining: Joining,
   ) {
-    this.sun = new SunRock(this.root, fx, GIANT.at, 3700, creature);
+    this.sun = new SunRock(this.root, fx, GIANT.at, 3700, creature, joining);
     this.airs = new Airs(
       [
         {
@@ -387,7 +389,7 @@ export class Deep {
     this.on = false;
     Object.assign(this.map, this.kept);
     this.kept = null;
-    this.sun.clear(false); // the creature goes back to whom it was borrowed from
+    this.sun.clear(false);
     for (const o of this.away) o.visible = true;
     this.away = [];
     this.root.visible = false;
@@ -418,7 +420,7 @@ export class Deep {
     const met = this.airs.update(dt, lens, ship, vel, this.orbit.up),
       pierced = this.ice.update(dt, lens, ship, vel);
     this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
-    this.sun.update(dt, lens, ship, vel);
+    this.sun.update(dt, lens, ship);
     WAKER.uWaker.value.copy(ship);
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
     for (const l of this.adrift) this.tumble(l, dt);
