@@ -236,7 +236,7 @@ export class Gust {
         o = this.bank;
       o.position.x = big.ox + big.x * big.d;
       o.position.z = big.oz + big.z * big.d;
-      o.material.uniforms.uK.value = show;
+      o.material.uniforms.uK.value = show * smooth(0.5, 0, deep); // nothing of it is seen from inside the great storm
       STORM.value.set([big.x, big.z, big.ox * big.x + big.oz * big.z + big.d, big.t < 0 ? 0 : show]);
       this.near = show * (gap > 0 ? smooth(320, 20, gap) : smooth(-DEEP - 170, -DEEP + 60, gap));
       this.foam(dt, k.pos, gap);
