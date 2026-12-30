@@ -1,13 +1,7 @@
-/* The free desert: that nothing in it hurts, that there is water and no message, that each of the old wells opens the way it should
-   and no other, that what is open is kept in the save and seen at the oasis, that the ring leads
-   back to the race, what answers a ship that goes by, and how the scorpion itself lives there. */
+/* The free desert: that nothing in it hurts, that there is water and no message, that the ring leads back to the race, what answers a ship that goes by, and how the scorpion itself lives there. */
 import { check, controller, fingers, openGame } from './lib.mjs';
 
-export default async where => {
-  await Promise.all([place(where), gap(where), skin(where)]);
-};
-
-const place = async ({ browser, url }) => {
+export default async ({ browser, url }) => {
   const { page, errors } = await openGame(browser, url, {
     w: 640,
     h: 360,
@@ -64,146 +58,15 @@ const place = async ({ browser, url }) => {
       };
     });
   await tools();
-  const wells = () => page.evaluate(() => S.wells.list.map(w => +w.open).join(''));
 
   const free = await page.evaluate(() => {
     go(240);
     const k = game.skiff,
       hull = k.hull;
-    return { state: S.state, wet: S.oasis.on && S.oasis.pour.value === 1, marks: S.raiders.marks.some(m => m.alive) || S.hold.marks.some(m => m.alive), said: [...said], sign: S.sign(), hull, bow: S.wells.bow.visible };
+    return { state: S.state, wet: S.oasis.on && S.oasis.pour.value === 1, marks: S.raiders.marks.some(m => m.alive) || S.hold.marks.some(m => m.alive), said: [...said], sign: S.sign(), hull };
   });
   check(free.state === 'free' && free.wet && !free.marks, 'the free desert has water in it, and no enemies');
   check(!free.said.length && !free.sign, `nothing is written over it (${[...free.said, free.sign].join() || 'no words'})`);
-
-  // the crystal
-  const pin = await page.evaluate(() => {
-    const w = S.wells.list[0];
-    stand(w, 90, 14, w.mark.pos);
-    go(4);
-    const before = game.shop.runes;
-    push.fire = true;
-    const n = go(600, () => w.open);
-    push.fire = false;
-    go(40);
-    return { open: w.open, sec: n / 60, runes: game.shop.runes - before, words: said.length };
-  });
-  check(pin.open && pin.sec < 8 && pin.runes === 10 && !pin.words, `the first opens once its crystal is shot, in ${pin.sec.toFixed(1)} s, pays ${pin.runes} runes, and says nothing`);
-
-  // the drift
-  const drift = await page.evaluate(() => {
-    const w = S.wells.list[1];
-    over(w, 40, 70);
-    const high = w.k;
-    over(w, 9, 20);
-    const slow = w.k;
-    let n = 0;
-    while (!w.open && n < 12) over(w, 9, 70), n++;
-    return { high, slow, n, open: w.open };
-  });
-  check(drift.high === 0 && drift.slow === 0 && drift.open && drift.n >= 2 && drift.n <= 4, `the second is blown free by ${drift.n} low, fast passes, and by none that are high or slow`);
-
-  // the two slabs
-  const slabs = await page.evaluate(() => {
-    const w = S.wells.list[2],
-      g = S.gorge,
-      out = {};
-    over(w, 46, 70);
-    out.over = w.open;
-    // past them on either side, and across the line in front of them
-    for (const [name, a, z0, z1] of [['left', -26, -60, 60], ['right', 26, -60, 60], ['short', 0, -70, -22]]) {
-      const k = game.skiff;
-      jump(w.s + z0);
-      for (let z = z0; z < z1; z += 1) {
-        g.place(w.s + z, -24 + a, 14, k.pos);
-        k.vel.set(0, 0, 0);
-        game.tick(1 / 60);
-      }
-      out[name] = w.open;
-    }
-    const at = (a, b, z = 0) => g.solid(...g.place(w.s + z, -24 + a, b, game.skiff.pos.clone()).toArray());
-    out.shots = [at(0, 14), at(9.5, 14), at(-9.5, 14), at(9.5, 14, 12)].map(Number).join('');
-    over(w, 14, 60);
-    out.open = w.open;
-    const hold = w.at.clone().setY(w.at.y + 120);
-    go(240, () => (game.skiff.pos.copy(hold), false));
-    out.clear = [at(9.5, 14), !!g.tent].map(Number).join('');
-    // they lie on the sand, and nothing of them is left in the air over the well
-    out.lie = w.lock.children.map(o => {
-      const p = o.localToWorld(game.skiff.pos.clone().set(0, 30, 0));
-      return +(p.y - g.height(p.x, p.z)).toFixed(1);
-    });
-    return out;
-  });
-  check(!slabs.over && !slabs.left && !slabs.right && !slabs.short && slabs.shots === '0110', 'the third takes no notice of who flies over it, past it or up to it, and shots stop at its slabs ' + JSON.stringify(slabs));
-  check(slabs.open && slabs.clear === '00' && slabs.lie.every(h => h > -4 && h < 9), 'it opens for whoever goes between them, and they come to lie on the sand');
-
-  // the cap
-  const cap = await page.evaluate(() => {
-    const w = S.wells.list[3];
-    stand(w, 80, 16, w.mark.pos);
-    go(4);
-    push.fire = true;
-    go(240);
-    push.fire = false;
-    const shot = w.open;
-    stand(w, 80, 22, w.mark.pos);
-    game.bombT = game.bombGap = 0;
-    game.bombBuffer = 0.15;
-    const n = go(420, () => w.open);
-    return { shot, open: w.open, n };
-  });
-  check(!cap.shot && cap.open, 'the fourth takes no notice of shots, and a bomb breaks it');
-
-  // the hanging stone
-  const stone = await page.evaluate(() => {
-    game.locker.open = false; // this save is from when every skin was open to everyone, and there is nothing to show of one that you have
-    const w = S.wells.list[4];
-    stand(w, 90, 26, w.mark.pos);
-    go(4);
-    push.fire = true;
-    const hit = go(600, () => w.fell >= 0);
-    push.fire = false;
-    const early = w.open,
-      n = go(240, () => w.open);
-    return { hit, early, open: w.open, sec: n / 60 };
-  });
-  check(stone.hit < 600 && !stone.early && stone.open, `the last opens when the stone over it is shot and comes down on it, ${stone.sec.toFixed(1)} s later`);
-
-  // and with the last of them comes the skin of the Spark, which is shown and changes nothing about whatever ship is there
-  const gift = await page.evaluate(() => {
-    const u = game.unveil,
-      out = { earned: JSON.parse(localStorage.getItem('skyhenge-skins')).earned.join(), ship: game.ship, words: said.length };
-    out.wait = go(300, () => u.root.visible);
-    const name = [...document.querySelectorAll('#ships .ship')].map(b => b.dataset.k).find(k => game.skiff.hullOf(k, 'relic') === u.hull);
-    out.n = go(900, () => !u.root.visible);
-    return { ...out, name, same: game.ship === out.ship && game.skinOn === 'craft', after: said.length };
-  });
-  check(gift.earned === 'dragonfly' && gift.name === 'dragonfly' && !gift.words && !gift.after, 'the last one wins the Glasswing, which is shown, and no words say so ' + JSON.stringify(gift));
-  check(gift.wait < 120 && gift.n > 120 && gift.n < 220 && gift.same, `it takes ${(gift.n / 60).toFixed(1)} s, and an Arrow stays as it is`);
-
-  const all = await page.evaluate(() => {
-    const p = S.oasis.mid;
-    jump(-300);
-    game.skiff.pos.set(p.x, p.y + 60, p.z);
-    go(300);
-    // through one of them
-    const w = S.wells.list[0],
-      k = game.skiff;
-    k.boost = 0;
-    stand(w, 0, 9);
-    go(3);
-    return { jets: S.wells.jets.filter(j => j.k > 0.8).length, bow: S.wells.bow.visible, green: S.wells.list.every(w => w.reach.value.z > 30), boost: k.boost / k.st.cell, kept: JSON.parse(localStorage.getItem('skyhenge-levels')).wells };
-  });
-  check(all.jets === 5 && all.bow && all.green, `with all five open there are ${all.jets} jets in the lake and a rainbow, and it is green round each`);
-  check(all.boost > 0.9, 'flying through the water fills the boost');
-  check(all.kept?.length === 5, `the save keeps them (${all.kept})`);
-
-  // again, from the save
-  await page.reload();
-  await page.waitForFunction(() => document.body.classList.contains('ready') && window.game);
-  await page.evaluate(() => game.fetch('sandhenge'));
-  await tools();
-  check((await wells()) === '11111', 'they are all open after the page is opened again');
 
   // how freely it flies: up, and out behind where one comes in
   const fly = await page.evaluate(() => {
@@ -252,14 +115,13 @@ const place = async ({ browser, url }) => {
     k.yaw = S.gorge.at(0).yaw;
     k.vel.set(-Math.sin(k.yaw) * 50, 0, -Math.cos(k.yaw) * 50);
     go(40, () => S.state !== 'free');
-    const ring = S.state,
-      shut = S.wells.list.some(w => w.root.visible);
+    const ring = S.state;
     game.goSand(false, false, true);
     go(5);
     words.push(S.sign());
-    return { ring, shut, words };
+    return { ring, words };
   });
-  check(back.ring === 'grid' && !back.shut, 'the gold ring lines you up for the race, and the wells are out of its way');
+  check(back.ring === 'grid', 'the gold ring lines you up for the race');
 
   // what a ship does to the place by going past it
   const near = await page.evaluate(() => {
@@ -486,223 +348,4 @@ const place = async ({ browser, url }) => {
   check(racer.saved.kept && racer.saved.came && !racer.saved.bad && !racer.gone.kept && !racer.gone.came && racer.disk === false, 'beating the scorpion keeps in the save which of the two it is');
   check(!errors.length, `no errors (${errors.slice(0, 2)})`);
   await page.close();
-};
-
-/** Between the two slabs of the third well, in every ship and both ways, held straight ahead by a thumb, a key and a controller. */
-const gap = async ({ browser, url }) => {
-  const before = `localStorage.setItem('skyhenge-levels', '{"all":true,"beaten":["skyhenge","sandhenge","foxwood"]}')`,
-    /** `press` pushes the stick or key ahead, again for every ship: going to the menu lets go of it. */
-    fly = async (page, press) => {
-      const all = { bad: [], n: 0, slow: 0, ships: await page.evaluate(() => ((game.draw = () => {}), [...document.querySelectorAll('#ships .ship')].map(b => b.dataset.k))) };
-      for (const ship of all.ships) {
-        await page.evaluate(k => {
-          if (game.state !== 'TITLE') game.toTitle();
-          game.pick(k, true);
-          game.goSand(false, false, true);
-        }, ship);
-        await page.waitForTimeout(30); // leaving for the menu lets go of the mouse a moment later, and that must not land in this flight as a pause
-        await page.evaluate(() => game.state === 'PAUSED' && game.resume());
-        await press();
-        const r = await page.evaluate(ship => {
-          const S = game.sand,
-            g = S.gorge,
-            k = game.skiff,
-            w = S.wells.list[2],
-            bad = [];
-          let n = 0,
-            slow = 0;
-          // in at the mouth, off to a side of it, low and high; and straight at the edge of a slab
-          for (const way of [1, -1])
-            for (const [a, b, must] of [[0, 13, 1], [5, 11, 1], [-7, 17, 1], [3, 22, 1], [13, 12, 0], [-15, 16, 0]]) {
-              S.wells.set(true, []);
-              g.jump((S.was = w.s - 75 * way));
-              g.place(w.s - 75 * way, -24 + a * way, b, k.pos);
-              k.vel.set(0, 0, 0);
-              k.yaw = game.rig.yaw = game.inp.yaw = g.at(w.s).yaw + (way < 0 ? Math.PI : 0);
-              game.rig.pitch = game.inp.pitch = 0;
-              game.rig.snap = true;
-              const hull = k.hull;
-              let i = 0,
-                cam = 0;
-              for (; i < 420 && (g.s - w.s) * way < 30; i++) {
-                game.pad.poll(1 / 60);
-                game.tick(1 / 60);
-                const c = game.camera.position;
-                if (g.leans(c.x, c.y, c.z)) cam++;
-              }
-              n++;
-              slow = Math.max(slow, i / 60);
-              if (i === 420 || k.hull !== hull || (must && (!w.open || cam))) bad.push([ship, way, a, b, i, w.open, k.hull - hull, cam, +k.speed.toFixed(0)].join(' '));
-            }
-          return { bad, n, slow };
-        }, ship);
-        all.bad.push(...r.bad);
-        all.n += r.n;
-        all.slow = Math.max(all.slow, r.slow);
-      }
-      return all;
-    },
-    told = (name, r, errors) => check(r.ships.length >= 6 && !r.bad.length && !errors.length, `${name}: ${r.ships.length} ships go between the slabs both ways, ${r.n} times, none stuck, hurt, or with the camera in the stone (${r.slow.toFixed(1)} s at the most) ${r.bad.slice(0, 6).join(' | ')} ${errors.slice(0, 2)}`);
-  const thumb = async ([name, w, h, x, y]) => {
-    const { page, context, errors } = await openGame(browser, url, { w, h, phone: true, seed: 5, desert: true, before }),
-      t = await fingers(page);
-    let down = false;
-    told(
-      name,
-      await fly(page, async () => {
-        if (down) await t('touchEnd', []);
-        down = true;
-        await t('touchStart', [[1, x, y]]);
-        await t('touchMove', [[1, x, y - 50]]);
-      }),
-      errors,
-    );
-    await context.close();
-  };
-  await Promise.all([thumb(['thumb, upright', 390, 844, 84, 712]), thumb(['thumb, sideways', 844, 390, 92, 298])]);
-  const { page, context, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 5, desert: true, before });
-  told(
-    'W',
-    await fly(page, async () => {
-      await page.keyboard.up('w');
-      await page.keyboard.down('w');
-    }),
-    errors,
-  );
-  await page.keyboard.up('w');
-  const pad = await controller(page);
-  told('controller', await fly(page, () => pad({ l: [0, -1] })), errors);
-  await pad(null);
-  // and a roll in front of it goes through, as at any other opening
-  const rolled = await page.evaluate(() => {
-    const out = [];
-    for (const ship of ['interceptor', 'vanguard', 'dragonfly', 'phantom']) {
-      game.toTitle();
-      game.pick(ship, true);
-      game.goSand(false, false, true);
-      const S = game.sand,
-        g = S.gorge,
-        k = game.skiff,
-        w = S.wells.list[2],
-        yaw = g.at(w.s).yaw;
-      S.wells.set(true, []);
-      g.jump((S.was = w.s - 60));
-      g.place(w.s - 60, -21, 14, k.pos);
-      k.yaw = game.rig.yaw = game.inp.yaw = yaw;
-      k.vel.set(-Math.sin(yaw) * 60, 0, -Math.cos(yaw) * 60);
-      game.inp.throttle = 1;
-      game.tick(1 / 60);
-      const took = S.roll(),
-        frame = S.frame.some(o => o.visible);
-      for (let i = 0; i < 90; i++) game.tick(1 / 60);
-      out.push(took && w.open && !frame);
-    }
-    return out;
-  });
-  check(rolled.every(Boolean), 'a roll in front of the slabs goes between them ' + rolled);
-  await context.close();
-};
-
-/** The Spark's skin: won by the last well and by nothing else, and shown without touching the ship that won it, not even a Spark. */
-const skin = async ({ browser, url }) => {
-  /** A save that has freed the desert in the Spark, with some wells open. */
-  const open = (wells, skins) =>
-    openGame(browser, url, {
-      w: 390,
-      h: 844,
-      phone: true,
-      fresh: true,
-      desert: true,
-      before: `if (!localStorage.getItem('skyhenge-levels')) {
-        localStorage.setItem('skyhenge-levels', '{"all":false,"first":"interceptor","had":["interceptor","dragonfly"],"beaten":["skyhenge","sandhenge"],"wells":[${wells}]}');
-        localStorage.setItem('skyhenge-ship', 'dragonfly');
-        ${skins ? `localStorage.setItem('skyhenge-skins', '${skins}');` : ''}
-      }`,
-    });
-  const { page, errors } = await open('0,1,2,3', '');
-  const was = await page.evaluate(() => {
-    const out = { ship: game.ship, had: game.locker.has('dragonfly') };
-    game.pick('dragonfly', true);
-    game.menu.sync();
-    game.beaten('sandhenge', 100);
-    out.level = game.earned || game.locker.has('dragonfly');
-    game.pick('interceptor', true);
-    game.beaten('sandhenge', 100);
-    out.other = game.earned && game.locker.has('interceptor');
-    game.pick('dragonfly', true);
-    return out;
-  });
-  check(was.ship === 'dragonfly' && !was.had && !was.level && was.other, 'beating a level wins the skins of other ships, and not that of the Spark ' + JSON.stringify(was));
-  const won = await page.evaluate(() => {
-    game.draw = () => {};
-    const go = (n, f) => {
-      let i = 0;
-      for (; i < n && !f?.(); i++) game.tick(1 / 60);
-      return i;
-    };
-    const said = [],
-      toast = game.hud.toast;
-    game.hud.toast = t => (/^Runes/.test(t) || said.push(t), toast.call(game.hud, t));
-    game.goSand(false, false, true);
-    const S = game.sand,
-      w = S.wells.list[4],
-      k = game.skiff,
-      made = !!game.unveil.prepare('dragonfly'),
-      yaw = S.gorge.at(w.s).yaw;
-    S.gorge.jump((S.was = w.s - 60));
-    k.pos.set(w.at.x + Math.sin(yaw) * 60, w.at.y + 26, w.at.z + Math.cos(yaw) * 60);
-    k.vel.set(0, 0, 0);
-    go(10);
-    k.hull -= 20;
-    const hull = k.hull,
-      body = k.body;
-    S.strike(w.mark, 99, game);
-    go(300, () => w.open);
-    const u = game.unveil,
-      merge = game.touch.merge.bind(game.touch);
-    game.touch.merge = (q, dt) => (merge(q, dt), Object.assign(q, { throttle: 1 }));
-    go(300, () => u.root.visible);
-    const from = k.pos.clone(),
-      mid = u.root.position.clone(),
-      at = [];
-    let n = 0;
-    for (; n < 900 && u.root.visible; n++) {
-      game.tick(1 / 60);
-      if (u.t < 2.4) {
-        // where it is on the screen, and how far over the ship
-        mid.copy(u.root.position).project(game.camera);
-        const r = u.root.scale.x / (3 * Math.tan((game.camera.fov * Math.PI) / 360)),
-          y = k.pos.clone().project(game.camera).y;
-        at.push(mid.y + r * 0.95 < 1 && mid.y - r * 0.95 > y && r * 0.95 < game.camera.aspect && Math.abs(mid.x) < 0.01);
-      }
-    }
-    return { made, n, clear: at.length > 60 && at.every(Boolean), far: k.pos.distanceTo(from), same: game.skinOn === 'craft' && k.body === body && body.group.visible && !k.hullOf('dragonfly', 'relic').group.visible, home: k.hullOf('dragonfly', 'relic').group.parent === k.root, hull: k.hull - hull, said, kept: JSON.parse(localStorage.getItem('skyhenge-skins')) };
-  });
-  check(!won.made, 'the skin was made on the way in, and not at the well');
-  check(won.n > 120 && won.n < 220 && won.same && won.home && Math.abs(won.hull) < 1, `it is shown for ${(won.n / 60).toFixed(1)} s, and the Spark is as it was afterwards ` + JSON.stringify(won));
-  check(won.far > 60 && won.clear, `one flies on meanwhile (${won.far.toFixed(0)} m), and it is in the picture over the ship, not in its way`);
-  check(won.kept.earned.includes('dragonfly') && !won.kept.worn.includes('dragonfly') && !won.said.length, 'it is kept, not put on, and without a word');
-  await page.reload();
-  await page.waitForFunction(() => document.body.classList.contains('ready') && window.game);
-  check(await page.evaluate(() => game.locker.has('dragonfly') && game.locker.of('dragonfly') === 'craft'), 'and it is there to be put on after the page is opened again');
-  check(!errors.length, `no errors (${errors.slice(0, 2)})`);
-  await page.close();
-
-  for (const [name, wells, skins, want] of [
-    ['a save that had all five open before they won anything has the skin', '0,1,2,3,4', '', true],
-    ['one with four of them has not, and nothing says how to get it', '0,1,2,3', '', false],
-    ['nor has a damaged one', '0,1,2,3,9,3', '', false],
-    ['a skin that was won by beating a level stays won', '', '{"earned":["dragonfly"],"worn":[]}', true],
-  ]) {
-    const { page } = await open(wells, skins),
-      got = await page.evaluate(() => {
-        game.dress('relic', true);
-        game.menu.sync();
-        // every word of every page of the menu, and what is said at the ship's place at home and when it is flown through
-        const hint = /\bwells?\b/i.exec(document.body.textContent) ?? '';
-        return { has: game.locker.has('dragonfly'), say: document.getElementById('say').textContent, hint: String(hint) + (game.locker.has('dragonfly') ? '' : game.unwon('dragonfly')) };
-      });
-    check(got.has === want && (want ? got.say !== '' : got.say === '') && !got.hint, `${name} (${got.say || 'nothing said'}${got.hint})`);
-    await page.close();
-  }
 };

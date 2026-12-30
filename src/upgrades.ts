@@ -77,12 +77,10 @@ export const PAY = {
   scorpion: 40,
   rose: 4, // a crystal in the desert
   shard: 2, // and one on the scorpion
-  well: 10, // an old well in the free desert
-  wells: 40, // and the last of them
   race: 20, // first through the gate
   fox: 40,
   secret: 15, // something hidden, the first time a save finds it
-} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'well' | 'wells' | 'race' | 'secret', number>>;
+} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'race' | 'secret', number>>;
 
 /** What a save has in runes, and what it has spent them on. */
 export class Workshop {

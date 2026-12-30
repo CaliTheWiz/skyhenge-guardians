@@ -94,24 +94,9 @@ export default async ({ browser, url }) => {
     await shot(page, `ending-${name}`);
     await page.evaluate(() => document.getElementById('won').getAnimations().forEach(a => a.finish()));
     check(!(await say()).on, `${name}: and go again by themselves`);
-    // and then the skin that was won, by itself
-    const skin = await page.evaluate(() => {
-      const u = game.unveil,
-        early = u.root.visible;
-      fly(7.2);
-      game.touch.sync();
-      game.draw();
-      const p = u.root.position.clone().project(game.camera),
-        r = (u.root.scale.x * 0.95) / (3 * Math.tan((game.camera.fov * Math.PI) / 360)),
-        { hull } = u,
-        seat = () => game.home.stands.find(s => s.ship === game.ship);
-      const out = { early, shown: u.root.visible && !!hull && hull === seat().hull, fits: p.y + r < 1 && r < game.camera.aspect && p.y - r > -0.2, skin: game.skinOn };
-      window.after = () => (fly(3), !u.root.visible && hull.group.parent === seat().seat && hull.group.visible);
-      return out;
-    });
-    check(!skin.early && skin.shown && skin.fits && skin.skin === 'craft' && !(await say()).on, `${name}: then the skin that was won is shown over the ship, which keeps its own ${JSON.stringify(skin)}`);
-    await shot(page, `ending-skin-${name}`);
-    check(await page.evaluate(() => after()), `${name}: and stands in its place at home`);
+    // the skin is won as well, and nothing is made of it: it is put on at home
+    const skin = await page.evaluate(() => (fly(9), { won: game.locker.has(game.ship), on: game.skinOn }));
+    check(skin.won && skin.on === 'craft' && !(await say()).on, `${name}: its skin is won too, and the ship keeps its own look ${JSON.stringify(skin)}`);
     check(!errors.length, `${name}: no errors ${errors.join(' | ')}`);
     await context.close();
   };

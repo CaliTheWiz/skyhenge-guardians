@@ -554,7 +554,7 @@ export interface Gong {
     a crystal and what guards it, and what keeps an old well shut. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss' | 'well';
+  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss';
   readonly pos: THREE.Vector3;
   /** Which way it is going, so that shots can be led. */
   readonly vel: THREE.Vector3;
