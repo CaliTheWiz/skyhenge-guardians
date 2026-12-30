@@ -221,6 +221,7 @@ export class Ways {
       if (this.over && playing && !s.dead && this.has('great')) this.loose();
       this.over = false;
     }
+    s.brink = this.mach;
     this.tear(dt, on && this.over && this.has('wake'));
   }
   /** Through the sound barrier: a disc of cloud snaps open just ahead of the nose, square to the way the ship is going. Ahead,

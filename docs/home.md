@@ -181,7 +181,7 @@
 ## Runes and upgrades
 
 `src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's upgrades and the powers do in flight; `src/fittings.ts` how upgrades
-show on a ship, and `src/hawkwork.ts` what the Arrow wears. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+show on a ship, `src/arrowworks.ts` what the Arrow wears, and `src/sunhawk.ts` what its skin wears. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
@@ -197,8 +197,9 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - **What the Dive builds up works after it is let go**, since a thumb can't hold the boost and fire at once.
 - **A freed boss lends a power** (`POWERS`), free of charge, which any ship can carry, one at a time. It has a button of its own, with its own cooldown, and takes nothing away from the ship: the bomb
   stays the bomb. One press does all of it, so the thumb is free to aim. The button is not there until there is something for it. A save that had already won Skyhenge has the fire too (`owed`).
-- **What is bought shows on the ship.** An upgraded craft turns piece by piece into a machine in the shape of its guardian, and the guardian skin into the greatest form of
-  itself. The Arrow's three tiers are its tail, wings and head, and with all of them there is light besides. Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
+- **What is bought shows on the ship.** An upgraded ship turns piece by piece into the last form of itself, and is still a ship: nothing on it is borrowed from its guardian, or it would look like a
+  lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three tiers are its engine, wings and nose, each way of a pair looks different, and with all of them there is light besides.
+  Its four blades shut and its stones stand out from the light as the held Dive nears the sound barrier (`HullMotion.brink`), so the ship itself shows how far it is. A piece may take the place of part of the hull (`sheds`). Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
   judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:through+ring+great node tests/hulls.mjs` takes their picture.
 - Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).
 - Everything here is off in the tutorial, which teaches the plain ship.

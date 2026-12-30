@@ -11,7 +11,7 @@ export const TESTS = {
   saves: { s: 280, of: 'saves progress skins leaderboard menu carry runes upgrades score' },
   home: { s: 320, parts: 3, of: 'home obelisk portals vistas seals seep overgrowth tokens primer dragonday uprush progress skins crags course dragon rift ripple crack' },
   fox: { s: 260, sharp: true, of: 'fox rift ripple stray crack wood ninetail foxwood foxfire shard cuts lands' },
-  forge: { s: 160, of: 'forge obelisk upgrades runes progress ways fittings hawkwork' },
+  forge: { s: 160, of: 'forge obelisk upgrades runes progress ways fittings arrowworks sunhawk' },
   ending: { s: 80, of: 'dawn exodus hurl home obelisk seals overgrowth tokens shackles portals volcano pickups warden layout heavens' },
   touch: { s: 210, of: 'touch ordnance turntable' },
   spin: { s: 240, sharp: true, of: 'turntable menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },

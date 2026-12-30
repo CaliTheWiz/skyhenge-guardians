@@ -48,8 +48,8 @@ export function canopy(gem: GeoBatch, gold: GeoBatch, y: number, z0: number, z1:
   );
 }
 /** A drive: rune stones turning round a gold throat, with aether running out of the middle. */
-export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number) {
-  const spin = y.hinge(k * x, h, z);
+export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, size: number, accent: number, parent: THREE.Object3D = y.group) {
+  const spin = y.hinge(k * x, h, z, parent);
   spin.scale.setScalar(size);
   y.piece(spin, b => {
     for (let i = 0; i < 6; i++) {
@@ -58,7 +58,7 @@ export function ringDrive(y: Yard, k: number, x: number, h: number, z: number, s
       b.glow.add(box(0.03, 0.1, 0.36), M(Math.cos(a) * 0.67, Math.sin(a) * 0.67, 0, 0, 0, a), 0xffffff);
     }
   });
-  y.piece(y.group, b => {
+  y.piece(parent, b => {
     b.gold.add(new THREE.TorusGeometry(0.4 * size, 0.06 * size, 5, 16), M(k * x, h, z + 0.3 * size), 0xffffff);
     b.gold.add(new THREE.TorusGeometry(0.42 * size, 0.045 * size, 5, 16), M(k * x, h, z - 0.32 * size), 0xffffff);
     b.gem.add(new THREE.OctahedronGeometry(0.3 * size, 0), M(k * x, h, z - 0.1 * size, 0, 0, 0, 0.8, 0.8, 2), 0xffffff);
@@ -97,13 +97,14 @@ function arrowCraft(mats: HullMaterials): Hull {
     }
     b.paint.add(box(0.16, 0.2, 1.0), M(0, 0.48, 0.9, 0.06), CORAL);
   });
-  // a raked dorsal sail on a gold mast, which comes down once it has a tail to steer with (hawkwork.ts)
+  // a raked dorsal sail on a gold mast, which comes off with the drives for a greater engine (arrowworks.ts)
   const sail = y.hinge();
   y.piece(sail, b => {
     blade(b.film, 2.3, 1.05, 0.03, 0xffffff, M(0, 0.5, 0.75, -0.52, 0, Math.PI / 2), 0, 0.55);
     blade(b.gold, 2.7, 0.12, 0.08, 0xffffff, M(0, 0.42, 0.55, -0.72), 0, 0.2);
   });
-  const drives = sides.map(k => ringDrive(y, k, 1.18, 0.0, 1.62, 0.8, CORAL)),
+  const stern = y.hinge(),
+    drives = sides.map(k => ringDrive(y, k, 1.18, 0.0, 1.62, 0.8, CORAL, stern)),
     wings = sides.map(k => {
       const g = y.hinge(k * 0.52, 0.1, -0.5);
       y.piece(g, b => {
@@ -148,7 +149,7 @@ function arrowCraft(mats: HullMaterials): Hull {
       w.g.rotation.z = w.k * (0.07 + lean * 0.1 - m.rise * 0.05 + Math.sin(m.t * 1.7) * 0.012);
     }
   });
-  return { ...hull, joints: { wings: wings.map(w => w.g), sail } };
+  return { ...hull, joints: { wings: wings.map(w => w.g), sail, drives: stern } };
 }
 
 /* ---------- Shadow ---------- */

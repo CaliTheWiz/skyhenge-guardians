@@ -698,6 +698,8 @@ export interface HullMotion {
   apart: number;
   swirl: number;
   flung: number;
+  /** How near the sound barrier it is, 0 to 1. Only an Arrow in a held Dive gets there (ways.ts). */
+  brink: number;
   /** On show in the menu, where a creature may do as it likes. In flight it has to keep out of the way of the crosshair. */
   shown: boolean;
 }
@@ -743,8 +745,9 @@ export type Hull = {
     readonly arms?: readonly THREE.Object3D[];
     readonly fores?: readonly THREE.Object3D[];
     readonly hands?: readonly THREE.Object3D[];
-    /** What comes down once a tail takes its place. */
+    /** What is taken off once an upgrade takes its place. */
     readonly sail?: THREE.Object3D;
+    readonly drives?: THREE.Object3D;
   };
   readonly flex: (m: HullMotion) => void;
   /** Bakes the hull's creases, worn edges and glow the first time it is flown. Safe to call again. */

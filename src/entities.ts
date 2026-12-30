@@ -145,7 +145,7 @@ export class PlayerSkiff {
   st!: ChassisConfig;
   pods!: readonly Pod[];
   /** What the hull's moving parts are told each frame. */
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: false };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: false };
   gunAt!: RGB;
   hull = 0;
   yaw = 0;
@@ -324,6 +324,8 @@ export class PlayerSkiff {
   onSnap: (k: number, plunged: boolean) => void = () => {};
   /** How many of its pieces are out, thrown at something. */
   flung = 0;
+  /** How near the sound barrier it is, 0 to 1. */
+  brink = 0;
   onSwirl: () => void = () => {};
   /** The Needle's gun: needles fired since the trigger was last pulled. */
   run = 0;
@@ -1510,6 +1512,7 @@ export class PlayerSkiff {
     m.apart = this.loose = damp(this.loose, this.apart, this.apart < this.loose ? 26 : 9, dt); // it drifts apart and slams shut
     m.swirl = this.st.trick === 'swirl' && this.parryT > 0 ? damp(m.swirl, 1, 24, dt) : 0; // out in a burst, and back all at once
     m.flung = this.flung;
+    m.brink = damp(m.brink, this.brink, 9, dt);
     m.shown = !!this.stand?.shown;
     this.body.flex(m);
     this.fittings.flex(m);

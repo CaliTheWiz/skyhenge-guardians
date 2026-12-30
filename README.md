@@ -34,7 +34,7 @@ One ship is not won on the way through the worlds. Something at home knows where
 Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
 the Upgrades button after a run or on the ship page. The Arrow's all come out of its Dive: hold it long enough and it breaks the sound barrier.
 There are six of them in three pairs. You buy each one, use one of each pair, and change between those you own for nothing. The other ships have three
-upgrades each, with three steps. As it is upgraded the Arrow turns into a hawk built as a machine, and its hawk skin into something grander still.
+upgrades each, with three steps. As it is upgraded the Arrow grows into a longer, sharper ship with four crossed blades and one great ring engine, and its hawk skin into something grander still.
 A freed Sky Dragon lends its fire to any ship, on a button of its own.
 
 ## Play with a controller
@@ -158,7 +158,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/ways.ts` | What the Arrow's upgrades and the Dragon's fire do in flight |
-| `src/fittings.ts`, `src/hawkwork.ts` | How upgrades show on a ship, and what the Arrow and its skin wear |
+| `src/fittings.ts`, `src/arrowworks.ts`, `src/sunhawk.ts` | How upgrades show on a ship, and what the Arrow and its skin wear |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
