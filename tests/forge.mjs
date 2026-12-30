@@ -316,11 +316,15 @@ async function ways(browser, url) {
     Object.keys(game.skiff.bodies).map(ship => {
       const row = fresh([], { power: 'fire', ship, n: 3, far: 32, gap: 60 });
       game.usePower();
-      let n = 0;
-      fly(240, () => (n += game.ways.using === null ? 0 : 1));
+      let n = 0,
+        over = 0;
+      fly(240, () => {
+        n += game.ways.using === null ? 0 : 1;
+        over = Math.max(over, game.rig.perch);
+      });
       const hurt = 200 - row[1].hp;
       fly(10);
-      return [ship, Math.round(hurt), n, 200 - row[0].hp, game.bay.bombs.items.filter(b => b.life > 0).length, game.powerT > 0 && !(game.bombT > 0)];
+      return [ship, Math.round(hurt), n, 200 - row[0].hp, game.bay.bombs.items.filter(b => b.life > 0).length, game.powerT > 0 && !(game.bombT > 0) && over === 1 && game.rig.perch === 0]; // the lens goes over the shoulder, and back
     }),
   );
   check(fire.every(([, hurt, n, wide, bombs, cool]) => hurt > 60 && hurt < 100 && n > 214 && n < 230 && !wide && !bombs && cool), "every ship can breathe the Dragon's fire, and the bomb is left alone " + JSON.stringify(fire));

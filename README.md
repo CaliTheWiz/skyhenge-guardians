@@ -107,7 +107,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/dragonday.ts` | The day of the freed Sky Dragon at home: what it does, where, and the ways between |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
 | `src/uprush.ts` | How the Sky Dragon leaves through the volcano once it is free |
-| `src/shackles.ts`, `src/dragonfire.ts`, `src/surge.ts` | Its shackles and chains, its fire, and the lava it swims in, leaps out of and throws up in waves |
+| `src/shackles.ts`, `src/dragonfire.ts`, `src/torrent.ts`, `src/surge.ts` | Its shackles and chains, its fire, the same fire as a ship breathes it, and the lava it swims in, leaps out of and throws up in waves |
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
 | `src/follow.ts` | The springs that living things move on |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |

@@ -40,7 +40,7 @@
   | Turned enemies | A thread of violet runs from the decoy back to whoever shot it. A crooked violet crown turns over it, and a sentinel's shield goes from orange to violet | The crown breaks and takes most of its strength along | `turned` |
   | Stalker | The ship goes to dark glass; the first Lance out of it is wider and violet white | The hull comes back with the shot | `unseen`, `ambush` |
   | Double | The decoy fires a Lance of its own whenever the ship does | As the decoy does | `shadeShot` |
-  | Dragon's fire | Light and scraps of fire stream into the nose. Then a huge horn of billows that opens as it goes and bends as you turn | It is let go and flies on. Rock it met and enemies it touched burn on for seconds | `inhale`, then `flame`, held |
+  | Dragon's fire | Light and scraps of fire stream into the nose. Then a winding river of billows, white at the nose and red and smoky far off, that bends as you turn and reaches out for what flies beside it | It is let go and flies on. Rock it met and enemies it touched burn on for seconds | `inhale`, then `flame`, held |
   | Scorpion's sting | A tail of twenty-six links unrolls out of the stern, arches over one shoulder, stabs as far as it aims and pumps venom along itself | A green splash that flies on past what it hit, then it draws back into the ship. The poisoned drip and smoke | `tailOut`, `tailHit` |
 
   The tail goes round the side and never straight over the ship: from there it stood between the lens and what it struck.
@@ -138,8 +138,14 @@
     veined with gold, like the seams in the stone.
   - `Jet` is a short bright root and the billows that ride down it. Those keep to the way the stream bends, since that is where it can hurt you. Some
     peel off early, all of them come loose at the end, and tell it `meets` and they spread along whatever they strike.
-  - A stream that opens wide is hollow, and its billows are drawn out along the way they go. From behind the one who breathes it, a full one is only a
-    round ball of yellow with the target hidden in it.
+  - **A ship's stream is a shape of its own**, `Torrent` in `src/torrent.ts`, because it is seen from behind. A cone that opens from beside the lens covers the
+    same piece of the screen all the way down, so its near and far flames lie on top of each other and it looks like a flat flower. This one stays
+    nearly as thick far off as near you, and so closes in on the crosshair as a road does.
+    - Straight behind it even that is too short to read. While it burns the lens goes up, back and to one side (`CameraRig.perch`): mostly up on an upright
+      screen, mostly aside on a wide one. The aim does not move.
+    - Its billows are lit as balls, from the middle of the stream: hot inside, dark crust outside. That is what makes it round.
+    - Its flames thin out round the crosshair further off, so that the target shows, and tongues of it reach out for enemies beside it, since it
+      burns wider than it looks.
   - The dark edges matter as much as the bright middle: orange on lava can't be seen without them. Only the very hottest part passes the glow
     threshold.
   - Noise that is read by which side of a ball it is on must be read before it drifts. The fireballs drifted first, and turned to stripes within
