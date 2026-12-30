@@ -156,6 +156,7 @@ const place = async ({ browser, url }) => {
 
   // the hanging stone
   const stone = await page.evaluate(() => {
+    game.locker.open = false; // this save is from when every skin was open to everyone, and there is nothing to show of one that you have
     const w = S.wells.list[4];
     stand(w, 90, 26, w.mark.pos);
     go(4);
@@ -168,15 +169,17 @@ const place = async ({ browser, url }) => {
   });
   check(stone.hit < 600 && !stone.early && stone.open, `the last opens when the stone over it is shot and comes down on it, ${stone.sec.toFixed(1)} s later`);
 
-  // and with the last of them comes the skin of the Spark, which goes along with whatever ship is there
+  // and with the last of them comes the skin of the Spark, which is shown and changes nothing about whatever ship is there
   const gift = await page.evaluate(() => {
-    const w = S.wells.wisp,
-      out = { up: w.root.visible, earned: JSON.parse(localStorage.getItem('skyhenge-skins')).earned.join(), ship: game.ship, words: said.length, far: 0 };
-    out.n = go(900, () => ((out.far = Math.max(out.far, w.root.position.distanceTo(game.skiff.pos))), !w.root.visible));
-    return { ...out, gone: !w.root.visible, same: game.ship === out.ship && game.skinOn === 'craft', after: said.length };
+    const u = game.unveil,
+      out = { earned: JSON.parse(localStorage.getItem('skyhenge-skins')).earned.join(), ship: game.ship, words: said.length };
+    out.wait = go(300, () => u.root.visible);
+    const name = [...document.querySelectorAll('#ships .ship')].map(b => b.dataset.k).find(k => game.skiff.hullOf(k, 'relic') === u.hull);
+    out.n = go(900, () => !u.root.visible);
+    return { ...out, name, same: game.ship === out.ship && game.skinOn === 'craft', after: said.length };
   });
-  check(gift.up && gift.earned === 'dragonfly' && !gift.words && !gift.after, 'the last one wins the Glasswing, and no words say so ' + JSON.stringify(gift));
-  check(gift.gone && gift.n > 150 && gift.n < 480 && gift.same, `its light is with the ship ${(gift.n / 60).toFixed(1)} s later, and an Arrow stays as it is`);
+  check(gift.earned === 'dragonfly' && gift.name === 'dragonfly' && !gift.words && !gift.after, 'the last one wins the Glasswing, which is shown, and no words say so ' + JSON.stringify(gift));
+  check(gift.wait < 120 && gift.n > 120 && gift.n < 220 && gift.same, `it takes ${(gift.n / 60).toFixed(1)} s, and an Arrow stays as it is`);
 
   const all = await page.evaluate(() => {
     const p = S.oasis.mid;
@@ -319,6 +322,51 @@ const place = async ({ browser, url }) => {
   check(near.fall === 1, 'falling water is heard on the hull once for each time through it');
   check(near.still && near.up > 0 && near.ran[0] && near.ran[1] > 20, `birds go up and gazelles run from it (${near.up} up)`);
   check(near.back && near.fine, 'and all of them settle again');
+
+  // coming out of the den: light, water, green and scorpion, in that order, and in front of whoever flies straight on
+  const dawn = await page.evaluate(() => {
+    const k = game.skiff,
+      b = S.boss,
+      o = S.oasis,
+      come = away => {
+        game.goSand(false, false, true);
+        go(5);
+        S.through();
+        const at = {},
+          first = (id, on) => on && (at[id] ??= +S.dawn.toFixed(1)),
+          out = { at, jump: 0, early: b.root.visible, seen: 1 };
+        let was = b.depth;
+        push.throttle = +!away;
+        if (away) game.rig.yaw = game.inp.yaw = game.rig.yaw + Math.PI;
+        go(60 * 28, () => {
+          first('sun', S.fair > 0.02);
+          first('water', o.pour.value > 0.1);
+          first('lake', S.oasis.t > 0 && o.pour.value > 0.9);
+          first('green', o.reach > 5);
+          if (b.digT >= 0) {
+            if (at.dig === undefined) out.far = k.pos.distanceTo(b.pos);
+            first('dig', true);
+            first('claw', b.claws[0].wrist.y - b.depth > 8);
+            first('up', b.depth < 1);
+            if (was < 60) out.jump = Math.max(out.jump, was - b.depth); // all of it is under the sand before that
+            if (b.depth > 1) out.seen = Math.min(out.seen, b.pos.clone().sub(k.pos).normalize().dot(game.rig.sight()));
+          }
+          was = b.depth;
+          first('done', b.about && b.digT < 0);
+          return at.done !== undefined && S.dawn < 0;
+        });
+        push.throttle = 0;
+        out.free = S.gorge.glide;
+        out.ok = b.about && b.mode === 'free' && o.reach === 260 && S.fair === 1 && S.gorge.mounds[0].w === 0 && !document.getElementById('goal').textContent;
+        return out;
+      };
+    return { on: come(false), off: come(true) };
+  });
+  const { at } = dawn.on;
+  check(at.sun < at.water && at.water < at.green && at.water < at.lake && at.green < at.up && at.dig < at.claw && at.claw < at.up && at.up < at.done, 'out of the den the sun breaks through, the water comes down, it goes green, and the scorpion digs itself out, claws first ' + JSON.stringify(dawn));
+  check(!dawn.on.early && dawn.on.jump < 1 && dawn.on.far > 90 && dawn.on.seen > 0.3, `it comes up bit by bit, in front of a ship that flies straight on (${dawn.on.far.toFixed(0)} m off as it starts)`);
+  check(dawn.off.at.dig > at.dig + 5, 'and waits a while for whoever looks the other way');
+  check(dawn.on.ok && dawn.off.ok && !dawn.on.free && !dawn.off.free, 'after that the ship is as quick as ever, and nothing is written over it');
 
   // the scorpion: it goes its round, stays on the rock, the sand and out of the palms, looks at whoever comes by, and hides from shots
   const life = await page.evaluate(() => {
@@ -555,7 +603,7 @@ const gap = async ({ browser, url }) => {
   await context.close();
 };
 
-/** The Spark's skin: won by the last well and by nothing else, and put on there and then. */
+/** The Spark's skin: won by the last well and by nothing else, and shown without touching the ship that won it, not even a Spark. */
 const skin = async ({ browser, url }) => {
   /** A save that has freed the desert in the Spark, with some wells open. */
   const open = (wells, skins) =>
@@ -599,7 +647,7 @@ const skin = async ({ browser, url }) => {
     const S = game.sand,
       w = S.wells.list[4],
       k = game.skiff,
-      made = k.build('dragonfly', 'relic'),
+      made = !!game.unveil.prepare('dragonfly'),
       yaw = S.gorge.at(w.s).yaw;
     S.gorge.jump((S.was = w.s - 60));
     k.pos.set(w.at.x + Math.sin(yaw) * 60, w.at.y + 26, w.at.z + Math.cos(yaw) * 60);
@@ -610,17 +658,33 @@ const skin = async ({ browser, url }) => {
       body = k.body;
     S.strike(w.mark, 99, game);
     go(300, () => w.open);
-    const early = game.skinOn;
-    const n = go(900, () => game.skinOn === 'relic');
-    go(30);
-    return { made, early, n, on: k.body !== body && k.body === k.hullOf('dragonfly', 'relic') && k.body.group.visible, hull: k.hull - hull, said, kept: JSON.parse(localStorage.getItem('skyhenge-skins')) };
+    const u = game.unveil,
+      merge = game.touch.merge.bind(game.touch);
+    game.touch.merge = (q, dt) => (merge(q, dt), Object.assign(q, { throttle: 1 }));
+    go(300, () => u.root.visible);
+    const from = k.pos.clone(),
+      mid = u.root.position.clone(),
+      at = [];
+    let n = 0;
+    for (; n < 900 && u.root.visible; n++) {
+      game.tick(1 / 60);
+      if (u.t < 2.4) {
+        // where it is on the screen, and how far over the ship
+        mid.copy(u.root.position).project(game.camera);
+        const r = u.root.scale.x / (3 * Math.tan((game.camera.fov * Math.PI) / 360)),
+          y = k.pos.clone().project(game.camera).y;
+        at.push(mid.y + r * 0.95 < 1 && mid.y - r * 0.95 > y && r * 0.95 < game.camera.aspect && Math.abs(mid.x) < 0.01);
+      }
+    }
+    return { made, n, clear: at.length > 60 && at.every(Boolean), far: k.pos.distanceTo(from), same: game.skinOn === 'craft' && k.body === body && body.group.visible && !k.hullOf('dragonfly', 'relic').group.visible, home: k.hullOf('dragonfly', 'relic').group.parent === k.root, hull: k.hull - hull, said, kept: JSON.parse(localStorage.getItem('skyhenge-skins')) };
   });
   check(!won.made, 'the skin was made on the way in, and not at the well');
-  check(won.early === 'craft' && won.n > 150 && won.n < 480 && won.on, `the Spark comes out as the Glasswing ${(won.n / 60).toFixed(1)} s after the last well opens`);
-  check(won.kept.earned.includes('dragonfly') && won.kept.worn.includes('dragonfly') && !won.said.length && Math.abs(won.hull) < 1, 'it is kept and worn, without a word, and mends nothing ' + JSON.stringify(won));
+  check(won.n > 120 && won.n < 220 && won.same && won.home && Math.abs(won.hull) < 1, `it is shown for ${(won.n / 60).toFixed(1)} s, and the Spark is as it was afterwards ` + JSON.stringify(won));
+  check(won.far > 60 && won.clear, `one flies on meanwhile (${won.far.toFixed(0)} m), and it is in the picture over the ship, not in its way`);
+  check(won.kept.earned.includes('dragonfly') && !won.kept.worn.includes('dragonfly') && !won.said.length, 'it is kept, not put on, and without a word');
   await page.reload();
   await page.waitForFunction(() => document.body.classList.contains('ready') && window.game);
-  check(await page.evaluate(() => game.locker.of('dragonfly') === 'relic'), 'and still worn after the page is opened again');
+  check(await page.evaluate(() => game.locker.has('dragonfly') && game.locker.of('dragonfly') === 'craft'), 'and it is there to be put on after the page is opened again');
   check(!errors.length, `no errors (${errors.slice(0, 2)})`);
   await page.close();
 

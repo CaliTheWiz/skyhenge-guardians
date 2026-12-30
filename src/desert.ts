@@ -10,12 +10,14 @@ import { GUST, TIME } from './textures';
 
 /** Where the ground has gone green round a spring: x, z and how far out. And for the pools, x and z of where it began and how far it has got. */
 export const GREEN = { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
-  GROWN = { value: new THREE.Vector3() };
+  GROWN = { value: new THREE.Vector3() },
+  /** How brightly the ground is lit where the green has just got to, 0 once it is all there. */
+  FRONT = { value: 0 };
 /** `mounds`: where something is coming along under the sand, and how high it lifts it. */
 export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.75, vertexColors: true });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, ...POOLS, ...TRACK, uGreen: GREEN, uGrown: GROWN, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
+    Object.assign(s.uniforms, { uTime: TIME, uGust: GUST, ...POOLS, ...TRACK, uGreen: GREEN, uGrown: GROWN, uFront: FRONT, uMound: { value: mounds() }, uGrain: { value: grain('rock') }, uSand: { value: grain('sand') }, uSpeck: { value: speck() } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aGlow; attribute float aCut; varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform vec4 uMound[${MOUNDS}];`)
       .replace(
@@ -38,7 +40,7 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust; uniform vec3 uGreen[6], uGrown; uniform sampler2D uSand;
+        varying vec3 vAt, vUpN; varying vec4 vGlow; varying float vCut, vHeave; uniform float uTime, uGust, uFront; uniform vec3 uGreen[6], uGrown; uniform sampler2D uSand;
         uniform sampler2D uSpeck;
         ${GL_POOLS}
         ${GL_TRACK}
@@ -59,6 +61,12 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
         float isSand = smoothstep(.60, .80, up.y + (patchy - .5) * .16);
         vec3 rock = vec3(0.), sand = vec3(0.);
         vec4 pool = poolAt(flat2); // at the oasis, and nothing anywhere else
+        float dawn = 0.;
+        if (uFront > 0. && pool.x < 90.) {
+          // light that runs over the ground just ahead of what grows, and is a while going out behind it
+          float past = uGrown.z - distance(flat2, uGrown.xy) + (patchy - .5) * 26.;
+          dawn = uFront * (past > 0. ? exp(-past * .055) : exp(past * .30)) * (.35 + .65 * smoothstep(.35, .75, vn(flat2 * .9)));
+        }
         if (isSand < .995) {
           // two sizes of the same broken rock, pressed flat so that it splits along its beds
           vec3 flatAt = vec3(1., 1.9, 1.);
@@ -139,7 +147,7 @@ export function desertMaterial(mounds: () => readonly THREE.Vector4[]) {
         }
         diffuseColor.rgb = mix(rock, sand, isSand) * vColor.rgb;`,
       )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow.rgb * (.35 + .9 * mid) * (diffuseColor.rgb + .12);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow.rgb * (.35 + .9 * mid) * (diffuseColor.rgb + .12) + vec3(1.25, .82, .26) * dawn;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(face, 0.)).xyz);');
   };
   return m;

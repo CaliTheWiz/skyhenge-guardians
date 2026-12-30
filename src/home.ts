@@ -18,7 +18,8 @@ import { Seals } from './seals';
 import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
-import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
+import { GeoBatch, M, PropBatch, box, cyl } from './world';
+import { statue } from './unveil';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
 import type { Turn } from './dawn';
@@ -770,28 +771,9 @@ export class Home {
   }
   private idol(s: Stand, look: Skin) {
     const h = this.skiff.hullOf(s.ship, look),
-      m = new THREE.Mesh(s.stood ? this.posed(h) : weld(h.holo), VEIL);
+      m = new THREE.Mesh(statue(h), VEIL);
     s.seat.add(m);
     return m;
-  }
-  /** The shape of a creature on bones as it stands. The one it was built in has its tails still folded up inside it. */
-  private posed(h: Hull) {
-    for (let i = 1; i <= 90; i++) h.flex({ ...this.still, t: i / 60, dt: 1 / 60 });
-    h.group.updateMatrixWorld(true);
-    const parts: THREE.BufferGeometry[] = [];
-    for (const m of h.group.children) {
-      if (!(m instanceof THREE.SkinnedMesh) || !m.visible || !h.holo.some(([g]) => g === m.geometry)) continue;
-      const g = new THREE.BufferGeometry(),
-        a = m.geometry.attributes.position,
-        at = new THREE.BufferAttribute(new Float32Array(a.count * 3), 3),
-        v = new THREE.Vector3();
-      for (let i = 0; i < a.count; i++) at.setXYZ(i, ...m.getVertexPosition(i, v).toArray());
-      g.setAttribute('position', at).setIndex(m.geometry.index);
-      const q = g.index ? g.toNonIndexed() : g;
-      q.computeVertexNormals(); // cut flat, like stone
-      parts.push(q);
-    }
-    return weld(parts.map(g => [g] as const));
   }
   private clear(s: Stand) {
     for (const m of Object.values(s.idols)) if (m) m.visible = false;

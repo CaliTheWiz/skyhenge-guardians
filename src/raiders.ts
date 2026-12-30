@@ -559,10 +559,11 @@ export class Raiders {
     const t = this.homeT,
       u = t * EIGHT.pace,
       { s, a, b, from } = EIGHT,
-      come = smooth(0, 8.5, t); // which has him pass close by whoever has just come out of the den
-    r.s = lerp(from[0], s[0] - s[1] * Math.sin(u), come);
+      come = smooth(0, 8.5, t),
+      show = 60 * (1 - smooth(9, 17, t)); // the first time he turns in front of whoever has just come out of the den, not under them
+    r.s = lerp(from[0], s[0] + show - s[1] * Math.sin(u), come);
     r.a = lerp(from[1], a[0] + a[1] * Math.sin(2 * u - 0.9), come);
-    r.b = lerp(from[2], b[0] + b[1] * Math.sin(u * 1.7), smooth(5.4, 8.5, t)); // over the arch, and only then down
+    r.b = lerp(from[2], b[0] + b[1] * Math.sin(u * 1.7), smooth(6.5, 13, t)); // over the arch, and only then down
   }
   /** What is left of them once the desert is free. */
   live(dt: number) {

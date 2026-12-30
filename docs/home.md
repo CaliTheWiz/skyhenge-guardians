@@ -8,6 +8,10 @@
   one, wins the home and the way on instead.
   Beating any level in a ship wins that ship's skin, but for the ships in `FROM` in `src/progress.ts`, whose skins are something to find out in a world: the Spark's comes from the old wells of the
   [free desert](free-desert.md). `skinTask` says in words how to win the others. For what is there to be found out it is empty, and no menu, sign or message names or hints at it. Skins won before that rule stay won, and a save that had all the wells open already has the skin.
+- **A skin that is won is shown for three seconds, the same way wherever and in whatever ship** (`award` in `src/main.ts`, `src/unveil.ts`): its creature stands in stone over the ship, the stone cracks and falls off,
+  and it flies away ahead. There are no words, the game goes on under it, and the ship keeps the look it has: skins are put on at home. A new way to win one only has to call `award`, and `sculpt` well before,
+  since making a creature takes up to a quarter of a second. It is held three metres in front of the lens, so no wall gets in between, and it borrows the real hull, which at home may be standing in its ship's place
+  and goes back there. After a boss it waits until the fall and the time and score are over (`LATER`), as all of them want the top of the screen.
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
   wins. The ships of worlds that are still to be built stay locked in new saves, and all that is said of them is that their world is not open yet. To add a world, put
   it in the list, and its ship can be won.

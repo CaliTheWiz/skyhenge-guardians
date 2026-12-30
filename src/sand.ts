@@ -53,8 +53,11 @@ const PATCH = 3,
 const WAIT = 2.5;
 /** How far to the right of the course the wall is that the others hit, seen from the gate. */
 const WALL = 0.68;
-/** The ring and the bomb in the den: how far to either side of its middle, how high, and how long until the ring is back. */
-const SPRING = { u: 112, b: 32, back: 12, hull: 0.3 } as const;
+/** The rings that mend the hull in the den, and the bomb across from the low one: how far to the side of its middle, how high, how far
+    in, and how long until a ring is back. The high one hangs over the reach of the claws, between the scorpion and the roof. */
+const SPRING = { at: [[-112, 32, 0], [0, 84, 62]], bomb: [112, 32, 0], back: 12, hull: 0.3 } as const;
+/** Seconds from coming out over the oasis until the sun breaks through. */
+const BREAK = 0.9;
 const LATE = 9330; // where you are put for the scorpion alone
 const ORDER = ['1st', '2nd', '3rd', '4th', '5th'] as const;
 /** The ship whose skin the wells win. */
@@ -85,9 +88,9 @@ export class Sandhenge implements Land {
   /** Looking round before the race, counting down, racing, `lost` if that went wrong, through the gate, after the scorpion, fighting it, or all of it done, in the den with the scorpion free. And `free` is
       the desert that is left when it has been beaten: no storm, and nothing in it that means any harm. */
   state: 'roam' | 'grid' | 'race' | 'lost' | 'done' | 'chase' | 'fight' | 'won' | 'free' = 'grid';
-  /** How far the storm has blown over, 0 to 1, and seconds until it lets go, while that is being watched. */
+  /** How far the storm has blown over, 0 to 1, and seconds since the ship came out over the dry hollow, or below 0 if it did not come that way. */
   private fair = 0;
-  private hush = -1;
+  private dawn = -1;
   /** Seconds since the last crystal broke, and since the ship was knocked out. */
   private free = 0;
   private outT = -1;
@@ -111,8 +114,8 @@ export class Sandhenge implements Land {
   readonly lid = 1e4;
   private hoops!: Hoops;
   private darts!: { o: Hoop; d: Dart; been: boolean }[];
-  /** The one in the den, which mends the hull and comes back. */
-  private spring!: Hoop;
+  /** The ones in the den, which mend the hull and come back. */
+  private springs: Hoop[] = [];
   /** The pink stones that are part of the place. */
   private stones!: SandMark[];
   /** Teeth that somebody shot down, who is owed for what they land on. */
@@ -194,11 +197,14 @@ export class Sandhenge implements Land {
     yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     yield;
-    this.hoops = new Hoops(world.scene, fx, g.darts.length + 1);
-    this.spring = this.hoops.add();
-    g.den.put(-SPRING.u, SPRING.b, 0, this.spring.stone.position);
-    this.spring.stone.rotation.set(0, g.den.yaw, 0, 'YXZ');
-    this.spring.stone.visible = false;
+    this.hoops = new Hoops(world.scene, fx, g.darts.length + SPRING.at.length);
+    this.springs = SPRING.at.map(([u, b, v]) => {
+      const o = this.hoops.add();
+      g.den.put(u, b, v, o.stone.position);
+      o.stone.rotation.set(0, g.den.yaw, 0, 'YXZ');
+      o.stone.visible = false;
+      return o;
+    });
     this.darts = g.darts.map(d => {
       const o = this.hoops.add();
       d.lane.place(d.s, d.a, d.b, o.stone.position);
@@ -283,8 +289,7 @@ export class Sandhenge implements Land {
     this.begin(game.skiff, again, late, free, game.progress.wells);
     game.bay.pickups.strew(this.loot);
     game.skiff.whole = free;
-    // the skin that may be won out here is made now, or the picture would stop while it is
-    if (game.ship === WELL_SHIP && game.skinOn === 'craft' && game.progress.wells.length < WELLS && game.skiff.build(WELL_SHIP, 'relic')) game.ahead(game.skiff.root);
+    game.sculpt(!free ? game.ship : game.progress.wells.length < WELLS ? WELL_SHIP : null);
     return -0.02; // level, so that a thumb on the left stick alone stays off the sand
   }
   /** By key, whoever is still looking round starts looking round again. */
@@ -342,11 +347,7 @@ export class Sandhenge implements Land {
     game.pay(all ? PAY.wells : PAY.well, at);
     if (!all) return;
     this.audio.fanfare();
-    if (!game.locker.earn(WELL_SHIP, 'wells')) return;
-    this.wells.send(at, () => {
-      if (game.ship === WELL_SHIP && game.skinOn !== 'relic') game.hatch();
-      else game.audio.boardShip(); // it goes along in there, and circles its own ship at home
-    });
+    game.award(WELL_SHIP, 'wells', 1.1); // when the water has had its moment
   }
 
   /* ---------- coming and going ---------- */
@@ -356,7 +357,7 @@ export class Sandhenge implements Land {
     this.on = g.root.visible = true;
     this.state = free ? 'free' : again ? 'grid' : 'roam';
     this.fair = +free;
-    this.hush = -1;
+    this.dawn = -1;
     this.t = -COUNT - (again ? 0 : LINE_UP);
     this.record = false;
     this.since = 0;
@@ -389,7 +390,7 @@ export class Sandhenge implements Land {
     this.free = 0;
     this.outT = this.rest = -1;
     this.stones.forEach(m => (m.hp = 1));
-    this.spring.t = -1;
+    for (const o of this.springs) o.t = -1;
     const { racer } = this.game.progress;
     this.secrets.reset(again, racer, free);
     this.raiders.reset(!again, this.game.touch.on);
@@ -411,7 +412,7 @@ export class Sandhenge implements Land {
       if (racer) this.raiders.settle(false);
     }
     if (late) this.after(k);
-    this.loot = [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(SPRING.u, SPRING.b, 0, new THREE.Vector3())];
+    this.loot = [...g.bombs.map(q => q.lane.place(q.s, q.a, q.b, new THREE.Vector3())), g.den.put(...SPRING.bomb, new THREE.Vector3())];
     // nothing of the rest of the world can be seen from here
     if (!this.away.length) this.away = this.world.outside.filter(o => o.visible && o !== this.world.dome);
     for (const o of this.away) o.visible = false;
@@ -436,15 +437,15 @@ export class Sandhenge implements Land {
     r.wrecked = true;
     r.root.visible = false;
   }
-  /** Where one comes out of the den: over the crest, in front of the whole of the hollow. */
+  /** Where one comes out of the den: high up in front of the hollow and to the left of it, so that all of the lake is seen from above, the falls from in front and the sun is
+      not in the picture. The flat rock is a little to the left, clear of the ship and of the buttons, and whoever just flies on comes down over the water beside it. */
   private lookout(out: THREE.Vector3) {
-    const at = LAKE.s - 250,
-      c = this.gorge.at(at),
-      { y, yaw } = c;
-    this.gorge.place(at, 26, 0, out).y = y + 34;
-    return { at, yaw };
+    const at = LAKE.s - 245,
+      m = this.oasis.mid;
+    this.gorge.place(at, -72, 0, out).y = this.gorge.at(at).y + 84;
+    return { at, yaw: Math.atan2(out.x - m.x, out.z - m.z) - 0.19, pitch: -0.28 };
   }
-  /** What the mirage in the den shows: the oasis as it is when it is green, from a little in front of where one comes out. Taken once, on the way in, when
+  /** What the mirage in the den shows: the oasis as it is when it is green, from further in than where one comes out. Taken once, on the way in, when
       nothing of the desert is on the screen yet. Everything there has been drawn once after that, so that coming out does not wait for it. */
   private mirage: THREE.WebGLRenderTarget | null = null;
   private imagine() {
@@ -455,10 +456,10 @@ export class Sandhenge implements Land {
       rt = (this.mirage = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: game.composer.renderTarget2.samples, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
     this.begin(game.skiff, false, false, true);
     const { at, yaw } = this.lookout(cam.position);
-    cam.position.x -= Math.sin(yaw) * 60;
-    cam.position.y -= 6;
-    cam.position.z -= Math.cos(yaw) * 60;
-    cam.rotation.set(-0.04, yaw - 0.2, 0, 'YXZ');
+    cam.position.x -= Math.sin(yaw) * 130; // close enough for palms, falls and blue water to be told apart in a ring seen from across the den
+    cam.position.y -= 62;
+    cam.position.z -= Math.cos(yaw) * 130;
+    cam.rotation.set(-0.08, yaw + 0.05, 0, 'YXZ');
     cam.updateMatrixWorld();
     g.jump(at);
     this.strata.update(0, cam.position);
@@ -480,14 +481,13 @@ export class Sandhenge implements Land {
     for (const o of off) o.visible = true;
     this.way.view = rt.texture;
   }
-  /** Through the mirage. On the other side is the dry hollow, and there the storm lets go. The ship flies on as it was, and so does the view. */
+  /** Through the mirage. On the other side is the dry hollow, and there the storm lets go. The ship flies on as fast as it was. */
   private through() {
     const { game } = this,
       { skiff: k, rig, inp } = game,
       { speed } = k,
-      { pitch } = rig,
       p = new THREE.Vector3(),
-      { at, yaw } = this.lookout(p);
+      { at, yaw, pitch } = this.lookout(p);
     game.go(this.id, { free: true });
     this.oasis.set(false);
     this.boss.settle(true);
@@ -495,14 +495,14 @@ export class Sandhenge implements Land {
     this.fair = 0;
     this.gale.reset(true);
     this.wastes.calm = false;
-    this.hush = 1.1;
+    this.dawn = 0;
     this.gorge.jump(at);
     this.was = at;
     k.reset(p.x, p.z, yaw);
     k.pos.y = k.mark.y = p.y;
     k.vel.set(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(Math.max(speed, 45));
     rig.yaw = inp.yaw = yaw;
-    rig.pitch = inp.pitch = clamp(pitch, -0.15, 0.2);
+    rig.pitch = inp.pitch = pitch;
     rig.snap = true;
     game.dazzle(1, 0.86, 0.6);
     this.audio.whoosh(1);
@@ -522,7 +522,7 @@ export class Sandhenge implements Land {
     this.way.reset();
     for (const m of this.stones) m.alive = false;
     for (const d of this.darts) d.o.stone.visible = false;
-    this.spring.stone.visible = false;
+    for (const o of this.springs) o.stone.visible = false;
     for (const o of this.away) o.visible = true;
     this.away.length = 0;
     this.world.desert(false);
@@ -664,7 +664,7 @@ export class Sandhenge implements Land {
     this.answer(dt, game);
     this.mouth(game);
     this.rings(dt, game);
-    this.mend(dt, game);
+    for (const o of this.springs) this.mend(o, dt, game);
     this.thread(dt, game);
     // the hollow of air behind a raider
     const tow = this.state === 'race' ? this.raiders.tow : 0;
@@ -791,19 +791,8 @@ export class Sandhenge implements Land {
       comes back up for that. */
   private wander(dt: number, game: GameManager) {
     this.since += dt;
-    if (this.hush > 0) {
-      if ((this.hush -= dt) <= 0) {
-        this.oasis.wake();
-        this.wastes.calm = true;
-        this.audio.vent(this.oasis.mid.x, this.oasis.mid.z);
-        this.audio.surge(7);
-        this.audio.crumble();
-        game.rig.shake(0.5);
-      }
-    } else {
-      this.fair = Math.min(1, this.fair + dt / 3.4);
-      if (this.fair > 0.6 && !this.boss.about) this.boss.up(); // as the green gets to it
-    }
+    if (this.dawn >= 0) this.daybreak(dt, game);
+    else this.fair = Math.min(1, this.fair + dt / 3.4);
     const g = this.gorge,
       from = this.was;
     this.was = g.s;
@@ -815,6 +804,30 @@ export class Sandhenge implements Land {
     }
     if (from > START || g.s < START) return;
     if (Math.hypot(g.a, g.b - 11) <= RING) this.lineUp();
+  }
+  /** What there is to see from up there, one thing after another: the sun comes through over the flat rock, the water comes down and fills the lake, it goes green, and
+      in the middle of that the scorpion digs itself out. That last waits a while for whoever is looking the other way. */
+  private daybreak(dt: number, game: GameManager) {
+    const was = this.dawn,
+      t = (this.dawn += dt),
+      { boss: b, oasis: o } = this;
+    if (was < BREAK && t >= BREAK) {
+      o.wake();
+      this.wastes.calm = true;
+      this.audio.vent(o.mid.x, o.mid.z);
+      this.audio.daybreak();
+      game.rig.shake(0.3);
+    }
+    this.fair = smooth(BREAK, BREAK + 5.2, t);
+    this.gorge.glide = smooth(0, 0.3, t) * smooth(8.5, 6, t); // or whoever pushes ahead is past it before it has begun
+    if (b.about) {
+      if (t > 12) this.dawn = -1;
+      return;
+    }
+    b.stir(smooth(BREAK, BREAK + 2, t), dt);
+    const to = _p.copy(b.pos).sub(game.skiff.pos),
+      far = to.length();
+    if (t > 16 || (t > BREAK + 2.9 && far < 460 && to.dot(game.rig.sight()) > 0.88 * far)) b.up();
   }
   /** Out of the free desert into the race, through the ring on the line and without a break: a new run, with the ship and the view left as they are. */
   private lineUp() {
@@ -989,10 +1002,9 @@ export class Sandhenge implements Land {
       this.hoops.take(d.o, s.vel);
     });
   }
-  /** The ring in the den. Nobody is on a line in there, so it is simply near enough or not. */
-  private mend(dt: number, game: GameManager) {
-    const o = this.spring,
-      k = game.skiff,
+  /** A ring in the den. Nobody is on a line in there, so it is simply near enough or not. */
+  private mend(o: Hoop, dt: number, game: GameManager) {
+    const k = game.skiff,
       p = o.stone.position;
     o.stone.visible = this.hunting && k.pos.distanceToSquared(p) < 460 * 460;
     if (!o.stone.visible) return;

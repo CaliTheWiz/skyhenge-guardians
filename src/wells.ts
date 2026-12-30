@@ -16,7 +16,6 @@ import { fill } from './raiders';
 import { SUN, TIME } from './textures';
 import { carving, gem, gemMaterial } from './titan';
 import { SWASH } from './water';
-import { Wisp } from './wisp';
 import { GeoBatch, M, box, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
@@ -115,7 +114,6 @@ export class Wells {
   private readonly bow: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private round = 0;
   /** What comes out of the last one with the water, if there is a skin to win by it. */
-  private readonly wisp: Wisp;
 
   /** Which one has just been opened, where, and whether it was the last. */
   onOpen: (i: number, at: THREE.Vector3, all: boolean) => void = () => {};
@@ -167,8 +165,7 @@ export class Wells {
     this.bow.quaternion.setFromUnitVectors(V(0, 0, 1), SUN);
     this.bow.scale.setScalar(520);
     this.bow.visible = false;
-    this.wisp = new Wisp(fx);
-    g.root.add(this.birds, this.bow, this.wisp.root);
+    g.root.add(this.birds, this.bow);
     this.set(false, []);
   }
 
@@ -418,14 +415,9 @@ export class Wells {
   }
 
   /* ---------- coming and going ---------- */
-  /** A light in the shape of the Glasswing comes up out of the water at `at` and flies to the ship. `then` is when it gets there. */
-  send(at: THREE.Vector3, then: () => void) {
-    this.wisp.begin(at, then);
-  }
   /** `open` is which of them have been opened before. */
   set(on: boolean, open: readonly number[]) {
     this.on = on;
-    this.wisp.end();
     for (const w of this.list) {
       w.open = on && open.includes(w.i);
       w.k = +w.open;
@@ -583,7 +575,6 @@ export class Wells {
       this.play(j);
     });
     this.fly(dt, eye);
-    this.wisp.update(dt, k, flying);
     this.shine(dt, eye, n);
   }
   /** The two that are opened by how one flies. */
