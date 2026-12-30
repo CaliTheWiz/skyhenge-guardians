@@ -98,7 +98,7 @@ export default async ({ browser, url }) => {
       const end = await slay(page);
       check(end.join() === 'freeing,won,PLAYING', 'the scorpion freed wins the level, and the ship stays in your hands ' + end);
       const says = await page.evaluate(() => [document.getElementById('wonTime').textContent, document.getElementById('wonSay').textContent, getComputedStyle(document.getElementById('top')).display, document.getElementById('boss').className].join('|'));
-      check(/^[\d:.]+( s)?\|.*Best time.*New ship: Spark.*New skin: Redtail\|none\|(?!.*\bon\b)/.test(says), 'what it came to is up for a while, with no gauge of the run left: ' + says);
+      check(/^[\d:.]+( s)?\|.*Best time.*New ship: Spark\|none\|(?!.*\bon\b)/.test(says), 'what it came to is up for a while, with no gauge of the run left: ' + says);
       await page.waitForTimeout(1500);
       await run(page, 0.5);
       await shot(page, 'worlds-won');

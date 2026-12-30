@@ -38,9 +38,8 @@ means any harm.
 - **What gives them away belongs to the desert**: white birds go round over those under the sky, and the one in the great hall is under the only
   stone that hangs there. There is no marker, no count and no distance on the screen. How many are open can be seen at the oasis, where each adds a
   jet of water in the lake, on its own mound of white stone (`CONES`), and all five put a rainbow over it. That stands away from the sun, where a real one would, so it is seen flying back.
-- **All five win the Spark's skin**, and nothing else does (`skinFrom` in `src/progress.ts`). With the water of the last one a small dragonfly of light comes up (`src/wisp.ts`), flies to
-  the ship, goes round it and into it. A Spark comes out from under its stone as the Glasswing there and then. Any other ship stays as it is, and at home the light circles the Spark. It says nothing in words, and
-  it is gone after five seconds, because no guardian lives out here. The skin is made on the way into the desert (`enter` in `src/sand.ts`), or the picture would stop for it.
+- **All five win the Spark's skin**, and nothing else does (`skinFrom` in `src/progress.ts`). A second after the last one opens it is shown over the ship as every skin is that is won (`src/unveil.ts`, see
+  [Home](home.md#winning-ships-skins-and-a-home)). Whoever flies there may be in any ship, so nothing about that ship changes, a Spark included.
 - An open well stays open in the save (`wells` in `src/progress.ts`), pays runes once, and goes on being of use: flying through its water fills the
   boost and gives a push.
 - The wells are only there while the desert is free. In the race they would be one more thing to look at where there is enough already.
