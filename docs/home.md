@@ -11,7 +11,7 @@
   Nothing is shown for one won in a level: skins are put on at home, and a win already has the top of the screen.
   - **A skin that is found is picked up in flight** (`src/joining.ts`): it swirls round the ship, shrinks and goes in. The ship and what it wears stay as they are, since whoever finds it may be flying another. Each creature has its own way of coming (`Manner`).
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
-  wins. The ships of worlds that are still to be built stay locked in new saves, and all that is said of them is that their world is not open yet. To add a world, put
+  wins. The ships of worlds that are still to be built stay locked in new saves, and nothing is said of why. To add a world, put
   it in the list, and its ship can be won.
 - **A ship that is won stays won** (`had`), whichever world wins it later on. The list is written at every win. A save without one is from when
   Skyhenge was the only world and won every ship, so if it had beaten that, it keeps them all (`early`). The `worlds` test opens such saves.
@@ -19,7 +19,7 @@
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. On the menu a question mark of stone and gold stands where it would be
-  (`src/riddle.ts`), the same one for all, and how it is won is told. Its shape, name, words, numbers, skin, drawing, color and light are held back, for screen readers too:
+  (`src/riddle.ts`), the same one for all, and nothing says how it is won. Its shape, name, words, numbers, skin, drawing, color and light are held back, for screen readers too:
   the buttons say Locked and have a question mark. `hides` in `src/menu.ts` decides, by what the save on show has won. Flat dark outlines were dropped: they gave away
   that a skin is a hawk or a dragon. Anything new that names or draws a ship has to ask first. The Start button of a locked ship is dimmed.
 - **Skyhenge itself is the home**, not a new place: the islands you fought over, quiet, with the freed Dragon going about its day. It opens when the
@@ -94,8 +94,7 @@
 - **Where the ship you are in belongs, its other look stands** (`reskin` in `src/main.ts`). Fly through that to change: the stone breaks off and the
   creature is underneath, or closes up again. A place you went through does nothing more until you have been 27 m away (`spent`), or a slow pass would
   count twice. The creature of every skin that is won circles its ship as a small light. Until then that seat is bare.
-- **Of a ship still to be won there is only the bare seat** (`empty`), with no name and no light of its own. Nothing is said when you fly up to it: how a ship or skin is won is on
-  the menu. The seats stay, because the ways laid to them would lead nowhere without.
+- **Of a ship still to be won there is only the bare seat** (`empty`), with no name and no light of its own. Nothing is said when you fly up to it. The seats stay, because the ways laid to them would lead nowhere without.
 - **A ship won off the way isn't there at all until it is won** (`secret`): no seat and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
 - **The gongs hang off the outer side of that island**, away from the volcano (`GONGS` in `src/home.ts`). In the gap between the two they were in front of everything there is to look

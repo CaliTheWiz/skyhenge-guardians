@@ -1171,7 +1171,8 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 /* one still to be won: a question mark, and not a word about it */
 .mystery :is(.stats, #skins, #kit),
-#say:empty {
+#say:empty,
+#bookSay:empty {
   display: none;
 }
 .lock {
@@ -1513,8 +1514,7 @@ body.pad .slot:focus {
   font-size: 26px;
   color: rgb(var(--tint));
 }
-#bookSay,
-#skinSay {
+#bookSay {
   margin-bottom: 12px;
   font-size: 15.5px;
   line-height: 1.4;
@@ -2987,8 +2987,7 @@ body.ready #fail.on {
     margin: 8px 0 4px;
     font-size: 20px;
   }
-  #bookSay,
-  #skinSay {
+  #bookSay {
     margin-bottom: 8px;
     font-size: 13.5px;
   }

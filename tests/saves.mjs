@@ -165,7 +165,7 @@ const three = async (browser, url) => {
   s = await page.evaluate(() => ({ open: [...document.querySelectorAll('#ships .ship:not(.locked)')].map(e => e.dataset.k).join(), one: localStorage.getItem('skyhenge-ship') }));
   check(s.open === 'interceptor' && s.one === 'phantom', 'with its one ship, and Save 1 is untouched ' + JSON.stringify(s));
   await page.keyboard.press('Digit3');
-  check((await page.isDisabled('#launch')) && /^Locked/.test(await text('goSay')), 'a locked ship can be looked at but not flown');
+  check((await page.isDisabled('#launch')) && (await text('shipName')) === 'Locked ship' && !(await text('goSay')), 'a locked ship can be looked at but not flown');
   await page.keyboard.press('Enter');
   await run(page, 2);
   check((await now()).state === 'TITLE', 'not with a key either');
@@ -310,7 +310,9 @@ const three = async (browser, url) => {
 };
 
 /** What the ships and skins that a new save has yet to win are called, and some of what they can do. */
-const WORDS = ['Hammer', 'Shadow', 'Halo', 'Spark', 'Needle', 'Shard', 'Ringback', 'Nightfin', 'Starscale', 'Glasswing', 'Rubythroat', 'Ninetail'];
+const WORDS = ['Hammer', 'Shadow', 'Halo', 'Spark', 'Needle', 'Shard', 'Ringback', 'Nightfin', 'Starscale', 'Glasswing', 'Rubythroat', 'Ninetail'],
+  /** How any of it is won. */
+  HOW = ['beat', 'to win', 'unlock', 'not open'];
 /** And the bosses, and the worlds that aren't open yet. */
 const WORLDS = ['Dragon', 'Titan', 'Scorpion', 'Sandhenge', 'Foxwood', 'Fox', 'wells', 'racer', 'Stone ship'];
 /** Which of `words` can be read on the page that is up, or are read out from it. */
@@ -351,19 +353,19 @@ const first = async (browser, url) => {
       await page.click(`#ships [data-k="${k}"]`);
       if (!(await riddle(page))) seen.push(k + ' shows its hull');
       if ((await page.isVisible('#info .stats')) || (await page.isVisible('#skins')) || (await text('say'))) seen.push(k + ' shows its stats, skin or words');
-      seen.push(...(await tells(page, WORDS)));
+      seen.push(...(await tells(page, [...WORDS, ...HOW])));
     }
   await page.click('#pHangar .back');
   check(await page.evaluate(() => game.ship === 'interceptor') && !(await riddle(page)), 'first time: going back brings out the ship that can be flown');
   await page.evaluate(() => game.menu.open('main'));
   await page.click('#collection');
-  seen.push(...(await tells(page, [...WORLDS, ...WORDS, 'Redtail'])));
+  seen.push(...(await tells(page, [...WORLDS, ...WORDS, ...HOW, 'Redtail'])));
   for (const tab of ['ships', 'skins']) {
     await page.click(`#shelf [data-k="${tab}"]`);
     for (const b of await page.locator(tab === 'ships' ? '#tShips .locked:not([hidden])' : '#skinList .locked:not([hidden])').all()) {
       await b.click();
       if (!(await riddle(page))) seen.push(tab + ' shows a hull in the collection');
-      seen.push(...(await tells(page, [...WORDS, 'Redtail'])));
+      seen.push(...(await tells(page, [...WORDS, ...HOW, 'Redtail'])));
     }
   }
   check(!seen.length, 'first time: no name, number, word or hull of a ship still to be won is on show ' + [...new Set(seen)]);

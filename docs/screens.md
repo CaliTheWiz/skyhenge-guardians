@@ -62,7 +62,7 @@
   The room is the scene's.
 - **No screen says that there are secrets, how many, or which have been found** (`finds` checks every page). They are for whoever comes upon them. One pays runes, once in a save (`find` in `src/main.ts`),
   and those fly in as they always do. A new one needs a name in `FindId`.
-- **The collection shows what the save in use has won**, counts it, and says how to win the rest without showing what it is. Looking at another ship there changes nothing.
+- **The collection shows what the save in use has won**, and counts it. Of the rest it shows only that there is more, not what it is or how it is won. Looking at another ship there changes nothing.
 - **The settings hold the switches**, and the controls to read.
 - **Back is always one step**, by the button, Escape or B, and comes back to the button that led there.
 - **Music and effects have a volume each** (`setVolume` in `src/audio.ts`), in the settings and on the pause screen. The pause screen is

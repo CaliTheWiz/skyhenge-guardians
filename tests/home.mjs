@@ -124,11 +124,12 @@ const arriving = async ({ browser, url }) => {
     check(bare.calm && bare.portals && !bare.shining && !bare.again && bare.gate && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
+    const said = async () => (await page.textContent('#goSay')) + (await page.textContent('#say'));
     await page.click('#ships [data-k="phantom"]');
     s = await now(page);
-    check(s.off && /^Locked. Its world is not open yet/.test(await page.textContent('#goSay')), 'a locked ship whose world is not there says so');
+    check(s.off && !(await said()), 'a locked ship whose world is not there is only locked');
     await page.click('#ships [data-k="dragonfly"]');
-    check(/^Locked. Beat the Void Scorpion/.test(await page.textContent('#goSay')), 'and one that can be won says how');
+    check(!(await said()), 'and so is one that can be won: nothing says how');
     await page.keyboard.press('Enter');
     await page.evaluate(() => (game.start(), game.goHome()));
     await run(page, 2);
