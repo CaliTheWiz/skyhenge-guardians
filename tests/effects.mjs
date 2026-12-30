@@ -206,6 +206,36 @@ export default async ({ browser, url }) => {
       game.shop.carry(null);
     });
   }
+  // the Spark's net, planted among enemies ahead of it
+  for (const list of [[], ['hold', 'hatch'], ['tow'], ['cling'], ['rods'], ['wire']]) {
+    await fresh('dragonfly');
+    await page.evaluate(list => {
+      const g = game,
+        s = g.skiff;
+      g.shop.runes = 9999;
+      for (const id of list) for (const t of ['swarm', 'net', 'storm']) g.shop.choose('dragonfly', t, id);
+      g.checkpoint = { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
+      g.start(true);
+      for (let i = 0; i < 30; i++) g.tick(1 / 60);
+      s.pos.y += 62;
+      s.settle();
+      const F = g.rig.sight().clone(),
+        R = F.clone().set(-F.z, 0, F.x).normalize(),
+        at = (x, y, z) => s.pos.clone().addScaledVector(F, z).addScaledVector(R, x).setY(s.pos.y + y);
+      g.drones.list.slice(0, 3).forEach((d, i) => {
+        if (!d.alive) d.reset(g.crystals.list[i]);
+        d.sh = 0;
+        d.hp = 200;
+        d.pos.copy(at((i - 1) * 12, 5, 34 + i * 4));
+      });
+      for (const [x, y, z] of [[-15, 0, 30], [6, 13, 26], [18, 3, 48]]) g.ways.swarm.drop(list.includes('tow') ? s.pos : at(x, y, z)); // prettier-ignore
+      if (list.includes('wire')) g.mouse = true;
+    }, list);
+    await run(page, 30);
+    if (list.includes('rods')) (await page.evaluate(() => game.ways.swarm.struck(1)), await run(page, 12));
+    await shot(page, `effects-way-${list[0] ?? 'net'}`);
+    await page.evaluate(() => ((game.mouse = false), game.shop.ways.clear()));
+  }
   // the lava: its heat from 8 m up, then a burn and what it leaves on the hull. Every run starts over the river
   await fresh('vanguard');
   const over = up => page.evaluate(up => ((game.skiff.pos.y = -128 + up), game.skiff.vel.set(0, 0, 0)), up);

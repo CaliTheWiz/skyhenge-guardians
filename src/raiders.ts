@@ -666,6 +666,12 @@ export class Raiders {
         if (gap < -12) return this.drop(m);
       }
     }
+    if ((m.mark.held ?? 0) > 0) {
+      // caught in a Spark's net: it hangs where it is, and is left behind there
+      m.mark.held! -= dt;
+      speed = 0;
+      if (gap < -12) return this.drop(m);
+    }
     m.s += speed * dt;
     if (m.s < 4 || m.s > g.long - 6) return this.drop(m);
     const at = m.mark.pos,

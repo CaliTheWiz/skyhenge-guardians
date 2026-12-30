@@ -18,6 +18,13 @@ const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'nee
   views = process.env.HULL_VIEWS?.split(',') ?? Object.keys(VIEWS),
   out = path.join(SHOTS, process.env.HULL_OUT ?? 'hulls'),
   [w, h] = (process.env.HULL_SIZE ?? '640x400').split('x').map(Number);
+/** The tiers of the ship these ways belong to, and which way each is given. */
+const TIERS = [{ dive: 'through shave', boom: 'ring wake', strike: 'loaded great' }, { swarm: 'hatch cling', net: 'hold tow', storm: 'rods wire' }],
+  worn = ways => {
+    const on = ways.split('+'),
+      of = TIERS.find(t => Object.values(t).some(w => w.split(' ').some(id => on.includes(id)))) ?? {};
+    return Object.fromEntries(Object.entries(of).map(([t, w]) => [t, w.split(' ').find(id => on.includes(id)) ?? null]));
+  };
 if (!process.env.HULL_KEEP) build();
 fs.mkdirSync(out, { recursive: true });
 const browser = await openBrowser(),
@@ -35,10 +42,10 @@ for (const who of only) {
   const [kind, skin = 'craft', ways] = who.split(':');
   await page.evaluate(([k, s, on]) => {
     game.skiff.setChassis(k, s);
-    game.skiff.fit(Object.fromEntries(['dive', 'boom', 'strike'].map((t, i) => [t, on[i] || null])), null);
+    game.skiff.fit(on);
     game.skiff.reset(14, 88, 0.25, 60);
     game.skiff.pos.y = game.skiff.mark.y = 34;
-  }, [kind, skin, ['through|shave', 'ring|wake', 'loaded|great'].map(p => (ways ?? '').match(p)?.[0])]);
+  }, [kind, skin, worn(ways ?? '')]);
   for (const v of views) {
     await page.evaluate(eye => {
       const s = game.skiff,

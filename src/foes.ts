@@ -64,6 +64,8 @@ export class Foe {
   view = false;
   glance = 0;
   born = 0;
+  /** Seconds it stays caught in a Spark's net. */
+  held = 0;
   /** Counters for how it is posed: how far into an attack, its wingbeat, its arms. */
   act = 0;
   beat = 0;
@@ -273,7 +275,7 @@ export class FoePack {
     f.cool = rand(1.2, 2.4);
     f.ang = rand(TAU);
     f.side = Math.random() < 0.5 ? -1 : 1;
-    f.born = f.act = f.lift = 0;
+    f.born = f.act = f.lift = f.held = 0;
     f.pos.copy(at);
     f.vel.set(rand(-12, 12), 10, rand(-12, 12));
     f.face.set(Math.sin(f.ang), 0, Math.cos(f.ang));
@@ -344,6 +346,18 @@ export class FoePack {
       if (!f.alive) continue;
       f.hit = damp(f.hit, 0, 9, dt);
       f.born = Math.min(1, f.born + dt * 1.8);
+      if (f.held > 0) {
+        // caught: it hangs where it is and shakes, and what it was about to fire is lost
+        f.held -= dt;
+        f.state = 'roam';
+        f.t = f.shots = 0;
+        f.cool = Math.max(f.cool, 0.7);
+        f.vel.set(0, 0, 0);
+        if (f.kind === 'turret') this.rays[f.i].visible = false;
+        this.pose(f, dt);
+        for (const p of f.parts) p.position.add(_a.set(rand(-0.12, 0.12), rand(-0.12, 0.12), rand(-0.12, 0.12)));
+        continue;
+      }
       f.cool -= dt;
       const near = live && !skiff.dead;
       if ((f.glance -= dt) <= 0) {

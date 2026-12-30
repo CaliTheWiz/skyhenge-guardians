@@ -295,3 +295,45 @@ export const mottled =
   (pick: (i: number, a: number) => number): Paint =>
   (c, i, j) =>
     c.setHex(pick(i, (j + 1) / 16)).multiplyScalar(0.95 + hash2(i, j) * 0.1);
+
+const AFT = new THREE.Vector3(0, 0, 1);
+/** A place, with +z turned to point along `d`. */
+export const along = (p: THREE.Vector3, d: THREE.Vector3) => new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(AFT, d.clone().normalize())).setPosition(p);
+/** A bar from `a` to `c`, `r0` thick at `a` and `r1` at `c`. */
+export const rod = (to: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, r0: number, r1 = r0, n = 5) => {
+  const d = c.clone().sub(a);
+  to.add(new THREE.CylinderGeometry(r1, r0, d.length(), n).rotateX(Math.PI / 2), along(a.clone().add(c).multiplyScalar(0.5), d), 0xffffff);
+};
+/** Lightning over a set of gaps, drawn three ways that take turns. */
+export function arcs(y: Yard, at: THREE.Object3D, gaps: readonly (readonly [THREE.Vector3, THREE.Vector3])[], thick = 0.035, wild = 0.13) {
+  const rand = seeded(gaps.length * 31 + 7),
+    shapes = [0, 1, 2].map(() => {
+      const g = y.hinge(0, 0, 0, at);
+      y.piece(g, b => {
+        for (const [p, q] of gaps) {
+          const n = Math.max(3, Math.round(p.distanceTo(q) / 0.24)),
+            amp = Math.min(0.3, p.distanceTo(q) * wild);
+          let a = p;
+          for (let i = 1; i <= n; i++) {
+            const c = p.clone().lerp(q, i / n);
+            if (i < n) c.add(new THREE.Vector3((rand() - 0.5) * 2 * amp, (rand() - 0.5) * 2 * amp, (rand() - 0.5) * 2 * amp));
+            const fat = (j: number) => thick * (0.35 + 0.75 * Math.sin((j / n) * Math.PI)); // it thins out to both ends
+            rod(b.glow, a, c, fat(i - 1), fat(i), 4);
+            if (i % 4 === 2 && i < n) rod(b.glow, c, c.clone().add(new THREE.Vector3((rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5, 0.1 + rand() * 0.3)), thick * 0.5, 0.004, 3);
+            a = c;
+          }
+        }
+      }, []);
+      return g;
+    });
+  let next = 0,
+    on = 0;
+  return (m: HullMotion) => {
+    next -= m.dt;
+    if (next <= 0) {
+      next = 0.06 + Math.random() * 0.08;
+      on = (on + 1 + Math.floor(Math.random() * 2)) % 3;
+    }
+    shapes.forEach((g, i) => (g.visible = i === on));
+  };
+}

@@ -1,8 +1,9 @@
 /* SKYHENGE GUARDIANS / upgrades.ts
    Runes, and what they pay for: three upgrades to each ship, all of them to what only that ship has.
-   The Arrow's all grow out of one idea that only it has, the held Dive (`CHOICES`): three tiers, each with two ways to go. Every
-   way is bought by itself, and those that are owned are swapped freely. What each does is in ways.ts. The other ships still have the older kind (`UPGRADES`), whose numbers are here; what each one
-   does with its number is in GameManager, beside the thing it changes.
+   The Arrow's and the Spark's grow out of one idea that only that ship has (`CHOICES`): the held Dive, and the net of sparks. There are
+   three tiers, each with two ways to go. Every way is bought by itself, and those that are owned are swapped freely. What each does is
+   in ways.ts and swarm.ts. The other ships still have the older kind (`UPGRADES`), whose numbers are here; what each one does with its
+   number is in GameManager, beside the thing it changes.
    Bosses that were freed lend a power (`POWERS`) with a button of its own, for any ship, one at a time. It costs nothing. */
 import { CFG, CHASSIS_IDS } from './config';
 import { keyOf, load, save } from './saves';
@@ -33,11 +34,6 @@ export const UPGRADES = {
     fork: { name: 'Leaping Sunbeam', line: 'A hot Sunbeam leaps on to enemies nearby', at: [0, 1, 2, 3], says: ['No leap', '1 more enemy', '2 more enemies', '3 more enemies'] },
     burn: { name: 'Lasting sun', line: 'The Little sun burns for longer', ...counted([CFG.sunTime, 5.1, 5.7, 6.4], n => `${n} seconds`) },
     slow: { name: 'Slower time', line: 'Enemies crawl even more while time is slowed', ...counted([CFG.slow, 0.36, 0.3, 0.24], n => `${Math.round(n * 100)}% speed`) },
-  },
-  dragonfly: {
-    burst: { name: 'Wider Sting', line: 'Stingers burst harder and reach further', ...counted([8, 10, 12, 14], n => `${n} meters`) },
-    leaps: { name: 'Longer Storm', line: 'The Storm leaps to more enemies', ...counted([7, 9, 11, 13], n => `${n} leaps`) },
-    trail: { name: 'Lasting wake', line: 'The Live wake crackles for longer', ...counted([2.6, 3.3, 4, 4.8], n => `${n} seconds`) },
   },
   needle: {
     run: { name: 'Longer runs', line: 'More needles in every run', ...counted([CFG.stitchRun, 6, 7, 8], n => `${n} needles`) },
@@ -100,10 +96,34 @@ export const CHOICES = {
       },
     },
   },
+  dragonfly: {
+    swarm: {
+      name: 'Sparks',
+      ways: {
+        hatch: { name: 'New sparks', line: 'Every enemy you beat leaves a spark where it fell' },
+        cling: { name: 'Riders', line: 'Your sparks land on enemies and carry the net with them' },
+      },
+    },
+    net: {
+      name: 'Net',
+      ways: {
+        hold: { name: 'Sticky net', line: 'Enemies in the net can\'t move or shoot, and it stops shots' },
+        tow: { name: 'Towed net', line: 'The net flies at your sides, so sweep it through enemies' },
+      },
+    },
+    storm: {
+      name: 'Lightning',
+      ways: {
+        rods: { name: 'Lightning rods', line: 'Your bomb also strikes every spark, and each one bursts' },
+        wire: { name: 'Live wires', line: 'Shoot the net and it shocks the enemies near it' },
+      },
+    },
+  },
 } as const satisfies Partial<Record<ChassisId, Record<string, TierOf>>>;
-type Tiers = { [K in keyof typeof CHOICES]: { [T in keyof (typeof CHOICES)[K]]: (typeof CHOICES)[K][T] } }[keyof typeof CHOICES];
-export type Tier = keyof Tiers & string;
-export type WayId = { [T in Tier]: Tiers[T] extends { readonly ways: infer W } ? keyof W & string : never }[Tier];
+type All = typeof CHOICES;
+/** The tiers of every ship, and the ways of all of them. No two ships may use the same name for either. */
+export type Tier = { [K in keyof All]: keyof All[K] & string }[keyof All];
+export type WayId = { [K in keyof All]: { [T in keyof All[K]]: All[K][T] extends { readonly ways: infer W } ? keyof W & string : never }[keyof All[K]] }[keyof All];
 const NEW: Partial<Record<ChassisId, Record<string, TierOf>>> = CHOICES;
 /** A ship's tiers in order, or none for a ship that still has the older upgrades. */
 export const tiersOf = (k: ChassisId) => Object.entries(NEW[k] ?? {}) as [Tier, TierOf][];
@@ -119,7 +139,7 @@ export const POWERS = {
 export type PowerId = keyof typeof POWERS;
 export const POWER_IDS = Object.keys(POWERS) as PowerId[];
 /** Upgrades there used to be. What a save spent on them comes back as runes. */
-const GONE = ['twin', 'flock', 'boom'];
+const GONE = ['twin', 'flock', 'boom', 'burst', 'leaps', 'trail'];
 /** What beating things pays. */
 export const PAY = {
   drone: 2,

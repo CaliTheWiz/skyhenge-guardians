@@ -8,6 +8,7 @@
                      wake     it stays in the air behind the ship and cuts what touches it
              strike  loaded   what the Dive built up goes into the bolts fired after it
                      great    letting go sends an arrow on ahead, which goes through what it hits, turns round and comes back
+     Spark   Its hops leave sparks that join into a net of lightning: all of that is in swarm.ts
      Any     power   fire     the Sky Dragon's breath: for crowds
                      sting    the Scorpion's tail, which comes out of the stern for one stab with venom in it: for one big thing
              They have a button of their own, and change nothing else about the ship
@@ -15,6 +16,7 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, hash2, rand } from './config';
 import { Jet } from './dragonfire';
+import { Swarm } from './swarm';
 import { BLOW, Tail, VENOM } from './tail';
 import { PropBatch, weld } from './world';
 import type { GameManager } from './main';
@@ -98,7 +100,7 @@ const _a = new THREE.Vector3(),
   _turn = new THREE.Quaternion(),
   Z = new THREE.Vector3(0, 0, 1);
 /** Which tier each way belongs to. */
-const TIER: Readonly<Record<WayId, Tier>> = { through: 'dive', shave: 'dive', ring: 'boom', wake: 'boom', loaded: 'strike', great: 'strike' };
+const TIER: Readonly<Record<WayId, Tier>> = { through: 'dive', shave: 'dive', ring: 'boom', wake: 'boom', loaded: 'strike', great: 'strike', hatch: 'swarm', cling: 'swarm', hold: 'net', tow: 'net', rods: 'storm', wire: 'storm' };
 
 /** The great arrow: a broad barbed head, a shaft, and three long feathers, nose along +z. */
 const ARROW = () => {
@@ -190,6 +192,7 @@ export class Ways {
   private slices = 0;
   private readonly cuts = new Map<Target, number>();
   private readonly greats: Great[];
+  readonly swarm: Swarm;
 
   constructor(
     scene: THREE.Scene,
@@ -197,6 +200,7 @@ export class Ways {
   ) {
     this.jet = new Jet(scene, [10, 34], 220);
     this.tail = new Tail(scene);
+    this.swarm = new Swarm(scene, game, id => this.has(id));
     const batch = new PropBatch(scene, ARROW(), new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide }), 2, { tint: true });
     this.greats = [0, 1].map(() => {
       const body = batch.add();
@@ -216,6 +220,7 @@ export class Ways {
   }
   reset() {
     this.hush();
+    this.swarm.reset();
     this.jet.clear();
     this.slowT = -9;
     this.slowed = this.mach = this.loadT = this.loadK = 0;
@@ -364,6 +369,7 @@ export class Ways {
   }
   /** A bolt as it leaves the gun. */
   loaded(b: Bolt) {
+    this.swarm.fired(b);
     const k = this.load;
     if (k < 0.08) return;
     b.dmg *= 1 + HOW.loadHit * k;
@@ -784,6 +790,7 @@ export class Ways {
   update(dt: number, playing: boolean) {
     const g = this.game;
     this.dive(dt, playing);
+    this.swarm.update(dt, playing);
     for (const q of this.rings) {
       q.age += dt;
       q.p.addScaledVector(q.v, dt);
@@ -855,8 +862,9 @@ export class Ways {
       r.end();
     }
   }
-  /** The great arrow's two ribbons, which wind round the way it came, and the wake. */
+  /** The great arrow's two ribbons, which wind round the way it came, the wake, and the Spark's net. */
   trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
+    this.swarm.trails(r);
     for (const a of this.greats) {
       if (a.n < 2) continue;
       for (const s of [0, Math.PI]) {

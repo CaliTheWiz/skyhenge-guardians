@@ -5,18 +5,20 @@
    A piece is a small hull: built with a Yard, moved by the same motion, made the first time it is worn. */
 import * as THREE from 'three';
 import { CROSSED } from './arrowworks';
+import { OPENED } from './sparkworks';
+import { STORMWING } from './stormwing';
 import { SUNHAWK } from './sunhawk';
 import { Yard } from './yard';
 import type { Hide } from './hulls';
 import type { Tier, WayId } from './upgrades';
 import type { Hull, HullMaterials, HullMotion } from './types';
 
-/** Builds a piece on a joint, `k` being the side for one of a pair, for the way in use in that tier. */
-export type Build = (y: Yard, k: number, way: WayId | null) => ((m: HullMotion) => void) | void;
+/** Builds a piece on a joint of hull `h`, for the way in use in that tier. `k` is the side for one of a pair, and `n` which it is of more. */
+export type Build = (y: Yard, k: number, way: WayId | null, n: number, h: Hull) => ((m: HullMotion) => void) | void;
 /** Where a piece hangs, and what builds it. A joint that is a pair gets one each. */
 export type Piece = readonly [joint: keyof NonNullable<Hull['joints']>, build: Build];
 /** What a look wears for each tier, and with all of them. */
-export type Suit = Readonly<Record<Tier | 'whole', readonly Piece[]>> & {
+export type Suit = Partial<Readonly<Record<Tier | 'whole', readonly Piece[]>>> & {
   readonly surface: Hide;
   /** What of the hull's own comes off when each is worn, and where its engines' light comes out then. */
   readonly sheds?: Partial<Record<Tier, readonly (keyof NonNullable<Hull['joints']>)[]>>;
@@ -24,7 +26,7 @@ export type Suit = Readonly<Record<Tier | 'whole', readonly Piece[]>> & {
 };
 
 /** By ship and look. The ships that are not here have none of this yet. */
-const SUITS: Readonly<Record<string, Suit>> = { 'interceptor-craft': CROSSED, 'interceptor-relic': SUNHAWK };
+const SUITS: Readonly<Record<string, Suit>> = { 'interceptor-craft': CROSSED, 'interceptor-relic': SUNHAWK, 'dragonfly-craft': OPENED, 'dragonfly-relic': STORMWING };
 interface Worn {
   readonly meshes: readonly THREE.Object3D[];
   readonly flex: readonly ((m: HullMotion) => void)[];
@@ -45,11 +47,11 @@ export class Fittings {
   private make(h: Hull, suit: Suit, part: Tier | 'whole', way: WayId | null): Worn {
     const meshes: THREE.Object3D[] = [],
       flex: ((m: HullMotion) => void)[] = [];
-    for (const [joint, build] of suit[part]) {
+    for (const [joint, build] of suit[part] ?? []) {
       const at = h.joints?.[joint] ?? h.group;
       [at].flat().forEach((parent: THREE.Object3D, i) => {
         const y = new Yard(this.mats, suit.surface),
-          move = build(y, i ? 1 : -1, way);
+          move = build(y, i ? 1 : -1, way, i, h);
         y.done([0, 0, 0], move ?? (() => {})).dress();
         parent.add(y.group);
         y.group.traverse(o => o instanceof THREE.Mesh && meshes.push(o));

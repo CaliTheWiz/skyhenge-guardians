@@ -2001,6 +2001,8 @@ export class SentinelDrone {
   state!: 'patrol' | 'charge';
   cool = 0;
   pan = 0;
+  /** Seconds it stays caught in a Spark's net. */
+  held = 0;
 
   constructor(scene: THREE.Scene, kit: DroneKit, home: number, i: number, orbit: Orbit) {
     this.i = i;
@@ -2039,7 +2041,7 @@ export class SentinelDrone {
     this.sh = CFG.droneShield;
     this.hit = 0;
     this.t = 0;
-    this.open = 0;
+    this.open = this.held = 0;
     this.ang = this.i * 1.9;
     this.locked = false;
     this.grp.visible = true;
@@ -2068,6 +2070,15 @@ export class SentinelDrone {
   update(dt: number, skiff: PlayerSkiff | null, live: boolean, squad: SentinelSquad) {
     this.shield.update(dt);
     if (!this.alive) return;
+    if (this.held > 0) {
+      // caught: it hangs where it is and shakes, and what it was about to fire is lost
+      this.held -= dt;
+      if (this.state === 'charge') this.relax(1.2);
+      this.hit = damp(this.hit, 0, 10, dt);
+      this.grp.position.copy(this.pos).add(_v1.set(rand(-0.16, 0.16), rand(-0.16, 0.16), rand(-0.16, 0.16)));
+      this.shield.mesh.position.copy(this.pos);
+      return;
+    }
     const c = this.post ?? squad.crystals.list[this.home],
       busy = this.state === 'charge';
     this.ang += dt * this.dir * (busy ? 0.12 : 0.42);

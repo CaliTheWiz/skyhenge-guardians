@@ -60,7 +60,7 @@ import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
-import { MEDAL_PAY, PAY, POWERS, Workshop, plain, tiersOf, upgradesOf } from './upgrades';
+import { MEDAL_PAY, PAY, POWERS, Workshop, tiersOf, upgradesOf } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { HOW, Ways } from './ways';
 import { SkinLocker } from './skins';
@@ -811,6 +811,7 @@ export class GameManager {
         fx = a.x / fl,
         fz = a.z / fl;
       this.audio.hop();
+      this.ways.swarm.drop(p);
       for (let i = 0; i < 16; i++) {
         const k = 1.5 + i * 1.1;
         this.fx.spark(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k, d.x * 46, d.y * 46, d.z * 46, 0.2 + i * 0.012, 0.3 - i * 0.008, 1.2, 3.4, 0.7, 0, 9);
@@ -3400,6 +3401,7 @@ export class GameManager {
       pay = returned ? worth * 2 : worth;
     if (d.kind === 'drone') this.drones.kill(d);
     else this.foes.kill(d);
+    this.ways.swarm.fell(d);
     this.fx.blast(d.pos.x, d.pos.y, d.pos.z, this.skiff.vel.x * 0.2, this.skiff.vel.z * 0.2);
     if (d.kind === 'brute') {
       this.fx.flash(d.pos.x, d.pos.y, d.pos.z, 17, 0.25, 3, 1.4, 0.5);
@@ -3442,7 +3444,10 @@ export class GameManager {
     }
     if (c.kind === 'sand') {
       this.fx.hit(x, y, z, nx, nz, 3.8, 0.7, 1.5);
-      if (this.land?.struck(c, dmg, this.bombing ? 'blast' : 'shot')) this.hud.mark('kill');
+      if (this.land?.struck(c, dmg, this.bombing ? 'blast' : 'shot')) {
+        this.hud.mark('kill');
+        this.ways.swarm.fell(c);
+      }
       return;
     }
     if (c.kind === 'seal') {
@@ -4291,9 +4296,8 @@ export class GameManager {
     this.stings.set(c, n % 5);
     if (n < 5) return this.bay.salvo.crackle(c.pos, 2.1, n + 1, 0.24); // more arcs cling to it with each dart that sticks
     this.fx.flash(x, y, z, 4, 0.14, 1, 2.6, 0.5);
-    const R = this.up('burst'),
-      k = R / plain('burst');
-    this.bay.salvo.shed(_v1.set(x, y, z), 5 * k, Math.round(9 * k));
+    const R = 8;
+    this.bay.salvo.shed(_v1.set(x, y, z), 5, 9);
     for (let i = 0; i < 14; i++) {
       // the darts themselves, thrown out as splinters
       const a = rand(TAU),
@@ -4302,15 +4306,15 @@ export class GameManager {
       this.fx.spark(x, y, z, Math.cos(a) * h * 30, u * 30, Math.sin(a) * h * 30, rand(0.2, 0.4), 0.07, 1.7, 3.6, 0.9, 0, 4);
     }
     this.audio.stingBurst(x, z);
-    this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4 * (0.6 + 0.4 * k));
+    this.smite(c, x, y, z, -this.shotDir.x, -this.shotDir.z, 3.4);
     for (const q of this.targets)
       if (q !== c && q.alive && q.pos.distanceToSquared(c.pos) < R * R)
-        this.smite(q, q.pos.x, q.pos.y, q.pos.z, -this.shotDir.x, -this.shotDir.z, 2 * k);
+        this.smite(q, q.pos.x, q.pos.y, q.pos.z, -this.shotDir.x, -this.shotDir.z, 2);
   }
   /** Crackling points left along a boost. Enemies that touch them burn, and shots that cross them fizzle. */
   liveWake(dt: number) {
     const s = this.skiff,
-      lasts = this.up('trail'),
+      lasts = 2.6,
       W = this.wakes;
     if (s.st.drive === 'wake' && s.boosting && !s.dead && s.pos.distanceToSquared(this.wakeAt) > 12) {
       this.wakeAt.copy(s.pos);
@@ -4842,7 +4846,7 @@ export class GameManager {
   chain(from: THREE.Vector3, charges: number) {
     const done = new Set<Target>(),
       at = from.clone();
-    for (let n = 0; n < this.up('leaps') + charges * 2; n++) {
+    for (let n = 0; n < 7 + charges * 2; n++) {
       let next: Target | null = null,
         nd = 52 * 52;
       for (const c of this.targets) {
@@ -4874,7 +4878,10 @@ export class GameManager {
     this.audio.bombBurst(p.x, p.z, b.kind, b.n);
     this.detonate(p, b.v, R, big * CFG.bombCore * (b.kind === 'siege' ? 1.5 : 1), Math.min(CFG.bombMost, harder(b.n) * CFG.bombCoreDamage * (b.kind === 'siege' ? 1.4 : 1)), b.n);
     for (const o of this.drones.orbs.items) if (o.life > 0 && !o.back && o.p.distanceTo(p) < R) this.drones.fizz(o);
-    if (b.kind === 'storm') this.chain(p, b.n);
+    if (b.kind === 'storm') {
+      this.chain(p, b.n);
+      this.ways.swarm.struck(harder(b.n));
+    }
     const again = b.kind === 'siege' ? this.up('shock') : 0;
     if (again) this.aftershock(p.clone(), R * again, harder(b.n) * again);
     this.hitstop = CFG.hitstop * (1.6 + b.n * 0.25);
@@ -5064,6 +5071,11 @@ export class GameManager {
         uy = b.v.y / L,
         uz = b.v.z / L,
         seg = L * dt;
+      if (this.ways.swarm.caught(b, _v1.set(ax, ay, az))) {
+        b.life = 0;
+        this.hits++;
+        continue;
+      }
       for (const c of this.targets) {
         if (!c.alive) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),

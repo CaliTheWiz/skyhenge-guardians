@@ -1075,6 +1075,50 @@ export class AudioEngine {
     this.tone('sine', 220, 70, 0.2, 0.34 * vol, { pan });
     this.hiss('bandpass', 2300, 1100, 0.14, 0.12 * vol, 1, wet, pan);
   }
+  /** A spark let go of: a small drop of glass, a step higher for each that is out. */
+  sparkOut(n: number) {
+    if (!this.ctx) return;
+    const f = 392 * 2 ** ([0, 0, 3, 5, 7, 10, 12, 15, 17][n] / 12);
+    this.tone('sine', f * 0.5, f, 0.09, 0.16, { at: 0.05, attack: 0.004, wet: 0.35 });
+    this.tone('triangle', f * 2, f * 2, 0.22, 0.05, { at: 0.08, attack: 0.004, wet: 0.5 });
+  }
+  /** It lands on something and takes hold: two quick ticks. */
+  sparkOn(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (const at of [0, 0.05]) this.tone('triangle', 760 - at * 3600, 400, 0.05, 0.12 * vol, { at, attack: 0.003, wet, pan });
+  }
+  /** Sparks join: a low hum of current that rises and lets go, fuller the more lines there are. */
+  netUp(lines: number) {
+    if (!this.ctx) return;
+    const k = Math.min(lines, 8) / 8;
+    this.tone('sawtooth', 98, 131 + 65 * k, 0.26, 0.05 + 0.03 * k, { attack: 0.05, wet: 0.3 });
+    this.tone('sine', 196, 262 + 130 * k, 0.3, 0.09, { attack: 0.05, wet: 0.3 });
+    this.hiss('bandpass', 700, 1500, 0.2, 0.07 + 0.05 * k, 1.2, 0.3);
+  }
+  /** A line burns what touches it: a dry crackle of three. Caught fast, it buzzes underneath. */
+  netBite(x: number, z: number, held: boolean) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (let i = 0; i < 3; i++) this.hiss('bandpass', rand(900, 1900), 700, 0.03, 0.16 * vol, 1.6, wet, pan, i * rand(0.03, 0.05));
+    if (held) this.tone('sawtooth', 74, 70, 0.24, 0.09 * vol, { attack: 0.02, wet, pan });
+  }
+  /** A stinger runs along the net: a quick slide up a wire and a snap at the end of it. */
+  netWire(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('triangle', 330, 990, 0.07, 0.11 * vol, { attack: 0.003, wet, pan });
+    this.hiss('bandpass', 1800, 800, 0.06, 0.16 * vol, 1.2, wet, pan, 0.05);
+  }
+  /** Lightning down onto one of the sparks: a crack and a short thump, each lower than the last. */
+  rod(x: number, z: number, i: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = 2 ** (-i / 12);
+    this.hiss('bandpass', 2300 * k, 500, 0.13, 0.34 * vol, 0.7, wet + 0.2, pan);
+    this.tone('sine', 170 * k, 42, 0.3, 0.46 * vol, { attack: 0.002, wet: wet + 0.2, pan });
+    this.tone('triangle', 880 * k, 220 * k, 0.12, 0.1 * vol, { attack: 0.003, wet, pan });
+  }
   /** The Arrow going through the sound barrier: two thumps close together, then air rushing back in. */
   sonicBoom(wide = false) {
     if (!this.ctx) return;

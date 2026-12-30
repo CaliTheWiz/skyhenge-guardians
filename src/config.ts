@@ -616,7 +616,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     kit: [
       ['Stingers', 'Quick darts that stick; the fifth in one target bursts them all'],
       ['Storm', 'Lightning that leaps from enemy to enemy, seven times'],
-      ['Dart', 'Three quick hops any way you steer, up and down included'],
+      ['Dart', 'Three quick hops. Each leaves a spark, and sparks near each other link into a net of lightning'],
       ['Live wake', 'Leaves a crackling trail that burns enemies and stops shots'],
     ],
     trait: 'hover',

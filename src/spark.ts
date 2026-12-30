@@ -6,8 +6,7 @@
 import * as THREE from 'three';
 import { clamp, seeded } from './config';
 import { M, box, loft } from './world';
-import { Yard, blade, panel, sides } from './yard';
-import type { GeoBatch } from './world';
+import { Yard, along, blade, panel, rod, sides } from './yard';
 import type { Hull, HullMaterials } from './types';
 import type { Chord } from './yard';
 
@@ -15,18 +14,9 @@ const WHITE = 0xffffff,
   CREAM = 0xf3e9cf,
   LEAF = 0x2f9a5c,
   PINE = 0x17534a,
-  _Z = new THREE.Vector3(0, 0, 1),
   _Y = new THREE.Vector3(0, 1, 0),
   CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-/** A place, with +z turned to point along `d`. */
-const toward = (p: THREE.Vector3, d: THREE.Vector3) =>
-  new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(_Z, d.clone().normalize())).setPosition(p);
-/** A bar from `a` to `c`, `r0` thick at `a` and `r1` at `c`. */
-const rod = (to: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, r0: number, r1: number, n = 5) => {
-  const d = c.clone().sub(a);
-  to.add(new THREE.CylinderGeometry(r1, r0, d.length(), n).rotateX(Math.PI / 2), toward(a.clone().add(c).multiplyScalar(0.5), d), WHITE);
-};
 
 /** A vane from root to tip: how far out, leading edge, trailing edge, thickness, and how far it stands away from its pair. It
     goes out straight, turns a corner at the third chord, and reaches back toward its pair. */
@@ -91,7 +81,7 @@ export function sparkCraft(mats: HullMaterials): Hull {
     for (let i = 0; i < 4; i++) {
       const c = Math.cos((i * Math.PI) / 2),
         n = Math.sin((i * Math.PI) / 2);
-      blade(b.gold, 0.75, 0.17, 0.1, WHITE, toward(V(c * 0.38, n * 0.38, 1.4), V(c * -0.12, n * -0.12, 0.75)), 0, 0.25);
+      blade(b.gold, 0.75, 0.17, 0.1, WHITE, along(V(c * 0.38, n * 0.38, 1.4), V(c * -0.12, n * -0.12, 0.75)), 0, 0.25);
     }
   });
   const core = y.hinge(0, 0, 1.85, hull);
@@ -137,15 +127,16 @@ export function sparkCraft(mats: HullMaterials): Hull {
         cut(1.02, 0.02, 1.02, 0.26);
         // the electrode
         const tip = curve[3];
-        blade(b.gold, 0.85, 0.2, 0.11, WHITE, toward(V(k * (tip[0] - 0.06), tip[4], tip[1] - 0.05), V(k * 0.2, -h * 0.3, 0.75)), 0, 0.3);
+        blade(b.gold, 0.85, 0.2, 0.11, WHITE, along(V(k * (tip[0] - 0.06), tip[4], tip[1] - 0.05), V(k * 0.2, -h * 0.3, 0.75)), 0, 0.3);
       });
       if (h > 0) y.vent(k, 2.6, 0.42, 1.8, 0.4, g);
       return { k, h, g, tip: V(k * 2.75, h * 0.11, 2.05).multiplyScalar(size) };
     }),
   );
   // three jagged bolts for each gap, a unit long. One shows at a time, and the next takes its place
-  const arcs = sides.map(k => {
-    const g = y.hinge(0, 0, 0, hull),
+  const lace = y.hinge(0, 0, 0, hull),
+    arcs = sides.map(k => {
+    const g = y.hinge(0, 0, 0, lace),
       forks = [0, 1, 2].map(n => {
         const f = y.hinge(0, 0, 0, g);
         y.piece(f, b => {
@@ -165,7 +156,7 @@ export function sparkCraft(mats: HullMaterials): Hull {
   const p = new THREE.Vector3(),
     q = new THREE.Vector3();
   let turn = 0;
-  return y.done([0.3, -0.05, -3.4], m => {
+  const whole = y.done([0.3, -0.05, -3.4], m => {
     turn += m.dt * (1.2 + m.pace * 2 + m.boost * 7);
     core.rotation.z = turn;
     const open = 0.06 - m.pace * 0.03 - m.boost * 0.1;
@@ -196,4 +187,5 @@ export function sparkCraft(mats: HullMaterials): Hull {
       }
     }
   });
+  return { ...whole, joints: { core: y.group, head: hull, wings: vanes.map(v => v.g), sail: lace } };
 }

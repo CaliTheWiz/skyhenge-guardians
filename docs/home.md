@@ -180,8 +180,8 @@
 
 ## Runes and upgrades
 
-`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's upgrades and the powers do in flight; `src/fittings.ts` how upgrades
-show on a ship, `src/arrowworks.ts` what the Arrow wears, and `src/sunhawk.ts` what its skin wears. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
+`src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's upgrades and the powers do in flight, and `src/swarm.ts` what the Spark's do; `src/fittings.ts` how upgrades
+show on a ship, `src/arrowworks.ts` what the Arrow wears and `src/sunhawk.ts` what its skin does, and `src/sparkworks.ts` and `src/stormwing.ts` the same for the Spark. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
@@ -192,6 +192,10 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   names. The Arrow is the first done that way (`CHOICES`), and its idea is the held Dive: it builds up until it breaks the sound barrier. That much is in every Arrow for nothing, so the
   idea is met before anything is bought. Its three tiers follow the Dive from start to end: what keeps it going, what its boom does, and what comes of letting go.
   Each has two ways to go that ask for different flying: a ring wants you in the middle of a crowd, a wake wants to be chased. A way that only raised a number would be the old kind again.
+- **The Spark's idea is a net it plants and leaves behind** (`src/swarm.ts`), the opposite of the Arrow's: hop about, and the hops become a trap. Each hop of the Dart leaves a spark, and sparks within
+  `NET.far` of each other join up. Its tiers are where sparks come from besides hops, what the net does with what it touches, and what sets it off. Any three fit together: towed, the ship itself is one end of the net,
+  so riders string it to what they sit on, and some of the ship's own shots go into it. A line burns each enemy on a timer of its own and is tried every step, or a towed one would pass through them between two burns.
+  Caught enemies hang still, but only the small ones: nothing holds a boss.
 - **Every way is paid for by itself**, the two of a pair as well, and each costs more than the last (`OPENS`). What is owned is changed over for nothing, so
   nobody is punished for trying one. One world's worth of runes pays for one or two.
 - **What the Dive builds up works after it is let go**, since a thumb can't hold the boost and fire at once.
@@ -204,9 +208,12 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
   lesser copy of the skin. The skin turns into the greatest form of that guardian. The Arrow's three tiers are its engine, wings and nose, each way of a pair looks different, and with all of them there is light besides.
   Its four blades shut and its stones stand out from the light as the held Dive nears the sound barrier (`HullMotion.brink`), so the ship itself shows how far it is. A piece may take the place of part of the hull (`sheds`). Pieces hang on the hull's own `joints`, are built the first time they are worn, and are
   judged from behind, where they are flown from: nothing may rise into the crosshair. `HULL_ONLY=interceptor:craft:through+ring+great node tests/hulls.mjs` takes their picture.
+- **An upgraded ship has to be known at a glance as the ship it was.** So it starts from the plain hull and keeps its outline: the Spark's four vanes keep their X and their cut, and come apart into stones with
+  lightning between them. A new hull in the old colours looked like one of the other ships every time. Lightning between parts that move is strung from where they are each frame (`strung`), or it hangs beside them.
+- Long crystal in the Spark's green reads as leaves. On its skin the barbs and horns are gold, and only the small lights on them are green.
 - Runes spent on upgrades that no longer exist come back when the save is next opened (`GONE`).
 - Everything here is off in the tutorial, which teaches the plain ship.
-- **The other six ships still have the older kind, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
+- **The other five ships still have the older kind, one for its gun, one for its bomb and one for its Space move or boost.** None is shared, and none
   is only a bigger number for damage: each adds or stretches something that can be seen (a second bolt, a second blast, a wider plate).
   A new ship needs either three of these in `UPGRADES` or tiers of its own in `CHOICES`. Read each number through `up`, never from `CFG`.
 - **A little stronger, not super strong.** The bosses are meant to stay a fight: the test pilot needs 65 to 110 seconds for the Titan in a
@@ -228,4 +235,4 @@ is the forge's screen, and the forge itself is the great obelisk in `src/obelisk
 - Runes and upgrades belong to the save (`runes`), and a new save starts with none.
 - A plain breath of fire must stay short of breaking one of the Dragon's shackles, and burns only the shackle nearest its middle; on the Titan's core it stops at `CFG.bombMost`. The great
   arrow is spent when it breaks a shackle.
-- `npm test -- forge` measures the eighteen older ones, plain and finished, and flies every way and the fire on every ship. Their sounds have not been heard by anyone yet.
+- `npm test -- forge` measures the fifteen older ones, plain and finished, and flies every way and the fire on every ship. Their sounds have not been heard by anyone yet.
