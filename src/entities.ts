@@ -85,7 +85,7 @@ import { RELICS } from './relics';
 import { Fittings } from './fittings';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
-import type { WayId } from './upgrades';
+import type { Stage, WayId } from './upgrades';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
 /** How far behind a ship that has dodged a blow comes down: clear of the longest hull. */
@@ -505,7 +505,7 @@ export class PlayerSkiff {
   private readonly strandAt = new THREE.Vector3();
   private crowned = false;
   /** Puts on what the forge has given this ship. */
-  fit(ways: Readonly<Record<string, WayId | null>>) {
+  fit(ways: Readonly<Record<string, WayId | Stage | null>>) {
     this.crowned = Object.values(ways).some(Boolean) && Object.values(ways).every(Boolean);
     this.fittings.wear(this.body, `${this.kind}-${this.skin}`, ways);
     this.spans.delete(this.body);

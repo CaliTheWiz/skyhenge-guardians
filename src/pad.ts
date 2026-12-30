@@ -236,6 +236,11 @@ export class PadController {
       g.closeForge();
       return this.select(this.current());
     }
+    if (g.forge.up && (hit(B.lb) || hit(B.rb))) {
+      const step = hit(B.rb) ? 1 : -1;
+      this.use();
+      return this.select((g.forge.beside(step) as Choice | null) ?? cur);
+    }
     if (hit(B.b) && (paused || title)) {
       this.use();
       return title ? m.back() : g.resume();

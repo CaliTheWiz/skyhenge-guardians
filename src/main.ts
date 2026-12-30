@@ -59,7 +59,7 @@ import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
-import { PAY, POWERS, Workshop, tiersOf, upgradesOf } from './upgrades';
+import { PAY, POWERS, Workshop } from './upgrades';
 import type { UpgradeId } from './upgrades';
 import { DARK } from './shades';
 import { HOW, Ways } from './ways';
@@ -3354,7 +3354,7 @@ export class GameManager {
     if (d.kind === 'drone') this.drones.kill(d);
     else this.foes.kill(d);
     this.ways.fell(d);
-    const rammed = this.ways.through && this.ways.stoop.has('ram') && d.pos.distanceTo(this.skiff.pos) < 9; // right round the hull a blast is all there would be to see, and the cone has a hit of its own
+    const rammed = this.ways.through && d.pos.distanceTo(this.skiff.pos) < 16; // round the hull a blast is all there would be to see, and what the Dive wears has a hit of its own
     this.fx.blast(d.pos.x, d.pos.y, d.pos.z, this.skiff.vel.x * 0.2, this.skiff.vel.z * 0.2, rammed);
     if (d.kind === 'brute' && !rammed) {
       this.fx.flash(d.pos.x, d.pos.y, d.pos.z, 17, 0.25, 3, 1.4, 0.5);
@@ -3930,11 +3930,9 @@ export class GameManager {
   up(id: UpgradeId) {
     return this.shop.of(id);
   }
-  /** How many steps of each of this ship's three upgrades are done. A tier of two ways is done once both are owned. */
+  /** How far each of this ship's three upgrades has got. */
   private steps() {
-    const tiers = tiersOf(this.ship);
-    if (tiers.length) return tiers.map(([t]) => this.shop.share(this.ship, t));
-    return upgradesOf(this.ship).map(([id]) => this.shop.step(id));
+    return this.shop.far(this.ship);
   }
   /** Runes for something beaten. They count at once and are kept even if the run is lost; what flies in is for show. */
   pay(n: number, at: THREE.Vector3) {
@@ -4004,7 +4002,8 @@ export class GameManager {
   }
   /** Gives the ship the upgrades it needs to know about itself. */
   private fit() {
-    this.skiff.fit(Object.fromEntries(tiersOf(this.ship).map(([t]) => [t, this.shop.way(this.ship, t)])));
+    this.skiff.fit(this.shop.worn(this.ship));
+    this.ways.fit();
     this.skiff.plateBig = this.up('ram');
     this.skiff.lineMore = this.up('line') - CFG.slingLine;
   }
@@ -4014,7 +4013,7 @@ export class GameManager {
     if (s.fireT > 0 || this.ways.quills.rake()) return;
     const stitch = st.gun === 'stitch';
     if (stitch && s.fireT < -0.2) s.run = 0; // a fresh press starts a fresh run
-    s.fireT = (this.over ? st.overGap : st.fireGap) * this.ways.pace;
+    s.fireT = this.over ? st.overGap : st.fireGap;
     const row = this.up('run');
     if (stitch && ++s.run % row) s.fireT = CFG.stitchStep;
     const scatter = st.gun === 'scatter',
@@ -4033,7 +4032,7 @@ export class GameManager {
       this.aimFrom(m, _aim);
       if (scatter && k)
         _aim.set(_aim.x + rand(-0.085, 0.085), _aim.y + rand(-0.07, 0.07), _aim.z + rand(-0.085, 0.085)).normalize(); // one true pellet, six loose ones
-      this.ways.loaded(this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over));
+      this.ways.quills.loose(this.bolts.fire(m, _aim, Math.max(0, s.fwd), scatter ? null : this.lock, st, this.over), 0);
       this.shots++;
       if (scatter) {
         // tongues of fire out of the barrels, thrown far enough to be seen past the hull
@@ -4063,7 +4062,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else if (!this.ways.quills.arm || this.below) this.audio.pew(1 + this.ways.load * 0.45);
+    else if (!this.ways.quills.arm || this.below) this.audio.pew();
   }
   /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {

@@ -210,8 +210,17 @@ const tour = async (browser, url, sizes) => {
       game.openForge();
     });
     await look('forge');
-    await page.evaluate(() => (game.closeForge(), game.pick('interceptor'), game.openForge()));
-    await look('forge-arrow');
+    // the Arrow's has a page for each kind: one path half done, one not begun
+    await page.evaluate(() => {
+      game.closeForge();
+      game.pick('interceptor');
+      for (const [kind, way, n] of [['gun', 'plume', 2], ['bomb', 'strike', 1]]) for (let i = 1; i <= n; i++) game.shop.take('interceptor', kind, way, i);
+      game.openForge();
+    });
+    for (const k of ['gun', 'bomb', 'boost', 'boss']) {
+      await page.evaluate(k => document.querySelector(`#forge [data-tab="${k}"]`)?.click(), k);
+      await look('forge-' + k);
+    }
     await page.evaluate(() => (game.closeForge(), game.askLesson()));
     await look('home-lesson');
     for (const kept of [false, true]) {

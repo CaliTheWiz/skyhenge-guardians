@@ -1,6 +1,7 @@
 /* SKYHENGE GUARDIANS / fittings.ts
    What a ship grows as it is upgraded (upgrades.ts). A ship turns part by part into the last form of itself, and is still a ship;
-   a guardian skin turns into the greatest form of that guardian. Each tier that has a way in use adds a piece, and with all of
+   a guardian skin turns into the greatest form of that guardian. The Arrow gets a piece for each of its gun, bomb and boost that is upgraded,
+   in the same order whichever they are; on the others each tier that has a way in use adds one. With all of
    them there is one more. What each ship wears is in a file of its own.
    A piece is a small hull: built with a Yard, moved by the same motion, made the first time it is worn. */
 import * as THREE from 'three';
@@ -12,19 +13,20 @@ import { STORMWING } from './stormwing';
 import { SUNHAWK } from './sunhawk';
 import { Yard } from './yard';
 import type { Hide } from './hulls';
-import type { Tier, WayId } from './upgrades';
+import type { Stage, Tier, WayId } from './upgrades';
 import type { Hull, HullMaterials, HullMotion } from './types';
 
 /** Builds a piece on a joint of hull `h`, for the way in use in that tier. `k` is the side for one of a pair, and `n` which it is of more. */
-export type Build = (y: Yard, k: number, way: WayId | null, n: number, h: Hull) => ((m: HullMotion) => void) | void;
+export type Build = (y: Yard, k: number, way: WayId | Stage | null, n: number, h: Hull) => ((m: HullMotion) => void) | void;
 /** Where a piece hangs, and what builds it. A joint that is a pair gets one each. */
 export type Piece = readonly [joint: keyof NonNullable<Hull['joints']>, build: Build];
-/** What a look wears for each tier, and with all of them. */
-export type Suit = Partial<Readonly<Record<Tier | 'whole', readonly Piece[]>>> & {
+type Part = Tier | Stage;
+/** What a look wears for each tier or stage, and with all of them. */
+export type Suit = Partial<Readonly<Record<Part | 'whole', readonly Piece[]>>> & {
   readonly surface: Hide;
   /** What of the hull's own comes off when each is worn, and where its engines' light comes out then. */
-  readonly sheds?: Partial<Record<Tier, readonly (keyof NonNullable<Hull['joints']>)[]>>;
-  readonly vents?: Partial<Record<Tier, readonly [x: number, y: number, z: number, size: number]>>;
+  readonly sheds?: Partial<Record<Part, readonly (keyof NonNullable<Hull['joints']>)[]>>;
+  readonly vents?: Partial<Record<Part, readonly [x: number, y: number, z: number, size: number]>>;
 };
 
 /** By ship and look. The ships that are not here have none of this yet. */
@@ -46,7 +48,7 @@ export class Fittings {
   private readonly own = new WeakMap<Hull, Plain>();
   private moving: Worn[] = [];
   constructor(private readonly mats: HullMaterials) {}
-  private make(h: Hull, suit: Suit, part: Tier | 'whole', way: WayId | null): Worn {
+  private make(h: Hull, suit: Suit, part: Part | 'whole', way: WayId | Stage | null): Worn {
     const meshes: THREE.Object3D[] = [],
       flex: ((m: HullMotion) => void)[] = [];
     for (const [joint, build] of suit[part] ?? []) {
@@ -71,7 +73,7 @@ export class Fittings {
     }
     return { parts, vents: h.pods.map(p => [p.grp.position.clone(), p.grp.scale.x] as const) };
   }
-  private shed(h: Hull, suit: Suit, ways: Readonly<Record<string, WayId | null>>) {
+  private shed(h: Hull, suit: Suit, ways: Readonly<Record<string, WayId | Stage | null>>) {
     const own = this.own.get(h);
     if (!own) return;
     for (const [tier, names] of Object.entries(suit.sheds ?? {})) for (const n of names) for (const o of own.parts.get(n) ?? []) o.visible = !ways[tier];
@@ -82,7 +84,7 @@ export class Fittings {
       });
   }
   /** Shows what these ways bring to a hull, and nothing else. */
-  wear(h: Hull, look: string, ways: Readonly<Record<string, WayId | null>>) {
+  wear(h: Hull, look: string, ways: Readonly<Record<string, WayId | Stage | null>>) {
     const { [look]: suit } = SUITS;
     this.moving = [];
     if (!suit) return;
@@ -91,8 +93,8 @@ export class Fittings {
       this.made.set(h, (all = new Map()));
       this.own.set(h, this.plain(h));
     }
-    const parts = Object.keys(ways) as Tier[],
-      on = new Map<string, readonly [Tier | 'whole', WayId | null]>();
+    const parts = Object.keys(ways) as Part[],
+      on = new Map<string, readonly [Part | 'whole', WayId | Stage | null]>();
     for (const t of parts) {
       const { [t]: way } = ways;
       if (way) on.set(way, [t, way]);

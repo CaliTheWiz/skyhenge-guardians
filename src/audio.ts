@@ -1111,13 +1111,6 @@ export class AudioEngine {
     this.tone('sine', 540 * k, 130, 0.09, 0.3 * vol, { attack: 0.002, pan });
     this.hiss('bandpass', 1900 * k, 700, 0.1, 0.34 * vol, 1.2, wet, pan);
   }
-  /** The great arrow let fly: a heavy string, and the air torn along after it. */
-  greatArrow() {
-    if (!this.ctx) return;
-    this.tone('triangle', 196, 82, 0.34, 0.42, { attack: 0.001, wet: 0.25 });
-    this.tone('square', 392, 160, 0.07, 0.07, { attack: 0.001 });
-    this.hiss('bandpass', 700, 3400, 0.5, 0.34, 1.6, 0.35, 0, 0.03);
-  }
   /** It goes through something: a thump and a ring of metal that falls as it has fewer left. */
   pierced(x: number, z: number, left: number) {
     if (!this.ctx) return;

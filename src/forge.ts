@@ -1,15 +1,18 @@
 /* SKYHENGE GUARDIANS / forge.ts
-   The forge's screen: what a ship's runes can do for it. A ship with tiers shows the two ways of each side by side:
-   a tap buys one, and changes over between those that are owned. The others show their three upgrades, step by step. After them come the powers that freed bosses have
+   The forge's screen: what a ship's runes can do for it. A ship with paths shows its gun, its bomb and its boost one at a time, the two paths
+   of each side by side and their three levels under each other. A ship with tiers shows the two ways of each. A tap buys one, and changes over
+   between those that are owned. The others show their three upgrades, step by step. After them come the powers that freed bosses have
    lent, which any ship can carry. Everything on it is a real button, so thumbs, keys and a controller all work it the same way. */
 import { CHASSIS_CONFIGS } from './config';
-import { POWERS, tiersOf, upgradesOf } from './upgrades';
-import type { WayId, Workshop } from './upgrades';
+import { KINDS, KIND_IDS, LEVELS, POWERS, pathsOf, tiersOf, upgradesOf } from './upgrades';
+import type { Kind, Level, PowerId, WayId, Workshop } from './upgrades';
 import type { ChassisId } from './types';
 
 export class ForgeScreen {
   /** The ship on it. */
   ship: ChassisId = 'interceptor';
+  /** What of it is shown, if it has paths. */
+  private tab: Kind | 'boss' = 'gun';
   constructor(
     private readonly el: { screen: HTMLElement; name: HTMLElement; runes: HTMLElement; list: HTMLElement },
     private readonly shop: () => Workshop,
@@ -21,11 +24,19 @@ export class ForgeScreen {
   }
   show(ship: ChassisId) {
     this.ship = ship;
-    const list = upgradesOf(ship),
+    if (this.tab === 'boss') this.tab = 'gun'; // it opens on what runes pay for
+    this.lay();
+  }
+  private lay() {
+    const { ship } = this,
+      tabs = this.tabs,
+      list = upgradesOf(ship),
       { powers } = this.shop();
     this.el.name.textContent = `${CHASSIS_CONFIGS[ship].name} upgrades`;
     this.el.screen.style.setProperty('--tint', CHASSIS_CONFIGS[ship].hue);
+    this.el.list.classList.toggle('paths', !!tabs.length);
     this.el.list.replaceChildren(
+      ...(tabs.length ? this.leaf(tabs) : []),
       ...list.map(([id, { name, line }]) => {
         const b = document.createElement('button');
         b.className = 'up';
@@ -43,19 +54,58 @@ export class ForgeScreen {
           t,
         ),
       ),
-      ...(powers.length
-        ? [
-            this.part(
-              'Boss ability',
-              powers.map(id =>
-                this.way(id, POWERS[id], () => this.shop().carry(id)),
-              ),
-            ),
-          ]
-        : []),
+      ...(powers.length && !tabs.length ? [this.part('Boss ability', this.lent())] : []),
     );
     this.el.list.style.setProperty('--cols', String(this.el.list.children.length));
     this.say();
+  }
+  /** The kinds of a ship that has paths, and what bosses lent. */
+  private get tabs(): (Kind | 'boss')[] {
+    if (!pathsOf(this.ship, 'gun').length) return [];
+    return this.shop().powers.length ? [...KIND_IDS, 'boss'] : [...KIND_IDS];
+  }
+  private lent() {
+    return this.shop().powers.map((id: PowerId) => this.way(id, POWERS[id], () => this.shop().carry(id)));
+  }
+  /** One kind at a time: the row of tabs, and the two paths of the one that is open. */
+  private leaf(tabs: readonly (Kind | 'boss')[]) {
+    const row = document.createElement('div'),
+      { tab } = this;
+    row.className = 'tabs';
+    row.setAttribute('role', 'tablist');
+    for (const t of tabs) {
+      const b = document.createElement('button');
+      b.dataset.tab = t;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(t === tab));
+      b.innerHTML = t === 'boss' ? '<span></span>' : '<span></span><span class="steps" aria-hidden="true"><i></i><i></i><i></i></span>';
+      b.querySelector('span')!.textContent = t === 'boss' ? 'Boss' : KINDS[t];
+      b.onclick = () => this.turn(t);
+      row.append(b);
+    }
+    if (tab === 'boss') return [row, ...this.lent()];
+    return [
+      row,
+      ...pathsOf(this.ship, tab).map(([id, { name, levels }]) =>
+        this.part(
+          name,
+          levels.map((way, i) => this.way(`${id}-${i + 1}`, way, () => this.shop().take(this.ship, tab, id, (i + 1) as Level))),
+          id,
+        ),
+      ),
+    ];
+  }
+  private turn(to: Kind | 'boss') {
+    this.tab = to;
+    this.lay();
+    const b = this.el.list.querySelector<HTMLElement>(`[data-tab="${to}"]`);
+    b?.focus({ preventScroll: true });
+    return b;
+  }
+  /** The next kind along, going round at the ends. */
+  beside(step: number) {
+    const { tabs } = this;
+    return tabs.length ? this.turn(tabs[(tabs.indexOf(this.tab) + step + tabs.length) % tabs.length]) : null;
   }
   /** What a button does when it is pressed, and how it answers. */
   private works(b: HTMLButtonElement, go: () => boolean) {
@@ -66,7 +116,7 @@ export class ForgeScreen {
       this.onBuy(done);
     };
   }
-  /** One tier under its name, with the ways to go. */
+  /** One tier or path under its name, with what there is of it. */
   private part(head: string, ways: HTMLElement[], tier?: string) {
     const box = document.createElement('div'),
       top = document.createElement('p'),
@@ -99,6 +149,24 @@ export class ForgeScreen {
         b.classList.toggle('able', able);
         b.setAttribute('aria-pressed', String(used));
       };
+    for (const kind of this.tabs) {
+      if (kind === 'boss') continue;
+      const arm = shop.arm(this.ship, kind);
+      this.el.list.querySelectorAll(`[data-tab="${kind}"] i`).forEach((e, i) => e.classList.toggle('on', !!arm && i < arm.level));
+      if (kind !== this.tab) continue;
+      for (const [id, { levels }] of pathsOf(this.ship, kind)) {
+        const done = shop.level(this.ship, id);
+        levels.forEach(({ name, line }, i) => {
+          const b = at(`${id}-${i + 1}`),
+            own = i < done;
+          mark(b, arm?.way === id && arm.level === i + 1, i === done && shop.near(this.ship, id));
+          b.classList.toggle('shut', !own);
+          b.classList.toggle('under', arm?.way === id && i + 1 < arm.level);
+          b.querySelector('.cost')!.textContent = own ? '' : String(LEVELS[i]);
+          b.setAttribute('aria-label', `Level ${i + 1}, ${name}. ${line}.${own ? '' : ` ${LEVELS[i]} runes.`}${i > done ? ` Level ${i} comes first.` : ''}`);
+        });
+      }
+    }
     for (const [t, { ways }] of tiersOf(this.ship)) {
       for (const [id, { name, line }] of Object.entries(ways)) {
         const own = shop.owns(this.ship, id as WayId),
@@ -109,7 +177,7 @@ export class ForgeScreen {
         b.setAttribute('aria-label', `${name}. ${line}.${own ? '' : ` ${price} runes.`}`);
       }
     }
-    for (const id of shop.powers) mark(at(id), shop.power === id, false);
+    if (!this.tabs.length || this.tab === 'boss') for (const id of shop.powers) mark(at(id), shop.power === id, false);
     for (const [id, { says }] of upgradesOf(this.ship)) {
       const b = at(id),
         n = shop.step(id),
