@@ -573,6 +573,8 @@ const FLOOR = { n: 137, size: 1040, bed: -116, river: -137, rim: -46 };
 /** How far out the volcano's side is, for what hangs in the air beside it. */
 const FLANK = 116;
 
+/** The Sun Gate as something to fly into. */
+const ARCH: readonly Hoop[] = [{ x: SUN_GATE.x, y: SUN_GATE.y, z: SUN_GATE.z, nx: 0, nz: 1, size: 1 }];
 export class WorldBuilder {
   scene: THREE.Scene;
   rng: () => number;
@@ -764,8 +766,13 @@ export class WorldBuilder {
       here = (g: THREE.BufferGeometry) => !GONE.includes(isle(g));
     staticBatch(scene, quarry(this.still.turf.filter(here), 90), this.turfMat, true);
     staticBatch(scene, quarry(this.still.cliff.filter(here), 90), this.cliffMat, true);
-    staticBatch(scene, this.still.ruin.filter(here), this.ruinMat, true);
+    const [arch, arches] = this.arch;
+    staticBatch(scene, this.still.ruin.filter(g => here(g) && g !== arch), this.ruinMat, true);
     staticBatch(scene, quarry(this.still.leaf.filter(here), 90), this.leafMat, true);
+    const stood = new THREE.Mesh(arch, this.ruinMat);
+    stood.castShadow = stood.receiveShadow = true;
+    this.gateway.add(stood, new THREE.Mesh(arches, this.glyphMat));
+    scene.add(this.gateway);
     staticBatch(scene, this.still.glyph, this.glyphMat, false);
     this.still = { turf: [], cliff: [], ruin: [], leaf: [], glyph: [] };
     this.plumes = new Plumes(this.scene, [...smoke, ...airways.steam]);
@@ -1398,6 +1405,20 @@ export class WorldBuilder {
     this.airways?.thin(on);
     this.part(this.open);
   }
+  /** How far the Sun Gate has gone down into the clouds, from 0 to 1. At home it is gone: what Skyhenge is begun again from hangs in its place. From the moment it
+      begins to sink it can't be flown into. */
+  fell(k: number) {
+    const [sun] = ARCH;
+    this.gateway.visible = k < 1;
+    this.gateway.position.y = -80 * k * k;
+    if (this.stands === !k) return;
+    this.stands = !k;
+    this.colliders.splice(0, Infinity, ...this.colliders.filter(c => !this.sockets.includes(c)));
+    this.hoops.splice(0, Infinity, ...this.hoops.filter(h => h !== sun));
+    if (k) return;
+    this.colliders.push(...this.sockets);
+    this.hoops.unshift(sun);
+  }
   /** The same calm, but come over a run while you fly in it. None of it does anything from the first moment on; what there is to be seen of
       it goes as each thing's turn comes, and `gone` is told where. */
   settle(gone: (at: { readonly x: number; readonly y: number; readonly z: number; readonly nx: number; readonly nz: number }, R: number) => void): Turn[] {
@@ -1826,8 +1847,12 @@ export class WorldBuilder {
       big = i === 0;
     b.patina = true;
     g.lit = false;
+    // the Sun Gate is a piece of its own, as it only stands there during a run
+    const [arch, arches] = [new GeoBatch(this.rng), new GeoBatch(this.rng)];
+    arch.patina = true;
+    arches.lit = false;
     if (big) {
-      this.sunGate(b, g);
+      this.sunGate(arch, arches);
       this.shaftRim(b, g, isl);
     }
     // colonnade arc with a surviving lintel or two
@@ -1913,6 +1938,10 @@ export class WorldBuilder {
     if (loose) for (const c of this.colliders.slice(from.stones)) this.loose.add(c);
     if (loose) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
     this.still.ruin.push(stones);
+    if (big) {
+      this.arch = [arch.build(), arches.build()];
+      this.still.ruin.push(this.arch[0]);
+    }
     if (!leaf.empty) this.still.leaf.push(leaf.build());
     if (rubble.pos.length) this.still.cliff.push(rubble.build());
     if (carved && !loose) this.still.glyph.push(marks);
@@ -2040,6 +2069,11 @@ export class WorldBuilder {
     }
   }
   gateRing!: EnergyRing;
+  /** The Sun Gate as you see it, its two feet, and whether it is there to be flown into. */
+  private readonly gateway = new THREE.Group();
+  private arch!: readonly [stone: THREE.BufferGeometry, runes: THREE.BufferGeometry];
+  private readonly sockets: Collider[] = [];
+  private stands = true;
   /** The great rings you can fly into, the Sun Gate first: where, which way each faces, and its size beside the Sun Gate. */
   hoops: Hoop[] = [];
   sunGate(b: GeoBatch, g: GeoBatch) {
@@ -2048,7 +2082,7 @@ export class WorldBuilder {
       { y: cy, z } = SUN_GATE,
       n = 30;
     this.gate = { x: 0, y: cy, z };
-    this.hoops.push({ x: 0, y: cy, z, nx: 0, nz: 1, size: 1 });
+    this.hoops.push(...ARCH);
     for (let i = 0; i < n; i++) {
       if (i >= 5 && i <= 9) continue; // the crown is missing
       const a = ((i + 0.5) / n) * TAU,
@@ -2074,6 +2108,7 @@ export class WorldBuilder {
       b.add(box(9, 7, 10), M(s * 18.5, foot - 1.4, z), this.stone(), { rough: 0.3, ao: 0.3, moss: 0.7 });
       b.add(box(6.5, 3, 8), M(s * 19, foot + 3, z), this.stone(), { rough: 0.3, moss: 0.5 });
       this.collide(s * 18.5, z, 4.4, foot + 6, foot - 5); // the ring above it has its own test
+      this.sockets.push(this.colliders[this.colliders.length - 1]);
     }
   }
 

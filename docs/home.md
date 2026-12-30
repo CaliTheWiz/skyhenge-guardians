@@ -40,13 +40,15 @@
   behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid,
   and grown over by the void.
   In a run all of them stand there sealed (see [From the run to home](#from-the-run-to-home)).
-- **Skyhenge is begun again from a gold ring, not a portal** (`Encore` in `src/sunring.ts`, `AGAIN` in `src/layout.ts`, `encore` in `src/main.ts`). A portal shows another place and
-  leads there, but this is the same place, so there is no view in the ring, no tunnel behind it and nothing on it to seal. The desert is begun again from the same ring, made by the
-  same `sunring`, so whoever has seen one knows the other. A later world should use it too, with its own stone.
-  - It hangs in the open beside where you come in, so it is seen first and is behind the menus too, for a save that has a home. It has nothing solid, and flying up to it is
-    enough. `met` answers once, then not until you have been away from it, so arriving next to it never begins a run.
-  - During a run and on the menu of a save without a home it isn't there, as there is nothing to do again. It comes up when the Titan falls and does nothing until it is whole.
-  - A kept run goes on from it. The Sun Gate is only stone at home, without the light it has in a run, or it would still read as a way in.
+- **Skyhenge is begun again from a shard of the Titan's crystal, not a portal** (`Encore` in `src/encore.ts`, `AGAIN` in `src/layout.ts`, `encore` in `src/main.ts`). A portal shows another
+  place and leads there, but this is the same place, so nothing about it is a ring, there is no tunnel behind it and nothing on it to seal. It belongs to Skyhenge: its foe's crystal, its
+  carved stones and its eclipse. Other worlds that can be begun again get a thing of their own.
+  - It is driven into the rock where the Sun Gate stands in a run, rooted and not afloat, since most else at home floats. The gate itself is gone at home (`fell` in `src/world.ts`), with all
+    of it that can be run into.
+  - Flying up to it is enough. The sky goes dark round you while you still fly (`dusk` in `src/main.ts`), and then the run begins. `met` answers once, then not until you have been away.
+  - During a run and on the menu of a save without a home it isn't there, as there is nothing to do again, and the gate is. When the Titan falls the gate sinks and the shard breaks up
+    through the rock in its place.
+  - A kept run goes on from it.
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
   where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
   To change the order of the worlds, reorder `LEADS` and `RUNES` in `src/home.ts` and `VISTAS` in `src/vistas.ts` and leave the rings where they are.
@@ -110,7 +112,7 @@
   The Sun Gate stays the plain gate it is, with no way through (`cross`).
 - **When the Titan falls nothing loads and no screen comes up.** Time runs slow over the fall and is back within two seconds, and you fly on in the same spot. A ring of
   light runs out from where it fell (`Dawn`), the sun comes back, and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
-  ground, and the gold ring opens. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
+  ground, and the Sun Gate goes down and the shard comes up. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
   The bursting waits while you are below the clouds, where it can't be seen, and until all of the Titan is in (`fleeing`).
 - **The Titan shatters, and what it was flees into the sealed rings** (`src/exodus.ts`): back to the worlds it still holds. Nothing falls, since wreckage on the ground says that it is
   over for good. The void inside it goes first, in long torn streams, then the armour a ring at a time, a hand to each side and the head last, up into the highest ring, where the last fight

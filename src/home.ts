@@ -1,12 +1,13 @@
 /* SKYHENGE GUARDIANS / home.ts
    Skyhenge once it has been won back: the ships you own on their stands, gongs to practise on, a great ring to each
-   world, and the gold one that begins Skyhenge again. It stands on the same islands a run is flown over. The rings stand there during a run too, every one of them sealed, and the
+   world, and what begins Skyhenge again. It stands on the same islands a run is flown over. The rings stand there during a run too, every one of them sealed, and the
    rest comes up round you when the Titan falls. The rules live in GameManager. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { CHASSIS_CONFIGS, CHASSIS_IDS, GATE, TAU, clamp, damp, lerp, rand, seeded } from './config';
 import { CRACK, FLEET, ISLANDS, PORCH, PORTALS } from './layout';
 import { patinaMaterial } from './patina';
+import { Encore } from './encore';
 import { Flock } from './flock';
 import { Obelisk } from './obelisk';
 import { Overgrowth } from './overgrowth';
@@ -15,7 +16,6 @@ import { Primer } from './primer';
 import { WAY, aside } from './progress';
 import { Seals } from './seals';
 import { Stray } from './stray';
-import { Encore } from './sunring';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
 import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
@@ -193,7 +193,7 @@ export class Home {
   readonly primer: Primer;
   /** The stone fliers to wake and practise on. */
   readonly flock: Flock;
-  /** The gold ring that begins Skyhenge again. */
+  /** What Skyhenge is begun again from, where the Sun Gate stood. */
   readonly encore: Encore;
   /** The fox on the furthest island, and the hole it leaves in the sky. */
   readonly stray: Stray;
@@ -221,7 +221,8 @@ export class Home {
     this.primer = new Primer(scene, this.place, world, b => this.stone(b), fx);
     this.flock = new Flock(scene, this.place, world, b => this.stone(b), fx, audio);
     this.posts.push(this.primer.post, this.flock.post);
-    this.encore = new Encore(this.place, fx);
+    this.encore = new Encore(this.place, world, b => this.stone(b), fx);
+    this.posts.push(...this.encore.posts);
     this.stray = new Stray(this.place, world, fx, audio, this.portals);
   }
 
@@ -416,13 +417,13 @@ export class Home {
   /** The rings can be flown into, or that is taken away again. */
   private firm(on: boolean) {
     const { world } = this;
-    if (on === world.hoops.length > 1) return;
+    if (on === world.hoops.includes(this.doors[0])) return;
     if (on) {
       world.colliders.push(...this.feet);
       world.hoops.push(...this.doors);
     } else {
       world.colliders.splice(0, Infinity, ...world.colliders.filter(c => !this.feet.includes(c)));
-      world.hoops.length = 1;
+      world.hoops.splice(0, Infinity, ...world.hoops.filter(h => !this.doors.includes(h as Door)));
     }
   }
   /** Something of the Void Titan goes into a sealed ring. */
@@ -461,6 +462,7 @@ export class Home {
   private blacken() {
     this.root.visible = true;
     this.place.visible = false;
+    this.world.fell(0);
     this.portals.motes(false);
     for (const d of this.doors) {
       d.open = d.sheet.open = false;
@@ -547,7 +549,8 @@ export class Home {
       };
     };
     return [
-      { x: this.encore.at.x, z: this.encore.at.z, long: 1.6, go: k => this.encore.rise(k) },
+      // the Sun Gate goes down, and what is begun again from comes up in its place
+      { x: this.encore.at.x, z: this.encore.at.z, long: 3.4, go: k => (this.world.fell(Math.min(1, k * 2)), this.encore.rise(clamp(k * 1.8 - 0.8, 0, 1))) },
       ...this.stands.map((s, i) =>
         up(s.at.x, this.world.ground(s.at.x, s.at.z, s.at.y), s.at.z, 3, 1.5 + i * 0.16, k => {
           s.up = k;
@@ -591,6 +594,8 @@ export class Home {
   private unveil(won: Progress) {
     const due = this.on ? this.due(won) : null;
     this.root.visible = this.place.visible = true;
+    this.world.fell(1);
+    this.encore.rise(1);
     this.portals.motes(true);
     for (const d of this.doors) {
       d.open = d.sheet.open = this.reached(d, won);
@@ -640,6 +645,7 @@ export class Home {
     const { on } = this;
     this.on = this.seen = this.sealed = this.rising = this.root.visible = false;
     this.firm(false);
+    this.world.fell(0);
     if (!on) return;
     this.world.colliders.splice(0, Infinity, ...this.world.colliders.filter(c => !this.posts.includes(c)));
     this.world.calm(false);

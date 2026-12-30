@@ -68,9 +68,9 @@ const by = (door: number, out: number, side = 0): readonly [x: number, z: number
 /** The obelisk at home that plays the tutorial again: the island it has to itself, at the back and in plain sight between two
     portals from where you come in, and how it is turned. */
 export const PRIMER = { isle: 6, turn: 0.28 } as const;
-/** The gold ring that begins Skyhenge again: afloat beside the island in front of where you come in, over the place where a run begins, low enough to
-    fly over and off the way to anything else. `size` is beside the one in the desert. */
-export const AGAIN = { x: -34, y: 20, z: 132, yaw: 0.37, size: 0.86 } as const;
+/** Where Skyhenge is begun again from at home: it stands on the ground in the Sun Gate's own place, in the break at the back of the volcano's rim. `y` is the height you
+    fly up to it at, and `size` makes it tall enough to be seen past the freed Dragon from where you come in. */
+export const AGAIN = { x: SUN_GATE.x, y: 17, z: SUN_GATE.z, size: 1.6 } as const;
 /** The forge, a great obelisk where ships are upgraded: in the middle of the island to the right of where you come in, and how much room it has. */
 export const FORGE = { isle: 3, clear: 21 } as const;
 /** The ships at home climb in a low spiral over the island to the left of where you come in: how far out they float, how high over the grass the

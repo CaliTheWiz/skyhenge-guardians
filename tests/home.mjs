@@ -3,8 +3,8 @@
 import { check, controller, fingers, hangar, openGame, reopen, run, shot } from './lib.mjs';
 
 const SHIPS = ['interceptor', 'vanguard', 'phantom', 'orrery', 'dragonfly', 'needle', 'shard'];
-/** In front of the gold ring at home, so far off and turned to it. */
-const ring = (page, off) => page.evaluate(k => (({ at, spot }) => [at.x + Math.sin(spot.rotation.y) * k, at.y, at.z + Math.cos(spot.rotation.y) * k, spot.rotation.y])(game.home.encore), off);
+/** In front of what Skyhenge is begun again from at home, so far off and turned to it. */
+const shard = (page, off) => page.evaluate(k => (({ at }) => [at.x, at.y, at.z + k, 0])(game.home.encore), off);
 /** Puts the ship somewhere, looking along `yaw`. */
 const place = (page, x, y, z, yaw = 0, speed = 0) =>
   page.evaluate(
@@ -34,9 +34,9 @@ const behind = page =>
       crystals: game.crystals.left,
       portals: h.root.visible,
       shining: h.doors.filter(d => d.sheet.open).length,
-      // the gold ring that begins Skyhenge again, in the picture and nothing but itself: the Sun Gate is only stone here
+      // what begins Skyhenge again, in the picture and where the Sun Gate stands in a run
       again: (g => h.place.visible && h.encore.spot.visible && g.z < 1 && Math.abs(g.x) < 1 && Math.abs(g.y) < 1)(at(h.encore.at)),
-      gate: !w.gateRing.disc.visible,
+      gate: w.gateway.visible,
       on: h.on,
       ship: Math.abs((ship.x * 0.5 + 0.5) * game.W - (free.left + free.width / 2)) < free.width / 4,
       crater: crater.z < 1 && Math.abs(crater.x) < 1 && Math.abs(crater.y) < 1,
@@ -77,8 +77,8 @@ const arriving = async ({ browser, url }) => {
     });
     check(beast, `${name}: with the Dragon lying on the grass of the crater, where it still is when you fly home`);
     await page.evaluate(() => game.toTitle());
-    check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && q.shining && q.gate && !q.on), `${name}: in the calm of home, with this save's portals`);
-    check(seen.some(q => q.again), `${name}: and the gold ring that begins Skyhenge again ` + seen.map(q => q.again));
+    check(seen.every(q => q.calm && q.open === 1 && !q.rings && !q.crystals && q.portals && q.shining && !q.gate && !q.on), `${name}: in the calm of home, with this save's portals`);
+    check(seen.some(q => q.again), `${name}: and what begins Skyhenge again ` + seen.map(q => q.again));
     await shot(page, `home-menu-${name}`);
     await page.evaluate(() => game.start());
     await run(page, 5);
@@ -121,7 +121,7 @@ const arriving = async ({ browser, url }) => {
     await run(page, 5);
     const locks = () => page.evaluate(() => [...document.querySelectorAll('#ships .ship.locked:not([hidden])')].map(e => e.dataset.k));
     const bare = await behind(page);
-    check(bare.calm && bare.portals && !bare.shining && !bare.again && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
+    check(bare.calm && bare.portals && !bare.shining && !bare.again && bare.gate && !(await page.evaluate(() => game.keeper.settled)), 'the menu of a save without a home shows Skyhenge with every portal sealed');
     let s = await now(page);
     check(s.ship === 'interceptor' && !s.off && (await locks()).length === SHIPS.length - 2 && !(await locks()).includes('shard') && !(await page.evaluate(() => game.locker.has('interceptor'))), 'a new save has the Arrow and no skins');
     await page.click('#ships [data-k="phantom"]');
@@ -785,7 +785,7 @@ const living = async ({ browser, url }) => {
   check(up.every(t => t < 18), 'every ship climbs to the highest portal by itself, in seconds: ' + up);
   await page.evaluate(() => (game.goHome(), game.pick('vanguard', true)));
   await page.keyboard.press('Escape');
-  check(/gold ring/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
+  check(/dark crystal/.test(await page.textContent('#pauseSay')) && !(await page.isVisible('#again1')) && (await page.textContent('#quit')) === 'Main menu', 'the pause menu knows you are home');
   await shot(page, 'home-paused');
   await page.click('#resume');
   await page.keyboard.press('KeyR');
@@ -809,29 +809,33 @@ const living = async ({ browser, url }) => {
   );
   check(outside.every(Boolean), 'home from a world is out of its portal, looking away from it ' + outside);
   await page.evaluate(() => game.goHome());
-  // the Sun Gate is only a gate here
-  await place(page, 0, 9, -60, 0, 60);
-  await page.keyboard.down('KeyW');
-  await run(page, 60);
-  await page.keyboard.up('KeyW');
-  s = await now(page);
-  check((await page.evaluate(() => game.skiff.pos.z)) < -100 && s.stage === 'home' && !/Skyhenge/.test(s.goal) && !(await page.evaluate(() => game.passage.on)), 'you fly through the Sun Gate and are still home');
-  // the gold ring is in the picture where you come in, and waits to be flown up to
+  // what begins Skyhenge again is in the picture where you come in, in the Sun Gate's place, and waits to be flown up to
   await page.evaluate(() => game.goHome());
   await run(page, 120);
   const first = [await behind(page), await now(page)];
-  check(first[0].again && first[1].stage === 'home', 'the gold ring is there to see as you come home, and does nothing by itself');
-  await place(page, ...(await ring(page, 45)), 40);
+  check(first[0].again && !first[0].gate && first[1].stage === 'home', 'the shard is there to see as you come home, with no gate, and does nothing by itself');
+  check(
+    await page.evaluate(() => {
+      // nothing to run into is left of the gate: only the four stones round the shard
+      const { at, posts } = game.home.encore,
+        w = game.world;
+      return w.hoops.length === 6 && !w.hoops.some(h => h.z === at.z) && !w.colliders.some(c => !posts.includes(c) && Math.abs(c.z - at.z) < 4 && Math.abs(c.x) < 30) && posts.every(p => w.colliders.includes(p));
+    }),
+    'and what is not there any more can not be flown into',
+  );
+  await place(page, ...(await shard(page, 62)), 40);
   await run(page, 2);
   const sign = (await now(page)).goal;
   await page.keyboard.down('KeyW');
   await run(page, 60);
   await page.keyboard.up('KeyW');
-  await run(page, 30);
+  const dim = await page.evaluate(() => [game.stage, game.eclipse]);
+  check(dim[0] === 'home' && dim[1] > 0.2, 'the sky goes dark as you fly up to it ' + dim);
+  await run(page, 60);
   check(!(await page.evaluate(() => game.passage.on)), 'with no passage behind it, as it leads to the very same place');
   s = await now(page);
-  const walls = await page.evaluate(() => game.home.feet.length); // the sealed rings stand in a run too
-  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls + walls && !s.parked.length, `the gold ring starts a run ("${sign}")`);
+  const walls = await page.evaluate(() => game.home.feet.length); // the sealed rings stand in a run too, and so do the Sun Gate's two
+  check(sign === 'Go on with your run' && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls + walls + 2 && !s.parked.length, `and then a run starts ("${sign}") `);
   check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('top')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
   check(!errors.length, 'no errors ' + errors);
   // a controller all the way: menu, home, portal
@@ -848,12 +852,12 @@ const living = async ({ browser, url }) => {
     await run(page, 40);
   }
   check((await now(page)).stage === 'home', 'a controller gets there from the menu');
-  await place(page, ...(await ring(page, 40)), 20);
+  await place(page, ...(await shard(page, 60)), 20);
   await pad({ l: [0, -1] });
   await run(page, 90);
   await pad({});
-  await run(page, 30);
-  check((await now(page)).stage === 'canyon', 'and flies into the gold ring');
+  await run(page, 70);
+  check((await now(page)).stage === 'canyon' && (await page.evaluate(() => game.world.hoops.length === 7 && game.world.gateway.visible)), 'and flies up to the shard; the Sun Gate stands again in the run');
   await context.close();
 };
 const leaving = async ({ browser, url }) => {
@@ -936,7 +940,7 @@ const leaving = async ({ browser, url }) => {
     await run(q, 30);
     let w = await quiet();
     check(w.stage === 'home' && (await now(q)).state === 'PLAYING' && JSON.parse((await now(q)).kept.run).broken.length === 2, 'Fly home on the pause menu leaves the level, and the run is kept');
-    await place(q, ...(await ring(q, 40)), 40);
+    await place(q, ...(await shard(q, 60)), 40);
     await run(q, 2);
     const on = (await now(q)).goal;
     // by thumb
@@ -944,9 +948,9 @@ const leaving = async ({ browser, url }) => {
       m = await q.evaluate(() => (r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#stick .ring').getBoundingClientRect()));
     await t('touchStart', [[1, ...m]]);
     await t('touchMove', [[1, m[0], m[1] - 60]]);
-    await run(q, 110);
+    await run(q, 170);
     await t('touchEnd', []);
-    check(/go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the gold ring goes on with it ("${on}")`);
+    check(/Go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the shard goes on with it ("${on}")`);
     // from every other part of a level, with nothing of it left behind
     for (const [what, go] of [
       ['the dragon fight', () => game.wakeKeeper()],
