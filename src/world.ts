@@ -4002,6 +4002,13 @@ export class BoltPool {
     this.ms[b.gun]!.instanceColor!.needsUpdate = true;
     return b;
   }
+  /** Turns a bolt just fired toward white gold, `k` running from 0 to 1. */
+  warm(b: Bolt, k: number) {
+    const m = this.ms[b.gun]!.instanceColor!,
+      i = this.pool.items.indexOf(b);
+    m.setXYZ(i, m.getX(i) + (3.8 - m.getX(i)) * k, m.getY(i) + (2.7 - m.getY(i)) * k, m.getZ(i) + (0.8 - m.getZ(i)) * k);
+    m.needsUpdate = true;
+  }
   clear() {
     this.pool.clear();
   }

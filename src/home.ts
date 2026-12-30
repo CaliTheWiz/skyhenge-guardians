@@ -48,7 +48,7 @@ const STANDS = [...ORDER, ...CHASSIS_IDS.filter(k => !ORDER.includes(k))].map((s
     [x, z] = moored(Math.cos(a) * r, Math.sin(a) * r);
   return { ship, x, z, yaw: downRay(a), row };
 });
-const REST: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
+const REST: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: true };
 /** The shape of a hull as one piece, for its outline. */
 function statue(h: Hull) {
   const bones = h.group.children.filter((m): m is THREE.SkinnedMesh => m instanceof THREE.SkinnedMesh);
@@ -220,7 +220,7 @@ export class Home {
   private calm = 0;
   /** The ship you are heading for, which lights up. */
   private aimed: Stand | null = null;
-  private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
+  private readonly still: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: true };
   private flying: ChassisId = 'interceptor';
   /** The obelisk that plays the tutorial again. */
   readonly primer: Primer;

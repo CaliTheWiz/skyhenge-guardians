@@ -244,6 +244,7 @@ export const CFG = {
   lance: 0.72, // seconds to full charge
   lanceReach: 150,
   wellTime: 1.4,
+  wellFar: 34, // metres from which the Vortex drags things in
   wellLonger: 0.2, // seconds each charge adds to that
   stitchRun: 5, // needles in one run of the Needle's gun...
   stitchStep: 0.045, // ...seconds from one to the next...
@@ -395,7 +396,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
       ['Pulse cannon', 'Rapid bolts that curve toward your target'],
       ['Swarm', 'Splits into eight seeking missiles'],
       ['Double roll', 'Dodges sideways twice in a row and returns shots'],
-      ['Dive', 'Sweeps its wings back and leaps to full speed; every kill refills a third'],
+      ['Dive', 'Leaps to full speed. Hold it to break the sound barrier; every kill refills a third'],
     ],
     cruise: 54,
     boost: 88,
@@ -591,7 +592,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     kit: [
       ['Stingers', 'Quick darts that stick; the fifth in one target bursts them all'],
       ['Storm', 'Lightning that leaps from enemy to enemy, seven times'],
-      ['Dart', 'Three quick hops any way you steer, up and down included'],
+      ['Dart', 'Three quick hops. Aim at an enemy and it strikes like lightning, then you can Dart to the next one'],
       ['Live wake', 'Leaves a crackling trail that burns enemies and stops shots'],
     ],
     trait: 'hover',

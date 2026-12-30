@@ -202,7 +202,8 @@ export class PadController {
     if (this.hit.size && !hit(B.menu) && g.stir()) return;
     if (hit(B.lb)) g.rollBuffer = INPUT_BUFFER.roll;
     if (hit(B.rb)) g.holdBomb();
-    if (hit(B.y) || hit(B.rs)) g.faceNext();
+    if (hit(B.y) && g.ways.lent) g.usePower();
+    else if (hit(B.y) || hit(B.rs)) g.faceNext();
     if (hit(B.view)) g.skipTunnel();
     if (hit(B.menu)) {
       this.use();
@@ -280,7 +281,7 @@ export class PadController {
   /** The button a menu opens on: the one that carries on. */
   private first() {
     const all = this.choices(),
-      lead = this.game.forge.up ? all.find(e => e.matches('.up.able')) : this.game.state === STATE.TITLE ? this.game.menu.first() : null;
+      lead = this.game.forge.up ? all.find(e => e.matches('.able')) : this.game.state === STATE.TITLE ? this.game.menu.first() : null;
     return all.find(e => e === lead) ?? all.find(e => e.matches('.acts .main')) ?? all.find(e => e.matches('.acts button')) ?? all[0] ?? null;
   }
   private current() {

@@ -67,7 +67,7 @@ export class Joining {
   private room = 1;
   /** How much light the trails still have. */
   private lit = 0;
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 1, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 1, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: true };
 
   constructor(private readonly game: GameManager) {
     this.ribbons = [0.62, 0.62, 0.24].map(w => new Ribbon(game.scene, 46, w, ...this.hues));

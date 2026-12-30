@@ -28,7 +28,7 @@ const vein = (to: GeoBatch, a: THREE.Vector3, c: THREE.Vector3, r0: number, r1 =
 };
 
 /** The shape of a wing seen from above, for `s` from the root (0) to the tip (1). */
-interface Plan {
+export interface Plan {
   L: number;
   chord: number;
   /** Where it is widest. */
@@ -66,7 +66,8 @@ const nearer = (shape: readonly Spot[], a: Spot, c: Spot): Spot[] => {
   });
 };
 
-function glassWing(y: Yard, k: number, plan: Plan, at: readonly [number, number, number], seed: number) {
+/** One wing on hinge `at`, in three lengths. Returns their joints, root first. */
+export function glassWing(y: Yard, k: number, plan: Plan, at: readonly [number, number, number], seed: number) {
   const c = new THREE.Color(),
     joints: THREE.Group[] = [];
   let hold = y.group,
@@ -245,7 +246,7 @@ export function glasswing(mats: HullMaterials): Hull {
     lagX = new Float32Array(RINGS);
   let w = 0,
     swim = 0;
-  return y.done([0.3, -0.1, -3.7], m => {
+  const whole = y.done([0.3, -0.1, -3.7], m => {
     // as quick as a screen can show and still show a wing: see the Rubythroat. A slow frame steps at most a third of a beat
     w += Math.min(m.dt * (40 + m.pace * 7 + m.boost * 9), 2.2);
     swim += m.dt * (2.1 + m.pace * 1.6 + m.boost * 3);
@@ -280,4 +281,5 @@ export function glasswing(mats: HullMaterials): Hull {
       );
     });
   });
+  return { ...whole, joints: { core: y.group, head, tail: tail[RINGS - 1], arms: tail } };
 }

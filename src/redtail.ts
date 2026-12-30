@@ -21,7 +21,7 @@ const WHITE = 0xffffff,
   _Z = new THREE.Vector3(0, 0, 1);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** A place, with +z turned to point along `d`. */
-const toward = (p: THREE.Vector3, d: THREE.Vector3) =>
+export const toward = (p: THREE.Vector3, d: THREE.Vector3) =>
   new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(_Z, d.clone().normalize())).setPosition(p);
 
 /** How wide a feather is along its length, and where its colour may change. */
@@ -38,7 +38,7 @@ const VANE = [
   _c = new THREE.Color();
 /** One carved feather from the origin back along +z: a ridge down the middle, widest a third of the way along and drawn out from there to a spike, and bands of
     colour across it. `inks` gives the seven bands from root to tip. */
-function feather(b: GeoBatch, L: number, W: number, at: THREE.Matrix4, inks: readonly number[], droop = 0, thick = 0.05) {
+export function feather(b: GeoBatch, L: number, W: number, at: THREE.Matrix4, inks: readonly number[], droop = 0, thick = 0.05) {
   const rows = VANE.map(([s, w]) => {
     const y = -droop * s * s,
       z = L * s;
@@ -57,7 +57,7 @@ function feather(b: GeoBatch, L: number, W: number, at: THREE.Matrix4, inks: rea
     b.tri(c, c2, a2, _c);
   }
 }
-const all = (n: number) => [n, n, n, n, n, n, n],
+export const all = (n: number) => [n, n, n, n, n, n, n],
   // ivory all over, every other feather a shade darker so they can be told apart, with coral coverts and teal tips
   plain = (i: number) => all(i % 2 ? BONE : IVORY),
   tipped = (i: number, tip: number) => [...plain(i).slice(0, 5), tip, tip];
@@ -206,7 +206,7 @@ export function redtail(mats: HullMaterials): Hull {
   let w = 0,
     spell = 0,
     work = 1;
-  return y.done([0.62, 0.0, -3.4], m => {
+  const hull = y.done([0.62, 0.0, -3.4], m => {
     const pace = clamp(m.pace, 0, 1),
       dive = m.boost,
       go = 1 - dive;
@@ -239,4 +239,5 @@ export function redtail(mats: HullMaterials): Hull {
     tail.rotation.set(0.2 + (1 - pace) * 0.08 + m.rise * 0.12 + Math.sin(w - 1.1) * 0.09 * work - dive * 0.14, m.steer * 0.3 + Math.sin(m.t * 1.1) * 0.04, m.steer * -0.5 + Math.sin(m.t * 0.83) * 0.06);
     fan.forEach((g, i) => (g.rotation.y = (i - MID) * Math.max(spread, 0.09)));
   });
+  return { ...hull, joints: { core, head, tail, arms: wings.map(q => q.arm), fores: wings.map(q => q.fore), hands: wings.map(q => q.hand) } };
 }

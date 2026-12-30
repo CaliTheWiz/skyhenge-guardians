@@ -465,7 +465,7 @@ function nightfin(mats: HullMaterials): Hull {
   // threw the wings to a new place in their stroke, further the longer the game had been open. That showed as a flutter
   // once the Shadow began to glide, because a glide is eight seconds of speed changing.
   let w = 0;
-  return y.done([0.34, -0.06, -3.9], m => {
+  const whole = y.done([0.34, -0.06, -3.9], m => {
     const deep = 0.16 + m.pace * 0.1 + m.boost * 0.08;
     w += m.dt * (2.1 + m.pace * 1.3 + m.boost * 2);
     for (const s of wings)
@@ -481,6 +481,8 @@ function nightfin(mats: HullMaterials): Hull {
       ),
     );
   });
+  const [l, r] = wings.map(w => w.joints);
+  return { ...whole, joints: { core: y.group, wings: [l[0], r[0]], fores: [l[1], r[1]], hands: [l[2], r[2]], arms: tail } };
 }
 
 export const RELICS: Record<ChassisId, (m: HullMaterials) => Hull> = {
