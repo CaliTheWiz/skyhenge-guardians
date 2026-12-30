@@ -29,8 +29,8 @@
   | Brute | Three-shot spread | A block of dark stone, alight along its edges and cracks | End over end, trailing dirty smoke | `mortar` |
   | Brute | Slam | Two jagged rings with splinters standing on the first, and broken stone | Spreads level as far as it can hurt you | `slamUp`, then `slam` |
   | Sky Dragon | Volley | A crescent blade with fire torn off its back | Wheels, each tip drawing a coil behind it | `spit`; its roar is `roar()` |
-  | Sky Dragon | Fire breath | One long stream that billows and winds round itself, with tongues peeling off it | Bends behind the head as it swings after you, and splashes up where it meets rock or lava | `inhale`, then `breath` |
-  | Sky Dragon | Fireballs, and the rain of fire | A ball of lava in a coat of flame with a long tail | Gathers between its jaws, arcs up and falls on a wheel of runes that closes in on scorched ground. A pillar of fire and lumps of lava, then a ring of flames that stands round the pool while it burns | `hurl`, then `splat` |
+  | Sky Dragon | Fire breath | A rolling ball of fire, then a hard bright stream inside billows that roll off its sides | Bends behind the head as it swings after you, spreads out along rock or lava where it meets it, and burns out to smoke veined with gold | `inhale`, then `breath` |
+  | Sky Dragon | Fireballs, and the rain of fire | A knot of flame in a coat of its own, leaving billows of fire hanging along the way it came | Gathers between its jaws, arcs up and falls on a wheel of runes that closes in on scorched ground. A pillar of fire and lumps of lava, then a ring of flames that stands round the pool while it burns | `hurl`, then `splat` |
   | Sky Dragon | Lunge | Its own head, jaw open, wrapped in fire | Draws back with flame licking between its teeth, then straight at you, a line of light off each wingtip | `shriek`, then `roar()` |
   | Sky Dragon | Fire swung from side to side | The same stream, let go level and cut loose at the end like a thrown rope | Its head winds up over one shoulder, then the whole neck whips across | `sweep` |
   | Sky Dragon | Leap from the lava | A hump of lava racing at you, then the dragon through a standing sheet of it | Stops, swells, bursts; then it lies heaving in a collar of black crust | `rush`, `shriek`, then `stuck` |
@@ -107,6 +107,19 @@
     ship turned the whole screen pink.
   - Everything the enemies burn shares one pool of flames, `fire` in `VFXPool`, which thins with the graphics setting. It fades close to
     the lens, and so do the fireballs' tails.
+- **The Dragon's fire is billows, not a tube.** Its breath used to be two skins of one smooth cone, which looked like the beam of a torch. What makes
+  fire read as fire is that it changes on the way: hard and bright at the teeth, then rolling, then torn into separate flames, then smoke.
+  - `Blaze` in `src/dragonfire.ts` is a pool of billows, one draw for all of them, and everything the Dragon burns with is made of it. Each turns
+    faster in its middle than at its rim, which draws its flames out into curls, and has dark creases between its lumps. The smoke it ends as is
+    veined with gold, like the seams in the stone.
+  - `Jet` is a short bright root and the billows that ride down it. Those keep to the way the stream bends, since that is where it can hurt you. Some
+    peel off early, all of them come loose at the end, and tell it `meets` and they spread along whatever they strike.
+  - A stream that opens wide is hollow, and its billows are drawn out along the way they go. From behind the one who breathes it, a full one is only a
+    round ball of yellow with the target hidden in it.
+  - The dark edges matter as much as the bright middle: orange on lava can't be seen without them. Only the very hottest part passes the glow
+    threshold.
+  - Noise that is read by which side of a ball it is on must be read before it drifts. The fireballs drifted first, and turned to stripes within
+    seconds of starting the game.
 - **Shared on purpose.** Sparks where a shot lands say what was hit (shield, plate or hull), not what hit it. Things blowing
   up share `boom`. A shot you throw back turns pale green whoever fired it, because it is yours now.
 - There are only 10 rings and 6 flashes to go round (`VFXPool` in `src/world.ts`), so an effect that is on screen all the
