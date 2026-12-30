@@ -3,7 +3,8 @@
    deep.ts, how a ship flies round something in orbit.ts, and the pikes in pikes.ts. */
 import * as THREE from 'three';
 import { CFG, LOOK, TAU, clamp, damp, rand, smooth } from './config';
-import { Deep, GIANT, ORBS } from './deep';
+import { Deep, GIANT, ORBS, POLE } from './deep';
+import { Hunt } from './hunt';
 import { Joining } from './joining';
 import { ORBIT } from './orbit';
 import { Pikes } from './pikes';
@@ -19,7 +20,8 @@ const WINS = 'phantom';
 const V = () => new THREE.Vector3(),
   _q = new THREE.Quaternion(),
   _a = V(),
-  _b = V();
+  _b = V(),
+  _near = { z: 0, x: 0, y: 0, deep: 0, bone: 0, off: V() };
 
 export class Starhenge implements Land {
   readonly id = 'starhenge';
@@ -27,6 +29,7 @@ export class Starhenge implements Land {
   readonly far = true;
   readonly deep: Deep;
   readonly pikes: Pikes;
+  readonly hunt: Hunt;
   /** Lights flown through one after another, and seconds left to reach the next. */
   private chain = 0;
   private chainT = 0;
@@ -54,13 +57,52 @@ export class Starhenge implements Land {
     this.pikes.onAim = p => game.audio.lockOn(p.x, p.z);
     this.pikes.onDart = p => game.audio.dart(p.x, p.z);
     this.pikes.onBite = (_p, way) => this.bitten(way);
-    const { sun, airs } = this.deep;
-    this.marks = [...this.pikes.marks, ...sun.marks];
+    const { sun, airs, whale } = this.deep,
+      hunt = (this.hunt = new Hunt(whale, GIANT, POLE, game.audio));
+    this.deep.root.add(hunt.root);
+    this.marks = [...this.pikes.marks, ...sun.marks, ...hunt.marks];
     orbit.lure = sun.heart;
+    /** How far off, and to which side. */
+    const heard = (p: THREE.Vector3) => {
+      const d = p.distanceTo(game.skiff.pos);
+      return [d, clamp(_a.subVectors(p, game.camera.position).applyQuaternion(_q.copy(game.camera.quaternion).invert()).x / d, -0.8, 0.8)] as const;
+    };
     airs.onBolt = p => {
-      const d = p.distanceTo(game.skiff.pos),
-        side = _a.subVectors(p, game.camera.position).applyQuaternion(_q.copy(game.camera.quaternion).invert());
-      game.audio.rumble(clamp(1.15 - d / 480, 0.15, 1), clamp(side.x / d, -0.8, 0.8), d / 700);
+      const [d, pan] = heard(p);
+      game.audio.rumble(clamp(1.15 - d / 480, 0.15, 1), pan, d / 700);
+    };
+    whale.onCall = p => {
+      const [d, pan] = heard(p);
+      game.audio.leviathan(clamp(1.4 - d / 1400, 0.3, 1), pan);
+    };
+    whale.onBurst = (p, hard) => {
+      const [d, pan] = heard(p),
+        k = clamp(1.3 - d / 1300, 0, 1) * hard;
+      game.audio.breach(k, pan);
+      if (k > 0.1) game.rig.shake(0.15 + 0.7 * k);
+    };
+    hunt.onStart = () => game.boss('The Void Whale');
+    hunt.onHurt = (way, much) => this.bashed(way, much);
+    hunt.onSlam = p => {
+      const [d, pan] = heard(p);
+      game.audio.breach(clamp(1.4 - d / 1000, 0.2, 1), pan);
+      game.rig.shake(clamp(1.1 - d / 900, 0.15, 0.9));
+      airs.volume.wakes.hole(p, 95, 130);
+    };
+    hunt.onBreak = (p, left) => {
+      game.fx.flash(p.x, p.y, p.z, 60, 0.45, 2.6, 0.9, 2.4);
+      game.fx.shock(p.x, p.y, p.z, 60, 0.7, 2.2, 0.7, 2.4, false);
+      this.burst(p, 80, 90, [2.6, 0.9, 2.2], 0.6, 2.4);
+      this.burst(p, 50, 50, [2.6, 1.7, 0.7], 0.6, 2);
+      game.audio.splinter(p.x, p.z);
+      game.audio.leviathan(left ? 0.6 : 1, 0);
+      game.wave(p, 1);
+      game.rig.shake(0.5);
+      game.hitstop = CFG.hitstop;
+      game.addFlow(1);
+      game.earn(500);
+      game.fuel();
+      if (!left) game.boss(null);
     };
     sun.onBreak = (p, left) => {
       game.fx.flash(p.x, p.y, p.z, 26, 0.35, 1.6, 0.9, 3);
@@ -93,7 +135,9 @@ export class Starhenge implements Land {
   get fallen() {
     return GIANT.at;
   }
-  readonly bar = [0, 0, false] as const;
+  get bar(): Land['bar'] {
+    return [this.hunt.health, 3 - this.hunt.act, false];
+  }
   get tune(): Land['tune'] {
     return ['race', this.pikes.left ? 0.7 : 0.4];
   }
@@ -112,6 +156,8 @@ export class Starhenge implements Land {
     this.pikes.begin();
     deep.sun.clear(!game.locker.has(WINS));
     this.iceT = this.songT = 0;
+    this.hunt.begin();
+    game.boss(null);
     game.mist.big = 2.3;
     game.mist.near = 0.22;
     this.chain = this.chainT = this.adrift = 0;
@@ -129,6 +175,7 @@ export class Starhenge implements Land {
     mist.big = mist.near = 1;
     mist.tint.setRGB(1, 1, 1);
     this.deep.end();
+    this.game.boss(null);
     this.pikes.begin();
     Object.assign(camera, this.shut);
     camera.updateProjectionMatrix();
@@ -174,9 +221,20 @@ export class Starhenge implements Land {
         } else game.shove(_a.x, _a.y, _a.z, rock.r + 1.6 - d, 0.2);
       }
       this.adrift = orbit.near || current.off < 300 || orbit.lured < Infinity || orbit.homing || deep.sun.off < 1600 ? 0 : this.adrift + dt;
+      this.giant(dt);
       if (current.deep > 0.5) s.boost = Math.min(s.st.cell, s.boost + dt * 0.35);
     }
-    this.pikes.update(them, s, playing);
+    this.pikes.update(them, s, playing && !this.hunt.begun);
+  }
+  /** The whale: nothing flies through it. */
+  private giant(dt: number) {
+    const { game, deep } = this,
+      { skiff: s } = game,
+      { whale, orbit } = deep;
+    const n = whale.near(s.pos, _near);
+    this.hunt.update(dt, s, n, orbit.near === GIANT);
+    if (s.dead || s.phased) return;
+    if (n.deep > -2.5) game.shove(n.off.x, n.off.y, n.off.z, n.deep + 2.5, 0.2);
   }
   /** What the ship does to the place as it goes through it: cloud, ice, and the sun it flies into. */
   private touches(dt: number, pierced: boolean) {
@@ -265,8 +323,20 @@ export class Starhenge implements Land {
     game.rig.shake(0.5);
     return true;
   }
+  /** Something of the whale's meets the ship. With nothing behind it it only pushes. */
+  private bashed(way: THREE.Vector3, much: number) {
+    const { game } = this,
+      s = game.skiff;
+    if (s.phased || s.safe > 0 || (much && (game.plated(way) || !s.damage(much, way.x, way.z)))) return;
+    s.vel.addScaledVector(way, much ? 45 : 25);
+    if (!much) return;
+    this.deep.orbit.swift = 1 + (this.deep.orbit.swift - 1) * 0.8;
+    game.audio.thud(0.8);
+    game.rig.shake(0.6);
+  }
   struck(c: Target, dmg: number, by: 'shot' | 'bomb' | 'return') {
     if (c.kind === 'sand' && c.role === 'boss' && this.deep.sun.marks.includes(c)) return this.deep.sun.hurt(c, by === 'bomb' ? dmg * 14 : dmg) && c.hp <= 0;
+    if (c.kind === 'sand' && this.hunt.marks.includes(c)) return this.hunt.hurt(c, by === 'bomb' ? dmg * 14 : dmg);
     if (c.kind !== 'sand' || !this.pikes.hurt(c, by === 'bomb' ? dmg * 14 : dmg)) return false;
     const { game } = this,
       { x, y, z } = c.pos;

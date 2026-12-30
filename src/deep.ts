@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { AIR, Airs, GL_AIR } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
+import { Whale } from './whale';
 import { WAKER, raise, stand } from './henges';
 import { IceRing } from './icering';
 import { Orbit } from './orbit';
@@ -35,7 +36,9 @@ const E1 = TO,
   CROSS = Math.acos((GIANT.R + CRACKED.R + RIDE * 2) / APART);
 const round = (o: Orb, a: number, high: number) => o.at.clone().addScaledVector(E1, Math.cos(a) * (o.R + high)).addScaledVector(E2, Math.sin(a) * (o.R + high));
 /** The same, off to one side of the way. */
-const OUT = V().crossVectors(E1, E2),
+/** Straight off that plane. */
+export const POLE = V().crossVectors(E1, E2);
+const OUT = POLE,
   beside = (o: Orb, a: number, side: number, high: number) => round(o, a, 0).addScaledVector(OUT, side).sub(o.at).setLength(o.R + high).add(o.at);
 /** The line of lights low round each world, from where one river ends to where the other begins. */
 const BEAD = { high: 20, near: 17, back: 7 } as const;
@@ -79,6 +82,8 @@ export class Deep {
   readonly ice: IceRing;
   /** What hides in the sun. */
   readonly sun: SunRock;
+  /** What swims under the clouds of the great world. */
+  readonly whale: Whale;
 
   constructor(
     private readonly map: WorldBuilder,
@@ -101,6 +106,8 @@ export class Deep {
       heaps(gl, TOUCH_DEVICE ? 512 : 1024),
     );
     this.root.add(this.airs.root);
+    this.whale = new Whale(GIANT, this.airs);
+    this.root.add(this.whale.root);
     const world = (o: Look, size: number) => {
       const w = look(gl, o, size, TIME, this.airs.veil);
       this.worlds.push(w);
@@ -350,6 +357,7 @@ export class Deep {
     this.orbit.begin();
     this.airs.begin();
     this.ice.clear();
+    this.whale.put(round(GIANT, Math.PI, 0).sub(GIANT.at), E2);
     for (const l of this.adrift) this.put(l, l.loose!.home, 1);
     this.adrift.clear();
     for (const b of this.beads) b.out = 0;
@@ -421,6 +429,7 @@ export class Deep {
       pierced = this.ice.update(dt, lens, ship, vel);
     this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
     this.sun.update(dt, lens, ship);
+    this.whale.update(dt);
     WAKER.uWaker.value.copy(ship);
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
     for (const l of this.adrift) this.tumble(l, dt);

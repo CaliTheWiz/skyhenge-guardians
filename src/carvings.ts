@@ -115,6 +115,8 @@ export const STARS = {
   court: ['THE SUN HID ITS BEST FRIEND HERE', 'UNTIL YOU CAME TO THE DOOR', 'LOOK BACK', 'YOU FLEW FAR'],
   pillars: [['LIGHT', 'MADE', 'THE', 'SHADOW'], ['SHADOW', 'LOVES', 'THE', 'LIGHT']],
 } as const;
+/** In gold down either flank of the creatures that are too large for anything smaller. */
+export const BEASTS = { whale: 'STARS SLEEP IN ME' } as const;
 /** Hulls: the drive stones, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
 export const HULLS = { drive: 'FLIGHT', flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
 /** Sandhenge. Down the four sides of the tall stones that show the way, a word to a side and eight runes at the most. */

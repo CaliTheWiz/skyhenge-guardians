@@ -1384,6 +1384,40 @@ export class AudioEngine {
     for (const [f, v] of [[41, 0.34], [61.7, 0.2], [82.4, 0.12], [123.5, 0.05]]) this.tone('sine', f, f * 1.012, 4.2, v * k, { attack: 1.7, wet: 0.4 });
     this.hiss('bandpass', 160, 420, 3.4, 0.12 * k, 0.6, 0.4);
   }
+  /** The Void Whale calls: two long notes that slide into each other, deep enough to be felt, with their overtones going the same way a little late. */
+  leviathan(k: number, pan: number) {
+    if (!this.ctx) return;
+    [1, 2, 3.02, 5.05, 7.1].forEach((n, i) => {
+      const v = [0.34, 0.24, 0.13, 0.05, 0.025][i] * k,
+        late = i * 0.05;
+      this.tone(i > 1 ? 'sine' : 'triangle', 58 * n, 92 * n, 1.7, v, { attack: 0.5, wet: 0.75, pan, at: late });
+      this.tone(i > 1 ? 'sine' : 'triangle', 93 * n, 49 * n, 2.8, v, { attack: 0.35, wet: 0.85, pan, at: 1.3 + late });
+    });
+    this.hiss('bandpass', 260, 90, 3.4, 0.16 * k, 1.4, 0.6, pan);
+  }
+  /** Its song, one wall of it at a time, each a step higher. */
+  ringOut(n: number, x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, wet } = this.place(x, z),
+      f = 73.4 * 2 ** ([0, 3, 7, 10][n % 4] / 12);
+    for (const [k, v] of [[1, 0.42], [2, 0.26], [3.01, 0.16], [4.98, 0.08]]) this.tone('triangle', f * k * 1.06, f * k, 1.5, v, { attack: 0.03, wet: Math.max(wet, 0.5), pan });
+    this.hiss('bandpass', 900, 260, 0.9, 0.3, 1.6, 0.4, pan);
+  }
+  /** Its tail comes up out of the clouds: the weight of it, and what runs off it. */
+  heave(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan } = this.place(x, z);
+    this.swell('lowpass', 140, 900, 2.3, 0.5, { wet: 0.3, pan, peak: 0.85 });
+    this.tone('triangle', 41, 78, 2.3, 0.4, { attack: 1.2, wet: 0.5, pan });
+  }
+  /** And comes up out of the clouds, or goes back in: the whole sky pushed aside. */
+  breach(k: number, pan: number) {
+    if (!this.ctx) return;
+    this.hiss('lowpass', 2600, 110, 3.2, 0.7 * k, 0.6, 0.35, pan);
+    this.hiss('bandpass', 1500, 420, 4.6, 0.2 * k, 0.6, 0.6, pan, 0.25);
+    this.hiss('highpass', 5200, 2400, 2.6, 0.07 * k, 0.5, 0.6, pan, 0.4);
+    this.tone('sine', 58, 23, 2.2, 0.7 * k, { attack: 0.03, wet: 0.2, pan });
+  }
   /** Something winds round the ship `turns` times in so many seconds, quicker and quicker: a breath of air for each time, from one ear to the
       other, over a note that climbs. */
   spiral(secs: number, turns: number) {
