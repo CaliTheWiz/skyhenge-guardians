@@ -68,7 +68,7 @@ export default async ({ browser, url }) => {
       for (let i = 0; i < 400; i++) game.tick(1 / 60);
     });
     for (const screen of ['forge', 'primer']) {
-      const [boosted, roar] = await page.evaluate(async screen => {
+      const { boosted, roar } = await page.evaluate(async screen => {
         const { home, skiff: s, rig, inp, keys } = game,
           { spot, turn } = home.forge,
           [x, y, z, sin, cos] = screen === 'forge' ? [spot.position.x, home.forge.floor + 14, spot.position.z, turn.sin, turn.cos] : [home.primer.at.x, home.primer.at.y + 14, home.primer.at.z, 0, 1];
@@ -79,16 +79,16 @@ export default async ({ browser, url }) => {
         rig.pitch = inp.pitch = 0;
         keys.clear();
         keys.add('KeyW').add('ShiftLeft');
-        // in step with the clock, as the sound is, and listening on the way: a slow machine takes so long to open the screen that the ship is quiet by then
-        const b = new Float32Array(window.tap.fftSize);
-        let roar = 0;
-        for (let i = 0; i < 400 && game.state !== 'PAUSED'; i++) {
+        // in step with the clock, as the sound is
+        for (let i = 0; i < 400; i++) {
           game.tick(1 / 60);
+          if (game.state === 'PAUSED') break;
           await new Promise(done => setTimeout(done, 16));
-          window.tap.getFloatTimeDomainData(b);
-          for (const v of b.subarray(-4096)) roar = Math.max(roar, Math.abs(v));
         }
-        return [s.boosting || s.boostVis > 0.5, roar];
+        // heard at once: the first picture of the screen can take a busy machine longer than what was heard is kept
+        const b = new Float32Array(window.tap.fftSize);
+        window.tap.getFloatTimeDomainData(b);
+        return { boosted: s.boosting || s.boostVis > 0.5, roar: b.reduce((m, v) => Math.max(m, Math.abs(v)), 0) };
       }, screen);
       const up = await page.evaluate(q => game.state === 'PAUSED' && !document.getElementById('pause').classList.contains('on') && game.forge.up === (q === 'forge'), screen);
       await page.waitForTimeout(4500); // the echo off the rocks rings for over three seconds
