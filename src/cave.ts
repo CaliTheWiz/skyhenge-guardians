@@ -14,6 +14,8 @@ import { gem, gemMaterial } from './titan';
 import { MOUTH } from './layout';
 import { Vault } from './vault';
 import { Vents } from './vents';
+import { ROW, carved, inscribe, over } from './runes';
+import { ARCHES as WAY, MOUTHS, SHELL as SHELL_SAYS } from './carvings';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf, staticBatch } from './world';
 import type { Prop, WorldBuilder } from './world';
 import type { PlayerSkiff } from './entities';
@@ -53,6 +55,8 @@ const STEP = 4,
   BOLD = 5; // metres between two rings of the drawn rock
 /** Where things are, in metres along the line. */
 const START = 22,
+  /** The back wall of the vault: how big its runes are, how far behind the middle it stands and how far up. */
+  WALL = { size: 0.85, z: 24, y: 1 },
   DOOR = 66,
   /** What bars the way: where, its middle, what breaks it, how much it takes, how wide a hit counts, and how near the ship gets. */
   SEALS: readonly { s: number; a: number; b: number; by: CaveSeal['by']; hp: number; r: number; near: number }[] = [
@@ -144,16 +148,18 @@ const LESSONS: readonly { s: number; say: Say; plane?: Say }[] = [
   { s: 1088, say: ['*Hold BOOST* to open the door', '*Hold LT* to open the door', '*Hold Shift* to open the door'] },
 ];
 /** Stone doors that slide apart once a lesson is done. The other lessons have something of their own in the way. The last of them is the vault's own,
-    which has not moved for an age and takes its time. */
-const GATES: readonly { s: number; after: Step; slow?: number }[] = [
+    which has not moved for an age and takes its time. It waits for no lesson: the push that breaks the ship out starts it, or the ship would be there first. */
+const GATES: readonly { s: number; after?: Step; slow?: number }[] = [
   { s: 348, after: Step.ring },
   { s: 1174, after: Step.boost },
-  { s: DOOR, after: Step.look, slow: 1.5 },
+  { s: DOOR, slow: 1.1 },
 ];
 /** How long the others take to part, and how far short of the last one the ship is brought to a stop: a boost begun there, or anywhere
     before it, finds it wide open. */
 const PART = 0.45,
-  WAIT = 62;
+  WAIT = 62,
+  /** Seconds between the ship breaking free and the vault's door starting to move, so that the two are heard apart. */
+  STIR = 0.2;
 /** The crystal that shoots: seconds between two shots, how long it glows before one, how fast they fly, and what one that hits takes. A good deal
     slower and weaker than a sentinel's, since this is where they are met for the first time. */
 const SPIT = { every: 3.4, glow: 1.2, pace: 40, dmg: 6 };
@@ -235,10 +241,12 @@ export class Cave {
   private since = -1;
   private rest = 0;
   private effort = 0;
-  private wasYaw = 0;
-  private wasPitch = 0;
+  /** How far the player had turned the view by the last step. */
+  private turned = 0;
+  /** One of the first two rings has been flown through, whichever line was up. */
+  private hopped = false;
   /** The stone doors, two halves each, and how far each is open. */
-  private readonly gates: { s: number; after: Step; slow?: number; wide: number; open: number; halves: Prop[] }[];
+  private readonly gates: { s: number; after?: Step; slow?: number; wide: number; open: number; halves: Prop[] }[];
   /** The furthest they have been, and how long ago they last got any further. */
   private far = 0;
   private lost = 0;
@@ -644,9 +652,10 @@ export class Cave {
     const c = this.at(s);
     return M(c.x, c.y, c.z, 0, c.yaw);
   }
-  /** An arch of dressed stone round the tunnel, open where the lava is, with a rune on each block. */
-  private arch(b: GeoBatch, g: GeoBatch, at: THREE.Matrix4, w: number, h: number, rng: () => number, thick = 2.4, deep = 2.6, runes = true) {
+  /** An arch of dressed stone round the tunnel, open where the lava is, with a rune of `line` on each block for whoever comes along the tunnel, and of `back` for whoever looks the other way. */
+  private arch(b: GeoBatch, g: GeoBatch, at: THREE.Matrix4, w: number, h: number, rng: () => number, line = '', back = '', thick = 2.4, deep = 2.6) {
     const n = 13,
+      [out, home] = [over(line, n), over(back, n)],
       ring = (f: number, th: number) => {
         const u = Math.cos(th),
           v = Math.sin(th),
@@ -666,14 +675,13 @@ export class Cave {
         m = at.clone().multiply(M((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0, 0, 0, tilt)).multiply(M(0, -thick / 2 - 0.3, 0, rng() * 0.05, 0, rng() * 0.05));
       b.add(box(long * 0.95, T, D), m, CARVED.stone[(rng() * 4) | 0], { rough: 0.22 });
       if (key || i % 4 === 0) b.add(box(long * 0.97, 0.3, D + 0.24), m.clone().multiply(M(0, T * 0.3, 0)), 0xe0a356, { gold: 1 });
-      if (!runes) continue;
-      const kind = rng(),
-        put = (x: number, y: number, wide: number, tall: number, r = 0) => g.add(box(wide, tall, 0.12), m.clone().multiply(M(x, y, D / 2 + 0.05, 0, 0, r)), 0xffffff, { jitter: 0.3 });
-      put(-0.75, 0, 0.2, 1.3);
-      if (kind < 0.35) put(0.1, 0, 0.2, 1.5, 0.8);
-      else if (kind < 0.7) put(0, 0.5, 1.2, 0.2);
-      else put(0.1, 0, 0.2, 1.5, -0.8);
-      put(0.75, 0, 0.2, 1.3);
+      if (!line) continue;
+      for (let k = 0; k < 37; k++) rng(); // what it took before: the rest of the stones are dealt from the same numbers
+      const own = g.rng;
+      g.rng = seeded(i);
+      for (const [c, s] of [[out[n - 1 - i], 0], [home[i], 1]] as const)
+        carved(g, c, m.clone().multiply(M(0, thick * -0.08, 0, 0, s * Math.PI, Math.PI)).multiply(M(0, 0, D / 2 + 0.05, 0, 0, 0, thick * 0.25, thick * 0.25, 1)), 0xffffff, 0.12, { jitter: 0.3 });
+      g.rng = own;
     }
   }
   /** What was built down here: the arches along the way, the vault with its ring of stones, and what the jars and the shell stand on. */
@@ -682,13 +690,14 @@ export class Cave {
       b = new GeoBatch(rng),
       g = new GeoBatch(rng);
     b.patina = true;
-    for (const s of ARCHES) {
+    for (const [i, s] of ARCHES.entries()) {
       const c = this.at(s);
-      this.arch(b, g, this.frame(s), c.w * 0.99, c.h * 0.99, rng);
+      this.arch(b, g, this.frame(s), c.w * 0.99, c.h * 0.99, rng, WAY[i]);
     }
     const c = this.at(DOOR);
-    this.arch(b, g, this.frame(DOOR), c.w, c.h, rng, 3.4, 5, false);
+    this.arch(b, g, this.frame(DOOR), c.w, c.h, rng, '', '', 3.4, 5);
     this.vault.masonry(b);
+    const [wall, row] = this.wall();
     for (const [s, a, up, r] of [...PIERS.map(q => [...q, 3.1]), [SHELL.s, SHELL.a, SHELL.b - 1.4, 3.6]]) {
       const q = { ...this.at(s) },
         deep = this.half(q, a) + 3,
@@ -701,13 +710,30 @@ export class Cave {
       if (s !== SHELL.s) continue;
       // the shell's own stand is lit, since the shell itself is as dark as the rock
       g.add(new THREE.TorusGeometry(r * 0.96, 0.16, 4, 32), put(up + 0.05).multiply(M(0, 0, 0, Math.PI / 2)), 0xffffff);
-      for (let k = 0; k < 8; k++) g.add(box(0.22, 2.2, 0.14), put(up - 2.9).multiply(M(0, 0, 0, 0, ((k + 0.5) / 8) * TAU)).multiply(M(0, 0, r * 0.86)), 0xffffff);
+      for (let k = 0; k < 8; k++) carved(g, SHELL_SAYS[k], put(up - 2.9).multiply(M(0, 0, 0, 0, ((k + 0.5) / 8) * TAU)).multiply(M(0, 0, r * 0.86, 0, 0, 0, 0.72, 0.72, 1)), 0xffffff, 0.3);
     }
-    const stones = [b.build(), ...more];
+    const stones = [b.build(), wall, ...more];
     for (const g of stones) dressGeometry(isleOf(g, -1), { edge: 0.3, gold: g.userData.gold });
     const walls = staticBatch(this.world.scene, stones, this.world.ruinMat, true),
-      runes = staticBatch(this.world.scene, [g.build()], this.world.glyphMat, false);
+      runes = staticBatch(this.world.scene, [g.build(), row], this.world.glyphMat, false);
     this.inside.push(walls, runes);
+  }
+  /** The vault's back wall: two courses of dressed stone, a rune to each block. */
+  private wall() {
+    const b = new GeoBatch(seeded(26)),
+      g = new GeoBatch(seeded(27)),
+      n = ROW.length / 2,
+      { size, z, y } = WALL,
+      [w, h] = [size * 1.95, size * 3.9],
+      at = this.frame(START).multiply(M(0, y, z, 0, Math.PI));
+    b.patina = true;
+    for (const k of [0, 1]) {
+      const up = (0.5 - k) * h;
+      for (let i = 0; i < n; i++) b.add(box(w * 0.965, h * 0.975, 5), at.clone().multiply(M((i - (n - 1) / 2) * w, up, -2.5 + b.rng() * 0.08)), CARVED.stone[(b.rng() * 4) | 0], { rough: 0.05 });
+      inscribe(g, ROW.slice(k * n, (k + 1) * n), at.clone().multiply(M(0, up, 0.12)), { size });
+    }
+    for (const k of [-1, 1]) b.add(box(n * w + 0.7, 0.5, 5.3), at.clone().multiply(M(0, k * (h + 0.25), -2.5)), 0xe0a356, { gold: 1 });
+    return [b.build(), g.build()] as const;
   }
   /** The way out as the canyon sees it. The arch is always there; the canyon's own rock fills it unless someone is coming through. */
   private mouth() {
@@ -716,8 +742,8 @@ export class Cave {
       g = new GeoBatch(rng),
       c = this.at(this.long);
     b.patina = true;
-    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 1), c.w * 1.02, c.h * 1.02, rng, 4.6, 7, false);
-    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 5), c.w * 1.24, c.h * 1.24, rng, 3.4, 3);
+    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 1), c.w * 1.02, c.h * 1.02, rng, '', '', 4.6, 7);
+    this.arch(b, g, M(MOUTH.x, c.y, MOUTH.z - 5), c.w * 1.24, c.h * 1.24, rng, MOUTHS.out, MOUTHS.back, 3.4, 3);
     this.world.still.ruin.push(b.build());
     this.world.still.glyph.push(g.build());
     // the piece of cliff inside the arch was left out of the canyon's floor for this
@@ -825,8 +851,7 @@ export class Cave {
       g.open = 0;
       for (const h of g.halves) h.visible = true;
     }
-    this.wasYaw = k.yaw;
-    this.wasPitch = 0;
+    this.hopped = false;
     this.rumbleT = 2.4;
     const c = this.at(START);
     k.reset(c.x, c.z, c.yaw, c.y - 30);
@@ -946,7 +971,7 @@ export class Cave {
         if (d.o.scale.x < 0.5) d.o.visible = false;
       }
     for (const [i, g] of this.gates.entries()) {
-      if (this.step > g.after && g.open < 1) {
+      if ((g.after === undefined ? this.open : this.step > g.after) && g.open < 1) {
         g.open = Math.min(1, g.open + dt / (g.slow ?? PART));
         // grit runs down the edges as they part
         const c = this.at(g.s);
@@ -1020,10 +1045,12 @@ export class Cave {
   /** One lesson after the other: its line goes up where it is needed, and comes down when it is done. */
   private teach(dt: number, game: GameManager) {
     const { hud, rig, inp } = game;
-    const turned = Math.abs(wrapAngle(rig.yaw - this.wasYaw)) + Math.abs(rig.pitch - this.wasPitch);
-    this.wasYaw = rig.yaw;
-    this.wasPitch = rig.pitch;
+    // only what the player turns: the bends take the view round as well, and that teaches nobody to look about
+    const turned = rig.turned - this.turned;
+    this.turned = rig.turned;
     if (Math.abs(inp.throttle) + Math.abs(inp.steer) + Math.abs(inp.lift) > 0.25) this.vault.burst(game);
+    if (!this.open && this.vault.since > STIR) this.unbar(game);
+    this.hopped ||= this.rings.some((r, i) => i < 2 && r.cool > 0);
     if (this.t < 0.4 || this.step === Step.run) return; // not in the same breath
     const l = LESSONS[this.step];
     if (this.since < 0) {
@@ -1055,7 +1082,7 @@ export class Cave {
       case Step.look:
         return read && this.effort > 0.9;
       case Step.ring:
-        return this.rings.some((r, i) => i < 2 && r.cool > 0);
+        return this.since > 5 && this.hopped; // a long line, and somebody slow to look about has the rings behind them by now
       case Step.gun:
         // it breaks in a second, and the line has two things to say: the rest of it can be tried on the way to the next
         return this.since > 5 && !this.seals[0].alive;
@@ -1080,7 +1107,6 @@ export class Cave {
   private next(game: GameManager) {
     const { audio, rig } = game;
     audio.chime(this.step % 5);
-    if (this.step === Step.look) this.unbar(game);
     if (this.step === Step.ring || this.step === Step.boost) {
       audio.crumble();
       rig.shake(0.35);
@@ -1093,7 +1119,7 @@ export class Cave {
     game.hud.hold('');
     if (this.step === Step.run) game.hud.toast('The tunnel is falling in. *Get out*');
   }
-  /** The vault's own door grinds open. */
+  /** The vault's own door grinds open, wide before the ship is there. */
   private unbar(game: GameManager) {
     this.open = true;
     game.audio.crumble();

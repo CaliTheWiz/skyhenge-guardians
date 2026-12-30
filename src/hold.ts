@@ -453,9 +453,9 @@ export class Hold {
     for (const d of this.drops) d.o.visible = false;
     for (const b of this.breath) b.visible = false;
   }
-  /** All of it gone already, for whoever starts again after it. */
-  clear() {
-    for (const r of this.roses) {
+  /** All of it gone already, for whoever starts again after it, or only `which`. */
+  clear(which: readonly number[] = this.roses.map((_, i) => i)) {
+    for (const r of which.map(i => this.roses[i])) {
       r.gone = 9;
       r.root.visible = r.ray.visible = r.mark.alive = false;
       r.bad.uniforms.uK.value = 0;
@@ -463,7 +463,7 @@ export class Hold {
       r.stone.top = -1e4;
       for (const o of r.guards) o.dead = 9;
     }
-    this.thick = 0;
+    if (this.roses[2].gone >= 0) this.thick = 0;
   }
   end() {
     this.on = false;
@@ -471,6 +471,9 @@ export class Hold {
   }
   get left() {
     return this.roses.filter(r => r.gone < 0).length;
+  }
+  get broken() {
+    return this.roses.flatMap((r, i) => (r.gone < 0 ? [] : i));
   }
   /** One of these is shot. True if that finished it. */
   strike(c: SandMark, dmg: number, game: GameManager) {

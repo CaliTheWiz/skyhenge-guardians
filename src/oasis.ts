@@ -5,11 +5,12 @@
    the reeds and the lilies all go by it. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, fbm, lerp, rand, seeded, smooth } from './config';
-import { GROWN } from './desert';
+import { Daybreak } from './daybreak';
+import { FRONT, GROWN } from './desert';
 import { GL_PART, GL_TRACK, GL_WASH, PATH, TRACK, WASH } from './furrows';
 import { PALM, datePalm, palmMaterials } from './flora';
 import { HULL, LAKE } from './gorge';
-import { BRIDGE, CONES, FALLS, FILL, GL_POOLS, ISLE, LAID, POOLS, WATER, crag, edgeOf, level, shore, spot } from './pools';
+import { BRIDGE, FALLS, FILL, GL_POOLS, ISLE, LAID, POOLS, WATER, crag, edgeOf, level, shore, spot } from './pools';
 import { boulder } from './stones';
 import { GUST, TIME } from './textures';
 import { SWASH } from './water';
@@ -23,9 +24,13 @@ import type { Strata } from './strata';
 import type { VFXPool } from './world';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/** How far out from the middle it can be green in the end, and how long the whole of it takes. */
-const WIDE = 260,
-  LONG = 7;
+/** How far out from the middle it can be green in the end. */
+const WIDE = 260;
+/** Seconds, from when the light breaks through: the water comes down, the pools fill, and it goes green, each before the last is over. */
+const POUR = [0.3, 3.6],
+  RISE = [1.5, 5.6],
+  GROW = [2.2, 7.6],
+  ALL = 9;
 
 /** What the lens is right on top of thins out, so that nobody is ever blind among the palms. */
 const clear = (s: THREE.WebGLProgramParametersWithUniforms) => {
@@ -133,6 +138,47 @@ export const bloom = (hex: readonly number[], size: number) => (b: GeoBatch, p: 
   }
 };
 
+/** What the water of a pool is drawn with, whichever it is: poolAt cuts it to shape. `foot`: how high the lowest at the oasis lies. */
+export const lakeMaterial = (foot: { value: number }) => {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, envMapIntensity: 1.5, transparent: true });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { ...POOLS, ...TRACK, uSwash: SWASH, uTime: TIME, uFoot: foot });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', 'vec3 transformed = position; vAt = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uSwash; uniform float uTime, uFoot; varying vec3 vAt; vec3 wave; ${GL_POOLS} ${GL_TRACK}`)
+      .replace(
+        '#include <color_fragment>',
+        `vec4 pool = poolAt(vAt.xz);
+        // the high ones are full first, and run over into the ones below
+        float full = smoothstep(0., 1., gFill * 1.7 - .7 * (1. - clamp((vAt.y - uFoot) / 34., 0., 1.))), edge = pool.x + (gWell > 0. ? gLeft : (1. - full) * 26.), deep = min(-edge * .42, 6.), t = uTime, near = pool.y;
+        if (deep < 0.) discard;
+        vec2 w = vAt.xz;
+        vec4 A = texture2D(uSwash, w / 23. + vec2(t * .012, t * .009)), B = texture2D(uSwash, w.yx / 8.3 + vec2(-t * .021, t * .017)), C = texture2D(uSwash, w / 71. - vec2(t * .004, 0.));
+        float calm = smoothstep(.35, .7, C.r), far = exp(-length(vViewPosition) * .006);
+        vec2 lean = ((A.ba - .5) * .34 + (B.ab - .5) * .26) * (.35 + .65 * calm) * (.25 + .75 * far);
+        // rings that go out from where it comes down
+        vec2 e = vec2(1.6, 0.), out2 = -vec2(poolAt(w + e.xy).y - poolAt(w - e.xy).y, poolAt(w + e.yx).y - poolAt(w - e.yx).y);
+        lean += out2 / max(length(out2), .02) * sin(log(max(near, .004)) * -5. - t * 5.) * smoothstep(.01, .2, near) * .16;
+        // and what a ship leaves behind it
+        float wake = trackAt(w).g; lean -= vec2(trackAt(w + e.xy).g - trackAt(w - e.xy).g, trackAt(w + e.yx).g - trackAt(w - e.yx).g) * .55;
+        wave = normalize(vec3(lean.x, 1., lean.y));
+        float k = 1. - exp(-deep * .36);
+        vec3 c = mix(vec3(.52, .74, .58), vec3(.05, .50, .50), smoothstep(0., .62, k)); c = mix(c, vec3(.010, .20, .29), smoothstep(.5, .95, k));
+        c = mix(c, mix(vec3(.62, .90, .86), vec3(.10, .62, .70), smoothstep(0., .7, k)), pool.z * .8); // paler and bluer over white stone
+        c *= .8 + .4 * B.r;
+        c += vec3(.25, .30, .20) * pow(A.g, 3.) * (1. - k) * .8; // light caught on the bed
+        float lap = smoothstep(.55 + .25 * sin(t * .9 + C.r * 9.), 0., deep), foam = max(lap * smoothstep(.25, .6, A.r + B.g * .4), smoothstep(.16, .62, near) * smoothstep(.28, .62, B.g + A.g * .5 + .3 * near));
+        foam = max(foam, smoothstep(.10, .85, wake) * smoothstep(.30, .66, B.g + A.g * .5 + wake * .55));
+        diffuseColor.rgb = mix(c, vec3(.93, .96, .95), foam);
+        diffuseColor.a = max(smoothstep(0., .55, deep) * mix(.62, .97, k), foam);`,
+      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .8, foam);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wave, 0.)).xyz) * (gl_FrontFacing ? 1. : -1.);');
+  };
+  m.side = THREE.DoubleSide;
+  return m;
+};
+
 export class Oasis {
   /** Metres from the middle that it has gone green. */
   reach = 0;
@@ -144,6 +190,13 @@ export class Oasis {
   readonly y: number;
   private readonly grown = { value: V(0, 0, 0) };
   private readonly pour = { value: 0 };
+  /** Seconds since the light broke through, and all of them once it is over. */
+  private t = 0;
+  private readonly day = new Daybreak();
+  /** The falls whose water is down. */
+  private readonly landed = new Set<number>();
+  private readonly foot = { value: 0 };
+  private moteT = 0;
   /** Everything that is not to be drawn while it is dry. */
   private readonly green: THREE.Object3D[] = [];
   private readonly birds: THREE.InstancedMesh;
@@ -177,6 +230,8 @@ export class Oasis {
     const life = this.group(this.critters.all);
     this.green.push(life);
     this.add(life, 460);
+    this.day.mesh.position.copy(this.mid);
+    this.add(this.group(this.day.mesh));
     this.set(false);
   }
   /** Where the ground is there: sand, or the rock on it. */
@@ -340,41 +395,7 @@ export class Oasis {
     const q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     q.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3));
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, envMapIntensity: 1.5, transparent: true });
-    m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { ...POOLS, ...TRACK, uSwash: SWASH, uTime: TIME });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', 'vec3 transformed = position; vAt = position;');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform sampler2D uSwash; uniform float uTime; varying vec3 vAt; vec3 wave; ${GL_POOLS} ${GL_TRACK}`)
-        .replace(
-          '#include <color_fragment>',
-          `vec4 pool = poolAt(vAt.xz);
-          float edge = pool.x + (1. - uFill) * 26., deep = min(-edge * .42, 6.), t = uTime, near = pool.y;
-          if (deep < 0.) discard;
-          vec2 w = vAt.xz;
-          vec4 A = texture2D(uSwash, w / 23. + vec2(t * .012, t * .009)), B = texture2D(uSwash, w.yx / 8.3 + vec2(-t * .021, t * .017)), C = texture2D(uSwash, w / 71. - vec2(t * .004, 0.));
-          float calm = smoothstep(.35, .7, C.r), far = exp(-length(vViewPosition) * .006);
-          vec2 lean = ((A.ba - .5) * .34 + (B.ab - .5) * .26) * (.35 + .65 * calm) * (.25 + .75 * far);
-          // rings that go out from where it comes down
-          vec2 e = vec2(1.6, 0.), out2 = -vec2(poolAt(w + e.xy).y - poolAt(w - e.xy).y, poolAt(w + e.yx).y - poolAt(w - e.yx).y);
-          lean += out2 / max(length(out2), .02) * sin(log(max(near, .004)) * -5. - t * 5.) * smoothstep(.01, .2, near) * .16;
-          // and what a ship leaves behind it
-          float wake = trackAt(w).g; lean -= vec2(trackAt(w + e.xy).g - trackAt(w - e.xy).g, trackAt(w + e.yx).g - trackAt(w - e.yx).g) * .55;
-          wave = normalize(vec3(lean.x, 1., lean.y));
-          float k = 1. - exp(-deep * .36);
-          vec3 c = mix(vec3(.52, .74, .58), vec3(.05, .50, .50), smoothstep(0., .62, k)); c = mix(c, vec3(.010, .20, .29), smoothstep(.5, .95, k));
-          c = mix(c, mix(vec3(.62, .90, .86), vec3(.10, .62, .70), smoothstep(0., .7, k)), pool.z * .8); // paler and bluer over white stone
-          c *= .8 + .4 * B.r;
-          c += vec3(.25, .30, .20) * pow(A.g, 3.) * (1. - k) * .8; // light caught on the bed
-          float lap = smoothstep(.55 + .25 * sin(t * .9 + C.r * 9.), 0., deep), foam = max(lap * smoothstep(.25, .6, A.r + B.g * .4), smoothstep(.16, .62, near) * smoothstep(.28, .62, B.g + A.g * .5 + .3 * near));
-          foam = max(foam, smoothstep(.10, .85, wake) * smoothstep(.30, .66, B.g + A.g * .5 + wake * .55));
-          diffuseColor.rgb = mix(c, vec3(.93, .96, .95), foam);
-          diffuseColor.a = max(smoothstep(0., .55, deep) * mix(.62, .97, k), foam);`,
-        )
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .8, foam);')
-        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wave, 0.)).xyz) * (gl_FrontFacing ? 1. : -1.);');
-    };
-    m.side = THREE.DoubleSide;
+    const m = lakeMaterial(this.foot);
     const o = new THREE.Mesh(q, m);
     o.receiveShadow = true;
     o.renderOrder = 1;
@@ -453,7 +474,7 @@ export class Oasis {
   private kept(x: number, z: number, pad: number) {
     const a = x - this.mid.x,
       u = this.mid.z - z;
-    return Math.hypot(a, u) < ISLE.r + 4 + pad || (Math.abs(a) < 18 + pad && u > 40) || FALLS.some(f => Math.hypot(a - f.x - Math.cos(f.to) * 6, u - f.u - Math.sin(f.to) * 6) < f.w * 0.5 + 2 + pad) || CONES.some(([p, q]) => Math.hypot(a - p, u - q) < 9 + pad);
+    return Math.hypot(a, u) < ISLE.r + 4 + pad || (Math.abs(a) < 18 + pad && u > 40) || FALLS.some(f => Math.hypot(a - f.x - Math.cos(f.to) * 6, u - f.u - Math.sin(f.to) * 6) < f.w * 0.5 + 2 + pad);
   }
   /** Bare trunks round the dry pools, which get their crowns back. */
   private palms() {
@@ -576,12 +597,15 @@ export class Oasis {
   set(on: boolean) {
     this.on = on;
     this.reach = on ? WIDE : 0;
+    this.t = on ? ALL : 0;
     this.lay();
   }
-  /** The springs break out of the rock again, and it begins to grow. */
+  /** The sun comes through, the springs break out of the rock again, and it begins to grow. */
   wake() {
     this.on = true;
+    this.t = 0;
     this.reach = 0.01;
+    this.landed.clear();
     for (const f of FALLS) {
       if (!f.spring && !(f.x === -177)) continue;
       const { x, y, z } = spot(f.x, f.u, f.y0, _at),
@@ -590,29 +614,67 @@ export class Oasis {
       for (let i = 0; i < 16; i++) this.fx.shard(x, y, z, c * rand(6, 34) + rand(-9, 9), rand(2, 22), s * rand(6, 34) + rand(-9, 9), rand(1, 2.2), rand(0.4, 1.4), 0.66, 0.52, 0.36);
       for (let i = 0; i < 50; i++) this.fx.puff(x, y + rand(-1, 2), z, c * rand(6, 40) + rand(-8, 8), rand(-4, 16), s * rand(6, 40) + rand(-8, 8), rand(0.9, 2.2), rand(1.4, 4), 0.9, 0.97, 1);
     }
-    this.fx.shock(this.mid.x, this.mid.y, this.mid.z, 110, 1.5, 1.6, 2.2, 2.4);
+    this.fx.shock(this.mid.x, this.mid.y, this.mid.z, 130, 1.8, 2.4, 1.7, 0.8);
   }
   private lay() {
-    const k = clamp(this.reach / WIDE, 0, 1),
-      up = smooth(0.05, 0.7, k);
+    const { t } = this;
+    this.foot.value = this.y;
     this.grown.value.z = this.reach;
     GROWN.value.set(this.mid.x, this.mid.z, this.on ? this.reach * 1.1 : 0);
-    FILL.value = this.on ? up : 0;
-    this.pour.value = smooth(0, 0.6, k);
+    FILL.value = this.on ? smooth(RISE[0], RISE[1], t) : 0;
+    this.pour.value = clamp((t - POUR[0]) / (POUR[1] - POUR[0]), 0, 1);
+    FRONT.value = this.on ? smooth(GROW[0], GROW[0] + 0.8, t) * smooth(WIDE * 0.8, WIDE * 0.45, this.reach) : 0;
+    this.day.at(this.on && t < ALL ? t : 0);
     for (const o of this.green) o.visible = this.on;
   }
   /** `eye` is where the lens is. */
   update(dt: number, k: PlayerSkiff, eye: THREE.Vector3, furrows: Furrows, audio: AudioEngine) {
     if (!this.on) return;
-    if (this.reach < WIDE) {
-      this.reach = Math.min(WIDE, this.reach + (WIDE / LONG) * dt * (0.35 + 1.5 * Math.min(1, this.reach / 60)));
+    if (this.t < ALL) {
+      const was = this.t;
+      this.t = Math.min(ALL, this.t + dt);
+      this.reach = Math.max(0.01, WIDE * clamp((this.t - GROW[0]) / (GROW[1] - GROW[0]), 0, 1) ** 1.35);
       this.lay();
+      this.come(dt, audio);
+      for (const [i, at] of [2.3, 2.9, 3.5, 4.1, 4.8, 5.6].entries()) if (was < at && this.t >= at) audio.bloom(i);
     }
     if (eye.distanceToSquared(this.mid) > 700 * 700) return;
     this.spray(dt, eye);
     this.fly(dt, k);
     this.critters.update(dt, k, this.reach / WIDE, furrows, audio);
     this.drench(k, audio);
+  }
+  /** While it all comes back: spray where the water has got to on its way down, a burst of it where it lands, and gold dust where it is just going green. */
+  private come(dt: number, audio: AudioEngine) {
+    FALLS.forEach((f, i) => {
+      const drop = f.y0 - f.y1,
+        // as in the shader of the falls
+        at = (this.pour.value * 1.9 - (1 - f.y0 / 62) * 0.9) * (drop + 9);
+      if (at < 1 || this.landed.has(i)) return;
+      const down = at >= drop,
+        t = Math.sqrt(Math.min(1, at / drop)),
+        out = 0.4 + (1.6 + 1.5 * Math.sqrt(drop)) * t,
+        c = Math.cos(f.to),
+        s = Math.sin(f.to);
+      if (down) this.landed.add(i);
+      for (let n = down ? Math.min(12, 3 + drop * 0.3) : +(Math.random() < dt * 26); n > 0; n--) {
+        const side = rand(-0.5, 0.5) * f.w,
+          p = spot(f.x + c * out - s * side, f.u + s * out + c * side, f.y0 - drop * t * t + 0.5, _at),
+          k = down ? 1 : 0.35;
+        this.fx.puff(p.x, p.y, p.z, c * rand(2, 14) * k + rand(-5, 5), rand(2, 17) * k, -s * rand(2, 14) * k + rand(-5, 5), rand(0.7, 1.4), rand(1, 2.6), 0.94, 0.98, 1);
+      }
+      if (down && drop > 15) audio.flood(spot(f.x, f.u, 0, _at).x, _at.z);
+    });
+    if (!FRONT.value) return;
+    this.moteT += dt * 90 * FRONT.value;
+    while (this.moteT > 1) {
+      this.moteT--;
+      const a = rand(TAU),
+        r = this.reach * 1.05 + rand(-14, 3),
+        x = this.mid.x + Math.cos(a) * r,
+        z = this.mid.z + Math.sin(a) * r;
+      this.fx.spark(x, Math.max(this.ground(x, z), this.y) + rand(0.5, 3), z, rand(-3, 3), rand(5, 13), rand(-3, 3), rand(1, 2.3), rand(0.16, 0.42), 2.6, 1.8, 0.6, -1, 0.7);
+    }
   }
   /** Through falling water: a slap, and it bursts off the hull to all sides. */
   private drench(k: PlayerSkiff, audio: AudioEngine) {
@@ -660,19 +722,19 @@ export class Oasis {
     this.fled = damp(this.fled, +near, near ? 1.4 : 0.16, dt);
     this.flown.value += dt * (6 + 7 * this.fled);
     const t = TIME.value,
-      full = smooth(0.4, 1, this.reach / WIDE);
+      full = smooth(4, ALL, this.t); // they come in from far off, over the rock at the back
     for (let i = 0; i < this.birds.count; i++) {
       // three flocks, each going round in its own wide ring, that open out and climb when somebody comes
       const f = i % 3,
         n = (i / 3) | 0,
         dir = f === 1 ? -1 : 1,
-        R = (58 + f * 16 + this.fled * 30) * (1 + 0.18 * Math.sin(t * 0.13 + f * 2)),
-        a = (this.round[f] += i < 3 ? (dir * dt * 13) / R : 0) + f * 2.1 - dir * (n * 0.052 + (n % 2) * 0.02),
-        y = this.y + 7 + f * 7 + this.fled * (20 + f * 6) + 3 * Math.sin(t * 0.4 + f + n * 0.25) + (n % 3) * 1.3,
+        R = (58 + f * 16 + this.fled * 30) * (1 + 0.18 * Math.sin(t * 0.13 + f * 2)) + 420 * (1 - full) ** 2,
+        a = (this.round[f] += i < 3 ? (dir * dt * (13 + 30 * (1 - full))) / R : 0) + f * 2.1 - dir * (n * 0.052 + (n % 2) * 0.02),
+        y = this.y + 7 + f * 7 + 70 * (1 - full) + this.fled * (20 + f * 6) + 3 * Math.sin(t * 0.4 + f + n * 0.25) + (n % 3) * 1.3,
         x = this.mid.x + Math.cos(a) * (R + (n % 2 ? 1 : -1) * n * 0.75) + Math.sin(t * 0.09 + f) * 12,
         z = this.mid.z + Math.sin(a) * (R + (n % 2 ? 1 : -1) * n * 0.75);
       _e.set(0, Math.atan2(Math.sin(a) * dir, -Math.cos(a) * dir), dir * 0.28);
-      this.birds.setMatrixAt(i, _m.compose(_p.set(x, y, z), _o.setFromEuler(_e), _s.setScalar(0.85 * full + 0.001)));
+      this.birds.setMatrixAt(i, _m.compose(_p.set(x, y, z), _o.setFromEuler(_e), _s.setScalar(this.t < 4 ? 0 : 0.85)));
     }
     this.birds.instanceMatrix.needsUpdate = true;
   }

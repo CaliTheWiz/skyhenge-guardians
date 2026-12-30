@@ -6,6 +6,8 @@
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { clamp, hash2, lerp } from './config';
+import { inscribe } from './runes';
+import { HULLS } from './carvings';
 import { M, box, loft } from './world';
 import { Yard, panel, sides } from './yard';
 import type { GeoBatch } from './world';
@@ -92,8 +94,7 @@ export function redtail(mats: HullMaterials): Hull {
     // a crest of raised spikes down the back
     for (let i = 0; i < 5; i++) feather(b.paint, 1.1 - i * 0.08, 0.32, toward(V(0, 0.76 - i * 0.075, -0.55 + i * 0.46), V(0, 0.36, 1)), all(i % 2 ? IVORY : CORAL), 0, 0.09);
     // runes down the spine, where the player looks
-    for (let r = 0; r < 4; r++)
-      for (const k of sides) b.glow.add(box(0.05, 0.05, 0.3), M(k * 0.24, 0.8 - r * 0.075, -1.1 + r * 0.44, 0.17, k * 0.35), WHITE);
+    for (const k of sides) inscribe(b.glow, HULLS.spine[+(k > 0)], M(k * 0.26, 0.69, -0.44, 0.17, 0, k * -0.3).multiply(M(0, 0, 0, -Math.PI / 2)), { size: 0.135, down: true, deep: 0.07 });
     // feet of gold, tucked up under the tail
     for (const k of sides) {
       b.gold.add(new THREE.CylinderGeometry(0.06, 0.09, 0.8, 6).rotateX(Math.PI / 2), M(k * 0.24, -0.24, 1.25, -0.1), WHITE);

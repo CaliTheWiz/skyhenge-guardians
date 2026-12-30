@@ -32,7 +32,7 @@ const SWIMS: readonly (readonly [from: number, to: number])[] = [
 const BIG = 1.9, // how much larger it looks when it goes by before the race
   LINKS = 23,
   EARLY = 1.75, // seconds before you get there that it comes up
-  TAIL = { up: 0.95, hit: 1.2, stay: 2.1, end: 3.1 },
+  TAIL = { lock: 0.7, up: 0.95, hit: 1.2, stay: 2.1, end: 3.1 },
   CLAWS = { up: 1.05, shut: 1.3, stay: 2.1, end: 2.9 };
 
 export class Sting {
@@ -51,7 +51,7 @@ export class Sting {
   /** Going by under the sand before the race: seconds since it came up, where from, and whether it has. */
   private pass = { t: -1, s: 0, a: 0, been: false };
   /** Its tail, near the void crystals: seconds into a strike or -1, how long until the next, where it comes out and where it lands. */
-  private jab = { t: -1, wait: 4, hit: false, foot: V(), at: V() };
+  private jab = { t: -1, wait: 4, hit: false, lost: false, foot: V(), at: V() };
   /** How much the ground shakes with it at the line, 0 to 1. */
   rumble = 0;
 
@@ -339,7 +339,7 @@ export class Sting {
     const g = this.g,
       j = this.jab,
       k = game.skiff,
-      { up, hit, stay, end } = TAIL,
+      { lock, up, hit, stay, end } = TAIL,
       foot = j.foot,
       at = j.at;
     if (j.t < 0) {
@@ -361,7 +361,7 @@ export class Sting {
       if (foot.distanceTo(best) < 16) foot.copy(best).addScaledVector(_b, -18 / d);
       foot.y = g.height(foot.x, foot.z);
       j.t = 0;
-      j.hit = false;
+      j.hit = j.lost = false;
       this.audio.lockOn(foot.x, foot.z);
       this.audio.crumble();
     }
@@ -376,10 +376,16 @@ export class Sting {
           this.fx.puff(p.x + c * d, p.y + rand(0, 2), p.z + s * d, c * rand(3, 14), rand(high * 0.3, high), s * rand(3, 14), rand(0.6, 1.3), rand(1.4, 3.2), 0.86, 0.58, 0.32);
         }
       };
-    if (t < up) {
-      _b.copy(k.pos).addScaledVector(k.vel, 0.3).sub(foot).setY(0).clampLength(14, 46).add(foot);
-      at.lerp(_b, 1 - Math.exp(-7 * dt));
+    // once it stands, a boost or a Space move throws it off, and it comes down behind
+    if (t > 0.35 && t < hit && k.dodgeT < t - 0.35) j.hit = j.lost = true;
+    if (t < lock || (j.lost && t < hit)) {
+      if (j.lost) k.astern(Math.max(0, hit - 0.05 - t), _b);
+      else _b.copy(k.pos).addScaledVector(k.vel, hit - 0.05 - lock);
+      _b.sub(foot).setY(0).clampLength(14, 46).add(foot);
+      at.lerp(_b, 1 - Math.exp((j.lost ? -20 : -9) * dt));
       at.y = g.height(at.x, at.z);
+    }
+    if (t < up) {
       if (Math.random() < dt * 40) puff(foot, 7, 2, 26);
       if (Math.random() < dt * 26) puff(at, 5, 1, 7);
     }

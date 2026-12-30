@@ -178,7 +178,8 @@
   dashed line at the edge of their sweep, and it read as machinery round the bird. Now both wings are solid, bend at the
   wrist, and beat eight to eleven times a second. That is near the limit: at 30 frames a second it leaves three poses to a
   beat, and with two or fewer a wing flickers or seems to stop.
-- **A skin is won by beating the Void Titan in its ship.** For a while every skin was open to everyone. A save from that time keeps
+- **Every skin has to be won**, by beating the Void Titan in its ship: see
+  [Home](home.md#winning-ships-skins-and-a-home). For a while every skin was open to everyone. A save from that time keeps
   them all, and real wins were recorded all along. Any skin or ship can be looked at in the menu before it is won, so there is
   something to want, but it can't be flown.
 - **A skin belongs to its ship, not to its name.** Saves record which ships have earned and are wearing a skin

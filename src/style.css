@@ -8,7 +8,7 @@
   --soft: 220 211 234;
   --gold: 236 201 140;
   --foe: 255 108 152;
-  --tint: 77 242 216;
+  --tint: 255 78 62;
   --edge: rgb(var(--line) / 0.62);
   --hair: rgb(var(--line) / 0.3);
   --fog: rgb(var(--ink) / 0.38);
@@ -218,19 +218,6 @@ body.passing #hud {
 body.touch #hud::after {
   display: none;
 }
-#top {
-  position: absolute;
-  left: calc(var(--side) + 64px);
-  top: calc(26px + var(--t));
-}
-#clock {
-  font-family: var(--names);
-  font-size: clamp(44px, 3.75vw, 66px);
-  line-height: 1;
-}
-#clock.low {
-  color: rgb(var(--foe));
-}
 .pip {
   width: 10px;
   height: 18px;
@@ -242,6 +229,16 @@ body.touch #hud::after {
 .pip.live {
   background: rgb(var(--foe));
   border-color: rgb(var(--foe));
+}
+/* how long a race has been on. Nothing else in the game is timed */
+#clock {
+  font-family: var(--names);
+  font-size: 38px;
+  line-height: 1.1;
+  color: rgb(var(--line));
+}
+#clock:empty {
+  display: none;
 }
 /* the crystals still standing, over the words that say how many. A broken one leaves its outline */
 #gems {
@@ -283,8 +280,8 @@ body.touch #hud::after {
   fill: none;
   stroke: var(--edge);
 }
-/* at home there is no run: no clock, no score */
-.home #hud :is(#top, #gems, #score, #plus, #split) {
+/* at home there is no run, so no score */
+.home #hud :is(#gems, #score) {
   display: none;
 }
 #gems:empty,
@@ -359,23 +356,6 @@ body.touch #hud::after {
 #score.over #meter i {
   background: rgb(var(--gold));
 }
-#plus,
-#split {
-  position: absolute;
-  left: calc(var(--side) + 134px);
-  top: calc(122px + var(--t));
-  font-family: var(--names);
-  font-size: 25px;
-  white-space: nowrap;
-  opacity: 0;
-}
-#split {
-  left: calc(var(--side) + 64px + clamp(170px, 14.4vw, 252px));
-  top: calc(38px + var(--t));
-}
-#split.behind {
-  color: rgb(var(--foe));
-}
 #task {
   position: absolute;
   left: 50%;
@@ -386,6 +366,9 @@ body.touch #hud::after {
   text-align: center;
   white-space: nowrap;
   color: rgb(var(--soft));
+}
+#goal {
+  white-space: pre; /* how a race went stands on a line of its own */
 }
 #boss {
   position: absolute;
@@ -478,7 +461,7 @@ body.touch #hud::after {
   height: 2px;
   background: linear-gradient(90deg, rgb(var(--gold) / 0), rgb(var(--gold)) 30% 70%, rgb(var(--gold) / 0));
 }
-/* what a won run comes to, where messages go: its medal, its time, and under them the rest */
+/* what a won run comes to, where messages go: its score, and under it what was won */
 #won {
   position: absolute;
   left: 50%;
@@ -503,58 +486,32 @@ body.touch #hud::after {
   z-index: -1;
   background: radial-gradient(closest-side, rgb(var(--ink) / 0.72), rgb(var(--ink) / 0.46) 55%, rgb(var(--ink) / 0));
 }
-#wonTime {
+#wonScore {
   font-size: clamp(38px, 3.4vw, 56px);
   font-weight: inherit;
+}
+#won small {
+  font-size: 20px;
+  color: rgb(var(--soft));
 }
 #wonSay {
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 2px 20px;
+  gap: 4px 24px;
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
 }
-#medal {
-  height: clamp(34px, 3vw, 50px);
-  display: none;
-  overflow: visible;
+#wonSay span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-#medal[class]:not([class='']) {
-  display: block;
-}
-#medal .o {
-  fill: rgb(var(--ink) / 0.7);
-  stroke: rgb(var(--m));
-  stroke-width: 5;
-}
-#medal .g {
-  fill: rgb(var(--m));
-}
-#medal .s {
-  display: none;
-  fill: rgb(var(--m));
-  text-anchor: middle;
-  font-size: 56px;
-}
-#medal.s_rank {
-  --m: var(--gold);
-}
-#medal.s_rank .s {
-  display: block;
-}
-#medal.s_rank .g {
-  display: none;
-}
-#medal.gold {
-  --m: 241 182 75;
-}
-#medal.silver {
-  --m: 214 218 234;
-}
-#medal.bronze {
-  --m: 222 146 98;
+#wonSay .glyph {
+  width: 38px;
+  height: 32px;
+  fill: rgb(var(--gold));
 }
 #lockHint {
   position: absolute;
@@ -674,15 +631,14 @@ body.touch #hud::after {
 #power.ready .bg {
   fill: rgb(var(--gold) / 0.5);
 }
-/* the thumb buttons carry their own gauges, all but the hull: that goes up by the clock, named, where no thumb covers it */
+/* the thumb buttons carry their own gauges, all but the hull: that goes up under the pause button, named, where no thumb covers it */
 body.touch :is(#bomb, #trick, #power, #boostName, #boost, #hullName span),
 body.touch.home:not(.fight) #dash {
   display: none;
 }
 body.touch #dash {
-  --row: calc(26px + clamp(44px, 3.75vw, 66px) + 14px); /* under the clock */
-  left: calc(var(--side) + 64px);
-  top: calc(var(--row) + var(--t));
+  left: var(--side);
+  top: calc(88px + var(--t));
   bottom: auto;
   transform: none;
   width: 230px;
@@ -693,8 +649,8 @@ body.touch #hull {
   height: 9px;
 }
 @media (min-height: 521px) and (orientation: landscape), (min-width: 769px) and (orientation: portrait) {
-  body.touch :is(#plus, #toast, #won) {
-    top: calc(152px + var(--t)); /* clear of it on a tablet */
+  body.touch :is(#toast, #won) {
+    top: calc(136px + var(--t)); /* clear of it on a tablet */
   }
 }
 @media (max-width: 960px) {
@@ -1034,7 +990,7 @@ body.pad :is(.btn, .ship.on):focus::before {
 
 /* the main menu */
 #pMain {
-  grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / auto minmax(0, 1fr) clamp(300px, 28vw, 440px);
+  grid-template: 'mark view' auto 'menu view' minmax(0, 1fr) / auto minmax(0, 1fr);
 }
 #mark {
   grid-area: mark;
@@ -1077,114 +1033,6 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 .card .btn.main {
   --c: var(--line);
-}
-
-/* the leaderboard: the whole game, then each leg of it */
-#board {
-  grid-area: board;
-  align-self: center;
-  max-height: 100%;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.times section {
-  display: none;
-}
-.times section.on {
-  display: block;
-}
-.times h2 {
-  display: none;
-  margin-bottom: 14px;
-  font-size: 27px;
-}
-.times h3 {
-  display: none; /* where there are tabs, they say it */
-  margin-bottom: 4px;
-  color: rgb(var(--gold));
-}
-.times ol {
-  padding: 0;
-  list-style: none;
-  font-size: 15.5px;
-}
-.times li {
-  display: grid;
-  grid-template-columns: 1.6em minmax(0, 1fr) 4.6em 4.2em;
-  gap: 10px;
-  align-items: center;
-  padding: 5px 6px;
-  border-radius: 10px 3px;
-}
-.times .rank {
-  color: rgb(var(--gold));
-}
-.times .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.times .badge,
-.times .target .name,
-.times .note {
-  color: rgb(var(--soft));
-}
-.times .time {
-  text-align: right;
-}
-/* somebody's run stands out from the times to beat */
-.times li:not(.target) {
-  background: rgb(var(--line) / 0.1);
-}
-.times .target .time {
-  font-weight: 400;
-  color: rgb(var(--soft));
-}
-.coin {
-  width: 0.72em;
-  height: 0.72em;
-  border-radius: 0.3em 0.1em;
-  transform: skewX(-12deg);
-  background: rgb(var(--gold));
-}
-.silver .coin {
-  background: #ccd3e6;
-}
-.bronze .coin {
-  background: #c5814f;
-}
-.times li.mine {
-  background: rgb(var(--gold) / 0.24);
-}
-.times .note {
-  padding: 8px 6px 0;
-  font-size: 13px;
-  line-height: 1.35;
-}
-/* the menu's own copy is a glance: the times to beat, the fastest run, and the one you just set */
-#board li:not(.target, .best, .mine) {
-  display: none;
-}
-@media (min-width: 769px) and (min-height: 521px) {
-  /* room for all of it at once */
-  #board .tabs {
-    display: none;
-  }
-  #board h2 {
-    display: block;
-  }
-  #board h3 {
-    display: block;
-  }
-  #board section {
-    display: block;
-    margin-bottom: 14px;
-  }
-}
-@media (min-width: 769px) and (min-height: 621px) {
-  #board section[data-k='game'] li.top {
-    display: grid;
-  }
 }
 
 /* the line over every other page: the way back, and where you are */
@@ -1236,6 +1084,10 @@ body.pad :is(.btn, .ship.on):focus::before {
   stroke-width: 2;
 }
 
+/* a new game has the one ship, so there is nothing to choose */
+.fresh #pHangar :is(.ships, #skins) {
+  display: none;
+}
 /* choosing a ship */
 #pHangar {
   grid-template: 'head head head' auto 'info view quick' minmax(0, 1fr) 'ships ships go' auto / clamp(280px, 25vw, 400px) minmax(0, 1fr) clamp(290px, 25vw, 400px);
@@ -1656,15 +1508,6 @@ body.pad .slot:focus {
 #tOptions .acts .btn {
   flex: 0 1 auto;
 }
-#ghostSay + .acts {
-  margin-top: 16px;
-}
-#ghostSay {
-  margin-top: 14px;
-  font-size: 15px;
-  line-height: 1.35;
-  color: rgb(var(--soft));
-}
 #tShips h3 {
   margin: 14px 0 6px;
   font-size: 26px;
@@ -1856,7 +1699,7 @@ body:not(.pad) :is(.pads, .padded) {
 
 /* ---------- the tunnel before a run ---------- */
 /* there is no run yet, so nothing about one is shown */
-body.below :is(#top, #task, #score, #plus, #split) {
+body.below :is(#task, #score) {
   visibility: hidden;
 }
 /* and nothing at all before there is a ship to fly: the gauges come on with it */
@@ -1934,7 +1777,8 @@ body.skips.flying #past {
 @media (max-width: 768px) and (orientation: portrait) {
   #past {
     left: auto;
-    right: 14px; /* the hull's bar comes nearly to the middle */
+    right: 14px;
+    top: calc(42px + var(--t)); /* under the hull's bar */
     translate: none;
   }
 }
@@ -2507,20 +2351,6 @@ body.plane #aim:not(.on) {
   line-height: 1;
   color: rgb(var(--gold));
 }
-#post {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px 6px;
-  margin-bottom: 14px;
-}
-#post label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-#callsign,
 #saveName {
   min-width: 0;
   height: 52px;
@@ -2537,24 +2367,12 @@ body.plane #aim:not(.on) {
   -webkit-user-select: text;
   touch-action: manipulation;
 }
-#callsign::placeholder,
 #saveName::placeholder {
   color: rgb(var(--soft) / 0.7);
 }
-#callsign:focus,
 #saveName:focus {
   outline: 2px solid rgb(var(--line));
   outline-offset: 1px;
-}
-#callsign:disabled {
-  opacity: 0.75;
-}
-#postMsg {
-  grid-column: 1 / -1;
-  font-size: 15px;
-  line-height: 1.4;
-  min-height: 1.4em;
-  color: rgb(var(--gold));
 }
 .speed {
   display: grid;
@@ -2936,14 +2754,6 @@ body.ready #fail.on {
   #menu {
     width: 250px;
   }
-  .times ol {
-    font-size: 14px;
-  }
-  .times li {
-    padding: 3px 6px;
-    grid-template-columns: 1em minmax(0, 1fr) 4.2em 3.4em;
-    gap: 8px;
-  }
   .ship {
     height: 66px;
   }
@@ -2973,7 +2783,7 @@ body.ready #fail.on {
 /* a tall narrow window, such as a tablet held upright */
 @media (max-width: 960px) and (min-height: 521px) and (max-aspect-ratio: 5/4) {
   #pMain {
-    grid-template: 'mark mark' auto 'view view' minmax(0, 1fr) 'menu board' auto / auto minmax(0, 1fr);
+    grid-template: 'mark' auto 'view' minmax(0, 1fr) 'menu' auto / minmax(0, 1fr);
   }
   #mark {
     font-size: min(9vw, 11vh);
@@ -3076,31 +2886,6 @@ body.ready #fail.on {
     margin-top: 2px;
     font-size: 12px;
   }
-  .times .tabs {
-    margin: -8px -8px 2px;
-    justify-content: space-between;
-  }
-  .times .tabs button {
-    height: 40px;
-    padding: 0 8px;
-    font-size: 14px;
-  }
-  .times .tabs button[aria-selected='true']::after {
-    left: 8px;
-    right: 8px;
-  }
-  .times ol {
-    font-size: 13.5px;
-  }
-  .times li {
-    grid-template-columns: 1.4em minmax(0, 1fr) 4.4em 3.8em;
-    gap: 8px;
-    padding: 3px 4px;
-  }
-  .times .note {
-    padding: 3px 4px 0;
-    font-size: 11.5px;
-  }
   .bar-top {
     gap: 12px;
   }
@@ -3198,13 +2983,6 @@ body.ready #fail.on {
     margin-bottom: 10px;
     font-size: 15px;
   }
-  #ghostSay {
-    margin-top: 8px;
-    font-size: 13.5px;
-  }
-  #ghostSay + .acts {
-    margin-top: 10px;
-  }
   #tShips h3 {
     margin: 8px 0 4px;
     font-size: 20px;
@@ -3291,7 +3069,6 @@ body.ready #fail.on {
   .call.hot b {
     font-size: 21px;
   }
-  #callsign,
   #saveName {
     height: 46px;
     font-size: 17px;
@@ -3383,7 +3160,7 @@ body.ready #fail.on {
     width: 20px;
   }
   #pMain {
-    grid-template: 'mark' auto 'view' minmax(0, 1fr) 'board' auto 'menu' auto / minmax(0, 1fr);
+    grid-template: 'mark' auto 'view' minmax(0, 1fr) 'menu' auto / minmax(0, 1fr);
   }
   #mark {
     justify-self: center;
@@ -3400,6 +3177,7 @@ body.ready #fail.on {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    column-gap: 14px;
     padding-block: 4px 8px;
   }
   #skins {
@@ -3486,22 +3264,26 @@ body.ready #fail.on {
     left: calc(8px + var(--l));
     top: calc(3px + var(--t));
   }
-  #top {
-    left: 50%;
-    top: calc(6px + var(--t));
-    transform: translateX(-50%);
-  }
-  #clock {
-    font-size: 38px;
-    text-align: center;
-  }
   .home #task,
   #task:has(#gems:empty) {
-    top: calc(68px + var(--t));
+    top: calc(56px + var(--t));
+  }
+  #task,
+  #task:has(#clock:not(:empty)) {
+    top: calc(35px + var(--t));
   }
   #task {
-    top: calc(46px + var(--t));
     font-size: 16px;
+  }
+  #clock {
+    font-size: 30px;
+  }
+  /* the score stands beside it, so a long line goes on two. A boss's own line is further down and has the width to itself */
+  body:not(.home) #hud:not(:has(#boss.on)) #goal {
+    width: max-content;
+    max-width: 214px;
+    white-space: pre-line;
+    text-wrap: balance;
   }
   #score {
     right: calc(16px + var(--r));
@@ -3537,17 +3319,6 @@ body.ready #fail.on {
   #boss.on ~ #task {
     top: calc(109px + var(--t));
   }
-  #plus {
-    left: 50%;
-    top: calc(92px + var(--t));
-    font-size: 22px;
-  }
-  #split {
-    left: 50%;
-    top: calc(92px + var(--t));
-    translate: -50% 0;
-    font-size: 18px;
-  }
   #toast {
     top: calc(123px + var(--t));
     width: 100vw;
@@ -3567,9 +3338,10 @@ body.ready #fail.on {
     gap: 10px;
   }
   body.touch #dash {
-    left: calc(17px + var(--l));
-    top: calc(50px + var(--t));
-    width: 100px;
+    left: 50%;
+    top: calc(15px + var(--t));
+    transform: translateX(-50%);
+    width: 136px;
     height: 14px;
     gap: 7px;
     font-size: 14px;
@@ -3722,7 +3494,7 @@ body.ready #fail.on {
     padding: 8px 24px;
   }
   #pMain {
-    grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 0.8fr) minmax(0, 1.08fr);
+    grid-template: 'mark view' auto 'menu view' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 1.88fr);
   }
   #mark {
     font-size: 42px;
@@ -3746,33 +3518,6 @@ body.ready #fail.on {
   }
   #menu #style {
     grid-column: 1 / -1;
-  }
-  #board {
-    align-self: end;
-  }
-  #board {
-    padding-inline: 10px;
-  }
-  #board .tabs {
-    margin-inline: -4px;
-  }
-  #board .tabs button {
-    padding: 0 4px;
-    font-size: clamp(10.5px, 1.52vw, 13.5px);
-  }
-  #board ol {
-    font-size: clamp(12px, 1.6vw, 13.5px);
-  }
-  #board li {
-    grid-template-columns: 1em minmax(0, 1fr) 4.1em 3.5em;
-    gap: 5px;
-  }
-  #board .tabs button[aria-selected='true']::after {
-    left: 4px;
-    right: 4px;
-  }
-  #board section li.top {
-    display: grid;
   }
   #pHangar {
     grid-template: 'head head head' auto 'info view quick' minmax(0, 1fr) 'ships ships go' auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.05fr);
@@ -3856,12 +3601,8 @@ body.ready #fail.on {
     left: var(--pl);
     top: calc(5px + var(--t));
   }
-  #top {
-    left: calc(var(--pl) + 50px);
-    top: calc(10px + var(--t));
-  }
   #clock {
-    font-size: 30px;
+    font-size: 26px;
   }
   #task {
     top: calc(10px + var(--t));
@@ -3891,16 +3632,6 @@ body.ready #fail.on {
   }
   #boss.on ~ #task {
     top: calc(44px + var(--t));
-  }
-  #plus {
-    left: calc(var(--pl) + 92px);
-    top: calc(64px + var(--t));
-    font-size: 19px;
-  }
-  #split {
-    left: calc(var(--pl) + 162px);
-    top: calc(15px + var(--t));
-    font-size: 16px;
   }
   #toast {
     top: calc(76px + var(--t));
@@ -4014,11 +3745,7 @@ body.ready #fail.on {
     height: 40px;
     font-size: 15px;
   }
-  #post {
-    margin-bottom: 4px;
-  }
   .btn,
-  #callsign,
   #saveName {
     height: 42px;
   }
@@ -4036,11 +3763,8 @@ body.ready #fail.on {
 }
 /* the shortest screens: a message has two lines' height between the hull and the crosshair */
 @media (max-height: 420px) and (orientation: landscape) {
-  #wonTime {
+  #wonScore {
     font-size: 30px;
-  }
-  #medal {
-    height: 28px;
   }
   #wonSay {
     font-size: 17px;
@@ -4104,10 +3828,6 @@ body.ready #fail.on {
   }
   #menu #goOn {
     height: 46px !important;
-  }
-  #board .note,
-  #board ol:has(.mine) li.best:not(.mine) {
-    display: none; /* the settings have it too */
   }
   #btnBomb {
     --most: 0.12; /* any bigger and it would touch the crosshair */

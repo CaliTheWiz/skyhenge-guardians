@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, smooth } from './config';
 import { ACROSS, FUME, FUMES, brew } from './fumes';
+import { SCALES } from './carvings';
+import { glRunes, runePage } from './runes';
 import { ECL, TIME } from './textures';
 
 type P3 = readonly [number, number, number];
@@ -1180,17 +1182,21 @@ const CURSED = /* glsl */ `
     totalEmissiveRadiance += edge * mix(vec3(.24, .14, .95), vec3(.5, 1.5, 1.7), uSear) * (.75 + .25 * sin(uScaleTime * 2.1 + vCurse * 14.));
   }
 `;
+/** How big the runes down its sides are: rows of scales, and scales across, to a unit of a rune's box. */
+const MARK = { row: 0.62, scale: 0.85 };
 const FRAG_LIT = /* glsl */ `
   #include <emissivemap_fragment>
   ${CURSED}
   {
-    // the thread of runes down each side: a line, and a mark on it every few scales
-    float side = min(abs(vSkin.x - ${(ROUND * 0.285).toFixed(2)}), abs(vSkin.x - ${(ROUND * 0.715).toFixed(2)}));
-    float every = abs(fract(vSkin.y / 5.) - .5) * 5.;
-    float thread = smoothstep(.17, .06, side) * step(.55, every);
-    float mark = smoothstep(.12, .0, abs(length(vec2(side * 1.1, every)) - .62)) + smoothstep(.3, .12, side + every * .8);
-    float rune = vSkin.z > .001 ? max(thread, mark) * vSkin.z : skEye;
-    totalEmissiveRadiance += vLampC * rune * (.75 + .25 * sin(uScaleTime * 2.4 + vAlong.x * .28));
+    // the thread of runes down each side: a line, and a rune on it every few scales. They run from the neck back on its left, and from the tail forward on its right
+    bool left = vSkin.x < ${(ROUND / 2).toFixed(1)};
+    float side = left ? vSkin.x - ${(ROUND * 0.285).toFixed(2)} : ${(ROUND * 0.715).toFixed(2)} - vSkin.x, along = vSkin.y / 5., way = left ? 1. : -1.;
+    int nth = int(mod(floor(along), ${SCALES.length}.)), cut = scaled(left ? nth : ${SCALES.length - 1} - nth);
+    vec2 box = vec2(${(5 / MARK.row).toFixed(3)} * way, ${(1 / MARK.scale).toFixed(3)});
+    float thread = smoothstep(.17, .06, abs(side)) * (cut == 0 ? 1. : step(${(MARK.row * 1.25).toFixed(2)}, abs(fract(along) - .5) * 5.));
+    float mark = rune(cut, vec2(fract(along) - .5, side) * box, vec2(dFdx(along), dFdx(vSkin.x) * way) * box, vec2(dFdy(along), dFdy(vSkin.x) * way) * box);
+    float lit_ = vSkin.z > .001 ? max(thread, mark) * vSkin.z : skEye;
+    totalEmissiveRadiance += vLampC * lit_ * (.75 + .25 * sin(uScaleTime * 2.4 + vAlong.x * .28));
     if (vSkin.z > .001) {
       // fire shows between the scales on its way up the neck, and lava runs out from under them
       float up = smoothstep(3., 11., vAlong.x) * uFire.x * (.6 + .4 * sin(vAlong.x * .5 - uScaleTime * 13.));
@@ -1230,7 +1236,7 @@ const LIT_AFTER = /* glsl */ `
   reflectedLight.directSpecular *= 1. - ckDark;
 `;
 const lit = (sh: THREE.WebGLProgramParametersWithUniforms) => {
-  Object.assign(sh.uniforms, HIDE, { uScaleTime: TIME, uWebEcl: ECL, uFume: FUME });
+  Object.assign(sh.uniforms, HIDE, { uRunes: { value: runePage() }, uScaleTime: TIME, uWebEcl: ECL, uFume: FUME });
   sh.vertexShader =
     'attribute vec2 aMade; varying vec2 vMade; varying vec3 vOut;\n' +
     VERT +
@@ -1246,7 +1252,7 @@ const lit = (sh: THREE.WebGLProgramParametersWithUniforms) => {
 };
 const skinned = (sh: THREE.WebGLProgramParametersWithUniforms) => {
   lit(sh);
-  sh.fragmentShader = FUMES + GL_CURSE + FRAG + sh.fragmentShader
+  sh.fragmentShader = FUMES + GL_CURSE + FRAG + glRunes({ scaled: SCALES }) + sh.fragmentShader
     .replace('#include <color_fragment>', `${FRAG_SCALES}\n  float dkGold = max(vMade.y, skGold), dkFine = skFine, dkSheen = skSheen;\n${LIT_GOLD}`)
     .replace('#include <normal_fragment_maps>', `
       if (skShow > .01) normal = perturbNormalArb(-vViewPosition, normal, clamp(vec2(dFdx(skH), dFdy(skH)), -.5, .5) * skShow * .62, faceDirection);`)

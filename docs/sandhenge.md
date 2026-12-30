@@ -2,16 +2,21 @@
 
 - Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
   Scorpion and the fight in its den. `src/gorge.ts` is the course
-  and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
-  what grows there, `src/gale.ts` the storm, `src/gust.ts` its giant gusts, `src/squall.ts` the one that comes up behind in the chase, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
+  and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there (see [its scenery](desert-scenery.md)), `src/flora.ts`
+  what grows there, `src/gale.ts` the storm, `src/gust.ts` its giant gusts, `src/squall.ts` the one that follows you from the line to the den, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
   fight, and `src/rubble.ts` what falls and what it spits there.
 - **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made
   in the passage behind the portal (see [Adding a world](worlds.md)). Only types may be imported from it anywhere else, or it ends up in the main file again. `vite.config.ts` names the file
   in the page, because `public/sw.js` keeps what the page names: that is how it can be played with no connection. If it can't be had, you come back out of the portal and are told.
-- **It is a level like the others**: it has a time (`clock`, from the start of the race to the end of the scorpion, knock-outs included), a place on the leaderboard and runes
-  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, which wins but sets no time.
-  It keeps no place, and leaves a run waiting in Skyhenge as it is.
+- **It is a level like the others**: it has a score and runes
+  (`arrive`, `freed`, `struck` in `src/sand.ts`), and home is out of its portal. Only a race that was lost has an end screen. What a win leads to is in [The free desert](free-desert.md). Starting over from the scorpion counts as a continued run, and wins the same.
+- **Only the race is timed**, and a save keeps its fastest win (`raced` in `src/progress.ts`). The line at the top says so when it is beaten. The chase and the fight have no clock.
+  A see-through ship that flies a past run again used to be part of Skyhenge (`src/ghost.ts`, in the history up to the commit that took it out). There it only told people to
+  hurry, so if it comes back, it is for this race.
+- **It keeps its place by itself, as Skyhenge does** (`reached` in `src/sand.ts`, [Saves](runs.md#saves)): at the crystals once the race is won, with the broken ones gone; at the start of the
+  chase once the last of them is; and in the den once the fight has begun, with every part of the scorpion that was freed still free. There is none before the race is won, which takes a few
+  minutes to win again. Coming back, the racer who overslept waits past the gate, and the others are gone.
 - An earlier room was built round drawing a river with the ship. It was dropped: what to do first could not be seen from the scene,
   and something that follows the ship all the time gets in the way of flying. Hence the lamps, the rivals beside you and one way to go.
 - **What sets this race apart is that the ground can't be trusted**, because something is moving under it. So it is flat and open, it
@@ -60,6 +65,13 @@
   Rolling into it cuts through at full speed and fills the boost. The raiders lose as much at the same places wherever you are (`Raider.sand`), so it is
   the same race for everybody. `GUSTS` says where: open ground, as nobody can see far in there, and far enough apart that one is gone before the next is
   seen. Now and then one comes over while nobody races, so it has been met before it counts.
+- **The great storm comes up behind the line as the lamps go down, and follows from then on** (`src/squall.ts`). It is why there is only one way to go, and what buries the course.
+  - It never overtakes. Its front keeps between `RACE.near` and `RACE.far` behind the ship, closer to a slow one, and only ever moves forward. In long swells it comes up and drops back, or it would be forgotten.
+  - Flying back into it is a crash, and the race begins again. That takes turning round: a ship that is thrown back by a hit has the storm give way before it, as that is nobody's choice.
+  - It has to be felt while looking ahead, since nobody looks back in a race. It roars from behind, puffs of its sand run past on both sides, the light goes brown, and its crest comes into the
+    sky overhead when it is near. Nothing about it is written on the screen until it has taken a ship.
+  - A heap of sand pours over the floor ahead of the front. The course behind it is left as it is and only hidden: nobody gets to see it again before the scorpion is free.
+  - Raiders who fall behind the front are gone from the picture.
 - **At the ends of the desert the same storm swallows a ship for a second and throws it back** (`blast` in `src/gorge.ts`) and brings its nose round for a second. Without the
   nose it would only fly into the edge again and hang there. The storm beside the starting ring does it too, far enough back to see the ring.
 - **A ship that flies straight ahead flies straight.** It used to follow every ripple of the ground, half by moving and half by tipping the view, and rocked
@@ -70,15 +82,20 @@
   sun on the other, whose mirror flashes for a second every few seconds while a ship flies toward it. An upright beam of light stood there first and read
   as a marker, not as part of the desert, so whatever draws the eye here has to be something the place itself would do. A raider
   sleeps in at his camp; wake him by coming close or shooting (`hear` is for shots that aren't bolts), and he is late for every race after that, a fifth racer who catches up and
-  throws it away again. The hull of the first racer lies half in a dune, and flying through it turns the trail gold (`gild`). Both last
-  until the desert is left, since nobody should have to fly back there for each race. Neither makes the race easier.
+  throws it away again. He doesn't hang about the ship: he goes straight to the line (`dash` in `src/raiders.ts`) and waits there. His way leads through the hull of the first
+  racer, which lies half in a dune, and he comes out of it with a gold trail, slowly enough on the way in to be watched. That shows what the hull does without a word, and the ship still has to
+  fly through it for a gold trail of its own (`gild`). The trail lasts
+  until the desert is left, since nobody should have to fly back there for each race. That he is up is kept in the save from the moment he wakes (`spare` in `src/progress.ts`): on the next visit
+  he is on the line already. Neither makes the race easier.
+- **He is always last and always gets there.** Toward the end he drops behind whoever is slowest and stops short of the gate until everybody else is through (`SHY`), and being shot down
+  never puts him out of it. So waking him can't cost anybody the race, and there is always somebody left to wait at the gate.
 - **Past the finish the void still holds the desert**: three crystals, each with its own kind of guard, and only when all are broken does the
   scorpion come up. There is no ring back to the line: the level goes on forward from there. They come after the race and not in it, so that the race stays a
   race, and the wide ground out there is where there is room to turn and fight. Each asks for something else: the scorpions lob glass and
   can be left alone, the scarabs' shells turn shots until they open them to charge, and the cobras' storm has to come down before the last
   crystal can be hit. A roll breaks a scarab, and all three can be flown in any order.
 - Near a crystal that still stands the scorpion's tail comes up now and then and strikes once (`defend` in `src/sting.ts`). It is meant to be light:
-  5 to 9 seconds apart, never under a ship that is high up, and a turn is enough to be somewhere else.
+  5 to 9 seconds apart, never under a ship that is high up, and a turn, a boost or a Space move is enough to be somewhere else.
 - **The chase** (`chase` in `src/sand.ts`): it runs half out of the sand, about 62 m ahead of you, slows down for whoever falls behind and throws rock
   back. It carries its tail low and out to one side (`trail`), because a raised one stood right in front of the crystals on its back. Its
   crystals come up one at a time (`ripens`), the last just before the way goes underground: when all five could be shot from the start, the back was bare long before the
@@ -92,8 +109,8 @@
 - A real sting either thrusts or goes round in a ring and comes back. The great stab is the first kind and leaves it open. The quick ones
   before it (`jab`, and `feint` for the claws) are the second: weaker, and they open nothing. They hit whoever hovers and miss whoever flies.
   In the thrust the tail is drawn tight (`taut`): the sway of the body reaches its tip as well, and carried it up to 10 m off its mark.
-- **The storm behind the chase** (`src/squall.ts`) starts far back and is close by the time the den is near, its two ends reaching forward past the ship. It pushes
-  a slow ship on and never hurts: it is there so that there is one way to go. In the den it goes round the foot of the walls.
+- **At the gate the storm waits** while the others come in and hit the rock, and then stands before it until the crystals are broken. With the chase it comes on again, its two ends reaching
+  forward past the ship, and is close by the time the den is near. Only there does it push a slow ship on. Whoever flies into it past the gate is put back ahead of it, as after any other loss there. In the den it goes round the foot of the walls.
 - **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. As the fight begins the storm fills the way in with sand, from the floor to the roof and past both sides (`drift`), and it stays full: any gap would show a tunnel that nobody can fly into. It is a slope like the rest of the floor, so ships slide up it, and what blows runs down over it. When the fight is won the storm goes, and the way on is another one ([The free desert](free-desert.md)). Its floor, side and roof are plain functions, and `round` holds a ship in it.
 - **It is set free, not killed.** The void has grown over the scorpion as black glass, and that is what breaks (`Coat`, `coat` in `src/scorpion.ts`). A claw that
   loses its crystal burns back to honey-coloured stone and turquoise light, and has no more part in the fight: it hangs and is dragged along
@@ -102,13 +119,19 @@
 - **The scorpion is only open when one of its own attacks has gone wrong**: a claw that missed, a sting stuck in the ground, its head against the
   side of the den. So circling it does nothing, and dodging is what wins. It is won back in order, claws, stinger, heart, and what it does changes
   with each. All that can be hurt lights up pink, and only while it can.
+- **A boost or a Space move throws the tail off** (`miss` in `src/scorpion.ts`, `defend` in `src/sting.ts`, `dodgeT` and `astern` in `src/entities.ts`). Once
+  the tail is up, whoever starts either is lost to it, and it comes down 19 m behind the ship. Speed alone was never enough: a boost adds
+  4 to 6 m in the time the blow takes, and the sting is wider than that. Whoever flies straight on, boosting since before or not, is still hit. It stops
+  aiming half a second before it lands, and the way down takes a third of a second, so that it can be seen coming.
+- It lies open for 6 seconds, not 4.4, each time it has run into the side with only its heart left (`stun`): the charge is all that opens that one.
 - Each attack asks for something else: claws reach whoever is near, the stab goes for where a ship is headed, the spray shuts part of the
   hall for some seconds, the charge has to be left to the last moment, and the stomp's wave runs along the ground. Rock from the roof is announced by
   dust that pours down where it will land.
-- On one side of the den stands a sun ring that mends the hull as well (`spring`), on the other a bomb charge. Both come back, so there is
-  always a reason to cross the hall.
+- On one side of the den stands a sun ring that mends the hull as well (`springs`), on the other a bomb charge. A second such ring hangs high up
+  under the roof, further in: over the reach of the claws, so that a hurt ship that is up there need not come down among them to mend. All come back,
+  each in its own time, so there is always a reason to cross the hall.
 - Knocked out here, a ship is back in the den after a moment and everything already done to the
-  scorpion stays done; among the crystals and in the chase it is back where it was; Restart goes to the start of the chase, not to the race. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
+  scorpion stays done; among the crystals and in the chase it is back where it was; Restart goes to the start of the chase, not to the race, and gives up none of the place that is kept. Test pilots need 1 to 2 minutes for the fight, and clumsy ones 2 to 3.
 - **A column beside a wall stands in the wall.** With a gap behind it a ship was caught in the corner. `hold` in `src/gorge.ts` also lets a ship past such a column on its open side only.
 - **Speed comes from sun rings** (`src/hoops.ts`), not from arrows drawn in light: things in a world should look as if they had been built there. What
   counts as through (`REACH`) is wider than the stone, and the middle is clear, so that what is behind can be seen through it. They stand about
@@ -167,6 +190,10 @@
   in `Strata.add`). Without it the whole nine kilometres are drawn.
 - **Only first place goes on** (`arrive`, `fail`). Second, or too late, or an empty hull, and it is the start line again. So the hull, the points, the time and your
   place are on the screen from the start. Sun rings mend a little of the hull, the gate gives all of it back, and each crystal a quarter.
+- **The winner stands at the gate and sees the others come in** (`arrive`, `await` in `src/sand.ts`, `finish`, `rush` in `src/raiders.ts`). They go by at full speed, miss the turn and end
+  in the side of the mesa. The one who overslept brakes, and waits there until the scorpion is free. The view turns to the wall and back by itself, as it does on the line, because upright a phone
+  wouldn't show it. It takes 5 to 7 seconds however far behind they were: whoever is a long way off is brought up while the view looks ahead. With nobody left to come in there is no stop, and
+  nothing is asked for on the screen until the ship is let go. A lost race ends as before, without any of this.
 - **The raiders fly their own race** (`PLAN` in `src/raiders.ts`). They used to press on when you were ahead and wait when you were behind, and everybody could tell:
   then nothing you do matters. Each has a plan by where it is on the course and a character that goes with it, so they are met in different places. Shot down, one is
   out of it for some seconds, gets going slowly, and makes up for that over a minute and more (`press`).

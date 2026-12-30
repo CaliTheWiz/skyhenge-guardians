@@ -13,12 +13,14 @@ const root = path.resolve(import.meta.dirname, '..'),
 process.chdir(root);
 await build({ mode: 'preview', logLevel: 'error', build: { outDir: dir, rolldownOptions: { output: { codeSplitting: false } } } }); // the desert goes in the same file
 
-const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.endsWith(end))), 'utf8'),
+const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path.join(dir, 'assets')).find(f => f.startsWith('index') && f.endsWith(end))), 'utf8'),
   PLACES = [
     ['home', 'Home'],
     ['open', 'Home with every portal open'],
     ...['Sandhenge', 'Starhenge', 'Icehenge', 'Wildhenge', 'Stormhenge', 'The last world'].map((w, i) => [`burst${i + 1}`, `${w}'s island: sealed, then open`]),
+    ['fleet', "The ships' island"],
     ['forge', "The upgrades' obelisk"],
+    ['fliers', 'The stone fliers'],
     ['new', 'A new game'],
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
@@ -69,7 +71,7 @@ const before = (fresh, runes) => {
   } catch {}
   if (!store['skyhenge-levels'])
     Object.assign(store, {
-      'skyhenge-levels': JSON.stringify({ all: true, crack: !fresh, first: 'interceptor', beaten: fresh ? [] : ['skyhenge', 'sandhenge', 'foxwood'], times: {} }),
+      'skyhenge-levels': JSON.stringify({ all: true, crack: !fresh, first: 'interceptor', beaten: fresh ? [] : ['skyhenge', 'sandhenge', 'foxwood'] }),
       'skyhenge-story': '1',
       'skyhenge-slot': '1',
       ...(fresh ? {} : { 'skyhenge-tunnel': '1' }),
@@ -88,6 +90,18 @@ const after = () => {
       s.blur();
       if (!g || !at) return;
       if (at === 'home') g.goHome();
+      else if (at === 'fleet') {
+        // in front of it, over the way you would come
+        g.goHome();
+        const [a, b] = [g.home.stands[2], g.home.stands[3]],
+          k = g.skiff,
+          yaw = (a.yaw + b.yaw) / 2;
+        k.reset((a.at.x + b.at.x) / 2 + Math.sin(yaw) * 92, (a.at.z + b.at.z) / 2 + Math.cos(yaw) * 92, yaw);
+        k.pos.y = k.mark.y = a.at.y + 12;
+        k.yaw = g.inp.yaw = g.rig.yaw = yaw;
+        g.inp.pitch = g.rig.pitch = -0.1;
+        g.rig.snap = true;
+      }
       else if (at === 'forge') {
         // a way in front of it, with enough to buy something and see it light up
         g.goHome();
@@ -124,7 +138,7 @@ const after = () => {
           }
         else {
           // sealed long enough to look round, as after a win but slower
-          const d = h.doors[+at.slice(5)],
+          const d = h.doors[+at.slice(5) - 1],
             k = g.skiff,
             far = 45 + 75 * d.size,
             yaw = Math.atan2(d.nx, d.nz);
@@ -138,11 +152,22 @@ const after = () => {
           h.seals.release(d.seal, 20);
         }
       }
+      else if (at === 'fliers') {
+        // a way in front of them, with the gongs behind
+        g.goHome();
+        const f = g.home.flock.at,
+          k = g.skiff;
+        k.reset(f.x + 14, f.z + 66, 0.22);
+        k.pos.y = k.mark.y = f.y + 19;
+        k.yaw = g.inp.yaw = g.rig.yaw = 0.22;
+        g.inp.pitch = g.rig.pitch = 0;
+        g.rig.snap = true;
+      }
       else if (at === 'new') {
         // on the third save, which is emptied for it
         g.toTitle();
         for (const k of Object.keys(localStorage)) if (k.startsWith('skyhenge-3-')) localStorage.removeItem(k);
-        localStorage.setItem('skyhenge-3-levels', JSON.stringify({ first: 'interceptor', beaten: [], times: {} }));
+        localStorage.setItem('skyhenge-3-levels', JSON.stringify({ first: 'interceptor', beaten: [] }));
         g.takeSave(3);
         g.start();
       }
@@ -168,7 +193,7 @@ const after = () => {
         b.heart.mark.hp *= 0.3;
       } else {
         const fall = at === 'fall';
-        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: fall ? 'warden' : at };
+        g.checkpoint = at === 'canyon' ? null : { ship: g.ship, broken: [], score: 0, flow: 1, at: fall ? 'warden' : at };
         g.start(at !== 'canyon');
         const w = g.warden,
           wait = fall && setInterval(() => {

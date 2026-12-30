@@ -133,6 +133,13 @@
   It keeps to the far side of the volcano from you and beside the column of heat, so you see it when you look in, and has cold light behind it, without which its armour is lost in the dark.
 - **What it throws from there is rare and slow** (`src/hurl.ts`): the islands have enemies of their own. It holds each one up, and the place is marked from when it lets go, for a second and
   three quarters. Whoever keeps moving is not hit, and an island overhead stops it. It leaves you alone below the clouds. It throws a little more often as the crystals go.
+- **A cord of light ties each crystal on the islands to its heart** (`src/tethers.ts`), so that what the crystals are for can be seen: they feed it, and it stays up there while they do.
+  Light runs up the cord in gulps, and the heart lights up as they arrive. When a crystal breaks, its cord lets go at that end and lashes back up, and the Titan throws its head back.
+  - **It is also how a crystal is found from far off**, which an upright beam did before and still does in the canyon, where there is no Titan. So a cord is never drawn thinner than
+    can be seen on a phone from across the map, and it is pink at the crystal and violet further up: pink is where to shoot.
+  - It leaves the crystal straight up and bends over to the Titan. Pulled straight, it went through the islands beside the low crystals. It touches nothing and hurts nobody.
+  - All of them turn in to the heart from in front and meet there in one knot of light. Fastened each at a place of its own on the chest, they looked stuck on at random. The knot is cold
+    and not pink, since the heart can't be shot up there.
 - The Void Titan's four phases move around the whole map on purpose. The goal line under its health bar says where it went and what to break, and nothing more.
 
 ## The void

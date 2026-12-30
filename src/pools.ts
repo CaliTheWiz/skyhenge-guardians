@@ -5,6 +5,8 @@
    Spots are given as x, metres to the right of the course, and u, metres on along it, both from the flat rock in the middle. */
 import * as THREE from 'three';
 import { clamp, fbm, lerp, noise2, smooth } from './config';
+import { HOLLOWS, LAIN, WELL, brim } from './hollows';
+import type { Hollow } from './hollows';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export type Blob = readonly [x: number, u: number, r: number];
@@ -72,8 +74,6 @@ export const FALLS: readonly Fall[] = [
   { x: -160, u: 17, to: LEFT + 0.5, w: 6, y0: 19, y1: 14 },
   { x: -177, u: 8, to: LEFT, w: 10, y0: 25, y1: 19 },
 ];
-/** Small mounds of white stone in the lake that water stands up out of, one for each of the old wells (wells.ts). */
-export const CONES: readonly (readonly [x: number, u: number])[] = [[-58, -30], [22, -66], [-36, 58], [60, 20], [62, -34]];
 /** The rock bridge at the back, which one flies under: its two feet, how high it is underneath and how thick. */
 export const BRIDGE = { x0: -40, x1: 36, u: 100, under: 45, thick: 13 } as const;
 /** The way over to the flat rock from the front. */
@@ -104,7 +104,6 @@ const edge = (p: Pool, x: number, u: number) => {
   let d = round(p.blobs, p.soft, x, u) + wob * (p.y ? 0.7 : 2.2);
   if (p === WATER[0]) {
     d = Math.max(d, 1.5 - isle(x, u), 6.2 - causeway(x, u));
-    for (const [a, b] of CONES) d = Math.max(d, 5 - Math.hypot(x - a, u - b));
   }
   return d;
 };
@@ -146,10 +145,6 @@ const rock = (x: number, u: number) => {
   for (const [a, r] of [[BRIDGE.x0 - 9, 15], [BRIDGE.x1 + 9, 15]] as const) {
     const q = Math.hypot(x - a, (u - BRIDGE.u) * 0.8) - r - 6 * (fbm(x * 0.09 + a, u * 0.09) - 0.5);
     if (q < 9) h = Math.max(h, -4 + 15 * cliff(clamp((9 - q) / 5, 0, 1)) + 46 * cliff(clamp((2 - q) / 9, 0, 1)));
-  }
-  for (const [a, b] of CONES) {
-    const q = Math.hypot(x - a, u - b);
-    if (q < 9) h = Math.max(h, 2.6 - 0.62 * Math.max(0, q - 2.6) - 1.6 * smooth(2.6, 1.2, q));
   }
   return h;
 };
@@ -230,7 +225,6 @@ export function* lay(at: THREE.Vector3): Generator<void, void, void> {
           q = seg(x, u, [cx - (Math.sin(f.to) * f.w) / 2, cu + (Math.cos(f.to) * f.w) / 2], [cx + (Math.sin(f.to) * f.w) / 2, cu - (Math.cos(f.to) * f.w) / 2]);
         foam = Math.max(foam, Math.exp(-q / (2.2 + 0.16 * (f.y0 - f.y1))));
       }
-      for (const [a, b] of CONES) white = Math.max(white, smooth(10, 7, Math.hypot(x - a, u - b)));
       wet[o] = d;
       half.set([to(clamp(d, -40, 99)), to(foam), to(white), to(clamp(high[o], -9, 90))], o * 4);
     }
@@ -240,6 +234,41 @@ export function* lay(at: THREE.Vector3): Generator<void, void, void> {
   t.needsUpdate = true;
   MAP.value = t;
   FRAME.value.set(HOME.x + X0 - STEP / 2, HOME.z - U0 + STEP / 2, 1 / (NX * STEP), 1 / (NU * STEP));
+}
+/* The pools of the five wells (hollows.ts). Each has a square of its own in one long picture, and fills by itself. */
+const TILE = 96,
+  FINE = 2, // metres
+  SPAN = TILE * FINE,
+  /** How far they fill from the well: metres that the edge of the water has to go. */
+  WELLING = 42;
+/** For each well where it is, how full its pool is, and how brightly the ground is lit where the green has just got to. */
+export const TARNS = { value: HOLLOWS.map(() => new THREE.Vector4(1e6, 1e6, 0, 0)) },
+  /** How far out from each it has gone green. */
+  LUSH = { value: HOLLOWS.map(() => 0) };
+const TARN = { value: null as THREE.DataTexture | null };
+const tarn = (x: number, z: number) => LAIN.findIndex(q => Math.abs(q.x - x) < SPAN * 0.49 && Math.abs(q.z - z) < SPAN * 0.49);
+/** The same for those, once they are where they belong. */
+export function* layTarns(): Generator<void, void, void> {
+  LAIN.forEach((q, i) => ((TARNS.value[i].x = q.x), (TARNS.value[i].y = q.z)));
+  if (TARN.value) return;
+  const n = HOLLOWS.length,
+    half = new Uint16Array(TILE * n * TILE * 4),
+    to = THREE.DataUtils.toHalfFloat;
+  for (let i = 0; i < n; i++) {
+    const h: Hollow = HOLLOWS[i];
+    for (let k = 0; k < TILE; k++)
+      for (let j = 0; j < TILE; j++) {
+        const u = (j + 0.5 - TILE / 2) * FINE,
+          v = (k + 0.5 - TILE / 2) * FINE,
+          e = brim(i, LAIN[i].x + u, LAIN[i].z + v);
+        half.set([to(clamp(e, -60, 98)), to(Math.exp(-Math.max(0, Math.hypot(u, v) - WELL.foot) / 3.6) * 0.8), to(h.white ? smooth(10, 1, e) : 0), to(0)], (k * TILE * n + i * TILE + j) * 4);
+      }
+    yield;
+  }
+  const t = new THREE.DataTexture(half, TILE * n, TILE, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  TARN.value = t;
 }
 const read = (a: Float32Array, x: number, z: number, none: number) => {
   const i = (x - HOME.x - X0) / STEP,
@@ -252,12 +281,17 @@ const read = (a: Float32Array, x: number, z: number, none: number) => {
 };
 /** How high the rock stands there, in the world, or far below everything where there is none. */
 export const crag = (x: number, z: number) => HOME.y + read(high, x, z, -1e3);
-/** Metres to the edge of the nearest water once it is full, and below 0 in it. */
-export const shore = (x: number, z: number) => read(wet, x, z, 99);
+/** Metres to the edge of the nearest water, and below 0 in it: at the oasis as it is once it is full, and at the wells as it is now. */
+export const shore = (x: number, z: number) => {
+  const i = tarn(x, z);
+  return i < 0 ? read(wet, x, z, 99) : brim(i, x, z) + (1 - TARNS.value[i].z) * WELLING;
+};
 /** From the oasis's own numbers to the world's. */
 export const spot = (x: number, u: number, y: number, out: THREE.Vector3) => out.set(HOME.x + x, HOME.y + y, HOME.z - u);
 /** The height of the water at a spot that has any. */
 export const level = (x: number, z: number) => {
+  const i = tarn(x, z);
+  if (i >= 0) return LAIN[i].y;
   let best = 1e9,
     y = 0;
   for (const p of WATER) {
@@ -270,10 +304,21 @@ export const level = (x: number, z: number) => {
 export const edgeOf = edge;
 
 export const GL_POOLS = `
-  uniform sampler2D uPools; uniform vec4 uPoolsAt; uniform float uFill;
+  uniform sampler2D uPools, uTarn; uniform vec4 uPoolsAt, uTarns[${HOLLOWS.length}]; uniform float uFill, uLush[${HOLLOWS.length}];
+  /** What poolAt leaves about the water it has found: how full it is, metres its edge has still to go, and how far from where it has gone green, with how bright an edge.
+      It is one of the wells' if gWell is 1. Nothing green is said of the oasis itself, which has numbers of its own. */
+  float gFill, gLeft, gWell; vec4 gGreen;
   /** Metres to the edge of the nearest water, how near it is to where some comes down, how white the stone is, and how high it stands. */
   vec4 poolAt(vec2 p){
+    gFill = uFill; gLeft = 0.; gWell = 0.; gGreen = vec4(0.);
     vec2 q = vec2(p.x - uPoolsAt.x, uPoolsAt.y - p.y) * uPoolsAt.zw;
-    return max(abs(q.x - .5), abs(q.y - .5)) > .495 ? vec4(99., 0., 0., -9.) : textureLod(uPools, q, 0.);
+    if (max(abs(q.x - .5), abs(q.y - .5)) <= .495) return textureLod(uPools, q, 0.);
+    for (int i = 0; i < ${HOLLOWS.length}; i++) {
+      vec4 t = uTarns[i]; vec2 d = (p - t.xy) / ${SPAN.toFixed(1)};
+      if (max(abs(d.x), abs(d.y)) > .49) continue;
+      gFill = t.z; gLeft = (1. - t.z) * ${WELLING.toFixed(1)}; gWell = 1.; gGreen = vec4(t.xy, uLush[i], t.w);
+      return textureLod(uTarn, vec2((float(i) + d.x + .5) / ${HOLLOWS.length.toFixed(1)}, d.y + .5), 0.);
+    }
+    return vec4(99., 0., 0., -9.);
   }`;
-export const POOLS = { uPools: MAP, uPoolsAt: FRAME, uFill: FILL };
+export const POOLS = { uPools: MAP, uPoolsAt: FRAME, uFill: FILL, uTarn: TARN, uTarns: TARNS, uLush: LUSH };

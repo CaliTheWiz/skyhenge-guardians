@@ -4,16 +4,19 @@
    then only have to read it (src/portals.ts).
    To change what a world looks like, change its own piece of code in VIEWS and nothing else. */
 import * as THREE from 'three';
+import { HENGES } from './carvings';
+import { glRunes, runePage } from './runes';
 import { GL_NOISE } from './textures';
 
-/** In the order their worlds are won, and then the fox's wood, which has no ring. */
-export const VISTAS = ['sky', 'sand', 'star', 'ice', 'wild', 'storm', 'end', 'wood'] as const;
+/** In the order their worlds are won, and then the fox's wood, which has no ring. Skyhenge isn't among them: home is Skyhenge. */
+export const VISTAS = ['sand', 'star', 'ice', 'wild', 'storm', 'end', 'wood'] as const;
 export type Vista = (typeof VISTAS)[number];
 
 /** Light is kept as a square root of a quarter, so that eight bits hold both a dark sky and a sun, and how near things are goes in
     alpha: 1 at the ring, 0 at the horizon. */
 export const GL_UNPACK = /* glsl */ `vec3 lit(vec3 c){ return c * c * 4.; }`;
 
+const UPRIGHTS = HENGES.split(' ');
 const TOOLS = /* glsl */ `
   ${GL_NOISE}
   uniform float uSize;
@@ -36,17 +39,8 @@ const TOOLS = /* glsl */ `
     return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r;
   }
   float melt(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
-  // the marks cut in standing stones: a column of strokes, different on every stone
-  float marks(vec2 q, float seed){
-    vec2 g = vec2(q.x, q.y * 1.15);
-    float row = floor(g.y), up = fract(g.y) - .5;
-    if (abs(g.x) > .34) return 0.;
-    float k = h31(vec3(row, seed, 5.)), l = h31(vec3(row, seed, 9.));
-    float s = smoothstep(.06, .025, abs(g.x - (k > .5 ? .18 : -.18)));
-    s = max(s, smoothstep(.06, .025, abs(up - (l - .5) * .5 - g.x * (k > .3 ? .9 : -.8))) );
-    if (l > .55) s = max(s, smoothstep(.06, .025, abs(up + .22)));
-    return s * smoothstep(.42, .36, abs(up));
-  }
+  ${glRunes({ said: UPRIGHTS.map(w => w.padEnd(6)).join('') })}
+  int tall(int i){ const int all[${UPRIGHTS.length}] = int[${UPRIGHTS.length}](${UPRIGHTS.map(w => w.length).join(',')}); return all[i]; }
   // a ring of standing stones with lintels: middle at the origin, radius R, n doorways, h high. Some lintels have fallen
   float henge(vec3 p, float R, float n, float h, float lost){
     float s = 6.28318 / n, r = length(p.xz);
@@ -62,11 +56,19 @@ const TOOLS = /* glsl */ `
     d -= (n3(p * 1.7 / (h * .12)) - .5) * h * .018;
     return d * .8;
   }
+  // the word down each of its uprights, read from inside the ring or out
   float hengeRunes(vec3 p, float R, float n, float h){
-    float s = 6.28318 / n, a = atan(p.z, p.x), id = floor(a / s + .5), r = length(p.xz);
+    float s = 6.28318 / n, a = atan(p.z, p.x), r = length(p.xz), id = floor(a / s + .5);
     a -= id * s;
-    float z = r * sin(a), gap = R * s * .28;
-    return p.y < h * .94 && p.y > h * .1 ? marks(vec2(abs(z) - gap, p.y) * 4.6 / h * vec2(1., 1.) , id * 2. + step(0., z)) : 0.;
+    float z = r * sin(a), side = z < 0. ? -1. : 1., out_ = r * cos(a) > R ? -1. : 1.;
+    int w = int(mod(out_ * (id * 2. + step(0., z)), min(n * 2., ${UPRIGHTS.length}.)));
+    int tall_ = tall(w);
+    float k = min(h * .078, h * .78 / (3.05 * float(tall_)));
+    vec2 q = vec2(out_ * (z - side * R * s * .28), h * .5 - p.y) / k;
+    float row = q.y / 3.05 + float(tall_) * .5;
+    if (row < 0. || row >= float(tall_)) return 0.;
+    float px = 60. / (uSize * k);
+    return rune(said(w * 6 + int(row)), vec2(q.x, (.5 - fract(row)) * 3.05), vec2(px, 0.), vec2(0., px));
   }
 `;
 /** What every view with solid ground in it goes on to do once it has said how far off things are (map). */
@@ -120,92 +122,6 @@ const LAST = (eye: string, at: string, zoom: number, size: number) => /* glsl */
 `;
 
 const VIEWS: Record<Vista, string> = {
-  /* The canyon the first run starts in: mesas and carved obelisks over a sea of lava, violet cloud above. */
-  sky: /* glsl */ `
-    float cliffs(vec3 p){
-      float d = 1e3;
-      for (int i = 0; i < 9; i++) {
-        float f = float(i), side = mod(f, 2.) * 2. - 1.;
-        vec3 q = p - vec3(side * (13. + 9. * h31(vec3(f, 1., 1.)) + f * 1.5), 0., -6. - f * 13.);
-        float r = 5.5 + 5. * h31(vec3(f, 2., 1.)), high = 9. + 12. * h31(vec3(f, 3., 1.)), a = atan(q.z, q.x);
-        // broken into courses of blocks, each standing out by its own amount, with the joints between them worn back
-        float row = q.y * .19 + 1.1 * vn(vec2(a * 2.6, f)), up = fract(row), turnBy = a * 2.4 + h31(vec3(floor(row), f, 7.)) * .5 + .25 * vn(vec2(q.y * .5, a * 3.)), over = fract(turnBy);
-        float ribs = (h31(vec3(floor(turnBy), floor(row), f)) - .3) * 1.7 + .55 * smoothstep(.1, .0, min(over, 1. - over)) + .2 * smoothstep(.1, .0, min(up, 1. - up)) + (n3(p * 1.3) - .5) * .7;
-        float waist = r * (.72 + .3 * smoothstep(high * .35, high, q.y) + .5 * smoothstep(5., -1., q.y));
-        d = min(d, max(length(q.xz) - waist + ribs, q.y - high - .5 * n3(p * .4)) * .62);
-      }
-      return d;
-    }
-    float obelisk(vec3 p, float h){ return max(block(p - vec3(0., h * .5, 0.), vec3(h * .085 * (1.25 - .5 * p.y / h), h * .5, h * .085 * (1.25 - .5 * p.y / h)), .04), dot(vec2(max(abs(p.x), abs(p.z)), p.y - h), vec2(.86, .5))) * .8; }
-    float gate(vec3 p){ return henge(p - vec3(0., 6.3, -50.), 13., 9., 11., .2); }
-    float isle(vec3 p){
-      vec3 q = p - vec3(0., 6.3, -50.);
-      float r = length(q.xz), a = atan(q.z, q.x);
-      return max(r - 19. + 1.3 * abs(fract(a * 3.2) - .5) - smoothstep(0., -7., q.y) * 5. + 2.5 * n3(p * .3), q.y - .2 * n3(p)) * .6;
-    }
-    float map(vec3 p){
-      float d = min(cliffs(p), min(isle(p), gate(p)));
-      d = min(d, obelisk(p - vec3(-9.5, .5, -22.), 17.));
-      return min(d, obelisk(p - vec3(12., .5, -34.), 19.));
-    }
-    ${SOLID}
-    vec3 lava(vec2 p, float t){
-      // plates of crust, and what glows between them: how far each point is from the nearest crack
-      vec2 w = p * .21 + .9 * vec2(vn(p * .16), vn(p * .16 + 9.)) + .14 * vec2(vn(p * 1.1), vn(p * 1.1 + 5.)), g = floor(w), at = vec2(0.);
-      float a = 9., b = 9.;
-      for (int i = 0; i < 9; i++) {
-        vec2 k = g + vec2(i % 3 - 1, i / 3 - 1), d = w - k - .15 - .7 * vec2(h21(k), h21(k + 31.));
-        float q = dot(d, d);
-        if (q < a) { b = a; a = q; at = d; } else b = min(b, q);
-      }
-      float edge = sqrt(b) - sqrt(a), open = smoothstep(.42, .68, fbm(p * .05 + 2.)), gap = mix(.05, .42, open);
-      float heat = smoothstep(gap * 1.6, gap * .2, edge + (vn(p * 1.7) - .5) * .12), rope = .5 + .5 * sin((at.x + at.y * at.y * 1.4 + .3 * vn(p * .9)) * 17.);
-      vec3 hot = mix(vec3(1.5, .18, .02), vec3(3.4, 1.3, .16), smoothstep(.3, 1., heat));
-      return mix(vec3(.075, .026, .03) * (.55 + .7 * rope) + vec3(.9, .13, .02) * smoothstep(.45, .0, edge) * (.3 + .7 * rope), hot, smoothstep(.05, .4, heat));
-    }
-    vec3 air(vec3 rd){
-      vec3 c = mix(vec3(1.5, .4, .09), vec3(.3, .085, .2), smoothstep(-.04, .26, rd.y));
-      c = mix(c, vec3(.07, .035, .17), smoothstep(.22, .75, rd.y));
-      vec2 q = rd.xz / max(rd.y + .1, .05);
-      float cloud = smoothstep(.45, .75, fbm(q * .9 + 3.));
-      c = mix(c, mix(vec3(.62, .2, .24), vec3(.26, .14, .36), smoothstep(.1, .6, rd.y)), cloud * smoothstep(.08, .3, rd.y) * .85);
-      return c + vec3(2.4, 1.1, .28) * exp(-7. * length((rd.xy - vec2(0., .07)) * vec2(.8, 1.2)));
-    }
-    vec4 view(vec3 ro, vec3 rd){
-      float t = march(ro, rd, 190.), sea = rd.y < 0. ? -ro.y / rd.y : 1e4;
-      vec3 c = air(rd), l = normalize(vec3(.35, .5, -.6));
-      float far = 400.;
-      if (t > 0. && t < sea) {
-        vec3 p = ro + rd * t, n = facing(p, .02 + t * .0008);
-        float o = open(p, n), low = exp(-max(p.y, 0.) * .16);
-        n = normalize(n + (vec3(n3(p * 2.), n3(p * 2. + 5.), n3(p * 2. + 9.)) - .5) * .5);
-        vec3 stone = mix(vec3(.15, .065, .08), vec3(.42, .22, .19), f3(p * vec3(.7, 1.1, .7))) * (.72 + .5 * n3(p * 3.1));
-        c = stone * (vec3(1.1, .62, .7) * (.35 + .65 * max(n.y, 0.)) * o + vec3(1.6, .7, .5) * max(dot(n, l), 0.) * shade(p + n * .1, l, 9.));
-        c += stone * vec3(6.5, 1.15, .12) * low * (.35 + .65 * max(-n.y + .35, 0.)) * (.4 + .6 * o); // the glow off the lava
-        float m = 0.;
-        vec3 q = p - vec3(-9.5, .5, -22.);
-        if (length(q.xz) < 3.) m = marks((abs(n.z) > abs(n.x) ? q.xy : q.zy) * .8, 1.);
-        q = p - vec3(12., .5, -34.);
-        if (length(q.xz) < 3.) m = marks((abs(n.z) > abs(n.x) ? q.xy : q.zy) * .75, 2.);
-        if (gate(p) < .1) m = hengeRunes(p - vec3(0., 6.3, -50.), 13., 9., 11.);
-        c += vec3(.35, 2.6, 2.2) * m;
-        far = t;
-      } else if (sea < 400.) {
-        c = lava((ro + rd * sea).xz, sea);
-        far = sea;
-      }
-      float haze = 1. - exp(-far * .0085);
-      c = mix(c, air(vec3(rd.x, max(rd.y, .0), rd.z)), haze * haze);
-      // embers
-      for (int i = 0; i < 3; i++) {
-        vec2 e = rd.xy / -rd.z * (9. + 7. * float(i)) + float(i) * 7.;
-        vec2 g = floor(e);
-        c += vec3(4., 1.6, .4) * smoothstep(.09, .02, length(fract(e) - .2 - .6 * vec2(h21(g), h21(g + 3.)))) * step(.88, h21(g + 9.)) * smoothstep(.35, -.1, rd.y);
-      }
-      return vec4(c, far);
-    }
-    ${LAST('0., 8., 10.', '0., 10.5, -40.', 1.32, 26)}
-  `,
   /* Dunes under a low sun, with the stones half buried. */
   sand: /* glsl */ `
     float dune(vec2 p){
@@ -911,7 +827,7 @@ export class VistaBook {
       brush.material = new THREE.ShaderMaterial({
         depthTest: false,
         depthWrite: false,
-        uniforms: { uSize: { value: size } },
+        uniforms: { uSize: { value: size }, uRunes: { value: runePage() } },
         vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: vistaShader(v),
       });

@@ -9,7 +9,7 @@ export default async ({ browser, url }) => {
   await shot(page, 'desktop-title');
   check((await state()) === 'TITLE' && (await page.isVisible('#tap')) && !(await page.isVisible('#menu')), 'opens on a screen that only asks to start');
   await page.mouse.click(300, 300);
-  check((await page.isVisible('#menu')) && (await page.isVisible('#board')), 'a click anywhere opens the main menu');
+  check(await page.isVisible('#menu'), 'a click anywhere opens the main menu');
   await run(page, 30);
   await shot(page, 'desktop-menu');
   await hangar(page);
@@ -96,24 +96,15 @@ export default async ({ browser, url }) => {
   check(!errors.length, 'no errors ' + errors.join(' | '));
   await context.close();
 
-  // a best time saved by an older version, together with a recording of the flight, has to survive
+  // a win from before there were saves, kept as a recording of the flight, still counts
   const old = await openGame(browser, url, { w: 480, h: 270, before: () => {
-      if (localStorage.getItem('skyhenge-best')) return;
+      if (localStorage.getItem('skyhenge-levels')) return;
       localStorage.setItem('skyhenge-ghost-4', JSON.stringify({ v: 1, time: 171.25, splits: [20.5, 41], ship: 'phantom', flow: 4, score: 9000, path: 'AAAA' }));
-      localStorage.setItem('skyhenge-ghost-on', '0');
     } }),
-    saves = () => old.page.evaluate(() => ({ time: game.best.time, keys: Object.keys(localStorage).filter(k => /ghost-(4|on)$/.test(k)).length }));
-  let kept = await saves();
-  check(kept.time === 171.25 && !kept.keys, 'a best time from an older save carries over, and the recording goes');
+    home = () => old.page.evaluate(() => game.progress.home);
+  check(await home(), 'a save from an older version that had won still has its home');
   await reopen(old.page);
-  kept = await saves();
-  check(kept.time === 171.25 && !kept.keys, 'and is still there the next time');
-  const beat = await old.page.evaluate(() => {
-    game.start();
-    const gap = game.best.split(21.5);
-    return [gap, game.best.finish(180), game.best.time, game.best.finish(160), game.best.time];
-  });
-  check(JSON.stringify(beat) === '[1,171.25,171.25,171.25,160]', 'only a faster run replaces it ' + JSON.stringify(beat));
+  check(await home(), 'and the next time too');
   check(!old.errors.length, 'no errors ' + old.errors.join(' | '));
   await old.context.close();
 
@@ -121,14 +112,14 @@ export default async ({ browser, url }) => {
   const live = await openGame(browser, url, { w: 480, h: 270, debug: false });
   check(!(await live.page.evaluate(() => 'game' in window)), 'players do not get the test handle');
   // By key, because on a slow machine a click can take so long that it counts as holding the ship. Then not a new game, which starts in the
-  // tunnel with no clock. A forced click doesn't wait for the menu to turn its page, so this does
+  // tunnel with no gauges. A forced click doesn't wait for the menu to turn its page, so this does
   await live.page.keyboard.press('Enter');
   for (const q of ['#loadGame', '.slot', '#launch']) {
     await live.page.waitForSelector(q);
     await live.page.click(q, { force: true });
   }
-  await live.page.waitForFunction(() => document.getElementById('clock').textContent !== '3:00.0');
-  check(!live.errors.length, 'the clock runs by itself ' + live.errors.join(' | '));
+  await live.page.waitForFunction(() => /crystals/.test(document.getElementById('goal').textContent));
+  check(!live.errors.length, 'the game runs by itself ' + live.errors.join(' | '));
   await live.context.close();
 
   // a browser without 3D must say so instead of loading forever

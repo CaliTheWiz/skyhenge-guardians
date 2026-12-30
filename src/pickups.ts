@@ -13,6 +13,8 @@ import type { Turn } from './dawn';
 import { carveGeometry } from './bake';
 import { patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
+import { carved as rune } from './runes';
+import { CHARGE } from './carvings';
 import { GeoBatch, M, PropBatch, box, cyl } from './world';
 import { BOW } from './smooth';
 import type { VFXPool, WorldBuilder } from './world';
@@ -234,8 +236,7 @@ export class Pickups {
     // --- a charge: crystal, the two ends that hold it, claws, rune stones and their runes ---
     const cap = batch(),
       claw = batch(),
-      tablet = batch(),
-      rune = new GeoBatch(rng);
+      tablet = batch();
     cap.add(cyl(0.5, 0.36, 0.2, 6), M(0, 1.5, 0), GOLD, { gold: 1 });
     cap.add(cyl(0.42, 0.54, 0.34, 6), M(0, 1.77, 0), STONES[2]);
     cap.add(cyl(0.3, 0.34, 0.12, 6), M(0, 2, 0), GOLD, { gold: 1 });
@@ -249,23 +250,23 @@ export class Pickups {
       const a = s * half;
       tablet.add(box(0.44, 0.8, 0.12), M(Math.cos(a) * ORBIT, 0, Math.sin(a) * ORBIT, 0, -a), GOLD, { gold: 1 });
     }
-    // the runes, cut into the outside of the stone and again on the inside, so that some always face you:
-    // [how far along, how high, length up, length along, slant]
-    for (const r of [2.62, 2.28])
-      for (const [u, y, tall, wide, slant] of [
-        [-0.55, 0, 0.46, 0.09, 0],
-        [-0.4, 0.09, 0.09, 0.3, 0.7],
-        [0, 0, 0.09, 0.46, 0.75],
-        [0, 0, 0.09, 0.46, -0.75],
-        [0.55, 0, 0.46, 0.09, 0],
-        [0.4, -0.09, 0.09, 0.3, 0.7],
-      ])
-        rune.add(box(0.05, tall, wide), M(Math.cos(u / r) * r, y, Math.sin(u / r) * r, 0, -u / r).multiply(M(0, 0, 0, slant)), 0xffffff, { jitter: 0 });
+    for (let k = 0; k < 144; k++) rng(); // what the runes took before: the crystals are dealt from the same numbers
+    // the runes, cut into the outside of the stone and again on the inside, so that some always face you. Each tablet has its own three
+    const words = CHARGE.map((word, k) => {
+      const b = new GeoBatch(seeded(516 + k));
+      b.lit = false;
+      for (const [r, out] of [[2.62, 1], [2.28, -1]])
+        [...word].forEach((c, i) => {
+          const u = ((1 - i) * 0.5 * out) / r;
+          rune(b, c, M(Math.cos(u) * r, 0, Math.sin(u) * r, 0, -u + (out * Math.PI) / 2, 0, 0.165, 0.165, 1), 0xffffff, 0.05, { jitter: 0 });
+        });
+      return b.build();
+    });
     const gems = new PropBatch(scene, spin([[0, -1.45], [0.6, -0.5], [0.68, 0.3], [0, 1.45]], 6), ether, spots, { data: { aEther: 3 } }),
       caps = new PropBatch(scene, carved(cap, 0.07, (x, y) => 1.1 - (y - 1.4) * 1.4), stone, spots * 2, lit),
       claws = new PropBatch(scene, carved(claw, 0.05, (x, y) => 0.15 - y * 0.6), stone, spots * CLAWS * 2, lit),
       tablets = new PropBatch(scene, carved(tablet, 0.07, x => (2.6 - x) * 1.8), stone, spots * TABLETS, lit),
-      runes = new PropBatch(scene, rune.build(), glow, spots * TABLETS, { tint: true }),
+      runes = words.map(g => new PropBatch(scene, g, glow, spots, { tint: true })),
       halos = new PropBatch(scene, new THREE.PlaneGeometry(2, 2), haloMaterial(), spots, { tint: true, data: { aGlow: 1 }, order: 2 });
 
     // --- a shell: one plate, bevelled, with a gold stud, stretched to fit each row ---
@@ -383,7 +384,7 @@ export class Pickups {
           }),
         ),
         tablets: Array.from({ length: TABLETS }, () => tablets.add(ring)),
-        runes: Array.from({ length: TABLETS }, () => runes.add(ring)),
+        runes: runes.map(q => q.add(ring)),
         halo: halos.add(),
       };
     });

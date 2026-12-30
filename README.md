@@ -13,25 +13,27 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 
 ## Saves
 
-The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the main menu picks
+The game saves by itself at every crystal and boss, in Skyhenge and in Sandhenge. "Save and quit" is on the pause menu, and Continue on the main menu picks
 the run up again. There are three saves, so people can share a device. New game uses an empty one, and asks before it
 replaces one. Load game can also delete one. Each can have a name: press the pencil on its ship page. They stay on that device, and clearing the browser's data
 clears them.
 
 ## Win ships, and a home
 
-A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: no clock and nothing that hurts, gongs to practise on, places for
-your ships, and a great ring to each world. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
+A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: nothing there hurts, with gongs and stone fliers to practise on, places for
+your ships, and a great ring to each world. A great dark crystal behind the crater plays Skyhenge again. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
 finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
 level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
-plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and Skyhenge's ring takes you back to
+plays the tutorial again, and so does a button in the settings. From then on the pause menu can fly you home from the middle of a level, and that crystal takes you back to
 that run. A save from before this keeps every ship and skin.
 
 One ship is not won on the way through the worlds. Something at home knows where it is.
 
+Nothing is timed but the desert race, which keeps your best time.
+
 ## Runes and upgrades
 
-Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
+Enemies, crystals, bosses and secrets give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
 the Upgrades button after a run or on the ship page. The Arrow's all come out of its Dive: hold it long enough and it breaks the sound barrier.
 There are six of them in three pairs. You buy each one, use one of each pair, and change between those you own for nothing. The other ships have three
 upgrades each, with three steps. As it is upgraded the Arrow grows into a longer, sharper ship with four crossed blades and one great ring engine, and its hawk skin into something grander still.
@@ -86,7 +88,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 
 | File | What it holds |
 | --- | --- |
-| `src/config.ts` | Tuning: ships, timers, damage, medals |
+| `src/config.ts` | Tuning: ships, damage, the bosses' names |
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
 | `src/yard.ts` | What every hull is built with |
@@ -101,7 +103,6 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/foxfire.ts` | Foxes made of light: the ones the fox throws, its jaws and its flames |
 | `src/cuts.ts` | The Shard's gun and bomb: cuts that open on the target, and one across the whole sky |
 | `src/entities.ts` | Flight, crystals, drones |
-| `src/ghost.ts` | The ghost that flies your fastest win, off until switched on |
 | `src/keeper.ts`, `src/warden.ts` | The two bosses |
 | `src/dragonday.ts` | The day of the freed Sky Dragon at home: what it does, where, and the ways between |
 | `src/dragonskin.ts`, `src/dragon.ts` | The Sky Dragon's body, and how it moves |
@@ -125,6 +126,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/grain.ts` | What rock, turf, sand and cloud look like from close by, painted while the game loads |
 | `src/lava.ts`, `src/water.ts` | The lava and the lying water that every place shares |
 | `src/stones.ts`, `src/leaves.ts` | Broken boulders and pillars, and the leaves of trees, bushes and grass |
+| `src/voxels.ts`, `src/carver.ts`, `src/chisel.ts` | How shut in and how sharp each corner of a shape is, and the worker that finds that out on the side |
 | `src/bake.ts`, `src/patina.ts` | Light worked out while the game loads, and the shared stone, gold and paint shader that uses it |
 | `src/hulls.ts` | The pattern cut into each ship, skin, enemy and boss |
 | `src/fumes.ts`, `src/embers.ts` | The picture that all fire and smoke is torn out of, and sparks, smoke, broken pieces and beams |
@@ -136,7 +138,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/main.ts`, `src/dom.ts` | The game loop and HUD, and finding things on the page |
 | `src/state.ts`, `src/types.ts` | What the game is doing, and the shapes modules share |
 | `src/menu.ts` | The start menu: every page of it |
-| `src/leaderboard.ts` | Best times, for all of Skyhenge, each half of it and Sandhenge |
+| `src/glyphs.ts` | The small drawings of ships and skins |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
@@ -150,22 +152,32 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/carry.ts` | Moves saves from the game's first name to its new one |
 | `src/progress.ts`, `src/skins.ts` | What a save has won: levels, ships and skins |
 | `src/home.ts`, `src/obelisk.ts`, `src/primer.ts` | Skyhenge as your home: the ships on their stands, the gongs and the portals, the great obelisk that is the forge, and the one that plays the tutorial |
+| `src/moorings.ts` | The island of the ships: its shape, the fan of paved ways, the step behind it and the two stone wings |
 | `src/hurl.ts` | What the Void Titan throws down while it hangs over the islands, out of reach |
+| `src/tethers.ts` | The cords that tie the crystals on the islands to it up there |
 | `src/exodus.ts` | The Void Titan's end: how it shatters and flees into the sealed portals |
 | `src/dawn.ts` | The ring of light that turns a won run into home, one thing after another |
 | `src/portals.ts`, `src/vistas.ts` | What is in the portals: the rippling sheet and its motes, and the view of each world behind it |
+| `src/flock.ts` | The stone fliers at home that wake for a practice fight |
+| `src/encore.ts` | The shard of the Titan's crystal at home that Skyhenge is begun again from |
 | `src/seals.ts` | What is on the portals: the void, its irons and its crystals on a sealed one, the light that pours out of an open one, and how one bursts into the other |
 | `src/seep.ts`, `src/overgrowth.ts`, `src/tokens.ts` | How a world has come through its ring onto the island the ring stands on: the ground there, open and sealed, what stands on it and what blows about, and the shapes of those things |
 | `src/upgrades.ts`, `src/runes.ts`, `src/forge.ts` | The ships' upgrades and what they cost, the runes that pay for them, and the forge's screen |
 | `src/ways.ts`, `src/chain.ts`, `src/shades.ts`, `src/tail.ts` | What the Arrow's upgrades and the freed bosses' abilities do in flight, the Spark's chain lightning, the Shadow's shades and turned enemies, and the Scorpion's tail that one ability grows |
 | `src/fittings.ts`, `src/arrowworks.ts`, `src/sunhawk.ts`, `src/sparkworks.ts`, `src/stormwing.ts`, `src/nightworks.ts`, `src/abysswing.ts` | How upgrades show on a ship, and what the Arrow, the Spark and the Shadow wear, each with its skin's |
+| `src/carvings.ts` | What is cut into the stones, place by place; `src/runes.ts` cuts it |
 | `src/lands.ts` | What a world past Skyhenge has to bring, and the list of them |
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
-| `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts`, `src/gust.ts` | The desert's sand and rock, what stands and grows on it, its storm and the giant gusts |
+| `src/wells.ts`, `src/hollows.ts`, `src/captive.ts` | The five wells in the free desert, the ground they lie in, and what is held in the den until they are open |
+| `src/joining.ts` | How a skin found out in a world goes into the ship |
+| `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts`, `src/gust.ts`, `src/squall.ts` | The desert's sand and rock, what stands and grows on it, its storm, the giant gusts, and the storm that follows the race |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
-| `src/oasis.ts`, `src/pools.ts`, `src/wells.ts`, `src/critters.ts` | The desert once it is free: the oasis, the lie of its rock and water, the old wells to find, and the small life there |
+| `src/oasis.ts`, `src/daybreak.ts`, `src/pools.ts`, `src/critters.ts` | The desert once it is free: the oasis, the light it comes back in, the lie of its rock and water, and the small life there |
+| `src/remnants.ts` | What still sticks out of the sand where the course ran |
+| `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
+| `src/fabric.ts` | The sandstone, timber and bone that is made of |
 | `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |
@@ -173,4 +185,4 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `tools/` | What writes the lettering, puts the next build together, and packs the game into one file to try out |
 | `docs/` | Why things are the way they are |
 
-Models, textures, lettering and sound are all generated in code. Scores, skins, best times and the ghost are saved only on the player's own device.
+Models, textures, lettering and sound are all generated in code. What you have won and found is saved only on the player's own device.

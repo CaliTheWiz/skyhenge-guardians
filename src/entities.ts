@@ -87,6 +87,8 @@ import type { GameManager } from './main';
 import type { WayId } from './upgrades';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
+/** How far behind a ship that has dodged a blow comes down: clear of the longest hull. */
+const SLIP = 19;
 /** Which way a dodge goes. */
 const _side = new THREE.Vector3();
 const _white = new THREE.Color(1, 1, 1);
@@ -206,6 +208,8 @@ export class PlayerSkiff {
   parryT = 0;
   phaseT = 0;
   boostCd = 0;
+  /** Seconds since it last began a boost or made its Space move. A blow that is on its way loses it then: see `astern`. */
+  dodgeT = 99;
   /** The Halo's flywheel, 0 to 1. */
   spool = 0;
   /** The Halo: the two halves of its velocity, forward and to the right, each on a spring, and how far it hangs below its
@@ -301,7 +305,7 @@ export class PlayerSkiff {
     this.vel = new THREE.Vector3();
     this.muzzle = [new THREE.Vector3(), new THREE.Vector3()];
     this.vent = [new THREE.Vector3(), new THREE.Vector3()];
-    this.bubble = new EnergyShield(shields, [0.22, 1.05, 0.95], 4.3, 3.0);
+    this.bubble = new EnergyShield(shields, [1.3, 0.2, 0.13], 4.3, 3.0);
     this.mesh();
     this.trails = [new Ribbon(scene, 46, 0.42, ...this.hues), new Ribbon(scene, 46, 0.42, ...this.hues)];
     this.strand = new Ribbon(scene, 60, 0.2, new THREE.Color(0xffd05a), new THREE.Color(0xb8600c));
@@ -389,7 +393,7 @@ export class PlayerSkiff {
     this.plate = new THREE.Mesh(
       cap,
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(3, 1.9, 0.5),
+        color: new THREE.Color(3, 1.05, 0.12),
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -491,7 +495,7 @@ export class PlayerSkiff {
     );
     this.pool.frustumCulled = false;
     this.scene.add(this.pool);
-    this.lamp = new THREE.PointLight(0x6ff5e0, 0, 26, 1.7);
+    this.lamp = new THREE.PointLight(0xffffff, 0, 26, 1.7);
     this.lamp.position.set(0, -0.5, 4.6);
     this.root.add(this.lamp);
     this.setChassis('interceptor');
@@ -561,6 +565,33 @@ export class PlayerSkiff {
     }
     return h;
   }
+  /** A second hull of a ship's skin, to be out in the world while one may be flown: what glows on it is lit by itself. Whoever asks keeps it. */
+  twin(kind: ChassisId) {
+    const [r, g, b] = CHASSIS_CONFIGS[kind].glow,
+      hue = new THREE.Color(r, g, b).multiplyScalar(1 / Math.max(r, g, b)),
+      gem = this.gem.clone(),
+      film = this.film.clone(),
+      glow = new THREE.MeshBasicMaterial({ color: hue.clone().multiplyScalar(2.6) });
+    gem.color.setRGB(0.04 + hue.r * 0.5, 0.04 + hue.g * 0.5, 0.04 + hue.b * 0.5);
+    gem.emissive.copy(hue).multiplyScalar(0.07);
+    film.color.copy(hue).lerp(_white, 0.22);
+    film.emissive.copy(gem.emissive).multiplyScalar(3);
+    const h = RELICS[kind]({ ...this.mats, gem, film, glow });
+    h.dress();
+    for (const p of h.pods) p.grp.visible = false;
+    return h;
+  }
+  /** Light that goes into the hull from outside: its colour, and how much of it there is, 0 to 1. It fades by itself. */
+  private readonly soaked = { hue: new THREE.Color(), k: 0 };
+  soak([r, g, b]: readonly [number, number, number], k: number) {
+    this.soaked.hue.setRGB(r, g, b);
+    this.soaked.k = Math.max(this.soaked.k, k);
+  }
+  /** A blow that does no harm: the hull rocks and swells, and settles. */
+  private rocked = 0;
+  jolt(k: number) {
+    this.rocked = k;
+  }
   hullOf(kind: ChassisId, skin: Skin) {
     return skin === 'relic' ? this.relic(kind) : this.bodies[kind];
   }
@@ -614,8 +645,10 @@ export class PlayerSkiff {
       top = Math.max(r, g, b1);
     this.gem.color.setRGB(0.04 + (r / top) * 0.5, 0.04 + (g / top) * 0.5, 0.04 + (b1 / top) * 0.5);
     this.gem.emissive.setRGB(r / top, g / top, b1 / top).multiplyScalar(0.07);
-    this.film.color.setRGB(r / top, g / top, b1 / top).lerp(_white, 0.22);
-    this.film.emissive.copy(this.gem.emissive).multiplyScalar(3);
+    const [cr, cg, cb] = this.st.cast ?? this.st.glow;
+    this.film.color.setRGB(cr, cg, cb).multiplyScalar(1 / Math.max(cr, cg, cb));
+    this.film.emissive.copy(this.film.color).multiplyScalar(0.21);
+    this.film.color.lerp(_white, 0.22);
     this.arcU.uCell.value = this.st.cell;
     this.hull = this.st.hull;
   }
@@ -666,6 +699,7 @@ export class PlayerSkiff {
     this.slingT = 0;
     this.phaseT = 0;
     this.boostCd = 0;
+    this.dodgeT = 99;
     this.spool = 0;
     this.veer = this.bank = 0;
     this.revs = 0;
@@ -746,6 +780,12 @@ export class PlayerSkiff {
   get refit() {
     return this.st.trickCool * (this.banks ? PLANE.again : 1);
   }
+  /** Where a blow comes down, `t` seconds from now, that has lost it to a dodge: well behind it, whichever way it flies. */
+  astern(t: number, out: THREE.Vector3) {
+    const pace = Math.hypot(this.vel.x, this.vel.z),
+      k = t - SLIP / Math.max(pace, 1);
+    return pace > 4 ? out.set(this.pos.x + this.vel.x * k, this.pos.y, this.pos.z + this.vel.z * k) : out.set(this.pos.x + Math.sin(this.yaw) * SLIP, this.pos.y, this.pos.z + Math.cos(this.yaw) * SLIP);
+  }
   /** How near a shot has to be for the Space move to send it back. */
   get parry() {
     return this.st.parry + (this.st.trick === 'sling' ? this.lineMore : 0);
@@ -760,6 +800,7 @@ export class PlayerSkiff {
     const st = this.st;
     if (this.tricks <= 0 || this.rollCd > 0 || this.dead) return false;
     this.tricks--;
+    this.dodgeT = 0;
     this.guard.copy(this.pos);
     this.safe = Math.max(this.safe, st.rollSafe);
     this.parryT = st.rollSafe;
@@ -942,6 +983,7 @@ export class PlayerSkiff {
     this.burst = Math.max(0, this.burst - dt);
     const was = this.boosting;
     this.boosting = inp.boost && this.boost > 0;
+    if (this.boosting && !was) this.dodgeT = 0;
     if (this.boosting) this.boost = Math.max(0, this.boost - dt * (this.drift ? st.drain * 0.35 : st.drain));
     else this.boost = Math.min(st.cell, this.boost + dt * (inp.boost ? 0 : 0.09)); // an empty cell refills once you let go
     if (this.boosting && !was && this.boostCd <= 0) {
@@ -1297,6 +1339,7 @@ export class PlayerSkiff {
     this.slingA += dt * ((TAU * 2) / CFG.slingTime);
     this.phaseT = Math.max(0, this.phaseT - dt);
     this.boostCd -= dt;
+    this.dodgeT += dt;
     this.rollT = Math.max(0, this.rollT - dt);
     this.rollCd -= dt;
     this.fireT -= dt;
@@ -1478,6 +1521,9 @@ export class PlayerSkiff {
       _set.setFromEuler(_tip);
       this.root.quaternion.setFromEuler(_tip.set(up, way, this.over)).multiply(_set);
     }
+    this.rocked = damp(this.rocked, 0, 3, dt);
+    if (this.rocked > 0.01) this.root.rotateZ(Math.sin(this.rocked * 15) * 0.42 * this.rocked);
+    this.root.scale.setScalar(1 + 0.2 * smooth(0.55, 1, this.rocked));
     this.stand?.lean(this.root.quaternion);
     this.bubble.mesh.position.copy(this.view);
     if (this.parryT <= 0 && this.bubble.up) this.bubble.drop();
@@ -1492,6 +1538,12 @@ export class PlayerSkiff {
     if (hot) this.paint.emissive.setRGB(1, 0.16 + this.scald * 0.3, 0.02);
     else this.paint.emissive.setRGB(1 - ph * 0.45, 1 - ph * 0.75, 1);
     this.paint.emissiveIntensity = Math.max(this.flash * 0.9, ph * 0.55, this.scald * 1.5);
+    const wet = this.soaked;
+    wet.k = damp(wet.k, 0, 2, dt);
+    if (wet.k > 0.01 && wet.k > this.paint.emissiveIntensity) {
+      this.paint.emissive.copy(wet.hue);
+      this.paint.emissiveIntensity = wet.k;
+    }
     const pw = clamp(this.speed / this.st.cruise, 0, 1);
     // colour story: the ship's own aether at cruise, white-gold as drift charge fills, coral-gold on burst
     const h = this.burst > 0 ? 1 : this.charge,
@@ -1503,7 +1555,8 @@ export class PlayerSkiff {
       k = (0.55 + pw * 0.35 + this.boostVis * 0.55) * live,
       rest = 0.02 + 0.08 * Math.min(1, live);
     this.glow.color.setRGB(r * k * 0.72 + rest, g * k * 0.72 + rest, b * k * 0.72 + rest);
-    patinaGlow(this.paint).copy(this.glow.color).multiplyScalar(1.8); // the glowing strips light the hull around them
+    const [cr, cg, cb] = this.st.cast ?? [r, g, b];
+    patinaGlow(this.paint).setRGB(cr * k * 0.72 + rest, cg * k * 0.72 + rest, cb * k * 0.72 + rest).multiplyScalar(1.8); // the glowing strips light the hull around them
     patinaGlow(this.brass).copy(patinaGlow(this.paint));
     for (const p of this.pods) {
       p.grp.rotation.set(-this.accel * 0.004 - this.boostVis * 0.05, this.steer * 0.42, 0);
@@ -1514,6 +1567,7 @@ export class PlayerSkiff {
     }
     const lit = this.lit[0];
     this.lamp.color.copy(lit).multiplyScalar(1 / 3);
+    if (this.st.cast) this.lamp.color.setRGB(cr, cg, cb).multiplyScalar(1 / Math.max(cr, cg, cb));
     this.lamp.intensity = (5 + pw * 3 + this.boostVis * 14) * live;
     this.lamp.position.set(0, -0.5, 4.6);
     if (this.sleep && this.sleep.bright > this.lamp.intensity) {
@@ -1554,9 +1608,7 @@ export class PlayerSkiff {
     au.uFill.value = damp(au.uFill.value, fill, 14, dt);
     this.burst > 0 || this.charge > 0.95
       ? au.uC.value.setRGB(2.6, 1.6, 0.5)
-      : fill < 0.2
-        ? au.uC.value.setRGB(2.2, 0.5, 0.5)
-        : au.uC.value.setRGB(0.45, 1.9, 1.7);
+      : au.uC.value.setRGB(gr, gg, gb).multiplyScalar((1.9 / Math.max(gr, gg, gb)) * (fill < 0.2 ? 0.75 + 0.55 * Math.sin(TIME.value * 14) : 1)); // it flickers when it is nearly out
     au.uShow.value = this.sleep && live < 1 ? 0 : 0.8 + this.boostVis * 0.5;
     this.tr = r;
     this.tg = g;
@@ -1718,7 +1770,7 @@ export class CrystalField {
     const core = gem(1.9);
     core.scale(1.72, 1.72, 1.72);
     const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
-    beamG.translate(0, 35, 0); // reaches down as well, so the high ones can be seen from below
+    beamG.translate(0, 35, 0);
     // the blades that circle it: a spearhead of the same stone, gold at the point
     const spear = carving(78);
     for (const y of [0, Math.PI])
@@ -1791,14 +1843,13 @@ export class CrystalField {
     const max = PLACED.crystals.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
       cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
-      beams = new PropBatch(scene, beamG, beamM, max),
+      beams = new PropBatch(scene, beamG, beamM, CANYON),
       guardsAll = PLACED.crystals.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
     PLACED.crystals.forEach(([x, z, guards, roam, under, fly], i) => {
       const ground = fly ?? world.ground(x, z, under),
-        grp = new THREE.Object3D(),
-        beam = beams.add(grp);
-      beam.position.y = 2;
+        grp = new THREE.Object3D();
+      if (i < CANYON) beams.add(grp).position.y = 2; // those on the islands are tied to the Titan instead (tethers.ts)
       this.list.push({
         kind: 'crystal',
         i,

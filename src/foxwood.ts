@@ -17,7 +17,6 @@ import type { FoxMark, PlasmaOrb, Target } from './types';
 
 export class Foxwood implements Land {
   readonly id = 'foxwood';
-  readonly timed = true;
   readonly far = false;
 
   static *make(game: GameManager): Making<Foxwood> {
@@ -40,9 +39,7 @@ export class Foxwood implements Land {
   get marks() {
     return this.fox.targets;
   }
-  get clock() {
-    return this.game.elapsed;
-  }
+  readonly clock = null;
   get fallen() {
     return this.fox.pos;
   }
@@ -57,12 +54,10 @@ export class Foxwood implements Land {
   enter({ act = 0 }: Entry) {
     const { game } = this,
       { skiff } = game;
-    game.time = 0; // here the clock counts up
     game.bay.pickups.clear(() => true);
     game.eclipse = game.eclipseTo = 1;
     this.wood.begin();
     this.fox.begin(act);
-    game.carried = act > 0;
     skiff.reset(WOOD.x + EDGE.x, WOOD.z + EDGE.z, EDGE.yaw);
     skiff.pos.y = skiff.mark.y = WOOD.y + EDGE.y;
     game.haze = 1; // out of the white of the break
@@ -90,7 +85,6 @@ export class Foxwood implements Land {
       head: won ? 'You caught the fox' : 'Skiff lost',
       say: `It had ${left * 3} of its nine tails left. Slip past its leap, close, and hit it while it is down.`,
       rows: [['Shots returned', this.game.drones.deflects]],
-      legs: {},
       carry: act ? { how: { act }, say: `with ${left * 3} tails left` } : null,
     };
   }
@@ -191,9 +185,9 @@ export class Foxwood implements Land {
     game.wave(fox.pos, 1.4);
     getEl('boss').classList.remove('on');
     game.earn(2000);
-    game.pay(PAY.titan, fox.pos);
+    game.pay(PAY.fox, fox.pos);
     game.score += Math.round(game.skiff.hull * 10);
-    game.beaten('foxwood', game.elapsed);
+    game.beaten('foxwood');
     getEl('coda').textContent = 'The fox follows you home.';
   }
 }

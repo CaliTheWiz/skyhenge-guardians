@@ -49,6 +49,8 @@ export class AudioEngine {
   fallsG!: GainNode;
   simmerG!: GainNode;
   simmerF!: BiquadFilterNode;
+  stormG!: GainNode;
+  stormF!: BiquadFilterNode;
   fallsP!: Panner;
   music!: GainNode;
   score!: Score;
@@ -205,6 +207,13 @@ export class AudioEngine {
     }
     this.simmerG = this.gain(0);
     src.connect(this.simmerF).connect(flutter).connect(this.simmerG).connect(this.master);
+    // a wall of sand coming on: deep under everything, with grit in it that comes up as it nears
+    this.stormF = c.createBiquadFilter();
+    this.stormF.type = 'lowpass';
+    this.stormF.frequency.value = 90;
+    this.stormF.Q.value = 0.9;
+    this.stormG = this.gain(0);
+    src.connect(this.stormF).connect(this.stormG).connect(this.master);
   }
   /** Grinding metal for glancing hits. Pitch follows speed; the gain falls away by itself when contact ends. */
   scrape(speed: number, force: number, pan: number) {
@@ -227,6 +236,12 @@ export class AudioEngine {
     if (!this.ctx) return;
     this.simmerG.gain.setTargetAtTime(k * 0.34, this.now, 0.08);
     this.simmerF.frequency.setTargetAtTime(240 + k * 620, this.now, 0.1);
+  }
+  /** The storm behind the race, 0 to 1. */
+  storm(k: number) {
+    if (!this.ctx) return;
+    this.stormG.gain.setTargetAtTime(k * 0.8, this.now, 0.3);
+    this.stormF.frequency.setTargetAtTime(80 + k * k * 420, this.now, 0.3);
   }
   /** Where a sound sits for the listener: stereo position, loudness, and how much echo distance adds. */
   place(x: number, z: number) {
@@ -582,6 +597,14 @@ export class AudioEngine {
     this.tone('square', 1700 * k, 240, 0.07, 0.14 * vol, { pan });
     for (let i = 0; i < 4; i++)
       this.tone('triangle', rand(1400, 3600) * k, rand(900, 1300), 0.22, 0.05 * vol, { at: i * 0.018, wet: wet + 0.1, pan });
+  }
+  /** A crystal's cord to the Titan letting go: a string under great strain that parts, and the end of it whistling away upward. */
+  twang(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    for (const [i, f] of [196, 293, 415].entries()) this.tone('sawtooth', f * 1.5, f * 0.62, 0.5 - i * 0.1, (0.13 * vol) / (1 + i * 0.5), { at: 0.03, attack: 0.002, wet: wet + 0.2, pan });
+    this.tone('triangle', 420, 2300, 0.85, 0.1 * vol, { at: 0.1, attack: 0.25, wet: 0.6, pan });
+    this.hiss('bandpass', 700, 4600, 0.95, 0.3 * vol, 2.4, 0.5, pan, 0.06);
   }
   thud(k: number) {
     if (this.ctx) {
@@ -1458,6 +1481,31 @@ export class AudioEngine {
     this.hiss('bandpass', rand(1500, 2100), rand(500, 800), 0.62, 0.34 * vol, 0.7, wet, pan);
     this.hiss('lowpass', 420, 160, 0.55, 0.3 * vol, 0.8, 0.1, pan);
   }
+  /** The sun breaks through and the desert comes back to life: a warm chord that opens slowly, with a long breath of air under it. */
+  daybreak() {
+    if (!this.ctx) return;
+    this.swell('bandpass', 300, 1500, 5, 0.2, { q: 0.6, wet: 0.5, peak: 0.4 });
+    [0, 7, 12, 16, 19].forEach((s, i) => {
+      const f = 146.83 * 2 ** (s / 12);
+      this.tone('triangle', f, f, 7.5 - i * 0.4, 0.085 - i * 0.009, { attack: 1.6 + i * 0.35, at: i * 0.22, wet: 0.8, pan: (i % 2 ? 1 : -1) * 0.12 * i });
+    });
+  }
+  /** What grows, the `i`th time: two plucked notes, higher each time. */
+  bloom(i: number) {
+    if (!this.ctx) return;
+    const f = 440 * 2 ** ([0, 5, 9, 12, 17, 21][i % 6] / 12);
+    for (const [q, at] of [[1, 0], [1.5, 0.13]]) {
+      this.tone('sine', f * q, f * q, 1.5, 0.06, { at, wet: 0.9, pan: rand(-0.5, 0.5) });
+      this.tone('triangle', f * q * 2, f * q * 2, 0.35, 0.018, { at, wet: 0.7 });
+    }
+  }
+  /** Water that comes down for the first time lands in a dry pool. */
+  flood(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.tone('sine', 96, 38, 0.5, 0.3 * vol, { pan });
+    this.hiss('lowpass', 3600, 500, 1.5, 0.36 * vol, 0.7, wet, pan);
+  }
   /** A volcanic vent blowing its plug: a cork, the crack of stone, then a long breath that climbs as the way up clears. */
   vent(x: number, z: number) {
     if (!this.ctx) return;
@@ -1482,6 +1530,21 @@ export class AudioEngine {
       const f = rand(900, 2300);
       this.tone('sine', f, f * 1.7, 0.05, 0.035, { at: rand(0.3, 1.1), pan: rand(-0.6, 0.6), wet: 0.4 });
     }
+  }
+  /** Something winds round the ship `turns` times in so many seconds, quicker and quicker: a breath of air for each time, from one ear to the
+      other, over a note that climbs. */
+  spiral(secs: number, turns: number) {
+    if (!this.ctx) return;
+    let last = 0;
+    for (let i = 1, k = 0; i <= 200; i++) {
+      k = i / 200;
+      const n = Math.floor(turns * 2 * (0.45 * k + 0.55 * k ** 2.2)); // as in joining.ts
+      if (n === last) continue;
+      last = n;
+      this.hiss('bandpass', 420 + 900 * k, 1500 + 1900 * k, 0.5 - 0.3 * k, 0.12 + 0.16 * k, 1.1, 0.35, n % 2 ? 0.7 : -0.7, k * secs);
+      this.tone('sine', 262 * 2 ** (n * 2 / 12), 262 * 2 ** ((n * 2 + 0.4) / 12), 0.5, 0.05 + 0.03 * k, { at: k * secs, wet: 0.7, pan: n % 2 ? 0.5 : -0.5 });
+    }
+    this.tone('sine', 66, 210, secs * 1.15, 0.12, { attack: secs * 0.8, wet: 0.3 });
   }
   /** Birds going up off the water, `n` of them: a rush of wings that quickens. */
   flush(x: number, z: number, n: number) {
@@ -1760,13 +1823,6 @@ export class AudioEngine {
       this.hiss('bandpass', 900, 3200, 0.3, 0.03, 2, 0.5);
     }
   }
-  medal() {
-    if (this.ctx)
-      [0, 7, 12, 16, 19].forEach((n, i) => {
-        const f = 587.33 * 2 ** (n / 12);
-        this.tone('sine', f, f, 1.5, 0.11, { at: 0.1 + i * 0.07, wet: 0.9 });
-      });
-  }
   rustle() {
     if (this.ctx) this.hiss('bandpass', 3800, 1500, 0.28, 0.2, 0.7);
   }
@@ -2008,12 +2064,13 @@ export class AudioEngine {
     this.tone('sine', 120, 38, 0.9, 0.34, { attack: 0.01, wet: 0.5 });
     this.hiss('lowpass', 3200, 240, 1.1, 0.2, 0.5, 0.5);
   }
-  fanfare() {
+  /** Yours, or with what `place` gives, somebody else's, over there. */
+  fanfare({ pan, vol } = { pan: 0, vol: 1 }) {
     if (this.ctx)
       [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => {
         const f = 293.66 * 2 ** (s / 12);
-        this.tone('triangle', f, f, 2.4, 0.13, { at: i * 0.1, wet: 0.9 });
-        this.tone('sine', f * 2, f * 2, 1.6, 0.05, { at: i * 0.1, wet: 0.9 });
+        this.tone('triangle', f, f, 2.4, 0.13 * vol, { at: i * 0.1, wet: 0.9, pan });
+        this.tone('sine', f * 2, f * 2, 1.6, 0.05 * vol, { at: i * 0.1, wet: 0.9, pan });
       });
   }
   fall() {

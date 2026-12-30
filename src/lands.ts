@@ -7,40 +7,38 @@ import type { GameManager } from './main';
 import type { TrackId } from './tracks';
 import type { Making } from './making';
 import type { Ribbons } from './salvo';
-import type { LegTimes, LevelId, PlasmaOrb, Target } from './types';
+import type { LandSave, LevelId, PlasmaOrb, Target } from './types';
 
 /** How a ship comes in. Which of these mean anything is up to the world. */
 export interface Entry {
   /** Straight to the start line, without a look round first. */
   readonly again?: boolean;
-  /** Only the boss, with everything before it done. No time is kept for that. */
+  /** Only the boss, with everything before it done. */
   readonly late?: boolean;
   /** The act of a fight to go on from. */
   readonly act?: number;
   /** The world as it is once it has been won, with nobody left to fight. A world that has none ignores it. */
   readonly free?: boolean;
+  /** On from the place that was kept, with what was broken there still broken. */
+  readonly from?: LandSave;
 }
 /** What the summary says of a world. */
 export interface Account {
   readonly head: string;
   /** After a loss: how close it was. */
   readonly say: string;
-  /** Rows of its own, under the time. */
+  /** Rows of its own, over the rest. */
   readonly rows: readonly (readonly [string, string | number])[];
-  /** Times for the leaderboard. */
-  readonly legs: LegTimes;
   /** How to go on from where the ship was lost, and how the button says so. */
   readonly carry?: { readonly how: Entry; readonly say: string } | null;
 }
 export type Blow = 'shot' | 'bomb' | 'blast' | 'return';
 export interface Land {
   readonly id: LevelId;
-  /** `clock` is on the screen. Without one, `sign` stands in its place. */
-  readonly timed: boolean;
   /** Too far from the volcano for it to go on. */
   readonly far: boolean;
-  /** The seconds that count as your time. */
-  readonly clock: number;
+  /** How long a race has been on, in seconds, which is then on the screen. Null for everything that is not a race. */
+  readonly clock: number | null;
   /** Everything here that can be shot. */
   readonly marks: readonly Target[];
   /** What the camera and the fireworks turn to at the end. */
@@ -67,6 +65,8 @@ export interface Land {
       a bomb (`dmg` as for a shot) or an enemy's own shot sent back. True if that was the end of it. */
   struck(c: Target, dmg: number, by: Blow): boolean;
 
+  /** The last place in it that is worth keeping, for `mark` in main.ts, or null while there is none. */
+  reached?(): Pick<LandSave, 'at' | 'broken'> | null;
   /** The hull is gone. Without this, the run is over. */
   down?(): void;
   /** A roll that this place has a use for. True if it took it. */
@@ -77,6 +77,8 @@ export interface Land {
   hear?(at: THREE.Vector3, far?: number): void;
   /** How loud the wind is. */
   wind?(): number;
+  /** And how near a storm is that is after the ship. */
+  storm?(): number;
   /** An enemy's shot meets the ship. */
   met?(o: PlasmaOrb): void;
   trails?(r: Ribbons): void;

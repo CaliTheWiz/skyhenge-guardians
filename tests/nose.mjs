@@ -35,7 +35,6 @@ const watch = (page, frames) =>
       V = s.pos.constructor;
     for (let i = 0; i < n; i++) {
       game.elapsed = 0; // the enemies stay asleep
-      game.time = 500;
       game.pad.poll(1 / 60);
       game.tick(1 / 60);
       const nose = new V(0, 0, -1).applyQuaternion(s.root.quaternion),

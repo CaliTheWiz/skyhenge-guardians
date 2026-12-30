@@ -1,26 +1,6 @@
 /* SKYHENGE GUARDIANS / config.ts
    Every tuning constant in one place, plus the dependency-free math the other modules share. */
-import type { ChassisConfig, ChassisId, InputBufferAction, LegId, MedalRule, Mood, Random, SpringState } from './types';
-
-/* ---------- leaderboard, stored on the player's own device ---------- */
-export const BOARD = {
-  size: 15, // rows in each part
-  keep: 50, // runs remembered
-  nameMax: 12,
-};
-/** Times to beat, on every list of the leaderboard. Gold and Silver are the ones their medals ask for (`MEDALS`), so the board
-    and the end screen agree. */
-export const TARGETS: readonly { readonly id: 'gold' | 'silver' | 'bronze'; readonly name: string; readonly time: number; readonly legs: Readonly<Record<LegId, number>> }[] = [
-  { id: 'gold', name: 'Gold', time: 260, legs: { canyon: 120, islands: 140, sandhenge: 270 } },
-  { id: 'silver', name: 'Silver', time: 380, legs: { canyon: 175, islands: 205, sandhenge: 360 } },
-  { id: 'bronze', name: 'Bronze', time: 480, legs: { canyon: 220, islands: 260, sandhenge: 480 } },
-];
-/** The parts of the game that have a leaderboard of their own, after the one for all of Skyhenge. `tab` is a shorter name for where they stand side by side. */
-export const LEGS: readonly { readonly id: LegId; readonly name: string; readonly tab?: string }[] = [
-  { id: 'canyon', name: 'Lava canyon', tab: 'Canyon' },
-  { id: 'islands', name: 'Sky islands', tab: 'Islands' },
-  { id: 'sandhenge', name: 'Sandhenge' },
-];
+import type { ChassisConfig, ChassisId, InputBufferAction, Mood, Random, SpringState } from './types';
 
 /** Phone and tablet controls. */
 export const TOUCH = {
@@ -223,10 +203,6 @@ export const STEP = 1 / 120; // fixed physics slice, in seconds
 export const MAX_DT = 0.05; // longest frame the simulation will accept
 
 export const CFG = {
-  // the clock is there to push you along, not to beat you
-  time: 180, // the canyon
-  keeperTime: 180, // added when the Sky Dragon rises
-  islandsTime: 180, // added when the clouds open
   bounds: 335,
   middle: -45, // z of the arena's centre
   ceiling: 198, // highest the skiff will climb
@@ -337,8 +313,6 @@ export const CFG = {
   flowDrain: 0.34,
   overdrive: 5,
   // The Void Titan
-  bossTime: 120,
-  bossTurn: 30, // added each time the Void Titan moves the fight somewhere new
   nodeShield: 24,
   coreHP: 1500,
   returnDamage: 170,
@@ -347,7 +321,6 @@ export const CFG = {
   beamFire: 1.75,
   beamDamage: 14,
   // pickups
-  soulTime: 6,
   soulBoost: 0.35,
 };
 
@@ -412,9 +385,10 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     surge: 5,
     coast: 1.5,
     ways: [0.5, 0.8, 0.65],
-    glow: [0.35, 2.3, 2.1],
-    trail: { craft: [0xe0603f, 0xf4e6cb], relic: [0xf4e6cb, 0xe0603f] },
-    hue: '77 242 216',
+    glow: [2.9, 0.34, 0.2],
+    cast: [1.7, 1.36, 1.0],
+    trail: { craft: [0xd9261c, 0xf0705a], relic: [0xd9261c, 0xf4e6cb] },
+    hue: '255 78 62',
     driveName: 'Dive',
     say: 'A jet with sabre wings. It banks into turns, brakes when you pull back, and dives fast',
     bars: [1, 0.32, 0.7],
@@ -448,7 +422,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     rollSafe: 0.5,
     rollWindow: 0.58,
     parry: 7.5,
-    tint: [1.3, 3.6, 3.2],
+    tint: [4.2, 0.75, 0.45],
   },
   vanguard: {
     name: 'Hammer',
@@ -463,9 +437,10 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     surge: 2.4,
     coast: 2.6,
     ways: [0.7, 0.62, 0.55],
-    glow: [2.3, 1.35, 0.32],
-    trail: { craft: [0xf0b04a, 0x2a7f69], relic: [0x38907a, 0xd9ceb4] },
-    hue: '255 157 66',
+    glow: [2.8, 0.86, 0.06],
+    cast: [1.9, 1.3, 0.62],
+    trail: { craft: [0xf08019, 0x6b2f14], relic: [0xf08019, 0x38907a] },
+    hue: '255 146 43',
     driveName: 'Ram',
     say: 'An armoured hovercraft. It creeps while its engine winds up, then charges, and skids to a stop',
     bars: [0.41, 1, 0.3],
@@ -499,7 +474,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     rollSafe: 0.9,
     rollWindow: 0.9,
     parry: 19,
-    tint: [3.4, 2.5, 0.8],
+    tint: [3.9, 1.7, 0.3],
   },
   phantom: {
     name: 'Shadow',
@@ -710,7 +685,7 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     relic: 'Ninetail',
     glyph: {
       craft: 'M24 0L28 10L20 13ZM19 15L29 12L29 21L19 18ZM19 21L29 24L28 31L20 28ZM21 31L27 33L26 38L22 38ZM31 14L35 17L35 28L31 27ZM37 20L41 23L41 32L37 30ZM43 26L47 29L46 36L43 35ZM17 14L13 17L13 28L17 27ZM11 20L7 23L7 32L11 30ZM5 26L1 29L2 36L5 35Z',
-      relic: 'M24 0L28 10L20 13ZM19 15L29 12L29 21L19 18ZM19 21L29 24L28 31L20 28ZM21 31L27 33L26 38L22 38ZM31 14L35 17L35 28L31 27ZM37 20L41 23L41 32L37 30ZM43 26L47 29L46 36L43 35ZM17 14L13 17L13 28L17 27ZM11 20L7 23L7 32L11 30ZM5 26L1 29L2 36L5 35Z',
+      relic: 'M14.6 28L3.8 29.9L0.1 26.5L4.4 23.9ZM15.5 24.7L4.8 22.6L2.6 18.1L7.5 17.2ZM17.6 21.9L8.4 16.1L4.9 7.8L12.8 12.1ZM20.6 20.1L14 11.4L13.8 2.4L19.6 9.3ZM24 19.5L21 9L24 0.5L27 9ZM27.4 20.1L28.4 9.3L34.2 2.4L34 11.4ZM30.4 21.9L35.2 12.1L43.1 7.8L39.6 16.1ZM32.5 24.7L40.5 17.2L45.4 18.1L43.2 22.6ZM33.4 28L43.6 23.9L47.9 26.5L44.2 29.9ZM16.5 23L21.5 27H26.5L31.5 23L30 32L24 39.5L18 32Z',
     },
     say: 'A broken black ship held together by the light inside it. It falls whichever way you push, faster and faster, and comes apart so shots slip through. Let go and it snaps shut',
     bars: [0.9, 0.38, 0.75],
@@ -756,14 +731,6 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     tint: [1.5, 1.4, 1.65],
   },
 };
-
-/** Medal rules, best first: finish at or under `time` seconds with at least `flow` peak multiplier. */
-export const MEDALS: readonly MedalRule[] = [
-  { id: 'S_RANK', name: 'S-Rank', time: 180, flow: 8 },
-  { id: 'GOLD', name: 'Gold', time: 260, flow: 7 },
-  { id: 'SILVER', name: 'Silver', time: 380, flow: 5 },
-  { id: 'BRONZE', name: 'Bronze', time: Infinity, flow: 1 },
-];
 
 /** All three moods. Sky colours are linear RGB and get baked into the shaders; light colours are sRGB hex. */
 export const PALETTE: { golden: Mood; eclipse: Mood; desert: Mood; freed: Mood } = {

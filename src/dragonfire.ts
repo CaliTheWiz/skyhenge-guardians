@@ -13,6 +13,8 @@
    the fight always shows through. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, lerp, rand, smooth } from './config';
+import { FALLS } from './carvings';
+import { glRunes, runePage } from './runes';
 import { FUME, FUMES, brew } from './fumes';
 import { TIME } from './textures';
 import { PropBatch } from './world';
@@ -673,7 +675,7 @@ export class Seals {
       new THREE.ShaderMaterial({
         ...LAID,
         side: THREE.DoubleSide,
-        uniforms: { uTime: TIME },
+        uniforms: { uTime: TIME, uRunes: { value: runePage() } },
         vertexShader: `
           attribute vec3 aSeal; // how near the fall is, how long it has left to burn, and a number of its own
           varying vec2 v;
@@ -690,6 +692,7 @@ export class Seals {
           varying vec2 v;
           varying vec3 vS;
           ${FUMES}
+          ${glRunes({ falls: FALLS })}
           float line(float r,float at,float w){ return smoothstep(w,w*.35,abs(r-at)); }
           void main(){
             float r=length(v), a=atan(v.y,v.x);
@@ -701,12 +704,13 @@ export class Seals {
               float hot=clamp(1.15*vS.y-n*1.25-r*.2,0.,1.), seam=smoothstep(.065,.01,abs(fume(v*2.3+vS.z*1.7)-.47)+r*r*.05)*smoothstep(0.,.5,vS.y);
               c=vec4(mix(vec3(.05,.014,.02),vec3(.62,.07,.012),smoothstep(.05,.6,hot))+vec3(1.7,.6,.06)*seam,1.)*edge*smoothstep(0.,.25,vS.y)*.92;
             } else {
-              // a ring that stays, strokes turning inside it, and one that closes in on it as the gob falls
+              // a ring that stays, runes and strokes turning inside it, and one that closes in on it as the gob falls
               float k=vS.x, seg=a*8./6.2832+uTime*.35;
-              float runes=line(r,.78,.09)*smoothstep(.34,.28,abs(fract(seg)-.5));
-              float spokes=smoothstep(.09,.05,abs(fract(seg)-.5))*step(.5,r)*step(r,.72);
+              vec2 q=vec2((fract(seg)-.5)*.785*r,r-.775)*10.5;
+              float runes=rune(falls(int(mod(floor(seg),${FALLS.length}.))),q,vec2(fwidth(r)*10.5,0.),vec2(0.,fwidth(r)*10.5));
+              float spokes=smoothstep(.09,.05,abs(fract(seg)-.5))*step(.46,r)*step(r,.58);
               float shut=line(r,1.+(1.-k)*.75,.05)*smoothstep(0.,.15,k);
-              float on=max(max(line(r,.98,.06),runes*.8),max(spokes*.7,shut));
+              float on=max(max(line(r,.98,.06),runes),max(spokes*.7,shut));
               float fill=smoothstep(1.,.2,r)*k*k*.35;
               // the ground is scorched dark under it, or gold lines on glowing lava can't be seen
               float dark=smoothstep(1.16,.96,r)*(.78+.14*k)*smoothstep(0.,.08,k);
