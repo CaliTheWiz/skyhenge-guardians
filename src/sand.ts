@@ -16,6 +16,7 @@ import { Hoops, REACH } from './hoops';
 import { Oasis } from './oasis';
 import { lay, level, shore } from './pools';
 import { Raiders, fill } from './raiders';
+import { Remnants } from './remnants';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
 import { savedPlace } from './saves';
@@ -172,6 +173,7 @@ export class Sandhenge implements Land {
   private *raise(): Making<void> {
     const { world, fx, audio, gorge: g } = this;
     yield* this.strata.raise();
+    yield* new Remnants(g, this.strata, this.wastes).raise();
     yield* this.wastes.raise();
     this.gale = new Gale(g);
     yield;

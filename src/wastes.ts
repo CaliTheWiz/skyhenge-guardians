@@ -6,7 +6,7 @@
    which throw a ship forward, and many more out in the storm. */
 import * as THREE from 'three';
 import { TAU, clamp, fbm, hash2, seeded, smooth } from './config';
-import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, WRECKS } from './gorge';
+import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, SKYLIGHT, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
 import { grain } from './grain';
@@ -133,7 +133,7 @@ export class Wastes {
     this.fires.push(this.st.frame(s).multiply(M(a, 9.6, z)));
   }
   /** A guardian cut from the rock, sitting with its hands on its knees and four wings folded behind it. It looks along +z. */
-  private giant(b: GeoBatch, at: THREE.Matrix4, broken = false) {
+  giant(b: GeoBatch, at: THREE.Matrix4, broken = false) {
     const put = (g: THREE.BufferGeometry, m: THREE.Matrix4, c = this.tone(), o: object = { rough: 0.3, jitter: 0.12 }) => b.add(g, at.clone().multiply(m), c, o);
     put(box(18, 12, 18), M(0, 6, -3));
     put(box(20, 2.4, 24), M(0, 1.2, 0));
@@ -435,6 +435,50 @@ export class Wastes {
         o.castShadow = d.cast;
         this.st.add(o, from, from + 260, d.reach);
         if (d.from < 2) this.sets.push({ o, near: near[d.k], far: far[d.k] }); // nobody gets near the ones out over the dunes
+      }
+    }
+    // the open sand that lies over the course once the desert is free, which can be flown over from side to side
+    const lone = [
+      { k: 'stone' as const, mat: rock, n: 44, small: 0.5, large: 4, reach: 460 },
+      { k: 'crag' as const, mat: rock, n: 9, small: 0.8, large: 3, cast: true, reach: 800, hard: true },
+      { k: 'tall' as const, mat: stiff, n: 7, small: 0.8, large: 1.5, cast: true, reach: 640 },
+      { k: 'lone' as const, mat: stiff, n: 5, small: 0.6, large: 1.2, cast: true, reach: 640 },
+      { k: 'clump' as const, mat: stiff, n: 12, small: 0.7, large: 1.7, reach: 340 },
+      { k: 'brush' as const, mat: soft, n: 70, small: 0.7, large: 1.9, reach: 300 },
+    ];
+    for (const from of rows(SEAM + 20, g.long + 500, 260)) {
+      yield;
+      for (const d of lone) {
+        const o = new THREE.InstancedMesh(far[d.k], d.mat, d.n);
+        let k = 0;
+        for (let i = 0; i < d.n; i++) {
+          const s = from + rng() * 260,
+            [u, v, side] = [rng(), rng(), rng() < 0.5 ? -1 : 1],
+            size = d.small + (d.large - d.small) * (d.k === 'stone' ? v ** 4 : v ** 1.6);
+          if (s < g.long - 120) g.place(s, side * 430 * u ** 1.3, 0, p);
+          else {
+            // all round the den
+            const t = rng() * TAU,
+              e = SKYLIGHT.r + 60 + 360 * u;
+            p.set(g.den.x + Math.cos(t) * e, 0, g.den.z + Math.sin(t) * e);
+          }
+          if (g.littered(p.x, p.z, d.k === 'crag' ? size * 4 : 1)) continue;
+          p.y = g.wild(p.x, p.z) - 0.3;
+          if ('hard' in d) {
+            g.rock({ x: p.x, z: p.z, r: size * 3.7, top: p.y + size * 5.6 }, 'free');
+            p.y -= size * 0.6;
+          }
+          turn.setFromAxisAngle(V(0, 1), rng() * TAU);
+          m.compose(p, turn, V(size, size * (0.8 + rng() * 0.4), size));
+          o.setMatrixAt(k++, m);
+        }
+        if (!k) continue;
+        o.count = k;
+        o.computeBoundingSphere();
+        o.receiveShadow = true;
+        o.castShadow = !!d.cast;
+        this.st.add(o, Math.min(from, g.long), Math.min(from + 260, g.long), d.reach, 'free');
+        this.sets.push({ o, near: near[d.k], far: far[d.k] });
       }
     }
   }

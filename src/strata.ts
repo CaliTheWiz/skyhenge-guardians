@@ -6,6 +6,7 @@ import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
 import { desertMaterial } from './desert';
 import { GL_PART, PATH } from './furrows';
+import { own } from './hollows';
 import { BEAM, CRACKS, DROP, FINE, GATE, GRID, LOG, MOUTH, PIT, ROOF, SEAM, SHAFT, SKYLIGHT, START, TILE, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
@@ -606,7 +607,7 @@ export class Strata {
             l = Math.hypot(nx, 1, nz),
             [x, z] = [a * FINE, b * FINE],
             { s, far } = g.near(x, z);
-          pos.push(x, g.heap(a, b), z);
+          pos.push(x, g.wild(x, z) - (own(x, z) ? 5 : 0), z);
           nor.push(nx / l, 1 / l, nz / l);
           open.push((s < SEAM - 30 && far < 200) || d.far(x, z) < SKYLIGHT.r + 10);
         }
@@ -652,7 +653,7 @@ export class Strata {
         pos.push(x, (y ?? this.g.wild(x, z) + (i ? 0.25 : -0.7)) + (i > 3 ? 1.6 * (fbm(a * 5 + i, 3) - 0.5) : 0), z);
         if (!i || !j) continue;
         const o = i * (n + 1) + j;
-        idx.push(o - n - 2, o - n - 1, o - 1, o - 1, o - n - 1, o);
+        idx.push(o - n - 2, o - 1, o - n - 1, o - 1, o, o - n - 1);
       }
     });
     const q = new THREE.BufferGeometry();
@@ -766,14 +767,14 @@ export class Strata {
 
   /* ---------- what was built ---------- */
   /** One carved thing, standing at a place on a line. */
-  own(L: Lane, s: number, build: (b: GeoBatch, at: THREE.Matrix4) => void, edge = 0.4, reach = 0, when?: When) {
+  own(L: Lane, s: number, build: (b: GeoBatch, at: THREE.Matrix4) => void, edge = 0.4, reach = 0, when?: When, sight?: number) {
     const b = carving(Math.round(s));
     b.round = 0;
     build(b, this.frame(s, L));
     const m = new THREE.Mesh(carveGeometry(b.build(), edge), this.stone),
       [s0, s1] = this.range(L, s);
     m.castShadow = m.receiveShadow = true;
-    return this.add(m, s0, s1 + reach, undefined, when) as THREE.Mesh;
+    return this.add(m, s0, s1 + reach, sight, when) as THREE.Mesh;
   }
   private *masonry(L: Lane): Making<void> {
     const rng = seeded(808),
