@@ -299,6 +299,7 @@ export class Whale {
     const { body } = this,
       { fins } = body;
     body.gape = damp(body.gape, gape, this.jaw, dt);
+    flap += body.gape * 0.6; // clear of its throat, which swells to where they hang
     fins.x = damp(fins.x, flap, 1.6, dt);
     fins.y = damp(fins.y, back, 1.6, dt);
     fins.z = damp(fins.z, flap, 1.4, dt);

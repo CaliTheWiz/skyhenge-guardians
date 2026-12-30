@@ -64,7 +64,7 @@ export const GL_AIR = /* glsl */ `
     vec3 a = cameraPosition - uAt.xyz, b = p - uAt.xyz; float ha = length(a) - uAt.w, hb = length(b) - uAt.w, hm = length(a + b) * .5 - uAt.w, far = length(b - a);
     // haze and, on the average, cloud
     float k = haze(ha) + 4. * haze(hm) + haze(hb), m = .012 * (smoothstep(-25., -120., ha) + 4. * smoothstep(-25., -120., hm) + smoothstep(-25., -120., hb));
-    vec3 mid = a * 1.6 + b * .4; float s = dot(mid, uSun) / length(mid); vec3 in1 = (hazy(s, dot(b - a, uSun) / far, mix(hm, hb, .5)) * k + (cloud(.4, s) * .5 + uUnder * .6) * m) / (k + m);
+    vec3 mid = a * 1.6 + b * .4; float s = dot(mid, uSun) / length(mid); vec3 in1 = (hazy(s, dot(b - a, uSun) / far, mix(hm, hb, .5)) * k + (cloud(.4, s) * .5 + uUnder * .6) * m) / (k + m + 1e-9); // far out there is no air at all
     return mix(c, in1, 1. - exp(-(k + m) * far * uThick / 6.));
   }
 `;
