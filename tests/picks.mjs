@@ -9,10 +9,10 @@
 export const TESTS = {
   smoke: { s: 140, sharp: true, of: 'dom menu state score audio' },
   saves: { s: 280, of: 'saves progress skins leaderboard menu carry runes upgrades score' },
-  home: { s: 320, parts: 3, of: 'home portals vistas seals seep overgrowth tokens primer dragonday uprush progress skins crags course dragon rift ripple crack' },
+  home: { s: 320, parts: 3, of: 'home obelisk portals vistas seals seep overgrowth tokens primer dragonday uprush progress skins crags course dragon rift ripple crack' },
   fox: { s: 260, sharp: true, of: 'fox rift ripple stray crack wood ninetail foxwood foxfire shard cuts lands' },
-  forge: { s: 125, of: 'forge upgrades runes progress' },
-  ending: { s: 80, of: 'dawn exodus hurl tethers home seals overgrowth tokens shackles portals volcano pickups warden layout heavens' },
+  forge: { s: 125, of: 'forge obelisk upgrades runes progress' },
+  ending: { s: 80, of: 'dawn exodus hurl tethers home obelisk seals overgrowth tokens shackles portals volcano pickups warden layout heavens' },
   touch: { s: 210, of: 'touch ordnance turntable' },
   spin: { s: 240, sharp: true, of: 'turntable menu crafts relics yard redtail starscale glasswing hammer spark needle shard fox hulls smooth patina skins follow' },
   pad: { s: 95, of: 'pad menu' },
