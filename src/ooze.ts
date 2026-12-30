@@ -2,7 +2,7 @@
    Lava that hangs: thick tongues of it that creep over an edge and sag down a wall, under a skin that sets black along both sides and is dragged into folds in
    the middle. Used for the holes in the canyon's lava, along the tunnels under it and in the great room.
      Ooze           collects tongues, each a rope as thick as it is told to be, that ends in a rounded toe
-     oozeMaterial   draws them: they swell as the folds go down them, and what hangs at a toe stretches, tears off and falls */
+     oozeMaterial   draws them: they swell as the folds go down them, and a toe that hangs free stretches under its own weight */
 import * as THREE from 'three';
 import { AIR, GL_AIR, LAMP } from './carver';
 import { clamp, hash2, lerp, smooth } from './config';
@@ -16,10 +16,10 @@ export interface Lie {
   readonly half: number;
   readonly thick: number;
 }
-/** How a tongue ends. `drips`: what hangs at its toe falls off now and then. `open`: it has no toe, but runs on into something. `about`: it lies on something round,
+/** How a tongue ends. `sags`: its toe hangs free, and stretches. `open`: it has no toe, but runs on into something. `about`: it lies on something round,
     whose upright middle this is. */
 interface Ways {
-  readonly drips?: boolean;
+  readonly sags?: boolean;
   readonly open?: boolean;
   readonly about?: { readonly x: number; readonly z: number };
 }
@@ -35,7 +35,7 @@ export class Ooze {
   private readonly flow: number[] = [];
   private readonly fat: number[] = [];
   private readonly idx: number[] = [];
-  tongue(line: readonly Lie[], seed: number, { drips = false, open = false, about }: Ways = {}) {
+  tongue(line: readonly Lie[], seed: number, { sags = false, open = false, about }: Ways = {}) {
     // rows close enough together for its folds to show against what is behind it
     const rows: { at: THREE.Vector3; face: THREE.Vector3; half: number; thick: number; s: number }[] = [];
     let s = 0;
@@ -74,40 +74,23 @@ export class Ooze {
         } else _p.addScaledVector(_s, x);
         this.pos.push(_p.x, _p.y, _p.z);
         this.flow.push(x, r.s, q, s - r.s);
-        this.fat.push(r.thick * up * end, drips ? smooth(3.4, 0, s - r.s) * (0.4 + 0.6 * up) : 0, hash2(seed, 5), 0);
+        this.fat.push(r.thick * up * end, sags ? smooth(3.4, 0, s - r.s) * (0.4 + 0.6 * up) : 0, hash2(seed, 5));
         if (i && j) {
           const o = from + i * (ACROSS + 1) + j;
           this.idx.push(o - ACROSS - 2, o, o - 1, o - ACROSS - 2, o - ACROSS - 1, o);
         }
       }
     });
-    if (drips) this.drop(rows[rows.length - 1], s, seed);
-  }
-  /** The drop that comes off a toe. */
-  private drop(end: Lie, s: number, seed: number) {
-    const g = new THREE.IcosahedronGeometry(1, 2),
-      p = g.attributes.position,
-      size = 0.4 + end.thick * 0.3,
-      from = this.pos.length / 3;
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i),
-        thin = y > 0 ? 1 - 0.55 * y : 1; // drawn out to a point on top
-      _p.copy(end.at).addScaledVector(end.face, end.thick * 0.5).add(_s.set(p.getX(i) * size * thin, y * size * (y > 0 ? 1.7 : 1), p.getZ(i) * size * thin));
-      this.pos.push(_p.x, _p.y, _p.z);
-      this.flow.push(p.getX(i), s + y, p.getX(i) * 0.6, 3);
-      this.fat.push(0, 0, hash2(seed, 5), 1);
-      this.idx.push(from + i);
-    }
   }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('aFlow', new THREE.Float32BufferAttribute(this.flow, 4));
-    g.setAttribute('aFat', new THREE.Float32BufferAttribute(this.fat, 4));
+    g.setAttribute('aFat', new THREE.Float32BufferAttribute(this.fat, 3));
     g.setIndex(this.idx);
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    g.boundingSphere!.radius += 8;
+    g.boundingSphere!.radius += 2;
     return g;
   }
 }
@@ -119,22 +102,17 @@ export const oozeMaterial = (canyon = false) => {
     fog: canyon,
     uniforms: canyon ? THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]) : {},
     vertexShader: /* glsl */ `
-      attribute vec4 aFlow, aFat; uniform float uTime;
-      varying vec4 vF; varying vec3 vP, vN; varying float vDrop, vOwn;
+      attribute vec4 aFlow; attribute vec3 aFat; uniform float uTime;
+      varying vec4 vF; varying vec3 vP, vN; varying float vOwn;
       #include <fog_pars_vertex>
       void main(){
-        vF = aFlow; vN = normal; vDrop = aFat.w; vOwn = aFat.z * 40.;
+        vF = aFlow; vN = normal; vOwn = aFat.z * 40.;
         vec3 p = position;
         // the folds go down it and it is thicker in each
         float bow = 1. - aFlow.z * aFlow.z, turn = (aFlow.y + vOwn - uTime * .55 - 1.7 * bow + .5 * sin(aFlow.x * .9 + vOwn)) * 1.9;
         p += normal * aFat.x * (.13 * sin(turn) + .12 * sin(turn * .43 + aFlow.x));
-        // what hangs at the toe gets longer for a while, and then there is a drop less of it
-        float k = fract(uTime / (8. + 5. * aFat.z) + aFat.z * 7.), hang = k < .8 ? k / .8 : 1. - smoothstep(.8, .93, k);
-        p.y -= aFat.y * 1.7 * hang * hang;
-        if (aFat.w > .5) {
-          float fall = max(k - .8, 0.) * (8. + 5. * aFat.z), low = position.y - 1.7 * min(k / .8, 1.) * min(k / .8, 1.);
-          p.y = low - 4.2 * fall * fall; if (k < .55) p = vec3(0., -1e4, 0.);
-        }
+        // what hangs at the toe sinks under its own weight, and slowly fills up again
+        p.y -= aFat.y * .85 * (1. - cos(uTime * (.22 + .16 * aFat.z) + vOwn));
         vP = p;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.);
         gl_Position = projectionMatrix * mvPosition;
@@ -143,7 +121,7 @@ export const oozeMaterial = (canyon = false) => {
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime; uniform sampler2D uCrust; uniform vec3 uLamp;
-      varying vec4 vF; varying vec3 vP, vN; varying float vDrop, vOwn;
+      varying vec4 vF; varying vec3 vP, vN; varying float vOwn;
       ${GL_NOISE}
       ${GL_AIR}
       #include <fog_pars_fragment>
@@ -153,11 +131,10 @@ export const oozeMaterial = (canyon = false) => {
         vec4 raft = texture2D(uCrust, vec2(vF.x * 1.05 + vOwn, (down - 1.1 * bow) * .66) / 17.), small = texture2D(uCrust, vec2(vF.x + vOwn, (down - .6 * bow) * .8) / 7.);
         float turn = (down - 1.7 * bow + .5 * sin(vF.x * .9 + vOwn)) * 1.9 + (raft.b - .5) * 2.6, fold = .5 + .5 * sin(turn);
         // black along both sides and at its toe. Elsewhere it is open where plates of it have come apart, and deep in some of the folds
-        float set = max(smoothstep(.50, .92, bank + (raft.b - .5) * .4), .6 * smoothstep(3., .3, vF.w) * (1. - vDrop));
+        float set = max(smoothstep(.50, .92, bank + (raft.b - .5) * .4), .6 * smoothstep(3., .3, vF.w));
         float gap = mix(.066, .016, set) * (.55 + .9 * small.b), crack = smoothstep(gap * 1.8, gap * .25, raft.r + (small.b - .5) * .05);
         float crease = smoothstep(.86, 1., 1. - fold) * smoothstep(.50, .66, vn(vec2(vF.x * .45 + vOwn, down * .30))) * (1. - set);
         float hot = clamp(max(crack * mix(.62, 1., raft.b) - (small.g - .5) * .5, crease * (.12 + .5 * smoothstep(.30, .05, small.r)) - (small.g - .5) * .15) * (1. - .35 * set), 0., 1.);
-        hot = max(hot, vDrop * (.10 + .5 * smoothstep(.45, .3, small.g)));
         float glow = max(smoothstep(gap * 5. + .07, gap, raft.r), smoothstep(.5, 1., 1. - fold) * .32) * (1. - .75 * set);
         // folds and ropes stand out in the light
         vec3 n = normalize(gl_FrontFacing ? vN : -vN), dx = dFdx(vP), dy = dFdy(vP), c1 = cross(dy, n), c2 = cross(n, dx);

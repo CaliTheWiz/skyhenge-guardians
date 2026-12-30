@@ -29,6 +29,6 @@ At home there are two holes low down in the canyon's lava. Under them is a maze 
   A bare hole in lava makes no sense, since lava would close it. The ring has sunk and leans, so it takes no colour or light of its own to be noticed, and from far off it goes under in the glare.
 - **The ring is felt as well as seen** (`lining`): its stones and the lava on them stand further in than the rock, and the lens would slip behind them.
 - **Lava comes over the low side only, and only where the stones lie below the canyon's lava** (`TONGUES`, `GAPS`, `RING.lean`): it can't climb.
-- **Lava that hangs is thick** (`src/ooze.ts`): tongues with real depth that creep half a metre a second, black along both sides, folded in the middle, with a rounded toe from which a drop now and
-  then stretches and falls. Bright, fast and thin, it reads as water. Every fall down here is one of these; the volcano's own are described in docs/ground.md.
+- **Lava that hangs is thick** (`src/ooze.ts`): tongues with real depth that creep half a metre a second, black along both sides, folded in the middle, with a rounded toe that slowly
+  stretches. Drops that fell off it looked like beads. Bright, fast and thin, it reads as water. Every fall down here is one of these; the volcano's own are described in docs/ground.md.
 - Teeth of rock stay out of the canyon and away from the walls (`dress`). A lava fall may only be where no way goes off (`FALLS`), or it hangs across the way.

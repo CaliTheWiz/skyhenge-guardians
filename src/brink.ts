@@ -24,12 +24,12 @@ const IVORY = 0xb29a80,
 const RING = { n: 22, from: 14.1, to: 18.2, top: 1.6, lean: 0.12 } as const;
 /** Where the lava comes over, a broad apron of it and what sags out of that: how far round from the lowest place, how wide to either side, how thick, and how far down it has got. */
 const TONGUES = [
-  { at: -0.02, half: 8.4, thick: 1.5, deep: 3.4, drips: false },
-  { at: 0.08, half: 4.9, thick: 2, deep: 18, drips: false },
-  { at: -0.41, half: 2, thick: 1.7, deep: 6.8, drips: true },
-  { at: 0.47, half: 1.5, thick: 1.35, deep: 4.9, drips: true },
-  { at: 1.09, half: 2.5, thick: 1.15, deep: 11, drips: true },
-  { at: -1.16, half: 2.5, thick: 1.2, deep: 4.6, drips: true },
+  { at: -0.02, half: 8.4, thick: 1.5, deep: 3.4, sags: false },
+  { at: 0.08, half: 4.9, thick: 2, deep: 18, sags: false },
+  { at: -0.41, half: 2, thick: 1.7, deep: 6.8, sags: true },
+  { at: 0.47, half: 1.5, thick: 1.35, deep: 4.9, sags: true },
+  { at: 1.09, half: 2.5, thick: 1.15, deep: 11, sags: true },
+  { at: -1.16, half: 2.5, thick: 1.2, deep: 4.6, sags: true },
 ] as const;
 /** Which of the stones are gone: how far round from the lowest place, and how far to either side. */
 const GAPS = [
@@ -165,7 +165,7 @@ export function* brink(m: (typeof MOUTHS)[number], rock: THREE.Material, lava: T
 
   /* the lava that has found its way over */
   const o = new Ooze();
-  TONGUES.forEach(({ at, half, thick, deep, drips }, k) => {
+  TONGUES.forEach(({ at, half, thick, deep, sags }, k) => {
     const a = low + at,
       cut = gone(a) ? 1.5 : 0,
       line: Lie[] = [],
@@ -181,10 +181,10 @@ export function* brink(m: (typeof MOUTHS)[number], rock: THREE.Material, lava: T
     for (let y = -2; y > floor; y -= 1.5) {
       const q = y / floor,
         r = wall(a, y) || 14.4;
-      lay(Math.min(13.5, r - 0.6), y, -1, 0.1, lerp(0.95, half > 4 ? 0.42 : 0.7, q ** 0.7) + 0.18 * (hash2(k, Math.round(y)) - 0.5), lerp(1, 0.75, q) + 0.25 * smooth(0.6, 1, q) * +drips);
+      lay(Math.min(13.5, r - 0.6), y, -1, 0.1, lerp(0.95, half > 4 ? 0.42 : 0.7, q ** 0.7) + 0.18 * (hash2(k, Math.round(y)) - 0.5), lerp(1, 0.75, q) + 0.25 * smooth(0.6, 1, q) * +sags);
     }
-    lay(Math.min(13.5, (wall(a, floor) || 14.4) - 0.6), floor, -1, 0, half > 4 && half < 6 ? 0.42 : 0.7, drips ? 1 : 0.8);
-    o.tongue(line, k + 1 + (m.x > 0 ? 0 : 9), { drips, open: deep > 15, about: m });
+    lay(Math.min(13.5, (wall(a, floor) || 14.4) - 0.6), floor, -1, 0, half > 4 && half < 6 ? 0.42 : 0.7, sags ? 1 : 0.8);
+    o.tongue(line, k + 1 + (m.x > 0 ? 0 : 9), { sags, open: deep > 15, about: m });
   });
   yield new THREE.Mesh(o.build(), lava);
 }
