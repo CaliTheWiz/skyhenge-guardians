@@ -3974,6 +3974,7 @@ export class BoltPool {
       l: 1,
       gun: 'pulse',
       roll: 0,
+      quill: null,
     }));
     for (const k of Object.keys(BOLT_SHAPES) as Gun[]) {
       const m = (this.ms[k] = new THREE.InstancedMesh(
@@ -4009,6 +4010,7 @@ export class BoltPool {
     b.l = st.bolt[1];
     b.gun = this.ms[st.gun] ? st.gun : 'pulse';
     b.roll = rand(TAU);
+    b.quill = null;
     const c = this.ms[b.gun]!.instanceColor!.array,
       t = hot ? HOT : st.tint;
     c[i * 3] = t[0];
@@ -4032,7 +4034,7 @@ export class BoltPool {
   trails(r: Ribbons, ahead: number) {
     for (let at = 0; at < this.pool.items.length; at++) {
       const b = this.pool.items[at];
-      if (b.life <= 0 || b.gun === 'stitch') continue;
+      if (b.life <= 0 || b.gun === 'stitch' || b.quill) continue;
       const p = _v3.copy(b.p).addScaledVector(b.v, ahead),
         d = _v1.copy(b.v).normalize();
       if (b.gun === 'scatter') {
@@ -4084,7 +4086,7 @@ export class BoltPool {
     for (const k in this.ms) this.ms[k as Gun]!.instanceMatrix.array.fill(0);
     for (let i = 0; i < this.pool.size; i++) {
       const b = this.pool.items[i];
-      if (b.life <= 0) continue;
+      if (b.life <= 0 || b.quill) continue;
       live[b.gun] = 1;
       _v3.copy(b.p).addScaledVector(b.v, ahead);
       if (b.gun === 'scatter') {

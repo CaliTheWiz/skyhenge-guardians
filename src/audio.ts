@@ -575,6 +575,61 @@ export class AudioEngine {
     mod.stop(t + 0.18);
     this.track(mod, mg);
   }
+  /** The Arrow's gun once it swings wide: a bolt that whips off to one side, a blade that whirrs, a feather let go. */
+  quill(level: number, side: number) {
+    if (!this.ctx) return;
+    const k = rand(0.94, 1.06),
+      pan = side * 0.35;
+    if (level === 1) {
+      this.tone('sine', 1500 * k, 330, 0.13, 0.13, { attack: 0.002, wet: 0.2, pan });
+      this.hiss('bandpass', 2600 * k, 900, 0.14, 0.12, 1.8, 0.15, pan);
+    } else if (level === 2) {
+      this.tone('triangle', 980 * k, 610, 0.12, 0.1, { attack: 0.002, wet: 0.25, pan });
+      for (let i = 0; i < 3; i++) this.hiss('bandpass', 1900 * k, 2500, 0.035, 0.13, 3, 0.1, pan * (1 + i * 0.6), i * 0.045);
+    } else {
+      this.hiss('highpass', 2400 * k, 5200, 0.09, 0.1, 0.8, 0.15, pan);
+      this.tone('sine', 620 * k, 1180, 0.08, 0.07, { attack: 0.004, wet: 0.3, pan });
+    }
+  }
+  /** One turns round in the air and comes back. */
+  veered(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z);
+    this.hiss('bandpass', 900, 2600, 0.16, 0.13 * vol, 2.4, wet, pan);
+  }
+  /** A feather takes its place in the ring, a step higher for each. */
+  perched(n: number) {
+    if (!this.ctx) return;
+    const f = 523 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26][Math.min(n, 12) - 1] / 12 || 0);
+    this.tone('triangle', f, f, 0.09, 0.05, { attack: 0.002, wet: 0.4 });
+  }
+  /** And all of them strike at once: a rush in, one hard knock, and a shiver after it, harder the more there are. */
+  volley(x: number, z: number, n: number) {
+    if (!this.ctx) return;
+    const { pan, vol, wet } = this.place(x, z),
+      k = clamp(n / 12, 0.1, 1);
+    this.hiss('bandpass', 5200, 1100, 0.12 + 0.1 * k, (0.14 + 0.3 * k) * vol, 1, wet, pan);
+    this.tone('sine', 210, 44, 0.12 + 0.2 * k, (0.16 + 0.46 * k) * vol, { attack: 0.001, wet, pan });
+    if (n > 3) for (const f of [1318, 1976, 2637]) this.tone('triangle', f, f * 0.985, 0.3, 0.05 * k * vol, { at: 0.02, attack: 0.001, wet: wet + 0.3, pan });
+  }
+  /** The Arrow's bolts with the ship's own speed behind them: lower and harder the faster it goes, then with a crack of air. */
+  spear(k: number, level: number) {
+    if (!this.ctx) return;
+    this.pew(1 - k * 0.28);
+    this.tone('sine', 210, 62, 0.09, 0.08 + 0.2 * k, { attack: 0.001 });
+    if (level > 1 && k > 0.6) this.hiss('highpass', 3000, 6500, 0.045, 0.16, 0.8, 0.2);
+  }
+  /** Three talons across the air, one hard after the other. */
+  talons(side: number) {
+    if (!this.ctx) return;
+    for (let i = 0; i < 3; i++) {
+      const at = i * 0.032,
+        k = 1 - i * 0.12;
+      this.hiss('bandpass', 4200 * k, 620, 0.19, 0.3, 1.3, 0.2, side * (0.4 - i * 0.4), at);
+      this.tone('sawtooth', 420 * k, 90, 0.13, 0.06, { at, attack: 0.002, wet: 0.2, pan: side * (0.4 - i * 0.4) });
+    }
+    this.tone('sine', 150, 46, 0.24, 0.34, { attack: 0.004 });
+  }
   tick() {
     if (this.ctx) {
       this.tone('triangle', 2100, 1500, 0.07, 0.1);

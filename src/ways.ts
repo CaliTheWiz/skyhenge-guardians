@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, hash2, rand } from './config';
 import { Torrent } from './torrent';
+import { Quills } from './quills';
 import { Shades } from './shades';
 import { Chain } from './chain';
 import { BLOW, Tail, VENOM } from './tail';
@@ -196,6 +197,7 @@ export class Ways {
   private readonly greats: Great[];
   readonly chain: Chain;
   readonly shades: Shades;
+  readonly quills: Quills;
 
   constructor(
     scene: THREE.Scene,
@@ -204,6 +206,7 @@ export class Ways {
     this.jet = new Torrent(scene, [10, 26], 240);
     this.tail = new Tail(scene);
     this.chain = new Chain(game, id => this.has(id));
+    this.quills = new Quills(scene, game);
     this.shades = new Shades(scene, game, id => this.has(id));
     const batch = new PropBatch(scene, ARROW(), new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide }), 2, { tint: true });
     this.greats = [0, 1].map(() => {
@@ -226,6 +229,7 @@ export class Ways {
     this.hush();
     this.chain.reset();
     this.shades.reset();
+    this.quills.clear();
     this.jet.clear();
     this.slowT = -9;
     this.slowed = this.mach = this.loadT = this.loadK = 0;
@@ -379,7 +383,8 @@ export class Ways {
   /** A bolt as it leaves the gun. */
   loaded(b: Bolt) {
     const k = this.load;
-    if (k < 0.08) return;
+    this.quills.loose(b, 0);
+    if (b.quill || k < 0.08) return;
     b.dmg *= 1 + HOW.loadHit * k;
     b.l *= 1 + k * 1.5;
     b.w *= 1 + k * 0.9;
@@ -803,6 +808,7 @@ export class Ways {
     this.dive(dt, playing);
     this.chain.update(dt, playing);
     this.shades.update(dt, playing);
+    this.quills.update(dt, playing);
     for (const q of this.rings) {
       q.age += dt;
       q.p.addScaledVector(q.v, dt);
@@ -877,6 +883,7 @@ export class Ways {
   /** The great arrow's two ribbons, which wind round the way it came, the wake, the Spark's net, and the shades. */
   trails(r: { start(cap?: number): void; to(x: number, y: number, z: number, wide: number, r: number, g: number, b: number, hot: number, solid: number): void; end(): void }) {
     this.shades.trails(r);
+    this.quills.trails(r);
     for (const a of this.greats) {
       if (a.n < 2) continue;
       for (const s of [0, Math.PI]) {

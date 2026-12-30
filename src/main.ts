@@ -3997,7 +3997,7 @@ export class GameManager {
   shoot() {
     const s = this.skiff,
       st = s.st;
-    if (s.fireT > 0) return;
+    if (s.fireT > 0 || this.ways.quills.rake()) return;
     const stitch = st.gun === 'stitch';
     if (stitch && s.fireT < -0.2) s.run = 0; // a fresh press starts a fresh run
     s.fireT = (this.over ? st.overGap : st.fireGap) * this.ways.pace;
@@ -4049,7 +4049,7 @@ export class GameManager {
       this.audio.scatter();
     } else if (st.gun === 'sting') this.audio.sting();
     else if (st.gun === 'stitch') this.audio.stitch((s.run - 1) % row);
-    else this.audio.pew(1 + this.ways.load * 0.45);
+    else if (!this.ways.quills.arm || this.below) this.audio.pew(1 + this.ways.load * 0.45);
   }
   /** The Halo's sunbeam: always on while you hold fire, and hotter the longer it stays on the same target. */
   sear(dt: number) {
@@ -4988,7 +4988,11 @@ export class GameManager {
     for (const b of this.bolts.pool.items) {
       if (b.life <= 0) continue;
       b.life -= dt;
-      if (b.t && b.t.alive) {
+      const q = b.quill;
+      if (q) {
+        if (b.life <= 0) this.ways.quills.spent(q);
+        else if (!this.ways.quills.fly(b, q, dt)) continue;
+      } else if (b.t && b.t.alive) {
         const sp = b.v.length();
         _v1.copy(b.t.pos);
         if (runs(b.t)) _v1.addScaledVector(b.t.vel, b.p.distanceTo(b.t.pos) / sp);
@@ -5005,7 +5009,7 @@ export class GameManager {
         uz = b.v.z / L,
         seg = L * dt;
       for (const c of this.targets) {
-        if (!c.alive) continue;
+        if (!c.alive || c === q?.last) continue;
         const t = clamp((c.pos.x - ax) * ux + (c.pos.y - ay) * uy + (c.pos.z - az) * uz, 0, seg),
           dx = ax + ux * t - c.pos.x,
           dy = (ay + uy * t - c.pos.y) * (c.kind === 'crystal' ? 0.6 : 1),
@@ -5015,6 +5019,7 @@ export class GameManager {
           this.hits++;
           this.shotDir.set(ux, uy, uz);
           this.strike(c, ax + ux * t, ay + uy * t, az + uz * t, -ux, -uz, b.dmg);
+          if (q) this.ways.quills.met(b, q, c, ax + ux * t, ay + uy * t, az + uz * t);
           if (this.skiff.st.gun === 'sting') {
             this.sting(c, ax + ux * t, ay + uy * t, az + uz * t);
             this.ways.chain.stung(c, b.dmg);
@@ -6005,6 +6010,7 @@ export class GameManager {
     this.bolts.sling = this.skiff.slingT;
     if (this.skiff.slingT > 0) this.lines();
     this.bolts.draw(this.acc);
+    this.ways.quills.draw(this.acc);
     this.cuts.update(sdt);
     this.drones.draw(sdt);
     if (this.phase === STATE.FINALE) {

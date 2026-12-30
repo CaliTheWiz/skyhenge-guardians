@@ -1,5 +1,6 @@
 /* SKYHENGE GUARDIANS / types.ts
    Shapes shared between modules. Types only: nothing here reaches the build. */
+import type { Quill } from './quills';
 import type { Seep } from './seep';
 import type { Pool } from './springs';
 import type * as THREE from 'three';
@@ -190,6 +191,8 @@ export interface Bolt extends PoolableEntity {
   gun: ChassisConfig['gun'];
   /** A turn about its own path, so no two lie the same way. */
   roll: number;
+  /** What it carries if the Arrow's gun is upgraded (quills.ts). */
+  quill: Quill | null;
 }
 export interface Bomb extends PoolableEntity {
   readonly p: THREE.Vector3;
