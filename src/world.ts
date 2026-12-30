@@ -2684,15 +2684,18 @@ export class WorldBuilder {
         ...CRYSTALS.map(([x, z]) => [x, z, 6] as const),
         ...LAIRS.map(([x, z]) => [x, z, 9] as const),
       ];
-    let best = [0, 0, 1.5];
-    for (let k = 0.5; k < 0.84; k += 0.02) {
+    let best = [0, 0, 1.5],
+      from = 0.5;
+    // among the ships it comes up past the last of the paved ways, and runs under none of them
+    if (isl === this.islands[FLEET.isle]) for (let k = 0.5; k < 0.8; k += 0.01) if (paved(isl.x + c * R * (k - 0.09), isl.z + s * R * (k - 0.09))) from = k;
+    for (let k = from; k < 0.84; k += 0.02) {
       const x = isl.x + c * R * k,
         z = isl.z + s * R * k,
         r = Math.min(isl.R > 30 ? 3 : 2.3, R * (1 - k) - 2.4, ...busy.map(q => len(q[0] - x, q[1] - z) - q[2] - 1.2)),
         worth = r - Math.abs(k - 0.62) * 2;
       if (r > 1.4 && (!best[1] || worth > best[0])) best = [worth, k, r];
     }
-    const k = best[1] || 0.62;
+    const k = best[1] || Math.max(from, 0.62);
     return pool(isl.x + c * R * k, isl.z + s * R * k, best[2], a, (x, z) => this.islandHeight(isl, x, z));
   }
   /** Vents out in the lava and along its edge, clear of the roosts, the ring lanes, the wind columns, the shelves and everything there is to fight. */
