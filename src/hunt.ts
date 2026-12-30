@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { AIR, GL_AIR } from './air';
 import { clamp, damp, rand, smooth, wrapAngle } from './config';
 import { Crowned } from './crowned';
-import { BURNT, CHIN, HOLDS, TAIL, girth, on } from './leviathan';
+import { BURNT, CHIN, HOLDS, S as SCALE, TAIL, girth, on } from './leviathan';
+import { Mends } from './mends';
 import { folds } from './stream';
 import { TIME } from './textures';
 import { gemMaterial } from './titan';
@@ -32,6 +33,8 @@ const HP = 14,
   PLAN = [['wave', 'song'], ['song', 'wave', 'wave'], ['song', 'song', 'wave']] as const,
   /** Seconds without a crystal broken after which the ones that are left begin to flare, and how long it takes them. */
   LOST = [50, 40] as const;
+/** Where on its body the rings stand that mend a ship, told as its crystals are: between those, down its back and along both sides. */
+const RINGS = [[12, 0.5], [6, 0.2], [6, 0.8], [-3, 0.5], [-14, 0.24], [-14, 0.76], [-26, 0.31], [-26, 0.69]].map(([z, a]) => on(z * SCALE, a * Math.PI, 21));
 type Kind = 'song' | 'wave';
 interface Wall {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -55,6 +58,7 @@ export class Hunt {
   free = false;
   /** Whether a ship is on its back, and for how long. */
   ridden = 0;
+  readonly mends: Mends;
   private readonly gems: Crowned;
   private readonly stars: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[];
   private readonly walls: Wall[];
@@ -94,6 +98,7 @@ export class Hunt {
       sh.fragmentShader = `${GL_AIR}\n${sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = misty(gl_FragColor.rgb, vPatW);')}`;
     }, '-aloft', mat);
     this.marks = HOLDS.map((_, i) => ({ kind: 'sand', role: 'boss', pos: V(), vel: V(), r2: (BACK.includes(i) ? 40 : 26) ** 2, alive: false, sh: 0, hp: 0, hit: 0 }));
+    this.mends = new Mends(this.root, RINGS.length);
     const flat = new THREE.PlaneGeometry(2, 2);
     this.stars = HOLDS.map(() => {
       const m = new THREE.Mesh(flat, starMaterial());
@@ -123,6 +128,7 @@ export class Hunt {
     this.callT = 5;
     whale.body.bare.fill(0);
     whale.song = 0;
+    this.mends.begin();
     this.marks.forEach(m => Object.assign(m, { hp: HP, hit: 0, alive: false }));
     for (const w of this.walls) w.on = w.mesh.visible = false;
     this.float(from);
@@ -197,6 +203,11 @@ export class Hunt {
     if (this.left && this.begun && this.ridden > 1.5 && (this.rest -= dt) < 0) this.start(s, n);
     whale.song = damp(whale.song, this.walls.some(w => w.on && w.kind === 'song') ? 1 : 0, 2.4, dt);
     this.run(dt, s, high);
+    RINGS.forEach(({ p, n: way }, i) => {
+      body.place(p.z, p.x, p.y, _a, _q);
+      this.mends.put(i, _a, _q.multiply(_up.setFromUnitVectors(_b.set(0, 1, 0), _c.copy(way).setZ(0).normalize())));
+    });
+    this.mends.update(dt, here && !this.free, here && !s.dead ? s : null);
     // the crystals, where the body has them, or where they hang
     const flare = smooth(LOST[0], LOST[0] + LOST[1], this.idle);
     marks.forEach((m, i) => {
@@ -320,6 +331,7 @@ export class Hunt {
 }
 const _a = V(),
   _b = V(),
+  _c = V(),
   _q = new THREE.Quaternion(),
   _r = new THREE.Quaternion(),
   _up = new THREE.Quaternion(),

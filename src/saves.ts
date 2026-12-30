@@ -158,7 +158,7 @@ export const keepRun = (run: RunSave | null, n = slot) => {
 
 /* ---------- the place kept in another world ---------- */
 /** Which world each is in, and how many things there are to break at it, not counting the scorpion's heart: with that gone there is nothing to come back to. */
-const THERE: Readonly<Record<LandStage, readonly [land: LevelId, many: number]>> = { crystals: ['sandhenge', 3], chase: ['sandhenge', 0], den: ['sandhenge', 3], belly: ['starhenge', 0] };
+const THERE: Readonly<Record<LandStage, readonly [land: LevelId, many: number]>> = { crystals: ['sandhenge', 3], chase: ['sandhenge', 0], den: ['sandhenge', 3], belly: ['starhenge', 7] };
 const isPlace = (d: unknown): d is LandSave => {
   const r = d as (Partial<LandSave> & { map?: number }) | null;
   if (typeof r !== 'object' || r === null || r.map !== LAND_MAP) return false;

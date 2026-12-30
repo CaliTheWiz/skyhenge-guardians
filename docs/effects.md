@@ -67,6 +67,12 @@
   | Void Titan | Sweeping beams, falling lances | A tear in the air: void inside, both edges burning, two strands wound round it | Its hands point the beams and call the lances down. A lance breaks the ground where it lands | `beamWarn`, `beamFire` |
   | Void Titan | Crystal thrown from overhead | A great violet splinter with the void torn along behind it, turning as it falls. A ring marks the place, and a second one in four pieces closes on its middle | A hole full of stars opens there, and snaps shut on what it flung out | `lift` while it is held up, `plunge`, `gulf` |
   | Void Titan | Its end | A shell of light, then wide torn streams of the void and splinters of black armour | They hang for a breath and are drawn into the sealed portals, a ring at a time | `shatter`, then `swallow` at each ring |
+  | Spindles, two of them | Sweep | A thread of light drawn tight between them, across the way | Slack and wavering at first, then straight; it comes back past the ship leaving four fainter ones behind it | `drawThread`, then `scythe`; `stitchSnap` when one is shot |
+  | Spindle, alone | Whorl | A wheel of six gold hooks on a thread | Wound up in a coil of light, thrown out, stands there spinning, and is pulled back | `windUp`, and again with 0 as it goes |
+  | Void Whale's heart | Thorns | Black spikes, alight at the root | Knuckles in the crust first, then straight out, and back in | `spitThorn` |
+  | Void Whale's heart | Beat | A band of red light, two bright edges with a crooked line between them, and a wake on the inside | The heart swells with a thin ring round it, and that runs out to the walls | `heartSwell`, then `pulse` |
+
+  Rings that mend are the one green light there is on the whale and in it, thick at the rim and clear in the middle, with motes that rise through it (`src/mends.ts`). It goes into the ship that needs it (`mended`).
 
   | Hazard | Warning | Hit | Ends as | Sound |
   | --- | --- | --- | --- | --- |

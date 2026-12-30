@@ -20,8 +20,8 @@ its size.
 | --- | --- | --- |
 | The hunt | `src/hunt.ts` | It swims round both worlds. Nine crystals hold the void on it: six hang about the worlds, some of them hidden, three are in its back |
 | Swallowed | `src/feast.ts`, `src/sunder.ts` | It breaks the cracked world, eats it, turns and comes for the ship |
-| Inside | `src/belly.ts` | A hall of ribs that squeezes, webs with one hole each, and the heart |
-| The way out | `src/spout.ts` | Out of the top of its head, past the islands, to the moon |
+| Inside | `src/belly.ts`, `src/heart.ts` | A hall of ribs that squeezes, with webs across it and three nests, each shut by a gate that crystals hold. Then the heart, in a room of its own |
+| The way out | `src/shaft.ts`, `src/spout.ts` | The room shuts round the ship and drives it up through the roof, out of the top of its head, past the islands, to the moon |
 | After that | `src/wreck.ts` | It lives there. The world does not come back: there is broken crust, and islands |
 
 - **A ship is stopped by the skin that is drawn.** `reach` in `src/leviathan.ts` is measured off that skin when it is built, for a few ways its mouth can stand, and `near` in `src/whale.ts` asks it.
@@ -44,8 +44,20 @@ its size.
 - **`CRACKED.at` moves.** When the world is gone its middle is put far away, so nothing pulls or stops a ship there. `feast.home` keeps where it was.
 - **Nothing chases the ship once it is out.** There was a black hole where the world had stood, to be outrun by flying through a line of stars. Whoever lost the line was pulled in again and again
   with no way to tell what to do about it, and it stood where the islands should be seen.
-- **A save keeps one place here, inside the whale** (`belly` in `src/saves.ts`). It is kept when you are swallowed, and lasts until the win.
+- **Rings that mend stand in its hide** (`src/mends.ts`), between its crystals, where the way from one to the next goes through them. One keeps its light if the ship is whole, and otherwise has it back after
+  14 seconds, so that going round again is worth it.
+- **A save keeps one place here, inside the whale** (`belly` in `src/saves.ts`), with which crystals of the hall are gone. It is kept when you are swallowed and each time a gate opens, and lasts until the win.
 - **Flying into its open mouth later starts it all again.** The world is back for as long as that takes, because the whale has to have something to eat.
+
+## Inside it
+- **Nothing pulls at the heart.** It used to be flown round like a world, which held every ship down on its crust: there was one way to fly there and nothing to choose. Now the room is over 400 m to the
+  walls, guns reach across it (`sight`), and there are vessels, islands and rings that mend out there to use.
+- **A crystal behind the heart is not a target** (`alive` goes, `hp` stays), because nothing else stops a shot there.
+- **What it does depends on where you are.** Thorns are for whoever is within 125 m of the crust. The ring that a beat sends out is for everybody, in the plane the ship flies in, so any way out of that plane will do.
+- **Spindles** (`src/spindles.ts`) guard the nests, and come out of the walls after the third and the sixth crystal. They keep before the ship wherever it goes, so they pull a fight away from the crystal it was at.
+- **The room, the vessels, the ribs and what a ship can touch shut by one number** (`uClench`; `wall` says it in the code, `GL_CLENCH` on the graphics card). Change one and change the other.
+- **The ship is driven out, it does not have to find the way.** `drive` in `src/shaft.ts` takes it round the heart, never through it, and up. That is the one place here that turns the view by itself (`face`).
+- **Everything lives by the heart's beat**: its light in the walls, the pulses along the vessels, and each stroke with which the room shuts.
 
 ## The islands in the debris
 They are there from the moment the ship is out (`src/wreck.ts`). They are few and large, and their solid parts turn with them, so `Wreck.solid` asks in each island's own measure instead of `Deep`'s list.

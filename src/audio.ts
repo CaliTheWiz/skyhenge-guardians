@@ -1611,6 +1611,86 @@ export class AudioEngine {
       this.tone('triangle', 520, 130, 0.12, 0.2, { attack: 0.002, wet: 0.3 });
     } else this.tone('sawtooth', 70, 132, 0.8, 0.09, { attack: 0.5, wet: 0.5 });
   }
+  /** The heart draws itself up before a beat that goes out to the walls, and then that beat. */
+  heartSwell(D: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 38, 96, D, 0.34, { attack: D * 0.85, wet: 0.4 });
+    this.tone('triangle', 152, 392, D, 0.07, { attack: D * 0.9, wet: 0.7 });
+    this.hiss('bandpass', 260, 1100, D, 0.1, 2.2, 0.5);
+  }
+  pulse() {
+    if (!this.ctx) return;
+    this.tone('sine', 120, 27, 0.9, 0.85, { attack: 0.006, wet: 0.45 });
+    this.tone('sawtooth', 196, 74, 1.5, 0.09, { wet: 0.7 });
+    this.hiss('lowpass', 1700, 130, 1.5, 0.4, 0.8, 0.5);
+  }
+  /** A ring gives its light to a ship: three warm notes that open into one, with water in them. */
+  mended() {
+    if (!this.ctx) return;
+    [329.6, 415.3, 493.9, 659.3].forEach((f, i) => {
+      this.tone('sine', f, f * 1.003, 1.5 - i * 0.12, 0.15, { at: i * 0.07, attack: 0.05, wet: 0.8, pan: (i - 1.5) * 0.25 });
+      this.tone('triangle', f * 2, f * 2.01, 0.5, 0.04, { at: 0.05 + i * 0.07, wet: 0.9 });
+    });
+    this.hiss('bandpass', 700, 2600, 0.8, 0.07, 3, 0.7);
+  }
+  /** Spindles let themselves down out of the walls: threads run off, one after another. */
+  unspool() {
+    if (!this.ctx) return;
+    for (let i = 0; i < 4; i++) {
+      this.tone('triangle', 1250 - i * 140, 430 - i * 50, 0.42, 0.07, { at: i * 0.11, wet: 0.6, pan: i % 2 ? 0.5 : -0.5 });
+      this.hiss('bandpass', 3400 - i * 300, 1300, 0.3, 0.06, 6, 0.4, i % 2 ? 0.5 : -0.5, i * 0.11);
+    }
+  }
+  /** Two of them draw the thread between them tight: a string that is tuned up. */
+  drawThread(D: number, x: number, z: number) {
+    if (!this.ctx) return;
+    const pan = this.panOf(x, z);
+    this.tone('sawtooth', 110, 440, D, 0.08, { attack: D * 0.7, wet: 0.5, pan });
+    this.tone('sine', 220, 880, D, 0.13, { attack: D * 0.8, wet: 0.5, pan });
+  }
+  /** And swing it through the air. */
+  scythe(x: number, z: number) {
+    if (!this.ctx) return;
+    const pan = this.panOf(x, z);
+    this.tone('sine', 880, 660, 1.1, 0.16, { attack: 0.01, wet: 0.5, pan });
+    this.hiss('bandpass', 900, 5200, 0.75, 0.26, 2.4, 0.4, pan, 0.12);
+  }
+  /** One winds up its whorl for so many seconds, and with none it lets go: a top that hums off and comes back. */
+  windUp(D: number, x: number, z: number) {
+    if (!this.ctx) return;
+    const pan = this.panOf(x, z);
+    if (D) {
+      for (let i = 0; i < 7; i++) this.tone('square', 90 + i * 26, 70 + i * 26, 0.05, 0.05, { at: D * (1 - (1 - i / 7) ** 1.6), wet: 0.3, pan });
+      return;
+    }
+    this.tone('triangle', 230, 520, 0.7, 0.17, { attack: 0.02, wet: 0.4, pan });
+    this.tone('triangle', 520, 210, 0.75, 0.15, { at: 0.72, attack: 0.02, wet: 0.4, pan });
+    this.hiss('bandpass', 700, 1500, 1.4, 0.12, 5, 0.3, pan);
+  }
+  /** The room shuts round the ship, one stroke of it, `k` from 0 to 1 through. */
+  clench(k: number) {
+    if (!this.ctx) return;
+    this.tone('sine', 88 + 34 * k, 26, 0.55, 0.9, { attack: 0.008, wet: 0.3 });
+    this.hiss('lowpass', 900 + 900 * k, 90, 0.6, 0.55, 1.1, 0.35);
+    this.hiss('bandpass', 420, 190, 0.5, 0.22, 3.5, 0.5, 0, 0.08);
+    this.tone('sawtooth', 55 * 2 ** (k * 1.2), 52 * 2 ** (k * 1.2), 0.62, 0.1, { attack: 0.2, wet: 0.6 });
+  }
+  /** Up the shaft: a column of air, higher and higher, until it is out. */
+  geyser(D: number) {
+    if (!this.ctx) return;
+    this.hiss('bandpass', 260, 4200, D, 0.6, 0.8, 0.3);
+    this.hiss('lowpass', 300, 1500, D, 0.5, 0.7, 0.2);
+    this.tone('sawtooth', 46, 185, D, 0.16, { attack: D * 0.8, wet: 0.4 });
+    this.tone('sine', 92, 740, D, 0.12, { attack: D * 0.9, wet: 0.7 });
+  }
+  /** And out. */
+  burstOut() {
+    if (!this.ctx) return;
+    this.tone('sine', 150, 20, 2.6, 1, { attack: 0.004, wet: 0.4 });
+    this.hiss('highpass', 900, 5200, 3.4, 0.4, 0.5, 0.6);
+    this.hiss('lowpass', 5200, 160, 4.2, 0.7, 0.5, 0.5);
+    [261.6, 392, 523.3, 784, 1046.5].forEach((f, i) => this.tone('sine', f, f * 1.002, 4.6 - i * 0.4, 0.11, { at: 0.1 + i * 0.09, attack: 0.05, wet: 0.9, pan: (i - 2) * 0.3 }));
+  }
   /** And comes up out of the clouds, or goes back in: the whole sky pushed aside. */
   breach(k: number, pan: number) {
     if (!this.ctx) return;
