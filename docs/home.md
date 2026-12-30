@@ -25,7 +25,7 @@
   Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
   flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
 - **At home there is no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
-  felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over one of the back islands is there for that.
+  felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. The stone fliers are there for that, and nothing shoots at anybody who has not woken them.
 - It must leave the run alone: no checkpoint or ghost comes from it, and a kept run is still there afterwards.
 - **The ships climb in a low spiral over the grass of the western island** (`FLEET` in `src/layout.ts`, `CLIMB` in `src/home.ts`), in the order they are
   won, and a new one goes on top. They belong to the island, so they are kept close to it: high over its stones they read as something else in the sky. Its
@@ -51,10 +51,10 @@
   arrive over the southern shore, with every portal in view.
 - The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
 - **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
-  there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
+  there is to practise on, the gongs and the stone fliers, is by the back island on the right. All of it in the first view was too much at once.
 - **Home is the same place as Skyhenge, without what only a run needs** (`calm` in `src/world.ts`). Its islands, old stones, trees, flags, water, light and colors are what
   make it that place, so home and the level have the same ones, and nothing is added at one that the other does not have. What goes at home is what fills the
-  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. What a run lacks is the ships, the forge, the obelisk and the gongs, until it is won. Charges, shells and jars stay only by the gongs (`idle`). What is
+  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. What a run lacks is the ships, the forge, the obelisk, the stone fliers and the gongs, until it is won. Charges, shells and jars stay only by the gongs (`idle`). What is
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
 - **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
@@ -78,6 +78,16 @@
 - Of a ship still to be won there is only the outline too (`idols`), with no name and no light of its own, and it can't be taken.
 - **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no outline and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
+- **The gongs hang off the outer side of that island**, away from the volcano (`GONGS` in `src/home.ts`). In the gap between the two they were in front of everything there is to look
+  at. The freed Dragon goes past them on that side too (`GONGS` in `src/dragonday.ts`), so move both. What is within 60 m of a gong keeps its charges, shells and jars.
+- **The stone fliers wake when you fly up to them** (`src/flock.ts`, `FLOCK` in `src/layout.ts`): two flankers and a sentinel, the same ones as in a run, asleep on three broken columns.
+  - They are statues of what comes out of them, so no line has to say what they are for. Pale stone and violet runes keep them apart from the rings of light, the black
+    obelisk and the forge, which all take you somewhere.
+  - The sentinel used to be up all the time, and shot at whoever only wanted to hit a gong. Now it is one of the three.
+  - Once all are down they grow back in stone after a few seconds, and wake again when you have been away and come back. If you go far off they give up.
+  - Their shots are felt and cost nothing. They pay no runes, or the forge could be paid for without playing a level. While they are up, T and the double tap turn to them before the gongs.
+  - They stand at the front of the island, where you see them as you come, clear of the old stones, the spring and the fox's way. The Dragon sleeps on that island with its tail
+    curled round it, further than its bed (`LAIRS`) looks: at the outer edge the tail lay in the columns. The `home` test measures that.
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
 
@@ -178,7 +188,7 @@
 ## Runes and upgrades
 
 `src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
-is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
+is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and secrets. Nothing here can be bought with money. Ships are won, not bought;
   runes only make the ones you have better.
@@ -191,8 +201,14 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   finished ship, and 70 to 130 in a plain one.
   The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
 - One clear pays about 200 runes and a ship takes about 600, so the first step is one or two runs away and a finished ship is a few clears.
-- The forge opens by flying into it, and has to be left before it will open again, or it would trap you. It hangs under the way out so
-  that nobody flies into it by accident. Its three tablets light for the ship you are in.
+- The forge opens by flying into it, and has to be left before it will open again, or it would trap you.
+- **It is an obelisk split down the middle, 47 meters tall, that you fly in through.** It has to be the biggest thing on its island and read as an
+  obelisk from where you come in, beside portals and a volcano; a low hearth between two horns did not. The split is wide enough for every ship from the front and from
+  behind, which the `forge` test flies.
+- **It shows how far your ship is without knowing what the upgrades are.** `carve` gets a number from 0 to 3 for each. A tablet circles it for each,
+  up to four, and the runes on its faces burn from the foot up with all of them together, in the ship's own color. So upgrades can change without touching it.
+  The tablets go round it, not in the split: three in there would be too small to read, and in the way.
+- Its fire lights only what faces it (`fireside`), worked out once. A model can bring such light of its own in `userData.glow`, see `carveGeometry`.
 - The ship page and the end screen each have a button to it. Any menu can open it with `openForge(ship)`, over the screen that is up;
   `closeForge` goes back there. A new game's ship page has no button, as nothing has been earned yet. It is made of real buttons, so
   a controller works it with nothing added to `src/pad.ts` but B to leave.

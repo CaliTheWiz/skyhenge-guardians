@@ -17,6 +17,8 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['home', 'Home'],
     ['open', 'Home with every portal open'],
     ...['Sandhenge', 'Starhenge', 'Icehenge', 'Wildhenge', 'Stormhenge', 'The last world'].map((w, i) => [`burst${i + 1}`, `${w}'s island: sealed, then open`]),
+    ['forge', "The upgrades' obelisk"],
+    ['fliers', 'The stone fliers'],
     ['new', 'A new game'],
     ['canyon', 'Skyhenge from the start'],
     ['keeper', 'The Sky Dragon'],
@@ -85,6 +87,19 @@ const after = () => {
       s.blur();
       if (!g || !at) return;
       if (at === 'home') g.goHome();
+      else if (at === 'forge') {
+        // a way in front of it, with enough to buy something and see it light up
+        g.goHome();
+        if (g.shop.runes < 600) g.shop.gain(600);
+        const f = g.home.hearth,
+          k = g.skiff,
+          yaw = Math.atan2(-2 - f.x, 214 - f.z);
+        k.reset(f.x + Math.sin(yaw) * 105, f.z + Math.cos(yaw) * 105, yaw);
+        k.pos.y = k.mark.y = f.y + 12;
+        k.yaw = g.inp.yaw = g.rig.yaw = yaw;
+        g.inp.pitch = g.rig.pitch = -0.06;
+        g.rig.snap = true;
+      }
       else if (at === 'open' || at.startsWith('burst')) {
         // a world that is not built yet has no way in: its ring can be looked at open, and flown through to the other side
         const h = g.home;
@@ -121,6 +136,17 @@ const after = () => {
           d.sheet.open = false;
           h.seals.release(d.seal, 20);
         }
+      }
+      else if (at === 'fliers') {
+        // a way in front of them, with the gongs behind
+        g.goHome();
+        const f = g.home.flock.at,
+          k = g.skiff;
+        k.reset(f.x + 14, f.z + 62, 0.22);
+        k.pos.y = k.mark.y = f.y + 13;
+        k.yaw = g.inp.yaw = g.rig.yaw = 0.22;
+        g.inp.pitch = g.rig.pitch = 0;
+        g.rig.snap = true;
       }
       else if (at === 'new') {
         // on the third save, which is emptied for it
