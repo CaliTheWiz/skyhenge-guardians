@@ -27,6 +27,7 @@ export const TESTS = {
   scorpion: { s: 65, of: 'scorpion wayout sting hold rubble sand gorge squall scorpionday' },
   wells: { s: 130, of: 'oasis daybreak pools wells hollows remnants desert critters furrows flora strata sand gorge scorpionday' },
   captive: { s: 90, of: 'wells hollows captive joining pools sand gorge progress skins glasswing' },
+  mirror: { s: 150, of: 'mirror robbed ripple stray progress gorge ruins wastes' },
   worlds: { s: 110, of: 'lands passage portals seals sand wayout progress making foxwood' },
   passage: { s: 170, sharp: true, of: 'passage making carver chisel voxels readying lands sand strata wastes vistas portals' },
   flight: { s: 150, of: 'entities helm upgrades ways' },

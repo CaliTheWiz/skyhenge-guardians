@@ -530,7 +530,7 @@ export class Home {
     this.dot(lit(won));
     for (const g of this.gongs) this.hang(g);
     this.settle();
-    this.stray.wake(won.crack, won.done('foxwood'));
+    this.stray.wake(won.fox, won.crack, won.done('foxwood'));
     this.line(skins, won);
   }
   private settle() {
@@ -552,7 +552,7 @@ export class Home {
     this.flying = ship;
     this.settle();
     this.dot(lit(won));
-    this.stray.wake(won.crack, won.done('foxwood'));
+    this.stray.wake(won.fox, won.crack, won.done('foxwood'));
     for (const s of this.stands) s.up = 0;
     this.primer.rise(0);
     this.flock.rise(0);
@@ -697,7 +697,7 @@ export class Home {
   /** Does one piece of what coming home would have to build, ahead of time: a won run turns into it with no moment to hide that in. True if it
       was the fox, and null once there is nothing left. The skin of the ship you fly is won with the run, so its place gets the real one. */
   ready(ship: ChassisId, skins: SkinLocker, won: Progress) {
-    if (this.stray.prepare()) return true;
+    if (won.fox && this.stray.prepare()) return true;
     for (const s of this.stands) {
       const { look, empty } = this.looks(s, ship, skins, won);
       if ((!empty || (s.ship === ship && won.has(ship))) && this.skiff.build(s.ship, look)) return false;

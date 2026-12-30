@@ -576,6 +576,8 @@ export type RunStage = 'canyon' | 'keeper' | 'islands' | 'warden';
 /** `home` is no run at all: flying free, with nothing that can hurt you. `away` is any world past Skyhenge: which one is in `land`. */
 export type Stage = RunStage | 'home' | 'away';
 export type LevelId = 'skyhenge' | 'sandhenge' | 'foxwood';
+/** The worlds that each hide a piece of the broken mirror (mirror.ts), also those that are not made yet. */
+export type PieceId = 'sandhenge' | 'starhenge' | 'icehenge' | 'wildhenge' | 'stormhenge';
 /** What a save remembers having found or freed that nothing else in it tells. The wells of the free desert have a list of their own. */
 export type FindId = 'crater' | 'climb' | 'sleeper' | 'racer' | 'hawk' | `vein${0 | 1 | 2 | 3 | 4 | 5}`;
 export type SaveSlot = 1 | 2 | 3;

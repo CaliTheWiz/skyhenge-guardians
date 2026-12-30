@@ -61,5 +61,10 @@ under the sand and nothing in it that means any harm.
 - **The racer who overslept lives here too, if he was up when the storm came** (`settle`, `live` in `src/raiders.ts`): figures of eight over the oasis, with his gold trail, and now and then a roll.
   He comes in over the arch as the green spreads. If nobody woke him the storm had him: his camp is there with the fire out and nobody in it. Nothing says so. Which of the two it is stays in the save
   (`racer` in `src/progress.ts`), and he races again from here only if he is here. A save that freed the desert before this was counted has him.
+- **A piece of the broken mirror hangs in the hollow pyramid** (`src/robbed.ts`, `src/mirror.ts`), the one with the white top near the end of the course. The way in is broken through its back, which
+  nobody sees from the race, and light in all colours wanders over the walls of the room in there. It is only there in the free desert. Whoever comes near has it at once, whatever becomes of the ship; it holds itself up for a look first, drawn
+  over everything, since a ship that flies on into the wall would lose sight of it.
+- **What stops a ship there is worked out from the shape itself** (`far` in `src/robbed.ts`: how far a point is from the stone). Round stones, which stand in for everything else out there, can only be
+  flown round, not into. Shots and the lens go by it as well.
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
-- `npm test -- storm` flies over the buried course to the den and in through its roof. `npm test -- captive` opens the five wells and flies up to what they set free. `npm test -- wells` flies low over sand and water, and scares the birds.
+- `npm test -- storm` flies over the buried course to the den and in through its roof. `npm test -- mirror` flies every ship into the pyramid and out. `npm test -- captive` opens the five wells and flies up to what they set free. `npm test -- wells` flies low over sand and water, and scares the birds.

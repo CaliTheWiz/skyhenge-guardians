@@ -179,6 +179,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
 | `src/oasis.ts`, `src/daybreak.ts`, `src/pools.ts`, `src/critters.ts` | The desert once it is free: the oasis, the light it comes back in, the lie of its rock and water, and the small life there |
 | `src/remnants.ts` | What still sticks out of the sand where the course ran |
+| `src/mirror.ts`, `src/robbed.ts` | The pieces of the broken mirror that bring the fox home, one in each freed world, and the hollow pyramid where the desert's hangs |
 | `src/ruins.ts`, `src/masonry.ts`, `src/statues.ts`, `src/geodes.ts` | The shapes of all that stands in the desert: broken ships and pyramids, what was built along the race, guardians and bones, crystals |
 | `src/fabric.ts` | The sandstone, timber and bone that is made of |
 | `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |

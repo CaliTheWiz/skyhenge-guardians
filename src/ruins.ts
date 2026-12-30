@@ -7,6 +7,7 @@ import { TAU, clamp, fbm, hash2, lerp, seeded, smooth } from './config';
 import { ALONG } from './fabric';
 import { GUST, TIME } from './textures';
 import { speck } from './grain';
+import { breach, line } from './robbed';
 import { GeoBatch, M, box } from './world';
 import type { Random } from './types';
 
@@ -254,6 +255,8 @@ export interface Pyramid {
   readonly coat: number;
   readonly fallen: number;
   readonly seed: number;
+  /** Robbers have been in it, from the back (robbed.ts). */
+  readonly robbed?: boolean;
 }
 /** A pyramid of courses of hewn blocks. It is carried down on every side until the ground covers its foot, so that on a slope one side is
     higher than another and none of it hangs. Gives back what stops a ship: round things, and how high each reaches. */
@@ -281,7 +284,8 @@ export function pyramid(b: GeoBatch, o: Pyramid, ground: Ground) {
     white = new THREE.Color(0xe6d6b8),
     tone = STONES.map(c => new THREE.Color(c)),
     colour = new THREE.Color(),
-    stops: { x: number; z: number; r: number; top: number }[] = [];
+    stops: { x: number; z: number; r: number; top: number }[] = [],
+    courses: { y: number; h: number }[] = [];
   let y = foot,
     n = 0;
   while (y < top - 1.2) {
@@ -290,6 +294,7 @@ export function pyramid(b: GeoBatch, o: Pyramid, ground: Ground) {
       w1 = wide(y + h),
       high = (y - level) / (apex - level),
       last = y + h >= top - 1.2;
+    courses.push({ y, h });
     for (let side = 0; side < 4; side++) {
       const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][side],
         /** `u` along the face, `d` out from the middle. */
@@ -297,8 +302,14 @@ export function pyramid(b: GeoBatch, o: Pyramid, ground: Ground) {
         many = Math.max(1, Math.round((w * 2) / (h * 1.75))),
         cuts = Array.from({ length: many + 1 }, (_, i) => (i === 0 ? -w : i === many ? w : -w + ((i + (n % 2 ? 0.25 : -0.25) + (q() - 0.5) * 0.22) / many) * w * 2));
       for (let i = 0; i < many; i++) {
-        const [u0, u1] = [cuts[i], cuts[i + 1]],
-          mid = (u0 + u1) / 2,
+        let [u0, u1] = [cuts[i], cuts[i + 1]];
+        if (o.robbed && side === 2) {
+          const [e0, e1] = [-breach(y - level, n, 0), breach(y - level, n, 1)];
+          if (e1 && u0 < e0) u1 = Math.min(u1, e0);
+          else if (e1 && u1 > e1) u0 = Math.max(u0, e1);
+          else if (e1) continue;
+        }
+        const mid = (u0 + u1) / 2,
           end = i === 0 || i === many - 1,
           p = at(mid, y, w);
         if (ground(p.x, p.z) > y + h + 1.5) continue; // under the sand
@@ -356,6 +367,7 @@ export function pyramid(b: GeoBatch, o: Pyramid, ground: Ground) {
       b.add(hewn(s * 1.5, s, s * 1.2, 0.3, i * 7), M(p.x, y + s * 0.32, p.z, (q2() - 0.5) * 0.5, q2() * TAU, (q2() - 0.5) * 0.5), STONES[i % 4], { jitter: 0.05 });
     }
   }
+  if (o.robbed) line(b, { ...o, level, apex }, courses, out, wide, seeded(o.seed + 21));
   // square, so round things: one that fills it and one toward each corner
   for (let k = 0; k < 7; k++) {
     const y0 = lerp(level - 6, top, k / 7),

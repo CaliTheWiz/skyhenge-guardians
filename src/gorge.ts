@@ -10,6 +10,7 @@ import { TAU, clamp, damp, hash2, lerp, noise2, seeded, smooth, wrapAngle } from
 import { HOLLOWS, dip, settle } from './hollows';
 import { crag } from './pools';
 import { TIME } from './textures';
+import type { Robbed } from './robbed';
 import type { PlayerSkiff } from './entities';
 
 /** Travelling from the start to the gate, a stretch at a time: metres, bend in radians (left is positive), and what it has become by
@@ -1275,10 +1276,12 @@ export class Gorge {
   }
   /** Something alive that shots stop at, once there is one. */
   bulk: ((x: number, y: number, z: number) => boolean) | null = null;
+  /** The hollow pyramid, once it stands. */
+  robbed: Robbed | null = null;
   /** And what stands in the middle of the den in the free desert (captive.ts). */
   pen: ((x: number, y: number, z: number) => boolean) | null = null;
   solid(x: number, y: number, z: number) {
-    if (this.bulk?.(x, y, z) || this.pen?.(x, y, z)) return true;
+    if (this.bulk?.(x, y, z) || this.pen?.(x, y, z) || (this.robbed && this.robbed.far(x, y, z) < 0)) return true;
     const den = this.den;
     if (this.buried && this.healed(x, z)) {
       const far = den.far(x, z);
@@ -1431,6 +1434,11 @@ export class Gorge {
       return;
     }
     if (this.nave > 0) this.dome(p);
+    if (this.robbed && Math.abs(p.x - this.robbed.o.x) < 100 && Math.abs(p.z - this.robbed.o.z) < 100)
+      for (let i = 0; i < 3; i++) {
+        const d = this.robbed.far(p.x, p.y, p.z);
+        if (d < 1.6) p.addScaledVector(this.robbed.away(p, _met), 1.6 - d);
+      }
     const q = this.gone;
     if (!q) return;
     const L = q.lane,
@@ -1852,6 +1860,7 @@ export class Gorge {
       v = k.vel;
     let met = false;
     if (k.phased) return;
+    this.enclose(p, v);
     for (const q of [...this.strewn(p.x, p.z), ...this.blocks]) {
       const dx = p.x - q.x,
         dz = p.z - q.z,
@@ -1888,6 +1897,27 @@ export class Gorge {
       }
       met = true;
       _met.set(dx / d, 0, dz / d);
+    }
+  }
+  /** The hollow pyramid stops a ship from outside and from within. */
+  private enclose(p: THREE.Vector3, v: THREE.Vector3) {
+    const q = this.robbed;
+    if (!q || Math.abs(p.x - q.o.x) > 130 || Math.abs(p.z - q.o.z) > 130) return;
+    for (let i = 0; i < 3; i++) {
+      const d = q.far(p.x, p.y, p.z);
+      if (d >= HULL) return;
+      const n = q.away(p, _met);
+      p.addScaledVector(n, HULL - d);
+      const into = v.dot(n);
+      if (into >= 0) continue;
+      if (into < -26) this.bump = 'stone';
+      v.addScaledVector(n, -into);
+      const flat = Math.hypot(n.x, n.z),
+        by = flat > 0.5 ? (v.x * n.z - v.z * n.x) / flat : 99,
+        slip = 14 - Math.abs(by);
+      if (slip <= 0) continue; // met head on, it slips off to one side
+      v.x += (n.z / flat) * slip * (by < 0 ? -1 : 1);
+      v.z -= (n.x / flat) * slip * (by < 0 ? -1 : 1);
     }
   }
   /* ---------- over the open sand ---------- */
