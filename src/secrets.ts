@@ -78,6 +78,8 @@ export class Secrets {
   private readonly camp: THREE.Matrix4;
   private readonly heart = V();
   private readonly mirror = new THREE.Group();
+  /** His fire and its smoke. */
+  private readonly hearth: THREE.Object3D[] = [];
   private readonly ray = sunray();
   private readonly glint = star();
   /** Seconds until the mirror catches the sun again, and since it last did. */
@@ -85,6 +87,8 @@ export class Secrets {
   private flashT = 9;
   /** Whether a shot that isn't a bolt has gone off near the camp since the last frame. */
   private noise = false;
+  /** Nobody ever came back to the camp. */
+  private cold = false;
 
   constructor(
     private readonly g: Gorge,
@@ -197,8 +201,10 @@ export class Secrets {
     glow.position.copy(f);
     smoke.position.copy(f).setY(f.y + 3);
     smoke.renderOrder = 4;
-    this.st.add(glow, CAMP.s);
-    this.st.add(smoke, CAMP.s);
+    for (const o of [glow, smoke]) {
+      this.st.add(new THREE.Group().add(o), CAMP.s);
+      this.hearth.push(o);
+    }
   }
   /** The raider himself: a hood, a cloak and one pink eye. He stands on his own feet with his face along +z. */
   private sleeper() {
@@ -411,10 +417,15 @@ export class Secrets {
   }
 
   /* ---------- every frame ---------- */
-  /** Everything is asleep again, unless the race is only being run again. */
-  reset(again: boolean) {
-    if (!again || this.woke < UP.off) this.woke = -1;
+  /** Everything is asleep again, unless the race is only being run again. `saved`: he was up before the storm came, and lives here now that the desert is `free`. If he
+      wasn't, there is a cold camp and nobody in it. */
+  reset(again: boolean, saved = false, free = false) {
+    if (!again || this.cold || this.woke < UP.off) this.woke = -1;
+    this.cold = free && !saved;
+    if (saved) this.woke = 99;
     this.raiders.woken = this.woke >= 0;
+    if (free) this.woke = 99;
+    this.hearth.forEach(o => (o.visible = !free || saved));
     if (!again) this.gilt = false;
     if (!this.gilt) this.litT = -1;
     this.was = 0;
@@ -495,14 +506,21 @@ export class Secrets {
     this.noise = false;
     this.shine(dt, game);
     this.pose(dt, game);
-    // through the old ship
-    const h = g.hulk,
-      dx = k.pos.x - h.x,
+    // through the old ship, first him and then whoever saw it
+    const h = g.hulk;
+    if (R.woken && !R.gilt && R.late.s > h.s) {
+      const { pos: p, vel: v } = R.late.mark;
+      R.gilt = true;
+      if (!this.gilt) this.litT = 0;
+      this.shower(p, v);
+      this.audio.fanfare(this.audio.place(p.x, p.z));
+    }
+    const dx = k.pos.x - h.x,
       dz = k.pos.z - h.z,
       u = dx * Math.sin(h.yaw) + dz * Math.cos(h.yaw),
       v = dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw),
       inside = Math.abs(u) < h.half && Math.hypot(v, k.pos.y - h.y) < h.r(u);
-    if (inside && this.was * u < 0 && this.litT < 0) this.bless(game);
+    if (inside && this.was * u < 0 && !this.gilt) this.bless(game);
     this.was = inside ? u : 0;
     if (this.litT >= 0) this.litT += dt;
     if (this.near) this.glow();
@@ -525,10 +543,14 @@ export class Secrets {
     this.audio.fanfare();
     game.rig.punch(6);
     k.kick(1);
+    this.shower(p, k.vel);
+  }
+  /** What comes down off the ribs on whoever goes through. */
+  private shower(p: THREE.Vector3, v: THREE.Vector3) {
     this.fx.shock(p.x, p.y, p.z, 18, 0.5, 3, 1.9, 0.5, false);
     for (let i = 0; i < 70; i++) {
       const a = rand(TAU);
-      this.fx.spark(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 8, p.z, k.vel.x * 0.9 + Math.cos(a) * -9, k.vel.y + Math.sin(a) * -9, k.vel.z * 0.9, rand(0.6, 1.5), rand(0.1, 0.28), 3.4, 2, 0.5, 0, 0.6);
+      this.fx.spark(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 8, p.z, v.x * 0.9 + Math.cos(a) * -9, v.y + Math.sin(a) * -9, v.z * 0.9, rand(0.6, 1.5), rand(0.1, 0.28), 3.4, 2, 0.5, 0, 0.6);
     }
   }
 }

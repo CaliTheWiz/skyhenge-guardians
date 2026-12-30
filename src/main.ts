@@ -55,7 +55,7 @@ import { BERTH, CANYON, CRYSTALS, DRAFT, MOUTH, PORCH, POSTS, REVEAL, START_Z, r
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
 import { LOADS, READY } from './lands';
-import { FIRST, Progress, WAY, furthest, levelOf } from './progress';
+import { FIRST, Progress, WAY, furthest, levelOf, skinTask } from './progress';
 import type { Entry, Land, Maker } from './lands';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
@@ -2484,7 +2484,8 @@ export class GameManager {
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
   private unwon(k: ChassisId) {
-    return `Beat the ${BOSS.warden} in the ${CHASSIS_CONFIGS[k].name} to win its skin`;
+    const task = skinTask(k);
+    return task && `${task} to win its skin`;
   }
   /** Out of one ship and into another, without stopping. */
   private trade(k: ChassisId) {
@@ -2511,11 +2512,26 @@ export class GameManager {
   /** Through the place of the ship you are in: the stone breaks off it and its creature is underneath, or it closes up again. */
   private reskin() {
     const k = this.ship,
-      { glow } = CHASSIS_CONFIGS[k];
-    if (!this.locker.has(k)) return this.hud.toast(this.unwon(k));
-    const { pos: p, vel: v } = this.skiff,
       up = this.skinOn !== 'relic';
+    if (!this.locker.has(k)) {
+      const say = this.unwon(k);
+      if (say) this.hud.toast(say);
+      return;
+    }
     this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);
+    this.flake(up);
+  }
+  /** The skin of the ship you are in has just been won out in a world, and comes out from under the stone there and then. */
+  hatch() {
+    const { hull } = this.skiff;
+    this.dress('relic');
+    this.skiff.hull = hull;
+    this.flake(true);
+  }
+  /** Stone flying off the ship, or onto it. */
+  private flake(up: boolean) {
+    const { glow } = CHASSIS_CONFIGS[this.ship],
+      { pos: p, vel: v } = this.skiff;
     this.audio.wakeSkin(up);
     this.rig.punch(up ? 6 : 3);
     for (let i = 0; i < 46; i++) {

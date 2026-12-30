@@ -149,6 +149,63 @@ export default async ({ browser, url }) => {
       check(gate.first.state === 'done' && gate.first.phase === 'PLAYING', `whoever is first through the gate goes on ${JSON.stringify(gate.first)}`);
       check(gate.second.state === 'lost' && gate.second.phase === 'SUMMARY' && gate.second.place === 2, `whoever is second does not ${JSON.stringify(gate.second)}`);
       check(gate.late.state === 'lost' && gate.late.s < 8690 && gate.again[0] === 'grid' && gate.again[1] === 34, `with a raider through, the race is over, and starts again from the line ${JSON.stringify([gate.late, gate.again])}`);
+      // the winner stands at the gate while the others come in
+      const end = await page.evaluate(() => {
+        const out = {};
+        for (const [name, woken, at] of [
+          ['close', false, [8280, 8200, 8100]],
+          ['far', true, [7900, 5200, 3000]],
+          ['nobody', false, null],
+        ]) {
+          const s = game.sand,
+            R = s.raiders;
+          s.secrets.reset(false);
+          if (woken) {
+            s.secrets.woke = 99;
+            R.woken = true;
+          }
+          off('interceptor');
+          put(8450);
+          stick.throttle = 1;
+          R.list.forEach((r, i) => {
+            if (i < 3 && !at) r.wrecked = true;
+            else if (i < 3) r.s = r.due = at[i];
+            else if (woken) r.s = r.due = 8550; // far ahead, and still he may not win
+            r.slamRest = 99;
+          });
+          go(12, () => s.state !== 'race');
+          stick.keep = false;
+          const place = s.place,
+            v = game.skiff.speed,
+            hits = [];
+          let words = '',
+            stood = 0,
+            turn = 0;
+          const t = go(15, () => {
+            R.list.forEach(r => {
+              if (r.i < 3 && at && r.wrecked && !hits.some(h => h.i === r.i)) hits.push({ i: r.i, t: +s.rest.toFixed(1), s: Math.round(r.s), rock: s.gorge.solid(r.mark.pos.x, r.mark.pos.y, r.mark.pos.z), last: R.late.s < r.s });
+            });
+            words ||= s.rest >= 0 ? s.sign() : '';
+            if (s.rest > 1.5) stood = Math.max(stood, Math.abs(s.gorge.s - 8722) + Math.abs(s.gorge.a));
+            turn = Math.max(turn, s.gorge.at(8700).yaw - game.rig.yaw);
+            return s.rest < 0;
+          });
+          const sees = Math.abs(s.gorge.at(8700).yaw - game.rig.yaw),
+            him = [Math.round(R.late.s), R.late.root.visible, R.late.mark.alive];
+          const from = s.gorge.s;
+          go(1.5);
+          out[name] = { place, v: Math.round(v), t: +t.toFixed(1), hits, words, stood: +stood.toFixed(1), turn: +turn.toFixed(2), sees: +sees.toFixed(2), him, off: Math.round(s.gorge.s - from), sign: s.sign(), stays: Math.round(R.late.s) };
+        }
+        game.sand.secrets.reset(false);
+        return out;
+      });
+      for (const n of ['close', 'far']) {
+        const e = end[n];
+        check(e.place === 1 && e.hits.length === 3 && e.hits.every(h => h.rock) && e.stood < 4 && !e.words, `${n}: the winner stops at the gate, and the others go by and into the rock ${JSON.stringify(e)}`);
+        check(e.t < 8 && e.turn > 0.55 && e.sees < 0.25 && e.off > 15 && /3 left$/.test(e.sign), `${n}: it is over in ${e.t} s, the view goes to the wall and back, and the ship is let go`);
+      }
+      check(end.far.him.join() === `${end.far.stays},true,false` && Math.abs(end.far.stays - 8782) < 4 && end.far.hits.every(h => h.last), 'the one who overslept is last, stops short of the wall and stays there');
+      check(end.nobody.t === 0 && !end.nobody.him[1], 'with nobody left there is nothing to wait for');
       check(!errors.length, `no errors ${errors.slice(0, 2)}`);
       await context.close();
     })(),

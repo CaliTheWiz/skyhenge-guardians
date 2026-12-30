@@ -1859,12 +1859,13 @@ export class AudioEngine {
     this.tone('sine', 120, 38, 0.9, 0.34, { attack: 0.01, wet: 0.5 });
     this.hiss('lowpass', 3200, 240, 1.1, 0.2, 0.5, 0.5);
   }
-  fanfare() {
+  /** Yours, or with what `place` gives, somebody else's, over there. */
+  fanfare({ pan, vol } = { pan: 0, vol: 1 }) {
     if (this.ctx)
       [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => {
         const f = 293.66 * 2 ** (s / 12);
-        this.tone('triangle', f, f, 2.4, 0.13, { at: i * 0.1, wet: 0.9 });
-        this.tone('sine', f * 2, f * 2, 1.6, 0.05, { at: i * 0.1, wet: 0.9 });
+        this.tone('triangle', f, f, 2.4, 0.13 * vol, { at: i * 0.1, wet: 0.9, pan });
+        this.tone('sine', f * 2, f * 2, 1.6, 0.05 * vol, { at: i * 0.1, wet: 0.9, pan });
       });
   }
   fall() {

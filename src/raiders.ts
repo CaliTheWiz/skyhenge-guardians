@@ -5,11 +5,11 @@
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { FIRST, GATE, LAST, START, THICK } from './gorge';
+import { GATE, LAST, START, THICK } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, voidMaterial } from './titan';
-import { GeoBatch, M, PropBatch, cyl } from './world';
+import { GeoBatch, M, PropBatch, Ribbon, cyl } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
 import type { GameManager } from './main';
@@ -46,6 +46,28 @@ const WAVES: readonly (readonly [s: number, kind: WaveKind])[] = [
   [6880, 'ring'],
   [8400, 'stream'],
 ];
+
+/** How the one who overslept gets to the line: metres along, to the side and up, with the old hull and its axis put in between by the constructor. He goes
+    over the ruin and between the rocks at the hollow. `calm` is his speed up to the middle of the hull, slow enough to be watched going in, `gold`
+    from there on, and `late` if the others are lining up already. */
+const DASH = { calm: 62, gold: 105, late: 135, lift: 9, end: [START - 70, -26, 3], over: [[-640, 2, 16], [-215, 0, 16]] } as const;
+/** Once somebody else has won, the others come in at `v`, no more than `gap` seconds behind each other, through the gate at `lanes`, and miss the
+    turn into the side of the mesa past it: `into` is a spot inside that rock. The one who overslept is always last, and the only one who brakes. */
+const RUSH = {
+  v: 112,
+  gap: [0.5, 0.6],
+  last: [0.8, 1.4],
+  lanes: [[11, 31], [14, 19], [8, 12], [-12, 17]],
+  into: [[8935, 200, 62], [8935, 188, 48], [8935, 212, 76]],
+  stay: [GATE + 82, -26, 15],
+} as const;
+/** How far short of the gate he stops until everybody else is through. */
+const SHY = 40;
+/** Where he may be found in the free desert: figures of eight over the oasis, clear of its cliffs, its arch and the scorpion. */
+const EIGHT = { s: [-465, 150], a: [-25, 95], b: [43, 8], pace: 0.25, from: [90, 0, 88] } as const;
+/** The gold of the first racer, the same as the ship gets (`gild` in entities.ts), and where on his wings it comes off. */
+const GILT = [0xffc13a, 0xd06a10] as const,
+  TIP = [4.4, 0.4, -1.8] as const;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _a = V(),
@@ -155,6 +177,12 @@ export class Raiders {
     for (const r of this.list) {
       gorge.root.add(r.root);
       this.marks.push(r.mark);
+    }
+    const hues = GILT.map(c => new THREE.Color(c));
+    this.ribbons = [0, 1].map(() => new Ribbon(scene, 60, 0.6, hues[0], hues[1]));
+    for (const o of this.ribbons) {
+      gorge.root.add(o.mesh); // so that it goes when the desert does
+      o.mesh.visible = false;
     }
     // the swarm: a wedge of black shell, a pink eye, and two pairs of long wings
     const shell = carving(91),
@@ -281,6 +309,13 @@ export class Raiders {
     return new Raider(i, root, flame, glow);
   }
 
+  /** Two ribbons of gold behind the one who overslept, once he has been through the old hull. */
+  private readonly ribbons: readonly Ribbon[];
+  gilt = false;
+  /** The race has been won, and they come in after you. */
+  private ended = false;
+  /** Seconds since he came home to the free desert, or below 0 if he isn't there. */
+  private homeT = -1;
   /** The fourth, who sleeps at his camp until somebody wakes him: see secrets.ts. */
   get late() {
     return this.list[3];
@@ -324,12 +359,13 @@ export class Raiders {
     this.loose = loose;
     fit = this.match || (thumb ? RAIDER.thumb : RAIDER.plain);
     this.shy = 0;
-    this.bold = false;
+    this.homeT = -1;
+    this.ended = this.bold = false;
     this.next = this.cleared = 0;
     this.stall = 2.1;
     this.proud = this.rattle = 0;
     this.list.forEach((r, i) => {
-      Object.assign(r, i < 3 ? this.wait(i) : this.woken ? { s: START - 70, a: -26, b: 3 } : this.camp);
+      Object.assign(r, i < 3 ? this.wait(i) : this.woken ? { s: DASH.end[0], a: DASH.end[1], b: DASH.end[2] } : this.camp);
       r.turn = this.gorge.at(START).yaw;
       r.v = 0;
       r.hp = RAIDER.hp;
@@ -343,6 +379,12 @@ export class Raiders {
       r.mark.alive = false; // nobody can be shot before the start
       r.root.visible = true;
     });
+    // whoever is on the line has been through the hull on his way there
+    this.gilt = this.woken;
+    for (const o of this.ribbons) {
+      o.mesh.visible = false;
+      o.reset(this.gorge.place(this.late.s, this.late.a, this.late.b, _a));
+    }
     for (const m of this.mites) this.drop(m);
     for (const b of this.burrs) b.o.visible = false;
   }
@@ -363,7 +405,7 @@ export class Raiders {
     if (r.spinT >= 0 || r.wrecked) return;
     const p = r.mark.pos,
       s = game.skiff;
-    r.left--;
+    if (r.i < 3) r.left--; // the one who overslept always gets there in the end
     r.slamT = -1;
     if (r.left <= 0) {
       r.wrecked = true;
@@ -384,25 +426,155 @@ export class Raiders {
     fill(s, 1);
     s.kick(0.6);
   }
-  /** Where he wants to be before the race, in a hurry and all over the place: with you, and in front of you as often as not. When the
-      others line up he is still on his way, and then his engine dies. */
-  private fuss(r: Raider, dt: number) {
-    const g = this.gorge,
-      o = this.post0,
-      t = this.flown;
-    if (this.loose) {
-      const gap = r.s - g.s;
-      o.s = clamp(g.s + 16 + 62 * Math.sin(t * 0.7), FIRST + 40, START - 70);
-      o.a = clamp(g.a * 0.6 + Math.sin(t * 1.7) * 24, -60, 60);
-      o.b = 15 + Math.sin(t * 2.9) * 6;
-      if (Math.abs(gap) < 16 && Math.abs(o.a - g.a) < 13) o.a = g.a + (r.a > g.a ? 13 : -13);
-    } else {
-      o.s = START - 70;
-      o.a = -26;
-      o.b = r.s > START - 110 ? 3 + Math.sin(t * 31) * 0.12 : 12;
+  /** From his camp to the line without a look at anybody, through the old hull on the way. There he waits, and when the others line up his engine dies. */
+  private dash(r: Raider, dt: number) {
+    const h = this.gorge.hulk,
+      { s: s1, a: a1, b: b1 } = this.camp,
+      tilt = Math.tan(h.turn),
+      way: readonly (readonly [s: number, a: number, b: number])[] = [
+        [s1, a1, b1 + DASH.lift],
+        ...[-1, 1].map(k => [h.s + k * (h.half + 5), h.a - k * (h.half + 5) * tilt, 9] as const),
+        ...DASH.over,
+        DASH.end,
+      ],
+      [end, , low] = DASH.end;
+    r.v = damp(r.v, this.loose ? (r.s < h.s ? DASH.calm : DASH.gold) : DASH.late, 2.6, dt);
+    r.s = Math.min(end, r.s + Math.min(r.v, (end - r.s) * 1.6 + 1) * dt);
+    if (r.s >= end) {
+      r.v = 0;
+      r.a = DASH.end[1];
+      r.b = low + (this.loose ? 0.4 * Math.sin(TIME.value * 2.3) : 0.12 * Math.sin(this.flown * 31));
+      return;
     }
-    o.s = r.s + clamp((o.s - r.s) * 2.4, -70, 165) * dt;
-    return o;
+    const i = Math.max(1, way.findIndex(q => q[0] > r.s)),
+      [p, q] = [way[i - 1], way[i]],
+      u = smooth(p[0], q[0], r.s);
+    // straight down the middle of the hull, and in long curves everywhere else
+    r.a = lerp(p[1], q[1], i === 2 ? (r.s - p[0]) / (q[0] - p[0]) : u);
+    r.b = lerp(p[2], q[2], u);
+  }
+  /** The gold he leaves behind him. */
+  private streak(r: Raider, dt: number) {
+    const on = this.gilt && !r.wrecked,
+      v = r.mark.vel,
+      fast = Math.hypot(v.x, v.y, v.z),
+      far = r.mark.pos.distanceTo(this.fx.eye); // from afar it is laid wider, or nobody would see it
+    this.ribbons.forEach((o, i) => {
+      o.mesh.visible = on;
+      if (!on) return;
+      const p = _a.set(TIP[0] * (i ? 1 : -1), TIP[1], TIP[2]).applyQuaternion(r.root.quaternion).add(r.root.position);
+      o.update(dt, p, r.root.visible ? 0.9 * smooth(6, 44, fast) : 0, 1.3, Math.max(1.9, far / 60), this.fx.eye);
+      if (r.root.visible && fast > 12 && Math.random() < dt * 17) this.fx.spark(p.x, p.y, p.z, v.x * 0.4 + rand(-4, 4), v.y * 0.4 + rand(1, 7), v.z * 0.4 + rand(-4, 4), rand(0.4, 1), rand(0.06, 0.14), 3, rand(1.1, 1.7), 0.25, -3, 1);
+    });
+  }
+  /** You have won. Whoever is far behind is brought up while nobody looks that way, so that it doesn't take long. Gives whether there is anybody to wait for. */
+  finish() {
+    this.ended = true;
+    const by = (r: Raider) => (GATE - r.s) / RUSH.v + (r.i === 3 ? 1e6 : 0),
+      left = this.list.filter(r => !r.wrecked && r.i < this.many).sort((p, q) => by(p) - by(q));
+    let t: number = RUSH.gap[0];
+    for (const r of left) {
+      const own = (GATE - r.s) / RUSH.v;
+      t = r.i === 3 ? clamp(own, t + RUSH.last[0], t + RUSH.last[1]) : Math.min(Math.max(own, 0), t + RUSH.gap[1]);
+      r.s = GATE - t * RUSH.v;
+      r.v = RUSH.v;
+      r.spinT = r.slamT = -1;
+      r.turn = this.gorge.at(r.s).yaw;
+      r.mark.alive = false;
+      if (r.i === 3) this.lift(r);
+    }
+    return left.length > 0;
+  }
+  /** Whether they are all in, and whether any of them is still to hit the wall. */
+  get settled() {
+    return !this.rushing && (!this.woken || this.late.s > RUSH.stay[0] - 3);
+  }
+  get rushing() {
+    return this.list.some(r => r.i < 3 && !r.wrecked);
+  }
+  /** Only he is left, and waits past the gate. */
+  park() {
+    this.ended = true;
+    const r = this.late;
+    [r.s, r.a, r.b] = RUSH.stay;
+    r.v = 0;
+    this.lift(r);
+  }
+  /** Somewhere else all at once, without a streak from there to here. */
+  private lift(r: Raider) {
+    this.gorge.place(r.s, r.a, r.b, r.mark.pos);
+    r.mark.vel.set(0, 0, 0);
+    for (const o of this.ribbons) o.reset(r.mark.pos);
+  }
+  /** In through the gate, and then into the wall, or to a stop. */
+  private rush(r: Raider, dt: number, game: GameManager) {
+    const g = this.gorge,
+      p = r.mark.pos,
+      [la, lb] = RUSH.lanes[r.i];
+    if (r.i === 3) {
+      const [s, a, b] = RUSH.stay,
+        u = smooth(GATE + 8, s, r.s);
+      r.v = Math.min(RUSH.v, Math.max(0, s - r.s) * 2.4);
+      r.s += r.v * dt;
+      r.a = damp(r.a, lerp(la, a, u), 4, dt);
+      r.b = damp(r.b, lerp(lb, b, u) + 0.5 * Math.sin(TIME.value * 2.3), 4, dt);
+      return;
+    }
+    const [s, a, b] = RUSH.into[r.i],
+      u = Math.max(0, (r.s - GATE) / (s - GATE)),
+      steep = (2 * u * (a - la)) / (s - GATE);
+    r.s += (r.v * dt) / Math.hypot(1, steep);
+    r.a = u ? lerp(la, a, u * u) : damp(r.a, la, 5, dt);
+    r.b = u ? lerp(lb, b, u) : damp(r.b, lb, 5, dt);
+    if (u < 0.6 || (u < 1 && !g.solid(p.x, p.y, p.z))) return;
+    // and that was that
+    const v = r.mark.vel;
+    r.wrecked = true;
+    r.root.visible = false;
+    this.fx.blast(p.x, p.y, p.z, v.x * -0.2, v.z * -0.2);
+    // big enough to be seen from the gate, a quarter of a kilometre off: a ball of fire, rock out of the wall, and smoke that stands there for a while
+    const back = Math.hypot(v.x, v.z) || 1,
+      bx = -v.x / back,
+      bz = -v.z / back;
+    this.fx.flash(p.x + bx * 8, p.y, p.z + bz * 8, 90, 0.5, 3.4, 1.7, 0.7);
+    this.fx.shock(p.x + bx * 4, p.y, p.z + bz * 4, 85, 0.8, 3.4, 1.5, 0.5, false);
+    for (let i = 0; i < 34; i++) this.fx.puff(p.x + bx * 6 + rand(-9, 9), p.y + rand(-9, 9), p.z + bz * 6 + rand(-9, 9), bx * rand(4, 34) + rand(-22, 22), rand(-12, 24), bz * rand(4, 34) + rand(-22, 22), rand(0.5, 1.1), rand(6, 13), 3.2, rand(0.9, 1.6), 0.28);
+    for (let i = 0; i < 26; i++) this.fx.puff(p.x + bx * 9 + rand(-10, 10), p.y + rand(-8, 12), p.z + bz * 9 + rand(-10, 10), bx * rand(2, 12) + rand(-6, 6), rand(6, 20), bz * rand(2, 12) + rand(-6, 6), rand(2, 3.6), rand(7, 14), 0.16, 0.1, 0.09);
+    for (let i = 0; i < 40; i++) this.fx.spark(p.x, p.y, p.z, bx * rand(10, 70) + rand(-40, 40), rand(-20, 55), bz * rand(10, 70) + rand(-40, 40), rand(0.8, 1.8), rand(0.6, 1.3), 3.6, 1.8, 0.5, 16, 0.6);
+    for (let i = 0; i < 18; i++) this.fx.shard(p.x, p.y, p.z, bx * rand(8, 40) + rand(-24, 24), rand(4, 34), bz * rand(8, 40) + rand(-24, 24), rand(1.4, 2.6), rand(2, 5), 0.62, 0.32, 0.17);
+    this.audio.boom(p.x, p.z);
+    game.rig.shake(0.3);
+  }
+  /** Home in the free desert, in out of the storm if `fresh`. */
+  settle(fresh: boolean) {
+    const r = this.late;
+    r.wrecked = false;
+    this.gilt = r.root.visible = true;
+    this.homeT = fresh ? 0 : 99;
+    this.eight(r);
+    this.lift(r);
+  }
+  /** Where his figure of eight has him now. */
+  private eight(r: Raider) {
+    const t = this.homeT,
+      u = t * EIGHT.pace,
+      { s, a, b, from } = EIGHT,
+      come = smooth(0, 8.5, t); // which has him pass close by whoever has just come out of the den
+    r.s = lerp(from[0], s[0] - s[1] * Math.sin(u), come);
+    r.a = lerp(from[1], a[0] + a[1] * Math.sin(2 * u - 0.9), come);
+    r.b = lerp(from[2], b[0] + b[1] * Math.sin(u * 1.7), smooth(5.4, 8.5, t)); // over the arch, and only then down
+  }
+  /** What is left of them once the desert is free. */
+  live(dt: number) {
+    if (this.homeT < 0) return;
+    const r = this.late;
+    this.homeT += dt;
+    this.eight(r);
+    this.carry(r, dt, false);
+    // now and then he can't help himself
+    const roll = smooth(0, 1.2, (this.homeT % 17) - 9);
+    r.root.rotation.z += roll * TAU;
+    this.streak(r, dt);
   }
   /** Smoke from an engine that will not start. */
   private cough(r: Raider, dt: number) {
@@ -416,22 +588,21 @@ export class Raiders {
       c = g.at(r.s);
     r.hit = damp(r.hit, 0, 8, dt);
     r.mark.hit = r.hit;
-    if (!racing) {
-      r.v = 0;
-      const his = r.i === 3,
-        o = his ? this.fuss(r, dt) : this.wait(r.i);
-      if (his && !this.loose && r.s > START - 90) this.cough(r, dt);
-      r.s = his ? o.s : damp(r.s, o.s, 2.6, dt);
-      r.a = damp(r.a, o.a, 2.6, dt);
-      r.b = damp(r.b, o.b, 2.6, dt);
-      // nose the way it flies, and down the course once it is there
-      const v = r.mark.vel,
-        quick = smooth(6, 26, Math.hypot(v.x, v.z)),
-        to = quick > 0.3 ? wrapAngle(Math.atan2(v.x, v.z) - Math.PI) : c.yaw,
-        off = wrapAngle(to - r.turn);
-      r.turn += off * (1 - Math.exp(-6 * dt));
-      r.lean = damp(r.lean, clamp(off * -5, -0.9, 0.9), 5, dt);
-    } else if (r.i === 3 && this.stall > 0) {
+    if (this.ended) {
+      this.rush(r, dt, game);
+      if (r.wrecked) return;
+    } else if (!racing) {
+      if (r.i === 3) {
+        this.dash(r, dt);
+        if (!this.loose && r.s > START - 90) this.cough(r, dt);
+      } else {
+        const o = this.wait(r.i);
+        r.v = 0;
+        r.s = damp(r.s, o.s, 2.6, dt);
+        r.a = damp(r.a, o.a, 2.6, dt);
+        r.b = damp(r.b, o.b, 2.6, dt);
+      }
+     } else if (r.i === 3 && this.stall > 0) {
       this.stall -= dt;
       r.v = this.stall > 0 ? 0 : 60;
       this.cough(r, dt);
@@ -447,7 +618,9 @@ export class Raiders {
     } else {
       // the nearest one that is ready to comes alongside, but it never waits for you or hurries after you
       const first = !this.bold && r.slamRest <= 0 && !g.aside && Math.abs(gap) < 45 && !this.list.some(q => !q.wrecked && q.spinT < 0 && q.slamRest <= 0 && Math.abs(q.s - g.s) < Math.abs(gap)),
-        want = (pace(r) + clamp((r.due - r.s) * 0.05, -3, RAIDER.press)) * (1 - THICK * r.sand);
+        // toward the end the one who overslept drops back behind everybody
+        flag = r.i === 3 && this.list.some(q => q.i < 3 && !q.wrecked && q.s < r.s + 40) ? lerp(1, 0.6, smooth(GATE - 2400, GATE - 1200, r.s)) : 1,
+        want = (pace(r) + clamp((r.due - r.s) * 0.05, -3, RAIDER.press)) * (1 - THICK * r.sand) * flag;
       r.v = damp(r.v, want, r.sore > 0 ? RAIDER.wind : r.sand ? 6 : 2.2, dt);
       r.sore -= dt;
       g.guide(r.s + r.v * 0.35, r.i, _g);
@@ -521,11 +694,23 @@ export class Raiders {
         }
       }
     }
-    if (racing && !(r.i === 3 && this.stall > 0)) r.due += pace(r, r.due) * (1 - THICK * r.sand) * dt;
-    r.s = Math.min(r.s + r.v * dt, LAST - 40 - r.i * 9);
+    if (racing && !this.ended && !(r.i === 3 && this.stall > 0)) r.due += pace(r, r.due) * (1 - THICK * r.sand) * dt;
+    if (racing && !this.ended) {
+      if (r.i === 3 && r.s > GATE - SHY - 80) {
+        // whatever happened out there, everybody else is in before him
+        r.v = Math.min(r.v, Math.max(0, GATE - SHY - r.s) * 1.6);
+        if (r.v < 12) this.cough(r, dt);
+      }
+      r.s = Math.min(r.s + r.v * dt, LAST - 40 - r.i * 9);
+    }
     // through the gate, and up into the storm: what is out there is not theirs to fight
-    if (r.s > GATE + 60) r.away += dt * 1.1;
-    const at = r.mark.pos,
+    if (r.s > GATE + 60 && !this.ended) r.away += dt * 1.1;
+    this.carry(r, dt, racing && !this.ended);
+  }
+  /** Puts it where it has got to. `along`: with its nose down the course, and otherwise the way it flies. */
+  private carry(r: Raider, dt: number, along: boolean) {
+    const g = this.gorge,
+      at = r.mark.pos,
       wx = at.x,
       wy = at.y,
       wz = at.z;
@@ -535,11 +720,22 @@ export class Raiders {
     if (r.mark.vel.lengthSq() > 2e4) r.mark.vel.set(0, 0, 0);
     const o = r.root,
       q = g.at(r.s);
+    if (!along) {
+      const v = r.mark.vel,
+        quick = Math.hypot(v.x, v.z) > 13,
+        // at a stop he looks at whoever is about, and on the line down the course
+        eye = this.fx.eye,
+        to = quick ? wrapAngle(Math.atan2(v.x, v.z) - Math.PI) : this.ended ? wrapAngle(Math.atan2(eye.x - at.x, eye.z - at.z) - Math.PI) : q.yaw,
+        off = wrapAngle(to - r.turn);
+      r.turn += off * (1 - Math.exp(-(quick ? 6 : 2.5) * dt));
+      r.lean = damp(r.lean, quick ? clamp(off * -5, -0.9, 0.9) : 0, 5, dt);
+    }
     o.position.copy(at);
     o.visible = !r.wrecked && r.away < 2.6 && at.distanceToSquared(this.fx.eye) > 90;
-    o.rotation.set(-Math.atan(q.slope) * 0.7 + r.hit * 0.1, (racing ? q.yaw : r.turn) + Math.PI - r.lean * 0.45 + (r.spinT >= 0 ? r.spinT * 11 : 0), r.lean + (r.spinT >= 0 ? r.spinT * 6 : 0));
-    r.flame.material.uniforms.uK.value = racing ? (r.spinT >= 0 ? 0.15 : 0.9 + r.v / 90) : 0.5 + 0.3 * Math.sin(TIME.value * 9 + r.i * 2);
-    r.flame.scale.z = racing ? 0.35 + r.v / 130 : this.loose ? 1 : 0.5;
+    o.rotation.set(-Math.atan(q.slope) * 0.7 + r.hit * 0.1, (along ? q.yaw : r.turn) + Math.PI - r.lean * 0.45 + (r.spinT >= 0 ? r.spinT * 11 : 0), r.lean + (r.spinT >= 0 ? r.spinT * 6 : 0));
+    const quickly = r.mark.vel.lengthSq() > 900;
+    r.flame.material.uniforms.uK.value = along || quickly ? (r.spinT >= 0 ? 0.15 : 0.9 + Math.max(r.v, quickly ? 45 : 0) / 90) : 0.5 + 0.3 * Math.sin(TIME.value * 9 + r.i * 2);
+    r.flame.scale.z = along || quickly ? 0.35 + Math.max(r.v, quickly ? 45 : 0) / 130 : this.loose ? 1 : 0.5;
     (r.gem.uniforms.uTint.value as THREE.Color).setRGB(...REGALIA.pink).multiplyScalar(1 + r.hit * 2);
   }
   /** How long one waits before it slams again. They are in no hurry at first, and in more of one the nearer the gate is. */
@@ -754,14 +950,15 @@ export class Raiders {
     for (const r of this.list) {
       if (r.i < 3 || this.woken) {
         if (!r.wrecked) this.drive(r, dt, game, racing);
+        if (r.i === 3) this.streak(r, dt);
         continue;
       }
       // asleep, with his ship on the sand beside him
       const o = r.root,
         c = g.at(this.camp.s),
         q = this.rattle;
-      g.place(this.camp.s, this.camp.a, this.camp.b + q * 9, r.mark.pos);
-      r.b = this.camp.b + q * 9;
+      g.place(this.camp.s, this.camp.a, this.camp.b + q * DASH.lift, r.mark.pos);
+      r.b = this.camp.b + q * DASH.lift;
       o.visible = g.s < -500;
       o.position.copy(r.mark.pos);
       o.rotation.set(-0.05 - q * 0.2 * Math.sin(TIME.value * 13), (r.turn = c.yaw) + Math.PI, 0.12 + q * 0.4 * Math.sin(TIME.value * 17));

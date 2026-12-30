@@ -3,7 +3,7 @@
    and credits. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS, fmtTime } from './config';
 import { BoardPanel } from './leaderboard';
-import { FIRST, aside, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn, levelOf } from './progress';
+import { FIRST, aside, beginSave, dropSave, inUse, opensAll, shipsIn, starters, wonIn, levelOf, skinTask } from './progress';
 import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
 import { STATE } from './state';
@@ -401,7 +401,8 @@ export class Menu {
     const won = levelOf(k) === 'sandhenge' ? `Beat the ${BOSS.scorpion} to win it.` : 'Its world is not open yet.';
     el('shipName').textContent = el('bookShip').textContent = mine ? st.name : 'Locked ship';
     el('bookSay').textContent = mine ? `${st.say}.` : won;
-    el('say').textContent = !mine ? '' : relic && !open ? `Beat the ${BOSS.warden} in the ${st.name} to win this skin.` : `${st.say}.`;
+    const task = skinTask(k);
+    el('say').textContent = !mine ? '' : !relic || open ? `${st.say}.` : task && `${task} to win this skin.`;
     // what each control does on this ship, by the names its gun, bomb and moves have
     for (const e of all('[data-own]')) {
       const [gun, bomb, trick, drive] = mine ? st.kit.map(([name]) => name) : ['Fire', 'Bomb', 'Special move', 'Boost'],

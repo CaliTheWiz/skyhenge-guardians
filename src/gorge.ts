@@ -77,6 +77,8 @@ const LINE: readonly Stretch[] = [
   [150, 0, -40, 40, 46, 5, 1], // into its den
 ];
 const STEP = 4,
+  AT_LINE = { s: 34, b: 9 },
+  AT_GATE = { s: 8722, b: 20 }, // clear of the ring, so that the lens is too
   OVER = 3.4, // this far over the open sand a ship is let down, and how far ahead, in seconds, it looks for dunes
   AHEAD = [0.2, 0.4, 0.65, 1],
   _tide = { slope: 0, bare: 0 },
@@ -469,6 +471,17 @@ export interface Block {
   readonly r: number;
   readonly top: number;
 }
+/** Two slabs that lean together over the sand (wells.ts): something to fly between, from either end. `foot` is how far from the middle their
+    inner faces are at the ground, `top` how high those meet, `deep` half of how far it is through, and `thick` how thick they are. */
+export interface Tent {
+  readonly s: number;
+  readonly a: number;
+  readonly at: THREE.Vector3;
+  readonly foot: number;
+  readonly top: number;
+  readonly deep: number;
+  readonly thick: number;
+}
 /** How much of the way from the crest of a bank to the lie of the land it is there, 0 to 1, `d` metres past it. `slant` is how far the bank
     reaches out for each metre it goes up. */
 export const crestward = (d: number, slant: number) => {
@@ -508,6 +521,8 @@ export class Gorge {
   b = 0;
   /** Held on the line until the start, and how firmly: a ship that has just come in is let run out and brought to its place. */
   held = true;
+  /** Where it is held: on the line, or at the gate when the race is won. */
+  private berth: { readonly s: number; readonly b: number } = AT_LINE;
   grip = 1;
   /** How far the ship is held back to a glide, 0 to 1. It turns and climbs as ever, and only goes slowly. */
   glide = 0;
@@ -593,6 +608,9 @@ export class Gorge {
   }
   readonly blocks: Block[] = [];
   /** Rock that hangs free, so that there is a way under it. */
+  /** The slabs of a well that is still shut, and a wall with one opening that stands for them when a ship rolls through. */
+  private slabs: Tent | null = null;
+  private slot: Barrier | null = null;
   readonly balls: { x: number; y: number; z: number; r: number }[] = [];
   /** The same for what the desert is strewn with, by the square it stands in: there is far too much of it to go through every time. Shots and
       the lens stop at these as well. */
@@ -1120,6 +1138,7 @@ export class Gorge {
     if (b < (L === this.main ? this.rise({ ...c }, s, a, x, z) : 0) || (c.run <= c.h && Math.abs(a) > L.wide(c, b))) return true;
     if ((L !== this.main || roofed(s)) && b > c.h) return true;
     for (const w of L.barriers) if (Math.abs(s - w.s) < w.deep / 2 && (c.run <= c.h || Math.abs(a) < c.w + c.run) && !w.holes.some(q => a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1)) return true;
+    if (this.leans(x, y, z)) return true;
     if (this.balls.some(q => (q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2 < q.r * q.r)) return true;
     if (L === this.main) for (const q of this.strewn(x, z)) if (y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r) return true;
     for (const p of L.pillars) if (b < p.tall && Math.abs(p.s - s) < p.r && (p.s - s) ** 2 + (p.a - a) ** 2 < p.r * p.r) return true;
@@ -1176,7 +1195,7 @@ export class Gorge {
       fast = Math.max(go, 50),
       u = this.u;
     if (this.held || go < 14) return null;
-    for (const w of L.barriers) {
+    for (const w of this.slot && L === this.main ? [...L.barriers, this.slot] : L.barriers) {
       const gap = w.s - w.deep / 2 - u;
       if (gap < 3 || gap > fast * REACH || w.arch || w.door) continue;
       const t = (gap / fast) * 0.7,
@@ -1250,6 +1269,7 @@ export class Gorge {
       return;
     }
     if (this.nave > 0) this.dome(p);
+    if (this.within > 0) this.keepIn(p);
     const q = this.gone;
     if (!q) return;
     const L = q.lane,
@@ -1372,9 +1392,9 @@ export class Gorge {
       const q = this.grip,
         near = q < 1 ? 1 - Math.exp(-dt * 16 * q * q) : 1,
         keep = q < 1 ? Math.exp(-dt * 9 * q) : 0;
-      at = lerp(at, START, near);
+      at = lerp(at, this.berth.s, near);
       a = lerp(a, 0, near);
-      b = lerp(b, 9 + Math.sin(TIME.value * 2) * 0.3, near);
+      b = lerp(b, this.berth.b + Math.sin(TIME.value * 2) * 0.3, near);
       go *= keep;
       va *= keep;
       vb *= keep;
@@ -1676,6 +1696,8 @@ export class Gorge {
         _met.set(dx / d, 0, dz / d);
       }
     if (main && !k.phased) this.cling(p, v);
+    this.within -= dt;
+    if (main && !k.phased && !mine) this.squeeze(k, dt);
     if (on && pace > 8 && c.run <= c.h) {
       // along a wall the nose comes round to where the wall goes
       const off = wrapAngle(L.at(at + 14).yaw - k.yaw);
@@ -1698,6 +1720,129 @@ export class Gorge {
     this.a = a;
     this.b = b;
     return L.at(at).y;
+  }
+  /* ---------- between two slabs ---------- */
+  get tent() {
+    return this.slabs;
+  }
+  set tent(t: Tent | null) {
+    this.slabs = t;
+    this.slot = t && { s: t.s, deep: t.deep * 2, holes: [hole(t.a - 4.2, t.a + 4.2, 9.5, 17, true)] };
+  }
+  /** Whether that is what the ship is about to roll through, or doing so. It has no frame to light. */
+  slotted(q: { readonly w: Barrier } | null) {
+    return !!q && q.w === this.slot;
+  }
+  /** Seconds that the camera still stays between them. */
+  private within = 0;
+  /** A spot as they see it: across, up and along, and how far from the middle they are at that height. */
+  private seen(t: Tent, p: { x: number; y: number; z: number }) {
+    const yaw = this.main.at(t.s).yaw,
+      dx = p.x - t.at.x,
+      dz = p.z - t.at.z,
+      up = p.y - t.at.y;
+    _under.x = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    _under.y = up;
+    _under.z = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+    _under.wide = t.foot * (1 - up / t.top);
+    _under.yaw = yaw;
+    return _under;
+  }
+  /** Which end of them a ship is nearer to while it is between them, above 0 past the middle, or 0 if it isn't there. */
+  between(p: THREE.Vector3) {
+    if (!this.slabs) return 0;
+    const q = this.seen(this.slabs, p);
+    return Math.abs(q.z) > this.slabs.deep + 9 || Math.abs(q.x) > q.wide ? 0 : q.z || 0.01;
+  }
+  private leans(x: number, y: number, z: number) {
+    const t = this.slabs;
+    if (!t) return false;
+    const q = this.seen(t, { x, y, z });
+    return Math.abs(q.z) < t.deep && q.y < t.top + 2 && Math.abs(q.x) > q.wide && Math.abs(q.x) < q.wide + t.thick;
+  }
+  /** A ship slides along them, over them and off their edges, and near an end it is drawn in a little. Nothing about them stops it dead. */
+  private squeeze(k: PlayerSkiff, dt: number) {
+    const t = this.slabs;
+    if (!t) return;
+    const { pos: p, vel: v } = k,
+      q = this.seen(t, p),
+      { x, y, z, yaw } = q,
+      S = Math.sin(yaw),
+      C = Math.cos(yaw),
+      side = Math.sign(x) || 1,
+      end = Math.sign(z) || 1,
+      ahead = Math.abs(z) - t.deep,
+      wide = q.wide - 1.6, // for the middle of a ship
+      on = -v.x * S - v.z * C, // along the way through
+      move = (dx: number, dy: number, dz: number) => {
+        p.x += dx * C - dz * S;
+        p.y += dy;
+        p.z -= dx * S + dz * C;
+      },
+      /** Takes away what goes into something that faces this way. */
+      off = (nx: number, ny: number, nz: number) => {
+        const wx = nx * C - nz * S,
+          wz = -nx * S - nz * C,
+          into = v.x * wx + v.y * ny + v.z * wz;
+        if (into >= 0) return;
+        if (into < -20) this.bump ??= 'wall';
+        v.x -= wx * into;
+        v.y -= ny * into;
+        v.z -= wz * into;
+      };
+    if (ahead > 46 || y > t.top + 2 + HULL) return;
+    if (ahead < 3 && Math.abs(x) < q.wide) this.within = 0.5;
+    if (on * end < -12 || ahead < 0) {
+      const lost = Math.abs(x) - wide;
+      if (lost < 3 && q.wide < 6.5 && y < t.top - 4) k.edgeTo = k.steer > 0 ? 1 : -1;
+      if (ahead > HULL && (lost > 0 || y > t.top * 0.62) && lost < 8) {
+        const time = Math.max(0.12, ahead / Math.max(Math.abs(on), 20)),
+          va = v.x * C - v.z * S,
+          to = Math.min(1, 5 * dt),
+          by = lost > 0 ? clamp((-side * (lost + 1)) / time - va, -60, 60) * to : 0;
+        v.x += C * by;
+        v.z -= S * by;
+        if (y > t.top * 0.62) v.y += clamp((t.top * 0.55 - y) / time - v.y, -60, 0) * to;
+      }
+    }
+    if (ahead > HULL || Math.abs(x) <= wide || Math.abs(x) > q.wide + t.thick + HULL) return;
+    // in it: out again by the shortest way, which is square to a face or back off its edge
+    const h = Math.hypot(t.foot, t.top),
+      nx = t.top / h,
+      ny = t.foot / h,
+      inner = (Math.abs(x) - wide) * nx,
+      outer = (q.wide + t.thick + HULL - Math.abs(x)) * nx,
+      front = HULL - ahead;
+    if (front < inner && front < outer) {
+      move(0, 0, end * front);
+      off(0, 0, end);
+      // and past it, on whichever side is nearer
+      const way = Math.abs(x) < q.wide + t.thick * 0.6 ? -side : side,
+        slip = 24 - (v.x * C - v.z * S) * way;
+      if (slip > 0) {
+        v.x += C * way * slip;
+        v.z -= S * way * slip;
+      }
+    } else if (inner < outer) {
+      move(-side * inner * nx, -inner * ny, 0);
+      off(-side * nx, -ny, 0);
+    } else {
+      move(side * outer * nx, outer * ny, 0);
+      off(side * nx, ny, 0);
+    }
+  }
+  /** The camera follows the ship between them and not through them. */
+  private keepIn(p: THREE.Vector3) {
+    const t = this.slabs;
+    if (!t) return;
+    const q = this.seen(t, p),
+      k = smooth(t.deep + 14, t.deep + 2, Math.abs(q.z)) * smooth(0, 0.3, this.within);
+    if (!k || q.y > t.top) return;
+    const over = Math.abs(q.x) - Math.max(0.5, q.wide - 1.6);
+    if (over <= 0) return;
+    const by = -Math.sign(q.x) * over * k;
+    p.x += by * Math.cos(q.yaw);
+    p.z -= by * Math.sin(q.yaw);
   }
   /** The faces of the rock at the oasis, and the bridge there, which is made of balls: a ship is put outside them and slides along. */
   private cling(p: THREE.Vector3, v: THREE.Vector3) {
@@ -1881,9 +2026,17 @@ export class Gorge {
     this.u = this.s = s;
   }
 
+  /** Brings the ship to a stop in front of the gate it has just come through, until `held` is off again. */
+  halt() {
+    this.berth = AT_GATE;
+    this.held = true;
+    this.grip = 0.3;
+  }
+
   /* ---------- coming and going ---------- */
   reset() {
     this.jump(START);
+    this.berth = AT_LINE;
     this.a = this.b = this.nod = this.tipped = this.tow = this.surf = this.toss = 0;
     this.turnT = 0;
     this.calmT = -9;
@@ -1952,3 +2105,4 @@ const _h: { lane: Lane; s: number; a: number; b: number } = { lane: null as unkn
 export const lot = (s: number, k: number) => hash2(Math.round(s * 7) + k * 131, k * 17 + 5);
 const _at = V();
 const _path = { a: 0, b: 0, da: 0, db: 0 };
+const _under = { x: 0, y: 0, z: 0, wide: 0, yaw: 0 };

@@ -34,11 +34,17 @@ means any harm.
 - **Small life** (`src/critters.ts`): butterflies at the flowers, gold scarabs and gnats over the water, all moved by the graphics card alone; egrets that go up when a ship comes close and return to their
   places, gazelles that run to the next meadow, lizards, and fish that leap ahead of a ship, more of them when it skims. Nothing can be aimed at or hurt, and none of them is a guardian.
 - **Five old wells are hidden out there** (`src/wells.ts`), each shut in its own way, so finding one is a small thing to work out and not a pick-up:
-  a crystal to shoot off, a drift to blow away by flying low and fast, a wheel that unscrews as one flies round it, a cap for a bomb, and in the
+  a crystal to shoot off, a drift to blow away by flying low and fast, two great slabs to fly between, a cap for a bomb, and in the
   great hall a hanging stone to shoot down. A new one should be opened by something a ship does anyway, and by something no other one uses.
+  - **The two slabs** (`Tent` and `squeeze` in `src/gorge.ts`) stand where a stone wheel used to unscrew as one flew round it. Circling one spot is slow work with a thumb, and it made nobody
+    look twice. A gap says what to do by itself. It works from both ends, in every ship: near an end the ship is drawn in a little, up where they are close together it turns on its edge, and whoever clips a slab slides
+    along it at no cost. Going past the middle opens the well, and the water throws the slabs apart. A roll in front of it goes through as at any opening of the race, but no frame lights up, since here there is no hurry.
 - **What gives them away belongs to the desert**: white birds go round over those under the sky, and the one in the great hall is under the only
   stone that hangs there. There is no marker, no count and no distance on the screen. How many are open can be seen at the oasis, where each adds a
   jet of water in the lake, on its own mound of white stone (`CONES`), and all five put a rainbow over it. That stands away from the sun, where a real one would, so it is seen flying back.
+- **All five win the Spark's skin**, and nothing else does (`skinFrom` in `src/progress.ts`). With the water of the last one a small dragonfly of light comes up (`src/wisp.ts`), flies to
+  the ship, goes round it and into it. A Spark comes out from under its stone as the Glasswing there and then. Any other ship stays as it is, and at home the light circles the Spark. It says nothing in words, and
+  it is gone after five seconds, because no guardian lives out here. The skin is made on the way into the desert (`enter` in `src/sand.ts`), or the picture would stop for it.
 - An open well stays open in the save (`wells` in `src/progress.ts`), pays runes once, and goes on being of use: flying through its water fills the
   boost and gives a push.
 - The wells are only there while the desert is free. In the race they would be one more thing to look at where there is enough already.
@@ -51,5 +57,8 @@ means any harm.
     never hurts anybody, nothing on it can be aimed at, and it isn't waiting for the player: there is nothing to do with it but watch.
   - Small desert flowers have grown where the crystals stood on its back.
   - After the win it comes up out of the sand as the green reaches it (`settle`, `up`).
+- **The racer who overslept lives here too, if he was up when the storm came** (`settle`, `live` in `src/raiders.ts`): figures of eight over the oasis, with his gold trail, and now and then a roll.
+  He comes in over the arch as the green spreads. If nobody woke him the storm had him: his camp is there with the fire out and nobody in it. Nothing says so. Which of the two it is stays in the save
+  (`racer` in `src/progress.ts`), and he races again from here only if he is here. A save that freed the desert before this was counted has him.
 - It plugs in like the rest of the world (`src/lands.ts`): `free` in `Entry` brings you there, and so does Restart in the den once the scorpion is free.
 - `npm test -- wells` opens every one of them, flies low over sand and water, and scares the birds.
