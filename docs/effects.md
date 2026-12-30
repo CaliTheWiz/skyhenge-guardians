@@ -142,7 +142,7 @@
     same piece of the screen all the way down, so its near and far flames lie on top of each other and it looks like a flat flower. This one stays
     nearly as thick far off as near you, and so closes in on the crosshair as a road does.
     - Straight behind it even that is too short to read. While it burns the lens goes up, back and to one side (`CameraRig.perch`): mostly up on an upright
-      screen, mostly aside on a wide one. The aim does not move.
+      screen, mostly aside on a wide one, with the ship on the left, away from the buttons. The aim does not move.
     - Its billows are lit as balls, from the middle of the stream: hot inside, dark crust outside. That is what makes it round.
     - Its flames thin out round the crosshair further off, so that the target shows, and tongues of it reach out for enemies beside it, since it
       burns wider than it looks.
