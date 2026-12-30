@@ -151,14 +151,15 @@ export default async ({ browser, url }) => {
     await run(page, 4);
     await shot(page, `effects-${ship}-7-boost`);
   }
-  // what the forge makes of the Arrow's, and the Dragon's fire on another ship, as they are met in play
-  for (const [id, hold, wait] of [['boom', 82, 8], ['ring', 82, 10], ['wake', 150, 30], ['loaded', 100, 16], ['great', 100, 16], ['shave', 0, 25], ['fire', 0, 40]]) {
-    await fresh(id === 'fire' ? 'vanguard' : 'interceptor');
-    await page.evaluate(id => {
+  // what the forge makes of the Arrow's, and what the freed bosses lend on another ship, as they are met in play
+  for (const [id, hold, wait] of [['boom', 82, 8], ['ring', 82, 10], ['wake', 150, 30], ['loaded', 100, 16], ['great', 100, 16], ['shave', 0, 25], ['fire', 0, 100], ['sting', 0, 28]]) {
+    const lent = id === 'fire' || id === 'sting';
+    await fresh(lent ? 'vanguard' : 'interceptor');
+    await page.evaluate(([id, lent]) => {
       const g = game;
       g.shop.runes = 9999;
       for (const t of ['dive', 'boom', 'strike']) g.shop.choose('interceptor', t, id);
-      if (id === 'fire') g.shop.lend('fire'), g.shop.carry('fire');
+      if (lent) g.shop.lend(id), g.shop.carry(id);
       else {
         // the Dive needs open air
         g.checkpoint = { ship: g.ship, broken: [], score: 0, left: 0, spent: 0, flow: 1, at: 'islands' };
@@ -177,9 +178,9 @@ export default async ({ browser, url }) => {
         d.pos.x += (i - 1) * 13;
         d.pos.y += 6;
       });
-      if (id === 'fire') g.usePower();
+      if (lent) g.usePower();
       if (id === 'shave') g.ways.missed({ p: g.skiff.pos.clone().addScaledVector(F, 4) });
-    }, id);
+    }, [id, lent]);
     if (hold) {
       // a held Dive past the sound barrier, kept from running out or into anything
       await page.evaluate(() => game.keys.add('ShiftLeft'));

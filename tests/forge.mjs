@@ -371,13 +371,53 @@ async function ways(browser, url) {
       const row = fresh([], { power: 'fire', ship, n: 3, far: 32, gap: 60 });
       game.usePower();
       let n = 0;
-      fly(200, () => (n += game.ways.breath === null ? 0 : 1));
+      fly(240, () => (n += game.ways.using === null ? 0 : 1));
       const hurt = 200 - row[1].hp;
       fly(10);
       return [ship, Math.round(hurt), n, 200 - row[0].hp, game.bay.bombs.items.filter(b => b.life > 0).length, game.powerT > 0 && !(game.bombT > 0)];
     }),
   );
-  check(fire.every(([, hurt, n, wide, bombs, cool]) => hurt > 20 && hurt < 40 && n > 180 && n < 200 && !wide && !bombs && cool), "every ship can breathe the Dragon's fire, a breath stays short of a shackle, and the bomb is left alone " + JSON.stringify(fire));
+  check(fire.every(([, hurt, n, wide, bombs, cool]) => hurt > 60 && hurt < 100 && n > 214 && n < 230 && !wide && !bombs && cool), "every ship can breathe the Dragon's fire, and the bomb is left alone " + JSON.stringify(fire));
+  const sting = await page.evaluate(() =>
+    Object.keys(game.skiff.bodies).map(ship => {
+      game.shop.lend('sting');
+      const row = fresh([], { power: 'sting', ship, n: 3, far: 50, gap: 60 }),
+        { tail } = game.ways;
+      game.usePower();
+      let out = 0,
+        shown = 0;
+      fly(110, () => {
+        shown += tail.barb.visible ? 1 : 0;
+        out = Math.max(out, tail.barb.visible ? tail.tip.distanceTo(game.skiff.pos) : 0);
+      });
+      const hit = 200 - row[1].hp;
+      fly(540);
+      return [ship, Math.round(out), shown, Math.round(hit), Math.round(200 - row[1].hp), 200 - row[0].hp, game.powerT > 60, tail.barb.visible];
+    }),
+  );
+  check(sting.every(([, out, shown, hit, all, wide, rests, still]) => out > 42 && out < 60 && shown > 80 && shown < 95 && hit >= 40 && all > hit + 15 && !wide && rests && !still), "every ship can grow the Scorpion's tail, which strikes what is aimed at, poisons it and is gone " + JSON.stringify(sting));
+  const boss = await page.evaluate(() =>
+    ['fire', 'sting'].map(power => {
+      const w = game.ways,
+        { smite } = game,
+        core = { kind: 'core', alive: true, pos: null, sh: 0, r2: [9, 9], hit: 0 },
+        done = { core: 0, part: 0 };
+      return ['core', 'part'].map(kind => {
+        fresh([], { power, n: 1, far: 500 });
+        const c = { ...core, kind, r2: kind === 'part' ? 9 : [9, 9], pos: game.skiff.pos.clone() },
+          put = () => c.pos.copy(game.skiff.pos).addScaledVector(game.rig.sight(), 40);
+        put();
+        game.targets.push(c);
+        game.smite = (t, x, y, z, nx, nz, dmg) => (t === c ? (done[kind] += dmg) : 0);
+        game.usePower();
+        fly(800, put);
+        game.smite = smite;
+        game.targets.pop();
+        return Math.round(done[kind]);
+      });
+    }),
+  );
+  check(boss.every(([core, part]) => core > 90 && core <= 195 && part > 20 && part < 40), 'neither takes more from the Titan than its biggest bomb, nor breaks a shackle by itself [core, shackle] ' + JSON.stringify(boss));
   check(await page.evaluate(() => {
     const on = k => (game.shop.carry(k), game.hud.arm(), document.body.classList.contains('lent')),
       had = document.getElementById('bombName').textContent;

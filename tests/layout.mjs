@@ -244,7 +244,7 @@ const tour = async (browser, url, sizes) => {
     });
     await look('canyon-fading');
     // with what a freed boss lent, which has a button of its own, from here to the end
-    await page.evaluate(() => (game.shop.lend('fire'), game.hud.arm()));
+    await page.evaluate(() => (game.shop.lend('fire'), game.shop.lend('sting'), game.hud.arm()));
     await look('canyon-power');
     // the Plane controls: the lever at both ends, with the longest thing they say
     for (const v of [0, 1]) {

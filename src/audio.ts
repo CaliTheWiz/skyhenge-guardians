@@ -984,6 +984,30 @@ export class AudioEngine {
     }
     this.slow(true);
   }
+  /** The Scorpion's tail comes out of the ship: shell on shell, link after link, quicker and higher as it winds up. */
+  tailOut(D: number) {
+    if (!this.ctx) return;
+    this.tone('sawtooth', 46, 96, D, 0.2, { attack: D * 0.6, wet: 0.3 });
+    for (let i = 0; i < 11; i++) {
+      const at = D * (1 - (1 - i / 11) ** 1.7);
+      this.hiss('bandpass', 700 + i * 90, 420, 0.035, 0.26, 2.2, 0.2, 0, at);
+      this.tone('triangle', 150 + i * 17, 90, 0.05, 0.16, { at, attack: 0.002 });
+    }
+    this.hiss('bandpass', 380, 3000, 0.13, 0.5, 0.9, 0.2, 0, D); // and it goes
+  }
+  /** It strikes: a crack through stone, something heavy behind it, and venom pumped in three gulps. */
+  tailHit(x: number, z: number) {
+    if (!this.ctx) return;
+    const { pan, wet } = this.place(x, z);
+    this.tone('sine', 128, 30, 0.6, 0.9, { attack: 0.001, wet: 0.3, pan });
+    this.hiss('bandpass', 1500, 320, 0.18, 0.7, 0.8, wet + 0.2, pan);
+    for (let i = 0; i < 3; i++) {
+      const at = 0.1 + i * 0.13;
+      this.tone('sine', 210 - i * 26, 74, 0.12, 0.34, { at, attack: 0.012, pan });
+      this.hiss('lowpass', 900, 260, 0.13, 0.3, 3, 0.2, pan, at);
+    }
+    this.hiss('highpass', 3600, 2200, 1.3, 0.07, 0.7, 0.4, pan, 0.4); // what it left, eating in
+  }
   /** The Dragon's breath from the ship: it catches with a cough, then roars until the function this returns is called. */
   flame(): () => void {
     if (!this.ctx) return () => {};

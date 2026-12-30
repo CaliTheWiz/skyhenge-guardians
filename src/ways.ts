@@ -8,12 +8,15 @@
                      wake     it stays in the air behind the ship and cuts what touches it
              strike  loaded   what the Dive built up goes into the bolts fired after it
                      great    letting go sends an arrow on ahead, which goes through what it hits, turns round and comes back
-     Any     power   fire     the Sky Dragon's breath, on a button of its own
+     Any     power   fire     the Sky Dragon's breath: for crowds
+                     sting    the Scorpion's tail, which comes out of the stern for one stab with venom in it: for one big thing
+             They have a button of their own, and change nothing else about the ship
    GameManager asks this at the places where each of them matters. In the tutorial every ship flies plain. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, hash2, rand } from './config';
 import { Jet } from './dragonfire';
 import { Fire } from './salvo';
+import { BLOW, Tail, VENOM } from './tail';
 import { PropBatch, weld } from './world';
 import type { GameManager } from './main';
 import type { Prop } from './world';
@@ -53,15 +56,41 @@ export const HOW = {
   shaveFor: 1.5,
   shaveRest: 3.5, // seconds from the end of one to the next
   shaveSlow: 0.22, // how fast everything else runs
+  // what a freed boss lends: one great moment, and then a long wait
+  rest: 75, // seconds from the end of one to the next
   // the Dragon's fire
-  fireFor: 3.2, // seconds in one breath
-  fireRest: 25, // and from the end of it to the next
-  fireFar: 56,
-  fireWide: 0.1, // metres it opens for each metre it goes
+  fireDraw: 0.7, // seconds it draws in first
+  fireFor: 3, // seconds it pours out
+  fireFar: 150,
+  firePace: 210, // metres a second its front goes
+  fireWide: 0.4, // metres it opens for each metre it goes
   fireEvery: 0.1,
-  fireHit: 1.6, // each time it burns...
-  fireCore: 3, // ...and the Titan's core
-  firePart: 36, // the most one breath does to the Dragon's shackles, which is short of breaking one
+  fireHit: 3, // each time it burns...
+  fireCore: 8, // ...and the Titan's core...
+  fireMost: 130, // ...up to this much. One big enemy is what the sting is for
+  firePart: 36, // the most one of them does to the Dragon's shackles, which is short of breaking one
+  // what it leaves burning where it met rock
+  pyres: 14,
+  pyreFor: 6, // seconds
+  pyreWide: 11,
+  pyreHit: 1.5,
+  pyreGap: 9, // metres from one to the next
+  // and what it touched and did not finish burns on
+  alightFor: 4, // seconds
+  alightHit: 1,
+  alightCore: 4,
+  // the Scorpion's sting
+  stingFar: 85,
+  stingWide: 4, // metres to either side of the way it goes
+  stingHit: 40,
+  stingCore: 110, // with its venom, as much as the biggest bomb does and no more
+  stingPart: 26, // and with its venom, short of breaking a shackle
+  splash: 15, // metres round its point that the venom flies
+  sickFor: 8, // seconds it works
+  sickGap: 0.5,
+  sickHit: 1.4,
+  sickCore: 5,
+  sickPart: 0.6,
 } as const;
 
 const _a = new THREE.Vector3(),
@@ -124,9 +153,25 @@ export class Ways {
   /** Seconds into a breath, or below 0. */
   private burning = -1;
   private burnT = 0;
+  /** Seconds until it has drawn in enough to let go. */
+  private drawT = 0;
   /** What this breath has done to the Titan's core and to the nearest shackle. */
   private spent = 0;
   private quiet: (() => void) | null = null;
+  /** Where it is still burning, oldest first. */
+  private readonly pyres: { readonly p: THREE.Vector3; left: number }[] = [];
+  private pyreT = 0;
+  /** The sting: seconds into the blow or below 0, whether it is in, what it is meant for and where that is, and who has its venom. */
+  private readonly tail: Tail;
+  private stabT = -1;
+  private stuck = false;
+  private mark: Target | null = null;
+  private readonly spot = new THREE.Vector3();
+  private readonly stern = new THREE.Vector3();
+  private readonly sick = new Map<Target, number>();
+  private sickT = 0;
+  /** What it set alight, and for how much longer. */
+  private readonly alight = new Map<Target, number>();
   private readonly mouth = new THREE.Vector3();
   private readonly face = new THREE.Vector3(0, 0, -1);
   /** Seconds of slowed time left, or below 0 the rest before the next. */
@@ -153,8 +198,9 @@ export class Ways {
     scene: THREE.Scene,
     private readonly game: GameManager,
   ) {
-    this.jet = new Jet(scene, [8, 19]);
-    this.fumes = new Fire(scene, 80, 12);
+    this.jet = new Jet(scene, [10, 34]);
+    this.fumes = new Fire(scene, 260, 26);
+    this.tail = new Tail(scene);
     const batch = new PropBatch(scene, ARROW(), new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide }), 2, { tint: true });
     this.greats = [0, 1].map(() => {
       const body = batch.add();
@@ -179,8 +225,12 @@ export class Ways {
     this.slowT = -9;
     this.slowed = this.mach = this.loadT = this.loadK = 0;
     this.over = false;
-    this.wake.length = this.rings.length = 0;
+    this.wake.length = this.rings.length = this.pyres.length = 0;
     this.cuts.clear();
+    this.alight.clear();
+    this.sick.clear();
+    this.stabT = -1;
+    this.tail.hide();
     for (const a of this.greats) {
       a.life = a.n = 0;
       a.body.visible = false;
@@ -458,68 +508,167 @@ export class Ways {
     return this.slowT > 0 ? HOW.shaveSlow : 1;
   }
 
+  /* ---------- what a freed boss lends ---------- */
+  /** The button was pressed: whichever is carried begins, if it has had its rest. */
+  private call(playing: boolean) {
+    const g = this.game;
+    if (!playing || g.skiff.dead || g.powerBuffer <= 0 || !g.shop.power || this.using !== null) return;
+    g.powerBuffer = 0;
+    if (g.powerT > 0) {
+      g.audio.empty();
+      g.hud.dry(true);
+    } else if (g.shop.power === 'fire') {
+      this.drawT = HOW.fireDraw;
+      g.audio.inhale(HOW.fireDraw);
+    } else {
+      this.stabT = 0;
+      this.stuck = false;
+      this.mark = g.lock?.alive ? g.lock : null;
+      g.audio.tailOut(BLOW.up);
+    }
+  }
+
   /* ---------- the Dragon's fire ---------- */
-  /** How much of the breath in hand is left, for the button's gauge, or null when there is none. */
-  get breath() {
-    return this.burning >= 0 ? clamp(1 - this.burning / HOW.fireFor, 0, 1) : null;
+  /** How much is left of the power being used, for the button's gauge, or null when none is. */
+  get using() {
+    if (this.stabT >= 0) return clamp(1 - this.stabT / BLOW.end, 0, 1);
+    return this.drawT > 0 ? 1 : this.burning >= 0 ? clamp(1 - this.burning / HOW.fireFor, 0, 1) : null;
   }
   /** The mouth shuts. Its sound dies away and what has left it flies on. */
   private hush() {
     this.quiet?.();
     this.quiet = null;
     this.burning = -1;
+    this.drawT = 0;
     this.jet.stop();
   }
   private breathe(dt: number, playing: boolean) {
     const g = this.game,
       s = g.skiff,
-      asked = playing && !s.dead && g.powerBuffer > 0 && g.shop.power === 'fire';
+      { vel } = s;
     this.mouth.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     g.aimFrom(this.mouth, _a);
     this.mouth.addScaledVector(_a, 1.5);
-    if (this.burning < 0) {
+    if (this.drawT > 0) {
       this.face.copy(_a);
-      if (asked && g.powerT > 0) {
-        g.powerBuffer = 0;
-        g.audio.empty();
-        g.hud.dry(true);
-      } else if (asked) {
-        g.powerBuffer = 0;
-        this.burning = this.burnT = this.spent = 0;
-        this.quiet = g.audio.flame();
-        this.jet.start(this.face, HOW.fireFar, 130, HOW.fireWide, false);
-        g.rig.shake(0.2);
-      }
+      if (!playing || s.dead) this.hush();
+      else this.draw(dt);
     }
     if (this.burning >= 0) {
       // the head that breathes it is the ship: the stream swings after the crosshair and bends as it goes
-      this.face.lerp(_a, 1 - Math.exp(-16 * dt)).normalize();
+      this.face.lerp(_a, 1 - Math.exp(-9 * dt)).normalize();
       this.burning += dt;
       this.burnT -= dt;
-      const far = Math.min(this.burning * 130, g.world.span(this.mouth, this.face, HOW.fireFar));
-      const { vel } = s;
-      for (let i = 0; i < 2; i++) {
-        // thrown hard, and slowed by the air so that each is nearly still when it reaches as far as the stream does
-        const v = far * rand(3.4, 4.1),
-          loose = far * 0.2;
-        this.fumes.add(this.mouth.x, this.mouth.y, this.mouth.z, this.face.x * v + vel.x + rand(-loose, loose), this.face.y * v + vel.y + rand(-loose, loose), this.face.z * v + vel.z + rand(-loose, loose), rand(0.42, 0.62), 0.45, rand(2.4, 3.6), 1.15);
+      const run = this.burning * HOW.firePace,
+        far = Math.min(run, g.world.span(this.mouth, this.face, HOW.fireFar));
+      _b.set(this.face.z, 0, -this.face.x).normalize();
+      _c.crossVectors(this.face, _b);
+      for (let i = 0; i < 5; i++) {
+        // thrown hard, and slowed by the air so that each is nearly still when it reaches as far as the stream does. Most of them go out along
+        // the sides of a great horn, which leaves its middle open: what is burning in there still shows
+        const v = far * rand(1.5, 3.8),
+          a = this.burning * 9 + (i / 5) * TAU + rand(-0.5, 0.5),
+          out = v * (i ? rand(0.24, HOW.fireWide) : rand(0, 0.06)),
+          x = Math.cos(a) * out,
+          y = Math.sin(a) * out;
+        this.fumes.add(
+          this.mouth.x,
+          this.mouth.y,
+          this.mouth.z,
+          this.face.x * v + vel.x + _b.x * x + _c.x * y,
+          this.face.y * v + vel.y + _b.y * x + _c.y * y,
+          this.face.z * v + vel.z + _b.z * x + _c.z * y,
+          rand(0.7, 1.15),
+          0.5,
+          (i ? 3 : 1.4) + v * (i ? 0.032 : 0.008),
+          rand(0.6, 1.1),
+        );
       }
+      // burning scraps fly out of the sides of it
+      const v = rand(90, 170);
+      g.fx.spark(this.mouth.x, this.mouth.y, this.mouth.z, this.face.x * v + vel.x + rand(-26, 26), this.face.y * v + vel.y + rand(-22, 26), this.face.z * v + vel.z + rand(-26, 26), rand(0.5, 1), rand(0.12, 0.3), 3.6, 1.6, 0.4, 8, 0.6);
       if (this.burnT <= 0) {
         this.burnT = HOW.fireEvery;
         this.scorch(far);
+        g.rig.shake(0.1);
       }
-      if (far < HOW.fireFar - 3 && this.burning * 130 > far) {
-        // it splashes up where it meets rock
+      if (far < HOW.fireFar - 3 && run > far) {
+        // it bursts against rock, spreads over it, and stays burning there
         _b.copy(this.mouth).addScaledVector(this.face, far - 1);
-        g.bay.salvo.fire.add(_b.x, _b.y, _b.z, rand(-14, 14), rand(2, 16), rand(-14, 14), rand(0.25, 0.5), 1.2, rand(2, 3.4), 1);
+        for (let i = 0; i < 2; i++) this.fumes.add(_b.x, _b.y, _b.z, rand(-46, 46), rand(8, 44), rand(-46, 46), rand(0.5, 0.9), 2, rand(5, 9), 1);
+        if (!this.pyres.some(q => q.p.distanceToSquared(_b) < HOW.pyreGap ** 2)) {
+          if (this.pyres.length >= HOW.pyres) this.pyres.shift();
+          this.pyres.push({ p: _b.clone(), left: HOW.pyreFor });
+        }
       }
       if (this.burning >= HOW.fireFor || !playing || s.dead) {
-        g.powerT = HOW.fireRest;
+        g.powerT = HOW.rest;
         this.hush();
       }
     }
+    this.smoulder(dt, playing);
     this.jet.update(dt, this.mouth, this.face);
     this.fumes.update(dt);
+  }
+  /** Drawing in: light and burning scraps stream into the nose from all round, faster and faster, and then it lets go. */
+  private draw(dt: number) {
+    const g = this.game,
+      { vel } = g.skiff,
+      k = 1 - this.drawT / HOW.fireDraw,
+      m = this.mouth;
+    for (let i = 0; i < 4; i++) {
+      const life = rand(0.2, 0.34);
+      _b.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(7, 13)).addScaledVector(this.face, rand(5, 14));
+      g.fx.spark(m.x + _b.x, m.y + _b.y, m.z + _b.z, vel.x - _b.x / life, vel.y - _b.y / life, vel.z - _b.z / life, life, 0.08 + k * 0.14, 3.4, 1.5 + k, 0.4 + k * 0.6, 0, 0);
+    }
+    this.fumes.add(m.x, m.y, m.z, vel.x, vel.y, vel.z, 0.16, 0.4 + k, 0.5 + k * 1.6, 1.2);
+    if ((this.drawT -= dt) > 0) return;
+    this.drawT = this.burnT = this.spent = this.burning = 0;
+    this.quiet = g.audio.flame();
+    this.jet.start(this.face, HOW.fireFar, HOW.firePace, HOW.fireWide, false);
+    g.rig.shake(0.7);
+    g.rig.punch(11);
+    g.fx.flash(m.x + this.face.x * 6, m.y + this.face.y * 6, m.z + this.face.z * 6, 13, 0.25, 3.4, 1.8, 0.6);
+  }
+  /** What it left burning. */
+  private smoulder(dt: number, playing: boolean) {
+    const g = this.game,
+      l = this.pyres;
+    if (!l.length && !this.alight.size) return;
+    this.pyreT -= dt;
+    const bite = playing && this.pyreT <= 0;
+    if (bite) this.pyreT = 0.3;
+    for (const q of l) {
+      q.left -= dt;
+      const k = Math.min(1, q.left / 1.5);
+      if (Math.random() < dt * 11) this.fumes.add(q.p.x + rand(-7, 7) * k, q.p.y + rand(-1, 2), q.p.z + rand(-7, 7) * k, rand(-3, 3), rand(12, 26), rand(-3, 3), rand(0.7, 1.2), 1.2, rand(3, 5.5) * k + 0.6, 1.1);
+      if (Math.random() < dt * 9) g.fx.spark(q.p.x + rand(-7, 7), q.p.y, q.p.z + rand(-7, 7), rand(-4, 4), rand(8, 22), rand(-4, 4), rand(0.6, 1.2), rand(0.1, 0.2), 3.4, 1.4, 0.3, -4, 0.6);
+    }
+    for (const [c, left] of [...this.alight]) {
+      if (!c.alive || left <= 0) {
+        this.alight.delete(c);
+        continue;
+      }
+      this.alight.set(c, left - dt);
+      const r = Math.min(4, Math.sqrt(g.reachOf(c))),
+        { x, y, z } = c.pos;
+      if (Math.random() < dt * 14) this.fumes.add(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.4, z + rand(-r, r) * 0.6, rand(-3, 3), rand(10, 20), rand(-3, 3), rand(0.45, 0.8), 0.9, r * rand(0.6, 0.95), 1.05);
+      if (!bite || (c.kind === 'core' && this.spent >= HOW.fireMost)) continue;
+      const dmg = c.kind === 'core' ? HOW.alightCore : HOW.alightHit;
+      if (c.kind === 'core') this.spent += dmg;
+      g.shotDir.set(0, -1, 0);
+      g.smite(c, x, y, z, 0, 0, dmg);
+    }
+    if (bite)
+      for (const c of [...g.targets]) {
+        if (!c.alive || c.kind === 'part' || c.kind === 'core' || c.kind === 'gong') continue;
+        const q = l.find(p => p.p.distanceTo(c.pos) - Math.sqrt(g.reachOf(c)) < HOW.pyreWide);
+        if (!q) continue;
+        g.shotDir.copy(c.pos).sub(q.p).normalize();
+        const { x, y, z } = c.pos;
+        g.smite(c, x, y, z, -g.shotDir.x, -g.shotDir.z, HOW.pyreHit);
+      }
+    while (l.length && l[0].left <= 0) l.shift();
   }
   /** Burns whatever is in the stream now, out to `far`. */
   private scorch(far: number) {
@@ -539,8 +688,9 @@ export class Ways {
       if (c.kind === 'part' && c !== part) continue; // one shackle at a time, or a long breath would take all four
       const boss = c.kind === 'core' || c.kind === 'part',
         dmg = c.kind === 'core' ? HOW.fireCore : HOW.fireHit;
-      if (boss && this.spent >= (c.kind === 'core' ? CFG.bombMost : HOW.firePart)) continue;
+      if (boss && this.spent >= (c.kind === 'core' ? HOW.fireMost : HOW.firePart)) continue;
       if (boss) this.spent += dmg;
+      if (c.kind !== 'part' && c.kind !== 'gong') this.alight.set(c, HOW.alightFor);
       g.shotDir.copy(this.face);
       const { x, y, z } = c.pos;
       g.asBomb(() => g.smite(c, x, y, z, -this.face.x, -this.face.z, dmg));
@@ -553,6 +703,99 @@ export class Ways {
     for (const o of g.drones.orbs.items) if (o.life > 0 && !o.back && o.held === null && inside(o.p)) g.drones.fizz(o);
     for (const q of g.bay.barrels) if (q.alive && inside(q.p)) g.bay.light(q, 0.05);
     for (const h of g.bay.shells) if (h.hp > 0 && inside(h.p)) g.chip(h, 1);
+  }
+
+  /* ---------- the Scorpion's sting ---------- */
+  private stab(dt: number, playing: boolean) {
+    if (this.stabT < 0) return;
+    const g = this.game,
+      s = g.skiff,
+      t = (this.stabT += dt),
+      d = _a.copy(g.rig.aim).normalize(),
+      side = _b.set(-d.z, 0, d.x).normalize(),
+      up = _c.crossVectors(side, d).applyAxisAngle(d, s.over);
+    if (!playing || s.dead || t >= BLOW.end) {
+      this.stabT = -1;
+      this.tail.hide();
+      g.powerT = HOW.rest;
+      return;
+    }
+    this.stern.copy(s.vent[0]).add(s.vent[1]).multiplyScalar(0.5);
+    if (!this.stuck) {
+      // it goes for what is under the crosshair, and for as long as it has not struck it follows that
+      if (!this.mark?.alive) this.mark = g.lock?.alive ? g.lock : null;
+      const c = this.mark;
+      if (c && c.pos.distanceTo(this.stern) < HOW.stingFar + Math.sqrt(g.reachOf(c))) this.spot.copy(c.pos);
+      else this.spot.copy(s.pos).addScaledVector(d, g.world.span(s.pos, d, HOW.stingFar));
+    } else if (this.mark?.alive) this.spot.copy(this.mark.pos);
+    this.tail.pose(t, this.stern, d, up, this.spot, clamp(g.camera.aspect, 0.42, 1));
+    if (t >= BLOW.hit && !this.stuck) this.pierced();
+    if (this.stuck && t < BLOW.stay) {
+      // venom wells up round the wound and runs off it
+      const { x, y, z } = this.tail.tip,
+        [r, k, b] = VENOM;
+      g.fx.spark(x, y, z, rand(-15, 15), rand(-4, 20), rand(-15, 15), rand(0.4, 0.8), rand(0.14, 0.3), r, k, b, 26, 0.6);
+    }
+  }
+  /** It is in. */
+  private pierced() {
+    const g = this.game,
+      from = this.stern.clone(),
+      at = this.spot.clone(),
+      way = at.clone().sub(from),
+      L = way.length(),
+      [r, k, b] = VENOM;
+    this.stuck = true;
+    way.divideScalar(Math.max(L, 1e-3));
+    g.audio.tailHit(at.x, at.z);
+    g.rig.shake(0.8);
+    g.rig.punch(9);
+    g.hitstop = Math.max(g.hitstop, CFG.hitstop * 2.2);
+    g.fx.flash(at.x, at.y, at.z, 13, 0.22, r, k, b);
+    g.fx.shock(at.x, at.y, at.z, HOW.splash, 0.45, r, k, b, false);
+    for (let i = 0; i < 48; i++) {
+      // the splash goes on past what it hit, in a fan
+      _b.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(8, 30)).addScaledVector(way, rand(4, 34));
+      if (i % 2) g.fx.puff(at.x, at.y, at.z, _b.x, _b.y, _b.z, rand(0.8, 1.7), rand(2.6, 5.4), 0.24, 0.8, 0.06);
+      g.fx.spark(at.x, at.y, at.z, _b.x * 1.5, _b.y * 1.5 + 8, _b.z * 1.5, rand(0.5, 1.1), rand(0.16, 0.36), r, k, b, 30, 0.5);
+    }
+    let part: Target | null = null;
+    for (const c of g.targets) if (c.alive && c.kind === 'part' && (!part || c.pos.distanceToSquared(at) < part.pos.distanceToSquared(at))) part = c;
+    for (const c of [...g.targets]) {
+      if (!c.alive || (c.kind === 'part' && c !== part)) continue;
+      const size = Math.sqrt(g.reachOf(c)),
+        on = clamp(_b.copy(c.pos).sub(from).dot(way), 0, L),
+        hit = c === this.mark || _b.copy(from).addScaledVector(way, on).distanceTo(c.pos) - size < HOW.stingWide,
+        near = c.pos.distanceTo(at) - size < HOW.splash;
+      if ((hit || near) && c.kind !== 'gong') this.sick.set(c, HOW.sickFor);
+      if (!hit) continue;
+      g.shotDir.copy(way);
+      const { x, y, z } = c.pos;
+      g.asBomb(() => g.smite(c, x, y, z, -way.x, -way.z, c.kind === 'core' ? HOW.stingCore : c.kind === 'part' ? HOW.stingPart : HOW.stingHit));
+    }
+    this.sickT = HOW.sickGap;
+  }
+  /** Its venom at work in whatever has it. */
+  private ail(dt: number, playing: boolean) {
+    if (!this.sick.size) return;
+    const g = this.game,
+      bite = playing && (this.sickT -= dt) <= 0,
+      [r, k, b] = VENOM;
+    if (bite) this.sickT = HOW.sickGap;
+    for (const [c, left] of [...this.sick]) {
+      if (!c.alive || left <= 0) {
+        this.sick.delete(c);
+        continue;
+      }
+      this.sick.set(c, left - dt);
+      const R = Math.min(5, Math.sqrt(g.reachOf(c))),
+        { x, y, z } = c.pos;
+      if (Math.random() < dt * 26) g.fx.spark(x + rand(-R, R) * 0.7, y + rand(-R, R) * 0.5, z + rand(-R, R) * 0.7, rand(-2, 2), rand(-1, 3), rand(-2, 2), rand(0.5, 0.9), rand(0.16, 0.34), r, k, b, 16, 0.6);
+      if (Math.random() < dt * 7) g.fx.puff(x + rand(-R, R) * 0.5, y, z + rand(-R, R) * 0.5, rand(-2, 2), rand(3, 7), rand(-2, 2), rand(0.7, 1.2), R * rand(0.4, 0.7), 0.16, 0.5, 0.05);
+      if (!bite) continue;
+      g.shotDir.set(0, -1, 0);
+      g.asBomb(() => g.smite(c, x, y, z, 0, 0, c.kind === 'core' ? HOW.sickCore : c.kind === 'part' ? HOW.sickPart : HOW.sickHit));
+    }
   }
 
   /* ---------- every frame ---------- */
@@ -568,7 +811,10 @@ export class Ways {
       q.p.addScaledVector(q.v, dt);
     }
     while (this.rings.length && this.rings[0].age > (this.rings[0].wide ? 0.75 : 0.5)) this.rings.shift();
+    this.call(playing);
     this.breathe(dt, playing);
+    this.stab(dt, playing);
+    this.ail(dt, playing);
     if (this.slowT > 0) {
       this.slowT = playing ? this.slowT - dt : 0;
       if (this.slowT <= 0 && playing) g.audio.slow(false); // when the run has just ended, its own slow motion has the sound

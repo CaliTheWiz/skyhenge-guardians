@@ -2938,6 +2938,8 @@ export class GameManager {
       time goes on this device's board under the one used last. */
   cleared(level: LevelId, time: number) {
     this.beaten(level, time);
+    this.owed();
+    this.hud.arm();
     const { won, carried, oldBest: old, score } = this;
     if (!carried) this.board.submit({ id: runId(), score, time: null, chassis: this.ship, legs: { [level]: time } }, suggestCallsign());
     this.hud.won({
@@ -4048,13 +4050,14 @@ export class GameManager {
     if (screen) getEl(screen).classList.add('on');
     getEl(screen === 'summary' ? 'upgrade' : 'toForge').focus({ preventScroll: true });
   }
-  /** A save that freed the Dragon before it lent anything has its fire as well. */
+  /** What was freed in this save has lent its power, also if that was before there was one to lend. */
   private owed() {
     if (this.progress.done('skyhenge')) this.shop.lend('fire');
+    if (this.progress.done('sandhenge')) this.shop.lend('sting');
   }
   /** Gives the ship the upgrades it needs to know about itself. */
   private fit() {
-    this.skiff.fit(Object.fromEntries(tiersOf(this.ship).map(([t]) => [t, this.shop.way(this.ship, t)])), this.shop.power);
+    this.skiff.fit(Object.fromEntries(tiersOf(this.ship).map(([t]) => [t, this.shop.way(this.ship, t)])));
     this.skiff.plateBig = this.up('ram');
     this.skiff.lineMore = this.up('line') - CFG.slingLine;
   }
@@ -6011,10 +6014,10 @@ export class GameManager {
           set('bn', w.nodesLeft);
           set('bs', w.stagger > 0);
         }
-        const { breath } = self.ways;
+        const { using } = self.ways;
         set('bc', Math.round((1 - self.bombT / s.st.bombCool) * 60));
-        set('pc', Math.round((breath ?? 1 - self.powerT / HOW.fireRest) * 60));
-        set('pr', self.powerT <= 0 || breath !== null);
+        set('pc', Math.round((using ?? 1 - self.powerT / HOW.rest) * 60));
+        set('pr', self.powerT <= 0 || using !== null);
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.refit) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);

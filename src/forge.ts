@@ -46,7 +46,7 @@ export class ForgeScreen {
       ...(powers.length
         ? [
             this.part(
-              'Boss power',
+              'Boss ability',
               powers.map(id =>
                 this.way(id, POWERS[id], () => this.shop().carry(id)),
               ),

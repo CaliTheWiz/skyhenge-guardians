@@ -21,7 +21,7 @@
   | Needle | Runs of five long needles with an eye at the tail, wingtip to wingtip, `stitch` climbing a step each | A row of tall crosses laid one by one and laced together, `stitchDown` | The lace pulls straight and the crosses snap shut in turn, `stitchSnap` | It spins between two long lines with weights on the end, `sling`, then `slung` as they let go | Four strokes of light out to where it can now dart |
   | Shard | No shot: a slit of split light on the target and a black blade through it, at any slant, the same instant it fires, `cutAir` | Nothing is thrown | One jagged cut from side to side across the sky with stars behind it, and the two halves of the picture slip along it, `split` | The ship is a storm of its own pieces for a moment, each on a tilted ring, `swirl` | Jagged holes torn in the air one after another, ahead |
 
-  What the forge can turn the Arrow's into, and the power any ship can carry (`src/ways.ts`):
+  What the forge can turn the Arrow's into, and the abilities any ship can carry (`src/ways.ts`, `src/tail.ts`):
 
   | Way | Shape and motion | Ends as | Sound |
   | --- | --- | --- | --- |
@@ -30,7 +30,10 @@
   | Long wake | One broken hoop after another left hanging behind the ship, as wide as it cuts, with a jagged crack through them all | It fades from the far end, and cuts whatever touches it with a sheaf of splinters | As the boom does |
   | Loaded bolts | Long, thick white gold bolts that each punch a ring out of the air | As a bolt does | `pew`, higher the fuller they are |
   | Great arrow | One broad barbed arrow with two ribbons wound round the way it came, that swings about and comes through again | A sheaf of splinters out of the far side at each pass | `greatArrow`, `pierced` |
-  | Dragon's fire | Billows of fire rolling down one stream that bends as you turn | It is let go and flies on, or splashes up off rock | `flame`, held |
+  | Dragon's fire | Light and scraps of fire stream into the nose. Then a huge horn of billows that opens as it goes and bends as you turn | It is let go and flies on. Rock it met and enemies it touched burn on for seconds | `inhale`, then `flame`, held |
+  | Scorpion's sting | A tail of twenty-six links unrolls out of the stern, arches over one shoulder, stabs as far as it aims and pumps venom along itself | A green splash that flies on past what it hit, then it draws back into the ship. The poisoned drip and smoke | `tailOut`, `tailHit` |
+
+  The tail goes round the side and never straight over the ship: from there it stood between the lens and what it struck.
 
   | Enemy | Attack | Shape | Moves | Sound |
   | --- | --- | --- | --- | --- |

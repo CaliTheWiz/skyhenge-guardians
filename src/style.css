@@ -2167,12 +2167,15 @@ body.skips.flying #past {
 :is(#btnBomb, #btnPower):not(.ready) b {
   opacity: 0.6;
 }
-/* what a freed boss lent. The stick, or in Plane the speed lever, keeps its place over FIRE. Upright this goes over the stick, at the edge and off the middle of the view; the lever is too tall for that, so there it goes over the bomb. Sideways it goes past the bomb */
+/* what a freed boss lent: over FIRE, where the thumb already is. The stick waits in the empty space above it instead */
 #btnPower {
-  right: calc(var(--near) + 13px);
-  bottom: calc(var(--low) + 218px);
-  width: 64px;
-  height: 64px;
+  right: calc(var(--near) + 9px);
+  bottom: calc(var(--low) + 131px);
+  width: 72px;
+  height: 72px;
+}
+body.lent:not(.below) #aim:not(.on) {
+  top: calc(100% - var(--low) - 258px);
 }
 #btnPower b {
   font-size: 13px;
@@ -2183,12 +2186,14 @@ body.lent .plain:has(+ .boon),
 body.below :is(#btnPower, #power) {
   display: none;
 }
+/* in Plane the speed lever has that place and is too tall to share it: upright this goes over the bomb, sideways past it */
 body.plane #btnPower {
   right: calc(var(--near) + 92px);
   bottom: calc(var(--low) + 190px);
+  width: 64px;
+  height: 64px;
 }
 @media (orientation: landscape) {
-  #btnPower,
   body.plane #btnPower {
     right: calc(var(--near) + 194px);
     bottom: calc(var(--low) + 82px);
@@ -2196,7 +2201,6 @@ body.plane #btnPower {
 }
 /* the smallest phones: clear of the crosshair and the messages, over the left stick when upright */
 @media (orientation: portrait) and (max-height: 620px) {
-  #btnPower,
   body.plane #btnPower {
     right: calc(var(--near) + 186px);
     bottom: calc(var(--low) + 117px);
@@ -2205,9 +2209,20 @@ body.plane #btnPower {
   }
 }
 @media (orientation: landscape) and (max-width: 700px) {
-  #btnPower {
+  body.plane #btnPower {
     width: 56px;
     height: 56px;
+  }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  #btnPower {
+    bottom: calc(var(--low) + 120px);
+    width: 60px;
+    height: 60px;
+  }
+  body.lent:not(.below) #aim:not(.on) {
+    top: calc(100% - var(--low) - 218px);
+    transform: scale(0.46) !important;
   }
 }
 #btnPower.ready .bg {

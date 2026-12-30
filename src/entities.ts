@@ -84,7 +84,7 @@ import { RELICS } from './relics';
 import { Fittings } from './fittings';
 import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
-import type { PowerId, WayId } from './upgrades';
+import type { WayId } from './upgrades';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
 /** Which way a dodge goes. */
@@ -487,11 +487,9 @@ export class PlayerSkiff {
   private readonly strand: Ribbon;
   private readonly strandAt = new THREE.Vector3();
   private crowned = false;
-  private power: PowerId | null = null;
   /** Puts on what the forge has given this ship. */
-  fit(ways: Readonly<Record<string, WayId | null>>, power: PowerId | null) {
+  fit(ways: Readonly<Record<string, WayId | null>>) {
     this.crowned = Object.values(ways).some(Boolean) && Object.values(ways).every(Boolean);
-    this.power = power;
     this.fittings.wear(this.body, `${this.kind}-${this.skin}`, ways);
     this.spans.delete(this.body);
   }
@@ -1549,9 +1547,6 @@ export class PlayerSkiff {
     const a = TIME.value * 5.5;
     this.strandAt.set(Math.cos(a) * 1.5, 0.5 + Math.sin(a) * 1.1, 3.4).applyMatrix4(this.root.matrixWorld);
     this.strand.update(dt, this.strandAt, this.crowned ? solid : 0, bright, 1, cam);
-    if (this.power === 'fire' && !this.dead && Math.random() < dt * 14)
-      // cinders off the Dragon's gift
-      this.fx.spark(this.pos.x + rand(-1, 1), this.pos.y + rand(0, 0.8), this.pos.z + rand(-1, 1), this.vel.x * 0.4 + rand(-3, 3), rand(0, 4), this.vel.z * 0.4 + rand(-3, 3), rand(0.4, 0.8), rand(0.07, 0.13), 3.4, 1.2, 0.2, -2, 1);
   }
   /** Damage you can see: smoke from the vents below 30%, with sparks jumping off the hull. */
   distress(dt: number) {

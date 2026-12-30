@@ -114,6 +114,7 @@ export const OPENS = [120, 140, 160, 180, 200, 220] as const;
 /** What a freed boss lends. */
 export const POWERS = {
   fire: { name: "Dragon's fire", line: 'Breathes fire wherever you aim', tap: 'Flame' },
+  sting: { name: "Scorpion's sting", line: 'Your ship grows its tail, which stabs what you aim at and poisons it', tap: 'Sting' },
 } as const satisfies Record<string, Way & { readonly tap: string }>;
 export type PowerId = keyof typeof POWERS;
 export const POWER_IDS = Object.keys(POWERS) as PowerId[];

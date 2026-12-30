@@ -9,9 +9,8 @@ import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './confi
 import { GATE } from './gorge';
 import { REGAL, patinaMaterial } from './patina';
 import { fill } from './raiders';
-import { sweep } from './sting';
 import { GL_NOISE, TIME } from './textures';
-import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, voidMaterial } from './titan';
+import { REGALIA, arc, carving, gem, gemMaterial, lump, plate, smoothed, sweep, voidMaterial } from './titan';
 import { GeoBatch, M } from './world';
 import type { AudioEngine } from './audio';
 import type { Gorge } from './gorge';
