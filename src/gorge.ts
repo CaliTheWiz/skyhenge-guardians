@@ -1104,6 +1104,13 @@ export class Gorge {
       p = this.main.place(s, a, 0, _at);
     return c.y + this.lie(c, s, a, p.x, p.z);
   }
+  /** Height of the ground at a spot, as it is drawn. `s` is about how far along the main line that is. */
+  ground(x: number, z: number, s: number) {
+    const m = this.main,
+      at = m.along(x, z, s),
+      c = { ...m.at(at) };
+    return c.y + this.lie(c, at, m.side(x, z, c), x, z);
+  }
   /** How far something underneath has pushed the sand up, there. */
   swell(x: number, z: number) {
     let h = 0;

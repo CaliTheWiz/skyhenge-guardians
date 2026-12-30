@@ -7,11 +7,13 @@ import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
 import { desertMaterial } from './desert';
 import { GL_PART, PATH } from './furrows';
 import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
+import { fabric } from './fabric';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Drop, Gorge, Lane, Log } from './gorge';
+import type { Fabric } from './fabric';
 import type { Making } from './making';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -201,7 +203,7 @@ export class Strata {
           return [
             ...up,
             ...beyond.map((d, j) => {
-              const e = Math.min(d, Math.max(4 + j * 2, inner)),
+              const e = Math.min(d, Math.max(4 + j * 2, inner - (beyond.length - 1 - j) * 10)), // the last of it goes under the sheet at a slant, not down a step
                 a = last + k * e,
                 x = c.x + Math.cos(c.yaw) * a,
                 z = c.z - Math.sin(c.yaw) * a;
@@ -668,6 +670,18 @@ export class Strata {
       [s0, s1] = this.range(L, s);
     m.castShadow = m.receiveShadow = true;
     return this.add(m, s0, s1 + reach) as THREE.Mesh;
+  }
+  /** Adds something made of timber, stone or bone (fabric.ts), with the shade in its corners and the wear on its edges, `edge` metres wide. */
+  wear(q: THREE.BufferGeometry, kind: Fabric, edge: number, s0: number, s1 = s0, cave = false) {
+    const m = new THREE.Mesh(carveGeometry(q, edge), fabric(kind, cave));
+    m.castShadow = m.receiveShadow = true;
+    return this.add(m, s0, s1) as THREE.Mesh;
+  }
+  /** Adds sand that lies on the ground there, of the same make as the ground. */
+  sand(q: THREE.BufferGeometry, s0: number, s1 = s0) {
+    const m = new THREE.Mesh(this.plain(q), this.rock);
+    m.receiveShadow = true;
+    return this.add(m, s0, s1);
   }
   private *masonry(L: Lane): Making<void> {
     const rng = seeded(808),

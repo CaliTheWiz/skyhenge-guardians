@@ -5,15 +5,19 @@
    the bones and wrecks, which gorge.ts knows about. The tornadoes are here too: a few on the course,
    which throw a ship forward, and many more out in the storm. */
 import * as THREE from 'three';
-import { TAU, clamp, fbm, hash2, seeded, smooth } from './config';
+import { TAU, fbm, hash2, lerp, seeded, smooth } from './config';
+import { dressGeometry } from './bake';
+import { fabric } from './fabric';
 import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
 import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
 import { grain } from './grain';
+import { bilges, drift, heap, keel, lee, pyramid, quarry, rubble, sailcloth, settle, wreck } from './ruins';
 import { boulder } from './stones';
 import { GeoBatch, M, box, cyl } from './world';
 import type { Gorge } from './gorge';
 import type { Making } from './making';
+import type { Pyramid as Tomb } from './ruins';
 import type { Strata } from './strata';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -58,17 +62,23 @@ export class Wastes {
     private readonly g: Gorge,
     private readonly st: Strata,
   ) {}
+  /** Where the largest things stand, chosen before anything else is set down, so that nothing grows through them. */
+  private readonly sites: { x: number; z: number; r: number }[] = [];
+  private sited(x: number, z: number, pad = 0) {
+    return this.sites.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2);
+  }
   /** Builds all of it, with places to stop on the way. */
   *raise(): Making<void> {
+    this.survey();
     yield* this.stands(20, 150);
     yield* this.stands(GATE - 190, GATE - 30);
-    for (const what of [this.giants, this.markers, this.bones, this.wrecks]) {
+    for (const what of [this.giants, this.markers, this.bones]) {
       what.call(this);
       yield;
     }
+    yield* this.wrecks();
     yield* this.mesas();
-    this.pyramids();
-    yield;
+    yield* this.pyramids();
     yield* this.litter();
     for (const what of [this.palms, this.bridges, this.shafts, this.hoard, this.avenue, this.scatter]) {
       what.call(this);
@@ -246,37 +256,61 @@ export class Wastes {
       this.st.add(m, r.s - 46, r.s + r.n * RIB_GAP);
     }
   }
-  /** Sky ships that raced here before and are still here, on their sides, with what is left of their sails. */
-  private wrecks() {
+  /** Sky ships that raced here before and are still here, broken in two, with what is left of their sails. Each half is laid along the ground
+      that is there and let down until its keel is well in the sand from end to end. */
+  private *wrecks(): Making<void> {
+    const g = this.g;
     for (const [s, a, turn] of WRECKS) {
-      const c = { ...this.g.at(s) },
-        b = new GeoBatch(seeded(s)),
-        at = this.st.frame(s).multiply(M(a, this.g.main.bank(c, a) - 1, 0, 0.14, turn, 0.42)),
-        wood = [0x6b4426, 0x7d5230, 0x57351d];
-      const at2 = (z: number) => 10.5 * Math.sin(Math.PI * clamp((z + 32) / 62, 0.06, 0.97)) ** 0.55;
-      for (let i = 0; i < 13; i++) {
-        const z = -30 + i * 5,
-          r = at2(z);
-        for (let j = 0; j < 9; j++) {
-          const t = Math.PI * (j / 8) + Math.PI;
-          if ((i * 7 + j * 3) % 11 === 0) continue; // holes
-          b.add(box(4.2 * (r / 10.5) + 0.4, 0.7, 5), at.clone().multiply(M(Math.cos(t) * r, Math.sin(t) * r * 0.9 + 9, z, 0, 0, t + Math.PI / 2)), wood[(i + j) % 3], { rough: 0.25, jitter: 0.16 });
+      const seed = Math.round(s),
+        q = seeded(seed),
+        ground = (x: number, z: number) => g.ground(x, z, s),
+        made = wreck(seed),
+        mid = g.place(s, a, 0, V()),
+        yaw = g.at(s).yaw + turn,
+        /** Lies a part down: how far its middle is from the wreck's along the hull and across it, which way it has slewed round and rolled. */
+        lay = (along: number, over: number, slew: number, roll: number, ends: readonly [number, number]) => {
+          const y = yaw + slew,
+            x = mid.x + Math.sin(yaw) * along + Math.cos(yaw) * over,
+            z = mid.z + Math.cos(yaw) * along - Math.sin(yaw) * over,
+            [fx, fz] = [Math.sin(y) * 15, Math.cos(y) * 15],
+            pitch = Math.atan2(ground(x - fx, z - fz) - ground(x + fx, z + fz), 30),
+            lean = Math.atan2(ground(x + Math.cos(y) * 8, z - Math.sin(y) * 8) - ground(x - Math.cos(y) * 8, z + Math.sin(y) * 8), 16),
+            m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, y, roll + lean * 0.45, 'YXZ')).setPosition(x, ground(x, z), z).multiply(M(0, 0, -16 * (ends[0] + ends[1])));
+          const bow = Math.min(ends[1], 0.72); // the stem sweeps up out of the sand
+          m.elements[13] -= Math.max(settle(keel(ends[0], bow), m, ground, 2.6), settle(bilges(ends[0], bow), m, ground, 0.2));
+          return m;
+        },
+        halves = [
+          [made.stern, made.sails.stern, lay(-14, 0, 0, 0.24, [-1, 0.02]), [-1, -0.02] as readonly [number, number]],
+          [made.bow, made.sails.bow, lay(19, 3.5, 0.36, -0.3, [0.06, 1]), [0.1, 0.94] as readonly [number, number]],
+        ] as const;
+      yield;
+      const b = quarry(seed + 5);
+      for (const [geo, sails, m, ends] of halves) {
+        const o = this.st.wear(geo, 'wood', 0.32, s);
+        o.applyMatrix4(m);
+        yield;
+        for (const c of sails) {
+          const o = new THREE.Mesh(c, sailcloth());
+          o.applyMatrix4(m);
+          o.castShadow = o.receiveShadow = true;
+          this.st.add(o, s);
         }
-        for (const k of [-1, 1]) if (i % 2) b.add(box(0.9, 6, 0.9), at.clone().multiply(M(k * r, 11, z)), 0x4a2e19, { rough: 0.2 });
-        if (i > 2 && i < 9) b.add(box(r * 2 - 1, 0.6, 4.6), at.clone().multiply(M(0, 9, z)), wood[i % 3], { rough: 0.2, jitter: 0.2 });
+        const flat = M(m.elements[12] + m.elements[8] * 16 * (ends[0] + ends[1]), 0, m.elements[14] + m.elements[10] * 16 * (ends[0] + ends[1]), 0, Math.atan2(m.elements[8], m.elements[10]));
+        this.st.sand(heap(flat, 17, 25, 2.2, ground), s);
+        yield;
       }
-      b.add(new THREE.TorusGeometry(6.5, 0.9, 6, 20), at.clone().multiply(M(0, 9, 34)), 0xc99a45, { jitter: 0.1 });
-      for (const [z, tall] of [
-        [-12, 34],
-        [10, 26],
-      ]) {
-        b.add(cyl(0.7, 1.1, tall, 7), at.clone().multiply(M(0, 9 + tall / 2, z, 0.08, 0, 0.06)), 0x5a3a20);
-        b.add(cyl(0.45, 0.45, 24, 6), at.clone().multiply(M(0, tall * 0.8 + 8, z, 0, 0, Math.PI / 2 + 0.12)), 0x5a3a20);
-        this.flags.push({ m: at.clone().multiply(M(-1, tall * 0.8 + 2.4, z + 0.6, 0, 0.2, 0.1, 2.3)), c: 3 });
+      // timbers and spars that were thrown clear
+      for (let i = 0; i < 16; i++) {
+        const t = q() * TAU,
+          d = 9 + q() * 25,
+          x = mid.x + Math.cos(t) * d,
+          z = mid.z + Math.sin(t) * d,
+          l = 2.5 + q() * 6;
+        b.add(box(0.95, 0.3, l), M(x, ground(x, z) + 0.12 + q() * 0.25, z, (q() - 0.5) * 0.35, q() * TAU, (q() - 0.5) * 0.7), [0x7a4d2a, 0x8a5a33, 0x694023][i % 3], { jitter: 0.1 });
       }
-      const m = new THREE.Mesh(b.build(), this.bone);
-      m.castShadow = m.receiveShadow = true;
-      this.st.add(m, s);
+      this.st.wear(b.build(), 'wood', 0.2, s);
+      yield;
     }
   }
   /** Tables of banded rock out on the plain. Each is a stack of worn beds with scree round its foot. */
@@ -331,6 +365,10 @@ export class Wastes {
           tall = 26 + rng() * 60 + far * 0.12;
         g.place(s, k * far, 0, p);
         if (!g.clear(p.x, p.z, r * 1.6 + 8) || g.taken(p.x, p.z, r * 1.5) || done.some(([x, z, q]) => (x - p.x) ** 2 + (z - p.z) ** 2 < (q + r) ** 2 * 1.3)) continue;
+        if (this.sited(p.x, p.z, r * 1.5)) {
+          rng(); // what it would have been shaped by, so that all the others stay as they are
+          continue;
+        }
         done.push([p.x, p.z, r]);
         make(p.x, p.z, r, tall, s);
         g.rock({ x: p.x, z: p.z, r: r * 1.12, top: g.land(p.x, p.z) + tall });
@@ -338,26 +376,84 @@ export class Wastes {
       }
     }
   }
-  private pyramids() {
+  private readonly tombs: (Tomb & { readonly s: number })[] = [];
+  /** Finds places for the pyramids and marks what must be left free round the wrecks. A pyramid goes where the ground is flattest, not far
+      from where it is wanted, and its door looks at the race. */
+  private survey() {
     const g = this.g,
       p = V();
-    for (const [s, a, size] of [
-      [760, -330, 1],
-      [1330, 340, 1.3],
-      [3620, 330, 1.1],
-      [8060, -350, 1.35],
-      [8560, 300, 1],
-    ] as const) {
+    for (const [s, a] of WRECKS) {
       g.place(s, a, 0, p);
-      if (!g.clear(p.x, p.z, 74 * size)) continue;
-      const b = new GeoBatch(seeded(s)),
-        y = g.land(p.x, p.z) - 5,
-        n = 11;
-      for (let i = 0; i < n; i++) b.add(box((124 - i * 11) * size, 7.4 * size, (124 - i * 11) * size), M(p.x, y + (i + 0.5) * 7.3 * size, p.z, 0, 0.5), i % 2 ? 0xcaa069 : 0xb98a55, { rough: 1.2, jitter: 0.07 });
-      b.add(new THREE.ConeGeometry(9 * size, 13 * size, 4), M(p.x, y + (n * 7.3 + 6) * size, p.z, 0, 0.5 + Math.PI / 4), 0xf2b640);
-      for (let i = 0; i < n; i += 2) g.rock({ x: p.x, z: p.z, r: (62 - i * 5.5) * size * 1.12, top: y + (i + 2) * 7.3 * size });
-      const m = new THREE.Mesh(b.build(), this.bone);
-      this.st.add(m, s - 200, s + 100);
+      this.sites.push({ x: p.x, z: p.z, r: 40 });
+    }
+    for (const [s, a, size, coat, fallen] of [
+      [760, -330, 1, 0.42, 0],
+      [1330, 340, 1.3, 0, 0.2],
+      [3620, 330, 1.1, 0.2, 0],
+      [8060, -350, 1.35, 0.6, 0],
+      [8560, 300, 1, 0, 0.42],
+    ] as const) {
+      const half = 60 * size;
+      let best: { x: number; z: number; s: number; v: number } | null = null;
+      for (let i = -4; i <= 4; i++)
+        for (let j = -2; j <= 3; j++) {
+          const s1 = s + i * 24;
+          g.place(s1, a + Math.sign(a) * j * 24, 0, p);
+          if (!g.clear(p.x, p.z, half * 1.25) || g.taken(p.x, p.z, half * 1.4) || this.sited(p.x, p.z, half * 1.6)) continue;
+          let [low, high] = [Infinity, -Infinity];
+          for (let k = 0; k < 12; k++) {
+            const y = g.ground(p.x + Math.cos((k / 12) * TAU) * half, p.z + Math.sin((k / 12) * TAU) * half, s1);
+            low = Math.min(low, y);
+            high = Math.max(high, y);
+          }
+          const v = high - low + Math.hypot(i, j) * 0.8;
+          if (!best || v < best.v) best = { x: p.x, z: p.z, s: s1, v };
+        }
+      if (!best) continue;
+      const c = g.at(best.s);
+      this.tombs.push({ x: best.x, z: best.z, s: best.s, turn: Math.atan2(c.x - best.x, c.z - best.z), half, steep: 1.2, coat, fallen, seed: Math.round(s) });
+      this.sites.push({ x: best.x, z: best.z, r: half * 1.42 });
+    }
+  }
+  private *pyramids(): Making<void> {
+    const g = this.g;
+    for (const o of this.tombs) {
+      const b = quarry(o.seed),
+        q = seeded(o.seed + 1),
+        ground = (x: number, z: number) => g.ground(x, z, o.s),
+        made = pyramid(b, o, ground);
+      for (const stop of made.stops) g.rock(stop);
+      // what has come down lies about the foot, most of it under the side that has lost the most
+      const spots = Array.from({ length: 46 }, () => {
+        const side = (q() * 4) | 0,
+          u = (q() * 2 - 1) * o.half * 1.1,
+          d = o.half * (1.0 + q() ** 2 * 0.3) + 2,
+          p = side % 2 ? made.out(side > 1 ? d : -d, 0, u) : made.out(u, 0, side ? d : -d);
+        return [p.x, p.z] as const;
+      }).filter(([x, z]) => g.clear(x, z, 6));
+      rubble(b, spots, ground, 5.4, q);
+      yield;
+      const geo = b.build();
+      yield;
+      dressGeometry(geo, { edge: 0.55, gold: geo.userData.gold as number[] });
+      const m = new THREE.Mesh(geo, fabric('stone'));
+      m.receiveShadow = true;
+      this.st.add(m, o.s - 200, o.s + 100);
+      yield;
+      // sand up against every side of it, where that side meets the ground
+      const loop: THREE.Vector3[] = [];
+      for (let side = 0; side < 4; side++)
+        for (let i = 0; i < 12; i++) {
+          const u = (i / 12) * 2 - 1;
+          let w = o.half;
+          for (let k = 0; k < 6; k++) {
+            const p = side === 0 ? made.out(u * w, 0, w) : side === 1 ? made.out(w, 0, -u * w) : side === 2 ? made.out(-u * w, 0, -w) : made.out(-w, 0, u * w);
+            w = lerp(w, made.wide(ground(p.x, p.z)), 0.7);
+          }
+          loop.push(side === 0 ? made.out(u * w, 0, w) : side === 1 ? made.out(w, 0, -u * w) : side === 2 ? made.out(-u * w, 0, -w) : made.out(-w, 0, u * w));
+        }
+      this.st.sand(drift(loop, ground, (p, out, i) => (i > 3 && i < 9 ? 0 : 3 + 7 * fbm(p.x * 0.03, p.z * 0.03) * (0.4 + lee(out.x, out.z))), 26), o.s - 200, o.s + 100);
+      yield;
     }
   }
   /** Boulders, cactus and brush. Each kind is one shape, set down many times, a stretch to a mesh. */
@@ -414,6 +510,11 @@ export class Wastes {
           if (Math.abs(a) > c.w + c.run) {
             if (!g.clear(p.x, p.z, 4)) continue; // over the edge into another part of the course
             p.y = Math.max(g.land(p.x, p.z), g.bed(p.x, p.z)) - 0.4;
+          }
+          if (this.sited(p.x, p.z, 'hard' in d ? 4 + size * 3 : 0)) {
+            rng();
+            rng();
+            continue;
           }
           if ('hard' in d) {
             // one that is half inside a mesa would only make a corner to get caught in
