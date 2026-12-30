@@ -52,11 +52,9 @@ import type { Win } from './glyphs';
 import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, LAPS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
-import { Unveil } from './unveil';
 import { LOADS, READY } from './lands';
 import { FIRST, Progress, WAY, furthest, levelOf, skinTask } from './progress';
 import type { Entry, Land, Maker } from './lands';
-import type { SkinFrom } from './progress';
 import type { Prelude } from './prelude';
 import type { TrackId } from './tracks';
 import { Runes } from './runes';
@@ -158,8 +156,6 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wobble = (t: number, i: number) => noise2(t + i * 31.7, i * 9.1) * 2 - 1;
 /** How far from the ship the launch swoops in from. */
 const LAUNCH_R = 12.5;
-/** Seconds after a boss is beaten that its skin is shown, where one flies on: first it falls in full view, and then what the run came to is up. */
-const LATER = 8.6;
 export class CameraRig {
   cam: THREE.PerspectiveCamera;
   game: GameManager;
@@ -629,7 +625,6 @@ export class GameManager {
   menu!: Menu;
   /** Skyhenge won back. */
   home!: Home;
-  unveil!: Unveil;
   /** The way from home to another world, and what gets that ready meanwhile. */
   passage!: Passage;
   private readying!: Readying;
@@ -825,8 +820,6 @@ export class GameManager {
     this.warden = new VoidTitan(this.scene, this.world, this.fx, this.audio, this.drones, bigShields, smallShields);
     this.targets.push(...this.warden.targets, ...this.tunnel.seals);
     this.home = new Home(this.scene, this.world, this.fx, this.audio, this.skiff, this.renderer);
-    this.unveil = new Unveil(this.skiff, this.audio, SUN);
-    this.scene.add(this.unveil.root);
     this.warden.dens = this.home.dens;
     this.passage = new Passage(this.scene, this.home.portals.page);
     this.readying = new Readying(this.renderer, this.scene, this.camera);
@@ -1924,7 +1917,6 @@ export class GameManager {
   /** `stay`: the Dragon goes on with its day. */
   reset(stay = false) {
     this.dawn.end();
-    this.unveil.end();
     this.heavy = -1;
     this.opened = true;
     this.opening = null;
@@ -2185,7 +2177,6 @@ export class GameManager {
   private furnish() {
     const fox = this.home.ready(this.ship, this.locker, this.progress);
     if (fox) this.ahead(this.home.stray.root);
-    if (fox === null) this.sculpt(this.ship);
     return fox !== null;
   }
   private furnishT = 0;
@@ -2446,7 +2437,6 @@ export class GameManager {
   private trade(k: ChassisId) {
     const p = this.skiff.pos,
       [r, g, b] = CHASSIS_CONFIGS[k].glow;
-    this.unveil.yield(); // it may have the very hull that is wanted here
     this.home.trade(k, () => this.pick(k, true), this.locker, this.progress);
     this.home.carve(this.steps());
     keepShip(k);
@@ -2476,7 +2466,6 @@ export class GameManager {
     }
     const { glow } = CHASSIS_CONFIGS[k],
       { pos: p, vel: v } = this.skiff;
-    this.unveil.yield();
     this.home.trade(k, () => this.dress(up ? 'relic' : 'craft'), this.locker, this.progress);
     this.audio.wakeSkin(up);
     this.rig.punch(up ? 6 : 3);
@@ -2862,29 +2851,17 @@ export class GameManager {
       this.audio.strain();
     }
   }
-  /** A skin that may be won before long is made now, or the picture would stop while it is. */
-  sculpt(k: ChassisId | null) {
-    if (!k || this.locker.has(k)) return;
-    for (const o of this.unveil.prepare(k) ?? []) this.ahead(o);
-  }
-  /** Wins a ship's skin, if this is what wins it, and shows it for a moment. It is put on at home, so whoever is flying keeps the ship and the look they have. */
-  award(k: ChassisId, by: SkinFrom = 'level', wait = 1.1) {
-    const had = this.locker.has(k),
-      first = this.locker.earn(k, by);
-    if (first && !had) this.unveil.show(k, wait);
-    return first;
-  }
   /** What a win gives, and what the save makes of it. */
-  beaten(level: LevelId, wait?: number) {
+  beaten(level: LevelId) {
     const { progress } = this,
       had = progress.ships;
-    this.earned = this.award(this.ship, 'level', wait);
+    this.earned = this.locker.earn(this.ship);
     this.first = progress.beat(level);
     this.won = progress.ships.find(k => !had.includes(k)) ?? null;
   }
   /** The same for a world that goes on round you afterwards: what it came to is up for a few seconds over the view. */
   cleared(level: LevelId) {
-    this.beaten(level, LATER);
+    this.beaten(level);
     const { won } = this;
     this.hud.won({ score: this.score, gains: won ? [{ glyph: glyphOf(won), text: `New ship: ${CHASSIS_CONFIGS[won].name}` }] : [] });
     this.won = null;
@@ -5865,10 +5842,7 @@ export class GameManager {
 
   /* ---- loop ---- */
   tick(rdt: number) {
-    if (this.passage.on) {
-      this.unveil.yield();
-      return this.pass(rdt);
-    }
+    if (this.passage.on) return this.pass(rdt);
     this.stand.step(rdt);
     const frozen = Math.min(this.hitstop, rdt);
     this.hitstop -= frozen;
@@ -5914,7 +5888,6 @@ export class GameManager {
     }
     this.rig.chase(rdt, sdt);
     this.present(rdt, sdt);
-    this.unveil.update(rdt, this.camera);
     this.skiff.trail(sdt, this.camera.position);
     if (this.prelude?.on) this.world.followSun(this.rig.eye, 0, -0.6);
     else this.world.followSun(this.skiff.view, -Math.sin(this.rig.yaw), -Math.cos(this.rig.yaw));

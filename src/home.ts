@@ -18,8 +18,7 @@ import { Seals } from './seals';
 import { Stray } from './stray';
 import { TIME, lensFade } from './textures';
 import { VISTAS } from './vistas';
-import { GeoBatch, M, PropBatch, box, cyl } from './world';
-import { statue } from './unveil';
+import { GeoBatch, M, PropBatch, box, cyl, weld } from './world';
 import type { AudioEngine } from './audio';
 import type { Sheet } from './portals';
 import type { Turn } from './dawn';
@@ -47,6 +46,28 @@ const STANDS = [...ORDER, ...CHASSIS_IDS.filter(k => !ORDER.includes(k))].map((s
     [x, z] = moored(Math.cos(a) * r, Math.sin(a) * r);
   return { ship, x, z, yaw: downRay(a), row };
 });
+const REST: HullMotion = { t: 0, dt: 0, pace: 0, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
+/** The shape of a hull as one piece, for its outline. */
+function statue(h: Hull) {
+  const bones = h.group.children.filter((m): m is THREE.SkinnedMesh => m instanceof THREE.SkinnedMesh);
+  if (!bones.length) return weld(h.holo);
+  // a creature on bones as it stands: the shape it was built in has its tails still folded up inside it
+  for (let i = 1; i <= 90; i++) h.flex({ ...REST, t: i / 60, dt: 1 / 60 });
+  h.group.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [],
+    v = new THREE.Vector3();
+  for (const m of bones) {
+    if (!m.visible || !h.holo.some(([g]) => g === m.geometry)) continue;
+    const g = new THREE.BufferGeometry(),
+      at = new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 3), 3);
+    for (let i = 0; i < at.count; i++) at.setXYZ(i, ...m.getVertexPosition(i, v).toArray());
+    g.setAttribute('position', at).setIndex(m.geometry.index);
+    const q = g.index ? g.toNonIndexed() : g;
+    q.computeVertexNormals(); // cut flat, like stone
+    parts.push(q);
+  }
+  return weld(parts.map(g => [g] as const));
+}
 const _lit = new THREE.Vector3(),
   _box = new THREE.Box3(),
   _still = new THREE.Matrix4();
