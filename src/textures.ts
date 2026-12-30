@@ -267,7 +267,9 @@ export const GL_DEEP = /* glsl */ `
     way, and how much of it there is. Then which way its sand streams, how thick it is whatever the place, and how high the ground is.
     Arrays of this kind are handed on as they are when uniforms are copied, so every material reads these two. */
 export const STORM = { value: new Float32Array([0, 1, 0, 0]) },
-  BLOW = { value: new Float32Array([1, 0, 0, 0]) };
+  BLOW = { value: new Float32Array([1, 0, 0, 0]) },
+  /** How little light gets into it, 0 to 1 (the second is not used). The great storm is dark inside, where a gust is pale. */
+  MURK = { value: new Float32Array([0, 0]) };
 /** How thick it is where the ship is, 0 to 1. No rays of the sun get in there. */
 export const VEIL = { value: 0 };
 /** How far it is from the front of it to its back. Neither is an edge: it comes up over some eighty metres and thins out over twice that. */
@@ -276,6 +278,7 @@ export const DEEP_STORM = 150;
     anywhere: what is in the way is added up along the line of sight, in three stretches, each with its own streaks going by. */
 export const GL_STORM = /* glsl */ `
   uniform vec4 uStorm, uBlow;
+  uniform vec2 uMurk;
   float stormSum(float x, float soft){ x = abs(x) / soft; return soft * (x + log(1. + exp(-2. * x))); }
   float stormStreak(vec3 p, float t){
     float u = dot(p.xz, uBlow.xy), v = dot(p.xz, vec2(-uBlow.y, uBlow.x)), y = p.y + 5. * sandNoise(vec2(u * .021 - t * 1.1, v * .02));
@@ -294,6 +297,7 @@ export const GL_STORM = /* glsl */ `
       float n = stormStreak(cameraPosition + dir * (from + min(long_, i == 2 ? 70. : long_) * .5), t), k = exp(-long_ * thick * .052 * (.62 + 1.1 * n * n));
       // pale where it is thick and the light gets in from above, brown underneath
       vec3 c = mix(vec3(.36, .255, .15), vec3(.90, .69, .43), clamp(n * .78 + .12 + dir.y * .30, 0., 1.));
+      c = mix(c, c * c * vec3(.62, .55, .5) + vec3(.03, .015, .005), uMurk.x);
       col += seen * (1. - k) * c;
       seen *= k;
       from = to;
@@ -364,14 +368,14 @@ Object.assign(THREE.ShaderChunk, {
     #endif
   `,
 });
-for (const { uniforms } of [...Object.values(THREE.ShaderLib), { uniforms: THREE.UniformsLib.fog as Record<string, THREE.IUniform> }]) if (uniforms.fogColor) Object.assign(uniforms, { uStorm: STORM, uBlow: BLOW });
+for (const { uniforms } of [...Object.values(THREE.ShaderLib), { uniforms: THREE.UniformsLib.fog as Record<string, THREE.IUniform> }]) if (uniforms.fogColor) Object.assign(uniforms, { uStorm: STORM, uBlow: BLOW, uMurk: MURK });
 
 export const skyMaterial = () =>
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 }, uStorm: STORM, uBlow: BLOW },
+    uniforms: { uTime: TIME, uEcl: ECL, uDeep: DEEP, uHot: HEAT, uSun: { value: 1 }, uSand: { value: 0 }, uFair: { value: 0 }, uStorm: STORM, uBlow: BLOW, uMurk: MURK },
     vertexShader: `
       varying vec3 vD;
       void main(){

@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { ENDS, WALLS, WAYS_OF, lavaAt, noise, out, spotOf, wayOf } from './burrow';
 import type { PlaceId, Way } from './burrow';
-import { Carver } from './carver';
-import type { LightAt } from './carver';
+import { Carver } from './hewn';
+import type { LightAt } from './hewn';
 import { CFG, TAU, hash2, lerp, seeded, smooth } from './config';
 import { Ooze } from './ooze';
 import type { Lie } from './ooze';

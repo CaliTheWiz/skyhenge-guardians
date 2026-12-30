@@ -141,7 +141,7 @@ export function brush(seed: number, fine = true) {
 }
 /** A date palm: its trunk, and its fronds with the grass round its foot, drawn with chance `q`. The fronds grow from `PALM`. */
 export const PALM = V(1.9, 12, 0.4);
-export function datePalm(q: Random): [wood: THREE.BufferGeometry, leaf: THREE.BufferGeometry] {
+export function datePalm(q: Random, fine = false): [wood: THREE.BufferGeometry, leaf: THREE.BufferGeometry] {
   const wood = new GeoBatch(seeded(3)),
     leaf = new GeoBatch(seeded(4)),
     c = new THREE.Color(),
@@ -170,7 +170,7 @@ export function datePalm(q: Random): [wood: THREE.BufferGeometry, leaf: THREE.Bu
     const dir = V(Math.cos(a), 0, Math.sin(a)),
       side = V(-Math.sin(a), 0, Math.cos(a)),
       at = (u: number) => top.clone().addScaledVector(dir, long * (u - 0.14 * drop * u ** 3)).add(V(0, up * Math.sin(u * 2.1) - drop * 3.9 * u ** 2.6, 0)),
-      many = dry ? 5 : 11,
+      many = (dry ? 5 : 11) + (fine ? 7 : 0),
       hue = dry ? 0.1 : 0.23 + q() * 0.06;
     for (let j = 0; j < many; j++) {
       const u = 0.12 + (j / many) * 0.86,
@@ -186,7 +186,18 @@ export function datePalm(q: Random): [wood: THREE.BufferGeometry, leaf: THREE.Bu
           .addScaledVector(dir, out * 0.62)
           .add(V(0, -out * (0.3 + 0.35 * u + q() * 0.16), 0));
         c.setHSL(hue + q() * 0.03, dry ? 0.4 : 0.56, (dry ? 0.3 : 0.2) + q() * 0.12 + u * 0.05);
-        leaf.tri(p, to, tip, c);
+        if (!fine) {
+          leaf.tri(p, to, tip, c);
+          continue;
+        }
+        // for looking at from beside it: a narrow blade that bends over half way, darker where it starts
+        const wide = at(Math.min(1, u + 0.03)),
+          bow = V(0, out * 0.13, 0),
+          half = p.clone().lerp(tip, 0.5).add(bow),
+          on = half.clone().add(wide).sub(p);
+        leaf.tri(p, wide, half, c.multiplyScalar(0.8));
+        leaf.tri(wide, on, half, c);
+        leaf.tri(half, on, tip, c.multiplyScalar(1.35));
       }
     }
   };

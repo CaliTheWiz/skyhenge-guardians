@@ -4,7 +4,7 @@
      Ooze           collects tongues, each a rope as thick as it is told to be, that ends in a rounded toe
      oozeMaterial   draws them: they swell as the folds go down them, and a toe that hangs free stretches under its own weight */
 import * as THREE from 'three';
-import { AIR, GL_AIR, LAMP } from './carver';
+import { AIR, GL_AIR, LAMP } from './hewn';
 import { clamp, hash2, lerp, smooth } from './config';
 import { CRUST } from './lava';
 import { GL_NOISE, TIME } from './textures';

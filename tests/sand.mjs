@@ -580,7 +580,7 @@ export default async ({ browser, url }) => {
           for (; n < 60 * 40 && g.s < 1400; n++) {
             let a = a0,
               b = h;
-            const d = rings && S.darts.filter(d => d.d.lane === g.main && !d.been && d.d.s > g.s + 4).sort((p, q) => p.d.s - q.d.s)[0];
+            const d = rings && S.darts.filter(d => !d.d.free && d.d.lane === g.main && !d.been && d.d.s > g.s + 4).sort((p, q) => p.d.s - q.d.s)[0];
             if (d && d.d.s - g.s < 140) ({ a, b } = d.d);
             game.rig.yaw = game.inp.yaw = g.at(g.s + 20).yaw - Math.max(-0.7, Math.min(0.7, (a - g.a) * 0.02));
             game.rig.pitch = game.inp.pitch = Math.max(-0.35, Math.min(0.35, (b - g.b) * 0.02));
@@ -664,11 +664,12 @@ export default async ({ browser, url }) => {
       check(/sleeper/.test(hid.found) && /racer/.test(hid.found), 'both count as found ' + hid.found);
       check(!hid.said.length, 'neither brings up a message ' + JSON.stringify(hid.said));
       check(hid.kept && / of 5$/.test(hid.sign), `both last from race to race ${hid.sign}`);
-      check(hid.after[0] === 3 && !hid.after[1] && !hid.after[2], 'and are to be found again by whoever comes in anew');
+      check(hid.after[0] === 4 && !hid.after[1] && !hid.after[2], `coming in anew he is still up, and the gold is to be found again ${hid.after}`);
 
       // the one who overslept, once he is up: to the line by himself, whatever the ship does, through the old hull and into nothing else
       const trip = await page.evaluate(() => {
         game.toTitle();
+        delete game.progress.won.racer; // the save knows him by now, and he has to be asleep
         game.goSand();
         const s = game.sand,
           g = s.gorge,
@@ -710,7 +711,7 @@ export default async ({ browser, url }) => {
         out.keeps = R.gilt && R.many === 4;
         game.toTitle();
         game.goSand();
-        out.anew = R.gilt || R.woken;
+        out.anew = !R.woken || !R.gilt || s.secrets.gilt; // up and gold himself, and the ship plain again
         return out;
       });
       check(trip.waits && !trip.back && trip.t > 8 && trip.t < 25, `once awake he goes straight to the line and waits there ${JSON.stringify(trip)}`);

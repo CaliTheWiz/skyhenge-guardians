@@ -6,7 +6,7 @@
      Barrier   one of them, where it stands and what is left of it */
 import * as THREE from 'three';
 import { noise } from './burrow';
-import { AIR, BLAST, GL_AIR, LAMP } from './carver';
+import { AIR, BLAST, GL_AIR, LAMP } from './hewn';
 import { TAU, clamp, hash2, lerp, rand, seeded, smooth } from './config';
 import { GL_GRAIN, grain } from './grain';
 import { GL_NOISE, TIME } from './textures';

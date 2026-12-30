@@ -85,8 +85,11 @@ told is out in about a minute and a half.
   carved stone and the real bosses, and filled the screen just as a player was learning to steer.
 - **One lesson, then the next** (`LESSONS`, `Step`). Each has a line that stays up until the player has done what it says, and the way
   on is shut until then, however long that takes. Nothing breaks or opens by itself: that would take the lesson out of the player's
-  hands. What bars the way: the vault's own door for flying and looking round, a crystal, a fall of rock, a great crystal and a crystal that shoots for theirs, and two
-  stone doors (`GATES`) for the ring and for boost. Without that a new player is through it before a thing has sunk in.
+  hands. What bars the way: a crystal, a fall of rock, a great crystal and a crystal that shoots for theirs, and two
+  stone doors (`GATES`) for looking round and the ring, and for boost. Without that a new player is through it before a thing has sunk in.
+- **The vault's own door waits for no lesson.** The push that breaks the ship out opens it, wide by the time the ship is there. A ship that has just learnt to go forward is at that door in
+  two seconds, before anybody has looked round. So looking round is learnt on the way to the ring, and has until the next door. Only what the player turns
+  counts for it (`CameraRig.turned`), since the bends turn the view as well. A ring flown through before its line came up counts too.
 - **The boost door is gone before the ship is there.** The press itself opens it, the halves part in under half a second (`PART`), and
   until then the ship is eased to a stop well short of it (`WAIT`), so even the quickest boost has the room. A door you hit while
   doing what the line says would teach that boost is a mistake.
@@ -139,6 +142,10 @@ told is out in about a minute and a half.
   it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
   instead, and a run starts at its portal or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
 - **A lost run ends on a screen and a won one doesn't**: it turns into home. See [From the run to home](home.md#from-the-run-to-home).
+- **Another world keeps its place beside the run in Skyhenge** (`LandSave`, `keepPlace`), never instead of it, so going to look at the desert costs nobody a run. Continue goes on with
+  whichever was flown last (`resting`). The way back is through the passage behind the world's portal, since the world has to be loaded and built first. The portal at home leads to that place too, in
+  the ship it was flown in and until the world is won. In another ship it starts from the beginning, and the place stays until the new race is won. Going into a world that is free lets go of a
+  race flown again there.
 - A continued run can win everything a whole one can.
 - **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and finds, and its own
   first time through the tunnel.
@@ -152,6 +159,6 @@ told is out in about a minute and a half.
   replacing it once all three are in use, and then not until Start is pressed. Deleting (`dropSave`) leaves what belongs to the
   device alone. Anything new that is kept per save has to be cleared there and in `beginSave`.
 - Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
-  wrong ones broken.
+  wrong ones broken. `isPlace` and `LAND_MAP` are the same for the desert, its crystals and the scorpion's parts.
 - What a save has won is under `levels` (see [Winning ships, skins and a home](home.md#winning-ships-skins-and-a-home)).
 - New things to keep: per save through `keyOf`, for the device under a plain `skyhenge-` name.

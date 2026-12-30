@@ -3,8 +3,8 @@
    room with its wings round half of it, and under the light the nest it watches over. burrow.ts has the room's shape; this is what is in it. */
 import * as THREE from 'three';
 import { ROOM, STANDS, wallAt } from './burrow';
-import { AIR, Carver, FLARE, GL_AIR } from './carver';
-import type { LightAt } from './carver';
+import { AIR, Carver, FLARE, GL_AIR } from './hewn';
+import type { LightAt } from './hewn';
 import { TAU, clamp, hash2, lerp, seeded, smooth } from './config';
 import { CRUST, GL_LAVA } from './lava';
 import { Ooze } from './ooze';

@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { plume } from './aerie';
 import { MOUTHS, ROOM, noise, out } from './burrow';
-import { Carver } from './carver';
-import type { Stuff } from './carver';
+import { Carver } from './hewn';
+import type { Stuff } from './hewn';
 import { CFG, TAU, clamp, hash2, lerp, seeded, smooth } from './config';
 import { Ooze } from './ooze';
 import type { Lie } from './ooze';

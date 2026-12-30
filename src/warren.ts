@@ -10,7 +10,7 @@ import { BLOCK, ENDS, GRID, MOUTHS, ROOM, WALLS, WAYS_OF, blocks, lavaAt, noise,
 import type { Way } from './burrow';
 import { dress, glow, joined, lamps } from './grotto';
 import type { Lamp } from './grotto';
-import { AIR, BLAST, FLARE, LAMP, emberMaterial, geometryOf } from './carver';
+import { AIR, BLAST, FLARE, LAMP, emberMaterial, geometryOf } from './hewn';
 import { CFG, TAU, clamp, hash2, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { Joining } from './joining';
 import type { Manner } from './joining';

@@ -46,6 +46,10 @@ export class SkinLocker {
   has(k: ChassisId) {
     return this.open || this.earned.has(k);
   }
+  /** Whether it was really won in this save, open or not. */
+  won(k: ChassisId) {
+    return this.earned.has(k);
+  }
   of(k: ChassisId): Skin {
     return this.worn.has(k) && this.has(k) ? 'relic' : 'craft';
   }
