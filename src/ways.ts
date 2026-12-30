@@ -15,7 +15,6 @@
 import * as THREE from 'three';
 import { CFG, TAU, clamp, damp, hash2, rand } from './config';
 import { Jet } from './dragonfire';
-import { Fire } from './salvo';
 import { BLOW, Tail, VENOM } from './tail';
 import { PropBatch, weld } from './world';
 import type { GameManager } from './main';
@@ -146,10 +145,8 @@ interface Great {
 }
 
 export class Ways {
-  /** The breath: a stream that bends as the ship turns, and the billows that roll down it. Seen from behind, along its length, the
-      stream alone is next to nothing. */
+  /** The breath: a stream that bends as the ship turns. Whatever it leaves burning is of the same fire. */
   private readonly jet: Jet;
-  private readonly fumes: Fire;
   /** Seconds into a breath, or below 0. */
   private burning = -1;
   private burnT = 0;
@@ -198,8 +195,7 @@ export class Ways {
     scene: THREE.Scene,
     private readonly game: GameManager,
   ) {
-    this.jet = new Jet(scene, [10, 34]);
-    this.fumes = new Fire(scene, 260, 26);
+    this.jet = new Jet(scene, [10, 34], 220);
     this.tail = new Tail(scene);
     const batch = new PropBatch(scene, ARROW(), new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide }), 2, { tint: true });
     this.greats = [0, 1].map(() => {
@@ -221,7 +217,6 @@ export class Ways {
   reset() {
     this.hush();
     this.jet.clear();
-    this.fumes.clear();
     this.slowT = -9;
     this.slowed = this.mach = this.loadT = this.loadK = 0;
     this.over = false;
@@ -561,29 +556,6 @@ export class Ways {
       this.burnT -= dt;
       const run = this.burning * HOW.firePace,
         far = Math.min(run, g.world.span(this.mouth, this.face, HOW.fireFar));
-      _b.set(this.face.z, 0, -this.face.x).normalize();
-      _c.crossVectors(this.face, _b);
-      for (let i = 0; i < 5; i++) {
-        // thrown hard, and slowed by the air so that each is nearly still when it reaches as far as the stream does. Most of them go out along
-        // the sides of a great horn, which leaves its middle open: what is burning in there still shows
-        const v = far * rand(1.5, 3.8),
-          a = this.burning * 9 + (i / 5) * TAU + rand(-0.5, 0.5),
-          out = v * (i ? rand(0.24, HOW.fireWide) : rand(0, 0.06)),
-          x = Math.cos(a) * out,
-          y = Math.sin(a) * out;
-        this.fumes.add(
-          this.mouth.x,
-          this.mouth.y,
-          this.mouth.z,
-          this.face.x * v + vel.x + _b.x * x + _c.x * y,
-          this.face.y * v + vel.y + _b.y * x + _c.y * y,
-          this.face.z * v + vel.z + _b.z * x + _c.z * y,
-          rand(0.7, 1.15),
-          0.5,
-          (i ? 3 : 1.4) + v * (i ? 0.032 : 0.008),
-          rand(0.6, 1.1),
-        );
-      }
       // burning scraps fly out of the sides of it
       const v = rand(90, 170);
       g.fx.spark(this.mouth.x, this.mouth.y, this.mouth.z, this.face.x * v + vel.x + rand(-26, 26), this.face.y * v + vel.y + rand(-22, 26), this.face.z * v + vel.z + rand(-26, 26), rand(0.5, 1), rand(0.12, 0.3), 3.6, 1.6, 0.4, 8, 0.6);
@@ -595,20 +567,20 @@ export class Ways {
       if (far < HOW.fireFar - 3 && run > far) {
         // it bursts against rock, spreads over it, and stays burning there
         _b.copy(this.mouth).addScaledVector(this.face, far - 1);
-        for (let i = 0; i < 2; i++) this.fumes.add(_b.x, _b.y, _b.z, rand(-46, 46), rand(8, 44), rand(-46, 46), rand(0.5, 0.9), 2, rand(5, 9), 1);
+        this.jet.meets(far, _c.set(-this.face.x, 0.3, -this.face.z).normalize());
         if (!this.pyres.some(q => q.p.distanceToSquared(_b) < HOW.pyreGap ** 2)) {
           if (this.pyres.length >= HOW.pyres) this.pyres.shift();
           this.pyres.push({ p: _b.clone(), left: HOW.pyreFor });
         }
-      }
+      } else this.jet.meets(Infinity);
       if (this.burning >= HOW.fireFor || !playing || s.dead) {
         g.powerT = HOW.rest;
         this.hush();
       }
     }
     this.smoulder(dt, playing);
+    this.jet.blaze.share = g.fx.density;
     this.jet.update(dt, this.mouth, this.face);
-    this.fumes.update(dt);
   }
   /** Drawing in: light and burning scraps stream into the nose from all round, faster and faster, and then it lets go. */
   private draw(dt: number) {
@@ -621,7 +593,7 @@ export class Ways {
       _b.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(7, 13)).addScaledVector(this.face, rand(5, 14));
       g.fx.spark(m.x + _b.x, m.y + _b.y, m.z + _b.z, vel.x - _b.x / life, vel.y - _b.y / life, vel.z - _b.z / life, life, 0.08 + k * 0.14, 3.4, 1.5 + k, 0.4 + k * 0.6, 0, 0);
     }
-    this.fumes.add(m.x, m.y, m.z, vel.x, vel.y, vel.z, 0.16, 0.4 + k, 0.5 + k * 1.6, 1.2);
+    this.jet.blaze.add(m.x, m.y, m.z, vel.x, vel.y, vel.z, 0.16, 0.4 + k, 0.5 + k * 1.6, 1.2);
     if ((this.drawT -= dt) > 0) return;
     this.drawT = this.burnT = this.spent = this.burning = 0;
     this.quiet = g.audio.flame();
@@ -641,7 +613,7 @@ export class Ways {
     for (const q of l) {
       q.left -= dt;
       const k = Math.min(1, q.left / 1.5);
-      if (Math.random() < dt * 11) this.fumes.add(q.p.x + rand(-7, 7) * k, q.p.y + rand(-1, 2), q.p.z + rand(-7, 7) * k, rand(-3, 3), rand(12, 26), rand(-3, 3), rand(0.7, 1.2), 1.2, rand(3, 5.5) * k + 0.6, 1.1);
+      this.jet.blaze.cling(dt, q.p, 6, k);
       if (Math.random() < dt * 9) g.fx.spark(q.p.x + rand(-7, 7), q.p.y, q.p.z + rand(-7, 7), rand(-4, 4), rand(8, 22), rand(-4, 4), rand(0.6, 1.2), rand(0.1, 0.2), 3.4, 1.4, 0.3, -4, 0.6);
     }
     for (const [c, left] of [...this.alight]) {
@@ -652,7 +624,7 @@ export class Ways {
       this.alight.set(c, left - dt);
       const r = Math.min(4, Math.sqrt(g.reachOf(c))),
         { x, y, z } = c.pos;
-      if (Math.random() < dt * 14) this.fumes.add(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.4, z + rand(-r, r) * 0.6, rand(-3, 3), rand(10, 20), rand(-3, 3), rand(0.45, 0.8), 0.9, r * rand(0.6, 0.95), 1.05);
+      this.jet.blaze.cling(dt, c.pos, r, Math.min(1, left));
       if (!bite || (c.kind === 'core' && this.spent >= HOW.fireMost)) continue;
       const dmg = c.kind === 'core' ? HOW.alightCore : HOW.alightHit;
       if (c.kind === 'core') this.spent += dmg;
@@ -694,7 +666,6 @@ export class Ways {
       g.shotDir.copy(this.face);
       const { x, y, z } = c.pos;
       g.asBomb(() => g.smite(c, x, y, z, -this.face.x, -this.face.z, dmg));
-      g.bay.salvo.fire.add(x + rand(-1, 1), y + rand(-1, 1), z + rand(-1, 1), rand(-3, 3), rand(3, 9), rand(-3, 3), rand(0.3, 0.5), 0.8, rand(1.2, 2), 1);
     }
     const inside = (p: THREE.Vector3) => {
       const d = _b.copy(p).sub(this.mouth).dot(this.face);
