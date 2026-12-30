@@ -3,7 +3,7 @@
    round it with its edge underneath: but this one grows, and it pulls harder all the time. The whale goes round it too, and the stars that
    it has let go lie in a line that winds outward. Each of them makes a ship faster, and only a fast one gets away. */
 import * as THREE from 'three';
-import { TAU, clamp, damp, lerp, rand, seeded, smooth } from './config';
+import { TAU, clamp, damp, lerp, rand, seeded, smooth, wrapAngle } from './config';
 import { folds } from './stream';
 import { TIME } from './textures';
 import type { PlayerSkiff } from './entities';
@@ -43,9 +43,18 @@ export class Collapse {
   t = -1;
   away = -1;
   private thrown = 0;
+  /** Seconds it has been growing for. It hardly does until somebody thrown over it has come down to it, or it would be past getting away from by then. */
+  private grown = 0;
+  private waits = false;
   private hurtT = 0;
   /** How far along the line of stars it has come: only the next few can be seen. */
   private next = 0;
+  /** How far round the line has been moved to be before the ship again, seconds since then, and seconds the ship has been off it. */
+  private shift = 0;
+  private laid = 9;
+  private off = 0;
+  /** It is well to the side of the line, or far over it and slow. */
+  private wide = false;
   /** The ship has been down near it. */
   private deep = false;
   private readonly own = { uTime: TIME, uAt: { value: V() }, uR: { value: 1 }, uK: { value: 0 }, uFolds: { value: folds() } };
@@ -219,9 +228,12 @@ export class Collapse {
   begin(thrown = 0) {
     this.t = 0;
     this.thrown = thrown;
+    this.waits = thrown > 0;
+    this.grown = 0;
     this.away = -1;
     this.hurtT = 0;
-    this.next = 0;
+    this.next = this.shift = this.off = 0;
+    this.laid = 9;
     this.deep = false;
     this.root.visible = true;
     this.orb.R = GROW.from;
@@ -256,15 +268,39 @@ export class Collapse {
   near(p: THREE.Vector3) {
     return this.t < 0 || this.away >= 0 ? 0 : smooth(420, 20, p.distanceTo(this.orb.at) - this.orb.R);
   }
+  /** The star that is next, for whoever has lost the line. */
+  get guide() {
+    return (this.off > 0.4 || this.laid < 3 || this.wide) && this.thrown <= 0 && this.away < 0 ? this.stars[this.next + 2]?.at : undefined;
+  }
+  /** A ship that has missed the line, or gone past it, is not left without one: what remains of it is laid out before the ship again. */
+  private along(a: number, dt: number) {
+    const { stars } = this;
+    while (stars[this.next + 1]?.out) this.next++;
+    if (this.next > stars.length - 4) {
+      // all of it is used up: the last of it, which leads outward, once more
+      this.next = Math.max(0, stars.length - 24);
+      for (let i = this.next; i < stars.length; i++) stars[i].out = 0;
+      this.off = 9;
+    }
+    const to = wrapAngle(stars[this.next + 1].a + this.shift - a);
+    if (this.thrown > 0 || (to > -0.3 && to < 1.3)) return void (this.off = 0);
+    if ((this.off += dt) < 1.4) return;
+    this.shift += 0.55 - to;
+    this.off = this.laid = 0;
+  }
   update(dt: number, s: PlayerSkiff, playing: boolean) {
     if (this.t < 0) return;
     this.t += dt;
     const { orb, t } = this;
     if (this.away >= 0) this.away += dt;
-    else orb.R = GROW.from + GROW.rate * t;
+    else {
+      this.waits &&= !this.deep;
+      this.grown += dt * (this.waits ? 0.2 : 1);
+      orb.R = GROW.from + GROW.rate * this.grown;
+    }
     this.lay();
-    for (const q of this.stars) this.spot(q.a, orb.R + q.high, q.side, q.at);
-    this.stars.forEach((q, i) => this.starAt.setXYZW(i, q.at.x, q.at.y, q.at.z, 8 * (q.out || this.away >= 0 ? 0 : smooth(this.next + 14, this.next + 11, i))));
+    for (const q of this.stars) this.spot(q.a + this.shift, orb.R + q.high, q.side, q.at);
+    this.stars.forEach((q, i) => this.starAt.setXYZW(i, q.at.x, q.at.y, q.at.z, 8 * (q.out || this.away >= 0 ? 0 : smooth(0, 0.6, this.laid) * smooth(this.next + 14, this.next + 11, i))));
     this.starAt.needsUpdate = true;
     _u.subVectors(s.pos, orb.at);
     const d = _u.length(),
@@ -297,18 +333,21 @@ export class Collapse {
     this.stones.instanceMatrix.needsUpdate = true;
     if (this.thrown <= 0) this.shut.pace = damp(this.shut.pace, PACE.least, PACE.fade, dt);
     else if ((this.thrown -= dt) < 1.6) this.shut.pace = damp(this.shut.pace, PACE.least + 0.5, 1.6, dt);
+    this.laid += dt;
     if (!live) return;
+    this.along(a0, dt);
+    this.wide = Math.abs(_u.dot(Z)) * d > 240 || (high > 420 && this.shut.pace < 3);
     const star = this.stars.find((q, i) => !q.out && i < this.next + 13 && q.at.distanceToSquared(s.pos) < STAR.near ** 2);
     if (star) {
-      star.out = 1;
       this.next = this.stars.indexOf(star);
+      for (let i = 0; i <= this.next; i++) this.stars[i].out = 1; // the ones behind come round again, but they lead nowhere
       this.shut.pace = Math.min(PACE.most, this.shut.pace + STAR.gives);
       this.onStar(star.at);
     }
     // it pulls, and harder the nearer
     const hold = smooth(1.6, 0, this.thrown),
       climb = Math.max(0, s.vel.dot(_u)) * smooth(PACE.loose, PACE.held, this.shut.pace) * smooth(60, 260, high);
-    s.pos.addScaledVector(_u, -(climb + (GROW.pull + GROW.more * t) / (1 + Math.max(0, high) / 330)) * hold * dt);
+    s.pos.addScaledVector(_u, -(climb + (GROW.pull + GROW.more * this.grown) / (1 + Math.max(0, high) / 330)) * hold * dt);
     this.hurtT -= dt;
     if (high < EDGE && this.hurtT < 0) {
       this.hurtT = 0.7;

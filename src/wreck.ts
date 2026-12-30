@@ -85,11 +85,16 @@ export class Wreck {
     this.t += dt;
     if (!was) this.lay();
   }
+  /** How far on its way something is, from 0 to 1, that sets out so many seconds after they do. */
+  spread(late: number) {
+    const t = Math.max(0, this.t - late);
+    return this.still ? 1 : 1 - Math.exp(-t * 0.55) * smooth(14, 9, t);
+  }
   private lay() {
     this.root.visible = true;
     this.isles.forEach((q, i) => {
       const t = Math.max(0, this.t - 0.25 - i * 0.12),
-        k = this.still ? 1 : 1 - Math.exp(-t * 0.55) * smooth(14, 9, t);
+        k = this.spread(0.25 + i * 0.12);
       q.group.position.copy(this.home).addScaledVector(q.to, k);
       q.group.scale.setScalar(clamp(smooth(0, 3.5, t), 0.001, 1));
       q.group.quaternion.setFromAxisAngle(q.spin, 5 * (1 - k)).multiply(q.lean);

@@ -362,6 +362,7 @@ export class Starhenge implements Land {
         this.along = this.at > 14 || past > 450;
       }
       if (hole.away < 0 && this.along) this.escort(s.pos, s.vel);
+      if (this.along && hole.guide) this.watch(dt, this.seen.copy(hole.guide));
       if (hole.away > 1.2) this.home();
     } else if (this.stage === 'free') {
       if (hole.away > 2.6) hole.end();

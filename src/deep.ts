@@ -503,12 +503,16 @@ export class Deep {
     this.current.at.copy(s.at[f.i]);
     this.current.off = this.current.at.distanceTo(p);
   }
+  /** The whale has had one of the worlds, and is done with it. */
+  private get eaten() {
+    return this.feast.gone && this.feast.torn < 0;
+  }
   /** Says so when a ship meets a world's air at speed, and when it goes through the ring. */
   update(dt: number, lens: THREE.Vector3, ship: THREE.Vector3, vel: THREE.Vector3) {
     for (const b of this.beads) {
       b.out = Math.max(0, b.out - dt);
-      // the line of them hangs in what is left of a world as it did round it, but not while that comes apart
-      b.mesh.visible = !b.out && !(this.feast.torn >= 0 && b.at.distanceToSquared(this.feast.home) < 700 ** 2);
+      // the line of them hangs in what is left of a world as it did round it, but not while that comes apart, nor round the hole
+      b.mesh.visible = !b.out && !((this.feast.torn >= 0 || (this.eaten && this.wreck.t < 5)) && b.at.distanceToSquared(this.feast.home) < 700 ** 2);
     }
     this.speck.uCam.value.copy(lens);
     this.speck.uVel.value.copy(vel);
@@ -518,8 +522,15 @@ export class Deep {
     this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
     this.sun.update(dt, lens, ship);
     this.feast.update(dt, ship);
-    if (this.feast.gone && this.feast.torn < 0) this.feast.sunder.show(600 + TIME.value, CRACKED.at, UP);
     this.wreck.update(dt);
+    if (this.eaten) {
+      // the hole ran down all that was left of that world, too, and what is given back comes out of the middle of it
+      const { root } = this.feast.sunder,
+        k = this.wreck.spread(0.2);
+      this.feast.sunder.show(600 + TIME.value, CRACKED.at, UP);
+      root.visible = k > 0;
+      root.scale.setScalar(Math.max(k, 0.001));
+    } else this.feast.sunder.root.scale.setScalar(1);
     this.whale.update(dt);
     WAKER.uWaker.value.copy(ship);
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
@@ -562,11 +573,11 @@ export class Deep {
   rock(p: THREE.Vector3) {
     const { feast } = this,
       lost = (feast.gone || feast.torn >= 0) && p.distanceTo(feast.home) < CRACKED.R + 520;
-    return feast.sunder.solid(p) ?? this.wreck.solid(p) ?? (lost ? undefined : this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0)));
+    return (this.eaten && !this.wreck.still ? undefined : feast.sunder.solid(p)) ?? this.wreck.solid(p) ?? (lost ? undefined : this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0)));
   }
   /** A light the ship has just flown through. */
   take(p: THREE.Vector3) {
-    const b = this.beads.find(q => !q.out && q.at.distanceToSquared(p) < BEAD.near * BEAD.near);
+    const b = this.beads.find(q => q.mesh.visible && q.at.distanceToSquared(p) < BEAD.near * BEAD.near);
     if (b) b.out = BEAD.back;
     return b;
   }
