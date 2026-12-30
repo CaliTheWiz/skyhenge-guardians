@@ -2980,11 +2980,12 @@ export class WorldBuilder {
             float beat = uTime*(5.+fract(I.x)*3.)+I.z, wing = abs(position.x), work = .25+.75*smoothstep(-.35,.35,sin(uTime*.7+I.x*2.3));
             transformed.y += wing*(.16+sin(beat)*.42*work) + max(wing-.95,0.)*(sin(beat-1.1)*.75*work-.10);
             transformed.x *= 1.-.10*work*(.5+.5*cos(beat));
-            transformed.y += position.x*.32;
+            transformed.y -= position.x*.32;
             float a = uTime*.09+fract(I.x*.37)*1.1+floor(mod(I.z,3.))*2.1;
             float R = 62.+fract(I.z*.61)*46.;
             float c=cos(a), n=sin(a);
-            transformed.xz = mat2(c,n,-n,c)*transformed.xz;
+            vec2 f = normalize(vec2(-n, c*1.4)); // the way it is going round. Its head, at -z, points along that
+            transformed.xz = mat2(-f.y,f.x,-f.x,-f.y)*transformed.xz;
             transformed += vec3(c*R, sin(uTime*.3+I.x)*3., n*R*1.4-20.);
           `,
         );

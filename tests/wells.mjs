@@ -123,6 +123,25 @@ export default async ({ browser, url }) => {
   });
   check(back.ring === 'grid', 'the gold ring lines you up for the race');
 
+  // the white birds that go round over the lake
+  const birds = await page.evaluate(() => {
+    game.goSand(false, false, true);
+    const o = S.oasis,
+      m = game.skiff.root.matrixWorld.clone(),
+      far = () => (game.skiff.pos.set(o.mid.x, o.mid.y + 200, o.mid.z + 450), false),
+      all = () => Array.from({ length: o.birds.count }, (_, i) => (o.birds.getMatrixAt(i, m), [...m.elements]));
+    go(60, far);
+    const [a, , b, , c] = Array.from({ length: 5 }, () => (go(20, far), all()));
+    return a.map((_, i) => {
+      const way = (p, q) => [q[i][12] - p[i][12], q[i][14] - p[i][14]],
+        [u, v] = [way(a, b), way(b, c)],
+        e = b[i],
+        right = Math.sign(u[0] * v[1] - u[1] * v[0]); // 1 when it turns to its right
+      return { ahead: (-e[8] * (u[0] + v[0]) - e[10] * (u[1] + v[1])) / Math.hypot(e[8], e[10]) / Math.hypot(u[0] + v[0], u[1] + v[1]), into: -e[1] * right };
+    });
+  });
+  check(birds.every(q => q.ahead > 0.8 && q.into > 0), `birds fly head first and lean into their turn (${Math.min(...birds.map(q => q.ahead)).toFixed(2)} at the least)`);
+
   // what a ship does to the place by going past it
   const near = await page.evaluate(() => {
     game.goSand(false, false, true);
