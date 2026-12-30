@@ -269,16 +269,17 @@ export class Home {
     const b = new GeoBatch(seeded(61));
     b.patina = true;
     // a round floor on the ground, a short pillar out of that, and a seat of cut stone at its head for the ship to float over, all bound in gold
-    const floor = -AFLOAT;
+    const floor = -AFLOAT,
+      tall = AFLOAT - 4.6;
     b.add(cyl(5, 5.5, 1.5, 20), M(0, floor + 0.35), STONE, { rough: 0.1, moss: 0.4 }).add(cyl(5.12, 5.12, 0.2, 20), M(0, floor + 0.85), GOLD, { gold: 1 });
     b.add(cyl(3.1, 3.5, 0.6, 14), M(0, floor + 1.35), STONE, { rough: 0.08 });
-    b.add(cyl(1.35, 2.2, 3.6, 8), M(0, floor + 3.4), STONE, { rough: 0.08 }).add(cyl(1.6, 1.6, 0.24, 10), M(0, floor + 4.9), GOLD, { gold: 1 });
+    b.add(cyl(1.35, 2.2, tall, 8), M(0, floor + 1.6 + tall / 2), STONE, { rough: 0.08 }).add(cyl(1.6, 1.6, 0.24, 10), M(0, floor + 1.3 + tall), GOLD, { gold: 1 });
     b.add(cyl(2.5, 1.4, 0.7, 12), M(0, -2.95), STONE, { rough: 0.06 }).add(cyl(3, 2.6, 0.5, 14), M(0, -2.55), STONE, { rough: 0.06 }).add(cyl(3.1, 3.1, 0.16, 14), M(0, -2.42), GOLD, { gold: 1 });
     const light = new GeoBatch(seeded(73)),
       way = new GeoBatch(seeded(74));
     light.lit = way.lit = false;
     light.add(new THREE.TorusGeometry(2.6, 0.13, 4, 36).rotateX(Math.PI / 2), M(0, -2.26), 0xffffff).add(new THREE.TorusGeometry(4.2, 0.12, 4, 40).rotateX(Math.PI / 2), M(0, floor + 1.12), 0xffffff);
-    for (let i = 0; i < 4; i++) light.add(box(0.2, 2.6, 0.12), M(0, 0, 0, 0, ((i + 0.5) / 4) * TAU).multiply(M(0, floor + 3.3, 1.72, -0.23)), 0xffffff);
+    for (let i = 0; i < 4; i++) light.add(box(0.2, tall - 1, 0.12), M(0, 0, 0, 0, ((i + 0.5) / 4) * TAU).multiply(M(0, floor + 1.5 + tall / 2, 1.72, -Math.atan(0.85 / tall))), 0xffffff);
     // light down the middle of the flagstones, with a point in it every few metres that shows the way
     for (let r = 7; r < 47; r += 2.5) way.add(box(0.3, 0.1, 2.1), M(0, floor + 0.36, r + 1), 0xffffff);
     for (let r = 12; r < 47; r += 10) for (const k of [-1, 1]) way.add(box(0.24, 0.1, 1.7), M(k * 0.55, floor + 0.42, r + 0.6, 0, k * 0.75), 0xffffff);

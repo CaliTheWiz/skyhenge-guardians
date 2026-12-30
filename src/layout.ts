@@ -103,7 +103,7 @@ export const BERTHS: readonly { r: number; a: number; row: 0 | 1 }[] = [
   ...[0, -1, 1, -2, 2].map(k => ({ r: 78, a: k * RAY, row: 1 as const })),
 ];
 /** How high a ship floats over the ground of its place. */
-export const AFLOAT = 8.2;
+export const AFLOAT = 10.2;
 /** The stone fliers that wake to be practised on: in the very middle of the back island on the right, which is theirs, and how they are turned. */
 export const FLOCK = { isle: 7, turn: -0.25 } as const;
 /** Where the freed Dragon's day begins: on the grass of the crater, beside the vent and behind the break in the rim, so that you see it over

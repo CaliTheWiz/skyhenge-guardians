@@ -36,7 +36,7 @@
     Each can be flown into at full speed straight along its way, and on over the step behind, which the `home` test does. Whatever is put there has to stay out of those lines.
   - **There are eleven places.** Six in front, and five on the step behind, seen through the gaps between the ones in front, filled from the middle outward. A new ship takes the next by itself.
     Nothing marks an empty place, or it would say that something is missing. For more than eleven, add to `BERTHS`.
-  - **They float low**, 8 m over the ground. High over the stones they read as something else in the sky. Each is drawn as large as its place has room for (`room`), since hulls differ a lot.
+  - **They float low**, 10 m over the ground. High over the stones they read as something else in the sky. Each is drawn as large as its place has room for (`room`), since hulls differ a lot.
   - **Old stone gates stand at the back** (`GATES` in `src/moorings.ts`), three of them and a single stone at either end, rough and out of true like the ring Skyhenge is named after. The ways out of all
     the places go through one or between two, so they are flown through and not round. Two great carved wings stood there before. On their posts they had nothing to do with the rest of home, and from where
     you come in they looked like paddles and hid part of Starhenge's portal. Keep whatever stands there lower than that portal.

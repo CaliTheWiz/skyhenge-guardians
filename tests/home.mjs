@@ -236,7 +236,7 @@ const living = async ({ browser, url }) => {
     };
   });
   check(
-    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 10 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
+    fleet.order === 'interceptor,dragonfly,phantom,vanguard,orrery,needle,shard' && fleet.round.every((a, i) => !i || a > fleet.round[i - 1] + 0.03) && fleet.level < 0.5 && fleet.step > 3 && fleet.step < 8 && fleet.over < 12 && fleet.apart > 15 && !fleet.hit && fleet.other < 0.03,
     'the ships lie side by side in the order they are won, low over the ground and easy to pick from ' + JSON.stringify(fleet),
   );
   // every one can be reached at full speed along its own way from the foot of the fan, and flown on from, with nothing in the way

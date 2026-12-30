@@ -20,7 +20,7 @@ const COURT = 4.2,
   FOOT = 9.5,
   /** The gates behind the ships: how far out they stand, how far each upright is from the middle of its gate, how tall those are over the ground there on the
       ray in the middle and on the ones beside it, and the single stones past them. The ways out of all the places go through a gate or beside one. */
-  GATES = { r: 88, half: 6.7, tall: [16.8, 14.2], lone: 1.74, stump: 10.6 },
+  GATES = { r: 88, half: 6.7, tall: [18.6, 16], lone: 1.74, stump: 10.6 },
   STONE = [0xd8c6ad, 0xcbb89f, 0xbfae98, 0xe0d0b6],
   DARK = 0x8d7f7a,
   GOLD = 0xe0a356;
