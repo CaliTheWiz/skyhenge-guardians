@@ -492,10 +492,11 @@ export function rag(wide: number, long: number, seed: number, torn = true) {
   }
   return g;
 }
-/** Pink crystal with a piece of the void shut inside it: bright at every edge, and deep when you look straight in. Instanced, or a single mesh coloured by `uTint`. */
-export function gemMaterial() {
+/** Pink crystal with a piece of the void shut inside it: bright at every edge, and deep when you look straight in. Instanced, or a single mesh coloured by `uTint`.
+    `within` is for something more shut up inside: GLSL that gets the colour `c`, the way you look `v`, the facet's normal `n` and the place on it `vW`. */
+export function gemMaterial(within: { uniforms: Record<string, THREE.IUniform>; head: string; body: string } | null = null) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: TIME, uTint: { value: new THREE.Color(1, 1, 1) } },
+    uniforms: { uTime: TIME, uTint: { value: new THREE.Color(1, 1, 1) }, ...within?.uniforms },
     vertexShader: /* glsl */ `
       uniform vec3 uTint;
       varying vec3 vW, vT;
@@ -518,6 +519,7 @@ export function gemMaterial() {
       ${GL_VOID}
       uniform float uTime;
       varying vec3 vW, vT;
+      ${within?.head ?? ''}
       void main(){
         vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(vW - cameraPosition);
         float f = abs(dot(n, v)), rim = pow(1. - f, 1.6);
@@ -528,6 +530,7 @@ export function gemMaterial() {
         float deep = smoothstep(.62, .97, f);
         vec3 c = vT * (.2 + .4 * facet * facet + .85 * rim + .55 * vein) * (1. - deep * .72);
         c += in1 * deep * 1.2;
+        ${within?.body ?? ''}
         gl_FragColor = vec4(c, 1.);
       }
     `,

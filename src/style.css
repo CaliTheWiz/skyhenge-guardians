@@ -1839,8 +1839,8 @@ body.skips.flying #past {
 #title.on ~ #sys #btnPause,
 #forge.on ~ #sys,
 #forge.on ~ #rotate,
-#lesson.on ~ #sys,
-#lesson.on ~ #rotate,
+#offer.on ~ #sys,
+#offer.on ~ #rotate,
 #pause.on ~ #sys,
 #summary.on ~ #sys {
   display: none;
@@ -2493,7 +2493,7 @@ body.plane #aim:not(.on) {
 }
 
 /* ---------- the forge ---------- */
-#hud:has(~ :is(#forge, #lesson).on) {
+#hud:has(~ :is(#forge, #offer).on) {
   visibility: hidden; /* a line still fading out would show through the glass */
 }
 #forge .card {

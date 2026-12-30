@@ -212,8 +212,17 @@ const tour = async (browser, url, sizes) => {
     await look('forge');
     await page.evaluate(() => (game.closeForge(), game.pick('interceptor'), game.openForge()));
     await look('forge-arrow');
-    await page.evaluate(() => (game.closeForge(), game.offer()));
+    await page.evaluate(() => (game.closeForge(), game.askLesson()));
     await look('home-lesson');
+    for (const kept of [false, true]) {
+      await page.evaluate(k => {
+        game.resume();
+        Object.defineProperty(game, 'waiting', { value: k, configurable: true });
+        game.askSky();
+        delete game.waiting;
+      }, kept);
+      await look(kept ? 'home-again-kept' : 'home-again');
+    }
     await page.evaluate(() => (game.resume(), game.pause()));
     await look('home-paused');
     await page.evaluate(() => {
