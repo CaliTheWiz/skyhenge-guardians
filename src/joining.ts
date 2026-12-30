@@ -30,6 +30,10 @@ export interface Manner {
   /** The colour of its light, about 1 at the most, and of what it trails: the middle and the edge. */
   hue: readonly [number, number, number];
   trail: readonly [number, number];
+  /** How far along the way round it is at `k`, both from 0 to 1, for one that doesn't sweep round evenly. Never backward. */
+  gait?: (k: number) => number;
+  /** Its trails start from where its corners are when it holds still, for wings too quick to draw a line with. */
+  still?: boolean;
   /** Anything of its own on top: `k` runs from 0 to 1 on the way round, `dive` from 0 to 1 after that. Changes what its hull is told. */
   pose?: (m: HullMotion, k: number, dive: number) => void;
 }
@@ -40,7 +44,7 @@ const DIVE = 0.78,
   MID = 1.9,
   END = -0.35;
 /** A corner of a hull that a trail starts from: the tip of each wing, and the end of the tail. */
-type Tip = { mesh: THREE.Mesh; i: number };
+type Tip = { mesh: THREE.Mesh; i: number; rest: THREE.Vector3 };
 
 export class Joining {
   on = false;
@@ -59,6 +63,8 @@ export class Joining {
   private readonly tips: Tip[] = [];
   private readonly ribbons: Ribbon[];
   private readonly hues = [new THREE.Color(), new THREE.Color()] as const;
+  /** How much of the way ahead of the ship is open, 1 if all it needs is: beside a wall it keeps nearer, and out of the rock. */
+  private room = 1;
   /** How much light the trails still have. */
   private lit = 0;
   private readonly motion: HullMotion = { t: 0, dt: 0, pace: 1, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
@@ -87,6 +93,7 @@ export class Joining {
     this.way = TAU * Math.round(this.how.turns + (this.a - END) / TAU) + END - this.a;
     this.from.subVectors(this.at, this.round(0, _a));
     this.hues.forEach((c, i) => c.setHex(this.how.trail[i]));
+    this.room = 1;
     this.find();
     this.lit = 0;
     game.audio.spiral(this.how.time * DIVE, this.how.turns);
@@ -113,7 +120,7 @@ export class Joining {
         [-_a.x, _a.x, _a.z].forEach((far, j) => {
           if (far <= best[j]) return;
           best[j] = far;
-          this.tips[j] = { mesh: o, i };
+          this.tips[j] = { mesh: o, i, rest: _a.clone() };
         });
       }
     });
@@ -125,12 +132,14 @@ export class Joining {
     });
   }
   private tip(j: number, to: THREE.Vector3) {
-    const { mesh, i } = this.tips[j];
+    const { mesh, i, rest } = this.tips[j];
+    if (this.how.still && this.hull) return to.copy(rest).applyMatrix4(this.hull.group.matrixWorld);
     return mesh.getVertexPosition(i, to).applyMatrix4(mesh.matrixWorld);
   }
   /** Its place on the way round, `k` from 0 to 1, as the player sees it: to the right, up, and toward them. */
-  private round(k: number, to: THREE.Vector3) {
-    const { wide } = this.how,
+  private round(at: number, to: THREE.Vector3) {
+    const { wide, gait } = this.how,
+      k = gait ? clamp(gait(at), 0, 1) : at,
       a = this.a + this.way * (0.45 * k + 0.55 * k ** 2.2),
       r = wide * (1 - 0.42 * smooth(0.2, 1, k));
     return to.set(Math.cos(a) * r, MID + Math.sin(a) * r * 0.74, -lerp(13, 1.5, smooth(0.15, 0.9, k)) - 3.4 * Math.sin(a + 0.8));
@@ -176,7 +185,15 @@ export class Joining {
       _u.y += 0.5 + dive;
       if (go.lengthSq() > 1) _r.setFromRotationMatrix(_m.lookAt(_o, go, _u)).premultiply(this.seen);
       g.quaternion.slerp(_r, 1 - Math.exp(-lerp(5, 13, smooth(0, 0.2, k)) * dt));
-      g.position.copy(this.at).applyQuaternion(this.seen).add(skiff.view);
+      let open = 1;
+      for (let i = 1; i < 6 && open === 1; i++) {
+        _d.set(0, MID, -4 * i).applyQuaternion(this.seen).add(skiff.view);
+        if (game.world.solid(_d.x, _d.y, _d.z)) open = (i - 1) / 5;
+      }
+      this.room += (open - this.room) * (1 - Math.exp(-(open < this.room ? 14 : 3) * dt));
+      g.position.copy(this.at);
+      if (g.position.z < 0) g.position.z *= lerp(this.room, 1, 1 - smooth(0, 0.3, k));
+      g.position.applyQuaternion(this.seen).add(skiff.view);
       g.scale.setScalar(lerp(this.size, this.slim * (1 - 0.5 * k), smooth(0, 0.34, k)) * (1 + 0.8 * smooth(0, 0.4, dive)) * (1 - 0.88 * smooth(0.55, 1, dive)));
       m.t += dt;
       m.dt = dt * how.beat * (1 + 0.5 * k);
