@@ -3061,7 +3061,7 @@ export class GameManager {
   }
   lose(why: Outcome) {
     this.scale = 0.35;
-    if (why === 'hull') {
+    if (why === 'hull' || why === 'storm') {
       const p = this.skiff.pos;
       this.skiff.dead = true;
       this.skiff.reveal(false);
@@ -5989,6 +5989,7 @@ export class GameManager {
     a.ear.z = s.pos.z;
     a.ear.yaw = s.yaw + (Math.cos(s.over) < 0 ? Math.PI : 0); // upside down, left and right change places
     if (!a.ctx) return;
+    a.storm(this.land?.storm?.() ?? 0);
     if (this.land?.wind) return a.falls(this.land.wind(), 0);
     let best: Waterfall | undefined,
       bd = 1e9;

@@ -1,11 +1,12 @@
 /* SKYHENGE GUARDIANS / squall.ts
-   The storm that the scorpion pulls after it. Once it runs, a wall of sand stands up a long way behind and comes on, and it comes on
-   faster than the ground goes by: its two ends reach forward past whoever is chasing until there is nowhere left to go but the way into
-   the den. Whoever dawdles is carried along by it. Inside, it fills the way out with sand, up to the roof and for good, and goes round the
-   foot of the walls for as long as the fight lasts. It hurts nobody: it is there to shut the desert behind you. */
+   The storm that buries the course. It stands up behind the line while the lights count down, and from then on it is behind whoever flies: a long way off a
+   fast ship and close to a slow one, but it never comes past. Sand runs ahead of its foot and covers the ground, so there is no way back: who turns
+   and flies into it is lost. It waits beyond the gate while there is something to see there, and after that it comes on behind the chase, its two ends reaching
+   forward until there is nowhere left to go but the way into the den. Whoever dawdles there is carried along. Inside, it fills the way out with sand, up to the roof
+   and for good, and goes round the foot of the walls for as long as the fight lasts. */
 import * as THREE from 'three';
-import { TAU, clamp, damp, lerp, rand, smooth } from './config';
-import { DRIFT, LAP, MOUTH } from './gorge';
+import { TAU, clamp, damp, fbm, lerp, rand, smooth } from './config';
+import { DRIFT, GATE, LAP, MOUTH, START, roofed } from './gorge';
 import { grain } from './grain';
 import { GL_NOISE, TIME } from './textures';
 import type { AudioEngine } from './audio';
@@ -17,6 +18,10 @@ const FAR = 430, // how far back it stands up, and how near it is at the mouth o
   NEAR = 58,
   CREEP = 30, // it never stands still, whatever the ship does
   PUSH = 60, // from this close it carries a ship along
+  RACE = { far: 250, near: 74, slow: 25, quick: 105 }, // the same in the race, and the pace of the ship that goes with each
+  STAND = GATE - 90, // where it waits while the void crystals are broken
+  YIELD = 34, // it gives way to a ship that is only thrown back, and does not turn, from here
+  FOOT = { on: 66, back: 16, high: 15, n: 34, m: 12 } as const, // the sand that runs ahead of it: how far, how deep it lies at the wall, and the squares it is drawn in
   SHELLS = 2;
 /** It comes on in rolls, one over another, lit from above. n is how thick it is at a point. Gusts are made of the same (gust.ts). */
 export const SHEET = `
@@ -24,6 +29,9 @@ export const SHEET = `
     vec4 roll = texture2D(uPuff, vec2(x * .22 - on * .16 + vn(vec2(x * .7, y * 3. - uTime * .6)) * .07, y * .66 - uTime * .05)), lump = texture2D(uPuff, vec2(x * .62 - on * .45, y * 1.7 - uTime * .12));
     float l = roll.b * .62 + lump.b * .38, n = fbm(vec2(x - on + vn(vec2(x * .7, y * 3. - uTime * .6)) * 1.3, y * 5. + uTime * .5)) + (l - .64) * .75;
     vec3 c = mix(vec3(.36, .20, .10), vec3(1.10, .74, .40), clamp(smoothstep(.22, .80, n) * .95 - (roll.g - .5) * .85 - (lump.g - .5) * .55, 0., 1.));`;
+
+/** What it does: it `rises` behind the line, follows a `race`, waits where it is, comes up to the gate and stands there, or drives a `chase` home. */
+export type Drive = 'rise' | 'race' | 'wait' | 'stand' | 'chase' | null;
 
 export class Squall {
   /** Metres from the ship back to it, and how much of all this is about, 0 to 1. */
@@ -37,6 +45,14 @@ export class Squall {
   private readonly door: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** The sand itself, which nothing gets through. What blows (`door`) only runs down over it. */
   private readonly drift: THREE.Mesh;
+  private readonly foot: THREE.Mesh<THREE.BufferGeometry>;
+  /** How fast the ship has been going along the course lately, and where it was. */
+  private pace = 0;
+  private was = 0;
+  private t = 0;
+  private roof = 0;
+  private lift = 0;
+  private how: Drive = null;
 
   constructor(
     private readonly g: Gorge,
@@ -82,26 +98,50 @@ export class Squall {
       };
     // half a ring and more, open the way you are going. x is an angle, 0 straight behind
     this.wall = add(
-      sheet(64, 9, (u, v, k) => [(u - 0.5) * 2, v, k], SHELLS, 15),
+      sheet(110, 16, (u, v, k) => [(u - 0.5) * 2, v, k], SHELLS, 15),
       sand(
-        `uniform float uBack, uWide, uEnds; varying vec2 vU; varying float vD, vR, vH;
+        `uniform float uBack, uWide, uEnds, uDrop, uUp, uOver; varying vec2 vU; varying float vD, vR, vH;
         void main(){
           vU = uv;
           float a = position.x * uEnds, y = position.y, out_ = 1. + position.z * .16;
           // it leans in over you, more so the nearer it is, and its top is ragged
           float lean = 1. - y * y * .22;
-          vec3 p = vec3(sin(a) * uWide * out_ * lean, y * (174. + 26. * sin(a * 5. + position.z * 2. + uTime * .3)) - 70., -cos(a) * (uBack + position.z * 26.) * lean);
+          // great lobes that swell out of the face of it, climb and fold over
+          float up = y * 6. - uTime * .42, lobe = (sin(a * 9. + sin(up) * .9 + position.z * 2.) * .6 + sin(a * 17. - up * 1.3) * .4) * (.35 + .65 * sin(up + a * 4.));
+          out_ -= lobe * .05 * smoothstep(0., .2, y);
+          vec3 p = vec3(sin(a) * uWide * out_ * lean, y * (174. + uUp + 26. * sin(a * 5. + position.z * 2. + uTime * .3)) - 70. + uDrop * clamp(cos(a), 0., 1.), -cos(a) * (uBack + position.z * 26. - lobe * 15. * smoothstep(0., .2, y)) * lean);
           if (cos(a) < 0.) p.z = -cos(a) * uWide * 1.1;
+          p.z += uOver * y * y * y * (.7 + .3 * cos(a)); // and its crest reaches out over whoever it is after
           vR = abs(position.x);
           vH = p.y;
           vec4 q = modelViewMatrix * vec4(p, 1.);
           vD = length(q.xyz);
           gl_Position = projectionMatrix * q;
         }`,
-        'a = smoothstep(.12, .5, n + .46 - y * .75) * smoothstep(1., .62, y) * (.2 + .8 * smoothstep(-6., 26., vH + (n - .5) * 40.)) * smoothstep(1., .74, vR + (n - .5) * .3) * smoothstep(3., 26., vD) * uK * .93;',
-        { uBack: { value: FAR }, uWide: { value: 260 }, uEnds: { value: 1.6 }, uLit: { value: 1 } },
+        // dark and thick below, where nothing gets through it, and lit from over it at the crest
+        `vec4 big = texture2D(uPuff, vec2(x * .15 - on * .05, y * .5 - uTime * .022)), mid = texture2D(uPuff, vec2(x * .37 + .3 - on * .1, y * 1.15 - uTime * .05));
+        float h = big.b * .55 + mid.b * .3 + lump.b * .15, side = (big.g - .5) * 1.1 + (mid.g - .5) * .8 + (lump.g - .5) * .5, top = smoothstep(.1, .85, y + (h - .6) * .5);
+        c = mix(vec3(.075, .034, .016), vec3(.50, .26, .11), clamp(smoothstep(.38, .86, h) * .8 - side * .75 + .12, 0., 1.));
+        c = mix(c * .7, c * 1.5 + vec3(.10, .06, .03), top);
+        a = smoothstep(.06, .3, h + .42 - y * .78 + (n - .5) * .3) * smoothstep(1., .7, y + (n - .5) * .2) * (.3 + .7 * smoothstep(-6., 14., vH + (n - .5) * 24.)) * smoothstep(1., .66, vR + (n - .5) * .35) * smoothstep(3., 22., vD) * uK;`,
+        { uBack: { value: FAR }, uWide: { value: 260 }, uEnds: { value: 1.6 }, uDrop: { value: 0 }, uUp: { value: 0 }, uOver: { value: 0 }, uLit: { value: 1 } },
       ),
     );
+    const { n: N, m: MM } = FOOT,
+      idx: number[] = [];
+    for (let j = 1; j <= MM; j++)
+      for (let i = 1; i <= N; i++) {
+        const o = j * (N + 1) + i;
+        idx.push(o, o - 1, o - N - 1, o - 1, o - N - 2, o - N - 1);
+      }
+    const run = new THREE.BufferGeometry();
+    run.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * (MM + 1) * 3), 3));
+    run.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((N + 1) * (MM + 1) * 3).fill(1), 3));
+    run.setIndex(idx);
+    this.foot = new THREE.Mesh(plain(run), rock);
+    this.foot.frustumCulled = this.foot.visible = false;
+    this.foot.receiveShadow = true;
+    g.root.add(this.foot);
     // round the foot of the den's wall, and where the way in was
     const d = g.den,
       flat = 'varying vec2 vU; varying float vD, vR, vH; void main(){ vU = uv; vR = vH = 0.; vec4 q = modelViewMatrix * vec4(position, 1.); vD = length(q.xyz); gl_Position = projectionMatrix * q; }';
@@ -187,43 +227,51 @@ export class Squall {
     this.gap = FAR;
     this.calm = 0;
     this.said = false;
-    this.wall.visible = this.ring.visible = this.door.visible = this.drift.visible = false;
+    this.how = null;
+    this.foot.visible = this.wall.visible = this.ring.visible = this.door.visible = this.drift.visible = false;
   }
   /** How near it is, 0 to 1: for the wind and the light. */
   get near() {
-    return this.k * smooth(FAR * 0.8, NEAR, this.gap);
+    return this.how === 'chase' ? this.k * smooth(FAR * 0.8, NEAR, this.gap) : 0.55 * this.k * smooth(RACE.far * 1.1, RACE.near, this.gap);
   }
-  /** `chase` while there is a scorpion to run after, `shut` how far the way out of the den has filled up. */
-  update(dt: number, game: GameManager, chase: boolean, shut: number) {
+  /** How far its shadow lies over the ship, 0 to 1. */
+  get shadow() {
+    return this.how && !this.g.inside ? this.k * smooth(RACE.far * 0.96, RACE.near, this.gap) : 0;
+  }
+  /** Where the front of it is along the course, or far back while there is none. */
+  get front() {
+    return this.k > 0.5 && this.how !== 'rise' ? this.s : -1e9;
+  }
+  /** The same for the ear, which has it from further off. */
+  get loud() {
+    return this.how && !this.g.inside ? this.k * (0.16 + 0.84 * smooth(360, 40, this.gap) ** 1.5) : 0;
+  }
+  /** Lets a ship go that is put back into the course there. */
+  spare(s: number) {
+    this.s = Math.min(this.s, s - 110);
+  }
+  /** `shut` is how far the way out of the den has filled up. Gives true when the ship has flown into it. */
+  update(dt: number, game: GameManager, how: Drive, shut: number) {
     const g = this.g,
       k = game.skiff,
       inside = g.inside,
-      on = chase && !inside;
+      on = !!how && !inside;
     if (on && !this.k) {
-      this.s = g.s - FAR;
+      this.s = how === 'rise' ? START - RACE.far : how === 'stand' ? STAND : g.s - FAR;
       this.yaw = g.at(g.s).yaw;
+      this.pace = RACE.quick;
+      this.was = g.s;
     }
+    this.how = how ?? this.how;
+    this.t += dt;
     this.k = clamp(this.k + (on ? dt / 3 : -dt / 1.2), 0, 1);
-    const u = this.wall.material.uniforms;
+    this.pace = damp(this.pace, how === 'race' ? clamp((g.s - this.was) / Math.max(dt, 1e-3), 0, 200) : RACE.quick, 0.8, dt);
+    this.was = g.s;
     this.wall.visible = this.k > 0;
-    if (this.wall.visible) {
-      const most = lerp(FAR, NEAR, smooth(9100, MOUTH.s0 - 120, g.s));
-      if (on) this.s = Math.max(this.s + CREEP * dt, damp(this.s, Math.max(this.s, g.s - most), 3, dt));
-      this.gap = Math.max(16, g.s - this.s);
-      if (on) this.s = g.s - this.gap;
-      const c = g.at(g.s),
-        close = smooth(FAR, NEAR, this.gap),
-        roof = smooth(MOUTH.s0 - 160, MOUTH.s0 + 40, g.s);
-      this.yaw += Math.atan2(Math.sin(c.yaw - this.yaw), Math.cos(c.yaw - this.yaw)) * (1 - Math.exp(-1.6 * dt));
-      this.wall.position.set(c.x, c.y, c.z);
-      this.wall.rotation.y = this.yaw + Math.PI;
-      u.uK.value = this.k;
-      u.uLit.value = lerp(1, 0.42, roof); // no sun gets in there with it
-      u.uBack.value = this.gap;
-      u.uWide.value = lerp(lerp(330, 118, close), 62, roof);
-      u.uEnds.value = lerp(lerp(1.35, 2.72, close), 1.5, roof);
-      if (on) this.carry(dt, game, c.yaw);
-    }
+    const into = on && this.follow(dt, game, how);
+    if (this.wall.visible) this.show(dt, game);
+    if (how === 'chase' && on) this.carry(dt, game, g.at(g.s).yaw);
+    this.pour(dt, game);
     this.ring.visible = shut > 0 && inside && this.calm < 1;
     this.door.visible = this.drift.visible = shut > 0 && inside;
     this.drift.scale.y = Math.max(shut, 1e-3);
@@ -235,17 +283,123 @@ export class Squall {
       for (let i = 0; i < 3; i++) this.fx.puff(e.x + rand(-30, 30), e.y + rand(2, 40), e.z + rand(-30, 30), -Math.sin(e.yaw) * rand(30, 80), rand(-4, 10), -Math.cos(e.yaw) * rand(30, 80), rand(0.7, 1.5), rand(2.4, 5), 0.86, 0.6, 0.34);
     }
     if (inside && shut >= 1) this.hold(dt, k.pos, k.vel);
+    return into;
   }
-  /** It goes by on both sides, and close in it takes the ship with it. */
+  /** Where the front of it is along the course. It only ever goes on, for what it has been over is buried. */
+  private follow(dt: number, game: GameManager, how: Drive) {
+    const g = this.g,
+      k = game.skiff;
+    if (how === 'race') {
+      // it comes in long swells, now nearer and now further off
+      const swell = 1 - 0.52 * smooth(0.35, 0.95, Math.sin(this.t * 0.42)),
+        to = g.s - Math.max(RACE.near, lerp(RACE.near, RACE.far, smooth(RACE.slow, RACE.quick, this.pace)) * swell);
+      this.s = Math.max(this.s, damp(this.s, to, 1.1, dt));
+    } else if (how === 'stand') this.s = Math.max(this.s, Math.min(STAND, this.s + CREEP * dt));
+    else if (how === 'chase') {
+      const most = lerp(FAR, NEAR, smooth(9100, MOUTH.s0 - 120, g.s));
+      this.s = Math.max(this.s, Math.min(g.s - NEAR * 0.5, Math.max(this.s + CREEP * dt, damp(this.s, g.s - most, 3, dt))));
+    }
+    const c = g.lane.at(g.along),
+      go = -k.vel.x * Math.sin(c.yaw) - k.vel.z * Math.cos(c.yaw),
+      back = go < -2 && !k.dead;
+    this.gap = g.s - this.s;
+    if (back && this.gap < YIELD && Math.cos(k.yaw - c.yaw) > 0.3 && game.inp.throttle > -0.2) this.s = Math.min(this.s, g.s - this.gap) + go * dt;
+    this.gap = Math.max(1, g.s - this.s);
+    return back && this.gap < 6;
+  }
+  /** A spot in the middle of the way, so far behind the ship. */
+  private behind(far: number, out: THREE.Vector3) {
+    const { lane: L, main, along } = this.g;
+    if (L === main) return main.place(Math.max(main.s0, along - far), 0, 0, out);
+    return along > far ? L.place(along - far, 0, 0, out) : main.place(L.from + along - far, 0, 0, out);
+  }
+  private show(dt: number, game: GameManager) {
+    const g = this.g,
+      u = this.wall.material.uniforms,
+      p = game.skiff.pos,
+      c = { ...g.lane.at(g.along) },
+      chase = this.how === 'chase',
+      open = c.run > c.h && !g.aside,
+      close = chase ? smooth(FAR, NEAR, this.gap) : smooth(RACE.far, RACE.near, this.gap),
+      under = g.aside || roofed(g.s) || g.s > MOUTH.s0 - 60,
+      from = this.behind(this.gap, _from),
+      // out over the dunes it is behind the ship and not behind the middle of the course
+      a = open ? clamp(g.a, -420, 420) : 0,
+      yaw = this.gap > 30 ? Math.atan2(from.x - c.x, from.z - c.z) : c.yaw;
+    this.roof = clamp(this.roof + (under ? dt : -dt) * 1.4, 0, 1);
+    this.yaw += Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) * (1 - Math.exp(-2.4 * dt));
+    this.wall.position.set(c.x + Math.cos(c.yaw) * a, c.y, c.z - Math.sin(c.yaw) * a);
+    this.wall.rotation.y = this.yaw + Math.PI;
+    u.uK.value = this.k;
+    u.uLit.value = lerp(1, 0.42, this.roof); // no sun gets in there with it
+    u.uBack.value = Math.max(chase ? 16 : 3, this.gap);
+    u.uDrop.value = clamp(from.y - c.y, -60, 60);
+    // high up there is as much of it over you as down there, and between walls its crest goes over the top of them
+    this.lift = damp(this.lift, clamp(p.y - c.y - 60, 0, 160) + (open ? 0 : c.h * 1.1), 2.5, dt);
+    u.uUp.value = this.lift;
+    u.uWide.value = lerp(chase ? lerp(330, 118, close) : Math.max(lerp(400, 230, close), this.gap * 0.95), clamp(c.w + 12, 40, 130), this.roof);
+    u.uEnds.value = lerp(chase ? lerp(1.35, 2.72, close) : lerp(1.5, 2.6, close), 1.5, this.roof);
+    u.uOver.value = chase ? 0 : 430 * close * (1 - this.roof);
+    this.stream(dt, game, c.yaw, chase ? this.near : close * this.k);
+  }
+  /** The sand that runs ahead of its foot, over whatever lies there. */
+  private pour(dt: number, game: GameManager) {
+    const g = this.g,
+      L = g.lane,
+      eye = game.camera.matrixWorld.elements,
+      c0 = L.at(g.along),
+      back = this.wall.visible && this.how !== 'rise' && this.gap < 460 && eye[8] * -Math.sin(c0.yaw) + eye[10] * -Math.cos(c0.yaw) > -0.55;
+    this.foot.visible = back;
+    if (!back) return;
+    const { n, m, on, high } = FOOT,
+      pos = this.foot.geometry.attributes.position as THREE.BufferAttribute,
+      grow = this.k * lerp(1, 0.6, this.roof),
+      main = L === g.main,
+      here = main ? this.s : g.along - this.gap;
+    for (let j = 0; j <= m; j++) {
+      const d = lerp(-FOOT.back, on, j / m),
+        s = Math.max(main ? L.s0 : 2, here + d),
+        c = { ...L.at(s) },
+        wide = c.run > c.h ? c.w + c.run * 1.1 : c.w + 3,
+        f = clamp(d / on, 0, 1);
+      for (let i = 0; i <= n; i++) {
+        const a = ((i / n) * 2 - 1) * wide,
+          // tongues of it reach further than the rest
+          ahead = clamp(f + 0.5 * (fbm(a * 0.045 + 7, this.t * 0.35 + s * 0.004) - 0.5) * smooth(0, 0.3, f), 0, 1);
+        L.place(s, a, 0, _at);
+        const y = _at.y + (c.run > c.h ? L.bank(c, a) : 0) + grow * high * (1 - ahead) ** 1.7 * (0.72 + 0.56 * fbm(a * 0.05, d * 0.04 - this.t * 0.8)) - 0.9 * smooth(0.55, 1, ahead) - 0.2;
+        pos.setXYZ(j * (n + 1) + i, _at.x, y, _at.z);
+      }
+    }
+    pos.needsUpdate = true;
+    this.foot.geometry.computeVertexNormals();
+    if (Math.random() < dt * 46 && this.gap < 330) {
+      const s = Math.max(main ? L.s0 : 2, here + rand(10, on)),
+        c = { ...L.at(s) },
+        p = L.place(s, rand(-1, 1) * c.w * 1.3, rand(2, 10), _at);
+      this.fx.puff(p.x, p.y, p.z, -Math.sin(c.yaw) * rand(20, 60), rand(0, 12), -Math.cos(c.yaw) * rand(20, 60), rand(0.7, 1.3), rand(2, 5), 0.92, 0.65, 0.38);
+    }
+  }
+  /** Close in it takes the ship with it. */
   private carry(dt: number, game: GameManager, yaw: number) {
     const k = game.skiff,
       fx = -Math.sin(yaw),
-      fz = -Math.cos(yaw),
-      near = this.near;
+      fz = -Math.cos(yaw);
     if (!this.said && this.gap < 230) {
       this.said = true;
       this.audio.crumble();
     }
+    if (this.gap > PUSH || k.dead) return;
+    const go = k.vel.x * fx + k.vel.z * fz,
+      f = smooth(PUSH, 20, this.gap) * clamp((105 - go) / 40, 0, 1) * 190 * dt;
+    k.vel.x += fx * f;
+    k.vel.z += fz * f;
+  }
+  /** What it blows ahead of it overtakes the ship on both sides. */
+  private stream(dt: number, game: GameManager, yaw: number, near: number) {
+    const k = game.skiff,
+      fx = -Math.sin(yaw),
+      fz = -Math.cos(yaw);
     if (Math.random() < dt * 90 * near * near) {
       const e = Math.random() < 0.5 ? -1 : 1,
         a = e * rand(12, 46),
@@ -253,11 +407,6 @@ export class Squall {
         go = Math.max(0, k.vel.x * fx + k.vel.z * fz) + rand(40, 90);
       this.fx.puff(k.pos.x - fx * back + fz * a, k.pos.y + rand(-14, 16), k.pos.z - fz * back - fx * a, fx * go, rand(-4, 6), fz * go, rand(0.5, 0.9), rand(0.9, 2.4), 0.92, 0.65, 0.38);
     }
-    if (this.gap > PUSH || k.dead) return;
-    const go = k.vel.x * fx + k.vel.z * fz,
-      f = smooth(PUSH, 20, this.gap) * clamp((105 - go) / 40, 0, 1) * 190 * dt;
-    k.vel.x += fx * f;
-    k.vel.z += fz * f;
   }
   /** Nobody gets into the sand in the doorway: it blows them back into the room. */
   private hold(dt: number, p: THREE.Vector3, v: THREE.Vector3) {
@@ -270,3 +419,5 @@ export class Squall {
     v.z -= (dz / far) * f;
   }
 }
+const _at = new THREE.Vector3(),
+  _from = new THREE.Vector3();

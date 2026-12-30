@@ -21,7 +21,7 @@ export interface StateView {
   controls: boolean;
 }
 /** Why a run ended. */
-export type Outcome = 'win' | 'hull' | 'race';
+export type Outcome = 'win' | 'hull' | 'race' | 'storm';
 
 /* ---------- ships ---------- */
 /** These are what players' saved scores carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
