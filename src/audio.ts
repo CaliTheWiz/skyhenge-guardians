@@ -49,6 +49,8 @@ export class AudioEngine {
   fallsG!: GainNode;
   simmerG!: GainNode;
   simmerF!: BiquadFilterNode;
+  stormG!: GainNode;
+  stormF!: BiquadFilterNode;
   fallsP!: Panner;
   music!: GainNode;
   score!: Score;
@@ -205,6 +207,13 @@ export class AudioEngine {
     }
     this.simmerG = this.gain(0);
     src.connect(this.simmerF).connect(flutter).connect(this.simmerG).connect(this.master);
+    // a wall of sand coming on: deep under everything, with grit in it that comes up as it nears
+    this.stormF = c.createBiquadFilter();
+    this.stormF.type = 'lowpass';
+    this.stormF.frequency.value = 90;
+    this.stormF.Q.value = 0.9;
+    this.stormG = this.gain(0);
+    src.connect(this.stormF).connect(this.stormG).connect(this.master);
   }
   /** Grinding metal for glancing hits. Pitch follows speed; the gain falls away by itself when contact ends. */
   scrape(speed: number, force: number, pan: number) {
@@ -227,6 +236,12 @@ export class AudioEngine {
     if (!this.ctx) return;
     this.simmerG.gain.setTargetAtTime(k * 0.34, this.now, 0.08);
     this.simmerF.frequency.setTargetAtTime(240 + k * 620, this.now, 0.1);
+  }
+  /** The storm behind the race, 0 to 1. */
+  storm(k: number) {
+    if (!this.ctx) return;
+    this.stormG.gain.setTargetAtTime(k * 0.8, this.now, 0.3);
+    this.stormF.frequency.setTargetAtTime(80 + k * k * 420, this.now, 0.3);
   }
   /** Where a sound sits for the listener: stereo position, loudness, and how much echo distance adds. */
   place(x: number, z: number) {
@@ -1341,6 +1356,21 @@ export class AudioEngine {
       const f = rand(900, 2300);
       this.tone('sine', f, f * 1.7, 0.05, 0.035, { at: rand(0.3, 1.1), pan: rand(-0.6, 0.6), wet: 0.4 });
     }
+  }
+  /** Something winds round the ship `turns` times in so many seconds, quicker and quicker: a breath of air for each time, from one ear to the
+      other, over a note that climbs. */
+  spiral(secs: number, turns: number) {
+    if (!this.ctx) return;
+    let last = 0;
+    for (let i = 1, k = 0; i <= 200; i++) {
+      k = i / 200;
+      const n = Math.floor(turns * 2 * (0.45 * k + 0.55 * k ** 2.2)); // as in joining.ts
+      if (n === last) continue;
+      last = n;
+      this.hiss('bandpass', 420 + 900 * k, 1500 + 1900 * k, 0.5 - 0.3 * k, 0.12 + 0.16 * k, 1.1, 0.35, n % 2 ? 0.7 : -0.7, k * secs);
+      this.tone('sine', 262 * 2 ** (n * 2 / 12), 262 * 2 ** ((n * 2 + 0.4) / 12), 0.5, 0.05 + 0.03 * k, { at: k * secs, wet: 0.7, pan: n % 2 ? 0.5 : -0.5 });
+    }
+    this.tone('sine', 66, 210, secs * 1.15, 0.12, { attack: secs * 0.8, wet: 0.3 });
   }
   /** Birds going up off the water, `n` of them: a rush of wings that quickens. */
   flush(x: number, z: number, n: number) {

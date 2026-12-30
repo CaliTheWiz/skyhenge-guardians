@@ -6,12 +6,13 @@ import { carveGeometry } from './bake';
 import { TAU, clamp, fbm, lerp, rand, seeded, smooth } from './config';
 import { desertMaterial } from './desert';
 import { GL_PART, PATH } from './furrows';
-import { BEAM, CRACKS, DROP, GATE, GRID, LOG, MOUTH, PIT, ROOF, SHAFT, START, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
+import { own } from './hollows';
+import { BEAM, CRACKS, DROP, FINE, GATE, GRID, LOG, MOUTH, PIT, ROOF, SEAM, SHAFT, SKYLIGHT, START, TILE, UNDER, FALL, lot, roofed as covered, crestward } from './gorge';
 import { GILDED, patinaMaterial } from './patina';
 import { GL_NOISE, TIME } from './textures';
 import { REGALIA, carving, gem, gemMaterial } from './titan';
 import { GeoBatch, M, box, cyl } from './world';
-import type { Drop, Gorge, Lane, Log } from './gorge';
+import type { Drop, Gorge, Lane, Log, When } from './gorge';
 import type { Making } from './making';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -57,7 +58,7 @@ export class Strata {
   /** Seconds since the ground gave way, or below 0. */
   pitT = -1;
   onPit: (x: number, y: number, z: number) => void = () => {};
-  private readonly parts: { readonly o: THREE.Object3D; readonly s0: number; readonly s1: number; readonly reach: number }[] = [];
+  private readonly parts: { readonly o: THREE.Object3D; readonly s0: number; readonly s1: number; readonly reach: number; readonly when: When }[] = [];
   private readonly glows: Glow[] = [];
   private readonly logs: { l: Log; o: THREE.Object3D }[] = [];
   private readonly teeth: { d: Drop; o: THREE.Object3D }[] = [];
@@ -68,7 +69,9 @@ export class Strata {
   private doorT = -1;
   private readonly crackU = { uAt: { value: 0 }, uTime: TIME };
   /** The desert away from the line, in squares. */
-  private readonly squares: { readonly o: THREE.Object3D; readonly x: number; readonly z: number }[] = [];
+  private readonly squares: { readonly o: THREE.Object3D; readonly x: number; readonly z: number; when: When }[] = [];
+  /** What the den's roof is cut by: the hole it always had, and the one there is once the desert is free. */
+  private readonly skylight: { roof: THREE.BufferGeometry; cuts: readonly [THREE.BufferAttribute, THREE.BufferAttribute]; sky: THREE.Mesh } = null!;
 
   constructor(private readonly g: Gorge) {}
   /** Builds all of it, with places to stop on the way. */
@@ -91,10 +94,11 @@ export class Strata {
     }
   }
   /** Adds something that is only drawn while the ship is near that part of the line. */
-  /** `reach` is how far off it can still be made out through the storm. */
-  add(o: THREE.Object3D, s0: number, s1 = s0, reach = 1e4) {
+  /** `reach` is how far off it can still be made out through the storm. `when` it is there: with the course, once that is buried, or always, which is what
+      everything before `SEAM` and in the den is. */
+  add(o: THREE.Object3D, s0: number, s1 = s0, reach = 1e4, when: When = s0 < SEAM - 20 || s0 >= this.g.long ? 'both' : 'race') {
     this.g.root.add(o);
-    this.parts.push({ o, s0, s1, reach });
+    this.parts.push({ o, s0, s1, reach, when });
     return o;
   }
   /** Axes at a point of a line: x to the right, y up from the floor, z back the way you came. */
@@ -300,7 +304,8 @@ export class Strata {
       const m = new THREE.Mesh(this.piece(whole, part), this.rock),
         s0 = L.s0 + n * per * every;
       m.receiveShadow = true;
-      this.add(m, ...(main ? ([s0, s0 + per * every] as const) : ([L.from, L.to] as const)));
+      if (main) this.add(m, s0, s0 + per * every);
+      else this.add(m, L.from, L.to);
       if (n % 3 === 2) yield;
     }
   }
@@ -436,6 +441,7 @@ export class Strata {
         const m = new THREE.Mesh(q, this.rock);
         m.receiveShadow = true;
         group.add(m);
+        return q;
       },
       mouth = (p: THREE.Vector3) => {
         const { w, h, run } = this.g.at(this.g.long),
@@ -460,7 +466,7 @@ export class Strata {
       return lerp(0.66, 0.92, f);
     }, mouth, true);
     yield;
-    make(26, (i, a, p) => {
+    const roof = make(26, (i, a, p) => {
       const f = 1 - i / 26,
         r = (d.r + 11) * f ** 0.8; // past the furthest back that the wall goes, or one looks out between the two
       p.set(d.x + Math.cos(a) * r, 0, d.z + Math.sin(a) * r);
@@ -468,6 +474,9 @@ export class Strata {
       return 0.72;
     }, p => d.far(p.x, p.z) - Strata.HOLE - 3 * fbm(p.x * 0.2, p.z * 0.2), true);
     this.add(group, this.g.long, this.g.long);
+    // once the desert is free most of the middle has come down, and that is the way in from above
+    const at = roof.attributes.position,
+      wide = new THREE.BufferAttribute(Float32Array.from({ length: at.count }, (_, i) => d.far(at.getX(i), at.getZ(i)) - SKYLIGHT.r + 1), 1);
     // the day outside, seen through the hole, and what of it comes down
     const sky = new THREE.Mesh(new THREE.CircleGeometry(Strata.HOLE + 9, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.08, 0.66), fog: false }));
     sky.position.set(d.x, d.y + d.h + 9, d.z);
@@ -484,7 +493,8 @@ export class Strata {
       }),
     );
     shaft.position.set(d.x, d.y, d.z);
-    this.add(sky, this.g.long, this.g.long);
+    this.add(sky, this.g.long, this.g.long, undefined, 'race');
+    Object.assign(this, { skylight: { roof, cuts: [roof.attributes.aCut, wide], sky } });
     this.add(shaft, this.g.long, this.g.long);
     // teeth in the roof, stumps and old bones at the foot of the sides
     const b = new GeoBatch(seeded(91)),
@@ -495,6 +505,7 @@ export class Strata {
         x = d.x + Math.cos(a) * r,
         z = d.z + Math.sin(a) * r,
         long = 7 + rng() * 17;
+      if (r < SKYLIGHT.r + 4) continue;
       b.add(cyl(long * 0.2, 0.05, long, 7), M(x, d.top(x, z) + 5 - long / 2, z, 0, rng() * 6), 0x9b8fa4, { rough: 0.8, jitter: 0.16 });
     }
     for (let i = 0; i < 40; i++) {
@@ -559,8 +570,104 @@ export class Strata {
       const m = new THREE.Mesh(this.plain(q), this.rock);
       m.receiveShadow = true;
       g.root.add(m);
-      this.squares.push({ o: m, x: (I + 0.5) * side, z: (J + 0.5) * side });
+      this.squares.push({ o: m, x: (I + 0.5) * side, z: (J + 0.5) * side, when: 'both' });
     }
+  }
+
+  /** The same where the course was, for when that is buried: finer, since one flies low over it, and with nothing left open but the way down into the den.
+      Last of all, because what stands about says where the ground has to stay as it is. */
+  *sands(): Making<void> {
+    const g = this.g,
+      n = TILE,
+      side = FINE * n,
+      want = new Map<string, [number, number]>(),
+      d = g.den;
+    for (let s = SEAM - 40; s <= g.long + 400; s += 60) {
+      const p = s < g.long ? g.place(s, 0, 0, _v) : _v.set(d.x + Math.cos(s) * 300, 0, d.z + Math.sin(s) * 300);
+      for (const u of [-1, 0, 1])
+        for (const v of [-1, 0, 1]) {
+          const i = Math.floor((p.x + u * 380) / side),
+            j = Math.floor((p.z + v * 380) / side);
+          want.set(`${i} ${j}`, [i, j]);
+        }
+    }
+    const had = new Map(this.squares.map(q => [`${Math.floor(q.x / side)} ${Math.floor(q.z / side)}`, q]));
+    for (const [key, [I, J]] of want) {
+      yield;
+      const pos: number[] = [],
+        nor: number[] = [],
+        idx: number[] = [],
+        open: boolean[] = [];
+      for (let j = 0; j <= n; j++)
+        for (let i = 0; i <= n; i++) {
+          const a = I * n + i,
+            b = J * n + j,
+            nx = (g.heap(a - 1, b) - g.heap(a + 1, b)) / (2 * FINE),
+            nz = (g.heap(a, b - 1) - g.heap(a, b + 1)) / (2 * FINE),
+            l = Math.hypot(nx, 1, nz),
+            [x, z] = [a * FINE, b * FINE],
+            { s, far } = g.near(x, z);
+          pos.push(x, g.wild(x, z) - (own(x, z) ? 5 : 0), z);
+          nor.push(nx / l, 1 / l, nz / l);
+          open.push((s < SEAM - 30 && far < 200) || d.far(x, z) < SKYLIGHT.r + 10);
+        }
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const o = j * (n + 1) + i;
+          for (const [p, q, r] of [
+            [o, o + n + 1, o + 1],
+            [o + 1, o + n + 1, o + n + 2],
+          ])
+            if (!open[p] && !open[q] && !open[r]) idx.push(p, q, r);
+        }
+      const q = new THREE.BufferGeometry();
+      q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      q.setIndex(idx);
+      const m = new THREE.Mesh(this.plain(q), this.rock),
+        old = had.get(key);
+      m.receiveShadow = true;
+      g.root.add(m);
+      if (old) old.when = 'race';
+      this.squares.push({ o: m, x: (I + 0.5) * side, z: (J + 0.5) * side, when: 'free' });
+    }
+    yield;
+    this.rim();
+  }
+  /** Round the hole in the den's roof: the sand comes up to it, and under that is the broken edge of the rock. */
+  private rim() {
+    const d = this.g.den,
+      { r, lip } = SKYLIGHT,
+      n = 72,
+      under = d.y + d.dome(r) - 3,
+      /** From out on the sand in over the edge and down: how far from the middle, and how high, or on the sand if there is no saying. */
+      rows: readonly (readonly [number, number | null])[] = [[r + 32, null], [r + 20, null], [r + 9, null], [r + 3, null], [r - 0.5, under + lip * 1.05], [r + 0.5, under + lip * 0.7], [r - 1, under + lip * 0.35], [r + 2, under]],
+      pos: number[] = [],
+      idx: number[] = [];
+    rows.forEach(([far, y], i) => {
+      for (let j = 0; j <= n; j++) {
+        const a = ((j % n) / n) * TAU,
+          k = far + (i > 2 ? 3.4 * (fbm(Math.cos(a) * 4 + 5, Math.sin(a) * 4 + i * 0.7) - 0.4) : 0),
+          x = d.x + Math.cos(a) * k,
+          z = d.z + Math.sin(a) * k;
+        pos.push(x, (y ?? this.g.wild(x, z) + (i ? 0.25 : -0.7)) + (i > 3 ? 1.6 * (fbm(a * 5 + i, 3) - 0.5) : 0), z);
+        if (!i || !j) continue;
+        const o = i * (n + 1) + j;
+        idx.push(o - n - 2, o - 1, o - n - 1, o - 1, o, o - n - 1);
+      }
+    });
+    const q = new THREE.BufferGeometry();
+    q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    q.setIndex(idx);
+    q.computeVertexNormals();
+    const m = new THREE.Mesh(this.plain(q), this.rock);
+    m.receiveShadow = true;
+    this.add(m, this.g.long, this.g.long, undefined, 'free');
+  }
+  /** Buries the course under the sand, or lays it bare again. */
+  bury(on: boolean) {
+    this.g.buried = on;
+    this.skylight.roof.setAttribute('aCut', this.skylight.cuts[+on]);
   }
 
   /* ---------- the cavern ---------- */
@@ -660,14 +767,14 @@ export class Strata {
 
   /* ---------- what was built ---------- */
   /** One carved thing, standing at a place on a line. */
-  own(L: Lane, s: number, build: (b: GeoBatch, at: THREE.Matrix4) => void, edge = 0.4, reach = 0) {
+  own(L: Lane, s: number, build: (b: GeoBatch, at: THREE.Matrix4) => void, edge = 0.4, reach = 0, when?: When, sight?: number) {
     const b = carving(Math.round(s));
     b.round = 0;
     build(b, this.frame(s, L));
     const m = new THREE.Mesh(carveGeometry(b.build(), edge), this.stone),
       [s0, s1] = this.range(L, s);
     m.castShadow = m.receiveShadow = true;
-    return this.add(m, s0, s1 + reach) as THREE.Mesh;
+    return this.add(m, s0, s1 + reach, sight, when) as THREE.Mesh;
   }
   private *masonry(L: Lane): Making<void> {
     const rng = seeded(808),
@@ -1196,10 +1303,11 @@ export class Strata {
   update(dt: number, eye: THREE.Vector3) {
     const g = this.g,
       s = g.s,
+      now = g.buried ? 'free' : 'race',
       thin = clamp((START - s) / 170, 0.12, 1);
     this.spot.children[2].scale.set(thin, 1, thin);
-    for (const p of this.parts) p.o.visible = p.s1 > s - Math.min(p.reach, SEE.back) && p.s0 < s + Math.min(p.reach, SEE.on);
-    for (const q of this.squares) q.o.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < SEE.round;
+    for (const p of this.parts) p.o.visible = (p.when === 'both' || p.when === now) && p.s1 > s - Math.min(p.reach, SEE.back) && p.s0 < s + Math.min(p.reach, SEE.on);
+    for (const q of this.squares) q.o.visible = (q.when === 'both' || q.when === now) && Math.hypot(q.x - eye.x, q.z - eye.z) < SEE.round;
     if (this.doorT >= 0 && this.doorT < 1) {
       this.doorT += dt;
       this.slide();

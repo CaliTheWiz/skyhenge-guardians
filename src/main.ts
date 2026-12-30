@@ -69,7 +69,7 @@ import type { BlackHole, LittleSun } from './heavens';
 import type { Foe } from './foes';
 import type { Plume } from './elements';
 import type { Vent } from './vents';
-import { canSave, keepRun, keepShip, keepTunnel, knowsStory, knowsTunnel, load, save, saveCard, saveSlot, savedRun, useSlot, wasOne } from './saves';
+import { canSave, keepPlace, keepRun, keepShip, keepTunnel, knowsStory, knowsTunnel, load, save, saveCard, saveSlot, resting, savedPlace, savedRun, useSlot, wasOne } from './saves';
 import { Cuts } from './cuts';
 import { Dawn } from './dawn';
 import { STATE, StateMachine, VIEW } from './state';
@@ -104,6 +104,7 @@ import type {
   Charge,
   BossPart,
   Skin,
+  LandSave,
   RunSave,
   SaveSlot,
   Stage,
@@ -554,6 +555,8 @@ export class GameManager {
   stage: Stage = 'canyon';
   /** Set at every crystal, at each boss and when the clouds open: losing or leaving after that lets you carry on from there. */
   checkpoint: RunSave | null = null;
+  /** The same in another world. */
+  place: LandSave | null = null;
   /** How far into the lava's heat the ship is: 0 clear of it, 1 where it burns. */
   lavaHeat = 0;
   /** The same, eased, with a jump at each burn: what the picture and the sound follow. */
@@ -1857,12 +1860,34 @@ export class GameManager {
   }
 
   /* ---- saves ---- */
-  /** Goes on with the saved run, in the ship it was flown in. */
-  pickUp() {
-    this.checkpoint = savedRun();
-    if (!this.checkpoint) return this.start();
-    if (this.ship !== this.checkpoint.ship) this.pick(this.checkpoint.ship, true);
+  /** Goes on with what was flown last, in the ship it was flown in. */
+  pickUp(at = resting()) {
+    if (!at) return this.start();
+    if (this.ship !== at.ship) this.pick(at.ship, true);
+    if ('land' in at) return this.goBack(at);
+    this.checkpoint = at;
     this.start(true);
+  }
+  /** Back to the place kept in another world. The way there is through its portal, as always, since that world has to be loaded and built first. */
+  private goBack(at: LandSave) {
+    this.goHome();
+    if (this.stage !== 'home') return this.start(); // no home yet, so no portals
+    const out = this.home.outOf(at.land)!,
+      s = this.skiff;
+    s.reset(out.x, out.z, out.yaw + Math.PI);
+    s.pos.y = s.mark.y = out.y;
+    this.rig.yaw = this.inp.yaw = s.yaw;
+    this.rig.pitch = this.inp.pitch = 0;
+    this.rig.blend = 1;
+    this.onward = at;
+    this.going = at.land;
+  }
+  /** Where the way through the portal leads when Continue was pressed. */
+  private onward: LandSave | null = null;
+  /** The place kept in a world, if its portal leads back there: in the ship it was flown in, and not once the world has been won. */
+  private leftIn(id: LevelId) {
+    const at = savedPlace();
+    return at?.land === id && at.ship === this.ship && !this.progress.done(id) ? at : null;
   }
   /** A kept run in this very ship, which the shard at home then goes on with. */
   private get waiting() {
@@ -1873,7 +1898,7 @@ export class GameManager {
   private encore() {
     this.going = null;
     this.dusk = -1;
-    this.waiting ? this.pickUp() : this.start();
+    this.waiting ? this.pickUp(savedRun()) : this.start();
     if (this.stage === 'home') return; // it could not be started
     const s = this.skiff;
     this.dazzle(...DUSK);
@@ -1894,8 +1919,10 @@ export class GameManager {
   learn() {
     this.start(false, 'settings');
   }
-  /** Keeps the run's place. */
-  private mark() {
+  /** Keeps the run's place, or what there is to keep of another world. */
+  mark() {
+    const at = this.land?.reached?.();
+    if (this.land && at) keepPlace((this.place = { land: this.land.id, ship: this.ship, ...at, score: this.score, flow: this.flowPeak }));
     if (this.stage === 'away' || this.stage === 'home' || this.drill) return;
     this.checkpoint = {
       ship: this.ship,
@@ -1909,7 +1936,7 @@ export class GameManager {
   /** Changes to a save, or puts the one in use back as it is kept: its ship, its skins and its run. */
   takeSave(n: SaveSlot) {
     useSlot(n);
-    this.checkpoint = null;
+    this.checkpoint = this.place = null;
     this.progress = new Progress(n);
     this.shop = new Workshop(n);
     this.locker = new SkinLocker(this.progress.all);
@@ -1930,7 +1957,7 @@ export class GameManager {
     this.skiff.veil(false);
     this.world.calm(false);
     this.skiff.whole = false;
-    this.going = this.drill = this.bound = null;
+    this.going = this.drill = this.bound = this.place = this.onward = null;
     if (this.passage?.on) this.leavePassage();
     this.drillT = 0;
     this.prelude?.end();
@@ -2040,6 +2067,7 @@ export class GameManager {
       this.score = kept.score;
       this.flowPeak = kept.flow;
       this.checkpoint = kept;
+      keepRun(kept); // it is what was flown last now
     } else this.checkpoint = null;
     if (kept?.at === 'islands' || kept?.at === 'warden') {
       this.stage = 'islands';
@@ -2326,8 +2354,10 @@ export class GameManager {
   /** Out of the light, into the world it led to. */
   private emerge(id: LevelId) {
     const pale = PALE[this.home.vista(id)];
+    const from = this.onward ?? this.leftIn(id);
     this.leavePassage();
-    this.go(id);
+    if (!from && savedPlace()?.land === id && this.progress.done(id)) keepPlace(null); // whoever goes to look round the free world has let go of it
+    this.go(id, from ? { from } : {});
     if (this.stage === 'home') return; // it could not be started
     const s = this.skiff;
     this.dazzle(...pale);
@@ -2339,7 +2369,7 @@ export class GameManager {
   private turnBack(id: LevelId) {
     const out = this.home.outOf(id)!,
       s = this.skiff;
-    this.bound = null;
+    this.bound = this.onward = null;
     this.leavePassage();
     s.reset(out.x, out.z, out.yaw);
     s.pos.y = s.mark.y = out.y;
@@ -2353,7 +2383,9 @@ export class GameManager {
   /** Into another world. A run you may have waiting in Skyhenge is left as it is. */
   go(id: LevelId, how: Entry = {}) {
     if (!this.primed || !this.makers[id]) return;
-    const fresh = this.phase === STATE.TITLE;
+    const fresh = this.phase === STATE.TITLE,
+      { from } = how,
+      place = from ?? (how.late ? this.place : null); // starting the chase again gives nothing up
     this.audio.unlock();
     this.audio.suspend(false);
     this.reset();
@@ -2367,6 +2399,12 @@ export class GameManager {
     const land = (this.land = this.lands[id]!);
     this.level = id;
     this.stage = 'away';
+    this.place = place;
+    if (from) {
+      this.score = from.score;
+      this.flowPeak = from.flow;
+      keepPlace(from); // it is what was flown last now
+    }
     this.rig.pitch = this.inp.pitch = land.enter(how);
     this.rig.upright();
     this.rig.yaw = this.inp.yaw = this.skiff.yaw;
@@ -2428,7 +2466,7 @@ export class GameManager {
       return s.won ? `Fly through the ${name} to take it` : by ? `This ship is won in ${title(by)}` : 'This ship is won in a world that is not open yet';
     }
     if ('again' in s) return this.waiting ? 'Go on with your run' : 'Play Skyhenge again';
-    if (s.open) return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : 'start'}`;
+    if (s.open) return `${title(s.door!)}: fly through to ${this.progress.done(s.door as LevelId) ? 'look around' : this.leftIn(s.door as LevelId) ? 'go on with your run' : 'start'}`;
     if (s.door === 'end') return 'Win every world to open this';
     return s.door ? `${title(s.door)} is not open yet` : 'Not open yet';
   }
@@ -2664,7 +2702,7 @@ export class GameManager {
     getEl('again1').hidden = here;
     getEl('skip1').hidden = !this.skippable || this.drill === 'home'; // there, Fly home is the same
     getEl('leave1').hidden = here || !this.progress.home || this.drill === 'settings';
-    getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()}`.trim() : here ? `${why} Fly up to the dark crystal to ${this.waiting ? 'go on with your run' : 'play Skyhenge again'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} ${
+    getEl('pauseSay').textContent = this.land ? `${why} ${this.land.warning()} ${this.place && !canSave ? 'This browser blocks saving, so that only lasts until you close the page.' : ''}`.trim() : here ? `${why} Fly up to the dark crystal to ${this.waiting ? 'go on with your run' : 'play Skyhenge again'}.`.trim() : this.drill ? `${why} This is only the tutorial. Your save stays as it is.`.trim() : `${why} The clock is stopped. ${
       !c
         ? savedRun()
           ? 'Your saved run is kept until you break a crystal in this one.'
@@ -2675,7 +2713,7 @@ export class GameManager {
             ? `You will come back to the ${BOSS[c.at]}.`
             : `You will come back ${placeOf(c).replace(/^\w/, l => l.toLowerCase())}, with the crystals you broke still gone.`
     }`.trim();
-    getEl('quit').textContent = c ? 'Save and quit' : 'Main menu';
+    getEl('quit').textContent = c || this.place ? 'Save and quit' : 'Main menu';
     this.audio.suspend(true);
     this.keys.clear();
     this.mouse = this.bombHeld = false;
@@ -2864,6 +2902,8 @@ export class GameManager {
   }
   /** The same for a world that goes on round you afterwards: what it came to is up for a few seconds over the view. */
   cleared(level: LevelId) {
+    this.place = null;
+    if (savedPlace()?.land === level) keepPlace(null);
     this.beaten(level);
     const { won } = this;
     this.hud.won({ score: this.score, gains: won ? [{ glyph: glyphOf(won), text: `New ship: ${CHASSIS_CONFIGS[won].name}` }] : [] });
@@ -3024,7 +3064,7 @@ export class GameManager {
   }
   lose(why: Outcome) {
     this.scale = 0.35;
-    if (why === 'hull') {
+    if (why === 'hull' || why === 'storm') {
       const p = this.skiff.pos;
       this.skiff.dead = true;
       this.skiff.reveal(false);
@@ -5952,6 +5992,7 @@ export class GameManager {
     a.ear.z = s.pos.z;
     a.ear.yaw = s.yaw + (Math.cos(s.over) < 0 ? Math.PI : 0); // upside down, left and right change places
     if (!a.ctx) return;
+    a.storm(this.land?.storm?.() ?? 0);
     if (this.land?.wind) return a.falls(this.land.wind(), 0);
     let best: Waterfall | undefined,
       bd = 1e9;

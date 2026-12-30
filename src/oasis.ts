@@ -138,6 +138,47 @@ export const bloom = (hex: readonly number[], size: number) => (b: GeoBatch, p: 
   }
 };
 
+/** What the water of a pool is drawn with, whichever it is: poolAt cuts it to shape. `foot`: how high the lowest at the oasis lies. */
+export const lakeMaterial = (foot: { value: number }) => {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, envMapIntensity: 1.5, transparent: true });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { ...POOLS, ...TRACK, uSwash: SWASH, uTime: TIME, uFoot: foot });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', 'vec3 transformed = position; vAt = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uSwash; uniform float uTime, uFoot; varying vec3 vAt; vec3 wave; ${GL_POOLS} ${GL_TRACK}`)
+      .replace(
+        '#include <color_fragment>',
+        `vec4 pool = poolAt(vAt.xz);
+        // the high ones are full first, and run over into the ones below
+        float full = smoothstep(0., 1., gFill * 1.7 - .7 * (1. - clamp((vAt.y - uFoot) / 34., 0., 1.))), edge = pool.x + (gWell > 0. ? gLeft : (1. - full) * 26.), deep = min(-edge * .42, 6.), t = uTime, near = pool.y;
+        if (deep < 0.) discard;
+        vec2 w = vAt.xz;
+        vec4 A = texture2D(uSwash, w / 23. + vec2(t * .012, t * .009)), B = texture2D(uSwash, w.yx / 8.3 + vec2(-t * .021, t * .017)), C = texture2D(uSwash, w / 71. - vec2(t * .004, 0.));
+        float calm = smoothstep(.35, .7, C.r), far = exp(-length(vViewPosition) * .006);
+        vec2 lean = ((A.ba - .5) * .34 + (B.ab - .5) * .26) * (.35 + .65 * calm) * (.25 + .75 * far);
+        // rings that go out from where it comes down
+        vec2 e = vec2(1.6, 0.), out2 = -vec2(poolAt(w + e.xy).y - poolAt(w - e.xy).y, poolAt(w + e.yx).y - poolAt(w - e.yx).y);
+        lean += out2 / max(length(out2), .02) * sin(log(max(near, .004)) * -5. - t * 5.) * smoothstep(.01, .2, near) * .16;
+        // and what a ship leaves behind it
+        float wake = trackAt(w).g; lean -= vec2(trackAt(w + e.xy).g - trackAt(w - e.xy).g, trackAt(w + e.yx).g - trackAt(w - e.yx).g) * .55;
+        wave = normalize(vec3(lean.x, 1., lean.y));
+        float k = 1. - exp(-deep * .36);
+        vec3 c = mix(vec3(.52, .74, .58), vec3(.05, .50, .50), smoothstep(0., .62, k)); c = mix(c, vec3(.010, .20, .29), smoothstep(.5, .95, k));
+        c = mix(c, mix(vec3(.62, .90, .86), vec3(.10, .62, .70), smoothstep(0., .7, k)), pool.z * .8); // paler and bluer over white stone
+        c *= .8 + .4 * B.r;
+        c += vec3(.25, .30, .20) * pow(A.g, 3.) * (1. - k) * .8; // light caught on the bed
+        float lap = smoothstep(.55 + .25 * sin(t * .9 + C.r * 9.), 0., deep), foam = max(lap * smoothstep(.25, .6, A.r + B.g * .4), smoothstep(.16, .62, near) * smoothstep(.28, .62, B.g + A.g * .5 + .3 * near));
+        foam = max(foam, smoothstep(.10, .85, wake) * smoothstep(.30, .66, B.g + A.g * .5 + wake * .55));
+        diffuseColor.rgb = mix(c, vec3(.93, .96, .95), foam);
+        diffuseColor.a = max(smoothstep(0., .55, deep) * mix(.62, .97, k), foam);`,
+      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .8, foam);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wave, 0.)).xyz) * (gl_FrontFacing ? 1. : -1.);');
+  };
+  m.side = THREE.DoubleSide;
+  return m;
+};
+
 export class Oasis {
   /** Metres from the middle that it has gone green. */
   reach = 0;
@@ -354,42 +395,7 @@ export class Oasis {
     const q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     q.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3));
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0, envMapIntensity: 1.5, transparent: true });
-    m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { ...POOLS, ...TRACK, uSwash: SWASH, uTime: TIME, uFoot: this.foot });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', 'vec3 transformed = position; vAt = position;');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform sampler2D uSwash; uniform float uTime, uFoot; varying vec3 vAt; vec3 wave; ${GL_POOLS} ${GL_TRACK}`)
-        .replace(
-          '#include <color_fragment>',
-          `vec4 pool = poolAt(vAt.xz);
-          // the high ones are full first, and run over into the ones below
-          float full = smoothstep(0., 1., uFill * 1.7 - .7 * (1. - clamp((vAt.y - uFoot) / 34., 0., 1.))), edge = pool.x + (1. - full) * 26., deep = min(-edge * .42, 6.), t = uTime, near = pool.y;
-          if (deep < 0.) discard;
-          vec2 w = vAt.xz;
-          vec4 A = texture2D(uSwash, w / 23. + vec2(t * .012, t * .009)), B = texture2D(uSwash, w.yx / 8.3 + vec2(-t * .021, t * .017)), C = texture2D(uSwash, w / 71. - vec2(t * .004, 0.));
-          float calm = smoothstep(.35, .7, C.r), far = exp(-length(vViewPosition) * .006);
-          vec2 lean = ((A.ba - .5) * .34 + (B.ab - .5) * .26) * (.35 + .65 * calm) * (.25 + .75 * far);
-          // rings that go out from where it comes down
-          vec2 e = vec2(1.6, 0.), out2 = -vec2(poolAt(w + e.xy).y - poolAt(w - e.xy).y, poolAt(w + e.yx).y - poolAt(w - e.yx).y);
-          lean += out2 / max(length(out2), .02) * sin(log(max(near, .004)) * -5. - t * 5.) * smoothstep(.01, .2, near) * .16;
-          // and what a ship leaves behind it
-          float wake = trackAt(w).g; lean -= vec2(trackAt(w + e.xy).g - trackAt(w - e.xy).g, trackAt(w + e.yx).g - trackAt(w - e.yx).g) * .55;
-          wave = normalize(vec3(lean.x, 1., lean.y));
-          float k = 1. - exp(-deep * .36);
-          vec3 c = mix(vec3(.52, .74, .58), vec3(.05, .50, .50), smoothstep(0., .62, k)); c = mix(c, vec3(.010, .20, .29), smoothstep(.5, .95, k));
-          c = mix(c, mix(vec3(.62, .90, .86), vec3(.10, .62, .70), smoothstep(0., .7, k)), pool.z * .8); // paler and bluer over white stone
-          c *= .8 + .4 * B.r;
-          c += vec3(.25, .30, .20) * pow(A.g, 3.) * (1. - k) * .8; // light caught on the bed
-          float lap = smoothstep(.55 + .25 * sin(t * .9 + C.r * 9.), 0., deep), foam = max(lap * smoothstep(.25, .6, A.r + B.g * .4), smoothstep(.16, .62, near) * smoothstep(.28, .62, B.g + A.g * .5 + .3 * near));
-          foam = max(foam, smoothstep(.10, .85, wake) * smoothstep(.30, .66, B.g + A.g * .5 + wake * .55));
-          diffuseColor.rgb = mix(c, vec3(.93, .96, .95), foam);
-          diffuseColor.a = max(smoothstep(0., .55, deep) * mix(.62, .97, k), foam);`,
-        )
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .8, foam);')
-        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wave, 0.)).xyz) * (gl_FrontFacing ? 1. : -1.);');
-    };
-    m.side = THREE.DoubleSide;
+    const m = lakeMaterial(this.foot);
     const o = new THREE.Mesh(q, m);
     o.receiveShadow = true;
     o.renderOrder = 1;

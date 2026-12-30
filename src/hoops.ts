@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { TAU, lerp, rand, seeded, smooth } from './config';
 import { carveGeometry } from './bake';
 import { GILDED, patinaMaterial } from './patina';
-import { BLOW, GL_NOISE, GL_SKY, GL_STORM, STORM, TIME } from './textures';
+import { BLOW, GL_NOISE, GL_SKY, GL_STORM, MURK, STORM, TIME } from './textures';
 import { carving } from './titan';
 import { M, PropBatch, box, cyl } from './world';
 import type { Prop, VFXPool } from './world';
@@ -60,7 +60,7 @@ export class Hoops {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
-        uniforms: { uTime: TIME, uStorm: STORM, uBlow: BLOW },
+        uniforms: { uTime: TIME, uStorm: STORM, uBlow: BLOW, uMurk: MURK },
         vertexShader: 'attribute vec2 aK; varying vec2 vP, vK; varying vec3 vW; void main(){ vec4 at = modelMatrix * instanceMatrix * vec4(position, 1.); vW = at.xyz - cameraPosition; vP = position.xy / ' + R.toFixed(1) + '; vK = aK; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
         fragmentShader: `varying vec2 vP, vK; varying vec3 vW; uniform float uTime; ${GL_SKY} ${GL_STORM} ${GL_NOISE}
           float vw(vec2 p){ return mix(vn(p), vn(p - vec2(24., 0.)), smoothstep(20., 24., p.x)); } // the two ends of the turn meet

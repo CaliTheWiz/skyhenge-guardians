@@ -142,6 +142,10 @@ told is out in about a minute and a half.
   it says which ship the saved one is in, so choosing a ship always does what it seems to. Once there is a home the button flies there
   instead, and a run starts at its portal or with the smaller button. A new run replaces the saved one only when it has a place of its own to keep.
 - **A lost run ends on a screen and a won one doesn't**: it turns into home. See [From the run to home](home.md#from-the-run-to-home).
+- **Another world keeps its place beside the run in Skyhenge** (`LandSave`, `keepPlace`), never instead of it, so going to look at the desert costs nobody a run. Continue goes on with
+  whichever was flown last (`resting`). The way back is through the passage behind the world's portal, since the world has to be loaded and built first. The portal at home leads to that place too, in
+  the ship it was flown in and until the world is won. In another ship it starts from the beginning, and the place stays until the new race is won. Going into a world that is free lets go of a
+  race flown again there.
 - A continued run can win everything a whole one can.
 - **Three saves**, so that people who share a device don't fly over each other's runs. Each has its run, ship, skins and finds, and its own
   first time through the tunnel.
@@ -155,6 +159,6 @@ told is out in about a minute and a half.
   replacing it once all three are in use, and then not until Start is pressed. Deleting (`dropSave`) leaves what belongs to the
   device alone. Anything new that is kept per save has to be cleared there and in `beginSave`.
 - Whatever is read back is checked first (`isRun`). **If crystals are added, removed or moved, raise `MAP`**, or an old run comes back with the
-  wrong ones broken.
+  wrong ones broken. `isPlace` and `LAND_MAP` are the same for the desert, its crystals and the scorpion's parts.
 - What a save has won is under `levels` (see [Winning ships, skins and a home](home.md#winning-ships-skins-and-a-home)).
 - New things to keep: per save through `keyOf`, for the device under a plain `skyhenge-` name.

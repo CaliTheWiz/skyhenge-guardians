@@ -13,7 +13,7 @@ Open the link in Safari, tap Share, then Add to Home Screen. It opens full scree
 
 ## Saves
 
-The game saves by itself at every crystal and boss. "Save and quit" is on the pause menu, and Continue on the main menu picks
+The game saves by itself at every crystal and boss, in Skyhenge and in Sandhenge. "Save and quit" is on the pause menu, and Continue on the main menu picks
 the run up again. There are three saves, so people can share a device. New game uses an empty one, and asks before it
 replaces one. Load game can also delete one. Each can have a name: press the pencil on its ship page. They stay on that device, and clearing the browser's data
 clears them.
@@ -162,9 +162,12 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/passage.ts` | The tunnel of light behind a portal, which the next world is built behind |
 | `src/making.ts`, `src/readying.ts` | Building something big a piece at a time, and handing it to the graphics chip the same way, so that the picture never stops |
 | `src/sand.ts`, `src/gorge.ts` | Sandhenge from end to end, loaded only when there is a way there, and its course |
-| `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts`, `src/gust.ts` | The desert's sand and rock, what stands and grows on it, its storm and the giant gusts |
+| `src/wells.ts`, `src/hollows.ts`, `src/captive.ts` | The five wells in the free desert, the ground they lie in, and what is held in the den until they are open |
+| `src/joining.ts` | How a skin found out in a world goes into the ship |
+| `src/strata.ts`, `src/desert.ts`, `src/wastes.ts`, `src/flora.ts`, `src/gale.ts`, `src/gust.ts`, `src/squall.ts` | The desert's sand and rock, what stands and grows on it, its storm, the giant gusts, and the storm that follows the race |
 | `src/raiders.ts`, `src/hoops.ts`, `src/secrets.ts` | The raiders and swarms in the race, the sun rings, and what is hidden there |
 | `src/oasis.ts`, `src/daybreak.ts`, `src/pools.ts`, `src/critters.ts` | The desert once it is free: the oasis, the light it comes back in, the lie of its rock and water, and the small life there |
+| `src/remnants.ts` | What still sticks out of the sand where the course ran |
 | `src/furrows.ts` | What a ship does to sand, water, plants and whatever falls as it goes by |
 | `src/hold.ts`, `src/sting.ts`, `src/scorpion.ts`, `src/rubble.ts` | The desert's crystals and their guards, and the Void Scorpion: under the race, chased, and in its den |
 | `src/turntable.ts` | Turning the ship round on the start menu |

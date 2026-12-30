@@ -1330,7 +1330,7 @@ export class WorldBuilder {
   /** The desert's light and sky, or Skyhenge's again. */
   desert(on: boolean) {
     this.skyMat.uniforms.uSand.value = +on;
-    this.fair = this.under = 0;
+    this.fair = this.under = this.shadow = 0;
     if (!on) return this.setEclipse(0);
     ECL.value = 0;
     this.air();
@@ -1339,9 +1339,12 @@ export class WorldBuilder {
       and what light there is comes cold from the rock. */
   fair = 0;
   private under = 0;
-  cavern(k: number, fair = 0) {
-    if (this.under === k && this.fair === fair) return;
+  /** How much a wall of sand stands in the sun, 0 to 1. */
+  private shadow = 0;
+  cavern(k: number, fair = 0, shadow = 0) {
+    if (this.under === k && this.fair === fair && this.shadow === shadow) return;
     this.under = k;
+    this.shadow = shadow;
     this.fair = fair;
     this.air();
   }
@@ -1355,16 +1358,16 @@ export class WorldBuilder {
     this.fog.color.r = -1 - k;
     this.haze = lerp(n('fog'), 0.0034, k);
     mix(this.sun.color, 'sun');
-    this.sun.intensity = n('sunPower') * (1 - 0.86 * k);
+    this.sun.intensity = n('sunPower') * (1 - 0.86 * k) * (1 - 0.72 * this.shadow);
     mix(this.hemi.color, 'sky').lerp(_c1.set(0x8fc4e8), k);
     mix(this.hemi.groundColor, 'ground').lerp(_c1.set(0x6a4c86), k);
-    this.hemi.intensity = lerp(n('bounce'), 1.15, k);
+    this.hemi.intensity = lerp(n('bounce'), 1.15, k) * (1 - 0.3 * this.shadow);
     mix(this.rim.color, 'rim');
-    this.rim.intensity = n('rimPower');
+    this.rim.intensity = n('rimPower') * (1 - 0.5 * this.shadow);
     PATINA.uPatSun.value.copy(this.sun.color).multiply(_c2.setRGB(0.6, 0.42, 0.24)).multiplyScalar(n('sunPower') * 0.6); // sunlight, as sand sends it back
     PATINA.uPatRune.value.setRGB(...a.rune);
     this.scene.environment = this.env[e > 0.5 ? 3 : 2];
-    this.scene.environmentIntensity = n('reflect') * (1 - 0.45 * k);
+    this.scene.environmentIntensity = n('reflect') * (1 - 0.45 * k) * (1 - 0.35 * this.shadow);
   }
   /** One dial for the whole mood: dome, fog, sun, sky bounce, rim, reflections and rune colour all come from PALETTE. */
   setEclipse(e: number) {

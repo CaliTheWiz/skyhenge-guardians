@@ -21,7 +21,7 @@ export interface StateView {
   controls: boolean;
 }
 /** Why a run ended. */
-export type Outcome = 'win' | 'hull' | 'race';
+export type Outcome = 'win' | 'hull' | 'race' | 'storm';
 
 /* ---------- ships ---------- */
 /** These are what players' saved scores carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
@@ -556,7 +556,7 @@ export interface Gong {
     a crystal and what guards it, and what keeps an old well shut. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss';
+  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss' | 'well';
   readonly pos: THREE.Vector3;
   /** Which way it is going, so that shots can be led. */
   readonly vel: THREE.Vector3;
@@ -586,9 +586,22 @@ export interface RunSave {
   /** The best Flow so far. */
   readonly flow: number;
 }
+/** Where a save can come back to in the desert: its crystals, the start of the chase, and the scorpion's den. */
+export type LandStage = 'crystals' | 'chase' | 'den';
+/** The same as a `RunSave` for a world past Skyhenge. A save can have one of each. */
+export interface LandSave {
+  readonly land: LevelId;
+  readonly ship: ChassisId;
+  readonly at: LandStage;
+  /** What was already broken there: which crystals, or which parts of the scorpion. */
+  readonly broken: readonly number[];
+  readonly score: number;
+  readonly flow: number;
+}
 /** One save, as the Load game screen shows it. */
 export interface SaveCard {
-  readonly run: RunSave | null;
+  /** What Continue goes on with. */
+  readonly run: RunSave | LandSave | null;
   readonly ship: ChassisId | null;
 }
 export type FoeKind = 'flanker' | 'turret' | 'brute';
