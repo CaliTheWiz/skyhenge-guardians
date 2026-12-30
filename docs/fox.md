@@ -45,7 +45,7 @@
 - **Three tails go out with each third of its health**, outer ones first, and each third adds a move. The number of tails is the health bar you can see on the animal.
 - **Openings mend the hull a little**, because there are no rings here, and a storm that hits doesn't hit again for two seconds. Without those the light ships were
   dead in under a minute. Aim for two to three minutes with a pilot that aims badly and dodges about half the time, in every ship.
-- **A loss after the first three tails can go on from there.** Such a win counts but sets no time.
-- The clock counts up. There is nothing here to run out of but hull.
+- **A loss after the first three tails can go on from there.** Such a win counts the same.
+- There is nothing here to run out of but hull.
 - It isn't killed. It sits down and bows, and from then on it runs about at home.
 - A tree must not look like a ball: leaves are single triangles round a dark heart near the clearing, and coarse clumps far off, which is a third of the triangles.

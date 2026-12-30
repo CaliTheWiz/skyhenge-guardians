@@ -10,7 +10,7 @@
   2. A line in `LOADS`, so that it loads by itself while somebody is at home. The game must open as fast as before.
   3. Its id in `LevelId` (`src/types.ts`) and its line in `LEVELS` (`src/progress.ts`), which says what it wins and opens its portal. The portals and what is seen through them are
      already there for every world: see [What is behind the portals](home.md#what-is-behind-the-portals).
-  4. A tune (`src/tracks.ts`), a list on the leaderboard if it has a time (`LEGS` in `src/config.ts`), a page here, and tests.
+  4. A tune (`src/tracks.ts`), its page of finds (`SHEETS` in `src/pages.ts`), a page here, and tests.
 - **A world is built while you fly to it, a piece at a time.** `LOADS` names a `Maker`: a generator (`Making` in `src/making.ts`) that builds the world and stops at every `yield`. The
   passage behind the portal (see [Home](home.md#the-passage)) goes on for as long as that takes, with about 8 ms of building in each picture (`SLICE` in `src/main.ts`). The desert used to be
   built in one go as you touched its portal, and the picture stood still for seconds.

@@ -85,8 +85,8 @@ export default async ({ browser, url }) => {
       }
       await tap(B);
     };
-    await tabs('collection', ['ships', 'skins']);
-    await tabs('settings', ['options', 'controls', 'times'], async tab => {
+    await tabs('collection', ['worlds', 'ships', 'skins']);
+    await tabs('settings', ['options', 'controls'], async tab => {
       if (tab === 'controls') {
         await shot(page, `pad-${name}-controls`);
         const pages = await page.evaluate(() => ({ pads: document.querySelector('#book .pads').offsetHeight, keys: document.querySelector('#book .keys').offsetHeight, thumbs: document.querySelector('#book .thumbs').offsetHeight }));
@@ -226,7 +226,6 @@ export default async ({ browser, url }) => {
     // the end of a run, with A still being hammered
     await page.evaluate(() => {
       game.score = 4321;
-      game.canyonTime = 70; // the first half is done, so there is a time to save
       game.lose('hull');
     });
     for (let i = 0; i < 90 && (await state(page)) !== 'SUMMARY'; i++) await tap(A);
@@ -237,8 +236,15 @@ export default async ({ browser, url }) => {
     await shot(page, `pad-${name}-results`);
     lost = await stranded(page);
     check(!lost.length, say('the D-pad reaches everything on the end screen ' + lost));
+    await page.evaluate(() => game.pad.select(document.getElementById('hangar')));
+    await tap(A);
+    check((await state(page)) === 'TITLE' && (await at(page)) === 'newGame', say('Main menu goes back'));
+
+    // a save's name
     await page.evaluate(() => {
-      const f = document.getElementById('callsign');
+      game.menu.hangar(1);
+      game.menu.open('name');
+      const f = document.getElementById('saveName');
       f.value = 'ZED';
       game.pad.select(f);
     });
@@ -249,16 +255,15 @@ export default async ({ browser, url }) => {
     await tap(RIGHT);
     await tap(RIGHT); // a new letter
     await tap(DOWN); // A to B
-    await shot(page, `pad-${name}-callsign`);
+    await shot(page, `pad-${name}-name`);
     await tap(X);
     await tap(A);
-    check((await page.evaluate(() => document.getElementById('callsign').value)) === '0DD', say('a callsign can be spelled ' + (await page.evaluate(() => document.getElementById('callsign').value))));
-    await page.evaluate(() => game.pad.select(document.getElementById('postBtn')));
+    const spelled = await page.evaluate(() => document.getElementById('saveName').value);
+    check(spelled === '0DD', say('a name can be spelled ' + spelled));
+    await page.evaluate(() => game.pad.select(document.getElementById('nameYes')));
     await tap(A);
-    check((await page.evaluate(() => game.board.all.some(r => r.name === '0DD'))) && (await page.evaluate(() => document.activeElement !== document.body)), say('and the score saved'));
-    await page.evaluate(() => game.pad.select(document.getElementById('hangar')));
-    await tap(A);
-    check((await state(page)) === 'TITLE' && (await at(page)) === 'newGame', say('Main menu goes back'));
+    check((await page.evaluate(() => document.getElementById('hangarName').textContent)) === '0DD', say('and is kept'));
+    await tap(B);
 
     // Menu launches too, and an unplugged controller pauses
     await tap(MENU);

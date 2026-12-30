@@ -92,13 +92,13 @@ export default async ({ browser, url }) => {
         for (let i = 0; i < 300; i++) game.tick(1 / 60);
         const t = s.clock;
         s.arrive(game);
-        return { t, race: game.shop.runes - was, state: s.state };
+        return { t, race: game.shop.runes - was, state: s.state, best: game.progress.won.race, sign: s.sign(), clock: s.clock };
       });
-      check(pay.t > 0.5 && pay.race > 0 && pay.state === 'done', 'the race is timed from the start and pays runes ' + JSON.stringify(pay));
+      check(pay.t > 0.5 && pay.race > 0 && pay.state === 'done' && Math.abs(pay.best - pay.t) < 0.01 && pay.clock === null && !/best/.test(pay.sign), 'the race is timed from the start, pays runes and leaves its time ' + JSON.stringify(pay));
       const end = await slay(page);
       check(end.join() === 'freeing,won,PLAYING', 'the scorpion freed wins the level, and the ship stays in your hands ' + end);
-      const says = await page.evaluate(() => [document.getElementById('wonTime').textContent, document.getElementById('wonSay').textContent, getComputedStyle(document.getElementById('top')).display, document.getElementById('boss').className].join('|'));
-      check(/^[\d:.]+( s)?\|.*Best time.*New ship: Spark.*New skin: Redtail\|none\|(?!.*\bon\b)/.test(says), 'what it came to is up for a while, with no gauge of the run left: ' + says);
+      const says = await page.evaluate(() => [document.getElementById('wonScore').textContent, document.getElementById('wonSay').textContent, document.getElementById('clock').textContent, document.getElementById('boss').className].join('|'));
+      check(/^[\d,]+\|New ship: Spark.*New skin: Redtail\|\|(?!.*\bon\b)/.test(says), 'what it came to is up for a while, with no gauge of the run left: ' + says);
       await page.waitForTimeout(1500);
       await run(page, 0.5);
       await shot(page, 'worlds-won');
@@ -156,9 +156,7 @@ export default async ({ browser, url }) => {
       await shot(page, 'worlds-end');
       check((await ships(page)) === 'interceptor,dragonfly', 'and that is the only ship it wins: ' + (await ships(page)));
       let save = await kept(page);
-      check(save.beaten.join() === 'skyhenge,sandhenge' && save.times.sandhenge > 0 && save.had.length === 2, 'the save has it ' + JSON.stringify(save));
-      const board = await page.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-runs') ?? localStorage.getItem(Object.keys(localStorage).find(k => /"legs"/.test(localStorage.getItem(k))) ?? '') ?? '[]'));
-      check(board.length === 1 && board[0].legs.sandhenge > 0 && board[0].score > 0, 'the time goes on this device\'s board by itself: ' + JSON.stringify(board));
+      check(save.beaten.join() === 'skyhenge,sandhenge' && save.race > 0 && save.had.length === 2, 'the save has it ' + JSON.stringify(save));
       await page.evaluate(() => game.goHome());
       await run(page, 5);
       const out = await page.evaluate(() => {
@@ -168,7 +166,7 @@ export default async ({ browser, url }) => {
       });
       check(out.near && out.stage === 'home' && !out.sand && !out.seen && out.run && out.whole, 'home is out of the same portal, with the run left in Skyhenge still there ' + JSON.stringify(out));
       await shot(page, 'worlds-home');
-      // only the scorpion again, from the pause screen: that wins, but sets no time
+      // only the scorpion again, from the pause screen: that wins, with nothing new to say
       await page.evaluate(() => (game.goSand(true), (game.sand.state = 'chase')));
       await page.waitForTimeout(400); // the browser gives the mouse back in its own time
       await page.evaluate(() => game.state === 'PAUSED' || game.pause());
@@ -178,10 +176,10 @@ export default async ({ browser, url }) => {
       await page.waitForTimeout(400);
       const again = await page.evaluate(said => ({ said, state: game.sand.state, carried: game.carried, on: game.state }), said1);
       check(/starts the chase again/.test(again.said) && again.carried && again.on === 'PLAYING', 'starting the chase again counts as going on ' + JSON.stringify(again));
-      await page.evaluate(t => { game.progress.won.times.sandhenge = t; }, 999);
+      const race = (await kept(page)).race;
       await slay(page);
-      const late = await page.evaluate(() => ({ says: document.getElementById('wonSay').textContent, runs: Object.values(localStorage).filter(v => /"legs"/.test(v)).map(v => JSON.parse(v).length ?? 0).join() }));
-      check((await kept(page)).times.sandhenge === 999 && !/Best time/.test(late.says) && late.runs === '1', 'and sets no time: ' + JSON.stringify([late, (await kept(page)).times]));
+      const late = await page.evaluate(() => document.getElementById('wonSay').textContent);
+      check((await kept(page)).race === race && !late, 'and there is nothing new to say of it: ' + JSON.stringify([late, race]));
       // from the den Restart leads out into the free desert too, and from there the ring on the line starts the whole race
       await page.evaluate(() => game.again(true));
       check(await page.evaluate(() => game.sand.state === 'free' && game.sand.oasis.reach === 260 && game.state === 'PLAYING'), 'from there Restart is the free desert');
@@ -197,10 +195,10 @@ export default async ({ browser, url }) => {
       ]) {
         const { page, context, errors } = await openGame(browser, url, { w: 320, h: 180, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${was}')` });
         check((await ships(page)) === has, `${name} still has the same: ${await ships(page)}`);
-        await page.evaluate(() => game.progress.beat('skyhenge', 150));
+        await page.evaluate(() => game.progress.beat('skyhenge'));
         await reopen(page);
         const save = await kept(page);
-        check((await ships(page)) === has && save.times.skyhenge === 150, `and after the next win and a restart: ${await ships(page)} ${JSON.stringify(save)}`);
+        check((await ships(page)) === has && save.beaten.includes('skyhenge'), `and after the next win and a restart: ${await ships(page)} ${JSON.stringify(save)}`);
         check(!errors.length, 'no errors ' + errors);
         await context.close();
       }

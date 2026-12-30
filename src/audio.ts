@@ -1586,13 +1586,6 @@ export class AudioEngine {
       this.hiss('bandpass', 900, 3200, 0.3, 0.03, 2, 0.5);
     }
   }
-  medal() {
-    if (this.ctx)
-      [0, 7, 12, 16, 19].forEach((n, i) => {
-        const f = 587.33 * 2 ** (n / 12);
-        this.tone('sine', f, f, 1.5, 0.11, { at: 0.1 + i * 0.07, wet: 0.9 });
-      });
-  }
   rustle() {
     if (this.ctx) this.hiss('bandpass', 3800, 1500, 0.28, 0.2, 0.7);
   }

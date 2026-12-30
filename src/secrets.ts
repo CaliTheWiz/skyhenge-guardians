@@ -301,6 +301,7 @@ export class Secrets {
   private wake(game: GameManager) {
     this.woke = 0;
     this.audio.startle(this.heart.x, this.heart.z);
+    game.find('sleeper');
   }
 
   /* ---------- the first racer ---------- */
@@ -521,6 +522,7 @@ export class Secrets {
       p = k.pos;
     this.litT = 0;
     this.gilt = true;
+    game.find('racer');
     k.gild();
     this.audio.fanfare();
     game.rig.punch(6);

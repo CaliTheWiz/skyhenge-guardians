@@ -149,12 +149,12 @@ export default async ({ browser, url }) => {
   check(!errors.length, 'no errors ' + errors.join(' | '));
   await context.close();
 
-  // saves that can't be trusted, and a best time from when no route was kept
+  // saves that can't be trusted, and a win from when no route was kept
   for (const [what, save] of [
     ['a damaged save', '{"map":2,"time":20,"ship":"phantom","path":"@@@"}'],
     ['a route cut short', JSON.stringify({ map: 2, time: 20, ship: 'phantom', path: Buffer.alloc(14 * 90).toString('base64') })],
     ['a route from an older map', JSON.stringify({ map: 0, time: 8.9, ship: 'phantom', path: Buffer.alloc(14 * 90).toString('base64') })],
-    ['a best time with no route', null],
+    ['a win with no route', null],
   ]) {
     const { page, context, errors } = await openGame(browser, url, { w: 480, h: 270, before: `
       localStorage.setItem('skyhenge-best', '{"time":6,"splits":[]}');
@@ -166,10 +166,10 @@ export default async ({ browser, url }) => {
       const shown = game.ghost.mesh.visible;
       for (let i = 0; i < 480; i++) ((game.skiff.hull = game.skiff.st.hull), game.tick(1 / 60));
       game.win();
-      return { before, shown, time: game.ghost.time, best: game.best.time };
+      return { before, shown, time: game.ghost.time };
     });
     check(/^No ghost yet/.test(r.before) && !r.shown && !errors.length, `${what} shows no ghost ${errors.join(' | ')}`);
-    check(r.time > 7 && r.best === 6, 'and the next win becomes one, without touching the best time');
+    check(r.time > 7, 'and the next win becomes one');
     await context.close();
   }
 };

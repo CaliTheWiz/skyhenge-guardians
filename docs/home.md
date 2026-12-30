@@ -12,9 +12,7 @@
   it in the list, and its ship can be won.
 - **A ship that is won stays won** (`had`), whichever world wins it later on. The list is written at every win. A save without one is from when
   Skyhenge was the only world and won every ship, so if it had beaten that, it keeps them all (`early`). The `worlds` test opens such saves.
-- **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
-  only that ship, and no skins. The ships won off the way (`aside`) don't have to be among them.
-- Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
+  Even when another save has everything: to start in the Arrow is where the way begins. Other ships are looked at in the collection and swapped at home.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. All that is shown is its outline in one flat dark (`veil` in
@@ -26,9 +24,9 @@
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
   Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
   flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
-- **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
+- **At home there is no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
   felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over one of the back islands is there for that.
-- It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
+- It must leave the run alone: no checkpoint or ghost comes from it, and a kept run is still there afterwards.
 - **The ships climb in a low spiral over the grass of the western island** (`FLEET` in `src/layout.ts`, `CLIMB` in `src/home.ts`), in the order they are
   won, and a new one goes on top. They belong to the island, so they are kept close to it: high over its stones they read as something else in the sky. Its
   colonnade and the stones in the middle are left out for them, in runs too (`inTheWay`). A quarter turn between neighbours keeps each clear of the others from any
@@ -103,8 +101,7 @@
 - **No moment there may hide any building.** The fox, the outlines and the hull of the skin about to be won are made ahead (`furnish`), one for each picture of the menu, or one every 0.4 seconds of the
   last fight for whoever left the menu at once. All in one go they cost a third of a second on a slow machine, at the very moment everybody is looking.
 - **A crystal, shell, barrel or charge that would stand in a sealed ring's way is moved aside** (`ASIDE` in `src/layout.ts`), and nothing is taken out of the lists the map is dealt with, or all of the map would shift.
-- **The time, score, medal and skin stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place. The run goes on the board of this device under the
-  callsign used last, as there is no screen to type one on.
+- **The score and what was won stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place.
 
 ## The passage
 
@@ -183,7 +180,7 @@
 `src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
 is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
-- **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
+- **Runes come from play only**: enemies, crystals, bosses and secrets. Nothing here can be bought with money. Ships are won, not bought;
   runes only make the ones you have better.
 - **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.

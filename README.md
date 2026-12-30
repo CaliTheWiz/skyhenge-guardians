@@ -20,7 +20,7 @@ clears them.
 
 ## Win ships, and a home
 
-A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: no clock and nothing that hurts, gongs to practise on, places for
+A new save starts with the Arrow. Beat the Void Titan and Skyhenge turns into your home around you: nothing there hurts, with gongs to practise on, places for
 your ships, and a great ring to each world. The way to Sandhenge opens with it: a race across the desert against three raiders, crystals to break past the
 finish, and the Void Scorpion to chase into its den and beat. That wins the Spark. Every other world to come wins a ship of its own. Winning a
 level in a ship wins that ship's skin. Fly through a ship to take it, and through its place again for its skin once you have won that. An obelisk with lava in its runes
@@ -29,9 +29,14 @@ that run. A save from before this keeps every ship and skin.
 
 One ship is not won on the way through the worlds. Something at home knows where it is.
 
+## A page for each world
+
+The main menu and the Collection have a page for each world. It fills in as you play: the boss you freed or beat, the ship and the skin you won, the secrets you found. What you haven't
+found is a dark shape. Nothing is timed but the desert race, which keeps your best time.
+
 ## Runes and upgrades
 
-Enemies, crystals, bosses and medals give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
+Enemies, crystals, bosses and secrets give you runes, and you keep them even when a run is lost. Spend them at the forge at home, or with
 the Upgrades button after a run or on the ship page. Every ship has three upgrades that only it has, with three steps each.
 
 ## Play with a controller
@@ -82,7 +87,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 
 | File | What it holds |
 | --- | --- |
-| `src/config.ts` | Tuning: ships, timers, damage, medals |
+| `src/config.ts` | Tuning: ships, damage, the bosses' names |
 | `src/layout.ts` | The map: islands, crystals, rings, enemies |
 | `src/crafts.ts`, `src/relics.ts` | The regular ships and their unlockable skins |
 | `src/yard.ts` | What every hull is built with |
@@ -132,7 +137,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/main.ts`, `src/dom.ts` | The game loop and HUD, and finding things on the page |
 | `src/state.ts`, `src/types.ts` | What the game is doing, and the shapes modules share |
 | `src/menu.ts` | The start menu: every page of it |
-| `src/leaderboard.ts` | Best times, for all of Skyhenge, each half of it and Sandhenge |
+| `src/pages.ts` | The page each world has, and what there is to find on it |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |
@@ -167,4 +172,4 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `tools/` | What writes the lettering, puts the next build together, and packs the game into one file to try out |
 | `docs/` | Why things are the way they are |
 
-Models, textures, lettering and sound are all generated in code. Scores, skins, best times and the ghost are saved only on the player's own device.
+Models, textures, lettering and sound are all generated in code. What you have won and found, and the ghost, are saved only on the player's own device.

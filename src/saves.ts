@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / saves.ts
-   Three saves, kept in this device's own storage. Each has its own run in progress, ship, skins and best time. The
-   leaderboard and the settings belong to the device and are shared by all three. */
+   Three saves, kept in this device's own storage. Each has its own run in progress, ship, skins and finds. The
+   settings belong to the device and are shared by all three. */
 import { CHASSIS_CONFIGS } from './config';
 import { CANYON, CRYSTALS } from './layout';
 import type { ChassisId, RunSave, RunStage, SaveCard, SaveSlot } from './types';
@@ -117,7 +117,7 @@ const STAGES: readonly RunStage[] = ['canyon', 'keeper', 'islands', 'warden'],
 const isRun = (d: unknown): d is RunSave & { map: number } => {
   const r = d as (Partial<RunSave> & { map?: number }) | null;
   if (typeof r !== 'object' || r === null || r.map !== MAP) return false;
-  if (!STAGES.some(s => s === r.at) || !isChassis(r.ship) || ![r.score, r.left, r.spent, r.flow].every(positive)) return false;
+  if (!STAGES.some(s => s === r.at) || !isChassis(r.ship) || ![r.score, r.flow].every(positive)) return false;
   const [from, to] = r.at === 'canyon' ? [0, CANYON] : [CANYON, CRYSTALS.length];
   // at least one crystal of that half has to be standing, or there would be nothing left to do there
   return (
@@ -133,8 +133,8 @@ export const savedRun = (n = slot): RunSave | null => {
   if (!canSave) return held.get(n) ?? null;
   const d = load(keyOf('run', n), null);
   if (!isRun(d)) return null;
-  const { ship, at, broken, score, left, spent, flow, canyon } = d;
-  return { ship, at, broken, score, left, spent, flow, canyon: positive(canyon) && canyon > 0 ? canyon : null };
+  const { ship, at, broken, score, flow } = d;
+  return { ship, at, broken, score, flow };
 };
 /** Keeps a run, or with null forgets the one there is. */
 export const keepRun = (run: RunSave | null, n = slot) => {
@@ -149,7 +149,6 @@ export const keepRun = (run: RunSave | null, n = slot) => {
 
 /** What the Load game screen says about one. */
 export const saveCard = (n: SaveSlot): SaveCard => {
-  const run = savedRun(n),
-    best = (load(keyOf('best', n), null) as { time?: unknown } | null)?.time;
-  return { run, ship: run?.ship ?? savedShip(n), best: positive(best) && best > 0 ? best : null };
+  const run = savedRun(n);
+  return { run, ship: run?.ship ?? savedShip(n) };
 };

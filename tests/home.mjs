@@ -45,7 +45,7 @@ const now = page =>
     ship: game.ship,
     home: game.home.on,
     parked: game.home.stands.filter(s => s.hull && s.ship !== game.ship).map(s => s.ship),
-    time: game.time,
+    clock: document.getElementById('clock').textContent,
     walls: game.world.colliders.length,
     goal: document.getElementById('goal').textContent,
     launch: document.getElementById('launch').textContent,
@@ -184,7 +184,7 @@ const living = async ({ browser, url }) => {
   await page.click('#over');
   await run(page, 60);
   let s = await now(page);
-  check(s.stage === 'home' && s.time === (await page.evaluate(() => (game.tick(1 / 60), game.time))), 'no clock runs at home');
+  check(s.stage === 'home' && !s.clock, 'no clock runs at home');
   check(await page.evaluate(() => ['top', 'score'].every(i => document.getElementById(i).offsetHeight === 0)), 'and none is shown');
   const hurt = await page.evaluate(() => {
     const k = game.skiff;
@@ -788,7 +788,7 @@ const living = async ({ browser, url }) => {
   await run(page, 2);
   check((await page.evaluate(() => game.skiff.pos.z)) > 170 && (await now(page)).stage === 'home', 'R goes back to where you came in');
   s = await now(page);
-  check(s.kept.run === before.kept.run && s.kept.best === before.kept.best && s.kept['ghost-route'] === before.kept['ghost-route'], 'the kept run, best time and ghost are left alone');
+  check(s.kept.run === before.kept.run && s.kept['ghost-route'] === before.kept['ghost-route'], 'the kept run and the ghost are left alone');
   await page.evaluate(() => (game.locker.wear('orrery', 'relic'), game.goHome()));
   await run(page, 20);
   check(await page.evaluate(() => (h => h && h === game.skiff.hullOf('orrery', 'relic') && h.group.visible)(game.home.stands.find(q => q.ship === 'orrery').hull)), 'a parked ship wears its skin');
@@ -814,8 +814,8 @@ const living = async ({ browser, url }) => {
   await run(page, 150); // the passage behind it
   s = await now(page);
   const walls = await page.evaluate(() => game.home.feet.length); // the sealed rings stand in a run too
-  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && s.time > 100 && s.walls === before.walls + walls && !s.parked.length, `the lit portal starts a run ("${sign}")`);
-  check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('top')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
+  check(/^Skyhenge/.test(sign) && s.stage === 'canyon' && !s.home && !s.clock && s.walls === before.walls + walls && !s.parked.length, `the lit portal starts a run ("${sign}")`);
+  check(await page.evaluate(() => Object.values(game.skiff.bodies).every(h => h.group.parent === game.skiff.root && h.group.visible === (h === game.skiff.body)) && getComputedStyle(document.getElementById('gems')).display !== 'none'), 'every hull is back with the ship, and the clock is back on screen');
   check(!errors.length, 'no errors ' + errors);
   // a controller all the way: menu, home, portal
   const pad = await controller(page);
@@ -1146,25 +1146,23 @@ const leaving = async ({ browser, url }) => {
     await t.context.close();
   }
 
-  /* ---- the times, and starting with another ship ---- */
+  /* ---- what each level wins, in a save that was begun with another ship ---- */
   const last = await openGame(browser, url, {
       w: 320,
       h: 180,
       before: () => {
         if (localStorage.getItem('skyhenge-2-levels')) return;
-        localStorage.setItem('skyhenge-2-levels', JSON.stringify({ all: false, first: 'needle', beaten: [], times: {} }));
+        localStorage.setItem('skyhenge-2-levels', JSON.stringify({ all: false, first: 'needle', beaten: [] }));
         localStorage.setItem('skyhenge-slot', '2');
       },
     }),
     p = last.page,
-    ships = () => p.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), SHIPS),
-    kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('skyhenge-2-levels')));
+    ships = () => p.evaluate(ids => ids.filter(k => game.progress.has(k)).join(), SHIPS);
   await run(p, 2);
   check((await ships()) === 'needle', 'a save begun with another ship has that one only: ' + (await ships()));
-  await p.evaluate(() => (game.progress.beat('skyhenge', null), game.progress.beat('skyhenge', 200.123), game.progress.beat('skyhenge', 240)));
-  check((await kept()).times.skyhenge === 200.12, 'a level keeps its fastest full clear, and a continued run sets none');
+  await p.evaluate(() => game.progress.beat('skyhenge'));
   check((await ships()) === 'needle', 'Skyhenge wins no ship');
-  await p.evaluate(() => game.progress.beat('sandhenge', null));
+  await p.evaluate(() => game.progress.beat('sandhenge'));
   check((await ships()) === 'dragonfly,needle', 'and Sandhenge only its own: ' + (await ships()));
   check(!last.errors.length, 'no errors ' + last.errors);
   await last.context.close();

@@ -24,7 +24,7 @@ const BLOCKS = [
     // title
     ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#top', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#won', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
+    ['#clock', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#won', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
   ],
   ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
@@ -62,7 +62,7 @@ const audit = (page, size) =>
             if (/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1) return n;
           return null;
         };
-      for (const e of document.querySelectorAll(['button,p,h2,dt,dd,li,label,input,.glass,.rows > *,.speed,#clock,#touch .ring', ...BLOCKS.flat()].join())) {
+      for (const e of document.querySelectorAll(['button,p,h2,dt,dd,li,label,input,.glass,.rows > *,.speed,#touch .ring', ...BLOCKS.flat()].join())) {
         const r = seen(e);
         if (!r || e.closest('#load')) continue;
         const name = (e.id ? '#' + e.id : e.matches('.card') ? '.card' : e.tagName.toLowerCase()) + ' "' + (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 18) + '"',
@@ -141,12 +141,12 @@ const tour = async (browser, url, sizes) => {
     await look('tap');
     await turn(() => game.menu.begin(), 'main', 0.26);
     await turn(() => game.menu.hangar(2, true), 'new', 0.2);
-    // three saves with the longest words each can have: one with a run, one just begun, one with only a best time
+    // three saves with the longest words each can have: one with a run, one just begun, one that only has a win from long ago
     await page.evaluate(() => {
       localStorage.setItem('skyhenge-run', JSON.stringify({ map: 2, ship: 'vanguard', at: 'keeper', broken: [], score: 5000, left: 60, spent: 90, flow: 3 }));
       localStorage.setItem('skyhenge-2-ship', 'interceptor');
       localStorage.setItem('skyhenge-2-levels', '{"all":false,"first":"interceptor"}');
-      localStorage.setItem('skyhenge-3-best', JSON.stringify({ time: 1171.25, splits: [] }));
+      localStorage.setItem('skyhenge-3-best', JSON.stringify({ time: 1171.25 }));
       game.menu.back();
     });
     await look('main-run');
@@ -158,13 +158,13 @@ const tour = async (browser, url, sizes) => {
     await turn(() => (game.menu.back(), game.menu.back(), document.getElementById('newGame').click()), 'replace');
     await turn(() => document.querySelector('.slot').click(), 'ask');
     await turn(() => (game.menu.open('main'), game.menu.open('settings')), 'options', 0.2);
-    for (const tab of ['controls', 'times']) {
-      await page.click(`#book > .tabs [data-k="${tab}"]`);
-      await look(tab);
-    }
+    await page.click('#book > .tabs [data-k="controls"]');
+    await look('controls');
     await turn(() => (game.menu.back(), game.menu.open('credits')), 'credits', 0.2);
     await turn(() => (game.menu.back(), game.menu.open('style')), 'style');
-    await turn(() => (game.menu.back(), game.menu.open('collection')), 'ships', 0.2);
+    await turn(() => (game.menu.back(), game.menu.open('collection')), 'worlds-dark', 0.2);
+    await page.click('#shelf > .tabs [data-k="ships"]');
+    await look('ships');
     await page.click('#shelf > .tabs [data-k="skins"]');
     await look('skins');
     // the widest name there can be, wherever one is shown
@@ -172,12 +172,20 @@ const tour = async (browser, url, sizes) => {
     await turn(() => document.getElementById('loadGame').click(), 'saves-named');
     await turn(() => game.menu.hangar(1), 'hangar-named');
     await turn(() => game.menu.open('name'), 'name');
-    // on the board, runs of somebody's own among the times to beat
+    // every page of the worlds filled in, the one that is a secret too
     await turn(() => {
-      for (const [i, t] of [230, 300, 420, 500].entries())
-        game.board.submit({ id: 'r' + i, score: 1, time: t, chassis: ['interceptor', 'phantom', 'vanguard', 'orrery'][i], legs: { canyon: t * 0.45, islands: t * 0.55, sandhenge: t } }, 'WWWWWWWWWWWW');
+      window.had = game.progress.won;
+      localStorage.setItem('skyhenge-levels', JSON.stringify({ all: true, first: 'interceptor', beaten: ['skyhenge', 'sandhenge', 'foxwood'], found: ['dragon', 'crater', 'climb', 'sleeper', 'racer'], wells: [0, 1, 2, 3], race: 188.8 }));
       game.menu.open('main');
-    }, 'main-board', 0.2);
+    }, 'main-worlds', 0.2);
+    for (const k of ['skyhenge', 'foxwood']) {
+      await page.evaluate(k => document.querySelector(`#board .tabs [data-k="${k}"]`).click(), k);
+      await look('main-' + k, 0.2);
+    }
+    await turn(() => (game.menu.open('collection'), game.menu.turn('worlds')), 'worlds', 0.2);
+    await page.evaluate(() => (document.getElementById('shelf').querySelector('[role="tabpanel"]').scrollTop = 1e4));
+    await look('worlds-end');
+    await page.evaluate(() => (localStorage.setItem('skyhenge-levels', JSON.stringify(had)), game.menu.back()));
     await page.evaluate(() => (localStorage.removeItem('skyhenge-run'), localStorage.removeItem('skyhenge-name')));
     // and one that has a home
     await page.evaluate(() => {
@@ -294,8 +302,6 @@ const tour = async (browser, url, sizes) => {
       for (let i = 0; i < 400 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
     });
     await look('lost');
-    await page.evaluate(() => game.saveScore());
-    await look('saved');
     await page.evaluate(() => {
       game.progress.won = was;
       game.start();
@@ -307,7 +313,7 @@ const tour = async (browser, url, sizes) => {
       for (let i = 0; i < 200; i++) game.tick(1 / 60);
       game.hud.runes(1234);
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
-      for (const id of ['won', 'medal']) for (const a of document.getElementById(id).getAnimations()) (a.pause(), (a.currentTime = 3000));
+      for (const a of document.getElementById('won').getAnimations()) (a.pause(), (a.currentTime = 3000));
     });
     await look('won');
     if (!(await page.evaluate(() => game.stage === 'home' && +getComputedStyle(document.getElementById('won')).opacity === 1))) found[sizes[0][0]].push('won: what the win came to never showed');
@@ -352,12 +358,26 @@ const tour = async (browser, url, sizes) => {
       for (const a of document.getElementById('runes').getAnimations()) (a.pause(), (a.currentTime = 1000));
     });
     await look('sand');
+    // the race, which has a clock, and what is said when it is won in the longest words there are
+    await page.evaluate(() => {
+      game.goSand(true);
+      for (let i = 0; i < 60; i++) game.tick(1 / 60);
+      Object.assign(game.sand, { state: 'race', t: 188.8, seen: 1 });
+      game.hud.toast('');
+      game.tick(1 / 60);
+    });
+    await look('race');
+    await page.evaluate(() => {
+      game.progress.won = { ...game.progress.won, race: 1000 };
+      game.sand.arrive(game);
+      game.tick(1 / 60);
+    });
+    await look('race-won');
+    if (!(await page.evaluate(() => /^1st in 3:0\d.*, your best/.test(document.getElementById('goal').textContent)))) found[sizes[0][0]].push('race-won: the time it was won in never showed');
     await page.evaluate(() => game.pause());
     await look('sand-paused');
     await page.evaluate(() => {
       game.resume();
-      game.sand.t = 95;
-      game.sand.clock = 330;
       game.sand.state = 'won';
       game.score = 223456;
       game.sand.freed();

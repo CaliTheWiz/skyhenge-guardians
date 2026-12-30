@@ -161,6 +161,9 @@ export class Volcano {
   bend = 0;
   /** Seconds left of the view coming level again after a ride up. */
   rode = 0;
+  /** A ship has gone down through it from the crater and come to the door. */
+  onDive: () => void = () => {};
+  private deep = false;
   /** What the mountain is made of. */
   readonly rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.6 } }, flank, 'volcano');
   private readonly air: Vents;
@@ -774,6 +777,11 @@ export class Volcano {
     }
     v.addScaledVector(t, go);
     if (open && go > 10) this.rode = 2.2;
+    if (i > lerp(peak.door, peak.line.length - 1, 0.8)) this.deep = true;
+    else if (i < peak.door + 8) {
+      if (this.deep && go < 0) this.onDive();
+      this.deep = false;
+    }
     const to = k.diving ? -1 : 1;
     if (go * to > 10) {
       const ahead = peak.way(clamp(i + 7 * to, 0, peak.line.length - 1), _v).multiplyScalar(to),

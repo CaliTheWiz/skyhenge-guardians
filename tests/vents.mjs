@@ -7,12 +7,11 @@ import { check, fingers, openGame, shot } from './lib.mjs';
 
 const CLOUDS = -32;
 
-/** Moves the game on with the enemies kept asleep and the clock and hull kept full, so only the volcano is at work. */
+/** Moves the game on with the enemies kept asleep and the hull kept full, so only the volcano is at work. */
 const run = (page, frames, draw = true) =>
   page.evaluate(([n, draw]) => {
     for (let i = 0; i < n; i++) {
       game.elapsed = Math.min(game.elapsed, 2);
-      game.time = Math.max(game.time, 60);
       game.tick(1 / 60);
     }
     game.touch.sync();
@@ -171,7 +170,7 @@ const dives = async (page, how, go, crafts) => {
   const down = [],
     up = [];
   let hurt = 0;
-  await page.evaluate(() => (game.progress.beat('skyhenge'), game.goHome()));
+  await page.evaluate(() => (game.progress.beat('skyhenge'), (game.progress.won = { ...game.progress.won, found: [] }), game.goHome()));
   await page.waitForTimeout(30);
   for (const c of crafts) {
     await page.evaluate(c => {
@@ -219,6 +218,7 @@ const dives = async (page, how, go, crafts) => {
   check(down.every(t => t < 12), `${how}: at home a dive into the crater comes out by the lava, in ${say(down)}`);
   check(up.every(t => t < 12), `${how}: and the vent carries every ship back up, in ${say(up)}`);
   check(hurt <= 0, `${how}: and costs no hull`);
+  check(await page.evaluate(() => game.progress.won.found.includes('crater')), `${how}: and the dive goes on the world's page`);
 };
 
 export default async ({ browser, url }) => {

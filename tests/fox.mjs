@@ -107,7 +107,7 @@ const whole = async (browser, url) => {
     for (let i = 0; i < 14; i++) (m.beside(1), game.ship === 'shard' && seen.push('beside'));
     m.key(new KeyboardEvent('keydown', { code: 'Digit7' }));
     if (game.ship === 'shard') seen.push('7');
-    for (const [p, tabs] of Object.entries({ main: [], saves: [], collection: ['skins', 'ships'], settings: ['controls', 'times', 'options'], credits: [] })) {
+    for (const [p, tabs] of Object.entries({ main: [], saves: [], collection: ['skins', 'ships', 'worlds'], settings: ['controls', 'options'], credits: [] })) {
       m.open(p);
       say(p);
       for (const t of tabs) (m.turn(t), say(p + ' ' + t));
@@ -330,7 +330,7 @@ const whole = async (browser, url) => {
   check(r.won && r.sec > 75 && r.sec < 300 && !r.rock, `mouse and keys win in ${r.sec.toFixed(0)} s with ${r.hull} hull, and never inside the rock (${r.rock})`);
   s = await at(page);
   const said = await text(page, 'sSay');
-  check(/You won the Shard/.test(said) && s.levels.beaten.includes('foxwood') && s.levels.times.foxwood > 75, 'which wins the Shard and sets a time: ' + said);
+  check(/You won the Shard/.test(said) && s.levels.beaten.includes('foxwood'), 'which wins the Shard: ' + said);
   await shot(page, 'fox-won');
   await page.click('#fly');
   await run(page, 40);
@@ -419,7 +419,7 @@ const loss = async (browser, url) => {
     for (let i = 0; i < 900 && game.state !== 'SUMMARY'; i++) game.tick(1 / 60);
   });
   const l = (await at(page)).levels;
-  check(l.beaten.includes('foxwood') && !l.times.foxwood, 'a win from there counts, without a time');
+  check(l.beaten.includes('foxwood'), 'a win from there counts');
   check(!errors.length, 'loss: no errors ' + errors.join(' | '));
   await context.close();
 };

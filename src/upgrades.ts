@@ -3,7 +3,7 @@
    what each one does with its number is in GameManager, beside the thing it changes. */
 import { CFG, CHASSIS_IDS } from './config';
 import { keyOf, load, save } from './saves';
-import type { ChassisId, RankMedal, SaveSlot, Target } from './types';
+import type { ChassisId, SaveSlot, Target } from './types';
 
 /** An upgrade's name, one line on what it does, its number plain and after each step, and how that number is said. */
 interface Upgrade {
@@ -73,15 +73,16 @@ export const PAY = {
   node: 5,
   part: 4, // one of the Dragon's shackles
   freed: 20,
-  titan: 40,
+  titan: 60,
   scorpion: 40,
   rose: 4, // a crystal in the desert
   shard: 2, // and one on the scorpion
   well: 10, // an old well in the free desert
   wells: 40, // and the last of them
   race: 20, // first through the gate
-} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'well' | 'wells' | 'race', number>>;
-export const MEDAL_PAY: Readonly<Record<RankMedal, number>> = { BRONZE: 10, SILVER: 15, GOLD: 25, S_RANK: 40 };
+  fox: 40,
+  secret: 15, // something hidden, the first time a save finds it
+} as const satisfies Partial<Record<Target['kind'] | 'freed' | 'titan' | 'scorpion' | 'rose' | 'shard' | 'well' | 'wells' | 'race' | 'secret', number>>;
 
 /** What a save has in runes, and what it has spent them on. */
 export class Workshop {
