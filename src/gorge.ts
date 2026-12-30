@@ -293,6 +293,8 @@ const BOMBS: readonly (readonly [s: number, a: number, b: number, way?: number])
 export interface Dart {
   /** Only there while the scorpion runs. */
   readonly hunt?: boolean;
+  /** Over the open sand of the free desert, `b` metres above that. */
+  readonly free?: boolean;
   readonly lane: Lane;
   readonly s: number;
   readonly a: number;
@@ -709,7 +711,7 @@ export class Gorge {
         this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 34, s: -1, h: 0, run: 0 });
       }
     this.out = [this.reach(1), this.reach(-1)];
-    settle((s, a, out) => this.place(s, a, 0, out), (x, z) => this.drift(x, z));
+    void this.hollows;
     this.main.barriers.push(
       ...WALLS,
       ...ARCHES.map(([s, half]) => {
@@ -1095,13 +1097,34 @@ export class Gorge {
   private valley(x: number, z: number, deep: number) {
     return dune(x, z) + great(x, z) * smooth(40, WIDE, Math.min(this.room(x, z), deep - 60));
   }
-  /** Low dunes where the course was, with the great ones to either side as before, and a hill over the den. */
+  private lows: { readonly x: number; readonly z: number; readonly y: number; readonly r: number; readonly floor: number }[] | null = null;
+  /** The level places in the free sand (hollows.ts), in the world's own numbers: the middle, and how high the water lies. */
+  get hollows() {
+    if (this.lows) return this.lows;
+    this.lows = HOLLOWS.map(({ s, a, r, floor }) => {
+      const { x, z } = this.place(s, a, 0, V());
+      let y = 0;
+      for (let i = 0; i < 12; i++) {
+        const u = x + Math.cos((i / 12) * TAU) * (r + 50),
+          v = z + Math.sin((i / 12) * TAU) * (r + 50);
+        y += this.valley(u, v, this.near(u, v).deep) / 12;
+      }
+      return { x, z, r, floor, y: y - floor };
+    });
+    settle(this.lows);
+    return this.lows;
+  }
+  /** Low dunes where the course was, with the great ones to either side as before; level where there is to be water; and a hill over the den. */
   private sown(x: number, z: number) {
     const { s, deep } = this.near(x, z),
       e = this.den.far(x, z),
       { r, lip, crest, foot } = SKYLIGHT;
     let y = this.valley(x, z, deep);
     if (e < foot) y = lerp(this.den.y + this.den.dome(r) + lip + 5 * smooth(r, crest, e), y, smooth(crest, foot, e));
+    for (const h of this.hollows) {
+      const d = Math.hypot(h.x - x, h.z - z);
+      if (d < h.r + 80) y = lerp(h.y + h.floor, y, smooth(h.r, h.r + 80, d));
+    }
     for (const q of this.pins) {
       const d = Math.hypot(q.x - x, q.z - z);
       if (d < q.r + 70) y = lerp(this.course(x, z, s), y, smooth(q.r, q.r + 70, d));
@@ -1128,9 +1151,8 @@ export class Gorge {
   }
   /** Height of the free sand anywhere past `SEAM`, just as it is drawn. The ship and all that stands out there go by this. */
   wild(x: number, z: number) {
-    return dip(x, z, this.drift(x, z));
-  }
-  private drift(x: number, z: number) {
+    const low = dip(x, z);
+    if (low !== null) return low;
     const i = Math.floor(x / FINE),
       j = Math.floor(z / FINE),
       u = x / FINE - i,
@@ -1253,8 +1275,10 @@ export class Gorge {
   }
   /** Something alive that shots stop at, once there is one. */
   bulk: ((x: number, y: number, z: number) => boolean) | null = null;
+  /** And what stands in the middle of the den in the free desert (captive.ts). */
+  pen: ((x: number, y: number, z: number) => boolean) | null = null;
   solid(x: number, y: number, z: number) {
-    if (this.bulk?.(x, y, z)) return true;
+    if (this.bulk?.(x, y, z) || this.pen?.(x, y, z)) return true;
     const den = this.den;
     if (this.buried && this.healed(x, z)) {
       const far = den.far(x, z);

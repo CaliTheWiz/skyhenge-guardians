@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / voxels.ts
    What can be worked out about a shape from its triangles alone: how much sky every corner of it sees, and where its sharp edges are. All of it is
-   plain arithmetic on lists of numbers, so it can also be done on the side, away from the game (carver.worker.ts). */
+   plain arithmetic on lists of numbers, so it can also be done on the side, away from the game (chisel.ts). */
 import type * as THREE from 'three';
 import { clamp, hash2 } from './config';
 import { CRISP, spots } from './smooth';

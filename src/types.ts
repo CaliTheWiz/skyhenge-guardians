@@ -21,7 +21,7 @@ export interface StateView {
   controls: boolean;
 }
 /** Why a run ended. */
-export type Outcome = 'win' | 'hull' | 'race';
+export type Outcome = 'win' | 'hull' | 'race' | 'storm';
 
 /* ---------- ships ---------- */
 /** These are what players' saved scores carry, so they stay as they are; the names people see are in CHASSIS_CONFIGS. */
@@ -554,7 +554,7 @@ export interface Gong {
     a crystal and what guards it, and what keeps an old well shut. */
 export interface SandMark {
   readonly kind: 'sand';
-  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss';
+  readonly role: 'raider' | 'mite' | 'tooth' | 'rose' | 'guard' | 'boss' | 'well';
   readonly pos: THREE.Vector3;
   /** Which way it is going, so that shots can be led. */
   readonly vel: THREE.Vector3;

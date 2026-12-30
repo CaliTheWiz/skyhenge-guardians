@@ -8,7 +8,7 @@ const later = (): Plugin => ({
     order: 'post',
     handler: (_, { bundle }) =>
       Object.values(bundle ?? {}).flatMap(f =>
-        (f.type === 'chunk' ? !f.isEntry : f.fileName.includes('.worker')) ? [{ tag: 'link', attrs: { rel: 'prefetch', as: 'script', crossorigin: true, href: './' + f.fileName }, injectTo: 'head' as const }] : [],
+        (f.type === 'chunk' ? !f.isEntry : f.fileName.includes('chisel')) ? [{ tag: 'link', attrs: { rel: 'prefetch', as: 'script', crossorigin: true, href: './' + f.fileName }, injectTo: 'head' as const }] : [],
       ),
   },
 });

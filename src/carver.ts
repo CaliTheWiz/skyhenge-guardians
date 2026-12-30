@@ -16,7 +16,7 @@ let hand: Worker | null | undefined,
   heard = 0;
 function hire() {
   try {
-    hand = new Worker(new URL('./carver.worker.ts', import.meta.url), { type: 'module' });
+    hand = new Worker(new URL('./chisel.ts', import.meta.url), { type: 'module' });
     hand.onmessage = (e: MessageEvent<{ id: number; made: Small }>) => {
       heard = performance.now();
       const order = orders.get(e.data.id);

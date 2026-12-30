@@ -580,7 +580,7 @@ export default async ({ browser, url }) => {
           for (; n < 60 * 40 && g.s < 1400; n++) {
             let a = a0,
               b = h;
-            const d = rings && S.darts.filter(d => d.d.lane === g.main && !d.been && d.d.s > g.s + 4).sort((p, q) => p.d.s - q.d.s)[0];
+            const d = rings && S.darts.filter(d => !d.d.free && d.d.lane === g.main && !d.been && d.d.s > g.s + 4).sort((p, q) => p.d.s - q.d.s)[0];
             if (d && d.d.s - g.s < 140) ({ a, b } = d.d);
             game.rig.yaw = game.inp.yaw = g.at(g.s + 20).yaw - Math.max(-0.7, Math.min(0.7, (a - g.a) * 0.02));
             game.rig.pitch = game.inp.pitch = Math.max(-0.35, Math.min(0.35, (b - g.b) * 0.02));

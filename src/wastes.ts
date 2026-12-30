@@ -11,7 +11,7 @@ import { ALONG, fabric } from './fabric';
 import { lamp, obelisk, post, stand } from './masonry';
 import { GATE, MOUTH, RIBS, RIB_GAP, ROOF, SEAM, SKYLIGHT, WRECKS } from './gorge';
 import { brush, clump, datePalm, leafMaterial, palmMaterials, saguaro } from './flora';
-import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, STORM, TIME } from './textures';
+import { BLOW, GL_NOISE, GL_SKY, GL_STORM, GUST, MURK, STORM, TIME } from './textures';
 import { grain } from './grain';
 import { GOLD, STONES, bilges, drift, dyed, heap, hewn, keel, laid, lee, limb, pyramid, quarry, rope, rubble, sailcloth, settle, turned, weave, wreck } from './ruins';
 import { ribs, skull, vertebra } from './statues';
@@ -884,7 +884,7 @@ export class Wastes {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uTime: TIME, uPuff: { value: grain('puff') }, uStorm: STORM, uBlow: BLOW },
+        uniforms: { uTime: TIME, uPuff: { value: grain('puff') }, uStorm: STORM, uBlow: BLOW, uMurk: MURK },
         vertexShader: `varying vec2 vU; varying float vR, vD, vS; varying vec3 vN, vV; uniform float uTime;
           void main(){
             vU = uv; vec3 at = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz), ph = at.x * .013 + at.z * .017, h = max(0., position.y);

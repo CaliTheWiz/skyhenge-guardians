@@ -1,4 +1,4 @@
-/* SKYHENGE GUARDIANS / carver.worker.ts
+/* SKYHENGE GUARDIANS / chisel.ts
    Carves shapes away from the game, so that a world is built while the picture goes on moving: see carver.ts. */
 import { carving, whole } from './voxels';
 import type { Raw } from './voxels';
