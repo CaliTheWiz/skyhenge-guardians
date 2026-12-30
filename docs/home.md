@@ -37,8 +37,11 @@
   - **There are eleven places.** Six in front, and five on the step behind, seen through the gaps between the ones in front, filled from the middle outward. A new ship takes the next by itself.
     Nothing marks an empty place, or it would say that something is missing. For more than eleven, add to `BERTHS`.
   - **They float low**, 8 m over the ground. High over the stones they read as something else in the sky. Each is drawn as large as its place has room for (`room`), since hulls differ a lot.
-  - The two stone wings, the wall and the ways are there in a run too, without the lights. What a run lacks is only the ships and what they float over.
-  - The wings stand clear of the line from where you come in to Starhenge's portal, which passes close to the right one. Don't make them wider.
+  - **Old stone gates stand at the back** (`GATES` in `src/moorings.ts`), three of them and a single stone at either end, rough and out of true like the ring Skyhenge is named after. The ways out of all
+    the places go through one or between two, so they are flown through and not round. Two great carved wings stood there before. On their posts they had nothing to do with the rest of home, and from where
+    you come in they looked like paddles and hid part of Starhenge's portal. Keep whatever stands there lower than that portal.
+  - The runes on them are added after the island's light is worked out. When theirs fell on the stones, those turned all teal.
+  - The gates, the wall and the ways are there in a run too, without the lights. What a run lacks is only the ships and what they float over.
   - The place you hit is flatter than it is wide. One pass takes one ship (`calm`). The ship you are heading for lights up its seat and its way.
 - **Fly through a ship to take it**, without stopping. A ring under each to fly through was tried and dropped: the ship is the plainer target. They are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.

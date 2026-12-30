@@ -1581,11 +1581,9 @@ export class WorldBuilder {
     this.colliders = [];
     this.trees = [];
     this.terrain(isl);
-    const { wings, light } = buildMoorings(this, isl, this.still),
+    const words = buildMoorings(this, isl, this.still),
       map = this.bakeIsland(isl, FLEET.isle, from);
-    // the wings are too big for the block model that the rest is shaded with, and touch nothing. Nor does their light fall on them: it drowned the stone
-    this.still.ruin.push(isleOf(wings, FLEET.isle));
-    this.still.glyph.push(light);
+    this.still.glyph.push(words); // after the light is worked out, or theirs falls on the stones they stand on and drowns them
     this.fleet = { isl, hits: this.colliders, trees: this.trees };
     [this.rng, this.colliders, this.trees] = own;
     return map;
