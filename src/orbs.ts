@@ -319,6 +319,14 @@ export function world(gl: THREE.WebGLRenderer, o: Look, size: number, time: { va
   g.add(ball, air);
   return {
     root: g,
+    ball,
+    skin: skin.texture,
+    /** Thins its air, from 1 to 0. */
+    thin(k: number) {
+      air.visible = k > 0.01;
+      u.uAir.value.copy(v3(o.air)).multiplyScalar(k);
+      u.uDusk.value.copy(v3(o.dusk)).multiplyScalar(k);
+    },
     /** Lets the ground down, from 0 to 1, as somebody comes in. */
     sink(k: number) {
       u.uSunk.value = k;

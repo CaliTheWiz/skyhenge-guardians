@@ -152,7 +152,7 @@ export class Deep {
     this.stones();
     this.built();
     this.specks();
-    this.feast = new Feast(this.root, this.whale, this.worlds[1].root, CRACKED);
+    this.feast = new Feast(this.root, this.whale, this.worlds[1], V(0.62, 0.55, 1.9), V(0.24, 0.21, 0.62), CRACKED);
     this.root.visible = false;
     this.map.scene.add(this.root);
   }

@@ -6,12 +6,15 @@ import { clamp, damp, lerp, rand, smooth } from './config';
 import { CHIN, S } from './leviathan';
 import { TIME } from './textures';
 import type { Orb } from './orbit';
+import { Sunder } from './sunder';
 import type { Whale } from './whale';
+import type { world as look } from './orbs';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far under a world it is when anybody first sees it, how fast it comes, and where along its body the world is when it begins to shut its mouth, when that takes hold of
     the world, and where that ends up; and how far under its spine that is. */
 const FROM = 4300,
+  TEAR = 1500,
   PACE = 520,
   SHUT = 28 * S,
   GRIP = 19 * S,
@@ -21,13 +24,18 @@ interface Bit {
   readonly im: THREE.InstancedMesh;
   readonly i: number;
   readonly m: THREE.Matrix4;
+  /** The lump it is part of: what stands together goes together, a stone with the letters on it. */
+  readonly lump: Lump;
+}
+interface Lump {
   readonly at: THREE.Vector3;
-  readonly q: THREE.Quaternion;
-  readonly size: THREE.Vector3;
+  readonly to: THREE.Matrix4;
   readonly spin: THREE.Vector3;
   /** Seconds from the first pull to when it lets go, and how long it takes to get there. */
   readonly wait: number;
   readonly takes: number;
+  /** Where it drifts off to, if it isn't swallowed. */
+  readonly off: THREE.Vector3 | null;
 }
 
 export class Feast {
@@ -37,18 +45,24 @@ export class Feast {
   private held = -1;
   private readonly home: THREE.Vector3;
   private readonly bits: Bit[] = [];
+  private readonly lumps: Lump[] = [];
   private readonly touched = new Set<THREE.InstancedMesh>();
   private readonly rise = V();
   private readonly toShip = V();
+  /** The world in pieces. */
+  readonly sunder: Sunder;
   private readonly dust: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** It calls, and it shuts its mouth. */
   onCall: () => void = () => {};
+  onCrack: (at: THREE.Vector3) => void = () => {};
   onBite: (at: THREE.Vector3) => void = () => {};
 
   constructor(
     root: THREE.Object3D,
     private readonly whale: Whale,
-    private readonly world: THREE.Object3D,
+    private readonly world: ReturnType<typeof look>,
+    glow: THREE.Vector3,
+    air: THREE.Vector3,
     private readonly orb: Orb,
   ) {
     this.home = orb.at.clone();
@@ -64,13 +78,19 @@ export class Feast {
         m.decompose(at, q, size);
         const d = at.distanceTo(this.home);
         if (d > orb.R + 520 || size.x < 0.01) continue;
-        this.bits.push({ im, i, m: m.clone(), at, q, size, spin: V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), wait: rand(0, 1.6), takes: rand(1.7, 2.9) });
+        let lump = this.lumps.find(l => l.at.distanceToSquared(at) < 48 * 48);
+        if (!lump)
+          this.lumps.push(
+            (lump = { at, to: new THREE.Matrix4(), spin: V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), wait: rand(0, 1.6), takes: rand(1.7, 2.9), off: this.lumps.length % 5 < 2 ? V().subVectors(at, this.home).setLength(orb.R * rand(1.6, 3.4)).add(V(rand(-90, 90), rand(-160, 160), rand(-90, 90))) : null }),
+          );
+        this.bits.push({ im, i, m: m.clone(), lump });
         this.touched.add(im);
       }
     });
     for (const im of this.touched) im.frustumCulled = false;
     this.dust = this.streaks();
-    root.add(this.dust);
+    this.sunder = new Sunder(this.home, orb.R, world.skin, glow, air);
+    root.add(this.dust, this.sunder.root);
   }
   /** Air and dust, drawn into its mouth from all round. */
   private streaks() {
@@ -109,9 +129,10 @@ export class Feast {
     this.dust.visible = false;
     this.whale.body.meal.y = 0;
     (this.orb.at as THREE.Vector3).copy(this.home);
-    this.world.position.copy(this.home);
-    this.world.scale.setScalar(1);
-    this.world.visible = true;
+    this.torn = -1;
+    this.sunder.root.visible = false;
+    this.world.root.visible = this.world.ball.visible = true;
+    this.world.thin(1);
     for (const b of this.bits) b.im.setMatrixAt(b.i, b.m);
     for (const im of this.touched) im.instanceMatrix.needsUpdate = true;
   }
@@ -147,14 +168,13 @@ export class Feast {
       at = orb.at as THREE.Vector3,
       z = CHIN + _a.subVectors(at, whale.at).dot(whale.way);
     if (this.held < 0) {
-      wants.gape = z > CHIN + 1900 ? 0.05 : z > SHUT ? 1 : 0;
+      wants.gape = z > CHIN + 2300 ? 0.05 : z > SHUT ? 1 : 0;
       whale.jaw = z > SHUT ? 1.5 : 1.9;
       wants.flap = z > CHIN + 900 ? -0.25 : 0.55;
       if (z < SHUT) {
         // its throat gives before its mouth is shut, and what is in it is squeezed
         const k = smooth(0.95, 0.35, body.gape);
         body.meal.set(z, 0.75 * k, 11 * S);
-        world.scale.setScalar(1 - 0.4 * k);
       }
       if (z < GRIP) {
         this.held = 0;
@@ -167,36 +187,50 @@ export class Feast {
       wants.gape = 0.12 * smooth(6, 2, this.held);
       body.meal.set(lerp(GRIP, DOWN, k), lerp(0.75, 0.55, k) * smooth(6, 3, this.held), 11 * S);
       if (!this.eaten) {
-        body.place(lerp(GRIP, DOWN, k), 0, -lerp(LOW, 4 * S, k), _b);
-        at.lerp(_b, clamp(this.held * 1.6, 0, 1));
-        world.position.copy(at);
-        world.scale.setScalar(0.6);
         if (this.held > 1.8) {
           this.eaten = true;
-          world.visible = false;
+          world.root.visible = false;
           at.y -= 1e6; // nothing is there to be pulled by any more
         }
       }
       if (this.held > 1.2) this.turn(dt, ship);
     }
-    // what hung about that world goes in with it
-    whale.body.place(15 * S, 0, -6 * S, _c);
+    // the world comes apart before the mouth is even round it, from below up, and goes down in pieces
+    whale.body.place(13 * S, 0, -5 * S, _c);
+    if (this.torn < 0 && z < CHIN + TEAR) {
+      this.torn = 0;
+      this.big = world.ball.scale.x;
+      this.onCrack(at);
+    }
+    if (this.torn >= 0) {
+      this.torn += dt;
+      world.ball.visible = false;
+      world.thin(smooth(2.5, 0, this.torn));
+      this.sunder.show(this.torn, _c, this.rise, this.big);
+    }
+    // what hung about it goes in as well
     const pull = smooth(CHIN + 1500, CHIN + 100, z) * (this.held < 0 ? 1 : smooth(4.5, 2.5, this.held));
     this.dust.visible = pull > 0.01;
     this.dust.material.uniforms.uK.value = pull;
     this.dust.material.uniforms.uTo.value.copy(_c);
     if (z > CHIN + 1500 && this.held < 0) return;
     this.pulled += dt;
-    if (this.pulled > 6) return;
-    for (const b of this.bits) {
-      const k = clamp((this.pulled - b.wait) / b.takes, 0, 1),
-        e = k * k * (0.35 + 0.65 * k);
-      _b.lerpVectors(b.at, _c, e);
-      _q.setFromAxisAngle(b.spin, 5 * k * k).multiply(b.q);
-      b.im.setMatrixAt(b.i, _m.compose(_b, _q, _d.copy(b.size).multiplyScalar(k < 1 ? 1 - 0.5 * e : 1e-3)));
+    if (this.pulled > 14) return;
+    for (const l of this.lumps) {
+      const k = clamp((this.pulled - l.wait) / l.takes, 0, 1),
+        e = k * k * (0.35 + 0.65 * k),
+        // knocked aside and left to turn there, or gone
+        o = 1 - Math.exp(-Math.max(0, this.pulled - l.wait) * 0.42) * (1 - smooth(10, 14, this.pulled));
+      if (l.off) _b.copy(l.at).lerp(_a.addVectors(this.home, l.off), o);
+      else _b.lerpVectors(l.at, _c, e);
+      _q.setFromAxisAngle(l.spin, l.off ? 1.6 * o : 5 * k * k);
+      l.to.compose(_b, _q, _d.setScalar(l.off ? 1 : k < 1 ? 1 - 0.5 * e : 1e-3)).multiply(_m.makeTranslation(-l.at.x, -l.at.y, -l.at.z));
     }
+    for (const b of this.bits) b.im.setMatrixAt(b.i, _m.multiplyMatrices(b.lump.to, b.m));
     for (const im of this.touched) im.instanceMatrix.needsUpdate = true;
   }
+  private torn = -1;
+  private big = 1;
   private pulled = 0;
   /** Then it comes round for whoever was watching. `near` is how far along it they are by then: under 30 of its measures they are in its mouth. */
   near = 1e9;
