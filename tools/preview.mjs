@@ -1,9 +1,11 @@
 /* Packs the game into one HTML file, for trying out a branch before it is live: node tools/preview.mjs [out.html] [title]
    NEW=1 makes the first save a new game, which opens with the ship being woken, instead of one that has seen the tutorial.
    RUNES=2000 puts that many runes in the first save, for trying upgrades.
-   Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game. */
+   Every ship and world is open, the tutorial has been seen, and a "Go to" list starts straight in each place. What it saves is kept apart from the real game.
+   A speed recorder (tools/recorder.js) notes how smoothly it ran, behind the "Speed report" button under that list. QUIET=1 leaves it out. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { build } from 'vite';
 
 const root = path.resolve(import.meta.dirname, '..'),
@@ -296,8 +298,10 @@ swap('</head>', `<style>${file('.css')}
 .toPlace{font:inherit;font-size:16px;height:44px;min-width:0;max-width:220px;padding:0 10px;border-radius:8px;border:1px solid #ffffff66;background:#1b1230;color:#fff;pointer-events:auto}
 #menu .toPlace{grid-column:1/-1;max-width:none;width:100%}</style></head>`);
 swap('<body>', `<body><script>(${before})(${!!process.env.NEW}, ${+(process.env.RUNES ?? 0)})</script>`);
+const commit = execSync('git rev-parse --short HEAD').toString().trim(),
+  recorder = process.env.QUIET ? '' : `<script>${fs.readFileSync(path.join(root, 'tools/recorder.js'), 'utf8').trimEnd()}('${commit}');</script>`;
 const end = html.lastIndexOf('</body>');
-html = `${html.slice(0, end)}<script>(${after})()</script><script type="module">${file('.js').replaceAll('</script', '<\\/script')}</script>${html.slice(end)}`;
+html = `${html.slice(0, end)}<script>(${after})()</script>${recorder}<script type="module">${file('.js').replaceAll('</script', '<\\/script')}</script>${html.slice(end)}`;
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html);
 console.log(`${out}: ${(html.length / 1e6).toFixed(1)} MB`);
