@@ -2,7 +2,7 @@
    The start menu: tap to start, the main menu, choosing a ship for a new game or a loaded save, what has been won, settings
    and credits. Every page lies over the same scene and leaves an empty box, .view, where the ship is shown. */
 import { BOSS, CHASSIS_CONFIGS, CHASSIS_IDS } from './config';
-import { WorldPages, glyphOf, tally } from './pages';
+import { glyphOf } from './glyphs';
 import { FIRST, aside, beginSave, dropSave, inUse, shipsIn, wonIn, levelOf } from './progress';
 import { SLOTS, canSave, cleanLabel, keepName, keepShip, nameOf, saveCard, saveSlot, savedRun } from './saves';
 import { SkinLocker } from './skins';
@@ -11,7 +11,7 @@ import type { ChassisId, RunSave, SaveSlot, Skin } from './types';
 import type { GameManager } from './main';
 
 export type Page = 'tap' | 'main' | 'hangar' | 'saves' | 'ask' | 'name' | 'style' | 'collection' | 'settings' | 'credits';
-type Tab = 'options' | 'controls' | 'worlds' | 'ships' | 'skins';
+type Tab = 'options' | 'controls' | 'ships' | 'skins';
 type Way = readonly [x: number, y: number];
 
 const el = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -73,8 +73,6 @@ export class Menu {
   /** The button that led to each page, to come back to. */
   private readonly via = new Map<Page, HTMLElement>();
   private readonly root = el('title');
-  /** The pages of the worlds, a glance on the main menu and in full in the collection. */
-  private readonly worlds = [new WorldPages(el('board')), new WorldPages(el('tWorlds'))];
 
   constructor(private readonly game: GameManager) {
     const g = game,
@@ -115,7 +113,7 @@ export class Menu {
     for (const t of all('#title [aria-controls]')) g.listenTo(t, 'click', () => this.turn(t.dataset.k as Tab));
     for (const row of all('.ships')) row.append(...CHASSIS_IDS.map(k => this.shipButton(k)));
     el('skinList').append(...CHASSIS_IDS.map(k => this.skinButton(k)));
-    this.turn('worlds');
+    this.turn('ships');
     this.turn('options');
   }
 
@@ -181,7 +179,6 @@ export class Menu {
     return this.root.querySelector(`#p${this.page[0].toUpperCase()}${this.page.slice(1)} .view`)?.getBoundingClientRect() ?? null;
   }
   private draw() {
-    if (this.page === 'main' || this.page === 'collection') for (const w of this.worlds) w.draw(saveSlot(), CHASSIS_IDS.filter(k => this.game.locker.has(k)));
     if (this.page === 'main') this.drawMain();
     if (this.page === 'saves') this.drawSaves();
     if (this.page === 'name') this.drawName();
@@ -240,7 +237,6 @@ export class Menu {
       make('strong', nameOf(n)),
       make('span', run ? placeOf(run) : wonIn(n).beaten.length ? 'At home in Skyhenge' : 'Ready to start'),
       make('span', `${shipsIn(n).length} of ${known(shipsIn(n)).length} ships`),
-      make('span', tally(n)),
     );
     b.onclick = () => {
       if (!this.replacing) return this.hangar(n);
@@ -263,7 +259,7 @@ export class Menu {
     this.slot = n;
     this.deleting = deleting;
     el('askHead').textContent = name === `Save ${n}` ? `${word} ${name}?` : `${word} the save ${name}?`;
-    el('askSay').textContent = 'Its run, its ships and skins, and everything found in its worlds will be gone for good.';
+    el('askSay').textContent = 'Its run, its ships and skins, and everything won in it will be gone for good.';
     el('askYes').textContent = `${word} it`;
     this.open('ask');
   }

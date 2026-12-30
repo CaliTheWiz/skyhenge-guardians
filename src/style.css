@@ -978,7 +978,7 @@ body.pad :is(.btn, .ship.on):focus::before {
 
 /* the main menu */
 #pMain {
-  grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / auto minmax(0, 1fr) clamp(300px, 28vw, 440px);
+  grid-template: 'mark view' auto 'menu view' minmax(0, 1fr) / auto minmax(0, 1fr);
 }
 #mark {
   grid-area: mark;
@@ -1021,97 +1021,6 @@ body.pad :is(.btn, .ship.on):focus::before {
 }
 .card .btn.main {
   --c: var(--line);
-}
-
-/* the pages of the worlds: a glance on the main menu, in full in the collection */
-#board {
-  grid-area: board;
-  align-self: center;
-  max-height: 100%;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.worlds section + section {
-  margin-top: 16px;
-}
-.worlds h3 {
-  color: rgb(var(--gold));
-}
-.worlds .locked h3 {
-  color: rgb(var(--soft));
-}
-.worlds ul {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 6px;
-  margin: 10px 0 8px;
-  padding: 0;
-  list-style: none;
-}
-.worlds li {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 5px;
-  font-size: 14px;
-  line-height: 1.15;
-  text-align: center;
-}
-.worlds li b {
-  display: block;
-  font-weight: 600;
-}
-.worlds small {
-  font-size: 13px;
-  color: rgb(var(--soft));
-}
-.worlds .glyph,
-.worlds em {
-  width: 41px;
-  height: 34px;
-  flex: none;
-}
-.worlds .glyph {
-  overflow: visible;
-  fill: rgb(var(--gold));
-}
-/* still to be found: the same uncut stone, whatever it is */
-.worlds em {
-  clip-path: polygon(50% 0, 82% 14%, 94% 58%, 72% 100%, 28% 100%, 6% 58%, 18% 14%);
-  background: rgb(var(--ink) / 0.8);
-}
-.worlds i {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  margin-top: 4px;
-}
-.worlds u {
-  width: 6px;
-  height: 8px;
-  border-radius: 3px 1px;
-  background: rgb(var(--line) / 0.25);
-}
-.worlds u.on {
-  background: rgb(var(--gold));
-}
-.worlds p {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13.5px;
-  color: rgb(var(--soft));
-}
-/* the menu's own copy says what a thing is only while it isn't found */
-#board .got small,
-#tWorlds .tabs {
-  display: none;
-}
-@media (min-width: 769px) and (min-height: 521px) {
-  /* room for all of it at once */
-  #board .tabs {
-    display: none;
-  }
 }
 
 /* the line over every other page: the way back, and where you are */
@@ -2677,16 +2586,6 @@ body.ready #fail.on {
   #menu {
     width: 250px;
   }
-  .worlds ul {
-    gap: 7px 4px;
-    margin: 7px 0 6px;
-  }
-  .worlds li {
-    font-size: 13px;
-  }
-  .worlds section + section {
-    margin-top: 10px;
-  }
   .ship {
     height: 66px;
   }
@@ -2716,7 +2615,7 @@ body.ready #fail.on {
 /* a tall narrow window, such as a tablet held upright */
 @media (max-width: 960px) and (min-height: 521px) and (max-aspect-ratio: 5/4) {
   #pMain {
-    grid-template: 'mark mark' auto 'view view' minmax(0, 1fr) 'menu board' auto / auto minmax(0, 1fr);
+    grid-template: 'mark' auto 'view' minmax(0, 1fr) 'menu' auto / minmax(0, 1fr);
   }
   #mark {
     font-size: min(9vw, 11vh);
@@ -2817,55 +2716,6 @@ body.ready #fail.on {
   }
   #goOn small {
     margin-top: 2px;
-    font-size: 12px;
-  }
-  /* one world at a time, each thing beside its name */
-  #board .tabs {
-    margin: -8px -8px 2px;
-    justify-content: space-between;
-  }
-  #board .tabs button {
-    height: 36px;
-    padding: 0 8px;
-    font-size: 14px;
-  }
-  #board .tabs button[aria-selected='true']::after {
-    left: 8px;
-    right: 8px;
-  }
-  #board section {
-    margin: 0;
-  }
-  #board section:not(.on),
-  #board h3 {
-    display: none;
-  }
-  #board ul {
-    grid-template-columns: repeat(3, auto); /* as wide as its longest word needs, so none sticks out */
-    gap: 2px 6px;
-    margin: 0 0 4px;
-  }
-  #board li {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 32px;
-    font-size: 12px;
-    text-align: left;
-  }
-  #board small {
-    font-size: 12px;
-  }
-  #board :is(.glyph, em) {
-    width: 29px;
-    height: 24px;
-  }
-  #board i {
-    justify-content: start;
-    gap: 3px;
-    margin-top: 2px;
-  }
-  .worlds p {
     font-size: 12px;
   }
   .bar-top {
@@ -3112,7 +2962,7 @@ body.ready #fail.on {
     width: 20px;
   }
   #pMain {
-    grid-template: 'mark' auto 'view' minmax(0, 1fr) 'board' auto 'menu' auto / minmax(0, 1fr);
+    grid-template: 'mark' auto 'view' minmax(0, 1fr) 'menu' auto / minmax(0, 1fr);
   }
   #mark {
     justify-self: center;
@@ -3425,8 +3275,7 @@ body.ready #fail.on {
     padding: 8px 24px;
   }
   #pMain {
-    grid-template: 'mark view board' auto 'menu view board' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 0.8fr) minmax(var(--sheet), 1.08fr);
-    --sheet: 264px; /* three of the longest names, side by side */
+    grid-template: 'mark view' auto 'menu view' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 1.88fr);
   }
   #mark {
     font-size: 42px;
@@ -3450,34 +3299,6 @@ body.ready #fail.on {
   }
   #menu #style {
     grid-column: 1 / -1;
-  }
-  #board {
-    align-self: end;
-  }
-  #board {
-    padding-inline: 10px;
-  }
-  #board .tabs {
-    margin-inline: -4px;
-  }
-  #board .tabs button {
-    padding: 0 4px;
-    font-size: clamp(11px, 1.6vw, 13.5px);
-  }
-  #board .tabs button[aria-selected='true']::after {
-    left: 4px;
-    right: 4px;
-  }
-  #board li {
-    gap: 5px;
-    font-size: 11.5px;
-  }
-  #board small {
-    font-size: 11.5px;
-  }
-  #board :is(.glyph, em) {
-    width: 24px;
-    height: 20px;
   }
   #pHangar {
     grid-template: 'head head head' auto 'info view quick' minmax(0, 1fr) 'ships ships go' auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.05fr);
@@ -3755,28 +3576,6 @@ body.ready #fail.on {
   }
 }
 /* and where there is width to pass the end of the hull's bar, it sits a little higher, off the bomb button */
-@media (max-height: 420px) and (max-width: 739px) and (orientation: landscape) {
-  #pMain {
-    --sheet: 230px;
-  }
-  #board {
-    padding-inline: 8px;
-  }
-  #board ul {
-    column-gap: 4px;
-  }
-  #board li {
-    gap: 3px;
-    font-size: 11px;
-  }
-  #board small {
-    font-size: 11px;
-  }
-  #board :is(.glyph, em) {
-    width: 18px;
-    height: 15px;
-  }
-}
 @media (max-height: 420px) and (min-width: 740px) and (orientation: landscape) {
   #toast {
     top: calc(66px + var(--t));
@@ -3808,9 +3607,6 @@ body.ready #fail.on {
   }
   #menu #goOn {
     height: 46px !important;
-  }
-  #board p {
-    display: none; /* the collection has it too */
   }
   #btnBomb {
     --most: 0.12; /* any bigger and it would touch the crosshair */

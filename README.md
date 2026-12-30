@@ -29,10 +29,7 @@ that run. A save from before this keeps every ship and skin.
 
 One ship is not won on the way through the worlds. Something at home knows where it is.
 
-## A page for each world
-
-The main menu and the Collection have a page for each world. It fills in as you play: the boss you freed or beat, the ship and the skin you won, the secrets you found. What you haven't
-found is a dark shape. Nothing is timed but the desert race, which keeps your best time.
+Nothing is timed but the desert race, which keeps your best time.
 
 ## Runes and upgrades
 
@@ -136,7 +133,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/main.ts`, `src/dom.ts` | The game loop and HUD, and finding things on the page |
 | `src/state.ts`, `src/types.ts` | What the game is doing, and the shapes modules share |
 | `src/menu.ts` | The start menu: every page of it |
-| `src/pages.ts` | The page each world has, and what there is to find on it |
+| `src/glyphs.ts` | The small drawings of ships and skins |
 | `src/style.css` | How everything in front of the picture looks: menus, gauges, buttons |
 | `src/lettering.css` | The game's own two typefaces, written by `tools/lettering.py` |
 | `src/touch.ts` | Thumb controls for phones |

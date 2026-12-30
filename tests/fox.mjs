@@ -107,7 +107,7 @@ const whole = async (browser, url) => {
     for (let i = 0; i < 14; i++) (m.beside(1), game.ship === 'shard' && seen.push('beside'));
     m.key(new KeyboardEvent('keydown', { code: 'Digit7' }));
     if (game.ship === 'shard') seen.push('7');
-    for (const [p, tabs] of Object.entries({ main: [], saves: [], collection: ['skins', 'ships', 'worlds'], settings: ['controls', 'options'], credits: [] })) {
+    for (const [p, tabs] of Object.entries({ main: [], saves: [], collection: ['skins', 'ships'], settings: ['controls', 'options'], credits: [] })) {
       m.open(p);
       say(p);
       for (const t of tabs) (m.turn(t), say(p + ' ' + t));

@@ -85,7 +85,7 @@ export default async ({ browser, url }) => {
       }
       await tap(B);
     };
-    await tabs('collection', ['worlds', 'ships', 'skins']);
+    await tabs('collection', ['ships', 'skins']);
     await tabs('settings', ['options', 'controls'], async tab => {
       if (tab === 'controls') {
         await shot(page, `pad-${name}-controls`);

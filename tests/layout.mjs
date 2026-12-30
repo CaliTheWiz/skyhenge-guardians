@@ -22,7 +22,7 @@ const PHONES = [
 /* Blocks that must never cover each other. Add yours here when you put something new on screen. */
 const BLOCKS = [
     // title
-    ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '#board', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
+    ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
     ['#clock', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#won', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
   ],
@@ -172,20 +172,6 @@ const tour = async (browser, url, sizes) => {
     await turn(() => document.getElementById('loadGame').click(), 'saves-named');
     await turn(() => game.menu.hangar(1), 'hangar-named');
     await turn(() => game.menu.open('name'), 'name');
-    // every page of the worlds filled in, the one that is a secret too
-    await turn(() => {
-      window.had = game.progress.won;
-      localStorage.setItem('skyhenge-levels', JSON.stringify({ all: true, first: 'interceptor', beaten: ['skyhenge', 'sandhenge', 'foxwood'], found: ['dragon', 'crater', 'climb', 'sleeper', 'racer'], wells: [0, 1, 2, 3], race: 188.8 }));
-      game.menu.open('main');
-    }, 'main-worlds', 0.2);
-    for (const k of ['skyhenge', 'foxwood']) {
-      await page.evaluate(k => document.querySelector(`#board .tabs [data-k="${k}"]`).click(), k);
-      await look('main-' + k, 0.2);
-    }
-    await turn(() => (game.menu.open('collection'), game.menu.turn('worlds')), 'worlds', 0.2);
-    await page.evaluate(() => (document.getElementById('shelf').querySelector('[role="tabpanel"]').scrollTop = 1e4));
-    await look('worlds-end');
-    await page.evaluate(() => (localStorage.setItem('skyhenge-levels', JSON.stringify(had)), game.menu.back()));
     await page.evaluate(() => (localStorage.removeItem('skyhenge-run'), localStorage.removeItem('skyhenge-name')));
     // and one that has a home
     await page.evaluate(() => {

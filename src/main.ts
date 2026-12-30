@@ -47,8 +47,8 @@ import { PropBatch, disposeObject, Hazards, VFXPool, WorldBuilder, _v1, _v2, _v3
 import { CrystalField, EnergyShield, PlayerSkiff, SentinelSquad } from './entities';
 import { ForgeScreen } from './forge';
 import { Home } from './home';
-import { glyphOf } from './pages';
-import type { Win } from './pages';
+import { glyphOf } from './glyphs';
+import type { Win } from './glyphs';
 import { AGAIN, BERTH, CANYON, CRYSTALS, DRAFT, LAPS, MOUTH, PORCH, POSTS, REVEAL, START_Z, riverA } from './layout';
 import { SkyDragon } from './keeper';
 import { Menu, placeOf } from './menu';
@@ -2865,11 +2865,11 @@ export class GameManager {
     this.hud.won({ score: this.score, gains });
     this.won = null;
   }
-  /** Something hidden, or somebody freed, goes on the page of its world. Secrets pay once, wherever they are; nothing is said of it. */
-  find(id: FindId, runes: number = PAY.secret) {
-    if (this.drill || !this.progress.find(id) || !runes) return;
-    this.shop.gain(runes);
-    this.runes.spawn(this.skiff.pos, runes);
+  /** Something hidden has been found. It pays once in a save, and that is all: nothing is said of it, and nothing on any screen tells that there is something to find. */
+  find(id: FindId) {
+    if (this.drill || !this.progress.find(id)) return;
+    this.shop.gain(PAY.secret);
+    this.runes.spawn(this.skiff.pos, PAY.secret);
   }
   /** What was beaten last, which the picture turns to. */
   get fallen() {
@@ -2906,7 +2906,6 @@ export class GameManager {
     const h = this.keeper.pos,
       s = this.skiff;
     this.stage = 'islands';
-    this.find('dragon', 0); // the Dragon has paid already
     s.hull = Math.min(s.st.hull, s.hull + s.st.hull * 0.6);
     s.boost = s.st.cell;
     this.world.seal(false);

@@ -9,7 +9,7 @@ export default async ({ browser, url }) => {
   await shot(page, 'desktop-title');
   check((await state()) === 'TITLE' && (await page.isVisible('#tap')) && !(await page.isVisible('#menu')), 'opens on a screen that only asks to start');
   await page.mouse.click(300, 300);
-  check((await page.isVisible('#menu')) && (await page.isVisible('#board')), 'a click anywhere opens the main menu');
+  check(await page.isVisible('#menu'), 'a click anywhere opens the main menu');
   await run(page, 30);
   await shot(page, 'desktop-menu');
   await hangar(page);

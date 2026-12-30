@@ -661,7 +661,7 @@ export default async ({ browser, url }) => {
       check(hid.glints[0] >= 2 && hid.glints[0] <= 4 && !hid.glints[1], `the old ship's mirror flashes now and then as you fly toward it, and never as you leave (${hid.glints})`);
       check(hid.heard, 'a shot with no bolt near the camp wakes him as well');
       check(hid.gilt, 'flying through the old hull turns the trail to gold');
-      check(/sleeper/.test(hid.found) && /racer/.test(hid.found), 'both go on the page of the desert ' + hid.found);
+      check(/sleeper/.test(hid.found) && /racer/.test(hid.found), 'both count as found ' + hid.found);
       check(!hid.said.length, 'neither brings up a message ' + JSON.stringify(hid.said));
       check(hid.kept && / of 5$/.test(hid.sign), `both last from race to race ${hid.sign}`);
       check(hid.after[0] === 3 && !hid.after[1] && !hid.after[2], 'and are to be found again by whoever comes in anew');

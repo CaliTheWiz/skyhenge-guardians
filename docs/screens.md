@@ -55,8 +55,11 @@
   is one press away.
 - **New game takes the first empty save**, so nobody has to think about saves before their first run. The ship and the controls are on
   the same page: that is the last quiet moment before they are needed. There is no ship to choose there, since every new game starts in the Arrow.
-- **The page of each world is always up on the main menu** (see [below](#the-pages-of-the-worlds)). It is what there is to play for.
-- **The collection shows what the save in use has won**, counts it, and says how to win the rest without showing what it is. It has the pages of the worlds in full. Looking at another ship there changes nothing.
+- **The main menu has nothing beside its buttons.** A leaderboard stood there, and then a page for each world that filled in. The first asked for hurry, and the second told that there was something to find.
+  The room is the scene's.
+- **No screen says that there are secrets, how many, or which have been found** (`finds` checks every page). They are for whoever comes upon them. One pays runes, once in a save (`find` in `src/main.ts`),
+  and those fly in as they always do. A new one needs a name in `FindId`.
+- **The collection shows what the save in use has won**, counts it, and says how to win the rest without showing what it is. Looking at another ship there changes nothing.
 - **The settings hold the switches**, and the controls to read.
 - **Back is always one step**, by the button, Escape or B, and comes back to the button that led there.
 - **Music and effects have a volume each** (`setVolume` in `src/audio.ts`), in the settings and on the pause screen. The pause screen is
@@ -87,18 +90,3 @@
 - **What a won run comes to stands in `#won`**, where messages go, and never with one: whichever comes last takes the place. See [From the run to home](home.md#from-the-run-to-home).
 - The pause and end screens both have a Main menu button. It ends the run without asking.
 - The mouse cursor never shows as a "+" in flight. If the browser won't lock the mouse, holding it near an edge keeps turning.
-
-## The pages of the worlds
-
-`src/pages.ts`: one page for each world that can be played, on the main menu and in the collection. They took the place of a leaderboard, so that the way to do well is to find and free things, not to
-be quick.
-
-- **It fills in as the world is played**: its bosses, its ship, that ship's skin, and secrets. The save keeps only what isn't kept already (`found` in `src/progress.ts`).
-- **What isn't found is a dark shape, the same one for everything**, with only the word for what kind of thing it is. An outline of the thing itself would give it away.
-- **A world that isn't open yet has no name**, and one off the way (`aside`) has no page at all until it is won. Nothing counts it or hints at it.
-- **Nothing is said when something goes on a page.** A secret pays runes, once, and those fly in as they always do (`find` in `src/main.ts`).
-- **A secret is something you do, not a place on a list**: the dive through the crater, every ring of the climb in one go, the camp and the old ship behind the start, the wells. Something with parts, like the
-  wells, is lit from the first on and shows how many.
-- The desert's page has the best race, because a race is the one thing that is about time.
-- A save's card says how much of its pages is filled.
-- To add something, give it a line in `SHEETS` and, if it is a secret, a name in `FindId`.

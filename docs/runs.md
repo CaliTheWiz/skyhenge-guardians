@@ -11,7 +11,7 @@
 - **The clouds stay sealed** and the ways up stay shut until the Sky Dragon goes free (see [The volcano](skyhenge.md#the-volcano)).
 - **Nothing counts down, and nothing is timed.** There used to be a clock to beat, medals for a quick run and a leaderboard. All of it asked players to hurry through places that are there to be looked
   at. What makes a moment urgent has to be in the world and in sight: something that throws, falls, blows up behind you or races you. Only a race has a clock (`Land.clock`), and only the desert's
-  keeps a best time. What there is to go back for is on [the page of each world](screens.md#the-pages-of-the-worlds).
+  keeps a best time. What else there is to find, no screen tells.
 - **Few flying enemies.** The first ones were too many, too fast and impossible to aim at. At most two are out at once, they
   stop before they shoot, and shots lead their targets.
 - **Rock and cloud are cover** (`spots` in `src/world.ts`). Nothing takes aim at a ship it can't see. An attack through the island

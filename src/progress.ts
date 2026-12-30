@@ -44,8 +44,8 @@ const STORY = 'skyhenge-story',
     seen the intro, which is all that a player who never changed ship or broke a crystal leaves behind. */
 export const inUse = (n: SaveSlot) => savedShip(n) !== null || savedRun(n) !== null || oldClear(n) || earned(n).length > 0 || (n === 1 && has(STORY));
 
-/** The finds that are not a boss, a ship or a skin. What each is called and where it is shown is in pages.ts. */
-const FINDS: readonly FindId[] = ['dragon', 'crater', 'climb', 'sleeper', 'racer'];
+/** The secrets of the worlds. A save keeps which it has found, so that each pays once, and no screen shows it. */
+const FINDS: readonly FindId[] = ['crater', 'climb', 'sleeper', 'racer'];
 /** What is kept under `levels`. */
 export interface Won {
   /** Every ship on the way and every skin is open, as they were when this save was begun. */

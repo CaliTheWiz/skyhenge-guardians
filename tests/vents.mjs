@@ -218,7 +218,7 @@ const dives = async (page, how, go, crafts) => {
   check(down.every(t => t < 12), `${how}: at home a dive into the crater comes out by the lava, in ${say(down)}`);
   check(up.every(t => t < 12), `${how}: and the vent carries every ship back up, in ${say(up)}`);
   check(hurt <= 0, `${how}: and costs no hull`);
-  check(await page.evaluate(() => game.progress.won.found.includes('crater')), `${how}: and the dive goes on the world's page`);
+  check(await page.evaluate(() => game.progress.won.found.includes('crater')), `${how}: and the dive counts as found`);
 };
 
 export default async ({ browser, url }) => {

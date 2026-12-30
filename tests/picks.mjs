@@ -8,8 +8,8 @@
     `parts`: how many machines it can be dealt out over. */
 export const TESTS = {
   smoke: { s: 140, sharp: true, of: 'dom menu state score audio' },
-  saves: { s: 280, of: 'saves progress skins pages menu carry runes upgrades score' },
-  pages: { s: 40, of: 'pages progress volcano secrets' },
+  saves: { s: 280, of: 'saves progress skins glyphs menu carry runes upgrades score' },
+  finds: { s: 40, of: 'progress menu volcano secrets' },
   home: { s: 320, parts: 3, of: 'home moorings obelisk portals vistas seals seep overgrowth tokens primer dragonday uprush progress skins crags course dragon rift ripple crack encore' },
   fox: { s: 260, sharp: true, of: 'fox rift ripple stray crack wood ninetail foxwood foxfire shard cuts lands' },
   forge: { s: 125, of: 'forge obelisk upgrades runes progress' },
@@ -39,7 +39,7 @@ export const TESTS = {
   freed: { s: 45, of: 'keeper uprush dragon dragonfire surge shackles crags course dragonskin' },
   placing: { s: 10, of: 'layout moorings pickups springs seep stones leaves peak volcano wood edges' },
   bombs: { s: 30, of: 'ordnance pickups salvo cuts' },
-  layout: { s: 880, parts: 3, of: 'menu forge touch dom pages' },
+  layout: { s: 880, parts: 3, of: 'menu forge touch dom glyphs' },
   offline: { s: 70, sharp: true, of: '' },
   graphics: { s: 115, sharp: true, of: 'sight post bake seep patina grain textures edges leaves flora' },
   edges: { s: 30, sharp: true, of: 'edges mist' },
