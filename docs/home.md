@@ -182,7 +182,7 @@
 
 `src/upgrades.ts` has the upgrades, their prices and what beating things pays; `src/ways.ts` what the Arrow's choices and the powers do in flight; `src/fittings.ts` how those
 show on the hull. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
-is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
+is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
 - **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
   runes only make the ones you have better.
@@ -204,8 +204,14 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   finished ship, and 70 to 130 in a plain one.
   The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
 - One clear pays about 200 runes and a ship takes about 600, so the first step is one or two runs away and a finished ship is a few clears.
-- The forge opens by flying into it, and has to be left before it will open again, or it would trap you. It hangs under the way out so
-  that nobody flies into it by accident. Its three tablets light for the ship you are in.
+- The forge opens by flying into it, and has to be left before it will open again, or it would trap you.
+- **It is an obelisk split down the middle, 47 meters tall, that you fly in through.** It has to be the biggest thing on its island and read as an
+  obelisk from where you come in, beside portals and a volcano; a low hearth between two horns did not. The split is wide enough for every ship from the front and from
+  behind, which the `forge` test flies.
+- **It shows how far your ship is without knowing what the upgrades are.** `carve` gets a number from 0 to 3 for each. A tablet circles it for each,
+  up to four, and the runes on its faces burn from the foot up with all of them together, in the ship's own color. So upgrades can change without touching it.
+  The tablets go round it, not in the split: three in there would be too small to read, and in the way.
+- Its fire lights only what faces it (`fireside`), worked out once. A model can bring such light of its own in `userData.glow`, see `carveGeometry`.
 - The ship page and the end screen each have a button to it. Any menu can open it with `openForge(ship)`, over the screen that is up;
   `closeForge` goes back there. A new game's ship page has no button, as nothing has been earned yet. It is made of real buttons, so
   a controller works it with nothing added to `src/pad.ts` but B to leave.

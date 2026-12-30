@@ -1997,7 +1997,7 @@ export class WorldBuilder {
       isl = this.islands[i];
     if (i === FLEET.isle) return len(x - isl.x, z - isl.z) < FLEET.r + 6 + r;
     if (i === CRACK.isle) return len(x - CRACK.x, z - CRACK.z) < CRACK.clear + r;
-    if (i === PRIMER.isle || i === FORGE.isle) return len(x - isl.x, z - isl.z) < 17 + r;
+    if (i === PRIMER.isle || i === FORGE.isle) return len(x - isl.x, z - isl.z) < (i === FORGE.isle ? FORGE.clear : 17) + r;
     if (!p) return false;
     const a = i ? Math.atan2(PORCH.x - isl.x, PORCH.z - isl.z) : 0,
       dx = x - isl.x,
