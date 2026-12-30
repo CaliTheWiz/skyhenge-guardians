@@ -1,0 +1,153 @@
+/* The Void Whale: that its last crystal has it eat a world and then the ship, that a save comes back inside it, that the way out leads to the free world, and
+   that there the world it ate is gone for good, with islands in its place and a piece of the mirror under one of them. */
+import { check, openGame, reopen, run, shot } from './lib.mjs';
+
+const SAVE = JSON.stringify({ all: false, first: 'interceptor', had: ['interceptor', 'vanguard', 'phantom'], beaten: ['skyhenge', 'sandhenge'] });
+
+export default async ({ browser, url }) => {
+  const { page, errors } = await openGame(browser, url, { w: 640, h: 360, seed: 7, before: `localStorage.getItem('skyhenge-levels') ?? localStorage.setItem('skyhenge-levels', '${SAVE}')` });
+  const tools = async () => {
+      await page.evaluate(() => game.fetch('starhenge'));
+      await page.evaluate(() => {
+        window.land = () => game.lands.starhenge;
+        window.pass = (secs, until) => {
+          for (let i = 0; i < secs * 60; i++) {
+            if (until?.()) return i / 60;
+            game.tick(1 / 60);
+          }
+          return until ? -1 : secs;
+        };
+        /** Looks at a spot, no faster than a thumb turns the view, and flies there. */
+        window.toward = to => {
+          const { rig } = game,
+            a = rig.angles(to.clone()),
+            cap = x => Math.max(-0.04, Math.min(0.04, x));
+          rig.yaw += cap(Math.atan2(Math.sin(a.yaw - rig.yaw), Math.cos(a.yaw - rig.yaw)));
+          rig.pitch += cap(a.pitch - rig.pitch);
+          game.keys.add('KeyW');
+        };
+        window.now = () => {
+          const L = land(),
+            { feast, wreck, worlds } = L.deep;
+          return { stage: L.stage, world: worlds[1].root.visible, gone: feast.gone, isles: wreck.root.visible, piece: L.piece.there, stuck: game.skiff.dead, place: JSON.parse(localStorage.getItem('skyhenge-place') ?? 'null'), beaten: game.progress.done('starhenge') };
+        };
+        game.skiff.damage = () => false;
+      });
+    },
+    say = o => JSON.stringify(o);
+  await tools();
+
+  let r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(2);
+    const L = land();
+    L.hunt.begun = true;
+    pass(0.2);
+    const start = now(),
+      some = L.reached();
+    for (const m of L.hunt.marks) {
+      m.alive = true;
+      L.struck(m, 999, 'shot');
+    }
+    const secs = pass(80, () => L.stage === 'belly');
+    return { start, some, secs, end: now(), kept: L.reached() };
+  });
+  check(r.start.stage === 'hunt' && r.start.world && !r.start.isles && !r.start.piece && !r.some, 'the hunt has both worlds, no islands and no piece of the mirror, and keeps no place ' + say(r.start));
+  check(r.secs > 10 && r.end.stage === 'belly', `when the last crystal has gone it eats a world and comes for the ship, in ${r.secs.toFixed(0)} s`);
+  check(r.kept?.at === 'belly', 'whoever has been swallowed has a place kept');
+  await run(page, 20);
+  await shot(page, 'whale-inside');
+
+  await reopen(page);
+  await run(page, 2);
+  await page.click('#tap');
+  const says = await page.evaluate(() => document.getElementById('goOnSay').textContent);
+  await page.click('#goOn');
+  r = await page.evaluate(async () => {
+    let been = false,
+      worst = 0;
+    for (let i = 0; i < 3000 && !(been && !game.passage.on); i++) {
+      const t = performance.now();
+      game.tick(1 / 60);
+      worst = Math.max(worst, performance.now() - t);
+      been ||= game.passage.on;
+      if (i % 10 === 9) await new Promise(r => setTimeout(r)); // the world's file has to come in
+    }
+    return { been, worst: Math.round(worst), stage: game.lands.starhenge?.stage, at: game.stage, beaten: game.progress.done('starhenge') };
+  });
+  r.says = says;
+  await tools();
+  check(r.been && r.stage === 'belly' && !r.beaten, 'a save goes on inside the whale, through its portal at home ' + say(r));
+
+  r = await page.evaluate(() => {
+    const L = land();
+    L.out();
+    pass(4);
+    const race = now(),
+      back = L.reached()?.at;
+    L.home();
+    L.hole.end();
+    pass(3);
+    const born = now();
+    pass(16);
+    return { race, back, born, end: now(), state: game.state, left: L.reached() };
+  });
+  check(r.race.stage === 'race' && r.back === 'belly' && !r.race.world, 'out of the top of its head, and the world it ate is gone ' + say(r.race));
+  check(r.end.stage === 'free' && r.end.beaten && !r.left && !r.end.world && r.end.isles && r.end.piece && r.state === 'PLAYING', 'then the world is free, with islands where the other one stood, and flying goes on ' + say(r.end));
+
+  // up into the hollow island from below, from all round
+  r = await page.evaluate(() => {
+    const L = land(),
+      { wreck } = L.deep,
+      s = game.skiff,
+      V = s.pos.constructor,
+      took = L.piece.onTake,
+      out = [];
+    L.piece.onTake = () => {};
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8) * Math.PI * 2,
+        way = i === 8 ? new V(0.02, 1, 0) : new V(0.45 * Math.cos(a), 0.9, 0.45 * Math.sin(a)).normalize(),
+        from = wreck.room.clone().addScaledVector(way, -170);
+      L.hang(true);
+      L.place(from, way, 1, from.clone().sub(new V(0, 0, 1).cross(way)));
+      let bump = 0,
+        least = 999;
+      const t = pass(7, () => (toward(wreck.room), (bump += +!!wreck.solid(s.pos)), (least = Math.min(least, s.pos.distanceTo(wreck.room))), L.piece.t >= 0));
+      out.push(t < 0 ? 'missed by ' + Math.round(least) : bump ? 'bumped' : 'in');
+    }
+    // and out again
+    L.piece.onTake = took;
+    L.hang(true);
+    const under = wreck.room.clone().addScaledVector(new V(0, 1, 0), -120);
+    L.place(under, new V(0.02, 1, 0), 1, under.clone().sub(new V(1, 0, 0)));
+    pass(7, () => (toward(wreck.room), L.piece.t >= 0));
+    const pieces = [...game.progress.pieces];
+    game.keys.delete('KeyW');
+    pass(6);
+    return { out, pieces, dead: s.dead, lit: L.piece.group.visible };
+  });
+  check(r.out.filter(o => o === 'in').length >= 6 && r.out[8] === 'in', 'the piece is reached from below, and from most sides of that ' + r.out.join());
+  check(r.pieces.join() === 'starhenge' && !r.dead && !r.lit, 'it is taken once and kept ' + say(r));
+
+  await reopen(page);
+  await tools();
+  r = await page.evaluate(() => {
+    game.go('starhenge');
+    pass(2);
+    const back = now(),
+      L = land(),
+      { wreck, feast } = L.deep;
+    const solid = !!wreck.solid(wreck.isles[1].group.position.clone());
+    // in through its mouth, and it is all there to do again
+    const { throat } = L.deep.whale;
+    L.cover(0, 0, 0, 0.1, () => {});
+    pass(1);
+    L.deep.feast.clear();
+    game.goHome();
+    pass(1);
+    return { back, solid, home: game.stage, gone: feast.gone, throat: !!throat };
+  });
+  check(r.back.stage === 'free' && !r.back.world && r.back.isles && !r.back.piece && r.back.beaten, 'whoever comes back finds it free, the world still gone, and no second piece ' + say(r.back));
+  check(r.home === 'home', 'and home is there to go back to');
+  check(!errors.length, 'no errors ' + errors.slice(0, 3).join(' | '));
+};

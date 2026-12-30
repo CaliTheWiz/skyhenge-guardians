@@ -11,6 +11,7 @@ import { Joining } from './joining';
 import { BLOWHOLE, CHIN, S as MOUTH } from './leviathan';
 import { turnBy } from './loop';
 import { ORBIT } from './orbit';
+import { Fragment } from './mirror';
 import { Pikes } from './pikes';
 import { Spout } from './spout';
 import { savedPlace } from './saves';
@@ -38,18 +39,18 @@ export class Starhenge implements Land {
   readonly id = 'starhenge';
   readonly timed = false;
   readonly far = true;
-  readonly deep: Deep;
-  readonly pikes: Pikes;
-  readonly hunt: Hunt;
+  deep!: Deep;
+  pikes!: Pikes;
+  hunt!: Hunt;
   /** Its inside, and what becomes of the void that came off it. */
-  readonly belly: Belly;
-  readonly hole: Collapse;
+  belly!: Belly;
+  hole!: Collapse;
   /** How far the fight with the whale has come: the hunt, its open mouth, the inside of it, the way out, and after that. */
   stage: 'hunt' | 'gulp' | 'belly' | 'race' | 'free' = 'hunt';
   /** Seconds in that. */
   private at = 0;
   /** What is over the picture for a moment: how much of it, which way that goes, how fast, and what happens when it is shut. */
-  private readonly veil: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private veil!: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private veilTo = 0;
   private veilRate = 1;
   private then: (() => void) | null = null;
@@ -65,14 +66,25 @@ export class Starhenge implements Land {
   /** Seconds to the next knock of ice, and to the next breath of the sun. */
   private iceT = 0;
   private songT = 0;
-  readonly marks: readonly Target[];
+  marks: readonly Target[] = [];
 
-  constructor(private readonly game: GameManager) {
-    const { world, scene, renderer } = game;
+  constructor(private readonly game: GameManager) {}
+  /** Builds the whole of it, which takes a second or more, with places to stop on the way. */
+  static *make(game: GameManager): Making<Starhenge> {
+    const land = new Starhenge(game);
+    yield* land.raise();
+    return land;
+  }
+  private *raise(): Making<void> {
+    const { game } = this,
+      { world, scene, renderer } = game;
     this.deep = world.deep = new Deep(world, renderer, game.fx, () => game.skiff.twin(WINS), new Joining(game));
+    yield* this.deep.raise();
     this.pikes = new Pikes(this.deep.root, this.deep.way(), this.deep.orbit);
     game.ahead(scene);
     const { orbit } = this.deep;
+    this.piece = new Fragment(this.id, game);
+    this.piece.onTake = () => game.progress.takePiece(this.id);
     orbit.onFling = k => this.thrown(k);
     orbit.onTouch = (n, hard) => {
       if (hard < 6) return;
@@ -87,10 +99,12 @@ export class Starhenge implements Land {
       { sun, airs, whale, feast } = this.deep,
       hunt = (this.hunt = new Hunt(whale, belt.way, belt.inward, this.deep.lairs(), game.audio));
     this.deep.root.add(hunt.root);
+    yield;
     const belly = (this.belly = new Belly(game.audio)),
       hole = (this.hole = new Collapse(feast.home.clone()));
     this.deep.root.add(hole.root, this.spout.mesh);
     scene.add(belly.root);
+    yield;
     this.veil = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Vector4() } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform vec4 uC; void main(){ gl_FragColor = uC; }' }),
@@ -179,10 +193,6 @@ export class Starhenge implements Land {
       game.locker.earn(WINS);
     };
   }
-  // In one piece so far: while there is no way in from home, nobody sees it wait
-  static *make(game: GameManager): Making<Starhenge> {
-    return new Starhenge(game);
-  }
   readonly clock = null; // not a race
   get fallen() {
     return GIANT.at;
@@ -212,6 +222,7 @@ export class Starhenge implements Land {
     this.hole.end();
     this.hunt.begin();
     this.freed = game.progress.done('starhenge');
+    this.hang(false);
     if (this.freed) this.release();
     this.go(this.freed ? 'free' : 'hunt');
     this.outT = -1;
@@ -242,6 +253,7 @@ export class Starhenge implements Land {
     mist.tint.setRGB(1, 1, 1);
     this.belly.leave();
     this.hole.end();
+    this.hang(false);
     this.veil.visible = false;
     this.deep.end();
     this.game.boss(null);
@@ -329,6 +341,7 @@ export class Starhenge implements Land {
     belly.root.visible && belly.update(dt, s, playing);
     hole.update(dt, s, playing);
     this.spout.update();
+    this.piece.update(dt, playing);
     if (!playing) return;
     this.at += dt;
     if (this.stage === 'gulp') this.swallowed(dt);
@@ -362,6 +375,10 @@ export class Starhenge implements Land {
       if (Math.abs(ahead) < 200 && side < 120 && whale.body.gape > 0.35) {
         this.cover(0, 0, 0, 0.32, () => {
           this.go('hunt');
+          // while it lasts there is a world again for it to eat
+          deep.feast.clear();
+          deep.wreck.clear();
+          this.hang(false);
           hunt.begin(0.2);
           const b = deep.beads[2].at;
           this.place(_b.copy(b).addScaledVector(_a.subVectors(b, GIANT.at).normalize(), 30), _c.subVectors(deep.beads[3].at, b), 1.6, GIANT.at);
@@ -525,6 +542,8 @@ export class Starhenge implements Land {
     const { deep } = this;
     this.go('free');
     deep.orbit.shut = null;
+    deep.wreck.begin();
+    this.hang(true);
     if (this.freed) return;
     this.freed = true;
     this.game.cleared(this.id);
@@ -536,6 +555,7 @@ export class Starhenge implements Land {
     return [d, clamp(_h.subVectors(p, camera.position).applyQuaternion(_p.copy(camera.quaternion).invert()).x / d, -0.8, 0.8)] as const;
   }
   private readonly spout = new Spout();
+  private piece!: Fragment;
   private breathed = 0;
   /** It swims along with the ship. */
   private along = false;
@@ -561,6 +581,13 @@ export class Starhenge implements Land {
     this.deep.feast.clear(true);
     this.hunt.float(0.2);
     this.breathed = 12;
+    this.deep.wreck.begin(true);
+    this.hang(true);
+  }
+  /** The piece of the broken mirror, under the hollow island, or nothing there. */
+  private hang(on: boolean) {
+    const { room, out } = this.deep.wreck;
+    this.piece.set(on && !this.game.progress.pieces.includes(this.id), room.x, room.y, room.z, out);
   }
   /** The hull is gone: dark for a moment, and then on from the same part of it. What was broken stays broken. */
   down() {

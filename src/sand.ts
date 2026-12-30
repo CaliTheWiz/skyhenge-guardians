@@ -29,6 +29,8 @@ import { GUST } from './textures';
 import { PAY } from './upgrades';
 import { WHIRL, Wastes } from './wastes';
 import { WayOut } from './wayout';
+import { Fragment } from './mirror';
+import { caustics } from './robbed';
 import { Wells } from './wells';
 import type { AudioEngine } from './audio';
 import type { Account, Blow, Entry, Land } from './lands';
@@ -88,6 +90,9 @@ export class Sandhenge implements Land {
   oasis!: Oasis;
   wells!: Wells;
   captive!: Captive;
+  /** What is hidden there of the broken mirror, and its light on the walls round it. */
+  piece!: Fragment;
+  private shine: THREE.Mesh | null = null;
   /** Out of the den, once there is nothing left to fight in it. */
   way!: WayOut;
   readonly furrows = new Furrows();
@@ -218,6 +223,9 @@ export class Sandhenge implements Land {
     this.captive.onTake = () => void this.game.locker.earn(HELD, 'found'); // at once, whatever becomes of the ship while it comes
     yield;
     if (!this.game.locker.won(HELD)) this.captive.ready();
+    this.piece = new Fragment('sandhenge', this.game);
+    this.piece.onTake = () => this.game.progress.takePiece('sandhenge');
+    if (g.robbed) g.root.add((this.shine = caustics(g.robbed.o, this.piece.uGlow)));
     yield;
     this.stones = this.strata.gems.map(q => ({ kind: 'sand', role: 'tooth', pos: new THREE.Vector3(), vel: new THREE.Vector3(), r2: 30, alive: false, sh: 0, hp: 1, hit: 0 }));
     yield;
@@ -412,6 +420,7 @@ export class Sandhenge implements Land {
     this.oasis.set(free);
     this.wells.set(free, this.game.progress.springs);
     this.captive.set(free, this.game.progress.springs, this.game.locker.won(HELD));
+    this.hang(free && !this.game.progress.pieces.includes('sandhenge'));
     this.furrows.clear();
     this.gale.reset(free);
     this.squall.reset();
@@ -552,11 +561,17 @@ export class Sandhenge implements Land {
     this.audio.whoosh(1);
     this.audio.surge(6);
   }
+  /** The piece of the mirror, in the hollow pyramid, or not there. */
+  private hang(on: boolean) {
+    const at = this.gorge.robbed?.heart;
+    if (at) this.piece.set(on, at.x, at.y, at.z, this.gorge.robbed!.o.turn + Math.PI);
+  }
   end() {
     if (!this.on) return;
     this.oasis.set(false);
     this.wells.set(false, []);
     this.captive.set(false, [], true);
+    this.hang(false);
     this.furrows.clear();
     this.boss.reset();
     this.on = this.gorge.root.visible = false;
@@ -687,6 +702,8 @@ export class Sandhenge implements Land {
     this.oasis.update(dt, s, this.fx.eye, this.furrows, this.audio);
     this.wells.update(dt, game, this.fx.eye);
     if (free) this.captive.update(dt, game.phase === STATE.PLAYING && !s.dead, g.inside);
+    if (free) this.piece.update(dt, game.phase === STATE.PLAYING);
+    if (this.shine) this.shine.visible = !this.piece.taken && this.piece.at.distanceToSquared(this.fx.eye) < 260 * 260;
     this.see();
     this.hold.update(dt, game, this.over && this.rest < 0);
     this.hunt(dt, game);

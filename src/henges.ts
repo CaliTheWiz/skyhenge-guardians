@@ -4,7 +4,7 @@
    world. Without it this could be anybody's sky. */
 import * as THREE from 'three';
 import { carveGeometry } from './bake';
-import { TAU, seeded } from './config';
+import { TAU, fbm, seeded, smooth } from './config';
 import { AIR, GL_AIR } from './air';
 import { STARS } from './carvings';
 import { CARVED, patinaMaterial } from './patina';
@@ -215,6 +215,69 @@ const crag = () =>
     }
   });
 
+/** Ground with a room under it: a broad lid of turf with the stumps of a court on it, and rock hanging all round from its rim, but for one gap in that. Nothing closes it from below. */
+const hollow = () =>
+  make(361, (b, g, r, tone, hard, k) => {
+    const n = 21,
+      R = 47,
+      out = Array.from({ length: n }, () => 0.86 + r() * 0.24),
+      at = (i: number, k: number, y: number) => {
+        const a = ((i % n) / n) * TAU;
+        return V(Math.cos(a) * R * k * out[i % n], y, Math.sin(a) * R * k * out[i % n]);
+      },
+      green = TURF.map(c => new THREE.Color(c));
+    for (let i = 0; i < n; i++) {
+      b.tri(at(i + 1, 1, 0), at(i, 1, 0), V(0, 1.6, 0), green[(r() * 3) | 0]);
+      const rim = [[1, 0], [1.03, -3], [0.9, -8]] as const;
+      rim.slice(1).forEach(([k1, y1], j) => {
+        const [k0, y0] = rim[j],
+          [s, t, u, v] = [at(i, k0, y0), at(i + 1, k0, y0), at(i, k1, y1), at(i + 1, k1, y1)];
+        b.tri(s, t, u, j ? ROCK[i % 3] : green[1]);
+        b.tri(t, v, u, j ? ROCK[i % 3] : green[1]);
+      });
+    }
+    // its underside, which is the roof: a rough vault, highest in the middle
+    const steps = 6,
+      vault = (i: number, j: number) => {
+        const q = at(i, 0.9 * (j / steps), 0),
+          bump = fbm(q.x * 0.09 + 31, q.z * 0.09 - 17) - 0.5;
+        return q.setY(j === steps ? -8 : -7.2 - 9 * bump - 5 * Math.abs(fbm(q.x * 0.21 - 9, q.z * 0.21 + 5) - 0.5));
+      },
+      hue = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+        const y = (a.y + b.y + c.y) / 3;
+        return ROCK[0].clone().lerp(ROCK[2], smooth(-4, -12, y));
+      },
+      face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => k.tri(a, b, c, hue(a, b, c));
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < steps; j++) {
+        const [s, t, u, v] = [vault(i, j), vault(i + 1, j), vault(i, j + 1), vault(i + 1, j + 1)];
+        if (j) face(s, u, t);
+        face(t, u, v);
+      }
+    hang(k, -6, () => {
+      for (let i = 0; i < 11; i++) {
+        if (i === 3) continue;
+        const a = ((i + 0.15 * r()) / 11) * TAU,
+          h = 34 + 26 * r(),
+          [x, z] = [Math.cos(a) * R * 0.83, Math.sin(a) * R * 0.83];
+        stack(k, x, z, -6, h, [13.5, 12, 8, 1.6], ROCK, ASH, 360 + i);
+        for (let y = 2; y < h - 6; y += 11) hard.push([x, -12 - y, -z, 11.5 * (1 - 0.55 * (y / h))]);
+      }
+      for (let i = 0; i < 9; i++) {
+        const a = r() * TAU,
+          d = 26 * Math.sqrt(r());
+        stack(k, Math.cos(a) * d, Math.sin(a) * d, -4, 4 + 9 * r(), [4, 2.6, 0.4], ROCK, ASH, 380 + i);
+      }
+    });
+    obelisk(b, g, 0, 1, -4, 26, 4, STARS.stone, tone);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * TAU + 0.2;
+      column(b, Math.cos(a) * 28, 0.6, Math.sin(a) * 28, i % 3 === 1 ? 12 : 3 + 4 * r(), 1.3, i % 3 !== 1, tone);
+    }
+    hard.push([0, 10, -4, 6], [0, 22, -4, 5]);
+    for (const [x, z] of [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20], [27, 27], [-27, 27], [27, -27], [-27, -27]]) hard.push([x, -3, z, 9]);
+  }, 0.35);
+
 /** What hides in the sun: a rock with a court on it, a broken ring standing round that, and pillars on the way in. It is entered along -z, and the
     ring's middle is `HIDE.up` over the floor. */
 export const HIDE = { up: 34, ring: 58 } as const;
@@ -276,6 +339,7 @@ const sanctum = () =>
 export interface Sites {
   readonly hides?: readonly Place[];
   readonly crags?: readonly Place[];
+  readonly hollows?: readonly Place[];
   readonly rings?: readonly Place[];
   readonly gates?: readonly Place[];
   readonly temples?: readonly Place[];
@@ -349,6 +413,7 @@ export function raise(root: THREE.Object3D, sites: Sites) {
   put(() => island(325, false), sites.obelisks);
   put(() => kerb(), sites.kerbs);
   put(() => crag(), sites.crags);
+  put(() => hollow(), sites.hollows);
   put(sanctum, sites.hides);
   return lumps;
 }

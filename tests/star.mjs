@@ -168,6 +168,10 @@ export default async ({ browser, url }) => {
         Object.assign(out, { jump: +jump.toFixed(4), slow: +slow.toFixed(4) });
         game.keys.delete('KeyW');
         Object.assign(out, { seen: seen[0], off: Math.round(sun.off), sign: game.lands.starhenge.sign(), sight: sun.marks.filter(m => m.alive).length });
+        // its cage holds until the whale is free
+        for (const m of sun.marks) game.lands.starhenge.struck(m, 99, 'shot');
+        out.holds = sun.marks.filter(m => m.alive).length;
+        game.lands.starhenge.freed = true;
         for (const m of sun.marks) game.lands.starhenge.struck(m, 99, 'shot');
         const earned = [];
         game.locker.earn = k => (earned.push(k), true);
@@ -212,6 +216,7 @@ export default async ({ browser, url }) => {
         return { ...out, earned, step: +step.toFixed(2), back: !flyer.visible && !sun.joining.ribbons.some(r => r.mesh.visible) && s.rocked < 0.05, same: game.skinOn === look, clouds: !!airs.chart.map };
       });
       check(found.knocked > 5, 'a small rock is knocked away ' + JSON.stringify(found));
+      check(found.sight && found.holds === found.sight, 'its cage holds until the world is free ' + found.holds + ' of ' + found.sight);
       check(found.hidden && found.seen > 900 && found.off <= 90 && !found.sign, 'the rock in the sun shows only to whoever flies right into it');
       check(found.jump < 0.02 && found.slow > 0.005, 'the sun grows all the way in, without a wait or a jump');
       check(found.sight === 4 && !found.early && found.round[0] > 90 && found.round[1] < 140, 'its cage breaks, and the creature flies round the island and waits');

@@ -6,9 +6,11 @@ import { AIR, Airs, GL_AIR } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
 import { Feast } from './feast';
 import { Whale } from './whale';
+import { Wreck } from './wreck';
 import { WAKER, raise, stand } from './henges';
 import { IceRing } from './icering';
 import { Orbit } from './orbit';
+import type { Making } from './making';
 import type { Joining } from './joining';
 import { heaps, night, world as look } from './orbs';
 import { Stream } from './stream';
@@ -71,7 +73,7 @@ const _q = new THREE.Quaternion(),
 export class Deep {
   on = false;
   readonly root = new THREE.Group();
-  readonly streams: readonly [Stream, Stream];
+  streams!: readonly [Stream, Stream];
   readonly beads: Bead[] = [];
   readonly current: Current = { way: V(), deep: 0, at: V(), off: Infinity };
   readonly orbit = new Orbit(ORBS, this.current);
@@ -82,26 +84,32 @@ export class Deep {
   private readonly speck = { uCam: { value: V() }, uVel: { value: V() }, uShow: { value: 0 } };
   private readonly beadU = { uTime: TIME };
   /** The air of both worlds. */
-  readonly airs: Airs;
+  airs!: Airs;
   private readonly worlds: ReturnType<typeof look>[] = [];
   /** The loose rocks a ship could run into: where, and how big. */
   private readonly lumps: Lump[] = [];
   private readonly adrift = new Set<Lump>();
-  readonly ice: IceRing;
+  ice!: IceRing;
   /** What hides in the sun. */
-  readonly sun: SunRock;
+  sun!: SunRock;
   /** What swims out there, and what it does to one of the worlds. */
-  readonly whale: Whale;
-  readonly feast: Feast;
+  whale!: Whale;
+  /** What there is where the world stood that the whale ate. */
+  wreck!: Wreck;
+  feast!: Feast;
 
   constructor(
     private readonly map: WorldBuilder,
-    gl: THREE.WebGLRenderer,
-    fx: VFXPool,
-    creature: () => Hull,
-    joining: Joining,
-  ) {
+    private readonly gl: THREE.WebGLRenderer,
+    private readonly fx: VFXPool,
+    private readonly creature: () => Hull,
+    private readonly joining: Joining,
+  ) {}
+  /** Builds it all, with places to stop on the way. */
+  *raise(): Making<void> {
+    const { gl, fx, creature, joining } = this;
     this.sun = new SunRock(this.root, fx, GIANT.at, 3700, creature, joining);
+    yield;
     this.airs = new Airs(
       [
         {
@@ -115,32 +123,36 @@ export class Deep {
       heaps(gl, TOUCH_DEVICE ? 512 : 1024),
     );
     this.root.add(this.airs.root);
+    yield;
     this.whale = new Whale();
     this.root.add(this.whale.root);
+    yield;
     const world = (o: Look, size: number) => {
       const w = look(gl, o, size, TIME, this.airs.veil);
       this.worlds.push(w);
       return w.root;
     };
-    this.root.add(
-      night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near),
-      world({
-        at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
-        c: [[0.03, 0.018, 0.09], [0.035, 0.12, 0.2], [0.42, 0.3, 0.3], [1, 0.66, 0.34]],
-        storms: [[0.35, -2.3, 0.2], [-0.45, 2.7, 0.12], [0.75, -0.9, 0.09], [-0.2, 0.9, 0.1]],
-        air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28], haze: 0.05, sunk: 215, ring: [1130, 1640], axis: [0.3, 0.92, -0.2],
-      }, TOUCH_DEVICE ? 1024 : 2048),
-      world({
-        at: CRACKED.at, R: CRACKED.R, kind: 'crust', seed: 5.2, crack: 1, pits: 0.9, lit: 1.05,
-        c: [[0.05, 0.028, 0.05], [0.13, 0.075, 0.08], [0.31, 0.2, 0.16], [0.55, 0.4, 0.3]],
-        glow: [0.62, 0.55, 1.9], air: [0.24, 0.21, 0.62], dusk: [1.2, 0.4, 0.3], haze: 0.06, sunk: 165,
-      }, 1024),
-      world({
-        at: MOON.at, R: MOON.R, kind: 'crust', seed: 9, pits: 1.6, lit: 0.8,
-        c: [[0.07, 0.05, 0.08], [0.17, 0.13, 0.15], [0.36, 0.29, 0.28], [0.6, 0.5, 0.44]],
-        air: [0.1, 0.12, 0.2], dusk: [0.2, 0.14, 0.12], haze: 0.02,
-      }, 512),
-    );
+    this.root.add(night(gl, 1024, [0.3, 0.85, 0.42], this.airs.veil, this.sun.near));
+    yield;
+    this.root.add(world({
+      at: GIANT.at, R: GIANT.R, kind: 'giant', seed: 3.3, bands: 9.5, steep: 0.06, lit: 2.1,
+      c: [[0.03, 0.018, 0.09], [0.035, 0.12, 0.2], [0.42, 0.3, 0.3], [1, 0.66, 0.34]],
+      storms: [[0.35, -2.3, 0.2], [-0.45, 2.7, 0.12], [0.75, -0.9, 0.09], [-0.2, 0.9, 0.1]],
+      air: [0.36, 0.38, 0.95], dusk: [1.7, 0.55, 0.28], haze: 0.05, sunk: 215, ring: [1130, 1640], axis: [0.3, 0.92, -0.2],
+    }, TOUCH_DEVICE ? 1024 : 2048));
+    yield;
+    this.root.add(world({
+      at: CRACKED.at, R: CRACKED.R, kind: 'crust', seed: 5.2, crack: 1, pits: 0.9, lit: 1.05,
+      c: [[0.05, 0.028, 0.05], [0.13, 0.075, 0.08], [0.31, 0.2, 0.16], [0.55, 0.4, 0.3]],
+      glow: [0.62, 0.55, 1.9], air: [0.24, 0.21, 0.62], dusk: [1.2, 0.4, 0.3], haze: 0.06, sunk: 165,
+    }, 1024));
+    yield;
+    this.root.add(world({
+      at: MOON.at, R: MOON.R, kind: 'crust', seed: 9, pits: 1.6, lit: 0.8,
+      c: [[0.07, 0.05, 0.08], [0.17, 0.13, 0.15], [0.36, 0.29, 0.28], [0.6, 0.5, 0.44]],
+      air: [0.1, 0.12, 0.2], dusk: [0.2, 0.14, 0.12], haze: 0.02,
+    }, 512));
+    yield;
     // out: off the great world, past the moon, and round onto the far side of the other. Back: the same the other way about
     const out = [0.3, 0.12, 0].map(a => round(GIANT, -CROSS - a, RIDE)),
       back = [0.36, 0.15, 0].map(a => round(CRACKED, CROSS - Math.PI + a, RIDE)),
@@ -153,13 +165,22 @@ export class Deep {
       new Stream([...back, mid(back[2], inG[0], 0.25, -90, -90), mid(back[2], inG[0], 0.5, 40, -140), mid(back[2], inG[0], 0.76, -50, 60), ...inG], 24, n, 14),
     ];
     for (const s of this.streams) this.root.add(s.root);
+    yield;
     this.ice = new IceRing(GIANT.at, GIANT.R, V(0.3, 0.92, -0.2));
     this.root.add(this.ice.root);
     this.lights();
+    yield;
     this.stones();
+    yield;
     this.built();
+    yield;
     this.specks();
+    yield;
     this.feast = new Feast(this.root, this.whale, this.worlds[1], V(0.62, 0.55, 1.9), V(0.24, 0.21, 0.62), CRACKED);
+    yield;
+    this.wreck = new Wreck(this.feast.home, E1, E2, POLE);
+    this.root.add(this.wreck.root);
+    yield* this.wreck.raise();
     this.root.visible = false;
     this.map.scene.add(this.root);
   }
@@ -410,6 +431,7 @@ export class Deep {
     this.airs.begin();
     this.ice.clear();
     this.feast.clear();
+    this.wreck.clear();
     for (const l of this.adrift) this.put(l, l.loose!.home, 1);
     this.adrift.clear();
     for (const b of this.beads) b.out = 0;
@@ -485,7 +507,8 @@ export class Deep {
   update(dt: number, lens: THREE.Vector3, ship: THREE.Vector3, vel: THREE.Vector3) {
     for (const b of this.beads) {
       b.out = Math.max(0, b.out - dt);
-      b.mesh.visible = !b.out;
+      // the line of them hangs in what is left of a world as it did round it, but not while that comes apart
+      b.mesh.visible = !b.out && !(this.feast.torn >= 0 && b.at.distanceToSquared(this.feast.home) < 700 ** 2);
     }
     this.speck.uCam.value.copy(lens);
     this.speck.uVel.value.copy(vel);
@@ -496,6 +519,7 @@ export class Deep {
     this.sun.update(dt, lens, ship);
     this.feast.update(dt, ship);
     if (this.feast.gone && this.feast.torn < 0) this.feast.sunder.show(600 + TIME.value, CRACKED.at, UP);
+    this.wreck.update(dt);
     this.whale.update(dt);
     WAKER.uWaker.value.copy(ship);
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
@@ -538,7 +562,7 @@ export class Deep {
   rock(p: THREE.Vector3) {
     const { feast } = this,
       lost = (feast.gone || feast.torn >= 0) && p.distanceTo(feast.home) < CRACKED.R + 520;
-    return feast.sunder.solid(p) ?? (lost ? undefined : this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0)));
+    return feast.sunder.solid(p) ?? this.wreck.solid(p) ?? (lost ? undefined : this.lumps.find(q => q.at.distanceToSquared(p) < (q.r + 1.6) ** 2 && !(q.loose && q.loose.t >= 0)));
   }
   /** A light the ship has just flown through. */
   take(p: THREE.Vector3) {

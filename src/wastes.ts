@@ -17,6 +17,7 @@ import { GOLD, STONES, bilges, drift, dyed, heap, hewn, keel, laid, lee, limb, p
 import { THRONES } from './carvings';
 import { ribs, skull, titled, vertebra } from './statues';
 import { boulder } from './stones';
+import { Robbed } from './robbed';
 import { GeoBatch, M, box, cyl } from './world';
 import { LEFT } from './remnants';
 import type { Gorge, When } from './gorge';
@@ -25,6 +26,8 @@ import type { Pyramid as Tomb } from './ruins';
 import type { Cut, Strata } from './strata';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** The pyramid that is hollow (robbed.ts), in metres along the course. */
+const HOLLOW = 8060;
 /** Tornadoes on the course: where, and how far to each side of the middle they wander. */
 const DEVILS: readonly (readonly [s: number, a: number, swing: number])[] = [
   [880, 4, 24],
@@ -443,7 +446,7 @@ export class Wastes {
       [760, -330, 1, 0.42, 0],
       [1330, 340, 1.3, 0, 0.2],
       [3620, 330, 1.1, 0.2, 0],
-      [8060, -350, 1.35, 0.6, 0],
+      [HOLLOW, -350, 1.35, 0.6, 0],
       [8560, 300, 1, 0, 0.42],
     ] as const) {
       const half = 60 * size;
@@ -464,7 +467,7 @@ export class Wastes {
         }
       if (!best) continue;
       const c = g.at(best.s);
-      this.tombs.push({ x: best.x, z: best.z, s: best.s, turn: Math.atan2(c.x - best.x, c.z - best.z), half, steep: 1.2, coat, fallen, seed: Math.round(s) });
+      this.tombs.push({ x: best.x, z: best.z, s: best.s, turn: Math.atan2(c.x - best.x, c.z - best.z), half, steep: 1.2, coat, fallen, seed: Math.round(s), robbed: s === HOLLOW });
       this.sites.push({ x: best.x, z: best.z, r: half * 1.42, when: 'both' });
     }
   }
@@ -475,15 +478,16 @@ export class Wastes {
         q = seeded(o.seed + 1),
         ground = (x: number, z: number) => g.ground(x, z, o.s),
         made = pyramid(b, o, ground);
-      for (const stop of made.stops) g.rock(stop);
+      if (o.robbed) g.robbed = new Robbed({ ...o, level: made.level, apex: made.level + o.half * o.steep });
+      else for (const stop of made.stops) g.rock(stop);
       // what has come down lies about the foot, most of it under the side that has lost the most
       const spots = Array.from({ length: 46 }, () => {
         const side = (q() * 4) | 0,
           u = (q() * 2 - 1) * o.half * 1.1,
           d = o.half * (1.0 + q() ** 2 * 0.3) + 2,
           p = side % 2 ? made.out(side > 1 ? d : -d, 0, u) : made.out(u, 0, side ? d : -d);
-        return [p.x, p.z] as const;
-      }).filter(([x, z]) => g.clear(x, z, 6));
+        return [p.x, p.z, o.robbed && !side && Math.abs(u) < 24] as const; // the way in is free
+      }).filter(([x, z, shut]) => !shut && g.clear(x, z, 6)).map(([x, z]) => [x, z] as const);
       rubble(b, spots, ground, 5.4, q);
       yield;
       const geo = b.build();
@@ -491,6 +495,7 @@ export class Wastes {
       edgeSmall(geo, 0.55);
       const m = new THREE.Mesh(geo, fabric('stone'));
       m.receiveShadow = true;
+      m.castShadow = !!o.robbed; // it has an inside, and that is dark
       this.st.add(m, o.s - 200, o.s + 100, undefined, 'both');
       yield;
       // sand up against every side of it, where that side meets the ground
@@ -505,7 +510,7 @@ export class Wastes {
           }
           loop.push(side === 0 ? made.out(u * w, 0, w) : side === 1 ? made.out(w, 0, -u * w) : side === 2 ? made.out(-u * w, 0, -w) : made.out(-w, 0, u * w));
         }
-      this.st.sand(drift(loop, ground, (p, out, i) => (i > 3 && i < 9 ? 0 : 3 + 7 * fbm(p.x * 0.03, p.z * 0.03) * (0.4 + lee(out.x, out.z))), 26), o.s - 200, o.s + 100, 'both');
+      this.st.sand(drift(loop, ground, (p, out, i) => ((i > 3 && i < 9) || (o.robbed && i > 27 && i < 33) ? 0 : 3 + 7 * fbm(p.x * 0.03, p.z * 0.03) * (0.4 + lee(out.x, out.z))), 26), o.s - 200, o.s + 100, 'both');
       yield;
     }
   }

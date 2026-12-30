@@ -31,8 +31,8 @@ const SIZE = 2,
   LEAP = 1.2, // seconds of the last leap, down and into the hole
   BURST = 0.45; // and of the first, out of the rift
 
-/** Held in the rift, running ahead of you, waiting for you, on its last leap, away in its wood, or free to go about its island. */
-type Mood = 'held' | 'run' | 'wait' | 'leap' | 'gone' | 'friend';
+/** Not to be found at home yet, held in the rift, running ahead of you, waiting for you, on its last leap, away in its wood, or free to go about its island. */
+type Mood = 'none' | 'held' | 'run' | 'wait' | 'leap' | 'gone' | 'friend';
 const _a = new THREE.Vector3(),
   _b = new THREE.Vector3();
 
@@ -158,12 +158,13 @@ export class Stray {
       if (push && this.mood === 'run') this.audio.paw(this.pos.x, this.pos.z);
     };
   }
-  /** You are home. `broken`: the sky is open already. `won`: its secret is out, and it has stopped running from you. */
-  wake(broken: boolean, won: boolean) {
-    if (!this.fox) this.build();
+  /** You are home. `here`: the mirror is whole enough for the air to be broken there at all (progress.ts). `broken`: the sky is open already.
+      `won`: its secret is out, and it has stopped running from you. */
+  wake(here: boolean, broken: boolean, won: boolean) {
+    if (here && !this.fox) this.build();
     if (broken) this.crack.ready();
     this.crack.open = broken ? 1 : 0;
-    this.mood = won ? 'friend' : broken ? 'gone' : 'held';
+    this.mood = !here ? 'none' : won ? 'friend' : broken ? 'gone' : 'held';
     this.rift.mend(true);
     this.settle();
   }
@@ -200,6 +201,7 @@ export class Stray {
   update(dt: number, ship: THREE.Vector3, on: boolean) {
     const { crack, act } = this,
       out = this.mood === 'gone';
+    if (this.mood === 'none') on = false;
     this.root.visible = on && !out;
     crack.update(dt, ship, on && (crack.open > 0 || out));
     // the rift is still coming apart when the chase is well away

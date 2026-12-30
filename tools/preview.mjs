@@ -34,6 +34,7 @@ const file = end => fs.readFileSync(path.join(dir, 'assets', fs.readdirSync(path
     ['den', 'The Void Scorpion'],
     ['freed', 'The Void Scorpion, nearly freed'],
     ['oasis', 'The freed desert'],
+    ['mirror', 'The desert, with its mirror piece to find and no fox at home yet'],
     ['wood', "The fox's wood"],
   ],
   list = `<select class="toPlace" aria-label="Go to a place"><option value="">Go to a place…</option>${PLACES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`;
@@ -191,6 +192,24 @@ const after = () => {
         g.start();
       }
       else if (at === 'wood') g.go('foxwood', { act: 0 });
+      else if (at === 'mirror') {
+        // before the way into the hollow pyramid, in a save that has not met the fox
+        const { won } = g.progress;
+        Object.assign(won, { crack: false, pieces: [], beaten: won.beaten.filter(l => l !== 'foxwood') });
+        await g.fetch('sandhenge');
+        g.go('sandhenge', { free: true });
+        const S = g.lands.sandhenge,
+          p = S.gorge.robbed.mouth(210, 24),
+          k = g.skiff,
+          to = S.gorge.robbed.heart;
+        k.pos.copy(p);
+        k.vel.set(0, 0, 0);
+        S.was = S.gorge.near(p.x, p.z).s;
+        S.gorge.jump(S.was);
+        k.yaw = g.rig.yaw = g.inp.yaw = Math.atan2(p.x - to.x, p.z - to.z) + 0.25;
+        g.rig.pitch = g.inp.pitch = 0;
+        g.rig.snap = true;
+      }
       else if (['storm', 'sand', 'den', 'freed', 'oasis'].includes(at)) {
         await g.fetch('sandhenge');
         g.go('sandhenge', at === 'oasis' || at === 'storm' ? { free: at === 'oasis' } : { again: true, late: at === 'den' || at === 'freed' });
