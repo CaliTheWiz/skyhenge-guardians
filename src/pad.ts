@@ -58,7 +58,7 @@ export class PadController {
       do about it for a few seconds. */
   silent = false;
   private quiet = 0;
-  /** The letter being changed while a callsign is typed, or -1. */
+  /** The letter being changed while a name is typed, or -1. */
   private caret = -1;
 
   constructor(private readonly game: GameManager) {
@@ -358,7 +358,7 @@ export class PadController {
     if (to && to === group) best.click(); // along a row of ships or skins, each one is put on as you come to it
     this.select(to && to !== group ? ticked(best) : best);
   }
-  /** Spells a callsign the way arcade machines did. */
+  /** Spells a name the way arcade machines did. */
   private type(f: HTMLInputElement, dt: number) {
     const hit = (i: number) => this.hit.has(i),
       step = this.step(dt),

@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { carveGeometry } from './bake';
 import { TAU, seeded } from './config';
 import { AIR, GL_AIR } from './air';
+import { STARS } from './carvings';
 import { CARVED, patinaMaterial } from './patina';
+import { inscribe } from './runes';
 import { stack } from './stones';
 import { TIME } from './textures';
 import { GeoBatch, M, box, cyl } from './world';
@@ -48,26 +50,15 @@ const make = (seed: number, build: (b: GeoBatch, g: GeoBatch, r: Random, tone: (
   build(b, g, r, () => CARVED.stone[(r() * CARVED.stone.length) | 0], hard, k);
   return { stone: b.pos.length ? carveGeometry(b.build(), edge) : new THREE.BufferGeometry(), rock: k.build(), rune: g.build(), hard };
 };
-/** A column of marks on a face that looks along +z, `w` wide, from the foot up. */
-const marks = (g: GeoBatch, face: THREE.Matrix4, w: number, h: number, r: Random) => {
-  const t = w * 0.16,
-    put = (wide: number, tall: number, x: number, y: number, turn = 0) => g.add(box(wide, tall, 0.12), face.clone().multiply(M(x, y, 0, 0, 0, turn)), 0xffffff, { jitter: 0.25 });
-  for (let y = 0; y < h - w; ) {
-    const kind = r(),
-      side = r() < 0.5 ? -1 : 1,
-      tall = w * (0.9 + r() * 0.6);
-    if (kind < 0.35) {
-      put(t, tall, side * w * 0.3, y + tall / 2);
-      put(w * 0.7, t, 0, y + tall * 0.3);
-      put(w * 0.45, t, side * w * 0.1, y + tall * 0.75);
-    } else if (kind < 0.6) for (const k of [-1, 1]) put(t, tall * 0.8, k * w * 0.2, y + tall / 2, k * 0.5);
-    else if (kind < 0.85) {
-      put(w * 0.8, t, 0, y);
-      put(t, tall, side * w * 0.32, y + tall / 2);
-      put(w * 0.8, t, 0, y + tall);
-    } else for (const k of [0.2, 0.7]) put(w * 0.3, w * 0.3, 0, y + tall * k, Math.PI / 4);
-    y += tall + w * 0.55;
-  }
+/** What is cut stands this far out of the stone and as deep in it, since the stone is rough. */
+const DEEP = 0.6;
+/** Words round a ring as it is seen from either side: `words` are read clockwise with their tops outward, and go to the stones at the angles `at`. */
+const about = (g: GeoBatch, words: readonly string[], at: readonly number[], back: boolean, y: number, R: number, z: number, size: number, room: number) => {
+  if (words.length !== at.length) throw new Error(`${words.length} words for ${at.length} stones`);
+  words.forEach((w, i) => {
+    const a = back ? Math.PI - at[i] : at[i];
+    inscribe(g, w, M(0, y, 0, 0, back ? Math.PI : 0).multiply(M(Math.cos(a) * R, Math.sin(a) * R, z, 0, 0, a - Math.PI / 2)), { size, room, deep: DEEP });
+  });
 };
 const column = (b: GeoBatch, x: number, y: number, z: number, h: number, r: number, broken: boolean, tone: () => number) => {
   b.add(box(r * 3.2, r, r * 3.2), M(x, y + r / 2, z), tone(), { rough: 0.15 });
@@ -77,11 +68,11 @@ const column = (b: GeoBatch, x: number, y: number, z: number, h: number, r: numb
   b.add(cyl(r * 1.5, r * 0.86, r * 0.9, 10), M(x, y + h + r * 1.4, z), 0xffffff, GOLD);
   b.add(box(r * 3.2, r * 0.6, r * 3.2), M(x, y + h + r * 2.1, z), tone(), { rough: 0.1 });
 };
-const obelisk = (b: GeoBatch, g: GeoBatch, x: number, y: number, z: number, h: number, w: number, r: Random, tone: () => number) => {
+const obelisk = (b: GeoBatch, g: GeoBatch, x: number, y: number, z: number, h: number, w: number, words: readonly string[], tone: () => number) => {
   for (let i = 0; i < 2; i++) b.add(box(w * (2.6 - i * 0.6), w * 0.5, w * (2.6 - i * 0.6)), M(x, y + w * (0.25 + i * 0.5), z), tone(), { rough: 0.2, moss: 0.4 });
   b.add(cyl(w * 0.58, w * 0.82, h, 4).rotateY(Math.PI / 4), M(x, y + w + h / 2, z), 0xbfa58c, { rough: 0.3 });
   b.add(cyl(0.02, w * 0.58, w * 0.9, 4).rotateY(Math.PI / 4), M(x, y + w + h + w * 0.45, z), 0xffffff, GOLD);
-  for (let s = 0; s < 4; s++) marks(g, M(x, y + w * 1.4, z, 0, (s * Math.PI) / 2).multiply(M(0, 0, w * 0.6, -Math.atan2(w * 0.17, h))), w * 0.6, h * 0.86, r);
+  words.forEach((word, s) => inscribe(g, word, M(x, y + w * 1.4, z, 0, (s * Math.PI) / 2).multiply(M(0, h * 0.44, w * 0.5, -Math.atan2(w * 0.17, h))), { size: w * 0.3, room: h * 0.84, down: true, deep: DEEP }));
 };
 
 /** A ring of great blocks with a gold lip, and gaps where some have gone: they hang near by. */
@@ -100,8 +91,13 @@ const ring = () =>
       if (gone) continue;
       b.add(box(1, long + 0.5, 8.6), M(Math.cos(a) * (RING - 0.4), Math.sin(a) * (RING - 0.4), 0, 0, 0, a), 0xffffff, GOLD);
       if (i % 3 === 0) b.add(cyl(0.05, 1.9, 8, 4).rotateZ(-Math.PI / 2), M(Math.cos(a) * (RING + 11), Math.sin(a) * (RING + 11), 0, 0, 0, a), 0xffffff, GOLD);
-      else for (const z of [-1, 1]) marks(g, M(Math.cos(a) * (RING + 3.6), Math.sin(a) * (RING + 3.6), z * 4.05, 0, 0, a).multiply(M(0, -long * 0.36, 0, 0, z > 0 ? 0 : Math.PI)), 3.4, long, r);
     }
+    // clockwise from either gap, as it is seen from before it and from behind
+    const cut = (back: boolean, line: string, from: number, count: number) => about(g, line.split(' '), Array.from({ length: count }, (_, i) => ((((from + (back ? i : -i)) % n) + 0.5) / n) * TAU), back, 0, RING + 3.6, 4.1, 1.5, 10.6);
+    cut(false, STARS.ring[0], 2 + n, 9);
+    cut(false, STARS.ring[1], 10, 6);
+    cut(true, STARS.ring[1], 5, 6);
+    cut(true, STARS.ring[0], 12, 9);
   });
 /** Turns over what `build` adds, about a height, so that it hangs from there instead of standing. */
 const hang = (b: GeoBatch, y: number, build: () => void) => {
@@ -123,7 +119,6 @@ const gate = () =>
       for (let i = 0; i < 4; i++) b.add(box(10 - i * 0.5 + r(), high / 4 - 0.25, 8 - i * 0.35 + r()), M(x + (r() - 0.5) * 0.6, (high * (i + 0.5)) / 4 - 2, 0, 0, (r() - 0.5) * 0.08), tone(), { rough: 0.6, moss: i ? 0.2 : 0.6, jitter: 0.08 });
       b.add(box(11, 1.4, 9), M(x, high * 0.5 - 2, 0), 0xffffff, GOLD);
       b.add(box(13, 3, 11), M(x, 0, 0), tone(), { rough: 0.4, moss: 0.6 });
-      for (const z of [-1, 1]) for (const y of [3, high * 0.55]) marks(g, M(x, y, z * 4.35, 0, z > 0 ? 0 : Math.PI), 4, high * 0.38, r);
       for (const y of [4, 14, 24, 34]) hard.push([x, y, 0, 6]);
     }
     b.add(box(wide * 2 + 30, 3, 26), M(0, -2.6, 0), tone(), { rough: 1.6, moss: 0.8 });
@@ -136,7 +131,13 @@ const gate = () =>
     b.add(box(wide * 2 + 25, 8, 10), M(0.6, high + 2, 0, 0, 0, 0.012), tone(), { rough: 0.7, moss: 0.7 });
     b.add(box(wide * 2 + 26, 1.2, 11), M(0.6, high - 1.4, 0, 0, 0, 0.012), 0xffffff, GOLD);
     b.add(new THREE.OctahedronGeometry(3.4, 0), M(0, high + 2, 0, 0, 0, 0, 1, 1, 1.75), 0xffffff, GOLD);
-    for (const z of [-1, 1]) for (const k of [-1, 1]) marks(g, M(k * 14, high + 2, z * 5.1, 0, z > 0 ? 0 : Math.PI, Math.PI / 2).multiply(M(0, -6, 0)), 4, 13, r);
+    STARS.gate.forEach((words, back) => {
+      const face = M(0, 0, 0, 0, back * Math.PI),
+        cut = (word: string, x: number, y: number, z: number, room: number, down = true) => inscribe(g, word, face.clone().multiply(M(x, y, z)), { size: 1.7, room, down, deep: DEEP });
+      cut(words[0], -14, high + 2, 5.1, 15, false);
+      cut(words[1], 14, high + 2, 5.1, 15, false);
+      [words[2], words[3], words[4], words[5]].forEach((w, i) => cut(w, (i < 2 ? -1 : 1) * (wide + 5), i % 2 ? 11.4 : 32.4, 4.3, i % 2 ? 16.6 : 18.6));
+    });
     for (let x = -24; x <= 24; x += 8) hard.push([x, high + 2, 0, 5]);
   });
 /** An island broken off the ground, with what stood on it. */
@@ -180,7 +181,7 @@ const island = (seed: number, temple: boolean) =>
       cypress(-17, 4, 15);
       hard.push([-8, 12, 0, 11], [4, 12, 0, 11]);
     } else {
-      obelisk(b, g, 0, 0.5, 0, 30, 4.2, r, tone);
+      obelisk(b, g, 0, 0.5, 0, 30, 4.2, STARS.stone, tone);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * TAU + 0.4;
         column(b, Math.cos(a) * 14, 0.4, Math.sin(a) * 11, i % 2 ? 10 : 4, 1, i % 2 === 0, tone);
@@ -198,8 +199,9 @@ const kerb = () =>
     for (const k of [-1, 1]) b.add(box(11 + r() * 2, 43, 44 + r() * 5), M(-4 + r(), k * 22.2, 0), tone(), { rough: 2.2, jitter: 0.06 });
     b.add(box(9, 72 + r() * 8, 34), M(6, 5, 0), tone(), { rough: 2.2, jitter: 0.06 });
     b.add(box(2, 89.6, 38), M(1.6, 0, 0), 0xffffff, GOLD);
-    marks(g, M(-10.9, -40, 0, 0, -Math.PI / 2), 15, 84, r);
-    for (const z of [-1, 1]) marks(g, M(5.5, -24, z * 18.2, 0, z > 0 ? 0 : Math.PI), 6, 56, r);
+    // tops to one side on the face toward the world, and outward on the edges
+    inscribe(g, STARS.kerb.inner, new THREE.Matrix4().makeBasis(V(0, -1), V(0, 0, 1), V(-1)).setPosition(-10.9, 0, 0), { size: 4, room: 78, deep: 1.2 });
+    for (const k of [-1, 1]) inscribe(g, STARS.kerb.edge, new THREE.Matrix4().makeBasis(V(0, -k), V(1), V(0, 0, k)).setPosition(6.6, 0, k * 18.2), { size: 1.8, room: 56, deep: 1.2 });
   }, 1.4);
 
 /** Rock broken along its joints, tallest in the middle, and as deep below as it is high. */
@@ -247,8 +249,13 @@ const sanctum = () =>
       b.add(box(1.4, long + 0.4, 13), M(Math.cos(a) * (HIDE.ring - 0.3), HIDE.up + Math.sin(a) * (HIDE.ring - 0.3), 0, 0, 0, a), 0xffffff, GOLD);
       // rays, so that it is a sun itself
       if (i % 2 === 0) b.add(cyl(0.05, 3, 19, 4).rotateZ(-Math.PI / 2), M(Math.cos(a) * (HIDE.ring + 21), HIDE.up + Math.sin(a) * (HIDE.ring + 21), 0, 0, 0, a), 0xffffff, GOLD);
-      for (const z of [-1, 1]) marks(g, M(Math.cos(a) * (HIDE.ring + 6), HIDE.up + Math.sin(a) * (HIDE.ring + 6), z * 6.5, 0, 0, a).multiply(M(0, -long * 0.38, 0, 0, z > 0 ? 0 : Math.PI)), 5.4, long * 0.9, r);
     }
+    // up one side of it to the gap at the top and down the other. The rest stands in the ground, and behind it the spires hide more
+    const cut = (back: boolean, line: string, stones: readonly number[]) => about(g, line.split(' '), stones.map(s => ((s + 0.5) / n) * TAU), back, HIDE.up, HIDE.ring + 6, 6.5, 2.1, 13.6);
+    cut(false, STARS.court[0], [13, 12, 11, 10, 9, 8, 7]);
+    cut(false, STARS.court[1], [3, 2, 1, 0, 23, 22]);
+    cut(true, STARS.court[2], [2, 3]);
+    cut(true, STARS.court[3], [7, 8, 9]);
     // two rows of pillars, most of them broken, and what fell off them
     for (const side of [-1, 1])
       for (let i = 0; i < 4; i++) {
@@ -259,7 +266,7 @@ const sanctum = () =>
         else b.add(cyl(1.9, 2, 12, 10).rotateZ(Math.PI / 2), M(side * (33 + r() * 4), 3, 22 + i * 13, 0, r() * 2), tone(), { rough: 0.4 });
       }
     for (const side of [-1, 1]) {
-      obelisk(b, g, side * 45, -1, -2, 42, 5, r, tone);
+      obelisk(b, g, side * 45, -1, -2, 42, 5, STARS.pillars[side < 0 ? 0 : 1], tone);
       hard.push([side * 45, 12, -2, 7], [side * 45, 30, -2, 6]);
     }
     // slabs of the same floor, adrift at the foot of the way in

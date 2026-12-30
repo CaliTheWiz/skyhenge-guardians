@@ -39,11 +39,14 @@ import { Volcano, torn } from './volcano';
 import { Fizz, Vents, wisps } from './vents';
 import { Curtain, banks, sill } from './edges';
 import { Cave } from './cave';
+import { carved, inscribe, over, sides } from './runes';
+import * as CUT from './carvings';
+import { buildMoorings, moorage, paved } from './moorings';
 import type { Sandhenge } from './sand';
 import { Voxels, bakeFloor, bakeIsle, carveGeometry, dressGeometry, heightAt, openAt, packIsles } from './bake';
 import type { IsleMap } from './bake';
 import { CARVED, PATINA, lightIsles, lightNear, patinaMaterial } from './patina';
-import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, ISLANDS, ISLETS, LAIRS, LAPS, LAWN, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
+import { BARRELS, CANYON, CLEARINGS, CRACK, CRYSTALS, DRAFT, FLEET, FORGE, GONE, HUSHED, ISLANDS, ISLETS, LAIRS, LAPS, LAWNS, LINKS, MOUTH, PORCH, PORTALS, PRIMER, ROOSTS, RUNS, SHELLS, SPANS, START_Z, SUN_GATE, TURRETS, VENTS, WOOD, moored, onLap, riverA, riverB, seedOf, shoreAt } from './layout';
 import type {
   BatchOptions,
   Bolt,
@@ -514,6 +517,17 @@ export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, 
     new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')),
     new THREE.Vector3(sx, sy, sz),
   );
+/** Moves the numbers the map is dealt from on by `n`, for something that used to take as many: everything after it would stand somewhere else. */
+const dealt = (rng: Random, n: number) => {
+  while (n-- > 0) rng();
+};
+/** Adds to a batch without taking any of the numbers the map is dealt from. */
+const apart = (b: GeoBatch, put: () => void) => {
+  const was = b.rng;
+  b.rng = seeded(b.pos.length);
+  put();
+  b.rng = was;
+};
 export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 export const cyl = (t: number, b: number, h: number, n = 8) => new THREE.CylinderGeometry(t, b, h, n);
 /** Skins cross-sections {z,w,h,y,p,drop} into a closed hull; p is the superellipse exponent. The sections may run either way
@@ -574,6 +588,8 @@ const FLOOR = { n: 137, size: 1040, bed: -116, river: -137, rim: -46 };
 /** How far out the volcano's side is, for what hangs in the air beside it. */
 const FLANK = 116;
 
+/** The Sun Gate as something to fly into. */
+const ARCH: readonly Hoop[] = [{ x: SUN_GATE.x, y: SUN_GATE.y, z: SUN_GATE.z, nx: 0, nz: 1, size: 1 }];
 export class WorldBuilder {
   scene: THREE.Scene;
   rng: () => number;
@@ -616,9 +632,15 @@ export class WorldBuilder {
   private land: readonly Island[] = [];
   /** Sand has drifted over the ground of the islands that have any (seep.ts). Not until the map is laid out, which goes by the ground under it. */
   private drifted = false;
+  /** The island that was dealt where the one with the ships is now, and that one, which only takes its place once the map is laid out: everything else on it goes
+      by the old one, and would move. */
+  private dealt: Island | null = null;
+  private fleet!: { readonly isl: Island; readonly hits: Collider[]; readonly trees: Tree[] };
   /** What stood on the islands that are not there. */
   private readonly loose = new Set<Collider | Tree>();
   readonly drafts: Draft[];
+  /** What is seen of the wind over the vents. */
+  private winds!: { readonly tubes: THREE.InstancedMesh; readonly fizz: Fizz };
   /** Where the Dragon lands and climbs. */
   readonly roosts: Collider[] = [];
   /** The heaps of cloud a ship can reach: x, y, z, half their width and half their height. */
@@ -729,6 +751,10 @@ export class WorldBuilder {
       this.terrain(isl);
       this.ruins(isl, i);
       this.strew(isl);
+      if (i === FLEET.isle) {
+        this.maps.push(this.moor(isl, from));
+        return;
+      }
       // How many numbers the first island takes hangs on every crooked stone of it. The rest of the map is dealt from a fixed place
       // on, so that changing the middle (its crater, its kerb) moves nothing anywhere else.
       if (!i) this.rng = seeded(20417 + 15207 * 0x6d2b79f5);
@@ -749,6 +775,7 @@ export class WorldBuilder {
     this.grass();
     this.backdrop();
     this.cloudSea();
+    this.berth();
     this.waterfalls();
     const smoke = this.vents();
     const flanks: THREE.BufferGeometry[] = [],
@@ -767,8 +794,13 @@ export class WorldBuilder {
       here = (g: THREE.BufferGeometry) => !GONE.includes(isle(g));
     staticBatch(scene, quarry(this.still.turf.filter(here), 90), this.turfMat, true);
     staticBatch(scene, quarry(this.still.cliff.filter(here), 90), this.cliffMat, true);
-    staticBatch(scene, this.still.ruin.filter(here), this.ruinMat, true);
+    const [arch, arches] = this.arch;
+    staticBatch(scene, this.still.ruin.filter(g => here(g) && g !== arch), this.ruinMat, true);
     staticBatch(scene, quarry(this.still.leaf.filter(here), 90), this.leafMat, true);
+    const stood = new THREE.Mesh(arch, this.ruinMat);
+    stood.castShadow = stood.receiveShadow = true;
+    this.gateway.add(stood, new THREE.Mesh(arches, this.glyphMat));
+    scene.add(this.gateway);
     staticBatch(scene, this.still.glyph, this.glyphMat, false);
     this.still = { turf: [], cliff: [], ruin: [], leaf: [], glyph: [] };
     this.plumes = new Plumes(this.scene, [...smoke, ...airways.steam]);
@@ -797,6 +829,7 @@ export class WorldBuilder {
     return Math.sqrt(d2) / this.radiusAt(isl, Math.atan2(dz, dx));
   }
   private topAt(isl: Island, x: number, z: number, out: number, d: number) {
+    if (isl.shape) return isl.base + isl.shape(x, z, out);
     const t = isl.kind === 'shelf' ? smooth(1, 0.7, out) : smooth(1, 0.42, out);
     return (
       isl.base +
@@ -973,7 +1006,7 @@ export class WorldBuilder {
     for (let i = 0; i < this.drafts.length; i++) {
       const d = this.drafts[i],
         q = len(x - d.x, z - d.z),
-        top = !i && this.airways ? this.airways.top : d.y1;
+        top = !i && this.airways ? this.airways.top : HUSH.on && i === HUSHED.vent + 1 ? HUSHED.top : d.y1;
       if (q >= d.r || y < d.y0 || y > top) continue;
       if (i && y > CFG.seaY ? this.open < 0.6 : (i ? this.chimneys?.list[i - 1] : this.airways?.mouth)!.blow < 0.35) return 0;
       return smooth(d.r, d.r * 0.7, q) * smooth(top, top - 18, y);
@@ -1259,17 +1292,21 @@ export class WorldBuilder {
     // inlaid in the top: a ring of gold, and a ring of runes inside it
     ruin.add(new THREE.RingGeometry(r * 0.8, r * 0.87, 16).rotateX(-Math.PI / 2), M(x, top + 0.05, z, 0, spin), 0xe0a356, { gold: 1 });
     ruin.add(new THREE.RingGeometry(r * 0.3, r * 0.34, 16).rotateX(-Math.PI / 2), M(x, top + 0.05, z, 0, spin), 0xe0a356, { gold: 1 });
-    for (let k = 0; k < 16; k++) {
-      const f = M(x, top + 0.02, z, 0, spin + (k / 16) * TAU).multiply(M(0, 0, r * 0.57));
-      glyph.add(box(0.36, 0.12, r * 0.2), f, 0xffffff, { jitter: 0.3 });
-      glyph.add(box(r * 0.12, 0.12, 0.34), f.clone().multiply(M(k % 2 ? r * 0.05 : -r * 0.05, 0, k % 3 ? r * 0.06 : -r * 0.05)), 0xffffff, { jitter: 0.3 });
-    }
-    for (let k = 0; k < 16; k++) {
-      const a = spin + ((k + 0.5) / 16) * TAU,
-        f = M(x, cap + 1.3, z, 0, a).multiply(M(0, 0, r * 1.035 * Math.cos(Math.PI / 16), 0.07));
-      glyph.add(box(0.26, 1.5, 0.14), f.clone().multiply(M(0, 0, 0)), 0xffffff, { jitter: 0.3 });
-      glyph.add(box(1.2, 0.24, 0.14), f.clone().multiply(M(k % 2 ? 0.45 : -0.45, k % 3 ? 0.35 : -0.35, 0)), 0xffffff, { jitter: 0.3 });
-    }
+    dealt(glyph.rng, 768);
+    apart(glyph, () => {
+      const top_ = over(CUT.ROOST.top, CUT.ROOST.top.length + 2);
+      [...top_].forEach((c, k) => carved(glyph, c, M(x, top + 0.05, z, 0, spin + (k / top_.length) * TAU).multiply(M(0, 0, r * 0.57, -Math.PI / 2, 0, 0, r * 0.075, r * 0.075, 1)), 0xffffff, 0.2));
+      // round the lip, along its flats, which lean back: twice, so that there is a whole one from every side
+      const line = `${CUT.ROOST.edge}  `.repeat(2),
+        n = 16,
+        out = r * 1.05 * Math.cos(Math.PI / n),
+        flat = r * 1.05 * Math.sin(Math.PI / n) * 2;
+      [...line].forEach((c, k) => {
+        const at = (k / line.length) * n,
+          i = Math.floor(at);
+        carved(glyph, c, M(x, cap + 3.9, z, 0, spin + ((i + 0.5) / n) * TAU).multiply(M((at - i - 0.5) * flat, 0, out + 0.05, -Math.atan((r * 0.04) / 1.4), 0, 0, 0.42, 0.42, 1)), 0xffffff, 0.3);
+      });
+    });
   }
 
   sky() {
@@ -1401,10 +1438,30 @@ export class WorldBuilder {
   calm(on: boolean) {
     if (on === HUSH.on) return;
     HUSH.on = on;
-    for (const r of this.rings) if (!r.gate) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
+    for (const r of this.rings) for (const p of [r.stone, r.glow, r.disc]) if (p) p.visible = !on;
     for (const g of this.gates) for (const p of [g.ring, g.rot]) if (p) p.visible = !on;
     this.airways?.thin(on);
+    this.hush(+on);
     this.part(this.open);
+  }
+  /** How far the Sun Gate has gone down into the clouds, from 0 to 1. At home it is gone: what Skyhenge is begun again from hangs in its place. From the moment it
+      begins to sink it can't be flown into. */
+  fell(k: number) {
+    const [sun] = ARCH;
+    this.gateway.visible = k < 1;
+    this.gateway.position.y = -80 * k * k;
+    if (this.stands === !k) return;
+    this.stands = !k;
+    this.colliders.splice(0, Infinity, ...this.colliders.filter(c => !this.sockets.includes(c)));
+    this.hoops.splice(0, Infinity, ...this.hoops.filter(h => h !== sun));
+    if (k) return;
+    this.colliders.push(...this.sockets);
+    this.hoops.unshift(sun);
+  }
+  /** Draws the wind in front of the ships' island down to how high it goes at home: 0 as in a run, 1 all the way. */
+  private hush(k: number) {
+    const i = HUSHED.vent;
+    this.gale(i, lerp(VENTS[i][3], HUSHED.top, smooth(0, 1, k)));
   }
   /** The same calm, but come over a run while you fly in it. None of it does anything from the first moment on; what there is to be seen of
       it goes as each thing's turn comes, and `gone` is told where. */
@@ -1432,14 +1489,15 @@ export class WorldBuilder {
       };
     };
     return [
-      ...this.rings.filter(r => !r.gate).map(r => fade(r, r.R, [r.stone, r.glow, r.disc])),
+      ...this.rings.map(r => fade(r, r.R, [r.stone, r.glow, r.disc])),
       ...this.gates.map(g => fade(g, 8.6, [g.ring, g.rot])),
       ...(this.airways?.drop() ?? []),
+      { x: VENTS[HUSHED.vent][0], z: VENTS[HUSHED.vent][1], long: 2.4, go: k => this.hush(k) },
     ];
   }
   /** An island the map was dealt with that is not there. */
   private gone(isl: Island) {
-    return GONE.some(k => isl === this.islands[k]);
+    return isl === this.dealt || GONE.some(k => isl === this.islands[k]);
   }
   /** Home has put the rest away. */
   get calmed() {
@@ -1516,12 +1574,44 @@ export class WorldBuilder {
     );
   }
 
+  /** Throws away the island that was just dealt for the ships, all that was made `from` there on, and builds the real one from numbers of its own. */
+  private moor(dealt: Island, from: Record<'turf' | 'cliff' | 'ruin' | 'leaf' | 'glyph', number>) {
+    for (const k of ['turf', 'cliff', 'ruin', 'leaf', 'glyph'] as const) this.still[k].length = from[k];
+    this.rims.pop();
+    const own = [this.rng, this.colliders, this.trees] as const,
+      isl = moorage(dealt);
+    this.dealt = dealt;
+    this.on = isl;
+    this.rng = seeded(7301);
+    this.colliders = [];
+    this.trees = [];
+    this.terrain(isl);
+    const { wings, light } = buildMoorings(this, isl, this.still),
+      map = this.bakeIsland(isl, FLEET.isle, from);
+    // the wings are too big for the block model that the rest is shaded with, and touch nothing. Nor does their light fall on them: it drowned the stone
+    this.still.ruin.push(isleOf(wings, FLEET.isle));
+    this.still.glyph.push(light);
+    this.fleet = { isl, hits: this.colliders, trees: this.trees };
+    [this.rng, this.colliders, this.trees] = own;
+    return map;
+  }
+  /** What stood on the map before that. */
+  private before: [Collider[], Tree[]] = [[], []];
+  /** Puts the ships' island where it belongs, with what stands on it. */
+  private berth() {
+    const { isl, hits, trees } = this.fleet,
+      here = (q: { x: number; z: number; low: number }) => Math.abs(q.low - isl.base) < 14 && len(q.x - this.dealt!.x, q.z - this.dealt!.z) < this.dealt!.R * 1.2;
+    this.before = [[...this.colliders], [...this.trees]];
+    this.colliders.splice(0, Infinity, ...this.colliders.filter(c => !here(c)), ...hits);
+    this.trees.splice(0, Infinity, ...this.trees.filter(t => !here(t)), ...trees);
+    this.islands[FLEET.isle] = isl;
+  }
   terrain(isl: Island) {
     const rng = this.rng,
       b = new GeoBatch(rng, SURFACE.turf.scale),
       u = new GeoBatch(rng, SURFACE.cliff.scale),
-      seg = isl.R > 30 ? 60 : 40,
-      rings = isl.R > 30 ? 17 : 11,
+      seg = isl.shape ? 96 : isl.R > 30 ? 60 : 40,
+      rings = isl.shape ? 30 : isl.R > 30 ? 17 : 11,
       cx = isl.x,
       cz = isl.z;
     const top = Array.from({ length: rings + 1 }, (_, i) =>
@@ -1737,6 +1827,8 @@ export class WorldBuilder {
     this.collide(x, z, r * 1.35, at + 1);
     return at + 1.3;
   }
+  /** How many tall stones have been put up, so that they don't all say the same. */
+  private told = 0;
   monolith(b: GeoBatch, g: GeoBatch, x: number, z: number, h: number, r: number, dark = false) {
     const y = this.lay(x, z) - 0.6,
       spin = this.rng() * TAU,
@@ -1760,39 +1852,25 @@ export class WorldBuilder {
         gold: 1, // and a gilded tip
       },
     );
+    // what it says: a word down every face
     for (let s = 0; s < 4; s++) {
-      // carved light-lines on every face
-      const f = mat.clone().multiply(M(0, 0, 0, 0, (s * Math.PI) / 2));
       let yy = -h * 0.3;
       while (yy < h * 0.36) {
-        const len = 0.8 + this.rng() * 1.1,
-          k = lerp(1.12, 0.78, (yy + h / 2) / h) * r * 0.7071;
-        const put = (w: number, hh: number, gx: number, gy: number, rz = 0) =>
-            g.add(box(w, hh, 0.1), f.clone().multiply(M(gx, gy, k + 0.03, -0.02, 0, rz)), 0xffffff, { jitter: 0.3 }),
-          side = this.rng() < 0.5 ? -1 : 1,
-          kind = this.rng();
-        if (kind < 0.3) {
-          put(0.15, len, side * 0.3, yy + len / 2);
-          put(0.55, 0.15, 0, yy + len * 0.3);
-          put(0.34, 0.15, side * -0.1, yy + len * 0.75);
-        } // branch
-        else if (kind < 0.55) {
-          put(0.15, len * 0.8, side * 0.22, yy + len / 2, side * 0.5);
-          put(0.15, len * 0.8, side * -0.22, yy + len / 2, side * -0.5);
-        } // chevron
-        else if (kind < 0.8) {
-          put(0.8, 0.15, 0, yy);
-          put(0.15, len, side * -0.33, yy + len / 2);
-          put(0.8, 0.15, 0, yy + len);
-        } // gate
-        else {
-          put(0.22, 0.22, 0, yy + 0.1, 0.785);
-          put(0.22, 0.22, 0, yy + 0.6, 0.785);
-          put(0.22, 0.22, 0, yy + 1.1, 0.785);
-        } // dots
+        const len = 0.8 + this.rng() * 1.1;
+        this.rng();
+        const kind = this.rng();
+        dealt(g.rng, kind >= 0.3 && kind < 0.55 ? 24 : 36);
         yy += len + 0.75;
       }
     }
+    const lines = CUT.TALL[dark ? (y < -60 ? 'deep' : 'high') : 'low'],
+      words = lines[this.told++ % lines.length].split(' '),
+      most = Math.max(...words.map(w => w.length)),
+      size = Math.min(r * 0.34, (h * 0.68) / (most * 3.05));
+    apart(g, () => {
+      for (let s = 0; s < 4; s++)
+        inscribe(g, words[s], mat.clone().multiply(M(0, 0, 0, 0, (s * Math.PI) / 2)).multiply(M(0, h * 0.02, 0.946 * r * 0.7071 + 0.06, -Math.atan((0.34 * r * 0.7071) / h))), { size, down: true, deep: 0.36, extra: { jitter: 0.3 } });
+    });
     this.collide(x, z, r * 1.25, y + h + 3);
     this.colliders[this.colliders.length - 1].mono = true;
   }
@@ -1834,8 +1912,12 @@ export class WorldBuilder {
       big = i === 0;
     b.patina = true;
     g.lit = false;
+    // the Sun Gate is a piece of its own, as it only stands there during a run
+    const [arch, arches] = [new GeoBatch(this.rng), new GeoBatch(this.rng)];
+    arch.patina = true;
+    arches.lit = false;
     if (big) {
-      this.sunGate(b, g);
+      this.sunGate(arch, arches);
       this.shaftRim(b, g, isl);
     }
     // colonnade arc with a surviving lintel or two
@@ -1921,6 +2003,10 @@ export class WorldBuilder {
     if (loose) for (const c of this.colliders.slice(from.stones)) this.loose.add(c);
     if (loose) for (const t of this.trees.slice(from.trees)) this.loose.add(t);
     this.still.ruin.push(stones);
+    if (big) {
+      this.arch = [arch.build(), arches.build()];
+      this.still.ruin.push(this.arch[0]);
+    }
     if (!leaf.empty) this.still.leaf.push(leaf.build());
     if (rubble.pos.length) this.still.cliff.push(rubble.build());
     if (carved && !loose) this.still.glyph.push(marks);
@@ -1990,7 +2076,7 @@ export class WorldBuilder {
   }
   /** Whether something this wide would stand where the Dragon lies: its body and folded wings, its neck and its tail. */
   private inLair(x: number, z: number, r: number) {
-    return [...LAIRS, LAWN].some(([X, Z, yaw]) => {
+    return [...LAIRS, ...LAWNS].some(([X, Z, yaw]) => {
       const dx = x - X,
         dz = z - Z,
         along = dx * Math.sin(yaw) + dz * Math.cos(yaw),
@@ -1999,13 +2085,12 @@ export class WorldBuilder {
     });
   }
   /** Whether something this wide would stand in the way of island `i`'s portal, from either side of it, or in its ring. Round the
-      forge, the tutorial's obelisk, the ships and the way into the fox's wood it is whatever would stand close by. */
+      forge, the tutorial's obelisk and the way into the fox's wood it is whatever would stand close by. */
   private inTheWay(i: number, x: number, z: number, r: number) {
     const p = PORTALS.find(q => q.isle === i),
       isl = this.islands[i];
-    if (i === FLEET.isle) return len(x - isl.x, z - isl.z) < FLEET.r + 6 + r;
     if (i === CRACK.isle) return len(x - CRACK.x, z - CRACK.z) < CRACK.clear + r;
-    if (i === PRIMER.isle || i === FORGE.isle) return len(x - isl.x, z - isl.z) < 17 + r;
+    if (i === PRIMER.isle || i === FORGE.isle) return len(x - isl.x, z - isl.z) < (i === FORGE.isle ? FORGE.clear : 17) + r;
     if (!p) return false;
     const a = i ? Math.atan2(PORCH.x - isl.x, PORCH.z - isl.z) : 0,
       dx = x - isl.x,
@@ -2043,20 +2128,30 @@ export class WorldBuilder {
         y = this.lay(x, z) - 0.5,
         at = M(x, y + h / 2, z, 0, -a + Math.PI / 2 + ((k % 4) - 1.5) * 0.03);
       b.add(box(((TAU * R) / n) * 0.9, h, 2.4), at, this.stone(), { rough: 0.22, ao: 0.3, moss: 0.6 });
-      for (const s of [-1, 1])
-        g.add(box(tall ? 0.24 : 1.5, tall ? 1.5 : 0.2, 0.12), at.clone().multiply(M(0, 0.25, s * 1.22)), 0xffffff);
+      dealt(g.rng, 24);
+      const words = CUT.SHAFT.split(' '),
+        nth = (from: number) => ((from + 18) % 18) - Math.floor(((from + 18) % 18) / 6);
+      apart(g, () => {
+        for (const s of [0, 1]) inscribe(g, words[s ? nth(k - 5) : nth(3 - k)], at.clone().multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, tall ? 0.35 : 0.2, 1.26)), { size: tall ? 0.52 : 0.32, room: ((TAU * R) / n) * 0.8, deep: 0.3 });
+      });
     }
   }
   gateRing!: EnergyRing;
+  /** The Sun Gate as you see it, its two feet, and whether it is there to be flown into. */
+  private readonly gateway = new THREE.Group();
+  private arch!: readonly [stone: THREE.BufferGeometry, runes: THREE.BufferGeometry];
+  private readonly sockets: Collider[] = [];
+  private stands = true;
   /** The great rings you can fly into, the Sun Gate first: where, which way each faces, and its size beside the Sun Gate. */
   hoops: Hoop[] = [];
   sunGate(b: GeoBatch, g: GeoBatch) {
     // the landmark: a colossal broken ring you can fly through, stood in the break in the volcano's rim at the back
     const R = 21,
       { y: cy, z } = SUN_GATE,
-      n = 30;
+      n = 30,
+      line = sides(CUT.GATE, 25, 7);
     this.gate = { x: 0, y: cy, z };
-    this.hoops.push({ x: 0, y: cy, z, nx: 0, nz: 1, size: 1 });
+    this.hoops.push(...ARCH);
     for (let i = 0; i < n; i++) {
       if (i >= 5 && i <= 9) continue; // the crown is missing
       const a = ((i + 0.5) / n) * TAU,
@@ -2069,24 +2164,22 @@ export class WorldBuilder {
         this.stone(),
         { rough: 0.28, ao: 0.1, jitter: 0.05, moss: 0.5 },
       );
-      for (const s of [-1, 1])
-        g.add(
-          box(w * 0.62, 0.22, 0.12),
-          M(Math.cos(a) * (R - 0.6), cy + Math.sin(a) * (R - 0.6), z + s * (d / 2 + 0.03), 0, 0, a - Math.PI / 2 + off),
-          0xffffff,
-          { jitter: 0.1 },
-        );
+      dealt(g.rng, 24);
+      apart(g, () => {
+        for (const s of [0, 1]) carved(g, line[s ? (34 - i) % 30 : (i + 20) % 30], M(Math.cos(a) * R, cy + Math.sin(a) * R, z, 0, 0, a + Math.PI / 2 + off).multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, 0, d / 2 + 0.08, 0, 0, 0, 1.05, 1.05, 1)), 0xffffff, 0.4);
+      });
     }
     for (const s of [-1, 1]) {
       const foot = Math.max(this.peak.height(s * 18.5, z), -10);
       b.add(box(9, 7, 10), M(s * 18.5, foot - 1.4, z), this.stone(), { rough: 0.3, ao: 0.3, moss: 0.7 });
       b.add(box(6.5, 3, 8), M(s * 19, foot + 3, z), this.stone(), { rough: 0.3, moss: 0.5 });
       this.collide(s * 18.5, z, 4.4, foot + 6, foot - 5); // the ring above it has its own test
+      this.sockets.push(this.colliders[this.colliders.length - 1]);
     }
   }
 
   /* ---- energy rings ---- */
-  addRing(x: number, y: number, z: number, yaw: number, R: number, gate = false) {
+  addRing(x: number, y: number, z: number, yaw: number, R: number, { gate = false, climb = false } = {}) {
     const ring: EnergyRing = {
       x,
       y,
@@ -2094,6 +2187,7 @@ export class WorldBuilder {
       yaw,
       R,
       gate,
+      climb,
       nx: Math.sin(yaw),
       nz: Math.cos(yaw),
       cool: 0,
@@ -2113,7 +2207,7 @@ export class WorldBuilder {
           end = lap.at.length - 1,
           [ax, , az] = onLap(lap, lap.loop ? i - 1 : Math.max(0, i - 1)),
           [bx, , bz] = onLap(lap, lap.loop ? i + 1 : Math.min(end, i + 1));
-        this.addRing(x, y, z, Math.atan2(bx - ax, bz - az), 7.4);
+        this.addRing(x, y, z, Math.atan2(bx - ax, bz - az), 7.4, { climb: !lap.loop });
       });
     for (const [i, j] of SPANS) {
       const a = this.islands[i],
@@ -2126,7 +2220,7 @@ export class WorldBuilder {
       // between islands at very different heights it rides higher, so the line through it clears the upper one
       this.addRing(a.x + dx * m, lerp(a.base, b.base, 0.5) + 6 + Math.max(0, Math.abs(a.base - b.base) - 14), a.z + dz * m, Math.atan2(dx, dz), 7.4);
     }
-    this.gateRing = this.addRing(SUN_GATE.x, SUN_GATE.y, SUN_GATE.z, 0, 18, true);
+    this.gateRing = this.addRing(SUN_GATE.x, SUN_GATE.y, SUN_GATE.z, 0, 18, { gate: true });
   }
   planHazards() {
     this.gates = [];
@@ -2234,7 +2328,9 @@ export class WorldBuilder {
     // gold bands round the big stones and a gold line round the inside of the rest; a rune on both faces of each small one.
     // These draw their numbers from elsewhere, so that they don't move the map
     const seed = b.rng,
-      runes: Part[] = [];
+      runes = new GeoBatch(seeded(89)),
+      READ = [1, 2, 3, 5, 7, 9, 10, 11, 13, 14, 15]; // the stones that have one, in the order they are read from behind
+    runes.lit = false;
     b.rng = seeded(88);
     for (let i = 0; i < n; i++) {
       if (i === 6) continue;
@@ -2246,14 +2342,10 @@ export class WorldBuilder {
       else b.add(box(wide * 0.96, 0.16, 1.76), at.clone().multiply(M(0, -0.62, 0)), 0xe0a356, { gold: 1 });
       if (big) b.add(cyl(0.3, 0.5, 0.3, 4), at.clone().multiply(M(0, 0, 1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 }).add(cyl(0.5, 0.3, 0.3, 4), at.clone().multiply(M(0, 0, -1.12, Math.PI / 2, 0, 0)), 0xe0a356, { gold: 1 });
       else
-        for (const s of [-1, 1])
-          for (const [x, y, w, h, r] of [
-            [-0.5, 0.12, 0.13, 0.86, 0],
-            [0.5, 0.12, 0.13, 0.86, 0],
-            [0, 0.12, 0.13, 0.98, i % 2 ? 0.8 : -0.8],
-            i % 3 ? [0, 0.12, 0.13, 0.98, i % 2 ? -0.8 : 0.8] : [0, 0.5, 0.7, 0.12, 0],
-          ])
-            runes.push([box(w, h, 0.1), at.clone().multiply(M(x, y, s * 0.84, 0, 0, r))]);
+        for (const s of [0, 1]) {
+          const at_ = s ? READ.indexOf(i) : READ.length - 1 - READ.indexOf(i);
+          carved(runes, CUT.RING.replaceAll(' ', '')[s ? at_ : (at_ + READ.length - 3) % READ.length], at.clone().multiply(M(0, 0, 0, 0, s * Math.PI)).multiply(M(0, 0.12, 0.84, 0, 0, 0, 0.44, 0.44, 1)), 0xffffff);
+        }
     }
     b.rng = seed;
     const n1 = this.rings.length,
@@ -2264,7 +2356,7 @@ export class WorldBuilder {
         n1 + this.gates.length,
         { shadow: true, tint: true },
       )),
-      glow = new PropBatch(this.scene, weld([[new THREE.TorusGeometry(7.35, 0.13, 6, 56)], ...runes]), new THREE.MeshBasicMaterial(), n1, {
+      glow = new PropBatch(this.scene, weld([[new THREE.TorusGeometry(7.35, 0.13, 6, 56)], [runes.build()]]), new THREE.MeshBasicMaterial(), n1, {
         tint: true,
       }),
       disc = new PropBatch(
@@ -2403,6 +2495,21 @@ export class WorldBuilder {
       const bare = isl.seep ? bareAt(isl.seep, x, z) : 0;
       if (bare) mesh.setMatrixAt(n, M(x, y - 0.06, z, 0, x, 0, s * (1 - bare * 0.5)));
       if (!this.gone(isl) && bare < 0.85) n++;
+    }
+    // the ships' island has blades of its own, where it isn't paved
+    const { isl } = this.fleet,
+      own = seeded(7302);
+    for (let k = 0; k < 2600 && n < N; k++) {
+      const a = own() * TAU,
+        r = this.radiusAt(isl, a) * Math.sqrt(own()) * 0.93,
+        x = isl.x + Math.cos(a) * r,
+        z = isl.z + Math.sin(a) * r,
+        s = 0.5 + own() * 0.42,
+        turn = own() * TAU,
+        hue = own() < 0.09 ? bloom[(own() * 3) | 0] : tones[(own() * 5) | 0];
+      if (noise2(x * 0.11, z * 0.11) < 0.36 || paved(x, z)) continue;
+      mesh.setMatrixAt(n, M(x, this.islandHeight(isl, x, z) - 0.06, z, 0, turn, 0, s, s * (0.8 + own() * 0.5), s));
+      mesh.setColorAt(n++, _c1.setHex(hue).multiplyScalar(0.25 + 0.75 * openAt(this.maps[FLEET.isle], x, z)));
     }
     mesh.count = n;
     mesh.receiveShadow = true;
@@ -2580,6 +2687,14 @@ export class WorldBuilder {
         return f;
       };
     this.falls = this.falls
+      .map(f => {
+        if (f.isl !== this.dealt) return f;
+        // the ships' island is another one now, and its water runs off to the left of the ships as you come in
+        const isl = this.islands[FLEET.isle],
+          [x, z] = moored(10, -44),
+          a = Math.atan2(z - isl.z, x - isl.x);
+        return clear({ ...f, isl }, a) ?? { ...f, isl };
+      })
       .filter(f => f.isl !== this.islands[0])
       .map(f => (len(DRAFT.x - f.x, DRAFT.z - f.z) > 134 && !this.wells.some(w => w.z > 0 && len(w.x - f.x, w.y - f.z) < w.z) ? f : turned(f, 60, () => true)))
       .filter(f => !this.gone(f.isl))
@@ -2616,17 +2731,20 @@ export class WorldBuilder {
         ...BARRELS.map(([x, z]) => [x, z, 3] as const),
         ...SHELLS.map(([x, z]) => [x, z, 3.2] as const),
         ...CRYSTALS.map(([x, z]) => [x, z, 6] as const),
-        ...LAIRS.map(([x, z]) => [x, z, 9] as const),
+        ...[...LAIRS, ...LAWNS.slice(1)].map(([x, z]) => [x, z, 9] as const),
       ];
-    let best = [0, 0, 1.5];
-    for (let k = 0.5; k < 0.84; k += 0.02) {
+    let best = [0, 0, 1.5],
+      from = 0.5;
+    // among the ships it comes up past the last of the paved ways, and runs under none of them
+    if (isl === this.islands[FLEET.isle]) for (let k = 0.5; k < 0.8; k += 0.01) if (paved(isl.x + c * R * (k - 0.09), isl.z + s * R * (k - 0.09))) from = k;
+    for (let k = from; k < 0.84; k += 0.02) {
       const x = isl.x + c * R * k,
         z = isl.z + s * R * k,
         r = Math.min(isl.R > 30 ? 3 : 2.3, R * (1 - k) - 2.4, ...busy.map(q => len(q[0] - x, q[1] - z) - q[2] - 1.2)),
         worth = r - Math.abs(k - 0.62) * 2;
       if (r > 1.4 && (!best[1] || worth > best[0])) best = [worth, k, r];
     }
-    const k = best[1] || 0.62;
+    const k = best[1] || Math.max(from, 0.62);
     return pool(isl.x + c * R * k, isl.z + s * R * k, best[2], a, (x, z) => this.islandHeight(isl, x, z));
   }
   /** Vents out in the lava and along its edge, clear of the roosts, the ring lanes, the wind columns, the shelves and everything there is to fight. */
@@ -2659,14 +2777,22 @@ export class WorldBuilder {
     const poles = new GeoBatch(this.rng, SURFACE.metal.scale),
       spots: [x: number, z: number, turn: number, ground: number, ship: number][] = [];
     let ship = 0;
-    this.islands.forEach((isl, i) => {
+    const now = [this.colliders, this.trees] as const;
+    this.islands.forEach((here, i) => {
+      // on the ships' island they are dealt as if the old one stood there, and put up on either side of the way in
+      const moved = i === FLEET.isle,
+        isl = moved ? this.dealt! : here;
       this.on = isl;
+      [this.colliders, this.trees] = moved ? this.before : now;
       for (let n = 0; n < (i ? (isl.kind === 'mid' ? 2 : 1) : 4); n++) {
         const s = this.spot(isl, 0.45, 0.82, 0.4);
         if (!s) continue;
         const turn = this.rng() * TAU;
         if (this.inTheWay(i, s[0], s[1], 2)) continue;
-        if (!GONE.includes(i)) spots.push([s[0], s[1], turn, this.lay(s[0], s[1]), ship]);
+        if (moved) {
+          const [x, z] = moored(3, n ? 14 : -14);
+          spots.push([x, z, turn, this.islandHeight(here, x, z), ship]);
+        } else if (!GONE.includes(i)) spots.push([s[0], s[1], turn, this.lay(s[0], s[1]), ship]);
         ship++;
       }
     });
@@ -2741,16 +2867,24 @@ export class WorldBuilder {
   /** The wind over the five vents, from just under the clouds. What rises in the canyon is drawn by vents.ts, and what comes out of the
       crater by volcano.ts. */
   wind() {
-    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 24, true),
-      y0 = CFG.seaY - 16;
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 40, 24, true);
     geo.translate(0, 0.5, 0);
-    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU, this.draftTip), VENTS.length),
-      tip = (top: number) => top + wisps(top - y0); // the last wisps go on over where it lets a ship go
-    VENTS.forEach(([x, z, r, top], i) => m.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, tip(top) - y0, r)));
-    new Fizz(this.scene, VENTS.map(([x, z, r, top]) => ({ x, z, r, from: lerp(y0, top, 0.6), to: tip(top) })), this.draftU);
+    const m = new THREE.InstancedMesh(geo, draftMaterial(this.draftU, this.draftTip), VENTS.length);
+    this.winds = { tubes: m, fizz: new Fizz(this.scene, VENTS.map(([x, z, r]) => ({ x, z, r, from: 0, to: 0 })), this.draftU) };
+    VENTS.forEach((v, i) => this.gale(i, v[3]));
     m.frustumCulled = false;
     m.renderOrder = 2;
     this.scene.add(m);
+  }
+  /** Draws the wind over one vent as high as it carries a ship, and its last wisps on over that. */
+  private gale(i: number, top: number) {
+    const [x, z, r] = VENTS[i],
+      y0 = CFG.seaY - 16,
+      tip = top + wisps(top - y0),
+      { tubes, fizz } = this.winds;
+    tubes.setMatrixAt(i, M(x, y0, z, 0, 0, 0, r, tip - y0, r));
+    tubes.instanceMatrix.needsUpdate = true;
+    fizz.reach(i, lerp(y0, top, 0.6), tip);
   }
   dust() {
     // pollen above the clouds; below them ash, and embers climbing off the lava, thicker, brighter and bigger the lower you
@@ -3979,7 +4113,7 @@ export class SoulPool {
       v: new THREE.Vector3(),
       t: 0,
       life: 0,
-      time: 0,
+      rich: false,
       swirl: 1,
       e: 0,
     }));
@@ -3994,14 +4128,10 @@ export class SoulPool {
     this.m.frustumCulled = false;
     scene.add(this.m);
   }
-  get pending() {
-    for (const s of this.pool.items) if (s.life > 0 && s.time) return true;
-    return false;
-  }
   clear() {
     this.pool.clear();
   }
-  spawn(p: THREE.Vector3, time: number) {
+  spawn(p: THREE.Vector3, rich: boolean) {
     const i = this.pool.next,
       s = this.pool.claim();
     s.p.copy(p);
@@ -4009,13 +4139,13 @@ export class SoulPool {
     s.v.set(Math.cos(a) * 9, 17, Math.sin(a) * 9);
     s.t = 0;
     s.life = 1;
-    s.time = time;
+    s.rich = rich;
     s.swirl = Math.random() < 0.5 ? -1 : 1;
     s.e = 0;
     const c = this.tints.array;
-    c[i * 3] = time ? 0.9 : 3;
-    c[i * 3 + 1] = time ? 3.2 : 2;
-    c[i * 3 + 2] = time ? 2.8 : 0.7;
+    c[i * 3] = rich ? 0.9 : 3;
+    c[i * 3 + 1] = rich ? 3.2 : 2;
+    c[i * 3 + 2] = rich ? 2.8 : 0.7;
     this.tints.needsUpdate = true;
   }
   update(dt: number, skiff: PlayerSkiff, onTake: (o: Soul) => void) {

@@ -52,7 +52,6 @@ const lap = (page, which, way, thumbs) =>
       for (const q of g.world.rings) q.cool = q.side = 0;
       for (; i < list.length && t < 70; t += dt) {
         g.elapsed = Math.min(g.elapsed, 2);
-        g.time = Math.max(g.time, 60);
         const q = list[i],
           dx = q.x - s.pos.x,
           dy = q.y - s.pos.y,

@@ -6,15 +6,13 @@
 
 - **A new save starts with the Arrow and nothing else.** Beating a level wins a ship, so there is always a next thing to fly for. Skyhenge, the first
   one, wins the home and the way on instead.
-  Beating any level in a ship wins that ship's skin.
+  Beating any level in a ship wins that ship's skin (`skinTask` says so in words). Nothing is shown for it: skins are put on at home, and a win already has the top of the screen.
 - **Every ship is won from the boss of its own world, and nowhere else.** `LEVELS` lists the levels that can be played and the ship each one
   wins. The ships of worlds that are still to be built stay locked in new saves, and all that is said of them is that their world is not open yet. To add a world, put
   it in the list, and its ship can be won.
 - **A ship that is won stays won** (`had`), whichever world wins it later on. The list is written at every win. A save without one is from when
   Skyhenge was the only world and won every ship, so if it had beaten that, it keeps them all (`early`). The `worlds` test opens such saves.
-- **Once one save on the device has every ship and every skin, a new save may start with any one ship** (`starters`, `beginSave`). It still has
-  only that ship, and no skins. The ships won off the way (`aside`) don't have to be among them.
-- Each level keeps the fastest full clear in the save (`time`). A continued run counts as beating a level, but sets no time.
+  Even when another save has everything: to start in the Arrow is where the way begins. Other ships are looked at in the collection and swapped at home.
 - **Nothing a player had is taken away.** A save from before ships had to be won (`inUse`) keeps every ship and skin open for good (`all`).
   A ship won off the way was never in such a save, so it has to be won there too, or its level would have nothing to give the people who have played longest.
 - **A ship or skin still to be won stays a mystery**, so that winning it is a surprise. All that is shown is its outline in one flat dark (`veil` in
@@ -26,37 +24,53 @@
 - **Home can be reached from anywhere in a level once it is open**, with Fly home on the pause menu and on the end screen of a lost run.
   Going home keeps the run's place, just as quitting does, and the portal then goes on with that run if you are in the ship it was
   flown in. Without that, a trip to the forge would cost the run. In any other ship the portal starts a new one, and Restart always does.
-- **At home there is no clock, no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
-  felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. A sentinel over one of the back islands is there for that.
-- It must leave the run alone: no checkpoint, best time or ghost comes from it, and a kept run is still there afterwards.
-- **The ships climb in a low spiral over the grass of the western island** (`FLEET` in `src/layout.ts`, `CLIMB` in `src/home.ts`), in the order they are
-  won, and a new one goes on top. They belong to the island, so they are kept close to it: high over its stones they read as something else in the sky. Its
-  colonnade and the stones in the middle are left out for them, in runs too (`inTheWay`). A quarter turn between neighbours keeps each clear of the others from any
-  side, and the place you hit is flatter than it is wide. One pass takes one ship (`calm`). The ship you are heading for lights up its seat.
+- **At home there is no score, and nothing hurts**, so there is nothing to lose by trying things. A hit is still
+  felt (`whole` in `src/entities.ts`), or sending shots back could not be practised. The stone fliers are there for that, and nothing shoots at anybody who has not woken them.
+- It must leave the run alone: no checkpoint comes from it, and a kept run is still there afterwards.
+- **The ships have an island of their own, built for them** (`FLEET` and `BERTHS` in `src/layout.ts`, `src/moorings.ts`). They lie side by side in one wide arc, all at one height, in the order they are
+  won (`ORDER` in `src/home.ts`). A spiral over the grass was there before: from any side some ships hung behind others, and there was no telling where the next one would go.
+  - **It is an open fan seen from where you come in.** A paved way runs to each ship from a round floor at the front edge, with the ship's own light in it, so picking a ship is picking a way.
+    Each can be flown into at full speed straight along its way, and on over the step behind, which the `home` test does. Whatever is put there has to stay out of those lines.
+  - **There are eleven places.** Six in front, and five on the step behind, seen through the gaps between the ones in front, filled from the middle outward. A new ship takes the next by itself.
+    Nothing marks an empty place, or it would say that something is missing. For more than eleven, add to `BERTHS`.
+  - **They float low**, 8 m over the ground. High over the stones they read as something else in the sky. Each is drawn as large as its place has room for (`room`), since hulls differ a lot.
+  - The two stone wings, the wall and the ways are there in a run too, without the lights. What a run lacks is only the ships and what they float over.
+  - The wings stand clear of the line from where you come in to Starhenge's portal, which passes close to the right one. Don't make them wider.
+  - The place you hit is flatter than it is wide. One pass takes one ship (`calm`). The ship you are heading for lights up its seat and its way.
 - **Fly through a ship to take it**, without stopping. A ring under each to fly through was tried and dropped: the ship is the plainer target. They are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
 - **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
-  `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. Each shows the world
+  `src/home.ts`). They are cut like the Sun Gate, broken crown and all. Each shows the world
   behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid,
   and grown over by the void.
   In a run all of them stand there sealed (see [From the run to home](#from-the-run-to-home)).
+- **Skyhenge is begun again from a shard of the Titan's crystal, not a portal** (`Encore` in `src/encore.ts`, `AGAIN` in `src/layout.ts`, `encore` in `src/main.ts`). A portal shows another
+  place and leads there, but this is the same place, so nothing about it is a ring, there is no tunnel behind it and nothing on it to seal. It belongs to Skyhenge: its foe's crystal, its
+  carved stones and its eclipse. Other worlds that can be begun again get a thing of their own.
+  - It is driven into the rock where the Sun Gate stands in a run, rooted and not afloat, since most else at home floats. The gate itself is gone at home (`fell` in `src/world.ts`), with all
+    of it that can be run into.
+  - Flying up to it is enough. The sky goes dark round you while you still fly (`dusk` in `src/main.ts`), and then the run begins. `met` answers once, then not until you have been away.
+  - During a run and on the menu of a save without a home it isn't there, as there is nothing to do again, and the gate is. When the Titan falls the gate sinks and the shard breaks up
+    through the rock in its place.
+  - A kept run goes on from it.
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
   where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
   To change the order of the worlds, reorder `LEADS` and `RUNES` in `src/home.ts` and `VISTAS` in `src/vistas.ts` and leave the rings where they are.
+  What the sheets and the passage draw for each goes by the world (`grain` in `LOOKS`, `src/portals.ts`), not by its place in that order.
 - **Nothing stands in a portal's way, from in front or behind** (`inTheWay` in `src/world.ts`, `clear` in `src/pickups.ts`, and the `home` test).
   Obelisks that did are set up on either side of it, in runs too, since the islands are the same ones. Columns, trees and banners there are left out. Jars,
   shells and charges there are only put away at home.
-- A portal opens by itself once its level is in `LEVELS` and every level before it is won. `enter` in `src/main.ts` starts the level. See [Adding a world](worlds.md).
+- A portal opens by itself once its level is in `LEVELS` and every level before it is won. `go` in `src/main.ts` starts the level. See [Adding a world](worlds.md).
 - **A level marked `aside` in `LEVELS` is off the way.** It wins a ship but has no portal and is not one of the worlds the next portal waits for
   (`WAY`), so nobody has to find it to go on.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
   arrive over the southern shore, with every portal in view.
 - The island furthest back belongs to the fox (`DEN` in `src/layout.ts`). See the next part.
-- **Where you come in is kept clear.** The ships are over the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
-  there is to practise on, the gongs and the sentinel, is by the islands at the back. All of it in the first view was too much at once.
+- **Where you come in is kept clear.** The ships are on the western island, the forge is across from them in the middle of the eastern one (`FORGE` in `src/layout.ts`), and what
+  there is to practise on, the gongs and the stone fliers, is by the back island on the right. All of it in the first view was too much at once.
 - **Home is the same place as Skyhenge, without what only a run needs** (`calm` in `src/world.ts`). Its islands, old stones, trees, flags, water, light and colors are what
   make it that place, so home and the level have the same ones, and nothing is added at one that the other does not have. What goes at home is what fills the
-  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. What a run lacks is the ships, the forge, the obelisk and the gongs, until it is won. Charges, shells and jars stay only by the gongs (`idle`). What is
+  open air between you and the portals: the speed rings, the turning gates and the hanging rocks. What a run lacks is the ships, the forge, the obelisk, the stone fliers and the gongs, until it is won. Charges, shells and jars stay only by the gongs (`idle`). What is
   put away is not solid and gives nothing, or you would run into things you can't see. A run gets all of it back, which the `home` test checks. Anything new
   that belongs to a run and hangs in the open air above the clouds should go through `calm` too. Judge a change here next to a picture of how it was.
 - **The level has little in the open air as well, so that what is there means something.** The speed rings up there are one climb round the volcano (`LAPS` in
@@ -80,6 +94,16 @@
 - Of a ship still to be won there is only the outline too (`idols`), with no name and no light of its own, and it can't be taken.
 - **A ship won off the way isn't there at all until it is won** (`secret`): no seat, no outline and no line, so nothing among the ships says that something is missing.
 - What you can do shows as one line at the top, only when you are near and facing it.
+- **The gongs hang off the outer side of that island**, away from the volcano (`GONGS` in `src/home.ts`). In the gap between the two they were in front of everything there is to look
+  at. The freed Dragon goes past them on that side too (`GONGS` in `src/dragonday.ts`), so move both. What is within 60 m of a gong keeps its charges, shells and jars.
+- **The stone fliers wake when they are shot, and only then** (`src/flock.ts`, `FLOCK` in `src/layout.ts`): two flankers and a sentinel, the same ones as in a run, asleep on three broken columns.
+  - A fight has to be asked for. They used to wake as you flew up to them, and whoever only went by on the way to a gong had three fliers after them. It takes eight shots or a bomb to any one of them, and
+    the cracks close again after a pause, so a stray shot doesn't do it either. Then all three wake, the one that was shot first.
+  - They are statues of what comes out of them, their eyes smoulder in the pink that says shoot here, and the sights and T find them like a gong, so no line has to say what they are for. Pale stone and
+    violet runes keep them apart from the rings of light, the black obelisk and the forge, which all take you somewhere.
+  - Once all are down they grow back in stone after a few seconds and can be shot at again. If you go far off they give up.
+  - Their shots are felt and cost nothing. They pay no runes, or the forge could be paid for without playing a level. While they are up, T and the double tap turn to them before the gongs.
+  - They have the very middle of the island. The Dragon used to lie down there and doesn't any more (`LAIRS`), and the fox runs past behind them (`TRACK`). The trees still keep off the grass where it lay (`LAWNS`).
 - Gongs are bronze, never pink: pink is danger. One that is struck swings and rings lower as it gets near breaking. The great one takes a bomb.
 - `gong`, `boardShip` and `wakeSkin` in `src/audio.ts` have not been heard by anyone yet.
 
@@ -92,7 +116,7 @@
   The Sun Gate stays the plain gate it is, with no way through (`cross`).
 - **When the Titan falls nothing loads and no screen comes up.** Time runs slow over the fall and is back within two seconds, and you fly on in the same spot. A ring of
   light runs out from where it fell (`Dawn`), the sun comes back, and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
-  ground. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
+  ground, and the Sun Gate goes down and the shard comes up. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
   The bursting waits while you are below the clouds, where it can't be seen, and until all of the Titan is in (`fleeing`).
 - **The Titan shatters, and what it was flees into the sealed rings** (`src/exodus.ts`): back to the worlds it still holds. Nothing falls, since wreckage on the ground says that it is
   over for good. The void inside it goes first, in long torn streams, then the armour a ring at a time, a hand to each side and the head last, up into the highest ring, where the last fight
@@ -103,8 +127,7 @@
 - **No moment there may hide any building.** The fox, the outlines and the hull of the skin about to be won are made ahead (`furnish`), one for each picture of the menu, or one every 0.4 seconds of the
   last fight for whoever left the menu at once. All in one go they cost a third of a second on a slow machine, at the very moment everybody is looking.
 - **A crystal, shell, barrel or charge that would stand in a sealed ring's way is moved aside** (`ASIDE` in `src/layout.ts`), and nothing is taken out of the lists the map is dealt with, or all of the map would shift.
-- **The time, score, medal and skin stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place. The run goes on the board of this device under the
-  callsign used last, as there is no screen to type one on.
+- **The score and what was won stand over the view for eight seconds** (`won` in `hud`), where messages go, and the next message takes their place.
 
 ## The passage
 
@@ -181,9 +204,9 @@
 ## Runes and upgrades
 
 `src/upgrades.ts` has the twenty-one upgrades, their prices and what beating things pays. `src/runes.ts` draws the runes that fly in, `src/forge.ts`
-is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id)` gives an upgrade's number as it stands.
+is the forge's screen, and the forge itself is the great obelisk in `src/obelisk.ts`. `game.up(id)` gives an upgrade's number as it stands.
 
-- **Runes come from play only**: enemies, crystals, bosses and medals. Nothing here can be bought with money. Ships are won, not bought;
+- **Runes come from play only**: enemies, crystals, bosses and secrets. Nothing here can be bought with money. Ships are won, not bought;
   runes only make the ones you have better.
 - **They count the moment something is beaten, and a lost run keeps them.** What flies to the ship is for show. So somebody who can't beat
   the Titan yet still gets stronger, and the end screen has a button to the forge, since they have no home to fly to.
@@ -194,8 +217,15 @@ is the forge's screen, and the forge itself stands in `src/home.ts`. `game.up(id
   finished ship, and 70 to 130 in a plain one.
   The `CFG.bombMost` limit on one blast still holds, and the Hammer's second blast has a smaller one of its own.
 - One clear pays about 200 runes and a ship takes about 600, so the first step is one or two runs away and a finished ship is a few clears.
-- The forge opens by flying into it, and has to be left before it will open again, or it would trap you. It hangs under the way out so
-  that nobody flies into it by accident. Its three tablets light for the ship you are in.
+- The forge opens by flying into it, and has to be left before it will open again, or it would trap you.
+- **It is an obelisk split down the middle, 47 meters tall, that you fly in through.** It has to be the biggest thing on its island and read as an
+  obelisk from where you come in, beside portals and a volcano; a low hearth between two horns did not. The split is wide enough for every ship from the front and from
+  behind, and **all of it opens the screen, from the floor to the crown**: with only the space round the fire counting, a ship could go through higher up and nothing
+  happened. Coming 14 meters out is enough for it to open again, so a tight turn works. The `forge` test flies all of that.
+- **It shows how far your ship is without knowing what the upgrades are.** `carve` gets a number from 0 to 3 for each. A tablet circles it for each,
+  up to four, and the runes on its faces burn from the foot up with all of them together, in the ship's own color. So upgrades can change without touching it.
+  The tablets go round it, not in the split: three in there would be too small to read, and in the way.
+- Its fire lights only what faces it (`fireside`), worked out once. A model can bring such light of its own in `userData.glow`, see `carveGeometry`.
 - The ship page and the end screen each have a button to it. Any menu can open it with `openForge(ship)`, over the screen that is up;
   `closeForge` goes back there. A new game's ship page has no button, as nothing has been earned yet. It is made of real buttons, so
   a controller works it with nothing added to `src/pad.ts` but B to leave.

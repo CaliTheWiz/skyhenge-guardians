@@ -307,7 +307,7 @@ export class Starhenge implements Land {
     return '';
   }
   account(_won: boolean): Account {
-    return { head: 'Skiff lost', say: 'Roll as a pike darts at you to stun it.', rows: [['Pikes shot', this.pikes.beaten]], legs: {} };
+    return { head: 'Skiff lost', say: 'Roll as a pike darts at you to stun it.', rows: [['Pikes shot', this.pikes.beaten]] };
   }
   lens(at: THREE.Vector3) {
     for (const o of ORBS) {

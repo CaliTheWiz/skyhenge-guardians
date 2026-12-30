@@ -7,6 +7,8 @@
    A hull faces -z. Moving pieces are their own groups and are driven by `flex`. */
 import * as THREE from 'three';
 import { clamp, hash2 } from './config';
+import { strokes } from './runes';
+import { HULLS } from './carvings';
 import { M, box, loft } from './world';
 import { Yard, blade, mottled, panel, sides } from './yard';
 import { canopy } from './crafts';
@@ -175,11 +177,8 @@ export function needleCraft(mats: HullMaterials): Hull {
         return V(k * x, mix(4) + mix(3) * (1 - clamp((z - m) / (mix(2) - m), 0, 1)) + 0.012, z);
       };
       const cut = (x0: number, z0: number, x1: number, z1: number) => rod(b.glow, on(x0, z0), on(x1, z1), 0.032, 0.032, WHITE, 4);
-      cut(0.42, 0.0, 0.42, 0.5);
-      cut(0.42, 0.0, 0.7, 0.12);
-      cut(0.7, 0.12, 0.7, 0.4);
-      cut(1.25, 0.52, 1.25, 0.86);
-      cut(1.25, 0.86, 1.55, 1.04);
+      for (const [i, x, z] of [[0, 0.56, 0.24], [1, 1.36, 0.76]])
+        for (const [x0, y0, x1, y1] of strokes(HULLS.needle[k > 0 ? 2 + i : 1 - i])) cut(x + k * x0 * 0.2, z - y0 * 0.2, x + k * x1 * 0.2, z - y1 * 0.2);
     });
     return { k, g };
   });

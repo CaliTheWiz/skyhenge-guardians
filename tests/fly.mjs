@@ -69,7 +69,6 @@ const step = ([cam, n, q, show]) => {
   Object.assign(fly, q);
   for (let i = 0; i < n; i++) {
     game.elapsed = 0; // the enemies stay asleep
-    game.time = 500;
     game.tick(1 / 60);
   }
   if (!show) return;

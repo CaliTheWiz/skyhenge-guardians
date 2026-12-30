@@ -85,6 +85,8 @@ import type { AudioEngine } from './audio';
 import type { GameManager } from './main';
 import type { Prop, WorldBuilder, VFXPool } from './world';
 
+/** How far behind a ship that has dodged a blow comes down: clear of the longest hull. */
+const SLIP = 19;
 /** Which way a dodge goes. */
 const _side = new THREE.Vector3();
 const _white = new THREE.Color(1, 1, 1);
@@ -190,6 +192,8 @@ export class PlayerSkiff {
   parryT = 0;
   phaseT = 0;
   boostCd = 0;
+  /** Seconds since it last began a boost or made its Space move. A blow that is on its way loses it then: see `astern`. */
+  dodgeT = 99;
   /** The Halo's flywheel, 0 to 1. */
   spool = 0;
   /** The Halo: the two halves of its velocity, forward and to the right, each on a spring, and how far it hangs below its
@@ -285,7 +289,7 @@ export class PlayerSkiff {
     this.vel = new THREE.Vector3();
     this.muzzle = [new THREE.Vector3(), new THREE.Vector3()];
     this.vent = [new THREE.Vector3(), new THREE.Vector3()];
-    this.bubble = new EnergyShield(shields, [0.22, 1.05, 0.95], 4.3, 3.0);
+    this.bubble = new EnergyShield(shields, [1.3, 0.2, 0.13], 4.3, 3.0);
     this.mesh();
     this.trails = [new Ribbon(scene, 46, 0.42, ...this.hues), new Ribbon(scene, 46, 0.42, ...this.hues)];
     this.reset(0, 180, 0);
@@ -369,7 +373,7 @@ export class PlayerSkiff {
     this.plate = new THREE.Mesh(
       cap,
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(3, 1.9, 0.5),
+        color: new THREE.Color(3, 1.05, 0.12),
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
@@ -471,7 +475,7 @@ export class PlayerSkiff {
     );
     this.pool.frustumCulled = false;
     this.scene.add(this.pool);
-    this.lamp = new THREE.PointLight(0x6ff5e0, 0, 26, 1.7);
+    this.lamp = new THREE.PointLight(0xffffff, 0, 26, 1.7);
     this.lamp.position.set(0, -0.5, 4.6);
     this.root.add(this.lamp);
     this.setChassis('interceptor');
@@ -653,6 +657,7 @@ export class PlayerSkiff {
     this.slingT = 0;
     this.phaseT = 0;
     this.boostCd = 0;
+    this.dodgeT = 99;
     this.spool = 0;
     this.veer = this.bank = 0;
     this.revs = 0;
@@ -732,6 +737,12 @@ export class PlayerSkiff {
   get refit() {
     return this.st.trickCool * (this.banks ? PLANE.again : 1);
   }
+  /** Where a blow comes down, `t` seconds from now, that has lost it to a dodge: well behind it, whichever way it flies. */
+  astern(t: number, out: THREE.Vector3) {
+    const pace = Math.hypot(this.vel.x, this.vel.z),
+      k = t - SLIP / Math.max(pace, 1);
+    return pace > 4 ? out.set(this.pos.x + this.vel.x * k, this.pos.y, this.pos.z + this.vel.z * k) : out.set(this.pos.x + Math.sin(this.yaw) * SLIP, this.pos.y, this.pos.z + Math.cos(this.yaw) * SLIP);
+  }
   /** How near a shot has to be for the Space move to send it back. */
   get parry() {
     return this.st.parry + (this.st.trick === 'sling' ? this.lineMore : 0);
@@ -746,6 +757,7 @@ export class PlayerSkiff {
     const st = this.st;
     if (this.tricks <= 0 || this.rollCd > 0 || this.dead) return false;
     this.tricks--;
+    this.dodgeT = 0;
     this.guard.copy(this.pos);
     this.safe = Math.max(this.safe, st.rollSafe);
     this.parryT = st.rollSafe;
@@ -932,6 +944,7 @@ export class PlayerSkiff {
     this.burst = Math.max(0, this.burst - dt);
     const was = this.boosting;
     this.boosting = inp.boost && this.boost > 0;
+    if (this.boosting && !was) this.dodgeT = 0;
     if (this.boosting) this.boost = Math.max(0, this.boost - dt * (this.drift ? st.drain * 0.35 : st.drain));
     else this.boost = Math.min(st.cell, this.boost + dt * (inp.boost ? 0 : 0.09)); // an empty cell refills once you let go
     if (this.boosting && !was && this.boostCd <= 0) {
@@ -1294,6 +1307,7 @@ export class PlayerSkiff {
     this.slingA += dt * ((TAU * 2) / CFG.slingTime);
     this.phaseT = Math.max(0, this.phaseT - dt);
     this.boostCd -= dt;
+    this.dodgeT += dt;
     this.rollT = Math.max(0, this.rollT - dt);
     this.rollCd -= dt;
     this.fireT -= dt;
@@ -1558,9 +1572,7 @@ export class PlayerSkiff {
     au.uFill.value = damp(au.uFill.value, fill, 14, dt);
     this.burst > 0 || this.charge > 0.95
       ? au.uC.value.setRGB(2.6, 1.6, 0.5)
-      : fill < 0.2
-        ? au.uC.value.setRGB(2.2, 0.5, 0.5)
-        : au.uC.value.setRGB(0.45, 1.9, 1.7);
+      : au.uC.value.setRGB(gr, gg, gb).multiplyScalar((1.9 / Math.max(gr, gg, gb)) * (fill < 0.2 ? 0.75 + 0.55 * Math.sin(TIME.value * 14) : 1)); // it flickers when it is nearly out
     au.uShow.value = this.sleep && live < 1 ? 0 : 0.8 + this.boostVis * 0.5;
     this.tr = r;
     this.tg = g;
@@ -1709,7 +1721,7 @@ export class CrystalField {
     const core = gem(1.9);
     core.scale(1.72, 1.72, 1.72);
     const beamG = new THREE.CylinderGeometry(0.6, 0.9, 250, 8, 1, true);
-    beamG.translate(0, 35, 0); // reaches down as well, so the high ones can be seen from below
+    beamG.translate(0, 35, 0);
     // the blades that circle it: a spearhead of the same stone, gold at the point
     const spear = carving(78);
     for (const y of [0, Math.PI])
@@ -1782,14 +1794,13 @@ export class CrystalField {
     const max = PLACED.crystals.length,
       shells = new PropBatch(scene, g, shellM, max, { shadow: true, data: { aState: 3 } }),
       cores = new PropBatch(scene, core, gemMaterial(), max, { tint: true }),
-      beams = new PropBatch(scene, beamG, beamM, max),
+      beams = new PropBatch(scene, beamG, beamM, CANYON),
       guardsAll = PLACED.crystals.reduce((n, c) => n + c[2], 0),
       sats = new PropBatch(scene, sat, satM, guardsAll, { shadow: true });
     PLACED.crystals.forEach(([x, z, guards, roam, under, fly], i) => {
       const ground = fly ?? world.ground(x, z, under),
-        grp = new THREE.Object3D(),
-        beam = beams.add(grp);
-      beam.position.y = 2;
+        grp = new THREE.Object3D();
+      if (i < CANYON) beams.add(grp).position.y = 2; // those on the islands are tied to the Titan instead (tethers.ts)
       this.list.push({
         kind: 'crystal',
         i,

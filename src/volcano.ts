@@ -5,7 +5,7 @@
    says what the vent is doing. */
 import * as THREE from 'three';
 import { CFG, TAU, clamp, fbm, hash2, len, lerp, rand, seeded, smooth, wrapAngle } from './config';
-import { CHARGES, CRYSTALS, DRAFT, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
+import { CHARGES, CRYSTALS, DRAFT, FLEET, GONE, ISLANDS, LAPS, PORCH, PORTALS, SPANS, TURRETS, legsOf, onLap } from './layout';
 import { grain } from './grain';
 import { CRUST } from './lava';
 import { Leaves } from './leaves';
@@ -20,6 +20,8 @@ import { boulder } from './stones';
 import { Vents, WEDGES, keystone, slab } from './vents';
 import type { Vent } from './vents';
 import { patches } from './sight';
+import { carved, inscribe, over } from './runes';
+import { DEN, RIM, STUMPS, THROAT } from './carvings';
 import { GeoBatch, M, PropBatch, box, cyl, isleOf } from './world';
 import type { PlayerSkiff } from './entities';
 import type { Collider, ScenerySlot, ShaderPatch } from './types';
@@ -39,6 +41,7 @@ const CLIMB = 1.5,
   CARRY = 44,
   RUSH = 66;
 /** How far down the crater the great stones are set, and how many go round it. */
+const _under = new THREE.Matrix4();
 const STONES = 18,
   RING = 83;
 
@@ -161,6 +164,9 @@ export class Volcano {
   bend = 0;
   /** Seconds left of the view coming level again after a ride up. */
   rode = 0;
+  /** A ship has gone down through it from the crater and come to the door. */
+  onDive: () => void = () => {};
+  private deep = false;
   /** What the mountain is made of. */
   readonly rock = patinaMaterial('cliff', {}, { dirt: 0.55, bare: true, tone: [0.62, 1.3], grain: { of: 'rock', span: 30, deep: 1.6 } }, flank, 'volcano');
   private readonly air: Vents;
@@ -331,10 +337,11 @@ export class Volcano {
       l = new GeoBatch(seeded(19));
     s.patina = true;
     l.lit = false;
-    for (const f of [0.24, 0.46, 0.68, 0.88]) {
+    for (const [q, f] of [0.24, 0.46, 0.68, 0.88].entries()) {
       const i = Math.round(lerp(door, mouth, f));
       for (let j = 0; j < 20; j++) {
-        if (hash2(j, i) < 0.14) continue; // some have fallen
+        const c = THROAT[q][19 - j];
+        if (c === ' ') continue; // some have fallen
         const a = ((j + 0.5) / 20) * TAU,
           r = wide[i] + 0.9,
           big = j % 5 === 0,
@@ -342,15 +349,12 @@ export class Volcano {
           at = frames[i].clone().multiply(M(Math.cos(a) * r, Math.sin(a) * r, 0, 0, 0, a)).multiply(M(0, 0, 0, Math.PI / 2)),
           round = ((TAU * r) / 20) * 0.94,
           low = -(big ? 1.86 : 1.16),
-          e = j % 3,
-          mark = (x: number, y: number, z: number, w: number, h: number, d: number) => l.add(box(w, h, d), at.clone().multiply(M(x, y, z)), 0xffffff);
+          size = 0.58;
         s.add(box(2.6, big ? 3.6 : 2.2, round), at, [0xcdb394, 0xb9a083, 0xd9bf9c][j % 3], { rough: 0.2 });
         if (big) s.add(box(2.9, 0.5, round * 1.04), at.clone().multiply(M(0, 1.1, 0)), 0xe0a356, { gold: 1 });
-        mark(-1.36, 0, -0.5, 0.15, 1.3, 0.24);
-        if (e !== 1) mark(-1.36, 0.55, 0.15, 0.15, 0.22, 1.3);
-        else mark(-1.36, -0.3, 0.6, 0.15, 0.7, 0.24);
-        mark(0.1, low, -0.5, 1.5, 0.15, 0.24);
-        mark(e === 2 ? -0.2 : 0.65, low, 0.1, 0.24, 0.15, 1.2);
+        // on the inside of the hoop, and on the side of it that is seen on the way up
+        carved(l, c, at.clone().multiply(M(-1.36, big ? -0.3 : 0, 0, 0, -Math.PI / 2, 0, size, size, 1)), 0xffffff, 0.3);
+        carved(l, c, at.clone().multiply(_under.makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)).setPosition(0, low, 0)).multiply(M(0, 0, 0, 0, 0, 0, size, size, 1)), 0xffffff, 0.3);
       }
     }
     still.ruin.push(loose(s));
@@ -427,9 +431,12 @@ export class Volcano {
         .sort((p, q) => south(p.a) - south(q.a))
         .slice(0, 6)
         .sort((p, q) => q.a - p.a);
+    let told = -1,
+      stumps = -1;
     for (const q of up) {
       const ship = near.indexOf(q),
         turn = south(q.a) > Math.PI / 4 ? Math.PI / 2 : 0; // a flag hangs on the faces that look most nearly south, to where you come home to
+      if (ship < 0) q.broken ? stumps++ : told++;
       for (const f of [-1, 1]) {
         if (ship >= 0) {
           const y = q.h * 0.24,
@@ -438,12 +445,9 @@ export class Volcano {
           s.add(box(6.4, 0.55, 0.55), at.clone().multiply(M(0, 0.1, 0.1)), 0xe0a356, { gold: 1 });
           continue;
         }
-        for (let i = 0; i < (q.broken ? 2 : 5); i++) {
-          const y = -q.h * 0.32 + i * 4.6,
-            at = q.at.clone().multiply(M(0, y, f * (wide(y, q.h) + 0.35)));
-          g.add(box(0.5, 2.6, 0.3), at, 0xffffff);
-          g.add(box(1.9, 0.42, 0.3), at.clone().multiply(M(i % 2 ? 0.8 : -0.8, i % 3 ? 0.9 : -0.6, 0)), 0xffffff);
-        }
+        const say = q.broken ? STUMPS[stumps % STUMPS.length] : RIM[told % RIM.length],
+          y = -q.h * 0.32 + (q.broken ? 0.5 : 2) * 4.6;
+        inscribe(g, say[f > 0 ? 0 : 1], q.at.clone().multiply(M(0, 0, 0, 0, f > 0 ? 0 : Math.PI)).multiply(M(0, y, wide(y, q.h) + 0.35, -Math.atan((1.7 * 0.72) / q.h))), { size: 1.35, down: true, deep: 0.5 });
       }
     }
     still.ruin.push(loose(s));
@@ -454,7 +458,8 @@ export class Volcano {
     const s = new GeoBatch(seeded(8), SURFACE.stone.scale),
       g = new GeoBatch(seeded(9)),
       R = DOOR.r + 2.6,
-      n = 26;
+      n = 26,
+      line = over(DEN, n);
     s.patina = true;
     g.lit = false;
     for (let i = 0; i < n; i++) {
@@ -465,8 +470,7 @@ export class Volcano {
       s.add(box(long * 0.95, big ? 7.5 : 5.4, big ? 12 : 9), put(R, 2.5), [0xcdb394, 0xb9a083, 0xd9bf9c][i % 3], { rough: 0.35 });
       if (big) s.add(box(long * 1.02, 1.1, 12.4), put(R + 2.4, 2.5), 0xe0a356, { gold: 1 });
       const face = big ? 8.6 : 7.1;
-      g.add(box(3.2, 0.34, 0.3), put(R - 0.6, face), 0xffffff);
-      g.add(box(0.4, 2, 0.3), put(R + 0.6, face), 0xffffff);
+      carved(g, line[(45 - i) % n], put(R - 0.2, face).multiply(M(0, 0, 0, 0, 0, 0, 1.25, 1.25, 1)), 0xffffff, 0.4);
     }
     still.ruin.push(loose(s));
     still.glyph.push(loose(g));
@@ -507,12 +511,15 @@ export class Volcano {
           if (_v.copy(porch).addScaledVector(to, t).distanceTo(p) < 20 * big + size) return;
         }
         for (const [x, z, R, base, , depth] of ISLANDS) if (base > -20 && len(p.x - x, p.z - z) < R + size && p.y > base - depth - size && p.y < base + 34) return;
-        if (size > 1.5) {
+        // one that would hang in the ships' island is dealt all the same, or the rest would move
+        const clash = len(p.x - FLEET.x, p.z - FLEET.z) < FLEET.R * 1.1 + size && p.y > -8 - size && p.y < 80;
+        if (size > 1.5 && !clash) {
           const c = collide(p.x, p.z, size * 0.85, p.y + size, p.y - size); // the big ones stop a ship
           this.loose.hits.push({ c, top: c.top });
         }
         q.setFromUnitVectors(Y, _u.copy(out).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(Y, rng() * TAU));
-        list.push({ m: new THREE.Matrix4().compose(p, q, _v.set(size, size * (1.1 + rng() * 0.7), size)), tint: new THREE.Color([0x8a6a68, 0x6d5563, 0x9c7768, 0x5a4658][(rng() * 4) | 0]) });
+        const rock = { m: new THREE.Matrix4().compose(p, q, _v.set(size, size * (1.1 + rng() * 0.7), size)), tint: new THREE.Color([0x8a6a68, 0x6d5563, 0x9c7768, 0x5a4658][(rng() * 4) | 0]) };
+        if (!clash) list.push(rock);
       };
     ISLANDS.forEach(([x, z, , base, , depth, kind], i) => {
       if (!i || kind === 'shelf' || GONE.includes(i)) return;
@@ -774,6 +781,11 @@ export class Volcano {
     }
     v.addScaledVector(t, go);
     if (open && go > 10) this.rode = 2.2;
+    if (i > lerp(peak.door, peak.line.length - 1, 0.8)) this.deep = true;
+    else if (i < peak.door + 8) {
+      if (this.deep && go < 0) this.onDive();
+      this.deep = false;
+    }
     const to = k.diving ? -1 : 1;
     if (go * to > 10) {
       const ahead = peak.way(clamp(i + 7 * to, 0, peak.line.length - 1), _v).multiplyScalar(to),

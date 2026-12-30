@@ -135,6 +135,7 @@ interface Gob {
   readonly wall: Prop;
   readonly pillar: Prop;
   puff: number;
+  roll: number;
 }
 
 /** Turns one unit vector toward another, no faster than `max` radians a second. It gathers into the turn and eases out of it,
@@ -172,6 +173,8 @@ export class SkyDragon {
   private readonly coal: Prop;
   private readonly gobs: Gob[];
   private readonly jet: Jet;
+  /** Seconds until its fire flickers again on what is near it. */
+  private glare = 0;
   private readonly seals: Seals;
   private readonly drops: Drops;
   /** What it does to the lava. */
@@ -340,7 +343,7 @@ export class SkyDragon {
     const fires = new PropBatch(scene, new THREE.IcosahedronGeometry(1, 2), molten(), 2 + GOBS + LUMPS, { tint: true, still: false });
     this.throat = fires.add();
     this.coal = fires.add();
-    this.jet = new Jet(scene);
+    this.jet = new Jet(scene, [9, 30], 180);
     this.seals = new Seals(scene, GOBS);
     const tails = new Tails(scene, GOBS + 1, FALL),
       walls = new Walls(scene, GOBS * 2);
@@ -358,6 +361,7 @@ export class SkyDragon {
       wall: walls.all[i],
       pillar: walls.all[i + GOBS],
       puff: 0,
+      roll: 0,
     }));
     this.drops = new Drops(fires, LUMPS);
     this.surge = new Surge(scene, world, fx, this.drops);
@@ -949,7 +953,14 @@ export class SkyDragon {
     }
     this.look(dt, skiff);
     this.pose(dt);
+    this.jet.blaze.share = this.fx.density;
     this.jet.update(dt, this.mouth, this.face);
+    if (this.jet.live && this.phase === 'fight' && (this.glare -= dt) < 0) {
+      // it flickers on its own chest, and on the rock it is held over
+      this.glare = rand(0.06, 0.1);
+      _a.copy(this.mouth).addScaledVector(this.jet.aim(20), rand(12, 24));
+      this.fx.light(_a.x, _a.y, _a.z, 0xff9a3c, rand(260, 420), 0.24);
+    }
     this.streak(dt);
     this.drops.update(dt);
     this.surge.update(dt);
@@ -2312,7 +2323,7 @@ export class SkyDragon {
     this.audio.spit();
     for (let i = 0; i < 6; i++) {
       const v = rand(14, 40);
-      this.fx.fire.add(from.x, from.y, from.z, this.face.x * v + rand(-9, 9), this.face.y * v + rand(-5, 9), this.face.z * v + rand(-9, 9), rand(0.25, 0.45), 0.8, rand(1.6, 2.6), 1.1);
+      this.jet.blaze.add(from.x, from.y, from.z, this.face.x * v + rand(-9, 9), this.face.y * v + rand(-5, 9), this.face.z * v + rand(-9, 9), rand(0.25, 0.45), 0.8, rand(1.6, 2.6), 1.1);
     }
     this.fx.flash(from.x, from.y, from.z, 12, 0.2, 3, 2.7, 2.2);
     this.heat = 1.6;
@@ -2438,22 +2449,15 @@ export class SkyDragon {
       this.lookRate = 0.24 + rage * 0.05;
       const F = this.face,
         reach = Math.min(MOVES.breath.reach, B * 120);
-      for (this.puffT += dt * 24; this.puffT > 1; this.puffT--) {
-        // tongues of it peel off the stream and roll away behind
-        const at = rand(0.12, 0.95) * reach,
-          v = rand(26, 44),
-          out = 1.2 + at * 0.09;
-        _a.set(rand(-1, 1), rand(-0.7, 1), rand(-1, 1));
-        this.fx.fire.add(from.x + F.x * at + _a.x * out, from.y + F.y * at + _a.y * out, from.z + F.z * at + _a.z * out, F.x * v + _a.x * 9, F.y * v + _a.y * 9 + 3, F.z * v + _a.z * 9, rand(0.35, 0.65), 0.7 + at * 0.012, 1.7 + at * 0.03, rand(0.8, 1.1));
+      for (this.puffT += dt * 30; this.puffT > 1; this.puffT--) {
+        // burning spit thrown down it, faster than the fire itself
         _a.copy(F).multiplyScalar(rand(80, 105)).add(_b.set(rand(-10, 10), rand(-10, 10), rand(-10, 10)));
         this.fx.spark(from.x, from.y, from.z, _a.x, _a.y, _a.z, 0.6, rand(0.1, 0.22), 3.4, 1.9, 0.6, -7, 0.5);
       }
       // where it meets rock or the lava it splashes up and spreads
-      const hits = this.world.span(from, F, MOVES.breath.reach);
+      const hits = this.strikes(F, MOVES.breath.reach);
       if (hits < reach - 1 && Math.random() < dt * 32) {
-        const a = rand(TAU);
         _b.copy(from).addScaledVector(F, hits - 1);
-        this.fx.fire.add(_b.x, _b.y, _b.z, Math.cos(a) * rand(8, 26), rand(6, 20), Math.sin(a) * rand(8, 26), rand(0.5, 0.9), 1.6, rand(3, 4.6), 1);
         for (let i = 0; i < 3; i++) this.fx.spark(_b.x, _b.y + 0.5, _b.z, rand(-20, 20), rand(12, 34), rand(-20, 20), rand(0.4, 0.8), rand(0.14, 0.3), 3.4, 1.4, 0.3, 32, 0.8);
       }
       _a.copy(skiff.pos).sub(from);
@@ -2493,7 +2497,7 @@ export class SkyDragon {
       // fire licks out between its teeth
       if (Math.random() < dt * 34 * w.pull) {
         const F = this.face;
-        this.fx.fire.add(from.x + rand(-1, 1), from.y + rand(-0.8, 0.8), from.z + rand(-1, 1), F.x * 7 + rand(-5, 5), rand(3, 10), F.z * 7 + rand(-5, 5), rand(0.4, 0.7), 0.9, rand(1.7, 2.6), 1);
+        this.jet.blaze.add(from.x + rand(-1, 1), from.y + rand(-0.8, 0.8), from.z + rand(-1, 1), F.x * 7 + rand(-5, 5), rand(3, 10), F.z * 7 + rand(-5, 5), rand(0.4, 0.7), 0.9, rand(1.7, 2.6), 1);
       }
       this.lookRate = 4;
       if (T < W) return;
@@ -2559,12 +2563,13 @@ export class SkyDragon {
     this.k.snap = 0.6;
     w.pull = -0.4;
     w.heat = 1.5;
+    this.strikes(this.jet.aim(reach * 0.6), reach);
     // flames fall off it all along, so that the way it has come hangs in the air behind it
     const out = Math.min(reach, B * pace);
     for (this.puffT += dt * 34; this.puffT > 1; this.puffT--) {
       const at = rand(0.15, 0.95) * out,
         F = this.jet.aim(at);
-      this.fx.fire.add(from.x + F.x * at, from.y + F.y * at, from.z + F.z * at, F.x * 14, rand(-14, -2), F.z * 14, rand(0.5, 0.9), 1 + at * 0.012, 1.8 + at * 0.03, rand(0.8, 1.1));
+      this.jet.blaze.add(from.x + F.x * at, from.y + F.y * at, from.z + F.z * at, F.x * 14, rand(-14, -2), F.z * 14, rand(0.5, 0.9), 1 + at * 0.012, 1.8 + at * 0.03, rand(0.8, 1.1));
       this.fx.spark(from.x + F.x * at, from.y + F.y * at, from.z + F.z * at, F.x * 20 + rand(-6, 6), rand(-6, 6), F.z * 20 + rand(-6, 6), rand(0.6, 1.1), rand(0.14, 0.3), 3.4, 1.6, 0.35, 26, 0.5);
     }
     _a.subVectors(skiff.pos, from);
@@ -2574,6 +2579,14 @@ export class SkyDragon {
       this.jet.stop();
       this.done(1.4);
     }
+  }
+  /** Finds where its stream meets rock or lava, and has the fire spread out along that. Returns how far off it is. */
+  private strikes(F: THREE.Vector3, reach: number) {
+    const at = this.world.span(this.mouth, F, reach);
+    if (at >= reach) this.jet.meets(Infinity);
+    else if (this.mouth.y + F.y * at < CFG.lavaY + 5) this.jet.meets(at, UP);
+    else this.jet.meets(at, _n.set(-F.x, 0.3, -F.z).normalize());
+    return at;
   }
   /** Throws itself at you: straight through where you are, and round into the lava beyond. False if there is no room to. */
   private pounce(skiff: PlayerSkiff) {
@@ -2623,7 +2636,7 @@ export class SkyDragon {
     this.coal.quaternion.copy(this.body.skullTurn);
     this.coal.scale.setScalar(r);
     this.coal.tint.setRGB(3.1, 1.25, 0.24);
-    if (Math.random() < dt * 26 * k) this.fx.fire.add(m.x + rand(-1, 1), m.y + rand(-1, 1), m.z + rand(-1, 1), rand(-4, 4), rand(2, 9), rand(-4, 4), rand(0.3, 0.5), 0.8, 1.2 + k * 0.9, 1);
+    if (Math.random() < dt * 26 * k) this.jet.blaze.add(m.x + rand(-1, 1), m.y + rand(-1, 1), m.z + rand(-1, 1), rand(-4, 4), rand(2, 9), rand(-4, 4), rand(0.3, 0.5), 0.8, 1.2 + k * 0.9, 1);
     if (Math.random() < dt * 60) {
       _a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).setLength(rand(7, 11));
       this.fx.spark(m.x + _a.x, m.y + _a.y, m.z + _a.z, -_a.x * 2.7, -_a.y * 2.7, -_a.z * 2.7, 0.34, 0.16, 3.2, 1.5, 0.4, 0, 0);
@@ -2652,7 +2665,7 @@ export class SkyDragon {
     _c.copy(g.v).normalize();
     for (let i = 0; i < 7; i++) {
       const v = rand(10, 34);
-      this.fx.fire.add(from.x, from.y, from.z, _c.x * v + rand(-7, 7), _c.y * v + rand(-7, 7), _c.z * v + rand(-7, 7), rand(0.35, 0.65), 0.9, rand(2, 3.2), rand(0.9, 1.15));
+      this.jet.blaze.add(from.x, from.y, from.z, _c.x * v + rand(-7, 7), _c.y * v + rand(-7, 7), _c.z * v + rand(-7, 7), rand(0.35, 0.65), 0.9, rand(2, 3.2), rand(0.9, 1.15));
     }
     for (let i = 0; i < 14; i++) this.fx.spark(from.x, from.y, from.z, g.v.x * rand(0.4, 1) + rand(-9, 9), g.v.y * rand(0.4, 1) + rand(-9, 9), g.v.z * rand(0.4, 1) + rand(-9, 9), rand(0.5, 1), rand(0.14, 0.3), 3.4, 1.5, 0.35, 26, 0.6);
   }
@@ -2691,10 +2704,10 @@ export class SkyDragon {
         Walls.set(g.wall, _a, SPLASH * (0.25 + 0.72 * (1 - Math.exp(-old * 8))), (7 + 7 * hit) * smooth(0, 0.09, old) * (0.5 + 0.5 * smooth(0, 1.2, g.burn)), (0.95 + 0.35 * hit) * smooth(0, 0.9, g.burn));
         // and in the first moment a pillar of it straight up
         if (old < 0.95) Walls.set(g.pillar, _a, 2.2 + old * 3.4, 25 * smooth(0, 0.2, old) * (1 - 0.6 * smooth(0.3, 0.95, old)), 1.35 * (1 - smooth(0.35, 0.95, old)));
-        if (Math.random() < dt * 9 * smooth(0, 1, g.burn)) {
+        if (Math.random() < dt * 15 * smooth(0, 1, g.burn)) {
           const a = rand(TAU),
             r = Math.sqrt(Math.random()) * SPLASH * 0.75;
-          this.fx.fire.add(g.to.x + Math.cos(a) * r, g.to.y + 0.8, g.to.z + Math.sin(a) * r, 0, rand(5, 12), 0, rand(0.5, 0.9), 1, rand(1.5, 2.4), rand(0.75, 1));
+          this.jet.blaze.add(g.to.x + Math.cos(a) * r, g.to.y + 0.8, g.to.z + Math.sin(a) * r, 0, rand(5, 13), 0, rand(0.6, 1.1), 1.2, rand(2, 3.4), rand(0.8, 1.1));
         }
         if (Math.random() < dt * 24) {
           const a = rand(TAU),
@@ -2723,12 +2736,17 @@ export class SkyDragon {
       way[2] = g.v.z;
       look[0] = r;
       look[1] = g.t;
+      // it is a knot of fire and not a stone: billows roll off it all the way, hang where they were, and go to smoke
+      for (g.roll += dt * 20; g.roll > 1; g.roll--) {
+        _a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).setLength(r * 0.55);
+        this.jet.blaze.add(g.p.x + _a.x, g.p.y + _a.y, g.p.z + _a.z, g.v.x * 0.92 + _a.x * 3, g.v.y * 0.92 + _a.y * 3, g.v.z * 0.92 + _a.z * 3, rand(0.35, 0.6), r * 0.75, r * 1.05, rand(0.9, 1.15));
+      }
       // smoke rolls off the end of the tail, and drops of it fall away
       for (g.puff += dt * 13; g.puff > 1; g.puff--) {
         const back = Math.min(0.5, g.t * 0.8);
         _a.copy(g.p).addScaledVector(g.v, -back);
         _a.y -= 0.5 * FALL * back * back;
-        this.fx.fire.add(_a.x + rand(-1, 1), _a.y + rand(-1, 1), _a.z + rand(-1, 1), g.v.x * 0.2, g.v.y * 0.2, g.v.z * 0.2, rand(0.9, 1.5), 1.6, rand(3.4, 5), 0.13);
+        this.jet.blaze.add(_a.x + rand(-1, 1), _a.y + rand(-1, 1), _a.z + rand(-1, 1), g.v.x * 0.3, g.v.y * 0.3, g.v.z * 0.3, rand(0.8, 1.4), 2, rand(3.2, 4.8), rand(0.5, 1));
         this.fx.spark(g.p.x + rand(-1.6, 1.6), g.p.y + rand(-1.6, 1.6), g.p.z + rand(-1.6, 1.6), g.v.x * 0.45, g.v.y * 0.45, g.v.z * 0.45, rand(0.5, 1), rand(0.14, 0.3), 3.4, 1.3, 0.25, 22, 0.5);
       }
       // the ring that warns of it, closing in as it falls: the mark on the ground, and sparks for where the ground hides it
@@ -2753,10 +2771,10 @@ export class SkyDragon {
     const y = p.y + 1;
     this.fx.flash(p.x, y + 2, p.z, 15, 0.16, 2.6, 1.3, 0.4);
     this.fx.light(p.x, y + 5, p.z, 0xff8a3a, 300, 0.5);
-    for (let i = 0; i < 9; i++) this.fx.fire.add(p.x + rand(-1.5, 1.5), y + i * 0.5, p.z + rand(-1.5, 1.5), rand(-5, 5), 12 + i * 6, rand(-5, 5), rand(0.5, 0.95), 1.8, rand(3, 4.4) - i * 0.12, 1.15);
+    for (let i = 0; i < 9; i++) this.jet.blaze.add(p.x + rand(-1.5, 1.5), y + i * 0.5, p.z + rand(-1.5, 1.5), rand(-5, 5), 10 + i * 6, rand(-5, 5), rand(0.6, 1.2), 2.6, rand(4.4, 6.2) - i * 0.16, 1.2);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU + rand(-0.4, 0.4);
-      this.fx.fire.add(p.x + Math.cos(a) * 3, y + 1, p.z + Math.sin(a) * 3, Math.cos(a) * rand(10, 18), rand(9, 18), Math.sin(a) * rand(10, 18), rand(1.1, 1.9), 2, rand(4.5, 6.5), 0.2);
+      this.jet.blaze.add(p.x + Math.cos(a) * 3, y + 1, p.z + Math.sin(a) * 3, Math.cos(a) * rand(10, 18), rand(9, 18), Math.sin(a) * rand(10, 18), rand(1.1, 1.9), 2.4, rand(4.5, 6.5), rand(0.45, 0.8));
     }
     for (let i = 0; i < 11; i++) {
       const a = (i / 11) * TAU + rand(-0.25, 0.25),
@@ -2795,7 +2813,7 @@ export class SkyDragon {
     if (!on) return;
     for (this.puffT += dt * 46; this.puffT > 1; this.puffT--) {
       _a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).setLength(rand(2.6, 4)).add(m);
-      this.fx.fire.add(_a.x, _a.y, _a.z, v.x * 0.55 + rand(-6, 6), v.y * 0.55 + rand(-4, 7), v.z * 0.55 + rand(-6, 6), rand(0.4, 0.75), 1.5, rand(2.2, 3.4), rand(0.85, 1.15));
+      this.jet.blaze.add(_a.x, _a.y, _a.z, v.x * 0.55 + rand(-6, 6), v.y * 0.55 + rand(-4, 7), v.z * 0.55 + rand(-6, 6), rand(0.4, 0.75), 1.5, rand(2.2, 3.4), rand(0.85, 1.15));
       this.fx.spark(_a.x, _a.y, _a.z, v.x * 0.4 + rand(-14, 14), v.y * 0.4 + rand(-8, 14), v.z * 0.4 + rand(-14, 14), rand(0.4, 0.8), rand(0.14, 0.28), 3.4, 1.5, 0.35, 8, 1);
     }
   }
