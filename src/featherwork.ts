@@ -1,5 +1,5 @@
 /* SKYHENGE GUARDIANS / featherwork.ts
-   What the Arrow's upgraded gun and bomb are made of. When and where any of it is seen is quills.ts and swoop.ts.
+   What the Arrow's upgraded gun, bomb and boost are made of. When and where any of it is seen is quills.ts, swoop.ts and stoop.ts.
      forged    everything that is solid, cast here and drawn with one material: barbed vanes, hammered gold, horn, split stone, white heat. The
                hawk is one of them, with joints that the shader bends
      Streams   wide bands behind them: a feather drawn in the air in fire, the slash of a blade, air pressed hard, a hoop of flame
@@ -11,7 +11,7 @@ import { TAU, clamp, lerp } from './config';
 import { FUME, FUMES, brew } from './fumes';
 import { TIME } from './textures';
 
-export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw' | 'fin' | 'dart' | 'hawk';
+export type Shape = 'bolt' | 'blade' | 'quill' | 'spear' | 'claw' | 'fin' | 'dart' | 'hawk' | 'pinion' | 'covert' | 'flame' | 'tooth' | 'shaving';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const LAID = {
@@ -40,7 +40,8 @@ const HOT = 0,
   GOLD = 5,
   HORN = 6,
   GILT = 7, // a vane of gold
-  DOWNY = 8; // small feathers that lie over each other like tiles
+  DOWNY = 8, // small feathers that lie over each other like tiles
+  FLAME = 9; // a vane of nothing but fire
 /** Which joint of the hawk a piece hangs from. */
 const BODY = 0,
   ARM = 1,
@@ -251,6 +252,55 @@ export const SHAPES: Readonly<Record<Shape, () => THREE.BufferGeometry>> = {
     return c.done();
   },
   hawk,
+  // a hawk's flight feather, laid back from its root: broad, and blunt at the end
+  pinion: () => {
+    const c = new Cast();
+    vane(c, 6, 0.95, 0);
+    c.rod(IVORY, 10, 5, u => V(Math.sin(u * Math.PI) * 0.14, 0.06 + Math.sin(u * 3) * 0.05, 0.3 - u * 5.6), u => lerp(0.1, 0.02, u));
+    return c.done();
+  },
+  // the short gold ones that lie over the roots of those
+  covert: () => {
+    const c = new Cast();
+    vane(c, 3, 0.8, 0, undefined, GILT);
+    return c.done();
+  },
+  // and one of fire. It bows, so that a row of them is never flat
+  flame: () => {
+    const c = new Cast();
+    c.sheet(FLAME, 22, 8, (u, v) => {
+      const w = 1.15 * Math.min(1, 0.35 + u * 2.2) * (1 - 0.35 * u) * Math.sqrt(Math.max(0, 1 - Math.max(0, (u - 0.72) / 0.29) ** 2));
+      return V(v * w + 0.5 * Math.sin(u * 2.4), 0.5 * Math.sin(u * Math.PI) - 0.3 * v * v * w, -u * 8 - Math.abs(v) * w * 0.8);
+    });
+    return c.done();
+  },
+  // a twelfth of a ring, `x` along it and `y` outward: a band of hammered gold with one great tooth raked forward out of it
+  tooth: () => {
+    const c = new Cast(),
+      band = (s: number) => (u: number, v: number) => {
+        const x = (u * 2 - 1) * 1.45;
+        return V(x, v * 0.34 - x * x * 0.09, s * 0.26 * (1 - v * v) * (1 - Math.abs(u * 2 - 1) ** 6 * 0.7));
+      },
+      fang = (s: number) => (u: number, v: number) => {
+        const w = 0.95 * (1 - u) ** 0.85 + 0.01;
+        return V(v * w + 0.75 * u * u, 0.25 + u * 2.3, s * 0.24 * (1 - Math.abs(v)) * (1 - u) + 1.5 * u * u);
+      };
+    for (const s of [1, -1]) c.sheet(GOLD, 12, 4, band(s)).sheet(EDGE, 10, 4, fang(s));
+    for (const s of [1, -1]) c.rod(GOLD, 9, 5, u => fang(0)(u, s).add(V(0, 0, 0.02)), u => 0.1 * (1 - u * 0.7));
+    c.rod(HOT, 9, 5, u => band(1)(u, 0).add(V(0, 0, 0.02)), u => 0.09 * Math.sin(Math.PI * u) ** 0.5 + 0.005);
+    return c.done();
+  },
+  // a feather as thin as what a plane takes off a plank, and curled like it
+  shaving: () => {
+    const c = new Cast();
+    c.sheet(VANE, 20, 4, (u, v) => {
+      const a = 0.25 + u * 2.3,
+        w = 0.36 * Math.sin(Math.PI * (0.06 + u * 0.92)) ** 0.7,
+        R = 2.1 - 0.7 * u;
+      return V(v * w + 0.25 * Math.sin(u * 5), 1.9 - Math.cos(a) * R, 1.2 - Math.sin(a) * R - Math.abs(v) * w * 0.7);
+    });
+    return c.done();
+  },
 };
 
 const v3 = (p: THREE.Vector3) => `vec3(s*${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)})`;
@@ -315,7 +365,7 @@ export const forged = (hawk = false) => {
           left=fume(vec2(vP.z*1.7+own,vP.x*2.2))*.75+(1.-u)*.35-vK.y*1.15;
           if(left<0.) discard;
         }
-        bool gilt=of>6.5;
+        bool gilt=of>6.5&&of<8.5;
         if(gilt) of=2.;
         vec3 c, ember=vec3(0.);
         float shine=30., gleam=.5;
@@ -364,6 +414,17 @@ export const forged = (hawk = false) => {
           N=normalize(N+(ham-.5)*.9);
           ember=vec3(1.5,.5,.08)*smoothstep(.34,.2,ham)*(.3+.7*hot);
           gleam=1.2;
+        } else if(of>8.5){               // fire that keeps the shape of a feather: barbs in it, dark bars, and torn all round
+          float q=u-a*.13, n=fume(vec2(q*6.5-uTime*3.,side*2.+a*1.1+own)), m=fume(vec2(q*17.-uTime*6.,side*3.+a*2.2+own));
+          float torn=n*.66+m*.34, rim=1.08-torn*(.22+u*1.25);
+          if(a>rim||u>1.3-torn*1.25) discard;
+          float b=fract(q*15.+side*.25), barb=smoothstep(0.,.4,b)*smoothstep(1.,.55,b), shaft=smoothstep(.12,.02,a+(n-.5)*.06);
+          float bar=smoothstep(.35,.9,sin(q*17.)*.5+.5)*smoothstep(.1,.45,a);
+          float h=clamp(.9-u*.72-a*.34+(n-.5)*.95+hot*.14-bar*.26-(1.-barb)*.1,0.,1.);
+          c=vec3(.22,.01,.02)*(.4+.6*barb);
+          ember=mix(heat(h*.86),vec3(1.9,1.2,.5),shaft*max(0.,1.-u*1.25));
+          ember*=1.-.5*smoothstep(.2,.0,rim-a);
+          gleam=.08;
         } else if(of>7.5){               // down: rows of small feathers, each with a gold rim, and the fire under them showing between
           vec2 g=vec2(v*5.5,u*9.); g.x+=.5*mod(floor(g.y),2.);
           vec2 f=fract(g)-vec2(.5,0.);
@@ -568,7 +629,8 @@ export class Streams {
 /** What a bell is. */
 export const CONE = 0,
   PUNCH = 1,
-  PETALS = 2;
+  PETALS = 2,
+  SHEATH = 3;
 const BELLS = 64;
 /** Round things that open out from a point: flat ones and deep ones, all one draw. */
 export class Bells {
@@ -636,6 +698,15 @@ export class Bells {
               float left=smoothstep(t*1.15-.3,t*1.15+.12,n*.7+m*.3+.1);
               c=heat(clamp(front*.62-t*.4+m*.34+tail*.12,0.,1.));
               al=max(front*.95,tail*.5*n*1.4)*left;
+            } else if(of>2.5){
+              // what a dive pushes ahead of it: a skin of red-hot air, open in the middle, that runs back in ribs and tears at its rim
+              float n=fume(vec2(w*32.+own,r*1.3-uTime*4.5)), m=fume(vec2(w*80.-own,r*2.2-uTime*8.));
+              float edge=1.-(n*.55+m*.35)*(.62-t*.2);
+              float skin=smoothstep(.14,.5,r)*smoothstep(edge,edge-.16,r);
+              float rib=smoothstep(.4,.78,n*.6+m*.55);
+              float lip=smoothstep(.13,.02,abs(r-edge+.07))*smoothstep(.45,.7,r)*(.35+m);
+              c=heat(clamp(.62+t*.2-r*.62+rib*.36+lip*.16-(1.-t)*.2,0.,.86));
+              al=clamp(skin*(.1+rib*.6)+lip*.55*rib,0.,.88)*(.4+.6*t);
             } else {
               // petals: eight feathers of fire thrown out of one point
               float k=w*8.+own, p=abs(fract(k)-.5)*2., one=fract(sin(floor(k)*12.9+own)*43.7);

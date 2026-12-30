@@ -2117,6 +2117,9 @@ export class SentinelDrone {
   /** Seconds its own mind does nothing, and that it fights for the Shadow. */
   held = 0;
   turned = 0;
+  /** Seconds it goes on fleeing, and which way. */
+  scared = 0;
+  private readonly away = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, kit: DroneKit, home: number, i: number, orbit: Orbit) {
     this.i = i;
@@ -2155,7 +2158,7 @@ export class SentinelDrone {
     this.sh = CFG.droneShield;
     this.hit = 0;
     this.t = 0;
-    this.open = this.held = this.turned = 0;
+    this.open = this.held = this.turned = this.scared = 0;
     this.ang = this.i * 1.9;
     this.locked = false;
     this.grp.visible = true;
@@ -2181,6 +2184,27 @@ export class SentinelDrone {
     this.shield.hide();
     this.relax(9);
   }
+  /** Something frightened it: for `t` seconds it flies off along `d`, and forgets what it was about to fire. */
+  fright(t: number, d: THREE.Vector3) {
+    this.scared = t;
+    this.away.copy(d).setY(d.y * 0.4 + 0.12).normalize();
+    if (this.state === 'charge') this.relax(1.2);
+  }
+  /** Its back to the ship, its blades folded, and away. It slows down before it turns round again. */
+  private flee(dt: number, world: WorldBuilder) {
+    this.scared -= dt;
+    this.cool = Math.max(this.cool, 1);
+    const go = CFG.fleePace * smooth(0, 0.8, this.scared) * dt,
+      { x, y, z } = this.away;
+    if (!world.solid(this.pos.x + x * (go + 3), this.pos.y + y * (go + 3), this.pos.z + z * (go + 3))) this.pos.addScaledVector(this.away, go);
+    _m1.lookAt(_v2.copy(this.pos).add(this.away), this.pos, UP);
+    this.grp.quaternion.slerp(_q1.setFromRotationMatrix(_m1), 1 - Math.exp(-9 * dt));
+    this.grp.position.copy(this.pos);
+    this.shield.mesh.position.copy(this.pos);
+    this.hit = damp(this.hit, 0, 10, dt);
+    this.rotor.rotation.z += dt * 16 * this.dir;
+    this.eye.rotation.z = -this.rotor.rotation.z;
+  }
   update(dt: number, skiff: PlayerSkiff | null, live: boolean, squad: SentinelSquad) {
     this.shield.update(dt);
     if (!this.alive) return;
@@ -2199,6 +2223,7 @@ export class SentinelDrone {
       this.shield.mesh.position.copy(this.pos);
       return;
     }
+    if (this.scared > 0) return this.flee(dt, squad.world);
     const c = this.post ?? squad.crystals.list[this.home],
       busy = this.state === 'charge';
     this.ang += dt * this.dir * (busy ? 0.12 : 0.42);

@@ -304,6 +304,7 @@ export const CFG = {
   droneHP: 3,
   droneShield: 5,
   droneRange: 115,
+  fleePace: 46, // metres a second that a frightened one makes off at
   charge: 1.2,
   lockAt: 0.98,
   maxCharging: 2,

@@ -3354,13 +3354,14 @@ export class GameManager {
     if (d.kind === 'drone') this.drones.kill(d);
     else this.foes.kill(d);
     this.ways.fell(d);
-    this.fx.blast(d.pos.x, d.pos.y, d.pos.z, this.skiff.vel.x * 0.2, this.skiff.vel.z * 0.2);
-    if (d.kind === 'brute') {
+    const rammed = this.ways.through && this.ways.stoop.has('ram') && d.pos.distanceTo(this.skiff.pos) < 9; // right round the hull a blast is all there would be to see, and the cone has a hit of its own
+    this.fx.blast(d.pos.x, d.pos.y, d.pos.z, this.skiff.vel.x * 0.2, this.skiff.vel.z * 0.2, rammed);
+    if (d.kind === 'brute' && !rammed) {
       this.fx.flash(d.pos.x, d.pos.y, d.pos.z, 17, 0.25, 3, 1.4, 0.5);
       this.fx.shock(d.pos.x, d.pos.y, d.pos.z, 20, 0.5, 2.8, 1.1, 0.4, false);
     }
     this.audio.boom(d.pos.x, d.pos.z);
-    this.burst(d.kind === 'brute' ? 1 : 0.6);
+    this.burst(rammed ? 0.2 : d.kind === 'brute' ? 1 : 0.6);
     if (this.stage !== 'home') this.hud.call('+' + (pay * this.flow).toLocaleString('en-US'), 'gain', d.pos); // there is no score at home
     this.wave(d.pos, 0.6);
     this.hitstop = CFG.hitstop;

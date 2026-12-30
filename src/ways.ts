@@ -19,6 +19,7 @@ import { CFG, TAU, clamp, damp, hash2, rand } from './config';
 import { Torrent } from './torrent';
 import { Kindling } from './kindling';
 import { Quills } from './quills';
+import { Stoop } from './stoop';
 import { Swoop } from './swoop';
 import { Shades } from './shades';
 import { Chain } from './chain';
@@ -201,6 +202,7 @@ export class Ways {
   readonly shades: Shades;
   readonly quills: Quills;
   readonly swoop: Swoop;
+  readonly stoop: Stoop;
   private readonly kindling: Kindling;
 
   constructor(
@@ -213,6 +215,7 @@ export class Ways {
     this.kindling = new Kindling(scene, game);
     this.quills = new Quills(scene, game, this.kindling);
     this.swoop = new Swoop(game, this.kindling);
+    this.stoop = new Stoop(game, this.kindling);
     this.shades = new Shades(scene, game, id => this.has(id));
     const batch = new PropBatch(scene, ARROW(), new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide }), 2, { tint: true });
     this.greats = [0, 1].map(() => {
@@ -237,6 +240,7 @@ export class Ways {
     this.shades.reset();
     this.quills.clear();
     this.swoop.clear();
+    this.stoop.clear();
     this.kindling.clear();
     this.jet.clear();
     this.slowT = -9;
@@ -278,32 +282,41 @@ export class Ways {
           z = u.z * Math.cos(a) + w.z * Math.sin(a);
         g.fx.spark(p.x + d.x * 8 + x * r, p.y + d.y * 8 + y * r, p.z + d.z * 8 + z * r, v.x * 0.72 + x * 9, v.y * 0.72 + y * 9, v.z * 0.72 + z * 9, 0.2, 0.05, ...this.own(2.1, 0.45), 0, 0);
       }
-      if (this.mach >= 1 && (!this.over || (this.has('ring') && this.beatT <= 0))) {
+      if (this.mach >= 1 && (!this.over || (this.wide && this.beatT <= 0))) {
         this.boom(this.over);
         this.over = true;
         this.beatT = HOW.ringGap;
       }
     } else {
       this.mach = Math.max(0, this.mach - dt / HOW.machOut);
-      if (this.over && playing && !s.dead && this.has('great')) this.loose();
+      if (this.over && playing && !s.dead) {
+        if (this.has('great')) this.loose();
+        this.stoop.letGo();
+      }
       this.over = false;
     }
     s.brink = this.mach;
     this.tear(dt, on && this.over && this.has('wake'));
+    this.stoop.drive(dt, on, this.mach, this.over);
+  }
+  /** The boom goes far, and again and again. */
+  private get wide() {
+    return this.has('ring') || this.stoop.has('ram', 2);
   }
   /** Through the sound barrier: a disc of cloud snaps open just ahead of the nose, square to the way the ship is going. Ahead,
       because round the hull it would sweep through the view. */
   private boom(again: boolean) {
     const g = this.game,
       { pos: p, vel: v } = g.skiff,
-      wide = this.has('ring'),
+      wide = this.wide,
       R = wide ? HOW.ringFar : HOW.boomFar,
       d = _a.copy(v).normalize(),
       u = _b.set(d.z, 0, -d.x).normalize(),
       w = _c.crossVectors(d, u),
-      n = wide ? 84 : 44;
+      n = this.stoop.has('ram') ? 20 : wide ? 84 : 44;
     this.dives += again ? 0 : 1;
-    this.rings.push({ p: p.clone().addScaledVector(d, 12), v: v.clone().multiplyScalar(1.12), u: u.clone(), w: w.clone(), wide, age: 0 });
+    if (this.stoop.has('ram')) this.stoop.crown(R);
+    else this.rings.push({ p: p.clone().addScaledVector(d, 12), v: v.clone().multiplyScalar(1.12), u: u.clone(), w: w.clone(), wide, age: 0 });
     g.audio.sonicBoom(wide);
     g.rig.shake(wide ? 0.3 : 0.16);
     g.rig.punch(wide ? 7 : 4);
@@ -500,7 +513,7 @@ export class Ways {
   /* ---------- the two Dives ---------- */
   /** The ship is diving in a way that goes through enemies. */
   get through() {
-    return this.game.skiff.boosting && this.has('through');
+    return this.game.skiff.boosting && (this.has('through') || this.stoop.has('ram'));
   }
   /** It went through one: the boost is full again, and the air claps shut behind it. */
   broke(at: THREE.Vector3) {
@@ -511,8 +524,9 @@ export class Ways {
       w = _c.crossVectors(d, u),
       go = s.vel;
     s.boost = s.st.cell;
-    g.audio.sonicBoom();
     g.rig.punch(6);
+    if (this.stoop.has('ram')) return this.stoop.broke(at);
+    g.audio.sonicBoom();
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * TAU,
         x = u.x * Math.cos(a) + w.x * Math.sin(a),
@@ -525,12 +539,14 @@ export class Ways {
   /** A shot went by without touching the ship. */
   missed(o: PlasmaOrb) {
     const g = this.game;
-    if (!this.has('shave') || this.slowT > -HOW.shaveRest) return;
+    const slip = this.stoop.has('slip');
+    if ((!this.has('shave') && !slip) || this.slowT > -HOW.shaveRest) return;
     this.slowT = HOW.shaveFor;
     if (g.skiff.boosting) this.mach = 1; // it goes through the barrier there and then
     g.skiff.boost = g.skiff.st.cell;
     g.audio.shaved(HOW.shaveFor);
-    g.fx.shock(o.p.x, o.p.y, o.p.z, 5, 0.5, 2.2, 1.9, 1.2, false);
+    if (slip) this.stoop.shaved(o);
+    else g.fx.shock(o.p.x, o.p.y, o.p.z, 5, 0.5, 2.2, 1.9, 1.2, false);
   }
   /** How fast everything but the ship and its own shots runs. */
   get tempo() {
@@ -811,12 +827,14 @@ export class Ways {
   step(dt: number) {
     for (const a of this.greats) if (a.life > 0) this.soar(a, dt);
     this.swoop.step(dt);
+    this.stoop.step(dt);
   }
-  /** What the Arrow's upgraded gun and bomb look like now. `ahead` is the unspent part of a step. */
+  /** What the Arrow's upgraded gun, bomb and boost look like now. `ahead` is the unspent part of a step. */
   paint(ahead: number) {
     this.kindling.draw(() => {
       this.quills.draw(ahead);
       this.swoop.draw(ahead);
+      this.stoop.draw();
     });
   }
   update(dt: number, playing: boolean) {
@@ -826,6 +844,7 @@ export class Ways {
     this.shades.update(dt, playing);
     this.quills.update(dt, playing);
     this.swoop.update(dt);
+    this.stoop.update(dt);
     this.kindling.update(dt);
     for (const q of this.rings) {
       q.age += dt;

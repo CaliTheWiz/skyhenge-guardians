@@ -1,7 +1,7 @@
 /* SKYHENGE GUARDIANS / kindling.ts
-   The fire and the bits that the Arrow's upgraded gun (quills.ts) and bomb (swoop.ts) share, in one set of draws between them: tongues of flame,
-   sparks, splinters, small feathers knocked loose, what opens round a point, and everything cast in featherwork.ts.
-   None of it is made until a ship has one of the two. */
+   The fire and the bits that the Arrow's upgraded gun (quills.ts), bomb (swoop.ts) and boost (stoop.ts) share, in one set of draws between
+   them: tongues of flame, sparks, splinters, small feathers knocked loose, what opens round a point, and everything cast in featherwork.ts.
+   None of it is made until a ship has one of the three. */
 import * as THREE from 'three';
 import { rand, smooth } from './config';
 import { Blaze } from './dragonfire';

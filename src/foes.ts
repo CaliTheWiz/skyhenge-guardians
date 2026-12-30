@@ -69,6 +69,19 @@ export class Foe {
   /** Seconds its own mind does nothing, and that it fights for the Shadow. */
   held = 0;
   turned = 0;
+  /** Seconds a flyer goes on fleeing, and which way. */
+  scared = 0;
+  readonly away = new THREE.Vector3();
+  /** Something frightened it. A flyer flees along `d` for `t` seconds, and the others only lose their aim. */
+  fright(t: number, d: THREE.Vector3) {
+    if (this.kind === 'flanker') {
+      this.scared = t;
+      this.away.copy(d).setY(d.y * 0.4 + 0.12).normalize();
+    }
+    if (this.state === 'aim') this.state = 'roam';
+    this.t = this.shots = 0;
+    this.cool = Math.max(this.cool, 1.4);
+  }
   /** Counters for how it is posed: how far into an attack, its wingbeat, its arms. */
   act = 0;
   beat = 0;
@@ -291,7 +304,7 @@ export class FoePack {
     f.cool = rand(1.2, 2.4);
     f.ang = rand(TAU);
     f.side = Math.random() < 0.5 ? -1 : 1;
-    f.born = f.act = f.lift = f.held = f.turned = 0;
+    f.born = f.act = f.lift = f.held = f.turned = f.scared = 0;
     f.pos.copy(at);
     f.vel.set(rand(-12, 12), 10, rand(-12, 12));
     f.face.set(Math.sin(f.ang), 0, Math.cos(f.ang));
@@ -375,6 +388,15 @@ export class FoePack {
         continue;
       }
       f.cool -= dt;
+      if (f.scared > 0) {
+        f.scared -= dt;
+        f.cool = Math.max(f.cool, 0.8);
+        f.vel.lerp(_a.copy(f.away).multiplyScalar(CFG.fleePace), 1 - Math.exp(-7 * dt));
+        this.turn(f, f.away, 9, dt);
+        this.fly(f, dt);
+        this.pose(f, dt);
+        continue;
+      }
       const near = live && !skiff.dead;
       if ((f.glance -= dt) <= 0) {
         f.glance = CFG.glance;
