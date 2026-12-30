@@ -13,7 +13,7 @@ import type { Orb } from './orbit';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** How far apart the places are that it remembers having been at, and how many of them it needs. */
-const STRIDE = 12,
+const STRIDE = 24,
   KEPT = Math.ceil((CHIN - TAIL) / STRIDE) + 6;
 /** The leap: how fast, how steep, how high over the height ships fly at, and how wide it turns up into it. Then how long that takes, how far ahead of a ship and
     how far off to the side it comes out, and how much it turns across the ship's way. */
@@ -23,7 +23,7 @@ const DEEP = 208,
   /** And how deep with its back out. */
   AFLOAT = -86;
 /** `gulp` is at a ship with its mouth open, and `beside` along with one. */
-type Doing = 'swim' | 'rise' | 'leap' | 'gulp' | 'beside';
+type Doing = 'roam' | 'swim' | 'rise' | 'leap' | 'gulp' | 'beside';
 /** The middle of its throat: how far behind its chin, and how far under its spine. */
 const THROAT = { back: 25 * S, low: 4 * S } as const;
 
@@ -60,7 +60,7 @@ export class Whale {
   private beat = 0;
   private stroke = 1;
   /** Where its head has been, the newest first, and how it was rolled there. */
-  private readonly been = Array.from({ length: KEPT }, () => ({ p: V(), roll: 0 }));
+  private readonly been = Array.from({ length: KEPT }, () => ({ p: V(), up: V(0, 1, 0), roll: 0 }));
   private gone = 0;
   readonly plume: Plume;
   /** How far out of the clouds each of its bones is, against the last time anyone looked. */
@@ -143,6 +143,60 @@ export class Whale {
   throat(to: THREE.Vector3, q?: THREE.Quaternion) {
     return this.body.place(CHIN - THROAT.back, 0, -THROAT.low, to, q);
   }
+  /** Out in open space: where its head is, where it is going, and which way its back is turned to. */
+  readonly at = V();
+  readonly to = V();
+  readonly back = V(0, 1, 0);
+  /** How fast it may turn, in radians a second. */
+  nimble = 0.16;
+  /** How fast it rolls, to turn its back where it is wanted. */
+  wring = 0.35;
+  /** How fast its jaw goes. */
+  jaw = 1.8;
+  /** Puts it out in space, headed that way, as if it had come from there. */
+  float(at: THREE.Vector3, way: THREE.Vector3, back: THREE.Vector3) {
+    this.at.copy(at);
+    this.way.copy(way).normalize();
+    this.back.copy(back).addScaledVector(this.way, -back.dot(this.way)).normalize();
+    this.up.copy(this.back);
+    this.roll = this.riding = this.gone = 0;
+    this.go('roam');
+    this.been.forEach((b, i) => {
+      b.p.copy(at).addScaledVector(this.way, -i * STRIDE);
+      b.up.copy(this.up);
+      b.roll = 0;
+    });
+    this.pose();
+  }
+  /** Swims for `to`, bending no faster than it can, with its back coming round to where it should be. */
+  private roam(dt: number) {
+    const { way, up, at } = this;
+    _a.subVectors(this.to, at).normalize();
+    const off = way.angleTo(_a);
+    if (off > 1e-3) {
+      _b.crossVectors(way, _a).normalize();
+      _q.setFromAxisAngle(_b, Math.min(off * 0.8, this.nimble) * dt);
+      way.applyQuaternion(_q).normalize();
+      up.applyQuaternion(_q);
+    }
+    _b.copy(this.back).addScaledVector(way, -this.back.dot(way));
+    if (_b.lengthSq() > 0.02) up.lerp(_b.normalize(), 1 - Math.exp(-this.wring * dt));
+    up.addScaledVector(way, -up.dot(way)).normalize();
+    this.speed = damp(this.speed, this.pace, 0.9, dt);
+    const step = this.speed * dt;
+    at.addScaledVector(way, step);
+    this.gone += step;
+    while (this.gone > STRIDE) {
+      this.gone -= STRIDE;
+      const b = this.been.pop()!;
+      b.p.copy(at).addScaledVector(way, -this.gone);
+      b.up.copy(up);
+      b.roll = this.roll;
+      this.been.unshift(b);
+    }
+  }
+  /** How far open its mouth should be out there, and where its fins should be. */
+  readonly wants = { gape: 0.05, flap: 0.1, back: 0.25 };
   update(dt: number) {
     if (!this.root.visible || dt <= 0) return;
     this.t += dt;
@@ -151,7 +205,8 @@ export class Whale {
       flap = 0.16 * Math.sin(this.beat * 0.5),
       back = 0.25,
       stroke = 1;
-    if (this.doing === 'swim') {
+    if (this.doing === 'roam') ({ gape, flap, back } = this.wants);
+    else if (this.doing === 'swim') {
       this.speed = damp(this.speed, this.pace, 1.4, dt);
       this.steep = damp(this.steep, clamp(((this.course ? AFLOAT : -DEEP) - this.high) / 260, -0.5, 0.42), 1.5, dt);
       if (this.course) this.steer(this.course, dt);
@@ -214,6 +269,11 @@ export class Whale {
     this.riding = damp(this.riding, this.course && this.doing === 'swim' && this.high > -140 ? 1 : 0, 0.9, dt);
     this.stroke = damp(this.stroke, stroke, 1.4, dt);
     this.beat += dt * (0.7 + this.speed / 190);
+    if (this.doing === 'roam') {
+      this.roam(dt);
+      this.limber(dt, gape, flap, back);
+      return;
+    }
     // on along the world
     const step = this.speed * dt,
       a = (Math.cos(this.steep) * step) / (this.orb.R + this.high),
@@ -231,14 +291,19 @@ export class Whale {
       b.roll = this.roll;
       this.been.unshift(b);
     }
-    body.gape = damp(body.gape, gape, 1.8, dt);
-    const { fins } = body;
+    this.limber(dt, gape, flap, back);
+    this.tear(dt);
+  }
+  /** Its mouth and its fins, and all of it laid out. */
+  private limber(dt: number, gape: number, flap: number, back: number) {
+    const { body } = this,
+      { fins } = body;
+    body.gape = damp(body.gape, gape, this.jaw, dt);
     fins.x = damp(fins.x, flap, 1.6, dt);
     fins.y = damp(fins.y, back, 1.6, dt);
     fins.z = damp(fins.z, flap, 1.4, dt);
     fins.w = damp(fins.w, back, 1.4, dt);
     this.pose();
-    this.tear(dt);
   }
   /** Turns to go `to`, which lies along the ground, no faster than `most` radians a second. */
   bear(to: THREE.Vector3, most: number, dt: number) {
@@ -270,12 +335,16 @@ export class Whale {
         d = (1 - k) * (CHIN - TAIL),
         x = Math.max(0, d - this.gone) / STRIDE,
         j = Math.min(KEPT - 2, Math.floor(x));
-      if (d < this.gone) b.copy(this.up).multiplyScalar(orb.R + this.high).add(orb.at).lerp(been[0].p, d / Math.max(1e-3, this.gone));
+      const free = this.doing === 'roam';
+      if (d < this.gone) (free ? b.copy(this.at) : b.copy(this.up).multiplyScalar(orb.R + this.high).add(orb.at)).lerp(been[0].p, d / Math.max(1e-3, this.gone));
       else b.lerpVectors(been[j].p, been[j + 1].p, Math.min(1, x - j));
       rolls[i] = lerp(d < this.gone ? this.roll : been[j].roll, this.roll, 0.45);
       // it swims from the middle back, with all of its tail; and with its back out it carries its head high, so that there is a whale ahead of whoever flies along it
       const swing = this.stroke * (5 + 72 * (1 - k) ** 2) * Math.sin(this.beat - (1 - k) * 4.4) + this.riding * (42 * Math.sin(this.beat * 0.8 - (1 - k) * 6.6) + 135 * smooth(0.55, 1, k));
-      b.addScaledVector(_a.subVectors(b, orb.at).normalize(), swing + this.lift * Math.max(0, 1 - i / 8) ** 1.3 * 1.25);
+      const over = _ups[i];
+      if (free) over.copy(been[j].up);
+      else over.subVectors(b, orb.at).normalize();
+      b.addScaledVector(over, (free ? BIG * 0.4 : 1) * swing + this.lift * Math.max(0, 1 - i / 8) ** 1.3 * 1.25);
     });
     // nothing this large bends in one place
     for (let n = 0; n < 10; n++) {
@@ -288,7 +357,7 @@ export class Whale {
     }
     bones.forEach((b, i) => {
       _z.subVectors(bones[Math.min(BONES - 1, i + 1)], bones[Math.max(0, i - 1)]).normalize();
-      _a.subVectors(b, orb.at).normalize().applyAxisAngle(_z, rolls[i] + this.turn);
+      _a.copy(_ups[i]).applyAxisAngle(_z, rolls[i] + this.turn);
       _x.crossVectors(_a, _z).normalize();
       ways[i].setFromRotationMatrix(_m.makeBasis(_x, _y.crossVectors(_z, _x), _z));
     });
@@ -362,6 +431,7 @@ export interface Near {
   readonly off: THREE.Vector3;
 }
 const _rolls: number[] = [],
+  _ups = Array.from({ length: BONES }, () => V()),
   _a = V(),
   _b = V(),
   _c = V(),

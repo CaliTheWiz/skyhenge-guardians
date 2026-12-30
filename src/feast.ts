@@ -1,0 +1,251 @@
+/* SKYHENGE GUARDIANS / feast.ts
+   How the Void Whale is first seen. It comes up out of the dark under a whole world with its mouth open, and closes it round that world. Everything that hung in the
+   air there is drawn in too, a stone at a time. Then the rest of it goes by, which takes a while. */
+import * as THREE from 'three';
+import { clamp, damp, lerp, rand, smooth } from './config';
+import { CHIN, S } from './leviathan';
+import { TIME } from './textures';
+import type { Orb } from './orbit';
+import type { Whale } from './whale';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** How far under a world it is when anybody first sees it, how fast it comes, and where along its body the world is when it begins to shut its mouth, when that takes hold of
+    the world, and where that ends up; and how far under its spine that is. */
+const FROM = 4300,
+  PACE = 520,
+  SHUT = 28 * S,
+  GRIP = 19 * S,
+  DOWN = -6 * S,
+  LOW = 7 * S;
+interface Bit {
+  readonly im: THREE.InstancedMesh;
+  readonly i: number;
+  readonly m: THREE.Matrix4;
+  readonly at: THREE.Vector3;
+  readonly q: THREE.Quaternion;
+  readonly size: THREE.Vector3;
+  readonly spin: THREE.Vector3;
+  /** Seconds from the first pull to when it lets go, and how long it takes to get there. */
+  readonly wait: number;
+  readonly takes: number;
+}
+
+export class Feast {
+  /** Seconds since it set out, below 0 when there is none, and whether the world is gone. */
+  t = -1;
+  eaten = false;
+  private held = -1;
+  private readonly home: THREE.Vector3;
+  private readonly bits: Bit[] = [];
+  private readonly touched = new Set<THREE.InstancedMesh>();
+  private readonly rise = V();
+  private readonly toShip = V();
+  private readonly dust: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** It calls, and it shuts its mouth. */
+  onCall: () => void = () => {};
+  onBite: (at: THREE.Vector3) => void = () => {};
+
+  constructor(
+    root: THREE.Object3D,
+    private readonly whale: Whale,
+    private readonly world: THREE.Object3D,
+    private readonly orb: Orb,
+  ) {
+    this.home = orb.at.clone();
+    const m = new THREE.Matrix4();
+    root.traverse(o => {
+      const im = o as THREE.InstancedMesh;
+      if (!im.isInstancedMesh) return;
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, m);
+        const at = V(),
+          q = new THREE.Quaternion(),
+          size = V();
+        m.decompose(at, q, size);
+        const d = at.distanceTo(this.home);
+        if (d > orb.R + 520 || size.x < 0.01) continue;
+        this.bits.push({ im, i, m: m.clone(), at, q, size, spin: V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), wait: rand(0, 1.6), takes: rand(1.7, 2.9) });
+        this.touched.add(im);
+      }
+    });
+    for (const im of this.touched) im.frustumCulled = false;
+    this.dust = this.streaks();
+    root.add(this.dust);
+  }
+  /** Air and dust, drawn into its mouth from all round. */
+  private streaks() {
+    const n = 700,
+      own = new Float32Array(n * 2 * 4);
+    for (let i = 0; i < n; i++) {
+      const v = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(),
+        k = Math.random();
+      own.set([v.x, v.y, v.z, k, v.x, v.y, v.z, k + 2], i * 8);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
+    g.setAttribute('own', new THREE.BufferAttribute(own, 4));
+    const l = new THREE.LineSegments(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTime: TIME, uTo: { value: V() }, uK: { value: 0 } },
+        vertexShader: 'attribute vec4 own; uniform float uTime, uK; uniform vec3 uTo; varying vec3 vC; void main(){ float tail = step(1.5, own.w), k = fract(own.w + uTime * .42), r = 1650. * pow(1. - k, 1.7) + tail * 90. * (.3 + k); float a = 2.4 * k; vec3 d = own.xyz; d.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * d.xz; vC = mix(vec3(.5, .35, 1.7), vec3(2.8, 1.7, .7), k) * smoothstep(0., .3, k) * smoothstep(1., .85, k) * (1. - tail) * uK; gl_Position = projectionMatrix * viewMatrix * vec4(uTo + d * r, 1.); }',
+        fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.); }',
+      }),
+    );
+    l.frustumCulled = l.visible = false;
+    l.renderOrder = 5;
+    return l;
+  }
+  /** Everything back where it was. */
+  clear() {
+    this.t = this.held = -1;
+    this.pulled = 0;
+    this.near = 1e9;
+    this.coming = false;
+    this.eaten = false;
+    this.dust.visible = false;
+    this.whale.body.meal.y = 0;
+    (this.orb.at as THREE.Vector3).copy(this.home);
+    this.world.position.copy(this.home);
+    this.world.scale.setScalar(1);
+    this.world.visible = true;
+    for (const b of this.bits) b.im.setMatrixAt(b.i, b.m);
+    for (const im of this.touched) im.instanceMatrix.needsUpdate = true;
+  }
+  /** It sets out, so as to be seen from the side by a ship at `p`. */
+  begin(p: THREE.Vector3, up: THREE.Vector3) {
+    this.clear();
+    this.t = 0;
+    const v = this.toShip.subVectors(p, this.home).normalize(),
+      a = this.rise.copy(up).addScaledVector(v, -up.dot(v)).normalize(),
+      back = V().crossVectors(a, v).multiplyScalar(0.94 * this.side).addScaledVector(v, -0.34).normalize();
+    a.addScaledVector(v, -0.06).normalize();
+    back.addScaledVector(a, -back.dot(a)).normalize();
+    const { whale } = this;
+    whale.speed = whale.pace = PACE;
+    whale.nimble = 0.02;
+    whale.wring = 0.35;
+    whale.float(V().copy(this.home).addScaledVector(back, LOW).addScaledVector(a, -FROM), a, back);
+    whale.to.copy(whale.at).addScaledVector(a, 30000);
+    whale.back.copy(back);
+    // over backwards and round in front of its own tail
+    const way = (s: number, r: number, t: number) => V().copy(this.home).addScaledVector(back, s).addScaledVector(a, r).addScaledVector(v, t);
+    this.loop = [way(1500, 3300, 100), way(2700, 2100, 500), way(2100, 700, 1100)];
+    whale.wants.gape = 0.05;
+    whale.wants.flap = -0.25;
+    whale.wants.back = 0.7;
+    this.onCall();
+  }
+  update(dt: number, ship: THREE.Vector3) {
+    if (this.t < 0) return;
+    this.t += dt;
+    const { whale, orb, world } = this,
+      { body, wants } = whale,
+      at = orb.at as THREE.Vector3,
+      z = CHIN + _a.subVectors(at, whale.at).dot(whale.way);
+    if (this.held < 0) {
+      wants.gape = z > CHIN + 1900 ? 0.05 : z > SHUT ? 1 : 0;
+      whale.jaw = z > SHUT ? 1.5 : 1.9;
+      wants.flap = z > CHIN + 900 ? -0.25 : 0.55;
+      if (z < SHUT) {
+        // its throat gives before its mouth is shut, and what is in it is squeezed
+        const k = smooth(0.95, 0.35, body.gape);
+        body.meal.set(z, 0.75 * k, 11 * S);
+        world.scale.setScalar(1 - 0.4 * k);
+      }
+      if (z < GRIP) {
+        this.held = 0;
+        this.onBite(at);
+      }
+    } else {
+      // it goes down with the world in its throat
+      this.held += dt;
+      const k = smooth(0, 4.6, this.held);
+      wants.gape = 0.12 * smooth(6, 2, this.held);
+      body.meal.set(lerp(GRIP, DOWN, k), lerp(0.75, 0.55, k) * smooth(6, 3, this.held), 11 * S);
+      if (!this.eaten) {
+        body.place(lerp(GRIP, DOWN, k), 0, -lerp(LOW, 4 * S, k), _b);
+        at.lerp(_b, clamp(this.held * 1.6, 0, 1));
+        world.position.copy(at);
+        world.scale.setScalar(0.6);
+        if (this.held > 1.8) {
+          this.eaten = true;
+          world.visible = false;
+          at.y -= 1e6; // nothing is there to be pulled by any more
+        }
+      }
+      if (this.held > 1.2) this.turn(dt, ship);
+    }
+    // what hung about that world goes in with it
+    whale.body.place(15 * S, 0, -6 * S, _c);
+    const pull = smooth(CHIN + 1500, CHIN + 100, z) * (this.held < 0 ? 1 : smooth(4.5, 2.5, this.held));
+    this.dust.visible = pull > 0.01;
+    this.dust.material.uniforms.uK.value = pull;
+    this.dust.material.uniforms.uTo.value.copy(_c);
+    if (z > CHIN + 1500 && this.held < 0) return;
+    this.pulled += dt;
+    if (this.pulled > 6) return;
+    for (const b of this.bits) {
+      const k = clamp((this.pulled - b.wait) / b.takes, 0, 1),
+        e = k * k * (0.35 + 0.65 * k);
+      _b.lerpVectors(b.at, _c, e);
+      _q.setFromAxisAngle(b.spin, 5 * k * k).multiply(b.q);
+      b.im.setMatrixAt(b.i, _m.compose(_b, _q, _d.copy(b.size).multiplyScalar(k < 1 ? 1 - 0.5 * e : 1e-3)));
+    }
+    for (const im of this.touched) im.instanceMatrix.needsUpdate = true;
+  }
+  private pulled = 0;
+  /** Then it comes round for whoever was watching. `near` is how far along it they are by then: under 30 of its measures they are in its mouth. */
+  near = 1e9;
+  private coming = false;
+  private loop: THREE.Vector3[] = [];
+  /** To which side of whoever watches its back is. */
+  side = 1;
+  private turn(dt: number, ship: THREE.Vector3) {
+    const { whale } = this,
+      { wants } = whale;
+    _d.subVectors(ship, whale.at);
+    this.near = CHIN + _d.dot(whale.way);
+    const round = this.loop[0];
+    if (round) {
+      whale.to.copy(round);
+      whale.back.copy(whale.up);
+      whale.pace = 700;
+      whale.nimble = damp(whale.nimble, 0.75, 1.2, dt);
+      wants.flap = 0.3 * Math.sin(this.held * 0.8);
+      wants.back = 0.3;
+      if (_a.subVectors(round, whale.at).dot(whale.way) < 350) this.loop.shift();
+      return;
+    }
+    const off = whale.way.angleTo(_d);
+    whale.nimble = damp(whale.nimble, off > 0.5 ? 0.46 : 0.9, 0.9, dt);
+    whale.wring = 1.1;
+    whale.pace = this.near < CHIN + 1500 && off < 0.6 ? 420 : 760;
+    whale.to.copy(ship).addScaledVector(whale.up, LOW);
+    whale.back.copy(this.rise);
+    wants.flap = off > 0.5 ? 0.3 * Math.sin(this.held * 0.8) : -0.2;
+    wants.back = off > 0.5 ? 0.3 : 0.7;
+    // its breath draws in whoever is before it
+    if (this.near < CHIN + 1100 && this.near > 24 * S && off < 1) {
+      _a.copy(whale.at).addScaledVector(whale.way, this.near - CHIN).addScaledVector(whale.up, -LOW).sub(ship);
+      ship.addScaledVector(_a, Math.min(1.2, 45 / Math.max(1, _a.length())) * dt);
+    }
+    if (off < 0.7 && this.near < CHIN + 1900) this.coming = true;
+    if (this.coming) {
+      whale.jaw = 1.6;
+      wants.gape = this.near < 24 * S ? 0 : 1;
+      wants.flap = -0.2;
+      whale.pace = 420;
+      if (this.near < CHIN + 100) whale.to.copy(whale.at).addScaledVector(whale.way, 1000);
+    }
+  }
+}
+const _a = V(),
+  _b = V(),
+  _c = V(),
+  _d = V(),
+  _q = new THREE.Quaternion(),
+  _m = new THREE.Matrix4();

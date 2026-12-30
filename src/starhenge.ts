@@ -190,7 +190,7 @@ export class Starhenge implements Land {
     game.bay.pickups.clear(() => true);
     game.eclipse = game.eclipseTo = 0;
     this.shut = { near: camera.near, far: camera.far };
-    camera.far = 9000;
+    camera.far = 16000;
     camera.updateProjectionMatrix();
     deep.begin();
     this.pikes.begin();
@@ -506,7 +506,7 @@ export class Starhenge implements Land {
       { skiff: s } = game,
       { whale, orbit } = deep;
     const n = whale.near(s.pos, _near);
-    this.hunt.update(dt, s, n, orbit.near === GIANT && (this.stage === 'hunt' || this.stage === 'free'));
+    this.hunt.update(dt, s, n, deep.feast.t < 0 && orbit.near === GIANT && (this.stage === 'hunt' || this.stage === 'free'));
     if (s.dead || s.phased || whale.doing === 'gulp' || (this.stage === 'free' && n.z > CHIN * 0.3 && whale.body.gape > 0.2)) return;
     if (n.deep < -2.5) return;
     // along its skin a ship slides: none of its speed is lost, and nothing breaks

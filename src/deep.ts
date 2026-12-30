@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { AIR, Airs, GL_AIR } from './air';
 import { TAU, clamp, seeded, smooth } from './config';
+import { Feast } from './feast';
 import { Whale } from './whale';
 import { WAKER, raise, stand } from './henges';
 import { IceRing } from './icering';
@@ -82,8 +83,9 @@ export class Deep {
   readonly ice: IceRing;
   /** What hides in the sun. */
   readonly sun: SunRock;
-  /** What swims under the clouds of the great world. */
+  /** What swims out there, and what it does to one of the worlds. */
   readonly whale: Whale;
+  readonly feast: Feast;
 
   constructor(
     private readonly map: WorldBuilder,
@@ -150,6 +152,7 @@ export class Deep {
     this.stones();
     this.built();
     this.specks();
+    this.feast = new Feast(this.root, this.whale, this.worlds[1].root, CRACKED);
     this.root.visible = false;
     this.map.scene.add(this.root);
   }
@@ -357,6 +360,7 @@ export class Deep {
     this.orbit.begin();
     this.airs.begin();
     this.ice.clear();
+    this.feast.clear();
     this.whale.put(round(GIANT, Math.PI, 0).sub(GIANT.at), E2);
     for (const l of this.adrift) this.put(l, l.loose!.home, 1);
     this.adrift.clear();
@@ -442,6 +446,7 @@ export class Deep {
       pierced = this.ice.update(dt, lens, ship, vel);
     this.airs.near.forEach((k, i) => this.worlds[i].sink(k));
     this.sun.update(dt, lens, ship);
+    this.feast.update(dt, ship);
     this.whale.update(dt);
     WAKER.uWaker.value.copy(ship);
     this.map.rim.intensity = 1.3 + this.airs.flash * 5;
