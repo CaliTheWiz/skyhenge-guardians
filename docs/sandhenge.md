@@ -3,7 +3,7 @@
 - Sandhenge (`src/sand.ts`) is a race over open desert that is also a dogfight, then the void's crystals, then the chase after the Void
   Scorpion and the fight in its den. `src/gorge.ts` is the course
   and all that a ship can touch, `src/strata.ts` the sand and rock and what comes loose, `src/wastes.ts` what stands there, `src/flora.ts`
-  what grows there, `src/gale.ts` the storm, `src/gust.ts` its giant gusts, `src/squall.ts` the one that comes up behind in the chase, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
+  what grows there, `src/gale.ts` the storm, `src/gust.ts` its giant gusts, `src/squall.ts` the one that follows you from the line to the den, `src/sting.ts` the scorpion under it, `src/raiders.ts` what flies in it, `src/secrets.ts` what is hidden behind
   the start, `src/hoops.ts` the sun rings that give speed, `src/hold.ts` the crystals past the finish, `src/scorpion.ts` the chase and the
   fight, and `src/rubble.ts` what falls and what it spits there.
 - **It is a file of its own** (`LOADS` in `src/lands.ts`), about 85 kB to load, so that the game opens as fast as without it. It is fetched when somebody comes home, and made
@@ -65,6 +65,13 @@
   Rolling into it cuts through at full speed and fills the boost. The raiders lose as much at the same places wherever you are (`Raider.sand`), so it is
   the same race for everybody. `GUSTS` says where: open ground, as nobody can see far in there, and far enough apart that one is gone before the next is
   seen. Now and then one comes over while nobody races, so it has been met before it counts.
+- **The great storm comes up behind the line as the lamps go down, and follows from then on** (`src/squall.ts`). It is why there is only one way to go, and what buries the course.
+  - It never overtakes. Its front keeps between `RACE.near` and `RACE.far` behind the ship, closer to a slow one, and only ever moves forward. In long swells it comes up and drops back, or it would be forgotten.
+  - Flying back into it is a crash, and the race begins again. That takes turning round: a ship that is thrown back by a hit has the storm give way before it, as that is nobody's choice.
+  - It has to be felt while looking ahead, since nobody looks back in a race. It roars from behind, puffs of its sand run past on both sides, the light goes brown, and its crest comes into the
+    sky overhead when it is near. Nothing about it is written on the screen until it has taken a ship.
+  - A heap of sand pours over the floor ahead of the front. The course behind it is left as it is and only hidden: nobody gets to see it again before the scorpion is free.
+  - Raiders who fall behind the front are gone from the picture.
 - **At the ends of the desert the same storm swallows a ship for a second and throws it back** (`blast` in `src/gorge.ts`) and brings its nose round for a second. Without the
   nose it would only fly into the edge again and hang there. The storm beside the starting ring does it too, far enough back to see the ring.
 - **A ship that flies straight ahead flies straight.** It used to follow every ripple of the ground, half by moving and half by tipping the view, and rocked
@@ -102,8 +109,8 @@
 - A real sting either thrusts or goes round in a ring and comes back. The great stab is the first kind and leaves it open. The quick ones
   before it (`jab`, and `feint` for the claws) are the second: weaker, and they open nothing. They hit whoever hovers and miss whoever flies.
   In the thrust the tail is drawn tight (`taut`): the sway of the body reaches its tip as well, and carried it up to 10 m off its mark.
-- **The storm behind the chase** (`src/squall.ts`) starts far back and is close by the time the den is near, its two ends reaching forward past the ship. It pushes
-  a slow ship on and never hurts: it is there so that there is one way to go. In the den it goes round the foot of the walls.
+- **At the gate the storm waits** while the others come in and hit the rock, and then stands before it until the crystals are broken. With the chase it comes on again, its two ends reaching
+  forward past the ship, and is close by the time the den is near. Only there does it push a slow ship on. Whoever flies into it past the gate is put back ahead of it, as after any other loss there. In the den it goes round the foot of the walls.
 - **The den** (`Den` in `src/gorge.ts`) is a round hall at the end of the line. As the fight begins the storm fills the way in with sand, from the floor to the roof and past both sides (`drift`), and it stays full: any gap would show a tunnel that nobody can fly into. It is a slope like the rest of the floor, so ships slide up it, and what blows runs down over it. When the fight is won the storm goes, and the way on is another one ([The free desert](free-desert.md)). Its floor, side and roof are plain functions, and `round` holds a ship in it.
 - **It is set free, not killed.** The void has grown over the scorpion as black glass, and that is what breaks (`Coat`, `coat` in `src/scorpion.ts`). A claw that
   loses its crystal burns back to honey-coloured stone and turquoise light, and has no more part in the fight: it hangs and is dragged along
