@@ -395,7 +395,7 @@ export default async ({ browser, url }) => {
       out[up ? 'saved' : 'gone'] = { kept: game.progress.racer, came: look().there };
       let bad = 0;
       if (up)
-        go(60 * 9, () => {
+        go(60 * 13, () => {
           const p = r.mark.pos;
           bad += +S.gorge.solid(p.x, p.y - 4, p.z);
           return false;
