@@ -96,8 +96,9 @@ const arriving = async ({ browser, url }) => {
       before: `localStorage.setItem('skyhenge-levels', '{"all":false,"beaten":[]}');localStorage.setItem('skyhenge-3-levels', '{"all":false,"beaten":["skyhenge","sandhenge"]}');localStorage.setItem('skyhenge-slot', '1')`,
     });
     await run(page, 5);
+    // the ways into the desert and into Starhenge
     const far = await page.evaluate(() => [game.home.seen, game.home.doors.filter(d => d.sheet.open).length, game.progress.home, game.eclipse]);
-    check(far[0] && far[1] === 1 && !far[2] && !far[3], 'with a new save in use the menu still shows how far another has come ' + far);
+    check(far[0] && far[1] === 2 && !far[2] && !far[3], 'with a new save in use the menu still shows how far another has come ' + far);
     await page.evaluate(() => game.start());
     await run(page, 5);
     check(await page.evaluate(() => game.home.doors.every(d => !d.sheet.open) && !game.home.place.visible && game.eclipse === 1 && !game.keeper.settled), 'and the run in it starts from nothing');
