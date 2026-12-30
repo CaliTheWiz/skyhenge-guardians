@@ -215,11 +215,22 @@ export default async ({ browser, url }) => {
         vel.copy(s.vel);
         return false;
       });
-      return { ...o, end: now(), kept: L.reached() };
+      const end = now(),
+        kept = L.reached();
+      // and in there it has let go
+      pass(0.1);
+      ship.copy(s.pos);
+      pass(1, () => {
+        o.held = Math.max(o.held ?? 0, s.pos.distanceTo(ship) * 60);
+        ship.copy(s.pos);
+        return false;
+      });
+      return { ...o, end, kept };
     }, where);
     const { end, kept, ...rest } = r;
     check(r.secs > 10 && r.secs < 60 && end.stage === 'belly', `${where}: when the last crystal has gone it eats a world and comes for the ship ` + say(rest));
     check(r.step < 25 && r.deep > 250, `${where}: it swims all the way, and not through the great world`);
+    check(r.held < 130, `${where}: inside it nothing pulls the ship any more (${r.held.toFixed(0)} m/s)`);
     check(r.unseen < 25, `${where}: nothing moves the ship while there is nothing to see`);
     check(where === 'on' ? r.with : !r.with && !r.blocked && r.inView && r.gape > 0.5 && r.dust, where === 'on' ? 'whoever is down on that world goes with it' : `${where}: it draws the ship in with its mouth open and in full view, and dust and stones too`);
   }

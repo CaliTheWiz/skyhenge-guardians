@@ -576,7 +576,7 @@ export class Starhenge implements Land {
   private inside(broken: readonly number[] = []) {
     const { game, deep, belly } = this;
     this.go('belly');
-    deep.feast.gone = true; // whoever went down with it was there before it was all gone
+    deep.feast.clear(true); // it has let go of the ship, and whoever went down with that world was there before it was all gone
     deep.root.visible = false;
     deep.orbit.shut = { orbs: [], pace: 1.75 }; // nothing pulls in there: the heart can be flown round from anywhere
     belly.enter(game.skiff, broken);
