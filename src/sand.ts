@@ -17,6 +17,7 @@ import { Hoops, REACH } from './hoops';
 import { Oasis } from './oasis';
 import { lay, level, shore } from './pools';
 import { Raiders, fill } from './raiders';
+import { Remnants } from './remnants';
 import { Scorpion } from './scorpion';
 import { Secrets } from './secrets';
 import { savedPlace } from './saves';
@@ -178,6 +179,7 @@ export class Sandhenge implements Land {
   private *raise(): Making<void> {
     const { world, fx, audio, gorge: g } = this;
     yield* this.strata.raise();
+    yield* new Remnants(g, this.strata, this.wastes).raise();
     yield* this.wastes.raise();
     this.gale = new Gale(g);
     yield;
@@ -211,6 +213,7 @@ export class Sandhenge implements Land {
     };
     yield* this.wells.raise();
     this.captive = new Captive(g.den, g.root, fx, audio, () => this.game.skiff.twin(HELD));
+    g.pen = (x, y, z) => this.captive.solid(x, y, z);
     this.captive.onTake = () => void this.game.locker.earn(HELD, 'found'); // at once, whatever becomes of the ship while it comes
     this.captive.onJoin = () => this.joined();
     yield;

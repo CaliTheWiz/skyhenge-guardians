@@ -135,8 +135,7 @@ export class Wells {
   }
   /** Builds them, with places to stop on the way. */
   *raise(): Making<void> {
-    const { g, st } = this;
-    void g.hollows; // finds out where they are
+    const { st } = this;
     yield* layTarns();
     const [bark, frond] = palmMaterials(),
       made = {

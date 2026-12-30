@@ -7,7 +7,7 @@
    and wastes.ts. */
 import * as THREE from 'three';
 import { TAU, clamp, damp, hash2, lerp, noise2, seeded, smooth, wrapAngle } from './config';
-import { HOLLOWS, dip, own, settle } from './hollows';
+import { HOLLOWS, dip, settle } from './hollows';
 import { crag } from './pools';
 import { TIME } from './textures';
 import type { PlayerSkiff } from './entities';
@@ -486,6 +486,8 @@ export interface Block {
   readonly z: number;
   readonly r: number;
   readonly top: number;
+  /** For what hangs or lies across something: there is a way under it. */
+  readonly foot?: number;
 }
 /** How much of the way from the crest of a bank to the lie of the land it is there, 0 to 1, `d` metres past it. `slant` is how far the bank
     reaches out for each metre it goes up. */
@@ -614,6 +616,20 @@ export class Gorge {
       return (o.x - x) ** 2 + (o.z - z) ** 2 < (r + pad) ** 2;
     });
   }
+  /** Whether a spot on the free sand is spoken for: by water, by the way into the den, or by a rock. */
+  littered(x: number, z: number, pad: number) {
+    return (
+      this.den.far(x, z) < SKYLIGHT.r + 40 + pad ||
+      this.rocks.free.get(this.square(x, z))?.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + pad) ** 2) ||
+      this.kept.some(([s, a, r]) => {
+        const o = this.place(s, a, 0, _at);
+        return (o.x - x) ** 2 + (o.z - z) ** 2 < (r + pad) ** 2;
+      })
+    );
+  }
+  private square(x: number, z: number) {
+    return (Math.floor(x / ROOMY) + 500) * 1024 + Math.floor(z / ROOMY);
+  }
   readonly blocks: Block[] = [];
   /** Rock that hangs free, so that there is a way under it. */
   readonly balls: { x: number; y: number; z: number; r: number }[] = [];
@@ -634,7 +650,7 @@ export class Gorge {
   }
   /** The rocks that a ship there could be touching. */
   strewn(x: number, z: number): readonly Block[] {
-    return this.rocks[this.buried ? 'free' : 'race'].get((Math.floor(x / ROOMY) + 500) * 1024 + Math.floor(z / ROOMY)) ?? NONE;
+    return this.rocks[this.buried ? 'free' : 'race'].get(this.square(x, z)) ?? NONE;
   }
   /** How far past the banks a ship can go, to the right and to the left, along the main line. */
   private readonly out: readonly [Float32Array, Float32Array];
@@ -692,6 +708,7 @@ export class Gorge {
         this.under.push({ x: c.x, y: c.y + c.h, z: c.z, r: c.w + 34, s: -1, h: 0, run: 0 });
       }
     this.out = [this.reach(1), this.reach(-1)];
+    void this.hollows;
     this.main.barriers.push(
       ...WALLS,
       ...ARCHES.map(([s, half]) => {
@@ -1103,7 +1120,7 @@ export class Gorge {
     if (e < foot) y = lerp(this.den.y + this.den.dome(r) + lip + 5 * smooth(r, crest, e), y, smooth(crest, foot, e));
     for (const h of this.hollows) {
       const d = Math.hypot(h.x - x, h.z - z);
-      if (d < h.r + 80) y = lerp(h.y + h.floor, y, smooth(h.r, h.r + 80, d)) - 6 * +own(x, z); // wells.ts draws what is in them
+      if (d < h.r + 80) y = lerp(h.y + h.floor, y, smooth(h.r, h.r + 80, d));
     }
     for (const q of this.pins) {
       const d = Math.hypot(q.x - x, q.z - z);
@@ -1129,7 +1146,7 @@ export class Gorge {
     this.drifts.set(k, v);
     return v;
   }
-  /** Height of the free sand anywhere past `SEAM`, just as it is drawn. The ship, the water and all that stands out there go by this. */
+  /** Height of the free sand anywhere past `SEAM`, just as it is drawn. The ship and all that stands out there go by this. */
   wild(x: number, z: number) {
     const low = dip(x, z);
     if (low !== null) return low;
@@ -1248,13 +1265,15 @@ export class Gorge {
   }
   /** Something alive that shots stop at, once there is one. */
   bulk: ((x: number, y: number, z: number) => boolean) | null = null;
+  /** And what stands in the middle of the den in the free desert (captive.ts). */
+  pen: ((x: number, y: number, z: number) => boolean) | null = null;
   solid(x: number, y: number, z: number) {
-    if (this.bulk?.(x, y, z)) return true;
+    if (this.bulk?.(x, y, z) || this.pen?.(x, y, z)) return true;
     const den = this.den;
     if (this.buried && this.healed(x, z)) {
       const far = den.far(x, z);
       if (far < SKYLIGHT.r && y > den.floor(x, z)) return false;
-      if (far > den.r || y > den.y + den.dome(far) + 4) return y < this.wild(x, z) || this.strewn(x, z).some(q => y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
+      if (far > den.r || y > den.y + den.dome(far) + 4) return y < this.wild(x, z) || this.strewn(x, z).some(q => y < q.top && y > (q.foot ?? -1e9) && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
     }
     if (den.has(x, z)) return y < den.floor(x, z) || y > den.top(x, z) || den.posts.some(q => y < q.top && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
     const h = this.find(x, y, z),
@@ -1828,7 +1847,7 @@ export class Gorge {
         dz = p.z - q.z,
         d2 = dx * dx + dz * dz,
         R = q.r + HULL;
-      if (d2 > R * R || p.y > q.top + HULL) continue;
+      if (d2 > R * R || p.y > q.top + HULL || p.y < (q.foot ?? -1e9) - HULL) continue;
       const d = Math.sqrt(d2) || 1,
         into = (v.x * dx + v.z * dz) / d;
       p.x = q.x + (dx / d) * R;
