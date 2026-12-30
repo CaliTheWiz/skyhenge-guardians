@@ -2,7 +2,7 @@
    What a save has won: the levels beaten in it, the ships and the home that come with them, and what else has been found. */
 import { CHASSIS_IDS } from './config';
 import { SLOTS, canSave, keepName, keepPlace, keepRun, keepShip, keepStory, keepTunnel, keyOf, load, save, saveSlot, savedRun, savedShip, useSlot } from './saves';
-import type { ChassisId, FindId, LevelId, SaveSlot } from './types';
+import type { ChassisId, FindId, LevelId, PieceId, SaveSlot } from './types';
 
 /** The ship every new save starts in. The others are won, and swapped at home. */
 export const FIRST: ChassisId = 'interceptor';
@@ -22,6 +22,12 @@ const FROM: Partial<Record<ChassisId, SkinFrom>> = { interceptor: 'found', drago
 export const skinFrom = (k: ChassisId): SkinFrom => FROM[k] ?? 'level';
 /** The ships won off the way. No save has one until it has won it, not even a save from before ships had to be won. */
 export const aside = (k: ChassisId) => LEVELS.some(l => l.aside && l.wins === k);
+
+/** The broken mirror lies in pieces, one in each of these worlds from when that is free (mirror.ts). The air over the fox's island breaks once they are found (`fox`). */
+export const PIECES: readonly PieceId[] = ['sandhenge', 'starhenge', 'icehenge', 'wildhenge', 'stormhenge'];
+/** Those that are in the game by now, which are all it takes. A world goes in here with its own piece, and never before that hangs somewhere, or nobody new
+    could get to the fox. */
+export const HUNG: readonly PieceId[] = ['sandhenge'];
 
 /** Left by the intro there used to be. */
 const STORY = 'skyhenge-story',
@@ -68,6 +74,8 @@ export interface Won {
   /** Whether the racer who overslept is up. He is from when he is first woken, and if he still slept when the desert came free he is gone. Saves that freed it before
       that was counted have him. */
   readonly racer?: boolean;
+  /** The pieces of the broken mirror it has. */
+  readonly pieces?: readonly PieceId[];
 }
 // a browser that blocks storage still counts what is won until the page closes
 const held = new Map<SaveSlot, Won>();
@@ -88,6 +96,7 @@ const read = (n: SaveSlot): Won | null => {
     crack: d.crack === true,
     springs: ((v: unknown) => (Array.isArray(v) ? v.filter((i): i is number => Number.isInteger(i)) : []))((d as { springs?: unknown }).springs),
     racer: ((v: unknown) => (typeof v === 'boolean' ? v : undefined))((d as { racer?: unknown }).racer),
+    pieces: ((v: unknown) => PIECES.filter(id => Array.isArray(v) && v.includes(id)))((d as { pieces?: unknown }).pieces),
     first: CHASSIS_IDS.find(k => k === d.first) ?? FIRST,
     had: Array.isArray(had) ? CHASSIS_IDS.filter(k => had.includes(k)) : early(beaten), // without a list it was last kept by a game with one world
     beaten,
@@ -168,6 +177,19 @@ export class Progress {
   breakSky() {
     this.won = { ...this.won, crack: true };
     keep(this.slot, this.won);
+  }
+  /** The pieces of the broken mirror that were found. */
+  get pieces(): readonly PieceId[] {
+    return this.won.pieces ?? [];
+  }
+  takePiece(id: PieceId) {
+    if (this.pieces.includes(id)) return;
+    this.won = { ...this.won, pieces: [...this.pieces, id] };
+    keep(this.slot, this.won);
+  }
+  /** Whether the fox is to be found at home. Whoever had followed it before the mirror was in pieces keeps what they won. */
+  get fox() {
+    return this.crack || this.done('foxwood') || HUNG.every(id => this.pieces.includes(id));
   }
   /** The wells that are open, by where they come in HOLLOWS (hollows.ts). */
   get springs() {

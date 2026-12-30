@@ -3,6 +3,12 @@
 `src/rift.ts` is the broken air it is caught in at home, `src/stray.ts` the run it leads you on, `src/crack.ts` the way in it tears open, `src/ripple.ts` what those two are both made of, `src/wood.ts` the place behind it and
 `src/ninetail.ts` the fight, and `src/foxwood.ts` makes a world of them ([Adding a world](worlds.md)). All of it moves the one fox in `src/fox.ts`.
 
+- **It is not at home until the mirror has been found** (`fox` in `src/progress.ts`). A mirror broke into five pieces, and one hangs in each of Sandhenge, Starhenge, Icehenge,
+  Wildhenge and Stormhenge from when that world is free. A save that holds every piece in `HUNG` has the rift over the island; any other has only the island. **`HUNG` names the
+  worlds that have their piece by now.** A new one goes in there in the same change that hangs it, never before, or nobody new could reach the fox. A save that broke the
+  sky or won the Shard before there were pieces keeps what it has. Nothing says how many there are or where: no line, no count, no page.
+- **In the glass is the fox's wood**, not the world the piece lies in: one view of it, the one that shows in the way in (`wood` in `src/vistas.ts`), of which each piece has the part it was cut
+  out with (`outline` in `src/mirror.ts`). Side by side they show all of it. It is painted when a ship first comes near one, a strip at a time (`bring` in `src/portals.ts`).
 - **Nothing points to it from afar.** Over the island furthest back hangs a rift (`src/rift.ts`, `RIFT` in `src/layout.ts`): a ball of air in pieces. It has no
   colour and no surface, and all that shows is what it does to the view behind it, so from across home there is nothing there and it fades in as you come.
   Only close up is there a fox in it, and none outside it. No line names it or says what to do there, nor at the way in it leaves:

@@ -381,6 +381,17 @@ export class Portals {
     this.wanted.add(s);
     this.book.want([s.vista]);
   }
+  /** Has a late one's view painted from some other world, a strip each time this is called. True once it is there. */
+  bring(v: Vista) {
+    const s = this.sheets.find(q => q.vista === v)!;
+    if (s.spread) return true;
+    this.ask(s);
+    this.dry(this.book.step());
+    return s.spread > 0;
+  }
+  private dry(done: Vista | null) {
+    for (const s of this.sheets) if (s.vista === done) s.spread = 0.001;
+  }
   /** A ring is touched where `p` is, in the world. */
   strike(s: Sheet, p: THREE.Vector3, hard = 1) {
     const q = s.spot.worldToLocal(_v.copy(p)),
@@ -389,10 +400,9 @@ export class Portals {
     s.hit = 0;
   }
   update(dt: number, ship: THREE.Vector3) {
-    const done = this.book.step(),
-      state = this.air.material.uniforms.uState.value as THREE.Vector4[];
+    this.dry(this.book.step());
+    const state = this.air.material.uniforms.uState.value as THREE.Vector4[];
     this.sheets.forEach((s, i) => {
-      if (s.vista === done) s.spread = 0.001;
       if (s.spread > 0) s.spread = Math.min(1, s.spread + dt * 0.55);
       // one that hangs in something else has its place in the world from that, and no motes until it is there to be seen
       if (s.late) (this.air.material.uniforms.uAt.value as THREE.Matrix4[])[i].copy(s.spot.matrixWorld);

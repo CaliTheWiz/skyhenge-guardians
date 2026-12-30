@@ -153,9 +153,10 @@ const desk = async ({ browser, url }) => {
         game.mouse = false;
         took.push(q.alive ? 'no' : n);
       }
-      return took;
+      return { took, left: home.flock.flying.length };
     });
-  check(down.length === 3 && !down.includes('no'), 'each can be shot down ' + down);
+  // there were three, and a shot that goes by one may bring down the next, so it can take fewer than three goes
+  check(!down.left && down.took.length <= 3 && !down.took.includes('no'), 'each can be shot down ' + down.took);
   check((await page.evaluate(() => game.shop.runes)) === runes, 'they pay no runes');
   await face(page, 90);
   check(await until(page, q => q.state === 'asleep', 600), 'and then they sit there again, in stone');

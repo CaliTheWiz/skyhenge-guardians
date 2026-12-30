@@ -5,7 +5,7 @@
    FOX_SEED=7                                other luck */
 import { check, controller, openGame, reopen, run, shot as snap } from './lib.mjs';
 
-const HOME = '{"all":true,"first":"interceptor","beaten":["skyhenge"],"times":{}}',
+const HOME = '{"all":true,"first":"interceptor","beaten":["skyhenge"],"pieces":["sandhenge","starhenge","icehenge","wildhenge","stormhenge"],"times":{}}',
   SHIPS = process.env.FOX_SHIPS?.split(','),
   SEED = Number(process.env.FOX_SEED) || 3;
 
