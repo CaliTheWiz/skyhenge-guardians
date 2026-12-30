@@ -1,6 +1,6 @@
 /* SKYHENGE GUARDIANS / touch.ts
    Thumb controls for phones and tablets. The left stick moves the ship. The right
-   thumb aims with a second stick, which starts wherever it lands: on FIRE, BOOST or BOMB, or in the space around them.
+   thumb aims with a second stick, which starts wherever it lands: on FIRE, BOOST, BOMB or a boss's power, or in the space around them.
    While no thumb is down, both sticks wait where a thumb would find them.
    Fingers are read from touch events, because each one lists every finger that is on the glass at that moment. A lift the
    browser never reported shows up as a finger missing from the next list, so nothing can stay held down by mistake. */
@@ -304,8 +304,8 @@ export class TouchController {
   }
   /** The control a touch began on. */
   private under(at: EventTarget | null) {
-    const { fire, boost, bomb, lever, zone, aimZone } = this.el;
-    return [fire, boost, bomb, lever, zone, aimZone].find(on => on.contains(at as Node | null)) ?? null;
+    const { fire, boost, bomb, power, lever, zone, aimZone } = this.el;
+    return [fire, boost, bomb, power, lever, zone, aimZone].find(on => on.contains(at as Node | null)) ?? null;
   }
   /** The stick a finger there drives, if any. */
   private stickOf({ on, as }: Held) {
@@ -333,6 +333,7 @@ export class TouchController {
     if (!fresh) return;
     if (on === this.el.boost) this.game.rollBuffer = INPUT_BUFFER.roll; // same buffered parry as the Space key
     if (on === this.el.bomb) this.game.holdBomb();
+    if (on === this.el.power) this.game.usePower();
   }
   private slide(f: Finger, t: number) {
     const h = this.held.get(f.id);
@@ -377,14 +378,14 @@ export class TouchController {
       p.at.copy(h.at);
     }
   }
-  /** FIRE and BOOST do their job for exactly as long as a finger is on them. BOMB waits for the finger to lift. Sliding the same
-      finger aims, on all three. */
+  /** FIRE and BOOST do their job for exactly as long as a finger is on them. BOMB waits for the finger to lift, and a boss's power goes
+      at the touch. Sliding the same finger aims, on all of them. */
   private press() {
-    const { fire, boost, bomb } = this.el,
+    const { fire, boost, bomb, power } = this.el,
       on = new Set<HTMLElement>();
     for (const h of this.held.values()) on.add(h.on);
     this.state.fire = on.has(fire);
     this.state.boost = on.has(boost);
-    for (const b of [fire, boost, bomb]) b.classList.toggle('down', on.has(b));
+    for (const b of [fire, boost, bomb, power]) b.classList.toggle('down', on.has(b));
   }
 }

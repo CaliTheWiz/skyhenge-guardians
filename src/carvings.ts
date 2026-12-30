@@ -104,8 +104,8 @@ export const SCALES = 'KEEPER OF THE SKY ';
 export const FALLS = 'MOVE ON ';
 /** The stones round the fox's clearing, four runes at the most to each. */
 export const CLEARING = ['YOU', 'FOUND', 'THE', 'WAY', 'SO', 'COME', 'AND', 'PLAY'] as const;
-/** Hulls: the drive stones, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
-export const HULLS = { drive: 'FLIGHT', flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
+/** Hulls: the drive stones, the lids on the upgraded Arrow's blades, left and right, the Spark's flanks and vanes, the Hammer's faces, the Needle's wings, the hawk's spine and the turtle's shell. */
+export const HULLS = { drive: 'FLIGHT', lids: ['OUR', 'SKY'], flanks: ['ZIP', 'ZAP'], vanes: 'DART', hammer: ['HI', 'GO'], needle: 'FLIT', spine: ['SOAR', 'HIGH'], shell: 'HOLD FAST' } as const;
 /** Under the lava. Round the great room from the left, between its ribs: 8, 10 and 8 at the most, and the same again past the door. */
 export const NEST = ['THE HAWK', 'LOVES FIRE', 'AND SKY', 'FLY WITH', 'US AND SEE', 'THE SUN'] as const;
 /** The five slabs that hang in each dead end. */

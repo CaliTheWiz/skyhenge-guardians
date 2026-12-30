@@ -15,7 +15,10 @@ thumb slides. BOOST aims the same way, and a quick tap does the ship's special m
 without shooting, and a small faint stick waits there, in the gap above FIRE, because nothing else showed a new player that
 the right thumb steers the view. It is the same stick that follows the thumb, so there is never a second one. It has no word
 on it, and it stays dimmer than everything that can be pressed. The cost is that one thumb can't hold FIRE and BOOST
-together. BOMB is aimed the same way, by sliding the finger that holds it. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
+together. BOMB is aimed the same way, by sliding the finger that holds it. What a freed boss lent has a button of its own, in gold, once there is
+something for it. It is right over FIRE, where the thumb already is, and the faint stick waits in the empty space above it instead: a stick
+that only says that the thumb has a job can be further off than a button that has to be hit in a fight. It never goes away for it.
+In Plane the lever has that place and is too tall to share it, so upright the button is over BOMB, and sideways past BOMB. One press does all of it. While FIRE is held, the view drifts gently onto a target; that is aim help, not auto-fire.
 
 The thumbs are in the same places on every ship. What changes from ship to ship is how the ship answers the left stick (see
 Ships below). Whatever a ship does, it must stop by itself when the stick is let go; `flight` checks every ship, picking each

@@ -20,6 +20,8 @@ const SPIN = {
   /** Moving further than this, in pixels, or holding longer than this, in ms, is looking at the ship and never a click. */
   slop: 6,
   hold: 350,
+  /** How far a hull may reach, in units, before the lens stands back from it even when it is untouched. */
+  reach: 7,
   /** Turned this far, in radians, the player has the idea and the hint goes for good. */
   learnt: 0.8,
 };
@@ -34,6 +36,7 @@ export class Turntable {
   /** 0 until it is first turned, then 1: the lens stands back far enough for any side of it. */
   private wide = 0;
   private far = 0;
+  private back = 0;
   private finger: number | null = null;
   private x = 0;
   private y = 0;
@@ -142,12 +145,14 @@ export class Turntable {
   /** How far off the lens has to stand. An untouched ship may run a little past the edge of an upright phone; one that is
       being looked at has to fit whichever way it is turned. */
   room(stage: { R: number; w: number; h: number }, H: number) {
-    if (!this.wide) return stage.R;
     const r = this.game.skiff.span(),
+      grown = Math.max(1, r / SPIN.reach), // an upgraded ship can be longer than any that is not
       px = H / 0.849, // pixels per unit at a distance of one, at the title's 46 degree view
-      fit = Math.max(len(1, px / (stage.w - 6)) * r, len(1, px / stage.h) * r * Math.abs(Math.sin(this.tip)), stage.R);
+      fit = Math.max(len(1, px / (stage.w - 6)) * r, len(1, px / stage.h) * r * Math.abs(Math.sin(this.tip)), stage.R * grown);
+    this.back = this.back ? damp(this.back, stage.R * grown, 6, this.dt) : stage.R * grown;
+    if (!this.wide) return this.back;
     this.far = this.far ? damp(this.far, fit, 6, this.dt) : fit; // the next ship may be bigger
-    return stage.R + (this.far - stage.R) * this.wide;
+    return this.back + (this.far - this.back) * this.wide;
   }
   /** Tips a hull that is already turned, about the line across the player's view, so dragging down always shows its back. */
   lean(q: Quaternion) {

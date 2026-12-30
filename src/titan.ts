@@ -458,6 +458,27 @@ export function smoothed(b: GeoBatch) {
   }
   return g;
 }
+/** A tapering tube through points. One that stays in a plane does not twist if it is told what stands square to that: `across`. */
+export function sweep(b: GeoBatch, pts: (readonly [number, number, number])[], r: number[], n: number, colour: number, gold = 0, across: THREE.Vector3 | null = null) {
+  const P = new THREE.CatmullRomCurve3(pts.map(p => V(...p))).getPoints(pts.length * 4),
+    c = new THREE.Color(colour),
+    rings = P.map((p, i) => {
+      const t = P[Math.min(i + 1, P.length - 1)].clone().sub(P[Math.max(i - 1, 0)]).normalize(),
+        x = across ?? new THREE.Vector3().crossVectors(Math.abs(t.y) > 0.95 ? V(0, 0, 1) : V(0, 1, 0), t).normalize(),
+        y = new THREE.Vector3().crossVectors(t, x),
+        f = (i / (P.length - 1)) * (r.length - 1),
+        k = Math.min(f | 0, r.length - 2),
+        q = lerp(r[k], r[k + 1], f - k);
+      return Array.from({ length: n }, (_, j) => p.clone().addScaledVector(x, Math.cos((j / n) * TAU) * q).addScaledVector(y, Math.sin((j / n) * TAU) * q));
+    });
+  for (let i = 0; i < rings.length - 1; i++)
+    for (let j = 0; j < n; j++) {
+      const k = (j + 1) % n;
+      b.tri(rings[i][j], rings[i][k], rings[i + 1][j], c, gold);
+      b.tri(rings[i][k], rings[i + 1][k], rings[i + 1][j], c, gold);
+    }
+}
+
 /** A rounded lump of the void. */
 export const lump = (x: number, y: number, z: number, detail = 2) => new THREE.IcosahedronGeometry(1, detail).scale(x, y, z);
 /** A strip of it that trails off to a torn point: `long` along +y from its root, waving more the further out it gets. */

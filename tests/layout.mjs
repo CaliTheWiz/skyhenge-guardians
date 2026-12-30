@@ -24,9 +24,9 @@ const BLOCKS = [
     // title
     ['#pTap .logo', '#tap', '#rotate', '#mark', '#menu', '.page .bar-top', '#info', '#quick', '#ships', '#goSay', '#launch', '#over', '#spinHint', '#savesSay', '.slot', '.drop', '#book', '#shelf', '#thanks'],
     // in flight; #trick and #bomb are the desktop gauges, the rest of the buttons are for thumbs
-    ['#clock', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#won', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#btnFire', '#btnBoost', '#btnBomb', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
+    ['#clock', '#score', '#runes', '#boss', '#gems', '#goal', '#toast', '#won', '#lockHint', '#reticle', '#level', '#stick', '#aim', '#btnPause', '#btnTouch', '#dash', '#trick', '#bomb', '#power', '#btnFire', '#btnBoost', '#btnBomb', '#btnPower', '#lever', '#lever i', '#lever b', '#lever span', '#thrust', '#thrust i', '#thrust b', '#thrust span'],
   ],
-  ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPause', '#btnTouch'];
+  ROUND = ['#reticle', '#stick', '#aim', '#btnFire', '#btnBoost', '#btnBomb', '#btnPower', '#btnPause', '#btnTouch'];
 /* Flaws you decide to live with for now, as [pattern, why]. They are printed but do not fail the run. */
 const KNOWN = [];
 
@@ -237,6 +237,9 @@ const tour = async (browser, url, sizes) => {
       for (const a of document.getElementById('toast').getAnimations()) (a.pause(), (a.currentTime = a.effect.getTiming().duration * 0.97));
     });
     await look('canyon-fading');
+    // with what a freed boss lent, which has a button of its own, from here to the end
+    await page.evaluate(() => (game.shop.lend('fire'), game.shop.lend('sting'), game.hud.arm()));
+    await look('canyon-power');
     // the Plane controls: the lever at both ends, with the longest thing they say
     for (const v of [0, 1]) {
       await page.evaluate(v => {

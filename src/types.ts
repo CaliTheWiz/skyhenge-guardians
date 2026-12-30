@@ -146,6 +146,8 @@ export interface TouchElements {
   aim: HTMLElement;
   fire: HTMLElement;
   bomb: HTMLElement;
+  /** What a freed boss lent. */
+  power: HTMLElement;
   /** The speed lever of the Plane controls. */
   lever: HTMLElement;
   toggle: HTMLElement;
@@ -657,6 +659,8 @@ export interface HullMotion {
   apart: number;
   swirl: number;
   flung: number;
+  /** How near the sound barrier it is, 0 to 1. Only an Arrow in a held Dive gets there (ways.ts). */
+  brink: number;
   /** On show in the menu, where a creature may do as it likes. In flight it has to keep out of the way of the crosshair. */
   shown: boolean;
 }
@@ -693,6 +697,19 @@ export type Hull = {
   readonly gun: RGB;
   /** For a hull whose gun moves about: shots leave from here instead of from `gun`. */
   readonly mouth?: THREE.Object3D;
+  /** The moving parts that upgrades hang on (fittings.ts). Pairs are left and right. */
+  readonly joints?: {
+    readonly wings?: readonly THREE.Object3D[];
+    readonly core?: THREE.Object3D;
+    readonly head?: THREE.Object3D;
+    readonly tail?: THREE.Object3D;
+    readonly arms?: readonly THREE.Object3D[];
+    readonly fores?: readonly THREE.Object3D[];
+    readonly hands?: readonly THREE.Object3D[];
+    /** What is taken off once an upgrade takes its place. */
+    readonly sail?: THREE.Object3D;
+    readonly drives?: THREE.Object3D;
+  };
   readonly flex: (m: HullMotion) => void;
   /** Bakes the hull's creases, worn edges and glow the first time it is flown. Safe to call again. */
   readonly dress: () => void;

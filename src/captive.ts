@@ -74,7 +74,7 @@ export class Captive {
   /** Seconds it has been flying round. */
   private away = 0;
   private readonly bump = V();
-  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0.6, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, shown: true };
+  private readonly motion: HullMotion = { t: 0, dt: 0, pace: 0.6, boost: 0, steer: 0, drift: 0, turn: 0, rise: 0, side: 0, push: 0, apart: 0, swirl: 0, flung: 0, brink: 0, shown: true };
   /** A ship has come up to it. */
   onTake: () => void = () => {};
 
