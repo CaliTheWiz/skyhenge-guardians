@@ -22,7 +22,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     minify: 'esbuild',
-    chunkSizeWarningLimit: 1800, // three.js and the game ship as one file, but for the desert and the story before the first run
+    chunkSizeWarningLimit: 2400, // three.js and the game ship as one file, but for the desert and the story before the first run
   },
   esbuild: {
     drop: ['console', 'debugger'],

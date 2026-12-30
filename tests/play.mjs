@@ -73,6 +73,7 @@ export default async ({ browser, url }) => {
         lava += r.lava;
       }
       const tale = `${r.sec.toFixed(0)} s, score ${Math.round(r.score)}, Flow ${r.flow}x`;
+      if (r.won && lost.length) console.log(`  ${ship}, ${hands}: finished, after losing ${lost.length}: ${lost.join(', ')}`);
       check(r.won, `${ship}, ${hands}: ${r.won ? 'finished' : `stopped at ${r.stage}`} in ${tale}${lost.length ? `. Lost ${lost.length}: ${lost.join(', ')}` : ''}`);
       check(rock < 30, `${ship}, ${hands}: never stuck inside rock (${rock} frames)`);
       // one burn is 8 hull. The pilot knows where the lava is, so more than a few means its way through the canyon got worse
