@@ -62,6 +62,7 @@
   The room is the scene's.
 - **No screen says that there are secrets, how many, or which have been found** (`finds` checks every page). They are for whoever comes upon them. One pays runes, once in a save (`find` in `src/main.ts`),
   and those fly in as they always do. A new one needs a name in `FindId`.
+- **The pages of a card are buttons that share its width**, in Settings and in the collection, and the open one is filled. As words with a line under one of them they were not seen to be something to press.
 - **The collection shows what the save in use has won**, and counts it. Of the rest it shows only that there is more, not what it is or how it is won. Looking at another ship there changes nothing.
 - **The settings hold the switches**, and the controls to read.
 - **Back is always one step**, by the button, Escape or B, and comes back to the button that led there.
