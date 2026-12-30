@@ -190,7 +190,7 @@ export function caustics(o: Shape, lit: { value: number }) {
         void main(){
           if (vP.z < 0. && abs(vP.x) < 17. && vP.y < ${WAY.toFixed(1)} && -vP.z > abs(vP.x)) discard; // the way in
           vec3 d = vP - vec3(0., 19., 0.); float far = length(d); d /= far;
-          float a = atan(d.x, d.z), e = asin(d.y);
+          float a = atan(d.x, d.z), e = asin(clamp(d.y, -1., 1.));
           vec3 c = vec3(.55, .62, .75) * .05;
           for (float i = 0.; i < 15.; i++) {
             // each comes off one part of the glass, turns with it, and is a slip: long one way, and split across the other
@@ -199,7 +199,7 @@ export function caustics(o: Shape, lit: { value: number }) {
             float h = e - (hash(i + 7.) * 1.15 - .28 + .1 * sin(uTime * .17 + i * 2.)), t = hash(i + 11.) * 3.14, C = cos(t), S = sin(t);
             vec2 q = vec2(w * cos(e) * C + h * S, h * C - w * cos(e) * S) / vec2(.10 + .16 * hash(i + 17.), .035 + .05 * hash(i + 19.));
             float in_ = smoothstep(1.15, .8, abs(q.x + .3 * q.y)) * smoothstep(1.1, .55, abs(q.y));
-            c += in_ * (.45 + .55 * hash(i + 23.)) * pow(.5 + .5 * cos(q.y * 2.4 + vec3(-1.9, 0., 1.9)), vec3(1.4));
+            c += in_ * (.45 + .55 * hash(i + 23.)) * pow(max(.5 + .5 * cos(q.y * 2.4 + vec3(-1.9, 0., 1.9)), 0.), vec3(1.4));
           }
           gl_FragColor = vec4(c * uLit * 26. / (far + 8.) * .62 * smoothstep(-8., 4., vP.y), 1.);
         }`,
