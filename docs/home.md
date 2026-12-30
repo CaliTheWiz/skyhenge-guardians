@@ -52,7 +52,10 @@
   carved stones and its eclipse. Other worlds that can be begun again get a thing of their own.
   - It is driven into the rock where the Sun Gate stands in a run, rooted and not afloat, since most else at home floats. The gate itself is gone at home (`fell` in `src/world.ts`), with all
     of it that can be run into.
-  - Flying up to it is enough. The sky goes dark round you while you still fly (`dusk` in `src/main.ts`), and then the run begins. `met` answers once, then not until you have been away.
+  - The eclipse is small and shut up in the head of the shard, so that the whole of it is one thing. It is part of the crystal's own shader (`within` of `gemMaterial`), seen through each
+    facet as that bends the view, and can't show outside the crystal.
+  - It asks before it takes you in, in the same card as the tutorial's obelisk (`offer` in `src/main.ts`), as the crater is a place to fly through. Only a yes makes the sky go dark round you
+    while you still fly (`dusk`), and then the run begins. `met` answers once, then not until you have been away.
   - During a run and on the menu of a save without a home it isn't there, as there is nothing to do again, and the gate is. When the Titan falls the gate sinks and the shard breaks up
     through the rock in its place.
   - A kept run goes on from it.

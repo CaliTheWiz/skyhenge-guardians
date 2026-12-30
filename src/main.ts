@@ -1087,7 +1087,7 @@ export class GameManager {
   /** The only code that changes what is on screen. Runs on every state change. */
   entered(now: GameState) {
     const view = VIEW[now];
-    for (const s of ['title', 'pause', 'summary', 'forge', 'lesson']) getEl(s).classList.toggle('on', s === view.screen);
+    for (const s of ['title', 'pause', 'summary', 'forge', 'offer']) getEl(s).classList.toggle('on', s === view.screen);
     getEl('hud').classList.toggle('on', view.hud);
     if (this.touch) this.touch.sync();
     getEl('coda').classList.remove('on');
@@ -1598,8 +1598,8 @@ export class GameManager {
       });
     this.listenTo(getEl('upgrade'), 'click', () => this.openForge());
     this.listenTo(getEl('forgeBack'), 'click', () => this.closeForge());
-    this.listenTo(getEl('lessonYes'), 'click', () => this.start(false, 'home'));
-    this.listenTo(getEl('lessonNo'), 'click', () => this.resume());
+    this.listenTo(getEl('offerYes'), 'click', () => this.offered?.());
+    this.listenTo(getEl('offerNo'), 'click', () => this.resume());
     this.listenTo(getEl('hangar'), 'click', () => this.toTitle());
     this.listenTo(getEl('quit'), 'click', () => this.toTitle());
     this.listenTo(this.canvas, 'webglcontextlost', e => {
@@ -2441,15 +2441,19 @@ export class GameManager {
     if (stray.leading) for (const q of flock.flying) if (q.state === 'patrol' || q.state === 'roam') q.cool = Math.max(q.cool, 2); // they let you follow the fox in peace
     const k = this.home.boarding(s.pos);
     if (k && !s.dead) k === this.ship ? this.reskin() : this.trade(k);
-    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.offer();
+    if (this.fsm.inControl && this.home.primer.met(s.pos)) this.askLesson();
     if (this.fsm.inControl && this.home.forging(s.pos)) this.openForge();
-    if (this.fsm.inControl && this.home.encore.met(s.pos)) {
-      this.dusk = 0;
-      this.eclipseTo = 1;
-      this.audio.swallow(AGAIN.x, AGAIN.z, 1);
-      this.rig.punch(4);
-    }
+    if (this.fsm.inControl && this.dusk < 0 && this.home.encore.met(s.pos)) this.askSky();
     if (this.dusk >= 0 && this.eclipse === 1) this.going = 'skyhenge';
+  }
+  /** Yes to Skyhenge: the sky goes dark, and once it is, the run begins. */
+  private darken() {
+    this.resume();
+    this.dusk = 0;
+    this.eclipseTo = 1;
+    this.home.encore.call();
+    this.audio.swallow(AGAIN.x, AGAIN.z, 1);
+    this.rig.punch(4);
   }
   /** The line at the top of the screen at home. */
   private homeSign() {
@@ -3918,17 +3922,31 @@ export class GameManager {
     this.runesRun += n;
     this.runes.spawn(at, n);
   }
-  /** At the tutorial's obelisk: asks first, since it is easy to fly past it too close. The game is paused, so whatever closes the pause
-      menu says no. */
-  private offer() {
+  /** At the tutorial's obelisk. */
+  askLesson() {
+    this.offer('The tutorial', 'Play the tutorial again? You come back here when it ends.', 'Play it', () => this.start(false, 'home'));
+  }
+  /** At the shard. */
+  askSky() {
+    this.waiting ? this.offer('Skyhenge', 'Go on with the run you left?', 'Go on', () => this.darken()) : this.offer('Skyhenge', 'Play Skyhenge again?', 'Play it', () => this.darken());
+  }
+  /** What a yes to the question on the screen does. */
+  private offered: (() => void) | null = null;
+  /** Asks before anything begins, since it is easy to fly past the obelisk or the shard too close. The game is paused, so whatever closes the
+      pause menu says no. */
+  private offer(head: string, say: string, yes: string, go: () => void) {
+    this.offered = go;
+    getEl('offerHead').textContent = head;
+    getEl('offerSay').textContent = say;
+    getEl('offerYes').textContent = yes;
     this.skiff.vel.set(0, 0, 0);
     this.audio.hush();
     this.fsm.pause();
     this.keys.clear();
     this.mouse = false;
     getEl('pause').classList.remove('on');
-    getEl('lesson').classList.add('on');
-    getEl('lessonYes').focus({ preventScroll: true });
+    getEl('offer').classList.add('on');
+    getEl('offerYes').focus({ preventScroll: true });
   }
   /** Opens the forge's screen for a ship, over whichever screen is up, or at home while flying. */
   openForge(ship = this.ship) {

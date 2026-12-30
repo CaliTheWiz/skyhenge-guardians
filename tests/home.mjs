@@ -902,10 +902,25 @@ const living = async ({ browser, url }) => {
   await run(page, 2);
   const sign = (await now(page)).goal;
   await page.keyboard.down('KeyW');
-  await run(page, 60);
+  const asks = () => page.evaluate(() => document.getElementById('offer').classList.contains('on') && game.state === 'PAUSED' && game.stage === 'home');
+  for (let i = 0; i < 12 && !(await asks()); i++) await run(page, 10);
   await page.keyboard.up('KeyW');
+  const say = await page.evaluate(() => [game.eclipse, document.activeElement.id, ...['offerHead', 'offerSay', 'offerYes'].map(id => document.getElementById(id).textContent)]);
+  check((await asks()) && say.join() === '0,offerYes,Skyhenge,Go on with the run you left?,Go on', 'the shard asks before it takes you in ' + say);
+  await shot(page, 'home-again');
+  await page.click('#offerNo');
+  await run(page, 120);
+  const no = await page.evaluate(() => [game.state, game.stage, game.eclipse, game.home.encore.called]);
+  check(no.join() === 'PLAYING,home,0,-1' && !(await asks()), 'Not now goes on flying, and it lets you be ' + no);
+  await place(page, ...(await shard(page, 50)));
+  await run(page, 2);
+  await place(page, ...(await shard(page, 26)));
+  await run(page, 2);
+  check(await asks(), 'from a little way off, it asks again');
+  await page.keyboard.press('Enter');
+  await run(page, 30);
   const dim = await page.evaluate(() => [game.stage, game.eclipse]);
-  check(dim[0] === 'home' && dim[1] > 0.2, 'the sky goes dark as you fly up to it ' + dim);
+  check(dim[0] === 'home' && dim[1] > 0.2, 'and with a yes the sky goes dark ' + dim);
   await run(page, 60);
   check(!(await page.evaluate(() => game.passage.on)), 'with no passage behind it, as it leads to the very same place');
   s = await now(page);
@@ -929,10 +944,15 @@ const living = async ({ browser, url }) => {
   check((await now(page)).stage === 'home', 'a controller gets there from the menu');
   await place(page, ...(await shard(page, 60)), 20);
   await pad({ l: [0, -1] });
-  await run(page, 90);
+  for (let i = 0; i < 12 && !(await asks()); i++) await run(page, 10);
   await pad({});
-  await run(page, 70);
-  check((await now(page)).stage === 'canyon' && (await page.evaluate(() => game.world.hoops.length === 7 && game.world.gateway.visible)), 'and flies up to the shard; the Sun Gate stands again in the run');
+  await run(page, 40);
+  check(await asks(), 'and flies up to the shard, which asks');
+  await pad({ b: [0] });
+  await run(page, 2);
+  await pad({});
+  await run(page, 80);
+  check((await now(page)).stage === 'canyon' && (await page.evaluate(() => game.world.hoops.length === 7 && game.world.gateway.visible)), 'A is a yes; the Sun Gate stands again in the run');
   await context.close();
 };
 const leaving = async ({ browser, url }) => {
@@ -1023,8 +1043,12 @@ const leaving = async ({ browser, url }) => {
       m = await q.evaluate(() => (r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('#stick .ring').getBoundingClientRect()));
     await t('touchStart', [[1, ...m]]);
     await t('touchMove', [[1, m[0], m[1] - 60]]);
-    await run(q, 170);
+    const asks = () => q.evaluate(() => document.getElementById('offer').classList.contains('on') && game.state === 'PAUSED');
+    for (let i = 0; i < 12 && !(await asks()); i++) await run(q, 10);
     await t('touchEnd', []);
+    await shot(q, 'home-again-phone');
+    await q.tap('#offerYes');
+    await run(q, 90);
     check(/Go on with your run/.test(on) && (await quiet()).stage === 'canyon' && (await q.evaluate(() => game.crystals.broken(1).length)) === 2, `the shard goes on with it ("${on}")`);
     // from every other part of a level, with nothing of it left behind
     for (const [what, go] of [
@@ -1166,15 +1190,15 @@ const leaving = async ({ browser, url }) => {
     await run(q, 2);
     const line = (await now(q)).goal;
     await q.keyboard.down('KeyW');
-    const asks = () => q.evaluate(() => document.getElementById('lesson').classList.contains('on')); // it fades out after a no
+    const asks = () => q.evaluate(() => document.getElementById('offer').classList.contains('on')); // it fades out after a no
     for (let i = 0; i < 12 && !(await asks()); i++) await run(q, 15);
     await q.keyboard.up('KeyW');
     let w = await where();
-    check((await asks()) && w.state === 'PAUSED' && w.stage === 'home' && w.at === 'lessonYes' && !(await q.isVisible('#resume')), 'the obelisk asks first ' + JSON.stringify(w));
+    check((await asks()) && w.state === 'PAUSED' && w.stage === 'home' && w.at === 'offerYes' && !(await q.isVisible('#resume')), 'the obelisk asks first ' + JSON.stringify(w));
     await shot(q, 'home-lesson');
     // no, in each way there is to say it, and it does not ask again until you have been away
     const back = () => q.evaluate(() => { const { at } = game.home.primer; game.skiff.pos.set(at.x, at.y + 14, at.z + 50); for (let i = 0; i < 5; i++) game.tick(1 / 60); game.skiff.pos.set(at.x, at.y + 14, at.z + 9); for (let i = 0; i < 2; i++) game.tick(1 / 60); });
-    await q.click('#lessonNo');
+    await q.click('#offerNo');
     await run(q, 30);
     check(!(await asks()) && (await where()).state === 'PLAYING' && (await where()).stage === 'home', 'Not now goes on flying');
     await back();
