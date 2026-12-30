@@ -41,7 +41,8 @@
 | `cover` | Under the islands and over the canyon's shelves nothing aims or fires through rock or cloud; getting behind rock calls off an aim and a shot on its way; in the open every enemy still fires |
 | `freed` | The Sky Dragon flies out and opens the second half whatever it was doing when it was freed: standing, climbing, about to jump, stuck in the lava |
 | `placing` | Every bomb charge, sealed shell and jar of ether stands clear of the stones, trees and rings around it, and out of the lava; and the ground runs out over the front of the crater without an edge |
-| `bombs` | For every ship, that stored charges make a bigger bomb, that one throw takes them all, that the button shows how big it is, and that no bomb ends a part of a boss fight by itself |
+| `bombs` | For every ship, that a bigger bomb hits harder, that one throw takes one stored bomb, that the button shows how many are left, and that no bomb ends a part of a boss fight by itself |
+| `held` | For every ship, that a tap throws a small bomb and a hold a bigger one, that the crosshair and the button show it, and that everything marked is hit |
 | `layout` | Every screen at ten iPhone sizes, with the notch and Safari's bars, and two desktop sizes |
 | `offline` | Loads from a sub-folder, opens with no connection, survives a 404 from the host |
 | `graphics` | The graphics setting can be chosen and is kept, Auto steps down and a chosen setting doesn't; and the same moments drawn with and without skipping what is out of sight come out the same; a point that is no number is filled in, not shown black |
@@ -74,7 +75,7 @@
 - `node tests/sights.mjs` photographs everything large in the desert from near by and from several sides, race and free desert alike. `SIGHTS=wreck,pyramid` takes only some of it.
 - `node tests/pickups.mjs` does the same for bomb charges, shells, jars of ether, and speed rings, close up and
   through the game's own camera. `PICK_FILM=1` makes films.
-- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_CHARGES=5` makes it a max bomb. Run it on two versions
+- `node tests/clips.mjs` films a bomb from the throw to the last ember, from the ship and from close by; `CLIP_SIZED=5` makes it a full one. Run it on two versions
   to show a change moving.
 - `node tests/curse.mjs` photographs the Sky Dragon losing its collars one by one: its face, all of it, and the view from the ship.
 - `node tests/attacks.mjs` films or photographs every attack made against the player, from the ship or from beside the fight. The

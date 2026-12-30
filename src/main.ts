@@ -83,7 +83,8 @@ import type { Vista } from './vistas';
 import { PadController } from './pad';
 import { TOUCH_DEVICE, TouchController } from './touch';
 import type { Look, Setting } from './config';
-import { PLANE } from './config';
+import { LOCK } from './config';
+import { LEAP, blastOf, caught, cutPlane, inCut, leaps } from './caught';
 import { HELMS, Helm } from './helm';
 import type { HelmKind } from './helm';
 import type {
@@ -508,6 +509,8 @@ const isFoe = (c: Target): c is Foe => c.kind === 'flanker' || c.kind === 'turre
 /** What has to be broken to win, as opposed to what is only in the way. */
 /** The Void Titan's phases in order, for the line under its health bar. */
 const TITAN_STEPS: readonly TitanPhase[] = ['anchors', 'climb', 'sky', 'dive', 'deep', 'rise', 'last'];
+/** A new lean for the Shard's cut. */
+const tilted = () => rand(0.12, 0.34) * (Math.random() < 0.5 ? -1 : 1);
 const isGoal = (c: Target) => c.kind === 'seal' || c.kind === 'crystal' || c.kind === 'part' || c.kind === 'node' || c.kind === 'core' || c.kind === 'fox' || c.kind === 'sand';
 /** It gets about, so it is shot at where it will be. */
 const runs = (c: Target): c is Foe | FoxMark | SandMark => isFoe(c) || c.kind === 'fox' || c.kind === 'sand';
@@ -571,7 +574,7 @@ export class GameManager {
   /** The Plane controls. Off, unless they were chosen. */
   helm: Helm;
   /** What a held bomb is locking on to, how far it has got, 0 to 1, and whether it has: the Plane controls only. */
-  readonly quarry: { t: Target | null; k: number; on: boolean } = { t: null, k: 0, on: false };
+  readonly quarry: { t: Target | null; k: number; on: boolean; also: Target[] } = { t: null, k: 0, on: false, also: [] };
   mouse: boolean;
   /** Cursor position from the middle of the window, -1 to 1. Steers the view when the browser won't capture the mouse. */
   readonly cursor = { x: 0, y: 0 };
@@ -629,6 +632,11 @@ export class GameManager {
   bombBuffer = 0;
   /** The bomb is being aimed: it goes when the button is let go. */
   bombHeld = false;
+  /** How far a held bomb has grown, 0 to 1, and how long the button has been down with a bomb to throw. */
+  swell = 0;
+  private pressed = 0;
+  /** How far off level the Shard's next cut leans. Settled beforehand, so that what is marked is what it hits. */
+  slant = tilted();
   /** Seconds until what a freed boss lent can be used again, and what is left of a press on its button. */
   powerT = 0;
   powerBuffer = 0;
@@ -2056,7 +2064,7 @@ export class GameManager {
     this.hitstop = 0;
     this.rollBuffer = 0;
     this.helm.reset();
-    this.quarry.t = null;
+    this.letDrop();
     this.acc = 0;
     this.pulse = 0;
     this.scale = 1;
@@ -4177,14 +4185,13 @@ export class GameManager {
   /** The Shard's bomb: one cut right across the sky ahead. All that is near the line, near or far, is hit by the whole of it. */
   private splitSky(dir: THREE.Vector3, n: number) {
     const s = this.skiff,
-      d = new THREE.Vector3(dir.z, 0, -dir.x).normalize(),
+      d = new THREE.Vector3(),
+      up = new THREE.Vector3(),
       from = s.pos.clone(),
       aim = dir.clone(),
-      thick = this.up('gap') * wider(n),
-      slant = rand(0.12, 0.34) * (Math.random() < 0.5 ? -1 : 1);
-    if (d.lengthSq() < 0.5) d.set(1, 0, 0);
-    d.applyAxisAngle(aim, slant);
-    const up = new THREE.Vector3().crossVectors(aim, d).normalize();
+      thick = this.up('gap') * wider(n);
+    cutPlane(aim, this.slant, d, up);
+    this.slant = tilted();
     this.cuts.fox = this.skinOn === 'relic';
     const out = this.lock ? clamp(this.lock.pos.distanceTo(from), 30, 90) : 70;
     this.land?.hear?.(_v2.copy(from).addScaledVector(aim, out), out);
@@ -4193,10 +4200,9 @@ export class GameManager {
       let broke = 0;
       for (const c of [...this.targets]) {
         if (!c.alive) continue;
+        const r = c.kind === 'core' ? c.rad : Math.sqrt(reachOf(c));
+        if (!inCut(c.pos, r, from, aim, up, thick)) continue;
         _aim.subVectors(c.pos, from);
-        const D = _aim.length(),
-          r = c.kind === 'core' ? c.rad : Math.sqrt(reachOf(c));
-        if (D > CFG.splitFar || _aim.dot(aim) < D * CFG.splitWide || Math.abs(_aim.dot(up)) - r > thick + D * 0.1) continue;
         this.bay.salvo.slit(c.pos, d, up, 7 + r * 2, 0.35, 0.4);
         this.shotDir.copy(d);
         if (isFoe(c) && c.kind !== 'turret') c.vel.addScaledVector(up, (_aim.dot(up) < 0 ? -1 : 1) * 26); // whatever lives is thrown clear of it
@@ -4381,6 +4387,7 @@ export class GameManager {
   /** The bomb button went down, on any controls. Nothing leaves the ship yet: until it comes up the player can turn the view. */
   holdBomb() {
     this.bombHeld = this.fsm.inControl;
+    if (this.bombBuffer <= 0) this.letDrop();
   }
   /** And came up again, which throws it. A press that a pause or a restart came between is forgotten. */
   letBombGo() {
@@ -4399,9 +4406,24 @@ export class GameManager {
         q.t = null;
         q.k = 0;
         q.on = false;
+        q.also.length = 0;
       };
     if (this.bombBuffer > 0) return; // about to be thrown
-    if (!this.bombHeld || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return drop();
+    if (!this.bombHeld || (this.bombT > 0 && !this.charges) || !this.tunnel.may('bomb')) return this.letDrop();
+    const was = this.size;
+    this.pressed += dt;
+    this.swell = clamp((this.pressed - CFG.bombTap) / (CFG.bombFull - CFG.bombTap), 0, 1);
+    if (this.size > was) this.size === CFG.bombSizes ? (this.audio.brimming(), this.bay.brim(this.skiff.st.bomb)) : this.audio.swelling(this.size);
+    this.bay.gather(this.skiff.st.bomb, _nose.copy(this.skiff.muzzle[0]).add(this.skiff.muzzle[1]).multiplyScalar(0.5), this.rig.aim, smooth(0, 0.35, this.pressed) * (0.35 + 0.65 * this.swell), this.size, dt);
+    this.seek(dt, drop);
+    const { length } = q.also;
+    if (q.on && q.t) caught(this, q.t, this.size, q.also);
+    else q.also.length = 0;
+    if (q.also.length > Math.max(1, length)) this.audio.marked();
+  }
+  /** Looks for something near the crosshair for a held bomb to lock on to. */
+  private seek(dt: number, drop: () => void) {
+    const q = this.quarry;
     const F = this.rig.sight(),
       from = this.rig.eye,
       off = (c: Target) => {
@@ -4411,31 +4433,42 @@ export class GameManager {
     let near: Target | null = null,
       least = 1e9;
     for (const c of this.targets) {
-      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c))) continue;
+      if (!c.alive || (c.kind === 'seal' && !this.tunnel.fair(c)) || ('turned' in c && c.turned > 0)) continue; // nobody aims at a friend
       const { d, a } = off(c),
         size = (c.kind === 'core' ? 13 : c.kind === 'fox' ? 8 : 5) / d;
-      if (d > PLANE.reach || d < 6 || a > PLANE.cone + size || a - size >= least || !this.world.sight(this.skiff.pos, c.pos)) continue;
+      if (d > LOCK.reach || d < 6 || a > LOCK.cone + size || a - size >= least || !this.world.sight(this.skiff.pos, c.pos)) continue;
       near = c;
       least = a - size;
     }
     if (q.t) {
       const { d, a } = off(q.t);
-      if (!q.t.alive || d > PLANE.reach * 1.2 || a > PLANE.slip) drop();
-      else if (q.on && (!near || near === q.t || least > 0.04 || a < PLANE.cone)) return;
+      if (!q.t.alive || d > LOCK.reach * 1.2 || a > LOCK.slip) drop();
+      else if (q.on && (!near || near === q.t || least > 0.04 || a < LOCK.cone)) return;
     }
     if (near !== q.t) {
       drop();
       q.t = near;
     }
     if (!near) return;
-    q.k = Math.min(1, q.k + dt / PLANE.charge);
+    q.k = Math.min(1, q.k + dt / LOCK.time);
     if (q.k === 1 && !q.on) {
       q.on = true;
       this.audio.locked();
     }
   }
-  /* energy bomb: free on a cooldown. A throw takes every stored charge with it, each making it bigger, and with a charge in
-     store there is no need to wait */
+  /** The size a bomb let go now would have, 0 to `bombSizes`. */
+  get size() {
+    return Math.floor(this.swell * CFG.bombSizes + 1e-6);
+  }
+  /** Nothing is held any more: no lock, no marks, and the next bomb starts small. */
+  private letDrop() {
+    const q = this.quarry;
+    q.t = null;
+    q.on = false;
+    q.k = q.also.length = this.swell = this.pressed = 0;
+    this.bay.letGo();
+  }
+  /* energy bomb: free on a cooldown, and a stored one can go without waiting. Either way it is one bomb, as big as it was held long */
   bomb() {
     if (this.bombBuffer <= 0 || this.bombGap > 0) return;
     this.bombBuffer = 0;
@@ -4447,9 +4480,10 @@ export class GameManager {
       return;
     }
     if (this.bombT <= 0) this.bombT = s.st.bombCool;
+    else this.charges--;
     this.ways.shades.heard();
-    const n = this.charges;
-    this.charges = 0;
+    const n = this.size;
+    this.bay.letGo(); // what was gathering at the nose is what flies off
     this.bombGap = CFG.bombGap;
     _nose.copy(s.muzzle[0]).add(s.muzzle[1]).multiplyScalar(0.5);
     this.aimFrom(_nose, _aim);
@@ -4458,10 +4492,8 @@ export class GameManager {
     if (s.st.bomb === 'split') {
       if (q.on && q.t) _aim.copy(q.t.pos).sub(_nose).normalize();
       this.splitSky(_aim, n);
-    } else this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on);
-    q.t = null;
-    q.k = 0;
-    q.on = false;
+    } else this.bay.launch(_nose, _aim, Math.max(0, s.fwd), q.on ? q.t : this.lock, s.st.bomb, n, q.on, [...q.also]);
+    this.letDrop();
     const [r, g, b] = BOMBS[s.st.bomb].spark,
       kind = s.st.bomb,
       { x, y, z } = _nose;
@@ -4501,7 +4533,8 @@ export class GameManager {
         continue;
       }
       this.bay.fly(b, dt);
-      if (b.kind === 'swarm' && b.age > 0.16) {
+      // locked on to something close, it opens before it gets there, or all that was marked beside it would go free
+      if (b.kind === 'swarm' && (b.age > 0.16 || (b.home && b.t?.alive && b.t.pos.distanceTo(b.p) < 24))) {
         this.scatterSwarm(b);
         continue;
       }
@@ -4604,11 +4637,14 @@ export class GameManager {
       prey = this.targets
         .filter(c => c.alive && c.pos.distanceTo(b.p) < 120 && _v1.copy(c.pos).sub(b.p).normalize().dot(dir) > -0.2)
         .sort((p, q) => p.pos.distanceTo(b.p) - q.pos.distanceTo(b.p));
-    if (b.home && b.t?.alive) prey.splice(0, prey.length, b.t); // locked on, they all go for the one
-    else if (this.lock?.alive) prey.unshift(this.lock);
+    const locked = b.home && b.t?.alive ? b.t : null,
+      also = b.prey.filter(c => c.alive && c !== locked);
+    if (!locked && this.lock?.alive) prey.unshift(this.lock);
     const row = CFG.missiles,
       all = row + CFG.missilesMore * b.n,
-      apart = Math.min(prey.length, 5 + b.n * 2);
+      apart = Math.min(prey.length, 5 + b.n * 2),
+      /** Locked on, every other one goes for the target and the rest are shared out between what else was marked. */
+      whose = (i: number) => (locked ? (i % 2 && also.length ? also[(i >> 1) % also.length] : locked) : prey.length ? prey[i % apart] : null);
     for (let i = 0; i < all; i++) {
       // rings, each opening wider than the one inside it
       const ring = Math.floor(i / row),
@@ -4619,7 +4655,7 @@ export class GameManager {
           .multiplyScalar(74)
           .addScaledVector(side, Math.cos(a) * out)
           .addScaledVector(up, Math.sin(a) * out);
-      this.bay.seek(b.p, v, prey.length ? prey[i % apart] : null, 1 + b.n * 0.07, 1.9 + (i / all) * b.n * 0.12);
+      this.bay.seek(b.p, v, whose(i), 1 + b.n * 0.07, 1.9 + (i / all) * b.n * 0.12);
     }
     this.fx.flash(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.14, 2.4, 0.55, 0.35);
     this.fx.shock(b.p.x, b.p.y, b.p.z, 4 * wider(b.n), 0.22, 1.7, 0.32, 0.2, false);
@@ -4777,12 +4813,12 @@ export class GameManager {
     if (b.well <= 0) this.explode(b);
   }
   /** The Spark's storm: from where it lands to the nearest enemy, then the nearest to that, and so on. */
-  chain(from: THREE.Vector3, charges: number) {
+  chain(from: THREE.Vector3, size: number) {
     const done = new Set<Target>(),
       at = from.clone();
-    for (let n = 0; n < 7 + charges * 2; n++) {
+    for (let n = 0; n < leaps(size); n++) {
       let next: Target | null = null,
-        nd = 52 * 52;
+        nd = LEAP * LEAP;
       for (const c of this.targets) {
         const d = c.alive && !done.has(c) ? c.pos.distanceToSquared(at) : 1e9;
         if (d < nd) {
@@ -4798,14 +4834,14 @@ export class GameManager {
       this.audio.leap(to.x, to.z);
       this.shotDir.copy(to).sub(at).normalize();
       at.copy(to);
-      this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, next.kind === 'core' ? 26 : 9 * harder(charges));
+      this.smite(next, to.x, to.y, to.z, -this.shotDir.x, -this.shotDir.z, next.kind === 'core' ? 26 : 9 * harder(size));
     }
     if (done.size > 1) this.hud.call(`${done.size} STRUCK`, 'hot');
   }
   explode(b: Bomb) {
     this.bay.douse(b, true);
     const big = wider(b.n),
-      R = big * CFG.bombBlast * (b.kind === 'siege' ? 1.5 : b.kind === 'well' ? 1.1 : b.kind === 'storm' ? 0.8 : 1),
+      R = blastOf(b.kind, b.n),
       p = b.p;
     if (b.v.lengthSq() < 1) b.v.set(0, -1, 0);
     this.bay.burst(p, this.world.ground(p.x, p.z, p.y + 2), R, b.kind, b.n);
@@ -4908,7 +4944,7 @@ export class GameManager {
       this.fx.puff(x, y, z, rand(-9, 9), rand(0, 8), rand(-9, 9), rand(0.5, 1.1), rand(0.9, 1.9), 0.8, 0.68, 0.55);
     this.fx.flash(x, y, z, 5, 0.18, 0.7, 1.4, 3.4);
   }
-  /** One target's share of a blast with `n` charges behind it. True if it broke. */
+  /** One target's share of a blast of size `n`. True if it broke. */
   blastHit(c: Target, full: boolean, p: THREE.Vector3, coreDamage: number, n = 0) {
     if (c.kind === 'gong') {
       this.ring(c, c.pos.x, c.pos.y, c.pos.z, 0, 0, (full ? 12 : 6) * harder(n));
@@ -4934,7 +4970,7 @@ export class GameManager {
     if (c.kind === 'part') {
       this.hud.mark('kill');
       const was = c.alive;
-      // only the shackle nearest the blast feels its charges, or one big bomb would break all four and skip most of the fight
+      // only the shackle nearest the blast feels its size, or one big bomb would break all four and skip most of the fight
       const first = !this.keeper.targets.some(q => q !== c && q.alive && q.pos.distanceToSquared(p) < c.pos.distanceToSquared(p));
       this.keeperHit(c, (full ? 24 : 12) * (first ? harder(n) : 1));
       return was && !c.alive;
@@ -4963,8 +4999,8 @@ export class GameManager {
       this.wreck(c);
       return true;
     }
-    if (c.kind === 'node' ? !full || (shielded && n < 2) : !full && !c.cracked) {
-      // a pylon takes two bombs, or one with two charges in it. A crystal on the rim is left cracked open
+    if (c.kind === 'node' ? !full || (shielded && n < CFG.bombSizes) : !full && !c.cracked) {
+      // a pylon takes two bombs, or one held to its full size. A crystal on the rim is left cracked open
       if (c.cracked) return false;
       c.cracked = true;
       c.hold = CFG.crackHold;
@@ -4982,7 +5018,6 @@ export class GameManager {
     this.charges++;
     this.bay.pickups.take(c);
     this.audio.cell(this.charges);
-    this.hud.call(this.charges >= CFG.chargeMax ? 'MAX BOMB' : 'BIGGER BOMB', 'flow');
     this.earn(100);
   }
   stepBolts(dt: number) {
@@ -5257,6 +5292,7 @@ export class GameManager {
       this.inp.over = damp(this.inp.over, 0, 4, dt);
       this.inp.boost = false;
       this.inp.fire = this.bombHeld = false;
+      this.letDrop();
       this.inp.throttle = alive ? 1 : 0;
       this.inp.plane = false;
     }
@@ -5398,7 +5434,7 @@ export class GameManager {
     if (!s.dead) s.pose(dt);
     if (playing) {
       this.aim();
-      if (this.helm.plane) this.hunt(dt);
+      this.hunt(dt);
       if (s.st.gun === 'lance') this.charge(dt);
       else if (s.st.gun === 'sun') this.sear(dt);
       else if (s.st.gun === 'cut') this.reach();
@@ -5578,7 +5614,14 @@ export class GameManager {
     const bossPips = getEl('bossPips').children,
       levers = [getEl('lever'), getEl('thrust')],
       bombs = [getEl('bomb'), getEl('btnBomb')], // the same gauge on the dash and on the thumb button
-      powers = [getEl('power'), getEl('btnPower')];
+      powers = [getEl('power'), getEl('btnPower')],
+      marks = Array.from({ length: LOCK.marks - 1 }, () => {
+        const e = el.quarry.cloneNode(true) as SVGSVGElement;
+        e.removeAttribute('id');
+        e.classList.add('also', 'sure');
+        el.quarry.after(e);
+        return { e, on: null as Target | null };
+      });
     const put = {
       /** Tenths of a second into a race, or -1 for no clock at all. */
       t: (v: number) =>
@@ -5604,8 +5647,14 @@ export class GameManager {
       bg: (v: number) => {
         for (const e of bombs) {
           e.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('on', i < v));
-          e.style.setProperty('--n', String(v / CFG.chargeMax));
-          e.classList.toggle('max', v >= CFG.chargeMax);
+        }
+      },
+      /** How far a held bomb has grown, on its button and round the crosshair. At full size both turn white. */
+      bw: (v: number) => {
+        const full = v === 40;
+        for (const e of [...bombs, el.ret]) {
+          e.style.setProperty('--n', String(v / 40));
+          e.classList.toggle('max', full);
         }
         self.hud.arm();
       },
@@ -5671,7 +5720,7 @@ export class GameManager {
       },
       qk: (v: number) => {
         el.quarry.classList.toggle('on', v > 0);
-        el.quarry.classList.toggle('sure', v > 1);
+        for (const e of [el.quarry, el.ret]) e.classList.toggle('sure', v > 1);
       },
       // the level line: how far it sits below or above the crosshair, and its tilt, packed into one number
       lv: (v: number) => el.level.setAttribute('transform', `translate(0 ${Math.floor(v / 200) - 500}) rotate(${(v % 200) - 100} 32 32)`),
@@ -5752,7 +5801,7 @@ export class GameManager {
       arm() {
         document.body.classList.toggle('lent', !!self.shop.power);
         getEl('powerName').textContent = getEl('powerTap').textContent = self.shop.power ? POWERS[self.shop.power].tap : '';
-        getEl('bombName').textContent = getEl('bombTap').textContent = self.charges >= CFG.chargeMax ? 'MAX' : self.skiff.st.bombName;
+        getEl('bombName').textContent = getEl('bombTap').textContent = self.size === CFG.bombSizes ? 'MAX' : self.skiff.st.bombName;
       },
       /** A button pressed that has nothing to give yet. */
       dry(power = false) {
@@ -5929,6 +5978,7 @@ export class GameManager {
         set('tc', Math.round((s.tricks >= s.st.tricks ? 1 : s.trickT / s.refit) * 60));
         set('tn', s.tricks);
         set('bg', self.charges);
+        set('bw', self.swell === 1 ? 40 : Math.min(39, Math.round(self.swell * 40)));
         const ready = self.bombT <= 0 || self.charges > 0;
         set('br', ready);
         set('ba', self.bombHeld && ready && self.tunnel.may('bomb'));
@@ -5944,11 +5994,29 @@ export class GameManager {
         }
         set('lk', !!T);
         set('hv', self.helm.plane ? Math.round(self.helm.lever * 100) : 0);
-        const { t: prey, k: near, on: sure } = self.quarry;
+        const { t: prey, k: near, on: sure, also } = self.quarry;
         set('qk', prey ? (sure ? 2 : 1) : 0);
         if (prey) {
           p.copy(prey.pos).project(cam);
           el.quarry.style.transform = `translate(${((p.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-p.y * 0.5 + 0.5) * H).toFixed(1)}px) rotate(${((1 - near) * 60).toFixed(0)}deg) scale(${(2.2 - 1.2 * near).toFixed(2)})`;
+        }
+        // and a smaller mark on everything else the bomb is going to hit. Each keeps its own, so that only a new one snaps in
+        for (const m of marks)
+          if (m.on && !also.includes(m.on, 1)) {
+            m.on = null;
+            m.e.classList.remove('on');
+          }
+        for (let i = 1; i < also.length; i++) {
+          const c = also[i],
+            m = marks.find(q => q.on === c) ?? marks.find(q => !q.on);
+          if (!m) break;
+          p.copy(c.pos).project(cam);
+          const seen = Math.abs(p.z) < 1;
+          if (seen) m.e.style.transform = `translate(${((p.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-p.y * 0.5 + 0.5) * H).toFixed(1)}px)`;
+          m.e.style.opacity = seen ? '' : '0';
+          if (m.on) continue;
+          m.on = c;
+          m.e.classList.add('on');
         }
         // a faint line beside the crosshair marks level: it sinks as you look up and climbs as you look down, further the
         // steeper the view, so a glance says which way up you are even with no skyline in sight

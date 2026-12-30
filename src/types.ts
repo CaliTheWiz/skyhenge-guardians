@@ -200,9 +200,11 @@ export interface Bomb extends PoolableEntity {
   t: Target | null;
   /** It was locked on to its target, and goes after it wherever it was thrown. */
   home: boolean;
+  /** Everything that was marked when it was thrown, the target first. The Arrow's seekers share these out. */
+  prey: readonly Target[];
   age: number;
   kind: ChassisConfig['bomb'];
-  /** Charges put into it, 0 to `chargeMax`: how big it is. */
+  /** How big it is, 0 to `bombSizes`: how long the button was held. */
   n: number;
   /** Seconds left of a singularity's pull or a small sun's burn; 0 while the bomb is still flying. */
   well: number;
@@ -218,7 +220,7 @@ export interface Bomb extends PoolableEntity {
   readonly along: THREE.Vector3;
   pull: number;
   blown: number;
-  /** The Halo's planets: one for each charge in its sun. */
+  /** The Halo's planets: one for each step of its sun's size. */
   readonly moons: readonly Prop[];
   /** Two crossed bars for each stitch, then the thread from it to the next. */
   readonly bars: readonly Prop[];

@@ -48,7 +48,7 @@ Plug in or pair an Xbox controller and press any button. It works on a computer 
 | --- | --- |
 | Left stick, right stick | Fly, aim |
 | RT, LT | Fire, boost |
-| RB | Your ship's bomb: hold to aim, let go to throw |
+| RB | Your ship's bomb: tap to throw, or hold to aim, lock on and make it bigger |
 | LB | Your ship's move |
 | A, B | Straight up, straight down |
 | Click the right stick | Face the next target |
@@ -61,7 +61,7 @@ spins it.
 ## Two sets of controls
 
 Classic is what the game starts with. Plane is there for anyone who would rather steer: choose it on the main menu under Control style, on the pause screen, or in Settings under Controls. With Plane the left stick steers like an aircraft and a lever sets the speed, down being
-a hover. Swipe on the right to dodge that way, and hold a bomb on an enemy to lock on. With keys, W and S move the lever, the arrows and the mouse steer, and Space with
+a hover. Swipe on the right to dodge that way. With keys, W and S move the lever, the arrows and the mouse steer, and Space with
 an arrow dodges. With a controller, A and B move the lever, and LB with the left stick dodges.
 
 ## If it stutters
@@ -112,6 +112,7 @@ GitHub runs the tests on every pull request, and again on every push to `main`, 
 | `src/crags.ts`, `src/course.ts` | The roosts it lands on and climbs, the lava it can come up through, and the ways it flies |
 | `src/follow.ts` | The springs that living things move on |
 | `src/foes.ts`, `src/ordnance.ts` | Other enemies, and bombs |
+| `src/caught.ts` | What a held bomb is going to hit, so that it can be marked |
 | `src/shots.ts` | What enemies throw: the shapes and the fire on them |
 | `src/titan.ts` | The void, stone and gold that the Void Titan, its enemies and its crystals are made of |
 | `src/heavens.ts` | How the little sun and the black hole look |

@@ -7,7 +7,7 @@
    CLIP_SIZE=390x844                             upright; 844x390 (sideways) is the default
    CLIP_CLOSE=1                                  a second take from close by with the ship and the buttons out of the
                                                  picture, where the detail shows
-   CLIP_CHARGES=5                                how many charges the bomb has in it, 0 by default
+   CLIP_SIZED=5                                  how big the bomb is, 0 (a tap, the default) to 5
    CLIP_KEEP=1                                   don't rebuild the game first
 
    It saves numbered frames, 30 a second, and joins them into a film when ffmpeg is installed. Nothing here checks
@@ -21,7 +21,7 @@ const out = path.join(SHOTS, process.env.CLIP_OUT ?? 'clips'),
   ships = (process.env.CLIP_SHIPS ?? 'orrery,phantom').split(','),
   [W, H] = (process.env.CLIP_SIZE ?? '844x390').split('x').map(Number),
   takes = process.env.CLIP_CLOSE ? ['far', 'close'] : ['far'],
-  CHARGES = Number(process.env.CLIP_CHARGES) || 0,
+  SIZED = Number(process.env.CLIP_SIZED) || 0,
   SECONDS = { orrery: 8.2, phantom: 5.2, interceptor: 3.2, vanguard: 3.4, dragonfly: 2.6, needle: 3.6, shard: 2.6 };
 /** The close take: the camera leaves the ship, goes part of the way and watches the bomb from there. */
 const closeUp = () => {
@@ -83,8 +83,8 @@ const step = () => {
   game.touch?.sync();
   game.draw();
 };
-const load = n => (game.charges = n);
-const throwIt = () => {
+const throwIt = n => {
+  game.swell = n / 5;
   game.bombT = 0;
   game.bombGap = 0;
   game.bombBuffer = 1;
@@ -99,7 +99,7 @@ const browser = await openBrowser(),
 await page.evaluate(`hold = ${hold}; step = ${step}; closeUp = ${closeUp}`);
 for (const ship of ships)
   for (const take of takes) {
-    const name = `${ship}-${take}${W < H ? '-upright' : ''}${CHARGES ? '-' + CHARGES : ''}`,
+    const name = `${ship}-${take}${W < H ? '-upright' : ''}${SIZED ? '-' + SIZED : ''}`,
       dir = path.join(out, name);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -107,10 +107,9 @@ for (const ship of ships)
     await page.waitForTimeout(50);
     await page.evaluate(() => game.state === 'PAUSED' && game.resume());
     await page.addStyleTag({ content: take === 'close' ? '#hud, #touch { visibility: hidden !important }' : '#hud, #touch { visibility: visible }' });
-    await page.evaluate(load, CHARGES);
     const frames = Math.round((SECONDS[ship] ?? 5) * 30);
     for (let i = 0; i < frames; i++) {
-      if (i === 12) await page.evaluate(throwIt);
+      if (i === 12) await page.evaluate(throwIt, SIZED);
       await page.evaluate(step);
       if (take === 'close') await page.evaluate(closeUp);
       await page.screenshot({ path: path.join(dir, String(i).padStart(4, '0') + '.png') });
