@@ -318,7 +318,7 @@ export function dressGeometry(
   return g;
 }
 /** Creases and worn edges for one small model, from its own shape alone: what enemies, shells and props get. `edge` is how
-    far wear reaches into a face, in the model's own units. */
+    far wear reaches into a face, in the model's own units. Light from something close by can be left in `userData.glow`, a number for each corner. */
 export function carveGeometry<T extends THREE.BufferGeometry>(g: T, edge: number, fine = 34): T {
   const work = carve(g, edge, fine);
   if (bench.open) bench.jobs.push(work);
@@ -336,7 +336,7 @@ function* carve(g: THREE.BufferGeometry, edge: number, fine: number): Generator<
   yield;
   const shade = yield* v.shading(pos);
   yield;
-  dressGeometry(g, { edge, shade, gold: g.userData.gold as ArrayLike<number> | undefined });
+  dressGeometry(g, { edge, shade, gold: g.userData.gold as ArrayLike<number> | undefined, glow: g.userData.glow as ArrayLike<number> | undefined });
 }
 /** How much light each corner of `pos` gets from a set of small glowing pieces, by distance alone. */
 export function glowOn(pos: ArrayLike<number>, lamps: ArrayLike<number>, reach: number) {

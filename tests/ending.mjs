@@ -49,11 +49,12 @@ const HELP = () => {
       gates: w.gates.map(g => [g.ring, g.rot].map(part)),
       rocks: w.airways.loose.seen.map(m => [m.visible, Math.round(m.instanceMatrix.array.reduce((a, b) => a + b, 0))]),
       ships: h.stands.map(s => [s.ship, s.won, seen(s.spot), s.spot.position.y.toFixed(1), seen(s.spirit), !!s.hull]),
-      place: [seen(h.forge), h.forge.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
+      place: [seen(h.forge.spot), h.forge.spot.position.y.toFixed(2), seen(h.primer.spot), h.primer.spot.position.y.toFixed(2), h.gongs.map(g => g.alive)],
       doors: h.doors.map(d => [d.id, d.open, d.sheet.open, seen(d.seal.spot), !!d.seal.bonds?.crystals.visible, d.seal.k.toFixed(1)]),
       ground: h.growth.list.map(p => [p.edge, p.crystals.filter(c => c.parts[0].visible).length, p.own.map(c => c.parts[0].data.aLife[0])]),
       left: [p.barrels.map(b => b.alive && b.cage.visible), p.shells.map(s => s.body.visible), p.charges.map(c => c.root.visible)],
       foes: [game.crystals.left, game.drones.list.filter(d => d.alive).map(d => d.home), game.foes.list.filter(f => f.alive).length],
+      fliers: [seen(h.flock.spot), h.flock.spot.position.y.toFixed(2), h.flock.state, h.flock.sleepers.map(q => q.k)],
       titan: [game.warden.root.visible, game.warden.robe.visible, game.eclipse],
       dragon: [k.settled, k.phase],
       ship: [game.skiff.whole, game.skiff.hull === game.skiff.st.hull, game.scale, game.time],
@@ -257,6 +258,17 @@ export default async ({ browser, url }) => {
         });
       }
       dark.push(game.eclipse);
+      /** The cords as they are now: h held, c cut, - none. And the furthest any held one is from its crystal, and where they meet from the Titan's heart. */
+      const cords = () => w.tethers.list.map(q => ({ none: '-', held: 'h', cut: 'c' })[q.state]).join(''),
+        ends = [0, 0],
+        ties = [cords()];
+      w.tethers.list.forEach((q, i) => {
+        ends[0] = Math.max(ends[0], q.from.distanceTo(game.crystals.list[i + 4].pos));
+      });
+      ends[1] = w.tethers.heart.distanceTo(w.heart.getWorldPosition(game.camera.position.clone()));
+      game.shatter(game.crystals.list[5]);
+      game.hitstop = 0;
+      for (const t of [0.1, 1.4]) (full(), fly(t), ties.push(cords()));
       /** One thrown at a ship that hovers and then goes on doing that, or gets out from under it: seconds it was warned, and what it cost. */
       const under = go => {
         for (const d of game.drones.list) d.alive = false;
@@ -284,21 +296,27 @@ export default async ({ browser, url }) => {
         moved = under(true),
         text = document.getElementById('toast')?.textContent ?? '';
       full();
-      game.crystals.clear(game.crystals.list.map((_, i) => i));
-      game.summon();
+      game.crystals.clear([4, 5, 6, 7, 8]);
+      fly(2);
+      game.shatter(game.crystals.list[9]); // the last one, which brings it down
+      game.hitstop = 0;
       const from = w.home.y,
         way = [];
       for (let i = 0; i < 60 * 4; i++) {
         full();
         game.tick(1 / 60);
         if (i % 40 === 0) way.push(Math.round(w.home.y));
+        if (i === 10 || i === 100) ties.push(cords());
       }
       dark.push(game.eclipse);
-      return { dark, seen, low, thrown, still, moved, text, from, way, phase: w.phase };
+      return { dark, seen, low, thrown, still, moved, text, from, way, ties, ends, phase: w.phase };
     });
     check(at.dark.every(e => e === 1), 'the sun is gone from the first menu to the fight with the Titan ' + at.dark);
     check(at.seen.join() === 'watch,true,false', 'which hangs over the islands and cannot be shot yet ' + at.seen);
     check(at.low > 198, `higher than any ship flies (its lowest is at ${at.low.toFixed(0)} m)`);
+    check(at.ties[0] === 'hhhhhh' && at.ends[0] < 0.5 && at.ends[1] < 18, 'each crystal is tied to its heart ' + JSON.stringify([at.ties[0], at.ends]));
+    check(at.ties[1] === 'hchhhh' && at.ties[2] === 'h-hhhh', 'one that breaks lets go, and the others hold ' + at.ties);
+    check(at.ties[3] === '-----c' && at.ties[4] === '------', 'and the last lets go as it comes down ' + at.ties);
     check(at.thrown >= 3 && at.thrown <= 7, `it throws something down now and then (${at.thrown} in 40 s)`);
     check(at.still[1] > 0 && at.still[0] > 1.4, 'which hits whoever stays where it is marked ' + at.still);
     check(at.moved[1] === 0, 'and nobody who moves when it is ' + at.moved);
