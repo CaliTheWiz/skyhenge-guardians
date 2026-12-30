@@ -729,8 +729,8 @@ export class Swoop {
     }
     for (const o of this.drops) {
       const { x, y, z } = o.p;
-      if (o.mode === 'fall' || (o.hawk && o.mode === 'climb')) {
-        const big = o.hawk ? 2.6 : 1.7;
+      if (o.mode === 'fall' || o.mode === 'climb') {
+        const big = o.hawk ? 2.6 : o.mode === 'climb' ? 1.3 : 1.9;
         for (let i = 0; i < (o.mode === 'fall' ? 3 : 1); i++) this.kin.blaze.add(x + rand(-1, 1), y + rand(-1, 1), z + rand(-1, 1), o.v.x * 0.1 + rand(-5, 5), o.v.y * 0.1 + rand(-3, 5), o.v.z * 0.1 + rand(-5, 5), rand(0.25, 0.5), 0.7, big * rand(0.7, 1.2), 1.1);
       }
       if (o.hawk && o.mode === 'struck' && o.age < 1.2)
@@ -934,6 +934,11 @@ export class Swoop {
       kin.put('ring', _p, _q, (2.3 + i * 0.16) * wider(o.n) * born * (1 + Math.max(0, q.off) * 3), q.off >= 0 ? 1 : 0.3 + 0.7 * Math.exp(-q.age * 5), q.off >= 0 ? Math.max(0.01, q.off / 0.3) : 0, (i * 0.23) % 1);
     });
   }
+  /** How much is left of a trail at this place on it: close to the ship it would be a crooked line across the view. */
+  private thin(l: Float32Array, i: number) {
+    const { eye } = this.game.rig;
+    return smooth(16, 42, Math.hypot(l[i * 3] - eye.x, l[i * 3 + 1] - eye.y, l[i * 3 + 2] - eye.z));
+  }
   private bands() {
     const S = this.kin.streams;
     for (const b of this.birds) {
@@ -949,7 +954,7 @@ export class Swoop {
             h = Math.max(0, i - 1) * 3;
           _a.set(l[h + 2] - l[j + 2], 0, l[j] - l[h]).normalize();
           const w = s * 1.25 * b.big;
-          S.to(l[i * 3] + _a.x * w, l[i * 3 + 1] + (hawk ? 0.3 : 0), l[i * 3 + 2] + _a.z * w, (hawk ? 0.42 : 0.62) * Math.min(1, 0.35 + i * 0.3) * (0.35 + 0.65 * k), k * k, k ** 0.8 * b.fade);
+          S.to(l[i * 3] + _a.x * w, l[i * 3 + 1] + (hawk ? 0.3 : 0), l[i * 3 + 2] + _a.z * w, (hawk ? 0.42 : 0.62) * Math.min(1, 0.35 + i * 0.3) * (0.35 + 0.65 * k), k * k, k ** 0.8 * b.fade * this.thin(l, i));
         }
         S.end();
       }
@@ -1003,7 +1008,7 @@ export class Swoop {
       r.start(2);
       for (let i = 0; i < b.n; i++) {
         const k = 1 - i / b.n;
-        r.to(l[i * 3], l[i * 3 + 1], l[i * 3 + 2], (ring ? 0.1 : 0.34) * (0.3 + 0.7 * k), ink[0] * 0.8, ink[1] * 0.8, ink[2], 0.7 * k * k, (ring ? 0.5 : 1) * k * b.fade);
+        r.to(l[i * 3], l[i * 3 + 1], l[i * 3 + 2], (ring ? 0.1 : 0.34) * (0.3 + 0.7 * k), ink[0] * 0.8, ink[1] * 0.8, ink[2], 0.7 * k * k, (ring ? 0.5 : this.thin(l, i)) * k * b.fade);
       }
       r.end();
     }
