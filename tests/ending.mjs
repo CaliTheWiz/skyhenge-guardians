@@ -240,14 +240,14 @@ export default async ({ browser, url }) => {
         });
       }
       dark.push(game.eclipse);
-      /** The cords as they are now: h held, c cut, - none. And the furthest any held one is from its crystal, and from the Titan's middle. */
+      /** The cords as they are now: h held, c cut, - none. And the furthest any held one is from its crystal, and where they meet from the Titan's heart. */
       const cords = () => w.tethers.list.map(q => ({ none: '-', held: 'h', cut: 'c' })[q.state]).join(''),
         ends = [0, 0],
         ties = [cords()];
       w.tethers.list.forEach((q, i) => {
         ends[0] = Math.max(ends[0], q.from.distanceTo(game.crystals.list[i + 4].pos));
-        ends[1] = Math.max(ends[1], q.to.distanceTo(w.home));
       });
+      ends[1] = w.tethers.heart.distanceTo(w.heart.getWorldPosition(game.camera.position.clone()));
       game.shatter(game.crystals.list[5]);
       game.hitstop = 0;
       for (const t of [0.1, 1.4]) (full(), fly(t), ties.push(cords()));
@@ -296,7 +296,7 @@ export default async ({ browser, url }) => {
     check(at.dark.every(e => e === 1), 'the sun is gone from the first menu to the fight with the Titan ' + at.dark);
     check(at.seen.join() === 'watch,true,false', 'which hangs over the islands and cannot be shot yet ' + at.seen);
     check(at.low > 198, `higher than any ship flies (its lowest is at ${at.low.toFixed(0)} m)`);
-    check(at.ties[0] === 'hhhhhh' && at.ends[0] < 0.5 && at.ends[1] < 45, 'each crystal is tied to it ' + JSON.stringify([at.ties[0], at.ends]));
+    check(at.ties[0] === 'hhhhhh' && at.ends[0] < 0.5 && at.ends[1] < 18, 'each crystal is tied to its heart ' + JSON.stringify([at.ties[0], at.ends]));
     check(at.ties[1] === 'hchhhh' && at.ties[2] === 'h-hhhh', 'one that breaks lets go, and the others hold ' + at.ties);
     check(at.ties[3] === '-----c' && at.ties[4] === '------', 'and the last lets go as it comes down ' + at.ties);
     check(at.thrown >= 3 && at.thrown <= 7, `it throws something down now and then (${at.thrown} in 40 s)`);
