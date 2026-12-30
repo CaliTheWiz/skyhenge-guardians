@@ -136,7 +136,7 @@ const after = () => {
           }
         else {
           // sealed long enough to look round, as after a win but slower
-          const d = h.doors[+at.slice(5)],
+          const d = h.doors[+at.slice(5) - 1],
             k = g.skiff,
             far = 45 + 75 * d.size,
             yaw = Math.atan2(d.nx, d.nz);

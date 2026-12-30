@@ -112,7 +112,7 @@
   Letting go, or turning to go up, puts it back in the stream. The view turns to look down the way too, and the crater draws in whoever
   comes down at it steeply, since hitting a hole that size from the air with a thumb is hard.
 - **At home everything you opened stays open**: the door, the crater and the five vents, whose wind is drawn fainter there. What rises from the crater
-  stops just over its edge (`DRAFT.low`), because the way from where you come in to the first portal runs right over it.
+  stops just over its edge (`DRAFT.low`), because the way from where you come in to the Sun Gate and the islands behind it runs right over it.
   The vent in front of the ships' island blows no higher than its rim there (`HUSHED`), or it would carry off whoever slows down to choose a ship.
 - **Rising air never ends in an edge** (`GL_FRAY` in `src/textures.ts`, `wisps` and `Fizz` in `src/vents.ts`). It is drawn on a tube, and a tube cut off level looks like
   one. In its last third it opens out and sways, tears into wisps that let go at different heights, and ends in sparks that wink out, as the waterfalls end in
@@ -142,7 +142,7 @@
     that slid up past 1700 Hz, as loud as could be from anywhere near, each time it did something. It does things all day, so `call` also keeps it quiet for
     20 s after each. Only the moments a shackle breaks, it goes free or it helps you get the longer, fuller one. `npm test -- sounds` measures both.
     In chains it has another voice, `lament`.
-  - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off the way to the first portal.
+  - It never attacks and nothing hurts it. The flare over the crater is only for show: the air there lifts a ship no higher, or it would carry you off your way over the crater.
   - **It lands and lies like an animal** (`lie`, `nap` and `curl` in `src/dragon.ts`, `plant` in `src/keeper.ts`). Lowering the standing body sank it into the
     ground and folded its back legs across each other, so lying down is a pose of its own, a lion's: thighs along the belly and the shins folded back under
     them, elbows by the ribs, front paws laid out, neck and tail curled round, chin on the ground. At home it brakes on its wings and sets its back feet down

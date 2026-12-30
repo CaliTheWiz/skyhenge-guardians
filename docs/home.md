@@ -47,17 +47,27 @@
 - **Fly through a ship to take it**, without stopping. A ring under each to fly through was tried and dropped: the ship is the plainer target. They are the real hulls, lent by the skiff (`line`, `clear`), so
   they wear their skins and move. Every one has to be back before `setChassis` or a run; `reset` sees to it.
 - **Each world has an island of its own at home, with a great ring in the middle of it** (`PORTALS` in `src/layout.ts`, `LEADS` in
-  `src/home.ts`). They are cut like the Sun Gate, broken crown and all, and the Sun Gate itself is Skyhenge's. Each shows the world
+  `src/home.ts`). They are cut like the Sun Gate, broken crown and all. Each shows the world
   behind it (see [What is behind the portals](#what-is-behind-the-portals)). Worlds still to be made have no name on screen. A shut one is solid,
   and grown over by the void.
   In a run all of them stand there sealed (see [From the run to home](#from-the-run-to-home)).
+- **Skyhenge is begun again from a shard of the Titan's crystal, not a portal** (`Encore` in `src/encore.ts`, `AGAIN` in `src/layout.ts`, `encore` in `src/main.ts`). A portal shows another
+  place and leads there, but this is the same place, so nothing about it is a ring, there is no tunnel behind it and nothing on it to seal. It belongs to Skyhenge: its foe's crystal, its
+  carved stones and its eclipse. Other worlds that can be begun again get a thing of their own.
+  - It is driven into the rock where the Sun Gate stands in a run, rooted and not afloat, since most else at home floats. The gate itself is gone at home (`fell` in `src/world.ts`), with all
+    of it that can be run into.
+  - Flying up to it is enough. The sky goes dark round you while you still fly (`dusk` in `src/main.ts`), and then the run begins. `met` answers once, then not until you have been away.
+  - During a run and on the menu of a save without a home it isn't there, as there is nothing to do again, and the gate is. When the Titan falls the gate sinks and the shard breaks up
+    through the rock in its place.
+  - A kept run goes on from it.
 - **Each portal stands higher than the one before**, on alternate sides of the sky, so the way up through the worlds can be seen from
   where you come in. The highest island has the last one, for the final boss, with a stone set in the ring for every world, lit as each is won.
   To change the order of the worlds, reorder `LEADS` and `RUNES` in `src/home.ts` and `VISTAS` in `src/vistas.ts` and leave the rings where they are.
+  What the sheets and the passage draw for each goes by the world (`grain` in `LOOKS`, `src/portals.ts`), not by its place in that order.
 - **Nothing stands in a portal's way, from in front or behind** (`inTheWay` in `src/world.ts`, `clear` in `src/pickups.ts`, and the `home` test).
   Obelisks that did are set up on either side of it, in runs too, since the islands are the same ones. Columns, trees and banners there are left out. Jars,
   shells and charges there are only put away at home.
-- A portal opens by itself once its level is in `LEVELS` and every level before it is won. `enter` in `src/main.ts` starts the level. See [Adding a world](worlds.md).
+- A portal opens by itself once its level is in `LEVELS` and every level before it is won. `go` in `src/main.ts` starts the level. See [Adding a world](worlds.md).
 - **A level marked `aside` in `LEVELS` is off the way.** It wins a ship but has no portal and is not one of the worlds the next portal waits for
   (`WAY`), so nobody has to find it to go on.
 - **You come home out of the portal of the world you left** (`outOf` in `src/home.ts`, `level` in `src/main.ts`), so you know where you are. From Skyhenge you
@@ -113,7 +123,7 @@
   The Sun Gate stays the plain gate it is, with no way through (`cross`).
 - **When the Titan falls nothing loads and no screen comes up.** Time runs slow over the fall and is back within two seconds, and you fly on in the same spot. A ring of
   light runs out from where it fell (`Dawn`), the sun comes back, and each thing changes as the light gets to it: speed rings burst, rocks drop, the ships, the forge and the obelisk come up out of the
-  ground. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
+  ground, and the Sun Gate goes down and the shard comes up. Then the portals this save has reached burst open one after another, and the view turns to the first of them for as long as nobody turns it.
   The bursting waits while you are below the clouds, where it can't be seen, and until all of the Titan is in (`fleeing`).
 - **The Titan shatters, and what it was flees into the sealed rings** (`src/exodus.ts`): back to the worlds it still holds. Nothing falls, since wreckage on the ground says that it is
   over for good. The void inside it goes first, in long torn streams, then the armour a ring at a time, a hand to each side and the head last, up into the highest ring, where the last fight

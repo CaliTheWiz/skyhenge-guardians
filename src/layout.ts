@@ -43,8 +43,8 @@ export const SUN_GATE = { x: 0, y: 9, z: -94 } as const;
 export const PORCH = { x: -2, y: 40, z: 214, pitch: -0.12 } as const;
 /** Where the ship hangs behind the start menu, how it is turned, and how far the view sways to each side, in radians. */
 export const BERTH = { x: -2, y: 40, z: 214, yaw: -0.6, sway: 0.3 } as const;
-/** The portals at home, in the order their worlds are won: which island each stands in the middle of, and its size beside the Sun
-    Gate, which is the first of them. Each stands higher than the one before, first on one side of the sky and then on the other. */
+/** The great rings at home: which island each stands in the middle of, and its size beside the Sun Gate. The first is the Sun Gate itself, which is only a
+    gate. The others are the portals, in the order their worlds are won. Each stands higher than the one before, first on one side of the sky and then on the other. */
 export const PORTALS: readonly { isle: number; size: number }[] = [
   { isle: 0, size: 1 },
   { isle: 5, size: 0.78 },
@@ -54,7 +54,7 @@ export const PORTALS: readonly { isle: number; size: number }[] = [
   { isle: 12, size: 0.72 },
   { isle: 13, size: 0.95 },
 ];
-/** Where a portal stands and the way it faces, which is to where you come in. Skyhenge's own is the Sun Gate and goes by that. */
+/** Where a portal stands and the way it faces, which is to where you come in. The Sun Gate is none, and goes by its own place. */
 export const facing = (door: number) => {
   const [x, z] = ISLANDS[PORTALS[door].isle],
     d = Math.hypot(PORCH.x - x, PORCH.z - z);
@@ -68,6 +68,9 @@ const by = (door: number, out: number, side = 0): readonly [x: number, z: number
 /** The obelisk at home that plays the tutorial again: the island it has to itself, at the back and in plain sight between two
     portals from where you come in, and how it is turned. */
 export const PRIMER = { isle: 6, turn: 0.28 } as const;
+/** Where Skyhenge is begun again from at home: it stands on the ground in the Sun Gate's own place, in the break at the back of the volcano's rim. `y` is the height you
+    fly up to it at, and `size` makes it tall enough to be seen past the freed Dragon from where you come in. */
+export const AGAIN = { x: SUN_GATE.x, y: 17, z: SUN_GATE.z, size: 1.6 } as const;
 /** The forge, a great obelisk where ships are upgraded: in the middle of the island to the right of where you come in, and how much room it has. */
 export const FORGE = { isle: 3, clear: 21 } as const;
 /** The island of the ships, to the left of where you come in. The map is dealt with a smaller one there (`isle` in ISLANDS), which is thrown away,
@@ -254,7 +257,7 @@ export const CHARGES: readonly (readonly [x: number, z: number, under: number, u
   [54, 121, -50, 14],
 ];
 /** What comes up out of the volcano through the shaft in the main island, and carries a ship from the lava to the highest islands: x, z,
-    radius, top. At home it only just comes out of the crater (`low`): the way to the first portal runs right over it. */
+    radius, top. At home it only just comes out of the crater (`low`): the way to the islands at the back runs right over it. */
 export const DRAFT = { x: 0, z: -17, r: 18.5, top: 176, low: 12 } as const;
 /** The five vents round the volcano, all on one bed of lava with it: x, z, radius, and how high the wind they turn into carries a ship.
     Each stands clear of the mountain's foot, the islands, the roosts and the ring of speed rings, and out of the line from where you come home to any portal. */
